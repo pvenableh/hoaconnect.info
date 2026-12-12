@@ -255,7 +255,7 @@ const more = computed<HeaderMoreItem[]>(() => {
         </div>
       </form>
       <template #footer>
-        <AppButton variant="outline" @click="contactOpen = false">Cancel</AppButton>
+        <AppButton variant="outline" type="button" @click="contactOpen = false">Cancel</AppButton>
         <AppButton type="submit" form="member-contact-form" :disabled="saving">Save</AppButton>
       </template>
     </AppBottomSheet>

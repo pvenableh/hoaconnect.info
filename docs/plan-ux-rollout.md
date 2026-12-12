@@ -1093,3 +1093,90 @@ the audit now counts 486, the rest is the payments-easy work's to lower).
 - New shared pieces: `RequestsRequestQueue`, `RequestsAssignSheet`, `useRequestQueueActions`
   (late close, assign, bulk), `REQUEST_KEYS`, the composer's `reply` mode and `focus(internal)`.
 - Nothing blocks wave 8.
+
+### Wave 8 (2026-12-11)
+
+**Commits.** `492ae63b` Undo fix (carried from wave 7) · `6440fc1b` W8.1 · `587e1752` W8.2 · `a330e2cb` W8.3 ·
+`7e8c4dc2` W8.4 · `6ea46da3` W8.5 · `ba4c5dd8` W8.6 · this commit W8.7. W8.4–W8.6 were built by
+subagents in parallel (one writer per file) and reviewed and committed here.
+
+**Undo fix.** `deferred-commit` handles gain `onSettled`, which fires just before the write is sent (timer
+or flush), on undo, and when a newer defer replaces the entry. The new `showUndoToast`
+(`core/app/utils/undo-toast.ts`) dismisses its toast on settle, so the toast is gone at or before the write.
+A late Undo says "Too late to undo" with the caller's line (for example "The request was already
+closed."). Callers: home stack, task done, profile approvals, acknowledgments, moderation Hide, request
+Close, channel read and mute. Tests: `deferred-commit` (+3), `undo-toast` (6).
+
+**Checks.** Per step: the step's tests and `audit:all` (29 green at each commit). W8.1 is proven
+identical by a normalized `main` HTML fingerprint taken before and after the split (members, pending, board
+at 1440; members, pending at 375). Wave check: the first full suite run gave 600 files, 2 failing, both
+from this wave: typeless buttons in sheet forms (LinkAccountSheet, InviteMemberForm in the phone
+invite sheet, MemberPanel's Cancel) and the nav gate fixture lacking `/admin/members/x`. Both are fixed
+here. Rerun: 600 files, 9,710 tests pass. `nuxt typecheck` is clean. `check:phone` (375, reduced
+motion) first failed on Members, Units and Users with hydration mismatches. Those pages swapped their
+whole layout on `useMediaQuery`, so the server's desk HTML never matched a phone. The new `usePhoneLayout()`
+reads the query after mount. All pass now: `admin/members` `--deep`, `admin/units` `--deep` (unit record),
+`admin/users`, a member record, and `manage/directory` as manager.
+
+Browser checks:
+- Admin at 375: search "owen" → Owen Owner. His record leads with Call, Text and Email (Call reached,
+  not placed). Below that: status, contact, Unit 104, $750.00 owed and two open requests. Unit 104 opens
+  its record with residents and Call. Ava Bennett's record opened the Edit and Status sheets, both
+  cancelled.
+- Manager at 375: the directory search "owen" → the sheet with Call (reached, not placed). The demo
+  manager holds no admin area in Harborview Lofts, so Units and Members redirect them by design.
+- Admin at 1440: the desk roster is unchanged. Keyboard: focus a row's ⋯, Enter, ArrowDown to "Open
+  record", Enter → the record page.
+- Users: nothing approved or declined.
+
+**Demo data changed.**
+- Reopened through the REST API, since the app has no move out of Closed: "Gate fob stopped working"
+  (`open`, workflow state `open`) and "Pet policy question" (`open`, workflow state `asked`). These undo
+  wave 7's late-Undo closes.
+- Each got an internal note: "Reopened: the wave 7 check closed this by an Undo that came too late."
+  The notes are authored as the token's user.
+- During the 1440 keyboard check, a stray Enter opened Message to Ava Bennett. That opened the existing
+  direct-message channel (created 2026-11-12). Nothing was sent.
+- Nothing else was written. Every invite confirm was cancelled.
+
+**Not checked.**
+- A real finger long press (synthetic events, as before).
+- Invite or Resend selected confirmed for real.
+- Saving a contact or status from the record.
+- The 4× CPU-throttled walk.
+- The manager's cross-community directory with more than one community (the demo manager has one;
+  the route tests cover several).
+
+**Baselines.**
+- W8.4: `color-literals` 488 → 485, `empty-states` 43 → 42, `page-h1` 21 → 20, `raw-buttons` 258 → 255,
+  `type-scale` 234 → 233.
+- W8.5's share, lowered in the W8.6 commit: `overlay-boxes` 18 → 16. The W8.5 commit message claimed it
+  wrongly.
+
+**Deviations.**
+- W8.1: the pure filter helpers live in `core/shared/members/roster-filters.ts`, not
+  `Members/RosterFilters.ts`, because a .ts file under components is scanned as a component.
+- W8.2: import stays desk only, so the phone ⋯ copies a `?import=1` link. Invite by email is a bottom sheet
+  on phones. The phone tabs are Members · Pending, plus Board only while it is active.
+- W8.3: the desk keeps its roster and edit sheet and gains "Open record" in the row's ⋯. The record
+  edits status and contact only; units, role and representative stay in "Edit all details". Reads:
+  one batch (member, terms, open charges, access snapshot), then open requests. The shaper is
+  `core/shared/members/record.ts`: the running dev server had cached a miss for `member-record`, which
+  500'd every page until the module took a fresh name.
+- W8.4: bulk unit add is desk only (the phone ⋯ copies `?bulk=1`). The unit record reads open requests
+  by unit, and charges only with `money:read`.
+- W8.5: the desk's Reject became Decline. The link-account dialog became a bottom sheet.
+- W8.6: `org/directory` gained an `orgIds` mode (at most 25 communities). It is gated per community and
+  drops only 403s.
+
+**For wave 9 and later.**
+- Use `usePhoneLayout()` for any page that swaps its whole layout on phones. Use `useMediaQuery` only
+  for pieces that render the same on the server.
+- A new shared module imported by a new server route can be missed by the running dev server's
+  resolver: the server reports the file as missing even though it exists, and touching or re-creating
+  it does not help. Create the shared module before the route that imports it, or restart the dev server.
+- A member's open requests (by login or unit) and a unit's open requests (by unit) can differ, by
+  design: Owen's two requests name no unit.
+- New shared pieces: `AppAzList`, `azGroups`/`matchesQuery`, `useMemberInvites`, `showUndoToast`,
+  `usePhoneLayout`, the `member` panel and its record route, the `unit-phone` helpers.
+- Nothing blocks wave 9.

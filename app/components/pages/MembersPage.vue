@@ -404,7 +404,7 @@ const handleRestore = (member: any) => {
 // On a phone the views are two, Members · Pending (docs/plan-ux-rollout.md
 // W8.2, 2.9): Invite is a sheet from the header, and the board's terms are in
 // the header's ⋯ (shown as a third tab only while open).
-const phone = useMediaQuery("(max-width: 767.98px)");
+const phone = usePhoneLayout();
 const showInvite = ref(false);
 const tabItems = computed(() =>
   [

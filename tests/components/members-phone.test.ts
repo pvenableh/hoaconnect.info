@@ -97,6 +97,7 @@ describe("Invite selected and Resend selected", () => {
 
 describe("MembersRoster on a phone", () => {
   vi.stubGlobal("useMediaQuery", () => ref(true));
+  vi.stubGlobal("usePhoneLayout", () => ref(true));
   vi.stubGlobal("useOrgNavigation", () => ({ buildOrgPath: (p: string) => `/demo${p}` }));
   vi.stubGlobal("useConfirm", () => ({ confirm: vi.fn(async () => true) }));
   vi.stubGlobal("useMemberInvites", () => ({ busy: ref(false), inviteMany: vi.fn(), resendMany: vi.fn() }));

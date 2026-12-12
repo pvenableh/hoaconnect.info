@@ -814,6 +814,12 @@
     "admin"
    ]
   },
+  "/admin/members/x": {
+   "module": "directory",
+   "admits": [
+    "admin"
+   ]
+  },
   "/admin/moderation": {
    "module": "moderation",
    "admits": [

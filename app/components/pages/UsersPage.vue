@@ -32,7 +32,7 @@ const activeTab = useTabQuery({
   values: ["users", "requests", "connect"],
   fallback: "users",
 });
-const phone = useMediaQuery("(max-width: 767.98px)");
+const phone = usePhoneLayout();
 
 // Awaited so the org is loaded during SSR.
 const { currentOrg, selectedOrgId, isLoading } = await useSelectedOrg();

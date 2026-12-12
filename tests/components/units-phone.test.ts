@@ -34,6 +34,7 @@ vi.stubGlobal("onMounted", onMounted);
 vi.stubGlobal("resolveComponent", resolveComponent);
 vi.stubGlobal("definePageMeta", () => {});
 vi.stubGlobal("useMediaQuery", () => phone);
+vi.stubGlobal("usePhoneLayout", () => phone);
 vi.stubGlobal("useConfirm", () => ({ confirm: vi.fn(async () => true) }));
 vi.stubGlobal("useCreateIntent", () => {});
 vi.stubGlobal("useOrgNavigation", () => ({ buildOrgPath: (p: string) => `/demo${p}` }));

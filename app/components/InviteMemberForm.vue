@@ -343,11 +343,12 @@ const resetForm = () => {
     </CardContent>
 
     <div class="flex items-center justify-between p-6 pt-0">
-      <AppButton variant="outline" @click="resetForm" :disabled="loading">
+      <AppButton variant="outline" type="button" @click="resetForm" :disabled="loading">
         Reset
       </AppButton>
 
       <AppButton
+        type="button"
         @click="handleSubmit"
         :disabled="loading || !isValid || loadingData"
       >

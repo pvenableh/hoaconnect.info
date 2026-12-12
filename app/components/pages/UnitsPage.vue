@@ -17,7 +17,7 @@ import { unitGroups, unitMatches, unitResidents } from "~/components/units/unit-
 // Below 768 px the page is a lookup (docs/plan-ux-rollout.md W8.4): a sticky
 // search and the units grouped by number, each row opening the unit's page. The
 // desk keeps the tiles, the summary and the voting weight card as they were.
-const phone = useMediaQuery("(max-width: 767.98px)");
+const phone = usePhoneLayout();
 
 const { confirm } = useConfirm();
 

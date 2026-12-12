@@ -99,7 +99,7 @@ watch([status, portal], () => {
 // A sticky search, then the rows A–Z by last name (or one list in the order of
 // another sort), the filters and sort in one Filter sheet with chips. The desk
 // keeps its selects and the roster as it was.
-const phone = useMediaQuery("(max-width: 767.98px)");
+const phone = usePhoneLayout();
 const query = ref("");
 const nameOf = (m: any) => `${m.first_name || ""} ${m.last_name || ""}`.trim() || m.email || "Member";
 const found = computed(() =>

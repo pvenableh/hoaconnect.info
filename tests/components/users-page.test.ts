@@ -35,6 +35,7 @@ vi.stubGlobal("$fetch", fetchMock);
 vi.stubGlobal("resolveComponent", resolveComponent);
 vi.stubGlobal("useTabQuery", () => tab);
 vi.stubGlobal("useMediaQuery", () => phone);
+vi.stubGlobal("usePhoneLayout", () => phone);
 vi.stubGlobal("useSelectedOrg", async () => ({ currentOrg: ref({ organization: { name: "Elm Court" } }), selectedOrgId: ref("org1"), isLoading: ref(false) }));
 vi.stubGlobal("useRuntimeConfig", () => ({ public: { directusRoleHoaAdmin: "r-admin", directusRoleMember: "r-member" } }));
 vi.stubGlobal("useOrgNavigation", () => ({ buildOrgPath: (p: string) => `/demo${p}`, navigateToOrg: vi.fn() }));

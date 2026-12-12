@@ -22,7 +22,7 @@
  *     footnote="You can rename units later."
  *   >
  *     <template #actions>
- *       <AppButton @click="add">Add Unit</AppButton>
+ *       <AppButton type="button" @click="add">Add Unit</AppButton>
  *     </template>
  *   </AppEmptyState>
  *
