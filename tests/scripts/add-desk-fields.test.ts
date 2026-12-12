@@ -52,7 +52,9 @@ function store(): Store {
       perm(187, "p-admin", "payment_schedules", "read"),
       perm(188, "p-admin", "payment_schedules", "update"),
       perm(189, "p-admin", "payment_schedules", "delete"),
+      perm(79, "p-admin", "hoa_units", "create"),
       perm(80, "p-admin", "hoa_units", "update"),
+      perm(148, "p-admin", "hoa_organizations", "create", { fields: ["id", "name", "late_fee_enabled", "late_fee_amount", "allocation_order"] }),
       perm(98, "p-admin", "hoa_organizations", "update", {
         fields: ["id", "name", "late_fee_enabled", "late_fee_amount", "late_fee_kind", "late_fee_repeat", "late_fee_cap", "payment_grace_period_days", "allocation_order"],
       }),
@@ -180,7 +182,9 @@ describe("add-desk-fields", () => {
     const rule = (id: number) => db.permissions.find((p) => p.id === id);
     expect([186, 188, 189].map(rule)).toEqual([undefined, undefined, undefined]);
     expect(rule(187)).toBeDefined();
-    expect(rule(80).fields).toEqual(["id", "unit_number", "voting_weight"]);
+    for (const id of [79, 80]) expect(rule(id).fields).toEqual(["id", "unit_number", "voting_weight"]);
+    // A create may not set what an update may not; only the update gains the returned-payment fee.
+    expect(rule(148).fields).toEqual(["id", "name"]);
     expect(rule(98).fields).toEqual(["id", "name", "returned_payment_fee"]);
     for (const shut of ["unit", "unidentified", "assigned_at", "assigned_by", "fee_refunded", "payout"]) expect(rule(192).fields).not.toContain(shut);
     expect(rule(192).fields).toContain("member");
