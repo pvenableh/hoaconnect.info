@@ -1,24 +1,23 @@
 <!--
-  PaymentRemindSheet — remind households that owe (docs/plan-ux-rollout.md
-  W10.1, 2.9 "Money"). A medium sheet: who it reaches (the count, and their
-  names with what each owes), who it leaves out and why, and Send, which asks
-  a confirm that names the household count before anything goes out. Never on
-  a swipe.
+  PaymentRemindSheet — Send Reminder Now (docs/spec-payments-desk.md §5.4). A
+  medium sheet: who it reaches with what each owes (the server's numbers), who
+  it leaves out and why, an optional note, and Send, which asks a confirm that
+  names the household count before anything goes out. Never on a swipe.
 
-  It sends through POST /api/org/payments/remind (docs/plan-payments-easy.md
-  4.3), the automatic dues reminder's email and rules: the server decides who
-  each household's reminder reaches and leaves out a charge with a bank
-  payment on its way, a household reminded today, or one with no app account.
-  The sheet asks it first with `dryRun` (nothing sent) so the confirm's count
-  is the server's. Nothing about money is written.
+  It sends through POST /api/org/money/reminders: the server decides who each
+  household's reminder reaches, and leaves out a charge with a bank payment on
+  its way, a home whose paid-ahead credit is waiting, a household reminded
+  today, or one with no app account. The sheet asks it first with `dryRun`
+  (nothing sent) so the confirm's count is the server's.
 -->
 <script setup lang="ts">
 import { toast } from "vue-sonner";
-import { dollars, householdWords, remindConfirm, type Household } from "#core/shared/money/who-paid";
+import { dollars, householdWords, remindConfirm } from "#core/shared/money/who-paid";
+import type { DeskHousehold } from "#core/shared/money/desk";
 
 const props = defineProps<{
   orgId: string | null;
-  households: readonly Household[];
+  households: readonly DeskHousehold[];
 }>();
 const open = defineModel<boolean>("open", { default: false });
 const emit = defineEmits<{ sent: [count: number] }>();
@@ -27,38 +26,36 @@ const { confirm } = useConfirm();
 
 interface Outcome {
   memberId: string | null;
-  chargeIds: string[];
   outcome: "sent" | "skipped" | "failed";
-  reason?: string;
   reasonText?: string;
-  recipients: number;
+  owedCents: number;
 }
 interface RemindResult {
   sent: number;
-  skipped: number;
   failed: number;
   households: Outcome[];
 }
 
-const chargeIds = computed(() => [...new Set(props.households.flatMap((h) => h.chargeIds))]);
+const memberIds = computed(() => [...new Set(props.households.map((h) => h.memberId).filter((id): id is string => !!id))]);
 const preview = ref<RemindResult | null>(null);
 const loading = ref(false);
 const busy = ref(false);
 const problem = ref<string | null>(null);
+const note = ref("");
 
 const ask = (dryRun: boolean) =>
-  $fetch<RemindResult>("/api/org/payments/remind", {
+  $fetch<RemindResult>("/api/org/money/reminders", {
     method: "POST",
-    body: { orgId: props.orgId, chargeIds: chargeIds.value, dryRun },
+    body: { orgId: props.orgId, memberIds: memberIds.value, dryRun, ...(note.value.trim() ? { note: note.value.trim() } : {}) },
   });
 
-/** The server's outcome for a household: the one naming any of its charges. */
-const outcomeOf = (h: Household) => preview.value?.households.find((o) => o.chargeIds.some((id) => h.chargeIds.includes(id))) ?? null;
+/** The server's outcome for a household. */
+const outcomeOf = (h: DeskHousehold) => preview.value?.households.find((o) => !!h.memberId && o.memberId === h.memberId) ?? null;
 const reachable = computed(() => props.households.filter((h) => outcomeOf(h)?.outcome === "sent"));
 const leftOut = computed(() =>
   props.households
     .map((h) => ({ h, why: outcomeOf(h)?.reasonText }))
-    .filter((x): x is { h: Household; why: string } => !!x.why && outcomeOf(x.h)?.outcome === "skipped"),
+    .filter((x): x is { h: DeskHousehold; why: string } => !!x.why && outcomeOf(x.h)?.outcome === "skipped"),
 );
 const count = computed(() => reachable.value.length);
 /** No count until the server has answered; "No one to remind" when it reaches nobody. */
@@ -69,7 +66,7 @@ const title = computed(() => {
 });
 
 async function loadPreview() {
-  if (!props.orgId || !chargeIds.value.length) return;
+  if (!props.orgId || !memberIds.value.length) return;
   loading.value = true;
   try {
     preview.value = await ask(true);
@@ -87,6 +84,7 @@ watch(
     if (!isOpen) return;
     preview.value = null;
     problem.value = null;
+    note.value = "";
     void loadPreview();
   },
   { immediate: true },
@@ -102,7 +100,8 @@ async function send() {
   try {
     const res = await ask(false);
     if (!res.sent) throw new Error(res.failed ? "The reminder didn't send" : "No one was reminded");
-    toast.success(`Reminder sent to ${householdWords(res.sent)}${res.skipped ? ` · ${res.skipped} left out` : ""}`);
+    const left = props.households.length - res.sent;
+    toast.success(`Reminder sent to ${householdWords(res.sent)}${left > 0 ? ` · ${left} left out` : ""}`);
     open.value = false;
     emit("sent", res.sent);
   } catch (error: any) {
@@ -119,7 +118,7 @@ async function send() {
       <p v-if="loading" class="type-meta t-text-muted" data-testid="remind-loading">Checking who this reaches…</p>
       <AppGroupedList v-else as="ul" aria-label="Who it reaches" data-testid="remind-to">
         <li v-for="h in reachable" :key="h.key">
-          <AppGroupedRow :title="h.name" :meta="h.unit || undefined" :trailing="dollars(h.owed)" />
+          <AppGroupedRow :title="h.name" :meta="h.unitLabels.join(', ') || undefined" :trailing="dollars((outcomeOf(h)?.owedCents ?? h.owedCents) / 100)" />
         </li>
       </AppGroupedList>
       <div v-if="leftOut.length" class="space-y-1" data-testid="remind-unreachable">
@@ -127,6 +126,11 @@ async function send() {
         <ul class="type-meta t-text-muted">
           <li v-for="x in leftOut" :key="x.h.key">{{ x.h.name }}: {{ x.why }}</li>
         </ul>
+      </div>
+
+      <div class="space-y-1.5">
+        <Label for="remind-note" class="type-label t-text-muted">Add a note (optional)</Label>
+        <AppTextarea id="remind-note" v-model="note" rows="2" maxlength="500" data-testid="remind-note" />
       </div>
 
       <p class="type-meta t-text-muted">
@@ -137,8 +141,8 @@ async function send() {
       <p v-if="problem" role="alert" class="text-sm text-destructive" data-testid="remind-problem">{{ problem }}</p>
 
       <div class="flex justify-end gap-2">
-        <AppButton type="button" variant="outline" class="rounded-md" @click="open = false">Cancel</AppButton>
-        <AppButton type="submit" class="rounded-md" :disabled="busy || loading || !count" data-testid="remind-send">
+        <AppButton type="button" variant="outline" @click="open = false">Cancel</AppButton>
+        <AppButton type="submit" :disabled="busy || loading || !count" data-testid="remind-send">
           <Icon v-if="busy" name="lucide:loader-2" class="w-4 h-4 mr-1.5 animate-spin" />
           Send Reminder
         </AppButton>

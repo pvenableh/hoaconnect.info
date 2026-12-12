@@ -58,7 +58,16 @@ describe("checkBooks", () => {
     const r = checkBooks(clean(), { mode: "live" });
     expect(r.rules.filter((x) => !x.ok)).toEqual([]);
     expect(r.ok).toBe(true);
-    expect(r.rules.map((x) => x.rule)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 20]);
+    expect(r.rules.map((x) => x.rule)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 13, 20]);
+  });
+
+  it("rule 13: a charge aging counts and the desk does not is named", () => {
+    const rows = clean();
+    // No remaining written: aging works it out from paid, the summary reads nothing owed.
+    rows.charges.push({ id: "c13", status: "active", member: "ann", fund: "op", amount: "40.00", amount_paid: "0.00", amount_remaining: null, due_date: "2026-12-01" });
+    const found = checkBooks(rows, { mode: "live", now: new Date("2026-12-12T12:00:00Z") }).rules.find((x) => x.rule === 13)!;
+    expect(found.ok).toBe(false);
+    expect(found.failures[0]!.message).toMatch(/aging says/);
   });
 
   it("handles a pending payment: it books nothing and rule 1 skips it", () => {

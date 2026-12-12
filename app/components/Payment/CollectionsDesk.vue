@@ -1,0 +1,467 @@
+<!--
+  PaymentCollectionsDesk — the collections desk (docs/spec-payments-desk.md §5):
+  who has paid this month, what was billed and collected (each figure opens its
+  rows), and who is late in three stages. A phone lists a stage's households
+  (`PaymentWhoPaid`); the desk has a table with checkboxes and the W5.5 keys.
+  A household opens a sheet with Record Payment, Send Reminder Now and
+  Statement; several take reminders or statements together.
+
+  It reads GET /api/org/money/desk and computes no money
+  (core/shared/money/desk.ts). Admin Payments and a manager's Who Owes tab
+  both mount it.
+-->
+<script setup lang="ts">
+import { formatCalendarDay } from "#core/shared/calendar-day";
+import { defaultStage, LATE_STAGES, STAGE_WORDS, type Desk, type DeskHousehold, type DeskStage } from "#core/shared/money/desk";
+import { dollars, householdWords, paidSentence } from "#core/shared/money/who-paid";
+import { LIST_KEYS, stepRow } from "#core/shared/shortcuts";
+import { useShortcuts } from "#core/app/composables/useShortcuts";
+import { usePhoneLayout } from "#core/app/composables/usePhoneLayout";
+import type { SelectionAction } from "~/components/App/selection";
+import type { DataTableSort } from "~/components/App/DataTable.vue";
+
+type DeskResponse = Desk & {
+  quickbooksLeads: boolean;
+  access: { canRecord: boolean; canRemind: boolean; canStatements: boolean; canBill: boolean };
+};
+
+const props = withDefaults(
+  defineProps<{
+    orgId: string | null;
+    /** Bumped by the page after a write, so the desk reads again. */
+    version?: number;
+    /** Whether a charge row opens its record (not for a manager: that page is the board's). */
+    chargeLinks?: boolean;
+  }>(),
+  { version: 0, chargeLinks: true },
+);
+const emit = defineEmits<{ changed: []; "set-up-dues": [] }>();
+
+const { buildOrgPath } = useOrgNavigation();
+const phone = usePhoneLayout();
+
+const desk = ref<DeskResponse | null>(null);
+const failed = ref(false);
+async function load() {
+  const orgId = props.orgId;
+  if (!orgId) return;
+  failed.value = false;
+  try {
+    const next = await $fetch<DeskResponse>("/api/org/money/desk", { query: { orgId } });
+    if (orgId === props.orgId) desk.value = next;
+  } catch {
+    if (!desk.value) failed.value = true;
+  }
+}
+watch(
+  () => props.orgId,
+  () => {
+    desk.value = null;
+    void load();
+  },
+);
+watch(() => props.version, load);
+onMounted(load);
+
+const day = (d?: string | null) => (d ? formatCalendarDay(d, { month: "short", day: "numeric" }) : "");
+const money = (c: number) => dollars(c / 100);
+const monthName = computed(() => (desk.value ? formatCalendarDay(`${desk.value.month.key}-01`, { month: "long" }) : ""));
+
+// ── Facts ──────────────────────────────────────────────────────────────────
+const sentence = computed(() => {
+  const d = desk.value;
+  if (!d) return "";
+  const owed = `${money(d.figures.outstandingCents)} outstanding`;
+  const paid = paidSentence(d.paid);
+  return paid ? `${paid} · ${owed}` : owed;
+});
+
+type FigureKey = "billed" | "collected" | "rate";
+const openFigure = ref<FigureKey | null>(null);
+const shownFigure = ref<FigureKey>("billed");
+watch(openFigure, (v) => v && (shownFigure.value = v));
+const chargeById = computed(() => new Map((desk.value?.chargeRows ?? []).map((c) => [c.id, c])));
+const figureTitle = computed(
+  () => ({ billed: `Billed for ${monthName.value}`, collected: `Collected in ${monthName.value}`, rate: `Collected toward ${monthName.value} charges` })[shownFigure.value],
+);
+const figureRows = computed(() => {
+  const d = desk.value;
+  if (!d) return [] as Array<{ id: string; label: string; meta: string; amount: number }>;
+  if (shownFigure.value === "collected") {
+    return d.lines.map((l) => {
+      const c = l.charge ? chargeById.value.get(l.charge) : null;
+      const what = l.kind === "refund" ? "Refund" : l.kind === "credit_applied" ? "Credit applied" : "Payment";
+      return { id: l.id, label: c ? `${what}: ${c.title}` : what, meta: [c?.who, day(l.date)].filter(Boolean).join(" · "), amount: Number(l.amount) };
+    });
+  }
+  return d.ids[shownFigure.value].flatMap((id) => {
+    const c = chargeById.value.get(id);
+    return c ? [{ id, label: c.title, meta: [c.who, c.unit, c.due ? `due ${day(c.due)}` : ""].filter(Boolean).join(" · "), amount: c.amount }] : [];
+  });
+});
+
+// ── Stages ─────────────────────────────────────────────────────────────────
+const stage = ref<DeskStage>("current");
+let chosen = false;
+watch(desk, (d) => {
+  if (!d || chosen) return;
+  stage.value = defaultStage(d.stages);
+  chosen = true;
+});
+const households = computed(() => desk.value?.households ?? []);
+const inStage = computed(() => households.value.filter((h) => h.stage === stage.value));
+const currentCount = computed(() => households.value.filter((h) => h.stage === "current").length);
+const tabs = computed(() => [
+  ...LATE_STAGES.map((s) => ({ value: s, label: STAGE_WORDS[s], count: desk.value?.stages.find((x) => x.stage === s)?.households ?? 0 })),
+  // The phone lists who is late; the households not yet late follow when there are any.
+  ...(!phone.value || currentCount.value ? [{ value: "current", label: STAGE_WORDS.current, count: currentCount.value }] : []),
+]);
+const emptyText = computed(() =>
+  stage.value === "past_grace" ? "No one is past grace." : stage.value === "sixty" ? "No one is 60 days late." : stage.value === "reminded" ? "No one is within grace." : "No one owes without being late.",
+);
+
+/** Why a household is not late, when it isn't: the payment on its way, or the waiting credit. */
+const notLate = (h: DeskHousehold) => (h.onItsWayCents ? "On its way" : h.heldCents ? "Paid ahead, not posted yet" : "");
+const lateWords = (h: DeskHousehold) => {
+  if (h.daysLate > 0) return `${h.daysLate} ${h.daysLate === 1 ? "day" : "days"} late`;
+  return notLate(h) || (h.oldestDue ? `Due ${day(h.oldestDue)}` : "");
+};
+const metaOf = (h: DeskHousehold) =>
+  [h.unitLabels.join(", "), lateWords(h), h.lastReminder ? `reminded ${day(h.lastReminder.at)}` : ""].filter(Boolean).join(" · ");
+
+// ── Selection ──────────────────────────────────────────────────────────────
+const access = computed(() => desk.value?.access ?? { canRecord: false, canRemind: false, canStatements: false, canBill: false });
+const canSelect = computed(() => access.value.canRemind || access.value.canStatements);
+const selecting = ref(false);
+const selected = ref(new Set<string>());
+const selectedRows = computed(() => households.value.filter((h) => selected.value.has(h.key)));
+function toggle(h: DeskHousehold) {
+  const next = new Set(selected.value);
+  if (next.has(h.key)) next.delete(h.key);
+  else next.add(h.key);
+  selected.value = next;
+}
+function enterSelection(h?: DeskHousehold) {
+  selecting.value = true;
+  selected.value = new Set(h ? [h.key] : []);
+}
+function leaveSelection() {
+  selecting.value = false;
+  selected.value = new Set();
+}
+const allChosen = computed(() => !!inStage.value.length && inStage.value.every((h) => selected.value.has(h.key)));
+const chooseAll = () => (selected.value = new Set([...selected.value, ...inStage.value.map((h) => h.key)]));
+// The phone's bar has room for one verb beside the count at 375; with Remind
+// there, Statements waits behind ⋯.
+const statementsVerb = () => statements(selectedRows.value);
+const bulkActions = computed<SelectionAction[]>(() =>
+  access.value.canRemind
+    ? [{ label: "Remind", icon: "lucide:bell", testid: "remind-selected", run: () => remind(selectedRows.value) }]
+    : [{ label: "Statements", icon: "lucide:mail", testid: "statements-selected", run: statementsVerb }],
+);
+const bulkMore = computed(() => [
+  ...(access.value.canRemind && access.value.canStatements && selected.value.size
+    ? [{ label: "Send Statements", icon: "lucide:mail", testid: "statements-selected", onSelect: statementsVerb }]
+    : []),
+  allChosen.value
+    ? { label: "Deselect All", icon: "lucide:list-x", onSelect: () => (selected.value = new Set()) }
+    : { label: "Select All", icon: "lucide:list-checks", onSelect: chooseAll },
+]);
+function downloadSelected() {
+  const ids = selectedRows.value.map((h) => h.memberId).filter(Boolean);
+  if (!ids.length || !props.orgId) return;
+  const year = new Date().getFullYear();
+  const q = new URLSearchParams({ orgId: props.orgId, from: `${year}-01-01`, to: new Date().toLocaleDateString("en-CA"), memberIds: ids.join(",") });
+  window.open(`/api/org/money/statements/batch.pdf?${q}`, "_blank", "noopener");
+}
+
+// ── One household, and its verbs (each its own sheet, opened once this one has closed) ──
+const shownKey = ref<string | null>(null);
+const sheetOpen = ref(false);
+const shown = computed(() => households.value.find((h) => h.key === shownKey.value) ?? null);
+const shownCharges = computed(() => (shown.value?.chargeIds ?? []).flatMap((id) => chargeById.value.get(id) ?? []));
+function openHousehold(h: DeskHousehold) {
+  shownKey.value = h.key;
+  sheetOpen.value = true;
+}
+const remindOpen = ref(false);
+const remindFor = ref<DeskHousehold[]>([]);
+const statementOpen = ref(false);
+const statementFor = ref<DeskHousehold[]>([]);
+const recordOpen = ref(false);
+const recordFor = ref<string | null>(null);
+const after = (open: () => void) => {
+  sheetOpen.value = false;
+  void nextTick(open);
+};
+function remind(list: DeskHousehold[]) {
+  if (!list.length) return;
+  remindFor.value = list;
+  after(() => (remindOpen.value = true));
+}
+function statements(list: DeskHousehold[]) {
+  if (!list.length) return;
+  statementFor.value = list;
+  after(() => (statementOpen.value = true));
+}
+function record(h: DeskHousehold) {
+  recordFor.value = h.memberId;
+  after(() => (recordOpen.value = true));
+}
+function reminded() {
+  if (selecting.value || selected.value.size) leaveSelection();
+  void load();
+}
+function recorded() {
+  void load();
+  emit("changed");
+}
+
+// ── The desk's table ───────────────────────────────────────────────────────
+const columns = computed(() => [
+  ...(canSelect.value ? [{ key: "__select", label: "", class: "w-10", hideOnMobile: true }] : []),
+  { key: "name", label: "Household", sortable: true },
+  { key: "units", label: "Units", value: (h: DeskHousehold) => h.unitLabels.join(", ") },
+  { key: "owedCents", label: "Owed", align: "right" as const, sortable: true, class: "tabular-nums" },
+  { key: "oldestDue", label: "Oldest due", sortable: true },
+  { key: "daysLate", label: "Days late", align: "right" as const, sortable: true, class: "tabular-nums" },
+  { key: "stage", label: "Stage" },
+  { key: "lastReminder", label: "Last reminder", value: (h: DeskHousehold) => h.lastReminder?.at ?? "" },
+  { key: "autopay", label: "Autopay" },
+  { key: "actions", label: "Actions", align: "right" as const },
+]);
+const sort = ref<DataTableSort | null>(null);
+const tone = (s: DeskStage) => (s === "current" ? "neutral" : s === "reminded" ? "warn" : "bad");
+
+// W5.5's keys, as AppResourceIndex has them.
+const tableEl = ref<HTMLElement | null>(null);
+let currentKey: string | null = null;
+const rows = () => [...(tableEl.value?.querySelectorAll<HTMLElement>(".data-table__row[data-flip-id]") ?? [])];
+const live = () => !phone.value && !!tableEl.value && tableEl.value.offsetParent !== null && !document.querySelector('[aria-modal="true"], [role="alertdialog"]');
+function currentRow(list = rows()) {
+  return list.find((r) => r === document.activeElement) ?? list.find((r) => r.dataset.flipId === currentKey) ?? null;
+}
+function move(dir: 1 | -1) {
+  const list = rows();
+  const at = currentRow(list);
+  const el = list[stepRow(at ? list.indexOf(at) : -1, list.length, dir)];
+  if (!el) return;
+  currentKey = el.dataset.flipId ?? null;
+  el.focus({ preventScroll: true });
+  el.scrollIntoView({ block: "nearest" });
+}
+useShortcuts([
+  { ...LIST_KEYS.next, when: live, run: () => move(1) },
+  { ...LIST_KEYS.prev, when: live, run: () => move(-1) },
+  {
+    ...LIST_KEYS.open,
+    when: live,
+    claim: () => (!document.activeElement || document.activeElement === document.body) && !!currentRow(),
+    run: () => currentRow()?.click(),
+  },
+  {
+    ...LIST_KEYS.select,
+    when: () => live() && canSelect.value,
+    claim: () => !!currentRow(),
+    run: () => {
+      const h = households.value.find((x) => x.key === currentRow()?.dataset.flipId);
+      if (h) toggle(h);
+    },
+  },
+]);
+</script>
+
+<template>
+  <div class="space-y-4" data-testid="collections-desk">
+    <div v-if="failed" role="alert" class="ios-card p-4 flex items-center justify-between gap-3">
+      <p class="type-body t-text">The desk could not be loaded.</p>
+      <AppButton variant="outline" size="sm" @click="load">Try Again</AppButton>
+    </div>
+
+    <template v-else-if="!desk">
+      <div class="river-skeleton h-6 w-64" />
+      <div v-for="i in 6" :key="i" class="river-skeleton h-12 w-full" data-testid="desk-skeleton" />
+    </template>
+
+    <template v-else>
+      <div class="space-y-1">
+        <p class="type-body t-text tabular-nums" data-testid="who-paid-facts">{{ sentence }}</p>
+        <p v-if="desk.booksStart" class="type-meta t-text-muted" data-testid="desk-books-start">
+          Your books in HOA Connect start {{ formatCalendarDay(desk.booksStart) }}.
+        </p>
+        <p v-else class="type-meta t-text-muted tabular-nums flex flex-wrap items-center gap-x-2" data-testid="desk-figures">
+          <AppButton variant="link" size="sm" class="h-auto p-0 type-meta t-text-muted" data-testid="desk-billed" @click="openFigure = 'billed'">
+            Billed {{ money(desk.figures.billedCents) }}
+          </AppButton>
+          <span aria-hidden="true">·</span>
+          <AppButton variant="link" size="sm" class="h-auto p-0 type-meta t-text-muted" data-testid="desk-collected" @click="openFigure = 'collected'">
+            Collected {{ money(desk.figures.collectedCents) }}
+          </AppButton>
+          <template v-if="desk.figures.ratePercent != null">
+            <span aria-hidden="true">·</span>
+            <AppButton variant="link" size="sm" class="h-auto p-0 type-meta t-text-muted" data-testid="desk-rate" @click="openFigure = 'rate'">
+              {{ desk.figures.ratePercent }}%<span class="sr-only"> collection rate</span>
+            </AppButton>
+          </template>
+        </p>
+      </div>
+
+      <AppEmptyState
+        v-if="!households.length && !desk.paid.billed"
+        icon="lucide:receipt"
+        title="No bills this month"
+        description="Set up dues to bill every home each month."
+      >
+        <AppButton v-if="access.canBill" variant="outline" data-testid="desk-set-up-dues" @click="emit('set-up-dues')">Set Up Dues</AppButton>
+      </AppEmptyState>
+      <AppEmptyState
+        v-else-if="!households.length"
+        icon="lucide:check-check"
+        title="Everyone is paid up"
+        description="Households that owe will show here, longest late first."
+        data-testid="desk-paid-up"
+      />
+
+      <template v-else>
+        <AppTabLine v-model="stage" :items="tabs" label="How late" />
+
+        <PaymentWhoPaid
+          v-if="phone"
+          :households="inStage"
+          :meta-of="metaOf"
+          :selecting="selecting"
+          :selected="selected"
+          :can-select="canSelect"
+          :empty-text="emptyText"
+          @open="openHousehold"
+          @toggle="toggle"
+          @enter="enterSelection"
+        />
+
+        <template v-else>
+          <div v-if="selected.size" class="flex flex-wrap items-center gap-2" role="toolbar" aria-label="households selected" data-testid="desk-bulk-bar">
+            <span class="type-meta t-text-muted tabular-nums" aria-live="polite">{{ householdWords(selected.size) }} selected</span>
+            <AppButton v-if="access.canRemind" size="sm" variant="outline" data-testid="desk-bulk-remind" @click="remind(selectedRows)">Remind Selected</AppButton>
+            <AppButton v-if="access.canStatements" size="sm" variant="outline" data-testid="desk-bulk-send" @click="statements(selectedRows)">Send Statements</AppButton>
+            <AppButton v-if="access.canStatements" size="sm" variant="outline" data-testid="desk-bulk-download" @click="downloadSelected">Download Statements</AppButton>
+            <AppButton size="sm" variant="ghost" @click="leaveSelection">Clear</AppButton>
+          </div>
+          <div ref="tableEl" class="ios-card overflow-hidden px-2 pb-2">
+            <AppDataTable v-model:sort="sort" :columns="columns" :rows="inStage" row-key="key" :empty-title="emptyText" @row-click="openHousehold">
+              <template #cell-__select="{ row }">
+                <span class="inline-flex" @click.stop @keydown.stop>
+                  <Checkbox :model-value="selected.has(row.key)" :aria-label="`Select ${row.name}`" @update:model-value="toggle(row)" />
+                </span>
+              </template>
+              <template #cell-owedCents="{ row }"><span class="font-medium t-text">{{ money(row.owedCents) }}</span></template>
+              <template #cell-oldestDue="{ row }"><span class="t-text-muted">{{ day(row.oldestDue) }}</span></template>
+              <template #cell-daysLate="{ row }"><span>{{ row.daysLate || "—" }}</span></template>
+              <template #cell-stage="{ row }">
+                <AppStatusDot :tone="tone(row.stage)" :label="notLate(row) && row.stage === 'current' ? notLate(row) : STAGE_WORDS[row.stage as DeskStage]" />
+              </template>
+              <template #cell-lastReminder="{ row }">
+                <span class="t-text-muted">{{ row.lastReminder ? day(row.lastReminder.at) : "—" }}</span>
+              </template>
+              <template #cell-autopay="{ row }"><span class="t-text-muted">{{ row.autopay ? "On" : "—" }}</span></template>
+              <template #cell-actions="{ row }">
+                <div class="flex justify-end" @click.stop @keydown.stop>
+                  <DropdownMenu v-if="row.memberId && canSelect">
+                    <DropdownMenuTrigger as-child>
+                      <AppButton variant="ghost" size="icon-sm" aria-label="More actions" title="More actions">
+                        <Icon name="lucide:more-horizontal" />
+                      </AppButton>
+                    </DropdownMenuTrigger>
+                    <AppDropdownMenuContent align="end">
+                      <DropdownMenuItem v-if="access.canRecord" @click="record(row)">Record Payment</DropdownMenuItem>
+                      <DropdownMenuItem v-if="access.canRemind" @click="remind([row])">Send Reminder Now</DropdownMenuItem>
+                      <DropdownMenuItem v-if="access.canStatements" @click="statements([row])">Statement</DropdownMenuItem>
+                    </AppDropdownMenuContent>
+                  </DropdownMenu>
+                </div>
+              </template>
+            </AppDataTable>
+          </div>
+        </template>
+      </template>
+    </template>
+
+    <AppSelectionBar
+      v-if="phone && selecting"
+      :count="selectedRows.length"
+      :noun="{ one: 'household', other: 'households' }"
+      :actions="bulkActions"
+      :more="bulkMore"
+      @done="leaveSelection"
+    />
+
+    <!-- One household: what it owes, and the three verbs. -->
+    <AppBottomSheet v-model:open="sheetOpen" :title="shown?.name ?? 'Household'" :detents="['medium', 'large']" :confirm-discard="false">
+      <div v-if="shown" class="space-y-4" data-testid="household-sheet">
+        <div class="space-y-1">
+          <p class="type-body t-text tabular-nums">
+            Owes {{ money(shown.owedCents) }}<template v-if="shown.unitLabels.length || lateWords(shown)">
+              · {{ [shown.unitLabels.join(", "), lateWords(shown)].filter(Boolean).join(" · ") }}</template>
+          </p>
+          <p v-if="shown.lastReminder" class="type-meta t-text-muted" data-testid="household-last-reminded">
+            Last reminded {{ day(shown.lastReminder.at) }} (by email)
+          </p>
+          <p v-if="shown.autopay" class="type-meta t-text-muted">Autopay on</p>
+          <p v-if="shown.heldCents" class="type-meta t-text-muted" data-testid="household-held">
+            {{ money(shown.heldCents) }} waits for a paid-ahead credit to post. It is not late.
+          </p>
+          <p v-if="shown.onItsWayCents" class="type-meta t-text-muted">{{ money(shown.onItsWayCents) }} is on its way from the bank.</p>
+        </div>
+        <AppGroupedList as="ul" aria-label="Open charges">
+          <li v-for="c in shownCharges" :key="c.id">
+            <AppGroupedRow
+              :title="c.title"
+              :meta="c.due ? `Due ${day(c.due)}` : undefined"
+              :trailing="dollars(c.remaining ?? c.amount)"
+              :to="chargeLinks ? buildOrgPath(`/admin/payments/charges/${c.id}`) : undefined"
+            />
+          </li>
+        </AppGroupedList>
+        <div v-if="shown.memberId" class="flex flex-col gap-2">
+          <AppButton v-if="access.canRecord" class="w-full" data-testid="household-record" @click="record(shown)">
+            <Icon name="lucide:banknote" class="w-4 h-4 mr-1.5" /> Record Payment
+          </AppButton>
+          <AppButton v-if="access.canRemind" variant="outline" class="w-full" data-testid="household-remind" @click="remind([shown])">
+            <Icon name="lucide:bell" class="w-4 h-4 mr-1.5" /> Send Reminder Now
+          </AppButton>
+          <AppButton v-if="access.canStatements" variant="outline" class="w-full" data-testid="household-statement" @click="statements([shown])">
+            <Icon name="lucide:file-text" class="w-4 h-4 mr-1.5" /> Statement
+          </AppButton>
+        </div>
+      </div>
+    </AppBottomSheet>
+
+    <Dialog :open="openFigure !== null" @update:open="(v: boolean) => { if (!v) openFigure = null }">
+      <DialogContent class="max-w-lg">
+        <DialogHeader>
+          <DialogTitle>{{ figureTitle }}</DialogTitle>
+          <DialogDescription v-if="desk">{{ formatCalendarDay(desk.month.start) }} to {{ formatCalendarDay(desk.month.end) }}</DialogDescription>
+        </DialogHeader>
+        <ul class="max-h-[60vh] overflow-y-auto divide-y divide-black/[0.06] dark:divide-white/[0.08]" data-testid="desk-figure-rows">
+          <li v-for="r in figureRows" :key="r.id" class="flex items-start justify-between gap-3 py-2">
+            <span class="min-w-0">
+              <span class="block truncate t-text">{{ r.label }}</span>
+              <span class="block truncate text-xs t-text-muted">{{ r.meta }}</span>
+            </span>
+            <span class="shrink-0 tabular-nums t-text">{{ dollars(r.amount) }}</span>
+          </li>
+          <li v-if="!figureRows.length" class="py-6 text-center text-sm t-text-muted">Nothing here yet.</li>
+        </ul>
+      </DialogContent>
+    </Dialog>
+
+    <PaymentRemindSheet v-if="access.canRemind" v-model:open="remindOpen" :org-id="orgId" :households="remindFor" @sent="reminded" />
+    <PaymentDeskStatementSheet v-if="access.canStatements" v-model:open="statementOpen" :org-id="orgId" :households="statementFor" @sent="leaveSelection" />
+    <ReceivablesRecordPaymentSheet
+      v-if="access.canRecord && orgId"
+      v-model:open="recordOpen"
+      :org-id="orgId"
+      :prefill="{ memberId: recordFor }"
+      @recorded="recorded"
+    />
+  </div>
+</template>

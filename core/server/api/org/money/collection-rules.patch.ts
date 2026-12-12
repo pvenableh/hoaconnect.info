@@ -1,7 +1,8 @@
 /**
  * PATCH /api/org/money/collection-rules — { orgId, late_fee_enabled?,
  * late_fee_amount?, late_fee_kind?, late_fee_repeat?, late_fee_cap?,
- * payment_grace_period_days? } (docs/spec-payments-desk.md §19.6, D-47).
+ * payment_grace_period_days?, returned_payment_fee? }
+ * (docs/spec-payments-desk.md §19.6, D-47).
  * Admin only; QuickBooks leads → 409. The only writer of these fields: the 4.1
  * apply takes the HOA Admin policy's update on them away. One audit line lists
  * each change. Package 4.9a adds the interest and apply-order fields.
@@ -21,10 +22,11 @@ const body = z
     late_fee_repeat: z.enum(["once", "monthly"], { message: "Pick how often." }).optional(),
     late_fee_cap: money.nullable().optional(),
     payment_grace_period_days: z.number().int("Use whole days.").min(0).max(90, "Up to 90 days.").optional(),
+    returned_payment_fee: money.nullable().optional(),
   })
   .strict();
 
-const FIELDS = ["late_fee_enabled", "late_fee_amount", "late_fee_kind", "late_fee_repeat", "late_fee_cap", "payment_grace_period_days"] as const;
+const FIELDS = ["late_fee_enabled", "late_fee_amount", "late_fee_kind", "late_fee_repeat", "late_fee_cap", "payment_grace_period_days", "returned_payment_fee"] as const;
 type Field = (typeof FIELDS)[number];
 
 const LABELS: Record<Field, string> = {
@@ -34,16 +36,17 @@ const LABELS: Record<Field, string> = {
   late_fee_repeat: "how often",
   late_fee_cap: "most in fees per charge",
   payment_grace_period_days: "grace period",
+  returned_payment_fee: "returned payment fee",
 };
 
-const NUMERIC: readonly Field[] = ["late_fee_amount", "late_fee_cap", "payment_grace_period_days"];
+const NUMERIC: readonly Field[] = ["late_fee_amount", "late_fee_cap", "payment_grace_period_days", "returned_payment_fee"];
 const stored = (field: Field, v: unknown) => (v == null ? null : NUMERIC.includes(field) ? Number(v) : v);
 
 function words(field: Field, v: unknown, kind: unknown): string {
   if (v == null) return "none";
   if (field === "late_fee_enabled") return v ? "on" : "off";
   if (field === "payment_grace_period_days") return `${v} days`;
-  if (field === "late_fee_cap" || (field === "late_fee_amount" && kind !== "percent")) return `$${Number(v).toFixed(2)}`;
+  if (field === "late_fee_cap" || field === "returned_payment_fee" || (field === "late_fee_amount" && kind !== "percent")) return `$${Number(v).toFixed(2)}`;
   if (field === "late_fee_amount") return `${v}%`;
   return String(v);
 }

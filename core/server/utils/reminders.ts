@@ -62,6 +62,7 @@ import {
 } from "#core/shared/reminders/rules";
 import { formsGate } from "#core/shared/billing/forms-plan";
 import { chargesOnTheirWay, PENDING_TX_FIELDS } from "#core/shared/billing/pending-payments";
+import { heldHomes, isHeldCharge } from "#core/shared/money/paid-ahead";
 import { composeReminder, reminderPushActions, type ComposedReminder } from "#core/shared/reminders/messages";
 import { isNotUnique } from "./email-send-queue";
 
@@ -553,6 +554,8 @@ export interface LoadedDues {
   quickbooksLeads: boolean;
   /** Charge ids with a bank payment on its way (spec-payments-exact §3): no reminder. */
   onTheirWay: Set<string>;
+  /** Charge ids whose home's paid-ahead credit has not posted (PB.A): no reminder. */
+  held: Set<string>;
 }
 
 /**
@@ -590,7 +593,17 @@ export async function loadDuesCharges(
     filter: { organization: { _eq: org.id }, status: { _eq: "pending" } },
     fields: [...PENDING_TX_FIELDS],
   });
-  const [rows, quickbooksLeads, pendingTxs] = await Promise.all([
+  // PB.A: homes whose paid-ahead credit has not posted get no dues notice.
+  // Before 4.11's schema the read answers 403, which means none is held.
+  const paidAhead = read<any>("opening_adjustments", {
+    filter: { organization: { _eq: org.id }, kind: { _eq: "owner" }, status: { _eq: "proposed" } },
+    fields: ["id", "kind", "status", "amount", "member", "unit", "approval.lines"],
+  }).then(heldHomes, (e) => {
+    const err = e as { errors?: Array<{ extensions?: { code?: string } }>; response?: { status?: number } } | null;
+    if (err?.errors?.[0]?.extensions?.code === "FORBIDDEN" || err?.response?.status === 403) return new Set<string>();
+    throw e;
+  });
+  const [rows, quickbooksLeads, pendingTxs, heldKeys] = await Promise.all([
     read<any>("payment_requests", {
       filter: {
         organization: { _eq: org.id },
@@ -602,9 +615,11 @@ export async function loadDuesCharges(
     }),
     leads,
     pending,
+    paidAhead,
   ]);
   const onTheirWay = chargesOnTheirWay(pendingTxs);
-  if (quickbooksLeads) return { charges: rows.map((r) => duesCharge(r, new Map(), new Set(), new Map())), quickbooksLeads, onTheirWay };
+  const held = new Set(rows.filter((r) => isHeldCharge({ member: r.member, unit: r.unit }, heldKeys)).map((r) => String(r.id)));
+  if (quickbooksLeads) return { charges: rows.map((r) => duesCharge(r, new Map(), new Set(), new Map())), quickbooksLeads, onTheirWay, held };
   // Only the units of charges that can be reminded are read.
   const units = [...new Set(rows.filter((r) => !onTheirWay.has(String(r.id))).map((r) => idOf(r.unit)).filter(Boolean) as string[])];
   const residents = new Map<string, ChargeInput["residents"]>();
@@ -636,7 +651,7 @@ export async function loadDuesCharges(
       if (userId) residents.set(unit, [...(residents.get(unit) ?? []), { userId, residency }]);
     }
   }
-  return { charges: rows.map((r) => duesCharge(r, residents, owns, managers)), quickbooksLeads, onTheirWay };
+  return { charges: rows.map((r) => duesCharge(r, residents, owns, managers)), quickbooksLeads, onTheirWay, held };
 }
 
 function duesCharge(
@@ -732,7 +747,7 @@ export function directusReminderStore(directus: DirectusLike, opts: { provisione
             });
             if (loaded.quickbooksLeads) return;
             snap.charges = loaded.charges
-              .filter((c) => !loaded.onTheirWay.has(c.id))
+              .filter((c) => !loaded.onTheirWay.has(c.id) && !loaded.held.has(c.id))
               .map(({ memberId: _m, unitId: _u, ...c }) => c satisfies ChargeInput);
           })()
         );

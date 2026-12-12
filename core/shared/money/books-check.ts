@@ -28,6 +28,11 @@ import { fundBalances, operatingFundOf, unappliedCredit, type FundRow } from "..
 import { accountStatement, type PendingTx, type WaiverApproval } from "./my-account";
 import { adjustmentOf, fundOpeningNow, openingOf, statementTotalNow, underReview, usd as usdLong } from "./opening";
 import { paidAheadBatchOf } from "./paid-ahead";
+import { collectionsDesk } from "./desk";
+import { calendarDayOf } from "../calendar-day";
+import { localIsoDate, orgTimeZone } from "../org-timezone";
+import { modeOfRow } from "../billing/stripe-mode";
+import { isCreditMemo } from "../funds/balances";
 
 type Ref = string | { id?: unknown } | null | undefined;
 const idOf = (v: unknown): string | null =>
@@ -105,6 +110,8 @@ export interface BooksTransfer {
 }
 
 export interface BooksRows {
+  /** Rule 13's month and grace days; a server without them checks the UTC month. */
+  community?: { timezone?: string | null; payment_grace_period_days?: number | null } | null;
   charges: BooksCharge[];
   transactions: BooksTransaction[];
   allocations: BooksAllocation[];
@@ -166,6 +173,7 @@ export const RULES: ReadonlyArray<{ rule: number; title: string }> = [
   { rule: 8, title: "The platform's fee holds no dues money" },
   { rule: 9, title: "No card fee on a debit card left unrefunded past 7 days" },
   { rule: 10, title: "My account closes where each household's statement does" },
+  { rule: 13, title: "The collections desk agrees with the books" },
   { rule: 20, title: "The opening holds: fund openings plus the line equal the bank statements" },
 ];
 
@@ -488,6 +496,56 @@ export function checkBooks(
     push(10, households.size, failures);
   }
 
+  // 13. The collections desk's own figures against the rows (spec-payments-desk §11).
+  {
+    const failures: BooksFailure[] = [];
+    const today = localIsoDate(orgTimeZone(rows.community ?? null), opts.now ?? new Date());
+    const txOf = new Map(rows.transactions.map((t) => [t.id, t]));
+    const allocations = rows.allocations.map((a) => {
+      const t = txOf.get(idOf(a.transaction) ?? "");
+      return { ...a, payment_request: idOf(a.payment_request), transaction: t ? { status: t.status, livemode: t.livemode, method: t.method } : null };
+    });
+    const desk = collectionsDesk({
+      today,
+      allocations: allocations as never,
+      charges: rows.charges.map((c) => ({ ...c, member: idOf(c.member) ? { id: idOf(c.member)! } : null, unit: null, fund: idOf(c.fund) })) as never,
+      funds: rows.funds as never,
+      mode: opts.mode,
+      graceDays: Number(rows.community?.payment_grace_period_days ?? 0),
+    });
+    const inMonth = (d: unknown) => calendarDayOf(d as string)?.slice(0, 7) === desk.month.key;
+
+    const billedRows = rows.charges.filter((c) => c.status !== "canceled" && inMonth(c.due_date));
+    const billed = billedRows.reduce((s, c) => s + cents(c.amount), 0);
+    if (billed !== desk.figures.billedCents) {
+      failures.push({ message: `Billed: the desk says ${usd(desk.figures.billedCents)}, the month's charges make ${usd(billed)}`, rows: billedRows.map((c) => charge(c.id)) });
+    }
+
+    const moneyRows = allocations.filter((a) => {
+      if (a.kind !== "payment" && a.kind !== "refund" && !(a.kind === "credit_applied" && a.payment_request)) return false;
+      const t = a.transaction;
+      if (t?.status && t.status !== "succeeded" && t.status !== "refunded") return false;
+      if (isCreditMemo(t) || (t && modeOfRow(t, opts.mode) !== opts.mode)) return false;
+      return inMonth(a.date);
+    });
+    const collected = sum(moneyRows as never);
+    if (collected !== desk.figures.collectedCents) {
+      failures.push({ message: `Collected: the desk says ${usd(desk.figures.collectedCents)}, the month's rows make ${usd(collected)}`, rows: moneyRows.map((a) => alloc(a.id)) });
+    }
+
+    // Σ stage cents + current owed = outstanding = the aging report's total.
+    const staged = desk.stages.reduce((s, x) => s + x.cents, 0);
+    const current = desk.households.filter((h) => h.stage === "current").reduce((s, h) => s + h.owedCents, 0);
+    const aging = cents(delinquencyAging(rows.charges as never, "9999-12-31", () => ({ id: "all", name: "all" })).totals.outstanding);
+    if (staged + current !== desk.figures.outstandingCents || aging !== desk.figures.outstandingCents) {
+      failures.push({
+        message: `Late ${usd(staged)} plus current ${usd(current)} against outstanding ${usd(desk.figures.outstandingCents)}; aging says ${usd(aging)}`,
+        rows: desk.ids.outstanding.map((id) => charge(id)),
+      });
+    }
+    push(13, rows.charges.length, failures);
+  }
+
   // 20. The opening holds (docs/spec-payments-desk.md §11, §21.6).
   {
     const { checked, failures } = openingRule(rows);
@@ -625,6 +683,7 @@ export function booksRowsFrom(read: Record<string, any[] | undefined>): BooksRow
   const memos = new Set(transactions.filter((t) => t.method === "credit_memo").map((t) => t.id));
   const org = read.org?.[0] as { books_start_date?: string | null } | undefined;
   return {
+    community: (read.org?.[0] ?? null) as BooksRows["community"],
     charges: (read.charges ?? []) as BooksCharge[],
     transactions,
     allocations: ((read.allocations ?? []) as BooksAllocation[]).map((a) => {
@@ -663,7 +722,7 @@ export function booksReadSpecs(
 ): Record<"org" | "charges" | "transactions" | "allocations" | "funds" | "expenses" | "transfers" | "waivers" | "people" | "opening" | "openingAdjustments" | "openingApprovals", BooksReadSpec> {
   const org = { organization: { _eq: orgId } };
   return {
-    org: { collection: "hoa_organizations", fields: ["id", "name", "slug", "payments_test_mode", "books_start_date"], filter: { id: { _eq: orgId } }, limit: 1 },
+    org: { collection: "hoa_organizations", fields: ["id", "name", "slug", "payments_test_mode", "books_start_date", "timezone", "payment_grace_period_days"], filter: { id: { _eq: orgId } }, limit: 1 },
     charges: {
       collection: "payment_requests",
       fields: ["id", "title", "status", "member", "unit", "fund", "amount", "amount_paid", "amount_remaining", "due_date", "date_created", "paid_at", "request_type", "source_id"],

@@ -30,9 +30,9 @@ const { buildOrgPath } = useOrgNavigation();
 
 // `?tab=charges` and `?tab=reports` open there (the suggested prompts link to them).
 const linkedTab = useRoute().query.tab;
-const tab = ref<"overview" | "charges" | "recurring" | "reports">(linkedTab === "charges" || linkedTab === "reports" ? linkedTab : "overview");
+const tab = ref<"collections" | "charges" | "recurring" | "reports">(linkedTab === "charges" || linkedTab === "reports" ? linkedTab : "collections");
 const TABS = [
-  { value: "overview", label: "Overview" },
+  { value: "collections", label: "Collections" },
   { value: "charges", label: "Charges" },
   { value: "recurring", label: "Recurring" },
   { value: "reports", label: "Reports" },
@@ -153,30 +153,44 @@ const figureRows = computed(() => {
   return (shownFigure.value === "rate" ? sm.rate.chargeIds : sm.billed.ids).map((id: string) => charge(id, (c) => c.amount)).filter(Boolean);
 });
 
-// --- Stats --------------------------------------------------------------
-const totalOutstanding = computed(() =>
-  requests.value
-    .filter((r) => isOpenCharge(r))
-    .reduce((s, r) => s + (r.amount_remaining ?? r.amount ?? 0), 0)
+// --- Reports: income vs expenses for a fiscal year (spec-payments-desk §5.6) ----
+// Income is the server's, from allocations; expenses are the ones the page
+// already has, cut to the same days.
+const yearAsked = ref("current");
+const { data: yearMoney } = await useAsyncData(
+  `admin-payments-year-${selectedOrgId.value}`,
+  async () => {
+    if (!selectedOrgId.value || tab.value !== "reports") return null;
+    return await $fetch<any>("/api/org/money/summary", { query: { orgId: selectedOrgId.value, year: yearAsked.value } }).catch(() => null);
+  },
+  { watch: [selectedOrgId, yearAsked, tab], server: false }
 );
-const totalCollected = computed(() =>
-  requests.value.reduce((s, r) => s + (r.amount_paid ?? 0), 0)
-);
-
-// --- Financials overview ------------------------------------------------
-const totalExpenses = computed(() =>
-  (expenses.value || []).reduce((s, e) => s + (e.amount || 0), 0)
-);
-// Until the first charges arrive the totals are unknown, not zero: a phone on a
-// slow connection read "Outstanding $0.00" for a second, then $5,760. A later
-// refresh keeps the figures it has rather than blanking them.
-const firstLoad = computed(() => charges.pending && !requests.value.length);
-const net = computed(() => totalCollected.value - totalExpenses.value);
+const yearOptions = computed(() => {
+  const current = yearMoney.value?.current as number | undefined;
+  return current ? [current, current - 1, current - 2, current - 3].map((y) => ({ value: String(y), label: String(y) })) : [];
+});
+const yearShown = computed({
+  get: () => String(yearMoney.value?.year ?? ""),
+  set: (v: string) => (yearAsked.value = v),
+});
+const yearIncome = computed(() => (yearMoney.value?.income as number | undefined) ?? 0);
+const yearExpenses = computed(() => {
+  const y = yearMoney.value;
+  if (!y || y.beforeStart) return 0;
+  return (expenses.value || []).reduce((s, e) => {
+    const day = calendarDayOf(e.expense_date) || String(e.date_created ?? "").slice(0, 10);
+    return day >= y.start && day <= y.end ? s + (e.amount || 0) : s;
+  }, 0);
+});
+const net = computed(() => yearIncome.value - yearExpenses.value);
 const netWords = computed(() => (net.value > 0 ? "more in than out" : net.value < 0 ? "more out than in" : "between in and out"));
 // Bar widths relative to the larger of income/expenses.
-const maxFlow = computed(() => Math.max(totalCollected.value, totalExpenses.value, 1));
-const incomePct = computed(() => (totalCollected.value / maxFlow.value) * 100);
-const expensePct = computed(() => (totalExpenses.value / maxFlow.value) * 100);
+const maxFlow = computed(() => Math.max(yearIncome.value, yearExpenses.value, 1));
+const incomePct = computed(() => (Math.max(0, yearIncome.value) / maxFlow.value) * 100);
+const expensePct = computed(() => (yearExpenses.value / maxFlow.value) * 100);
+
+// Until the first charges arrive the activity is unknown, not empty.
+const firstLoad = computed(() => charges.pending && !requests.value.length);
 
 // Recent activity: the payments that came in (succeeded, "On its way" while
 // pending, failed), from the server's transactions, merged with expenses by
@@ -218,6 +232,7 @@ const onSaved = async (kind: "charge" | "schedule") => {
     tab.value = "recurring";
   } else {
     await Promise.all([charges.refresh(), refreshSummary()]);
+    deskVersion.value += 1;
   }
 };
 
@@ -272,9 +287,10 @@ const chargeColumns = [
 // charge's record, which a row opens on a phone. The desk keeps every column.
 const chargePhone = { primary: "member", trailing: "amount", status: "status", meta: ["title", "due_date"] };
 
-// The phone leads with who has paid (W10.1); the stat band stays at the desk.
+// The phone leads with the collections desk (W10.1); the stat band stays at the desk.
 const phoneLayout = usePhoneLayout();
-const canRecord = computed(() => canWrite.value || !!unref(canEnter));
+/** Bumped after a write, so the desk reads again. */
+const deskVersion = ref(0);
 const onRecorded = () => Promise.all([charges.refresh(), refreshSummary()]);
 
 // A schedule bills one member, or homes by its audience: the demo's dues read
@@ -301,8 +317,8 @@ const schedulePhone = { primary: "title", trailing: "amount", status: "status", 
 // Summary chart on the Charges tab: one bar per status filter. Tapping a bar
 // filters the table to that status; tapping it again, or Clear filter, lifts it.
 const statusBars = computed(() => [
-  { label: "Outstanding", status: "outstanding", amount: totalOutstanding.value },
-  { label: "Paid", status: "paid", amount: totalCollected.value },
+  { label: "Outstanding", status: "outstanding", amount: summary.value?.outstanding?.amount ?? 0 },
+  { label: `Collected in ${monthName.value}`, status: "paid", amount: summary.value?.collected?.amount ?? 0 },
 ]);
 const statusSeries = [{ key: "amount", label: "Amount" }];
 
@@ -339,18 +355,8 @@ const TYPE_FILTERS = [
         :start-date="summary.opening.startDate"
       />
 
-      <!-- Phone: who has paid this period, the unpaid first (W10.1). -->
-      <PaymentWhoPaid
-        v-if="phoneLayout"
-        :org-id="selectedOrgId"
-        :summary="summary"
-        :can-remind="true"
-        :can-record="canRecord"
-        @recorded="onRecorded"
-      />
-
       <!-- Stats: this month, in the community's time zone. Each figure opens its rows. The desk's. -->
-      <AppStatBand v-else class="grid grid-cols-2 gap-4">
+      <AppStatBand v-if="!phoneLayout" class="grid grid-cols-2 gap-4">
         <!-- allow-raw-button: a stat tile is a card that opens its rows, not a labelled action -->
         <button type="button" class="ios-card p-5 text-left" data-testid="figure-outstanding" @click="openFigure = 'outstanding'">
           <p class="text-xs uppercase tracking-wide t-text-muted">Outstanding</p>
@@ -420,6 +426,7 @@ const TYPE_FILTERS = [
         identically as a total and are completely different communities.
       -->
       <AdminMoneyGlance
+        v-if="!phoneLayout || tab === 'reports'"
         :charges="(requests as any[])"
         :expenses="(expenses as any[]) || []"
         :loading="charges.pending"
@@ -431,87 +438,14 @@ const TYPE_FILTERS = [
         <AppTabLine v-model="tab" :items="TABS" label="Finances views" />
       </div>
 
-      <!-- Overview tab -->
-      <template v-if="tab === 'overview'">
-        <AppPhoneFold label="Income vs expenses">
-        <div class="ios-card p-6 space-y-5">
-          <div class="flex items-baseline justify-between">
-            <h2 class="font-semibold t-text">Income vs expenses</h2>
-            <span class="text-sm t-text-muted">all time</span>
-          </div>
-
-          <div v-if="firstLoad" class="river-skeleton h-28 w-full" />
-          <template v-else>
-          <!-- The card leads with what the Collected tile can't say: the
-               difference. The bars below are its working, not a second total. -->
-          <p class="tabular-nums t-text-muted" data-testid="money-net">
-            <span class="text-xl font-bold" :class="net >= 0 ? 'text-emerald-600' : 'text-red-600'">{{ currency(Math.abs(net)) }}</span> {{ netWords }}
-          </p>
-          <div class="space-y-3">
-            <div>
-              <div class="flex justify-between text-sm mb-1">
-                <span class="t-text-muted">Income (collected)</span>
-                <span class="font-medium tabular-nums text-emerald-600">{{ currency(totalCollected) }}</span>
-              </div>
-              <div class="w-full bg-black/[0.05] dark:bg-white/[0.06] rounded-full h-2.5">
-                <div class="bg-emerald-500 h-2.5 rounded-full transition-all" :style="{ width: `${incomePct}%` }" />
-              </div>
-            </div>
-            <div>
-              <div class="flex justify-between text-sm mb-1">
-                <span class="t-text-muted">Expenses</span>
-                <span class="font-medium tabular-nums text-red-600">{{ currency(totalExpenses) }}</span>
-              </div>
-              <div class="w-full bg-black/[0.05] dark:bg-white/[0.06] rounded-full h-2.5">
-                <div class="bg-red-500 h-2.5 rounded-full transition-all" :style="{ width: `${expensePct}%` }" />
-              </div>
-            </div>
-          </div>
-
-          </template>
-        </div>
-        </AppPhoneFold>
-
-        <div class="ios-card overflow-hidden">
-          <div class="px-4 py-3 border-b border-black/[0.06] dark:border-white/[0.08]">
-            <h3 class="font-semibold t-text">Recent activity</h3>
-          </div>
-          <AppDataTable
-            class="px-2 pb-2"
-            :columns="activityColumns"
-            :rows="recentActivity"
-            :phone="activityPhone"
-            :loading="firstLoad"
-            empty-title="No activity yet"
-            empty-description="Money in and out will appear here as it happens."
-            empty-icon="lucide:arrow-left-right"
-          >
-            <template #cell-label="{ row }">
-              <span class="inline-flex items-start gap-2">
-                <span
-                  class="mt-0.5 inline-flex shrink-0 items-center justify-center w-5 h-5 rounded-full"
-                  :class="row.kind === 'in' ? 'bg-success/15 text-success' : 'bg-destructive/15 text-destructive'"
-                  role="img"
-                  :aria-label="row.kind === 'in' ? 'Money in' : 'Money out'"
-                >
-                  <Icon :name="row.kind === 'in' ? 'lucide:arrow-down-left' : 'lucide:arrow-up-right'" class="w-3 h-3" />
-                </span>
-                <span class="t-text">{{ row.label }}</span>
-                <span v-if="row.state === 'pending'" class="text-xs t-text-muted">On its way</span>
-                <span v-else-if="row.state === 'failed'" class="text-xs text-destructive">Didn't go through</span>
-              </span>
-            </template>
-            <template #cell-date="{ value }">
-              <span class="t-text-muted">{{ fdate(value as string) }}</span>
-            </template>
-            <template #cell-amount="{ row }">
-              <span class="font-medium" :class="[row.kind === 'in' ? 'text-success' : 'text-destructive', row.state === 'failed' ? 'line-through opacity-60' : '']">
-                {{ row.kind === 'in' ? '+' : '−' }}{{ currency(row.amount) }}
-              </span>
-            </template>
-          </AppDataTable>
-        </div>
-      </template>
+      <!-- Collections: who has paid, and who is late (spec-payments-desk §5). -->
+      <PaymentCollectionsDesk
+        v-if="tab === 'collections'"
+        :org-id="selectedOrgId"
+        :version="deskVersion"
+        @changed="onRecorded"
+        @set-up-dues="tab = 'recurring'"
+      />
 
       <!-- Charges tab: the resource index (plan §2.3). -->
       <AppResourceIndex
@@ -702,12 +636,104 @@ const TYPE_FILTERS = [
         <PaymentBooksCheck :org-id="selectedOrgId" class="mb-4" />
         <OpeningReportLine v-if="fundData?.opening" :opening="fundData.opening" class="mb-4" />
         <PaymentFinancialsReport
+          class="mb-4"
           :requests="requests"
           :expenses="expenses || []"
           :members="members || []"
           :organization="orgBalance || null"
           :fund-data="fundData || null"
         />
+        <AppPhoneFold label="Income vs expenses">
+        <div class="ios-card p-6 space-y-5">
+          <div class="flex items-center justify-between gap-3">
+            <h2 class="font-semibold t-text">Income vs expenses</h2>
+            <div class="flex items-center gap-2">
+              <span class="text-sm t-text-muted">fiscal year</span>
+              <Select v-if="yearOptions.length" v-model="yearShown">
+                <AppSelectTrigger class="w-28 rounded-md" aria-label="Fiscal year">
+                  <SelectValue />
+                </AppSelectTrigger>
+                <AppSelectContent>
+                  <SelectItem v-for="opt in yearOptions" :key="opt.value" :value="opt.value">{{ opt.label }}</SelectItem>
+                </AppSelectContent>
+              </Select>
+            </div>
+          </div>
+
+          <div v-if="!yearMoney" class="river-skeleton h-28 w-full" />
+          <p v-else-if="yearMoney.beforeStart" class="t-text-muted" data-testid="money-before-start">
+            Your books in HOA Connect start {{ fdate(yearMoney.booksStart) }}.
+          </p>
+          <template v-else>
+          <!-- The card leads with what the Collected tile can't say: the
+               difference. The bars below are its working, not a second total. -->
+          <p class="tabular-nums t-text-muted" data-testid="money-net">
+            <span class="text-xl font-bold" :class="net >= 0 ? 'text-emerald-600' : 'text-red-600'">{{ currency(Math.abs(net)) }}</span> {{ netWords }}
+          </p>
+          <div class="space-y-3">
+            <div>
+              <div class="flex justify-between text-sm mb-1">
+                <span class="t-text-muted">Income (collected)</span>
+                <span class="font-medium tabular-nums text-emerald-600">{{ currency(yearIncome) }}</span>
+              </div>
+              <div class="w-full bg-black/[0.05] dark:bg-white/[0.06] rounded-full h-2.5">
+                <div class="bg-emerald-500 h-2.5 rounded-full transition-all" :style="{ width: `${incomePct}%` }" />
+              </div>
+            </div>
+            <div>
+              <div class="flex justify-between text-sm mb-1">
+                <span class="t-text-muted">Expenses</span>
+                <span class="font-medium tabular-nums text-red-600">{{ currency(yearExpenses) }}</span>
+              </div>
+              <div class="w-full bg-black/[0.05] dark:bg-white/[0.06] rounded-full h-2.5">
+                <div class="bg-red-500 h-2.5 rounded-full transition-all" :style="{ width: `${expensePct}%` }" />
+              </div>
+            </div>
+          </div>
+
+          </template>
+        </div>
+        </AppPhoneFold>
+
+        <div class="ios-card overflow-hidden">
+          <div class="px-4 py-3 border-b border-black/[0.06] dark:border-white/[0.08]">
+            <h3 class="font-semibold t-text">Recent activity</h3>
+          </div>
+          <AppDataTable
+            class="px-2 pb-2"
+            :columns="activityColumns"
+            :rows="recentActivity"
+            :phone="activityPhone"
+            :loading="firstLoad"
+            empty-title="No activity yet"
+            empty-description="Money in and out will appear here as it happens."
+            empty-icon="lucide:arrow-left-right"
+          >
+            <template #cell-label="{ row }">
+              <span class="inline-flex items-start gap-2">
+                <span
+                  class="mt-0.5 inline-flex shrink-0 items-center justify-center w-5 h-5 rounded-full"
+                  :class="row.kind === 'in' ? 'bg-success/15 text-success' : 'bg-destructive/15 text-destructive'"
+                  role="img"
+                  :aria-label="row.kind === 'in' ? 'Money in' : 'Money out'"
+                >
+                  <Icon :name="row.kind === 'in' ? 'lucide:arrow-down-left' : 'lucide:arrow-up-right'" class="w-3 h-3" />
+                </span>
+                <span class="t-text">{{ row.label }}</span>
+                <span v-if="row.state === 'pending'" class="text-xs t-text-muted">On its way</span>
+                <span v-else-if="row.state === 'failed'" class="text-xs text-destructive">Didn't go through</span>
+              </span>
+            </template>
+            <template #cell-date="{ value }">
+              <span class="t-text-muted">{{ fdate(value as string) }}</span>
+            </template>
+            <template #cell-amount="{ row }">
+              <span class="font-medium" :class="[row.kind === 'in' ? 'text-success' : 'text-destructive', row.state === 'failed' ? 'line-through opacity-60' : '']">
+                {{ row.kind === 'in' ? '+' : '−' }}{{ currency(row.amount) }}
+              </span>
+            </template>
+          </AppDataTable>
+        </div>
       </template>
     </PageContainer>
 

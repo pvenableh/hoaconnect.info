@@ -44,7 +44,7 @@ type DirectusLike = { request: (op: any) => Promise<any> };
 const readItems = (...a: unknown[]) => (sdk as any).readItems(...a);
 
 /** At most this many households or charges in one ask. */
-export const REMIND_MAX_IDS = 200;
+export const REMIND_MAX_IDS = 500;
 
 export interface RemindDeps {
   directus: DirectusLike;
@@ -93,13 +93,15 @@ async function sendGroup(
   store: ReminderStore,
   org: ReminderOrg,
   group: Reminder[],
-  copy: Parameters<typeof composeReminder>[1]
+  copy: Parameters<typeof composeReminder>[1],
+  note?: string
 ): Promise<{ sent: string[]; lost: number; failed: boolean }> {
   const claim = deps.provisioned
     ? await claimGroup(store, org.id, group)
     : { claimed: group.map((reminder) => ({ reminder, id: "" })), lost: 0 };
   if (!claim.claimed.length) return { sent: [], lost: claim.lost, failed: false };
   const composed = composeReminder(claim.claimed.map((c) => c.reminder), copy);
+  if (note) composed.intro = `${composed.intro} ${note}`;
   const ids = claim.claimed.map((c) => c.id).filter(Boolean);
   try {
     const counts = await deps.send(org, composed);
@@ -132,6 +134,9 @@ export interface HouseholdOutcome {
   reasonText?: string;
   /** People it went to (or, on a dry run, would go to). */
   recipients: number;
+  /** The charges the reminder names, and what they still owe. */
+  remindedChargeIds: string[];
+  owedCents: number;
 }
 
 export interface DuesRemindResult {
@@ -145,7 +150,8 @@ export interface DuesRemindResult {
 
 export async function remindDuesNow(
   deps: RemindDeps,
-  ask: { orgId: string; memberIds: string[]; chargeIds: string[]; dryRun: boolean }
+  /** `note`: words from the person sending, added to the reminder. */
+  ask: { orgId: string; memberIds: string[]; chargeIds: string[]; dryRun: boolean; note?: string }
 ): Promise<DuesRemindResult> {
   const asOf = deps.asOf ?? new Date();
   const { org, store } = await orgOf(deps, ask.orgId);
@@ -159,6 +165,7 @@ export async function remindDuesNow(
   const plans = planDuesRemindNow({
     charges: loaded.charges,
     onTheirWay: loaded.onTheirWay,
+    held: loaded.held,
     quickbooksLeads: loaded.quickbooksLeads,
     remindedToday,
     org,
@@ -174,7 +181,11 @@ export async function remindDuesNow(
     reason,
     reasonText: REMIND_SKIP_WORDS[reason],
     recipients,
+    remindedChargeIds: [],
+    owedCents: 0,
   });
+  const centsById = new Map(loaded.charges.map((c) => [c.id, Math.round(c.amountRemaining * 100)]));
+  const owing = (ids: string[]) => ({ remindedChargeIds: ids, owedCents: ids.reduce((s, id) => s + (centsById.get(id) ?? 0), 0) });
 
   for (const plan of plans) {
     if (plan.outcome === "skip") {
@@ -182,20 +193,20 @@ export async function remindDuesNow(
       continue;
     }
     if (ask.dryRun) {
-      households.push({ memberId: plan.memberId, chargeIds: plan.chargeIds, outcome: "sent", recipients: plan.recipients.length });
+      households.push({ memberId: plan.memberId, chargeIds: plan.chargeIds, outcome: "sent", recipients: plan.recipients.length, ...owing(plan.remindedChargeIds) });
       continue;
     }
     const reached = new Set<string>();
     let lost = 0;
     let failed = false;
     for (const group of groupReminders(plan.reminders)) {
-      const r = await sendGroup(deps, store, org, group, settings.rules.dues.copy);
+      const r = await sendGroup(deps, store, org, group, settings.rules.dues.copy, ask.note);
       r.sent.forEach((u) => reached.add(u));
       lost += r.lost;
       failed ||= r.failed;
     }
-    if (reached.size) households.push({ memberId: plan.memberId, chargeIds: plan.chargeIds, outcome: "sent", recipients: reached.size });
-    else if (failed) households.push({ memberId: plan.memberId, chargeIds: plan.chargeIds, outcome: "failed", recipients: 0 });
+    if (reached.size) households.push({ memberId: plan.memberId, chargeIds: plan.chargeIds, outcome: "sent", recipients: reached.size, ...owing(plan.remindedChargeIds) });
+    else if (failed) households.push({ memberId: plan.memberId, chargeIds: plan.chargeIds, outcome: "failed", recipients: 0, ...owing(plan.remindedChargeIds) });
     else households.push(skip(plan.memberId, plan.chargeIds, lost ? "reminded_today" : "no_account"));
   }
 

@@ -16,7 +16,7 @@
  * "This month" is the community's month: `today` is its wall-clock day
  * (localIsoDate), and allocation and due dates are calendar days.
  */
-import { modeOfRow } from "#core/shared/billing/stripe-mode";
+import { modeOfRow } from "../billing/stripe-mode";
 import { calendarDayOf } from "../calendar-day";
 import { cents, fromCents } from "./charge-corrections";
 import { isCreditMemo } from "../funds/balances";
@@ -90,20 +90,9 @@ export function monthBounds(today: string): { key: string; start: string; end: s
 
 const inMonth = (day: string | null, key: string) => !!day && day.slice(0, 7) === key;
 
-export function summariseMoney(input: {
-  /** The community's wall-clock day, YYYY-MM-DD (localIsoDate). */
-  today: string;
-  allocations: readonly SummaryAllocation[];
-  charges: readonly SummaryCharge[];
-  funds?: readonly SummaryFund[];
-  /** The community's Stripe mode, or null when rows carry no mode (fields not applied yet). */
-  mode?: "test" | "live" | null;
-}): MoneySummary {
-  const month = monthBounds(input.today);
-  const mode = input.mode ?? null;
-
-  // Rows that are real money in this community.
-  const counted = input.allocations.filter((a) => {
+/** The allocation rows that are real money in this community (see the header). */
+export function countedAllocations(allocations: readonly SummaryAllocation[], mode: "test" | "live" | null): SummaryAllocation[] {
+  return allocations.filter((a) => {
     if (!MOVES_MONEY.has(a.kind)) return false;
     // credit_applied's negative line takes credit off; its positive line, on a charge, is money toward it.
     if (a.kind === "credit_applied" && !a.payment_request) return false;
@@ -116,6 +105,34 @@ export function summariseMoney(input: {
     if (mode && tx && modeOfRow(tx, mode) !== mode) return false;
     return true;
   });
+}
+
+/** Cents collected between two calendar days, both counted: Reports' income for a fiscal year. */
+export function collectedCents(
+  allocations: readonly SummaryAllocation[],
+  mode: "test" | "live" | null,
+  from: string,
+  to: string,
+): number {
+  return countedAllocations(allocations, mode).reduce((sum, a) => {
+    const day = calendarDayOf(a.date);
+    return day && day >= from && day <= to ? sum + cents(a.amount) : sum;
+  }, 0);
+}
+
+export function summariseMoney(input: {
+  /** The community's wall-clock day, YYYY-MM-DD (localIsoDate). */
+  today: string;
+  allocations: readonly SummaryAllocation[];
+  charges: readonly SummaryCharge[];
+  funds?: readonly SummaryFund[];
+  /** The community's Stripe mode, or null when rows carry no mode (fields not applied yet). */
+  mode?: "test" | "live" | null;
+}): MoneySummary {
+  const month = monthBounds(input.today);
+  const mode = input.mode ?? null;
+
+  const counted = countedAllocations(input.allocations, mode);
 
   const collectedRows = counted.filter((a) => inMonth(calendarDayOf(a.date), month.key));
   const sum = (rows: readonly { amount: unknown }[]) => rows.reduce((s, r) => s + cents(r.amount), 0);
@@ -126,7 +143,8 @@ export function summariseMoney(input: {
   const billedCents = billedCharges.reduce((s, c) => s + cents(c.amount), 0);
   const towardCents = sum(towardBilled);
 
-  const open = input.charges.filter((c) => !CLOSED.has(String(c.status)) && cents(c.amount_remaining) > 0);
+  // A draft is not owed yet, as the aging report and the owner's screens read it.
+  const open = input.charges.filter((c) => !CLOSED.has(String(c.status)) && c.status !== "draft" && cents(c.amount_remaining) > 0);
   const operating = input.funds?.find((f) => f.kind === "operating")?.id ?? null;
   const fundName = new Map((input.funds ?? []).map((f) => [String(f.id), f.name || "Fund"]));
   const byFund = new Map<string | null, SummaryCharge[]>();
@@ -209,4 +227,59 @@ export function activityOf(txs: readonly ActivityTransaction[], mode: "test" | "
     });
   }
   return out.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()).slice(0, limit);
+}
+
+/** A charge as a figure's rows name it (`chargeRows`). */
+export interface ChargeRowOut {
+  id: string;
+  title: string;
+  who: string;
+  unit: string;
+  memberId: string | null;
+  due: string | null;
+  amount: number;
+  remaining: number | null;
+}
+
+/** An allocation row behind Collected. */
+export interface CollectedLine {
+  id: string;
+  kind: string;
+  amount: unknown;
+  date: string | null;
+  charge: string | null | undefined;
+}
+
+const idOfRef = (v: unknown): string | null =>
+  v && typeof v === "object" ? (((v as { id?: unknown }).id as string | undefined) ?? null) : v ? String(v) : null;
+
+/**
+ * What a summary's figures open: the allocation lines behind Collected, and
+ * every charge any figure names. `charges` carry `member {id, first_name,
+ * last_name}` and `unit {unit_number}`.
+ */
+export function figureRows(
+  summary: MoneySummary,
+  allocations: readonly SummaryAllocation[],
+  charges: readonly any[],
+): { lines: CollectedLine[]; chargeRows: ChargeRowOut[] } {
+  const behind = new Set(summary.collected.ids);
+  const lines = allocations
+    .filter((a) => behind.has(String(a.id)))
+    .map((a) => ({ id: String(a.id), kind: a.kind, amount: a.amount, date: calendarDayOf(a.date), charge: a.payment_request }));
+  const wanted = new Set([...summary.billed.ids, ...summary.outstanding.ids, ...lines.map((l) => l.charge).filter(Boolean)]);
+  const chargeRows = charges
+    .filter((c) => wanted.has(String(c.id)))
+    .map((c) => ({
+      id: String(c.id),
+      title: c.title ?? "Charge",
+      who: [c.member?.first_name, c.member?.last_name].filter(Boolean).join(" ") || "—",
+      unit: c.unit?.unit_number ? `Unit ${c.unit.unit_number}` : "",
+      // Who the charge bills, so the who-has-paid list can act on them (W10.1).
+      memberId: idOfRef(c.member),
+      due: calendarDayOf(c.due_date),
+      amount: c.amount as number,
+      remaining: c.amount_remaining as number | null,
+    }));
+  return { lines, chargeRows };
 }
