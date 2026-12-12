@@ -391,7 +391,18 @@ describe("payment_intent.succeeded with metadata.charge_ids (one payment, severa
   it("reads the charges through the payment's organization", async () => {
     await fire("payment_intent.succeeded", multi([A, B], 30000));
     const read = commands().find((c) => c.cmd === "readItems" && c.collection === "payment_requests");
-    expect(read!.query.filter).toEqual({ id: { _in: [A, B] }, organization: { _eq: ORG } });
+    // One read (D-60): the member's open charges and the named ones, always inside this organization.
+    expect(read!.query.filter).toEqual({
+      _and: [
+        { organization: { _eq: ORG } },
+        {
+          _or: [
+            { _and: [{ member: { _eq: MEMBER } }, { status: { _in: ["active", "overdue", "partially_paid"] } }] },
+            { id: { _in: [A, B] } },
+          ],
+        },
+      ],
+    });
   });
 
   it("puts the split on the ledger entry: per fund, and the credit", async () => {

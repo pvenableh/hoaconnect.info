@@ -423,7 +423,7 @@ onBeforeUnmount(() => tiles.flush({ keepalive: true }));
     <slot name="after" />
 
     <!-- The sheets the cards open. -->
-    <HomePaySheet :charge-id="payId" @paid="sheetDone" @close="(payId = null), sheetClosed()" />
+    <HomePaySheet :open="!!payId" :focus-charge-id="payId" @paid="sheetDone" @close="(payId = null), sheetClosed()" />
     <HomeVoteSheet :poll-id="voteId" @voted="sheetDone" @close="(voteId = null), sheetClosed()" />
     <AppBottomSheet :open="!!rsvpId" title="Are you coming?" @update:open="(v: boolean) => !v && onRsvpClosed()">
       <HomeRsvp v-if="rsvpId" :meeting-id="rsvpId" @answered="rsvpAnswered = true" />

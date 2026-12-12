@@ -116,6 +116,52 @@ export function parseChargeIds(raw: unknown): string[] {
   return [...new Set(raw.split(",").map((s) => s.trim()).filter(Boolean))];
 }
 
+/**
+ * Stripe caps a metadata value at 500 characters, so a payment covering more
+ * than 13 charges cannot carry its ids in one key (found in 2.1). On a Stripe
+ * object the ids go in `charge_ids`, then `charge_ids_2`, `charge_ids_3`…,
+ * each under the cap; `chargeIdsFromMetadata` reads them back in order. The
+ * transaction row in Directus keeps the one joined `charge_ids` key
+ * (`bookedMetadata`), which every other reader reads.
+ */
+export const STRIPE_METADATA_VALUE_MAX = 500;
+const CHUNK_KEY = /^charge_ids(?:_(\d+))?$/;
+
+export function chargeIdsMetadata(ids: readonly string[]): Record<string, string> {
+  const out: Record<string, string> = {};
+  let n = 1;
+  let cur = "";
+  for (const id of [...new Set(ids.map(String))]) {
+    const next = cur ? `${cur},${id}` : id;
+    if (next.length > STRIPE_METADATA_VALUE_MAX && cur) {
+      out[n === 1 ? "charge_ids" : `charge_ids_${n}`] = cur;
+      n++;
+      cur = id;
+    } else cur = next;
+  }
+  out[n === 1 ? "charge_ids" : `charge_ids_${n}`] = cur;
+  return out;
+}
+
+/** Every charge id a Stripe object's metadata names, across its `charge_ids*` keys. */
+export function chargeIdsFromMetadata(md: Record<string, unknown> | null | undefined): string[] {
+  const parts = Object.entries(md ?? {})
+    .map(([k, v]) => ({ m: CHUNK_KEY.exec(k), v }))
+    .filter((p) => p.m)
+    .sort((a, b) => Number(a.m![1] ?? 1) - Number(b.m![1] ?? 1))
+    .map((p) => (typeof p.v === "string" ? p.v : ""));
+  return parseChargeIds(parts.filter(Boolean).join(","));
+}
+
+/** A Stripe object's metadata as the transaction row stores it: one joined `charge_ids`. */
+export function bookedMetadata(md: Record<string, string> | null | undefined): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [k, v] of Object.entries(md ?? {})) if (!CHUNK_KEY.test(k)) out[k] = v;
+  const ids = chargeIdsFromMetadata(md);
+  if (ids.length) out.charge_ids = ids.join(",");
+  return out;
+}
+
 /** A JSON field, tolerating a string. */
 function metadataOf(raw: unknown): Record<string, unknown> {
   if (raw && typeof raw === "object") return raw as Record<string, unknown>;

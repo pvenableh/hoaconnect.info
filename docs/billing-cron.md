@@ -53,11 +53,13 @@ only be reused by the account it was saved to. The on-session "Pay" flow in
 the association's bank, and both take the same platform fee.
 
 Saving a method: `POST /api/stripe/connect/setup-intent` with
-`{ organizationId }` returns a SetupIntent to confirm with Stripe.js (pass
-`connectAccountId` as the `stripeAccount`); the same route with
-`{ organizationId, setupIntentId, autopayDay }` reads the confirmed intent back
-and upserts the `payment_methods` row. Demo orgs cannot save methods and are
-never charged.
+`{ organizationId, method? }` returns a SetupIntent to confirm with Stripe.js
+(pass `connectAccountId` as the `stripeAccount`); the same route with
+`{ organizationId, setupIntentId }` reads the confirmed intent back and upserts
+the `payment_methods` row. Autopay is turned on separately, by
+`POST /api/org/money/autopay` with that method's id: it stores the written
+authorization and keeps a record of each agreement in
+`autopay_authorizations`. Demo orgs cannot save methods and are never charged.
 
 Failures (declines, `authentication_required`) are logged and counted; the
 member's method is left as is and the charges stay open for the next run. The

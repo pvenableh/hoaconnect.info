@@ -1,6 +1,5 @@
 <template>
   <form id="payment-form" @submit.prevent="handleSubmit">
-    <!-- Error Alert -->
     <!-- A refusal (403: the demo, or a community not taking payments) is a
          notice, not a failure: it was red and titled "Payment Error" before
          anything had been tried. -->
@@ -14,25 +13,10 @@
         <p class="text-sm t-text-secondary">{{ error.message }}</p>
       </div>
     </div>
-    <div
-      v-else-if="error"
-      class="mb-4 rounded-md border border-red-500 bg-red-50 p-4 dark:bg-red-900/20"
-    >
-      <div class="flex items-start">
-        <Icon
-          name="heroicons:exclamation-circle"
-          class="h-5 w-5 text-red-500 mt-0.5 mr-3"
-        />
-        <div>
-          <h3 class="text-sm font-medium text-red-800 dark:text-red-300">
-            {{ error.title }}
-          </h3>
-          <p class="mt-1 text-sm text-red-700 dark:text-red-400">
-            {{ error.message }}
-          </p>
-        </div>
-      </div>
-    </div>
+    <p v-else-if="error" class="mb-4 text-sm text-destructive" role="alert" data-testid="payment-error">
+      {{ error.message }}
+      <AppButton v-if="!isElementReady" type="button" variant="link" class="h-11 px-1" @click="start">Try again</AppButton>
+    </p>
 
     <!-- Loading State -->
     <div
@@ -53,10 +37,11 @@
     <div v-show="!isElementLoading">
       <!-- A community in Stripe test mode: the test card and bank, one tap each (spec-payments-exact §7). -->
       <PaymentTestFills v-if="testMode && (!props.clientSecret || props.livemode !== null)" :method="props.paymentType" class="mb-4" />
-      <div id="payment-element" class="mb-6" />
+      <div id="payment-element" />
 
-      <div class="mt-6 space-y-4">
+      <div :class="externalSubmit ? 'mt-2' : 'mt-6 space-y-4'">
         <AppButton
+          v-if="!externalSubmit"
           type="submit"
           class="w-full"
           :disabled="!isElementReady || isSubmitting"
@@ -68,7 +53,7 @@
           />
           <div v-if="isSubmitting" class="flex items-center">
             <div
-              class="animate-spin rounded-full h-4 w-4 border-b-2 border-white mr-2"
+              class="animate-spin rounded-full h-4 w-4 border-b-2 border-current mr-2"
             ></div>
             Processing Payment...
           </div>
@@ -93,6 +78,7 @@
 <script setup lang="ts">
 import { loadStripe } from "@stripe/stripe-js";
 import type { Stripe, StripeElements } from "@stripe/stripe-js";
+import { onThemeChange, stripeAppearance } from "../../utils/stripe-appearance";
 
 const props = defineProps({
   paymentType: {
@@ -136,6 +122,18 @@ const props = defineProps({
     type: Boolean as PropType<boolean | null>,
     default: null,
   },
+  // A direct charge on the community's connected account (D-1): Stripe.js
+  // confirms it as that account.
+  stripeAccount: {
+    type: String as PropType<string | null>,
+    default: null,
+  },
+  // The pay sheet pins its own Pay button to the sheet's foot
+  // (form="payment-form") and follows `state` for when it may be pressed.
+  externalSubmit: {
+    type: Boolean,
+    default: false,
+  },
   // Card only: called with the payment method before the card is confirmed so
   // the sheet can re-price a debit or prepaid card (D-A). Returns the intent's
   // total in cents.
@@ -147,7 +145,10 @@ const props = defineProps({
 
 const emit = defineEmits<{
   success: [paymentIntentId: string, status: string];
+  // A bank entered by hand waits for its microdeposits (§3.6): Stripe's page to finish on.
+  verify: [url: string];
   error: [error: Error];
+  state: [state: { ready: boolean; submitting: boolean }];
 }>();
 
 const config = useRuntimeConfig();
@@ -162,6 +163,13 @@ const testMode = ref(props.livemode === false);
 
 let stripe: Stripe | null = null;
 let elements: StripeElements | null = null;
+let stopThemeWatch: (() => void) | undefined;
+
+watch(
+  [isElementReady, isSubmitting],
+  ([ready, submitting]) => emit("state", { ready, submitting }),
+  { immediate: true },
+);
 
 // Computed
 const submitButtonText = computed(() => {
@@ -218,40 +226,7 @@ const setupStripeElement = async (clientSecret: string) => {
   try {
     const options = {
       clientSecret,
-      appearance: {
-        variables: {
-          colorPrimary: "#502989",
-          colorBackground: "#ffffff",
-          colorText: "#502989",
-          colorDanger: "#df1b41",
-          fontFamily:
-            '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif',
-          borderRadius: "8px",
-          spacingUnit: "4px",
-        },
-        rules: {
-          ".Label": {
-            textTransform: "uppercase" as const,
-            letterSpacing: "0.05em",
-            fontSize: "12px",
-            fontWeight: "600",
-            marginBottom: "8px",
-          },
-          ".Input": {
-            padding: "12px",
-            fontSize: "14px",
-            border: "1px solid #d1d5db",
-          },
-          ".Input:focus": {
-            borderColor: "#502989",
-            boxShadow: "0 0 0 3px rgba(80, 41, 137, 0.1)",
-          },
-          ".Error": {
-            fontSize: "12px",
-            marginTop: "4px",
-          },
-        },
-      },
+      appearance: stripeAppearance(),
       fields: {
         billingDetails: {
           email: props.email,
@@ -265,7 +240,13 @@ const setupStripeElement = async (clientSecret: string) => {
       ...options,
       ...(props.reprice && props.paymentType === "card" ? { paymentMethodCreation: "manual" as const } : {}),
     });
-    const paymentElement = elements.create("payment");
+    // Wallets have their own buttons above the methods, and Link is not offered
+    // (its "Bank $5 back" tab showed under Card).
+    const paymentElement = elements.create("payment", {
+      wallets: { applePay: "never", googlePay: "never", link: "never" },
+    } as any);
+    stopThemeWatch?.();
+    stopThemeWatch = onThemeChange(() => elements?.update({ appearance: stripeAppearance() }));
 
     paymentElement.on("ready", () => {
       isElementReady.value = true;
@@ -351,6 +332,12 @@ const handleSubmit = async () => {
           returnUrl.searchParams.set("redirect_status", "succeeded");
           window.location.href = returnUrl.toString();
         }
+      } else if (
+        paymentIntent.status === "requires_action" &&
+        paymentIntent.next_action?.type === "verify_with_microdeposits"
+      ) {
+        isSubmitting.value = false;
+        emit("verify", (paymentIntent.next_action as any).verify_with_microdeposits?.hosted_verification_url ?? "");
       } else if (paymentIntent.status === "requires_action") {
         throw new Error("Additional verification required. Please try again.");
       } else {
@@ -363,8 +350,10 @@ const handleSubmit = async () => {
 };
 
 // Initialize
-onMounted(async () => {
+const start = async () => {
   try {
+    error.value = null;
+    isElementLoading.value = true;
     // The sheet makes the intent (one per sheet) and hands its secret in; a
     // subscription's platform intent has no `livemode` and uses the platform key.
     const clientSecret = props.clientSecret;
@@ -378,8 +367,7 @@ onMounted(async () => {
       throw new Error("Stripe public key not configured");
     }
 
-    console.log("Initializing Stripe...");
-    stripe = await loadStripe(publicKey);
+    stripe = await loadStripe(publicKey, props.stripeAccount ? { stripeAccount: props.stripeAccount } : undefined);
     if (!stripe) {
       throw new Error("Failed to load Stripe");
     }
@@ -390,10 +378,18 @@ onMounted(async () => {
     isElementLoading.value = false;
     handleError(serverReason(err) || "Payment setup failed", err);
   }
+};
+onMounted(start);
+
+// "Use this next time" changed on the same intent: Stripe's fields read it again
+// (the bank mandate words), keeping what was typed.
+defineExpose({
+  refresh: () => (elements as any)?.fetchUpdates?.(),
 });
 
 // Cleanup
 onBeforeUnmount(() => {
+  stopThemeWatch?.();
   if (elements) {
     const paymentElement = elements.getElement("payment");
     paymentElement?.destroy();
@@ -410,10 +406,5 @@ onBeforeUnmount(() => {
 
 #payment-element {
   min-height: 100px;
-}
-
-/* Dark mode support */
-:deep(.dark) #payment-element {
-  color-scheme: dark;
 }
 </style>

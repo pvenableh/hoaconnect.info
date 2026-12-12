@@ -32,16 +32,26 @@
  * at all. The community is not charged, and the model is never in a position to
  * answer a CC&R question from its training data — which is where the legal
  * weight is. `decideAnswerability` owns that call.
+ *
+ * ── The asker's own balance (spec-payments-owner §5A.5) ─────────────────────
+ *
+ * "How much do I owe?" from a member with charges is answered from the same
+ * reader as their payments page, with no model call and no charge, so it
+ * answers at zero credits. Their own household only.
  */
 
 import { MODEL_TIERS } from "#core/shared/ai/credits";
 import {
   ASK_TOP_K,
+  asksMoreThanBalance,
   buildAskSystemPrompt,
   buildLedgerBlock,
   decideAnswerability,
+  isOwnBalanceQuestion,
   ledgerCitation,
 } from "#core/shared/ai/ask";
+import { balanceAnswer, type OwnerBalance } from "#core/shared/money/owner-balance";
+import { balanceOfAccount, readAccount } from "#core/server/utils/my-account";
 import type { LedgerViewer } from "#core/shared/ledger/visibility";
 import { canViewLedger, visibleTiersFor } from "#core/shared/ledger/visibility";
 import { descriptorFor } from "#core/shared/ledger/events";
@@ -101,6 +111,9 @@ export default defineEventHandler(async (event) => {
   await requireFeature(event, "ai_ask", orgId);
 
   const organizationName = orgs?.[0]?.name ?? "your association";
+
+  const own = isOwnBalanceQuestion(question) && membership.memberId ? await ownBalance(String(membership.memberId)) : null;
+  if (own) return own;
 
   // Refuse at zero balance the way chat does — friendly, and readable by the UI.
   const wallet = await getWalletSummary(orgId);
@@ -213,4 +226,30 @@ export default defineEventHandler(async (event) => {
       topK: ASK_TOP_K,
     },
   };
+
+  /** Null when there is nothing of theirs to say: payments off, or never charged while they are staff or a tenant. */
+  async function ownBalance(memberId: string) {
+    try {
+      await requireModule(event, orgId!, "payments");
+    } catch (e: any) {
+      if (e?.statusCode === 404 || e?.statusCode === 403) return null;
+      throw e;
+    }
+    const citations = [{ kind: "account" as const, label: "My account", href: `/${String(body?.slug ?? "")}/payments/account` }];
+    let balance: OwnerBalance;
+    let testMode: boolean;
+    try {
+      const data = await readAccount(orgId!, memberId, null);
+      balance = balanceOfAccount(data, todayDay());
+      testMode = data.org.testMode;
+      // Never charged: an owner is told so; anyone else asks the records as before.
+      if (!balance.everCharged && !data.isOwner && balance.asOf.source !== "quickbooks_loading") return null;
+    } catch (e: any) {
+      console.error("[ask] balance read failed:", e?.message || e);
+      return { answer: "Your balance could not be loaded right now. Open My account.", grounded: false, citations, credits: 0 };
+    }
+    const more = asksMoreThanBalance(question) ? " Ask your other question on its own." : "";
+    const answer = `${balanceAnswer(balance, organizationName)}${more}${testMode ? " (test mode)" : ""}`;
+    return { answer, grounded: true, citations, balance, credits: 0 };
+  }
 });

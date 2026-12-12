@@ -310,6 +310,48 @@ export function chargeKey(schedule: string, unit: string, period: string, member
   return member ? `${schedule}:${unit}:${period}:${member}` : `${schedule}:${unit}:${period}`;
 }
 
+const idOfRef = (v: unknown): string | null =>
+  v == null ? null : typeof v === "object" ? (((v as { id?: unknown }).id as string | undefined) ?? null) : String(v);
+
+/**
+ * Links for a schedule: the community's billable links, narrowed by the
+ * schedule's audience ({ all: true } or { units: [ids] }) and, for a legacy
+ * per-member schedule, by its `member`. The billing worker and pay ahead
+ * (pay-ahead.ts) call this one function, so both bill the same people.
+ */
+export function scheduleLinks(schedule: { audience?: unknown; member?: unknown }, links: BillableLink[]): BillableLink[] {
+  const audience = schedule.audience && typeof schedule.audience === "object" ? (schedule.audience as Record<string, unknown>) : null;
+  const units: string[] | null = Array.isArray(audience?.units) ? (audience!.units as unknown[]).map(String) : null;
+  const member = idOfRef(schedule.member);
+  return links.filter((l) => (!units || units.includes(l.unit)) && (!member || l.member === member));
+}
+
+/** A schedule charge as the key reader needs it. */
+export interface ScheduleChargeRow {
+  member?: unknown;
+  unit?: unknown;
+  source?: string | null;
+  source_id?: string | null;
+  period_start?: string | null;
+  status?: string | null;
+}
+
+/**
+ * The keys of the schedule charges that exist (canceled ones do not count):
+ * what `chargesDueForPeriod` must not make again. The worker and pay ahead
+ * read existing charges through this one function.
+ */
+export function existingScheduleKeys(charges: Iterable<ScheduleChargeRow>, splitSchedules: (scheduleId: string) => boolean): Set<string> {
+  const keys = new Set<string>();
+  for (const c of charges) {
+    if (c.status === "canceled") continue;
+    const unit = idOfRef(c.unit);
+    if (c.source !== "schedule" || !c.source_id || !unit || !c.period_start) continue;
+    keys.add(chargeKey(c.source_id, unit, c.period_start.slice(0, 7), splitSchedules(c.source_id) ? idOfRef(c.member) : null));
+  }
+  return keys;
+}
+
 function isOwner(l: BillableLink): boolean {
   return (l.member_type ?? "owner") === "owner";
 }

@@ -6,7 +6,7 @@
  * platform. `POST /api/org/money/quote` shows it; `stripe/paymentintent`
  * charges exactly its total.
  */
-import { applyOrderCompare, creditCoverage, type ApplyOrder } from "../funds/allocate";
+import { chargeKindOf, ORDER_RULES, planPayment, type ApplyOrder, type ChargeKind } from "../funds/allocate";
 import {
   STRIPE_BANK_BPS,
   STRIPE_BANK_CAP_CENTS,
@@ -52,6 +52,8 @@ export interface QuoteInput {
   order: ApplyOrder;
   /** Where a charge with no fund lands. */
   operatingFundId?: string | null;
+  /** Charges that cannot be paid now (a bank payment on its way): never demanded as pinned. */
+  unpayableIds?: ReadonlySet<string>;
 }
 
 export interface QuoteLine {
@@ -59,6 +61,9 @@ export interface QuoteLine {
   fundId: string;
   title: string;
   cents: number;
+  kind: ChargeKind;
+  /** What this line's charge owes after credit, so the screen can say "in full" or "$50.00 of". */
+  owesCents: number;
 }
 
 export type FeeReason = "owner_pays" | "community_pays" | "card_not_surchargeable" | "state_disallows" | "none";
@@ -84,7 +89,7 @@ export interface Quote {
   feeReason: FeeReason;
 }
 
-export type QuoteErrorCode = "foreign_charge" | "quickbooks_charge" | "nothing_due" | "below_minimum" | "over_balance";
+export type QuoteErrorCode = "foreign_charge" | "quickbooks_charge" | "nothing_due" | "below_minimum" | "over_balance" | "pinned_missing";
 
 export class QuoteError extends Error {
   constructor(
@@ -148,16 +153,24 @@ export function quote(input: QuoteInput): Quote {
   }
   if (!ticked.length) throw new QuoteError("nothing_due", "Pick at least one charge to pay.");
 
+  // D-61: under an order that pins kinds, those open lines are part of every payment.
+  const pinned = new Set<ChargeKind>(ORDER_RULES[input.order].pinned);
+  const left = input.charges.find(
+    (c) => pinned.has(chargeKindOf(c.requestType)) && c.source !== "quickbooks" && whole(c.remainingCents) > 0 && !input.unpayableIds?.has(c.id) && !ticked.includes(c),
+  );
+  if (left) throw new QuoteError("pinned_missing", "Interest and fees are paid first. Close and try again.", left.id);
+
   // Rule 2: held credit pays first, spread over every open charge in the
-  // community's order (as the billing worker will apply it).
-  const all = input.charges.map((c) => ({ ...c, remainingCents: whole(c.remainingCents) }));
-  const covers = creditCoverage(whole(input.heldCreditCents), all, input.order);
-  const due = ticked.map((c) => {
-    const credit = Math.min(covers.get(c.id) ?? 0, whole(c.remainingCents));
-    return { charge: c, credit, owes: whole(c.remainingCents) - credit };
-  });
-  const creditUsedCents = due.reduce((s, d) => s + d.credit, 0);
-  const dueCents = due.reduce((s, d) => s + d.owes, 0);
+  // community's order (as the billing worker will apply it); what is paid fills
+  // the ticked charges as the booking does (planPayment, D-60).
+  const operating = input.operatingFundId ?? "";
+  const tickedIds = ticked.map((c) => c.id);
+  const plan = (amountCents: number) =>
+    planPayment({ charges: input.charges, chargeIds: tickedIds, amountCents, heldCreditCents: input.heldCreditCents, order: input.order, operatingFundId: operating });
+  const covers = plan(0).creditCoverCents;
+  const owesById = new Map(ticked.map((c) => [c.id, whole(c.remainingCents) - Math.min(covers.get(c.id) ?? 0, whole(c.remainingCents))]));
+  const creditUsedCents = ticked.reduce((s, c) => s + whole(c.remainingCents) - owesById.get(c.id)!, 0);
+  const dueCents = ticked.reduce((s, c) => s + owesById.get(c.id)!, 0);
   if (dueCents <= 0) throw new QuoteError("nothing_due", "Your credit covers these charges; nothing to pay.");
 
   // Rule 3.
@@ -171,18 +184,11 @@ export function quote(input: QuoteInput): Quote {
     subtotalCents = a;
   }
 
-  // Lines: the subtotal fills the ticked charges in the community's order.
-  const operating = input.operatingFundId ?? "";
-  const lines: QuoteLine[] = [];
-  let left = subtotalCents;
-  const owesById = new Map(due.map((d) => [d.charge.id, d.owes]));
-  for (const c of [...ticked].sort(applyOrderCompare(input.order))) {
-    if (left <= 0) break;
-    const take = Math.min(owesById.get(c.id) ?? 0, left);
-    if (take <= 0) continue;
-    lines.push({ chargeId: c.id, fundId: c.fundId ?? operating, title: c.title, cents: take });
-    left -= take;
-  }
+  const lines: QuoteLine[] = plan(subtotalCents).lines.flatMap((l) => {
+    const c = l.chargeId ? byId.get(l.chargeId) : undefined;
+    if (!c) return [];
+    return [{ chargeId: c.id, fundId: l.fundId, title: c.title, cents: l.amountCents, kind: chargeKindOf(c.requestType), owesCents: owesById.get(c.id) ?? 0 }];
+  });
 
   // Rule 5: the owner's fee, or why there is none.
   const funding: CardFunding = input.cardFunding ?? "unknown";

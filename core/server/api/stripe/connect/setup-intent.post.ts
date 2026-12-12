@@ -3,31 +3,30 @@ import { STRIPE_APP } from "#core/shared/billing/stripe-app";
 import { z } from 'zod';
 import { readItems, createItem, updateItem } from '@directus/sdk';
 import { modeOfOrg } from '#core/shared/billing/stripe-mode';
-import { autopayAuthorizationText } from '#core/shared/billing/autopay-authorization';
-import { notifyUsers } from '#core/server/utils/notify';
+import { ensureConnectedCustomer, readMemberMethods } from '#core/server/utils/connected-customer';
 // getTypedDirectus, requireMembership, isDemoOrg are auto-imported from server/utils
 
 /**
  * Save a payment method for autopay on the org's CONNECTED Stripe account.
  *
- * Two calls from the owner's Autopay card, both as the signed-in member:
+ * Two calls from the autopay sheet, both as the signed-in member:
  *
- *   POST { organizationId }
+ *   POST { organizationId, method? }
  *     → { clientSecret, customerId, setupIntentId }
  *     A SetupIntent on the connected account for a customer that belongs to
  *     this member there (created on first use, remembered on payment_methods).
+ *     `method` keeps the fields to a card or a bank; a bank added this way is
+ *     verified at once (no microdeposits, which would leave nothing saved).
  *     The client confirms it with Stripe.js, passing the connected account id.
  *
- *   POST { organizationId, setupIntentId, autopay?, autopayScope?, autopayCeiling? }
+ *   POST { organizationId, setupIntentId }
  *     → { paymentMethodId, last4, brand, type }
  *     After confirmation: reads the SetupIntent back from Stripe (never trusts
  *     a payment method id from the browser), attaches it, and upserts the
- *     payment_methods row. `is_autopay` is set only when `autopay` is true.
- *     Turning autopay on is a written authorization (Reg E 1005.10(b)): the
- *     route stores `autopay_authorized_at` and the exact
- *     `autopay_authorization_text` and emails the owner a copy. Autopay runs
- *     on charge due dates (docs/spec-payments-exact.md §4); scope is `dues`
- *     (default) or `all`, the ceiling optional dollars. No screen yet (2.3).
+ *     payment_methods row.
+ *
+ * Saving is not agreeing: autopay is turned on only by
+ * `POST /api/org/money/autopay`, which takes the written authorization.
  *
  * Why the connected account: the billing worker charges autopay off-session
  * as a direct charge on that account (docs/billing-cron.md), and a payment
@@ -41,51 +40,12 @@ import { notifyUsers } from '#core/server/utils/notify';
 const schema = z.object({
   organizationId: z.string().uuid(),
   setupIntentId: z.string().startsWith('seti_').optional(),
-  autopay: z.boolean().optional(),
-  autopayScope: z.enum(['dues', 'all']).optional(),
-  autopayCeiling: z.number().positive().max(1_000_000).nullable().optional(),
+  method: z.enum(['card', 'us_bank_account']).optional(),
 });
-
-/** The owner keeps a copy of what they agreed to (1005.10(b)). Best-effort: the authorization is already stored. */
-async function emailAuthorizationCopy(
-  directus: ReturnType<typeof getTypedDirectus>,
-  organizationId: string,
-  memberId: string,
-  orgName: string,
-  text: string,
-  authorizedAt: string,
-): Promise<void> {
-  try {
-    const [m] = (await directus.request(
-      readItems('hoa_members', { filter: { id: { _eq: memberId } }, fields: ['user'], limit: 1 }),
-    )) as Array<{ user?: string | { id?: string } | null }>;
-    const userId = typeof m?.user === 'string' ? m.user : (m?.user?.id ?? null);
-    if (!userId) return;
-    const esc = (v: string) => v.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
-    const when = authorizedAt.slice(0, 10);
-    await notifyUsers({
-      organizationId,
-      recipientUserIds: [userId],
-      category: 'payment',
-      subject: `Your autopay authorization — ${orgName}`,
-      message: `Autopay is on. A copy of what you agreed to on ${when} is in your email.`,
-      path: '/payments',
-      essential: true,
-      email: {
-        heading: 'Your autopay authorization',
-        subject: `Your autopay authorization — ${orgName}`,
-        emailType: 'notice',
-        bodyHtml: `<p>Here is a copy of what you agreed to on ${esc(when)}. Keep it for your records.</p><p>${esc(text)}</p>`,
-      },
-    });
-  } catch (e) {
-    console.warn('[autopay] authorization copy not sent:', (e as Error).message);
-  }
-}
 
 export default defineEventHandler(async (event) => {
   try {
-    const { organizationId, setupIntentId, autopay, autopayScope, autopayCeiling } = schema.parse(await readBody(event));
+    const { organizationId, setupIntentId, method } = schema.parse(await readBody(event));
 
     const { memberId } = await requireMembership(event, organizationId);
     await requireModule(event, organizationId, "payments");
@@ -124,25 +84,14 @@ export default defineEventHandler(async (event) => {
       })
     )) as Array<{ id: string; email?: string | null; first_name?: string | null; last_name?: string | null }>;
 
-    // One customer per member per connected account; the first payment_methods
-    // row that carries one is the memory of it.
-    const existingMethods = (await directus.request(
-      readItems('payment_methods', {
-        filter: { organization: { _eq: organizationId }, member: { _eq: memberId } },
-        fields: ['id', 'stripe_customer_id', 'stripe_payment_method_id', 'status'],
-        limit: -1,
-      })
-    )) as Array<{ id: string; stripe_customer_id?: string | null; stripe_payment_method_id?: string | null; status?: string | null }>;
-
-    let customerId = existingMethods.find((m) => m.stripe_customer_id)?.stripe_customer_id ?? null;
-    if (customerId) {
-      const c = await stripe.customers.retrieve(customerId, connected);
-      if ((c as Stripe.DeletedCustomer).deleted) customerId = null;
-    }
-    // Step 2 belongs to the customer step 1 made: the first save has no row to
-    // remember it by, so take it from the SetupIntent itself, after checking
-    // that this member in this community made it (its metadata).
-    if (setupIntentId && !customerId) {
+    // One customer per member per connected account (connected-customer.ts).
+    const existingMethods = await readMemberMethods(directus, organizationId, memberId);
+    // Step 2 belongs to the customer step 1 made: when no row remembers one
+    // yet, take it from the SetupIntent itself, after checking that this
+    // member in this community made it (its metadata). A search could miss a
+    // customer made a moment ago.
+    let customerId: string | null = null;
+    if (setupIntentId && !existingMethods.some((m) => m.stripe_customer_id)) {
       const made = await stripe.setupIntents.retrieve(setupIntentId, connected);
       if (made.metadata?.member_id !== memberId || made.metadata?.organization_id !== organizationId) {
         throw createError({ statusCode: 403, message: 'That SetupIntent belongs to another customer' });
@@ -150,15 +99,12 @@ export default defineEventHandler(async (event) => {
       customerId = typeof made.customer === 'string' ? made.customer : (made.customer?.id ?? null);
     }
     if (!customerId) {
-      const customer = await stripe.customers.create(
-        {
-          email: member?.email || undefined,
-          name: [member?.first_name, member?.last_name].filter(Boolean).join(' ') || undefined,
-          metadata: { app: STRIPE_APP, organization_id: organizationId, member_id: memberId },
-        },
-        connected
-      );
-      customerId = customer.id;
+      customerId = await ensureConnectedCustomer(stripe, {
+        orgId: organizationId,
+        accountId: connected.stripeAccount,
+        member: { id: memberId, email: member?.email, first_name: member?.first_name, last_name: member?.last_name },
+        methods: existingMethods,
+      });
     }
 
     // ── Step 1: hand the client a SetupIntent to confirm ───────────────────
@@ -166,7 +112,8 @@ export default defineEventHandler(async (event) => {
       const setupIntent = await stripe.setupIntents.create(
         {
           customer: customerId,
-          payment_method_types: ['card', 'us_bank_account'],
+          payment_method_types: method ? [method] : ['card', 'us_bank_account'],
+          ...(method === 'us_bank_account' ? { payment_method_options: { us_bank_account: { verification_method: 'instant' as const } } } : {}),
           usage: 'off_session',
           metadata: { app: STRIPE_APP, organization_id: organizationId, member_id: memberId },
         },
@@ -195,12 +142,6 @@ export default defineEventHandler(async (event) => {
     const last4 = (type === 'card' ? pm.card?.last4 : pm.us_bank_account?.last4) ?? null;
     const brand = (type === 'card' ? pm.card?.brand : pm.us_bank_account?.bank_name) ?? null;
 
-    const authorizedAt = new Date().toISOString();
-    const methodLabel = `${type === 'card' ? (brand ?? 'card') : `${brand ?? 'bank'} account`} ending ${last4 ?? '????'}`;
-    const authorizationText = autopay
-      ? autopayAuthorizationText({ orgName: org.name || 'your association', scope: autopayScope ?? 'dues', ceiling: autopayCeiling ?? null, methodLabel })
-      : null;
-
     const row = {
       organization: organizationId,
       member: memberId,
@@ -210,29 +151,12 @@ export default defineEventHandler(async (event) => {
       last4,
       brand,
       status: 'active' as const,
-      ...(autopay
-        ? {
-            is_autopay: true,
-            autopay_scope: autopayScope ?? 'dues',
-            autopay_ceiling: autopayCeiling ?? null,
-            autopay_authorized_at: authorizedAt,
-            autopay_authorization_text: authorizationText,
-          }
-        : {}),
     };
 
     const existing = existingMethods.find((m) => m.stripe_payment_method_id === pm.id);
     const saved = existing
       ? ((await directus.request(updateItem('payment_methods', existing.id, row))) as { id: string })
       : ((await directus.request(createItem('payment_methods', row))) as { id: string });
-
-    // Autopay picks one method per member: enabling this one turns the rest off.
-    if (autopay) {
-      for (const m of existingMethods) {
-        if (m.id !== saved.id) await directus.request(updateItem('payment_methods', m.id, { is_autopay: false }));
-      }
-      await emailAuthorizationCopy(directus, organizationId, memberId, org.name || 'your association', authorizationText!, authorizedAt);
-    }
 
     return { id: saved.id, paymentMethodId: pm.id, customerId, type, last4, brand };
   } catch (error: any) {

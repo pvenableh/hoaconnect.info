@@ -25,6 +25,7 @@ import { splitRefundForFee } from "../billing/fee-booking";
 import { buildStatement, type AllocRow as StatementAlloc, type StatementCharge } from "../receivables/statement";
 import { delinquencyAging, entriesSinceFundOpenings, expenseEntriesFromExpenses, incomeEntriesFromAllocations, openingBalanceFromFunds, summarize } from "../reporting/ledger";
 import { fundBalances, operatingFundOf, unappliedCredit, type FundRow } from "../funds/balances";
+import { accountStatement, type PendingTx, type WaiverApproval } from "./my-account";
 
 type Ref = string | { id?: unknown } | null | undefined;
 const idOf = (v: unknown): string | null =>
@@ -46,6 +47,9 @@ export interface BooksCharge {
   due_date?: string | null;
   date_created?: string | null;
   paid_at?: string | null;
+  /** Rule 10: a full waiver takes a late fee with its charge. */
+  request_type?: string | null;
+  source_id?: string | null;
 }
 
 export interface BooksTransaction {
@@ -60,6 +64,11 @@ export interface BooksTransaction {
   stripe_fee?: unknown;
   livemode?: boolean | null;
   stripe_payment_intent_id?: string | null;
+  /** Carries `fee_on_debit` (rule 9). */
+  metadata?: unknown;
+  date_created?: string | null;
+  payment_request?: Ref;
+  pending_since?: string | null;
 }
 
 export interface BooksAllocation {
@@ -98,6 +107,8 @@ export interface BooksRows {
   funds: FundRow[];
   expenses: BooksExpense[];
   transfers: BooksTransfer[];
+  /** Approved waivers (rule 10); none when absent. */
+  waivers?: WaiverApproval[];
   /** Members, for names in the messages. */
   members?: Array<{ id: string; first_name?: string | null; last_name?: string | null; email?: string | null }>;
 }
@@ -139,6 +150,8 @@ export const RULES: ReadonlyArray<{ rule: number; title: string }> = [
   { rule: 6, title: "Pending payments have booked nothing" },
   { rule: 7, title: "No test payments in a live community" },
   { rule: 8, title: "The platform's fee holds no dues money" },
+  { rule: 9, title: "No card fee on a debit card left unrefunded past 7 days" },
+  { rule: 10, title: "My account closes where each household's statement does" },
 ];
 
 const BOOKED = new Set(["succeeded", "refunded"]);
@@ -154,6 +167,19 @@ const member = (id: string): BooksRowRef => ({ collection: "hoa_members", id });
  * `refunded` reads `net_amount` (what Stripe left, written by the refund and
  * reversal paths); a refunded row without one holds nothing.
  */
+const metadataOf = (raw: unknown): Record<string, unknown> => {
+  if (raw && typeof raw === "object") return raw as Record<string, unknown>;
+  if (typeof raw === "string") {
+    try {
+      const v = JSON.parse(raw);
+      return v && typeof v === "object" ? v : {};
+    } catch {
+      return {};
+    }
+  }
+  return {};
+};
+
 export function heldByPayment(t: BooksTransaction): { grossCents: number; refundedCents: number; feeKeptCents: number; allocExpectedCents: number } {
   const gross = cents(t.amount);
   const hasNet = t.net_amount != null && t.net_amount !== "";
@@ -169,6 +195,8 @@ export function checkBooks(
   opts: {
     /** The community's Stripe mode (stripe-mode.ts `modeOfOrg`). */
     mode: "live" | "test";
+    /** Rule 9's clock; now by default. */
+    now?: Date;
   },
 ): BooksCheck {
   const byTx = new Map<string, BooksAllocation[]>();
@@ -387,6 +415,64 @@ export function checkBooks(
     push(8, checked, failures);
   }
 
+  // 9. A card fee charged on a debit or prepaid card (the webhook marks it
+  // `fee_on_debit`, spec-payments-owner §3.3) is refunded by a person within
+  // 7 days. Refunded = at least the fee has left the payment (net_amount).
+  {
+    const failures: BooksFailure[] = [];
+    let checked = 0;
+    const now = (opts.now ?? new Date()).getTime();
+    for (const t of rows.transactions) {
+      if (t.status !== "succeeded" || metadataOf(t.metadata).fee_on_debit !== "1") continue;
+      checked++;
+      const fee = cents(t.convenience_fee);
+      const { refundedCents } = heldByPayment(t);
+      const age = now - (Date.parse(t.date_created ?? "") || now);
+      if (refundedCents < fee && age > 7 * 86_400_000) {
+        failures.push({ message: `${txLabel(t)}: a ${usd(fee)} card fee on a debit card is not refunded after ${Math.floor(age / 86_400_000)} days`, rows: [tx(t.id)] });
+      }
+    }
+    push(9, checked, failures);
+  }
+
+  // 10. My account (spec-payments-owner §5.5) adds waivers and payments on
+  // their way to the statement's rows: per household, this year to today, the
+  // closing is the same with them as without.
+  {
+    const failures: BooksFailure[] = [];
+    const operating = operatingFundOf(rows.funds) ?? "";
+    const today = (opts.now ?? new Date()).toISOString().slice(0, 10);
+    const households = new Set(rows.charges.map((c) => idOf(c.member)).filter((m): m is string => !!m));
+    for (const m of households) {
+      const charges = rows.charges.filter((c) => idOf(c.member) === m);
+      const ids = new Set(charges.map((c) => c.id));
+      const input = {
+        charges: charges.map(
+          (c): StatementCharge => ({
+            id: c.id, title: c.title ?? null, amount: c.amount, fundId: idOf(c.fund), dueDate: c.due_date ?? null, createdAt: c.date_created ?? null,
+            status: c.status ?? null, memberId: m, amountPaid: c.amount_paid, paidAt: c.paid_at ?? null, requestType: c.request_type ?? null, sourceId: c.source_id ?? null,
+          }),
+        ),
+        allocations: rows.allocations
+          .filter((a) => (idOf(a.member) ?? (ids.has(idOf(a.payment_request) ?? "") ? m : null)) === m)
+          .map((a): StatementAlloc => ({ kind: a.kind as StatementAlloc["kind"], chargeId: idOf(a.payment_request), fundId: idOf(a.fund), amount: a.amount, date: String(a.date ?? "").slice(0, 10), transactionId: idOf(a.transaction) })),
+        from: `${today.slice(0, 4)}-01-01`,
+        to: today,
+        operatingFundId: operating,
+      };
+      const plain = buildStatement(input).closing;
+      const account = accountStatement({
+        ...input,
+        approvals: (rows.waivers ?? []).filter((w) => ids.has(idOf(w.charge) ?? "")),
+        pending: rows.transactions.filter((t) => t.status === "pending" && idOf(t.member) === m) as unknown as PendingTx[],
+      }).closing;
+      if (account !== plain) {
+        failures.push({ message: `${who(m)}: My account closes at ${usd(account)}, the statement at ${usd(plain)}`, rows: [member(m), ...charges.map((c) => charge(c.id))] });
+      }
+    }
+    push(10, households.size, failures);
+  }
+
   return { ok: results.every((r) => r.ok), rules: results };
 }
 
@@ -403,13 +489,13 @@ export interface BooksReadSpec {
  * The reads `checkBooks` needs for one community, as REST/readItemsBatch
  * specs.
  */
-export function booksReadSpecs(orgId: string): Record<"org" | "charges" | "transactions" | "allocations" | "funds" | "expenses" | "transfers" | "people", BooksReadSpec> {
+export function booksReadSpecs(orgId: string): Record<"org" | "charges" | "transactions" | "allocations" | "funds" | "expenses" | "transfers" | "waivers" | "people", BooksReadSpec> {
   const org = { organization: { _eq: orgId } };
   return {
     org: { collection: "hoa_organizations", fields: ["id", "name", "slug", "payments_test_mode"], filter: { id: { _eq: orgId } }, limit: 1 },
     charges: {
       collection: "payment_requests",
-      fields: ["id", "title", "status", "member", "unit", "fund", "amount", "amount_paid", "amount_remaining", "due_date", "date_created", "paid_at"],
+      fields: ["id", "title", "status", "member", "unit", "fund", "amount", "amount_paid", "amount_remaining", "due_date", "date_created", "paid_at", "request_type", "source_id"],
       filter: org,
       limit: -1,
     },
@@ -417,7 +503,7 @@ export function booksReadSpecs(orgId: string): Record<"org" | "charges" | "trans
       collection: "payment_transactions",
       fields: [
         "id", "status", "member", "amount", "net_amount", "stripe_payment_intent_id",
-        "convenience_fee", "absorbed_fee", "platform_fee", "stripe_fee", "livemode",
+        "convenience_fee", "absorbed_fee", "platform_fee", "stripe_fee", "livemode", "metadata", "date_created", "payment_request", "pending_since",
       ],
       filter: org,
       limit: -1,
@@ -436,6 +522,7 @@ export function booksReadSpecs(orgId: string): Record<"org" | "charges" | "trans
     },
     expenses: { collection: "payment_expenses", fields: ["id", "fund", "status", "amount", "paid_date", "expense_date"], filter: { ...org, status: { _eq: "paid" } }, limit: -1 },
     transfers: { collection: "fund_transfers", fields: ["id", "from_fund", "to_fund", "amount", "status", "date"], filter: { ...org, status: { _eq: "done" } }, limit: -1 },
+    waivers: { collection: "money_approvals", fields: ["charge", "kind", "state", "amount", "decided_at"], filter: { ...org, kind: { _eq: "waive" }, state: { _eq: "approved" } }, limit: -1 },
     people: { collection: "hoa_members", fields: ["id", "first_name", "last_name", "email"], filter: org, limit: -1 },
   };
 }

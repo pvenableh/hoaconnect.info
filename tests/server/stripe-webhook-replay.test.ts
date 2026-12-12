@@ -20,12 +20,18 @@ import type { H3Event } from "h3";
 import { stubStripeModeGlobals, testSecrets } from "./support/stripe-mode-globals";
 import { MemoryDirectus } from "./support/memory-directus";
 
-const { constructEvent } = vi.hoisted(() => ({ constructEvent: vi.fn() }));
+const { constructEvent, chargesRetrieve, paymentMethodsRetrieve } = vi.hoisted(() => ({
+  constructEvent: vi.fn(),
+  chargesRetrieve: vi.fn(),
+  paymentMethodsRetrieve: vi.fn(),
+}));
 
 vi.mock("stripe", () => {
   class StripeError extends Error {}
   function MockStripe(this: any) {
     this.webhooks = { constructEvent };
+    this.charges = { retrieve: chargesRetrieve };
+    this.paymentMethods = { retrieve: paymentMethodsRetrieve };
   }
   (MockStripe as any).errors = { StripeError };
   (MockStripe as any).webhooks = { constructEvent };
@@ -560,4 +566,352 @@ describe("charge.refunded — a payment booked before allocations (review findin
     expect(request()).toMatchObject({ amount_paid: 0, amount_remaining: 250 });
     expect(allocSum()).toBe(0);
   });
+});
+
+// ── Direct charges (docs/spec-payments-owner.md §3.1, D-1) ──────────────────
+// Every owner payment is now charged on the community's connected account:
+// its events reach the Connect endpoint with `event.account` set. Each event
+// type books exactly as before, replayed.
+describe("direct charges: every event with `account` set (D-1)", () => {
+  const ACCT = "acct_1Qfixture";
+  const BANK_PI = "pi_3QfixtureBank";
+  let returned: any[];
+  let disputed: any[];
+  let told: any[];
+
+  /** A fixture as the Connect endpoint delivers it, optionally edited. */
+  const direct = (name: string, edit?: (obj: any, ev: any) => void) => {
+    const ev = JSON.parse(fixture(name));
+    ev.account = ACCT;
+    edit?.(ev.data.object, ev);
+    return JSON.stringify(ev);
+  };
+  const send = async (raw: string, times = 2) => {
+    for (let i = 0; i < times; i++) {
+      rawBody = raw;
+      expect(await handler({} as H3Event)).toEqual({ received: true });
+    }
+  };
+  const tx = () => txns()[0]!;
+
+  beforeEach(() => {
+    vi.stubEnv("PAYMENT_FEE_FIELDS", "1");
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    returned = [];
+    disputed = [];
+    told = [];
+    Object.assign(db.one("hoa_organizations", ORG)!, { payments_test_mode: true, connect_charges_enabled: true });
+    Object.assign(db.one("payment_requests", REQUEST)!, { member: MEMBER, request_type: "monthly_dues" });
+    vi.stubGlobal("notifyPaymentReturned", async (_d: unknown, r: any) => (returned.push(r), true));
+    vi.stubGlobal("notifyPaymentDisputed", async (_d: unknown, r: any) => (disputed.push(r), true));
+    vi.stubGlobal("paymentStaffUserIds", async () => ["user-treasurer"]);
+    vi.stubGlobal("notifyUsers", async (n: any) => (told.push(n), n.recipientUserIds.length));
+    paymentMethodsRetrieve.mockImplementation(async (id: string, _p: unknown, o: any) => {
+      if (o?.stripeAccount !== ACCT) throw Object.assign(new Error("No such PaymentMethod"), { code: "resource_missing" });
+      return id.startsWith("pm_bank")
+        ? { id, type: "us_bank_account", us_bank_account: { bank_name: "STRIPE TEST BANK", last4: "6789" } }
+        : { id, type: "card", card: { brand: "visa", last4: "4242", funding: "credit" } };
+    });
+  });
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("card: payment_intent.succeeded books once; charge.succeeded stores Stripe's cost alone, read on the connected account", async () => {
+    await send(direct("payment_intent.succeeded.json"));
+    expect(txns()).toHaveLength(1);
+    expect(request()).toMatchObject({ amount_paid: 250, status: "paid" });
+    expect(allocSum()).toBe(25000);
+
+    // The whole fee is $10.53, which on a direct charge includes the $0.98 application fee.
+    chargesRetrieve.mockResolvedValue({
+      id: "ch_3QfixtureDues",
+      balance_transaction: {
+        fee: 1053,
+        fee_details: [
+          { type: "stripe_fee", amount: 755 },
+          { type: "application_fee", amount: 98 },
+          { type: "tax", amount: 200 },
+        ],
+      },
+    });
+    await send(direct("charge.succeeded.json", (c) => (c.application_fee_amount = 98)));
+    expect(chargesRetrieve).toHaveBeenCalledWith("ch_3QfixtureDues", { expand: ["balance_transaction"] }, { stripeAccount: ACCT });
+    expect(tx()).toMatchObject({ stripe_charge_id: "ch_3QfixtureDues", stripe_fee: 9.55, platform_fee: 0.98 });
+  });
+
+  it("card: charge.succeeded before the booking — payment_intent.succeeded still writes the charge and Stripe's cost", async () => {
+    const charge = JSON.parse(direct("charge.succeeded.json", (c) => (c.application_fee_amount = 98))).data.object;
+    await send(direct("charge.succeeded.json", (c) => (c.application_fee_amount = 98)));
+    expect(txns()).toHaveLength(0);
+
+    chargesRetrieve.mockResolvedValue({
+      ...charge,
+      balance_transaction: { fee: 853, fee_details: [{ type: "stripe_fee", amount: 755 }, { type: "application_fee", amount: 98 }] },
+    });
+    await send(direct("payment_intent.succeeded.json"));
+    expect(chargesRetrieve).toHaveBeenCalledWith("ch_3QfixtureDues", { expand: ["balance_transaction"] }, { stripeAccount: ACCT });
+    expect(txns()).toHaveLength(1);
+    expect(tx()).toMatchObject({ stripe_charge_id: "ch_3QfixtureDues", stripe_fee: 7.55, platform_fee: 0.98 });
+    expect(allocSum()).toBe(25000);
+  });
+
+  it("bank: processing is pending and books nothing; succeeded books it once", async () => {
+    await send(direct("payment_intent.processing.bank.json"));
+    expect(tx()).toMatchObject({ status: "pending", stripe_payment_intent_id: BANK_PI });
+    expect(allocs()).toHaveLength(0);
+    await send(direct("payment_intent.succeeded.bank.json"));
+    expect(txns()).toHaveLength(1);
+    expect(tx()).toMatchObject({ status: "succeeded", convenience_fee: 3 });
+    expect(allocSum()).toBe(25000);
+    expect(request()).toMatchObject({ amount_paid: 250, status: "paid" });
+  });
+
+  it("bank failed while clearing: the pending row fails once, the owner is told once", async () => {
+    await send(direct("payment_intent.processing.bank.json"));
+    await send(direct("payment_intent.payment_failed.bank.json"));
+    expect(tx().status).toBe("failed");
+    expect(allocs()).toHaveLength(0);
+    expect(returned).toHaveLength(1);
+  });
+
+  it("ACH return as a dispute: what was booked is taken back once", async () => {
+    await send(direct("payment_intent.processing.bank.json"));
+    await send(direct("payment_intent.succeeded.bank.json"));
+    await send(direct("charge.dispute.created.ach-return.json"));
+    expect(tx()).toMatchObject({ status: "failed", disputed: "lost" });
+    expect(allocSum()).toBe(0);
+    expect(request()).toMatchObject({ amount_paid: 0 });
+    expect(returned).toHaveLength(1);
+  });
+
+  it("dispute closed lost: the disputed amount leaves the books once", async () => {
+    await send(direct("payment_intent.processing.bank.json"));
+    await send(direct("payment_intent.succeeded.bank.json"));
+    await send(direct("charge.dispute.created.json"));
+    expect(tx().disputed).toBe("open");
+    await send(direct("charge.dispute.closed.lost.json"));
+    expect(tx()).toMatchObject({ disputed: "lost", net_amount: 0, status: "refunded" });
+    expect(allocSum()).toBe(0);
+    expect(disputed.map((d) => d.stage)).toEqual(["open", "lost"]);
+  });
+
+  it("dispute closed won: books nothing", async () => {
+    await send(direct("payment_intent.processing.bank.json"));
+    await send(direct("payment_intent.succeeded.bank.json"));
+    await send(direct("charge.dispute.created.json"));
+    await send(direct("charge.dispute.closed.won.json"));
+    expect(tx().disputed).toBe("won");
+    expect(allocSum()).toBe(25000);
+  });
+
+  it("charge.refunded from the dashboard, with no metadata of ours: the account names the community", async () => {
+    await send(direct("payment_intent.succeeded.json"));
+    await send(direct("charge.refunded.partial.json", (c) => delete c.metadata));
+    expect(tx()).toMatchObject({ net_amount: 200 });
+    expect(allocSum()).toBe(20000);
+    expect(request()).toMatchObject({ amount_paid: 200 });
+  });
+
+  it("a payment covering more charges than one metadata value holds books them all", async () => {
+    const ids = Array.from({ length: 20 }, (_, i) => `${String(i).padStart(8, "0")}-bbbb-4bbb-8bbb-bbbbbbbbbbbb`);
+    db.seed(
+      "payment_requests",
+      ids.map((id, i) => ({ id, organization: ORG, member: MEMBER, title: `Dues ${i}`, amount: 10, amount_paid: 0, amount_remaining: 10, status: "active", due_date: `2026-10-${String(i + 1).padStart(2, "0")}`, request_type: "monthly_dues" })),
+    );
+    const { chargeIdsMetadata } = await import("#core/shared/billing/charge-detail");
+    const md = chargeIdsMetadata(ids);
+    expect(Object.keys(md).length).toBeGreaterThan(1);
+    await send(
+      direct("payment_intent.succeeded.json", (pi) => {
+        pi.amount = 20000;
+        pi.metadata = { organization_id: ORG, member_id: MEMBER, payment_request_id: "", ...md, subtotal_cents: "20000", convenience_fee_cents: "0", quote_version: "1" };
+      }),
+    );
+    expect(allocs().filter((a) => a.kind === "payment")).toHaveLength(20);
+    expect(allocs().filter((a) => a.kind === "credit")).toHaveLength(0);
+    expect(tx().metadata.charge_ids).toBe(ids.join(","));
+    expect(tx().metadata.charge_ids_2).toBeUndefined();
+  });
+
+  describe("\"Use this next time\" (§3.2)", () => {
+    const saving = (name: string, pm = "pm_card_1") =>
+      direct(name, (pi) => {
+        pi.setup_future_usage = "off_session";
+        pi.payment_method = pm;
+        pi.customer = "cus_member";
+      });
+    const methods = () => db.all("payment_methods");
+
+    it("saves the method once on succeeded replayed twice", async () => {
+      await send(saving("payment_intent.succeeded.json"));
+      expect(methods()).toEqual([
+        expect.objectContaining({
+          organization: ORG,
+          member: MEMBER,
+          stripe_customer_id: "cus_member",
+          stripe_payment_method_id: "pm_card_1",
+          type: "card",
+          brand: "visa",
+          last4: "4242",
+          status: "active",
+          is_autopay: false,
+          sort: 1,
+        }),
+      ]);
+    });
+
+    it("a bank saved at processing is not saved again at succeeded", async () => {
+      await send(saving("payment_intent.processing.bank.json", "pm_bank_1"));
+      await send(saving("payment_intent.succeeded.bank.json", "pm_bank_1"));
+      expect(methods()).toHaveLength(1);
+      expect(methods()[0]).toMatchObject({ type: "us_bank_account", brand: "STRIPE TEST BANK", last4: "6789" });
+    });
+
+    it("a representative's payment saves to the representative, not the owner", async () => {
+      await send(
+        direct("payment_intent.succeeded.json", (pi) => {
+          pi.setup_future_usage = "off_session";
+          pi.payment_method = "pm_card_rep";
+          pi.customer = "cus_rep";
+          pi.metadata.paid_by_member_id = "rep-member";
+        }),
+      );
+      expect(methods()[0]).toMatchObject({ member: "rep-member", stripe_customer_id: "cus_rep" });
+    });
+
+    it("a sixth method disables the least recently used one autopay does not use", async () => {
+      db.seed(
+        "payment_methods",
+        [1, 2, 3, 4, 5].map((n) => ({
+          id: `m${n}`,
+          organization: ORG,
+          member: MEMBER,
+          stripe_payment_method_id: `pm_old_${n}`,
+          status: "active",
+          is_autopay: n === 1,
+          sort: n,
+          date_updated: `2026-0${n}-01T00:00:00Z`,
+        })),
+      );
+      await send(saving("payment_intent.succeeded.json", "pm_card_6"));
+      const by = (id: string) => db.one("payment_methods", id)!;
+      expect(by("m1").status).toBe("active"); // the autopay one, oldest of all
+      expect(by("m2").status).toBe("disabled");
+      expect(methods().filter((m) => m.status === "active")).toHaveLength(5);
+      expect(methods().find((m) => m.stripe_payment_method_id === "pm_card_6")).toMatchObject({ sort: 6 });
+    });
+
+    it("nothing is saved without setup_future_usage, nor from a charge that is not direct", async () => {
+      await send(direct("payment_intent.succeeded.json", (pi) => ((pi.payment_method = "pm_card_1"), (pi.customer = "cus_member"))));
+      rawBody = fixture("payment_intent.succeeded.json").replace('"customer": "cus_Rfixture"', '"customer": "cus_x", "setup_future_usage": "off_session", "payment_method": "pm_card_2"');
+      await handler({} as H3Event);
+      expect(methods()).toHaveLength(0);
+    });
+  });
+
+  it("a card fee on a debit card is marked fee_on_debit and the treasurer told once", async () => {
+    await send(
+      direct("payment_intent.succeeded.json", (pi) => {
+        pi.amount = 25750;
+        pi.metadata = { ...pi.metadata, subtotal_cents: "25000", convenience_fee_cents: "750", quote_version: "1" };
+      }),
+    );
+    chargesRetrieve.mockResolvedValue({ id: "ch_3QfixtureDues", balance_transaction: { fee: 777, fee_details: [{ type: "stripe_fee", amount: 777 }] } });
+    await send(
+      direct("charge.succeeded.json", (c) => {
+        c.amount = 25750;
+        c.amount_captured = 25750;
+        c.payment_method_details.card.funding = "debit";
+      }),
+    );
+    expect(tx().metadata).toMatchObject({ fee_on_debit: "1" });
+    expect(told).toHaveLength(1);
+    expect(told[0]).toMatchObject({ recipientUserIds: ["user-treasurer"], subject: "Refund a card fee" });
+    expect(told[0].message).toContain("refund $7.50 to Dana Reyes");
+  });
+});
+
+// ── Preview equals booking (spec §2.8.2, D-60) ──────────────────────────────
+describe("preview equals booking: the webhook books the quote's lines (D-60)", () => {
+  const A = "aaaaaaaa-0000-4000-8000-00000000000a";
+  const B = "bbbbbbbb-0000-4000-8000-00000000000b";
+  const C = "cccccccc-0000-4000-8000-00000000000c";
+  const RESERVE = "fund-reserve";
+
+  const seedMember = (order: string) => {
+    Object.assign(db.one("hoa_organizations", ORG)!, { allocation_order: order, payments_test_mode: true, connect_charges_enabled: true });
+    Object.assign(db.one("payment_requests", REQUEST)!, { status: "paid", amount_paid: 250, amount_remaining: 0 });
+    db.seed("finance_funds", [{ id: RESERVE, organization: ORG, name: "Reserve", kind: "reserve", status: "active" }]);
+    db.seed("payment_requests", [
+      { id: A, organization: ORG, member: MEMBER, title: "Late fee", amount: 60, amount_paid: 0, status: "overdue", due_date: "2026-10-01", request_type: "late_fee", date_created: "2026-10-01", fund: OPERATING },
+      { id: B, organization: ORG, member: MEMBER, title: "Roof assessment", amount: 400, amount_paid: 100, status: "partially_paid", due_date: "2026-10-15", request_type: "special_assessment", date_created: "2026-09-01", fund: RESERVE },
+      { id: C, organization: ORG, member: MEMBER, title: "December dues", amount: 250, amount_paid: 0, status: "active", due_date: "2026-12-01", request_type: "monthly_dues", date_created: "2026-11-01", fund: OPERATING },
+    ]);
+    // $40 of credit the member holds (a credit row from an earlier overpayment).
+    db.seed("payment_allocations", [{ id: "held-1", organization: ORG, member: MEMBER, transaction: "tx-old", payment_request: null, fund: OPERATING, kind: "credit", amount: 40 }]);
+  };
+
+  const quoteFor = async (order: string, chargeIds: string[], amountCents: number | null) => {
+    const { quote } = await import("#core/shared/billing/quote");
+    const { asApplyOrder } = await import("#core/shared/funds/allocate");
+    const { DEFAULT_FEE_SETTINGS } = await import("#core/shared/billing/fee-settings");
+    const open = db.all("payment_requests").filter((r) => r.member === MEMBER && ["active", "overdue", "partially_paid"].includes(r.status));
+    return quote({
+      charges: open.map((c) => ({
+        id: c.id,
+        fundId: c.fund ?? null,
+        remainingCents: Math.round((c.amount - c.amount_paid) * 100),
+        dueDate: c.due_date,
+        requestType: c.request_type,
+        createdAt: c.date_created,
+        title: c.title,
+        source: null,
+      })),
+      chargeIds,
+      amountCents,
+      heldCreditCents: 4000,
+      method: "us_bank_account",
+      communityState: "OR",
+      fee: DEFAULT_FEE_SETTINGS,
+      order: asApplyOrder(order),
+      operatingFundId: OPERATING,
+    });
+  };
+
+  for (const order of ["due_date_then_type", "due_date_only", "fees_last"]) {
+    for (const [label, ticked, amount] of [
+      ["all three, in full", [A, B, C], null],
+      ["two of three, partial", [B, C], 30000],
+    ] as const) {
+      it(`${order}: ${label}`, async () => {
+        seedMember(order);
+        let q;
+        try {
+          q = await quoteFor(order, [...ticked], amount);
+        } catch (e: any) {
+          // An order that pins fees refuses a payment without them; the sheet would too.
+          expect(e.code).toBe("pinned_missing");
+          return;
+        }
+        const { quoteMetadata } = await import("#core/server/utils/pay-quote");
+        const { DEFAULT_FEE_SETTINGS } = await import("#core/shared/billing/fee-settings");
+        const ev = JSON.parse(fixture("payment_intent.succeeded.json"));
+        ev.account = "acct_1Qfixture";
+        Object.assign(ev.data.object, {
+          id: `pi_preview_${order}_${ticked.length}`,
+          amount: q.totalCents,
+          metadata: { organization_id: ORG, member_id: MEMBER, payment_request_id: "", ...quoteMetadata(q, DEFAULT_FEE_SETTINGS, [...ticked]) },
+        });
+        rawBody = JSON.stringify(ev);
+        await handler({} as H3Event);
+        await handler({} as H3Event);
+
+        const txId = txns()[0]!.id;
+        const booked = allocs()
+          .filter((a) => a.transaction === txId && a.kind === "payment")
+          .map((a) => [a.payment_request, a.fund, Math.round(a.amount * 100)]);
+        expect(booked).toEqual(q.lines.map((l) => [l.chargeId, l.fundId, l.cents]));
+        expect(allocs().filter((a) => a.transaction === txId && a.kind === "credit")).toEqual([]);
+      });
+    }
+  }
 });

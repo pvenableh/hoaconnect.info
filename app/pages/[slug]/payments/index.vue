@@ -1,11 +1,15 @@
 <script setup lang="ts">
+import { useMediaQuery } from "@vueuse/core";
 import { toast } from "vue-sonner";
 import type { PaymentRequest, PaymentTransaction } from "#core/types/directus";
 import { formatCalendarDay } from "#core/shared/calendar-day";
-import { dueSplit, num, owed } from "#core/shared/home/glances";
+import { num } from "#core/shared/home/glances";
 import { chargeIdsOf, type StoredPayment } from "#core/shared/billing/charge-detail";
 import { forOwnerWords, type ChargeForOwner } from "#core/shared/billing/managed";
 import { ON_ITS_WAY_LABEL } from "#core/shared/billing/pending-payments";
+import { allBills, localDay, payerBooks, tickedOwesCents, type Bill, type BillState, type MyChargesResponse } from "#core/shared/billing/bills";
+import { savedMethodName, type MyMethod } from "#core/shared/billing/saved-methods";
+import type { OwnerBalance } from "#core/shared/money/owner-balance";
 import type { Fact, HeaderMoreItem, SplitItem } from "~/components/App/header-types";
 
 definePageMeta({
@@ -13,21 +17,21 @@ definePageMeta({
   layout: "auth",
 });
 
+const NuxtLink = resolveComponent("NuxtLink");
 const { selectedOrgId, currentOrg } = await useSelectedOrg();
 const { buildOrgPath } = useOrgNavigation();
 // Each charge opens its own page: what it is for, its payments, its receipt.
 const chargePath = (id: string | number) => buildOrgPath(`/payments/${id}`);
 const { list: listTransactions } = useDirectusItems<PaymentTransaction>("payment_transactions");
+const receiptHref = (id: string | number) => `/api/org/money/receipts/${encodeURIComponent(String(id))}.pdf?orgId=${encodeURIComponent(selectedOrgId.value ?? "")}`;
 
 // The member's hoa_members id (payment_requests.member is a hoa_members M2O).
 const memberId = computed(() => currentOrg.value?.id ?? null);
 
-// Their own account statement as a PDF (docs/spec-receivables.md §6, Decided 9):
-// the route gives an owner only their own charges and credit. Receivables is a
-// Collect feature, so the button follows the module.
-const { isEnabled } = useModules();
+// Their own account statement as a PDF: this year, from My account's lines
+// (docs/spec-payments-owner.md §5.4).
 const orgName = computed(() => (currentOrg.value?.organization as { name?: string } | undefined)?.name ?? null);
-const { download: downloadStatement, busy: statementBusy } = useStatementPdf(selectedOrgId, orgName);
+const { downloadMine: downloadStatement, busy: statementBusy } = useStatementPdf(selectedOrgId, orgName);
 async function saveStatement() {
   try {
     await downloadStatement();
@@ -46,19 +50,23 @@ async function saveStatement() {
 // QuickBooks copies only), and the credit is QuickBooks' unapplied payments.
 // `on_its_way`: a bank payment on it is still clearing (spec-payments-exact §3): no second payment.
 type OwnCharge = PaymentRequest & { fundName?: string | null; payable?: boolean; counted?: boolean; on_its_way?: boolean; for_owner?: ChargeForOwner };
-const { data: statement, status, refresh } = await useAsyncData(
+type Statement = Omit<MyChargesResponse, "charges"> & { charges: OwnCharge[]; balance?: OwnerBalance };
+const { data: statement, status, error: statementError, refresh } = await useAsyncData(
   `member-payments-${selectedOrgId.value}`,
   async () => {
-    if (!selectedOrgId.value || !memberId.value) return { charges: [] as OwnCharge[], credit: 0, quickbooks_leads: false };
-    return await $fetch<{ charges: OwnCharge[]; credit: number; quickbooks_leads?: boolean }>("/api/org/money/my-charges", { query: { orgId: selectedOrgId.value } });
+    if (!selectedOrgId.value || !memberId.value) return { charges: [] as OwnCharge[], credit: 0, quickbooks_leads: false } as Statement;
+    return await $fetch<Statement>("/api/org/money/my-charges", { query: { orgId: selectedOrgId.value } });
   },
   { watch: [selectedOrgId, memberId], server: false }
 );
 const requests = computed(() => statement.value?.charges ?? []);
-const credit = computed(() => statement.value?.credit ?? 0);
+// The three balance lines (§5A), from the same read: at the desk on the right, else after what's due.
+const balance = computed(() => statement.value?.balance ?? null);
+const wideQuery = useMediaQuery("(min-width: 1024px)");
+const mounted = ref(false);
+onMounted(() => (mounted.value = true));
+const wide = computed(() => mounted.value && wideQuery.value);
 const quickbooksLeads = computed(() => statement.value?.quickbooks_leads === true);
-const payable = (r: OwnCharge) => r.source !== "quickbooks" && r.payable !== false && !r.on_its_way;
-
 // Community funds the board has opened to owners: balance and progress to target.
 interface CommunityFund { id: string; name: string; kind: string; purpose: string | null; balance: number; target: number | null; progress: number | null }
 const { data: fundsData } = await useAsyncData(
@@ -93,37 +101,80 @@ const { data: transactions } = await useAsyncData(
   { watch: [selectedOrgId, memberId], server: false }
 );
 
-// Oldest due first: the overdue charge leads, and next month's waits at the
-// bottom. The fetch sorts by creation, newest first, which put them the other way round.
-const dueTime = (r: { due_date?: string | null }) => {
-  const t = Date.parse(r.due_date ?? "");
-  return Number.isFinite(t) ? t : Number.POSITIVE_INFINITY;
-};
-const outstanding = computed(() =>
-  (requests.value || [])
-    .filter((r) => ["active", "overdue", "partially_paid"].includes(r.status as string))
-    .sort((a, b) => dueTime(a) - dueTime(b))
+// The caller's saved ways to pay (spec §3.5): a section on the right at the
+// desk, behind the header's ⋯ on a phone. Empty while QuickBooks leads.
+const { data: methodsData, refresh: refreshMethods } = await useAsyncData(
+  `member-methods-${selectedOrgId.value}`,
+  async () => {
+    if (!selectedOrgId.value || !memberId.value) return { methods: [] as MyMethod[] };
+    return await $fetch<{ methods: MyMethod[] }>("/api/org/money/my-methods", { query: { orgId: selectedOrgId.value } }).catch(() => ({ methods: [] as MyMethod[] }));
+  },
+  { watch: [selectedOrgId, memberId], server: false }
 );
-// The statement is grouped by fund once the charges span more than one.
-const fundGroups = computed(() => {
-  const groups = new Map<string, { name: string; items: OwnCharge[]; owed: number }>();
-  for (const r of outstanding.value) {
-    const name = r.fundName || "Operating";
-    if (!groups.has(name)) groups.set(name, { name, items: [], owed: 0 });
-    const g = groups.get(name)!;
-    g.items.push(r);
-    g.owed += num(owed(r));
-  }
-  return [...groups.values()];
-});
-const grouped = computed(() => fundGroups.value.length > 1);
+const methods = computed(() => methodsData.value?.methods ?? []);
+const methodsOpen = ref(false);
+const autopay = ref<{ open: () => void; reload: () => Promise<void> } | null>(null);
+// Turned on or off (here or in the pay sheet): the saved list marks its method.
+const autopayChanged = useState<number>("autopay-changed", () => 0);
+watch(autopayChanged, () => refreshMethods());
+const isPhone = usePhoneLayout();
+const hasAside = computed(() => requests.value.length > 0 || communityFunds.value.length > 0 || methods.value.length > 0);
+const onMethodRemoved = (id: string) => {
+  methodsData.value = { methods: methods.value.filter((m) => m.id !== id) };
+};
+
+// What's due: bills by unit (docs/spec-payments-owner.md §2.1), the caller's
+// own first, then each owner whose billing they manage.
+const today = localDay();
+const books = computed(() => (statement.value ? payerBooks(statement.value as unknown as MyChargesResponse, today) : []));
+const own = computed(() => books.value[0]?.book ?? null);
+const chargeById = computed(() => new Map((requests.value || []).map((r) => [String(r.id), r])));
+const billSections = computed(() =>
+  books.value.flatMap((payer) =>
+    payer.book.groups.map((g) => ({
+      key: `${payer.payerKey}|${g.unitId ?? "-"}|${g.bills[0]?.pinned ? "pinned" : ""}`,
+      payerKey: payer.payerKey,
+      // A managed owner's bills name them; the caller's own name a unit only when there are several.
+      heading: payer.name ? `For ${[payer.name.split(" · ")[0], g.unitLabel].filter(Boolean).join(" · ")}` : payer.book.byUnit && !g.bills[0]?.pinned ? (g.unitLabel ?? "Your account") : null,
+      bills: g.bills,
+    })),
+  ),
+);
 const paid = computed(() =>
   (requests.value || []).filter((r) => r.status === "paid")
 );
-// Directus sends money as strings: summed with `+` they concatenated, the total
-// was never above 0, and the header never said what was due. dueSplit reads them
-// as numbers and keeps next month's dues out of "due now", as Home does.
-const balance = computed(() => dueSplit(outstanding.value.filter((r) => r.counted !== false)));
+
+const STATE: Record<BillState, { tone: "bad" | "warn" | "neutral" | "info" | "good"; label: string }> = {
+  overdue: { tone: "bad", label: "Overdue" },
+  due: { tone: "warn", label: "Due" },
+  upcoming: { tone: "neutral", label: "Upcoming" },
+  on_its_way: { tone: "info", label: ON_ITS_WAY_LABEL },
+  covered: { tone: "good", label: "Covered by your credit" },
+  not_online: { tone: "neutral", label: "Not paid online" },
+};
+const firstCharge = (b: Bill) => chargeById.value.get(b.lines[0]!.chargeId);
+const daysLate = (due: string) => Math.round((Date.parse(today) - Date.parse(due)) / 86_400_000);
+const billMeta = (b: Bill): string => {
+  const parts: string[] = [];
+  const day = formatCalendarDay(b.dueDate, { month: "short", day: "numeric" }, "");
+  if (b.pinned) parts.push("Always paid first");
+  else if (!day) parts.push("No due date");
+  else parts.push(b.dueDate === today ? "Due today" : `Due ${day}`);
+  if (b.state === "overdue" && b.dueDate && daysLate(b.dueDate) > 0) parts.push(daysLate(b.dueDate) === 1 ? "1 day late" : `${daysLate(b.dueDate)} days late`);
+  const part = b.lines.length === 1 ? b.lines[0] : undefined;
+  if (part?.ofCents) parts.push(`${currency((part.owesCents + part.creditCents) / 100)} of ${currency(part.ofCents / 100)} left`);
+  const credit = b.lines.reduce((sum, l) => sum + l.creditCents, 0);
+  if (credit > 0 && b.state !== "covered") parts.push(`Covered ${currency(credit / 100)} by credit`);
+  const first = firstCharge(b);
+  if (first?.source === "quickbooks") parts.push("From QuickBooks");
+  else if (first?.counted === false) parts.push("Before QuickBooks, not counted");
+  return parts.join(" · ");
+};
+// Several lines: what each is, and how much.
+const billLines = (b: Bill) => (b.lines.length > 1 ? b.lines.map((l) => `${l.label} ${currency(l.owesCents / 100)}`).join(" · ") : "");
+const billAmount = (b: Bill) => currency(b.owesCents / 100);
+// A bill with nothing to pay online opens its charge's page instead of the sheet.
+const opensSheet = (b: Bill) => b.chargeIds.length > 0 && b.state !== "covered";
 
 // History came from two places — Stripe transactions, and requests an admin
 // marked paid offline — and used to render as two stacked `v-for`s in one
@@ -139,7 +190,7 @@ const history = computed(() => [
     description: tx.description || "Payment",
     date: tx.date_created,
     amount: num(tx.amount),
-    receiptUrl: tx.receipt_url || null,
+    receiptHref: receiptHref(tx.id),
     chargeId: typeof tx.payment_request === "object" ? tx.payment_request?.id ?? null : tx.payment_request ?? null,
   })),
   ...paid.value.filter((r) => !covered.value.has(String(r.id))).map((r) => ({
@@ -147,7 +198,7 @@ const history = computed(() => [
     description: r.for_owner ? `${r.title} · ${forOwnerWords(r.for_owner)}` : r.title,
     date: r.paid_at,
     amount: num(r.amount),
-    receiptUrl: null,
+    receiptHref: null,
     chargeId: r.id,
   })),
 ].sort((a, b) => (Date.parse(b.date ?? "") || 0) - (Date.parse(a.date ?? "") || 0)));
@@ -156,46 +207,54 @@ const historyColumns = [
   { key: "description", label: "Description" },
   { key: "date", label: "Date" },
   { key: "amount", label: "Amount", align: "right" as const, class: "tabular-nums" },
-  { key: "receiptUrl", label: "Receipt", align: "right" as const },
+  { key: "receiptHref", label: "Receipt", align: "right" as const },
 ];
 // One payment, two lines: what and how much, then when (and a receipt link if
 // Stripe issued one). As a labelled card per cell it took four rows a payment
 // on a phone, each with "Receipt —" for every payment made offline.
-const historyStack = { primary: "description", end: "amount", meta: ["date", "receiptUrl"], bare: ["date", "receiptUrl"] };
+// A transaction's receipt is drawn by the server (spec-payments-owner §5.3).
+const historyStack = { primary: "description", end: "amount", meta: ["date", "receiptHref"], bare: ["date", "receiptHref"] };
 
 // --- Pay flow -----------------------------------------------------------
-// The same pay sheet Home opens: one charge, titled with what it is and what is
-// due. This page had its own centred "Make Payment" dialog, so paying the same
-// charge looked different depending on where you started.
-const payingId = ref<string | null>(null);
-const payRequest = (request: PaymentRequest) => {
-  payingId.value = String(request.id);
+// The same pay sheet Home opens. The header pays everything that is due; a bill
+// row opens it with only that bill ticked.
+const paying = ref<{ focusChargeId: string | null; payerKey: string } | null>(null);
+const payBill = (bill: Bill) => {
+  paying.value = { focusChargeId: bill.chargeIds[0] ?? null, payerKey: bill.payerKey };
 };
-// The balance as the header's facts sentence: "$250.00 due now · $250.00
+// The balance as the header's facts sentence: "$610.00 due now · $400.00
 // upcoming · $40.00 credit". A prop, so it updates when the charges arrive.
 const balanceFacts = computed<Fact[]>(() => {
+  const book = own.value;
+  if (!book) return [];
   const facts: Fact[] = [];
-  if (balance.value.dueNow > 0) facts.push({ value: currency(balance.value.dueNow), noun: "due now", tone: outstanding.value.some((r) => r.status === "overdue") ? "bad" : undefined });
-  if (balance.value.upcoming > 0) facts.push({ value: currency(balance.value.upcoming), noun: "upcoming" });
-  if (credit.value > 0) facts.push({ value: currency(credit.value), noun: "credit on your account" });
+  const late = allBills(book).some((b) => b.state === "overdue");
+  if (book.dueNowCents > 0) facts.push({ value: currency(book.dueNowCents / 100), noun: "due now", tone: late ? "bad" : undefined });
+  if (book.upcomingCents > 0) facts.push({ value: currency(book.upcomingCents / 100), noun: "upcoming" });
+  if (book.creditCents > 0) facts.push({ value: currency(book.creditCents / 100), noun: "credit on your account" });
   return facts;
 });
-// The header's one filled action pays what is due first (the list is oldest
-// due first), so the page's main job is a tap from the top on a phone.
-const firstPayable = computed(() => outstanding.value.find(payable) ?? null);
-const headerPay = computed<SplitItem | undefined>(() =>
-  firstPayable.value
-    ? { label: "Pay", icon: "heroicons:credit-card", testid: "payments-header-pay", onSelect: () => payRequest(firstPayable.value!) }
-    : undefined
-);
+// The header's one filled action pays what is due, the amount on it (before the fee).
+const headerPay = computed<SplitItem | undefined>(() => {
+  const book = own.value;
+  const cents = book ? tickedOwesCents(book, book.defaultTicked) : 0;
+  return cents > 0
+    ? { label: `Pay ${currency(cents / 100)}`, icon: "heroicons:credit-card", testid: "payments-header-pay", onSelect: () => { paying.value = { focusChargeId: null, payerKey: "self" }; } }
+    : undefined;
+});
 // The statement moved behind the header's ⋯ (calm shell: one filled action).
-const headerMore = computed<HeaderMoreItem[]>(() =>
-  isEnabled("receivables") && memberId.value
+const headerMore = computed<HeaderMoreItem[]>(() => [
+  ...(requests.value.length && memberId.value
     ? [{ label: statementBusy.value ? "Making statement…" : "Download statement", icon: "lucide:file-down", testid: "payments-statement", onSelect: () => { if (!statementBusy.value) void saveStatement(); } }]
-    : []
-);
-// Stripe confirms async via webhook; refresh shortly after to pick up status.
-const handlePaymentSuccess = () => setTimeout(() => refresh(), 1500);
+    : []),
+  ...(isPhone.value && methods.value.length
+    ? [{ label: "Saved payment methods", icon: "lucide:wallet-cards", testid: "payments-methods", onSelect: () => { methodsOpen.value = true; } }]
+    : []),
+]);
+// Stripe confirms async via webhook, which books one line at a time: one early
+// read can show a paid charge as still due, so read again after it has finished.
+// The same webhook saves the method, so the list is read again with them.
+const handlePaymentSuccess = () => [1500, 5000, 12000].forEach((ms) => setTimeout(() => { refresh(); refreshMethods(); void autopay.value?.reload(); }, ms));
 
 // Back from a Stripe redirect (3DS, a bank sign-in): say how it went, then clear
 // Stripe's query so a reload does not say it again.
@@ -215,24 +274,6 @@ const currency = (value?: number | null) =>
 
 // A due date is a calendar day, shown as written (core/shared/calendar-day.ts).
 const formatDate = (date?: string | null) => formatCalendarDay(date, { year: "numeric", month: "long", day: "numeric" }, "No due date");
-
-// The pill reads as the admin's Charges and Home do (chargeStatusLabel): "Upcoming"
-// before the due day, "Due" on it, "Overdue" after it, even while the stored
-// status is still `active`. An upcoming charge stays grey here: nothing is asked yet.
-const statusLabel = (r: PaymentRequest) => chargeStatusLabel(r as any);
-const statusClass = (r: PaymentRequest) =>
-  statusLabel(r) === "Upcoming" ? "t-bg-subtle t-text-secondary" : chargeStatusClass(r as any);
-
-// The type tag repeats the title when the title already names it
-// ("Monthly dues — November 2026" over "Monthly Dues").
-const showType = (r: PaymentRequest) => {
-  const label = TYPE_LABEL[r.request_type as string] || r.request_type;
-  return !!label && !String(r.title || "").toLowerCase().includes(String(label).toLowerCase());
-};
-
-const TYPE_LABEL: Record<string, string> = {
-  monthly_dues: "Monthly Dues", assessment: "Assessment", late_fee: "Late Fee", other: "Other",
-};
 </script>
 
 <template>
@@ -271,97 +312,67 @@ const TYPE_LABEL: Record<string, string> = {
         </div>
       </div>
 
-      <!-- Empty -->
-      <AppEmptyState
-        v-else-if="!requests?.length"
-        icon="lucide:circle-check"
-        title="You're all caught up"
-        description="You have no charges from your community right now."
-      />
+      <!-- Desk: what's due and the history on the left, the rest on the right. -->
+      <div v-else :class="hasAside ? 'space-y-6 lg:grid lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start lg:gap-6 lg:space-y-0' : ''">
+        <div class="min-w-0 space-y-6">
+        <AppEmptyState
+          v-if="statementError"
+          icon="lucide:circle-alert"
+          title="Your balance could not be loaded."
+          data-testid="payments-error"
+        >
+          <template #actions>
+            <AppButton variant="outline" @click="refresh()">Try Again</AppButton>
+          </template>
+        </AppEmptyState>
+        <AppEmptyState
+          v-else-if="!requests?.length"
+          icon="lucide:circle-check"
+          title="You're all caught up"
+          description="You have no charges from your community right now."
+        />
 
-      <template v-else>
-        <!-- Outstanding -->
-        <section v-if="outstanding.length" class="space-y-3">
-          <h2 class="type-section">Outstanding</h2>
-          <!-- Own container so `.stagger-item`'s :nth-child counts cards rather
-               than giving the first slot to the <h2>. -->
-          <div v-for="g in fundGroups" :key="g.name" class="space-y-3" :data-fund-group="g.name">
-          <div v-if="grouped" class="flex items-baseline justify-between gap-3 px-1">
-            <h3 class="text-sm font-medium t-text-secondary">{{ g.name }}</h3>
-            <span class="text-sm t-text-muted tabular-nums">{{ currency(g.owed) }}</span>
+        <section v-if="billSections.length" class="space-y-3" data-testid="whats-due">
+          <h2 class="type-section">What's due</h2>
+          <div v-for="s in billSections" :key="s.key" class="space-y-2" data-testid="bill-group">
+            <p v-if="s.heading" class="type-micro t-text-muted px-1" data-testid="bill-group-heading">{{ s.heading }}</p>
+            <AppGroupedList>
+              <!-- allow-raw-button: a whole bill row opens the pay sheet -->
+              <component
+                :is="opensSheet(b) ? 'button' : NuxtLink"
+                v-for="b in s.bills"
+                :key="b.key"
+                v-bind="opensSheet(b) ? { type: 'button' } : { to: chargePath(b.lines[0]!.chargeId) }"
+                class="ios-press flex min-h-11 w-full items-start gap-3 px-4 py-3 text-left"
+                :data-bill="b.key"
+                :data-testid="opensSheet(b) ? 'payments-bill' : 'payments-charge-link'"
+                @click="opensSheet(b) && payBill(b)"
+              >
+                <span class="min-w-0 flex-1">
+                  <span class="type-card block">{{ b.title }}</span>
+                  <span v-if="billLines(b)" class="type-meta block">{{ billLines(b) }}</span>
+                  <span class="mt-1 flex flex-wrap items-center gap-x-2">
+                    <AppStatusDot :tone="STATE[b.state].tone" :label="STATE[b.state].label" />
+                    <span class="type-meta">{{ billMeta(b) }}</span>
+                  </span>
+                  <span v-if="b.state === 'on_its_way'" class="type-meta block" data-testid="payment-on-its-way">Your bank payment is clearing. It usually takes a few business days.</span>
+                </span>
+                <span class="type-card shrink-0 tabular-nums">{{ billAmount(b) }}</span>
+                <Icon name="lucide:chevron-right" class="mt-0.5 size-4 shrink-0 t-text-muted" />
+              </component>
+            </AppGroupedList>
           </div>
-          <div class="grid gap-3">
-          <div
-            v-for="request in g.items"
-            :key="request.id"
-            data-record-row
-            class="stagger-item ios-card p-5 relative"
-            :class="{ 'card-attention': request.status === 'overdue' }"
-          >
-            <div class="flex flex-col-reverse sm:flex-row sm:items-start sm:justify-between gap-2 sm:gap-4">
-              <div class="flex-1 min-w-0">
-                <div class="flex items-center gap-2 flex-wrap">
-                  <!-- The title's link covers the card (after:inset-0); Pay Now sits above it. -->
-                  <h3 class="font-semibold t-text">
-                    <NuxtLink
-                      :to="chargePath(request.id)"
-                      class="after:absolute after:inset-0 after:rounded-[inherit] focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring"
-                      data-testid="payments-charge-link"
-                    >{{ request.title }}</NuxtLink>
-                  </h3>
-                  <span
-                    class="inline-flex px-2 py-0.5 rounded-md text-xs font-medium"
-                    :class="statusClass(request)"
-                  >{{ statusLabel(request) }}</span>
-                  <span v-if="request.source === 'quickbooks'" class="inline-flex px-2 py-0.5 rounded-md text-xs font-medium t-bg-subtle t-text-muted" data-testid="from-quickbooks">From QuickBooks</span>
-                  <span v-else-if="request.counted === false" class="inline-flex px-2 py-0.5 rounded-md text-xs font-medium t-bg-subtle t-text-muted" data-testid="before-quickbooks">Before QuickBooks, not counted</span>
-                </div>
-                <p v-if="request.for_owner" class="text-sm t-text-secondary mt-1" data-testid="payments-for-owner">{{ forOwnerWords(request.for_owner) }}</p>
-                <p v-if="request.description" class="text-sm t-text-muted mt-1">{{ request.description }}</p>
-                <div class="flex items-center flex-wrap gap-x-4 gap-y-1 text-sm t-text-muted mt-2">
-                  <span class="inline-flex items-center gap-1">
-                    <Icon name="heroicons:calendar" class="h-4 w-4" /> Due {{ formatDate(request.due_date) }}
-                  </span>
-                  <span v-if="request.reminder_sent_at" class="inline-flex items-center gap-1" data-testid="payment-reminder-sent">
-                    <Icon name="heroicons:bell" class="h-4 w-4" /> Reminder sent {{ formatDate(request.reminder_sent_at) }}
-                  </span>
-                  <span v-if="showType(request)" class="inline-flex items-center gap-1">
-                    <Icon name="heroicons:tag" class="h-4 w-4" /> {{ TYPE_LABEL[request.request_type as string] || request.request_type }}
-                  </span>
-                </div>
-              </div>
-              <div class="sm:text-right sm:shrink-0">
-                <p class="text-2xl font-bold tabular-nums t-text">
-                  {{ currency(owed(request)) }}
-                </p>
-                <p v-if="num(request.amount_paid) > 0" class="text-sm t-text-muted">
-                  of {{ currency(request.amount) }}
-                </p>
-              </div>
-            </div>
+        </section>
 
-            <!-- Partial progress -->
-            <div v-if="request.status === 'partially_paid' && request.amount" class="mt-4">
-              <div class="w-full bg-black/[0.06] dark:bg-white/[0.08] rounded-full h-2">
-                <div
-                  class="bg-blue-600 h-2 rounded-full"
-                  :style="{ width: `${Math.min(100, (num(request.amount_paid) / num(request.amount)) * 100)}%` }"
-                />
-              </div>
-              <p class="text-xs t-text-muted mt-1">{{ currency(request.amount_paid) }} paid</p>
-            </div>
+        <!-- Autopay (spec-payments-owner §4.3): nothing for those who cannot have it. -->
+        <PaymentAutopayCard ref="autopay" :org-id="selectedOrgId" @changed="refreshMethods()" />
 
-            <p v-if="request.on_its_way" class="mt-4 inline-flex items-center gap-1 text-sm t-text-secondary" data-testid="payment-on-its-way">
-              <Icon name="heroicons:clock" class="h-4 w-4" /> {{ ON_ITS_WAY_LABEL }}: your bank payment is clearing. It usually takes a few business days.
-            </p>
-            <div v-if="payable(request)" class="mt-4 relative z-10 w-fit">
-              <AppButton class="rounded-md" @click="payRequest(request)">
-                <Icon name="heroicons:credit-card" class="mr-2 h-4 w-4" /> Pay Now
-              </AppButton>
-            </div>
-          </div>
-          </div>
-          </div>
+        <!-- Your balance (§5A): three lines, and My account under them. -->
+        <section v-if="balance && requests.length && !wide" class="space-y-3" data-testid="your-balance">
+          <h2 v-if="balance.everCharged" class="type-section">Your balance</h2>
+          <PaymentBalanceLines :balance="balance" :href="buildOrgPath('/payments/account')" compact>
+            <AppGroupedRow :to="buildOrgPath('/payments/account')" title="My account" meta="Statements and receipts" data-testid="payments-my-account" />
+          </PaymentBalanceLines>
         </section>
 
         <!-- Payment history (transactions with receipts) -->
@@ -395,7 +406,7 @@ const TYPE_LABEL: Record<string, string> = {
               <template #cell-amount="{ value }">
                 <span class="font-medium t-text">{{ currency(value as number) }}</span>
               </template>
-              <template #cell-receiptUrl="{ value }">
+              <template #cell-receiptHref="{ value }">
                 <a
                   v-if="value"
                   :href="value as string"
@@ -404,18 +415,40 @@ const TYPE_LABEL: Record<string, string> = {
                   @click.stop
                   class="inline-flex items-center gap-1 t-text-accent underline-offset-2 hover:underline"
                 >
-                  Receipt <Icon name="lucide:external-link" class="h-3.5 w-3.5" />
+                  View Receipt <Icon name="lucide:external-link" class="h-3.5 w-3.5" />
                 </a>
               </template>
             </AppDataTable>
           </div>
         </section>
-      </template>
+        </div>
+
+      <div v-if="hasAside" class="space-y-6 lg:sticky lg:top-20">
+      <!-- Your balance (§5A): three lines, and My account under them. -->
+      <section v-if="balance && requests.length && wide" class="space-y-3" data-testid="your-balance">
+        <h2 v-if="balance.everCharged" class="type-section">Your balance</h2>
+        <PaymentBalanceLines :balance="balance" :href="buildOrgPath('/payments/account')" compact>
+          <AppGroupedRow :to="buildOrgPath('/payments/account')" title="My account" meta="Statements and receipts" data-testid="payments-my-account" />
+        </PaymentBalanceLines>
+      </section>
+      <!-- A phone reaches these through the header's ⋯. -->
+      <section v-if="methods.length" class="hidden space-y-3 md:block" data-testid="saved-methods">
+        <h2 class="type-section">Saved payment methods</h2>
+        <AppGroupedList>
+          <AppGroupedRow
+            button
+            :title="methods.length === 1 ? savedMethodName(methods[0]!) : `${methods.length} saved methods`"
+            meta="See or remove them"
+            data-testid="saved-methods-manage"
+            @click="methodsOpen = true"
+          />
+        </AppGroupedList>
+      </section>
 
       <!-- Community funds the board has opened to owners (docs/spec-funds.md Q1) -->
       <section v-if="communityFunds.length" class="space-y-3" data-testid="community-funds">
         <h2 class="type-section">Community funds</h2>
-        <div class="grid gap-3 sm:grid-cols-2">
+        <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-1">
           <div v-for="f in communityFunds" :key="f.id" class="ios-card p-5 space-y-2" :data-fund="f.id">
             <div class="flex items-start justify-between gap-3">
               <h3 class="font-semibold t-text min-w-0">{{ f.name }}</h3>
@@ -432,8 +465,17 @@ const TYPE_LABEL: Record<string, string> = {
         </div>
         <BankOwnerBalances v-if="selectedOrgId" :org-id="selectedOrgId" />
       </section>
+      </div>
+      </div>
 
-      <HomePaySheet :charge-id="payingId" @close="payingId = null" @paid="handlePaymentSuccess" />
+      <HomePaySheet
+        :open="!!paying"
+        :focus-charge-id="paying?.focusChargeId"
+        :payer-key="paying?.payerKey"
+        @close="paying = null"
+        @paid="handlePaymentSuccess"
+      />
+      <PaymentSavedMethodsSheet :open="methodsOpen" :org-id="selectedOrgId" :methods="methods" @close="methodsOpen = false" @removed="onMethodRemoved" />
     </PageContainer>
   </div>
 </template>

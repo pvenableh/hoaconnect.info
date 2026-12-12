@@ -16,6 +16,33 @@ import { requestStatusAfter } from "../billing/refund";
 export type ApplyOrder = "due_date_then_type" | "due_date_only" | "fees_last";
 export const DEFAULT_APPLY_ORDER: ApplyOrder = "due_date_then_type";
 
+/** Every order a community can pick. The one list: nothing else declares it (D-66). */
+export const APPLY_ORDERS: readonly ApplyOrder[] = ["due_date_then_type", "due_date_only", "fees_last"];
+
+/** `hoa_organizations.allocation_order` as an order; the default when unset or unknown. */
+export function asApplyOrder(v: unknown): ApplyOrder {
+  return APPLY_ORDERS.includes(v as ApplyOrder) ? (v as ApplyOrder) : DEFAULT_APPLY_ORDER;
+}
+
+/** What a charge is, as far as the apply order and the owner's screen care. */
+export type ChargeKind = "interest" | "late_fee" | "collection_cost" | "charge";
+
+export function chargeKindOf(requestType: string | null | undefined): ChargeKind {
+  return requestType === "late_fee" || requestType === "interest" || requestType === "collection_cost" ? requestType : "charge";
+}
+
+export interface OrderRules {
+  /** Lines of these kinds are always part of a payment and cannot be unticked (D-61). */
+  pinned: readonly ChargeKind[];
+}
+
+/** No order pins anything yet; package 4.9's order will. */
+export const ORDER_RULES: Record<ApplyOrder, OrderRules> = {
+  due_date_then_type: { pinned: [] },
+  due_date_only: { pinned: [] },
+  fees_last: { pinned: [] },
+};
+
 export type AllocKind = "payment" | "credit" | "credit_applied" | "refund";
 
 /** A charge as the allocator reads it. */
@@ -50,7 +77,7 @@ export interface StoredAlloc {
   createdAt?: string | null;
 }
 
-const isFee = (t: string | null | undefined) => t === "late_fee";
+const isFee = (t: string | null | undefined) => chargeKindOf(t) === "late_fee";
 const day = (d: string | null | undefined) => (d ? String(d).slice(0, 10) : null);
 
 /** Null due dates sort last: a charge with no date is the newest. */
@@ -239,6 +266,34 @@ export function creditCoverage(creditCents: number, charges: AllocCharge[], orde
   const out = new Map<string, number>();
   for (const l of applyCredit(creditCents, charges, order, "")) if (l.chargeId) out.set(l.chargeId, l.amountCents);
   return out;
+}
+
+/**
+ * What a payment of `amountCents` pays, in the community's order, after held
+ * credit (D-60): each charge is netted by what the credit will pay of it
+ * (`creditCoverage` over all of the member's open charges), then the ticked
+ * ones are filled by `allocatePayment`, the function the booking uses. The
+ * quote calls this; no caller fills charges with a loop of its own.
+ */
+export function planPayment(input: {
+  /** All of the member's open charges (credit spreads over them). */
+  charges: AllocCharge[];
+  /** The ticked ones, plus any pinned (D-61). */
+  chargeIds: string[];
+  /** The subtotal: at most what the ticked charges owe after credit. */
+  amountCents: number;
+  heldCreditCents: number;
+  order: ApplyOrder;
+  operatingFundId: string;
+}): { lines: AllocLine[]; creditCoverCents: Map<string, number>; creditCents: number } {
+  const all = input.charges.map((c) => ({ ...c, remainingCents: whole(c.remainingCents) }));
+  const creditCoverCents = creditCoverage(whole(input.heldCreditCents), all, input.order);
+  const ticked = new Set(input.chargeIds);
+  const netted = all
+    .filter((c) => ticked.has(c.id))
+    .map((c) => ({ ...c, remainingCents: c.remainingCents - Math.min(creditCoverCents.get(c.id) ?? 0, c.remainingCents) }));
+  const { lines, creditCents } = allocatePayment({ amountCents: input.amountCents, charges: netted, order: input.order, operatingFundId: input.operatingFundId });
+  return { lines, creditCoverCents, creditCents };
 }
 
 /**

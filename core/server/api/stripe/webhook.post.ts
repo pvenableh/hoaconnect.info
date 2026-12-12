@@ -6,8 +6,12 @@ import { buildPaymentRecordedEntry, buildPaymentRefundedEntry } from '#core/shar
 import { planChargeRefund } from '#core/shared/billing/refund';
 import { splitIntentFee, splitRefundForFee } from '#core/shared/billing/fee-booking';
 import { eventModeRefusal, modeOfLivemode, modeOfOrg, type StripeMode } from '#core/shared/billing/stripe-mode';
-import { parseChargeIds } from '#core/shared/billing/charge-detail';
-import { allocateTransaction, allocationDate, allocationsByFund, completeBooking, reverseTransaction } from '#core/server/utils/allocations';
+import { bookedMetadata, chargeIdsFromMetadata } from '#core/shared/billing/charge-detail';
+import { allocateTransaction, allocationDate, allocationsByFund, completeBooking, readOnlineBooking, reverseTransaction } from '#core/server/utils/allocations';
+import { postPayAhead } from '#core/server/utils/pay-ahead';
+import { payAheadFromMetadata } from '#core/shared/billing/pay-ahead';
+import { registerWalletDomains, walletHostsFor } from '#core/server/utils/wallet-domains';
+import { stripeCostOf } from '#core/shared/billing/fee-booking';
 import { ALLOCATION_MARK, BACKFILL_TX_FIELDS, isAllocationBooking } from '#core/shared/funds/backfill';
 import { fundsDedupeKeysOn, isRecordNotUnique } from '#core/shared/funds/dedupe';
 import { operatingFundId } from '#core/server/utils/funds';
@@ -126,12 +130,18 @@ export default defineEventHandler(async (event) => {
 		switch (stripeEvent.type) {
 			case 'payment_intent.succeeded': {
 				const paymentIntent = stripeEvent.data.object as Stripe.PaymentIntent;
+				await saveMethodOfIntent(directus, stripe, paymentIntent, stripeEvent.account);
 				await handlePaymentIntentSucceeded(directus, paymentIntent);
+				// `charge.succeeded` often lands before this booking wrote the row,
+				// and then finds nothing to fill: the charge's details (its id, the
+				// card, Stripe's cost) are written here as well.
+				await fillChargeOfIntent(directus, stripe, paymentIntent, stripeEvent.account);
 				break;
 			}
 
 			case 'payment_intent.processing': {
 				const paymentIntent = stripeEvent.data.object as Stripe.PaymentIntent;
+				await saveMethodOfIntent(directus, stripe, paymentIntent, stripeEvent.account);
 				await handlePaymentIntentProcessing(directus, paymentIntent);
 				break;
 			}
@@ -191,7 +201,7 @@ export default defineEventHandler(async (event) => {
 			// --- Stripe Connect events ---
 			case 'account.updated': {
 				const account = stripeEvent.data.object as Stripe.Account;
-				await handleConnectAccountUpdated(directus, account);
+				await handleConnectAccountUpdated(directus, account, stripe);
 				break;
 			}
 
@@ -267,9 +277,10 @@ async function handlePaymentIntentSucceeded(directus: ReturnType<typeof getTyped
 	// Set when an owner's representative paid the owner's charge: it books to the owner.
 	const paidByMemberId = metadata.paid_by_member_id || undefined;
 	// One payment can cover several charges: the pay sheet (pay-quote.ts) and the
-	// autopay worker both write metadata.charge_ids (comma-separated). The single
+	// autopay worker both write metadata.charge_ids (comma-separated; past
+	// Stripe's 500-character cap it runs on in charge_ids_2…). The single
 	// payment_request_id path stays for the older one-charge checkout.
-	const chargeIds = parseChargeIds(metadata.charge_ids);
+	const chargeIds = chargeIdsFromMetadata(metadata);
 	const paymentRequestId = metadata.payment_request_id || chargeIds[0] || undefined;
 	// The owner's processing fee rides on top of the dues in the same charge: it
 	// is never allocated (a card payment must not leave a credit line).
@@ -312,7 +323,24 @@ async function handlePaymentIntentSucceeded(directus: ReturnType<typeof getTyped
 			// (review findings 6 and 8). A complete booking is a plain duplicate.
 			const prior = existing[0];
 			const priorOrg = typeof prior.organization === 'string' ? prior.organization : prior.organization?.id;
-			const done = priorOrg ? await completeBooking(directus, { orgId: priorOrg, transactionId: String(prior.id), tx: prior }) : null;
+			// Pay ahead (spec-payments-owner §2.9.2): the months the first delivery
+			// made are found by their keys (or made, if it stopped before them).
+			// A booking already complete posts nothing again (a month canceled since stays canceled).
+			const aheadIds = priorOrg && payAheadFromMetadata(paymentIntent.metadata) && !(await hasAllocations(directus, priorOrg, String(prior.id)))
+				? await postPayAheadOrThrow(directus, priorOrg, memberId || null, paymentIntent)
+				: [];
+			const resendIds = [...(chargeIds.length ? chargeIds : paymentRequestId ? [paymentRequestId] : []), ...aheadIds];
+			const done = priorOrg
+				? await completeBooking(directus, {
+						orgId: priorOrg,
+						transactionId: String(prior.id),
+						tx: prior,
+						// As the first delivery would have booked it (D-60): the dues part, by planPayment.
+						amountCents: fee.allocCents,
+						online: await readOnlineBooking(directus, priorOrg, memberId || null, resendIds),
+						...(aheadIds.length ? { chargeIds: resendIds } : {}),
+					})
+				: null;
 			if (done?.mode !== 'booked' || done.replayed) {
 				console.log(`Payment intent ${paymentIntent.id} already recorded — skipping duplicate`);
 				return;
@@ -366,7 +394,7 @@ async function handlePaymentIntentSucceeded(directus: ReturnType<typeof getTyped
 			livemode: paymentIntent.livemode === true,
 			// Marked as booked through allocations: a resend after a failed
 			// allocation finishes the booking (completeBooking).
-			metadata: { ...(paymentIntent.metadata ?? {}), [ALLOCATION_MARK]: '1' } as unknown as PaymentTransaction['metadata'],
+			metadata: { ...bookedMetadata(paymentIntent.metadata), [ALLOCATION_MARK]: '1' } as unknown as PaymentTransaction['metadata'],
 		};
 
 		// stripe_payment_intent_id is UNIQUE on the instance: a second delivery
@@ -401,6 +429,10 @@ async function handlePaymentIntentSucceeded(directus: ReturnType<typeof getTyped
 		// charge at most what it owes, the rest the member's credit in
 		// Operating (docs/spec-funds.md §5). The duplicate guard above makes
 		// this once per PaymentIntent.
+		// Pay ahead (spec-payments-owner §2.9.2): the months post now, as the
+		// payment books, and are paid by it with the ticked charges.
+		const aheadIds = organizationId && transaction?.id ? await postPayAheadOrThrow(directus, organizationId, memberId || null, paymentIntent) : [];
+		const named = [...(chargeIds.length ? chargeIds : paymentRequestId ? [paymentRequestId] : []), ...aheadIds];
 		const booked = organizationId && transaction?.id
 			? await allocatePaymentOrThrow(directus, {
 					orgId: organizationId,
@@ -408,7 +440,11 @@ async function handlePaymentIntentSucceeded(directus: ReturnType<typeof getTyped
 					memberId: memberId || null,
 					date: allocationDate(paymentIntent.created ? paymentIntent.created * 1000 : null),
 					amountCents: fee.allocCents,
-					chargeIds: chargeIds.length ? chargeIds : paymentRequestId ? [paymentRequestId] : [],
+					chargeIds: named,
+					// An online payment is split as its quote was (D-60): planPayment
+					// over the member's open charges after held credit, read now. If
+					// the account changed since the quote, these facts are the truth.
+					online: await readOnlineBookingOrThrow(directus, organizationId, memberId || null, named),
 					// The pending row was flipped by an update, which a racing
 					// delivery passes too: the allocation rows are the guard.
 					...(pendingRow ? { concurrentBooking: true } : {}),
@@ -488,7 +524,7 @@ async function handlePaymentIntentProcessing(directus: ReturnType<typeof getType
 		console.log(`Payment intent ${paymentIntent.id} already recorded (${prior.status}) — skipping`);
 		return;
 	}
-	const chargeIds = parseChargeIds(metadata.charge_ids);
+	const chargeIds = chargeIdsFromMetadata(metadata);
 	const fee = splitIntentFee(paymentIntent.amount, metadata);
 	try {
 		const pendingData = {
@@ -508,7 +544,7 @@ async function handlePaymentIntentProcessing(directus: ReturnType<typeof getType
 			pending_since: new Date().toISOString(),
 			livemode: paymentIntent.livemode === true,
 			// No allocation mark: nothing is booked until it clears.
-			metadata: paymentIntent.metadata as unknown as PaymentTransaction['metadata'],
+			metadata: bookedMetadata(paymentIntent.metadata) as unknown as PaymentTransaction['metadata'],
 			...(retry ? { stripe_charge_id: latestCharge } : {}),
 		};
 		if (retry) await directus.request(updateItem('payment_transactions', prior.id, pendingData));
@@ -554,7 +590,7 @@ async function handlePaymentIntentFailed(directus: ReturnType<typeof getTypedDir
 				currency: paymentIntent.currency,
 				stripe_payment_intent_id: paymentIntent.id,
 				livemode: paymentIntent.livemode === true,
-				metadata: paymentIntent.metadata as unknown as PaymentTransaction['metadata'],
+				metadata: bookedMetadata(paymentIntent.metadata) as unknown as PaymentTransaction['metadata'],
 			})
 		);
 	} catch (err) {
@@ -868,21 +904,36 @@ async function handlePaymentIntentCanceled(directus: ReturnType<typeof getTypedD
 
 /**
  * Stripe's actual cost of a charge, in dollars, from its balance transaction
- * (spec-payments-exact §1.4): on the platform account for destination charges,
- * on the connected account for a direct charge (autopay, where `account` is
- * the event's). Null when it cannot be read: the fee is a record, not a
- * reason to fail the webhook.
+ * (spec-payments-exact §1.4): on the platform account for a destination
+ * charge, on the connected account for a direct charge (every owner payment
+ * since D-1; `account` is the event's). Stripe's cost alone: the
+ * `fee_details` of type `stripe_fee` and `tax`, never the whole `fee`, which
+ * on a direct charge includes the platform's application fee
+ * (fee-booking.ts `stripeCostOf`). Null when it cannot be read: the fee is a
+ * record, not a reason to fail the webhook.
  */
 async function stripeFeeOf(stripe: Stripe, charge: Stripe.Charge, account?: string | null): Promise<number | null> {
 	try {
 		const bt = charge.balance_transaction;
-		if (bt && typeof bt === 'object') return bt.fee / 100;
+		if (bt && typeof bt === 'object') return stripeCostOf(bt) / 100;
 		const full = await stripe.charges.retrieve(charge.id, { expand: ['balance_transaction'] }, account ? { stripeAccount: account } : undefined);
 		const got = full.balance_transaction;
-		return got && typeof got === 'object' ? got.fee / 100 : null;
+		return got && typeof got === 'object' ? stripeCostOf(got) / 100 : null;
 	} catch (err) {
 		console.warn(`Could not read Stripe's fee for charge ${charge.id}:`, (err as Error).message);
 		return null;
+	}
+}
+
+/** The intent's charge, read with its balance transaction, written as `charge.succeeded` would. */
+async function fillChargeOfIntent(directus: ReturnType<typeof getTypedDirectus>, stripe: Stripe, pi: Stripe.PaymentIntent, account?: string | null) {
+	const chargeId = idOf(pi.latest_charge);
+	if (!chargeId || pi.metadata?.kind === 'ai_credits') return;
+	try {
+		const charge = await stripe.charges.retrieve(chargeId, { expand: ['balance_transaction'] }, account ? { stripeAccount: account } : undefined);
+		if (charge?.status === 'succeeded') await handleChargeSucceeded(directus, charge, stripe, account);
+	} catch (err) {
+		console.warn(`Could not read charge ${chargeId} of ${pi.id}:`, (err as Error).message);
 	}
 }
 
@@ -909,6 +960,12 @@ async function handleChargeSucceeded(directus: ReturnType<typeof getTypedDirectu
 			// or a redelivered refund would reverse the money a second time.
 			const netAlreadySet = transaction.net_amount != null;
 			const stripeFee = stripe ? await stripeFeeOf(stripe, charge, account) : null;
+			// A card fee on a debit or prepaid card (D-A: the funding is known only
+			// at confirm): marked, and the treasurer told. Nothing is refunded
+			// without a person (plan §3 rule 8); books rule 9 watches it.
+			const md = (transaction.metadata && typeof transaction.metadata === 'object' ? transaction.metadata : {}) as Record<string, string>;
+			const funding = charge.payment_method_details?.card?.funding;
+			const feeOnDebit = (funding === 'debit' || funding === 'prepaid') && Number(transaction.convenience_fee) > 0 && md.fee_on_debit !== '1';
 			await directus.request(
 				updateItem('payment_transactions', transaction.id, {
 					stripe_charge_id: charge.id,
@@ -922,8 +979,10 @@ async function handleChargeSucceeded(directus: ReturnType<typeof getTypedDirectu
 					platform_fee: (charge.application_fee_amount ?? 0) / 100,
 					...(stripeFee != null ? { stripe_fee: stripeFee } : {}),
 					...(netAlreadySet ? {} : { net_amount: charge.amount_captured / 100 }),
+					...(feeOnDebit ? { metadata: { ...md, fee_on_debit: '1' } as unknown as PaymentTransaction['metadata'] } : {}),
 				})
 			);
+			if (feeOnDebit) await notifyFeeOnDebit(directus, transaction, funding!);
 		}
 	} catch (err) {
 		console.error('Error updating transaction with charge details:', err);
@@ -1207,7 +1266,7 @@ async function handleInvoiceEvent(directus: ReturnType<typeof getTypedDirectus>,
 // --- Stripe Connect handlers ---
 
 // Sync an org's onboarding state whenever its Express account changes.
-async function handleConnectAccountUpdated(directus: ReturnType<typeof getTypedDirectus>, account: Stripe.Account) {
+async function handleConnectAccountUpdated(directus: ReturnType<typeof getTypedDirectus>, account: Stripe.Account, stripe?: Stripe) {
 	console.log('Connect Account Updated:', account.id, {
 		charges_enabled: account.charges_enabled,
 		payouts_enabled: account.payouts_enabled,
@@ -1242,6 +1301,17 @@ async function handleConnectAccountUpdated(directus: ReturnType<typeof getTypedD
 				})
 			);
 			console.log(`Updated organization ${org.id} connect status to ${onboardingStatus}`);
+			// Apple Pay and Google Pay on direct charges need the pay sheet's hosts
+			// registered on this account (spec-payments-owner §3.4): once, when it
+			// first takes charges. Best-effort: the script repeats it.
+			if (stripe && account.charges_enabled && org.connect_charges_enabled !== true) {
+				try {
+					const hosts = walletHostsFor(String(useRuntimeConfig().public?.appUrl ?? ''), org);
+					if (hosts.length) await registerWalletDomains(stripe, account.id, hosts);
+				} catch (err) {
+					console.warn(`Wallet domains not registered on ${account.id}:`, (err as Error).message);
+				}
+			}
 		} else {
 			console.log(`No organization found for connect account ${account.id}`);
 		}
@@ -1378,6 +1448,142 @@ async function routeBillingAccountInvoice(
 class AllocationFailed extends Error {
 	constructor(readonly inner: unknown) {
 		super('allocation failed');
+	}
+}
+
+/** The facts an online payment is booked on (D-60); a failed read is a failed booking, so Stripe resends. */
+/** Whether a transaction has its payment rows (a complete booking). */
+async function hasAllocations(directus: ReturnType<typeof getTypedDirectus>, orgId: string, transactionId: string): Promise<boolean> {
+	const rows = (await directus.request(
+		readItems('payment_allocations', {
+			filter: { transaction: { _eq: transactionId }, organization: { _eq: orgId }, kind: { _in: ['payment', 'credit'] } },
+			fields: ['id'],
+			limit: 1,
+		} as any)
+	)) as unknown[];
+	return rows.length > 0;
+}
+
+/** The months a pay-ahead payment pays (core/server/utils/pay-ahead.ts); a failure makes Stripe resend. */
+async function postPayAheadOrThrow(directus: ReturnType<typeof getTypedDirectus>, orgId: string, memberId: string | null, pi: Stripe.PaymentIntent): Promise<string[]> {
+	try {
+		return await postPayAhead(directus, { orgId, memberId, metadata: pi.metadata, paymentIntentId: pi.id });
+	} catch (err) {
+		throw new AllocationFailed(err);
+	}
+}
+
+async function readOnlineBookingOrThrow(directus: ReturnType<typeof getTypedDirectus>, orgId: string, memberId: string | null, chargeIds: string[]) {
+	try {
+		return await readOnlineBooking(directus, orgId, memberId, chargeIds);
+	} catch (err) {
+		throw new AllocationFailed(err);
+	}
+}
+
+/** At most this many active saved methods per member (spec-payments-owner §3.2). */
+const MAX_SAVED_METHODS = 5;
+
+/**
+ * "Use this next time" (spec-payments-owner §3.2): a direct charge made with
+ * `setup_future_usage` and a payment method saves that method on
+ * `payment_methods`, keyed by its Stripe id, so a replay or the
+ * processing-then-succeeded pair saves it once. The row is the payer's: the
+ * representative's own when one paid. A method already saved is touched
+ * instead (`date_updated` is the sheet's "last used"). A sixth active method
+ * disables the least recently used one that autopay does not use. One write
+ * per row: no author is shown on a method. Best-effort: a missed save is not
+ * money, and never fails the webhook.
+ */
+async function saveMethodOfIntent(
+	directus: ReturnType<typeof getTypedDirectus>,
+	stripe: Stripe,
+	pi: Stripe.PaymentIntent,
+	account?: string | null,
+): Promise<void> {
+	try {
+		const md = (pi.metadata ?? {}) as Record<string, string>;
+		const orgId = md.organization_id;
+		const payerId = md.paid_by_member_id || md.member_id;
+		const pmId = idOf(pi.payment_method);
+		const customerId = idOf(pi.customer);
+		// Only a direct charge's method lives on the connected account.
+		if (!account || !orgId || !payerId || !pmId || !customerId || md.kind === 'ai_credits') return;
+		const rows = (await directus.request(
+			readItems('payment_methods', {
+				filter: { organization: { _eq: orgId }, member: { _eq: payerId } },
+				fields: ['id', 'stripe_payment_method_id', 'status', 'is_autopay', 'sort', 'date_created', 'date_updated'],
+				limit: -1,
+			}),
+		)) as Array<{ id: string; stripe_payment_method_id?: string | null; status?: string | null; is_autopay?: boolean | null; sort?: number | null; date_created?: string | null; date_updated?: string | null }>;
+		const saving = !!pi.setup_future_usage;
+		const existing = rows.find((r) => r.stripe_payment_method_id === pmId);
+		if (existing) {
+			// Paid with it again: the update stamps date_updated. A disabled one comes back only when saved again.
+			await directus.request(
+				updateItem('payment_methods', existing.id, { status: saving ? 'active' : (existing.status ?? 'active') } as any),
+			);
+			return;
+		}
+		if (!saving) return;
+		const pm = await stripe.paymentMethods.retrieve(pmId, undefined, { stripeAccount: account });
+		const type: 'card' | 'us_bank_account' = pm.type === 'us_bank_account' ? 'us_bank_account' : 'card';
+		const created = (await directus.request(
+			createItem('payment_methods', {
+				organization: orgId,
+				member: payerId,
+				stripe_customer_id: customerId,
+				stripe_payment_method_id: pmId,
+				type,
+				last4: (type === 'card' ? pm.card?.last4 : pm.us_bank_account?.last4) ?? null,
+				brand: (type === 'card' ? pm.card?.brand : pm.us_bank_account?.bank_name) ?? null,
+				status: 'active',
+				is_autopay: false,
+				sort: rows.reduce((m, r) => Math.max(m, Number(r.sort) || 0), 0) + 1,
+			} as any),
+		)) as { id?: string } | null;
+		const active = rows.filter((r) => r.status !== 'disabled');
+		if (active.length + 1 > MAX_SAVED_METHODS) {
+			const stamp = (r: (typeof rows)[number]) => Date.parse(r.date_updated ?? r.date_created ?? '') || 0;
+			const oldest = active.filter((r) => !r.is_autopay && r.id !== created?.id).sort((a, b) => stamp(a) - stamp(b))[0];
+			if (oldest) await directus.request(updateItem('payment_methods', oldest.id, { status: 'disabled' } as any));
+		}
+		console.log(`Saved ${type} ${pmId} for member ${payerId} in ${orgId}`);
+	} catch (err) {
+		console.warn(`Payment method of ${pi.id} not saved:`, (err as Error).message);
+	}
+}
+
+/**
+ * A card fee charged on a debit or prepaid card (spec-payments-owner §3.3,
+ * D-A): the treasurer is told to refund it. Best-effort, like the other
+ * payment notices; `fee_on_debit` on the row is the record books rule 9 reads.
+ */
+async function notifyFeeOnDebit(directus: ReturnType<typeof getTypedDirectus>, tx: any, funding: string): Promise<void> {
+	try {
+		const orgId = idOf(tx.organization);
+		if (!orgId) return;
+		const memberId = idOf(tx.member);
+		const [member] = memberId
+			? ((await directus.request(
+					readItems('hoa_members', { filter: { id: { _eq: memberId } }, fields: ['first_name', 'last_name'], limit: 1 }),
+				)) as Array<{ first_name?: string | null; last_name?: string | null }>)
+			: [];
+		const name = [member?.first_name, member?.last_name].filter(Boolean).join(' ') || 'the owner';
+		const fee = `$${(Math.round(Number(tx.convenience_fee) * 100) / 100).toFixed(2)}`;
+		const staff = await paymentStaffUserIds(directus, orgId, 'treasurer');
+		if (!staff.length) return;
+		const test = tx.livemode === false ? 'Test payment. ' : '';
+		await notifyUsers({
+			organizationId: orgId,
+			recipientUserIds: staff,
+			category: 'payment',
+			subject: 'Refund a card fee',
+			message: `${test}A card fee was charged on a ${funding} card: refund ${fee} to ${name}.`,
+			path: '/admin/payments',
+		});
+	} catch (err) {
+		console.warn('[payments] fee-on-debit notice failed:', (err as Error).message);
 	}
 }
 
@@ -1582,14 +1788,16 @@ async function expectedModeOf(directus: ReturnType<typeof getTypedDirectus>, ev:
 	if (ev.type.startsWith('charge.dispute.')) {
 		const tx = await transactionOfDispute(directus, ev.data.object as Stripe.Dispute, ['organization']);
 		const org = tx ? idOf(tx.organization) : null;
-		return org ? stripeModeFor(org) : platformStripeMode();
-	}
-	if (ev.type.startsWith('payment_intent.') || ev.type.startsWith('charge.')) {
+		if (org) return stripeModeFor(org);
+	} else if (ev.type.startsWith('payment_intent.') || ev.type.startsWith('charge.')) {
 		const md = object.metadata ?? {};
 		if (md.kind === 'ai_credits') return platformStripeMode();
-		return md.organization_id ? stripeModeFor(md.organization_id) : platformStripeMode();
+		if (md.organization_id) return stripeModeFor(md.organization_id);
 	}
-	const account = ev.type === 'account.updated' ? object.id : ev.type.startsWith('payout.') ? ev.account : undefined;
+	// Every owner payment is a direct charge (D-1): its events come from the
+	// community's connected account, which names the community when the
+	// object does not (a dispute before its payment is booked, a refund).
+	const account = ev.type === 'account.updated' ? object.id : (ev.account ?? undefined);
 	if (account) {
 		const [org] = (await directus.request(
 			readItems('hoa_organizations', {

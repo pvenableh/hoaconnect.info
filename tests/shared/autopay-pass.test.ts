@@ -126,6 +126,17 @@ describe("runAutopayPass", () => {
     expect(t.intents).toEqual([]);
   });
 
+  it("more charges than one metadata value holds are split across keys", async () => {
+    const charges = Array.from({ length: 30 }, (_, i) => ({ ...charge, id: `00000000-0000-4000-8000-0000000000${String(i).padStart(2, "0")}`, amount: 10, amount_remaining: 10 }));
+    const t = setup({ charges, history: { attempts: [{ ...prior, amountCents: 30000 }], notices: [] } });
+    await runAutopayPass(t.input, t.deps, t.counts);
+    const md = t.intents[0].params.metadata;
+    const keys = Object.keys(md).filter((k) => k.startsWith("charge_ids"));
+    expect(keys).toEqual(["charge_ids", "charge_ids_2", "charge_ids_3"]);
+    for (const k of keys) expect(md[k].length).toBeLessThanOrEqual(500);
+    expect(keys.flatMap((k) => md[k].split(","))).toHaveLength(30);
+  });
+
   it("--autopay-member narrows it to one member", async () => {
     const t = setup({ onlyMember: "m2" });
     await runAutopayPass(t.input, t.deps, t.counts);

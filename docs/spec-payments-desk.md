@@ -23,6 +23,14 @@
 > documents (§19, with what Fla. Stat. § 718.116 and § 720.3085 say), 4.10 the
 > bookkeeper's pack (§20). Their fields join the one apply (§3.1), their
 > decisions are D-36 to D-52 (§12), and the build order (§15) slots them in.
+>
+> **Amended by 4.0c (2026-12-12)** for package 4.11, a start date and an
+> opening balance under review (§21), for a community whose past books a CPA
+> is rebuilding and which starts keeping its books here on January 1. Its
+> fields join the one apply (§3.1), its decisions are D-70 to D-80 (§12), its
+> books rule is 20 (§11), and it builds **straight after 4.1's apply** (§15):
+> the conductor runs Phase 4 before Phase 3 so a community can start in
+> January.
 
 ---
 
@@ -58,6 +66,12 @@
 | Manager grants (4.0b) | Grants are keys of `AREAS` with a gate (`core/shared/transition/grants.ts`), stored in the Property Manager membership's `manager_permissions` JSON; `billing` and `security` are granted on purpose, in no preset. Financial reports: read and post by admin, `money:read`/`money:enter` seats, or the `documents` grant | `grants.ts:81,145`, `access-snapshot.ts:364`, `financial-reports.ts:70-90` |
 | Funds (4.0b) | `finance_funds`: name, kind, status, opening balance, purpose, target; no accounting class. Written through `PATCH /api/org/funds/[id]` | `core/types/directus.ts:474-503` |
 | Desk-only shell | `AppDeskOnly` (slot = read-only view and away-from-desk verbs, then "… on a computer · Copy link") | `app/components/App/DeskOnly.vue` |
+| Fund openings (4.0c) | Each fund has `opening_balance` (may be negative) and `opening_balance_date` ("rows dated before it are inside the balance"). `fundBalances` = opening + allocations − paid expenses ± done transfers, **skipping rows dated before the fund's opening date**; the Reports tab (`openingBalanceFromFunds`, `entriesSinceFundOpenings`), books rule 4 and `dueBetweenFunds` (opening balances not counted) cut the same rows. There is no community-wide start date: each fund has its own | `core/shared/funds/balances.ts:11,111`, `core/shared/reporting/ledger.ts:247-283`, `books-check.ts:321-337`, `core/shared/bank/holdings.ts` |
+| Fund opening writes (4.0c) | `POST /api/org/funds` and `PATCH /api/org/funds/[id]` take `opening_balance` and `opening_balance_date` from an **admin at any time**, with no approval, no audit line and **no QuickBooks lead check**: changing an opening today silently rewrites every balance and report back to it | `core/server/api/org/funds/index.post.ts:22,35`, `[id].patch.ts:3,38` |
+| Bank balances (4.0c) | `bank_accounts.balance_current/available/at` come from the last Plaid sync (today's figure, never a past day's); `fund` maps an account to the fund it holds (null = Operating). `balanceTrend` walks the current balance back through the feed to past days; `fundVsBank` sets each fund's balance beside its accounts'. No statement balance is stored anywhere | `core/types/directus.ts:259-290`, `core/shared/bank/balances.ts` |
+| Money approvals (4.0c) | `kind` ∈ `spend/void/waive/move/transfer`, each with its own subject field (`expense`, `charge`, `transfer`); no file on an approval. Decided by `decide.post.ts`, re-checked by the daily settle | `core/server/utils/money-approvals.ts:48`, `core/server/api/org/money/approvals/[id]/decide.post.ts`, `core/server/api/money/approvals/settle.ts` |
+| Record files (4.0c) | A record's file goes to the community's Records folder for its kind with a `record-` mark (`storeRecordUpload`: PDF or photo, 4 MB); kinds `receipt`, `lease`, …, `financialReport` (Records › Financial reports). Expense receipts open only to books readers (`canReadMoney`) | `core/shared/records/files.ts:25-56`, `core/server/utils/private-uploads.ts:80`, `expense-receipts.ts`, `org-storage.ts:78` |
+| Financial reports (4.0c) | Board reports are **uploaded PDFs** (`financial_reports`, fiscal year from `fiscal_year_start_month`), read and posted by admin, `money:read`/`money:enter` seats or the `documents` grant. The Reports tab's figures (`Payment/FinancialsReport.vue`) are computed: an "Opening" column per fund and an "Opening balance (date)" first CSV row | `core/server/utils/financial-reports.ts:60-110`, `app/components/Payment/FinancialsReport.vue:81-96,180,295` |
 
 ### 0.1 Items handed to Phase 4
 
@@ -70,6 +84,7 @@
 | Billing-schedule writes don't check the finance level | plan-funds-and-ar §9 Phase 2 listing (6) | 4.1 (the route calls `requireModule`) |
 | D9: `ownership_pct` means two things; `per_unit_rate` hard-coded to 1 | plan §2 | 4.0 (§2), 4.1, 4.2 |
 | "A card fee was charged on a debit card: refund $19.50" (D-16, rule 9) has no in-app refund | spec-payments-owner §3.3 | 4.4 (the refund sheet's fee line, §6.4) |
+| A fund's opening can be changed by an admin at any time, unaudited, while QuickBooks leads too | 4.0c survey | 4.11 (§21.3: locked once the books are open; changes only as approved opening adjustments) |
 
 ---
 
@@ -189,8 +204,14 @@ default, `--apply`. One script for the phase (plan §5), applied once:
 | `payment_requests`, `payment_transactions` (data, 4.7) | Backfill: a charge with no `unit` gets its member's responsible unit on the charge's due date (`responsibleLink`, the engine's rule); a payment with no `unit` gets the one unit its allocations' charges share, else stays null. Rows the rule cannot place are listed and left null | test data only (D-38) |
 | `hoa_organizations` (4.9) | `late_fee_kind` + choice `greater_of`; + `late_fee_percent` decimal(5,2), null — the percent part of "greater of" (the flat part stays `late_fee_amount`); + `interest_enabled` boolean, default false; + `interest_rate` decimal(5,2), null — percent a year, simple; + `interest_rate_history` JSON, null — `[{ from: "YYYY-MM-DD", rate }]`, appended by the route on each change; + `collection_rules_preset` string `fl_condo`/`fl_hoa`, null — which preset was last applied; `allocation_order` choices set to the full list `due_date_then_type`, `due_date_only`, `fees_last`, `interest_first` (today's Directus field lists one) | §19 (D-42, D-43, D-44) |
 | `finance_funds` (4.10) | + `accounting_class` string(100), null — "Class name in your books", the fund's class or location in QuickBooks or the bookkeeper's software | §20.2 (D-50) |
+| `hoa_organizations` (4.11) | + `books_start_date` date, null — "First day of this community's books in HOA Connect". Null = no start date (today's behaviour, each fund its own opening date) | §21.1 (D-70) |
+| `books_openings` (new, 4.11) | One row per community (`organization` unique): `state` string `draft/open`, default `draft`; `statement_lines` JSON — `[{ bankAccountId: uuid\|null, label, mask, endingCents, unclearedCents, inTransitCents }]`; `statement_total` decimal(12,2) — Σ (ending − uncleared + in transit); `fund_lines` JSON — `[{ fundId, cents }]`, each fund's opening cash **as entered**; `under_review_opening` decimal(12,2) — the line as opened (= total − Σ fund lines; may be negative); `files` JSON — file ids of the statements (≥ 1 to open); `note` text, null; `opened_at` timestamp, null; `opened_by` M2O `directus_users`, null; `created_by` M2O `directus_users`. Carries `organization`; **no Directus policy**; joins `core/shared/export/collections.ts` | §21.2 (D-71, D-72) |
+| `opening_adjustments` (new, 4.11) | `organization`; `kind` string `fund/statement/owner`; `fund` M2O `finance_funds`, null (fund, owner); `amount` decimal(12,2) — signed: + moves money **from the line into** the fund, − back to the line (fund); the change to the statement total (statement); the assessments owed, or − a credit (owner); `fees_amount` decimal(12,2), null — the part of an old owner balance that is late fees, interest or costs (owner); `member` M2O `hoa_members`, null; `unit` M2O `hoa_units`, null; `year` integer, null — the year the CPA confirmed; `reason` text, required; `document` M2O `directus_files`, required — the CPA's letter, schedule or workpaper; `status` string `proposed/posted/rejected/withdrawn`, default `proposed`; `approval` M2O `money_approvals`, null; `requested_by` M2O `directus_users`; `posted_at` timestamp, null; `posted_rows` JSON, null — `{ chargeIds?, transactionId? }`; `client_key` string, unique. No date field: an adjustment is always dated the start date (D-73). Carries `organization`; **no Directus policy**; exported | §21.4, §21.5 (D-73, D-76) |
+| `money_approvals` (4.11) | `kind` + choice `opening`; + `opening_adjustment` M2O `opening_adjustments`, null | §21.4 |
+| `payment_requests` (4.11) | `request_type` + choice `balance_forward`; `source` + choice `opening` | §21.5 (D-76) |
+| `directus_folders` (data, 4.11) | Each community's Records gains **Opening balances** (`records/opening`), made if missing, as the other Records folders are (`org-storage.ts` `STORAGE_TREE`) | §21.2 |
 
-Permissions in the same apply (D-23, D-34, D-47, D-51), shown in the dry run with each
+Permissions in the same apply (D-23, D-34, D-47, D-51, D-72), shown in the dry run with each
 policy row's field count before and after:
 
 - HOA Admin policy: **remove** create, update and delete on `payment_schedules`
@@ -209,12 +230,20 @@ policy row's field count before and after:
 - HOA Admin policy: `payment_transactions` gains nothing (`unit`,
   `unidentified`, `assigned_*` are written by routes with the app token).
 - `stripe_payouts`: no policy rows.
+- HOA Admin policy (4.11, D-72): `finance_funds` create and update **lose**
+  `opening_balance` and `opening_balance_date` if the policy has them (the
+  dry run says which); every opening write is a route. `hoa_organizations`
+  update does **not** gain `books_start_date` (written by
+  `PUT /api/org/money/opening` only).
+- `books_openings`, `opening_adjustments`: no policy rows. The Property
+  Manager assertion's list gains both.
 - **The `bookkeeper` grant (D-51)** needs no Directus field (grants live in
   `manager_permissions` JSON). The script **asserts** instead: the Property
   Manager role's policies read none of `payment_transactions`,
   `payment_allocations`, `payment_requests`, `payment_deposits`,
   `stripe_payouts`, `bank_accounts`, `bank_transactions`, `money_approvals`,
-  `finance_funds` (every money read is a route). The dry run prints the rows
+  `finance_funds`, `books_openings`, `opening_adjustments` (every money read
+  is a route). The dry run prints the rows
   it finds; any row found stops the apply with its id, so a bookkeeper can
   never read money around the routes.
 
@@ -292,7 +321,11 @@ leaves the app (grep must find none).
 whole: the types (`PaymentTransaction.unit/unidentified/assigned_at/assigned_by`,
 `member` optional; `request_type` and `source` choices; the org's new fields
 and `ApplyOrder` gaining `interest_first` **as a type only**, not yet
-handled by `applyOrderCompare`, which 4.9a does; `FinanceFund.accounting_class`)
+handled by `applyOrderCompare`, which 4.9a does; `FinanceFund.accounting_class`;
+for 4.11 `BooksOpening`, `OpeningAdjustment`, `HoaOrganization.books_start_date`,
+`MoneyApproval.kind` + `opening` and `opening_adjustment`, `request_type`
+`balance_forward` and `source` `opening`, and `RECORD_FILE_MARKS.opening` /
+`RECORD_FOLDER_KEYS.opening = "records/opening"` with the `STORAGE_TREE` entry)
 and the first cut of `PATCH /api/org/money/collection-rules` (§19.6) taking
 **today's** fields only (`late_fee_enabled/amount/kind/repeat/cap`,
 `payment_grace_period_days`; admin → module → QuickBooks lock; one audit line),
@@ -307,6 +340,11 @@ the gate off and on; **stop for Peter to apply**; after the apply,
 Directus create of `payment_schedules` and on a direct update of
 `hoa_organizations.late_fee_amount`, the Property Manager assertion printed
 "no money reads", and `POST /schedules` answers 409 while QuickBooks leads.
+For 4.11: `books_openings` and `opening_adjustments` exist with no policy
+rows, a real HOA Admin session gets 403 on a direct Directus update of
+`finance_funds.opening_balance` (where the policy had it) and of
+`hoa_organizations.books_start_date`, and every test community's Records has
+an Opening balances folder.
 
 ---
 
@@ -761,6 +799,11 @@ sample-bank row; `check:books` green, rule 14 included.
 | Skip a fee or interest that will post (4.9) | ✓ | ✓ | — | — | — |
 | Bookkeeper's pack (download) (4.10) | ✓ | ✓ | ✓ (`money:read`) | — | — |
 | Fund class names (4.10) | ✓ | — | — | — | — |
+| Opening: see it, its statements and adjustments; the line on the hub and reports (4.11) | ✓ | ✓ | ✓ (`money:read`) | — | — |
+| Set the start date, enter opening cash, **Open the Books** (4.11, D-74) | ✓ | ✓ | — | — | — |
+| Ask for an opening adjustment or a balance brought forward (4.11, D-73, D-76) | ✓ | ✓ | — | — | — |
+| Decide them (4.11) | by the approval rule (board seats only; the requester never) | | | — | — |
+| Withdraw an adjustment still waiting (4.11) | the requester, or an admin | | | — | — |
 
 The **`bookkeeper` grant** (D-51) is a column of its own, for an outside firm
 signed in as a Property Manager membership with that grant and no other:
@@ -773,6 +816,8 @@ signed in as a Property Manager membership with that grant and no other:
 | Collections desk, household sheets, statements | — |
 | Bank feed, bank accounts, payouts' bank details, Stripe settings | — |
 | Setup › class names | — (the treasurer or admin sets them) |
+| The opening, its statements, adjustments and their documents; **Download the Opening File** (4.11, D-80) | ✓ (read only) |
+| Enter the opening, ask for or decide an adjustment (4.11) | — (403) |
 
 A manager holding both `billing` and `bookkeeper` has the union; no preset
 carries `bookkeeper` except the new **Bookkeeper** preset, which carries it
@@ -810,6 +855,11 @@ named; the bank feed stays on it with one new away-from-desk verb (D-31).
 | Fees and interest that will post (4.9) | A section on the Collections desk: grouped rows, Skip per row (`useConfirm`) | Table, Skip per row | No |
 | Bookkeeper's pack (Reports tab, `manage/bookkeeping`, 4.10) | The month picker and the totals; **Download** says "Download on a computer" (a zip of CSVs is for the bookkeeper's software) | Month picker, totals, Download | Download only, via `AppDeskOnly` without a slot; the totals show on a phone |
 | Fund class names (4.10) | Fund record, one grouped row "Class name in your books", Edit sheet | Same | No |
+| Opening setup (`admin/settings/funds` › Opening, 4.11) | `AppDeskOnly`: the read view (start date, statement total, opening cash by fund, the line, the statements as links) and **Ask for an Adjustment** in the slot; "Enter the opening on a computer · Copy link" | The setup sheet: start date, statement lines, fund grid with the running line, files, Open the Books | **Yes** (Funds settings is already on the 2.8 list; this extends its slot, as D-31 did for the bank feed) |
+| Opening record (`admin/payments/opening`, 4.11) | A page: the facts line, grouped rows for statements, funds, adjustments (posted and waiting), brought-forward balances | Same, adjustments as a table | No |
+| Opening adjustment and Balance brought forward sheets (4.11) | Whole flow: a short form and one file (a photo or PDF from the phone) | Same, as dialogs | No |
+| Approvals (opening) | Review one by one (`AppReviewMode`), the CPA's document opens in the file viewer | List | No |
+| The line on the Money hub, Reports and owner fund views (4.11) | One warning row under the facts line, tap → the opening record | Same, beside the stat band | No |
 
 ---
 
@@ -835,6 +885,11 @@ named; the bank feed stays on it with one new away-from-desk verb (D-31).
 | Fees and interest that will post (4.9) | rows skeleton | "Nothing will post tomorrow." (one line, not an empty state) | — |
 | Collection rules preset (4.9) | — | — | 422 rate over 18%: "The rate can be at most 18% a year." |
 | Bookkeeper's pack (4.10) | totals skeleton | "Nothing settled in November." + the not-settled count if any | 409 QuickBooks: "QuickBooks keeps this community's books, so the pack is off. Your bookkeeper reads QuickBooks." |
+| Opening setup (4.11) | form skeleton | No start date: `AppEmptyState` "Start your books", "Pick the first day, enter each account's balance from the bank statement for the day before, and attach the statement. Anything you cannot split between funds yet stays under review." + **Set a Start Date** | 409 open charges before the start: "3 charges are due before Jan 1, 2027. Withdraw them, or pick an earlier start." 422 no statement: "Attach the bank statement for Dec 31, 2026." 409 QuickBooks: "QuickBooks keeps this community's books. Set its opening there." |
+| Opening record (4.11) | facts skeleton, rows skeleton | No adjustments: "No adjustments yet. When your accountant confirms a year, ask for one here." (one line) | "The opening could not be loaded." + Try Again |
+| The line (4.11) | — | Zero: the row is gone, and the opening record says "Every opening dollar is in a fund." | — |
+| Adjustment sheets (4.11) | — | — | 422 more than the line holds: "Only $12,400.00 is under review." 422 no file: "Attach the accountant's document." 409 one waiting on the same fund: "An adjustment to Reserve savings is waiting on the board." |
+| Before the start date (4.11) | — | Reports for a period that ends before it: "Your books in HOA Connect start Jan 1, 2027." (one line, no figures) | — |
 
 Words: "Collections", "Billed", "Collected", "Collection rate", "Reminded",
 "Past grace", "60+ days", "On its way", "Send Reminder Now", "Record
@@ -845,14 +900,18 @@ the Board", "Refund…", "Retry Refund", "Record as Payment", "Confirm Match",
 "Owner until", "Needs a name", "Not known yet", "Assign", "Adds up",
 "Interest", "Collection costs", "The greater of", "Apply payments to",
 "Fees and interest that will post", "Skip", "Bookkeeper's pack", "Class name
-in your books", "Settled", "Not settled". Never "AR", "allocation", "ledger
+in your books", "Settled", "Not settled". 4.0c adds "Start date", "Opening
+cash", "Opening balance under review", "Open the Books", "Opening
+adjustment", "Ask for an Adjustment", "Bring Forward a Balance", "Balance
+brought forward", "Bank statement", "Accountant's document", "Cheques not yet
+cleared", "Deposits not yet credited", "Download the Opening File". Never "AR", "allocation", "ledger
 entry", "suspense" or "clearing" on a screen a manager reads aloud to an owner
 (the household sheet, statements, notices); "clearing" and "suspense" appear
 only in the pack's CSV and its read-me, which are for a bookkeeper.
 
 ---
 
-## 11. Books check: rules 11–19
+## 11. Books check: rules 11–20
 
 Added to `RULES` and `checkBooks` with a seeded-bad-row test each
 (`tests/shared/books-check.test.ts`); `booksReadSpecs` reads the new fields.
@@ -868,6 +927,13 @@ Added to `RULES` and `checkBooks` with a seeded-bad-row test each
 | 17 | **Each payout clears to $0.00** (D-40). For every payout with `items_read_at`: Σ over its payments of (`amount` − `stripe_fee` − `platform_fee`) + Σ its refund items (negative) + Σ its application-fee refunds (positive) + Σ its returns (`payment_failure_refund`, negative) + Σ its disputes and adjustments = `amount`, to the cent. Every refund or return item matches a booked reversal of the same `re_`/charge and amount; every payment in it is `succeeded`. A gap names the payout and the difference: "Payout po_… to Chase ••6789: our books say $1,284.50, Stripe paid $1,283.70 (−$0.80)" | 4.8 |
 | 18 | **Interest and fees follow the rules.** `interest` charges: only on `monthly_dues`/`assessment` parents; for each parent the posted ranges (`period_start`…`period_end`) never overlap; each line's amount equals `interestFor(parent, range, history)` recomputed from the rows (± 0 cents). `late_fee` under `greater_of`: amount = max(flat, round(percent × parent `amount`)), within the cap. No late fee or interest on an `interest`, `late_fee` or `collection_cost` parent | 4.9a |
 | 19 | **The pack returns to zero.** For the month: every settlement (payout or deposit) in `buildPack` sums to $0.00 (settled amount − Σ its rows' net); Σ the postings' `income` and `reclass` rows by fund equals the month's fund income from `incomeEntriesFromAllocations` for settled money; nothing appears in both the postings and the not-settled list except unidentified receipts (which are in both by design, D-49) | 4.10 |
+
+| 20 | **The opening holds** (only when `books_start_date` is set and the opening is `open`). (a) Every fund active on the start date has `opening_balance_date` = the start date, and a fund opened later has opening 0 dated its own creation day or later. (b) Each fund's `opening_balance` = its entered `fund_lines` cents + Σ its **posted** `fund` adjustments (a fund missing from `fund_lines` entered 0). (c) The line now = `under_review_opening` − Σ posted `fund` adjustments + Σ posted `statement` adjustments. (d) **Σ fund openings + the line = `statement_total` + Σ posted `statement` adjustments**, to the cent: opening cash by fund plus the line equals the bank statement. (e) Every posted adjustment has an approved `opening` approval with the same amount, and a `document`. (f) No open charge (not paid, not canceled) is due before the start date except a `balance_forward`, whose `due_date` is on or after its adjustment's `posted_at` day; every `balance_forward` charge and every `opening_<id>` credit memo traces to one posted `owner` adjustment and matches its amounts. A failure names the fund: "Reserve savings opens at $41,000.00, but its entered $40,000.00 and posted adjustments of $500.00 make $40,500.00" | 4.11 |
+
+Rule 20 is built first (4.11 runs straight after 4.1), before 11–19 exist
+in code; `RULES` stays sorted by number and gaps are fine. Rule 4 is
+unchanged: the line is not a fund (D-72), and because a posted adjustment is
+written into the fund's `opening_balance`, rule 4's two readings both see it.
 
 Rule numbers 15–19 assume Phase 2 took 9 and 10 only; if 2.0b's amendment
 (2.7) took a number above 10, the later package renumbers its own rules on
@@ -923,11 +989,30 @@ Numbered on from spec-payments-owner's D-17. **Schema** = needs the 4.1 apply;
 | D-51 | The `bookkeeper` grant | A manager grant key (`AREAS`, gate `bookkeeper-access.ts`), granted on purpose (`GRANTED_ON_PURPOSE`), carried by no preset but a new **Bookkeeper** preset that holds it alone. Download the pack; read and post financial reports. Nothing else: no record, remind, bill, waive, credit, refund, match; no bank feed, bank accounts or Stripe settings. The apply asserts no Property Manager policy reads a money collection | Changes who may do what; **permission apply** (assertion only) |
 | D-52 | The pack while QuickBooks leads | Off (409, nav hidden): QuickBooks is then the books, and the bookkeeper reads it. The mirror's own rows never enter a pack | — |
 
+#### Added by 4.0c (package 4.11)
+
+Numbered from D-70 (spec-payments-owner holds D-60 to D-66). **Who** = changes
+who may do what.
+
+| Id | Question | Recommendation | Flag |
+|---|---|---|---|
+| D-70 | What a start date is | `hoa_organizations.books_start_date`: the first day of the community's books here. Opening the books sets **every** active fund's `opening_balance_date` to it, so the rule that already exists (rows dated before a fund's opening date are inside its opening) becomes one date for the community. Must be the first day of a month; the sheet suggests the first day of the fiscal year (`fiscal_year_start_month`), so January 1 for Peter's community. Null keeps today's behaviour | **Schema**, **money path** (every balance and report cuts at it) |
+| D-71 | How opening cash is entered | From the bank statement for the day before, **one line per account**: ending balance, less cheques not yet cleared, plus deposits not yet credited (both optional, default 0), the statement attached (PDF or photo, at least one file to open). A linked account's row is labelled from `bank_accounts` and shows, as a hint only, the feed's walk-back figure for that day (`balanceTrend`); the statement is the figure. Then **opening cash per fund**, as much as the board can say today; whatever is left is the line | **Schema** |
+| D-72 | Where the line lives | **Not a fund.** `books_openings.under_review_opening`, less posted adjustments. A fund would appear in every picker (charges, expenses, schedules, transfers, owners' fund list, the pack) and could be spent from. The fund side stays in `finance_funds.opening_balance`: opening the books writes each fund's entered figure there, and a posted adjustment adds to it in the same step, so `fundBalances`, the Reports tab, rule 4 and `dueBetweenFunds` need no new input. The entered figures stay in `fund_lines` for the record. Fund openings are written by routes only: the apply removes HOA Admin's direct write, and `PATCH /api/org/funds/[id]` refuses `opening_*` once the books are open | **Schema**, **permission apply**, **money path** |
+| D-73 | Opening adjustments | An `opening_adjustments` row through a `money_approvals` row of kind `opening`: asked by admin or the Treasurer office (`money:bill`), decided by the approval rule (board seats; never the requester), the accountant's document required. Kinds: `fund` (from the line into a fund, or back), `statement` (correct a mistyped statement figure; only the line moves). **Always dated the start date**; posting writes only `finance_funds.opening_balance` and the adjustment row, never a row dated after the start. A posted adjustment is never edited: a wrong one is corrected by another | **Schema**, **money path**, **Who** |
+| D-74 | Who opens the books | Admin or the Treasurer office, **without an approval**: the figures are the bank's, and anything the board cannot yet place goes to the line instead of being guessed. Once open, the start date, the statement lines and the entered fund lines are fixed; every change is an adjustment (D-73). Undoing an opening is a support task (an ops script for a test community), not a screen | **Who** |
+| D-75 | Rows already dated before the start | Allowed and inside the opening, as the fund rule already reads them (a December cheque for January dues is in the December 31 statement). **Open charges due before the start refuse the opening** (409, counted and listed): owners start at zero for the past, and a real old balance comes in as a balance brought forward. Bank feed rows dated before the start leave the unmatched count and Ready to Record, and show "Before your start date" | **Money path** |
+| D-76 | Old owner balances | An `owner` adjustment, through the same approval, for one household and home: **assessments owed** and **late fees, interest and costs owed** apart, the reason and the accountant's document. Posting makes one `balance_forward` charge per non-zero part (`source: opening`, title "Balance brought forward", the reason under it, due **the day it is posted**, Operating unless the sheet names a fund, the home's `unit`). It earns no late fee ever (it is not an installment, and old fees are already in the second part); with interest on (4.9), the **assessments part only** earns interest from the day after it is posted. Dues-only autopay never pays it. An old **credit** (the owner paid ahead) posts as a credit memo held as credit (`opening_<adjustmentId>`), never counted as money in, because the money is already in the opening cash | **Schema**, **money path**. **Decided (Peter, 2026-12-12): yes, as recommended** (no late fee on a brought-forward balance) |
+| D-77 | How reports and statements read before the start | Reports and the board's figures: a period that ends before the start shows no figures, only "Your books in HOA Connect start Jan 1, 2027."; a period that spans it starts on it. Owner statements and My account: a period that starts before is read from the start date with the line "Your account in HOA Connect starts Jan 1, 2027."; no year-end statement for a year before the start year | — |
+| D-78 | Who sees the line | The Money hub, Payments › Reports, the funds report, the Reports CSV and the opening record show it with its amount until it is zero. Owners' fund view shows one sentence while it is not zero: "$12,400.00 of the association's opening cash is not yet assigned to a fund while the accountant confirms past years." (owners are entitled to the association's financial records, and an unexplained difference in the fund totals would otherwise look like an error) | **Decided (Peter, 2026-12-12): yes, as recommended** (owners see the amount) |
+| D-79 | While QuickBooks leads | Opening, adjustments and brought-forward balances refuse (409 `quickbooks_leads`): QuickBooks is then the books and holds its own opening. The line is not shown. `PATCH /api/org/funds/[id]`'s `opening_*` fields gain the same lock (a gap today) | **Money path** (lead lock on fund openings) |
+| D-80 | What the outside accountant gets | The `bookkeeper` grant (D-51) reads the opening record, the statements and every adjustment's document, and downloads the **Opening File**: a zip of `opening.csv` (start date, statement lines, fund lines, the line), `adjustments.csv` (every adjustment, status, amounts, year, reason, approvers, posted day), `brought-forward.csv`, and the files. Read only: the accountant sends the confirmation, the Treasurer asks the board | **Who** |
+
 **Stops for Peter:** one — the 4.1 apply (`scripts/add-desk-fields.ts`: fields,
-choices, the new collection, the data rewrite and backfill, and the permission
-changes of D-23, D-34 and D-47 with the D-51 assertion). **D-41 is a decision
-for Peter** before 4.9a hard-codes a preset; the rest are adopted on these
-recommendations unless he objects. No live-mode Stripe call anywhere in the
+choices, the new collections, the data rewrite and backfill, and the permission
+changes of D-23, D-34, D-47 and D-72 with the D-51 assertion). D-76 and D-78
+were decided by Peter on 2026-12-12 (as recommended). D-41 was decided by Peter on 2026-12-12 (as recommended); the rest are
+adopted on these recommendations unless he objects. No live-mode Stripe call anywhere in the
 phase; `sync-stripe-payouts.ts` refuses a live key.
 
 ---
@@ -963,6 +1048,13 @@ phase; `sync-stripe-payouts.ts` refuses a live key.
 | `GET /api/org/money/bookkeeper-pack` (`?month=`; `.zip`), `GET …/bookkeeper-pack/summary` | 4.10 | new |
 | `PATCH /api/org/funds/[id]` | 4.10 | + `accounting_class` |
 | `webhook.post.ts` | 2.2a or 4.8 (D-40) | `stripe_fee` from `fee_details` |
+| `GET /api/org/money/opening`, `PUT …/opening` (draft), `POST …/opening/open`, `POST …/opening/files` | 4.11 | new: the opening record; save the draft (start date, statement lines, fund lines); Open the Books; upload a statement |
+| `POST /api/org/money/opening/adjustments`, `POST …/adjustments/[id]/withdraw` | 4.11 | new: ask (kind `fund`, `statement` or `owner`, with the document) → `opening` approval; withdraw while waiting |
+| `GET /api/org/money/opening/files/[id]`, `GET …/opening/file.zip` | 4.11 | new: a statement or document (books readers and the bookkeeper); the Opening File (D-80) |
+| `POST /api/org/money/approvals/[id]/decide`, `approvals/settle.ts` | 4.11 | settle `opening` approvals: post the adjustment (`opening-post.ts`); 4.4a later moves the call into `executeApproval` |
+| `PATCH /api/org/funds/[id]`, `POST /api/org/funds` | 4.11 | `opening_*` refused once the books are open (409 "Change an opening through an opening adjustment."), and while QuickBooks leads; a fund opened after the start opens at 0 on its own day |
+| `GET /api/org/money/summary`, `GET /api/org/funds/report`, `GET /api/org/bank/accounts` | 4.11 | + `opening: { startDate, underReviewCents, adjustedSince }` (null without a start date) |
+| `GET /api/org/money/my-account`, statements | 4.11 | periods read from the start date (D-77); `balance_forward` lines |
 
 New pure modules: `core/shared/billing/split.ts` (4.1),
 `core/shared/billing/dues-plan.ts` (4.2), `core/shared/money/desk.ts` (4.3),
@@ -980,7 +1072,13 @@ and `core/shared/billing/payout-clearing.ts` (4.8);
 exclusions), `allocate.ts` (`interest_first`) and `quote.ts` (interest to the
 day) (4.9a); `core/shared/money/bookkeeper-pack.ts` (4.10).
 
-New server utils: `record-offline.ts` (4.5, extracted), `approval-execute.ts`
+4.0c adds: `core/shared/money/opening.ts` (4.11: `openingPlan`,
+`underReview`, `adjustmentRefusal`, `broughtForwardCharges`), and
+`isCreditMemo` in `funds/balances.ts` moves from 4.4a to 4.11 (an old credit
+brought forward is the first credit memo the app makes).
+
+New server utils: `opening-post.ts` (4.11: posts an approved adjustment, one
+replay key per adjustment), `record-offline.ts` (4.5, extracted), `approval-execute.ts`
 (4.4), `payouts.ts` (4.5), `interest-to-date.ts` (4.9a: posts the days since
 the last line before a payment is priced or recorded), `bookkeeper-access.ts`
 (4.10). Schema: **one script**, `scripts/add-desk-fields.ts`.
@@ -991,10 +1089,10 @@ the last line before a payment is priced or recorded), `bookkeeper-access.ts`
 
 | Package | Tests |
 |---|---|
-| 4.1 | `tests/shared/billing-split.test.ts` (new): each method; rounding sums to the cent at unit, owner and fund level; `unit_rate` skip; `percent_interest` refuse; co-owner `primary` vs `ownership`; months per cadence; `LEGACY` map. `tests/shared/billing-engine.test.ts`: a two-fund group yields one charge per fund per unit with the same due day; `unit_rate` bps split. `tests/shared/funds-assessment.test.ts`: the new methods, the lost fallback. `tests/server/money-schedules-route.test.ts` (new): admin and Treasurer 200; other seat, billing manager 403; QuickBooks leads 409; closed fund 400; refusal 422 with labels; replay of `clientKey`; `wholeGroup`; read count one batch. `tests/scripts/add-desk-fields.test.ts`: dry run lists every change, second run skips all; **4.0b's fields and choices** (each row of §3.1 named); the unit backfill places a charge by the responsible owner on its due date and lists what it cannot place; `allocation_order` ends with exactly four choices; HOA Admin loses the late-fee fields and `allocation_order` and gains none of 4.9's; the Property Manager assertion stops the apply on a seeded money-read row. `tests/server/collection-rules-route.test.ts` (new, today's fields): admin 200, Treasurer 403, QuickBooks 409, audit line. A grep test: no `useDirectusItems("payment_schedules")` under `app/`, and `PaymentSettingsForm.vue` writes no `late_fee_*` through `useDirectusItems` |
+| 4.1 | `tests/shared/billing-split.test.ts` (new): each method; rounding sums to the cent at unit, owner and fund level; `unit_rate` skip; `percent_interest` refuse; co-owner `primary` vs `ownership`; months per cadence; `LEGACY` map. `tests/shared/billing-engine.test.ts`: a two-fund group yields one charge per fund per unit with the same due day; `unit_rate` bps split. `tests/shared/funds-assessment.test.ts`: the new methods, the lost fallback. `tests/server/money-schedules-route.test.ts` (new): admin and Treasurer 200; other seat, billing manager 403; QuickBooks leads 409; closed fund 400; refusal 422 with labels; replay of `clientKey`; `wholeGroup`; read count one batch. `tests/scripts/add-desk-fields.test.ts`: dry run lists every change, second run skips all; **4.0b's fields and choices** (each row of §3.1 named); the unit backfill places a charge by the responsible owner on its due date and lists what it cannot place; `allocation_order` ends with exactly four choices; HOA Admin loses the late-fee fields and `allocation_order` and gains none of 4.9's; the Property Manager assertion stops the apply on a seeded money-read row; **4.0c's rows**: `books_start_date`, both new collections with `organization` and no policy rows (and in the export map), `money_approvals.kind` ends with `opening`, `request_type` gains `balance_forward`, HOA Admin's `finance_funds` loses `opening_*` where it had them, the Opening balances folder is made once per community and skipped on the second run. `tests/server/collection-rules-route.test.ts` (new, today's fields): admin 200, Treasurer 403, QuickBooks 409, audit line. A grep test: no `useDirectusItems("payment_schedules")` under `app/`, and `PaymentSettingsForm.vue` writes no `late_fee_*` through `useDirectusItems` |
 | 4.2 | `tests/shared/dues-plan.test.ts` (new): preview = `chargesDueForPeriod` output for the same inputs; the worker dry-run JSON equals the preview (fixture). `tests/server/unit-rates-route.test.ts`. `tests/components/dues-wizard.test.ts` (new): steps gate Next; placed/unplaced remainder; percent step blocks on missing weights; Start Dues posts one group; edit opens on step 3 |
 | 4.3 | `tests/shared/money-desk.test.ts` (new): stages at grace boundaries and 60; on-its-way current; Σ stages = outstanding. `tests/server/money-desk-route.test.ts`: access per role; one batch. `tests/server/money-reminders-route.test.ts`: once per day; no email counted; stamps `metadata.reminders`; QuickBooks 409. `tests/server/statements-send.test.ts`: one email per household with a PDF; >50 queued. `tests/components/collections-desk.test.ts`: phone lead, stage tabs, household sheet verbs by role, bulk bar ≤ 3 verbs, no money on a swipe. `tests/shared/books-check.test.ts`: rule 13. Update `admin-payments-phone` and `who-paid` suites |
-| 4.4a | `tests/shared/refund-lines.test.ts` (new): pro-rata fee, remainder on last, full refund returns the whole fee, fee-only refund, over-refund refused. `tests/server/money-credits-route.test.ts`, `tests/server/money-refunds-route.test.ts` (new): who may ask; open approval 409; execution on approve books once (replayed decide, settle cron); Stripe called with `stripeAccount`, `refund_application_fee`, idempotency key; destination legacy adds `reverse_transfer`; failure leaves `execution.error`, retry works. `tests/server/stripe-webhook-replay.test.ts`: `charge.refunded` with metadata lines (direct, `account` set) reverses those charges only; replay books nothing; dashboard refund still fee-last; `refund.failed` re-books. `tests/shared/money-summary.test.ts` and `funds-balances.test.ts`: credit memos excluded. Books rules 11, 12 |
+| 4.4a | `tests/shared/refund-lines.test.ts` (new): pro-rata fee, remainder on last, full refund returns the whole fee, fee-only refund, over-refund refused. `tests/server/money-credits-route.test.ts`, `tests/server/money-refunds-route.test.ts` (new): who may ask; open approval 409; execution on approve books once (replayed decide, settle cron); Stripe called with `stripeAccount`, `refund_application_fee`, idempotency key; destination legacy adds `reverse_transfer`; failure leaves `execution.error`, retry works. `tests/server/stripe-webhook-replay.test.ts`: `charge.refunded` with metadata lines (direct, `account` set) reverses those charges only; replay books nothing; dashboard refund still fee-last; `refund.failed` re-books. `tests/shared/money-summary.test.ts` and `funds-balances.test.ts`: credit memos excluded (the predicate and its tests come from 4.11; 4.4a adds the `credit_<id>` case). Books rules 11, 12 |
 | 4.4b | `tests/server/money-charges-bulk.test.ts` (new): preview = write; replay of `runKey`; co-owner split; 1000 cap; posted notices once per bill. `tests/server/money-fines.test.ts` (new): billed member rule; notice tick required; manager needs both grants; request activity line. `tests/components/charge-form.test.ts`: Several Homes; `fine-sheet`, `credit-sheet`, `refund-sheet` component tests (lines, fee share shown, totals) |
 | 4.5a | `tests/server/stripe-webhook-replay.test.ts`: each `payout.*` upserts once; `paid` itemises (direct `ch_` and legacy `py_` chains) with a stubbed balance-transaction list; manual payout skips itemising. `tests/shared/payout-items.test.ts`. Books rule 14. `tests/scripts/sync-stripe-payouts.test.ts`: refuses a live key |
 | 4.5b | `tests/shared/payout-match.test.ts` (new): one, several, none; business-day window; account preference. `tests/server/bank-record-payment.test.ts` (new): books like `record.post.ts` (same allocations), closed one-payment deposit, row matched, replay, unit not confirmed 409, billing manager 200, no-billing manager 403. `tests/server/bank-payout-match.test.ts`. `tests/components/bank-desk-only.test.ts`: Ready to Record and Payouts to Confirm in the phone slot |
@@ -1003,6 +1101,7 @@ the last line before a payment is priced or recorded), `bookkeeper-access.ts`
 | 4.9a | `tests/shared/billing-interest.test.ts` (new): Actual/365 simple on one charge; **interest over a partial payment** (base drops on the payment's date); **a rate change** mid-month (two segments, one line, rounded once); no interest on `interest`, `late_fee`, `collection_cost`, `fine`, `other`; paid within grace → none; clearing bank payment → none; to-the-day line then the month's line never overlap. `tests/shared/billing-engine.test.ts`: **greater-of** ($25 vs 5% of $400 → $25; of $1,000 → $50; cap honoured); late fees skip `interest` and `collection_cost`. `tests/shared/funds-allocate.test.ts`: **a $100 payment against $6.58 interest, a $25 late fee and $400 dues lands $6.58, $25.00, $68.42 in that order** under `interest_first`; the three old orders unchanged. `tests/shared/collection-rules.test.ts` (new): each preset's values; `coverageLines` words. `tests/server/collection-rules-route.test.ts`: new fields; history appended once per change; rate > 18 → 422. `tests/server/will-post.test.ts` (new): **the list equals what a worker dry run for tomorrow posts** (fixture); Skip stamps the parent and the worker then skips it. `tests/server/record-payment.test.ts` and the quote tests: interest to the day posted once, then priced. Books rule 18; **rules 1–3 accept interest and collection-cost lines** |
 | 4.9b | `tests/components/payment-settings.test.ts`: greater-of fields, interest switch and rate, "Apply payments to", preset sheet fills every value and all stay editable, the "check your declaration" line; `settings-boxes` still 4. `tests/components/collections-desk.test.ts`: the will-post section and Skip by role. `tests/components/charge-form.test.ts`: Collection costs type for `money:bill` only |
 | 4.10 | `tests/shared/bookkeeper-pack.test.ts` (new): **a payment split across Operating and an assessment gives two income rows and one fee row**; a payout's settlement row ends at $0.00; an absorbed fee gives a negative fee row; a refund in a later payout; an unidentified cheque in postings and not-settled, then reclass rows the month it is assigned; credit memos absent; class names used, blank → fund name; CSV escaping (commas, quotes, leading `=`/`+`/`-`/`@` neutralised). `tests/server/bookkeeper-pack-route.test.ts` (new): admin, seats (`money:read`), bookkeeper 200; billing manager, plain manager 403; QuickBooks leads 409; one batch read. `tests/server/bookkeeper-grant.test.ts` (new): **with only `bookkeeper`, every record, remind, bill, waive, credit, refund, assign, match, skip and bank route answers 403**, and financial-reports post answers 200. Books rule 19 |
+| 4.11 | `tests/shared/money-opening.test.ts` (new): `openingPlan` — statement total = Σ (ending − uncleared + in transit); the line = total − Σ fund lines, negative allowed; a start date not on the 1st refused; open charges due before the start refuse and are listed; rows dated before the start counted as inside. `adjustmentRefusal` — a `fund` adjustment larger than the line (or than the fund, going back) refused; no document refused; a second waiting one on the same fund refused. `broughtForwardCharges` — two parts make two charges due on the posting day, one part makes one, a negative makes a credit memo, never a late fee. `tests/shared/funds-balances.test.ts`: a $40,000 Reserve opening on Jan 1, a December allocation is inside it, a January one is not; `isCreditMemo` exclusions (moved from 4.4a). `tests/shared/billing-engine.test.ts`: `lateFeesToApply` skips `balance_forward`. `tests/server/money-opening-route.test.ts` (new): admin and Treasurer save and open, other seat and billing manager 403, bookkeeper reads 200 and writes 403; open writes every fund's `opening_balance`/`opening_balance_date` and `books_start_date` in one step and only once (replay); no statement 422; QuickBooks 409; one batch read. `tests/server/opening-adjustments-route.test.ts` (new): ask opens an `opening` approval; requester cannot decide; approve posts once (decide replayed, settle cron); posting changes the fund's `opening_balance` and **no row dated on or after the start** (a test reads every allocation, expense, transfer and charge before and after); reject and withdraw post nothing; an `owner` adjustment makes the charges or the credit memo with the reason. `tests/server/funds-patch.test.ts`: `opening_*` 409 once open and while QuickBooks leads; other fields still 200. `tests/server/my-account-route.test.ts` and the statement tests: a period from before the start reads from it, with the line; a `balance_forward` line shows its reason. `tests/components/opening-setup.test.ts` (new): the line updates as fund figures are typed; Open the Books disabled without a file; the phone shows the `AppDeskOnly` read view with Ask for an Adjustment. `tests/components/money-hub.test.ts`: the warning row while the line is not zero, gone at zero. Books rule 20 with seeded bad rows (a fund opening edited directly; an adjustment with no approval; an open charge due before the start) |
 | 4.6 | `pnpm test`, `pnpm typecheck`, `pnpm lint`, `pnpm audit:all`, `check:books` on demo, demo-classic, payments-test; `check:phone --role admin,manager,board` at 375/768/1024/1440, light and dark; the security review skill over 4.4a's, 4.5a's, 4.8's and 4.10's routes, and over the `bookkeeper` grant |
 
 ---
@@ -1018,22 +1117,30 @@ users on the test community (plan §7 rule 10); 1.11's seed gains a manager
 
 | # | Id | Model | Spec | Files in scope | Done when |
 |---|---|---|---|---|---|
-| 1 | 4.1 | Sonnet | §2, §3 | `scripts/add-desk-fields.ts` (new, **dry run only**), `core/types/directus.ts`, `core/shared/export/collections.ts`, `core/shared/billing/split.ts` (new), `engine.ts`, `funds/assessment.ts`, `fund-assessments.ts`, assessment routes and `Funds/AssessmentWizard.vue` (method names only), `scripts/billing-worker.ts`, `core/server/api/org/money/schedules/*` (new + moved GET), `permissions.ts` + `money-access.ts` (`money:bill`), `Payment/ChargeForm.vue`, `payments/index.vue` (schedule writes only), `core/server/api/org/money/collection-rules.patch.ts` (new, today's fields) and `PaymentSettingsForm.vue` (late-fee save only) | §3.4's done-when; **stop for Peter to apply** |
-| 2 | 4.3 | Sonnet | §5 | `core/shared/money/desk.ts` (new), `summary.ts` (not the credit-memo exclusion, which is 4.4a's), desk, reminders, statements routes (new), `statement-pdf.ts`, `Payment/CollectionsDesk.vue` (new), `WhoPaid.vue`, `RemindSheet.vue`, `payments/index.vue`, `ReceivablesPage.vue` (Who Owes tab), `PaymentSettingsForm.vue` (returned-payment fee), `books-check.ts` (rule 13) | Needs no new field, so it may run while Peter applies 4.1 (it must not touch 4.1's files). §5.6's done-when; walked at 375 and 1280 as admin and billing manager |
-| 3 | 4.2 | Sonnet | §4 | `core/shared/billing/dues-plan.ts` (new), unit-rates route (new), `Payment/DuesWizard.vue` (new), Recurring tab in `payments/index.vue`, the unit record's dues row | After the apply. §4.5's done-when |
-| 4 | 4.4a | **Opus** | §6.3, §6.4 | `money_approvals` utils, `approval-execute.ts` (new), decide route + retry, settle cron, credits and refunds routes (new), `refund-lines.ts` (new), `webhook.post.ts` (refund booking, `refund.failed`), `allocations.ts`, `fee-booking.ts`, `summary.ts`, `funds/balances.ts`, ledger income, `books-check.ts` (rules 1, 11, 12), notices `credit_issued`, `payment_refunded` | After the apply and after 2.2a (direct charges). Credit applied and line refund (direct, test mode) leave `check:books` green |
-| 5 | 4.4b | Sonnet | §6.1, §6.2 | bulk and fines routes (new), `ChargeForm.vue` (Several Homes), `Payment/FineSheet.vue`, `CreditSheet.vue`, `RefundSheet.vue` (new; call 4.4a's routes), request record ⋯ (`Requests`/`Inquiries` record), `bills.ts` label for `fine` if 2.1 has landed | §6.5's done-when |
-| 6 | 4.5a | **Opus** | §7.2 | `webhook.post.ts` (payouts), `core/server/utils/payouts.ts` (new), `payout-items.ts` (new), `scripts/sync-stripe-payouts.ts` (new, test key only), `books-check.ts` (rule 14) | A test payout stored and itemised; rule 14 green |
-| 7 | 4.5b | Sonnet | §7.1, §7.3 | `record-offline.ts` (extracted from `record.post.ts`), record-payment and payout-match routes (new), `payout-match.ts` (new), payouts routes (new), `admin/bank.vue` (row ⋯, the `AppDeskOnly` slot), `Receivables/PayoutsTab.vue`, payout record page/slide-over, `RecordPaymentSheet.vue` (prefill props) | §7.3's done-when |
-| 8 | 4.7 | Sonnet | §17 | `core/server/api/org/money/charges/index.post.ts` (`unit`), `record-offline.ts` and `record.post.ts` (`unit`), `RecordPaymentSheet.vue` (For: home), `ChargeForm.vue` (home picker), `paymentintent.post.ts` and the worker's autopay intent (write `unit` when one home), `core/server/api/hoa/member-units/remove.post.ts`, `end.post.ts` (new), `UnitsPage.vue` (End Ownership), `reporting/ledger.ts` (`agingByUnit`), `receivables/aging.get.ts`, `unit-money.ts` (new), units `[id]/money.get.ts` (new), the unit record's money section, `Receivables` Aging switch, `books-check.ts` (rule 15) | After the apply (needs `payment_transactions.unit`) and after 4.5b (`record-offline.ts`). §17.6's done-when |
-| 9 | 4.9a | **Opus** | §19 (not §19.7–19.8's screens) | `allocate.ts` (`interest_first`), `engine.ts` (`greater_of`, exclusions), `interest.ts`, `collection-rules.ts` (new), `late-fee-defaults.ts`, `quote.ts` (interest to the day), `interest-to-date.ts` (new), `record-offline.ts`, `paymentintent.post.ts` (calls it before pricing), `scripts/billing-worker.ts` (interest step, skips), `collection-rules` route (extend), `will-post` routes (new), `autopay.ts` (dues scope includes dues interest), `books-check.ts` (rule 18; rules 1–3 read the new types) | After the apply. Runs after 4.7 (both touch `record-offline.ts`). §19.9's engine done-when |
-| 10 | 4.9b | Sonnet | §19.7, §19.8 | `PaymentSettingsForm.vue`, `Payment/CollectionRulesPresetSheet.vue` (new), `CollectionsDesk.vue` (will-post section), `ChargeForm.vue` (Collection costs), `bills.ts`/owner labels for `interest` and `collection_cost` if 2.1 has landed | §19.9's screen done-when |
-| 11 | 4.8 | Sonnet | §18 | `record-offline.ts` (unidentified), `record.post.ts`, assign route and bank record-unidentified route (new), `unidentified.ts`, `payout-clearing.ts` (new), `RecordPaymentSheet.vue` (Not known yet; Assign mode), `Receivables` Payments filter, `admin/bank.vue` row ⋯, payout record (clearing line), `books-check.ts` (rules 16, 17), and **`webhook.post.ts` `stripeFeeOf` + `scripts/restate-stripe-fees.ts` only if 2.2a did not do D-40** | After 4.5a/4.5b and 4.9a (record-offline). §18.5's done-when |
-| 12 | 4.10 | **Opus** | §20 | `bookkeeper-pack.ts` (new), pack routes (new), `bookkeeper-access.ts` (new), `grants.ts` (`bookkeeper`, preset), `financial-reports.ts` (`readsBooks`/`writes` for the grant), nav registry (`manage/bookkeeping`, Reports tab entry), `manage/bookkeeping.vue` (new), `Payment/BookkeeperPack.vue` (new), fund record (class name row), `funds/[id].patch.ts`, `books-check.ts` (rule 19) | After 4.5, 4.7, 4.8 and 4.9a (the pack reads payouts, units, unidentified rows and interest lines). §20.6's done-when |
-| 13 | 4.6 | Opus | all | Review of every Phase 4 path | Browser walk as admin, Treasurer seat, a board member, manager with and without `billing`, at 375 and 1280, light and dark; plan §9 tap counts recorded (split dues: one sheet, 5 steps, preview before save; a cheque seen at the bank: 2 taps; who has not paid: 0 taps); findings fixed or listed in the plan |
+| 1 | 4.1 | Sonnet | §2, §3 | `scripts/add-desk-fields.ts` (new, **dry run only**), `core/types/directus.ts`, `core/shared/export/collections.ts` (with 4.11's two collections), `core/shared/records/files.ts` and `org-storage.ts` (the `opening` record kind and folder, 4.11), `core/shared/billing/split.ts` (new), `engine.ts`, `funds/assessment.ts`, `fund-assessments.ts`, assessment routes and `Funds/AssessmentWizard.vue` (method names only), `scripts/billing-worker.ts`, `core/server/api/org/money/schedules/*` (new + moved GET), `permissions.ts` + `money-access.ts` (`money:bill`), `Payment/ChargeForm.vue`, `payments/index.vue` (schedule writes only), `core/server/api/org/money/collection-rules.patch.ts` (new, today's fields) and `PaymentSettingsForm.vue` (late-fee save only) | §3.4's done-when; **stop for Peter to apply** |
+| 2 | 4.11 | **Opus** | §21 | `core/shared/money/opening.ts` (new), `funds/balances.ts` (`isCreditMemo`, from 4.4a), `summary.ts` (credit-memo exclusion and `opening`), `reporting/ledger.ts` (credit-memo income, the start-date cut for periods), `engine.ts` (`lateFeesToApply` skips `balance_forward`), `allocate.ts` (`chargeKindOf`: `balance_forward`), `autopay.ts` (dues scope leaves it out), `books-check.ts` (rule 20; `booksReadSpecs` reads the opening), opening routes and `opening-post.ts` (new), `money-approvals.ts`, `decide.post.ts` and `approvals/settle.ts` (kind `opening`), `funds/index.post.ts` and `funds/[id].patch.ts` (`opening_*` lock), `bank/accounts/index.get.ts` and the bank feed's unmatched count (rows before the start), `my-account.get.ts`, `statement.ts`, `statement-pdf.ts` and the year-end route (D-77), `bills.ts`/owner labels ("Balance brought forward"), `Payment/OpeningSetup.vue`, `OpeningRecord` page, `OpeningAdjustmentSheet.vue`, `BroughtForwardSheet.vue` (new), the Money hub, `FinancialsReport.vue` and the owners' fund view (the line), approvals list and review (kind `opening`) | **First after the apply**, before any other package that needs it. §21.9's done-when; walked at 375 and 1280 as admin, Treasurer seat, a board member and a seeded `bookkeeper` |
+| 3 | 4.3 | Sonnet | §5 | `core/shared/money/desk.ts` (new), `summary.ts` (not the credit-memo exclusion, which is 4.4a's), desk, reminders, statements routes (new), `statement-pdf.ts`, `Payment/CollectionsDesk.vue` (new), `WhoPaid.vue`, `RemindSheet.vue`, `payments/index.vue`, `ReceivablesPage.vue` (Who Owes tab), `PaymentSettingsForm.vue` (returned-payment fee), `books-check.ts` (rule 13) | Needs no new field, so it may run while Peter applies 4.1 (it must not touch 4.1's files). §5.6's done-when; walked at 375 and 1280 as admin and billing manager |
+| 4 | 4.2 | Sonnet | §4 | `core/shared/billing/dues-plan.ts` (new), unit-rates route (new), `Payment/DuesWizard.vue` (new), Recurring tab in `payments/index.vue`, the unit record's dues row | After the apply. §4.5's done-when |
+| 5 | 4.4a | **Opus** | §6.3, §6.4 | `money_approvals` utils, `approval-execute.ts` (new), decide route + retry, settle cron, credits and refunds routes (new), `refund-lines.ts` (new), `webhook.post.ts` (refund booking, `refund.failed`), `allocations.ts`, `fee-booking.ts`, `summary.ts`, `funds/balances.ts`, ledger income, `books-check.ts` (rules 1, 11, 12), notices `credit_issued`, `payment_refunded` | After the apply and after 2.2a (direct charges). Credit applied and line refund (direct, test mode) leave `check:books` green |
+| 6 | 4.4b | Sonnet | §6.1, §6.2 | bulk and fines routes (new), `ChargeForm.vue` (Several Homes), `Payment/FineSheet.vue`, `CreditSheet.vue`, `RefundSheet.vue` (new; call 4.4a's routes), request record ⋯ (`Requests`/`Inquiries` record), `bills.ts` label for `fine` if 2.1 has landed | §6.5's done-when |
+| 7 | 4.5a | **Opus** | §7.2 | `webhook.post.ts` (payouts), `core/server/utils/payouts.ts` (new), `payout-items.ts` (new), `scripts/sync-stripe-payouts.ts` (new, test key only), `books-check.ts` (rule 14) | A test payout stored and itemised; rule 14 green |
+| 8 | 4.5b | Sonnet | §7.1, §7.3 | `record-offline.ts` (extracted from `record.post.ts`), record-payment and payout-match routes (new), `payout-match.ts` (new), payouts routes (new), `admin/bank.vue` (row ⋯, the `AppDeskOnly` slot), `Receivables/PayoutsTab.vue`, payout record page/slide-over, `RecordPaymentSheet.vue` (prefill props) | §7.3's done-when |
+| 9 | 4.7 | Sonnet | §17 | `core/server/api/org/money/charges/index.post.ts` (`unit`), `record-offline.ts` and `record.post.ts` (`unit`), `RecordPaymentSheet.vue` (For: home), `ChargeForm.vue` (home picker), `paymentintent.post.ts` and the worker's autopay intent (write `unit` when one home), `core/server/api/hoa/member-units/remove.post.ts`, `end.post.ts` (new), `UnitsPage.vue` (End Ownership), `reporting/ledger.ts` (`agingByUnit`), `receivables/aging.get.ts`, `unit-money.ts` (new), units `[id]/money.get.ts` (new), the unit record's money section, `Receivables` Aging switch, `books-check.ts` (rule 15) | After the apply (needs `payment_transactions.unit`) and after 4.5b (`record-offline.ts`). §17.6's done-when |
+| 10 | 4.9a | **Opus** | §19 (not §19.7–19.8's screens) | `allocate.ts` (`interest_first`), `engine.ts` (`greater_of`, exclusions), `interest.ts`, `collection-rules.ts` (new), `late-fee-defaults.ts`, `quote.ts` (interest to the day), `interest-to-date.ts` (new), `record-offline.ts`, `paymentintent.post.ts` (calls it before pricing), `scripts/billing-worker.ts` (interest step, skips), `collection-rules` route (extend), `will-post` routes (new), `autopay.ts` (dues scope includes dues interest), `books-check.ts` (rule 18; rules 1–3 read the new types) | After the apply. Runs after 4.7 (both touch `record-offline.ts`). §19.9's engine done-when |
+| 11 | 4.9b | Sonnet | §19.7, §19.8 | `PaymentSettingsForm.vue`, `Payment/CollectionRulesPresetSheet.vue` (new), `CollectionsDesk.vue` (will-post section), `ChargeForm.vue` (Collection costs), `bills.ts`/owner labels for `interest` and `collection_cost` if 2.1 has landed | §19.9's screen done-when |
+| 12 | 4.8 | Sonnet | §18 | `record-offline.ts` (unidentified), `record.post.ts`, assign route and bank record-unidentified route (new), `unidentified.ts`, `payout-clearing.ts` (new), `RecordPaymentSheet.vue` (Not known yet; Assign mode), `Receivables` Payments filter, `admin/bank.vue` row ⋯, payout record (clearing line), `books-check.ts` (rules 16, 17), and **`webhook.post.ts` `stripeFeeOf` + `scripts/restate-stripe-fees.ts` only if 2.2a did not do D-40** | After 4.5a/4.5b and 4.9a (record-offline). §18.5's done-when |
+| 13 | 4.10 | **Opus** | §20 | `bookkeeper-pack.ts` (new), pack routes (new), `bookkeeper-access.ts` (new), `grants.ts` (`bookkeeper`, preset), `financial-reports.ts` (`readsBooks`/`writes` for the grant), nav registry (`manage/bookkeeping`, Reports tab entry), `manage/bookkeeping.vue` (new), `Payment/BookkeeperPack.vue` (new), fund record (class name row), `funds/[id].patch.ts`, `books-check.ts` (rule 19) | After 4.5, 4.7, 4.8 and 4.9a (the pack reads payouts, units, unidentified rows and interest lines). §20.6's done-when |
+| 14 | 4.6 | Opus | all | Review of every Phase 4 path | Browser walk as admin, Treasurer seat, a board member, manager with and without `billing`, at 375 and 1280, light and dark; plan §9 tap counts recorded (split dues: one sheet, 5 steps, preview before save; a cheque seen at the bank: 2 taps; who has not paid: 0 taps); findings fixed or listed in the plan |
 
 Order notes: 4.3 runs during the apply stop (plan §7 rule 2: keep running what
-does not depend on it). 4.4a waits for Phase 2's 2.2a and 4.3 waits for 2.4's
+does not depend on it). **4.11 is the first package once the apply is done**
+(plan §13: Phase 4 runs before Phase 3 so a community can start on
+January 1); if 4.3 is still running then, 4.11 waits for it, because both
+touch `summary.ts`, `books-check.ts` and the Money hub page. 4.11 takes
+`isCreditMemo` and its three exclusions (summary, fund balances, ledger
+income) from 4.4a, which then only adds the `credit` approval and rule 11;
+4.11's `opening-post.ts` is the first thing an approval executes, and 4.4a's
+`approval-execute.ts` calls it for kind `opening` rather than rewriting it. 4.4a waits for Phase 2's 2.2a and 4.3 waits for 2.4's
 renderer (D-26); plan §6 already runs Phase 2 first. 4.5a and 4.4a both touch
 `webhook.post.ts` and `books-check.ts`: never at the same time.
 
@@ -1046,7 +1153,10 @@ seller's charge stays, Ask to Move), an unnamed cheque recorded then
 assigned, a payout that clears, the Florida condominium preset with
 interest on and a partial payment, and the pack downloaded as a seeded
 `bookkeeper` user who then gets 403 on Record Payment. 1.11's seed gains that
-bookkeeper.
+bookkeeper. 4.0c adds to the walk: the test community opened on a start date
+with two statements and a line under review, one fund adjustment and one
+brought-forward balance approved by two board seats, and the line's row
+leaving the Money hub when it reaches zero.
 
 ---
 
@@ -1106,6 +1216,44 @@ bookkeeper.
 13. **The unit on payments (2.7, balance as posted).** 2.0b's 2.7 reads
     balances by household; 4.7 adds `unit` to payments without changing a
     household's balance. A two-home owner's balance stays one figure.
+14. **Balance lines and a start date (2.7, 4.11).** 2.7's `ownerBalance`
+    reads `buildStatement` over all time. With a start date nothing changes
+    in its sums: owners start at zero, and open charges before the start are
+    refused (D-75), so "all time" and "since the start" give the same posted
+    line. A `balance_forward` charge is an ordinary posted charge there (its
+    due day is the day it posts, so it is never "not yet due"), and an old
+    credit brought forward is held credit, so it lands in "Received, not yet
+    applied". The line under review is never an owner figure and never
+    enters the balance lines. `accruedInterestCents` (§5.7.2) counts a
+    brought-forward assessments part from the day after it posts.
+15. **Statements and My account (2.4).** `my-account`'s `years` start at the
+    start year; a period statement from before the start is read from it
+    with "Your account in HOA Connect starts Jan 1, 2027." (D-77); no
+    year-end PDF for a year before the start year. A `balance_forward` line
+    reads "Balance brought forward · <reason>"; the fees part reads "Balance
+    brought forward, fees and interest · <reason>".
+16. **Charge kind for the pay sheet (2.1, 2.0b).** `chargeKindOf` maps
+    `balance_forward` to the assessment rank, and its fees part (marked by
+    `metadata.part = "fees"`) to the fee rank, so "what this covers" and the
+    record sheet apply a payment in the community's order. The owner label is
+    "Balance brought forward"; dues-only autopay leaves both parts out.
+17. **Phase 5's 5.2, opening balances per home.** 4.11 owns the type
+    (`balance_forward`, `source: opening`), the two-part rule, the no-late-fee
+    and interest-from-posting rule (D-76), the credit-memo path for an old
+    credit, the labels, and `broughtForwardCharges` (pure). **5.2 keeps** the
+    bulk path for a community switching from another system: the import
+    column and the paste-in grid, many homes in one go at the start date, a
+    preview that equals what is written, and one approval for the whole
+    batch (5.0 decides whether a batch needs one). 5.2 calls
+    `broughtForwardCharges` per row, so a home brought forward one at a time
+    in 4.11 and a home imported in 5.2 read the same everywhere.
+18. **The bookkeeper's pack (4.10).** Opening adjustments move no money, so
+    they are never in `postings.csv`; the pack for the start month and for
+    any month an adjustment posts carries `opening.csv` (the opening's
+    statement lines, fund openings and the line, and the month's posted
+    adjustments, with class names). A brought-forward charge, once paid,
+    posts as `income` with `charge_type` `balance_forward`, so the
+    accountant can clear the receivable they carried in the old books.
 
 ---
 
@@ -1645,3 +1793,287 @@ November pack's postings hold two `income` rows ($320.00, $80.00) and one
 `bookkeeper` user downloads the pack, posts a financial report, and gets 403
 from Record Payment, Ask to Waive and the bank feed; `check:books` green,
 rule 19 included.
+
+---
+
+## 21. Start date and an opening balance under review (package 4.11, Peter 2026-12-12)
+
+### 21.1 What it is
+
+A community whose past books are being rebuilt by an accountant wants to
+keep its books here from a clean day, without waiting for the past. It picks
+a **start date** (January 1, 2027 for Peter's community), enters each bank
+account's balance from the statement for the day before with the statement
+attached, and says how much of that cash belongs to each fund **as far as the
+board can say today**. What it cannot yet split or explain stays in one line,
+**Opening balance under review**, so the books balance from the first day:
+
+```
+Bank statements, Dec 31, 2026                       $152,400.00
+  Operating checking ••6789   $58,210.00 − $1,410.00 cheques not yet cleared
+  Reserve savings ••4411      $95,600.00
+Opening cash, Jan 1, 2027
+  Operating                                          $40,000.00
+  Reserve savings                                   $100,000.00
+  Opening balance under review                       $12,400.00
+                                                    ───────────
+                                                    $152,400.00
+```
+
+As the accountant confirms a year, the Treasurer asks the board for an
+**opening adjustment** with the accountant's document attached ("2025
+reserve contributions confirmed: $8,000.00 to Reserve savings"); once
+approved it moves money from the line into the fund, dated the start date.
+A confirmed old owner balance is brought forward the same way, onto the
+owner's account, as **Balance brought forward**. Nothing dated after the
+start date is ever rewritten. Owners start at zero for the past.
+
+### 21.2 The opening (D-70, D-71, D-72, D-75)
+
+**Data.** `hoa_organizations.books_start_date` and one `books_openings` row
+(§3.1). The fund side is today's fields: opening the books writes each active
+fund's `opening_balance` (its entered figure, 0 when the board has none) and
+`opening_balance_date` (= the start date) in one step. The rule every reader
+already follows, "rows dated before a fund's opening date are inside its
+opening" (§0, `balances.ts`, `ledger.ts`), so becomes one date for the whole
+community. The line is `books_openings`, never a fund (D-72).
+
+**Bank accounts.** The statement lines are the figure; `bank_accounts`
+balances are not used for it, because they are today's (the last Plaid
+sync), not the day before the start. For a linked account the line is
+labelled from `bank_accounts` (name, ••mask; `bankAccountId` stored) and the
+sheet shows, as a hint under the field, the feed's walk-back figure for that
+day when the feed reaches it (`balanceTrend`): "Your bank feed says
+$58,210.00 on Dec 31." A difference is shown, not refused. An account not
+linked (or a community with no bank feed) is typed by name and last four.
+After the opening, `fundVsBank`'s total row (bank accounts page, at the
+desk) reads bank now − (Σ fund balances + the line), so the line is not
+mistaken for missing money.
+
+**Pure** `core/shared/money/opening.ts`:
+
+```ts
+export interface StatementLine { bankAccountId: string | null; label: string; mask: string | null;
+  endingCents: number; unclearedCents: number; inTransitCents: number }
+export interface OpeningInput { startDate: string; statementLines: StatementLine[];
+  fundLines: Array<{ fundId: string; cents: number }>; fileIds: string[] }
+export function openingPlan(input: OpeningInput, rows: { funds; charges; allocations; expenses; transfers }):
+  { statementTotalCents: number; underReviewCents: number;
+    fundOpenings: Array<{ fundId: string; cents: number; date: string }>;   // every active fund
+    inside: { payments: number; expenses: number; transfers: number };        // rows dated before: inside the opening
+    refusals: Array<{ reason: "not_first_of_month" | "no_statement" | "charges_before_start" | "unknown_fund" | "closed_fund"; ids?: string[] }> };
+export function underReview(opening, adjustments): number;   // cents now: as opened − Σ posted fund + Σ posted statement
+export function availableToMove(opening, adjustments): number; // underReview − Σ waiting fund adjustments that draw on it
+export function fundOpeningNow(fundId, opening, adjustments): number; // entered + Σ posted fund adjustments
+```
+
+Statement total = Σ (ending − uncleared + in transit). The line = total −
+Σ fund lines; it may be negative (the board put more in funds than the bank
+held), and the sheet says so: "The funds add up to $1,200.00 more than the
+bank statements." Open charges due before the start refuse the opening
+(D-75); payments, expenses and transfers dated before it are counted and
+said ("2 payments and 5 expenses dated before Jan 1 are inside the opening
+cash"), since they are in the statement already.
+
+**Routes** (`core/server/api/org/money/opening/`, one batched read each):
+
+| Route | Who | Does |
+|---|---|---|
+| `GET /opening?orgId=` | admin, `money:read` seats, the `bookkeeper` grant | The record: start date, state, statement lines and total, fund lines with names and each fund's opening now, the line now and available, files, adjustments (waiting and posted, with approvers), brought-forward balances, the `inside` counts and the feed hints |
+| `PUT /opening` `{ orgId, startDate, statementLines, fundLines, fileIds, note }` | admin, Treasurer (`money:bill`) | Saves the draft (409 once open). Answers `openingPlan`, so the sheet's figures are the server's |
+| `POST /opening/files` (multipart) | admin, Treasurer | `storeRecordUpload` kind `opening` (Records › Opening balances, mark `record-opening`, PDF or photo, 4 MB) → `{ fileId }`. Also used for an adjustment's document |
+| `POST /opening/open` `{ orgId, clientKey }` | admin, Treasurer | Refusals as 409/422; then, in this order: every active fund's `opening_balance`/`opening_balance_date` (one `updateItems`), the `books_openings` row (`state: open`, totals, `opened_at/by`), and **last** `hoa_organizations.books_start_date`, which is the mark that the books are open. Each write sets a value, so a replay of `clientKey` after a partial failure finishes it. One audit line "Books opened on Jan 1, 2027 at $152,400.00; $12,400.00 under review" |
+| `GET /opening/files/[id]` | as `GET /opening` | The file, only if a `books_openings` or `opening_adjustments` row of the community names it |
+| `GET /opening/file.zip` | as `GET /opening` | The Opening File (D-80) |
+
+Guards, in order: role → `requireAnyModule(payments, funds)` →
+`requireNoAccountingLead` (writes; D-79). Demo communities: read only.
+
+### 21.3 Fund openings are locked once the books are open
+
+`PATCH /api/org/funds/[id]` refuses `opening_balance` and
+`opening_balance_date` once `books_start_date` is set (409 "Change an
+opening through an opening adjustment."), and while QuickBooks leads (D-79;
+today it has no lead check). Other fields are unchanged. `POST
+/api/org/funds` after the start date opens a fund at 0 dated the day it is
+made (a later opening figure, if the accountant finds one, is a `fund`
+adjustment). Assessment funds already open at 0 (`assessments/index.post.ts`).
+The apply removes HOA Admin's direct write on both fields (§3.1).
+
+### 21.4 Opening adjustments (D-73)
+
+From the opening record: **Ask for an Adjustment** (admin, Treasurer). A
+medium sheet:
+
+- **Kind**: "Move to a fund" (default) or "Correct the bank statement".
+- Move: the fund, the amount, direction ("From under review into Reserve
+  savings" / "From Reserve savings back to under review"), the year
+  confirmed (optional), the reason (required), the accountant's document
+  (required). The sheet shows the line before and after.
+- Correct: the statement line, the corrected figure, reason, document; the
+  difference goes to the line.
+- **Ask the Board**.
+
+`POST /api/org/money/opening/adjustments` `{ orgId, clientKey, kind, fundId?,
+amount, year?, reason, documentId }` (owner kind in §21.5). Guards:
+`money:bill` → module → QuickBooks → books open (409 "Open the books
+first.") → `adjustmentRefusal`: into a fund ≤ `availableToMove` (422 "Only
+$12,400.00 is under review."); back to the line ≤ that fund's opening now; a
+closed fund refused; no document 422; a second waiting adjustment on the
+same fund 409. Writes the `opening_adjustments` row and opens a
+`money_approvals` row (`kind: opening`, `opening_adjustment`, `amount`,
+`reason`, `requested_by`) with `openApproval`; approvers told
+(`notifyApprovers`). Replay of `clientKey` answers the first.
+
+The approval reads in the queue as "Move $8,000.00 from the opening under
+review to Reserve savings (2025, confirmed by the accountant)" with the
+document one tap away (`money-approvals.ts` gains `openingSubject` and
+`openingPhrase` in `ledger/entries.ts`). The rule and the deciders are the
+rule's (board seats; the requester never decides).
+
+**Posting** (`core/server/utils/opening-post.ts`, called by `decide.post.ts`
+when an `opening` approval becomes approved and by the daily settle, which
+finds approved ones not yet posted): read the adjustment (only
+`proposed`); mark it `posted` with `posted_at`; then **recompute and set**
+the fund's `opening_balance` = `fundOpeningNow` (a set, not an add, so a
+retry cannot add twice; the settle re-sets it if the second write failed).
+A `statement` adjustment writes only its own row (the line is derived). One
+audit line. Nothing dated on or after the start is read for writing, let
+alone changed. Rejected: the adjustment becomes `rejected`. **Withdraw**
+(the requester or an admin, while waiting) sets `withdrawn` and closes the
+approval as superseded.
+
+A posted adjustment is never edited or deleted; a wrong one is answered by
+another in the other direction. Reports already posted to the board (the
+uploaded PDFs, §0) keep their figures; the computed Reports tab shows each
+fund's opening now, with one line under the funds table "Openings adjusted
+since Jan 1: +$8,000.00 Reserve savings (Mar 4), +$4,400.00 Operating
+(Jun 2)", each opening its adjustment.
+
+### 21.5 Old owner balances: Balance brought forward (D-76)
+
+From the opening record, a member's money tab or the household sheet:
+**Bring Forward a Balance** (admin, Treasurer). Sheet: the household and the
+home (`unit`, required when the member owns one, as 4.7's charges), **Assessments
+owed** and **Late fees, interest and costs owed** (either may be 0; a credit
+is entered as a negative assessments amount with the switch "They paid
+ahead"), the fund (Operating by default; a special assessment's fund when
+the accountant says so), the year, the reason (required, shown to the
+owner), the accountant's document. **Ask the Board**. Same route with `kind:
+owner`, `memberId`, `unitId`, `amount`, `feesAmount`, `fundId`. It does not
+touch the line: an owner's old balance is money owed, not cash.
+
+On approval, `opening-post.ts` writes, before marking the adjustment posted:
+
+- an assessments part > 0: one `payment_requests` row, `request_type:
+  balance_forward`, `source: opening`, `source_id` = the adjustment,
+  `title` "Balance brought forward", `description` = the reason, `amount`,
+  `due_date` = **the day it is posted** (community calendar), `fund`,
+  `member`, `unit`, `dedupe_key: opening:<id>:assessments`,
+  `metadata.part = "assessments"`;
+- a fees part > 0: the same with title "Balance brought forward, fees and
+  interest", `metadata.part = "fees"`, `dedupe_key: opening:<id>:fees`;
+- a credit (assessments < 0): one `payment_transactions` row, `method:
+  credit_memo`, `status: succeeded`, `stripe_payment_intent_id:
+  opening_<id>`, `member`, `unit`, `notes` = the reason, and one `credit`
+  allocation (held in Operating, as `allocate.ts` holds credit), applied by
+  the worker's next run in the apply order. `isCreditMemo` (moved here from
+  4.4a, D-28) keeps it out of collected money, fund income and Reports
+  income: the cash is already in the opening.
+
+`posted_rows` records the ids; the dedupe keys and the unique intent id
+make a retry write nothing new. Charge-posted notices (2.5) go to the owner
+for the charges: "A balance brought forward of $640.00 was added to your
+account: unpaid 2025 assessments, confirmed by the association's
+accountant."
+
+**Fees and interest (ties to 4.9).** The due date is the posting day, so
+nothing can be counted from before it. `lateFeesToApply` skips
+`balance_forward` (it is not an installment, and old fees are already in the
+fees part). With interest on, 4.9a's `interestToPost` treats the
+**assessments part** like an `assessment` (simple, from the day after its
+due date, which is the day after posting) and never the fees part; rule 18
+gains "no interest on a `balance_forward` fees part, none before its due
+date". Before 4.9a lands, no interest exists, so nothing more is needed in
+4.11 beyond the late-fee skip. Dues-only autopay never pays either part;
+"everything" does. `chargeKindOf` ranks the assessments part with
+assessments and the fees part with fees, so `interest_first` applies a
+payment to the fees part before the assessments part.
+
+**What stays in 5.2** (§16 item 17): bringing many homes forward at once from
+an import when a community switches systems. 4.11 is one home at a time, for
+balances an accountant confirms after the start.
+
+### 21.6 Where the line shows, and the books check
+
+| Where | What |
+|---|---|
+| Money hub (`admin/payments`) | While the line is not zero: a warning row (`AppStatusDot` warning) "Opening balance under review $4,400.00 · since Jan 1" under the facts line on a phone and beside the stat band at the desk; tap → the opening record. `summary` answers `opening: { startDate, underReviewCents, adjustedSince }` |
+| Payments › Reports (`FinancialsReport.vue`) and `GET /api/org/funds/report` | The per-fund table gains a last row **Opening balance under review** (opening column = the line; no activity), and the all-funds total adds it, so the total opening equals the bank statements. The CSV's first rows are each fund's opening and the line. The "Openings adjusted since" line (§21.4) |
+| Statements to the board | The computed reports above are what the board reads and exports; the uploaded board reports (Financial reports) are the board's own PDFs and change nothing here. The bookkeeper's pack carries `opening.csv` (§16 item 18) |
+| Bank accounts page | `fundVsBank`'s total row subtracts the line (§21.2) |
+| Owners' fund view (`/[slug]/payments`, `GET /api/org/funds` owner view) | One sentence under the fund list while the line is not zero (D-78); the line is never an owner's figure |
+| Opening record | Everything: statements, fund openings now, the line, every adjustment |
+
+**Books check (rule 20, §11).** `booksReadSpecs` gains `org.books_start_date`,
+the `books_openings` row, posted and waiting `opening_adjustments`, and
+`opening` approvals. The rule proves, to the cent, that **opening cash by
+fund plus the line equals the bank statements** (corrected by any posted
+statement adjustment), that each fund's opening is its entered figure plus
+its posted adjustments (so a direct edit is caught), that every posted
+adjustment was approved and has its document, and that no open charge is due
+before the start except a brought-forward balance. Rule 4 holds unchanged
+with the line out of the funds, because both of its readings read the same
+`opening_balance` (§11 note). With no start date the rule reports "not
+used" and passes.
+
+### 21.7 How things read before the start date, and while the line is not zero
+
+- **Reports** (Payments › Reports, funds report, CSV): a period that ends
+  before the start shows only "Your books in HOA Connect start Jan 1,
+  2027." (no figures); a period that spans it starts on it, its opening the
+  funds' openings now plus the line. The year picker starts at the start's
+  fiscal year. While the line is not zero, every report shows its row and
+  the total includes it; when it reaches zero the row goes and the opening
+  record says "Every opening dollar is in a fund."
+- **Owner statement and My account** (2.4): `years` start at the start year;
+  a period from before the start is read from it, with the line "Your account
+  in HOA Connect starts Jan 1, 2027."; no year-end statement for an earlier
+  year; the foot's "Opening balance Jan 1 $0.00" stays (owners start at
+  zero). A brought-forward line reads "Balance brought forward · Unpaid 2025
+  assessments" on the day it posted.
+- **Owner balance lines** (2.7): unchanged sums (§16 item 14). A
+  brought-forward balance is part of "Posted balance" from the day it posts;
+  an old credit is in "Received, not yet applied". The line under review
+  never appears to an owner as their money.
+- **Collections desk** (4.3): a brought-forward balance ages from its due
+  date (the posting day), so a 2025 debt starts current, not in "60+
+  days": aging measures time since the association asked, and the
+  statement names the year.
+- **Bank feed**: rows dated before the start show "Before your start date",
+  are left out of the unmatched count and Ready to Record, and can still be
+  matched to an expense or deposit dated before the start (the cheques not
+  yet cleared clear in January this way).
+
+### 21.8 Tests
+
+See §14 (4.11 row) and rule 20.
+
+### 21.9 Done when (plan)
+
+On the test community, with fixtures shaped like the example in §21.1: the
+opening saved and opened with two statement lines (one with cheques not yet
+cleared) and a statement file; **opening cash by fund plus the line equals
+the statements' total**; a $8,000.00 adjustment to Reserve savings asked by
+the Treasurer seat and approved by two board seats moves money from the line
+to the fund (the fund's opening $108,000.00, the line $4,400.00), every row
+dated on or after the start reads byte-for-byte the same before and after,
+and `check:books` stays green with rule 20 included; a brought-forward
+balance of $640.00 plus $75.00 in fees, posted on March 4, shows on the
+owner's My account and statement, ages from March 4, and **earns no late
+fee** after a worker run past grace (and, with 4.9a's interest on, earns
+interest on $640.00 only from March 5); a direct edit of a fund's opening is
+refused by the route and named by rule 20 when seeded; the line's row leaves
+the Money hub when a second adjustment brings it to zero. Walked at 375 and
+1280 as admin, the Treasurer seat, a board member and a seeded `bookkeeper`
+(reads, downloads the Opening File, 403 on Ask for an Adjustment).

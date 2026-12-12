@@ -1,54 +1,119 @@
 <script setup lang="ts">
 /**
- * HomePaySheet — pay one charge from the home without leaving it
- * (docs/plan-unified-experience.md §5, owner "Pay sheet"). The same
- * `PaymentMethods` the payments page opens in its dialog, in a bottom sheet.
- * Stripe confirms by webhook, so `paid` asks the home to read again shortly.
+ * HomePaySheet — the one pay sheet, opened by the home, Payments and a charge's
+ * page (docs/spec-payments-owner.md §2.4). It reads the caller's bills and
+ * shows `PaymentMethods`, or why nothing can be paid. A representative pays one
+ * owner at a time ("Paying for", §2.5). Stripe confirms by webhook, so `paid`
+ * asks the caller to read again shortly.
  */
-import type { PaymentRequest } from "#core/types/directus";
-import { ON_ITS_WAY_LABEL } from "#core/shared/billing/pending-payments";
+import { allBills, localDay, payerBooks, tickedOwesCents, type MyChargesResponse } from "#core/shared/billing/bills";
+import type { MyMethod } from "#core/shared/billing/saved-methods";
+import type { PayFoot } from "../Payment/Methods.vue";
 
-const props = defineProps<{ chargeId: string | null }>();
+const props = defineProps<{
+  open: boolean;
+  /** Tick only the bill holding this charge; null = every bill that is due. */
+  focusChargeId?: string | null;
+  /** Representatives: whose bills; "self" by default. */
+  payerKey?: string;
+}>();
 const emit = defineEmits<{ close: []; paid: [] }>();
 
 const { user } = useDirectusAuth();
 // The community in view (useSelectedOrg keeps it in this state).
 const orgId = useState<string | null>("selectedOrgId");
-type OwnCharge = PaymentRequest & { credit_covers?: number | null; payable?: boolean; on_its_way?: boolean };
-const charge = ref<OwnCharge | null>(null);
+const data = ref<MyChargesResponse | null>(null);
 const failed = ref(false);
-/** The demo community takes no payments; the sheet says so rather than asking Stripe. */
-const demo = ref(false);
+/** The caller's saved methods: offered first in "Pay with". */
+const saved = ref<MyMethod[]>([]);
+const payer = ref("self");
+const sheetId = ref("");
+const today = ref(localDay());
+const foot = ref<PayFoot | null>(null);
+const paid = ref(false);
+/** Nothing to pay, but dues to pay ahead (spec §2.9.3): the sheet offers only that. */
+const aheadOnly = ref(false);
 
-// The caller's own charges come from GET /api/org/money/my-charges, which also
-// says how much of each the member's held credit will pay (credit_covers):
-// the Pay amount nets it, so credit is never paid for twice.
 watch(
-  () => props.chargeId,
-  async (id) => {
-    charge.value = null;
+  () => props.open,
+  async (open) => {
+    data.value = null;
     failed.value = false;
-    demo.value = false;
-    if (!id) return;
+    foot.value = null;
+    paid.value = false;
+    aheadOnly.value = false;
+    if (!open) return;
+    const sheet = crypto.randomUUID();
+    sheetId.value = sheet;
+    today.value = localDay();
     try {
       if (!orgId.value) throw new Error("No community selected");
-      const res = await $fetch<{ charges: OwnCharge[]; demo?: boolean }>("/api/org/money/my-charges", { query: { orgId: orgId.value } });
-      demo.value = res.demo === true;
-      const found = (res.charges ?? []).find((c) => String(c.id) === String(id)) ?? null;
-      if (!found) throw new Error("Not found");
-      charge.value = found;
+      const [res, mine] = await Promise.all([
+        $fetch<MyChargesResponse>("/api/org/money/my-charges", { query: { orgId: orgId.value } }),
+        // Without them the sheet still pays by a new bank or card.
+        $fetch<{ methods: MyMethod[] }>("/api/org/money/my-methods", { query: { orgId: orgId.value } }).catch(() => ({ methods: [] as MyMethod[] })),
+      ]);
+      // A sheet closed and opened again while reading: the later read wins.
+      if (sheetId.value !== sheet) return;
+      const books = payerBooks(res, today.value);
+      const focused = props.focusChargeId ? books.find((b) => billKeyOf(b.book, props.focusChargeId!)) : undefined;
+      const wanted = focused?.payerKey ?? props.payerKey ?? "self";
+      // With nothing of their own, a representative starts on the owner who has.
+      payer.value = books.find((b) => b.payerKey === wanted && allBills(b.book).length)?.payerKey ?? books.find((b) => allBills(b.book).length)?.payerKey ?? "self";
+      saved.value = mine.methods ?? [];
+      // All caught up: ask whether there are dues to pay ahead (the caller's own only).
+      const own = books.find((b) => b.payerKey === "self");
+      if (!res.quickbooks_leads && !res.demo && payer.value === "self" && own && !allBills(own.book).length) {
+        const offer = await $fetch<{ payAhead?: { offered?: number[] } }>("/api/org/money/quote", {
+          method: "POST",
+          body: { organizationId: orgId.value, chargeIds: [], aheadOffer: true, options: [{ method: "us_bank_account" }] },
+        }).catch(() => null);
+        if (sheetId.value !== sheet) return;
+        aheadOnly.value = (offer?.payAhead?.offered?.length ?? 0) > 0;
+      }
+      data.value = res;
     } catch {
-      failed.value = true;
+      if (sheetId.value === sheet) failed.value = true;
     }
   },
   { immediate: true },
 );
 
-// Directus returns decimals as strings ("250.00"); PaymentMethods takes a number.
-const remaining = computed(() => Number(charge.value?.amount_remaining ?? charge.value?.amount ?? 0));
-const covered = computed(() => Math.min(remaining.value, Number(charge.value?.credit_covers ?? 0)));
-const amount = computed(() => Math.max(0, Math.round((remaining.value - covered.value) * 100) / 100));
-const money = (v: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(v || 0);
+function billKeyOf(book: ReturnType<typeof payerBooks>[number]["book"], chargeId: string): string | null {
+  return allBills(book).find((b) => b.lines.some((l) => l.chargeId === String(chargeId)))?.key ?? null;
+}
+
+const books = computed(() => (data.value ? payerBooks(data.value, today.value) : []));
+const current = computed(() => books.value.find((b) => b.payerKey === payer.value) ?? books.value[0]);
+const book = computed(() => current.value?.book ?? null);
+const payers = computed(() => books.value.filter((b) => allBills(b.book).length));
+const bills = computed(() => (book.value ? allBills(book.value) : []));
+const payableBills = computed(() => bills.value.filter((b) => b.chargeIds.length && b.state !== "covered"));
+const focusKey = computed(() => (book.value && props.focusChargeId ? billKeyOf(book.value, props.focusChargeId) : null));
+// The focused bill ticked only if it can be paid; otherwise the usual ticks.
+const focusBillKey = computed(() => (payableBills.value.some((b) => b.key === focusKey.value) ? focusKey.value : null));
+
+const money = (cents: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format((cents || 0) / 100);
+const dueCents = computed(() => (book.value ? tickedOwesCents(book.value, book.value.defaultTicked) : 0));
+const covered = computed(() => bills.value.length > 0 && bills.value.every((b) => b.state === "covered"));
+const description = computed(() => {
+  if (!book.value) return undefined;
+  if (covered.value) return "Covered by your credit";
+  const n = book.value.defaultTicked.length;
+  return n && dueCents.value > 0 ? `${n} ${n === 1 ? "bill" : "bills"} · ${money(dueCents.value)} due` : undefined;
+});
+
+function choosePayer(key: string) {
+  if (key === payer.value) return;
+  payer.value = key;
+  foot.value = null;
+  sheetId.value = crypto.randomUUID();
+}
+function onPaid() {
+  paid.value = true;
+  emit("paid");
+}
+
 // Where Stripe sends the browser back to when a method needs a redirect: an
 // absolute address on this community's own Payments page.
 const route = useRoute();
@@ -61,43 +126,78 @@ const returnUrl = computed(() => {
 </script>
 
 <template>
-  <AppBottomSheet
-    :open="!!chargeId"
-    :title="charge?.title ?? 'Pay'"
-    :description="charge ? (covered > 0 ? `${money(amount)} due after ${money(covered)} credit` : `${money(amount)} due`) : undefined"
-    @update:open="(v: boolean) => !v && emit('close')"
-  >
+  <!-- No record behind the sheet: ticking and typing lose nothing worth asking about. -->
+  <AppBottomSheet :open="open" title="Pay" :description="description" :confirm-discard="false" @update:open="(v: boolean) => !v && emit('close')">
     <div data-testid="home-pay-sheet">
       <PaymentTestModeBand :org-id="orgId" class="mb-3" />
-      <p v-if="failed" class="text-sm t-text-muted">That charge could not be loaded. Try the Payments page.</p>
-      <div v-else-if="!charge" class="flex justify-center py-8"><div class="spinner-ios" /></div>
-      <!-- QuickBooks leads, or the charge is a QuickBooks copy: nothing is paid online (spec-quickbooks.md Decided 3, 12). -->
-      <p v-else-if="charge.payable === false" class="text-sm t-text-muted" data-testid="pay-sheet-not-online">
+
+      <div v-if="failed" class="space-y-3" data-testid="pay-sheet-failed">
+        <p class="text-sm t-text-muted">Your bills could not be loaded. Close and try again.</p>
+        <AppButton type="button" variant="outline" class="w-full" @click="emit('close')">Close</AppButton>
+      </div>
+      <div v-else-if="!data || !book" class="space-y-2" aria-busy="true">
+        <div v-for="i in 3" :key="i" class="river-skeleton h-12 w-full rounded-lg" />
+      </div>
+      <AppEmptyState v-else-if="!bills.length && !aheadOnly" icon="lucide:circle-check" title="You're all caught up">
+        <template #actions><AppButton type="button" @click="emit('close')">Done</AppButton></template>
+      </AppEmptyState>
+      <!-- QuickBooks leads: nothing is paid online (spec-quickbooks.md Decided 3, 12). -->
+      <p v-else-if="data.quickbooks_leads || (bills.length > 0 && bills.every((b) => b.state === 'not_online'))" class="text-sm t-text-muted" data-testid="pay-sheet-not-online">
         Your community takes payments through QuickBooks. Pay as your QuickBooks invoice says; your balance here updates after it syncs.
       </p>
-      <!-- A bank payment on this charge is still clearing (spec-payments-exact §3): no second payment. -->
-      <p v-else-if="charge.on_its_way" class="text-sm t-text-muted" data-testid="pay-sheet-on-its-way">
-        {{ ON_ITS_WAY_LABEL }}: your bank payment is clearing. It usually takes a few business days.
+      <p v-else-if="covered && !paid" class="text-sm t-text-muted" data-testid="pay-sheet-credit-covers">
+        Your credit covers what you owe. It is applied at the next billing run; nothing to pay.
       </p>
-      <p v-else-if="amount <= 0" class="text-sm t-text-muted" data-testid="pay-sheet-credit-covers">
-        Your credit of {{ money(covered) }} covers this charge. It is applied at the next billing run; nothing to pay.
+      <p v-else-if="!payableBills.length && !paid && !aheadOnly" class="text-sm t-text-muted" data-testid="pay-sheet-on-its-way">
+        On its way: your bank payment is clearing. It usually takes a few business days.
       </p>
-      <p v-else-if="demo" class="text-sm t-text-secondary" data-testid="pay-sheet-demo">
-        Payments are disabled in the demo. In your community, this is where you pay {{ money(amount) }} by bank account or card.
+      <p v-else-if="data.demo" class="text-sm t-text-secondary" data-testid="pay-sheet-demo">
+        Payments are disabled in the demo. In your community, this is where you pay {{ money(dueCents) }} by bank account or card.
       </p>
-      <PaymentMethods
-        v-else
-        :key="charge.id"
-        :email="user?.email || ''"
-        :organization-id="String(charge.organization || orgId)"
-        :charge-ids="[String(charge.id)]"
-        :member-id="charge.member ? String(charge.member) : null"
-        :description="charge.title"
-        :heading="false"
-        :return-url="returnUrl"
-        @success="emit('paid')"
-        @done="emit('close')"
-      />
+      <template v-else>
+        <div v-if="payers.length > 1 && !paid" class="mb-4 space-y-2" data-testid="pay-payer">
+          <p id="pay-payer" class="type-micro t-text-muted px-1">Paying for</p>
+          <AppGroupedList role="radiogroup" aria-labelledby="pay-payer">
+            <!-- allow-raw-button: a whole payer row as one 44px radio -->
+            <button
+              v-for="p in payers"
+              :key="p.payerKey"
+              type="button"
+              role="radio"
+              :aria-checked="payer === p.payerKey"
+              class="flex min-h-11 w-full items-center gap-3 px-4 py-3 text-left"
+              @click="choosePayer(p.payerKey)"
+            >
+              <Icon :name="payer === p.payerKey ? 'lucide:circle-dot' : 'lucide:circle'" class="h-5 w-5 shrink-0" :class="payer === p.payerKey ? 't-text-accent' : 't-text-muted'" />
+              <span class="type-card">{{ p.name ?? "You" }}</span>
+            </button>
+          </AppGroupedList>
+        </div>
+        <PaymentMethods
+          :key="`${sheetId}-${payer}`"
+          :email="user?.email || ''"
+          :organization-id="String(orgId)"
+          :member-id="payer === 'self' ? null : payer"
+          :return-url="returnUrl"
+          :book="book"
+          :order="data.apply_order ?? 'due_date_then_type'"
+          :focus-bill-key="focusBillKey"
+          :today="today"
+          :sheet-id="sheetId"
+          :saved="saved"
+          @foot="(f: PayFoot | null) => (foot = f)"
+          @success="onPaid"
+          @done="emit('close')"
+          @leave="emit('close')"
+        />
+      </template>
     </div>
+
+    <template v-if="open && !failed && !paid && (!data || foot)" #footer>
+      <AppButton type="submit" form="payment-form" class="h-11 w-full" :disabled="!foot || foot.disabled" data-testid="pay-button">
+        <Icon name="heroicons:lock-closed" class="mr-2 h-4 w-4" />
+        {{ foot?.label ?? "Pay" }}
+      </AppButton>
+    </template>
   </AppBottomSheet>
 </template>

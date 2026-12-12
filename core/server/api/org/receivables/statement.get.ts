@@ -8,7 +8,7 @@
  * household is a 403; a unit shows just their own charges on it.
  *
  * One Directus request (readItemsBatch): the shared specs, the charges (not
- * canceled or draft), every allocation row for the subject with the payment's
+ * draft), the approved waivers, every allocation row for the subject with the payment's
  * method and reference, and for a unit its number. Who the caller is decides
  * which of those rows are kept; nothing is returned until it is known.
  * `from` defaults to January 1 of this year, `to` to today. The payment's
@@ -18,9 +18,16 @@
  * Each charge carries its `amount_paid`: a charge paid before payments were
  * split into allocation rows shows that payment as its own line, so the
  * statement's closing matches aging for the same household and day, apart
- * from what the Statements tab says (charges not due yet, held credit).
+ * from held credit.
+ *
+ * An owner's statement of their own account for a period ending today or later
+ * also carries `balance`, the three balance lines (spec-payments-owner §5A.4).
  */
+import { waiversOf } from "#core/shared/money/my-account";
 import { buildStatement, type AllocRow, type StatementCharge, type StatementFee } from "#core/shared/receivables/statement";
+import { ownerBalanceFromRows, type LeadLink } from "#core/shared/money/owner-balance";
+import type { PendingTx } from "#core/shared/money/my-account";
+import { readBatchWithLead } from "#core/server/utils/quickbooks";
 import { receivablesFieldsOn } from "#core/server/utils/allocations";
 import { isStripeLiveMode } from "#core/server/utils/stripe";
 import { modeOfOrg } from "#core/shared/billing/stripe-mode";
@@ -54,19 +61,22 @@ export default defineEventHandler(async (event) => {
       ? { member: { _eq: memberParam } }
       : { member: { user: { _eq: userId } } };
 
-  const read = await readItemsBatch<string>({
+  // The balance lines are the caller's household only; asked for with the rest so it costs no second read.
+  const wantsBalance = !unitId && to >= today;
+  const batch = await readBatchWithLead<string>(readItemsBatch, {
     ...receivablesSpecs(orgId),
     charges: {
       collection: "payment_requests",
-      fields: CHARGE_FIELDS,
-      filter: { ...org, status: { _nin: ["canceled", "draft"] }, ...subject },
+      // Canceled ones too: a full waiver cancels its charge, and the statement shows both.
+      fields: [...CHARGE_FIELDS, "source_id"],
+      filter: { ...org, status: { _nin: ["draft"] }, ...subject },
       sort: ["due_date", "date_created"],
       limit: -1,
     },
     allocations: {
       collection: "payment_allocations",
       fields: [
-        "id", "kind", "payment_request", "fund", "member", "amount", "date", "transaction.id",
+        "id", "kind", "payment_request", "fund", "member", "amount", "date", "refund_ref", "transaction.id",
         ...(receivablesFieldsOn() ? ["transaction.method", "transaction.reference"] : []),
         // The owner's processing fee.
         "transaction.convenience_fee",
@@ -75,10 +85,28 @@ export default defineEventHandler(async (event) => {
       sort: ["date"],
       limit: -1,
     },
+    // An approved waiver shows as its own line (spec-payments-owner §5.1, D-15).
+    waivers: {
+      collection: "money_approvals",
+      fields: ["charge", "kind", "state", "amount", "decided_at"],
+      filter: { ...org, kind: { _eq: "waive" }, state: { _eq: "approved" }, charge: subject },
+      limit: -1,
+    },
     ...(unitId ? { unit: { collection: "hoa_units", fields: ["id", "unit_number"], filter: { id: { _eq: unitId }, ...org }, limit: 1 } } : {}),
     // A test community's statement says so (spec-payments-exact §7); in this same request.
     paymentsMode: { collection: "hoa_organizations", fields: ["payments_test_mode"], filter: { id: { _eq: orgId } }, limit: 1 },
-  });
+    ...(wantsBalance
+      ? {
+          pending: {
+            collection: "payment_transactions",
+            fields: ["id", "status", "member", "amount", "convenience_fee", "date_created", "pending_since", "payment_request", "metadata"],
+            filter: { ...org, status: { _eq: "pending" }, ...(memberParam ? { member: { _eq: memberParam } } : { member: { user: { _eq: userId } } }) },
+            limit: 200,
+          },
+        }
+      : {}),
+  }, orgId, ["cdc_since", "status"]);
+  const read = batch.read as Record<string, any[]>;
   const { ownMemberId } = await receivablesViewer(event, orgId, read, { owner: true });
 
   if (ownMemberId && memberParam && memberParam !== ownMemberId) {
@@ -103,6 +131,9 @@ export default defineEventHandler(async (event) => {
       unitId: idOf(c.unit),
       amountPaid: c.amount_paid,
       paidAt: c.paid_at ?? null,
+      requestType: c.request_type ?? null,
+      source: c.source ?? null,
+      sourceId: c.source_id ?? null,
     }));
   const allocations: AllocRow[] = (read.allocations as any[])
     .filter((a) => mine(a.member))
@@ -115,6 +146,7 @@ export default defineEventHandler(async (event) => {
       transactionId: idOf(a.transaction),
       method: a.transaction?.method ?? null,
       reference: a.transaction?.reference ?? null,
+      refundRef: a.refund_ref ?? null,
     }));
 
   // One fee line per payment, on the day of its first payment row.
@@ -141,7 +173,22 @@ export default defineEventHandler(async (event) => {
     subjectOut = { kind: "member", id, name: memberName(m) };
   }
 
-  const statement = buildStatement({ charges, allocations, fees, from, to, operatingFundId: funds.operatingId });
+  const balance =
+    wantsBalance && ownMemberId
+      ? ownerBalanceFromRows(
+          {
+            charges,
+            allocations,
+            pending: ((read.pending ?? []) as Array<PendingTx & { member?: unknown }>).filter((t) => mine(t.member)),
+            quickbooks: batch.lead ? ((batch.link ?? {}) as LeadLink) : null,
+            operatingFundId: funds.operatingId,
+          },
+          { today, now: new Date().toISOString() },
+        )
+      : null;
+
+  const waivers = waiversOf((read.waivers ?? []) as any[], charges);
+  const statement = buildStatement({ charges, allocations, fees, waivers, from, to, operatingFundId: funds.operatingId });
   return {
     subject: subjectOut,
     from,
@@ -149,6 +196,7 @@ export default defineEventHandler(async (event) => {
     operatingFundId: funds.operatingId,
     fundNames: Object.fromEntries(funds.names),
     statement,
+    ...(balance ? { balance } : {}),
     // Stripe test mode: no real money moved through this community's payments.
     testMode: modeOfOrg(((read as any).paymentsMode ?? [])[0], isStripeLiveMode()) === "test",
   };

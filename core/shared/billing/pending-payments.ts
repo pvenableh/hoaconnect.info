@@ -8,6 +8,7 @@
  * rows, `my-charges` and the billing worker read them.
  */
 import { parseChargeIds } from "./charge-detail";
+import { aheadKeysOnTheirWay, chargeMatchKey } from "./pay-ahead";
 
 export interface PendingTxLike {
   status?: string | null;
@@ -27,12 +28,30 @@ export function chargeIdsOfTransaction(tx: PendingTxLike): string[] {
   return one ? [one] : [];
 }
 
-/** Every charge with a `pending` payment on it. Rows of any other status are ignored. */
-export function chargesOnTheirWay(transactions: Iterable<PendingTxLike>): Set<string> {
+/**
+ * Every charge with a `pending` payment on it. Rows of any other status are
+ * ignored. With `charges`, a schedule charge posted for a month that a
+ * pending pay-ahead payment is paying (spec-payments-owner §2.9.6) counts too:
+ * it is matched by schedule, unit, period and member.
+ */
+export function chargesOnTheirWay(
+  transactions: Iterable<PendingTxLike & { member?: unknown }>,
+  charges?: Iterable<{ id: string; source?: string | null; source_id?: string | null; unit?: unknown; period_start?: string | null; member?: unknown }>,
+): Set<string> {
   const out = new Set<string>();
-  for (const tx of transactions) {
+  const txs = [...transactions];
+  for (const tx of txs) {
     if (tx.status !== "pending") continue;
     for (const id of chargeIdsOfTransaction(tx)) out.add(id);
+  }
+  if (charges) {
+    const ahead = aheadKeysOnTheirWay(txs);
+    if (ahead.size) {
+      for (const c of charges) {
+        const key = chargeMatchKey(c);
+        if (key && ahead.has(key)) out.add(String(c.id));
+      }
+    }
   }
   return out;
 }

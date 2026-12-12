@@ -54,7 +54,9 @@ import webpush from "web-push";
 // Reused app modules — imported by RELATIVE path (the `#core` alias is Nuxt-only).
 import {
   chargesDueForPeriod,
-  chargeKey,
+  existingScheduleKeys,
+  scheduleLinks,
+  type ScheduleChargeRow,
   lateFeesToApply,
   planAutopay,
   type AutopayHistory,
@@ -67,19 +69,20 @@ import {
   type ChargeDraft,
   type LateFeeDraft,
 } from "../core/shared/billing/engine";
+import { attemptsFromIntents, autopayQuote, noticesFromCharges } from "../core/shared/billing/autopay";
 import { feeSettingsOf } from "../core/shared/billing/fee-settings";
 import { LATE_FEE_DEFAULTS, lateFeePolicyOf } from "../core/shared/billing/late-fee-defaults";
-import { QuoteError, quote, type CardFunding, type Quote } from "../core/shared/billing/quote";
+import type { CardFunding, Quote } from "../core/shared/billing/quote";
 import { orgsToBill } from "../core/shared/finance/levels";
 import { modeOfOrg, secretKeyEnvFor, type StripeMode } from "../core/shared/billing/stripe-mode";
 import { lateFeeFundFor, scheduleFundFor } from "../core/shared/billing/schedule-fund";
+import { duesDedupeKey } from "../core/shared/billing/pay-ahead";
 import { chargesOnTheirWay, PENDING_TX_FIELDS } from "../core/shared/billing/pending-payments";
 import {
-  DEFAULT_APPLY_ORDER,
+  asApplyOrder,
   chargeUpdates,
   heldCreditByTransaction,
   planCreditApplications,
-  type ApplyOrder,
 } from "../core/shared/funds/allocate";
 import { fromCents } from "../core/shared/money/charge-corrections";
 import { creditAppliedDedupeKey, fundsDedupeKeysOn, isRecordNotUnique } from "../core/shared/funds/dedupe";
@@ -268,29 +271,16 @@ interface RunCounts {
 // ── 1. Generate ─────────────────────────────────────────────────────────────
 
 /**
- * Links for a schedule: the org's hoa_member_units rows, narrowed by the
- * schedule's audience ({ all: true } or { units: [ids] }) and, for a legacy
- * per-member schedule, by its `member`.
+ * Links for a schedule (engine.ts `scheduleLinks`: audience and legacy member).
  *
  * `unit_rate` for per_unit_rate schedules: hoa_units carries no rate field
  * yet, so every unit rates 1 (the schedule amount, per unit). Adding a unit
  * field is a schema change; the worker will read it from here once it exists.
  */
-function linksFor(schedule: any, links: BillableLink[]): BillableLink[] {
-  const audience = schedule.audience && typeof schedule.audience === "object" ? schedule.audience : null;
-  const units: string[] | null = Array.isArray(audience?.units) ? audience.units.map(String) : null;
-  const member = id(schedule.member);
-  return links.filter((l) => (!units || units.includes(l.unit)) && (!member || l.member === member));
-}
+const linksFor = (schedule: any, links: BillableLink[]): BillableLink[] => scheduleLinks(schedule, links);
 
 function existingKeysFor(charges: ChargeRow[], schedulesById: Map<string, any>): Set<string> {
-  const keys = new Set<string>();
-  for (const c of charges) {
-    if (c.source !== "schedule" || !c.source_id || !c.unit || !c.period_start) continue;
-    const split = schedulesById.get(c.source_id)?.amount_source === "ownership_pct";
-    keys.add(chargeKey(c.source_id, id(c.unit)!, c.period_start.slice(0, 7), split ? c.member : null));
-  }
-  return keys;
+  return existingScheduleKeys(charges as ScheduleChargeRow[], (sid) => schedulesById.get(sid)?.amount_source === "ownership_pct");
 }
 
 async function generate(org: OrgRow, schedules: any[], funds: any[], links: BillableLink[], charges: ChargeRow[], counts: RunCounts): Promise<ChargeRow[]> {
@@ -311,6 +301,7 @@ async function generate(org: OrgRow, schedules: any[], funds: any[], links: Bill
     if (!drafts.length) continue;
 
     let newest = s.last_generated_period ?? "";
+    let made = 0;
     for (const d of drafts) {
       const row = {
         status: "active",
@@ -329,10 +320,22 @@ async function generate(org: OrgRow, schedules: any[], funds: any[], links: Bill
         source: d.source,
         source_id: d.source_id,
         fund: target.fund,
+        // The worker's key, as pay ahead writes it (spec-payments-owner §2.9.1):
+        // a pay-ahead booking and this run racing on one month make one charge.
+        ...(fundsDedupeKeysOn() ? { dedupe_key: duesDedupeKey(d.key) } : {}),
       };
-      const created = await insert("payment_requests", row);
+      let created: { id: string } | null;
+      try {
+        created = await insert("payment_requests", row);
+      } catch (e) {
+        if (!isRecordNotUnique(e)) throw e;
+        existingKeys.add(d.key);
+        console.log(`   ${d.title} · unit ${d.unit} was made a moment ago (a pay-ahead payment) — skipped`);
+        continue;
+      }
       inserted.push({ ...(row as any), id: created?.id ?? `dry:${d.key}` });
       existingKeys.add(d.key);
+      made++;
       counts.charges++;
       counts.chargesAmount += d.amount;
       if (d.period > newest) newest = d.period;
@@ -341,7 +344,7 @@ async function generate(org: OrgRow, schedules: any[], funds: any[], links: Bill
 
     await patch("payment_schedules", s.id, {
       last_generated_period: newest,
-      total_payments_generated: Number(s.total_payments_generated ?? 0) + drafts.length,
+      total_payments_generated: Number(s.total_payments_generated ?? 0) + made,
       last_payment_gnerated_at: new Date().toISOString(),
     });
     console.log(`   schedule "${s.title}" → last_generated_period ${newest}`);
@@ -351,7 +354,6 @@ async function generate(org: OrgRow, schedules: any[], funds: any[], links: Bill
 
 // ── 1b. Credit ──────────────────────────────────────────────────────────────
 
-const APPLY_ORDERS: readonly ApplyOrder[] = ["due_date_then_type", "due_date_only", "fees_last"];
 const OPEN = new Set(["active", "overdue", "partially_paid"]);
 
 /**
@@ -375,7 +377,7 @@ async function applyHeldCredit(org: OrgRow, funds: any[], charges: ChargeRow[]):
 
   const open = charges.filter((c) => OPEN.has(String(c.status)) && c.member && !String(c.id).startsWith("dry:"));
   const byId = new Map(open.map((c) => [String(c.id), c as any]));
-  const order = APPLY_ORDERS.includes(org.allocation_order as ApplyOrder) ? (org.allocation_order as ApplyOrder) : DEFAULT_APPLY_ORDER;
+  const order = asApplyOrder(org.allocation_order);
   const plans = planCreditApplications(
     credits,
     open.map((c: any) => ({
@@ -501,6 +503,7 @@ type AutopayMethodRow = AutopayMethod;
 
 interface AutopayState {
   methods: AutopayMethodRow[];
+  funding: Map<string, CardFunding>;
   history: AutopayHistory;
 }
 
@@ -512,31 +515,19 @@ async function autopayAttempts(org: OrgRow): Promise<AutopayAttempt[]> {
   const found = await stripe.paymentIntents
     .search({ query: `metadata['autopay']:'true' AND metadata['organization_id']:'${org.id}'`, limit: 100 }, { stripeAccount: org.stripe_connect_account_id })
     .autoPagingToArray({ limit: 1000 });
-  const out: AutopayAttempt[] = [];
-  for (const pi of found) {
-    const md = pi.metadata ?? {};
-    if (!md.member_id || !md.autopay_date) continue;
-    out.push({
-      member: md.member_id,
-      date: md.autopay_date,
-      retryOf: md.autopay_retry_of || null,
-      status: pi.status === "succeeded" ? "succeeded" : pi.status === "processing" ? "processing" : "failed",
-      amountCents: Number(md.autopay_subtotal_cents ?? md.subtotal_cents ?? pi.amount) || 0,
-      charges: String(md.charge_ids ?? "").split(",").filter(Boolean),
-      authorizedAt: md.autopay_authorized_at || null,
-    });
-  }
-  return out;
+  return attemptsFromIntents(found as any);
 }
 
-/** Notices already sent, as stamped on the charges they name (`metadata.autopay_notices`). */
-function sentNotices(charges: ChargeRow[]): AutopayNoticeRecord[] {
-  const seen = new Map<string, AutopayNoticeRecord>();
-  for (const c of charges) {
-    const list = c.metadata && typeof c.metadata === "object" && Array.isArray(c.metadata.autopay_notices) ? c.metadata.autopay_notices : [];
-    for (const n of list as AutopayNoticeRecord[]) seen.set(`${n.member}|${n.kind}|${n.runOn}|${n.amountCents}|${[...n.charges].sort().join(",")}`, n);
+/** A saved card's funding, which decides its fee; "unknown" prices like a credit card. */
+async function fundingOf(org: OrgRow, m: AutopayMethodRow): Promise<CardFunding> {
+  const { stripe } = stripeFor(org);
+  if (m.type === "us_bank_account" || !stripe || !org.stripe_connect_account_id || !m.stripe_payment_method_id) return "unknown";
+  try {
+    const pm = await stripe.paymentMethods.retrieve(m.stripe_payment_method_id, { stripeAccount: org.stripe_connect_account_id });
+    return (pm.card?.funding as CardFunding | undefined) ?? "unknown";
+  } catch {
+    return "unknown";
   }
-  return [...seen.values()];
 }
 
 async function loadAutopay(org: OrgRow, charges: ChargeRow[]): Promise<AutopayState | null> {
@@ -553,51 +544,20 @@ async function loadAutopay(org: OrgRow, charges: ChargeRow[]): Promise<AutopaySt
     console.warn(`   autopay: Stripe search failed, autopay skipped this pass (${(e as Error).message})`);
     return null;
   }
-  return { methods, history: { attempts, notices: sentNotices(charges) } };
+  const funding = new Map<string, CardFunding>();
+  for (const m of methods) funding.set(m.id, await fundingOf(org, m));
+  return { methods, funding, history: { attempts, notices: noticesFromCharges(charges) } };
 }
 
-/** The community's price for a run, with the saved method's type (spec-payments-exact §1.1, §4). Null when it cannot be priced. */
-async function priceRun(org: OrgRow, m: AutopayMethodRow, charges: ChargeRow[], run: { member: string; charges: string[] }, operatingFundId: string | null, fundingCache: Map<string, CardFunding>): Promise<Quote | null> {
-  let funding = fundingCache.get(m.id);
-  if (!funding) {
-    funding = "unknown";
-    const { stripe } = stripeFor(org);
-    if (m.type !== "us_bank_account" && stripe && org.stripe_connect_account_id && m.stripe_payment_method_id) {
-      try {
-        const pm = await stripe.paymentMethods.retrieve(m.stripe_payment_method_id, { stripeAccount: org.stripe_connect_account_id });
-        funding = (pm.card?.funding as CardFunding | undefined) ?? "unknown";
-      } catch {
-        /* unknown funding prices like a credit card */
-      }
-    }
-    fundingCache.set(m.id, funding);
-  }
-  const open = charges.filter((c) => c.member === run.member && ["active", "partially_paid", "overdue"].includes(String(c.status)) && !c.id.startsWith("dry:"));
-  try {
-    return quote({
-      charges: open.map((c) => ({
-        id: c.id,
-        fundId: id((c as any).fund),
-        remainingCents: Math.round(Number(c.amount_remaining ?? 0) * 100),
-        dueDate: c.due_date ?? null,
-        requestType: c.request_type,
-        createdAt: (c as any).date_created ?? null,
-        title: String(c.title ?? ""),
-        source: c.source ?? null,
-      })),
-      chargeIds: run.charges,
-      heldCreditCents: 0, // held credit was applied to the charges earlier in this pass
-      method: m.type === "us_bank_account" ? "us_bank_account" : "card",
-      cardFunding: funding,
-      communityState: org.state ?? null,
-      fee: feeSettingsOf(org),
-      order: APPLY_ORDERS.includes(org.allocation_order as ApplyOrder) ? (org.allocation_order as ApplyOrder) : DEFAULT_APPLY_ORDER,
-      operatingFundId,
-    });
-  } catch (e) {
-    if (e instanceof QuoteError) return null;
-    throw e;
-  }
+/** The community's price for these charges with the saved method's type (spec-payments-exact §1.1, §4). Null when it cannot be priced. */
+function priceCharges(org: OrgRow, m: { id: string; type?: "card" | "us_bank_account" | null }, rows: ChargeRow[], operatingFundId: string | null, funding: Map<string, CardFunding>): Quote | null {
+  return autopayQuote(rows, m.type, {
+    cardFunding: funding.get(m.id),
+    communityState: org.state ?? null,
+    fee: feeSettingsOf(org),
+    order: asApplyOrder(org.allocation_order),
+    operatingFundId,
+  });
 }
 
 /** Treasurer's user ids (current term); empty when the seat is empty. */
@@ -694,9 +654,10 @@ async function stampNotice(n: AutopayNotice): Promise<void> {
 }
 
 /** Charges waiting on an autopay notice or charged today: due, but not late (core/shared/billing/autopay.ts). Computed before late fees. */
-function autopayHeld(state: AutopayState | null, charges: ChargeRow[], onTheirWay: Set<string>): Set<string> {
+function autopayHeld(org: OrgRow, state: AutopayState | null, charges: ChargeRow[], onTheirWay: Set<string>, operatingFundId: string | null): Set<string> {
   if (!AUTOPAY || !state) return new Set();
-  return new Set(planAutopay(AS_OF, state.methods, charges, state.history, { onTheirWay }).held);
+  const price = (m: { id: string; type?: "card" | "us_bank_account" | null }, rows: unknown[]) => priceCharges(org, m, rows as ChargeRow[], operatingFundId, state.funding);
+  return new Set(planAutopay(AS_OF, state.methods, charges, state.history, { onTheirWay, price }).held);
 }
 
 async function runAutopay(
@@ -709,7 +670,6 @@ async function runAutopay(
   operatingFundId: string | null,
 ): Promise<void> {
   if (!state) return;
-  const funding = new Map<string, CardFunding>();
   const { stripe, mode } = stripeFor(org);
   await runAutopayPass(
     {
@@ -726,7 +686,8 @@ async function runAutopay(
       mode,
     },
     {
-      price: (m, run) => priceRun(org, m, charges, run, operatingFundId, funding),
+      price: async (m, run) => priceCharges(org, m, charges.filter((c) => run.charges.includes(c.id)), operatingFundId, state.funding),
+      totals: (m, rows) => priceCharges(org, m, rows as ChargeRow[], operatingFundId, state.funding),
       send: (n, member, m, q) => sendAutopayNotice(org, n, member as MemberRow | undefined, m, q),
       stamp: stampNotice,
       stripe: () => (stripe ? { createIntent: (params, opts) => stripe.paymentIntents.create(params, opts) } : null),
@@ -1038,12 +999,14 @@ async function runOrg(org: OrgRow): Promise<RunCounts> {
   charges.push(...generated);
   await applyHeldCredit(org, funds, charges);
   // Bank payments still clearing (`pending`, spec-payments-exact §3): their charges get no late fee and no autopay.
+  // A month a pay-ahead bank payment is paying (§2.9.6) is on its way too, once posted.
   const onTheirWay = chargesOnTheirWay(
     await items("payment_transactions", { filter: { organization: { _eq: org.id }, status: { _eq: "pending" } }, fields: [...PENDING_TX_FIELDS], limit: -1 }),
+    charges,
   );
   // A charge waiting on an autopay notice is due but not late (spec §4): it joins the clearing set for late fees and the overdue flip.
   const autopayState = await loadAutopay(org, charges.filter((c) => c.source !== "quickbooks"));
-  const heldByNotice = autopayHeld(autopayState, charges.filter((c) => c.source !== "quickbooks"), onTheirWay);
+  const heldByNotice = autopayHeld(org, autopayState, charges.filter((c) => c.source !== "quickbooks"), onTheirWay, lateFeeFundFor(funds));
   const fees = await applyLateFees(org, funds, charges, counts, new Set([...onTheirWay, ...heldByNotice]));
   charges.push(...fees);
   await runAutopay(org, charges.filter((c) => c.source !== "quickbooks"), members, counts, onTheirWay, autopayState, lateFeeFundFor(funds));
