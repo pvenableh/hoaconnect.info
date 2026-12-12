@@ -9,10 +9,13 @@
  *
  * On a phone the file is a native file input (no drop zone) whose `accept`
  * also takes images, so a photo of a paper notice can be uploaded as it is.
+ * The upload passes a Vercel function (4.5 MB a request), so a photo over
+ * 4 MB, or a HEIC, is redrawn as a JPEG that fits first (fitPhoto).
  */
 import { toast } from "vue-sonner";
 import { useDropZone } from "@vueuse/core";
 import type { HoaDocumentCategory } from "#core/types/directus";
+import { PHOTO_UPLOAD_MAX_BYTES, PREPARING_PHOTO, WEB_PHOTO_TYPES, fitPhoto, isPhoto, needsFit } from "#core/app/utils/photo-upload";
 
 const props = defineProps<{
   /** The folder to upload into; the org's root folder when empty. */
@@ -129,9 +132,26 @@ watch(
 const dropZoneRef = ref<HTMLElement | null>(null);
 const fileInputRef = ref<HTMLInputElement | null>(null);
 
-function takeFile(file: File) {
+const PHOTO_FIT = { maxBytes: PHOTO_UPLOAD_MAX_BYTES, types: WEB_PHOTO_TYPES };
+/** A photo being redrawn to fit (fitPhoto). */
+const preparing = ref(false);
+
+async function takeFile(picked: File) {
+  let file = picked;
+  if (needsFit(picked, PHOTO_FIT)) {
+    preparing.value = true;
+    try {
+      file = (await fitPhoto(picked, PHOTO_FIT)).file;
+    } finally {
+      preparing.value = false;
+    }
+    if (isPhoto(file) && file.size > PHOTO_UPLOAD_MAX_BYTES) {
+      toast.error("That photo is over 4 MB. Save a smaller copy and try again.");
+      return;
+    }
+  }
   form.file = file;
-  if (!form.title) form.title = file.name.replace(/\.[^/.]+$/, "");
+  if (!form.title) form.title = picked.name.replace(/\.[^/.]+$/, "");
   toast.success(`File "${file.name}" ready to upload`);
 }
 
@@ -151,6 +171,7 @@ const triggerFileInput = () => {
 };
 
 const handleSubmit = async () => {
+  if (preparing.value) return;
   if (!form.file || !form.title) {
     toast.error("Please fill all required fields");
     return;
@@ -216,7 +237,8 @@ const handleSubmit = async () => {
         data-testid="documents-upload-input"
         @change="handleFileChange"
       />
-      <p v-if="form.file" class="type-meta mt-1">
+      <p v-if="preparing" class="type-meta mt-1" role="status" data-testid="documents-upload-preparing">{{ PREPARING_PHOTO }}</p>
+      <p v-else-if="form.file" class="type-meta mt-1">
         {{ form.file.name }} ({{ (form.file.size / 1024 / 1024).toFixed(2) }} MB)
       </p>
       <p v-else class="type-meta mt-1">A PDF, Word or Excel file, or a photo.</p>
@@ -360,7 +382,8 @@ const handleSubmit = async () => {
       </div>
     </div>
 
-    <AppButton v-if="!hideSubmit" type="submit" :disabled="loading" class="w-full">
+    <p v-if="preparing && !phone" class="type-meta" role="status">{{ PREPARING_PHOTO }}</p>
+    <AppButton v-if="!hideSubmit" type="submit" :disabled="loading || preparing" class="w-full">
       {{ loading ? "Uploading..." : "Upload Document" }}
     </AppButton>
   </form>

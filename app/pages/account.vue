@@ -56,7 +56,7 @@
       <h2 id="account-appearance" class="type-meta px-4">Appearance</h2>
       <AppGroupedList as="ul">
         <li><AppGroupedRow button icon="lucide:sun-moon" title="Appearance" meta="Light, dark or auto, and your tint" @click="openSheet('appearance')" /></li>
-        <li><AppGroupedRow button icon="lucide:globe" title="Language and time zone" :meta="localeSummary" @click="openSheet('locale')" /></li>
+        <li><AppGroupedRow button icon="lucide:globe" title="Language and time zone" :meta="localeSummary" @click="openLocale" /></li>
       </AppGroupedList>
     </section>
 
@@ -304,13 +304,15 @@
         <div class="space-y-1.5">
           <Label for="account-timezone">Timezone</Label>
           <select id="account-timezone" v-model="preferencesForm.timezone" class="w-full px-3 py-2 border rounded-md bg-background">
+            <option value="">{{ COMMUNITY_ZONE_LABEL }}</option>
             <option v-for="t in TIMEZONES" :key="t.value" :value="t.value">{{ t.label }}</option>
           </select>
+          <p class="type-meta">Dates and times you see are shown in this zone.</p>
         </div>
       </div>
       <template #footer>
         <AppButton type="button" variant="ghost" @click="sheet = null">Cancel</AppButton>
-        <AppButton type="button" :disabled="isUpdating" @click="savePreferences">Save Preferences</AppButton>
+        <AppButton type="button" :disabled="isUpdating" data-testid="account-locale-save" @click="saveLocale">Save Preferences</AppButton>
       </template>
     </AppBottomSheet>
   </PageContainer>
@@ -355,6 +357,8 @@ import { toast } from "vue-sonner";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Label } from "@/components/ui/label";
 import { Alert } from "@/components/ui/alert";
+import { USER_LANGUAGES, USER_TIME_ZONES, isUserLanguage } from "#core/shared/user-locale";
+import type { AppPrefs } from "#core/shared/nav/app-prefs";
 
 // A logged-in user's personal settings page is a WORKSPACE surface, so it wears
 // `theme-app` like every other settings screen. It used to fall through to the
@@ -407,21 +411,10 @@ const oauthProviders = [
   { id: "github", label: "GitHub", icon: "lucide:github" },
   { id: "google", label: "Google", icon: "lucide:mail" },
 ];
-const LOCALES = [
-  { value: "en", label: "English" },
-  { value: "es", label: "Spanish" },
-  { value: "fr", label: "French" },
-  { value: "de", label: "German" },
-];
-const TIMEZONES = [
-  { value: "America/New_York", label: "Eastern Time" },
-  { value: "America/Chicago", label: "Central Time" },
-  { value: "America/Denver", label: "Mountain Time" },
-  { value: "America/Los_Angeles", label: "Pacific Time" },
-  { value: "Europe/London", label: "London" },
-  { value: "Europe/Paris", label: "Paris" },
-  { value: "Asia/Tokyo", label: "Tokyo" },
-];
+const LOCALES = USER_LANGUAGES;
+const TIMEZONES = USER_TIME_ZONES;
+/** No zone of your own: dates follow your community's (the default). */
+const COMMUNITY_ZONE_LABEL = "Your community's time zone";
 
 // Loading states
 const isUpdating = ref(false);
@@ -433,7 +426,10 @@ const resetRequestSuccess = ref(false);
 const resetRequestError = ref<string | null>(null);
 
 const localeSummary = computed(() =>
-  [LOCALES.find((l) => l.value === preferencesForm.value.locale)?.label, TIMEZONES.find((t) => t.value === preferencesForm.value.timezone)?.label]
+  [
+    LOCALES.find((l) => l.value === savedLocale.value.locale)?.label,
+    TIMEZONES.find((t) => t.value === savedLocale.value.timezone)?.label ?? (savedLocale.value.timezone || "Community time zone"),
+  ]
     .filter(Boolean)
     .join(" · "),
 );
@@ -457,12 +453,45 @@ const profileForm = ref({
   last_name: "",
 });
 
-// Preferences form
-const preferencesForm = ref({
-  newsletter_subscribed: false,
-  locale: "en",
-  timezone: "America/New_York",
-});
+// Language and time zone. The language is Directus's own directus_users.language,
+// the zone is app_prefs.timeZone ("" = the community's); both load from the
+// shared, per-person app-prefs read and save through /api/user/app-prefs
+// (core/shared/user-locale.ts).
+const account = useAccountAppPrefs();
+const savedLocale = computed(() => ({
+  locale: isUserLanguage(account.language.value) ? account.language.value : "en",
+  timezone: account.prefs.value?.timeZone ?? "",
+}));
+const preferencesForm = ref({ locale: "en", timezone: "" });
+// The sheet starts from what is on file each time it opens.
+const openLocale = () => {
+  preferencesForm.value = { ...savedLocale.value };
+  openSheet("locale");
+};
+onMounted(() => account.load((user.value as { id?: string } | null)?.id ?? null));
+// The account's answer can land after the page paints: show it unless the sheet is being edited.
+watch(savedLocale, (v) => {
+  if (sheet.value !== "locale") preferencesForm.value = { ...v };
+}, { immediate: true });
+
+const saveLocale = async () => {
+  isUpdating.value = true;
+  try {
+    const res = await $fetch<{ prefs?: AppPrefs; language?: string | null }>("/api/user/app-prefs", {
+      method: "PATCH",
+      body: { language: preferencesForm.value.locale, timeZone: preferencesForm.value.timezone || null },
+    });
+    // The shared copy is what the rest of the app reads the zone from.
+    if (res?.prefs) account.prefs.value = res.prefs;
+    account.language.value = res?.language ?? null;
+    toast.success("Language and time zone saved");
+    sheet.value = null;
+  } catch {
+    toast.error("Failed to save language and time zone");
+  } finally {
+    isUpdating.value = false;
+  }
+};
 
 // ── Unified notification preferences ─────────────────────────────────────────
 import {

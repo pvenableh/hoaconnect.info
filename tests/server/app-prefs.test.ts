@@ -28,6 +28,7 @@ let stored: unknown;
 let fieldExists: boolean;
 let session: { user?: { id: string } } | null;
 let body: unknown;
+let storedLanguage: string | null;
 
 beforeEach(() => {
   ops = [];
@@ -35,6 +36,7 @@ beforeEach(() => {
   fieldExists = true;
   session = { user: { id: ME } };
   body = {};
+  storedLanguage = null;
   vi.stubGlobal("defineEventHandler", (fn: any) => fn);
   vi.stubGlobal("getUserSession", async () => session);
   vi.stubGlobal("readBody", async () => body);
@@ -42,7 +44,7 @@ beforeEach(() => {
     request: async (op: Op) => {
       ops.push(op);
       if (!fieldExists) throw new Error('You don\'t have permission to access field "app_prefs"');
-      if (op.op === "readUser") return { app_prefs: stored };
+      if (op.op === "readUser") return { app_prefs: stored, language: storedLanguage };
       return {};
     },
   }));
@@ -102,7 +104,7 @@ describe("GET /api/user/app-prefs", () => {
     const handler = await loadGet();
     const res = await handler({ query: { userId: SOMEONE_ELSE } });
     expect(ops.map((o) => o.id)).toEqual([ME]);
-    expect(res).toEqual({ available: true, prefs: { tint: { on: false, swatch: "teal" } } });
+    expect(res).toEqual({ available: true, prefs: { tint: { on: false, swatch: "teal" } }, language: null });
   });
 
   it("sanitizes what it returns", async () => {
@@ -114,7 +116,7 @@ describe("GET /api/user/app-prefs", () => {
   it("degrades, not fails, when the field is not provisioned", async () => {
     fieldExists = false;
     const res = await (await loadGet())({});
-    expect(res).toEqual({ available: false, prefs: {} });
+    expect(res).toEqual({ available: false, prefs: {}, language: null });
   });
 });
 
@@ -245,5 +247,67 @@ describe("home layout (plan-home-hybrid (d))", () => {
   it("merge keeps the hint once set and drops unknown tiles from storage on read", () => {
     const merged = mergeAppPrefs({ home: { hinted: true } }, { home: { orgs: { a: { tiles: ["balance", "x"], roles: ["owner", "wizard"], at: "2026-12-01T00:00:00Z" } } } });
     expect(merged.home).toEqual({ hinted: true, orgs: { a: { tiles: ["balance"], roles: ["owner"], at: "2026-12-01T00:00:00Z" } } });
+  });
+});
+
+describe("language and time zone (the account page's sheet)", () => {
+  it("GET returns the zone from app_prefs and the language from directus_users.language, as the app's code", async () => {
+    stored = { timeZone: "America/Chicago", tint: { swatch: "rose" } };
+    storedLanguage = "es-ES";
+    const res = await (await loadGet())({});
+    expect(ops[0]!.query).toEqual({ fields: ["app_prefs", "language"] });
+    expect(res).toEqual({ available: true, prefs: { tint: { swatch: "rose" }, timeZone: "America/Chicago" }, language: "es" });
+  });
+
+  it("GET drops a zone that is not a real IANA zone, and a language outside the four", async () => {
+    stored = { timeZone: "Mars/Olympus" };
+    storedLanguage = "ja-JP";
+    const res = await (await loadGet())({});
+    expect(res).toEqual({ available: true, prefs: {}, language: null });
+  });
+
+  it("PATCH merges the zone into app_prefs without clobbering the home layout or the tint", async () => {
+    const layout = { tiles: ["balance"], roles: ["owner"], at: "2026-12-01T00:00:00.000Z" };
+    stored = { tint: { on: false }, home: { hinted: true, ambient: "orbs", orgs: { "org-a": layout } } };
+    body = { timeZone: "Europe/Paris" };
+    const res = await (await loadPatch())({});
+    const write = ops.find((o) => o.op === "updateUser")!;
+    expect(write.id).toBe(ME);
+    expect(Object.keys(write.data)).toEqual(["app_prefs"]);
+    expect(write.data.app_prefs).toEqual({ tint: { on: false }, home: { hinted: true, ambient: "orbs", orgs: { "org-a": layout } }, timeZone: "Europe/Paris" });
+    expect(res.prefs.timeZone).toBe("Europe/Paris");
+  });
+
+  it("PATCH writes the language to directus_users.language in Directus's code, in the same update", async () => {
+    body = { language: "fr", timeZone: "Asia/Tokyo" };
+    const res = await (await loadPatch())({});
+    const writes = ops.filter((o) => o.op === "updateUser");
+    expect(writes).toHaveLength(1);
+    expect(writes[0]!.data).toEqual({ app_prefs: { tint: { on: false, swatch: "teal" }, timeZone: "Asia/Tokyo" }, language: "fr-FR" });
+    expect(res.language).toBe("fr");
+  });
+
+  it("a language alone is enough to write, and the prefs are kept as stored", async () => {
+    body = { language: "de" };
+    await (await loadPatch())({});
+    expect(ops.find((o) => o.op === "updateUser")!.data).toEqual({ app_prefs: { tint: { on: false, swatch: "teal" } }, language: "de-DE" });
+  });
+
+  it("a null zone clears it: the community's zone again", async () => {
+    stored = { timeZone: "America/Denver", dock: { names: false } };
+    body = { timeZone: null };
+    await (await loadPatch())({});
+    expect(ops.find((o) => o.op === "updateUser")!.data.app_prefs).toEqual({ dock: { names: false } });
+  });
+
+  it("drops an unknown language and a bad zone; with nothing else, 400 and no write", async () => {
+    body = { language: "klingon", timeZone: "Nowhere/Land" };
+    await expect((await loadPatch())({})).rejects.toMatchObject({ statusCode: 400 });
+    expect(ops.filter((o) => o.op === "updateUser")).toEqual([]);
+  });
+
+  it("merge keeps the zone when another key changes, and a later zone replaces it", () => {
+    expect(mergeAppPrefs({ timeZone: "Asia/Tokyo" }, { tint: { swatch: "rose" } })).toEqual({ tint: { swatch: "rose" }, timeZone: "Asia/Tokyo" });
+    expect(mergeAppPrefs({ timeZone: "Asia/Tokyo" }, { timeZone: "Europe/London" })).toEqual({ timeZone: "Europe/London" });
   });
 });
