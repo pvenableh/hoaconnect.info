@@ -47,6 +47,10 @@ export interface Parsed {
   discover: boolean;
   /** `--deep`: also follow each page's section pills and its first record row. */
   deep: boolean;
+  /** `--width N`: the viewport width (375 by default); routes are still found at 375. */
+  width: number;
+  /** `--dark`: prefers-color-scheme dark. */
+  dark: boolean;
 }
 
 /** `--base URL` (or BASE_URL), then routes: anything starting with "/" (or a bare path after the flag). */
@@ -55,11 +59,23 @@ export function parseArgs(argv: string[], env: Record<string, string | undefined
   const routes: string[] = [];
   let role: Role = "admin";
   let deep = false;
+  let width = 375;
+  let dark = false;
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]!;
     if (a === "--") continue;
     if (a === "--deep") {
       deep = true;
+      continue;
+    }
+    if (a === "--dark") {
+      dark = true;
+      continue;
+    }
+    if (a === "--width" || a.startsWith("--width=")) {
+      const v = Number(a === "--width" ? argv[++i] : a.slice("--width=".length));
+      if (!Number.isInteger(v) || v < 320 || v > 2560) throw new Error("--width must be a whole number of pixels, 320 to 2560");
+      width = v;
       continue;
     }
     if (a === "--base") {
@@ -81,6 +97,8 @@ export function parseArgs(argv: string[], env: Record<string, string | undefined
     role,
     discover,
     deep,
+    width,
+    dark,
   };
 }
 

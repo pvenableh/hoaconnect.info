@@ -4,6 +4,12 @@ import { DEFAULT_ROUTES, deepRoutes, normalizeRoute, exitCode, formatLine, overf
 const ok: ProbeResult = { pass: true, overflowCount: 0, firstRowTop: 516, scrollWidth: 375, vw: 375 };
 
 describe("parseArgs", () => {
+  it("--width and --dark set where routes are measured", () => {
+    expect(parseArgs([], {})).toMatchObject({ width: 375, dark: false });
+    expect(parseArgs(["--width", "1440", "--dark"], {})).toMatchObject({ width: 1440, dark: true });
+    expect(parseArgs(["--width=768"], {})).toMatchObject({ width: 768 });
+    expect(() => parseArgs(["--width", "wide"], {})).toThrow();
+  });
   it("defaults to the base and the whole route list", () => {
     expect(parseArgs([], {})).toMatchObject({ base: "http://localhost:3000", routes: DEFAULT_ROUTES });
   });

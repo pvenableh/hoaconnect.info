@@ -1,5 +1,5 @@
 /**
- * pnpm check:phone [-- --base http://localhost:3000] [--role admin|owner|tenant|board|team|manager] [--deep] [/demo/admin/requests ...]
+ * pnpm check:phone [-- --base http://localhost:3000] [--role admin|owner|tenant|board|team|manager] [--deep] [--width 768] [--dark] [/demo/admin/requests ...]
  *
  * The two phone gates of plan-operate-first-ux §3.4 at 375x812 with animations and
  * transitions off: no element's right edge passes the viewport (not counting elements
@@ -20,12 +20,13 @@ import { chromium } from "@playwright/test";
 import { navEntry } from "../core/shared/nav/registry";
 import { deepRoutes, demoPath, exitCode, formatLine, normalizeRoute, parseArgs, type ProbeResult } from "./phone-gate-lib";
 
-const { base, routes: given, role, discover, deep } = parseArgs(process.argv.slice(2), process.env);
+const { base, routes: given, role, discover, deep, width, dark } = parseArgs(process.argv.slice(2), process.env);
 const probe = readFileSync(fileURLToPath(new URL("./phone-gate-probe.js", import.meta.url)), "utf8");
 const NO_MOTION = "*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}";
 
 // The full Chromium (new headless), not the headless shell: the shell crashed the renderer on every app page.
 const browser = await chromium.launch({ channel: "chromium" });
+// Routes are found on the phone's tab bar (375); `--width` and `--dark` set where they are measured.
 const ctx = await browser.newContext({ viewport: { width: 375, height: 812 }, reducedMotion: "reduce" });
 // Signing in as a persona needs the dev server (the endpoint ignores `role` in production).
 const login = await ctx.request.post(`${base}/api/demo/login`, { data: { role } });
@@ -53,13 +54,24 @@ if (discover) {
   console.log(`${role}: tabs = ${tabs.join(", ")}; more = ${keys.join(", ")}`);
 }
 
+const measure =
+  width === 375 && !dark
+    ? ctx
+    : await browser.newContext({
+        viewport: { width, height: width < 768 ? 812 : 1024 },
+        reducedMotion: "reduce",
+        colorScheme: dark ? "dark" : "light",
+        storageState: await ctx.storageState(),
+      });
+if (measure !== ctx) console.log(`measured at ${width}px${dark ? ", dark" : ""}`);
+
 const results: ProbeResult[] = [];
 // The queue: the shell's routes first; --deep appends what each page leads to. `seen` dedupes.
 const queue: { path: string; kind: "base" | "pill" | "record" }[] = routes.map((path) => ({ path, kind: "base" as const }));
 const seen = new Set(routes.map((r) => normalizeRoute(r, base) ?? r));
 for (let qi = 0; qi < queue.length; qi++) {
   const { path, kind } = queue[qi]!;
-  const page = await ctx.newPage();
+  const page = await measure.newPage();
   // What the page said while it loaded: console errors, hydration warnings,
   // uncaught errors, 5xx and 404 responses. Any of them fails the route.
   const problems: string[] = [];
