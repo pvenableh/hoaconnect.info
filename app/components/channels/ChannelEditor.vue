@@ -11,6 +11,8 @@ import { Plugin } from "@tiptap/pm/state";
 import { leaveEditor, passEscape } from "#core/shared/escape-passthrough";
 import type { DirectusUser } from "#core/types/directus";
 import type { PickedFile, StorageSource } from "#core/app/composables/useOrgStorage";
+import { toast } from "vue-sonner";
+import { PHOTO_UPLOAD_MAX_BYTES, PREPARING_PHOTO, fitPhoto, isPhoto } from "#core/app/utils/photo-upload";
 
 const props = withDefaults(
   defineProps<{
@@ -93,6 +95,9 @@ const editorInstance = computed(() => editor.value as unknown as Editor);
 const mentionsPortal = ref<HTMLElement | null>(null);
 const fileInput = ref<HTMLInputElement | null>(null);
 const isUploading = ref(false);
+/** A photo being redrawn to fit the 4 MB upload cap (fitPhoto). */
+const preparingPhoto = ref(false);
+const uploadLabel = computed(() => (preparingPhoto.value ? PREPARING_PHOTO : isUploading.value ? "Uploading…" : "Attach files"));
 
 // Mention suggestion configuration
 const mentionSuggestion = {
@@ -371,7 +376,21 @@ const handleFiles = async (files: File[]) => {
 
   try {
     const newAttachmentIds: string[] = [];
-    for (const file of files) {
+    for (const picked of files) {
+      let file = picked;
+      if (isPhoto(picked)) {
+        // A phone photo over the cap (or a HEIC) is redrawn as a JPEG that fits.
+        preparingPhoto.value = true;
+        try {
+          file = (await fitPhoto(picked, { types: ["image/jpeg", "image/png", "image/webp"] })).file;
+        } finally {
+          preparingPhoto.value = false;
+        }
+        if (file.size > PHOTO_UPLOAD_MAX_BYTES) {
+          toast.error(`${picked.name} is over 4 MB. Save a smaller copy and try again.`);
+          continue;
+        }
+      }
       if (file.type.startsWith("image/")) {
         const result = await uploadOne(file);
 
@@ -591,8 +610,8 @@ defineExpose({
           size="sm"
           class="h-7 w-7 p-0"
           :disabled="isUploading"
-          :aria-label="isUploading ? 'Uploading…' : 'Attach files'"
-          :title="isUploading ? 'Uploading…' : 'Attach files'"
+          :aria-label="uploadLabel"
+          :title="uploadLabel"
           @click="fileInput?.click()"
         >
           <Icon
@@ -639,8 +658,8 @@ defineExpose({
           size="sm"
           class="size-9 md:h-7 md:w-7 p-0 opacity-50 hover:opacity-100"
           :disabled="isUploading"
-          :aria-label="isUploading ? 'Uploading…' : 'Attach files'"
-          :title="isUploading ? 'Uploading…' : 'Attach files'"
+          :aria-label="uploadLabel"
+          :title="uploadLabel"
           @click="fileInput?.click()"
         >
           <Icon

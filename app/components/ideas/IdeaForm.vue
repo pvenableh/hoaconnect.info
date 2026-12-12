@@ -5,7 +5,7 @@
 
   New: the idea is created first, then each photo is uploaded to it (photos are
   record files of the idea, so they need its id). A photo that fails is named in
-  a toast; the idea stays. Edit: only the fields the route says the caller may
+  a toast; the idea stays. A photo over 4 MB is redrawn to fit first (fitPhoto). Edit: only the fields the route says the caller may
   change (`editableFields`); whoever runs ideas changes only the category.
 -->
 <script setup lang="ts">
@@ -13,6 +13,7 @@ import { toast } from "vue-sonner";
 import type { Idea, IdeaCategory, IdeaImage } from "#core/app/composables/useIdeas";
 import type { IdeaEditableField } from "#core/shared/ideas/access";
 import { MAX_IDEA_BODY_LENGTH, MAX_IDEA_IMAGE_BYTES, MAX_IDEA_IMAGES, MAX_IDEA_TITLE_LENGTH } from "#core/shared/ideas/records";
+import { PREPARING_PHOTO, WEB_PHOTO_TYPES, fitPhoto } from "#core/app/utils/photo-upload";
 
 const props = defineProps<{
   open: boolean;
@@ -69,10 +70,22 @@ watch(
 );
 onBeforeUnmount(clearPicked);
 
-function onPicked(e: Event) {
+/** Photos being redrawn to fit the 4 MB cap (fitPhoto). */
+const preparing = ref(false);
+
+async function onPicked(e: Event) {
   const input = e.target as HTMLInputElement;
-  const files = Array.from(input.files ?? []);
+  const chosen = Array.from(input.files ?? []);
   input.value = "";
+  preparing.value = true;
+  const files: File[] = [];
+  try {
+    for (const f of chosen.slice(0, Math.max(0, room.value) + 1)) {
+      files.push((await fitPhoto(f, { maxBytes: MAX_IDEA_IMAGE_BYTES, types: WEB_PHOTO_TYPES })).file);
+    }
+  } finally {
+    preparing.value = false;
+  }
   for (const file of files) {
     if (room.value <= 0) {
       toast.error(`Up to ${MAX_IDEA_IMAGES} photos.`);
@@ -95,7 +108,7 @@ function unpick(i: number) {
 }
 
 const canSave = computed(() => {
-  if (saving.value) return false;
+  if (saving.value || preparing.value) return false;
   if (may("title") && !form.title.trim()) return false;
   if (may("body") && !form.body.trim()) return false;
   return true;
@@ -207,7 +220,8 @@ async function save() {
             <span class="text-xs">Add</span>
           </AppButton>
         </div>
-        <p class="text-xs t-text-muted">Up to {{ MAX_IDEA_IMAGES }} photos, JPEG, PNG or WebP, 4 MB each.</p>
+        <p v-if="preparing" class="text-xs t-text-muted" role="status" data-testid="idea-photo-preparing">{{ PREPARING_PHOTO }}</p>
+        <p v-else class="text-xs t-text-muted">Up to {{ MAX_IDEA_IMAGES }} photos, JPEG, PNG or WebP, 4 MB each.</p>
         <input ref="picker" type="file" class="sr-only" accept="image/jpeg,image/png,image/webp" multiple tabindex="-1" aria-hidden="true" data-testid="idea-photo-input" @change="onPicked" />
       </div>
 

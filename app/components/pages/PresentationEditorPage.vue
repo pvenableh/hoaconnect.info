@@ -7,8 +7,9 @@
  * Every write goes through /api/org/presentations, behind the `meetings` area.
  */
 import { toast } from "vue-sonner";
-import { SLIDE_IMAGE_ACCEPT, requestMessage, type EditorSlide } from "#core/shared/presentations/editor";
-import { MAX_ALT_TEXT_LENGTH, MAX_DECK_TITLE_LENGTH, MAX_SLIDES_PER_DECK, SLIDE_KINDS, isSlideKind } from "#core/shared/presentations/slides";
+import { SLIDE_IMAGE_ACCEPT, SLIDE_IMAGE_TYPES, requestMessage, type EditorSlide } from "#core/shared/presentations/editor";
+import { PREPARING_PHOTO, fitPhoto } from "#core/app/utils/photo-upload";
+import { MAX_ALT_TEXT_LENGTH, MAX_DECK_TITLE_LENGTH, MAX_SLIDES_PER_DECK, MAX_SLIDE_IMAGE_BYTES, SLIDE_KINDS, isSlideKind } from "#core/shared/presentations/slides";
 import { slideImageUrl } from "#core/shared/presentations/viewer";
 import { ImportRefused, PDF_ACCEPT, isPdfFile } from "#core/shared/presentations/import";
 import type { Poll } from "#core/app/composables/usePolls";
@@ -128,8 +129,17 @@ function onDrop(files: File[]) {
   else void importPdf(pdfs[0]!);
 }
 
-async function upload(files: File[]) {
-  if (!files.length || sending.value) return;
+/** Photos being redrawn to fit the 4 MB cap before they're sent (fitPhoto). */
+const preparing = ref(false);
+async function upload(picked: File[]) {
+  if (!picked.length || sending.value || preparing.value) return;
+  preparing.value = true;
+  const files: File[] = [];
+  try {
+    for (const f of picked) files.push((await fitPhoto(f, { maxBytes: MAX_SLIDE_IMAGE_BYTES, types: SLIDE_IMAGE_TYPES })).file);
+  } finally {
+    preparing.value = false;
+  }
   const result = await editor.uploadImages(files);
   const stored = result.total - result.failed.length;
   if (stored) toast.success(`${stored} slide${stored === 1 ? "" : "s"} added`);
@@ -365,7 +375,11 @@ async function removeDeck() {
               <p v-if="state.slides.length > 1" class="text-sm t-text-muted">Drag to reorder, or use the arrows. With one of a slide's buttons focused, Alt and an arrow key moves it.</p>
             </div>
             <div class="flex items-center gap-3">
-              <p v-if="uploading" class="text-sm t-text-muted" role="status" aria-live="polite">
+              <p v-if="preparing" class="text-sm t-text-muted" role="status" aria-live="polite">
+                <span class="spinner-ios spinner-ios--sm mr-1.5 align-middle" />
+                {{ PREPARING_PHOTO }}
+              </p>
+              <p v-else-if="uploading" class="text-sm t-text-muted" role="status" aria-live="polite">
                 <span class="spinner-ios spinner-ios--sm mr-1.5 align-middle" />
                 Uploading {{ Math.min(uploading.done + 1, uploading.total) }} of {{ uploading.total }}
               </p>

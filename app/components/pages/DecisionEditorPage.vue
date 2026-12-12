@@ -24,7 +24,9 @@ import {
   MAX_OPTION_LABEL_LENGTH,
   MAX_OPTION_SUMMARY_LENGTH,
   MIN_OPTIONS,
+  MAX_OPTION_IMAGE_BYTES,
 } from "#core/shared/decisions/records";
+import { PREPARING_PHOTO, WEB_PHOTO_TYPES, fitPhoto } from "#core/app/utils/photo-upload";
 import { MAX_DESCRIPTION_LENGTH, MAX_TITLE_LENGTH } from "#core/shared/decisions/editing";
 import {
   blankOption,
@@ -183,6 +185,8 @@ const IMAGE_ACCEPT = "image/jpeg,image/png,image/webp";
 const PDF_ACCEPT = "application/pdf";
 const picker = ref<HTMLInputElement | null>(null);
 const pick = ref<{ kind: "image" | "attachment" | "cover"; key: string | null } | null>(null);
+/** Photos being redrawn to fit before they're sent. */
+const preparing = ref(false);
 const pickerAccept = computed(() => (pick.value?.kind === "attachment" ? PDF_ACCEPT : IMAGE_ACCEPT));
 function choose(kind: "image" | "attachment" | "cover", key: string | null = null) {
   pick.value = { kind, key };
@@ -197,6 +201,15 @@ async function onPicked(e: Event) {
   await run(
     "upload",
     async () => {
+      // A photo over the 4 MB image cap is redrawn to fit first (fitPhoto).
+      if (target.kind !== "attachment") {
+        preparing.value = true;
+        try {
+          for (const [i, f] of files.entries()) files[i] = (await fitPhoto(f, { maxBytes: MAX_OPTION_IMAGE_BYTES, types: WEB_PHOTO_TYPES })).file;
+        } finally {
+          preparing.value = false;
+        }
+      }
       if (target.kind === "cover") await polls.uploadCover(props.decisionId, files[0]!);
       else for (const f of files) await polls.uploadOptionFile(props.decisionId, target.key!, target.kind, f);
       await refreshFiles();
@@ -437,6 +450,7 @@ const subtitle = computed(() =>
               {{ MIN_OPTIONS }} to {{ MAX_OPTIONS }} options. Images (JPEG, PNG or WebP, up to 4 MB) and PDFs (up to 10 MB) are added once the draft is saved.
               <template v-if="isDraft && options.length > 1">Drag to reorder.</template>
             </p>
+            <p v-if="preparing" class="text-sm t-text-muted" role="status" data-testid="decision-photo-preparing">{{ PREPARING_PHOTO }}</p>
           </div>
 
           <AppSortable

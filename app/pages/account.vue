@@ -89,13 +89,13 @@
             <div class="flex flex-wrap gap-2">
               <AppButton type="button" variant="outline" size="sm" :disabled="isUploadingAvatar" @click="avatarInput?.click()">
                 <Icon :name="isUploadingAvatar ? 'lucide:loader-2' : 'lucide:upload'" class="size-4" :class="{ 'animate-spin': isUploadingAvatar }" />
-                {{ isUploadingAvatar ? "Uploading..." : "Upload Photo" }}
+                {{ preparingAvatar ? PREPARING_PHOTO : isUploadingAvatar ? "Uploading..." : "Upload Photo" }}
               </AppButton>
               <AppButton v-if="avatarUrl && !isUploadingAvatar" type="button" variant="ghost" size="sm" class="text-destructive" @click="removeAvatar">
                 Remove
               </AppButton>
             </div>
-            <p class="type-meta">JPG, PNG or GIF. Max 5MB.</p>
+            <p class="type-meta">JPG, PNG or GIF. A larger photo is made smaller to fit 4 MB.</p>
           </div>
         </div>
         <div class="grid grid-cols-2 gap-3">
@@ -358,6 +358,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Label } from "@/components/ui/label";
 import { Alert } from "@/components/ui/alert";
 import { USER_LANGUAGES, USER_TIME_ZONES, isUserLanguage } from "#core/shared/user-locale";
+import { PHOTO_UPLOAD_MAX_BYTES, PREPARING_PHOTO, fitPhoto } from "#core/app/utils/photo-upload";
 import type { AppPrefs } from "#core/shared/nav/app-prefs";
 
 // A logged-in user's personal settings page is a WORKSPACE surface, so it wears
@@ -419,6 +420,8 @@ const COMMUNITY_ZONE_LABEL = "Your community's time zone";
 // Loading states
 const isUpdating = ref(false);
 const isUploadingAvatar = ref(false);
+/** The photo being redrawn to fit the 4 MB upload cap (fitPhoto). */
+const preparingAvatar = ref(false);
 const isRequestingReset = ref(false);
 const updateSuccess = ref(false);
 const updateError = ref<string | null>(null);
@@ -615,13 +618,25 @@ onMounted(async () => {
 // Handle avatar upload
 const handleAvatarUpload = async (event: Event) => {
   const target = event.target as HTMLInputElement;
-  const file = target.files?.[0];
+  const picked = target.files?.[0];
+  target.value = "";
 
-  if (!file) return;
+  if (!picked) return;
 
-  // Validate file size (5MB max)
-  if (file.size > 5 * 1024 * 1024) {
-    toast.error("File size must be less than 5MB");
+  // The upload passes a Vercel function (4.5 MB a request): a photo over 4 MB,
+  // or a HEIC, is redrawn as a JPEG that fits first.
+  isUploadingAvatar.value = true;
+  preparingAvatar.value = true;
+  let file: File;
+  try {
+    file = (await fitPhoto(picked, { maxBytes: PHOTO_UPLOAD_MAX_BYTES, types: ["image/jpeg", "image/png", "image/webp", "image/gif"] })).file;
+  } finally {
+    preparingAvatar.value = false;
+    isUploadingAvatar.value = false;
+  }
+
+  if (file.size > PHOTO_UPLOAD_MAX_BYTES) {
+    toast.error("That photo is over 4 MB. Save a smaller copy and try again.");
     return;
   }
 
