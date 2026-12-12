@@ -1,3 +1,19 @@
+const COLLECTION_RULES_AND_START_DATE = [
+  "late_fee_enabled",
+  "late_fee_amount",
+  "late_fee_kind",
+  "late_fee_repeat",
+  "late_fee_cap",
+  "payment_grace_period_days",
+  "allocation_order",
+  "late_fee_percent",
+  "interest_enabled",
+  "interest_rate",
+  "interest_rate_history",
+  "collection_rules_preset",
+  "books_start_date",
+] as const;
+
 /**
  * Fields the HOA Admin policy may not write on rules that stay (package 4.1,
  * docs/spec-payments-desk.md §3.1): each is written only by a route, on the
@@ -12,28 +28,12 @@ export const ADMIN_SHUT_FIELDS: Readonly<
   Record<string, Partial<Record<"create" | "update", { shut: readonly string[]; add?: readonly string[] }>>>
 > = {
   // Dues rates: the dues wizard's route (§4.4).
-  hoa_units: { update: { shut: ["dues_rate"] } },
+  hoa_units: { create: { shut: ["dues_rate"] }, update: { shut: ["dues_rate"] } },
   // Collection rules: PATCH /api/org/money/collection-rules (D-47). The start
   // date: PUT /api/org/money/opening (D-72).
   hoa_organizations: {
-    update: {
-      add: ["returned_payment_fee"],
-      shut: [
-        "late_fee_enabled",
-        "late_fee_amount",
-        "late_fee_kind",
-        "late_fee_repeat",
-        "late_fee_cap",
-        "payment_grace_period_days",
-        "allocation_order",
-        "late_fee_percent",
-        "interest_enabled",
-        "interest_rate",
-        "interest_rate_history",
-        "collection_rules_preset",
-        "books_start_date",
-      ],
-    },
+    create: { shut: COLLECTION_RULES_AND_START_DATE },
+    update: { add: ["returned_payment_fee"], shut: COLLECTION_RULES_AND_START_DATE },
   },
   // Opening balances and the accounting class: routes (D-50, D-72).
   finance_funds: {
