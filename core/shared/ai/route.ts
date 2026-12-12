@@ -199,6 +199,24 @@ export function recordsAnswer(
   };
 }
 
+/**
+ * The assistant panel's reply when it cannot call a model (out of credits, or
+ * over the person's monthly limit: §2.7): what `GET /api/search` found, as a
+ * records answer. Fact cards first, else up to three passages quoted in the
+ * order search ranked them. Empty text when nothing matched.
+ */
+export function guidedReply(
+  answers: readonly FactCard[],
+  passages: readonly Omit<QuotedPassage, "score">[],
+): { text: string; citations: RecordsCitation[] } {
+  if (answers.length) return recordsAnswer("fact", answers, []);
+  const top = passages.slice(0, 3);
+  return {
+    text: top.map((p) => `“${p.text.trim()}”`).join("\n"),
+    citations: top.map((p) => ({ kind: p.kind, id: p.id, label: p.citation, title: p.title, to: p.to, date: p.date })),
+  };
+}
+
 /** One line for history replay: an algorithm answer is never replayed in full. */
 export function recordsLine(text: string): string {
   const line = clean(text).replace(/^“|”$/g, "");

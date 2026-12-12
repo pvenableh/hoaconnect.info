@@ -7,6 +7,9 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { MAX_PROMPTS, type AiPrompt } from "#core/shared/ai/prompts";
+import { guidedReply } from "#core/shared/ai/route";
+import type { Answer } from "#core/shared/search/intents";
+import type { Passage } from "#core/shared/search/passages";
 
 // Slide-over AI assistant — an ambient surface over the current page (mirrors
 // the Channels panel). Read-only: it answers org-aware questions and drafts
@@ -184,13 +187,35 @@ async function sendTurn(text: string, opts: { route?: "reason" } = {}) {
     // Refused for this person: the panel is closing, so say nothing.
     if (!askOn.value) return;
     if (err?.status === 402) {
-      toast.error("You're out of AI credits — top up to keep chatting");
-      showBuy.value = true;
+      // Out of credits or over the person's monthly limit: the same question,
+      // answered from the records with no model (plan §2.7).
+      const capped = err?.data?.error === "member_cap" || err?.data?.data?.error === "member_cap";
+      toast.error(capped ? "You've reached your monthly assistant limit" : "You're out of AI credits — top up to keep chatting");
+      if (!capped) showBuy.value = true;
+      await answerFromRecords(text);
     } else if (err?.status === 503) {
       toast.error("AI isn't configured yet");
     } else {
       toast.error(err?.message || "Message failed");
     }
+  }
+}
+
+/** A no-model reply from guided search, labelled as records, with no "anyway". */
+async function answerFromRecords(question: string) {
+  try {
+    const found = await $fetch<{ answers?: Answer[]; passages?: Passage[] }>("/api/search", { query: { q: question, orgId: orgId.value } });
+    const reply = guidedReply(found.answers ?? [], found.passages ?? []);
+    chat.messages.value.push({
+      role: "assistant",
+      content: reply.text || "Nothing in your community's records matched. Your board or property manager can help.",
+      source: "records",
+      citations: reply.citations,
+      offline: true,
+    });
+    scrollToBottom();
+  } catch {
+    /* the toast has said why; nothing more to add */
   }
 }
 
@@ -501,6 +526,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
                       </ul>
                       <!-- allow-raw-button: a text link under a records answer -->
                       <button
+                        v-if="!m.offline"
                         type="button"
                         class="text-xs underline t-text-muted hover:t-text disabled:opacity-50"
                         :disabled="chat.isStreaming.value"

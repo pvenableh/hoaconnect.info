@@ -7,6 +7,7 @@ import {
   HISTORY_FULL_TURNS,
   isActionRequest,
   normalizeQuestion,
+  guidedReply,
   recordsAnswer,
   routeQuestion,
   tiersKey,
@@ -142,6 +143,24 @@ describe("recordsAnswer", () => {
     const out = recordsAnswer("passage", [], [{ ...passage, id: "e2", score: 9 }, passage]);
     expect(out.text).toBe("“Bayside was paid $175.00.”");
     expect(out.citations[0]).toMatchObject({ kind: "ledger", id: "e1", label: "Ledger · Dec 1, 2026" });
+  });
+});
+
+describe("guidedReply (the panel with no model)", () => {
+  const p = (id: string) => ({ kind: "rule" as const, id, title: `Rule ${id}`, text: ` Text ${id}. `, citation: `Rules §${id}`, date: null, to: "/rules" });
+
+  it("gives a fact card first", () => {
+    expect(guidedReply([fact], [p("1")]).text).toBe(fact.text);
+  });
+
+  it("quotes up to three passages in search's order, each cited", () => {
+    const out = guidedReply([], [p("1"), p("2"), p("3"), p("4")]);
+    expect(out.text).toBe("“Text 1.”\n“Text 2.”\n“Text 3.”");
+    expect(out.citations.map((c) => c.label)).toEqual(["Rules §1", "Rules §2", "Rules §3"]);
+  });
+
+  it("is empty when nothing matched", () => {
+    expect(guidedReply([], [])).toEqual({ text: "", citations: [] });
   });
 });
 

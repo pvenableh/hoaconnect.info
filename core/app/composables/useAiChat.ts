@@ -16,6 +16,8 @@ export interface ChatMessage {
   source?: "records" | "model";
   route?: AiRoute;
   citations?: RecordsCitation[];
+  /** Answered from the records because no model could be called (402): no "Ask anyway". */
+  offline?: boolean;
 }
 
 export interface ConversationSummary {
