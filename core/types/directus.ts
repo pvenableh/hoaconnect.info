@@ -50,6 +50,52 @@ export interface AiAction {
 	session_id?: string | null;
 }
 
+export interface AiActivity {
+	/** @primaryKey */
+	id: string;
+	/** @required */
+	organization: HoaOrganization | string;
+	user?: DirectusUser | string | null;
+	/** @description ask | assistant | draft | email | landing | director */
+	surface?: string;
+	/** @description answer | cached | compose | reason. Null where there is no router. */
+	route?: string | null;
+	/** @description The router's reason for the route. */
+	why?: string | null;
+	/** @description Topic key (core/shared/ai/subject.ts). */
+	subject?: string | null;
+	/** @description What was asked, emails and phone numbers masked. */
+	question?: string | null;
+	/** @description What was answered, emails and phone numbers masked. */
+	answer?: string | null;
+	/** @description The citations as they were returned. */
+	citations?: Record<string, any> | null;
+	/** @description The focused record's type, if any. */
+	entity_type?: string | null;
+	/** @description ai_conversations id (no foreign key). */
+	conversation?: string | null;
+	/** @description ai_transactions id (no foreign key). */
+	transaction?: string | null;
+	/** @description Credits charged. */
+	credits?: number;
+	/** @description Model input tokens. */
+	input_tokens?: number;
+	/** @description Model output tokens. */
+	output_tokens?: number;
+	/** @description Model id, or records / cache. */
+	model?: string | null;
+	date_created?: string | null;
+}
+
+export interface AiActivityView {
+	/** @primaryKey */
+	id: string;
+	viewer?: DirectusUser | string | null;
+	/** @required */
+	activity: AiActivity | string;
+	date_created?: string | null;
+}
+
 export interface AiAnswerCache {
 	/** @primaryKey */
 	id: string;
@@ -197,6 +243,22 @@ export interface AiNoticeHistory {
 	title?: string | null;
 	/** @description How many people the bell row reached. */
 	recipients?: number | null;
+	date_created?: string | null;
+}
+
+export interface AiSettingsChange {
+	/** @primaryKey */
+	id: string;
+	/** @required */
+	organization: HoaOrganization | string;
+	actor?: DirectusUser | string | null;
+	/** @description What changed. */
+	kind?: string;
+	subject_member?: HoaMember | string | null;
+	/** @description The setting before the change. */
+	before?: Record<string, any> | null;
+	/** @description The setting after the change. */
+	after?: Record<string, any> | null;
 	date_created?: string | null;
 }
 
@@ -2226,6 +2288,8 @@ export interface HoaOrganization {
 	collection_rules_preset?: 'fl_condo' | 'fl_hoa' | null;
 	/** @description First day of this community's books in HOA Connect */
 	books_start_date?: string | null;
+	/** @description "Help improve the assistant". Off: AI turns are counted but no text is kept. Written only by the app's server routes. */
+	ai_improve_opt_in?: boolean;
 	amenities?: HoaAmenity[] | string[];
 	/** @description QuickBooks links of this community. Used by the payment_schedules permission rule. */
 	quickbooks_links?: QuickbooksLink[] | string[];
@@ -4293,6 +4357,8 @@ export interface DirectusExtension {
 
 export interface Schema {
 	ai_actions: AiAction[];
+	ai_activity: AiActivity[];
+	ai_activity_views: AiActivityView[];
 	ai_answer_cache: AiAnswerCache[];
 	ai_context_snapshots: AiContextSnapshot[];
 	ai_conversations: AiConversation[];
@@ -4300,6 +4366,7 @@ export interface Schema {
 	ai_ledger_chunks: AiLedgerChunk[];
 	ai_messages: AiMessage[];
 	ai_notice_history: AiNoticeHistory[];
+	ai_settings_changes: AiSettingsChange[];
 	ai_transactions: AiTransaction[];
 	ai_wallets: AiWallet[];
 	autopay_authorizations: AutopayAuthorization[];
@@ -4469,6 +4536,8 @@ export interface Schema {
 
 export enum CollectionNames {
 	ai_actions = 'ai_actions',
+	ai_activity = 'ai_activity',
+	ai_activity_views = 'ai_activity_views',
 	ai_answer_cache = 'ai_answer_cache',
 	ai_context_snapshots = 'ai_context_snapshots',
 	ai_conversations = 'ai_conversations',
@@ -4476,6 +4545,7 @@ export enum CollectionNames {
 	ai_ledger_chunks = 'ai_ledger_chunks',
 	ai_messages = 'ai_messages',
 	ai_notice_history = 'ai_notice_history',
+	ai_settings_changes = 'ai_settings_changes',
 	ai_transactions = 'ai_transactions',
 	ai_wallets = 'ai_wallets',
 	autopay_authorizations = 'autopay_authorizations',
