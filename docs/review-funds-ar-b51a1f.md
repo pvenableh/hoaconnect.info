@@ -26,7 +26,7 @@ Scope: correctness, security and merge readiness. Whether the feature fits the p
 ### 2. Important: offline payments booked before this branch can never be reversed, and fund balances leave them out
 
 - **Where:** `core/server/api/org/payments/[id]/reverse.post.ts:174`; `core/shared/funds/balances.ts` (`fundBalances` sums `payment_allocations`).
-- **Reversal failure:** For a cheque recorded before the merge, or recorded through `main`'s `record.post.ts` (which writes no allocations), the admin gets 409 "recorded before payments were split across charges". There is no other way to undo it. Bounced cheques from imported legacy data can't be entered.
+- **Reversal failure:** For a check recorded before the merge, or recorded through `main`'s `record.post.ts` (which writes no allocations), the admin gets 409 "recorded before payments were split across charges". There is no other way to undo it. Bounced checks from imported legacy data can't be entered.
 - **Balance failure:** Fund balances, `dueToFunds` and the per-fund report come only from allocations. A community that collected $40k before the merge shows Operating at its opening balance plus post-merge receipts only, while its expenses (`payment_expenses`) are all counted. The fund therefore looks overdrawn.
 - **Fix:** The same backfill as finding 1. Until it exists, either hide fund balances for orgs with unallocated succeeded transactions, or count them into Operating as a computed line.
 
@@ -41,7 +41,7 @@ Scope: correctness, security and merge readiness. Whether the feature fits the p
 
 - **Where:** `core/shared/funds/allocate.ts:326`, `core/server/utils/allocations.ts:151-189` (`applyChargeUpdates`), `core/server/api/org/payments/record.post.ts:294`.
 - **The race:** Charge updates are read-modify-write deltas (`amount_paid + d`) on a row read before the allocation write, and nothing locks the charge.
-- **Failure:** A Stripe webhook for a $100 charge and an offline record of a cheque for the same charge arrive within the same second, both read `amount_paid` 0, and both allocate $100 to it. Allocations on the charge now total $200 and the Operating fund is up $200. The second update clamps `amount_paid` to 100. The extra $100 is not the member's credit, so it is never applied or refunded as credit. The same holds for two board members recording at once with different client keys. The QuickBooks mirror is not affected: it settles from absolute allocation sums (`chargeSettlement`).
+- **Failure:** A Stripe webhook for a $100 charge and an offline record of a check for the same charge arrive within the same second, both read `amount_paid` 0, and both allocate $100 to it. Allocations on the charge now total $200 and the Operating fund is up $200. The second update clamps `amount_paid` to 100. The extra $100 is not the member's credit, so it is never applied or refunded as credit. The same holds for two board members recording at once with different client keys. The QuickBooks mirror is not affected: it settles from absolute allocation sums (`chargeSettlement`).
 - **Fix:** After writing rows, settle each touched charge from the sum of its allocations, as the mirror already does, and not by a delta. Then, if a charge's allocations exceed its amount, move the excess to a `credit` line in the same transaction.
 
 ### 5. Important: two reversals of one offline payment can take back more than it holds
@@ -54,7 +54,7 @@ Scope: correctness, security and merge readiness. Whether the feature fits the p
 ### 6. Important: an offline payment whose allocation write fails is left booked with nothing applied, and a retry can't repair it
 
 - **Where:** `core/server/api/org/payments/record.post.ts:260-305`.
-- **Failure:** The transaction is created first, with `stripe_payment_intent_id = offline_<clientKey>`. If `allocateTransaction` then throws (a Directus 5xx or timeout on `createItems` or a charge update), the route returns 500. The recorder retries with the same key: `replayOf` finds the transaction and returns "replayed" with empty allocations, so the charges never move. The cheque counts in the transaction list and `net`, but the household still owes. Fund balances miss it as well.
+- **Failure:** The transaction is created first, with `stripe_payment_intent_id = offline_<clientKey>`. If `allocateTransaction` then throws (a Directus 5xx or timeout on `createItems` or a charge update), the route returns 500. The recorder retries with the same key: `replayOf` finds the transaction and returns "replayed" with empty allocations, so the charges never move. The check counts in the transaction list and `net`, but the household still owes. Fund balances miss it as well.
 - **Fix:** In `replayOf`, when the prior transaction has no `payment`/`credit` rows, finish the booking (`allocateTransaction` with the dedupe keys on) and don't just report it. Or create the transaction as `pending` and commit it after the rows, as the QuickBooks writer already does.
 
 ### 7. Important (deploy): the branch's safety depends on two env flags that are only set in one local `.env`

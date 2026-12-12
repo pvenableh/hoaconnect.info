@@ -73,7 +73,7 @@ const stubs = {
 
 const ORG = {
   id: "o1",
-  payment_instructions: "Cheques to the office",
+  payment_instructions: "Checks to the office",
   late_fee_enabled: true,
   late_fee_amount: 25,
   late_fee_kind: "flat",
@@ -84,7 +84,7 @@ const ORG = {
 };
 /** What the instructions and fee sheets write. */
 const payload = (over: Record<string, unknown> = {}) => ({
-  payment_instructions: "Cheques to the office",
+  payment_instructions: "Checks to the office",
   convenience_fee_payer: "owner",
   ...over,
 });
@@ -116,7 +116,7 @@ beforeEach(() => {
 describe("Payment settings in the settings shape", () => {
   it("shows the groups as rows with what is on file, and no card or page-wide Save", () => {
     const w = mountForm();
-    expect(w.find("[data-testid=payment-row-instructions]").text()).toContain("Cheques to the office");
+    expect(w.find("[data-testid=payment-row-instructions]").text()).toContain("Checks to the office");
     expect(w.find("[data-testid=payment-row-fee]").text()).toContain("The owner pays");
     expect(w.find("[data-testid=payment-row-late]").text()).toContain("A $25 fee is added 15 days after the due date, once.");
     expect(w.find("[data-testid=payment-settings-funds-link]").attributes("href")).toBe("/demo/admin/settings/funds");

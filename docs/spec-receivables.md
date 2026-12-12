@@ -15,12 +15,12 @@ Confirmed: `record.post.ts` takes no amount, method, reference or date (`core/se
 3. **`allocateTransaction` only auto-splits** (`core/server/utils/allocations.ts:192-230`, calling `allocatePayment`, `core/shared/funds/allocate.ts:123-133`). "Explicit allocations" need a new pure function; the writer, dedupe keys (`core/shared/funds/dedupe.ts:48-49`) and `applyChargeUpdates` (`allocations.ts:149-184`) are reused as they are.
 4. **Turning on `billing` widens more than a route.** A gated key joins `MANAGER_GRANT_KEYS` (`grants.ts:96`), so it lands in the Full service preset automatically (`:172`) and every manager stored as Full service would read "custom" from then on; it also joins `NON_HELPER_GRANT_KEYS` (`core/shared/roles/area-grants.ts:189`), which `tests/shared/area-grants.test.ts:56` pins to two keys. The gate file must name the key (`area-grants.test.ts:44-49` pattern). `core/server/utils/billing-account.ts` and the nav entry `billing` (`core/shared/nav/registry.ts:192`) are the platform subscription, not this grant.
 5. **No one but admins and board seats reads charges.** `GET money/charges` is `money:read` only (`core/server/api/org/money/charges.get.ts:85`; `money-access.ts:16-26`). A manager with `billing` needs reads of their own, and the Money hub stays `cap("money:read")` (`registry.ts:100`).
-6. **Receivables sit in Track** (`core/shared/finance/levels.ts:36-40`), but recording a cheque is Collect today (Mark paid). Moving the record route behind Track would take Mark paid away from Collect communities (Q2).
+6. **Receivables sit in Track** (`core/shared/finance/levels.ts:36-40`), but recording a check is Collect today (Mark paid). Moving the record route behind Track would take Mark paid away from Collect communities (Q2).
 7. **Aging is per member and fund-blind.** `delinquencyAging` (`core/shared/reporting/ledger.ts:480-530`) buckets by member only; callers are `FinancialsReport.vue:124` and `core/server/utils/director-intel.ts:162` (Phase 1 carry-over "delinquency aging not by fund").
 8. **No statement PDF exists.** `report-pdf.ts` builds only the financial report (`buildFinancialReportDoc`, `:75`), rendered in the browser through `core/app/composables/useReportPdf.ts` (jsPDF, lazy). The owner page groups charges by fund (`app/pages/[slug]/payments/index.vue:82-94`) per member, not per unit. Manual charges carry no unit (`core/server/api/org/money/charges/index.post.ts` takes none); generated and assessment charges do.
 9. **Credits and reminders already reach the owner.** Credit shows on `payments/index.vue:182-184` (from `my-charges/index.get.ts:66`), reminders at `:259-260`. Phase 3 adds only the statement and how a payment was made.
 10. **The receipt keys on the prefix.** `paymentMethodLabel`/`paymentReference` treat `manual_` as offline (`core/shared/billing/charge-detail.ts:62-75`); the new reference and a `method` field must both be read there.
-11. **Offline refunds were deferred here.** spec-funds Q11: "Admin-picked lines come with offline refunds in Phase 3". A bounced cheque is the common case.
+11. **Offline refunds were deferred here.** spec-funds Q11: "Admin-picked lines come with offline refunds in Phase 3". A bounced check is the common case.
 
 ## 2. Records
 
@@ -31,7 +31,7 @@ Confirmed: `record.post.ts` takes no amount, method, reference or date (`core/se
 | Field | Type | Null / default | Notes |
 |---|---|---|---|
 | `method` | online · check · ach · cash · money_order · wire · other | null | Null reads `online` (Stripe rows, old rows); the webhook leaves it null |
-| `reference` | string ≤ 80 | null | Cheque or confirmation number, as written by the recorder |
+| `reference` | string ≤ 80 | null | Check or confirmation number, as written by the recorder |
 | `received_on` | date | null | Offline: required by the route, ≤ today. Allocations are dated by it |
 | `deposit` | M2O `payment_deposits`, SET NULL | null | |
 | `recorded_by` | user | null | Who entered it (the app token is `user_created`) |
@@ -62,7 +62,7 @@ The deposit's total and count are always summed from its transactions (`depositT
 
 | Event | Visibility | Summary |
 |---|---|---|
-| `payment_recorded` (exists) | board | Payload adds `method`, `reference`, `receivedOn`, `deposit`; `source: "manual"` stays. "Cheque 1042 for $350.00 from the Smith household, received Dec 2." |
+| `payment_recorded` (exists) | board | Payload adds `method`, `reference`, `receivedOn`, `deposit`; `source: "manual"` stays. "Check 1042 for $350.00 from the Smith household, received Dec 2." |
 | `payment_refunded` (exists) | board | Offline reversal: `source: "manual"`, `reason` (`returned` · `refund` · `entered_in_error`), lines by fund |
 | `deposit_closed` (new) | board | "Deposit of 12 payments, $4,310.00, closed Dec 4 (slip 88); the bank total is $20.00 less." Never names a household |
 
@@ -75,7 +75,7 @@ The deposit's total and count are always summed from its transactions (`depositT
 | Open charges, payments, allocations, credits of every household | own | yes (`money:read`) | yes | yes |
 | Record an offline payment (amount, method, reference, date, lines) | — | `money:enter` (Q3) | yes | yes |
 | Open, close, void a deposit; move a payment between open deposits | — | `money:enter` | yes | yes |
-| Reverse an offline payment (returned cheque, refund, error) | — | — | — (Q4) | yes |
+| Reverse an offline payment (returned check, refund, error) | — | — | — (Q4) | yes |
 | Aging by fund (and by unit) | — | yes | yes | yes |
 | Statement PDF for any unit or household | own units / own charges | yes | yes | yes |
 | Expenses, funds detail, transfers, approvals | unchanged | unchanged | **not** through `billing` | unchanged |
@@ -131,7 +131,7 @@ No file under `app/components/ui` changes. All new components wrap shadcn.
 - **Receivables** (`app/components/pages/ReceivablesPage.vue`, mounted at `app/pages/[slug]/admin/receivables/index.vue` and `app/pages/[slug]/manage/receivables/index.vue`): tabs **Receive** (the sheet inline, the open deposit's payments and running total, "Close deposit" with bank total and the difference), **Payments** (list, filter, reverse for admins), **Deposits**, **Aging** (fund filter, by household or unit, CSV), **Statements** (pick unit or household and period, download PDF).
 - **Nav** (`core/shared/nav/registry.ts`, `tests/shared/fixtures/nav-gate-baseline.json`): `receivables-admin` (`/admin/receivables`, `[cap("money:read"), mod("receivables")]`, section `payments`) and `receivables` (`/manage/receivables`, `[area("billing"), mod("receivables")]`).
 - **Money hub**: `FinancialsReport.vue` aging follows the fund filter (`agingByFund`); the PDF's aging table does the same.
-- **Owner**: "Download statement" on `app/pages/[slug]/payments/index.vue` (own charges, by unit when they hold more than one); the receipt on `payments/[id].vue` shows "Cheque 1042, received Dec 2" from `paymentMethodLabel`.
+- **Owner**: "Download statement" on `app/pages/[slug]/payments/index.vue` (own charges, by unit when they hold more than one); the receipt on `payments/[id].vue` shows "Check 1042, received Dec 2" from `paymentMethodLabel`.
 - **Manager settings**: the grant switch for "Invoices and payments" appears through `MANAGER_GRANT_KEYS` with no extra code; its help text says what it opens.
 
 ## 7. Tests
@@ -160,17 +160,17 @@ Each step: merge `main` first, one writer, commit locally, report in ten lines. 
 3. **Pure modules.** Opus. Depends on: Decided (parallel with 1). Files: `core/shared/funds/allocate.ts`, `core/shared/receivables/{record,deposits,statement}.ts`, `core/shared/reporting/{ledger,statement-pdf}.ts`, `core/shared/ledger/entries.ts` builders, the §7 `tests/shared` files. Test: `pnpm vitest run tests/shared/funds-allocate.test.ts tests/shared/receivables-*.test.ts tests/shared/reporting.test.ts tests/shared/report-pdf.test.ts`. Done when: §7's pure cases pass.
 4. **The `billing` gate and the level move.** Sonnet. Depends on: 3. Files: `core/server/utils/billing-access.ts`, `core/shared/transition/grants.ts` (gate, `GRANTED_ON_PURPOSE`), `core/shared/finance/levels.ts`, `tests/shared/{area-grants,areas,finance-levels}.test.ts`, `tests/server/billing-access.test.ts`. Test: `pnpm vitest run tests/shared/area-grants.test.ts tests/shared/areas.test.ts tests/shared/finance-levels.test.ts tests/server/billing-access.test.ts`. Done when: a manager reads `billing` false until granted, no preset carries it, and `featureOn(…,"receivables")` is true at Collect.
 5. **Record route rewrite.** Opus. Depends on: 2, 3, 4. Files: `core/server/api/org/payments/record.post.ts`, `core/server/utils/allocations.ts` (`allocateTransaction` takes `lines`), `core/shared/billing/charge-detail.ts`, `core/app/composables/useChargesResource.ts`, `tests/server/payments-record.test.ts`, `tests/server/money-waivers.test.ts`, `tests/composables/useChargesResource.test.ts`. Test: `pnpm vitest run tests/server/payments-record.test.ts tests/server/money-waivers.test.ts tests/composables/useChargesResource.test.ts tests/shared/charge-detail.test.ts`. Done when: two partial payments on one charge both record; a manager without the grant gets 403; a replayed key books once.
-6. **Reverse and edit routes.** Opus. Depends on: 5. Files: `core/server/api/org/payments/[id]/reverse.post.ts`, `core/server/api/org/payments/[id].patch.ts`, `core/server/utils/allocations.ts` (`reverseTransaction` takes picked lines). Test: `pnpm vitest run tests/server/payments-reverse.test.ts`. Done when: a returned cheque reopens its charges by the same lines and the transaction's allocations still sum to its net.
+6. **Reverse and edit routes.** Opus. Depends on: 5. Files: `core/server/api/org/payments/[id]/reverse.post.ts`, `core/server/api/org/payments/[id].patch.ts`, `core/server/utils/allocations.ts` (`reverseTransaction` takes picked lines). Test: `pnpm vitest run tests/server/payments-reverse.test.ts`. Done when: a returned check reopens its charges by the same lines and the transaction's allocations still sum to its net.
 7. **Deposits routes.** Sonnet. Depends on: 5. Files: `core/server/api/org/receivables/deposits/{index.get,index.post,[id].patch}.ts`. Test: `pnpm vitest run tests/server/receivables-routes.test.ts`. Done when: open → record into it → close with a bank total writes `deposit_closed`; a closed deposit refuses payments.
 8. **Receivables reads.** Sonnet. Depends on: 3, 4. Files: `core/server/api/org/receivables/{open,payments,aging,statement}.get.ts`, `core/server/utils/receivables.ts` (batch specs). Test: `pnpm vitest run tests/server/receivables-routes.test.ts`. Done when: §3's read rows hold and each route is one batch read.
 9. **Reports.** Sonnet. Depends on: 3. Files: `app/components/Payment/FinancialsReport.vue`, `core/shared/reporting/report-pdf.ts`, `core/server/utils/director-intel.ts`. Test: `pnpm vitest run tests/shared/reporting.test.ts tests/shared/report-pdf.test.ts`. Done when: aging follows the fund filter on screen, CSV and PDF.
-10. **Pages, nav, demo seed.** Sonnet. Depends on: 5–9. Files: §6 (`app/components/Receivables/*`, `app/components/pages/ReceivablesPage.vue`, the two page files, `ChargePanel.vue`, owner `payments/index.vue` and `[id].vue`), `core/shared/nav/registry.ts`, `tests/shared/fixtures/nav-gate-baseline.json`, `core/shared/demo/{seed,receipts}.ts`. Test: `pnpm vitest run tests/shared/nav-registry.test.ts tests/shared/nav-hubs.test.ts tests/shared/demo-ledger.test.ts` plus a browser walk. Done when: on a test org at Collect and Track, as admin, board seat, manager with and without `billing`, and owner; light and dark; phone width: record two cheques into a deposit, close it, reverse one, download a unit statement, owner downloads their own. The seed is not run.
+10. **Pages, nav, demo seed.** Sonnet. Depends on: 5–9. Files: §6 (`app/components/Receivables/*`, `app/components/pages/ReceivablesPage.vue`, the two page files, `ChargePanel.vue`, owner `payments/index.vue` and `[id].vue`), `core/shared/nav/registry.ts`, `tests/shared/fixtures/nav-gate-baseline.json`, `core/shared/demo/{seed,receipts}.ts`. Test: `pnpm vitest run tests/shared/nav-registry.test.ts tests/shared/nav-hubs.test.ts tests/shared/demo-ledger.test.ts` plus a browser walk. Done when: on a test org at Collect and Track, as admin, board seat, manager with and without `billing`, and owner; light and dark; phone width: record two checks into a deposit, close it, reverse one, download a unit statement, owner downloads their own. The seed is not run.
 11. **Review and docs.** Opus (docs edits Haiku). Depends on: all. Files: the money paths (5, 6, 7), the gate (4), plan §4, §7 and §9. Test: `pnpm vitest run` and `pnpm typecheck`. Done when: findings fixed or listed in plan §9 (including the Phase 1 carry-over: the Overview feed's `amount_paid`); suite green; the operator is asked about the schema apply (if not yet) and the merge into `main`.
 
 ## Questions
 
 1. **Is a deposit a record of its own.** Recommend yes, `payment_deposits` with a bank total beside the summed payments, status `open | closed | void`, no matching state. Changes: one collection; a plain "batch" filter on transactions would lose the bank total and the closed-deposit guard.
-2. **Which level has the workspace.** Recommend Collect: every community that bills dues takes cheques, and with funds off every figure sits in Operating. Track keeps funds, bank feed and QuickBooks. Changes: `levels.ts` `ADDED_AT`, the Features screen's level cards, finance-levels tests, plan §7's table. Track's contents shrink; what that means for any price stays open (plan §10.3).
+2. **Which level has the workspace.** Recommend Collect: every community that bills dues takes checks, and with funds off every figure sits in Operating. Track keeps funds, bank feed and QuickBooks. Changes: `levels.ts` `ADDED_AT`, the Features screen's level cards, finance-levels tests, plan §7's table. Track's contents shrink; what that means for any price stays open (plan §10.3).
 3. **Who records offline payments.** Recommend admin, a manager with `billing`, and any board seat (`money:enter`), with `recorded_by` and the ledger naming them. Changes: `canRecord`; the alternative (admin and treasurer only) needs a new capability.
 4. **Who reverses an offline payment.** Recommend admin only: a recorder who can also reverse can make a payment disappear; the ledger records every reversal. Changes: `canReverse`; a board-approval kind would be a sixth approval kind, later if asked.
 5. **Is `billing` in a preset.** Recommend no: it joins `GRANTED_ON_PURPOSE`, so Full service managers stay "Full service" and an admin grants money on purpose. Changes: `grants.ts:142`, the preset test.
@@ -179,7 +179,7 @@ Each step: merge `main` first, one writer, commit locally, report in ten lines. 
 8. **Explicit lines or proposed split only.** Recommend both: the sheet proposes the apply-order split and the recorder may change lines; the server re-validates (`allocateExplicit`). Changes: plan §4 as written; the alternative drops `allocateExplicit`.
 9. **Statement scope.** Recommend per unit when the charges carry a unit and per household otherwise, any period, PDF built in the browser like the financial report; grouped by fund only when more than one fund appears. Changes: `buildStatement`; no server PDF.
 10. **Editing a recorded payment.** Recommend reference, notes and deposit only; amount, date and lines change by reversing and recording again. Changes: `PATCH payments/[id]` scope; keeps allocations append-only.
-11. **Returned-cheque fee.** Recommend none automatic in Phase 3; the admin adds an `other` charge if the community charges one. Changes: no fee setting or worker step.
+11. **Returned-check fee.** Recommend none automatic in Phase 3; the admin adds an `other` charge if the community charges one. Changes: no fee setting or worker step.
 
 **Open, not decided — pricing.** Whether the receivables workspace is part of a paid tier or add-on is the operator's call (plan §10.3). This phase sets no price, band or add-on.
 
@@ -197,6 +197,6 @@ Taken by the conductor on the recommendation, 2026-12-04, operator away; the ope
 8. The sheet proposes the apply-order split; the recorder may edit lines; the server re-validates.
 9. Statements per unit (per household when charges carry no unit), any period, browser PDF, grouped by fund when more than one.
 10. A recorded payment's reference, notes and deposit can change; anything else is reverse and record again.
-11. No automatic returned-cheque fee.
+11. No automatic returned-check fee.
 
 Not decided: pricing, above. Applying schema (step 2) and merging into `main` still need the operator's approval at that step.

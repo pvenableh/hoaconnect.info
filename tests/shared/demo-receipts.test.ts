@@ -150,7 +150,7 @@ describe("planDemoDeposits", () => {
     pay("t4", 250, "2026-10-08"), pay("t5", 250, "2026-11-02"), pay("t6", 250, "2026-11-05"),
   ];
 
-  it("closes the older cheques at a matching bank total and leaves the newest two open", () => {
+  it("closes the older checks at a matching bank total and leaves the newest two open", () => {
     const plan = planDemoDeposits({ organization: ORG, payments: PAYMENTS, existing: [] });
     expect(plan.assign).toEqual({ closed: ["t1", "t2", "t3", "t4"], open: ["t5", "t6"] });
     expect(plan.create.find((d) => d.key === "closed")!.row).toMatchObject({ status: "closed", bank_total: 875.5, deposit_date: "2026-10-08", notes: DEMO_SEED_NOTE });

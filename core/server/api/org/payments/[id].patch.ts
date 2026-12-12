@@ -2,7 +2,7 @@
  * PATCH /api/org/payments/[id]
  *
  * Correct the paperwork on a recorded offline payment (docs/spec-receivables.md
- * §4, Decided 10): its `reference` (cheque or confirmation number), its
+ * §4, Decided 10): its `reference` (check or confirmation number), its
  * `notes`, and which open deposit it sits in (`depositId`, or null for none).
  * Amount, method, date received and lines never change here: reverse the
  * payment and record it again, so allocations stay append-only.

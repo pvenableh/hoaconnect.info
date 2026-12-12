@@ -77,7 +77,7 @@ Rules:
    `allocate.ts`), so the owner is never asked for money credit covers.
 3. `amountCents` absent → subtotal = sum of the ticked charges' remaining less
    credit. Present → must be ≥ 50 and ≤ that sum (`over_balance` otherwise:
-   overpaying is not offered online; credit only arises from cheques).
+   overpaying is not offered online; credit only arises from checks).
 4. Stripe's cost is estimated by a pure `estimateStripeCostCents(method,
    totalCents)` in the same module, from constants in
    `core/shared/billing/fee-settings.ts`: bank 0.8% capped at $5.00; card
@@ -155,7 +155,7 @@ fields. Returns the `Quote` in cents.
   is no longer read for dues). `application_fee_amount` = the quote's
   `applicationFeeCents` (rule 7), never a percent of dues.
 - The pay sheet discloses the fee before the owner pays, as its own line
-  ("Card fee 3%" / "Bank fee $3.00"), and shows the no-fee way (cheque,
+  ("Card fee 3%" / "Bank fee $3.00"), and shows the no-fee way (check,
   `payment_instructions`). Disclosure wording is 1.3's.
 
 ### 1.4 What the platform keeps and what Stripe costs

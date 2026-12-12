@@ -55,7 +55,7 @@ Where we beat them, stated as tests a board member could run:
   receipt shows the split.
 - The treasurer sets up dues for the whole community in one sheet and sees the
   exact charges before they go out.
-- A cheque that shows up in the bank feed becomes a recorded payment in two taps.
+- A check that shows up in the bank feed becomes a recorded payment in two taps.
 - Reserve money reaches the reserve account without a spreadsheet.
 - The books check is green, and anyone on the board can open it.
 - A board that is deciding can try all of it on a test community, with test
@@ -387,7 +387,7 @@ schedule fields as the spec finds needed (one script).
 | 4.2 | Sonnet | 4.1 | **Dues wizard** (Money › Recurring › Set Up Dues): who pays (every home, a group, one home), how much (same for all, per-unit amount, by percent interest), **where it goes** (for example $320 Operating and $80 Reserve savings: one schedule per fund, one bill to the owner), how often, first due date. The last step previews the exact charges and totals per fund | A community-wide split schedule made in the browser generates the previewed charges in a worker dry run | ☐ |
 | 4.3 | Sonnet | 4.0 | **Collections desk** replacing the Overview: this month billed, collected, rate; who is late in three stages (reminded, past grace, 60 days); per household: Send Reminder Now, Record Payment, Statement; select several to send statements or reminders in bulk | Numbers equal the books check; a bulk send of three statements arrives | ☐ |
 | 4.4 | Sonnet | 4.0 | Charges: bulk charge (pick homes, or all), a fine from a violation request as a charge, Issue a Credit (through approvals), Refund an online payment (Q8, through approvals, by line) | Each writes allocations the books check accepts | ☐ |
-| 4.5 | Sonnet | 4.0 | **Bank row to payment.** A deposit row with a confirmed name gets "Record as Payment": the record sheet opens with the household, amount, date and method filled and the split proposed. Stripe payouts are stored and matched to bank rows, each showing the payments and funds inside it | A sample-bank cheque row becomes a payment in two taps; a payout row lists its payments | ☐ |
+| 4.5 | Sonnet | 4.0 | **Bank row to payment.** A deposit row with a confirmed name gets "Record as Payment": the record sheet opens with the household, amount, date and method filled and the split proposed. Stripe payouts are stored and matched to bank rows, each showing the payments and funds inside it | A sample-bank check row becomes a payment in two taps; a payout row lists its payments | ☐ |
 | 4.7 | Sonnet | 4.1 | **The unit is the account** (§13 D). Every charge and every payment carries its unit (manual charges and `payment_transactions` do not today). On a sale the seller's link ends and their history is kept as it was; what is unpaid stays visible on the unit for the board. Whether the buyer owes it is the board's call, not the app's | A unit sold mid-month keeps the seller's rows unchanged; aging by unit equals aging by household in total | ☐ |
 | 4.8 | Sonnet | 4.5 | **Unidentified money and the clearing check** (§13 B, C). A deposit nobody can name is recorded as received with no household and no allocation, listed under "Needs a name", and assigned later through the record sheet. Books check rule: for every Stripe payout, payments in it, less Stripe's fees, the application fee, refunds and returns, equal the payout to the cent (direct charges, Decided 10) | An unnamed check is recorded, then assigned; a payout that does not add up is named by the check | ☐ |
 | 4.9 | Opus | 4.0 | **Late fees, interest and the order payments apply, by the governing documents** (§13 E, Decided 12). (a) Late-fee rule "the greater of a flat amount or a percent of each late installment". (b) **Interest, an option per community**, off by default: an annual rate, simple, on unpaid assessment amounts only (never on interest, late fees or costs), from the due date until paid; posted by the worker as its own `interest` lines and brought up to the day in every quote, so a payoff figure is exact. (c) A `collection_cost` charge type for collection costs and attorney's fees, entered by staff. (d) A new apply order, **interest, then late fees, then collection costs, then assessments**, alongside the three that exist; the pay sheet's "Pay a different amount" and the record sheet both say what a payment will cover in that order. (e) A state preset: choosing "Florida condominium" sets the greater of $25 or 5%, 18% a year unless the declaration says otherwise, and the order in (d); every value stays editable and the screen says to check the declaration. (f) A "Fees and interest that will post" list on the collections desk the day before, with Skip per row. The 4.0 spec reads § 718.116(3) and § 720.3085 from the statute itself before any number is hard-coded into a preset | Engine tests: greater-of; interest over a partial payment and a rate change; a $100 payment against interest, a late fee and principal lands in that order; the list matches what the worker posts; books check accepts interest and cost lines | ☐ |
@@ -566,7 +566,7 @@ tap count in the Shipped section. Targets:
 | Owner pays from a letter, no account | Scan, 1 tap, bank or card details, 1 tap |
 | Owner turns on autopay after paying | 2 taps |
 | Treasurer sets up split dues for the whole community | One sheet, 5 steps, preview before save |
-| Treasurer records a cheque seen at the bank | 2 taps |
+| Treasurer records a check seen at the bank | 2 taps |
 | Treasurer answers "who has not paid this month?" | 0 taps: it is the first screen |
 
 ---
@@ -579,7 +579,7 @@ tap count in the Shipped section. Targets:
    it** (Peter, 2026-12-11). The switch is in Setup › Payments. With the owner
    paying, the association receives 100% of the dues. Bank payment carries a
    small flat fee and card a percentage, so owners are steered to bank. A free
-   way to pay (a mailed cheque) always remains. Still open, under Q2: the
+   way to pay (a mailed check) always remains. Still open, under Q2: the
    amounts and the platform's share, with the bank share flat or capped.
    Package R1 checks card-network and state surcharge rules before 1.2 builds
    it; where a card type may not be surcharged, the community absorbs that fee.
@@ -690,7 +690,7 @@ Resume docs/plan-payments-easy.md as conductor from Phase 2. The site update is 
 
 ### R1 — Fee and notice rules (2026-12-11)
 
-Scope: HOA Connect fee design from `docs/plan-payments-easy.md`. Card fee = processing fee passed to the owner (default) or absorbed by the community. ACH = flat fee. Cheque = always free. Research only; no repo files touched.
+Scope: HOA Connect fee design from `docs/plan-payments-easy.md`. Card fee = processing fee passed to the owner (default) or absorbed by the community. ACH = flat fee. Check = always free. Research only; no repo files touched.
 
 Legend: **[confirmed]** = read in an official text I fetched. **[snippet]** = official page seen only as a search snippet (page blocked to my fetcher). **[secondary]** = vendor, law-firm or news source. **UNCONFIRMED** = not stated in any official source I could read.
 
@@ -716,7 +716,7 @@ Legend: **[confirmed]** = read in an official text I fetched. **[snippet]** = of
 - A **convenience fee** is tied to a bona fide *alternative payment channel* (e.g., online when the standard channel is in person or by mail), must be a **flat amount, not a percentage**, must appear as a separate line, and the customer must be able to cancel and use the standard channel. [confirmed, Stripe] Same URL.
 - Stripe: no genuine standard channel means no convenience fee. [confirmed, Stripe] Same URL.
 - Canada: Visa says convenience fees are **not permitted** in Canada. [confirmed, Visa Canada FAQ]. US convenience-fee rules in Visa and Mastercard rulebooks: **UNCONFIRMED**. I could not read them.
-- **Applies to HOA dues?** Not determinable from sources. The "bona fide alternative channel" test depends on the community offering a cheque at no fee, which the decision already provides. So a flat fee on online ACH is the most defensible form. A percentage card fee is a surcharge and must follow surcharge rules. An interpretation that a flat card fee counts as a convenience fee is **UNCONFIRMED** and should not be relied on.
+- **Applies to HOA dues?** Not determinable from sources. The "bona fide alternative channel" test depends on the community offering a check at no fee, which the decision already provides. So a flat fee on online ACH is the most defensible form. A percentage card fee is a surcharge and must follow surcharge rules. An interpretation that a flat card fee counts as a convenience fee is **UNCONFIRMED** and should not be relied on.
 
 ## 2. US states that ban or limit credit card surcharges
 
@@ -776,7 +776,7 @@ Source for the list: NCSL compilation, which cites statutes. https://www.ncsl.or
 5. **Receipt:** show the surcharge as a separate line. [confirmed]
 6. **Refunds and disputes:** refund the surcharge in full on a full refund and pro-rata on a partial refund. [confirmed]
 7. **State block list:** do not surcharge at all in CT, ME, MA, FL (except tuition), KS, OK, NY, TX (debit only), CA, CO, PR. Confirm each state's current code and whether HOA dues count as a "sale". Minnesota allows up to 5% with posted and oral notice. Treat all of this as UNCONFIRMED until checked.
-8. **Flat ACH fee:** not covered by card network rules. Design it as a flat convenience fee on an alternative channel with a free cheque option. Check CT and any other states before launch.
+8. **Flat ACH fee:** not covered by card network rules. Design it as a flat convenience fee on an alternative channel with a free check option. Check CT and any other states before launch.
 
 **For 1.5 (autopay notice)**
 1. For ACH autopay with a **varying amount**, send written notice of the amount and date **at least 10 days before** each debit. [confirmed, 12 CFR 1005.10(d)(1)] Nacha's 10-day figure matches but is UNCONFIRMED.

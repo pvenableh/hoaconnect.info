@@ -120,7 +120,7 @@ subtotal. The receipt shows the same split.
 
 ## 3. Payments and allocation
 
-**Mixed payments are allowed.** Owners will send one cheque for dues plus an
+**Mixed payments are allowed.** Owners will send one check for dues plus an
 assessment whatever the app says, so the split is automatic and visible.
 
 - `payment_allocations`: `organization`, `transaction`, `payment_request`,
@@ -150,14 +150,14 @@ in Phase 3; the full design is [spec-receivables.md](spec-receivables.md).
   `/manage/receivables` for a manager): tabs Receive, Payments, Deposits,
   Aging, Statements. The **Record payment** sheet picks a household or a unit,
   lists its open charges with the apply-order split proposed (each line
-  editable), and takes amount, method (cheque, ACH, cash, money order, wire,
+  editable), and takes amount, method (check, ACH, cash, money order, wire,
   other), reference, day received, deposit and notes; what is left over is
   the household's credit. Mark paid on a charge opens the same sheet.
 - `POST payments/record` takes amount, method, reference, date and explicit
   lines (re-checked by `allocateExplicit`), one member per payment, and
   writes `stripe_payment_intent_id = offline_<clientKey>` (a UUID from the
   sheet): a replayed key books once. `POST payments/[id]/reverse` takes an
-  offline payment back (returned cheque, refund, entered in error) by the
+  offline payment back (returned check, refund, entered in error) by the
   default order or admin-picked lines; Stripe payments are refunded in Stripe
   only. `PATCH payments/[id]` changes reference, notes and deposit only.
 - **Deposits** (`payment_deposits`, open · closed · void): payments recorded

@@ -48,7 +48,7 @@ export interface PayContext {
   operatingFundId: string | null;
   connectAccountId: string | null;
   connectChargesEnabled: boolean;
-  /** The no-fee way to pay (a cheque), as the community wrote it. */
+  /** The no-fee way to pay (a check), as the community wrote it. */
   paymentInstructions?: string | null;
   /** Charges with a bank payment on its way: never paid a second time (spec §3). */
   onTheirWay?: Set<string>;

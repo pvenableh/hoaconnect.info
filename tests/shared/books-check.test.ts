@@ -3,7 +3,7 @@ import { checkBooks, heldByPayment, booksReadSpecs, type BooksRows } from "#core
 
 // A clean community: Operating and Reserve, two households.
 //  - Ann: $250 dues (Operating) paid by card with a $7.75 fee; $100 reserve
-//    assessment half paid by cheque; $20 overpaid, held as credit.
+//    assessment half paid by check; $20 overpaid, held as credit.
 //  - Ben: $250 dues partly refunded ($50 of a $250 bank payment); a pending
 //    ACH payment of $100 on a $100 charge; a fully refunded $103 card payment
 //    on a $100 charge (fee $3 returned last).
@@ -121,7 +121,7 @@ describe("checkBooks", () => {
 
   it("rule 3: statement and aging part ways for a household", () => {
     const rows = clean();
-    // Ann's cheque toward her own charge, booked to Ben's household: his statement takes it off what he owes.
+    // Ann's check toward her own charge, booked to Ben's household: his statement takes it off what he owes.
     rows.allocations[1].member = "ben";
     const f = failureOf(rows, 3);
     expect(f.map((x) => x.rows[0].id)).toEqual(["ben"]);
@@ -177,7 +177,7 @@ describe("checkBooks", () => {
 
   it("rule 8: dues money in the platform fee (the old 2%)", () => {
     const rows = clean();
-    rows.transactions[1].platform_fee = "1.40"; // 2% of a $70 cheque-sized payment with no fee at all
+    rows.transactions[1].platform_fee = "1.40"; // 2% of a $70 check-sized payment with no fee at all
     expect(ids(failureOf(rows, 8))).toEqual(["t2"]);
   });
 

@@ -68,7 +68,7 @@ export default defineEventHandler(async (event) => {
       const to = modeOfOrg({ payments_test_mode: body.testMode }, platformLive);
       // One read: a payment of the mode the switch must not carry over.
       // To test, any live payment; to live, any test payment. A row with no
-      // `livemode` (a cheque, a mirror) is the community's own mode's money
+      // `livemode` (a check, a mirror) is the community's own mode's money
       // (modeOfRow): from live it is real, and a later reset would delete it.
       const modeFilter =
         to === "test" && from === "live"

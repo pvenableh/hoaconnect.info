@@ -1559,7 +1559,7 @@ Walked in the browser pane, nothing sent or recorded:
 Found and fixed in this pass:
 - `cc34a786` Receivables on a phone showed Record payment and Record a check, both opening one sheet:
   the header's goes on a phone's Receive tab.
-- `693152b7` "cheque" → "check" across the money screens (US spelling).
+- `693152b7` "check" → "check" across the money screens (US spelling).
 - `67c2e9f1` the Remind sheet titled "Remind 0 households" while counting and when it reached no one.
 - `a576eb31` Settings: only the glance tiles worth a look on a phone; the probe counts the home's card
   stack as its lead.

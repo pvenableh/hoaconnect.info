@@ -1,7 +1,7 @@
 /**
  * POST /api/org/payments/[id]/reverse
  *
- * Take back an offline payment, in full or in part: a returned cheque, money
+ * Take back an offline payment, in full or in part: a returned check, money
  * handed back, a payment entered in error (docs/spec-receivables.md §4, build
  * step 6).
  *
@@ -14,7 +14,7 @@
  *   this payment put on it; the rest comes off its held credit (reversePicked).
  * - The lines are `refund` rows on the payment with `refund_ref =
  *   offline:<transaction>:<clientKey>`, dated today; the charges move back by
- *   the same lines. A whole returned cheque reopens every charge it paid by
+ *   the same lines. A whole returned check reopens every charge it paid by
  *   exactly what it paid there.
  * - The transaction's `net_amount` becomes the sum of its allocations, so the
  *   two always agree; it is `refunded` when nothing is left.
