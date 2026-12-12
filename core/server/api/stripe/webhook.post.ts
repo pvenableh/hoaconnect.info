@@ -6,7 +6,7 @@ import { buildPaymentRecordedEntry, buildPaymentRefundedEntry } from '#core/shar
 import { planChargeRefund } from '#core/shared/billing/refund';
 import { splitIntentFee, splitRefundForFee } from '#core/shared/billing/fee-booking';
 import { eventModeRefusal, modeOfLivemode, modeOfOrg, type StripeMode } from '#core/shared/billing/stripe-mode';
-import { bookedMetadata, chargeIdsFromMetadata } from '#core/shared/billing/charge-detail';
+import { bookedMetadata, chargeIdsFromMetadata, withChargeIds } from '#core/shared/billing/charge-detail';
 import { allocateTransaction, allocationDate, allocationsByFund, completeBooking, readOnlineBooking, reverseTransaction } from '#core/server/utils/allocations';
 import { postPayAhead } from '#core/server/utils/pay-ahead';
 import { payAheadFromMetadata } from '#core/shared/billing/pay-ahead';
@@ -330,6 +330,16 @@ async function handlePaymentIntentSucceeded(directus: ReturnType<typeof getTyped
 				? await postPayAheadOrThrow(directus, priorOrg, memberId || null, paymentIntent)
 				: [];
 			const resendIds = [...(chargeIds.length ? chargeIds : paymentRequestId ? [paymentRequestId] : []), ...aheadIds];
+			// The first delivery stopped before writing these months onto the row.
+			if (aheadIds.length) {
+				try {
+					await directus.request(updateItem('payment_transactions', String(prior.id), {
+						metadata: withChargeIds({ ...bookedMetadata(paymentIntent.metadata), [ALLOCATION_MARK]: '1' }, aheadIds) as unknown as PaymentTransaction['metadata'],
+					}));
+				} catch (err) {
+					throw new AllocationFailed(err);
+				}
+			}
 			const done = priorOrg
 				? await completeBooking(directus, {
 						orgId: priorOrg,
@@ -375,6 +385,13 @@ async function handlePaymentIntentSucceeded(directus: ReturnType<typeof getTyped
 			return;
 		}
 
+		// Pay ahead (spec-payments-owner §2.9.2): the months post now, as the
+		// payment books, and are paid by it with the ticked charges. Posted
+		// before the row is written so its `charge_ids` names them: the payment
+		// history, a charge's page and receipts find the payment by those ids.
+		// Posting is safe to repeat (each month's dedupe key).
+		const aheadIds = organizationId ? await postPayAheadOrThrow(directus, organizationId, memberId || null, paymentIntent) : [];
+
 		const transactionData = {
 			status: 'succeeded' as const,
 			organization: organizationId || null,
@@ -394,7 +411,7 @@ async function handlePaymentIntentSucceeded(directus: ReturnType<typeof getTyped
 			livemode: paymentIntent.livemode === true,
 			// Marked as booked through allocations: a resend after a failed
 			// allocation finishes the booking (completeBooking).
-			metadata: { ...bookedMetadata(paymentIntent.metadata), [ALLOCATION_MARK]: '1' } as unknown as PaymentTransaction['metadata'],
+			metadata: withChargeIds({ ...bookedMetadata(paymentIntent.metadata), [ALLOCATION_MARK]: '1' }, aheadIds) as unknown as PaymentTransaction['metadata'],
 		};
 
 		// stripe_payment_intent_id is UNIQUE on the instance: a second delivery
@@ -429,9 +446,6 @@ async function handlePaymentIntentSucceeded(directus: ReturnType<typeof getTyped
 		// charge at most what it owes, the rest the member's credit in
 		// Operating (docs/spec-funds.md §5). The duplicate guard above makes
 		// this once per PaymentIntent.
-		// Pay ahead (spec-payments-owner §2.9.2): the months post now, as the
-		// payment books, and are paid by it with the ticked charges.
-		const aheadIds = organizationId && transaction?.id ? await postPayAheadOrThrow(directus, organizationId, memberId || null, paymentIntent) : [];
 		const named = [...(chargeIds.length ? chargeIds : paymentRequestId ? [paymentRequestId] : []), ...aheadIds];
 		const booked = organizationId && transaction?.id
 			? await allocatePaymentOrThrow(directus, {

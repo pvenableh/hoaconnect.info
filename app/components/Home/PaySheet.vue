@@ -22,6 +22,10 @@ const emit = defineEmits<{ close: []; paid: [] }>();
 const { user } = useDirectusAuth();
 // The community in view (useSelectedOrg keeps it in this state).
 const orgId = useState<string | null>("selectedOrgId");
+// Its name, under the title: which community this pays (from the memberships
+// useSelectedOrg already loaded, so the sheet asks nothing more).
+const { data: memberships } = useNuxtData<Array<{ organization?: { id?: string; name?: string } | null }>>("user-members");
+const orgName = computed(() => (memberships.value ?? []).find((m) => m?.organization?.id === orgId.value)?.organization?.name ?? "");
 const data = ref<MyChargesResponse | null>(null);
 const failed = ref(false);
 /** The caller's saved methods: offered first in "Pay with". */
@@ -96,12 +100,13 @@ const focusBillKey = computed(() => (payableBills.value.some((b) => b.key === fo
 const money = (cents: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format((cents || 0) / 100);
 const dueCents = computed(() => (book.value ? tickedOwesCents(book.value, book.value.defaultTicked) : 0));
 const covered = computed(() => bills.value.length > 0 && bills.value.every((b) => b.state === "covered"));
-const description = computed(() => {
-  if (!book.value) return undefined;
+const dueWords = computed(() => {
+  if (!book.value) return "";
   if (covered.value) return "Covered by your credit";
   const n = book.value.defaultTicked.length;
-  return n && dueCents.value > 0 ? `${n} ${n === 1 ? "bill" : "bills"} · ${money(dueCents.value)} due` : undefined;
+  return n && dueCents.value > 0 ? `${n} ${n === 1 ? "bill" : "bills"} · ${money(dueCents.value)} due` : "";
 });
+const description = computed(() => [orgName.value, dueWords.value].filter(Boolean).join(" · ") || undefined);
 
 function choosePayer(key: string) {
   if (key === payer.value) return;

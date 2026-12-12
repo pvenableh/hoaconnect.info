@@ -17,6 +17,7 @@ import type { H3Event } from "h3";
 import { stubStripeModeGlobals, testSecrets } from "./support/stripe-mode-globals";
 import { MemoryDirectus } from "./support/memory-directus";
 import { payAheadMetadata, planPayAhead, type AheadSchedule } from "#core/shared/billing/pay-ahead";
+import { chargeIdsOf } from "#core/shared/billing/charge-detail";
 import { chargesDueForPeriod, existingScheduleKeys, lateFeesToApply, planAutopay, scheduleLinks, type BillableLink } from "#core/shared/billing/engine";
 import { chargesOnTheirWay } from "#core/shared/billing/pending-payments";
 import { checkBooks } from "#core/shared/money/books-check";
@@ -169,6 +170,9 @@ describe("a 12-month bank payment", () => {
     expect(made).toHaveLength(24);
     expect(made.every((c) => c.status === "paid" && centsOf(c.amount_remaining) === 0 && c.request_type === "monthly_dues")).toBe(true);
     expect(made.every((c) => c.metadata?.paid_ahead === PI)).toBe(true);
+    // The row names every month it paid, so the history, a charge's page and
+    // receipts find this payment for each one (not a second, offline row).
+    expect(chargeIdsOf(tx as never).sort()).toEqual(made.map((c) => String(c.id)).sort());
     expect(made.filter((c) => c.fund === OPS).map((c) => c.period_start).sort()).toEqual(
       Array.from({ length: 12 }, (_, i) => `2027-${String(i + 1).padStart(2, "0")}-01`),
     );
@@ -233,6 +237,7 @@ describe("a 12-month bank payment", () => {
     await deliverTwice("payment_intent.succeeded.bank.json");
     expect(ahead()).toHaveLength(24);
     expect(db.one("payment_requests", "jan-ops")).toMatchObject({ status: "paid", amount_paid: 250 });
+    expect(chargeIdsOf(txns()[0] as never)).toContain("jan-ops");
     expect(allocs().filter((a) => a.kind === "credit")).toEqual([]);
   });
 });
