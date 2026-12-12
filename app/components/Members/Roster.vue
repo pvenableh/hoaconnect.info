@@ -61,7 +61,7 @@ const emit = defineEmits<{
   restore: [row: any];
   delete: [row: any];
   message: [row: any];
-  /** A row tapped on a phone: the member's record. */
+  /** The member's record (a phone's row, the desk's ⋯ Open record). */
   open: [row: any];
   /** Invitations were sent or resent: the page refreshes them. */
   invited: [];
@@ -513,6 +513,9 @@ const clearEmailStatus = async (memberId: string, what: "bounced" | "opt_out") =
                 @select="emit('message', row)"
               >
                 <Icon name="lucide:message-circle" class="w-4 h-4 mr-2" /> Message
+              </DropdownMenuItem>
+              <DropdownMenuItem data-testid="member-open-record" @select="emit('open', row)">
+                <Icon name="lucide:user-round" class="w-4 h-4 mr-2" /> Open record
               </DropdownMenuItem>
               <DropdownMenuItem @select="emit('edit', row)">
                 <Icon name="lucide:pencil" class="w-4 h-4 mr-2" /> Edit

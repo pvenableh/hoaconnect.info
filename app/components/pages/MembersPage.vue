@@ -930,7 +930,7 @@ useSeoMeta({
             @add="handleAddMember"
             @invite="openInvite"
             @import="showImport = true"
-            @open="handleEdit"
+            @open="(row) => navigateTo(buildOrgPath(`/admin/members/${row.id}`))"
             @invited="refreshInvitations()"
             @edit="handleEdit"
             @archive="handleArchive"

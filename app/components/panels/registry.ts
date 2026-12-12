@@ -57,6 +57,13 @@ export const PANELS: Record<string, PanelEntry> = {
     index: "/admin/payments",
     page: "/admin/payments/charges/:id",
   },
+  // A member's record (docs/plan-ux-rollout.md W8.3): on a phone the roster's
+  // row opens it as this page; the desk keeps the roster's edit sheet.
+  member: {
+    load: () => import("./MemberPanel.vue"),
+    index: "/admin/members",
+    page: "/admin/members/:id",
+  },
   responsibility: {
     load: () => import("./ResponsibilityPanel.vue"),
     resource: "responsibilities",
