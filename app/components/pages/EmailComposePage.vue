@@ -1565,7 +1565,10 @@ useSeoMeta({
           </div>
 
           <!-- Recipients & Actions (Right) - Sticky on md+ -->
-          <div class="order-1 lg:order-2 lg:sticky lg:top-[calc(var(--app-chrome-h,4rem)+1.5rem)] lg:self-start space-y-6">
+          <!-- Below lg the column dissolves into the grid (max-lg:contents): the
+               recipient cards lead, the content follows, and Send comes last
+               instead of sitting above the email it sends. -->
+          <div class="max-lg:contents order-1 lg:order-2 lg:sticky lg:top-[calc(var(--app-chrome-h,4rem)+1.5rem)] lg:self-start space-y-6">
             <!-- Recipients Card -->
             <AppCard>
               <div class="p-6 space-y-1.5">
@@ -1802,7 +1805,7 @@ useSeoMeta({
             </AppCard>
 
             <!-- Actions -->
-            <AppCard>
+            <AppCard class="max-lg:order-3">
               <CardContent class="pt-6 space-y-3">
                 <AppButton
                   class="w-full"
