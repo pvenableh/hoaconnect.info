@@ -100,19 +100,20 @@ export default defineEventHandler(async (event) => {
     limits: AI_PASSAGE_LIMITS,
     extra: {
       org_name: { collection: "hoa_organizations", filter: { id: { _eq: orgId } }, fields: ["name"], limit: 1 },
-      // An unknown or foreign id finds nothing, and the turn starts a fresh
-      // conversation rather than leaking across tenants.
+      // An unknown, foreign or someone else's id finds nothing, and the turn
+      // starts a fresh conversation rather than leaking across tenants or
+      // between colleagues (a conversation is its author's alone).
       ...(conversationIdIn
         ? {
             conversation: {
               collection: "ai_conversations",
-              filter: { id: { _eq: conversationIdIn }, organization: { _eq: orgId } },
+              filter: { id: { _eq: conversationIdIn }, organization: { _eq: orgId }, user: { _eq: userId } },
               fields: ["id"],
               limit: 1,
             },
             history: {
               collection: "ai_messages",
-              filter: { conversation: { _eq: conversationIdIn }, organization: { _eq: orgId } },
+              filter: { conversation: { id: { _eq: conversationIdIn }, user: { _eq: userId } }, organization: { _eq: orgId } },
               fields: ["role", "content", "model"],
               sort: ["-date_created"],
               limit: HISTORY_LIMIT,

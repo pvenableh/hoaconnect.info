@@ -152,11 +152,18 @@ let freeTurns: any[];
 type Sse = { pushes: any[]; closed: Promise<void> };
 let sse: Sse;
 
+// A nested filter on a relation is matched against the related row.
+const RELATIONS: Record<string, string> = { conversation: "ai_conversations" };
 function matches(row: any, filter: any): boolean {
   if (!filter) return true;
-  return Object.entries(filter).every(([field, cond]: [string, any]) =>
-    cond?._eq !== undefined ? String(row[field]) === String(cond._eq) : true
-  );
+  return Object.entries(filter).every(([field, cond]: [string, any]) => {
+    if (cond?._eq !== undefined) return String(row[field]) === String(cond._eq);
+    if (cond && typeof cond === "object" && RELATIONS[field]) {
+      const related = (rows[RELATIONS[field]!] ?? []).find((r) => String(r.id) === String(row[field]));
+      return !!related && matches(related, cond);
+    }
+    return true;
+  });
 }
 
 beforeEach(() => {
@@ -377,7 +384,7 @@ describe("POST /api/ai/chat — a turn", () => {
   });
 
   it("resumes this community's conversation and replays its history oldest first", async () => {
-    rows.ai_conversations.push({ id: "c-1", organization: HOME });
+    rows.ai_conversations.push({ id: "c-1", organization: HOME, user: ME });
     rows.ai_messages.push(
       { id: "m1", organization: HOME, conversation: "c-1", role: "user", content: "First?", date_created: "2026-11-01T00:00:00Z" },
       { id: "m2", organization: HOME, conversation: "c-1", role: "assistant", content: "First.", date_created: "2026-11-01T00:00:01Z" },
@@ -392,6 +399,16 @@ describe("POST /api/ai/chat — a turn", () => {
       { role: "assistant", content: "First." },
       { role: "user", content: "Second?" },
     ]);
+  });
+
+  it("starts fresh instead of resuming a colleague's conversation in the same community", async () => {
+    rows.ai_conversations.push({ id: "c-theirs", organization: HOME, user: "user-colleague" });
+    rows.ai_messages.push({ id: "m1", organization: HOME, conversation: "c-theirs", role: "user", content: "secret", date_created: "2026-11-01T00:00:00Z" });
+    turns = [{ text: "ok" }];
+    const { events } = await chat({ conversationId: "c-theirs" });
+    expect(events[0].conversationId).not.toBe("c-theirs");
+    expect(llmCalls[0].messages).toEqual([{ role: "user", content: "When is the pool open?" }]);
+    expect(created("ai_messages").every((o) => o.payload.conversation !== "c-theirs")).toBe(true);
   });
 
   it("starts fresh instead of resuming another community's conversation", async () => {
@@ -601,7 +618,7 @@ describe("POST /api/ai/chat — proposed actions", () => {
   });
 
   it("keeps the tools for the rest of a conversation that asked for an action", async () => {
-    rows.ai_conversations.push({ id: "c-1", organization: HOME });
+    rows.ai_conversations.push({ id: "c-1", organization: HOME, user: ME });
     rows.ai_messages.push(
       { id: "m1", organization: HOME, conversation: "c-1", role: "user", content: "Draft a notice about the pool", date_created: "2026-11-01T00:00:00Z" },
       { id: "m2", organization: HOME, conversation: "c-1", role: "assistant", content: "Queued.", date_created: "2026-11-01T00:00:01Z" },
@@ -695,7 +712,7 @@ describe("POST /api/ai/chat — algorithm first", () => {
   });
 
   it("replays history with older turns clipped and records answers as one line", async () => {
-    rows.ai_conversations.push({ id: "c-1", organization: HOME });
+    rows.ai_conversations.push({ id: "c-1", organization: HOME, user: ME });
     rows.ai_messages.push(
       { id: "m1", organization: HOME, conversation: "c-1", role: "user", content: "When is the next meeting?", date_created: "2026-11-01T00:00:00Z" },
       { id: "m2", organization: HOME, conversation: "c-1", role: "assistant", content: "Thu, Dec 24.\nLobby lounge.", model: "records", date_created: "2026-11-01T00:00:01Z" },
