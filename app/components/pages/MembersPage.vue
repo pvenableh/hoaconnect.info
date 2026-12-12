@@ -401,12 +401,30 @@ const handleRestore = (member: any) => {
 
 // Counts ride on the tabs so the page says how much is behind each one without
 // making anyone open it. A zero count renders as no badge rather than "(0)".
-const tabItems = computed(() => [
-  { value: "members", label: "Members", icon: "lucide:users-round", count: members.value?.length ?? 0 },
-  { value: "invite", label: "Invite", icon: "lucide:user-plus" },
-  { value: "pending", label: "Pending", icon: "lucide:clock", count: invitations.value?.length ?? 0 },
-  { value: "board", label: "Board", icon: "lucide:award", count: activeBoardTerms.value?.length ?? 0 },
-]);
+// On a phone the views are two, Members · Pending (docs/plan-ux-rollout.md
+// W8.2, 2.9): Invite is a sheet from the header, and the board's terms are in
+// the header's ⋯ (shown as a third tab only while open).
+const phone = useMediaQuery("(max-width: 767.98px)");
+const showInvite = ref(false);
+const tabItems = computed(() =>
+  [
+    { value: "members", label: "Members", icon: "lucide:users-round", count: members.value?.length ?? 0 },
+    { value: "invite", label: "Invite", icon: "lucide:user-plus" },
+    { value: "pending", label: "Pending", icon: "lucide:clock", count: invitations.value?.length ?? 0 },
+    { value: "board", label: "Board", icon: "lucide:award", count: activeBoardTerms.value?.length ?? 0 },
+  ].filter((t) => !phone.value || t.value === "members" || t.value === "pending" || (t.value === "board" && activeTab.value === "board"))
+);
+// A phone that lands on ?tab=invite gets the sheet over the roster instead.
+watch(
+  [phone, activeTab],
+  ([p, tab]) => {
+    if (p && tab === "invite") {
+      activeTab.value = "members";
+      showInvite.value = true;
+    }
+  },
+  { immediate: true },
+);
 
 // The header's one primary is a split: a record for residents who don't need
 // system access, or an email invitation for those who do (replaces the old
@@ -424,15 +442,41 @@ const addItems = [
     icon: "lucide:mail",
     description: "An invitation for a resident who needs system access",
     testid: "members-invite",
-    onSelect: () => {
-      activeTab.value = "invite";
-    },
+    onSelect: () => openInvite(),
   },
 ];
-const headerMore = [
-  { label: "Import", icon: "lucide:file-up", testid: "members-import-more", onSelect: () => (showImport.value = true) },
-  { label: "Manage units", icon: "lucide:building", onSelect: () => navigateToOrg("/admin/units") },
-];
+const roster = ref<{ enterSelection: (row?: any) => void; selecting: boolean } | null>(null);
+const headerMore = computed(() =>
+  phone.value
+    ? [
+        ...(activeTab.value === "members" && members.value.length && !roster.value?.selecting
+          ? [{ label: "Select", icon: "lucide:circle-check", testid: "members-select", onSelect: () => roster.value?.enterSelection() }]
+          : []),
+        { label: "Board positions", icon: "lucide:award", testid: "members-board-more", onSelect: () => (activeTab.value = "board") },
+        // Import is a desk tool (docs/plan-ux-rollout.md 2.8): the phone copies the link.
+        { label: "Import from a computer", icon: "lucide:monitor", testid: "members-import-more", onSelect: () => importOnComputer() },
+        { label: "Manage units", icon: "lucide:building", onSelect: () => navigateToOrg("/admin/units") },
+      ]
+    : [
+        { label: "Import", icon: "lucide:file-up", testid: "members-import-more", onSelect: () => (showImport.value = true) },
+        { label: "Manage units", icon: "lucide:building", onSelect: () => navigateToOrg("/admin/units") },
+      ]
+);
+
+// Invite: the tab at the desk, a sheet on a phone.
+const openInvite = () => {
+  if (phone.value) showInvite.value = true;
+  else activeTab.value = "invite";
+};
+async function importOnComputer() {
+  const url = `${window.location.origin}${buildOrgPath("/admin/members")}?import=1`;
+  try {
+    await navigator.clipboard.writeText(url);
+    toast.success("Link copied", { description: "Open it on a computer to import members from a spreadsheet." });
+  } catch {
+    toast("Import members from a computer", { description: url });
+  }
+}
 
 // Add member modal (for non-account members)
 const showAddModal = ref(false);
@@ -660,6 +704,7 @@ const handleDelete = async (id: string) => {
 const handleInviteSuccess = () => {
   toast.success("Invitation sent successfully!");
   refreshInvitations();
+  showInvite.value = false;
   activeTab.value = "pending";
 };
 
@@ -670,7 +715,10 @@ const handleInviteSuccess = () => {
 const showImport = ref(false);
 const openImportFromQuery = async () => {
   if (memberRoute.query.import !== "1") return;
-  showImport.value = true;
+  // On a phone the link is kept for a computer: the import is a desk tool (2.8).
+  if (phone.value) {
+    toast("Import members from a computer", { description: "Open this page on a computer to import from a spreadsheet." });
+  } else showImport.value = true;
   const { import: _consumed, ...rest } = memberRoute.query;
   await memberRouter.replace({ query: rest });
 };
@@ -863,6 +911,7 @@ useSeoMeta({
           <!-- Members Tab: the roster (components/Members/Roster.vue) -->
           <MembersRoster
             v-if="activeTab === 'members'"
+            ref="roster"
             v-model:status="statusFilter"
             v-model:portal="onboardingFilter"
             v-model:sort="rosterSort"
@@ -877,9 +926,12 @@ useSeoMeta({
             :is-posting-paused="isPostingPaused"
             :can-message="canMessage"
             :role-label="getRoleDisplay"
+            :organization-id="organization.id"
             @add="handleAddMember"
-            @invite="activeTab = 'invite'"
+            @invite="openInvite"
             @import="showImport = true"
+            @open="handleEdit"
+            @invited="refreshInvitations()"
             @edit="handleEdit"
             @archive="handleArchive"
             @restore="handleRestore"
@@ -902,7 +954,7 @@ useSeoMeta({
             v-if="activeTab === 'pending'"
             :invitations="invitations"
             :role-label="getRoleDisplay"
-            @invite="activeTab = 'invite'"
+            @invite="openInvite"
             @changed="refreshInvitations()"
           />
 
@@ -1078,6 +1130,23 @@ useSeoMeta({
             </AppCard>
           </div>
         </AppTabPanels>
+
+        <!-- Invite by email on a phone (the desk has the Invite tab). -->
+        <AppBottomSheet
+          v-if="phone"
+          v-model:open="showInvite"
+          title="Invite by email"
+          description="An invitation for a resident who needs system access."
+          size="md"
+          data-testid="members-invite-sheet"
+        >
+          <InviteMemberForm
+            v-if="organization?.id && showInvite"
+            :organization-id="organization.id"
+            @success="handleInviteSuccess"
+            @restore="handleInviteRestore"
+          />
+        </AppBottomSheet>
 
         <MembersImportSheet
           v-if="organization?.id"

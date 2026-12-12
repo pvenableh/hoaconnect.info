@@ -138,3 +138,61 @@ export function onboardingHint(state: MemberOnboarding | null | undefined, forma
   if (state.lastInvitationStatus === "accepted") return "An invitation was accepted, but no account is linked to this member record.";
   return "No account and no invitation outstanding.";
 }
+
+// ── Invite selected, Resend selected (W8.2) ─────────────────────────────────
+//
+// Both send email, so both end in a confirm naming the count (SelectionAction
+// `outward`). The plan says who each verb reaches, so the confirm can say how
+// many it will send to and how many of the selection it leaves out.
+
+export interface InvitePlanMember extends RosterMember {
+  email?: string | null;
+}
+
+export interface InvitePlan<T> {
+  /** Not on the portal and not invited, with an email: they get an invitation. */
+  invite: T[];
+  /** An outstanding invitation (pending or expired): Resend reaches them. */
+  resend: { member: T; invitationId: string }[];
+  /** Selected, reached by neither verb (has an account, no email, archived). */
+  neither: T[];
+}
+
+export function invitePlan<T extends InvitePlanMember>(rows: readonly T[], onboardingOf: (m: T) => MemberOnboarding | null | undefined): InvitePlan<T> {
+  const plan: InvitePlan<T> = { invite: [], resend: [], neither: [] };
+  for (const m of rows) {
+    const o = onboardingOf(m);
+    if (o?.state === "invited" && o.invitationId) plan.resend.push({ member: m, invitationId: o.invitationId });
+    else if (o?.state === "not_invited" && String(m.email ?? "").trim() && m.status !== "archived") plan.invite.push(m);
+    else plan.neither.push(m);
+  }
+  return plan;
+}
+
+const plural = (n: number, one: string, other: string) => `${n} ${n === 1 ? one : other}`;
+
+/** The confirm's words for Invite selected. */
+export function inviteConfirmText(plan: InvitePlan<unknown>): { title: string; body: string; confirmLabel: string } {
+  const n = plan.invite.length;
+  const left = plan.resend.length + plan.neither.length;
+  const leftLine = left ? ` ${plural(left, "selected member is", "selected members are")} left out: already invited, on the portal, archived or without an email.` : "";
+  if (!n) return { title: "No one selected can be invited", body: `Invitations go to members who are not on the portal yet and have an email.${leftLine}`, confirmLabel: "OK" };
+  return {
+    title: `Invite ${plural(n, "member", "members")}?`,
+    body: `Each gets an email invitation to join the portal.${leftLine}`,
+    confirmLabel: n === 1 ? "Send Invitation" : "Send Invitations",
+  };
+}
+
+/** The confirm's words for Resend selected. */
+export function resendConfirmText(plan: InvitePlan<unknown>): { title: string; body: string; confirmLabel: string } {
+  const n = plan.resend.length;
+  const left = plan.invite.length + plan.neither.length;
+  const leftLine = left ? ` ${plural(left, "selected member has", "selected members have")} no invitation waiting and ${left === 1 ? "is" : "are"} left out.` : "";
+  if (!n) return { title: "No invitation to resend", body: `Resend reaches members whose invitation is still waiting.${leftLine}`, confirmLabel: "OK" };
+  return {
+    title: `Resend ${plural(n, "invitation", "invitations")}?`,
+    body: `Each gets the invitation email again, with a fresh expiry.${leftLine}`,
+    confirmLabel: "Resend",
+  };
+}
