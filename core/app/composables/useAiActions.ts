@@ -28,8 +28,15 @@ export function useAiActions(orgId: Ref<string | null | undefined>) {
   const actions = ref<AiActionRow[]>([]);
   const loading = ref(false);
   const busyId = ref<string | null>(null);
+  const { can, load: loadAiAccess } = useAiAccess();
 
   async function refreshPendingCount() {
+    await loadAiAccess();
+    // The queue is a notices surface: nothing to count for someone without it.
+    if (!can("notices")) {
+      pendingCount.value = 0;
+      return;
+    }
     if (!orgId.value) return;
     try {
       const res = await $fetch<{ count: number }>("/api/ai/actions/pending-count", {
@@ -42,6 +49,11 @@ export function useAiActions(orgId: Ref<string | null | undefined>) {
   }
 
   async function fetchActions(opts: { status?: string; entityType?: string; entityId?: string } = {}) {
+    await loadAiAccess();
+    if (!can("notices")) {
+      actions.value = [];
+      return;
+    }
     if (!orgId.value) return;
     loading.value = true;
     try {

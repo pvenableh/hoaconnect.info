@@ -41,9 +41,9 @@ const emit = defineEmits<{
 }>();
 
 const { buildOrgPath, navigateToOrg } = useOrgNavigation();
-// "Off means off": no Propose button without the Notices feature.
-const { isEnabled: isFeatureEnabled } = useModules();
-const aiNoticesOn = computed(() => isFeatureEnabled("ai_notices"));
+// "Off means off": no Propose button without notices.
+const { can } = useAiAccess();
+const aiNoticesOn = computed(() => can("notices"));
 
 const dotClass = computed(() =>
   props.item.domain ? DOMAIN_DOT[props.item.domain] : "bg-[var(--theme-text-muted)]"

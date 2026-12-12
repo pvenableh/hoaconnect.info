@@ -66,6 +66,8 @@ const onLevelChanged = (next: Record<string, unknown>) => {
   emit("updated", { ...props.organization, modules: next } as HoaOrganization);
 };
 
+const { reload: reloadAiAccess } = useAiAccess();
+
 async function toggle(key: string, enabled: boolean) {
   if (busy.value[key] || isLocked(key)) return;
   const before = modules.value[key];
@@ -84,6 +86,8 @@ async function toggle(key: string, enabled: boolean) {
     );
     modules.value = { ...r.modules, ...pending };
     emit("updated", { ...props.organization, modules: r.modules } as HoaOrganization);
+    // Turning an assistant switch on changes who may use what.
+    if (key.startsWith("ai")) void reloadAiAccess();
   } catch (e: any) {
     modules.value = { ...modules.value, [key]: before };
     if (e?.data?.data?.state === "locked" || e?.statusCode === 403) await loadLocks();

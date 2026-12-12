@@ -250,7 +250,7 @@ describe("a community without the assistant", () => {
     vi.stubGlobal("computed", computed);
     vi.stubGlobal("toValue", toValue);
     vi.stubGlobal("useState", (_key: string, init: () => unknown) => ref(init()));
-    vi.stubGlobal("useModules", () => ({ isEnabled: (key: string) => on.includes(key) }));
+    vi.stubGlobal("useAiAccess", () => ({ can: (surface: string) => on.includes(surface), load: async () => {} }));
     vi.stubGlobal("useAiActions", () => ({
       actions,
       pending: computed(() => actions.value),
@@ -272,7 +272,7 @@ describe("a community without the assistant", () => {
   });
 
   it("asks for each one whose feature is on", async () => {
-    const { api, fetchActions, $fetch } = setup(["ai_notices", "ai_director"]);
+    const { api, fetchActions, $fetch } = setup(["notices", "director"]);
     await api.load();
     expect(fetchActions).toHaveBeenCalledWith({ status: "pending" });
     expect($fetch).toHaveBeenCalledWith("/api/ai/director/briefing", { query: { orgId: "org1" } });

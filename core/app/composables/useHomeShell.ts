@@ -20,6 +20,7 @@ export function useHomeShell() {
   const { user } = useDirectusAuth();
   const { context, capabilities, billed } = useRoleContext();
   const { isEnabled } = useModules();
+  const { can: canUseAi } = useAiAccess();
 
   const isAdmin = computed(() => !!context.value?.hats.admin);
   /** undefined until known: an unknown plan does not lock anything. */
@@ -41,7 +42,7 @@ export function useHomeShell() {
 
   const tileContext = computed<TileContext>(() => ({
     modules: { payments: isEnabled("payments"), funds: isEnabled("funds") },
-    features: { forms: formsAllowed.value, ai: isEnabled("ai") && isEnabled("ai_director") },
+    features: { forms: formsAllowed.value, ai: canUseAi("director") },
   }));
 
   // The hour is the browser's; on the server the greeting is the plain one, then settles.

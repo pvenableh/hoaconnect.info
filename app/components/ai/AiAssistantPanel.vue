@@ -10,7 +10,7 @@ import {
 // Slide-over AI assistant — an ambient surface over the current page (mirrors
 // the Channels panel). Read-only: it answers org-aware questions and drafts
 // communications; it never takes actions. Mounted once in auth.vue.
-const { available, isOpen, activeConversationId, close, setConversation, consumePendingPrompt, requestedView, consumeRequestedView } = useAiAssistant();
+const { available, askOn, reviewOn, isOpen, activeConversationId, close, setConversation, consumePendingPrompt, requestedView, consumeRequestedView } = useAiAssistant();
 
 // Synchronous selected-org state (same source the dashboard/composer use).
 const selectedOrgId = useState<string | null>("selectedOrgId", () => null);
@@ -119,9 +119,16 @@ watch(
     if (!open) return;
     opening = true;
     refreshCredits();
+    aiActions.refreshPendingCount();
+    // Someone with the review queue but not the assistant gets only the queue.
+    if (!askOn.value) {
+      opening = false;
+      consumeRequestedView();
+      await openActions();
+      return;
+    }
     loadSuggestions();
     chat.fetchConversations();
-    aiActions.refreshPendingCount();
     if (activeConversationId.value && activeConversationId.value !== chat.conversationId.value) {
       await chat.loadConversation(activeConversationId.value);
     } else {
@@ -164,6 +171,8 @@ async function onSend() {
       else if (ran) toast.success(`Handled ${ran} action${ran > 1 ? "s" : ""} automatically`);
     }
   } catch (err: any) {
+    // Refused for this person: the panel is closing, so say nothing.
+    if (!askOn.value) return;
     if (err?.status === 402) {
       toast.error("You're out of AI credits — top up to keep chatting");
       showBuy.value = true;
@@ -210,6 +219,11 @@ async function purchase(packId: string) {
   }
 }
 
+// Refused mid-session: the panel goes with the control that opened it.
+watch(askOn, (on) => {
+  if (!on && isOpen.value && view.value !== "actions") close();
+});
+
 // Esc closes the panel.
 const onKey = (e: KeyboardEvent) => {
   if (e.key === "Escape" && isOpen.value) close();
@@ -249,7 +263,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
               <div class="flex items-center gap-2 min-w-0">
                 <!-- allow-raw-button: the shared chrome header circle (.header-pill) -->
                 <button
-                  v-if="view !== 'chat'"
+                  v-if="askOn && view !== 'chat'"
                   class="header-pill"
                   title="Back to chat"
                   @click="view = 'chat'"
@@ -274,11 +288,12 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
                   {{ formatCredits(summary.balanceCredits) }}
                 </button>
                 <!-- allow-raw-button: the shared chrome header circle (.header-pill) -->
-                <button class="header-pill" title="New chat" @click="newChat">
+                <button v-if="askOn" class="header-pill" title="New chat" @click="newChat">
                   <Icon name="lucide:plus" class="w-4 h-4" />
                 </button>
                 <!-- allow-raw-button: the shared chrome header circle (.header-pill) -->
                 <button
+                  v-if="reviewOn"
                   class="header-pill relative"
                   title="Review AI actions"
                   @click="view === 'actions' ? (view = 'chat') : openActions()"
@@ -292,7 +307,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
                   </span>
                 </button>
                 <!-- allow-raw-button: the shared chrome header circle (.header-pill) -->
-                <button class="header-pill" title="History" @click="view = view === 'list' ? 'chat' : 'list'">
+                <button v-if="askOn" class="header-pill" title="History" @click="view = view === 'list' ? 'chat' : 'list'">
                   <Icon name="lucide:history" class="w-4 h-4" />
                 </button>
                 <!-- allow-raw-button: the shared chrome header circle (.header-pill) -->

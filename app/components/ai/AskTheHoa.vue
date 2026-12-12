@@ -36,8 +36,8 @@ interface AskResponse {
   balanceCredits: number;
 }
 
-const { isEnabled } = useModules();
-const askOn = computed(() => isEnabled("ai_ask"));
+const { can } = useAiAccess();
+const askOn = computed(() => can("ask"));
 const question = ref("");
 const asking = ref(false);
 const answer = ref<AskResponse | null>(null);

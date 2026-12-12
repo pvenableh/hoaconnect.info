@@ -71,6 +71,7 @@ const access = useCurrentDomainAccess();
 const { isPreviewingMember } = useViewAs();
 const selectedOrgId = useState<string | null>("selectedOrgId", () => null);
 const aiAssistant = useAiAssistant();
+const { can: canUseAi } = useAiAccess();
 
 const isOnOrgPage = computed(() => !!route.params.slug);
 // Record search is offered to the same hats the assistant is: the server
@@ -91,7 +92,7 @@ const canSearchRecords = computed(
 const canAsk = computed(
   () =>
     !props.searchFn &&
-    isEnabled("ai_ask") &&
+    canUseAi("assistant") &&
     !props.destinations &&
     !isPreviewingMember.value &&
     isOnOrgPage.value &&

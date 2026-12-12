@@ -77,8 +77,8 @@ const showPalette = ref(false);
 const showSettings = ref(false);
 const showWizard = ref(false);
 // "Off means off": no AI button or wizard without the Draft feature.
-const { isEnabled: isFeatureEnabled } = useModules();
-const aiDraftOn = computed(() => isFeatureEnabled("ai_draft"));
+const { can } = useAiAccess();
+const aiDraftOn = computed(() => can("draft"));
 const previewTheme = ref<string>("classic");
 
 // The serializable draft handed to the preview iframe.

@@ -6,6 +6,7 @@
 // record is focused, the collapsed header names it.
 const { knowledge, toggle } = useAiAwareness();
 const { currentContext } = useAiContext();
+const { can } = useAiAccess();
 
 const open = ref(false);
 const includedCount = computed(() => knowledge.value.filter((k) => k.included).length);
@@ -16,7 +17,7 @@ const focusLabel = computed(() => {
 </script>
 
 <template>
-  <div v-if="knowledge.length" class="border-b t-border shrink-0">
+  <div v-if="can('assistant') && knowledge.length" class="border-b t-border shrink-0">
     <!-- allow-raw-button: a full-width disclosure row -->
     <button
       type="button"

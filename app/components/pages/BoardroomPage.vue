@@ -203,9 +203,9 @@ watch(room.remoteSteps, (next) => {
 });
 
 watch(
-  orgId,
-  (id) => {
-    if (!id) return;
+  [orgId, () => layer.enabled.value],
+  ([id, enabled]) => {
+    if (!id || !enabled) return;
     void room.listLive();
     void minutes.refresh();
   },
@@ -222,6 +222,7 @@ watch(
       :last-activity="room.lastActivity.value"
       :busy="room.busy.value"
       :title="room.session.value ? room.session.value.title : null"
+      :can-convene="layer.enabled.value"
       @convene="convene"
       @leave="leaveMeeting"
       @end="endMeeting"
@@ -252,7 +253,7 @@ watch(
       </template>
 
       <div
-        v-else-if="part === 'plan' && (drafting || plan || (layer.enabled.value && !phoneLayout))"
+        v-else-if="part === 'plan' && layer.enabled.value && (drafting || plan || !phoneLayout)"
         class="space-y-5 scroll-mt-4"
         data-boardroom-part="plan"
       >
@@ -320,7 +321,7 @@ watch(
           </div>
         </template>
 
-        <div v-else-if="layer.enabled.value && !phoneLayout" class="ios-card p-8 text-center">
+        <div v-else-if="!phoneLayout" class="ios-card p-8 text-center">
           <span
             class="mx-auto mb-3 w-12 h-12 rounded-2xl t-bg-subtle flex items-center justify-center"
             aria-hidden="true"
@@ -335,7 +336,7 @@ watch(
         </div>
       </div>
 
-      <template v-else-if="part === 'minutes'">
+      <template v-else-if="part === 'minutes' && layer.enabled.value">
         <BoardroomMinutesList
           v-if="phoneLayout"
           :minutes="minutes.list.value"
