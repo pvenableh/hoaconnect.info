@@ -1425,3 +1425,93 @@ already over before this wave), and W11.5 removed it.
   `ResponsibilitiesRowMore`, `BoardroomMinutesList`, `DocumentsUploadOneForm`, `StoragePhoneFileRow`
   (`phoneFileMeta`), `LeadsLeadSheet`, `PropertyManagementPresetSheet`, `PropertyManagementRoutingSheet`.
 - Nothing in the code blocks wave 12.
+
+### Wave 12 (2026-12-12)
+
+**Commits.** `14047d24` W12.1 · `8e235983` W12.2 · `6255a29d`, `bc0fbf9f`, `bb2f37fa`, `7259b03d` W12.3 (one per
+app) · this commit W12.5. **W12.4 was not built:** the owner skipped it (decision 9, D6); tiles are added
+only from the home's catalog. The W12.2 pages were built by three subagents in parallel (one writer per
+file), then reviewed and committed here.
+
+**What landed.**
+- W12.1: the Settings hub (`AdminSectionHub`, which only Settings uses) draws each group as a grouped
+  inset list, two groups to a row at the desk. On a phone Organization shows the one section it was opened
+  on, titled by it, with Settings to go back; the desk keeps the tab line. Organization › General is the
+  settings shape at every width: Maintenance mode and Show board members are inline switches that save as
+  they flip; Organization, Email and phone, Address and Fiscal year each open a sheet that writes only its
+  own changed fields (`core/shared/settings/org-general.ts`). Reminders' rules are headed groups on one
+  surface.
+- W12.2: `AppDeskOnly` (slot: the read-only view and the away-from-desk verbs; then "… on a computer ·
+  Copy link") and `useDeskLink`. Applied to the community page editor (Publish, Unpublish with a confirm,
+  View, the preview), the site builder (View and the preview), the presentation editor (Present and
+  Publish in the header; slides read-only), the space map editor (read-only map), the decision editor
+  (Open for votes, Preview, Delete draft, Extend), governing review, upload and audit, funds, domains, data
+  export, connections, the bank feed and bank settings, and QuickBooks. The hand-made lines of waves 9 to
+  11 (templates, reports, minutes, documents, files, the designed email, the responsibilities map, the
+  project timeline, space maps) and Members' import and Units' bulk add copy all go through it now.
+- W12.3: Channels (Communications), Request to Join (its four outcomes are empty states), agency billing
+  and My Organizations moved onto `AppPageHeader`. The six titles left have no shell to register with
+  (the approval link, community sign-up, the full-screen presenter, the missing-community state of the
+  community home) and are tagged `allow-page-h1` with why.
+
+**Checks.**
+- Per step: the step's tests (`org-general`, `app-desk-only`, `editors-desk-only`, `settings-desk-only`,
+  `bank-quickbooks-desk-only`, and the eleven phone suites the fold touched) and `audit:all` (29 green at
+  each commit). `npx nuxt prepare` once, after `AppDeskOnly` was added (`unresolved-components`).
+- Final: `audit:all` on a clean tree, 29 green. Full suite 629 files / 9,934 tests pass. `nuxt typecheck`
+  is clean.
+
+**Not checked: the browser walk.** Starting the dev server from the browser pane needs the owner's
+approval at the computer, and none came over Remote Control (one try). So none of these were done:
+`check:phone --role` for admin, manager, owner, tenant, board and team; 375/768/1024/1440; light and dark;
+reduced motion; `html.lite` forced; screenshots. The walks owed since waves 9 to 11 are still owed too:
+meetings, send-a-notice compose (stop at the send confirm), admin Payments and Record a check (stop at the
+final confirm), Expenses, documents upload, and a task swiped done with Undo. `check:phone` drives its own
+headless Chromium, so it needs only the dev server, not the pane. No email was sent, no money was
+recorded, and nothing in the demo data changed.
+
+**Baselines.**
+- `settings-boxes` 12 → 4 (W12.1).
+- `page-h1` 15 → 14 → 8 → 6 → 0 (W12.3). The ratchet is closed.
+- In this commit: `color-literals` 485 → 478 and `pill-budget` 108 → 106. The tree already counted that
+  low; earlier waves had left the slack.
+
+**Deviations.**
+- W12.1: Payment settings keeps its two cards (`settings-boxes` 4 = those two, the email sender's
+  white-label card and the Reminders preview), as money settings were out of bounds while payments-easy
+  is paused. Branding, SEO, Modules and Subscription were not reshaped; on a phone they show as one
+  section each, through the hub.
+- W12.2: the minutes page (`admin/meetings/minutes/[id]`) is a read-only record with no editor and no
+  approve verb, so it gets no desk line (its tallies wrap on phones). The decision editor has no Close
+  handler, so it offers none. The site builder has no publish step (Save goes live), so it offers View
+  only. The bank feed's unmatched count is of the rows already loaded ("latest N" while more exist); a total
+  would need a new read. Member import and bulk unit add stay as ⋯ copies (their own pages have no editor
+  to wrap). The 2.8 rows for email templates, segments and storage were already phone-native from wave 9
+  and 11.
+- W12.3: `[slug]/index.vue`'s missing-community state is tagged rather than restyled (no layout there).
+
+### Rollout status (2026-12-12)
+
+Waves 0 to 12 have landed on local `main` (W12.4 skipped by the owner), unpushed. Every resident,
+board, team, admin and manager page is laid out for 375 px first: grouped lists, sheets with recede,
+large titles, swipe rows only where 2.3 allows them, the review mode on board approvals and tasks, phone
+selection and filter sheets, records as pages, and the 2.8 editors as `AppDeskOnly` shells. The desk keeps
+its tables, slide-overs, board views and keys. `page-h1` is closed at 0.
+
+**Never walked in a browser.** Waves 9 to 12 were checked by component tests, the full suite and
+typecheck only. The owner's approval for the browser pane never came over Remote Control. Owed when they
+are at the computer: `check:phone --role` for all six personas; 375/768/1024/1440, light and dark,
+reduced motion, `html.lite`; the meetings reminder up to its confirm; a notice up to its send confirm;
+Payments, Remind and Record a check up to the final confirm; a new expense with a photo; a document
+upload; a task swiped done with Undo; the settings hub, Organization › General's sheets, and a few
+`AppDeskOnly` pages at 375. Also never done: the 4× CPU-throttled walks, and a real-finger long press.
+
+**Open deviations** (detail in each wave's entry):
+- Remind (W10.1) and the meeting reminder (W11.1) send through the composer's save and send routes. A
+  dedicated reminder route belongs to payments-easy Phase 4.3.
+- "Resend to unopened" (W9.4) is a resend to the unknown, made as a draft.
+- Phone uploads over 4 MB are refused (no client resize), for receipts and documents.
+- An Unschedule within 6 s of the send time may still go out (W9).
+- Payment settings and the remaining Organization tabs were not reshaped (W12.1).
+- The minutes page, decision Close and the site builder's publish have no phone verb, since the page has
+  none (W12.2).
