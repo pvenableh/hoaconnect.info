@@ -4,9 +4,6 @@
 > Written to be run by a **conductor session** that hands each package to a
 > nested session on a non-Fable model (§7). Kickoff prompt in §11.
 >
-> **Hold (Peter, 2026-12-11): Phase 2 onward waits for the site update that
-> follows the new home page.** Run Phase 0 and Phase 1 now, then stop. See §6.
->
 > Companions: [plan-payhoa-parity.md](plan-payhoa-parity.md) (scope),
 > [plan-funds-and-ar.md](plan-funds-and-ar.md) (funds, receivables, bank feed,
 > QuickBooks: all built and merged), [spec-funds.md](spec-funds.md),
@@ -440,25 +437,15 @@ product.
 
 Read-only packages (S0, R1, R2, the spec packages) may run beside a writer.
 
-### Waiting on the site update (Peter, 2026-12-11)
+### The site update is done (2026-12-12)
 
-A separate plan is updating the site to follow the new home page. The owner's
-pay sheet lives in `app/components/Home/` and the home plans define new sheet
-and tile primitives, so the screens in this plan are built once, on top of that
-work, not before it.
-
-- **Run now:** Phase 0 and Phase 1. Phase 1 is server and shared code, plus
-  light edits to three existing screens (1.3 the pay sheet's return link and
-  success state, 1.6 the late-fee settings form, 1.7 the Money hub numbers).
-  Keep those edits small: fix behaviour, do not restyle.
-- **Then stop.** The conductor ends its run after package 1.9 and reports.
-- **Held:** Phase 2 through Phase 8. When the site update is committed, the
-  Phase 2 spec (2.0) starts by reading what it changed and builds on its
-  primitives.
-- **If the site update is running at the same time**, this plan's conductor
-  works in its own worktree on branch `payments-easy`, merges `main` into it
-  before every package, and merges back into `main` after 1.9 on Peter's word.
-  If the main checkout is quiet, it commits to local `main` as §7 says.
+The UX rollout finished with W12.5 on `main`; the hold on Phase 2 onward is
+lifted (Peter, 2026-12-12). The conductor keeps the `payments-easy` worktree:
+each package's worker branches from `payments-easy`, the conductor
+fast-forwards `payments-easy` to the checked commit and, while the main
+checkout is quiet, fast-forwards local `main` to it too. If another session
+starts work in the main checkout, `main` is merged into `payments-easy` before
+every package and `payments-easy` goes back to `main` at the end of each phase.
 
 ---
 
@@ -636,7 +623,11 @@ tap count in the Shipped section. Targets:
     Package 6.0 checks the rule for Florida from the statute before 6.1 starts.
     Not yet answered by Peter.
 
-12. **Interest on late amounts: an option per community** (Peter, 2026-12-12),
+12. **Interest on late amounts: an option per community** (Peter, 2026-12-12; the
+    statute reading in spec-payments-desk D-41 adopted by Peter the same day:
+    simple interest for condos and HOAs, on unpaid assessments only, rate capped
+    at 18%, a Florida HOA preset beside the condominium one, and the late-fee
+    percent taken of each installment),
     off by default. Built in 4.9. From Peter's research on Fla. Stat.
     § 718.116(3) (the 4.0 spec confirms each point from the statute's text
     before a preset is built):
