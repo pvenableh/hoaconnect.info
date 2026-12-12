@@ -1,0 +1,515 @@
+/**
+ * Finances — the reader (docs/plan-finance-dashboard.md §2–§4, §5a;
+ * docs/spec-finance-dashboard.md §2). From a community's rows to the page's
+ * answer: money in, money out, net, budget to date, twelve months, by
+ * category, by vendor, income by type, this year and last.
+ *
+ * Every figure is `ledger.ts`: income is `incomeEntriesFromAllocations`
+ * (`payment`, `credit`, `refund`; `credit_applied` and credit memos skipped),
+ * money out is paid expenses dated `paid_date ?? expense_date` (books rule 4),
+ * then `entriesForFund` and `entriesSinceFundOpenings`. Transfers are neither:
+ * the reader never calls `transferEntriesForFund`.
+ *
+ * Two viewers. The board (a seat, an admin, the bookkeeper grant) sees every
+ * fund, fees apart, vendors, a draft budget tagged, and expense ids. An owner
+ * sees owner-visible funds, Fees as one figure, vendors only when the
+ * community allows, an adopted budget only, and no member, unit, vendor or
+ * transaction id anywhere.
+ *
+ * Pure: no Directus, no clock (the route passes the community's `today`).
+ */
+import {
+  byCategory,
+  entriesForFund,
+  entriesSinceFundOpenings,
+  expenseEntriesFromExpenses,
+  incomeEntriesFromAllocations,
+  monthKey,
+  summarize,
+  type AllocationLike,
+  type LedgerEntry,
+} from "./ledger";
+import { operatingFundOf } from "../funds/balances";
+import { fiscalYearOf, fiscalYearRange } from "../finance/reports";
+import { expenseCategoryLabel, INCOME_GROUPS, incomeGroupOf } from "../finance/categories";
+import { budgetByCategory, budgetTotal, fiscalMonthIndex, type BudgetLineLike, type BudgetPeriod } from "../finance/budget";
+
+// ── Rows ───────────────────────────────────────────────────────────────────
+
+type Ref = string | { id?: unknown } | null | undefined;
+const idOf = (v: unknown): string | null =>
+  v && typeof v === "object" ? (((v as { id?: unknown }).id as string | undefined) ?? null) : v ? String(v) : null;
+
+export type FinancesViewer = "board" | "owner";
+
+export interface FinFund {
+  id: string;
+  name?: string | null;
+  kind?: string | null;
+  status?: string | null;
+  owner_visible?: boolean | null;
+  opening_balance_date?: string | null;
+  date_created?: string | null;
+}
+
+export interface FinVendor {
+  id: string;
+  name?: string | null;
+  /** Set when the vendor is a member of the community (a refund, a reimbursement). */
+  hoa_member?: Ref;
+}
+
+export interface FinExpense {
+  id: string;
+  status?: string | null;
+  title?: string | null;
+  amount?: unknown;
+  category?: string | null;
+  fund?: Ref;
+  paid_date?: string | null;
+  expense_date?: string | null;
+  /** What was typed. */
+  vendor?: string | null;
+  /** The directory vendor, read with `name` and `hoa_member`. */
+  vendor_ref?: FinVendor | string | null;
+}
+
+export interface FinBudget {
+  id?: string;
+  fund?: Ref;
+  state?: string | null;
+  lines: BudgetLineLike[];
+}
+
+/** One `bank_transactions` row: dollars, money in positive (the feed's sign). */
+export interface FinBankRow {
+  amount?: unknown;
+  date?: string | null;
+  pending?: boolean | null;
+  removed_at?: string | null;
+  match_kind?: string | null;
+}
+
+export interface FinancesInput {
+  viewer: FinancesViewer;
+  allocations: AllocationLike[];
+  /** Charge id → `request_type`. */
+  requestTypes: ReadonlyMap<string, string | null | undefined>;
+  expenses: FinExpense[];
+  funds: FinFund[];
+  /** `fiscal_year_start_month`; anything but 1–12 reads as 1. */
+  startMonth: unknown;
+  /** The community's calendar day, YYYY-MM-DD. */
+  today: string;
+  /** The fiscal year (the year it ends in); default: the year holding `today`. */
+  year?: number | null;
+  /** One fund's id; empty for all (the viewer's) funds. */
+  fund?: string | null;
+  /** "YYYY-MM" inside the year: that month instead of the year to date. */
+  month?: string | null;
+  /** An expense category: its lines for the period come back in `lines`. */
+  category?: string | null;
+  /** The budgets for `year`, every fund. The reader picks the viewer's. */
+  budgets?: FinBudget[] | null;
+  ownersSeeVendors?: boolean;
+  /** Lower-cased full names of the community's members: an expense whose typed vendor is one names an owner. */
+  memberNames?: ReadonlySet<string>;
+  /** Bank rows for the "no category yet" line; null when the bank feed is off. */
+  bankRows?: FinBankRow[] | null;
+  quickbooksLeads?: boolean;
+}
+
+// ── Answer ─────────────────────────────────────────────────────────────────
+
+export interface FinancesPeriod {
+  kind: "year_to_date" | "year" | "month";
+  /** First and last day counted (inclusive). */
+  start: string;
+  end: string;
+  month: string | null;
+}
+
+export interface FinancesBudgetFigure {
+  draft: boolean;
+  /** Budgeted money out for the period. */
+  expense: number;
+  /** Budgeted money in for the period. */
+  income: number;
+  /** Budget out − money out: positive is under, negative over. */
+  difference: number;
+  status: "under" | "over" | "on";
+}
+
+export interface FinancesCategoryRow {
+  category: string;
+  label: string;
+  total: number;
+  /** The budget for the period; null without a budget. */
+  budget: number | null;
+}
+
+export interface FinancesVendorRow {
+  /** Board only: the directory vendor's id; null for the groups. */
+  vendorId?: string | null;
+  kind: "vendor" | "everyone_else" | "no_vendor" | "owner_refunds";
+  name: string;
+  total: number;
+}
+
+export interface FinancesIncomeRow {
+  key: string;
+  label: string;
+  /** The budget group the row belongs to (`INCOME_GROUPS` key). */
+  group: string;
+  total: number;
+}
+
+export interface FinancesLine {
+  date: string;
+  title: string;
+  amount: number;
+  /** Board always; owners only when the community shows vendors. */
+  vendor?: string | null;
+  /** Board only. */
+  expenseId?: string;
+}
+
+export interface FinancesAnswer {
+  viewer: FinancesViewer;
+  year: number;
+  /** "2027", or "FY 2027 · Jul–Jun". */
+  yearLabel: string;
+  /** The current year and every year with entries, newest first. */
+  years: number[];
+  startMonth: number;
+  fund: string | null;
+  funds: Array<{ id: string; name: string; kind: string }>;
+  period: FinancesPeriod;
+  moneyIn: number;
+  moneyOut: number;
+  net: number;
+  /** Absent (null) without a budget the viewer may see. */
+  budget: FinancesBudgetFigure | null;
+  /** Twelve, fiscal order, the whole year (months after today are zero). */
+  months: Array<{ month: string; label: string; income: number; expense: number }>;
+  byCategory: FinancesCategoryRow[];
+  /** Null for an owner when the community hides vendors. */
+  byVendor: FinancesVendorRow[] | null;
+  incomeByType: FinancesIncomeRow[];
+  /** Budgeted money in for the period by `INCOME_GROUPS` key; null without a budget. */
+  incomeBudget: Record<string, number> | null;
+  /** This year's period by category beside the same months of last year. */
+  thisYearAndLast: Array<{ category: string; label: string; thisYear: number; lastYear: number }>;
+  /** Board only, with the bank feed: open money-out bank rows in the period. Null otherwise. */
+  atBankNoCategory: { count: number; total: number } | null;
+  quickbooksLeads: boolean;
+  /** When `category` was asked: its expense lines for the period, newest first. */
+  lines: FinancesLine[] | null;
+}
+
+// ── Helpers ────────────────────────────────────────────────────────────────
+
+const SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const cents = (n: number) => Math.round((n + Number.EPSILON) * 100);
+const dollars = (c: number) => c / 100;
+const round2 = (n: number) => dollars(cents(n));
+const toNum = (v: unknown): number => {
+  const n = typeof v === "number" ? v : parseFloat(String(v ?? ""));
+  return Number.isFinite(n) ? n : 0;
+};
+const dayOf = (d: string | null | undefined) => String(d ?? "").slice(0, 10);
+
+export const startMonthFrom = (v: unknown): number => {
+  const n = Math.trunc(Number(v));
+  return n >= 1 && n <= 12 ? n : 1;
+};
+
+export function fiscalYearLabel(year: number, startMonth: number): string {
+  const s = startMonthFrom(startMonth);
+  if (s === 1) return String(year);
+  return `FY ${year} · ${SHORT[s - 1]}–${SHORT[(s + 10) % 12]}`;
+}
+
+/** The twelve "YYYY-MM" keys of fiscal year `year`, in order. */
+export function fiscalMonths(year: number, startMonth: number): string[] {
+  const { start } = fiscalYearRange(year, startMonthFrom(startMonth));
+  let y = Number(start.slice(0, 4));
+  let m = Number(start.slice(5, 7));
+  const out: string[] = [];
+  for (let i = 0; i < 12; i++) {
+    out.push(`${y}-${String(m).padStart(2, "0")}`);
+    m++;
+    if (m > 12) {
+      m = 1;
+      y++;
+    }
+  }
+  return out;
+}
+
+const lastDayOf = (month: string) => {
+  const y = Number(month.slice(0, 4));
+  const m = Number(month.slice(5, 7));
+  return `${month}-${String(new Date(Date.UTC(y, m, 0)).getUTCDate()).padStart(2, "0")}`;
+};
+
+const within = (e: LedgerEntry, start: string, end: string) => {
+  const d = dayOf(e.date);
+  return d >= start && d <= end;
+};
+
+/** Board labels for income: fee types apart. Owners see `INCOME_GROUPS`. */
+const BOARD_TYPE_LABELS: Record<string, string> = {
+  late_fee: "Late fees",
+  interest: "Interest",
+  collection_cost: "Collection costs",
+  fine: "Fines",
+};
+
+/**
+ * Open money-out bank rows (not pending, not removed, matched to nothing) in
+ * [start, end]: the "payments at the bank with no category yet" line.
+ */
+export function bankRowsWithoutCategory(rows: readonly FinBankRow[], start: string, end: string): { count: number; total: number } {
+  let count = 0;
+  let c = 0;
+  for (const r of rows) {
+    const amount = cents(toNum(r.amount));
+    if (amount >= 0 || r.pending || r.removed_at || (r.match_kind ?? "none") !== "none") continue;
+    const d = dayOf(r.date);
+    if (!d || d < start || d > end) continue;
+    count++;
+    c += -amount;
+  }
+  return { count, total: dollars(c) };
+}
+
+/** An expense that names a member of the community: its vendor is one, or its typed vendor is a member's name. */
+export function namesAnOwner(e: FinExpense, memberNames: ReadonlySet<string> = new Set()): boolean {
+  const ref = e.vendor_ref && typeof e.vendor_ref === "object" ? e.vendor_ref : null;
+  if (ref && idOf(ref.hoa_member)) return true;
+  const typed = String(e.vendor ?? "").trim().toLowerCase().replace(/\s+/g, " ");
+  return !!typed && memberNames.has(typed);
+}
+
+// ── The reader ─────────────────────────────────────────────────────────────
+
+/** Paid expenses as ledger entries, dated `paid_date ?? expense_date` (books rule 4), each carrying its row. */
+function expenseEntries(expenses: readonly FinExpense[]): Array<LedgerEntry & { row: FinExpense }> {
+  const out: Array<LedgerEntry & { row: FinExpense }> = [];
+  for (const e of expenses) {
+    if (e.status !== "paid") continue;
+    const [entry] = expenseEntriesFromExpenses([
+      { amount: e.amount as never, category: e.category ?? null, title: e.title ?? null, fund: idOf(e.fund), expense_date: e.paid_date ?? e.expense_date ?? null },
+    ]);
+    if (entry) out.push({ ...entry, row: e });
+  }
+  return out;
+}
+
+export function buildFinances(input: FinancesInput): FinancesAnswer {
+  const owner = input.viewer === "owner";
+  const startMonth = startMonthFrom(input.startMonth);
+  const today = dayOf(input.today);
+  const currentYear = fiscalYearOf(today, startMonth);
+  const year = Number.isInteger(input.year) && input.year ? input.year : currentYear;
+  const operating = operatingFundOf(input.funds as never);
+
+  // The viewer's funds: owners see owner-visible funds only.
+  const funds = owner ? input.funds.filter((f) => f.owner_visible) : input.funds;
+  const fundIds = new Set(funds.map((f) => f.id));
+  const fund = input.fund && fundIds.has(input.fund) ? input.fund : null;
+  const visible = (e: LedgerEntry) => fundIds.has(String(e.fund ?? operating ?? ""));
+
+  // Every entry the viewer may see, across all years (the picker and last year read them).
+  const income = incomeEntriesFromAllocations(input.allocations, input.requestTypes);
+  const spent = expenseEntries(input.expenses);
+  const all = entriesSinceFundOpenings(
+    entriesForFund([...income, ...spent], fund, operating).filter(visible),
+    input.funds,
+    operating
+  ) as Array<LedgerEntry & { row?: FinExpense }>;
+
+  // The period: a past year whole, the current year to today, or one month.
+  const range = fiscalYearRange(year, startMonth);
+  const months = fiscalMonths(year, startMonth);
+  const asked = input.month && months.includes(input.month) ? input.month : null;
+  let period: FinancesPeriod;
+  if (asked) period = { kind: "month", start: `${asked}-01`, end: lastDayOf(asked), month: asked };
+  else if (year === currentYear) period = { kind: "year_to_date", start: range.start, end: today < range.end ? today : range.end, month: null };
+  else period = { kind: "year", start: range.start, end: range.end, month: null };
+  const inPeriod = all.filter((e) => within(e, period.start, period.end));
+  const totals = summarize(inPeriod);
+
+  // The budget period: the month, or every month through the period's end (a year before it started has none).
+  const throughMonth = period.end < range.start ? -1 : fiscalMonthIndex(period.end.slice(0, 7), startMonth);
+  const budgetPeriod: BudgetPeriod | null = asked
+    ? { kind: "month", index: fiscalMonthIndex(asked, startMonth) }
+    : throughMonth >= 0
+      ? { kind: "to_date", through: throughMonth }
+      : null;
+
+  // The viewer's budgets for the view: owners adopted only; one fund's, or every visible fund's.
+  const budgets = (input.budgets ?? []).filter((b) => {
+    if (owner && b.state !== "adopted") return false;
+    const f = idOf(b.fund) ?? operating;
+    if (!f || !fundIds.has(f)) return false;
+    return !fund || f === fund;
+  });
+  const lines = budgets.flatMap((b) => b.lines);
+  const hasBudget = budgets.length > 0 && !!budgetPeriod;
+  const budgetOut = hasBudget ? budgetByCategory(lines, budgetPeriod!, "expense") : null;
+  const budgetIn = hasBudget ? budgetByCategory(lines, budgetPeriod!, "income") : null;
+  let budget: FinancesBudgetFigure | null = null;
+  if (hasBudget) {
+    const expense = budgetTotal(lines, budgetPeriod!, "expense");
+    const difference = dollars(cents(expense) - cents(totals.totalExpense));
+    budget = {
+      draft: budgets.some((b) => b.state !== "adopted"),
+      expense,
+      income: budgetTotal(lines, budgetPeriod!, "income"),
+      difference,
+      status: difference > 0 ? "under" : difference < 0 ? "over" : "on",
+    };
+  }
+
+  // Twelve months, the whole fiscal year.
+  const monthMap = new Map(months.map((m) => [m, { income: 0, expense: 0 }]));
+  for (const e of all) {
+    if (!within(e, range.start, range.end)) continue;
+    const b = monthMap.get(monthKey(dayOf(e.date)));
+    if (!b) continue;
+    if (e.direction === "in") b.income += cents(e.amount);
+    else b.expense += cents(e.amount);
+  }
+  const monthRows = months.map((m) => ({
+    month: m,
+    label: SHORT[Number(m.slice(5, 7)) - 1]!,
+    income: dollars(monthMap.get(m)!.income),
+    expense: dollars(monthMap.get(m)!.expense),
+  }));
+
+  // Money out by category, with the budget for the period; a budgeted category with no spending shows at zero.
+  const cats = byCategory(inPeriod, "out");
+  const catRows: FinancesCategoryRow[] = cats.map((c) => ({
+    category: c.category,
+    label: expenseCategoryLabel(c.category),
+    total: c.total,
+    budget: budgetOut ? (budgetOut.get(c.category) ?? 0) : null,
+  }));
+  if (budgetOut) {
+    for (const [category, amount] of budgetOut) {
+      if (!catRows.some((r) => r.category === category)) catRows.push({ category, label: expenseCategoryLabel(category), total: 0, budget: amount });
+    }
+  }
+
+  // By vendor: the directory vendor; typed-only is "No vendor yet"; top ten, then everyone else.
+  let byVendor: FinancesVendorRow[] | null = null;
+  if (!owner || input.ownersSeeVendors) {
+    const groups = new Map<string, { vendorId: string | null; name: string; kind: FinancesVendorRow["kind"]; c: number }>();
+    const add = (key: string, row: { vendorId: string | null; name: string; kind: FinancesVendorRow["kind"] }, c: number) => {
+      const g = groups.get(key) ?? { ...row, c: 0 };
+      g.c += c;
+      groups.set(key, g);
+    };
+    for (const e of inPeriod) {
+      if (e.direction !== "out" || !e.row) continue;
+      const c = cents(e.amount);
+      if (owner && namesAnOwner(e.row, input.memberNames)) {
+        add("~owner_refunds", { vendorId: null, name: "Refunds to owners", kind: "owner_refunds" }, c);
+        continue;
+      }
+      const ref = e.row.vendor_ref && typeof e.row.vendor_ref === "object" ? e.row.vendor_ref : null;
+      const refId = idOf(e.row.vendor_ref);
+      if (refId) add(refId, { vendorId: refId, name: ref?.name || "Vendor", kind: "vendor" }, c);
+      else add("~no_vendor", { vendorId: null, name: "No vendor yet", kind: "no_vendor" }, c);
+    }
+    const named = [...groups.values()].filter((g) => g.kind === "vendor").sort((a, b) => b.c - a.c || a.name.localeCompare(b.name));
+    const rest = named.slice(10).reduce((s, g) => s + g.c, 0);
+    const rows = named.slice(0, 10).map((g) => ({ vendorId: g.vendorId, kind: g.kind, name: g.name, c: g.c }));
+    if (rest) rows.push({ vendorId: null, kind: "everyone_else", name: "Everyone else", c: rest });
+    for (const k of ["~owner_refunds", "~no_vendor"]) {
+      const g = groups.get(k);
+      if (g) rows.push({ vendorId: null, kind: g.kind, name: g.name, c: g.c });
+    }
+    byVendor = rows.map((r) => (owner ? { kind: r.kind, name: r.name, total: dollars(r.c) } : { vendorId: r.vendorId, kind: r.kind, name: r.name, total: dollars(r.c) }));
+  }
+
+  // Income by type: owners by group (Fees one figure); the board with fee types apart.
+  const incomeCents = new Map<string, { label: string; group: string; c: number }>();
+  for (const e of inPeriod) {
+    if (e.direction !== "in") continue;
+    const group = incomeGroupOf(e.category);
+    const apart = !owner && group === "fees";
+    const key = apart ? e.category : group;
+    const label = apart ? (BOARD_TYPE_LABELS[e.category] ?? "Fees") : INCOME_GROUPS.find((g) => g.key === group)!.label;
+    const row = incomeCents.get(key) ?? { label, group, c: 0 };
+    row.c += cents(e.amount);
+    incomeCents.set(key, row);
+  }
+  const incomeByType = [...incomeCents]
+    .map(([key, r]) => ({ key, label: r.label, group: r.group, total: dollars(r.c) }))
+    .sort((a, b) => b.total - a.total || a.key.localeCompare(b.key));
+
+  // This year and last: the same span of last year (the same months, or the same month).
+  const shift = (day: string) => `${Number(day.slice(0, 4)) - 1}${day.slice(4)}`;
+  const lastStart = shift(period.start);
+  const lastEnd = period.end.slice(5) === "02-29" ? `${Number(period.end.slice(0, 4)) - 1}-02-28` : shift(period.end);
+  const lastPeriod = all.filter((e) => within(e, lastStart, lastEnd));
+  const lastCats = new Map(byCategory(lastPeriod, "out").map((c) => [c.category, c.total]));
+  const yoyKeys = [...new Set([...cats.map((c) => c.category), ...lastCats.keys()])];
+  const thisCats = new Map(cats.map((c) => [c.category, c.total]));
+  const thisYearAndLast = yoyKeys
+    .map((category) => ({ category, label: expenseCategoryLabel(category), thisYear: thisCats.get(category) ?? 0, lastYear: lastCats.get(category) ?? 0 }))
+    .sort((a, b) => b.thisYear - a.thisYear || b.lastYear - a.lastYear);
+
+  // The years: the current one and every one with entries.
+  const years = new Set<number>([currentYear]);
+  for (const e of all) {
+    const d = dayOf(e.date);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(d)) years.add(fiscalYearOf(d, startMonth));
+  }
+
+  // A tapped category's lines.
+  let detail: FinancesLine[] | null = null;
+  if (input.category) {
+    const memberNames = input.memberNames ?? new Set<string>();
+    detail = inPeriod
+      .filter((e) => e.direction === "out" && e.row && (e.category || "other") === input.category)
+      .sort((a, b) => (dayOf(b.date) < dayOf(a.date) ? -1 : dayOf(b.date) > dayOf(a.date) ? 1 : 0))
+      .map((e) => {
+        const row = e.row!;
+        const ref = row.vendor_ref && typeof row.vendor_ref === "object" ? row.vendor_ref : null;
+        const vendorName = ref?.name || row.vendor || null;
+        if (!owner) return { date: dayOf(e.date), title: row.title || "Expense", amount: round2(e.amount), vendor: vendorName, expenseId: row.id };
+        const refund = namesAnOwner(row, memberNames);
+        const line: FinancesLine = { date: dayOf(e.date), title: refund ? "Refund to an owner" : row.title || "Expense", amount: round2(e.amount) };
+        if (input.ownersSeeVendors) line.vendor = refund ? null : vendorName;
+        return line;
+      });
+  }
+
+  return {
+    viewer: input.viewer,
+    year,
+    yearLabel: fiscalYearLabel(year, startMonth),
+    years: [...years].sort((a, b) => b - a),
+    startMonth,
+    fund,
+    funds: funds.map((f) => ({ id: f.id, name: f.name || (f.kind === "operating" ? "Operating" : "Fund"), kind: f.kind || "other" })),
+    period,
+    moneyIn: totals.totalIncome,
+    moneyOut: totals.totalExpense,
+    net: totals.net,
+    budget,
+    months: monthRows,
+    byCategory: catRows.sort((a, b) => b.total - a.total || (b.budget ?? 0) - (a.budget ?? 0)),
+    byVendor,
+    incomeByType,
+    incomeBudget: budgetIn ? Object.fromEntries(budgetIn) : null,
+    thisYearAndLast,
+    atBankNoCategory: !owner && input.bankRows ? bankRowsWithoutCategory(input.bankRows, period.start, period.end) : null,
+    quickbooksLeads: !!input.quickbooksLeads,
+    lines: detail,
+  };
+}

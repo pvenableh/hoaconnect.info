@@ -1,0 +1,145 @@
+/**
+ * GET /api/org/money/finances: the board answer for a seat, an admin and the
+ * bookkeeper grant; the owner answer for an owner unless the community turned
+ * it off; 403 for a tenant and a manager without the grant; one batched read.
+ */
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+
+const LENOX = "org-lenox";
+let session: { user: { id: string } } | null;
+let me: Record<string, unknown>;
+let org: Record<string, unknown>;
+let modules: Record<string, boolean>;
+let batches: any[];
+
+beforeEach(async () => {
+  session = { user: { id: "u-1" } };
+  me = { member_type: "owner", units: [] };
+  org = { id: LENOX, timezone: "America/New_York", fiscal_year_start_month: 1, owners_see_finances: true, owners_see_vendors: false, quickbooks_leads: false };
+  modules = { expenses: true, bank_feed: true };
+  batches = [];
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date("2027-03-20T15:00:00Z"));
+  vi.stubGlobal("defineEventHandler", (fn: any) => fn);
+  vi.stubGlobal("getQuery", (e: any) => e?.__query ?? {});
+  vi.stubGlobal("createError", (o: any) => Object.assign(new Error(o.message ?? o.statusMessage), o));
+  vi.stubGlobal("requireUserSession", async () => {
+    if (!session) throw Object.assign(new Error("Unauthorized"), { statusCode: 401 });
+    return session;
+  });
+  vi.stubGlobal("requireModule", async (_e: any, _o: string, key: string) => {
+    if (!modules[key]) throw Object.assign(new Error("module_off"), { statusCode: 404 });
+  });
+  vi.stubGlobal("orgGateOf", async () => ({ modules }));
+  vi.stubGlobal("moduleOn", (m: Record<string, boolean>, k: string) => m?.[k] !== false);
+  const access = await import("#core/server/utils/money-access");
+  vi.stubGlobal("orgHatsFrom", access.orgHatsFrom);
+  const approvalsMod = await import("#core/server/utils/money-approvals");
+  for (const k of ["orgMembersSpec", "seatsOfMembers"]) vi.stubGlobal(k, (approvalsMod as any)[k]);
+  vi.stubGlobal("isAppAdminSession", () => false);
+  vi.stubGlobal("isHoaAdminRole", (r: unknown) => r === "role-admin");
+  vi.stubGlobal("isPropertyManagerRole", (r: unknown) => r === "role-pm");
+  vi.stubGlobal("readItemsBatch", async (specs: Record<string, any>) => {
+    batches.push(specs);
+    return {
+      members: [
+        { id: "m-1", user: "u-1", first_name: "Pat", last_name: "Owner", status: "active", role: null, manager_permissions: null, board_member_terms: [], ...me },
+        { id: "m-2", user: "u-2", first_name: "Jane", last_name: "Doe", status: "active", role: null, member_type: "owner", board_member_terms: [] },
+      ],
+      org: [org],
+      funds: [
+        { id: "f-op", name: "Operating", kind: "operating", status: "active", owner_visible: true, opening_balance_date: null },
+        { id: "f-res", name: "Reserve", kind: "reserve", status: "active", owner_visible: false, opening_balance_date: null },
+      ],
+      allocations: [
+        { kind: "payment", amount: "300.00", date: "2027-02-01", fund: null, payment_request: { id: "c-1", request_type: "monthly_dues" }, transaction: { method: "card" } },
+        { kind: "payment", amount: "25.00", date: "2027-02-01", fund: null, payment_request: { id: "c-2", request_type: "late_fee" }, transaction: { method: "card" } },
+        { kind: "payment", amount: "900.00", date: "2027-02-01", fund: "f-res", payment_request: { id: "c-3", request_type: "monthly_dues" }, transaction: { method: "card" } },
+      ],
+      expenses: [
+        { id: "e-1", status: "paid", title: "Mowing", amount: "120.00", category: "landscaping", fund: null, paid_date: "2027-03-01", expense_date: "2027-02-28", vendor: "Acme", vendor_ref: { id: "v-1", name: "Acme Lawns", hoa_member: null } },
+        { id: "e-2", status: "paid", title: "Refund Jane Doe", amount: "40.00", category: "other", fund: null, paid_date: "2027-03-02", expense_date: null, vendor: "Jane Doe", vendor_ref: null },
+      ],
+      budgets: [{ id: "b-1", fiscal_year: 2027, fund: null, state: "adopted" }],
+      budgetLines: [{ budget: "b-1", kind: "expense", category: "landscaping", amount: "1200.00", months: null }],
+      bank: [{ amount: "-50.00", date: "2027-03-05", match_kind: "none" }],
+    };
+  });
+});
+
+afterEach(() => vi.useRealTimers());
+
+const call = async (query: Record<string, string>) =>
+  ((await import("#core/server/api/org/money/finances.get")).default as any)({ __query: query });
+
+describe("GET /api/org/money/finances", () => {
+  it("401 without a session, 400 without orgId", async () => {
+    session = null;
+    await expect(call({ orgId: LENOX })).rejects.toMatchObject({ statusCode: 401 });
+    session = { user: { id: "u-1" } };
+    await expect(call({})).rejects.toMatchObject({ statusCode: 400 });
+  });
+
+  it("reads once, for this org only", async () => {
+    await call({ orgId: LENOX });
+    expect(batches).toHaveLength(1);
+    for (const k of ["funds", "allocations", "expenses", "budgets", "budgetLines", "bank"]) expect(batches[0][k].filter.organization).toEqual({ _eq: LENOX });
+    expect(batches[0].expenses.filter.status).toEqual({ _eq: "paid" });
+    expect(batches[0].allocations.fields).toContain("transaction.method");
+  });
+
+  it("gives an owner the owner answer: visible funds, Fees one figure, no ids", async () => {
+    const r = await call({ orgId: LENOX, category: "other" });
+    expect(r.viewer).toBe("owner");
+    expect(r.moneyIn).toBe(325);
+    expect(r.moneyOut).toBe(160);
+    expect(r.incomeByType.map((i: any) => i.key)).toEqual(["dues", "fees"]);
+    expect(r.byVendor).toBeNull();
+    expect(r.atBankNoCategory).toBeNull();
+    expect(r.budget).toMatchObject({ expense: 300, status: "under" });
+    expect(r.lines).toEqual([{ date: "2027-03-02", title: "Refund to an owner", amount: 40 }]);
+    const json = JSON.stringify(r);
+    for (const id of ["m-1", "m-2", "v-1", "e-1", "e-2", "c-1", "f-res", "Jane Doe"]) expect(json).not.toContain(id);
+  });
+
+  it("403 for an owner when the community turned owners_see_finances off", async () => {
+    org.owners_see_finances = false;
+    await expect(call({ orgId: LENOX })).rejects.toMatchObject({ statusCode: 403 });
+  });
+
+  it("403 for a tenant, and for a manager without the bookkeeper grant", async () => {
+    me = { member_type: "tenant", units: [] };
+    await expect(call({ orgId: LENOX })).rejects.toMatchObject({ statusCode: 403 });
+    me = { member_type: null, role: "role-pm", manager_permissions: { projects: true } };
+    await expect(call({ orgId: LENOX })).rejects.toMatchObject({ statusCode: 403 });
+  });
+
+  it("gives the board answer to an admin, a board seat and the bookkeeper grant", async () => {
+    me = { role: "role-admin" };
+    const admin = await call({ orgId: LENOX, category: "landscaping" });
+    expect(admin.viewer).toBe("board");
+    expect(admin.moneyIn).toBe(1225);
+    expect(admin.atBankNoCategory).toEqual({ count: 1, total: 50 });
+    expect(admin.lines).toEqual([{ date: "2027-03-01", title: "Mowing", amount: 120, vendor: "Acme Lawns", expenseId: "e-1" }]);
+
+    me = { board_member_terms: [{ title: "treasurer", status: "published", term_start: null, term_end: null }] };
+    expect((await call({ orgId: LENOX })).viewer).toBe("board");
+
+    me = { member_type: null, role: "role-pm", manager_permissions: { bookkeeper: true } };
+    expect((await call({ orgId: LENOX })).viewer).toBe("board");
+  });
+
+  it("404 when the expenses module is off; no bank line without the bank feed", async () => {
+    me = { role: "role-admin" };
+    modules.bank_feed = false;
+    expect((await call({ orgId: LENOX })).atBankNoCategory).toBeNull();
+    modules.expenses = false;
+    await expect(call({ orgId: LENOX })).rejects.toMatchObject({ statusCode: 404 });
+  });
+
+  it("404 for an owner asking for a fund hidden from owners", async () => {
+    await expect(call({ orgId: LENOX, fund: "f-res" })).rejects.toMatchObject({ statusCode: 404 });
+    me = { role: "role-admin" };
+    expect((await call({ orgId: LENOX, fund: "f-res" })).moneyIn).toBe(900);
+  });
+});
