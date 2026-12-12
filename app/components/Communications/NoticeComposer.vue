@@ -233,7 +233,7 @@ const openSchedule = () => {
 async function schedule() {
   if (busy.value) return;
   const when = scheduleTime(scheduleAt.value, Date.now());
-  if (!when.ok) {
+  if ("reason" in when) {
     scheduleError.value = when.reason;
     return;
   }

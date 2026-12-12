@@ -1180,3 +1180,81 @@ Browser checks:
 - New shared pieces: `AppAzList`, `azGroups`/`matchesQuery`, `useMemberInvites`, `showUndoToast`,
   `usePhoneLayout`, the `member` panel and its record route, the `unit-phone` helpers.
 - Nothing blocks wave 9.
+
+### Wave 9 (2026-12-12)
+
+**Commits.** `d1d7b808` W9.1 · `6391f250` W9.2 · `19eac780` W9.3 · `f209236b` W9.4 · `db530257` W9.5 · this
+commit W9.6. W9.3, W9.4 and W9.5 were built by subagents in parallel (one writer per file), then reviewed
+and committed here.
+
+**What landed.**
+- W9.1: `CommunicationsNoticeComposer`. To opens an audience sheet: All members, Owners and Tenants with
+  their counts, or chosen people. Then Subject, Body and one attachment row, and Send now · Schedule ·
+  Save draft. Send and Schedule confirm with the count ("Send to 42 members?"). A past time is refused in
+  the Schedule sheet. It uses `/api/email/save` and `/api/email/send` through `useEmailSystem`, sending
+  a basic community email in visual mode. Its rules live in `core/shared/email/notice.ts`.
+- W9.2: `EmailComposePage` branches at the top for phones (`usePhoneLayout`).
+  - A new or plain draft opens the notice, which gets the members and the draft the page already read.
+  - A designed (builder or MJML) email shows To, Preview, Send now, Schedule or Unschedule (each with a
+    confirm), and "Edit this on a computer · Copy link".
+  - `?mode=notice` opens the notice at any width (the desk's Quick notice). `?template=<id>` starts a
+    new email from a template.
+- W9.3: the list on a phone.
+  - `Sent · Scheduled · Drafts` as grouped rows with a status dot. An `all` query reads as Sent.
+  - Drafts swipe Delete and scheduled emails swipe Unschedule. Both use the shared late commit (6 s
+    Undo, one deadline) and are also in ⋯.
+  - The desk keeps everything; its Compose is now a split button with Quick notice.
+- W9.4: the email detail opens with a facts sentence, and phones group its recipients. The resend opens a
+  sheet listing who it reaches, then a confirm with the count. The activity table follows the W5.3 phone
+  contract, with `AppFilterSheet`.
+- W9.5: templates as rows with "Use this template", and "Edit templates on a computer · Copy link". The
+  audience page moves onto `AppPageHeader`, with "Send a notice to …" rows.
+
+**Checks.**
+- Per step: the step's tests (`notice-composer`, `shared/notice`, `email-compose-phone`, `email-page`,
+  `email-read-gates`, `email-detail`, `email-templates-phone`, `comms-audience-page`) and `audit:all`
+  (29 green at each commit).
+- Wave check: the full suite passes, 607 files and 9,754 tests.
+- The first `nuxt typecheck` found two narrowing errors on `scheduleTime`'s result, in the composer and
+  the compose page. Both are fixed in this commit, and typecheck is now clean.
+- `unresolved-components` needed `npx nuxt prepare` once, after the new component was added, because no
+  dev server was running.
+
+**Not checked: the browser walk.** The walk at 375 as admin and manager, at 1440 by keyboard, and with
+reduced motion was not done, and neither was `check:phone`. Starting the dev server in the browser pane
+needs the owner's approval on the computer, and none came while they were on Remote Control. The walk
+is the first thing to do when they are back. Every flow above is covered only by the component tests.
+
+**Email and demo data.** No email was sent and none left the machine. Nothing in the demo data changed:
+no draft, schedule or unschedule was written. Delivery is suppressed for the demo community:
+- `/demo` (Harborview Lofts) has `is_demo: true`.
+- `DEMO_ALLOW_EMAIL` is commented out in `.env`.
+- Every community send goes through `sendOrganizationEmail`, which checks `shouldBlockDemoEmail`.
+
+The walk should still stop at the send confirm. Two reasons: `isDemoOrg` returns false on any read error,
+and the demo's 13 members include a gmail.com address (plus six hoaconnect.info, five
+harborviewlofts.demo and one of the owner's own). Prove the flow by saving a draft, scheduling it,
+unscheduling it and deleting it.
+
+**Fixes found on the way.**
+- `GET /api/email/:id` now returns `content_mode`, `header_text`, `footer_image`, `cc`, `bcc` and
+  `recurrence_rule`. Without them, a designed draft reopened as a plain one, at the desk and on a phone.
+  A save from such a draft, as Unschedule does, also wrote it back as plain and dropped its copies.
+- `TiptapEditor` gains a `plain` toolbar (bold, italic, lists, link).
+
+**Baselines.** `page-h1` 20 → 19 (the audience page). The audit counts 18; the other 1 belongs to
+someone else's work.
+
+**Deviations.**
+- W9.3: sent rows show the delivered rate, not an open rate. `hoa_emails` stores no open counts, and the
+  list reads none.
+- W9.4: "Resend to unopened" is the existing resend to the unknown (no SendGrid event after an hour),
+  which makes a draft rather than sending. The activity read returns only the latest 50 events, so there
+  is no reliable per-person unopened set, and no route was added.
+- W9.1: the desk's Quick notice landed with W9.3 and W9.2, not in W9.1.
+
+**For wave 10 and later.**
+- The notice's confirm wording comes from `sendConfirm` and `scheduleConfirm`
+  (`core/shared/email/notice.ts`); W10.1's "Remind selected" confirm can follow the same shape.
+- An Unschedule that lands within its 6 s window of the send time may still go out.
+- Nothing in the code blocks wave 10. The wave 9 browser walk is still owed.

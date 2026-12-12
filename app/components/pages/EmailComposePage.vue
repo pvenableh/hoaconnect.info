@@ -1021,7 +1021,7 @@ const phoneScheduleOpen = ref(false);
 const phoneScheduleError = ref<string | null>(null);
 const phoneSchedule = async () => {
   const when = scheduleTime(scheduledAt.value, Date.now());
-  if (!when.ok) {
+  if ("reason" in when) {
     phoneScheduleError.value = when.reason;
     return;
   }
