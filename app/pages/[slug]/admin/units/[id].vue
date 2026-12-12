@@ -5,6 +5,17 @@ import { vehicleName, vehicleSpotLabel } from "#core/shared/spaces/vehicles";
 import { calendarDayOf, formatCalendarDay } from "#core/shared/calendar-day";
 import { representativeLabel } from "#core/shared/members/residency";
 import type { RunnerSpace } from "#core/app/composables/useSpaces";
+import type { HeaderMoreItem } from "~/components/App/header-types";
+import { getStateMeta } from "#core/app/config/requestWorkflows";
+import { orderQueue, pastSla, queueAge } from "#core/shared/requests/queue";
+import { formatBalance } from "#core/shared/units/unit-tiles";
+import { latest, unitBalance, unitChargesFilter, type UnitCharge } from "~/components/units/unit-phone";
+
+// The unit's page, the same order on a phone and at the desk
+// (docs/plan-ux-rollout.md W8.4, 2.9 "Records"): who lives here and how to
+// reach them, what the unit owes (money:read only), its open requests, then
+// vehicles and pets, leases, spaces and the names it pays under. Every edit
+// is a sheet for its group; a phone opens this page from the Units list.
 
 const { confirm } = useConfirm();
 
@@ -44,13 +55,15 @@ const records = computed<UnitRecordsResponse | null>(() => data.value || null);
 const canManage = computed(() => !!records.value?.canManage);
 
 // Members for the form pickers (admins only — they have Directus read access).
+// The same read carries phone and email, so the residents' Call · Text · Email
+// cost no read of their own.
 const { list: listMembers } = useDirectusItems("hoa_members");
 const { data: members } = await useAsyncData(
   () => `unit-members-${selectedOrgId.value}`,
   async () => {
     if (!selectedOrgId.value) return [] as UnitRecordMember[];
     const rows = await listMembers({
-      fields: ["id", "first_name", "last_name", "member_type"],
+      fields: ["id", "first_name", "last_name", "member_type", "email", "phone"],
       filter: { organization: { _eq: selectedOrgId.value }, status: { _eq: "active" } },
       sort: ["first_name", "last_name"],
       limit: -1,
@@ -59,11 +72,78 @@ const { data: members } = await useAsyncData(
   },
   { watch: [selectedOrgId], server: false, default: () => [] as UnitRecordMember[] }
 );
+// The pickers' rows carry `phone` too; UnitRecordMember has no field for it.
+const contactById = computed(
+  () => new Map(((members.value || []) as Array<UnitRecordMember & { phone?: string | null }>).map((m) => [m.id, m])),
+);
 
 const occupants = computed(() => split(records.value?.occupants));
 const pets = computed(() => split(records.value?.pets));
 const vehicles = computed(() => split(records.value?.vehicles));
 const leases = computed(() => split(records.value?.leases));
+
+// ── Residents ─────────────────────────────────────────────────────────────────
+const contactOf = (o: OccupantRecord) => {
+  const id = o.member_id?.id;
+  const m = id ? contactById.value.get(id) : undefined;
+  return { phone: m?.phone ?? null, email: m?.email ?? o.member_id?.email ?? null };
+};
+const showAllPast = ref(false);
+const pastResidents = computed(() => latest(occupants.value.history));
+const residentIds = computed(() =>
+  [...new Set(occupants.value.current.map((o) => o.member_id?.id).filter((id): id is string => !!id))].sort(),
+);
+
+// ── Balance and open requests ─────────────────────────────────────────────────
+// Two reads this page did not make before, after the records (they need the
+// residents): the unit's open requests (one read, hoa_requests by unit), and,
+// only for a viewer with money:read, its open charges (one batched read of
+// payment_requests for the unit and its residents, as the Units list reads
+// them for every unit). Directus serves reads in turn, so they wait on the
+// residents rather than racing the records read.
+const { can, load: loadCapabilities } = useCapabilities();
+const canMoney = computed(() => can("money:read"));
+const { list: listRequests } = useDirectusItems("hoa_requests");
+const { list: listCharges } = useDirectusItems("payment_requests");
+const { data: extras } = await useAsyncData(
+  () => `unit-extras-${unitId.value}`,
+  async () => {
+    if (!records.value || !selectedOrgId.value) return null;
+    await loadCapabilities().catch(() => {});
+    const ids = residentIds.value;
+    const [requests, charges] = await Promise.all([
+      listRequests({
+        fields: ["id", "title", "type", "status", "metadata", "date_created", "due_date"],
+        filter: {
+          organization: { _eq: selectedOrgId.value },
+          unit: { _eq: unitId.value },
+          status: { _nin: ["resolved", "closed"] },
+        },
+        sort: ["date_created"],
+        limit: 100,
+      } as any).catch(() => []),
+      can("money:read")
+        ? listCharges({
+            fields: ["member", "unit", "amount_remaining"],
+            filter: unitChargesFilter(selectedOrgId.value, unitId.value, ids),
+            limit: -1,
+          } as any).catch(() => null)
+        : Promise.resolve(null),
+    ]);
+    return {
+      requests: orderQueue((requests || []) as any[]),
+      balance: charges ? unitBalance(charges as UnitCharge[], unitId.value, ids) : null,
+    };
+  },
+  { watch: [() => !!records.value, () => residentIds.value.join(",")], server: false, default: () => null }
+);
+const showAllRequests = ref(false);
+const openRequests = computed(() => extras.value?.requests ?? []);
+const shownRequests = computed(() => (showAllRequests.value ? openRequests.value : openRequests.value.slice(0, 3)));
+const requestWord = (r: any) =>
+  r.metadata?.workflow_state ? getStateMeta(r.type, r.metadata.workflow_state).label : String(r.status ?? "open").replace(/_/g, " ");
+const requestMeta = (r: any) => [requestWord(r), queueAge(r)].filter(Boolean).join(" · ");
+const requestTo = (r: any) => (records.value?.access === "admin" ? buildOrgPath(`/admin/requests/${r.id}`) : undefined);
 
 // ── Modal state ───────────────────────────────────────────────────────────────
 type FormKind = "pet" | "vehicle" | "lease";
@@ -186,13 +266,105 @@ async function releaseSpace(s: RunnerSpace) {
   }
 }
 const sinceDate = (d: string | null) => fmtDate(d);
+
+// ── Record rows' words ────────────────────────────────────────────────────────
+const petMeta = (p: any) =>
+  [p.type, p.breed, p.weight, memberName(p.member_id), range(p.start_date, p.end_date)].filter(Boolean).join(" · ");
+const vehicleMeta = (v: any) =>
+  [v.license_plate, vehicleSpotLabel(v), memberName(v.member_id), range(v.start_date, v.end_date)].filter(Boolean).join(" · ");
+const leaseTitle = (l: any) =>
+  !l.tenant && l.invited_tenant ? `${memberName(l.invited_tenant)} (invited)` : memberName(l.tenant);
+const leaseMeta = (l: any) =>
+  [
+    l.status,
+    l.owner ? `owner ${memberName(l.owner)}` : null,
+    range(l.start_date, l.end_date),
+    l.rent_amount ? `${money(l.rent_amount)}/mo` : null,
+  ].filter(Boolean).join(" · ");
+const residentMeta = (o: OccupantRecord) =>
+  [
+    o.member_type === "representative" ? representativeWords(o) : (o.member_type || o.member_id?.member_type || "resident"),
+    o.is_primary_unit ? "primary unit" : null,
+    o.ownership_percentage ? `pays ${o.ownership_percentage}% of this unit's charges` : null,
+    range(o.start_date, o.end_date),
+  ].filter(Boolean).join(" · ");
+
+/** Ending a record is in its edit sheet: the row opens the sheet, the sheet ends it. */
+const endEditing = async () => {
+  if (!editing.value) return;
+  const item = editing.value;
+  showModal.value = false;
+  await onEnd(formKind.value, item);
+};
+
+// ── The unit itself: Edit and Delete in ⋯ (admins) ───────────────────────────
+const unitSheet = ref(false);
+const unitForm = reactive({ unit_number: "", mailbox: "", status: "active" });
+const savingUnit = ref(false);
+const openUnitEdit = () => {
+  const u = records.value?.unit;
+  if (!u) return;
+  unitForm.unit_number = String(u.unit_number ?? "");
+  unitForm.mailbox = u.mailbox ?? "";
+  unitForm.status = u.status ?? "active";
+  unitSheet.value = true;
+};
+const saveUnit = async () => {
+  if (!unitForm.unit_number.trim() || savingUnit.value) return;
+  savingUnit.value = true;
+  try {
+    await $fetch("/api/hoa/units/update", {
+      method: "POST",
+      body: { unitId: unitId.value, unit_number: unitForm.unit_number.trim(), mailbox: unitForm.mailbox, status: unitForm.status },
+    });
+    toast.success("Unit updated");
+    unitSheet.value = false;
+    await refresh();
+  } catch (e: any) {
+    toast.error(e?.data?.message || "Failed to save unit");
+  } finally {
+    savingUnit.value = false;
+  }
+};
+const deleteUnit = async () => {
+  if (!(await confirm({ title: "Delete this unit?", body: "This will affect any people assigned to it.", confirmLabel: "Delete", destructive: true }))) return;
+  try {
+    await $fetch("/api/hoa/units/delete", { method: "POST", body: { unitId: unitId.value } });
+    toast.success("Unit deleted");
+    await navigateTo(buildOrgPath("/admin/units"));
+  } catch (e: any) {
+    toast.error(e?.data?.message || "Failed to delete unit");
+  }
+};
+const headerMore = computed<HeaderMoreItem[]>(() =>
+  canManage.value
+    ? [
+        { label: "Edit unit", icon: "lucide:pencil", onSelect: openUnitEdit, testid: "unit-edit" },
+        { label: "Delete unit", icon: "lucide:trash-2", onSelect: () => void deleteUnit(), danger: true, testid: "unit-delete" },
+      ]
+    : [],
+);
+const headerDescription = computed(() => {
+  const u = records.value?.unit;
+  if (!u) return undefined;
+  return [
+    u.mailbox ? `Mailbox ${u.mailbox}` : null,
+    u.status && u.status !== "active" ? "Inactive" : null,
+    records.value?.access !== "admin" ? "View only" : null,
+  ].filter(Boolean).join(" · ") || undefined;
+});
 </script>
 
 <template>
   <div class="ui-kit min-h-screen t-bg">
     <PageContainer class="space-y-6">
-      <!-- Back -->
-      <BackLink :to="buildOrgPath('/admin/units')" label="All units" />
+      <AppPageHeader
+        :title="records ? `Unit ${records.unit.unit_number}` : 'Unit'"
+        :description="headerDescription"
+        :back-to="buildOrgPath('/admin/units')"
+        back-label="All units"
+        :more="headerMore"
+      />
 
       <div v-if="pending" class="py-20 flex justify-center"><div class="spinner-ios" /></div>
 
@@ -202,155 +374,159 @@ const sinceDate = (d: string | null) => fmtDate(d);
       </div>
 
       <template v-else-if="records">
-        <!-- Header -->
-        <header class="flex items-center justify-between gap-3">
-          <div>
-            <div class="flex items-center gap-2">
-              <h1 class="text-3xl font-bold t-text">Unit {{ records.unit.unit_number }}</h1>
-              <AppStatusDot :tone="records.unit.status === 'active' ? 'good' : 'neutral'" :label="records.unit.status" class="capitalize" />
-            </div>
-            <p v-if="records.unit.mailbox" class="text-sm t-text-secondary mt-1">Mailbox {{ records.unit.mailbox }}</p>
-            <p class="text-sm t-text-muted mt-1">Resident records — current occupants and full history.</p>
-          </div>
-          <span v-if="records.access !== 'admin'" class="type-meta t-text-muted inline-flex items-center gap-1">
-            <Icon name="lucide:eye" class="w-3.5 h-3.5" /> View only
-          </span>
-        </header>
-
-        <!-- Occupants -->
-        <UnitsUnitRecordList title="Occupants" icon="users" :current="occupants.current" :history="occupants.history" :can-manage="false" hide-end>
-          <template #item="{ item }">
-            <div class="flex items-center justify-between gap-2">
-              <div class="min-w-0">
-                <p class="text-sm font-medium t-text truncate">
-                  {{ memberName(item.member_id) }}
-                  <span v-if="item.is_primary_unit" class="ml-1 text-[10px] uppercase tracking-wide text-violet-600">primary</span>
-                </p>
-                <p class="text-xs t-text-muted">
-                  <span v-if="item.member_type === 'representative'">{{ representativeWords(item) }}</span>
-                  <span v-else class="capitalize">{{ item.member_type || item.member_id?.member_type || "resident" }}</span>
-                  <span v-if="item.ownership_percentage"> · pays {{ item.ownership_percentage }}% of this unit's charges</span>
-                  <template v-if="range(item.start_date, item.end_date)"> · {{ range(item.start_date, item.end_date) }}</template>
-                </p>
-              </div>
-            </div>
-          </template>
-        </UnitsUnitRecordList>
-
-        <!-- Names on payments: admins and the board; absent for anyone else -->
-        <BankPaymentNames v-if="selectedOrgId" :org-id="selectedOrgId" :unit-id="unitId" />
-
-        <!-- Pets -->
-        <UnitsUnitRecordList
-          title="Pets" icon="paw-print" add-label="Pet"
-          :current="pets.current" :history="pets.history" :can-manage="canManage"
-          @add="openAdd('pet')" @edit="(i) => openEdit('pet', i)" @end="(i) => onEnd('pet', i)"
-        >
-          <template #item="{ item }">
-            <div class="flex items-center gap-3">
-              <div class="w-9 h-9 rounded-lg overflow-hidden t-bg flex items-center justify-center shrink-0">
-                <img v-if="item.image" :src="getUrl(item.image, { width: 72, height: 72, fit: 'cover' }) || ''" alt="" class="w-full h-full object-cover" />
-                <Icon v-else name="lucide:paw-print" class="w-4 h-4 t-text-muted" />
-              </div>
-              <div class="min-w-0">
-                <p class="text-sm font-medium t-text truncate">{{ item.name }} <span class="t-text-muted font-normal capitalize">· {{ item.type }}</span></p>
-                <p class="text-xs t-text-muted truncate">
-                  <span v-if="item.breed">{{ item.breed }} · </span>
-                  <span v-if="item.weight">{{ item.weight }} · </span>
-                  {{ memberName(item.member_id) }}<template v-if="range(item.start_date, item.end_date)"> · {{ range(item.start_date, item.end_date) }}</template>
-                </p>
-              </div>
-            </div>
-          </template>
-        </UnitsUnitRecordList>
-
-        <!-- Spaces: for whoever runs spaces -->
-        <section v-if="unitSpaces" class="ios-card p-5 space-y-3" aria-labelledby="unit-spaces" data-testid="unit-spaces">
-          <div class="flex items-center justify-between gap-2">
-            <div class="flex items-center gap-2">
-              <Icon name="lucide:square-parking" class="size-5 t-text-secondary" aria-hidden="true" />
-              <h2 id="unit-spaces" class="type-card t-text">Spaces</h2>
-              <span class="text-xs t-text-muted">{{ unitSpaces.length }} current</span>
-            </div>
-            <AppButton size="sm" variant="outline" class="rounded-md" :disabled="records.unit.status !== 'active'" @click="assignSpaceOpen = true">
-              <Icon name="lucide:plus" class="size-4" /> Assign
-            </AppButton>
-          </div>
-          <ul v-if="unitSpaces.length" class="divide-y t-border-divider">
-            <li v-for="s in unitSpaces" :key="s.id" class="flex items-center gap-3 py-2">
-              <Icon :name="`lucide:${s.type.icon}`" class="size-4 t-text-muted shrink-0" aria-hidden="true" />
-              <div class="min-w-0 flex-1">
-                <p class="text-sm font-medium t-text truncate">{{ s.label }} <span class="t-text-muted font-normal">· {{ s.type.label }}</span></p>
-                <p class="text-xs t-text-muted truncate">
-                  <template v-if="s.starts_on">Since {{ sinceDate(s.starts_on) }} · </template><template v-if="s.map">{{ s.map.title }} · </template>
-                  {{ s.vehicle_count ?? 0 }} {{ s.vehicle_count === 1 ? "vehicle" : "vehicles" }}
-                </p>
-              </div>
-              <AppButton size="sm" variant="ghost" @click="releaseSpace(s)">Release</AppButton>
+        <!-- Residents, each with Call · Text · Email -->
+        <section class="space-y-2" aria-label="Residents" data-testid="unit-residents">
+          <h2 class="type-meta px-4">Residents</h2>
+          <AppGroupedList as="ul" :empty="!occupants.current.length" empty-icon="lucide:users" empty-title="No one lives here now">
+            <li v-for="o in occupants.current" :key="o.id" data-testid="unit-resident">
+              <AppGroupedRow :title="memberName(o.member_id)" :meta="residentMeta(o)" />
+              <AppContactActions class="unit-resident__contact" :name="memberName(o.member_id)" v-bind="contactOf(o)" />
             </li>
-          </ul>
-          <p v-else class="text-sm t-text-muted">No space is assigned to this unit.</p>
+          </AppGroupedList>
+          <template v-if="occupants.history.length">
+            <h3 class="type-meta px-4 pt-2">Past residents</h3>
+            <AppGroupedList as="ul">
+              <li v-for="o in showAllPast ? pastResidents.all : pastResidents.rows" :key="o.id">
+                <AppGroupedRow :title="memberName(o.member_id)" :meta="residentMeta(o)" />
+              </li>
+            </AppGroupedList>
+            <AppButton v-if="pastResidents.more" variant="link" size="sm" class="px-4" @click="showAllPast = !showAllPast">
+              {{ showAllPast ? "Show fewer" : `Show all ${occupants.history.length}` }}
+            </AppButton>
+          </template>
+        </section>
+
+        <!-- Balance: money:read only (admins and every board seat) -->
+        <section v-if="canMoney && extras?.balance" class="space-y-2" aria-label="Balance" data-testid="unit-balance">
+          <h2 class="type-meta px-4">Balance</h2>
+          <AppGroupedList as="dl">
+            <AppGroupedField label="Owed" :value="extras.balance.owed > 0 ? formatBalance(extras.balance.owed) : 'Nothing owed'" strong />
+            <AppGroupedField v-if="extras.balance.count" label="Open charges" :value="extras.balance.count" />
+          </AppGroupedList>
+        </section>
+
+        <!-- Open requests, oldest past their SLA first -->
+        <section class="space-y-2" aria-label="Open requests" data-testid="unit-requests">
+          <h2 class="type-meta px-4">Open requests</h2>
+          <AppGroupedList as="ul" :empty="!openRequests.length" empty-icon="lucide:inbox" empty-title="No open requests">
+            <li v-for="r in shownRequests" :key="r.id">
+              <AppGroupedRow
+                :title="r.title || 'Untitled request'"
+                :meta="requestMeta(r)"
+                :to="requestTo(r)"
+                :status="pastSla(r) ? 'bad' : undefined"
+                :status-label="pastSla(r) ? 'Past due' : undefined"
+              />
+            </li>
+          </AppGroupedList>
+          <AppButton v-if="openRequests.length > 3" variant="link" size="sm" class="px-4" @click="showAllRequests = !showAllRequests">
+            {{ showAllRequests ? "Show fewer" : `Show all ${openRequests.length}` }}
+          </AppButton>
         </section>
 
         <!-- Vehicles -->
         <UnitsUnitRecordList
-          title="Vehicles" icon="car" add-label="Vehicle"
+          title="Vehicles" add-label="Vehicle"
           :current="vehicles.current" :history="vehicles.history" :can-manage="canManage"
-          @add="openAdd('vehicle')" @edit="(i) => openEdit('vehicle', i)" @end="(i) => onEnd('vehicle', i)"
+          :title-of="vehicleName" :meta-of="vehicleMeta"
+          @add="openAdd('vehicle')" @edit="(i) => openEdit('vehicle', i)"
         >
-          <template #item="{ item }">
-            <div class="flex items-center gap-3">
-              <div class="w-9 h-9 rounded-lg overflow-hidden t-bg flex items-center justify-center shrink-0">
-                <img v-if="item.image" :src="getUrl(item.image, { width: 72, height: 72, fit: 'cover' }) || ''" alt="" class="w-full h-full object-cover" />
-                <Icon v-else name="lucide:car" class="w-4 h-4 t-text-muted" />
-              </div>
-              <div class="min-w-0">
-                <p class="text-sm font-medium t-text truncate">{{ vehicleName(item) }}</p>
-                <p class="text-xs t-text-muted truncate">
-                  <span v-if="item.license_plate">{{ item.license_plate }} · </span>
-                  <span v-if="vehicleSpotLabel(item)">{{ vehicleSpotLabel(item) }} · </span>
-                  {{ memberName(item.member_id) }}<template v-if="range(item.start_date, item.end_date)"> · {{ range(item.start_date, item.end_date) }}</template>
-                </p>
-              </div>
-            </div>
+          <template #trailing="{ item }">
+            <img v-if="item.image" :src="getUrl(item.image, { width: 72, height: 72, fit: 'cover' }) || ''" alt="" class="unit-record__thumb" />
+          </template>
+        </UnitsUnitRecordList>
+
+        <!-- Pets -->
+        <UnitsUnitRecordList
+          title="Pets" add-label="Pet"
+          :current="pets.current" :history="pets.history" :can-manage="canManage"
+          :title-of="(p) => p.name || 'Pet'" :meta-of="petMeta"
+          @add="openAdd('pet')" @edit="(i) => openEdit('pet', i)"
+        >
+          <template #trailing="{ item }">
+            <img v-if="item.image" :src="getUrl(item.image, { width: 72, height: 72, fit: 'cover' }) || ''" alt="" class="unit-record__thumb" />
           </template>
         </UnitsUnitRecordList>
 
         <!-- Leases -->
         <UnitsUnitRecordList
-          title="Leases" icon="file-text" add-label="Lease"
+          title="Leases" add-label="Lease"
           :current="leases.current" :history="leases.history" :can-manage="canManage"
-          @add="openAdd('lease')" @edit="(i) => openEdit('lease', i)" @end="(i) => onEnd('lease', i)"
+          :title-of="leaseTitle" :meta-of="leaseMeta"
+          @add="openAdd('lease')" @edit="(i) => openEdit('lease', i)"
         >
-          <template #item="{ item }">
-            <div class="flex items-center justify-between gap-2">
-              <div class="min-w-0">
-                <p class="text-sm font-medium t-text truncate">
-                  <template v-if="!item.tenant && item.invited_tenant">
-                    {{ memberName(item.invited_tenant) }} <span class="t-text-muted font-normal">(invited)</span>
-                  </template>
-                  <template v-else>{{ memberName(item.tenant) }}</template>
-                  <span v-if="item.owner" class="t-text-muted font-normal">· owner {{ memberName(item.owner) }}</span>
-                </p>
-                <p class="text-xs t-text-muted truncate">
-                  <span class="capitalize">{{ item.status }}</span><template v-if="range(item.start_date, item.end_date)"> · {{ range(item.start_date, item.end_date) }}</template>
-                  <span v-if="item.rent_amount"> · {{ money(item.rent_amount) }}/mo</span>
-                </p>
-              </div>
-              <a v-if="item.document" :href="getAuthUrl(item.document) || ''" target="_blank" class="text-xs text-blue-600 hover:underline shrink-0 inline-flex items-center gap-1">
-                <Icon name="lucide:paperclip" class="w-3.5 h-3.5" /> Doc
-              </a>
-            </div>
+          <template #trailing="{ item }">
+            <a v-if="item.document" :href="getAuthUrl(item.document) || ''" target="_blank" class="text-xs t-text-accent hover:underline shrink-0 inline-flex items-center gap-1" @click.stop>
+              <Icon name="lucide:paperclip" class="w-3.5 h-3.5" /> Doc
+            </a>
           </template>
         </UnitsUnitRecordList>
+
+        <!-- Spaces: for whoever runs spaces -->
+        <section v-if="unitSpaces" class="space-y-2" aria-label="Spaces" data-testid="unit-spaces">
+          <h2 class="type-meta px-4">Spaces</h2>
+          <AppGroupedList as="ul">
+            <li v-for="s in unitSpaces" :key="s.id">
+              <AppGroupedRow
+                :title="`${s.label} · ${s.type.label}`"
+                :meta="[s.starts_on ? `Since ${sinceDate(s.starts_on)}` : null, s.map?.title, `${s.vehicle_count ?? 0} ${s.vehicle_count === 1 ? 'vehicle' : 'vehicles'}`].filter(Boolean).join(' · ')"
+              >
+                <template #trailing>
+                  <AppButton size="sm" variant="ghost" @click="releaseSpace(s)">Release</AppButton>
+                </template>
+              </AppGroupedRow>
+            </li>
+            <li v-if="!unitSpaces.length">
+              <AppGroupedRow title="No space is assigned to this unit" />
+            </li>
+            <li v-if="records.unit.status === 'active'">
+              <AppGroupedRow title="Assign a space" icon="lucide:plus" accent button @click="assignSpaceOpen = true" />
+            </li>
+          </AppGroupedList>
+        </section>
+
+        <!-- Names on payments: admins and the board; absent for anyone else -->
+        <BankPaymentNames v-if="selectedOrgId" :org-id="selectedOrgId" :unit-id="unitId" />
       </template>
 
-      <!-- Add/Edit sheet -->
+      <!-- Add/Edit sheet: one per record; ending the record is here too -->
       <AppBottomSheet v-model:open="showModal" :title="modalTitle">
         <UnitsPetForm v-if="formKind === 'pet'" :members="members" :record="editing" @submit="onSubmit" @cancel="showModal = false" />
         <UnitsVehicleForm v-else-if="formKind === 'vehicle'" :members="members" :record="editing" :unit-id="unitId" @submit="onSubmit" @cancel="showModal = false" />
         <UnitsLeaseForm v-else :members="members" :record="editing" :upload="uploadLeaseDocument" @submit="onSubmit" @cancel="showModal = false" />
+        <div v-if="editing" class="pt-3 mt-3 border-t t-border">
+          <AppButton type="button" variant="ghost" class="text-destructive" data-testid="unit-record-end" @click="endEditing">
+            <Icon name="lucide:log-out" class="size-4 mr-1.5" />
+            {{ formKind === "lease" ? "Mark this lease ended" : `End this ${formKind}` }}
+          </AppButton>
+        </div>
       </AppBottomSheet>
+
+      <!-- The unit's own fields -->
+      <AppBottomSheet v-model:open="unitSheet" title="Edit unit" size="sm">
+        <form id="unit-record-form" class="grid gap-4 py-2" @submit.prevent="saveUnit">
+          <div class="grid gap-2">
+            <Label for="unit-record-number">Unit number</Label>
+            <AppInput id="unit-record-number" v-model="unitForm.unit_number" />
+          </div>
+          <div class="grid gap-2">
+            <Label for="unit-record-mailbox">Mailbox</Label>
+            <AppInput id="unit-record-mailbox" v-model="unitForm.mailbox" placeholder="e.g. 12" />
+          </div>
+          <div class="grid gap-2">
+            <Label for="unit-record-status">Status</Label>
+            <select id="unit-record-status" v-model="unitForm.status" class="w-full p-2 border rounded">
+              <option value="active">Active</option>
+              <option value="inactive">Inactive</option>
+            </select>
+          </div>
+        </form>
+        <template #footer>
+          <AppButton type="button" variant="outline" @click="unitSheet = false">Cancel</AppButton>
+          <AppButton type="submit" form="unit-record-form" :disabled="!unitForm.unit_number.trim() || savingUnit">Save</AppButton>
+        </template>
+      </AppBottomSheet>
+
       <SpacesSpaceAssignSheet
         v-if="records"
         v-model:open="assignSpaceOpen"
@@ -361,3 +537,16 @@ const sinceDate = (d: string | null) => fmtDate(d);
     </PageContainer>
   </div>
 </template>
+
+<style scoped>
+.unit-resident__contact {
+  padding: 0 calc(var(--card-inset, 0.75rem) + 0.375rem) 0.75rem;
+}
+.unit-record__thumb {
+  width: 2rem;
+  height: 2rem;
+  border-radius: 0.5rem;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+</style>

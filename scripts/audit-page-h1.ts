@@ -26,7 +26,7 @@ import { findPageH1s } from "./lib/audit-matchers";
  * 2026-12-11 (UX rollout W2.4) — **24**: the three support pages are on `AppPageHeader`.
  * 2026-12-11 (UX rollout W6.3) — **21**: Moderation is on `AppPageHeader` (−1).
  */
-const BASELINE = 21;
+const BASELINE = 20;
 
 runFileAudit({
   name: "page-h1",

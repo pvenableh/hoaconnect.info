@@ -11,6 +11,13 @@ import {
   type TileLink,
 } from "#core/shared/units/unit-tiles";
 import { formatInterest, parseDecimal, votingWeightInput, weightsStatus } from "#core/shared/decisions/weighting";
+import type { HeaderMoreItem, SplitItem } from "~/components/App/header-types";
+import { unitGroups, unitMatches, unitResidents } from "~/components/units/unit-phone";
+
+// Below 768 px the page is a lookup (docs/plan-ux-rollout.md W8.4): a sticky
+// search and the units grouped by number, each row opening the unit's page. The
+// desk keeps the tiles, the summary and the voting weight card as they were.
+const phone = useMediaQuery("(max-width: 767.98px)");
 
 const { confirm } = useConfirm();
 
@@ -157,7 +164,8 @@ const unitRoute = useRoute();
 const unitRouter = useRouter();
 const openBulkFromQuery = async () => {
   if (unitRoute.query.bulk !== "1") return;
-  showBulk.value = true;
+  // Bulk add is a computer's job (plan 2.8): on a phone the link only lands on the list.
+  if (!phone.value) showBulk.value = true;
   const { bulk: _consumed, ...rest } = unitRoute.query;
   await unitRouter.replace({ query: rest });
 };
@@ -185,6 +193,44 @@ const summary = computed(() => {
       : []),
   ];
 });
+// ---- The phone list: the same three reads, joined (no read of its own) ----
+const query = ref("");
+const phoneRows = computed(() => {
+  const residents = unitResidents(occupancy.value, new Date().toISOString().slice(0, 10));
+  const mailbox = new Map(((units.value || []) as any[]).map((u) => [u.id, u.mailbox ?? null]));
+  return tiles.value.map((t) => ({ ...t, mailbox: mailbox.get(t.id) as string | null, residents: residents.get(t.id) ?? [] }));
+});
+const phoneGroups = computed(() => unitGroups(phoneRows.value.filter((r) => unitMatches(query.value, r)), (r) => r.number));
+const phoneFacts = computed(() => {
+  const t = unitsSummary(tiles.value);
+  return [
+    { value: t.units, noun: t.units === 1 ? "unit" : "units" },
+    ...(t.vacant ? [{ value: t.vacant, noun: "vacant" }] : []),
+    ...(t.owing ? [{ value: t.owing, noun: "owing", tone: "bad" as const }] : []),
+  ];
+});
+/** Bulk add stays at the desk: on a phone, ⋯ copies the link to open on a computer. */
+const copyBulkLink = async () => {
+  const url = `${window.location.origin}${buildOrgPath("/admin/units")}?bulk=1`;
+  try {
+    await navigator.clipboard.writeText(url);
+    toast.success("Link copied. Open it on a computer to add many units.");
+  } catch {
+    toast.message("Add many units from a computer", { description: url });
+  }
+};
+const phonePrimary = computed<SplitItem | undefined>(() =>
+  phone.value ? { label: "Add unit", icon: "lucide:plus", onSelect: () => handleAdd(), testid: "units-add-phone" } : undefined,
+);
+const phoneMore = computed<HeaderMoreItem[] | undefined>(() =>
+  phone.value
+    ? [
+        ...(tiles.value.length ? [{ label: "Set voting weights", icon: "lucide:scale", onSelect: () => openWeights() }] : []),
+        { label: "Bulk add from a computer", icon: "lucide:link", onSelect: () => void copyBulkLink(), testid: "units-bulk-link" },
+      ]
+    : undefined,
+);
+
 // ---- Voting weight (docs/spec-decisions.md, "Voting weight") ----
 // A unit's share of the community's vote, as the declaration states it. One
 // unit, one vote unless EVERY active unit has one. Not an owner's
@@ -358,24 +404,52 @@ const handleDelete = async (id: string) => {
           <AppPageHeader
             :eyebrow="hubLabel"
             title="Units"
-            :description="`${units?.length ?? 0} unit${units?.length === 1 ? '' : 's'} in this community`"
+            :description="phone ? undefined : `${units?.length ?? 0} unit${units?.length === 1 ? '' : 's'} in this community`"
+            :facts="phone && tiles.length ? phoneFacts : undefined"
+            :primary="phonePrimary"
+            :more="phoneMore"
           >
+            <!-- Always given, the v-if inside: the outlet reads its slots once (read-once bug). -->
             <template #actions>
-              <AppButton variant="outline" data-testid="units-add-several" @click="showBulk = true">
-                <Icon name="lucide:rows-3" />
-                Add several
-              </AppButton>
-              <AppButton @click="handleAdd">
-                <Icon name="lucide:plus" />
-                Add Unit
-              </AppButton>
+              <template v-if="!phone">
+                <AppButton variant="outline" data-testid="units-add-several" @click="showBulk = true">
+                  <Icon name="lucide:rows-3" />
+                  Add several
+                </AppButton>
+                <AppButton @click="handleAdd">
+                  <Icon name="lucide:plus" />
+                  Add Unit
+                </AppButton>
+              </template>
             </template>
           </AppPageHeader>
 
-          <AppSummaryStrip v-if="tiles.length" :items="summary" />
+          <!-- Phone: look a unit up. No swipe on a unit (plan 2.3); the row opens its page. -->
+          <AppAzList
+            v-if="phone && tiles.length"
+            v-model:query="query"
+            :groups="phoneGroups"
+            :row-key="(r) => r.id"
+            search-label="Search units and residents"
+            empty-title="No unit matches"
+          >
+            <template #row="{ row }">
+              <AppGroupedRow
+                :title="row.number"
+                :meta="row.residents.length ? row.residents.join(', ') : 'Vacant'"
+                :to="buildOrgPath(`/admin/units/${row.id}`)"
+                :status="row.status"
+                :status-label="row.statusLabel"
+                :trailing="row.balance > 0 ? formatBalance(row.balance) : undefined"
+                data-testid="units-phone-row"
+              />
+            </template>
+          </AppAzList>
+
+          <AppSummaryStrip v-if="!phone && tiles.length" :items="summary" />
 
           <!-- Voting weight: the rule in words, and where to set it. -->
-          <section v-if="tiles.length" class="ios-card p-4 sm:p-5" aria-labelledby="units-voting-heading" data-testid="units-voting-weight">
+          <section v-if="!phone && tiles.length" class="ios-card p-4 sm:p-5" aria-labelledby="units-voting-heading" data-testid="units-voting-weight">
             <div class="flex flex-wrap items-start justify-between gap-3">
               <div class="min-w-0 flex-1">
                 <h2 id="units-voting-heading" class="type-card t-text">Voting weight</h2>
@@ -394,7 +468,7 @@ const handleDelete = async (id: string) => {
 
           <!-- Units: Record tiles. The whole tile opens the unit; Edit and Delete
                are in its menu (plan §3.5). -->
-          <div v-if="tiles.length" class="grid grid-cols-2 md:grid-cols-4 gap-4">
+          <div v-if="!phone && tiles.length" class="grid grid-cols-2 md:grid-cols-4 gap-4">
             <AppRecordTile
               v-for="tile in tiles"
               :key="tile.id"
@@ -426,7 +500,7 @@ const handleDelete = async (id: string) => {
             </AppRecordTile>
           </div>
 
-          <div v-else class="ios-card">
+          <div v-else-if="!tiles.length" class="ios-card">
             <AppEmptyState
               icon="lucide:door-closed"
               title="Add your community's units"
@@ -440,20 +514,25 @@ const handleDelete = async (id: string) => {
               size="sm"
             >
               <template #actions>
-                <AppButton @click="showBulk = true">
+                <AppButton v-if="!phone" @click="showBulk = true">
                   <Icon name="lucide:rows-3" />
                   Add several
                 </AppButton>
-                <AppButton variant="outline" @click="handleAdd">
+                <AppButton :variant="phone ? 'default' : 'outline'" @click="handleAdd">
                   <Icon name="lucide:plus" />
                   Add Unit
+                </AppButton>
+                <AppButton v-if="phone" variant="outline" data-testid="units-bulk-link-empty" @click="copyBulkLink">
+                  <Icon name="lucide:link" />
+                  Add many from a computer
                 </AppButton>
               </template>
             </AppEmptyState>
           </div>
 
+          <!-- An exception (plan 2.8): the desk only; a phone gets the link in ⋯. -->
           <UnitsBulkAddSheet
-            v-if="orgId"
+            v-if="orgId && !phone"
             v-model:open="showBulk"
             :organization-id="orgId"
             :existing="existingNumbers"

@@ -1,82 +1,73 @@
-<script setup lang="ts">
-// Presentational section for a category of unit records (occupants / pets /
-// vehicles / leases). Renders a Current group and a collapsible History group,
-// each item via the scoped #item slot. Emits add/edit/end for the parent to
-// persist (writes are admin-only — controls only show when canManage).
+<script setup lang="ts" generic="T extends { id: string; end_date?: string | null; start_date?: string | null }">
+// A category of unit records (pets, vehicles, leases) as grouped rows
+// (docs/plan-ux-rollout.md 2.9 "Records"): the current ones, an "Add …" row for
+// admins, then the past ones, latest three first with "Show all". A current row
+// opens its edit sheet (the parent's, through `edit`); every edit is a sheet,
+// and ending a record is in that sheet, so nothing hides behind a hover.
+import { latest } from "./unit-phone";
+
 const props = defineProps<{
   title: string;
-  icon: string;
-  current: any[];
-  history: any[];
+  current: T[];
+  history: T[];
   canManage?: boolean;
+  /** "Pet": the add row reads "Add a pet". */
   addLabel?: string;
-  /** Occupants use end-date for move-out; their "end" is handled elsewhere. */
-  hideEnd?: boolean;
+  titleOf: (item: T) => string;
+  metaOf?: (item: T) => string | undefined;
 }>();
-const emit = defineEmits<{
-  (e: "add"): void;
-  (e: "edit", item: any): void;
-  (e: "end", item: any): void;
-}>();
+const emit = defineEmits<{ add: []; edit: [item: T] }>();
+defineSlots<{ trailing?(p: { item: T }): any }>();
 
-const showHistory = ref(false);
+const showAll = ref(false);
+const past = computed(() => latest(props.history));
+const shownPast = computed(() => (showAll.value ? past.value.all : past.value.rows));
 </script>
 
 <template>
-  <section class="ios-card p-5">
-    <div class="flex items-center justify-between gap-2 mb-4">
-      <div class="flex items-center gap-2">
-        <Icon :name="`lucide:${icon}`" class="w-5 h-5 t-text-secondary" />
-        <h2 class="text-base font-semibold t-text">{{ title }}</h2>
-        <span class="text-xs t-text-muted">{{ current.length }} current</span>
-      </div>
-      <AppButton v-if="canManage" size="sm" variant="outline" class="rounded-md" @click="emit('add')">
-        <Icon name="lucide:plus" class="w-4 h-4 mr-1" /> {{ addLabel || "Add" }}
-      </AppButton>
-    </div>
-
-    <!-- Current -->
-    <div v-if="current.length" class="space-y-2">
-      <div
-        v-for="item in current"
-        :key="item.id"
-        class="ios-card group flex items-center gap-3 px-3 py-2.5 t-bg-subtle"
-      >
-        <div class="flex-1 min-w-0">
-          <slot name="item" :item="item" :is-history="false" />
-        </div>
-        <div v-if="canManage" class="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-          <button class="p-1.5 rounded-lg hover:t-bg t-text-muted hover:t-text" title="Edit" @click="emit('edit', item)">
-            <Icon name="lucide:pencil" class="w-4 h-4" />
-          </button>
-          <button v-if="!hideEnd" class="p-1.5 rounded-lg hover:t-bg t-text-muted hover:text-amber-600" title="End / move out" @click="emit('end', item)">
-            <Icon name="lucide:log-out" class="w-4 h-4" />
-          </button>
-        </div>
-      </div>
-    </div>
-    <p v-else class="text-sm t-text-muted py-2">None currently registered.</p>
-
-    <!-- History -->
-    <div v-if="history.length" class="mt-3 pt-3 border-t t-border">
-      <button
-        class="flex items-center gap-1.5 text-xs font-medium t-text-muted hover:t-text"
-        @click="showHistory = !showHistory"
-      >
-        <Icon :name="showHistory ? 'lucide:chevron-down' : 'lucide:chevron-right'" class="w-3.5 h-3.5" />
-        History ({{ history.length }})
-      </button>
-      <div v-if="showHistory" class="space-y-2 mt-2">
-        <div
-          v-for="item in history"
-          :key="item.id"
-          class="flex items-center gap-3 rounded-xl border t-border border-dashed px-3 py-2.5 opacity-75"
+  <section class="space-y-2" :aria-label="title" data-testid="unit-record-list">
+    <h2 class="type-meta px-4">{{ title }}</h2>
+    <AppGroupedList
+      as="ul"
+      :empty="!current.length && !canManage"
+      :empty-title="`No ${title.toLowerCase()} registered`"
+      :empty-icon="'lucide:inbox'"
+    >
+      <li v-for="item in current" :key="item.id">
+        <AppGroupedRow
+          :title="titleOf(item)"
+          :meta="metaOf?.(item)"
+          :button="canManage"
+          data-testid="unit-record-row"
+          @click="canManage && emit('edit', item)"
         >
-          <div class="flex-1 min-w-0">
-            <slot name="item" :item="item" :is-history="true" />
-          </div>
-        </div>
-      </div>
-    </div>
+          <template #trailing><slot name="trailing" :item="item" /></template>
+        </AppGroupedRow>
+      </li>
+      <li v-if="canManage">
+        <AppGroupedRow
+          :title="`Add ${addLabel ? `a ${addLabel.toLowerCase()}` : ''}`.trim()"
+          icon="lucide:plus"
+          accent
+          button
+          data-testid="unit-record-add"
+          @click="emit('add')"
+        />
+      </li>
+    </AppGroupedList>
+
+    <template v-if="history.length">
+      <h3 class="type-meta px-4 pt-2">Past {{ title.toLowerCase() }}</h3>
+      <AppGroupedList as="ul">
+        <li v-for="item in shownPast" :key="item.id">
+          <AppGroupedRow :title="titleOf(item)" :meta="metaOf?.(item)" data-testid="unit-record-past">
+            <template #trailing><slot name="trailing" :item="item" /></template>
+          </AppGroupedRow>
+        </li>
+      </AppGroupedList>
+      <AppButton v-if="past.more" variant="link" size="sm" class="px-4" @click="showAll = !showAll">
+        {{ showAll ? "Show fewer" : `Show all ${history.length}` }}
+      </AppButton>
+    </template>
   </section>
 </template>

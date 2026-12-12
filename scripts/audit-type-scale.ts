@@ -36,7 +36,7 @@ import { findRawTypeSizes } from "./lib/audit-matchers";
  * 2026-12-11 (UX rollout W6.2) — **235**: profile approval rows drop the `text-[11px]` kind tag.
  * 2026-12-11 (UX rollout W6.3) — **234**: moderation rows read `type-card` / `type-meta`.
  */
-const BASELINE = 234;
+const BASELINE = 233;
 
 runFileAudit({
   name: "type-scale",
