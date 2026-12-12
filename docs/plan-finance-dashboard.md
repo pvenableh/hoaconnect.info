@@ -215,7 +215,7 @@ One apply (`scripts/add-finance-dashboard.ts`, dry run by default):
 | Id | Model | Depends | Package | Done when | Status |
 |---|---|---|---|---|---|
 | FD.0 | Opus | — | Spec `docs/spec-finance-dashboard.md`, three pages at most, with a mockup at 375 and 1280, light and dark: where the page sits in the nav, the exact income and expense rules against `ledger.ts`, what a QuickBooks-led or Records-level community sees | Committed | ☑ `c1a7e55a`: `docs/spec-finance-dashboard.md` and mockup. Finances is a pill first in Money › Books plus a member row `/finances`; 4.3 changes no nav row (Overview tab → Collections, Income vs expenses moves to Reports), so FD.3's Reports link waits for 4.3. Six open calls (spec §5) put to Peter |
-| FD.1 | Sonnet | FD.0 | `categories.ts`, the schema script (dry run) with every record in this section, types, export map, the expense form's category picker | **Stop for Peter to apply**; then `pnpm snapshot:layout` | ☐ |
+| FD.1 | Sonnet | FD.0 | `categories.ts`, the schema script (dry run) with every record in this section, types, export map, the expense form's category picker | **Stop for Peter to apply**; then `pnpm snapshot:layout` | ☑ `d715cec1`. **Applied by Peter 2026-12-12**: 34 changes, rerun finds none; layout snapshot and types regenerated. Added beyond plan: `budgets.scope_key` (unique: one per org, year, fund). Reports tab shows raw keys for the six new categories until FD.3 |
 | FD.1a | Sonnet | FD.1 | Tagging (§4a): re-tag a paid expense; the vendor search over names and other names, add-in-place with near matches, Merge Vendors, Vendors to tidy; a vendor's default category; **Record as Expense** on a bank money-out row | A paid expense changes category with a ledger line and no new approval round; typing "FPL" selects Florida Power & Light; two vendors merged show as one bar with the summed total; the form cannot save a vendor that is not in the directory; a bank debit becomes a categorised expense in two taps and is not counted twice when a matching expense already exists | ☐ |
 | FD.2 | Opus | FD.1 | `finances.ts` and the route, shaped by viewer, including by vendor and the budget for the period | Tests: totals equal `summarize` and books-check income; a credit memo, a processing fee and a transfer are on neither side; the owner answer holds no member, unit or vendor id; a fiscal year starting in July; budget to date in March with an uneven line; no budget gives no marks | ☐ |
 | FD.2a | Sonnet | FD.1 | The budget (§5a): pure `core/shared/finance/budget.ts` (spread, to-date, start-from), routes, and one screen in Money › Budget for the Treasurer and admin | A 2027 budget started from 2026 actuals, edited, adopted with its PDF; an edit after adopting asks for a reason; an owner cannot read a draft | ☐ |
@@ -227,6 +227,8 @@ FD.0–FD.4 touch no money path and need nothing from Phase 4, so they run in th
 free writer slot. FD.5 waits for the worksheet.
 
 ## 7. Decided, open, and left out
+
+Decided (Peter, 2026-12-12, on the FD.0 spec §5 open calls: "I agree with recommendations"): income is cash the day it arrives (ledger reading: `payment`, `credit`, `refund`; not `credit_applied`); the Reports tab's money-out difference is left to payments-easy; no "Reserve contributions" income type; a QuickBooks-led community gets one line saying spending shown is what's recorded in HOA Connect; the owner's "Financials" becomes "Posted reports"; absorbed Stripe fees are left out.
 
 Decided (Peter, 2026-12-12: "I like this", then the additions):
 

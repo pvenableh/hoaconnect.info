@@ -1,6 +1,6 @@
 # Plan: AI access. Who gets the assistant, and a good answer for everyone who does not
 
-> Drafted 2026-12-12 on `main` at `d0935b9c`. Status: **built, P1 to P9 done on local `main` (2026-12-12), not pushed.** Open for Peter: the privacy-policy line (§2.17) and the `/ops/ai` walk as App Admin. See §7.
+> Drafted 2026-12-12 on `main` at `d0935b9c`. Status: **built, P1 to P9 done on local `main` (2026-12-12), not pushed.** Open for Peter: the privacy-policy line (§2.17). See §7.
 > Builds on `docs/plan-phase6-owner-ai.md` (Ask the HOA), `core/shared/features/feature-state.ts` (org switches and operator locks) and `core/shared/search` (Spotlight).
 > Run by a **conductor session** that hands each package to a nested session, one at a time, on local `main`, never pushing. It stops for the P1 schema apply and for any decision in §2 Peter changes.
 > Models: conductor, P7 and the P9 review on Opus 5.5; P1 to P6 and P8 on Sonnet 5.5. No Fable.
@@ -291,4 +291,5 @@ Run in order. Each ends with its own checks and a local commit on `main`. Checks
   - AI off: tenant records box and prompts, only `/api/ai/prompts` called; manager Spotlight search, no AI calls; admin project page shows "Worth a look" with Open and no Propose, and "Common questions about this project" answers from the page.
   - Director audience narrowed to admins: Bea's Board Room says "The Director isn't on for you", the server answers 403, capabilities say `director: false`.
   - Non-admin board member: admin project and request pages redirect, so the Director strip and its prompts never show for Bea; her prompts are in Spotlight.
+  - `/ops/ai` as App Admin was walked by P8 under Peter's sign-in (`501cbee1`, P8 hand-over): totals match the demo turns, the unanswered pet question lists, both turns open with full text, the community console's settings-changes list renders, the opt-out switch is on. Not yet seen live: Export CSV, and a settings-change row in the console list (the trail write is covered by `tests/server/ai-activity.test.ts`; P9's cap change wrote one row, not viewed in the console).
   - Operator data: as board member and community admin, `ai_activity`, `ai_activity_views`, `ai_settings_changes`, `ai_answer_cache` and `hoa_organizations.ai_access` all 403 through the app's Directus proxy, `/api/ops/ai-*` 403; the admin reads `ai_improve_opt_in` only.

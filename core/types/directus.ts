@@ -565,6 +565,48 @@ export interface BooksOpening {
 	date_created?: string | null;
 }
 
+export interface BudgetLine {
+	/** @primaryKey */
+	id: string;
+	/** @description The community. @required */
+	organization: HoaOrganization | string;
+	/** @description The budget. @required */
+	budget: Budget | string;
+	/** @description Money in or out. @required */
+	kind: 'income' | 'expense';
+	/** @description Money out: an expense category key. Money in: an income group key (core/shared/finance/categories.ts). @required */
+	category: string;
+	/** @description The year's amount. @required */
+	amount: number;
+	/** @description Twelve amounts from the fiscal year's first month. Empty: spread evenly. */
+	months?: Record<string, any> | null;
+}
+
+export interface Budget {
+	/** @primaryKey */
+	id: string;
+	/** @description The community. @required */
+	organization: HoaOrganization | string;
+	/** @description The year the fiscal year ends in. @required */
+	fiscal_year: number;
+	/** @description Empty: Operating. */
+	fund?: FinanceFund | string | null;
+	/** @description "<organization>:<fiscal_year>:<fund id, or operating>". Operating is stored with no fund. @required */
+	scope_key: string;
+	/** @description Draft until adopted. */
+	state?: 'draft' | 'adopted';
+	/** @description When the board adopted it. */
+	adopted_on?: string | null;
+	/** @description The budget PDF the board voted on. */
+	document?: HoaFinancialReport | string | null;
+	/** @description What the first figures were filled from. */
+	started_from?: 'actuals' | 'budget' | 'blank' | null;
+	user_created?: DirectusUser | string | null;
+	date_created?: string | null;
+	user_updated?: DirectusUser | string | null;
+	date_updated?: string | null;
+}
+
 export interface Coupon {
 	/** @primaryKey */
 	id: string;
@@ -2262,10 +2304,6 @@ export interface HoaOrganization {
 	fiscal_year_start_month?: number | null;
 	/** @description True while a QuickBooks link leads this community's money (mode quickbooks_leads, not frozen). Kept by the app; read by the payment_schedules update and delete permissions. */
 	quickbooks_leads?: boolean;
-	/** @description Owners can see Finances. Written only by the app's server routes. */
-	owners_see_finances?: boolean;
-	/** @description Owners can see vendors on Finances. Written only by the app's server routes. */
-	owners_see_vendors?: boolean;
 	/** @description Operator-set locks: { key: { reason, locked_at, by } }. Written only by /api/ops/communities/:id/feature-lock. */
 	feature_locks?: Record<string, any> | null;
 	/** @description Who pays the online processing fee. The community sets this. */
@@ -2294,6 +2332,10 @@ export interface HoaOrganization {
 	books_start_date?: string | null;
 	/** @description "Help improve the assistant". Off: AI turns are counted but no text is kept. Written only by the app's server routes. */
 	ai_improve_opt_in?: boolean;
+	/** @description Owners can see Finances. Written only by the app's server routes. */
+	owners_see_finances?: boolean;
+	/** @description Owners can see vendors on Finances. Written only by the app's server routes. */
+	owners_see_vendors?: boolean;
 	amenities?: HoaAmenity[] | string[];
 	/** @description QuickBooks links of this community. Used by the payment_schedules permission rule. */
 	quickbooks_links?: QuickbooksLink[] | string[];
@@ -3130,7 +3172,7 @@ export interface HoaVendor {
 	date_updated?: string | null;
 	/** @description When the current contract or insurance cover runs out (leave blank if none) */
 	contract_end?: string | null;
-	/** @description Usual expense category. `category` is the vendor's trade. */
+	/** @description Usual expense category */
 	default_category?: 'insurance' | 'landscaping' | 'utilities' | 'maintenance' | 'management' | 'professional' | 'admin' | 'taxes_licenses' | 'bank_fees' | 'reserve_projects' | 'amenities' | 'other' | null;
 }
 
@@ -3353,46 +3395,6 @@ export interface PaymentDeposit {
 	date_updated?: string | null;
 	/** @description The bank account this deposit was found on. */
 	bank_account?: BankAccount | string | null;
-}
-
-/** One budget per community, fiscal year and fund (server token only). */
-export interface Budget {
-	/** @primaryKey */
-	id: string;
-	/** @required */
-	organization: HoaOrganization | string;
-	/** @description The year the fiscal year ends in. @required */
-	fiscal_year: number;
-	/** @description Null reads as the operating fund. */
-	fund?: FinanceFund | string | null;
-	/** @description "<organization>:<fiscal_year>:<fund id, or operating>", unique. @required */
-	scope_key: string;
-	state?: 'draft' | 'adopted';
-	adopted_on?: string | null;
-	/** @description The budget PDF the board voted on. */
-	document?: HoaFinancialReport | string | null;
-	started_from?: 'actuals' | 'budget' | 'blank' | null;
-	user_created?: DirectusUser | string | null;
-	date_created?: string | null;
-	user_updated?: DirectusUser | string | null;
-	date_updated?: string | null;
-}
-
-export interface BudgetLine {
-	/** @primaryKey */
-	id: string;
-	/** @required */
-	organization: HoaOrganization | string;
-	/** @required */
-	budget: Budget | string;
-	/** @required */
-	kind: 'income' | 'expense';
-	/** @description An expense category key, or an income group key. @required */
-	category: string;
-	/** @description The year's amount, USD. @required */
-	amount: number;
-	/** @description Twelve amounts from the fiscal year's first month. Null spreads evenly. */
-	months?: number[] | null;
 }
 
 export interface PaymentExpense {
@@ -4421,14 +4423,14 @@ export interface Schema {
 	ai_wallets: AiWallet[];
 	autopay_authorizations: AutopayAuthorization[];
 	bank_accounts: BankAccount[];
-	budget_lines: BudgetLine[];
-	budgets: Budget[];
 	bank_transactions: BankTransaction[];
 	billing_account_members: BillingAccountMember[];
 	billing_accounts: BillingAccount[];
 	block_hero: BlockHero[];
 	block_settings: BlockSetting[];
 	books_openings: BooksOpening[];
+	budget_lines: BudgetLine[];
+	budgets: Budget[];
 	coupons: Coupon[];
 	coupons_subscription_plans: CouponsSubscriptionPlan[];
 	coupon_usage: CouponUsage[];
