@@ -75,6 +75,16 @@ describe("PaymentAutopayCard", () => {
     for (const words of ["Chase ••6789", "Monthly dues and their late fees", "$500.00", "Jan 1 · $403.00", "Dec 1 · $403.00 · Received"]) expect(text).toContain(words);
   });
 
+  it("the page's ⋯ Autopay brings the card into view and focuses it (spec §2.3)", async () => {
+    const w = await card(off);
+    const vm = w.vm as unknown as { shown: boolean; reveal: () => void };
+    expect(vm.shown).toBe(true);
+    const scroll = vi.fn();
+    (at(w, "autopay-card").element as HTMLElement).scrollIntoView = scroll;
+    vm.reveal();
+    expect(scroll).toHaveBeenCalledWith(expect.objectContaining({ block: "start" }));
+  });
+
   it("shows nothing to someone who cannot have it", async () => {
     expect((await card({ eligible: false, on: false })).find('[data-testid="autopay-card"]').exists()).toBe(false);
   });

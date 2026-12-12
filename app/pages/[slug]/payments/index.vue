@@ -114,7 +114,7 @@ const { data: methodsData, refresh: refreshMethods } = await useAsyncData(
 );
 const methods = computed(() => methodsData.value?.methods ?? []);
 const methodsOpen = ref(false);
-const autopay = ref<{ open: () => void; reload: () => Promise<void> } | null>(null);
+const autopay = ref<{ open: () => void; reload: () => Promise<void>; reveal: () => void; shown: boolean } | null>(null);
 // Turned on or off (here or in the pay sheet): the saved list marks its method.
 const autopayChanged = useState<number>("autopay-changed", () => 0);
 watch(autopayChanged, () => refreshMethods());
@@ -247,6 +247,10 @@ const headerPay = computed<SplitItem | undefined>(() => {
 const headerMore = computed<HeaderMoreItem[]>(() => [
   ...(requests.value.length && memberId.value
     ? [{ label: statementBusy.value ? "Making statement…" : "Download statement", icon: "lucide:file-down", testid: "payments-statement", onSelect: () => { if (!statementBusy.value) void saveStatement(); } }]
+    : []),
+  // Spec §2.3: to the autopay card, when the member can have autopay.
+  ...(autopay.value?.shown
+    ? [{ label: "Autopay", icon: "lucide:repeat", testid: "payments-autopay", onSelect: () => autopay.value?.reveal() }]
     : []),
   ...(isPhone.value && methods.value.length
     ? [{ label: "Saved payment methods", icon: "lucide:wallet-cards", testid: "payments-methods", onSelect: () => { methodsOpen.value = true; } }]

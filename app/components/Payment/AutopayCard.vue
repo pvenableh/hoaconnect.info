@@ -79,11 +79,21 @@ onBeforeUnmount(() => {
   void send();
 });
 
-defineExpose({ open: () => (sheetOpen.value = true), reload: load });
+// The page's ⋯ "Autopay" (spec §2.3): brought into view, its first control focused.
+const root = ref<HTMLElement | null>(null);
+function reveal() {
+  const el = root.value;
+  if (!el) return;
+  const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  el.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
+  el.querySelector<HTMLElement>("button, a[href]")?.focus({ preventScroll: true });
+}
+
+defineExpose({ open: () => (sheetOpen.value = true), reload: load, reveal, shown });
 </script>
 
 <template>
-  <section v-if="shown && view" class="space-y-3" data-testid="autopay-card">
+  <section v-if="shown && view" ref="root" class="scroll-mt-24 space-y-3" data-testid="autopay-card">
     <h2 class="type-section">Autopay</h2>
 
     <template v-if="!on">
