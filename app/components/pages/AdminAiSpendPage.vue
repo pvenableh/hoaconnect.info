@@ -100,7 +100,7 @@ const userColumns = [
 ];
 // The phone row (docs/plan-ux-rollout.md 2.9 "Tables"): the person and the cost,
 // then credits and calls on the meta line. The desk keeps every column.
-const userPhone = { primary: "person", trailing: "cost", meta: ["credits", "calls", "answered"] };
+const userPhone = { primary: "person", trailing: "cost", meta: ["credits", "calls"] };
 
 // A phone leads with what was spent and what is left; the stat cards fold.
 const phone = usePhoneLayout();
@@ -191,13 +191,15 @@ const phoneFacts = computed(() => {
             <template #cell-person="{ row }">
               <div class="t-text">{{ row.name }}</div>
               <div v-if="row.email" class="hidden sm:block type-micro t-text-muted normal-case tracking-normal">{{ row.email }}</div>
+              <!-- A phone row holds two facts on line two, so this one goes under the name. -->
+              <div v-if="row.answered" class="sm:hidden type-meta">{{ fmtCredits(row.answered) }} from your records</div>
             </template>
             <!-- The unit words show only on the phone row's meta line (below 640 px); the desk has headers. -->
             <template #cell-calls="{ value }">
               <span class="tabular-nums">{{ fmtCredits(value as number) }}<span class="sm:hidden"> calls</span></span>
             </template>
             <template #cell-answered="{ value }">
-              <span class="tabular-nums">{{ fmtCredits(value as number) }}<span class="sm:hidden"> from your records</span></span>
+              <span class="tabular-nums">{{ fmtCredits(value as number) }}</span>
             </template>
             <template #cell-credits="{ value }">
               <span class="t-text font-medium tabular-nums">{{ fmtCredits(value as number) }}<span class="sm:hidden"> credits</span></span>
