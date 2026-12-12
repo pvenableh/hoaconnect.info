@@ -31,10 +31,18 @@ describe("quick answers", () => {
       charges: [{ title: "December dues", status: "overdue", amount_remaining: "450.00", due_date: "2026-12-01" }],
       allocations: [{ member: "m1", payment_request: null, amount: "50.00" }],
     };
-    expect(answer("what do I owe?", facts)[0]?.text).toBe("You owe $400.00 now. Next: December dues $450.00, due 1 Dec 2026.");
+    expect(answer("what do I owe?", facts)[0]?.text).toBe("You owe $400.00 now. Oldest: December dues $450.00, past due since 1 Dec 2026.");
     const ahead = { ...facts, charges: [...facts.charges!, { title: "January dues", status: "active", amount_remaining: "450.00", due_date: "2027-01-01" }] };
-    expect(answer("what do I owe?", ahead)[0]?.text).toBe("You owe $400.00 now. $450.00 more is billed and due later. Next: December dues $450.00, due 1 Dec 2026.");
+    expect(answer("what do I owe?", ahead)[0]?.text).toBe("You owe $400.00 now. $450.00 more is billed and due later. Oldest: December dues $450.00, past due since 1 Dec 2026.");
     expect(answer("what do I owe?", { org: {}, charges: [], allocations: [] })[0]?.text).toBe("Nothing is owed on your account.");
+  });
+
+  it("names a date still ahead as due, and a gone one as past due", () => {
+    const later = { org: {}, charges: [{ title: "January dues", status: "active", amount_remaining: "450.00", due_date: "2027-01-01" }], allocations: [] };
+    expect(answer("what do I owe?", later)[0]?.text).toBe("Nothing is due now. $450.00 more is billed and due later. Next: January dues $450.00, due 1 Jan 2027.");
+    expect(answer("when are my dues due?", later)[0]?.text).toBe("January dues $450.00, due 1 Jan 2027.");
+    const gone = { org: {}, charges: [{ title: "November dues", status: "overdue", amount_remaining: "250.00", due_date: "2026-11-01" }], allocations: [] };
+    expect(answer("when are my dues due?", gone)[0]?.text).toBe("November dues $250.00, past due since 1 Nov 2026.");
   });
 
   it("says nothing when the read did not come back", () => {

@@ -136,8 +136,13 @@ function standing({ facts, now }: AnswerContext) {
   return { open, credit, owedNow: Math.max(0, cents(dueNow - credit)), later: cents(upcoming - Math.max(0, credit - dueNow)) };
 }
 
-const chargeLine = (c: Row) =>
-  `${c.title || "Charge"} ${money(Number(c.amount_remaining ?? 0))}${c.due_date ? `, due ${askDate(c.due_date)}` : ""}`;
+/** A charge's due date has gone by (dates are YYYY-MM-DD, compared as the day in UTC). */
+const pastDue = (c: Row, now: Date) => !!c.due_date && String(c.due_date).slice(0, 10) < now.toISOString().slice(0, 10);
+
+const chargeLine = (c: Row, now: Date) =>
+  `${c.title || "Charge"} ${money(Number(c.amount_remaining ?? 0))}${
+    c.due_date ? (pastDue(c, now) ? `, past due since ${askDate(c.due_date)}` : `, due ${askDate(c.due_date)}`) : ""
+  }`;
 
 const OFFICES: Array<{ title: string; label: string; re: RegExp }> = [
   { title: "vice_president", label: "Vice President", re: /vice[\s-]?president|\bvp\b/i },
@@ -205,7 +210,7 @@ export const INTENTS: QuickIntent[] = [
     reads: ["charges", "allocations"],
     answer: (ctx) => {
       const { open, credit, owedNow, later } = standing(ctx);
-      const next = open[0] ? ` Next: ${chargeLine(open[0])}.` : "";
+      const next = open[0] ? ` ${pastDue(open[0], ctx.now) ? "Oldest" : "Next"}: ${chargeLine(open[0], ctx.now)}.` : "";
       const ahead = later > 0 ? ` ${money(later)} more is billed and due later.` : "";
       const text = owedNow > 0
         ? `You owe ${money(owedNow)} now.${ahead}${next}`
@@ -232,7 +237,7 @@ export const INTENTS: QuickIntent[] = [
       const { open } = standing(ctx);
       return {
         title: "Your next payment",
-        text: open[0] ? `${chargeLine(open[0])}.` : "There is no open charge on your account.",
+        text: open[0] ? `${chargeLine(open[0], ctx.now)}.` : "There is no open charge on your account.",
         to: "/payments",
         ...(open[0]?.due_date ? { date: open[0].due_date } : {}),
       };
