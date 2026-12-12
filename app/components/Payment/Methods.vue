@@ -464,7 +464,7 @@ watch(foot, (f) => emit("foot", f), { immediate: true });
         Check your bank in 1–2 business days for a small deposit from Stripe. We'll email you a link to finish.
       </p>
       <p class="text-sm t-text-secondary">Your bills stay unpaid until the account is verified.</p>
-      <AppButton v-if="verifyUrl" as="a" :href="verifyUrl" target="_blank" rel="noopener" class="w-full" data-testid="pay-verify-link">Open Verification Page</AppButton>
+      <AppButton v-if="verifyUrl" type="button" as="a" :href="verifyUrl" target="_blank" rel="noopener" class="w-full" data-testid="pay-verify-link">Open Verification Page</AppButton>
       <AppButton type="button" variant="outline" class="w-full" @click="emit('done')">Done</AppButton>
     </div>
 
