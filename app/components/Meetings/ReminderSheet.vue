@@ -1,132 +1,87 @@
 <!--
   MeetingsReminderSheet — remind a meeting's audience (docs/plan-ux-rollout.md
-  W11.1). A medium sheet: who it reaches (the audience and the count), the
-  subject and the message as they will read, and Send, which asks a confirm
-  that names the recipient count before anything goes out. Never on a swipe.
+  W11.1). A medium sheet: who it reaches (the audience and the count), what
+  they get, and Send, which asks a confirm that names the recipient count
+  before anything goes out. Never on a swipe.
 
-  It sends a plain, essential-class reminder through the composer's routes
-  (`/api/email/save`, `/api/email/send` via useEmailSystem), as the phone
-  notice and the payment reminder do: no new sending path. Who it reaches comes
-  from `/api/org/communications/recipients`, read once when the sheet first
-  opens; both routes need the Communications area, so someone who works only
-  Meetings is told so and cannot send.
+  It sends through POST /api/org/meetings/:id/remind: the server decides who
+  it reaches (the meeting's audience, minus anyone reminded of it today) and
+  sends the automatic meeting reminder (bell, push and its email). The sheet
+  asks it first with `dryRun` (nothing sent) so the count is the server's.
+  The route needs the Meetings area, as the page does.
 -->
 <script setup lang="ts">
 import { toast } from "vue-sonner";
-import { standingFor } from "#core/shared/members/residency";
-import {
-  AUDIENCE_WORDS,
-  boardIdsOn,
-  memberWords,
-  reminderConfirm,
-  reminderDraft,
-  reminderRecipients,
-  type MeetingLike,
-  type TermLike,
-} from "#core/shared/meetings/reminder";
+import { AUDIENCE_WORDS, memberWords, meetingWhen, reminderConfirm, type MeetingLike } from "#core/shared/meetings/reminder";
 
 const props = defineProps<{
   orgId: string | null;
   meeting: MeetingLike | null;
-  terms: readonly TermLike[];
-  agenda?: readonly string[];
-  communityName?: string | null;
-  /** The resident Meetings link put in the message. */
-  link?: string | null;
 }>();
 const open = defineModel<boolean>("open", { default: false });
 const emit = defineEmits<{ sent: [count: number] }>();
 
-const emailSystem = useEmailSystem();
 const { confirm } = useConfirm();
 
-interface Recipient {
-  id: string;
-  email?: string | null;
-  [k: string]: unknown;
+interface RemindResult {
+  sent: number;
+  skipped: number;
+  audience: string;
 }
-const people = ref<Recipient[] | null>(null);
+const preview = ref<RemindResult | null>(null);
 const loading = ref(false);
 const blocked = ref(false);
+const busy = ref(false);
+const problem = ref<string | null>(null);
 
-async function loadPeople() {
-  if (people.value || loading.value || !props.orgId) return;
+const ask = (dryRun: boolean) =>
+  $fetch<RemindResult>(`/api/org/meetings/${encodeURIComponent(props.meeting!.id)}/remind`, {
+    method: "POST",
+    body: { orgId: props.orgId, dryRun },
+  });
+
+async function loadPreview() {
+  if (!props.orgId || !props.meeting) return;
   loading.value = true;
   try {
-    const res = await $fetch<{ members: Recipient[] }>("/api/org/communications/recipients", { query: { orgId: props.orgId } });
-    people.value = res.members ?? [];
+    preview.value = await ask(true);
   } catch (e: any) {
+    preview.value = null;
     if (e?.statusCode === 403 || e?.response?.status === 403) blocked.value = true;
-    else problem.value = "Couldn't load who this reaches";
-    people.value = null;
+    else problem.value = e?.data?.message || "Couldn't count who this reaches";
   } finally {
     loading.value = false;
   }
 }
 
-const recipientIds = computed(() => {
-  if (!people.value || !props.meeting) return [];
-  const on = props.meeting.meeting_date ? new Date(props.meeting.meeting_date) : new Date();
-  const members = people.value.map((m) => ({ id: m.id, email: m.email, standing: standingFor(m as any) }));
-  return reminderRecipients(members, props.meeting.target_audience, boardIdsOn(props.terms, on));
-});
-const count = computed(() => recipientIds.value.length);
+const count = computed(() => preview.value?.sent ?? 0);
+const already = computed(() => preview.value?.skipped ?? 0);
 const audienceWords = computed(() => AUDIENCE_WORDS[props.meeting?.target_audience ?? "all"] ?? "Everyone");
-
-const subject = ref("");
-const message = ref("");
-const busy = ref(false);
-const problem = ref<string | null>(null);
 
 watch(
   open,
   (isOpen) => {
     if (!isOpen || !props.meeting) return;
-    const draft = reminderDraft(props.meeting, { community: props.communityName, agenda: props.agenda, link: props.link });
-    subject.value = draft.subject;
-    message.value = draft.message;
+    preview.value = null;
+    blocked.value = false;
     problem.value = null;
-    void loadPeople();
+    void loadPreview();
   },
   { immediate: true },
 );
 
-const escape = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-const html = () =>
-  message.value
-    .split(/\n{2,}/)
-    .map((p) => p.trim())
-    .filter(Boolean)
-    .map((p) => `<p>${escape(p).replace(/\n/g, "<br>")}</p>`)
-    .join("");
-
 async function send() {
-  if (busy.value || !props.orgId || !props.meeting) return;
-  if (blocked.value) return;
-  if (!subject.value.trim()) return void (problem.value = "Add a subject");
-  if (!message.value.trim()) return void (problem.value = "Write the reminder");
-  if (!count.value) return void (problem.value = "No one in this meeting's audience has an email");
+  if (busy.value || loading.value || blocked.value || !props.orgId || !props.meeting) return;
+  if (!count.value) return void (problem.value = already.value ? "Everyone in this audience was reminded today" : "No one in this meeting's audience can be reached");
   problem.value = null;
   const n = count.value;
   if (!(await confirm(reminderConfirm(n, props.meeting.title ?? "")))) return;
   busy.value = true;
-  const fields = {
-    organizationId: props.orgId,
-    subject: subject.value.trim(),
-    content: html(),
-    emailType: "reminder" as const,
-    emailClass: "essential" as const,
-    contentMode: "visual" as const,
-    includeBoardFooter: true,
-    recipientFilter: "custom" as const,
-    recipientIds: recipientIds.value,
-  };
   try {
-    const saved = await emailSystem.saveDraft({ ...fields, status: "draft" });
-    await emailSystem.sendEmail({ ...fields, visibility: "private", emailId: saved.email.id });
-    toast.success(`Reminder sent to ${memberWords(n)}`);
+    const res = await ask(false);
+    toast.success(`Reminder sent to ${memberWords(res.sent)}`);
     open.value = false;
-    emit("sent", n);
+    emit("sent", res.sent);
   } catch (error: any) {
     toast.error(error?.data?.message || error?.message || "The reminder didn't send");
   } finally {
@@ -140,26 +95,24 @@ async function send() {
     <form class="space-y-4" novalidate data-testid="meeting-reminder-sheet" @submit.prevent="send">
       <AppGroupedList as="dl" aria-label="Who it reaches">
         <AppGroupedField label="Meeting" :value="meeting?.title || 'Meeting'" />
+        <AppGroupedField label="When" :value="meetingWhen(meeting?.meeting_date)" />
         <AppGroupedField
           label="To"
-          :value="loading ? 'Counting…' : blocked ? audienceWords : `${audienceWords} · ${memberWords(count)}`"
+          :value="loading ? 'Counting…' : blocked || !preview ? audienceWords : `${audienceWords} · ${memberWords(count)}`"
           data-testid="meeting-reminder-to"
         />
       </AppGroupedList>
       <p v-if="blocked" role="alert" class="type-meta t-text-muted" data-testid="meeting-reminder-blocked">
-        Sending email needs the Communications area. Ask an admin to send this reminder.
+        Sending a reminder needs the Meetings area. Ask an admin to send it.
       </p>
-
       <template v-else>
-        <div class="space-y-1.5">
-          <Label for="meeting-reminder-subject">Subject</Label>
-          <AppInput id="meeting-reminder-subject" v-model="subject" maxlength="150" data-testid="meeting-reminder-subject" />
-        </div>
-        <div class="space-y-1.5">
-          <Label for="meeting-reminder-message">Message</Label>
-          <AppTextarea id="meeting-reminder-message" v-model="message" rows="7" data-testid="meeting-reminder-message" />
-          <p class="type-meta t-text-muted">Each member with an email in this meeting's audience gets this.</p>
-        </div>
+        <p v-if="already" class="type-meta t-text-muted" data-testid="meeting-reminder-already">
+          {{ memberWords(already) }} already reminded today won't get it again.
+        </p>
+        <p class="type-meta t-text-muted">
+          Each person in this meeting's audience gets the meeting reminder in the app and by email: when, where, the
+          meeting's documents by name, and a link to the meeting.
+        </p>
       </template>
 
       <p v-if="problem" role="alert" class="text-sm text-destructive" data-testid="meeting-reminder-problem">{{ problem }}</p>

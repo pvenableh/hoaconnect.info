@@ -23,12 +23,10 @@ const props = defineProps<{
   orgId: string | null;
   /** GET /api/org/money/summary, or null while it loads. */
   summary: any | null;
-  /** May send a reminder (an admin). */
+  /** May send a reminder (whoever sees admin Payments: money:read, as the remind route checks). */
   canRemind: boolean;
   /** May record a payment (an admin, a board seat, a manager with billing). */
   canRecord: boolean;
-  communityName?: string | null;
-  payLink?: string | null;
 }>();
 const emit = defineEmits<{ recorded: [] }>();
 
@@ -233,8 +231,6 @@ function onRowTap(h: Household) {
       v-model:open="remindOpen"
       :org-id="orgId"
       :households="remindFor"
-      :community-name="communityName"
-      :pay-link="payLink"
       @sent="onSent"
     />
     <ReceivablesRecordPaymentSheet

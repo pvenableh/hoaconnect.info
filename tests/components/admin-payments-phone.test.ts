@@ -2,8 +2,10 @@
  * Admin Payments on a phone (docs/plan-ux-rollout.md W10.1): the phone leads
  * with who has paid (a facts sentence, then the unpaid households, the longest
  * late first). A household opens a sheet with Record a payment and Remind;
- * Select → Remind Selected opens the Remind sheet, whose Send confirms with the
- * household count and writes nothing on Cancel. No money verb is on a swipe.
+ * Select → Remind Selected opens the Remind sheet, which asks the remind route
+ * for a dry run (who it reaches, who is left out and why); its Send confirms
+ * with the household count and sends nothing on Cancel. No money verb is on a
+ * swipe. No email is sent: the route is a fake.
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
@@ -14,13 +16,24 @@ import { resolve } from "node:path";
 vi.mock("vue-sonner", () => ({ toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() } }));
 
 const confirmMock = vi.fn(async (_o: { title: string }) => true);
-const saveDraft = vi.fn(async (_d: any) => ({ success: true, email: { id: "e1", status: "draft", subject: "s" } }));
-const sendEmail = vi.fn(async (_d: any) => ({ success: true, emailId: "e1", stats: { total: 2, delivered: 2, failed: 0 } }));
+// The remind route: a charge whose household names no member reaches no one.
+const MEMBER_OF: Record<string, string | null> = { c1: "m1", c2: "m2", c3: null, c4: "m4" };
+const fetchMock = vi.fn(async (url: string, o: { body: { chargeIds: string[]; dryRun?: boolean } }) => {
+  if (url !== "/api/org/payments/remind") throw new Error(`unexpected ${url}`);
+  const households = o.body.chargeIds.map((id) =>
+    MEMBER_OF[id]
+      ? { memberId: MEMBER_OF[id], chargeIds: [id], outcome: "sent", recipients: 1 }
+      : { memberId: null, chargeIds: [id], outcome: "skipped", reason: "no_account", reasonText: "No one in the household has an app account", recipients: 0 },
+  );
+  const sent = households.filter((x) => x.outcome === "sent").length;
+  return { success: true, dryRun: !!o.body.dryRun, sent, skipped: households.length - sent, failed: 0, households };
+});
+const sends = () => fetchMock.mock.calls.filter((c) => !c[1].body.dryRun);
 vi.stubGlobal("resolveComponent", resolveComponent);
 vi.stubGlobal("onMounted", onMounted);
 vi.stubGlobal("onBeforeUnmount", onBeforeUnmount);
 vi.stubGlobal("useConfirm", () => ({ confirm: confirmMock }));
-vi.stubGlobal("useEmailSystem", () => ({ saveDraft, sendEmail }));
+vi.stubGlobal("$fetch", fetchMock);
 vi.stubGlobal("useOrgNavigation", () => ({ buildOrgPath: (p: string) => `/demo${p}` }));
 
 const { default: WhoPaid } = await import("../../app/components/Payment/WhoPaid.vue");
@@ -87,7 +100,7 @@ const components = {
 
 function mountList(props: Record<string, unknown> = {}) {
   return mount(WhoPaid, {
-    props: { orgId: "org1", summary, canRemind: true, canRecord: true, communityName: "Harborview", payLink: "https://x.test/demo/payments", ...props },
+    props: { orgId: "org1", summary, canRemind: true, canRecord: true, ...props },
     attachTo: document.body,
     global: { components, stubs: { NuxtLink: pass("a") } },
   });
@@ -95,8 +108,7 @@ function mountList(props: Record<string, unknown> = {}) {
 
 beforeEach(() => {
   confirmMock.mockReset().mockResolvedValue(true);
-  saveDraft.mockClear();
-  sendEmail.mockClear();
+  fetchMock.mockClear();
 });
 
 describe("who has paid, on a phone", () => {
@@ -149,11 +161,12 @@ describe("who has paid, on a phone", () => {
     await flushPromises();
     expect(confirmMock).toHaveBeenCalledTimes(1);
     expect(confirmMock.mock.calls[0]![0].title).toBe("Remind 2 households?");
-    expect(saveDraft).not.toHaveBeenCalled();
-    expect(sendEmail).not.toHaveBeenCalled();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls[0]![1].body.dryRun).toBe(true);
+    expect(sends()).toEqual([]);
   });
 
-  it("on yes, sends one email to the chosen members", async () => {
+  it("on yes, asks the remind route to send for the chosen households' charges", async () => {
     const w = mountList();
     await w.find("[data-testid=who-paid-select]").trigger("click");
     const rows = w.findAll("[data-testid=who-paid-row]");
@@ -163,21 +176,20 @@ describe("who has paid, on a phone", () => {
     await flushPromises();
     await w.find("[data-testid=remind-sheet]").trigger("submit");
     await flushPromises();
-    expect(saveDraft).toHaveBeenCalledTimes(1);
-    expect(sendEmail).toHaveBeenCalledTimes(1);
-    const sent = sendEmail.mock.calls[0]![0];
-    expect(sent.recipientFilter).toBe("custom");
-    expect(sent.recipientIds.sort()).toEqual(["m2", "m4"]);
-    expect(sent.content).toContain("https://x.test/demo/payments");
+    expect(sends()).toHaveLength(1);
+    const sent = sends()[0]![1].body as any;
+    expect(sent.orgId).toBe("org1");
+    expect(sent.chargeIds.sort()).toEqual(["c2", "c4"]);
+    expect(sent.dryRun).toBe(false);
   });
 
-  it("names a household it cannot reach and counts only those it can", async () => {
+  it("names a household the server leaves out, with why, and counts only those it reaches", async () => {
     const w = mountList();
     await w.find("[data-testid=who-paid-select]").trigger("click");
     for (const r of w.findAll("[data-testid=who-paid-row]")) await r.trigger("click");
     await w.find("[data-testid=remind-selected]").trigger("click");
     await flushPromises();
-    expect(w.find("[data-testid=remind-unreachable]").text()).toContain("Cy Nomember");
+    expect(w.find("[data-testid=remind-unreachable]").text()).toContain("Cy Nomember: No one in the household has an app account");
     await w.find("[data-testid=remind-sheet]").trigger("submit");
     await flushPromises();
     expect(confirmMock.mock.calls[0]![0].title).toBe("Remind 2 households?");

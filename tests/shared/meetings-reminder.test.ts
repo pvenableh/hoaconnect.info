@@ -1,16 +1,9 @@
 /**
  * The meetings page's next meeting and its reminder (docs/plan-ux-rollout.md
- * W11.1): which meeting leads, who a reminder reaches, the confirm's words.
+ * W11.1): which meeting leads and the confirm's words.
  */
 import { describe, it, expect } from "vitest";
-import {
-  boardIdsOn,
-  canRemind,
-  nextMeeting,
-  reminderConfirm,
-  reminderDraft,
-  reminderRecipients,
-} from "../../core/shared/meetings/reminder";
+import { canRemind, nextMeeting, reminderConfirm } from "../../core/shared/meetings/reminder";
 
 const NOW = new Date("2026-12-12T15:00:00");
 
@@ -47,40 +40,6 @@ describe("canRemind", () => {
   });
 });
 
-describe("reminderRecipients", () => {
-  const members = [
-    { id: "o1", email: "o1@x.test", standing: "owner" as const },
-    { id: "o2", email: null, standing: "owner" as const },
-    { id: "t1", email: "t1@x.test", standing: "tenant" as const },
-    { id: "n1", email: "n1@x.test", standing: null },
-  ];
-  const terms = [
-    { hoa_member: { id: "n1" }, term_start: "2026-01-01", term_end: "2027-01-01" },
-    { hoa_member: { id: "t1" }, term_start: "2020-01-01", term_end: "2021-01-01" },
-  ];
-  const board = boardIdsOn(terms, new Date("2026-12-20"));
-
-  it("only reaches members with an email", () => {
-    expect(reminderRecipients(members, "all", board)).toEqual(["o1", "t1", "n1"]);
-    expect(reminderRecipients(members, null, board)).toEqual(["o1", "t1", "n1"]);
-  });
-
-  it("follows the meeting's audience", () => {
-    expect(reminderRecipients(members, "owners", board)).toEqual(["o1"]);
-    expect(reminderRecipients(members, "tenants", board)).toEqual(["t1"]);
-    expect(reminderRecipients(members, "board_members", board)).toEqual(["n1"]);
-  });
-
-  it("counts a board seat on the meeting's day, not one that ended", () => {
-    expect([...board]).toEqual(["n1"]);
-    expect([...boardIdsOn(terms, new Date("2020-06-01"))]).toEqual(["t1"]);
-  });
-
-  it("reaches no one for an unknown audience", () => {
-    expect(reminderRecipients(members, "guests", board)).toEqual([]);
-  });
-});
-
 describe("the reminder's words", () => {
   it("the confirm names the count", () => {
     expect(reminderConfirm(1, "Board meeting").title).toBe("Remind 1 member?");
@@ -88,17 +47,5 @@ describe("the reminder's words", () => {
     expect(c.title).toBe("Remind 12 members?");
     expect(c.body).toContain("“Annual meeting”");
     expect(c.confirmLabel).toBe("Send");
-  });
-
-  it("the draft names the meeting, when, where and the agenda", () => {
-    const d = reminderDraft(
-      { id: "a", title: "Board meeting", meeting_date: "2026-12-20T18:00:00", location: "Clubhouse" },
-      { community: "Harborview Lofts", agenda: ["Budget", "Roof"], link: "https://x.test/demo/meetings" },
-    );
-    expect(d.subject).toMatch(/^Reminder: Board meeting, Sunday, December 20/);
-    expect(d.message).toContain("A reminder from Harborview Lofts: Board meeting is Sunday, December 20");
-    expect(d.message).toContain(", at Clubhouse.");
-    expect(d.message).toContain("On the agenda:\n• Budget\n• Roof");
-    expect(d.message).toContain("https://x.test/demo/meetings");
   });
 });

@@ -22,8 +22,8 @@ const { isAdminOfCurrentDomain, canWorkArea } = useCurrentDomainAccess();
 // are grouped rows that open the edit sheet. The minutes are written at a
 // computer (2.8): the phone's sheet shows them read-only.
 const phone = usePhoneLayout();
-// A reminder is an email: it needs the Communications area as well.
-const mayRemind = computed(() => canWorkArea("communications"));
+// Send Reminder: whoever works Meetings (POST /api/org/meetings/:id/remind checks the same).
+const mayRemind = computed(() => canWorkArea("meetings"));
 // Who a new board meeting starts open to (Setup › Features, Meetings).
 const { modules: orgModules } = useModules();
 
@@ -133,10 +133,6 @@ const rowStatus = (m: any): { status: "ok" | "warn" | "bad" | "neutral"; label: 
 
 // ---- Send a reminder (the next meeting) ----
 const remindOpen = ref(false);
-const nextAgenda = computed(() => agendaItems(next.value?.agenda ?? "").map((a) => a.text));
-const residentMeetingsLink = computed(() =>
-  import.meta.client ? `${window.location.origin}${buildOrgPath("/meetings")}` : null,
-);
 
 // ---- Helpers ----
 const memberName = (m: any) => {
@@ -1044,10 +1040,6 @@ const agendaList = computed<AgendaItem[]>({
       v-model:open="remindOpen"
       :org-id="orgId"
       :meeting="next"
-      :terms="boardTerms"
-      :agenda="nextAgenda"
-      :community-name="organization?.name"
-      :link="residentMeetingsLink"
     />
   </div>
 </template>

@@ -275,7 +275,6 @@ const chargePhone = { primary: "member", trailing: "amount", status: "status", m
 const phoneLayout = usePhoneLayout();
 const canRecord = computed(() => canWrite.value || !!unref(canEnter));
 const onRecorded = () => Promise.all([charges.refresh(), refreshSummary()]);
-const payLink = computed(() => (import.meta.client ? `${window.location.origin}${buildOrgPath("/payments")}` : null));
 
 // A schedule bills one member, or homes by its audience: the demo's dues read
 // "—" in the Member column when they bill every home.
@@ -334,10 +333,8 @@ const TYPE_FILTERS = [
         v-if="phoneLayout"
         :org-id="selectedOrgId"
         :summary="summary"
-        :can-remind="canWrite"
+        :can-remind="true"
         :can-record="canRecord"
-        :community-name="orgBalance?.name"
-        :pay-link="payLink"
         @recorded="onRecorded"
       />
 
