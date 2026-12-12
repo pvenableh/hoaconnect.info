@@ -8,10 +8,16 @@
  * under a closed fund. Operating cannot be closed (409). Closing is refused
  * while open charges remain on the fund (409) and writes `fund_closed` with
  * what the fund held. A new name must be unique among active funds (409).
+ *
+ * A fund's opening (`opening_balance`, `opening_balance_date`) is refused once
+ * the community's books are open (409: change it through an opening
+ * adjustment, docs/spec-payments-desk.md §21.3) and while QuickBooks leads
+ * (D-79). Other fields are unchanged.
  */
 import { updateItem } from "@directus/sdk";
 import { fundBalances, operatingFundOf, type FundRow } from "#core/shared/funds/balances";
 import { buildFundClosedEntry } from "#core/shared/ledger/entries";
+import { requireNoAccountingLead } from "#core/server/utils/quickbooks";
 
 const OPEN_CHARGE = ["draft", "active", "partially_paid", "overdue"];
 const conflict = (message: string) => createError({ statusCode: 409, message });
@@ -28,6 +34,7 @@ export default defineEventHandler(async (event) => {
     extra: {
       members: orgMembersSpec(orgId),
       ...orgGateSpecs(orgId),
+      books: { collection: "hoa_organizations", fields: ["id", "books_start_date"], filter: { id: { _eq: orgId } }, limit: 1 },
       ...(closing
         ? { open: { collection: "payment_requests", fields: ["id"], filter: { organization: { _eq: orgId }, fund: { _eq: id }, status: { _in: OPEN_CHARGE } }, limit: 1 } }
         : {}),
@@ -46,6 +53,12 @@ export default defineEventHandler(async (event) => {
   if (closing && read.open?.length) throw conflict("This fund still has open charges. Collect, waive or withdraw them first.");
   if (patch.name !== undefined && fundNameTaken(funds, patch.name, id)) throw conflict("Another active fund has that name.");
   if (patch.project) await assertProjectInOrg(orgId, patch.project);
+  if (patch.opening_balance !== undefined || patch.opening_balance_date !== undefined) {
+    if ((read as any).books?.[0]?.books_start_date) {
+      throw createError({ statusCode: 409, message: "Change an opening through an opening adjustment.", data: { reason: "books_open" } });
+    }
+    await requireNoAccountingLead(orgId);
+  }
 
   const now = new Date().toISOString();
   const { status: _status, ...fields } = patch;

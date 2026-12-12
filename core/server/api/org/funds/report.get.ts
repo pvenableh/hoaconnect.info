@@ -5,8 +5,12 @@
  * balances, every allocation, done transfers, and the fund of each paid,
  * submitted or approved expense (the expense list route does not carry it).
  * One Directus request (readFundRows, with the memberships and the committed
- * expenses riding along).
+ * expenses riding along). Once the books are open, `opening` carries the line
+ * under review (docs/spec-payments-desk.md §21.6): the report shows it as the
+ * last fund row and adds it to the all-funds total.
  */
+import { openingLineFrom, openingLineSpecs } from "#core/server/utils/opening";
+
 export default defineEventHandler(async (event) => {
   const orgId = await fundsOrgId(event, getQuery(event).orgId);
   const read = await readFundRows(orgId, {
@@ -18,6 +22,7 @@ export default defineEventHandler(async (event) => {
         filter: { organization: { _eq: orgId } },
         limit: -1,
       },
+      ...openingLineSpecs(orgId),
       committed: {
         collection: "payment_expenses",
         fields: ["id", "fund", "status", "amount", "expense_date"],
@@ -30,15 +35,20 @@ export default defineEventHandler(async (event) => {
   await requireAnyModule(event, orgId, ["payments", "expenses", "funds"]);
   if (viewer.view !== "books") throw createError({ statusCode: 403, message: "The books are for admins and board seats." });
   const funds = await ensureFunds(orgId, read.funds);
+  const line = openingLineFrom(read as any);
+  const fundName = new Map(funds.map((f: any) => [f.id, f.name ?? null]));
   return {
     funds: funds.map(fundOut),
     allocations: read.allocations.map((a: any) => ({
       id: a.id, fund: a.fund, payment_request: a.payment_request, kind: a.kind, amount: fundMoney(a.amount) ?? 0, date: a.date,
+      // Its method only: a credit memo is not income (isCreditMemo, D-28).
+      transaction: a.transaction && typeof a.transaction === "object" ? { method: a.transaction.method ?? null } : null,
     })),
     charges: (read.charges ?? []).map((c: any) => ({ id: c.id, fund: c.fund ?? null })),
     transfers: read.transfers.map((t: any) => ({ ...t, amount: fundMoney(t.amount) ?? 0 })),
     expenses: [...read.expenses, ...(read.committed ?? [])].map((e: any) => ({
       id: e.id, fund: e.fund, status: e.status, amount: fundMoney(e.amount) ?? 0, paid_date: e.paid_date ?? null, expense_date: e.expense_date ?? null,
     })),
+    opening: line ? { ...line, adjustedSince: line.adjustedSince.map((a) => ({ ...a, fund: a.fundId ? (fundName.get(a.fundId) ?? null) : null })) } : null,
   };
 });

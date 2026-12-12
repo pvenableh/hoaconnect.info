@@ -81,7 +81,7 @@ import type { CardFunding, Quote } from "../core/shared/billing/quote";
 import { orgsToBill } from "../core/shared/finance/levels";
 import { modeOfOrg, secretKeyEnvFor, type StripeMode } from "../core/shared/billing/stripe-mode";
 import { lateFeeFundFor, scheduleFundFor } from "../core/shared/billing/schedule-fund";
-import { deskFieldsOn, DESK_SCHEDULE_FIELDS } from "../core/shared/billing/desk-fields";
+import { DESK_SCHEDULE_FIELDS } from "../core/shared/billing/desk-fields";
 import { duesDedupeKey } from "../core/shared/billing/pay-ahead";
 import { chargesOnTheirWay, PENDING_TX_FIELDS } from "../core/shared/billing/pending-payments";
 import {
@@ -323,8 +323,7 @@ async function tellSplitProblems(org: OrgRow, schedule: any, units: UnitFacts[],
       ? `${what} "${schedule.title}" was not billed: ${names} ${l.unitIds.length === 1 ? "has" : "have"} ${why}.`
       : `${what} "${schedule.title}" skipped ${names}: ${l.unitIds.length === 1 ? "it has" : "they have"} ${why}.`;
     console.log(`   ${message}`);
-    // Without the column (before the apply) there is nowhere to remember the telling, so only the log says it.
-    if (!deskFieldsOn() || told[l.periodKey]) continue;
+    if (told[l.periodKey]) continue;
     await tellTreasurer(org, "Dues left out", message);
     told[l.periodKey] = true;
     await patch("payment_schedules", schedule.id, { metadata: { ...metadataOf(schedule.metadata), split_told: told } });
@@ -1170,10 +1169,10 @@ async function runOrg(org: OrgRow): Promise<RunCounts> {
   const [schedules, funds, unitRows, memberRows, linkRows, chargeRows, qbLeads] = await Promise.all([
     items("payment_schedules", {
       filter: { organization: { _eq: org.id } },
-      fields: ["id", "title", "amount", "frequency", "cadence", "amount_source", "audience", "generate_days_ahead", "start_date", "end_date", "last_generated_period", "status", "member", "total_payments_generated", "fund", ...(deskFieldsOn() ? [...DESK_SCHEDULE_FIELDS, "metadata"] : [])],
+      fields: ["id", "title", "amount", "frequency", "cadence", "amount_source", "audience", "generate_days_ahead", "start_date", "end_date", "last_generated_period", "status", "member", "total_payments_generated", "fund", ...DESK_SCHEDULE_FIELDS, "metadata"],
     }),
     items("finance_funds", { filter: { organization: { _eq: org.id } }, fields: ["id", "organization", "name", "kind", "status", "date_created"] }),
-    items("hoa_units", { filter: { organization: { _eq: org.id } }, fields: ["id", "unit_number", "voting_weight", ...(deskFieldsOn() ? ["dues_rate"] : [])] }),
+    items("hoa_units", { filter: { organization: { _eq: org.id } }, fields: ["id", "unit_number", "voting_weight", "dues_rate"] }),
     items("hoa_members", { filter: { organization: { _eq: org.id }, status: { _eq: "active" } }, fields: ["id", "first_name", "last_name", "email", "user", "email_bounced"] }),
     items("hoa_member_units", {
       // Status is filtered here, not in the query: `_neq` never matches a NULL.

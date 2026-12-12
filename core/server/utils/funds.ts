@@ -70,7 +70,8 @@ export async function readFundRows(
     funds: { collection: "finance_funds", fields: [...FUND_FIELDS], filter: org, sort: ["sort", "name"], limit: -1 },
     allocations: {
       collection: "payment_allocations",
-      fields: ["id", "fund", "member.id", "member.first_name", "member.last_name", "payment_request", "kind", "amount", "date"],
+      // `transaction.method`: credit memos are not money in (isCreditMemo, D-28).
+      fields: ["id", "fund", "member.id", "member.first_name", "member.last_name", "payment_request", "kind", "amount", "date", "transaction.method"],
       filter: { ...org, ...(f ? { fund: { _eq: f } } : {}) },
       sort: ["-date"],
       limit: -1,

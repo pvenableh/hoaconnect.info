@@ -17,6 +17,7 @@ import { balanceTrend, fundVsBank } from "#core/shared/bank/balances";
 import { fundBalances, operatingFundOf, type FundRow } from "#core/shared/funds/balances";
 import { cents } from "#core/shared/money/charge-corrections";
 import { readFundRows } from "#core/server/utils/funds";
+import { openingLineFrom, openingLineSpecs } from "#core/server/utils/opening";
 import { readItemsBatch } from "#core/server/utils/directus-graphql";
 import { plaidConfigFromRuntime } from "#core/server/connections/plaid";
 import {
@@ -44,7 +45,7 @@ export default defineEventHandler(async (event) => {
   const read = (await guardBank(async () =>
     books
       ? readFundRows(orgId, {
-          extra: { ...bank, bankConnections: { collection: "hoa_connections", fields: [...BANK_CONNECTION_FIELDS], filter: { ...org, category: { _eq: "bank_feed" } }, sort: ["date_created"], limit: -1 } },
+          extra: { ...bank, ...openingLineSpecs(orgId), bankConnections: { collection: "hoa_connections", fields: [...BANK_CONNECTION_FIELDS], filter: { ...org, category: { _eq: "bank_feed" } }, sort: ["date_created"], limit: -1 } },
         })
       : readItemsBatch(bank as any)
   )) as Record<string, any[]>;
@@ -74,6 +75,11 @@ export default defineEventHandler(async (event) => {
     sampleBank: viewer.org?.is_demo === true || !plaidConfigFromRuntime(),
     connections: connections.map(bankConnectionOut),
     accounts: shown.map((a) => ({ ...accountOut(a), fundName: nameOf.get(bankRefId(a.fund) ?? operating ?? "") ?? null, trend: trendOf(a).map((t) => ({ date: t.date, balance: t.cents / 100 })) })),
+    // Bank now − (Σ fund balances + the line): the line is not missing money (§21.2).
+    openingUnderReview: (() => {
+      const line = openingLineFrom(read as any);
+      return line && line.underReviewCents !== 0 ? { startDate: line.startDate, amount: line.underReviewCents / 100 } : null;
+    })(),
     fundVsBank: fundVsBank(balances, shown as any[], { operatingFundId: operating }).map((r) => ({
       fundId: r.fundId,
       fundName: nameOf.get(r.fundId) ?? null,

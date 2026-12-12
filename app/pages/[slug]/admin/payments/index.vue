@@ -320,12 +320,22 @@ const TYPE_FILTERS = [
         :eyebrow="navEntry('payments')?.label"
         title="Payments"
         :primary="canWrite ? { label: 'New charge', icon: 'lucide:plus', onSelect: openNew } : undefined"
-        :more="[{ label: 'Manage expenses', icon: 'lucide:receipt', to: buildOrgPath('/admin/expenses') }]"
+        :more="[
+          { label: 'Manage expenses', icon: 'lucide:receipt', to: buildOrgPath('/admin/expenses') },
+          { label: 'Opening balances', icon: 'lucide:landmark', to: buildOrgPath('/admin/payments/opening') },
+        ]"
       >
       </AppPageHeader>
 
       <!-- The community's own Stripe mode (spec-payments-exact §7): a test community says so on every money screen. -->
       <PaymentTestModeBand :org-id="selectedOrgId" />
+
+      <!-- Package 4.11: an opening balance still under review, until every opening dollar is in a fund. -->
+      <OpeningHubRow
+        v-if="summary?.opening && summary.opening.underReviewCents !== 0"
+        :under-review-cents="summary.opening.underReviewCents"
+        :start-date="summary.opening.startDate"
+      />
 
       <!-- Phone: who has paid this period, the unpaid first (W10.1). -->
       <PaymentWhoPaid
@@ -688,6 +698,7 @@ const TYPE_FILTERS = [
       <!-- Reports tab -->
       <template v-else-if="tab === 'reports'">
         <PaymentBooksCheck :org-id="selectedOrgId" class="mb-4" />
+        <OpeningReportLine v-if="fundData?.opening" :opening="fundData.opening" class="mb-4" />
         <PaymentFinancialsReport
           :requests="requests"
           :expenses="expenses || []"

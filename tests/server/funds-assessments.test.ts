@@ -29,10 +29,10 @@ function seed() {
     hoa_projects: [],
     hoa_members: ["ann", "bob", "cy", "dee"].map((n) => ({ id: `m-${n}`, organization: ORG, status: "active", first_name: n, last_name: "Household" })),
     hoa_units: [
-      { id: "u1", organization: ORG, unit_number: "101", status: "active", voting_weight: 50 },
-      { id: "u2", organization: ORG, unit_number: "102", status: "active", voting_weight: 30 },
-      { id: "u3", organization: ORG, unit_number: "103", status: "active", voting_weight: 20 },
-      { id: "u4", organization: ORG, unit_number: "104", status: "active", voting_weight: null },
+      { id: "u1", organization: ORG, unit_number: "101", status: "active", voting_weight: 50, dues_rate: "1.00" },
+      { id: "u2", organization: ORG, unit_number: "102", status: "active", voting_weight: 30, dues_rate: "1.00" },
+      { id: "u3", organization: ORG, unit_number: "103", status: "active", voting_weight: 20, dues_rate: "1.00" },
+      { id: "u4", organization: ORG, unit_number: "104", status: "active", voting_weight: null, dues_rate: "1.00" },
     ],
     hoa_member_units: [
       link("m-ann", "u1", { ownership_percentage: 70 }),
@@ -162,16 +162,12 @@ describe("preview equals publish", () => {
     expect(state.writes).toEqual([]);
   });
 
-  it("weighs by dues rate once the field is there, leaving out and listing a home with none", async () => {
-    vi.stubEnv("DESK_FIELDS", "1");
-    try {
-      state.db.hoa_units[0].dues_rate = "300.00";
-      const p = await prev({ split_method: "unit_rate" });
-      expect(p.plan.perUnit.map((u: any) => [u.unitNumber, u.cents])).toEqual([["101", 100001]]);
-      expect(p.plan.noRateUnits.map((u: any) => u.unitNumber)).toEqual(["102"]);
-    } finally {
-      vi.unstubAllEnvs();
-    }
+  it("weighs by dues rate, leaving out and listing a home with none", async () => {
+    state.db.hoa_units[0].dues_rate = "300.00";
+    state.db.hoa_units[1].dues_rate = null;
+    const p = await prev({ split_method: "unit_rate" });
+    expect(p.plan.perUnit.map((u: any) => [u.unitNumber, u.cents])).toEqual([["101", 100001]]);
+    expect(p.plan.noRateUnits.map((u: any) => u.unitNumber)).toEqual(["102"]);
   });
 
   it("is admin-only in both routes", async () => {

@@ -8,7 +8,7 @@
  * the rows `checkBooks` needs (booksReadSpecs, the same reads `pnpm
  * check:books` makes).
  */
-import { booksReadSpecs, checkBooks, type BooksRows } from "#core/shared/money/books-check";
+import { booksReadSpecs, booksRowsFrom, checkBooks } from "#core/shared/money/books-check";
 import { modeOfOrg } from "#core/shared/billing/stripe-mode";
 
 export default defineEventHandler(async (event) => {
@@ -24,16 +24,7 @@ export default defineEventHandler(async (event) => {
   await requireMoneyReadFrom(event, members, seatsOfMembers(members, orgId));
   await requireModule(event, orgId, "payments");
 
-  const rows: BooksRows = {
-    charges: read.charges as any[],
-    transactions: read.transactions as any[],
-    allocations: read.allocations as any[],
-    funds: read.funds as any[],
-    expenses: read.expenses as any[],
-    transfers: read.transfers as any[],
-    waivers: read.waivers as any[],
-    members: read.people as any[],
-  };
+  const rows = booksRowsFrom(read);
   const org = (read.org?.[0] ?? null) as { payments_test_mode?: boolean | null } | null;
   const result = checkBooks(rows, { mode: modeOfOrg(org, isStripeLiveMode()) });
   return { checkedAt: new Date().toISOString(), ...result };

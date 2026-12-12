@@ -5,6 +5,8 @@
 // trivially unit-testable. The Finances admin page feeds real rows through the
 // adapters below and renders the results.
 
+import { underCreditMemo } from "../funds/balances";
+
 export type FlowDirection = "in" | "out";
 
 /** A normalized money movement. Income and expense both reduce to this shape. */
@@ -309,6 +311,8 @@ export interface AllocationLike {
   kind?: string | null;
   amount?: Money;
   date?: string | null;
+  /** Read with `method` to leave credit memos out (D-28). */
+  transaction?: unknown;
 }
 
 const idOf = (r: string | { id: string } | null | undefined): string | null =>
@@ -330,6 +334,8 @@ export function incomeEntriesFromAllocations(
   const out: LedgerEntry[] = [];
   for (const a of allocations) {
     if (a.kind === "credit_applied") continue;
+    // A credit memo is not income (D-28): its cash is already in the books.
+    if (underCreditMemo(a)) continue;
     const amount = toAmount(a.amount);
     if (!amount || !a.date) continue;
     const charge = idOf(a.payment_request);

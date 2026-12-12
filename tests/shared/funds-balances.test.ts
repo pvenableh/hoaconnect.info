@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dueToFunds, fundCommitted, fundBalances, operatingFundOf, unappliedCredit, type FundRow } from "#core/shared/funds/balances";
+import { dueToFunds, fundCommitted, fundBalances, isCreditMemo, operatingFundOf, unappliedCredit, type FundRow } from "#core/shared/funds/balances";
 
 const funds: FundRow[] = [
   { id: "op", name: "Operating", kind: "operating", opening_balance: "1000.00", opening_balance_date: "2026-01-01" },
@@ -9,6 +9,39 @@ const funds: FundRow[] = [
 const byId = (rows: ReturnType<typeof fundBalances>) => Object.fromEntries(rows.map((r) => [r.fundId, r]));
 
 describe("fundBalances", () => {
+  it("opens on the books' start: a Jan 1 opening holds December inside it (4.11)", () => {
+    const r = byId(
+      fundBalances({
+        funds: [{ id: "op", name: "Operating", kind: "operating", opening_balance: "15000.00", opening_balance_date: "2026-01-01" }],
+        allocations: [
+          { fund: "op", kind: "payment", amount: "250.00", date: "2025-12-15" },
+          { fund: "op", kind: "payment", amount: "250.00", date: "2026-01-02" },
+        ],
+        expenses: [{ fund: "op", status: "paid", amount: "100.00", paid_date: "2025-12-20" }],
+        transfers: [],
+      }),
+    );
+    expect(r.op).toMatchObject({ opening: 15000, moneyIn: 250, balance: 15250 });
+  });
+
+  it("leaves out a credit memo: a credit brought forward is not money in (isCreditMemo, 4.4a)", () => {
+    expect(isCreditMemo({ method: "credit_memo" })).toBe(true);
+    expect(isCreditMemo({ method: "card" })).toBe(false);
+    expect(isCreditMemo("t1")).toBe(false);
+    const r = byId(
+      fundBalances({
+        funds,
+        allocations: [
+          { fund: "op", kind: "credit", amount: "300.00", date: "2026-02-03", transaction: { id: "t", method: "credit_memo" } },
+          { fund: "op", kind: "payment", amount: "50.00", date: "2026-02-03", transaction: { id: "t2", method: "card" } },
+        ],
+        expenses: [],
+        transfers: [],
+      }),
+    );
+    expect(r.op).toMatchObject({ moneyIn: 50, balance: 1050 });
+  });
+
   it("opening balance and its date: rows before the date are inside the opening", () => {
     const r = byId(
       fundBalances({

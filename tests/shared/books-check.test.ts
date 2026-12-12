@@ -58,7 +58,7 @@ describe("checkBooks", () => {
     const r = checkBooks(clean(), { mode: "live" });
     expect(r.rules.filter((x) => !x.ok)).toEqual([]);
     expect(r.ok).toBe(true);
-    expect(r.rules.map((x) => x.rule)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+    expect(r.rules.map((x) => x.rule)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 20]);
   });
 
   it("handles a pending payment: it books nothing and rule 1 skips it", () => {
@@ -224,5 +224,74 @@ describe("rule 9: a card fee on a debit card", () => {
   });
   it("reads the metadata and date the rule needs", () => {
     expect(booksReadSpecs("org").transactions.fields).toEqual(expect.arrayContaining(["metadata", "date_created"]));
+  });
+});
+
+// Rule 20 (package 4.11, docs/spec-payments-desk.md §21.7): the opening holds.
+// Books opened Jan 1 on $7,000 of statements: Operating $1,000, Reserve
+// $5,000, $1,000 under review; then $200 of it moved to Reserve, approved.
+function opened(): BooksRows {
+  const rows = clean();
+  rows.funds[1]!.opening_balance = "5200.00";
+  rows.opening = {
+    startDate: "2026-01-01",
+    record: {
+      id: "bo1", state: "open", statement_total: "7000.00", under_review_opening: "1000.00",
+      statement_lines: [{ label: "Checking", endingCents: 700000, unclearedCents: 0, inTransitCents: 0 }],
+      fund_lines: [{ fundId: "op", cents: 100000 }, { fundId: "res", cents: 500000 }],
+      files: ["f1"],
+    },
+    adjustments: [{ id: "oa1", kind: "fund", fund: "res", amount: "200.00", status: "posted", document: "d1", posted_at: "2026-02-01T00:00:00Z" }],
+    approvals: [{ id: "ap1", state: "approved", amount: "200.00", opening_adjustment: "oa1" }],
+  };
+  return rows;
+}
+
+describe("rule 20: the opening holds", () => {
+  it("passes an opened community with an approved adjustment", () => {
+    const r = checkBooks(opened(), { mode: "test" }).rules.find((x) => x.rule === 20)!;
+    expect(r.failures).toEqual([]);
+    expect(r.ok).toBe(true);
+  });
+
+  it("checks nothing before the books open", () => {
+    expect(checkBooks(clean(), { mode: "test" }).rules.find((x) => x.rule === 20)!.checked).toBe(0);
+  });
+
+  it("catches a fund opening edited directly", () => {
+    const rows = opened();
+    rows.funds[1]!.opening_balance = "5300.00";
+    const f = failureOf(rows, 20);
+    expect(f.map((x) => x.message).join(" | ")).toMatch(/Reserve opens at \$5,300\.00, but its entered \$5,000\.00 and posted adjustments of \$200\.00 make \$5,200\.00/);
+    expect(ids(f)).toContain("res");
+  });
+
+  it("catches an adjustment posted with no approval", () => {
+    const rows = opened();
+    rows.opening!.approvals = [];
+    expect(ids(failureOf(rows, 20))).toContain("oa1");
+  });
+
+  it("catches an open charge due before the start", () => {
+    const rows = opened();
+    rows.charges.push({ id: "c9", title: "Old dues", status: "active", member: "ann", fund: "op", amount: "10.00", amount_paid: "0.00", amount_remaining: "10.00", due_date: "2025-12-01" });
+    expect(ids(failureOf(rows, 20))).toContain("c9");
+  });
+
+  it("catches a balance brought forward with no posted adjustment behind it", () => {
+    const rows = opened();
+    rows.charges.push({ id: "c10", title: "Balance brought forward", status: "active", member: "ann", fund: "op", amount: "10.00", amount_paid: "0.00", amount_remaining: "10.00", due_date: "2026-02-01", request_type: "balance_forward", source_id: "nope" } as any);
+    expect(ids(failureOf(rows, 20))).toContain("c10");
+  });
+});
+
+describe("rule 20: funds made before the books opened", () => {
+  it("opens a fund made after the start date but before opening day on the start, like the rest", () => {
+    const rows = opened();
+    rows.opening!.record!.opened_at = "2026-03-01T10:00:00Z";
+    rows.funds.push({ id: "spa", name: "Spa", kind: "other", status: "active", opening_balance: "0.00", opening_balance_date: "2026-01-01", date_created: "2026-02-01" });
+    expect(failureOf(rows, 20)).toEqual([]);
+    rows.funds[rows.funds.length - 1]!.date_created = "2026-04-01";
+    expect(ids(failureOf(rows, 20))).toContain("spa");
   });
 });

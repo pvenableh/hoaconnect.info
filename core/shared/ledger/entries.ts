@@ -1037,7 +1037,7 @@ function expensePayload(e: ExpenseSubject, organizationName: string | null) {
   };
 }
 
-export type MoneyApprovalKind = "spend" | "void" | "waive" | "move" | "transfer";
+export type MoneyApprovalKind = "spend" | "void" | "waive" | "move" | "transfer" | "opening";
 
 /** A fund transfer as a ledger subject (docs/spec-funds.md §2). */
 export interface TransferSubject {
@@ -1140,6 +1140,8 @@ export function buildMoneyDecisionEntry(input: {
   readonly charge?: ChargeSubject | null;
   /** A transfer's subject. */
   readonly transfer?: TransferSubject | null;
+  /** An opening adjustment's phrase (opening.ts `openingPhraseOf`). */
+  readonly opening?: { readonly adjustmentId: string; readonly phrase: string; readonly amount: number } | null;
   readonly decision: "approve" | "reject";
   /** The office label they held when they decided ("President"). */
   readonly officeLabel: string | null;
@@ -1150,7 +1152,9 @@ export function buildMoneyDecisionEntry(input: {
   const who = nameWithOffice(input.actor.name, input.officeLabel);
   const verb = input.decision === "approve" ? "approved" : "rejected";
   const what =
-    input.kind === "transfer" && input.transfer
+    input.kind === "opening" && input.opening
+      ? `the opening adjustment "${input.opening.phrase}"`
+      : input.kind === "transfer" && input.transfer
       ? `moving ${transferPhrase(input.transfer)} between funds`
       : input.kind === "waive" && input.charge
       ? `waiving ${waiverPhrase(input.charge)}`
@@ -1171,7 +1175,9 @@ export function buildMoneyDecisionEntry(input: {
     visibility: defaultVisibilityFor("money_decision"),
     summary: `${who} ${verb} ${what}.`,
     payload: {
-      ...(input.kind === "transfer" && input.transfer
+      ...(input.kind === "opening" && input.opening
+        ? { organization_name: input.organizationName, adjustment_id: input.opening.adjustmentId, amount: input.opening.amount }
+        : input.kind === "transfer" && input.transfer
         ? {
             organization_name: input.organizationName,
             transfer_id: input.transfer.transferId,
@@ -2574,5 +2580,61 @@ export function buildCollectionRulesChangedEntry(input: {
     visibility: defaultVisibilityFor("collection_rules_changed"),
     summary: `Late fees changed by ${input.actor.name}: ${input.changes.join(", ")}.`,
     payload: { organization_name: input.organizationName, values: input.values },
+  };
+}
+
+/**
+ *   "Books opened on Jan 1, 2027 at $152,400.00; $12,400.00 under review."
+ * Board-only: it names bank accounts and the association's cash (4.11).
+ */
+export function buildBooksOpenedEntry(input: {
+  readonly organizationId: string;
+  readonly organizationName: string | null;
+  readonly summary: string;
+  readonly startDate: string;
+  readonly statementTotal: number;
+  readonly underReview: number;
+  readonly actor: LedgerActor;
+  readonly occurredAt: string;
+}): LedgerEntry {
+  return {
+    schema_version: LEDGER_SCHEMA_VERSION,
+    organization: input.organizationId,
+    event_type: "books_opened",
+    occurred_at: input.occurredAt,
+    actor_user: input.actor.userId,
+    actor_name: input.actor.name,
+    actor_email: input.actor.email,
+    visibility: defaultVisibilityFor("books_opened"),
+    summary: input.summary,
+    payload: { organization_name: input.organizationName, start_date: input.startDate, statement_total: input.statementTotal, under_review: input.underReview },
+  };
+}
+
+/**
+ *   "Move $8,000.00 from the opening under review to Reserve savings (2025, confirmed by the accountant): posted."
+ * Board-only (4.11): an owner adjustment names a household.
+ */
+export function buildOpeningAdjustedEntry(input: {
+  readonly organizationId: string;
+  readonly organizationName: string | null;
+  readonly adjustmentId: string;
+  readonly kind: string;
+  readonly summary: string;
+  readonly amount: number;
+  readonly actor: LedgerActor;
+  readonly occurredAt: string;
+}): LedgerEntry {
+  return {
+    schema_version: LEDGER_SCHEMA_VERSION,
+    organization: input.organizationId,
+    event_type: "opening_adjusted",
+    occurred_at: input.occurredAt,
+    actor_user: input.actor.userId,
+    actor_name: input.actor.name,
+    actor_email: input.actor.email,
+    visibility: defaultVisibilityFor("opening_adjusted"),
+    summary: input.summary,
+    payload: { organization_name: input.organizationName, adjustment_id: input.adjustmentId, kind: input.kind, amount: input.amount },
   };
 }

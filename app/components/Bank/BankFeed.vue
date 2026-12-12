@@ -27,7 +27,7 @@ const changed = () => {
 };
 
 interface Due { from: string; fromName: string | null; to: string; toName: string | null; amount: number }
-interface Loaded { off: "schema" | "level" | null; accounts: BankAccount[]; fundVsBank: NonNullable<AccountsAnswer["fundVsBank"]>; dues: Due[] }
+interface Loaded { off: "schema" | "level" | null; accounts: BankAccount[]; fundVsBank: NonNullable<AccountsAnswer["fundVsBank"]>; dues: Due[]; underReview?: AccountsAnswer["openingUnderReview"] }
 const { data, status, error, refresh } = await useAsyncData<Loaded>(
   () => `bank-hub-${selectedOrgId.value}`,
   async () => {
@@ -36,7 +36,7 @@ const { data, status, error, refresh } = await useAsyncData<Loaded>(
     try {
       const r = await $fetch<AccountsAnswer>("/api/org/bank/accounts", { query: { orgId: selectedOrgId.value } });
       const funds = await $fetch<{ dueToFunds?: Due[] }>("/api/org/funds", { query: { orgId: selectedOrgId.value } }).catch(() => ({ dueToFunds: [] as Due[] }));
-      return { off: null, accounts: (r.accounts as BankAccount[]) ?? [], fundVsBank: r.fundVsBank ?? [], dues: funds.dueToFunds ?? [] };
+      return { off: null, accounts: (r.accounts as BankAccount[]) ?? [], fundVsBank: r.fundVsBank ?? [], dues: funds.dueToFunds ?? [], underReview: r.openingUnderReview ?? null };
     } catch (e) {
       const off = bankOff(e);
       if (off) return { ...empty, off };
@@ -206,6 +206,9 @@ const amountText = (r: BankRow) => `${(r.amount ?? 0) < 0 ? "−" : "+"}${money(
               <template v-if="l.still"> · {{ money(l.still.amount) }} is still in {{ l.still.fromName ?? "Operating" }}</template>
             </li>
           </ul>
+          <p v-if="data?.underReview" class="text-sm t-text-muted tabular-nums" data-testid="bank-opening-under-review">
+            Opening balance under review {{ money(data.underReview.amount) }}: part of the bank balance not yet in a fund.
+          </p>
         </section>
 
         <BankMatches v-if="selectedOrgId" :org-id="selectedOrgId" :version="version" @changed="changed" />

@@ -13,6 +13,7 @@ import { OFFICE_LABELS, progressLabel } from "#core/shared/money/approval-rule";
 import { readItems } from "@directus/sdk";
 import { openLateFeesTotal, type LateFeeFacts } from "#core/shared/money/charge-corrections";
 import { namesByUser } from "#core/shared/members/display-name";
+import { adjustmentOf, openingPhraseOf } from "#core/shared/money/opening";
 
 const person = (id: string, names: Map<string, string>, seats: readonly Seat[]) => {
   const { label } = officeLabelOf(seats, id);
@@ -29,6 +30,7 @@ async function gatherByIds(orgId: string, approvals: ApprovalRow[], seatsArg?: r
   // (every board seat, admins), the people who read the charges already.
   const chargeIds = [...new Set(approvals.map((a) => a.charge).filter((x): x is string => !!x))];
   const transferIds = [...new Set(approvals.map((a) => a.transfer).filter((x): x is string => !!x))];
+  const openingIds = [...new Set(approvals.map((a) => a.opening_adjustment).filter((x): x is string => !!x))];
   const householdIds = [
     ...new Set(approvals.flatMap((a) => (a.kind === "move" ? [a.proposed?.member, a.proposed?.from_member] : [])).filter((x): x is string => !!x)),
   ];
@@ -43,7 +45,7 @@ async function gatherByIds(orgId: string, approvals: ApprovalRow[], seatsArg?: r
     rows.forEach((s) => ids.add(s.userId));
     return namesFor(orgId, ids).then((names) => ({ ids, names }));
   });
-  const [seats, decisions, expenses, charges, feesByCharge, households, transfers, first] = await Promise.all([
+  const [seats, decisions, expenses, charges, feesByCharge, households, transfers, openings, first] = await Promise.all([
     seatsRead,
     loadDecisions(approvals.map((a) => a.id)),
     expenseIds.length
@@ -93,6 +95,18 @@ async function gatherByIds(orgId: string, approvals: ApprovalRow[], seatsArg?: r
           )
           .then((r) => ((r ?? []) as any[]))
       : Promise.resolve([] as any[]),
+    // An opening adjustment names a fund or a household (4.11).
+    openingIds.length
+      ? getTypedDirectus()
+          .request(
+            readItems("opening_adjustments" as any, {
+              filter: { id: { _in: openingIds }, organization: { _eq: orgId } } as any,
+              fields: [...OPENING_SUBJECT] as any,
+              limit: -1,
+            })
+          )
+          .then((r) => ((r ?? []) as any[]))
+      : Promise.resolve([] as any[]),
     knownNames,
   ]);
   const expenseById = new Map(expenses.map((e) => [String(e.id), e]));
@@ -104,7 +118,8 @@ async function gatherByIds(orgId: string, approvals: ApprovalRow[], seatsArg?: r
   const names = stray.size ? new Map([...first.names, ...(await namesFor(orgId, stray))]) : first.names;
 
   const transferById = new Map(transfers.map((t) => [String(t.id), t]));
-  return { seats, decisions, expenseById, chargeById, transferById, feesByCharge, householdName, names };
+  const openingById = new Map(openings.map((o) => [String(o.id), o]));
+  return { seats, decisions, expenseById, chargeById, transferById, openingById, feesByCharge, householdName, names };
 }
 
 /** The same facts from `readApprovalList`; only a full waiver's late fees still need a read of their own. */
@@ -113,7 +128,7 @@ async function gatherFromList(approvals: ApprovalRow[], list: ApprovalList): Pro
   const feesByCharge = new Map(fullWaiverCharges.flatMap((c) => (list.owedLateFees.has(c) ? [[c, list.owedLateFees.get(c)!] as const] : [])));
   const householdName = new Map(list.members.map((m) => [String(m.id), chargeHousehold(m)]));
   const names = namesByUser(list.members.filter((m) => !!m.user));
-  return { seats: list.seats, decisions: list.decisions, expenseById: list.expenseById, chargeById: list.chargeById, transferById: list.transferById, feesByCharge, householdName, names };
+  return { seats: list.seats, decisions: list.decisions, expenseById: list.expenseById, chargeById: list.chargeById, transferById: list.transferById, openingById: list.openingById, feesByCharge, householdName, names };
 }
 
 /** Everything `describeApprovals` reads besides the approvals themselves. */
@@ -123,6 +138,7 @@ interface Gathered {
   expenseById: Map<string, any>;
   chargeById: Map<string, any>;
   transferById: Map<string, any>;
+  openingById: Map<string, any>;
   feesByCharge: Map<string, LateFeeFacts[]>;
   householdName: Map<string, string | null>;
   names: Map<string, string>;
@@ -136,6 +152,11 @@ const CHARGE_NESTED = [
   "charge.id", "charge.organization", "charge.title", "charge.amount", "charge.amount_remaining", "charge.status",
   "charge.member.first_name", "charge.member.last_name", "charge.member.email",
 ] as const;
+/** An opening adjustment's fields, read on its own or nested under its approval (4.11). */
+const OPENING_SUBJECT = [
+  "id", "organization", "kind", "amount", "fees_amount", "year", "reason", "document", "status", "fund.name", "member.first_name", "member.last_name", "member.email",
+] as const;
+const OPENING_NESTED = OPENING_SUBJECT.map((f) => `opening_adjustment.${f}`);
 const TRANSFER_NESTED = [
   "transfer.id", "transfer.organization", "transfer.amount", "transfer.reason", "transfer.status", "transfer.from_fund.name", "transfer.to_fund.name",
 ] as const;
@@ -148,6 +169,7 @@ export interface ApprovalList {
   expenseById: Map<string, any>;
   chargeById: Map<string, any>;
   transferById: Map<string, any>;
+  openingById: Map<string, any>;
   members: any[];
   /** Late fees with something still owed, by charge: a full waiver's cost, read without waiting for its charge. */
   owedLateFees: Map<string, LateFeeFacts[]>;
@@ -172,7 +194,7 @@ export async function readApprovalList(orgId: string, approvalFilter: Record<str
     approvals: {
       collection: "money_approvals",
       filter: { organization: { _eq: orgId }, ...approvalFilter },
-      fields: [...APPROVAL_FIELDS, ...EXPENSE_NESTED, ...CHARGE_NESTED, ...TRANSFER_NESTED],
+      fields: [...APPROVAL_FIELDS, ...EXPENSE_NESTED, ...CHARGE_NESTED, ...TRANSFER_NESTED, ...OPENING_NESTED],
       sort: ["-date_created"],
       limit: -1,
     },
@@ -196,7 +218,10 @@ export async function readApprovalList(orgId: string, approvalFilter: Record<str
   const expenseById = new Map<string, any>();
   const chargeById = new Map<string, any>();
   const transferById = new Map<string, any>();
+  const openingById = new Map<string, any>();
   for (const r of raw) {
+    const o = r.opening_adjustment && typeof r.opening_adjustment === "object" ? r.opening_adjustment : null;
+    if (o && String(o.organization?.id ?? o.organization ?? "") === orgId) openingById.set(String(o.id), o);
     const e = r.expense && typeof r.expense === "object" ? r.expense : null;
     if (e && String(e.organization?.id ?? e.organization ?? "") === orgId) expenseById.set(String(e.id), e);
     const c = r.charge && typeof r.charge === "object" ? r.charge : null;
@@ -205,7 +230,7 @@ export async function readApprovalList(orgId: string, approvalFilter: Record<str
     if (t && String(t.organization?.id ?? t.organization ?? "") === orgId) transferById.set(String(t.id), t);
   }
   const rows = raw.map(normaliseApproval).filter((a) => a.organization === orgId);
-  return { rows, seats, decisions, expenseById, chargeById, transferById, members, owedLateFees };
+  return { rows, seats, decisions, expenseById, chargeById, transferById, openingById, members, owedLateFees };
 }
 
 export async function describeApprovals(
@@ -216,7 +241,7 @@ export async function describeApprovals(
   list?: ApprovalList
 ) {
   const g = list ? await gatherFromList(approvals, list) : await gatherByIds(orgId, approvals, seatsArg);
-  const { seats, decisions, expenseById, chargeById, transferById, feesByCharge, householdName, names } = g;
+  const { seats, decisions, expenseById, chargeById, transferById, openingById, feesByCharge, householdName, names } = g;
 
   return approvals.map((a) => {
     const own = decisions.get(a.id) ?? [];
@@ -224,6 +249,7 @@ export async function describeApprovals(
     const e = a.expense ? expenseById.get(a.expense) : null;
     const c = a.charge ? chargeById.get(a.charge) : null;
     const t = a.transfer ? transferById.get(a.transfer) : null;
+    const o = a.opening_adjustment ? openingById.get(a.opening_adjustment) : null;
     return {
       id: a.id,
       kind: a.kind,
@@ -250,7 +276,22 @@ export async function describeApprovals(
         office: OFFICE_LABELS[d.office ?? ""] ?? null,
         name: d.decided_by ? names.get(d.decided_by) ?? "A board member" : "A former board member",
       })),
-      subject: t
+      subject: o
+        ? (() => {
+            const adj = adjustmentOf(o);
+            const household = o.member && typeof o.member === "object" ? chargeHousehold(o.member) : null;
+            return {
+              type: "opening" as const,
+              id: adj.id,
+              kind: adj.kind,
+              phrase: openingPhraseOf(adj, { fund: o.fund?.name ?? null, household }),
+              amount: (adj.amountCents + adj.feesCents) / 100,
+              reason: adj.reason,
+              documentId: adj.documentId,
+              status: adj.status,
+            };
+          })()
+        : t
         ? {
             type: "transfer" as const,
             id: String(t.id),

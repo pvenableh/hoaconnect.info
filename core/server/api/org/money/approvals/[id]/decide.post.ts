@@ -19,6 +19,7 @@ import { z } from "zod";
 import { buildMoneyDecisionEntry, expensePhrase, movePhrase, transferPhrase, waiverPhrase } from "#core/shared/ledger/entries";
 import { ledgerActorFor } from "#core/server/utils/member-names";
 import { refuseMirroredCharge, requireNoAccountingLead } from "#core/server/utils/quickbooks";
+import { openingSubjectOf } from "#core/server/utils/opening";
 
 const body = z
   .object({
@@ -70,6 +71,18 @@ export default defineEventHandler(async (event) => {
   }
   const transfer = transferRow ? await transferSubject(orgId, transferRow) : null;
 
+  // An opening adjustment (4.11): posting writes fund openings and owner
+  // charges, so it is refused while QuickBooks leads, and a withdrawn one
+  // closes with nothing to decide.
+  const opening = approval.kind === "opening" ? await openingSubjectOf(orgId, approval.opening_adjustment) : null;
+  if (approval.kind === "opening") {
+    await requireNoAccountingLead(orgId);
+    if (!opening || opening.status !== "proposed") {
+      await supersede(approval, new Date().toISOString());
+      throw createError({ statusCode: 409, message: "This adjustment was withdrawn, so there is nothing left to decide." });
+    }
+  }
+
   const seats = await loadCurrentSeats(orgId);
   const before = (await loadDecisions([approval.id])).get(approval.id) ?? [];
   const view = viewOf(approval, seats, before);
@@ -107,7 +120,7 @@ export default defineEventHandler(async (event) => {
   const decisions = [...before, { id: String((made as any)?.id ?? ""), approval: approval.id, decided_by: userId, office, decision, note, date_created: now }];
   const actor = await ledgerActorFor(orgId, (session.user ?? {}) as Record<string, any>);
   const expense = approval.expense ? await loadExpense(orgId, approval.expense).catch(() => null) : null;
-  if (expense || charge || transfer) {
+  if (expense || charge || transfer || opening) {
     await writeAuditEntry(
       buildMoneyDecisionEntry({
         organizationId: orgId,
@@ -118,6 +131,7 @@ export default defineEventHandler(async (event) => {
         expense: expense ? expenseSubject(expense) : null,
         charge: charge ? await chargeApprovalSubject(orgId, charge, approval) : null,
         transfer,
+        opening: opening ? { adjustmentId: opening.id, phrase: opening.phrase, amount: opening.amount } : null,
         decision,
         officeLabel: label,
         note,
@@ -132,9 +146,11 @@ export default defineEventHandler(async (event) => {
   const result = await settleApproval({ orgId, approval, view: after, decisions, seats, actor, now, origin });
 
   // Each decision: whoever asked for it. The outcome notice, if any, came from settleApproval.
-  if (result.state === "pending" && approval.requested_by && (expense || charge || transfer)) {
+  if (result.state === "pending" && approval.requested_by && (expense || charge || transfer || opening)) {
     const who = label ? `${actor.name} (${label})` : actor.name;
-    const what = transfer
+    const what = opening
+      ? `the opening adjustment "${opening.phrase}"`
+      : transfer
       ? `moving ${transferPhrase(transfer)} between funds`
       : charge
       ? approval.kind === "move"

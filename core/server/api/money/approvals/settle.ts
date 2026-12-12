@@ -13,12 +13,15 @@
  */
 import { readItems } from "@directus/sdk";
 import { cronJobHandler } from "../../../utils/job-heartbeat";
+import { postApprovedOpenings } from "../../../utils/opening-post";
 
 interface SettleRun {
   communities: number;
   checked: number;
   settled: number;
   reopened: number;
+  /** Approved opening adjustments posted by this run (a post that failed after its decision). */
+  openingsPosted: number;
 }
 
 export default cronJobHandler<SettleRun>(
@@ -33,7 +36,7 @@ export default cronJobHandler<SettleRun>(
       })
     )) ?? []) as Array<{ organization?: unknown }>;
     const orgs = [...new Set(rows.map((r) => (typeof r.organization === "string" ? r.organization : (r.organization as { id?: string } | null)?.id)).filter((x): x is string => !!x))];
-    const run: SettleRun = { communities: orgs.length, checked: 0, settled: 0, reopened: 0 };
+    const run: SettleRun = { communities: orgs.length, checked: 0, settled: 0, reopened: 0, openingsPosted: 0 };
     for (const orgId of orgs) {
       try {
         const r = await resettleCommunity(orgId, SYSTEM_ACTOR);
@@ -43,6 +46,11 @@ export default cronJobHandler<SettleRun>(
       } catch (e) {
         console.error(`[money-approvals] settle failed for ${orgId}:`, e);
       }
+    }
+    try {
+      run.openingsPosted = (await postApprovedOpenings(SYSTEM_ACTOR)).posted;
+    } catch (e) {
+      console.error("[money-approvals] opening sweep failed:", e);
     }
     return run;
   }

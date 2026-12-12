@@ -850,6 +850,15 @@
     "president"
    ]
   },
+  "/admin/payments/opening": {
+   "module": "payments",
+   "admits": [
+    "admin",
+    "director",
+    "treasurer",
+    "president"
+   ]
+  },
   "/admin/people": {
    "module": null,
    "admits": [

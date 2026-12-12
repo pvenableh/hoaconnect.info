@@ -52,6 +52,7 @@ interface ApprovalItem {
   waiting_on: Person[];
   decisions: { id: string; decision: "approve" | "reject"; note: string | null; date_created: string | null; office: string | null; name: string }[];
   subject:
+    | { type: "opening"; id: string; kind: string; phrase: string; amount: number | null; reason: string | null; documentId: string | null; status: string | null }
     | { type: "transfer"; id: string; from: string | null; to: string | null; amount: number | null; reason: string | null; status: string | null }
     | { type: "expense"; id: string; title: string; vendor: string | null; amount: number | null; status: string | null; paid_without_approval: boolean }
     | {
@@ -99,7 +100,7 @@ const fdate = (d?: string | null) => (d ? new Date(d).toLocaleDateString("en-US"
 const headline = (a: ApprovalItem) => approvalHeadline(a.kind, a.subject);
 const paidEarly = (a: ApprovalItem) => a.subject?.type === "expense" && a.subject.paid_without_approval;
 
-const KIND_LABEL: Record<string, string> = { spend: "Spending", void: "Void", waive: "Waiver", move: "Move", transfer: "Fund transfer" };
+const KIND_LABEL: Record<string, string> = { spend: "Spending", void: "Void", waive: "Waiver", move: "Move", transfer: "Fund transfer", opening: "Opening adjustment" };
 const STATE_LABEL: Record<string, string> = {
   pending: "Waiting",
   approved: "Approved",
@@ -285,6 +286,14 @@ useShortcuts([
               <h2 class="type-section t-text">{{ headline(open) }}</h2>
               <p v-if="open.requested_by" class="text-sm t-text-muted">Asked by {{ open.requested_by.name }}</p>
               <p v-if="open.reason" class="text-sm t-text">“{{ open.reason }}”</p>
+              <a
+                v-if="open.subject?.type === 'opening' && open.subject.documentId"
+                :href="`/api/org/money/opening/files/${open.subject.documentId}?orgId=${selectedOrgId}`"
+                target="_blank"
+                rel="noopener"
+                class="text-sm t-text-accent hover:underline inline-flex items-center gap-1"
+                data-testid="approval-opening-document"
+              ><Icon name="lucide:file-text" class="w-4 h-4" />The accountant's document</a>
               <div class="flex flex-wrap gap-x-4 gap-y-1 pt-1">
                 <AppStatusDot :tone="STATE_TONE[open.state] ?? 'neutral'" :label="stateLabel(open)" />
                 <span v-if="paidEarly(open)" class="type-meta text-warning inline-flex items-center gap-1">

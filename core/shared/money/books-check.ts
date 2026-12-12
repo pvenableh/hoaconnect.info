@@ -26,6 +26,7 @@ import { buildStatement, type AllocRow as StatementAlloc, type StatementCharge }
 import { delinquencyAging, entriesSinceFundOpenings, expenseEntriesFromExpenses, incomeEntriesFromAllocations, openingBalanceFromFunds, summarize } from "../reporting/ledger";
 import { fundBalances, operatingFundOf, unappliedCredit, type FundRow } from "../funds/balances";
 import { accountStatement, type PendingTx, type WaiverApproval } from "./my-account";
+import { adjustmentOf, fundOpeningNow, openingOf, statementTotalNow, underReview, usd as usdLong } from "./opening";
 
 type Ref = string | { id?: unknown } | null | undefined;
 const idOf = (v: unknown): string | null =>
@@ -55,6 +56,8 @@ export interface BooksCharge {
 export interface BooksTransaction {
   id: string;
   status?: string | null;
+  /** `credit_memo` rows are not money in (D-28); rule 20 traces an `opening_<id>` one. */
+  method?: string | null;
   member?: Ref;
   amount?: unknown;
   net_amount?: unknown;
@@ -111,11 +114,21 @@ export interface BooksRows {
   waivers?: WaiverApproval[];
   /** Members, for names in the messages. */
   members?: Array<{ id: string; first_name?: string | null; last_name?: string | null; email?: string | null }>;
+  /** Rule 20: the start date, the `books_openings` row, its adjustments and their `opening` approvals. Absent: not used. */
+  opening?: BooksOpeningRows | null;
+}
+
+export interface BooksOpeningRows {
+  startDate: string | null;
+  record: Record<string, unknown> | null;
+  adjustments: Array<Record<string, unknown>>;
+  approvals: Array<{ id: string; state?: string | null; amount?: unknown; opening_adjustment?: Ref }>;
 }
 
 // ── Results ────────────────────────────────────────────────────────────────
 
-export type BooksCollection = "payment_transactions" | "payment_requests" | "payment_allocations" | "hoa_members" | "finance_funds";
+export type BooksCollection =
+  | "payment_transactions" | "payment_requests" | "payment_allocations" | "hoa_members" | "finance_funds" | "books_openings" | "opening_adjustments";
 
 export interface BooksRowRef {
   collection: BooksCollection;
@@ -152,6 +165,7 @@ export const RULES: ReadonlyArray<{ rule: number; title: string }> = [
   { rule: 8, title: "The platform's fee holds no dues money" },
   { rule: 9, title: "No card fee on a debit card left unrefunded past 7 days" },
   { rule: 10, title: "My account closes where each household's statement does" },
+  { rule: 20, title: "The opening holds: fund openings plus the line equal the bank statements" },
 ];
 
 const BOOKED = new Set(["succeeded", "refunded"]);
@@ -473,7 +487,151 @@ export function checkBooks(
     push(10, households.size, failures);
   }
 
+  // 20. The opening holds (docs/spec-payments-desk.md §11, §21.6).
+  {
+    const { checked, failures } = openingRule(rows);
+    push(20, checked, failures);
+  }
+
   return { ok: results.every((r) => r.ok), rules: results };
+}
+
+/**
+ * Rule 20, only when `books_start_date` is set and the opening is `open`;
+ * otherwise "not used" (0 checked) and it passes.
+ */
+function openingRule(rows: BooksRows): { checked: number; failures: BooksFailure[] } {
+  const o = rows.opening;
+  const start = o?.startDate ? String(o.startDate).slice(0, 10) : null;
+  const opening = o?.record ? openingOf(o.record, start) : null;
+  if (!o || !start || !opening || opening.state !== "open") return { checked: 0, failures: [] };
+  const failures: BooksFailure[] = [];
+  const adjustments = o.adjustments.map((r) => adjustmentOf(r));
+  const posted = adjustments.filter((a) => a.status === "posted");
+  const fund = (id: string): BooksRowRef => ({ collection: "finance_funds", id });
+  const adjRef = (id: string): BooksRowRef => ({ collection: "opening_adjustments", id });
+  const openingRef: BooksRowRef = { collection: "books_openings", id: opening.id ?? "opening" };
+  const day = (d: unknown) => (d ? String(d).slice(0, 10) : null);
+
+  // A fund closed before the books opened keeps its old opening and is not in them.
+  const inBooks = rows.funds.filter((f) => (f.status ?? "active") === "active" || (day(f.opening_balance_date) ?? "") >= start);
+  // (a) every fund active when the books opened opens on the start date; a fund made after that opens at 0 on or after its creation day.
+  // (b) each fund's opening = entered + Σ its posted fund adjustments.
+  const openedDay = day(opening.openedAt) ?? start;
+  for (const f of inBooks) {
+    const created = day(f.date_created);
+    const later = !!created && created > openedDay && created > start && !opening.fundLines.some((l) => l.fundId === f.id);
+    const want = fundOpeningNow(f.id, opening, adjustments);
+    const has = cents(f.opening_balance);
+    const name = f.name || "A fund";
+    if (later) {
+      const fundAdjusted = posted.some((a) => a.kind === "fund" && a.fundId === f.id);
+      if ((!fundAdjusted && has !== 0) || (day(f.opening_balance_date) ?? "") < created!) {
+        failures.push({ message: `${name} was made after the start date and should open at ${usdLong(want)} on or after ${created}`, rows: [fund(f.id)] });
+      }
+      continue;
+    }
+    if ((f.status ?? "active") === "active" && day(f.opening_balance_date) !== start) {
+      failures.push({ message: `${name} opens on ${day(f.opening_balance_date) ?? "no date"}, not the start date ${start}`, rows: [fund(f.id)] });
+    }
+    if (has !== want) {
+      const entered = opening.fundLines.filter((l) => l.fundId === f.id).reduce((s, l) => s + l.cents, 0);
+      const moved = want - entered;
+      failures.push({
+        message: `${name} opens at ${usdLong(has)}, but its entered ${usdLong(entered)} and posted adjustments of ${usdLong(moved)} make ${usdLong(want)}`,
+        rows: [fund(f.id), openingRef],
+      });
+    }
+  }
+
+  // (c) and (d): Σ fund openings + the line = the statements, to the cent.
+  const line = underReview(opening, adjustments);
+  const fundsTotal = inBooks.reduce((s, f) => s + cents(f.opening_balance), 0);
+  const statements = statementTotalNow(opening, adjustments);
+  if (fundsTotal + line !== statements) {
+    failures.push({
+      message: `Fund openings ${usdLong(fundsTotal)} + under review ${usdLong(line)} = ${usdLong(fundsTotal + line)}, but the bank statements say ${usdLong(statements)}`,
+      rows: [openingRef, ...inBooks.map((f) => fund(f.id))],
+    });
+  }
+
+  // (e) every posted adjustment has an approved `opening` approval of the same amount, and a document.
+  const approvalOf = new Map(o.approvals.map((a) => [idOf(a.opening_adjustment) ?? "", a]));
+  for (const a of posted) {
+    const ap = approvalOf.get(a.id);
+    const amount = a.amountCents + (a.kind === "owner" ? a.feesCents : 0);
+    if (!ap || ap.state !== "approved" || cents(ap.amount) !== amount) {
+      failures.push({ message: `An opening adjustment of ${usdLong(amount)} was posted without an approved board approval of that amount`, rows: [adjRef(a.id)] });
+    }
+    if (!a.documentId) failures.push({ message: `An opening adjustment of ${usdLong(amount)} was posted with no document`, rows: [adjRef(a.id)] });
+  }
+
+  // (f) no open charge is due before the start except a balance brought forward, which traces to a posted owner adjustment.
+  const owners = new Map(posted.filter((a) => a.kind === "owner").map((a) => [a.id, a]));
+  for (const c of rows.charges) {
+    const open = !["paid", "canceled", "draft"].includes(String(c.status ?? ""));
+    const due = day(c.due_date);
+    if (c.request_type === "balance_forward") {
+      const adj = owners.get(String(c.source_id ?? ""));
+      if (!adj) {
+        failures.push({ message: `${c.title || "A balance brought forward"} traces to no posted opening adjustment`, rows: [charge(c.id)] });
+      } else if (due && day(adj.postedAt) && due < day(adj.postedAt)!) {
+        failures.push({ message: `${c.title || "A balance brought forward"} is due ${due}, before it was posted on ${day(adj.postedAt)}`, rows: [charge(c.id), adjRef(adj.id)] });
+      }
+      continue;
+    }
+    if (open && due && due < start) failures.push({ message: `${c.title || "A charge"} is open and due ${due}, before the start date ${start}`, rows: [charge(c.id)] });
+  }
+  for (const adj of owners.values()) {
+    const mine = rows.charges.filter((c) => c.request_type === "balance_forward" && String(c.source_id ?? "") === adj.id && c.status !== "canceled");
+    const owed = mine.reduce((s, c) => s + cents(c.amount), 0);
+    const want = Math.max(0, adj.amountCents) + adj.feesCents;
+    if (owed !== want) failures.push({ message: `A balance brought forward of ${usdLong(want)} has charges of ${usdLong(owed)}`, rows: [adjRef(adj.id), ...mine.map((c) => charge(c.id))] });
+    if (adj.amountCents < 0) {
+      const memo = rows.transactions.find((t) => t.stripe_payment_intent_id === `opening_${adj.id}`);
+      if (!memo || cents(memo.amount) !== -adj.amountCents || (memo.method != null && memo.method !== "credit_memo")) {
+        failures.push({ message: `A credit brought forward of ${usdLong(-adj.amountCents)} has no matching credit memo`, rows: [adjRef(adj.id), ...(memo ? [tx(memo.id)] : [])] });
+      }
+    }
+  }
+  for (const t of rows.transactions) {
+    const m = /^opening_(.+)$/.exec(String(t.stripe_payment_intent_id ?? ""));
+    if (m && !owners.has(m[1]!)) failures.push({ message: `${txLabel0(t)} traces to no posted opening adjustment`, rows: [tx(t.id)] });
+  }
+
+  return { checked: inBooks.length + posted.length, failures };
+}
+
+const txLabel0 = (t: BooksTransaction) => `Credit memo ${t.stripe_payment_intent_id || t.id.slice(0, 8)}`;
+
+/**
+ * `BooksRows` from the reads `booksReadSpecs` names (the route's batch and
+ * the script's reads): allocations under a credit memo carry its method, so
+ * rules 4 and 20 leave them out of income as every reader does.
+ */
+export function booksRowsFrom(read: Record<string, any[] | undefined>): BooksRows {
+  const transactions = (read.transactions ?? []) as BooksTransaction[];
+  const memos = new Set(transactions.filter((t) => t.method === "credit_memo").map((t) => t.id));
+  const org = read.org?.[0] as { books_start_date?: string | null } | undefined;
+  return {
+    charges: (read.charges ?? []) as BooksCharge[],
+    transactions,
+    allocations: ((read.allocations ?? []) as BooksAllocation[]).map((a) => {
+      const t = idOf(a.transaction);
+      return t && memos.has(t) ? { ...a, transaction: { id: t, method: "credit_memo" } as never } : a;
+    }),
+    funds: (read.funds ?? []) as FundRow[],
+    expenses: (read.expenses ?? []) as BooksExpense[],
+    transfers: (read.transfers ?? []) as BooksTransfer[],
+    waivers: (read.waivers ?? []) as WaiverApproval[],
+    members: (read.people ?? []) as BooksRows["members"],
+    opening: {
+      startDate: org?.books_start_date ?? null,
+      record: (read.opening?.[0] ?? null) as Record<string, unknown> | null,
+      adjustments: (read.openingAdjustments ?? []) as Array<Record<string, unknown>>,
+      approvals: (read.openingApprovals ?? []) as BooksOpeningRows["approvals"],
+    },
+  };
 }
 
 // ── Reads ──────────────────────────────────────────────────────────────────
@@ -489,10 +647,12 @@ export interface BooksReadSpec {
  * The reads `checkBooks` needs for one community, as REST/readItemsBatch
  * specs.
  */
-export function booksReadSpecs(orgId: string): Record<"org" | "charges" | "transactions" | "allocations" | "funds" | "expenses" | "transfers" | "waivers" | "people", BooksReadSpec> {
+export function booksReadSpecs(
+  orgId: string,
+): Record<"org" | "charges" | "transactions" | "allocations" | "funds" | "expenses" | "transfers" | "waivers" | "people" | "opening" | "openingAdjustments" | "openingApprovals", BooksReadSpec> {
   const org = { organization: { _eq: orgId } };
   return {
-    org: { collection: "hoa_organizations", fields: ["id", "name", "slug", "payments_test_mode"], filter: { id: { _eq: orgId } }, limit: 1 },
+    org: { collection: "hoa_organizations", fields: ["id", "name", "slug", "payments_test_mode", "books_start_date"], filter: { id: { _eq: orgId } }, limit: 1 },
     charges: {
       collection: "payment_requests",
       fields: ["id", "title", "status", "member", "unit", "fund", "amount", "amount_paid", "amount_remaining", "due_date", "date_created", "paid_at", "request_type", "source_id"],
@@ -502,7 +662,7 @@ export function booksReadSpecs(orgId: string): Record<"org" | "charges" | "trans
     transactions: {
       collection: "payment_transactions",
       fields: [
-        "id", "status", "member", "amount", "net_amount", "stripe_payment_intent_id",
+        "id", "status", "method", "member", "amount", "net_amount", "stripe_payment_intent_id",
         "convenience_fee", "absorbed_fee", "platform_fee", "stripe_fee", "livemode", "metadata", "date_created", "payment_request", "pending_since",
       ],
       filter: org,
@@ -524,5 +684,14 @@ export function booksReadSpecs(orgId: string): Record<"org" | "charges" | "trans
     transfers: { collection: "fund_transfers", fields: ["id", "from_fund", "to_fund", "amount", "status", "date"], filter: { ...org, status: { _eq: "done" } }, limit: -1 },
     waivers: { collection: "money_approvals", fields: ["charge", "kind", "state", "amount", "decided_at"], filter: { ...org, kind: { _eq: "waive" }, state: { _eq: "approved" } }, limit: -1 },
     people: { collection: "hoa_members", fields: ["id", "first_name", "last_name", "email"], filter: org, limit: -1 },
+    // Rule 20 (4.11).
+    opening: { collection: "books_openings", fields: ["id", "state", "statement_lines", "statement_total", "fund_lines", "under_review_opening"], filter: org, limit: 1 },
+    openingAdjustments: {
+      collection: "opening_adjustments",
+      fields: ["id", "kind", "fund", "amount", "fees_amount", "member", "status", "document", "approval", "posted_at"],
+      filter: org,
+      limit: -1,
+    },
+    openingApprovals: { collection: "money_approvals", fields: ["id", "state", "amount", "opening_adjustment"], filter: { ...org, kind: { _eq: "opening" } }, limit: -1 },
   };
 }

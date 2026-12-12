@@ -12,7 +12,7 @@
  */
 import { createDirectus, readItems, rest, staticToken } from "@directus/sdk";
 // Relative imports: the `#core` alias is Nuxt-only.
-import { booksReadSpecs, checkBooks, type BooksCheck, type BooksRows } from "../core/shared/money/books-check";
+import { booksReadSpecs, booksRowsFrom, checkBooks, type BooksCheck } from "../core/shared/money/books-check";
 import { modeOfOrg } from "../core/shared/billing/stripe-mode";
 
 const { DIRECTUS_URL, DIRECTUS_STATIC_TOKEN } = process.env;
@@ -42,17 +42,10 @@ const read = async (spec: { collection: string; fields: string[]; filter: Record
 async function checkOrg(orgId: string): Promise<{ org: any; result: BooksCheck }> {
   const specs = booksReadSpecs(orgId);
   // One at a time: Directus reads queue anyway, and this is a script.
-  const org = (await read(specs.org))[0];
-  const rows: BooksRows = {
-    charges: await read(specs.charges),
-    transactions: await read(specs.transactions),
-    allocations: await read(specs.allocations),
-    funds: await read(specs.funds),
-    expenses: await read(specs.expenses),
-    transfers: await read(specs.transfers),
-    waivers: await read(specs.waivers),
-    members: await read(specs.people),
-  };
+  const got: Record<string, any[]> = {};
+  for (const [key, spec] of Object.entries(specs)) got[key] = await read(spec);
+  const org = got.org?.[0];
+  const rows = booksRowsFrom(got);
   return { org, result: checkBooks(rows, { mode: modeOfOrg(org, PLATFORM_LIVE) }) };
 }
 

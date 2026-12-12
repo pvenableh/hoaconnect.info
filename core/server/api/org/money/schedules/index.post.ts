@@ -5,12 +5,8 @@
  * `quickbooks_leads`; each fund must be open and the community's; a split that
  * cannot bill is refused with 422 naming the units. `clientKey` is stored as
  * the group's `schedule_group`, so a replay answers the first group.
- *
- * Before the Phase 4 schema is applied (DESK_FIELDS unset) only today's
- * schedule can be made: one fund, the same amount per unit.
  */
 import { z } from "zod";
-import { deskFieldsOn } from "#core/shared/billing/desk-fields";
 import { scheduleLinks, type BillableLink } from "#core/shared/billing/engine";
 import { scheduleFundFor } from "#core/shared/billing/schedule-fund";
 import { fundLinesRefusal, scheduleRows, type GroupInput } from "#core/shared/billing/schedule-group";
@@ -64,7 +60,6 @@ export default defineEventHandler(async (event) => {
   if (!parsed.success) throw refuse(400, parsed.error.issues[0]?.message ?? "Check the form.");
   const { orgId, clientKey } = parsed.data;
   const group = parsed.data.group as GroupInput;
-  const desk = deskFieldsOn();
   const org = { organization: { _eq: orgId } };
 
   const { read, lead } = await readBatchWithLead(
@@ -72,16 +67,14 @@ export default defineEventHandler(async (event) => {
     {
       members: orgMembersSpec(orgId),
       funds: { collection: "finance_funds", filter: org, fields: ["id", "organization", "kind", "status", "name", "date_created"], limit: -1 },
-      units: { collection: "hoa_units", filter: org, fields: ["id", "unit_number", "voting_weight", "status", ...(desk ? ["dues_rate"] : [])], limit: -1 },
+      units: { collection: "hoa_units", filter: org, fields: ["id", "unit_number", "voting_weight", "status", "dues_rate"], limit: -1 },
       links: {
         collection: "hoa_member_units",
         filter: { unit_id: { organization: { _eq: orgId } } },
         fields: ["member_id", "unit_id", "start_date", "end_date", "ownership_percentage", "is_primary_unit", "member_type", "status"],
         limit: -1,
       },
-      ...(desk
-        ? { prior: { collection: "payment_schedules", filter: { ...org, schedule_group: { _eq: clientKey } }, fields: ["id", "title", "amount", "fund", "status"], limit: -1 } }
-        : {}),
+      prior: { collection: "payment_schedules", filter: { ...org, schedule_group: { _eq: clientKey } }, fields: ["id", "title", "amount", "fund", "status"], limit: -1 },
     },
     orgId
   );
@@ -92,9 +85,6 @@ export default defineEventHandler(async (event) => {
   const prior = (read.prior ?? []) as any[];
   if (prior.length) return { replayed: true, schedules: numericMoney(prior, ["amount"]) };
 
-  if (!desk && (group.split_method !== "equal" || group.funds.length > 1)) {
-    throw refuse(409, "This needs the payments update that hasn't been applied yet.", "desk_fields");
-  }
   const lines = fundLinesRefusal(group.split_method, group.funds);
   if (lines) throw refuse(400, lines);
   if (group.end_date && group.end_date < group.start_date) throw refuse(400, "The end date is before the start date.");
@@ -151,7 +141,7 @@ export default defineEventHandler(async (event) => {
     throw refuse(422, `Nobody would be billed: ${named(noRate?.unitIds ?? [])} have no dues rate.`, "no_rate");
   }
 
-  const rows = scheduleRows(group, { orgId, userId: who.userId, groupId: clientKey, deskFields: desk });
+  const rows = scheduleRows(group, { orgId, userId: who.userId, groupId: clientKey });
   const made = await createManyAs("payment_schedules", rows, who.userId);
   return { replayed: false, schedules: numericMoney(made as object[], ["amount"]) };
 });
