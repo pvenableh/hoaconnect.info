@@ -349,6 +349,12 @@ page and the pay sheet in the spec.
 | 2.7 | Sonnet | 2.4 | **Three balance lines** (§13 F). The owner's balance reads as: what is posted, payments on their way, and money received but not yet applied. While QuickBooks leads, the first line says "as of" the last sync. Ask the HOA answers a balance question from the same route, with the same three lines and the same date | The page, the statement and an Ask the HOA answer give the same three numbers | ☐ |
 | 2.6 | Opus | all | Review; browser walk as owner, multi-unit owner, representative and tenant, light and dark, 375px and 1280px; route-specific checks | Clean | ☐ |
 
+Phase 2 status (the spec's §13 build order replaces the table above):
+
+| Package | Status |
+|---|---|
+| 2.1 | ☑ `5fdc342b`, `cb0d0e03`. Walked as the test owner at 375 and 1280, light and dark; a $630 test-card payment booked three lines. Handed on: the in-app "payment received" notice lists the bills in one sentence, not a line each (2.5, `payment-notify.ts`); `charge_ids` metadata passes Stripe's 500-character limit above about 13 charges (2.2a); Stripe Link's "Bank $5 back" tab shows under Card (2.2b); the page re-reads at 1.5, 5 and 12 seconds after paying instead of waiting for the booking (2.6 reviews) |
+
 ### Phase 3 — Pay from a letter or an email, no account
 
 | Id | Model | Depends | Package | Done when | Status |
