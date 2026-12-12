@@ -1,9 +1,11 @@
 <template>
   <div class="min-h-screen t-bg">
     <PageContainer>
-      <!-- Loading State -->
+      <!-- Loading State. Only until the community first loads: a background
+           refresh of the memberships must not unmount the open tab (its forms
+           would mount, and fetch, twice). -->
       <div
-        v-if="isLoading || !isHydrated"
+        v-if="(isLoading && !organization) || !isHydrated"
         class="flex flex-col items-center justify-center min-h-[400px] gap-3"
       >
         <span class="spinner-ios" />
