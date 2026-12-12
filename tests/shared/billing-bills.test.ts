@@ -98,6 +98,16 @@ describe("billsOf", () => {
     expect(allBills(book([OPERATING, fine]))[0]!.title).toBe("December dues and parking fine");
     expect(allBills(book([OPERATING, fine, gate]))[0]!.title).toBe("3 charges");
   });
+
+  it("an opening balance's two lines read once", () => {
+    const opening = { requestType: "balance_forward", dueDate: TODAY } as const;
+    const bal = ch("bal", 45000, TODAY, { ...opening, title: "Balance brought forward" });
+    const fees = ch("fees", 2500, TODAY, { ...opening, title: "Balance brought forward, fees and interest" });
+    expect(allBills(book([bal, fees]))[0]!.title).toBe("Balance brought forward, fees and interest");
+    expect(allBills(book([bal, ch("bal2", 100, TODAY, { ...opening, title: "Balance brought forward" })]))[0]!.title).toBe(
+      "Balance brought forward",
+    );
+  });
 });
 
 describe("payerBooks", () => {
