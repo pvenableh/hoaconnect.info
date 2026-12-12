@@ -15,19 +15,22 @@ const props = defineProps<{
 }>();
 
 const route = useRoute();
-const { isPlatformSupport } = useRoles();
+const { isPlatformSupport, canOps } = useRoles();
 
-const sections = [
+const allSections = [
   { value: "/ops", label: "Overview", icon: "lucide:gauge" },
   { value: "/ops/communities", label: "Communities", icon: "lucide:building-2" },
   { value: "/ops/billing-accounts", label: "Agencies", icon: "lucide:briefcase" },
   { value: "/ops/payments", label: "Payments", icon: "lucide:receipt" },
   { value: "/ops/support", label: "Support", icon: "lucide:life-buoy" },
   { value: "/ops/health", label: "Health", icon: "lucide:heart-pulse" },
+  // App Admin only: the text of assistant turns.
+  { value: "/ops/ai", label: "Assistant", icon: "lucide:sparkles" },
 ];
+const sections = computed(() => allSections.filter((s) => s.value !== "/ops/ai" || canOps("ai.content")));
 const current = computed(() => {
   const p = route.path.replace(/\/$/, "");
-  return [...sections].reverse().find((s) => p === s.value || p.startsWith(`${s.value}/`))?.value ?? "/ops";
+  return [...sections.value].reverse().find((s) => p === s.value || p.startsWith(`${s.value}/`))?.value ?? "/ops";
 });
 function go(path: string) {
   if (path !== route.path) void navigateTo(path);

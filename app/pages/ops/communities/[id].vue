@@ -548,6 +548,8 @@ async function onDone(res: any) {
       </section>
 
       <!-- Features: every switch, its state, and the operator lock -->
+      <OpsAiSettingsChanges v-if="canOps('ai.content')" class="mt-4" :org-id="id" />
+
       <section class="ios-card mt-6 p-4" data-ops-features>
         <h2 class="type-card t-text">Features</h2>
         <ul class="mt-3 divide-y t-border">

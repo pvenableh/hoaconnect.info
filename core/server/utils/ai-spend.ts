@@ -36,6 +36,8 @@ export interface SpendUser {
   email: string | null;
   credits: number;
   calls: number;
+  /** Their questions the records answered, with no model call and no credits. */
+  answered?: number;
 }
 
 export interface DebitRow {
@@ -52,8 +54,8 @@ const FREE = new Set(["answer", "cached"]);
 /**
  * The debit rows as totals, per feature and per user (most credits first), and
  * how many questions the records answered with no model call. A records answer
- * (route "answer" or "cached") is a zero-credit row: it counts as a question,
- * not as a call or a person's spend. Pure.
+ * (route "answer" or "cached") is a zero-credit row: it counts as a question and
+ * as one of that person's records answers, not as a call or spend. Pure.
  */
 export function spendTotals(rows: readonly DebitRow[]): {
   totals: { credits: number; calls: number };
@@ -67,10 +69,23 @@ export function spendTotals(rows: readonly DebitRow[]): {
   let totalCalls = 0;
   const records = { answered: 0, questions: 0 };
 
+  const personOf = (u: DebitRow["user"]): SpendUser => {
+    const key = u?.id || "unknown";
+    let person = byUser.get(key);
+    if (!person) {
+      const name =
+        [u?.first_name, u?.last_name].filter(Boolean).join(" ").trim() || u?.email || (u?.id ? "Unknown user" : "System");
+      byUser.set(key, (person = { userId: u?.id ?? null, name, email: u?.email ?? null, credits: 0, calls: 0 }));
+    }
+    return person;
+  };
+
   for (const r of rows) {
     if (r.route) records.questions += 1;
     if (r.route && FREE.has(r.route)) {
       records.answered += 1;
+      const person = personOf(r.user);
+      person.answered = (person.answered ?? 0) + 1;
       continue;
     }
     const credits = Math.max(0, Number(r.credits) || 0);
@@ -80,17 +95,9 @@ export function spendTotals(rows: readonly DebitRow[]): {
     const feature = r.feature || "other";
     byFeature[feature] = (byFeature[feature] || 0) + credits;
 
-    const u = r.user;
-    const key = u?.id || "unknown";
-    const existing = byUser.get(key);
-    if (existing) {
-      existing.credits += credits;
-      existing.calls += 1;
-    } else {
-      const name =
-        [u?.first_name, u?.last_name].filter(Boolean).join(" ").trim() || u?.email || (u?.id ? "Unknown user" : "System");
-      byUser.set(key, { userId: u?.id ?? null, name, email: u?.email ?? null, credits, calls: 1 });
-    }
+    const person = personOf(r.user);
+    person.credits += credits;
+    person.calls += 1;
   }
 
   const users = [...byUser.values()].sort((a, b) => b.credits - a.credits);

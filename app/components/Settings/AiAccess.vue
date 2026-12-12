@@ -34,6 +34,7 @@ const props = defineProps<{
 
 interface View {
   policy: AiPolicy;
+  improveOptIn: boolean;
   counts: Record<AiGroup, number>;
   people: AiPerson[];
   walletCredits: number | null;
@@ -124,6 +125,20 @@ function saveCap() {
   );
 }
 
+// ── Help improve the assistant ──────────────────────────────────────────────
+function setImprove(on: boolean) {
+  const current = view.value;
+  if (!current) return;
+  view.value = { ...current, improveOptIn: on };
+  const orgId = props.orgId;
+  queue = queue.then(() =>
+    $fetch("/api/org/ai-access", { method: "PATCH", body: { orgId, ai_improve_opt_in: on } }).catch(async (e: any) => {
+      toast.error(e?.data?.message || "Could not save that");
+      await load();
+    }),
+  );
+}
+
 // ── People ─────────────────────────────────────────────────────────────────
 const PAGE = 8;
 const search = ref("");
@@ -198,6 +213,18 @@ function onSaved(person: AiPerson) {
       <p class="type-meta px-4">
         Credits one person can use in a month. After that they get search instead. {{ walletLine }}
       </p>
+    </section>
+
+    <section v-if="view" class="space-y-2" aria-labelledby="ai-access-improve">
+      <AppGroupedList>
+        <div class="ai-access__row flex items-center justify-between gap-3" data-testid="ai-access-improve">
+          <div class="min-w-0 space-y-0.5">
+            <p id="ai-access-improve" class="type-card">Help improve the assistant</p>
+            <p class="type-meta">Lets HOA Connect keep assistant questions and answers to improve it. Off keeps only usage counts.</p>
+          </div>
+          <AppSwitch :model-value="view.improveOptIn" aria-label="Help improve the assistant" @update:model-value="setImprove" />
+        </div>
+      </AppGroupedList>
     </section>
 
     <section v-if="view" class="space-y-2" aria-labelledby="ai-access-people">

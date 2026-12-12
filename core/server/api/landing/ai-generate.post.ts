@@ -10,6 +10,7 @@
 
 import { readItems } from "@directus/sdk";
 import { MODEL_TIERS } from "#core/shared/ai/credits";
+import { recordAiActivity } from "#core/server/utils/ai-activity";
 import { getLlmProvider } from "#core/server/utils/llm/provider";
 import {
   sanitizeAiLandingResult,
@@ -127,6 +128,17 @@ export default defineEventHandler(async (event) => {
     usage: completion.usage,
     model,
     feature: "draft",
+  });
+  await recordAiActivity(event, {
+    orgId,
+    userId,
+    surface: "landing",
+    question: brief,
+    answer: completion.text,
+    model,
+    usage: completion.usage,
+    credits: charge.credits,
+    transactionId: charge.transactionId,
   });
 
   const parsed = extractJson(completion.text);

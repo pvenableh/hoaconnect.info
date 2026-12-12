@@ -31,13 +31,15 @@ function expectedCall(rel: string): string {
 const CRONS = ["notices/check.ts", "actions/expire-stale.ts"];
 // The fallback for people without the assistant: no AI gate, its own seat check (§3.5).
 const OPEN = ["prompts.get.ts"];
+// The platform's own sweep of old history text (§2.19): no community's switch applies.
+const PLATFORM = ["activity/expire.ts"];
 // The role gate each non-cron route runs first (they read who is asking, then the feature).
 const ROLE_GATES = ["requireOrgComposeAccess(", "if (!allowed)", "canViewLedger(viewer)"];
 
 describe("routes under /api/ai", () => {
-  it("covers all 35 files", () => expect(FILES).toHaveLength(35));
+  it("covers all 36 files", () => expect(FILES).toHaveLength(36));
 
-  for (const rel of FILES.filter((f) => !CRONS.includes(f) && !OPEN.includes(f))) {
+  for (const rel of FILES.filter((f) => !CRONS.includes(f) && !OPEN.includes(f) && !PLATFORM.includes(f))) {
     it(`${rel} calls ${expectedCall(rel)} after its role gate`, () => {
       const src = readFileSync(join(API, rel), "utf8");
       const call = expectedCall(rel);
@@ -58,6 +60,7 @@ describe("routes under /api/ai", () => {
   }
 
   it("the sweep entry points keep their auth", () => {
+    expect(readFileSync(join(API, "activity/expire.ts"), "utf8")).toContain("await requireCronOrAppAdmin(event)");
     expect(readFileSync(join(API, "notices/check.ts"), "utf8")).toContain("requireCronOrAppAdmin(event)");
     expect(readFileSync(join(API, "actions/expire-stale.ts"), "utf8")).toContain("cronSecretMatches(event)");
   });

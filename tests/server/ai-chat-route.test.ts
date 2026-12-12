@@ -324,6 +324,14 @@ describe("POST /api/ai/chat — a turn", () => {
     expect(events.at(-1)).toEqual({ type: "done", credits: 7, balanceCredits: 4993, stop: "end_turn", route: "reason", source: "model" });
   });
 
+  it("leaves one activity row for the operator, authored as the person who asked (P8)", async () => {
+    turns = [{ text: "Nine to nine, daily." }];
+    await chat({});
+    expect(created("ai_activity").map((o) => o.payload)).toEqual([
+      expect.objectContaining({ user: ME, surface: "assistant", route: "reason", conversation: "new-1", credits: 7, input_tokens: 100 }),
+    ]);
+  });
+
   it("opens a conversation in this community, titled from the message and scoped to the page", async () => {
     turns = [{ text: "ok" }];
     const long = "x".repeat(80);

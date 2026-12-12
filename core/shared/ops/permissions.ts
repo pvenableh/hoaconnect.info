@@ -3,16 +3,17 @@
 // Two platform roles, each a Directus role on the user and checked BY ID, never
 // by name: a name is editable in Data Studio, an id is not.
 //   - App Admin: everything.
-//   - Platform Support: reads the console and works the support inbox. No money.
+//   - Platform Support: reads the console and works the support inbox. No money,
+//     and never the text of an assistant turn (`ai.content`).
 //
 // Shared so the server guard (`requireOpsPermission`) and the client gate
 // (`useRoles().isPlatformSupport`) can't disagree about the matrix.
 
 export type PlatformRole = "app_admin" | "platform_support";
-export type OpsPermission = "billing.read" | "billing.write" | "support" | "features.write";
+export type OpsPermission = "billing.read" | "billing.write" | "support" | "features.write" | "ai.content";
 
 export const OPS_PERMISSIONS: Readonly<Record<PlatformRole, readonly OpsPermission[]>> = {
-  app_admin: ["billing.read", "billing.write", "support", "features.write"],
+  app_admin: ["billing.read", "billing.write", "support", "features.write", "ai.content"],
   platform_support: ["billing.read", "support"],
 };
 

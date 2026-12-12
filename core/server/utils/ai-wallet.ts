@@ -198,7 +198,7 @@ export async function chargeForCompletion(opts: {
   feature: AiFeature;
   /** How the turn was answered (core/shared/ai/route.ts), on ask and chat turns. */
   route?: AiRoute | null;
-}): Promise<{ credits: number; balanceCredits: number }> {
+}): Promise<{ credits: number; balanceCredits: number; transactionId?: string | null }> {
   const { orgId, userId, usage, model, feature } = opts;
   // Free/comped ("Hue") accounts meter AI at cost (1× margin); everyone else retail.
   const marginMultiplier = marginForAccount(await orgIsFreeAccount(orgId));
@@ -225,7 +225,7 @@ export async function chargeForCompletion(opts: {
       balance_credits: newBalance,
     } as any)
   );
-  await directus.request(
+  const row: any = await directus.request(
     createItem("ai_transactions", {
       organization: orgId,
       type: "debit",
@@ -241,7 +241,7 @@ export async function chargeForCompletion(opts: {
     } as any)
   );
 
-  return { credits, balanceCredits: newBalance };
+  return { credits, balanceCredits: newBalance, transactionId: row?.id ?? null };
 }
 
 /**
@@ -255,8 +255,8 @@ export async function recordFreeTurn(opts: {
   userId?: string | null;
   feature: AiFeature;
   route: AiRoute;
-}): Promise<void> {
-  await getTypedDirectus().request(
+}): Promise<string | null> {
+  const row: any = await getTypedDirectus().request(
     createItem("ai_transactions", {
       organization: opts.orgId,
       type: "debit",
@@ -269,6 +269,7 @@ export async function recordFreeTurn(opts: {
       route: opts.route,
     } as any)
   );
+  return row?.id ?? null;
 }
 
 /**

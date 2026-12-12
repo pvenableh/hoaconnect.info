@@ -1149,19 +1149,31 @@ export const AI_MODEL_CALLS = [
 
 /**
  * Server routes that spend on a model, or sit under `api/ai/`, without asking
- * who may (docs/plan-ai-access.md §4 P2). The model helpers are matched by name
- * because Nitro auto-imports them. One finding per file.
+ * who may (docs/plan-ai-access.md §4 P2), and model-calling routes that leave no
+ * activity row for the operator (§4 P8). The helpers are matched by name because
+ * Nitro auto-imports them. One finding per file.
  */
 export function findUngatedAiRoute(src: string, file: string): { hits: { line: number; text: string }[]; allowed: number } {
   const code = blankComments(src, "ts");
   const model = new RegExp(`\\b(${AI_MODEL_CALLS.join("|")})\\b`).exec(code);
   if (!model && !/(^|\/)api\/ai\//.test(file)) return { hits: [], allowed: 0 };
+  const line = model ? code.slice(0, model.index).split("\n").length : 1;
+  const finding = (text: string) => ({ hits: [{ line, text }], allowed: 0 });
+  // A marker needs its reason.
+  const marked = (name: string) => new RegExp(`(//|/\\*|\\*)[^\\n]*${name}:[ \\t]*(?!\\*/)\\S`).test(src);
+  let allowed = 0;
+
   // A model call also needs `spends`, which is where the per-person cap is.
   const gated = model ? /\brequireAiAccess\s*\([^;]*\bspends:\s*true/ : /\brequireAiAccess\s*\(/;
-  if (gated.test(code)) return { hits: [], allowed: 0 };
-  // The marker needs its reason.
-  if (/(\/\/|\/\*|\*)[^\n]*allow-ai-access:[ \t]*(?!\*\/)\S/.test(src)) return { hits: [], allowed: 1 };
-  const line = model ? code.slice(0, model.index).split("\n").length : 1;
-  const text = model ? `${model[1]} without requireAiAccess(…, { spends: true })` : "api/ai route without requireAiAccess";
-  return { hits: [{ line, text }], allowed: 0 };
+  if (!gated.test(code)) {
+    if (!marked("allow-ai-access")) {
+      return finding(model ? `${model[1]} without requireAiAccess(…, { spends: true })` : "api/ai route without requireAiAccess");
+    }
+    allowed = 1;
+  }
+  if (model && !/\brecordAiActivity\s*\(/.test(code)) {
+    if (!marked("allow-ai-activity")) return finding(`${model[1]} without recordAiActivity(…)`);
+    allowed = 1;
+  }
+  return { hits: [], allowed };
 }

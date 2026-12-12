@@ -119,7 +119,7 @@ describe("the money read pages' tables", () => {
     const s = src("app/components/pages/AdminAiSpendPage.vue");
     expect(s).toMatch(/:phone="userPhone"/);
     expect(s).toMatch(/:phone-page-size=/);
-    expect(s).toMatch(/userPhone = \{ primary: "person", trailing: "cost", meta: \["credits", "calls"\] \}/);
+    expect(s).toMatch(/userPhone = \{ primary: "person", trailing: "cost", meta: \["credits", "calls", "answered"\] \}/);
     expect(s).not.toMatch(/hideOnMobile|:stack=/);
     expect(s).toMatch(/<AppPhoneFold/);
     expect(s).toMatch(/usePhoneLayout\(\)/);

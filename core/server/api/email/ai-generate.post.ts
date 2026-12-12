@@ -6,6 +6,7 @@
 
 import { readItems } from "@directus/sdk";
 import { MODEL_TIERS } from "#core/shared/ai/credits";
+import { recordAiActivity } from "#core/server/utils/ai-activity";
 import { getLlmProvider } from "#core/server/utils/llm/provider";
 import { parseVariablesSchema, type AiGeneratedEmail } from "#core/shared/email/blocks";
 import type { HoaNewsletterBlock } from "#core/types/directus";
@@ -116,6 +117,17 @@ export default defineEventHandler(async (event) => {
     usage: completion.usage,
     model,
     feature: "draft",
+  });
+  await recordAiActivity(event, {
+    orgId,
+    userId,
+    surface: "email",
+    question: brief,
+    answer: completion.text,
+    model,
+    usage: completion.usage,
+    credits: charge.credits,
+    transactionId: charge.transactionId,
   });
 
   const parsed = extractJson(completion.text) as AiGeneratedEmail | null;

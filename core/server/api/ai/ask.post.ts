@@ -64,11 +64,20 @@ import {
 } from "#core/shared/ai/ask";
 import { balanceAnswer, type OwnerBalance } from "#core/shared/money/owner-balance";
 import { balanceOfAccount, readAccount } from "#core/server/utils/my-account";
-import { cacheEntryValid, overrideFrom, recordsAnswer, routeQuestion, type RecordsCitation } from "#core/shared/ai/route";
+import {
+  CACHED_MODEL,
+  RECORDS_MODEL,
+  cacheEntryValid,
+  overrideFrom,
+  recordsAnswer,
+  routeQuestion,
+  type RecordsCitation,
+} from "#core/shared/ai/route";
 import type { LedgerViewer } from "#core/shared/ledger/visibility";
 import { canViewLedger, visibleTiersFor } from "#core/shared/ledger/visibility";
 import { descriptorFor } from "#core/shared/ledger/events";
 import { AI_PASSAGE_LIMITS } from "#core/shared/search/passages";
+import { recordAiActivity, type AiActivityInput } from "#core/server/utils/ai-activity";
 import { runGuidedSearch } from "#core/server/utils/guided-search";
 import {
   answerCacheHash,
@@ -161,13 +170,19 @@ export default defineEventHandler(async (event) => {
     decision = routeQuestion({ ...routeInput, cacheHit: true });
   }
 
+  // The operator's history: one row per turn, after it is charged.
+  const record = (turn: Partial<AiActivityInput>) =>
+    recordAiActivity(event, { orgId, userId, surface: "ask", question, route: decision.route, why: decision.why, ...turn });
+
   if (decision.route === "answer") {
     const out = recordsAnswer(decision.why, found.answers, found.passages);
-    await recordFreeTurn({ orgId, userId, feature: "ask", route: "answer" });
+    const transactionId = await recordFreeTurn({ orgId, userId, feature: "ask", route: "answer" });
+    await record({ answer: out.text, citations: out.citations, transactionId, model: RECORDS_MODEL });
     return { answer: out.text, grounded: true, citations: out.citations, credits: 0, source: "records", route: "answer" };
   }
   if (decision.route === "cached" && stored) {
-    await recordFreeTurn({ orgId, userId, feature: "ask", route: "cached" });
+    const transactionId = await recordFreeTurn({ orgId, userId, feature: "ask", route: "cached" });
+    await record({ answer: stored.answer, citations: stored.citations, transactionId, model: CACHED_MODEL });
     return {
       answer: stored.answer ?? "",
       grounded: true,
@@ -205,6 +220,7 @@ export default defineEventHandler(async (event) => {
     if (cacheable) {
       await storeAnswerCache({ orgId, surface: "ask", tiers, hash, existingId: stored?.id, sources: sourcesOf(found.passages), answer, citations });
     }
+    await record({ answer, citations, model: COMPOSE_MODEL, usage: completion.usage, credits: charge.credits, transactionId: charge.transactionId });
     return { answer, grounded: true, citations, credits: charge.credits, balanceCredits: charge.balanceCredits, source: "model", route: "compose" };
   }
 
@@ -241,6 +257,7 @@ export default defineEventHandler(async (event) => {
     if (!answerability.answerable) {
       // No model call, no charge. A question the records cannot answer costs the
       // community nothing and gets an honest reply.
+      await record({ answer: answerability.refusal, why: "refused" });
       return {
         answer: answerability.refusal,
         grounded: false,
@@ -274,6 +291,15 @@ export default defineEventHandler(async (event) => {
     tools: [],
   });
   const charge = await chargeForCompletion({ orgId, userId, usage: completion.usage, model: ASK_MODEL, feature: "ask", route: "reason" });
+
+  await record({
+    answer: completion.text,
+    citations,
+    model: ASK_MODEL,
+    usage: completion.usage,
+    credits: charge.credits,
+    transactionId: charge.transactionId,
+  });
 
   return {
     answer: completion.text.trim(),

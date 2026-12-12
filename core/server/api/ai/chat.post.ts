@@ -43,6 +43,7 @@ import { getLlmProvider } from "#core/server/utils/llm/provider";
 import { getActionTools } from "#core/server/utils/llm/tools";
 import { proposeAction } from "#core/server/utils/ai-actions";
 import { getOrgAutonomyTier } from "#core/server/utils/ai-autonomy";
+import { recordAiActivity, type AiActivityInput } from "#core/server/utils/ai-activity";
 import { runGuidedSearch } from "#core/server/utils/guided-search";
 import {
   answerCacheHash,
@@ -229,6 +230,22 @@ export default defineEventHandler(async (event) => {
   const sse = createEventStream(event);
   const meta = JSON.stringify({ type: "meta", conversationId, route: decision.route });
 
+  // The operator's history: one row per turn, written once the answer has
+  // reached the person, while the stream is still open.
+  const record = (turn: Partial<AiActivityInput>) =>
+    recordAiActivity(event, {
+      orgId,
+      userId,
+      surface: "assistant",
+      question: message,
+      route: decision.route,
+      why: decision.why,
+      conversationId,
+      entityType: context?.entityType && allow("entity") ? String(context.entityType) : null,
+      model,
+      ...turn,
+    });
+
   // ── answer / cached: one delta and done, no model ─────────────────────────
   if (free) {
     const out =
@@ -252,17 +269,20 @@ export default defineEventHandler(async (event) => {
             output_tokens: 0,
           } as any)
         );
-        await recordFreeTurn({ orgId, userId, feature: "chat", route: decision.route });
-        await sse.push(
-          JSON.stringify({
-            type: "done",
-            credits: 0,
-            balanceCredits,
-            route: decision.route,
-            source: "records",
-            citations: out.citations,
-          })
-        );
+        const transactionId = await recordFreeTurn({ orgId, userId, feature: "chat", route: decision.route });
+        await sse
+          .push(
+            JSON.stringify({
+              type: "done",
+              credits: 0,
+              balanceCredits,
+              route: decision.route,
+              source: "records",
+              citations: out.citations,
+            })
+          )
+          .catch(() => {});
+        await record({ answer: out.text, citations: out.citations, transactionId });
       } catch (err: any) {
         console.error("AI chat (records) failed:", err?.message || err);
         await sse.push(JSON.stringify({ type: "error", message: "That didn't work. Try again in a moment." }));
@@ -470,17 +490,26 @@ export default defineEventHandler(async (event) => {
           citations,
         });
       }
-      await sse.push(
-        JSON.stringify({
-          type: "done",
-          credits: charge.credits,
-          balanceCredits: charge.balanceCredits,
-          stop: finalStop,
-          route: decision.route,
-          source: "model",
-          ...(decision.route === "compose" ? { citations } : {}),
-        })
-      );
+      await sse
+        .push(
+          JSON.stringify({
+            type: "done",
+            credits: charge.credits,
+            balanceCredits: charge.balanceCredits,
+            stop: finalStop,
+            route: decision.route,
+            source: "model",
+            ...(decision.route === "compose" ? { citations } : {}),
+          })
+        )
+        .catch(() => {});
+      await record({
+        answer: full,
+        citations: decision.route === "compose" ? citations : null,
+        usage: usageAcc,
+        credits: charge.credits,
+        transactionId: charge.transactionId,
+      });
     } catch (err: any) {
       console.error("AI chat failed:", err?.message || err);
       await sse.push(JSON.stringify({ type: "error", message: err?.message || "Chat failed" }));

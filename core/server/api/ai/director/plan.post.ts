@@ -38,6 +38,7 @@
 import { randomUUID } from "node:crypto";
 import { readItems } from "@directus/sdk";
 import { MODEL_TIERS } from "#core/shared/ai/credits";
+import { recordAiActivity } from "#core/server/utils/ai-activity";
 import { getLlmProvider } from "#core/server/utils/llm/provider";
 import { getActionTools } from "#core/server/utils/llm/tools";
 import { proposeAction } from "#core/server/utils/ai-actions";
@@ -421,6 +422,19 @@ export default defineEventHandler(async (event) => {
     usage,
     model: PLAN_MODEL,
     feature: "plan",
+  });
+  // A reopened briefing (above) is not a turn: nothing was asked or charged.
+  await recordAiActivity(event, {
+    orgId,
+    userId,
+    surface: "director",
+    question: `Plan for ${scopeLabel}${topic ? `: ${topic}` : ""}`,
+    answer: text,
+    entityType: isEntity ? entityType : null,
+    model: PLAN_MODEL,
+    usage,
+    credits: charge.credits,
+    transactionId: charge.transactionId,
   });
 
   const { intro, points } = splitTldr(text);

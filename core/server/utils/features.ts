@@ -16,13 +16,15 @@ export interface FeatureOrg {
   modules?: unknown;
   feature_locks?: unknown;
   ai_access?: unknown;
+  /** "Help improve the assistant" (docs/plan-ai-access.md §2.17); false stores no text of a turn. */
+  ai_improve_opt_in?: boolean | null;
 }
 
 // The org's switches, the operator's locks and the AI audience, in one read. A failed read
 // rejects: with a lock in play, "could not read" must never mean "no locks".
 export async function loadFeatureOrg(orgId: string): Promise<FeatureOrg> {
   return ((await getTypedDirectus().request(
-    readItem("hoa_organizations", orgId, { fields: ["modules", "feature_locks", "ai_access"] } as any),
+    readItem("hoa_organizations", orgId, { fields: ["modules", "feature_locks", "ai_access", "ai_improve_opt_in"] } as any),
   )) || {}) as FeatureOrg;
 }
 

@@ -639,6 +639,14 @@ describe("findUngatedAiRoute", () => {
   const route = "core/server/api/ai/x.post.ts";
   const elsewhere = "core/server/api/email/x.post.ts";
 
+  it("wants an activity row from a route that calls a model", () => {
+    const gated = 'await requireAiAccess(event, "ask", id, { spends: true }); getLlmProvider();';
+    expect(findUngatedAiRoute(gated, route).hits[0]?.text).toContain("recordAiActivity");
+    expect(findUngatedAiRoute(`// recordAiActivity(event)\n${gated}`, route).hits).toHaveLength(1);
+    expect(findUngatedAiRoute(`// allow-ai-activity: a document, not a turn\n${gated}`, route)).toEqual({ hits: [], allowed: 1 });
+    expect(findUngatedAiRoute(`// allow-ai-activity:\n${gated}`, route).hits).toHaveLength(1);
+  });
+
   it("flags a model call or an api/ai route with no gate", () => {
     expect(findUngatedAiRoute("await chargeForEmbedding({});", elsewhere).hits).toHaveLength(1);
     expect(findUngatedAiRoute("export default 1;", route).hits).toHaveLength(1);
@@ -651,7 +659,8 @@ describe("findUngatedAiRoute", () => {
   });
 
   it("passes a gated route, a reasoned marker and an unrelated route", () => {
-    expect(findUngatedAiRoute('await requireAiAccess(event, "ask", id, { spends: true }); getLlmProvider();', route).hits).toHaveLength(0);
+    const gated = 'await requireAiAccess(event, "ask", id, { spends: true }); getLlmProvider();';
+    expect(findUngatedAiRoute(`${gated} await recordAiActivity(event, turn);`, route).hits).toHaveLength(0);
     expect(findUngatedAiRoute('await requireAiAccess(event, "ask", id);', route).hits).toHaveLength(0);
     expect(findUngatedAiRoute("// allow-ai-access: a cron\nexport default 1;", route)).toEqual({ hits: [], allowed: 1 });
     expect(findUngatedAiRoute("// allow-ai-access:\nexport default 1;", route).hits).toHaveLength(1);

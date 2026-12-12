@@ -9,6 +9,10 @@
       "schedule": "40 7 * * 0"
     },
     {
+      "path": "/api/ai/activity/expire",
+      "schedule": "55 3 * * *"
+    },
+    {
       "path": "/api/email/cron/continue-sends",
       "schedule": "* * * * *"
     },

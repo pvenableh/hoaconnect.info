@@ -17,6 +17,7 @@ import { z } from "zod";
 import { ALL_MODULE_KEYS } from "#core/shared/features/module-keys";
 import { AUTO_EXPIRED_PREFIX } from "#core/shared/ai/actions";
 import { featureState } from "#core/shared/features/feature-state";
+import { recordAiSettingsChange } from "#core/server/utils/ai-activity";
 import { loadFeatureOrg } from "#core/server/utils/features";
 import { inOrgModulesQueue } from "#core/server/utils/org-modules-queue";
 
@@ -28,7 +29,7 @@ const body = z
   .strict();
 
 export default defineEventHandler(async (event) => {
-  await requireUserSession(event);
+  const session = await requireUserSession(event);
   const parsed = body.safeParse(await readBody(event).catch(() => null));
   if (!parsed.success) throw createError({ statusCode: 400, message: parsed.error.issues[0]?.message ?? "Check the form." });
   const { orgId, enabled } = parsed.data;
@@ -64,6 +65,16 @@ export default defineEventHandler(async (event) => {
             )
           )
           .catch((e: any) => console.error("[hoa/modules] expiring pending proposals failed:", e?.message));
+      }
+      // The assistant's switches leave a trail for the operator (§2.21). Unset reads as on.
+      if (key === "attention" || key.startsWith("ai")) {
+        await recordAiSettingsChange({
+          orgId,
+          actorId: (session.user as any)?.id ?? null,
+          kind: "feature",
+          before: { [key]: stored[key] !== false },
+          after: { [key]: enabled },
+        });
       }
     }
     return { modules, changed };

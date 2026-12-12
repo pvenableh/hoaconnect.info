@@ -8,6 +8,7 @@ import { requireGoverningManage } from "#core/server/utils/governing-access";
 import { ocrSourcePage } from "#core/server/utils/governing-pages";
 import { requireOrgId } from "#core/server/utils/org-context";
 
+// allow-ai-activity: processes a document; there is no question and answer to review.
 export default defineEventHandler(async (event) => {
   const orgId = await requireOrgId(event);
   await requireGoverningManage(event, orgId);

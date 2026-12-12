@@ -1,7 +1,8 @@
 #!/usr/bin/env npx tsx
 /**
  * AI access audit — every server route that calls a model, or sits under
- * `api/ai/`, asks who may use it (docs/plan-ai-access.md §4 P2). A GATE AT 0.
+ * `api/ai/`, asks who may use it (docs/plan-ai-access.md §4 P2), and every one
+ * that calls a model records the turn (§4 P8). A GATE AT 0.
  *
  * Usage:
  *   pnpm audit:ai-access           # report (always exits 0)
@@ -24,5 +25,6 @@ runFileAudit({
   fix: [
     'Call `requireAiAccess(event, "<surface>", orgId)` after the route\'s role gate (core/server/utils/ai-access.ts).',
     "A route that acts for no person (a cron) carries `// allow-ai-access: <why>`.",
+    "Call `recordAiActivity(event, …)` once per turn (core/server/utils/ai-activity.ts); a model call that is no person's turn carries `// allow-ai-activity: <why>`.",
   ],
 });

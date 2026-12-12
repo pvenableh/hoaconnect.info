@@ -32,6 +32,7 @@ export default defineEventHandler(async (event) => {
   return {
     org: aiOrgView(org),
     policy,
+    improveOptIn: org.ai_improve_opt_in !== false,
     counts: groupCounts(people),
     overrides: people.filter((p) => Object.keys(p.override).length).map((p) => ({ id: p.id, name: p.name, override: p.override })),
     people,

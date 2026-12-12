@@ -9,6 +9,7 @@ import { updateItem } from "@directus/sdk";
 import { z } from "zod";
 import { AI_SURFACES, surfacesForRole } from "#core/shared/ai/access";
 import { aiPeopleFrom, aiPeopleSpecs, readAsAiAdmin } from "#core/server/utils/ai-access-admin";
+import { recordAiSettingsChange } from "#core/server/utils/ai-activity";
 import { requireOrgId } from "#core/server/utils/area-reads";
 
 const choice = z.enum(["allow", "deny"]).optional();
@@ -21,7 +22,7 @@ const bodySchema = z.object({
 });
 
 export default defineEventHandler(async (event) => {
-  await requireUserSession(event);
+  const session = await requireUserSession(event);
   const id = String(getRouterParam(event, "id") ?? "").trim();
   if (!id) throw createError({ statusCode: 400, message: "id is required" });
   const parsed = bodySchema.safeParse(await readBody(event).catch(() => null));
@@ -45,5 +46,13 @@ export default defineEventHandler(async (event) => {
 
   const stored = Object.keys(override).length ? override : null;
   await getTypedDirectus().request(updateItem("hoa_members" as any, id, { ai_access: stored } as any));
+  await recordAiSettingsChange({
+    orgId,
+    actorId: (session.user as any)?.id ?? null,
+    kind: "member_override",
+    subjectMemberId: id,
+    before: Object.keys(person.override).length ? person.override : null,
+    after: stored,
+  });
   return { person: { ...person, override } };
 });

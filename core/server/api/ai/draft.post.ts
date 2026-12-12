@@ -11,6 +11,7 @@
 
 import { readItems } from "@directus/sdk";
 import { MODEL_TIERS, type ModelTier } from "#core/shared/ai/credits";
+import { recordAiActivity } from "#core/server/utils/ai-activity";
 import { getLlmProvider } from "#core/server/utils/llm/provider";
 
 export default defineEventHandler(async (event) => {
@@ -63,6 +64,7 @@ export default defineEventHandler(async (event) => {
 
   // Stream in the background; return the SSE response immediately.
   (async () => {
+    let full = "";
     try {
       const stream = llm.stream({
         model,
@@ -73,6 +75,7 @@ export default defineEventHandler(async (event) => {
 
       for await (const ev of stream) {
         if (ev.type === "content_block_delta" && ev.delta.type === "text_delta") {
+          full += ev.delta.text;
           await sse.push(JSON.stringify({ type: "delta", text: ev.delta.text }));
         }
       }
@@ -85,9 +88,20 @@ export default defineEventHandler(async (event) => {
         model,
         feature: body?.subject || body?.content ? "rewrite" : "draft",
       });
-      await sse.push(
-        JSON.stringify({ type: "done", credits: charge.credits, balanceCredits: charge.balanceCredits })
-      );
+      await sse
+        .push(JSON.stringify({ type: "done", credits: charge.credits, balanceCredits: charge.balanceCredits }))
+        .catch(() => {});
+      await recordAiActivity(event, {
+        orgId,
+        userId,
+        surface: "draft",
+        question: instruction,
+        answer: full,
+        model,
+        usage: final.usage,
+        credits: charge.credits,
+        transactionId: charge.transactionId,
+      });
     } catch (err: any) {
       console.error("AI draft failed:", err?.message || err);
       await sse.push(JSON.stringify({ type: "error", message: err?.message || "Draft failed" }));

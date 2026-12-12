@@ -190,7 +190,11 @@ describe("platform roles", () => {
   });
 
   it("gives Platform Support reading and support, never money", () => {
-    expect(OPS_PERMISSIONS.app_admin).toEqual(["billing.read", "billing.write", "support", "features.write"]);
+    expect(OPS_PERMISSIONS.app_admin).toEqual(["billing.read", "billing.write", "support", "features.write", "ai.content"]);
+    // The text of assistant turns is the App Admin's alone (docs/plan-ai-access.md §2.16).
+    expect(opsCan("app_admin", "ai.content")).toBe(true);
+    expect(opsCan("platform_support", "ai.content")).toBe(false);
+    expect(opsCan(null, "ai.content")).toBe(false);
     expect(opsCan("platform_support", "billing.read")).toBe(true);
     expect(opsCan("platform_support", "support")).toBe(true);
     expect(opsCan("platform_support", "billing.write")).toBe(false);

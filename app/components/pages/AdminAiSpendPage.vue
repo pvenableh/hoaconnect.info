@@ -14,6 +14,7 @@ interface SpendUser {
   email: string | null;
   credits: number;
   calls: number;
+  answered?: number;
 }
 interface SpendResponse {
   scope: "all";
@@ -93,12 +94,13 @@ const features = computed(() => {
 const userColumns = [
   { key: "person", label: "Person", sortable: true, value: (r: any) => r.name },
   { key: "calls", label: "Calls", align: "right" as const, sortable: true },
+  { key: "answered", label: "From your records", align: "right" as const, sortable: true, value: (r: any) => r.answered ?? 0 },
   { key: "credits", label: "Credits", align: "right" as const, sortable: true },
   { key: "cost", label: "\u2248 Cost", align: "right" as const, value: (r: any) => r.credits },
 ];
 // The phone row (docs/plan-ux-rollout.md 2.9 "Tables"): the person and the cost,
 // then credits and calls on the meta line. The desk keeps every column.
-const userPhone = { primary: "person", trailing: "cost", meta: ["credits", "calls"] };
+const userPhone = { primary: "person", trailing: "cost", meta: ["credits", "calls", "answered"] };
 
 // A phone leads with what was spent and what is left; the stat cards fold.
 const phone = usePhoneLayout();
@@ -193,6 +195,9 @@ const phoneFacts = computed(() => {
             <!-- The unit words show only on the phone row's meta line (below 640 px); the desk has headers. -->
             <template #cell-calls="{ value }">
               <span class="tabular-nums">{{ fmtCredits(value as number) }}<span class="sm:hidden"> calls</span></span>
+            </template>
+            <template #cell-answered="{ value }">
+              <span class="tabular-nums">{{ fmtCredits(value as number) }}<span class="sm:hidden"> from your records</span></span>
             </template>
             <template #cell-credits="{ value }">
               <span class="t-text font-medium tabular-nums">{{ fmtCredits(value as number) }}<span class="sm:hidden"> credits</span></span>

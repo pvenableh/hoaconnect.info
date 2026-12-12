@@ -113,7 +113,7 @@ export function roleContextSpecs(userId: string, orgId: string, today = new Date
       sort: ["sort"],
       limit: -1,
     },
-    rc_org: { collection: "hoa_organizations", filter: { id: { _eq: orgId } }, fields: ["billing_account.id", "billing_account.owner", "modules", "feature_locks", "ai_access"], limit: 1 },
+    rc_org: { collection: "hoa_organizations", filter: { id: { _eq: orgId } }, fields: ["billing_account.id", "billing_account.owner", "modules", "feature_locks", "ai_access", "ai_improve_opt_in"], limit: 1 },
     rc_seats: {
       collection: "billing_account_members",
       filter: { user: { _eq: userId } },
