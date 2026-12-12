@@ -1,0 +1,52 @@
+/**
+ * Who is searching. Built from what the access helpers already answered, and
+ * handed to each owning module's own visibility rule: no rule is written here.
+ */
+import type { Actor } from "../permissions";
+import { hasCapability } from "../permissions";
+import type { LedgerViewer } from "../ledger/visibility";
+import type { MeetingViewer } from "../meetings/audience";
+import type { AudienceResidency } from "../audience/reach";
+
+export interface SearchViewer {
+  readonly userId: string;
+  readonly actors: readonly Actor[];
+  readonly admin: boolean;
+  /** An ACTIVE membership in this community. */
+  readonly active: boolean;
+  readonly works: { meetings: boolean; documents: boolean; communications: boolean };
+  readonly meeting: MeetingViewer;
+  readonly ledger: LedgerViewer;
+  /** Ids of the sent emails delivered to this person. */
+  readonly sentToMe: ReadonlySet<string>;
+}
+
+export function searchViewerFrom(input: {
+  userId: string;
+  actors: readonly Actor[];
+  residency?: AudienceResidency;
+  /** Manager grants for an active Property Manager membership, else null. */
+  grants?: Record<string, boolean> | null;
+  /** Helper and committee areas. */
+  helps?: readonly string[];
+  sentToMe?: Iterable<string>;
+}): SearchViewer {
+  const actors = input.actors;
+  const admin = actors.includes("admin");
+  const active = actors.includes("member");
+  const board = actors.some((a) => a.startsWith("board_"));
+  const works = (area: string) => admin || input.grants?.[area] === true || !!input.helps?.includes(area);
+  return {
+    userId: input.userId,
+    actors,
+    admin,
+    active,
+    works: { meetings: works("meetings"), documents: works("documents"), communications: works("communications") },
+    meeting: { works: works("meetings"), active, residency: input.residency ?? "none", board },
+    ledger: { isAdmin: admin, isMember: active, isBoard: board, isManager: !!input.grants },
+    sentToMe: new Set(input.sentToMe ?? []),
+  };
+}
+
+/** Governing documents are read with a seat (`requireGoverningAccess`'s own test). */
+export const readsGoverning = (viewer: SearchViewer): boolean => hasCapability([...viewer.actors], "governing:read");

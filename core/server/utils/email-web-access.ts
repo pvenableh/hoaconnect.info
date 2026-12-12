@@ -13,6 +13,7 @@
 import { readItems } from "@directus/sdk";
 import type { H3Event } from "h3";
 import { RESIDENCY_UNIT_FIELDS, standingFor } from "#core/shared/members/residency";
+import { isRestrictedEmail } from "#core/shared/email/web-access";
 
 export interface WebEmailAudience {
   id: string;
@@ -23,8 +24,7 @@ export interface WebEmailAudience {
 
 export const WEB_AUDIENCE_FIELDS = ["visibility", "recipient_filter", "recipient_ids"] as const;
 
-export const isRestrictedEmail = (email: Pick<WebEmailAudience, "visibility" | "recipient_filter">): boolean =>
-  email.visibility !== "public" || (!!email.recipient_filter && email.recipient_filter !== "all");
+export { isRestrictedEmail };
 
 const idList = (value: unknown): string[] => {
   let list = value;

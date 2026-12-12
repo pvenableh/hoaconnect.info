@@ -1,0 +1,164 @@
+/**
+ * The reads behind GET /api/search (docs/plan-ai-access.md §3.4), as batch
+ * specs. All of them ride with the caller's access snapshot as ONE request
+ * (batchWithAccessSnapshot): Directus serves requests in turn, so the count of
+ * requests is what a keystroke costs. Every spec is scoped to the community.
+ * The route decides who sees what before any row is returned.
+ */
+import {
+  ANNOUNCEMENT_TYPES,
+  FETCH_PER_GROUP,
+  SEARCH_GROUPS,
+  anyTermFilter,
+  buildSearchFilter,
+  type SearchGroupKey,
+} from "#core/shared/search";
+import { matchIntents, type FactKey } from "#core/shared/search/intents";
+import { searchTerms } from "#core/shared/search/terms";
+import type { ReadSpec } from "./directus-graphql";
+import { leadFilter } from "./quickbooks";
+
+/** Ledger entries scored per visibility tier, newest first (the Ask fallback's window). */
+const LEDGER_WINDOW = 200;
+
+export const groupKey = (key: SearchGroupKey) => `g_${key.replace(/-/g, "_")}`;
+
+const EMAIL_FIELDS = ["id", "subject", "content", "sent_at", "web_slug", "visibility", "recipient_filter"];
+const LEDGER_FIELDS = ["id", "event_type", "occurred_at", "actor_name", "visibility", "summary", "payload"];
+
+export function searchSpecs(orgId: string, userId: string, q: string, now = new Date()): Record<string, ReadSpec> {
+  const org = { organization: { _eq: orgId } };
+  const terms = searchTerms(q);
+  const today = now.toISOString().slice(0, 10);
+  const scoped = (...more: Record<string, unknown>[]) => ({ _and: [org, ...more] });
+
+  const specs: Record<string, ReadSpec> = {
+    org: {
+      collection: "hoa_organizations",
+      filter: { id: { _eq: orgId } },
+      fields: [
+        "modules", "feature_locks", "phone", "email", "street_address", "city", "state", "zip", "timezone",
+        "payment_instructions", "default_monthly_dues", "late_fee_enabled", "late_fee_amount", "late_fee_kind",
+        "payment_grace_period_days",
+      ],
+      limit: 1,
+    },
+    // Delivery records of the caller's own memberships here: which restricted emails are theirs.
+    delivered: {
+      collection: "hoa_email_recipients",
+      filter: { member: { user: { _eq: userId }, organization: { _eq: orgId } } },
+      fields: ["email"],
+      limit: -1,
+    },
+  };
+
+  for (const def of SEARCH_GROUPS) {
+    specs[groupKey(def.key)] = {
+      collection: def.collection,
+      filter: buildSearchFilter(def, orgId, q, userId),
+      fields: def.fields,
+      ...(def.dateField ? { sort: [`-${def.dateField}`] } : {}),
+      limit: FETCH_PER_GROUP,
+    };
+  }
+
+  // Passages: rows holding any of the words; coverage is judged in code.
+  specs.p_gov_documents = { collection: "hoa_governing_documents", filter: org, fields: ["id", "title", "status", "sort", "or_book", "or_page_start", "recorded_on"], limit: -1 };
+  specs.p_provisions = {
+    collection: "hoa_governing_provisions",
+    filter: scoped(anyTermFilter(["heading", "text", "citation"], terms)),
+    fields: ["id", "document", "sort", "citation", "heading", "text", "or_page_start", "review_state"],
+    limit: 80,
+  };
+  specs.p_rules = {
+    collection: "hoa_governance",
+    filter: scoped({ status: { _eq: "published" } }, anyTermFilter(["title", "summary", "content"], terms)),
+    fields: ["id", "title", "status", "section_number", "summary", "content", "effective_date", "date_updated", "date_created"],
+    limit: 40,
+  };
+  // Both tiers, read apart so a member's window is not crowded out by the board's; who may see each is the ledger's rule.
+  for (const tier of ["owners", "board"] as const) {
+    specs[`p_ledger_${tier}`] = {
+      collection: "org_audit_log",
+      filter: scoped({ visibility: { _eq: tier } }),
+      fields: LEDGER_FIELDS,
+      sort: ["-occurred_at"],
+      limit: LEDGER_WINDOW,
+    };
+  }
+  specs.p_documents = {
+    collection: "hoa_documents",
+    filter: scoped({ status: { _eq: "published" } }, anyTermFilter(["title"], terms)),
+    fields: ["id", "title", "status", "date_published"],
+    limit: 40,
+  };
+  specs.p_emails = {
+    collection: "hoa_emails",
+    filter: scoped({ status: { _eq: "sent" } }, { email_type: { _in: ANNOUNCEMENT_TYPES } }, anyTermFilter(["subject", "content"], terms)),
+    fields: EMAIL_FIELDS,
+    sort: ["-sent_at"],
+    limit: 20,
+  };
+
+  // Quick answers: only the facts the question names.
+  const facts: Record<FactKey, ReadSpec> = {
+    meetings: {
+      collection: "hoa_meetings",
+      filter: scoped({ is_published: { _eq: true } }),
+      fields: ["id", "title", "type", "status", "meeting_date", "location", "minutes", "is_published", "target_audience"],
+      sort: ["-meeting_date"],
+      limit: 40,
+    },
+    charges: {
+      collection: "payment_requests",
+      filter: scoped({ member: { user: { _eq: userId } } }, { status: { _neq: "draft" } }),
+      fields: ["id", "title", "status", "amount_remaining", "due_date", "source"],
+      limit: 500,
+    },
+    allocations: {
+      collection: "payment_allocations",
+      filter: scoped({ member: { user: { _eq: userId } } }),
+      fields: ["member", "payment_request", "amount", "refund_ref"],
+      limit: 2000,
+    },
+    terms: {
+      collection: "hoa_board_members",
+      filter: {
+        _and: [
+          { hoa_member: { organization: { _eq: orgId } } },
+          { status: { _eq: "published" } },
+          { _or: [{ term_start: { _lte: today } }, { term_start: { _null: true } }] },
+          { _or: [{ term_end: { _gte: today } }, { term_end: { _null: true } }] },
+        ],
+      },
+      fields: ["title", "holder_name", "hoa_member.first_name", "hoa_member.last_name"],
+      sort: ["sort"],
+      limit: 30,
+    },
+    managers: {
+      collection: "hoa_members",
+      filter: scoped({ is_manager: { _eq: true } }, { status: { _eq: "active" } }),
+      fields: ["first_name", "last_name", "manager_title"],
+      limit: 5,
+    },
+    requests: {
+      collection: "hoa_requests",
+      filter: scoped({ submitted_by: { _eq: userId } }),
+      fields: ["id", "title", "status", "submitted_by"],
+      sort: ["-date_created"],
+      limit: 40,
+    },
+    announcements: {
+      collection: "hoa_emails",
+      filter: scoped({ status: { _eq: "sent" } }, { email_type: { _in: ANNOUNCEMENT_TYPES } }),
+      fields: EMAIL_FIELDS,
+      sort: ["-sent_at"],
+      limit: 20,
+    },
+  };
+  for (const intent of matchIntents(q)) for (const key of intent.reads) specs[`f_${key}`] = facts[key];
+  // What counts in a balance while QuickBooks leads rides along with the charges.
+  if (specs.f_charges) specs.f_lead = { collection: "quickbooks_links", fields: ["id"], filter: leadFilter(orgId), limit: 1 };
+
+  return specs;
+}

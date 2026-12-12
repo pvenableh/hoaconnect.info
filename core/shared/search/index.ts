@@ -2,25 +2,27 @@
  * The record groups Spotlight (⌘K) searches, and who may search each.
  *
  * Pure — no Directus, no H3 — so the gating and the filter shape are unit
- * tested (tests/shared/search.test.ts) and the route (`GET /api/search`) is a
- * thin loop over this table.
+ * tested (tests/shared/search.test.ts) and `GET /api/search` only runs it.
  *
- * WHO: record search is a STAFF affordance. Every hit links into /admin, which
- * a plain member cannot open, so offering members a list of their neighbours'
- * names would be both a privacy leak and a page of dead links. Members still
- * get the destination search (apps and sections), which is client-side.
- * Within staff, each group is further gated on the capability matrix
- * (`core/shared/permissions.ts`), the same table the routes enforce.
+ * WHO: every group names an `audience`. "staff" groups (people, homes, vendors,
+ * projects, channels) link into /admin and stay staff-only: offering a member a
+ * list of their neighbours' names would be a privacy leak. "member" groups are
+ * an allowlist, and each one's `scope` is the rule of the module that owns the
+ * rows (meetingVisibleTo, document statuses, the caller's own requests and
+ * charges). No new visibility rule is written here.
  *
  * ORG SCOPE: every filter carries `organization = orgId`. The route queries
- * with the admin token (it has to — a board member's Directus role cannot read
- * every collection), so this filter is the ONLY thing between a caller and
+ * with the admin token, so this filter is the ONLY thing between a caller and
  * another association's rows. `buildSearchFilter` always adds it; there is a
  * test that it cannot be omitted.
  */
 import type { Actor, Capability } from "#core/shared/permissions";
 import { hasCapability } from "#core/shared/permissions";
 import { RESIDENCY_LABEL_FIELDS, residencyLabel } from "../members/residency";
+import { meetingVisibleTo } from "../meetings/audience";
+import { isRestrictedEmail } from "../email/web-access";
+import { plainText, scoreFields, searchTerms, termVariants } from "./terms";
+import type { SearchViewer } from "./viewer";
 
 export type SearchGroupKey =
   | "members"
@@ -30,7 +32,11 @@ export type SearchGroupKey =
   | "meetings"
   | "requests"
   | "projects"
-  | "channels";
+  | "channels"
+  | "my-requests"
+  | "charges"
+  | "rules"
+  | "announcements";
 
 export interface SearchHit {
   id: string;
@@ -59,11 +65,18 @@ export interface SearchGroupDef {
   icon: string;
   collection: string;
   module?: string;
+  audience: "staff" | "member";
   /** A capability from the matrix, or "admin" for association admins only. */
-  requires: Capability | "admin";
+  requires?: Capability | "admin";
   fields: string[];
   searchFields: string[];
-  toHit: (row: Row) => SearchHit;
+  /** Conditions that go in the query itself (the caller's own rows, sent mail only). */
+  where?: (userId: string) => Record<string, unknown>[];
+  /** The owning module's rule for one row; null when this caller may not search the group. */
+  scope: (viewer: SearchViewer) => ((row: Row) => boolean) | null;
+  /** The field a row's recency is read from. */
+  dateField?: string;
+  toHit: (row: Row, viewer?: SearchViewer) => SearchHit;
 }
 
 const STAFF: Actor[] = [
@@ -77,8 +90,11 @@ const STAFF: Actor[] = [
 ];
 
 export const MIN_QUERY = 2;
-export const MAX_QUERY = 64;
+/** Long enough for a whole question; only its words are searched for. */
+export const MAX_QUERY = 200;
 export const PER_GROUP = 5;
+/** Rows read per group; ranking and the visibility rule run over these. */
+export const FETCH_PER_GROUP = 20;
 
 /**
  * Does what was typed into Spotlight read as a question for the assistant
@@ -100,6 +116,23 @@ const join = (...parts: Array<string | null | undefined>) =>
 
 const shortDate = (v: string | null | undefined) => (v ? String(v).slice(0, 10) : "");
 
+const hasSeat = (viewer: SearchViewer) => viewer.active || viewer.admin;
+
+/** A staff group's rule: the capability matrix decides the group, every row follows. */
+const staffScope = (requires: Capability | "admin") => (viewer: SearchViewer) => {
+  if (!isStaff(viewer.actors)) return null;
+  const may = requires === "admin" ? viewer.admin : hasCapability([...viewer.actors], requires);
+  return may ? () => true : null;
+};
+
+const money = (v: unknown) => `$${Number(v ?? 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+export const ANNOUNCEMENT_TYPES = ["announcement", "newsletter", "notice"];
+
+/** May this caller read this sent email: it went to everyone publicly, to them, or they send the community's mail. */
+export const mayReadEmail = (row: Row, viewer: SearchViewer): boolean =>
+  viewer.works.communications || !isRestrictedEmail(row) || viewer.sentToMe.has(String(row.id));
+
 export const SEARCH_GROUPS: SearchGroupDef[] = [
   {
     key: "members",
@@ -107,7 +140,9 @@ export const SEARCH_GROUPS: SearchGroupDef[] = [
     icon: "lucide:users-round",
     collection: "hoa_members",
     module: "directory",
+    audience: "staff",
     requires: "directory:read",
+    scope: staffScope("directory:read"),
     fields: ["id", "first_name", "last_name", "email", "member_type", ...RESIDENCY_LABEL_FIELDS, "company", "user"],
     searchFields: ["first_name", "last_name", "email", "company", "phone"],
     toHit: (r) => ({
@@ -124,7 +159,9 @@ export const SEARCH_GROUPS: SearchGroupDef[] = [
     icon: "lucide:door-closed",
     collection: "hoa_units",
     module: "directory",
+    audience: "staff",
     requires: "directory:read",
+    scope: staffScope("directory:read"),
     fields: ["id", "unit_number", "occupancy"],
     searchFields: ["unit_number"],
     toHit: (r) => ({
@@ -140,7 +177,9 @@ export const SEARCH_GROUPS: SearchGroupDef[] = [
     icon: "lucide:contact",
     collection: "hoa_vendors",
     module: "vendors",
+    audience: "staff",
     requires: "directory:read",
+    scope: staffScope("directory:read"),
     fields: ["id", "company", "name", "category", "email"],
     searchFields: ["company", "name", "email", "category"],
     toHit: (r) => ({
@@ -156,14 +195,20 @@ export const SEARCH_GROUPS: SearchGroupDef[] = [
     icon: "lucide:file-text",
     collection: "hoa_documents",
     module: "documents",
-    requires: "documents:read",
-    fields: ["id", "title", "date_published"],
+    audience: "member",
+    fields: ["id", "title", "date_published", "status"],
+    dateField: "date_published",
+    // The member Documents page lists what is published; its helpers see drafts too; an admin, all.
+    scope: (viewer) =>
+      hasSeat(viewer)
+        ? (r) => viewer.admin || r.status === "published" || (viewer.works.documents && r.status === "draft")
+        : null,
     searchFields: ["title"],
-    toHit: (r) => ({
+    toHit: (r, viewer) => ({
       id: String(r.id),
       name: r.title || "Document",
       description: shortDate(r.date_published),
-      to: "/admin/documents",
+      to: viewer && !viewer.admin ? `/documents/${encodeURIComponent(String(r.id))}` : "/admin/documents",
     }),
   },
   {
@@ -172,14 +217,16 @@ export const SEARCH_GROUPS: SearchGroupDef[] = [
     icon: "lucide:calendar-days",
     collection: "hoa_meetings",
     module: "meetings",
-    requires: "documents:read",
-    fields: ["id", "title", "meeting_date", "location"],
+    audience: "member",
+    fields: ["id", "title", "meeting_date", "location", "is_published", "target_audience"],
+    dateField: "meeting_date",
+    scope: (viewer) => (hasSeat(viewer) ? (r) => meetingVisibleTo(r, viewer.meeting) : null),
     searchFields: ["title", "location"],
-    toHit: (r) => ({
+    toHit: (r, viewer) => ({
       id: String(r.id),
       name: r.title || "Meeting",
       description: join(shortDate(r.meeting_date), r.location),
-      to: "/admin/meetings",
+      to: !viewer || viewer.admin ? "/admin/meetings" : viewer.meeting.works ? "/manage/meetings" : "/meetings",
     }),
   },
   {
@@ -192,8 +239,11 @@ export const SEARCH_GROUPS: SearchGroupDef[] = [
     // open. It used `violations:manage` (property managers and the "member"
     // board title), a capability checked nowhere else, so those hits were dead
     // links. docs/spec-delegation.md.
+    audience: "staff",
     requires: "admin",
-    fields: ["id", "title", "type", "status"],
+    scope: staffScope("admin"),
+    dateField: "date_created",
+    fields: ["id", "title", "type", "status", "description", "date_created"],
     searchFields: ["title", "description"],
     toHit: (r) => ({
       id: String(r.id),
@@ -208,8 +258,10 @@ export const SEARCH_GROUPS: SearchGroupDef[] = [
     icon: "lucide:kanban-square",
     collection: "hoa_projects",
     module: "projects",
+    audience: "staff",
     requires: "projects:read",
-    fields: ["id", "title", "status"],
+    scope: staffScope("projects:read"),
+    fields: ["id", "title", "status", "description"],
     searchFields: ["title", "description"],
     toHit: (r) => ({
       id: String(r.id),
@@ -226,7 +278,9 @@ export const SEARCH_GROUPS: SearchGroupDef[] = [
     icon: "lucide:messages-square",
     collection: "hoa_channels",
     module: "channels",
+    audience: "staff",
     requires: "admin",
+    scope: staffScope("admin"),
     fields: ["id", "name", "slug", "description"],
     searchFields: ["name", "description"],
     toHit: (r) => ({
@@ -236,16 +290,90 @@ export const SEARCH_GROUPS: SearchGroupDef[] = [
       to: `/admin/channels/${encodeURIComponent(String(r.slug || r.id))}`,
     }),
   },
+  {
+    key: "my-requests",
+    label: "Your requests",
+    icon: "lucide:clipboard-list",
+    collection: "hoa_requests",
+    module: "requests",
+    audience: "member",
+    fields: ["id", "title", "type", "status", "description", "date_created"],
+    searchFields: ["title", "description"],
+    where: (userId) => [{ submitted_by: { _eq: userId } }],
+    dateField: "date_created",
+    // An admin already searches every request above.
+    scope: (viewer) => (viewer.active && !viewer.admin ? () => true : null),
+    toHit: (r) => ({
+      id: String(r.id),
+      name: r.title || "Request",
+      description: join(r.type, r.status),
+      to: `/requests/${encodeURIComponent(String(r.id))}`,
+    }),
+  },
+  {
+    key: "charges",
+    label: "Your charges",
+    icon: "lucide:receipt",
+    collection: "payment_requests",
+    module: "payments",
+    audience: "member",
+    fields: ["id", "title", "description", "status", "amount", "due_date"],
+    searchFields: ["title", "description"],
+    where: (userId) => [{ member: { user: { _eq: userId } } }, { status: { _neq: "draft" } }],
+    dateField: "due_date",
+    scope: (viewer) => (viewer.active ? () => true : null),
+    toHit: (r) => ({
+      id: String(r.id),
+      name: r.title || "Charge",
+      description: join(money(r.amount), r.due_date ? `due ${shortDate(r.due_date)}` : null, r.status === "paid" ? "paid" : null),
+      to: "/payments",
+    }),
+  },
+  {
+    key: "rules",
+    label: "Rules",
+    icon: "lucide:scale",
+    collection: "hoa_governance",
+    module: "rules",
+    audience: "member",
+    fields: ["id", "title", "section_number", "summary", "content", "effective_date"],
+    searchFields: ["title", "section_number", "summary", "content"],
+    where: () => [{ status: { _eq: "published" } }],
+    dateField: "effective_date",
+    scope: (viewer) => (hasSeat(viewer) ? () => true : null),
+    toHit: (r) => ({
+      id: String(r.id),
+      name: [r.section_number, r.title].filter(Boolean).join(" ") || "Rule",
+      description: plainText(r.summary).slice(0, 80),
+      to: "/rules",
+    }),
+  },
+  {
+    key: "announcements",
+    label: "Announcements",
+    icon: "lucide:megaphone",
+    collection: "hoa_emails",
+    module: "email",
+    audience: "member",
+    fields: ["id", "subject", "content", "sent_at", "web_slug", "visibility", "recipient_filter"],
+    searchFields: ["subject", "content"],
+    where: () => [{ status: { _eq: "sent" } }, { email_type: { _in: ANNOUNCEMENT_TYPES } }],
+    dateField: "sent_at",
+    scope: (viewer) => (hasSeat(viewer) ? (r) => mayReadEmail(r, viewer) : null),
+    toHit: (r) => ({
+      id: String(r.id),
+      name: r.subject || "Announcement",
+      description: shortDate(r.sent_at),
+      to: `/announcements/email/${encodeURIComponent(String(r.web_slug || r.id))}`,
+    }),
+  },
 ];
 
 export const isStaff = (actors: Iterable<Actor>) => [...actors].some((a) => STAFF.includes(a));
 
-/** The groups this caller may search. Empty for a non-staff caller. */
-export function searchGroupsFor(actors: Actor[]): SearchGroupDef[] {
-  if (!isStaff(actors)) return [];
-  return SEARCH_GROUPS.filter((g) =>
-    g.requires === "admin" ? actors.includes("admin") : hasCapability(actors, g.requires),
-  );
+/** The groups this caller may search, each decided by its own `scope`. */
+export function searchGroupsFor(viewer: SearchViewer): SearchGroupDef[] {
+  return SEARCH_GROUPS.filter((g) => g.scope(viewer) !== null);
 }
 
 /** Trimmed and bounded; null when too short to be worth a round trip. */
@@ -254,14 +382,42 @@ export function normalizeQuery(raw: unknown): string | null {
   return q.length >= MIN_QUERY ? q : null;
 }
 
-/** Directus filter: the org scope AND any search field containing the query. */
-export function buildSearchFilter(def: SearchGroupDef, orgId: string, q: string) {
+/** Any of `fields` containing any way of writing any of `terms`. */
+export function anyTermFilter(fields: readonly string[], terms: readonly string[]) {
+  const variants = [...new Set(terms.flatMap(termVariants))];
+  return { _or: variants.flatMap((v) => fields.map((f) => ({ [f]: { _icontains: v } }))) };
+}
+
+/** Directus filter: the org scope, the group's own conditions, and every term in some search field. */
+export function buildSearchFilter(def: SearchGroupDef, orgId: string, q: string, userId = "") {
+  if (def.where && !userId) throw new Error(`search group ${def.key} needs the caller`);
   return {
     _and: [
       { organization: { _eq: orgId } },
-      { _or: def.searchFields.map((f) => ({ [f]: { _icontains: q } })) },
-    ],
+      ...(def.where?.(userId) ?? []),
+      ...searchTerms(q).map((t) => anyTermFilter(def.searchFields, [t])),
+    ] as Record<string, any>[],
   };
+}
+
+/** One group's hits from the rows read for it: the owning module's rule, then rank, then the top few. */
+export function groupHits(def: SearchGroupDef, rows: readonly Row[], viewer: SearchViewer, q: string, now = new Date()): SearchHit[] {
+  const keep = def.scope(viewer);
+  if (!keep) return [];
+  const terms = searchTerms(q);
+  return (rows ?? [])
+    .filter(keep)
+    .flatMap((row) => {
+      const score = scoreFields(
+        def.searchFields.map((f) => (row[f] == null ? null : plainText(String(row[f])))),
+        terms,
+        { date: def.dateField ? row[def.dateField] : null, now },
+      );
+      return score === null ? [] : [{ row, score }];
+    })
+    .sort((a, b) => b.score - a.score)
+    .slice(0, PER_GROUP)
+    .map(({ row }) => def.toHit(row, viewer));
 }
 
 /**

@@ -36,8 +36,11 @@ interface AskResponse {
   balanceCredits: number;
 }
 
-const { can } = useAiAccess();
-const askOn = computed(() => can("ask"));
+const { can, ready } = useAiAccess();
+// Without the assistant (switched off, outside the audience, or out of credits)
+// the box searches the records instead (AiRecordSearch).
+const outOfCredits = ref(false);
+const askOn = computed(() => can("ask") && !outOfCredits.value);
 const question = ref("");
 const asking = ref(false);
 const answer = ref<AskResponse | null>(null);
@@ -76,10 +79,9 @@ const ask = async (text?: string) => {
     });
   } catch (e: any) {
     const status = e?.statusCode ?? e?.response?.status;
+    outOfCredits.value = status === 402;
     error.value =
-      status === 402
-        ? "This community is out of AI credits. An administrator can top them up."
-        : status === 403
+      status === 403
           ? "This community's records are for its members."
           : e?.data?.message || "That didn't work. Try again in a moment.";
   } finally {
@@ -95,7 +97,8 @@ const reset = () => {
 </script>
 
 <template>
-  <div v-if="askOn" class="ios-card overflow-hidden">
+  <AiRecordSearch v-if="ready && !askOn" :slug="props.slug" :initial="outOfCredits ? question : ''" />
+  <div v-else-if="askOn" class="ios-card overflow-hidden">
     <div class="p-4 sm:p-5">
       <div class="flex items-start gap-3">
         <span class="mt-0.5 shrink-0 inline-flex items-center justify-center w-8 h-8 rounded-full t-bg-accent/15 t-text-accent">
