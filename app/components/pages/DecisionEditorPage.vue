@@ -43,6 +43,8 @@ import type { Poll } from "#core/app/composables/usePolls";
 const props = defineProps<{ decisionId: string }>();
 
 const { confirm } = useConfirm();
+// Below 768 px a decision is read, opened and extended, not written (plan-ux-rollout 2.8).
+const phone = usePhoneLayout();
 const { buildOrgPath, navigateToOrg } = useOrgNavigation();
 const base = useDecisionsBase();
 const polls = usePolls();
@@ -350,6 +352,29 @@ const subtitle = computed(() =>
           </template>
         </AppEmptyState>
       </div>
+
+      <AppDeskOnly
+        v-else-if="phone"
+        :label="isNew ? 'Write this decision on a computer' : 'Edit this decision on a computer'"
+        hint="Open it on a computer to change the question, the options and the rules."
+      >
+        <section v-if="!isNew" class="ios-card p-4 space-y-3" data-testid="decision-phone-view">
+          <p v-if="form.description" class="type-meta">{{ form.description }}</p>
+          <ol class="space-y-1">
+            <li v-for="(o, i) in options" :key="o.uid" class="type-card t-text">{{ i + 1 }}. {{ o.label || "Untitled option" }}</li>
+          </ol>
+          <p class="type-meta">{{ ballot ? ruleWords : `Asked of ${audienceWords[form.target_audience] ?? "members"}` }}</p>
+          <form v-if="isOpen" class="space-y-2" data-testid="decision-phone-extend" @submit.prevent="save">
+            <label for="decision-phone-closes" class="type-meta block">Deadline (later only)</label>
+            <DateTimeInput id="decision-phone-closes" v-model="form.closes" />
+            <AppButton type="submit" size="sm" :disabled="!!busy || !dirty">
+              <span v-if="busy === 'save'" class="spinner-ios spinner-ios--sm mr-1.5" />
+              Extend the deadline
+            </AppButton>
+          </form>
+          <p v-else-if="form.closes" class="type-meta">Closes {{ new Date(form.closes).toLocaleString() }}</p>
+        </section>
+      </AppDeskOnly>
 
       <form v-else id="decision-form" class="space-y-6" @submit.prevent="save">
         <p v-if="isOpen" class="ios-card p-4 text-sm t-text-secondary" role="status">

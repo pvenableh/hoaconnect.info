@@ -42,6 +42,8 @@ const pagesApi = usePages();
 const { buildOrgPath } = useOrgNavigation();
 const { confirm } = useConfirm();
 const { currentOrg } = await useSelectedOrg();
+// Below 768 px the page is read and published, not edited (plan-ux-rollout 2.8).
+const phone = usePhoneLayout();
 
 const orgSlug = computed(() => String(route.params.slug ?? ""));
 const base = computed(() => (route.path.includes("/manage/") ? "/manage/pages" : "/admin/pages"));
@@ -311,6 +313,18 @@ async function publish() {
   if (dirty.value && saved.value?.status !== "published") draft.status = "draft";
 }
 
+async function unpublish() {
+  const ok = await confirm({
+    title: "Unpublish this page?",
+    body: "It goes back to a draft: members stop seeing it until it is published again.",
+    confirmLabel: "Unpublish",
+  });
+  if (!ok) return;
+  draft.status = "draft";
+  await save();
+  if (dirty.value && saved.value?.status === "published") draft.status = "published";
+}
+
 async function removePage() {
   if (!saved.value) return;
   const ok = await confirm({
@@ -357,7 +371,7 @@ useHead({ title: computed(() => (draft.title ? `${draft.title} · Pages` : "Page
             <span class="font-mono">/p/{{ saved.slug }}</span>
           </p>
         </div>
-        <div v-if="saved" class="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+        <div v-if="saved && !phone" class="flex w-full flex-wrap items-center gap-2 sm:w-auto">
           <AppButton variant="outline" size="sm" data-testid="page-settings-open" @click="showSettings = true">
             <Icon name="lucide:settings-2" class="w-4 h-4 mr-1.5" /> Page settings
           </AppButton>
@@ -402,6 +416,54 @@ useHead({ title: computed(() => (draft.title ? `${draft.title} · Pages` : "Page
           </template>
         </AppEmptyState>
       </div>
+
+      <AppDeskOnly
+        v-else-if="phone"
+        label="Edit this page on a computer"
+        hint="Open it on a computer to change its sections and settings."
+      >
+        <div v-if="saved" class="flex flex-wrap items-center gap-2" data-testid="page-phone-verbs">
+          <AppButton
+            v-if="saved.status !== 'published'"
+            type="button"
+            size="sm"
+            :disabled="saving"
+            data-testid="page-phone-publish"
+            @click="publish"
+          >
+            <Icon name="lucide:send" class="w-4 h-4 mr-1.5" /> Publish
+          </AppButton>
+          <AppButton
+            v-else
+            type="button"
+            variant="outline"
+            size="sm"
+            :disabled="saving"
+            data-testid="page-phone-unpublish"
+            @click="unpublish"
+          >
+            <Icon name="lucide:eye-off" class="w-4 h-4 mr-1.5" /> Unpublish
+          </AppButton>
+          <AppButton v-if="saved.status === 'published' && viewHref" as="a" :href="viewHref" target="_blank" rel="noopener" variant="ghost" size="sm">
+            <Icon name="lucide:external-link" class="w-4 h-4 mr-1.5" /> View
+          </AppButton>
+        </div>
+        <div class="ios-card overflow-hidden" data-testid="page-phone-preview">
+          <PageBuilderPreview
+            :title="draft.title"
+            :intro="draft.intro"
+            :cover-url="coverUrl"
+            :visibility="draft.visibility"
+            :blocks="blocks"
+            :saved-body="savedBody"
+            :audience="audience"
+            :preview="preview"
+            :preview-error="previewError"
+            :sources="sources"
+            :image-url="(id: string) => imageUrl(id)"
+          />
+        </div>
+      </AppDeskOnly>
 
       <div v-else class="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_minmax(380px,46%)] gap-6 items-start">
         <!-- Canvas -->

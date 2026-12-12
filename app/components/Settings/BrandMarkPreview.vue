@@ -3,6 +3,7 @@
     <p class="text-sm font-medium">Where they show</p>
     <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
       <figure class="space-y-2">
+        <!-- allow-nested-box: a stand-in for the app header, where the logo is seen -->
         <div class="flex h-20 items-center justify-center rounded-lg border bg-background px-4">
           <img v-if="logoUrl" :src="logoUrl" alt="" class="h-9 w-auto max-w-full object-contain" >
           <span v-else class="truncate text-sm font-medium">{{ name }}</span>
@@ -11,6 +12,7 @@
       </figure>
 
       <figure class="space-y-2">
+        <!-- allow-nested-box: a stand-in for the switcher, where the mark is seen -->
         <div class="flex h-20 items-center justify-center gap-2 rounded-lg border bg-background px-4">
           <span class="h-8 w-8 shrink-0 overflow-hidden rounded-full bg-muted">
             <img :src="squareUrl" alt="" class="h-full w-full object-cover" data-preview="switcher" >
@@ -21,6 +23,7 @@
       </figure>
 
       <figure class="space-y-2">
+        <!-- allow-nested-box: a stand-in for the Home Screen, where the icon is seen -->
         <div class="flex h-20 items-center justify-center rounded-lg border bg-muted px-4">
           <!-- allow-color-literal: the Home Screen tile is drawn on white in every theme
                (core/server/api/app-icon). -->

@@ -30,6 +30,7 @@
       class="flex items-center justify-center min-h-[400px]"
     >
       <div class="text-center">
+        <!-- allow-page-h1: a missing community has no shell to register a title with (layout: false) -->
         <h1 class="text-4xl font-bold t-text mb-4">
           Organization Not Found
         </h1>

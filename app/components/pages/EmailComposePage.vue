@@ -1038,14 +1038,6 @@ const phoneUnschedule = async () => {
   });
   if (ok) await handleSaveDraft();
 };
-const copyPageLink = async () => {
-  try {
-    await navigator.clipboard.writeText(window.location.href);
-    toast.success("Link copied");
-  } catch {
-    toast.error("Couldn't copy the link");
-  }
-};
 
 const handleTestEmail = async () => {
   if (!orgId.value || !form.subject || !form.content) {
@@ -1171,13 +1163,7 @@ useSeoMeta({
                 Schedule
               </AppButton>
             </div>
-            <div class="flex items-center justify-between gap-3 px-1" data-testid="designed-desk-only">
-              <p class="type-meta">Edit this on a computer</p>
-              <AppButton variant="ghost" size="sm" @click="copyPageLink">
-                <Icon name="lucide:link" />
-                Copy link
-              </AppButton>
-            </div>
+            <AppDeskOnly label="Edit this on a computer" hint="Open it on a computer to edit the email." data-testid="designed-desk-only" />
             <AppBottomSheet v-model:open="phoneScheduleOpen" title="Schedule" :description="recipientsSentence" :detents="['medium']">
               <div class="space-y-1.5">
                 <Label for="designed-when">Send on</Label>

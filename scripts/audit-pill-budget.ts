@@ -54,8 +54,9 @@ import { LOOP_WEIGHT, PAGE_BUDGET, createResolver } from "./lib/pill-budget";
  * 2026-12-06 (P4d) — 112: AppButton's default is 8px, not a pill.
  * 2026-12-11 (W5.2) — 108: ResourceIndex's phone Filters toggle is an 8px button
  * (its filters moved into AppFilterSheet; the chips are tagged allow-pill).
+ * 2026-12-12 (UX rollout W12.5) — 106: the count the tree had reached by the end of the UX rollout (W12.5).
  */
-const BASELINE = 108;
+const BASELINE = 106;
 
 const argv = process.argv.slice(2);
 const pagesAt = argv.indexOf("--pages");

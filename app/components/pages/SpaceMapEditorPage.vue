@@ -17,7 +17,6 @@
  * works at phone width; placing asks for a wider screen.
  */
 import { toast } from "vue-sonner";
-import { useMediaQuery } from "@vueuse/core";
 import type { RunnerSpace, Space, SpaceMap } from "#core/app/composables/useSpaces";
 import { openPdf } from "#core/app/composables/usePresentationImport";
 import type { DataTableColumn } from "~/components/App/DataTable.vue";
@@ -86,8 +85,9 @@ const offMap = computed(() => (data.value?.noMap ?? []).filter((s) => !places.va
 const placedCount = computed(() => Object.values(places.value).filter((p) => p.kind !== "none").length);
 
 // ── Selecting and placing ───────────────────────────────────────────────────
-const wide = useMediaQuery("(min-width: 768px)");
-const editable = computed(() => canRun.value && wide.value && view.value === "map");
+// Below 768 px the map is looked at, not drawn on (plan-ux-rollout 2.8).
+const phone = usePhoneLayout();
+const editable = computed(() => canRun.value && !phone.value && view.value === "map");
 
 function select(id: string) {
   selected.value = selected.value === id ? null : id;
@@ -290,7 +290,7 @@ useHead({ title: () => map.value?.title ?? "Map" });
               <Icon :name="uploading ? 'lucide:loader-2' : 'lucide:upload'" class="size-4 mr-1.5" :class="{ 'animate-spin': uploading }" />
               {{ uploading ?? (map.image ? "Replace plan" : "Upload plan") }}
             </AppButton>
-            <AppButton v-if="wide || dirty" :disabled="!dirty || saving" data-testid="space-map-save" @click="save">{{ saving ? "Saving…" : "Save" }}</AppButton>
+            <AppButton v-if="!phone || dirty" :disabled="!dirty || saving" data-testid="space-map-save" @click="save">{{ saving ? "Saving…" : "Save" }}</AppButton>
           </template>
         </AppPageHeader>
         <input ref="fileInput" type="file" accept="image/jpeg,image/png,image/webp,application/pdf" class="hidden" data-testid="space-map-file" @change="onFile" />
@@ -303,7 +303,11 @@ useHead({ title: () => map.value?.title ?? "Map" });
         <div v-if="clashes.length" role="alert" class="text-sm text-destructive">Two spaces share a cell: {{ clashes.join(", ") }}. Move one, then save again.</div>
 
         <template v-if="view === 'map'">
-          <p v-if="canRun && !wide" class="text-sm t-text-muted">Placing pins and cells needs a wider screen. You can look at the map here, or use the list.</p>
+          <AppDeskOnly
+            v-if="canRun && phone"
+            label="Place spaces on this map on a computer"
+            hint="Open it on a computer to place pins and cells."
+          />
           <div class="space-map-editor grid gap-4" :class="{ 'space-map-editor--edit': editable }">
             <aside v-if="editable" class="grid content-start gap-4" aria-label="Spaces to place">
               <section class="grid gap-2" aria-labelledby="map-unplaced">

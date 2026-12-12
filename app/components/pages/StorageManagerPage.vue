@@ -508,15 +508,6 @@ async function confirmPhoneDelete(f: StorageFile) {
     busy.value = false;
   }
 }
-async function copyPageLink() {
-  const url = window.location.href;
-  try {
-    await navigator.clipboard.writeText(url);
-    toast.success("Link copied", { description: "Open it on a computer to organise files." });
-  } catch {
-    toast("Organise files on a computer", { description: url });
-  }
-}
 
 // ---- on-demand folder size ----
 // value: undefined = not loaded, null = loading, number = bytes
@@ -666,13 +657,7 @@ async function loadFolderSize(id: string) {
       </AppGroupedList>
 
       <!-- Folders, moving, selection, sharing and optimizing are desk tools (§2.8). -->
-      <div v-if="canManage" class="flex items-center justify-between gap-3 px-1" data-testid="storage-desk-only">
-        <p class="type-meta">Organise files on a computer</p>
-        <AppButton size="sm" variant="outline" class="rounded-md shrink-0" data-testid="storage-copy-link" @click="copyPageLink">
-          <Icon name="lucide:link" class="w-3.5 h-3.5 mr-1.5" />
-          Copy link
-        </AppButton>
-      </div>
+      <AppDeskOnly v-if="canManage" label="Organise files on a computer" hint="Open it on a computer to organise files." data-testid="storage-desk-only" />
     </div>
 
     <!-- Main panel -->

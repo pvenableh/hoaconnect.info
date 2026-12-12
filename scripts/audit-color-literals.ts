@@ -53,8 +53,9 @@ const PUBLIC_SURFACE =
  * 2026-12-11 (UX rollout W6.2) — **494**: the lease document link on profile approvals is `t-text-accent`.
  * 2026-12-11 (UX rollout W6.3) — **489**: moderation rows drop five literal colours (−5 from W6.2's 494).
  * 2026-12-11 (UX rollout W7.2/W7.3) — **488**: the request's old Edit details card (`text-amber-600`) is gone.
+ * 2026-12-12 (UX rollout W12.5) — **478**: the count the tree had reached by the end of the UX rollout (W12.5).
  */
-const BASELINE = 485;
+const BASELINE = 478;
 
 runFileAudit({
   name: "color-literals",

@@ -91,6 +91,7 @@ useSeoMeta({
 
     <!-- Organization Not Found -->
     <div v-else-if="!organization" class="ios-card p-8 sm:p-10 text-center space-y-3">
+      <!-- allow-page-h1: a public sign-up page with no shell (auth-blank); no community header to register with -->
       <h1 class="text-xl font-semibold t-text">Organization not found</h1>
       <p class="text-sm t-text-muted">The organization you're looking for doesn't exist.</p>
       <NuxtLink to="/">

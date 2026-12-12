@@ -468,15 +468,9 @@ const openInvite = () => {
   if (phone.value) showInvite.value = true;
   else activeTab.value = "invite";
 };
-async function importOnComputer() {
-  const url = `${window.location.origin}${buildOrgPath("/admin/members")}?import=1`;
-  try {
-    await navigator.clipboard.writeText(url);
-    toast.success("Link copied", { description: "Open it on a computer to import members from a spreadsheet." });
-  } catch {
-    toast("Import members from a computer", { description: url });
-  }
-}
+const { copyDeskLink } = useDeskLink();
+const importOnComputer = () =>
+  copyDeskLink("Import members from a computer", "Open it on a computer to import members from a spreadsheet.", `${buildOrgPath("/admin/members")}?import=1`);
 
 // Add member modal (for non-account members)
 const showAddModal = ref(false);

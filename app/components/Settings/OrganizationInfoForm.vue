@@ -1,230 +1,157 @@
+<!--
+  Organization › General in the settings shape (docs/plan-ux-rollout.md W12.1,
+  2.9 Settings): grouped inset rows, as iOS Settings. Each field group opens its
+  own sheet and saves only its fields; the two switches stay inline and save as
+  they flip. The same page at the desk, wider; the sheets are centred dialogs there.
+-->
 <template>
-  <AppCard>
-    <div class="p-6 space-y-1.5">
-      <CardTitle>Organization Information</CardTitle>
-      <CardDescription>
-        Basic details about your HOA organization
-      </CardDescription>
-    </div>
-    <CardContent>
-      <form @submit.prevent="saveChanges" class="space-y-4">
-        <!-- Maintenance Mode Toggle -->
-        <div class="flex items-center justify-between p-4 rounded-lg border bg-amber-50/50 border-amber-200">
-          <div class="space-y-0.5">
-            <Label class="text-base font-medium">Maintenance Mode</Label>
-            <p class="text-sm text-muted-foreground">
-              When enabled, public content is hidden from visitors. Admins can still view and manage the site.
-            </p>
-          </div>
+  <div class="space-y-6 max-w-2xl" data-testid="org-general">
+    <section class="space-y-2" aria-labelledby="org-general-status">
+      <h2 id="org-general-status" class="type-meta px-4">Status</h2>
+      <AppGroupedList as="ul">
+        <li class="org-general__switch">
+          <span class="min-w-0 flex-1">
+            <span class="type-card block">Maintenance mode</span>
+            <span class="type-meta block">Hides public content from visitors. Admins still see and manage the site.</span>
+          </span>
           <AppSwitch
-            v-model="form.maintenance_mode"
-            :disabled="isSaving"
+            :model-value="organization.maintenance_mode ?? false"
+            :disabled="savingSwitch === 'maintenance_mode'"
+            aria-label="Maintenance mode"
+            data-testid="org-maintenance-switch"
+            @update:model-value="(v: boolean) => saveSwitch('maintenance_mode', v)"
           />
-        </div>
-
-        <!-- Organization Name -->
-        <div class="space-y-2">
-          <Label for="name">Organization Name</Label>
-          <AppInput
-            id="name"
-            v-model="form.name"
-            placeholder="Sunset Heights HOA"
-            :disabled="isSaving"
+        </li>
+        <li class="org-general__switch">
+          <span class="min-w-0 flex-1">
+            <span class="type-card block">Show board members</span>
+            <span class="type-meta block">The board section on your public site and in the navigation.</span>
+          </span>
+          <AppSwitch
+            :model-value="organization.show_board ?? true"
+            :disabled="savingSwitch === 'show_board'"
+            aria-label="Show board members"
+            data-testid="org-show-board-switch"
+            @update:model-value="(v: boolean) => saveSwitch('show_board', v)"
           />
-        </div>
+        </li>
+      </AppGroupedList>
+    </section>
 
-        <!-- Legal Name -->
-        <div class="space-y-2">
-          <Label for="legal_name">Legal Name</Label>
-          <AppInput
-            id="legal_name"
-            v-model="form.legal_name"
-            placeholder="Sunset Heights Homeowners Association, Inc."
-            :disabled="isSaving"
-          />
-          <p class="text-xs text-muted-foreground">
-            Official legal name used for copyright notices and legal documents
-          </p>
-        </div>
+    <section class="space-y-2" aria-labelledby="org-general-about">
+      <h2 id="org-general-about" class="type-meta px-4">Organization</h2>
+      <AppGroupedList as="ul">
+        <li><AppGroupedRow button icon="lucide:building-2" :title="organization.name || 'Organization name'" :meta="summary('identity')" data-testid="org-row-identity" @click="open('identity')" /></li>
+        <li><AppGroupedRow :to="domainsPath" icon="lucide:globe" title="Web address" :meta="siteUrl" /></li>
+      </AppGroupedList>
+    </section>
 
-        <!-- Property Type -->
-        <div class="space-y-2">
-          <Label for="type">Property Type</Label>
-          <select
-            id="type"
-            v-model="form.type"
-            class="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm transition-colors"
-            :disabled="isSaving"
-          >
-            <option value="">Select property type...</option>
-            <option value="residential">Residential</option>
-            <option value="commercial">Commercial</option>
-          </select>
-          <p class="text-xs text-muted-foreground">
-            The type of property this organization manages
-          </p>
-        </div>
+    <section class="space-y-2" aria-labelledby="org-general-contact">
+      <h2 id="org-general-contact" class="type-meta px-4">Contact</h2>
+      <AppGroupedList as="ul">
+        <li><AppGroupedRow button icon="lucide:mail" title="Email and phone" :meta="summary('contact')" data-testid="org-row-contact" @click="open('contact')" /></li>
+        <li><AppGroupedRow button icon="lucide:map-pin" title="Address" :meta="summary('address')" data-testid="org-row-address" @click="open('address')" /></li>
+      </AppGroupedList>
+    </section>
 
-        <!-- Slug (Read-only) -->
-        <div class="space-y-2">
-          <Label for="slug">URL Slug</Label>
-          <div class="flex items-center gap-2">
-            <AppInput
-              id="slug"
-              :modelValue="organization.slug"
-              disabled
-              class="bg-muted"
-            />
-            <AppButton
-              type="button"
-              variant="outline"
-              size="sm"
-              @click="goTo(`/${organization.slug}/admin/settings/domains`)"
-            >
-              <Icon name="lucide:globe" class="h-4 w-4 mr-1" />
-              Domain
-            </AppButton>
+    <section class="space-y-2" aria-labelledby="org-general-finance">
+      <h2 id="org-general-finance" class="type-meta px-4">Finances</h2>
+      <AppGroupedList as="ul">
+        <li><AppGroupedRow button icon="lucide:calendar-range" title="Fiscal year" :meta="summary('fiscal')" data-testid="org-row-fiscal" @click="open('fiscal')" /></li>
+      </AppGroupedList>
+      <p class="type-meta px-4">Financial reports are listed by fiscal year, named for the year it ends in.</p>
+    </section>
+
+    <!-- One sheet, its body by group: each saves only its own fields. -->
+    <AppBottomSheet
+      :open="sheet !== null"
+      :title="sheet ? SHEET_TITLE[sheet] : ''"
+      size="sm"
+      @update:open="(v: boolean) => { if (!v) sheet = null; }"
+    >
+      <form id="org-general-form" class="space-y-4" @submit.prevent="saveGroup">
+        <template v-if="sheet === 'identity'">
+          <div class="space-y-1.5">
+            <Label for="org-name">Organization name</Label>
+            <AppInput id="org-name" v-model="form.name" placeholder="Sunset Heights HOA" :disabled="isSaving" />
           </div>
-          <p class="text-xs text-muted-foreground">
-            Your site URL: {{ siteUrl }}
-          </p>
-        </div>
+          <div class="space-y-1.5">
+            <Label for="org-legal-name">Legal name</Label>
+            <AppInput id="org-legal-name" v-model="form.legal_name" placeholder="Sunset Heights Homeowners Association, Inc." :disabled="isSaving" />
+            <p class="type-meta">Used for copyright notices and legal documents.</p>
+          </div>
+          <div class="space-y-1.5">
+            <Label for="org-type">Property type</Label>
+            <select id="org-type" v-model="form.type" class="org-general__select" :disabled="isSaving">
+              <option value="">Not set</option>
+              <option value="residential">Residential</option>
+              <option value="commercial">Commercial</option>
+            </select>
+          </div>
+        </template>
 
-        <!-- Contact Email -->
-        <div class="space-y-2">
-          <Label for="email">Contact Email</Label>
-          <AppInput
-            id="email"
-            v-model="form.email"
-            type="email"
-            placeholder="contact@yourhoa.com"
-            :disabled="isSaving"
-          />
-        </div>
+        <template v-else-if="sheet === 'contact'">
+          <div class="space-y-1.5">
+            <Label for="org-email">Contact email</Label>
+            <AppInput id="org-email" v-model="form.email" type="email" inputmode="email" placeholder="contact@yourhoa.com" :disabled="isSaving" />
+          </div>
+          <div class="space-y-1.5">
+            <Label for="org-phone">Phone number</Label>
+            <AppInput id="org-phone" v-model="form.phone" type="tel" placeholder="(555) 123-4567" :disabled="isSaving" />
+          </div>
+        </template>
 
-        <!-- Phone -->
-        <div class="space-y-2">
-          <Label for="phone">Phone Number</Label>
-          <AppInput
-            id="phone"
-            v-model="form.phone"
-            type="tel"
-            placeholder="(555) 123-4567"
-            :disabled="isSaving"
-          />
-        </div>
-
-        <!-- Address Section -->
-        <div class="pt-4 border-t">
-          <h4 class="font-medium mb-4">Address</h4>
-
-          <div class="space-y-4">
-            <!-- Street Address -->
-            <div class="space-y-2">
-              <Label for="street_address">Street Address</Label>
-              <AppInput
-                id="street_address"
-                v-model="form.street_address"
-                placeholder="123 Main Street"
-                :disabled="isSaving"
-              />
+        <template v-else-if="sheet === 'address'">
+          <div class="space-y-1.5">
+            <Label for="org-street">Street address</Label>
+            <AppInput id="org-street" v-model="form.street_address" placeholder="123 Main Street" autocomplete="street-address" :disabled="isSaving" />
+          </div>
+          <div class="grid grid-cols-6 gap-3">
+            <div class="col-span-6 sm:col-span-3 space-y-1.5">
+              <Label for="org-city">City</Label>
+              <AppInput id="org-city" v-model="form.city" placeholder="Los Angeles" :disabled="isSaving" />
             </div>
-
-            <!-- City, State, ZIP -->
-            <div class="grid grid-cols-6 gap-4">
-              <div class="col-span-3 space-y-2">
-                <Label for="city">City</Label>
-                <AppInput
-                  id="city"
-                  v-model="form.city"
-                  placeholder="Los Angeles"
-                  :disabled="isSaving"
-                />
-              </div>
-              <div class="col-span-1 space-y-2">
-                <Label for="state">State</Label>
-                <AppInput
-                  id="state"
-                  v-model="form.state"
-                  placeholder="CA"
-                  maxlength="2"
-                  :disabled="isSaving"
-                />
-              </div>
-              <div class="col-span-2 space-y-2">
-                <Label for="zip">ZIP Code</Label>
-                <AppInput
-                  id="zip"
-                  v-model="form.zip"
-                  placeholder="90001"
-                  :disabled="isSaving"
-                />
-              </div>
+            <div class="col-span-2 sm:col-span-1 space-y-1.5">
+              <Label for="org-state">State</Label>
+              <AppInput id="org-state" v-model="form.state" placeholder="CA" maxlength="2" :disabled="isSaving" />
+            </div>
+            <div class="col-span-4 sm:col-span-2 space-y-1.5">
+              <Label for="org-zip">ZIP code</Label>
+              <AppInput id="org-zip" v-model="form.zip" placeholder="90001" inputmode="numeric" :disabled="isSaving" />
             </div>
           </div>
-        </div>
+        </template>
 
-        <!-- Fiscal year (docs/spec-finance-levels.md, Decided 10): files each financial report under its fiscal year -->
-        <div class="pt-4 border-t space-y-2">
-          <Label for="fiscal_year_start_month">Fiscal year starts in</Label>
-          <select
-            id="fiscal_year_start_month"
-            v-model.number="form.fiscal_year_start_month"
-            class="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm transition-colors"
-            :disabled="isSaving"
-          >
-            <option v-for="(m, i) in MONTHS" :key="m" :value="i + 1">{{ m }}</option>
-          </select>
-          <p class="text-xs text-muted-foreground">
-            Financial reports are listed by fiscal year. A fiscal year is named for the year it ends in.
-          </p>
-        </div>
-
-        <!-- Display Options Section -->
-        <div class="pt-4 border-t">
-          <h4 class="font-medium mb-4">Display Options</h4>
-
-          <div class="space-y-4">
-            <!-- Show Board Toggle -->
-            <div class="flex items-center justify-between p-4 rounded-lg border">
-              <div class="space-y-0.5">
-                <Label class="text-base font-medium">Show Board Members</Label>
-                <p class="text-sm text-muted-foreground">
-                  Display the board of directors section on your public site and navigation
-                </p>
-              </div>
-              <AppSwitch
-                v-model="form.show_board"
-                :disabled="isSaving"
-              />
-            </div>
+        <template v-else-if="sheet === 'fiscal'">
+          <div class="space-y-1.5">
+            <Label for="org-fiscal">Fiscal year starts in</Label>
+            <select id="org-fiscal" v-model.number="form.fiscal_year_start_month" class="org-general__select" :disabled="isSaving">
+              <option v-for="(m, i) in MONTHS" :key="m" :value="i + 1">{{ m }}</option>
+            </select>
+            <p class="type-meta">A fiscal year is named for the year it ends in.</p>
           </div>
-        </div>
-
-        <!-- Submit Button -->
-        <div class="flex justify-end pt-4">
-          <AppButton type="submit" :disabled="isSaving || !hasChanges">
-            <Icon
-              v-if="isSaving"
-              name="lucide:loader-2"
-              class="mr-2 h-4 w-4 animate-spin"
-            />
-            {{ isSaving ? "Saving..." : "Save Changes" }}
-          </AppButton>
-        </div>
+        </template>
       </form>
-    </CardContent>
-  </AppCard>
+      <template #footer>
+        <AppButton type="button" variant="ghost" @click="sheet = null">Cancel</AppButton>
+        <AppButton type="submit" form="org-general-form" :disabled="isSaving || !groupChanged" data-testid="org-general-save">
+          {{ isSaving ? "Saving..." : "Save" }}
+        </AppButton>
+      </template>
+    </AppBottomSheet>
+  </div>
 </template>
 
 <script setup lang="ts">
 import type { HoaOrganization } from "#core/types/directus";
 import { toast } from "vue-sonner";
-
-// Bind the Nuxt `navigateTo` global in setup so it resolves in the template
-// under the core-layer type structure (vue-tsc treats bare template idents as
-// component-context props). Runtime behavior is identical.
-const goTo = (path: string) => navigateTo(path);
+import {
+  MONTHS,
+  orgGeneralForm,
+  orgGeneralPatch,
+  orgGeneralSummary,
+  type OrgGeneralGroup,
+} from "#core/shared/settings/org-general";
 
 const props = defineProps<{
   organization: HoaOrganization;
@@ -235,106 +162,93 @@ const emit = defineEmits<{
 }>();
 
 const config = useRuntimeConfig();
+const { buildOrgPath } = useOrgNavigation();
 const { update: updateOrganization } = useDirectusItems<HoaOrganization>("hoa_organizations");
 
+const SHEET_TITLE: Record<OrgGeneralGroup, string> = {
+  identity: "Organization",
+  contact: "Email and phone",
+  address: "Address",
+  fiscal: "Fiscal year",
+};
+
+const sheet = ref<OrgGeneralGroup | null>(null);
 const isSaving = ref(false);
+const savingSwitch = ref<"maintenance_mode" | "show_board" | null>(null);
 
-// Form data - use reactive for better nested reactivity
-const form = reactive({
-  name: props.organization.name || "",
-  legal_name: props.organization.legal_name || "",
-  type: props.organization.type || "",
-  email: props.organization.email || "",
-  phone: props.organization.phone || "",
-  street_address: props.organization.street_address || "",
-  city: props.organization.city || "",
-  state: props.organization.state || "",
-  zip: props.organization.zip || "",
-  maintenance_mode: props.organization.maintenance_mode ?? false,
-  show_board: props.organization.show_board ?? true,
-  fiscal_year_start_month: Number((props.organization as any).fiscal_year_start_month) || 1,
-});
+// The sheet edits a copy; the rows read what is on file.
+const form = reactive(orgGeneralForm(props.organization as any));
+const onFile = computed(() => orgGeneralForm(props.organization as any));
+const summary = (g: OrgGeneralGroup) => orgGeneralSummary(g, onFile.value);
 
-const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-const startMonthOf = (o: HoaOrganization) => Number((o as any).fiscal_year_start_month) || 1;
-
-// Site URL
 const siteUrl = computed(() => {
   const baseUrl = config.public.appUrl || `https://${config.public.mainDomain}`;
   return `${baseUrl}/${props.organization.slug}`;
 });
+const domainsPath = computed(() => buildOrgPath("/admin/settings/domains"));
 
-// Check if form has changes
-const hasChanges = computed(() => {
-  return (
-    form.name !== (props.organization.name || "") ||
-    form.legal_name !== (props.organization.legal_name || "") ||
-    form.type !== (props.organization.type || "") ||
-    form.email !== (props.organization.email || "") ||
-    form.phone !== (props.organization.phone || "") ||
-    form.street_address !== (props.organization.street_address || "") ||
-    form.city !== (props.organization.city || "") ||
-    form.state !== (props.organization.state || "") ||
-    form.zip !== (props.organization.zip || "") ||
-    form.maintenance_mode !== (props.organization.maintenance_mode ?? false) ||
-    form.show_board !== (props.organization.show_board ?? true) ||
-    form.fiscal_year_start_month !== startMonthOf(props.organization)
-  );
-});
-
-// Hold off the silent background update while this form is dirty — a
-// backgrounded client reloads itself, and that must never eat unsaved input.
-useUnsavedWork().guardUnsaved(hasChanges);
-
-// Watch for prop changes
-watch(
-  () => props.organization,
-  (newOrg) => {
-    form.name = newOrg.name || "";
-    form.legal_name = newOrg.legal_name || "";
-    form.type = newOrg.type || "";
-    form.email = newOrg.email || "";
-    form.phone = newOrg.phone || "";
-    form.street_address = newOrg.street_address || "";
-    form.city = newOrg.city || "";
-    form.state = newOrg.state || "";
-    form.zip = newOrg.zip || "";
-    form.maintenance_mode = newOrg.maintenance_mode ?? false;
-    form.show_board = newOrg.show_board ?? true;
-    form.fiscal_year_start_month = startMonthOf(newOrg);
-  },
-  { deep: true }
+const groupChanged = computed(() =>
+  sheet.value ? Object.keys(orgGeneralPatch(sheet.value, form, props.organization as any)).length > 0 : false,
 );
 
-// Save changes
-const saveChanges = async () => {
-  if (!hasChanges.value) return;
+// Hold off the silent background update while a sheet holds unsaved edits.
+useUnsavedWork().guardUnsaved(groupChanged);
 
+function open(group: OrgGeneralGroup) {
+  Object.assign(form, orgGeneralForm(props.organization as any));
+  sheet.value = group;
+}
+
+async function saveGroup() {
+  if (!sheet.value) return;
+  const patch = orgGeneralPatch(sheet.value, form, props.organization as any);
+  if (!Object.keys(patch).length) {
+    sheet.value = null;
+    return;
+  }
   isSaving.value = true;
-
   try {
-    const updated = await updateOrganization(props.organization.id, {
-      name: form.name,
-      legal_name: form.legal_name,
-      type: (form.type || null) as "residential" | "commercial" | null,
-      email: form.email,
-      phone: form.phone,
-      street_address: form.street_address,
-      city: form.city,
-      state: form.state,
-      zip: form.zip,
-      maintenance_mode: form.maintenance_mode,
-      show_board: form.show_board,
-      // Only when changed: a database without the field (pnpm create:financial-reports) still saves the rest.
-      ...(form.fiscal_year_start_month !== startMonthOf(props.organization) ? { fiscal_year_start_month: form.fiscal_year_start_month } : {}),
-    } as Partial<HoaOrganization>);
-
+    const updated = await updateOrganization(props.organization.id, patch as Partial<HoaOrganization>);
     emit("updated", { ...props.organization, ...updated });
+    sheet.value = null;
   } catch (error: any) {
     console.error("Failed to save organization:", error);
     toast.error(error.message || "Failed to save changes");
   } finally {
     isSaving.value = false;
   }
-};
+}
+
+async function saveSwitch(field: "maintenance_mode" | "show_board", value: boolean) {
+  savingSwitch.value = field;
+  try {
+    const updated = await updateOrganization(props.organization.id, { [field]: value } as Partial<HoaOrganization>);
+    emit("updated", { ...props.organization, ...updated, [field]: value });
+  } catch (error: any) {
+    console.error("Failed to save organization:", error);
+    toast.error(error.message || "Failed to save changes");
+  } finally {
+    savingSwitch.value = null;
+  }
+}
 </script>
+
+<style scoped>
+.org-general__switch {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.75rem calc(var(--card-inset) + 0.375rem);
+}
+.org-general__select {
+  display: flex;
+  height: 2.5rem;
+  width: 100%;
+  border-radius: var(--radius-md, 0.5rem);
+  border: 1px solid var(--theme-border-primary);
+  background: transparent;
+  padding: 0 0.75rem;
+  font: inherit;
+  color: inherit;
+}
+</style>

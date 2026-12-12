@@ -148,7 +148,7 @@ watch(orgId, () => void load(), { immediate: true });
         </div>
       </header>
 
-      <dl v-if="tallies.length" class="grid grid-cols-4 gap-3">
+      <dl v-if="tallies.length" class="grid grid-cols-2 sm:grid-cols-4 gap-3">
         <div v-for="t in tallies" :key="t.label" class="ios-card p-3.5">
           <dt class="text-[11px] t-text-muted">{{ t.label }}</dt>
           <dd class="text-lg font-semibold t-text tabular-nums">{{ t.value }}</dd>

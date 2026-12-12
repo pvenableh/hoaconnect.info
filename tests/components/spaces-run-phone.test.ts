@@ -11,6 +11,8 @@ import { flushPromises, mount } from "@vue/test-utils";
 import { defineComponent, getCurrentInstance, h, ref, Suspense } from "vue";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import AppDeskOnly from "../../app/components/App/DeskOnly.vue";
+import { useDeskLink } from "../../core/app/composables/useDeskLink";
 
 vi.mock("vue-sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
@@ -24,6 +26,7 @@ const query = ref<Record<string, string>>({});
 const confirmMock = vi.fn(async () => false);
 
 vi.stubGlobal("usePhoneLayout", () => phone);
+vi.stubGlobal("useDeskLink", useDeskLink);
 vi.stubGlobal("useRoute", () => ({ path: "/demo/admin/spaces", get query() { return query.value; } }));
 vi.stubGlobal("useRouter", () => ({ replace: vi.fn(async ({ query: q }: any) => (query.value = Object.fromEntries(Object.entries(q).filter(([, v]) => v)) as any)) }));
 vi.stubGlobal("useOrgNavigation", () => ({ buildOrgPath: (p: string) => `/demo${p}` }));
@@ -73,7 +76,7 @@ async function mountPage() {
   const w = mount(defineComponent({ setup: () => () => h(Suspense, null, { default: () => h(SpacesRunPage) }) }), {
     attachTo: document.body,
     global: {
-      components: {
+      components: { AppDeskOnly,
         PageContainer: pass(), AppPageHeader, AppTabLine, AppButton, AppInput: pass("input"), AppDataTable, AppFilterSheet,
         AppEmptyState: pass(), Icon: pass("i"), Label: pass("label"), Select: pass(), AppSelectTrigger: pass(), SelectValue: pass(),
         AppSelectContent: pass(), SelectItem: pass(), SpacesSpaceStatusChip: defineComponent({ props: ["status"], setup: (p) => () => h("span", { class: "dot" }, p.status) }),

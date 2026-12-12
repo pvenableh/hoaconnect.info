@@ -11,6 +11,8 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
 import { defineComponent, h, reactive, ref, resolveComponent, Suspense } from "vue";
+import AppDeskOnly from "../../app/components/App/DeskOnly.vue";
+import { useDeskLink } from "../../core/app/composables/useDeskLink";
 
 vi.mock("vue-sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }));
 
@@ -70,6 +72,7 @@ const reg = {
 vi.stubGlobal("resolveComponent", resolveComponent);
 vi.stubGlobal("definePageMeta", () => {});
 vi.stubGlobal("usePhoneLayout", () => phone);
+vi.stubGlobal("useDeskLink", useDeskLink);
 vi.stubGlobal("useWidthClass", () => ({ isCompact: compact }));
 vi.stubGlobal("useSelectedOrg", async () => ({ selectedOrgId: ref("org1") }));
 vi.stubGlobal("useResponsibilitiesResource", () => {
@@ -152,7 +155,7 @@ const AppSlideOverShell = defineComponent({
   },
 });
 
-const components = {
+const components = { AppDeskOnly,
   PageContainer: pass(), AppPageHeader, AppResourceIndex, AppButton, AppStatusDot, AppBottomSheet, AppGroupedList, AppGroupedField, AppGroupedRow,
   AppTabLine: pass("nav"), AppEmptyState: pass(), AppStatBand: pass(), AppCountUp: pass("span"), AppDropTarget: pass("span"),
   ResponsibilitiesFocusBar: pass(), ResponsibilitiesVisibilityMenu: pass(), ResponsibilitiesMapSlider: pass(),

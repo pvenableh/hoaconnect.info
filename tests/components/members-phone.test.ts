@@ -11,6 +11,8 @@ import { mount } from "@vue/test-utils";
 import { defineComponent, h, nextTick, ref } from "vue";
 import { invitePlan, inviteConfirmText, resendConfirmText } from "#core/shared/members/roster-filters";
 import type { MemberOnboarding } from "#core/shared/members/onboarding";
+import AppDeskOnly from "../../app/components/App/DeskOnly.vue";
+import { useDeskLink } from "../../core/app/composables/useDeskLink";
 
 const success = vi.fn();
 const warning = vi.fn();
@@ -98,6 +100,7 @@ describe("Invite selected and Resend selected", () => {
 describe("MembersRoster on a phone", () => {
   vi.stubGlobal("useMediaQuery", () => ref(true));
   vi.stubGlobal("usePhoneLayout", () => ref(true));
+vi.stubGlobal("useDeskLink", useDeskLink);
   vi.stubGlobal("useOrgNavigation", () => ({ buildOrgPath: (p: string) => `/demo${p}` }));
   vi.stubGlobal("useConfirm", () => ({ confirm: vi.fn(async () => true) }));
   vi.stubGlobal("useMemberInvites", () => ({ busy: ref(false), inviteMany: vi.fn(), resendMany: vi.fn() }));
@@ -130,7 +133,7 @@ describe("MembersRoster on a phone", () => {
         organizationId: "org-1",
       },
       global: {
-        components: {
+        components: { AppDeskOnly,
           AppAzList: AzList,
           AppGroupedRow,
           AppInput,

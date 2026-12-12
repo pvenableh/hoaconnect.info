@@ -8,6 +8,8 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
 import { defineComponent, h, ref, resolveComponent, Suspense } from "vue";
+import AppDeskOnly from "../../app/components/App/DeskOnly.vue";
+import { useDeskLink } from "../../core/app/composables/useDeskLink";
 
 vi.mock("vue-sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }));
 
@@ -20,6 +22,7 @@ const phone = ref(true);
 const navigateToOrg = vi.fn();
 vi.stubGlobal("resolveComponent", resolveComponent);
 vi.stubGlobal("usePhoneLayout", () => phone);
+vi.stubGlobal("useDeskLink", useDeskLink);
 vi.stubGlobal("useSelectedOrg", async () => ({ selectedOrgId: ref("org1") }));
 vi.stubGlobal("useOrgNavigation", () => ({ buildOrgPath: (p: string) => `/demo${p}`, navigateToOrg }));
 vi.stubGlobal("useCommsBase", () => ({ path: (sub = "") => `/admin/communications${sub}` }));
@@ -47,7 +50,7 @@ async function mountPage() {
   const w = mount(defineComponent({ setup: () => () => h(Suspense, null, { default: () => h(EmailTemplatesPage) }) }), {
     attachTo: document.body,
     global: {
-      components: {
+      components: { AppDeskOnly,
         PageContainer: pass(), CommunicationsTabs: pass(), AppPageHeader, AppGroupedList, AppGroupedRow, AppButton, AppBottomSheet,
         AppEmptyState: pass(), Icon: pass("i"), NuxtLink: pass("a"), AppDialogContent: pass(),
         Dialog: pass(), DialogHeader: pass(), DialogTitle: pass(), DialogDescription: pass(), DialogFooter: pass(),

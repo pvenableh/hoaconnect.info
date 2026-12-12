@@ -129,6 +129,11 @@ onBeforeUnmount(() => {
 });
 
 onMounted(load);
+
+// On a phone (plan 2.8) the exports read as status; requesting and downloading an archive stay at the desk.
+const phone = usePhoneLayout();
+const latest = computed(() => rows.value[0] ?? null);
+const tierLabel = (row: ExportRow) => `${row.tier === "full" ? "Everything" : "Shareable"}${row.includeFiles ? " · with files" : ""}`;
 </script>
 
 <template>
@@ -138,6 +143,20 @@ onMounted(load);
       description="Everything your community creates here belongs to your community. Export it whenever you want — to keep a copy, to move to another provider, or to hand to a new manager. No approval, no waiting on us."
     />
 
+    <AppDeskOnly v-if="phone" label="Export on a computer" hint="Open it on a computer to request or download an export.">
+      <p v-if="loading" class="type-meta">Loading…</p>
+      <AppGroupedList v-else-if="!latest" empty empty-icon="lucide:archive" empty-title="You haven't exported anything yet" />
+      <AppGroupedList v-else as="dl" data-testid="data-phone-status">
+        <AppGroupedField label="Last export" :value="STATUS_VISUAL[latest.status].label" />
+        <AppGroupedField label="Requested" :value="formatDate(latest.dateCreated)" />
+        <AppGroupedField label="Contents" :value="tierLabel(latest)" />
+        <AppGroupedField v-if="latest.sizeBytes" label="Size" :value="formatBytes(latest.sizeBytes)" />
+        <AppGroupedField v-if="latest.status === 'ready' && daysLeft(latest.expiresAt) !== null" label="Available for" :value="`${daysLeft(latest.expiresAt)} days`" />
+        <AppGroupedField v-if="latest.status === 'failed' && latest.error" label="Error" :value="latest.error" />
+      </AppGroupedList>
+    </AppDeskOnly>
+
+    <template v-else>
     <AppCard>
       <div class="p-6 space-y-1.5">
         <CardTitle class="flex items-center gap-2">
@@ -287,5 +306,6 @@ onMounted(load);
         </ul>
       </CardContent>
     </AppCard>
+    </template>
   </div>
 </template>

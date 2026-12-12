@@ -29,7 +29,6 @@
 // same holder sheet a drop opens, and one line offers the map's link to open on
 // a computer. The row is the W5.3 phone contract: the job, then its status dot,
 // who holds it and when it was last verified.
-import { toast } from "vue-sonner";
 import type { HolderVerb } from "~/components/Responsibilities/RowMore.vue";
 import { CATEGORIES, FLORIDA_CONDOMINIUM, cadenceLabel, basisLabel } from "#core/shared/responsibilities/config";
 import { PICK_KINDS, REGISTER_GROUPS, whoLine, type HolderPick } from "#core/shared/responsibilities/register-view";
@@ -259,16 +258,7 @@ const phoneMore = computed(() => [
   { label: "Export PDF", icon: "lucide:file-down", onSelect: () => void window.open(pdfHref.value, "_blank", "noopener") },
 ]);
 
-async function copyMapLink() {
-  const url = new URL(window.location.href);
-  url.searchParams.set("view", "map");
-  try {
-    await navigator.clipboard.writeText(url.toString());
-    toast.success("Link copied", { description: "Open it on a computer to use the map." });
-  } catch {
-    toast("Use the map on a computer", { description: url.toString() });
-  }
-}
+
 
 const emptyDescription = computed(() =>
   viewer.value.canEdit
@@ -517,13 +507,13 @@ const emptyDescription = computed(() =>
       </div>
 
       <!-- The map is a desk tool (2.8): one line on a phone, with the link to open there. -->
-      <div v-if="phoneLayout && register.total" class="flex items-center justify-between gap-3 px-1" data-testid="responsibilities-map-desk-only">
-        <p class="type-meta">Use the map on a computer</p>
-        <AppButton size="sm" variant="outline" class="rounded-md shrink-0" @click="copyMapLink">
-          <Icon name="lucide:link" class="w-3.5 h-3.5 mr-1.5" />
-          Copy link
-        </AppButton>
-      </div>
+      <AppDeskOnly
+        v-if="phoneLayout && register.total"
+        label="Use the map on a computer"
+        hint="Open it on a computer to use the map."
+        :to="'?view=map'"
+        data-testid="responsibilities-map-desk-only"
+      />
 
       <ResponsibilitiesJobForm
         v-if="viewer.canEdit && selectedOrgId"

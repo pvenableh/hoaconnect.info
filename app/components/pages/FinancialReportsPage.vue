@@ -53,15 +53,7 @@ watch(yearItems, (items) => {
 const groups = computed(() => (data.value?.groups ?? []).filter((g) => year.value === "all" || String(g.fiscalYear) === year.value));
 const total = computed(() => (data.value?.groups ?? []).reduce((n, g) => n + g.reports.length, 0));
 
-async function copyPageLink(description = "Open it on a computer to set up reports.") {
-  const url = window.location.href;
-  try {
-    await navigator.clipboard.writeText(url);
-    toast.success("Link copied", { description });
-  } catch {
-    toast("Set up reports on a computer", { description: url });
-  }
-}
+const { copyDeskLink } = useDeskLink();
 
 const errorOf = (e: any) => e?.data?.message || e?.statusMessage || e?.message || "That didn't work.";
 
@@ -69,7 +61,7 @@ const uploadOpen = ref(false);
 const prefill = ref<{ start: string; end: string } | null>(null);
 function uploadFor(period: { start: string; end: string }) {
   // A missing statement is uploaded at the desk: a phone copies the link instead.
-  if (phone.value) return copyPageLink("Open it on a computer to upload the statement.");
+  if (phone.value) return copyDeskLink("Upload the statement on a computer", "Open it on a computer to upload the statement.");
   prefill.value = period;
   uploadOpen.value = true;
 }
@@ -218,13 +210,12 @@ async function remove(r: ReportItem) {
       </template>
 
       <!-- Phone: the reports read-only; setting them up is a desk tool (§2.8). -->
-      <div v-if="phone && canWrite && !error" class="flex items-center justify-between gap-3 px-1" data-testid="reports-desk-only">
-        <p class="type-meta">Set up reports on a computer</p>
-        <AppButton size="sm" variant="outline" class="rounded-md shrink-0" data-testid="reports-copy-link" @click="copyPageLink()">
-          <Icon name="lucide:link" class="w-3.5 h-3.5 mr-1.5" />
-          Copy link
-        </AppButton>
-      </div>
+      <AppDeskOnly
+        v-if="phone && canWrite && !error"
+        label="Set up reports on a computer"
+        hint="Open it on a computer to set up reports."
+        data-testid="reports-desk-only"
+      />
 
       <ReportUploadSheet v-if="selectedOrgId && canEdit" v-model:open="uploadOpen" :org-id="selectedOrgId" :prefill="prefill" @saved="refresh()" />
     </PageContainer>

@@ -65,6 +65,7 @@ useHead({ title: "Milestone approval" });
 
       <div v-else-if="error" class="text-center py-8">
         <div class="icon-bubble icon-bubble--muted"><Icon name="lucide:link-2-off" class="w-6 h-6" /></div>
+        <!-- allow-page-h1: a public token page with no shell (layout: false); the decision is its title -->
         <h1 class="text-lg font-semibold t-text mt-3">Link no longer valid</h1>
         <p class="text-sm t-text-muted mt-1">This approval link has expired or was already used.</p>
       </div>
@@ -73,6 +74,7 @@ useHead({ title: "Milestone approval" });
         <div class="icon-bubble" :class="done === 'approved' ? 'icon-bubble--ok' : 'icon-bubble--warn'">
           <Icon :name="done === 'approved' ? 'lucide:check' : 'lucide:x'" class="w-7 h-7" />
         </div>
+        <!-- allow-page-h1: a public token page with no shell (layout: false); the decision is its title -->
         <h1 class="text-xl font-semibold t-text mt-3">
           {{ done === "approved" ? "Approved" : "Sent back" }}
         </h1>
@@ -83,6 +85,7 @@ useHead({ title: "Milestone approval" });
 
       <div v-else-if="data">
         <p v-if="data.org_name" class="text-[11px] uppercase tracking-[0.2em] t-text-muted text-center">{{ data.org_name }}</p>
+        <!-- allow-page-h1: a public token page with no shell (layout: false); the decision is its title -->
         <h1 class="text-xl font-semibold t-text text-center mt-1">Approval requested</h1>
         <p class="text-sm t-text-muted text-center mt-1">A milestone is awaiting your decision.</p>
 

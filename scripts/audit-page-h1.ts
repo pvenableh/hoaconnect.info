@@ -26,8 +26,12 @@ import { findPageH1s } from "./lib/audit-matchers";
  * 2026-12-11 (UX rollout W2.4) — **24**: the three support pages are on `AppPageHeader`.
  * 2026-12-11 (UX rollout W6.3) — **21**: Moderation is on `AppPageHeader` (−1).
  * 2026-12-12 (UX rollout W9.5) — Communications › Audience is on `AppPageHeader` (−1).
+ * 2026-12-12 (UX rollout W12.3) — **14**: Communications › Channels is on `AppPageHeader` (−1).
+ * 2026-12-12 (UX rollout W12.3) — **8**: Request to Join is on `AppPageHeader`; its four outcomes are empty states (−6).
+ * 2026-12-12 (UX rollout W12.3) — **6**: agency billing and My Organizations are on `AppPageHeader` (−2).
+ * 2026-12-12 (UX rollout W12.3) — **0**: the six left are pages with no shell (approve links, sign-up, the presenter, a missing community), tagged `allow-page-h1` with why (−6). The ratchet is closed.
  */
-const BASELINE = 15;
+const BASELINE = 0;
 
 runFileAudit({
   name: "page-h1",

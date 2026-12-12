@@ -210,15 +210,9 @@ const phoneFacts = computed(() => {
   ];
 });
 /** Bulk add stays at the desk: on a phone, ⋯ copies the link to open on a computer. */
-const copyBulkLink = async () => {
-  const url = `${window.location.origin}${buildOrgPath("/admin/units")}?bulk=1`;
-  try {
-    await navigator.clipboard.writeText(url);
-    toast.success("Link copied. Open it on a computer to add many units.");
-  } catch {
-    toast.message("Add many units from a computer", { description: url });
-  }
-};
+const { copyDeskLink } = useDeskLink();
+const copyBulkLink = () =>
+  copyDeskLink("Add many units from a computer", "Open it on a computer to add many units.", `${buildOrgPath("/admin/units")}?bulk=1`);
 const phonePrimary = computed<SplitItem | undefined>(() =>
   phone.value ? { label: "Add unit", icon: "lucide:plus", onSelect: () => handleAdd(), testid: "units-add-phone" } : undefined,
 );

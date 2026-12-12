@@ -1,8 +1,7 @@
 <script setup lang="ts">
-// Shared cards-index landing for an admin section ("hub"). Each consolidated
-// dock icon (People, Reporting, Settings, …) opens one of these: a glass hero
-// plus grouped cards that drill into the section's individual features. Keeps
-// every hub visually identical and lets the dock stay lean.
+// Shared landing for an admin section ("hub"): the page header, an intro slot,
+// then grouped inset rows (the settings shape, plan-ux-rollout W12.1) that
+// drill into the section's individual features.
 export interface HubItem {
   label: string;
   description: string;
@@ -63,47 +62,39 @@ const visibleGroups = computed(() =>
         </AppEmptyState>
       </div>
 
-      <section v-for="(group, gi) in visibleGroups" :key="gi" class="space-y-3">
-        <div v-if="group.label || group.description">
-          <h2 v-if="group.label" class="type-micro">{{ group.label }}</h2>
-          <p v-if="group.description" class="type-meta">{{ group.description }}</p>
-        </div>
-
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          <NuxtLink
-            v-for="item in group.items"
-            :key="item.label"
-            :to="item.to"
-            class="ios-card stagger-item p-5 flex items-start gap-4 hover:shadow-lg transition-shadow group"
-          >
-            <span class="section-hub__icon" aria-hidden="true">
-              <Icon :name="iconName(item.icon)" class="w-5 h-5" />
-            </span>
-            <div class="min-w-0 flex-1">
-              <h3 class="type-card">{{ item.label }}</h3>
-              <p class="type-meta">{{ item.description }}</p>
-            </div>
-            <Icon
-              name="lucide:chevron-right"
-              class="w-5 h-5 t-text-muted shrink-0 mt-0.5 group-hover:translate-x-0.5 transition-transform"
-            />
-          </NuxtLink>
-        </div>
-      </section>
+      <!-- The settings shape (plan-ux-rollout 2.9, W12.1): each group is a
+           grouped inset list, as iOS Settings; a row drills into its page. The
+           same list at the desk, two groups to a row. -->
+      <div class="section-hub__groups">
+        <section
+          v-for="(group, gi) in visibleGroups"
+          :key="gi"
+          class="space-y-2"
+          :aria-labelledby="group.label ? `section-hub-${gi}` : undefined"
+          :aria-label="group.label ? undefined : title"
+        >
+          <h2 v-if="group.label" :id="`section-hub-${gi}`" class="type-meta px-4">{{ group.label }}</h2>
+          <AppGroupedList as="ul">
+            <li v-for="item in group.items" :key="item.label">
+              <AppGroupedRow :to="item.to" :icon="iconName(item.icon)" :title="item.label" :meta="item.description" />
+            </li>
+          </AppGroupedList>
+          <p v-if="group.description" class="type-meta px-4">{{ group.description }}</p>
+        </section>
+      </div>
     </PageContainer>
   </div>
 </template>
 
 <style scoped>
-.section-hub__icon {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 2.75rem;
-  height: 2.75rem;
-  border-radius: 999px;
-  flex-shrink: 0;
-  background: hsl(var(--app-accent-h) var(--app-accent-s) var(--app-accent-l) / 0.12);
-  color: hsl(var(--app-accent-h) var(--app-accent-s) var(--app-accent-l));
+.section-hub__groups {
+  display: grid;
+  gap: 1.5rem;
+  align-items: start;
+}
+@media (min-width: 1024px) {
+  .section-hub__groups {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 </style>

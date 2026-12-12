@@ -10,6 +10,8 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
 import { defineComponent, h, onMounted, ref, resolveComponent } from "vue";
+import AppDeskOnly from "../../app/components/App/DeskOnly.vue";
+import { useDeskLink } from "../../core/app/composables/useDeskLink";
 
 vi.mock("vue-sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn(), loading: vi.fn(), info: vi.fn() }) }));
 
@@ -39,6 +41,7 @@ const writeText = vi.fn(async () => {});
 vi.stubGlobal("resolveComponent", resolveComponent);
 vi.stubGlobal("onMounted", onMounted);
 vi.stubGlobal("usePhoneLayout", () => phone);
+vi.stubGlobal("useDeskLink", useDeskLink);
 vi.stubGlobal("useConfirm", () => ({ confirm: confirmMock }));
 vi.stubGlobal("useOrgStorage", () => storage);
 vi.stubGlobal("useRuntimeConfig", () => ({ public: { directusUrl: "https://cms" } }));
@@ -64,7 +67,7 @@ async function mountPage() {
   const w = mount(StorageManagerPage, {
     attachTo: document.body,
     global: {
-      components: {
+      components: { AppDeskOnly,
         AppPageHeader, AppButton, AppGroupedList, AppGroupedRow, StoragePhoneFileRow, AppInput: field,
         AppSegmentedControl: pass(), AppEmptyState: pass(), AppDataTable: pass(), AppBottomSheet: pass(),
         Dialog: pass(), AppDialogContent: pass(), DialogHeader: pass(), DialogTitle: pass(), DialogDescription: pass(), DialogFooter: pass(),
@@ -139,7 +142,7 @@ describe("files on a phone", () => {
     const w = await mountPage();
     const line = w.get("[data-testid=storage-desk-only]");
     expect(line.text()).toContain("Organise files on a computer");
-    await line.get("[data-testid=storage-copy-link]").trigger("click");
+    await line.get("[data-testid=desk-only-copy]").trigger("click");
     expect(writeText).toHaveBeenCalledWith(window.location.href);
     // The page's header and its phone body (closed dialogs are stubs here).
     const text = w.get("header").text() + w.get("[data-testid=storage-phone]").text();

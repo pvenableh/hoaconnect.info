@@ -607,16 +607,6 @@ async function shareDocument(doc: any) {
   }
 }
 
-async function copyPageLink() {
-  const url = window.location.href;
-  try {
-    await navigator.clipboard.writeText(url);
-    toast.success("Link copied", { description: "Open it on a computer to organise files." });
-  } catch {
-    toast("Organise files on a computer", { description: url });
-  }
-}
-
 // Phone filter: status only (the categories tab is the category filter).
 const STATUS_ITEMS = [
   { value: "published", label: "Published" },
@@ -768,13 +758,7 @@ const handleBatchUploadComplete = async () => {
         </template>
 
         <!-- Categories, folders, moving and batch edit are desk tools (§2.8). -->
-        <div class="flex items-center justify-between gap-3 px-1" data-testid="documents-desk-only">
-          <p class="type-meta">Organise files on a computer</p>
-          <AppButton size="sm" variant="outline" class="rounded-md shrink-0" data-testid="documents-copy-link" @click="copyPageLink">
-            <Icon name="lucide:link" class="w-3.5 h-3.5 mr-1.5" />
-            Copy link
-          </AppButton>
-        </div>
+        <AppDeskOnly label="Organise files on a computer" hint="Open it on a computer to organise files." data-testid="documents-desk-only" />
       </div>
 
       <AppTabPanels v-else :value="activeTab" :items="tabItems">
