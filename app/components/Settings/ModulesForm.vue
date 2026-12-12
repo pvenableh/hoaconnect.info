@@ -94,35 +94,40 @@ async function toggle(key: string, enabled: boolean) {
 </script>
 
 <template>
-  <div class="space-y-6">
-    <AppCard v-for="group in GROUPS" :key="group.label">
-      <div class="p-6 space-y-1.5">
-        <CardTitle>{{ group.label }}</CardTitle>
-        <CardDescription>{{ group.description }}</CardDescription>
+  <!-- The settings shape (docs/plan-ux-rollout.md W12.1, 2.9 Settings): each
+       group is a headed grouped inset list, every switch inline in its row. -->
+  <div class="space-y-6 max-w-2xl" data-testid="modules-settings">
+    <section
+      v-for="(group, gi) in GROUPS"
+      :key="group.label"
+      class="space-y-2"
+      :aria-labelledby="`modules-group-${gi}`"
+    >
+      <div class="px-4">
+        <h2 :id="`modules-group-${gi}`" class="type-meta">{{ group.label }}</h2>
       </div>
-      <CardContent>
+      <AppGroupedList as="ul">
         <!-- Money: the finance level is a ceiling over the switches below (docs/spec-finance-levels.md §6). -->
-        <FinanceLevelPicker
-          v-if="group.label === 'Money'"
-          class="mb-4 pb-4 border-b"
-          :org-id="organization.id"
-          :modules="modules"
-          @changed="onLevelChanged"
-        />
-        <div class="divide-y">
-          <div v-for="mod in group.modules" :key="mod.key" class="py-3 first:pt-0 last:pb-0">
+        <li v-if="group.label === 'Money'" class="modules-form__row">
+          <FinanceLevelPicker
+            :org-id="organization.id"
+            :modules="modules"
+            @changed="onLevelChanged"
+          />
+        </li>
+        <li v-for="mod in group.modules" :key="mod.key" class="modules-form__row">
           <div
             :data-feature-row="mod.key"
-            class="flex items-center justify-between"
+            class="flex items-center justify-between gap-3"
             :class="[mod.parent ? 'pl-6' : '', dimmed(mod.key) ? 'opacity-60' : '']"
           >
-            <div class="space-y-0.5 pr-4">
-              <Label :for="`feature-${mod.key}`">{{ mod.label }}</Label>
-              <p class="text-sm text-muted-foreground">{{ mod.description }}</p>
+            <div class="min-w-0 space-y-0.5">
+              <Label :for="`feature-${mod.key}`" class="type-card">{{ mod.label }}</Label>
+              <p class="type-meta">{{ mod.description }}</p>
               <p v-if="isLocked(mod.key)" class="text-xs text-warning" data-feature-locked>
                 Locked by HOA Connect: {{ lockReason(mod.key) }}
               </p>
-              <p v-else-if="dimmed(mod.key)" class="text-xs text-muted-foreground">Off while {{ GROUPS.flatMap((g) => g.modules).find((m) => m.key === mod.parent)?.label ?? "its parent" }} is off.</p>
+              <p v-else-if="dimmed(mod.key)" class="type-meta">Off while {{ GROUPS.flatMap((g) => g.modules).find((m) => m.key === mod.parent)?.label ?? "its parent" }} is off.</p>
               <p v-if="aboveLevel(mod.key)" class="text-xs text-warning">Not part of the {{ levelLabel(level) }} level.</p>
             </div>
             <AppSwitch
@@ -140,9 +145,15 @@ async function toggle(key: string, enabled: boolean) {
             :org-id="organization.id"
             @changed="onLevelChanged"
           />
-          </div>
-        </div>
-      </CardContent>
-    </AppCard>
+        </li>
+      </AppGroupedList>
+      <p class="type-meta px-4">{{ group.description }}</p>
+    </section>
   </div>
 </template>
+
+<style scoped>
+.modules-form__row {
+  padding: 0.75rem calc(var(--card-inset) + 0.375rem);
+}
+</style>
