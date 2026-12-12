@@ -7,6 +7,7 @@ import { MAX_DECKS_PER_MEETING } from "#core/shared/presentations/slides";
 import { newMeetingAudience } from "#core/shared/meetings/default-audience";
 import { MAX_MEETING_ATTACHMENTS, meetingAttachmentOut, type MeetingAttachment } from "#core/shared/meetings/files";
 import { formatBytes } from "#core/shared/support/attachments";
+import { nextMeeting } from "#core/shared/meetings/reminder";
 
 const { confirm } = useConfirm();
 
@@ -16,7 +17,13 @@ const { confirm } = useConfirm();
 const { announce } = useNotifyEvent();
 // The Board Room's decision records are an admin's; a manager or helper does
 // not see the strip (its routes and the minutes pages are admin-only).
-const { isAdminOfCurrentDomain } = useCurrentDomainAccess();
+const { isAdminOfCurrentDomain, canWorkArea } = useCurrentDomainAccess();
+// Phone-first (docs/plan-ux-rollout.md W11.1): the next meeting leads; the rest
+// are grouped rows that open the edit sheet. The minutes are written at a
+// computer (2.8): the phone's sheet shows them read-only.
+const phone = usePhoneLayout();
+// A reminder is an email: it needs the Communications area as well.
+const mayRemind = computed(() => canWorkArea("communications"));
 // Who a new board meeting starts open to (Setup › Features, Meetings).
 const { modules: orgModules } = useModules();
 
@@ -99,15 +106,48 @@ const boardTerms = computed(() => page.value?.boardTerms ?? []);
 
 // ---- Grouping ----
 const now = computed(() => new Date());
+// The page leads with the next meeting; Upcoming and Past are the rest.
+const next = computed<any | null>(() => nextMeeting((meetings.value || []) as any[], now.value));
 const upcoming = computed(() =>
   (meetings.value || [])
+    .filter((m: any) => m.id !== next.value?.id)
     .filter((m: any) => m.meeting_date && new Date(m.meeting_date) >= now.value && m.status !== "completed")
     .sort((a: any, b: any) => +new Date(a.meeting_date) - +new Date(b.meeting_date))
 );
 const past = computed(() =>
   (meetings.value || [])
+    .filter((m: any) => m.id !== next.value?.id)
     .filter((m: any) => !(m.meeting_date && new Date(m.meeting_date) >= now.value && m.status !== "completed"))
 );
+
+// A phone row: the date and place as one meta line, status as a dot.
+const rowMeta = (m: any) => [formatDateTime(m.meeting_date), m.location].filter(Boolean).join(" · ");
+const rowStatus = (m: any): { status: "ok" | "warn" | "bad" | "neutral"; label: string } =>
+  m.status === "canceled"
+    ? { status: "bad", label: "Canceled" }
+    : !m.is_published
+      ? { status: "neutral", label: "Draft" }
+      : m.status === "completed"
+        ? { status: "ok", label: "Completed" }
+        : { status: "ok", label: "Published" };
+
+// ---- Send a reminder (the next meeting) ----
+const remindOpen = ref(false);
+const nextAgenda = computed(() => agendaItems(next.value?.agenda ?? "").map((a) => a.text));
+const residentMeetingsLink = computed(() =>
+  import.meta.client ? `${window.location.origin}${buildOrgPath("/meetings")}` : null,
+);
+
+// The minutes on a phone: read-only, with the link to open them at a computer.
+async function copyMinutesLink() {
+  const url = window.location.href;
+  try {
+    await navigator.clipboard.writeText(url);
+    toast.success("Link copied", { description: "Open it on a computer to write the minutes." });
+  } catch {
+    toast("Write the minutes on a computer", { description: url });
+  }
+}
 
 // ---- Helpers ----
 const memberName = (m: any) => {
@@ -496,6 +536,14 @@ const handleDelete = async (id: string) => {
   }
 };
 
+// On a phone, Delete lives in the meeting's sheet (rows carry no buttons).
+const deleteFromSheet = async () => {
+  const id = editingId.value;
+  if (!id) return;
+  showModal.value = false;
+  await handleDelete(id);
+};
+
 // Agenda order (§6 Meetings): each line is an item; dragging, Alt+arrows or the
 // up/down buttons rewrite the text, and Save sends it through the form's route.
 const agendaList = computed<AgendaItem[]>({
@@ -535,7 +583,9 @@ const agendaList = computed<AgendaItem[]>({
           community's year rather than the next item on a list. The gaps in the
           strip are the point.
         -->
-        <AdminMeetingsGlance :meetings="(meetings as any[]) || []" />
+        <AppPhoneFold label="The year in meetings">
+          <AdminMeetingsGlance :meetings="(meetings as any[]) || []" />
+        </AppPhoneFold>
 
         <BoardroomMinutesStrip
           v-if="isAdminOfCurrentDomain"
@@ -545,8 +595,53 @@ const agendaList = computed<AgendaItem[]>({
           hide-when-empty
         />
 
+        <MeetingsNextMeeting
+          v-if="next"
+          :meeting="next"
+          :remind="mayRemind"
+          @edit="handleEdit(next)"
+          @delete="handleDelete(next.id)"
+          @remind="remindOpen = true"
+        />
+
+        <!-- Phone: the rest as grouped rows; a row opens the edit sheet. -->
+        <template v-if="phone">
+          <section v-if="upcoming.length" class="space-y-2" data-testid="meetings-upcoming-rows">
+            <h2 class="type-micro t-text-secondary">Upcoming</h2>
+            <AppGroupedList as="ul">
+              <li v-for="m in upcoming" :key="m.id">
+                <AppGroupedRow
+                  button
+                  :title="m.title || 'Meeting'"
+                  :meta="rowMeta(m)"
+                  :status="rowStatus(m).status"
+                  :status-label="rowStatus(m).label"
+                  data-testid="meeting-row"
+                  @click="handleEdit(m)"
+                />
+              </li>
+            </AppGroupedList>
+          </section>
+          <section v-if="past.length" class="space-y-2" data-testid="meetings-past-rows">
+            <h2 class="type-micro t-text-secondary">Past &amp; other</h2>
+            <AppGroupedList as="ul">
+              <li v-for="m in past" :key="m.id">
+                <AppGroupedRow
+                  button
+                  :title="m.title || 'Meeting'"
+                  :meta="rowMeta(m)"
+                  :status="rowStatus(m).status"
+                  :status-label="rowStatus(m).label"
+                  data-testid="meeting-row"
+                  @click="handleEdit(m)"
+                />
+              </li>
+            </AppGroupedList>
+          </section>
+        </template>
+
         <!-- Upcoming -->
-        <section v-if="upcoming.length" class="space-y-3">
+        <section v-if="!phone && upcoming.length" class="space-y-3">
           <h2 class="type-micro t-text-secondary">Upcoming</h2>
           <div class="grid grid-cols-1 gap-3">
             <div v-for="m in upcoming" :key="m.id" class="stagger-item ios-card p-4">
@@ -598,7 +693,7 @@ const agendaList = computed<AgendaItem[]>({
         </section>
 
         <!-- Past / all others -->
-        <section v-if="past.length" class="space-y-3">
+        <section v-if="!phone && past.length" class="space-y-3">
           <h2 class="type-micro t-text-secondary">Past &amp; other</h2>
           <div class="grid grid-cols-1 gap-3">
             <div v-for="m in past" :key="m.id" class="stagger-item ios-card p-4">
@@ -655,7 +750,7 @@ const agendaList = computed<AgendaItem[]>({
         <!-- Sibling of both sections, not a child of "Past & other" — otherwise
              a board with only upcoming meetings saw that heading with nothing
              under it. -->
-        <div v-if="!upcoming.length && !past.length" class="ios-card">
+        <div v-if="!next && !upcoming.length && !past.length" class="ios-card">
           <AppEmptyState
             icon="lucide:calendar-off"
             title="Keep your meeting records here"
@@ -757,7 +852,23 @@ const agendaList = computed<AgendaItem[]>({
           </div>
         </div>
 
-        <div>
+        <!-- Minutes are written at a computer (2.8); a phone reads them. -->
+        <div v-if="phone" data-testid="meeting-minutes-phone">
+          <template v-if="editingId">
+            <p class="text-sm font-medium t-text">Minutes</p>
+            <p v-if="form.minutes" class="mt-1 text-sm t-text whitespace-pre-line line-clamp-6">{{ form.minutes }}</p>
+            <!-- allow-bare-empty: one field of a meeting's sheet, not a page's collection -->
+            <p v-else class="mt-1 type-meta">No minutes yet.</p>
+            <div class="mt-2 flex items-center justify-between gap-3">
+              <p class="type-meta">Write minutes on a computer</p>
+              <AppButton type="button" size="sm" variant="outline" class="rounded-md shrink-0" @click="copyMinutesLink">
+                <Icon name="lucide:link" class="w-3.5 h-3.5 mr-1.5" />
+                Copy link
+              </AppButton>
+            </div>
+          </template>
+        </div>
+        <div v-else>
           <label class="text-sm font-medium t-text">Minutes</label>
           <textarea v-model="form.minutes" rows="3" class="glass-field mt-1 w-full rounded-lg px-3 py-2 text-sm t-text" />
         </div>
@@ -928,6 +1039,16 @@ const agendaList = computed<AgendaItem[]>({
         </label>
       </form>
       <template #footer>
+        <AppButton
+          v-if="phone && editingId"
+          type="button"
+          variant="ghost"
+          class="mr-auto text-destructive"
+          data-testid="meeting-delete-phone"
+          @click="deleteFromSheet"
+        >
+          Delete
+        </AppButton>
         <AppButton type="button" variant="outline" @click="showModal = false">Cancel</AppButton>
         <AppButton type="submit" form="meeting-form" :disabled="saving">
           <span v-if="saving" class="spinner-ios spinner-ios--sm mr-1.5" />
@@ -935,5 +1056,15 @@ const agendaList = computed<AgendaItem[]>({
         </AppButton>
       </template>
     </AppBottomSheet>
+
+    <MeetingsReminderSheet
+      v-model:open="remindOpen"
+      :org-id="orgId"
+      :meeting="next"
+      :terms="boardTerms"
+      :agenda="nextAgenda"
+      :community-name="organization?.name"
+      :link="residentMeetingsLink"
+    />
   </div>
 </template>

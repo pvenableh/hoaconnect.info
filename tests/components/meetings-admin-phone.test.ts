@@ -1,0 +1,216 @@
+/**
+ * Meetings for admins and managers (docs/plan-ux-rollout.md W11.1): the page
+ * leads with the next meeting (agenda, RSVP count, Send reminder); on a phone
+ * the rest are grouped rows that open the edit sheet, and the minutes are read
+ * there with "Write minutes on a computer · Copy link" (2.8). The reminder's
+ * Send confirms with the recipient count and sends nothing on Cancel; someone
+ * without the Communications area is told so. The desk keeps its cards.
+ */
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { flushPromises, mount } from "@vue/test-utils";
+import { defineComponent, h, ref, resolveComponent, Suspense } from "vue";
+
+vi.mock("vue-sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn(), info: vi.fn() }) }));
+
+const confirmMock = vi.fn(async (_o: { title: string }) => false);
+const saveDraft = vi.fn(async (_d: any) => ({ success: true, email: { id: "e1" } }));
+const sendEmail = vi.fn(async (_d: any) => ({ success: true }));
+const phone = ref(true);
+const mayComms = ref(true);
+
+const inDays = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString();
+const meetings = [
+  { id: "m-next", title: "December board meeting", type: "board", status: "scheduled", is_published: true, target_audience: "owners", meeting_date: inDays(3), location: "Clubhouse", agenda: "Budget\nRoof\nPool\nParking\nPets\nTrees", minutes: null, attendees: [] },
+  { id: "m-later", title: "Annual meeting", type: "annual", status: "scheduled", is_published: false, target_audience: "all", meeting_date: inDays(40), location: null, agenda: null, attendees: [] },
+  { id: "m-past", title: "November board meeting", type: "board", status: "completed", is_published: true, target_audience: "all", meeting_date: inDays(-20), minutes: "Approved the budget.", attendees: [] },
+];
+const recipients = [
+  { id: "o1", email: "o1@x.test", member_type: "owner", units: [{ member_type: "owner", is_primary_unit: true }] },
+  { id: "o2", email: "o2@x.test", member_type: "owner", units: [{ member_type: "owner", is_primary_unit: true }] },
+  { id: "t1", email: "t1@x.test", member_type: "tenant", units: [{ member_type: "tenant", is_primary_unit: true }] },
+];
+
+const fetchMock = vi.fn(async (url: string, _o?: any) => {
+  if (url === "/api/org/meetings") return { meetings, members: [], boardTerms: [] };
+  if (url === "/api/org/communications/recipients") {
+    if (!mayComms.value) throw Object.assign(new Error("Forbidden"), { statusCode: 403 });
+    return { members: recipients, ccBccThreshold: null };
+  }
+  throw new Error(`unexpected ${url}`);
+});
+
+vi.stubGlobal("$fetch", fetchMock);
+vi.stubGlobal("resolveComponent", resolveComponent);
+vi.stubGlobal("usePhoneLayout", () => phone);
+vi.stubGlobal("useConfirm", () => ({ confirm: confirmMock }));
+vi.stubGlobal("useEmailSystem", () => ({ saveDraft, sendEmail }));
+vi.stubGlobal("useNotifyEvent", () => ({ announce: vi.fn() }));
+vi.stubGlobal("useCurrentDomainAccess", () => ({ isAdminOfCurrentDomain: ref(false), canWorkArea: () => true }));
+vi.stubGlobal("useModules", () => ({ modules: ref({}) }));
+vi.stubGlobal("useOrgNavigation", () => ({ buildOrgPath: (p: string) => `/demo${p}` }));
+vi.stubGlobal("useState", (_k: string, init: () => unknown) => ref(init()));
+vi.stubGlobal("useBoardroomMinutes", () => ({ refresh: vi.fn(), list: ref([]), loading: ref(false) }));
+vi.stubGlobal("useTabQuery", () => ref("meetings"));
+vi.stubGlobal("usePresentationsBase", () => ({ editor: (id: string) => `/admin/presentations/${id}` }));
+vi.stubGlobal("useSelectedOrg", async () => ({ currentOrg: ref({ organization: { id: "org1", name: "Harborview Lofts" } }), selectedOrgId: ref("org1") }));
+vi.stubGlobal("useAsyncData", async (_k: string, fn: () => Promise<unknown>) => {
+  const data = ref(await fn());
+  return { data, refresh: vi.fn() };
+});
+vi.stubGlobal("useCreateIntent", () => {});
+vi.stubGlobal("useAiContext", () => ({ setContext: vi.fn(), clearContext: vi.fn() }));
+vi.stubGlobal("refreshNuxtData", vi.fn());
+
+const { default: MeetingsAdminPage } = await import("../../app/components/pages/MeetingsAdminPage.vue");
+const { default: NextMeeting } = await import("../../app/components/Meetings/NextMeeting.vue");
+const { default: ReminderSheet } = await import("../../app/components/Meetings/ReminderSheet.vue");
+const { default: AppGroupedRow } = await import("../../app/components/App/GroupedRow.vue");
+
+const pass = (tag = "div") => defineComponent({ inheritAttrs: false, setup: (_, { slots, attrs }) => () => h(tag, attrs, slots.default?.()) });
+const AppButton = defineComponent({ inheritAttrs: false, setup: (_, { slots, attrs }) => () => h("button", { type: "button", ...attrs }, slots.default?.()) });
+const field = (tag: string) =>
+  defineComponent({
+    inheritAttrs: false,
+    props: ["modelValue"],
+    emits: ["update:modelValue"],
+    setup: (p, { attrs, emit }) => () =>
+      h(tag, { ...attrs, value: p.modelValue, onInput: (e: Event) => emit("update:modelValue", (e.target as HTMLInputElement).value) }),
+  });
+const AppBottomSheet = defineComponent({
+  props: ["open", "title", "description", "detents", "size"],
+  emits: ["update:open"],
+  setup: (p, { slots }) => () =>
+    p.open ? h("section", { class: "sheet", "data-title": p.title }, [slots.default?.(), slots.footer?.()]) : null,
+});
+const AppGroupedList = defineComponent({ inheritAttrs: false, props: ["as"], setup: (p, { slots, attrs }) => () => h(p.as ?? "div", attrs, slots.default?.()) });
+const AppGroupedField = defineComponent({
+  inheritAttrs: false,
+  props: ["label", "value"],
+  setup: (p, { attrs }) => () => h("div", attrs, [h("dt", p.label), h("dd", p.value)]),
+});
+const AppStatusDot = defineComponent({ inheritAttrs: false, props: ["tone", "label"], setup: (p, { attrs }) => () => h("span", attrs, p.label) });
+const RsvpCount = defineComponent({ props: ["meetingId"], setup: (p) => () => h("p", { "data-testid": "meeting-rsvp-count", "data-id": p.meetingId }, "RSVPs") });
+
+async function mountPage() {
+  const w = mount(defineComponent({ setup: () => () => h(Suspense, null, { default: () => h(MeetingsAdminPage) }) }), {
+    attachTo: document.body,
+    global: {
+      components: {
+        PageContainer: pass(), AppPageHeader: pass("header"), AppTabLine: pass(), AppTabPanels: pass(), PresentationsList: pass(),
+        AppPhoneFold: pass(), AdminMeetingsGlance: pass(), BoardroomMinutesStrip: pass(),
+        MeetingsNextMeeting: NextMeeting, MeetingsReminderSheet: ReminderSheet, MeetingsRsvpCount: RsvpCount,
+        AppGroupedList, AppGroupedRow, AppGroupedField, AppStatusDot, AppButton, AppBottomSheet, AppEmptyState: pass(),
+        AppSortable: pass(), DateInput: field("input"), AppInput: field("input"), AppTextarea: field("textarea"), Label: pass("label"),
+        Icon: pass("i"), NuxtLink: pass("a"),
+      },
+    },
+  });
+  await flushPromises();
+  return w;
+}
+
+beforeEach(() => {
+  phone.value = true;
+  mayComms.value = true;
+  confirmMock.mockClear();
+  confirmMock.mockResolvedValue(false);
+  saveDraft.mockClear();
+  sendEmail.mockClear();
+  fetchMock.mockClear();
+});
+
+describe("meetings on a phone", () => {
+  it("leads with the next meeting: when, where, RSVP count, the first five agenda items", async () => {
+    const w = await mountPage();
+    const next = w.get("[data-testid=next-meeting]");
+    expect(next.text()).toContain("December board meeting");
+    expect(next.text()).toContain("Clubhouse");
+    expect(next.get("[data-testid=meeting-rsvp-count]").attributes("data-id")).toBe("m-next");
+    const items = next.findAll("[data-testid=next-meeting-agenda] li").map((li) => li.text());
+    expect(items).toEqual(["Budget", "Roof", "Pool", "Parking", "Pets"]);
+    expect(next.text()).toContain("and 1 more");
+    expect(next.find("[data-testid=next-meeting-remind]").exists()).toBe(true);
+    w.unmount();
+  });
+
+  it("lists the rest as grouped rows, not the next meeting again, and no desk cards", async () => {
+    const w = await mountPage();
+    const titles = w.findAll("[data-testid=meeting-row]").map((r) => r.find(".type-card").text());
+    expect(titles).toEqual(["Annual meeting", "November board meeting"]);
+    expect(w.find(".stagger-item").exists()).toBe(false);
+    w.unmount();
+  });
+
+  it("a row opens its edit sheet, where the minutes are read-only with Copy link and Delete is offered", async () => {
+    const w = await mountPage();
+    await w.findAll("[data-testid=meeting-row]")[1]!.trigger("click");
+    const sheet = w.get(".sheet");
+    expect(sheet.attributes("data-title")).toBe("Edit meeting");
+    const minutes = sheet.get("[data-testid=meeting-minutes-phone]");
+    expect(minutes.text()).toContain("Approved the budget.");
+    expect(minutes.text()).toContain("Write minutes on a computer");
+    expect(minutes.text()).toContain("Copy link");
+    expect(minutes.find("textarea").exists()).toBe(false);
+    expect(sheet.find("[data-testid=meeting-delete-phone]").exists()).toBe(true);
+    w.unmount();
+  });
+
+  it("Send reminder: the sheet names the audience and count; Send confirms with the count; Cancel sends nothing", async () => {
+    const w = await mountPage();
+    await w.get("[data-testid=next-meeting-remind]").trigger("click");
+    await flushPromises();
+    const sheet = w.get("[data-testid=meeting-reminder-sheet]");
+    expect(sheet.get("[data-testid=meeting-reminder-to]").text()).toContain("Owners · 2 members");
+    expect((sheet.get("[data-testid=meeting-reminder-subject]").element as HTMLInputElement).value).toMatch(/^Reminder: December board meeting/);
+    await sheet.trigger("submit");
+    await flushPromises();
+    expect(confirmMock).toHaveBeenCalledTimes(1);
+    expect(confirmMock.mock.calls[0]![0].title).toBe("Remind 2 members?");
+    expect(saveDraft).not.toHaveBeenCalled();
+    expect(sendEmail).not.toHaveBeenCalled();
+    w.unmount();
+  });
+
+  it("a confirmed reminder goes to the audience's members through the composer's routes, as a private essential reminder", async () => {
+    confirmMock.mockResolvedValue(true);
+    const w = await mountPage();
+    await w.get("[data-testid=next-meeting-remind]").trigger("click");
+    await flushPromises();
+    await w.get("[data-testid=meeting-reminder-sheet]").trigger("submit");
+    await flushPromises();
+    expect(saveDraft).toHaveBeenCalledTimes(1);
+    const sent = sendEmail.mock.calls[0]![0];
+    expect(sent.recipientIds).toEqual(["o1", "o2"]);
+    expect(sent.recipientFilter).toBe("custom");
+    expect(sent.emailClass).toBe("essential");
+    expect(sent.emailType).toBe("reminder");
+    expect(sent.visibility).toBe("private");
+    w.unmount();
+  });
+
+  it("without the Communications area the sheet says so and has no Send", async () => {
+    mayComms.value = false;
+    const w = await mountPage();
+    await w.get("[data-testid=next-meeting-remind]").trigger("click");
+    await flushPromises();
+    expect(w.get("[data-testid=meeting-reminder-blocked]").text()).toContain("needs the Communications area");
+    expect(w.find("[data-testid=meeting-reminder-send]").exists()).toBe(false);
+    w.unmount();
+  });
+});
+
+describe("meetings at the desk", () => {
+  it("keeps its cards with Edit and Delete and the minutes field; the next meeting leads there too", async () => {
+    phone.value = false;
+    const w = await mountPage();
+    expect(w.find("[data-testid=next-meeting]").exists()).toBe(true);
+    expect(w.findAll("[data-testid=meeting-row]")).toHaveLength(0);
+    expect(w.findAll(".stagger-item")).toHaveLength(2);
+    await w.get('[aria-label="Edit November board meeting"]').trigger("click");
+    const sheet = w.get(".sheet");
+    expect(sheet.find("[data-testid=meeting-minutes-phone]").exists()).toBe(false);
+    expect(sheet.findAll("textarea").length).toBeGreaterThanOrEqual(2);
+    expect(sheet.find("[data-testid=meeting-delete-phone]").exists()).toBe(false);
+    w.unmount();
+  });
+});
