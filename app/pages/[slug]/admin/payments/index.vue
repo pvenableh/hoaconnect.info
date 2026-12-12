@@ -564,11 +564,13 @@ const TYPE_FILTERS = [
           <span class="inline-flex px-2 py-0.5 rounded-md text-xs font-medium" :class="chargeStatusClass(row)">
             {{ chargeStatusLabel(row) }}
           </span>
+          <!-- Under the status, not in Actions: there, on one line, it made the
+               column 226px and the table scroll sideways at 768. -->
+          <span v-if="pendingLabel(row)" class="block mt-1 text-xs t-text-muted whitespace-normal max-w-32">{{ pendingLabel(row) }}</span>
         </template>
         <template #cell-actions="{ row }">
           <!-- A control here must not also open the row. -->
           <div class="flex items-center justify-end gap-2" @click.stop @keydown.stop>
-            <span v-if="pendingLabel(row)" class="text-xs t-text-muted px-2">{{ pendingLabel(row) }}</span>
             <AppButton
               v-if="canWrite && isOpenCharge(row)"
               variant="outline"
@@ -607,7 +609,7 @@ const TYPE_FILTERS = [
               </AppDropdownMenuContent>
             </DropdownMenu>
             <span
-              v-if="!pendingLabel(row) && !(canWrite && isOpenCharge(row)) && !hasChargeMenu(row, canEnter, canCorrect)"
+              v-if="!(canWrite && isOpenCharge(row)) && !hasChargeMenu(row, canEnter, canCorrect)"
               class="t-text-muted text-xs px-2"
             >—</span>
           </div>
