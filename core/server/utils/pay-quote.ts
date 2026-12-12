@@ -17,6 +17,20 @@ import { QUOTE_VERSION, QuoteError, quote, type PayMethod, type QuoteCharge, typ
 import { asApplyOrder, type ApplyOrder } from "#core/shared/funds/allocate";
 import { chargesOnTheirWay, PENDING_TX_FIELDS } from "#core/shared/billing/pending-payments";
 import { chargeIdsMetadata } from "#core/shared/billing/charge-detail";
+import {
+  aheadKeysOnTheirWay,
+  aheadOffered,
+  aheadQuoteCharges,
+  aheadWindow,
+  isAheadMonths,
+  payAheadMetadata,
+  planPayAhead,
+  PAY_AHEAD_MONTHS,
+  type AheadCharge,
+  type AheadMonths,
+  type PlanPayAheadInput,
+} from "#core/shared/billing/pay-ahead";
+import type { BillableLink } from "#core/shared/billing/engine";
 
 const OPEN_STATUSES = ["active", "overdue", "partially_paid"];
 
@@ -37,20 +51,71 @@ export interface PayContext {
   paymentInstructions?: string | null;
   /** Charges with a bank payment on its way: never paid a second time (spec §3). */
   onTheirWay?: Set<string>;
+  /** Pay ahead's facts (spec-payments-owner §2.9), read only when asked for. */
+  ahead?: Omit<PlanPayAheadInput, "months">;
 }
 
 const idOf = (v: unknown): string | null =>
   v && typeof v === "object" ? (((v as { id?: unknown }).id as string | undefined) ?? null) : v ? String(v) : null;
 
+/** The rows pay ahead reads (§2.9.3), in the quote's one batch. */
+function aheadSpecs(orgId: string, today: string) {
+  const win = aheadWindow(today, Math.max(...PAY_AHEAD_MONTHS));
+  return {
+    schedules: {
+      collection: "payment_schedules",
+      filter: { organization: { _eq: orgId }, status: { _eq: "active" } },
+      fields: ["id", "title", "amount", "frequency", "cadence", "amount_source", "audience", "generate_days_ahead", "start_date", "end_date", "last_generated_period", "status", "member", "fund"],
+      limit: 200,
+    },
+    funds: {
+      collection: "finance_funds",
+      filter: { organization: { _eq: orgId } },
+      fields: ["id", "organization", "kind", "status", "date_created"],
+      limit: 200,
+    },
+    links: {
+      collection: "hoa_member_units",
+      filter: { unit_id: { organization: { _eq: orgId } } },
+      fields: ["member_id.id", "member_id.status", "unit_id.id", "start_date", "end_date", "ownership_percentage", "is_primary_unit", "member_type", "status"],
+      limit: -1,
+    },
+    windowCharges: {
+      collection: "payment_requests",
+      filter: { _and: [{ organization: { _eq: orgId } }, { source: { _eq: "schedule" } }, { status: { _neq: "canceled" } }, { period_start: { _gte: win.start } }] },
+      fields: ["id", "member", "unit", "source", "source_id", "period_start", "status"],
+      limit: -1,
+    },
+  };
+}
+
+/** Links as the worker reads them: archived links and inactive members left out, every unit rates 1. */
+function billableLinks(rows: any[]): BillableLink[] {
+  return rows
+    .filter((l) => l.status !== "archived" && idOf(l.member_id) && idOf(l.unit_id) && (typeof l.member_id !== "object" || l.member_id?.status == null || l.member_id.status === "active"))
+    .map((l) => ({
+      member: idOf(l.member_id)!,
+      unit: idOf(l.unit_id)!,
+      start_date: l.start_date ?? null,
+      end_date: l.end_date ?? null,
+      ownership_percentage: l.ownership_percentage == null ? null : Number(l.ownership_percentage),
+      is_primary_unit: l.is_primary_unit ?? null,
+      member_type: l.member_type ?? null,
+      unit_rate: 1,
+    }));
+}
+
 /** Read everything a quote needs for one member, refusing while QuickBooks leads (409 `quickbooks_leads`). */
-export async function readPayContext(orgId: string, memberId: string): Promise<PayContext> {
+export async function readPayContext(orgId: string, memberId: string, opts: { ahead?: boolean; today?: string } = {}): Promise<PayContext> {
+  const today = opts.today ?? new Date().toISOString().slice(0, 10);
   const { read, lead } = await readBatchWithLead(
     readItemsBatch,
     {
+      ...(opts.ahead ? aheadSpecs(orgId, today) : {}),
       charges: {
         collection: "payment_requests",
         filter: { _and: [{ organization: { _eq: orgId } }, { member: { _eq: memberId } }, { status: { _in: OPEN_STATUSES } }] },
-        fields: ["id", "title", "status", "source", "amount", "amount_paid", "due_date", "request_type", "date_created", "fund"],
+        fields: ["id", "title", "status", "source", "amount", "amount_paid", "due_date", "request_type", "date_created", "fund", "source_id", "unit", "period_start", "member"],
         limit: 500,
       },
       allocations: {
@@ -103,9 +168,72 @@ export async function readPayContext(orgId: string, memberId: string): Promise<P
     connectAccountId: (org.stripe_connect_account_id as string | null | undefined) ?? null,
     connectChargesEnabled: org.connect_charges_enabled === true,
     paymentInstructions: typeof org.payment_instructions === "string" && org.payment_instructions.trim() ? org.payment_instructions.trim() : null,
-    onTheirWay: chargesOnTheirWay((read.pending ?? []) as any[]),
+    // A month a pay-ahead bank payment is paying, once posted, is on its way too (§2.9.6).
+    onTheirWay: chargesOnTheirWay((read.pending ?? []) as any[], (read.charges ?? []) as any[]),
+    ...(opts.ahead
+      ? {
+          ahead: {
+            orgId,
+            memberId,
+            today,
+            schedules: ((read.schedules ?? []) as any[]).map((r) => ({ ...r, amount: Number(r.amount) || 0 })),
+            funds: (read.funds ?? []) as any[],
+            links: billableLinks((read.links ?? []) as any[]),
+            charges: (read.windowCharges ?? []) as any[],
+            onTheirWayKeys: aheadKeysOnTheirWay((read.pending ?? []) as any[]),
+          },
+        }
+      : {}),
   };
 }
+
+/** What a quote's pay ahead is: the months it makes, and the choices offered. */
+export interface AheadPick {
+  months: AheadMonths | null;
+  charges: AheadCharge[];
+  offered: AheadMonths[];
+}
+
+/**
+ * The months `aheadMonths` would make (§2.9). Refused: a representative's
+ * (403, the payer's own dues only), with a different amount (400
+ * `ahead_in_full`), or when it makes no month (422 `nothing_ahead`).
+ */
+export function pickAhead(ctx: PayContext, req: { aheadMonths?: number | null; amountCents?: number | null; forSelf: boolean }): AheadPick {
+  const offered = ctx.ahead && req.forSelf ? aheadOffered(ctx.ahead) : [];
+  if (req.aheadMonths == null) return { months: null, charges: [], offered };
+  if (!req.forSelf) throw createError({ statusCode: 403, message: "You can pay ahead only your own dues.", data: { reason: "ahead_not_yours" } });
+  if (req.amountCents != null) {
+    const message = "Paying ahead pays the months in full.";
+    throw createError({ statusCode: 400, statusMessage: message, message, data: { reason: "ahead_in_full" } });
+  }
+  const charges = isAheadMonths(req.aheadMonths) && ctx.ahead ? planPayAhead({ ...ctx.ahead, months: req.aheadMonths }) : [];
+  if (!charges.length) {
+    const message = "There are no dues to pay ahead.";
+    throw createError({ statusCode: 422, statusMessage: message, message, data: { reason: "nothing_ahead" } });
+  }
+  return { months: req.aheadMonths as AheadMonths, charges, offered };
+}
+
+/** The context with the months added as charges the quote prices (one fee on the whole payment). */
+export function withAhead(ctx: PayContext, pick: AheadPick): { ctx: PayContext; ids: string[] } {
+  if (!pick.charges.length) return { ctx, ids: [] };
+  const virtual = aheadQuoteCharges(pick.charges);
+  return { ctx: { ...ctx, charges: [...ctx.charges, ...virtual] }, ids: virtual.map((c) => c.id) };
+}
+
+/** The answer's `payAhead`: the choices, and the months chosen as lines. */
+export function aheadAnswer(pick: AheadPick) {
+  return {
+    offered: pick.offered,
+    months: pick.months,
+    cents: pick.charges.reduce((s, c) => s + c.cents, 0),
+    lines: pick.charges.map((c) => ({ title: c.title, fundId: c.fundId, periodStart: c.periodStart, periodEnd: c.periodEnd, cents: c.cents })),
+  };
+}
+
+/** The intent metadata for the months (`ahead_*`, §2.9.2). */
+export const aheadMetadata = (pick: AheadPick): Record<string, string> => (pick.months ? payAheadMetadata(pick.months, pick.charges) : {});
 
 /**
  * The member whose charges these are: the caller's own, or the unit owner's

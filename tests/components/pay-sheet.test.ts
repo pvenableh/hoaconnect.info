@@ -60,8 +60,20 @@ const quoteCharges = (): QuoteCharge[] =>
     id: c.id, fundId: null, remainingCents: Math.round(Number(c.amount_remaining) * 100), dueDate: c.due_date,
     requestType: c.request_type, createdAt: null, title: c.title, source: null,
   }));
-const priced = (body: any, method: "us_bank_account" | "card", cardFunding?: "credit" | "debit") =>
-  quote({ charges: quoteCharges(), chargeIds: body.chargeIds, amountCents: body.amountCents, heldCreditCents: 0, method, cardFunding, fee: DEFAULT_FEE_SETTINGS, order });
+/** Pay ahead (§2.9): the fake route offers 3, 6 or 12 months of $250.00 dues when on. */
+let aheadOn = false;
+const aheadCharges = (n: number): QuoteCharge[] =>
+  Array.from({ length: n }, (_, i) => ({ id: `ahead:${i}`, fundId: null, remainingCents: 25000, dueDate: `2027-${String(i + 1).padStart(2, "0")}-01`, requestType: "monthly_dues", createdAt: null, title: "Monthly dues", source: "schedule" }));
+const aheadAnswer = (body: any) => ({
+  offered: [3, 6, 12],
+  months: body.aheadMonths ?? null,
+  cents: (body.aheadMonths ?? 0) * 25000,
+  lines: aheadCharges(body.aheadMonths ?? 0).map((c, i) => ({ title: c.title, fundId: null, periodStart: c.dueDate, periodEnd: `2027-${String(i + 1).padStart(2, "0")}-28`, cents: 25000 })),
+});
+const priced = (body: any, method: "us_bank_account" | "card", cardFunding?: "credit" | "debit") => {
+  const ahead = aheadCharges(body.aheadMonths ?? 0);
+  return quote({ charges: [...quoteCharges(), ...ahead], chargeIds: [...body.chargeIds, ...ahead.map((c) => c.id)], amountCents: body.amountCents, heldCreditCents: 0, method, cardFunding, fee: DEFAULT_FEE_SETTINGS, order });
+};
 
 const fetchMock = vi.fn(async (url: string, o: any = {}) => {
   if (url === "/api/org/money/my-charges") {
@@ -69,12 +81,14 @@ const fetchMock = vi.fn(async (url: string, o: any = {}) => {
   }
   if (url === "/api/org/money/my-methods") return { methods };
   if (url === "/api/org/money/quote") {
+    const payAhead = aheadOn && (o.body.aheadOffer || o.body.aheadMonths) ? { payAhead: aheadAnswer(o.body) } : {};
+    if (!o.body.chargeIds.length && !o.body.aheadMonths) return { quotes: [], ...payAhead };
     const quotes = o.body.options.map((x: any) => {
       if (!x.savedMethodId) return { method: x.method, quote: priced(o.body, x.method) };
       const m = methods.find((s) => s.id === x.savedMethodId)!;
       return { method: m.type, savedMethodId: m.id, cardFunding: fundings[m.id], quote: priced(o.body, m.type, fundings[m.id]) };
     });
-    return { quotes, cardPercentBps: 300, paymentInstructions: null };
+    return { quotes, cardPercentBps: 300, paymentInstructions: null, ...payAhead };
   }
   if (intentError) {
     const e = intentError;
@@ -145,6 +159,7 @@ beforeEach(() => {
   elementsUpdate.mockClear();
   charges = [row("dues", "400.00", DAY(-12)), row("roof", "250.00", DAY(0), { title: "Roof assessment", request_type: "assessment" }), row("jan", "400.00", DAY(30))];
   fetchMock.mockClear();
+  aheadOn = false;
 });
 afterEach(() => {
   ORDER_RULES.fees_last.pinned = [];
@@ -356,5 +371,57 @@ describe("the Stripe Element follows the theme (§3.7), with no Link", () => {
     await settle();
     expect(elementsUpdate.mock.calls.at(-1)![0].appearance.theme).toBe("stripe");
     w.unmount();
+  });
+});
+
+describe("pay ahead (§2.9.3)", () => {
+  const quoteBodies = () => fetchMock.mock.calls.filter((c) => c[0] === "/api/org/money/quote").map((c) => (c[1] as any).body);
+
+  it("offers 3, 6 or 12 months under the bills; 12 months adds the months with one fee", async () => {
+    aheadOn = true;
+    const w = await open();
+    expect(quoteBodies()[0]).toMatchObject({ aheadOffer: true });
+    expect(w.findAll("[data-testid^=pay-ahead-]").map((b) => b.text())).toEqual(["Off", "3 months", "6 months", "12 months"]);
+    expect(payButton(w).text()).toBe("Pay $653.00");
+
+    await w.find("[data-testid=pay-ahead-12]").trigger("click");
+    await settle();
+    expect(quoteBodies().at(-1)).toMatchObject({ aheadMonths: 12 });
+    // $650.00 due + 12 × $250.00 ahead + one $3.00 bank fee.
+    expect(payButton(w).text()).toBe("Pay $3,653.00");
+    expect(w.find("[data-testid=pay-ahead-line]").text()).toContain("$3,000.00");
+    expect(w.find("[data-testid=pay-ahead-line]").text()).toContain("January–December 2027");
+    expect(w.findAll("[data-testid=pay-fee-line]")).toHaveLength(1);
+    expect(w.find("[data-testid=pay-fee-line]").text()).toContain("$3.00");
+    // Paying ahead pays in full: no different amount.
+    expect(w.find("[data-testid=pay-amount-open]").exists()).toBe(false);
+    // The intent carries the months.
+    const intent = fetchMock.mock.calls.filter((c) => c[0] === "/api/stripe/paymentintent").at(-1)![1] as any;
+    expect(intent.body).toMatchObject({ aheadMonths: 12, quoteTotalCents: 365300 });
+
+    await w.find("[data-testid=pay-ahead-off]").trigger("click");
+    await settle();
+    expect(payButton(w).text()).toBe("Pay $653.00");
+    expect(w.find("[data-testid=pay-amount-open]").exists()).toBe(true);
+  });
+
+  it("all caught up: the sheet offers paying ahead instead of saying there is nothing", async () => {
+    aheadOn = true;
+    charges = [];
+    const w = await open();
+    expect(w.find("[data-testid=pay-ahead]").exists()).toBe(true);
+    expect(w.find("[data-testid=pay-nothing-ticked]").text()).toBe("Choose how many months to pay ahead.");
+    await w.find("[data-testid=pay-ahead-3]").trigger("click");
+    await settle();
+    expect(payButton(w).text()).toBe("Pay $753.00");
+  });
+
+  it("nothing to pay ahead: no row, and all caught up stays", async () => {
+    const w = await open();
+    expect(w.find("[data-testid=pay-ahead]").exists()).toBe(false);
+    charges = [];
+    const empty = await open();
+    expect(empty.find("[data-testid=pay-ahead]").exists()).toBe(false);
+    expect(empty.html()).toContain("all caught up");
   });
 });

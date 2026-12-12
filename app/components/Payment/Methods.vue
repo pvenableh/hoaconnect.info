@@ -6,6 +6,9 @@
  * total, and one intent per sheet is updated as the owner changes their mind.
  * The pinned "Pay $X" is the sheet's (`foot`); it submits `#payment-form`.
  *
+ * "Pay ahead" (§2.9.3): 3, 6 or 12 months of the owner's own dues, priced in
+ * the same quote (one fee); the months post when the payment succeeds.
+ *
  * "Pay with" (§3.5): saved methods (bank first), the wallet buttons, then a new
  * bank or card with Stripe's fields and "Use this next time". A saved method
  * has no fields: its intent is made and confirmed when Pay is pressed.
@@ -18,6 +21,7 @@ import type { CardFunding, Quote } from "#core/shared/billing/quote";
 import { bankFirst, savedMethodName, type MyMethod } from "#core/shared/billing/saved-methods";
 import type { ApplyOrder } from "#core/shared/funds/allocate";
 import { formatCalendarDay } from "#core/shared/calendar-day";
+import { aheadSpan, isAheadId, PAY_AHEAD_MONTHS } from "#core/shared/billing/pay-ahead";
 
 const props = defineProps<{
   email: string;
@@ -131,6 +135,29 @@ const amountError = computed(() => {
   return null;
 });
 
+// --- Pay ahead (§2.9.3) ------------------------------------------------------
+interface AheadAnswer {
+  offered: number[];
+  months: number | null;
+  cents: number;
+  lines: Array<{ title: string; fundId: string | null; periodStart: string; periodEnd: string; cents: number }>;
+}
+/** Months chosen; null = off. Only for the owner's own dues. */
+const aheadMonths = ref<number | null>(null);
+/** The choices the server says would make a month (asked on the first quote). */
+const aheadOffered = ref<number[]>([]);
+const ahead = ref<AheadAnswer | null>(null);
+let askedOffer = false;
+const aheadWords = computed(() => (ahead.value?.months ? aheadSpan(ahead.value.lines) : ""));
+function chooseAhead(m: number | null) {
+  if (aheadMonths.value === m) return;
+  aheadMonths.value = m;
+  if (m) {
+    amountOpen.value = false;
+    amountText.value = "";
+  }
+}
+
 // --- The quote and the one intent -----------------------------------------
 // What is chosen: a new method ("us_bank_account" | "card") or a saved one's id.
 // The last used method is chosen when there is one (§3.5).
@@ -157,7 +184,7 @@ const refused = ref<string | null>(null);
 const notice = ref<string | null>(null);
 const element = ref({ ready: false, submitting: false });
 const card = ref<{ refresh?: () => unknown } | null>(null);
-const done = ref<{ status: string; quote: Quote; method: PayMethod; sentence: string; savedId: string | null } | null>(null);
+const done = ref<{ status: string; quote: Quote; method: PayMethod; sentence: string; savedId: string | null; aheadWords?: string } | null>(null);
 /** A bank entered by hand: Stripe's page to finish verifying it (§3.6). */
 const verifyUrl = ref<string | null>(null);
 
@@ -171,12 +198,13 @@ const baseBody = () => ({
   organizationId: props.organizationId,
   chargeIds: chargeIds.value,
   sheetId: props.sheetId,
+  ...(aheadMonths.value ? { aheadMonths: aheadMonths.value } : {}),
   ...(amountCents.value != null ? { amountCents: amountCents.value } : {}),
   ...(props.memberId ? { memberId: props.memberId } : {}),
 });
 
 const description = () =>
-  `HOA dues: ${bills.value.filter(isTicked).map((b) => b.title).join(", ")}`.slice(0, 200);
+  `HOA dues: ${[...bills.value.filter(isTicked).map((b) => b.title), ...(aheadWords.value ? [`dues ahead for ${aheadWords.value}`] : [])].join(", ")}`.slice(0, 200);
 
 const showChanged = (next: Quote) => {
   quote.value = next;
@@ -230,7 +258,8 @@ function reprice(wait = 0) {
   error.value = null;
   refused.value = null;
   notice.value = null;
-  if (!chargeIds.value.length || tickedCents.value <= 0 || amountError.value) {
+  const offer = !props.memberId && !askedOffer;
+  if (((!chargeIds.value.length || tickedCents.value <= 0) && !aheadMonths.value && !offer) || amountError.value) {
     busy.value = false;
     return;
   }
@@ -250,11 +279,24 @@ async function run(mine: number) {
       paymentInstructions?: string | null;
       connectAccountId?: string | null;
       livemode?: boolean;
+      payAhead?: AheadAnswer;
     }>("/api/org/money/quote", {
       method: "POST",
-      body: { ...baseBody(), options: [...METHODS.map((o) => ({ method: o.method })), ...savedMethods.value.map((m) => ({ savedMethodId: m.id }))] },
+      body: {
+        ...baseBody(),
+        // The first quote asks which pay-ahead choices there are (the owner's own dues only).
+        ...(!props.memberId && !askedOffer ? { aheadOffer: true } : {}),
+        options: [...METHODS.map((o) => ({ method: o.method })), ...savedMethods.value.map((m) => ({ savedMethodId: m.id }))],
+      },
     });
     if (mine !== latest) return;
+    if (res.payAhead) {
+      askedOffer = true;
+      aheadOffered.value = res.payAhead.offered.filter((n) => (PAY_AHEAD_MONTHS as readonly number[]).includes(n));
+    }
+    ahead.value = aheadMonths.value && res.payAhead?.months === aheadMonths.value ? res.payAhead : null;
+    // Only the pay-ahead choices were asked for: nothing to price yet.
+    if (!res.quotes.length) return;
     quotes.value = Object.fromEntries(res.quotes.map((q) => [q.savedMethodId ?? q.method, q.quote]));
     fundings.value = Object.fromEntries(res.quotes.filter((q) => q.savedMethodId).map((q) => [q.savedMethodId!, q.cardFunding ?? "unknown"]));
     cardPercentBps.value = res.cardPercentBps ?? 0;
@@ -273,6 +315,7 @@ async function run(mine: number) {
     if (mine !== latest) return;
     const reason = err?.data?.data?.reason;
     quote.value = null;
+
     if (["nothing_due", "below_minimum", "over_balance"].includes(reason) && amountCents.value != null) refused.value = reasonOf(err);
     else error.value = reasonOf(err);
     emit("error", err instanceof Error ? err : new Error(reasonOf(err)));
@@ -282,6 +325,7 @@ async function run(mine: number) {
 }
 
 watch(() => chargeIds.value.join(","), () => reprice());
+watch(aheadMonths, () => reprice());
 watch(choice, () => reprice());
 watch(saveMethod, () => reprice());
 watch(amountText, () => reprice(400));
@@ -398,7 +442,13 @@ const feeLabel = computed(() => feeName(method.value));
 
 const covers = (q: Quote, paid: boolean) => {
   const reached = new Set(q.lines.map((l) => l.chargeId));
-  return coversSentence(q.lines, {
+  // The months paid ahead are said once: "the dues for January–March 2027 in full".
+  const aheadCents = q.lines.filter((l) => isAheadId(l.chargeId)).reduce((s, l) => s + l.cents, 0);
+  const lines = [
+    ...q.lines.filter((l) => !isAheadId(l.chargeId)),
+    ...(aheadCents > 0 ? [{ chargeId: "ahead", fundId: "", title: `Dues for ${aheadWords.value}`, cents: aheadCents, kind: "charge" as const, owesCents: aheadCents }] : []),
+  ];
+  return coversSentence(lines, {
     bills: bills.value,
     order: props.order,
     untouched: bills.value.filter((b) => isTicked(b) && !b.lines.some((l) => reached.has(l.chargeId))).map((b) => b.key),
@@ -408,17 +458,25 @@ const covers = (q: Quote, paid: boolean) => {
 const amountSentence = computed(() => (amountCents.value != null && quote.value && !amountError.value ? covers(quote.value, false) : null));
 
 /** The done state's rows: each line named by its bill, and its unit when there are several. */
-const doneLines = computed(() =>
-  (done.value?.quote.lines ?? []).map((l) => {
-    const bill = bills.value.find((b) => b.lines.some((x) => x.chargeId === l.chargeId));
-    const label = bill?.lines.find((x) => x.chargeId === l.chargeId)?.label ?? l.title;
-    const name = !bill || bill.title === label ? label : `${bill.title} · ${label}`;
-    return { id: l.chargeId, name: props.book.byUnit && bill?.unitLabel ? `${bill.unitLabel} · ${name}` : name, cents: l.cents };
-  }),
-);
+const doneLines = computed(() => {
+  const lines = done.value?.quote.lines ?? [];
+  const aheadCents = lines.filter((l) => isAheadId(l.chargeId)).reduce((s, l) => s + l.cents, 0);
+  return [
+    ...lines
+      .filter((l) => !isAheadId(l.chargeId))
+      .map((l) => {
+        const bill = bills.value.find((b) => b.lines.some((x) => x.chargeId === l.chargeId));
+        const label = bill?.lines.find((x) => x.chargeId === l.chargeId)?.label ?? l.title;
+        const name = !bill || bill.title === label ? label : `${bill.title} · ${label}`;
+        return { id: l.chargeId, name: props.book.byUnit && bill?.unitLabel ? `${bill.unitLabel} · ${name}` : name, cents: l.cents };
+      }),
+    // The months paid ahead as one line (§2.9.3).
+    ...(aheadCents > 0 ? [{ id: "ahead", name: `Dues paid ahead · ${done.value?.aheadWords ?? ""}`, cents: aheadCents }] : []),
+  ];
+});
 
 function handleSuccess(paymentIntentId: string, status: string, q: Quote = quote.value!, paidWith: PayMethod = method.value) {
-  done.value = { status, quote: q, method: paidWith, sentence: covers(q, true).sentence, savedId: chosenSaved.value?.id ?? null };
+  done.value = { status, quote: q, method: paidWith, sentence: covers(q, true).sentence, savedId: chosenSaved.value?.id ?? null, aheadWords: aheadWords.value };
   emit("success", paymentIntentId);
 }
 
@@ -521,7 +579,39 @@ watch(foot, (f) => emit("foot", f), { immediate: true });
       </div>
       <p v-for="n in notes" :key="n" class="text-sm t-text-muted px-1" data-testid="pay-note">{{ n }}</p>
 
-      <AppGroupedList>
+      <!-- Pay ahead (§2.9.3): the next months of the owner's own dues, one fee. -->
+      <div v-if="!memberId && aheadOffered.length" class="space-y-2" data-testid="pay-ahead">
+        <p id="pay-ahead" class="type-micro t-text-muted px-1">Pay ahead</p>
+        <AppGroupedList>
+          <div role="radiogroup" aria-labelledby="pay-ahead" class="flex gap-1 p-1">
+            <!-- allow-raw-button: one 44px segment of the pay-ahead choice -->
+            <button
+              v-for="m in [null, ...aheadOffered]"
+              :key="m ?? 0"
+              type="button"
+              role="radio"
+              :aria-checked="aheadMonths === m"
+              :disabled="amountCents != null"
+              class="min-h-11 flex-1 rounded-md px-2 text-sm"
+              :class="aheadMonths === m ? 't-bg-subtle t-text font-medium' : 't-text-secondary'"
+              :data-testid="`pay-ahead-${m ?? 'off'}`"
+              @click="chooseAhead(m)"
+            >
+              {{ m ? `${m} months` : "Off" }}
+            </button>
+          </div>
+          <div v-if="ahead && ahead.months" class="flex justify-between gap-3 px-4 py-3" data-testid="pay-ahead-line">
+            <span class="min-w-0">
+              <span class="type-card block">Dues paid ahead</span>
+              <span class="type-meta block">{{ aheadWords }}</span>
+            </span>
+            <span class="type-card tabular-nums">{{ money(ahead.cents) }}</span>
+          </div>
+        </AppGroupedList>
+        <p v-if="aheadMonths" class="px-1 text-sm t-text-muted">These months post when your payment clears, already paid.</p>
+      </div>
+
+      <AppGroupedList v-if="!aheadMonths">
         <AppGroupedRow v-if="!amountOpen" button title="Pay a different amount" data-testid="pay-amount-open" @click="amountOpen = true" />
         <div v-else class="space-y-2 px-4 py-3">
           <label for="pay-amount" class="type-card block">Pay a different amount</label>
@@ -559,7 +649,7 @@ watch(foot, (f) => emit("foot", f), { immediate: true });
           </button>
           <PaymentWalletButtons
             v-if="connect && quotes.card"
-            v-show="chargeIds.length && !amountError"
+            v-show="(chargeIds.length || aheadMonths) && !amountError"
             :quote="quotes.card"
             :stripe-account="connect.accountId"
             :livemode="connect.livemode"
@@ -593,7 +683,7 @@ watch(foot, (f) => emit("foot", f), { immediate: true });
         <p class="text-sm t-text-secondary">{{ error }}</p>
       </div>
 
-      <div v-if="!chargeIds.length" class="px-1 text-sm t-text-muted" data-testid="pay-nothing-ticked">Tick a bill to pay it.</div>
+      <div v-if="!chargeIds.length && !aheadMonths" class="px-1 text-sm t-text-muted" data-testid="pay-nothing-ticked">{{ bills.length ? "Tick a bill to pay it." : "Choose how many months to pay ahead." }}</div>
       <!-- A saved method: no fields. The sheet's Pay confirms it. -->
       <form v-else-if="chosenSaved" id="payment-form" @submit.prevent="paySaved" />
       <template v-else>
@@ -604,7 +694,7 @@ watch(foot, (f) => emit("foot", f), { immediate: true });
             ref="card"
             :key="`${intent.id}-${method}`"
             :payment-type="method"
-            :amount="quote?.totalCents || tickedCents || 1"
+            :amount="quote?.totalCents || tickedCents || ahead?.cents || 1"
             :email="email"
             :client-secret="intent.clientSecret"
             :livemode="intent.livemode"
@@ -626,7 +716,7 @@ watch(foot, (f) => emit("foot", f), { immediate: true });
       </template>
 
       <AppGroupedList v-if="quote" as="dl" data-testid="pay-quote">
-        <AppGroupedField v-if="amountCents == null" label="Bills" :value="money(quote.subtotalCents + quote.creditUsedCents)" />
+        <AppGroupedField v-if="amountCents == null" :label="aheadMonths ? (chargeIds.length ? 'Bills and dues ahead' : 'Dues ahead') : 'Bills'" :value="money(quote.subtotalCents + quote.creditUsedCents)" />
         <AppGroupedField v-else label="Payment" :value="money(quote.subtotalCents)" />
         <AppGroupedField v-if="amountCents == null && quote.creditUsedCents > 0" label="Covered by your credit" :value="`−${money(quote.creditUsedCents)}`" data-testid="pay-credit-line" />
         <AppGroupedField v-if="quote.feeCents > 0" :label="feeLabel" :value="money(quote.feeCents)" data-testid="pay-fee-line" />

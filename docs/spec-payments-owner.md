@@ -519,6 +519,211 @@ cannot steer a payment past interest and fees by unticking.
   shows first, cannot be unticked, and the quote is called with its ids;
   `pinned_missing` from the server is shown.
 
+### 2.9 Pay ahead (package 2.8)
+
+> Added by package 2.8 (2026-12-12, Peter's request). Decisions D-90 to D-97.
+> Money path: built on Opus. No schema change.
+
+An owner pays their recurring dues for the next 3, 6 or 12 months in one
+payment, with one fee. The months are **real dues charges**, the ones the
+billing worker would post on their own days, made early and paid at once. No
+loose credit is held, so each fund's money and the statement stay exact.
+
+#### 2.9.1 Which charges (D-90)
+
+Pure `core/shared/billing/pay-ahead.ts` (Vitest):
+
+```ts
+export const PAY_AHEAD_MONTHS = [3, 6, 12] as const;
+export function aheadWindow(today: string, months: number): { start: string; end: string };
+export function planPayAhead(input: {
+  orgId: string; memberId: string; today: string; months: number;
+  schedules: AheadSchedule[];          // payment_schedules rows (fund, member, audience, cadence…)
+  funds: FundLike[];                   // for scheduleFundFor
+  links: BillableLink[];               // every billable link on the community (as the worker reads them)
+  charges: ScheduleChargeRow[];        // non-canceled schedule charges with period_start in the window
+  onTheirWayKeys?: ReadonlySet<string>;// months already in a pay-ahead payment that is clearing
+}): AheadCharge[];
+```
+
+1. **The window** starts on the first day of the month after today
+   (community calendar) and runs `months` calendar months. "3 months" on
+   December 12 is January, February and March. The current month is never
+   in it: what is posted now is already in the bills above.
+2. **The charges** are the engine's own: for each active schedule, the
+   worker's `scheduleLinks` (audience and legacy member, moved from the
+   worker to `engine.ts` so both call one function) and
+   `chargesDueForPeriod(schedule, links, window.end, { existingKeys })` with
+   `generate_days_ahead` set to 0, keeping the drafts whose period starts in
+   the window and whose member is the payer. Amount, proration, the
+   responsible owner (`responsibleLink`) and an ownership split are therefore
+   exactly the worker's.
+3. **By fund:** one charge per schedule per period, in the schedule's fund
+   (`scheduleFundFor`; none reads as Operating; a closed fund's schedule is
+   left out, as the worker skips it). Two schedules (Operating dues, Reserve
+   dues) make two charges a month.
+4. **Under the worker's keys:** `existingKeys` is the worker's own
+   `existingScheduleKeys` (moved to `engine.ts`) over the window's charges,
+   so a month already posted (by the worker or an earlier pay-ahead) is not
+   made again; an already-posted, still open month in the window is paid as
+   an ordinary ticked charge instead (the sheet ticks it). Each made charge
+   carries `dedupe_key = "dues:" + key`; the worker now writes the same key on
+   the charges it makes and reads `RECORD_NOT_UNIQUE` as "already made", so a
+   webhook and a worker run racing on one month make one charge.
+5. `last_generated_period` is **not** moved: the worker still walks every
+   period for the other units; it finds the paid-ahead months by key and
+   skips them.
+
+#### 2.9.2 Posting (D-91)
+
+The months travel **in the payment's metadata**, as 2.2a's chunked
+`charge_ids` do, not in a server-side record (that would be a new
+collection):
+
+| Key | Value |
+|---|---|
+| `ahead_months` | `"3"`, `"6"` or `"12"` |
+| `ahead_cents` | the sum of the months' amounts (what the payment pays ahead) |
+| `ahead_s` | the schedule ids, comma-separated |
+| `ahead_u` | the unit ids, comma-separated |
+| `ahead_p`, `ahead_p2`… | `;`-separated entries `<s index>.<u index>.<period start>.<period end>.<cents>`, each value under 500 characters |
+
+`payAheadMetadata` writes them and `payAheadFromMetadata` reads them back;
+the transaction row keeps them as Stripe sent them (`bookedMetadata` passes
+every key but `charge_ids*`).
+
+- **Nothing is written when the intent is made.** The charges are made in
+  the webhook, on `payment_intent.succeeded`, **before** the payment is
+  booked: `postPayAhead` (new, `core/server/utils/pay-ahead.ts`) reads the
+  schedules and the window's charges, finds each month by its key, makes the
+  missing ones (status `active`, `source: "schedule"`, `source_id`, `unit`,
+  `period_start`/`period_end`, `due_date` = period start, `amount` = the
+  entry's cents, the schedule's fund, `metadata.paid_ahead` = the intent id),
+  and returns the payer's charge ids. The booking then runs as today with
+  `chargeIds` = the ticked ids **plus** those (planPayment, D-60): the new
+  charges are paid in full and the receipt lists them.
+- An **abandoned** sheet (no confirm), a **declined card** and a **bank
+  payment that fails while clearing** never reach `succeeded`: nothing is
+  posted, nothing is removed.
+- A resend after a delivery that made the charges and failed to book finds
+  them by key and finishes (`completeBooking` with the same ids).
+- A month the worker posted while the bank payment cleared is found by its
+  key and paid; a month posted meanwhile for **another member** (the unit
+  was sold) is not paid: that part of the payment becomes the payer's credit,
+  as any overpayment does.
+- The amount is the one quoted (the entry's cents), not the schedule's
+  amount on the day it books (D-94).
+
+#### 2.9.3 The quote and the sheet (D-92)
+
+- `POST /api/org/money/quote` and `POST /api/stripe/paymentintent` take
+  `aheadMonths` (3, 6 or 12); `chargeIds` may then be empty. The quote reads
+  the four extra rows (schedules, funds, links, the window's schedule
+  charges) **in the same batch** as `readPayContext`, only when the body asks
+  for pay ahead (`aheadMonths` or `aheadOffer: true`).
+- The months enter the quote as **virtual charges** (`id: "ahead:<n>"`,
+  `requestType: "monthly_dues"`, due on the period start), so `quote()` and
+  `planPayment` price them like any charge: held credit, apply order and
+  **one fee on the whole payment** (bank $3.00 flat; card 3% of the
+  subtotal). The intent's `charge_ids` carry only the real ids.
+- The answer adds `payAhead: { offered: number[], months: number | null,
+  cents: number, lines: { title, fundId, periodStart, periodEnd, cents }[] }`:
+  `offered` lists the choices that would make at least one month.
+- Pay ahead pays in full: with `aheadMonths`, `amountCents` is refused (400
+  `ahead_in_full`). Only for the payer's own dues: a representative's
+  `aheadMonths` is 403 (D-4: one payer per payment, and the owner's
+  schedules are the owner's).
+- **The sheet:** under the bills, a grouped list **"Pay ahead"** with one
+  row of choices (44 px each): **Off · 3 months · 6 months · 12 months**,
+  shown only when `offered` is not empty. A choice adds one line
+  "Dues paid ahead · January–March" with its amount under the bills; "Pay a
+  different amount" is hidden while one is chosen. The summary keeps one
+  fee line and one total ("Bills" becomes "Bills and dues ahead"). The done
+  state lists the months as one line.
+
+#### 2.9.4 Limits (D-93)
+
+Pay ahead is offered and accepted only when all hold; otherwise `offered` is
+empty and `aheadMonths` is refused (`nothing_ahead`, 422):
+
+- The schedule is `active`, its fund open; never a month past its
+  `end_date` (`periodsFor` stops there) or before its start.
+- QuickBooks does not lead (`readPayContext` already refuses, 409).
+- The community collects online (`requireModule(payments)`: not at the
+  Records level; a connected account: 409 `not_collecting`). Not the demo.
+- Recurring dues only: schedule charges (`monthly_dues`). Never an
+  assessment, a fee or a manual charge.
+- No month already posted for the unit (any member), and none in a
+  pay-ahead payment still clearing.
+
+#### 2.9.5 What these charges never get (D-95)
+
+- **No late fee and no interest:** they post paid. The worker's late-fee
+  pass and 4.9's interest only touch open charges past their day.
+- **No "new bill" notice:** they carry `metadata.paid_ahead`; 2.5's
+  `posted-notices.ts` skips any charge with it (2.5 builds the notice; this
+  is its rule).
+- **Autopay skips them:** they are paid, and `planAutopay` takes only open
+  charges. While the payment clears, a month the worker posts in the window
+  reads as **on its way** (below), so autopay and late fees leave it.
+
+#### 2.9.6 While a bank payment clears (D-91)
+
+The pending transaction carries the `ahead_*` keys. `chargesOnTheirWay(txs,
+charges)` (pending-payments.ts) now also counts a charge whose
+`schedule:unit:period:member` matches a month of a pending pay-ahead, so the
+worker's autopay and late fees, `my-charges` and the quote treat it as on its
+way. A second pay-ahead quote leaves those months out. The balance lines'
+"On its way" does **not** count the `ahead_cents` part
+(`ownerBalanceFromRows`): those months are not posted yet, so counting the
+money would show a credit that will not exist once they post.
+
+#### 2.9.7 When the board changes the dues later (D-94)
+
+Months already paid stay paid at the amount paid: their charges exist, the
+worker finds their keys and makes no new charge for them. Billing the
+difference is the board's call: a charge posted by staff (Charges › New),
+nothing automatic. A dues cut is the same: a credit or refund by the board.
+The schedule screen will say so in 4.x; here the spec records the rule.
+
+#### 2.9.8 Refunds and returns (D-96)
+
+A pay-ahead payment refunded (in-app by line, or from Stripe's dashboard) or
+returned by the bank after it succeeded is taken back like any payment
+(`takeBack` → `reverseTransaction`): the allocation rows are reversed and the
+months' charges **stay, unpaid**, due on their own days. They are the
+owner's real dues, the ones the worker would have posted, so the books stay
+whole; they are then ordinary charges (reminders, late fees, autopay on
+their day). A refund of one month is a refund by line. The returned-payment
+fee follows its own rule (§10 item 6).
+
+#### 2.9.9 The checks (D-97)
+
+- **Books check:** no new rule. The charges are ordinary schedule charges
+  with allocations, so rules 1–10 cover them (each fund's money equals its
+  allocations; a paid charge's allocations equal its amount).
+- **Balance lines:** a booked pay-ahead adds the months to "Posted" and the
+  same amount to what was paid, so "Left to pay" does not move and no
+  credit appears; `notYetDueCents` does not include them (paid). While it
+  clears, §2.9.6.
+
+#### 2.9.10 Tests (2.8)
+
+- `tests/shared/billing-pay-ahead.test.ts`: the window; twelve months of two
+  schedules make 24 charges by fund at the worker's amounts and keys; end
+  date stops; a posted month and a clearing month are left out; a paused
+  schedule and a closed fund make none; metadata round trip over several
+  chunks; the worker's `chargesDueForPeriod` over the made charges makes
+  none of them again.
+- `tests/shared/billing-quote.test.ts` (or the pay-ahead file): one fee on a
+  12-month bank quote.
+- `tests/server/stripe-webhook-pay-ahead.test.ts` (new, replay): a 12-month
+  bank payment processing → nothing posted, the months on their way;
+  succeeded → 24 charges paid in full by fund, one $3.00 fee, delivered
+  twice; failed while clearing → nothing; returned after success → the
+  charges stay unpaid, nothing allocated; `planAutopay` and `lateFeesToApply`
+  skip the paid months; the books check over the rows is green.
+
 ---
 
 ## 3. Saved methods, wallets, the fee choice (packages 2.2a and 2.2b)
@@ -1772,6 +1977,20 @@ Added by 2.0b (2026-12-12). **Money path** and **Schema** mark what the plan's
 | D-65 | Interest and collection costs on owner screens | Lines in their charge's bill (or the pinned group), labelled "Interest on December dues" / their title; quote-time accrual shown as "Interest through today"; a worker run that posts only interest sends no notice; year-end totals for interest and costs paid. Assumed: 4.9 posts the accrual as a charge when the intent is made (§5.7.2) | Display only in Phase 2; 4.9 owns the money path |
 | D-66 | The list of apply orders is copied in three files | One exported `APPLY_ORDERS` and `asApplyOrder` in `allocate.ts` (2.1), so 4.9 adds its order once | Refactor; no behaviour change |
 
+Added by 2.8 (2026-12-12, Pay ahead, §2.9). All **money path**, built on
+Opus; none needs a schema apply.
+
+| Id | Question | Recommendation |
+|---|---|---|
+| D-90 | Where the paid-ahead months come from | The worker's own engine (`chargesDueForPeriod`, `scheduleLinks`, `existingScheduleKeys`, moved to `engine.ts`) over the member's schedules, one charge per schedule per period in the schedule's fund, under the worker's key, `dedupe_key = "dues:<key>"` on both sides. `last_generated_period` is not moved |
+| D-91 | When they post, and where the months wait | Only on `payment_intent.succeeded`, made just before the booking; the months travel in the intent's metadata (`ahead_*`, chunked like `charge_ids`). No server-side record (it would be a new collection). An abandoned, declined or failed-while-clearing payment leaves nothing. While a bank payment clears, a worker-posted month in its window is on its way |
+| D-92 | The sheet | "Pay ahead" row: Off · 3 · 6 · 12 months, offered only when it would make a month; virtual charges in the one quote, so the fee is charged and shown once; pays in full (no different amount); the payer's own dues only |
+| D-93 | Limits | Active schedules, open funds, not past `end_date`; not while QuickBooks leads; not at the Records level, without a connected account or in the demo; recurring dues only; no month already posted or clearing |
+| D-94 | The board changes the dues after a member paid ahead | Paid months stay paid at the amount paid; the difference is the board's charge to post (or credit to give). Nothing automatic |
+| D-95 | Late fees, interest, notices, autopay | None: the charges post paid; `metadata.paid_ahead` tells 2.5's posted notice to skip them; autopay only takes open charges |
+| D-96 | A refund or a bank return after success | Taken back like any payment; the months' charges stay, unpaid, due on their own days (they are real dues). No charge is deleted or canceled |
+| D-97 | Checks | No new books rule (ordinary schedule charges with allocations); the balance lines leave the clearing pay-ahead part out of "On its way" |
+
 No 2.0b decision needs a schema apply. Phase 2's single schema stop stays
 2.3's `scripts/add-autopay-authorizations.ts`, unchanged. The fields 4.9 needs
 (`interest` and `collection_cost` charge types, the new `allocation_order`
@@ -1853,6 +2072,7 @@ as the seeded test users on the test community with real test payments
 | 4 | 2.3 | Sonnet | §4 | `autopay.ts`, `autopay-authorization.ts`, `scripts/add-autopay-authorizations.ts` (new, **dry run only**), types, `export/collections.ts`, autopay routes (new), `core/server/utils/autopay-authorization.ts` (new), `Payment/AutopayCard.vue`, `Payment/AutopaySheet.vue` (new), `Methods.vue` (offer), `scripts/lib/autopay-pass.ts` (total compare) | §4.8 | **Stop for Peter to apply the script.** Then: sign up from the offer, a worker run in test mode, turn off; emails in the test inbox |
 | 5 | 2.4 | Sonnet | §5 | `my-account` route, `receipts/[id].pdf`, `statements/year-end.pdf` (new), `receipt-pdf.ts`, `money-pdf.ts` (new), `statement.ts` (`waivers`, `pending`), `statement-pdf.ts` (`waived`), `books-check.ts` (rule 10), `payments/account.vue` (new), `useStatementPdf`, history rows (View Receipt) | §5.6 | My account closing = statement PDF = books rules 3 and 10 for the two-unit test owner; receipt and year-end PDFs open |
 | 6 | 2.7 | Sonnet | §5A, §5.7.1 display | `core/shared/money/owner-balance.ts`, `core/server/utils/owner-balance.ts`, `my-balance.get.ts` (new); `my-charges/index.get.ts`, `my-account` route, `receivables/statement.get.ts` (`balance`); `statement-pdf.ts`, `money-pdf.ts` (foot); `Payment/BalanceLines.vue` (new); `payments/index.vue`, `payments/account.vue`; `core/shared/ai/ask.ts`, `core/server/api/ai/ask.post.ts`, `app/components/ai/AskTheHoa.vue` | §5A.7, §5.7.3 | The page, My account, the statement PDF and an Ask the HOA answer give the same three numbers for the two-unit test owner (one bank payment on its way, held credit); while QuickBooks leads (sandbox link, or seeded in tests) all four say "as of" the same day |
+| 6b | 2.8 | **Opus** | §2.9 | `core/shared/billing/pay-ahead.ts` (new), `engine.ts` (`scheduleLinks`, `existingScheduleKeys`), `pending-payments.ts`, `core/server/utils/pay-ahead.ts` (new), `pay-quote.ts`, `quote.post.ts`, `paymentintent.post.ts`, `webhook.post.ts` (post before booking), `scripts/billing-worker.ts` (shared key functions, `dedupe_key`, on its way), `my-charges/index.get.ts`, `money/owner-balance.ts`, `money/my-account.ts`, `Payment/Methods.vue` | §2.9.10 | A 12-month bank payment posts twelve months by fund at one $3 fee; the next worker run makes none of them again; an abandoned payment posts nothing; books check green |
 | 7 | 2.5 | Sonnet | §6 | `preferences.ts`, `notify.ts`, `payment-notify.ts`, `posted-notices.ts` (new), `billing-worker.ts`, `fund-assessments.ts`, `charges/index.post.ts`, `webhook.post.ts` (on its way, failed), `Profile/EmailPreferences.vue` | §6.6 | Each §6.1 notice arrives in the test inbox; push for posted and received; the optional four switch off |
 | 8 | 2.6 | Opus | all | Review of every Phase 2 path; the security review skill over the diff of 2.2a, 2.3 and 2.4 routes | `pnpm test`, `pnpm typecheck`, `pnpm lint`, `pnpm audit:all`, `check:books` on demo, demo-classic, payments-test; `check:phone --role` owner, tenant at 375/768/1024/1440, light and dark | Browser walk as owner, two-unit owner, representative and tenant at 375 and 1280, light and dark; plan §9 tap counts recorded (pay everything with a saved bank: 2; turn on autopay after paying: 2); findings fixed or listed in the plan |
 

@@ -22,14 +22,20 @@
  * re-priced to match before the sheet confirms it.
  */
 import { z } from "zod";
-import { readPayContext, payingMemberFor, priceOrRefuse, quoteMetadata } from "#core/server/utils/pay-quote";
+import { aheadAnswer, aheadMetadata, pickAhead, readPayContext, payingMemberFor, priceOrRefuse, quoteMetadata, withAhead } from "#core/server/utils/pay-quote";
 import { directChargeApplicationFeeCents, type CardFunding } from "#core/shared/billing/quote";
 import { chargeIdsFromMetadata } from "#core/shared/billing/charge-detail";
+import { clearedAheadKeys } from "#core/shared/billing/pay-ahead";
 import { readSavedMethod } from "#core/server/utils/connected-customer";
 
 const bodySchema = z.object({
   organizationId: z.string().uuid(),
-  chargeIds: z.array(z.string().uuid()).min(1).max(100),
+  // Empty only when paying ahead (spec-payments-owner §2.9).
+  chargeIds: z.array(z.string().uuid()).max(100),
+  // Pay ahead: 3, 6 or 12 months of the payer's own dues (§2.9.3).
+  aheadMonths: z.union([z.literal(3), z.literal(6), z.literal(12)]).nullish(),
+  // Answer which pay-ahead choices would make a month (`payAhead.offered`).
+  aheadOffer: z.boolean().optional(),
   method: z.enum(["us_bank_account", "card"]).optional(),
   // Each option is a method, or one of the payer's saved methods (spec-payments-owner §3.3):
   // priced with that method's real type and card funding, read from Stripe.
@@ -54,13 +60,22 @@ export default defineEventHandler(async (event) => {
   if (!parsed.success) throw createError({ statusCode: 400, message: "Validation failed", data: parsed.error.errors });
   const body = parsed.data;
   if (!body.method && !body.options) throw createError({ statusCode: 400, message: "Validation failed" });
+  if (!body.chargeIds.length && !body.aheadMonths && !body.aheadOffer) throw createError({ statusCode: 400, message: "Pick at least one charge to pay." });
   const orgId = body.organizationId;
 
   const membership = (await requireMembership(event, orgId)) as { memberId?: string | null };
   const memberId = await payingMemberFor(orgId, membership.memberId, body.memberId, body.chargeIds);
   await requireModule(event, orgId, "payments");
-  const ctx = await readPayContext(orgId, memberId);
+  const wantsAhead = !!body.aheadMonths || body.aheadOffer === true;
+  const read = await readPayContext(orgId, memberId, { ahead: wantsAhead });
   if (await isDemoOrg(orgId)) throw createError({ statusCode: 403, message: "Payments are disabled in the demo." });
+  // Pay ahead (§2.9.3): the months join the quote as charges, so the fee is one.
+  const ahead = pickAhead(read, { aheadMonths: body.aheadMonths, amountCents: body.amountCents, forSelf: memberId === membership.memberId });
+  const { ctx, ids: aheadIds } = withAhead(read, ahead);
+  const chargeIds = [...body.chargeIds, ...aheadIds];
+  const payAhead = wantsAhead ? { payAhead: aheadAnswer(ahead) } : {};
+  // Nothing ticked and no months chosen: the sheet only asked which pay-ahead choices there are.
+  if (!chargeIds.length) return body.options ? { quotes: [], ...payAhead } : { quote: null, ...payAhead };
 
   // Owner payments are direct charges on the community's account (D-1): a
   // payment method or intent the sheet made lives there.
@@ -88,10 +103,10 @@ export default defineEventHandler(async (event) => {
           method: saved.type,
           savedMethodId: o.savedMethodId,
           cardFunding: saved.funding,
-          quote: priceOrRefuse(ctx, { chargeIds: body.chargeIds, amountCents: body.amountCents, method: saved.type, cardFunding: saved.funding }),
+          quote: priceOrRefuse(ctx, { chargeIds, amountCents: body.amountCents, method: saved.type, cardFunding: saved.funding }),
         });
       } else {
-        quotes.push({ method: o.method!, quote: priceOrRefuse(ctx, { chargeIds: body.chargeIds, amountCents: body.amountCents, method: o.method! }) });
+        quotes.push({ method: o.method!, quote: priceOrRefuse(ctx, { chargeIds, amountCents: body.amountCents, method: o.method! }) });
       }
     }
     return {
@@ -100,6 +115,7 @@ export default defineEventHandler(async (event) => {
       paymentInstructions: ctx.paymentInstructions ?? null,
       connectAccountId: ctx.connectChargesEnabled ? ctx.connectAccountId : null,
       livemode: ctx.connectAccountId && ctx.connectChargesEnabled ? (await getStripeFor(orgId)).mode === "live" : false,
+      ...payAhead,
     };
   }
   const method = body.method!;
@@ -114,7 +130,7 @@ export default defineEventHandler(async (event) => {
     cardFunding = f && FUNDINGS.includes(f) ? f : "unknown";
   }
 
-  const q = priceOrRefuse(ctx, { chargeIds: body.chargeIds, amountCents: body.amountCents, method, cardFunding });
+  const q = priceOrRefuse(ctx, { chargeIds, amountCents: body.amountCents, method, cardFunding });
 
   // Re-price the sheet's intent to the card it is about to confirm with.
   let intentAmountCents: number | null = null;
@@ -132,7 +148,7 @@ export default defineEventHandler(async (event) => {
       // A direct charge's fee, as paymentintent.post.ts sets it.
       const updated = await stripe.paymentIntents.update(
         pi.id,
-        { amount: q.totalCents, application_fee_amount: directChargeApplicationFeeCents(q), metadata: { ...quoteMetadata(q, ctx.fee, body.chargeIds), card_funding: cardFunding } },
+        { amount: q.totalCents, application_fee_amount: directChargeApplicationFeeCents(q), metadata: { ...clearedAheadKeys(md, aheadMetadata(ahead)), ...quoteMetadata(q, ctx.fee, body.chargeIds), ...aheadMetadata(ahead), card_funding: cardFunding } },
         connected,
       );
       intentAmountCents = updated.amount;
@@ -141,5 +157,5 @@ export default defineEventHandler(async (event) => {
     }
   }
 
-  return { quote: q, cardFunding, paymentInstructions: ctx.paymentInstructions ?? null, ...(intentAmountCents != null ? { intentAmountCents } : {}) };
+  return { quote: q, cardFunding, paymentInstructions: ctx.paymentInstructions ?? null, ...(intentAmountCents != null ? { intentAmountCents } : {}), ...payAhead };
 });

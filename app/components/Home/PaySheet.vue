@@ -31,6 +31,8 @@ const sheetId = ref("");
 const today = ref(localDay());
 const foot = ref<PayFoot | null>(null);
 const paid = ref(false);
+/** Nothing to pay, but dues to pay ahead (spec §2.9.3): the sheet offers only that. */
+const aheadOnly = ref(false);
 
 watch(
   () => props.open,
@@ -39,6 +41,7 @@ watch(
     failed.value = false;
     foot.value = null;
     paid.value = false;
+    aheadOnly.value = false;
     if (!open) return;
     const sheet = crypto.randomUUID();
     sheetId.value = sheet;
@@ -58,6 +61,16 @@ watch(
       // With nothing of their own, a representative starts on the owner who has.
       payer.value = books.find((b) => b.payerKey === wanted && allBills(b.book).length)?.payerKey ?? books.find((b) => allBills(b.book).length)?.payerKey ?? "self";
       saved.value = mine.methods ?? [];
+      // All caught up: ask whether there are dues to pay ahead (the caller's own only).
+      const own = books.find((b) => b.payerKey === "self");
+      if (!res.quickbooks_leads && !res.demo && payer.value === "self" && own && !allBills(own.book).length) {
+        const offer = await $fetch<{ payAhead?: { offered?: number[] } }>("/api/org/money/quote", {
+          method: "POST",
+          body: { organizationId: orgId.value, chargeIds: [], aheadOffer: true, options: [{ method: "us_bank_account" }] },
+        }).catch(() => null);
+        if (sheetId.value !== sheet) return;
+        aheadOnly.value = (offer?.payAhead?.offered?.length ?? 0) > 0;
+      }
       data.value = res;
     } catch {
       if (sheetId.value === sheet) failed.value = true;
@@ -125,17 +138,17 @@ const returnUrl = computed(() => {
       <div v-else-if="!data || !book" class="space-y-2" aria-busy="true">
         <div v-for="i in 3" :key="i" class="river-skeleton h-12 w-full rounded-lg" />
       </div>
-      <AppEmptyState v-else-if="!bills.length" icon="lucide:circle-check" title="You're all caught up">
+      <AppEmptyState v-else-if="!bills.length && !aheadOnly" icon="lucide:circle-check" title="You're all caught up">
         <template #actions><AppButton type="button" @click="emit('close')">Done</AppButton></template>
       </AppEmptyState>
       <!-- QuickBooks leads: nothing is paid online (spec-quickbooks.md Decided 3, 12). -->
-      <p v-else-if="data.quickbooks_leads || bills.every((b) => b.state === 'not_online')" class="text-sm t-text-muted" data-testid="pay-sheet-not-online">
+      <p v-else-if="data.quickbooks_leads || (bills.length > 0 && bills.every((b) => b.state === 'not_online'))" class="text-sm t-text-muted" data-testid="pay-sheet-not-online">
         Your community takes payments through QuickBooks. Pay as your QuickBooks invoice says; your balance here updates after it syncs.
       </p>
       <p v-else-if="covered && !paid" class="text-sm t-text-muted" data-testid="pay-sheet-credit-covers">
         Your credit covers what you owe. It is applied at the next billing run; nothing to pay.
       </p>
-      <p v-else-if="!payableBills.length && !paid" class="text-sm t-text-muted" data-testid="pay-sheet-on-its-way">
+      <p v-else-if="!payableBills.length && !paid && !aheadOnly" class="text-sm t-text-muted" data-testid="pay-sheet-on-its-way">
         On its way: your bank payment is clearing. It usually takes a few business days.
       </p>
       <p v-else-if="data.demo" class="text-sm t-text-secondary" data-testid="pay-sheet-demo">

@@ -8,6 +8,8 @@ import { splitIntentFee, splitRefundForFee } from '#core/shared/billing/fee-book
 import { eventModeRefusal, modeOfLivemode, modeOfOrg, type StripeMode } from '#core/shared/billing/stripe-mode';
 import { bookedMetadata, chargeIdsFromMetadata } from '#core/shared/billing/charge-detail';
 import { allocateTransaction, allocationDate, allocationsByFund, completeBooking, readOnlineBooking, reverseTransaction } from '#core/server/utils/allocations';
+import { postPayAhead } from '#core/server/utils/pay-ahead';
+import { payAheadFromMetadata } from '#core/shared/billing/pay-ahead';
 import { registerWalletDomains, walletHostsFor } from '#core/server/utils/wallet-domains';
 import { stripeCostOf } from '#core/shared/billing/fee-booking';
 import { ALLOCATION_MARK, BACKFILL_TX_FIELDS, isAllocationBooking } from '#core/shared/funds/backfill';
@@ -321,6 +323,13 @@ async function handlePaymentIntentSucceeded(directus: ReturnType<typeof getTyped
 			// (review findings 6 and 8). A complete booking is a plain duplicate.
 			const prior = existing[0];
 			const priorOrg = typeof prior.organization === 'string' ? prior.organization : prior.organization?.id;
+			// Pay ahead (spec-payments-owner §2.9.2): the months the first delivery
+			// made are found by their keys (or made, if it stopped before them).
+			// A booking already complete posts nothing again (a month canceled since stays canceled).
+			const aheadIds = priorOrg && payAheadFromMetadata(paymentIntent.metadata) && !(await hasAllocations(directus, priorOrg, String(prior.id)))
+				? await postPayAheadOrThrow(directus, priorOrg, memberId || null, paymentIntent)
+				: [];
+			const resendIds = [...(chargeIds.length ? chargeIds : paymentRequestId ? [paymentRequestId] : []), ...aheadIds];
 			const done = priorOrg
 				? await completeBooking(directus, {
 						orgId: priorOrg,
@@ -328,7 +337,8 @@ async function handlePaymentIntentSucceeded(directus: ReturnType<typeof getTyped
 						tx: prior,
 						// As the first delivery would have booked it (D-60): the dues part, by planPayment.
 						amountCents: fee.allocCents,
-						online: await readOnlineBooking(directus, priorOrg, memberId || null, chargeIds.length ? chargeIds : paymentRequestId ? [paymentRequestId] : []),
+						online: await readOnlineBooking(directus, priorOrg, memberId || null, resendIds),
+						...(aheadIds.length ? { chargeIds: resendIds } : {}),
 					})
 				: null;
 			if (done?.mode !== 'booked' || done.replayed) {
@@ -419,7 +429,10 @@ async function handlePaymentIntentSucceeded(directus: ReturnType<typeof getTyped
 		// charge at most what it owes, the rest the member's credit in
 		// Operating (docs/spec-funds.md §5). The duplicate guard above makes
 		// this once per PaymentIntent.
-		const named = chargeIds.length ? chargeIds : paymentRequestId ? [paymentRequestId] : [];
+		// Pay ahead (spec-payments-owner §2.9.2): the months post now, as the
+		// payment books, and are paid by it with the ticked charges.
+		const aheadIds = organizationId && transaction?.id ? await postPayAheadOrThrow(directus, organizationId, memberId || null, paymentIntent) : [];
+		const named = [...(chargeIds.length ? chargeIds : paymentRequestId ? [paymentRequestId] : []), ...aheadIds];
 		const booked = organizationId && transaction?.id
 			? await allocatePaymentOrThrow(directus, {
 					orgId: organizationId,
@@ -1439,6 +1452,27 @@ class AllocationFailed extends Error {
 }
 
 /** The facts an online payment is booked on (D-60); a failed read is a failed booking, so Stripe resends. */
+/** Whether a transaction has its payment rows (a complete booking). */
+async function hasAllocations(directus: ReturnType<typeof getTypedDirectus>, orgId: string, transactionId: string): Promise<boolean> {
+	const rows = (await directus.request(
+		readItems('payment_allocations', {
+			filter: { transaction: { _eq: transactionId }, organization: { _eq: orgId }, kind: { _in: ['payment', 'credit'] } },
+			fields: ['id'],
+			limit: 1,
+		} as any)
+	)) as unknown[];
+	return rows.length > 0;
+}
+
+/** The months a pay-ahead payment pays (core/server/utils/pay-ahead.ts); a failure makes Stripe resend. */
+async function postPayAheadOrThrow(directus: ReturnType<typeof getTypedDirectus>, orgId: string, memberId: string | null, pi: Stripe.PaymentIntent): Promise<string[]> {
+	try {
+		return await postPayAhead(directus, { orgId, memberId, metadata: pi.metadata, paymentIntentId: pi.id });
+	} catch (err) {
+		throw new AllocationFailed(err);
+	}
+}
+
 async function readOnlineBookingOrThrow(directus: ReturnType<typeof getTypedDirectus>, orgId: string, memberId: string | null, chargeIds: string[]) {
 	try {
 		return await readOnlineBooking(directus, orgId, memberId, chargeIds);

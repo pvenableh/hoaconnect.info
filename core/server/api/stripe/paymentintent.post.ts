@@ -3,7 +3,8 @@ import { STRIPE_APP } from '#core/shared/billing/stripe-app';
 import { z } from 'zod';
 import type { H3Event } from 'h3';
 import { readItem } from '@directus/sdk';
-import { payIdempotencyKey, payingMemberFor, priceOrRefuse, quoteMetadata, readPayContext, type PayContext } from '#core/server/utils/pay-quote';
+import { aheadMetadata, payIdempotencyKey, payingMemberFor, pickAhead, priceOrRefuse, quoteMetadata, readPayContext, withAhead, type PayContext } from '#core/server/utils/pay-quote';
+import { AHEAD_KEY } from '#core/shared/billing/pay-ahead';
 import { directChargeApplicationFeeCents, type Quote } from '#core/shared/billing/quote';
 import { chargeIdsFromMetadata } from '#core/shared/billing/charge-detail';
 import { ensureConnectedCustomer, readMemberMethods, readSavedMethod, type SavedMethod } from '#core/server/utils/connected-customer';
@@ -45,7 +46,10 @@ const paymentIntentSchema = z.object({
 	memberId: z.string().uuid().optional(),
 	// Dues: the charges ticked. `paymentRequestId` is the legacy one-charge
 	// form (today's pay sheet, until package 1.3).
-	chargeIds: z.array(z.string().uuid()).min(1).max(100).optional(),
+	chargeIds: z.array(z.string().uuid()).max(100).optional(),
+	// Pay ahead (spec-payments-owner §2.9): 3, 6 or 12 months of the payer's own
+	// dues, made as charges by the webhook only when the payment succeeds.
+	aheadMonths: z.union([z.literal(3), z.literal(6), z.literal(12)]).nullish(),
 	paymentRequestId: z.string().uuid().optional(),
 	method: z.enum(SUPPORTED_PAYMENT_TYPES).optional(),
 	// "Pay a different amount" (Phase 2); absent = everything the charges owe.
@@ -117,7 +121,7 @@ export default defineEventHandler(async (event) => {
 		// went to the platform's account yet carried the community's ids, so the
 		// webhook booked it as the member's credit there (review 1.9). AI credits
 		// have their own route (api/ai/credits/checkout).
-		if (!chargeIds.length) {
+		if (!chargeIds.length && !validatedData.aheadMonths) {
 			throw createError({ statusCode: 400, message: 'chargeIds is required', data: { reason: 'no_charges' } });
 		}
 
@@ -319,7 +323,7 @@ const notUpdatable = () =>
 /** Stripe merges metadata: a key the new metadata drops (a `charge_ids_2`…) is unset with "". */
 function clearedKeys(had: Record<string, string>, next: Record<string, string> | undefined): Record<string, string> {
 	const out: Record<string, string> = {};
-	for (const k of Object.keys(had)) if (/^charge_ids(_\d+)?$/.test(k) && !(k in (next ?? {}))) out[k] = '';
+	for (const k of Object.keys(had)) if ((/^charge_ids(_\d+)?$/.test(k) || AHEAD_KEY.test(k)) && !(k in (next ?? {}))) out[k] = '';
 	return out;
 }
 
@@ -387,7 +391,7 @@ async function duesOptions(
 	// A community charge is paid only where the community collects online: not
 	// at the Records level (404 module_off).
 	await requireModule(event, organizationId, 'payments');
-	if (!chargeIds.length) {
+	if (!chargeIds.length && !data.aheadMonths) {
 		throw createError({ statusCode: 400, message: 'chargeIds is required' });
 	}
 	let method = data.method ?? data.paymentType;
@@ -399,7 +403,11 @@ async function duesOptions(
 	// charge mirrored from QuickBooks is refused by the quote (409
 	// quickbooks_mirrored). Intents already in flight still book: the webhook
 	// is not touched.
-	const ctx = await readPayContext(organizationId, memberId);
+	const read = await readPayContext(organizationId, memberId, { ahead: !!data.aheadMonths });
+	// Pay ahead (§2.9.3): the months are priced with the bills, one fee in all;
+	// the intent carries them in `ahead_*` and nothing is posted until it succeeds.
+	const ahead = pickAhead(read, { aheadMonths: data.aheadMonths, amountCents: data.amountCents, forSelf: memberId === callerId });
+	const { ctx, ids: aheadIds } = withAhead(read, ahead);
 
 	// Demo guardrail: never create a real charge for a public demo org.
 	if (await isDemoOrg(organizationId)) {
@@ -418,7 +426,7 @@ async function duesOptions(
 	// The saved method is the payer's own: a representative pays with theirs.
 	const saved = data.savedMethodId ? await readSavedMethod(stripe, getTypedDirectus(), { orgId: organizationId, payerId: callerId, savedMethodId: data.savedMethodId, connected }) : undefined;
 	if (saved) method = saved.type;
-	const q = priceOrRefuse(ctx, { chargeIds, amountCents: data.amountCents, method: method!, ...(saved ? { cardFunding: saved.funding } : {}) });
+	const q = priceOrRefuse(ctx, { chargeIds: [...chargeIds, ...aheadIds], amountCents: data.amountCents, method: method!, ...(saved ? { cardFunding: saved.funding } : {}) });
 	if (data.quoteTotalCents != null && data.quoteTotalCents !== q.totalCents) {
 		throw createError({
 			statusCode: 409,
@@ -446,6 +454,7 @@ async function duesOptions(
 			// reads charge_ids.
 			payment_request_id: chargeIds.length === 1 ? chargeIds[0]! : '',
 			...quoteMetadata(q, ctx.fee, chargeIds),
+			...aheadMetadata(ahead),
 			...(data.sheetId ? { sheet_id: data.sheetId } : {}),
 			...(await paidByKeys(memberId, callerId!)),
 			// Client metadata is NOT spread here: the webhook books from these
@@ -469,7 +478,7 @@ async function duesOptions(
 		chargeIds,
 		amountCents: q.totalCents,
 		method: method!,
-		extra: JSON.stringify([save, saved?.id ?? '', data.email ?? '', data.description ?? '', data.sheetId ?? '']),
+		extra: JSON.stringify([save, saved?.id ?? '', data.email ?? '', data.description ?? '', data.sheetId ?? '', ahead.months ?? 0]),
 	});
 	return { options, quote: q, idempotencyKey, connected, method: method!, save, ...(customerId ? { customerId } : {}), ...(saved ? { saved } : {}) };
 }
