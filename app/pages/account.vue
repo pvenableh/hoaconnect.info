@@ -56,7 +56,7 @@
       <h2 id="account-appearance" class="type-meta px-4">Appearance</h2>
       <AppGroupedList as="ul">
         <li><AppGroupedRow button icon="lucide:sun-moon" title="Appearance" meta="Light, dark or auto, and your tint" @click="openSheet('appearance')" /></li>
-        <li><AppGroupedRow button icon="lucide:globe" title="Language and time zone" :meta="localeSummary" @click="openLocale" /></li>
+        <li><AppGroupedRow button icon="lucide:globe" :title="LOCALE_TITLE" :meta="localeSummary" data-testid="account-row-locale" @click="openLocale" /></li>
       </AppGroupedList>
     </section>
 
@@ -293,26 +293,27 @@
     </AppBottomSheet>
 
     <!-- Language and time zone -->
-    <AppBottomSheet :open="sheet === 'locale'" title="Language and time zone" size="sm" @update:open="closeSheet">
+    <AppBottomSheet :open="sheet === 'locale'" :title="LOCALE_TITLE" size="sm" @update:open="closeSheet">
       <div class="space-y-4">
-        <div class="space-y-1.5">
+        <!-- Hidden until the app is translated (LANGUAGE_SETTING_SHOWN). -->
+        <div v-if="LANGUAGE_SETTING_SHOWN" class="space-y-1.5">
           <Label for="account-locale">Language</Label>
           <select id="account-locale" v-model="preferencesForm.locale" class="w-full px-3 py-2 border rounded-md bg-background">
             <option v-for="l in LOCALES" :key="l.value" :value="l.value">{{ l.label }}</option>
           </select>
         </div>
         <div class="space-y-1.5">
-          <Label for="account-timezone">Timezone</Label>
+          <Label for="account-timezone">Time zone</Label>
           <select id="account-timezone" v-model="preferencesForm.timezone" class="w-full px-3 py-2 border rounded-md bg-background">
             <option value="">{{ COMMUNITY_ZONE_LABEL }}</option>
             <option v-for="t in TIMEZONES" :key="t.value" :value="t.value">{{ t.label }}</option>
           </select>
-          <p class="type-meta">Dates and times you see are shown in this zone.</p>
+          <p class="type-meta">Dates and times you see, and the meeting and vote times in your emails, are shown in this zone.</p>
         </div>
       </div>
       <template #footer>
         <AppButton type="button" variant="ghost" @click="sheet = null">Cancel</AppButton>
-        <AppButton type="button" :disabled="isUpdating" data-testid="account-locale-save" @click="saveLocale">Save Preferences</AppButton>
+        <AppButton type="button" :disabled="isUpdating" data-testid="account-locale-save" @click="saveLocale">Save</AppButton>
       </template>
     </AppBottomSheet>
   </PageContainer>
@@ -357,7 +358,7 @@ import { toast } from "vue-sonner";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Label } from "@/components/ui/label";
 import { Alert } from "@/components/ui/alert";
-import { USER_LANGUAGES, USER_TIME_ZONES, isUserLanguage } from "#core/shared/user-locale";
+import { LANGUAGE_SETTING_SHOWN, USER_LANGUAGES, USER_TIME_ZONES, isUserLanguage } from "#core/shared/user-locale";
 import { PHOTO_UPLOAD_MAX_BYTES, PREPARING_PHOTO, fitPhoto } from "#core/app/utils/photo-upload";
 import type { AppPrefs } from "#core/shared/nav/app-prefs";
 
@@ -416,6 +417,7 @@ const LOCALES = USER_LANGUAGES;
 const TIMEZONES = USER_TIME_ZONES;
 /** No zone of your own: dates follow your community's (the default). */
 const COMMUNITY_ZONE_LABEL = "Your community's time zone";
+const LOCALE_TITLE = LANGUAGE_SETTING_SHOWN ? "Language and time zone" : "Time zone";
 
 // Loading states
 const isUpdating = ref(false);
@@ -430,7 +432,7 @@ const resetRequestError = ref<string | null>(null);
 
 const localeSummary = computed(() =>
   [
-    LOCALES.find((l) => l.value === savedLocale.value.locale)?.label,
+    LANGUAGE_SETTING_SHOWN ? LOCALES.find((l) => l.value === savedLocale.value.locale)?.label : null,
     TIMEZONES.find((t) => t.value === savedLocale.value.timezone)?.label ?? (savedLocale.value.timezone || "Community time zone"),
   ]
     .filter(Boolean)
@@ -482,15 +484,19 @@ const saveLocale = async () => {
   try {
     const res = await $fetch<{ prefs?: AppPrefs; language?: string | null }>("/api/user/app-prefs", {
       method: "PATCH",
-      body: { language: preferencesForm.value.locale, timeZone: preferencesForm.value.timezone || null },
+      // The language rides along only while it is offered; hidden, what is on file stays.
+      body: {
+        ...(LANGUAGE_SETTING_SHOWN ? { language: preferencesForm.value.locale } : {}),
+        timeZone: preferencesForm.value.timezone || null,
+      },
     });
     // The shared copy is what the rest of the app reads the zone from.
     if (res?.prefs) account.prefs.value = res.prefs;
-    account.language.value = res?.language ?? null;
-    toast.success("Language and time zone saved");
+    if (res && "language" in res) account.language.value = res.language ?? null;
+    toast.success(LANGUAGE_SETTING_SHOWN ? "Language and time zone saved" : "Time zone saved");
     sheet.value = null;
   } catch {
-    toast.error("Failed to save language and time zone");
+    toast.error(LANGUAGE_SETTING_SHOWN ? "Failed to save language and time zone" : "Failed to save time zone");
   } finally {
     isUpdating.value = false;
   }

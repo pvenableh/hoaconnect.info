@@ -1,12 +1,12 @@
 /**
- * /account › Language and time zone (plan-ux-rollout W4.6 follow-up): the
- * sheet's Save used to save only the notification preferences, so the chosen
- * language and zone reset on reload. What these pin:
+ * /account › Time zone (plan-ux-rollout W4.6 follow-up). The language is
+ * hidden until the app is translated (LANGUAGE_SETTING_SHOWN in
+ * core/shared/user-locale.ts). What these pin:
  *
- *   · the page shows what is on file (the shared, per-person app-prefs read:
- *     the zone from app_prefs.timeZone, the language from directus_users.language);
- *   · Save PATCHes /api/user/app-prefs with the language and the zone, and
- *     nothing else; "Your community's time zone" sends null (clears it);
+ *   · the row and sheet are "Time zone", with no language picker;
+ *   · the page shows the zone on file (the shared, per-person app-prefs read);
+ *   · Save PATCHes /api/user/app-prefs with the zone alone, so a language on
+ *     file stays; "Your community's time zone" sends null (clears it);
  *   · the shared copy takes the answer, so the rest of the app reads the new zone.
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
@@ -63,10 +63,10 @@ async function mountPage() {
 }
 
 const patches = () => calls.filter((c) => c.opts?.method === "PATCH");
-const row = (w: any) => w.get('[data-row="Language and time zone"]');
+const row = (w: any) => w.get('[data-row="Time zone"]');
 const openSheet = async (w: any) => {
   await row(w).trigger("click");
-  return w.get('[data-sheet="Language and time zone"]');
+  return w.get('[data-sheet="Time zone"]');
 };
 
 beforeEach(() => {
@@ -79,7 +79,7 @@ beforeEach(() => {
       const prefs = { ...stored.prefs } as Record<string, unknown>;
       if (tz) prefs.timeZone = tz;
       else delete prefs.timeZone;
-      stored = { prefs, language: opts.body.language ?? null };
+      stored = { prefs, language: "language" in opts.body ? opts.body.language ?? null : stored.language };
       return { ok: true, prefs, language: stored.language };
     }
     if (url === "/api/user/app-prefs") return { available: true, ...stored };
@@ -87,38 +87,40 @@ beforeEach(() => {
   });
 });
 
-describe("Language and time zone", () => {
-  it("shows what is on file: the language and the person's own zone", async () => {
+describe("Time zone (the language hidden until the app is translated)", () => {
+  it("shows the zone on file, and no language", async () => {
     stored = { prefs: { timeZone: "America/Chicago" }, language: "es" };
     const w = await mountPage();
-    expect(row(w).get(".meta").text()).toBe("Spanish · Central (Chicago)");
+    expect(w.find('[data-row="Language and time zone"]').exists()).toBe(false);
+    expect(row(w).get(".meta").text()).toBe("Central (Chicago)");
     const sheet = await openSheet(w);
-    expect((sheet.get("#account-locale").element as HTMLSelectElement).value).toBe("es");
+    expect(sheet.find("#account-locale").exists()).toBe(false);
     expect((sheet.get("#account-timezone").element as HTMLSelectElement).value).toBe("America/Chicago");
     w.unmount();
   });
 
   it("with no zone of their own, it reads as the community's", async () => {
     const w = await mountPage();
-    expect(row(w).get(".meta").text()).toBe("English · Community time zone");
+    expect(row(w).get(".meta").text()).toBe("Community time zone");
     const sheet = await openSheet(w);
     expect((sheet.get("#account-timezone").element as HTMLSelectElement).value).toBe("");
     w.unmount();
   });
 
-  it("Save writes the language and the zone to app-prefs, and the shared copy takes the answer", async () => {
+  it("Save writes the zone alone, the language on file stays, and the shared copy takes the answer", async () => {
+    stored = { prefs: { home: { hinted: true } }, language: "fr" };
     const w = await mountPage();
     const sheet = await openSheet(w);
-    await sheet.get("#account-locale").setValue("fr");
     await sheet.get("#account-timezone").setValue("Europe/Paris");
     await w.get("[data-testid=account-locale-save]").trigger("click");
     await flushPromises();
-    expect(patches()).toEqual([{ url: "/api/user/app-prefs", opts: { method: "PATCH", body: { language: "fr", timeZone: "Europe/Paris" } } }]);
+    expect(patches()).toEqual([{ url: "/api/user/app-prefs", opts: { method: "PATCH", body: { timeZone: "Europe/Paris" } } }]);
     // Not the notification route: that Save was the bug.
     expect(calls.some((c) => c.url === "/api/user/notification-preferences" && c.opts?.method === "PATCH")).toBe(false);
+    expect(stored.language).toBe("fr");
     expect(useAccountAppPrefs().prefs.value).toEqual({ home: { hinted: true }, timeZone: "Europe/Paris" });
-    expect(w.find('[data-sheet="Language and time zone"]').exists()).toBe(false);
-    expect(row(w).get(".meta").text()).toBe("French · Paris");
+    expect(w.find('[data-sheet="Time zone"]').exists()).toBe(false);
+    expect(row(w).get(".meta").text()).toBe("Paris");
     w.unmount();
   });
 
@@ -129,8 +131,8 @@ describe("Language and time zone", () => {
     await sheet.get("#account-timezone").setValue("");
     await w.get("[data-testid=account-locale-save]").trigger("click");
     await flushPromises();
-    expect(patches()[0]!.opts!.body).toEqual({ language: "en", timeZone: null });
-    expect(row(w).get(".meta").text()).toBe("English · Community time zone");
+    expect(patches()[0]!.opts!.body).toEqual({ timeZone: null });
+    expect(row(w).get(".meta").text()).toBe("Community time zone");
     w.unmount();
   });
 

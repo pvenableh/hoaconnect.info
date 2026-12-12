@@ -214,4 +214,16 @@ describe("POST /api/org/meetings/:id/remind", () => {
     expect(await meetingRoute()).toMatchObject({ sent: 0, skipped: 2 });
     expect(h.sends).toEqual([]);
   });
+
+  it("someone on a zone of their own gets a send of their own, the time read there", async () => {
+    db.seed("directus_users", [
+      { id: "u1", app_prefs: null },
+      { id: "u2", app_prefs: { timeZone: "America/Los_Angeles" } },
+    ]);
+    body = { orgId: ORG };
+    expect(await meetingRoute()).toMatchObject({ sent: 2, skipped: 0 });
+    expect(h.sends.map((s) => s.c.recipients)).toEqual([["u1"], ["u2"]]);
+    expect(h.sends[0]!.c.vars.time).not.toMatch(/PST/);
+    expect(h.sends[1]!.c.vars.time).toMatch(/ PST$/);
+  });
 });

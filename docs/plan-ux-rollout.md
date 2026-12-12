@@ -1635,3 +1635,20 @@ Leftovers closed (2026-12-12, after the walk):
 
 Still unchecked: a real-finger swipe and long press, reduced motion with the OS setting on, a real
 document upload, and the 4× CPU-throttled walk.
+
+Two gaps closed (2026-12-12):
+- `14ef9305` Email time zones: a person who chose a zone in Account reads a meeting's or vote's time
+  in their emails on that clock, with the zone named ("4:00 PM PST"). This covers the scheduled meeting
+  and vote reminders, the meeting Remind now, and the meeting-scheduled announcement. When a reminder
+  is due stays on the community's clock. Each zone is its own send, because a group shares one wording.
+  The zones come from one `directus_users` read (`core/server/utils/member-time-zones.ts`); if it fails,
+  everyone stays on the community's clock. Due dates stay community calendar days.
+- `faa00803` Reminders settings: grouped rows with a sheet per row. Send time, each reminder, Preview
+  an email, and the next-24-hours check each get a sheet. Turning a reminder on in its sheet still
+  approves its wording. `settings-boxes` is at 0. Walked at desk and 375: a save round trip (send hour
+  9 → 10 → 9), the preview and the dry run.
+- Full suite: 639 files, 10,035 tests pass. `nuxt typecheck` exits 0.
+
+Language: `aafaf5e4` hides it until the app is translated (decided 2026-12-12). Account shows a Time
+zone row and sheet, and its Save sends only the zone, so a language on file stays. To bring it back,
+set `LANGUAGE_SETTING_SHOWN` in `core/shared/user-locale.ts`.

@@ -151,6 +151,19 @@ describe("meetings", () => {
     expect(c.vars.attachments).toBe("Agenda.pdf");
   });
 
+  it("a person with a zone of their own gets the time there, named, in a group of their own", () => {
+    const p = planMeetingRemindNow(meeting(), { ...opts, memberTimeZones: { u2: "Europe/London" } });
+    const u2 = p.reminders.find((r) => r.member === "u2")!;
+    expect(u2.vars.time).toBe("12:00 AM GMT");
+    expect(u2.vars.when).toBe("Thu, Dec 17 at 12:00 AM GMT");
+    expect(p.reminders.find((r) => r.member === "u1")!.vars.time).toBe("7:00 PM");
+    const groups = groupReminders(p.reminders);
+    expect(groups).toHaveLength(2);
+    expect(composeReminder(groups.find((g) => g[0]!.member === "u2")!).subject).toBe(
+      "Reminder: December board meeting Thu, Dec 17 at 12:00 AM GMT",
+    );
+  });
+
   it("leaves out anyone already reminded of it today", () => {
     const p = planMeetingRemindNow(meeting(), { ...opts, remindedToday: new Set([loggedPair("mt1", "u1")]) });
     expect(p.recipients).toEqual(["u2"]);

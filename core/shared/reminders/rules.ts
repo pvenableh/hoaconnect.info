@@ -219,6 +219,12 @@ export interface ReminderSnapshot {
   /** Optional for the same reason as `notices`. */
   forms?: FormInput[];
   adminUserIds: string[];
+  /**
+   * The zones people chose for themselves (Account › Language and time zone),
+   * by user id. A meeting's or vote's time reads on that clock, with the zone
+   * named; anyone not listed reads the community's. Optional, like `notices`.
+   */
+  memberTimeZones?: Record<string, string>;
 }
 
 // ── The clock ───────────────────────────────────────────────────────────────
@@ -239,6 +245,8 @@ export interface ReminderClock {
   hour: number;
   /** From the send hour until QUIET_FROM_HOUR, local. */
   awake: boolean;
+  /** A person's own zone, not the community's: a time on it names the zone ("4:00 PM PST"). */
+  ownZone?: boolean;
 }
 
 export function reminderClock(asOf: Date, timeZone: string, sendHour: number): ReminderClock {
@@ -305,16 +313,39 @@ export function formatDay(d: CalendarDate): string {
   );
 }
 
-/** "7:00 PM" */
-export function formatTime(ms: number, timeZone: string): string {
-  return new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit", timeZone }).format(new Date(ms));
+/** "7:00 PM", or "4:00 PM PST" with `withZone` */
+export function formatTime(ms: number, timeZone: string, withZone = false): string {
+  return new Intl.DateTimeFormat("en-US", {
+    hour: "numeric",
+    minute: "2-digit",
+    timeZone,
+    ...(withZone ? { timeZoneName: "short" as const } : {}),
+  }).format(new Date(ms));
+}
+
+/** The group-key suffix for a person's own clock ("@America/Los_Angeles"); "" on the community's. */
+export const zoneGroup = (c: ReminderClock) => (c.ownZone ? `@${c.timeZone}` : "");
+
+/**
+ * The clock `member` reads times on: their own zone when they chose one other
+ * than the community's, else the community clock as it is. Which reminders are
+ * due, and when, stays on the community clock; only how a time reads moves.
+ */
+export function memberClock(clock: ReminderClock, zones: Record<string, string> | undefined, member: string): ReminderClock {
+  const own = zones?.[member];
+  if (!own || own === clock.timeZone) return clock;
+  try {
+    return { ...clock, timeZone: own, today: toCalendarDate(fromAbsolute(clock.asOf, own)), ownZone: true };
+  } catch {
+    return clock;
+  }
 }
 
 /** "today at 7:00 PM" · "tomorrow at 7:00 PM" · "Thu, Nov 12 at 7:00 PM" */
 export function formatWhen(ms: number, clock: ReminderClock): string {
   const day = toCalendarDate(fromAbsolute(ms, clock.timeZone));
   const diff = daysBetween(clock.today, day);
-  const time = formatTime(ms, clock.timeZone);
+  const time = formatTime(ms, clock.timeZone, clock.ownZone === true);
   if (diff === 0) return `today at ${time}`;
   if (diff === 1) return `tomorrow at ${time}`;
   return `${formatDay(day)} at ${time}`;
@@ -433,17 +464,21 @@ function meetings(snap: ReminderSnapshot, clock: ReminderClock, emit: Emit) {
       if (daysBetween(clock.today, day) === 7 && clock.awake) stage = "week";
     }
     if (!stage) continue;
-    const when = formatWhen(starts, clock);
-    const vars = {
+    const attachments = (m.attachments ?? []).map((n) => n.replace(/\s+/g, " ").trim()).filter(Boolean).join("\n");
+    // Each person reads the time on their own clock (memberClock).
+    const varsFor = (c: ReminderClock) => ({
       title: m.title,
-      when,
-      time: formatTime(starts, clock.timeZone),
-      date: formatDay(toCalendarDate(fromAbsolute(starts, clock.timeZone))),
+      when: formatWhen(starts, c),
+      time: formatTime(starts, c.timeZone, c.ownZone === true),
+      date: formatDay(toCalendarDate(fromAbsolute(starts, c.timeZone))),
       location: m.location || "",
       // One name per line (vars are strings); the email lists them.
-      attachments: (m.attachments ?? []).map((n) => n.replace(/\s+/g, " ").trim()).filter(Boolean).join("\n"),
-    };
+      attachments,
+    });
+    const shared = varsFor(clock);
     for (const member of new Set(m.audienceUserIds)) {
+      const own = memberClock(clock, snap.memberTimeZones, member);
+      const vars = own === clock ? shared : varsFor(own);
       emit({
         rule: "meeting",
         stage,
@@ -457,7 +492,8 @@ function meetings(snap: ReminderSnapshot, clock: ReminderClock, emit: Emit) {
         channels: stage === "hour" ? ["push"] : ALL,
         essential: false,
         category: "meeting",
-        group: `meeting:${m.id}:${stage}`,
+        // A zone of one's own is its own send: a group shares one wording.
+        group: `meeting:${m.id}:${stage}${zoneGroup(own)}`,
         ...(stage === "hour" ? { ttlSeconds: Math.max(60, Math.ceil((starts - clock.asOf) / 1000)) } : {}),
       });
     }
@@ -588,15 +624,18 @@ function polls(snap: ReminderSnapshot, clock: ReminderClock, emit: Emit) {
       const voted = new Set(p.voterUserIds);
       audience = [...new Set(p.audienceUserIds)].filter((u) => stage === "closed" || !voted.has(u));
     }
-    const vars = {
+    const varsFor = (c: ReminderClock) => ({
       id: p.id,
       // The copy names a ballot as one (core/shared/reminders/messages.ts).
       kind: p.ballot ? "ballot" : "poll",
       question: p.question,
-      closes: Number.isFinite(closes) ? formatWhen(closes, clock) : "",
+      closes: Number.isFinite(closes) ? formatWhen(closes, c) : "",
       result: stage === "closed" ? p.resultSentence || "" : "",
-    };
+    });
+    const shared = varsFor(clock);
     for (const member of audience) {
+      const own = memberClock(clock, snap.memberTimeZones, member);
+      const vars = own === clock ? shared : varsFor(own);
       emit({
         rule: "poll",
         stage,
@@ -610,7 +649,7 @@ function polls(snap: ReminderSnapshot, clock: ReminderClock, emit: Emit) {
         channels: ALL,
         essential: false,
         category: "announcement",
-        group: `poll:${p.id}:${stage}`,
+        group: `poll:${p.id}:${stage}${zoneGroup(own)}`,
       });
     }
   }

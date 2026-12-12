@@ -144,6 +144,14 @@ describe("meetings", () => {
     expect(formatMeetingDate("not a date")).toBe("");
     expect(formatMeetingDate(null)).toBe("");
   });
+
+  it("on a person's own clock the time names its zone", () => {
+    const at = "2026-12-17T00:00:00Z";
+    expect(formatMeetingDate(at, "America/New_York")).toBe("Wed, Dec 16, 7:00 PM");
+    expect(formatMeetingDate(at, "America/Los_Angeles", true)).toBe("Wed, Dec 16, 4:00 PM PST");
+    const own = planNotifyEvent({ collection: "hoa_meetings", action: "update", item: { ...meeting, meeting_date: at }, itemId: "m", timeZone: "America/Los_Angeles", ownZone: true })!;
+    expect(own.message).toContain("4:00 PM PST");
+  });
 });
 
 describe("a published meeting's email", () => {
