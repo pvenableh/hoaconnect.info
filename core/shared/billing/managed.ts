@@ -87,6 +87,8 @@ export function managedChargeFor(
 export interface ChargeForOwner {
   name: string;
   unit: string | null;
+  /** The owner's member id: the pay sheet's `payerKey` (spec §2.5). */
+  memberId?: string;
 }
 export const forOwner = (m: NonNullable<ReturnType<typeof managedChargeFor>>): ChargeForOwner => ({ name: m.owner.name, unit: m.unit.number });
 export const forOwnerWords = (f: ChargeForOwner): string => [`For ${f.name}`, f.unit ? `Unit ${f.unit}` : null].filter(Boolean).join(" · ");

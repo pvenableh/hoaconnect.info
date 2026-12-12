@@ -100,7 +100,7 @@ export default defineEventHandler(async (event) => {
   if (group.end_date && group.end_date < group.start_date) throw refuse(400, "The end date is before the start date.");
   for (const line of group.funds) {
     const target = scheduleFundFor(orgId, read.funds as any[], line.fundId);
-    if (!target.ok) throw refuse(400, target.reason);
+    if ("reason" in target) throw refuse(400, target.reason);
   }
 
   // Who would be billed on the first due date (today's links for a start in the past).

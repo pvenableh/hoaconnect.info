@@ -334,9 +334,9 @@ function restRead(s: BatchSpec): Promise<any[]> {
 }
 
 /** The same specs as parallel REST reads: the fallback, and what tests run against a fake Directus. */
-export async function readItemsBatchRest<K extends string>(specs: Record<K, BatchSpec>): Promise<Record<K, any[]>> {
-  const keys = Object.keys(specs) as K[];
-  const rows = await Promise.all(keys.map((k) => restRead(specs[k])));
+export async function readItemsBatchRest<K extends string>(specs: { [P in K]?: BatchSpec }): Promise<Record<K, any[]>> {
+  const keys = (Object.keys(specs) as K[]).filter((k) => specs[k] != null);
+  const rows = await Promise.all(keys.map((k) => restRead(specs[k]!)));
   return Object.fromEntries(keys.map((k, i) => [k, rows[i]])) as Record<K, any[]>;
 }
 
@@ -344,7 +344,9 @@ export async function readItemsBatchRest<K extends string>(specs: Record<K, Batc
  * The rows for each spec, as `readItems` (or `aggregate`, for a CountSpec) would return them, read in one
  * GraphQL request when the relation map is loaded, else as parallel REST reads.
  */
-export async function readItemsBatch<K extends string>(specs: Record<K, BatchSpec>): Promise<Record<K, any[]>> {
+export async function readItemsBatch<K extends string>(given: { [P in K]?: BatchSpec }): Promise<Record<K, any[]>> {
+  // A spec left out by a conditional spread is simply not read.
+  const specs = Object.fromEntries(Object.entries(given).filter(([, v]) => v != null)) as Record<K, BatchSpec>;
   const rel = currentRelations();
   if (!rel) return readItemsBatchRest(specs);
   let query: string;

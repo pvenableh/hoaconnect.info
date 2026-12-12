@@ -58,7 +58,7 @@ export async function accountingLead(orgId: string): Promise<boolean> {
  */
 export async function readBatchWithLead<K extends string>(
   batch: (specs: Record<string, any>) => Promise<Record<string, any[]>>,
-  specs: Record<K, any>,
+  specs: { [P in K]?: any },
   orgId: string,
   linkFields?: readonly string[]
 ): Promise<{ read: Record<K, any[]>; lead: boolean; link?: Record<string, any> | null }> {

@@ -101,8 +101,8 @@ const linkOf = (r: Row): Record<string, unknown> | null => {
   if (r.chargeId && !information(r)) return { to: props.chargePath(r.chargeId) };
   return null;
 };
-function open(row: Record<string, unknown>) {
-  const r = row as unknown as Row;
+function open(row: Row) {
+  const r = row;
   const receipt = receiptOf(r);
   if (receipt) window.open(receipt, "_blank", "noopener");
   else if (r.chargeId) void navigateTo(props.chargePath(r.chargeId));

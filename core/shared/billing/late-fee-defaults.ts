@@ -6,7 +6,8 @@
 export interface LateFeePolicyFields {
   late_fee_enabled?: boolean | null;
   late_fee_amount?: number | string | null;
-  late_fee_kind?: "flat" | "percent" | null;
+  /** "greater_of" is 4.1's schema option; until Phase 4 builds it, it reads as the default. */
+  late_fee_kind?: "flat" | "percent" | "greater_of" | null;
   late_fee_repeat?: "once" | "monthly" | null;
   late_fee_cap?: number | string | null;
   payment_grace_period_days?: number | null;
@@ -35,7 +36,7 @@ export function lateFeeSettingsOf(org: LateFeePolicyFields): LateFeeSettings {
   return {
     enabled: !!org.late_fee_enabled,
     amount: Number(org.late_fee_amount ?? 0),
-    kind: org.late_fee_kind ?? LATE_FEE_DEFAULTS.kind,
+    kind: org.late_fee_kind === "flat" || org.late_fee_kind === "percent" ? org.late_fee_kind : LATE_FEE_DEFAULTS.kind,
     repeat: org.late_fee_repeat ?? LATE_FEE_DEFAULTS.repeat,
     cap: cap != null && cap > 0 ? cap : null,
     graceDays: org.payment_grace_period_days ?? LATE_FEE_DEFAULTS.graceDays,

@@ -153,7 +153,8 @@ export const PAYMENT_NOTICES = [
 
 export type PaymentNoticeKind = (typeof PAYMENT_NOTICES)[number]["key"];
 export type OptionalPaymentNotice = Extract<(typeof PAYMENT_NOTICES)[number], { optional: true }>["key"];
-export const OPTIONAL_PAYMENT_NOTICES = PAYMENT_NOTICES.filter((n) => n.optional);
+type PaymentNoticeRow = (typeof PAYMENT_NOTICES)[number];
+export const OPTIONAL_PAYMENT_NOTICES = PAYMENT_NOTICES.filter((n): n is Extract<PaymentNoticeRow, { optional: true }> => n.optional);
 
 export function paymentNoticeOptional(kind: PaymentNoticeKind): boolean {
   return PAYMENT_NOTICES.some((n) => n.key === kind && n.optional);

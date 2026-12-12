@@ -5,6 +5,7 @@
  * notice that autopay is off.
  */
 import { createItem, readItems, updateItem } from "@directus/sdk";
+import type { AutopayAuthorization } from "#core/types/directus";
 import { notifyUsers } from "#core/server/utils/notify";
 import { AUTHORIZATION_TEXT_VERSION } from "#core/shared/billing/autopay-authorization";
 import type { AutopayScope } from "#core/shared/billing/autopay";
@@ -57,7 +58,7 @@ export async function recordAuthorization(
       text_version: AUTHORIZATION_TEXT_VERSION,
       authorized_at: a.authorizedAt,
       livemode: a.livemode,
-    } as any),
+    } satisfies Partial<AutopayAuthorization> as never),
   );
 }
 
