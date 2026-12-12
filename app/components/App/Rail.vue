@@ -224,7 +224,8 @@ const chipStyle = (id: string) => {
   min-width: var(--target-min, 44px);
   min-height: var(--target-min, 44px);
   padding: 2px;
-  border-radius: 12px;
+  /* The item is square, so its focus ring follows the chip's circle. */
+  border-radius: var(--app-icon-radius);
   color: var(--theme-text-secondary);
   transition:
     color 200ms var(--ease-out-expo),
@@ -243,7 +244,7 @@ const chipStyle = (id: string) => {
   justify-content: center;
   width: 32px;
   height: 32px;
-  border-radius: 10px;
+  border-radius: var(--app-icon-radius);
   transform-origin: center bottom;
   background: linear-gradient(
     160deg,
@@ -298,8 +299,8 @@ const chipStyle = (id: string) => {
 }
 .app-rail__badge {
   position: absolute;
-  top: -6px;
-  right: -6px;
+  top: var(--app-badge-inset);
+  right: var(--app-badge-inset);
   display: inline-flex;
   align-items: center;
   justify-content: center;
