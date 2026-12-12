@@ -32,7 +32,7 @@ const { list: listDocuments, remove: removeDocument } =
   useDirectusItems("hoa_documents");
 const { getAuthUrl, moveToFolder } = useDirectusFiles();
 const folderComposable = useDirectusFolders();
-const { buildOrgPath, navigateToOrg } = useOrgNavigation();
+const { buildOrgPath } = useOrgNavigation();
 
 // Await to ensure org is loaded during SSR
 const { selectedOrgId, currentOrg } = await useSelectedOrg();
@@ -374,7 +374,7 @@ const handleDelete = async (id: string) => {
     await removeDocument(id);
     await refresh();
     toast.success("Document deleted");
-  } catch (error) {
+  } catch {
     toast.error("Failed to delete document");
   }
 };

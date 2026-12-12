@@ -1,7 +1,7 @@
 import { readItem, updateItem, readUsers } from "@directus/sdk";
 
 export default defineEventHandler(async (event) => {
-  const session = await requireUserSession(event);
+  await requireUserSession(event);
   const body = await readBody(event);
 
   const { memberId, userId } = body;

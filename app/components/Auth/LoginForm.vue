@@ -31,7 +31,7 @@ type LoginFormValues = z.infer<typeof loginSchema>;
 
 const formSchema = toTypedSchema(loginSchema);
 
-const { handleSubmit, isSubmitting, resetForm, values, setErrors, setFieldError } = useForm<LoginFormValues>({
+const { handleSubmit, isSubmitting, resetForm, setFieldError } = useForm<LoginFormValues>({
   validationSchema: formSchema,
   initialValues: {
     email: "",

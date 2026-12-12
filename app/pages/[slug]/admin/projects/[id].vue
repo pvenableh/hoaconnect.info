@@ -130,7 +130,7 @@ async function onDelete() {
   navigateTo(buildOrgPath("/admin/projects"));
 }
 
-function onEdited(p: ProjectRow) {
+function onEdited(_p: ProjectRow) {
   editing.value = false;
   refresh();
 }

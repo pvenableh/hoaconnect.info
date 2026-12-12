@@ -1605,7 +1605,7 @@ async function setupCollectionPermissions(
     config.collection
   );
 
-  let stats = { created: 0, updated: 0, removed: 0 };
+  const stats = { created: 0, updated: 0, removed: 0 };
 
   if (level === "none") {
     // Remove all existing permissions for this collection
@@ -1740,7 +1740,7 @@ async function setupFilePermissions(
     "directus_folders"
   );
 
-  let stats = { created: 0, updated: 0 };
+  const stats = { created: 0, updated: 0 };
 
   // File permissions - users can access files in their organization's folder
   // Through the folder's organization, never $CURRENT_USER.hoa_members.organization.folder:
@@ -1854,7 +1854,7 @@ async function setupUserPermissions(
   console.log(`\n👤 Setting up user self-access for ${roleName}...`);
 
   const existingPerms = await getExistingPermissions(policyId, "directus_users");
-  let stats = { created: 0, updated: 0 };
+  const stats = { created: 0, updated: 0 };
 
   // Users can read their own user record
   const selfFilter = {

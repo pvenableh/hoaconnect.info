@@ -4,7 +4,7 @@ import { ref, computed, watch } from "vue";
 import { cn } from "@/lib/utils";
 import { Loader2, Check, X, Tag, Percent } from "lucide-vue-next";
 import { refDebounced } from "@vueuse/core";
-import type { CouponData, AppliedCoupon } from "#core/app/composables/useCoupons";
+import type { AppliedCoupon } from "#core/app/composables/useCoupons";
 
 export interface CouponCodeInputProps {
   id?: string;

@@ -762,7 +762,7 @@ const updatePreferences = async () => {
     });
     toast.success("Notification preferences saved");
     return true;
-  } catch (error) {
+  } catch {
     toast.error("Failed to update preferences");
     return false;
   } finally {

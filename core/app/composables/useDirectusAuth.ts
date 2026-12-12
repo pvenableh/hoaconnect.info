@@ -132,7 +132,7 @@ export const useDirectusAuth = () => {
       // Fetch the updated session
       await session.fetch();
       return session.user.value;
-    } catch (error: any) {
+    } catch {
       // Fallback to just refreshing the session
       await session.fetch();
       return session.user.value;

@@ -212,7 +212,7 @@ export async function getUserDirectus(
       });
 
       accessToken = authResult.access_token as string;
-    } catch (error) {
+    } catch {
       // Non-destructive: a refresh-token ROTATION RACE (a concurrent request just
       // rotated the token, invalidating ours) or a transient error must NOT clear
       // the session — that would log the user out over a recoverable hiccup. Surface

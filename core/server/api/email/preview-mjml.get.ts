@@ -32,7 +32,7 @@
  */
 import { readItems } from "@directus/sdk";
 import type { BlockSetting, HoaOrganization } from "#core/types/directus";
-import { NOTIFICATION_CATEGORIES, type NotificationCategory } from "#core/shared/notifications/preferences";
+import { type NotificationCategory } from "#core/shared/notifications/preferences";
 import { recipientCompliance, orgMailingAddress } from "#core/shared/email/unsubscribe";
 import { buildEmailHtml, buildEmailMjml, buildEmailText, type EmailType } from "../../utils/email-templates-mjml";
 import { resolveEmailBranding } from "../../utils/email-branding";
