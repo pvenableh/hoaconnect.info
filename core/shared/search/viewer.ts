@@ -19,6 +19,10 @@ export interface SearchViewer {
   readonly ledger: LedgerViewer;
   /** Ids of the sent emails delivered to this person. */
   readonly sentToMe: ReadonlySet<string>;
+  /** Reads every member's charges (admin, or `money:read`). */
+  readonly money: boolean;
+  /** Which requests this person works: all, violations only, or none. */
+  readonly requests: "all" | "violations" | null;
 }
 
 export function searchViewerFrom(input: {
@@ -45,6 +49,9 @@ export function searchViewerFrom(input: {
     meeting: { works: works("meetings"), active, residency: input.residency ?? "none", board },
     ledger: { isAdmin: admin, isMember: active, isBoard: board, isManager: !!input.grants },
     sentToMe: new Set(input.sentToMe ?? []),
+    // The money and request scopes P6's prompts use (core/shared/ai/prompts.ts).
+    money: admin || (active && hasCapability([...actors], "money:read")),
+    requests: admin || works("inquiries") ? "all" : works("violations") ? "violations" : null,
   };
 }
 

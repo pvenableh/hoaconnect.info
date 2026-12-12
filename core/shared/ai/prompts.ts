@@ -153,7 +153,8 @@ const TABLE: Entry[] = [
     build: ({ role, caps, facts, on }) => {
       const n = facts.pastDueUnits ?? 0;
       return readsMoney(role, caps) && on("payments") && n > 0
-        ? records(`Who is past due? (${units(n)})`, { to: "/admin/payments?tab=charges" })
+        ? // P7: a quick answer now (intent past_due), so the assistant's router answers it free.
+          { text: `Who is past due? (${units(n)})`, engine: { intent: "past_due" }, models: ["assistant"] }
         : null;
     },
   },
@@ -181,7 +182,7 @@ const TABLE: Entry[] = [
     build: ({ role, facts, on }) => {
       const n = facts.openRequests ?? 0;
       return requestScope(role) && on("requests") && n > 0
-        ? records(`Which requests are open? (${n})`, { to: isAdmin(role) ? "/admin/requests" : "/manage/inquiries" })
+        ? { text: `Which requests are open? (${n})`, engine: { intent: "open_requests" }, models: ["assistant"] }
         : null;
     },
   },

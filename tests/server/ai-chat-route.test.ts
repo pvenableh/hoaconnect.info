@@ -86,6 +86,50 @@ vi.mock("#core/server/utils/ai-autonomy", () => ({
   },
 }));
 
+// ── Guided search (its own tests: ai-questions, search) ───────────────────────
+// What the router sees, set per test. Extra reads (the conversation check and
+// its history) are served from `rows` like any other read, in one request.
+let searchFound: { answers: any[]; passages: any[] };
+let searchCalls: any[];
+vi.mock("#core/server/utils/guided-search", async () => {
+  const { searchViewerFrom } = await import("#core/shared/search/viewer");
+  return {
+    runGuidedSearch: async (_e: any, orgId: string, userId: string, q: string, opts: any) => {
+      searchCalls.push({ orgId, userId, q, opts });
+      const directus = (globalThis as any).getTypedDirectus();
+      const extra: Record<string, any[]> = {};
+      for (const [key, spec] of Object.entries<any>(opts?.extra ?? {})) {
+        const { collection, ...query } = spec;
+        extra[key] = await directus.request({ op: "read", collection, query, batched: true });
+      }
+      return {
+        q,
+        viewer: searchViewerFrom({ userId, actors: ["admin", "member"] }),
+        actors: ["admin", "member"],
+        org: null,
+        answers: searchFound.answers,
+        passages: searchFound.passages,
+        groups: [],
+        extra,
+      };
+    },
+  };
+});
+
+const FACT = { intent: "next_meeting", title: "December board meeting", text: "Thu, Dec 24, 2026, 1:00 PM · Lobby lounge.", to: "/meetings", date: "2026-12-24T18:00:00Z" };
+const passage = (id: string, score: number) => ({
+  kind: "ledger",
+  id,
+  title: "Expense recorded",
+  text: `Entry ${id} text.`,
+  citation: `Ledger · ${id}`,
+  date: "2026-12-01T00:00:00Z",
+  to: `/ledger#entry-${id}`,
+  score,
+  collection: "org_audit_log",
+  updated: "2026-12-01T00:00:00Z",
+});
+
 // ── The world ────────────────────────────────────────────────────────────────
 const HOME = "org-home";
 const OTHER = "org-other";
@@ -103,6 +147,7 @@ let ragResult: { block: string } | null | Error;
 let ragCalls: any[];
 let dossierCalls: any[];
 let orgContextCalls: string[];
+let freeTurns: any[];
 
 type Sse = { pushes: any[]; closed: Promise<void> };
 let sse: Sse;
@@ -130,10 +175,14 @@ beforeEach(() => {
   ragCalls = [];
   dossierCalls = [];
   orgContextCalls = [];
+  freeTurns = [];
+  searchFound = { answers: [], passages: [] };
+  searchCalls = [];
   rows = {
     hoa_organizations: [{ id: HOME, name: "Sunrise Commons" }],
     ai_conversations: [],
     ai_messages: [],
+    ai_answer_cache: [],
   };
 
   vi.stubGlobal("defineEventHandler", (fn: any) => fn);
@@ -151,6 +200,9 @@ beforeEach(() => {
     return ["admin"];
   });
   vi.stubGlobal("getWalletSummary", async () => ({ balanceCredits: balance }));
+  vi.stubGlobal("recordFreeTurn", async (opts: any) => {
+    freeTurns.push(opts);
+  });
   vi.stubGlobal("chargeForCompletion", async (opts: any) => {
     charges.push(opts);
     balance -= 7;
@@ -266,10 +318,10 @@ describe("POST /api/ai/chat — a turn", () => {
     turns = [{ text: "Nine to nine, daily." }];
     const { out, events } = await chat({});
     expect(out).toBe("SSE-RESPONSE");
-    expect(events[0]).toEqual({ type: "meta", conversationId: "new-1" });
+    expect(events[0]).toEqual({ type: "meta", conversationId: "new-1", route: "reason" });
     const text = events.filter((e) => e.type === "delta").map((e) => e.text).join("");
     expect(text).toBe("Nine to nine, daily.");
-    expect(events.at(-1)).toEqual({ type: "done", credits: 7, balanceCredits: 4993, stop: "end_turn" });
+    expect(events.at(-1)).toEqual({ type: "done", credits: 7, balanceCredits: 4993, stop: "end_turn", route: "reason", source: "model" });
   });
 
   it("opens a conversation in this community, titled from the message and scoped to the page", async () => {
@@ -310,6 +362,7 @@ describe("POST /api/ai/chat — a turn", () => {
         userId: ME,
         model: MODEL_TIERS.fast,
         feature: "chat",
+        route: "reason",
         usage: { input_tokens: 300, output_tokens: 40, cache_read_input_tokens: 9, cache_creation_input_tokens: 3 },
       },
     ]);
@@ -318,13 +371,13 @@ describe("POST /api/ai/chat — a turn", () => {
   it("resumes this community's conversation and replays its history oldest first", async () => {
     rows.ai_conversations.push({ id: "c-1", organization: HOME });
     rows.ai_messages.push(
-      { id: "m1", conversation: "c-1", role: "user", content: "First?", date_created: "2026-11-01T00:00:00Z" },
-      { id: "m2", conversation: "c-1", role: "assistant", content: "First.", date_created: "2026-11-01T00:00:01Z" },
-      { id: "m3", conversation: "c-1", role: "assistant", content: null, date_created: "2026-11-01T00:00:02Z" }
+      { id: "m1", organization: HOME, conversation: "c-1", role: "user", content: "First?", date_created: "2026-11-01T00:00:00Z" },
+      { id: "m2", organization: HOME, conversation: "c-1", role: "assistant", content: "First.", date_created: "2026-11-01T00:00:01Z" },
+      { id: "m3", organization: HOME, conversation: "c-1", role: "assistant", content: null, date_created: "2026-11-01T00:00:02Z" }
     );
     turns = [{ text: "Second." }];
     const { events } = await chat({ conversationId: "c-1", message: "Second?" });
-    expect(events[0]).toEqual({ type: "meta", conversationId: "c-1" });
+    expect(events[0]).toEqual({ type: "meta", conversationId: "c-1", route: "reason" });
     expect(created("ai_conversations")).toEqual([]);
     expect(llmCalls[0].messages).toEqual([
       { role: "user", content: "First?" },
@@ -396,7 +449,7 @@ describe("POST /api/ai/chat — grounding", () => {
     ]);
   });
 
-  it("appends retrieved passages after the cached block and escalates the tier", async () => {
+  it("appends retrieved passages after the cached block, without escalating the tier", async () => {
     ragConfigured = true;
     ragResult = { block: "PASSAGES: pool hours 9-9" };
     turns = [{ text: "ok" }];
@@ -404,7 +457,18 @@ describe("POST /api/ai/chat — grounding", () => {
     expect(ragCalls).toEqual([[HOME, "When is the pool open?", ME, ["owners", "board"]]]);
     expect(systemTexts().at(-1)).toBe("PASSAGES: pool hours 9-9");
     expect(llmCalls[0].system.at(-1).cache).toBeUndefined();
-    expect(llmCalls[0].model).toBe(MODEL_TIERS.standard);
+    // P7: the tier follows the route, not the presence of documents.
+    expect(llmCalls[0].model).toBe(MODEL_TIERS.fast);
+  });
+
+  it("skips the embedding search when term matching already found the passage", async () => {
+    ragConfigured = true;
+    ragResult = { block: "PASSAGES" };
+    searchFound = { answers: [], passages: [passage("e1", 11.3), passage("e2", 11.2)] };
+    turns = [{ text: "ok" }];
+    await chat({ message: "Should we change the pool hours?" });
+    expect(ragCalls).toEqual([]);
+    expect(systemTexts().at(-1)).toContain("Entry e1 text. [Ledger · e1]");
   });
 
   it("answers without passages when retrieval fails", async () => {
@@ -476,7 +540,7 @@ describe("POST /api/ai/chat — proposed actions", () => {
       },
       { text: " Done — it's waiting for approval.", usage: { input_tokens: 260, output_tokens: 20, cache_read_input_tokens: 5, cache_creation_input_tokens: 0 } },
     ];
-    const { events } = await chat({ context: { entityType: "request", entityId: "r-1" } });
+    const { events } = await chat({ message: "Create a task to call the pool company", context: { entityType: "request", entityId: "r-1" } });
 
     expect(proposals).toEqual([
       {
@@ -516,8 +580,127 @@ describe("POST /api/ai/chat — proposed actions", () => {
 
   it("offers no tools and reads no trust dial when the client opts out", async () => {
     turns = [{ text: "ok" }];
-    await chat({ allowActions: false });
+    await chat({ message: "Create a task to call the pool company", allowActions: false });
     expect(llmCalls[0].tools).toBeUndefined();
     expect(autonomyReads).toEqual([]);
+  });
+
+  it("offers no tools for a question", async () => {
+    turns = [{ text: "ok" }];
+    await chat({});
+    expect(llmCalls[0].tools).toBeUndefined();
+    expect(autonomyReads).toEqual([]);
+  });
+
+  it("keeps the tools for the rest of a conversation that asked for an action", async () => {
+    rows.ai_conversations.push({ id: "c-1", organization: HOME });
+    rows.ai_messages.push(
+      { id: "m1", organization: HOME, conversation: "c-1", role: "user", content: "Draft a notice about the pool", date_created: "2026-11-01T00:00:00Z" },
+      { id: "m2", organization: HOME, conversation: "c-1", role: "assistant", content: "Queued.", date_created: "2026-11-01T00:00:01Z" },
+    );
+    turns = [{ text: "ok" }];
+    await chat({ conversationId: "c-1", message: "Thanks. Who is the president?" });
+    expect(llmCalls[0].tools).toEqual(TOOLS);
+  });
+});
+
+// ── Algorithm first ──────────────────────────────────────────────────────────
+
+describe("POST /api/ai/chat — algorithm first", () => {
+  it("answers a stored fact as one delta and done: no model, no charge, persisted as records", async () => {
+    searchFound = { answers: [FACT], passages: [] };
+    const { events } = await chat({ message: "When is the next meeting?" });
+    expect(llmCalls).toEqual([]);
+    expect(charges).toEqual([]);
+    expect(events.map((e) => e.type)).toEqual(["meta", "delta", "done"]);
+    expect(events[0]).toMatchObject({ route: "answer" });
+    expect(events[1].text).toBe(FACT.text);
+    expect(events[2]).toMatchObject({ type: "done", credits: 0, route: "answer", source: "records" });
+    expect(events[2].citations[0]).toMatchObject({ kind: "fact", label: FACT.title, to: "/meetings" });
+    const assistant = created("ai_messages")[1].payload;
+    expect(assistant).toMatchObject({ role: "assistant", content: FACT.text, model: "records" });
+    expect(freeTurns).toEqual([{ orgId: HOME, userId: ME, feature: "chat", route: "answer" }]);
+  });
+
+  it("serves a records answer even with an empty wallet", async () => {
+    balance = 0;
+    searchFound = { answers: [FACT], passages: [] };
+    const { events } = await chat({ message: "When is the next meeting?" });
+    expect(events.at(-1)).toMatchObject({ type: "done", credits: 0 });
+  });
+
+  it("takes the full turn when the person asks for the assistant anyway", async () => {
+    searchFound = { answers: [FACT], passages: [] };
+    turns = [{ text: "The December board meeting is on the 24th." }];
+    const { events } = await chat({ message: "When is the next meeting?", route: "reason" });
+    expect(llmCalls).toHaveLength(1);
+    expect(events.at(-1)).toMatchObject({ type: "done", route: "reason", credits: 7 });
+    expect(charges[0].route).toBe("reason");
+  });
+
+  it("always takes the full turn for an action, whatever was found", async () => {
+    searchFound = { answers: [FACT], passages: [passage("e1", 14)] };
+    turns = [{ text: "ok" }];
+    const { events } = await chat({ message: "Draft a notice about the next meeting" });
+    expect(events[0]).toMatchObject({ route: "reason" });
+    expect(llmCalls[0].tools).toEqual(TOOLS);
+  });
+
+  it("composes found passages on the fast tier, then serves the stored answer while they are unchanged", async () => {
+    searchFound = { answers: [], passages: [passage("e1", 11.3), passage("e2", 11.2)] };
+    turns = [{ text: "Two payments: e1 and e2." }];
+    const first = await chat({ message: "Summarize the utility payments" });
+    expect(first.events[0]).toMatchObject({ route: "compose" });
+    expect(llmCalls[0]).toMatchObject({ model: MODEL_TIERS.fast, thinking: false, maxTokens: 600 });
+    expect(charges[0].route).toBe("compose");
+    expect(created("ai_answer_cache")[0].payload).toMatchObject({ organization: HOME, surface: "assistant", answer: "Two payments: e1 and e2." });
+
+    // Same question, a fresh conversation: served from the cache.
+    sse.pushes.length = 0;
+    let resolveClosed!: () => void;
+    sse.closed = new Promise<void>((r) => (resolveClosed = r));
+    vi.stubGlobal("createEventStream", () => ({
+      push: async (data: string) => void sse.pushes.push(JSON.parse(data)),
+      close: async () => resolveClosed(),
+      send: () => "SSE-RESPONSE",
+    }));
+    const second = await chat({ message: "summarize the utility payments" });
+    expect(llmCalls).toHaveLength(1);
+    expect(second.events.at(-1)).toMatchObject({ type: "done", credits: 0, route: "cached", source: "records" });
+    expect(second.events.find((e) => e.type === "delta").text).toBe("Two payments: e1 and e2.");
+  });
+
+  it("does not serve a stored answer once a cited source has changed", async () => {
+    searchFound = { answers: [], passages: [passage("e1", 11.3), passage("e2", 11.2)] };
+    rows.ai_answer_cache.push({
+      id: "cache-1",
+      organization: HOME,
+      question_hash: "ignored-by-this-stub",
+      sources: [{ collection: "org_audit_log", id: "e1", updated: "2026-11-01T00:00:00Z" }],
+      answer: "Stale.",
+      citations: [],
+    });
+    turns = [{ text: "Fresh." }];
+    const { events } = await chat({ message: "Summarize the utility payments" });
+    expect(events[0]).toMatchObject({ route: "compose" });
+    expect(llmCalls).toHaveLength(1);
+  });
+
+  it("replays history with older turns clipped and records answers as one line", async () => {
+    rows.ai_conversations.push({ id: "c-1", organization: HOME });
+    rows.ai_messages.push(
+      { id: "m1", organization: HOME, conversation: "c-1", role: "user", content: "When is the next meeting?", date_created: "2026-11-01T00:00:00Z" },
+      { id: "m2", organization: HOME, conversation: "c-1", role: "assistant", content: "Thu, Dec 24.\nLobby lounge.", model: "records", date_created: "2026-11-01T00:00:01Z" },
+    );
+    turns = [{ text: "ok" }];
+    await chat({ conversationId: "c-1", message: "Why is it in the lobby?" });
+    expect(llmCalls[0].messages[1]).toEqual({ role: "assistant", content: "[From the records] Thu, Dec 24. Lobby lounge." });
+  });
+
+  it("reads the conversation and its history in the guided search request", async () => {
+    turns = [{ text: "ok" }];
+    await chat({ conversationId: "c-1" });
+    expect(Object.keys(searchCalls[0].opts.extra)).toEqual(["org_name", "conversation", "history"]);
+    expect(ops.filter((o) => o.op === "read" && !o.batched)).toEqual([]);
   });
 });

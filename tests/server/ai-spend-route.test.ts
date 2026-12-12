@@ -109,7 +109,7 @@ describe("aiSpendSpecs", () => {
     expect(specs.sp_debits).toEqual({
       collection: "ai_transactions",
       filter: { organization: { _eq: "org-1" }, type: { _eq: "debit" }, date_created: { _gte: "2026-11-01T00:00:00.000Z" } },
-      fields: ["credits", "feature", "model", "date_created", "user.id", "user.first_name", "user.last_name", "user.email"],
+      fields: ["credits", "feature", "model", "route", "date_created", "user.id", "user.first_name", "user.last_name", "user.email"],
       sort: ["-date_created"],
       limit: -1,
     });
@@ -127,6 +127,7 @@ describe("spendTotals", () => {
       ])
     ).toEqual({
       totals: { credits: 10, calls: 4 },
+      records: { answered: 0, questions: 0 },
       byFeature: { draft: 6, other: 0, embed: 4 },
       users: [
         { userId: "u1", name: "Ada Lane", email: "ada@example.com", credits: 5, calls: 1 },
@@ -138,12 +139,28 @@ describe("spendTotals", () => {
   });
 });
 
+describe("spendTotals: answered from the records (P7)", () => {
+  it("counts records answers as questions, not as calls or spend", () => {
+    const out = spendTotals([
+      { credits: 0, feature: "ask", route: "answer", user: users.u1 },
+      { credits: 0, feature: "chat", route: "cached", user: users.u1 },
+      { credits: 3, feature: "chat", route: "compose", user: users.u1 },
+      { credits: 9, feature: "ask", route: "reason", user: users.u2 },
+      { credits: 2, feature: "draft", user: users.u2 },
+    ]);
+    expect(out.records).toEqual({ answered: 2, questions: 4 });
+    expect(out.totals).toEqual({ credits: 14, calls: 3 });
+    expect(out.users.map((u) => [u.userId, u.calls])).toEqual([["u2", 2], ["u1", 1]]);
+  });
+});
+
 describe("GET /api/org/ai-spend", () => {
   const expected = {
     scope: "all",
     days: 30,
     wallet: { walletId: "w1", balanceCredits: 950, allowanceCredits: 700, purchasedCredits: 250, includedCredits: 8000, periodResetsAt: FUTURE },
     totals: { credits: 14, calls: 4 },
+    records: { answered: 0, questions: 0 },
     byFeature: { draft: 5, embed: 7, other: 2 },
     users: [
       { userId: "u1", name: "Ada Lane", email: "ada@example.com", credits: 7, calls: 2 },

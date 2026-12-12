@@ -14,7 +14,7 @@ import { walletSpec } from "./ai-wallet";
 export type AiSpendKey = "sp_wallet" | "sp_debits";
 
 /** The debit rows' fields: the amount, what it was for, and the acting user. */
-const DEBIT_FIELDS = ["credits", "feature", "model", "date_created", "user.id", "user.first_name", "user.last_name", "user.email"];
+const DEBIT_FIELDS = ["credits", "feature", "model", "route", "date_created", "user.id", "user.first_name", "user.last_name", "user.email"];
 
 /** The wallet and the debit rows since `since`, newest first. */
 export function aiSpendSpecs(orgId: string, since: string): Record<AiSpendKey, BatchSpec> {
@@ -42,21 +42,37 @@ export interface DebitRow {
   credits?: number | string | null;
   feature?: string | null;
   model?: string | null;
+  /** How an ask or chat turn was answered (P7); null on other rows and older ones. */
+  route?: string | null;
   user?: { id?: string; first_name?: string | null; last_name?: string | null; email?: string | null } | null;
 }
 
-/** The debit rows as totals, per feature and per user (most credits first). Pure. */
+const FREE = new Set(["answer", "cached"]);
+
+/**
+ * The debit rows as totals, per feature and per user (most credits first), and
+ * how many questions the records answered with no model call. A records answer
+ * (route "answer" or "cached") is a zero-credit row: it counts as a question,
+ * not as a call or a person's spend. Pure.
+ */
 export function spendTotals(rows: readonly DebitRow[]): {
   totals: { credits: number; calls: number };
   byFeature: Record<string, number>;
   users: SpendUser[];
+  records: { answered: number; questions: number };
 } {
   const byUser = new Map<string, SpendUser>();
   const byFeature: Record<string, number> = {};
   let totalCredits = 0;
   let totalCalls = 0;
+  const records = { answered: 0, questions: 0 };
 
   for (const r of rows) {
+    if (r.route) records.questions += 1;
+    if (r.route && FREE.has(r.route)) {
+      records.answered += 1;
+      continue;
+    }
     const credits = Math.max(0, Number(r.credits) || 0);
     totalCredits += credits;
     totalCalls += 1;
@@ -78,5 +94,5 @@ export function spendTotals(rows: readonly DebitRow[]): {
   }
 
   const users = [...byUser.values()].sort((a, b) => b.credits - a.credits);
-  return { totals: { credits: totalCredits, calls: totalCalls }, byFeature, users };
+  return { totals: { credits: totalCredits, calls: totalCalls }, byFeature, users, records };
 }

@@ -49,6 +49,7 @@ watch(requestedView, async (v) => {
 const input = ref("");
 const scroller = ref<HTMLElement | null>(null);
 const formatCredits = (n: number) => n.toLocaleString();
+const { buildOrgPath } = useOrgNavigation();
 
 const TIERS = [
   { value: "fast", label: "Quick", hint: "Fast answers" },
@@ -153,9 +154,24 @@ async function onSend() {
   if (!text || chat.isStreaming.value || !orgId.value) return;
   input.value = "";
   view.value = "chat";
+  await sendTurn(text);
+}
+
+/**
+ * "Ask the assistant anyway" on a records answer (P7, plan §2.13): the same
+ * question again, routed to the model.
+ */
+async function askAnyway(index: number) {
+  const question = chat.messages.value.slice(0, index).reverse().find((m) => m.role === "user")?.content;
+  if (!question || chat.isStreaming.value) return;
+  await sendTurn(question, { route: "reason" });
+}
+
+async function sendTurn(text: string, opts: { route?: "reason" } = {}) {
   try {
-    const res = await chat.send(text);
-    await refreshCredits();
+    const res = await chat.send(text, opts);
+    // A records answer costs nothing: the balance has not moved.
+    if (res.credits > 0) await refreshCredits();
     // The assistant may have proposed HITL actions this turn — surface them.
     if (res?.actions?.length) {
       await aiActions.refreshPendingCount();
@@ -459,6 +475,40 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
                     <span v-else-if="m.pending" class="inline-flex gap-1 items-center t-text-muted">
                       <span class="spinner-ios !w-4 !h-4" />
                     </span>
+                    <!-- Answered from the records with no model call (plan §2.14):
+                         labelled as such, never dressed as model prose. -->
+                    <div
+                      v-if="m.role === 'assistant' && m.source === 'records' && !m.pending"
+                      class="mt-2 pt-2 border-t t-border space-y-1.5 whitespace-normal"
+                      data-records-answer
+                    >
+                      <p class="text-xs t-text-muted inline-flex items-center gap-1">
+                        <Icon name="lucide:database" class="w-3 h-3 shrink-0" />
+                        From your records · no credits used
+                      </p>
+                      <ul v-if="m.citations?.length" class="space-y-0.5">
+                        <li v-for="(c, ci) in m.citations" :key="ci">
+                          <NuxtLink
+                            :to="buildOrgPath(c.to)"
+                            class="text-xs t-text-secondary hover:t-text inline-flex items-center gap-1.5"
+                            @click="close"
+                          >
+                            <Icon name="lucide:link" class="w-3 h-3 shrink-0" />
+                            <span class="font-medium">{{ c.title }}</span>
+                            <span v-if="c.label !== c.title" class="t-text-muted">{{ c.label }}</span>
+                          </NuxtLink>
+                        </li>
+                      </ul>
+                      <!-- allow-raw-button: a text link under a records answer -->
+                      <button
+                        type="button"
+                        class="text-xs underline t-text-muted hover:t-text disabled:opacity-50"
+                        :disabled="chat.isStreaming.value"
+                        @click="askAnyway(i)"
+                      >
+                        Ask the assistant anyway
+                      </button>
+                    </div>
                   </div>
                 </div>
                 </TransitionGroup>

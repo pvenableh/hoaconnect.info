@@ -21,7 +21,16 @@ import { plainText } from "./terms";
 
 type Row = Record<string, any>;
 
-export type FactKey = "meetings" | "charges" | "allocations" | "terms" | "managers" | "requests" | "announcements";
+export type FactKey =
+  | "meetings"
+  | "charges"
+  | "allocations"
+  | "terms"
+  | "managers"
+  | "requests"
+  | "announcements"
+  | "pastDue"
+  | "openRequests";
 
 /** The rows an answer may be built from. A read that did not run is absent. */
 export type SearchFacts = Partial<Record<FactKey, Row[]>> & { org?: Row | null };
@@ -51,7 +60,9 @@ export type IntentId =
   | "my_requests"
   | "latest_announcement"
   | "update_profile"
-  | "find_documents";
+  | "find_documents"
+  | "past_due"
+  | "open_requests";
 
 interface AnswerContext {
   facts: SearchFacts;
@@ -67,8 +78,12 @@ export interface QuickIntent {
   patterns: RegExp[];
   /** The org module that must be on. */
   module?: string;
-  /** "member": only an active member has this fact (their own rows). */
-  requires?: "member";
+  /**
+   * "member": only an active member has this fact (their own rows).
+   * "money": every member's charges (admin or `money:read`).
+   * "requests": the requests this person works (admin or a request grant).
+   */
+  requires?: "member" | "money" | "requests";
   reads: FactKey[];
   answer: (ctx: AnswerContext) => Omit<Answer, "intent"> | null;
 }
@@ -129,10 +144,13 @@ const OFFICES: Array<{ title: string; label: string; re: RegExp }> = [
   { title: "president", label: "President", re: /president/i },
   { title: "treasurer", label: "Treasurer", re: /treasurer/i },
   { title: "secretary", label: "Secretary", re: /secretary/i },
+
 ];
 const holderName = (t: Row) => fullName(typeof t.hoa_member === "object" ? t.hoa_member : null) || t.holder_name || null;
 const officeLabel = (title: unknown) =>
   OFFICES.find((o) => o.title === title)?.label ?? (title === "director" ? "Director" : "Board member");
+
+const OPEN_REQUEST_STATUSES = ["open", "in_progress", "waiting"];
 
 export const INTENTS: QuickIntent[] = [
   {
@@ -387,7 +405,71 @@ export const INTENTS: QuickIntent[] = [
     reads: [],
     answer: () => ({ title: "Documents", text: "Published community documents are in Documents.", to: "/documents" }),
   },
+  {
+    id: "past_due",
+    example: "Who is past due?",
+    patterns: [
+      /\b(who|which (units?|owners?|members?|homes?)|how many)\b.*\b(past due|overdue|delinquent|behind)\b/i,
+      /\b(past due|overdue|delinquen(t|cy))\b.*\b(units?|owners?|accounts?|list|report|total)\b/i,
+    ],
+    module: "payments",
+    requires: "money",
+    reads: ["pastDue"],
+    answer: ({ facts, now }) => {
+      const leads = orgOf(facts).quickbooks_lead === true;
+      const today = now.toISOString().slice(0, 10);
+      const late = (facts.pastDue ?? []).filter(
+        (c) =>
+          (OPEN_CHARGE_STATUSES as readonly string[]).includes(String(c.status)) &&
+          String(c.due_date ?? "9999") < today &&
+          Number(c.amount_remaining ?? 0) > 0 &&
+          countsInBalance(leads, c),
+      );
+      const who = new Map<string, { name: string; owed: number }>();
+      for (const c of late) {
+        const m = typeof c.member === "object" ? c.member : null;
+        const key = String(c.unit?.id ?? c.unit ?? m?.id ?? c.member);
+        const name = c.unit?.unit_number ? `Unit ${c.unit.unit_number}` : fullName(m) || "A member";
+        const row = who.get(key) ?? { name, owed: 0 };
+        row.owed += Number(c.amount_remaining ?? 0);
+        who.set(key, row);
+      }
+      const rows = [...who.values()].sort((a, b) => b.owed - a.owed);
+      const total = rows.reduce((n, r) => n + r.owed, 0);
+      const text = rows.length
+        ? `${rows.length} ${rows.length === 1 ? "account is" : "accounts are"} past due, ${money(total)} in all. ${rows
+            .slice(0, 3)
+            .map((r) => `${r.name} ${money(r.owed)}`)
+            .join("; ")}${rows.length > 3 ? `; and ${rows.length - 3} more` : ""}.`
+        : "No account is past due.";
+      return { title: "Past due", text, to: "/admin/payments?tab=charges" };
+    },
+  },
+  {
+    id: "open_requests",
+    example: "Which requests are open?",
+    patterns: [
+      /\b(which|what|how many|any|list)\b.*\b(requests?|tickets?|work orders?|violations?)\b.*\b(open|outstanding|pending|unresolved|waiting)\b/i,
+      /\b(open|outstanding|pending|unresolved)\b\s+(maintenance )?(requests?|tickets?|work orders?|violations?)\b/i,
+    ],
+    module: "requests",
+    requires: "requests",
+    reads: ["openRequests"],
+    answer: ({ facts, viewer }) => {
+      const open = (facts.openRequests ?? []).filter(
+        (r) => OPEN_REQUEST_STATUSES.includes(String(r.status)) && (viewer.requests === "all" || r.type === "violation"),
+      );
+      const text = open.length
+        ? `${open.length} open: ${open
+            .slice(0, 4)
+            .map((r) => `${r.title || "Request"} (${String(r.status ?? "").replace(/_/g, " ")})`)
+            .join("; ")}${open.length > 4 ? `; and ${open.length - 4} more` : ""}.`
+        : "No request is open.";
+      return { title: "Open requests", text, to: viewer.admin ? "/admin/requests" : "/manage/inquiries" };
+    },
+  },
 ];
+
 
 /** The intents a question names, in table order; at most two. */
 export function matchIntents(q: string): QuickIntent[] {
@@ -398,7 +480,13 @@ export function matchIntents(q: string): QuickIntent[] {
 /** Those of `matched` this caller and community may be answered. */
 export function allowedIntents(matched: readonly QuickIntent[], viewer: SearchViewer, org: Row | null | undefined): QuickIntent[] {
   if (!viewer.active && !viewer.admin) return [];
-  return matched.filter((i) => (!i.module || featureIsOn(org, i.module)) && (i.requires !== "member" || viewer.active));
+  return matched.filter((i) => {
+    if (i.module && !featureIsOn(org, i.module)) return false;
+    if (i.requires === "member") return viewer.active;
+    if (i.requires === "money") return viewer.money;
+    if (i.requires === "requests") return viewer.requests !== null;
+    return true;
+  });
 }
 
 export function resolveAnswers(q: string, facts: SearchFacts, viewer: SearchViewer, now = new Date()): Answer[] {

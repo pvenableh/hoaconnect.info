@@ -32,25 +32,54 @@
  * at all. The community is not charged, and the model is never in a position to
  * answer a CC&R question from its training data — which is where the legal
  * weight is. `decideAnswerability` owns that call.
+ *
+ * ── Algorithm first (P7, docs/plan-ai-access.md §3.6) ────────────────────────
+ *
+ * Guided search runs before anything else, in one request with the access
+ * snapshot, and the router (core/shared/ai/route.ts) picks the route:
+ *   answer   a stored fact or one standout passage, returned as it is: no call
+ *   cached   the same question from the same visibility, every source unchanged
+ *   compose  the found records worded by the fast tier, nothing else in context
+ *   reason   today's turn; Voyage is called only when the lexical match is weak
+ * `route: "reason"` in the body is "Ask the assistant anyway". A records answer
+ * costs nothing, so it is served even when the wallet is empty.
  */
 
 import { MODEL_TIERS } from "#core/shared/ai/credits";
 import {
   ASK_TOP_K,
+  ROUTE_LEXICAL_FLOOR,
   buildAskSystemPrompt,
   buildLedgerBlock,
   decideAnswerability,
   ledgerCitation,
 } from "#core/shared/ai/ask";
+import { cacheEntryValid, overrideFrom, recordsAnswer, routeQuestion, type RecordsCitation } from "#core/shared/ai/route";
 import type { LedgerViewer } from "#core/shared/ledger/visibility";
 import { canViewLedger, visibleTiersFor } from "#core/shared/ledger/visibility";
 import { descriptorFor } from "#core/shared/ledger/events";
-import { readItems } from "@directus/sdk";
+import { AI_PASSAGE_LIMITS } from "#core/shared/search/passages";
+import { runGuidedSearch } from "#core/server/utils/guided-search";
+import {
+  answerCacheHash,
+  answerCitations,
+  passageCitations,
+  readAnswerCache,
+  recordsBlock,
+  sourcesOf,
+  storeAnswerCache,
+  viewerTiers,
+} from "#core/server/utils/ai-routing";
 
 /** Long enough for a cited paragraph, short enough that a bad prompt is cheap. */
 const MAX_TOKENS = 700;
 /** Owners get the good model: a wrong answer about the rules is the expensive outcome. */
 const ASK_MODEL = MODEL_TIERS.standard;
+/** Wording found records needs no reasoning (§3.6: fast tier, no thinking, tight). */
+const COMPOSE_MODEL = MODEL_TIERS.fast;
+const COMPOSE_MAX_TOKENS = 400;
+
+const MEMBERS_ONLY = "This community's records are for its members.";
 
 export default defineEventHandler(async (event) => {
   const session = await requireUserSession(event);
@@ -68,19 +97,26 @@ export default defineEventHandler(async (event) => {
   const orgId = await resolveOrgId({ orgId: body?.orgId, slug: body?.slug });
   if (!orgId) throw createError({ statusCode: 400, message: "orgId or slug is required" });
 
+  // Guided search first: one request, with the access snapshot and the org's
+  // name riding along, so the hat checks below are answered from it.
+  let found;
+  try {
+    found = await runGuidedSearch(event, orgId, String(userId ?? ""), question, {
+      groups: false,
+      limits: AI_PASSAGE_LIMITS,
+      extra: { org_name: { collection: "hoa_organizations", filter: { id: { _eq: orgId } }, fields: ["name"], limit: 1 } },
+    });
+  } catch (e: any) {
+    if (e?.statusCode === 403) throw createError({ statusCode: 403, statusMessage: MEMBERS_ONLY });
+    throw e;
+  }
+
   // Every hat this person wears in THIS community. Resolved here, judged there.
-  const [admin, membership, boardTitle, grants, orgs] = await Promise.all([
+  const [admin, membership, boardTitle, grants] = await Promise.all([
     checkAdminAccess(event, orgId),
     checkMembership(event, orgId),
     getBoardPosition(event, orgId),
     getManagerGrants(event, orgId),
-    getTypedDirectus().request(
-      readItems("hoa_organizations", {
-        filter: { id: { _eq: orgId } },
-        fields: ["name"] as any,
-        limit: 1,
-      })
-    ) as Promise<any[]>,
   ]);
 
   const viewer: LedgerViewer = {
@@ -92,15 +128,41 @@ export default defineEventHandler(async (event) => {
 
   // A stranger who guesses a slug gets a closed door, not an empty answer.
   if (!canViewLedger(viewer)) {
-    throw createError({
-      statusCode: 403,
-      statusMessage: "This community's records are for its members.",
-    });
+    throw createError({ statusCode: 403, statusMessage: MEMBERS_ONLY });
   }
 
   await requireAiAccess(event, "ask", orgId, { spends: true });
 
-  const organizationName = orgs?.[0]?.name ?? "your association";
+  const organizationName = found.extra.org_name?.[0]?.name ?? "your association";
+
+  // ── Route ────────────────────────────────────────────────────────────────
+  const routeInput = { question, answers: found.answers, passages: found.passages, override: overrideFrom(body?.route) };
+  let decision = routeQuestion(routeInput);
+  // Only a passages-only answer is ever stored, so only such a turn looks.
+  const cacheable = !found.answers.length && found.passages.length > 0;
+  const tiers = viewerTiers(found.viewer);
+  const hash = answerCacheHash(orgId, "ask", tiers, question);
+  const stored = decision.route === "compose" && cacheable ? await readAnswerCache(orgId, hash) : null;
+  if (stored && cacheEntryValid(stored.sources, sourcesOf(found.passages))) {
+    decision = routeQuestion({ ...routeInput, cacheHit: true });
+  }
+
+  if (decision.route === "answer") {
+    const out = recordsAnswer(decision.why, found.answers, found.passages);
+    await recordFreeTurn({ orgId, userId, feature: "ask", route: "answer" });
+    return { answer: out.text, grounded: true, citations: out.citations, credits: 0, source: "records", route: "answer" };
+  }
+  if (decision.route === "cached" && stored) {
+    await recordFreeTurn({ orgId, userId, feature: "ask", route: "cached" });
+    return {
+      answer: stored.answer ?? "",
+      grounded: true,
+      citations: stored.citations ?? [],
+      credits: 0,
+      source: "cache",
+      route: "cached",
+    };
+  }
 
   // Refuse at zero balance the way chat does — friendly, and readable by the UI.
   const wallet = await getWalletSummary(orgId);
@@ -108,95 +170,96 @@ export default defineEventHandler(async (event) => {
     setResponseStatus(event, 402);
     return { error: "insufficient_credits", balanceCredits: 0 };
   }
-
-  // ── Retrieval ────────────────────────────────────────────────────────────
-  // Both sources, in parallel. Either may come back empty; neither may throw.
-  const [docs, ledger] = await Promise.all([
-    isRagConfigured()
-      ? retrieveRagContext(orgId, question, userId, visibleTiersFor(viewer)).catch((err: any) => {
-          console.warn("[ask] doc retrieval failed:", err?.message || err);
-          return { block: null as string | null, topScore: 0 };
-        })
-      : Promise.resolve({ block: null as string | null, topScore: 0 }),
-    retrieveLedgerContext({ orgId, question, viewer, userId }),
-  ]);
-
-  const ledgerBlock = buildLedgerBlock(ledger.entries);
-
-  // `ledger.relevant`, NOT `ledger.entries.length`. The selection deliberately
-  // carries the most recent entries whatever they score, so measuring
-  // answerability by what it returned would make every community with any
-  // history permanently "answerable" — and the promise that an unanswerable
-  // question costs nothing would silently stop holding.
-  const answerability = decideAnswerability({
-    hasDocuments: !!docs.block,
-    ledgerCount: ledger.relevant,
-  });
-
-  // The citation list the UI links from — structured, so nothing has to regex
-  // the model's prose to find out what it leaned on.
-  const citations = ledger.entries.map((e) => ({
-    kind: "ledger" as const,
-    id: e.id,
-    label: ledgerCitation(e),
-    title: descriptorFor(e.event_type).label,
-    occurredAt: e.occurred_at,
-  }));
-
-  if (!answerability.answerable) {
-    // No model call, no charge. A question the records cannot answer costs the
-    // community nothing and gets an honest reply.
-    return {
-      answer: answerability.refusal,
-      grounded: false,
-      citations: [],
-      credits: 0,
-      balanceCredits: wallet.balanceCredits,
-      retrieval: {
-      ledgerMode: ledger.mode,
-      ledgerTop: ledger.topScore,
-      ledgerRelevant: ledger.relevant,
-      docTop: docs.topScore,
-    },
-    };
-  }
-
   const llm = getLlmProvider();
-  const system = buildAskSystemPrompt({
-    organizationName,
-    blocks: [docs.block, ledgerBlock].filter(Boolean) as string[],
-  });
 
-  // No tools. Read-only is a property of the call, not of the prompt.
-  let completion;
-  try {
-    completion = await llm.completeWithTools({
-      model: ASK_MODEL,
-      maxTokens: MAX_TOKENS,
+  // ── Compose: the found records, worded ───────────────────────────────────
+  if (decision.route === "compose") {
+    const citations = [...answerCitations(found.answers), ...passageCitations(found.passages)];
+    const system = buildAskSystemPrompt({
+      organizationName,
+      blocks: [recordsBlock(found.answers, found.passages)!],
+    });
+    const completion = await completeOrExplain(llm, {
+      model: COMPOSE_MODEL,
+      maxTokens: COMPOSE_MAX_TOKENS,
       system: [{ text: system }],
       messages: [{ role: "user", content: question }],
       tools: [],
     });
-  } catch (err: any) {
-    // An upstream failure is not this person's problem to read. The SDK throws
-    // with the provider's own message and a stack, and h3 will happily serialize
-    // both to a member who asked their HOA a question — including, in the case
-    // that surfaced this, the state of the operator's Anthropic billing.
-    // Nothing is charged: `chargeForCompletion` is below this line.
-    console.error("[ask] model call failed:", err?.message || err);
-    throw createError({
-      statusCode: 502,
-      statusMessage: "The assistant is unavailable right now. Your community's records are unchanged — try again shortly.",
-    });
+    const charge = await chargeForCompletion({ orgId, userId, usage: completion.usage, model: COMPOSE_MODEL, feature: "ask", route: "compose" });
+    const answer = completion.text.trim();
+    if (cacheable) {
+      await storeAnswerCache({ orgId, surface: "ask", tiers, hash, existingId: stored?.id, sources: sourcesOf(found.passages), answer, citations });
+    }
+    return { answer, grounded: true, citations, credits: charge.credits, balanceCredits: charge.balanceCredits, source: "model", route: "compose" };
   }
 
-  const charge = await chargeForCompletion({
-    orgId,
-    userId,
-    usage: completion.usage,
+  // ── Reason: today's turn, lexical first ──────────────────────────────────
+  // A strong term match is used as it is; only a weak one pays for Voyage.
+  const lexicalTop = found.passages.reduce((m, p) => Math.max(m, p.score), 0);
+  let blocks: string[];
+  let citations: RecordsCitation[];
+  let retrieval: Record<string, unknown>;
+  if (lexicalTop >= ROUTE_LEXICAL_FLOOR) {
+    blocks = [recordsBlock(found.answers, found.passages)!];
+    citations = [...answerCitations(found.answers), ...passageCitations(found.passages)];
+    retrieval = { mode: "lexical", lexicalTop };
+  } else {
+    // Both sources, in parallel. Either may come back empty; neither may throw.
+    const [docs, ledger] = await Promise.all([
+      isRagConfigured()
+        ? retrieveRagContext(orgId, question, userId, visibleTiersFor(viewer)).catch((err: any) => {
+            console.warn("[ask] doc retrieval failed:", err?.message || err);
+            return { block: null as string | null, topScore: 0 };
+          })
+        : Promise.resolve({ block: null as string | null, topScore: 0 }),
+      retrieveLedgerContext({ orgId, question, viewer, userId }),
+    ]);
+    const ledgerBlock = buildLedgerBlock(ledger.entries);
+    retrieval = { ledgerMode: ledger.mode, ledgerTop: ledger.topScore, ledgerRelevant: ledger.relevant, docTop: docs.topScore, lexicalTop, topK: ASK_TOP_K };
+
+    // `ledger.relevant`, NOT `ledger.entries.length`. The selection deliberately
+    // carries the most recent entries whatever they score, so measuring
+    // answerability by what it returned would make every community with any
+    // history permanently "answerable" — and the promise that an unanswerable
+    // question costs nothing would silently stop holding.
+    const answerability = decideAnswerability({ hasDocuments: !!docs.block, ledgerCount: ledger.relevant });
+    if (!answerability.answerable) {
+      // No model call, no charge. A question the records cannot answer costs the
+      // community nothing and gets an honest reply.
+      return {
+        answer: answerability.refusal,
+        grounded: false,
+        citations: [],
+        credits: 0,
+        balanceCredits: wallet.balanceCredits,
+        source: "records",
+        route: "reason",
+        retrieval,
+      };
+    }
+    blocks = [docs.block, ledgerBlock].filter(Boolean) as string[];
+    // The citation list the UI links from — structured, so nothing has to regex
+    // the model's prose to find out what it leaned on.
+    citations = ledger.entries.map((e) => ({
+      kind: "ledger" as const,
+      id: e.id,
+      label: ledgerCitation(e),
+      title: descriptorFor(e.event_type).label,
+      to: `/ledger#entry-${e.id}`,
+      date: e.occurred_at,
+    }));
+  }
+
+  // No tools. Read-only is a property of the call, not of the prompt.
+  const completion = await completeOrExplain(llm, {
     model: ASK_MODEL,
-    feature: "ask",
+    maxTokens: MAX_TOKENS,
+    system: [{ text: buildAskSystemPrompt({ organizationName, blocks }) }],
+    messages: [{ role: "user", content: question }],
+    tools: [],
   });
+  const charge = await chargeForCompletion({ orgId, userId, usage: completion.usage, model: ASK_MODEL, feature: "ask", route: "reason" });
 
   return {
     answer: completion.text.trim(),
@@ -204,13 +267,30 @@ export default defineEventHandler(async (event) => {
     citations,
     credits: charge.credits,
     balanceCredits: charge.balanceCredits,
-    retrieval: {
-      ledgerMode: ledger.mode,
-      ledgerTop: ledger.topScore,
-      ledgerRelevant: ledger.relevant,
-      docTop: docs.topScore,
-      ledgerUsed: ledger.entries.length,
-      topK: ASK_TOP_K,
-    },
+    source: "model",
+    route: "reason",
+    retrieval,
   };
 });
+
+/**
+ * The model call, with an upstream failure turned into a sentence. The SDK
+ * throws with the provider's own message and a stack, and h3 will happily
+ * serialize both to a member who asked their HOA a question — including, in
+ * the case that surfaced this, the state of the operator's Anthropic billing.
+ * Nothing is charged: the callers charge after this returns.
+ */
+async function completeOrExplain(
+  llm: ReturnType<typeof getLlmProvider>,
+  params: Parameters<ReturnType<typeof getLlmProvider>["completeWithTools"]>[0],
+) {
+  try {
+    return await llm.completeWithTools(params);
+  } catch (err: any) {
+    console.error("[ask] model call failed:", err?.message || err);
+    throw createError({
+      statusCode: 502,
+      statusMessage: "The assistant is unavailable right now. Your community's records are unchanged — try again shortly.",
+    });
+  }
+}

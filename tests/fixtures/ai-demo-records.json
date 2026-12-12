@@ -1,0 +1,1990 @@
+{
+ "recorded": "2026-12-12T21:48:45.718Z",
+ "slug": "demo",
+ "read": {
+  "org": [
+   {
+    "id": "8628b141-4e01-4998-b084-9c2f50547d03",
+    "name": "Harborview Lofts",
+    "slug": "demo",
+    "modules": {
+     "feed": true,
+     "announcements": true,
+     "meetings": true,
+     "polls": true,
+     "requests": true,
+     "moderation": true,
+     "documents": true,
+     "rules": true,
+     "directory": true,
+     "pets": true,
+     "vehicles": true,
+     "leases": true,
+     "payments": true,
+     "expenses": true,
+     "email": true,
+     "board": true,
+     "channels": true,
+     "responsibilities": true,
+     "finance_level": "track",
+     "ai": true,
+     "ai_director": true
+    },
+    "feature_locks": null,
+    "phone": "(305) 555-0142",
+    "email": "board@harborviewlofts.demo",
+    "street_address": "800 Biscayne Blvd",
+    "city": "Miami",
+    "state": "FL",
+    "zip": "33132",
+    "timezone": "America/New_York",
+    "payment_instructions": null,
+    "default_monthly_dues": null,
+    "late_fee_enabled": false,
+    "late_fee_amount": null,
+    "late_fee_kind": "flat",
+    "payment_grace_period_days": 7
+   }
+  ],
+  "p_gov_documents": [],
+  "p_provisions": [],
+  "p_rules": [],
+  "p_ledger_owners": [
+   {
+    "id": "2d03a6cf-c28d-428e-b7b5-64efeef35e98",
+    "event_type": "expense_recorded",
+    "occurred_at": "2026-12-12T15:00:00.000Z",
+    "actor_name": "Demo Admin",
+    "visibility": "owners",
+    "summary": "Bayside Grounds & Pool was paid $175.00 for Landscaping and pool care — December 2026 (Landscaping).",
+    "payload": {
+     "organization_name": "Harborview Lofts",
+     "expense_id": "9ea925a3-0ada-4009-8b94-c02c1db5fac5",
+     "title": "Landscaping and pool care — December 2026",
+     "vendor": "Bayside Grounds & Pool",
+     "category": "Landscaping",
+     "amount": 175,
+     "currency": "USD",
+     "paid_date": "2026-12-12",
+     "project": null,
+     "previous_status": "approved",
+     "approved_by": [],
+     "paid_by": "Demo Admin",
+     "paid_reference": null,
+     "paid_without_approval": false
+    }
+   },
+   {
+    "id": "7421c29c-9094-4cf2-b143-137596c35a29",
+    "event_type": "expense_recorded",
+    "occurred_at": "2026-12-08T15:00:00.000Z",
+    "actor_name": "Demo Admin",
+    "visibility": "owners",
+    "summary": "Miami Utility Services was paid $330.00 for Water, power and internet — December 2026 (Utilities).",
+    "payload": {
+     "organization_name": "Harborview Lofts",
+     "expense_id": "e6b61c06-75dc-4797-988e-89c46c1208a0",
+     "title": "Water, power and internet — December 2026",
+     "vendor": "Miami Utility Services",
+     "category": "Utilities",
+     "amount": 330,
+     "currency": "USD",
+     "paid_date": "2026-12-08",
+     "project": null,
+     "previous_status": "approved",
+     "approved_by": [],
+     "paid_by": "Demo Admin",
+     "paid_reference": null,
+     "paid_without_approval": false
+    }
+   },
+   {
+    "id": "e383ccf0-26c9-4c86-9b1d-db0a72c17d0b",
+    "event_type": "manager_grants_changed",
+    "occurred_at": "2026-12-05T03:29:05.636Z",
+    "actor_name": "Demo Admin",
+    "visibility": "owners",
+    "summary": "Max Manager lost Building access.",
+    "payload": {
+     "organization_name": "Harborview Lofts",
+     "manager": {
+      "member_id": "9d68f10b-14b2-45e6-bffa-b7ebbcfd73be",
+      "name": "Max Manager",
+      "email": "demo-manager@hoaconnect.info"
+     },
+     "added": [],
+     "removed": [
+      "Building access"
+     ],
+     "resulting_permissions": [
+      "Inquiries",
+      "Violations",
+      "Directory",
+      "Documents",
+      "Communications",
+      "Community feedback",
+      "Projects",
+      "Responsibilities register"
+     ],
+     "preset": null,
+     "preset_applied": null
+    }
+   },
+   {
+    "id": "a52ef531-8174-4b13-b000-50953e74cac0",
+    "event_type": "helper_grant_changed",
+    "occurred_at": "2026-12-05T03:28:53.065Z",
+    "actor_name": "Demo Admin",
+    "visibility": "owners",
+    "summary": "Owen Owner no longer works on Building access.",
+    "payload": {
+     "organization_name": "Harborview Lofts",
+     "holder": {
+      "kind": "member",
+      "id": "75902e3f-4936-4343-b89c-7552e0764014",
+      "name": "Owen Owner"
+     },
+     "area": "Building access",
+     "change": "ended",
+     "resulting_areas": []
+    }
+   },
+   {
+    "id": "184e948e-7732-46d8-8f36-7985f8d9b780",
+    "event_type": "manager_grants_changed",
+    "occurred_at": "2026-12-05T03:27:16.356Z",
+    "actor_name": "Demo Admin",
+    "visibility": "owners",
+    "summary": "Max Manager gained Building access.",
+    "payload": {
+     "organization_name": "Harborview Lofts",
+     "manager": {
+      "member_id": "9d68f10b-14b2-45e6-bffa-b7ebbcfd73be",
+      "name": "Max Manager",
+      "email": "demo-manager@hoaconnect.info"
+     },
+     "added": [
+      "Building access"
+     ],
+     "removed": [],
+     "resulting_permissions": [
+      "Inquiries",
+      "Violations",
+      "Directory",
+      "Documents",
+      "Communications",
+      "Community feedback",
+      "Projects",
+      "Responsibilities register",
+      "Building access"
+     ],
+     "preset": null,
+     "preset_applied": null
+    }
+   },
+   {
+    "id": "c4924fe8-b0ae-4449-a542-f23deac0b9cb",
+    "event_type": "helper_grant_changed",
+    "occurred_at": "2026-12-05T03:25:36.560Z",
+    "actor_name": "Demo Admin",
+    "visibility": "owners",
+    "summary": "Owen Owner can now work on Building access.",
+    "payload": {
+     "organization_name": "Harborview Lofts",
+     "holder": {
+      "kind": "member",
+      "id": "75902e3f-4936-4343-b89c-7552e0764014",
+      "name": "Owen Owner"
+     },
+     "area": "Building access",
+     "change": "granted",
+     "resulting_areas": [
+      "Building access"
+     ]
+    }
+   },
+   {
+    "id": "d6deef02-42ae-4b4d-958e-d8423819b912",
+    "event_type": "helper_grant_changed",
+    "occurred_at": "2026-12-05T03:04:16.366Z",
+    "actor_name": "Demo Admin",
+    "visibility": "owners",
+    "summary": "Owen Owner no longer works on Building access.",
+    "payload": {
+     "organization_name": "Harborview Lofts",
+     "holder": {
+      "kind": "member",
+      "id": "75902e3f-4936-4343-b89c-7552e0764014",
+      "name": "Owen Owner"
+     },
+     "area": "Building access",
+     "change": "ended",
+     "resulting_areas": []
+    }
+   },
+   {
+    "id": "85e92e53-a9c4-4f80-9ae3-a9d7c727e2f3",
+    "event_type": "helper_grant_changed",
+    "occurred_at": "2026-12-05T03:02:38.747Z",
+    "actor_name": "Demo Admin",
+    "visibility": "owners",
+    "summary": "Owen Owner can now work on Building access.",
+    "payload": {
+     "organization_name": "Harborview Lofts",
+     "holder": {
+      "kind": "member",
+      "id": "75902e3f-4936-4343-b89c-7552e0764014",
+      "name": "Owen Owner"
+     },
+     "area": "Building access",
+     "change": "granted",
+     "resulting_areas": [
+      "Building access"
+     ]
+    }
+   },
+   {
+    "id": "1e27cc27-8be2-4225-9058-dd99f5b4d6ef",
+    "event_type": "helper_grant_changed",
+    "occurred_at": "2026-12-05T00:03:49.770Z",
+    "actor_name": "Demo Admin",
+    "visibility": "owners",
+    "summary": "Terry Team no longer works on Pages.",
+    "payload": {
+     "organization_name": "Harborview Lofts",
+     "holder": {
+      "kind": "member",
+      "id": "a8db15a5-d9d9-42ab-8f4b-da676f5e345d",
+      "name": "Terry Team"
+     },
+     "area": "Pages",
+     "change": "ended",
+     "resulting_areas": [
+      "Documents",
+      "Community feedback",
+      "Projects",
+      "Responsibilities register"
+     ]
+    }
+   },
+   {
+    "id": "14217b0f-7a38-49ca-ab2a-0a5a197b4d9f",
+    "event_type": "helper_grant_changed",
+    "occurred_at": "2026-12-05T00:03:33.016Z",
+    "actor_name": "Demo Admin",
+    "visibility": "owners",
+    "summary": "Terry Team can now work on Pages.",
+    "payload": {
+     "organization_name": "Harborview Lofts",
+     "holder": {
+      "kind": "member",
+      "id": "a8db15a5-d9d9-42ab-8f4b-da676f5e345d",
+      "name": "Terry Team"
+     },
+     "area": "Pages",
+     "change": "granted",
+     "resulting_areas": [
+      "Documents",
+      "Community feedback",
+      "Projects",
+      "Responsibilities register",
+      "Pages"
+     ]
+    }
+   },
+   {
+    "id": "21ddcd0b-196f-4923-bb2b-32ca87ad07e5",
+    "event_type": "helper_grant_changed",
+    "occurred_at": "2026-12-04T18:43:25.319Z",
+    "actor_name": "Demo Admin",
+    "visibility": "owners",
+    "summary": "Owen Owner no longer works on Pages.",
+    "payload": {
+     "organization_name": "Harborview Lofts",
+     "holder": {
+      "kind": "member",
+      "id": "75902e3f-4936-4343-b89c-7552e0764014",
+      "name": "Owen Owner"
+     },
+     "area": "Pages",
+     "change": "ended",
+     "resulting_areas": []
+    }
+   },
+   {
+    "id": "20e4ebaa-1d96-48ae-b6c2-3af68ff548be",
+    "event_type": "helper_grant_changed",
+    "occurred_at": "2026-12-04T18:42:22.306Z",
+    "actor_name": "Demo Admin",
+    "visibility": "owners",
+    "summary": "Owen Owner can now work on Pages.",
+    "payload": {
+     "organization_name": "Harborview Lofts",
+     "holder": {
+      "kind": "member",
+      "id": "75902e3f-4936-4343-b89c-7552e0764014",
+      "name": "Owen Owner"
+     },
+     "area": "Pages",
+     "change": "granted",
+     "resulting_areas": [
+      "Pages"
+     ]
+    }
+   },
+   {
+    "id": "c0479e0f-aa59-4e57-b635-c7df924d6969",
+    "event_type": "helper_grant_changed",
+    "occurred_at": "2026-12-04T17:10:53.340Z",
+    "actor_name": "Demo Admin",
+    "visibility": "owners",
+    "summary": "Tessa Tenant no longer works on Spaces.",
+    "payload": {
+     "organization_name": "Harborview Lofts",
+     "holder": {
+      "kind": "member",
+      "id": "6de0359c-56c6-445a-b95f-2aaa009c7b18",
+      "name": "Tessa Tenant"
+     },
+     "area": "Spaces",
+     "change": "ended",
+     "resulting_areas": []
+    }
+   },
+   {
+    "id": "3a53df77-2d80-4649-a75b-ca3747f1db2d",
+    "event_type": "helper_grant_changed",
+    "occurred_at": "2026-12-04T17:10:18.025Z",
+    "actor_name": "Demo Admin",
+    "visibility": "owners",
+    "summary": "Tessa Tenant can now work on Spaces.",
+    "payload": {
+     "organization_name": "Harborview Lofts",
+     "holder": {
+      "kind": "member",
+      "id": "6de0359c-56c6-445a-b95f-2aaa009c7b18",
+      "name": "Tessa Tenant"
+     },
+     "area": "Spaces",
+     "change": "granted",
+     "resulting_areas": [
+      "Spaces"
+     ]
+    }
+   },
+   {
+    "id": "52174bd3-0ead-4f2e-bcc7-ee7743728a66",
+    "event_type": "helper_grant_changed",
+    "occurred_at": "2026-12-04T15:08:15.738Z",
+    "actor_name": "Demo Admin",
+    "visibility": "owners",
+    "summary": "Owen Owner no longer works on Community feedback.",
+    "payload": {
+     "organization_name": "Harborview Lofts",
+     "holder": {
+      "kind": "member",
+      "id": "75902e3f-4936-4343-b89c-7552e0764014",
+      "name": "Owen Owner"
+     },
+     "area": "Community feedback",
+     "change": "ended",
+     "resulting_areas": []
+    }
+   },
+   {
+    "id": "84578c5a-c1f2-4758-ac96-9b9c20ae9a58",
+    "event_type": "helper_grant_changed",
+    "occurred_at": "2026-12-04T14:59:30.550Z",
+    "actor_name": "Demo Admin",
+    "visibility": "owners",
+    "summary": "Owen Owner can now work on Community feedback.",
+    "payload": {
+     "organization_name": "Harborview Lofts",
+     "holder": {
+      "kind": "member",
+      "id": "75902e3f-4936-4343-b89c-7552e0764014",
+      "name": "Owen Owner"
+     },
+     "area": "Community feedback",
+     "change": "granted",
+     "resulting_areas": [
+      "Community feedback"
+     ]
+    }
+   },
+   {
+    "id": "378a6e12-ad4e-4ea9-9f31-6ada6f004a10",
+    "event_type": "idea_approved",
+    "occurred_at": "2026-12-04T14:59:09.007Z",
+    "actor_name": "Demo Admin",
+    "visibility": "owners",
+    "summary": "Idea “Walk test: a bench by the dog run” was approved.",
+    "payload": {
+     "organization_name": "Harborview Lofts",
+     "idea_id": "dd1a4807-318e-4aac-a62a-fd3eedeca3d8",
+     "title": "Walk test: a bench by the dog run",
+     "category": "Other",
+     "status": "approved",
+     "previous_status": "voting",
+     "replaces": null,
+     "note": null,
+     "decision_id": "356925cd-1cf8-4f8a-8ca6-5feb8b1d1d03",
+     "decision_title": "Walk test: a bench by the dog run",
+     "project_id": null,
+     "project_title": null,
+     "support_count": 1
+    }
+   },
+   {
+    "id": "75b574b6-2c52-407c-a716-8bdcee78c31e",
+    "event_type": "poll_closed",
+    "occurred_at": "2026-12-04T14:58:48.714Z",
+    "actor_name": "Demo Admin",
+    "visibility": "owners",
+    "summary": "“Walk test: a bench by the dog run” closed with Yes, add the bench ahead at 1 of 1 vote.",
+    "payload": {
+     "organization_name": "Harborview Lofts",
+     "poll_id": "356925cd-1cf8-4f8a-8ca6-5feb8b1d1d03",
+     "title": "Walk test: a bench by the dog run",
+     "results": [
+      {
+       "option": "Yes, add the bench",
+       "votes": 1
+      },
+      {
+       "option": "No, leave it as it is",
+       "votes": 0
+      }
+     ],
+     "outcome": "Yes, add the bench",
+     "tied": null,
+     "votes_cast": 1,
+     "voters": 1,
+     "multiple_choice": false,
+     "closed_scheduled_for": null
+    }
+   },
+   {
+    "id": "8aff980f-7db8-4188-992e-4f36be7a2521",
+    "event_type": "poll_closed",
+    "occurred_at": "2026-12-04T01:52:58.142Z",
+    "actor_name": "Demo Admin",
+    "visibility": "owners",
+    "summary": "“Decisions step 2 check (test)” closed with no votes cast.",
+    "payload": {
+     "organization_name": "Harborview Lofts",
+     "poll_id": "706cc6ae-9441-4f5d-914c-da8fc15a2fd0",
+     "title": "Decisions step 2 check (test)",
+     "results": [
+      {
+       "option": "Yes",
+       "votes": 0
+      },
+      {
+       "option": "No",
+       "votes": 0
+      }
+     ],
+     "outcome": null,
+     "tied": null,
+     "votes_cast": 0,
+     "voters": 0,
+     "multiple_choice": false,
+     "closed_scheduled_for": "2027-01-31T00:00:00.000Z"
+    }
+   },
+   {
+    "id": "ab7e23eb-37b5-467b-bc99-5d2c84345ef7",
+    "event_type": "poll_closed",
+    "occurred_at": "2026-12-04T01:21:38.928Z",
+    "actor_name": "Demo Admin",
+    "visibility": "owners",
+    "summary": "“ZZ test: live slide poll” closed with No ahead at 1 of 1 vote.",
+    "payload": {
+     "organization_name": "Harborview Lofts",
+     "poll_id": "27bb5444-a9fc-4d93-9d36-349e14a17025",
+     "title": "ZZ test: live slide poll",
+     "results": [
+      {
+       "option": "Yes",
+       "votes": 0
+      },
+      {
+       "option": "No",
+       "votes": 1
+      },
+      {
+       "option": "Undecided",
+       "votes": 0
+      }
+     ],
+     "outcome": "No",
+     "tied": null,
+     "votes_cast": 1,
+     "voters": 1,
+     "multiple_choice": false,
+     "closed_scheduled_for": null
+    }
+   },
+   {
+    "id": "81b23238-0da2-446c-aba0-0619abf6f7ed",
+    "event_type": "expense_recorded",
+    "occurred_at": "2026-11-25T15:00:00.000Z",
+    "actor_name": "Demo Admin",
+    "visibility": "owners",
+    "summary": "Harborview Management Co. was paid $60.00 for Management and accounting — November 2026 (Admin).",
+    "payload": {
+     "organization_name": "Harborview Lofts",
+     "expense_id": "d00cb473-da12-4c71-b3ff-813709260f06",
+     "title": "Management and accounting — November 2026",
+     "vendor": "Harborview Management Co.",
+     "category": "Admin",
+     "amount": 60,
+     "currency": "USD",
+     "paid_date": "2026-11-25",
+     "project": null,
+     "previous_status": "approved",
+     "approved_by": [],
+     "paid_by": "Demo Admin",
+     "paid_reference": null,
+     "paid_without_approval": false
+    }
+   },
+   {
+    "id": "9a95c2fe-5561-4c60-81b1-8d248e354bb6",
+    "event_type": "expense_recorded",
+    "occurred_at": "2026-11-18T15:00:00.000Z",
+    "actor_name": "Demo Admin",
+    "visibility": "owners",
+    "summary": "Brickell Building Services was paid $300.00 for Building maintenance — November 2026 (Maintenance).",
+    "payload": {
+     "organization_name": "Harborview Lofts",
+     "expense_id": "01d745ab-3556-4506-8e17-e8614cedfa39",
+     "title": "Building maintenance — November 2026",
+     "vendor": "Brickell Building Services",
+     "category": "Maintenance",
+     "amount": 300,
+     "currency": "USD",
+     "paid_date": "2026-11-18",
+     "project": null,
+     "previous_status": "approved",
+     "approved_by": [],
+     "paid_by": "Demo Admin",
+     "paid_reference": null,
+     "paid_without_approval": false
+    }
+   },
+   {
+    "id": "1c0a1764-20b0-4ed2-8751-768914fcb9e0",
+    "event_type": "expense_recorded",
+    "occurred_at": "2026-11-12T15:00:00.000Z",
+    "actor_name": "Demo Admin",
+    "visibility": "owners",
+    "summary": "Bayside Grounds & Pool was paid $175.00 for Landscaping and pool care — November 2026 (Landscaping).",
+    "payload": {
+     "organization_name": "Harborview Lofts",
+     "expense_id": "41383e13-0dca-4bc6-ae00-c6f075dfbcb7",
+     "title": "Landscaping and pool care — November 2026",
+     "vendor": "Bayside Grounds & Pool",
+     "category": "Landscaping",
+     "amount": 175,
+     "currency": "USD",
+     "paid_date": "2026-11-12",
+     "project": null,
+     "previous_status": "approved",
+     "approved_by": [],
+     "paid_by": "Demo Admin",
+     "paid_reference": null,
+     "paid_without_approval": false
+    }
+   },
+   {
+    "id": "1f198546-a86b-4bdd-b3ea-e6cc87ee1948",
+    "event_type": "document_published",
+    "occurred_at": "2026-11-12T12:00:00.000Z",
+    "actor_name": "Demo Admin",
+    "visibility": "owners",
+    "summary": "Bylaws was published to the document library under Governing documents.",
+    "payload": {
+     "organization_name": "Harborview Lofts",
+     "document_id": "71d1d255-f131-4cb5-8e33-38a8922dc9a9",
+     "title": "Bylaws",
+     "category": "Governing documents",
+     "file_name": null,
+     "previous_status": "draft"
+    }
+   },
+   {
+    "id": "d1dbef29-44dd-4c30-af29-372f15495212",
+    "event_type": "document_published",
+    "occurred_at": "2026-11-12T12:00:00.000Z",
+    "actor_name": "Demo Admin",
+    "visibility": "owners",
+    "summary": "2026 Operating Budget was published to the document library under Financials.",
+    "payload": {
+     "organization_name": "Harborview Lofts",
+     "document_id": "841c7d35-f814-4694-9807-7f7ee3b7b69e",
+     "title": "2026 Operating Budget",
+     "category": "Financials",
+     "file_name": null,
+     "previous_status": "draft"
+    }
+   },
+   {
+    "id": "342c7722-3475-49ea-8bcb-ebd94421274f",
+    "event_type": "document_published",
+    "occurred_at": "2026-11-12T12:00:00.000Z",
+    "actor_name": "Demo Admin",
+    "visibility": "owners",
+    "summary": "November Board Minutes was published to the document library under Meetings.",
+    "payload": {
+     "organization_name": "Harborview Lofts",
+     "document_id": "012b0e3b-7526-41c7-8a92-6c502d5820cf",
+     "title": "November Board Minutes",
+     "category": "Meetings",
+     "file_name": null,
+     "previous_status": "draft"
+    }
+   },
+   {
+    "id": "cf55788d-805f-4be6-acdf-95f22b444126",
+    "event_type": "idea_declined",
+    "occurred_at": "2026-11-11T15:00:00.000Z",
+    "actor_name": "Bea Board",
+    "visibility": "owners",
+    "summary": "Idea “Replace the lobby carpet with tile” is not going ahead: The lobby refresh is in next year's reserve study. We'll come back to it then.",
+    "payload": {
+     "organization_name": "Harborview Lofts",
+     "idea_id": "a93a2735-681f-5188-a049-bb037fb4d7f8",
+     "title": "Replace the lobby carpet with tile",
+     "category": "Building and grounds",
+     "status": "declined",
+     "previous_status": "under_review",
+     "replaces": null,
+     "note": "The lobby refresh is in next year's reserve study. We'll come back to it then.",
+     "decision_id": null,
+     "decision_title": null,
+     "project_id": null,
+     "project_title": null,
+     "support_count": 1
+    }
+   },
+   {
+    "id": "7a8f0e22-e21a-4f33-95ea-3b5821c78159",
+    "event_type": "idea_approved",
+    "occurred_at": "2026-11-10T15:00:00.000Z",
+    "actor_name": "Bea Board",
+    "visibility": "owners",
+    "summary": "Idea “EV chargers in guest parking” was approved: Approved at the November board meeting. The quote fits the reserve line for garage upgrades.",
+    "payload": {
+     "organization_name": "Harborview Lofts",
+     "idea_id": "8c7f1cc9-3029-5069-b349-57c93f36c2d5",
+     "title": "EV chargers in guest parking",
+     "category": "Sustainability",
+     "status": "approved",
+     "previous_status": "under_review",
+     "replaces": null,
+     "note": "Approved at the November board meeting. The quote fits the reserve line for garage upgrades.",
+     "decision_id": null,
+     "decision_title": null,
+     "project_id": null,
+     "project_title": null,
+     "support_count": 3
+    }
+   },
+   {
+    "id": "0ada50f2-2c01-4bef-883b-16b61cbe751a",
+    "event_type": "expense_recorded",
+    "occurred_at": "2026-11-08T15:00:00.000Z",
+    "actor_name": "Demo Admin",
+    "visibility": "owners",
+    "summary": "Miami Utility Services was paid $310.00 for Water, power and internet — November 2026 (Utilities).",
+    "payload": {
+     "organization_name": "Harborview Lofts",
+     "expense_id": "2839a3dd-12fa-43c8-9290-66a35e350bab",
+     "title": "Water, power and internet — November 2026",
+     "vendor": "Miami Utility Services",
+     "category": "Utilities",
+     "amount": 310,
+     "currency": "USD",
+     "paid_date": "2026-11-08",
+     "project": null,
+     "previous_status": "approved",
+     "approved_by": [],
+     "paid_by": "Demo Admin",
+     "paid_reference": null,
+     "paid_without_approval": false
+    }
+   },
+   {
+    "id": "7a19a038-644d-48f1-a436-36c29ae828c4",
+    "event_type": "idea_done",
+    "occurred_at": "2026-11-04T15:00:00.000Z",
+    "actor_name": "Demo Admin",
+    "visibility": "owners",
+    "summary": "Idea “Monthly potluck in the resident lounge” was marked done: The first potluck was a hit: thirty neighbours came.",
+    "payload": {
+     "organization_name": "Harborview Lofts",
+     "idea_id": "3307b859-5852-58d4-b25b-3c7daaacecbc",
+     "title": "Monthly potluck in the resident lounge",
+     "category": "Social and events",
+     "status": "done",
+     "previous_status": "approved",
+     "replaces": null,
+     "note": "The first potluck was a hit: thirty neighbours came.",
+     "decision_id": null,
+     "decision_title": null,
+     "project_id": null,
+     "project_title": null,
+     "support_count": 4
+    }
+   },
+   {
+    "id": "a00e1a0c-2fbd-43d5-b1a4-42a62b4ce799",
+    "event_type": "expense_recorded",
+    "occurred_at": "2026-10-25T15:00:00.000Z",
+    "actor_name": "Demo Admin",
+    "visibility": "owners",
+    "summary": "Harborview Management Co. was paid $60.00 for Management and accounting — October 2026 (Admin).",
+    "payload": {
+     "organization_name": "Harborview Lofts",
+     "expense_id": "a03f4107-4a31-42a1-89de-62aa457d2bc2",
+     "title": "Management and accounting — October 2026",
+     "vendor": "Harborview Management Co.",
+     "category": "Admin",
+     "amount": 60,
+     "currency": "USD",
+     "paid_date": "2026-10-25",
+     "project": null,
+     "previous_status": "approved",
+     "approved_by": [],
+     "paid_by": "Demo Admin",
+     "paid_reference": null,
+     "paid_without_approval": false
+    }
+   },
+   {
+    "id": "0499e779-48e3-4a2f-b55a-526406a819fc",
+    "event_type": "expense_recorded",
+    "occurred_at": "2026-10-18T15:00:00.000Z",
+    "actor_name": "Demo Admin",
+    "visibility": "owners",
+    "summary": "Brickell Building Services was paid $110.00 for Building maintenance — October 2026 (Maintenance).",
+    "payload": {
+     "organization_name": "Harborview Lofts",
+     "expense_id": "a45d411e-43cb-47dc-b24e-5ff547fb976d",
+     "title": "Building maintenance — October 2026",
+     "vendor": "Brickell Building Services",
+     "category": "Maintenance",
+     "amount": 110,
+     "currency": "USD",
+     "paid_date": "2026-10-18",
+     "project": null,
+     "previous_status": "approved",
+     "approved_by": [],
+     "paid_by": "Demo Admin",
+     "paid_reference": null,
+     "paid_without_approval": false
+    }
+   },
+   {
+    "id": "e32daa9b-976d-4e7b-97e7-60c91033aaf2",
+    "event_type": "expense_recorded",
+    "occurred_at": "2026-10-12T15:00:00.000Z",
+    "actor_name": "Demo Admin",
+    "visibility": "owners",
+    "summary": "Bayside Grounds & Pool was paid $175.00 for Landscaping and pool care — October 2026 (Landscaping).",
+    "payload": {
+     "organization_name": "Harborview Lofts",
+     "expense_id": "a38669eb-a98d-4987-a6cd-d8d01f46910b",
+     "title": "Landscaping and pool care — October 2026",
+     "vendor": "Bayside Grounds & Pool",
+     "category": "Landscaping",
+     "amount": 175,
+     "currency": "USD",
+     "paid_date": "2026-10-12",
+     "project": null,
+     "previous_status": "approved",
+     "approved_by": [],
+     "paid_by": "Demo Admin",
+     "paid_reference": null,
+     "paid_without_approval": false
+    }
+   },
+   {
+    "id": "499f114e-038a-4e46-9fa1-620ed47476ee",
+    "event_type": "idea_approved",
+    "occurred_at": "2026-10-08T15:00:00.000Z",
+    "actor_name": "Demo Admin",
+    "visibility": "owners",
+    "summary": "Idea “Monthly potluck in the resident lounge” was approved: The lounge is booked for the first Friday of each month.",
+    "payload": {
+     "organization_name": "Harborview Lofts",
+     "idea_id": "3307b859-5852-58d4-b25b-3c7daaacecbc",
+     "title": "Monthly potluck in the resident lounge",
+     "category": "Social and events",
+     "status": "approved",
+     "previous_status": "submitted",
+     "replaces": null,
+     "note": "The lounge is booked for the first Friday of each month.",
+     "decision_id": null,
+     "decision_title": null,
+     "project_id": null,
+     "project_title": null,
+     "support_count": 4
+    }
+   },
+   {
+    "id": "818d625e-8730-4249-8105-d08389a8ae45",
+    "event_type": "expense_recorded",
+    "occurred_at": "2026-10-08T15:00:00.000Z",
+    "actor_name": "Demo Admin",
+    "visibility": "owners",
+    "summary": "Miami Utility Services was paid $290.00 for Water, power and internet — October 2026 (Utilities).",
+    "payload": {
+     "organization_name": "Harborview Lofts",
+     "expense_id": "151f4f35-49ee-45cf-b7db-65ff1310d418",
+     "title": "Water, power and internet — October 2026",
+     "vendor": "Miami Utility Services",
+     "category": "Utilities",
+     "amount": 290,
+     "currency": "USD",
+     "paid_date": "2026-10-08",
+     "project": null,
+     "previous_status": "approved",
+     "approved_by": [],
+     "paid_by": "Demo Admin",
+     "paid_reference": null,
+     "paid_without_approval": false
+    }
+   },
+   {
+    "id": "526492f7-f458-45a8-9be5-d84f89497e10",
+    "event_type": "expense_recorded",
+    "occurred_at": "2026-10-05T15:00:00.000Z",
+    "actor_name": "Demo Admin",
+    "visibility": "owners",
+    "summary": "Coastal Condo Insurance was paid $480.00 for Master insurance premium — October 2026 (Insurance).",
+    "payload": {
+     "organization_name": "Harborview Lofts",
+     "expense_id": "31e157a9-1a5b-43df-81da-0487f3bb23cb",
+     "title": "Master insurance premium — October 2026",
+     "vendor": "Coastal Condo Insurance",
+     "category": "Insurance",
+     "amount": 480,
+     "currency": "USD",
+     "paid_date": "2026-10-05",
+     "project": null,
+     "previous_status": "approved",
+     "approved_by": [],
+     "paid_by": "Demo Admin",
+     "paid_reference": null,
+     "paid_without_approval": false
+    }
+   },
+   {
+    "id": "abdf7b3c-c29d-44b4-9c0e-6e9b4e8dc9a6",
+    "event_type": "expense_recorded",
+    "occurred_at": "2026-09-25T15:00:00.000Z",
+    "actor_name": "Demo Admin",
+    "visibility": "owners",
+    "summary": "Harborview Management Co. was paid $60.00 for Management and accounting — September 2026 (Admin).",
+    "payload": {
+     "organization_name": "Harborview Lofts",
+     "expense_id": "5b9f01e0-f20c-4d4e-897d-d3e8854a844a",
+     "title": "Management and accounting — September 2026",
+     "vendor": "Harborview Management Co.",
+     "category": "Admin",
+     "amount": 60,
+     "currency": "USD",
+     "paid_date": "2026-09-25",
+     "project": null,
+     "previous_status": "approved",
+     "approved_by": [],
+     "paid_by": "Demo Admin",
+     "paid_reference": null,
+     "paid_without_approval": false
+    }
+   },
+   {
+    "id": "b0a235ca-ec22-4063-817f-2b04f31ac8c8",
+    "event_type": "expense_recorded",
+    "occurred_at": "2026-09-18T15:00:00.000Z",
+    "actor_name": "Demo Admin",
+    "visibility": "owners",
+    "summary": "Brickell Building Services was paid $380.00 for Building maintenance — September 2026 (Maintenance).",
+    "payload": {
+     "organization_name": "Harborview Lofts",
+     "expense_id": "114bfc04-8acf-4a89-881a-6b4bb9874f3e",
+     "title": "Building maintenance — September 2026",
+     "vendor": "Brickell Building Services",
+     "category": "Maintenance",
+     "amount": 380,
+     "currency": "USD",
+     "paid_date": "2026-09-18",
+     "project": null,
+     "previous_status": "approved",
+     "approved_by": [],
+     "paid_by": "Demo Admin",
+     "paid_reference": null,
+     "paid_without_approval": false
+    }
+   },
+   {
+    "id": "294f3293-36c4-47f1-a4c8-5c743b6034c1",
+    "event_type": "expense_recorded",
+    "occurred_at": "2026-09-12T15:00:00.000Z",
+    "actor_name": "Demo Admin",
+    "visibility": "owners",
+    "summary": "Bayside Grounds & Pool was paid $175.00 for Landscaping and pool care — September 2026 (Landscaping).",
+    "payload": {
+     "organization_name": "Harborview Lofts",
+     "expense_id": "3e892100-39b0-4ae4-b7b8-82d95ed3fabf",
+     "title": "Landscaping and pool care — September 2026",
+     "vendor": "Bayside Grounds & Pool",
+     "category": "Landscaping",
+     "amount": 175,
+     "currency": "USD",
+     "paid_date": "2026-09-12",
+     "project": null,
+     "previous_status": "approved",
+     "approved_by": [],
+     "paid_by": "Demo Admin",
+     "paid_reference": null,
+     "paid_without_approval": false
+    }
+   },
+   {
+    "id": "28e93e54-b5e5-4b8d-a69c-20690823c211",
+    "event_type": "expense_recorded",
+    "occurred_at": "2026-09-08T15:00:00.000Z",
+    "actor_name": "Demo Admin",
+    "visibility": "owners",
+    "summary": "Miami Utility Services was paid $285.00 for Water, power and internet — September 2026 (Utilities).",
+    "payload": {
+     "organization_name": "Harborview Lofts",
+     "expense_id": "1b27f0da-83e9-4100-adb2-1531a440ed27",
+     "title": "Water, power and internet — September 2026",
+     "vendor": "Miami Utility Services",
+     "category": "Utilities",
+     "amount": 285,
+     "currency": "USD",
+     "paid_date": "2026-09-08",
+     "project": null,
+     "previous_status": "approved",
+     "approved_by": [],
+     "paid_by": "Demo Admin",
+     "paid_reference": null,
+     "paid_without_approval": false
+    }
+   }
+  ],
+  "p_ledger_board": [
+   {
+    "id": "3844e2ea-2f12-42e2-9e0e-43396bc4227f",
+    "event_type": "charge_corrected",
+    "occurred_at": "2026-11-18T17:58:55.168Z",
+    "actor_name": "Demo Admin",
+    "visibility": "board",
+    "summary": "Demo Admin changed a $250.00 charge to Sofia Marchetti for Monthly dues — 2026-12: amount $250.00 → $260.00.",
+    "payload": {
+     "organization_name": "Harborview Lofts",
+     "charge_id": "4d902c8c-3952-440c-a122-b028be541034",
+     "title": "Monthly dues — 2026-12",
+     "member_id": "b8ff13f6-0cd9-43d7-9c7c-adfb1b7a0640",
+     "member_name": "Sofia Marchetti",
+     "charge_amount": 250,
+     "amount": 250,
+     "currency": "USD",
+     "changes": [
+      {
+       "field": "amount",
+       "from": 250,
+       "to": 260
+      }
+     ]
+    }
+   },
+   {
+    "id": "c0569f84-231c-412a-af26-9cad7b093a83",
+    "event_type": "billing_run",
+    "occurred_at": "2026-11-17T19:09:24.356Z",
+    "actor_name": "Billing worker",
+    "visibility": "board",
+    "summary": "Billing run for 2026-11-17: generated 5 charges ($1,000.00).",
+    "payload": {
+     "organization_name": "Harborview Lofts",
+     "as_of": "2026-11-17",
+     "charges": 5,
+     "charges_amount": 1000,
+     "late_fees": 0,
+     "late_fees_amount": 0,
+     "autopay_attempted": 0,
+     "autopay_succeeded": 0,
+     "autopay_amount": 0,
+     "reminders": 0
+    }
+   },
+   {
+    "id": "c78cc8b7-0cf6-4cc2-8546-dfd943bb32dc",
+    "event_type": "billing_run",
+    "occurred_at": "2026-11-13T17:41:36.536Z",
+    "actor_name": "Billing worker",
+    "visibility": "board",
+    "summary": "Billing run for 2026-11-13: generated 10 charges ($2,000.00).",
+    "payload": {
+     "organization_name": "Harborview Lofts",
+     "as_of": "2026-11-13",
+     "charges": 10,
+     "charges_amount": 2000,
+     "late_fees": 0,
+     "late_fees_amount": 0,
+     "autopay_attempted": 0,
+     "autopay_succeeded": 0,
+     "autopay_amount": 0,
+     "reminders": 0
+    }
+   },
+   {
+    "id": "30fd9332-357a-4db6-b45b-01e079122e03",
+    "event_type": "billing_run",
+    "occurred_at": "2026-09-11T17:40:17.338Z",
+    "actor_name": "Billing worker",
+    "visibility": "board",
+    "summary": "Billing run for 2026-09-11: generated 5 charges ($1,000.00).",
+    "payload": {
+     "organization_name": "Harborview Lofts",
+     "as_of": "2026-09-11",
+     "charges": 5,
+     "charges_amount": 1000,
+     "late_fees": 0,
+     "late_fees_amount": 0,
+     "autopay_attempted": 0,
+     "autopay_succeeded": 0,
+     "autopay_amount": 0,
+     "reminders": 0
+    }
+   }
+  ],
+  "p_documents": [
+   {
+    "id": "7b45ae57-abe9-4bc5-b26c-fb482941e22b",
+    "title": "Bylaws",
+    "status": "published",
+    "date_published": "2026-11-22T12:00:00",
+    "date_updated": "2026-12-12T16:59:02.166Z"
+   },
+   {
+    "id": "c2189d5d-bac8-403c-a543-f874211d36c6",
+    "title": "2026 Operating Budget",
+    "status": "published",
+    "date_published": "2026-11-22T12:00:00",
+    "date_updated": "2026-12-12T16:59:02.846Z"
+   },
+   {
+    "id": "c652cb28-f0f3-4046-bf8c-c551dea15b2e",
+    "title": "November Board Minutes",
+    "status": "published",
+    "date_published": "2026-11-22T12:00:00",
+    "date_updated": "2026-12-12T16:59:03.101Z"
+   }
+  ],
+  "p_emails": [],
+  "f_announcements": [],
+  "f_meetings": [
+   {
+    "id": "8a274f7f-b8e3-4e4a-b5df-83ee522a24f1",
+    "title": "Annual owners meeting",
+    "type": "annual",
+    "status": "scheduled",
+    "meeting_date": "2027-02-05T18:00:00.000Z",
+    "location": "Lobby lounge",
+    "minutes": null,
+    "is_published": true,
+    "target_audience": "all"
+   },
+   {
+    "id": "029a6514-c93c-4c3b-9c11-1f90b0673093",
+    "title": "December board meeting",
+    "type": "board",
+    "status": "scheduled",
+    "meeting_date": "2026-12-24T18:00:00.000Z",
+    "location": "Lobby lounge",
+    "minutes": null,
+    "is_published": true,
+    "target_audience": "all"
+   },
+   {
+    "id": "e2cf6dc6-bf7d-481c-b780-79f7b8746147",
+    "title": "November board meeting",
+    "type": "board",
+    "status": "completed",
+    "meeting_date": "2026-11-24T18:00:00.000Z",
+    "location": "Lobby lounge",
+    "minutes": "Approved the lobby lighting contract. Reviewed reserve study.",
+    "is_published": true,
+    "target_audience": "all"
+   }
+  ],
+  "f_terms": [
+   {
+    "title": "treasurer",
+    "holder_name": null,
+    "hoa_member": {
+     "first_name": "Sofia",
+     "last_name": "Marchetti"
+    }
+   },
+   {
+    "title": "president",
+    "holder_name": null,
+    "hoa_member": {
+     "first_name": "Priya",
+     "last_name": "Nair"
+    }
+   },
+   {
+    "title": "director",
+    "holder_name": null,
+    "hoa_member": {
+     "first_name": "Ava",
+     "last_name": "Bennett"
+    }
+   },
+   {
+    "title": "secretary",
+    "holder_name": null,
+    "hoa_member": {
+     "first_name": "Marcus",
+     "last_name": "Reyes"
+    }
+   },
+   {
+    "title": "director",
+    "holder_name": null,
+    "hoa_member": {
+     "first_name": "Bea",
+     "last_name": "Board"
+    }
+   }
+  ],
+  "f_managers": [
+   {
+    "first_name": "Max",
+    "last_name": "Manager",
+    "manager_title": "Property Manager"
+   }
+  ],
+  "f_pastDue": [
+   {
+    "id": "d04f0ea4-c418-4a00-844c-b125f9c08ebe",
+    "status": "overdue",
+    "due_date": "2026-09-01",
+    "amount_remaining": "250.00",
+    "source": "schedule",
+    "unit": {
+     "id": "a61289fb-56d5-4e94-ad5a-00ab5efc90b6",
+     "unit_number": "102"
+    },
+    "member": {
+     "id": "67fd6f92-3b01-4b14-93ee-caac0aeb059c",
+     "first_name": "Marcus",
+     "last_name": "Reyes"
+    }
+   },
+   {
+    "id": "29a23b39-2be0-4581-b9f3-ee2e18b160bf",
+    "status": "overdue",
+    "due_date": "2026-09-01",
+    "amount_remaining": "150.00",
+    "source": "schedule",
+    "unit": {
+     "id": "83d93bcd-ee50-434d-a663-3dfcf3748a63",
+     "unit_number": "201"
+    },
+    "member": {
+     "id": "0c2891e9-0683-445d-9c65-94cb3257ecc2",
+     "first_name": "Priya",
+     "last_name": "Nair"
+    }
+   },
+   {
+    "id": "21bc95e0-a9c1-480c-beb8-f8856379e7e9",
+    "status": "overdue",
+    "due_date": "2026-09-01",
+    "amount_remaining": "100.00",
+    "source": "schedule",
+    "unit": {
+     "id": "83d93bcd-ee50-434d-a663-3dfcf3748a63",
+     "unit_number": "201"
+    },
+    "member": {
+     "id": "b8ff13f6-0cd9-43d7-9c7c-adfb1b7a0640",
+     "first_name": "Sofia",
+     "last_name": "Marchetti"
+    }
+   },
+   {
+    "id": "2f5ef452-5c49-49f0-ad0f-120595423521",
+    "status": "overdue",
+    "due_date": "2026-09-01",
+    "amount_remaining": "250.00",
+    "source": "schedule",
+    "unit": {
+     "id": "2e7a44f1-0c6e-461a-8222-ee3190b8e632",
+     "unit_number": "202"
+    },
+    "member": {
+     "id": "b8ff13f6-0cd9-43d7-9c7c-adfb1b7a0640",
+     "first_name": "Sofia",
+     "last_name": "Marchetti"
+    }
+   },
+   {
+    "id": "92a79f25-560f-44fe-8122-40375b61d0f3",
+    "status": "overdue",
+    "due_date": "2026-10-01",
+    "amount_remaining": "250.00",
+    "source": "schedule",
+    "unit": {
+     "id": "d5dbc668-4063-48c7-9208-acfb492e3f58",
+     "unit_number": "101"
+    },
+    "member": {
+     "id": "9721a7da-2f1f-4f77-aa81-2f25205141d4",
+     "first_name": "Ava",
+     "last_name": "Bennett"
+    }
+   },
+   {
+    "id": "6c454c04-26d3-471e-a6a3-47a805263ca4",
+    "status": "overdue",
+    "due_date": "2026-12-01",
+    "amount_remaining": "250.00",
+    "source": "manual",
+    "unit": {
+     "id": "bed2d363-a35f-42d0-9252-1f9fed122e4b",
+     "unit_number": "103"
+    },
+    "member": {
+     "id": "53e98be3-cfe9-451e-b864-85c5c9765349",
+     "first_name": "Bea",
+     "last_name": "Board"
+    }
+   },
+   {
+    "id": "3914145c-0e7d-4b3b-a6d2-f1640a2d2350",
+    "status": "overdue",
+    "due_date": "2026-09-01",
+    "amount_remaining": "250.00",
+    "source": "schedule",
+    "unit": {
+     "id": "d5dbc668-4063-48c7-9208-acfb492e3f58",
+     "unit_number": "101"
+    },
+    "member": {
+     "id": "9721a7da-2f1f-4f77-aa81-2f25205141d4",
+     "first_name": "Ava",
+     "last_name": "Bennett"
+    }
+   },
+   {
+    "id": "8706dd2d-8565-41cb-98e1-943328d2e811",
+    "status": "overdue",
+    "due_date": "2026-10-01",
+    "amount_remaining": "250.00",
+    "source": "schedule",
+    "unit": {
+     "id": "a61289fb-56d5-4e94-ad5a-00ab5efc90b6",
+     "unit_number": "102"
+    },
+    "member": {
+     "id": "67fd6f92-3b01-4b14-93ee-caac0aeb059c",
+     "first_name": "Marcus",
+     "last_name": "Reyes"
+    }
+   },
+   {
+    "id": "cfeb9ba6-d11e-44da-a75d-0ceaafcb58fc",
+    "status": "overdue",
+    "due_date": "2026-10-01",
+    "amount_remaining": "150.00",
+    "source": "schedule",
+    "unit": {
+     "id": "83d93bcd-ee50-434d-a663-3dfcf3748a63",
+     "unit_number": "201"
+    },
+    "member": {
+     "id": "0c2891e9-0683-445d-9c65-94cb3257ecc2",
+     "first_name": "Priya",
+     "last_name": "Nair"
+    }
+   },
+   {
+    "id": "02149a29-0cea-4eb1-85c8-26687787a1d5",
+    "status": "overdue",
+    "due_date": "2026-10-01",
+    "amount_remaining": "100.00",
+    "source": "schedule",
+    "unit": {
+     "id": "83d93bcd-ee50-434d-a663-3dfcf3748a63",
+     "unit_number": "201"
+    },
+    "member": {
+     "id": "b8ff13f6-0cd9-43d7-9c7c-adfb1b7a0640",
+     "first_name": "Sofia",
+     "last_name": "Marchetti"
+    }
+   },
+   {
+    "id": "f2cb6a6a-c900-4e71-a0d9-1d860adc7f98",
+    "status": "overdue",
+    "due_date": "2026-10-01",
+    "amount_remaining": "250.00",
+    "source": "schedule",
+    "unit": {
+     "id": "2e7a44f1-0c6e-461a-8222-ee3190b8e632",
+     "unit_number": "202"
+    },
+    "member": {
+     "id": "b8ff13f6-0cd9-43d7-9c7c-adfb1b7a0640",
+     "first_name": "Sofia",
+     "last_name": "Marchetti"
+    }
+   },
+   {
+    "id": "6249d45b-534c-4312-98fa-b5b8d1ebe127",
+    "status": "overdue",
+    "due_date": "2026-11-01",
+    "amount_remaining": "250.00",
+    "source": "schedule",
+    "unit": {
+     "id": "a61289fb-56d5-4e94-ad5a-00ab5efc90b6",
+     "unit_number": "102"
+    },
+    "member": {
+     "id": "67fd6f92-3b01-4b14-93ee-caac0aeb059c",
+     "first_name": "Marcus",
+     "last_name": "Reyes"
+    }
+   },
+   {
+    "id": "b2fa9eb1-fbf1-448f-a65b-23e4d135a1d3",
+    "status": "overdue",
+    "due_date": "2026-11-01",
+    "amount_remaining": "150.00",
+    "source": "schedule",
+    "unit": {
+     "id": "83d93bcd-ee50-434d-a663-3dfcf3748a63",
+     "unit_number": "201"
+    },
+    "member": {
+     "id": "0c2891e9-0683-445d-9c65-94cb3257ecc2",
+     "first_name": "Priya",
+     "last_name": "Nair"
+    }
+   },
+   {
+    "id": "7bd6c6b8-758a-4dba-8af5-d12e1cf79093",
+    "status": "overdue",
+    "due_date": "2026-11-01",
+    "amount_remaining": "100.00",
+    "source": "schedule",
+    "unit": {
+     "id": "83d93bcd-ee50-434d-a663-3dfcf3748a63",
+     "unit_number": "201"
+    },
+    "member": {
+     "id": "b8ff13f6-0cd9-43d7-9c7c-adfb1b7a0640",
+     "first_name": "Sofia",
+     "last_name": "Marchetti"
+    }
+   },
+   {
+    "id": "2bd73c39-f765-4c4b-a5a5-7041041908c4",
+    "status": "overdue",
+    "due_date": "2026-11-01",
+    "amount_remaining": "250.00",
+    "source": "schedule",
+    "unit": {
+     "id": "d5dbc668-4063-48c7-9208-acfb492e3f58",
+     "unit_number": "101"
+    },
+    "member": {
+     "id": "9721a7da-2f1f-4f77-aa81-2f25205141d4",
+     "first_name": "Ava",
+     "last_name": "Bennett"
+    }
+   },
+   {
+    "id": "bce2b550-0912-4f3b-9870-2720ad5af28b",
+    "status": "overdue",
+    "due_date": "2026-11-01",
+    "amount_remaining": "250.00",
+    "source": "schedule",
+    "unit": {
+     "id": "2e7a44f1-0c6e-461a-8222-ee3190b8e632",
+     "unit_number": "202"
+    },
+    "member": {
+     "id": "b8ff13f6-0cd9-43d7-9c7c-adfb1b7a0640",
+     "first_name": "Sofia",
+     "last_name": "Marchetti"
+    }
+   },
+   {
+    "id": "ea105dd1-c05a-4907-bf2f-8feb75836c84",
+    "status": "overdue",
+    "due_date": "2026-11-01",
+    "amount_remaining": "250.00",
+    "source": "manual",
+    "unit": {
+     "id": "4a00d925-58ac-4555-a3f6-9cc261dca5d6",
+     "unit_number": "104"
+    },
+    "member": {
+     "id": "75902e3f-4936-4343-b89c-7552e0764014",
+     "first_name": "Owen",
+     "last_name": "Owner"
+    }
+   },
+   {
+    "id": "596ecf5c-3284-486b-b7a0-49fec7aae6a8",
+    "status": "overdue",
+    "due_date": "2026-12-01",
+    "amount_remaining": "250.00",
+    "source": "schedule",
+    "unit": {
+     "id": "d5dbc668-4063-48c7-9208-acfb492e3f58",
+     "unit_number": "101"
+    },
+    "member": {
+     "id": "9721a7da-2f1f-4f77-aa81-2f25205141d4",
+     "first_name": "Ava",
+     "last_name": "Bennett"
+    }
+   },
+   {
+    "id": "156abc0c-33f3-4e23-9106-6ead369fe0d2",
+    "status": "overdue",
+    "due_date": "2026-12-01",
+    "amount_remaining": "250.00",
+    "source": "schedule",
+    "unit": {
+     "id": "a61289fb-56d5-4e94-ad5a-00ab5efc90b6",
+     "unit_number": "102"
+    },
+    "member": {
+     "id": "67fd6f92-3b01-4b14-93ee-caac0aeb059c",
+     "first_name": "Marcus",
+     "last_name": "Reyes"
+    }
+   },
+   {
+    "id": "08ce5eec-7127-4dcc-923b-7c45c92bd7f3",
+    "status": "overdue",
+    "due_date": "2026-12-01",
+    "amount_remaining": "150.00",
+    "source": "schedule",
+    "unit": {
+     "id": "83d93bcd-ee50-434d-a663-3dfcf3748a63",
+     "unit_number": "201"
+    },
+    "member": {
+     "id": "0c2891e9-0683-445d-9c65-94cb3257ecc2",
+     "first_name": "Priya",
+     "last_name": "Nair"
+    }
+   },
+   {
+    "id": "e2317ed6-c841-45e4-9a23-cceca078552e",
+    "status": "overdue",
+    "due_date": "2026-12-01",
+    "amount_remaining": "100.00",
+    "source": "schedule",
+    "unit": {
+     "id": "83d93bcd-ee50-434d-a663-3dfcf3748a63",
+     "unit_number": "201"
+    },
+    "member": {
+     "id": "b8ff13f6-0cd9-43d7-9c7c-adfb1b7a0640",
+     "first_name": "Sofia",
+     "last_name": "Marchetti"
+    }
+   },
+   {
+    "id": "4d902c8c-3952-440c-a122-b028be541034",
+    "status": "overdue",
+    "due_date": "2026-12-01",
+    "amount_remaining": "260.00",
+    "source": "schedule",
+    "unit": {
+     "id": "2e7a44f1-0c6e-461a-8222-ee3190b8e632",
+     "unit_number": "202"
+    },
+    "member": {
+     "id": "b8ff13f6-0cd9-43d7-9c7c-adfb1b7a0640",
+     "first_name": "Sofia",
+     "last_name": "Marchetti"
+    }
+   },
+   {
+    "id": "04cca3e0-8bec-4bdf-88ff-a217c59b875d",
+    "status": "overdue",
+    "due_date": "2026-12-01",
+    "amount_remaining": "250.00",
+    "source": "manual",
+    "unit": {
+     "id": "0d8e291e-dbd0-453e-b951-abf91d63ae77",
+     "unit_number": "203"
+    },
+    "member": {
+     "id": "a8db15a5-d9d9-42ab-8f4b-da676f5e345d",
+     "first_name": "Terry",
+     "last_name": "Team"
+    }
+   },
+   {
+    "id": "3dc46fda-67f3-44cf-80be-6a85d80c6d9a",
+    "status": "overdue",
+    "due_date": "2026-12-01",
+    "amount_remaining": "250.00",
+    "source": "manual",
+    "unit": {
+     "id": "4a00d925-58ac-4555-a3f6-9cc261dca5d6",
+     "unit_number": "104"
+    },
+    "member": {
+     "id": "75902e3f-4936-4343-b89c-7552e0764014",
+     "first_name": "Owen",
+     "last_name": "Owner"
+    }
+   }
+  ],
+  "f_openRequests": [
+   {
+    "id": "bca93663-8ce9-4082-94c2-14d7710fa87f",
+    "title": "Pet policy question",
+    "status": "open",
+    "type": "question"
+   },
+   {
+    "id": "7b33e9bb-60a1-4f0d-9912-84859c5abc46",
+    "title": "Gate fob stopped working",
+    "status": "open",
+    "type": "maintenance"
+   },
+   {
+    "id": "2135ff89-124e-44d0-8149-729d6088d323",
+    "title": "Hallway light out on level 3",
+    "status": "open",
+    "type": "maintenance"
+   },
+   {
+    "id": "ac230399-227d-4d91-94ef-29f164acfc21",
+    "title": "Leaking kitchen faucet",
+    "status": "in_progress",
+    "type": "maintenance"
+   },
+   {
+    "id": "1ff57e83-b3b8-49a0-beaf-529b724feefa",
+    "title": "Garage door sensor is flaky",
+    "status": "in_progress",
+    "type": "maintenance"
+   },
+   {
+    "id": "47259d8d-e754-448a-878b-e01ed3dc54b2",
+    "title": "Trash bins left out past pickup",
+    "status": "open",
+    "type": "violation"
+   },
+   {
+    "id": "4861baee-0ce2-4fe7-816d-2da883df8006",
+    "title": "Unapproved item on balcony railing",
+    "status": "waiting",
+    "type": "violation"
+   }
+  ],
+  "f_lead": []
+ },
+ "personas": {
+  "owner": {
+   "userId": "c7d2e72a-6774-47fa-9469-3a8f4feb7eca",
+   "read": {
+    "f_charges": [
+     {
+      "id": "15a48a3a-de4e-46f5-b117-7d35e0240600",
+      "title": "Monthly dues — January 2027",
+      "status": "active",
+      "amount_remaining": "250.00",
+      "due_date": "2027-01-01",
+      "source": "manual"
+     },
+     {
+      "id": "ea105dd1-c05a-4907-bf2f-8feb75836c84",
+      "title": "Monthly dues — November 2026",
+      "status": "overdue",
+      "amount_remaining": "250.00",
+      "due_date": "2026-11-01",
+      "source": "manual"
+     },
+     {
+      "id": "6933fc4a-d045-481f-934a-6752d0aeb1d6",
+      "title": "Monthly dues — January 2026",
+      "status": "paid",
+      "amount_remaining": "0.00",
+      "due_date": "2026-01-01",
+      "source": "manual"
+     },
+     {
+      "id": "923f3386-ba8f-461e-bc5c-211cd4e7b908",
+      "title": "Monthly dues — February 2026",
+      "status": "paid",
+      "amount_remaining": "0.00",
+      "due_date": "2026-02-01",
+      "source": "manual"
+     },
+     {
+      "id": "1ca0f979-729e-444d-a74a-74a285d9a77e",
+      "title": "Monthly dues — March 2026",
+      "status": "paid",
+      "amount_remaining": "0.00",
+      "due_date": "2026-03-01",
+      "source": "manual"
+     },
+     {
+      "id": "f3665996-6242-4dae-8ccb-43870ab25ba2",
+      "title": "Monthly dues — May 2026",
+      "status": "paid",
+      "amount_remaining": "0.00",
+      "due_date": "2026-05-01",
+      "source": "manual"
+     },
+     {
+      "id": "f9ed9b62-bf20-4acb-9587-aa3093d86fa9",
+      "title": "Monthly dues — June 2026",
+      "status": "paid",
+      "amount_remaining": "0.00",
+      "due_date": "2026-06-01",
+      "source": "manual"
+     },
+     {
+      "id": "48ccd8ef-d50c-4ed4-bbf5-7a4a5541f116",
+      "title": "Monthly dues — July 2026",
+      "status": "paid",
+      "amount_remaining": "0.00",
+      "due_date": "2026-07-01",
+      "source": "manual"
+     },
+     {
+      "id": "05874a64-1f4d-4d09-be95-022828065835",
+      "title": "Monthly dues — August 2026",
+      "status": "paid",
+      "amount_remaining": "0.00",
+      "due_date": "2026-08-01",
+      "source": "manual"
+     },
+     {
+      "id": "bb88c502-4e0b-4c29-b52c-ff316930375d",
+      "title": "Monthly dues — September 2026",
+      "status": "paid",
+      "amount_remaining": "0.00",
+      "due_date": "2026-09-01",
+      "source": "manual"
+     },
+     {
+      "id": "3dc46fda-67f3-44cf-80be-6a85d80c6d9a",
+      "title": "Monthly dues — December 2026",
+      "status": "overdue",
+      "amount_remaining": "250.00",
+      "due_date": "2026-12-01",
+      "source": "manual"
+     },
+     {
+      "id": "5b72fdf9-70d8-44c6-ad7f-fcf4a1120fe0",
+      "title": "Monthly dues — April 2026",
+      "status": "paid",
+      "amount_remaining": "0.00",
+      "due_date": "2026-04-01",
+      "source": "manual"
+     },
+     {
+      "id": "f8e1bd18-c2e2-4090-8dce-5c7ab0048b5d",
+      "title": "Monthly dues — October 2026",
+      "status": "paid",
+      "amount_remaining": "0.00",
+      "due_date": "2026-10-01",
+      "source": "manual"
+     }
+    ],
+    "f_allocations": [
+     {
+      "member": "75902e3f-4936-4343-b89c-7552e0764014",
+      "payment_request": "1ca0f979-729e-444d-a74a-74a285d9a77e",
+      "amount": "250.00",
+      "refund_ref": null
+     },
+     {
+      "member": "75902e3f-4936-4343-b89c-7552e0764014",
+      "payment_request": "6933fc4a-d045-481f-934a-6752d0aeb1d6",
+      "amount": "250.00",
+      "refund_ref": null
+     },
+     {
+      "member": "75902e3f-4936-4343-b89c-7552e0764014",
+      "payment_request": "05874a64-1f4d-4d09-be95-022828065835",
+      "amount": "250.00",
+      "refund_ref": null
+     },
+     {
+      "member": "75902e3f-4936-4343-b89c-7552e0764014",
+      "payment_request": "f9ed9b62-bf20-4acb-9587-aa3093d86fa9",
+      "amount": "250.00",
+      "refund_ref": null
+     },
+     {
+      "member": "75902e3f-4936-4343-b89c-7552e0764014",
+      "payment_request": "bb88c502-4e0b-4c29-b52c-ff316930375d",
+      "amount": "250.00",
+      "refund_ref": null
+     },
+     {
+      "member": "75902e3f-4936-4343-b89c-7552e0764014",
+      "payment_request": "f3665996-6242-4dae-8ccb-43870ab25ba2",
+      "amount": "250.00",
+      "refund_ref": null
+     },
+     {
+      "member": "75902e3f-4936-4343-b89c-7552e0764014",
+      "payment_request": "f8e1bd18-c2e2-4090-8dce-5c7ab0048b5d",
+      "amount": "250.00",
+      "refund_ref": null
+     },
+     {
+      "member": "75902e3f-4936-4343-b89c-7552e0764014",
+      "payment_request": "48ccd8ef-d50c-4ed4-bbf5-7a4a5541f116",
+      "amount": "250.00",
+      "refund_ref": null
+     },
+     {
+      "member": "75902e3f-4936-4343-b89c-7552e0764014",
+      "payment_request": "5b72fdf9-70d8-44c6-ad7f-fcf4a1120fe0",
+      "amount": "250.00",
+      "refund_ref": null
+     },
+     {
+      "member": "75902e3f-4936-4343-b89c-7552e0764014",
+      "payment_request": "923f3386-ba8f-461e-bc5c-211cd4e7b908",
+      "amount": "250.00",
+      "refund_ref": null
+     }
+    ],
+    "f_requests": [
+     {
+      "id": "bca93663-8ce9-4082-94c2-14d7710fa87f",
+      "title": "Pet policy question",
+      "status": "open",
+      "submitted_by": "c7d2e72a-6774-47fa-9469-3a8f4feb7eca"
+     },
+     {
+      "id": "2135ff89-124e-44d0-8149-729d6088d323",
+      "title": "Hallway light out on level 3",
+      "status": "open",
+      "submitted_by": "c7d2e72a-6774-47fa-9469-3a8f4feb7eca"
+     }
+    ],
+    "delivered": []
+   }
+  },
+  "board": {
+   "userId": "ae757b1a-1dea-440f-a69e-15e6f5d4fa1d",
+   "read": {
+    "f_charges": [
+     {
+      "id": "6c454c04-26d3-471e-a6a3-47a805263ca4",
+      "title": "Monthly dues — December 2026",
+      "status": "overdue",
+      "amount_remaining": "250.00",
+      "due_date": "2026-12-01",
+      "source": "manual"
+     },
+     {
+      "id": "e0d135ae-aafe-4ac7-8220-93a9812a328f",
+      "title": "Monthly dues — January 2026",
+      "status": "paid",
+      "amount_remaining": "0.00",
+      "due_date": "2026-01-01",
+      "source": "manual"
+     },
+     {
+      "id": "dcb3915e-5bc5-462e-b432-e0485b8d13eb",
+      "title": "Monthly dues — February 2026",
+      "status": "paid",
+      "amount_remaining": "0.00",
+      "due_date": "2026-02-01",
+      "source": "manual"
+     },
+     {
+      "id": "e5e9dca4-e598-42f3-b97b-a9eb30cfa1f5",
+      "title": "Monthly dues — March 2026",
+      "status": "paid",
+      "amount_remaining": "0.00",
+      "due_date": "2026-03-01",
+      "source": "manual"
+     },
+     {
+      "id": "da7cf11a-f178-4e46-97f7-4e8d636d08ea",
+      "title": "Monthly dues — April 2026",
+      "status": "paid",
+      "amount_remaining": "0.00",
+      "due_date": "2026-04-01",
+      "source": "manual"
+     },
+     {
+      "id": "e6ea7e0e-7524-4702-91b9-0de28684f8ef",
+      "title": "Monthly dues — May 2026",
+      "status": "paid",
+      "amount_remaining": "0.00",
+      "due_date": "2026-05-01",
+      "source": "manual"
+     },
+     {
+      "id": "b20ae838-9899-4cf4-8477-3f43bbd7f063",
+      "title": "Monthly dues — June 2026",
+      "status": "paid",
+      "amount_remaining": "0.00",
+      "due_date": "2026-06-01",
+      "source": "manual"
+     },
+     {
+      "id": "69924119-07ad-4451-8c1a-0d0c21521607",
+      "title": "Monthly dues — July 2026",
+      "status": "paid",
+      "amount_remaining": "0.00",
+      "due_date": "2026-07-01",
+      "source": "manual"
+     },
+     {
+      "id": "a680a56c-315b-43cd-ae35-fb3fb27bb5c9",
+      "title": "Monthly dues — August 2026",
+      "status": "paid",
+      "amount_remaining": "0.00",
+      "due_date": "2026-08-01",
+      "source": "manual"
+     },
+     {
+      "id": "d78baaa1-c3ac-4e06-bf9b-0e95eed7ba2d",
+      "title": "Monthly dues — September 2026",
+      "status": "paid",
+      "amount_remaining": "0.00",
+      "due_date": "2026-09-01",
+      "source": "manual"
+     },
+     {
+      "id": "248df607-0c10-448d-b243-68a0ad0f77fd",
+      "title": "Monthly dues — October 2026",
+      "status": "paid",
+      "amount_remaining": "0.00",
+      "due_date": "2026-10-01",
+      "source": "manual"
+     },
+     {
+      "id": "9835404d-b8e1-49b4-b811-442987216b62",
+      "title": "Monthly dues — November 2026",
+      "status": "paid",
+      "amount_remaining": "0.00",
+      "due_date": "2026-11-01",
+      "source": "manual"
+     },
+     {
+      "id": "e07ae256-7fd6-420a-bd95-3c19b849b6ad",
+      "title": "Monthly dues — January 2027",
+      "status": "active",
+      "amount_remaining": "250.00",
+      "due_date": "2027-01-01",
+      "source": "manual"
+     }
+    ],
+    "f_allocations": [
+     {
+      "member": "53e98be3-cfe9-451e-b864-85c5c9765349",
+      "payment_request": "248df607-0c10-448d-b243-68a0ad0f77fd",
+      "amount": "250.00",
+      "refund_ref": null
+     },
+     {
+      "member": "53e98be3-cfe9-451e-b864-85c5c9765349",
+      "payment_request": "d78baaa1-c3ac-4e06-bf9b-0e95eed7ba2d",
+      "amount": "250.00",
+      "refund_ref": null
+     },
+     {
+      "member": "53e98be3-cfe9-451e-b864-85c5c9765349",
+      "payment_request": "b20ae838-9899-4cf4-8477-3f43bbd7f063",
+      "amount": "250.00",
+      "refund_ref": null
+     },
+     {
+      "member": "53e98be3-cfe9-451e-b864-85c5c9765349",
+      "payment_request": "dcb3915e-5bc5-462e-b432-e0485b8d13eb",
+      "amount": "250.00",
+      "refund_ref": null
+     },
+     {
+      "member": "53e98be3-cfe9-451e-b864-85c5c9765349",
+      "payment_request": "e5e9dca4-e598-42f3-b97b-a9eb30cfa1f5",
+      "amount": "250.00",
+      "refund_ref": null
+     },
+     {
+      "member": "53e98be3-cfe9-451e-b864-85c5c9765349",
+      "payment_request": "a680a56c-315b-43cd-ae35-fb3fb27bb5c9",
+      "amount": "250.00",
+      "refund_ref": null
+     },
+     {
+      "member": "53e98be3-cfe9-451e-b864-85c5c9765349",
+      "payment_request": "9835404d-b8e1-49b4-b811-442987216b62",
+      "amount": "250.00",
+      "refund_ref": null
+     },
+     {
+      "member": "53e98be3-cfe9-451e-b864-85c5c9765349",
+      "payment_request": "e0d135ae-aafe-4ac7-8220-93a9812a328f",
+      "amount": "250.00",
+      "refund_ref": null
+     },
+     {
+      "member": "53e98be3-cfe9-451e-b864-85c5c9765349",
+      "payment_request": "e6ea7e0e-7524-4702-91b9-0de28684f8ef",
+      "amount": "250.00",
+      "refund_ref": null
+     },
+     {
+      "member": "53e98be3-cfe9-451e-b864-85c5c9765349",
+      "payment_request": "69924119-07ad-4451-8c1a-0d0c21521607",
+      "amount": "250.00",
+      "refund_ref": null
+     },
+     {
+      "member": "53e98be3-cfe9-451e-b864-85c5c9765349",
+      "payment_request": "da7cf11a-f178-4e46-97f7-4e8d636d08ea",
+      "amount": "250.00",
+      "refund_ref": null
+     }
+    ],
+    "f_requests": [],
+    "delivered": []
+   }
+  },
+  "manager": {
+   "userId": "9914cb85-762e-4af1-808e-2677c8d4777a",
+   "read": {
+    "f_charges": [],
+    "f_allocations": [],
+    "f_requests": [],
+    "delivered": []
+   }
+  }
+ }
+}

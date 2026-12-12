@@ -14,6 +14,8 @@
 
 import { createItem, readItems, updateItem } from "@directus/sdk";
 
+/** "profile" since P7 slimmed the block: older "org" rows (with the recent-content lists) are never served. */
+const CONTEXT_TYPE = "profile";
 const L1_TTL_MS = 5 * 60 * 1000;
 const L2_TTL_MS = 30 * 60 * 1000;
 const SNAPSHOT_COLLECTION = "ai_context_snapshots" as const;
@@ -45,7 +47,7 @@ async function readSnapshot(orgId: string): Promise<Snapshot | null> {
     const directus = getTypedDirectus();
     const rows = await directus.request(
       readItems(SNAPSHOT_COLLECTION, {
-        filter: { organization: { _eq: orgId }, context_type: { _eq: "org" } },
+        filter: { organization: { _eq: orgId }, context_type: { _eq: CONTEXT_TYPE } },
         fields: ["id", "content", "expires_at"],
         limit: 1,
       })
@@ -69,7 +71,7 @@ async function writeSnapshot(orgId: string, content: string, expiresAt: number):
     const existing = await readSnapshot(orgId);
     const payload = {
       organization: orgId,
-      context_type: "org",
+      context_type: CONTEXT_TYPE,
       content,
       token_estimate: estimateTokens(content),
       expires_at: new Date(expiresAt).toISOString(),

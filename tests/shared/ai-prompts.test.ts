@@ -127,7 +127,10 @@ describe("every prompt resolves with AI off", () => {
     const byId = Object.fromEntries(promptsFor(role, caps, FACTS).map((p) => [p.id, p]));
     expect(resolvePrompt(byId.next_meeting!, "assistant")).toEqual({ ask: "When is the December board meeting?" });
     expect(resolvePrompt(byId.next_meeting!, "ask")).toEqual({ search: "When is the December board meeting?" });
-    expect(resolvePrompt(byId.past_due!, "assistant")).toEqual({ to: "/admin/payments?tab=charges" });
+    // P7: the assistant's router answers past due from the records, free.
+    expect(resolvePrompt(byId.past_due!, "assistant")).toEqual({ ask: "Who is past due? (3 units)" });
+    expect(resolvePrompt(byId.past_due!, null)).toEqual({ search: "Who is past due? (3 units)" });
+    expect(resolvePrompt(byId.reserve_fund!, "assistant")).toEqual({ to: "/admin/payments?tab=reports" });
   });
 });
 

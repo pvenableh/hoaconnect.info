@@ -21,21 +21,17 @@
 const props = withDefaults(defineProps<{ slug: string; examples?: boolean }>(), { examples: true });
 
 import type { AiPrompt } from "#core/shared/ai/prompts";
-
-interface Citation {
-  kind: "ledger";
-  id: string;
-  label: string;
-  title: string;
-  occurredAt: string;
-}
+import type { AiRoute, RecordsCitation } from "#core/shared/ai/route";
 
 interface AskResponse {
   answer: string;
   grounded: boolean;
-  citations: Citation[];
+  citations: RecordsCitation[];
   credits: number;
-  balanceCredits: number;
+  balanceCredits?: number;
+  /** "records" / "cache": answered from the records with no model call (P7). */
+  source?: "records" | "cache" | "model";
+  route?: AiRoute;
 }
 
 const { can, ready } = useAiAccess();
@@ -74,7 +70,10 @@ const pickPrompt = (p: AiPrompt) => void runPrompt(p, { model: "ask", ask: (text
 
 const canAsk = computed(() => question.value.trim().length > 2 && !asking.value);
 
-const ask = async (text?: string) => {
+// A records answer (plan §2.14) is labelled as one; the model is one tap away.
+const fromRecords = computed(() => answer.value?.grounded === true && answer.value.credits === 0 && answer.value.source !== "model");
+
+const ask = async (text?: string, opts: { route?: "reason" } = {}) => {
   const q = (text ?? question.value).trim();
   if (!q || asking.value) return;
   question.value = q;
@@ -84,7 +83,7 @@ const ask = async (text?: string) => {
   try {
     answer.value = await $fetch<AskResponse>("/api/ai/ask", {
       method: "POST",
-      body: { slug: props.slug, question: q },
+      body: { slug: props.slug, question: q, ...(opts.route ? { route: opts.route } : {}) },
     });
   } catch (e: any) {
     const status = e?.statusCode ?? e?.response?.status;
@@ -166,19 +165,23 @@ const reset = () => {
     </div>
 
     <div v-else-if="answer" class="border-t t-border px-4 sm:px-5 py-4 space-y-3">
+      <p v-if="fromRecords" class="text-xs t-text-muted inline-flex items-center gap-1" data-records-answer>
+        <Icon name="i-lucide-database" class="w-3 h-3 shrink-0" />
+        From your records · no credits used
+      </p>
       <p class="text-sm t-text whitespace-pre-line">{{ answer.answer }}</p>
 
       <div v-if="answer.citations.length" class="space-y-1.5">
-        <p class="text-[11px] uppercase tracking-ultra-wide t-text-muted">From the ledger</p>
+        <p class="text-[11px] uppercase tracking-ultra-wide t-text-muted">Sources</p>
         <ul class="space-y-1">
-          <li v-for="c in answer.citations" :key="c.id">
+          <li v-for="(c, ci) in answer.citations" :key="ci">
             <NuxtLink
-              :to="`/${props.slug}/ledger#entry-${c.id}`"
+              :to="`/${props.slug}${c.to}`"
               class="text-xs t-text-secondary hover:t-text inline-flex items-center gap-1.5"
             >
               <Icon name="i-lucide-link" class="w-3 h-3 shrink-0" />
               <span class="font-medium">{{ c.title }}</span>
-              <span class="t-text-muted">{{ c.label }}</span>
+              <span v-if="c.label !== c.title" class="t-text-muted">{{ c.label }}</span>
             </NuxtLink>
           </li>
         </ul>
@@ -190,10 +193,16 @@ const reset = () => {
         Nothing in the community's records matched this question.
       </p>
 
-      <!-- allow-raw-button: a text link under the answer -->
-      <button type="button" class="text-xs underline t-text-muted" @click="reset">
-        Ask something else
-      </button>
+      <div class="flex flex-wrap gap-x-4 gap-y-1">
+        <!-- allow-raw-button: a text link under a records answer -->
+        <button v-if="fromRecords" type="button" class="text-xs underline t-text-muted" @click="ask(question, { route: 'reason' })">
+          Ask the assistant anyway
+        </button>
+        <!-- allow-raw-button: a text link under the answer -->
+        <button type="button" class="text-xs underline t-text-muted" @click="reset">
+          Ask something else
+        </button>
+      </div>
     </div>
   </div>
 </template>
