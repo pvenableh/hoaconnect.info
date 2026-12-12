@@ -2,19 +2,19 @@
 // Attach files to a support message. Each file uploads on its own as soon as
 // it's chosen (POST /api/support/attachments: a Vercel function body tops out at
 // 4.5 MB), and the parent sends the ids with the message. A photo over the 4 MB
-// cap is redrawn smaller here first, so a phone picture still fits.
+// cap is redrawn smaller here first (fitPhoto), so a phone picture still fits.
 import { toast } from "vue-sonner";
 import {
   ATTACHMENT_ACCEPT,
   ATTACHMENT_MAX_BYTES,
   ATTACHMENTS_PER_MESSAGE,
-  SHRINK_STEPS,
-  SHRINKABLE_TYPES,
+  INLINE_ATTACHMENT_TYPES,
   attachmentProblem,
   attachmentType,
   formatBytes,
   type SupportAttachment,
 } from "#core/shared/support/attachments";
+import { PREPARING_PHOTO, fitPhoto, needsFit } from "#core/app/utils/photo-upload";
 
 const props = defineProps<{ disabled?: boolean }>();
 const files = defineModel<SupportAttachment[]>({ default: () => [] });
@@ -22,40 +22,25 @@ const uploading = defineModel<boolean>("uploading", { default: false });
 
 const input = ref<HTMLInputElement | null>(null);
 const pending = ref<string[]>([]);
+/** Photos being redrawn to fit (fitPhoto). */
+const preparing = ref(0);
 const room = computed(() => ATTACHMENTS_PER_MESSAGE - files.value.length - pending.value.length);
-
-/** Redraw a photo smaller, as JPEG on white, until it fits; null if it never does. */
-async function shrink(file: File): Promise<File | null> {
-  const bitmap = await createImageBitmap(file).catch(() => null);
-  if (!bitmap) return null;
-  try {
-    for (const step of SHRINK_STEPS) {
-      const scale = Math.min(1, step.maxEdge / Math.max(bitmap.width, bitmap.height));
-      const canvas = document.createElement("canvas");
-      canvas.width = Math.max(1, Math.round(bitmap.width * scale));
-      canvas.height = Math.max(1, Math.round(bitmap.height * scale));
-      const ctx = canvas.getContext("2d");
-      if (!ctx) return null;
-      ctx.fillStyle = "white";
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-      ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-      const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", step.quality));
-      if (blob && blob.size <= ATTACHMENT_MAX_BYTES) {
-        return new File([blob], `${file.name.replace(/\.[^.]+$/, "")}.jpg`, { type: "image/jpeg" });
-      }
-    }
-    return null;
-  } finally {
-    bitmap.close();
-  }
-}
 
 async function prepare(file: File): Promise<File | null> {
   const type = attachmentType(file.name)?.type;
-  if (type && file.size > ATTACHMENT_MAX_BYTES && SHRINKABLE_TYPES.has(type)) {
-    const smaller = await shrink(file);
-    if (!smaller) toast.error(`${file.name} is over 4 MB and couldn't be made smaller. Send a smaller copy.`);
-    return smaller;
+  const fitOpts = { maxBytes: ATTACHMENT_MAX_BYTES, types: [...INLINE_ATTACHMENT_TYPES] };
+  if (type && needsFit({ name: file.name, type, size: file.size }, fitOpts)) {
+    preparing.value++;
+    try {
+      const fit = await fitPhoto(file, fitOpts);
+      if (fit.status === "resized") return fit.file;
+      if (file.size > ATTACHMENT_MAX_BYTES) {
+        toast.error(`${file.name} is over 4 MB and couldn't be made smaller. Send a smaller copy.`);
+        return null;
+      }
+    } finally {
+      preparing.value--;
+    }
   }
   const problem = attachmentProblem(file);
   if (problem) {
@@ -108,6 +93,7 @@ function remove(id: string) {
         <Icon name="lucide:loader-circle" class="size-3.5 animate-spin" />
         <span class="max-w-[12rem] truncate">{{ name }}</span>
       </li>
+      <li v-if="preparing" class="type-micro t-text-muted self-center" role="status">{{ PREPARING_PHOTO }}</li>
     </ul>
     <input ref="input" type="file" multiple :accept="ATTACHMENT_ACCEPT" class="sr-only" tabindex="-1" @change="add(($event.target as HTMLInputElement).files)" />
     <AppButton type="button" variant="ghost" size="sm" :disabled="props.disabled || room <= 0" @click="input?.click()">
