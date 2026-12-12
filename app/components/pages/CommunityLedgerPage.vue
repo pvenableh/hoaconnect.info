@@ -20,6 +20,7 @@ import {
   type LedgerCategory,
 } from "#core/shared/ledger/events";
 import { formatDateTime, groupByMonth, payloadRows } from "#core/shared/ledger/format";
+import { personTimeZone } from "#core/shared/user-locale";
 import type { StoredLedgerEntry } from "#core/shared/ledger/entry";
 
 const props = withDefaults(
@@ -77,10 +78,16 @@ const categoryFilter = computed({
 
 /**
  * The viewer's own zone, so an evening entry is filed under the month it reads
- * as. Resolved once on the client; SSR falls back to UTC rather than guessing.
+ * as: the zone they chose on the account page (app_prefs.timeZone) when they
+ * chose one, else this device's. Resolved on the client; SSR falls back to UTC
+ * rather than guessing.
  */
+const { user } = useDirectusAuth();
+const account = useAccountAppPrefs();
 const timeZone = computed(() =>
-  import.meta.client ? Intl.DateTimeFormat().resolvedOptions().timeZone : "UTC"
+  import.meta.client
+    ? personTimeZone(account.prefs.value?.timeZone, Intl.DateTimeFormat().resolvedOptions().timeZone)
+    : "UTC"
 );
 
 const load = async (append = false) => {
@@ -115,7 +122,10 @@ const load = async (append = false) => {
   }
 };
 
-onMounted(() => load());
+onMounted(() => {
+  account.load((user.value as { id?: string } | null)?.id ?? null);
+  load();
+});
 watch(category, () => load());
 
 /** Only the categories this community actually has entries in — no empty chips. */

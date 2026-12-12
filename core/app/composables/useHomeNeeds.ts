@@ -31,6 +31,7 @@ import type { OwedForm } from "#core/shared/home/forms";
 import type { NeedItem } from "#core/shared/home/needs";
 import { buildUpNext, type UpNextInput } from "#core/shared/home/up-next";
 import { orgTimeZone } from "#core/shared/org-timezone";
+import { personTimeZone } from "#core/shared/user-locale";
 import { entitlementFields, resolveEntitlement } from "#core/shared/utils/entitlement";
 import type { RoleContext } from "#core/shared/roles/role-context";
 import type { NeedSource } from "./useNeeds";
@@ -85,6 +86,8 @@ export function useHomeNeeds(who: MaybeRefOrGetter<HomeNeedsWho>) {
   const { acknowledge } = useAcknowledge(() => w.value.orgId);
   // The admin's Decide and Do: created at setup (it holds shared state), loaded only for an admin.
   const stackApi = useStackItems(() => w.value.orgId);
+  // The person's own time zone (app_prefs.timeZone), shared and read once per person.
+  const account = useAccountAppPrefs();
 
   const now = () => new Date();
   const q = () => ({ orgId: w.value.orgId });
@@ -169,6 +172,12 @@ export function useHomeNeeds(who: MaybeRefOrGetter<HomeNeedsWho>) {
       }
       case "up-next": {
         const tenantUnbilled = !roles.value.includes("owner") && w.value.billed !== true;
+        // Dates read on the person's own clock when they chose a zone (account page),
+        // else on the community's, as before. The account read is shared and runs
+        // beside the others; the community's zone is skipped when the account has
+        // already answered with a zone of the person's own.
+        account.load(w.value.userId);
+        const ownKnown = account.settled.value && !!account.prefs.value?.timeZone;
         const [charges, meetings, polls, tz] = await Promise.all([
           isEnabled("payments") && w.value.memberId && !tenantUnbilled
             ? $fetch<{ charges: NonNullable<UpNextInput["charges"]> }>("/api/org/money/my-charges", { query: q() }).then((r) => r.charges ?? [])
@@ -189,9 +198,13 @@ export function useHomeNeeds(who: MaybeRefOrGetter<HomeNeedsWho>) {
                 ),
               )
             : Promise.resolve([]),
-          (orgItems.get(orgId, { fields: ["timezone"] }) as Promise<any>).then((o) => (o?.timezone as string | null) ?? null).catch(() => null),
+          ownKnown
+            ? Promise.resolve(null)
+            : (orgItems.get(orgId, { fields: ["timezone"] }) as Promise<any>).then((o) => (o?.timezone as string | null) ?? null).catch(() => null),
+          account.ready(),
         ]);
-        const items = buildUpNext({ charges, meetings, polls }, { asOf: now(), timeZone: orgTimeZone({ timezone: tz }), limit: 20 });
+        const timeZone = personTimeZone(account.prefs.value?.timeZone, orgTimeZone({ timezone: tz }));
+        const items = buildUpNext({ charges, meetings, polls }, { asOf: now(), timeZone, limit: 20 });
         return fromUpNext(items, residencyHat.value, now());
       }
       case "notices": {
