@@ -45,6 +45,7 @@ Recommended answers are written in. The conductor proceeds on them unless Peter 
 17. **No notice in the product; the privacy policy carries it** (Peter, 2026-12-12: no disclaimer). Nothing is shown at the AI inputs. The privacy policy and terms state that assistant questions and answers are stored and may be reviewed to operate and improve the service. That line is the part that is not optional, and it is Peter's to add before launch (have counsel read it; privacy rules differ by state and country). A community setting, "Help improve the assistant" (on by default, in Settings only), turns content capture off for that community; usage numbers are still kept.
 18. **Every turn has a subject.** A short topic assigned by the same term and synonym table as guided search, with no model call: Dues and payments, Rules and governing documents, Pets, Parking and vehicles, Rentals and leases, Maintenance and requests, Meetings and minutes, Board and elections, Projects, Vendors, Members and units, Communications, Other. The report groups, filters and counts by it, and "Other" is the list that shows which subjects to add.
 19. **Stored with less than was typed.** Email addresses and phone numbers are masked in the stored copy. Text is kept 12 months, then dropped; the numbers stay. Each time content is opened, who and when is recorded.
+20. **None of it reaches a community** (Peter, 2026-12-12). `ai_activity` and `ai_activity_views` are operator data: never written to the community ledger, the feed, notifications, a community admin page or the community data export, and no community role can read them. The view record is seen only in the operator console.
 
 ## 3. The contract
 
@@ -215,7 +216,8 @@ Run in order. Each ends with its own checks and a local commit on `main`. Checks
 - Community side: no notice at any AI input (§2.17); the opt-out switch in `Settings/AiAccess.vue`. `/admin/ai-spend` adds "answered from your records" per person and nothing else.
 - A daily sweep (beside `ai-action-expiry`) nulls `question`, `answer` and `citations` after 12 months.
 - The P2 ratchet (`audit:ai-access`) also requires `recordAiActivity` on any route that calls a model.
-- Tests: `tests/server/ai-activity.test.ts`. A community admin and Platform Support get 403; an opted-out community stores numbers and no text; masking; opening content writes a view row; a turn succeeds when the activity write fails; the sweep clears text and keeps numbers.
+- Keep both collections out of the community data export (`docs/data-export-cron.md`) and write no ledger entry for a turn or a view.
+- Tests: `tests/server/ai-activity.test.ts`. No ledger row is written for a turn or a view, and the data export omits both collections; A community admin and Platform Support get 403; an opted-out community stores numbers and no text; masking; opening content writes a view row; a turn succeeds when the activity write fails; the sweep clears text and keeps numbers.
 - Done when: the tests pass, and as App Admin `/ops/ai` shows a demo owner's Ask and a demo treasurer's chat with content, while the demo community admin's spend page shows no content.
 
 ### P9. Review and full checks (Opus)
