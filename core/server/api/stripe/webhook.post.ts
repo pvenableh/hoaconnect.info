@@ -130,6 +130,10 @@ export default defineEventHandler(async (event) => {
 				const paymentIntent = stripeEvent.data.object as Stripe.PaymentIntent;
 				await saveMethodOfIntent(directus, stripe, paymentIntent, stripeEvent.account);
 				await handlePaymentIntentSucceeded(directus, paymentIntent);
+				// `charge.succeeded` often lands before this booking wrote the row,
+				// and then finds nothing to fill: the charge's details (its id, the
+				// card, Stripe's cost) are written here as well.
+				await fillChargeOfIntent(directus, stripe, paymentIntent, stripeEvent.account);
 				break;
 			}
 
@@ -905,6 +909,18 @@ async function stripeFeeOf(stripe: Stripe, charge: Stripe.Charge, account?: stri
 	} catch (err) {
 		console.warn(`Could not read Stripe's fee for charge ${charge.id}:`, (err as Error).message);
 		return null;
+	}
+}
+
+/** The intent's charge, read with its balance transaction, written as `charge.succeeded` would. */
+async function fillChargeOfIntent(directus: ReturnType<typeof getTypedDirectus>, stripe: Stripe, pi: Stripe.PaymentIntent, account?: string | null) {
+	const chargeId = idOf(pi.latest_charge);
+	if (!chargeId || pi.metadata?.kind === 'ai_credits') return;
+	try {
+		const charge = await stripe.charges.retrieve(chargeId, { expand: ['balance_transaction'] }, account ? { stripeAccount: account } : undefined);
+		if (charge?.status === 'succeeded') await handleChargeSucceeded(directus, charge, stripe, account);
+	} catch (err) {
+		console.warn(`Could not read charge ${chargeId} of ${pi.id}:`, (err as Error).message);
 	}
 }
 

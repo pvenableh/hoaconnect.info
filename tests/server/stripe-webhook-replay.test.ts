@@ -638,6 +638,22 @@ describe("direct charges: every event with `account` set (D-1)", () => {
     expect(tx()).toMatchObject({ stripe_charge_id: "ch_3QfixtureDues", stripe_fee: 9.55, platform_fee: 0.98 });
   });
 
+  it("card: charge.succeeded before the booking — payment_intent.succeeded still writes the charge and Stripe's cost", async () => {
+    const charge = JSON.parse(direct("charge.succeeded.json", (c) => (c.application_fee_amount = 98))).data.object;
+    await send(direct("charge.succeeded.json", (c) => (c.application_fee_amount = 98)));
+    expect(txns()).toHaveLength(0);
+
+    chargesRetrieve.mockResolvedValue({
+      ...charge,
+      balance_transaction: { fee: 853, fee_details: [{ type: "stripe_fee", amount: 755 }, { type: "application_fee", amount: 98 }] },
+    });
+    await send(direct("payment_intent.succeeded.json"));
+    expect(chargesRetrieve).toHaveBeenCalledWith("ch_3QfixtureDues", { expand: ["balance_transaction"] }, { stripeAccount: ACCT });
+    expect(txns()).toHaveLength(1);
+    expect(tx()).toMatchObject({ stripe_charge_id: "ch_3QfixtureDues", stripe_fee: 7.55, platform_fee: 0.98 });
+    expect(allocSum()).toBe(25000);
+  });
+
   it("bank: processing is pending and books nothing; succeeded books it once", async () => {
     await send(direct("payment_intent.processing.bank.json"));
     expect(tx()).toMatchObject({ status: "pending", stripe_payment_intent_id: BANK_PI });
