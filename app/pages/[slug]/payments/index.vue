@@ -351,6 +351,7 @@ const formatDate = (date?: string | null) => formatCalendarDay(date, { year: "nu
                 v-bind="opensSheet(b) ? { type: 'button' } : { to: chargePath(b.lines[0]!.chargeId) }"
                 class="ios-press flex min-h-11 w-full items-start gap-3 px-4 py-3 text-left"
                 :data-bill="b.key"
+                data-record-row
                 :data-testid="opensSheet(b) ? 'payments-bill' : 'payments-charge-link'"
                 @click="opensSheet(b) && payBill(b)"
               >

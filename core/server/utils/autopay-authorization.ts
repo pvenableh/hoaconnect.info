@@ -7,6 +7,7 @@
 import { createItem, readItems, updateItem } from "@directus/sdk";
 import type { AutopayAuthorization } from "#core/types/directus";
 import { notifyUsers } from "#core/server/utils/notify";
+import { formatCalendarDay } from "#core/shared/calendar-day";
 import { AUTHORIZATION_TEXT_VERSION } from "#core/shared/billing/autopay-authorization";
 import type { AutopayScope } from "#core/shared/billing/autopay";
 
@@ -67,7 +68,8 @@ const esc = (v: string) => v.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&
 /** The owner keeps a copy of what they agreed to (1005.10(b)). Best-effort: the authorization is already stored. */
 export async function emailAuthorizationCopy(organizationId: string, userId: string, orgName: string, text: string, authorizedAt: string): Promise<void> {
   try {
-    const when = authorizedAt.slice(0, 10);
+    // Spec §6.4: "Dec 12, 2026", never the stored ISO day.
+    const when = formatCalendarDay(authorizedAt.slice(0, 10), { month: "short", day: "numeric", year: "numeric" });
     await notifyUsers({
       organizationId,
       recipientUserIds: [userId],
