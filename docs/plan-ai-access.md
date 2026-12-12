@@ -3,9 +3,9 @@
 > Drafted 2026-12-12 on `main` at `d0935b9c`. Status: **not started.**
 > Builds on `docs/plan-phase6-owner-ai.md` (Ask the HOA), `core/shared/features/feature-state.ts` (org switches and operator locks) and `core/shared/search` (Spotlight).
 > Run by a **conductor session** that hands each package to a nested session, one at a time, on local `main`, never pushing. It stops for the P1 schema apply and for any decision in §2 Peter changes.
-> Models (carried over from plan-glass-shapes, change if wanted): conductor and the P8 review on Opus 5.5, every other package on Sonnet 5.5.
+> Models (carried over from plan-glass-shapes, change if wanted): conductor and the P9 review on Opus 5.5, every other package on Sonnet 5.5.
 
-**Start with:** `You are the conductor for docs/plan-ai-access.md. Read that file, then run P1 to P8 in order, each in its own nested session, on local main, never pushing.`
+**Start with:** `You are the conductor for docs/plan-ai-access.md. Read that file, then run P1 to P9 in order, each in its own nested session, on local main, never pushing.`
 
 ---
 
@@ -40,6 +40,9 @@ Recommended answers are written in. The conductor proceeds on them unless Peter 
 12. **"Worth a look" notices stay when the Assistant is off** (Peter, 2026-12-12). `ai-notices.ts` is arithmetic over the community's rows: no model call, no credits. The notices move to their own key, `attention` (on by default, outside the `ai` parent); `ai_notices` keeps only proposed actions and the daily sweep's proposals. With AI off a notice shows its fact and its Open link, never Propose.
 13. **With AI on, the algorithm goes first and the model gets only what is left** (Peter, 2026-12-12). Every question passes through the same guided search before any model call. Three outcomes: the algorithm answers it outright (no call, no credits); the algorithm supplies the facts and the model only words them (small prompt, fast tier); or the question needs reasoning and gets the full turn. The person can always tap "Ask the assistant anyway" on an algorithm answer, so nothing is taken away.
 14. **An algorithm answer inside the assistant is labelled as one.** "From your records", with its citation and no credit charge shown. It is never dressed as model prose.
+15. **Admins get a history of AI use and content, per person** (Peter, 2026-12-12). Today only half of this exists: `ai_transactions` records who spent what on which feature, and `/admin/ai-spend` totals it per person, but content is not reviewable. Staff chat is stored (`ai_conversations`, `ai_messages`) and readable only by its author; Ask, Draft and the Director store no content at all; a debit row does not link to the turn that caused it. P8 adds one activity row per turn on every surface, with the question, the answer, its citations, the route and the cost.
+16. **People are told.** Every AI input carries one line, "Administrators of {community} can review assistant activity", and the settings page says the same. An unannounced log of what owners ask their HOA is the kind of surprise that costs trust. **Open call for Peter:** whether an owner's Ask content is shown to admins in full (recommended, with the notice) or as counts and topics only. Staff surfaces are shown in full either way: it is the association's tool and the association's credits.
+17. **Reading is itself recorded, and narrow.** Admins and the billing account owner only, never managers or board seats without the admin role. Opening another person's content writes a row naming who looked and when, visible on that same page. Content is kept 12 months by default (a setting), then the text is dropped and the usage numbers stay.
 
 ## 3. The contract
 
@@ -145,7 +148,7 @@ Rules that keep it honest:
 
 ## 4. Packages
 
-Run in order. Each ends with its own checks and a local commit on `main`. Checks are sized to the change; the full suite and typecheck run once in P8.
+Run in order. Each ends with its own checks and a local commit on `main`. Checks are sized to the change; the full suite and typecheck run once in P9.
 
 ### P1. Policy fields and the pure resolver
 - `scripts/add-ai-access-fields.ts` in the pattern of `add-org-feature-locks-field.ts`: `hoa_organizations.ai_access` and `hoa_members.ai_access`, JSON, nullable, admin-token only (no member role may read or write either). **Conductor stops here for Peter to apply it.**
@@ -200,7 +203,18 @@ Run in order. Each ends with its own checks and a local commit on `main`. Checks
 - Checks: the question set passes; a before and after token count for the same 60 questions through chat and Ask, printed by `scripts/measure-ai-tokens.ts` against the provider's token counter (no completions are bought to measure). **Target: at least half the set takes `answer` or `cached`, and total input tokens for the rest fall by a third.** If the set misses the target, report the numbers and stop rather than loosening thresholds.
 - Done when: the tests and the question set pass and the measurement is in the commit message.
 
-### P8. Review and full checks (Opus)
+### P8. Activity history for admins
+- `scripts/add-ai-activity.ts`: collection `ai_activity` (organization, user, surface, route, question, answer, citations, entity type and id, conversation, transaction, credits, input and output tokens, model, date_created) and `ai_activity_views` (organization, viewer, subject user, date_created). Admin token only; no member role reads either. `hoa_organizations.ai_retention_months` (default 12). **Conductor stops for the apply.**
+- `core/server/utils/ai-activity.ts`: `recordAiActivity()`, called once per turn from `ask`, `chat`, `draft`, `email/ai-generate`, `landing/ai-generate` and `director/plan`, including zero-credit `answer` and `cached` routes from P7. Best-effort and after the response: a failed write never fails or slows a turn. Authored as the app token, with the acting person in `user` (the app token's own stamp is not the author).
+- `GET /api/org/ai-activity` (admin or account owner): filters by person, surface, route and date; paged; one batched read. `GET /api/org/ai-activity/:id` returns the content and writes the view row. `GET /api/org/ai-activity/export` as CSV.
+- `/admin/ai-spend` becomes Usage and history: the existing totals, then a People list (questions, credits, last used, share answered from records), and a person's timeline with each turn expandable to its question, answer and citations. Chat turns group by conversation. A "Viewed by" line shows who has opened this person's content.
+- The notice in §2.16 on `AiAssistantPanel.vue`, `AskTheHoa.vue`, `DraftWithAi.vue`, both `AiWizard.vue` files, and in `Settings/AiAccess.vue`.
+- A daily sweep (beside `ai-action-expiry`) nulls `question`, `answer` and `citations` past the retention window.
+- The ratchet from P2 (`audit:ai-access`) also requires `recordAiActivity` on any route that calls a model.
+- Tests: `tests/server/ai-activity.test.ts`. A manager and a board member get 403; org A's admin never reads org B's rows; opening content writes a view row; a turn still succeeds when the activity write fails; the sweep clears text and keeps numbers.
+- Done when: the tests pass, and as demo admin the page shows a demo owner's Ask and a demo treasurer's chat with content, at 375 and 1440.
+
+### P9. Review and full checks (Opus)
 - Read the whole diff for one thing above all: a path where a setting widens access past a role ceiling, or a search group that reads without the org filter or its visibility rule.
 - Full suite, typecheck, `pnpm audit:all`, lint. Walk the demo org as admin, treasurer, manager, owner and tenant with AI on, AI off, and wallet at zero.
 - Docs: a short section in `docs/ux-standards.md` (one prompt table, two engines), `VISION.md` Pillar C status, this file's status line.
@@ -215,11 +229,12 @@ Run in order. Each ends with its own checks and a local commit on `main`. Checks
 | The algorithm answers confidently and wrongly | It only returns stored facts and quoted passages with citations, never generated text; thresholds are pinned by the question set; "Ask the assistant anyway" is always one tap. |
 | A cached answer goes stale | The cache key includes each cited source's `date_updated`; any edit to a cited source invalidates it. |
 | Fewer tokens means fewer credits sold | Accepted: cheaper answers make a wider audience (§2.10) affordable, which is where volume comes from. The spend page shows what the records answered for free. |
+| The log itself becomes the privacy problem | Admin and account owner only, every content view recorded and shown, a visible notice at each input, text dropped after the retention window. |
 | More reads per request | Both policy fields join existing reads; guided search is one batch; P5 pins the read count. |
 | An admin denies themselves | Admins are always in the audience and the override menu is not offered on an admin row. |
 
 ## 6. Conductor notes
 
 - One nested session per package, in order. Commit locally after each package's checks pass. Never push or deploy.
-- Stop only for: the P1 and P7 schema applies, a permission change on the Directus instance, or a §2 decision Peter reverses.
+- Stop only for: the P1, P7 and P8 schema applies, a permission change on the Directus instance, or a §2 decision Peter reverses.
 - The Directus MCP servers did not start in the drafting session. P1 uses a script with the admin token, as every earlier field addition has, so it does not depend on them.
