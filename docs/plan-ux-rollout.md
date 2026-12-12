@@ -1517,7 +1517,10 @@ upload; a task swiped done with Undo; the settings hub, Organization › General
   none (W12.2).
 - Fixed: phone photos over 4 MB are no longer refused. `fitPhoto` (`core/app/utils/photo-upload.ts`)
   redraws them to fit for receipts, documents, ideas, slides, decisions, the channel editor, support and
-  the profile photo (`5e936948`, `4a02adbf`, `4d15b34c`).
+  the profile photo (`5e936948`, `4a02adbf`, `4d15b34c`), then pet, vehicle, rich-text, landing,
+  branding (never below 1280 px; SVGs untouched), meeting, page-cover and space-plan images (`6909470b`;
+  the rich-text and landing code was swept into `baf1e3dc`). Every upload limit is now 4 MB, under
+  Vercel's 4.5 MB body (`d5b7cec9`), and documents over 4 MB are refused when picked (`5ed232fd`).
 - Fixed: Remind (W10.1) and the meeting reminder (W11.1) no longer go through the composer. They call
   `POST /api/org/payments/remind` (money:read; per-household sent or skipped with a reason) and
   `POST /api/org/meetings/:id/remind` (the Meetings area), which send the automatic reminders' emails,
