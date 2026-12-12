@@ -1,0 +1,170 @@
+/**
+ * EmailComposePage on a phone (docs/plan-ux-rollout.md W9.2): a new or plain
+ * email opens the NoticeComposer; a designed (block or MJML) email shows its
+ * recipients, Preview, Send and Schedule (each confirm names the count),
+ * Unschedule when scheduled, and "Edit this on a computer"; the desk keeps
+ * its composer. `mode=notice` (the desk's Quick notice) opens the notice at
+ * any width. `template` starts a new email from a template.
+ */
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { flushPromises, mount } from "@vue/test-utils";
+import { defineComponent, h, ref, resolveComponent, Suspense } from "vue";
+
+vi.mock("vue-sonner", () => ({ toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() } }));
+
+const phone = ref(true);
+let draft: Record<string, unknown> | null = null;
+const confirmMock = vi.fn(async (_o: { title: string }) => false);
+const saveDraft = vi.fn(async () => ({ success: true, email: { id: "e1", status: "draft", subject: "s" } }));
+const sendEmail = vi.fn();
+const fetchMock = vi.fn(async (url: string): Promise<any> => {
+  if (url === "/api/org/communications/recipients") return { members, ccBccThreshold: 5 };
+  if (url === "/api/org/communications/templates") return { templates: [{ id: "t1", name: "Water", subject: "Water off", content: "<p>Tuesday</p>", content_mode: "visual", email_type: "notice" }] };
+  return {};
+});
+const members = [
+  { id: "m1", first_name: "Owen", email: "o@x.test", units: [{ member_type: "owner", is_primary_unit: true }] },
+  { id: "m2", first_name: "Tess", email: "t@x.test", units: [{ member_type: "tenant", is_primary_unit: true }] },
+];
+
+vi.stubGlobal("$fetch", fetchMock);
+vi.stubGlobal("resolveComponent", resolveComponent);
+vi.stubGlobal("usePhoneLayout", () => phone);
+vi.stubGlobal("useConfirm", () => ({ confirm: confirmMock }));
+vi.stubGlobal("useOrgNavigation", () => ({ navigateToOrg: vi.fn(), buildOrgPath: (p: string) => `/demo${p}` }));
+vi.stubGlobal("useCommsBase", () => ({ path: (p = "") => `/admin/communications${p}`, managed: ref(false) }));
+vi.stubGlobal("useEmailSystem", () => ({
+  saveDraft, sendEmail, isSending: ref(false), isLoading: ref(false), defaultGreeting: "Hello", defaultSalutations: {},
+  getEmail: vi.fn(async () => ({ email: draft })), previewEmail: vi.fn(),
+}));
+vi.stubGlobal("useEmailTemplates", () => ({}));
+vi.stubGlobal("useOrgStorage", () => ({}));
+vi.stubGlobal("useSendProgress", () => ({ done: ref(false), progress: ref(null), resumeError: ref(null), resuming: ref(false), resume: vi.fn(), watchSend: vi.fn(), stop: vi.fn() }));
+vi.stubGlobal("useSendingEmails", () => ({ refresh: vi.fn() }));
+vi.stubGlobal("useUserSession", () => ({ user: ref({ email: "me@x.test" }) }));
+vi.stubGlobal("useSeoMeta", () => {});
+vi.stubGlobal("useSelectedOrg", async () => ({
+  currentOrg: ref({ organization: { id: "org1", name: "Elm Court" } }), selectedOrgId: ref("org1"), isLoading: ref(false),
+}));
+vi.stubGlobal("useAsyncData", async (_key: string, fn: () => Promise<unknown>) => {
+  const data = ref<unknown>(await fn());
+  return { data, status: ref("success"), refresh: vi.fn() };
+});
+
+const { default: EmailComposePage } = await import("../../app/components/pages/EmailComposePage.vue");
+
+const NoticeComposer = defineComponent({
+  props: ["orgId", "members", "email", "emailId", "audience"],
+  setup: (p) => () =>
+    h("div", {
+      "data-testid": "notice-stub",
+      "data-members": (p.members ?? []).length,
+      "data-subject": (p.email as any)?.subject ?? "",
+      "data-audience": p.audience ?? "",
+    }),
+});
+const AppButton = defineComponent({ inheritAttrs: false, setup: (_, { slots, attrs }) => () => h("button", { type: "button", ...attrs }, slots.default?.()) });
+const AppGroupedRow = defineComponent({ props: ["title", "meta"], setup: (p) => () => h("div", { class: "row" }, `${p.title} ${p.meta ?? ""}`) });
+const AppBottomSheet = defineComponent({
+  props: ["open"],
+  setup: (p, { slots }) => () => (p.open ? h("section", { class: "sheet" }, [slots.default?.(), slots.footer?.()]) : null),
+});
+const field = defineComponent({
+  inheritAttrs: false,
+  props: ["modelValue"],
+  emits: ["update:modelValue"],
+  setup: (p, { attrs, emit }) => () =>
+    h("input", { ...attrs, value: p.modelValue, onInput: (e: Event) => emit("update:modelValue", (e.target as HTMLInputElement).value) }),
+});
+
+async function mountPage(props: Record<string, unknown> = {}) {
+  const w = mount(defineComponent({ setup: () => () => h(Suspense, null, { default: () => h(EmailComposePage, props) }) }), {
+    attachTo: document.body,
+    global: {
+      stubs: {
+        Suspense: false, CommunicationsNoticeComposer: NoticeComposer, AppButton, AppGroupedRow, AppBottomSheet, DateTimeInput: field,
+        AppPageHeader: defineComponent({ props: ["title"], setup: (p) => () => h("header", { class: "page-header" }, p.title) }),
+      },
+      renderStubDefaultSlot: false,
+    },
+    shallow: false,
+  });
+  await flushPromises();
+  return w;
+}
+
+beforeEach(() => {
+  phone.value = true;
+  draft = null;
+  confirmMock.mockReset().mockResolvedValue(false);
+  saveDraft.mockClear();
+  sendEmail.mockClear();
+});
+
+describe("EmailComposePage on a phone", () => {
+  it("opens the NoticeComposer for a new email, with the members read once and the audience preset", async () => {
+    const w = await mountPage({ audience: "owners" });
+    const notice = w.find("[data-testid=notice-stub]");
+    expect(notice.exists()).toBe(true);
+    expect(notice.attributes("data-members")).toBe("2");
+    expect(notice.attributes("data-audience")).toBe("owners");
+    expect(w.find(".page-header").text()).toBe("New notice");
+    expect(fetchMock.mock.calls.filter(([u]) => u === "/api/org/communications/recipients")).toHaveLength(1);
+  });
+
+  it("opens a plain draft in the NoticeComposer", async () => {
+    draft = { id: "d1", subject: "Pool closed", content: "<p>x</p>", content_mode: "visual", status: "draft" };
+    const w = await mountPage({ emailId: "d1" });
+    expect(w.find("[data-testid=notice-stub]").attributes("data-subject")).toBe("Pool closed");
+    expect(w.find(".page-header").text()).toBe("Edit notice");
+  });
+
+  it("shows a designed email's recipients and sends only after a confirm that names the count", async () => {
+    draft = { id: "d2", subject: "Spring newsletter", content: "<mjml/>", content_mode: "mjml", status: "draft", recipient_filter: "all" };
+    const w = await mountPage({ emailId: "d2" });
+    expect(w.find("[data-testid=notice-stub]").exists()).toBe(false);
+    expect(w.find("[data-testid=designed-email-phone]").exists()).toBe(true);
+    expect(w.find("[data-testid=designed-recipients]").text()).toContain("All Members · 2 members");
+    expect(w.find("[data-testid=designed-desk-only]").text()).toContain("Edit this on a computer");
+    await w.find("[data-testid=designed-send]").trigger("click");
+    await flushPromises();
+    expect(confirmMock.mock.calls[0]![0].title).toBe("Send to 2 members?");
+    expect(sendEmail).not.toHaveBeenCalled();
+  });
+
+  it("refuses a past schedule for a designed email in its sheet", async () => {
+    draft = { id: "d2", subject: "Spring newsletter", content: "<mjml/>", content_mode: "mjml", status: "draft", recipient_filter: "all" };
+    const w = await mountPage({ emailId: "d2" });
+    await w.find("[data-testid=designed-schedule]").trigger("click");
+    await w.find("#designed-when").setValue("2020-01-01T09:00");
+    await w.find("[data-testid=designed-schedule-confirm]").trigger("click");
+    await flushPromises();
+    expect(w.find(".sheet [role=alert]").text()).toBe("Pick a time in the future");
+    expect(confirmMock).not.toHaveBeenCalled();
+    expect(saveDraft).not.toHaveBeenCalled();
+  });
+
+  it("unschedules a scheduled designed email back to drafts after a confirm", async () => {
+    draft = { id: "d3", subject: "Dues", content: "<mjml/>", content_mode: "mjml", status: "scheduled", scheduled_at: "2027-01-02T09:00:00Z", recipient_filter: "owners" };
+    confirmMock.mockResolvedValue(true);
+    const w = await mountPage({ emailId: "d3" });
+    await w.find("[data-testid=designed-unschedule]").trigger("click");
+    await flushPromises();
+    expect(confirmMock.mock.calls[0]![0].title).toBe("Unschedule this email?");
+    expect(saveDraft).toHaveBeenCalledWith(expect.objectContaining({ emailId: "d3", status: "draft" }));
+  });
+
+  it("keeps the desk composer above 768 px, and Quick notice opens the notice there", async () => {
+    phone.value = false;
+    const desk = await mountPage();
+    expect(desk.find("[data-testid=notice-stub]").exists()).toBe(false);
+    expect(desk.find("[data-testid=designed-email-phone]").exists()).toBe(false);
+    const quick = await mountPage({ mode: "notice" });
+    expect(quick.find("[data-testid=notice-stub]").exists()).toBe(true);
+  });
+
+  it("starts a new notice from ?template=", async () => {
+    const w = await mountPage({ template: "t1" });
+    expect(w.find("[data-testid=notice-stub]").attributes("data-subject")).toBe("Water off");
+  });
+});

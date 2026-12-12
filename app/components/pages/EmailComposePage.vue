@@ -26,12 +26,23 @@ import {
   isEmailClass,
   type EmailClass,
 } from "#core/shared/email/email-class";
+import { countWords, scheduleConfirm, scheduleTime, sendConfirm } from "#core/shared/email/notice";
 
 const props = defineProps<{
   emailId?: string;
   /** Recipient preset from the Audience tab deep-links. */
   audience?: "all" | "owners" | "tenants";
+  /** `notice`: the plain NoticeComposer at every width (the desk's New ▾ › Quick notice). */
+  mode?: "notice";
+  /** A template to start from (the Templates page's Use). */
+  template?: string;
 }>();
+
+// Phones (W9.2): a plain email opens the NoticeComposer; a designed (block)
+// email shows its preview, recipients and Send / Schedule, and is edited on a
+// computer (docs/plan-ux-rollout.md 2.8). Read after mount, so the server's
+// desk markup hydrates.
+const phoneLayout = usePhoneLayout();
 
 const { navigateToOrg, buildOrgPath } = useOrgNavigation();
 const emailSystem = useEmailSystem();
@@ -312,6 +323,29 @@ const applyTemplate = (tpl: HoaEmailTemplate) => {
   showTemplatePicker.value = false;
   toast.success(`Started from "${tpl.name}"`);
 };
+
+// The Templates page's "Use" arrives as ?template=<id>: start from it once,
+// only for a new email (a draft keeps its own words).
+const startedFromTemplate = ref(false);
+watch(
+  orgId,
+  async (id) => {
+    if (!id || !props.template || props.emailId || startedFromTemplate.value || import.meta.server) return;
+    try {
+      const { templates } = await $fetch<{ templates: HoaEmailTemplate[] }>("/api/org/communications/templates", {
+        query: { orgId: id },
+      });
+      const tpl = templates.find((t) => t.id === props.template);
+      if (tpl) {
+        applyTemplate(tpl);
+        startedFromTemplate.value = true;
+      }
+    } catch {
+      toast.error("That template didn't load");
+    }
+  },
+  { immediate: true },
+);
 
 const showSaveTemplate = ref(false);
 const savingTemplate = ref(false);
@@ -948,6 +982,71 @@ watch(
 const currentEmailId = ref<string | undefined>(props.emailId);
 
 // Send test email - auto-saves as draft first to get an email ID for "View in Browser" link
+// ---- Phones (W9.2) ----
+// Plain (visual) emails and the desk's Quick notice open the NoticeComposer;
+// a designed email (block builder or MJML) is shown, sent and scheduled here.
+const designed = computed(() => form.contentMode !== "visual");
+const phoneView = computed<"notice" | "designed" | null>(() => {
+  if (props.mode === "notice") return "notice";
+  if (!phoneLayout.value) return null;
+  return designed.value ? "designed" : "notice";
+});
+// What the NoticeComposer starts from: the draft, or the template's words.
+const noticeSeed = computed(() => {
+  if (existingEmail.value) return existingEmail.value;
+  if (startedFromTemplate.value) return { subject: form.subject, content: form.content, email_type: form.emailType } as any;
+  return null;
+});
+const noticeAudience = computed(() => (!props.emailId ? props.audience : undefined));
+const isScheduled = computed(() => (existingEmail.value as any)?.status === "scheduled");
+const recipientsSentence = computed(() => {
+  if (selectionMode.value === "selected") return `${recipientCount.value} chosen ${recipientCount.value === 1 ? "person" : "people"}`;
+  const label = recipientFilterOptions.find((o) => o.value === recipientFilter.value)?.label ?? "All Members";
+  return `${label} · ${countWords(recipientCount.value)}`;
+});
+const { confirm: confirmPhone } = useConfirm();
+const phoneSend = async () => {
+  if (!form.subject || !form.content) {
+    toast.error("Please fill in subject and content");
+    return;
+  }
+  if (!recipientCount.value) {
+    toast.error("Please select at least one recipient");
+    return;
+  }
+  if (!(await confirmPhone(sendConfirm(recipientCount.value, form.subject)))) return;
+  await handleSend();
+};
+const phoneScheduleOpen = ref(false);
+const phoneScheduleError = ref<string | null>(null);
+const phoneSchedule = async () => {
+  const when = scheduleTime(scheduledAt.value, Date.now());
+  if (!when.ok) {
+    phoneScheduleError.value = when.reason;
+    return;
+  }
+  phoneScheduleError.value = null;
+  if (!(await confirmPhone(scheduleConfirm(recipientCount.value, when.at)))) return;
+  recurrenceRule.value = "none";
+  await handleSchedule();
+};
+const phoneUnschedule = async () => {
+  const ok = await confirmPhone({
+    title: "Unschedule this email?",
+    body: "It goes back to your drafts and nothing is sent.",
+    confirmLabel: "Unschedule",
+  });
+  if (ok) await handleSaveDraft();
+};
+const copyPageLink = async () => {
+  try {
+    await navigator.clipboard.writeText(window.location.href);
+    toast.success("Link copied");
+  } catch {
+    toast.error("Couldn't copy the link");
+  }
+};
+
 const handleTestEmail = async () => {
   if (!orgId.value || !form.subject || !form.content) {
     toast.error("Please fill in subject and content first");
@@ -1028,9 +1127,73 @@ useSeoMeta({
 
 <template>
   <div class="min-h-screen t-bg-subtle">
-    <div class="p-6">
+    <div :class="phoneView ? 'px-4 pb-6 pt-2' : 'p-6'">
       <div class="max-w-5xl mx-auto">
+        <!-- Phones and Quick notice (W9.2): the plain NoticeComposer, or a
+             designed email's preview, recipients and Send / Schedule. -->
+        <template v-if="phoneView">
+          <AppPageHeader
+            :back-to="buildOrgPath(comms.path())"
+            back-label="Communications"
+            :title="phoneView === 'notice' ? (props.emailId ? 'Edit notice' : 'New notice') : form.subject || 'Designed email'"
+            :description="phoneView === 'notice' ? 'A plain email to your members.' : undefined"
+          />
+          <div v-if="isLoading" class="flex justify-center py-12"><span class="spinner-ios" /></div>
+          <CommunicationsNoticeComposer
+            v-else-if="phoneView === 'notice'"
+            :org-id="orgId ?? null"
+            :members="allMembers ?? null"
+            :email="noticeSeed"
+            :email-id="props.emailId"
+            :audience="noticeAudience"
+          />
+          <div v-else class="space-y-4" data-testid="designed-email-phone">
+            <AppGroupedList>
+              <AppGroupedRow title="To" :meta="recipientsSentence" data-testid="designed-recipients" />
+              <AppGroupedRow
+                v-if="isScheduled && (existingEmail as any)?.scheduled_at"
+                title="Scheduled"
+                :meta="new Date((existingEmail as any).scheduled_at).toLocaleString()"
+              />
+              <AppGroupedRow title="Preview" icon="lucide:eye" button :disabled="previewLoading" @click="handlePreview" />
+            </AppGroupedList>
+            <div class="grid gap-2">
+              <AppButton class="w-full" :disabled="emailSystem.isSending.value || !recipientCount" data-testid="designed-send" @click="phoneSend">
+                <Icon name="lucide:send" />
+                Send now
+              </AppButton>
+              <AppButton v-if="isScheduled" variant="outline" class="w-full" data-testid="designed-unschedule" @click="phoneUnschedule">
+                <Icon name="lucide:calendar-x" />
+                Unschedule
+              </AppButton>
+              <AppButton v-else variant="outline" class="w-full" data-testid="designed-schedule" @click="phoneScheduleError = null; phoneScheduleOpen = true">
+                <Icon name="lucide:clock" />
+                Schedule
+              </AppButton>
+            </div>
+            <div class="flex items-center justify-between gap-3 px-1" data-testid="designed-desk-only">
+              <p class="type-meta">Edit this on a computer</p>
+              <AppButton variant="ghost" size="sm" @click="copyPageLink">
+                <Icon name="lucide:link" />
+                Copy link
+              </AppButton>
+            </div>
+            <AppBottomSheet v-model:open="phoneScheduleOpen" title="Schedule" :description="recipientsSentence" :detents="['medium']">
+              <div class="space-y-1.5">
+                <Label for="designed-when">Send on</Label>
+                <DateTimeInput id="designed-when" v-model="scheduledAt" />
+                <p v-if="phoneScheduleError" class="type-meta text-destructive" role="alert">{{ phoneScheduleError }}</p>
+              </div>
+              <template #footer>
+                <AppButton variant="outline" @click="phoneScheduleOpen = false">Cancel</AppButton>
+                <AppButton data-testid="designed-schedule-confirm" @click="phoneSchedule">Schedule</AppButton>
+              </template>
+            </AppBottomSheet>
+          </div>
+        </template>
+
         <AppPageHeader
+          v-else
           :back-to="buildOrgPath(comms.path())"
           back-label="Communications"
           :title="props.emailId ? 'Edit Email' : 'Compose Email'"
@@ -1049,7 +1212,7 @@ useSeoMeta({
         </AppPageHeader>
 
         <!-- Loading State -->
-        <div v-if="isLoading" class="text-center py-12">
+        <div v-if="!phoneView && isLoading" class="text-center py-12">
           <Icon
             name="lucide:loader-2"
             class="w-8 h-8 animate-spin mx-auto mb-4"
@@ -1059,14 +1222,14 @@ useSeoMeta({
 
         <!-- No Organization State -->
         <AppEmptyState
-          v-else-if="!organization"
+          v-else-if="!phoneView && !organization"
           icon="lucide:alert-circle"
           title="No organization found"
           description="You aren't associated with any HOA organization, so there's nobody to send to. Ask an admin to add you to one."
         />
 
         <!-- Main Form -->
-        <div v-else class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div v-else-if="!phoneView" class="grid grid-cols-1 lg:grid-cols-3 gap-6">
           <!-- Email Content (Left) -->
           <div class="lg:col-span-2 space-y-6 order-2 lg:order-1">
             <!-- Email Type -->
