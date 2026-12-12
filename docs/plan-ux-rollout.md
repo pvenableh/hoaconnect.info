@@ -1003,3 +1003,93 @@ for that work to lower.
 - At 375 the Nuxt DevTools badge covers the bottom-right of a bottom sheet's footer (dev only); use
   the keyboard or a ref when a walk needs that button.
 - Nothing blocks wave 7.
+
+### Wave 7 (2026-12-11)
+
+**Landed** (local `main`, no push): W7.1 `b347f68f` `admin/requests` as a queue: `Open · Mine · Waiting`
+with counts, past SLA first, then oldest (`core/shared/requests/queue.ts`); rows per 2.9 (title, "Late",
+person, age, assignee initials, status dot); phones swipe right Assign (the new person sheet,
+`RequestsAssignSheet`) and left Close (late commit, 6 s Undo, `useRequestQueueActions`), both in ⋯;
+Select from the header ⋯ or a long press → `AppSelectionBar` with Assign and Close (confirm names the
+count); the desk keeps list + slide-over with a checkbox column and bulk bar; the board view and its
+drag-to-person strip only from 1024 px. New routes `GET /api/org/inquiries/assignees` and
+`POST /api/org/inquiries/:id/assign`; `transition` takes `close: true` (`planClose`). W7.2 `d1ed3305`
+the staff side of `RequestDetail`: Status and Assigned to as rows opening sheets (the workflow's moves
+plus Close; the person sheet), fields as grouped rows with internal ones marked, "Edit details" in a
+sheet, the pinned composer reads Reply, and "Add note" with the `AppSwitch` internal-note switch.
+W7.3 `42a7e9d1` the queue moved into `RequestsRequestQueue`; `manage/inquiries` uses it (rows open the
+inquiry page, no board), New violation stays its sheet. W7.4 `fa6310cb` `manage/inquiries/[id]` already
+rendered the staff `RequestDetail` through the area routes; this adds its route test. W7.5 `b445cece`
+`REQUEST_KEYS` (`r` Reply, `a` Assign, `c` Close) registered by `RequestDetail` for staff. W7.6 this
+entry and the two fixes below.
+
+**Checks.** Per step: the step's tests (`admin-requests`, `request-list`, `delegated-area-routes`,
+`request-detail-staff`, `request-detail`, `manager-inquiries`, `manage-inquiry-page`, `shortcuts`),
+`audit:all` (29 green at each commit) and `check:phone` on its pages. Wave check: full suite 591 files /
+9,639 tests pass; `nuxt typecheck` clean after two fixes it found (below). `check:phone` (375, reduced motion) `--deep`:
+`admin/requests` as admin, `manage/inquiries` as manager, `/requests` as owner, each list and record: all
+pass. Browser, admin at 375 (W7.1, W7.2): tabs "Open 7 · Mine · Waiting 1", Late rows first; ⋯ Assign
+gave Leaking kitchen faucet to Max Manager; ⋯ Close on Pet policy question then Undo sent nothing in
+7.5 s; Select, two rows, "Close 2 requests?" (Cancel); a record's Status sheet lists the moves and Close.
+Admin at 1440 in the slide-over on Hallway light out on level 3: `r` focuses Reply, a reply posted; the
+switch turns the button to "Add note" and the placeholder to the internal line, a note posted (tagged
+Internal); `a` opened the person sheet, assigned Demo Admin; `c` showed Closed with Undo, Undo, Open
+after reload; typing `c` in the composer types; ⌘/ lists Reply R, Assign… A, Close Request C under Edit;
+board view and strip seen. Manager at 375 on `manage/inquiries`: "Open 7 · Mine 1 · Waiting 1", Select
+in the header ⋯; on Gate fob stopped working a reply and an internal note posted, Assign to Max Manager;
+on Hallway light Close then Undo (inside the window) sent nothing. Manager at 1440 on an inquiry page:
+`a` opens the person sheet; `c` does nothing on a closed request.
+
+**Demo data changed.**
+- Leaking kitchen faucet: assigned to Max Manager (internal note "Assigned to Max Manager").
+- Hallway light out on level 3: assigned to Demo Admin (internal note "Assigned to Demo Admin"); a
+  public reply by Demo Admin "Wave 7 check: an electrician is booked for Thursday morning." and an
+  internal note "Wave 7 check: vendor quote is 180, approve before Thursday." Still open.
+- Gate fob stopped working: assigned to Max Manager (internal note); a public reply by Max Manager
+  "Wave 7 check: a new fob is ready at the front desk." and an internal note "Wave 7 check: fob
+  reprogrammed, charge the replacement fee."; **closed** (note "Closed — status set to Closed").
+- Pet policy question: **closed** (same note).
+- The two closes were not meant to land: the Undo tap came after the 6 s window (see below). The
+  submitters (Tessa Tenant, Owen Owner) got the usual in-app notices for the replies and closes;
+  demo guardrails send no real email. Nothing else was written.
+
+**Not checked.** A real finger swipe or long press (synthetic events, as before); a bulk Close or bulk
+Assign confirmed for real; the board's drag to a person for real; a helper holding the inquiries area
+(not a demo persona) on the notes route in the browser (the server tests cover it); reduced motion
+beyond `check:phone`'s reduce context; the 4× CPU-throttled walk; photos added to a reply.
+
+**Baselines.** `color-literals` 489 → 488 (W7.2 dropped the old Edit details card's `text-amber-600`;
+the audit now counts 486, the rest is the payments-easy work's to lower).
+
+**Deviations.**
+- W7.1: there was no person picker to reuse (the board's "Move to" moves status) and no
+  drag-to-person strip; both are new. Workflows close only from Resolved, so Close is a staff move
+  straight to the closed (or terminal) state, written through the inquiries route for admins too.
+  Assignees are two reads batched with the access snapshot, made when the sheet or strip first opens.
+  No notice goes to the assignee (only the internal note).
+- W7.2: `admin/requests/[id].vue` is unchanged; `CommentComposer` and `CommentThread` changed (Reply
+  label, switch, `focus`), not in the plan's file list.
+- W7.3: "across communities, community as meta line" does not fit: `manage/*` is per community (the
+  slug) and no cross-community read exists, so the queue serves the selected community.
+- W7.4: no page change was needed, only the route test.
+- W7.5: the keys are registered by `RequestDetail`, not `RequestPanel`, so the slide-over and both
+  request pages get them from one place; they stay quiet while one of the record's sheets or the ⌘/
+  list is open.
+- W7.6 fixes: (1) a staff internal note failed ("No internal notes route", since `ae6d0b81`):
+  `CommentThread` always provided the notes source, so the composer sent every internal note to a route
+  only helpers have; the source now says whether it is `routed()`. (2) The editor read its placeholder
+  once, so the switch's placeholder never showed; `ChannelEditor` now reads it each render.
+  Typecheck then caught `planClose` reading a possibly missing state; it now refuses instead.
+
+**For wave 8 and later.**
+- Undo can outlive its window: Sonner pauses a toast's timer while the page is hidden or the toast is
+  hovered, but the deferred commit fires at 6 s regardless, so a late Undo tap does nothing (and says
+  nothing). Shared by W6.2, W6.3 and W7.1/W7.2; worth tying the toast to the queue (or saying "Already
+  closed") once, in `deferred-commit`.
+- Running `pnpm typecheck` beside the running `pnpm dev` left every SSR page at 500 ("Unexpected
+  token ','" in a server module) until a server file was touched and Nitro rebuilt; touch one after
+  the wave check's typecheck before walking again.
+- A cross-community staff queue needs a new read (all of a manager's communities); relevant to W8.6.
+- New shared pieces: `RequestsRequestQueue`, `RequestsAssignSheet`, `useRequestQueueActions`
+  (late close, assign, bulk), `REQUEST_KEYS`, the composer's `reply` mode and `focus(internal)`.
+- Nothing blocks wave 8.

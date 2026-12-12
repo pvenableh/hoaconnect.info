@@ -6,7 +6,8 @@
  * internal note. A resident keeps their own moves inline and sees none of it.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { mount } from "@vue/test-utils";
+import { flushPromises, mount } from "@vue/test-utils";
+import { INTERNAL_NOTES_KEY } from "../../core/app/composables/useComments";
 import { defineComponent, h, inject, nextTick, onMounted, ref, useId } from "vue";
 
 const toastCalls: { msg: string; opts: any }[] = [];
@@ -199,7 +200,8 @@ describe("RequestDetail, a resident", () => {
 });
 
 describe("CommentComposer as staff Reply", () => {
-  vi.stubGlobal("useComments", () => ({ createComment: vi.fn() }));
+  const createComment = vi.fn(async () => ({}));
+  vi.stubGlobal("useComments", () => ({ createComment }));
   vi.stubGlobal("usePostingPause", () => ({ paused: ref(false), composerLine: ref("") }));
   const AppSwitch = defineComponent({
     props: ["modelValue", "id"],
@@ -220,5 +222,34 @@ describe("CommentComposer as staff Reply", () => {
     (w.vm as any).focus(false);
     await nextTick();
     expect(w.get("[data-testid=comment-submit]").text()).toBe("Reply");
+  });
+
+  // Staff are served internal notes by Directus: the thread's notes route is a
+  // helper's alone, so a staff note must not go looking for it (it threw before).
+  it.each([
+    [false, "Directus"],
+    [true, "the thread's notes route"],
+  ])("routed %s: an internal note goes through %s", async (routed) => {
+    createComment.mockClear();
+    const post = vi.fn(async () => ({ id: "n1" }));
+    const w = mount(CommentComposer, {
+      props: { targetCollection: "hoa_requests", targetId: "r1", organizationId: "org", canPostInternal: true, reply: true },
+      global: {
+        components: { AppSwitch, ChannelsChannelEditor, AppButton, Icon: pass("i") },
+        provide: { [INTERNAL_NOTES_KEY as symbol]: { post, refresh: vi.fn(), routed: () => routed } },
+      },
+    });
+    await w.get("[data-testid=comment-internal] input").trigger("change");
+    (w.vm as any).$.setupState.body = "<p>Quote is 180</p>";
+    await nextTick();
+    await w.get("[data-testid=comment-submit]").trigger("click");
+    await flushPromises();
+    if (routed) {
+      expect(post).toHaveBeenCalledWith(expect.objectContaining({ body: "<p>Quote is 180</p>" }));
+      expect(createComment).not.toHaveBeenCalled();
+    } else {
+      expect(createComment).toHaveBeenCalledWith(expect.objectContaining({ body: "<p>Quote is 180</p>", isInternal: true }));
+      expect(post).not.toHaveBeenCalled();
+    }
   });
 });

@@ -102,6 +102,11 @@ export interface InternalNotesSource {
   }) => Promise<Comment>;
   /** Re-read the notes, after an edit or delete made through Directus. */
   refresh: () => Promise<void>;
+  /**
+   * Whether this thread's notes go through a route. False (staff, whom
+   * Directus serves notes to) means post an internal note through Directus.
+   */
+  routed: () => boolean;
 }
 
 export const INTERNAL_NOTES_KEY: InjectionKey<InternalNotesSource> = Symbol("internal-notes");

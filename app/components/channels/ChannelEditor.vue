@@ -448,8 +448,10 @@ onMounted(() => {
       StarterKit.configure({
         heading: false,
       }),
+      // Read on every render, so a changed prop (the staff Reply's internal-note
+      // switch, W7.2) shows; the watch below redraws the empty field.
       Placeholder.configure({
-        placeholder: props.placeholder,
+        placeholder: () => props.placeholder,
       }),
       Link.configure({
         openOnClick: true,
@@ -514,6 +516,15 @@ onMounted(() => {
     },
   });
 });
+
+// A new placeholder: an empty transaction redraws the decoration.
+watch(
+  () => props.placeholder,
+  () => {
+    const ed = editorInstance.value;
+    if (ed && !ed.isDestroyed) ed.view.dispatch(ed.state.tr);
+  },
+);
 
 // Watch for external value changes
 watch(

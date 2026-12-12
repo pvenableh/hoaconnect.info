@@ -95,6 +95,7 @@ watch(() => (comments.value || []).length, (n, o) => {
 
 provide(INTERNAL_NOTES_KEY, {
   refresh: loadNotes,
+  routed: () => viaRoute.value,
   post: async (input) => {
     if (!props.internalNotesUrl) throw new Error("No internal notes route");
     const { note } = await $fetch<{ note: Comment }>(props.internalNotesUrl, {

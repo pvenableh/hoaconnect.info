@@ -71,7 +71,9 @@ const submit = async () => {
   if (isEmpty.value || isSubmitting.value) return;
   isSubmitting.value = true;
   try {
-    if (isInternal.value && internalNotes) {
+    // Through the route only where the thread has one (a helper's view);
+    // staff post internal notes to Directus like any comment.
+    if (isInternal.value && internalNotes?.routed()) {
       await internalNotes.post({
         body: body.value,
         parentComment: props.parentComment,

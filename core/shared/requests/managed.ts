@@ -105,6 +105,7 @@ export function planClose(request: ManagedRequest, now: Date): TransitionPlan {
   const to = closeTargetOf(request);
   if (!to) return { ok: false, reason: "This request is already closed." };
   const meta = getStateMeta(request.type, to);
+  if (!meta) return { ok: false, reason: "This request's workflow has no closed state." };
   const statusChanged = meta.status !== request.status;
   return {
     ok: true,
