@@ -72,6 +72,23 @@ export const refundDedupeKey = (refundRef: string, line: KeyLine): string =>
 export const creditAppliedDedupeKey = (transactionId: string, heldCentsBefore: number, line: KeyLine): string =>
   `credit_applied:${transactionId}:${Math.round(heldCentsBefore)}:${line.chargeId ?? "credit"}`;
 
+/**
+ * Package 4.12's replay keys (scripts/lib/replay-keys.ts). Each is one nullable
+ * unique field; a second copy of the write is refused with RECORD_NOT_UNIQUE
+ * and the writer reads the first.
+ */
+/** money_approvals.client_key: one approval per ask (`kind`, community and the sheet's key). */
+export const approvalClientKey = (kind: string, orgId: string, clientKey: string): string => `${kind}:${orgId}:${clientKey}`;
+/** payment_transactions.dedupe_key: one payment per bank row, whoever records it. */
+export const bankRowPaymentKey = (rowId: string): string => `bank_row:${rowId}`;
+/** payment_allocations.application_key: one application of a transaction's held credit from one balance. */
+export const creditApplicationKey = (transactionId: string, heldCentsBefore: number): string =>
+  `credit_applied:${transactionId}:${Math.round(heldCentsBefore)}`;
+/** payment_schedules.dedupe_key: one schedule per fund per wizard submit. */
+export const scheduleDedupeKey = (groupId: string, fundId: string | null | undefined): string => `${groupId}:${fundId ?? "none"}`;
+/** statement_sends.send_key: one statement per household per send request. */
+export const statementSendKey = (orgId: string, requestKey: string, memberId: string): string => `${orgId}:${requestKey}:${memberId}`;
+
 /** The key for one allocation line, by its kind. */
 export function allocationDedupeKey(
   line: AllocLine,

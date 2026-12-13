@@ -210,6 +210,38 @@ function expand(db: Db, collection: string, row: any, fields: string[] | undefin
 
 let seq = 1000;
 
+/**
+ * Unique fields the fake enforces as Postgres does (many nulls allowed): the
+ * 4.12 replay keys, so two requests at once see the second write refused.
+ */
+export const UNIQUE_FIELDS: Record<string, readonly string[]> = {
+  money_approvals: ["client_key"],
+  opening_adjustments: ["client_key"],
+  payment_transactions: ["dedupe_key"],
+  payment_allocations: ["application_key"],
+  payment_schedules: ["dedupe_key"],
+  bank_transactions: ["payout_key"],
+  statement_sends: ["send_key"],
+};
+
+const notUnique = (collection: string, field: string) =>
+  Object.assign(new Error(`Value for field "${field}" in collection "${collection}" has to be unique.`), {
+    errors: [{ message: "has to be unique", extensions: { code: "RECORD_NOT_UNIQUE", collection, field } }],
+  });
+
+/** Throws RECORD_NOT_UNIQUE when a write would give two rows one value. */
+function assertUnique(collection: string, rows: any[], writes: Array<{ id?: unknown; data: any }>) {
+  for (const field of UNIQUE_FIELDS[collection] ?? []) {
+    const taken = new Map<unknown, unknown>(rows.filter((r) => r[field] != null).map((r) => [r[field], r.id]));
+    for (const w of writes) {
+      const v = w.data?.[field];
+      if (v == null) continue;
+      if (taken.has(v) && taken.get(v) !== w.id) throw notUnique(collection, field);
+      taken.set(v, w.id ?? Symbol("new"));
+    }
+  }
+}
+
 export function fakeDirectus(state: { db: Db; fail?: { failCreate?: string } }) {
   const calls: any[] = [];
   const request = async (op: any) => {
@@ -229,6 +261,7 @@ export function fakeDirectus(state: { db: Db; fail?: { failCreate?: string } }) 
       case "createItems": {
         if (opts.failCreate === op.collection) throw new Error("boom");
         const list = op.op === "createItems" ? op.data : [op.data];
+        assertUnique(op.collection, rows, list.map((data: any) => ({ id: data.id, data })));
         const made = list.map((d: any) => {
           const { evidence, ...rest } = d;
           const row = { id: uuid(seq++), date_created: "2026-11-15T12:00:00Z", ...rest };
@@ -241,6 +274,7 @@ export function fakeDirectus(state: { db: Db; fail?: { failCreate?: string } }) 
       case "updateItem": {
         const r = rows.find((x) => x.id === op.id);
         if (!r) throw new Error("not found");
+        assertUnique(op.collection, rows, [{ id: r.id, data: op.data }]);
         const { evidence, ...rest } = op.data;
         Object.assign(r, rest);
         if (evidence) {
@@ -250,6 +284,7 @@ export function fakeDirectus(state: { db: Db; fail?: { failCreate?: string } }) 
         return r;
       }
       case "updateItems":
+        assertUnique(op.collection, rows, op.ids.map((id: any) => ({ id, data: op.data })));
         return op.ids.map((id: any) => {
           const r = rows.find((x) => x.id === id);
           if (!r) throw new Error("not found");
@@ -267,6 +302,8 @@ export function fakeDirectus(state: { db: Db; fail?: { failCreate?: string } }) 
         db[op.collection] = rows.filter((x) => !op.ids.includes(x.id));
         return null;
       case "updateItemsBatch":
+        if ((opts as { failUpdateBatch?: string }).failUpdateBatch === op.collection) throw new Error("boom");
+        assertUnique(op.collection, rows, op.data.map(({ id, ...rest }: any) => ({ id, data: rest })));
         return op.data.map(({ id, ...rest }: any) => {
           const r = rows.find((x) => x.id === id);
           if (!r) throw new Error("not found");
