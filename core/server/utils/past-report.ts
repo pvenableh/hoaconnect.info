@@ -12,10 +12,15 @@ import { statementLinesOf } from "#core/shared/money/opening";
 import { bankRefId, booksStartFrom, guardBank } from "#core/server/utils/bank";
 import { readItemsBatch } from "#core/server/utils/directus-graphql";
 import { startMonthOf } from "#core/server/utils/financial-reports";
+import { fiscalYearRange } from "#core/shared/finance/reports";
 import { pastBooksGate, refusePast } from "#core/server/utils/past-books";
-import { createPastYears, LINE_FIELDS, rowYearOf, yearRefusal, yearSpecs, YEAR_FIELDS } from "#core/server/utils/past-lines";
+import { createPastYears, LINE_FIELDS, rowYearOf, yearRefusal, yearSpecs } from "#core/server/utils/past-lines";
 import { partyUnitLabel, partyVendorLabel } from "#core/server/utils/payment-names";
-import { yearSummary, type PastBankRow, type YearSummary } from "#core/shared/bank/past-summary";
+import { monthsOfYear, openingOwedOf, yearSummary, type PastBankRow, type YearSummary } from "#core/shared/bank/past-summary";
+import { monthsBetween, owedTable, pastRateOf } from "#core/shared/bank/past-rates";
+import { fundFigures, type FundFigures } from "#core/shared/bank/past-year-figures";
+import { unitFactsOf } from "#core/shared/billing/dues-plan";
+import { overridesOf, RATE_FIELDS, UNIT_FACT_FIELDS, YEAR_INPUT_FIELDS } from "#core/server/utils/past-rate-routes";
 import { compareOldRecords, matchHomes, oldRecordsOf, parseOldRecords, type Comparison, type OldRecords } from "#core/shared/bank/old-records";
 
 const updateItem = (...a: unknown[]) => (sdk as any).updateItem(...a);
@@ -26,7 +31,7 @@ export const reportYear = (event: H3Event): number => {
   return year;
 };
 
-const OLD_FIELDS = [...YEAR_FIELDS, "old_records"];
+const OLD_FIELDS = [...YEAR_INPUT_FIELDS, "old_records"];
 
 export interface PastComparison extends Comparison {
   /** The year whose record holds the old records. */
@@ -43,6 +48,12 @@ export interface PastReport extends YearSummary {
   compare: PastComparison | null;
   /** The rows any figure names, to open them. */
   rows: Record<string, { date: string; name: string; cents: number; accountId: string | null; year: number }>;
+  /** Whether past rates exist (the grid's owed and difference come from them). */
+  hasRates: boolean;
+  /** What each fund should hold (§7.4). */
+  fundFigures: FundFigures;
+  /** The year's typed first-day fund balances, cents; null when not typed. */
+  openingFundsTyped: Record<string, number> | null;
 }
 
 export interface PastReportData {
@@ -83,10 +94,11 @@ export async function readPastReport(event: H3Event, orgId: string, year: number
         filter: { ...org, state: { _neq: "removed" } },
         limit: -1,
       },
-      units: { collection: "hoa_units", fields: ["id", "unit_number"], filter: org, sort: ["unit_number"], limit: -1 },
-      funds: { collection: "finance_funds", fields: ["id", "name"], filter: org, limit: -1 },
+      units: { collection: "hoa_units", fields: [...UNIT_FACT_FIELDS], filter: org, sort: ["unit_number"], limit: -1 },
+      funds: { collection: "finance_funds", fields: ["id", "name", "kind"], filter: org, limit: -1 },
       vendors: { collection: "hoa_vendors", fields: ["id", "name", "company"], filter: org, limit: -1 },
-      accounts: { collection: "bank_accounts", fields: ["id", "name", "mask"], filter: org, sort: ["name"], limit: -1 },
+      accounts: { collection: "bank_accounts", fields: ["id", "name", "mask", "fund"], filter: org, sort: ["name"], limit: -1 },
+      rates: { collection: "past_rates", fields: [...RATE_FIELDS], filter: org, sort: ["from_month", "id"], limit: -1 },
     }),
   )) as Record<string, any[]>;
 
@@ -116,6 +128,20 @@ export async function readPastReport(event: H3Event, orgId: string, year: number
   const accounts = (data.accounts ?? []).map((a) => ({ id: String(a.id), label: accountName(a) }));
   const startMonth = startMonthOf(read.fiscalOrg?.[0]);
 
+  // What each home owed (§6.1), over every worksheet year up to the year asked.
+  const rates = (data.rates ?? []).map(pastRateOf);
+  const worksheetYears = (read.years ?? []).map((y) => ({
+    year: Number(y.year),
+    openingOwed: centsByKey(y.opening_owed),
+    openingFunds: centsByKey(y.opening_funds),
+  }));
+  const firstYear = Math.min(year, ...worksheetYears.map((y) => y.year));
+  const yearMonths = monthsOfYear(year, startMonth, start);
+  const owed = rates.length && yearMonths.length
+    ? owedTable(rates, unitFactsOf(data.units ?? []), monthsBetween(monthsOfYear(firstYear, startMonth, null)[0]!, yearMonths.at(-1)!), overridesOf(read.years ?? []))
+    : undefined;
+  const owedInput = { rows: bankRows, units, startMonth, startDate: start, owed };
+
   const summary = yearSummary({
     year,
     startMonth,
@@ -134,6 +160,17 @@ export async function readPastReport(event: H3Event, orgId: string, year: number
     units,
     funds,
     openingStatement: statementLinesOf(read.startOpening?.[0]?.statement_lines),
+    owed,
+    openingOwed: openingOwedOf(owedInput, year, worksheetYears),
+  });
+  const figures = fundFigures({
+    year,
+    startMonth,
+    rows: bankRows,
+    funds: (data.funds ?? []).map((f) => ({ id: String(f.id), name: String(f.name ?? "Fund"), kind: (f.kind ?? null) as string | null })),
+    accounts: (data.accounts ?? []).map((a) => ({ id: String(a.id), label: accountName(a), fundId: bankRefId(a.fund) })),
+    years: worksheetYears,
+    accountClosing: new Map(summary.accounts.map((a) => [a.accountId, a.closingCents])),
   });
 
   // The year's own record first, else the earliest later one that covers it.
@@ -158,6 +195,8 @@ export async function readPastReport(event: H3Event, orgId: string, year: number
   for (const a of summary.accounts) [a.in, a.out, ...a.months.flatMap((m) => [m.in, m.out])].forEach(note);
   [summary.totalIn, summary.totalOut, ...summary.in, ...summary.out, ...summary.notLabelled].forEach(note);
   for (const h of summary.grid) [...h.months, h.noMonth, h.total, h.paidAhead].forEach(note);
+  for (const f of figures.funds) [f.collected, f.otherIncome, f.spent, f.moved].forEach(note);
+  note(figures.notSplit);
   if (compare) {
     [compare.labelled, compare.notLabelled, ...compare.homes.map((h) => h.bank)].forEach(note);
     for (const h of compare.homes) if (h.clue) named.add(h.clue.id);
@@ -174,6 +213,9 @@ export async function readPastReport(event: H3Event, orgId: string, year: number
       rows: Object.fromEntries(
         bankRows.filter((r) => named.has(r.id)).map((r) => [r.id, { date: r.date, name: r.name, cents: r.cents, accountId: r.accountId, year: rowYearOf(r.date, read) }]),
       ),
+      hasRates: rates.length > 0,
+      fundFigures: figures,
+      openingFundsTyped: worksheetYears.find((y) => y.year === year)?.openingFunds ?? null,
     },
     bankRows,
     lines,
@@ -184,6 +226,79 @@ export async function readPastReport(event: H3Event, orgId: string, year: number
       account: new Map(accounts.map((a) => [a.id, a.label])),
     },
   };
+}
+
+/** A stored per-home or per-fund JSON of cents; null when not typed. */
+function centsByKey(v: unknown): Record<string, number> | null {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return null;
+  const out: Record<string, number> = {};
+  for (const [k, c] of Object.entries(v as Record<string, unknown>)) if (Number.isInteger(Number(c))) out[k] = Number(c);
+  return out;
+}
+
+// ── The year's typed inputs (§7.3, §7.4, §6.1) ──────────────────────────────
+
+/** Dollars by key → cents; null clears. `nullable` keeps null values (an override's "owes nothing"). */
+function centsFromDollars(v: unknown, label: string, keys: ReadonlySet<string>, nullable = false): Record<string, number | null> | null {
+  if (v === null) return null;
+  if (typeof v !== "object" || Array.isArray(v)) refusePast(400, "bad_input", `${label} is a list by id.`);
+  const out: Record<string, number | null> = {};
+  for (const [k, d] of Object.entries(v as Record<string, unknown>)) {
+    if (!keys.has(k)) refusePast(422, "bad_input", `${label}: ${k} is not one of this community's.`);
+    if (d === null && nullable) {
+      out[k] = null;
+      continue;
+    }
+    const n = Number(d);
+    if (d === null || d === "" || !Number.isFinite(n)) refusePast(422, "bad_input", `${label}: enter an amount in dollars.`);
+    out[k] = cents(n);
+  }
+  return out;
+}
+
+/**
+ * Keeps the year's first-day figures: `openingFunds` (per fund, dollars),
+ * `openingOwed` (per home, dollars) and `overrides` (per home and month,
+ * dollars or null for "owes nothing"). Each given key replaces what was there;
+ * null clears it. Makes the year's record when it has none.
+ */
+export async function saveYearInputs(event: H3Event, orgId: string, year: number, body: Record<string, unknown>) {
+  const org = { organization: { _eq: orgId } };
+  const { viewer, read } = await pastBooksGate(event, orgId, "canUpload", "The year's first-day figures", {
+    write: true,
+    specs: {
+      ...yearSpecs(orgId),
+      years: { collection: "past_years", fields: [...YEAR_INPUT_FIELDS], filter: org, limit: -1 },
+      units: { collection: "hoa_units", fields: ["id"], filter: org, limit: -1 },
+      funds: { collection: "finance_funds", fields: ["id"], filter: org, limit: -1 },
+    },
+  });
+  const had = (read.years ?? []).find((y) => Number(y.year) === year);
+  if (had?.state === "closed") refusePast(409, "year_closed", `${year} is closed. It is read only.`);
+  const units = new Set((read.units ?? []).map((u) => String(u.id)));
+  const funds = new Set((read.funds ?? []).map((f) => String(f.id)));
+  const patch: Record<string, unknown> = {};
+  if (body.openingFunds !== undefined) patch.opening_funds = centsFromDollars(body.openingFunds, "Opening fund balances", funds);
+  if (body.openingOwed !== undefined) patch.opening_owed = centsFromDollars(body.openingOwed, "Owed on the first day", units);
+  if (body.overrides !== undefined) {
+    const o = body.overrides;
+    if (o !== null && (typeof o !== "object" || Array.isArray(o))) refusePast(400, "bad_input", "Overrides are by home, then month.");
+    const range = fiscalYearRange(year, startMonthOf(read.fiscalOrg?.[0]));
+    const out: Record<string, Record<string, number | null>> = {};
+    for (const [unit, months] of Object.entries((o ?? {}) as Record<string, unknown>)) {
+      if (!units.has(unit)) refusePast(422, "bad_input", `Overrides: ${unit} is not one of this community's homes.`);
+      const keys = new Set(Object.keys((months ?? {}) as object).filter((m) => /^\d{4}-(0[1-9]|1[0-2])$/.test(m) && `${m}-01` >= range.start && `${m}-01` <= range.end));
+      const row = centsFromDollars(months, "Overrides", keys, true);
+      if (row && Object.keys(row).length) out[unit] = row;
+    }
+    patch.overrides = o === null ? null : out;
+  }
+  if (!Object.keys(patch).length) refusePast(400, "nothing_to_save", "Send what to save.");
+  const refusal = yearRefusal(year, read);
+  if (refusal) refusePast(refusal.status, refusal.reason, refusal.message, { year });
+  const years = await createPastYears(orgId, viewer.userId, [year], read);
+  await guardBank(() => getTypedDirectus().request(updateItem("past_years", years.get(year)!.id, patch)));
+  return { year, saved: Object.keys(patch) };
 }
 
 // ── The old records (§8.1) ──────────────────────────────────────────────────

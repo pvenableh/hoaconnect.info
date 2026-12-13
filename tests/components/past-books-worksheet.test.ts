@@ -1,8 +1,8 @@
 /**
  * The Past Years labelling screen (docs/spec-past-books.md §14, PB.5): views
  * and filters, the inline editor's states (adds up or not, wrong sign, a
- * closed year), bulk labelling in one request, the desk keys, the phone sheet,
- * and who sees the statement upload (§11).
+ * closed year), bulk labelling in one request, Split by Fund (PB.6a), the desk
+ * keys, the phone sheet, and who sees the statement upload (§11).
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
@@ -69,6 +69,17 @@ vi.stubGlobal("$fetch", async (url: string, o: { method?: string; body?: any; qu
     throw Object.assign(new Error(failure.message), { data: { message: failure.message, data: { reason: failure.reason, rows: failure.rows } } });
   }
   const made = (rowId: string, lines: any[]) => ({ id: rowId, state: "labelled", lines: lines.map((l) => line({ ...l, confirmed: true })) });
+  if (url === "/api/org/past-books/rows/split-by-fund") {
+    return {
+      rows: [{ rowId: "r1", unit: "u4b", why: ["Mar 2026: dues $380.00, assessment $120.00."], lines: [
+        { amount: 380, kind: "owner_payment", unit: "u4b", fund: "f-op", category: "dues", forMonths: [{ month: "2026-03", amount: 380 }], monthsBy: "rule", suggestedFrom: "split_rule" },
+        { amount: 120, kind: "owner_payment", unit: "u4b", fund: "f-sa", category: "assessment", forMonths: [{ month: "2026-03", amount: 120 }], monthsBy: "rule", suggestedFrom: "split_rule" },
+      ] }],
+      skipped: [{ rowId: "r2", reason: "money_out", message: "Money out is not split by fund." }],
+      totals: { funds: [{ fund: "f-op", amount: 380 }, { fund: "f-sa", amount: 120 }], paidAhead: 0, unexplained: 0 },
+    };
+  }
+  if (url === "/api/org/past-books/lines/bulk" && o.body.rows) return { rows: o.body.rows.map((r: any) => made(r.rowId, r.lines)) };
   if (url === "/api/org/past-books/lines/bulk") {
     return { rows: o.body.rowIds.map((id: string) => made(id, [{ ...o.body.label, amount: world.rows.find((r) => r.id === id)!.amount }])) };
   }
@@ -123,7 +134,7 @@ async function open() {
     attachTo: document.body,
     global: {
       components: {
-        PastBooksRow: Row, PastBooksLineEditor: LineEditor, PastBooksSummary: stub("summary"), PastBooksHomes: stub("homes"), PastBooksFigureSheet: stub("figure"), PastBooksStatementAccounts: stub("statements"), PastBooksUploadSheet: stub("upload"),
+        PastBooksRow: Row, PastBooksLineEditor: LineEditor, PastBooksSummary: stub("summary"), PastBooksHomes: stub("homes"), PastBooksFigureSheet: stub("figure"), PastBooksStatementAccounts: stub("statements"), PastBooksUploadSheet: stub("upload"), PastBooksRates: stub("rates"),
         PageContainer: pass(), AppPageHeader, AppButton, AppInput, AppCombobox, AppTabLine, AppFilterSheet, AppBottomSheet, AppStatusDot,
         AppEmptyState: pass(), Label: pass("label"), Icon: pass("i"), NuxtLink: pass("a"),
       },
@@ -333,6 +344,29 @@ describe("bulk", () => {
     await save(w);
     expect(error(w)).toBe("2 of 2 rows cannot take this. Add a note.");
     expect(writes()).toHaveLength(0);
+  });
+});
+
+describe("Split by Fund", () => {
+  it("proposes the selected rows' fund lines, names what it skipped, and confirms them in one request", async () => {
+    const w = await open();
+    await w.get('[data-row="r1"] input[type="checkbox"]').trigger("change");
+    await w.get('[data-row="r2"] input[type="checkbox"]').trigger("change");
+    await w.get('[data-testid="split-by-fund"]').trigger("click");
+    await flushPromises();
+    expect(writes()).toEqual([expect.objectContaining({ url: "/api/org/past-books/rows/split-by-fund", body: { orgId: "org-1", rowIds: ["r1", "r2"] } })]);
+    const card = w.get('[data-testid="split-proposal"]');
+    expect(card.text()).toContain("Operating: $380.00");
+    expect(card.text()).toContain("Special assessment: $120.00");
+    expect(card.text()).toContain("GREEN LAWNS: Money out is not split by fund.");
+    await card.get('[data-testid="split-confirm"]').trigger("click");
+    await flushPromises();
+    const bulk = writes()[1]!;
+    expect(bulk).toMatchObject({ url: "/api/org/past-books/lines/bulk", method: "POST" });
+    expect(bulk.body.rows).toEqual([{ rowId: "r1", lines: expect.arrayContaining([expect.objectContaining({ fund: "f-sa", suggestedFrom: "split_rule" })]) }]);
+    expect(toast.success).toHaveBeenCalledWith("1 row split by fund");
+    expect(w.find('[data-testid="split-proposal"]').exists()).toBe(false);
+    expect(w.get('[data-row="r1"]').text()).toContain("Special assessment");
   });
 });
 

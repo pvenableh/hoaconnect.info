@@ -1,0 +1,218 @@
+/**
+ * What a past year says about each fund, and the past year as ledger entries
+ * (docs/spec-past-books.md §7.4, §7.5). Pure, in cents.
+ *
+ * Per fund, for the year:
+ *
+ *   on the first day      past_years.opening_funds (typed for the oldest year;
+ *                         else what the earlier worksheet year should hold)
+ *   + collected for it    confirmed owner payments with this fund, by the month
+ *                         they were for (lines naming no month: the row's date)
+ *   + other income        interest and other income
+ *   − spent from it       expenses, bank fees, refunds to owners
+ *   ± moved               transfers in and out of its accounts
+ *   = should hold at the end of the year
+ *
+ * A line with no fund counts for its account's fund, else Operating; an owner
+ * payment with no fund is "not split" and counts for no fund. Paid ahead,
+ * Not ours and Not explained yet count for none. Only confirmed lines count.
+ */
+import { fiscalYearOf } from "../finance/reports";
+import { pastIncomeGroupOf } from "../finance/categories";
+import type { LedgerEntry } from "../reporting/ledger";
+import { addTo, figure, unlabelledCents, type Figure, type PastBankRow } from "./past-summary";
+
+export interface FiguresFund {
+  id: string;
+  name: string;
+  kind: string | null;
+}
+
+export interface FiguresAccount {
+  id: string;
+  label: string;
+  fundId: string | null;
+}
+
+export interface FundFiguresInput {
+  year: number;
+  startMonth: number;
+  rows: readonly PastBankRow[];
+  funds: readonly FiguresFund[];
+  accounts: readonly FiguresAccount[];
+  /** Every worksheet year, with what was typed for its first day. */
+  years: ReadonlyArray<{ year: number; openingFunds: Record<string, number> | null }>;
+  /** What the statements say each account held at the end of `year`. */
+  accountClosing: ReadonlyMap<string, number | null>;
+}
+
+export type OpeningFrom = "typed" | "carried" | "none";
+
+export interface FundFigure {
+  fundId: string;
+  name: string;
+  kind: string | null;
+  openingCents: number;
+  openingFrom: OpeningFrom;
+  collected: Figure;
+  otherIncome: Figure;
+  spent: Figure;
+  moved: Figure;
+  shouldHoldCents: number;
+  /** The fund's own accounts. */
+  accountIds: string[];
+  /** What its own accounts held at the year's end; null with none, or one not proved. */
+  heldCents: number | null;
+  /** Accounts holding its money when it has none of its own (Operating's). */
+  heldBy: string[];
+  /** Should hold less what its own accounts hold: money another fund's account holds for it. */
+  elsewhereCents: number;
+}
+
+export interface FundFigures {
+  year: number;
+  funds: FundFigure[];
+  /** Owner payments confirmed with no fund: Split by Fund has not run on them. */
+  notSplit: Figure;
+  operatingFundId: string | null;
+}
+
+const monthYear = (month: string, startMonth: number) => fiscalYearOf(`${month}-01`, startMonth);
+
+/** The Operating fund: kind `operating`, else the first fund. */
+export const operatingOf = (funds: readonly FiguresFund[]): string | null => (funds.find((f) => f.kind === "operating") ?? funds[0])?.id ?? null;
+
+/** One year's movement per fund (no opening), and the owner payments not split. */
+function movement(rows: readonly PastBankRow[], year: number, startMonth: number, accountFund: (id: string | null) => string | null) {
+  const per = new Map<string, { collected: Figure; otherIncome: Figure; spent: Figure; moved: Figure }>();
+  const notSplit = figure();
+  const of = (fundId: string) => {
+    if (!per.has(fundId)) per.set(fundId, { collected: figure(), otherIncome: figure(), spent: figure(), moved: figure() });
+    return per.get(fundId)!;
+  };
+  for (const r of rows) {
+    const inYear = fiscalYearOf(r.date, startMonth) === year;
+    for (const l of r.lines) {
+      if (!l.confirmed) continue;
+      if (l.kind === "owner_payment") {
+        const parts = l.forMonths?.length ? l.forMonths.filter((m) => monthYear(m.month, startMonth) === year).map((m) => m.cents) : inYear ? [l.cents] : [];
+        for (const cents of parts) {
+          if (l.fundId) addTo(of(l.fundId).collected, r.id, cents);
+          else addTo(notSplit, r.id, cents);
+        }
+        continue;
+      }
+      if (!inYear) continue;
+      const fundId = l.fundId ?? accountFund(r.accountId);
+      if (!fundId) continue;
+      if (l.kind === "bank_interest" || l.kind === "other_income") addTo(of(fundId).otherIncome, r.id, l.cents);
+      else if (l.kind === "expense" || l.kind === "bank_fee" || l.kind === "owner_refund") addTo(of(fundId).spent, r.id, l.cents);
+      else if (l.kind === "transfer") addTo(of(accountFund(r.accountId) ?? fundId).moved, r.id, l.cents);
+    }
+  }
+  return { per, notSplit };
+}
+
+/**
+ * The fund figures of `year` (§7.4). The first day is typed for a year that
+ * has it; else the earlier worksheet year's "should hold", worked out the
+ * same way; else nothing.
+ */
+export function fundFigures(input: FundFiguresInput): FundFigures {
+  const operatingFundId = operatingOf(input.funds);
+  const fundOfAccount = new Map(input.accounts.map((a) => [a.id, a.fundId]));
+  const accountFund = (id: string | null) => (id ? fundOfAccount.get(id) : null) ?? operatingFundId;
+  const typed = new Map(input.years.map((y) => [y.year, y.openingFunds]));
+  const memo = new Map<number, ReturnType<typeof movement>>();
+  const moved = (year: number) => {
+    if (!memo.has(year)) memo.set(year, movement(input.rows, year, input.startMonth, accountFund));
+    return memo.get(year)!;
+  };
+  const closeOf = (fundId: string, year: number, opening: number) => {
+    const m = moved(year).per.get(fundId);
+    return opening + (m ? m.collected.cents + m.otherIncome.cents + m.spent.cents + m.moved.cents : 0);
+  };
+  const openingOf = (fundId: string, year: number, depth = 0): { cents: number; from: OpeningFrom } => {
+    const t = typed.get(year);
+    if (t && t[fundId] != null) return { cents: t[fundId]!, from: "typed" };
+    if (t) return { cents: 0, from: "typed" };
+    if (depth < 50 && typed.has(year - 1)) {
+      const before = openingOf(fundId, year - 1, depth + 1);
+      return { cents: closeOf(fundId, year - 1, before.cents), from: "carried" };
+    }
+    return { cents: 0, from: "none" };
+  };
+
+  const operatingAccounts = input.accounts.filter((a) => (a.fundId ?? operatingFundId) === operatingFundId).map((a) => a.id);
+  const now = moved(input.year);
+  const funds = input.funds.map((f): FundFigure => {
+    const opening = openingOf(f.id, input.year);
+    const m = now.per.get(f.id) ?? { collected: figure(), otherIncome: figure(), spent: figure(), moved: figure() };
+    const shouldHoldCents = closeOf(f.id, input.year, opening.cents);
+    const accountIds = input.accounts.filter((a) => (a.fundId ?? operatingFundId) === f.id).map((a) => a.id);
+    const closings = accountIds.map((id) => input.accountClosing.get(id) ?? null);
+    const heldCents = accountIds.length && closings.every((c) => c != null) ? closings.reduce((s: number, c) => s + c!, 0) : null;
+    return {
+      fundId: f.id,
+      name: f.name,
+      kind: f.kind,
+      openingCents: opening.cents,
+      openingFrom: opening.from,
+      ...m,
+      shouldHoldCents,
+      accountIds,
+      heldCents,
+      heldBy: accountIds.length ? [] : operatingAccounts,
+      elsewhereCents: f.id === operatingFundId ? 0 : shouldHoldCents - (heldCents ?? 0),
+    };
+  });
+  return { year: input.year, funds, notSplit: now.notSplit, operatingFundId };
+}
+
+// ── The year as ledger entries, for the finance dashboard (§7.5) ────────────
+
+const ENTRY_CATEGORY: Record<string, string> = { bank_fee: "bank_fees", owner_refund: "owner_refund" };
+
+/**
+ * Confirmed lines of `year` as `LedgerEntry`s (dollars, positive, with a
+ * direction): income by its group key, owner payments dated by the month they
+ * were for, everything else by the row's date. Paid ahead, transfers and Not
+ * ours are left out; Not explained yet and unlabelled money are one "Not yet
+ * labelled" entry per direction.
+ */
+export function pastYearFigures(input: { year: number; startMonth: number; rows: readonly PastBankRow[]; operatingFundId?: string | null }): LedgerEntry[] {
+  const out: LedgerEntry[] = [];
+  const open = { in: 0, out: 0 };
+  const lastDay = { in: "", out: "" };
+  const push = (date: string, cents: number, category: string, fund: string | null) => {
+    if (!cents) return;
+    out.push({ date, direction: cents > 0 ? "in" : "out", amount: Math.abs(cents) / 100, category, fund: fund ?? input.operatingFundId ?? null });
+  };
+  for (const r of input.rows) {
+    const inYear = fiscalYearOf(r.date, input.startMonth) === input.year;
+    for (const l of r.lines) {
+      if (!l.confirmed || ["paid_ahead", "transfer", "not_ours", "unexplained"].includes(l.kind)) continue;
+      if (l.kind === "owner_payment") {
+        const group = pastIncomeGroupOf(l.category ?? "dues");
+        if (l.forMonths?.length) {
+          for (const m of l.forMonths) if (monthYear(m.month, input.startMonth) === input.year) push(`${m.month}-01`, m.cents, group, l.fundId);
+        } else if (inYear) push(r.date, l.cents, group, l.fundId);
+        continue;
+      }
+      if (!inYear) continue;
+      const category = l.cents > 0 ? pastIncomeGroupOf(l.category ?? l.kind) : (l.category ?? ENTRY_CATEGORY[l.kind] ?? "other");
+      push(r.date, l.cents, category, l.fundId);
+    }
+    if (inYear) {
+      // `unlabelledCents` leaves an `unexplained` line uncovered, so it is counted here.
+      const left = unlabelledCents(r);
+      const side = r.cents >= 0 ? "in" : "out";
+      open[side] += Math.abs(left);
+      if (left && r.date > lastDay[side]) lastDay[side] = r.date;
+    }
+  }
+  for (const side of ["in", "out"] as const) {
+    if (open[side]) out.push({ date: lastDay[side], direction: side, amount: open[side] / 100, category: "not_labelled", label: "Not yet labelled", fund: null });
+  }
+  return out;
+}
