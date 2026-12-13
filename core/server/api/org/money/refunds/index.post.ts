@@ -40,6 +40,8 @@ export default defineEventHandler(async (event) => {
   if (!admin.isAdmin) throw createError({ statusCode: 403, message: "Only an administrator can ask for a refund." });
   await requireModule(event, b.orgId, "payments");
   await requireNoAccountingLead(b.orgId);
+  // A refund reaches Stripe: never from the demo (spec-payments-desk §1 rule 2; 4.6).
+  if (await isDemoOrg(b.orgId)) throw createError({ statusCode: 403, message: "Refunds are disabled in the demo." });
   const userId = String(session.user?.id ?? "");
 
   const read = await readItemsBatch({

@@ -261,6 +261,15 @@ describe("the bookkeeper grant opens nothing else (D-51)", () => {
     await expect(handler({ __query: { orgId: ORG }, ...event })).rejects.toMatchObject({ statusCode: 403 });
   });
 
+  it("an admin may not ask for a refund in the demo (§1 rule 2; 4.6)", async () => {
+    me = { role: ROLE.admin };
+    vi.stubGlobal("isDemoOrg", async () => true);
+    // No QuickBooks link: requireNoAccountingLead reads none.
+    vi.stubGlobal("getTypedDirectus", () => ({ request: async () => [] }));
+    const handler = (await import("#core/server/api/org/money/refunds/index.post")).default as (e: any) => Promise<unknown>;
+    await expect(handler({ __body: refund })).rejects.toMatchObject({ statusCode: 403, message: "Refunds are disabled in the demo." });
+  });
+
   it("a manager with Projects may not ask for a credit either (§6.3, §8; 4.6)", async () => {
     me = pm({ projects: true, billing: true });
     const handler = (await import("#core/server/api/org/money/credits/index.post")).default as (e: any) => Promise<unknown>;
