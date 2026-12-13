@@ -9,6 +9,8 @@ import { describe, it, expect, vi, beforeAll, beforeEach } from "vitest";
 import { ID, ORG, OTHER, PERSONAS, ev, seed, stubGlobals, uuid, type Db, type Who } from "./__fixtures__/responsibilities-db";
 
 vi.mock("@directus/sdk", async () => (await import("./__fixtures__/responsibilities-db")).sdkMock());
+let fundsOn = true;
+vi.mock("#core/server/utils/funds", async (importOriginal) => ({ ...(await importOriginal<object>()), fundsOnFor: async () => fundsOn }));
 
 const F = { op: uuid(901), res: uuid(902), closed: uuid(903), theirs: uuid(904) };
 const U = { a: uuid(911), b: uuid(912), theirs: uuid(913) };
@@ -90,6 +92,7 @@ beforeEach(() => {
   state.db = db();
   state.who = PERSONAS.admin;
   batches = 0;
+  fundsOn = true;
   fake.reset();
 });
 
@@ -143,6 +146,14 @@ describe("POST /api/org/money/schedules", () => {
     await expect(create({ who: { units: [U.theirs] } })).rejects.toMatchObject({ statusCode: 400 });
     await expect(create({ who: { member: ID.memberOther } })).rejects.toMatchObject({ statusCode: 400 });
     expect(writes()).toHaveLength(0);
+  });
+
+  it("keeps dues in Operating while the funds module is off (4.6)", async () => {
+    fundsOn = false;
+    await expect(create({ funds: [{ fundId: F.op, amount: 320 }, { fundId: F.res, amount: 80 }] })).rejects.toMatchObject({ statusCode: 400, message: expect.stringContaining("Operating") });
+    expect(writes()).toHaveLength(0);
+    await create({ funds: [{ fundId: F.op, amount: 400 }] });
+    expect(rows()).toHaveLength(1);
   });
 
   it("refuses a split that cannot bill, naming the homes", async () => {

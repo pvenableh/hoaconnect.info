@@ -12,6 +12,7 @@ import { scheduleRows, type GroupInput } from "#core/shared/billing/schedule-gro
 import { createManyAs } from "#core/server/utils/create-as";
 import { checkGroup, duesSpecs, groupSchema, refuseBeforeBooks } from "#core/server/utils/dues-setup";
 import { readBatchWithLead, refuseWhileQuickbooksLeads } from "#core/server/utils/quickbooks";
+import { fundsOnFor } from "#core/server/utils/funds";
 
 const id = z.string().uuid("That isn't a valid id.");
 const body = z
@@ -46,7 +47,7 @@ export default defineEventHandler(async (event) => {
   const prior = (read.prior ?? []) as any[];
   if (prior.length) return { replayed: true, schedules: numericMoney(prior, ["amount"]) };
 
-  checkGroup(orgId, read as any, group);
+  checkGroup(orgId, read as any, group, { fundsOn: await fundsOnFor(event, orgId) });
   refuseBeforeBooks((read.org as any[])?.[0], group.start_date);
 
   // Ids in fund-line order: rounding ties between funds go to the first id

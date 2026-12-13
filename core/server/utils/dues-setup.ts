@@ -6,7 +6,7 @@
 import { z } from "zod";
 import { scheduleLinks, type BillableLink } from "#core/shared/billing/engine";
 import { billableLinksOf, firstOfMonthDay, unitFactsOf } from "#core/shared/billing/dues-plan";
-import { scheduleFundFor } from "#core/shared/billing/schedule-fund";
+import { lateFeeFundFor, scheduleFundFor } from "#core/shared/billing/schedule-fund";
 import { fundLinesRefusal, type GroupInput } from "#core/shared/billing/schedule-group";
 import { unitAmounts, type SplitUnit } from "#core/shared/billing/split";
 
@@ -88,13 +88,23 @@ export interface CheckedGroup {
  * Refuse a group that cannot be billed, naming why: the fund lines, the dates,
  * the funds, the homes, and the split (D-20) as of the first due date.
  */
-export function checkGroup(orgId: string, read: { members: any[]; funds: any[]; units: any[]; links: any[] }, group: GroupInput): CheckedGroup {
+export function checkGroup(
+  orgId: string,
+  read: { members: any[]; funds: any[]; units: any[]; links: any[] },
+  group: GroupInput,
+  /** The `funds` module (fundsOnFor): off, everything lands in Operating, as a one-off charge does (4.6). */
+  opts: { fundsOn?: boolean } = {},
+): CheckedGroup {
   const lines = fundLinesRefusal(group.split_method, group.funds);
   if (lines) throw refuse(400, lines);
   if (group.end_date && group.end_date < group.start_date) throw refuse(400, "The end date is before the start date.");
+  const operating = lateFeeFundFor(read.funds);
   for (const line of group.funds) {
     const target = scheduleFundFor(orgId, read.funds, line.fundId);
     if ("reason" in target) throw refuse(400, target.reason);
+    if (opts.fundsOn === false && target.fund && target.fund !== operating) {
+      throw refuse(400, "Funds are not turned on in this community, so dues land in Operating.");
+    }
   }
 
   const active = activeMembersOf(read.members);

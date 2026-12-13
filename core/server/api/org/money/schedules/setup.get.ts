@@ -9,6 +9,8 @@ import { billableLinksOf, dayInZone, unitFactsOf } from "#core/shared/billing/du
 import { byUnitLabel, responsibleLink } from "#core/shared/billing/split";
 import { activeMembersOf, BILLING_TIMEZONE, booksStartOf, duesSpecs } from "#core/server/utils/dues-setup";
 import { readBatchWithLead } from "#core/server/utils/quickbooks";
+import { fundsOnFor } from "#core/server/utils/funds";
+import { lateFeeFundFor } from "#core/shared/billing/schedule-fund";
 
 export default defineEventHandler(async (event) => {
   await requireUserSession(event);
@@ -47,6 +49,9 @@ export default defineEventHandler(async (event) => {
     .sort((a, b) => byUnitLabel({ label: a.label, unitId: a.id }, { label: b.label, unitId: b.id }));
 
   const fee = lateFeeSettingsOf(org);
+  // With the funds module off, dues land in Operating: no other fund is offered (4.6).
+  const fundsOn = await fundsOnFor(event, orgId);
+  const operating = lateFeeFundFor(read.funds as any[]);
   return {
     quickbooksLeads: lead,
     booksStart: booksStartOf(org),
@@ -54,7 +59,7 @@ export default defineEventHandler(async (event) => {
     lateFee: fee.enabled && fee.amount > 0 ? lateFeeSentence(fee) : null,
     units,
     funds: (read.funds as any[])
-      .filter((f) => f.status !== "closed")
+      .filter((f) => f.status !== "closed" && (fundsOn || String(f.id) === operating))
       .map((f) => ({ id: String(f.id), name: String(f.name ?? ""), kind: String(f.kind ?? "") })),
   };
 });

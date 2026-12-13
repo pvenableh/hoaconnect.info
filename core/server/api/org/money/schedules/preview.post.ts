@@ -18,6 +18,7 @@ import { scheduleRows, type GroupInput } from "#core/shared/billing/schedule-gro
 import { creditFromRows, type OpenChargeRow } from "#core/shared/billing/dues-credit";
 import { activeMembersOf, BILLING_TIMEZONE, checkGroup, duesSpecs, groupSchema, refuseBeforeBooks } from "#core/server/utils/dues-setup";
 import { readBatchWithLead, refuseWhileQuickbooksLeads } from "#core/server/utils/quickbooks";
+import { fundsOnFor } from "#core/server/utils/funds";
 
 const body = z
   .object({
@@ -64,7 +65,7 @@ export default defineEventHandler(async (event) => {
   await requireModule(event, orgId, "payments");
   if (lead) refuseWhileQuickbooksLeads();
 
-  const { links: ownerLinks } = checkGroup(orgId, read as any, group);
+  const { links: ownerLinks } = checkGroup(orgId, read as any, group, { fundsOn: await fundsOnFor(event, orgId) });
   const active = activeMembersOf(read.members as any[]);
   const today = dayInZone(BILLING_TIMEZONE());
 
