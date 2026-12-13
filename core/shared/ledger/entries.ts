@@ -2843,6 +2843,48 @@ export function buildPastYearSharedEntry(input: {
   };
 }
 
+/**
+ * "Pat Lee set Cy Home's start date on Unit 2 to Jan 1, 2025 (was not set)."
+ * "Pat Lee confirmed Cy Home owned Unit 2 before 2025: start date set to Jan 1, 2025."
+ */
+export function buildOwnerStartSetEntry(input: {
+  readonly organizationId: string;
+  readonly organizationName: string | null;
+  readonly unitId: string;
+  readonly unitLabel: string;
+  readonly linkId: string;
+  readonly ownerName: string;
+  readonly startDate: string;
+  readonly previousDate: string | null;
+  readonly beforeYear: number | null;
+  readonly actor: LedgerActor;
+  readonly occurredAt: string;
+}): LedgerEntry {
+  const day = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
+  const summary = input.beforeYear
+    ? `${input.actor.name} confirmed ${input.ownerName} owned ${input.unitLabel} before ${input.beforeYear}: start date set to ${day(input.startDate)}.`
+    : `${input.actor.name} set ${input.ownerName}'s start date on ${input.unitLabel} to ${day(input.startDate)} (was ${input.previousDate ? day(input.previousDate) : "not set"}).`;
+  return {
+    schema_version: LEDGER_SCHEMA_VERSION,
+    organization: input.organizationId,
+    event_type: "owner_start_set",
+    occurred_at: input.occurredAt,
+    actor_user: input.actor.userId,
+    actor_name: input.actor.name,
+    actor_email: input.actor.email,
+    visibility: defaultVisibilityFor("owner_start_set"),
+    summary,
+    payload: {
+      organization_name: input.organizationName,
+      unit_id: input.unitId,
+      link_id: input.linkId,
+      start_date: input.startDate,
+      previous_start_date: input.previousDate,
+      confirmed_before_year: input.beforeYear,
+    },
+  };
+}
+
 // ── Pay links (docs/spec-pay-link.md §2.5, §6.3, package 3.1b) ───────────────
 
 /**

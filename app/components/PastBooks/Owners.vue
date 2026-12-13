@@ -10,6 +10,16 @@ import { toast } from "vue-sonner";
 import type { EarlierNote, EarlierYear } from "#core/shared/money/earlier-history";
 import { errorOf, fdate } from "~/components/Bank/bank";
 
+interface NoStart {
+  oldestYear: number;
+  oldestDay: string;
+  homes: Array<{
+    unitId: string;
+    label: string;
+    owners: Array<{ linkId: string; name: string; endDate: string | null }>;
+    ended: Array<{ name: string; endDate: string }>;
+  }>;
+}
 interface OwnersAnswer {
   year: number;
   source: "statements" | "reference_ledger";
@@ -19,6 +29,7 @@ interface OwnersAnswer {
   takenBackAt: string | null;
   canShare: boolean;
   shareProblem: string | null;
+  noStart: NoStart | null;
   units: Array<{ id: string; label: string }>;
   notes: Array<EarlierNote & { home: string; from: string; answeredBy: string | null }>;
   loads: Array<{ importKey: string; rows: number; homes: number; first: string; last: string; loadedAt: string | null }>;
@@ -66,6 +77,36 @@ async function setShared(share: boolean) {
   try {
     await $fetch(`/api/org/past-books/years/${props.year}/${share ? "share" : "unshare"}`, { method: "POST", body: { orgId: props.orgId } });
     toast.success(share ? `${props.year} shared with owners` : `${props.year} taken back`);
+    await load();
+    emit("changed");
+  } catch (e) {
+    toast.error(errorOf(e));
+  } finally {
+    busy.value = false;
+  }
+}
+
+// ── Homes waiting for a start date ──────────────────────────────────────────
+
+const { buildOrgPath } = useOrgNavigation();
+const ownerRow = (unitId: string, linkId: string) => buildOrgPath(`/admin/units/${unitId}?owner=${encodeURIComponent(linkId)}`);
+
+/** One home at a time: never a blanket answer. */
+async function confirmBefore(h: NoStart["homes"][number]) {
+  const n = part.value?.noStart;
+  if (!n || busy.value) return;
+  const who = h.owners.map((o) => o.name).join(" and ");
+  const ended = h.ended.map((e) => `${e.name}'s ownership ended ${fdate(e.endDate)}.`);
+  const ok = await confirm({
+    title: `Did ${who} own ${h.label} before ${n.oldestYear}?`,
+    body: [`Sets the start date to ${fdate(n.oldestDay)}: ${h.owners.length === 1 ? "they see" : "each sees"} every year from then on.`, ...ended, "If they bought later, enter the day on the unit instead."].join(" "),
+    confirmLabel: "Yes, Before " + n.oldestYear,
+  });
+  if (!ok) return;
+  busy.value = true;
+  try {
+    await $fetch(`/api/org/past-books/years/${props.year}/owned-before`, { method: "POST", body: { orgId: props.orgId, unitId: h.unitId } });
+    toast.success(`${h.label}: start date saved`);
     await load();
     emit("changed");
   } catch (e) {
@@ -139,6 +180,17 @@ async function removeLoad(l: OwnersAnswer["loads"][number]) {
           <template v-else>Not shared. Owners do not see it.</template>
         </p>
         <p v-if="!part.shared && part.shareProblem" class="text-sm t-text-muted">{{ part.shareProblem }}</p>
+        <ul v-if="!part.shared && part.noStart" class="divide-y" data-testid="no-start-homes">
+          <li v-for="h in part.noStart.homes" :key="h.unitId" class="py-2 flex flex-wrap items-center justify-between gap-2 text-sm">
+            <span class="t-text">
+              <span class="font-medium">{{ h.label }}</span>
+              <template v-for="o in h.owners" :key="o.linkId">
+                · <NuxtLink :to="ownerRow(h.unitId, o.linkId)" class="underline">{{ o.name }}</NuxtLink>
+              </template>
+            </span>
+            <AppButton v-if="canWrite" size="sm" variant="outline" :disabled="busy" data-testid="owned-before" @click="confirmBefore(h)">Owned This Home Before {{ part.noStart.oldestYear }}</AppButton>
+          </li>
+        </ul>
         <p v-if="canWrite && !part.shared && part.source === 'statements'" class="type-meta t-text-muted">Share before you bring balances forward: owners can check their own months first.</p>
         <div v-if="canWrite" class="flex gap-2">
           <AppButton v-if="!part.shared" size="sm" :disabled="busy || !!part.shareProblem" data-testid="share-year" @click="setShared(true)">Share With Owners</AppButton>

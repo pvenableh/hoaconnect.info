@@ -454,6 +454,15 @@ const CATALOGUE = [
     note: "The board took a shared past year back: owners no longer see it on My account.",
   },
   {
+    key: "owner_start_set",
+    label: "Ownership start date set",
+    icon: "calendar",
+    category: "access",
+    // Board-only: it names one owner and the day they took over a home.
+    defaultVisibility: "board",
+    note: "An admin or the Treasurer set the day an owner took over a home, or confirmed they owned it before the oldest past year. It decides which years that owner sees in Earlier history.",
+  },
+  {
     key: "fund_opened",
     label: "Fund opened",
     icon: "piggy-bank",

@@ -51,7 +51,7 @@ function intoBooksSpecs(orgId: string): Record<string, any> {
       limit: 1,
     },
     ibOpening: { collection: "books_openings", filter: org, fields: [...OPENING_FIELDS], limit: 1 },
-    ibAdjustments: { collection: "opening_adjustments", filter: org, fields: [...ADJUSTMENT_FIELDS, "past_year", "worksheet_snapshot"], sort: ["date_created"], limit: -1 },
+    ibAdjustments: { collection: "opening_adjustments", filter: org, fields: [...ADJUSTMENT_FIELDS, "worksheet_snapshot"], sort: ["date_created"], limit: -1 },
     ibFunds: { collection: "finance_funds", filter: org, fields: [...OPENING_FUND_FIELDS], limit: -1 },
     ibApprovals: { collection: "money_approvals", filter: { ...org, kind: { _eq: "opening" } }, fields: [...APPROVAL_FIELDS], limit: -1 },
     ...paidAheadSpecs(orgId),
@@ -285,8 +285,8 @@ export async function postPaidAhead(event: H3Event, r: IntoBooksRead, year: numb
   const view = intoBooksOf(r, year);
   const chosen = prior.length ? [] : pick(view.paidAhead, body.unitIds);
   if (!prior.length && !chosen.length) refusePast(422, "nothing", "Every home's paid-ahead money is credited already.");
-  // The cash is in the opening bank balance: the opening's statement is the document, as PB.A's lists.
-  const documentId = prior[0]?.documentId ?? body.documentId ?? r.ctx.opening?.fileIds[0] ?? (await summaryDocument(r, who.userId));
+  // The year summary is the document, as for the other worksheet asks: the credits read "The <year> year summary" (W1).
+  const documentId = prior[0]?.documentId ?? body.documentId ?? (await summaryDocument(r, who.userId));
   const out = await writeOpeningBatch(event, r.ctx, who, {
     kind: "paid_ahead",
     clientKey: body.clientKey,

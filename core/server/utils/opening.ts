@@ -23,7 +23,7 @@ export const OPENING_FIELDS = [
   "id", "state", "statement_lines", "statement_total", "fund_lines", "under_review_opening", "files", "note", "opened_at", "opened_by", "created_by", "date_created",
 ] as const;
 export const ADJUSTMENT_FIELDS = [
-  "id", "kind", "fund", "amount", "fees_amount", "member", "unit", "year", "reason", "document", "status", "approval", "requested_by", "posted_at", "posted_rows", "client_key", "date_created",
+  "id", "kind", "fund", "amount", "fees_amount", "member", "unit", "year", "reason", "document", "status", "approval", "requested_by", "posted_at", "posted_rows", "client_key", "date_created", "past_year",
 ] as const;
 export const OPENING_FUND_FIELDS = ["id", "name", "kind", "status", "opening_balance", "opening_balance_date", "date_created"] as const;
 

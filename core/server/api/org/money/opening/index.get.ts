@@ -10,7 +10,7 @@ import { progressLabel } from "#core/shared/money/approval-rule";
 import { readViewOf, normaliseApproval, decisionsByApproval, DECISION_FIELDS, APPROVAL_FIELDS, orgDecisionsFilter } from "#core/server/utils/money-approvals";
 import { namesByUser } from "#core/shared/members/display-name";
 import {
-  adjustedSince, availableToMove, fundOpeningNow, insideWords, isFirstOfMonth, negativeLineWords, openingPhraseOf, openingPlan,
+  adjustedSince, availableToMove, fundOpeningNow, insideWords, isFirstOfMonth, negativeLineWords, openingDocumentLabel, openingPhraseOf, openingPlan,
   refusalWords, statementTotalNow, suggestedStart, underReview,
 } from "#core/shared/money/opening";
 import { booksOpen, householdName, readOpening, requireOpeningRead } from "#core/server/utils/opening";
@@ -170,6 +170,7 @@ export default defineEventHandler(async (event) => {
         year: a.year,
         reason: a.reason,
         documentId: a.documentId,
+        documentLabel: openingDocumentLabel(a),
         postedAt: a.postedAt,
         dateCreated: a.dateCreated,
         requestedBy: a.requestedBy ? (names.get(a.requestedBy) ?? "Someone") : null,

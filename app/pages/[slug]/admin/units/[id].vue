@@ -127,6 +127,33 @@ const startEnd = (o: OccupantRecord) => {
   endingOwner.value = { assignmentId: o.id, memberId: o.member_id.id, name: memberName(o.member_id) };
   endOpen.value = true;
 };
+
+// ── Owned Since (admins and the Treasurer) ────────────────────────────────────
+const canSetStart = computed(() => canManage.value || can("money:bill"));
+const sinceOwner = ref<{ assignmentId: string; name: string; startDate: string | null; endDate: string | null } | null>(null);
+const sinceOpen = ref(false);
+const startSince = (o: OccupantRecord) => {
+  sinceOwner.value = { assignmentId: o.id, name: memberName(o.member_id), startDate: o.start_date ?? null, endDate: o.end_date ?? null };
+  sinceOpen.value = true;
+};
+// Share with Owners links a home here with ?owner=<link>: show that row and its sheet, once.
+let shownOwner = "";
+watch(
+  records,
+  async (r) => {
+    const id = String(route.query.owner ?? "");
+    const row = id ? r?.occupants.find((o) => String(o.id) === id) : undefined;
+    if (!row || !isOwner(row) || shownOwner === id) return;
+    shownOwner = id;
+    if (occupants.value.history.some((o) => o.id === row.id)) showAllPast.value = true;
+    await loadCapabilities().catch(() => {});
+    await nextTick();
+    document.querySelector(`[data-owner-row="${CSS.escape(id)}"]`)?.scrollIntoView({ block: "center" });
+    if (canSetStart.value) startSince(row);
+  },
+  { immediate: true },
+);
+
 const moneyVersion = ref(0);
 const afterEnd = async () => {
   moneyVersion.value += 1;
@@ -282,6 +309,7 @@ const residentMeta = (o: OccupantRecord) =>
     o.is_primary_unit ? "primary unit" : null,
     o.ownership_percentage ? `pays ${o.ownership_percentage}% of this unit's charges` : null,
     range(o.start_date, o.end_date),
+    isOwner(o) && !o.start_date ? "no start date" : null,
   ].filter(Boolean).join(" · ");
 
 /** Ending a record is in its edit sheet: the row opens the sheet, the sheet ends it. */
@@ -373,9 +401,9 @@ const headerDescription = computed(() => {
         <section class="space-y-2" aria-label="Residents" data-testid="unit-residents">
           <h2 class="type-meta px-4">Residents</h2>
           <AppGroupedList as="ul" :empty="!occupants.current.length" empty-icon="lucide:users" empty-title="No one lives here now">
-            <li v-for="o in occupants.current" :key="o.id" data-testid="unit-resident">
+            <li v-for="o in occupants.current" :key="o.id" :data-owner-row="o.id" data-testid="unit-resident">
               <AppGroupedRow :title="memberName(o.member_id)" :meta="residentMeta(o)">
-                <template v-if="canManage && isOwner(o) && o.member_id?.id" #trailing>
+                <template v-if="(canManage || canSetStart) && isOwner(o) && o.member_id?.id" #trailing>
                   <DropdownMenu>
                     <DropdownMenuTrigger as-child>
                       <AppButton variant="ghost" size="icon-sm" :aria-label="`More actions for ${memberName(o.member_id)}`" data-testid="owner-more">
@@ -383,7 +411,10 @@ const headerDescription = computed(() => {
                       </AppButton>
                     </DropdownMenuTrigger>
                     <AppDropdownMenuContent align="end">
-                      <DropdownMenuItem class="cursor-pointer" data-testid="end-ownership" @select="startEnd(o)">
+                      <DropdownMenuItem v-if="canSetStart" class="cursor-pointer" data-testid="owned-since" @select="startSince(o)">
+                        <Icon name="lucide:calendar" class="w-4 h-4 mr-2" /> Owned Since
+                      </DropdownMenuItem>
+                      <DropdownMenuItem v-if="canManage" class="cursor-pointer" data-testid="end-ownership" @select="startEnd(o)">
                         <Icon name="lucide:log-out" class="w-4 h-4 mr-2" /> End Ownership
                       </DropdownMenuItem>
                     </AppDropdownMenuContent>
@@ -396,8 +427,12 @@ const headerDescription = computed(() => {
           <template v-if="occupants.history.length">
             <h3 class="type-meta px-4 pt-2">Past residents</h3>
             <AppGroupedList as="ul">
-              <li v-for="o in showAllPast ? pastResidents.all : pastResidents.rows" :key="o.id">
-                <AppGroupedRow :title="memberName(o.member_id)" :meta="residentMeta(o)" />
+              <li v-for="o in showAllPast ? pastResidents.all : pastResidents.rows" :key="o.id" :data-owner-row="o.id">
+                <AppGroupedRow :title="memberName(o.member_id)" :meta="residentMeta(o)">
+                  <template v-if="canSetStart && isOwner(o) && o.member_id?.id" #trailing>
+                    <AppButton variant="ghost" size="sm" :aria-label="`Owned since, ${memberName(o.member_id)}`" data-testid="owned-since-past" @click="startSince(o)">Owned Since</AppButton>
+                  </template>
+                </AppGroupedRow>
               </li>
             </AppGroupedList>
             <AppButton v-if="pastResidents.more" variant="link" size="sm" class="px-4" @click="showAllPast = !showAllPast">
@@ -541,6 +576,15 @@ const headerDescription = computed(() => {
         :unit-id="unitId"
         :unit-label="`Unit ${records.unit.unit_number}`"
         :owner="endingOwner"
+        @done="afterEnd"
+      />
+
+      <UnitsOwnedSinceSheet
+        v-if="records && selectedOrgId"
+        v-model:open="sinceOpen"
+        :org-id="selectedOrgId"
+        :unit-label="`Unit ${records.unit.unit_number}`"
+        :owner="sinceOwner"
         @done="afterEnd"
       />
 

@@ -19,6 +19,7 @@ const confirm = vi.fn(async () => true);
 vi.stubGlobal("useConfirm", () => ({ confirm, prompt: vi.fn(async () => "Fixed.") }));
 const sent = vi.fn(async (_url: string, _o?: unknown): Promise<any> => ({}));
 vi.stubGlobal("$fetch", sent);
+vi.stubGlobal("useOrgNavigation", () => ({ buildOrgPath: (path: string) => `/acme${path}` }));
 
 const MONTHS = ["2026-01", "2026-02", "2026-03"];
 const year = earlierHistory({
@@ -36,7 +37,8 @@ const { default: EarlierYear } = await import("../../app/components/Payment/Earl
 const { default: Owners } = await import("../../app/components/PastBooks/Owners.vue");
 
 const AppButton = defineComponent({ inheritAttrs: false, props: ["asChild", "disabled"], setup: (p, { slots, attrs }) => () => h("button", { type: "button", disabled: p.disabled, ...attrs }, slots.default?.()) });
-const global = { components: { AppButton, PaymentEarlierYear: EarlierYear } };
+const NuxtLink = defineComponent({ props: ["to"], setup: (p, { slots }) => () => h("a", { href: p.to }, slots.default?.()) });
+const global = { components: { AppButton, NuxtLink, PaymentEarlierYear: EarlierYear } };
 
 beforeEach(() => {
   sent.mockReset();
@@ -89,6 +91,23 @@ describe("the board's Owners part", () => {
     expect(confirm).toHaveBeenCalledOnce();
     expect(sent.mock.calls.map((c) => c[0])).toContain("/api/org/past-books/years/2026/share");
     expect(v.get('[data-testid="share-state"]').text()).toMatch(/^Shared with owners \w{3} \d+, 2027\. /);
+  });
+
+  it("lists each home with no start date: a link to its owner row, and one confirmation per home", async () => {
+    const home = (n: string, name: string) => ({ unitId: `u${n}`, label: `Unit ${n}`, owners: [{ linkId: n, name, endDate: null }], ended: [] });
+    const noStart = { oldestYear: 2025, oldestDay: "2025-01-01", homes: [home("2", "Cy Home"), home("3", "Dee Home")] };
+    sent.mockResolvedValueOnce(part({ shareProblem: "Add the day each owner took over first.", noStart }));
+    const w = mount(Owners, { props: { orgId: "org-1", year: 2026, readOnly: false }, global });
+    await flushPromises();
+    expect(w.findAll('[data-testid="no-start-homes"] li')).toHaveLength(2);
+    expect(w.get('[data-testid="no-start-homes"] a').attributes("href")).toBe("/acme/admin/units/u2?owner=2");
+    const buttons = w.findAll('[data-testid="owned-before"]');
+    expect(buttons[0]!.text()).toBe("Owned This Home Before 2025");
+    sent.mockResolvedValueOnce({}).mockResolvedValueOnce(part({ shareProblem: null, noStart: null }));
+    await buttons[1]!.trigger("click");
+    await flushPromises();
+    expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ title: "Did Dee Home own Unit 3 before 2025?" }));
+    expect(sent.mock.calls.filter((c) => String(c[0]).endsWith("/owned-before"))).toEqual([["/api/org/past-books/years/2026/owned-before", { method: "POST", body: { orgId: "org-1", unitId: "u3" } }]]);
   });
 
   it("previews a home as its owner will see it", async () => {

@@ -19,6 +19,7 @@ export interface OpeningAdjustmentRow {
   year: number | null;
   reason: string;
   documentId: string | null;
+  documentLabel: string;
   postedAt: string | null;
   dateCreated: string | null;
   requestedBy: string | null;

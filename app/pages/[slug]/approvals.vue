@@ -54,7 +54,7 @@ interface ApprovalItem {
   decisions: { id: string; decision: "approve" | "reject"; note: string | null; date_created: string | null; office: string | null; name: string }[];
   subject:
     | { type: "credit" | "refund"; id: string; phrase: string; amount: number | null; applyNow?: boolean; execution: { executedAt: string | null; error: string | null } }
-    | { type: "opening"; id: string; kind: string; phrase: string; amount: number | null; reason: string | null; documentId: string | null; status: string | null }
+    | { type: "opening"; id: string; kind: string; phrase: string; amount: number | null; reason: string | null; documentId: string | null; documentLabel: string; status: string | null }
     | { type: "transfer"; id: string; from: string | null; to: string | null; amount: number | null; reason: string | null; status: string | null }
     | { type: "expense"; id: string; title: string; vendor: string | null; amount: number | null; status: string | null; paid_without_approval: boolean }
     | {
@@ -296,7 +296,7 @@ useShortcuts([
                 rel="noopener"
                 class="text-sm t-text-accent hover:underline inline-flex items-center gap-1"
                 data-testid="approval-opening-document"
-              ><Icon name="lucide:file-text" class="w-4 h-4" />The accountant's document</a>
+              ><Icon name="lucide:file-text" class="w-4 h-4" />{{ open.subject.documentLabel }}</a>
               <div class="flex flex-wrap gap-x-4 gap-y-1 pt-1">
                 <AppStatusDot :tone="STATE_TONE[open.state] ?? 'neutral'" :label="stateLabel(open)" />
                 <span v-if="paidEarly(open)" class="type-meta text-warning inline-flex items-center gap-1">

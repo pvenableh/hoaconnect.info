@@ -64,7 +64,7 @@ function reachers(): Set<string> {
 /** The only places allowed to read it: its routes, the board's Owners part, the owner's section. */
 const ALLOWED = [
   /^core\/server\/api\/org\/my-account\/earlier-history\//,
-  /^core\/server\/api\/org\/past-books\/years\/\[year\]\/(share|unshare|owners|owner-view)\.(post|get)$/,
+  /^core\/server\/api\/org\/past-books\/years\/\[year\]\/(share|unshare|owners|owner-view|owned-before)\.(post|get)$/,
   /^core\/server\/api\/org\/past-books\/notes\//,
   /^core\/server\/api\/org\/past-books\/reference\//,
   /^app\/components\/PastBooks\/(Owners|ReferenceSheet)$/,

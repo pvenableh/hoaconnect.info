@@ -249,7 +249,7 @@ describe("Ask for an Adjustment", () => {
     const row = state.db.opening_adjustments!.find((x) => x.id === asked.adjustment.id)!;
     expect(row).toMatchObject({ kind: "fund", fund: "f-sa", amount: 8000, year: 2026, reason: "From bank statements, 2026", document: DOC, past_year: "py26", status: "proposed" });
     expect(row.worksheet_snapshot).toMatchObject({ source: "past_books", year: 2026, shouldHoldCents: 800_000, openingFrom: "typed", amountCents: 800_000 });
-    expect(asked.adjustment.phrase).toBe("Move $8,000.00 from the opening under review to Special assessment (2026, confirmed by the accountant)");
+    expect(asked.adjustment.phrase).toBe("Move $8,000.00 from the opening under review to Special assessment (2026, from the past-books worksheet)");
     expect((await books()).adjustments.funds.find((f: any) => f.fundId === "f-sa").state).toBe("waiting");
 
     const before = await h.opening!(ev({ query: { orgId: ORG } }));
@@ -302,7 +302,7 @@ describe("Bring Forward Balances", () => {
     const record = await h.opening!(ev({ query: { orgId: ORG } }));
     const singles = record.adjustments.filter((a: any) => a.kind === "owner" && a.status === "posted");
     expect(singles).toHaveLength(6);
-    expect(singles.map((a: any) => a.phrase)).toContain("Bring forward $100.00 owed by Owner 1 (2026, confirmed by the accountant)");
+    expect(singles.map((a: any) => a.phrase)).toContain("Bring forward $100.00 owed by Owner 1 (2026, from the past-books worksheet)");
     expect(booksCheck().map((r2) => [r2.rule, r2.failures])).toEqual([[20, []], [23, []]]);
     // Home 9 owed nothing by the statements: its single balance is for a person to look at.
     expect((await books()).broughtForward.map((p: any) => [p.unitId, p.state])).toEqual([...[1, 2, 3, 4, 5].map((n) => [`u${n}`, "brought"]), ["u9", "more_than_owed"]]);
@@ -445,7 +445,7 @@ describe("balances brought forward by fund (PB.7b)", () => {
     // The opening record reads them as 4.11's single balances, the assessment's named.
     const record = await h.opening!(ev({ query: { orgId: ORG } }));
     expect(record.adjustments.filter((x: any) => x.kind === "owner" && x.status === "posted").map((x: any) => x.phrase)).toEqual(
-      expect.arrayContaining(["Bring forward $1,200.00 owed by Owner 1 (2026, confirmed by the accountant)", "Bring forward $800.00 owed by Owner 1 to Special assessment (2026, confirmed by the accountant)"]),
+      expect.arrayContaining(["Bring forward $1,200.00 owed by Owner 1 (2026, from the past-books worksheet)", "Bring forward $800.00 owed by Owner 1 to Special assessment (2026, from the past-books worksheet)"]),
     );
   });
 

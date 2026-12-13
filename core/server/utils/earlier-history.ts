@@ -31,6 +31,7 @@ import { overridesOf, RATE_FIELDS, UNIT_FACT_FIELDS } from "#core/server/utils/p
 import { pastBooksGate, refusePast, type PastBooksViewer } from "#core/server/utils/past-books";
 import { typedMonthsSpec, typedYearsOf, yearScopeKey } from "#core/server/utils/past-lines";
 import { unitWords } from "#core/server/utils/my-account";
+import { orgToday, ownedSinceRefusal, writeOwnedSince } from "#core/server/utils/owned-since";
 import { createAs, createManyAs } from "#core/server/utils/create-as";
 import { storeRecordUpload } from "#core/server/utils/private-uploads";
 import { streamDirectusFile } from "#core/server/utils/asset-stream";
@@ -287,43 +288,113 @@ export async function previewHistory(event: H3Event, orgId: string, year: number
 
 // ── Share with Owners / Unshare ─────────────────────────────────────────────
 
-/** The community's owner links with no start date, and its fiscal start: the share check's reads. */
+/** The community's owner links with no start date, its fiscal start and its past years: the share check's reads. */
 function noStartSpecs(orgId: string): Record<string, any> {
   return {
     nsLinks: {
       collection: "hoa_member_units",
-      fields: ["id", "unit_id.id", "unit_id.unit_number", "member_type", "member_id.member_type", "start_date", "end_date", "status"],
+      fields: ["id", "unit_id.id", "unit_id.unit_number", "member_type", "member_id.id", "member_id.member_type", "member_id.first_name", "member_id.last_name", "start_date", "end_date", "status"],
       filter: { unit_id: { organization: { _eq: orgId } }, start_date: { _null: true } },
       limit: -1,
     },
-    nsOrg: { collection: "hoa_organizations", fields: ["id", "fiscal_year_start_month"], filter: { id: { _eq: orgId } }, limit: 1 },
+    nsOrg: { collection: "hoa_organizations", fields: ["id", "fiscal_year_start_month", "timezone"], filter: { id: { _eq: orgId } }, limit: 1 },
+    nsYears: { collection: "past_years", fields: ["id", "year"], filter: { organization: { _eq: orgId } }, limit: -1 },
+    nsEnded: {
+      collection: "hoa_member_units",
+      fields: ["id", "unit_id.id", "member_type", "member_id.member_type", "member_id.first_name", "member_id.last_name", "end_date", "status"],
+      filter: { unit_id: { organization: { _eq: orgId } }, end_date: { _nnull: true } },
+      limit: -1,
+    },
   };
 }
 
 const listWords = (xs: readonly string[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`);
 
+const personName = (p: any): string => (p && typeof p === "object" ? [p.first_name, p.last_name].filter(Boolean).join(" ") || "An owner" : "An owner");
+
+const ownerLinkOf = (l: Record<string, any>) => ({
+  unitId: bankRefId(l.unit_id),
+  memberType: l.member_type ?? null,
+  memberDefault: l.member_id?.member_type ?? null,
+  start: l.start_date ?? null,
+  end: l.end_date ?? null,
+  archived: l.status === "archived",
+});
+
+export interface NoStartHome {
+  unitId: string;
+  label: string;
+  owners: Array<{ linkId: string; name: string; endDate: string | null }>;
+  /** Ownerships of this home recorded as ended since the oldest year began: read before confirming. */
+  ended: Array<{ name: string; endDate: string }>;
+}
+
+export interface NoStart {
+  /** The oldest year in Past Years, and its first day: what "Owned This Home Before" sets. */
+  oldestYear: number;
+  oldestDay: string;
+  homes: NoStartHome[];
+}
+
+/** The homes stopping `year` from being shared, in unit order; null when none. */
+function noStartOf(read: Record<string, any[]>, year: number): NoStart | null {
+  const links = read.nsLinks ?? [];
+  const startMonth = startMonthOf(read.nsOrg?.[0]);
+  const first = fiscalYearRange(year, startMonth).start;
+  const units = homesWithoutStart(links.map(ownerLinkOf), first);
+  if (!units.length) return null;
+  const oldestYear = Math.min(year, ...(read.nsYears ?? []).map((y) => Number(y.year)));
+  const oldestDay = fiscalYearRange(oldestYear, startMonth).start;
+  const isOwner = (l: Record<string, any>) => (l.member_type ?? l.member_id?.member_type) === "owner" && l.status !== "archived";
+  const homes = units.map((unitId): NoStartHome => {
+    const own = links.filter((l) => bankRefId(l.unit_id) === unitId && isOwner(l));
+    return {
+      unitId,
+      label: unitWords(own[0]?.unit_id?.unit_number),
+      owners: own
+        .map((l) => ({ linkId: String(l.id), name: personName(l.member_id), endDate: l.end_date ? String(l.end_date).slice(0, 10) : null }))
+        .filter((o) => !o.endDate || o.endDate >= first),
+      ended: (read.nsEnded ?? [])
+        .filter((l) => bankRefId(l.unit_id) === unitId && isOwner(l) && String(l.end_date).slice(0, 10) >= oldestDay)
+        .map((l) => ({ name: personName(l.member_id), endDate: String(l.end_date).slice(0, 10) })),
+    };
+  });
+  homes.sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true }));
+  return { oldestYear, oldestDay, homes };
+}
+
 /**
  * Why the year cannot be shared yet: a home in it has an owner with no start
  * date, who would see nothing (PB.9, Peter 2026-12-13). Names the homes.
  */
-function noStartProblem(read: Record<string, any[]>, year: number): string | null {
-  const links = read.nsLinks ?? [];
-  const first = fiscalYearRange(year, startMonthOf(read.nsOrg?.[0])).start;
-  const homes = homesWithoutStart(
-    links.map((l) => ({
-      unitId: bankRefId(l.unit_id),
-      memberType: l.member_type ?? null,
-      memberDefault: l.member_id?.member_type ?? null,
-      start: l.start_date ?? null,
-      end: l.end_date ?? null,
-      archived: l.status === "archived",
-    })),
-    first,
-  );
-  if (!homes.length) return null;
-  const label = new Map(links.map((l) => [String(bankRefId(l.unit_id)), unitWords(l.unit_id?.unit_number)]));
-  const names = homes.map((id) => label.get(id) ?? "A home").sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+function noStartProblem(noStart: NoStart | null): string | null {
+  if (!noStart) return null;
+  const names = noStart.homes.map((h) => h.label);
   return `Add the day each owner took over first: ${listWords(names)} ${names.length === 1 ? "has an owner" : "have owners"} with no start date, who would see nothing.`;
+}
+
+/**
+ * "Owned This Home Before <oldest year>" for one home (PB.9b): its owner links
+ * with no start date get that year's first day, and each is logged.
+ */
+export async function confirmOwnedBefore(event: H3Event, orgId: string, year: number, unitId: string) {
+  const { viewer, read } = await pastBooksGate(event, orgId, "canUpload", "Confirming who owned a home", { write: true, specs: noStartSpecs(orgId) });
+  const noStart = noStartOf(read, year);
+  const home = noStart?.homes.find((h) => h.unitId === unitId);
+  if (!noStart || !home) refusePast(409, "nothing_to_confirm", "That home has no owner waiting for a start date.");
+  const refusal = home!.owners.map((o) => ownedSinceRefusal(noStart!.oldestDay, o.endDate, orgToday(read.nsOrg?.[0]))).find(Boolean);
+  if (refusal) refusePast(422, "bad_date", refusal);
+  const actor = actorOf(viewer, read.members ?? []);
+  for (const o of home!.owners) {
+    await writeOwnedSince({
+      orgId,
+      link: { id: (read.nsLinks ?? []).find((l) => String(l.id) === o.linkId)!.id, unitId, unitLabel: home!.label, ownerName: o.name, previous: null },
+      startDate: noStart!.oldestDay,
+      actor,
+      beforeYear: noStart!.oldestYear,
+    });
+  }
+  return { unitId, startDate: noStart!.oldestDay, count: home!.owners.length };
 }
 
 function actorOf(viewer: PastBooksViewer, members: readonly any[]) {
@@ -354,7 +425,7 @@ export async function setShared(event: H3Event, orgId: string, year: number, sha
     refusePast(409, "not_closed", `Close ${year} first: owners see a closed year only.`);
   }
   if (share && y!.source === "reference_ledger" && !read.shRef?.length) refusePast(409, "no_rows", `${year} has no earlier records loaded.`);
-  const noStart = share ? noStartProblem(read, year) : null;
+  const noStart = share ? noStartProblem(noStartOf(read, year)) : null;
   if (noStart) refusePast(409, "no_start_date", noStart);
   const now = new Date().toISOString();
   const patch = share ? { shared_at: now, shared_by: viewer.userId, unshared_at: null } : { unshared_at: now };
@@ -400,6 +471,8 @@ export async function ownersPart(event: H3Event, orgId: string, year: number) {
     loads.set(key, l);
   }
   const source = y?.source === "reference_ledger" ? "reference_ledger" : "statements";
+  // The homes waiting for a start date, shown before the year is closed too.
+  const noStart = y && !isShared(y) ? noStartOf(read, year) : null;
   const shareProblem = !y
     ? `${year} is not in Past Years.`
     : source === "statements" && y.state !== "closed"
@@ -408,7 +481,7 @@ export async function ownersPart(event: H3Event, orgId: string, year: number) {
         ? `${year} has no earlier records loaded.`
         : isShared(y)
           ? null
-          : noStartProblem(read, year);
+          : noStartProblem(noStart);
   return {
     year,
     source,
@@ -418,6 +491,7 @@ export async function ownersPart(event: H3Event, orgId: string, year: number) {
     takenBackAt: y?.shared_at && y?.unshared_at ? (y.unshared_at as string) : null,
     canShare: viewer.access.canUpload,
     shareProblem,
+    noStart,
     units,
     notes: (read.opNotes ?? []).map((n) => ({
       ...noteOut(n),

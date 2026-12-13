@@ -11,7 +11,7 @@ import { broughtForwardFunds, broughtForwardSnapshot, fallbackWords } from "#cor
 import { owedTable, type PastRate } from "#core/shared/bank/past-rates";
 import type { PastBankRow } from "#core/shared/bank/past-summary";
 import { fundShares } from "#core/shared/billing/split";
-import { adjustmentRefusal, broughtForwardCharges, openingOf, openingPhraseOf, type AdjustmentRecord } from "#core/shared/money/opening";
+import { adjustmentRefusal, broughtForwardCharges, openingDocumentLabel, openingOf, openingPhraseOf, type AdjustmentRecord } from "#core/shared/money/opening";
 import { batchHomes, batchPhrase, openingBatchOf, paidAheadBatchOf } from "#core/shared/money/paid-ahead";
 import { allocatePayment, creditChargeOf } from "#core/shared/funds/allocate";
 
@@ -120,6 +120,15 @@ describe("posted, collected", () => {
     const a = { kind: "owner" as const, amountCents: 80_000, feesCents: 0, year: 2026 };
     expect(openingPhraseOf(a, { household: "Owner 1" })).toBe("Bring forward $800.00 owed by Owner 1 (2026, confirmed by the accountant)");
     expect(openingPhraseOf(a, { household: "Owner 1", fund: "Special assessment" })).toBe("Bring forward $800.00 owed by Owner 1 to Special assessment (2026, confirmed by the accountant)");
+    // From the past-books worksheet (W1): its own words and the year summary; an accountant's keeps them (above).
+    const ws = { ...a, pastYearId: "py26" };
+    expect(openingPhraseOf(ws, { household: "Owner 1" })).toBe("Bring forward $800.00 owed by Owner 1 (2026, from the past-books worksheet)");
+    expect(openingDocumentLabel(ws)).toBe("The 2026 year summary");
+    expect(openingDocumentLabel(a)).toBe("The accountant's document");
+    // A paid-ahead credit is dated the start's year; its statements are the year before's.
+    const credit = { ...ws, amountCents: -38_000, year: 2027 };
+    expect(openingPhraseOf(credit, { household: "Owner 1" })).toBe("Bring forward a $380.00 credit for Owner 1 (2026, from the past-books worksheet)");
+    expect(openingDocumentLabel(credit)).toBe("The 2026 year summary");
     const opening = openingOf({ id: "o1", state: "open", statement_lines: [], fund_lines: [], files: [], under_review_opening: "0.00", statement_total: "0.00" }, "2027-01-01")!;
     const ctx = { opening, adjustments: [], funds: [{ id: SA, name: "Special assessment", status: "active" }] as any };
     expect(adjustmentRefusal({ kind: "owner", fundId: SA, amountCents: 80_000, memberId: "m1", unitId: "u1", documentId: "d", reason: "Owed" }, ctx)).toBeNull();

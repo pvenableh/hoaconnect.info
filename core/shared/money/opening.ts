@@ -103,6 +103,8 @@ export interface AdjustmentRecord {
   postedRows: { chargeIds?: string[]; transactionId?: string } | null;
   clientKey: string | null;
   dateCreated: string | null;
+  /** The Past Years worksheet year it came from (PB.7); null for an accountant's adjustment. */
+  pastYearId?: string | null;
 }
 
 export interface OpeningFund {
@@ -211,6 +213,7 @@ export function adjustmentOf(row: Record<string, unknown>): AdjustmentRecord {
     postedRows: posted,
     clientKey: (row.client_key as string | null) ?? null,
     dateCreated: (row.date_created as string | null) ?? null,
+    pastYearId: idOf(row.past_year),
   };
 }
 
@@ -542,9 +545,26 @@ export function broughtForwardCharges(
   return { charges, credit };
 }
 
-/** "Move $8,000.00 from the opening under review to Reserve savings (2025, confirmed by the accountant)". */
-export function openingPhraseOf(a: Pick<AdjustmentRecord, "kind" | "amountCents" | "feesCents" | "year">, names: { fund?: string | null; household?: string | null; line?: string | null }): string {
-  const year = a.year ? ` (${a.year}, confirmed by the accountant)` : " (confirmed by the accountant)";
+/** The bank-statement year of a worksheet adjustment. A paid-ahead credit's `year` is the start's, the statements' is the one before. */
+function worksheetYearOf(a: Pick<AdjustmentRecord, "kind" | "amountCents" | "year">): number | null {
+  if (a.year == null) return null;
+  return a.kind === "owner" && a.amountCents < 0 ? a.year - 1 : a.year;
+}
+
+/** What an adjustment's document is called: the year summary from the worksheet, else the accountant's (W1). */
+export function openingDocumentLabel(a: Pick<AdjustmentRecord, "kind" | "amountCents" | "year" | "pastYearId">): string {
+  const year = a.pastYearId ? worksheetYearOf(a) : null;
+  return year ? `The ${year} year summary` : "The accountant's document";
+}
+
+/**
+ * "Move $8,000.00 from the opening under review to Reserve savings (2025, confirmed by the accountant)";
+ * a worksheet adjustment reads "(2025, from the past-books worksheet)".
+ */
+export function openingPhraseOf(a: Pick<AdjustmentRecord, "kind" | "amountCents" | "feesCents" | "year" | "pastYearId">, names: { fund?: string | null; household?: string | null; line?: string | null }): string {
+  const from = a.pastYearId ? "from the past-books worksheet" : "confirmed by the accountant";
+  const y = a.pastYearId ? worksheetYearOf(a) : a.year;
+  const year = y ? ` (${y}, ${from})` : ` (${from})`;
   if (a.kind === "fund") {
     const fund = names.fund ?? "a fund";
     return a.amountCents >= 0

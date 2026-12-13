@@ -122,7 +122,7 @@ const canWithdraw = (a: OpeningAdjustmentRow) => a.status === "proposed" && (a.m
               <AppStatusDot :tone="STATUS_TONE[a.status] ?? 'neutral'" :label="STATUS_LABEL[a.status] ?? a.status" />
               <span v-if="a.status === 'proposed' && a.approval">{{ a.approval.progress }}</span>
               <span v-if="a.status === 'posted' && a.postedAt">{{ longDay(a.postedAt.slice(0, 10)) }}</span>
-              <a v-if="a.documentId" :href="fileUrl(orgId, a.documentId)" target="_blank" rel="noopener" class="t-text-accent hover:underline">The accountant's document</a>
+              <a v-if="a.documentId" :href="fileUrl(orgId, a.documentId)" target="_blank" rel="noopener" class="t-text-accent hover:underline">{{ a.documentLabel }}</a>
             </div>
           </div>
           <AppButton v-if="canWithdraw(a)" size="sm" variant="outline" :disabled="withdrawing === a.id" @click="withdraw(a)">Withdraw</AppButton>

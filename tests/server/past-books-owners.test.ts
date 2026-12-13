@@ -107,6 +107,8 @@ const ROUTES = {
   file: "#core/server/api/org/past-books/notes/[id]/file.get",
   load: "#core/server/api/org/past-books/reference/index.post",
   unload: "#core/server/api/org/past-books/reference/[key].delete",
+  start: "#core/server/api/hoa/member-units/start.post",
+  before: `${YEAR}/owned-before.post`,
 };
 
 const as = (who: Who) => (state.who = who);
@@ -223,6 +225,65 @@ describe("an owner link with no start date (PB.9)", () => {
     as(WHO.ann);
     const p = await h.preview!(ev({ params: y26, query: { orgId: ORG, unitId: "u3" } }));
     expect(p).toMatchObject({ owner: null, history: null, ownerWords: "Cy Home has no start date on this home, so they see nothing until the day they took over is added." });
+  });
+});
+
+describe("Owned Since (PB.9b)", () => {
+  const link = (id: number) => state.db.hoa_member_units!.find((x) => x.id === id)!;
+  const since = (assignmentId: number, startDate: string) => h.start!(ev({ body: { orgId: ORG, assignmentId, startDate } }));
+  const before = (unitId: string) => h.before!(ev({ params: y26, body: { orgId: ORG, unitId } }));
+  const owners = () => h.owners!(ev({ params: y26, query: { orgId: ORG } }));
+
+  it("setting each start date on the unit record lets the share through, and is logged with who set it", async () => {
+    close();
+    link(3).start_date = null;
+    as(WHO.ann);
+    expect((await refused(share())).reason).toBe("no_start_date");
+    expect((await owners()).noStart).toMatchObject({ oldestYear: 2026, homes: [{ unitId: "u2", label: "Unit 2", owners: [{ linkId: "3", name: "Cy Home" }] }] });
+
+    expect(await since(3, "2019-05-04")).toEqual({ success: true, startDate: "2019-05-04" });
+    expect(link(3).start_date).toBe("2019-05-04");
+    expect(cap.ledger.at(-1)).toMatchObject({ event_type: "owner_start_set", actor_user: WHO.ann.userId, visibility: "board", summary: expect.stringContaining("set Cy Home's start date on Unit 2 to May 4, 2019 (was not set).") });
+    expect((await owners()).noStart).toBeNull();
+    expect(await share()).toMatchObject({ shared: true });
+  });
+
+  it("the date guards: not in the future, not after the ownership ended, owners only, admins and the Treasurer only", async () => {
+    expect(await refused(since(3, "2999-01-01"))).toMatchObject({ status: 422, message: "The start date can't be in the future." });
+    expect(await refused(since(1, "2026-07-01"))).toMatchObject({ status: 422, message: "The start date can't be after the day the ownership ended." });
+    expect((await refused(since(5, "2026-01-01"))).status).toBe(400);
+    expect((await refused(since(999, "2026-01-01"))).status).toBe(404);
+    as(WHO.cy);
+    expect((await refused(since(3, "2020-01-01"))).status).toBe(403);
+    expect([link(3).start_date, link(1).start_date, link(5).start_date]).toEqual(["2010-01-01", "2015-03-01", "2026-07-01"]);
+    expect(cap.ledger).toEqual([]);
+  });
+
+  it("confirms one home at a time, from the oldest past year's first day; a home not confirmed stays refused", async () => {
+    close();
+    state.db.past_years!.push({ id: "py24", organization: ORG, year: 2024, scope_key: `${ORG}:2024`, source: "reference_ledger", state: "working" });
+    link(3).start_date = null;
+    link(4).start_date = null;
+    as(WHO.ann);
+    expect((await owners()).noStart).toMatchObject({ oldestYear: 2024, oldestDay: "2024-01-01" });
+
+    expect(await before("u2")).toEqual({ unitId: "u2", startDate: "2024-01-01", count: 1 });
+    expect([link(3).start_date, link(4).start_date]).toEqual(["2024-01-01", null]);
+    expect(cap.ledger.at(-1)).toMatchObject({ event_type: "owner_start_set", actor_user: WHO.ann.userId, summary: expect.stringContaining("confirmed Cy Home owned Unit 2 before 2024: start date set to Jan 1, 2024.") });
+    expect((await refused(share())).message).toBe("Add the day each owner took over first: Unit 3 has an owner with no start date, who would see nothing.");
+    expect((await refused(before("u2"))).reason).toBe("nothing_to_confirm");
+
+    await before("u3");
+    expect(await share()).toMatchObject({ shared: true });
+  });
+
+  it("names an ownership recorded as ended since the oldest year, and only admins and the Treasurer confirm", async () => {
+    link(2).start_date = null;
+    as(WHO.ann);
+    expect((await owners()).noStart.homes[0]).toMatchObject({ unitId: "u1", ended: [{ name: "Sela Home", endDate: "2026-06-14" }] });
+    as(WHO.cy);
+    expect((await refused(before("u1"))).status).toBe(403);
+    expect(link(2).start_date).toBeNull();
   });
 });
 
