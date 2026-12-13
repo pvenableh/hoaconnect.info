@@ -4,6 +4,7 @@
  * surface off (docs/plan-ai-access.md P4).
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { ref } from "vue";
 import { useAiAccess } from "#core/app/composables/useAiAccess";
 import { useRoleContext } from "#core/app/composables/useRoleContext";
 import { refusedSurface, watchAiRefusals } from "#core/shared/ai/refusal";
@@ -13,11 +14,13 @@ const ALL_ON = { ask: true, assistant: true, draft: true, notices: true, directo
 let ai: Record<string, boolean>;
 let off: string[];
 let fetches: string[];
+const sessionUser = ref<{ id: string } | null>({ id: "user-1" });
 
 beforeEach(() => {
   ai = { ...ALL_ON, ask: false };
   off = [];
   fetches = [];
+  vi.stubGlobal("useUserSession", () => ({ user: sessionUser }));
   vi.stubGlobal("useModules", () => ({ isEnabled: (key: string) => !off.includes(key) }));
   vi.stubGlobal("useRequestFetch", () => async (url: string) => {
     fetches.push(url);
@@ -52,6 +55,19 @@ describe("useAiAccess", () => {
     await access.load();
     off = ["ai_draft"];
     expect(access.can("draft")).toBe(false);
+  });
+
+  it("is not the next person's after a sign-in as someone else in the same tab (4.6)", async () => {
+    const access = useAiAccess();
+    await access.load();
+    expect(access.can("assistant")).toBe(true);
+    sessionUser.value = { id: "user-2" };
+    // The last person's map no longer answers for this one…
+    expect(access.can("assistant")).toBe(false);
+    // …and a load reads theirs.
+    await access.load();
+    expect(fetches).toHaveLength(2);
+    sessionUser.value = { id: "user-1" };
   });
 
   it("is off again for a community whose map has not loaded", async () => {

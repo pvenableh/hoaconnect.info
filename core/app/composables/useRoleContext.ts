@@ -19,6 +19,8 @@ import {
 
 interface RoleContextState {
   orgId: string | null;
+  /** Whose context this is: signing in as someone else in the same tab reloads it (4.6). */
+  userId?: string | null;
   context: RoleContext | null;
   actors: Actor[];
   capabilities: Capability[];
@@ -56,7 +58,17 @@ export const useRoleContext = () => {
     loaded: false,
   }));
 
+  // The signed-in user: the cache is theirs, not the tab's. Without this a
+  // sign-out and sign-in kept the last person's capabilities until a reload,
+  // so the home stack asked for money approvals the new user is refused (4.6).
+  const session = useUserSession();
+  const userIdOf = () => {
+    const u = session.user.value as { id?: unknown } | null;
+    return u?.id != null ? String(u.id) : null;
+  };
+
   const fetchOnce = async (orgId: string) => {
+    const userId = userIdOf();
     try {
       const res = await requestFetch<{
         context: RoleContext;
@@ -69,8 +81,11 @@ export const useRoleContext = () => {
         "/api/org/role-context",
         { query: { orgId } }
       );
+      // A late answer for someone who has since signed out is not the next person's.
+      if (userIdOf() !== userId) return;
       state.value = {
         orgId,
+        userId,
         context: res.context ?? null,
         actors: res.actors || [],
         capabilities: res.capabilities || [],
@@ -81,24 +96,27 @@ export const useRoleContext = () => {
       };
     } catch (e) {
       console.error("[useRoleContext] load failed:", e);
-      state.value = { orgId, context: null, actors: [], capabilities: [], billed: null, pages: null, ai: null, loaded: true };
+      if (userIdOf() !== userId) return;
+      state.value = { orgId, userId, context: null, actors: [], capabilities: [], billed: null, pages: null, ai: null, loaded: true };
     }
   };
 
   const load = async (force = false) => {
     const orgId = selectedOrgId.value;
     if (!orgId) return;
-    if (!force && state.value.loaded && state.value.orgId === orgId) return;
+    if (!force && state.value.loaded && state.value.orgId === orgId && (state.value.userId ?? null) === userIdOf()) return;
     if (import.meta.server) return fetchOnce(orgId);
-    const pending = inflight.get(orgId);
+    // Per org and person: a fetch begun for the last person is never handed to the next.
+    const key = `${orgId}:${userIdOf() ?? ""}`;
+    const pending = inflight.get(key);
     if (pending) return pending;
-    const p = fetchOnce(orgId).finally(() => inflight.delete(orgId));
-    inflight.set(orgId, p);
+    const p = fetchOnce(orgId).finally(() => inflight.delete(key));
+    inflight.set(key, p);
     return p;
   };
 
   /** True once the context for the current org is loaded. */
-  const ready = computed(() => state.value.loaded && state.value.orgId === selectedOrgId.value);
+  const ready = computed(() => state.value.loaded && state.value.orgId === selectedOrgId.value && (state.value.userId ?? null) === userIdOf());
 
   /** A route answered 403 with `why`: that surface is off until the next load. */
   const refuseAi = (orgId: string, surface: AiSurface) => {
@@ -110,7 +128,15 @@ export const useRoleContext = () => {
   // whichever component happened to ask first.
   if (import.meta.client && !watching) {
     watching = true;
-    effectScope(true).run(() => watch(selectedOrgId, () => void load(true)));
+    effectScope(true).run(() => {
+      watch(selectedOrgId, () => void load(true));
+      // Another person signed in (or out) in this tab: drop the last one's context, then load theirs.
+      watch(userIdOf, (now, before) => {
+        if (now === before) return;
+        state.value = { orgId: null, userId: now, context: null, actors: [], capabilities: [], billed: null, pages: null, ai: null, loaded: false };
+        if (now) void load(true);
+      });
+    });
   }
 
   return {
