@@ -799,7 +799,7 @@ what the plan said or touch owners' money.
 
 | # | Call | Recommendation | |
 |---|---|---|---|
-| P1 | 4.11's "Before your start date" on the feed is not built, and the feed can turn a pre-start row into a live payment today | Build it in PB.2 with the refusals (§1 rule 3, §3). It is a fix to shipped work, not new scope | **Needs Peter** (it changes PB.2's scope and touches live routes) |
+| P1 | 4.11's "Before your start date" on the feed is not built, and the feed can turn a pre-start row into a live payment today | Build it in PB.2 with the refusals (§1 rule 3, §3). It is a fix to shipped work, not new scope | **Decided (Peter, 2026-12-13): build it in PB.2** |
 | P2 | Dedupe: plan says same date, amount and position | Exact key only, no near matching; on a linked account the feed wins and statement-only rows in the feed's period are imported only when ticked (§2.3) | adopted |
 | P3 | An unlinked account needs an id and must stay out of live balances | `external_id: manual:<uuid>` and a new `status: statements` (§2.2, §12) | adopted |
 | P4 | Linking a Plaid account later that was uploaded by hand | **This Is the Account I Uploaded**: moves rows and imports, feed row wins (§2.2) | adopted |
@@ -807,11 +807,11 @@ what the plan said or touch owners' money.
 | P6 | Dues and an assessment for the same home at once (the driving case) | `past_rates.stream` (`dues` · `assessment`); replacement is per stream (§6.1) | adopted |
 | P7 | A treasurer's spreadsheet may span several years | `old_records.covers`, stored on the last year, compared against the sum (§8.1) | adopted |
 | P8 | Old records compare cash by arrival date, not months covered | Compare by row date within the covered years (§8.2) | adopted |
-| P9 | One source per year with FD.6 (not built) | Unique `past_years` per year; each side refuses the other; worksheet years are fiscal years (§8.4) | **Needs Peter**: confirm a past year is a fiscal year, not a calendar year, when the fiscal year does not start in January |
+| P9 | One source per year with FD.6 (not built) | Unique `past_years` per year; each side refuses the other; worksheet years are fiscal years (§8.4) | **Decided (Peter, 2026-12-13): a past year is the fiscal year** |
 | P10 | Bring Forward in a batch needs 5.2, which is not built | Generalise PB.A's batch (`batch: "brought_forward"`) in PB.7 (§9) | adopted |
 | P11 | PB.A already credited paid-ahead homes from a pasted list | PB.7 proposes only the difference per home; never takes a credit back (§9) | adopted |
 | P12 | `percent_interest`/`unit_rate` past rates read today's unit weights | Assume unchanged, say so, override per home (§6.1) | adopted |
 | P13 | Bank interest vs the charge type `interest` | Key `bank_interest`, "Interest earned", grouped with Other (§5) | adopted |
-| P14 | Export tier of the new collections | `FULL_ONLY` as the plan says; uploaded `bank_transactions` rows stay `BOTH` like all bank rows | **Needs Peter**: a successor manager's shareable copy would then carry the uploaded rows but not their labels |
+| P14 | Export tier of the new collections | `FULL_ONLY` as the plan says; uploaded `bank_transactions` rows stay `BOTH` like all bank rows | **Decided (Peter, 2026-12-13): full export only** |
 | P15 | W4's AI switch | A key in `hoa_organizations.ai_access`, no new field | adopted |
 | P16 | Proving months the feed already holds | A statement upload over feed months writes nothing and records the balances as proof (§2.5); a month with no statement is "Not proved", not red | adopted |
