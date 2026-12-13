@@ -163,6 +163,14 @@ describe("GET /api/pay/[token]", () => {
     expect(respHeaders).toMatchObject({ "Cache-Control": "no-store", "Referrer-Policy": "no-referrer", "X-Robots-Tag": "noindex" });
   });
 
+  it("with nothing due, prices the next bill that can be paid early, unticked", async () => {
+    charges[0]!.due_date = "2099-01-01";
+    const res = await getHandler(event);
+    expect(res.bills).toEqual([expect.objectContaining({ state: "upcoming", ticked: false })]);
+    expect(res.quotes.us_bank_account).toMatchObject({ subtotalCents: 25000, totalCents: 25300 });
+    expect(res.quotes.card).toMatchObject({ subtotalCents: 25000 });
+  });
+
   it("leaks nothing about the person (S4): no name, email, phone, address, member, user or token", async () => {
     const json = JSON.stringify(await getHandler(event));
     for (const s of ["Jane", "Owner", "jane.owner@example.com", "jane.user@example.com", "555-0199", "12 Elm St", MEMBER, USER, TOKEN, "board@oak.example", "555-0100"]) {
