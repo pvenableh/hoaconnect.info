@@ -22,7 +22,8 @@ export default defineEventHandler(async (event) => {
     // Get the assignment to find the member and verify organization
     const assignment = await directus.request(
       readItem("hoa_member_units", assignmentId, {
-        fields: ["id", "unit_id", { member_id: ["id", "organization"] }],
+        // Dotted paths, which the typed SDK rejects but Directus (and the test double) read.
+        fields: ["id", "unit_id", "member_id.id", "member_id.organization"] as any,
       })
     );
 
