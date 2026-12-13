@@ -195,6 +195,28 @@ The worksheet supplies one function, `pastYearFigures(year)`, in the live reader
 adds a data source and a tag. It adds no control and no chart. Past years carry no budget marks
 unless the Treasurer enters that year's budget.
 
+## 5b. Monthly totals by hand (Peter, 2026-12-13)
+
+For a community that does not record each expense in the app, and for years before it started.
+The board types one month at a time: income by type and spending by category (by fund when funds
+are on), the bank's closing balance for the month, and that month's bank statement attached. Saving
+the month publishes it: owners see the charts and the statement together, the statement filed under
+Posted reports.
+
+- **One source per month.** A month is either built from recorded expenses (§2) or typed here, never
+  both, so the numbers cannot disagree. A community chooses per year; a live year that records
+  expenses cannot type totals for it.
+- **Live months.** At the Records level (§3 of the spec: the page is off today) and at Collect for a
+  community that does not enter expenses, typed months feed the page's three numbers and three
+  charts, tagged **"Entered by the board"**. Tapping a category gives the total only (there are no
+  rows to open), and the budget marks work as in §5a.
+- **Past years.** A typed past year appears in the year picker and chart 3 beside the live year,
+  muted and tagged "Entered by the board", exactly as §5 places a worksheet year, and never added to
+  it. A past year comes from the worksheet or from typed totals, not both.
+- **Not reconciliation.** The closing balance is shown with the month, not checked against a feed or
+  the books. No matching, no notes, no variance workflow (§1).
+- Typed totals never reach a balance, statement, notice, aging or the books check.
+
 ## 6. Records and packages
 
 One apply (`scripts/add-finance-dashboard.ts`, dry run by default):
@@ -222,6 +244,7 @@ One apply (`scripts/add-finance-dashboard.ts`, dry run by default):
 | FD.3 | Sonnet | FD.2, FD.2a | The page, the category list, the CSV, the Setup switch, the nav item; the old Reports tab links here | Walked as admin, a board seat, an owner and a tenant at 375 and 1280, light and dark. **Size limit: one page component and at most five child components, under 750 lines together; two controls and the category/vendor switch; three charts** | ☐ |
 | FD.4 | Opus | FD.1a, FD.2a, FD.3 | Review: suite, typecheck, `check:books`, security review of the owner answer, and the guard in §1 read against the diff | Clean | ☐ |
 | FD.5 | Sonnet | FD.4, PB.7a | Past years (§5) | A shared 2026 sits beside live 2027 in chart 3; an unshared year is absent; no new control or chart was added | ☐ |
+| FD.6 | Opus | FD.4 | **Monthly totals by hand** (§5b): spec section first (the records, the one-source rule per year, what the Records level shows), its own schema script (dry run; **stop for Peter to apply**), the month sheet for the Treasurer and admin, publish with the statement, the page and chart 3 reading typed months through the same reader shape as `pastYearFigures` | A Records-level community types three months with statements and an owner sees the charts and the statements; a year with recorded expenses refuses typed totals; a typed 2025 sits beside live 2027 in chart 3, never summed; balances, statements and `check:books` unchanged | ☐ |
 
 FD.0–FD.4 touch no money path and need nothing from Phase 4, so they run in the conductor's first
 free writer slot. FD.5 waits for the worksheet.
