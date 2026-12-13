@@ -5,9 +5,10 @@ import type { PaymentTransaction } from '#core/types/directus';
 import { buildPaymentRecordedEntry, buildPaymentRefundedEntry } from '#core/shared/ledger/entries';
 import { planChargeRefund } from '#core/shared/billing/refund';
 import { splitIntentFee, splitRefundForFee } from '#core/shared/billing/fee-booking';
+import { feeRefundedOf, refundFromMetadata, splitDelta } from '#core/shared/billing/refund-lines';
 import { eventModeRefusal, modeOfLivemode, modeOfOrg, type StripeMode } from '#core/shared/billing/stripe-mode';
 import { bookedMetadata, chargeIdsFromMetadata, withChargeIds } from '#core/shared/billing/charge-detail';
-import { allocateTransaction, allocationDate, allocationsByFund, completeBooking, readOnlineBooking, reverseTransaction } from '#core/server/utils/allocations';
+import { allocateTransaction, allocationDate, allocationsByFund, completeBooking, readOnlineBooking, rebookReversal, reverseTransaction } from '#core/server/utils/allocations';
 import { postPayAhead } from '#core/server/utils/pay-ahead';
 import { payAheadFromMetadata } from '#core/shared/billing/pay-ahead';
 import { registerWalletDomains, walletHostsFor } from '#core/server/utils/wallet-domains';
@@ -181,7 +182,17 @@ export default defineEventHandler(async (event) => {
 
 			case 'charge.refunded': {
 				const charge = stripeEvent.data.object as Stripe.Charge;
-				await handleChargeRefunded(directus, charge);
+				await handleChargeRefunded(directus, charge, stripe, stripeEvent.account);
+				break;
+			}
+
+			// A refund that failed after it was booked (a bank refund Stripe could
+			// not send, spec-payments-desk §6.4): booked back, the treasurer told.
+			case 'refund.failed':
+			case 'refund.updated':
+			case 'charge.refund.updated': {
+				const refund = stripeEvent.data.object as Stripe.Refund;
+				if (refund.status === 'failed') await handleRefundFailed(directus, refund);
 				break;
 			}
 
@@ -1038,7 +1049,26 @@ async function handleChargeSucceeded(directus: ReturnType<typeof getTypedDirectu
 	}
 }
 
-async function handleChargeRefunded(directus: ReturnType<typeof getTypedDirectus>, charge: Stripe.Charge) {
+/**
+ * The in-app refunds on a charge (their metadata names an approval, 4.4a),
+ * oldest first, from Stripe's list on the account that took it. A refund
+ * Stripe failed or canceled is left out. The test doubles have no `refunds`:
+ * none. A list that fails throws, so Stripe resends and nothing is booked by
+ * the wrong lines.
+ */
+async function inAppRefundsOf(stripe: Stripe | undefined, charge: Stripe.Charge, account: string | null | undefined): Promise<Stripe.Refund[]> {
+	const listed = (charge as { refunds?: { data?: Stripe.Refund[] } }).refunds?.data;
+	let all: Stripe.Refund[] = Array.isArray(listed) && listed.length ? listed : [];
+	if (!all.length && stripe && (stripe as { refunds?: unknown }).refunds && charge.amount_refunded > 0) {
+		const page = await stripe.refunds.list({ charge: charge.id, limit: 100 }, account ? { stripeAccount: account } : undefined);
+		all = page.data;
+	}
+	return all
+		.filter((r) => r.status !== 'failed' && r.status !== 'canceled' && !!refundFromMetadata(r.metadata as Record<string, unknown>))
+		.sort((a, b) => (a.created ?? 0) - (b.created ?? 0));
+}
+
+async function handleChargeRefunded(directus: ReturnType<typeof getTypedDirectus>, charge: Stripe.Charge, stripe?: Stripe, account?: string | null) {
 	console.log('Charge Refunded:', charge.id);
 
 	try {
@@ -1075,6 +1105,15 @@ async function handleChargeRefunded(directus: ReturnType<typeof getTypedDirectus
 		const plan = planChargeRefund(transaction, charge);
 		if (plan.delta <= 0) {
 			console.log(`Refund for charge ${charge.id} already applied — skipping duplicate`);
+			return;
+		}
+
+		// In-app refunds (4.4a) are booked by their own lines, each under
+		// `refund:<re_id>`; the rest of the delta (a refund made in Stripe's
+		// dashboard) as before.
+		const inApp = await inAppRefundsOf(stripe, charge, account);
+		if (inApp.length) {
+			await bookInAppRefunds(directus, transaction, charge, plan, inApp, paymentIntentId ?? null);
 			return;
 		}
 
@@ -1146,6 +1185,165 @@ async function handleChargeRefunded(directus: ReturnType<typeof getTypedDirectus
 		// net is written last, so a resend sees the same delta and completes.
 		console.error('Error updating refunded transaction:', err);
 		throw err;
+	}
+}
+
+/**
+ * A refund delta on a payment that has in-app refunds (4.4a, spec-payments-desk
+ * §6.4). Each in-app refund not yet booked on the transaction
+ * (`metadata.refunds_booked`) is taken back by its own lines (`picks`: the
+ * charges it names, the rest off held credit) under `refund:<re_id>`, its fee
+ * part added to `fee_refunded`. Whatever is left of the delta (a dashboard
+ * refund) comes off fee-last from what was given back so far. The net, the
+ * fee given back and the booked list are written last, so a reversal that
+ * fails throws and Stripe's resend finishes it (rows already written under a
+ * ref are found, not written twice).
+ */
+async function bookInAppRefunds(
+	directus: ReturnType<typeof getTypedDirectus>,
+	transaction: any,
+	charge: Stripe.Charge,
+	plan: ReturnType<typeof planChargeRefund>,
+	inApp: Stripe.Refund[],
+	reference: string | null,
+) {
+	const orgId = idOf(transaction.organization);
+	const memberId = idOf(transaction.member);
+	const md = (transaction.metadata && typeof transaction.metadata === 'object' ? transaction.metadata : {}) as Record<string, unknown>;
+	const booked = new Set(Array.isArray(md.refunds_booked) ? (md.refunds_booked as unknown[]).map(String) : []);
+	const grossCents = Math.round((Number(transaction.amount) || 0) * 100);
+	const feeCents = Math.round((Number(transaction.convenience_fee) || 0) * 100);
+	const deltaCents = Math.round(plan.delta * 100);
+	const refundedBefore = charge.amount_refunded - deltaCents;
+	let feeRefunded = feeRefundedOf(transaction);
+	let left = deltaCents;
+	let feeThisDelta = 0;
+	const date = allocationDate();
+	for (const re of inApp) {
+		if (booked.has(re.id) || left <= 0) continue;
+		const ask = refundFromMetadata(re.metadata as Record<string, unknown>)!;
+		const amount = Math.min(re.amount, left);
+		const linesCents = ask.lines.reduce((s, l) => s + l.cents, 0);
+		const split = splitDelta({ grossCents, feeCents, refundedBeforeCents: refundedBefore + (deltaCents - left), feeRefundedBeforeCents: feeRefunded, deltaCents: amount, asked: { linesCents, feeCents: ask.feeCents } });
+		if (orgId && split.allocCents > 0) {
+			const picks = ask.lines.filter((l) => l.chargeId && l.cents > 0).map((l) => ({ chargeId: l.chargeId!, cents: l.cents }));
+			const picked = picks.reduce((s, p) => s + p.cents, 0);
+			const { paidChargeIds } = await reverseTransaction(directus, {
+				orgId,
+				transactionId: String(transaction.id),
+				memberId,
+				date,
+				refundCents: split.allocCents,
+				refundRef: `refund:${re.id}`,
+				...(picked <= split.allocCents ? { picks } : {}),
+			});
+			for (const id of paidChargeIds) await closeWaiversOfPaidCharge(orgId, id);
+		}
+		feeRefunded += split.feeCents;
+		feeThisDelta += split.feeCents;
+		left -= amount;
+		booked.add(re.id);
+	}
+	if (left > 0 && orgId) {
+		// A dashboard refund in the same delta: fee last, from what was given back so far.
+		const split = splitDelta({ grossCents, feeCents, refundedBeforeCents: refundedBefore + (deltaCents - left), feeRefundedBeforeCents: feeRefunded, deltaCents: left });
+		if (split.allocCents > 0) {
+			const { paidChargeIds } = await reverseTransaction(directus, {
+				orgId,
+				transactionId: String(transaction.id),
+				memberId,
+				date,
+				refundCents: split.allocCents,
+				refundRef: `${charge.id}:${charge.amount_refunded}`,
+			});
+			for (const id of paidChargeIds) await closeWaiversOfPaidCharge(orgId, id);
+		}
+		feeRefunded += split.feeCents;
+		feeThisDelta += split.feeCents;
+	}
+	await directus.request(
+		updateItem('payment_transactions', transaction.id, {
+			status: plan.status,
+			net_amount: plan.netAfter,
+			stripe_charge_id: charge.id,
+			fee_refunded: feeRefunded / 100,
+			metadata: { ...md, refunds_booked: [...booked] },
+		} as any)
+	);
+	await recordRefundInLedger(directus, {
+		organizationId: orgId,
+		memberId,
+		transactionId: transaction.id ?? null,
+		amount: plan.delta,
+		currency: transaction.currency ?? charge.currency ?? null,
+		description: transaction.description || null,
+		reference: reference ?? charge.id,
+		fullyRefunded: plan.fullyRefunded,
+		feeCents: feeThisDelta,
+		actorName: 'Refund approved by the board',
+	});
+}
+
+/**
+ * A refund Stripe could not send after it was booked (a bank refund that
+ * failed). An in-app refund's rows (`refund:<re_id>`) are booked back line for
+ * line (`refund-failed:<re_id>`), its fee taken off `fee_refunded`, the net
+ * and status put back; once only (the rows' keys and the booked list). A
+ * dashboard refund's rows cannot be told apart, so only the treasurer is
+ * told. Either way the treasurer hears of it.
+ */
+async function handleRefundFailed(directus: ReturnType<typeof getTypedDirectus>, refund: Stripe.Refund) {
+	const piId = typeof refund.payment_intent === 'string' ? refund.payment_intent : refund.payment_intent?.id;
+	const chargeId = typeof refund.charge === 'string' ? refund.charge : refund.charge?.id;
+	const tx = piId
+		? await transactionOfIntent(directus, piId, ['id', 'organization', 'member', 'amount', 'net_amount', 'convenience_fee', 'fee_refunded', 'status', 'metadata', 'currency', 'description'])
+		: null;
+	const orgId = tx ? idOf(tx.organization) : null;
+	if (!tx || !orgId) {
+		console.log(`Refund ${refund.id} failed: no booked transaction`);
+		return;
+	}
+	const md = (tx.metadata && typeof tx.metadata === 'object' ? tx.metadata : {}) as Record<string, unknown>;
+	const failed = new Set(Array.isArray(md.refunds_failed) ? (md.refunds_failed as unknown[]).map(String) : []);
+	if (failed.has(refund.id)) return;
+	const ask = refundFromMetadata(refund.metadata as Record<string, unknown>);
+	let putBack = 0;
+	if (ask) {
+		const r = await rebookReversal(directus, {
+			orgId,
+			transactionId: String(tx.id),
+			memberId: idOf(tx.member),
+			refundRef: `refund:${refund.id}`,
+			rebookRef: `refund-failed:${refund.id}`,
+			date: allocationDate(),
+		});
+		putBack = r?.cents ?? 0;
+		const net = Math.round((Number(tx.net_amount ?? tx.amount) || 0) * 100) + refund.amount;
+		const feeBack = Math.min(ask.feeCents, Math.round((Number(tx.fee_refunded) || 0) * 100));
+		await directus.request(
+			updateItem('payment_transactions', tx.id, {
+				status: 'succeeded',
+				net_amount: Math.min(net, Math.round((Number(tx.amount) || 0) * 100)) / 100,
+				fee_refunded: (Math.round((Number(tx.fee_refunded) || 0) * 100) - feeBack) / 100,
+				metadata: { ...md, refunds_failed: [...failed, refund.id] },
+			} as any)
+		);
+	}
+	try {
+		const staff = await paymentStaffUserIds(directus, orgId, 'treasurer');
+		const amount = `$${(refund.amount / 100).toFixed(2)}`;
+		await notifyUsers({
+			organizationId: orgId,
+			recipientUserIds: staff,
+			category: 'payment',
+			subject: 'A refund did not go through',
+			message: ask
+				? `Stripe could not send the ${amount} refund${chargeId ? ` (${chargeId})` : ''}. The money is back on the owner's account as paid${putBack ? '' : ' (nothing had been booked yet)'}; refund it by check or try again.`
+				: `Stripe could not send a ${amount} refund made in Stripe's dashboard${chargeId ? ` (${chargeId})` : ''}. Check the payment's lines in HOA Connect.`,
+			path: '/admin/payments',
+		});
+	} catch (e) {
+		console.error('[stripe/webhook] refund-failed notice failed:', e);
 	}
 }
 

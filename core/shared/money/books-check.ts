@@ -71,6 +71,8 @@ export interface BooksTransaction {
   absorbed_fee?: unknown;
   platform_fee?: unknown;
   stripe_fee?: unknown;
+  /** The fee given back by refunds (4.4a); rule 1 reads it when set instead of fee-last. */
+  fee_refunded?: unknown;
   livemode?: boolean | null;
   stripe_payment_intent_id?: string | null;
   /** Carries `fee_on_debit` (rule 9). */
@@ -89,6 +91,21 @@ export interface BooksAllocation {
   payment_request?: Ref;
   fund?: Ref;
   member?: Ref;
+  /** A refund row's ref: `refund:<re_id>` for an in-app refund (rule 12). */
+  refund_ref?: string | null;
+}
+
+/** A `credit` or `refund` approval (rules 11, 12). */
+export interface BooksMoneyApproval {
+  id: string;
+  kind: string;
+  state?: string | null;
+  amount?: unknown;
+  member?: Ref;
+  transaction?: Ref;
+  lines?: unknown;
+  executed_at?: string | null;
+  execution?: unknown;
 }
 
 export interface BooksExpense {
@@ -124,6 +141,8 @@ export interface BooksRows {
   members?: Array<{ id: string; first_name?: string | null; last_name?: string | null; email?: string | null }>;
   /** Rule 20: the start date, the `books_openings` row, its adjustments and their `opening` approvals. Absent: not used. */
   opening?: BooksOpeningRows | null;
+  /** Rules 11 and 12: the community's `credit` and `refund` approvals. Absent: none. */
+  moneyApprovals?: BooksMoneyApproval[];
 }
 
 export interface BooksOpeningRows {
@@ -173,6 +192,8 @@ export const RULES: ReadonlyArray<{ rule: number; title: string }> = [
   { rule: 8, title: "The platform's fee holds no dues money" },
   { rule: 9, title: "No card fee on a debit card left unrefunded past 7 days" },
   { rule: 10, title: "My account closes where each household's statement does" },
+  { rule: 11, title: "Every credit made here was approved by the board, and is not money in" },
+  { rule: 12, title: "Every refund made here matches its approved lines" },
   { rule: 13, title: "The collections desk agrees with the books" },
   { rule: 20, title: "The opening holds: fund openings plus the line equal the bank statements" },
 ];
@@ -208,7 +229,11 @@ export function heldByPayment(t: BooksTransaction): { grossCents: number; refund
   const hasNet = t.net_amount != null && t.net_amount !== "";
   const refunded = hasNet ? Math.max(0, gross - cents(t.net_amount)) : t.status === "refunded" ? gross : 0;
   const fee = Math.max(0, cents(t.convenience_fee));
-  const feeRefunded = splitRefundForFee({ grossCents: gross, feeCents: fee, refundedBeforeCents: 0, refundedAfterCents: refunded }).feeToDateCents;
+  // An in-app refund (4.4a) says how much of the fee it gave back; otherwise fee last.
+  const feeRefunded =
+    t.fee_refunded != null && t.fee_refunded !== ""
+      ? Math.min(Math.max(0, cents(t.fee_refunded)), fee, refunded)
+      : splitRefundForFee({ grossCents: gross, feeCents: fee, refundedBeforeCents: 0, refundedAfterCents: refunded }).feeToDateCents;
   const feeKept = Math.min(fee, gross) - feeRefunded;
   return { grossCents: gross, refundedCents: refunded, feeKeptCents: feeKept, allocExpectedCents: gross - refunded - feeKept };
 }
@@ -496,6 +521,87 @@ export function checkBooks(
     push(10, households.size, failures);
   }
 
+  // 11. A credit made here (`credit_<approval id>`, 4.4a) has an approved
+  // `credit` approval of the same amount and household, and books no payment.
+  {
+    const failures: BooksFailure[] = [];
+    const approvals = new Map((rows.moneyApprovals ?? []).filter((a) => a.kind === "credit").map((a) => [String(a.id), a]));
+    let checked = 0;
+    for (const t of rows.transactions) {
+      const pi = String(t.stripe_payment_intent_id ?? "");
+      if (t.method !== "credit_memo" || !pi.startsWith("credit_")) continue;
+      checked++;
+      const a = approvals.get(pi.slice("credit_".length));
+      const refs = [tx(t.id)];
+      if (!a || a.state !== "approved") {
+        failures.push({ message: `${txLabel(t)}: a ${usd(cents(t.amount))} credit with no approved credit approval`, rows: refs });
+        continue;
+      }
+      if (cents(a.amount) !== cents(t.amount) || idOf(a.member) !== idOf(t.member)) {
+        failures.push({ message: `${txLabel(t)}: ${usd(cents(t.amount))} to ${who(idOf(t.member) ?? "")}, but the board approved ${usd(cents(a.amount))} to ${who(idOf(a.member) ?? "")}`, rows: refs });
+      }
+      const paying = (byTx.get(t.id) ?? []).filter((x) => x.kind === "payment");
+      if (paying.length) failures.push({ message: `${txLabel(t)}: a credit booked as a payment`, rows: [...refs, ...paying.map((x) => alloc(x.id))] });
+    }
+    push(11, checked, failures);
+  }
+
+  // 12. A refund made here (`refund:<re_id>` rows, 4.4a) belongs to an
+  // approved, executed `refund` approval of the same payment, and takes back
+  // no more from a charge than the line the board approved; no payment has
+  // given back more fee than it took.
+  {
+    const failures: BooksFailure[] = [];
+    const byRefund = new Map<string, BooksMoneyApproval>();
+    for (const a of rows.moneyApprovals ?? []) {
+      if (a.kind !== "refund") continue;
+      const id = metadataOf(a.execution).stripeRefundId;
+      if (typeof id === "string" && id) byRefund.set(id, a);
+    }
+    const groups = new Map<string, BooksAllocation[]>();
+    for (const a of rows.allocations) {
+      const ref = String(a.refund_ref ?? "");
+      if (a.kind !== "refund" || !ref.startsWith("refund:")) continue;
+      groups.set(ref, [...(groups.get(ref) ?? []), a]);
+    }
+    let checked = 0;
+    for (const [ref, list] of groups) {
+      checked++;
+      const reId = ref.slice("refund:".length);
+      const a = byRefund.get(reId);
+      const refs = list.map((x) => alloc(x.id));
+      const txId = idOf(list[0]!.transaction) ?? "";
+      if (!a || a.state !== "approved" || !a.executed_at || idOf(a.transaction) !== txId) {
+        failures.push({ message: `Refund ${reId}: ${usd(-sum(list))} taken back with no approved refund of that payment`, rows: [tx(txId), ...refs] });
+        continue;
+      }
+      const asked = metadataOf(a.lines);
+      const approved = new Map<string, number>();
+      for (const l of Array.isArray(asked.lines) ? (asked.lines as Array<{ chargeId?: unknown; cents?: unknown }>) : []) {
+        approved.set(l.chargeId ? String(l.chargeId) : "credit", Number(l.cents) || 0);
+      }
+      const taken = new Map<string, number>();
+      for (const x of list) {
+        const key = idOf(x.payment_request) ?? "credit";
+        taken.set(key, (taken.get(key) ?? 0) - cents(x.amount));
+      }
+      for (const [key, c] of taken) {
+        if (key === "credit") continue; // the rest of a line refund comes off held credit
+        if (c > (approved.get(key) ?? 0)) {
+          failures.push({ message: `Refund ${reId}: ${usd(c)} taken back from a charge the board approved ${usd(approved.get(key) ?? 0)} of`, rows: [charge(key), ...refs] });
+        }
+      }
+    }
+    for (const t of rows.transactions) {
+      if (t.fee_refunded == null || t.fee_refunded === "") continue;
+      checked++;
+      if (cents(t.fee_refunded) > cents(t.convenience_fee)) {
+        failures.push({ message: `${txLabel(t)}: ${usd(cents(t.fee_refunded))} of fee given back, more than its ${usd(cents(t.convenience_fee))} fee`, rows: [tx(t.id)] });
+      }
+    }
+    push(12, checked, failures);
+  }
+
   // 13. The collections desk's own figures against the rows (spec-payments-desk §11).
   {
     const failures: BooksFailure[] = [];
@@ -701,6 +807,7 @@ export function booksRowsFrom(read: Record<string, any[] | undefined>): BooksRow
       adjustments: (read.openingAdjustments ?? []) as Array<Record<string, unknown>>,
       approvals: (read.openingApprovals ?? []) as BooksOpeningRows["approvals"],
     },
+    moneyApprovals: (read.moneyApprovals ?? []) as BooksMoneyApproval[],
   };
 }
 
@@ -719,7 +826,7 @@ export interface BooksReadSpec {
  */
 export function booksReadSpecs(
   orgId: string,
-): Record<"org" | "charges" | "transactions" | "allocations" | "funds" | "expenses" | "transfers" | "waivers" | "people" | "opening" | "openingAdjustments" | "openingApprovals", BooksReadSpec> {
+): Record<"org" | "charges" | "transactions" | "allocations" | "funds" | "expenses" | "transfers" | "waivers" | "people" | "opening" | "openingAdjustments" | "openingApprovals" | "moneyApprovals", BooksReadSpec> {
   const org = { organization: { _eq: orgId } };
   return {
     org: { collection: "hoa_organizations", fields: ["id", "name", "slug", "payments_test_mode", "books_start_date", "timezone", "payment_grace_period_days"], filter: { id: { _eq: orgId } }, limit: 1 },
@@ -733,14 +840,14 @@ export function booksReadSpecs(
       collection: "payment_transactions",
       fields: [
         "id", "status", "method", "member", "amount", "net_amount", "stripe_payment_intent_id",
-        "convenience_fee", "absorbed_fee", "platform_fee", "stripe_fee", "livemode", "metadata", "date_created", "payment_request", "pending_since",
+        "convenience_fee", "absorbed_fee", "platform_fee", "stripe_fee", "fee_refunded", "livemode", "metadata", "date_created", "payment_request", "pending_since",
       ],
       filter: org,
       limit: -1,
     },
     allocations: {
       collection: "payment_allocations",
-      fields: ["id", "kind", "amount", "date", "transaction", "payment_request", "fund", "member"],
+      fields: ["id", "kind", "amount", "date", "transaction", "payment_request", "fund", "member", "refund_ref"],
       filter: org,
       limit: -1,
     },
@@ -763,5 +870,12 @@ export function booksReadSpecs(
       limit: -1,
     },
     openingApprovals: { collection: "money_approvals", fields: ["id", "state", "amount", "opening_adjustment", "lines"], filter: { ...org, kind: { _eq: "opening" } }, limit: -1 },
+    // Rules 11 and 12 (4.4a).
+    moneyApprovals: {
+      collection: "money_approvals",
+      fields: ["id", "kind", "state", "amount", "member", "transaction", "lines", "executed_at", "execution"],
+      filter: { ...org, kind: { _in: ["credit", "refund"] } },
+      limit: -1,
+    },
   };
 }

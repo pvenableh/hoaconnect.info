@@ -1037,7 +1037,7 @@ function expensePayload(e: ExpenseSubject, organizationName: string | null) {
   };
 }
 
-export type MoneyApprovalKind = "spend" | "void" | "waive" | "move" | "transfer" | "opening";
+export type MoneyApprovalKind = "spend" | "void" | "waive" | "move" | "transfer" | "opening" | "credit" | "refund";
 
 /** A fund transfer as a ledger subject (docs/spec-funds.md §2). */
 export interface TransferSubject {
@@ -1142,6 +1142,8 @@ export function buildMoneyDecisionEntry(input: {
   readonly transfer?: TransferSubject | null;
   /** An opening adjustment's phrase (opening.ts `openingPhraseOf`). */
   readonly opening?: { readonly adjustmentId: string; readonly phrase: string; readonly amount: number } | null;
+  /** A credit's or a refund's phrase (approval-execute.ts `askedSubjectOf`, 4.4a). */
+  readonly asked?: { readonly phrase: string; readonly amount: number; readonly memberId?: string | null; readonly transactionId?: string | null } | null;
   readonly decision: "approve" | "reject";
   /** The office label they held when they decided ("President"). */
   readonly officeLabel: string | null;
@@ -1152,7 +1154,9 @@ export function buildMoneyDecisionEntry(input: {
   const who = nameWithOffice(input.actor.name, input.officeLabel);
   const verb = input.decision === "approve" ? "approved" : "rejected";
   const what =
-    input.kind === "opening" && input.opening
+    (input.kind === "credit" || input.kind === "refund") && input.asked
+      ? `"${input.asked.phrase}"`
+      : input.kind === "opening" && input.opening
       ? `the opening adjustment "${input.opening.phrase}"`
       : input.kind === "transfer" && input.transfer
       ? `moving ${transferPhrase(input.transfer)} between funds`
@@ -1175,7 +1179,14 @@ export function buildMoneyDecisionEntry(input: {
     visibility: defaultVisibilityFor("money_decision"),
     summary: `${who} ${verb} ${what}.`,
     payload: {
-      ...(input.kind === "opening" && input.opening
+      ...((input.kind === "credit" || input.kind === "refund") && input.asked
+        ? {
+            organization_name: input.organizationName,
+            amount: input.asked.amount,
+            ...(input.asked.memberId ? { member_id: input.asked.memberId } : {}),
+            ...(input.asked.transactionId ? { transaction_id: input.asked.transactionId } : {}),
+          }
+        : input.kind === "opening" && input.opening
         ? { organization_name: input.organizationName, adjustment_id: input.opening.adjustmentId, amount: input.opening.amount }
         : input.kind === "transfer" && input.transfer
         ? {

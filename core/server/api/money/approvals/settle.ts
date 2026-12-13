@@ -14,6 +14,7 @@
 import { readItems } from "@directus/sdk";
 import { cronJobHandler } from "../../../utils/job-heartbeat";
 import { postApprovedOpenings } from "../../../utils/opening-post";
+import { executeApprovedPending } from "../../../utils/approval-execute";
 
 interface SettleRun {
   communities: number;
@@ -22,6 +23,8 @@ interface SettleRun {
   reopened: number;
   /** Approved opening adjustments posted by this run (a post that failed after its decision). */
   openingsPosted: number;
+  /** Approved credits and refunds carried out by this run (a run that stopped after the decision, 4.4a). */
+  executed: number;
 }
 
 export default cronJobHandler<SettleRun>(
@@ -36,7 +39,7 @@ export default cronJobHandler<SettleRun>(
       })
     )) ?? []) as Array<{ organization?: unknown }>;
     const orgs = [...new Set(rows.map((r) => (typeof r.organization === "string" ? r.organization : (r.organization as { id?: string } | null)?.id)).filter((x): x is string => !!x))];
-    const run: SettleRun = { communities: orgs.length, checked: 0, settled: 0, reopened: 0, openingsPosted: 0 };
+    const run: SettleRun = { communities: orgs.length, checked: 0, settled: 0, reopened: 0, openingsPosted: 0, executed: 0 };
     for (const orgId of orgs) {
       try {
         const r = await resettleCommunity(orgId, SYSTEM_ACTOR);
@@ -51,6 +54,11 @@ export default cronJobHandler<SettleRun>(
       run.openingsPosted = (await postApprovedOpenings(SYSTEM_ACTOR)).posted;
     } catch (e) {
       console.error("[money-approvals] opening sweep failed:", e);
+    }
+    try {
+      run.executed = (await executeApprovedPending(SYSTEM_ACTOR)).executed;
+    } catch (e) {
+      console.error("[money-approvals] credit and refund sweep failed:", e);
     }
     return run;
   }

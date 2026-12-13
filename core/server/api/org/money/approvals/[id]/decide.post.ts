@@ -20,6 +20,7 @@ import { buildMoneyDecisionEntry, expensePhrase, movePhrase, transferPhrase, wai
 import { ledgerActorFor } from "#core/server/utils/member-names";
 import { refuseMirroredCharge, requireNoAccountingLead } from "#core/server/utils/quickbooks";
 import { openingSubjectOf } from "#core/server/utils/opening";
+import { askedSubjectOf } from "#core/server/utils/approval-execute";
 
 const body = z
   .object({
@@ -38,9 +39,10 @@ export default defineEventHandler(async (event) => {
   const note = parsed.data.note?.trim() || null;
 
   await requireMoneyRead(event, orgId);
-  await requireAnyModule(event, orgId, ["payments", "expenses"]);
   const userId = String(session.user?.id ?? "");
   const approval = await loadApproval(orgId, String(getRouterParam(event, "id") || ""));
+  // Each kind under its own modules (approval-modules.ts): an opening adjustment under Payments or Funds.
+  await requireApprovalModule(event, orgId, approval.kind);
   if (!isOpen(approval.state)) throw createError({ statusCode: 409, message: "This approval is already settled." });
   const onCharge = approval.kind === "waive" || approval.kind === "move";
   // Settling a waiver or a move writes the charge: refused while QuickBooks leads
@@ -83,6 +85,18 @@ export default defineEventHandler(async (event) => {
     }
   }
 
+  // A credit or a refund (4.4a): carrying it out books money, so it is refused
+  // while QuickBooks leads; a household or payment no longer the community's
+  // closes it with nothing to decide.
+  const asked = approval.kind === "credit" || approval.kind === "refund" ? await askedSubjectOf(orgId, approval) : null;
+  if (approval.kind === "credit" || approval.kind === "refund") {
+    await requireNoAccountingLead(orgId);
+    if (!asked) {
+      await supersede(approval, new Date().toISOString());
+      throw createError({ statusCode: 409, message: "What this approval was about is gone, so there is nothing left to decide." });
+    }
+  }
+
   const seats = await loadCurrentSeats(orgId);
   const before = (await loadDecisions([approval.id])).get(approval.id) ?? [];
   const view = viewOf(approval, seats, before);
@@ -120,7 +134,7 @@ export default defineEventHandler(async (event) => {
   const decisions = [...before, { id: String((made as any)?.id ?? ""), approval: approval.id, decided_by: userId, office, decision, note, date_created: now }];
   const actor = await ledgerActorFor(orgId, (session.user ?? {}) as Record<string, any>);
   const expense = approval.expense ? await loadExpense(orgId, approval.expense).catch(() => null) : null;
-  if (expense || charge || transfer || opening) {
+  if (expense || charge || transfer || opening || asked) {
     await writeAuditEntry(
       buildMoneyDecisionEntry({
         organizationId: orgId,
@@ -132,6 +146,7 @@ export default defineEventHandler(async (event) => {
         charge: charge ? await chargeApprovalSubject(orgId, charge, approval) : null,
         transfer,
         opening: opening ? { adjustmentId: opening.id, phrase: opening.phrase, amount: opening.amount } : null,
+        asked,
         decision,
         officeLabel: label,
         note,
@@ -146,9 +161,11 @@ export default defineEventHandler(async (event) => {
   const result = await settleApproval({ orgId, approval, view: after, decisions, seats, actor, now, origin });
 
   // Each decision: whoever asked for it. The outcome notice, if any, came from settleApproval.
-  if (result.state === "pending" && approval.requested_by && (expense || charge || transfer || opening)) {
+  if (result.state === "pending" && approval.requested_by && (expense || charge || transfer || opening || asked)) {
     const who = label ? `${actor.name} (${label})` : actor.name;
-    const what = opening
+    const what = asked
+      ? `"${asked.phrase}"`
+      : opening
       ? `the opening adjustment "${opening.phrase}"`
       : transfer
       ? `moving ${transferPhrase(transfer)} between funds`
@@ -171,5 +188,10 @@ export default defineEventHandler(async (event) => {
     }).catch((e) => console.error("[approvals/decide] requester notice failed:", e));
   }
 
-  return { state: result.state, approvals: after.approvals, needed: after.needed };
+  // A credit or a refund carried out on approval says how it went (a refund Stripe refused waits for Retry Refund).
+  const executed =
+    result.state === "approved" && (approval.kind === "credit" || approval.kind === "refund")
+      ? await loadApproval(orgId, approval.id).then((a) => ({ executedAt: a.executed_at ?? null, error: (a.execution?.error as string | undefined) ?? null })).catch(() => null)
+      : null;
+  return { state: result.state, approvals: after.approvals, needed: after.needed, ...(executed ? { execution: executed } : {}) };
 });

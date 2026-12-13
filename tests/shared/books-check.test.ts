@@ -58,7 +58,7 @@ describe("checkBooks", () => {
     const r = checkBooks(clean(), { mode: "live" });
     expect(r.rules.filter((x) => !x.ok)).toEqual([]);
     expect(r.ok).toBe(true);
-    expect(r.rules.map((x) => x.rule)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 13, 20]);
+    expect(r.rules.map((x) => x.rule)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 20]);
   });
 
   it("rule 13: a charge aging counts and the desk does not is named", () => {
@@ -336,5 +336,75 @@ describe("rule 20: funds made before the books opened", () => {
     expect(failureOf(rows, 20)).toEqual([]);
     rows.funds[rows.funds.length - 1]!.date_created = "2026-04-01";
     expect(ids(failureOf(rows, 20))).toContain("spa");
+  });
+});
+
+// 4.4a: a credit approved by the board, applied to dues; a line refund of a card payment.
+function withCreditAndRefund(): BooksRows {
+  const rows = clean();
+  // Ann: an approved $30 credit (credit_ap1), $30 of it applied to the reserve assessment.
+  rows.charges = rows.charges.map((c) => (c.id === "c2" ? { ...c, amount_paid: "80.00", amount_remaining: "20.00" } : c));
+  rows.transactions.push({ id: "t7", status: "succeeded", method: "credit_memo", member: "ann", amount: "30.00", net_amount: null, stripe_payment_intent_id: "credit_ap1", livemode: null });
+  rows.allocations.push(
+    { id: "a8", kind: "credit", amount: "30.00", date: "2026-12-01", transaction: { id: "t7", method: "credit_memo" } as never, payment_request: null, fund: "op", member: "ann" },
+    { id: "a9", kind: "credit_applied", amount: "-30.00", date: "2026-12-01", transaction: { id: "t7", method: "credit_memo" } as never, payment_request: null, fund: "op", member: "ann" },
+    { id: "a10", kind: "credit_applied", amount: "30.00", date: "2026-12-01", transaction: { id: "t7", method: "credit_memo" } as never, payment_request: "c2", fund: "res", member: "ann" },
+  );
+  // Ann's card payment t1 ($250 dues + $7.75 fee): $100 of the dues line and $3.10 of fee refunded in-app.
+  rows.transactions = rows.transactions.map((t) => (t.id === "t1" ? { ...t, net_amount: "154.65", fee_refunded: "3.10" } : t));
+  rows.charges = rows.charges.map((c) => (c.id === "c1" ? { ...c, status: "partially_paid", amount_paid: "150.00", amount_remaining: "100.00" } : c));
+  rows.allocations.push({ id: "a11", kind: "refund", amount: "-100.00", date: "2026-12-02", transaction: "t1", payment_request: "c1", fund: "op", member: "ann", refund_ref: "refund:re_1" });
+  rows.moneyApprovals = [
+    { id: "ap1", kind: "credit", state: "approved", amount: "30.00", member: "ann", executed_at: "2026-12-01T10:00:00Z", execution: { transactionId: "t7" } },
+    {
+      id: "ap2", kind: "refund", state: "approved", amount: "103.10", transaction: "t1",
+      lines: { lines: [{ chargeId: "c1", cents: 10000 }], feeCents: 310 }, executed_at: "2026-12-02T10:00:00Z", execution: { stripeRefundId: "re_1" },
+    },
+  ];
+  return rows;
+}
+
+describe("rules 11 and 12: credits and refunds made here (4.4a)", () => {
+  it("passes an approved credit applied to dues and an approved line refund", () => {
+    const r = checkBooks(withCreditAndRefund(), { mode: "live" });
+    expect(r.rules.filter((x) => !x.ok)).toEqual([]);
+    expect(r.rules.find((x) => x.rule === 11)!.checked).toBe(1);
+    expect(r.rules.find((x) => x.rule === 12)!.checked).toBe(2);
+  });
+
+  it("rule 1 reads fee_refunded: the fee given back ahead of the lines still adds up", () => {
+    const t1 = withCreditAndRefund().transactions.find((t) => t.id === "t1")!;
+    expect(heldByPayment(t1)).toMatchObject({ refundedCents: 10310, feeKeptCents: 465, allocExpectedCents: 15000 });
+  });
+
+  it("rule 11: a credit with no approval, or not the approved amount", () => {
+    const none = withCreditAndRefund();
+    none.moneyApprovals = none.moneyApprovals!.filter((a) => a.id !== "ap1");
+    expect(failing(none, "live")).toEqual([11]);
+    const more = withCreditAndRefund();
+    more.moneyApprovals = more.moneyApprovals!.map((a) => (a.id === "ap1" ? { ...a, amount: "20.00" } : a));
+    expect(failureOf(more, 11, "live")[0]!.message).toContain("the board approved $20.00");
+    const rejected = withCreditAndRefund();
+    rejected.moneyApprovals = rejected.moneyApprovals!.map((a) => (a.id === "ap1" ? { ...a, state: "rejected" } : a));
+    expect(failing(rejected, "live")).toEqual([11]);
+  });
+
+  it("rule 12: a refund with no executed approval, a line over what was approved, a fee given back twice", () => {
+    const none = withCreditAndRefund();
+    none.moneyApprovals = none.moneyApprovals!.map((a) => (a.id === "ap2" ? { ...a, executed_at: null } : a));
+    expect(failing(none, "live")).toEqual([12]);
+    const over = withCreditAndRefund();
+    over.moneyApprovals = over.moneyApprovals!.map((a) => (a.id === "ap2" ? { ...a, lines: { lines: [{ chargeId: "c1", cents: 5000 }], feeCents: 310 } } : a));
+    expect(failureOf(over, 12, "live")[0]!.rows.map((x) => x.id)).toEqual(["c1", "a11"]);
+    const fee = withCreditAndRefund();
+    fee.transactions = fee.transactions.map((t) => (t.id === "t5" ? { ...t, fee_refunded: "4.00" } : t));
+    expect(failureOf(fee, 12, "live").map((f) => f.message)).toEqual([expect.stringContaining("more than its $3.00 fee")]);
+  });
+
+  it("reads the approvals, the refund refs and fee_refunded", () => {
+    const specs = booksReadSpecs("org1");
+    expect(specs.moneyApprovals.filter).toMatchObject({ kind: { _in: ["credit", "refund"] } });
+    expect(specs.allocations.fields).toContain("refund_ref");
+    expect(specs.transactions.fields).toContain("fee_refunded");
   });
 });

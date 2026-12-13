@@ -17,6 +17,8 @@ import {
   asApplyOrder,
   planPayment,
   reverseAllocations,
+  heldCreditByTransaction,
+  planCreditApplications,
   type AllocCharge,
   type AllocKind,
   type AllocLine,
@@ -28,7 +30,7 @@ import {
 // Moved to the pure module (D-66); re-exported for the routes that import it from here.
 export { asApplyOrder };
 import { cents, fromCents } from "#core/shared/money/charge-corrections";
-import { allocationDedupeKey, fundsDedupeKeysOn, isRecordNotUnique, onUnlessOff } from "#core/shared/funds/dedupe";
+import { allocationDedupeKey, creditAppliedDedupeKey, fundsDedupeKeysOn, isRecordNotUnique, onUnlessOff } from "#core/shared/funds/dedupe";
 import { requestStatusAfter } from "#core/shared/billing/refund";
 import { excessShare, settleCharge } from "#core/shared/funds/settle";
 import { unappliedCredit } from "#core/shared/funds/balances";
@@ -842,4 +844,90 @@ export function chargeSettlement(
     status,
     paid_at: status === "paid" ? c.paid_at || nowIso : null,
   };
+}
+
+/**
+ * Apply one transaction's held credit to its member's open charges now, in
+ * the community's apply order (package 4.4a, an approved credit "applied to
+ * what they owe now"): the billing worker's step (planCreditApplications) for
+ * one credit, as `credit_applied` rows under that transaction with the
+ * worker's replay keys, then the charges settled from their allocations. A
+ * run racing the worker writes nothing twice (payment_allocations.dedupe_key).
+ * Returns the cents applied.
+ */
+export async function applyCreditNow(
+  directus: Client,
+  input: { orgId: string; transactionId: string; memberId: string; date: string; operatingFundId: string; order: ApplyOrder },
+): Promise<{ appliedCents: number; paidChargeIds: string[] }> {
+  const [held, open] = await Promise.all([
+    directus.request(
+      readItems("payment_allocations" as never, {
+        filter: { organization: { _eq: input.orgId }, transaction: { _eq: input.transactionId }, payment_request: { _null: true } },
+        fields: ["transaction", "member", "payment_request", "amount", "date"],
+        limit: -1,
+      } as any),
+    ) as Promise<any[] | null>,
+    directus.request(
+      readItems("payment_requests" as never, {
+        filter: { organization: { _eq: input.orgId }, member: { _eq: input.memberId }, status: { _in: OPEN_CHARGE_STATUSES } },
+        fields: ALLOC_CHARGE_FIELDS,
+        limit: -1,
+      } as any),
+    ) as Promise<AllocChargeRow[] | null>,
+  ]);
+  const credits = heldCreditByTransaction(held ?? []).filter((c) => c.memberId === input.memberId);
+  const charges = (open ?? []).map((c) => ({ ...toAllocCharge(c), memberId: input.memberId }));
+  const plans = planCreditApplications(credits, charges, input.order, input.operatingFundId);
+  const dedupe = fundsDedupeKeysOn();
+  let appliedCents = 0;
+  const paidChargeIds: string[] = [];
+  for (const plan of plans) {
+    const heldBefore = credits.find((c) => c.transactionId === plan.transactionId)?.cents ?? 0;
+    try {
+      await directus.request(
+        createItems("payment_allocations" as never, plan.lines.map((l) => ({
+          organization: input.orgId,
+          transaction: plan.transactionId,
+          payment_request: l.chargeId,
+          fund: l.fundId,
+          member: plan.memberId,
+          kind: l.kind,
+          amount: fromCents(l.amountCents),
+          date: input.date,
+          refund_ref: null,
+          ...(dedupe ? { dedupe_key: creditAppliedDedupeKey(plan.transactionId, heldBefore, l) } : {}),
+        })) as any),
+      );
+    } catch (e) {
+      if (!isRecordNotUnique(e)) throw e;
+      // The worker applied it a moment ago: settle the charges from the rows it wrote.
+    }
+    const r = await applyChargeUpdates(directus, input.orgId, plan.lines);
+    paidChargeIds.push(...r.paidChargeIds);
+    appliedCents += plan.lines.filter((l) => l.chargeId).reduce((s, l) => s + l.amountCents, 0);
+  }
+  return { appliedCents, paidChargeIds };
+}
+
+/**
+ * A refund that failed after it was booked (a bank refund Stripe could not
+ * send, docs/spec-payments-desk.md §6.4): its `refund` rows (`refundRef`) are
+ * booked back, line for line, as positive `refund` rows under
+ * `refund-failed:<refund id>`, and the charges settled again. Written once:
+ * the rows carry their own replay keys. Returns the cents put back, or null
+ * when there was nothing under `refundRef` (a refund booked another way).
+ */
+export async function rebookReversal(
+  directus: Client,
+  input: { orgId: string; transactionId: string; memberId: string | null; refundRef: string; rebookRef: string; date: string },
+): Promise<{ cents: number; paidChargeIds: string[]; replayed: boolean } | null> {
+  const rows = await readTxRows(directus, input.orgId, input.transactionId);
+  const reversed = rows.filter((r) => r.kind === "refund" && r.refund_ref === input.refundRef);
+  if (!reversed.length) return null;
+  const already = rows.some((r) => r.kind === "refund" && r.refund_ref === input.rebookRef);
+  const lines = reversed.map(asLine).map((l) => ({ ...l, amountCents: -l.amountCents }));
+  const ctx: AllocContext = { orgId: input.orgId, transactionId: input.transactionId, memberId: input.memberId, date: input.date, refundRef: input.rebookRef };
+  const written = already ? "replayed" : await writeRows(directus, lines, ctx);
+  const { paidChargeIds } = await applyChargeUpdates(directus, input.orgId, lines);
+  return { cents: lines.reduce((s, l) => s + l.amountCents, 0), paidChargeIds, replayed: written === "replayed" };
 }

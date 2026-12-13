@@ -15,9 +15,12 @@ export default defineEventHandler(async (event) => {
   const id = String(getRouterParam(event, "id") || "");
   const list = await readApprovalList(orgId, { id: { _eq: id } });
   await requireMoneyReadFrom(event, list.members, list.seats);
-  await requireAnyModule(event, orgId, ["payments", "expenses"]);
   const approval = list.rows[0];
-  if (!approval) throw createError({ statusCode: 404, message: "No such approval in this community." });
+  if (!approval) {
+    await visibleApprovalKinds(event, orgId);
+    throw createError({ statusCode: 404, message: "No such approval in this community." });
+  }
+  await requireApprovalModule(event, orgId, approval.kind);
   const [item] = await describeApprovals(orgId, [approval], session?.user?.id ? String(session.user.id) : null, list.seats, list);
   return { approval: item };
 });

@@ -141,6 +141,8 @@ export const PAYMENT_NOTICES = [
   { key: "payment_posted", label: "New bills", optional: true },
   { key: "payment_received", label: "Payments received", optional: true },
   { key: "payment_on_its_way", label: "Bank payments on their way", optional: true },
+  { key: "credit_issued", label: "Credits added to your account", optional: true },
+  { key: "payment_refunded", label: "Refunds", optional: true },
   { key: "payment_failed", label: "Failed payments", optional: false },
   { key: "autopay_ten_day", label: "Autopay amount changes", optional: false },
   { key: "autopay_three_day", label: "Autopay reminders", optional: false },

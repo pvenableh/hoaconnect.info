@@ -126,7 +126,7 @@ describe("payment notices (spec-payments-owner §6, D-12)", () => {
   const off = Object.fromEntries(PAYMENT_NOTICES.map((n) => [n.key, false]));
 
   it("has four switchable notices", () => {
-    expect(PAYMENT_NOTICES.filter((n) => n.optional).map((n) => n.key)).toEqual(["payment_posted", "payment_received", "payment_on_its_way", "statement_year_end"]);
+    expect(PAYMENT_NOTICES.filter((n) => n.optional).map((n) => n.key)).toEqual(["payment_posted", "payment_received", "payment_on_its_way", "credit_issued", "payment_refunded", "statement_year_end"]);
   });
 
   it("an optional switch stops email and push, never the bell; a missing key is on", () => {

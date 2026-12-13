@@ -44,8 +44,9 @@ import { expenseCommunity } from "#core/shared/expenses/expense-writes";
 import { ledgerActorFor } from "./member-names";
 import { orgName } from "./org-name";
 import type { H3Event } from "h3";
+import { ANY_APPROVAL_MODULE, kindVisible, modulesForKind } from "#core/shared/money/approval-modules";
 
-export type ApprovalKind = "spend" | "void" | "waive" | "move" | "transfer" | "opening";
+export type ApprovalKind = "spend" | "void" | "waive" | "move" | "transfer" | "opening" | "credit" | "refund";
 export type StoredState = "pending" | "approved" | "rejected" | "cannot_approve" | "superseded";
 
 export interface ApprovalRow {
@@ -71,8 +72,16 @@ export interface ApprovalRow {
   proposed: Record<string, string | null> | null;
   /** An opening approval's adjustment (4.11, docs/spec-payments-desk.md §21.4); a paid-ahead batch's first line. */
   opening_adjustment: string | null;
-  /** Refund lines; a paid-ahead batch (PB.A, core/shared/money/paid-ahead.ts `paidAheadBatchOf`). */
+  /** Refund lines; a paid-ahead batch (PB.A, core/shared/money/paid-ahead.ts `paidAheadBatchOf`); a credit's ask (4.4a). */
   lines?: unknown;
+  /** A credit's household (4.4a). */
+  member?: string | null;
+  /** A refund's payment (4.4a). */
+  transaction?: string | null;
+  /** When a credit or refund was carried out (4.4a). */
+  executed_at?: string | null;
+  /** { stripeRefundId?, transactionId?, error?, attempts } (4.4a). */
+  execution?: Record<string, unknown> | null;
 }
 
 export interface DecisionRow {
@@ -88,6 +97,7 @@ export interface DecisionRow {
 export const APPROVAL_FIELDS = [
   "id", "organization", "kind", "expense", "charge", "transfer", "round", "state", "mode", "needed",
   "requested_by", "excluded", "reason", "date_created", "decided_at", "amount", "proposed", "opening_adjustment", "lines",
+  "member", "transaction", "executed_at", "execution",
 ] as const;
 export const DECISION_FIELDS = ["id", "approval", "decided_by", "office", "decision", "note", "date_created"] as const;
 export const EXPENSE_SUBJECT_FIELDS = [
@@ -124,6 +134,10 @@ export function normaliseApproval(row: any): ApprovalRow {
     proposed: row.proposed && typeof row.proposed === "object" ? (row.proposed as Record<string, string | null>) : null,
     opening_adjustment: idOf(row.opening_adjustment),
     lines: row.lines ?? null,
+    member: idOf(row.member),
+    transaction: idOf(row.transaction),
+    executed_at: row.executed_at ?? null,
+    execution: row.execution && typeof row.execution === "object" ? (row.execution as Record<string, unknown>) : null,
   };
 }
 
@@ -477,8 +491,12 @@ export async function openApproval(input: {
   proposed?: Record<string, string | null> | null;
   /** An opening approval's adjustment. */
   openingAdjustment?: string | null;
-  /** A paid-ahead batch's lines (PB.A). */
+  /** A paid-ahead batch's lines (PB.A); a refund's lines or a credit's ask (4.4a). */
   lines?: unknown;
+  /** A credit's household (4.4a). */
+  member?: string | null;
+  /** A refund's payment (4.4a). */
+  transaction?: string | null;
   seats: readonly Seat[];
 }): Promise<{ approval: ApprovalRow; view: RuleView }> {
   const excluded = [...new Set([input.requestedBy, ...input.excluded].filter(Boolean))];
@@ -501,6 +519,8 @@ export async function openApproval(input: {
       proposed: input.proposed ?? null,
       ...(input.openingAdjustment ? { opening_adjustment: input.openingAdjustment } : {}),
       ...(input.lines ? { lines: input.lines } : {}),
+      ...(input.member ? { member: input.member } : {}),
+      ...(input.transaction ? { transaction: input.transaction } : {}),
     } as any)
   );
   return { approval: normaliseApproval(row), view };
@@ -543,17 +563,22 @@ export async function notifyApprovers(input: {
   transfer?: TransferSubject | null;
   /** An opening adjustment's phrase (opening.ts `openingPhraseOf`). */
   opening?: { phrase: string } | null;
+  /** A credit's or a refund's phrase (approval-execute.ts `askedSubjectOf`). */
+  asked?: { phrase: string } | null;
   origin?: string | null;
 }): Promise<void> {
   if (input.view.state !== "pending" || !input.view.waitingOn.length) return;
   const kind = input.approval.kind;
-  if (kind === "opening" ? !input.opening : kind === "transfer" ? !input.transfer : kind === "waive" || kind === "move" ? !input.charge : !input.expense) return;
-  const what =
-    kind === "opening"
+  const isAsked = kind === "credit" || kind === "refund";
+  if (isAsked ? !input.asked : kind === "opening" ? !input.opening : kind === "transfer" ? !input.transfer : kind === "waive" || kind === "move" ? !input.charge : !input.expense) return;
+  const what = isAsked
+    ? input.asked!.phrase
+    : kind === "opening"
       ? input.opening!.phrase
       : kind === "transfer" ? transferPhrase(input.transfer!) : kind === "waive" ? waiverPhrase(input.charge!) : kind === "move" ? movePhrase(input.charge!) : expensePhrase(input.expense!);
-  const lead =
-    kind === "opening"
+  const lead = isAsked
+    ? `${what} needs your approval.`
+    : kind === "opening"
       ? `${what}: this opening adjustment needs your approval.`
       : kind === "transfer"
       ? `Moving ${what} between funds needs your approval.`
@@ -569,8 +594,11 @@ export async function notifyApprovers(input: {
     organizationId: input.orgId,
     recipientUserIds: [...input.view.waitingOn],
     category: "payment",
-    subject:
-      kind === "opening"
+    subject: kind === "credit"
+      ? "A credit needs your approval"
+      : kind === "refund"
+      ? "A refund needs your approval"
+      : kind === "opening"
         ? "An opening adjustment needs your approval"
         : kind === "transfer"
         ? "A fund transfer needs your approval"
@@ -630,7 +658,8 @@ export async function settleApproval(input: {
     return { state: view.state, ledger: null };
   }
 
-  if (approval.kind === "opening") return (await import("./opening-post")).settleOpening(input);
+  // Credits, refunds and opening adjustments are carried out (approval-execute.ts, 4.4a).
+  if (approval.kind === "opening" || approval.kind === "credit" || approval.kind === "refund") return (await import("./approval-execute")).settleExecutable(input);
   if (approval.kind === "waive") return settleWaiver(input);
   if (approval.kind === "move") return settleMove(input);
   if (approval.kind === "transfer") return settleTransfer(input);
@@ -1185,6 +1214,12 @@ export async function resettleCommunity(
           reopened++;
           await notifyApprovers({ orgId, approval, view, transfer: await transferSubject(orgId, transfer), origin });
         }
+      } else if (approval.kind === "credit" || approval.kind === "refund") {
+        const asked = await (await import("./approval-execute")).askedSubjectOf(orgId, approval).catch(() => null);
+        if (asked) {
+          reopened++;
+          await notifyApprovers({ orgId, approval, view, asked, origin });
+        }
       } else if (approval.charge) {
         const charge = await loadCharge(orgId, approval.charge).catch(() => null);
         if (charge) {
@@ -1213,3 +1248,27 @@ export async function settleAfterBoardChange(event: H3Event, orgId: string): Pro
 
 /** A system actor, for a settlement no person's action caused (the board changed). */
 export const SYSTEM_ACTOR: LedgerActor = { userId: null, name: "HOA Connect", email: null };
+
+/**
+ * 404 `module_off` unless one of this kind's modules is on
+ * (approval-modules.ts): an opening adjustment under Payments or Funds, a
+ * credit under Payments, a spend under Expenses.
+ */
+export async function requireApprovalModule(event: H3Event, orgId: string, kind: unknown): Promise<void> {
+  await requireAnyModule(event, orgId, modulesForKind(kind));
+}
+
+/**
+ * For the list routes: 404 unless some approval module is on, then which
+ * kinds the community can see. An approval of a kind whose modules are all
+ * off is left out of the list.
+ */
+export async function visibleApprovalKinds(event: H3Event, orgId: string): Promise<(kind: unknown) => boolean> {
+  await requireAnyModule(event, orgId, ANY_APPROVAL_MODULE);
+  // The gate row is read once per request (addons.ts), so asking per module costs no reads.
+  const on = new Set<string>();
+  for (const m of ANY_APPROVAL_MODULE) {
+    if (await requireAnyModule(event, orgId, [m]).then(() => true, () => false)) on.add(m);
+  }
+  return (kind: unknown) => kindVisible(kind, (m) => on.has(m));
+}

@@ -22,9 +22,10 @@ export default defineEventHandler(async (event) => {
   const userId = session?.user?.id ? String(session.user.id) : null;
   const list = await readApprovalList(queryOrg, view === "all" ? {} : { state: { _in: [...OPEN_STATES] } });
   await requireMoneyReadFrom(event, list.members, list.seats);
-  await requireAnyModule(event, queryOrg, ["payments", "expenses"]);
+  // Each kind under its own modules (approval-modules.ts): a Funds-only community sees its opening adjustments.
+  const visible = await visibleApprovalKinds(event, queryOrg);
 
-  const items = await describeApprovals(queryOrg, list.rows.slice(0, moneyLimit(event, 200)), userId, list.seats, list);
+  const items = await describeApprovals(queryOrg, list.rows.filter((r) => visible(r.kind)).slice(0, moneyLimit(event, 200)), userId, list.seats, list);
   const open = items.filter((i) => i.state === "pending" || i.state === "cannot_approve");
   return {
     approvals: view === "all" ? items : view === "awaiting-me" ? open.filter((i) => i.canDecide) : open,
