@@ -145,6 +145,10 @@ const sections = [
         incomplete. You're responsible for checking an answer or a draft before relying on it or sending it. It
         isn't legal, financial or professional advice.
       </p>
+      <p>
+        Questions and answers are stored and may be reviewed by HOA Connect staff to run and improve the service, as
+        our <NuxtLink to="/privacy">Privacy Policy</NuxtLink> describes. A community can turn this off in its settings.
+      </p>
     </section>
 
     <section id="leaving">

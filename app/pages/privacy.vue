@@ -169,6 +169,15 @@ const sections = [
         AI answers can be wrong. Check anything that matters, such as a rule, a deadline or an amount, against the
         document it cites.
       </p>
+      <p>
+        We store the questions asked of the AI features and the answers given, with the records an answer used,
+        and HOA Connect staff may review them to run the service, fix wrong answers and improve it. Email addresses
+        and phone numbers are masked in the stored copy. Only the few staff who look after the AI features can open
+        them, and each time one is opened we record who opened it and when. Your community's administrators can't
+        read them. We keep the text for 12 months and then delete it; we keep the usage counts, such as how many
+        questions were asked, without the text. A community can turn this off with "Help improve the assistant" in
+        its settings; we then store no question or answer text from that community, only the usage counts.
+      </p>
     </section>
 
     <section id="email">
@@ -203,6 +212,9 @@ const sections = [
         Ledger, the community's permanent record of decisions and money. If you leave a community, your account
         can be closed, but entries that record what happened while you were a member, such as a payment you made
         or a vote that passed, stay in the community's books.
+      </p>
+      <p>
+        Questions and answers from the AI features are kept for 12 months and then deleted (see section 6).
       </p>
     </section>
 
