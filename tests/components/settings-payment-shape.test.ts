@@ -69,6 +69,7 @@ const Preset = defineComponent({
 const stubs = {
   PaymentCollectionRulesPresetSheet: Preset,
   SettingsConnectPayoutsCard: pass("section"),
+  SettingsPayLinksSection: pass("section"),
   AppGroupedList: pass("ul"),
   AppGroupedRow: Row,
   AppBottomSheet: Sheet,

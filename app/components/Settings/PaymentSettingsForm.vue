@@ -40,6 +40,8 @@
       <p class="type-meta px-4">What owners are told when they pay by check or another way.</p>
     </section>
 
+    <SettingsPayLinksSection :org-id="organization.id" />
+
     <!-- Opening balance now lives on the Operating fund (docs/spec-funds.md Q10) -->
     <section class="space-y-2" aria-labelledby="payment-settings-opening">
       <h2 id="payment-settings-opening" class="type-meta px-4">Opening balance</h2>
