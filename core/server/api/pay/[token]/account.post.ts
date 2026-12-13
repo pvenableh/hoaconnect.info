@@ -9,7 +9,8 @@
  *     per household (`paylink-account:<memberId>`, and no second invitation
  *     while one sent in the last day is pending). `{ next: 'check_email' }`
  *     whether or not one was sent this time.
- *   - No email on file, or no admin to send it from: `{ next: 'ask_association' }`.
+ *   - No email on file, a member no longer active, or no admin to send it
+ *     from: `{ next: 'ask_association' }`.
  *
  * The visitor never types the address (S10): a forwarded link must not let
  * someone else take over the household's account. Accepting adopts the
@@ -37,6 +38,12 @@ export default defineEventHandler(async (event) => {
   }
   // The roster's address: accepting adopts the roster row by it.
   const rowMember = (link.row as { member?: unknown }).member;
+  // A former member can still pay what is open (§3.4 row 10), but gets no owner account.
+  const status = rowMember && typeof rowMember === "object" ? (rowMember as { status?: unknown }).status : null;
+  if (status != null && status !== "active") {
+    logPayLink(link.log, "account", "not_active");
+    return { next: "ask_association" as const };
+  }
   const email = String(rowMember && typeof rowMember === "object" ? ((rowMember as { email?: unknown }).email ?? "") : "")
     .trim()
     .toLowerCase();

@@ -92,6 +92,12 @@ describe("POST /api/pay/[token]/account", () => {
     expect(invite).not.toHaveBeenCalled();
   });
 
+  it.each(["inactive", "archived"])("a member who is %s gets no invitation: ask the association", async (status) => {
+    linkRow.member.status = status;
+    expect(await handler(event)).toEqual({ next: "ask_association" });
+    expect(invite).not.toHaveBeenCalled();
+  });
+
   it("no admin who can send it: ask the association", async () => {
     extra.admins = [];
     expect(await handler(event)).toEqual({ next: "ask_association" });
