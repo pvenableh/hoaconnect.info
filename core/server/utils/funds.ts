@@ -19,7 +19,7 @@ export type FundKind = (typeof FUND_KINDS)[number];
 export const FUND_FIELDS = [
   "id", "organization", "name", "kind", "status", "opening_balance", "opening_balance_date",
   "owner_visible", "purpose", "target_amount", "project", "sort", "closed_at", "closed_by",
-  "date_created", "date_updated",
+  "date_created", "date_updated", "accounting_class",
 ] as const;
 
 /** Which funds show per-row detail to an owner (Q1): reserves stay board-only. */
@@ -241,6 +241,8 @@ const fundFields = {
   opening_balance: amount.optional(),
   opening_balance_date: day,
   sort: z.number().int().min(0).max(10_000).nullable().optional(),
+  /** The fund's class in the bookkeeper's books; blank means the fund's name (D-50). */
+  accounting_class: z.string().trim().max(100, "Keep the class name to 100 characters.").nullable().optional(),
 };
 
 /** POST /api/org/funds. Operating is the system's: one per community, made by ensureFunds. */

@@ -17,6 +17,7 @@ import { toast } from "vue-sonner";
 import ReportRow, { type ReportItem } from "~/components/Finance/ReportRow.vue";
 import ReportUploadSheet from "~/components/Finance/ReportUploadSheet.vue";
 import MissingRecords, { type RecordsFindings } from "~/components/Finance/MissingRecords.vue";
+import BookkeeperPackCard from "~/components/Payment/BookkeeperPackCard.vue";
 
 interface BooksResponse {
   shape: "books" | "owner";
@@ -160,6 +161,9 @@ async function remove(r: ReportItem) {
         </section>
 
         <MissingRecords v-if="data?.records" :records="data.records" @upload="uploadFor" />
+
+        <!-- The bookkeeper's pack (docs/spec-payments-desk.md §20.4): hides itself for whoever may not download it. -->
+        <BookkeeperPackCard v-if="selectedOrgId && data?.shape === 'books'" :org-id="selectedOrgId" />
 
         <div v-if="!total" class="ios-card">
           <AppEmptyState

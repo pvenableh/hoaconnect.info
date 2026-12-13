@@ -79,6 +79,10 @@ export const AREAS = [
   // Record offline payments, run deposits, read aging and statements
   // (docs/spec-receivables.md, Decided 5, 6). Granted on purpose, not a helper area.
   { key: "billing", label: "Invoices and payments", gate: "core/server/utils/billing-access.ts" },
+  // An outside bookkeeping firm: download the monthly bookkeeper's pack and post
+  // financial reports, nothing else (docs/spec-payments-desk.md §20.5, D-51).
+  // Granted on purpose, and only the Bookkeeper preset carries it.
+  { key: "bookkeeper", label: "Bookkeeping exports", gate: "core/server/utils/bookkeeper-access.ts" },
 ] as const;
 
 export type AreaKey = (typeof AREAS)[number]["key"];
@@ -140,9 +144,10 @@ function build(on: readonly ManagerGrantKey[]): ManagerGrants {
  * `security` is other people's movements (door activity, entry photos,
  * camera snapshots; docs/spec-connections.md, Decided 3), so even Full
  * service leaves it off. `billing` is the community's money (offline
- * payments, deposits; docs/spec-receivables.md, Decided 5).
+ * payments, deposits; docs/spec-receivables.md, Decided 5). `bookkeeper` is an
+ * outside firm's read of the books (docs/spec-payments-desk.md §20.5, D-51).
  */
-export const GRANTED_ON_PURPOSE: readonly ManagerGrantKey[] = Object.freeze(["security", "billing"]);
+export const GRANTED_ON_PURPOSE: readonly ManagerGrantKey[] = Object.freeze(["security", "billing", "bookkeeper"]);
 
 /** Every flag off. What revocation writes — never `null`, so the shape survives. */
 export const NO_GRANTS: ManagerGrants = build([]);
@@ -173,6 +178,12 @@ export const GRANT_PRESETS: readonly GrantPreset[] = [
     description:
       "Runs the community day-to-day: everything above plus posting meetings, sending communications, managing projects, assigning parking and storage spaces, writing the community's pages, seeing portal activity and keeping the responsibilities register. Building access (door activity and camera snapshots) and Invoices and payments (recording checks and bank deposits) are not included: grant each on its own if the manager needs it. The board still owns the account, the data and the audit trail — full service is a set of permissions, never a handover.",
     grants: build(MANAGER_GRANT_KEYS.filter((k) => !GRANTED_ON_PURPOSE.includes(k))),
+  },
+  {
+    key: "bookkeeper",
+    label: "Bookkeeper",
+    description: "Downloads the monthly bookkeeper's pack and posts financial reports. Cannot record, bill or see bank settings.",
+    grants: build(["bookkeeper"]),
   },
 ];
 

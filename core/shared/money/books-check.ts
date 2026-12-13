@@ -39,6 +39,7 @@ import { clearPayout, clearingWords } from "../billing/payout-clearing";
 import { isUnidentified } from "./unidentified";
 import { isOfflinePayment } from "../receivables/record";
 import { addDays, earnsInterest, interestFor, rateHistoryOf } from "../billing/interest";
+import { buildPack, packProblems, settledMonths, type PackRows } from "./bookkeeper-pack";
 
 type Ref = string | { id?: unknown } | null | undefined;
 const idOf = (v: unknown): string | null =>
@@ -102,6 +103,12 @@ export interface BooksTransaction {
   /** Rule 17: the payout it is in, and its Stripe charge. */
   payout?: Ref;
   stripe_charge_id?: string | null;
+  /** Rule 19: the deposit it went to the bank in, and what the pack prints. */
+  deposit?: Ref;
+  received_on?: string | null;
+  reference?: string | null;
+  disputed?: string | null;
+  stripe_payment_method?: string | null;
 }
 
 export interface BooksAllocation {
@@ -181,6 +188,8 @@ export interface BooksRows {
   payouts?: StoredPayout[];
   /** Rule 17's message: the account a payout went to. */
   bankAccounts?: Array<{ id: string; name?: string | null; mask?: string | null }>;
+  /** Rule 19: the community's deposits (offline money settles when one closes). Absent: none. */
+  deposits?: Array<{ id: string; status?: string | null; deposit_date?: string | null; bank_account?: Ref }>;
 }
 
 export interface BooksOpeningRows {
@@ -238,6 +247,7 @@ export const RULES: ReadonlyArray<{ rule: number; title: string }> = [
   { rule: 16, title: "Money nobody has named holds nothing" },
   { rule: 17, title: "Each Stripe payout clears to $0.00" },
   { rule: 18, title: "Interest and late fees follow the community's rules" },
+  { rule: 19, title: "Each month's bookkeeper's pack returns to zero" },
   { rule: 20, title: "The opening holds: fund openings plus the line equal the bank statements" },
 ];
 
@@ -763,6 +773,12 @@ export function checkBooks(
     push(18, checked, failures);
   }
 
+  // 19. The pack returns to zero, month by month (docs/spec-payments-desk.md §11, §20).
+  {
+    const { checked, failures } = packRule(rows);
+    push(19, checked, failures);
+  }
+
   // 20. The opening holds (docs/spec-payments-desk.md §11, §21.6).
   {
     const { checked, failures } = openingRule(rows);
@@ -770,6 +786,31 @@ export function checkBooks(
   }
 
   return { ok: results.every((r) => r.ok), rules: results };
+}
+
+/**
+ * Rule 19 (4.10). For every month anything settled in (a payout arrived, a
+ * deposit closed, a receipt was named): each settlement in `buildPack` returns
+ * to $0.00, the income and reclass rows by fund equal the fund income of the
+ * money they cover, and nothing is both posted and not settled except an
+ * unidentified receipt (D-49).
+ */
+function packRule(rows: BooksRows): { checked: number; failures: BooksFailure[] } {
+  const pack: PackRows = {
+    transactions: rows.transactions,
+    allocations: rows.allocations,
+    charges: rows.charges as PackRows["charges"],
+    funds: rows.funds as PackRows["funds"],
+    payouts: (rows.payouts ?? []) as PackRows["payouts"],
+    deposits: rows.deposits ?? [],
+    members: rows.members,
+  };
+  const months = settledMonths(pack);
+  const failures: BooksFailure[] = [];
+  for (const m of months) {
+    for (const message of packProblems(pack, buildPack(pack, m))) failures.push({ message, rows: [] });
+  }
+  return { checked: months.length, failures };
 }
 
 /**
@@ -1061,6 +1102,7 @@ export function booksRowsFrom(read: Record<string, any[] | undefined>): BooksRow
     moneyApprovals: (read.moneyApprovals ?? []) as BooksMoneyApproval[],
     payouts: (read.payouts ?? []) as StoredPayout[],
     bankAccounts: (read.bankAccounts ?? []) as BooksRows["bankAccounts"],
+    deposits: (read.deposits ?? []) as BooksRows["deposits"],
   };
 }
 
@@ -1079,7 +1121,7 @@ export interface BooksReadSpec {
  */
 export function booksReadSpecs(
   orgId: string,
-): Record<"org" | "charges" | "transactions" | "allocations" | "funds" | "links" | "expenses" | "transfers" | "waivers" | "people" | "opening" | "openingAdjustments" | "openingApprovals" | "moneyApprovals" | "payouts" | "bankAccounts", BooksReadSpec> {
+): Record<"org" | "charges" | "transactions" | "allocations" | "funds" | "links" | "expenses" | "transfers" | "waivers" | "people" | "opening" | "openingAdjustments" | "openingApprovals" | "moneyApprovals" | "payouts" | "bankAccounts" | "deposits", BooksReadSpec> {
   const org = { organization: { _eq: orgId } };
   return {
     org: {
@@ -1100,6 +1142,7 @@ export function booksReadSpecs(
         "id", "status", "method", "member", "amount", "net_amount", "stripe_payment_intent_id",
         "convenience_fee", "absorbed_fee", "platform_fee", "stripe_fee", "fee_refunded", "livemode", "metadata", "date_created", "payment_request", "pending_since", "unit", "qbo_id",
         "unidentified", "assigned_at", "payout", "stripe_charge_id",
+        "deposit", "received_on", "reference", "disputed", "stripe_payment_method",
       ],
       filter: org,
       limit: -1,
@@ -1140,10 +1183,12 @@ export function booksReadSpecs(
     // Rules 14 and 17 (4.5a, 4.8).
     payouts: {
       collection: "stripe_payouts",
-      fields: ["id", "stripe_payout_id", "amount", "automatic", "items_read_at", "gross", "fees", "refunds", "other", "items", "bank_account", "destination_last4"],
+      fields: ["id", "stripe_payout_id", "amount", "status", "arrival_date", "automatic", "items_read_at", "gross", "fees", "refunds", "other", "items", "bank_account", "destination_last4"],
       filter: org,
       limit: -1,
     },
     bankAccounts: { collection: "bank_accounts", fields: ["id", "name", "mask"], filter: org, limit: -1 },
+    // Rule 19 (4.10).
+    deposits: { collection: "payment_deposits", fields: ["id", "status", "deposit_date", "bank_account"], filter: org, limit: -1 },
   };
 }

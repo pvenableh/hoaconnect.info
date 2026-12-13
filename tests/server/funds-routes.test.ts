@@ -116,7 +116,7 @@ beforeAll(async () => {
   vi.stubGlobal("readItemsBatch", async (specs: Record<string, any>) => {
     state.requests.push("batch");
     // Before `pnpm create:bank`, Directus refuses the bank collections and fields.
-    if (state.bankMissing && Object.values(specs).some((s: any) => s.collection.startsWith("bank_") || (s.fields ?? []).some((f: string) => /account|source/.test(f)))) {
+    if (state.bankMissing && Object.values(specs).some((s: any) => s.collection.startsWith("bank_") || (s.fields ?? []).some((f: string) => /(^|_)account$|source/.test(f)))) {
       throw Object.assign(new Error("forbidden"), { errors: [{ extensions: { code: "FORBIDDEN" } }] });
     }
     return Object.fromEntries(Object.entries(specs).map(([k, s]) => [k, readSpec(state.db, s)]));

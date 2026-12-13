@@ -240,7 +240,7 @@ place("work", "requests requests-admin my-requests projects-admin projects proje
 place("money", "payments");
 place("money/coming-in", "payments-admin pay receivables-admin receivables");
 place("money/going-out", "expenses money-approvals-admin money-approvals");
-place("money/books", "bank-admin quickbooks-admin quickbooks-mgr financial-reports-admin financial-reports-mgr financials");
+place("money/books", "bank-admin quickbooks-admin quickbooks-mgr financial-reports-admin financial-reports-mgr bookkeeping financials");
 place("community", "community");
 place("community/talk", "email communications");
 place("messages", "channels");
@@ -267,8 +267,8 @@ const person = (over: Partial<NavContext> = {}): NavContext => ({
 });
 
 describe("every entry has an app and a group (spec §2c)", () => {
-  it("covers the registry exactly: 98 entries, none unplaced, none extra", () => {
-    expect(NAV_ENTRIES).toHaveLength(98);
+  it("covers the registry exactly: 99 entries, none unplaced, none extra", () => {
+    expect(NAV_ENTRIES).toHaveLength(99);
     expect(Object.keys(PLACEMENT).sort()).toEqual(NAV_ENTRIES.map((e) => e.id).sort());
   });
 
@@ -287,9 +287,9 @@ describe("every entry has an app and a group (spec §2c)", () => {
     }
   });
 
-  it("matches §2c's counts per app (98 in all), Messages' one page moved out of Community", () => {
+  it("matches §2c's counts per app (99 in all), Messages' one page moved out of Community", () => {
     const count = (app: NavAppId) => NAV_ENTRIES.filter((e) => e.app === app).length;
-    expect(["today", "work", "money", "community", "messages", "homes", "setup"].map((a) => count(a as NavAppId))).toEqual([7, 13, 14, 32, 1, 13, 18]);
+    expect(["today", "work", "money", "community", "messages", "homes", "setup"].map((a) => count(a as NavAppId))).toEqual([7, 13, 15, 32, 1, 13, 18]);
   });
 
   it("puts Projects under Work in all three forms (Q9)", () => {

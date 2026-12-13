@@ -156,6 +156,7 @@ const fundMeta = (f: FundRow) =>
                     <span v-else-if="!f.owner_visible" class="type-meta t-text-muted">Board only</span>
                   </p>
                   <p v-if="f.purpose" class="text-sm t-text-muted">{{ f.purpose }}</p>
+                  <p class="hidden md:block text-xs t-text-muted" :data-class="f.id">Class in your books: {{ f.accounting_class || f.name }}</p>
                   <p v-if="f.opening_balance || f.opening_balance_date" class="text-xs t-text-muted">
                     Opening {{ money(f.opening_balance) }}<template v-if="f.opening_balance_date"> as of {{ fdate(f.opening_balance_date) }}</template>
                   </p>

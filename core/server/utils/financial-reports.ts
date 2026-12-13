@@ -70,24 +70,26 @@ export interface ReportViewer {
 /**
  * The caller's rights from the memberships a route already read
  * (`orgMembersSpec`): admin; a board seat by money:read / money:enter; a
- * property manager by the `documents` grant. 403 unless a member or admin.
+ * property manager by the `documents` or `bookkeeper` grant. 403 unless a member or admin.
  */
 export async function reportViewerFrom(event: H3Event, members: readonly any[], orgId: string): Promise<ReportViewer> {
   const hats = await orgHatsFrom(event, members, seatsOfMembers(members, orgId));
   if (!hats.isAdmin && !hats.isMember) throw createError({ statusCode: 403, message: "Members of this community only." });
   const caps = capabilitiesFor(hats.offices);
   const documents = hats.managerGrants?.documents === true;
+  // An outside firm's `bookkeeper` grant reads and posts reports too (D-51).
+  const bookkeeper = hats.managerGrants?.bookkeeper === true;
   return {
     userId: hats.userId,
     isAdmin: hats.isAdmin,
     isMember: true,
-    readsBooks: hats.isAdmin || caps.includes("money:read") || documents,
-    writes: hats.isAdmin || caps.includes("money:enter") || documents,
+    readsBooks: hats.isAdmin || caps.includes("money:read") || documents || bookkeeper,
+    writes: hats.isAdmin || caps.includes("money:enter") || documents || bookkeeper,
   };
 }
 
 export function requireReportWriter(viewer: ReportViewer): void {
-  if (!viewer.writes) throw createError({ statusCode: 403, message: "Only the board, an admin or a manager with Documents can post reports." });
+  if (!viewer.writes) throw createError({ statusCode: 403, message: "Only the board, an admin, a manager with Documents or the bookkeeper can post reports." });
 }
 
 /** Whether the caller may read this report (the owner shape's rule, or the books'). */
