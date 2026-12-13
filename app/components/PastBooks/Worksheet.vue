@@ -1,8 +1,9 @@
 <!--
   Worksheet — Money › Bank › Past Years (docs/spec-past-books.md §14): the
-  years with how far each is labelled, one year's past rows with views and
-  filters, the inline editor, bulk labelling, and the statement upload for
-  those who may (§11). Nothing here goes into the books.
+  years with how far each is labelled, and for one year its past rows (views,
+  filters, the inline editor, bulk labelling), its summary, its grid of homes
+  and the comparison with the old records; the statement upload for those who
+  may (§11). Nothing here goes into the books.
 
   Desk keys, on a focused row: ↑/↓ rows, Enter opens, `h` home, `c` category,
   Space selects, ⌘↩ saves and opens the next, Escape closes. The phone labels
@@ -15,7 +16,7 @@ import { HOME_KINDS, singleHomeOf } from "#core/shared/bank/row-lines";
 import type { PastAccountsAnswer } from "./past-books";
 import {
   VIEWS, emptyFilters, matchesFilters, monthLabel, namesOf, openCents, stateOf, visibleRows,
-  type PastRow, type RowLine, type ViewKey, type YearAnswer, type YearsAnswer, type wireLine,
+  type OpenFigure, type PastRow, type ReportAnswer, type RowLine, type ViewKey, type YearAnswer, type YearsAnswer, type wireLine,
 } from "./past-years";
 
 type Wire = ReturnType<typeof wireLine>;
@@ -47,6 +48,60 @@ let reading = 0;
 
 const orgQuery = () => ({ orgId: selectedOrgId.value });
 
+// ── Summary, homes and compare ──────────────────────────────────────────────
+
+const SECTIONS = [
+  { value: "rows", label: "Rows" },
+  { value: "summary", label: "Summary" },
+  { value: "homes", label: "Homes" },
+  { value: "compare", label: "Compare" },
+];
+const section = ref("rows");
+const report = ref<ReportAnswer | null>(null);
+const reportFailed = ref("");
+const figureShown = ref<OpenFigure | null>(null);
+let reportRead = 0;
+
+/** Read on each visit, so a relabel shows at once. */
+async function loadReport() {
+  const mine = ++reportRead;
+  reportFailed.value = "";
+  if (section.value === "rows" || chosen.value == null) return;
+  const year = chosen.value;
+  try {
+    const r = await $fetch<ReportAnswer>(`/api/org/past-books/years/${year}/summary`, { query: orgQuery() });
+    if (mine === reportRead) report.value = r;
+  } catch (e) {
+    if (mine === reportRead) reportFailed.value = errorOf(e);
+  }
+}
+const shownReport = computed(() => (report.value?.year === chosen.value ? report.value : null));
+watch(section, () => {
+  report.value = null;
+  void loadReport();
+});
+
+/** A row behind a total, opened on the Rows tab (of its own year). */
+async function openFromFigure(id: string) {
+  const year = report.value?.rows[id]?.year;
+  figureShown.value = null;
+  section.value = "rows";
+  if (year && year !== chosen.value) {
+    chosen.value = year;
+    reset();
+    await loadYear(year);
+  }
+  view.value = "all";
+  Object.assign(filters, emptyFilters());
+  await nextTick();
+  const at = visible.value.findIndex((r) => r.id === id);
+  if (at < 0) return;
+  limit.value = Math.max(limit.value, at + 1);
+  await nextTick();
+  await open(id);
+  rowEl(id)?.scrollIntoView?.({ block: "center" });
+}
+
 async function loadYear(year: number) {
   const mine = ++reading;
   const r = await $fetch<YearAnswer>(`/api/org/past-books/years/${year}`, { query: orgQuery() });
@@ -65,6 +120,7 @@ async function load(keepYear = false) {
     if (!had) chosen.value = (list.years.find((y) => y.rows) ?? list.years[0])?.year ?? null;
     if (chosen.value != null) await loadYear(chosen.value);
     else data.value = null;
+    await loadReport();
     past.value = list.canUpload ? await $fetch<PastAccountsAnswer>("/api/org/past-books/accounts", { query: orgQuery() }) : null;
   } catch (e) {
     failed.value = errorOf(e);
@@ -82,6 +138,8 @@ function reset() {
 }
 watch(selectedOrgId, () => {
   reset();
+  section.value = "rows";
+  report.value = null;
   Object.assign(filters, emptyFilters());
   data.value = null;
   void load();
@@ -91,8 +149,9 @@ async function chooseYear(event: Event) {
   chosen.value = Number((event.target as HTMLSelectElement).value);
   reset();
   Object.assign(filters, emptyFilters());
+  report.value = null;
   try {
-    await loadYear(chosen.value);
+    await Promise.all([loadYear(chosen.value), loadReport()]);
   } catch (e) {
     toast.error(errorOf(e));
   }
@@ -311,6 +370,7 @@ async function saveBulk(lines: Wire[]) {
 }
 
 const selectClass = "w-full px-3 py-2 border rounded-md bg-background";
+const fileUrl = (kind: "pdf" | "csv") => `/api/org/past-books/years/${chosen.value}/summary.${kind}?orgId=${encodeURIComponent(selectedOrgId.value ?? "")}`;
 </script>
 
 <template>
@@ -364,117 +424,146 @@ const selectClass = "w-full px-3 py-2 border rounded-md bg-background";
             Closed<template v-if="data.closedAt"> {{ fdate(data.closedAt) }}</template><template v-if="data.closedBy"> by {{ data.closedBy }}</template>. It is read only.
           </p>
 
-          <AppTabLine v-model="view" :items="tabs" label="Rows" />
-          <AppFilterSheet :chips="chips" @remove="clearFilter" @clear="clearFilters">
-            <div class="space-y-1">
-              <Label for="py-account">Account</Label>
-              <select id="py-account" v-model="filters.account" :class="selectClass">
-                <option value="">All accounts</option>
-                <option v-for="a in data.accounts" :key="a.id" :value="a.id">{{ accountLabel(a) }}</option>
-              </select>
-            </div>
-            <div class="space-y-1">
-              <Label for="py-unit">Home</Label>
-              <select id="py-unit" v-model="filters.unit" :class="selectClass">
-                <option value="">All homes</option>
-                <option v-for="u in data.units" :key="u.id" :value="u.id">{{ u.label }}</option>
-              </select>
-            </div>
-            <div v-if="data.fundsOn" class="space-y-1">
-              <Label for="py-fund">Fund</Label>
-              <select id="py-fund" v-model="filters.fund" :class="selectClass">
-                <option value="">All funds</option>
-                <option v-for="f in data.funds" :key="f.id" :value="f.id">{{ f.name }}</option>
-              </select>
-            </div>
-            <div class="space-y-1">
-              <Label for="py-month">Month</Label>
-              <select id="py-month" v-model="filters.month" :class="selectClass">
-                <option value="">All months</option>
-                <option v-for="m in months" :key="m" :value="m">{{ monthLabel(m) }}</option>
-              </select>
-            </div>
-          </AppFilterSheet>
+          <AppTabLine v-model="section" :items="SECTIONS" label="Past year" data-testid="past-sections" />
 
-          <div v-if="selectable && visible.length" class="flex flex-wrap items-center gap-3 text-sm">
-            <label class="flex items-center gap-2">
-              <input type="checkbox" :checked="allSelected" data-testid="select-all" @change="toggleAll">
-              Select all shown
-            </label>
-            <template v-if="selected.length">
-              <span class="tabular-nums" aria-live="polite">{{ selected.length }} selected</span>
-              <AppButton size="sm" data-testid="bulk-open" @click="openBulk">Label {{ selected.length }} {{ selected.length === 1 ? "Row" : "Rows" }}</AppButton>
-              <AppButton size="sm" variant="ghost" @click="selected = []">Clear Selection</AppButton>
+          <template v-if="section !== 'rows'">
+            <p v-if="reportFailed" class="text-sm text-destructive" role="alert">{{ reportFailed }} <AppButton variant="link" size="sm" class="h-auto p-0" @click="loadReport">Try Again</AppButton></p>
+            <div v-else-if="!shownReport" class="py-10 flex justify-center"><span class="spinner-ios" role="status" aria-label="Loading the summary" /></div>
+            <template v-else>
+              <div v-if="section === 'summary'" class="flex flex-wrap gap-2">
+                <AppButton as-child variant="outline" size="sm"><a :href="fileUrl('pdf')" target="_blank" rel="noopener" data-testid="summary-pdf">Download PDF</a></AppButton>
+                <AppButton as-child variant="ghost" size="sm"><a :href="fileUrl('csv')" download data-testid="summary-csv">Download CSV</a></AppButton>
+              </div>
+              <PastBooksSummary v-if="section === 'summary'" :report="shownReport" @open="figureShown = $event" />
+              <PastBooksHomes v-else-if="section === 'homes'" :report="shownReport" :phone="phone" @open="figureShown = $event" />
+              <PastBooksCompare
+                v-else
+                :key="shownReport.year"
+                :org-id="selectedOrgId!"
+                :report="shownReport"
+                :units="data.units"
+                :years="years.years.map((y) => y.year)"
+                :phone="phone"
+                @open="figureShown = $event"
+                @saved="loadReport"
+              />
+              <PastBooksFigureSheet :shown="figureShown" :rows="shownReport.rows" @close="figureShown = null" @open="openFromFigure" />
             </template>
-          </div>
+          </template>
 
-          <div v-if="bulkOpen && selectedRows.length" class="ios-card p-4" data-testid="bulk-editor">
+          <template v-else>
+            <AppTabLine v-model="view" :items="tabs" label="Rows" />
+            <AppFilterSheet :chips="chips" @remove="clearFilter" @clear="clearFilters">
+              <div class="space-y-1">
+                <Label for="py-account">Account</Label>
+                <select id="py-account" v-model="filters.account" :class="selectClass">
+                  <option value="">All accounts</option>
+                  <option v-for="a in data.accounts" :key="a.id" :value="a.id">{{ accountLabel(a) }}</option>
+                </select>
+              </div>
+              <div class="space-y-1">
+                <Label for="py-unit">Home</Label>
+                <select id="py-unit" v-model="filters.unit" :class="selectClass">
+                  <option value="">All homes</option>
+                  <option v-for="u in data.units" :key="u.id" :value="u.id">{{ u.label }}</option>
+                </select>
+              </div>
+              <div v-if="data.fundsOn" class="space-y-1">
+                <Label for="py-fund">Fund</Label>
+                <select id="py-fund" v-model="filters.fund" :class="selectClass">
+                  <option value="">All funds</option>
+                  <option v-for="f in data.funds" :key="f.id" :value="f.id">{{ f.name }}</option>
+                </select>
+              </div>
+              <div class="space-y-1">
+                <Label for="py-month">Month</Label>
+                <select id="py-month" v-model="filters.month" :class="selectClass">
+                  <option value="">All months</option>
+                  <option v-for="m in months" :key="m" :value="m">{{ monthLabel(m) }}</option>
+                </select>
+              </div>
+            </AppFilterSheet>
+
+            <div v-if="selectable && visible.length" class="flex flex-wrap items-center gap-3 text-sm">
+              <label class="flex items-center gap-2">
+                <input type="checkbox" :checked="allSelected" data-testid="select-all" @change="toggleAll">
+                Select all shown
+              </label>
+              <template v-if="selected.length">
+                <span class="tabular-nums" aria-live="polite">{{ selected.length }} selected</span>
+                <AppButton size="sm" data-testid="bulk-open" @click="openBulk">Label {{ selected.length }} {{ selected.length === 1 ? "Row" : "Rows" }}</AppButton>
+                <AppButton size="sm" variant="ghost" @click="selected = []">Clear Selection</AppButton>
+              </template>
+            </div>
+
+            <div v-if="bulkOpen && selectedRows.length" class="ios-card p-4" data-testid="bulk-editor">
+              <PastBooksLineEditor
+                :key="selected.join()"
+                :year="data"
+                :rows="selectedRows"
+                bulk
+                :saving="saving"
+                :server-error="serverError"
+                @save="(lines) => saveBulk(lines)"
+                @close="bulkOpen = false"
+              />
+            </div>
+
+            <div v-if="!visible.length" class="ios-card">
+              <AppEmptyState icon="lucide:search" title="No rows match" description="Try another view or clear the filters." size="sm" />
+            </div>
+            <div v-else ref="list" class="ios-card" @keydown="onKeydown">
+              <ul class="divide-y" data-testid="past-rows">
+                <template v-for="r in shown" :key="r.id">
+                  <PastBooksRow
+                    :row="r"
+                    :names="names"
+                    :phone="phone"
+                    :editable="editable"
+                    :selectable="selectable"
+                    :selected="selected.includes(r.id)"
+                    :open="openId === r.id"
+                    :saving="saving"
+                    @open="toggleOpen(r.id)"
+                    @toggle="toggle(r.id)"
+                    @confirm="confirmRow(r)"
+                  />
+                  <li v-if="!phone && openId === r.id" class="px-3 py-3 sm:px-4">
+                    <PastBooksLineEditor
+                      :ref="setEditor"
+                      :key="editorKey(r)"
+                      :year="data"
+                      :rows="[r]"
+                      :read-only="!editable"
+                      :saving="saving"
+                      :server-error="serverError"
+                      @save="(lines, o) => save(r, lines, o.next)"
+                      @clear="clear(r)"
+                      @close="close"
+                    />
+                  </li>
+                </template>
+              </ul>
+            </div>
+            <div v-if="visible.length > shown.length" class="flex justify-center">
+              <AppButton variant="outline" size="sm" data-testid="show-more" @click="limit += 200">Show More · {{ visible.length - shown.length }} left</AppButton>
+            </div>
+
             <PastBooksLineEditor
-              :key="selected.join()"
+              v-if="phone && openRow"
+              :ref="setEditor"
+              :key="editorKey(openRow)"
               :year="data"
-              :rows="selectedRows"
-              bulk
+              :rows="[openRow]"
+              sheet
+              :read-only="!editable"
               :saving="saving"
               :server-error="serverError"
-              @save="(lines) => saveBulk(lines)"
-              @close="bulkOpen = false"
+              @save="(lines) => save(openRow!, lines, false)"
+              @clear="clear(openRow)"
+              @close="close"
             />
-          </div>
-
-          <div v-if="!visible.length" class="ios-card">
-            <AppEmptyState icon="lucide:search" title="No rows match" description="Try another view or clear the filters." size="sm" />
-          </div>
-          <div v-else ref="list" class="ios-card" @keydown="onKeydown">
-            <ul class="divide-y" data-testid="past-rows">
-              <template v-for="r in shown" :key="r.id">
-                <PastBooksRow
-                  :row="r"
-                  :names="names"
-                  :phone="phone"
-                  :editable="editable"
-                  :selectable="selectable"
-                  :selected="selected.includes(r.id)"
-                  :open="openId === r.id"
-                  :saving="saving"
-                  @open="toggleOpen(r.id)"
-                  @toggle="toggle(r.id)"
-                  @confirm="confirmRow(r)"
-                />
-                <li v-if="!phone && openId === r.id" class="px-3 py-3 sm:px-4">
-                  <PastBooksLineEditor
-                    :ref="setEditor"
-                    :key="editorKey(r)"
-                    :year="data"
-                    :rows="[r]"
-                    :read-only="!editable"
-                    :saving="saving"
-                    :server-error="serverError"
-                    @save="(lines, o) => save(r, lines, o.next)"
-                    @clear="clear(r)"
-                    @close="close"
-                  />
-                </li>
-              </template>
-            </ul>
-          </div>
-          <div v-if="visible.length > shown.length" class="flex justify-center">
-            <AppButton variant="outline" size="sm" data-testid="show-more" @click="limit += 200">Show More · {{ visible.length - shown.length }} left</AppButton>
-          </div>
-
-          <PastBooksLineEditor
-            v-if="phone && openRow"
-            :ref="setEditor"
-            :key="editorKey(openRow)"
-            :year="data"
-            :rows="[openRow]"
-            sheet
-            :read-only="!editable"
-            :saving="saving"
-            :server-error="serverError"
-            @save="(lines) => save(openRow!, lines, false)"
-            @clear="clear(openRow)"
-            @close="close"
-          />
+          </template>
         </template>
       </template>
 

@@ -8,6 +8,8 @@ import { EXPENSE_CATEGORIES, PAST_INCOME, OWNER_PAYMENT_KEYS } from "#core/share
 import {
   HOME_KINDS, lineRefusal, normaliseLine, REFUSAL_TEXT, rowState, type LineDraft, type LineKind, type RowState,
 } from "#core/shared/bank/row-lines";
+import type { Figure, YearSummary } from "#core/shared/bank/past-summary";
+import type { Comparison } from "#core/shared/bank/old-records";
 
 export interface RowLine {
   id: string;
@@ -351,4 +353,21 @@ export function monthChoices(kind: LineKind, startDate: string | null, year: num
   if (kind !== "owner_payment") return [];
   const first = (year - 2) * 12;
   return Array.from({ length: Math.max(start - first, 0) }, (_, i) => at(first + i));
+}
+
+// ── The year's report (summary, grid, comparison) ───────────────────────────
+
+export type ReportAnswer = YearSummary & {
+  orgName: string | null;
+  startDate: string | null;
+  canEditRecords: boolean;
+  closed: boolean;
+  compare: (Comparison & { storedOn: number; enteredAt: string; enteredByName: string | null }) | null;
+  rows: Record<string, { date: string; name: string; cents: number; accountId: string | null; year: number }>;
+};
+
+/** A total the person tapped, to list its rows. */
+export interface OpenFigure {
+  title: string;
+  figure: Figure;
 }

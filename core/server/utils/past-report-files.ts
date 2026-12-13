@@ -1,0 +1,145 @@
+/**
+ * The year summary as files (docs/spec-past-books.md §8.3, §13): the PDF's
+ * document and the two CSVs. Bank wording is untrusted, so every text cell
+ * goes through `csvText`.
+ */
+import { csvText } from "#core/shared/money/bookkeeper-pack";
+import { longDay } from "#core/shared/money/opening";
+import { monthName } from "#core/shared/bank/past-summary";
+import { comparisonSentence } from "#core/shared/bank/old-records";
+import type { MoneyPdfDoc } from "#core/shared/reporting/receipt-pdf";
+import type { PastReport, PastReportData } from "#core/server/utils/past-report";
+
+const PROOF = { adds_up: "Adds up", not_proved: "Not proved", does_not_add_up: "Does not add up" } as const;
+
+/** The PDF's font has no U+2212. */
+const usd = (c: number | null): string => (c == null ? "-" : `${c < 0 ? "-" : ""}$${(Math.abs(c) / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
+
+export function summaryDoc(r: PastReport): MoneyPdfDoc {
+  const notLabelled = r.notLabelled.reduce((s, n) => s + n.cents, 0);
+  const category = (title: string, list: PastReport["in"], total: number) => ({
+    title,
+    head: ["Fund", "Category", "Amount"],
+    body: list.map((l) => [l.fund ?? "No fund", l.label, usd(l.cents)]),
+    foot: list.length ? ["", "Total labelled", usd(total)] : undefined,
+    numeric: [2],
+    emptyText: "Nothing labelled.",
+  });
+  const sum = (list: PastReport["in"]) => list.reduce((s, l) => s + l.cents, 0);
+  const notes: string[] = [];
+  for (const a of r.accounts) {
+    const c = a.openingCheck;
+    if (!c) continue;
+    notes.push(
+      c.matches
+        ? `${a.label}: the statements' closing matches your opening statement.`
+        : `${a.label}: your opening says ${usd(c.openingSaysCents)}; the statements end at ${usd(c.statementsCents)} (${usd(c.statementsCents - c.openingSaysCents)}).`,
+    );
+  }
+  const compare = r.compare;
+  const differing = compare?.homes.filter((h) => h.reason !== "agrees") ?? [];
+  if (compare) {
+    notes.push(comparisonSentence(compare));
+    if (compare.covers.length > 1) notes.push(`The old records cover ${compare.covers.join(" and ")} together.`);
+  }
+  return {
+    title: `${r.year} year summary`,
+    subtitle: [r.orgName || "Community", "From bank statements. Not reviewed.", r.startDate ? `Books start ${longDay(r.startDate)}` : ""].filter(Boolean).join(" · "),
+    kpis: [
+      { label: "Opening", value: usd(r.openingCents) },
+      { label: "Money in", value: usd(r.totalIn.cents) },
+      { label: "Money out", value: usd(r.totalOut.cents) },
+      { label: "Closing", value: usd(r.closingCents) },
+    ],
+    tables: [
+      {
+        title: "By account and month",
+        head: ["Account", "Month", "Opening", "In", "Out", "Closing", "Statement"],
+        body: r.accounts.flatMap((a) => [
+          ...a.months.map((m) => [a.label, monthName(m.month), usd(m.openingCents), usd(m.in.cents), usd(m.out.cents), usd(m.closingCents), PROOF[m.proof]]),
+          [a.label, "Year", usd(a.openingCents), usd(a.in.cents), usd(a.out.cents), usd(a.closingCents), ""],
+        ]),
+        numeric: [2, 3, 4, 5],
+        emptyText: "No bank rows in this year.",
+      },
+      category("Money in", r.in, sum(r.in)),
+      category("Money out", r.out, sum(r.out)),
+      {
+        title: "Not yet labelled",
+        head: ["Account", "Amount"],
+        body: r.notLabelled.map((n) => [n.label, usd(n.cents)]),
+        foot: r.notLabelled.length > 1 ? ["Total", usd(notLabelled)] : undefined,
+        numeric: [1],
+        emptyText: "Every row is labelled.",
+      },
+      ...(compare
+        ? [
+            {
+              title: "Compared with the treasurer's records",
+              head: ["Home", "Old records", "Bank rows", "Difference", "Why"],
+              body: differing.map((h) => [h.label, usd(h.oldCents), usd(h.bank.cents), usd(h.differenceCents), h.words]),
+              numeric: [1, 2, 3],
+              emptyText: "Every home agrees.",
+            },
+          ]
+        : []),
+    ],
+    notes,
+    footer: "From bank statements. Not reviewed. Nothing here is in the books.",
+    filename: `past-${r.year}-summary.pdf`,
+  };
+}
+
+const BOM = "\uFEFF";
+const money = (c: number | null) => (c == null ? "" : (c / 100).toFixed(2));
+type Cell = { n: number | null } | string;
+const n = (c: number | null): Cell => ({ n: c });
+const csv = (head: string[], body: Cell[][]) =>
+  `${BOM}${[head.map(csvText), ...body.map((row) => row.map((v) => (typeof v === "string" ? csvText(v) : money(v.n))))].map((row) => row.join(",")).join("\r\n")}\r\n`;
+
+/** Every confirmed line of the year's rows. */
+export function linesCsv({ report, bankRows, lines, names }: PastReportData): string {
+  const body: Cell[][] = [];
+  for (const row of bankRows) {
+    if (report.rows[row.id]?.year !== report.year) continue;
+    for (const l of lines.get(row.id) ?? []) {
+      if (!l.confirmed_by) continue;
+      const months = Array.isArray(l.for_months) ? l.for_months.map((m: any) => `${m.month} ${money(m.cents)}`).join("; ") : "";
+      const id = (v: unknown) => (v && typeof v === "object" ? String((v as { id: string }).id) : String(v ?? ""));
+      body.push([
+        row.date,
+        names.account.get(row.accountId ?? "") ?? "",
+        row.name,
+        n(row.cents),
+        n(Math.round(Number(l.amount) * 100)),
+        String(l.kind),
+        names.unit.get(id(l.unit)) ?? "",
+        String(l.category ?? ""),
+        names.fund.get(id(l.fund)) ?? "",
+        months,
+        names.vendor.get(id(l.vendor)) ?? "",
+        String(l.note ?? ""),
+      ]);
+    }
+  }
+  return csv(["date", "account", "bank wording", "row amount", "line amount", "kind", "home", "category", "fund", "months", "vendor", "note"], body);
+}
+
+export function comparedCsv({ report }: PastReportData): string {
+  const c = report.compare!;
+  return csv(
+    ["home", "old records", "bank rows", "difference", "reason", "old dues", "bank dues", "old assessment", "bank assessment", "for the accountant"],
+    c.homes.map((h) => [
+      h.label,
+      n(h.oldCents),
+      n(h.bank.cents),
+      n(h.differenceCents),
+      h.words,
+      n(h.split?.oldDuesCents ?? null),
+      n(h.split?.bankDuesCents ?? null),
+      n(h.split?.oldAssessmentCents ?? null),
+      n(h.split?.bankAssessmentCents ?? null),
+      h.split?.forAccountant ? "yes" : "",
+    ]),
+  );
+}

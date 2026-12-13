@@ -61,6 +61,7 @@ vi.stubGlobal("$fetch", async (url: string, o: { method?: string; body?: any; qu
       accounts: [{ id: "chk", name: "Operating checking", mask: "6789", fund: "f-op" }],
     };
   }
+  if (url === "/api/org/past-books/years/2026/summary") return { year: 2026, rows: {}, grid: [], months: [], accounts: [] };
   if (url === "/api/org/past-books/accounts") return { canUpload: true, startDate: "2027-01-01", accounts: [{ id: "chk", name: "Operating checking", mask: "6789", linked: true, statements: false, imports: [] }] };
 
   const failure = failWrite.shift();
@@ -122,7 +123,7 @@ async function open() {
     attachTo: document.body,
     global: {
       components: {
-        PastBooksRow: Row, PastBooksLineEditor: LineEditor, PastBooksStatementAccounts: stub("statements"), PastBooksUploadSheet: stub("upload"),
+        PastBooksRow: Row, PastBooksLineEditor: LineEditor, PastBooksSummary: stub("summary"), PastBooksHomes: stub("homes"), PastBooksFigureSheet: stub("figure"), PastBooksStatementAccounts: stub("statements"), PastBooksUploadSheet: stub("upload"),
         PageContainer: pass(), AppPageHeader, AppButton, AppInput, AppCombobox, AppTabLine, AppFilterSheet, AppBottomSheet, AppStatusDot,
         AppEmptyState: pass(), Label: pass("label"), Icon: pass("i"), NuxtLink: pass("a"),
       },
@@ -159,7 +160,7 @@ describe("views and filters", () => {
   it("counts each view and keeps only its rows", async () => {
     const w = await open();
     expect(ids(w)).toHaveLength(7);
-    expect(w.findAll("[data-tab]").map((t) => t.text())).toEqual(["All 7", "Unlabelled 3", "Owner payments 1", "Expenses 2", "Ignored 1", "Needs a look 2"]);
+    expect(w.findAll("nav")[1]!.findAll("[data-tab]").map((t) => t.text())).toEqual(["All 7", "Unlabelled 3", "Owner payments 1", "Expenses 2", "Ignored 1", "Needs a look 2"]);
     for (const [tab, want] of [["unlabelled", ["r1", "r2", "r6"]], ["owner", ["r4"]], ["expenses", ["r3", "r7"]], ["ignored", ["r5"]], ["look", ["r6", "r7"]]] as const) {
       await w.get(`[data-tab="${tab}"]`).trigger("click");
       expect(ids(w), tab).toEqual(want);
@@ -178,6 +179,24 @@ describe("views and filters", () => {
   it("shows how far each account is labelled", async () => {
     const w = await open();
     expect(w.get('[data-testid="progress"]').text()).toContain("Operating checking ••6789: 3 of 7 rows labelled");
+  });
+});
+
+describe("the year's tabs", () => {
+  it("reads the summary on each visit, and comes back to the rows", async () => {
+    const w = await open();
+    expect(w.findAll("nav")[0]!.text()).toContain("Compare");
+    const summaries = () => calls.filter((c) => c.url === "/api/org/past-books/years/2026/summary").length;
+    await w.get('[data-tab="summary"]').trigger("click");
+    await flushPromises();
+    expect(summaries()).toBe(1);
+    expect(w.find('[data-testid="past-rows"]').exists()).toBe(false);
+    await w.get('[data-tab="rows"]').trigger("click");
+    await w.get('[data-tab="homes"]').trigger("click");
+    await flushPromises();
+    expect(summaries()).toBe(2);
+    await w.get('[data-tab="rows"]').trigger("click");
+    expect(ids(w)).toHaveLength(7);
   });
 });
 
