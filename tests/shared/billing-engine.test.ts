@@ -541,3 +541,42 @@ describe("a unit sold mid-month (spec-payments-desk §17.6)", () => {
     expect(december).toEqual(before);
   });
 });
+
+describe("late fees: the greater of (desk spec §19.2)", () => {
+  const due = (id: string, amount: number, over: Partial<ChargeLike> = {}): ChargeLike => ({
+    id, member: "m1", unit: "u1", request_type: "monthly_dues", status: "active", amount, amount_remaining: amount, due_date: "2026-12-01", ...over,
+  });
+  const policy: LateFeePolicy = { enabled: true, amount: 25, kind: "greater_of", percent: 5, repeat: "once", cap: null, grace_days: 15 };
+  const AS_OF = "2026-12-20";
+
+  it("$25 vs 5% of $400 is $25; of $1,000 is $50", () => {
+    const fees = lateFeesToApply([due("a", 400), due("b", 1000)], policy, AS_OF);
+    expect(fees.map((f) => [f.charge, f.amount])).toEqual([["a", 25], ["b", 50]]);
+  });
+
+  it("takes the percent of the installment, not of what is left", () => {
+    const fees = lateFeesToApply([due("b", 1000, { amount_remaining: 100, status: "partially_paid" })], policy, AS_OF);
+    expect(fees[0]!.amount).toBe(50);
+  });
+
+  it("honours the cap", () => {
+    const fees = lateFeesToApply([due("b", 1000)], { ...policy, cap: 30 }, AS_OF);
+    expect(fees[0]!.amount).toBe(30);
+  });
+
+  it("never charges a late fee on interest, collection costs or a late fee", () => {
+    const fees = lateFeesToApply(
+      [due("i", 400, { request_type: "interest" }), due("c", 400, { request_type: "collection_cost" }), due("f", 400, { request_type: "late_fee" })],
+      policy,
+      AS_OF,
+    );
+    expect(fees).toEqual([]);
+  });
+
+  it("posts nothing for a period the board skipped", () => {
+    const skipped = due("a", 400, { metadata: { fee_skips: [{ kind: "late_fee", period: "once", by: "u", at: "2026-12-19" }] } });
+    expect(lateFeesToApply([skipped], policy, AS_OF)).toEqual([]);
+    const otherKind = due("a", 400, { metadata: { fee_skips: [{ kind: "interest", period: "2026-12" }] } });
+    expect(lateFeesToApply([otherKind], policy, AS_OF)).toHaveLength(1);
+  });
+});

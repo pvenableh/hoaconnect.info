@@ -58,7 +58,7 @@ describe("checkBooks", () => {
     const r = checkBooks(clean(), { mode: "live" });
     expect(r.rules.filter((x) => !x.ok)).toEqual([]);
     expect(r.ok).toBe(true);
-    expect(r.rules.map((x) => x.rule)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 20]);
+    expect(r.rules.map((x) => x.rule)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 18, 20]);
   });
 
   it("rule 13: a charge aging counts and the desk does not is named", () => {
@@ -472,5 +472,52 @@ describe("rule 14: each Stripe payout's listing adds up (4.5a)", () => {
   it("reads the payouts", () => {
     expect(booksReadSpecs("org").payouts).toMatchObject({ collection: "stripe_payouts", filter: { organization: { _eq: "org" } } });
     expect(booksReadSpecs("org").payouts.fields).toEqual(expect.arrayContaining(["items", "items_read_at", "gross", "fees", "refunds", "other", "automatic"]));
+  });
+});
+
+describe("rule 18: interest and late fees follow the rules (4.9a)", () => {
+  // Ben's $100 December dues (c4), due Dec 1, unpaid: 18% from Dec 1; a greater-of late fee.
+  const withLines = (over: { interest?: Record<string, unknown>; fee?: Record<string, unknown>; extra?: any[] } = {}): BooksRows => {
+    const rows = clean();
+    rows.community = { late_fee_kind: "greater_of", late_fee_amount: "25.00", late_fee_percent: "5.00", late_fee_cap: null, interest_rate_history: [{ from: "2026-01-01", rate: 18 }] };
+    // Dec 2–31 on $100 at 18%: 10000 × 1800 × 30 / 3650000 = 147.9 → $1.48.
+    rows.charges.push(
+      { id: "i1", title: "Interest on Dues Dec, Dec 2–31", status: "active", member: "ben", fund: "op", amount: "1.48", amount_paid: "0.00", amount_remaining: "1.48", due_date: "2027-01-01", request_type: "interest", source: "interest", source_id: "c4", period_start: "2026-12-02", period_end: "2026-12-31", date_created: "2027-01-01T11:00:00Z", ...over.interest },
+      { id: "f1", title: "Late fee", status: "active", member: "ben", fund: "op", amount: "25.00", amount_paid: "0.00", amount_remaining: "25.00", due_date: "2026-12-17", request_type: "late_fee", source: "late_fee", source_id: "c4", ...over.fee },
+      { id: "k1", title: "Collection costs", status: "active", member: "ben", fund: "op", amount: "150.00", amount_paid: "0.00", amount_remaining: "150.00", due_date: "2026-12-05", request_type: "collection_cost", source: "manual" },
+      ...(over.extra ?? []),
+    );
+    rows.charges.find((c) => c.id === "c4")!.request_type = "monthly_dues";
+    return rows;
+  };
+
+  it("passes interest, late-fee and collection-cost lines made by the rules; rules 1–3 accept them", () => {
+    expect(failing(withLines(), "live")).toEqual([]);
+    expect(checkBooks(withLines(), { mode: "live" }).rules.find((r) => r.rule === 18)!.checked).toBe(2);
+  });
+
+  it("names an interest line whose amount the rows do not make", () => {
+    expect(failureOf(withLines({ interest: { amount: "1.50", amount_remaining: "1.50" } }), 18).map((f) => f.message)).toEqual([
+      '"Interest on Dues Dec, Dec 2–31": $1.50, but the rows make $1.48',
+    ]);
+  });
+
+  it("counts only what was recorded before the line was posted", () => {
+    const rows = withLines();
+    // A check dated Dec 10 recorded after the line: the line stands as posted.
+    rows.allocations.push({ id: "a9", kind: "payment", amount: "0.00", date: "2026-12-10", transaction: "t2", payment_request: "c4", fund: "op", member: "ben", date_created: "2027-01-02T00:00:00Z" });
+    expect(failureOf(rows, 18)).toEqual([]);
+  });
+
+  it("names overlapping ranges and interest on a fee", () => {
+    const overlap = withLines({ extra: [{ id: "i2", title: "Interest again", status: "active", member: "ben", amount: "0.05", amount_paid: "0.00", amount_remaining: "0.05", due_date: "2027-01-01", request_type: "interest", source: "interest", source_id: "c4", period_start: "2026-12-31", period_end: "2026-12-31" }] });
+    expect(failureOf(overlap, 18).some((f) => /overlap/.test(f.message))).toBe(true);
+    const onFee = withLines({ interest: { source_id: "f1" } });
+    expect(failureOf(onFee, 18)[0]!.message).toMatch(/does not earn interest/);
+  });
+
+  it("names a greater-of late fee over the rule, and a late fee on collection costs", () => {
+    expect(failureOf(withLines({ fee: { amount: "30.00", amount_remaining: "30.00" } }), 18)[0]!.message).toMatch(/more than the greater of the fee and its percent, \$25\.00/);
+    expect(failureOf(withLines({ fee: { source_id: "k1" } }), 18)[0]!.message).toMatch(/never earns one/);
   });
 });

@@ -59,7 +59,7 @@ export function duesSpecs(orgId: string) {
     org: {
       collection: "hoa_organizations",
       filter: { id: { _eq: orgId } },
-      fields: ["id", "books_start_date", "allocation_order", "late_fee_enabled", "late_fee_amount", "late_fee_kind", "late_fee_repeat", "late_fee_cap", "payment_grace_period_days"],
+      fields: ["id", "books_start_date", "allocation_order", "late_fee_enabled", "late_fee_amount", "late_fee_kind", "late_fee_percent", "late_fee_repeat", "late_fee_cap", "payment_grace_period_days"],
       limit: 1,
     },
   };

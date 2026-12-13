@@ -35,6 +35,7 @@ import { modeOfRow } from "../billing/stripe-mode";
 import { isCreditMemo } from "../funds/balances";
 import { everOwned, heldCreditByUnit, oneUnit, type UnitLink } from "./unit-money";
 import { payoutListingProblems, type StoredPayout } from "../billing/payout-items";
+import { addDays, earnsInterest, interestFor, rateHistoryOf } from "../billing/interest";
 
 type Ref = string | { id?: unknown } | null | undefined;
 const idOf = (v: unknown): string | null =>
@@ -62,6 +63,10 @@ export interface BooksCharge {
   /** Rule 15: a charge mirrored from QuickBooks has no home. */
   source?: string | null;
   qbo_id?: string | null;
+  /** Rule 18: an interest line's range, and a brought-forward part (`metadata.part`). */
+  period_start?: string | null;
+  period_end?: string | null;
+  metadata?: unknown;
 }
 
 export interface BooksTransaction {
@@ -101,6 +106,8 @@ export interface BooksAllocation {
   member?: Ref;
   /** A refund row's ref: `refund:<re_id>` for an in-app refund (rule 12). */
   refund_ref?: string | null;
+  /** Rule 18: an interest line counts what was recorded before it was posted. */
+  date_created?: string | null;
 }
 
 /** A `credit` or `refund` approval (rules 11, 12). */
@@ -135,8 +142,16 @@ export interface BooksTransfer {
 }
 
 export interface BooksRows {
-  /** Rule 13's month and grace days; a server without them checks the UTC month. */
-  community?: { timezone?: string | null; payment_grace_period_days?: number | null } | null;
+  /** Rule 13's month and grace days, rule 18's late fee and interest rules; a server without them checks the UTC month. */
+  community?: {
+    timezone?: string | null;
+    payment_grace_period_days?: number | null;
+    late_fee_kind?: string | null;
+    late_fee_amount?: unknown;
+    late_fee_percent?: unknown;
+    late_fee_cap?: unknown;
+    interest_rate_history?: unknown;
+  } | null;
   charges: BooksCharge[];
   transactions: BooksTransaction[];
   allocations: BooksAllocation[];
@@ -209,6 +224,7 @@ export const RULES: ReadonlyArray<{ rule: number; title: string }> = [
   { rule: 13, title: "The collections desk agrees with the books" },
   { rule: 14, title: "Each Stripe payout's listing adds up to what reached the bank" },
   { rule: 15, title: "Every money row has its home" },
+  { rule: 18, title: "Interest and late fees follow the community's rules" },
   { rule: 20, title: "The opening holds: fund openings plus the line equal the bank statements" },
 ];
 
@@ -678,6 +694,12 @@ export function checkBooks(
     push(15, checked, failures);
   }
 
+  // 18. Interest and fees follow the rules (docs/spec-payments-desk.md §11, §19).
+  {
+    const { checked, failures } = interestRule(rows);
+    push(18, checked, failures);
+  }
+
   // 20. The opening holds (docs/spec-payments-desk.md §11, §21.6).
   {
     const { checked, failures } = openingRule(rows);
@@ -741,6 +763,90 @@ function homeRule(rows: BooksRows): { checked: number; failures: BooksFailure[] 
 
   return { checked: live.length + payments.length, failures };
 }
+
+/**
+ * Rule 18 (4.9a). Interest lines: only on dues and assessments (and a
+ * brought-forward assessments part), a parent's ranges never overlap, and each
+ * line equals `interestFor` over its range recomputed from the allocations
+ * recorded before it was posted, with the community's rate history. Late
+ * fees: never on interest, a late fee or collection costs; under
+ * `greater_of`, none above the greater of the flat amount and the percent of
+ * the installment, and a parent's fees within the cap.
+ */
+function interestRule(rows: BooksRows): { checked: number; failures: BooksFailure[] } {
+  const failures: BooksFailure[] = [];
+  const byId = new Map(rows.charges.map((c) => [c.id, c]));
+  const live = rows.charges.filter((c) => !CLOSED_CHARGE.has(String(c.status ?? "")));
+  const history = rateHistoryOf(rows.community?.interest_rate_history);
+  const title = (c: BooksCharge | undefined) => `"${c?.title || "Charge"}"`;
+  const NO_FEES = new Set(["interest", "late_fee", "collection_cost"]);
+  let checked = 0;
+
+  const ranges = new Map<string, BooksCharge[]>();
+  for (const line of live.filter((c) => c.request_type === "interest")) {
+    checked++;
+    const parentId = c0(line.source_id);
+    const parent = parentId ? byId.get(parentId) : undefined;
+    if (!parent || !earnsInterest({ request_type: parent.request_type as never, status: "active", source: parent.source as never, due_date: parent.due_date ?? null, metadata: parent.metadata })) {
+      failures.push({ message: `${title(line)}: interest on ${parent ? title(parent) : "no charge"}, which does not earn interest`, rows: [charge(line.id), ...(parent ? [charge(parent.id)] : [])] });
+      continue;
+    }
+    if (!line.period_start || !line.period_end) {
+      failures.push({ message: `${title(line)}: no range`, rows: [charge(line.id)] });
+      continue;
+    }
+    ranges.set(parent.id, [...(ranges.get(parent.id) ?? []), line]);
+    const posted = line.date_created ?? null;
+    const paid = rows.allocations
+      .filter((a) => idOf(a.payment_request) === parent.id && a.date && (!posted || !a.date_created || a.date_created <= posted))
+      .map((a) => ({ date: String(a.date).slice(0, 10), cents: cents(a.amount) }));
+    const want = interestFor(
+      { chargeId: parent.id, dueDate: String(parent.due_date).slice(0, 10), amountCents: cents(parent.amount), paid },
+      addDays(String(line.period_start).slice(0, 10), -1),
+      String(line.period_end).slice(0, 10),
+      history,
+    );
+    if (want !== cents(line.amount)) {
+      failures.push({ message: `${title(line)}: ${usd(cents(line.amount))}, but the rows make ${usd(want)}`, rows: [charge(line.id), charge(parent.id)] });
+    }
+  }
+  for (const [parentId, lines] of ranges) {
+    const sorted = [...lines].sort((a, b) => String(a.period_start).localeCompare(String(b.period_start)));
+    for (let i = 1; i < sorted.length; i++) {
+      if (String(sorted[i]!.period_start) <= String(sorted[i - 1]!.period_end)) {
+        failures.push({ message: `${title(byId.get(parentId))}: interest ranges overlap (${sorted[i - 1]!.period_start}…${sorted[i - 1]!.period_end} and ${sorted[i]!.period_start}…${sorted[i]!.period_end})`, rows: [charge(sorted[i - 1]!.id), charge(sorted[i]!.id)] });
+      }
+    }
+  }
+
+  const kind = rows.community?.late_fee_kind ?? null;
+  const flat = cents(rows.community?.late_fee_amount);
+  const pct = Number(rows.community?.late_fee_percent ?? 0) || 0;
+  const cap = rows.community?.late_fee_cap == null || rows.community?.late_fee_cap === "" ? null : cents(rows.community.late_fee_cap);
+  const feeTotals = new Map<string, number>();
+  for (const fee of live.filter((c) => c.request_type === "late_fee" && c.source_id)) {
+    checked++;
+    const parent = byId.get(String(fee.source_id));
+    if (!parent) continue;
+    feeTotals.set(parent.id, (feeTotals.get(parent.id) ?? 0) + cents(fee.amount));
+    if (NO_FEES.has(String(parent.request_type))) {
+      failures.push({ message: `${title(fee)}: a late fee on ${title(parent)}, which never earns one`, rows: [charge(fee.id), charge(parent.id)] });
+      continue;
+    }
+    if (kind === "greater_of") {
+      const most = Math.max(flat, Math.round((cents(parent.amount) * pct) / 100));
+      if (cents(fee.amount) > most) failures.push({ message: `${title(fee)}: ${usd(cents(fee.amount))} is more than the greater of the fee and its percent, ${usd(most)}`, rows: [charge(fee.id), charge(parent.id)] });
+    }
+  }
+  if (kind === "greater_of" && cap != null && cap > 0) {
+    for (const [parentId, total] of feeTotals) {
+      if (total > cap) failures.push({ message: `${title(byId.get(parentId))}: late fees ${usd(total)} are over the cap ${usd(cap)}`, rows: [charge(parentId)] });
+    }
+  }
+  return { checked, failures };
+}
+
+const c0 = (v: unknown): string | null => (v == null || v === "" ? null : String(v));
 
 /**
  * Rule 20, only when `books_start_date` is set and the opening is `open`;
@@ -912,10 +1018,15 @@ export function booksReadSpecs(
 ): Record<"org" | "charges" | "transactions" | "allocations" | "funds" | "links" | "expenses" | "transfers" | "waivers" | "people" | "opening" | "openingAdjustments" | "openingApprovals" | "moneyApprovals" | "payouts", BooksReadSpec> {
   const org = { organization: { _eq: orgId } };
   return {
-    org: { collection: "hoa_organizations", fields: ["id", "name", "slug", "payments_test_mode", "books_start_date", "timezone", "payment_grace_period_days"], filter: { id: { _eq: orgId } }, limit: 1 },
+    org: {
+      collection: "hoa_organizations",
+      fields: ["id", "name", "slug", "payments_test_mode", "books_start_date", "timezone", "payment_grace_period_days", "late_fee_kind", "late_fee_amount", "late_fee_percent", "late_fee_cap", "interest_rate_history"],
+      filter: { id: { _eq: orgId } },
+      limit: 1,
+    },
     charges: {
       collection: "payment_requests",
-      fields: ["id", "title", "status", "member", "unit", "fund", "amount", "amount_paid", "amount_remaining", "due_date", "date_created", "paid_at", "request_type", "source_id", "source", "qbo_id"],
+      fields: ["id", "title", "status", "member", "unit", "fund", "amount", "amount_paid", "amount_remaining", "due_date", "date_created", "paid_at", "request_type", "source_id", "source", "qbo_id", "period_start", "period_end", "metadata"],
       filter: org,
       limit: -1,
     },
@@ -930,7 +1041,7 @@ export function booksReadSpecs(
     },
     allocations: {
       collection: "payment_allocations",
-      fields: ["id", "kind", "amount", "date", "transaction", "payment_request", "fund", "member", "refund_ref"],
+      fields: ["id", "kind", "amount", "date", "transaction", "payment_request", "fund", "member", "refund_ref", "date_created"],
       filter: org,
       limit: -1,
     },

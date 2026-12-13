@@ -24,10 +24,10 @@ describe("late-fee default", () => {
   });
   it("fills what was never saved, for the form and the worker alike", () => {
     expect(lateFeeSettingsOf({ late_fee_enabled: true, late_fee_amount: 25 })).toEqual({
-      enabled: true, amount: 25, kind: "flat", repeat: "once", cap: null, graceDays: 15,
+      enabled: true, amount: 25, kind: "flat", percent: null, repeat: "once", cap: null, graceDays: 15,
     });
     expect(lateFeePolicyOf({ late_fee_enabled: true, late_fee_amount: 25 })).toEqual({
-      enabled: true, amount: 25, kind: "flat", repeat: "once", cap: null, grace_days: 15,
+      enabled: true, amount: 25, kind: "flat", percent: null, repeat: "once", cap: null, grace_days: 15,
     });
   });
   it("keeps a saved grace of 0 and saved choices", () => {
