@@ -83,6 +83,10 @@ const link = computed(() => ({
   cardPaused: bill.value?.cardPaused === true,
   cardPercentBps: bill.value?.cardPercentBps ?? 0,
   otherWays: bill.value?.otherWays ?? null,
+  feeFree: {
+    us_bank_account: bill.value?.quotes.us_bank_account?.feeCents === 0,
+    card: bill.value?.quotes.card?.feeCents === 0,
+  },
 }));
 const dueCents = computed(() => (bill.value ? dueCentsOf(bill.value) : 0));
 const upcoming = computed(() => (bill.value ? nextUpcoming(bill.value) : null));

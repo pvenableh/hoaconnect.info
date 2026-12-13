@@ -283,6 +283,23 @@ describe("the bill", () => {
     expect(w.get("[data-testid='pay-method-us_bank_account']").attributes("disabled")).toBeUndefined();
   });
 
+  it("a card with no fee (a state that bans it) says No fee, and the bank is not called the lowest", async () => {
+    bill = answer({ quotes: { us_bank_account: summary(65000, 300), card: summary(65000, 0) } });
+    const w = await open();
+    const card = w.get("[data-testid='pay-method-card']").text();
+    const bank = w.get("[data-testid='pay-method-us_bank_account']").text();
+    expect(card).toContain("No fee");
+    expect(card).not.toContain("3% fee");
+    expect(bank).not.toContain("Lowest fee");
+  });
+
+  it("a card fee the state allows reads as its percent until a card is entered", async () => {
+    bill = answer();
+    const w = await open();
+    expect(w.get("[data-testid='pay-method-card']").text()).toContain("3% fee");
+    expect(w.get("[data-testid='pay-method-us_bank_account']").text()).toContain("Lowest fee");
+  });
+
   it("shows nothing about the person, whatever the answer were to carry", async () => {
     bill = { ...answer(), name: "Jane Owner", email: "jane.owner@example.com", phone: "555-0199", address: "12 Elm St", memberId: "22222222-2222-4222-8222-222222222222" } as never;
     const w = await open();

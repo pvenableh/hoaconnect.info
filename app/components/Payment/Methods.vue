@@ -52,7 +52,14 @@ const props = defineProps<{
   /** "link": the public pay-link page. */
   mode?: "sheet" | "link";
   /** Link mode: the token and what the bill's answer says about paying. */
-  link?: { token: string; cardPaused: boolean; cardPercentBps: number; otherWays: string | null };
+  link?: {
+    token: string;
+    cardPaused: boolean;
+    cardPercentBps: number;
+    otherWays: string | null;
+    /** The bill's quotes say this way to pay has no fee: the state, the community or a 0% card fee, true for any amount. */
+    feeFree?: Partial<Record<PayMethod, boolean>>;
+  };
 }>();
 
 export interface PayFoot {
@@ -500,16 +507,19 @@ async function prepareWallet(paymentMethodId: string) {
 const methodMeta = (key: string, m: PayMethod): string => {
   const q = quotes.value[key];
   if (isLink && m === "card" && props.link!.cardPaused) return "Card payments from this link are paused for a day.";
+  const feeFree = isLink ? (props.link!.feeFree ?? {}) : {};
   if (!q) {
     if (!isLink) return "";
-    return m === "card" ? (props.link!.cardPercentBps ? `${props.link!.cardPercentBps / 100}% fee` : "") : "Lowest fee";
+    if (feeFree[m]) return "No fee";
+    if (m === "card") return props.link!.cardPercentBps ? `${props.link!.cardPercentBps / 100}% fee` : "";
+    return feeFree.card ? "" : "Lowest fee";
   }
   if (q.feeCents <= 0) {
     const funding = fundings.value[key];
     return (funding === "debit" || funding === "prepaid") && q.feeReason !== "community_pays" ? "No fee on this card" : "No fee";
   }
   if (m === "us_bank_account") {
-    const cardFee = quotes.value.card?.feeCents;
+    const cardFee = quotes.value.card?.feeCents ?? (feeFree.card ? 0 : undefined);
     return `${money(q.feeCents)} fee${cardFee == null || q.feeCents <= cardFee ? " · Lowest fee" : ""}`;
   }
   const exact = q.feeCents === Math.round((q.subtotalCents * cardPercentBps.value) / 10000);
