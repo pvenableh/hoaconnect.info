@@ -94,7 +94,7 @@ import {
   chargeUpdates,
   heldCreditByTransaction,
   planCreditApplications,
-  chargePartOf,
+  creditChargeOf,
 } from "../core/shared/funds/allocate";
 import { fromCents } from "../core/shared/money/charge-corrections";
 import { creditAppliedDedupeKey, fundsDedupeKeysOn, isRecordNotUnique } from "../core/shared/funds/dedupe";
@@ -490,16 +490,7 @@ async function applyHeldCredit(org: OrgRow, funds: any[], charges: ChargeRow[]):
   const order = asApplyOrder(org.allocation_order);
   const plans = planCreditApplications(
     credits,
-    open.map((c: any) => ({
-      id: String(c.id),
-      memberId: String(c.member),
-      fundId: id(c.fund),
-      remainingCents: Math.max(0, Math.round(Number(c.amount ?? 0) * 100) - Math.round(Number(c.amount_paid ?? 0) * 100)),
-      dueDate: c.due_date ?? null,
-      requestType: c.request_type ?? null,
-      part: chargePartOf(c.metadata),
-      createdAt: c.date_created ?? null,
-    })),
+    open.map((c: any) => creditChargeOf(c)),
     order,
     operating,
   );

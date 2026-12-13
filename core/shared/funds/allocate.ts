@@ -55,6 +55,36 @@ export function chargePartOf(metadata: unknown): string | null {
   return m && typeof m === "object" ? (((m as { part?: unknown }).part as string | undefined) ?? null) : null;
 }
 
+/**
+ * A charge row as the billing worker's held-credit path reads it (its own
+ * rows, numbers as dollars): what is left, its fund, its rank (a brought-
+ * forward fees part ranks as a late fee, chargeKindOf). Pure, for the worker
+ * and its test (4.6).
+ */
+export function creditChargeOf(c: {
+  id: unknown;
+  member: unknown;
+  fund?: unknown;
+  amount?: unknown;
+  amount_paid?: unknown;
+  due_date?: string | null;
+  request_type?: string | null;
+  metadata?: unknown;
+  date_created?: string | null;
+}): AllocCharge & { memberId: string } {
+  const ref = (v: unknown): string | null => (v && typeof v === "object" ? String((v as { id?: unknown }).id ?? "") || null : v ? String(v) : null);
+  return {
+    id: String(c.id),
+    memberId: String(ref(c.member)),
+    fundId: ref(c.fund),
+    remainingCents: Math.max(0, cents(c.amount ?? 0) - cents(c.amount_paid ?? 0)),
+    dueDate: c.due_date ?? null,
+    requestType: c.request_type ?? null,
+    part: chargePartOf(c.metadata),
+    createdAt: c.date_created ?? null,
+  };
+}
+
 export interface OrderRules {
   /** Lines of these kinds are always part of a payment and cannot be unticked (D-61). */
   pinned: readonly ChargeKind[];

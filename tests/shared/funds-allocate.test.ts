@@ -9,6 +9,7 @@ import {
   asApplyOrder,
   chargeKindOf,
   chargeUpdates,
+  creditChargeOf,
   creditCoverage,
   heldCreditByTransaction,
   planPayment,
@@ -244,6 +245,26 @@ describe("held credit, applied by the billing worker", () => {
     expect(held).toEqual([
       { transactionId: "t1", memberId: "m1", cents: 3000, date: "2026-03-01" },
       { transactionId: "t2", memberId: "m1", cents: 1000, date: "2026-02-01" },
+    ]);
+  });
+
+  it("the worker's held credit pays a brought-forward fees part as a late fee, before older dues (4.6)", () => {
+    // The worker's own rows: dollars, Directus relations, metadata as text.
+    const rows = [
+      { id: "dues", member: { id: "m1" }, fund: "op", amount: "100.00", amount_paid: "0.00", due_date: "2026-01-01", request_type: "monthly_dues", metadata: null },
+      { id: "bf-fees", member: "m1", fund: { id: "op" }, amount: "25.00", amount_paid: "0.00", due_date: "2026-02-01", request_type: "balance_forward", metadata: '{"part":"fees"}' },
+      { id: "bf-dues", member: "m1", fund: "op", amount: "40.00", amount_paid: "10.00", due_date: "2026-02-01", request_type: "balance_forward", metadata: { part: "assessments" } },
+    ];
+    const charges = rows.map(creditChargeOf);
+    expect(charges.map((c) => [c.id, c.memberId, c.fundId, c.remainingCents, c.part])).toEqual([
+      ["dues", "m1", "op", 10000, null],
+      ["bf-fees", "m1", "op", 2500, "fees"],
+      ["bf-dues", "m1", "op", 3000, "assessments"],
+    ]);
+    const [plan] = planCreditApplications([{ transactionId: "t1", memberId: "m1", cents: 3000, date: "2026-03-01" }], charges, "interest_first", OP);
+    expect(plan!.lines.filter((l) => l.chargeId).map((l) => [l.chargeId, l.amountCents])).toEqual([
+      ["bf-fees", 2500],
+      ["dues", 500],
     ]);
   });
 
