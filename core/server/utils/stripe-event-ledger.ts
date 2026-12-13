@@ -61,7 +61,7 @@ export async function claimEvent(directus: DirectusLike, ev: LedgerEvent, now: D
     account: ev.account ?? null,
     livemode: ev.livemode === true,
     object_id: objectIdOf(ev.data?.object),
-    status: "processing",
+    status: "processing" as const,
     attempts,
     received_at: at,
   });

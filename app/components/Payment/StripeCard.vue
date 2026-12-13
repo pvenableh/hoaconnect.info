@@ -252,10 +252,11 @@ const setupStripeElement = async (clientSecret: string | null) => {
 
     // A card is re-priced before it is confirmed (D-A), which needs the payment
     // method made first: Stripe wants that said when Elements is created.
+    // Two shapes (an intent's secret, or a deferred amount): Stripe's overloads take one at a time.
     elements = stripe.elements({
       ...options,
       ...(props.reprice && props.paymentType === "card" ? { paymentMethodCreation: "manual" as const } : {}),
-    });
+    } as any);
     // Wallets have their own buttons above the methods, and Link is not offered
     // (its "Bank $5 back" tab showed under Card). The one method the sheet
     // chose is shown open: collapsed, it cost a tap before any field (plan §9).
