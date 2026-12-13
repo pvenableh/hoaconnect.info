@@ -1,6 +1,7 @@
 /**
  * GET /api/org/receivables/payments?orgId=&limit=&offset=&depositId=&method=&from=&to=
- * — offline and online payments, newest first, each with the allocation lines
+ * — offline and online payments (`needsName=1`: only the ones nobody has named,
+ * spec-payments-desk §18.1; `needsName` in the answer counts them all), newest first, each with the allocation lines
  * that say where it went (docs/spec-receivables.md §4). Receivables read, then
  * the module check. `method=online` reads rows with no method as online.
  *
@@ -21,6 +22,8 @@
  */
 import { receivablesFieldsOn } from "#core/server/utils/allocations";
 import { isOfflineMethod, isOfflinePayment, methodOf, OFFLINE_METHODS } from "#core/shared/receivables/record";
+import { isUnidentified } from "#core/shared/money/unidentified";
+import { needsNameOf, unidentifiedSpec } from "#core/server/utils/unidentified-read";
 
 const ALLOCATION_CAP = 5000;
 /** The references an offline payment was written under: `manual_<charge>` before Phase 3, `offline_<key>` since. */
@@ -53,8 +56,10 @@ export default defineEventHandler(async (event) => {
   const fieldsOn = receivablesFieldsOn();
   const and: Record<string, unknown>[] = [{ organization: { _eq: orgId } }, { status: { _in: ["succeeded", "refunded"] } }];
   // Before the schema: nothing sits in a deposit, and only `other` is an offline method.
-  const nothing = !fieldsOn && (!!depositId || (!!method && method !== "online" && method !== "other"));
+  const needsName = queryText(q.needsName) === "1";
+  const nothing = !fieldsOn && (needsName || !!depositId || (!!method && method !== "online" && method !== "other"));
   if (fieldsOn) {
+    if (needsName) and.push({ unidentified: { _eq: true } });
     if (depositId) and.push({ deposit: { _eq: depositId } });
     if (method === "online") and.push({ _or: [{ method: { _null: true } }, { method: { _eq: "online" } }] });
     else if (method) and.push({ method: { _eq: method } });
@@ -74,7 +79,7 @@ export default defineEventHandler(async (event) => {
         "id", "status", "amount", "date_created", "stripe_payment_intent_id", "notes",
         "member.id", "member.first_name", "member.last_name",
         ...(fieldsOn
-          ? ["method", "reference", "received_on", "recorded_by", "deposit.id", "deposit.status", "deposit.reference", "deposit.deposit_date"]
+          ? ["method", "reference", "received_on", "recorded_by", "unidentified", "deposit.id", "deposit.status", "deposit.reference", "deposit.deposit_date"]
           : []),
       ],
       filter: { _and: and },
@@ -89,6 +94,7 @@ export default defineEventHandler(async (event) => {
       sort: ["-date"],
       limit: ALLOCATION_CAP,
     },
+    ...(fieldsOn ? { unnamed: unidentifiedSpec(orgId) } : {}),
   });
   await receivablesViewer(event, orgId, read);
 
@@ -119,11 +125,13 @@ export default defineEventHandler(async (event) => {
       notes: p.notes ?? null,
       memberId: idOf(p.member),
       memberName: p.member ? memberName(p.member) : null,
+      unidentified: isUnidentified(p),
       deposit: p.deposit && typeof p.deposit === "object"
         ? { id: String(p.deposit.id), status: p.deposit.status ?? null, reference: p.deposit.reference ?? null, depositDate: p.deposit.deposit_date ?? null }
         : null,
       allocations: lines.get(String(p.id)) ?? [],
     })),
+    needsName: needsNameOf(read.unnamed),
     hasMore: rows.length > limit,
     limit,
     offset,

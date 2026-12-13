@@ -434,6 +434,7 @@ const TYPE_FILTERS = [
         :version="deskVersion"
         @changed="onRecorded"
         @set-up-dues="tab = 'recurring'"
+        @needs-name="navigateTo(buildOrgPath('/admin/receivables') + '?tab=payments&needsName=1')"
       />
 
       <!-- Charges tab: the resource index (plan §2.3). -->
@@ -571,6 +572,11 @@ const TYPE_FILTERS = [
       <template v-else-if="tab === 'reports'">
         <PaymentBooksCheck :org-id="selectedOrgId" class="mb-4" />
         <OpeningReportLine v-if="fundData?.opening" :opening="fundData.opening" class="mb-4" />
+        <!-- Money in the bank that is in no fund yet (spec-payments-desk §18.1). -->
+        <p v-if="fundData?.unidentified" class="ios-card p-4 mb-4 flex flex-wrap items-baseline justify-between gap-2 text-sm t-text" data-testid="report-unidentified">
+          <span>Unidentified <span class="t-text-muted">· received, not yet named, so it is in no fund</span></span>
+          <NuxtLink :to="buildOrgPath('/admin/receivables') + '?tab=payments&needsName=1'" class="tabular-nums font-medium t-text-accent hover:underline">{{ currency(fundData.unidentified.amount) }}</NuxtLink>
+        </p>
         <PaymentFinancialsReport
           class="mb-4"
           :requests="requests"

@@ -66,6 +66,8 @@ export interface PaymentRow {
   notes: string | null;
   memberId: string | null;
   memberName: string | null;
+  /** Money nobody has named yet (spec-payments-desk §18.1). */
+  unidentified?: boolean;
   deposit: { id: string; status: string | null; reference: string | null; depositDate: string | null } | null;
   allocations: PaymentLine[];
 }
@@ -116,3 +118,7 @@ export function dollarsToCents(v: unknown): number | null {
   const c = Math.round(Number(s) * 100);
   return c > 0 ? c : null;
 }
+
+/** Who a payment is from, as a list row says it. */
+export const payerName = (p: Pick<PaymentRow, "memberName" | "unidentified">): string =>
+  p.unidentified ? "Not known yet" : p.memberName || "Household";

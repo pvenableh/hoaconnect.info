@@ -61,6 +61,7 @@ import { orgMembersSpec, seatsOfMembers } from "#core/server/utils/money-approva
 import type { AllocLine, AllocPick } from "#core/shared/funds/allocate";
 import { cents, fromCents } from "#core/shared/money/charge-corrections";
 import { isClientKey, isOfflinePayment, methodOf } from "#core/shared/receivables/record";
+import { isUnidentified } from "#core/shared/money/unidentified";
 
 const REASONS: readonly OfflineReversalReason[] = ["returned", "refund", "entered_in_error"];
 
@@ -123,7 +124,7 @@ export default defineEventHandler(async (event) => {
       fields: [
         "id", "member", "amount", "currency", "status", "description", "net_amount",
         "stripe_payment_intent_id", "stripe_charge_id", "stripe_payment_method", "last4",
-        ...(fieldsOn ? ["method", "reference", "received_on"] : []),
+        ...(fieldsOn ? ["method", "reference", "received_on", "unidentified"] : []),
       ],
       filter: { id: { _eq: transactionId }, organization: { _eq: orgId } },
       limit: 1,
@@ -147,6 +148,9 @@ export default defineEventHandler(async (event) => {
   if (isStripePayment(tx)) {
     throw conflict("This payment was made online. Refund it in Stripe; the books follow on their own.");
   }
+
+  // Money nobody has named holds nothing to take back (4.8, books rule 16).
+  if (isUnidentified(tx)) throw conflict("Name who this payment is from first (Assign), then reverse it.");
 
   // ── What was entered ──────────────────────────────────────────────────────
   const clientKey = isClientKey(body.clientKey) ? String(body.clientKey).toLowerCase() : null;

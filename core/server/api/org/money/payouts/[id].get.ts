@@ -1,7 +1,8 @@
 /**
  * GET /api/org/money/payouts/:id?orgId — one payout's record
  * (docs/spec-payments-desk.md §7.3): the payments inside it, the other items,
- * what each fund received, and its bank row or candidates.
+ * what each fund received, and its bank row or candidates. Once its items are
+ * read, `clearing` says whether our books add up to it (books rule 17, §18.3).
  *
  * A paid automatic payout whose listing was never read is read from Stripe
  * here (§7.2, "on demand"); a failure answers `itemsError` and the record says
@@ -14,7 +15,8 @@ import { itemisePayout } from "#core/server/utils/payouts";
 import { getStripeFor } from "#core/server/utils/stripe";
 import { PAYOUT_FIELDS, payoutBankSpecs, payoutOut, payoutPayments } from "#core/server/utils/payout-view";
 import { bankNum, bankOrgId, bankSpecs, bankViewerFrom, guardBank } from "#core/server/utils/bank";
-import { storedItemsOf } from "#core/shared/billing/payout-items";
+import { DESTINATION_PAYMENT, storedItemsOf } from "#core/shared/billing/payout-items";
+import { payoutClearingOf as clearingOf } from "#core/server/utils/payout-clearing-read";
 
 export default defineEventHandler(async (event) => {
   const orgId = await bankOrgId(event, getQuery(event).orgId);
@@ -49,7 +51,10 @@ export default defineEventHandler(async (event) => {
   const txs = (await directus.request(
     readItems("payment_transactions" as any, {
       filter: { ...org, payout: { _eq: String(payout.id) } },
-      fields: ["id", "amount", "stripe_fee", "platform_fee", "member.first_name", "member.last_name", "unit.unit_number"],
+      fields: [
+        "id", "amount", "stripe_fee", "platform_fee", "member.first_name", "member.last_name", "unit.unit_number",
+        "status", "net_amount", "stripe_charge_id", "stripe_payment_intent_id", "payout",
+      ],
       sort: ["date_created"],
       limit: -1,
     } as any),
@@ -64,7 +69,10 @@ export default defineEventHandler(async (event) => {
       )) as Array<Record<string, any>>)
     : [];
 
+  const clearing = payout.items_read_at ? await clearingOf(directus, orgId, payout, txs as never) : null;
+
   return {
+    clearing,
     canMatch: access.canMatchDeposits,
     itemsError,
     payout: payoutOut(payout, read),
@@ -74,7 +82,10 @@ export default defineEventHandler(async (event) => {
       refunds: bankNum(payout.refunds),
       other: bankNum(payout.other),
     },
-    items: storedItemsOf(payout.items).map((i) => ({ type: i.type, amount: i.amount, ref: i.ref })),
+    // The destination-charge marker is rule 17's, worth nothing: not an item to read.
+    items: storedItemsOf(payout.items)
+      .filter((i) => i.type !== DESTINATION_PAYMENT)
+      .map((i) => ({ type: i.type, amount: i.amount, ref: i.ref })),
     ...payoutPayments(txs, allocations),
   };
 });

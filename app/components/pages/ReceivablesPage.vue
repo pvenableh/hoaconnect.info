@@ -35,6 +35,12 @@ const TABS = [
   { value: "statements", label: "Statements" },
 ];
 const tab = ref<Tab>(TABS.some((t) => t.value === route.query.tab) ? (route.query.tab as Tab) : (TABS[0]!.value as Tab));
+/** The desk's "need a name" line opens Payments on those (spec-payments-desk §18.1). */
+const needsName = ref(route.query.needsName === "1");
+const showNeedsName = () => {
+  needsName.value = true;
+  tab.value = "payments";
+};
 
 /** Bumped after a write so every tab reads again. */
 const version = ref(0);
@@ -72,7 +78,7 @@ const startClose = (d: DepositRow) => {
       <template v-if="selectedOrgId">
         <template v-if="tab === 'who-owes'">
           <PaymentTestModeBand :org-id="selectedOrgId" />
-          <PaymentCollectionsDesk :org-id="selectedOrgId" :version="version" :charge-links="false" @changed="changed" />
+          <PaymentCollectionsDesk :org-id="selectedOrgId" :version="version" :charge-links="false" @changed="changed" @needs-name="showNeedsName" />
         </template>
         <ReceivablesReceiveTab v-else-if="tab === 'receive'" :org-id="selectedOrgId" :can-record="canRecord" :version="version" @record="recordOpen = true" @close="startClose" @changed="changed" />
         <ReceivablesPaymentsTab
@@ -81,6 +87,7 @@ const startClose = (d: DepositRow) => {
           :can-record="canRecord"
           :can-reverse="canReverse"
           :version="version"
+          :start-needs-name="needsName"
           @reverse="startReverse"
           @changed="changed"
         />

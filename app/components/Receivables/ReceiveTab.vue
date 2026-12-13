@@ -14,7 +14,7 @@
 -->
 <script setup lang="ts">
 import { toast } from "vue-sonner";
-import { centsMoney, depositsUnavailable, errorOf, fdate, paidWith, type DepositRow, type PaymentRow } from "./receivables";
+import { centsMoney, depositsUnavailable, errorOf, fdate, paidWith, payerName, type DepositRow, type PaymentRow } from "./receivables";
 
 const props = defineProps<{ orgId: string; canRecord: boolean; version: number }>();
 const emit = defineEmits<{ record: []; close: [deposit: DepositRow]; changed: [] }>();
@@ -120,7 +120,7 @@ const running = computed(() => {
         <AppGroupedList v-if="running.length" as="ul" aria-label="Payments in this deposit" data-testid="deposit-payments">
           <li v-for="r in running" :key="r.p.id">
             <AppGroupedRow
-              :title="r.p.memberName || 'Household'"
+              :title="payerName(r.p)"
               :meta="`${paidWith(r.p)} · received ${fdate(r.p.receivedOn)} · ${centsMoney(r.total)} so far`"
               :trailing="centsMoney(Math.round(r.p.amount * 100))"
             />
@@ -133,7 +133,7 @@ const running = computed(() => {
         <h2 id="rc-recent-title" class="type-card t-text">Latest payments</h2>
         <AppGroupedList as="ul" aria-label="Latest payments">
           <li v-for="p in view.recent" :key="p.id">
-            <AppGroupedRow :title="p.memberName || 'Household'" :meta="`${paidWith(p)} · ${fdate(p.receivedOn)}`" :trailing="centsMoney(Math.round(p.amount * 100))" />
+            <AppGroupedRow :title="payerName(p)" :meta="`${paidWith(p)} · ${fdate(p.receivedOn)}`" :trailing="centsMoney(Math.round(p.amount * 100))" />
           </li>
         </AppGroupedList>
       </section>

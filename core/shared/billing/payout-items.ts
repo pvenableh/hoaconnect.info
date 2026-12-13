@@ -93,7 +93,10 @@ export interface BalanceTxnLike {
   fee: number;
   net: number;
   /** `ch_…`/`py_…`/`re_…`/`dp_…`/`po_…`, or the expanded object. */
-  source?: string | { id?: string; payment_intent?: string | { id?: string } | null; source_transfer?: string | { id?: string } | null } | null;
+  source?:
+    | string
+    | { id?: string; payment_intent?: string | { id?: string } | null; source_transfer?: string | { id?: string } | null; charge?: string | { id?: string } | null }
+    | null;
 }
 
 /** A payment's balance transaction, before it is named. */
@@ -119,7 +122,15 @@ export interface PayoutItem {
   /** The source: `re_…`, `dp_…`, `fee…`, or a payment not booked here. */
   ref: string | null;
   bt: string;
+  /** A refund's or a return's charge (`ch_`/`py_`), when Stripe expanded it (rule 17 matches it). */
+  charge?: string;
 }
+
+/**
+ * A marker among the items, worth nothing: the payment `ref` (our transaction
+ * id) in this payout was a legacy destination charge (rule 17).
+ */
+export const DESTINATION_PAYMENT = "destination_payment";
 
 const PAYMENT_TYPES = new Set(["charge", "payment"]);
 const REFUND_TYPES = new Set(["refund", "payment_refund", "payment_failure_refund"]);
@@ -158,7 +169,10 @@ export function splitPayoutListing(payoutId: string, bts: readonly BalanceTxnLik
   return { payments, items };
 }
 
-export const itemOf = (b: BalanceTxnLike): PayoutItem => ({ type: b.type, amount: centsToDollars(b.net), cents: b.net, ref: idOf(b.source), bt: b.id });
+export const itemOf = (b: BalanceTxnLike): PayoutItem => {
+  const charge = REFUND_TYPES.has(b.type) && b.source && typeof b.source === "object" ? idOf(b.source.charge) : null;
+  return { type: b.type, amount: centsToDollars(b.net), cents: b.net, ref: idOf(b.source), bt: b.id, ...(charge ? { charge } : {}) };
+};
 
 /**
  * The row's makeup once the payments are named: `gross`/`fees` over the
@@ -200,6 +214,8 @@ export interface StoredPayout {
   refunds?: unknown;
   other?: unknown;
   items?: unknown;
+  bank_account?: unknown;
+  destination_last4?: string | null;
 }
 
 const toCents = (v: unknown) => {

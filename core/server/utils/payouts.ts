@@ -15,6 +15,7 @@
 import type Stripe from "stripe";
 import { createItem, readItems, updateItem, updateItems } from "@directus/sdk";
 import {
+  DESTINATION_PAYMENT,
   destinationIdOf,
   nextPayoutStatus,
   payoutFieldsOf,
@@ -259,6 +260,7 @@ export async function itemisePayout(opts: {
   const named: PayoutPaymentLine[] = [];
   const unnamed: PayoutPaymentLine[] = [];
   const linked: string[] = [];
+  const destination: PayoutItem[] = [];
   for (const p of payments) {
     const pi = intents.get(p.bt);
     const t = pi ? txOfPi.get(pi) : undefined;
@@ -271,8 +273,10 @@ export async function itemisePayout(opts: {
     }
     named.push(p);
     if (!other) linked.push(String(t.id));
+    // A platform transfer landing: the platform paid Stripe's fee (rule 17).
+    if (p.transfer) destination.push({ type: DESTINATION_PAYMENT, amount: 0, cents: 0, ref: String(t.id), bt: "" });
   }
-  const makeup = payoutMakeup(named, unnamed, items);
+  const makeup = payoutMakeup(named, unnamed, [...items, ...destination]);
 
   if (write) {
     if (linked.length) await directus.request(updateItems("payment_transactions" as never, linked as never, { payout: rowId } as never));

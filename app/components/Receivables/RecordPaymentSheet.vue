@@ -17,7 +17,13 @@
   on the charge panel). With `bankRow` (Record as Payment on the bank feed,
   spec-payments-desk §7.1) it opens on the row's unit and its billing owner,
   with the row's amount and day fixed, and posts to the row's own route, which
-  makes the deposit and the match. A bottom sheet wrapping AppBottomSheet.
+  makes the deposit and the match.
+
+  Money nobody can name (§18.1): the picker's first choice is Not known yet,
+  which hides the lines and records it with no household (`prefill.unidentified`
+  opens a bank row that way). `prefill.assign` is the other end: the payment's
+  amount, day and method are locked, and Assign Payment names who it was from.
+  A bottom sheet wrapping AppBottomSheet.
 -->
 <script setup lang="ts">
 import { toast } from "vue-sonner";
@@ -38,6 +44,10 @@ export interface RecordPrefill {
   method?: OfflineMethod;
   reference?: string;
   bankRow?: { id: string };
+  /** A bank row nobody can name: Not known yet picked. */
+  unidentified?: boolean;
+  /** Name who this payment is from. */
+  assign?: { id: string };
 }
 
 const props = defineProps<{ orgId: string; prefill?: RecordPrefill | null }>();
@@ -45,7 +55,14 @@ const open = defineModel<boolean>("open", { default: false });
 const emit = defineEmits<{ recorded: [] }>();
 
 const { households, units } = useReceivablesPeople(toRef(props, "orgId"));
+/** The picker's first choice: money nobody can name yet. */
+const UNKNOWN = "unknown";
+const assignTo = computed(() => props.prefill?.assign ?? null);
+/** The amount, day and method are already fixed: a bank row's, or the payment being assigned. */
+const locked = computed(() => !!bankRow.value || !!assignTo.value);
 const subjectOptions = computed(() => [
+  // Assigning names somebody; a row with a confirmed home is that home's.
+  ...(assignTo.value || (bankRow.value && !props.prefill?.unidentified) ? [] : [{ value: UNKNOWN, label: "Not known yet" }]),
   ...households.value.map((h) => ({ value: `member:${h.value}`, label: h.label })),
   ...units.value.map((u) => ({ value: `unit:${u.value}`, label: `${u.label} (household of the unit)` })),
 ]);
@@ -58,6 +75,7 @@ const reference = ref("");
 const receivedOn = ref(todayKey());
 const depositId = ref("");
 const notes = ref("");
+const unknown = computed(() => subject.value === UNKNOWN);
 const lineText = reactive<Record<string, string>>({});
 const linesTouched = ref(false);
 const clientKey = ref("");
@@ -224,21 +242,23 @@ watch(
     amount.value = "";
     loadedFor = "";
     pendingCharge = pre?.chargeId ?? null;
-    if (pre?.bankRow) {
+    if (pre?.bankRow || pre?.assign) {
       amount.value = (pre.amount ?? 0).toFixed(2);
       receivedOn.value = pre.receivedOn ?? todayKey();
       method.value = pre.method ?? "check";
       reference.value = pre.reference ?? "";
     }
-    if (pre?.memberId) {
+    if (pre?.unidentified) {
+      subject.value = UNKNOWN;
+    } else if (pre?.memberId) {
       subject.value = `member:${pre.memberId}`;
       void loadOpen("member", pre.memberId);
     } else if (pre?.unitId) {
       subject.value = `unit:${pre.unitId}`;
       void loadOpen("unit", pre.unitId);
     }
-    // A bank row's payment gets its own deposit, made by the route.
-    if (pre?.bankRow) {
+    // A bank row's payment gets its own deposit, made by the route; a payment being assigned keeps its own.
+    if (pre?.bankRow || pre?.assign) {
       openDeposits.value = [];
       depositsOff.value = false;
       depositId.value = "";
@@ -251,6 +271,17 @@ watch(subject, (v, old) => {
   if (!v || v === old) return;
   const [kind, ...rest] = v.split(":");
   const id = rest.join(":");
+  if (v === UNKNOWN) {
+    loadToken++;
+    loadedFor = v;
+    openData.value = null;
+    memberId.value = "";
+    forUnit.value = "";
+    loadingOpen.value = false;
+    loadError.value = "";
+    resetLines();
+    return;
+  }
   if (v === loadedFor) return;
   void loadOpen(kind as "member" | "unit", id);
 });
@@ -265,7 +296,7 @@ const problem = computed(() => {
   return "";
 });
 const canSave = computed(
-  () => !!memberId.value && check.value.ok && !anyBadLine.value && !overpicked.value && !saving.value && !loadingOpen.value && interestState.value === "ok",
+  () => (unknown.value || (!!memberId.value && interestState.value === "ok")) && check.value.ok && !anyBadLine.value && !overpicked.value && !saving.value && !loadingOpen.value,
 );
 
 async function save() {
@@ -275,19 +306,26 @@ async function save() {
   const lines = charges.value.filter((c) => lineCentsOf(c.id) > 0).map((c) => ({ chargeId: c.id, amount: lineCentsOf(c.id) / 100 }));
   try {
     const row = bankRow.value;
-    const res = await $fetch<{ credit: number; replayed?: boolean }>(row ? `/api/org/bank/transactions/${encodeURIComponent(row.id)}/record-payment` : "/api/org/payments/record", {
+    const assign = assignTo.value;
+    const unnamed = unknown.value;
+    const url = assign
+      ? `/api/org/payments/${encodeURIComponent(assign.id)}/assign`
+      : row
+        ? `/api/org/bank/transactions/${encodeURIComponent(row.id)}/${unnamed ? "record-unidentified" : "record-payment"}`
+        : "/api/org/payments/record";
+    const who = unnamed ? {} : { memberId: memberId.value, lines, ...(forUnit.value ? { unit: forUnit.value } : {}) };
+    const res = await $fetch<{ credit: number; replayed?: boolean }>(url, {
       method: "POST",
       body: {
         orgId: props.orgId,
-        memberId: memberId.value,
-        method: method.value,
-        ...(reference.value.trim() ? { reference: reference.value.trim() } : {}),
-        lines,
-        ...(forUnit.value ? { unit: forUnit.value } : {}),
+        ...who,
+        // An assignment keeps the payment's own method and reference.
+        ...(assign ? {} : { method: method.value, ...(reference.value.trim() ? { reference: reference.value.trim() } : {}) }),
         // The bank route takes the amount and the day from the row, and makes the deposit.
-        ...(row
+        ...(locked.value
           ? {}
           : {
+              ...(unnamed ? { unidentified: true } : {}),
               amount: (amountCents.value ?? 0) / 100,
               receivedOn: receivedOn.value,
               ...(depositId.value && !depositsOff.value ? { depositId: depositId.value } : {}),
@@ -296,13 +334,18 @@ async function save() {
         clientKey: clientKey.value,
       },
     });
-    toast.success(res.credit > 0 ? `Payment recorded, ${centsMoney(Math.round(res.credit * 100))} held as credit` : "Payment recorded");
+    const done = assign ? "Payment assigned" : "Payment recorded";
+    toast.success(unnamed ? "Recorded. It is under Needs a name." : res.credit > 0 ? `${done}, ${centsMoney(Math.round(res.credit * 100))} held as credit` : done);
     open.value = false;
     emit("recorded");
   } catch (e) {
     error.value = errorOf(e);
-    // What is owed may have moved (interest posted meanwhile): read it again.
-    if ((e as { statusCode?: number })?.statusCode === 409) void loadInterest();
+    if ((e as { statusCode?: number })?.statusCode === 409) {
+      // Someone else named it first: the list behind the sheet is out of date.
+      if (assignTo.value) emit("recorded");
+      // What is owed may have moved (interest posted meanwhile): read it again.
+      else void loadInterest();
+    }
     // A refusal will not change on a retry: the next attempt is a new payment.
     if (((e as { statusCode?: number })?.statusCode ?? 500) < 500) clientKey.value = crypto.randomUUID();
   } finally {
@@ -312,7 +355,7 @@ async function save() {
 </script>
 
 <template>
-  <AppBottomSheet v-model:open="open" title="Record a payment" size="lg">
+  <AppBottomSheet v-model:open="open" :title="assignTo ? 'Assign a payment' : 'Record a payment'" size="lg">
     <form class="space-y-5" novalidate data-testid="record-payment-sheet" @submit.prevent="save">
       <div class="space-y-1.5">
         <Label for="rp-subject">Household or unit</Label>
@@ -324,6 +367,7 @@ async function save() {
           class="w-full"
           data-testid="rp-subject"
         />
+        <p v-if="unknown" class="text-xs t-text-muted" data-testid="rp-unknown">It will be split when you name who it is from.</p>
       </div>
 
       <div v-if="openData && members.length > 1" class="space-y-1.5">
@@ -350,22 +394,22 @@ async function save() {
           <Label for="rp-amount">Amount</Label>
           <div class="flex items-center gap-1.5">
             <span class="t-text-muted">$</span>
-            <AppInput id="rp-amount" v-model="amount" :readonly="!!bankRow" inputmode="decimal" placeholder="0.00" class="flex-1" data-testid="rp-amount" />
+            <AppInput id="rp-amount" v-model="amount" :readonly="locked" inputmode="decimal" placeholder="0.00" class="flex-1" data-testid="rp-amount" />
           </div>
         </div>
         <div class="space-y-1.5">
           <Label for="rp-method">How it was paid</Label>
-          <select id="rp-method" v-model="method" class="w-full px-3 py-2 border rounded-md bg-background" data-testid="rp-method">
+          <select id="rp-method" v-model="method" :disabled="!!assignTo" class="w-full px-3 py-2 border rounded-md bg-background" data-testid="rp-method">
             <option v-for="m in OFFLINE_METHODS" :key="m" :value="m">{{ METHOD_LABELS[m] }}</option>
           </select>
         </div>
         <div class="space-y-1.5">
           <Label for="rp-reference">Check or confirmation number</Label>
-          <AppInput id="rp-reference" v-model="reference" maxlength="80" placeholder="Optional" data-testid="rp-reference" />
+          <AppInput id="rp-reference" v-model="reference" :readonly="!!assignTo" maxlength="80" placeholder="Optional" data-testid="rp-reference" />
         </div>
         <div class="space-y-1.5">
           <Label for="rp-received">Date received</Label>
-          <DateInput id="rp-received" v-model="receivedOn" :max="todayKey()" :disabled="!!bankRow" />
+          <DateInput id="rp-received" v-model="receivedOn" :max="todayKey()" :disabled="locked" />
         </div>
       </div>
 
@@ -425,7 +469,10 @@ async function save() {
         </p>
       </section>
 
-      <p v-if="bankRow" class="text-xs t-text-muted" data-testid="rp-from-bank">
+      <p v-if="assignTo" class="text-xs t-text-muted" data-testid="rp-assigning">
+        The amount and date are the payment's. It keeps its deposit, and its lines are dated the day it was received.
+      </p>
+      <p v-else-if="bankRow" class="text-xs t-text-muted" data-testid="rp-from-bank">
         The amount and date are the bank row's. It is recorded as its own deposit and matched to the row.
       </p>
       <div v-else-if="!depositsOff && openDeposits.length" class="space-y-1.5">
@@ -441,7 +488,7 @@ async function save() {
         Deposits are not set up in this community yet. The payment is recorded without one.
       </p>
 
-      <div v-if="!bankRow" class="space-y-1.5">
+      <div v-if="!locked" class="space-y-1.5">
         <Label for="rp-notes">Notes</Label>
         <AppTextarea id="rp-notes" v-model="notes" rows="2" maxlength="1000" placeholder="Optional. Only the board sees this." />
       </div>
@@ -453,7 +500,7 @@ async function save() {
         <AppButton type="button" variant="outline" class="rounded-md" @click="open = false">Cancel</AppButton>
         <AppButton type="submit" class="rounded-md" :disabled="!canSave" data-testid="rp-save">
           <Icon v-if="saving" name="lucide:loader-2" class="w-4 h-4 mr-1.5 animate-spin" />
-          Record Payment
+          {{ assignTo ? "Assign Payment" : "Record Payment" }}
         </AppButton>
       </div>
     </form>

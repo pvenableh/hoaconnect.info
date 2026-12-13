@@ -30,7 +30,7 @@ const changed = () => {
 };
 
 interface Due { from: string; fromName: string | null; to: string; toName: string | null; amount: number }
-interface Loaded { off: "schema" | "level" | null; accounts: BankAccount[]; fundVsBank: NonNullable<AccountsAnswer["fundVsBank"]>; dues: Due[]; underReview?: AccountsAnswer["openingUnderReview"] }
+interface Loaded { off: "schema" | "level" | null; accounts: BankAccount[]; fundVsBank: NonNullable<AccountsAnswer["fundVsBank"]>; dues: Due[]; underReview?: AccountsAnswer["openingUnderReview"]; unidentified?: AccountsAnswer["unidentified"] }
 const { data, status, error, refresh } = await useAsyncData<Loaded>(
   () => `bank-hub-${selectedOrgId.value}`,
   async () => {
@@ -39,7 +39,7 @@ const { data, status, error, refresh } = await useAsyncData<Loaded>(
     try {
       const r = await $fetch<AccountsAnswer>("/api/org/bank/accounts", { query: { orgId: selectedOrgId.value } });
       const funds = await $fetch<{ dueToFunds?: Due[] }>("/api/org/funds", { query: { orgId: selectedOrgId.value } }).catch(() => ({ dueToFunds: [] as Due[] }));
-      return { off: null, accounts: (r.accounts as BankAccount[]) ?? [], fundVsBank: r.fundVsBank ?? [], dues: funds.dueToFunds ?? [], underReview: r.openingUnderReview ?? null };
+      return { off: null, accounts: (r.accounts as BankAccount[]) ?? [], fundVsBank: r.fundVsBank ?? [], dues: funds.dueToFunds ?? [], underReview: r.openingUnderReview ?? null, unidentified: r.unidentified ?? null };
     } catch (e) {
       const off = bankOff(e);
       if (off) return { ...empty, off };
@@ -150,6 +150,19 @@ async function setParty(r: BankRow, p: { kind: "unit" | "vendor"; id: string; la
 const recordOpen = ref(false);
 const recordPrefill = ref<RecordPrefill | null>(null);
 const canRecordRow = (r: BankRow) => r.match_kind === "none" && !r.pending && !r.removed_at && (r.amount ?? 0) > 0 && r.party?.kind === "unit";
+/** Money in that nobody has put a name on (spec-payments-desk §18.1). */
+const canRecordUnnamed = (r: BankRow) => r.match_kind === "none" && !r.pending && !r.removed_at && (r.amount ?? 0) > 0 && !r.party;
+function recordAsUnidentified(r: BankRow) {
+  recordPrefill.value = {
+    unidentified: true,
+    amount: r.amount ?? 0,
+    receivedOn: r.date ?? undefined,
+    method: methodFromRow(r),
+    reference: checkNumberFromRow(r),
+    bankRow: { id: r.id },
+  };
+  recordOpen.value = true;
+}
 function recordAsPayment(r: BankRow) {
   recordPrefill.value = {
     unitId: r.party!.id,
@@ -243,6 +256,9 @@ const amountText = (r: BankRow) => `${(r.amount ?? 0) < 0 ? "−" : "+"}${money(
               <template v-if="l.still"> · {{ money(l.still.amount) }} is still in {{ l.still.fromName ?? "Operating" }}</template>
             </li>
           </ul>
+          <p v-if="data?.unidentified" class="text-sm t-text-muted tabular-nums" data-testid="bank-unidentified">
+            Unidentified {{ money(data.unidentified.amount) }}: received, not yet named, so it is in no fund.
+          </p>
           <p v-if="data?.underReview" class="text-sm t-text-muted tabular-nums" data-testid="bank-opening-under-review">
             Opening balance under review {{ money(data.underReview.amount) }}: part of the bank balance not yet in a fund.
           </p>
@@ -300,6 +316,7 @@ const amountText = (r: BankRow) => `${(r.amount ?? 0) < 0 ? "−" : "+"}${money(
                 </DropdownMenuTrigger>
                 <AppDropdownMenuContent align="end">
                   <DropdownMenuItem v-if="canRecordRow(r)" @select="recordAsPayment(r)"><Icon name="lucide:receipt" class="w-4 h-4 mr-2" /> Record as Payment</DropdownMenuItem>
+                  <DropdownMenuItem v-if="canRecordUnnamed(r)" @select="recordAsUnidentified(r)"><Icon name="lucide:circle-help" class="w-4 h-4 mr-2" /> Record as Unidentified</DropdownMenuItem>
                   <DropdownMenuItem v-if="r.match_kind === 'payout' && r.payout" @select="openPayout(r.payout)"><Icon name="lucide:banknote" class="w-4 h-4 mr-2" /> View Payout</DropdownMenuItem>
                   <template v-if="hasPartyAction(r)">
                     <DropdownMenuItem v-if="!r.removed_at" @select="chooseParty(r)"><Icon name="lucide:tag" class="w-4 h-4 mr-2" /> {{ r.party ? "Change Unit or Vendor" : "Choose Unit or Vendor" }}</DropdownMenuItem>

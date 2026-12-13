@@ -58,7 +58,7 @@ describe("checkBooks", () => {
     const r = checkBooks(clean(), { mode: "live" });
     expect(r.rules.filter((x) => !x.ok)).toEqual([]);
     expect(r.ok).toBe(true);
-    expect(r.rules.map((x) => x.rule)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 18, 20]);
+    expect(r.rules.map((x) => x.rule)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 20]);
   });
 
   it("rule 13: a charge aging counts and the desk does not is named", () => {
@@ -464,7 +464,8 @@ describe("rule 14: each Stripe payout's listing adds up (4.5a)", () => {
   });
   it("names a payout Stripe's listing does not add up to", () => {
     const rows = { ...clean(), payouts: [{ ...payout, amount: "239.20" }] };
-    expect(failing(rows, "live")).toEqual([14]);
+    // Rule 17 too: no row of ours is linked to this payout.
+    expect(failing(rows, "live")).toEqual([14, 17]);
     const [f] = failureOf(rows, 14, "live");
     expect(f!.message).toContain("Payout po_1");
     expect(f!.rows).toEqual([{ collection: "stripe_payouts", id: "po-row" }]);
@@ -472,6 +473,57 @@ describe("rule 14: each Stripe payout's listing adds up (4.5a)", () => {
   it("reads the payouts", () => {
     expect(booksReadSpecs("org").payouts).toMatchObject({ collection: "stripe_payouts", filter: { organization: { _eq: "org" } } });
     expect(booksReadSpecs("org").payouts.fields).toEqual(expect.arrayContaining(["items", "items_read_at", "gross", "fees", "refunds", "other", "automatic"]));
+  });
+});
+
+describe("rule 16: money nobody has named holds nothing (4.8)", () => {
+  const unnamed = { id: "u1", status: "succeeded", member: null, amount: "400.00", method: "check", unidentified: true, stripe_payment_intent_id: "offline_u1" };
+  const withRow = (over: Record<string, unknown> = {}) => {
+    const rows = clean();
+    rows.transactions.push({ ...unnamed, ...over });
+    return rows;
+  };
+  it("passes an unnamed check, which rule 1 skips", () => {
+    expect(failing(withRow())).toEqual([]);
+  });
+  it("names an unnamed row with a household, allocations, or an online method", () => {
+    expect(failureOf(withRow({ member: "ann" }), 16)[0]!.message).toContain("it has a household");
+    const rows = withRow();
+    rows.allocations.push({ id: "a16", kind: "credit", amount: "400.00", date: "2026-11-09", transaction: "u1", payment_request: null, fund: "op", member: "ann" });
+    expect(ids(failureOf(rows, 16))).toEqual(["u1", "a16"]);
+    expect(failureOf(withRow({ method: "online" }), 16)[0]!.message).toContain("outside the app");
+  });
+  it("names a payment received outside the app with no household that is not marked unnamed", () => {
+    expect(failureOf(withRow({ unidentified: false }), 16)[0]!.message).toContain("no household");
+  });
+  it("names an assigned payment with no allocations", () => {
+    const f = failureOf(withRow({ unidentified: false, member: "ann", assigned_at: "2026-11-20T00:00:00Z" }), 16);
+    expect(f[0]!.message).toContain("no allocations");
+  });
+});
+
+describe("rule 17: each payout clears to the cent (4.8)", () => {
+  const rowsWith = (amount: string) => {
+    const rows = clean();
+    rows.transactions[0]!.payout = "po-row";
+    rows.bankAccounts = [{ id: "chk", name: "Checking", mask: "1234" }];
+    rows.payouts = [{ id: "po-row", stripe_payout_id: "po_1", amount, bank_account: "chk", items_read_at: "2026-12-12T10:00:00Z", items: [] } as any];
+    return rows;
+  };
+  const rule = (amount: string) => checkBooks(rowsWith(amount), { mode: "live" }).rules.find((x) => x.rule === 17)!;
+  // t1: $257.75 less Stripe's $7.48 and the platform's $0.27.
+  it("passes a payout that adds up", () => {
+    expect(rule("250.00")).toMatchObject({ ok: true, checked: 1 });
+  });
+  it("names one that does not, with its account and the gap", () => {
+    const f = rule("249.20").failures;
+    expect(f[0]!.message).toBe("Payout po_1 to Checking ••1234: our books say $250.00, Stripe paid $249.20 (−$0.80)");
+    expect(f[0]!.rows).toEqual([{ collection: "stripe_payouts", id: "po-row" }, { collection: "payment_transactions", id: "t1" }]);
+  });
+  it("reads what it needs", () => {
+    const specs = booksReadSpecs("o");
+    expect(specs.transactions.fields).toEqual(expect.arrayContaining(["unidentified", "assigned_at", "payout", "stripe_charge_id"]));
+    expect(specs.bankAccounts).toMatchObject({ collection: "bank_accounts" });
   });
 });
 

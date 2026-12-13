@@ -10,6 +10,10 @@
  * its rules are `core/server/utils/record-offline.ts`, shared with a bank row's
  * Record as Payment.
  *
+ * With `unidentified: true` and no `memberId`, it is money nobody can name yet
+ * (spec-payments-desk §18.1): recorded with no household and no lines
+ * (`core/server/utils/record-unidentified.ts`), and assigned later.
+ *
  * Who: an admin, any board seat (`money:enter`) and a manager with the
  * `billing` grant (Decided 3; billing-access.ts), decided before the level
  * check (`payments`: a community at Records reads 404).
@@ -19,6 +23,7 @@ import { readBatchWithLead, refuseWhileQuickbooksLeads } from "#core/server/util
 import { requireReceivablesRecordFrom } from "#core/server/utils/billing-access";
 import { seatsOfMembers } from "#core/server/utils/money-approvals";
 import { offlineReadSpecs, recordOffline } from "#core/server/utils/record-offline";
+import { recordUnidentified, unidentifiedReadSpecs } from "#core/server/utils/record-unidentified";
 
 export default defineEventHandler(async (event) => {
   const session = await requireUserSession(event);
@@ -33,7 +38,10 @@ export default defineEventHandler(async (event) => {
   // One batch: the memberships (who may record), the community, the member's
   // charges (open ones, and any picked by id), a payment already booked under
   // this key, and the deposit. Nothing is used until the gate passes.
-  const specs = offlineReadSpecs(orgId, { memberId, lines: body.lines, clientKey: body.clientKey, depositId });
+  const unnamed = body.unidentified === true;
+  const specs = unnamed
+    ? unidentifiedReadSpecs(orgId, { clientKey: body.clientKey, depositId })
+    : offlineReadSpecs(orgId, { memberId, lines: body.lines, clientKey: body.clientKey, depositId });
   const { read, lead } = await readBatchWithLead(readItemsBatch, specs, orgId);
 
   await requireReceivablesRecordFrom(event, read.members ?? [], seatsOfMembers(read.members ?? [], orgId));
@@ -41,5 +49,6 @@ export default defineEventHandler(async (event) => {
   // QuickBooks leads: the payment is recorded there (spec-quickbooks.md Q6). Decided after the gate, so nobody learns it by asking.
   if (lead) refuseWhileQuickbooksLeads();
 
-  return recordOffline(event, { orgId, user: session.user, read, body });
+  const input = { orgId, user: session.user, read, body };
+  return unnamed ? recordUnidentified(event, input) : recordOffline(event, input);
 });
