@@ -279,7 +279,7 @@ const splitRowName = (id: string) => {
 
 // ── Review with the Assistant (PB.8a) ───────────────────────────────────────
 
-/** The Treasurer or an admin, the year open, and the assistant on for them here. */
+/** An admin, the Treasurer or the Secretary (`canUpload`), the year open, and the assistant on for them here. */
 const canReview = computed(() => !!data.value?.canUpload && editable.value && canUseAi("assistant"));
 /** The selection, or the view's rows not yet labelled. */
 const reviewIds = computed(() =>

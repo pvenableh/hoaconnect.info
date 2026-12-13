@@ -111,7 +111,7 @@ function form(): FormData {
   return f;
 }
 
-/** Why the assistant could not read it, in words the Treasurer can act on. */
+/** Why the assistant could not read it, in words the board can act on. */
 function pdfErrorOf(e: unknown): string {
   const x = e as { statusCode?: number; data?: { data?: { why?: string; error?: string } } };
   const data = x.data?.data;
