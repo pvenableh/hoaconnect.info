@@ -132,6 +132,14 @@ const staffScope = (requires: Capability | "admin") => (viewer: SearchViewer) =>
 /** The directory page's rule, as the route answered it (searchViewerFrom's `directory`). */
 const directoryScope = (viewer: SearchViewer) => (viewer.works.directory ? () => true : null);
 
+/**
+ * Where a person or unit hit opens. An admin gets the admin record; anyone
+ * else the directory admitted gets /manage/directory searched for the hit,
+ * the page that same gate opens (the /admin pages would refuse them).
+ */
+const directoryLink = (viewer: SearchViewer | undefined, adminPath: string, find: string) =>
+  !viewer || viewer.admin ? adminPath : `/manage/directory?q=${encodeURIComponent(find)}`;
+
 const money = (v: unknown) => `$${Number(v ?? 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 export const ANNOUNCEMENT_TYPES = ["announcement", "newsletter", "notice"];
@@ -152,11 +160,15 @@ export const SEARCH_GROUPS: SearchGroupDef[] = [
     scope: directoryScope,
     fields: ["id", "first_name", "last_name", "email", "member_type", ...RESIDENCY_LABEL_FIELDS, "company", "user"],
     searchFields: ["first_name", "last_name", "email", "company", "phone"],
-    toHit: (r) => ({
+    toHit: (r, viewer) => ({
       id: String(r.id),
       name: [r.first_name, r.last_name].filter(Boolean).join(" ") || r.email || "Member",
       description: join(r.email, residencyLabel(r)?.toLowerCase()),
-      to: `/admin/members?member=${encodeURIComponent(String(r.id))}`,
+      to: directoryLink(
+        viewer,
+        `/admin/members?member=${encodeURIComponent(String(r.id))}`,
+        [r.first_name, r.last_name].filter(Boolean).join(" ") || r.email || "",
+      ),
       ...(r.user ? { userId: String(typeof r.user === "object" ? r.user.id : r.user) } : {}),
     }),
   },
@@ -171,11 +183,11 @@ export const SEARCH_GROUPS: SearchGroupDef[] = [
     scope: directoryScope,
     fields: ["id", "unit_number", "occupancy"],
     searchFields: ["unit_number"],
-    toHit: (r) => ({
+    toHit: (r, viewer) => ({
       id: String(r.id),
       name: `Unit ${r.unit_number ?? ""}`.trim(),
       description: join(r.occupancy),
-      to: `/admin/units/${encodeURIComponent(String(r.id))}`,
+      to: directoryLink(viewer, `/admin/units/${encodeURIComponent(String(r.id))}`, String(r.unit_number ?? "")),
     }),
   },
   {

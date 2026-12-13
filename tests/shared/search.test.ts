@@ -96,6 +96,17 @@ describe("Spotlight search — query and filter", () => {
     const hit = members.toHit({ id: 7, first_name: "Dana", last_name: "Whitfield", email: "d@x.org", member_type: "owner" });
     expect(hit).toEqual({ id: "7", name: "Dana Whitfield", description: "d@x.org · owner", to: "/admin/members?member=7" });
   });
+
+  it("for anyone but an admin, member and unit hits open the manager directory searched for them", () => {
+    const manager = viewer(["property_manager"], { directory: true });
+    const admin = viewer(["admin", "member"], { directory: true });
+    const dana = { id: 7, first_name: "Dana", last_name: "Whitfield", email: "d@x.org", member_type: "owner" };
+    expect(group("members").toHit(dana, manager).to).toBe("/manage/directory?q=Dana%20Whitfield");
+    expect(group("members").toHit({ id: 8, email: "x@y.org" }, manager).to).toBe("/manage/directory?q=x%40y.org");
+    expect(group("members").toHit(dana, admin).to).toBe("/admin/members?member=7");
+    expect(group("units").toHit({ id: 3, unit_number: "4B" }, manager).to).toBe("/manage/directory?q=4B");
+    expect(group("units").toHit({ id: 3, unit_number: "4B" }, admin).to).toBe("/admin/units/3");
+  });
 });
 
 describe("Guided search — member-safe results", () => {

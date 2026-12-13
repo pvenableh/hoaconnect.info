@@ -12,9 +12,11 @@ const props = defineProps<{
   members: DirectoryMember[];
   /** Community names by id: set when the list spans communities, so each row names its own. */
   communities?: Record<string, string | null> | null;
+  /** What the search starts with: a Spotlight hit lands here with the name or unit it found. */
+  initialQuery?: string;
 }>();
 
-const query = ref("");
+const query = ref(props.initialQuery ?? "");
 const rows = computed(() =>
   props.members.map((m) => directoryRow(m, props.communities && m.organization ? props.communities[m.organization] : null))
 );

@@ -85,6 +85,11 @@ describe("ManageDirectoryLookup", () => {
     expect(w.find(".empty").text()).toBe("No one matches");
   });
 
+  it("starts searched for the query it is given (a Spotlight hit)", () => {
+    const w = mountIt({ initialQuery: "whit" });
+    expect(names(w)).toEqual(["Dana Whitfield"]);
+  });
+
   it("names each row's community only when given the communities", () => {
     expect(mountIt().text()).not.toContain("Elsewhere");
     const w = mountIt({ communities: { o1: "1033 Lenox", o2: "Elsewhere" } });

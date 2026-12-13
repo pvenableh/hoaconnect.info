@@ -96,6 +96,21 @@ describe("GET /api/search — the directory groups follow the directory's gate",
     expect(await groupsFor({ actors: ["member"], helps: [] })).toEqual([]);
   });
 
+  it("a manager's hits open the manager directory; an admin's open the admin records", async () => {
+    state.actors = ["property_manager"];
+    state.admin = false;
+    state.grants = { directory: true };
+    state.helps = [];
+    const out = await route({ context: {} });
+    const to = (key: string) => out.groups.find((g: any) => g.key === key).items[0].to;
+    expect(to("members")).toBe("/manage/directory?q=Dana%20Whitfield");
+    expect(to("units")).toBe("/manage/directory?q=Dana%204");
+    state.actors = ["admin", "member"];
+    state.admin = true;
+    const admin = await route({ context: {} });
+    expect(admin.groups.find((g: any) => g.key === "members").items[0].to).toBe("/admin/members?member=m1");
+  });
+
   it("asking the gate costs no read beyond the search's one batch", async () => {
     await groupsFor({ actors: ["property_manager"], grants: { directory: true } });
     expect(state.batches).toBe(1);

@@ -23,6 +23,9 @@ definePageMeta({
 });
 
 const { selectedOrgId, memberships } = await useSelectedOrg();
+/** `?q=`: Spotlight's Members and Units hits open the lookup searched for what they found. */
+const route = useRoute();
+const initialQuery = typeof route.query.q === "string" ? route.query.q.slice(0, 200) : "";
 
 /** The caller's other communities (active memberships), the toggle's reason to show. */
 const otherOrgIds = computed(() => {
@@ -81,7 +84,7 @@ const facts = computed<Fact[]>(() => (pending.value ? [] : [{ value: members.val
 
       <div v-if="pending" class="py-16 text-center t-text-muted">Loading…</div>
       <AppGroupedList v-else-if="!members.length" :empty="true" empty-icon="lucide:users" empty-title="No members found" />
-      <ManageDirectoryLookup v-else :members="members" :communities="communityNames" />
+      <ManageDirectoryLookup v-else :members="members" :communities="communityNames" :initial-query="initialQuery" />
     </PageContainer>
   </div>
 </template>
