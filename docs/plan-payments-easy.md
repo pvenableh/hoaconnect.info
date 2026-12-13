@@ -734,6 +734,14 @@ After the site update is committed, resume with:
 Resume docs/plan-payments-easy.md as conductor from Phase 2. The site update is committed: remove the hold note at the top and in §6, have package 2.0 read what the site update changed before writing its spec, then run Phase 2 through Phase 8 to the end under the §7 rules.
 ```
 
+To hand the run to a new conductor mid-plan (first used 2026-12-13, after
+Phase 4, 4.12–4.14, 3.1 and 3.1b), open a fresh Opus session in the main
+checkout and paste:
+
+```text
+Resume docs/plan-payments-easy.md as conductor from Phase 3 (3.5 next, then 3.2, 3.3, 3.4), then Phases 5 through 8 to the end. Read §3, §5, §6, §7, §10 and every status row first; the payments-easy worktree is /Users/peterhoffman/Sites/hoaconnect/hoaconnect-payments-easy and main fast-forwards to it after each merge. Start each package in a fresh nested session (own worktree, source branch payments-easy) on the model its row names, merge and check it yourself (full suite, typecheck, lint at 67, check:books with transition-test the known exception), and record its status row. Worktrees have no .env: run Directus commands with npx dotenv -e /Users/peterhoffman/Sites/hoaconnect/hoaconnect/.env and never copy or print it; run a package's schema dry run yourself from the main checkout and give me the apply command. No browser previews except in a review package, which asks me first. Commit locally, never push, keep Stripe in test mode, do not use Fable unless the escalation rule is met (tell me first), and stop only for what §7 rule 2 lists.
+```
+
 ## 12. Research findings
 
 ### R1 — Fee and notice rules (2026-12-11)
