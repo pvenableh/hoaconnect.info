@@ -57,6 +57,8 @@ export type BankRefusal =
   | "already_matched"
   | "expense_taken"
   | "row_removed"
+  | "payout_taken"
+  | "payout_not_candidate"
   | "names_not_available"
   | "bad_payment_name"
   | "bad_party"
@@ -87,6 +89,8 @@ const REFUSAL_TEXT: Readonly<Record<BankRefusal, string>> = Object.freeze({
   already_matched: "That row is matched already. Undo the match first.",
   expense_taken: "That expense is linked to another bank row.",
   row_removed: "The bank no longer reports that row.",
+  payout_taken: "That payout is matched to another bank row.",
+  payout_not_candidate: "That row's account, amount or date doesn't fit the payout.",
   names_not_available: "Names on payments are not available yet on this server.",
   bad_payment_name: "Enter the name as it appears at the bank, up to 200 characters.",
   bad_party: "Choose one unit or one vendor of this community.",
@@ -203,7 +207,7 @@ export const ACCOUNT_FIELDS = [
 
 export const TRANSACTION_FIELDS = [
   "id", "account", "date", "amount", "name", "merchant", "category_hint", "pending", "removed_at", "match_kind",
-  "deposit", "transfer", "expense", "pair", "matched_by", "matched_at", "note",
+  "deposit", "transfer", "expense", "payout", "pair", "matched_by", "matched_at", "note",
 ] as const;
 
 /** Connection fields a bank answer may carry: never `secret`, `key_version`, `settings` or the cursor. */
@@ -270,6 +274,7 @@ export function transactionOut(t: Record<string, any>) {
     deposit: bankRefId(t.deposit),
     transfer: bankRefId(t.transfer),
     expense: bankRefId(t.expense),
+    payout: bankRefId(t.payout),
     pair: bankRefId(t.pair),
     matched_by: bankRefId(t.matched_by),
     matched_at: t.matched_at ?? null,
@@ -386,7 +391,7 @@ export async function disconnectAccounts(ids: readonly string[]): Promise<void> 
 
 // The builders live with the others in core/shared/ledger/entries.ts; the
 // routes keep importing them from here.
-export { buildBankAccountMappedEntry, buildBankConnectedEntry, buildBankDisconnectedEntry, buildDepositMatchedEntry } from "#core/shared/ledger/entries";
+export { buildBankAccountMappedEntry, buildBankConnectedEntry, buildBankDisconnectedEntry, buildDepositMatchedEntry, buildPayoutMatchedEntry } from "#core/shared/ledger/entries";
 
 /** Write an entry; a failure is logged and answered as `recorded: false`, never thrown. */
 export async function recordBankEntry(entry: LedgerEntry): Promise<boolean> {

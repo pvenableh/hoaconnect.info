@@ -35,7 +35,7 @@ export default defineEventHandler(async (event) => {
   }
 
   if (raw?.expense !== undefined) {
-    if (kind === "deposit" || kind === "transfer") refuseBank(409, "already_matched");
+    if (kind === "deposit" || kind === "transfer" || kind === "payout") refuseBank(409, "already_matched");
     if (raw.expense === null) {
       if (kind === "expense") Object.assign(patch, clearMatch);
     } else {

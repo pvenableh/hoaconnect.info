@@ -11,6 +11,9 @@ import {
   OFF_TEXT, accountLabel, bankOff, errorOf, fdate, money,
   type AccountsAnswer, type BankAccount, type BankRow,
 } from "./bank";
+import { usePayoutsVersion } from "./payouts";
+import { checkNumberFromRow, methodFromRow } from "#core/shared/bank/record-from-row";
+import type { RecordPrefill } from "~/components/Receivables/RecordPaymentSheet.vue";
 
 const { selectedOrgId } = await useSelectedOrg();
 const { buildOrgPath } = useOrgNavigation();
@@ -71,7 +74,7 @@ const fundLines = computed(() =>
 
 // ── The feed ─────────────────────────────────────────────────────────────────
 const filter = reactive({ account: "", match_kind: "", from: "", to: "" });
-const MATCH_LABEL: Record<string, string> = { none: "Not matched", deposit: "Deposit", transfer: "Transfer", expense: "Expense", ignored: "Ignored" };
+const MATCH_LABEL: Record<string, string> = { none: "Not matched", deposit: "Deposit", transfer: "Transfer", expense: "Expense", ignored: "Ignored", payout: "Payout" };
 const rows = ref<Array<BankRow & { accountName: string | null }>>([]);
 const hasMore = ref(false);
 const page = ref(1);
@@ -143,8 +146,40 @@ async function setParty(r: BankRow, p: { kind: "unit" | "vendor"; id: string; la
     toast.error(errorOf(e));
   }
 }
+// ── Record as Payment, and payouts (spec-payments-desk §7) ───────────────────
+const recordOpen = ref(false);
+const recordPrefill = ref<RecordPrefill | null>(null);
+const canRecordRow = (r: BankRow) => r.match_kind === "none" && !r.pending && !r.removed_at && (r.amount ?? 0) > 0 && r.party?.kind === "unit";
+function recordAsPayment(r: BankRow) {
+  recordPrefill.value = {
+    unitId: r.party!.id,
+    amount: r.amount ?? 0,
+    receivedOn: r.date ?? undefined,
+    method: methodFromRow(r),
+    reference: checkNumberFromRow(r),
+    bankRow: { id: r.id },
+  };
+  recordOpen.value = true;
+}
+/** Unmatch only: a payment recorded from the row stays, with its own Reverse. */
+async function undoMatch(r: BankRow) {
+  try {
+    await $fetch(`/api/org/bank/matches/${r.match_kind === "payout" ? "payout" : "deposit"}`, { method: "DELETE", query: { orgId: selectedOrgId.value, transactionId: r.id } });
+    toast.success("Match undone");
+    if (r.match_kind === "payout") payoutsVersion.value += 1;
+    else changed();
+  } catch (e) {
+    toast.error(errorOf(e));
+  }
+}
+const { open: openPayout } = useAppSlideOver("payout");
+const payoutsVersion = usePayoutsVersion();
+// A match or an undo anywhere (this page or a payout's record) reads the feed again.
+watch(payoutsVersion, () => changed());
+
 /** The row menu has something to offer. */
-const hasMatchAction = (r: BankRow) => ((r.match_kind === "none" || r.match_kind === "ignored") && !r.removed_at) || r.match_kind === "transfer" || r.match_kind === "expense";
+const hasMatchAction = (r: BankRow) =>
+  ((r.match_kind === "none" || r.match_kind === "ignored") && !r.removed_at) || ["transfer", "expense", "deposit", "payout"].includes(r.match_kind ?? "");
 const hasPartyAction = (r: BankRow) => r.party !== undefined && (!r.removed_at || !!r.party);
 
 /** Phone (2.8): rows not yet matched among those loaded; the feed pages, so "latest N" while more remain. */
@@ -183,6 +218,8 @@ const amountText = (r: BankRow) => `${(r.amount ?? 0) < 0 ? "−" : "+"}${money(
             <span class="tabular-nums">{{ feedLoading && !rows.length ? "…" : unmatchedLoaded }}</span>
           </AppGroupedField>
         </AppGroupedList>
+        <BankReadyToRecord v-if="selectedOrgId" :org-id="selectedOrgId" :version="version" :can-act="canAct" @record="recordAsPayment" />
+        <BankPayoutsToConfirm v-if="selectedOrgId" :org-id="selectedOrgId" />
       </AppDeskOnly>
 
       <template v-else>
@@ -244,7 +281,8 @@ const amountText = (r: BankRow) => `${(r.amount ?? 0) < 0 ? "−" : "+"}${money(
                   {{ fdate(r.date) }} · {{ r.accountName }}
                   <template v-if="r.pending"> · Pending</template>
                   <template v-if="r.removed_at"> · No longer at the bank</template>
-                  <template v-if="r.match_kind && r.match_kind !== 'none'"> · {{ MATCH_LABEL[r.match_kind] }}</template>
+                  <template v-if="r.recorded"> · <span class="t-text" data-testid="bank-row-recorded">Recorded · {{ r.recorded.name }}<template v-if="r.recorded.unit"> · {{ r.recorded.unit }}</template></span></template>
+                  <template v-else-if="r.match_kind && r.match_kind !== 'none'"> · {{ MATCH_LABEL[r.match_kind] }}</template>
                   <template v-if="r.party"> · <span class="t-text" data-testid="bank-row-party">{{ r.party.label }}</span></template>
                 </p>
                 <p v-if="r.suggestions?.length" class="flex flex-wrap items-center gap-2 text-xs t-text-muted" data-testid="bank-row-suggestions">
@@ -261,12 +299,15 @@ const amountText = (r: BankRow) => `${(r.amount ?? 0) < 0 ? "−" : "+"}${money(
                   <AppButton variant="ghost" size="icon-sm" aria-label="More actions for this row"><Icon name="lucide:ellipsis" /></AppButton>
                 </DropdownMenuTrigger>
                 <AppDropdownMenuContent align="end">
+                  <DropdownMenuItem v-if="canRecordRow(r)" @select="recordAsPayment(r)"><Icon name="lucide:receipt" class="w-4 h-4 mr-2" /> Record as Payment</DropdownMenuItem>
+                  <DropdownMenuItem v-if="r.match_kind === 'payout' && r.payout" @select="openPayout(r.payout)"><Icon name="lucide:banknote" class="w-4 h-4 mr-2" /> View Payout</DropdownMenuItem>
                   <template v-if="hasPartyAction(r)">
                     <DropdownMenuItem v-if="!r.removed_at" @select="chooseParty(r)"><Icon name="lucide:tag" class="w-4 h-4 mr-2" /> {{ r.party ? "Change Unit or Vendor" : "Choose Unit or Vendor" }}</DropdownMenuItem>
                     <DropdownMenuItem v-if="r.party" @select="setParty(r, null)"><Icon name="lucide:x" class="w-4 h-4 mr-2" /> Clear Unit or Vendor</DropdownMenuItem>
                   </template>
                   <template v-if="hasMatchAction(r)">
                     <DropdownMenuItem v-if="r.match_kind === 'none'" @select="setKind(r, 'ignored')"><Icon name="lucide:eye-off" class="w-4 h-4 mr-2" /> Ignore</DropdownMenuItem>
+                    <DropdownMenuItem v-else-if="r.match_kind === 'deposit' || r.match_kind === 'payout'" @select="undoMatch(r)"><Icon name="lucide:undo-2" class="w-4 h-4 mr-2" /> Undo Match</DropdownMenuItem>
                     <DropdownMenuItem v-else-if="r.match_kind === 'transfer'" @select="unpair(r)"><Icon name="lucide:undo-2" class="w-4 h-4 mr-2" /> Undo the pair</DropdownMenuItem>
                     <DropdownMenuItem v-else-if="r.match_kind === 'expense'" @select="setKind(r, 'none')"><Icon name="lucide:unlink" class="w-4 h-4 mr-2" /> Unlink the expense</DropdownMenuItem>
                     <DropdownMenuItem v-else @select="setKind(r, 'none')"><Icon name="lucide:undo-2" class="w-4 h-4 mr-2" /> Put back</DropdownMenuItem>
@@ -282,6 +323,7 @@ const amountText = (r: BankRow) => `${(r.amount ?? 0) < 0 ? "−" : "+"}${money(
         <BankPaymentNames v-if="selectedOrgId" :org-id="selectedOrgId" :version="version" @changed="loadFeed(true)" />
         <BankPartySheet v-if="selectedOrgId" v-model:open="partyOpen" :org-id="selectedOrgId" :row="partyRow" @done="changed" />
       </template>
+      <ReceivablesRecordPaymentSheet v-if="selectedOrgId && canAct" v-model:open="recordOpen" :org-id="selectedOrgId" :prefill="recordPrefill" @recorded="changed" />
     </PageContainer>
   </div>
 </template>

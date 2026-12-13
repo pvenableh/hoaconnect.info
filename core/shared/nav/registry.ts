@@ -120,12 +120,12 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
   // Money: whoever holds money:read (admins and every board seat). What each
   // may do on a page is the server's (money:enter, the approval rule), so the
   // pages show only those controls (docs/spec-money-approvals.md).
-  { id: "payments", app: "money", kind: "operate", label: "Money", icon: "wallet", path: "/admin/payments", needs: [cap("money:read"), mod(["payments", "expenses", "financial_reports"])], match: ["/admin/payments", "/admin/receivables", "/admin/bank", "/admin/quickbooks", "/admin/expenses", "/approvals", "/admin/financial-reports"] },
+  { id: "payments", app: "money", kind: "operate", label: "Money", icon: "wallet", path: "/admin/payments", needs: [cap("money:read"), mod(["payments", "expenses", "financial_reports"])], match: ["/admin/payments", "/admin/receivables", "/admin/payouts", "/admin/bank", "/admin/quickbooks", "/admin/expenses", "/approvals", "/admin/financial-reports"] },
   { id: "payments-admin", app: "money", group: "coming-in", kind: "operate", section: "payments", label: "Payments", icon: "wallet", path: "/admin/payments", needs: [cap("money:read"), mod("payments")], description: "Dues, assessments, and statements." },
   // Receivables (docs/spec-receivables.md §6): the open charges, payments, deposits,
   // aging and statements. The module is the level's (`receivables`, Collect and up);
   // who may record or reverse is the server's, so the page shows only those controls.
-  { id: "receivables-admin", app: "money", group: "coming-in", kind: "operate", section: "payments", label: "Receivables", icon: "hand-coins", path: "/admin/receivables", needs: [cap("money:read"), mod("receivables")], description: "Record checks, deposits, who owes what, and statements." },
+  { id: "receivables-admin", app: "money", group: "coming-in", kind: "operate", section: "payments", label: "Receivables", icon: "hand-coins", path: "/admin/receivables", routes: ["/admin/payouts"], needs: [cap("money:read"), mod("receivables")], description: "Record checks, deposits, who owes what, and statements." },
   // Bank (docs/spec-bank-accounts.md §6): the feed, matches and balances. The module is the
   // level's (`bank_feed`, Track); who reads it is money:read, and the routes decide the rest.
   { id: "bank-admin", app: "money", group: "books", kind: "operate", section: "payments", label: "Bank", icon: "landmark", path: "/admin/bank", needs: [cap("money:read"), mod("bank_feed")], description: "What the bank says next to your funds, and the matches to confirm." },
@@ -291,7 +291,7 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
   { id: "documents-mgr", app: "community", group: "publish", kind: "operate", label: "Documents", icon: "file-text", path: "/documents", needs: [area("documents"), mod("documents")] },
   // The same page for a manager the admin granted Invoices and payments (`billing`,
   // docs/spec-receivables.md §3, §6). The server decides record, close and reverse again.
-  { id: "receivables", app: "money", group: "coming-in", kind: "operate", label: "Receivables", icon: "hand-coins", path: "/manage/receivables", needs: [area("billing"), mod("receivables")] },
+  { id: "receivables", app: "money", group: "coming-in", kind: "operate", label: "Receivables", icon: "hand-coins", path: "/manage/receivables", routes: ["/admin/payouts"], needs: [area("billing"), mod("receivables")] },
   // The status, run log and customer matching for a manager with `billing` (docs/spec-quickbooks.md §3, §6); connecting and fund mapping stay the admin's.
   { id: "quickbooks-mgr", app: "money", group: "books", kind: "operate", label: "QuickBooks", icon: "book-open-check", path: "/manage/quickbooks", needs: [area("billing"), mod("quickbooks")] },
   // The reports workspace for whoever holds the Documents grant: the same page as the Money hub's Reports pill.

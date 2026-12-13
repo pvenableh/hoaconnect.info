@@ -77,7 +77,10 @@ export interface BankRow {
   category_hint?: string | null;
   pending?: boolean;
   removed_at?: string | null;
-  match_kind?: "none" | "deposit" | "transfer" | "expense" | "ignored";
+  match_kind?: "none" | "deposit" | "transfer" | "expense" | "ignored" | "payout";
+  payout?: string | null;
+  /** A deposit of one payment: who paid and for which home. */
+  recorded?: { name: string; unit: string | null } | null;
   note?: string | null;
   /** The unit or vendor a person confirmed (§12). Absent before those records exist on the server. */
   party?: BankParty | null;

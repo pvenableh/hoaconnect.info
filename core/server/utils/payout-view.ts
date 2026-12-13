@@ -1,0 +1,109 @@
+/**
+ * What the payout list and a payout's record answer (docs/spec-payments-desk.md
+ * §7.3): the payout, the bank row it is matched to (read from the row's side:
+ * a match Plaid removed is gone) or the rows it could be. A candidate is the
+ * account, day and amount only, never the feed's names (as deposits are).
+ */
+import { payoutCandidates } from "#core/shared/bank/payout-match";
+import { weightedShares } from "#core/shared/billing/split";
+import { bankNum, bankRefId } from "#core/server/utils/bank";
+import { bankAccountPhrase } from "#core/shared/ledger/entries";
+
+export const PAYOUT_FIELDS = [
+  "id", "stripe_payout_id", "stripe_account", "amount", "status", "arrival_date", "automatic", "destination_last4", "bank_account",
+  "gross", "fees", "refunds", "other", "items", "items_read_at", "failure_message", "livemode",
+] as const;
+
+/** The accounts and the bank rows a payout read needs: the open inflows and the rows matched to payouts. */
+export function payoutBankSpecs(orgId: string): Record<string, any> {
+  const org = { organization: { _eq: orgId } };
+  return {
+    accounts: { collection: "bank_accounts", fields: ["id", "name", "mask", "status", "receives_payments"], filter: org, limit: -1 },
+    open: {
+      collection: "bank_transactions",
+      fields: ["id", "account", "date", "amount", "pending", "removed_at", "match_kind"],
+      filter: { ...org, match_kind: { _eq: "none" }, pending: { _eq: false }, removed_at: { _null: true }, amount: { _gt: 0 } },
+      sort: ["-date", "-id"],
+      limit: -1,
+    },
+    matched: { collection: "bank_transactions", fields: ["id", "account", "date", "payout"], filter: { ...org, match_kind: { _eq: "payout" } }, limit: -1 },
+  };
+}
+
+export function payoutOut(p: Record<string, any>, read: Record<string, any[]>) {
+  const accounts = new Map((read.accounts ?? []).filter((a) => a.status !== "hidden").map((a) => [String(a.id), a]));
+  const nameOf = (id: string | null) => {
+    const a = id ? accounts.get(id) : null;
+    return a ? bankAccountPhrase(a) : null;
+  };
+  const row = (read.matched ?? []).find((r) => bankRefId(r.payout) === String(p.id));
+  const receiving = [...accounts.values()].filter((a) => a.receives_payments).map((a) => String(a.id));
+  const open = (read.open ?? []).filter((r) => accounts.has(bankRefId(r.account) ?? ""));
+  const accountId = bankRefId(row?.account) ?? bankRefId(p.bank_account);
+  return {
+    id: String(p.id),
+    stripePayoutId: p.stripe_payout_id ?? null,
+    amount: bankNum(p.amount) ?? 0,
+    status: p.status ?? "pending",
+    arrivalDate: p.arrival_date ? String(p.arrival_date).slice(0, 10) : null,
+    automatic: p.automatic !== false,
+    accountName: nameOf(accountId) ?? (p.destination_last4 ? `Account ••${p.destination_last4}` : null),
+    failureMessage: p.failure_message ?? null,
+    itemsRead: !!p.items_read_at,
+    matched: row ? { transactionId: String(row.id), date: String(row.date).slice(0, 10) } : null,
+    candidates: row
+      ? []
+      : payoutCandidates(p as any, open as any[], receiving).map((r: any) => ({
+          transactionId: String(r.id),
+          date: String(r.date).slice(0, 10),
+          amount: bankNum(r.amount) ?? 0,
+          accountName: nameOf(bankRefId(r.account)),
+        })),
+  };
+}
+
+const c = (v: unknown) => Math.round((Number(v) || 0) * 100);
+
+/**
+ * The payments inside a payout, each with what it paid and the fee taken from
+ * it, and what each fund received after fees (each payment's net split across
+ * its funds in proportion to what it put in each).
+ */
+export function payoutPayments(txs: ReadonlyArray<Record<string, any>>, allocations: ReadonlyArray<Record<string, any>>) {
+  const byTx = new Map<string, Array<Record<string, any>>>();
+  for (const a of allocations) {
+    const id = bankRefId(a.transaction);
+    if (id) byTx.set(id, [...(byTx.get(id) ?? []), a]);
+  }
+  const funds = new Map<string, { name: string; cents: number }>();
+  const payments = txs.map((t) => {
+    const lines = byTx.get(String(t.id)) ?? [];
+    const grossCents = c(t.amount);
+    const feeCents = c(t.stripe_fee) + c(t.platform_fee);
+    const perFund = new Map<string, { name: string; cents: number }>();
+    for (const l of lines) {
+      const fundId = bankRefId(l.fund) ?? "";
+      const held = perFund.get(fundId) ?? { name: l.fund?.name ?? "Fund", cents: 0 };
+      held.cents += c(l.amount);
+      perFund.set(fundId, held);
+    }
+    const parts = [...perFund.entries()].filter(([, f]) => f.cents > 0);
+    const shares = parts.length ? weightedShares(grossCents - feeCents, parts.map(([, f]) => f.cents)) : [];
+    parts.forEach(([id, f], i) => {
+      const sum = funds.get(id) ?? { name: f.name, cents: 0 };
+      sum.cents += shares[i]!;
+      funds.set(id, sum);
+    });
+    const titles = [...new Set(lines.map((l) => (l.payment_request ? String(l.payment_request.title ?? "Charge") : "Held as credit")))];
+    return {
+      id: String(t.id),
+      household: [t.member?.first_name, t.member?.last_name].filter(Boolean).join(" ") || "Household",
+      unit: t.unit?.unit_number ? `Unit ${t.unit.unit_number}` : null,
+      what: titles.join(", ") || "Payment",
+      funds: parts.map(([, f]) => f.name),
+      gross: grossCents / 100,
+      fee: feeCents / 100,
+    };
+  });
+  return { payments, funds: [...funds.values()].map((f) => ({ name: f.name, amount: f.cents / 100 })) };
+}

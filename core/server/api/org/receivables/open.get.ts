@@ -12,6 +12,8 @@
  * Operating), its unit, and `remainingCents`.
  */
 import { unappliedCredit } from "#core/shared/funds/balances";
+import { responsibleLink } from "#core/shared/billing/split";
+import { isOwnerLink, linkedOn } from "#core/shared/money/unit-money";
 import { ORG_GATE_KEY } from "#core/server/utils/addons";
 import { asApplyOrder, toAllocCharge } from "#core/server/utils/allocations";
 
@@ -49,7 +51,7 @@ export default defineEventHandler(async (event) => {
           unit: { collection: "hoa_units", fields: ["id", "unit_number"], filter: { id: { _eq: unitId }, ...org }, limit: 1 },
           unitMembers: {
             collection: "hoa_member_units",
-            fields: ["member_id.id", "member_id.first_name", "member_id.last_name", "member_id.status"],
+            fields: ["member_id.id", "member_id.first_name", "member_id.last_name", "member_id.status", "start_date", "end_date", "is_primary_unit", "member_type", "status"],
             filter: { unit_id: { _eq: unitId }, member_id: { organization: { _eq: orgId } } },
             limit: -1,
           },
@@ -114,11 +116,22 @@ export default defineEventHandler(async (event) => {
     homes.set(`${mid}:${uid}`, { memberId: mid, unitId: uid, label: l.unit_id?.unit_number ? `Unit ${l.unit_id.unit_number}` : "A home" });
   }
 
+  // Who a unit's charges bill (billing's rule), else the one household owing on it.
+  let billingMemberId: string | null = null;
+  if (unitId) {
+    const owners = ((read.unitMembers ?? []) as any[])
+      .filter((l) => isOwnerLink(l) && linkedOn(l, today) && people.has(String(l.member_id?.id)))
+      .map((l) => ({ member: String(l.member_id.id), unit: unitId, start_date: l.start_date ?? null, is_primary_unit: l.is_primary_unit ?? null }));
+    const owed = new Set(charges.map((c) => c.memberId).filter(Boolean));
+    billingMemberId = owners.length ? responsibleLink(owners).member : owed.size === 1 ? [...owed][0]! : null;
+  }
+
   const held = unappliedCredit((read.credit ?? []) as any[]);
   const credit = [...held].map(([id, c]) => ({ memberId: id, memberName: people.get(id) ?? "Member", cents: c }));
   return {
     memberId,
     unit,
+    billingMemberId,
     members: [...people].map(([id, name]) => ({ id, name })),
     charges,
     homes: [...homes.values()].sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true })),

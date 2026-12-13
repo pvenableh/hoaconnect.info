@@ -64,6 +64,13 @@ export const PANELS: Record<string, PanelEntry> = {
     index: "/admin/members",
     page: "/admin/members/:id",
   },
+  // A Stripe payout (spec-payments-desk §7.3): a slide-over from Receivables and
+  // the bank row, a page on a phone.
+  payout: {
+    load: () => import("./PayoutPanel.vue"),
+    index: "/admin/receivables",
+    page: "/admin/payouts/:id",
+  },
   responsibility: {
     load: () => import("./ResponsibilityPanel.vue"),
     resource: "responsibilities",

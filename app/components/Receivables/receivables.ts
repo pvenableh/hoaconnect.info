@@ -29,6 +29,8 @@ export interface OpenCharge {
 }
 
 export interface OpenResponse {
+  /** For a unit: the household its charges bill (the responsible owner). */
+  billingMemberId?: string | null;
   memberId: string | null;
   unit: { id: string; unitNumber: string | null } | null;
   members: Array<{ id: string; name: string }>;

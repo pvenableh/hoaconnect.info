@@ -2393,7 +2393,7 @@ export function buildFinanceLevelChangedEntry(input: {
 export const bankAccountPhrase = (a: { readonly name?: string | null; readonly mask?: string | null }): string =>
   `${a.name?.trim() || "Account"}${a.mask ? ` ••${a.mask}` : ""}`;
 
-function bankBase(type: "bank_connected" | "bank_disconnected" | "bank_account_mapped" | "deposit_matched", organizationId: string, actor: LedgerActor, occurredAt: string) {
+function bankBase(type: "bank_connected" | "bank_disconnected" | "bank_account_mapped" | "deposit_matched" | "payout_matched", organizationId: string, actor: LedgerActor, occurredAt: string) {
   return {
     schema_version: LEDGER_SCHEMA_VERSION,
     organization: organizationId,
@@ -2476,6 +2476,34 @@ export function buildDepositMatchedEntry(input: {
     payload: {
       deposit_id: input.depositId,
       deposit_date: input.depositDate,
+      transaction_id: input.transactionId,
+      amount,
+      bank_date: input.bankDate,
+      account: { id: input.account.id ?? null, name: input.account.name ?? null, mask: input.account.mask ?? null },
+    },
+  };
+}
+
+/** "Payout to Operating checking ••1234 ($1,284.50) found at the bank on Dec 15." */
+export function buildPayoutMatchedEntry(input: {
+  readonly organizationId: string;
+  readonly payoutId: string;
+  readonly stripePayoutId: string | null;
+  readonly transactionId: string;
+  /** Dollars. */
+  readonly amount: unknown;
+  readonly bankDate: string;
+  readonly account: { readonly id?: string | null; readonly name?: string | null; readonly mask?: string | null };
+  readonly actor: LedgerActor;
+  readonly occurredAt: string;
+}): LedgerEntry {
+  const amount = toLedgerAmount(input.amount);
+  return {
+    ...bankBase("payout_matched", input.organizationId, input.actor, input.occurredAt),
+    summary: `Payout to ${bankAccountPhrase(input.account)} (${formatMoney(amount)}) found at the bank on ${formatDay(input.bankDate)}.`,
+    payload: {
+      payout_id: input.payoutId,
+      stripe_payout_id: input.stripePayoutId,
       transaction_id: input.transactionId,
       amount,
       bank_date: input.bankDate,

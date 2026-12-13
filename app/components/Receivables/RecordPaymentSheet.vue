@@ -12,7 +12,10 @@
   answers, so a double click or a retry after a timeout books once.
 
   `prefill` opens it on one household, and on one charge's remaining (Mark Paid
-  on the charge panel). A bottom sheet wrapping AppBottomSheet.
+  on the charge panel). With `bankRow` (Record as Payment on the bank feed,
+  spec-payments-desk §7.1) it opens on the row's unit and its billing owner,
+  with the row's amount and day fixed, and posts to the row's own route, which
+  makes the deposit and the match. A bottom sheet wrapping AppBottomSheet.
 -->
 <script setup lang="ts">
 import { toast } from "vue-sonner";
@@ -26,6 +29,13 @@ import {
 export interface RecordPrefill {
   memberId?: string | null;
   chargeId?: string | null;
+  unitId?: string | null;
+  /** Dollars. */
+  amount?: number;
+  receivedOn?: string;
+  method?: OfflineMethod;
+  reference?: string;
+  bankRow?: { id: string };
 }
 
 const props = defineProps<{ orgId: string; prefill?: RecordPrefill | null }>();
@@ -49,6 +59,7 @@ const notes = ref("");
 const lineText = reactive<Record<string, string>>({});
 const linesTouched = ref(false);
 const clientKey = ref("");
+const bankRow = computed(() => props.prefill?.bankRow ?? null);
 const saving = ref(false);
 const error = ref("");
 
@@ -84,7 +95,9 @@ async function loadOpen(kind: "member" | "unit", id: string, keepMember?: string
     const res = await $fetch<OpenResponse>("/api/org/receivables/open", { query: { orgId: props.orgId, [kind === "member" ? "memberId" : "unitId"]: id } });
     if (token !== loadToken) return;
     openData.value = res;
-    memberId.value = kind === "member" ? id : keepMember && res.members.some((m) => m.id === keepMember) ? keepMember : (res.members.length === 1 ? res.members[0]!.id : "");
+    // From a bank row the unit's billing owner is picked; elsewhere the recorder picks.
+    const billed = bankRow.value ? res.members.find((m) => m.id === res.billingMemberId)?.id : undefined;
+    memberId.value = kind === "member" ? id : keepMember && res.members.some((m) => m.id === keepMember) ? keepMember : (billed ?? (res.members.length === 1 ? res.members[0]!.id : ""));
     forUnit.value = kind === "unit" && homes.value.length > 1 && homes.value.some((h) => h.unitId === id) ? id : "";
     resetLines();
     const c = pendingCharge ? charges.value.find((x) => x.id === pendingCharge) : null;
@@ -178,11 +191,25 @@ watch(
     amount.value = "";
     loadedFor = "";
     pendingCharge = pre?.chargeId ?? null;
+    if (pre?.bankRow) {
+      amount.value = (pre.amount ?? 0).toFixed(2);
+      receivedOn.value = pre.receivedOn ?? todayKey();
+      method.value = pre.method ?? "check";
+      reference.value = pre.reference ?? "";
+    }
     if (pre?.memberId) {
       subject.value = `member:${pre.memberId}`;
       void loadOpen("member", pre.memberId);
+    } else if (pre?.unitId) {
+      subject.value = `unit:${pre.unitId}`;
+      void loadOpen("unit", pre.unitId);
     }
-    void loadDeposits();
+    // A bank row's payment gets its own deposit, made by the route.
+    if (pre?.bankRow) {
+      openDeposits.value = [];
+      depositsOff.value = false;
+      depositId.value = "";
+    } else void loadDeposits();
   },
   { immediate: true },
 );
@@ -212,19 +239,25 @@ async function save() {
   error.value = "";
   const lines = charges.value.filter((c) => lineCentsOf(c.id) > 0).map((c) => ({ chargeId: c.id, amount: lineCentsOf(c.id) / 100 }));
   try {
-    const res = await $fetch<{ credit: number; replayed?: boolean }>("/api/org/payments/record", {
+    const row = bankRow.value;
+    const res = await $fetch<{ credit: number; replayed?: boolean }>(row ? `/api/org/bank/transactions/${encodeURIComponent(row.id)}/record-payment` : "/api/org/payments/record", {
       method: "POST",
       body: {
         orgId: props.orgId,
         memberId: memberId.value,
-        amount: (amountCents.value ?? 0) / 100,
         method: method.value,
         ...(reference.value.trim() ? { reference: reference.value.trim() } : {}),
-        receivedOn: receivedOn.value,
         lines,
         ...(forUnit.value ? { unit: forUnit.value } : {}),
-        ...(depositId.value && !depositsOff.value ? { depositId: depositId.value } : {}),
-        ...(notes.value.trim() ? { notes: notes.value.trim() } : {}),
+        // The bank route takes the amount and the day from the row, and makes the deposit.
+        ...(row
+          ? {}
+          : {
+              amount: (amountCents.value ?? 0) / 100,
+              receivedOn: receivedOn.value,
+              ...(depositId.value && !depositsOff.value ? { depositId: depositId.value } : {}),
+              ...(notes.value.trim() ? { notes: notes.value.trim() } : {}),
+            }),
         clientKey: clientKey.value,
       },
     });
@@ -280,7 +313,7 @@ async function save() {
           <Label for="rp-amount">Amount</Label>
           <div class="flex items-center gap-1.5">
             <span class="t-text-muted">$</span>
-            <AppInput id="rp-amount" v-model="amount" inputmode="decimal" placeholder="0.00" class="flex-1" data-testid="rp-amount" />
+            <AppInput id="rp-amount" v-model="amount" :readonly="!!bankRow" inputmode="decimal" placeholder="0.00" class="flex-1" data-testid="rp-amount" />
           </div>
         </div>
         <div class="space-y-1.5">
@@ -295,7 +328,7 @@ async function save() {
         </div>
         <div class="space-y-1.5">
           <Label for="rp-received">Date received</Label>
-          <DateInput id="rp-received" v-model="receivedOn" :max="todayKey()" />
+          <DateInput id="rp-received" v-model="receivedOn" :max="todayKey()" :disabled="!!bankRow" />
         </div>
       </div>
 
@@ -347,7 +380,10 @@ async function save() {
         </p>
       </section>
 
-      <div v-if="!depositsOff && openDeposits.length" class="space-y-1.5">
+      <p v-if="bankRow" class="text-xs t-text-muted" data-testid="rp-from-bank">
+        The amount and date are the bank row's. It is recorded as its own deposit and matched to the row.
+      </p>
+      <div v-else-if="!depositsOff && openDeposits.length" class="space-y-1.5">
         <Label for="rp-deposit">Deposit</Label>
         <select id="rp-deposit" v-model="depositId" class="w-full px-3 py-2 border rounded-md bg-background" data-testid="rp-deposit">
           <option value="">Not in a deposit yet</option>
@@ -360,7 +396,7 @@ async function save() {
         Deposits are not set up in this community yet. The payment is recorded without one.
       </p>
 
-      <div class="space-y-1.5">
+      <div v-if="!bankRow" class="space-y-1.5">
         <Label for="rp-notes">Notes</Label>
         <AppTextarea id="rp-notes" v-model="notes" rows="2" maxlength="1000" placeholder="Optional. Only the board sees this." />
       </div>

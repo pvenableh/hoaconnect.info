@@ -168,7 +168,7 @@ const pageIds = (page: BankSyncPage): string[] => [
   ...page.removed,
 ];
 
-/** The writes for a removed row: marked, its deposit or expense match dropped, a transfer left alone. */
+/** The writes for a removed row: marked, its deposit, expense or payout match dropped, a transfer left alone. */
 function removedData(row: StoredRow | undefined, at: string): Record<string, unknown> {
   const data: Record<string, unknown> = { removed_at: at };
   if (row && (row.match_kind === "deposit" || row.match_kind === "expense")) {
@@ -177,6 +177,8 @@ function removedData(row: StoredRow | undefined, at: string): Record<string, unk
     data.matched_by = null;
     data.matched_at = null;
   }
+  // A payout match drops the same way; the payout reads as not at the bank from the row's side.
+  if (row?.match_kind === "payout") Object.assign(data, { match_kind: "none", payout: null, matched_by: null, matched_at: null });
   return data;
 }
 

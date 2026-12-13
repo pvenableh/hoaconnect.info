@@ -3,7 +3,7 @@
  * — the bank feed, newest first (docs/spec-bank-accounts.md §3, §4).
  *
  * Paged (`limit` 1 to 200, default 50; `hasMore` rather than a count). Filters
- * by account, `match_kind` (none, deposit, transfer, expense, ignored), a date
+ * by account, `match_kind` (none, deposit, transfer, expense, ignored, payout), a date
  * range (YYYY-MM-DD) and `pending` (true or false). Rows of hidden accounts
  * are left out of the feed.
  *
@@ -21,7 +21,7 @@ import { PARTY_FIELDS, PAYMENT_NAME_FIELDS, paymentNameFacts, partyOf, type Part
 import { payeeOf, suggestParties } from "#core/shared/bank/payment-names";
 import { TRANSACTION_FIELDS, bankGate, bankOrgId, readBankAccounts, readBankRows, refuseBank, bankRefId, transactionOut } from "#core/server/utils/bank";
 
-const MATCH_KINDS = ["none", "deposit", "transfer", "expense", "ignored"] as const;
+const MATCH_KINDS = ["none", "deposit", "transfer", "expense", "ignored", "payout"] as const;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 export default defineEventHandler(async (event) => {
@@ -79,9 +79,32 @@ export default defineEventHandler(async (event) => {
     const suggestions = party || t.removed_at ? [] : suggestParties({ name: t.name, merchant: t.merchant, date: t.date }, facts);
     return { party, payee: payeeOf(t.name) ?? payeeOf(t.merchant), suggestions: suggestions.map((s) => ({ ...s, label: labels.get(`${s.kind}:${s.id}`) ?? s.name })) };
   };
+  // A row matched to a deposit of one payment says who paid ("Recorded · Jane Smith · Unit 4B").
+  const depositIds = rows.slice(0, limit).filter((t) => t.match_kind === "deposit").map((t) => bankRefId(t.deposit)).filter((v): v is string => !!v);
+  const paid = depositIds.length
+    ? ((await d
+        .request(
+          readItems("payment_transactions" as any, {
+            filter: { organization: { _eq: orgId }, deposit: { _in: depositIds } },
+            fields: ["deposit", "member.first_name", "member.last_name", "unit.unit_number"],
+            limit: -1,
+          } as any),
+        )
+        .catch((e) => {
+          if (isSchemaMissing(e)) return [];
+          throw e;
+        })) as Array<Record<string, any>>)
+    : [];
+  const recordedOut = (t: Record<string, any>) => {
+    const mine = t.match_kind === "deposit" ? paid.filter((p) => bankRefId(p.deposit) === bankRefId(t.deposit)) : [];
+    if (mine.length !== 1) return {};
+    const p = mine[0]!;
+    const name = [p.member?.first_name, p.member?.last_name].filter(Boolean).join(" ");
+    return name ? { recorded: { name, unit: p.unit?.unit_number ? `Unit ${p.unit.unit_number}` : null } } : {};
+  };
   const names = new Map(accounts.map((a) => [a.id, a.name ?? null]));
   return {
-    transactions: rows.slice(0, limit).map((t) => ({ ...transactionOut(t), accountName: names.get(bankRefId(t.account) ?? "") ?? null, ...partyOut(t) })),
+    transactions: rows.slice(0, limit).map((t) => ({ ...transactionOut(t), accountName: names.get(bankRefId(t.account) ?? "") ?? null, ...partyOut(t), ...recordedOut(t) })),
     names: !!withNames,
     page,
     limit,

@@ -3,7 +3,7 @@
  * Receivables (docs/spec-receivables.md §6): the workspace for what is owed and
  * what came in. A manager's page leads with Who Owes, the collections desk
  * (docs/spec-payments-desk.md §5.7). Tabs: Receive (the open deposit and its payments), Payments,
- * Deposits, Aging, Statements. One page for the Money hub's Receivables pill
+ * Deposits, Payouts (spec-payments-desk §7.3), Aging, Statements. One page for the Money hub's Receivables pill
  * (`/admin/receivables`: admins and board seats) and a manager's
  * (`/manage/receivables`: the `billing` grant). Every route re-checks who may
  * do what: recording and deposits are the recorder's (an admin, a board seat
@@ -24,12 +24,13 @@ const canRecord = computed(() => isAdminOfCurrentDomain.value || can("money:ente
 const route = useRoute();
 const managing = !!route.path?.includes("/manage/");
 
-type Tab = "who-owes" | "receive" | "payments" | "deposits" | "aging" | "statements";
+type Tab = "who-owes" | "receive" | "payments" | "deposits" | "payouts" | "aging" | "statements";
 const TABS = [
   ...(managing ? [{ value: "who-owes", label: "Who Owes" }] : []),
   { value: "receive", label: "Receive" },
   { value: "payments", label: "Payments" },
   { value: "deposits", label: "Deposits" },
+  { value: "payouts", label: "Payouts" },
   { value: "aging", label: "Aging" },
   { value: "statements", label: "Statements" },
 ];
@@ -84,6 +85,7 @@ const startClose = (d: DepositRow) => {
           @changed="changed"
         />
         <ReceivablesDepositsTab v-else-if="tab === 'deposits'" :org-id="selectedOrgId" :can-record="canRecord" :version="version" @close="startClose" @changed="changed" />
+        <ReceivablesPayoutsTab v-else-if="tab === 'payouts'" :org-id="selectedOrgId" :version="version" />
         <ReceivablesAgingTab v-else-if="tab === 'aging'" :org-id="selectedOrgId" :version="version" />
         <ReceivablesStatementsTab v-else :org-id="selectedOrgId" :org-name="orgName" />
 

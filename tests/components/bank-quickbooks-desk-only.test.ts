@@ -47,6 +47,13 @@ describe("BankFeed", () => {
     expect(block).toContain("unmatchedLoaded");
     expect(block).not.toMatch(/@click|@select|<BankMatches|<select/);
   });
+  it("phone: Ready to Record and Payouts to Confirm are in the slot (spec-payments-desk §9, D-31)", () => {
+    expect(block).toContain("<BankReadyToRecord");
+    expect(block).toContain('@record="recordAsPayment"');
+    expect(block).toContain("<BankPayoutsToConfirm");
+    expect(read("app/components/Bank/ReadyToRecord.vue")).toContain("Record as Payment");
+    expect(read("app/components/Bank/PayoutMatch.vue")).toContain("Confirm Match");
+  });
   it("desk: matches, feed and filters after the phone branch", () => {
     const t = template(files.feed);
     const end = t.indexOf("</AppDeskOnly>");

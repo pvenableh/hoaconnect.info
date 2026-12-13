@@ -859,6 +859,17 @@
     "president"
    ]
   },
+  "/admin/payouts/x": {
+   "module": "receivables",
+   "admits": [
+    "admin",
+    "director",
+    "treasurer",
+    "president",
+    "fullService",
+    "manager:billing"
+   ]
+  },
   "/admin/people": {
    "module": null,
    "admits": [

@@ -37,6 +37,9 @@ const deposits = computed(() => data.value?.deposits ?? []);
 const expenses = computed(() => data.value?.expenses ?? []);
 const total = computed(() => transfers.value.length + deposits.value.length + expenses.value.length);
 
+/** Payouts waiting on a person are matches too: no "nothing to match" over them. */
+const payoutsWaiting = ref(0);
+
 const busy = ref<string | null>(null);
 async function act(key: string, run: () => Promise<unknown>, done: string) {
   if (busy.value) return;
@@ -73,11 +76,12 @@ const linkExpense = (txId: string, expenseId: string) =>
 <template>
   <section class="ios-card p-4 sm:p-6 space-y-4" aria-labelledby="bank-matches-title" data-testid="bank-matches">
     <h2 id="bank-matches-title" class="type-card t-text">Matches</h2>
+    <BankPayoutsToConfirm :org-id="orgId" @count="payoutsWaiting = $event" />
     <div v-if="pending" class="py-8 flex justify-center"><span class="spinner-ios" role="status" aria-label="Loading matches" /></div>
     <AppEmptyState v-else-if="error" icon="lucide:git-compare" title="Matches aren't available" :description="errorOf(error)" size="sm">
       <template #actions><AppButton variant="outline" @click="refresh()">Try Again</AppButton></template>
     </AppEmptyState>
-    <AppEmptyState v-else-if="!total" icon="lucide:git-compare" title="Nothing to match" description="When the bank shows a transfer between your accounts, a deposit you closed, or a payment you recorded, it is offered here." size="sm" />
+    <AppEmptyState v-else-if="!total && !payoutsWaiting" icon="lucide:git-compare" title="Nothing to match" description="When the bank shows a transfer between your accounts, a deposit you closed, or a payment you recorded, it is offered here." size="sm" />
 
     <template v-else>
       <div v-if="transfers.length" class="space-y-2" data-testid="bank-transfer-proposals">

@@ -231,6 +231,15 @@ const CATALOGUE = [
     note: "A closed deposit was matched to a bank feed row. Never names a household.",
   },
   {
+    key: "payout_matched",
+    label: "Payout found at the bank",
+    icon: "badge-check",
+    category: "money",
+    // Board-only and never names a household, like `deposit_matched`.
+    defaultVisibility: "board",
+    note: "A Stripe payout was matched to a bank feed row. Never names a household.",
+  },
+  {
     key: "quickbooks_connected",
     label: "QuickBooks connected",
     icon: "plug-zap",
