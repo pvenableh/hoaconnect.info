@@ -3,6 +3,8 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import type { H3Event } from "h3";
 import { resetAccountingLeadCache } from "#core/server/utils/quickbooks";
 
+// Interest up to the day (4.9a) has its own tests; here interest is off.
+vi.mock("#core/server/utils/interest-to-date", () => ({ interestToDate: async (_o: string, _m: string, chargeIds: string[]) => ({ chargeIds, posted: [] }) }));
 vi.mock("@directus/sdk", () => ({
   readItem: () => ({}),
   readItems: () => ({}),

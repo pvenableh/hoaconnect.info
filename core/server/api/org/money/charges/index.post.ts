@@ -7,7 +7,9 @@
  * description?, fund?, unit? } }. The member must be the community's. `fund` is an
  * open fund of the community (400 for a closed one, or one that is not the
  * community's); none lands in Operating. A late fee always lands in Operating
- * (Q4), whatever fund the form sent. Schedules stay on the SDK in Phase 1; the
+ * (Q4), whatever fund the form sent. `collection_cost` is collection costs
+ * and attorney's fees (desk spec §19.5): no late fee, no interest, never in
+ * dues-only autopay. Schedules stay on the SDK in Phase 1; the
  * billing worker refuses a closed fund for what they generate.
  *
  * `unit` is the home the charge is for (spec-payments-desk §17.2): required
@@ -27,7 +29,7 @@ const body = z
     charge: z
       .object({
         member: z.string().uuid("Pick a member."),
-        request_type: z.enum(["monthly_dues", "assessment", "late_fee", "other"], { message: "Pick a type." }),
+        request_type: z.enum(["monthly_dues", "assessment", "late_fee", "collection_cost", "other"], { message: "Pick a type." }),
         title: z.string().trim().min(1, "Give the charge a title.").max(255),
         amount: z.number({ message: "Use a number." }).finite().positive("Use an amount over zero.").max(100_000_000),
         due_date: z.string().date("Choose a valid due date.").nullable().optional(),
@@ -68,6 +70,7 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 422, message: `${name} is not an owner of ${home?.unit_number ? `Unit ${home.unit_number}` : "that home"}.` });
   }
 
+  // Collection costs land in Operating by default (desk spec §19.5); a fund the form picks still stands.
   const fund = await resolveFund(orgId, charge.request_type === "late_fee" ? null : charge.fund, undefined, await fundsOnFor(event, orgId));
 
   const row = await createAs(

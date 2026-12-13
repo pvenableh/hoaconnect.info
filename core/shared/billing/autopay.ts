@@ -4,7 +4,7 @@
  *
  * - A run happens on a charge's due date, never early, and takes the member's
  *   open charges in scope that are due on or before that day.
- * - Scope `dues` (default) is monthly dues and their late fees; `all` is every
+ * - Scope `dues` (default) is monthly dues and their late fees and interest; `all` is every
  *   charge. The ceiling is a calendar-month total (plan §10 item 5): a run that
  *   would take the month's autopay past it charges nothing and tells the owner
  *   and the treasurer. The month counts every autopay charge of the member's,
@@ -220,11 +220,14 @@ function addDays(iso: string, n: number): string {
 const monthOf = (iso: string): string => iso.slice(0, 7);
 const sameSet = (a: string[], b: string[]): boolean => a.length === b.length && [...a].sort().join("|") === [...b].sort().join("|");
 
-/** In scope: `dues` is monthly dues and the late fees on them; `all` is everything. */
+/**
+ * In scope: `dues` is monthly dues and the late fees and interest on them
+ * (desk spec §16 item 12), never collection costs; `all` is everything.
+ */
 function inScope(c: ChargeLike, scope: AutopayScope, byId: Map<string, ChargeLike>): boolean {
   if (scope === "all") return true;
   if (c.request_type === "monthly_dues") return true;
-  if (c.request_type === "late_fee") return byId.get(String(c.source_id ?? ""))?.request_type === "monthly_dues";
+  if (c.request_type === "late_fee" || c.request_type === "interest") return byId.get(String(c.source_id ?? ""))?.request_type === "monthly_dues";
   return false;
 }
 

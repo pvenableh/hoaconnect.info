@@ -27,6 +27,7 @@ import { directChargeApplicationFeeCents, type CardFunding } from "#core/shared/
 import { chargeIdsFromMetadata } from "#core/shared/billing/charge-detail";
 import { clearedAheadKeys } from "#core/shared/billing/pay-ahead";
 import { readSavedMethod } from "#core/server/utils/connected-customer";
+import { interestToDate } from "#core/server/utils/interest-to-date";
 
 const bodySchema = z.object({
   organizationId: z.string().uuid(),
@@ -66,13 +67,15 @@ export default defineEventHandler(async (event) => {
   const membership = (await requireMembership(event, orgId)) as { memberId?: string | null };
   const memberId = await payingMemberFor(orgId, membership.memberId, body.memberId, body.chargeIds);
   await requireModule(event, orgId, "payments");
+  // Interest up to the day is posted first, so the quote prices posted lines only (desk spec §16 item 11).
+  const { chargeIds: ticked } = body.chargeIds.length ? await interestToDate(orgId, memberId, body.chargeIds) : { chargeIds: body.chargeIds };
   const wantsAhead = !!body.aheadMonths || body.aheadOffer === true;
   const read = await readPayContext(orgId, memberId, { ahead: wantsAhead });
   if (await isDemoOrg(orgId)) throw createError({ statusCode: 403, message: "Payments are disabled in the demo." });
   // Pay ahead (§2.9.3): the months join the quote as charges, so the fee is one.
   const ahead = pickAhead(read, { aheadMonths: body.aheadMonths, amountCents: body.amountCents, forSelf: memberId === membership.memberId });
   const { ctx, ids: aheadIds } = withAhead(read, ahead);
-  const chargeIds = [...body.chargeIds, ...aheadIds];
+  const chargeIds = [...ticked, ...aheadIds];
   const payAhead = wantsAhead ? { payAhead: aheadAnswer(ahead) } : {};
   // Nothing ticked and no months chosen: the sheet only asked which pay-ahead choices there are.
   if (!chargeIds.length) return body.options ? { quotes: [], ...payAhead } : { quote: null, ...payAhead };
@@ -141,14 +144,14 @@ export default defineEventHandler(async (event) => {
     const mine =
       md.organization_id === orgId &&
       md.member_id === memberId &&
-      same.size === new Set(body.chargeIds).size &&
-      body.chargeIds.every((id) => same.has(id));
+      same.size === new Set(ticked).size &&
+      ticked.every((id) => same.has(id));
     if (!mine) throw createError({ statusCode: 404, message: "No such payment of yours." });
     if (pi.amount !== q.totalCents && REPRICEABLE.has(pi.status)) {
       // A direct charge's fee, as paymentintent.post.ts sets it.
       const updated = await stripe.paymentIntents.update(
         pi.id,
-        { amount: q.totalCents, application_fee_amount: directChargeApplicationFeeCents(q), metadata: { ...clearedAheadKeys(md, aheadMetadata(ahead)), ...quoteMetadata(q, ctx.fee, body.chargeIds), ...aheadMetadata(ahead), card_funding: cardFunding } },
+        { amount: q.totalCents, application_fee_amount: directChargeApplicationFeeCents(q), metadata: { ...clearedAheadKeys(md, aheadMetadata(ahead)), ...quoteMetadata(q, ctx.fee, ticked), ...aheadMetadata(ahead), card_funding: cardFunding } },
         connected,
       );
       intentAmountCents = updated.amount;

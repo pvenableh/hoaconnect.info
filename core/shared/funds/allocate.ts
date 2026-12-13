@@ -13,12 +13,16 @@
 import { cents, fromCents } from "../money/charge-corrections";
 import { requestStatusAfter } from "../billing/refund";
 
-/** `interest_first` is a type only until package 4.9a teaches `applyOrderCompare` it; `asApplyOrder` reads it as the default. */
+/**
+ * `interest_first` is Florida's order (§ 718.116(3), § 720.3085(3); docs/
+ * spec-payments-desk.md §19.4): interest, then late fees, then collection
+ * costs, then the assessments, whatever the payment says.
+ */
 export type ApplyOrder = "due_date_then_type" | "due_date_only" | "fees_last" | "interest_first";
 export const DEFAULT_APPLY_ORDER: ApplyOrder = "due_date_then_type";
 
 /** Every order a community can pick. The one list: nothing else declares it (D-66). */
-export const APPLY_ORDERS: readonly ApplyOrder[] = ["due_date_then_type", "due_date_only", "fees_last"];
+export const APPLY_ORDERS: readonly ApplyOrder[] = ["due_date_then_type", "due_date_only", "fees_last", "interest_first"];
 
 /** `hoa_organizations.allocation_order` as an order; the default when unset or unknown. */
 export function asApplyOrder(v: unknown): ApplyOrder {
@@ -43,12 +47,12 @@ export interface OrderRules {
   pinned: readonly ChargeKind[];
 }
 
-/** No order pins anything yet; package 4.9's order will. */
+/** Only Florida's order pins: an owner cannot steer a payment past interest and fees by unticking (D-61). */
 export const ORDER_RULES: Record<ApplyOrder, OrderRules> = {
   due_date_then_type: { pinned: [] },
   due_date_only: { pinned: [] },
   fees_last: { pinned: [] },
-  interest_first: { pinned: [] },
+  interest_first: { pinned: ["interest", "late_fee", "collection_cost"] },
 };
 
 export type AllocKind = "payment" | "credit" | "credit_applied" | "refund";
@@ -111,9 +115,26 @@ function tieBreak(a: Orderable, b: Orderable): number {
   return ia < ib ? -1 : ia > ib ? 1 : 0;
 }
 
+/**
+ * `interest_first`'s rank (§19.4): interest 1, late fees (and a brought-forward
+ * fees part) 2, collection costs 3, dues and assessments (and a brought-forward
+ * assessments part) 4, fines and anything else 5.
+ */
+export function interestFirstRank(o: { requestType?: string | null; part?: string | null }): number {
+  const kind = chargeKindOf(o.requestType, o.part);
+  if (kind === "interest") return 1;
+  if (kind === "late_fee") return 2;
+  if (kind === "collection_cost") return 3;
+  return o.requestType === "monthly_dues" || o.requestType === "assessment" || o.requestType === "balance_forward" ? 4 : 5;
+}
+
 /** Comparator for the order a payment is applied in. */
 export function applyOrderCompare(order: ApplyOrder): (a: Orderable, b: Orderable) => number {
   return (a, b) => {
+    if (order === "interest_first") {
+      const r = interestFirstRank(a) - interestFirstRank(b);
+      if (r !== 0) return r;
+    }
     if (order === "fees_last") {
       const fa = isFee(a) ? 1 : 0;
       const fb = isFee(b) ? 1 : 0;

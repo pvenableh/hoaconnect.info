@@ -1931,6 +1931,9 @@ export interface BillingRunCounts {
   readonly chargesAmount: unknown;
   readonly lateFees: number;
   readonly lateFeesAmount: unknown;
+  /** Interest lines posted (4.9a). */
+  readonly interest?: number;
+  readonly interestAmount?: unknown;
   /** Autopay attempts made (succeeded + failed). */
   readonly autopayAttempted: number;
   readonly autopaySucceeded: number;
@@ -1954,7 +1957,7 @@ export function buildBillingRunEntry(input: {
   readonly occurredAt: string;
 }): LedgerEntry | null {
   const c = input.counts;
-  const total = c.charges + c.lateFees + c.autopayAttempted + c.reminders;
+  const total = c.charges + c.lateFees + (c.interest ?? 0) + c.autopayAttempted + c.reminders;
   if (total <= 0 || input.dryRun) return null;
 
   const parts: string[] = [];
@@ -1963,6 +1966,9 @@ export function buildBillingRunEntry(input: {
   }
   if (c.lateFees > 0) {
     parts.push(`applied ${c.lateFees} late ${c.lateFees === 1 ? "fee" : "fees"} (${formatMoney(c.lateFeesAmount)})`);
+  }
+  if ((c.interest ?? 0) > 0) {
+    parts.push(`posted ${c.interest} interest ${c.interest === 1 ? "line" : "lines"} (${formatMoney(c.interestAmount ?? 0)})`);
   }
   if (c.autopayAttempted > 0) {
     parts.push(
@@ -2579,6 +2585,8 @@ export function buildCollectionRulesChangedEntry(input: {
   readonly values: Readonly<Record<string, unknown>>;
   readonly actor: LedgerActor;
   readonly occurredAt: string;
+  /** "Collection rules" once interest or the apply order changed (4.9a); "Late fees" otherwise. */
+  readonly heading?: string;
 }): LedgerEntry {
   return {
     schema_version: LEDGER_SCHEMA_VERSION,
@@ -2589,8 +2597,47 @@ export function buildCollectionRulesChangedEntry(input: {
     actor_name: input.actor.name,
     actor_email: input.actor.email,
     visibility: defaultVisibilityFor("collection_rules_changed"),
-    summary: `Late fees changed by ${input.actor.name}: ${input.changes.join(", ")}.`,
+    summary: `${input.heading ?? "Late fees"} changed by ${input.actor.name}: ${input.changes.join(", ")}.`,
     payload: { organization_name: input.organizationName, values: input.values },
+  };
+}
+
+/**
+ *   "Late fee of $25.00 on Monthly dues — December 2026 for Jane Smith skipped by Pat Lee."
+ *   "Interest for December 2026 on Monthly dues — December 2026 for Jane Smith skipped by Pat Lee."
+ * (docs/spec-payments-desk.md §19.8.)
+ */
+export function buildFeeSkippedEntry(input: {
+  readonly organizationId: string;
+  readonly organizationName: string | null;
+  readonly chargeId: string;
+  readonly chargeTitle: string;
+  readonly kind: "late_fee" | "interest";
+  /** `once`, or `YYYY-MM`. */
+  readonly period: string;
+  /** The amount the list showed, when known. */
+  readonly amount?: number | null;
+  readonly memberName: string | null;
+  readonly actor: LedgerActor;
+  readonly occurredAt: string;
+}): LedgerEntry {
+  const month = /^\d{4}-\d{2}$/.test(input.period)
+    ? new Date(`${input.period}-01T00:00:00Z`).toLocaleString("en-US", { month: "long", year: "numeric", timeZone: "UTC" })
+    : null;
+  const amount = input.amount != null && input.amount > 0 ? ` of ${formatMoney(input.amount, "USD")}` : "";
+  const what = input.kind === "late_fee" ? `Late fee${amount}${month ? ` for ${month}` : ""}` : `Interest${amount}${month ? ` for ${month}` : ""}`;
+  const who = input.memberName ? ` for ${input.memberName}` : "";
+  return {
+    schema_version: LEDGER_SCHEMA_VERSION,
+    organization: input.organizationId,
+    event_type: "fee_skipped",
+    occurred_at: input.occurredAt,
+    actor_user: input.actor.userId,
+    actor_name: input.actor.name,
+    actor_email: input.actor.email,
+    visibility: defaultVisibilityFor("fee_skipped"),
+    summary: `${what} on ${input.chargeTitle}${who} skipped by ${input.actor.name}.`,
+    payload: { organization_name: input.organizationName, charge_id: input.chargeId, kind: input.kind, period: input.period, amount: input.amount ?? null },
   };
 }
 

@@ -78,8 +78,49 @@ describe("PATCH /api/org/money/collection-rules", () => {
 
   it("refuses a field it does not own and a bad value", async () => {
     await expect(call({ books_start_date: "2027-01-01" })).rejects.toMatchObject({ statusCode: 400 });
-    await expect(call({ allocation_order: "fees_last" })).rejects.toMatchObject({ statusCode: 400 });
+    await expect(call({ allocation_order: "newest_first" })).rejects.toMatchObject({ statusCode: 400 });
     await expect(call({ late_fee_amount: -1 })).rejects.toMatchObject({ statusCode: 400 });
     await expect(call({ payment_grace_period_days: 1.5 })).rejects.toMatchObject({ statusCode: 400 });
+  });
+
+  describe("interest, the apply order and the presets (4.9a)", () => {
+    it("applies the Florida condominium preset: one write, history appended once, one audit line", async () => {
+      const r = await call({ preset: "fl_condo", late_fee_enabled: true });
+      expect(r).toMatchObject({ late_fee_kind: "greater_of", late_fee_percent: 5, interest_enabled: true, interest_rate: 18, allocation_order: "interest_first", collection_rules_preset: "fl_condo", late_fee_enabled: true });
+      expect(writes()).toHaveLength(1);
+      const data = writes()[0]!.data;
+      expect(data.interest_rate_history).toEqual([{ from: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/), rate: 18 }]);
+      expect(data).not.toHaveProperty("payment_grace_period_days");
+      expect(audit).toHaveLength(1);
+      expect(audit[0].summary).toMatch(/^Collection rules changed by Ada Min: interest turned on at 18% a year, late fees off → on, fee type flat amount → the greater of, late fee percent none → 5%, apply payments to oldest first → interest, then late fees, then collection costs, then assessments, preset none → Florida condominium\.$/);
+
+      // The same again changes nothing and appends nothing.
+      fake.reset();
+      audit.length = 0;
+      await call({ preset: "fl_condo", late_fee_enabled: true });
+      expect(writes()).toHaveLength(0);
+      expect(audit).toHaveLength(0);
+    });
+
+    it("appends rate 0 when interest is turned off, and the new rate when it changes", async () => {
+      Object.assign(state.db.hoa_organizations![0]!, { interest_enabled: true, interest_rate: 18, interest_rate_history: [{ from: "2026-01-01", rate: 18 }] });
+      await call({ interest_rate: 10 });
+      expect(writes()[0]!.data.interest_rate_history).toEqual([{ from: "2026-01-01", rate: 18 }, { from: expect.any(String), rate: 10 }]);
+      expect(audit[0].summary).toBe("Collection rules changed by Ada Min: interest rate 18% → 10% a year.");
+      fake.reset();
+      await call({ interest_enabled: false });
+      expect(writes()[0]!.data.interest_rate_history.at(-1)).toMatchObject({ rate: 0 });
+    });
+
+    it("refuses a rate over 18% (422) and interest with no rate (422)", async () => {
+      await expect(call({ interest_enabled: true, interest_rate: 19 })).rejects.toMatchObject({ statusCode: 422 });
+      await expect(call({ interest_enabled: true })).rejects.toMatchObject({ statusCode: 422 });
+      expect(writes()).toHaveLength(0);
+    });
+
+    it("sets the apply order alone", async () => {
+      await call({ allocation_order: "interest_first" });
+      expect(writes()[0]!.data).toEqual({ allocation_order: "interest_first" });
+    });
   });
 });

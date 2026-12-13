@@ -7,6 +7,7 @@ import { aheadMetadata, payIdempotencyKey, payingMemberFor, pickAhead, priceOrRe
 import { AHEAD_KEY } from '#core/shared/billing/pay-ahead';
 import { directChargeApplicationFeeCents, type Quote } from '#core/shared/billing/quote';
 import { chargeIdsFromMetadata } from '#core/shared/billing/charge-detail';
+import { interestToDate } from '#core/server/utils/interest-to-date';
 import { oneUnit } from '#core/shared/money/unit-money';
 import { ensureConnectedCustomer, readMemberMethods, readSavedMethod, type SavedMethod } from '#core/server/utils/connected-customer';
 // getTypedDirectus is auto-imported from server/utils/directus.ts
@@ -177,7 +178,7 @@ export default defineEventHandler(async (event) => {
 			paymentIntent = await stripe.paymentIntents.create(baseOptions, { ...connected, ...(idempotencyKey ? { idempotencyKey } : {}) });
 		} else {
 			paymentIntent = validatedData.paymentIntentId
-				? await updateDuesIntent(stripe, validatedData.paymentIntentId, baseOptions, chargeIds, connected, validatedData.sheetId)
+				? await updateDuesIntent(stripe, validatedData.paymentIntentId, baseOptions, plan.chargeIds, connected, validatedData.sheetId)
 				: await stripe.paymentIntents.create(baseOptions, { ...connected, ...(idempotencyKey ? { idempotencyKey } : {}) });
 		}
 
@@ -356,6 +357,8 @@ interface IntentPlan {
 	/** The payer's connected customer, when saving or paying with a saved method. */
 	customerId?: string;
 	saved?: SavedMethod;
+	/** The ids priced: the ticked ones and the interest posted up to the day on them (desk spec §16 item 11). */
+	chargeIds: string[];
 }
 
 const statementDescriptor = (config: ReturnType<typeof useRuntimeConfig>) =>
@@ -400,6 +403,8 @@ async function duesOptions(
 	if (!chargeIds.length && !data.aheadMonths) {
 		throw createError({ statusCode: 400, message: 'chargeIds is required' });
 	}
+	// Interest up to the day is posted before pricing, so the webhook books it like any line.
+	if (chargeIds.length) chargeIds = (await interestToDate(organizationId, memberId, chargeIds)).chargeIds;
 	let method = data.method ?? data.paymentType;
 	if (!method && !data.savedMethodId) {
 		throw createError({ statusCode: 400, message: 'method is required' });
@@ -488,7 +493,7 @@ async function duesOptions(
 		method: method!,
 		extra: JSON.stringify([save, saved?.id ?? '', data.email ?? '', data.description ?? '', data.sheetId ?? '', ahead.months ?? 0]),
 	});
-	return { options, quote: q, idempotencyKey, connected, method: method!, save, ...(customerId ? { customerId } : {}), ...(saved ? { saved } : {}) };
+	return { options, quote: q, idempotencyKey, connected, method: method!, save, chargeIds, ...(customerId ? { customerId } : {}), ...(saved ? { saved } : {}) };
 }
 
 /** The payer's customer on the connected account (connected-customer.ts). */

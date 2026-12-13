@@ -354,7 +354,16 @@ const CATALOGUE = [
     category: "money",
     // Owners are billed by these, so the change is part of their record.
     defaultVisibility: "owners",
-    note: "The late fee or grace period the community charges by was changed.",
+    note: "The late fee, interest, grace period or apply order the community charges by was changed.",
+  },
+  {
+    key: "fee_skipped",
+    label: "Fee or interest skipped",
+    icon: "alarm-clock-off",
+    category: "money",
+    // Board-only: it names one household's late money.
+    defaultVisibility: "board",
+    note: "A late fee or a month's interest the billing worker would have posted was skipped from the collections desk.",
   },
   {
     key: "books_opened",

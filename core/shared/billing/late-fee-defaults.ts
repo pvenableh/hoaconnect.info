@@ -6,8 +6,10 @@
 export interface LateFeePolicyFields {
   late_fee_enabled?: boolean | null;
   late_fee_amount?: number | string | null;
-  /** "greater_of" is 4.1's schema option; until Phase 4 builds it, it reads as the default. */
+  /** "greater_of": the larger of `late_fee_amount` (dollars) and `late_fee_percent` of the installment (§19.2). */
   late_fee_kind?: "flat" | "percent" | "greater_of" | null;
+  /** The percent part of "greater of"; read only with that kind. */
+  late_fee_percent?: number | string | null;
   late_fee_repeat?: "once" | "monthly" | null;
   late_fee_cap?: number | string | null;
   payment_grace_period_days?: number | null;
@@ -19,12 +21,18 @@ export const LATE_FEE_DEFAULTS = {
   repeat: "once",
   /** No cap. */
   cap: null,
-} as const satisfies { graceDays: number; kind: "flat" | "percent"; repeat: "once" | "monthly"; cap: number | null };
+} as const satisfies { graceDays: number; kind: LateFeeKind; repeat: "once" | "monthly"; cap: number | null };
+
+export type LateFeeKind = "flat" | "percent" | "greater_of";
+const KINDS: readonly LateFeeKind[] = ["flat", "percent", "greater_of"];
 
 export interface LateFeeSettings {
   enabled: boolean;
+  /** Flat dollars; a percent for `percent`; the flat part for `greater_of`. */
   amount: number;
-  kind: "flat" | "percent";
+  kind: LateFeeKind;
+  /** `greater_of`'s percent of the installment; null otherwise. */
+  percent: number | null;
   repeat: "once" | "monthly";
   cap: number | null;
   graceDays: number;
@@ -36,7 +44,8 @@ export function lateFeeSettingsOf(org: LateFeePolicyFields): LateFeeSettings {
   return {
     enabled: !!org.late_fee_enabled,
     amount: Number(org.late_fee_amount ?? 0),
-    kind: org.late_fee_kind === "flat" || org.late_fee_kind === "percent" ? org.late_fee_kind : LATE_FEE_DEFAULTS.kind,
+    kind: KINDS.includes(org.late_fee_kind as LateFeeKind) ? (org.late_fee_kind as LateFeeKind) : LATE_FEE_DEFAULTS.kind,
+    percent: org.late_fee_kind === "greater_of" && org.late_fee_percent != null && org.late_fee_percent !== "" ? Number(org.late_fee_percent) : null,
     repeat: org.late_fee_repeat ?? LATE_FEE_DEFAULTS.repeat,
     cap: cap != null && cap > 0 ? cap : null,
     graceDays: org.payment_grace_period_days ?? LATE_FEE_DEFAULTS.graceDays,
@@ -46,7 +55,7 @@ export function lateFeeSettingsOf(org: LateFeePolicyFields): LateFeeSettings {
 /** The shape the engine's `lateFeesToApply` takes. */
 export function lateFeePolicyOf(org: LateFeePolicyFields) {
   const s = lateFeeSettingsOf(org);
-  return { enabled: s.enabled, amount: s.amount, kind: s.kind, repeat: s.repeat, cap: s.cap, grace_days: s.graceDays };
+  return { enabled: s.enabled, amount: s.amount, kind: s.kind, percent: s.percent, repeat: s.repeat, cap: s.cap, grace_days: s.graceDays };
 }
 
 function money(n: number): string {
@@ -57,12 +66,22 @@ function pct(n: number): string {
   return `${Number.isInteger(n) ? n : Number(n.toFixed(2))}%`;
 }
 
-/** "A $25 fee is added 15 days after the due date, once." */
-export function lateFeeSentence(s: Pick<LateFeeSettings, "amount" | "kind" | "repeat" | "cap" | "graceDays">): string {
+/**
+ * "A $25 fee is added 15 days after the due date, once." With `greater_of`:
+ * "The greater of $25 or 5% of the installment is added 15 days after the due
+ * date, once."
+ */
+export function lateFeeSentence(s: Pick<LateFeeSettings, "amount" | "kind" | "repeat" | "cap" | "graceDays"> & { percent?: number | null }): string {
   const amount = Number(s.amount);
-  if (!(amount > 0)) return "Enter an amount to see how the fee works.";
+  const percent = Number(s.percent ?? 0);
+  const greater = s.kind === "greater_of";
+  if (!(amount > 0) && !(greater && percent > 0)) return "Enter an amount to see how the fee works.";
   const days = Math.max(0, Math.floor(s.graceDays));
-  const fee = s.kind === "percent" ? `A ${pct(amount)} fee, of what is still owed,` : `A ${money(amount)} fee`;
+  const fee = greater
+    ? `The greater of ${money(amount)} or ${pct(percent)} of the installment`
+    : s.kind === "percent"
+      ? `A ${pct(amount)} fee, of what is still owed,`
+      : `A ${money(amount)} fee`;
   const when = days === 0 ? "on the day after the due date" : `${days} ${days === 1 ? "day" : "days"} after the due date`;
   const how = s.repeat === "monthly" ? "and again each month it is still unpaid" : "once";
   const cap = s.cap != null && s.cap > 0 ? `, up to ${money(s.cap)} in fees per charge` : "";

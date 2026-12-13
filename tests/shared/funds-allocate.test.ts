@@ -407,3 +407,48 @@ describe("the one list of orders", () => {
     expect(found.filter((f) => !/scripts\/add-/.test(f))).toEqual(["core/shared/funds/allocate.ts"]);
   });
 });
+
+describe("interest_first (Florida's order, desk spec §19.4)", () => {
+  it("lands a $100 payment on $6.58 interest, a $25.00 late fee and $400.00 dues, in that order", () => {
+    const charges = [
+      ch("dues", 40000, "2026-12-01"),
+      ch("fee", 2500, "2026-12-17", { requestType: "late_fee" }),
+      ch("int", 658, "2027-01-01", { requestType: "interest" }),
+    ];
+    const { lines, creditCents } = allocatePayment({ amountCents: 10000, charges, order: "interest_first", operatingFundId: OP });
+    expect(lines.map((l) => [l.chargeId, l.amountCents])).toEqual([
+      ["int", 658],
+      ["fee", 2500],
+      ["dues", 6842],
+    ]);
+    expect(creditCents).toBe(0);
+  });
+
+  it("puts collection costs after late fees, dues and assessments after those, fines last, then oldest first", () => {
+    const charges = [
+      ch("fine", 5000, "2026-01-01", { requestType: "fine" }),
+      ch("assess", 1000, "2026-03-01", { requestType: "assessment" }),
+      ch("dues", 1000, "2026-02-01"),
+      ch("cost", 1000, "2026-12-01", { requestType: "collection_cost" }),
+      ch("bf-fees", 1000, "2026-12-01", { requestType: "balance_forward", part: "fees" }),
+    ];
+    const { lines } = allocatePayment({ amountCents: 9000, charges, order: "interest_first", operatingFundId: OP });
+    expect(lines.map((l) => l.chargeId)).toEqual(["bf-fees", "cost", "dues", "assess", "fine"]);
+  });
+
+  it("is an order a community can pick, and it pins interest, late fees and collection costs", async () => {
+    const { ORDER_RULES } = await import("#core/shared/funds/allocate");
+    expect(APPLY_ORDERS).toContain("interest_first");
+    expect(asApplyOrder("interest_first")).toBe("interest_first");
+    expect(ORDER_RULES.interest_first.pinned).toEqual(["interest", "late_fee", "collection_cost"]);
+  });
+
+  it("leaves the three old orders as they were", () => {
+    const charges = [ch("int", 658, "2027-01-01", { requestType: "interest" }), ch("fee", 2500, "2026-12-17", { requestType: "late_fee" }), ch("dues", 40000, "2026-12-01")];
+    const order = (o: "due_date_then_type" | "due_date_only" | "fees_last") =>
+      allocatePayment({ amountCents: 50000, charges, order: o, operatingFundId: OP }).lines.filter((l) => l.chargeId).map((l) => l.chargeId);
+    expect(order("due_date_then_type")).toEqual(["dues", "fee", "int"]);
+    expect(order("due_date_only")).toEqual(["dues", "fee", "int"]);
+    expect(order("fees_last")).toEqual(["dues", "int", "fee"]);
+  });
+});

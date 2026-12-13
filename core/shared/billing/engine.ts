@@ -125,21 +125,27 @@ export interface ChargeLike {
   id: string;
   member: string;
   unit?: string | null;
-  request_type: "monthly_dues" | "assessment" | "late_fee" | "other" | "balance_forward";
+  request_type: "monthly_dues" | "assessment" | "late_fee" | "other" | "fine" | "interest" | "collection_cost" | "balance_forward";
   status?: "draft" | "active" | "paid" | "partially_paid" | "overdue" | "canceled" | null;
   amount?: number | null;
   amount_remaining?: number | null;
   due_date?: string | null;
-  source?: "schedule" | "manual" | "late_fee" | "plan" | null;
+  source?: "schedule" | "manual" | "late_fee" | "plan" | "quickbooks" | "bulk" | "violation" | "interest" | "opening" | null;
   source_id?: string | null;
   period_start?: string | null;
+  period_end?: string | null;
+  title?: string | null;
+  /** `fee_skips` (§19.8): a late fee or an interest month the board skipped; `part` on a balance brought forward. */
+  metadata?: unknown;
 }
 
 export interface LateFeePolicy {
   enabled: boolean;
-  /** Flat dollars, or a percentage of the remaining balance. */
+  /** Flat dollars, or a percentage of the remaining balance; the flat part of `greater_of`. */
   amount: number;
-  kind?: "flat" | "percent" | null;
+  kind?: "flat" | "percent" | "greater_of" | null;
+  /** `greater_of`: the percent of the installment (the charge's `amount`, never what is left; §19.2). */
+  percent?: number | null;
   repeat?: "once" | "monthly" | null;
   /** Max total late fees per charge; null = uncapped. */
   cap?: number | null;
@@ -540,6 +546,44 @@ function isOpen(c: ChargeLike): boolean {
   return OPEN_STATUSES.has(c.status ?? "") && Number(c.amount_remaining ?? 0) > 0;
 }
 
+/** A skip the board made on the "will post" list (§19.8), stored on the parent charge. */
+export interface FeeSkip {
+  kind: "late_fee" | "interest";
+  /** A late fee's period (`once` or `YYYY-MM`); an interest month (`YYYY-MM`). */
+  period: string;
+  by?: string | null;
+  at?: string | null;
+}
+
+/** The skips stamped on a charge's `metadata.fee_skips`. */
+export function feeSkipsOf(c: { metadata?: unknown }): FeeSkip[] {
+  let m = c.metadata;
+  if (typeof m === "string") {
+    try {
+      m = JSON.parse(m);
+    } catch {
+      return [];
+    }
+  }
+  const list = m && typeof m === "object" ? (m as { fee_skips?: unknown }).fee_skips : null;
+  return Array.isArray(list) ? list.filter((x): x is FeeSkip => !!x && typeof x === "object" && typeof (x as FeeSkip).period === "string") : [];
+}
+
+/** No late fee on these parents (§19.2, D-76): fees and interest are not installments, nor is a balance brought forward. */
+const NO_LATE_FEE = new Set(["late_fee", "interest", "collection_cost", "balance_forward"]);
+
+/** The fee on one late installment, before the cap: flat, percent of what is left, or the greater of flat and percent of the installment. */
+export function lateFeeCents(policy: Pick<LateFeePolicy, "amount" | "kind" | "percent">, charge: Pick<ChargeLike, "amount" | "amount_remaining">): number {
+  const kind = policy.kind ?? LATE_FEE_DEFAULTS.kind;
+  if (kind === "percent") return Math.round((cents(Number(charge.amount_remaining ?? 0)) * policy.amount) / 100);
+  if (kind === "greater_of") {
+    const flat = cents(Number(policy.amount) || 0);
+    const pct = Math.round((cents(Number(charge.amount ?? 0)) * (Number(policy.percent) || 0)) / 100);
+    return Math.max(flat, pct);
+  }
+  return cents(policy.amount);
+}
+
 /**
  * `charges` must include every non-canceled charge for the org, paid late fees
  * included: a fee already applied for a period is how duplicates are avoided.
@@ -551,7 +595,7 @@ export function lateFeesToApply(
   /** Charges with a bank payment on its way (pending-payments.ts): never late while it clears. */
   onTheirWay: Iterable<string> = [],
 ): LateFeeDraft[] {
-  if (!policy.enabled || !(Number(policy.amount) > 0)) return [];
+  if (!policy.enabled || !(Number(policy.amount) > 0 || (policy.kind === "greater_of" && Number(policy.percent) > 0))) return [];
   const clearing = new Set(onTheirWay);
   const today = asOf.slice(0, 10);
   const grace = Math.max(0, Math.floor(policy.grace_days ?? LATE_FEE_DEFAULTS.graceDays));
@@ -574,15 +618,16 @@ export function lateFeesToApply(
   const out: LateFeeDraft[] = [];
   for (const c of charges) {
     // A balance brought forward never earns a late fee (D-76): it is not an
-    // installment, and its old fees are already its own fees part.
-    if (c.request_type === "late_fee" || c.request_type === "balance_forward" || !isOpen(c) || !c.due_date || clearing.has(c.id)) continue;
+    // installment, and its old fees are already its own fees part. Nor do
+    // interest and collection costs (§19.2).
+    if (NO_LATE_FEE.has(c.request_type) || !isOpen(c) || !c.due_date || clearing.has(c.id)) continue;
     const late = addDays(c.due_date.slice(0, 10), grace) < today;
     if (!late) continue;
     if (feePeriods.get(c.id)?.has(period)) continue;
+    // Skipped on the "will post" list (§19.8): nothing for that period.
+    if (feeSkipsOf(c).some((k) => k.kind === "late_fee" && k.period === period)) continue;
 
-    const remaining = cents(Number(c.amount_remaining ?? 0));
-    let feeCents =
-      (policy.kind ?? LATE_FEE_DEFAULTS.kind) === "percent" ? Math.round((remaining * policy.amount) / 100) : cents(policy.amount);
+    let feeCents = lateFeeCents(policy, c);
     if (capCents !== null) feeCents = Math.min(feeCents, capCents - (feeTotals.get(c.id) ?? 0));
     if (feeCents <= 0) continue;
 

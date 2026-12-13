@@ -24,6 +24,8 @@ import { checkBooks } from "#core/shared/money/books-check";
 
 const { constructEvent } = vi.hoisted(() => ({ constructEvent: vi.fn() }));
 
+// Interest up to the day (4.9a) has its own tests; here interest is off.
+vi.mock("#core/server/utils/interest-to-date", () => ({ interestToDate: async (_o: string, _m: string, chargeIds: string[]) => ({ chargeIds, posted: [] }) }));
 vi.mock("stripe", () => {
   class StripeError extends Error {}
   function MockStripe(this: any) {
