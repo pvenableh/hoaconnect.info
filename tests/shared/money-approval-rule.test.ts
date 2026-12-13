@@ -296,3 +296,32 @@ describe("canDecide and progress", () => {
     expect(progressLabel({ approvals: 3, needed: 2 })).toBe("2 of 2 approvals");
   });
 });
+
+describe("a credit's stand-ins (plan-payments-easy Decided 13)", () => {
+  const ONE = [seat("treas", "treasurer")];
+  const asked = { seats: ONE, excluded: ["treas"], standIns: ["admin", "treas"] };
+
+  it("lets an HOA Admin decide when the only seat asked; never the asker", () => {
+    const v = evaluateApproval({ ...asked, decisions: [] });
+    expect(v).toMatchObject({ state: "pending", needed: 1, adminStandIn: true, voters: ["admin"], waitingOn: ["admin"] });
+    expect(evaluateApproval({ ...asked, decisions: [approve("admin", "hoa_admin")] }).state).toBe("approved");
+    expect(evaluateApproval({ ...asked, decisions: [reject("admin", "hoa_admin")] }).state).toBe("rejected");
+  });
+
+  it("stays cannot_approve with no admin to ask, or none given", () => {
+    expect(evaluateApproval({ ...asked, standIns: ["treas"], decisions: [] }).state).toBe("cannot_approve");
+    expect(evaluateApproval({ seats: ONE, excluded: ["treas"], decisions: [] })).toMatchObject({ state: "cannot_approve", adminStandIn: false });
+  });
+
+  it("never applies with two seats, or when the one seat may vote", () => {
+    const two = [...ONE, seat("pres", "president")];
+    expect(evaluateApproval({ ...asked, seats: two, decisions: [] })).toMatchObject({ adminStandIn: false, voters: ["pres"] });
+    expect(evaluateApproval({ seats: ONE, excluded: ["admin"], standIns: ["admin"], decisions: [] })).toMatchObject({ adminStandIn: false, voters: ["treas"] });
+  });
+
+  it("an admin's decision counts for nothing under the board's own rule", () => {
+    const two = [...ONE, seat("pres", "president")];
+    const v = evaluateApproval({ seats: two, excluded: ["treas"], decisions: [approve("admin", "hoa_admin")] });
+    expect(v).toMatchObject({ state: "pending", approvals: 0 });
+  });
+});

@@ -87,6 +87,7 @@ const ROUTES = {
   approvals: "#core/server/api/org/money/approvals/index.get",
   approval: "#core/server/api/org/money/approvals/[id].get",
   decide: "#core/server/api/org/money/approvals/[id]/decide.post",
+  credit: "#core/server/api/org/money/credits/index.post",
 };
 
 const as = (who: Who) => (state.who = who);
@@ -536,5 +537,65 @@ describe("when the board changes (resettleCommunity)", () => {
     expect(approvalOf(id)).toMatchObject({ state: "pending", mode: "majority", needed: 1 });
     as(WHO.ann);
     expect(await decide(id, "approve")).toMatchObject({ state: "approved" });
+  });
+});
+
+describe("a credit on a one-seat board (plan-payments-easy Decided 13)", () => {
+  // Ann (Treasurer) holds the only current seat; Ada is an HOA Admin with none.
+  const oneSeat = () => {
+    state.db.hoa_board_members = state.db.hoa_board_members!.filter((t) => ![M.pat, M.sam, M.dee].includes(t.hoa_member));
+  };
+  beforeEach(() => {
+    state.db.finance_funds = [{ id: uuid(951), organization: ORG, name: "Operating", kind: "operating", status: "active", owner_visible: true }];
+  });
+  const credit = () =>
+    h.credit!(ev({ body: { orgId: ORG, memberId: ID.memberBob, amount: 25, reason: "Gate fob refunded", applyNow: false, clientKey: "client-key-1" } }));
+
+  it("waits on the HOA Admin, who approves it; the asker cannot", async () => {
+    oneSeat();
+    as(WHO.ann);
+    const res = await credit();
+    const id = res.approval.id;
+    expect(approvalOf(id)).toMatchObject({ kind: "credit", state: "pending", needed: 1, excluded: [WHO.ann.userId] });
+    expect(cap.notices.find((n) => n.essential)!.recipientUserIds).toEqual([WHO.admin.userId]);
+    await expect(decide(id, "approve")).rejects.toMatchObject({ statusCode: 403 });
+
+    as(WHO.admin);
+    const { approval } = await h.approval!(ev({ params: { id }, query: { orgId: ORG } }));
+    expect(approval).toMatchObject({ canDecide: true, adminStandIn: true, waiting_on: [{ userId: WHO.admin.userId, office: "HOA Admin" }] });
+    await expect(decide(id, "approve")).resolves.toMatchObject({ state: "approved" });
+    expect(approvalOf(id)).toMatchObject({ state: "approved" });
+    expect(approvalOf(id)!.executed_at).toBeTruthy();
+    expect(state.db.money_approval_decisions).toMatchObject([{ decided_by: WHO.admin.userId, office: "hoa_admin" }]);
+  });
+
+  it("two seats: the asker still cannot approve her own, nor can an admin; the other seat does", async () => {
+    state.db.hoa_board_members = state.db.hoa_board_members!.filter((t) => ![M.sam, M.dee].includes(t.hoa_member));
+    as(WHO.ann);
+    const id = (await credit()).approval.id;
+    await expect(decide(id, "approve")).rejects.toMatchObject({ statusCode: 403 });
+    as(WHO.admin);
+    await expect(decide(id, "approve")).rejects.toMatchObject({ statusCode: 403 });
+    as(WHO.pat);
+    await expect(decide(id, "approve")).resolves.toMatchObject({ state: "approved" });
+  });
+
+  it("is the credit's only: no admin stands in on spending", async () => {
+    oneSeat();
+    state.db.payment_expenses!.find((e) => e.id === X.draft)!.entered_by = WHO.ann.userId;
+    as(WHO.ann);
+    await submit();
+    expect(approvalOf(currentApproval())).toMatchObject({ state: "cannot_approve" });
+    as(WHO.admin);
+    await expect(decide(currentApproval(), "approve")).rejects.toMatchObject({ statusCode: 403 });
+  });
+
+  it("an admin's own ask goes to the one seat, as before", async () => {
+    oneSeat();
+    as(WHO.admin);
+    const id = (await credit()).approval.id;
+    await expect(decide(id, "approve")).rejects.toMatchObject({ statusCode: 403 });
+    as(WHO.ann);
+    await expect(decide(id, "approve")).resolves.toMatchObject({ state: "approved" });
   });
 });

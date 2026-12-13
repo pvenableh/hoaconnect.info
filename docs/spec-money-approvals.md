@@ -48,7 +48,7 @@ The rule is a pure function in `core/shared/money/approval-rule.ts`. It decides 
 - **Rejected** as soon as approval can no longer be reached: the rejections leave fewer eligible people than approvals still needed. With two eligible committee members, one rejection is enough.
 - **Cannot be approved.** A board too small for either rule, such as a single seat, shows this state. An expense in it can still be recorded paid, flagged as paid without approval.
 - **Recomputed at each decision** from the seats as they stand then. A decision keeps the office its maker held when they made it, so it stays valid if they later leave the board.
-- **The HOA Admin role approves nothing** (decided). Approval comes from board seats only, which closes Session 2 operator TODO 4. An admin who also holds a seat approves as that seat.
+- **The HOA Admin role approves nothing** (decided), with one exception (plan-payments-easy Decided 13): when the only board seat asked for a **credit**, an HOA Admin may approve it. With two or more seats the asker still cannot approve their own, and no admin stands in. Otherwise approval comes from board seats only, which closes Session 2 operator TODO 4. An admin who also holds a seat approves as that seat.
 
 ## Who does what
 

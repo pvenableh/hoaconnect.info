@@ -4,7 +4,7 @@
  *
  * The rule decides who may, from the board seats as they stand now: never
  * the person who asked, never anyone who reshaped the round, never an admin
- * as an admin. Anything the client says about `canDecide` is ignored; a
+ * as an admin, except on a credit the only board seat asked for (Decided 13). Anything the client says about `canDecide` is ignored; a
  * caller the rule does not wait on gets 403. The decision keeps the office
  * its maker holds now, goes to the Ledger (board), and the approval is
  * settled: approved or rejected moves its expense, or for a waiver cancels
@@ -16,6 +16,7 @@
  */
 import { createItem } from "@directus/sdk";
 import { z } from "zod";
+import { HOA_ADMIN_OFFICE, OFFICE_LABELS } from "#core/shared/money/approval-rule";
 import { buildMoneyDecisionEntry, expensePhrase, movePhrase, transferPhrase, waiverPhrase } from "#core/shared/ledger/entries";
 import { ledgerActorFor } from "#core/server/utils/member-names";
 import { refuseMirroredCharge, requireNoAccountingLead } from "#core/server/utils/quickbooks";
@@ -99,7 +100,8 @@ export default defineEventHandler(async (event) => {
 
   const seats = await loadCurrentSeats(orgId);
   const before = (await loadDecisions([approval.id])).get(approval.id) ?? [];
-  const view = viewOf(approval, seats, before);
+  const standIns = await loadStandIns(orgId, [approval], seats);
+  const view = viewOf(approval, seats, before, standIns);
   if (!callerCanDecide(approval, view, userId)) {
     throw createError({
       statusCode: 403,
@@ -113,7 +115,7 @@ export default defineEventHandler(async (event) => {
     });
   }
 
-  const { office, label } = officeLabelOf(seats, userId);
+  const { office, label } = view.adminStandIn ? { office: HOA_ADMIN_OFFICE, label: OFFICE_LABELS[HOA_ADMIN_OFFICE]! } : officeLabelOf(seats, userId);
   const now = new Date().toISOString();
   const made = await getTypedDirectus()
     .request(
@@ -156,7 +158,7 @@ export default defineEventHandler(async (event) => {
     ).catch((e) => console.error("[approvals/decide] ledger write failed:", e));
   }
 
-  const after = viewOf(approval, seats, decisions);
+  const after = viewOf(approval, seats, decisions, standIns);
   const origin = await safeRequestOrigin(event).catch(() => null);
   const result = await settleApproval({ orgId, approval, view: after, decisions, seats, actor, now, origin });
 

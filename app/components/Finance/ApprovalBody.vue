@@ -17,6 +17,7 @@ export interface ApprovalBodyItem {
   remaining: number;
   progress: string;
   smallBoard: boolean;
+  adminStandIn?: boolean;
   excluded: Person[];
   waiting_on: Person[];
   decisions: { id: string; decision: "approve" | "reject"; note: string | null; date_created: string | null; office: string | null; name: string }[];
@@ -29,6 +30,7 @@ const fdate = (d?: string | null) => (d ? new Date(d).toLocaleDateString("en-US"
 /** What the rule needs, in words. */
 const ruleLine = computed(() => {
   const a = props.approval;
+  if (a.adminStandIn) return "The only board member asked for this, so it needs one approval from an HOA Admin.";
   return a.mode === "committee"
     ? "Needs two of the President, Treasurer and Secretary."
     : a.smallBoard

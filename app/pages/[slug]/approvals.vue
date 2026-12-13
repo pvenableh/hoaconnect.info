@@ -44,6 +44,7 @@ interface ApprovalItem {
   remaining: number;
   progress: string;
   smallBoard: boolean;
+  adminStandIn?: boolean;
   reason: string | null;
   date_created: string | null;
   decided_at: string | null;

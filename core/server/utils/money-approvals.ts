@@ -210,6 +210,41 @@ export function seatsOfMembers(members: readonly any[], orgId: string, today = t
     );
 }
 
+/** The HOA Admins among a community's memberships (active or pending, as checkAdminAccess counts them). */
+export function hoaAdminIdsOf(members: readonly any[]): string[] {
+  const adminRoles = serverRoleIds().adminRoleIds;
+  return members
+    .filter((m) => ["active", "pending"].includes(m?.status) && adminRoles.includes(idOf(m.role) ?? undefined))
+    .map((m) => idOf(m.user))
+    .filter((u): u is string => !!u);
+}
+
+/**
+ * Who may stand in on a credit (approval-rule.ts `standIns`, plan-payments-easy
+ * Decided 13): the community's HOA Admins. Read only when some credit here
+ * needs them, which is a board of one seat whose seat asked; else none.
+ */
+export async function loadStandIns(
+  orgId: string,
+  approvals: readonly Pick<ApprovalRow, "kind" | "excluded">[],
+  seats: readonly Seat[]
+): Promise<string[]> {
+  const holders = new Set(seats.map((s) => s.userId));
+  const only = holders.size === 1 ? [...holders][0]! : null;
+  if (!only || !approvals.some((a) => a.kind === "credit" && a.excluded.includes(only))) return [];
+  const rows = ((await getTypedDirectus().request(
+    readItems("hoa_members", {
+      filter: { organization: { _eq: orgId }, status: { _in: ["active", "pending"] } } as any,
+      fields: ["user", "role", "status", "organization"] as any,
+      limit: -1,
+    })
+  )) ?? []) as any[];
+  return hoaAdminIdsOf(rows.filter((r) => idOf(r.organization) === orgId));
+}
+
+/** The rule's stand-ins for one approval: a credit's admins, nobody's otherwise. */
+const standInsFor = (kind: ApprovalKind | string, standIns: readonly string[]) => (kind === "credit" ? standIns : undefined);
+
 export async function loadApprovals(orgId: string, filter: Record<string, unknown> = {}): Promise<ApprovalRow[]> {
   return (await readApprovalRows(orgId, filter)).map(normaliseApproval).filter((a) => a.organization === orgId);
 }
@@ -279,8 +314,13 @@ export type ApprovalView = Omit<RuleView, "state"> & { state: StoredState };
  * it yet) still reads as stored, waiting on nobody. Reads never write; a
  * board change settles it (resettleCommunity).
  */
-export function readViewOf(approval: ApprovalRow, seats: readonly Seat[], decisions: readonly DecisionRow[]): ApprovalView {
-  const view = viewOf(approval, seats, decisions);
+export function readViewOf(
+  approval: ApprovalRow,
+  seats: readonly Seat[],
+  decisions: readonly DecisionRow[],
+  standIns: readonly string[] = []
+): ApprovalView {
+  const view = viewOf(approval, seats, decisions, standIns);
   if (isOpen(approval.state) && (view.state === "approved" || view.state === "rejected")) {
     return { ...view, state: approval.state, waitingOn: [] };
   }
@@ -291,8 +331,13 @@ export function readViewOf(approval: ApprovalRow, seats: readonly Seat[], decisi
  * The rule's view of an approval. Open: computed from the seats as they stand.
  * Closed: as it was settled, with its approvals counted from its decisions.
  */
-export function viewOf(approval: ApprovalRow, seats: readonly Seat[], decisions: readonly DecisionRow[]): ApprovalView {
-  const live = evaluateApproval({ seats, excluded: approval.excluded, decisions: asRuleDecisions(decisions) });
+export function viewOf(
+  approval: ApprovalRow,
+  seats: readonly Seat[],
+  decisions: readonly DecisionRow[],
+  standIns: readonly string[] = []
+): ApprovalView {
+  const live = evaluateApproval({ seats, excluded: approval.excluded, decisions: asRuleDecisions(decisions), standIns: standInsFor(approval.kind, standIns) });
   if (isOpen(approval.state)) return live;
   const approvals = decisions.filter((d) => d.decision === "approve").length;
   const rejections = decisions.filter((d) => d.decision === "reject").length;
@@ -500,7 +545,8 @@ export async function openApproval(input: {
   seats: readonly Seat[];
 }): Promise<{ approval: ApprovalRow; view: RuleView }> {
   const excluded = [...new Set([input.requestedBy, ...input.excluded].filter(Boolean))];
-  const view = evaluateApproval({ seats: input.seats, excluded, decisions: [] });
+  const standIns = await loadStandIns(input.orgId, [{ kind: input.kind, excluded }], input.seats);
+  const view = evaluateApproval({ seats: input.seats, excluded, decisions: [], standIns: standInsFor(input.kind, standIns) });
   const state: StoredState = view.state === "cannot_approve" ? "cannot_approve" : "pending";
   const row = await getTypedDirectus().request(
     createItem("money_approvals" as any, {
@@ -1209,12 +1255,13 @@ export async function resettleCommunity(
   if (!open.length) return { checked: 0, settled: 0, reopened: 0 };
   const seats = await loadCurrentSeats(orgId);
   const decisions = await loadDecisions(open.map((a) => a.id));
+  const standIns = await loadStandIns(orgId, open, seats);
   const now = new Date().toISOString();
   let settled = 0;
   let reopened = 0;
   for (const approval of open) {
     const own = decisions.get(approval.id) ?? [];
-    const view = viewOf(approval, seats, own);
+    const view = viewOf(approval, seats, own, standIns);
     const result = await settleApproval({ orgId, approval, view, decisions: own, seats, actor, now, origin });
     if (result.state === "approved" || result.state === "rejected") settled++;
     if (approval.state === "cannot_approve" && result.state === "pending") {

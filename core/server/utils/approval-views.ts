@@ -9,7 +9,7 @@
  * it is stored until the board change settles it (resettleCommunity).
  */
 import type { Seat } from "#core/shared/money/approval-rule";
-import { OFFICE_LABELS, progressLabel } from "#core/shared/money/approval-rule";
+import { HOA_ADMIN_OFFICE, OFFICE_LABELS, progressLabel } from "#core/shared/money/approval-rule";
 import { readItems } from "@directus/sdk";
 import { openLateFeesTotal, type LateFeeFacts } from "#core/shared/money/charge-corrections";
 import { namesByUser } from "#core/shared/members/display-name";
@@ -315,10 +315,12 @@ export async function describeApprovals(
 ) {
   const g = list ? await gatherFromList(approvals, list) : await gatherByIds(orgId, approvals, seatsArg);
   const { seats, decisions, expenseById, chargeById, transferById, openingById, askedById, feesByCharge, householdName, names } = g;
+  // A one-seat board's credit waits on the HOA Admins (Decided 13); the list read has them already.
+  const standIns = list ? hoaAdminIdsOf(list.members) : await loadStandIns(orgId, approvals, seats);
 
   return approvals.map((a) => {
     const own = decisions.get(a.id) ?? [];
-    const view = readViewOf(a, seats, own);
+    const view = readViewOf(a, seats, own, standIns);
     const e = a.expense ? expenseById.get(a.expense) : null;
     const c = a.charge ? chargeById.get(a.charge) : null;
     const t = a.transfer ? transferById.get(a.transfer) : null;
@@ -336,12 +338,16 @@ export async function describeApprovals(
       remaining: view.remaining,
       progress: progressLabel(view),
       smallBoard: view.smallBoard,
+      adminStandIn: view.adminStandIn,
       reason: a.reason,
       date_created: a.date_created,
       decided_at: a.decided_at,
       requested_by: a.requested_by ? { userId: a.requested_by, name: names.get(a.requested_by) ?? "Someone" } : null,
       excluded: a.excluded.map((u) => ({ userId: u, name: names.get(u) ?? "Someone" })),
-      waiting_on: view.waitingOn.map((u) => person(u, names, seats)),
+      waiting_on: view.waitingOn.map((u) => ({
+        ...person(u, names, seats),
+        ...(view.adminStandIn ? { office: OFFICE_LABELS[HOA_ADMIN_OFFICE]! } : {}),
+      })),
       decisions: own.map((d) => ({
         id: d.id,
         decision: d.decision,

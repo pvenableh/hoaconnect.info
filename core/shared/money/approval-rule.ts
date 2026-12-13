@@ -26,8 +26,11 @@
  *     whoever asked is always excluded: a seat never approves its own entry.
  *     A board where nobody may vote cannot approve.
  *
- * The HOA Admin role is not an input. An admin who holds no seat approves
- * nothing; one who holds a seat approves as that seat.
+ * The HOA Admin role is an input in one case only (plan-payments-easy
+ * Decided 13): a credit on a board of one seat, asked for by that seat.
+ * The caller passes the admins as `standIns`, and one of them may decide.
+ * Otherwise an admin who holds no seat approves nothing; one who holds a
+ * seat approves as that seat.
  *
  * Pure: no Directus, no clock.
  */
@@ -44,7 +47,11 @@ export const OFFICE_LABELS: Readonly<Record<string, string>> = {
   treasurer: "Treasurer",
   secretary: "Secretary",
   director: "Director",
+  hoa_admin: "HOA Admin",
 };
+
+/** The office a stand-in's decision keeps (they hold no seat). */
+export const HOA_ADMIN_OFFICE = "hoa_admin";
 
 export type ApprovalMode = "committee" | "majority";
 /** What the rule can say of an open approval. `superseded` is stored only, never computed. */
@@ -68,6 +75,11 @@ export interface RuleInput {
   readonly seats: readonly Seat[];
   readonly excluded: readonly string[];
   readonly decisions: readonly Decision[];
+  /**
+   * HOA Admins who may decide when the board has one seat and it is excluded.
+   * Given for a credit only; absent, no admin ever stands in.
+   */
+  readonly standIns?: readonly string[];
 }
 
 export interface RuleView {
@@ -85,6 +97,8 @@ export interface RuleView {
   readonly seatCount: number;
   /** A board of one or two seats whose need dropped to the seats who may vote. */
   readonly smallBoard: boolean;
+  /** An HOA Admin decides: the only board seat asked for this credit. */
+  readonly adminStandIn: boolean;
   /** People who may vote under the current mode: current seats that qualify, not excluded. */
   readonly voters: readonly string[];
   /** Voters who have not decided yet: the people this approval is waiting on. */
@@ -128,18 +142,21 @@ export function evaluateApproval(input: RuleInput): RuleView {
 
   const committee = [...board.keys()].filter((u) => holdsCommittee(input.seats, u) && !excluded.has(u));
   const mode: ApprovalMode = committee.length >= 2 ? "committee" : "majority";
-  const voters = mode === "committee" ? committee : [...board.keys()].filter((u) => !excluded.has(u));
+  const adminStandIn = !!input.standIns && seatCount === 1 && [...board.keys()].every((u) => excluded.has(u));
+  const voters = adminStandIn
+    ? [...new Set(input.standIns)].filter((u) => !!u && !excluded.has(u))
+    : mode === "committee" ? committee : [...board.keys()].filter((u) => !excluded.has(u));
   const majority = Math.floor(seatCount / 2) + 1;
   const smallBoard = mode === "majority" && seatCount <= 2 && voters.length >= 1 && voters.length < majority;
-  const needed = mode === "committee" ? 2 : smallBoard ? voters.length : majority;
+  const needed = adminStandIn ? 1 : mode === "committee" ? 2 : smallBoard ? voters.length : majority;
 
   // One decision per person (the table is unique on it; the first is kept if
   // a caller ever hands two). An excluded person's decision never counts.
   const byPerson = new Map<string, Decision>();
   for (const d of input.decisions) if (d.userId && !byPerson.has(d.userId)) byPerson.set(d.userId, d);
-  const counting = [...byPerson.values()].filter(
-    (d) => !excluded.has(d.userId) && (mode === "committee" ? isCommitteeOffice(d.office) : !!d.office)
-  );
+  const counts = (office: string | null | undefined) =>
+    adminStandIn ? office === HOA_ADMIN_OFFICE : mode === "committee" ? isCommitteeOffice(office) : !!office && office !== HOA_ADMIN_OFFICE;
+  const counting = [...byPerson.values()].filter((d) => !excluded.has(d.userId) && counts(d.office));
   const approvals = counting.filter((d) => d.decision === "approve").length;
   const rejections = counting.filter((d) => d.decision === "reject").length;
   const remaining = Math.max(0, needed - approvals);
@@ -158,6 +175,7 @@ export function evaluateApproval(input: RuleInput): RuleView {
     remaining,
     seatCount,
     smallBoard,
+    adminStandIn,
     voters,
     waitingOn: state === "pending" ? waitingOn : [],
     excludedSeats: [...board.keys()].filter((u) => excluded.has(u)),
