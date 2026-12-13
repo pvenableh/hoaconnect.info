@@ -186,3 +186,33 @@ describe("interest up to the day (before a quote or an intent)", () => {
     expect(fake.calls).toHaveLength(1);
   });
 });
+
+describe("charges autopay holds", () => {
+  const method = { id: uuid(510), organization: ORG, member: ID.memberBob, is_autopay: true, status: "active", autopay_scope: "dues", autopay_ceiling: null, autopay_authorized_at: "2026-10-01T00:00:00Z" };
+  const noticed = (runOn: string, kind = "ten_day") => {
+    state.db.payment_requests![0]!.metadata = { autopay_notices: [{ member: ID.memberBob, kind, runOn, amountCents: 41200, charges: [DUES], sentOn: "2026-12-10" }] };
+  };
+
+  it("leaves out a charge a stored notice holds for a run to come", async () => {
+    state.db.payment_methods = [method];
+    noticed("2026-12-20");
+    expect((await get()).rows).toEqual([]);
+  });
+
+  it("marks what autopay may take or hold, where only Stripe knows", async () => {
+    state.db.payment_methods = [method];
+    expect((await get()).rows.map((x: any) => [x.kind, x.mayBeHeld])).toEqual([["interest", true], ["late_fee", true]]);
+  });
+
+  it("lists them plainly with no autopay, a method not authorized, or a run that stopped", async () => {
+    const plain = async () => (await get()).rows.map((x: any) => [x.kind, x.mayBeHeld]);
+    const both = [["interest", undefined], ["late_fee", undefined]];
+    noticed("2026-12-20");
+    expect(await plain()).toEqual(both);
+    state.db.payment_methods = [{ ...method, autopay_authorized_at: null }];
+    expect(await plain()).toEqual(both);
+    state.db.payment_methods = [method];
+    noticed("2026-11-01", "failed_stop");
+    expect(await plain()).toEqual(both);
+  });
+});

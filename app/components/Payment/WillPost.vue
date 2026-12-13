@@ -3,7 +3,7 @@
   (docs/spec-payments-desk.md §19.7, §19.8, D-46): what the billing worker
   adds tomorrow, household by household, with Skip per line for money:bill.
   Reads GET /api/org/money/will-post (the worker's own plan) and shows nothing
-  when nothing will post. A skip is for good.
+  when nothing will post. A line autopay may hold says so. A skip is for good.
 -->
 <script setup lang="ts">
 import { toast } from "vue-sonner";
@@ -91,7 +91,7 @@ async function skip(r: WillPostRow) {
       <p class="type-card t-text px-4">{{ g.title }}</p>
       <AppGroupedList as="ul">
         <li v-for="r in g.rows" :key="keyOf(r)">
-          <AppGroupedRow :title="r.label">
+          <AppGroupedRow :title="r.label" :meta="r.mayBeHeld ? 'May be held by autopay' : undefined">
             <template #trailing>
               <AppButton
                 v-if="canSkip"

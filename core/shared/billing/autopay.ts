@@ -345,6 +345,33 @@ function priced(price: PriceAutopay | undefined, m: MethodLike, list: ChargeLike
   return { subtotalCents: sum, feeCents: 0, totalCents: sum };
 }
 
+/**
+ * What autopay keeps from being late on `asOf`, from stored rows only, for the
+ * "will post" preview. The record of past runs is Stripe's and is not read.
+ * `held`: a stored notice names the charge for a run still to come, so the
+ * worker skips it. `mayBeHeld`: autopay would take or wait on the charge, and
+ * only a past run (a failed one stops it) can say otherwise.
+ */
+export function autopayHoldsFromStored(
+  asOf: string,
+  methods: MethodLike[],
+  charges: ChargeLike[],
+  onTheirWay: Iterable<string> = [],
+): { held: Set<string>; mayBeHeld: Set<string> } {
+  const today = asOf.slice(0, 10);
+  const notices = noticesFromCharges(charges as Array<{ metadata?: unknown }>);
+  const planned = planAutopay(today, methods, charges, { notices }, { onTheirWay }).held;
+  const announced = new Set(notices.filter((n) => (n.kind === "ten_day" || n.kind === "three_day") && n.runOn >= today).flatMap((n) => n.charges));
+  const stopped = new Set(notices.filter((n) => n.kind === "failed_stop").flatMap((n) => n.charges));
+  const held = new Set<string>();
+  const mayBeHeld = new Set<string>();
+  for (const id of planned) {
+    if (stopped.has(id)) continue;
+    (announced.has(id) ? held : mayBeHeld).add(id);
+  }
+  return { held, mayBeHeld };
+}
+
 /** Would `totalCents` on `day` take that calendar month's autopay past the ceiling? What ran (or is clearing) counts. */
 function overCeiling(history: AutopayHistory, m: MethodLike, day: string, totalCents: number): boolean {
   const ceiling = Number(m.autopay_ceiling ?? 0);

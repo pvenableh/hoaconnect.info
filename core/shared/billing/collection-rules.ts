@@ -107,6 +107,8 @@ export interface WillPostRow {
   period: string;
   /** "Late fee $25.00 on Monthly dues — December 2026", "Interest $6.58 on …, Dec 1–31". */
   label: string;
+  /** Autopay may take or hold the charge, in which case this does not post. */
+  mayBeHeld?: boolean;
 }
 
 export interface FeesAndInterest {
