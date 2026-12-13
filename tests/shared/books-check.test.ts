@@ -58,7 +58,7 @@ describe("checkBooks", () => {
     const r = checkBooks(clean(), { mode: "live" });
     expect(r.rules.filter((x) => !x.ok)).toEqual([]);
     expect(r.ok).toBe(true);
-    expect(r.rules.map((x) => x.rule)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 20]);
+    expect(r.rules.map((x) => x.rule)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]);
   });
 
   it("rule 13: a charge aging counts and the desk does not is named", () => {
@@ -529,6 +529,35 @@ describe("rule 17: each payout clears to the cent (4.8)", () => {
     const specs = booksReadSpecs("o");
     expect(specs.transactions.fields).toEqual(expect.arrayContaining(["unidentified", "assigned_at", "payout", "stripe_charge_id"]));
     expect(specs.bankAccounts).toMatchObject({ collection: "bank_accounts" });
+  });
+});
+
+describe("rule 19: each month's bookkeeper's pack returns to zero (4.10)", () => {
+  // t1 ($257.75, Stripe $7.48, platform $0.27) in a payout that arrived Nov 5; t2 (a $70 check) in a deposit closed Nov 9.
+  const settled = (payoutAmount: string): BooksRows => {
+    const rows = clean();
+    rows.transactions[0]!.payout = "po-row";
+    rows.transactions[1]!.deposit = "dep-1";
+    rows.transactions[1]!.method = "check";
+    rows.payouts = [{ id: "po-row", stripe_payout_id: "po_1", amount: payoutAmount, status: "paid", arrival_date: "2026-11-05", items_read_at: "2026-11-05T10:00:00Z", items: [] } as any];
+    rows.deposits = [{ id: "dep-1", status: "closed", deposit_date: "2026-11-09" }];
+    return rows;
+  };
+  const rule = (rows: BooksRows) => checkBooks(rows, { mode: "live" }).rules.find((x) => x.rule === 19)!;
+
+  it("passes a month whose payout and deposit return to zero", () => {
+    expect(rule(settled("250.00"))).toMatchObject({ ok: true, checked: 1 });
+  });
+
+  it("names a settlement whose rows do not make what reached the bank", () => {
+    expect(rule(settled("249.20")).failures.map((f) => f.message)).toEqual(["2026-11 po_1: $249.20 settled, its rows make $250.00 (−$0.80)"]);
+  });
+
+  it("reads deposits and what the pack prints", () => {
+    const specs = booksReadSpecs("o");
+    expect(specs.deposits).toMatchObject({ collection: "payment_deposits" });
+    expect(specs.transactions.fields).toEqual(expect.arrayContaining(["deposit", "received_on", "reference", "disputed"]));
+    expect(specs.payouts.fields).toEqual(expect.arrayContaining(["status", "arrival_date"]));
   });
 });
 

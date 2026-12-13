@@ -380,10 +380,12 @@ describe("grant presets", () => {
   });
 
   it("no preset includes a grant given on purpose: building access and payments are never a preset's", () => {
-    expect(GRANTED_ON_PURPOSE).toEqual(["security", "billing"]);
+    expect(GRANTED_ON_PURPOSE).toEqual(["security", "billing", "bookkeeper"]);
     for (const preset of GRANT_PRESETS) {
-      for (const k of GRANTED_ON_PURPOSE) expect(preset.grants[k], `${preset.key}.${k}`).toBe(false);
+      // The Bookkeeper preset carries its own grant, alone (D-51).
+      for (const k of GRANTED_ON_PURPOSE) if (!(preset.key === "bookkeeper" && k === "bookkeeper")) expect(preset.grants[k], `${preset.key}.${k}`).toBe(false);
     }
+    expect(MANAGER_GRANT_KEYS.filter((k) => presetFor("bookkeeper")!.grants[k])).toEqual(["bookkeeper"]);
     expect(presetFor("full_service")!.description).not.toMatch(/seeing door activity/);
     expect(presetFor("full_service")!.description).toMatch(/Building access .* are not included/);
     expect(presetFor("full_service")!.description).toMatch(/Invoices and payments/);

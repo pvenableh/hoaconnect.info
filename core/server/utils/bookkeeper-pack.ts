@@ -1,0 +1,86 @@
+/**
+ * The bookkeeper's pack routes' one batched read (docs/spec-payments-desk.md
+ * §20.3): payouts, deposits, their transactions and allocations, charges,
+ * funds, members, units and bank accounts, with the QuickBooks lead and the
+ * module gate row. The routes gate (role → module → lead) and build.
+ */
+import type { H3Event } from "h3";
+import { buildPack, packMonthOf, type Pack, type PackRows } from "#core/shared/money/bookkeeper-pack";
+import { orgMembersSpec } from "./money-approvals";
+import { readBatchWithLead, refuseWhileQuickbooksLeads } from "./quickbooks";
+import { requirePackReader, type PackReader } from "./bookkeeper-access";
+
+export const PACK_TX_FIELDS = [
+  "id", "status", "method", "member", "unit", "amount", "convenience_fee", "platform_fee", "stripe_fee",
+  "stripe_payment_intent_id", "stripe_charge_id", "stripe_payment_method", "reference", "received_on", "date_created",
+  "deposit", "payout", "disputed", "unidentified", "assigned_at", "qbo_id",
+] as const;
+
+export function packSpecs(orgId: string): Record<string, any> {
+  const org = { organization: { _eq: orgId } };
+  return {
+    members: orgMembersSpec(orgId),
+    ...orgGateSpecs(orgId),
+    org: { collection: "hoa_organizations", filter: { id: { _eq: orgId } }, fields: ["id", "name", "slug"], limit: 1 },
+    payouts: {
+      collection: "stripe_payouts",
+      filter: org,
+      fields: ["id", "stripe_payout_id", "amount", "status", "arrival_date", "destination_last4", "bank_account", "items", "items_read_at"],
+      limit: -1,
+    },
+    deposits: { collection: "payment_deposits", filter: org, fields: ["id", "status", "deposit_date", "reference", "bank_account"], limit: -1 },
+    transactions: { collection: "payment_transactions", filter: org, fields: [...PACK_TX_FIELDS], limit: -1 },
+    allocations: {
+      collection: "payment_allocations",
+      filter: org,
+      fields: ["id", "kind", "amount", "date", "transaction", "payment_request", "fund", "refund_ref"],
+      limit: -1,
+    },
+    charges: { collection: "payment_requests", filter: org, fields: ["id", "title", "request_type", "unit"], limit: -1 },
+    funds: { collection: "finance_funds", filter: org, fields: ["id", "name", "kind", "accounting_class"], limit: -1 },
+    units: { collection: "hoa_units", filter: org, fields: ["id", "unit_number"], limit: -1 },
+    bankAccounts: { collection: "bank_accounts", filter: org, fields: ["id", "name", "mask"], limit: -1 },
+  };
+}
+
+export const packRowsFrom = (read: Record<string, any[] | undefined>): PackRows => ({
+  transactions: read.transactions ?? [],
+  allocations: read.allocations ?? [],
+  charges: read.charges ?? [],
+  funds: read.funds ?? [],
+  payouts: read.payouts ?? [],
+  deposits: read.deposits ?? [],
+  members: read.members ?? [],
+  units: read.units ?? [],
+  bankAccounts: read.bankAccounts ?? [],
+});
+
+export interface PackRead {
+  orgId: string;
+  month: string;
+  read: Record<string, any[]>;
+  lead: boolean;
+}
+
+/** The query's orgId and month (401 first, then 400) and the batch. */
+export async function readPack(event: H3Event): Promise<PackRead> {
+  await requireUserSession(event);
+  const q = getQuery(event);
+  const orgId = String(q.orgId ?? "");
+  if (!orgId) throw createError({ statusCode: 400, message: "orgId is required" });
+  const month = packMonthOf(q.month);
+  if (!month) throw createError({ statusCode: 400, message: "Pick a month (YYYY-MM)." });
+  const { read, lead } = await readBatchWithLead(readItemsBatch, packSpecs(orgId), orgId);
+  rememberOrgGate(event, orgId, read);
+  return { orgId, month, read: read as Record<string, any[]>, lead };
+}
+
+/** Role first (the reader), then the caller's module check, then QuickBooks (D-52: 409 while it leads). */
+export async function packReaderOf(event: H3Event, r: PackRead): Promise<PackReader> {
+  return requirePackReader(event, r.read.members ?? [], r.orgId);
+}
+
+export function packOf(r: PackRead): Pack {
+  if (r.lead) refuseWhileQuickbooksLeads();
+  return buildPack(packRowsFrom(r.read), r.month);
+}

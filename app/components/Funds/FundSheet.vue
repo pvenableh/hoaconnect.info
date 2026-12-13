@@ -3,7 +3,8 @@
   Create sends POST /api/org/funds, edit PATCH /api/org/funds/[id]; the kind is
   chosen once and never changes, and Operating is made by the system. The
   opening balance and its "as of" date live here (they left Payment settings):
-  rows dated before the date are inside the balance. A bottom sheet wrapping
+  rows dated before the date are inside the balance. "Class name in your books"
+  names the fund in the bookkeeper's pack (docs/spec-payments-desk.md §20.2). A bottom sheet wrapping
   AppBottomSheet; nothing under app/components/ui is touched.
 -->
 <script setup lang="ts">
@@ -19,6 +20,7 @@ export interface FundRecord {
   owner_visible?: boolean;
   opening_balance?: number;
   opening_balance_date?: string | null;
+  accounting_class?: string | null;
 }
 
 const props = defineProps<{ orgId: string; fund: FundRecord | null }>();
@@ -44,6 +46,7 @@ const blank = () => ({
   ownerVisible: true,
   opening: null as number | null,
   openingDate: "",
+  accountingClass: "",
 });
 const form = ref(blank());
 
@@ -62,6 +65,7 @@ watch(
           ownerVisible: f.owner_visible !== false,
           opening: f.opening_balance ?? 0,
           openingDate: f.opening_balance_date ? String(f.opening_balance_date).slice(0, 10) : "",
+          accountingClass: f.accounting_class ?? "",
         }
       : blank();
   },
@@ -75,13 +79,17 @@ async function save() {
   saving.value = true;
   error.value = "";
   const f = form.value;
+  const opening = { opening_balance: Number(f.opening) || 0, opening_balance_date: f.openingDate || null };
+  const was = props.fund;
+  // An unchanged opening is not sent: once the books are open the server refuses any opening field.
+  const openingChanged = !was || opening.opening_balance !== (Number(was.opening_balance) || 0) || opening.opening_balance_date !== (was.opening_balance_date ? String(was.opening_balance_date).slice(0, 10) : null);
   const fields = {
     name: f.name.trim(),
     purpose: f.purpose.trim() || null,
     target_amount: f.target === null || (f.target as unknown) === "" ? null : Number(f.target),
     owner_visible: f.ownerVisible,
-    opening_balance: Number(f.opening) || 0,
-    opening_balance_date: f.openingDate || null,
+    accounting_class: f.accountingClass.trim() || null,
+    ...(openingChanged ? opening : {}),
   };
   try {
     if (props.fund) {
@@ -143,6 +151,12 @@ async function save() {
           <span class="t-text-muted">$</span>
           <AppInput id="fund-target" v-model.number="form.target" type="number" min="0" step="0.01" placeholder="Reserve goal or assessment total" class="flex-1" />
         </div>
+      </div>
+
+      <div class="space-y-1.5">
+        <Label for="fund-class">Class name in your books</Label>
+        <AppInput id="fund-class" v-model="form.accountingClass" maxlength="100" :placeholder="form.name.trim() || 'Reserve'" data-testid="fund-class" />
+        <p class="text-xs t-text-muted">The class or location your bookkeeper uses for this fund. Blank uses the fund's name in the bookkeeper's pack.</p>
       </div>
 
       <label class="flex items-center justify-between gap-3 text-sm">

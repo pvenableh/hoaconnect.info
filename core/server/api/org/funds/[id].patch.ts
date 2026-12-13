@@ -1,7 +1,7 @@
 /**
  * PATCH /api/org/funds/[id] — { orgId, fund: { name?, purpose?, target_amount?,
  * project?, owner_visible?, opening_balance?, opening_balance_date?, sort?,
- * status?: "closed" } } (docs/spec-funds.md §4). Admins only (Q8).
+ * accounting_class?, status?: "closed" } } (docs/spec-funds.md §4). Admins only (Q8).
  *
  * The kind never changes. A closed fund stays closed and is read-only: the
  * spec gives no way back (409), so nothing is deleted and no history changes
@@ -64,6 +64,7 @@ export default defineEventHandler(async (event) => {
   const { status: _status, ...fields } = patch;
   const body: Record<string, unknown> = { ...fields };
   if (body.purpose !== undefined) body.purpose = (body.purpose as string | null) || null;
+  if (body.accounting_class !== undefined) body.accounting_class = (body.accounting_class as string | null) || null;
   if (closing) Object.assign(body, { status: "closed", closed_at: now, closed_by: viewer.userId });
   if (!Object.keys(body).length) throw createError({ statusCode: 400, message: "Nothing to change." });
 

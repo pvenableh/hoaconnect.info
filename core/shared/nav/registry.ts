@@ -295,7 +295,10 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
   // The status, run log and customer matching for a manager with `billing` (docs/spec-quickbooks.md §3, §6); connecting and fund mapping stay the admin's.
   { id: "quickbooks-mgr", app: "money", group: "books", kind: "operate", label: "QuickBooks", icon: "book-open-check", path: "/manage/quickbooks", needs: [area("billing"), mod("quickbooks")] },
   // The reports workspace for whoever holds the Documents grant: the same page as the Money hub's Reports pill.
-  { id: "financial-reports-mgr", app: "money", group: "books", kind: "operate", label: "Reports", icon: "file-chart-column", path: "/admin/financial-reports", needs: [area("documents"), mod("financial_reports")] },
+  // The bookkeeper grant posts reports too (docs/spec-payments-desk.md §20.5, D-51).
+  { id: "financial-reports-mgr", app: "money", group: "books", kind: "operate", label: "Reports", icon: "file-chart-column", path: "/admin/financial-reports", needs: [area(["documents", "bookkeeper"]), mod("financial_reports")] },
+  // An outside firm's monthly bookkeeper's pack (§20.4): the `bookkeeper` grant's own page.
+  { id: "bookkeeping", app: "money", group: "books", kind: "operate", label: "Bookkeeping", icon: "file-spreadsheet", path: "/manage/bookkeeping", needs: [area("bookkeeper"), mod(["payments", "receivables"])] },
   { id: "feedback", app: "community", group: "decide", kind: "operate", label: "Decisions", icon: "vote", path: "/polls", needs: [area("feedback"), mod("polls")], routes: ["/manage/polls"] },
   // The same board page as a member's Ideas: its run controls show from the routes' `viewer` and `can`.
   { id: "ideas-mgr", app: "community", group: "decide", kind: "operate", label: "Ideas", icon: "lightbulb", path: "/ideas", needs: [area("feedback"), mod("ideas")] },
@@ -425,7 +428,7 @@ export const LAYOUT_PAGES = {
   admin: ["dashboard", "requests", "payments", "community", "channels", "people", "board-hub", "settings"],
   /** While setting up: the checklist, then Setup's areas, in the order of its pills. */
   setup: ["setup-home", "organization", "unit-structure", "member-import", "board-terms", "teams", "users", "features", "payment-setup", "funds", "bank", "quickbooks", "domains", "billing", "ai-spend", "connections", "data"],
-  manager: ["queue", "inquiries", "approvals", "projects-mgr", "communications", "documents-mgr", "financial-reports-mgr", "receivables", "quickbooks-mgr", "meetings-mgr", "feedback", "ideas-mgr", "pages-mgr", "directory", "spaces-mgr", "security-mgr", "responsibilities-mgr", "activity-mgr", "tasks", "channels"],
+  manager: ["queue", "inquiries", "approvals", "projects-mgr", "communications", "documents-mgr", "financial-reports-mgr", "bookkeeping", "receivables", "quickbooks-mgr", "meetings-mgr", "feedback", "ideas-mgr", "pages-mgr", "directory", "spaces-mgr", "security-mgr", "responsibilities-mgr", "activity-mgr", "tasks", "channels"],
   // A board seat's register stands in for the published page (SHADOWED_BY).
   member: ["home", "my-requests", "projects", "pay", "financials", "payments", "money-approvals", "ledger", "meetings", "documents", "polls", "ideas", "pages", "rules", "governing", "spaces", "spaces-board", "vendors", "boardroom", "board", "responsibilities-register", "responsibilities", "channels"],
 } as const satisfies Record<NavLayoutId, readonly string[]>;
