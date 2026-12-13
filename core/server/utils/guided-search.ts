@@ -65,10 +65,11 @@ export async function runGuidedSearch(
   const extra: Record<string, any[]> = {};
   for (const key of extraKeys) extra[key] = read[`x_${key}`] ?? [];
 
-  const [grants, helps, snapshot] = await Promise.all([
+  const [grants, helps, snapshot, directory] = await Promise.all([
     getManagerGrants(event, orgId),
     getHelperAreas(event, orgId),
     accessSnapshot(event, orgId, "base"),
+    mayOpenDirectory(event, orgId),
   ]);
   const membership = pickMembership(snapshot?.mine ?? []);
   const viewer = searchViewerFrom({
@@ -78,6 +79,7 @@ export async function runGuidedSearch(
     grants,
     helps,
     sentToMe: (read.delivered ?? []).map((r) => String(r.email?.id ?? r.email)),
+    directory,
   });
   if (!q) return { q: q ?? "", viewer, actors, org: read.org?.[0] ?? null, answers: [], passages: [], groups: [], extra };
 
@@ -95,6 +97,22 @@ export async function runGuidedSearch(
   }
 
   return { q, viewer, actors, org, answers, passages, groups, extra };
+}
+
+/**
+ * The directory page's own gate (GET /api/org/directory → requireAreaWork),
+ * answered as a yes or no. The Members and Units groups follow it, so search
+ * never finds someone the directory would refuse to show. Its reads (admin,
+ * grants, helper areas) are the ones above, answered from the request cache.
+ */
+async function mayOpenDirectory(event: H3Event, orgId: string): Promise<boolean> {
+  return requireAreaWork(event, orgId, "directory").then(
+    () => true,
+    (e: any) => {
+      if (e?.statusCode === 403) return false;
+      throw e;
+    },
+  );
 }
 
 /**

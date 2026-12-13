@@ -6,7 +6,11 @@
  *
  * WHO: every group names an `audience`. "staff" groups (people, homes, vendors,
  * projects, channels) link into /admin and stay staff-only: offering a member a
- * list of their neighbours' names would be a privacy leak. "member" groups are
+ * list of their neighbours' names would be a privacy leak. Members and Units
+ * follow the directory page's own gate (`GET /api/org/directory`:
+ * admin, the `directory` manager grant, or a `directory` helper area), handed
+ * in as `viewer.works.directory`; a board seat or a manager without it finds
+ * nobody. Vendors follow their page, /admin/vendors: admins only. "member" groups are
  * an allowlist, and each one's `scope` is the rule of the module that owns the
  * rows (meetingVisibleTo, document statuses, the caller's own requests and
  * charges). No new visibility rule is written here.
@@ -66,8 +70,8 @@ export interface SearchGroupDef {
   collection: string;
   module?: string;
   audience: "staff" | "member";
-  /** A capability from the matrix, or "admin" for association admins only. */
-  requires?: Capability | "admin";
+  /** A capability from the matrix, "admin" for association admins only, or the directory page's area gate. */
+  requires?: Capability | "admin" | "area:directory";
   fields: string[];
   searchFields: string[];
   /** Conditions that go in the query itself (the caller's own rows, sent mail only). */
@@ -125,6 +129,9 @@ const staffScope = (requires: Capability | "admin") => (viewer: SearchViewer) =>
   return may ? () => true : null;
 };
 
+/** The directory page's rule, as the route answered it (searchViewerFrom's `directory`). */
+const directoryScope = (viewer: SearchViewer) => (viewer.works.directory ? () => true : null);
+
 const money = (v: unknown) => `$${Number(v ?? 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 export const ANNOUNCEMENT_TYPES = ["announcement", "newsletter", "notice"];
@@ -141,8 +148,8 @@ export const SEARCH_GROUPS: SearchGroupDef[] = [
     collection: "hoa_members",
     module: "directory",
     audience: "staff",
-    requires: "directory:read",
-    scope: staffScope("directory:read"),
+    requires: "area:directory",
+    scope: directoryScope,
     fields: ["id", "first_name", "last_name", "email", "member_type", ...RESIDENCY_LABEL_FIELDS, "company", "user"],
     searchFields: ["first_name", "last_name", "email", "company", "phone"],
     toHit: (r) => ({
@@ -160,8 +167,8 @@ export const SEARCH_GROUPS: SearchGroupDef[] = [
     collection: "hoa_units",
     module: "directory",
     audience: "staff",
-    requires: "directory:read",
-    scope: staffScope("directory:read"),
+    requires: "area:directory",
+    scope: directoryScope,
     fields: ["id", "unit_number", "occupancy"],
     searchFields: ["unit_number"],
     toHit: (r) => ({
@@ -178,8 +185,11 @@ export const SEARCH_GROUPS: SearchGroupDef[] = [
     collection: "hoa_vendors",
     module: "vendors",
     audience: "staff",
-    requires: "directory:read",
-    scope: staffScope("directory:read"),
+    // Every hit opens /admin/vendors, an admin page (the "admin" middleware),
+    // so a manager or board seat would only find dead links. Members have
+    // their own /vendors page, read under Directus's show_to_members rule.
+    requires: "admin",
+    scope: staffScope("admin"),
     fields: ["id", "company", "name", "category", "email"],
     searchFields: ["company", "name", "email", "category"],
     toHit: (r) => ({

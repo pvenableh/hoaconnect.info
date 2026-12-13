@@ -11,8 +11,8 @@ import { isHub, navEntry, visiblePills, type NavEntry } from "#core/shared/nav/r
  *   - ANSWERS, PASSAGES and RECORDS, debounced, from `GET /api/search`: a
  *     stored fact for a question that names one, cited quotes from the
  *     community's records, and the matching rows. Org-scoped and filtered on the
- *     server by each module's own rule (core/shared/search); the people groups
- *     are staff's. No model, no credits. A typed question puts answers and
+ *     server by each module's own rule (core/shared/search); Members and Units
+ *     come only to those the directory page admits, Vendors only to admins. No model, no credits. A typed question puts answers and
  *     passages first; without the assistant, Enter opens the top one.
  *
  * Keyboard: ↑/↓ move, Enter opens, Esc closes — the Listbox under Command
@@ -159,7 +159,7 @@ const runSearch = useDebounceFn(async (q: string) => {
         });
     // A slower response for an older query must not overwrite a newer one.
     if (seq !== searchSeq) return;
-    recordGroups.value = (found.groups || []).filter((g) => !g.module || isEnabled(g.module));
+    recordGroups.value = (found.groups || []).filter((g) => g.items?.length && (!g.module || isEnabled(g.module)));
     answers.value = found.answers ?? [];
     passages.value = found.passages ?? [];
     resultsFor.value = q;

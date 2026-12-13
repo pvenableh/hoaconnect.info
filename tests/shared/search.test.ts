@@ -32,22 +32,34 @@ describe("Spotlight search — who may search what", () => {
   });
 
   it("an admin searches every group (their own requests are inside all requests)", () => {
-    expect(keys(["admin", "member"])).toEqual(SEARCH_GROUPS.map((g) => g.key).filter((k) => k !== "my-requests"));
+    // The route asks the directory gate, which admits an admin.
+    const all = searchGroupsFor(viewer(["admin", "member"], { directory: true })).map((g) => g.key);
+    expect(all).toEqual(SEARCH_GROUPS.map((g) => g.key).filter((k) => k !== "my-requests"));
   });
 
-  it("a board member gets the directory and records but not admin-only channels or requests", () => {
+  it("a board member gets records but not admin-only channels, requests or vendors", () => {
     const k = keys(["member", "board_member"]);
-    expect(k).toEqual(expect.arrayContaining(["members", "units", "documents", "projects"]));
+    expect(k).toEqual(expect.arrayContaining(["documents", "projects"]));
     expect(k).not.toContain("channels");
     // Request hits open /admin/requests/:id, which only an admin can open.
     expect(k).not.toContain("requests");
     expect(keys(["property_manager"])).not.toContain("requests");
+    // Vendor hits open /admin/vendors, an admin page.
+    expect(k).not.toContain("vendors");
+    expect(keys(["property_manager"])).not.toContain("vendors");
   });
 
-  it("a property manager gets the directory but not admin-only channels", () => {
-    const k = keys(["property_manager"]);
-    expect(k).toContain("members");
-    expect(k).not.toContain("channels");
+  it("members and units follow the directory page's gate, not the seat", () => {
+    for (const actors of [["member", "board_member"], ["member", "board_president"], ["property_manager"], ["member"]]) {
+      expect(searchGroupsFor(viewer(actors)).map((g) => g.key)).not.toContain("members");
+      const k = searchGroupsFor(viewer(actors, { directory: true })).map((g) => g.key);
+      expect(k).toEqual(expect.arrayContaining(["members", "units"]));
+      expect(k).not.toContain("vendors");
+    }
+  });
+
+  it("a property manager does not get admin-only channels", () => {
+    expect(keys(["property_manager"])).not.toContain("channels");
   });
 });
 

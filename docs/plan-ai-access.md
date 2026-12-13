@@ -276,7 +276,7 @@ Run in order. Each ends with its own checks and a local commit on `main`. Checks
 - The Settings Features tab mounted its forms twice (a memberships refresh flashed the page's spinner), so the AI settings and `/api/hoa/features` loaded twice.
 
 ### P9 review: judged acceptable, or older than this plan
-- Spotlight's Members, Units and Vendors groups follow the coarse `directory:read` capability (every board seat and property manager), not the area grant `GET /api/org/directory` requires. Unchanged since before P5: a follow-up.
+- Spotlight's Members, Units and Vendors groups follow the coarse `directory:read` capability (every board seat and property manager), not the area grant `GET /api/org/directory` requires. Unchanged since before P5: a follow-up. **Fixed 2026-12-13:** guided search asks the directory route's own gate (`requireAreaWork(…, "directory")`, from the request cache) and Members and Units follow its answer (`viewer.works.directory`); Vendors follow /admin/vendors, admins only. The AI routes never read these groups (`groups: false`). Tests: `tests/server/search-route-directory.test.ts`.
 - The cache's visibility key treats admin, board and manager as one tier. A hit is served only when every cited source is in the caller's own passages, and with no record in focus, so nothing the caller cannot read is replayed.
 - Passages can be topical noise beside a good answer; guided search matches mid-word for staff (by design, ranked lowest).
 - A capped person still sees the Ask box until their first question (the cap is not in the `ai` map, which would cost the cap read on every page); that question then lands on records search.
