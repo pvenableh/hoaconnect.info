@@ -463,3 +463,39 @@ export const shortDay = (d: string): string => `${MONTHS[Number(d.slice(5, 7)) -
 export function jumpText(j: BalanceJump): string {
   return `The balance jumps by ${dollarsText(j.jumpCents)} ${j.after ? `after ${shortDay(j.after)}` : `on ${shortDay(j.date)}`}: a row may be missing.`;
 }
+
+// ── Filing and linking (§2.2, §2.6) ─────────────────────────────────────────
+
+const LONG_MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
+/** "Operating checking ••6789 · March 2026"; a longer period as "Jan – Dec 2025". */
+export function statementTitle(name: string | null | undefined, mask: string | null | undefined, start: string, end: string): string {
+  const account = `${name?.trim() || "Account"}${mask ? ` ••${mask}` : ""}`;
+  const m = (d: string) => Number(d.slice(5, 7)) - 1;
+  const [y1, y2] = [start.slice(0, 4), end.slice(0, 4)];
+  const period =
+    y1 === y2 && m(start) === m(end)
+      ? `${LONG_MONTHS[m(end)]} ${y2}`
+      : y1 === y2
+        ? `${MONTHS[m(start)]} – ${MONTHS[m(end)]} ${y2}`
+        : `${MONTHS[m(start)]} ${y1} – ${MONTHS[m(end)]} ${y2}`;
+  return `${account} · ${period}`;
+}
+
+/**
+ * The uploaded rows of an account that its linked account's feed already holds
+ * (§2.2, by §2.3's rule): same (date, cents), numbered by `date_created` then
+ * `id` on both sides. No near matching.
+ */
+export function pairTwins(uploaded: readonly StoredRow[], linked: readonly StoredRow[]): Array<{ uploadedId: string; linkedId: string }> {
+  const inOrder = (rows: readonly StoredRow[]) =>
+    rows.slice().sort((a, b) => String(a.dateCreated ?? "").localeCompare(String(b.dateCreated ?? "")) || a.id.localeCompare(b.id));
+  const byKey = new Map<string, StoredRow[]>();
+  for (const s of inOrder(linked)) byKey.set(keyOf(s.date, s.cents), [...(byKey.get(keyOf(s.date, s.cents)) ?? []), s]);
+  const pairs: Array<{ uploadedId: string; linkedId: string }> = [];
+  for (const u of inOrder(uploaded)) {
+    const twin = byKey.get(keyOf(u.date, u.cents))?.shift();
+    if (twin) pairs.push({ uploadedId: u.id, linkedId: twin.id });
+  }
+  return pairs;
+}

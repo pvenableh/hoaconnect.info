@@ -69,13 +69,21 @@ beforeAll(async () => {
   fake = stubGlobals(state);
   await stubMoney(state);
   vi.stubGlobal("readMultipartFormData", async (e: any) => e.__parts);
+  vi.stubGlobal("ensureOrgStorage", async () => ({ rootId: "root", map: { "records/financial-reports": "folder-reports" } }));
+  vi.stubGlobal("enforceStorageLimit", async () => undefined);
+  vi.stubGlobal("addOrgStorageUsage", async (_o: string, n: number) => { storage.bytes += n; });
   h.preview = (await import("#core/server/api/org/past-books/imports/preview.post")).default;
   h.import = (await import("#core/server/api/org/past-books/imports/index.post")).default;
   h.remove = (await import("#core/server/api/org/past-books/imports/[id].delete")).default;
   h.account = (await import("#core/server/api/org/past-books/accounts.post")).default;
+  h.accounts = (await import("#core/server/api/org/past-books/accounts.get")).default;
+  h.sameAs = (await import("#core/server/api/org/past-books/accounts/[id]/same-as.post")).default;
 });
 
+const storage = { bytes: 0 };
+
 beforeEach(() => {
+  storage.bytes = 0;
   state.db = db();
   state.who = WHO.admin;
   fake.reset();
@@ -254,5 +262,128 @@ describe("who", () => {
   it("the demo community is read only", async () => {
     state.db.hoa_organizations!.find((o) => o.id === ORG)!.is_demo = true;
     expect((await refused(importIt({ accountId: "old", file: file("year.ofx") }))).reason).toBe("demo_read_only");
+  });
+});
+
+describe("the statement is filed under Financial reports (§2.6)", () => {
+  it("keeps the CSV, names it in a board draft, and puts both on the import", async () => {
+    const res = await importIt({ accountId: "old", file: file("year-signed.csv"), columnMap: SIGNED });
+    const [stored] = state.db.directus_files!.slice(-1);
+    expect(stored).toMatchObject({
+      description: "record-financial-report", folder: "folder-reports", type: "text/csv", filename_download: "statement.csv", uploaded_by: ID.userAdmin,
+    });
+    const report = state.db.hoa_financial_reports!.slice(-1)[0]!;
+    expect(report).toMatchObject({
+      organization: ORG, report_type: "bank_statement", audience: "board", status: "draft", source: "bank", file: stored.id,
+      title: "Old savings ••1111 · Jan – Dec 2025", period_start: "2025-01-01", period_end: "2025-12-28", fiscal_year: 2025, user_created: ID.userAdmin,
+    });
+    expect(state.db.bank_statement_imports![0]).toMatchObject({ state: "imported", file: stored.id, report: report.id });
+    expect(res.import).toMatchObject({ file: stored.id, report: report.id });
+    expect(storage.bytes).toBe(Buffer.byteLength(file("year-signed.csv")));
+  });
+
+  it("an OFX statement is kept as one", async () => {
+    await h.import!(ev({ parts: { orgId: ORG, clientKey: crypto.randomUUID(), accountId: "old", file: file("year.ofx") } }));
+    expect(state.db.directus_files!.slice(-1)[0]).toMatchObject({ type: "application/x-ofx", description: "record-financial-report" });
+  });
+
+  it("the same file again, or the same key, files nothing more; removing it withdraws the report", async () => {
+    const clientKey = crypto.randomUUID();
+    const first = await importIt({ accountId: "old", file: file("year-signed.csv"), columnMap: SIGNED, clientKey });
+    await importIt({ accountId: "old", file: file("year-signed.csv"), columnMap: SIGNED, clientKey });
+    await importIt({ accountId: "old", file: file("year-signed.csv"), columnMap: SIGNED });
+    expect(state.db.hoa_financial_reports).toHaveLength(1);
+    await removeIt(first.import.id);
+    expect(state.db.hoa_financial_reports![0]!.status).toBe("withdrawn");
+  });
+
+  it("a refused statement leaves no file", async () => {
+    const lines = file("year-signed.csv").trim().split("\n");
+    lines.splice(20, 1);
+    expect(await refused(importIt({ accountId: "old", file: lines.join("\n"), columnMap: SIGNED }))).toMatchObject({ reason: "does_not_add_up" });
+    expect(state.db.hoa_financial_reports ?? []).toHaveLength(0);
+    expect(storage.bytes).toBe(0);
+  });
+
+  it("a report that cannot be written takes the file back out and leaves a draft a retry finishes", async () => {
+    const clientKey = crypto.randomUUID();
+    (state as any).fail = { failCreate: "hoa_financial_reports" };
+    await expect(importIt({ accountId: "old", file: file("year-signed.csv"), columnMap: SIGNED, clientKey })).rejects.toThrow();
+    delete (state as any).fail;
+    expect(storage.bytes).toBe(0);
+    expect(state.db.bank_statement_imports![0]!.state).toBe("draft");
+    const res = await importIt({ accountId: "old", file: file("year-signed.csv"), columnMap: SIGNED, clientKey });
+    expect(res).toMatchObject({ written: 0, import: { state: "imported", rowCount: 148 } });
+    expect(state.db.hoa_financial_reports).toHaveLength(1);
+    expect(uploaded()).toHaveLength(148);
+  });
+});
+
+describe("GET accounts: what Setup › Bank and the upload sheet read", () => {
+  const list = () => h.accounts!(ev({ query: { orgId: ORG } }));
+
+  it("answers linked and statements accounts with their imports, and the start", async () => {
+    await importIt({ accountId: "old", file: file("year-signed.csv"), columnMap: SIGNED });
+    state.db.bank_accounts!.push({ id: "gone", organization: ORG, connection: "c1", name: "Hidden", status: "hidden" });
+    const res = await list();
+    expect(res).toMatchObject({ canUpload: true, startDate: "2026-01-01" });
+    expect(res.accounts.map((a: any) => [a.id, a.linked, a.statements, a.imports.length])).toEqual(expect.arrayContaining([["chk", true, false, 0], ["old", false, true, 1]]));
+    expect(res.accounts).toHaveLength(2);
+    expect(res.accounts.find((a: any) => a.id === "old").imports[0]).toMatchObject({ rowCount: 148, file: expect.any(String) });
+  });
+
+  it("the bookkeeper reads and cannot upload; an owner is refused", async () => {
+    state.who = WHO.keeper;
+    expect((await list()).canUpload).toBe(false);
+    state.who = WHO.owner;
+    expect(await refused(list())).toMatchObject({ status: 403 });
+  });
+});
+
+describe("This Is the Account I Uploaded (§2.2)", () => {
+  const link = (body: Record<string, unknown> = {}) => h.sameAs!(ev({ params: { id: "old" }, body: { orgId: ORG, accountId: "chk", ...body } }));
+  const rowOf = (id: string, account: string, date: string, amount: number, extra: Record<string, unknown> = {}) => ({
+    id, organization: ORG, account, date, amount, name: id, source: account === "old" ? "upload" : "plaid", pending: false, removed_at: null, match_kind: "none", external_id: `x-${id}`, ...extra,
+  });
+  const setUp = () => {
+    state.db.bank_accounts!.find((a) => a.id === "old")!.mask = "6789";
+    state.db.bank_transactions = [
+      rowOf("feed1", "chk", "2025-11-03", -500),
+      rowOf("up1", "old", "2025-11-03", -500, { unit: "unit-1", note: "March dues" }),
+      rowOf("up2", "old", "2025-02-01", 40),
+    ];
+    state.db.bank_statement_imports = [{ id: "imp", organization: ORG, account: "old", state: "imported" }];
+  };
+
+  it("moves rows and statements, keeps the feed's twin with the upload's labels, and deletes the account", async () => {
+    setUp();
+    state.db.bank_row_lines = [{ id: "line1", organization: ORG, row: "up1" }];
+    expect(await link()).toEqual({ moved: 1, merged: 1 });
+    expect(state.db.bank_transactions!.map((r) => [r.id, r.account])).toEqual([["feed1", "chk"], ["up2", "chk"]]);
+    expect(state.db.bank_transactions![0]).toMatchObject({ unit: "unit-1", note: "March dues", source: "plaid" });
+    expect(state.db.bank_row_lines![0]!.row).toBe("feed1");
+    expect(state.db.bank_statement_imports![0]!.account).toBe("chk");
+    expect(state.db.bank_accounts!.map((a) => a.id)).toEqual(["chk"]);
+  });
+
+  it("refuses when both twins are labelled, naming the rows, and writes nothing", async () => {
+    setUp();
+    state.db.bank_row_lines = [{ id: "a", organization: ORG, row: "up1" }, { id: "b", organization: ORG, row: "feed1" }];
+    expect(await refused(link())).toMatchObject({ status: 409, reason: "rows_labelled_twice", data: { rows: [{ date: "2025-11-03", amount: -500 }] } });
+    expect(state.db.bank_transactions).toHaveLength(3);
+    expect(state.db.bank_accounts).toHaveLength(2);
+  });
+
+  it("refuses a different last four, and an account that is not linked", async () => {
+    expect(await refused(link())).toMatchObject({ reason: "mask_differs" });
+    setUp();
+    state.db.bank_accounts!.find((a) => a.id === "chk")!.connection = null;
+    expect(await refused(link())).toMatchObject({ reason: "not_linked" });
+  });
+
+  it("is admins and the Treasurer only", async () => {
+    setUp();
+    state.who = WHO.keeper;
+    expect(await refused(link())).toMatchObject({ status: 403 });
   });
 });

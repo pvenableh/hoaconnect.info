@@ -20,8 +20,9 @@
  * for those months, unless the same statement is already recorded (`already`).
  * Only "Not in the bank feed" rows a person ticked are written.
  *
- * The statement's file and its Financial reports entry are PB.3's (the
- * upload sheet); `file` and `report` stay empty here.
+ * The uploaded file is kept and filed under Financial reports as a
+ * `bank_statement` draft for the board (§2.6), after the rows and before the
+ * import is marked `imported`, so a retry of a draft files it once.
  *
  * Who: admins and the Treasurer (`money:bill`), then payments or funds, then
  * the QuickBooks lock; the demo community is read only.
@@ -33,7 +34,7 @@ import { uploadExternalId } from "#core/shared/bank/statement-import";
 import { createAs } from "#core/server/utils/create-as";
 import { guardBank } from "#core/server/utils/bank";
 import {
-  IMPORT_FIELDS, importClientKey, importOut, pastBooksGate, preparedOut, prepareStatement, readStatementUpload, refusePast, statementSpecs, storedRowsOf,
+  IMPORT_FIELDS, fileStatement, importClientKey, importOut, pastBooksGate, preparedOut, prepareStatement, readStatementUpload, refusePast, statementSpecs, storedRowsOf,
 } from "#core/server/utils/past-books";
 
 /** Rows written per request. */
@@ -88,6 +89,9 @@ export default defineEventHandler(async (event) => {
     );
     if (same) return { import: importOut(same), written: 0, already: true };
   }
+
+  // A full library refuses here, before anything is written.
+  if (!prior?.file) await enforceStorageLimit(orgId, upload.bytes.length);
 
   const d = getTypedDirectus();
   const fields = {
@@ -145,8 +149,13 @@ export default defineEventHandler(async (event) => {
   }
   const already = storedRowsOf(read.stored ?? []).filter((r) => r.importId === importId).length;
 
-  // 3. Imported.
-  const done = { ...fields, state: "imported", row_count: already + drafts.length };
+  // 3. The file and its Financial reports entry.
+  const filed = row!.file
+    ? {}
+    : await fileStatement({ orgId, userId: viewer.userId, upload, statement: s, account: account!, org: read.fiscalOrg?.[0] });
+
+  // 4. Imported.
+  const done = { ...fields, ...filed, state: "imported", row_count: already + drafts.length };
   await guardBank(() => d.request(updateItem("bank_statement_imports" as any, importId, done as any, { fields: ["id"] } as any)));
   return { import: importOut({ ...row, ...done, id: importId, account: accountId }), written: drafts.length, already: false };
 });

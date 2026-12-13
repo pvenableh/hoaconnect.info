@@ -18,7 +18,7 @@ import { capabilitiesFor } from "#core/shared/permissions";
 import { pastBooksAccess, type PastBooksAccess } from "#core/shared/bank/past-access";
 import {
   balanceJump, columnMapProblem, csvHeaders, dedupeImport, feedHorizon, jumpText, looksLikeOfx, readCsvStatement, readOfxStatement, proveImport,
-  uploadExternalId, type BalanceJump, type ColumnMap, type IncomingRow, type ReadStatement, type StoredRow,
+  statementTitle, uploadExternalId, type BalanceJump, type ColumnMap, type IncomingRow, type ReadStatement, type StoredRow,
 } from "#core/shared/bank/statement-import";
 import { cents } from "#core/shared/money/charge-corrections";
 import { orgHatsFrom } from "#core/server/utils/money-access";
@@ -27,6 +27,10 @@ import { orgGateSpecs, rememberOrgGate, requireAnyModule } from "#core/server/ut
 import { readBatchWithLead, refuseWhileQuickbooksLeads } from "#core/server/utils/quickbooks";
 import { readItemsBatch } from "#core/server/utils/directus-graphql";
 import { bankRefId, booksStartFrom, booksStartSpecs, guardBank } from "#core/server/utils/bank";
+import { createAs } from "#core/server/utils/create-as";
+import { storeRecordUpload } from "#core/server/utils/private-uploads";
+import { fiscalYearFor } from "#core/server/utils/financial-reports";
+import { deleteFiles } from "@directus/sdk";
 
 /** The largest statement file read (a year of a busy account is well under it). */
 export const STATEMENT_MAX_BYTES = 5 * 1024 * 1024;
@@ -83,6 +87,8 @@ export interface StatementUpload {
   accountId: string;
   clientKey: string | null;
   text: string;
+  /** The file as sent, kept with the statement. */
+  bytes: Buffer;
   filename: string | null;
   columnMap: ColumnMap | null;
   /** Typed balances (dollars → cents), for a file without them. */
@@ -132,6 +138,7 @@ export async function readStatementUpload(event: H3Event): Promise<StatementUplo
     accountId: field("accountId") ?? "",
     clientKey: field("clientKey") ?? null,
     text: file!.data.toString("utf8"),
+    bytes: file!.data,
     filename: file!.filename ?? null,
     columnMap: (map as ColumnMap | null) ?? null,
     openingCents: moneyField(field("opening"), "opening"),
@@ -155,6 +162,7 @@ export function statementSpecs(orgId: string, accountId: string, clientKey?: str
   const org = { organization: { _eq: orgId } };
   return {
     ...booksStartSpecs(orgId),
+    fiscalOrg: { collection: "hoa_organizations", fields: ["id", "fiscal_year_start_month"], filter: { id: { _eq: orgId } }, limit: 1 },
     account: { collection: "bank_accounts", fields: ["id", "name", "mask", "status", "connection", "fund"], filter: { ...org, id: { _eq: accountId } }, limit: 1 },
     stored: {
       collection: "bank_transactions",
@@ -177,6 +185,68 @@ export function statementSpecs(orgId: string, accountId: string, clientKey?: str
 
 /** `client_key` is unique table-wide: stored with the community in front. */
 export const importClientKey = (orgId: string, clientKey: string) => `${orgId}:${clientKey}`;
+
+// ── The file and its Financial reports entry (§2.6) ─────────────────────────
+
+/**
+ * Keep the uploaded statement: the file in Records › Financial reports, and a
+ * `bank_statement` report naming it, for the board, a draft. The file goes in
+ * first; if the report cannot be written the file is taken out again.
+ */
+export async function fileStatement(input: {
+  orgId: string;
+  userId: string;
+  upload: StatementUpload;
+  statement: ReadStatement;
+  account: { name?: string | null; mask?: string | null };
+  org: { fiscal_year_start_month?: unknown } | null | undefined;
+}): Promise<{ file: string; report: string }> {
+  const { orgId, userId, upload, statement, account } = input;
+  const kind = statement.format === "ofx" ? "ofx" : "csv";
+  const file = await storeRecordUpload(
+    orgId,
+    userId,
+    { name: "file", filename: upload.filename ?? undefined, data: upload.bytes },
+    {
+      record: "financialReport",
+      accept: [kind],
+      kindOf: () => kind,
+      maxBytes: STATEMENT_MAX_BYTES,
+      missing: "Choose the statement file (CSV or OFX).",
+      wrongKind: "Choose a CSV or OFX statement.",
+      tooBig: "That file is over 5 MB. Upload one statement period at a time.",
+      fallbackName: "statement",
+    },
+  );
+  await addOrgStorageUsage(orgId, upload.bytes.length);
+  const start = statement.periodStart!;
+  const end = statement.periodEnd!;
+  try {
+    const report = (await createAs(
+      "hoa_financial_reports",
+      {
+        organization: orgId,
+        title: statementTitle(account.name, account.mask, start, end),
+        report_type: "bank_statement",
+        period_start: start,
+        period_end: end,
+        fiscal_year: fiscalYearFor(end, input.org),
+        file: file.id,
+        source: "bank",
+        status: "draft",
+        audience: "board",
+      },
+      userId,
+      { query: { fields: ["id"] } },
+    )) as { id: string };
+    return { file: file.id, report: String(report.id) };
+  } catch (e) {
+    // Nothing names the file; it would be served to no one, but do not leave it behind.
+    await getTypedDirectus().request((deleteFiles as any)([file.id])).catch(() => undefined);
+    await addOrgStorageUsage(orgId, -upload.bytes.length);
+    throw e;
+  }
+}
 
 // ── Prepare: parse, check, dedupe, prove ────────────────────────────────────
 
@@ -351,6 +421,7 @@ export function importOut(i: Record<string, any>) {
     addsUp: i.adds_up === true,
     gap: Number(i.gap ?? 0),
     state: i.state ?? "draft",
+    file: bankRefId(i.file),
     report: bankRefId(i.report),
   };
 }

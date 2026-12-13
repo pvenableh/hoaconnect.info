@@ -1,0 +1,325 @@
+<!--
+  UploadSheet — upload one bank statement into Past Years
+  (docs/spec-past-books.md §2, §14): the account, the file, which column is
+  which (remembered per account), the balances when the file has none, then
+  what importing would do: the add-up proof, what is already here, and, on a
+  linked account, what the feed and the statement do not share. Nothing is
+  written until Import; the server checks again then.
+-->
+<script setup lang="ts">
+import { toast } from "vue-sonner";
+import { accountLabel, errorOf, fdate, money } from "~/components/Bank/bank";
+import type { ColumnMapDraft, PastAccount, StatementPreview } from "./past-books";
+
+const props = defineProps<{ orgId: string; accounts: PastAccount[] }>();
+const open = defineModel<boolean>("open", { default: false });
+const emit = defineEmits<{ done: [] }>();
+
+const { buildOrgPath } = useOrgNavigation();
+const phone = usePhoneLayout();
+
+const accountId = ref("");
+const file = ref<File | null>(null);
+const preview = ref<StatementPreview | null>(null);
+const busy = ref(false);
+const importing = ref(false);
+const error = ref("");
+const opening = ref("");
+const closing = ref("");
+const ticked = ref<number[]>([]);
+/** The column map sent; null until the person chooses, so the account's last one is used. */
+const sentMap = ref<ColumnMapDraft | null>(null);
+const editingMap = ref(false);
+const draft = reactive({ date: "", dateFormat: "MM/DD/YYYY", description: "", mode: "amount" as "amount" | "split", amount: "", debit: "", credit: "", balance: "" });
+/** One per file and account, so a retried Import cannot import twice. */
+let clientKey = crypto.randomUUID();
+/** Only the latest read is shown. */
+let reading = 0;
+
+function restart() {
+  preview.value = null;
+  error.value = "";
+  opening.value = "";
+  closing.value = "";
+  ticked.value = [];
+  sentMap.value = null;
+  editingMap.value = false;
+  clientKey = crypto.randomUUID();
+  reading += 1;
+  busy.value = false;
+}
+
+watch(open, (isOpen) => {
+  if (!isOpen) return;
+  restart();
+  file.value = null;
+  accountId.value = props.accounts.length === 1 ? props.accounts[0]!.id : "";
+}, { immediate: true });
+
+function chooseAccount(event: Event) {
+  accountId.value = (event.target as HTMLSelectElement).value;
+  restart();
+  void read();
+}
+function chooseFile(event: Event) {
+  file.value = (event.target as HTMLInputElement).files?.[0] ?? null;
+  restart();
+  void read();
+}
+
+function form(): FormData {
+  const f = new FormData();
+  f.append("orgId", props.orgId);
+  f.append("accountId", accountId.value);
+  f.append("file", file.value!);
+  if (sentMap.value) f.append("columnMap", JSON.stringify(sentMap.value));
+  if (opening.value.trim()) f.append("opening", opening.value.replace(/[$,\s]/g, ""));
+  if (closing.value.trim()) f.append("closing", closing.value.replace(/[$,\s]/g, ""));
+  if (ticked.value.length) f.append("includeNotInFeed", JSON.stringify(ticked.value));
+  return f;
+}
+
+function fillDraft(p: StatementPreview) {
+  const m = p.columnMap;
+  const has = (c?: string | null) => (c && p.headers.includes(c) ? c : "");
+  draft.date = has(m?.date);
+  draft.dateFormat = m?.dateFormat ?? "MM/DD/YYYY";
+  draft.description = has(m?.description);
+  draft.mode = m?.debit || m?.credit ? "split" : "amount";
+  draft.amount = has(m?.amount);
+  draft.debit = has(m?.debit);
+  draft.credit = has(m?.credit);
+  draft.balance = has(m?.balance);
+}
+
+async function read() {
+  if (!accountId.value || !file.value) return;
+  const mine = ++reading;
+  busy.value = true;
+  error.value = "";
+  try {
+    const r = await $fetch<StatementPreview>("/api/org/past-books/imports/preview", { method: "POST", body: form() });
+    if (mine !== reading) return;
+    preview.value = r;
+    if (r.state === "needs_map") fillDraft(r);
+  } catch (e) {
+    if (mine !== reading) return;
+    preview.value = null;
+    error.value = errorOf(e);
+  } finally {
+    if (mine === reading) busy.value = false;
+  }
+}
+
+function changeColumns() {
+  fillDraft(preview.value!);
+  editingMap.value = true;
+}
+function useColumns() {
+  sentMap.value = {
+    date: draft.date,
+    dateFormat: draft.dateFormat,
+    description: draft.description,
+    ...(draft.mode === "amount" ? { amount: draft.amount } : { debit: draft.debit, credit: draft.credit }),
+    balance: draft.balance || null,
+  };
+  editingMap.value = false;
+  ticked.value = [];
+  void read();
+}
+
+function tick(line: number, on: boolean) {
+  ticked.value = on ? [...ticked.value, line] : ticked.value.filter((n) => n !== line);
+  void read();
+}
+
+async function importIt() {
+  if (importing.value || busy.value || preview.value?.state !== "ready") return;
+  importing.value = true;
+  error.value = "";
+  try {
+    const body = form();
+    body.append("clientKey", clientKey);
+    const r = await $fetch<{ written: number; already: boolean }>("/api/org/past-books/imports", { method: "POST", body });
+    toast.success(r.already ? "That statement is already uploaded" : r.written ? `${count(r.written, "row")} imported` : "Statement kept as proof. No new rows.");
+    open.value = false;
+    emit("done");
+  } catch (e) {
+    // A refusal names the preview it found; show that.
+    const data = (e as { data?: { data?: { preview?: StatementPreview }; preview?: StatementPreview } }).data;
+    const refused = data?.data?.preview ?? data?.preview;
+    if (refused) preview.value = refused;
+    error.value = errorOf(e);
+  } finally {
+    importing.value = false;
+  }
+}
+
+const count = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+const signed = (v: number) => `${v < 0 ? "−" : ""}${money(Math.abs(v))}`;
+/** What the rows add, from the proof: closing − opening − gap. */
+const rowsSum = computed(() => {
+  const p = preview.value;
+  if (!p?.proof || p.opening == null || p.closing == null) return 0;
+  return Math.round((p.closing - p.opening - p.proof.gap) * 100) / 100;
+});
+const showMapEditor = computed(() => !phone.value && preview.value && (preview.value.state === "needs_map" || editingMap.value));
+const needsBalances = computed(() => preview.value?.state === "needs_balances" || (!!preview.value && !preview.value.balancesFromFile && (!!opening.value || !!closing.value)));
+const COLUMNS = [
+  { key: "date", label: "Date" },
+  { key: "description", label: "Description" },
+] as const;
+const selectClass = "w-full px-3 py-2 border rounded-md bg-background";
+</script>
+
+<template>
+  <AppBottomSheet v-model:open="open" title="Upload a statement" description="Only the months before your books start. Nothing here goes into your books.">
+    <div class="space-y-4" data-testid="upload-sheet">
+      <p v-if="!accounts.length" class="text-sm t-text" data-testid="upload-no-account">Add the account first, then upload its statements.</p>
+      <template v-else>
+        <div class="space-y-1">
+          <Label for="pb-account">Account</Label>
+          <select id="pb-account" :value="accountId" :class="selectClass" @change="chooseAccount">
+            <option value="">Choose the account</option>
+            <option v-for="a in accounts" :key="a.id" :value="a.id">{{ accountLabel(a) }}</option>
+          </select>
+        </div>
+        <div class="space-y-1">
+          <Label for="pb-file">Statement file (CSV or OFX)</Label>
+          <input id="pb-file" type="file" accept=".csv,.ofx,.qfx,.txt" :class="selectClass" @change="chooseFile">
+        </div>
+      </template>
+
+      <div v-if="busy" class="py-4 flex justify-center"><span class="spinner-ios" role="status" aria-label="Reading the statement" /></div>
+      <p v-if="error" role="alert" class="text-sm text-destructive" data-testid="upload-error">{{ error }}</p>
+
+      <template v-if="preview">
+        <p v-if="preview.warnings.includes('mask_differs')" class="text-sm text-warning" data-testid="upload-mask">
+          The file's account number ends in different digits than this account. Check you chose the right one.
+        </p>
+
+        <p v-if="preview.state === 'needs_map' && phone" class="text-sm t-text" data-testid="upload-map-desk">Open on a computer to map columns.</p>
+        <form v-else-if="showMapEditor" class="space-y-3" data-testid="upload-map" @submit.prevent="useColumns">
+          <p class="text-sm t-text">{{ preview.mapProblem ?? "Which column is which?" }}</p>
+          <div class="grid gap-3 sm:grid-cols-2">
+            <div v-for="c in COLUMNS" :key="c.key" class="space-y-1">
+              <Label :for="`pb-col-${c.key}`">{{ c.label }}</Label>
+              <select :id="`pb-col-${c.key}`" v-model="draft[c.key]" :class="selectClass">
+                <option value="">Choose a column</option>
+                <option v-for="h in preview.headers" :key="h" :value="h">{{ h }}</option>
+              </select>
+            </div>
+            <div class="space-y-1">
+              <Label for="pb-format">Dates are written</Label>
+              <select id="pb-format" v-model="draft.dateFormat" :class="selectClass">
+                <option value="MM/DD/YYYY">03/14/2026</option>
+                <option value="M/D/YY">3/14/26</option>
+                <option value="YYYY-MM-DD">2026-03-14</option>
+              </select>
+            </div>
+            <div class="space-y-1">
+              <Label for="pb-mode">Amounts are in</Label>
+              <select id="pb-mode" v-model="draft.mode" :class="selectClass">
+                <option value="amount">One column</option>
+                <option value="split">A debit and a credit column</option>
+              </select>
+            </div>
+            <div v-for="key in draft.mode === 'amount' ? (['amount'] as const) : (['debit', 'credit'] as const)" :key="key" class="space-y-1">
+              <Label :for="`pb-col-${key}`" class="capitalize">{{ key }}</Label>
+              <select :id="`pb-col-${key}`" v-model="draft[key]" :class="selectClass">
+                <option value="">Choose a column</option>
+                <option v-for="h in preview.headers" :key="h" :value="h">{{ h }}</option>
+              </select>
+            </div>
+            <div class="space-y-1">
+              <Label for="pb-col-balance">Balance (optional)</Label>
+              <select id="pb-col-balance" v-model="draft.balance" :class="selectClass">
+                <option value="">No balance column</option>
+                <option v-for="h in preview.headers" :key="h" :value="h">{{ h }}</option>
+              </select>
+            </div>
+          </div>
+          <AppButton type="submit" size="sm" variant="outline" :disabled="busy">Show What It Holds</AppButton>
+        </form>
+
+        <div v-if="preview.state === 'no_start'" class="space-y-1 text-sm t-text" data-testid="upload-no-start">
+          <p>Set your start date first. Past Years holds what happened before it.</p>
+          <NuxtLink :to="buildOrgPath('/admin/payments/opening')" class="t-text-accent hover:underline">Open the opening record</NuxtLink>
+        </div>
+
+        <div v-if="preview.state === 'unreadable'" class="space-y-1 text-sm" data-testid="upload-unreadable">
+          <p class="text-destructive">{{ preview.problems.length ? "Some rows could not be read." : "The file has no rows." }}</p>
+          <ul class="t-text-muted">
+            <li v-for="p in preview.problems.slice(0, 10)" :key="p.line">Line {{ p.line }}: {{ p.text }}</li>
+          </ul>
+        </div>
+
+        <div v-if="preview.state === 'after_start'" class="space-y-1 text-sm" data-testid="upload-after-start">
+          <p class="text-destructive">{{ count(preview.afterStart.length, "row") }} on or after your books' start, {{ fdate(preview.startDate) }}. Upload only the months before it.</p>
+          <ul class="t-text-muted tabular-nums">
+            <li v-for="r in preview.afterStart.slice(0, 10)" :key="r.line">{{ fdate(r.date) }} · {{ r.name }} · {{ signed(r.amount) }}</li>
+          </ul>
+        </div>
+
+        <form v-if="needsBalances" class="space-y-3" data-testid="upload-balances" @submit.prevent="read">
+          <p class="text-sm t-text">The file has no balances. Type the statement's opening and closing balance.</p>
+          <div class="grid gap-3 sm:grid-cols-2">
+            <div class="space-y-1">
+              <Label for="pb-opening">Opening balance</Label>
+              <AppInput id="pb-opening" v-model="opening" inputmode="decimal" />
+            </div>
+            <div class="space-y-1">
+              <Label for="pb-closing">Closing balance</Label>
+              <AppInput id="pb-closing" v-model="closing" inputmode="decimal" />
+            </div>
+          </div>
+          <AppButton type="submit" size="sm" variant="outline" :disabled="busy || !opening.trim() || !closing.trim()">Check It Adds Up</AppButton>
+        </form>
+
+        <p v-if="preview.state === 'does_not_add_up' && preview.proof" role="alert" class="text-sm text-destructive tabular-nums" data-testid="upload-gap">
+          This statement does not add up: it starts at {{ signed(preview.opening ?? 0) }}, its rows add {{ signed(rowsSum) }}, and it ends at {{ signed(preview.closing ?? 0) }} ({{ signed(preview.proof.gap) }}).
+          <template v-if="preview.proof.jump"> {{ preview.proof.jump.text }}</template>
+        </p>
+
+        <div v-if="preview.state === 'ready' || preview.state === 'does_not_add_up'" class="space-y-3 text-sm t-text">
+          <p v-if="preview.state === 'ready'" class="tabular-nums" data-testid="upload-adds-up">
+            <AppStatusDot tone="good" label="Adds up" />
+            {{ fdate(preview.periodStart) }} to {{ fdate(preview.periodEnd) }}: {{ signed(preview.opening ?? 0) }} to {{ signed(preview.closing ?? 0) }}.
+          </p>
+          <p data-testid="upload-counts">
+            {{ count(preview.toWrite, "new row") }} to import.
+            <template v-if="preview.alreadyHere">{{ count(preview.alreadyHere, "row") }} {{ preview.alreadyHere === 1 ? "is" : "are" }} already here.</template>
+          </p>
+
+          <div v-if="preview.notInFeed.length" class="space-y-1" data-testid="upload-not-in-feed">
+            <p class="font-medium">Not in the bank feed</p>
+            <p class="text-xs t-text-muted">The feed starts {{ fdate(preview.feedFrom) }}. Tick only rows the feed is missing.</p>
+            <label v-for="r in preview.notInFeed" :key="r.line" class="flex items-start gap-2">
+              <input type="checkbox" class="mt-1" :checked="ticked.includes(r.line)" :data-line="r.line" @change="tick(r.line, ($event.target as HTMLInputElement).checked)">
+              <span class="min-w-0 flex-1 truncate">{{ fdate(r.date) }} · {{ r.name }}</span>
+              <span class="tabular-nums">{{ signed(r.amount) }}</span>
+            </label>
+          </div>
+
+          <div v-if="preview.notOnStatement.length" class="space-y-1" data-testid="upload-not-on-statement">
+            <p class="font-medium">In the feed, not on this statement</p>
+            <ul class="t-text-muted tabular-nums">
+              <li v-for="r in preview.notOnStatement" :key="r.id">{{ fdate(r.date) }} · {{ r.name }} · {{ signed(r.amount) }}</li>
+            </ul>
+          </div>
+
+          <AppButton v-if="preview.format === 'csv' && !editingMap && !phone" type="button" size="sm" variant="ghost" @click="changeColumns">Change Columns</AppButton>
+        </div>
+      </template>
+    </div>
+    <template #footer>
+      <div class="flex justify-end gap-2">
+        <AppButton type="button" variant="outline" @click="open = false">Cancel</AppButton>
+        <AppButton type="button" :disabled="preview?.state !== 'ready' || busy || importing || editingMap" data-testid="upload-import" @click="importIt">
+          <Icon v-if="importing" name="lucide:loader-2" class="w-4 h-4 mr-1.5 animate-spin" />
+          Import Statement
+        </AppButton>
+      </div>
+    </template>
+  </AppBottomSheet>
+</template>

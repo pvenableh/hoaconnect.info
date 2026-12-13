@@ -8,6 +8,11 @@
 
   Before the bank schema is applied (or below the Track level) the routes say
   so, and the page says it calmly: no error wall, nothing to click.
+
+  Past statements (PastBooksStatementAccounts, docs/spec-past-books.md §2) sit
+  below, whatever the feed's state: they need payments or funds, not the bank
+  feed. A linked account whose last four match an account kept from statements
+  offers This Is the Account I Uploaded.
 -->
 <script setup lang="ts">
 import { toast } from "vue-sonner";
@@ -15,6 +20,7 @@ import {
   LINK_STORE_KEY, OFF_TEXT, accountLabel, bankOff, errorOf, fdate, loadPlaidLink, newClientKey, reasonOf,
   type AccountsAnswer, type BankAccount, type BankConnection, type PlaidLinkConfig, type StoredLink,
 } from "./bank";
+import type { PastAccount, PastAccountsAnswer } from "~/components/PastBooks/past-books";
 
 const { selectedOrgId } = await useSelectedOrg();
 const { buildOrgPath } = useOrgNavigation();
@@ -159,6 +165,44 @@ async function disconnect(c: BankConnection) {
   }
 }
 
+// ── Past statements (spec-past-books §2) ─────────────────────────────────────
+// Read on its own: it needs payments or funds, so a refusal just hides the part.
+const { data: past, refresh: refreshPast } = await useAsyncData<PastAccountsAnswer | null>(
+  () => `bank-settings-past-${selectedOrgId.value}`,
+  async () => {
+    if (!selectedOrgId.value) return null;
+    return await $fetch<PastAccountsAnswer>("/api/org/past-books/accounts", { query: { orgId: selectedOrgId.value } }).catch(() => null);
+  },
+  { server: false, watch: [selectedOrgId], default: () => null },
+);
+const pastChanged = () => Promise.all([refresh(), refreshPast()]);
+
+/** The account kept from statements that this linked account is, by its last four. */
+function uploadedTwin(a: BankAccount): PastAccount | null {
+  if (!past.value?.canUpload || !a.mask) return null;
+  return past.value.accounts.find((p) => p.statements && p.mask === a.mask) ?? null;
+}
+
+async function linkUploaded(a: BankAccount, twin: PastAccount) {
+  const ok = await confirm({
+    title: "Is this the account you uploaded?",
+    body: `The statements of ${accountLabel(twin)} move to ${accountLabel(a)}. Rows the bank feed already holds are kept once, and ${accountLabel(twin)} is removed.`,
+    confirmLabel: "Move the Statements",
+  });
+  if (!ok) return;
+  rowBusy.value = a.id;
+  rowError.value = { ...rowError.value, [a.id]: "" };
+  try {
+    await $fetch(`/api/org/past-books/accounts/${encodeURIComponent(twin.id)}/same-as`, { method: "POST", body: { orgId: selectedOrgId.value, accountId: a.id } });
+    toast.success("Statements moved");
+    await pastChanged();
+  } catch (e) {
+    rowError.value = { ...rowError.value, [a.id]: errorOf(e) };
+  } finally {
+    rowBusy.value = null;
+  }
+}
+
 // ── Accounts ─────────────────────────────────────────────────────────────────
 const rowBusy = ref<string | null>(null);
 const rowError = ref<Record<string, string>>({});
@@ -281,6 +325,9 @@ const setFund = (a: BankAccount, fund: string) => patchAccount(a, { fund: fund |
                   </p>
                   <p v-if="a.subtype" class="text-xs t-text-muted capitalize">{{ a.subtype }}</p>
                 </div>
+                <AppButton v-if="a.status === 'active' && uploadedTwin(a)" size="sm" variant="outline" :disabled="rowBusy === a.id" data-testid="past-same-as" @click="linkUploaded(a, uploadedTwin(a)!)">
+                  This Is the Account I Uploaded
+                </AppButton>
               </div>
               <div v-if="a.status !== 'disconnected'" class="grid gap-3 sm:grid-cols-2">
                 <div class="space-y-1">
@@ -315,6 +362,8 @@ const setFund = (a: BankAccount, fund: string) => patchAccount(a, { fund: fund |
           </ul>
         </section>
       </template>
+
+      <PastBooksStatementAccounts v-if="!pending && past && selectedOrgId" :org-id="selectedOrgId" :past="past" @changed="pastChanged" />
     </PageContainer>
   </div>
 </template>

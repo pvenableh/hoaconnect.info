@@ -1,0 +1,130 @@
+<!--
+  StatementAccounts — Setup › Bank, the part for months before the books'
+  start (docs/spec-past-books.md §2): upload a statement, add an account the
+  community has statements of but no bank link, and see (or remove) what was
+  uploaded. Accounts with nothing uploaded are linked ones, and are listed
+  above with the bank.
+-->
+<script setup lang="ts">
+import { toast } from "vue-sonner";
+import { accountLabel, errorOf, fdate } from "~/components/Bank/bank";
+import type { PastAccount, PastAccountsAnswer, PastImport } from "./past-books";
+
+const props = defineProps<{ orgId: string; past: PastAccountsAnswer }>();
+const emit = defineEmits<{ changed: [] }>();
+const { confirm } = useConfirm();
+const phone = usePhoneLayout();
+
+const shown = computed(() => props.past.accounts.filter((a) => a.statements || a.imports.length));
+const uploadOpen = ref(false);
+const addOpen = ref(false);
+const name = ref("");
+const mask = ref("");
+const fund = ref("");
+const saving = ref(false);
+const addError = ref("");
+
+function openAdd() {
+  name.value = "";
+  mask.value = "";
+  fund.value = "";
+  addError.value = "";
+  addOpen.value = true;
+}
+
+async function addAccount() {
+  if (saving.value || !name.value.trim()) return;
+  saving.value = true;
+  addError.value = "";
+  try {
+    await $fetch("/api/org/past-books/accounts", { method: "POST", body: { orgId: props.orgId, name: name.value.trim(), mask: mask.value.trim(), fund: fund.value || null } });
+    toast.success("Account added");
+    addOpen.value = false;
+    emit("changed");
+  } catch (e) {
+    addError.value = errorOf(e);
+  } finally {
+    saving.value = false;
+  }
+}
+
+const period = (i: PastImport) => `${fdate(i.periodStart)} to ${fdate(i.periodEnd)}`;
+
+async function remove(a: PastAccount, i: PastImport) {
+  const ok = await confirm({
+    title: "Remove this statement?",
+    body: `Its rows leave ${accountLabel(a)} and its report is withdrawn. A statement with labelled rows cannot be removed.`,
+    confirmLabel: "Remove Statement",
+    destructive: true,
+  });
+  if (!ok) return;
+  try {
+    await $fetch(`/api/org/past-books/imports/${encodeURIComponent(i.id)}`, { method: "DELETE", query: { orgId: props.orgId } });
+    toast.success("Statement removed");
+    emit("changed");
+  } catch (e) {
+    toast.error(errorOf(e));
+  }
+}
+</script>
+
+<template>
+  <section class="ios-card p-4 sm:p-6 space-y-4" aria-labelledby="past-statements" data-testid="past-statements">
+    <div class="flex flex-wrap items-start justify-between gap-2">
+      <div class="min-w-0 space-y-1">
+        <h2 id="past-statements" class="type-card t-text">Past statements</h2>
+        <p class="text-sm t-text-muted">
+          <template v-if="past.startDate">Upload statements from before your books start on {{ fdate(past.startDate) }}. Nothing here goes into your books.</template>
+          <template v-else>Set your books' start date first. Only months before it are uploaded.</template>
+        </p>
+      </div>
+      <div v-if="past.canUpload" class="flex flex-wrap gap-2">
+        <AppButton v-if="!phone" size="sm" variant="outline" data-testid="past-add-account" @click="openAdd">Add an Account</AppButton>
+        <AppButton size="sm" variant="outline" :disabled="!past.startDate" data-testid="past-upload" @click="uploadOpen = true">Upload Statement</AppButton>
+      </div>
+    </div>
+
+    <ul v-if="shown.length" class="divide-y rounded-xl border">
+      <li v-for="a in shown" :key="a.id" class="p-3 sm:p-4 space-y-2" :data-past-account="a.id">
+        <p class="font-medium t-text">
+          {{ accountLabel(a) }}
+          <span v-if="a.statements" class="ml-2 text-xs font-normal t-text-muted">From uploaded statements</span>
+        </p>
+        <p v-if="!a.imports.length" class="text-sm t-text-muted">Nothing uploaded yet.</p>
+        <ul v-else class="space-y-1">
+          <li v-for="i in a.imports" :key="i.id" class="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm t-text" :data-import="i.id">
+            <span class="min-w-0 flex-1 tabular-nums">
+              {{ period(i) }} · {{ i.rowCount }} {{ i.rowCount === 1 ? "row" : "rows" }}<template v-if="i.state === 'draft'"> · Not finished, remove it and upload again</template>
+            </span>
+            <a v-if="i.file" :href="`/api/directus/assets/${i.file}`" target="_blank" rel="noopener" class="t-text-accent hover:underline">View File</a>
+            <AppButton v-if="past.canUpload && !phone" size="xs" variant="ghost" @click="remove(a, i)">Remove</AppButton>
+          </li>
+        </ul>
+      </li>
+    </ul>
+
+    <PastBooksUploadSheet v-if="past.canUpload" v-model:open="uploadOpen" :org-id="orgId" :accounts="past.accounts" @done="emit('changed')" />
+
+    <AppBottomSheet v-model:open="addOpen" title="Add an account" description="For an account you have statements of and no bank link.">
+      <form class="space-y-3" data-testid="past-add-form" @submit.prevent="addAccount">
+        <div class="space-y-1">
+          <Label for="pa-name">Account name</Label>
+          <AppInput id="pa-name" v-model="name" maxlength="120" placeholder="Operating checking" />
+        </div>
+        <div class="space-y-1">
+          <Label for="pa-mask">Last four digits (optional)</Label>
+          <AppInput id="pa-mask" v-model="mask" inputmode="numeric" maxlength="4" />
+        </div>
+        <div class="space-y-1">
+          <Label for="pa-fund">Holds the fund</Label>
+          <FundsFundSelect id="pa-fund" :org-id="orgId" :model-value="fund" @update:model-value="fund = $event" />
+        </div>
+        <p v-if="addError" role="alert" class="text-sm text-destructive">{{ addError }}</p>
+        <div class="flex justify-end gap-2">
+          <AppButton type="button" variant="outline" @click="addOpen = false">Cancel</AppButton>
+          <AppButton type="submit" :disabled="saving || !name.trim()">Add Account</AppButton>
+        </div>
+      </form>
+    </AppBottomSheet>
+  </section>
+</template>

@@ -3,6 +3,8 @@
   with their balance and 30-day trend, each fund against the bank, the
   matches to confirm and the feed with filters. Admins and board seats read it
   (money:read); acting on a row is `money:enter`, and the routes decide again.
+  A row dated before the books' start (`beforeStart`) says so and offers no
+  record or match action: it is Past Years' (docs/spec-past-books.md §3).
   Before the bank schema is applied (or below Track) it says so calmly.
 -->
 <script setup lang="ts">
@@ -149,9 +151,9 @@ async function setParty(r: BankRow, p: { kind: "unit" | "vendor"; id: string; la
 // ── Record as Payment, and payouts (spec-payments-desk §7) ───────────────────
 const recordOpen = ref(false);
 const recordPrefill = ref<RecordPrefill | null>(null);
-const canRecordRow = (r: BankRow) => r.match_kind === "none" && !r.pending && !r.removed_at && (r.amount ?? 0) > 0 && r.party?.kind === "unit";
+const canRecordRow = (r: BankRow) => !r.beforeStart && r.match_kind === "none" && !r.pending && !r.removed_at && (r.amount ?? 0) > 0 && r.party?.kind === "unit";
 /** Money in that nobody has put a name on (spec-payments-desk §18.1). */
-const canRecordUnnamed = (r: BankRow) => r.match_kind === "none" && !r.pending && !r.removed_at && (r.amount ?? 0) > 0 && !r.party;
+const canRecordUnnamed = (r: BankRow) => !r.beforeStart && r.match_kind === "none" && !r.pending && !r.removed_at && (r.amount ?? 0) > 0 && !r.party;
 function recordAsUnidentified(r: BankRow) {
   recordPrefill.value = {
     unidentified: true,
@@ -190,13 +192,13 @@ const payoutsVersion = usePayoutsVersion();
 // A match or an undo anywhere (this page or a payout's record) reads the feed again.
 watch(payoutsVersion, () => changed());
 
-/** The row menu has something to offer. */
+/** The row menu has something to offer. An older match before the start can still be undone. */
 const hasMatchAction = (r: BankRow) =>
-  ((r.match_kind === "none" || r.match_kind === "ignored") && !r.removed_at) || ["transfer", "expense", "deposit", "payout"].includes(r.match_kind ?? "");
+  (((r.match_kind === "none" && !r.beforeStart) || r.match_kind === "ignored") && !r.removed_at) || ["transfer", "expense", "deposit", "payout"].includes(r.match_kind ?? "");
 const hasPartyAction = (r: BankRow) => r.party !== undefined && (!r.removed_at || !!r.party);
 
 /** Phone (2.8): rows not yet matched among those loaded; the feed pages, so "latest N" while more remain. */
-const unmatchedLoaded = computed(() => rows.value.filter((r) => r.match_kind === "none" && !r.removed_at).length);
+const unmatchedLoaded = computed(() => rows.value.filter((r) => r.match_kind === "none" && !r.removed_at && !r.beforeStart).length);
 const amountText = (r: BankRow) => `${(r.amount ?? 0) < 0 ? "−" : "+"}${money(Math.abs(r.amount ?? 0))}`;
 </script>
 
@@ -296,6 +298,7 @@ const amountText = (r: BankRow) => `${(r.amount ?? 0) < 0 ? "−" : "+"}${money(
                 <p class="text-xs t-text-muted">
                   {{ fdate(r.date) }} · {{ r.accountName }}
                   <template v-if="r.pending"> · Pending</template>
+                  <template v-if="r.beforeStart"> · <span data-testid="bank-row-before-start">Before your start date</span></template>
                   <template v-if="r.removed_at"> · No longer at the bank</template>
                   <template v-if="r.recorded"> · <span class="t-text" data-testid="bank-row-recorded">Recorded · {{ r.recorded.name }}<template v-if="r.recorded.unit"> · {{ r.recorded.unit }}</template></span></template>
                   <template v-else-if="r.match_kind && r.match_kind !== 'none'"> · {{ MATCH_LABEL[r.match_kind] }}</template>

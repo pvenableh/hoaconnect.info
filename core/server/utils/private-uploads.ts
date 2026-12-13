@@ -30,13 +30,20 @@ export interface UploadPart {
   data: Buffer;
 }
 
-export type UploadKind = "pdf" | "jpeg" | "png" | "webp";
+/**
+ * `csv` and `ofx` are a bank's statement export (Past Years). Text has no
+ * first bytes to go by, so `uploadKindOf` never answers them: the route that
+ * takes one says which it is (`RecordUploadRules.kindOf`), after reading it.
+ */
+export type UploadKind = "pdf" | "jpeg" | "png" | "webp" | "csv" | "ofx";
 
 export const UPLOAD_MIME: Record<UploadKind, string> = {
   pdf: "application/pdf",
   jpeg: "image/jpeg",
   png: "image/png",
   webp: "image/webp",
+  csv: "text/csv",
+  ofx: "application/x-ofx",
 };
 
 const EXTENSION: Record<UploadKind, RegExp> = {
@@ -44,6 +51,8 @@ const EXTENSION: Record<UploadKind, RegExp> = {
   jpeg: /\.jpe?g$/i,
   png: /\.png$/i,
   webp: /\.webp$/i,
+  csv: /\.(csv|txt)$/i,
+  ofx: /\.(ofx|qfx)$/i,
 };
 
 /** What the bytes are, by their first bytes; never by the name or the type the browser sent. */
@@ -69,6 +78,8 @@ export interface RecordUploadRules {
   tooBig: string;
   /** The name to use when the browser sent none, without an extension: "lease". */
   fallbackName: string;
+  /** What the bytes are, when they have no first bytes to go by (a statement's CSV or OFX). */
+  kindOf?: (bytes: Buffer) => UploadKind | null;
   /**
    * Re-encode what was accepted before it is stored (a slide image is capped
    * and optimized). Runs after the checks above; what it returns is stored if
@@ -85,7 +96,8 @@ export async function storeRecordUpload(
 ): Promise<{ id: string; filename: string; type: string }> {
   if (!part?.data?.length) throw createError({ statusCode: 400, message: rules.missing });
   if (part.data.length > rules.maxBytes) throw createError({ statusCode: 413, message: rules.tooBig });
-  let kind = uploadKindOf(part.data);
+  const kindOf = rules.kindOf ?? uploadKindOf;
+  let kind = kindOf(part.data);
   if (!kind || !rules.accept.includes(kind)) throw createError({ statusCode: 400, message: rules.wrongKind });
 
   const ext = (k: UploadKind) => (k === "jpeg" ? "jpg" : k);
@@ -93,7 +105,7 @@ export async function storeRecordUpload(
   let filename = (part.filename || `${rules.fallbackName}.${ext(kind)}`).replace(/[\\/]/g, "_").slice(0, 200);
   if (rules.prepare) {
     const prepared = await rules.prepare(data, UPLOAD_MIME[kind], filename);
-    kind = uploadKindOf(prepared.bytes);
+    kind = kindOf(prepared.bytes);
     if (!kind || !rules.accept.includes(kind)) throw createError({ statusCode: 400, message: rules.wrongKind });
     data = prepared.bytes;
     filename = prepared.filename.replace(/[\\/]/g, "_").slice(0, 200);
