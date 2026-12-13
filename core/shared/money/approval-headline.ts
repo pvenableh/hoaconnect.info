@@ -71,7 +71,8 @@ export function approvalHeadline(kind: string, s: ApprovalSubject | null): strin
     const fees = s.late_fees ? `, and its late fees (${currency(s.late_fees)})` : "";
     return `Waive ${currency(s.amount)}${owedBy} for ${title}${owed}${fees}`;
   }
-  const what = `${currency(s.amount)}${s.vendor ? ` to ${s.vendor}` : ""} for ${s.title || "an unnamed expense"}`;
+  const vendor = "vendor" in s ? s.vendor : null;
+  const what = `${currency(s.amount)}${vendor ? ` to ${vendor}` : ""} for ${("title" in s ? s.title : null) || "an unnamed expense"}`;
   return kind === "void" ? `Void ${what}` : what;
 }
 

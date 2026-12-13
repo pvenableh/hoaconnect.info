@@ -3,7 +3,8 @@
  * route's preview and its write make the same drafts, one per home and owner,
  * with `unitAmounts("equal")` and `ownerShares`.
  */
-import { byUnitLabel, ownerShares, unitAmounts, type BillableLink, type CoOwnerSplit, type SplitUnit } from "./split";
+import { byUnitLabel, ownerShares, unitAmounts, type CoOwnerSplit, type SplitUnit } from "./split";
+import type { BillableLink } from "./engine";
 import type { UnitFacts } from "./engine";
 
 /** The most charges one run makes. */
