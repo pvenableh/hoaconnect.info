@@ -64,8 +64,8 @@ function db(): Db {
     hoa_member_units: [
       { id: 1, member_id: P.sela.memberId, unit_id: "u1", member_type: "owner", start_date: "2015-03-01", end_date: "2026-06-14", status: "published" },
       { id: 2, member_id: P.bea.memberId, unit_id: "u1", member_type: "owner", start_date: "2026-06-15", end_date: null, status: "published" },
-      { id: 3, member_id: P.cy.memberId, unit_id: "u2", member_type: "owner", start_date: null, end_date: null, status: "published" },
-      { id: 4, member_id: P.cy.memberId, unit_id: "u3", member_type: "owner", start_date: null, end_date: null, status: "published" },
+      { id: 3, member_id: P.cy.memberId, unit_id: "u2", member_type: "owner", start_date: "2010-01-01", end_date: null, status: "published" },
+      { id: 4, member_id: P.cy.memberId, unit_id: "u3", member_type: "owner", start_date: "2010-01-01", end_date: null, status: "published" },
       { id: 5, member_id: P.ty.memberId, unit_id: "u1", member_type: "tenant", start_date: "2026-07-01", end_date: null, status: "published" },
     ],
     finance_funds: [{ id: "f-op", organization: ORG, name: "Operating", kind: "operating", status: "active", date_created: "2026-01-01" }],
@@ -183,6 +183,46 @@ describe("an unshared year", () => {
     expect(cap.notices).toEqual([]);
     expect(cap.ledger.map((e) => e.event_type)).toEqual(["past_year_shared"]);
     expect(await share()).toMatchObject({ already: true });
+  });
+});
+
+describe("an owner link with no start date (PB.9)", () => {
+  const noStart = (unit: string, over: Record<string, unknown> = {}) => {
+    const l = state.db.hoa_member_units!.find((x) => x.unit_id === unit && x.member_id === P.cy.memberId)!;
+    Object.assign(l, { start_date: null, ...over });
+  };
+
+  it("refuses Share with Owners, naming the homes, and the Owners tab says why", async () => {
+    close();
+    noStart("u3");
+    noStart("u2");
+    as(WHO.ann);
+    const r = await refused(share());
+    expect(r).toMatchObject({ status: 409, reason: "no_start_date" });
+    expect(r.message).toBe("Add the day each owner took over first: Unit 2 and Unit 3 have owners with no start date, who would see nothing.");
+    expect(state.db.past_years![0]!.shared_at).toBeNull();
+    expect((await h.owners!(ev({ params: y26, query: { orgId: ORG } }))).shareProblem).toBe(r.message);
+  });
+
+  it("a link that ended before the year, a tenant's, or an archived one does not stop sharing", async () => {
+    close();
+    noStart("u2", { end_date: "2025-12-31" });
+    noStart("u3", { status: "archived" });
+    state.db.hoa_member_units!.find((x) => x.id === 5)!.start_date = null;
+    as(WHO.ann);
+    expect(await share()).toMatchObject({ shared: true });
+  });
+
+  it("is not shown: the owner sees nothing for that home, and the preview says so", async () => {
+    close();
+    as(WHO.ann);
+    await share();
+    noStart("u3");
+    as(WHO.cy);
+    expect((await mine()).years.map((y: any) => y.unitId)).toEqual(["u2"]);
+    as(WHO.ann);
+    const p = await h.preview!(ev({ params: y26, query: { orgId: ORG, unitId: "u3" } }));
+    expect(p).toMatchObject({ owner: null, history: null, ownerWords: "Cy Home has no start date on this home, so they see nothing until the day they took over is added." });
   });
 });
 

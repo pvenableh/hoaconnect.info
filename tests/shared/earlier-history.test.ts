@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from "vitest";
 import {
-  earlierHistory, methodWord, monthOwned, NOTHING_CARRIED, ownedOn, ownershipOf, REFERENCE_HEADING, STATEMENTS_HEADING, type EarlierHistoryInput, type HistoryLine,
+  earlierHistory, homesWithoutStart, methodWord, monthOwned, NOTHING_CARRIED, ownedOn, ownershipOf, REFERENCE_HEADING, STATEMENTS_HEADING, type EarlierHistoryInput, type HistoryLine,
 } from "#core/shared/money/earlier-history";
 
 const MONTHS = Array.from({ length: 12 }, (_, i) => `2026-${String(i + 1).padStart(2, "0")}`);
@@ -172,7 +172,20 @@ describe("whose links count", () => {
       { unitId: "u5", memberType: null, memberDefault: "tenant" },
       { unitId: "u6", memberType: "owner", archived: true },
     ]);
-    expect([...own.keys()]).toEqual(["u1", "u4"]);
-    expect(own.get("u4")).toEqual([{ start: null, end: "2026-05-31" }]);
+    expect([...own.keys()]).toEqual(["u1"]);
+  });
+
+  it("an owner link with no start date is not shown, and names its home for the share check (PB.9)", () => {
+    const links = [
+      { unitId: "u1", memberType: "owner", start: "2020-01-01", end: null },
+      { unitId: "u4", memberType: null, memberDefault: "owner", start: null, end: "2026-05-31" },
+      { unitId: "u5", memberType: "owner", start: null, end: "2025-12-31" },
+      { unitId: "u6", memberType: "owner", start: null, end: null, archived: true },
+      { unitId: "u7", memberType: "tenant", start: null, end: null },
+      { unitId: "u8", memberType: "owner", start: null, end: null },
+    ];
+    expect([...ownershipOf(links).keys()]).toEqual(["u1"]);
+    expect(homesWithoutStart(links, "2026-01-01")).toEqual(["u4", "u8"]);
+    expect(homesWithoutStart(links, "2025-01-01")).toEqual(["u4", "u5", "u8"]);
   });
 });

@@ -156,6 +156,22 @@ describe("the files", () => {
     expect((await file("csv", "compared")) as string).toContain("Unit 5,4800.00,0.00,-4800.00,No deposits labelled to this home");
   });
 
+  it("the bookkeeper's pack carries past-<year>.csv, and -compared.csv once old records are pasted", async () => {
+    const { pastPackFiles } = await import("#core/server/utils/bookkeeper-pack");
+    const pack = { orgId: ORG, month: "2026-01", lead: false, read: { pastYears: [{ id: "py", year: 2025 }] } };
+    state.who = KEEPER;
+    let files = await pastPackFiles(ev({}), pack);
+    expect(files.map((f) => f.name)).toEqual(["past-2025.csv"]);
+    expect(files[0]!.text).toBe(await file("csv"));
+    state.who = PERSONAS.admin;
+    await save({ text: SHEET, covers: [2025] });
+    state.who = KEEPER;
+    files = await pastPackFiles(ev({}), pack);
+    expect(files.map((f) => f.name)).toEqual(["past-2025.csv", "past-2025-compared.csv"]);
+    expect(files[1]!.text).toBe(await file("csv", "compared"));
+    expect(await pastPackFiles(ev({}), { ...pack, read: { pastYears: [] } })).toEqual([]);
+  });
+
   it("the PDF is drawn with the comparison", async () => {
     await save({ text: SHEET, covers: [2025] });
     const pdf = (await file("pdf")) as Buffer;

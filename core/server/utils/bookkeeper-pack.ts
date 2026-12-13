@@ -9,6 +9,8 @@ import { buildPack, packMonthOf, type Pack, type PackRows } from "#core/shared/m
 import { orgMembersSpec } from "./money-approvals";
 import { readBatchWithLead, refuseWhileQuickbooksLeads } from "./quickbooks";
 import { requirePackReader, type PackReader } from "./bookkeeper-access";
+import { readPastReports } from "./past-report";
+import { comparedCsv, linesCsv } from "./past-report-files";
 
 export const PACK_TX_FIELDS = [
   "id", "status", "method", "member", "unit", "amount", "convenience_fee", "platform_fee", "stripe_fee",
@@ -40,6 +42,7 @@ export function packSpecs(orgId: string): Record<string, any> {
     funds: { collection: "finance_funds", filter: org, fields: ["id", "name", "kind", "accounting_class"], limit: -1 },
     units: { collection: "hoa_units", filter: org, fields: ["id", "unit_number"], limit: -1 },
     bankAccounts: { collection: "bank_accounts", filter: org, fields: ["id", "name", "mask"], limit: -1 },
+    pastYears: { collection: "past_years", filter: org, fields: ["id", "year"], limit: -1 },
   };
 }
 
@@ -83,4 +86,26 @@ export async function packReaderOf(event: H3Event, r: PackRead): Promise<PackRea
 export function packOf(r: PackRead): Pack {
   if (r.lead) refuseWhileQuickbooksLeads();
   return buildPack(packRowsFrom(r.read), r.month);
+}
+
+/**
+ * The worksheet's files for the pack (docs/spec-past-books.md §8.3, PB.9):
+ * `past-<year>.csv` for every past year, and `past-<year>-compared.csv` where
+ * old records were pasted. Two more reads, only when the org has past years.
+ * A pack reader the worksheet's own gate refuses (no payments or funds module)
+ * gets the pack without them.
+ */
+export async function pastPackFiles(event: H3Event, r: PackRead): Promise<Array<{ name: string; text: string }>> {
+  if (!r.read.pastYears?.length) return [];
+  let reports;
+  try {
+    reports = await readPastReports(event, r.orgId, { doing: "The bookkeeper's pack" });
+  } catch (e: any) {
+    if (e?.statusCode === 403) return [];
+    throw e;
+  }
+  return reports.flatMap((d) => [
+    { name: `past-${d.report.year}.csv`, text: linesCsv(d) },
+    ...(d.report.compare ? [{ name: `past-${d.report.year}-compared.csv`, text: comparedCsv(d) }] : []),
+  ]);
 }

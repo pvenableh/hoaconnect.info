@@ -333,16 +333,43 @@ export function earlierHistory(input: EarlierHistoryInput): EarlierYear | null {
   };
 }
 
-/** A tenant, a representative or nobody: only an owner's own links count. */
-export function ownershipOf(
-  links: ReadonlyArray<{ unitId: string | null; memberType?: string | null; memberDefault?: string | null; start?: string | null; end?: string | null; archived?: boolean }>,
-): Map<string, Ownership[]> {
+export interface OwnerLink {
+  unitId: string | null;
+  memberType?: string | null;
+  memberDefault?: string | null;
+  start?: string | null;
+  end?: string | null;
+  archived?: boolean;
+}
+
+const isOwnerLink = (l: OwnerLink): boolean => !!l.unitId && !l.archived && (l.memberType ?? l.memberDefault ?? null) === "owner";
+
+/**
+ * A tenant, a representative or nobody: only an owner's own links count. A
+ * link with no start date is not shown at all (PB.9, Peter 2026-12-13): when
+ * the owner took over is unknown, so the history is not theirs to read yet.
+ */
+export function ownershipOf(links: ReadonlyArray<OwnerLink>): Map<string, Ownership[]> {
   const out = new Map<string, Ownership[]>();
   for (const l of links) {
-    if (!l.unitId || l.archived) continue;
-    const type = l.memberType ?? l.memberDefault ?? null;
-    if (type !== "owner") continue;
-    out.set(l.unitId, [...(out.get(l.unitId) ?? []), { start: day(l.start), end: day(l.end) }]);
+    if (!isOwnerLink(l) || !day(l.start)) continue;
+    out.set(l.unitId!, [...(out.get(l.unitId!) ?? []), { start: day(l.start), end: day(l.end) }]);
   }
   return out;
+}
+
+/**
+ * The homes with an owner link that has no start date and reaches the year
+ * (no end, or an end on or after its first day). Share with Owners is refused
+ * while there are any: those owners would see nothing.
+ */
+export function homesWithoutStart(links: ReadonlyArray<OwnerLink>, firstDay: string): string[] {
+  const out = new Set<string>();
+  for (const l of links) {
+    if (!isOwnerLink(l) || day(l.start)) continue;
+    const end = day(l.end);
+    if (end && end < firstDay) continue;
+    out.add(l.unitId!);
+  }
+  return [...out];
 }
