@@ -7,8 +7,9 @@
   PATCH /api/org/finance-level (never the SDK); the server refuses Records
   while open charges or active billing schedules remain, and its message is
   shown as it comes. Moving down keeps every record; it only hides surfaces.
-  Funds with a balance are read from the books (GET /api/org/funds) so the
-  down-move warning can name them.
+  Funds with a balance are read from the books (GET /api/org/funds), and dues
+  lines from GET /api/org/money/schedules, so the down-move warnings can name
+  what stays held and what stops billing.
 -->
 <script setup lang="ts">
 import { toast } from "vue-sonner";
@@ -20,6 +21,7 @@ import {
   type FinanceFeature,
   type FinanceLevel,
 } from "#core/shared/finance/levels";
+import { linesToPause } from "#core/shared/billing/schedule-fund";
 
 const props = defineProps<{
   orgId: string;
@@ -41,25 +43,30 @@ const dirty = computed(() => picked.value !== current.value);
 
 // What a move down from Track leaves holding money: read only when it is asked about.
 const heldFunds = ref<Array<{ name: string; cents: number }>>([]);
+const pausing = ref<Array<{ name: string; lines: number }>>([]);
 watch(
   () => [picked.value, current.value] as const,
   async ([to, from]) => {
     heldFunds.value = [];
+    pausing.value = [];
     if (to === from || from !== "track") return;
     try {
-      const r = await $fetch<{ funds: Array<{ name: string; kind: string; balance: number }> }>("/api/org/funds", { query: { orgId: props.orgId } });
+      const r = await $fetch<{ funds: Array<{ id: string; name: string; kind: string; status?: string; balance: number }> }>("/api/org/funds", { query: { orgId: props.orgId } });
       heldFunds.value = (r.funds ?? [])
         .filter((f) => f.kind !== "operating")
         .map((f) => ({ name: f.name, cents: Math.round((f.balance ?? 0) * 100) }))
         .filter((f) => f.cents !== 0);
+      // Payments off answers 404 here: then no dues bill, and nothing is warned.
+      const s = await $fetch<{ schedules: Array<{ status?: string | null; fund?: unknown }> }>("/api/org/money/schedules", { query: { orgId: props.orgId } });
+      pausing.value = linesToPause(r.funds ?? [], s.schedules ?? []);
     } catch {
-      /* the server's own check still runs; the warning just names fewer funds */
+      /* the server's own check still runs; the warning just names less */
     }
   }
 );
 
 const change = computed(() =>
-  levelChange(current.value, picked.value, { openCharges: 0, activeSchedules: 0, fundsWithBalance: heldFunds.value })
+  levelChange(current.value, picked.value, { openCharges: 0, activeSchedules: 0, fundsWithBalance: heldFunds.value, linesToPause: pausing.value })
 );
 const gained = computed(() => {
   const had = new Set(FINANCE_LEVELS.find((l) => l.key === current.value)!.features);

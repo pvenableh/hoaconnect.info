@@ -135,6 +135,8 @@ export interface LevelChangeState {
   readonly openCharges: number;
   readonly activeSchedules: number;
   readonly fundsWithBalance: ReadonlyArray<{ readonly name: string; readonly cents: number }>;
+  /** Dues lines billing a fund other than Operating (`linesToPause`): they pause without funds. */
+  readonly linesToPause?: ReadonlyArray<{ readonly name: string; readonly lines: number }>;
 }
 
 export interface LevelChangeResult {
@@ -183,6 +185,9 @@ export function levelChange(from: FinanceLevel, to: FinanceLevel, state: LevelCh
     warnings.push("A connected bank stops syncing but stays connected. To end it, disconnect it under Setup, Bank accounts, before you switch.");
   }
   if (hides.includes("funds")) {
+    for (const l of state.linesToPause ?? []) {
+      warnings.push(`${plural(l.lines, "dues line bills", "dues lines bill")} ${l.name} and will stop until funds are back. Months that fall due meanwhile are never billed.`);
+    }
     for (const f of state.fundsWithBalance) {
       if (f.cents !== 0) warnings.push(`${f.name} still holds ${dollars(f.cents)}. It stays on record, and new money can only go to Operating.`);
     }

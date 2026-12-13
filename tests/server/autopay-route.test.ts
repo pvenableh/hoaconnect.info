@@ -31,6 +31,7 @@ let methods: Row[];
 let charges: Row[];
 let orgRow: Row;
 let lead: boolean;
+let schedules: Row[];
 let writes: Row[];
 let body: Row;
 let batches: number;
@@ -39,6 +40,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   resetAccountingLeadCache();
   lead = false;
+  schedules = [];
   batches = 0;
   writes = [];
   orgRow = { id: ORG, name: "Oak Court", is_demo: false, stripe_connect_account_id: "acct_org", connect_charges_enabled: true };
@@ -64,7 +66,7 @@ beforeEach(() => {
       ...(specs.who ? { who: [{ first_name: "Olive", last_name: "Owner", email: "olive@example.com" }] } : {}),
       ...(specs.methods ? { methods: mine(methods, specs.methods.filter) } : {}),
       ...(specs.charges ? { charges } : {}),
-      ...(specs.pending ? { pending: [], schedules: [], operating: [] } : {}),
+      ...(specs.pending ? { pending: [], schedules, operating: [{ id: "f-op", kind: "operating", status: "active" }] } : {}),
     };
   });
   vi.stubGlobal("getTypedDirectus", () => ({
@@ -101,6 +103,16 @@ describe("GET autopay", () => {
     Object.assign(methods[0]!, { is_autopay: true, autopay_authorized_at: "2026-01-01T00:00:00Z", autopay_scope: "dues" });
     const res = await get(event);
     expect(res).toMatchObject({ on: true, scope: "dues", method: { label: "Chase ••6789" }, next: { totalCents: 40300, chargeIds: ["c1"] }, held: "waiting_notice", lastRun: null });
+  });
+  it("leaves a dues line funds-off has paused out of the estimate (plan-payments-easy Decided 13)", async () => {
+    Object.assign(methods[0]!, { is_autopay: true, autopay_authorized_at: "2026-01-01T00:00:00Z", autopay_scope: "dues" });
+    charges = [];
+    const line = (id: string, fund: string, amount: number) => ({ id, title: "Dues", amount, fund, status: "active", cadence: "monthly", start_date: "2099-01-01" });
+    schedules = [line("s-op", "f-op", 100), line("s-res", "f-res", 50)];
+    orgRow.modules = { finance_level: "collect" };
+    expect(await get(event)).toMatchObject({ next: { subtotalCents: 10000, estimate: true } });
+    orgRow.modules = { finance_level: "track" };
+    expect(await get(event)).toMatchObject({ next: { subtotalCents: 15000, estimate: true } });
   });
 });
 

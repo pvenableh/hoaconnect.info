@@ -63,3 +63,20 @@ export function linePaused(funds: readonly FundLike[], scheduleFund: unknown, fu
   const wanted = idOf(scheduleFund);
   return fundsOn === false && !!wanted && wanted !== lateFeeFundFor(funds);
 }
+
+/**
+ * The dues lines that would pause if funds went off, counted by fund name, for
+ * the warning on a lower finance level. Only active lines bill.
+ */
+export function linesToPause(
+  funds: ReadonlyArray<FundLike & { name?: string | null }>,
+  schedules: ReadonlyArray<{ status?: string | null; fund?: unknown }>
+): Array<{ name: string; lines: number }> {
+  const byName = new Map<string, number>();
+  for (const s of schedules) {
+    if ((s.status ?? "active") !== "active" || !linePaused(funds, s.fund, false)) continue;
+    const name = String(funds.find((f) => f.id === idOf(s.fund))?.name ?? "another fund");
+    byName.set(name, (byName.get(name) ?? 0) + 1);
+  }
+  return [...byName].map(([name, lines]) => ({ name, lines }));
+}

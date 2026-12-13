@@ -14,7 +14,7 @@ import { readItems, updateItem } from "@directus/sdk";
 import { z } from "zod";
 import { FINANCE_LEVEL_KEY, featureOn, financeLevelOf, isFinanceLevel, levelChange } from "#core/shared/finance/levels";
 import { dayInZone, pausedWatermark } from "#core/shared/billing/dues-plan";
-import { linePaused } from "#core/shared/billing/schedule-fund";
+import { linePaused, linesToPause } from "#core/shared/billing/schedule-fund";
 import { BILLING_TIMEZONE } from "#core/server/utils/dues-setup";
 import { fundBalances, operatingFundOf, type FundRow } from "#core/shared/funds/balances";
 import { buildFinanceLevelChangedEntry } from "#core/shared/ledger/entries";
@@ -61,9 +61,9 @@ export default defineEventHandler(async (event) => {
       open: { collection: "payment_requests", fields: ["id"], filter: { ...org, status: { _in: OPEN_CHARGE } }, limit: 1 },
       schedules: {
         collection: "payment_schedules",
-        fields: ["id"],
+        fields: ["id", "status", "fund"],
         filter: { ...org, _or: [{ status: { _eq: "active" } }, { status: { _null: true } }] },
-        limit: 1,
+        limit: -1,
       },
     },
   });
@@ -82,6 +82,7 @@ export default defineEventHandler(async (event) => {
     openCharges: read.open?.length ?? 0,
     activeSchedules: read.schedules?.length ?? 0,
     fundsWithBalance,
+    linesToPause: linesToPause(read.funds as FundRow[], read.schedules ?? []),
   });
   if (!change.allowed) throw createError({ statusCode: 409, message: change.reason ?? "That level can't be chosen yet." });
   if (from === to && modules[FINANCE_LEVEL_KEY] === to) return { level: to, changed: false, hides: [], warnings: [], recorded: false };

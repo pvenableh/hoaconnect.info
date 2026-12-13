@@ -1,3 +1,4 @@
+import { linesToPause } from "#core/shared/billing/schedule-fund";
 import { describe, expect, it } from "vitest";
 import {
   FINANCE_FEATURES,
@@ -102,6 +103,23 @@ describe("levelChange", () => {
     expect(r.warnings.some((w) => w.includes("Pool"))).toBe(false);
     // Decided 5 (spec-bank-accounts): the bank stays connected, and billed, until an admin disconnects it.
     expect(r.warnings.some((w) => w.includes("disconnect it under Setup, Bank accounts"))).toBe(true);
+  });
+  it("lowering from Track names the dues lines that will stop (plan-payments-easy Decided 13)", () => {
+    const funds = [
+      { id: "op", kind: "operating", name: "Operating" },
+      { id: "res", kind: "reserve", name: "Reserve" },
+    ];
+    const pausing = linesToPause(funds, [
+      { status: "active", fund: "res" },
+      { status: "active", fund: { id: "res" } },
+      { status: "paused", fund: "res" },
+      { status: "active", fund: "op" },
+      { status: "active", fund: null },
+    ]);
+    expect(pausing).toEqual([{ name: "Reserve", lines: 2 }]);
+    const r = levelChange("track", "collect", { ...none, linesToPause: pausing });
+    expect(r.warnings).toContain("2 dues lines bill Reserve and will stop until funds are back. Months that fall due meanwhile are never billed.");
+    expect(levelChange("collect", "track", { ...none, linesToPause: pausing }).warnings).toEqual([]);
   });
   it("Collect to Records is refused while charges are open", () => {
     const r = levelChange("collect", "records", { ...none, openCharges: 3 });

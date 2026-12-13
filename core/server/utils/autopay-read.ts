@@ -3,6 +3,8 @@
  * caller's own methods, charges, clearing payments and schedules, and the org's
  * fee and Connect fields, with the QuickBooks lead link inside it.
  */
+import { featureOn } from "#core/shared/finance/levels";
+import { lateFeeFundFor, linePaused } from "#core/shared/billing/schedule-fund";
 import { readBatchWithLead } from "#core/server/utils/quickbooks";
 import { PENDING_TX_FIELDS } from "#core/shared/billing/pending-payments";
 
@@ -45,7 +47,7 @@ export async function readAutopay(orgId: string, memberId: string, opts: { who?:
       org: {
         collection: "hoa_organizations",
         filter: { id: { _eq: orgId } },
-        fields: ["id", "name", "is_demo", "state", "allocation_order", "stripe_connect_account_id", "connect_charges_enabled", "convenience_fee_payer", "convenience_fee_bank_cents", "convenience_fee_card_bps"],
+        fields: ["id", "name", "is_demo", "state", "allocation_order", "stripe_connect_account_id", "connect_charges_enabled", "convenience_fee_payer", "convenience_fee_bank_cents", "convenience_fee_card_bps", "modules"],
         limit: 1,
       },
       methods: {
@@ -70,19 +72,20 @@ export async function readAutopay(orgId: string, memberId: string, opts: { who?:
       schedules: {
         collection: "payment_schedules",
         filter: { organization: { _eq: orgId }, member: { _eq: memberId }, status: { _eq: "active" } },
-        fields: ["id", "title", "member", "amount", "frequency", "cadence", "start_date", "end_date", "last_generated_period", "status"],
+        fields: ["id", "title", "member", "amount", "frequency", "cadence", "start_date", "end_date", "last_generated_period", "status", "fund"],
         limit: 50,
       },
       ...(opts.who
         ? { who: { collection: "hoa_members", filter: { id: { _eq: memberId }, organization: { _eq: orgId } }, fields: ["first_name", "last_name", "email"], limit: 1 } }
         : {}),
-      operating: { collection: "finance_funds", filter: { organization: { _eq: orgId }, kind: { _eq: "operating" } }, fields: ["id"], limit: 1 },
+      operating: { collection: "finance_funds", filter: { organization: { _eq: orgId }, kind: { _eq: "operating" } }, fields: ["id", "kind", "status", "date_created"], limit: -1 },
     },
     orgId,
   );
   const org = ((read.org ?? [])[0] ?? {}) as AutopayReadOrg;
   const charges = ((read.charges ?? []) as any[]).map((c) => ({ ...c, id: String(c.id), member: memberId }));
   const schedules = ((read.schedules ?? []) as any[]).map((s) => ({ ...s, member: memberId, amount: Number(s.amount) }));
+  const operating = (read.operating ?? []) as Array<{ id: string; kind?: string | null; status?: string | null; date_created?: string | null }>;
   const who = (read.who ?? [])[0] as { first_name?: string | null; last_name?: string | null; email?: string | null } | undefined;
   return {
     lead,
@@ -92,7 +95,9 @@ export async function readAutopay(orgId: string, memberId: string, opts: { who?:
     charges,
     pending: (read.pending ?? []) as any[],
     schedules,
-    operatingFundId: (((read.operating ?? [])[0] as { id?: string } | undefined)?.id ?? null) as string | null,
+    // What will bill next, for the estimate: a line funds-off has paused is left out.
+    billingSchedules: schedules.filter((s) => !linePaused(operating, s.fund, featureOn(org.modules, "funds"))),
+    operatingFundId: lateFeeFundFor(operating),
   };
 }
 

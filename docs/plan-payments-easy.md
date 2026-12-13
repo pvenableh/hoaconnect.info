@@ -702,6 +702,13 @@ tap count in the Shipped section. Targets:
       schedule line that bills a fund the level no longer offers stops
       generating charges, and the schedule shows a note saying why; raising
       the level again resumes it from the next due date, with no back-billing.
+    - **Rulings on the pause** (Peter, 2026-12-13, after 4.13 built it):
+      lines pause whenever funds are off (the level, an unset level, or the
+      funds toggle); a bill that comes due while paused is never billed; a
+      change to existing dues keeps a paused line, and a new line in another
+      fund is refused. Lowering the level warns which dues lines will stop, and
+      the autopay estimate leaves them out. **A pay-ahead payment priced before
+      the pause still posts its months**: the owner paid them into that fund.
 
 ## 11. Kickoff prompt for the conductor
 

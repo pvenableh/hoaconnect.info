@@ -108,7 +108,7 @@ export default defineEventHandler(async (event) => {
         order: asApplyOrder(r.org.allocation_order),
         operatingFundId: r.operatingFundId,
       }),
-    r.schedules,
+    r.billingSchedules,
     chargesOnTheirWay(r.pending),
   );
 
