@@ -10,6 +10,7 @@
  * last fund row and adds it to the all-funds total.
  */
 import { openingLineFrom, openingLineSpecs } from "#core/server/utils/opening";
+import { needsNameOf, unidentifiedSpec } from "#core/server/utils/unidentified-read";
 
 export default defineEventHandler(async (event) => {
   const orgId = await fundsOrgId(event, getQuery(event).orgId);
@@ -23,6 +24,7 @@ export default defineEventHandler(async (event) => {
         limit: -1,
       },
       ...openingLineSpecs(orgId),
+      unnamed: unidentifiedSpec(orgId),
       committed: {
         collection: "payment_expenses",
         fields: ["id", "fund", "status", "amount", "expense_date"],
@@ -49,6 +51,7 @@ export default defineEventHandler(async (event) => {
     expenses: [...read.expenses, ...(read.committed ?? [])].map((e: any) => ({
       id: e.id, fund: e.fund, status: e.status, amount: fundMoney(e.amount) ?? 0, paid_date: e.paid_date ?? null, expense_date: e.expense_date ?? null,
     })),
+    unidentified: needsNameOf(read.unnamed),
     opening: line ? { ...line, adjustedSince: line.adjustedSince.map((a) => ({ ...a, fund: a.fundId ? (fundName.get(a.fundId) ?? null) : null })) } : null,
   };
 });

@@ -46,6 +46,17 @@ const paymentMeta = (p: PayoutRecord["payments"][number]) =>
           {{ PAYOUT_STATUS[payout.status].label }}
         </p>
         <p v-if="payout.failureMessage" class="text-sm text-destructive">{{ payout.failureMessage }}</p>
+        <!-- Our books against what Stripe paid (spec-payments-desk §18.3, books rule 17). -->
+        <div v-if="data.clearing" class="space-y-1" data-testid="payout-clearing">
+          <p class="flex items-start gap-2 text-sm t-text tabular-nums">
+            <span class="status-dot mt-1.5" :class="`status-dot--${data.clearing.ok ? 'ok' : 'warn'}`" aria-hidden="true" />
+            <span v-if="data.clearing.ok">Adds up: {{ money(data.clearing.paid) }} of payments less fees and refunds</span>
+            <span v-else>Does not add up<template v-if="data.clearing.words">: {{ data.clearing.words }}</template></span>
+          </p>
+          <ul v-if="data.clearing.problems.length" class="pl-4 text-xs t-text-muted">
+            <li v-for="m in data.clearing.problems" :key="m">{{ m }}</li>
+          </ul>
+        </div>
         <BankPayoutMatch v-if="selectedOrgId" :org-id="selectedOrgId" :payout="payout" :can-match="data.canMatch" />
       </div>
 

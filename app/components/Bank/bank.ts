@@ -64,6 +64,8 @@ export interface AccountsAnswer {
   fundVsBank?: FundVsBankRow[];
   /** The opening under review (4.11): part of the bank balance not yet in a fund. */
   openingUnderReview?: { startDate: string; amount: number } | null;
+  /** Money nobody has named yet (spec-payments-desk §18.1): in the bank, in no fund. */
+  unidentified?: { count: number; amount: number } | null;
 }
 
 export interface BankRow {

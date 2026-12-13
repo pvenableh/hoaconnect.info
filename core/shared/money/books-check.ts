@@ -34,7 +34,10 @@ import { localIsoDate, orgTimeZone } from "../org-timezone";
 import { modeOfRow } from "../billing/stripe-mode";
 import { isCreditMemo } from "../funds/balances";
 import { everOwned, heldCreditByUnit, oneUnit, type UnitLink } from "./unit-money";
-import { payoutListingProblems, type StoredPayout } from "../billing/payout-items";
+import { payoutListingProblems, storedItemsOf, type StoredPayout } from "../billing/payout-items";
+import { clearPayout, clearingWords } from "../billing/payout-clearing";
+import { isUnidentified } from "./unidentified";
+import { isOfflinePayment } from "../receivables/record";
 import { addDays, earnsInterest, interestFor, rateHistoryOf } from "../billing/interest";
 
 type Ref = string | { id?: unknown } | null | undefined;
@@ -93,6 +96,12 @@ export interface BooksTransaction {
   /** Rule 15: the home it is for, and whether QuickBooks made it. */
   unit?: Ref;
   qbo_id?: string | null;
+  /** Rule 16: money nobody has named (4.8), and when somebody did. */
+  unidentified?: boolean | null;
+  assigned_at?: string | null;
+  /** Rule 17: the payout it is in, and its Stripe charge. */
+  payout?: Ref;
+  stripe_charge_id?: string | null;
 }
 
 export interface BooksAllocation {
@@ -168,8 +177,10 @@ export interface BooksRows {
   opening?: BooksOpeningRows | null;
   /** Rules 11 and 12: the community's `credit` and `refund` approvals. Absent: none. */
   moneyApprovals?: BooksMoneyApproval[];
-  /** Rule 14: the community's stored Stripe payouts (4.5a). Absent: none. */
+  /** Rules 14 and 17: the community's stored Stripe payouts (4.5a). Absent: none. */
   payouts?: StoredPayout[];
+  /** Rule 17's message: the account a payout went to. */
+  bankAccounts?: Array<{ id: string; name?: string | null; mask?: string | null }>;
 }
 
 export interface BooksOpeningRows {
@@ -224,6 +235,8 @@ export const RULES: ReadonlyArray<{ rule: number; title: string }> = [
   { rule: 13, title: "The collections desk agrees with the books" },
   { rule: 14, title: "Each Stripe payout's listing adds up to what reached the bank" },
   { rule: 15, title: "Every money row has its home" },
+  { rule: 16, title: "Money nobody has named holds nothing" },
+  { rule: 17, title: "Each Stripe payout clears to $0.00" },
   { rule: 18, title: "Interest and late fees follow the community's rules" },
   { rule: 20, title: "The opening holds: fund openings plus the line equal the bank statements" },
 ];
@@ -301,6 +314,7 @@ export function checkBooks(
     for (const t of rows.transactions) {
       const status = String(t.status ?? "");
       if (status === "pending") continue; // rule 6
+      if (isUnidentified(t)) continue; // rule 16: in no fund until it is assigned
       checked++;
       const list = byTx.get(t.id) ?? [];
       const got = sum(list);
@@ -694,6 +708,55 @@ export function checkBooks(
     push(15, checked, failures);
   }
 
+  // 16. Unnamed money holds nothing (docs/spec-payments-desk.md §11, §18.1).
+  {
+    const failures: BooksFailure[] = [];
+    let checked = 0;
+    for (const t of rows.transactions) {
+      const list = byTx.get(t.id) ?? [];
+      const refs = [tx(t.id), ...list.map((a) => alloc(a.id))];
+      const fail = (words: string) => failures.push({ message: `${txLabel(t)}: ${words}`, rows: refs });
+      if (isUnidentified(t)) {
+        checked++;
+        if (idOf(t.member)) fail("not named yet, but it has a household");
+        if (list.length) fail(`not named yet, but it has ${list.length} allocation row${list.length === 1 ? "" : "s"}`);
+        if (!t.method || t.method === "online" || t.method === "credit_memo") fail("only a payment received outside the app can be left unnamed");
+        if (t.status !== "succeeded") fail(`not named yet, but it is ${t.status || "without a status"}`);
+      } else if (t.status === "succeeded" && !t.qbo_id && t.method !== "credit_memo" && isOfflinePayment(t)) {
+        checked++;
+        if (!idOf(t.member)) fail("received outside the app, named, but it has no household");
+      }
+      if (t.assigned_at) {
+        if (isUnidentified(t)) fail("assigned, but still marked unnamed");
+        if (!list.length) fail("assigned, but it has no allocations");
+      }
+    }
+    push(16, checked, failures);
+  }
+
+  // 17. Each payout whose items were read clears to the cent (§18.2).
+  {
+    const failures: BooksFailure[] = [];
+    let checked = 0;
+    const read = (rows.payouts ?? []).filter((p) => p.items_read_at);
+    const refundRefs = new Set(rows.allocations.map((a) => String(a.refund_ref ?? "")).filter(Boolean));
+    const claimed: ReturnType<typeof storedItemsOf> = [];
+    for (const p of read) {
+      checked++;
+      const c = clearPayout(p, rows.transactions as never, refundRefs, claimed);
+      claimed.push(...storedItemsOf(p.items));
+      if (c.ok) continue;
+      const account = (rows.bankAccounts ?? []).find((a) => a.id === idOf(p.bank_account));
+      const to = account ? ` to ${account.name ?? "account"}${account.mask ? ` ••${account.mask}` : ""}` : p.destination_last4 ? ` to ••${p.destination_last4}` : "";
+      const why = [...(c.gapCents !== 0 ? [clearingWords(c)] : []), ...c.problems].join("; ");
+      failures.push({
+        message: `Payout ${p.stripe_payout_id || p.id.slice(0, 8)}${to}: ${why}`,
+        rows: [{ collection: "stripe_payouts", id: p.id }, ...c.rows.filter((r) => r.kind === "payment" && r.ref).map((r) => tx(r.ref!))],
+      });
+    }
+    push(17, checked, failures);
+  }
+
   // 18. Interest and fees follow the rules (docs/spec-payments-desk.md §11, §19).
   {
     const { checked, failures } = interestRule(rows);
@@ -997,6 +1060,7 @@ export function booksRowsFrom(read: Record<string, any[] | undefined>): BooksRow
     },
     moneyApprovals: (read.moneyApprovals ?? []) as BooksMoneyApproval[],
     payouts: (read.payouts ?? []) as StoredPayout[],
+    bankAccounts: (read.bankAccounts ?? []) as BooksRows["bankAccounts"],
   };
 }
 
@@ -1015,7 +1079,7 @@ export interface BooksReadSpec {
  */
 export function booksReadSpecs(
   orgId: string,
-): Record<"org" | "charges" | "transactions" | "allocations" | "funds" | "links" | "expenses" | "transfers" | "waivers" | "people" | "opening" | "openingAdjustments" | "openingApprovals" | "moneyApprovals" | "payouts", BooksReadSpec> {
+): Record<"org" | "charges" | "transactions" | "allocations" | "funds" | "links" | "expenses" | "transfers" | "waivers" | "people" | "opening" | "openingAdjustments" | "openingApprovals" | "moneyApprovals" | "payouts" | "bankAccounts", BooksReadSpec> {
   const org = { organization: { _eq: orgId } };
   return {
     org: {
@@ -1035,6 +1099,7 @@ export function booksReadSpecs(
       fields: [
         "id", "status", "method", "member", "amount", "net_amount", "stripe_payment_intent_id",
         "convenience_fee", "absorbed_fee", "platform_fee", "stripe_fee", "fee_refunded", "livemode", "metadata", "date_created", "payment_request", "pending_since", "unit", "qbo_id",
+        "unidentified", "assigned_at", "payout", "stripe_charge_id",
       ],
       filter: org,
       limit: -1,
@@ -1072,12 +1137,13 @@ export function booksReadSpecs(
       filter: { ...org, kind: { _in: ["credit", "refund"] } },
       limit: -1,
     },
-    // Rule 14 (4.5a).
+    // Rules 14 and 17 (4.5a, 4.8).
     payouts: {
       collection: "stripe_payouts",
-      fields: ["id", "stripe_payout_id", "amount", "automatic", "items_read_at", "gross", "fees", "refunds", "other", "items"],
+      fields: ["id", "stripe_payout_id", "amount", "automatic", "items_read_at", "gross", "fees", "refunds", "other", "items", "bank_account", "destination_last4"],
       filter: org,
       limit: -1,
     },
+    bankAccounts: { collection: "bank_accounts", fields: ["id", "name", "mask"], filter: org, limit: -1 },
   };
 }

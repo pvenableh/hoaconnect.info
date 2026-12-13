@@ -22,6 +22,8 @@ import type { DataTableSort } from "~/components/App/DataTable.vue";
 
 type DeskResponse = Desk & {
   quickbooksLeads: boolean;
+  /** Money nobody has named yet (spec-payments-desk §18.1). */
+  needsName?: { count: number; amount: number } | null;
   access: { canRecord: boolean; canRemind: boolean; canStatements: boolean; canBill: boolean; canCredit?: boolean };
 };
 
@@ -35,7 +37,7 @@ const props = withDefaults(
   }>(),
   { version: 0, chargeLinks: true },
 );
-const emit = defineEmits<{ changed: []; "set-up-dues": [] }>();
+const emit = defineEmits<{ changed: []; "set-up-dues": []; "needs-name": [] }>();
 
 const { buildOrgPath } = useOrgNavigation();
 const phone = usePhoneLayout();
@@ -310,6 +312,9 @@ useShortcuts([
             </AppButton>
           </template>
         </p>
+        <AppButton v-if="desk.needsName" variant="link" size="sm" class="h-auto p-0 type-meta t-text tabular-nums" data-testid="desk-needs-name" @click="emit('needs-name')">
+          {{ desk.needsName.count }} {{ desk.needsName.count === 1 ? "payment needs a name" : "payments need a name" }} · {{ money(Math.round(desk.needsName.amount * 100)) }}
+        </AppButton>
       </div>
 
       <AppEmptyState

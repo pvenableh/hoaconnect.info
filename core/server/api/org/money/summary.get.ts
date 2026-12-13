@@ -62,7 +62,7 @@ export default defineEventHandler(async (event) => {
     transactions: {
       collection: "payment_transactions",
       filter: { organization: { _eq: orgId }, status: { _in: ["succeeded", "refunded", "pending", "failed"] } },
-      fields: ["id", "status", "amount", "date_created", "received_on", "member.first_name", "member.last_name", "payment_request.title", "livemode"],
+      fields: ["id", "status", "amount", "date_created", "received_on", "member.first_name", "member.last_name", "payment_request.title", "livemode", "unidentified"],
       sort: ["-date_created"],
       limit: 40,
     },

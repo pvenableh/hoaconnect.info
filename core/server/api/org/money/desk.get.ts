@@ -18,6 +18,7 @@ import { chargesOnTheirWay, PENDING_TX_FIELDS } from "#core/shared/billing/pendi
 import { heldHomes, isHeldCharge } from "#core/shared/money/paid-ahead";
 import { requireReceivablesReadFrom } from "#core/server/utils/billing-access";
 import { readBatchWithLead } from "#core/server/utils/quickbooks";
+import { needsNameOf, unidentifiedSpec } from "#core/server/utils/unidentified-read";
 
 const idOf = (v: unknown): string | null =>
   v && typeof v === "object" ? (((v as { id?: unknown }).id as string | undefined) ?? null) : v ? String(v) : null;
@@ -67,6 +68,7 @@ export default defineEventHandler(async (event) => {
         limit: -1,
       },
       pending: { collection: "payment_transactions", filter: { ...org, status: { _eq: "pending" } }, fields: [...PENDING_TX_FIELDS], limit: -1 },
+      unnamed: unidentifiedSpec(orgId),
       people: { collection: "hoa_members", filter: org, fields: ["id", "email", "user.email"], limit: -1 },
       autopay: {
         collection: "payment_methods",
@@ -112,6 +114,7 @@ export default defineEventHandler(async (event) => {
   return {
     ...desk,
     quickbooksLeads: lead,
+    needsName: needsNameOf(read.unnamed),
     access: {
       // While QuickBooks leads, money is recorded and reminded there.
       canRecord: access.canRecord && !lead,

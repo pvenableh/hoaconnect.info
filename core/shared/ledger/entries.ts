@@ -1634,6 +1634,53 @@ export function buildPaymentRecordedEntry(input: {
 }
 
 
+/**
+ * Money received that nobody can name yet (spec-payments-desk §18.1). The same
+ * board-only `payment_recorded` event, with no household to name.
+ */
+export function buildUnidentifiedPaymentEntry(input: {
+  readonly organizationId: string;
+  readonly organizationName: string | null;
+  readonly payment: Pick<PaymentSubject, "transactionId" | "amount" | "method" | "reference" | "receivedOn" | "deposit">;
+  readonly actor: LedgerActor;
+  readonly occurredAt: string;
+}): LedgerEntry | null {
+  const p = input.payment;
+  const entry = buildPaymentRecordedEntry({
+    ...input,
+    payment: { ...p, memberId: null, memberName: null, description: null, currency: "usd" },
+    status: "succeeded",
+    source: "manual",
+  });
+  if (!entry) return null;
+  const money = formatMoney(entry.payload.amount as number, "USD");
+  const received = p.receivedOn ? `, received ${formatDay(p.receivedOn)}` : "";
+  const how = offlinePaymentPhrase(p as PaymentSubject);
+  return { ...entry, summary: `${how ?? "A payment"} for ${money}${received}, from someone not named yet.`, payload: { ...entry.payload, unidentified: true } };
+}
+
+/** "Payment of $450.00 received Dec 3, 2026 assigned to Jane Smith by Pat Lee." */
+export function buildPaymentAssignedEntry(input: {
+  readonly organizationId: string;
+  readonly organizationName: string | null;
+  readonly payment: Pick<PaymentSubject, "transactionId" | "memberId" | "memberName" | "amount" | "method" | "reference" | "receivedOn" | "description">;
+  readonly actor: LedgerActor;
+  readonly occurredAt: string;
+}): LedgerEntry | null {
+  const p = input.payment;
+  const entry = buildPaymentRecordedEntry({ ...input, payment: { ...p, currency: "usd" }, status: "succeeded", source: "manual" });
+  if (!entry) return null;
+  const money = formatMoney(entry.payload.amount as number, "USD");
+  const received = p.receivedOn ? ` received ${formatDay(p.receivedOn)}` : "";
+  const who = p.memberName?.trim() || "a household";
+  return {
+    ...entry,
+    summary: `Payment of ${money}${received} assigned to ${who} by ${input.actor.name ?? "an admin"}.`,
+    payload: { ...entry.payload, assigned: true },
+  };
+}
+
+
 /* ─────────────────────────────────────────────────────────────────────────────
  * payment_refunded
  * ────────────────────────────────────────────────────────────────────────── */

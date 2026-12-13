@@ -12,6 +12,7 @@ import { cents, fromCents } from "../money/charge-corrections";
 import { allocationDedupeKey, fundsDedupeKeysOn, isRecordNotUnique } from "./dedupe";
 import type { AllocLine, ApplyOrder } from "./allocate";
 import { backfillDate, capacityOf, chargeIdsOf, planBackfill, type BackfillPlan, type BackfillTx } from "./backfill";
+import { UNIDENTIFIED_MARK } from "../money/unidentified";
 
 type Client = { request: (cmd: any) => Promise<any> };
 
@@ -24,6 +25,11 @@ export interface BackfillResult {
   outcome: BackfillOutcome;
   plan: BackfillPlan | null;
 }
+
+const isMarkedUnidentified = (raw: unknown): boolean => {
+  if (typeof raw === "string") return raw.includes(`"${UNIDENTIFIED_MARK}"`);
+  return !!raw && typeof raw === "object" && !!(raw as Record<string, unknown>)[UNIDENTIFIED_MARK];
+};
 
 /**
  * Backfill one transaction. Skips one that already has `payment`/`credit`
@@ -39,6 +45,8 @@ export async function backfillOne(
 ): Promise<BackfillResult> {
   const orgId = String(idOf(tx.organization) ?? "");
   if (!orgId) return { outcome: "none", plan: null };
+  // Money nobody has named yet (4.8) holds nothing until it is assigned.
+  if (isMarkedUnidentified(tx.metadata)) return { outcome: "none", plan: null };
   if (!opts.knownUnbooked) {
     const has = ((await directus.request(
       readItems("payment_allocations" as never, {

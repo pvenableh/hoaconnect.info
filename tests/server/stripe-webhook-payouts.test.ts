@@ -167,6 +167,8 @@ describe("payout.paid — itemised", () => {
     expect(row).toMatchObject({ gross: 554.75, fees: 9.65, refunds: -11, other: 9.41 });
     expect(row.items).toEqual([
       { type: "refund", amount: -11, cents: -1100, ref: "re_1", bt: "txn_r" },
+      // Worth nothing: says the legacy payment was a destination charge (books rule 17).
+      { type: "destination_payment", amount: 0, cents: 0, ref: "tx-legacy", bt: "" },
       { type: "unbooked_payment", amount: 9.41, cents: 941, ref: "ch_other", bt: "txn_x" },
     ]);
     expect(row.items_read_at).toBeTruthy();

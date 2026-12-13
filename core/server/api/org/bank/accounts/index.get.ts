@@ -18,6 +18,7 @@ import { fundBalances, operatingFundOf, type FundRow } from "#core/shared/funds/
 import { cents } from "#core/shared/money/charge-corrections";
 import { readFundRows } from "#core/server/utils/funds";
 import { openingLineFrom, openingLineSpecs } from "#core/server/utils/opening";
+import { needsNameOf, unidentifiedSpec } from "#core/server/utils/unidentified-read";
 import { readItemsBatch } from "#core/server/utils/directus-graphql";
 import { plaidConfigFromRuntime } from "#core/server/connections/plaid";
 import {
@@ -45,7 +46,7 @@ export default defineEventHandler(async (event) => {
   const read = (await guardBank(async () =>
     books
       ? readFundRows(orgId, {
-          extra: { ...bank, ...openingLineSpecs(orgId), bankConnections: { collection: "hoa_connections", fields: [...BANK_CONNECTION_FIELDS], filter: { ...org, category: { _eq: "bank_feed" } }, sort: ["date_created"], limit: -1 } },
+          extra: { ...bank, ...openingLineSpecs(orgId), unnamed: unidentifiedSpec(orgId), bankConnections: { collection: "hoa_connections", fields: [...BANK_CONNECTION_FIELDS], filter: { ...org, category: { _eq: "bank_feed" } }, sort: ["date_created"], limit: -1 } },
         })
       : readItemsBatch(bank as any)
   )) as Record<string, any[]>;
@@ -80,6 +81,8 @@ export default defineEventHandler(async (event) => {
       const line = openingLineFrom(read as any);
       return line && line.underReviewCents !== 0 ? { startDate: line.startDate, amount: line.underReviewCents / 100 } : null;
     })(),
+    // Money in the bank that is in no fund yet, because nobody has named it (§18.1).
+    unidentified: needsNameOf(read.unnamed),
     fundVsBank: fundVsBank(balances, shown as any[], { operatingFundId: operating }).map((r) => ({
       fundId: r.fundId,
       fundName: nameOf.get(r.fundId) ?? null,

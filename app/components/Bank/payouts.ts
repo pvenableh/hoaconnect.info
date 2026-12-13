@@ -39,6 +39,8 @@ export interface PayoutRecord {
   items: Array<{ type: string; amount: number; ref: string | null }>;
   payments: Array<{ id: string; household: string; unit: string | null; what: string; funds: string[]; gross: number; fee: number }>;
   funds: Array<{ name: string; amount: number }>;
+  /** Books rule 17, once the items are read: null before. */
+  clearing?: { ok: boolean; expected: number; paid: number; gap: number; words: string | null; problems: string[] } | null;
 }
 
 export const PAYOUT_STATUS: Readonly<Record<Payout["status"], { label: string; tone: "ok" | "warn" | "bad" | "neutral" }>> = Object.freeze({
