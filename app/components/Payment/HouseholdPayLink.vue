@@ -16,7 +16,7 @@ const props = defineProps<{
 }>();
 
 const { confirm } = useConfirm();
-const status = ref<PayLinkStatus | null>(null);
+const status = ref<(PayLinkStatus & { units?: string[] }) | null>(null);
 const busy = ref(false);
 /** Shown when the clipboard refused, so the link can still be copied by hand. */
 const shownUrl = ref("");
@@ -24,7 +24,7 @@ const shownUrl = ref("");
 async function load() {
   const { orgId, memberId } = props;
   try {
-    const next = await $fetch<PayLinkStatus>("/api/org/money/pay-links/household", { query: { orgId, memberId } });
+    const next = await $fetch<PayLinkStatus & { units?: string[] }>("/api/org/money/pay-links/household", { query: { orgId, memberId } });
     if (memberId === props.memberId) status.value = next;
   } catch {
     status.value = null;
@@ -64,7 +64,8 @@ async function copy() {
 
 async function turnOff() {
   const ok = await confirm({
-    title: `Turn off the pay links for ${props.home}?`,
+    // The link covers every unit of the household, which the desk's label may not list.
+    title: `Turn off the pay links for ${status.value?.units?.length ? status.value.units.join(", ") : props.home}?`,
     body: "Any letter or email already sent stops working. The next one will carry a new link.",
     confirmLabel: "Turn Off",
     destructive: true,

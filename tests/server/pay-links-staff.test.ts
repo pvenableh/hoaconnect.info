@@ -65,6 +65,7 @@ beforeEach(() => {
     ...(specs.members ? { members: [{ id: HOME, user: null, status: "active", first_name: "Jane", last_name: "Owner" }, { id: "me", user: `u-${who}`, status: "active", ...PEOPLE[who] }] } : {}),
     ...(specs.org ? { org: [{ id: ORG, name: "Oak Court HOA", modules: {} }] } : {}),
     ...(specs.links ? { links: rows } : {}),
+    ...(specs.memberUnits ? { memberUnits: [{ unit_id: { id: "u2", unit_number: "202" }, is_primary_unit: false, end_date: null, status: "active" }, { unit_id: { id: "u1", unit_number: "201" }, is_primary_unit: true, end_date: null, status: "active" }, { unit_id: { id: "u9", unit_number: "9" }, is_primary_unit: false, end_date: "2020-01-01", status: "active" }] } : {}),
   }));
   vi.stubGlobal("getTypedDirectus", () => ({ request: async (op: any) => void writes.push(op) }));
 });
@@ -86,8 +87,8 @@ describe.each(["admin", "treasurer", "billing_manager"] as Who[])("%s", (role) =
     expect(audits[0]).toMatchObject({ event_type: "pay_links_revoked", payload: { member_id: HOME, count: 1 } });
   });
 
-  it("reads the row's one line", async () => {
-    await expect(status(event)).resolves.toMatchObject({ state: "active" });
+  it("reads the row's one line, with every unit the link covers (home first; a past unit left out)", async () => {
+    await expect(status(event)).resolves.toMatchObject({ state: "active", units: ["Unit 201", "Unit 202"] });
   });
 });
 
