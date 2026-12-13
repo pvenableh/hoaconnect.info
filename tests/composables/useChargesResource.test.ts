@@ -50,7 +50,7 @@ const CHARGES = [
 ];
 
 let listCharges: ReturnType<typeof vi.fn>;
-let canEnter = true;
+let canAsk = true;
 let canCorrect = false;
 let directusList: ReturnType<typeof vi.fn>;
 let directusUpdate: ReturnType<typeof vi.fn>;
@@ -64,14 +64,14 @@ const flush = async () => {
 beforeEach(() => {
   promptCalls.length = 0;
   promptAnswer = "Storm damage";
-  canEnter = true;
+  canAsk = true;
   canCorrect = false;
   fetches = [];
   listCharges = vi.fn(async () => CHARGES.map((c) => ({ ...c })));
   directusList = vi.fn();
   directusUpdate = vi.fn(async () => ({}));
   vi.stubGlobal("useMoneyReads", () => ({
-    listChargesWithViewer: async (orgId: string, opts: unknown) => ({ charges: await listCharges(orgId, opts), canEnter, canCorrect }),
+    listChargesWithViewer: async (orgId: string, opts: unknown) => ({ charges: await listCharges(orgId, opts), canAsk, canCorrect }),
   }));
   vi.stubGlobal("useDirectusItems", () => ({ list: directusList, update: directusUpdate }));
   vi.stubGlobal("$fetch", async (url: string, opts: unknown) => {
@@ -141,9 +141,9 @@ describe("Charges resource", () => {
   });
 
   it("Ask to waive sends the reason, and a partial waiver's amount, to the board", async () => {
-    const { resource, askWaive, canEnter: viewerCanEnter } = useChargesResource(ref("org1"));
+    const { resource, askWaive, canAsk: viewerCanAsk } = useChargesResource(ref("org1"));
     await flush();
-    expect(viewerCanEnter.value).toBe(true);
+    expect(viewerCanAsk.value).toBe(true);
     expect(await askWaive(resource.find("c2")!, { reason: " Storm damage " })).toBe(true);
     await askWaive(resource.find("c1")!, { reason: "Pool closed", amount: 50 });
     expect(fetches).toEqual([

@@ -19,7 +19,7 @@ Plan: `docs/plan-role-first-ux.md` §7, "Queued: correcting a charge". Builds on
 3. **The wrong household is a `move` approval**, only while nothing is paid. Approved, the charge moves and its unpaid late fees are canceled. Both households are told.
 4. **A full waiver takes the charge's unpaid late fees with it**, in the same approval, listed so the approvers see the total. A partial waiver leaves them; each late fee can still be waived on its own.
 5. **The owner hears when what they owe, or when it is due, changes**: amount up or down, due date, withdrawn, waived, moved to or away from them. Not title, description or notes.
-6. **Admins make the free corrections** (as they create charges today). **Asking** for a partial waiver or a move is `money:enter`, like Ask to waive. The HOA Admin role approves nothing.
+6. **Admins make the free corrections** (as they create charges today). **Asking** for a partial waiver or a move is for admins and board seats, like Ask to waive; never a manager (plan-payments-easy Decided 13). The HOA Admin role approves nothing.
 
 ## What each correction does
 
@@ -29,10 +29,10 @@ A charge is **open** while its status is `active`, `partially_paid` or `overdue`
 |---|---|---|---|
 | Title, description, notes | Admin | Open | Saved. `charge_corrected` (board). The owner is not told |
 | Amount up | Admin | Open, no approval open | `amount` and `amount_remaining` rise by the difference; status unchanged. `charge_corrected`; the owner is told |
-| Amount down | `money:enter` asks | Open, no approval open, the cut less than what remains | A `waive` approval with `amount`. Approved: `amount` and `amount_remaining` drop by the cut (or by what remains, if payments came in meanwhile and left less; the charge is then `paid`). Late fees stay |
-| Waive all that remains | `money:enter` asks | Open, no approval open | As today, plus: its unpaid late fees are canceled in the same approval, and their open waivers close as superseded |
+| Amount down | Admin or board asks | Open, no approval open, the cut less than what remains | A `waive` approval with `amount`. Approved: `amount` and `amount_remaining` drop by the cut (or by what remains, if payments came in meanwhile and left less; the charge is then `paid`). Late fees stay |
+| Waive all that remains | Admin or board asks | Open, no approval open | As today, plus: its unpaid late fees are canceled in the same approval, and their open waivers close as superseded |
 | Due date | Admin | Open, not yet due (`due_date` today or later, or none), no late fee charged on it, no approval open; the new date today or later | Saved. `charge_corrected`; the owner is told. Reminder stages already sent stay sent (a moved date does not resend them). An overdue charge's date is not changed: waive the fees, or waive and enter again |
-| Household | `money:enter` asks | Open, nothing paid on it or on its late fees, no approval open; the new household an active member of the community | A `move` approval with the proposed household. Approved: `member` and `unit` change (the unit is the new member's), its unpaid late fees are canceled, both households are told. `charge_moved` (board) |
+| Household | Admin or board asks | Open, nothing paid on it or on its late fees, no approval open; the new household an active member of the community | A `move` approval with the proposed household. Approved: `member` and `unit` change (the unit is the new member's), its unpaid late fees are canceled, both households are told. `charge_moved` (board) |
 | Withdraw | Admin | Entered by hand (`source` empty or `manual`), not a late fee, `date_created` within 24 hours, `amount_paid` 0, no transaction, no reminder sent (`reminder_sent` false, `metadata.reminders` empty), no late fee on it, no approval open | `status: canceled`, `withdrawn_at`, `withdrawn_by`, `withdrawn_reason`. `charge_withdrawn` (board); the owner is told |
 
 Amount down through `PATCH` is refused (422: "Lowering a charge gives up income: Ask to Waive part of it."). Lowering to zero is the full waiver.
@@ -59,9 +59,9 @@ Each checks the org, reads the charge through the community filter (`loadCharge`
 |---|---|---|
 | `PATCH /api/org/money/charges/[id]` | Admin (`checkAdminAccess`) | Title, description, notes, amount (up only), due date. Body `{ orgId, title?, description?, notes?, amount?, due_date? }`. Only fields that differ are written. 409 when the charge is not open or an approval is open and amount or due date is sent; 422 for amount down or a due date the rules refuse |
 | `POST /api/org/money/charges/[id]/withdraw` | Admin | Body `{ orgId, reason }` (required). 409 with the rule that failed ("It has been more than 24 hours: Ask to Waive it.") |
-| `POST /api/org/money/charges/[id]/waive` (exists) | `money:enter` | Gains `amount?`: present, a partial waiver (more than 0, less than what remains); absent, all that remains and its unpaid late fees. Refused while any approval is open on the charge, not only a waiver |
-| `POST /api/org/money/charges/[id]/move` | `money:enter` | Body `{ orgId, member, reason }`. Opens a `move` approval, tells the approvers (essential) |
-| `GET /api/org/money/charges` (exists) | `money:read` | Each row adds `approval_pending: { kind, amount } \| null` (keeps `waiver_pending`), `late_fees_open` (the sum of its unpaid late fees), `withdrawable` (the window rule, server time) and `due_date_editable`. `viewer` adds `canCorrect` (admin) beside `canEnter` |
+| `POST /api/org/money/charges/[id]/waive` (exists) | Admin or board | Gains `amount?`: present, a partial waiver (more than 0, less than what remains); absent, all that remains and its unpaid late fees. Refused while any approval is open on the charge, not only a waiver |
+| `POST /api/org/money/charges/[id]/move` | Admin or board | Body `{ orgId, member, reason }`. Opens a `move` approval, tells the approvers (essential) |
+| `GET /api/org/money/charges` (exists) | `money:read` | Each row adds `approval_pending: { kind, amount } \| null` (keeps `waiver_pending`), `late_fees_open` (the sum of its unpaid late fees), `withdrawable` (the window rule, server time) and `due_date_editable`. `viewer` adds `canCorrect` (admin) beside `canAsk` (admin or a board seat) |
 | Approvals routes (exist) | as today | The charge subject adds `waive_amount`, `late_fees` and, for a move, `from` and `to` households. `decide` accepts `move` |
 
 `settleApproval` hands a `move` to a new `settleMove`; `settleWaiver` handles the partial cut and the late fees.
@@ -89,14 +89,14 @@ Each checks the org, reads the charge through the community filter (`loadCharge`
 
 ## The Charges page and its panel
 
-Shown only where the server will accept it (`viewer.canCorrect`, `viewer.canEnter`, and the row's flags). Each lives in the row's overflow menu and the panel's, beside Ask to Waive.
+Shown only where the server will accept it (`viewer.canCorrect`, `viewer.canAsk`, and the row's flags). Each lives in the row's overflow menu and the panel's, beside Ask to Waive.
 
 | Control | Who sees it | Opens |
 |---|---|---|
 | **Edit Charge** | Admins, open charge | `AppBottomSheet`: title, description, notes, amount (no lower than now; under it, "To lower it, Ask to Waive part of it."), due date (`DateInput`; disabled with the reason when `due_date_editable` is false, or while an approval is open) |
 | **Withdraw Charge** | Admins, `withdrawable` | `useConfirm` prompt, reason required: "Withdraw “March dues”? Bob Diaz will no longer owe $300.00. You can withdraw a charge only within 24 hours of entering it, before anything is paid or reminded." |
-| **Ask to Waive** | `money:enter`, open, no approval open | Becomes a sheet: "All that's owed" ($300.00, plus late fees $25.00 when there are any) or "Part of it" (an amount), and the reason |
-| **Move to Another Household** | `money:enter`, open, nothing paid, no approval open | Sheet: the household (the community's active members, the current one left out) and the reason |
+| **Ask to Waive** | Admin or board, open, no approval open | Becomes a sheet: "All that's owed" ($300.00, plus late fees $25.00 when there are any) or "Part of it" (an amount), and the reason |
+| **Move to Another Household** | Admin or board, open, nothing paid, no approval open | Sheet: the household (the community's active members, the current one left out) and the reason |
 | Pending | Everyone who reads | "Waiver awaiting approval", "Waiver of $50.00 awaiting approval" or "Move awaiting approval" in place of the controls that are locked |
 | Withdrawn | Everyone who reads | Status "Withdrawn" (not "Canceled") and, in the panel, when, by whom and why |
 

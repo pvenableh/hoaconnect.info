@@ -5,7 +5,7 @@
  *   POST /api/org/money/charges/[id]/waive         opens a waive approval (money:enter)
  *   POST /api/org/money/approvals/[id]/decide      approve or reject it; met, the charge is canceled
  *   GET  /api/org/money/approvals                  the charge as the subject (money:read)
- *   GET  /api/org/money/charges                    which charges have a waiver waiting, and canEnter
+ *   GET  /api/org/money/charges                    which charges have a waiver waiting, and canAsk
  *   POST /api/org/payments/record                  Mark Paid (the receivables body): closes a waiver still open
  *   closeWaiversOfPaidCharge                       the same, for a payment through Stripe
  *
@@ -136,8 +136,14 @@ describe("asking to waive: the gate and the community", () => {
     expect(writes()).toHaveLength(0);
   });
 
-  it("lets every board seat, an admin and a manager with the projects grant ask", async () => {
-    for (const who of [WHO.dee, WHO.admin, WHO.max]) {
+  it("403 for a manager, the projects grant and all: asking to waive is the board's (Decided 13)", async () => {
+    as(WHO.max);
+    await expect(waive()).rejects.toMatchObject({ statusCode: 403, message: "Only the board or an admin can ask for this." });
+    expect(writes()).toHaveLength(0);
+  });
+
+  it("lets every board seat and an admin ask", async () => {
+    for (const who of [WHO.dee, WHO.admin]) {
       state.db = db();
       as(who);
       const res = await waive();
@@ -201,14 +207,17 @@ describe("a waiver opens", () => {
 });
 
 describe("the Charges read", () => {
-  it("marks a charge whose waiver is waiting, and says who may ask (money:enter)", async () => {
+  it("marks a charge whose waiver is waiting, and says who may ask (admin or board, never a manager)", async () => {
     as(WHO.ann);
     await waive();
     const res = await h.charges!(ev({ query: { orgId: ORG } }));
-    expect(res.viewer).toEqual({ canEnter: true, canCorrect: false });
+    expect(res.viewer).toEqual({ canAsk: true, canCorrect: false });
     expect(res.charges.find((c: any) => c.id === C.open).waiver_pending).toBe(true);
     expect(res.charges.find((c: any) => c.id === C.partly).waiver_pending).toBe(false);
     expect(res.charges.some((c: any) => c.id === C.other)).toBe(false);
+    // A manager never reads the board's Charges list, so is offered no ask.
+    as(WHO.max);
+    await expect(h.charges!(ev({ query: { orgId: ORG } }))).rejects.toMatchObject({ statusCode: 403 });
   });
 
   it("no longer marks it once the waiver is settled", async () => {

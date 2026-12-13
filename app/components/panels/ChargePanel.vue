@@ -8,8 +8,8 @@
   (GET /api/org/money/charges, money:read). Mark Paid is an admin's, as on the
   index, but here it opens the Record payment sheet on this charge's remaining
   (docs/spec-receivables.md §6) so the method, reference and day received are
-  entered with it; Ask to waive and Move are any money:enter holder's (admins, every
-  board seat), Edit and Withdraw an admin's (docs/spec-charge-corrections.md),
+  entered with it; Ask to waive and Move are an admin's or a board seat's, never a
+  manager's, Edit and Withdraw an admin's (docs/spec-charge-corrections.md),
   and a charge with a waiver or move awaiting approval says so instead. Nobody
   cancels a charge directly (docs/spec-money-approvals.md).
 -->
@@ -32,7 +32,7 @@ defineEmits<{ (e: "close"): void }>();
 
 const { selectedOrgId } = await useSelectedOrg();
 const { isAdminOfCurrentDomain: canWrite } = useCurrentDomainAccess();
-const { resource, markingId, withdraw, waivingId, canEnter, canCorrect } = useChargesResource(selectedOrgId, { reuse: true });
+const { resource, markingId, withdraw, waivingId, canAsk, canCorrect } = useChargesResource(selectedOrgId, { reuse: true });
 const sheet = ref<{ open: boolean; mode: ChargeSheetMode }>({ open: false, mode: "edit" });
 const openSheet = (mode: ChargeSheetMode) => (sheet.value = { open: true, mode });
 const recordOpen = ref(false);
@@ -60,8 +60,8 @@ const more = computed<HeaderMoreItem[]>(() => {
   const busy = waivingId.value === c.id;
   const items: HeaderMoreItem[] = [];
   if (canEditCharge(c, canCorrect.value)) items.push({ label: "Edit Charge", icon: "lucide:pencil", testid: "charge-edit", onSelect: () => openSheet("edit") });
-  if (!busy && canAskToWaive(c, canEnter.value)) items.push({ label: "Ask to Waive", icon: "lucide:hand-coins", testid: "charge-waive", onSelect: () => openSheet("waive") });
-  if (!busy && canMoveCharge(c, canEnter.value)) items.push({ label: "Move to Another Household", icon: "lucide:arrow-right-left", testid: "charge-move", onSelect: () => openSheet("move") });
+  if (!busy && canAskToWaive(c, canAsk.value)) items.push({ label: "Ask to Waive", icon: "lucide:hand-coins", testid: "charge-waive", onSelect: () => openSheet("waive") });
+  if (!busy && canMoveCharge(c, canAsk.value)) items.push({ label: "Move to Another Household", icon: "lucide:arrow-right-left", testid: "charge-move", onSelect: () => openSheet("move") });
   if (!busy && canWithdrawCharge(c, canCorrect.value)) items.push({ label: "Withdraw Charge", icon: "lucide:undo-2", danger: true, testid: "charge-withdraw", onSelect: () => withdraw(c) });
   return items;
 });

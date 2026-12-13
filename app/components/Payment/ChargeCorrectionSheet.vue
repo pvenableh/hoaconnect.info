@@ -4,9 +4,9 @@
 
     edit    an admin: title, description, notes, the amount (up only) and the
             due date (only while it may change: `due_date_lock` says why not)
-    waive   money:enter: all that's owed (with its late fees) or part of it,
+    waive   admin or board: all that's owed (with its late fees) or part of it,
             and why. The board approves it
-    move    money:enter: the household it belongs to, and why. The board
+    move    admin or board: the household it belongs to, and why. The board
             approves it
 
   Withdraw needs only a reason, so it is a prompt in useChargesResource.

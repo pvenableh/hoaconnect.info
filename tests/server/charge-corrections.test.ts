@@ -375,10 +375,14 @@ describe("a full waiver takes its late fees", () => {
 });
 
 describe("moving a charge to another household", () => {
-  it("403 for an owner; any board seat, an admin or a manager with Projects may ask", async () => {
+  it("403 for an owner and for a manager with Projects; any board seat or an admin may ask", async () => {
     as(WHO.bob);
     await expect(move(C.open)).rejects.toMatchObject({ statusCode: 403 });
-    for (const who of [WHO.dee, WHO.admin, WHO.max]) {
+    as(WHO.max);
+    await expect(move(C.open)).rejects.toMatchObject({ statusCode: 403, message: "Only the board or an admin can ask for this." });
+    await expect(waive(C.open)).rejects.toMatchObject({ statusCode: 403 });
+    expect(state.db.money_approvals ?? []).toHaveLength(0);
+    for (const who of [WHO.dee, WHO.admin]) {
       state.db = db();
       as(who);
       const res = await move(C.open);
@@ -491,9 +495,9 @@ describe("the Charges read says what may be done to each charge", () => {
   const row = (res: any, id: string) => res.charges.find((c: any) => c.id === id);
 
   it("an admin may correct; a board seat may only ask", async () => {
-    expect((await read()).viewer).toEqual({ canEnter: true, canCorrect: true });
+    expect((await read()).viewer).toEqual({ canAsk: true, canCorrect: true });
     as(WHO.dee);
-    expect((await read()).viewer).toEqual({ canEnter: true, canCorrect: false });
+    expect((await read()).viewer).toEqual({ canAsk: true, canCorrect: false });
   });
 
   it("flags the withdraw window, moves, due-date locks, late fees and what is waiting; never the reminder metadata", async () => {

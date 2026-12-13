@@ -1,7 +1,8 @@
 /**
  * POST /api/org/money/charges/[id]/waive — ask to waive an owner charge, or
  * part of it (docs/spec-money-approvals.md, the `waive` rows;
- * docs/spec-charge-corrections.md, decisions 1 and 4). money:enter.
+ * docs/spec-charge-corrections.md, decisions 1 and 4). An admin or a board
+ * seat, never a manager (plan-payments-easy Decided 13).
  *
  * Waiving gives up income the community is owed, so it takes the same
  * approval as spending: this opens a `waive` approval with the reason, links
@@ -38,7 +39,7 @@ export default defineEventHandler(async (event) => {
   const { orgId, reason } = parsed.data;
   const amount = parsed.data.amount == null ? null : fromCents(cents(parsed.data.amount));
 
-  const viewer = await requireMoneyEnter(event, orgId);
+  const viewer = await requireChargeAsk(event, orgId);
   await requireModule(event, orgId, "payments");
   await requireNoAccountingLead(orgId); // QuickBooks leads: spec-quickbooks.md Q6, 409 quickbooks_leads
   const charge = await loadCorrectableCharge(orgId, id);

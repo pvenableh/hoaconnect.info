@@ -33,6 +33,8 @@ export interface MoneyAccess {
   canRead: boolean;
   /** money:enter: admin, a current board seat, or a property manager with the projects grant. */
   canEnter: boolean;
+  /** The charge asks (requireChargeAsk): admin or a current board seat, never a manager. */
+  canAsk: boolean;
 }
 
 /** The hats the caller wears in a community, from rows already read. */
@@ -85,6 +87,7 @@ export async function moneyAccessFrom(event: H3Event, members: readonly any[], s
     isAdmin: hats.isAdmin,
     canRead: hats.isAdmin || caps.includes("money:read"),
     canEnter: hats.isAdmin || caps.includes("money:enter") || hats.managerGrants?.projects === true,
+    canAsk: hats.isAdmin || caps.includes("money:enter"),
   };
 }
 

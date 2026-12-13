@@ -39,7 +39,7 @@ vi.stubGlobal("useCurrentDomainAccess", () => ({ isAdminOfCurrentDomain: ref(tru
 vi.stubGlobal("useOrgNavigation", () => ({ buildOrgPath: (p: string) => `/demo${p}` }));
 vi.stubGlobal("useChargesResource", () => ({
   resource: { rows, pending: false, find: (id: string) => rows.find((r) => r.id === id), refresh: vi.fn() },
-  markingId: ref(null), withdraw, waivingId: ref(null), canEnter: ref(true), canCorrect: ref(true),
+  markingId: ref(null), withdraw, waivingId: ref(null), canAsk: ref(true), canCorrect: ref(true),
 }));
 
 const { default: ChargePanel } = await import("../../app/components/panels/ChargePanel.vue");

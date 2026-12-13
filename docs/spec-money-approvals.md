@@ -55,7 +55,8 @@ The rule is a pure function in `core/shared/money/approval-rule.ts`. It decides 
 | Action | Who | Gate |
 |---|---|---|
 | Read the books and every approval | Every board seat, admins | `money:read` (exists) |
-| Enter, edit, submit, record paid, upload a receipt; ask for a void or a waiver | Every board seat, admins, a manager with the `projects` grant | `money:enter` (new; replaces the unused `money:write`) |
+| Enter, edit, submit, record paid, upload a receipt; ask for a void | Every board seat, admins, a manager with the `projects` grant | `money:enter` (new; replaces the unused `money:write`) |
+| Ask to waive or move an owner charge | Every board seat and admins. Never a manager, whatever their grants (plan-payments-easy Decided 13): managers ask the board | admin, or a seat with `money:enter` |
 | Approve or reject | People the rule makes eligible for that approval | The rule |
 | Delete a draft, or void a submitted expense that has no decisions | The person who entered it, or an admin | `money:enter` |
 
@@ -90,7 +91,7 @@ Each route checks the org, reads rows through the org filter, applies the rule o
 | `POST /api/org/expenses/[id]/pay` | Record paid with a date and a reference; replaces `record.post.ts`. Sets the flag and notifies the whole board if not yet approved |
 | `POST /api/org/expenses/[id]/void` | Voids a draft or an undecided submission at once. On an approved or paid expense it opens a `void` approval |
 | `GET / POST /api/org/expenses/[id]/receipt` | Serve the receipt to `money:read` holders; upload one with `money:enter` |
-| `POST /api/org/money/charges/[id]/waive` | Opens a `waive` approval with a reason (`money:enter`) |
+| `POST /api/org/money/charges/[id]/waive` | Opens a `waive` approval with a reason (admin or a board seat) |
 | `GET /api/org/money/approvals?view=open\|awaiting-me\|all` | Approvals with their subject, the rule's view and `canDecide` for the caller (`money:read`) |
 | `GET /api/org/money/approvals/[id]` | One approval, its decisions, who is eligible and who is excluded |
 | `POST /api/org/money/approvals/[id]/decide` | Approve or reject, with an optional note; 403 for anyone the rule excludes |
@@ -118,7 +119,7 @@ Each route checks the org, reads rows through the org filter, applies the rule o
 
 - `money-approvals`, label "Approvals", path `/approvals`, needs `money:read`. It sits in the member layout after Money, and in the admin Money hub as a pill.
 - Every board seat sees what is waiting, who has decided and what each item still needs. Approve and Reject show only where the server says `canDecide`.
-- The Charges page's Cancel becomes "Ask to waive", shown to `money:enter` holders. A charge with a waiver pending shows that state instead.
+- The Charges page's Cancel becomes "Ask to waive", shown to admins and board seats. A charge with a waiver pending shows that state instead.
 - The home "Assigned to me" list (Phase 9) will show the items waiting on the viewer.
 
 ## Tests to name

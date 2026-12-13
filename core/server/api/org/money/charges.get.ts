@@ -16,7 +16,7 @@
  *   due_date_lock      why its due date cannot change now, or null
  *   withdrawn_by_name  who withdrew it, when it was
  *
- * `viewer.canEnter` (money:enter) shows Ask to Waive and Move;
+ * `viewer.canAsk` (an admin or a board seat) shows Ask to Waive and Move;
  * `viewer.canCorrect` (admins) shows Edit and Withdraw. None of it for
  * `view=glance`. The reminder metadata the rules read is not returned.
  *
@@ -86,7 +86,7 @@ export default defineEventHandler(async (event) => {
   await requireModule(event, orgId, "payments");
 
   const rows = numericMoney(read.charges, ["amount", "amount_paid", "amount_remaining"]) as Array<Record<string, any>>;
-  if (glance) return { charges: rows, viewer: { canEnter: false, canCorrect: false } };
+  if (glance) return { charges: rows, viewer: { canAsk: false, canCorrect: false } };
 
   const open = read.open.map(normaliseApproval).filter((a) => a.organization === orgId);
   const pending = new Map(open.filter((a) => a.charge).map((a) => [String(a.charge), a]));
@@ -113,6 +113,6 @@ export default defineEventHandler(async (event) => {
         withdrawn_by_name: c.withdrawn_by ? names.get(String(c.withdrawn_by)) ?? null : null,
       };
     }),
-    viewer: { canEnter: access.canEnter, canCorrect: access.isAdmin },
+    viewer: { canAsk: access.canAsk, canCorrect: access.isAdmin },
   };
 });

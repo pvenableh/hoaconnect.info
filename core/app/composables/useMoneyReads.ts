@@ -37,16 +37,16 @@ export function useMoneyReads() {
 
   /**
    * The charges, whether the caller may ask to waive or move one
-   * (money:enter), and whether they may edit or withdraw one (admins).
+   * (an admin or a board seat), and whether they may edit or withdraw one (admins).
    */
   const listChargesWithViewer = async (
     orgId: string,
     opts: { limit?: number } = {}
-  ): Promise<{ charges: ChargeRow[]; canEnter: boolean; canCorrect: boolean }> => {
-    const res = await $fetch<{ charges: ChargeRow[]; viewer?: { canEnter?: boolean; canCorrect?: boolean } }>("/api/org/money/charges", {
+  ): Promise<{ charges: ChargeRow[]; canAsk: boolean; canCorrect: boolean }> => {
+    const res = await $fetch<{ charges: ChargeRow[]; viewer?: { canAsk?: boolean; canCorrect?: boolean } }>("/api/org/money/charges", {
       query: { orgId, ...opts },
     });
-    return { charges: res?.charges ?? [], canEnter: res?.viewer?.canEnter === true, canCorrect: res?.viewer?.canCorrect === true };
+    return { charges: res?.charges ?? [], canAsk: res?.viewer?.canAsk === true, canCorrect: res?.viewer?.canCorrect === true };
   };
 
   const listSchedules = async (orgId: string, opts: { limit?: number } = {}): Promise<PaymentSchedule[]> => {

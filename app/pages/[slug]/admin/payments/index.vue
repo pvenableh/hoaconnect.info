@@ -12,7 +12,7 @@ import type { ChargeSheetMode } from "#core/app/composables/useChargesResource";
 // them; the Treasurer may add one household's collection costs (ChargeForm).
 // Dues (recurring charges) are an admin's or the Treasurer's (money:bill,
 // `canBill`), set up in DuesWizard. Nobody cancels a charge directly: Ask to waive
-// (money:enter: admins and every board seat) sends it to the board for
+// (admins and every board seat, never a manager) sends it to the board for
 // approval, like spending (docs/spec-money-approvals.md). Corrections
 // (docs/spec-charge-corrections.md): Edit and Withdraw are an admin's
 // (`canCorrect`); Ask to Waive part of it, and Move, go to the board.
@@ -48,7 +48,7 @@ const TABS = [
 // --- Data ---------------------------------------------------------------
 // Charges are a resource (docs/spec-resource-scaffold.md): the index below and
 // the charge panel share these rows, read through /api/org/money/charges.
-const { resource: charges, markPaid, markingId, withdraw, waivingId, canEnter, canCorrect } = useChargesResource(selectedOrgId);
+const { resource: charges, markPaid, markingId, withdraw, waivingId, canAsk, canCorrect } = useChargesResource(selectedOrgId);
 // One correction sheet (Edit, Ask to Waive, Move), opened from a row's menu.
 const sheet = ref<{ open: boolean; mode: ChargeSheetMode; charge: ChargeRow | null }>({ open: false, mode: "edit", charge: null });
 const openSheet = (mode: ChargeSheetMode, charge: ChargeRow) => (sheet.value = { open: true, mode, charge });
@@ -519,7 +519,7 @@ const TYPE_FILTERS = [
               <Icon v-if="markingId === row.id" name="lucide:loader-2" class="animate-spin" />
               <Icon v-else name="lucide:check" />
             </AppButton>
-            <DropdownMenu v-if="hasChargeMenu(row, canEnter, canCorrect)">
+            <DropdownMenu v-if="hasChargeMenu(row, canAsk, canCorrect)">
               <DropdownMenuTrigger as-child>
                 <AppButton variant="ghost" size="icon-sm" aria-label="More actions" title="More actions">
                   <Icon name="lucide:more-horizontal" />
@@ -530,11 +530,11 @@ const TYPE_FILTERS = [
                   <Icon name="lucide:pencil" class="w-4 h-4 mr-2" />
                   Edit Charge
                 </DropdownMenuItem>
-                <DropdownMenuItem v-if="canAskToWaive(row, canEnter)" :disabled="waivingId === row.id" @click="openSheet('waive', row)">
+                <DropdownMenuItem v-if="canAskToWaive(row, canAsk)" :disabled="waivingId === row.id" @click="openSheet('waive', row)">
                   <Icon name="lucide:hand-coins" class="w-4 h-4 mr-2" />
                   Ask to Waive
                 </DropdownMenuItem>
-                <DropdownMenuItem v-if="canMoveCharge(row, canEnter)" :disabled="waivingId === row.id" @click="openSheet('move', row)">
+                <DropdownMenuItem v-if="canMoveCharge(row, canAsk)" :disabled="waivingId === row.id" @click="openSheet('move', row)">
                   <Icon name="lucide:arrow-right-left" class="w-4 h-4 mr-2" />
                   Move to Another Household
                 </DropdownMenuItem>
@@ -545,7 +545,7 @@ const TYPE_FILTERS = [
               </AppDropdownMenuContent>
             </DropdownMenu>
             <span
-              v-if="!(canWrite && isOpenCharge(row)) && !hasChargeMenu(row, canEnter, canCorrect)"
+              v-if="!(canWrite && isOpenCharge(row)) && !hasChargeMenu(row, canAsk, canCorrect)"
               class="t-text-muted text-xs px-2"
             >—</span>
           </div>

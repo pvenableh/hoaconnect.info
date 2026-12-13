@@ -8,14 +8,14 @@
 // Directus. Mark paid is the server's (POST /api/org/payments/record: admins,
 // board seats, managers with `billing`; pages hide it behind `canWrite`). Nobody cancels a charge directly: cancelling gives up income,
 // so it is a waiver the board approves like spending
-// (docs/spec-money-approvals.md). Ask to waive is for money:enter holders,
-// which the read says (`canEnter`); a charge whose waiver awaits approval
-// shows that instead.
+// (docs/spec-money-approvals.md). Ask to waive is for admins and board seats,
+// never a manager, which the read says (`canAsk`); a charge whose waiver
+// awaits approval shows that instead.
 //
 // Corrections: an admin (`canCorrect`) edits the words, raises the amount or
 // moves a due date before it is due (PATCH), and withdraws a fresh mistake
 // within 24 hours. Lowering a charge is a partial waiver; the wrong household
-// is a move. Both go to the board, asked by money:enter holders. Each row
+// is a move. Both go to the board, asked by admins and board seats. Each row
 // carries what the server would accept (`withdrawable`, `movable`,
 // `due_date_lock`, `approval_pending`), so no control shows that would fail.
 //
@@ -122,11 +122,11 @@ export function pendingLabel(r: ChargeRow): string | null {
   return p?.amount != null ? `Waiver of ${chargeCurrency(p.amount)} awaiting approval` : "Waiver awaiting approval";
 }
 
-/** Ask to waive is offered: the caller may enter money, it is open, and nothing of it is waiting. */
-export const canAskToWaive = (r: ChargeRow, canEnter: boolean) => canEnter && isOpenCharge(r) && !hasPendingApproval(r);
+/** Ask to waive is offered: the caller may ask (admin or board seat), it is open, and nothing of it is waiting. */
+export const canAskToWaive = (r: ChargeRow, canAsk: boolean) => canAsk && isOpenCharge(r) && !hasPendingApproval(r);
 
-/** Move is offered: money:enter, open, nothing paid, nothing waiting (the server's `movable`). */
-export const canMoveCharge = (r: ChargeRow, canEnter: boolean) => canEnter && isOpenCharge(r) && r.movable === true;
+/** Move is offered: an admin or a board seat, open, nothing paid, nothing waiting (the server's `movable`). */
+export const canMoveCharge = (r: ChargeRow, canAsk: boolean) => canAsk && isOpenCharge(r) && r.movable === true;
 
 /** Edit is offered: an admin, on an open charge (the words stay free while the board decides). */
 export const canEditCharge = (r: ChargeRow, canCorrect: boolean) => canCorrect && isOpenCharge(r);
@@ -135,8 +135,8 @@ export const canEditCharge = (r: ChargeRow, canCorrect: boolean) => canCorrect &
 export const canWithdrawCharge = (r: ChargeRow, canCorrect: boolean) => canCorrect && r.withdrawable === true;
 
 /** The row's overflow menu has something in it. */
-export const hasChargeMenu = (r: ChargeRow, canEnter: boolean, canCorrect: boolean) =>
-  canEditCharge(r, canCorrect) || canWithdrawCharge(r, canCorrect) || canAskToWaive(r, canEnter) || canMoveCharge(r, canEnter);
+export const hasChargeMenu = (r: ChargeRow, canAsk: boolean, canCorrect: boolean) =>
+  canEditCharge(r, canCorrect) || canWithdrawCharge(r, canCorrect) || canAskToWaive(r, canAsk) || canMoveCharge(r, canAsk);
 
 export type ChargeSheetMode = "edit" | "waive" | "move";
 
@@ -176,7 +176,7 @@ export interface MarkPaidInput {
 export function useChargesResource(orgId: Ref<string | null | undefined>, opts: { reuse?: boolean } = {}) {
   const money = useMoneyReads();
   // Shared with the panel (`reuse: true`), which makes no read of its own.
-  const canEnter = useState<boolean>("charges:canEnter", () => false);
+  const canAsk = useState<boolean>("charges:canAsk", () => false);
   const canCorrect = useState<boolean>("charges:canCorrect", () => false);
 
   const def: ResourceDefinition<ChargeRow> = {
@@ -184,7 +184,7 @@ export function useChargesResource(orgId: Ref<string | null | undefined>, opts: 
     panel: "charge",
     load: async (id) => {
       const res = await money.listChargesWithViewer(id, { limit: 200 });
-      canEnter.value = res.canEnter;
+      canAsk.value = res.canAsk;
       canCorrect.value = res.canCorrect === true;
       return res.charges;
     },
@@ -291,7 +291,7 @@ export function useChargesResource(orgId: Ref<string | null | undefined>, opts: 
    */
   async function askWaive(r: ChargeRow, input: { reason: string; amount?: number | null }): Promise<boolean> {
     const reason = input.reason?.trim();
-    if (!reason || !canAskToWaive(r, canEnter.value)) return false;
+    if (!reason || !canAskToWaive(r, canAsk.value)) return false;
     const body: Record<string, unknown> = { reason };
     if (input.amount != null) body.amount = input.amount;
     return send(r, `/api/org/money/charges/${r.id}/waive`, "POST", body, "Sent to the board for approval");
@@ -300,7 +300,7 @@ export function useChargesResource(orgId: Ref<string | null | undefined>, opts: 
   /** Ask the board to move a charge to the household it belongs to. */
   async function askMove(r: ChargeRow, input: { member: string; reason: string }): Promise<boolean> {
     const reason = input.reason?.trim();
-    if (!reason || !input.member || !canMoveCharge(r, canEnter.value)) return false;
+    if (!reason || !input.member || !canMoveCharge(r, canAsk.value)) return false;
     return send(r, `/api/org/money/charges/${r.id}/move`, "POST", { member: input.member, reason }, "Sent to the board for approval");
   }
 
@@ -329,5 +329,5 @@ export function useChargesResource(orgId: Ref<string | null | undefined>, opts: 
     return send(r, `/api/org/money/charges/${r.id}/withdraw`, "POST", { reason: reason.trim() }, "Charge withdrawn");
   }
 
-  return { resource, markPaid, markingId, askWaive, askMove, saveCorrection, withdraw, waivingId, canEnter, canCorrect };
+  return { resource, markPaid, markingId, askWaive, askMove, saveCorrection, withdraw, waivingId, canAsk, canCorrect };
 }
