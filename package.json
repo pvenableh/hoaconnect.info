@@ -143,6 +143,7 @@
     "add:desk-fields": "dotenv -- tsx scripts/add-desk-fields.ts",
     "add:pay-link-fields": "dotenv -- tsx scripts/add-pay-link-fields.ts",
     "add:past-books": "dotenv -- tsx scripts/add-past-books.ts",
+    "add:installment-fields": "dotenv -- tsx scripts/add-installment-fields.ts",
     "add:replay-keys": "dotenv -- tsx scripts/add-replay-keys.ts",
     "add:finance-dashboard": "dotenv -- tsx scripts/add-finance-dashboard.ts",
     "snapshot:layout": "dotenv -- tsx scripts/snapshot-directus-layout.ts",

@@ -2,6 +2,8 @@ import { planAutopay, type AutopayHistory, type AutopayRun } from "./autopay";
 import { LATE_FEE_DEFAULTS } from "./late-fee-defaults";
 import {
   fundShares,
+  installmentSlices,
+  installmentsOf,
   ownerShares,
   splitOf,
   unitAmounts,
@@ -49,6 +51,12 @@ export interface ScheduleLike {
   /** The wizard's set of per-fund schedules; a `unit_rate` group divides each unit's rate by `fund_share_bps`. */
   schedule_group?: string | null;
   fund_share_bps?: number | null;
+  /**
+   * PB.9a: the period's amount (a quarter's, a year's) billed as monthly
+   * installments that add up exactly, the extra cents in the cycle's last
+   * month. Absent until scripts/add-installment-fields.ts runs: one charge a period.
+   */
+  bill_monthly?: boolean | null;
   audience?: Record<string, any> | null;
   generate_days_ahead?: number | null;
   start_date: string;
@@ -81,6 +89,17 @@ export interface Period {
   start: string;
   end: string;
   due: string;
+  /** A monthly installment of a longer period (PB.9a): this one month is `start`–`end`. */
+  installment?: Installment;
+}
+
+export interface Installment {
+  /** 1-based. */
+  n: number;
+  of: number;
+  /** The whole period the installments add up to. */
+  periodStart: string;
+  periodEnd: string;
 }
 
 export interface ChargeDraft {
@@ -98,6 +117,8 @@ export interface ChargeDraft {
   request_type: "monthly_dues";
   source: "schedule";
   source_id: string;
+  /** A monthly installment of a longer period (PB.9a). */
+  installment?: Installment;
 }
 
 /** A unit as the split reads it (the links come from the `links` argument). */
@@ -108,6 +129,8 @@ export interface GroupShare {
   scheduleId: string;
   fundId: string | null;
   bps: number;
+  /** The sibling's `amount` in cents (`equal`, `percent_interest`): installments split the group's whole across funds. */
+  amountCents?: number;
 }
 
 export interface ChargesOpts {
@@ -253,6 +276,17 @@ export function periodLabel(start: string, end: string): string {
   return `${MONTHS[a.m - 1]} ${a.y}–${MONTHS[b.m - 1]} ${b.y}`;
 }
 
+/**
+ * A monthly installment in a charge title: "April 2027 (1 of 3 for
+ * April–June 2027)".
+ */
+export function installmentLabel(start: string, i: Installment): string {
+  return `${periodLabel(start, start)} (${installmentPart(i)})`;
+}
+
+/** "1 of 3 for April–June 2027". */
+export const installmentPart = (i: Installment): string => `${i.n} of ${i.of} for ${periodLabel(i.periodStart, i.periodEnd)}`;
+
 /** "Nov 1, 2026" for a due date in a title. */
 function dayLabel(iso: string): string {
   const { y, m, d } = parse(iso);
@@ -288,6 +322,39 @@ export function cadenceOf(s: Pick<ScheduleLike, "cadence" | "frequency">): Caden
   return s.cadence ?? LEGACY_CADENCE[s.frequency] ?? "monthly";
 }
 
+/** How many monthly installments a period bills in: 1 unless `bill_monthly` on a longer cadence. */
+export function installmentCount(s: Pick<ScheduleLike, "cadence" | "frequency" | "bill_monthly">): number {
+  return s.bill_monthly === true ? CADENCE_MONTHS[cadenceOf(s)] : 1;
+}
+
+/**
+ * Every billing period from the start, in order: the schedule's periods, or
+ * under `bill_monthly` each month of them as an installment. Stops past
+ * `end_date` and after `until` (a billing period starting later is left out).
+ */
+function* billingPeriods(s: Pick<ScheduleLike, "cadence" | "frequency" | "bill_monthly" | "start_date" | "end_date">, until?: string): Generator<Period> {
+  const step = CADENCE_MONTHS[cadenceOf(s)];
+  const count = installmentCount(s);
+  let start = firstOfMonth(s.start_date);
+  // Bound the walk: a schedule cannot owe more than a few thousand periods.
+  for (let i = 0; i < 5000; i++) {
+    const startISO = toISO(start);
+    const next = addMonths(start, step);
+    const endISO = addDays(toISO(next), -1);
+    for (let k = 0; k < count; k++) {
+      const monthStart = count === 1 ? startISO : toISO(addMonths(start, k));
+      if (until && monthStart > until) return;
+      if (s.end_date && monthStart > s.end_date.slice(0, 10)) return;
+      if (count === 1) yield { key: monthKey(startISO), start: startISO, end: endISO, due: startISO };
+      else {
+        const monthEnd = addDays(toISO(addMonths(start, k + 1)), -1);
+        yield { key: monthKey(monthStart), start: monthStart, end: monthEnd, due: monthStart, installment: { n: k + 1, of: count, periodStart: startISO, periodEnd: endISO } };
+      }
+    }
+    start = next;
+  }
+}
+
 /**
  * Every period of the schedule whose due date is within `generate_days_ahead`
  * of `asOf`, after `last_generated_period`, and not past `end_date`.
@@ -295,25 +362,10 @@ export function cadenceOf(s: Pick<ScheduleLike, "cadence" | "frequency">): Caden
  * dues are due on the period's first day.
  */
 export function periodsFor(s: ScheduleLike, asOf: string): Period[] {
-  const step = CADENCE_MONTHS[cadenceOf(s)];
   const ahead = Math.max(0, Math.floor(s.generate_days_ahead ?? 14));
   const horizon = addDays(asOf.slice(0, 10), ahead);
   const floor = s.last_generated_period ?? "";
-  const out: Period[] = [];
-  let start = firstOfMonth(s.start_date);
-  // Bound the walk: a schedule cannot owe more than a few thousand periods.
-  for (let i = 0; i < 5000; i++) {
-    const startISO = toISO(start);
-    if (startISO > horizon) break;
-    if (s.end_date && startISO > s.end_date.slice(0, 10)) break;
-    const next = addMonths(start, step);
-    const key = monthKey(startISO);
-    if (key > floor) {
-      out.push({ key, start: startISO, end: addDays(toISO(next), -1), due: startISO });
-    }
-    start = next;
-  }
-  return out;
+  return [...billingPeriods(s, horizon)].filter((p) => p.key > floor);
 }
 
 /**
@@ -324,19 +376,12 @@ export function periodsFor(s: ScheduleLike, asOf: string): Period[] {
  * and a schedule three months in still read "Next: Sep 1".
  */
 export function nextDueDate(
-  s: Pick<ScheduleLike, "cadence" | "frequency" | "start_date" | "end_date" | "last_generated_period" | "status">,
+  s: Pick<ScheduleLike, "cadence" | "frequency" | "bill_monthly" | "start_date" | "end_date" | "last_generated_period" | "status">,
 ): string | null {
   if (s.status && s.status !== "active") return null;
   if (!s.start_date) return null;
-  const step = CADENCE_MONTHS[cadenceOf(s)];
   const floor = s.last_generated_period ?? "";
-  let start = firstOfMonth(s.start_date);
-  for (let i = 0; i < 5000; i++) {
-    const startISO = toISO(start);
-    if (s.end_date && startISO > s.end_date.slice(0, 10)) return null;
-    if (monthKey(startISO) > floor) return startISO;
-    start = addMonths(start, step);
-  }
+  for (const p of billingPeriods(s)) if (p.key > floor) return p.due;
   return null;
 }
 
@@ -440,13 +485,13 @@ export function splitCents(totalCents: number, links: BillableLink[]): number[] 
  */
 export function scheduleGroupOf(
   schedule: { schedule_group?: string | null },
-  all: ReadonlyArray<{ id: string; schedule_group?: string | null; fund?: unknown; fund_share_bps?: number | null }>,
+  all: ReadonlyArray<{ id: string; schedule_group?: string | null; fund?: unknown; fund_share_bps?: number | null; amount?: unknown }>,
 ): GroupShare[] | undefined {
   if (!schedule.schedule_group) return undefined;
   return all
     .filter((s) => s.schedule_group === schedule.schedule_group)
     .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
-    .map((s) => ({ scheduleId: s.id, fundId: idOfRef(s.fund), bps: Number(s.fund_share_bps ?? 0) }));
+    .map((s) => ({ scheduleId: s.id, fundId: idOfRef(s.fund), bps: Number(s.fund_share_bps ?? 0), amountCents: Math.round(Number(s.amount ?? 0) * 100) || 0 }));
 }
 
 /** Whether a schedule makes one charge per co-owner (its charge keys then carry the member). */
@@ -479,8 +524,9 @@ export function chargesDueForPeriod(
     byUnit.set(l.unit, list);
   }
 
+  const grouped = shareAt >= 0 && opts.group!.length > 1;
   for (const p of periodsFor(schedule, asOf)) {
-    const title = `${schedule.title} — ${periodLabel(p.start, p.end)}`;
+    const title = `${schedule.title} — ${p.installment ? installmentLabel(p.start, p.installment) : periodLabel(p.start, p.end)}`;
     const draft = (l: BillableLink, amountCents: number, member?: string): ChargeDraft | null => {
       const key = chargeKey(schedule.id, l.unit, p.key, member);
       if (existing.has(key)) return null;
@@ -502,6 +548,7 @@ export function chargesDueForPeriod(
         request_type: "monthly_dues",
         source: "schedule",
         source_id: schedule.id,
+        ...(p.installment ? { installment: p.installment } : {}),
       };
     };
 
@@ -520,11 +567,24 @@ export function chargesDueForPeriod(
       continue;
     }
     for (const refusal of result.skipped) opts.onSkip?.(refusal, p.key, false);
+    // Installments of a group: every sibling's period amount for each unit, so
+    // the installment of the whole is split across the funds (installmentSlices).
+    const siblings =
+      p.installment && grouped && method !== "unit_rate"
+        ? opts.group!.map((g, j) => (j === shareAt ? result : unitAmounts(method, g.amountCents ?? 0, active, months)))
+        : null;
 
     for (const u of active) {
       let unitCents = result.amounts.get(u.unitId);
       if (unitCents == null) continue;
-      if (method === "unit_rate" && shareAt >= 0 && opts.group!.length > 1) unitCents = fundShares(unitCents, opts.group!)[shareAt]!;
+      if (p.installment) {
+        const i = p.installment;
+        if (method === "unit_rate" && grouped) unitCents = installmentSlices(fundShares(unitCents, opts.group!), i.of, i.n - 1)[shareAt]!;
+        else if (siblings) {
+          const shares = siblings.map((r) => ("refused" in r ? 0 : (r.amounts.get(u.unitId) ?? 0)));
+          unitCents = installmentSlices(shares, i.of, i.n - 1)[shareAt]!;
+        } else unitCents = installmentsOf(unitCents, i.of)[i.n - 1]!;
+      } else if (method === "unit_rate" && grouped) unitCents = fundShares(unitCents, opts.group!)[shareAt]!;
       for (const share of ownerShares(unitCents, u.links, split.coOwner)) {
         const link = u.links.find((l) => l.member === share.memberId)!;
         const d = draft(link, share.cents, split.coOwner === "ownership" ? share.memberId : undefined);

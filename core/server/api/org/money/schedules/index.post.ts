@@ -14,7 +14,7 @@ import { isRecordNotUnique, scheduleDedupeKey } from "#core/shared/funds/dedupe"
 import { z } from "zod";
 import { scheduleRows, type GroupInput } from "#core/shared/billing/schedule-group";
 import { createManyAs } from "#core/server/utils/create-as";
-import { checkGroup, duesSpecs, groupSchema, refuseBeforeBooks } from "#core/server/utils/dues-setup";
+import { checkGroup, duesSpecs, groupSchema, refuseBeforeBooks, refuseInstallmentsBeforeField } from "#core/server/utils/dues-setup";
 import { readBatchWithLead, refuseWhileQuickbooksLeads } from "#core/server/utils/quickbooks";
 import { fundsOnFor } from "#core/server/utils/funds";
 
@@ -53,6 +53,7 @@ export default defineEventHandler(async (event) => {
 
   checkGroup(orgId, read as any, group, { fundsOn: await fundsOnFor(event, orgId) });
   refuseBeforeBooks((read.org as any[])?.[0], group.start_date);
+  refuseInstallmentsBeforeField(group);
 
   // Ids in fund-line order: rounding ties between funds go to the first id
   // (engine.ts `scheduleGroupOf`), so the preview's order is the worker's.

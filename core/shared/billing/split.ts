@@ -159,3 +159,38 @@ export function ownerShares(unitCents: number, links: BillableLink[], split: CoO
 export function fundShares(totalCents: number, shares: ReadonlyArray<{ fundId: string | null; bps: number }>): number[] {
   return weightedShares(totalCents, shares.map((s) => s.bps));
 }
+
+// ── Installments (PB.9a) ─────────────────────────────────────────────────────
+
+/**
+ * A period's amount billed in `count` monthly installments that add up
+ * exactly: the same whole cents each month, the extra cents in the cycle's
+ * last month ($1,600.00 in 3 → $533.33, $533.33, $533.34).
+ */
+export function installmentsOf(totalCents: number, count: number): number[] {
+  const n = Math.max(1, Math.floor(count));
+  const each = Math.floor(totalCents / n);
+  return Array.from({ length: n }, (_, i) => (i === n - 1 ? totalCents - each * (n - 1) : each));
+}
+
+/** What the first `k` installments add up to. */
+export function installmentsThrough(totalCents: number, count: number, k: number): number {
+  const n = Math.max(1, Math.floor(count));
+  if (k <= 0) return 0;
+  return k >= n ? totalCents : Math.floor(totalCents / n) * k;
+}
+
+/**
+ * Installment `index` (0-based) of a period split across funds: each fund's
+ * slice is its share of what the installments have reached so far, less its
+ * share of what they had reached before. So every installment's slices add up
+ * to the installment, and every fund's slices add up to its period share
+ * (`fundShares` of the whole is each share exactly).
+ */
+export function installmentSlices(periodShares: readonly number[], count: number, index: number): number[] {
+  const total = periodShares.reduce((s, c) => s + c, 0);
+  const weights = periodShares.map((c) => ({ fundId: null, bps: c }));
+  const upTo = fundShares(installmentsThrough(total, count, index + 1), weights);
+  const before = fundShares(installmentsThrough(total, count, index), weights);
+  return upTo.map((c, i) => c - before[i]!);
+}

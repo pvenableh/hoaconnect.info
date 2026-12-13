@@ -7,6 +7,8 @@ import { featureOn } from "#core/shared/finance/levels";
 import { lateFeeFundFor, linePaused } from "#core/shared/billing/schedule-fund";
 import { readBatchWithLead } from "#core/server/utils/quickbooks";
 import { PENDING_TX_FIELDS } from "#core/shared/billing/pending-payments";
+import { liveFieldsOf } from "#core/server/utils/directus-graphql";
+import { INSTALLMENT_SCHEDULE_FIELDS } from "#core/shared/billing/desk-fields";
 
 export interface AutopayReadOrg {
   id?: string;
@@ -74,7 +76,7 @@ export async function readAutopay(orgId: string, memberId: string, opts: { who?:
       schedules: {
         collection: "payment_schedules",
         filter: { organization: { _eq: orgId }, member: { _eq: memberId }, status: { _eq: "active" } },
-        fields: ["id", "title", "member", "amount", "frequency", "cadence", "start_date", "end_date", "last_generated_period", "status", "fund"],
+        fields: ["id", "title", "member", "amount", "frequency", "cadence", "start_date", "end_date", "last_generated_period", "status", "fund", ...liveFieldsOf("payment_schedules", INSTALLMENT_SCHEDULE_FIELDS)],
         limit: 50,
       },
       ...(opts.who

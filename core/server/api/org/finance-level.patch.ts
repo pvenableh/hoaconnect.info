@@ -14,6 +14,8 @@ import { readItems, updateItem } from "@directus/sdk";
 import { z } from "zod";
 import { FINANCE_LEVEL_KEY, featureOn, financeLevelOf, isFinanceLevel, levelChange } from "#core/shared/finance/levels";
 import { dayInZone, pausedWatermark } from "#core/shared/billing/dues-plan";
+import { liveFieldsOf } from "#core/server/utils/directus-graphql";
+import { INSTALLMENT_SCHEDULE_FIELDS } from "#core/shared/billing/desk-fields";
 import { linePaused, linesToPause } from "#core/shared/billing/schedule-fund";
 import { BILLING_TIMEZONE } from "#core/server/utils/dues-setup";
 import { fundBalances, operatingFundOf, type FundRow } from "#core/shared/funds/balances";
@@ -34,7 +36,7 @@ async function passPausedPeriods(orgId: string, funds: FundRow[]): Promise<void>
   const rows = ((await directus.request(
     readItems("payment_schedules" as never, {
       filter: { organization: { _eq: orgId } },
-      fields: ["id", "status", "fund", "cadence", "frequency", "start_date", "end_date", "generate_days_ahead", "last_generated_period"],
+      fields: ["id", "status", "fund", "cadence", "frequency", "start_date", "end_date", "generate_days_ahead", "last_generated_period", ...liveFieldsOf("payment_schedules", INSTALLMENT_SCHEDULE_FIELDS)],
       limit: -1,
     } as never)
   )) ?? []) as any[];

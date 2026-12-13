@@ -9,7 +9,7 @@
 <script setup lang="ts">
 import { toast } from "vue-sonner";
 import { errorOf, money } from "~/components/Bank/bank";
-import { addMonths, monthsBetween, RATE_FREQUENCIES, RATE_METHODS, RATE_STREAMS, type RateFrequency, type RateMethod, type RateScope, type RateStream } from "#core/shared/bank/past-rates";
+import { addMonths, monthsBetween, RATE_FREQUENCIES, RATE_FREQUENCY_TEXT, RATE_METHODS, RATE_STREAMS, type RateFrequency, type RateMethod, type RateScope, type RateStream } from "#core/shared/bank/past-rates";
 import {
   FREQUENCY_LABELS, METHOD_LABELS, STREAM_LABELS, fundLinesText, monthLabel, rateProblem, whoOf,
   type RateSuggestion, type RateWire, type RatesAnswer,
@@ -260,7 +260,7 @@ const Sheet = resolveComponent("AppBottomSheet");
           <div class="space-y-1">
             <Label for="pr-frequency">How often</Label>
             <select id="pr-frequency" v-model="editing.frequency" :class="selectClass">
-              <option v-for="f in RATE_FREQUENCIES" :key="f" :value="f">{{ f === "once" ? "Once" : `Every ${f === "monthly" ? "month" : f === "quarterly" ? "quarter" : "year"}` }}</option>
+              <option v-for="f in RATE_FREQUENCIES" :key="f" :value="f">{{ RATE_FREQUENCY_TEXT[f] }}</option>
             </select>
           </div>
           <div v-if="editing.frequency === 'once'" class="space-y-1">

@@ -5,9 +5,9 @@
  */
 import { toCsv } from "../export/csv";
 import { longDay, usd } from "../money/opening";
-import type { Cadence } from "./engine";
+import { installmentPart, type Cadence, type Installment } from "./engine";
 import { firstOfMonthDay } from "./dues-plan";
-import type { CoOwnerSplit, SplitMethod } from "./split";
+import { installmentsOf, type CoOwnerSplit, type SplitMethod } from "./split";
 import type { GroupInput } from "./schedule-group";
 
 export const CADENCES: ReadonlyArray<{ value: Cadence; label: string; per: string; title: string }> = [
@@ -18,6 +18,24 @@ export const CADENCES: ReadonlyArray<{ value: Cadence; label: string; per: strin
 ];
 
 export const cadenceWords = (c: Cadence) => CADENCES.find((x) => x.value === c) ?? CADENCES[0]!;
+
+const CADENCE_MONTHS: Record<Cadence, number> = { monthly: 1, quarterly: 3, semiannual: 6, annual: 12 };
+const PERIOD_NOUN: Record<Cadence, string> = { monthly: "month", quarterly: "quarter", semiannual: "half-year", annual: "year" };
+
+/**
+ * PB.9a: what monthly installments of a period's amount come to, in words.
+ * "$533.33 a month; $533.34 in the last month of each quarter" ($1,600.00 a
+ * quarter), or "$400.00 a month" when it divides evenly. Empty for monthly dues.
+ */
+export function installmentWords(periodCents: number, cadence: Cadence): string {
+  const n = CADENCE_MONTHS[cadence];
+  if (n <= 1 || !(periodCents > 0)) return "";
+  const parts = installmentsOf(periodCents, n);
+  const first = parts[0]!;
+  const last = parts[n - 1]!;
+  if (first === last) return `${usd(first)} a month`;
+  return `${usd(first)} a month; ${usd(last)} in the last month of each ${PERIOD_NOUN[cadence]}`;
+}
 
 /** Typed dollars as whole cents; null when empty, negative or not a number. */
 export function centsOf(value: unknown): number | null {
@@ -90,6 +108,8 @@ export interface DuesAnswers {
   method: SplitMethod;
   coOwner: CoOwnerSplit;
   cadence: Cadence;
+  /** PB.9a: the period's amount billed as monthly installments. */
+  billMonthly?: boolean;
   start: string;
   end: string | null;
   daysAhead: number;
@@ -103,6 +123,7 @@ export function groupInputOf(a: DuesAnswers): GroupInput {
     split_method: a.method,
     co_owner_split: a.coOwner,
     cadence: a.cadence,
+    ...(a.billMonthly && a.cadence !== "monthly" ? { bill_monthly: true } : {}),
     start_date: a.start,
     end_date: a.end || null,
     generate_days_ahead: a.daysAhead,
@@ -135,6 +156,8 @@ export interface DuesPreview {
       charges: Array<{ unitId: string; memberId: string; fundId: string | null; cents: number; prorated: boolean }>;
       byFund: Array<{ fundId: string | null; cents: number }>;
       totalCents: number;
+      /** A monthly installment of a longer period (PB.9a). */
+      installment?: Installment;
     }>;
     skipped: Array<{ reason: "no_rate" | "no_weight" | "no_owner"; unitIds: string[] }>;
     /** Funds whose lines funds-off has paused: not in these bills. */
@@ -158,6 +181,8 @@ export interface PreviewRow {
   /** Paid-ahead credit for this owner still waiting on the board. */
   waitingCents: number;
   prorated: boolean;
+  /** "1 of 3 for April–June 2027" for an installment (PB.9a); empty otherwise. */
+  part: string;
 }
 
 const fundNameOf = (p: DuesPreview, id: string | null) => (id ? p.funds[id] || "Fund" : "Operating");
@@ -173,7 +198,8 @@ export function previewRows(p: DuesPreview): PreviewRow[] {
       if (!row) {
         const waiting = waited.has(c.memberId) ? 0 : (p.credit.waiting[c.memberId] ?? 0);
         waited.add(c.memberId);
-        row = { id, unit: `Unit ${p.units[c.unitId] || "?"}`, who: p.members[c.memberId] || "Owner", due: period.due, cents: 0, funds: "", creditCents: 0, waitingCents: waiting, prorated: false, parts: [] };
+        const part = period.installment ? installmentPart(period.installment) : "";
+        row = { id, unit: `Unit ${p.units[c.unitId] || "?"}`, who: p.members[c.memberId] || "Owner", due: period.due, cents: 0, funds: "", creditCents: 0, waitingCents: waiting, prorated: false, part, parts: [] };
         rows.set(id, row);
       }
       row.cents += c.cents;
@@ -187,15 +213,28 @@ export function previewRows(p: DuesPreview): PreviewRow[] {
     .sort((a, b) => a.due.localeCompare(b.due) || a.unit.localeCompare(b.unit, "en", { numeric: true }));
 }
 
-/** "40 homes · $16,000.00 a month · Operating $12,800.00 · Reserve savings $3,200.00" (the first period). */
+/**
+ * "40 homes · $16,000.00 a month · Operating $12,800.00 · Reserve savings
+ * $3,200.00" (the first period). Installments (PB.9a) add up the first whole
+ * cycle shown: "1 home · $1,600.00 a quarter, billed monthly · Operating …".
+ */
 export function previewFacts(p: DuesPreview, cadence: Cadence): string {
   const first = p.plan.periods[0];
   if (!first) return "";
-  const homes = new Set(first.charges.map((c) => c.unitId)).size;
+  const cycle = first.installment ? p.plan.periods.filter((x) => x.installment?.periodStart === first.installment!.periodStart) : [first];
+  const homes = new Set(cycle.flatMap((x) => x.charges.map((c) => c.unitId))).size;
+  const byFund = new Map<string | null, number>();
+  for (const x of cycle) for (const f of x.byFund) byFund.set(f.fundId, (byFund.get(f.fundId) ?? 0) + f.cents);
+  const total = cycle.reduce((t, x) => t + x.totalCents, 0);
+  const whole = !first.installment || (first.installment.n === 1 && cycle.length === first.installment.of);
   return [
     `${homes} ${homes === 1 ? "home" : "homes"}`,
-    `${usd(first.totalCents)} ${cadenceWords(cadence).per}`,
-    ...first.byFund.map((f) => `${fundNameOf(p, f.fundId)} ${usd(f.cents)}`),
+    first.installment
+      ? whole
+        ? `${usd(total)} ${cadenceWords(cadence).per}, billed monthly`
+        : `${usd(total)} over ${cycle.length} ${cycle.length === 1 ? "month" : "months"}, billed monthly`
+      : `${usd(total)} ${cadenceWords(cadence).per}`,
+    ...[...byFund].map(([fundId, cents]) => `${fundNameOf(p, fundId)} ${usd(cents)}`),
   ].join(" · ");
 }
 
@@ -212,7 +251,7 @@ const safe = (s: string) => (/^[=+\-@\t\r]/.test(s) ? `'${s}` : s);
 
 export function previewCsv(rows: readonly PreviewRow[]): string {
   return toCsv(
-    ["Home", "Who pays", "Due", "Amount", "By fund", "Covered by credit"],
-    rows.map((r) => [safe(r.unit), safe(r.who), r.due, dollarsOf(r.cents), safe(r.funds), dollarsOf(r.creditCents)]),
+    ["Home", "Who pays", "Due", "Installment", "Amount", "By fund", "Covered by credit"],
+    rows.map((r) => [safe(r.unit), safe(r.who), r.due, safe(r.part), dollarsOf(r.cents), safe(r.funds), dollarsOf(r.creditCents)]),
   );
 }

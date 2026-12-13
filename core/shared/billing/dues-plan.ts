@@ -15,6 +15,7 @@ import {
   type BillableLink,
   type ChargeDraft,
   type ChargesOpts,
+  type Installment,
   type ScheduleLike,
   type UnitFacts,
 } from "./engine";
@@ -130,6 +131,8 @@ export interface DuesPeriod {
   start: string;
   end: string;
   due: string;
+  /** A monthly installment of a longer period (PB.9a). */
+  installment?: Installment;
   charges: DuesCharge[];
   byFund: Array<{ fundId: string | null; cents: number }>;
   totalCents: number;
@@ -194,7 +197,16 @@ export function planDuesRun(
       continue;
     }
     for (const d of run.drafts) {
-      const p = periods.get(d.period) ?? { key: d.period, start: d.period_start, end: d.period_end, due: d.due_date, charges: [], byFund: [], totalCents: 0 };
+      const p = periods.get(d.period) ?? {
+        key: d.period,
+        start: d.period_start,
+        end: d.period_end,
+        due: d.due_date,
+        ...(d.installment ? { installment: d.installment } : {}),
+        charges: [],
+        byFund: [],
+        totalCents: 0,
+      };
       const cents = Math.round(d.amount * 100);
       p.charges.push({ scheduleId: d.schedule, unitId: d.unit, memberId: d.member, fundId: run.fund, cents, dueDate: d.due_date, period: d.period, prorated: d.prorated });
       p.totalCents += cents;
@@ -228,6 +240,19 @@ export function planDuesRun(
 export function shiftDay(day: string, by: number): string {
   const [y, m, d] = day.slice(0, 10).split("-").map(Number);
   return new Date(Date.UTC(y!, m! - 1, d! + by)).toISOString().slice(0, 10);
+}
+
+/**
+ * The day a preview plans as of, so it shows a whole cycle of installments
+ * (PB.9a: $533.33, $533.33, $533.34), not only the first: the run that posts
+ * the `count`th one, when that is later than `postsOn`.
+ */
+export function previewAsOf(firstDue: string, count: number, daysAhead: number, postsOn: string): string {
+  if (count <= 1) return postsOn;
+  const [y, m] = firstDue.slice(0, 7).split("-").map(Number);
+  const last = new Date(Date.UTC(y!, m! - 1 + count - 1, 1)).toISOString().slice(0, 10);
+  const day = shiftDay(last, -daysAhead);
+  return day > postsOn ? day : postsOn;
 }
 
 /** Dues are due on the first day of a period (engine.ts `periodsFor`). */

@@ -12,14 +12,16 @@
  * QuickBooks → the split's own refusals (422).
  */
 import { z } from "zod";
-import { existingScheduleKeys, nextDueDate, splitsByOwner } from "#core/shared/billing/engine";
-import { billableLinksOf, dayInZone, firstOfMonthDay, firstRunDay, planDuesRun, unitFactsOf } from "#core/shared/billing/dues-plan";
+import { existingScheduleKeys, installmentCount, nextDueDate, splitsByOwner } from "#core/shared/billing/engine";
+import { billableLinksOf, dayInZone, firstOfMonthDay, firstRunDay, planDuesRun, previewAsOf, unitFactsOf } from "#core/shared/billing/dues-plan";
 import { scheduleRows, type GroupInput } from "#core/shared/billing/schedule-group";
 import { linePaused } from "#core/shared/billing/schedule-fund";
 import { creditFromRows, type OpenChargeRow } from "#core/shared/billing/dues-credit";
 import { activeMembersOf, BILLING_TIMEZONE, checkGroup, duesSpecs, groupSchema, refuseBeforeBooks } from "#core/server/utils/dues-setup";
 import { readBatchWithLead, refuseWhileQuickbooksLeads } from "#core/server/utils/quickbooks";
 import { fundsOnFor } from "#core/server/utils/funds";
+import { liveFieldsOf } from "#core/server/utils/directus-graphql";
+import { INSTALLMENT_SCHEDULE_FIELDS } from "#core/shared/billing/desk-fields";
 
 const body = z
   .object({
@@ -48,7 +50,7 @@ export default defineEventHandler(async (event) => {
       schedules: {
         collection: "payment_schedules",
         filter: org,
-        fields: ["id", "title", "amount", "frequency", "cadence", "amount_source", "split_method", "co_owner_split", "schedule_group", "fund_share_bps", "audience", "member", "fund", "start_date", "end_date", "generate_days_ahead", "last_generated_period", "status"],
+        fields: ["id", "title", "amount", "frequency", "cadence", "amount_source", "split_method", "co_owner_split", "schedule_group", "fund_share_bps", "audience", "member", "fund", "start_date", "end_date", "generate_days_ahead", "last_generated_period", "status", ...liveFieldsOf("payment_schedules", INSTALLMENT_SCHEDULE_FIELDS)],
         limit: -1,
       },
       charges: {
@@ -108,7 +110,9 @@ export default defineEventHandler(async (event) => {
   const charged = (read.charges as any[]).filter((c) => ids.has(String(c.source_id ?? "")));
   const byOwner = new Map(rows.map((r) => [String(r.id), splitsByOwner(r)]));
   // As the worker reads them: every active member's links, ended ones included (the engine keeps each period's).
-  const plan = planDuesRun(orgId, rows, units, billableLinksOf(read.links as any[], active), read.funds as any[], postsOn, existingScheduleKeys(charged, (sid) => byOwner.get(sid) === true), fundsOn);
+  // Monthly installments (PB.9a): the preview runs through the whole first cycle.
+  const asOf = firstDue ? previewAsOf(firstDue, installmentCount(billing), daysAhead, postsOn) : postsOn;
+  const plan = planDuesRun(orgId, rows, units, billableLinksOf(read.links as any[], active), read.funds as any[], asOf, existingScheduleKeys(charged, (sid) => byOwner.get(sid) === true), fundsOn);
   if (plan.refused) throw createError({ statusCode: 422, message: "Add a percentage interest to every home first.", data: { reason: plan.refused.reason } });
 
   const credit = creditFromRows({

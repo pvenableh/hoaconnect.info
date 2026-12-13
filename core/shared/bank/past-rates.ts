@@ -10,6 +10,15 @@
  *     replaces nothing and is replaced by nothing: it bills its month.
  *   - `quarterly` bills the `fromMonth` and every third month after; `yearly`
  *     each anniversary month; `monthly` every month.
+ *   - Installments (PB.9a): `quarterly_monthly` and `yearly_monthly` are a
+ *     quarter's or a year's amount billed every month in equal whole cents,
+ *     the extra cents in the cycle's last month ($1,600 → $533.33, $533.33,
+ *     $533.34). The cycle runs from the `fromMonth`. Fund lines are split per
+ *     installment (`installmentSlices`) so each fund's installments add up to
+ *     its share of the period.
+ *   - Each month is billed once: a dues rate that replaces one whose last
+ *     bill still covers the month (a quarter billed in April, installments
+ *     from May) starts billing after that bill's period ends.
  *   - `equal`: `amountCents` per home per period. `unit_rate`: the home's
  *     `dues_rate` (monthly) × the months in the period. `percent_interest`:
  *     `amountCents` is the total per period, shared by today's weights (past
@@ -21,16 +30,26 @@
  *   - An override replaces a home's owed total for a month (null: owes
  *     nothing); its lines scale by the rate's shares.
  */
-import { byUnitLabel, fundShares, weightedShares } from "../billing/split";
+import { byUnitLabel, fundShares, installmentSlices, weightedShares } from "../billing/split";
 import type { UnitFacts } from "../billing/engine";
 
 export type RateStream = "dues" | "assessment";
-export type RateFrequency = "monthly" | "quarterly" | "yearly" | "once";
+export type RateFrequency = "monthly" | "quarterly" | "yearly" | "quarterly_monthly" | "yearly_monthly" | "once";
 export type RateMethod = "equal" | "unit_rate" | "percent_interest";
 export type RateScope = "all" | "group" | "unit";
 
 export const RATE_STREAMS: readonly RateStream[] = ["dues", "assessment"];
-export const RATE_FREQUENCIES: readonly RateFrequency[] = ["monthly", "quarterly", "yearly", "once"];
+export const RATE_FREQUENCIES: readonly RateFrequency[] = ["monthly", "quarterly", "yearly", "quarterly_monthly", "yearly_monthly", "once"];
+
+/** How the Rates sheet names each frequency. */
+export const RATE_FREQUENCY_TEXT: Readonly<Record<RateFrequency, string>> = {
+  monthly: "Every month",
+  quarterly: "Every quarter",
+  yearly: "Every year",
+  quarterly_monthly: "A quarter's amount, billed monthly",
+  yearly_monthly: "A year's amount, billed monthly",
+  once: "Once",
+};
 export const RATE_METHODS: readonly RateMethod[] = ["equal", "unit_rate", "percent_interest"];
 export const RATE_SCOPES: readonly RateScope[] = ["all", "group", "unit"];
 
@@ -94,15 +113,26 @@ export function monthsBetween(from: string, to: string): string[] {
   return out;
 }
 
-const PERIOD_MONTHS: Record<RateFrequency, number> = { monthly: 1, quarterly: 3, yearly: 12, once: 1 };
+/** The months a rate's amount is for. */
+const PERIOD_MONTHS: Record<RateFrequency, number> = { monthly: 1, quarterly: 3, yearly: 12, quarterly_monthly: 3, yearly_monthly: 12, once: 1 };
+
+/** Installments a period's amount is billed in: 3 or 12 for the `_monthly` frequencies, else 1. */
+export const installmentsPer = (f: RateFrequency): number => (f === "quarterly_monthly" || f === "yearly_monthly" ? PERIOD_MONTHS[f] : 1);
+
+/** The months one bill of the rate covers: the period, or one month for an installment. */
+const coversMonths = (f: RateFrequency): number => (installmentsPer(f) > 1 ? 1 : PERIOD_MONTHS[f]);
 
 /** Whether a rate bills `month` (it is in force and the period falls there). */
 export function billsIn(rate: Pick<PastRate, "fromMonth" | "frequency">, month: string): boolean {
   const gap = index(month) - index(rate.fromMonth);
   if (gap < 0) return false;
   if (rate.frequency === "once") return gap === 0;
-  return gap % PERIOD_MONTHS[rate.frequency] === 0;
+  return gap % coversMonths(rate.frequency) === 0;
 }
+
+/** Which installment of its cycle `month` is (0-based), for a rate billed in installments. */
+export const installmentIndex = (rate: Pick<PastRate, "fromMonth" | "frequency">, month: string): number =>
+  (index(month) - index(rate.fromMonth)) % installmentsPer(rate.frequency);
 
 export const coversUnit = (rate: Pick<PastRate, "scope" | "unitIds">, unitId: string): boolean => rate.scope === "all" || rate.unitIds.includes(unitId);
 
@@ -175,12 +205,21 @@ function homeAmounts(rate: PastRate, units: readonly UnitFacts[]): Map<string, n
   return out;
 }
 
-/** A home's amount across the rate's funds; no fund lines → one line with no fund. */
-export function rateFundSplit(rate: Pick<PastRate, "fundLines">, cents: number): Array<{ fundId: string | null; cents: number }> {
+/**
+ * A home's amount across the rate's funds; no fund lines → one line with no
+ * fund. With `installment` (PB.9a), `cents` is the period's amount and the
+ * lines are that installment's: each fund's installments add up to its
+ * period share, and each installment's lines to the installment.
+ */
+export function rateFundSplit(
+  rate: Pick<PastRate, "fundLines">,
+  cents: number,
+  installment?: { index: number; of: number },
+): Array<{ fundId: string | null; cents: number }> {
   const lines = rate.fundLines;
-  if (!lines.length) return [{ fundId: null, cents }];
-  const weights = lines.map((l) => ({ fundId: l.fundId, bps: l.bps ?? l.cents ?? 0 }));
-  const shares = fundShares(cents, weights);
+  const period = lines.length ? fundShares(cents, lines.map((l) => ({ fundId: l.fundId, bps: l.bps ?? l.cents ?? 0 }))) : [cents];
+  const shares = installment && installment.of > 1 ? installmentSlices(period, installment.of, installment.index) : period;
+  if (!lines.length) return [{ fundId: null, cents: shares[0]! }];
   return lines.map((l, i) => ({ fundId: l.fundId, cents: shares[i]! }));
 }
 
@@ -191,15 +230,44 @@ export function rateFundSplit(rate: Pick<PastRate, "fundLines">, cents: number):
  * every once-only rate of that month.
  */
 export function ratesFor(rates: readonly PastRate[], unitId: string, month: string): PastRate[] {
-  const specific: Record<RateScope, number> = { unit: 2, group: 1, all: 0 };
   const mine = rates.map((r, at) => ({ r, at })).filter(({ r }) => coversUnit(r, unitId) && r.fromMonth <= month);
   const once = mine.filter(({ r }) => r.frequency === "once");
   const recurring = mine.filter(({ r }) => r.frequency !== "once");
-  const dues = recurring
-    .filter(({ r }) => r.stream === "dues")
-    .sort((a, b) => b.r.fromMonth.localeCompare(a.r.fromMonth) || specific[b.r.scope] - specific[a.r.scope] || b.at - a.at)[0];
+  const dues = duesInForce(recurring, unitId, month);
   const assessments = recurring.filter(({ r }) => r.stream === "assessment");
-  return [...(dues ? [dues] : []), ...assessments, ...once].sort((a, b) => a.at - b.at).map(({ r }) => r).filter((r) => billsIn(r, month));
+  return [...(dues && !coveredBefore(rates, dues.r, unitId, month) ? [dues] : []), ...assessments, ...once]
+    .sort((a, b) => a.at - b.at)
+    .map(({ r }) => r)
+    .filter((r) => billsIn(r, month));
+}
+
+const SPECIFIC: Record<RateScope, number> = { unit: 2, group: 1, all: 0 };
+
+/** The recurring dues rate in force for a home in a month (whether or not it bills that month). */
+function duesInForce(list: ReadonlyArray<{ r: PastRate; at: number }>, unitId: string, month: string): { r: PastRate; at: number } | undefined {
+  return list
+    .filter(({ r }) => r.stream === "dues" && r.frequency !== "once" && coversUnit(r, unitId) && r.fromMonth <= month)
+    .sort((a, b) => b.r.fromMonth.localeCompare(a.r.fromMonth) || SPECIFIC[b.r.scope] - SPECIFIC[a.r.scope] || b.at - a.at)[0];
+}
+
+/**
+ * Whether `month` is still paid for by the last bill of the dues rate that
+ * `rate` replaced: a quarter billed in April covers May and June, so
+ * installments starting in May bill from July (each month once).
+ */
+function coveredBefore(rates: readonly PastRate[], rate: PastRate, unitId: string, month: string): boolean {
+  const before = addMonths(rate.fromMonth, -1);
+  const prev = duesInForce(rates.map((r, at) => ({ r, at })), unitId, before)?.r;
+  if (!prev || prev === rate) return false;
+  const span = coversMonths(prev.frequency);
+  if (span <= 1) return false;
+  // The previous rate's last bill on or before the month before the switch.
+  for (let back = 0; back < span; back++) {
+    const m = addMonths(before, -back);
+    if (m < prev.fromMonth) break;
+    if (billsIn(prev, m)) return month <= addMonths(m, span - 1);
+  }
+  return false;
 }
 
 /**
@@ -218,7 +286,12 @@ export function owedTable(rates: readonly PastRate[], units: readonly UnitFacts[
           const cents = amounts.get(r.id)!.get(u.unitId);
           if (cents == null || cents <= 0) continue;
           const due = r.frequency === "once" && r.dueDate ? r.dueDate : `${month}-01`;
-          for (const f of rateFundSplit(r, cents)) if (f.cents) lines.push({ rateId: r.id, stream: r.stream, fundId: f.fundId, cents: f.cents, due, title: r.title });
+          const of = installmentsPer(r.frequency);
+          const n = of > 1 ? installmentIndex(r, month) : 0;
+          const title = of > 1 ? `${r.title} (${n + 1} of ${of})` : r.title;
+          for (const f of rateFundSplit(r, cents, of > 1 ? { index: n, of } : undefined)) {
+            if (f.cents) lines.push({ rateId: r.id, stream: r.stream, fundId: f.fundId, cents: f.cents, due, title });
+          }
         }
         const typed = overrides[u.unitId]?.[month];
         if (typed === undefined) return { month, lines, overridden: false };

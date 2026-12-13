@@ -32,7 +32,8 @@ import {
   type PlanPayAheadInput,
 } from "#core/shared/billing/pay-ahead";
 import type { BillableLink, UnitFacts } from "#core/shared/billing/engine";
-import { DESK_SCHEDULE_FIELDS } from "#core/shared/billing/desk-fields";
+import { DESK_SCHEDULE_FIELDS, INSTALLMENT_SCHEDULE_FIELDS } from "#core/shared/billing/desk-fields";
+import { liveFieldsOf } from "#core/server/utils/directus-graphql";
 
 const OPEN_STATUSES = ["active", "overdue", "partially_paid"];
 
@@ -74,7 +75,7 @@ function aheadSpecs(orgId: string, today: string) {
     schedules: {
       collection: "payment_schedules",
       filter: { organization: { _eq: orgId }, status: { _eq: "active" } },
-      fields: ["id", "title", "amount", "frequency", "cadence", "amount_source", "audience", "generate_days_ahead", "start_date", "end_date", "last_generated_period", "status", "member", "fund", ...DESK_SCHEDULE_FIELDS],
+      fields: ["id", "title", "amount", "frequency", "cadence", "amount_source", "audience", "generate_days_ahead", "start_date", "end_date", "last_generated_period", "status", "member", "fund", ...DESK_SCHEDULE_FIELDS, ...liveFieldsOf("payment_schedules", INSTALLMENT_SCHEDULE_FIELDS)],
       limit: 200,
     },
     units: {

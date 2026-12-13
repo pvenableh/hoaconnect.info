@@ -7,7 +7,9 @@ import { z } from "zod";
 import { scheduleLinks, type BillableLink } from "#core/shared/billing/engine";
 import { billableLinksOf, firstOfMonthDay, unitFactsOf } from "#core/shared/billing/dues-plan";
 import { lateFeeFundFor, scheduleFundFor } from "#core/shared/billing/schedule-fund";
-import { fundLinesRefusal, type GroupInput } from "#core/shared/billing/schedule-group";
+import { billsMonthly, fundLinesRefusal, type GroupInput } from "#core/shared/billing/schedule-group";
+import { INSTALLMENT_SCHEDULE_FIELDS } from "#core/shared/billing/desk-fields";
+import { liveFieldsOf } from "#core/server/utils/directus-graphql";
 import { unitAmounts, type SplitUnit } from "#core/shared/billing/split";
 
 const id = z.string().uuid("That isn't a valid id.");
@@ -24,6 +26,7 @@ export const groupSchema = z
     split_method: z.enum(["equal", "unit_rate", "percent_interest"], { message: "Pick a split method." }),
     co_owner_split: z.enum(["primary", "ownership"], { message: "Say who pays when a home has two owners." }),
     cadence: z.enum(["monthly", "quarterly", "semiannual", "annual"], { message: "Pick how often." }),
+    bill_monthly: z.boolean().optional(),
     start_date: day,
     end_date: day.nullable().optional(),
     generate_days_ahead: z.number().int().min(0).max(365).optional(),
@@ -77,6 +80,16 @@ export function refuseBeforeBooks(org: any, startDate: string): void {
   if (!start || firstOfMonthDay(startDate) >= start) return;
   const words = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", month: "short", day: "numeric", year: "numeric" }).format(new Date(`${start}T00:00:00Z`));
   throw refuse(400, `Your books here start ${words}. Start dues on or after that day.`, "before_books");
+}
+
+/** Whether schedules can bill monthly installments here yet (scripts/add-installment-fields.ts has run). */
+export const installmentsReady = (): boolean => liveFieldsOf("payment_schedules", INSTALLMENT_SCHEDULE_FIELDS).length === INSTALLMENT_SCHEDULE_FIELDS.length;
+
+/** 409 when monthly installments are asked for before the field exists: the write would drop them. */
+export function refuseInstallmentsBeforeField(group: GroupInput): void {
+  if (billsMonthly(group) && !installmentsReady()) {
+    throw refuse(409, "Monthly installments aren't turned on yet. Bill the whole amount each period for now.", "installments_not_ready");
+  }
 }
 
 export interface CheckedGroup {

@@ -162,6 +162,17 @@ function currentRelations(): RelationMap | null {
   return relations.map;
 }
 
+/**
+ * Of `fields`, the ones the collection has, by the layout in use (the saved
+ * snapshot until the live one is read). A REST read naming a field that does
+ * not exist is refused whole, so a field a schema script has yet to add is
+ * named only once it is there (PB.9a's `bill_monthly`).
+ */
+export function liveFieldsOf(collection: string, fields: readonly string[]): string[] {
+  const known = currentRelations()?.fields?.get(collection);
+  return known ? fields.filter((f) => known.has(f)) : [];
+}
+
 // ── Query building (pure; exported for tests) ────────────────────────────────
 
 /** A field tree: name → subtree (empty for a leaf). */

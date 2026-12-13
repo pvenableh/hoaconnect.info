@@ -63,6 +63,7 @@ import {
   existingScheduleKeys,
   splitsByOwner,
   type UnitFacts,
+  installmentLabel,
   periodLabel,
   periodsFor,
   type ScheduleChargeRow,
@@ -86,7 +87,7 @@ import { featureOn, orgsToBill } from "../core/shared/finance/levels";
 import { modeOfOrg, secretKeyEnvFor, type StripeMode } from "../core/shared/billing/stripe-mode";
 import { lateFeeFundFor } from "../core/shared/billing/schedule-fund";
 import { billableLinksOf, scheduleDrafts, pausedWatermark, unitFactsOf } from "../core/shared/billing/dues-plan";
-import { DESK_SCHEDULE_FIELDS } from "../core/shared/billing/desk-fields";
+import { DESK_SCHEDULE_FIELDS, INSTALLMENT_SCHEDULE_FIELDS } from "../core/shared/billing/desk-fields";
 import { duesDedupeKey } from "../core/shared/billing/pay-ahead";
 import { chargesOnTheirWay, PENDING_TX_FIELDS } from "../core/shared/billing/pending-payments";
 import { heldHomes, isHeldCharge } from "../core/shared/money/paid-ahead";
@@ -234,6 +235,18 @@ const fmtDate = (d?: string | null) =>
 const items = (collection: string, query: Record<string, any>): Promise<any[]> =>
   directus.request(readItems(collection as any, { limit: -1, ...query } as any)) as Promise<any[]>;
 
+/**
+ * PB.9a's `bill_monthly`, named in the schedule read only once it exists: a
+ * REST read naming a missing field is refused whole. Asked once per run.
+ */
+let installmentFields: Promise<string[]> | null = null;
+function installmentFieldsNow(): Promise<string[]> {
+  installmentFields ??= directus
+    .request(sdk.readField("payment_schedules", INSTALLMENT_SCHEDULE_FIELDS[0]))
+    .then(() => [...INSTALLMENT_SCHEDULE_FIELDS], () => []);
+  return installmentFields;
+}
+
 async function insert(collection: string, data: Record<string, any>): Promise<{ id: string } | null> {
   if (DRY_RUN) return null;
   return (await directus.request(createItem(collection as any, data as any))) as { id: string };
@@ -329,7 +342,7 @@ async function tellSplitProblems(org: OrgRow, schedule: any, units: UnitFacts[],
   const periods = periodsFor({ ...schedule, amount: Number(schedule.amount) }, AS_OF);
   for (const l of left) {
     const period = periods.find((p) => p.key === l.periodKey);
-    const what = period ? periodLabel(period.start, period.end) : l.periodKey;
+    const what = period ? (period.installment ? installmentLabel(period.start, period.installment) : periodLabel(period.start, period.end)) : l.periodKey;
     const names = l.unitIds.map((u) => `Unit ${labels.get(u) || u}`).join(", ");
     const why = l.reason === "no_rate" ? "no dues rate" : "no percentage interest";
     const message = l.refused
@@ -437,6 +450,8 @@ async function generate(org: OrgRow, schedules: any[], funds: any[], units: Unit
         source: d.source,
         source_id: d.source_id,
         fund: target.fund,
+        // A monthly installment of a quarter or a year (PB.9a): which one, of what.
+        ...(d.installment ? { metadata: { installment: d.installment } } : {}),
         // The worker's key, as pay ahead writes it (spec-payments-owner §2.9.1):
         // a pay-ahead booking and this run racing on one month make one charge.
         ...(fundsDedupeKeysOn() ? { dedupe_key: duesDedupeKey(d.key) } : {}),
@@ -1217,10 +1232,11 @@ async function runOrg(org: OrgRow): Promise<RunCounts> {
   const counts: RunCounts = { charges: 0, chargesAmount: 0, lateFees: 0, lateFeesAmount: 0, interest: 0, interestAmount: 0, autopayAttempted: 0, autopaySucceeded: 0, autopayAmount: 0, reminders: 0 };
   console.log(`\n🏘  ${org.name ?? org.slug} (${org.slug})${org.is_demo ? " [demo]" : ""}`);
 
+  const installments = await installmentFieldsNow();
   const [schedules, funds, unitRows, memberRows, linkRows, chargeRows, qbLeads] = await Promise.all([
     items("payment_schedules", {
       filter: { organization: { _eq: org.id } },
-      fields: ["id", "title", "amount", "frequency", "cadence", "amount_source", "audience", "generate_days_ahead", "start_date", "end_date", "last_generated_period", "status", "member", "total_payments_generated", "fund", ...DESK_SCHEDULE_FIELDS, "metadata"],
+      fields: ["id", "title", "amount", "frequency", "cadence", "amount_source", "audience", "generate_days_ahead", "start_date", "end_date", "last_generated_period", "status", "member", "total_payments_generated", "fund", ...DESK_SCHEDULE_FIELDS, ...installments, "metadata"],
     }),
     items("finance_funds", { filter: { organization: { _eq: org.id } }, fields: ["id", "organization", "name", "kind", "status", "date_created"] }),
     items("hoa_units", { filter: { organization: { _eq: org.id } }, fields: ["id", "unit_number", "voting_weight", "dues_rate"] }),

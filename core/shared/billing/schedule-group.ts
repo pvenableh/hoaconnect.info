@@ -21,11 +21,16 @@ export interface GroupInput {
   split_method: SplitMethod;
   co_owner_split: CoOwnerSplit;
   cadence: Cadence;
+  /** PB.9a: a quarter's or a year's amount billed as monthly installments that add up exactly. */
+  bill_monthly?: boolean;
   start_date: string;
   end_date?: string | null;
   generate_days_ahead?: number;
   funds: GroupFundLine[];
 }
+
+/** Whether a group bills monthly installments: asked for, on a cadence longer than a month. */
+export const billsMonthly = (input: Pick<GroupInput, "bill_monthly" | "cadence">): boolean => input.bill_monthly === true && input.cadence !== "monthly";
 
 /** Why the fund lines don't add up, or null. */
 export function fundLinesRefusal(method: SplitMethod, lines: readonly GroupFundLine[]): string | null {
@@ -61,6 +66,8 @@ export function scheduleRows(input: GroupInput, ctx: { orgId: string; userId: st
     amount: input.split_method === "unit_rate" ? 0 : line.amount,
     frequency: frequencyOf(input.cadence),
     cadence: input.cadence,
+    // Only when asked: a row never names the field before scripts/add-installment-fields.ts adds it.
+    ...(billsMonthly(input) ? { bill_monthly: true } : {}),
     start_date: input.start_date,
     next_payment_date: input.start_date,
     end_date: input.end_date ?? null,
@@ -87,6 +94,7 @@ export interface ScheduleListRow {
   amount?: number | string | null;
   cadence?: Cadence | null;
   frequency?: string | null;
+  bill_monthly?: boolean | null;
   start_date?: string | null;
   end_date?: string | null;
   next_due?: string | null;
@@ -114,6 +122,8 @@ export interface DuesGroup {
   method: SplitMethod;
   coOwner: CoOwnerSplit;
   cadence: Cadence;
+  /** Billed as monthly installments (PB.9a). */
+  billMonthly: boolean;
   nextDue: string | null;
   /** Why some of its lines post nothing, one sentence set per paused fund. */
   pausedNotes: string[];
@@ -154,6 +164,7 @@ export function groupSchedules(rows: readonly ScheduleListRow[], memberName: (m:
       method,
       coOwner,
       cadence: cadenceOf({ cadence: first.cadence, frequency: (first.frequency ?? "monthly") as "monthly" }),
+      billMonthly: first.bill_monthly === true,
       pausedNotes: [...new Set(sorted.map((r) => r.paused_note).filter((n): n is string => !!n))],
       nextDue: sorted.map((r) => r.next_due).filter((d): d is string => !!d).sort()[0] ?? null,
       amountCents: method === "unit_rate" ? null : sorted.reduce((t, r) => t + Math.round(Number(r.amount ?? 0) * 100), 0),

@@ -23,6 +23,7 @@ import {
   defaultStart,
   dollarsOf,
   groupInputOf,
+  installmentWords,
   placement,
   previewCsv,
   previewFacts,
@@ -50,6 +51,8 @@ interface Setup {
   booksStart: string | null;
   today: string;
   lateFee: string | null;
+  /** Monthly installments can be chosen (PB.9a's field exists). */
+  installments?: boolean;
   units: SetupUnit[];
   funds: Array<{ id: string; name: string; kind: string }>;
 }
@@ -85,6 +88,8 @@ const search = ref("");
 const lines = ref<FundLine[]>([{ fundId: "", value: "" }]);
 const title = ref("");
 const cadence = ref<Cadence>("monthly");
+// PB.9a: a quarter's or a year's amount billed as monthly installments.
+const billMonthly = ref(false);
 const start = ref("");
 const endMode = ref<"never" | "date">("never");
 const endDate = ref("");
@@ -163,6 +168,7 @@ const group = computed(() =>
     method: method.value,
     coOwner: coOwner.value,
     cadence: cadence.value,
+    billMonthly: billMonthly.value,
     start: start.value,
     end: endMode.value === "date" ? endDate.value : null,
     daysAhead: Number(daysAhead.value),
@@ -189,6 +195,7 @@ function reset() {
   total.value = "";
   rates.value = {};
   cadence.value = props.edit?.cadence ?? "monthly";
+  billMonthly.value = props.edit?.billMonthly ?? false;
   title.value = props.edit?.title ?? "";
   start.value = first?.start_date ? String(first.start_date).slice(0, 10) : "";
   endDate.value = first?.end_date ? String(first.end_date).slice(0, 10) : "";
@@ -536,6 +543,16 @@ const choice = "flex min-h-11 cursor-pointer items-start gap-3 rounded-xl border
             <option v-for="c in CADENCES" :key="c.value" :value="c.value">{{ c.label }}</option>
           </select>
         </label>
+        <div v-if="cadence !== 'monthly' && (setup.installments || (editing && billMonthly))" class="space-y-1 text-sm">
+          <label class="flex min-h-11 cursor-pointer items-center gap-3">
+            <input v-model="billMonthly" type="checkbox" :disabled="editing" data-testid="dues-bill-monthly" />
+            <span>Bill it monthly</span>
+          </label>
+          <p v-if="billMonthly && method === 'equal' && installmentWords(Math.round(Number(amount) * 100), cadence)" class="t-text-muted tabular-nums" data-testid="dues-installments">
+            {{ installmentWords(Math.round(Number(amount) * 100), cadence) }}. The months add up to the full amount exactly.
+          </p>
+          <p v-else-if="billMonthly" class="t-text-muted">Each month's bill is an equal part; any extra cents go on the last month.</p>
+        </div>
         <label class="block space-y-1.5 text-sm">
           <span>First bills due</span>
           <span v-if="editing" class="block">{{ start ? longDay(start) : "" }}</span>
@@ -575,7 +592,8 @@ const choice = "flex min-h-11 cursor-pointer items-start gap-3 rounded-xl border
             <p class="text-sm t-text-muted">
               Due {{ preview.plan.periods.map((p) => longDay(p.due)).join(", ") }}.
               {{ preview.postsOn > setup.today ? `Bills post ${longDay(preview.postsOn)}.` : "Bills post on the next billing run." }}
-              <template v-if="preview.plan.periods.length > 1">All {{ preview.plan.periods.length }} periods post together.</template>
+              <template v-if="preview.plan.periods[0]?.installment">Each month's bill posts on its own, {{ daysAhead }} days before it is due.</template>
+              <template v-else-if="preview.plan.periods.length > 1">All {{ preview.plan.periods.length }} periods post together.</template>
             </p>
             <p v-if="covered" class="text-sm tabular-nums" data-testid="dues-credit">Credit already on account pays {{ usd(covered) }} of these bills when they post.</p>
             <ul v-if="rows.some((r) => r.waitingCents)" class="text-sm text-warning" data-testid="dues-waiting">
@@ -594,6 +612,7 @@ const choice = "flex min-h-11 cursor-pointer items-start gap-3 rounded-xl border
                 <span class="tabular-nums">{{ usd(row.cents) }}</span>
                 <span v-if="row.creditCents" class="block text-xs t-text-muted">{{ usd(row.creditCents) }} from credit</span>
                 <span v-if="row.prorated" class="block text-xs t-text-muted">Part period</span>
+                <span v-if="row.part" class="block text-xs t-text-muted">{{ row.part }}</span>
               </template>
               <template #cell-due="{ row }">{{ longDay(row.due) }}</template>
             </AppDataTable>

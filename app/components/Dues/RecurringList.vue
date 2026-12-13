@@ -35,11 +35,11 @@ const groups = computed(() => groupSchedules(props.schedules, memberName));
 const canAct = computed(() => props.canBill && !props.quickbooksLeads);
 
 const amountWords = (g: DuesGroup) =>
-  g.amountCents == null
+  (g.amountCents == null
     ? "Each home's own amount"
     : g.method === "percent_interest"
       ? `${usd(g.amountCents)} shared ${cadenceWords(g.cadence).per}`
-      : `${usd(g.amountCents)} ${cadenceWords(g.cadence).per}`;
+      : `${usd(g.amountCents)} ${cadenceWords(g.cadence).per}`) + (g.billMonthly ? ", billed monthly" : "");
 const STATE = { active: "Active", paused: "Paused", canceled: "Cancelled", completed: "Ended" } as const;
 const TONE = { active: "good", paused: "warn", canceled: "neutral", completed: "neutral" } as const;
 const day = (d?: string | null) => (d ? formatCalendarDay(d) : "—");

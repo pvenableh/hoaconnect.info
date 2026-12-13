@@ -7,7 +7,7 @@
 import { lateFeeSentence, lateFeeSettingsOf } from "#core/shared/billing/late-fee-defaults";
 import { billableLinksOf, dayInZone, unitFactsOf } from "#core/shared/billing/dues-plan";
 import { byUnitLabel, responsibleLink } from "#core/shared/billing/split";
-import { activeMembersOf, BILLING_TIMEZONE, booksStartOf, duesSpecs } from "#core/server/utils/dues-setup";
+import { activeMembersOf, BILLING_TIMEZONE, booksStartOf, duesSpecs, installmentsReady } from "#core/server/utils/dues-setup";
 import { readBatchWithLead } from "#core/server/utils/quickbooks";
 import { fundsOnFor } from "#core/server/utils/funds";
 import { lateFeeFundFor } from "#core/shared/billing/schedule-fund";
@@ -55,6 +55,8 @@ export default defineEventHandler(async (event) => {
   return {
     quickbooksLeads: lead,
     booksStart: booksStartOf(org),
+    /** Monthly installments can be chosen (PB.9a's field exists). */
+    installments: installmentsReady(),
     today,
     lateFee: fee.enabled && fee.amount > 0 ? lateFeeSentence(fee) : null,
     units,

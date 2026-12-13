@@ -425,7 +425,14 @@ export interface RateSuggestion {
 }
 
 export const STREAM_LABELS: Readonly<Record<RateStream, string>> = { dues: "Dues", assessment: "Assessment" };
-export const FREQUENCY_LABELS: Readonly<Record<RateFrequency, string>> = { monthly: "a month", quarterly: "a quarter", yearly: "a year", once: "once" };
+export const FREQUENCY_LABELS: Readonly<Record<RateFrequency, string>> = {
+  monthly: "a month",
+  quarterly: "a quarter",
+  yearly: "a year",
+  quarterly_monthly: "a quarter, billed monthly",
+  yearly_monthly: "a year, billed monthly",
+  once: "once",
+};
 export const METHOD_LABELS: Readonly<Record<RateMethod, string>> = { equal: "The same for every home", unit_rate: "Each home's own dues rate", percent_interest: "Shared by percentage interest" };
 
 /** A rate as the pure rules read it. */

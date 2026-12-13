@@ -18,6 +18,8 @@ import { pausedNote } from "#core/shared/billing/dues-plan";
 import { linePaused } from "#core/shared/billing/schedule-fund";
 import { featureOn } from "#core/shared/finance/levels";
 import { readBatchWithLead } from "#core/server/utils/quickbooks";
+import { liveFieldsOf } from "#core/server/utils/directus-graphql";
+import { INSTALLMENT_SCHEDULE_FIELDS } from "#core/shared/billing/desk-fields";
 
 const FIELDS = [
   "id", "title", "status", "amount", "frequency", "cadence", "start_date", "end_date",
@@ -37,7 +39,7 @@ export default defineEventHandler(async (event) => {
     {
       schedules: {
         collection: "payment_schedules",
-        fields: FIELDS,
+        fields: [...FIELDS, ...liveFieldsOf("payment_schedules", INSTALLMENT_SCHEDULE_FIELDS)],
         filter: { organization: { _eq: orgId } },
         sort: ["-date_created"],
         limit: moneyLimit(event, 200),
