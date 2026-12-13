@@ -466,6 +466,12 @@ useShortcuts([
             </template>
           </li>
         </AppGroupedList>
+        <PaymentHouseholdPayLink
+          v-if="shown.memberId && access.canRecord && orgId"
+          :org-id="orgId"
+          :member-id="shown.memberId"
+          :home="shown.unitLabels.join(', ') || shown.name"
+        />
         <div v-if="shown.memberId" class="flex flex-col gap-2">
           <AppButton v-if="access.canRecord" class="w-full" data-testid="household-record" @click="record(shown)">
             <Icon name="lucide:banknote" class="w-4 h-4 mr-1.5" /> Record Payment

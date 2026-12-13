@@ -7,6 +7,10 @@
  */
 import type { H3Event } from "h3";
 import type { MoneyPdfDoc } from "#core/shared/reporting/receipt-pdf";
+import { drawPayBlock, payBlockWidth } from "#core/shared/reporting/pay-block";
+
+/** The launch letter (spec-pay-link §8.3) draws the same block, larger. */
+export { drawPayBlock, payBlockFor, type PayBlock } from "#core/shared/reporting/pay-block";
 
 const INK: [number, number, number] = [17, 24, 39];
 const MUTED: [number, number, number] = [107, 114, 128];
@@ -25,9 +29,9 @@ export async function renderMoneyPdf(input: MoneyPdfDoc | MoneyPdfDoc[]): Promis
   // Where each doc's pages begin, and its footer.
   const groups: Array<{ first: number; footer: string }> = [];
 
-  const text = (value: string, size: number, color: typeof INK, bold = false, gap = 6) => {
+  const text = (value: string, size: number, color: typeof INK, bold = false, gap = 6, max = width) => {
     pdf.setFont("helvetica", bold ? "bold" : "normal").setFontSize(size).setTextColor(...color);
-    const rows = pdf.splitTextToSize(value, width) as string[];
+    const rows = pdf.splitTextToSize(value, max) as string[];
     if (y + rows.length * (size + 3) > pageH - 48) {
       pdf.addPage();
       y = margin;
@@ -41,9 +45,19 @@ export async function renderMoneyPdf(input: MoneyPdfDoc | MoneyPdfDoc[]): Promis
     y = margin;
     groups.push({ first: pdf.getNumberOfPages(), footer: doc.footer });
 
-    if (doc.notice) text(doc.notice, 10, INK, true);
-    text(doc.title, 18, INK, true, 2);
-    text(doc.subtitle, 10, MUTED, false, 8);
+    // The pay block sits top right; the heading wraps beside it.
+    let headW = width;
+    let blockBottom = 0;
+    if (doc.payBlock) {
+      const blockW = payBlockWidth();
+      const top = margin - 14;
+      blockBottom = top + drawPayBlock(pdf, doc.payBlock, pageW - margin - blockW, top) + 14;
+      headW = width - blockW - 16;
+    }
+    if (doc.notice) text(doc.notice, 10, INK, true, 6, headW);
+    text(doc.title, 18, INK, true, 2, headW);
+    text(doc.subtitle, 10, MUTED, false, 8, headW);
+    y = Math.max(y, blockBottom);
 
     if (doc.kpis.length) {
       const colW = width / doc.kpis.length;

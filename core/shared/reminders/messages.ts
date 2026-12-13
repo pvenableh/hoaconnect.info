@@ -42,6 +42,14 @@ export interface ComposedReminder {
   ctaLabel: string;
   vars: Record<string, string>;
   lines?: ReminderLine[];
+  /**
+   * The household whose pay link the email may carry: set only when every
+   * charge is the recipient's own. A resident, or a mix of households, keeps
+   * `/payments`.
+   */
+  payMemberId?: string;
+  /** That household's pay link, once the sender has one (spec-pay-link §8.1). */
+  payUrl?: string;
 }
 
 const fill = (template: string, vars: Record<string, string>) =>
@@ -294,7 +302,14 @@ export function composeReminder(group: Reminder[], copy?: ReminderCopy | null): 
     ctaLabel: c.ctaLabel,
     vars,
     ...(lines ? { lines } : {}),
+    ...(payMemberOf(group) ? { payMemberId: payMemberOf(group)! } : {}),
   };
+}
+
+/** The one household a group is billed to, when the recipient is that household; else null. */
+function payMemberOf(group: Reminder[]): string | null {
+  const first = group[0]!.billedMember;
+  return group[0]!.rule === "dues" && first && group.every((r) => r.billedMember === first) ? first : null;
 }
 
 /** Where "Add to calendar" lands: the meeting's .ics file (a server route, not under `/{slug}`). */

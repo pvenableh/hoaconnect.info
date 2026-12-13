@@ -11,7 +11,13 @@ import type { ComposedReminder } from "#core/shared/reminders/messages";
 
 vi.mock("@directus/sdk", async () => (await import("./support/email-queue-memory")).sdkDescriptors);
 
-const h = vi.hoisted(() => ({ sends: [] as ComposedReminder[], denied: false, quickbooks: false }));
+const h = vi.hoisted(() => ({ sends: [] as ComposedReminder[], denied: false, quickbooks: false, asked: [] as string[][] }));
+vi.mock("#core/server/utils/pay-links", () => ({
+  payLinkHrefs: async (_org: string, ids: string[]) => {
+    h.asked.push(ids);
+    return new Map([["m1", "https://app.test/pay/m1"]]);
+  },
+}));
 
 vi.mock("#core/server/utils/reminders", async (orig) => ({
   ...((await orig()) as any),
@@ -56,6 +62,7 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2026-12-12T20:00:00Z"));
   h.sends = [];
+  h.asked = [];
   h.denied = false;
   h.quickbooks = false;
   moduleOn = true;
@@ -119,6 +126,13 @@ describe("POST /api/org/money/reminders", () => {
     const again = await route();
     expect(again).toMatchObject({ sent: 0, skipped: { today: 2 } });
     expect(h.sends).toEqual([]);
+  });
+
+  it("asks for every household's pay link once, and puts it on their own email", async () => {
+    body = { orgId: ORG, memberIds: ["m1", "m2"] };
+    await route();
+    expect(h.asked).toEqual([["m1", "m2"]]);
+    expect(h.sends.map((c) => c.payUrl)).toEqual(["https://app.test/pay/m1", undefined]);
   });
 
   it("sends nothing to a home whose paid-ahead credit is waiting", async () => {

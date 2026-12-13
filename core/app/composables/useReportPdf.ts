@@ -6,6 +6,7 @@
 // screenshot): the file is small, selectable, and prints crisply.
 
 import type { ReportDoc } from "#core/shared/reporting/report-pdf";
+import { drawPayBlock, payBlockWidth } from "../../shared/reporting/pay-block";
 
 const INK: [number, number, number] = [17, 24, 39];
 const MUTED: [number, number, number] = [107, 114, 128];
@@ -24,12 +25,23 @@ export function useReportPdf() {
       const margin = 48;
       let y = margin;
 
+      // The pay block sits top right; the heading wraps beside it.
+      let headW = pageW - margin * 2;
+      let blockBottom = 0;
+      if (doc.payBlock) {
+        const blockW = payBlockWidth();
+        const top = margin - 14;
+        blockBottom = top + drawPayBlock(pdf, doc.payBlock, pageW - margin - blockW, top) + 24;
+        headW -= blockW + 16;
+      }
       pdf.setFont("helvetica", "bold").setFontSize(18).setTextColor(...INK);
-      pdf.text(doc.title, margin, y);
-      y += 18;
+      const titleRows = pdf.splitTextToSize(doc.title, headW) as string[];
+      pdf.text(titleRows, margin, y);
+      y += 18 + (titleRows.length - 1) * 21;
       pdf.setFont("helvetica", "normal").setFontSize(10).setTextColor(...MUTED);
-      pdf.text(doc.subtitle, margin, y);
-      y += 24;
+      const subtitleRows = pdf.splitTextToSize(doc.subtitle, headW) as string[];
+      pdf.text(subtitleRows, margin, y);
+      y = Math.max(y + 24 + (subtitleRows.length - 1) * 12, blockBottom);
 
       // KPI row — evenly spaced label / value pairs.
       const colW = (pageW - margin * 2) / Math.max(doc.kpis.length, 1);

@@ -49,6 +49,8 @@ export interface PostedPassDeps {
   /** Stamp `metadata.posted_notice_held` on charges whose home is held (PB.A). */
   hold?(chargeIds: string[]): Promise<void>;
   log(line: string): void;
+  /** Members → their pay link, for those that get one: the email's button opens it (spec-pay-link §8.1). */
+  payUrls?(memberIds: string[]): Promise<Map<string, string>>;
 }
 
 const metaOf = (v: unknown): Record<string, unknown> => (v && typeof v === "object" ? (v as Record<string, unknown>) : {});
@@ -97,6 +99,8 @@ export async function runPostedNotices(
     input.fundNames,
   );
   let told = 0;
+  // Every home's link in one read and one write, before the first email.
+  const urls = !input.dryRun && notices.length ? await deps.payUrls?.(notices.map((n) => n.memberId)) : undefined;
   for (const n of notices) {
     if (input.dryRun) {
       deps.log(`   would tell member ${n.memberId}: ${n.subject} · ${n.message}`);
@@ -106,7 +110,8 @@ export async function runPostedNotices(
       notice: "payment_posted",
       subject: input.testMode ? `${n.subject} (test mode)` : n.subject,
       message: n.message,
-      cta: n.cta,
+      // The button opens the link; the bell and push keep `/payments` (their `path`).
+      cta: urls?.has(n.memberId) ? { ...n.cta, href: urls.get(n.memberId)! } : n.cta,
     });
     if (!sent) continue;
     await deps.stamp(n.chargeIds);

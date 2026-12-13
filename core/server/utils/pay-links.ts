@@ -15,21 +15,23 @@
  *
  * Logs name the link by its row id. Never the token or the code (§1 rule 10).
  */
-import { randomUUID } from "node:crypto";
 import type { H3Event } from "h3";
 import { createItems, updateItem } from "@directus/sdk";
 import {
-  formatPayCode,
   isTokenError,
-  payCodeHash,
-  payLinkCode,
-  payLinkExpiry,
   payLinkKeys,
-  signPayToken,
   verifyPayToken,
 } from "#core/shared/billing/pay-link-token";
+import {
+  livePayLinksSpec,
+  orgSendsPayLinks,
+  payLinkShortUrlAt,
+  payLinkUrlAt,
+  planPayLinks,
+  type IssuedPayLink,
+  type PayLinkSource,
+} from "#core/shared/billing/pay-link-issue";
 import { canResend, payLinkGate, type PayLinkRowFacts } from "#core/shared/billing/pay-link";
-import { featureOn } from "#core/shared/finance/levels";
 import { modeOfOrg, type StripeMode } from "#core/shared/billing/stripe-mode";
 import { readBatchWithLead, schemaMissing } from "#core/server/utils/quickbooks";
 import { readPayContext, type PayContext } from "#core/server/utils/pay-quote";
@@ -51,8 +53,9 @@ export function appOrigin(): string {
   return url.replace(/\/+$/, "");
 }
 
-export const payLinkUrl = (token: string): string => `${appOrigin()}/pay/${token}`;
-export const payLinkShortUrl = (code: string): string => `${appOrigin()}/p/${formatPayCode(code)}`;
+export const payLinkUrl = (token: string): string => payLinkUrlAt(appOrigin(), token);
+export const payLinkShortUrl = (code: string): string => payLinkShortUrlAt(appOrigin(), code);
+export { REUSE_MIN_LEFT_MS, type IssuedPayLink, type PayLinkSource } from "#core/shared/billing/pay-link-issue";
 
 // ── Limits (§4, D-115) ───────────────────────────────────────────────────────
 
@@ -403,21 +406,6 @@ export async function countPayLinkOpen(link: OpenPayLink, now: Date = new Date()
 
 // ── Minting and reuse (§2.4, D-103) ──────────────────────────────────────────
 
-export type PayLinkSource = "email" | "statement" | "letter" | "staff";
-
-export interface IssuedPayLink {
-  memberId: string;
-  linkId: string;
-  url: string;
-  shortUrl: string;
-  /** Printed form, `K7M2-QX9R-4T`. */
-  code: string;
-  expiresAt: string;
-}
-
-/** A live link is reused while it has at least this long left (D-103). */
-export const REUSE_MIN_LEFT_MS = 30 * 86_400_000;
-
 /**
  * One link per household: the newest live link with 30 days left, or a new
  * one. One batched read and one batched create for the whole list. Null for
@@ -428,10 +416,9 @@ export const REUSE_MIN_LEFT_MS = 30 * 86_400_000;
  */
 export async function issuePayLinks(orgId: string, memberIds: string[], source: PayLinkSource, now: Date = new Date()): Promise<Map<string, IssuedPayLink | null>> {
   const ids = [...new Set(memberIds.map(String))];
-  const out = new Map<string, IssuedPayLink | null>(ids.map((id) => [id, null]));
+  const none = new Map<string, IssuedPayLink | null>(ids.map((id) => [id, null]));
   const keys = payLinkKeysFromConfig();
-  if (!keys.length || !ids.length) return out;
-  const key = keys[0]!;
+  if (!keys.length || !ids.length) return none;
 
   let read: Record<"org" | "members" | "links", any[]>;
   let lead: boolean;
@@ -451,65 +438,61 @@ export async function issuePayLinks(orgId: string, memberIds: string[], source: 
           fields: ["id", "status"],
           limit: ids.length,
         },
-        links: {
-          collection: "pay_links",
-          filter: { _and: [{ organization: { _eq: orgId } }, { member: { _in: ids } }, { revoked_at: { _null: true } }, { expires_at: { _gt: new Date(now.getTime() + REUSE_MIN_LEFT_MS).toISOString() } }] },
-          fields: ["id", "member", "expires_at", "date_created"],
-          sort: ["-expires_at"],
-          limit: -1,
-        },
+        links: livePayLinksSpec(orgId, ids, now),
       },
       orgId,
     ));
   } catch (e) {
-    if (schemaMissing(e)) return out;
+    if (schemaMissing(e)) return none;
     throw e;
   }
-  const org = (read.org ?? [])[0];
-  if (!org || lead || org.is_demo === true) return out;
-  if (!featureOn(org.modules, "pay_links") || !featureOn(org.modules, "payments")) return out;
-  if (!org.stripe_connect_account_id || org.connect_charges_enabled !== true) return out;
+  if (!orgSendsPayLinks((read.org ?? [])[0], lead)) return none;
 
-  const active = new Set(((read.members ?? []) as any[]).filter((m) => m.status == null || m.status === "active").map((m) => String(m.id)));
-  const newest = new Map<string, any>();
-  for (const l of (read.links ?? []) as any[]) {
-    const m = String(idOf(l.member));
-    if (!newest.has(m)) newest.set(m, l);
-  }
-
-  const answer = (memberId: string, linkId: string, expSeconds: number): IssuedPayLink => {
-    const code = payLinkCode(linkId, key);
-    return {
-      memberId,
-      linkId,
-      url: payLinkUrl(signPayToken({ linkId, exp: expSeconds }, key)),
-      shortUrl: payLinkShortUrl(code),
-      code: formatPayCode(code),
-      expiresAt: new Date(expSeconds * 1000).toISOString(),
-    };
-  };
-
-  const rows: Array<Record<string, unknown>> = [];
-  for (const memberId of ids) {
-    if (!active.has(memberId)) continue;
-    const reuse = newest.get(memberId);
-    if (reuse) {
-      out.set(memberId, answer(memberId, String(reuse.id), Math.floor(new Date(reuse.expires_at).getTime() / 1000)));
-      continue;
-    }
-    const linkId = randomUUID();
-    const exp = payLinkExpiry(now);
-    rows.push({
-      id: linkId,
-      organization: orgId,
-      member: memberId,
-      code_hash: payCodeHash(payLinkCode(linkId, key), key),
-      source,
-      expires_at: new Date(exp * 1000).toISOString(),
-      sent_count: source === "staff" ? 0 : 1,
-    });
-    out.set(memberId, answer(memberId, linkId, exp));
-  }
+  const eligible = new Set(((read.members ?? []) as any[]).filter((m) => m.status == null || m.status === "active").map((m) => String(m.id)));
+  const { links, rows } = planPayLinks({ orgId, memberIds: ids, eligible, live: (read.links ?? []) as any[], key: keys[0]!, origin: appOrigin(), source, now });
   if (rows.length) await getTypedDirectus().request(createItems("pay_links" as never, rows as never));
-  return out;
+  return links;
+}
+
+// ── The button in an email (§8.1) ────────────────────────────────────────────
+
+export interface PayCta {
+  label: string;
+  url: string;
+  /** False: this home gets no link, and `url` is the sign-in `/payments` page. */
+  linked: boolean;
+}
+
+/**
+ * The pay button for each household of one send: its pay link, else today's
+ * `/<slug>/payments`. One read and one write for the whole list. Never throws:
+ * a link that cannot be made must not stop the email.
+ */
+export async function payCtasFor(org: { id: string; slug?: string | null }, memberIds: string[], source: PayLinkSource = "email"): Promise<Map<string, PayCta>> {
+  const ids = [...new Set(memberIds.filter(Boolean).map(String))];
+  let links = new Map<string, IssuedPayLink | null>();
+  if (ids.length) {
+    try {
+      links = await issuePayLinks(org.id, ids, source);
+    } catch (e: any) {
+      console.warn("[pay-link] no links for this send", { orgId: org.id, message: e?.message ?? String(e) });
+    }
+  }
+  const fallback = org.slug ? `${appOrigin()}/${org.slug}/payments` : "";
+  return new Map(
+    ids.map((id) => {
+      const link = links.get(id);
+      return [id, { label: "Pay Now", url: link?.url ?? fallback, linked: !!link }];
+    }),
+  );
+}
+
+export async function payCtaFor(org: { id: string; slug?: string | null }, memberId: string, source: PayLinkSource = "email"): Promise<PayCta> {
+  return (await payCtasFor(org, [memberId], source)).get(String(memberId))!;
+}
+
+/** Only the households that got a link: what a path-based CTA adds as its `href`. */
+export async function payLinkHrefs(orgId: string, memberIds: string[], source: PayLinkSource = "email"): Promise<Map<string, string>> {
+  const ctas = await payCtasFor({ id: orgId }, memberIds, source);
+  return new Map([...ctas].filter(([, c]) => c.linked).map(([id, c]) => [id, c.url]));
 }

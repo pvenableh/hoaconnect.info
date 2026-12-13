@@ -107,6 +107,8 @@ import { resolveSender } from "../core/server/utils/sendgrid";
 import { essentialEmailAllowed } from "../core/shared/email/email-class";
 import { resolveReminderSettings } from "../core/shared/reminders/settings";
 import { runWithHeartbeat } from "./lib/job-heartbeat";
+import { autopayNoticeAsksToPay, describePayLink, reminderButton, workerPayLinks, type WorkerPayLinks } from "./lib/pay-cta";
+import { payLinkKeys } from "../core/shared/billing/pay-link-token";
 import { methodLabel, noticeCopy, runAutopayPass, type AutopayMethod } from "./lib/autopay-pass";
 import {
   blockedNoticeMessage,
@@ -159,6 +161,8 @@ const SENDGRID_API_KEY = process.env.SENDGRID_API_KEY;
 const FROM_EMAIL = process.env.FROM_EMAIL || "noreply@hoaconnect.info";
 const FROM_NAME = process.env.FROM_NAME || "HOA Connect";
 const APP_URL = process.env.APP_URL || "";
+// Unset means pay links are off and every button opens /payments (spec-pay-link §2.2).
+const PAY_LINK_KEYS = payLinkKeys(process.env.PAY_LINK_SECRET, process.env.PAY_LINK_SECRET_PREVIOUS);
 const DEMO_ALLOW_EMAIL = ["1", "true", "yes"].includes((process.env.DEMO_ALLOW_EMAIL || "").toLowerCase());
 const VAPID_PUBLIC = process.env.NUXT_PUBLIC_VAPID_PUBLIC_KEY || "";
 const VAPID_PRIVATE = process.env.NUXT_VAPID_PRIVATE_KEY || "";
@@ -806,7 +810,7 @@ async function sendOwnerNotice(org: OrgRow, member: MemberRow | undefined, notic
 }
 
 /** Email one autopay notice to the owner (and the treasurer for the staff kinds). True when the owner's copy went out. */
-async function sendAutopayNotice(org: OrgRow, n: AutopayNotice, member: MemberRow | undefined, m: AutopayMethodRow, q: Quote | null, history: AutopayHistory): Promise<boolean> {
+async function sendAutopayNotice(org: OrgRow, n: AutopayNotice, member: MemberRow | undefined, m: AutopayMethodRow, q: Quote | null, history: AutopayHistory, payLinks: WorkerPayLinks): Promise<boolean> {
   const orgName = org.name || org.slug;
   const who = `${member?.first_name ?? ""} ${member?.last_name ?? ""}`.trim() || n.member;
   const last = (history.attempts ?? [])
@@ -816,7 +820,8 @@ async function sendAutopayNotice(org: OrgRow, n: AutopayNotice, member: MemberRo
   const subject = isTestOrg(org) ? `${copy.subject} (test mode)` : copy.subject;
   const lead = copy.lead;
   if (DRY_RUN) {
-    console.log(`   would send autopay ${n.kind} → ${who} · ${subject}`);
+    const opens = autopayNoticeAsksToPay(n.kind) ? ` · button opens ${describePayLink((await payLinks.for([n.member])).get(n.member))}` : "";
+    console.log(`   would send autopay ${n.kind} → ${who} · ${subject}${opens}`);
     return false;
   }
   if (org.is_demo && !DEMO_ALLOW_EMAIL) {
@@ -841,6 +846,8 @@ async function sendAutopayNotice(org: OrgRow, n: AutopayNotice, member: MemberRo
   if (!SENDGRID_API_KEY || !recipients.length) return false;
 
   const ownerWords = lead.replace(who + "'s", "your").replace(who + " has", "you have");
+  // A failed or over-the-limit charge is paid from the link (§8.1); the advance notices have nothing to pay yet.
+  const payLink = autopayNoticeAsksToPay(n.kind) && recipients.some((r) => r.owner) ? (await payLinks.for([n.member])).get(n.member) : undefined;
   let ownerDelivered = false;
   for (const r of recipients) {
     try {
@@ -849,7 +856,7 @@ async function sendAutopayNotice(org: OrgRow, n: AutopayNotice, member: MemberRo
         toName: r.name,
         subject,
         lines: [r.owner ? ownerWords : lead],
-        ...(r.owner ? { button: { label: copy.button, href: appUrlOf(org, "/payments") } } : {}),
+        ...(r.owner ? { button: { label: copy.button, href: payLink?.url || appUrlOf(org, "/payments") } } : {}),
       });
       if (r.owner) ownerDelivered = true;
       console.log(`   emailed autopay ${n.kind} → ${r.email}`);
@@ -929,6 +936,7 @@ async function runAutopay(
   onTheirWay: Set<string>,
   state: AutopayState | null,
   operatingFundId: string | null,
+  payLinks: WorkerPayLinks,
 ): Promise<void> {
   if (!state) return;
   const { stripe, mode } = stripeFor(org);
@@ -949,7 +957,7 @@ async function runAutopay(
     {
       price: async (m, run) => priceCharges(org, m, charges.filter((c) => run.charges.includes(c.id)), operatingFundId, state.funding),
       totals: (m, rows) => priceCharges(org, m, rows as ChargeRow[], operatingFundId, state.funding),
-      send: (n, member, m, q) => sendAutopayNotice(org, n, member as MemberRow | undefined, m, q, state.history),
+      send: (n, member, m, q) => sendAutopayNotice(org, n, member as MemberRow | undefined, m, q, state.history, payLinks),
       blocked: (n) => tellNoticeBlocked(org, n, charges),
       stamp: stampNotice,
       stripe: () => (stripe ? { createIntent: (params, opts) => stripe.paymentIntents.create(params, opts) } : null),
@@ -1039,6 +1047,7 @@ async function sendReminders(
   charges: ChargeRow[],
   members: Map<string, MemberRow>,
   counts: RunCounts,
+  payLinks: WorkerPayLinks,
   opts: { withoutAccountOnly?: boolean; onTheirWay?: Set<string> } = {}
 ): Promise<void> {
   const grace = Math.max(0, Math.floor(org.payment_grace_period_days ?? LATE_FEE_DEFAULTS.graceDays));
@@ -1081,6 +1090,8 @@ async function sendReminders(
   const from = { email: sender.fromAddress || FROM_EMAIL, name: sender.fromName || FROM_NAME };
   const orgName = org.name || org.slug;
   const payUrl = APP_URL ? `${APP_URL}/${org.slug}/payments` : "";
+  // One read and one write for every household of this run's reminders (§8.1).
+  const links = org.is_demo && !DEMO_ALLOW_EMAIL ? new Map() : await payLinks.for([...byMember.keys()]);
 
   for (const [memberId, list] of byMember) {
     const member = members.get(memberId);
@@ -1103,7 +1114,7 @@ async function sendReminders(
       console.log(`   skipped email → ${who}: address bounced`);
     }
     if (DRY_RUN) {
-      console.log(`   would remind ${who} (${email ?? "no email"}) · ${stage} · ${list.length} charge(s) · ${money(total)}`);
+      console.log(`   would remind ${who} (${email ?? "no email"}) · ${stage} · ${list.length} charge(s) · ${money(total)} · button opens ${describePayLink(links.get(memberId))}`);
       counts.reminders++;
       continue;
     }
@@ -1120,11 +1131,7 @@ async function sendReminders(
         : stage === "due"
           ? "Your dues are due today."
           : "A friendly heads-up: your dues are due in a week.";
-    const content = `<p style="margin:0 0 12px">${lead}</p><table style="width:100%;border-collapse:collapse;margin:0 0 12px">${rowsHtml}<tr><td colspan="2" style="padding:10px 0 0;border-top:1px solid #e5e7eb;font-weight:600">Total due</td><td style="padding:10px 0 0;border-top:1px solid #e5e7eb;text-align:right;font-weight:700">${money(total)}</td></tr></table>${
-      payUrl
-        ? `<p style="margin:24px 0 4px"><a href="${esc(payUrl)}" style="display:inline-block;background:#111827;color:#fff;text-decoration:none;padding:12px 24px;border-radius:9999px;font-weight:600;font-size:15px">Pay now</a></p>`
-        : ""
-    }`;
+    const content = `<p style="margin:0 0 12px">${lead}</p><table style="width:100%;border-collapse:collapse;margin:0 0 12px">${rowsHtml}<tr><td colspan="2" style="padding:10px 0 0;border-top:1px solid #e5e7eb;font-weight:600">Total due</td><td style="padding:10px 0 0;border-top:1px solid #e5e7eb;text-align:right;font-weight:700">${money(total)}</td></tr></table>${reminderButton(links.get(memberId), payUrl, esc)}`;
     const base = { organization: orgForEmail as any, subject, content, emailType: "notice", recipientFirstName: member?.first_name || undefined, directusUrl: DIRECTUS_URL } as any;
 
     let delivered = false;
@@ -1276,6 +1283,14 @@ async function runOrg(org: OrgRow): Promise<RunCounts> {
   charges.push(...fees);
   // One "new bill" notice per bill this run posted (spec-payments-owner §6.3). Interest alone sends none (D-65).
   const withCredit = (c: ChargeRow) => (credited.has(c.id) ? { ...c, credit_cents: credited.get(c.id)! } : c);
+  const payLinks = workerPayLinks(
+    { orgId: org.id, org, quickbooksLeads: qbLeads, eligible: new Set(members.keys()), keys: PAY_LINK_KEYS, origin: APP_URL, dryRun: DRY_RUN },
+    {
+      readLinks: ({ collection, ...query }) => items(collection, query),
+      createLinks: (rows) => directus.request(createItems("pay_links" as any, rows as any)),
+      warn: (l) => console.warn(l),
+    },
+  );
   await runPostedNotices(
     {
       charges: [...generated, ...fees.filter((c) => c.request_type !== "interest")].map(withCredit),
@@ -1293,10 +1308,11 @@ async function runOrg(org: OrgRow): Promise<RunCounts> {
       stamp: (ids) => stampCharges(ids, { posted_notice_at: new Date().toISOString() }),
       hold: (ids) => stampCharges(ids, { posted_notice_held: AS_OF }),
       log: (l) => console.log(l),
+      payUrls: async (ids) => new Map([...(await payLinks.for(ids))].map(([m, l]) => [m, l.url])),
     },
   );
   await sendYearEnd(org, charges, members);
-  await runAutopay(org, charges.filter((c) => c.source !== "quickbooks"), members, counts, onTheirWay, autopayState, lateFeeFundFor(funds));
+  await runAutopay(org, charges.filter((c) => c.source !== "quickbooks"), members, counts, onTheirWay, autopayState, lateFeeFundFor(funds), payLinks);
   // Once a board turns on the reminder engine's dues rule (Phase 5a,
   // core/shared/reminders/), it sends this community's dues reminders to
   // everyone with an app account — hourly, on the community's clock — and
@@ -1304,7 +1320,7 @@ async function runOrg(org: OrgRow): Promise<RunCounts> {
   // other sent. Members without an account stay here: the engine can't reach them.
   const engineOwnsDues = resolveReminderSettings(org.settings?.reminders).rules.dues.enabled;
   if (engineOwnsDues) console.log("   reminders: members with an account → the reminder engine; without → here");
-  await sendReminders(org, charges, members, counts, { withoutAccountOnly: engineOwnsDues, onTheirWay });
+  await sendReminders(org, charges, members, counts, payLinks, { withoutAccountOnly: engineOwnsDues, onTheirWay });
 
   const entry = buildBillingRunEntry({
     organizationId: org.id,

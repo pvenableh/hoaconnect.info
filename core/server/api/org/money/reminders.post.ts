@@ -17,6 +17,7 @@
 import * as sdk from "@directus/sdk";
 import { REMIND_MAX_IDS, remindDuesNow } from "#core/server/utils/remind-now";
 import { reminderSchema, sendReminder } from "#core/server/utils/reminders";
+import { payLinkHrefs } from "#core/server/utils/pay-links";
 import { requireReceivablesRecordFrom } from "#core/server/utils/billing-access";
 import { requireNoAccountingLead } from "#core/server/utils/quickbooks";
 import type { RemindSkipReason } from "#core/shared/reminders/remind-now";
@@ -45,7 +46,7 @@ export default defineEventHandler(async (event) => {
   const directus = getTypedDirectus();
   const provisioned = await reminderSchema(directus);
   const result = await remindDuesNow(
-    { directus, send: sendReminder, provisioned },
+    { directus, send: sendReminder, provisioned, payLinks: (org, ids) => payLinkHrefs(org, ids, "email") },
     { orgId, memberIds, chargeIds: [], dryRun, note: note || undefined },
   );
 
