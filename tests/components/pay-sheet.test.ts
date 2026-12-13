@@ -377,7 +377,7 @@ describe("the Stripe Element follows the theme (§3.7), with no Link", () => {
     });
     await settle();
     expect(elementsMade[0].appearance.theme).toBe("night");
-    expect(elementCreate).toHaveBeenCalledWith("payment", { wallets: { applePay: "never", googlePay: "never", link: "never" } });
+    expect(elementCreate).toHaveBeenCalledWith("payment", { wallets: { applePay: "never", googlePay: "never", link: "never" }, layout: { type: "accordion", defaultCollapsed: false } });
     document.documentElement.classList.remove("dark");
     await settle();
     expect(elementsUpdate.mock.calls.at(-1)![0].appearance.theme).toBe("stripe");
