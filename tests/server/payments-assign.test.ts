@@ -10,6 +10,8 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { ID, ORG, PERSONAS, ev, seed, stubGlobals, uuid, type Db, type Who } from "./__fixtures__/responsibilities-db";
 import { ROLE, stubMoney, type MoneyCapture } from "./__fixtures__/money-env";
 import { featureOn } from "#core/shared/finance/levels";
+import { booksRowsFrom, checkBooks } from "#core/shared/money/books-check";
+import { needsNameOf } from "#core/server/utils/unidentified-read";
 
 vi.mock("@directus/sdk", async () => (await import("./__fixtures__/responsibilities-db")).sdkMock());
 vi.mock("#core/server/utils/directus-graphql", async (orig) => {
@@ -120,6 +122,59 @@ describe("an unnamed check", () => {
     expect(await status(unnamed({ memberId: ID.memberBob }))).toBe(400);
     expect(await status(unnamed({ lines: [{ chargeId: C.march, amount: 100 }] }))).toBe(400);
     expect(txs()).toHaveLength(0);
+  });
+});
+
+describe("an unnamed check that bounces (4.9c)", () => {
+  const books = () =>
+    checkBooks(
+      booksRowsFrom({
+        org: state.db.hoa_organizations!.filter((o) => o.id === ORG),
+        charges: state.db.payment_requests!,
+        transactions: txs(),
+        allocations: allocs(),
+        funds: state.db.finance_funds!,
+      }),
+      { mode: "test", now: new Date("2026-11-20T12:00:00Z") },
+    ).rules.filter((r) => !r.ok);
+  const bounce = async (id: string, over: Record<string, unknown> = {}) => {
+    const reverse = (await import("#core/server/api/org/payments/[id]/reverse.post")).default;
+    return reverse(ev({ params: { id }, body: { orgId: ORG, amount: 400, reason: "returned", clientKey: crypto.randomUUID(), ...over } }));
+  };
+
+  it("goes back without being named: no lines, no household, out of Needs a name", async () => {
+    const { transactionId } = await unnamed();
+    const out = await bounce(transactionId);
+    expect(out).toMatchObject({ reversed: true, replayed: false, amount: 400, net: 0, status: "refunded" });
+    expect(txs()).toEqual([expect.objectContaining({ status: "refunded", net_amount: 0, unidentified: true, member: null })]);
+    expect(txs()[0]!.metadata).toMatchObject({ reversed_reason: "returned" });
+    expect(allocs()).toHaveLength(0);
+    expect(charge(C.march)).toMatchObject({ amount_paid: 0, status: "overdue" });
+    expect(cap.ledger.at(-1)).toMatchObject({ event_type: "payment_refunded", payload: { member_id: null, member_name: null, unidentified: true, amount: 400 } });
+    expect(cap.ledger.at(-1)!.summary).toContain("someone not named yet was returned");
+    expect(needsNameOf(txs().filter((t) => t.unidentified === true && t.status === "succeeded"))).toBeNull();
+    expect(books()).toEqual([]);
+    // Nothing is left to name.
+    expect(await status(name(transactionId))).toBe(409);
+  });
+
+  it("answers a replay as the first, and refuses a second reversal", async () => {
+    const { transactionId } = await unnamed();
+    const clientKey = crypto.randomUUID();
+    await bounce(transactionId, { clientKey });
+    const entries = cap.ledger.length;
+    expect(await bounce(transactionId, { clientKey })).toMatchObject({ replayed: true, net: 0 });
+    expect(cap.ledger).toHaveLength(entries);
+    expect(await status(bounce(transactionId))).toBe(409);
+  });
+
+  it("goes back whole, to an admin only", async () => {
+    const { transactionId } = await unnamed();
+    expect(await status(bounce(transactionId, { amount: 100 }))).toBe(409);
+    expect(await status(bounce(transactionId, { lines: [{ chargeId: C.march, amount: 400 }] }))).toBe(400);
+    state.who = WHO.bill;
+    expect(await status(bounce(transactionId))).toBe(403);
+    expect(txs()[0]).toMatchObject({ status: "succeeded" });
   });
 });
 

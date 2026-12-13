@@ -22,7 +22,7 @@
  */
 import { receivablesFieldsOn } from "#core/server/utils/allocations";
 import { isOfflineMethod, isOfflinePayment, methodOf, OFFLINE_METHODS } from "#core/shared/receivables/record";
-import { isUnidentified } from "#core/shared/money/unidentified";
+import { isUnidentified, reversedReason } from "#core/shared/money/unidentified";
 import { needsNameOf, unidentifiedSpec } from "#core/server/utils/unidentified-read";
 
 const ALLOCATION_CAP = 5000;
@@ -59,7 +59,8 @@ export default defineEventHandler(async (event) => {
   const needsName = queryText(q.needsName) === "1";
   const nothing = !fieldsOn && (needsName || !!depositId || (!!method && method !== "online" && method !== "other"));
   if (fieldsOn) {
-    if (needsName) and.push({ unidentified: { _eq: true } });
+    // One sent back before anyone named it needs none.
+    if (needsName) and.push({ unidentified: { _eq: true } }, { status: { _eq: "succeeded" } });
     if (depositId) and.push({ deposit: { _eq: depositId } });
     if (method === "online") and.push({ _or: [{ method: { _null: true } }, { method: { _eq: "online" } }] });
     else if (method) and.push({ method: { _eq: method } });
@@ -79,7 +80,7 @@ export default defineEventHandler(async (event) => {
         "id", "status", "amount", "date_created", "stripe_payment_intent_id", "notes",
         "member.id", "member.first_name", "member.last_name",
         ...(fieldsOn
-          ? ["method", "reference", "received_on", "recorded_by", "unidentified", "deposit.id", "deposit.status", "deposit.reference", "deposit.deposit_date"]
+          ? ["method", "reference", "received_on", "recorded_by", "unidentified", "metadata", "deposit.id", "deposit.status", "deposit.reference", "deposit.deposit_date"]
           : []),
       ],
       filter: { _and: and },
@@ -126,6 +127,7 @@ export default defineEventHandler(async (event) => {
       memberId: idOf(p.member),
       memberName: p.member ? memberName(p.member) : null,
       unidentified: isUnidentified(p),
+      returned: p.status === "refunded" && reversedReason(p.metadata) === "returned",
       deposit: p.deposit && typeof p.deposit === "object"
         ? { id: String(p.deposit.id), status: p.deposit.status ?? null, reference: p.deposit.reference ?? null, depositDate: p.deposit.deposit_date ?? null }
         : null,

@@ -721,7 +721,9 @@ export function checkBooks(
         if (idOf(t.member)) fail("not named yet, but it has a household");
         if (list.length) fail(`not named yet, but it has ${list.length} allocation row${list.length === 1 ? "" : "s"}`);
         if (!t.method || t.method === "online" || t.method === "credit_memo") fail("only a payment received outside the app can be left unnamed");
-        if (t.status !== "succeeded") fail(`not named yet, but it is ${t.status || "without a status"}`);
+        // Sent back before anyone named it (a bounced check): refunded, holding nothing.
+        const sentBack = t.status === "refunded" && t.net_amount != null && t.net_amount !== "" && cents(t.net_amount) === 0;
+        if (t.status !== "succeeded" && !sentBack) fail(`not named yet, but it is ${t.status || "without a status"}`);
       } else if (t.status === "succeeded" && !t.qbo_id && t.method !== "credit_memo" && isOfflinePayment(t)) {
         checked++;
         if (!idOf(t.member)) fail("received outside the app, named, but it has no household");

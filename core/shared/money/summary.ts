@@ -224,7 +224,7 @@ export function activityOf(txs: readonly ActivityTransaction[], mode: "test" | "
       status,
       amount: fromCents(cents(t.amount)),
       date,
-      who: [m?.first_name, m?.last_name].filter(Boolean).join(" ") || (t.unidentified ? "Needs a name" : "—"),
+      who: [m?.first_name, m?.last_name].filter(Boolean).join(" ") || (t.unidentified ? (t.status === "refunded" ? "Never named" : "Needs a name") : "—"),
       what: title || "Payment",
     });
   }

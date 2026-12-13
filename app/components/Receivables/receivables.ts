@@ -68,6 +68,8 @@ export interface PaymentRow {
   memberName: string | null;
   /** Money nobody has named yet (spec-payments-desk §18.1). */
   unidentified?: boolean;
+  /** Reversed because the bank returned it. */
+  returned?: boolean;
   deposit: { id: string; status: string | null; reference: string | null; depositDate: string | null } | null;
   allocations: PaymentLine[];
 }

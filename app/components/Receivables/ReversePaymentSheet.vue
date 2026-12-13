@@ -80,8 +80,9 @@ async function save() {
   <AppBottomSheet v-model:open="open" title="Reverse a payment" size="md">
     <form v-if="payment" class="space-y-4" novalidate data-testid="reverse-sheet" @submit.prevent="save">
       <p class="text-sm t-text">
-        {{ paidWith(payment) }} from {{ payment.memberName || "a household" }}, {{ centsMoney(Math.round(payment.amount * 100)) }}.
-        Charges it paid reopen by what it paid on them, and the community's ledger records the reversal.
+        {{ paidWith(payment) }} from {{ payment.unidentified ? "someone not named yet" : payment.memberName || "a household" }}, {{ centsMoney(Math.round(payment.amount * 100)) }}.
+        <template v-if="payment.unidentified">It leaves Needs a name, and the community's ledger records the reversal.</template>
+        <template v-else>Charges it paid reopen by what it paid on them, and the community's ledger records the reversal.</template>
       </p>
       <div class="space-y-1.5">
         <Label for="rv-reason">Why</Label>
@@ -89,7 +90,7 @@ async function save() {
           <option v-for="r in REASONS" :key="r.value" :value="r.value">{{ r.label }}</option>
         </select>
       </div>
-      <div class="space-y-1.5">
+      <div v-if="!payment.unidentified" class="space-y-1.5">
         <Label for="rv-amount">Amount to reverse</Label>
         <div class="flex items-center gap-1.5">
           <span class="t-text-muted">$</span>

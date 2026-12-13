@@ -493,6 +493,11 @@ describe("rule 16: money nobody has named holds nothing (4.8)", () => {
     expect(ids(failureOf(rows, 16))).toEqual(["u1", "a16"]);
     expect(failureOf(withRow({ method: "online" }), 16)[0]!.message).toContain("outside the app");
   });
+  it("passes one sent back before anyone named it, and names one refunded that still holds money", () => {
+    expect(failing(withRow({ status: "refunded", net_amount: "0.00" }))).toEqual([]);
+    expect(failureOf(withRow({ status: "refunded", net_amount: "400.00" }), 16)[0]!.message).toContain("it is refunded");
+    expect(failureOf(withRow({ status: "refunded" }), 16)[0]!.message).toContain("it is refunded");
+  });
   it("names a payment received outside the app with no household that is not marked unnamed", () => {
     expect(failureOf(withRow({ unidentified: false }), 16)[0]!.message).toContain("no household");
   });

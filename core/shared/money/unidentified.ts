@@ -1,7 +1,8 @@
 /**
  * Money nobody can name (docs/spec-payments-desk.md §18.1, D-39; package 4.8).
  * A `payment_transactions` row with `unidentified: true`, no household and no
- * allocations until somebody assigns it. Pure: what counts as unnamed, the
+ * allocations until somebody assigns it, or it goes back (a bounced check: the
+ * reverse route marks it `refunded` with `net_amount` 0). Pure: what counts as unnamed, the
  * figures the screens show, the words of a refused assignment, and the split an
  * assignment books. Integer cents.
  */
@@ -42,4 +43,18 @@ export function assignPlan(input: {
     return allocateExplicit({ amountCents: input.amountCents, picks: [...input.picks], charges, operatingFundId: input.operatingFundId });
   }
   return { ...allocatePayment({ amountCents: input.amountCents, charges, order: input.order, operatingFundId: input.operatingFundId }), errors: [] };
+}
+
+/** Why a payment nobody had named was sent back, as the reverse route stored it; else null. */
+export function reversedReason(metadata: unknown): string | null {
+  let m = metadata;
+  if (typeof m === "string") {
+    try {
+      m = JSON.parse(m);
+    } catch {
+      return null;
+    }
+  }
+  const reason = (m as { reversed_reason?: unknown } | null | undefined)?.reversed_reason;
+  return typeof reason === "string" ? reason : null;
 }

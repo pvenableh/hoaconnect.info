@@ -86,7 +86,7 @@ export default defineEventHandler(async (event) => {
         .request(
           readItems("payment_transactions" as any, {
             filter: { organization: { _eq: orgId }, deposit: { _in: depositIds } },
-            fields: ["deposit", "unidentified", "member.first_name", "member.last_name", "unit.unit_number"],
+            fields: ["deposit", "status", "unidentified", "member.first_name", "member.last_name", "unit.unit_number"],
             limit: -1,
           } as any),
         )
@@ -99,7 +99,7 @@ export default defineEventHandler(async (event) => {
     const mine = t.match_kind === "deposit" ? paid.filter((p) => bankRefId(p.deposit) === bankRefId(t.deposit)) : [];
     if (mine.length !== 1) return {};
     const p = mine[0]!;
-    const name = p.unidentified === true ? "Needs a name" : [p.member?.first_name, p.member?.last_name].filter(Boolean).join(" ");
+    const name = p.unidentified === true ? (p.status === "refunded" ? "Never named" : "Needs a name") : [p.member?.first_name, p.member?.last_name].filter(Boolean).join(" ");
     return name ? { recorded: { name, unit: p.unit?.unit_number ? `Unit ${p.unit.unit_number}` : null } } : {};
   };
   const names = new Map(accounts.map((a) => [a.id, a.name ?? null]));

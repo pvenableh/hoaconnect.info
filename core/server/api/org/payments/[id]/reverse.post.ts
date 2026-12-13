@@ -30,6 +30,11 @@
  * - A payment recorded before allocations existed is backfilled first
  *   (completeBooking), then reversed like any other.
  *
+ * A payment nobody has named yet (4.8) reverses too, whole only: it has no
+ * lines, so the row alone becomes `refunded` with `net_amount` 0. It stays
+ * `unidentified`, leaves "Needs a name" (which reads succeeded rows) and keeps
+ * the reason in its metadata.
+ *
  * Offline payments only: a Stripe payment (a charge id, a card or bank method,
  * no offline reference) is refunded in Stripe and reaches the books through the
  * webhook, never here.
@@ -84,6 +89,17 @@ function dollarsToCents(v: unknown): number | null {
 
 const sumCents = (rows: StoredRow[]) => rows.reduce((s, r) => s + cents(r.amount), 0);
 
+function metadataOf(raw: unknown): Record<string, unknown> {
+  if (typeof raw === "string") {
+    try {
+      return JSON.parse(raw) ?? {};
+    } catch {
+      return {};
+    }
+  }
+  return raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
+}
+
 /** A Stripe payment: never reversed here. */
 function isStripePayment(tx: any): boolean {
   if (tx.stripe_charge_id || tx.stripe_payment_method || tx.last4) return true;
@@ -127,7 +143,7 @@ export default defineEventHandler(async (event) => {
       fields: [
         "id", "member", "amount", "currency", "status", "description", "net_amount",
         "stripe_payment_intent_id", "stripe_charge_id", "stripe_payment_method", "last4",
-        ...(fieldsOn ? ["method", "reference", "received_on", "unidentified"] : []),
+        ...(fieldsOn ? ["method", "reference", "received_on", "unidentified", "metadata"] : []),
       ],
       filter: { id: { _eq: transactionId }, organization: { _eq: orgId } },
       limit: 1,
@@ -152,9 +168,6 @@ export default defineEventHandler(async (event) => {
     throw conflict("This payment was made online. Refund it in Stripe; the books follow on their own.");
   }
 
-  // Money nobody has named holds nothing to take back (4.8, books rule 16).
-  if (isUnidentified(tx)) throw conflict("Name who this payment is from first (Assign), then reverse it.");
-
   // ── What was entered ──────────────────────────────────────────────────────
   const clientKey = isClientKey(body.clientKey) ? String(body.clientKey).toLowerCase() : null;
   if (!clientKey) throw bad("clientKey must be a UUID");
@@ -176,6 +189,75 @@ export default defineEventHandler(async (event) => {
 
   const directus = getTypedDirectus();
   let rows = (read.rows ?? []) as StoredRow[];
+
+  // Money nobody has named holds no lines (books rule 16): it goes back whole,
+  // on the row itself, without being named first (4.9c).
+  if (isUnidentified(tx)) {
+    if (rows.length) throw conflict("This payment is being assigned. Reopen it and reverse it from its household.");
+    if (picks) throw bad("A payment nobody has named paid no charges.");
+    const metadata = metadataOf(tx.metadata);
+    const replay = tx.status === "refunded" && metadata.reversal_key === clientKey;
+    if (!replay && tx.status !== "succeeded") throw conflict("This payment has already been reversed in full.");
+    const amountCents = cents(tx.amount);
+    if (refundCents !== amountCents) {
+      throw conflict(`A payment nobody has named is reversed in full: ${fromCents(amountCents).toFixed(2)}.`);
+    }
+    const answer = {
+      reversed: true,
+      transactionId,
+      amount: fromCents(refundCents),
+      reason,
+      allocations: [] as Array<{ fund: string; amount: number }>,
+      credit: 0,
+      net: 0,
+      status: "refunded",
+    };
+    if (replay) return { ...answer, replayed: true, recorded: null, recordError: null, summary: null };
+
+    await directus.request(
+      updateItem("payment_transactions" as never, transactionId, {
+        status: "refunded",
+        net_amount: 0,
+        metadata: { ...metadata, reversal_key: clientKey, reversed_reason: reason },
+      } as any),
+    );
+    const actor = await ledgerActorFor(orgId, (session.user ?? {}) as any);
+    const built = buildPaymentRefundedEntry({
+      organizationId: orgId,
+      organizationName: read.org?.[0]?.name ?? null,
+      payment: {
+        transactionId,
+        memberId: null,
+        memberName: "someone not named yet",
+        amount: fromCents(refundCents),
+        currency: tx.currency || "usd",
+        description: null,
+        method: methodOf(tx),
+        reference: tx.reference ?? null,
+        receivedOn: tx.received_on ?? null,
+      },
+      fullyRefunded: true,
+      source: "manual",
+      reason,
+      actor,
+      occurredAt: new Date().toISOString(),
+    });
+    // The summary names nobody in words; the payload names nobody at all.
+    const entry = built ? { ...built, payload: { ...built.payload, member_name: null, unidentified: true } } : null;
+    let recorded = false;
+    let recordError: string | null = null;
+    if (entry) {
+      try {
+        await writeAuditEntry(entry);
+        recorded = true;
+      } catch (e: any) {
+        console.error("[payments/reverse] audit write failed:", e);
+        recordError = e?.message || "The reversal was saved but could not be recorded in the ledger.";
+      }
+    }
+    return { ...answer, replayed: false, recorded, recordError, summary: entry?.summary ?? null };
+  }
+
   // A payment booked before allocations existed (or one whose booking stopped
   // part way) is completed first, so it can be reversed like any other
   // (review findings 1, 2 and 6).

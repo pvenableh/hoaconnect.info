@@ -2,7 +2,8 @@
   PaymentsTab — the Payments tab (docs/spec-receivables.md §6): offline and
   online payments, newest first, filtered by how they were paid, each with
   where the money went. Money nobody has named sits under the Needs a name
-  chip, where a recorder assigns it (spec-payments-desk §18.1). An admin reverses an offline payment (Decided 4); a
+  chip, where a recorder assigns it (spec-payments-desk §18.1). An admin reverses an offline payment, named or not
+  (Decided 4); a
   recorder edits its reference. The server decides both again.
 -->
 <script setup lang="ts">
@@ -93,7 +94,7 @@ const where = (p: PaymentRow) => {
   const credit = p.allocations.filter((a) => a.kind === "credit").reduce((t, a) => t + a.amount, 0);
   return [funds.size > 1 ? [...funds].join(", ") : "", credit > 0 ? `${centsMoney(Math.round(credit * 100))} credit` : ""].filter(Boolean).join(" · ");
 };
-const canAct = (p: PaymentRow) => p.offline && p.status !== "refunded" && (props.canRecord || (props.canReverse && !p.unidentified));
+const canAct = (p: PaymentRow) => p.offline && p.status !== "refunded" && (props.canRecord || props.canReverse);
 const onAssigned = () => {
   void refresh();
   emit("changed");
@@ -135,11 +136,11 @@ const canRefund = (p: PaymentRow) => !p.offline && p.method === "online" && p.st
         <div class="min-w-0 flex-1 space-y-0.5">
           <p class="flex flex-wrap items-center gap-2 text-sm font-medium t-text">
             <span class="truncate">{{ payerName(p) }}</span>
-            <span v-if="p.status === 'refunded'" class="rounded-md px-2 py-0.5 text-xs font-medium bg-destructive/15 text-destructive">Reversed</span>
+            <span v-if="p.status === 'refunded'" class="rounded-md px-2 py-0.5 text-xs font-medium bg-destructive/15 text-destructive">{{ p.returned ? "Returned" : "Reversed" }}</span>
             <span v-if="p.deposit" class="rounded-md px-2 py-0.5 text-xs font-medium t-bg-subtle t-text-muted">{{ p.deposit.status === "closed" ? "Deposited" : "In a deposit" }}</span>
           </p>
           <p class="text-xs t-text-muted">{{ paidWith(p) }} · {{ fdate(p.receivedOn) }}</p>
-          <AppButton v-if="p.unidentified && canRecord" variant="outline" size="sm" data-testid="payment-assign" @click="assign(p)">Assign</AppButton>
+          <AppButton v-if="p.unidentified && p.status !== 'refunded' && canRecord" variant="outline" size="sm" data-testid="payment-assign" @click="assign(p)">Assign</AppButton>
           <p v-if="where(p)" class="text-xs t-text-muted">{{ where(p) }}</p>
         </div>
         <p class="text-sm font-medium tabular-nums t-text">{{ centsMoney(Math.round(p.amount * 100)) }}</p>
@@ -150,7 +151,7 @@ const canRefund = (p: PaymentRow) => !p.offline && p.method === "online" && p.st
           <AppDropdownMenuContent align="end">
             <DropdownMenuItem v-if="canRefund(p)" data-testid="payment-refund" @select="askRefund(p)"><Icon name="lucide:rotate-ccw" class="w-4 h-4 mr-2" /> Refund…</DropdownMenuItem>
             <DropdownMenuItem v-if="canRecord && canAct(p)" @select="editReference(p)"><Icon name="lucide:pencil" class="w-4 h-4 mr-2" /> Edit reference</DropdownMenuItem>
-            <DropdownMenuItem v-if="canReverse && canAct(p) && !p.unidentified" class="text-destructive" @select="emit('reverse', p)"><Icon name="lucide:undo-2" class="w-4 h-4 mr-2" /> Reverse payment</DropdownMenuItem>
+            <DropdownMenuItem v-if="canReverse && canAct(p)" class="text-destructive" @select="emit('reverse', p)"><Icon name="lucide:undo-2" class="w-4 h-4 mr-2" /> Reverse payment</DropdownMenuItem>
           </AppDropdownMenuContent>
         </DropdownMenu>
       </li>
