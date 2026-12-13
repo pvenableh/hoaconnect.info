@@ -269,6 +269,26 @@ describe("§3.4 refusals, in order", () => {
     expect(await refusal(getHandler(event))).toMatchObject({ statusCode: 404, reason: "invalid" });
   });
 
+  it("rows 5, 6, 7 and 9 name the community and its other ways to pay, and nothing of the household", async () => {
+    org.payment_instructions = "Mail a check to PO Box 12.";
+    const community = { community: { name: "Oak Court HOA", slug: "oak-court" }, otherWays: "Mail a check to PO Box 12." };
+    const check = (r: any) => {
+      expect(r.data).toMatchObject(community);
+      expect(Object.keys(r.data).sort()).toEqual(["community", "otherWays", "reason"]);
+      expect(JSON.stringify(r)).not.toMatch(/Jane|jane|555-|Elm|22222222/);
+    };
+    org.modules = { pay_links: false };
+    check(await refusal(getHandler(event)));
+    org.modules = { payments: false };
+    check(await refusal(getHandler(event)));
+    org.modules = {};
+    lead = true;
+    check(await refusal(getHandler(event)));
+    lead = false;
+    org.__quote = { connect_charges_enabled: false };
+    check(await refusal(getHandler(event)));
+  });
+
   it("revocation takes effect on the next request; switching off needs no write (S9)", async () => {
     await getHandler(event);
     linkRow!.revoked_at = new Date().toISOString();

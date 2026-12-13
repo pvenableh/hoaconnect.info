@@ -365,6 +365,27 @@ describe("refusals", () => {
     expect(rowButtons(w)).toHaveLength(0);
   });
 
+  it.each([
+    [410, "links_off", "Oak Court HOA has turned off paying from a link."],
+    [404, "module_off", "Oak Court HOA doesn't take payments online."],
+    [409, "quickbooks_leads", "Pay as your invoice from Oak Court HOA says."],
+    [409, "not_collecting", "Oak Court HOA isn't set up to take payments online yet."],
+  ])("%s %s names the community and its other ways to pay", async (status, reason, words) => {
+    getError = refused(status, reason, { community: { name: "Oak Court HOA", slug: "oak-court" }, otherWays: "Mail a check to PO Box 12." });
+    const w = await open();
+    expect(w.text()).toContain(words);
+    if (reason === "links_off") expect(w.get("[data-testid='paylink-signin']").attributes("href")).toBe("/auth/login?redirect=/oak-court/payments");
+    else expect(w.get("[data-testid='paylink-other-ways']").text()).toContain("Mail a check to PO Box 12.");
+    expect(primaries(w)).toHaveLength(reason === "links_off" ? 1 : 0);
+  });
+
+  it("a refusal with no community says the association", async () => {
+    getError = refused(404, "module_off");
+    const w = await open();
+    expect(w.text()).toContain("The association doesn't take payments online.");
+    expect(w.find("[data-testid='paylink-other-ways']").exists()).toBe(false);
+  });
+
   it("an expired link emails a new one and gives the same answer either way", async () => {
     getError = refused(410, "expired", { canResend: true });
     const w = await open();

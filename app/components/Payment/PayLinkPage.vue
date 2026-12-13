@@ -33,6 +33,8 @@ const usd = (c: number) => new Intl.NumberFormat("en-US", { style: "currency", c
 const view = ref<View>("loading");
 const bill = ref<PayLinkBill | null>(null);
 const canResend = ref(false);
+/** A refusal after the link was read (§3.4 rows 5, 6, 7, 9): the community's name and its other ways to pay. */
+const refused = ref<{ name: string; slug: string; otherWays: string | null } | null>(null);
 const paid = ref<PayLinkPaid | null>(null);
 const foot = ref<{ label: string; disabled: boolean } | null>(null);
 /** A new sheet (and intent) each time the bill is read. */
@@ -52,6 +54,8 @@ async function load() {
   } catch (e: any) {
     const data = e?.data?.data;
     canResend.value = data?.canResend === true;
+    const c = data?.community;
+    refused.value = c && typeof c.name === "string" && c.name ? { name: c.name, slug: String(c.slug ?? ""), otherWays: typeof data.otherWays === "string" && data.otherWays ? data.otherWays : null } : null;
     const reason = e?.statusCode === 429 ? "rate_limited" : (data?.reason as View | undefined);
     view.value = reason && REFUSALS.has(reason) ? reason : "failed";
   }
@@ -95,8 +99,15 @@ const buttonLabel = computed(() => {
   return dueCents.value > 0 ? foot.value.label : "Pay Early";
 });
 
-const name = computed(() => bill.value?.community.name || "the association");
-const signInHref = computed(() => (bill.value?.community.slug ? `/auth/login?redirect=/${bill.value.community.slug}/payments` : "/auth/login"));
+const name = computed(() => bill.value?.community.name || refused.value?.name || "the association");
+/** The refusal's sentence starts with the community's name when it is known. */
+const Name = computed(() => {
+  const n = bill.value?.community.name || refused.value?.name;
+  return n || "The association";
+});
+const communitySlug = computed(() => bill.value?.community.slug || refused.value?.slug || "");
+const signInHref = computed(() => (communitySlug.value ? `/auth/login?redirect=/${communitySlug.value}/payments` : "/auth/login"));
+const refusedOtherWays = computed(() => refused.value?.otherWays ?? null);
 const expiresOn = computed(() => (bill.value ? formatCalendarDay(bill.value.expiresAt.slice(0, 10), { month: "short", day: "numeric", year: "numeric" }) : ""));
 
 useHead(() => ({
@@ -257,12 +268,19 @@ async function goToCode() {
           <AppButton v-else-if="canResend" type="button" class="h-11 w-full" :disabled="resending" data-testid="paylink-resend" @click="resend">Email Me a New Link</AppButton>
         </template>
         <template v-else-if="view === 'links_off'">
-          <p class="type-meta">The association has turned off paying from a link. Sign in to pay, or contact the association.</p>
-          <AppButton as="a" href="/auth/login" class="h-11 w-full" data-testid="paylink-signin">Sign In</AppButton>
+          <p class="type-meta">{{ Name }} has turned off paying from a link. Sign in to pay, or contact the association.</p>
+          <AppButton as="a" :href="signInHref" class="h-11 w-full" data-testid="paylink-signin">Sign In</AppButton>
         </template>
-        <p v-else-if="view === 'module_off'" class="type-meta">The association doesn't take payments online. Contact them to pay another way.</p>
-        <p v-else-if="view === 'quickbooks_leads'" class="type-meta">Pay as your invoice from the association says.</p>
-        <p v-else-if="view === 'not_collecting'" class="type-meta">The association isn't set up to take payments online yet. Contact them to pay another way.</p>
+        <template v-else-if="view === 'module_off' || view === 'quickbooks_leads' || view === 'not_collecting'">
+          <p v-if="view === 'module_off'" class="type-meta">{{ Name }} doesn't take payments online.</p>
+          <p v-else-if="view === 'quickbooks_leads'" class="type-meta">Pay as your invoice from {{ name }} says.</p>
+          <p v-else class="type-meta">{{ Name }} isn't set up to take payments online yet.</p>
+          <div v-if="refusedOtherWays" class="space-y-1" data-testid="paylink-other-ways">
+            <p class="text-sm t-text">Other ways to pay</p>
+            <p class="whitespace-pre-line text-sm t-text-secondary">{{ refusedOtherWays }}</p>
+          </div>
+          <p v-else-if="view !== 'quickbooks_leads'" class="type-meta">Contact the association to pay another way.</p>
+        </template>
         <p v-else-if="view === 'rate_limited'" class="type-meta">Wait a few minutes and try again.</p>
         <template v-else-if="view === 'failed'">
           <p class="type-meta">Nothing was charged.</p>
