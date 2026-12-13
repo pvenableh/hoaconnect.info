@@ -14,11 +14,10 @@ import { isRecordNotUnique } from "#core/shared/funds/dedupe";
 import { claimDecision, ledgerReason, objectIdOf, pruneBefore, type LedgerStatus } from "#core/shared/billing/webhook-guards";
 import { schemaMissing } from "#core/server/utils/quickbooks";
 
-const C = "stripe_webhook_events";
+const C = "stripe_webhook_events" as const;
 
-interface DirectusLike {
-  request: (op: any) => Promise<any>;
-}
+/** The typed client's `request` (a test double needs only this). */
+type DirectusLike = Pick<ReturnType<typeof getTypedDirectus>, "request">;
 
 export interface LedgerEvent {
   id: string;
@@ -56,7 +55,7 @@ export async function claimEvent(directus: DirectusLike, ev: LedgerEvent, now: D
   const at = now.toISOString();
   try {
     const row = await directus.request(
-      createItem(C as any, {
+      createItem(C, {
         stripe_event_id: ev.id,
         type: String(ev.type ?? "").slice(0, 100),
         account: ev.account ?? null,
@@ -65,7 +64,7 @@ export async function claimEvent(directus: DirectusLike, ev: LedgerEvent, now: D
         status: "processing",
         attempts: 1,
         received_at: at,
-      } as any),
+      }),
     );
     return { ledger: true, id: String(row?.id ?? ""), outcome: "claimed" };
   } catch (e) {
@@ -76,9 +75,9 @@ export async function claimEvent(directus: DirectusLike, ev: LedgerEvent, now: D
   let existing: { id: string; status?: string | null; received_at?: string | null; attempts?: number | null } | undefined;
   try {
     const rows = (await directus.request(
-      readItems(C as any, {
+      readItems(C, {
         filter: { stripe_event_id: { _eq: ev.id } },
-        fields: ["id", "status", "received_at", "attempts"] as any,
+        fields: ["id", "status", "received_at", "attempts"],
         limit: 1,
       }),
     )) as any[];
@@ -94,13 +93,13 @@ export async function claimEvent(directus: DirectusLike, ev: LedgerEvent, now: D
   if (decision === "duplicate") return { ledger: true, id: existing.id, outcome: "duplicate" };
   if (decision === "in_flight") return { ledger: true, id: existing.id, outcome: "in_flight" };
   await directus.request(
-    updateItem(C as any, existing.id, {
+    updateItem(C, existing.id, {
       status: "processing",
       attempts: Number(existing.attempts ?? 1) + 1,
       received_at: at,
       reason: null,
       finished_at: null,
-    } as any),
+    }),
   );
   return { ledger: true, id: existing.id, outcome: "claimed" };
 }
@@ -119,13 +118,13 @@ export async function settleEvent(
   if (!claim.ledger || !claim.id) return;
   try {
     await directus.request(
-      updateItem(C as any, claim.id, {
+      updateItem(C, claim.id, {
         status: patch.status,
         reason: patch.reason == null ? null : ledgerReason(patch.reason),
         ...(patch.details !== undefined ? { details: patch.details } : {}),
         ...(patch.organization ? { organization: patch.organization } : {}),
         finished_at: now.toISOString(),
-      } as any),
+      }),
     );
   } catch (e: any) {
     console.error(`[stripe-ledger] could not mark ${claim.id} ${patch.status}:`, e?.message ?? e);
@@ -139,7 +138,9 @@ export async function settleEvent(
 export async function pruneEventLedger(directus: DirectusLike, now: Date = new Date()): Promise<{ ran: boolean; before: string }> {
   const before = pruneBefore(now);
   try {
-    await directus.request(deleteItems(C as any, { filter: { received_at: { _lt: before } } } as any));
+    // `received_at` is a timestamp typed as a string, and the SDK only allows
+    // `_lt` on number and date types: the query alone is cast.
+    await directus.request(deleteItems(C, { filter: { received_at: { _lt: before } } } as never));
     return { ran: true, before };
   } catch (e) {
     if (schemaMissing(e)) return { ran: false, before };
