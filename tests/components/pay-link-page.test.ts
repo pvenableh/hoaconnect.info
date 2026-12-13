@@ -56,6 +56,7 @@ function answer(over: Partial<PayLinkBill> = {}): PayLinkBill {
     bills: [entry({ key: "self|u|2026-12-01", title: "December dues" }), roof, january],
     balance: { postedCents: 105000, onItsWayCents: 0, creditCents: 0, leftCents: 105000 },
     quotes: { us_bank_account: summary(65000, 300), card: summary(65000, 1950) },
+    feeFree: { us_bank_account: false, card: false },
     cardPercentBps: 300,
     cardPaused: false,
     otherWays: "Mail a check to the office.",
@@ -283,6 +284,30 @@ describe("the bill", () => {
     expect(w.get("[data-testid='pay-method-us_bank_account']").attributes("disabled")).toBeUndefined();
   });
 
+  it("a card with no fee (a state that bans it) says No fee, and the bank is not called the lowest", async () => {
+    bill = answer({ quotes: { us_bank_account: summary(65000, 300), card: summary(65000, 0) }, feeFree: { us_bank_account: false, card: true } });
+    const w = await open();
+    const card = w.get("[data-testid='pay-method-card']").text();
+    const bank = w.get("[data-testid='pay-method-us_bank_account']").text();
+    expect(card).toContain("No fee");
+    expect(card).not.toContain("3% fee");
+    expect(bank).not.toContain("Lowest fee");
+  });
+
+  it("with nothing to price, a fee-free card still says No fee", async () => {
+    bill = answer({ quotes: { us_bank_account: null, card: null }, feeFree: { us_bank_account: false, card: true } });
+    const w = await open();
+    expect(w.get("[data-testid='pay-method-card']").text()).toContain("No fee");
+    expect(w.get("[data-testid='pay-method-us_bank_account']").text()).not.toContain("Lowest fee");
+  });
+
+  it("a card fee the state allows reads as its percent until a card is entered", async () => {
+    bill = answer();
+    const w = await open();
+    expect(w.get("[data-testid='pay-method-card']").text()).toContain("3% fee");
+    expect(w.get("[data-testid='pay-method-us_bank_account']").text()).toContain("Lowest fee");
+  });
+
   it("shows nothing about the person, whatever the answer were to carry", async () => {
     bill = { ...answer(), name: "Jane Owner", email: "jane.owner@example.com", phone: "555-0199", address: "12 Elm St", memberId: "22222222-2222-4222-8222-222222222222" } as never;
     const w = await open();
@@ -363,6 +388,27 @@ describe("refusals", () => {
     expect(w.get("h1").text()).toBe(heading);
     expect(primaries(w)).toHaveLength(actions);
     expect(rowButtons(w)).toHaveLength(0);
+  });
+
+  it.each([
+    [410, "links_off", "Oak Court HOA has turned off paying from a link."],
+    [404, "module_off", "Oak Court HOA doesn't take payments online."],
+    [409, "quickbooks_leads", "Pay as your invoice from Oak Court HOA says."],
+    [409, "not_collecting", "Oak Court HOA isn't set up to take payments online yet."],
+  ])("%s %s names the community and its other ways to pay", async (status, reason, words) => {
+    getError = refused(status, reason, { community: { name: "Oak Court HOA", slug: "oak-court" }, otherWays: "Mail a check to PO Box 12." });
+    const w = await open();
+    expect(w.text()).toContain(words);
+    if (reason === "links_off") expect(w.get("[data-testid='paylink-signin']").attributes("href")).toBe("/auth/login?redirect=/oak-court/payments");
+    else expect(w.get("[data-testid='paylink-other-ways']").text()).toContain("Mail a check to PO Box 12.");
+    expect(primaries(w)).toHaveLength(reason === "links_off" ? 1 : 0);
+  });
+
+  it("a refusal with no community says the association", async () => {
+    getError = refused(404, "module_off");
+    const w = await open();
+    expect(w.text()).toContain("The association doesn't take payments online.");
+    expect(w.find("[data-testid='paylink-other-ways']").exists()).toBe(false);
   });
 
   it("an expired link emails a new one and gives the same answer either way", async () => {

@@ -14,7 +14,17 @@ import { MemoryDirectus } from "./support/memory-directus";
 import { memoryBatch } from "./support/memory-batch";
 import { LEDGER_UNIQUE, deliverChecked, stampEventId, type IdMode } from "./support/webhook-ids";
 
-const { constructEvent, send } = vi.hoisted(() => ({ constructEvent: vi.fn(), send: vi.fn() }));
+const { constructEvent, send, receiptDocs } = vi.hoisted(() => ({ constructEvent: vi.fn(), send: vi.fn(), receiptDocs: [] as any[] }));
+vi.mock("#core/shared/reporting/receipt-pdf", async (importOriginal) => {
+  const real = await importOriginal<typeof import("#core/shared/reporting/receipt-pdf")>();
+  return {
+    ...real,
+    buildReceiptDoc: (input: Parameters<typeof real.buildReceiptDoc>[0]) => {
+      receiptDocs.push(input);
+      return real.buildReceiptDoc(input);
+    },
+  };
+});
 
 vi.mock("stripe", () => {
   class StripeError extends Error {}
@@ -147,6 +157,9 @@ describe.each(["same event id", "new event id"] as const)("a pay link's payment,
     expect(mail.bodyHtml).toContain("Bank fee: $3.00");
     expect(mail.bodyHtml).toContain("Total: $253.00");
     expect(mail.attachments).toEqual([expect.objectContaining({ type: "application/pdf" })]);
+    // The PDF names the home, not the person: the typed address may be anyone holding the link (S4).
+    expect(receiptDocs.at(-1)).toMatchObject({ paidBy: "Unit 201" });
+    expect(JSON.stringify(receiptDocs.at(-1))).not.toMatch(/Dana|Reyes/);
     expect(link()).toMatchObject({ paid_count: 1, last_paid_at: expect.any(String) });
     expect(notices.length).toBeGreaterThan(0);
     expect(notices.every((n) => n.skipEmail === true)).toBe(true);

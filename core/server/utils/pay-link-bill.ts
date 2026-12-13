@@ -7,7 +7,7 @@ import { billsOf, type BillBook, type BillCharge } from "#core/shared/billing/bi
 import { creditCoverage, chargePartOf } from "#core/shared/funds/allocate";
 import { cents } from "#core/shared/money/charge-corrections";
 import { cardPausedFor, payLinkBalance, toPayLinkBill, type PayLinkBill } from "#core/shared/billing/pay-link";
-import type { PayMethod, Quote } from "#core/shared/billing/quote";
+import { feeWaived, type PayMethod, type Quote } from "#core/shared/billing/quote";
 import { priceOrRefuse } from "#core/server/utils/pay-quote";
 import type { LinkContext, OpenPayLink } from "#core/server/utils/pay-links";
 
@@ -63,11 +63,21 @@ function priceTicked(lc: LinkContext, chargeIds: string[], method: PayMethod): Q
   }
 }
 
+/** No fee for this way to pay: the priced quote says so, or with nothing to price, the fee rules at any amount. */
+const feeFreeOf = (lc: LinkContext, priced: Quote | null, method: PayMethod): boolean =>
+  priced ? priced.feeCents === 0 : feeWaived(lc.ctx.fee, lc.ctx.state, method);
+
 export function payLinkBillOf(link: OpenPayLink, lc: LinkContext, opts: { today: string; now: Date; logoUrl: string | null; livemode: boolean }): PayLinkBill {
   const { book, fundOf } = linkBook(lc, opts.today);
   const ticked = new Set(book.defaultTicked);
-  const chargeIds = book.groups.flatMap((g) => g.bills).filter((b) => b.pinned || ticked.has(b.key)).flatMap((b) => b.chargeIds);
+  const all = book.groups.flatMap((g) => g.bills);
+  const dueIds = all.filter((b) => b.pinned || ticked.has(b.key)).flatMap((b) => b.chargeIds);
+  // Nothing due: the quotes price the next bill that can be paid early, so the
+  // page can still say which way to pay has no fee (a fee-free method is free at any amount).
+  const next = dueIds.length ? null : all.filter((b) => b.state === "upcoming" && b.chargeIds.length).sort((a, b) => (a.dueDate ?? "9999").localeCompare(b.dueDate ?? "9999"))[0];
+  const chargeIds = dueIds.length ? dueIds : (next?.chargeIds ?? []);
   const { ctx } = lc;
+  const quotes = { us_bank_account: priceTicked(lc, chargeIds, "us_bank_account"), card: priceTicked(lc, chargeIds, "card") };
   return toPayLinkBill({
     community: { name: link.org.name, logoUrl: opts.logoUrl, accent: link.org.accent, slug: link.org.slug },
     testMode: link.org.testMode,
@@ -75,7 +85,8 @@ export function payLinkBillOf(link: OpenPayLink, lc: LinkContext, opts: { today:
     book,
     fundNames: fundOf,
     balance: payLinkBalance(ctx.charges, ctx.onTheirWay ?? new Set(), ctx.heldCreditCents),
-    quotes: { us_bank_account: priceTicked(lc, chargeIds, "us_bank_account"), card: priceTicked(lc, chargeIds, "card") },
+    quotes,
+    feeFree: { us_bank_account: feeFreeOf(lc, quotes.us_bank_account, "us_bank_account"), card: feeFreeOf(lc, quotes.card, "card") },
     cardPercentBps: ctx.fee.cardPercentBps,
     cardPaused: cardPausedFor(link.row.card_failures, opts.now),
     otherWays: ctx.paymentInstructions ?? null,

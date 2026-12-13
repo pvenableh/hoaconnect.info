@@ -163,6 +163,29 @@ describe("GET /api/pay/[token]", () => {
     expect(respHeaders).toMatchObject({ "Cache-Control": "no-store", "Referrer-Policy": "no-referrer", "X-Robots-Tag": "noindex" });
   });
 
+  it("with nothing due, prices the next bill that can be paid early, unticked", async () => {
+    charges[0]!.due_date = "2099-01-01";
+    const res = await getHandler(event);
+    expect(res.bills).toEqual([expect.objectContaining({ state: "upcoming", ticked: false })]);
+    expect(res.quotes.us_bank_account).toMatchObject({ subtotalCents: 25000, totalCents: 25300 });
+    expect(res.quotes.card).toMatchObject({ subtotalCents: 25000 });
+  });
+
+  it("with nothing left to price, still says which way to pay has no fee: a state that bans a card fee", async () => {
+    charges[0]!.amount_paid = "250.00";
+    org.__quote = { state: "FL" };
+    const res = await getHandler(event);
+    expect(res.quotes).toEqual({ us_bank_account: null, card: null });
+    expect(res.feeFree).toEqual({ us_bank_account: false, card: true });
+  });
+
+  it("a card fee the state allows is not fee-free; a priced quote decides when there is one", async () => {
+    const res = await getHandler(event);
+    expect(res.feeFree).toEqual({ us_bank_account: false, card: false });
+    charges[0]!.amount_paid = "250.00";
+    expect((await getHandler(event)).feeFree).toEqual({ us_bank_account: false, card: false });
+  });
+
   it("leaks nothing about the person (S4): no name, email, phone, address, member, user or token", async () => {
     const json = JSON.stringify(await getHandler(event));
     for (const s of ["Jane", "Owner", "jane.owner@example.com", "jane.user@example.com", "555-0199", "12 Elm St", MEMBER, USER, TOKEN, "board@oak.example", "555-0100"]) {
@@ -267,6 +290,26 @@ describe("§3.4 refusals, in order", () => {
     await expect(getHandler(event)).resolves.toMatchObject({ bills: [expect.objectContaining({ title: "December dues" })] });
     charges = [];
     expect(await refusal(getHandler(event))).toMatchObject({ statusCode: 404, reason: "invalid" });
+  });
+
+  it("rows 5, 6, 7 and 9 name the community and its other ways to pay, and nothing of the household", async () => {
+    org.payment_instructions = "Mail a check to PO Box 12.";
+    const community = { community: { name: "Oak Court HOA", slug: "oak-court" }, otherWays: "Mail a check to PO Box 12." };
+    const check = (r: any) => {
+      expect(r.data).toMatchObject(community);
+      expect(Object.keys(r.data).sort()).toEqual(["community", "otherWays", "reason"]);
+      expect(JSON.stringify(r)).not.toMatch(/Jane|jane|555-|Elm|22222222/);
+    };
+    org.modules = { pay_links: false };
+    check(await refusal(getHandler(event)));
+    org.modules = { payments: false };
+    check(await refusal(getHandler(event)));
+    org.modules = {};
+    lead = true;
+    check(await refusal(getHandler(event)));
+    lead = false;
+    org.__quote = { connect_charges_enabled: false };
+    check(await refusal(getHandler(event)));
   });
 
   it("revocation takes effect on the next request; switching off needs no write (S9)", async () => {

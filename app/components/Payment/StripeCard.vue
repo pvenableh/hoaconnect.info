@@ -245,9 +245,11 @@ const setupStripeElement = async (clientSecret: string) => {
       ...(props.reprice && props.paymentType === "card" ? { paymentMethodCreation: "manual" as const } : {}),
     });
     // Wallets have their own buttons above the methods, and Link is not offered
-    // (its "Bank $5 back" tab showed under Card).
+    // (its "Bank $5 back" tab showed under Card). The one method the sheet
+    // chose is shown open: collapsed, it cost a tap before any field (plan §9).
     const paymentElement = elements.create("payment", {
       wallets: { applePay: "never", googlePay: "never", link: "never" },
+      layout: { type: "accordion", defaultCollapsed: false },
     } as any);
     stopThemeWatch?.();
     stopThemeWatch = onThemeChange(() => elements?.update({ appearance: stripeAppearance() }));

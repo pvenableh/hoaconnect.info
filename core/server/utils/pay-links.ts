@@ -208,6 +208,7 @@ const LINK_FIELDS = [
   "organization.is_demo",
   "organization.modules",
   "organization.payments_test_mode",
+  "organization.payment_instructions",
   "organization.settings.logo",
   "organization.settings.colors",
   "member.id",
@@ -226,6 +227,17 @@ export interface PayLinkOrg {
   testMode: boolean;
   logoId: string | null;
   accent: string | null;
+  /** The community's own words for paying another way (a check): not about anyone. */
+  otherWays: string | null;
+}
+
+/**
+ * What a refusal after the row read may say (§3.4 rows 5, 6, 7 and 9): the
+ * community's name and slug, and its "other ways to pay". Only a well-signed,
+ * unrevoked, unexpired link gets this far. Never anything about the household.
+ */
+export function refusalCommunity(org: PayLinkOrg): { community: { name: string; slug: string }; otherWays: string | null } {
+  return { community: { name: org.name, slug: org.slug }, otherWays: org.otherWays };
 }
 
 export interface OpenPayLink {
@@ -255,6 +267,7 @@ function orgOf(raw: any): PayLinkOrg | null {
     testMode: raw.payments_test_mode === true,
     logoId: idOf(settings?.logo),
     accent,
+    otherWays: typeof raw.payment_instructions === "string" && raw.payment_instructions.trim() ? raw.payment_instructions.trim() : null,
   };
 }
 
@@ -305,7 +318,15 @@ export async function openPayLink(event: H3Event, token: string | undefined, rou
   const org = orgOf(raw?.organization);
   // 3 to 6: no row or revoked, an expiry that disagrees, expired, switched off, module off.
   const gate = payLinkGate({ row: raw && org ? raw : null, tokenExp: exp, modules: org?.modules, now });
-  if (gate) refusePayLink(log, { statusCode: gate.statusCode, reason: gate.reason, log: gate.log, ...(gate.reason === "expired" ? { data: { canResend: canResend(raw, now) } } : {}) });
+  if (gate) {
+    const data =
+      gate.reason === "expired"
+        ? { canResend: canResend(raw, now) }
+        : gate.reason === "links_off" || gate.reason === "module_off"
+          ? refusalCommunity(org!)
+          : undefined;
+    refusePayLink(log, { statusCode: gate.statusCode, reason: gate.reason, log: gate.log, ...(data ? { data } : {}) });
+  }
 
   const m = raw!.member && typeof raw!.member === "object" ? raw!.member : {};
   const user = m.user && typeof m.user === "object" ? m.user : null;
@@ -373,11 +394,11 @@ export async function readLinkContext(link: OpenPayLink, opts: { now?: Date } = 
       },
     });
   } catch (e: any) {
-    if (e?.data?.reason === "quickbooks_leads") refusePayLink(link.log, { statusCode: 409, reason: "quickbooks_leads" });
+    if (e?.data?.reason === "quickbooks_leads") refusePayLink(link.log, { statusCode: 409, reason: "quickbooks_leads", data: refusalCommunity(link.org) });
     throw e;
   }
   if (link.org.isDemo) refusePayLink(link.log, { statusCode: 403, reason: "demo" });
-  if (!ctx.connectAccountId || !ctx.connectChargesEnabled) refusePayLink(link.log, { statusCode: 409, reason: "not_collecting" });
+  if (!ctx.connectAccountId || !ctx.connectChargesEnabled) refusePayLink(link.log, { statusCode: 409, reason: "not_collecting", data: refusalCommunity(link.org) });
   if (!link.member.active && !ctx.charges.some((c) => c.remainingCents > 0)) refusePayLink(link.log, { statusCode: 404, reason: "invalid", log: "member_gone" });
 
   const now = opts.now ?? new Date();
