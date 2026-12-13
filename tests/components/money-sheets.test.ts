@@ -109,10 +109,15 @@ describe("New charge: Collection costs", () => {
     expect(options(w)).not.toContain("Collection costs");
   });
 
-  it("is not offered to the Treasurer, who only charges several homes", async () => {
+  it("is the one thing the Treasurer may charge one household", async () => {
     const w = mount(ChargeForm, { props: { orgId: "o", members: [], canOne: false, canSeveral: true }, global });
     await flushPromises();
     expect(options(w)).not.toContain("Collection costs");
+    await w.find('[data-who="one"]').trigger("click");
+    await flushPromises();
+    expect(options(w)).toContain("Collection costs");
+    expect(options(w)).not.toContain("Assessment");
+    expect((w.find('input[placeholder="e.g. October Dues"]').element as HTMLInputElement).value).toBe("Collection costs");
   });
 });
 

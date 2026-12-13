@@ -1,5 +1,6 @@
 /**
- * POST /api/org/money/charges (docs/spec-funds.md §4, Q4, Q7): an admin makes
+ * POST /api/org/money/charges (docs/spec-funds.md §4, Q4, Q7): an admin (or,
+ * for collection costs, the Treasurer: desk spec §19.5) makes
  * one charge, in a fund. A closed fund, another community's fund and a member
  * of another community are refused before anything is written; no fund lands
  * in Operating; a late fee always does.
@@ -12,6 +13,7 @@ vi.mock("@directus/sdk", async () => (await import("./__fixtures__/responsibilit
 const F = { op: uuid(901), res: uuid(902), closed: uuid(903), theirs: uuid(904) };
 const state: { who: Who; db: Db } = { who: PERSONAS.admin, db: {} };
 let fake: ReturnType<typeof stubGlobals>;
+let moduleOff = false;
 let post: (e: any) => Promise<any>;
 
 const db = (): Db => ({
@@ -31,11 +33,22 @@ const charges = () => state.db.payment_requests!;
 
 beforeAll(async () => {
   fake = stubGlobals(state);
-  vi.stubGlobal("requireModule", async () => undefined);
   vi.stubGlobal("fundsOnFor", async () => true);
   vi.stubGlobal("requireAdminAccess", async (_e: unknown, org: string) => {
     if (!state.who.admin || org !== ORG) throw Object.assign(new Error("Admin access required"), { statusCode: 403 });
     return { isAdmin: true, userId: state.who.userId };
+  });
+  // The Treasurer's gate, run for real over the persona's admin flag and board office.
+  const { boardTitleToActor } = await import("#core/shared/permissions");
+  vi.stubGlobal("requireUserSession", async () => {
+    if (!state.who.userId) throw Object.assign(new Error("Unauthorized"), { statusCode: 401 });
+    return { user: { id: state.who.userId } };
+  });
+  vi.stubGlobal("checkAdminAccess", async (_e: unknown, org: string) => ({ isAdmin: !!state.who.admin && org === ORG, userId: state.who.userId }));
+  vi.stubGlobal("getBoardSeatActor", async (_e: unknown, org: string) => (org === ORG ? boardTitleToActor(state.who.office ?? null) : null));
+  vi.stubGlobal("requireMoneyBill", (await import("#core/server/utils/money-access")).requireMoneyBill);
+  vi.stubGlobal("requireModule", async () => {
+    if (moduleOff) throw Object.assign(new Error("Not found"), { statusCode: 404 });
   });
   vi.stubGlobal("resolveFund", (await import("#core/server/utils/funds")).resolveFund);
   vi.stubGlobal("createAs", (await import("#core/server/utils/create-as")).createAs);
@@ -44,6 +57,7 @@ beforeAll(async () => {
 });
 
 beforeEach(() => {
+  moduleOff = false;
   state.db = db();
   state.who = PERSONAS.admin;
   fake.reset();
@@ -103,5 +117,46 @@ describe("POST /api/org/money/charges", () => {
   it("refuses a body it does not know and an amount that is not over zero", async () => {
     await expect(call({ amount: 0 })).rejects.toMatchObject({ statusCode: 400 });
     await expect(call({ amount_paid: 120 })).rejects.toMatchObject({ statusCode: 400 });
+  });
+});
+
+describe("collection costs: an admin or the Treasurer (desk spec §19.5)", () => {
+  const COSTS = { request_type: "collection_cost", title: "Collection costs" };
+  const treasurer: Who = { ...PERSONAS.board, office: "treasurer" };
+
+  it("lets the Treasurer add them, into Operating, authored as the Treasurer", async () => {
+    state.who = treasurer;
+    await call(COSTS);
+    expect(charges()).toEqual([expect.objectContaining({ request_type: "collection_cost", fund: F.op, status: "active", user_created: treasurer.userId })]);
+  });
+
+  it("gives the Treasurer no other type", async () => {
+    state.who = treasurer;
+    for (const request_type of ["assessment", "monthly_dues", "late_fee", "other"]) {
+      await expect(call({ request_type })).rejects.toMatchObject({ statusCode: 403 });
+    }
+    expect(writes()).toHaveLength(0);
+  });
+
+  it("refuses another office, a resident and another community", async () => {
+    state.who = { ...PERSONAS.board, office: "secretary" };
+    await expect(call(COSTS)).rejects.toMatchObject({ statusCode: 403 });
+    state.who = PERSONAS.owner;
+    await expect(call(COSTS)).rejects.toMatchObject({ statusCode: 403 });
+    state.who = treasurer;
+    await expect(call(COSTS, OTHER)).rejects.toMatchObject({ statusCode: 403 });
+    expect(writes()).toHaveLength(0);
+  });
+
+  it("is behind the payments module and the QuickBooks lock, as other charges are", async () => {
+    state.who = treasurer;
+    moduleOff = true;
+    await expect(call(COSTS)).rejects.toMatchObject({ statusCode: 404 });
+    moduleOff = false;
+    state.db.quickbooks_links = [{ id: "q", organization: ORG, status: "active", mode: "quickbooks_leads" }];
+    const { resetAccountingLeadCache } = await import("#core/server/utils/quickbooks");
+    resetAccountingLeadCache();
+    await expect(call(COSTS)).rejects.toMatchObject({ statusCode: 409 });
+    expect(writes()).toHaveLength(0);
   });
 });

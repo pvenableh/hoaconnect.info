@@ -9,7 +9,8 @@ import type { ChargeSheetMode } from "#core/app/composables/useChargesResource";
 
 // nav-gate: admins, and every board seat (money:read).
 // New charges and Mark paid are admin-only on the server, so `canWrite` hides
-// them. Dues (recurring charges) are an admin's or the Treasurer's (money:bill,
+// them; the Treasurer may add one household's collection costs (ChargeForm).
+// Dues (recurring charges) are an admin's or the Treasurer's (money:bill,
 // `canBill`), set up in DuesWizard. Nobody cancels a charge directly: Ask to waive
 // (money:enter: admins and every board seat) sends it to the board for
 // approval, like spending (docs/spec-money-approvals.md). Corrections

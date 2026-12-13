@@ -32,7 +32,7 @@ const props = withDefaults(defineProps<{
   members: HoaMember[];
   /** QuickBooks leads this community's invoices: nothing is made here. */
   quickbooksLeads?: boolean;
-  /** May charge one household (admins). Default true. */
+  /** May charge one household anything (admins). Default true. The Treasurer alone may add one household's collection costs. */
   canOne?: boolean;
   /** May charge several homes (admin or the Treasurer). */
   canSeveral?: boolean;
@@ -69,6 +69,8 @@ type Who = "one" | "several";
 const startWho = (): Who => (props.canOne ? "one" : "several");
 const who = ref<Who>(startWho());
 const several = computed(() => who.value === "several" && !!props.canSeveral);
+/** The Treasurer's one-household charge: collection costs only (§19.5; the route checks). */
+const costsOnly = computed(() => !props.canOne && !!props.canSeveral);
 const whoItems = [
   { value: "one", label: "One Household" },
   { value: "several", label: "Several Homes" },
@@ -146,6 +148,7 @@ watch([form, homeChoice, picked, ownerSplit, who], () => {
 }, { deep: true });
 watch(who, (w) => {
   if (w === "several" && ["late_fee", "collection_cost"].includes(String(form.value.request_type))) form.value.request_type = "assessment";
+  else if (w === "one" && costsOnly.value) form.value.request_type = "collection_cost";
 });
 
 // Collection costs title themselves; a title the admin typed stays (§19.5).
@@ -300,8 +303,8 @@ const memberName = (m: HoaMember) =>
       QuickBooks leads this community's invoices. Make charges and recurring charges in QuickBooks; they show here after the next sync.
     </p>
     <template v-else>
-      <AppSegmentedControl v-if="canSeveral && canOne" v-model="who" :items="whoItems" fill label="Who" data-testid="charge-who" />
-      <label v-if="!several" class="flex items-center justify-end gap-2 text-sm t-text-muted">
+      <AppSegmentedControl v-if="canSeveral" v-model="who" :items="whoItems" fill label="Who" data-testid="charge-who" />
+      <label v-if="!several && !costsOnly" class="flex items-center justify-end gap-2 text-sm t-text-muted">
         Recurring
         <AppSwitch :model-value="false" aria-label="Recurring" @update:model-value="startRecurring" />
       </label>
@@ -360,11 +363,13 @@ const memberName = (m: HoaMember) =>
       <div class="space-y-1.5">
         <Label>Type</Label>
         <select v-model="form.request_type" class="w-full px-3 py-2 border rounded-md bg-background">
-          <option value="monthly_dues">Monthly Dues</option>
-          <option value="assessment">Assessment</option>
-          <option v-if="!several" value="late_fee">Late Fee</option>
+          <template v-if="several || !costsOnly">
+            <option value="monthly_dues">Monthly Dues</option>
+            <option value="assessment">Assessment</option>
+            <option v-if="!several" value="late_fee">Late Fee</option>
+          </template>
           <option v-if="!several" value="collection_cost">Collection costs</option>
-          <option value="other">Other</option>
+          <option v-if="several || !costsOnly" value="other">Other</option>
         </select>
       </div>
 

@@ -1,7 +1,9 @@
 /**
  * POST /api/org/money/charges — one charge to one member, in a fund
  * (docs/spec-funds.md §4, Q7). Admins only, as they have always created
- * charges; written with the app's token so the fund is checked on the server.
+ * charges, except `collection_cost`, which the Treasurer may add too
+ * (money:bill, desk spec §19.5). Written with the app's token so the fund is
+ * checked on the server.
  *
  * Body: { orgId, charge: { member, request_type, title, amount, due_date?,
  * description?, fund?, unit? } }. The member must be the community's. `fund` is an
@@ -47,7 +49,7 @@ export default defineEventHandler(async (event) => {
   if (!parsed.success) throw createError({ statusCode: 400, message: parsed.error.issues[0]?.message ?? "Check the form." });
   const { orgId, charge } = parsed.data;
 
-  const admin = await requireAdminAccess(event, orgId);
+  const who = charge.request_type === "collection_cost" ? await requireMoneyBill(event, orgId) : await requireAdminAccess(event, orgId);
   await requireModule(event, orgId, "payments");
 
   await requireNoAccountingLead(orgId); // QuickBooks leads: spec-quickbooks.md Q6, 409 quickbooks_leads
@@ -90,7 +92,7 @@ export default defineEventHandler(async (event) => {
       source: "manual",
       fund: fund.id,
     },
-    admin.userId
+    who.userId
   );
   // The owner hears of the new bill (spec-payments-owner §6.3). Never fails the create.
   await notifyChargesPosted(getTypedDirectus() as never, { organizationId: orgId, charges: [row as never] });
