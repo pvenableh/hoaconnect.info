@@ -1,0 +1,88 @@
+/**
+ * The household's bill as a pay link shows it (docs/spec-pay-link.md §3.1):
+ * the open charges grouped by `billsOf`, priced bank and card with everything
+ * due ticked. Shared by `GET /api/pay/[token]` and its tests.
+ */
+import { billsOf, type BillBook, type BillCharge } from "#core/shared/billing/bills";
+import { creditCoverage, chargePartOf } from "#core/shared/funds/allocate";
+import { cents } from "#core/shared/money/charge-corrections";
+import { cardPausedFor, payLinkBalance, toPayLinkBill, type PayLinkBill } from "#core/shared/billing/pay-link";
+import type { PayMethod, Quote } from "#core/shared/billing/quote";
+import { priceOrRefuse } from "#core/server/utils/pay-quote";
+import type { LinkContext, OpenPayLink } from "#core/server/utils/pay-links";
+
+const idOf = (v: unknown): string | null =>
+  v && typeof v === "object" ? (((v as { id?: unknown }).id as string | undefined) ?? null) : v ? String(v) : null;
+
+/** The open charges as the bills read them, with what held credit covers of each. */
+export function linkBook(lc: LinkContext, today: string): { book: BillBook; fundOf: Map<string, string> } {
+  const { ctx } = lc;
+  const rows = (ctx.extra?.charges ?? []) as any[];
+  const covers = ctx.heldCreditCents > 0 ? creditCoverage(ctx.heldCreditCents, ctx.charges, ctx.order) : new Map<string, number>();
+  const operatingName = (ctx.operatingFundId && lc.fundNames.get(ctx.operatingFundId)) || "Operating";
+  const fundOf = new Map<string, string>();
+  const charges: BillCharge[] = rows.map((c) => {
+    const id = String(c.id);
+    const fundId = idOf(c.fund);
+    const fundName = (fundId && lc.fundNames.get(fundId)) || operatingName;
+    fundOf.set(id, fundName);
+    const unitId = idOf(c.unit);
+    const amount = cents(c.amount);
+    const part = chargePartOf(c.metadata);
+    return {
+      id,
+      title: String(c.title ?? ""),
+      requestType: c.request_type ?? null,
+      balancePart: c.request_type === "balance_forward" ? (part === "fees" ? "fees" : "assessments") : null,
+      fundId,
+      fundName,
+      unitId,
+      unitLabel: unitId ? (lc.unitLabels.get(unitId) ?? "Unit") : null,
+      dueDate: c.due_date ?? null,
+      remainingCents: Math.max(0, amount - cents(c.amount_paid)),
+      creditCoversCents: covers.get(id) ?? 0,
+      status: String(c.status ?? ""),
+      payable: c.source !== "quickbooks",
+      onItsWay: ctx.onTheirWay?.has(id) === true,
+      parentId: c.source_id ?? null,
+      amountCents: amount,
+    };
+  });
+  const home = lc.units.find((u) => u.home) ?? null;
+  const book = billsOf(charges, { today, payerKey: "self", order: ctx.order, creditCents: ctx.heldCreditCents, home: home ? { id: home.id, label: home.label } : null });
+  return { book, fundOf };
+}
+
+/** The ticked charges priced with one method; null when nothing is ticked or the quote refuses. */
+function priceTicked(lc: LinkContext, chargeIds: string[], method: PayMethod): Quote | null {
+  if (!chargeIds.length) return null;
+  try {
+    return priceOrRefuse(lc.ctx, { chargeIds, method });
+  } catch {
+    return null;
+  }
+}
+
+export function payLinkBillOf(link: OpenPayLink, lc: LinkContext, opts: { today: string; now: Date; logoUrl: string | null; livemode: boolean }): PayLinkBill {
+  const { book, fundOf } = linkBook(lc, opts.today);
+  const ticked = new Set(book.defaultTicked);
+  const chargeIds = book.groups.flatMap((g) => g.bills).filter((b) => b.pinned || ticked.has(b.key)).flatMap((b) => b.chargeIds);
+  const { ctx } = lc;
+  return toPayLinkBill({
+    community: { name: link.org.name, logoUrl: opts.logoUrl, accent: link.org.accent, slug: link.org.slug },
+    testMode: link.org.testMode,
+    units: lc.units.map((u) => u.label),
+    book,
+    fundNames: fundOf,
+    balance: payLinkBalance(ctx.charges, ctx.onTheirWay ?? new Set(), ctx.heldCreditCents),
+    quotes: { us_bank_account: priceTicked(lc, chargeIds, "us_bank_account"), card: priceTicked(lc, chargeIds, "card") },
+    cardPercentBps: ctx.fee.cardPercentBps,
+    cardPaused: cardPausedFor(link.row.card_failures, opts.now),
+    otherWays: ctx.paymentInstructions ?? null,
+    connectAccountId: ctx.connectAccountId!,
+    livemode: opts.livemode,
+    receiptOnFile: link.member.emailOnFile,
+    hasAccount: link.member.hasUser,
+    expiresAt: new Date(link.exp * 1000).toISOString(),
+  });
+}

@@ -3176,6 +3176,63 @@ export interface HoaVendor {
 	default_category?: 'insurance' | 'landscaping' | 'utilities' | 'maintenance' | 'management' | 'professional' | 'admin' | 'taxes_licenses' | 'bank_fees' | 'reserve_projects' | 'amenities' | 'other' | null;
 }
 
+export interface PayLink {
+	/** @primaryKey */
+	id: string;
+	/** @required */
+	organization: HoaOrganization | string;
+	/** @required */
+	member: HoaMember | string;
+	/** @description HMAC of the short code (§2.3). A database reader cannot rebuild a code. */
+	code_hash?: string;
+	source?: 'email' | 'statement' | 'letter' | 'staff';
+	/** @description Equals the token's expiry. */
+	expires_at?: string;
+	/** @description Set when staff turn off this home's links. */
+	revoked_at?: string | null;
+	/** @description Who turned it off. */
+	revoked_by?: DirectusUser | string | null;
+	/** @description Emails and statements that carried it. */
+	sent_count?: number;
+	/** @description Opens, including email scanners that prefetch links. */
+	opened_count?: number;
+	/** @description Last open. */
+	last_opened_at?: string | null;
+	/** @description Payments that succeeded from it. */
+	paid_count?: number;
+	/** @description Last payment that succeeded. */
+	last_paid_at?: string | null;
+	/** @description [{ at }]: failed card payments, trimmed to 24 hours (§3.3). */
+	card_failures?: Record<string, any> | null;
+	date_created?: string | null;
+}
+
+export interface StripeWebhookEvent {
+	/** @primaryKey */
+	id: string;
+	/** @description evt_… */
+	stripe_event_id?: string;
+	/** @description The event type. */
+	type?: string | null;
+	/** @description ev.account: the connected account, null for platform events. */
+	account?: string | null;
+	livemode?: boolean;
+	/** @description pi_…, ch_…, dp_… */
+	object_id?: string | null;
+	/** @description The community the event names. Null for platform events. */
+	organization?: HoaOrganization | string | null;
+	status?: 'processing' | 'done' | 'failed' | 'refused' | 'ignored';
+	/** @description Why it failed, was refused or ignored. */
+	reason?: string | null;
+	/** @description Account-guard facts. */
+	details?: Record<string, any> | null;
+	attempts?: number;
+	/** @description When the current attempt claimed it. */
+	received_at?: string | null;
+	/** @description When it was done, refused or ignored. */
+	finished_at?: string | null;
+}
+
 export interface MoneyApprovalDecision {
 	/** @primaryKey */
 	id: string;
@@ -4537,6 +4594,8 @@ export interface Schema {
 	hoa_vendors: HoaVendor[];
 	money_approval_decisions: MoneyApprovalDecision[];
 	money_approvals: MoneyApproval[];
+	pay_links: PayLink[];
+	stripe_webhook_events: StripeWebhookEvent[];
 	opening_adjustments: OpeningAdjustment[];
 	ops_audit_log: OpsAuditLog[];
 	ops_job_heartbeats: OpsJobHeartbeat[];
@@ -4718,6 +4777,8 @@ export enum CollectionNames {
 	hoa_vendors = 'hoa_vendors',
 	money_approval_decisions = 'money_approval_decisions',
 	money_approvals = 'money_approvals',
+	pay_links = 'pay_links',
+	stripe_webhook_events = 'stripe_webhook_events',
 	opening_adjustments = 'opening_adjustments',
 	ops_audit_log = 'ops_audit_log',
 	ops_job_heartbeats = 'ops_job_heartbeats',
