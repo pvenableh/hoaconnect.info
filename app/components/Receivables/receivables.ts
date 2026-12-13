@@ -20,6 +20,9 @@ export interface OpenCharge {
   amountPaid: number;
   remainingCents: number;
   dueDate: string | null;
+  /** Tie-break and part, as the apply order reads them. */
+  createdAt?: string | null;
+  part?: string | null;
   memberId: string | null;
   memberName: string | null;
   unitId: string | null;

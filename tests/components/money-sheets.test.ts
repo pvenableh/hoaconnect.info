@@ -89,6 +89,33 @@ describe("New charge: Several Homes", () => {
   });
 });
 
+describe("New charge: Collection costs", () => {
+  const options = (w: any) => w.findAll("option").map((o: any) => o.text());
+
+  it("is one household's type, titled by itself, and not offered for several homes", async () => {
+    const w = mount(ChargeForm, { props: { orgId: "o", members: [], canOne: true, canSeveral: true }, global });
+    expect(options(w)).toContain("Collection costs");
+    const type = w.findAll("select").find((s) => s.text().includes("Collection costs"))!;
+    const title = () => (w.find('input[placeholder="e.g. October Dues"]').element as HTMLInputElement).value;
+    await type.setValue("collection_cost");
+    expect(title()).toBe("Collection costs");
+    expect(w.find('input[placeholder="Attorney\'s letter, Dec 3"]').exists()).toBe(true);
+    await type.setValue("assessment");
+    expect(title()).toBe("");
+
+    await type.setValue("collection_cost");
+    await w.find('[data-who="several"]').trigger("click");
+    await flushPromises();
+    expect(options(w)).not.toContain("Collection costs");
+  });
+
+  it("is not offered to the Treasurer, who only charges several homes", async () => {
+    const w = mount(ChargeForm, { props: { orgId: "o", members: [], canOne: false, canSeveral: true }, global });
+    await flushPromises();
+    expect(options(w)).not.toContain("Collection costs");
+  });
+});
+
 describe("Add a Fine", () => {
   it("cannot be added without the notice tick", async () => {
     const w = mount(FineSheet, { props: { open: true, orgId: "o", requestId: "r", requestTitle: "Trash" }, global });

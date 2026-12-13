@@ -57,20 +57,27 @@
     </section>
 
     <section class="space-y-2" aria-labelledby="payment-settings-late">
-      <h2 id="payment-settings-late" class="type-meta px-4">Late fees</h2>
+      <h2 id="payment-settings-late" class="type-meta px-4">Late fees and interest</h2>
       <AppGroupedList as="ul">
         <li>
           <AppGroupedRow
             button
             icon="lucide:alarm-clock"
-            title="Late fees"
+            title="Late fees and interest"
             :meta="lateFeeSummary"
             data-testid="payment-row-late"
             @click="open('late')"
           />
         </li>
       </AppGroupedList>
+      <p class="px-4">
+        <AppButton type="button" variant="link" size="sm" class="h-auto p-0" data-testid="payment-florida" @click="floridaOpen = true">
+          Use Florida's Rules…
+        </AppButton>
+      </p>
     </section>
+
+    <PaymentCollectionRulesPresetSheet v-model:open="floridaOpen" :organization="organization" @applied="applied" />
 
     <!-- One sheet, its body by group. Each Save writes the form's one payload. -->
     <AppBottomSheet
@@ -131,6 +138,15 @@
 
           <div v-if="form.lateFeeEnabled" class="space-y-4 pt-4 border-t">
             <div class="space-y-1.5">
+              <Label for="lateFeeKind">How the fee is worked out</Label>
+              <select id="lateFeeKind" v-model="form.lateFeeKind" class="payment-settings__select" :disabled="isSaving">
+                <option value="flat">Flat amount</option>
+                <option value="percent">Percent of what is still owed</option>
+                <option value="greater_of">The greater of</option>
+              </select>
+            </div>
+
+            <div class="space-y-1.5">
               <Label for="lateFeeAmount">{{ form.lateFeeKind === "percent" ? "Late fee percentage" : "Late fee amount" }}</Label>
               <div class="relative">
                 <span class="absolute left-3 top-1/2 -translate-y-1/2 t-text-muted">
@@ -150,12 +166,23 @@
               </div>
             </div>
 
-            <div class="space-y-1.5">
-              <Label for="lateFeeKind">Fee type</Label>
-              <select id="lateFeeKind" v-model="form.lateFeeKind" class="payment-settings__select" :disabled="isSaving">
-                <option value="flat">A flat amount</option>
-                <option value="percent">A percentage of what is owed</option>
-              </select>
+            <div v-if="form.lateFeeKind === 'greater_of'" class="space-y-1.5">
+              <Label for="lateFeePercent">Percent of the installment</Label>
+              <div class="relative">
+                <span class="absolute left-3 top-1/2 -translate-y-1/2 t-text-muted">%</span>
+                <AppInput
+                  id="lateFeePercent"
+                  v-model="form.lateFeePercent"
+                  type="number"
+                  inputmode="decimal"
+                  min="0"
+                  max="100"
+                  step="0.01"
+                  placeholder="5"
+                  class="pl-7"
+                  :disabled="isSaving"
+                />
+              </div>
             </div>
 
             <div class="space-y-1.5">
@@ -202,6 +229,43 @@
             <p class="text-sm" data-testid="late-fee-sentence">{{ feeSentence }}</p>
           </div>
 
+          <div class="space-y-3 pt-4 border-t">
+            <div class="flex items-center justify-between gap-3">
+              <Label for="interestEnabled">Interest on late assessments</Label>
+              <AppSwitch id="interestEnabled" v-model="form.interestEnabled" :disabled="isSaving" data-testid="interest-switch" />
+            </div>
+            <div v-if="form.interestEnabled" class="space-y-1.5">
+              <Label for="interestRate">Rate a year (percent, simple)</Label>
+              <div class="relative">
+                <span class="absolute left-3 top-1/2 -translate-y-1/2 t-text-muted">%</span>
+                <AppInput
+                  id="interestRate"
+                  v-model="form.interestRate"
+                  type="number"
+                  inputmode="decimal"
+                  min="0"
+                  :max="MAX_INTEREST_RATE"
+                  step="0.01"
+                  placeholder="18"
+                  class="pl-7"
+                  :disabled="isSaving"
+                />
+              </div>
+              <p v-if="rateProblem" class="text-sm text-destructive" data-testid="interest-problem">{{ rateProblem }}</p>
+            </div>
+            <p class="type-meta">
+              Simple interest from the due date until paid, on dues and assessments only. Never on interest, late fees or collection costs.
+            </p>
+          </div>
+
+          <div class="space-y-1.5 pt-4 border-t">
+            <Label for="allocationOrder">Apply payments to</Label>
+            <select id="allocationOrder" v-model="form.applyOrder" class="payment-settings__select" :disabled="isSaving">
+              <option v-for="o in ORDER_OPTIONS" :key="o.value" :value="o.value">{{ o.label }}</option>
+            </select>
+            <p class="type-meta">Florida requires the last order for condominiums and homeowners' associations.</p>
+          </div>
+
           <div class="space-y-1.5 pt-4 border-t">
             <Label for="returnedPaymentFee">Returned payment fee (optional)</Label>
             <div class="relative">
@@ -224,7 +288,7 @@
       </form>
       <template #footer>
         <AppButton type="button" variant="ghost" @click="sheet = null">Cancel</AppButton>
-        <AppButton type="submit" form="payment-settings-form" :disabled="isSaving || !hasChanges" data-testid="payment-settings-save">
+        <AppButton type="submit" form="payment-settings-form" :disabled="isSaving || !hasChanges || (sheet === 'late' && !!rateProblem)" data-testid="payment-settings-save">
           {{ isSaving ? "Saving..." : "Save" }}
         </AppButton>
       </template>
@@ -236,6 +300,8 @@
 import type { HoaOrganization } from "#core/types/directus";
 import { toast } from "vue-sonner";
 import { lateFeeSentence, lateFeeSettingsOf } from "#core/shared/billing/late-fee-defaults";
+import { MAX_INTEREST_RATE } from "#core/shared/billing/collection-rules";
+import { asApplyOrder, type ApplyOrder } from "#core/shared/funds/allocate";
 
 const props = defineProps<{
   organization: HoaOrganization;
@@ -255,9 +321,18 @@ type PaymentGroup = "instructions" | "fee" | "late";
 const SHEET_TITLE: Record<PaymentGroup, string> = {
   instructions: "Payment instructions",
   fee: "Who pays the processing fee",
-  late: "Late fees",
+  late: "Late fees and interest",
 };
 const sheet = ref<PaymentGroup | null>(null);
+const floridaOpen = ref(false);
+
+/** Florida's order last: the note under the select points at it. */
+const ORDER_OPTIONS: Array<{ value: ApplyOrder; label: string }> = [
+  { value: "due_date_then_type", label: "Oldest first" },
+  { value: "due_date_only", label: "Oldest first, fees together" },
+  { value: "fees_last", label: "Fees last" },
+  { value: "interest_first", label: "Interest, then late fees, then collection costs, then assessments" },
+];
 
 // The fee field is added by scripts/add-payment-fee-fields.ts: until then the row has no such key and the card stays hidden.
 const feeFieldExists = computed(() => props.organization.convenience_fee_payer !== undefined);
@@ -271,6 +346,10 @@ const formOf = (org: HoaOrganization) => {
     lateFeeEnabled: late.enabled,
     lateFeeAmount: late.amount,
     lateFeeKind: late.kind,
+    lateFeePercent: org.late_fee_percent == null ? "" : String(Number(org.late_fee_percent)),
+    interestEnabled: !!org.interest_enabled,
+    interestRate: org.interest_rate == null ? "" : String(Number(org.interest_rate)),
+    applyOrder: asApplyOrder(org.allocation_order),
     lateFeeRepeat: late.repeat,
     lateFeeCap: late.cap == null ? "" : String(late.cap),
     gracePeriodDays: late.graceDays,
@@ -285,31 +364,34 @@ const capOf = (v: string | number | null | undefined): number | null => {
   return v === "" || v == null || !(n > 0) ? null : n;
 };
 
-const feeSentence = computed(() =>
+const percentOf = (v: string | number | null | undefined): number | null => (v === "" || v == null ? null : Number(v));
+
+const sentenceOf = (f: ReturnType<typeof formOf>) =>
   lateFeeSentence({
-    amount: Number(form.value.lateFeeAmount) || 0,
-    kind: form.value.lateFeeKind,
-    repeat: form.value.lateFeeRepeat,
-    cap: capOf(form.value.lateFeeCap),
-    graceDays: Number(form.value.gracePeriodDays) || 0,
-  }),
-);
+    amount: Number(f.lateFeeAmount) || 0,
+    kind: f.lateFeeKind,
+    percent: percentOf(f.lateFeePercent),
+    repeat: f.lateFeeRepeat,
+    cap: capOf(f.lateFeeCap),
+    graceDays: Number(f.gracePeriodDays) || 0,
+  });
+const feeSentence = computed(() => sentenceOf(form.value));
+
+const rateProblem = computed(() => {
+  if (!form.value.interestEnabled) return "";
+  const n = Number(form.value.interestRate);
+  if (form.value.interestRate === "" || !(n > 0)) return "Enter a rate a year to charge interest.";
+  return n > MAX_INTEREST_RATE ? `Interest can be at most ${MAX_INTEREST_RATE}% a year.` : "";
+});
 
 // The rows read what is on file; the sheet edits the form.
 const saved = computed(() => formOf(props.organization));
 const instructionsSummary = computed(() => saved.value.paymentInstructions.trim() || "None yet");
 const feePayerSummary = computed(() => (saved.value.feePayer === "community" ? "The association pays" : "The owner pays"));
-const lateFeeSummary = computed(() =>
-  saved.value.lateFeeEnabled
-    ? lateFeeSentence({
-        amount: Number(saved.value.lateFeeAmount) || 0,
-        kind: saved.value.lateFeeKind,
-        repeat: saved.value.lateFeeRepeat,
-        cap: capOf(saved.value.lateFeeCap),
-        graceDays: Number(saved.value.gracePeriodDays) || 0,
-      })
-    : "Off",
-);
+const lateFeeSummary = computed(() => {
+  const late = saved.value.lateFeeEnabled ? sentenceOf(saved.value) : "Late fees off.";
+  return saved.value.interestEnabled ? `${late} Interest ${Number(saved.value.interestRate) || 0}% a year.` : saved.value.lateFeeEnabled ? late : "Off";
+});
 
 // A sheet opens on what is on file, so a cancelled edit never rides along with the next save.
 function open(group: PaymentGroup) {
@@ -339,9 +421,12 @@ watch(
   { deep: true }
 );
 
+// The preset sheet saved through the same route: fold in what it answered.
+const applied = (rules: Partial<HoaOrganization>) => emit("updated", { ...props.organization, ...rules });
+
 // Save changes
 const saveChanges = async () => {
-  if (!hasChanges.value) return;
+  if (!hasChanges.value || (sheet.value === "late" && rateProblem.value)) return;
 
   isSaving.value = true;
 
@@ -356,6 +441,10 @@ const saveChanges = async () => {
           late_fee_enabled: form.value.lateFeeEnabled,
           late_fee_amount: Number(form.value.lateFeeAmount) || 0,
           late_fee_kind: form.value.lateFeeKind,
+          ...(form.value.lateFeeKind === "greater_of" ? { late_fee_percent: percentOf(form.value.lateFeePercent) } : {}),
+          interest_enabled: form.value.interestEnabled,
+          ...(form.value.interestEnabled ? { interest_rate: Number(form.value.interestRate) } : {}),
+          allocation_order: form.value.applyOrder,
           late_fee_repeat: form.value.lateFeeRepeat,
           late_fee_cap: capOf(form.value.lateFeeCap),
           payment_grace_period_days: Number(form.value.gracePeriodDays) || 0,

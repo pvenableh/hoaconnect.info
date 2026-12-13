@@ -93,6 +93,22 @@ export function interestChangeWords(before: { enabled: boolean; rate: number | n
 
 export { MAX_INTEREST_RATE };
 
+/** One line of the desk's "will post" list (GET /api/org/money/will-post). */
+export interface WillPostRow {
+  kind: "late_fee" | "interest";
+  parentId: string;
+  parentTitle: string;
+  memberId: string;
+  name: string;
+  unitId: string | null;
+  unit: string | null;
+  cents: number;
+  /** What a skip names: `once` or `YYYY-MM` for a late fee; `YYYY-MM` for interest. */
+  period: string;
+  /** "Late fee $25.00 on Monthly dues — December 2026", "Interest $6.58 on …, Dec 1–31". */
+  label: string;
+}
+
 export interface FeesAndInterest {
   lateFees: LateFeeDraft[];
   interest: InterestDraft[];

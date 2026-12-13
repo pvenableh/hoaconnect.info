@@ -111,6 +111,16 @@ describe("GET /api/org/money/will-post", () => {
     expect(fake.calls.filter((c) => !c.op.startsWith("read"))).toHaveLength(0);
   });
 
+  it("leaves out a home a paid-ahead list holds, as the worker does (PB.A)", async () => {
+    const list = (hold: boolean) => (state.db.money_approvals = [{ id: uuid(505), organization: ORG, lines: { paidAhead: true, hold, items: [] } }]);
+    state.db.opening_adjustments = [{ id: uuid(504), organization: ORG, kind: "owner", status: "proposed", amount: -400, member: ID.memberBob, unit: uuid(503), approval: uuid(505) }];
+    list(true);
+    expect((await get()).rows).toEqual([]);
+    // With the switch off the worker posts them, so they are listed.
+    list(false);
+    expect((await get()).rows).toHaveLength(2);
+  });
+
   it("is for the desk's readers: an owner gets 403", async () => {
     state.who = PERSONAS.owner;
     await expect(get()).rejects.toMatchObject({ statusCode: 403 });

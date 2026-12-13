@@ -6,6 +6,9 @@
   A household opens a sheet with Record Payment, Send Reminder Now and
   Statement; several take reminders or statements together.
 
+  Below the stages, what late fees and interest post tomorrow
+  (`PaymentWillPost`, §19.7).
+
   It reads GET /api/org/money/desk and computes no money
   (core/shared/money/desk.ts). Admin Payments and a manager's Who Owes tab
   both mount it.
@@ -214,11 +217,14 @@ function record(h: DeskHousehold) {
   recordFor.value = h.memberId;
   after(() => (recordOpen.value = true));
 }
+/** Bumped after a payment is recorded here, so the will-post list reads again. */
+const paidVersion = ref(0);
 function reminded() {
   if (selecting.value || selected.value.size) leaveSelection();
   void load();
 }
 function recorded() {
+  paidVersion.value++;
   void load();
   emit("changed");
 }
@@ -389,6 +395,8 @@ useShortcuts([
           </div>
         </template>
       </template>
+
+      <PaymentWillPost :org-id="orgId" :version="version + paidVersion" />
     </template>
 
     <AppSelectionBar

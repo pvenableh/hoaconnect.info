@@ -44,6 +44,7 @@ import {
 } from "#core/server/utils/allocations";
 import { operatingFundId } from "#core/server/utils/funds";
 import { createAs } from "#core/server/utils/create-as";
+import { interestForRecord } from "#core/server/utils/interest-to-date";
 import { orgMembersSpec } from "#core/server/utils/money-approvals";
 import { allocateExplicit, allocatePayment, type AllocLine, type AllocPick } from "#core/shared/funds/allocate";
 import { isRecordNotUnique } from "#core/shared/funds/dedupe";
@@ -257,7 +258,9 @@ export async function recordOffline(event: H3Event, input: RecordOfflineInput) {
   }
 
   // ── The split ─────────────────────────────────────────────────────────────
-  const rows = (read.charges ?? []) as any[];
+  // Interest to the day received is posted first, so the money is split over it (spec-payments-desk §19.3).
+  const owed = await interestForRecord(orgId, memberId, receivedOn, (read.charges ?? []) as any[], rawLines);
+  const rows = owed.charges;
   const byId = new Map(rows.map((c) => [String(c.id), c]));
   const order = asApplyOrder(read.org?.[0]?.allocation_order);
   const fundId = await operatingFundId(orgId, directus);
@@ -266,7 +269,7 @@ export async function recordOffline(event: H3Event, input: RecordOfflineInput) {
   let charges: any[];
   if (Array.isArray(rawLines)) {
     const picks: AllocPick[] = [];
-    for (const l of rawLines as any[]) {
+    for (const l of owed.picks as any[]) {
       const id = String(l?.chargeId ?? "");
       const c = byId.get(id);
       // Through the org and member filter: another community's charge, or

@@ -39,8 +39,16 @@ const desk = {
   access: { canRecord: true, canRemind: true, canStatements: true, canBill: true },
 };
 const sent: Array<{ memberIds: string[] }> = [];
+const willPost = { rows: [] as any[], canSkip: true };
+const skipped: any[] = [];
 const fetchMock = vi.fn(async (url: string, o?: any) => {
   if (url === "/api/org/money/desk") return desk;
+  if (url === "/api/org/money/will-post") return { rows: [...willPost.rows], canSkip: willPost.canSkip };
+  if (url === "/api/org/money/will-post/skip") {
+    skipped.push(o.body);
+    willPost.rows = willPost.rows.filter((r) => !(r.parentId === o.body.parentId && r.kind === o.body.kind));
+    return { skipped: true };
+  }
   if (url !== "/api/org/money/statements/send") throw new Error(`unexpected ${url}`);
   sent.push({ memberIds: [...o.body.memberIds] });
   // One household a request, to show the loop.
@@ -55,6 +63,7 @@ vi.stubGlobal("$fetch", fetchMock);
 vi.stubGlobal("useOrgNavigation", () => ({ buildOrgPath: (p: string) => `/demo${p}` }));
 
 const { default: CollectionsDesk } = await import("../../app/components/Payment/CollectionsDesk.vue");
+const { default: WillPost } = await import("../../app/components/Payment/WillPost.vue");
 const { default: StatementSheet } = await import("../../app/components/Payment/DeskStatementSheet.vue");
 
 const pass = (tag = "div") => defineComponent({ inheritAttrs: false, setup: (_, { slots, attrs }) => () => h(tag, attrs, slots.default?.()) });
@@ -87,9 +96,11 @@ const Status = defineComponent({ props: ["tone", "label"], setup: (p) => () => h
 
 const components = {
   AppButton, AppBottomSheet, Checkbox, AppDataTable, AppStatusDot: Status, AppTabLine: pass(), AppEmptyState: pass(), Icon: pass("i"),
-  AppGroupedList: pass("ul"), AppGroupedRow: pass("li"), AppDropdownMenuContent: pass(), DropdownMenu: pass(), DropdownMenuTrigger: pass(), DropdownMenuItem: AppButton,
+  AppGroupedList: pass("ul"), AppDropdownMenuContent: pass(), DropdownMenu: pass(), DropdownMenuTrigger: pass(), DropdownMenuItem: AppButton,
   AppSelectionBar: pass(), Dialog: pass(), DialogContent: pass(), DialogHeader: pass(), DialogTitle: pass(), DialogDescription: pass(), Label: pass("label"),
   DateInput: pass("input"), PaymentDeskStatementSheet: StatementSheet, PaymentRemindSheet: pass(), ReceivablesRecordPaymentSheet: pass(), PaymentWhoPaid: pass(),
+  PaymentWillPost: WillPost,
+  AppGroupedRow: defineComponent({ props: ["title"], setup: (p, { slots }) => () => h("li", [p.title, slots.trailing?.()]) }),
 };
 
 async function mountDesk(props: Record<string, unknown> = {}) {
@@ -102,6 +113,9 @@ beforeEach(() => {
   confirmMock.mockReset().mockResolvedValue(true);
   fetchMock.mockClear();
   sent.length = 0;
+  willPost.rows = [];
+  willPost.canSkip = true;
+  skipped.length = 0;
 });
 
 describe("the collections desk, at a desk", () => {
@@ -136,5 +150,44 @@ describe("the collections desk, at a desk", () => {
     const page = readFileSync(resolve(__dirname, "../..", "app/components/pages/ReceivablesPage.vue"), "utf8");
     expect(page).toContain(`{ value: "who-owes", label: "Who Owes" }`);
     expect(page).toMatch(/<PaymentCollectionsDesk[^>]*:charge-links="false"/);
+  });
+});
+
+describe("fees and interest that will post (§19.7, §19.8)", () => {
+  const row = (kind: "late_fee" | "interest", cents: number, label: string) => ({
+    kind, parentId: "c1", parentTitle: "December dues", memberId: "m1", name: "Jane Smith", unitId: "u", unit: "4B", cents, period: kind === "late_fee" ? "once" : "2026-12", label,
+  });
+  const two = () => [row("late_fee", 2500, "Late fee $25.00 on December dues"), row("interest", 658, "Interest $6.58 on December dues, Dec 1–31")];
+
+  it("is hidden when nothing will post", async () => {
+    expect((await mountDesk()).find("[data-testid=will-post]").exists()).toBe(false);
+  });
+
+  it("groups a household's lines, and Skip asks first then posts that line", async () => {
+    willPost.rows = two();
+    const w = await mountDesk();
+    const groups = w.findAll("[data-testid=will-post-group]");
+    expect(groups).toHaveLength(1);
+    expect(groups[0]!.text()).toContain("Jane Smith · Unit 4B");
+    expect(groups[0]!.text()).toContain("Interest $6.58 on December dues, Dec 1–31");
+
+    confirmMock.mockResolvedValueOnce(false);
+    await w.findAll("[data-testid=will-post-skip]")[0]!.trigger("click");
+    await flushPromises();
+    expect(confirmMock.mock.calls[0]![0].title).toBe("Skip this $25.00 late fee for Jane Smith?");
+    expect(skipped).toEqual([]);
+
+    await w.findAll("[data-testid=will-post-skip]")[0]!.trigger("click");
+    await flushPromises();
+    expect(skipped).toEqual([{ orgId: "org1", parentId: "c1", kind: "late_fee", period: "once", cents: 2500 }]);
+    expect(w.findAll("[data-testid=will-post-skip]")).toHaveLength(1);
+  });
+
+  it("has no Skip for a reader without money:bill", async () => {
+    willPost.rows = two();
+    willPost.canSkip = false;
+    const w = await mountDesk();
+    expect(w.find("[data-testid=will-post]").exists()).toBe(true);
+    expect(w.find("[data-testid=will-post-skip]").exists()).toBe(false);
   });
 });

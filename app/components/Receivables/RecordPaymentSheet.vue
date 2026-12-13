@@ -3,8 +3,10 @@
   check, a transfer, cash (docs/spec-receivables.md §6, Decided 7, 8).
 
   Pick a household or a unit; its open charges come from GET receivables/open
-  and the sheet proposes the apply-order split (allocatePayment, run here) that
-  the recorder may change line by line; the server checks every line again
+  and the sheet proposes the apply-order split (allocatePayment, run here). The
+  interest the payment will post first (GET receivables/interest, to the day
+  received) is listed with them, so the split shown is what is booked (§19.3).
+  The recorder may change it line by line; the server checks every line again
   (allocateExplicit). What the lines leave of the amount is the household's
   credit, shown as it changes. The deposit control reads the open deposits and
   hides itself, with a calm note, when the community's schema has none yet
@@ -19,7 +21,7 @@
 -->
 <script setup lang="ts">
 import { toast } from "vue-sonner";
-import { allocatePayment, type AllocCharge } from "#core/shared/funds/allocate";
+import { allocatePayment, applyOrderCompare, asApplyOrder, type AllocCharge } from "#core/shared/funds/allocate";
 import { validateOfflinePayment } from "#core/shared/receivables/record";
 import {
   OFFLINE_METHODS, METHOD_LABELS, centsMoney, depositsUnavailable, dollarsToCents, errorOf, fdate, todayKey, type DepositRow, type OfflineMethod,
@@ -76,13 +78,43 @@ let pendingCharge: string | null = null;
 // A household with more than one home says which this payment is For; "" is all of them.
 const forUnit = ref("");
 const homes = computed(() => (openData.value?.homes ?? []).filter((h) => h.memberId === memberId.value));
-const charges = computed<OpenCharge[]>(() =>
-  (openData.value?.charges ?? []).filter((c) => c.memberId === memberId.value && (!forUnit.value || !c.unitId || c.unitId === forUnit.value)),
-);
+
+// ── Interest to the day received, posted when the payment is recorded ────────
+const interest = ref<OpenCharge[]>([]);
+const interestState = ref<"ok" | "loading" | "failed">("ok");
+let interestToken = 0;
+async function loadInterest() {
+  const token = ++interestToken;
+  interest.value = [];
+  const id = memberId.value;
+  if (!open.value || !id || !receivedOn.value) {
+    interestState.value = "ok";
+    return;
+  }
+  interestState.value = "loading";
+  try {
+    const res = await $fetch<{ charges: OpenCharge[] }>("/api/org/receivables/interest", { query: { orgId: props.orgId, memberId: id, on: receivedOn.value } });
+    if (token !== interestToken) return;
+    interest.value = res.charges;
+    interestState.value = "ok";
+  } catch {
+    if (token === interestToken) interestState.value = "failed";
+  }
+}
+watch([memberId, receivedOn], loadInterest);
+
+const order = computed(() => asApplyOrder(openData.value?.applyOrder));
+/** The household's open charges and the interest they are about to earn, in the order payments apply. */
+const charges = computed<OpenCharge[]>(() => {
+  const compare = applyOrderCompare(order.value);
+  return [...(openData.value?.charges ?? []), ...interest.value]
+    .filter((c) => c.memberId === memberId.value && (!forUnit.value || !c.unitId || c.unitId === forUnit.value))
+    .sort(compare);
+});
 const members = computed(() => openData.value?.members ?? []);
 const creditHeld = computed(() => openData.value?.credit.find((c) => c.memberId === memberId.value)?.cents ?? 0);
 const allocCharges = computed<AllocCharge[]>(() =>
-  charges.value.map((c) => ({ id: c.id, fundId: c.fundId, remainingCents: c.remainingCents, dueDate: c.dueDate, requestType: c.requestType })),
+  charges.value.map((c) => ({ id: c.id, fundId: c.fundId, remainingCents: c.remainingCents, dueDate: c.dueDate, requestType: c.requestType, part: c.part, createdAt: c.createdAt })),
 );
 const multipleFunds = computed(() => new Set(charges.value.map((c) => c.fundId)).size > 1);
 
@@ -135,6 +167,7 @@ function proposeLines() {
   for (const l of split.lines) if (l.kind === "payment" && l.chargeId) lineText[l.chargeId] = (l.amountCents / 100).toFixed(2);
 }
 watch(amountCents, proposeLines);
+watch(interest, proposeLines);
 
 const lineCentsOf = (id: string) => (lineText[id] ? dollarsToCents(lineText[id]) ?? 0 : 0);
 const lineBad = (c: OpenCharge) => !!lineText[c.id] && (dollarsToCents(lineText[c.id]) == null || lineCentsOf(c.id) > c.remainingCents);
@@ -231,7 +264,9 @@ const problem = computed(() => {
   if (overpicked.value) return "The lines add up to more than the payment.";
   return "";
 });
-const canSave = computed(() => !!memberId.value && check.value.ok && !anyBadLine.value && !overpicked.value && !saving.value && !loadingOpen.value);
+const canSave = computed(
+  () => !!memberId.value && check.value.ok && !anyBadLine.value && !overpicked.value && !saving.value && !loadingOpen.value && interestState.value === "ok",
+);
 
 async function save() {
   if (!canSave.value) return;
@@ -266,6 +301,8 @@ async function save() {
     emit("recorded");
   } catch (e) {
     error.value = errorOf(e);
+    // What is owed may have moved (interest posted meanwhile): read it again.
+    if ((e as { statusCode?: number })?.statusCode === 409) void loadInterest();
     // A refusal will not change on a retry: the next attempt is a new payment.
     if (((e as { statusCode?: number })?.statusCode ?? 500) < 500) clientKey.value = crypto.randomUUID();
   } finally {
@@ -337,6 +374,14 @@ async function save() {
           <h3 id="rp-lines-title" class="type-card t-text">Where it goes</h3>
           <AppButton v-if="linesTouched" type="button" variant="ghost" size="sm" @click="resetSplit">Use the usual order</AppButton>
         </div>
+        <p v-if="interestState === 'loading'" class="text-sm t-text-muted" aria-live="polite">Working out the interest…</p>
+        <p v-else-if="interestState === 'failed'" role="alert" class="flex items-center justify-between gap-2 text-sm text-destructive" data-testid="rp-interest-failed">
+          <span>The interest could not be worked out.</span>
+          <AppButton type="button" variant="outline" size="sm" @click="loadInterest">Try Again</AppButton>
+        </p>
+        <p v-if="order === 'interest_first' && charges.length" class="text-xs t-text-muted" data-testid="rp-order">
+          Applied to interest, then late fees, then collection costs, then assessments.
+        </p>
         <p v-if="!charges.length" class="text-sm t-text-muted" data-testid="rp-no-charges">
           Nothing is owed by this household. The whole payment is held as credit toward future charges.
         </p>

@@ -13,27 +13,12 @@
  */
 import { capabilitiesFor } from "#core/shared/permissions";
 import { asApplyOrder } from "#core/shared/funds/allocate";
-import { heldCreditInMemory, planFeesAndInterest } from "#core/shared/billing/collection-rules";
+import { heldCreditInMemory, planFeesAndInterest, type WillPostRow } from "#core/shared/billing/collection-rules";
 import { addDays, rangeLabel } from "#core/shared/billing/interest";
 import { dayInZone } from "#core/shared/billing/dues-plan";
 import { BILLING_TIMEZONE } from "#core/server/utils/dues-setup";
 import { requireReceivablesReadFrom } from "#core/server/utils/billing-access";
 import { readCollectionInputs } from "#core/server/utils/interest-to-date";
-
-export interface WillPostRow {
-  kind: "late_fee" | "interest";
-  parentId: string;
-  parentTitle: string;
-  memberId: string;
-  name: string;
-  unitId: string | null;
-  unit: string | null;
-  cents: number;
-  /** What a skip names: `once` or `YYYY-MM` for a late fee; `YYYY-MM` for interest. */
-  period: string;
-  /** "Late fee $25.00 on Monthly dues — December 2026", "Interest $6.58 on …, Dec 1–31". */
-  label: string;
-}
 
 const usd = (c: number) => `$${(c / 100).toFixed(2)}`;
 

@@ -427,3 +427,56 @@ describe("the home a payment is for (spec-payments-desk §17.2)", () => {
     expect(txs()).toHaveLength(0);
   });
 });
+
+describe("interest up to the day received (spec-payments-desk §19.3)", () => {
+  const withInterest = () => {
+    Object.assign(state.db.hoa_organizations!.find((o) => o.id === ORG)!, {
+      allocation_order: "interest_first",
+      payment_grace_period_days: 0,
+      interest_enabled: true,
+      interest_rate: 18,
+      interest_rate_history: [{ from: "2026-01-01", rate: 18 }],
+    });
+    state.db.quickbooks_links = [];
+    state.db.opening_adjustments = [];
+    // One $300 charge due Nov 1, so the days are plain.
+    state.db.payment_requests = [
+      { id: C.march, organization: ORG, member: ID.memberBob, unit: null, title: "November dues", request_type: "monthly_dues", status: "overdue", amount: 300, amount_paid: 0, amount_remaining: 300, due_date: "2026-11-01", source: "schedule", metadata: null, fund: null },
+    ];
+  };
+  const interest = () => state.db.payment_requests!.filter((c) => c.request_type === "interest");
+
+  it("with no lines, posts the interest first and pays it before the dues", async () => {
+    withInterest();
+    await record({ amount: 100, receivedOn: "2026-11-14" });
+    // 13 days of 18% on $300.
+    expect(interest().map((c) => [c.period_start, c.period_end, c.amount])).toEqual([["2026-11-02", "2026-11-14", 1.92]]);
+    expect(allocs().map((a) => [a.payment_request, a.amount])).toEqual([
+      [interest()[0]!.id, 1.92],
+      [C.march, 98.08],
+    ]);
+  });
+
+  it("books the sheet's line for interest not posted yet, once", async () => {
+    withInterest();
+    const key = `interest:${C.march}:to:2026-11-14`;
+    const clientKey = crypto.randomUUID();
+    const lines = [{ chargeId: key, amount: 1.92 }, { chargeId: C.march, amount: 98.08 }];
+    await record({ amount: 100, receivedOn: "2026-11-14", clientKey, lines });
+    expect(allocs().map((a) => [a.payment_request, a.amount])).toEqual([
+      [interest()[0]!.id, 1.92],
+      [C.march, 98.08],
+    ]);
+    // A replay books and posts nothing more.
+    await expect(record({ amount: 100, receivedOn: "2026-11-14", clientKey, lines })).resolves.toMatchObject({ replayed: true });
+    expect(interest()).toHaveLength(1);
+    expect(txs()).toHaveLength(1);
+  });
+
+  it("refuses a line for interest that is not owed on that day, and writes no payment", async () => {
+    withInterest();
+    const out = await fail({ amount: 100, receivedOn: "2026-11-14", lines: [{ chargeId: `interest:${C.march}:to:2026-11-30`, amount: 1 }] });
+    expect(out.statusCode).toBe(409);
+    expect(txs()).toHaveLength(0);
+  });
+});

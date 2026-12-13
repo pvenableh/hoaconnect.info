@@ -18,6 +18,7 @@ import { chargesOnTheirWay, PENDING_TX_FIELDS } from "#core/shared/billing/pendi
 import { heldHomes, isHeldCharge } from "#core/shared/money/paid-ahead";
 import { lateFeeFundFor } from "#core/shared/billing/schedule-fund";
 import { asApplyOrder, ORDER_RULES } from "#core/shared/funds/allocate";
+import { ALLOC_CHARGE_FIELDS } from "#core/server/utils/allocations";
 import { fundsDedupeKeysOn, isRecordNotUnique } from "#core/shared/funds/dedupe";
 import type { ChargeLike } from "#core/shared/billing/engine";
 import { dayInZone } from "#core/shared/billing/dues-plan";
@@ -114,6 +115,63 @@ export async function readCollectionInputs(orgId: string, opts: { memberId?: str
         }
       : {}),
   };
+}
+
+/** Interest a payment received on `on` will post first: the drafts, nothing written (the record sheet lists them). */
+export async function previewInterest(orgId: string, memberId: string, on: string): Promise<{ drafts: InterestDraft[]; inputs: CollectionInputs | null }> {
+  const inputs = await readCollectionInputs(orgId, { memberId });
+  if (inputs.lead || inputs.org.interest_enabled !== true) return { drafts: [], inputs: null };
+  return { drafts: interestToPost(inputs.charges, inputs.allocations, interestPolicyOf(inputs.org), interestDay(on), { onTheirWay: inputs.onTheirWay, mode: "to_date" }), inputs };
+}
+
+/** The day interest runs to for a payment received on `on`: never past today (a recorder ahead of UTC may enter tomorrow). */
+export const interestDay = (on: string, today: string = dayInZone(BILLING_TIMEZONE())) => (on < today ? on : today);
+
+/** A posted line's preview key (interest.ts's): the month when it ends one, else "to:<day>". */
+export function interestKeyOf(c: { source_id?: unknown; period_end?: string | null }): string | null {
+  const parent = idOf(c.source_id);
+  const end = c.period_end ? String(c.period_end).slice(0, 10) : null;
+  if (!parent || !end) return null;
+  const next = new Date(`${end}T00:00:00Z`);
+  next.setUTCDate(next.getUTCDate() + 1);
+  return next.getUTCDate() === 1 ? `interest:${parent}:${end.slice(0, 7)}` : `interest:${parent}:to:${end}`;
+}
+
+/**
+ * The offline record's step (§19.3): post the household's interest to the day
+ * received, so it is owed before the money is split. Returns the lines just
+ * posted or named by the split, as charge rows to add to those already read,
+ * and the split with each preview key (the record sheet's, for a line that was
+ * not posted yet) as that line's id.
+ */
+export async function interestForRecord<R extends { id?: unknown }>(
+  orgId: string,
+  memberId: string,
+  receivedOn: string,
+  read: readonly R[],
+  picks: unknown,
+): Promise<{ charges: R[]; picks: unknown }> {
+  const list = Array.isArray(picks) ? (picks as Array<{ chargeId?: unknown }>) : null;
+  const keyed = !!list?.some((l) => String(l?.chargeId ?? "").startsWith("interest:"));
+  const { posted } = await interestToDate(orgId, memberId, [], interestDay(receivedOn));
+  if (!posted.length && !keyed) return { charges: [...read], picks };
+  const rows = ((await getTypedDirectus().request(
+    readItems("payment_requests" as never, {
+      filter: { organization: { _eq: orgId }, member: { _eq: memberId }, request_type: { _eq: "interest" }, status: { _in: ["active", "partially_paid", "overdue"] } } as never,
+      fields: [...ALLOC_CHARGE_FIELDS, "title", "member", "unit", "source_id", "period_end"] as never,
+      limit: -1,
+    } as never),
+  )) ?? []) as unknown as Array<R & { id: unknown; source_id?: unknown; period_end?: string | null }>;
+  const have = new Set(read.map((c) => String(c.id)));
+  const byKey = new Map(rows.map((c) => [interestKeyOf(c), String(c.id)]));
+  const mapped = list?.map((l) => {
+    const key = String(l?.chargeId ?? "");
+    if (!key.startsWith("interest:")) return l;
+    const id = byKey.get(key);
+    if (!id) throw createError({ statusCode: 409, statusMessage: "The interest this household owes changed. Check where the money goes, then record it again." });
+    return { ...l, chargeId: id };
+  });
+  return { charges: [...read, ...rows.filter((c) => !have.has(String(c.id)))], picks: mapped ?? picks };
 }
 
 /** Write interest drafts; a key already posted is not written again. Each draft with the id written (or found). */

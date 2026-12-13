@@ -29,7 +29,8 @@ export default defineEventHandler(async (event) => {
     ...receivablesSpecs(orgId),
     charges: {
       collection: "payment_requests",
-      fields: CHARGE_FIELDS,
+      // `metadata`: a brought-forward fees part ranks with late fees in the apply order.
+      fields: [...CHARGE_FIELDS, "metadata"],
       filter: { ...org, status: { _in: [...OPEN_CHARGE_STATUSES] }, ...(memberId ? { member: { _eq: memberId } } : { unit: { _eq: unitId } }) },
       sort: ["due_date", "date_created"],
       limit: 1000,
@@ -94,6 +95,8 @@ export default defineEventHandler(async (event) => {
         amountPaid: dollars(c.amount_paid),
         remainingCents: alloc.remainingCents,
         dueDate: c.due_date ?? null,
+        createdAt: c.date_created ?? null,
+        part: alloc.part ?? null,
         memberId: mid,
         memberName: mid ? people.get(mid)! : null,
         unitId: idOf(c.unit),

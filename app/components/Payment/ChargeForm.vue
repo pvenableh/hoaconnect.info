@@ -11,7 +11,8 @@
 
   A charge goes through POST /api/org/money/charges, which checks the fund on
   the server (docs/spec-funds.md Q7). A late fee always lands in Operating, so
-  it shows no fund. The charge is billed on a home (spec-payments-desk §17.2):
+  it shows no fund. Collection costs (spec-payments-desk §19.5) are one
+  household's only, titled "Collection costs" until retitled. The charge is billed on a home (spec-payments-desk §17.2):
   the member's responsible one is preselected, and a member who has owned one
   must name it.
 
@@ -144,8 +145,18 @@ watch([form, homeChoice, picked, ownerSplit, who], () => {
   previewError.value = "";
 }, { deep: true });
 watch(who, (w) => {
-  if (w === "several" && form.value.request_type === "late_fee") form.value.request_type = "assessment";
+  if (w === "several" && ["late_fee", "collection_cost"].includes(String(form.value.request_type))) form.value.request_type = "assessment";
 });
+
+// Collection costs title themselves; a title the admin typed stays (§19.5).
+const COSTS_TITLE = "Collection costs";
+watch(
+  () => form.value.request_type,
+  (type) => {
+    if (type === "collection_cost" && !form.value.title.trim()) form.value.title = COSTS_TITLE;
+    else if (type !== "collection_cost" && form.value.title === COSTS_TITLE) form.value.title = "";
+  },
+);
 
 async function review() {
   if (!canPreview.value || previewing.value) return;
@@ -352,6 +363,7 @@ const memberName = (m: HoaMember) =>
           <option value="monthly_dues">Monthly Dues</option>
           <option value="assessment">Assessment</option>
           <option v-if="!several" value="late_fee">Late Fee</option>
+          <option v-if="!several" value="collection_cost">Collection costs</option>
           <option value="other">Other</option>
         </select>
       </div>
@@ -381,7 +393,7 @@ const memberName = (m: HoaMember) =>
 
       <div class="space-y-1.5 md:col-span-2">
         <Label>Description (optional)</Label>
-        <AppInput v-model="form.description" placeholder="Add a note for the member…" />
+        <AppInput v-model="form.description" :placeholder="form.request_type === 'collection_cost' ? 'Attorney\'s letter, Dec 3' : 'Add a note for the member…'" />
       </div>
 
       <div v-if="several" class="space-y-1.5 md:col-span-2">
