@@ -16,6 +16,7 @@
  * Logs name the link by its row id. Never the token or the code (§1 rule 10).
  */
 import type { H3Event } from "h3";
+import * as sdk from "@directus/sdk";
 import { createItems, updateItem } from "@directus/sdk";
 import {
   isTokenError,
@@ -470,8 +471,14 @@ export async function issuePayLinks(orgId: string, memberIds: string[], source: 
   if (!orgSendsPayLinks((read.org ?? [])[0], lead)) return none;
 
   const eligible = new Set(((read.members ?? []) as any[]).filter((m) => m.status == null || m.status === "active").map((m) => String(m.id)));
-  const { links, rows } = planPayLinks({ orgId, memberIds: ids, eligible, live: (read.links ?? []) as any[], key: keys[0]!, origin: appOrigin(), source, now });
+  const { links, rows, bumps } = planPayLinks({ orgId, memberIds: ids, eligible, live: (read.links ?? []) as any[], key: keys[0]!, origin: appOrigin(), source, now });
   if (rows.length) await getTypedDirectus().request(createItems("pay_links" as never, rows as never));
+  // A counter: a failed bump must not stop the send.
+  if (bumps.length) {
+    await getTypedDirectus()
+      .request((sdk as any).updateItemsBatch("pay_links", bumps))
+      .catch((e: any) => console.warn("[pay-link] sent_count not counted", { orgId, message: e?.message ?? String(e) }));
+  }
   return links;
 }
 

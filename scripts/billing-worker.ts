@@ -54,6 +54,7 @@
  *      NUXT_VAPID_SUBJECT, DEMO_ALLOW_EMAIL.
  */
 
+import * as sdk from "@directus/sdk";
 import { createDirectus, rest, staticToken, readItems, createItem, createItems, createNotification, updateItem, updateUser, readUsers, deleteItem } from "@directus/sdk";
 import Stripe from "stripe";
 import webpush from "web-push";
@@ -1288,6 +1289,7 @@ async function runOrg(org: OrgRow): Promise<RunCounts> {
     {
       readLinks: ({ collection, ...query }) => items(collection, query),
       createLinks: (rows) => directus.request(createItems("pay_links" as any, rows as any)),
+      bumpLinks: (rows) => directus.request((sdk as any).updateItemsBatch("pay_links", rows)),
       warn: (l) => console.warn(l),
     },
   );

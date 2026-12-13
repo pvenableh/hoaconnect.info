@@ -16,12 +16,13 @@ const LIVE_ORG = { is_demo: false, modules: {}, stripe_connect_account_id: "acct
 function setup(over: Partial<WorkerPayLinksInput> = {}, live: any[] = []) {
   const readLinks = vi.fn(async () => live);
   const createLinks = vi.fn(async () => null);
+  const bumpLinks = vi.fn(async () => null);
   const warn = vi.fn();
   const links = workerPayLinks(
     { orgId: ORG, org: LIVE_ORG, quickbooksLeads: false, eligible: new Set([A, B]), keys: KEYS, origin: "https://app.test/", dryRun: false, now: NOW, ...over },
-    { readLinks, createLinks, warn },
+    { readLinks, createLinks, bumpLinks, warn },
   );
-  return { links, readLinks, createLinks, warn };
+  return { links, readLinks, createLinks, bumpLinks, warn };
 }
 
 const esc = (s: string) => s;
@@ -47,12 +48,20 @@ describe("workerPayLinks", () => {
     expect(createLinks).toHaveBeenCalledTimes(1);
   });
 
-  it("reuses a live link without writing", async () => {
-    const live = [{ id: "55555555-5555-4555-8555-555555555555", member: A, expires_at: "2027-02-05T00:00:00.000Z" }];
-    const { links, createLinks } = setup({}, live);
+  it("reuses a live link without a new row, and counts the send (§2.7)", async () => {
+    const live = [{ id: "55555555-5555-4555-8555-555555555555", member: A, expires_at: "2027-02-05T00:00:00.000Z", sent_count: 2 }];
+    const { links, createLinks, bumpLinks } = setup({}, live);
     const out = await links.for([A]);
     expect(out.get(A)).toMatchObject({ linkId: live[0]!.id, isNew: false });
     expect(createLinks).not.toHaveBeenCalled();
+    expect(bumpLinks).toHaveBeenCalledWith([{ id: live[0]!.id, sent_count: 3 }]);
+  });
+
+  it("a dry run counts no send", async () => {
+    const live = [{ id: "55555555-5555-4555-8555-555555555555", member: A, expires_at: "2027-02-05T00:00:00.000Z", sent_count: 2 }];
+    const { links, bumpLinks } = setup({ dryRun: true }, live);
+    await links.for([A]);
+    expect(bumpLinks).not.toHaveBeenCalled();
   });
 
   it("a dry run reads, writes nothing and never says the URL", async () => {

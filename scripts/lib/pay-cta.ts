@@ -23,6 +23,8 @@ export interface WorkerPayLinksDeps {
   readLinks(spec: ReturnType<typeof livePayLinksSpec>): Promise<any[]>;
   /** One batched create. */
   createLinks(rows: Array<Record<string, unknown>>): Promise<unknown>;
+  /** One batched update: reused links' new `sent_count` (§2.7). */
+  bumpLinks?(rows: Array<{ id: string; sent_count: number }>): Promise<unknown>;
   warn(line: string): void;
 }
 
@@ -57,8 +59,9 @@ export function workerPayLinks(input: WorkerPayLinksInput, deps: WorkerPayLinksD
         try {
           const now = input.now ?? new Date();
           const live = await deps.readLinks(livePayLinksSpec(input.orgId, unknown, now));
-          const { links, rows } = planPayLinks({ orgId: input.orgId, memberIds: unknown, eligible: input.eligible, live, key: input.keys[0]!, origin, source: "email", now });
+          const { links, rows, bumps } = planPayLinks({ orgId: input.orgId, memberIds: unknown, eligible: input.eligible, live, key: input.keys[0]!, origin, source: "email", now });
           if (rows.length && !input.dryRun) await deps.createLinks(rows);
+          if (bumps.length && !input.dryRun && deps.bumpLinks) await deps.bumpLinks(bumps).catch((e) => deps.warn(`   pay link sent_count not counted: ${(e as Error).message}`));
           const made = new Set(rows.map((r) => r.id as string));
           for (const id of unknown) {
             const l = links.get(id);
