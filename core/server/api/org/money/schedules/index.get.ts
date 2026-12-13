@@ -4,7 +4,9 @@
  *
  * One Directus request (readItemsBatch): the schedules and the memberships
  * that answer money:read (moneyAccessFrom). Nothing is returned until it passes.
- * Each schedule carries `next_due`, when it next bills (nextDueDate).
+ * Each schedule carries `next_due`, when it next bills (nextDueDate). A line
+ * billing a fund the community no longer offers has none, and a `paused_note`
+ * saying why (plan-payments-easy Decided 13).
  *
  * `quickbooks_leads` (read inside the same batch, readBatchWithLead): while
  * QuickBooks leads the community (docs/spec-quickbooks.md Decided 6), the page
@@ -12,6 +14,9 @@
  * routes (POST here, PATCH [id]).
  */
 import { nextDueDate } from "#core/shared/billing/engine";
+import { pausedNote } from "#core/shared/billing/dues-plan";
+import { linePaused } from "#core/shared/billing/schedule-fund";
+import { featureOn } from "#core/shared/finance/levels";
 import { readBatchWithLead } from "#core/server/utils/quickbooks";
 
 const FIELDS = [
@@ -39,6 +44,8 @@ export default defineEventHandler(async (event) => {
       },
       members: orgMembersSpec(orgId),
       units: { collection: "hoa_units", fields: ["id", "unit_number"], filter: { organization: { _eq: orgId } }, limit: -1 },
+      funds: { collection: "finance_funds", fields: ["id", "name", "kind", "status", "date_created"], filter: { organization: { _eq: orgId } }, limit: -1 },
+      org: { collection: "hoa_organizations", fields: ["id", "modules"], filter: { id: { _eq: orgId } }, limit: 1 },
     },
     orgId
   );
@@ -47,10 +54,20 @@ export default defineEventHandler(async (event) => {
   // `next_due` from the engine: the worker records progress in
   // last_generated_period and never moves next_payment_date off the start date.
   const units = new Map(((read.units ?? []) as any[]).map((u) => [String(u.id), String(u.unit_number ?? "")]));
+  const modules = ((read.org ?? []) as any[])[0]?.modules;
+  const fundsOn = featureOn(modules, "funds");
+  const funds = (read.funds ?? []) as any[];
   const schedules = numericMoney(read.schedules, ["amount"]).map((s: any) => {
     // One home reads by its number ("Unit 4B"), not as a count.
     const only = Array.isArray(s.audience?.units) && s.audience.units.length === 1 ? units.get(String(s.audience.units[0])) : null;
-    return { ...s, next_due: nextDueDate(s), ...(only ? { home_label: `Unit ${only}` } : {}) };
+    const paused = s.status === "active" && linePaused(funds, s.fund, fundsOn);
+    const fundName = funds.find((f) => String(f.id) === String(s.fund?.id ?? s.fund))?.name ?? "This fund's";
+    return {
+      ...s,
+      next_due: paused ? null : nextDueDate(s),
+      ...(paused ? { paused_note: pausedNote(fundName, modules) } : {}),
+      ...(only ? { home_label: `Unit ${only}` } : {}),
+    };
   });
   return { schedules, quickbooks_leads: lead };
 });

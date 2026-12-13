@@ -93,7 +93,7 @@ export function checkGroup(
   read: { members: any[]; funds: any[]; units: any[]; links: any[] },
   group: GroupInput,
   /** The `funds` module (fundsOnFor): off, everything lands in Operating, as a one-off charge does (4.6). */
-  opts: { fundsOn?: boolean } = {},
+  opts: { fundsOn?: boolean; keep?: ReadonlySet<string> } = {},
 ): CheckedGroup {
   const lines = fundLinesRefusal(group.split_method, group.funds);
   if (lines) throw refuse(400, lines);
@@ -102,7 +102,8 @@ export function checkGroup(
   for (const line of group.funds) {
     const target = scheduleFundFor(orgId, read.funds, line.fundId);
     if ("reason" in target) throw refuse(400, target.reason);
-    if (opts.fundsOn === false && target.fund && target.fund !== operating) {
+    // A change to existing dues keeps the lines it already has (they are paused, Decided 13).
+    if (opts.fundsOn === false && target.fund && target.fund !== operating && !opts.keep?.has(target.fund)) {
       throw refuse(400, "Funds are not turned on in this community, so dues land in Operating.");
     }
   }

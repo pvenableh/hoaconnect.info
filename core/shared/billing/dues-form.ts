@@ -137,6 +137,8 @@ export interface DuesPreview {
       totalCents: number;
     }>;
     skipped: Array<{ reason: "no_rate" | "no_weight" | "no_owner"; unitIds: string[] }>;
+    /** Funds whose lines funds-off has paused: not in these bills. */
+    paused?: string[];
   };
   credit: { applied: Record<string, number>; waiting: Record<string, number> };
   units: Record<string, string>;

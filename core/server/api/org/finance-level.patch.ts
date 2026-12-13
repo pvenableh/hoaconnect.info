@@ -10,9 +10,12 @@
  * `finance_level_changed` ledger entry; choosing the level already set writes
  * nothing.
  */
-import { updateItem } from "@directus/sdk";
+import { readItems, updateItem } from "@directus/sdk";
 import { z } from "zod";
-import { FINANCE_LEVEL_KEY, financeLevelOf, isFinanceLevel, levelChange } from "#core/shared/finance/levels";
+import { FINANCE_LEVEL_KEY, featureOn, financeLevelOf, isFinanceLevel, levelChange } from "#core/shared/finance/levels";
+import { dayInZone, pausedWatermark } from "#core/shared/billing/dues-plan";
+import { linePaused } from "#core/shared/billing/schedule-fund";
+import { BILLING_TIMEZONE } from "#core/server/utils/dues-setup";
 import { fundBalances, operatingFundOf, type FundRow } from "#core/shared/funds/balances";
 import { buildFinanceLevelChangedEntry } from "#core/shared/ledger/entries";
 
@@ -24,6 +27,24 @@ const body = z
     level: z.string().refine(isFinanceLevel, "Pick Records, Collect or Track."),
   })
   .strict();
+
+/** `last_generated_period` moved past the periods that fell due while a line was paused. */
+async function passPausedPeriods(orgId: string, funds: FundRow[]): Promise<void> {
+  const directus = getTypedDirectus();
+  const rows = ((await directus.request(
+    readItems("payment_schedules" as never, {
+      filter: { organization: { _eq: orgId } },
+      fields: ["id", "status", "fund", "cadence", "frequency", "start_date", "end_date", "generate_days_ahead", "last_generated_period"],
+      limit: -1,
+    } as never)
+  )) ?? []) as any[];
+  const today = dayInZone(BILLING_TIMEZONE());
+  for (const s of rows) {
+    if (s.status !== "active" || !linePaused(funds, s.fund, false)) continue;
+    const upTo = pausedWatermark(s, today);
+    if (upTo) await directus.request(updateItem("payment_schedules" as never, s.id as never, { last_generated_period: upTo } as never));
+  }
+}
 
 export default defineEventHandler(async (event) => {
   const session = await requireUserSession(event);
@@ -65,7 +86,12 @@ export default defineEventHandler(async (event) => {
   if (!change.allowed) throw createError({ statusCode: 409, message: change.reason ?? "That level can't be chosen yet." });
   if (from === to && modules[FINANCE_LEVEL_KEY] === to) return { level: to, changed: false, hides: [], warnings: [], recorded: false };
 
-  await getTypedDirectus().request(updateItem("hoa_organizations" as never, orgId as never, { modules: { ...modules, [FINANCE_LEVEL_KEY]: to } } as never));
+  const next = { ...modules, [FINANCE_LEVEL_KEY]: to };
+  // Funds coming back: move each paused dues line past what fell due meanwhile
+  // first, so the worker never back-bills it (plan-payments-easy Decided 13).
+  // The daily run does the same while paused; this covers a day it did not.
+  if (!featureOn(modules, "funds") && featureOn(next, "funds")) await passPausedPeriods(orgId, read.funds as FundRow[]);
+  await getTypedDirectus().request(updateItem("hoa_organizations" as never, orgId as never, { modules: next } as never));
   if (from === to) return { level: to, changed: false, hides: [], warnings: [], recorded: false };
 
   let recorded = false;

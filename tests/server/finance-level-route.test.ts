@@ -5,7 +5,10 @@
  */
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@directus/sdk", () => ({ updateItem: (collection: string, id: string, data: any) => ({ cmd: "update", collection, id, data }) }));
+vi.mock("@directus/sdk", () => ({
+  updateItem: (collection: string, id: string, data: any) => ({ cmd: "update", collection, id, data }),
+  readItems: (collection: string) => ({ cmd: "read", collection }),
+}));
 
 const ORG = "org-1";
 const state: any = { admin: true, user: true, org: null, open: [], schedules: [], funds: [], allocations: [], writes: [], ledger: [], failLedger: false };
@@ -27,7 +30,7 @@ beforeAll(async () => {
     funds: state.funds, allocations: state.allocations, expenses: [], transfers: [],
     org: state.org ? [state.org] : [], open: state.open, schedules: state.schedules,
   }));
-  vi.stubGlobal("getTypedDirectus", () => ({ request: async (op: any) => (state.writes.push(op), {}) }));
+  vi.stubGlobal("getTypedDirectus", () => ({ request: async (op: any) => (op.cmd === "read" ? state.paused : (state.writes.push(op), {})) }));
   vi.stubGlobal("ledgerActorFor", async () => ({ userId: "uA", name: "Ada", email: null }));
   vi.stubGlobal("writeAuditEntry", async (entry: any) => {
     if (state.failLedger) throw new Error("ledger down");
@@ -39,7 +42,7 @@ beforeAll(async () => {
 
 beforeEach(() => {
   Object.assign(state, {
-    admin: true, user: true, open: [], schedules: [], writes: [], ledger: [], failLedger: false,
+    admin: true, user: true, open: [], schedules: [], paused: [], writes: [], ledger: [], failLedger: false,
     org: { id: ORG, name: "Oak HOA", modules: { finance_level: "track", payments: true, feed: false } },
     funds: [
       { id: "f-op", organization: ORG, kind: "operating", status: "active", opening_balance: "0", name: "Operating" },
@@ -115,5 +118,27 @@ describe("PATCH org/finance-level", () => {
   it("404 for a community that is not there", async () => {
     state.org = null;
     expect(await status(call("collect"))).toBe(404);
+  });
+});
+
+describe("funds coming back (plan-payments-easy Decided 13)", () => {
+  const line = (id: string, fund: string) => ({ id, status: "active", fund, cadence: "monthly", start_date: "2026-01-01", generate_days_ahead: 14, last_generated_period: "2026-05" });
+
+  it("moves a paused line past the months that fell due, before the level is written", async () => {
+    vi.useFakeTimers({ now: new Date("2026-12-13T15:00:00Z") });
+    state.org.modules = { finance_level: "collect" };
+    state.paused = [line("s-res", "f-res"), line("s-op", "f-op")];
+    await call("track");
+    vi.useRealTimers();
+    expect(state.writes).toEqual([
+      { cmd: "update", collection: "payment_schedules", id: "s-res", data: { last_generated_period: "2026-12" } },
+      { cmd: "update", collection: "hoa_organizations", id: ORG, data: { modules: { finance_level: "track" } } },
+    ]);
+  });
+
+  it("touches no line when the level goes down", async () => {
+    state.paused = [line("s-res", "f-res")];
+    await call("collect");
+    expect(state.writes.map((w: any) => w.collection)).toEqual(["hoa_organizations"]);
   });
 });

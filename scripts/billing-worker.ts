@@ -81,10 +81,10 @@ import { LATE_FEE_DEFAULTS, lateFeePolicyOf } from "../core/shared/billing/late-
 import { COLLECTION_RULE_FIELDS, interestAllocationsOf, interestRow, planFeesAndInterest } from "../core/shared/billing/collection-rules";
 import type { InterestAllocation } from "../core/shared/billing/interest";
 import type { CardFunding, Quote } from "../core/shared/billing/quote";
-import { orgsToBill } from "../core/shared/finance/levels";
+import { featureOn, orgsToBill } from "../core/shared/finance/levels";
 import { modeOfOrg, secretKeyEnvFor, type StripeMode } from "../core/shared/billing/stripe-mode";
 import { lateFeeFundFor } from "../core/shared/billing/schedule-fund";
-import { billableLinksOf, scheduleDrafts, unitFactsOf } from "../core/shared/billing/dues-plan";
+import { billableLinksOf, scheduleDrafts, pausedWatermark, unitFactsOf } from "../core/shared/billing/dues-plan";
 import { DESK_SCHEDULE_FIELDS } from "../core/shared/billing/desk-fields";
 import { duesDedupeKey } from "../core/shared/billing/pay-ahead";
 import { chargesOnTheirWay, PENDING_TX_FIELDS } from "../core/shared/billing/pending-payments";
@@ -382,6 +382,7 @@ async function generate(org: OrgRow, schedules: any[], funds: any[], units: Unit
   const schedulesById = new Map(schedules.map((s) => [s.id, s]));
   const existingKeys = existingKeysFor(charges, schedulesById);
   const inserted: ChargeRow[] = [];
+  const fundsOn = featureOn(org.modules, "funds");
 
   for (const s of schedules) {
     if (s.status !== "active") continue;
@@ -396,12 +397,16 @@ async function generate(org: OrgRow, schedules: any[], funds: any[], units: Unit
       links,
       asOf: AS_OF,
       existingKeys,
+      fundsOn,
       onSkip: (refusal, periodKey, refused) => {
         if (refusal.reason !== "no_owner") left.push({ ...refusal, periodKey, refused });
       },
     });
-    if (!target.ok) {
+    if (target.ok === false) {
       console.log(`   schedule "${s.title}" skipped: ${target.reason}`);
+      // Months that fall due while it is paused are never billed later (Decided 13).
+      const upTo = target.paused ? pausedWatermark(s, AS_OF) : null;
+      if (upTo) await patch("payment_schedules", s.id, { last_generated_period: upTo });
       continue;
     }
     const drafts: ChargeDraft[] = target.drafts;

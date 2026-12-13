@@ -15,6 +15,7 @@ import { z } from "zod";
 import { existingScheduleKeys, nextDueDate, splitsByOwner } from "#core/shared/billing/engine";
 import { billableLinksOf, dayInZone, firstOfMonthDay, firstRunDay, planDuesRun, unitFactsOf } from "#core/shared/billing/dues-plan";
 import { scheduleRows, type GroupInput } from "#core/shared/billing/schedule-group";
+import { linePaused } from "#core/shared/billing/schedule-fund";
 import { creditFromRows, type OpenChargeRow } from "#core/shared/billing/dues-credit";
 import { activeMembersOf, BILLING_TIMEZONE, checkGroup, duesSpecs, groupSchema, refuseBeforeBooks } from "#core/server/utils/dues-setup";
 import { readBatchWithLead, refuseWhileQuickbooksLeads } from "#core/server/utils/quickbooks";
@@ -65,7 +66,17 @@ export default defineEventHandler(async (event) => {
   await requireModule(event, orgId, "payments");
   if (lead) refuseWhileQuickbooksLeads();
 
-  const { links: ownerLinks } = checkGroup(orgId, read as any, group, { fundsOn: await fundsOnFor(event, orgId) });
+  const fundsOn = await fundsOnFor(event, orgId);
+  // A change to existing dues may keep a fund line that funds-off has paused.
+  const saved = (read.schedules as any[]).find((s) => String(s.id) === scheduleId);
+  const keep = new Set<string>(
+    saved
+      ? (read.schedules as any[])
+          .filter((s) => s.id === saved.id || (saved.schedule_group && s.schedule_group === saved.schedule_group))
+          .map((s) => String(s.fund?.id ?? s.fund ?? ""))
+      : []
+  );
+  const { links: ownerLinks } = checkGroup(orgId, read as any, group, { fundsOn, keep });
   const active = activeMembersOf(read.members as any[]);
   const today = dayInZone(BILLING_TIMEZONE());
 
@@ -87,7 +98,8 @@ export default defineEventHandler(async (event) => {
     rows = scheduleRows(group, { orgId, userId: who.userId, groupId: "preview" }).map((r, i) => ({ ...r, id: `preview-${String(i).padStart(3, "0")}` }));
   }
 
-  const firstDue = scheduleId ? nextDueDate({ ...rows[0], status: "active" }) : firstOfMonthDay(group.start_date);
+  const billing = rows.find((r) => !linePaused(read.funds as any[], r.fund, fundsOn)) ?? rows[0];
+  const firstDue = scheduleId ? nextDueDate({ ...billing, status: "active" }) : firstOfMonthDay(group.start_date);
   const daysAhead = Number(rows[0]?.generate_days_ahead ?? 14);
   const postsOn = firstDue ? firstRunDay(firstDue, daysAhead, today) : today;
 
@@ -96,7 +108,7 @@ export default defineEventHandler(async (event) => {
   const charged = (read.charges as any[]).filter((c) => ids.has(String(c.source_id ?? "")));
   const byOwner = new Map(rows.map((r) => [String(r.id), splitsByOwner(r)]));
   // As the worker reads them: every active member's links, ended ones included (the engine keeps each period's).
-  const plan = planDuesRun(orgId, rows, units, billableLinksOf(read.links as any[], active), read.funds as any[], postsOn, existingScheduleKeys(charged, (sid) => byOwner.get(sid) === true));
+  const plan = planDuesRun(orgId, rows, units, billableLinksOf(read.links as any[], active), read.funds as any[], postsOn, existingScheduleKeys(charged, (sid) => byOwner.get(sid) === true), fundsOn);
   if (plan.refused) throw createError({ statusCode: 422, message: "Add a percentage interest to every home first.", data: { reason: plan.refused.reason } });
 
   const credit = creditFromRows({

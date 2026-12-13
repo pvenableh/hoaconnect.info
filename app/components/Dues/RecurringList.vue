@@ -138,6 +138,12 @@ const verbsOf = (g: DuesGroup) => [
         <Icon name="lucide:repeat" class="mr-1.5 h-4 w-4" />Set Up Dues
       </AppButton>
     </div>
+    <!-- Lines funds-off has paused (plan-payments-easy Decided 13): why nothing posts. -->
+    <template v-for="g in groups" :key="g.id">
+      <p v-for="note in g.pausedNotes" :key="note" role="status" class="rounded-xl border p-3 text-sm t-text-muted" data-testid="dues-paused">
+        <span class="font-medium t-text">{{ g.title }}:</span> {{ note }}
+      </p>
+    </template>
     <div class="ios-card overflow-hidden px-2 pb-2">
       <div v-if="!loading && !rows.length" class="py-2">
         <AppEmptyState
@@ -173,6 +179,7 @@ const verbsOf = (g: DuesGroup) => [
 
     <AppBottomSheet v-model:open="recordOpen" :title="record?.title ?? 'Dues'" :confirm-discard="false" close-button>
       <div v-if="record" class="space-y-4" data-testid="dues-record">
+        <p v-for="note in record.pausedNotes" :key="note" class="text-sm text-warning" data-testid="dues-record-paused">{{ note }}</p>
         <AppGroupedList as="dl">
           <AppGroupedField label="Who" :value="record.who" />
           <AppGroupedField label="Amount" :value="amountWords(record)" strong />

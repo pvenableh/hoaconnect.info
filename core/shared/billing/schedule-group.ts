@@ -90,6 +90,8 @@ export interface ScheduleListRow {
   start_date?: string | null;
   end_date?: string | null;
   next_due?: string | null;
+  /** Why this line posts nothing (its fund is not offered now). */
+  paused_note?: string | null;
   audience?: { all?: boolean; units?: string[] } | null;
   member?: unknown;
   home_label?: string;
@@ -113,6 +115,8 @@ export interface DuesGroup {
   coOwner: CoOwnerSplit;
   cadence: Cadence;
   nextDue: string | null;
+  /** Why some of its lines post nothing, one sentence set per paused fund. */
+  pausedNotes: string[];
   /** `equal`: what a home owes each period. `percent_interest`: the community's total. `unit_rate`: null. */
   amountCents: number | null;
   funds: string[];
@@ -150,6 +154,7 @@ export function groupSchedules(rows: readonly ScheduleListRow[], memberName: (m:
       method,
       coOwner,
       cadence: cadenceOf({ cadence: first.cadence, frequency: (first.frequency ?? "monthly") as "monthly" }),
+      pausedNotes: [...new Set(sorted.map((r) => r.paused_note).filter((n): n is string => !!n))],
       nextDue: sorted.map((r) => r.next_due).filter((d): d is string => !!d).sort()[0] ?? null,
       amountCents: method === "unit_rate" ? null : sorted.reduce((t, r) => t + Math.round(Number(r.amount ?? 0) * 100), 0),
       funds: sorted.map((r) => fundName(r.fund)),

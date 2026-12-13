@@ -7,6 +7,7 @@
  * open charges in this community, their credit-side allocation rows, the
  * operating fund and the org's order, state, fee and Connect fields.
  */
+import { featureOn } from "#core/shared/finance/levels";
 import { createHash } from "node:crypto";
 import { unappliedCredit } from "#core/shared/funds/balances";
 import { readBatchWithLead, refuseWhileQuickbooksLeads } from "#core/server/utils/quickbooks";
@@ -36,7 +37,7 @@ import { DESK_SCHEDULE_FIELDS } from "#core/shared/billing/desk-fields";
 const OPEN_STATUSES = ["active", "overdue", "partially_paid"];
 
 /** Org fields the quote reads; a null fee field means the platform default (fee-settings.ts). */
-const ORG_FIELDS = ["id", "allocation_order", "state", "stripe_connect_account_id", "connect_charges_enabled", "payment_instructions"];
+const ORG_FIELDS = ["id", "allocation_order", "state", "stripe_connect_account_id", "connect_charges_enabled", "payment_instructions", "modules"];
 export const FEE_FIELDS = ["convenience_fee_payer", "convenience_fee_bank_cents", "convenience_fee_card_bps"];
 
 export interface PayContext {
@@ -202,6 +203,7 @@ export async function readPayContext(orgId: string, memberId: string, opts: { ah
             links: billableLinks((read.links ?? []) as any[]),
             charges: (read.windowCharges ?? []) as any[],
             units: unitFacts((read.units ?? []) as any[]),
+            fundsOn: featureOn(org.modules, "funds"),
             onTheirWayKeys: aheadKeysOnTheirWay((read.pending ?? []) as any[]),
           },
         }

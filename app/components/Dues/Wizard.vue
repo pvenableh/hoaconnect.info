@@ -293,7 +293,12 @@ function setCadence(value: string) {
 
 const addFund = () => lines.value.push({ fundId: setup.value?.funds.find((f) => f.kind !== "operating" && !lines.value.some((l) => l.fundId === f.id))?.id ?? "", value: "" });
 const canAddFund = computed(() => !editing.value && lines.value.length < (setup.value?.funds.length || 1));
-const fundName = (id: string) => (id ? setup.value?.funds.find((f) => f.id === id)?.name : null) ?? "Operating";
+// A line funds-off has paused is not in the setup's list; its saved fund still names it.
+const fundName = (id: string) => {
+  if (!id) return "Operating";
+  const saved = props.edit?.rows.map((r) => r.fund as { id?: string; name?: string } | null).find((f) => f?.id === id);
+  return setup.value?.funds.find((f) => f.id === id)?.name ?? saved?.name ?? "Operating";
+};
 
 const toggleAll = () => {
   picked.value = picked.value.length === owned.value.length ? [] : owned.value.map((u) => u.id);
@@ -577,6 +582,9 @@ const choice = "flex min-h-11 cursor-pointer items-start gap-3 rounded-xl border
               <li v-for="r in rows.filter((x) => x.waitingCents)" :key="r.id">{{ r.unit }}: {{ usd(r.waitingCents) }} paid ahead is still waiting on the board.</li>
             </ul>
           </template>
+          <p v-if="preview.plan.paused?.length" class="text-sm text-warning" data-testid="dues-preview-paused">
+            {{ preview.plan.paused.map(fundName).join(", ") }} bills are paused while funds are off, so they are not in these bills.
+          </p>
           <ul v-if="preview.plan.skipped.length" class="text-sm text-warning" data-testid="dues-skipped">
             <li v-for="s in preview.plan.skipped" :key="s.reason">{{ skippedWords(s, preview.units) }}</li>
           </ul>

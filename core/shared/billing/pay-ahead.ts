@@ -11,7 +11,7 @@
  * until then they travel in the payment's metadata (`ahead_*`).
  */
 import { chargeKey, chargesDueForPeriod, existingScheduleKeys, scheduleGroupOf, scheduleLinks, splitsByOwner, type BillableLink, type ScheduleChargeRow, type ScheduleLike, type UnitFacts } from "./engine";
-import { scheduleFundFor } from "./schedule-fund";
+import { linePaused, scheduleFundFor } from "./schedule-fund";
 import { STRIPE_METADATA_VALUE_MAX } from "./charge-detail";
 import type { QuoteCharge } from "./quote";
 
@@ -84,6 +84,8 @@ export interface PlanPayAheadInput {
   charges: ScheduleChargeRow[];
   /** The community's units, for a split by dues rate or percentage interest (engine.ts). */
   units?: readonly UnitFacts[];
+  /** The `funds` feature: off, a line billing another fund is paused and cannot be paid ahead. */
+  fundsOn?: boolean;
   /** Months already in a pay-ahead payment that is clearing (`aheadKeysOnTheirWay`). */
   onTheirWayKeys?: ReadonlySet<string>;
 }
@@ -98,7 +100,7 @@ export function planPayAhead(input: PlanPayAheadInput): AheadCharge[] {
   for (const s of input.schedules) {
     if (s.status !== "active") continue;
     const target = scheduleFundFor(input.orgId, input.funds, s.fund);
-    if (!target.ok) continue;
+    if (!target.ok || linePaused(input.funds, target.fund, input.fundsOn)) continue;
     const schedule: ScheduleLike = { ...s, amount: Number(s.amount), generate_days_ahead: 0 };
     const opts = { existingKeys, units: input.units, group: scheduleGroupOf(s, input.schedules) };
     for (const d of chargesDueForPeriod(schedule, scheduleLinks(s, input.links), win.end, opts)) {

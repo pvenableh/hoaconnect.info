@@ -7,7 +7,8 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { billableLinksOf, firstRunDay, planDuesRun, scheduleDrafts, unitFactsOf } from "#core/shared/billing/dues-plan";
+import { billableLinksOf, firstRunDay, pausedNote, pausedWatermark, planDuesRun, scheduleDrafts, unitFactsOf } from "#core/shared/billing/dues-plan";
+import { planPayAhead } from "#core/shared/billing/pay-ahead";
 import { creditFromRows } from "#core/shared/billing/dues-credit";
 import { centsOf, defaultStart, groupInputOf, placement, previewCsv, previewFacts, previewRows, startMonths, type DuesPreview } from "#core/shared/billing/dues-form";
 import { scheduleRows, type GroupInput } from "#core/shared/billing/schedule-group";
@@ -168,5 +169,77 @@ describe("the wizard's answers", () => {
     expect(rows[0]).toMatchObject({ cents: 40000, funds: "Operating $320.00 · Reserve savings $80.00" });
     expect(previewFacts(preview, "monthly")).toBe("3 homes · $1,200.00 a month · Operating $960.00 · Reserve savings $240.00");
     expect(previewCsv(rows)).toContain("'=HYPERLINK()");
+  });
+});
+
+describe("a line funds-off has paused (plan-payments-easy Decided 13)", () => {
+  const rows = () => rowsOf(group({ start_date: "2027-01-01" }));
+  /** The worker's `generate` for one schedule: post, or move a paused line past what fell due. */
+  function run(schedule: any, all: any[], asOf: string, fundsOn: boolean) {
+    const made = scheduleDrafts({ orgId: ORG, schedule, schedules: all, funds, units, links, asOf, fundsOn });
+    if (made.ok === false) {
+      const upTo = made.paused ? pausedWatermark(schedule, asOf) : null;
+      if (upTo) schedule.last_generated_period = upTo;
+      return [];
+    }
+    const periods = [...new Set(made.drafts.map((d) => d.period))].sort();
+    if (periods.length) schedule.last_generated_period = periods.at(-1);
+    return made.drafts;
+  }
+
+  it("at Collect the Reserve line posts nothing, Operating still bills, and the preview agrees", () => {
+    const [op, res] = rows();
+    const all = [op, res];
+    const made = scheduleDrafts({ orgId: ORG, schedule: res, schedules: all, funds, units, links, asOf: "2027-01-01", fundsOn: false });
+    expect(made).toMatchObject({ ok: false, paused: true });
+    const posted = all.flatMap((s) => run({ ...s }, all, "2027-01-01", false));
+    expect(new Set(posted.map((d) => d.source_id))).toEqual(new Set([op.id]));
+    const plan = planDuesRun(ORG, all, units, links, funds, "2027-01-01", undefined, false);
+    expect(plan.paused).toEqual(["res"]);
+    expect(plan.periods[0]!.byFund).toEqual([{ fundId: "op", cents: posted.reduce((t, d) => t + Math.round(d.amount * 100), 0) }]);
+    expect(planDuesRun(ORG, all, units, links, funds, "2027-01-01", undefined, true).periods[0]!.byFund).toHaveLength(2);
+  });
+
+  it("resumes from the next due date once funds are back, with no back-billing", () => {
+    const [op, res] = rows();
+    const all = [op, res];
+    expect(run(res, all, "2026-12-18", true).map((d) => d.due_date)).toContain("2027-01-01");
+    // Lowered to Collect: February, March and April fall due while it is paused.
+    for (const asOf of ["2027-01-18", "2027-02-01", "2027-03-01", "2027-04-01"]) expect(run(res, all, asOf, false)).toEqual([]);
+    expect(res.last_generated_period).toBe("2027-04");
+    // Raised again: nothing for the paused months; May posts when its day comes.
+    expect(run(res, all, "2027-04-02", true)).toEqual([]);
+    expect([...new Set(run(res, all, "2027-04-17", true).map((d) => d.due_date))]).toEqual(["2027-05-01"]);
+  });
+
+  it("leaves a period that is not yet due to post if funds are back before its date", () => {
+    const [op, res] = rows();
+    const all = [op, res];
+    res.last_generated_period = "2027-01";
+    run(res, all, "2027-01-20", false); // February is within the 14 days, not yet due
+    expect(res.last_generated_period).toBe("2027-01");
+    expect([...new Set(run(res, all, "2027-01-25", true).map((d) => d.due_date))]).toEqual(["2027-02-01"]);
+  });
+
+  it("never pauses Operating, a line with no fund, or anything while funds are on", () => {
+    const [op, res] = rows();
+    for (const [s, fundsOn] of [[op, false], [{ ...res, fund: null }, false], [res, true], [res, undefined]] as const) {
+      expect(scheduleDrafts({ orgId: ORG, schedule: s, schedules: rows(), funds, units, links, asOf: "2027-01-01", fundsOn }).ok).toBe(true);
+    }
+  });
+
+  it("is not offered to pay ahead", () => {
+    const all = rows();
+    const input = { orgId: ORG, memberId: "ann", today: "2026-12-13", months: 3, schedules: all, funds, links, charges: [], units };
+    expect(new Set(planPayAhead(input).map((m) => m.fundId))).toEqual(new Set(["op", "res"]));
+    expect(new Set(planPayAhead({ ...input, fundsOn: false }).map((m) => m.fundId))).toEqual(new Set(["op"]));
+  });
+
+  it("the worker and the schedules note use the same rule", () => {
+    const worker = readFileSync(resolve(__dirname, "../../scripts/billing-worker.ts"), "utf8");
+    expect(worker).toMatch(/const fundsOn = featureOn\(org\.modules, "funds"\)/);
+    expect(worker).toMatch(/target\.paused \? pausedWatermark\(s, AS_OF\)/);
+    expect(pausedNote("Reserve savings", { finance_level: "collect" })).toContain("The Collect level doesn't include funds");
+    expect(pausedNote("Reserve savings", { finance_level: "track", funds: false })).toContain("Funds are turned off");
   });
 });

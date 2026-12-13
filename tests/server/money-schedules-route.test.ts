@@ -20,6 +20,7 @@ let fake: ReturnType<typeof stubGlobals>;
 let post: (e: any) => Promise<any>;
 let patch: (e: any) => Promise<any>;
 let preview: (e: any) => Promise<any>;
+let list: (e: any) => Promise<any>;
 let batches = 0;
 
 const db = (): Db => {
@@ -86,6 +87,10 @@ beforeAll(async () => {
   post = (await import("#core/server/api/org/money/schedules/index.post")).default;
   patch = (await import("#core/server/api/org/money/schedules/[id].patch")).default;
   preview = (await import("#core/server/api/org/money/schedules/preview.post")).default;
+  vi.stubGlobal("requireMoneyRead", async () => ORG);
+  vi.stubGlobal("requireMoneyReadFrom", access.requireMoneyReadFrom);
+  vi.stubGlobal("moneyLimit", access.moneyLimit);
+  list = (await import("#core/server/api/org/money/schedules/index.get")).default;
 });
 
 beforeEach(() => {
@@ -215,6 +220,33 @@ describe("POST /api/org/money/schedules/preview", () => {
     await expect(ask({ funds: [{ fundId: F.closed, amount: 1 }] })).rejects.toMatchObject({ statusCode: 400 });
     lead();
     await expect(ask()).rejects.toMatchObject({ statusCode: 409 });
+  });
+});
+
+describe("a Reserve line once funds are off (plan-payments-easy Decided 13)", () => {
+  const both = [{ fundId: F.op, amount: 320 }, { fundId: F.res, amount: 80 }];
+  const collect = () => {
+    fundsOn = false;
+    state.db.hoa_organizations = state.db.hoa_organizations!.map((o) => (o.id === ORG ? { ...o, modules: { finance_level: "collect" } } : o));
+  };
+
+  it("the schedules list says why that line posts nothing, and gives it no next date", async () => {
+    await create({ funds: both });
+    collect();
+    const out = await list(ev({ query: { orgId: ORG } }));
+    const byFund = new Map(out.schedules.map((s: any) => [s.fund?.id ?? s.fund, s]));
+    expect(byFund.get(F.res)).toMatchObject({ next_due: null, paused_note: expect.stringContaining("Reserve bills are paused. The Collect level doesn't include funds") });
+    expect((byFund.get(F.op) as any).paused_note).toBeUndefined();
+    expect((byFund.get(F.op) as any).next_due).toBe("2027-01-01");
+  });
+
+  it("previews a change to the group without it, and still refuses a new one", async () => {
+    await create({ funds: both });
+    collect();
+    const out = await preview(ev({ body: { orgId: ORG, group: { ...GROUP, funds: both }, scheduleId: rows()[0]!.id } }));
+    expect(out.plan.paused).toEqual([F.res]);
+    expect(out.plan.periods[0].byFund).toEqual([{ fundId: F.op, cents: 64000 }]);
+    await expect(preview(ev({ body: { orgId: ORG, group: { ...GROUP, funds: both } } }))).rejects.toMatchObject({ statusCode: 400 });
   });
 });
 

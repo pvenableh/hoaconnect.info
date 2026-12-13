@@ -7,6 +7,10 @@
  *                          A closed fund, or one that is not the community's,
  *                          generates nothing.
  *   a late fee             Operating, whatever the parent charge's fund (Q4).
+ *
+ * With the funds feature off (the finance level is Collect, say), a line that
+ * bills another fund than Operating is paused (plan-payments-easy Decided 13):
+ * `linePaused`.
  */
 interface FundLike {
   id: string;
@@ -48,4 +52,14 @@ export function lateFeeFundFor(funds: readonly FundLike[]): string | null {
     return String(a.id) < String(b.id) ? -1 : String(a.id) > String(b.id) ? 1 : 0;
   });
   return sorted[0]?.id ?? null;
+}
+
+/**
+ * Whether a schedule line bills a fund the community no longer offers: funds
+ * are off (`featureOn(modules, "funds")`) and its fund is not Operating.
+ * Such a line posts nothing until funds are back.
+ */
+export function linePaused(funds: readonly FundLike[], scheduleFund: unknown, fundsOn: boolean | undefined): boolean {
+  const wanted = idOf(scheduleFund);
+  return fundsOn === false && !!wanted && wanted !== lateFeeFundFor(funds);
 }

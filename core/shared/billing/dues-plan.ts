@@ -9,6 +9,7 @@
  */
 import {
   chargesDueForPeriod,
+  periodsFor,
   scheduleGroupOf,
   scheduleLinks,
   type BillableLink,
@@ -17,7 +18,8 @@ import {
   type ScheduleLike,
   type UnitFacts,
 } from "./engine";
-import { scheduleFundFor } from "./schedule-fund";
+import { linePaused, scheduleFundFor } from "./schedule-fund";
+import { financeLevelOf, levelIncludes, levelLabel } from "../finance/levels";
 import type { SplitRefusal } from "./split";
 
 const idOf = (v: unknown): string | null =>
@@ -61,9 +63,11 @@ export interface ScheduleDraftsInput {
   asOf: string;
   existingKeys?: ChargesOpts["existingKeys"];
   onSkip?: ChargesOpts["onSkip"];
+  /** The `funds` feature (`featureOn`): off, a line billing another fund is paused. */
+  fundsOn?: boolean;
 }
 
-export type ScheduleDrafts = { ok: true; fund: string | null; drafts: ChargeDraft[] } | { ok: false; reason: string };
+export type ScheduleDrafts = { ok: true; fund: string | null; drafts: ChargeDraft[] } | { ok: false; reason: string; paused?: boolean };
 
 /** The charges one schedule makes as of a day, and the fund they land in. */
 export function scheduleDrafts(input: ScheduleDraftsInput): ScheduleDrafts {
@@ -71,6 +75,9 @@ export function scheduleDrafts(input: ScheduleDraftsInput): ScheduleDrafts {
   // A closed fund, or one that is not this community's, takes no new charges.
   const target = scheduleFundFor(input.orgId, input.funds as any[], s.fund);
   if (target.ok === false) return { ok: false, reason: target.reason };
+  if (linePaused(input.funds as any[], target.fund, input.fundsOn)) {
+    return { ok: false, paused: true, reason: "funds are off here, so it is paused" };
+  }
   const schedule: ScheduleLike = { ...s, amount: Number(s.amount) };
   return {
     ok: true,
@@ -82,6 +89,26 @@ export function scheduleDrafts(input: ScheduleDraftsInput): ScheduleDrafts {
       onSkip: input.onSkip,
     }),
   };
+}
+
+// ── A paused line (plan-payments-easy Decided 13) ──────────────────────────
+
+/**
+ * Where a paused line's `last_generated_period` moves to, or null to leave it:
+ * the newest period already due on `asOf`. Without this the engine would bill
+ * every month of the pause once funds are back. A period not yet due stays,
+ * so the line resumes from the next due date.
+ */
+export function pausedWatermark(schedule: any, asOf: string): string | null {
+  const day = asOf.slice(0, 10);
+  return periodsFor(schedule, day).filter((p) => p.due <= day).at(-1)?.key ?? null;
+}
+
+/** Why a paused line posts nothing, for the schedule's note. */
+export function pausedNote(fundName: string, modules: unknown): string {
+  const level = financeLevelOf(modules);
+  const why = levelIncludes(level, "funds") ? "Funds are turned off" : `The ${levelLabel(level)} level doesn't include funds`;
+  return `${fundName} bills are paused. ${why}, so nothing posts to ${fundName}. When funds are back they start from the next due date, and the months in between are never billed.`;
 }
 
 // ── The preview ────────────────────────────────────────────────────────────
@@ -114,6 +141,8 @@ export interface DuesPlan {
   skipped: SplitRefusal[];
   /** The whole run is refused (percentage interest missing somewhere). */
   refused: SplitRefusal | null;
+  /** Funds whose lines are paused: they post nothing. */
+  paused?: string[];
 }
 
 const audienceUnits = (s: any): string[] | null => (Array.isArray(s?.audience?.units) ? s.audience.units.map(String) : null);
@@ -130,6 +159,7 @@ export function planDuesRun(
   funds: ReadonlyArray<any>,
   asOf: string,
   existingKeys?: ChargesOpts["existingKeys"],
+  fundsOn?: boolean,
 ): DuesPlan {
   const periods = new Map<string, DuesPeriod>();
   const skips = new Map<SplitRefusal["reason"], Set<string>>();
@@ -139,6 +169,7 @@ export function planDuesRun(
     skips.set(reason, set);
   };
   let refused: SplitRefusal | null = null;
+  const paused: string[] = [];
 
   // A paused schedule is still previewed: the preview answers "what would it bill".
   const active = rows.map((r) => ({ ...r, status: "active" }));
@@ -152,12 +183,16 @@ export function planDuesRun(
       links,
       asOf,
       existingKeys,
+      fundsOn,
       onSkip: (refusal, _period, wholeRun) => {
         if (wholeRun) refused = refusal;
         else if (refusal.reason !== "no_owner") skip(refusal.reason, refusal.unitIds);
       },
     });
-    if (!run.ok) continue;
+    if (run.ok === false) {
+      if (run.paused) paused.push(String(idOf(schedule.fund)));
+      continue;
+    }
     for (const d of run.drafts) {
       const p = periods.get(d.period) ?? { key: d.period, start: d.period_start, end: d.period_end, due: d.due_date, charges: [], byFund: [], totalCents: 0 };
       const cents = Math.round(d.amount * 100);
@@ -183,6 +218,7 @@ export function planDuesRun(
     periods: [...periods.values()].sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0)),
     skipped: refused ? [] : [...skips].map(([reason, ids]) => ({ reason, unitIds: [...ids] })),
     refused,
+    paused,
   };
 }
 
