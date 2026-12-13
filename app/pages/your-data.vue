@@ -796,6 +796,7 @@ const excludedBuckets = [
       "support_requests",
       "support_messages",
       "hoa_statute_references",
+      "stripe_webhook_events",
     ],
     items: [
       "Pricing catalog",
@@ -809,6 +810,7 @@ const excludedBuckets = [
       "HOA Connect's staff action log",
       "Scheduled job status",
       "Support conversations with HOA Connect",
+      "Stripe's delivery log of payment events (every payment it booked is in the archive)",
     ],
   },
   {
