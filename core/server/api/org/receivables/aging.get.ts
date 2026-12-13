@@ -9,7 +9,7 @@
  * One Directus request (readItemsBatch): the shared specs and every open
  * charge of the community.
  */
-import { agingByFund, toCsv } from "#core/shared/reporting/ledger";
+import { agingByFund, agingUnitKey, toCsv } from "#core/shared/reporting/ledger";
 
 export default defineEventHandler(async (event) => {
   const { orgId } = await receivablesOrgId(event);
@@ -32,10 +32,7 @@ export default defineEventHandler(async (event) => {
   await receivablesViewer(event, orgId, read);
 
   const funds = fundContext(read.funds ?? []);
-  const key = (r: any) =>
-    by === "unit"
-      ? { id: idOf(r.unit) ?? "none", name: r.unit?.unit_number ? `Unit ${r.unit.unit_number}` : "No unit" }
-      : { id: idOf(r.member) ?? "none", name: memberName(r.member) };
+  const key = (r: any) => (by === "unit" ? agingUnitKey(r) : { id: idOf(r.member) ?? "none", name: memberName(r.member) });
   const tables = agingByFund(read.charges as any[], asOf, key, funds.operatingId)
     .filter((t) => !fundId || t.fundId === fundId)
     .map((t) => ({ fundId: t.fundId, fundName: funds.nameOf(t.fundId), report: t.report }));
@@ -48,5 +45,5 @@ export default defineEventHandler(async (event) => {
   setHeader(event, "Content-Type", "text/csv; charset=utf-8");
   setHeader(event, "Content-Disposition", `attachment; filename="aging-by-${by}-${asOf}.csv"`);
   setHeader(event, "Cache-Control", "private, no-store");
-  return toCsv(["Fund", by === "unit" ? "Unit" : "Household", "Current", "1-30", "31-60", "61-90", "90+", "Outstanding", "Oldest due"], rows);
+  return toCsv(["Fund", by === "unit" ? "Home" : "Household", "Current", "1-30", "31-60", "61-90", "90+", "Outstanding", "Oldest due"], rows);
 });

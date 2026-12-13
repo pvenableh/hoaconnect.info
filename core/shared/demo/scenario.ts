@@ -224,16 +224,19 @@ export async function seedScenario(c: ScenarioCtx, t: { orgId: string; adminUser
   // ── Owner: a year of dues, one overdue, one due, a waiver waiting on the board ──
   const marker = "Demo scenario";
   let overdueCharge: string | null = null;
+  // Each charge is billed on its owner's home (spec-payments-desk §17).
+  const homeOf = async (member: string): Promise<string | null> => (await findOne("hoa_member_units", { member_id: { _eq: member } }, "unit_id"))?.unit_id ?? null;
   // Bea and Terry are owners too: paid up, with next month's dues coming.
   for (const who of ["board", "team"] as const)
     for (const d of ownerDues(now).map((x) => (x.status === "overdue" ? { ...x, status: "paid" as const, paid_at: new Date(Date.parse(x.due_date) + 2 * DAY).toISOString() } : x))) {
       if (await findOne("payment_requests", { organization: { _eq: t.orgId }, member: { _eq: ids[who].member }, title: { _eq: d.title } })) continue;
       const paid = d.status === "paid";
       await mut(`dues ${d.title} for ${who}`, "POST", "/items/payment_requests", {
-        ...org, member: ids[who].member, request_type: "monthly_dues", title: d.title, status: d.status, amount: d.amount,
+        ...org, member: ids[who].member, unit: await homeOf(ids[who].member), request_type: "monthly_dues", title: d.title, status: d.status, amount: d.amount,
         amount_paid: paid ? d.amount : 0, amount_remaining: paid ? 0 : d.amount, due_date: d.due_date, paid_at: d.paid_at, source: "manual", notes: marker,
       });
     }
+  const ownerHome = await homeOf(ids.owner.member);
   for (const d of ownerDues(now)) {
     const have = await findOne("payment_requests", { organization: { _eq: t.orgId }, member: { _eq: ids.owner.member }, title: { _eq: d.title } }, "id,status");
     if (have) {
@@ -242,7 +245,7 @@ export async function seedScenario(c: ScenarioCtx, t: { orgId: string; adminUser
     }
     const paid = d.status === "paid";
     const row = (await mut(`dues ${d.title} (${d.status})`, "POST", "/items/payment_requests", {
-      ...org, member: ids.owner.member, request_type: "monthly_dues", title: d.title, status: d.status, amount: d.amount,
+      ...org, member: ids.owner.member, unit: ownerHome, request_type: "monthly_dues", title: d.title, status: d.status, amount: d.amount,
       amount_paid: paid ? d.amount : 0, amount_remaining: paid ? 0 : d.amount, due_date: d.due_date, paid_at: d.paid_at, source: "manual", notes: marker,
     }))?.data;
     if (d.status === "overdue") overdueCharge = row?.id ?? null;

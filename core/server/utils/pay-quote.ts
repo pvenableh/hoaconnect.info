@@ -41,6 +41,8 @@ export const FEE_FIELDS = ["convenience_fee_payer", "convenience_fee_bank_cents"
 
 export interface PayContext {
   charges: QuoteCharge[];
+  /** Open charge id → its unit, for `unit_id` on the payment. */
+  chargeUnits?: Record<string, string | null>;
   heldCreditCents: number;
   order: ApplyOrder;
   fee: FeeSettings;
@@ -176,6 +178,8 @@ export async function readPayContext(orgId: string, memberId: string, opts: { ah
   }));
   return {
     charges,
+    // Which home each open charge is billed on (§17.2): the payment takes it.
+    chargeUnits: Object.fromEntries(((read.charges ?? []) as any[]).map((c) => [String(c.id), idOf(c.unit)])),
     heldCreditCents: unappliedCredit((read.allocations ?? []) as any[]).get(memberId) ?? 0,
     order: asApplyOrder(org.allocation_order),
     fee: feeSettingsOf(org),
@@ -236,7 +240,8 @@ export function pickAhead(ctx: PayContext, req: { aheadMonths?: number | null; a
 export function withAhead(ctx: PayContext, pick: AheadPick): { ctx: PayContext; ids: string[] } {
   if (!pick.charges.length) return { ctx, ids: [] };
   const virtual = aheadQuoteCharges(pick.charges);
-  return { ctx: { ...ctx, charges: [...ctx.charges, ...virtual] }, ids: virtual.map((c) => c.id) };
+  const units = { ...ctx.chargeUnits, ...Object.fromEntries(virtual.map((c, i) => [c.id, pick.charges[i]!.unitId])) };
+  return { ctx: { ...ctx, charges: [...ctx.charges, ...virtual], chargeUnits: units }, ids: virtual.map((c) => c.id) };
 }
 
 /** The answer's `payAhead`: the choices, and the months chosen as lines. */

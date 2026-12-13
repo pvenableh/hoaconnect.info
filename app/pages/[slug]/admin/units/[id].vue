@@ -8,8 +8,8 @@ import type { RunnerSpace } from "#core/app/composables/useSpaces";
 import type { HeaderMoreItem } from "~/components/App/header-types";
 import { getStateMeta } from "#core/app/config/requestWorkflows";
 import { orderQueue, pastSla, queueAge } from "#core/shared/requests/queue";
-import { formatBalance } from "#core/shared/units/unit-tiles";
-import { latest, unitBalance, unitChargesFilter, type UnitCharge } from "~/components/units/unit-phone";
+import { latest } from "~/components/units/unit-phone";
+import { DropdownMenu, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 
 // The unit's page, the same order on a phone and at the desk
 // (docs/plan-ux-rollout.md W8.4, 2.9 "Records"): who lives here and how to
@@ -90,53 +90,48 @@ const contactOf = (o: OccupantRecord) => {
 };
 const showAllPast = ref(false);
 const pastResidents = computed(() => latest(occupants.value.history));
-const residentIds = computed(() =>
-  [...new Set(occupants.value.current.map((o) => o.member_id?.id).filter((id): id is string => !!id))].sort(),
-);
 
-// ── Balance and open requests ─────────────────────────────────────────────────
-// Two reads this page did not make before, after the records (they need the
-// residents): the unit's open requests (one read, hoa_requests by unit), and,
-// only for a viewer with money:read, its open charges (one batched read of
-// payment_requests for the unit and its residents, as the Units list reads
-// them for every unit). Directus serves reads in turn, so they wait on the
-// residents rather than racing the records read.
+// ── Money on this home and open requests ──────────────────────────────────────
+// The money section reads its own route (money:read; spec-payments-desk §17.4).
+// The unit's open requests are one read, hoa_requests by unit, after the records.
 const { can, load: loadCapabilities } = useCapabilities();
 const canMoney = computed(() => can("money:read"));
+const canEnterMoney = computed(() => can("money:enter"));
 const { list: listRequests } = useDirectusItems("hoa_requests");
-const { list: listCharges } = useDirectusItems("payment_requests");
 const { data: extras } = await useAsyncData(
   () => `unit-extras-${unitId.value}`,
   async () => {
     if (!records.value || !selectedOrgId.value) return null;
     await loadCapabilities().catch(() => {});
-    const ids = residentIds.value;
-    const [requests, charges] = await Promise.all([
-      listRequests({
-        fields: ["id", "title", "type", "status", "metadata", "date_created", "due_date"],
-        filter: {
-          organization: { _eq: selectedOrgId.value },
-          unit: { _eq: unitId.value },
-          status: { _nin: ["resolved", "closed"] },
-        },
-        sort: ["date_created"],
-        limit: 100,
-      } as any).catch(() => []),
-      can("money:read")
-        ? listCharges({
-            fields: ["member", "unit", "amount_remaining"],
-            filter: unitChargesFilter(selectedOrgId.value, unitId.value, ids),
-            limit: -1,
-          } as any).catch(() => null)
-        : Promise.resolve(null),
-    ]);
-    return {
-      requests: orderQueue((requests || []) as any[]),
-      balance: charges ? unitBalance(charges as UnitCharge[], unitId.value, ids) : null,
-    };
+    const requests = await listRequests({
+      fields: ["id", "title", "type", "status", "metadata", "date_created", "due_date"],
+      filter: {
+        organization: { _eq: selectedOrgId.value },
+        unit: { _eq: unitId.value },
+        status: { _nin: ["resolved", "closed"] },
+      },
+      sort: ["date_created"],
+      limit: 100,
+    } as any).catch(() => []);
+    return { requests: orderQueue((requests || []) as any[]) };
   },
-  { watch: [() => !!records.value, () => residentIds.value.join(",")], server: false, default: () => null }
+  { watch: [() => !!records.value], server: false, default: () => null }
 );
+
+// ── A sale (admins) ───────────────────────────────────────────────────────────
+const isOwner = (o: OccupantRecord) => (o.member_type ?? "owner") === "owner";
+const endingOwner = ref<{ assignmentId: string; memberId: string; name: string } | null>(null);
+const endOpen = ref(false);
+const startEnd = (o: OccupantRecord) => {
+  if (!o.member_id?.id) return;
+  endingOwner.value = { assignmentId: o.id, memberId: o.member_id.id, name: memberName(o.member_id) };
+  endOpen.value = true;
+};
+const moneyVersion = ref(0);
+const afterEnd = async () => {
+  moneyVersion.value += 1;
+  await refresh();
+};
 const showAllRequests = ref(false);
 const openRequests = computed(() => extras.value?.requests ?? []);
 const shownRequests = computed(() => (showAllRequests.value ? openRequests.value : openRequests.value.slice(0, 3)));
@@ -379,7 +374,22 @@ const headerDescription = computed(() => {
           <h2 class="type-meta px-4">Residents</h2>
           <AppGroupedList as="ul" :empty="!occupants.current.length" empty-icon="lucide:users" empty-title="No one lives here now">
             <li v-for="o in occupants.current" :key="o.id" data-testid="unit-resident">
-              <AppGroupedRow :title="memberName(o.member_id)" :meta="residentMeta(o)" />
+              <AppGroupedRow :title="memberName(o.member_id)" :meta="residentMeta(o)">
+                <template v-if="canManage && isOwner(o) && o.member_id?.id" #trailing>
+                  <DropdownMenu>
+                    <DropdownMenuTrigger as-child>
+                      <AppButton variant="ghost" size="icon-sm" :aria-label="`More actions for ${memberName(o.member_id)}`" data-testid="owner-more">
+                        <Icon name="lucide:ellipsis" />
+                      </AppButton>
+                    </DropdownMenuTrigger>
+                    <AppDropdownMenuContent align="end">
+                      <DropdownMenuItem class="cursor-pointer" data-testid="end-ownership" @select="startEnd(o)">
+                        <Icon name="lucide:log-out" class="w-4 h-4 mr-2" /> End Ownership
+                      </DropdownMenuItem>
+                    </AppDropdownMenuContent>
+                  </DropdownMenu>
+                </template>
+              </AppGroupedRow>
               <AppContactActions class="unit-resident__contact" :name="memberName(o.member_id)" v-bind="contactOf(o)" />
             </li>
           </AppGroupedList>
@@ -396,14 +406,8 @@ const headerDescription = computed(() => {
           </template>
         </section>
 
-        <!-- Balance: money:read only (admins and every board seat) -->
-        <section v-if="canMoney && extras?.balance" class="space-y-2" aria-label="Balance" data-testid="unit-balance">
-          <h2 class="type-meta px-4">Balance</h2>
-          <AppGroupedList as="dl">
-            <AppGroupedField label="Owed" :value="extras.balance.owed > 0 ? formatBalance(extras.balance.owed) : 'Nothing owed'" strong />
-            <AppGroupedField v-if="extras.balance.count" label="Open charges" :value="extras.balance.count" />
-          </AppGroupedList>
-        </section>
+        <!-- Money on this home: money:read only -->
+        <UnitsHomeMoney v-if="canMoney && selectedOrgId" :org-id="selectedOrgId" :unit-id="unitId" :can-enter="canEnterMoney" :version="moneyVersion" />
 
         <!-- The home's monthly dues (dues by unit rate): money:read only -->
         <DuesUnitRate v-if="canMoney" :org-id="selectedOrgId" :unit-id="unitId" />
@@ -529,6 +533,16 @@ const headerDescription = computed(() => {
           <AppButton type="submit" form="unit-record-form" :disabled="!unitForm.unit_number.trim() || savingUnit">Save</AppButton>
         </template>
       </AppBottomSheet>
+
+      <UnitsEndOwnershipSheet
+        v-if="records && selectedOrgId"
+        v-model:open="endOpen"
+        :org-id="selectedOrgId"
+        :unit-id="unitId"
+        :unit-label="`Unit ${records.unit.unit_number}`"
+        :owner="endingOwner"
+        @done="afterEnd"
+      />
 
       <SpacesSpaceAssignSheet
         v-if="records"

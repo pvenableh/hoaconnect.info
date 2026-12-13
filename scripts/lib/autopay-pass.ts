@@ -17,6 +17,7 @@ import { chargeIdsMetadata } from "../../core/shared/billing/charge-detail";
 import type { ChargeLike, MethodLike } from "../../core/shared/billing/engine";
 import { feeSettingsOf } from "../../core/shared/billing/fee-settings";
 import { noticeDay } from "../../core/shared/billing/posted-notices";
+import { oneUnit } from "../../core/shared/money/unit-money";
 import { QUOTE_VERSION, directChargeApplicationFeeCents, type Quote } from "../../core/shared/billing/quote";
 
 export interface AutopayMethod extends MethodLike {
@@ -166,7 +167,7 @@ export function noticeCopy(
 }
 
 /** The PaymentIntent create call for one run, and its idempotency key. */
-export function autopayIntent(org: AutopayOrg, m: AutopayMethod, run: AutopayRun, q: Quote, member: AutopayMember | undefined): { params: IntentParams; opts: IntentOpts } {
+export function autopayIntent(org: AutopayOrg, m: AutopayMethod, run: AutopayRun, q: Quote, member: AutopayMember | undefined, unitId?: string | null): { params: IntentParams; opts: IntentOpts } {
   return {
     params: {
       amount: q.totalCents,
@@ -186,6 +187,8 @@ export function autopayIntent(org: AutopayOrg, m: AutopayMethod, run: AutopayRun
         member_id: run.member,
         // Split across keys: one value holds about 13 ids (charge-detail.ts).
         ...chargeIdsMetadata(run.charges),
+        // The one home these charges are billed on; absent when they span several.
+        ...(unitId ? { unit_id: unitId } : {}),
         payment_method_row: m.id,
         autopay: "true",
         autopay_date: run.runOn,
@@ -269,7 +272,8 @@ export async function runAutopayPass(input: AutopayPassInput, deps: AutopayPassD
     counts.autopayAttempted++;
     let failed = false;
     try {
-      const { params, opts } = autopayIntent(org, m, run, q, who);
+      const unitId = oneUnit(run.charges.map((cid) => charges.find((c) => c.id === cid)?.unit));
+      const { params, opts } = autopayIntent(org, m, run, q, who, unitId);
       const pi = await stripe.createIntent(params, opts);
       if (pi.status === "succeeded" || pi.status === "processing") {
         counts.autopaySucceeded++;

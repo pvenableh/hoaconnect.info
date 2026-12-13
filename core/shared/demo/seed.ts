@@ -401,7 +401,7 @@ async function seedDemoPayments(c: Round3Ctx, orgId: string): Promise<void> {
     // The receivables fields (docs/spec-receivables.md §2) exist only once the operator has applied the schema.
     const receivables = await hasField(c, "payment_transactions", "method");
     const charges =
-      (await c.dx(`/items/payment_requests${qs({ filter: { organization: { _eq: orgId }, notes: { _in: [...SEEDED_CHARGE_NOTES] } }, fields: "id,organization,member,title,amount,amount_paid,paid_at,status,notes,fund,due_date,request_type", limit: -1 })}`))?.data ?? [];
+      (await c.dx(`/items/payment_requests${qs({ filter: { organization: { _eq: orgId }, notes: { _in: [...SEEDED_CHARGE_NOTES] } }, fields: "id,organization,member,unit,title,amount,amount_paid,paid_at,status,notes,fund,due_date,request_type", limit: -1 })}`))?.data ?? [];
     const ids = charges.map((r: any) => String(r.id));
     const payments =
       (await c.dx(`/items/payment_transactions${qs({ filter: { organization: { _eq: orgId }, _or: [{ notes: { _eq: DEMO_SEED_NOTE } }, ...(ids.length ? [{ payment_request: { _in: ids } }] : [])] }, fields: `id,payment_request,status,notes,date_created${receivables ? ",method,stripe_payment_intent_id" : ""}`, limit: -1 })}`))?.data ?? [];

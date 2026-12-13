@@ -3,13 +3,13 @@
  * is a lookup (a search and the units grouped by number, each row opening the
  * unit's page) and bulk add is a link to open on a computer; the desk keeps
  * the tiles and the bulk add sheet. The unit's page leads with the residents
- * and their Call · Text · Email, then the balance (money:read only), then the
+ * and their Call · Text · Email, then the money on the home (money:read only), then the
  * open requests, then vehicles and pets.
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
 import { defineComponent, h, onMounted, ref, resolveComponent, Suspense } from "vue";
-import { unitBalance, unitGroupKey, unitGroups, unitMatches, latest } from "../../app/components/units/unit-phone";
+import { unitGroupKey, unitGroups, unitMatches, latest } from "../../app/components/units/unit-phone";
 import AppDeskOnly from "../../app/components/App/DeskOnly.vue";
 import { useDeskLink } from "../../core/app/composables/useDeskLink";
 
@@ -114,7 +114,8 @@ async function mountPage(Page: any) {
         NuxtLink: defineComponent({ props: ["to"], setup: (p, { slots, attrs }) => () => h("a", { ...attrs, href: p.to }, slots.default?.()) }),
         AppAzList, AppGroupedRow, AppContactActions, UnitsUnitRecordList, UnitsBulkAddSheet, AppRecordTile,
         AppSummaryStrip: pass(), AppEmptyState: pass(), AppBottomSheet: none, Label: pass("label"),
-        BankPaymentNames: none, SpacesSpaceAssignSheet: none, UnitsPetForm: none, UnitsVehicleForm: none, UnitsLeaseForm: none,
+        BankPaymentNames: none, SpacesSpaceAssignSheet: none, UnitsEndOwnershipSheet: none, AppDropdownMenuContent: none,
+        UnitsHomeMoney: defineComponent({ setup: () => () => h("section", { "aria-label": "Money on this home", "data-testid": "unit-money" }) }), UnitsPetForm: none, UnitsVehicleForm: none, UnitsLeaseForm: none,
       },
       stubs: { KeepAlive: false },
     },
@@ -162,17 +163,6 @@ describe("the rules", () => {
     expect(unitMatches("101", u)).toBe(true);
     expect(unitMatches("mailbox 7", u)).toBe(true);
     expect(unitMatches("park", u)).toBe(false);
-  });
-
-  it("counts charges billed to the unit and to its residents with no unit", () => {
-    const charges = [
-      { member: "m1", unit: "u1", amount_remaining: 100 },
-      { member: "m2", unit: null, amount_remaining: "20.25" },
-      { member: "m2", unit: "u9", amount_remaining: 50 },
-      { member: "m9", unit: null, amount_remaining: 70 },
-      { member: "m1", unit: "u1", amount_remaining: 0 },
-    ];
-    expect(unitBalance(charges, "u1", ["m1", "m2"])).toEqual({ owed: 120.25, count: 2 });
   });
 
   it("keeps the latest three of a history", () => {
@@ -231,7 +221,7 @@ describe("the unit's page", () => {
     const w = await mountPage(UnitPage);
     expect(w.get("header").attributes("data-title")).toBe("Unit 101");
     const order = w.findAll("section").map((s) => s.attributes("aria-label"));
-    expect(order.slice(0, 5)).toEqual(["Residents", "Balance", "Open requests", "Vehicles", "Pets"]);
+    expect(order.slice(0, 5)).toEqual(["Residents", "Money on this home", "Open requests", "Vehicles", "Pets"]);
 
     const residents = w.findAll("[data-testid=unit-resident]");
     expect(residents).toHaveLength(2);
@@ -239,16 +229,15 @@ describe("the unit's page", () => {
     expect(maya).toEqual(["tel:5551234567", "sms:5551234567", "mailto:maya@x.test"]);
     expect(residents[1]!.find("[data-testid=contact-actions]").exists()).toBe(false);
 
-    expect(w.get("[data-testid=unit-balance]").text()).toContain("$150.50");
     expect(w.get("[data-testid=unit-requests]").text()).toContain("Leaky faucet");
     expect(w.get("[data-testid=unit-requests] a").attributes("href")).toBe("/demo/admin/requests/r1");
     expect(w.get("header").attributes("data-more")).toBe("Edit unit,Delete unit");
   });
 
-  it("hides the balance, and reads no charges, without money:read", async () => {
+  it("hides the money section without money:read, and reads no charges itself", async () => {
     moneyRead.value = false;
     const w = await mountPage(UnitPage);
-    expect(w.find("[data-testid=unit-balance]").exists()).toBe(false);
+    expect(w.find("[data-testid=unit-money]").exists()).toBe(false);
     expect(reads).not.toContain("payment_requests");
     expect(w.findAll("[data-testid=unit-resident]")).toHaveLength(2);
   });

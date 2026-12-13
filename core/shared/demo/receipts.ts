@@ -40,6 +40,8 @@ export interface DemoPaidCharge {
   fund?: string | { id: string } | null;
   due_date?: string | null;
   request_type?: string | null;
+  /** The home it is billed on; the payment takes it. */
+  unit?: string | { id: string } | null;
 }
 
 export interface DemoPaymentRow {
@@ -83,6 +85,7 @@ export interface DemoPaymentWrite {
   organization: string;
   member: string;
   payment_request: string;
+  unit?: string;
   status: "succeeded";
   amount: number;
   net_amount: number;
@@ -117,6 +120,7 @@ export function demoPaymentFor(charge: DemoPaidCharge, byCard: boolean, receivab
     organization: charge.organization,
     member: String(idOf(charge.member)),
     payment_request: charge.id,
+    ...(charge.unit ? { unit: String(idOf(charge.unit)) } : {}),
     status: "succeeded",
     amount,
     net_amount: amount,

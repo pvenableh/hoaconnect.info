@@ -23,7 +23,7 @@
 import { cents } from "./charge-corrections";
 import { splitRefundForFee } from "../billing/fee-booking";
 import { buildStatement, type AllocRow as StatementAlloc, type StatementCharge } from "../receivables/statement";
-import { delinquencyAging, entriesSinceFundOpenings, expenseEntriesFromExpenses, incomeEntriesFromAllocations, openingBalanceFromFunds, summarize } from "../reporting/ledger";
+import { agingByUnit, delinquencyAging, entriesSinceFundOpenings, expenseEntriesFromExpenses, incomeEntriesFromAllocations, openingBalanceFromFunds, summarize } from "../reporting/ledger";
 import { fundBalances, operatingFundOf, unappliedCredit, type FundRow } from "../funds/balances";
 import { accountStatement, type PendingTx, type WaiverApproval } from "./my-account";
 import { adjustmentOf, fundOpeningNow, openingOf, statementTotalNow, underReview, usd as usdLong } from "./opening";
@@ -33,6 +33,7 @@ import { calendarDayOf } from "../calendar-day";
 import { localIsoDate, orgTimeZone } from "../org-timezone";
 import { modeOfRow } from "../billing/stripe-mode";
 import { isCreditMemo } from "../funds/balances";
+import { everOwned, heldCreditByUnit, oneUnit, type UnitLink } from "./unit-money";
 
 type Ref = string | { id?: unknown } | null | undefined;
 const idOf = (v: unknown): string | null =>
@@ -57,6 +58,9 @@ export interface BooksCharge {
   /** Rule 10: a full waiver takes a late fee with its charge. */
   request_type?: string | null;
   source_id?: string | null;
+  /** Rule 15: a charge mirrored from QuickBooks has no home. */
+  source?: string | null;
+  qbo_id?: string | null;
 }
 
 export interface BooksTransaction {
@@ -78,6 +82,9 @@ export interface BooksTransaction {
   date_created?: string | null;
   payment_request?: Ref;
   pending_since?: string | null;
+  /** Rule 15: the home it is for, and whether QuickBooks made it. */
+  unit?: Ref;
+  qbo_id?: string | null;
 }
 
 export interface BooksAllocation {
@@ -118,6 +125,8 @@ export interface BooksRows {
   funds: FundRow[];
   expenses: BooksExpense[];
   transfers: BooksTransfer[];
+  /** `hoa_member_units` (rule 15): who owns which home. None: the community has no homes. */
+  links?: UnitLink[];
   /** Approved waivers (rule 10); none when absent. */
   waivers?: WaiverApproval[];
   /** Members, for names in the messages. */
@@ -174,6 +183,7 @@ export const RULES: ReadonlyArray<{ rule: number; title: string }> = [
   { rule: 9, title: "No card fee on a debit card left unrefunded past 7 days" },
   { rule: 10, title: "My account closes where each household's statement does" },
   { rule: 13, title: "The collections desk agrees with the books" },
+  { rule: 15, title: "Every money row has its home" },
   { rule: 20, title: "The opening holds: fund openings plus the line equal the bank statements" },
 ];
 
@@ -546,6 +556,12 @@ export function checkBooks(
     push(13, rows.charges.length, failures);
   }
 
+  // 15. Every money row has its home (docs/spec-payments-desk.md §11, §17).
+  {
+    const { checked, failures } = homeRule(rows);
+    push(15, checked, failures);
+  }
+
   // 20. The opening holds (docs/spec-payments-desk.md §11, §21.6).
   {
     const { checked, failures } = openingRule(rows);
@@ -553,6 +569,61 @@ export function checkBooks(
   }
 
   return { ok: results.every((r) => r.ok), rules: results };
+}
+
+/**
+ * Rule 15, only where the community links owners to homes. A charge needs a
+ * home when its household has ever owned one; a payment needs one when the
+ * charges it paid are all on one home, and a home it names is the home of each
+ * of those charges. Rows QuickBooks made are excused. Aging by home holds the
+ * same money as aging by household, held credit off both.
+ */
+function homeRule(rows: BooksRows): { checked: number; failures: BooksFailure[] } {
+  const links = rows.links ?? [];
+  if (!links.length) return { checked: 0, failures: [] };
+  const failures: BooksFailure[] = [];
+  const mirrored = (r: { source?: string | null; qbo_id?: string | null }) => r.source === "quickbooks" || !!r.qbo_id;
+  const unitOfCharge = new Map(rows.charges.map((c) => [c.id, idOf(c.unit)]));
+  const live = rows.charges.filter((c) => !CLOSED_CHARGE.has(String(c.status ?? "")));
+
+  for (const c of live) {
+    const m = idOf(c.member);
+    if (idOf(c.unit) || !m || mirrored(c) || !everOwned(links, m)) continue;
+    failures.push({ message: `"${c.title || "Charge"}": no home, though its household owns or has owned one`, rows: [charge(c.id)] });
+  }
+
+  // What each payment paid when it was booked; credit applied later is another bill's.
+  const paid = new Map<string, string[]>();
+  for (const a of rows.allocations) {
+    const t = idOf(a.transaction);
+    const c = idOf(a.payment_request);
+    if (t && c && a.kind === "payment") paid.set(t, [...(paid.get(t) ?? []), c]);
+  }
+  const payments = rows.transactions.filter((t) => t.status === "succeeded" && !mirrored(t));
+  for (const t of payments) {
+    const chargeIds = paid.get(t.id) ?? [];
+    const units = chargeIds.map((id) => unitOfCharge.get(id) ?? null);
+    const named = `Payment ${t.stripe_payment_intent_id || t.id.slice(0, 8)}`;
+    const unit = idOf(t.unit);
+    if (unit) {
+      if (units.some((u) => u && u !== unit)) failures.push({ message: `${named}: its home is not the home of every charge it paid`, rows: [tx(t.id)] });
+    } else if (chargeIds.length && units.every(Boolean) && oneUnit(units)) {
+      failures.push({ message: `${named}: paid one home's charges and names no home`, rows: [tx(t.id)] });
+    }
+  }
+
+  const asOf = "9999-12-31";
+  const memberOf = new Map(rows.charges.map((c) => [c.id, idOf(c.member)]));
+  const creditRows = rows.allocations.map((a) => ({ ...a, member: idOf(a.member) ?? memberOf.get(idOf(a.payment_request) ?? "") ?? null }));
+  const sum = (m: Map<string, number>) => [...m.values()].reduce((s, c) => s + c, 0);
+  const byHome =
+    cents(agingByUnit(live as never, asOf).totals.outstanding) -
+    sum(heldCreditByUnit(creditRows, new Map(rows.transactions.map((t) => [t.id, idOf(t.unit)])), links, new Date().toISOString().slice(0, 10)));
+  const byHousehold =
+    cents(delinquencyAging(live as never, asOf, () => ({ id: "all", name: "all" })).totals.outstanding) - sum(unappliedCredit(creditRows as never));
+  if (byHome !== byHousehold) failures.push({ message: `Aging by home ${usd(byHome)}, by household ${usd(byHousehold)}`, rows: [] });
+
+  return { checked: live.length + payments.length, failures };
 }
 
 /**
@@ -691,6 +762,7 @@ export function booksRowsFrom(read: Record<string, any[] | undefined>): BooksRow
       return t && memos.has(t) ? { ...a, transaction: { id: t, method: "credit_memo" } as never } : a;
     }),
     funds: (read.funds ?? []) as FundRow[],
+    links: (read.links ?? []) as UnitLink[],
     expenses: (read.expenses ?? []) as BooksExpense[],
     transfers: (read.transfers ?? []) as BooksTransfer[],
     waivers: (read.waivers ?? []) as WaiverApproval[],
@@ -719,13 +791,13 @@ export interface BooksReadSpec {
  */
 export function booksReadSpecs(
   orgId: string,
-): Record<"org" | "charges" | "transactions" | "allocations" | "funds" | "expenses" | "transfers" | "waivers" | "people" | "opening" | "openingAdjustments" | "openingApprovals", BooksReadSpec> {
+): Record<"org" | "charges" | "transactions" | "allocations" | "funds" | "links" | "expenses" | "transfers" | "waivers" | "people" | "opening" | "openingAdjustments" | "openingApprovals", BooksReadSpec> {
   const org = { organization: { _eq: orgId } };
   return {
     org: { collection: "hoa_organizations", fields: ["id", "name", "slug", "payments_test_mode", "books_start_date", "timezone", "payment_grace_period_days"], filter: { id: { _eq: orgId } }, limit: 1 },
     charges: {
       collection: "payment_requests",
-      fields: ["id", "title", "status", "member", "unit", "fund", "amount", "amount_paid", "amount_remaining", "due_date", "date_created", "paid_at", "request_type", "source_id"],
+      fields: ["id", "title", "status", "member", "unit", "fund", "amount", "amount_paid", "amount_remaining", "due_date", "date_created", "paid_at", "request_type", "source_id", "source", "qbo_id"],
       filter: org,
       limit: -1,
     },
@@ -733,7 +805,7 @@ export function booksReadSpecs(
       collection: "payment_transactions",
       fields: [
         "id", "status", "method", "member", "amount", "net_amount", "stripe_payment_intent_id",
-        "convenience_fee", "absorbed_fee", "platform_fee", "stripe_fee", "livemode", "metadata", "date_created", "payment_request", "pending_since",
+        "convenience_fee", "absorbed_fee", "platform_fee", "stripe_fee", "livemode", "metadata", "date_created", "payment_request", "pending_since", "unit", "qbo_id",
       ],
       filter: org,
       limit: -1,
@@ -750,6 +822,7 @@ export function booksReadSpecs(
       filter: org,
       limit: -1,
     },
+    links: { collection: "hoa_member_units", fields: ["member_id", "unit_id", "member_type"], filter: { unit_id: org }, limit: -1 },
     expenses: { collection: "payment_expenses", fields: ["id", "fund", "status", "amount", "paid_date", "expense_date"], filter: { ...org, status: { _eq: "paid" } }, limit: -1 },
     transfers: { collection: "fund_transfers", fields: ["id", "from_fund", "to_fund", "amount", "status", "date"], filter: { ...org, status: { _eq: "done" } }, limit: -1 },
     waivers: { collection: "money_approvals", fields: ["charge", "kind", "state", "amount", "decided_at"], filter: { ...org, kind: { _eq: "waive" }, state: { _eq: "approved" } }, limit: -1 },

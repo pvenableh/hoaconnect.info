@@ -33,6 +33,8 @@ export interface OpenResponse {
   unit: { id: string; unitNumber: string | null } | null;
   members: Array<{ id: string; name: string }>;
   charges: OpenCharge[];
+  /** The homes each household can pay for (§17.2). */
+  homes?: Array<{ memberId: string; unitId: string; label: string }>;
   credit: Array<{ memberId: string; memberName: string; cents: number }>;
   creditCents: number;
   applyOrder: "due_date_then_type" | "due_date_only" | "fees_last";

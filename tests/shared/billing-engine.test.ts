@@ -6,6 +6,7 @@ import {
   planAutopay,
   periodsFor,
   periodLabel,
+  existingScheduleKeys,
   nextDueDate,
   type BillableLink,
   type ScheduleLike,
@@ -521,5 +522,22 @@ describe("nextDueDate", () => {
     expect(nextDueDate(schedule({ end_date: "2026-03-31", last_generated_period: "2026-03" }))).toBeNull();
     expect(nextDueDate(schedule({ status: "paused" }))).toBeNull();
     expect(nextDueDate(schedule({ status: "canceled" }))).toBeNull();
+  });
+});
+
+describe("a unit sold mid-month (spec-payments-desk §17.6)", () => {
+  const seller = link({ member: "jane", end_date: "2026-12-14" });
+  const buyer = link({ member: "sam", start_date: "2026-12-15" });
+  const december = charge({ id: "dec", member: "jane", schedule: "sch1", due_date: "2026-12-01", period_start: "2026-12-01" });
+
+  it("leaves this month's charge the seller's and bills the next to the buyer", () => {
+    const before = structuredClone(december);
+    const existingKeys = existingScheduleKeys([december], () => false);
+    const run = (asOf: string, floor: string) =>
+      chargesDueForPeriod(schedule({ last_generated_period: floor }), [seller, buyer], asOf, { existingKeys });
+    expect(run("2026-12-15", "2026-12")).toEqual([]);
+    const january = run("2027-01-01", "2026-12");
+    expect(january.map((c) => [c.member, c.unit, c.period_start, c.amount])).toEqual([["sam", "u1", "2027-01-01", 300]]);
+    expect(december).toEqual(before);
   });
 });

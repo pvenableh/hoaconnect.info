@@ -3,7 +3,6 @@
 // makes and the tests check the rules without mounting it.
 
 import { matchesQuery, type AzGroup } from "#core/shared/people/az-groups";
-import { OPEN_CHARGE_STATUSES } from "#core/shared/money/member-balance";
 import type { TileLink } from "#core/shared/units/unit-tiles";
 
 const coll = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
@@ -64,45 +63,4 @@ export function latest<T extends { end_date?: string | null; start_date?: string
     String(b.end_date ?? b.start_date ?? "").localeCompare(String(a.end_date ?? a.start_date ?? "")),
   );
   return { rows: sorted.slice(0, n), more: Math.max(0, sorted.length - n), all: sorted };
-}
-
-export interface UnitCharge {
-  member?: string | { id: string } | null;
-  unit?: string | { id: string } | null;
-  amount_remaining?: number | string | null;
-}
-
-const refId = (r: string | { id: string } | null | undefined) => (typeof r === "string" ? r : (r?.id ?? null));
-
-/**
- * The filter for one read of a unit's open charges: those billed to the unit,
- * and those billed to its current residents with no unit named.
- */
-export function unitChargesFilter(orgId: string, unitId: string, memberIds: string[]) {
-  return {
-    organization: { _eq: orgId },
-    status: { _in: [...OPEN_CHARGE_STATUSES] },
-    _or: [
-      { unit: { _eq: unitId } },
-      ...(memberIds.length ? [{ _and: [{ unit: { _null: true } }, { member: { _in: memberIds } }] }] : []),
-    ],
-  };
-}
-
-/** Dollars owed on the unit and the number of open charges, from that read. */
-export function unitBalance(charges: UnitCharge[], unitId: string, memberIds: string[]) {
-  const members = new Set(memberIds);
-  let cents = 0;
-  let count = 0;
-  for (const c of charges) {
-    const amount = Number(c.amount_remaining ?? 0);
-    if (!(amount > 0)) continue;
-    const unit = refId(c.unit);
-    const member = refId(c.member);
-    if (unit === unitId || (!unit && member && members.has(member))) {
-      cents += Math.round(amount * 100);
-      count += 1;
-    }
-  }
-  return { owed: cents / 100, count };
 }

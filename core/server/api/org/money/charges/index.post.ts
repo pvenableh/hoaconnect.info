@@ -4,15 +4,20 @@
  * charges; written with the app's token so the fund is checked on the server.
  *
  * Body: { orgId, charge: { member, request_type, title, amount, due_date?,
- * description?, fund? } }. The member must be the community's. `fund` is an
+ * description?, fund?, unit? } }. The member must be the community's. `fund` is an
  * open fund of the community (400 for a closed one, or one that is not the
  * community's); none lands in Operating. A late fee always lands in Operating
  * (Q4), whatever fund the form sent. Schedules stay on the SDK in Phase 1; the
  * billing worker refuses a closed fund for what they generate.
+ *
+ * `unit` is the home the charge is for (spec-payments-desk §17.2): required
+ * when the member has ever owned one (400), and one they are or were linked to
+ * (422).
  */
 import { readItems } from "@directus/sdk";
 import { z } from "zod";
 import { requireNoAccountingLead } from "#core/server/utils/quickbooks";
+import { everOwned, memberUnitIds, type UnitLink } from "#core/shared/money/unit-money";
 import { notifyChargesPosted } from "#core/server/utils/payment-notify";
 
 const text = (max: number) => z.string().trim().max(max).nullable().optional();
@@ -28,6 +33,7 @@ const body = z
         due_date: z.string().date("Choose a valid due date.").nullable().optional(),
         description: text(2000),
         fund: z.string().uuid("That isn't a valid id.").nullable().optional(),
+        unit: z.string().uuid("That isn't a valid id.").nullable().optional(),
       })
       .strict(),
   })
@@ -45,9 +51,22 @@ export default defineEventHandler(async (event) => {
   await requireNoAccountingLead(orgId); // QuickBooks leads: spec-quickbooks.md Q6, 409 quickbooks_leads
 
   const members = ((await getTypedDirectus().request(
-    readItems("hoa_members" as never, { filter: { id: { _eq: charge.member }, organization: { _eq: orgId } } as never, fields: ["id"] as never, limit: 1 })
+    readItems("hoa_members" as never, { filter: { id: { _eq: charge.member }, organization: { _eq: orgId } } as never, fields: ["id", "first_name", "last_name"] as never, limit: 1 })
   )) ?? []) as any[];
   if (!members.length) throw createError({ statusCode: 400, message: "That member isn't in this community." });
+
+  const links = ((await getTypedDirectus().request(
+    readItems("hoa_member_units" as never, { filter: { member_id: { _eq: charge.member } } as never, fields: ["member_id", "unit_id", "member_type"] as never, limit: -1 })
+  )) ?? []) as UnitLink[];
+  const unit = charge.unit ?? null;
+  if (!unit && everOwned(links, charge.member)) throw createError({ statusCode: 400, message: "Pick the home." });
+  if (unit && !memberUnitIds(links, charge.member).includes(unit)) {
+    const [home] = ((await getTypedDirectus().request(
+      readItems("hoa_units" as never, { filter: { id: { _eq: unit }, organization: { _eq: orgId } } as never, fields: ["unit_number"] as never, limit: 1 })
+    )) ?? []) as any[];
+    const name = [members[0].first_name, members[0].last_name].filter(Boolean).join(" ") || "That member";
+    throw createError({ statusCode: 422, message: `${name} is not an owner of ${home?.unit_number ? `Unit ${home.unit_number}` : "that home"}.` });
+  }
 
   const fund = await resolveFund(orgId, charge.request_type === "late_fee" ? null : charge.fund, undefined, await fundsOnFor(event, orgId));
 
@@ -56,6 +75,7 @@ export default defineEventHandler(async (event) => {
     {
       organization: orgId,
       member: charge.member,
+      unit,
       request_type: charge.request_type,
       title: charge.title,
       amount: charge.amount,

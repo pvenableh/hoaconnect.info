@@ -176,10 +176,11 @@ export async function loadHousehold(orgId: string, memberId: string): Promise<an
 }
 
 /**
- * The unit a moved charge takes: the household's primary unit, or its only
- * one; none when it has several and none is primary, or none at all.
+ * The unit a moved charge takes: the home it is already on when the household
+ * is linked to it (the home keeps its balance, §17), else its primary unit, or
+ * its only one; none when it has several and none is primary, or none at all.
  */
-export async function householdUnit(memberId: string): Promise<string | null> {
+export async function householdUnit(memberId: string, keep: string | null = null): Promise<string | null> {
   const rows = ((await getTypedDirectus().request(
     readItems("hoa_member_units", {
       filter: { member_id: { _eq: memberId }, end_date: { _null: true } } as any,
@@ -187,6 +188,7 @@ export async function householdUnit(memberId: string): Promise<string | null> {
       limit: -1,
     })
   )) ?? []) as any[];
+  if (keep && rows.some((r) => idOf(r.unit_id) === keep)) return keep;
   const primary = rows.find((r) => r.is_primary_unit === true);
   if (primary) return idOf(primary.unit_id);
   return rows.length === 1 ? idOf(rows[0].unit_id) : null;

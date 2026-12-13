@@ -393,3 +393,37 @@ describe("the record", () => {
     expect(notified).toEqual([expect.objectContaining({ organizationId: ORG, memberId: ID.memberBob, amount: 350, label: "March dues" })]);
   });
 });
+
+describe("the home a payment is for (spec-payments-desk §17.2)", () => {
+  const [A, B] = [uuid(961), uuid(962)];
+  beforeEach(() => {
+    state.db.hoa_units = [{ id: A, organization: ORG, unit_number: "7" }, { id: B, organization: ORG, unit_number: "8" }];
+    state.db.hoa_member_units = [
+      { id: "l1", member_id: ID.memberBob, unit_id: A, member_type: "owner" },
+      { id: "l2", member_id: ID.memberBob, unit_id: B, member_type: "owner" },
+    ];
+    charge(C.march).unit = A;
+    charge(C.april).unit = B;
+    charge(C.roof).unit = A;
+    charge(C.fee).unit = A;
+  });
+
+  it("takes the one home of its lines, and none when they span two", async () => {
+    await record({ lines: [{ chargeId: C.march, amount: 300 }] });
+    expect(txs()[0]!.unit).toBe(A);
+    await record({ amount: 325, lines: [{ chargeId: C.april, amount: 300 }, { chargeId: C.fee, amount: 25 }] });
+    expect(txs()[1]!.unit).toBeNull();
+  });
+
+  it("For one home pays that home's charges only and carries it", async () => {
+    await record({ unit: B, amount: 400 });
+    expect(txs()[0]!.unit).toBe(B);
+    expect(allocs().filter((a) => a.kind === "payment").map((a) => a.payment_request)).toEqual([C.april]);
+  });
+
+  it("refuses another home's charge under For, and a home that is not theirs", async () => {
+    expect((await fail({ unit: B, lines: [{ chargeId: C.march, amount: 300 }] }))?.statusCode).toBe(409);
+    expect((await fail({ unit: uuid(999) }))?.statusCode).toBe(422);
+    expect(txs()).toHaveLength(0);
+  });
+});
