@@ -61,6 +61,7 @@ function input(): PayLinkBillInput {
     fundNames: new Map([["c1", "Operating"], ["c2", "Reserve"]]),
     balance: { postedCents: 57000, onItsWayCents: 0, creditCents: 0, leftCents: 57000 },
     quotes: { us_bank_account: quote(32300), card: quote(32960) },
+    feeFree: { us_bank_account: false, card: false },
     cardPercentBps: 300,
     cardPaused: false,
     otherWays: "Check to the HOA",
@@ -91,6 +92,7 @@ describe("toPayLinkBill (§3.6)", () => {
         "balance", "balance.postedCents", "balance.onItsWayCents", "balance.creditCents", "balance.leftCents",
         "quotes", "quotes.us_bank_account", "quotes.us_bank_account.subtotalCents", "quotes.us_bank_account.creditUsedCents", "quotes.us_bank_account.feeCents", "quotes.us_bank_account.totalCents",
         "quotes.card", "quotes.card.subtotalCents", "quotes.card.creditUsedCents", "quotes.card.feeCents", "quotes.card.totalCents",
+        "feeFree", "feeFree.us_bank_account", "feeFree.card",
         "cardPercentBps", "cardPaused", "otherWays", "connectAccountId", "livemode", "receiptOnFile", "hasAccount", "expiresAt",
       ].sort(),
     );

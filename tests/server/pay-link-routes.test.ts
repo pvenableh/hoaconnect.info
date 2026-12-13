@@ -171,6 +171,21 @@ describe("GET /api/pay/[token]", () => {
     expect(res.quotes.card).toMatchObject({ subtotalCents: 25000 });
   });
 
+  it("with nothing left to price, still says which way to pay has no fee: a state that bans a card fee", async () => {
+    charges[0]!.amount_paid = "250.00";
+    org.__quote = { state: "FL" };
+    const res = await getHandler(event);
+    expect(res.quotes).toEqual({ us_bank_account: null, card: null });
+    expect(res.feeFree).toEqual({ us_bank_account: false, card: true });
+  });
+
+  it("a card fee the state allows is not fee-free; a priced quote decides when there is one", async () => {
+    const res = await getHandler(event);
+    expect(res.feeFree).toEqual({ us_bank_account: false, card: false });
+    charges[0]!.amount_paid = "250.00";
+    expect((await getHandler(event)).feeFree).toEqual({ us_bank_account: false, card: false });
+  });
+
   it("leaks nothing about the person (S4): no name, email, phone, address, member, user or token", async () => {
     const json = JSON.stringify(await getHandler(event));
     for (const s of ["Jane", "Owner", "jane.owner@example.com", "jane.user@example.com", "555-0199", "12 Elm St", MEMBER, USER, TOKEN, "board@oak.example", "555-0100"]) {

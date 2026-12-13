@@ -146,6 +146,12 @@ export function directChargeApplicationFeeCents(q: Pick<Quote, "feeCents" | "str
 
 const whole = (n: unknown): number => (typeof n === "number" && Number.isFinite(n) ? Math.max(0, Math.round(n)) : 0);
 
+/** Rule 5 at any amount: this way to pay costs the owner no fee (the community pays, the state bans it, or no fee is set). */
+export function feeWaived(fee: FeeSettings, communityState: string | null | undefined, method: PayMethod): boolean {
+  if (fee.payer === "community" || stateDisallowsFee(communityState, method)) return true;
+  return method === "us_bank_account" ? whole(fee.bankFlatCents) === 0 : whole(fee.cardPercentBps) === 0;
+}
+
 export function quote(input: QuoteInput): Quote {
   const byId = new Map(input.charges.map((c) => [String(c.id), c]));
   const ticked: QuoteCharge[] = [];

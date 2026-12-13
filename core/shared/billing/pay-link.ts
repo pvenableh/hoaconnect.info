@@ -51,6 +51,8 @@ export interface PayLinkBill {
   bills: PayLinkBillEntry[];
   balance: PayLinkBalance;
   quotes: { us_bank_account: QuoteSummary | null; card: QuoteSummary | null };
+  /** A way to pay that costs this home no fee at any amount (a state ban, the community pays). */
+  feeFree: { us_bank_account: boolean; card: boolean };
   cardPercentBps: number;
   cardPaused: boolean;
   otherWays: string | null;
@@ -76,6 +78,7 @@ export interface PayLinkBillInput {
   fundNames: ReadonlyMap<string, string>;
   balance: PayLinkBalance;
   quotes: { us_bank_account: Quote | null; card: Quote | null };
+  feeFree: { us_bank_account: boolean; card: boolean };
   cardPercentBps: number;
   cardPaused: boolean;
   otherWays: string | null;
@@ -114,6 +117,7 @@ export function toPayLinkBill(i: PayLinkBillInput): PayLinkBill {
       leftCents: i.balance.leftCents,
     },
     quotes: { us_bank_account: quoteSummary(i.quotes.us_bank_account), card: quoteSummary(i.quotes.card) },
+    feeFree: { us_bank_account: i.feeFree.us_bank_account === true, card: i.feeFree.card === true },
     cardPercentBps: i.cardPercentBps,
     cardPaused: i.cardPaused === true,
     otherWays: i.otherWays ?? null,
