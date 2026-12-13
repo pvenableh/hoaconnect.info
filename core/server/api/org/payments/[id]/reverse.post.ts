@@ -18,6 +18,8 @@
  *   exactly what it paid there.
  * - The transaction's `net_amount` becomes the sum of its allocations, so the
  *   two always agree; it is `refunded` when nothing is left.
+ * - Nothing left also reverses the interest a late entry took off for this
+ *   payment (interest-back.ts).
  * - `clientKey` is a UUID the reverse dialog made when it opened. A replay of
  *   the same key (a double click, a retry) books nothing and answers with the
  *   first reversal; it only finishes one that stopped part way. The rows are
@@ -56,6 +58,7 @@ import {
   type StoredRow,
 } from "#core/server/utils/allocations";
 import { receivablesAccessFrom } from "#core/server/utils/billing-access";
+import { returnInterestTakenBack } from "#core/server/utils/interest-back";
 import { readBatchWithLead, refuseWhileQuickbooksLeads } from "#core/server/utils/quickbooks";
 import { orgMembersSpec, seatsOfMembers } from "#core/server/utils/money-approvals";
 import type { AllocLine, AllocPick } from "#core/shared/funds/allocate";
@@ -262,6 +265,10 @@ export default defineEventHandler(async (event) => {
     net: netCents == null ? null : fromCents(netCents),
     status: netCents == null ? tx.status : status,
   };
+  // A payment reversed in full gives back nothing for late entry either.
+  if (netCents != null && status === "refunded" && memberId) {
+    await returnInterestTakenBack({ orgId, transactionId, memberId, date: allocationDate() });
+  }
   if (concurrent || (replay && netWritten)) {
     return { ...answer, replayed: true, recorded: null, recordError: null, summary: null };
   }

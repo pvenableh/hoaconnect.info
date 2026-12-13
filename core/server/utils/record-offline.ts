@@ -45,6 +45,7 @@ import {
 import { operatingFundId } from "#core/server/utils/funds";
 import { createAs } from "#core/server/utils/create-as";
 import { interestForRecord } from "#core/server/utils/interest-to-date";
+import { takeBackInterest } from "#core/server/utils/interest-back";
 import { orgMembersSpec } from "#core/server/utils/money-approvals";
 import { allocateExplicit, allocatePayment, type AllocLine, type AllocPick } from "#core/shared/funds/allocate";
 import { isRecordNotUnique } from "#core/shared/funds/dedupe";
@@ -248,7 +249,15 @@ export async function recordOffline(event: H3Event, input: RecordOfflineInput) {
   const prior = read.prior?.[0];
   if (prior) {
     const answer = await replayOf(directus, orgId, prior, memberId, amountCents, true);
-    if (answer) return answer;
+    if (answer) {
+      // The first request may have stopped before this; it adds nothing twice.
+      await takeBackInterest({
+        orgId, transactionId: String(prior.id), memberId, receivedOn,
+        order: asApplyOrder(read.org?.[0]?.allocation_order),
+        recordedBy: String((input.user as { id?: unknown } | null)?.id ?? "") || null,
+      });
+      return answer;
+    }
   }
 
   if (depositId) {
@@ -389,6 +398,9 @@ export async function recordOffline(event: H3Event, input: RecordOfflineInput) {
     for (const id of booked.paidChargeIds) await closeWaiversOfPaidCharge(orgId, id, origin);
   }
 
+  // Money received before interest already posted: the days after are taken back as a credit.
+  const interestBackCents = transactionId ? await takeBackInterest({ orgId, transactionId, memberId, receivedOn, order, recordedBy: actor.userId }) : 0;
+
   const entry = buildPaymentRecordedEntry({
     organizationId: orgId,
     organizationName: read.org?.[0]?.name ?? null,
@@ -414,7 +426,7 @@ export async function recordOffline(event: H3Event, input: RecordOfflineInput) {
 
   const lines = booked?.lines ?? [];
   const logged = entry && lines.length
-    ? { ...entry, payload: { ...entry.payload, allocations: allocationsByFund(lines), credit: (booked?.creditCents ?? 0) / 100 } }
+    ? { ...entry, payload: { ...entry.payload, allocations: allocationsByFund(lines), credit: (booked?.creditCents ?? 0) / 100, ...(interestBackCents ? { interestBack: interestBackCents / 100 } : {}) } }
     : entry;
 
   let recorded = false;
@@ -448,6 +460,7 @@ export async function recordOffline(event: H3Event, input: RecordOfflineInput) {
     allocations: allocationsByFund(lines),
     credit: fromCents(booked?.creditCents ?? split.creditCents),
     paidChargeIds: booked?.paidChargeIds ?? [],
+    ...(interestBackCents ? { interestBack: fromCents(interestBackCents) } : {}),
     recorded,
     recordError,
     summary: entry?.summary ?? null,

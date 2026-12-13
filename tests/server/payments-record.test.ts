@@ -17,6 +17,7 @@ import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from "vite
 import { ID, ORG, OTHER, PERSONAS, ev, seed, stubGlobals, uuid, type Db, type Who } from "./__fixtures__/responsibilities-db";
 import { ROLE, stubMoney, type MoneyCapture } from "./__fixtures__/money-env";
 import { featureOn } from "#core/shared/finance/levels";
+import { booksRowsFrom, checkBooks } from "#core/shared/money/books-check";
 
 vi.mock("@directus/sdk", async () => (await import("./__fixtures__/responsibilities-db")).sdkMock());
 
@@ -493,5 +494,92 @@ describe("a balance brought forward's fees part (spec-payments-desk §19.4, D-76
       [C.april, 60],
       [C.march, 40],
     ]);
+  });
+});
+
+describe("money received before interest already posted (4.9c)", () => {
+  const LINE = uuid(880);
+  const posted = () => {
+    Object.assign(state.db.hoa_organizations!.find((o) => o.id === ORG)!, {
+      allocation_order: "interest_first",
+      payment_grace_period_days: 0,
+      interest_enabled: true,
+      interest_rate: 18,
+      interest_rate_history: [{ from: "2026-01-01", rate: 18 }],
+    });
+    state.db.quickbooks_links = [];
+    state.db.opening_adjustments = [];
+    state.db.payment_requests = [
+      { id: C.march, organization: ORG, member: ID.memberBob, unit: null, title: "November dues", request_type: "monthly_dues", status: "overdue", amount: 300, amount_paid: 0, amount_remaining: 300, due_date: "2026-11-01", source: "schedule", metadata: null, fund: null },
+      // Posted through the 15th: Nov 2–15 at 18% on $300.
+      { id: LINE, organization: ORG, member: ID.memberBob, unit: null, title: "Interest on November dues, Nov 2–15", request_type: "interest", status: "active", amount: 2.07, amount_paid: 0, amount_remaining: 2.07, due_date: "2026-11-15", source: "interest", source_id: C.march, period_start: "2026-11-02", period_end: "2026-11-15", date_created: "2026-11-15T00:00:00Z", metadata: null, fund: null },
+    ];
+  };
+  const memos = () => txs().filter((t) => t.method === "credit_memo");
+  const charge = (id: string) => state.db.payment_requests!.find((c) => c.id === id)!;
+  const books = () =>
+    checkBooks(
+      booksRowsFrom({
+        org: state.db.hoa_organizations!.filter((o) => o.id === ORG),
+        charges: state.db.payment_requests!,
+        transactions: txs(),
+        allocations: allocs(),
+        funds: state.db.finance_funds!,
+      }),
+      { mode: "test", now: new Date("2026-11-20T12:00:00Z") },
+    ).rules.filter((r) => !r.ok);
+
+  it("takes back the days after the day received, leaving what an on-time entry would", async () => {
+    posted();
+    // $300 and Nov 2–5's $0.59, paid on the 5th.
+    const out = await record({ amount: 300.59, receivedOn: "2026-11-05" });
+    expect(out.interestBack).toBe(1.48);
+    expect(memos()).toEqual([expect.objectContaining({ amount: 1.48, member: ID.memberBob, received_on: "2026-11-05" })]);
+    expect([charge(C.march), charge(LINE)].map((c) => [c.amount_remaining, c.status])).toEqual([[0, "paid"], [0, "paid"]]);
+    // The memo's credit is all used: the household holds none.
+    const held = allocs().filter((a) => !a.payment_request).reduce((s, a) => s + Math.round(a.amount * 100), 0);
+    expect(held).toBe(0);
+    expect(books()).toEqual([]);
+  });
+
+  it("takes back only what the part paid had earned since", async () => {
+    posted();
+    await record({ amount: 100, receivedOn: "2026-11-05" });
+    expect(memos().map((t) => t.amount)).toEqual([0.48]);
+    expect(charge(C.march).amount_remaining).toBe(201.59);
+    expect(books()).toEqual([]);
+  });
+
+  it("adds nothing on a replay", async () => {
+    posted();
+    const clientKey = crypto.randomUUID();
+    await record({ amount: 300.59, receivedOn: "2026-11-05", clientKey });
+    const rows = allocs().length;
+    await expect(record({ amount: 300.59, receivedOn: "2026-11-05", clientKey })).resolves.toMatchObject({ replayed: true });
+    expect(memos()).toHaveLength(1);
+    expect(allocs()).toHaveLength(rows);
+    expect(books()).toEqual([]);
+  });
+
+  it("takes nothing back when the money arrived after the last day posted", async () => {
+    posted();
+    const out = await record({ amount: 100, receivedOn: "2026-11-15" });
+    expect(out.interestBack).toBeUndefined();
+    expect(memos()).toEqual([]);
+  });
+
+  it("gives the interest back when the check bounces, once", async () => {
+    posted();
+    const { transactionId } = await record({ amount: 300.59, receivedOn: "2026-11-05" });
+    const reverse = (await import("#core/server/api/org/payments/[id]/reverse.post")).default;
+    const body = { orgId: ORG, amount: 300.59, reason: "returned", clientKey: crypto.randomUUID() };
+    await reverse(ev({ params: { id: transactionId }, body }));
+    // Both are owed as if the check had never come, and the memo is spent.
+    expect([charge(C.march), charge(LINE)].map((c) => c.amount_remaining)).toEqual([300, 2.07]);
+    expect(memos()).toEqual([expect.objectContaining({ status: "refunded", net_amount: 0 })]);
+    expect(books()).toEqual([]);
+    const rows = allocs().length;
+    await reverse(ev({ params: { id: transactionId }, body }));
+    expect(allocs()).toHaveLength(rows);
   });
 });

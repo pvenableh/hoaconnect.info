@@ -259,3 +259,27 @@ describe("interest up to the day received, on Assign (spec-payments-desk §19.3)
     expect(txs()[0]).toMatchObject({ unidentified: true, member: null });
   });
 });
+
+describe("assigning money received before interest already posted (4.9c)", () => {
+  const LINE = uuid(880);
+  it("takes back the days after the day received, once", async () => {
+    Object.assign(state.db.hoa_organizations!.find((o) => o.id === ORG)!, {
+      allocation_order: "interest_first",
+      payment_grace_period_days: 0,
+      interest_enabled: true,
+      interest_rate: 18,
+      interest_rate_history: [{ from: "2026-01-01", rate: 18 }],
+    });
+    state.db.opening_adjustments = [];
+    state.db.payment_requests = [
+      { id: C.march, organization: ORG, member: ID.memberBob, unit: null, title: "November dues", request_type: "monthly_dues", status: "overdue", amount: 300, amount_paid: 0, amount_remaining: 300, due_date: "2026-11-01", source: "schedule", metadata: null, fund: null },
+      { id: LINE, organization: ORG, member: ID.memberBob, unit: null, title: "Interest on November dues, Nov 2–15", request_type: "interest", status: "active", amount: 2.07, amount_paid: 0, amount_remaining: 2.07, due_date: "2026-11-15", source: "interest", source_id: C.march, period_start: "2026-11-02", period_end: "2026-11-15", date_created: "2026-11-15T00:00:00Z", metadata: null, fund: null },
+    ];
+    const check = await unnamed({ amount: 300.59, receivedOn: "2026-11-05" });
+    const clientKey = crypto.randomUUID();
+    await expect(name(check.transactionId, { clientKey })).resolves.toMatchObject({ interestBack: 1.48 });
+    await name(check.transactionId, { clientKey });
+    expect(txs().filter((t) => t.method === "credit_memo").map((t) => t.amount)).toEqual([1.48]);
+    expect([charge(C.march), charge(LINE)].map((c) => c.amount_remaining)).toEqual([0, 0]);
+  });
+});

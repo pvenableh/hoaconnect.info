@@ -25,6 +25,7 @@ import { createAs } from "#core/server/utils/create-as";
 import { orgMembersSpec } from "#core/server/utils/money-approvals";
 import { offlineReadSpecs } from "#core/server/utils/record-offline";
 import { interestForRecord } from "#core/server/utils/interest-to-date";
+import { takeBackInterest } from "#core/server/utils/interest-back";
 import { operatingFundId } from "#core/server/utils/funds";
 import {
   allocationRows,
@@ -294,6 +295,11 @@ export async function assignPayment(
   if (!isUnidentified(payment)) {
     // The same request again: what it booked.
     if (metadataOf(payment.metadata).assign_key === clientKey && idOf(payment.member) === memberId) {
+      // The first request may have stopped before this; it adds nothing twice.
+      await takeBackInterest({
+        orgId, transactionId, memberId, receivedOn: String(payment.received_on ?? payment.date_created ?? "").slice(0, 10),
+        order: asApplyOrder(read.org?.[0]?.allocation_order), recordedBy: String((input.user as { id?: unknown } | null)?.id ?? "") || null,
+      });
       return assigned(transactionId, booked.map(asLine), true);
     }
     if (!payment.assigned_at) throw conflict("This payment already has a name.");
@@ -399,6 +405,9 @@ export async function assignPayment(
     for (const id of paidChargeIds) await closeWaiversOfPaidCharge(orgId, id, origin);
   }
 
+  // Money received before interest already posted: the days after are taken back as a credit.
+  const interestBackCents = await takeBackInterest({ orgId, transactionId, memberId, receivedOn, order, recordedBy: actor.userId });
+
   const creditCents = all.filter((l) => l.kind === "credit").reduce((s, l) => s + l.amountCents, 0);
   let recorded = false;
   let recordError: string | null = null;
@@ -420,7 +429,7 @@ export async function assignPayment(
   });
   if (entry) {
     try {
-      await writeAuditEntry({ ...entry, payload: { ...entry.payload, allocations: allocationsByFund(all), credit: creditCents / 100 } });
+      await writeAuditEntry({ ...entry, payload: { ...entry.payload, allocations: allocationsByFund(all), credit: creditCents / 100, ...(interestBackCents ? { interestBack: interestBackCents / 100 } : {}) } });
       recorded = true;
     } catch (e: any) {
       console.error("[record-unidentified] audit write failed:", e);
@@ -438,7 +447,7 @@ export async function assignPayment(
     transactionId,
   });
 
-  return { ...assigned(transactionId, all, false), paidChargeIds, recorded, recordError, summary: entry?.summary ?? null };
+  return { ...assigned(transactionId, all, false), paidChargeIds, ...(interestBackCents ? { interestBack: fromCents(interestBackCents) } : {}), recorded, recordError, summary: entry?.summary ?? null };
 }
 
 function assigned(transactionId: string, lines: AllocLine[], replayed: boolean) {
