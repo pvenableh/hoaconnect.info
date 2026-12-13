@@ -112,7 +112,7 @@ export const worksheetReason = (year: number): string => `From bank statements, 
 
 // ── Balances brought forward (§9) ───────────────────────────────────────────
 
-export type BroughtForwardState = "ask" | "brought" | "more_than_owed" | "overpaid" | "no_owner" | "settled";
+export type BroughtForwardState = "ask" | "waiting" | "brought" | "more_than_owed" | "overpaid" | "no_owner" | "settled";
 
 export interface BroughtForwardProposal {
   unitId: string;
@@ -136,9 +136,11 @@ export function broughtForwardProposals(input: {
 }): BroughtForwardProposal[] {
   const home = new Map(input.homes.map((h) => [h.unitId, h]));
   const already = new Map<string, number>();
+  const waiting = new Set<string>();
   for (const a of input.adjustments) {
     if (a.kind !== "owner" || a.amountCents <= 0 || !a.unitId || (a.status !== "proposed" && a.status !== "posted")) continue;
     already.set(a.unitId, (already.get(a.unitId) ?? 0) + a.amountCents + a.feesCents);
+    if (a.status === "proposed") waiting.add(a.unitId);
   }
   return input.grid
     .filter((g) => g.differenceCents != null && (g.differenceCents !== 0 || already.has(g.unitId)))
@@ -148,7 +150,7 @@ export function broughtForwardProposals(input: {
       const h = home.get(g.unitId);
       const proposed = Math.max(0, owed - done);
       const state: BroughtForwardState =
-        owed < 0 ? "overpaid" : done > owed ? "more_than_owed" : proposed === 0 ? (done ? "brought" : "settled") : !h ? "no_owner" : "ask";
+        owed < 0 ? "overpaid" : done > owed ? "more_than_owed" : proposed === 0 ? (done ? (waiting.has(g.unitId) ? "waiting" : "brought") : "settled") : !h ? "no_owner" : "ask";
       return {
         unitId: g.unitId,
         label: g.label,

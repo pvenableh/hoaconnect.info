@@ -71,7 +71,7 @@ function historySpecs(orgId: string, unitIds: readonly string[], years: readonly
         histRates: { collection: "past_rates", fields: [...RATE_FIELDS], filter: org, sort: ["from_month", "id"], limit: -1 },
         histLines: {
           collection: "bank_row_lines",
-          fields: ["id", "kind", "unit", "amount", "for_months", "confirmed_by", "confirmed_at", "row.date", "row.name", "row.merchant"],
+          fields: ["id", "kind", "unit", "amount", "for_months", "confirmed_by", "confirmed_at", "row.id", "row.date", "row.name", "row.merchant"],
           filter: {
             ...org,
             unit: { _in: units },
@@ -119,6 +119,7 @@ function historiesFrom(read: Record<string, any[]>, homes: readonly Home[], year
     forMonths: Array.isArray(l.for_months) ? l.for_months.map((m: any) => ({ month: String(m.month), cents: Number(m.cents ?? 0) })) : null,
     confirmed: !!bankRefId(l.confirmed_by),
     confirmedAt: l.confirmed_at ?? null,
+    rowId: bankRefId(l.row),
     rowDate: String(l.row?.date ?? "").slice(0, 10),
     rowName: l.row?.name ?? null,
     rowMerchant: l.row?.merchant ?? null,

@@ -141,6 +141,21 @@ describe("the foot", () => {
   });
 });
 
+describe("one payment split into lines (PB.9)", () => {
+  it("dues and an assessment from one bank row read as one payment; two rows on one day stay two", () => {
+    const lines = [
+      pay("2026-01", "2026-01-10", { rowId: "r1", cents: 20_000, forMonths: [{ month: "2026-01", cents: 20_000 }] }),
+      pay("2026-01", "2026-01-10", { rowId: "r1", cents: 10_000, forMonths: [{ month: "2026-01", cents: 10_000 }] }),
+      pay("2026-02", "2026-02-10", { rowId: "r2", cents: 15_000, forMonths: [{ month: "2026-02", cents: 15_000 }] }),
+      pay("2026-02", "2026-02-10", { rowId: "r3", cents: 15_000, forMonths: [{ month: "2026-02", cents: 15_000 }] }),
+    ];
+    const y = earlierHistory(base({ lines }))!;
+    expect(y.months[0]!.payments).toEqual([{ date: "2026-01-10", cents: 30_000, method: "Zelle" }]);
+    expect(y.months[0]!.paidCents).toBe(30_000);
+    expect(y.months[1]!.payments).toHaveLength(2);
+  });
+});
+
 describe("the reference ledger", () => {
   it("dated rows inside the ownership, charged and paid, headed as earlier records", () => {
     const y = earlierHistory(base({

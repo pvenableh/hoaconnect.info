@@ -6,9 +6,10 @@
 import { centsMoney } from "~/components/Bank/bank";
 import type { Figure } from "#core/shared/bank/past-summary";
 
-const props = defineProps<{ figure: Figure; title: string; empty?: string }>();
+/** `unsigned`: the amount without its sign, where the words already say which way ("paid out"). */
+const props = defineProps<{ figure: Figure; title: string; empty?: string; unsigned?: boolean }>();
 const emit = defineEmits<{ open: [{ title: string; figure: Figure }] }>();
-const text = computed(() => (props.figure.rows.length ? centsMoney(props.figure.cents) : (props.empty ?? centsMoney(0))));
+const text = computed(() => (props.figure.rows.length ? centsMoney(props.unsigned ? Math.abs(props.figure.cents) : props.figure.cents) : (props.empty ?? centsMoney(0))));
 </script>
 
 <template>

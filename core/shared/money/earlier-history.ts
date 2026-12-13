@@ -33,6 +33,8 @@ export interface HistoryLine {
   forMonths: ReadonlyArray<{ month: string; cents: number }> | null;
   confirmed: boolean;
   confirmedAt?: string | null;
+  /** The bank row: two lines of one row (dues and an assessment) are one payment to the owner. */
+  rowId?: string | null;
   rowDate: string;
   rowName?: string | null;
   rowMerchant?: string | null;
@@ -286,6 +288,7 @@ export function earlierHistory(input: EarlierHistoryInput): EarlierYear | null {
   );
   const extras: EarlierYear["extras"] = [];
   const used: Array<string | null | undefined> = [];
+  const rowOf = new Map<string, EarlierPayment>();
 
   for (const l of input.lines ?? []) {
     if (!l.confirmed || l.unitId !== input.unitId) continue;
@@ -299,7 +302,13 @@ export function earlierHistory(input: EarlierHistoryInput): EarlierYear | null {
         const m = byMonth.get(p.month);
         if (!m || !inYear.has(p.month)) continue;
         m.paidCents += p.cents;
-        m.payments.push({ date, cents: p.cents, method });
+        const same = l.rowId ? rowOf.get(`${p.month}|${l.rowId}`) : undefined;
+        if (same) same.cents += p.cents;
+        else {
+          const pay = { date, cents: p.cents, method };
+          m.payments.push(pay);
+          if (l.rowId) rowOf.set(`${p.month}|${l.rowId}`, pay);
+        }
         used.push(l.confirmedAt);
       }
     } else if (date >= first && date <= last && (l.kind === "paid_ahead" || l.kind === "owner_refund")) {

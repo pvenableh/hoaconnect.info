@@ -308,11 +308,11 @@ describe("Bring Forward Balances", () => {
     expect((await books()).broughtForward.map((p: any) => [p.unitId, p.state])).toEqual([...[1, 2, 3, 4, 5].map((n) => [`u${n}`, "brought"]), ["u9", "more_than_owed"]]);
   });
 
-  it("a second ask after a brought-forward home proposes only what is left", async () => {
+  it("a home asked for and not yet approved reads Waiting for the board; a second ask proposes only what is left", async () => {
     as(WHO.ann);
     await bring({ unitIds: ["u3"] });
     const a = await books();
-    expect(a.broughtForward.find((p: any) => p.unitId === "u3")).toMatchObject({ state: "brought", alreadyCents: 30_000 });
+    expect(a.broughtForward.find((p: any) => p.unitId === "u3")).toMatchObject({ state: "waiting", alreadyCents: 30_000 });
     expect(await refused(bring({ unitIds: ["u3"] }))).toMatchObject({ status: 422, reason: "not_proposed" });
     expect((await bring()).count).toBe(4);
   });
@@ -425,6 +425,10 @@ describe("balances brought forward by fund (PB.7b)", () => {
     expect(lines.map((l) => [l.fund, Number(l.amount), l.worksheet_snapshot.amountCents, l.worksheet_snapshot.fundId])).toEqual([[null, 1200, 120_000, "f-op"], ["f-sa", 800, 80_000, "f-sa"]]);
 
     expect(failingRules()).toEqual([]);
+    // Seven lines, one ask: Close names one waiting, not seven.
+    const shut = await h.close!(ev({ params: year(), body: { orgId: ORG } })).catch((e: any) => e);
+    expect(shut.statusCode).toBe(409);
+    expect(String(shut.message)).toContain("1 adjustment asked from this year is waiting for the board.");
     await approve(r.approval.id);
     // Every books rule, the fund balances among them, agrees once the lines post.
     expect(failingRules()).toEqual([]);
