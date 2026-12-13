@@ -74,3 +74,19 @@ describe("Record a payment in a community that charges interest", () => {
     ]);
   });
 });
+
+describe("Assign a payment in a community that charges interest", () => {
+  it("lists the interest to the day received first, and sends those lines", async () => {
+    const prefill = { memberId: "m1", amount: 100, receivedOn: "2026-12-01", method: "check" as const, assign: { id: "t1" } };
+    const w = mount(RecordPaymentSheet, { props: { open: true, orgId: "o", prefill }, global: { components } });
+    await flushPromises();
+    expect(asked.at(-1)).toMatchObject({ memberId: "m1", on: "2026-12-01" });
+    const rows = w.findAll('[data-testid="rp-lines"] li');
+    expect(rows.map((r) => r.find("p").text())).toEqual(["Interest on December dues, Nov 2–Dec 1", "Late fee", "December dues"]);
+    expect(rows.map((r) => (r.find("input").element as HTMLInputElement).value)).toEqual(["6.58", "25.00", "68.42"]);
+
+    await w.find("form").trigger("submit");
+    await flushPromises();
+    expect(posted[0].lines.map((l: any) => l.chargeId)).toEqual(["interest:dues:to:2026-12-01", "fee", "dues"]);
+  });
+});

@@ -131,7 +131,8 @@ export function offlineReadSpecs(
   input: { memberId: string; lines?: unknown; clientKey?: unknown; depositId?: string | null },
 ): Record<string, any> {
   const { memberId } = input;
-  const pickedIds = Array.isArray(input.lines) ? input.lines.map((l: any) => String(l?.chargeId ?? "")) : [];
+  // An `interest:` key is a line not posted yet (interestForRecord), not a charge id.
+  const pickedIds = Array.isArray(input.lines) ? input.lines.map((l: any) => String(l?.chargeId ?? "")).filter((id) => !id.startsWith("interest:")) : [];
   const intentId = isClientKey(input.clientKey) ? offlineIntentId(String(input.clientKey)) : null;
   const specs: Record<string, any> = {
     members: orgMembersSpec(orgId),

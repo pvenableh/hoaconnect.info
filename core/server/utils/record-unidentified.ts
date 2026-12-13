@@ -5,8 +5,9 @@
  * - `recordUnidentified`: one succeeded offline `payment_transactions` row with
  *   `unidentified: true`, no household and NO allocations. The record route and
  *   a bank row's Record as Unidentified both call it.
- * - `assignPayment`: the household is named. The lines (the recorder's, or the
- *   apply order) are booked dated the day the money was received, the charges
+ * - `assignPayment`: the household is named. Interest to the day the money was
+ *   received is posted first, as for a new offline record (spec §19.3). The lines
+ *   (the recorder's, or the apply order) are booked dated the day the money was received, the charges
  *   settled, and the row gets `member`, `unit`, `unidentified: false`,
  *   `assigned_at` and `assigned_by` in one update.
  *
@@ -23,6 +24,7 @@ import { ledgerActorFor } from "#core/server/utils/member-names";
 import { createAs } from "#core/server/utils/create-as";
 import { orgMembersSpec } from "#core/server/utils/money-approvals";
 import { offlineReadSpecs } from "#core/server/utils/record-offline";
+import { interestForRecord } from "#core/server/utils/interest-to-date";
 import { operatingFundId } from "#core/server/utils/funds";
 import {
   allocationRows,
@@ -309,8 +311,8 @@ export async function assignPayment(
 
   const amountCents = cents(payment.amount);
   const receivedOn = String(payment.received_on ?? payment.date_created ?? "").slice(0, 10);
-  const rows = (read.charges ?? []) as any[];
-  const byId = new Map(rows.map((c) => [String(c.id), c]));
+  let rows = (read.charges ?? []) as any[];
+  let byId = new Map(rows.map((c) => [String(c.id), c]));
   const order = asApplyOrder(read.org?.[0]?.allocation_order);
   const directus = getTypedDirectus();
   const fundId = await operatingFundId(orgId, directus);
@@ -322,11 +324,15 @@ export async function assignPayment(
     if (whose !== memberId) throw conflict(alreadyAssignedWords(null, nameOfMember(whose)));
     lines = booked.map(asLine);
   } else {
+    // Posted first, so the money is split over it (spec-payments-desk §19.3).
+    const owed = await interestForRecord(orgId, memberId, receivedOn, rows, body.lines);
+    rows = owed.charges;
+    byId = new Map(rows.map((c) => [String(c.id), c]));
     let picks: AllocPick[] | null = null;
     let charges: any[];
-    if (Array.isArray(body.lines)) {
+    if (Array.isArray(owed.picks)) {
       picks = [];
-      for (const l of body.lines as any[]) {
+      for (const l of owed.picks as any[]) {
         const id = String(l?.chargeId ?? "");
         const c = byId.get(id);
         if (!id || !c) throw createError({ statusCode: 404, statusMessage: "One of those charges is not this household's in this community." });

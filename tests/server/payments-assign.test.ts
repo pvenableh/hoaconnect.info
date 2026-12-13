@@ -209,3 +209,53 @@ describe("assign", () => {
     expect(await status(name(uuid(992)))).toBe(404);
   });
 });
+
+describe("interest up to the day received, on Assign (spec-payments-desk §19.3)", () => {
+  beforeEach(() => {
+    Object.assign(state.db.hoa_organizations!.find((o) => o.id === ORG)!, {
+      allocation_order: "interest_first",
+      payment_grace_period_days: 0,
+      interest_enabled: true,
+      interest_rate: 18,
+      interest_rate_history: [{ from: "2026-01-01", rate: 18 }],
+    });
+    state.db.opening_adjustments = [];
+    // One $300 charge due Nov 1, so the days are plain.
+    state.db.payment_requests = [
+      { id: C.march, organization: ORG, member: ID.memberBob, unit: null, title: "November dues", request_type: "monthly_dues", status: "overdue", amount: 300, amount_paid: 0, amount_remaining: 300, due_date: "2026-11-01", source: "schedule", metadata: null, fund: null },
+    ];
+  });
+  const interest = () => state.db.payment_requests!.filter((c) => c.request_type === "interest");
+
+  it("with no lines, posts the interest to the received date first and pays it before the dues", async () => {
+    const check = await unnamed({ amount: 100 });
+    expect(interest()).toHaveLength(0);
+    await name(check.transactionId);
+    // 13 days of 18% on $300, to Nov 14, the day the check was received.
+    expect(interest().map((c) => [c.period_start, c.period_end, c.amount])).toEqual([["2026-11-02", "2026-11-14", 1.92]]);
+    expect(allocs().map((a) => [a.payment_request, a.amount])).toEqual([
+      [interest()[0]!.id, 1.92],
+      [C.march, 98.08],
+    ]);
+  });
+
+  it("books the sheet's line for interest not posted yet, once", async () => {
+    const check = await unnamed({ amount: 100 });
+    const clientKey = crypto.randomUUID();
+    const lines = [{ chargeId: `interest:${C.march}:to:2026-11-14`, amount: 1.92 }, { chargeId: C.march, amount: 98.08 }];
+    await name(check.transactionId, { clientKey, lines });
+    expect(allocs().map((a) => [a.payment_request, a.amount])).toEqual([
+      [interest()[0]!.id, 1.92],
+      [C.march, 98.08],
+    ]);
+    await expect(name(check.transactionId, { clientKey, lines })).resolves.toMatchObject({ replayed: true });
+    expect(interest()).toHaveLength(1);
+  });
+
+  it("refuses a line for interest not owed on that day, and books nothing", async () => {
+    const check = await unnamed({ amount: 100 });
+    expect(await status(name(check.transactionId, { lines: [{ chargeId: `interest:${C.march}:to:2026-11-30`, amount: 1 }] }))).toBe(409);
+    expect(allocs()).toHaveLength(0);
+    expect(txs()[0]).toMatchObject({ unidentified: true, member: null });
+  });
+});
