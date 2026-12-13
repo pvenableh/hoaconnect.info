@@ -32,13 +32,13 @@ export function lateFeeHistoryOf(raw: unknown): LateFeeEntry[] {
   if (!Array.isArray(v)) return [];
   return v
     .filter((r) => !!r && typeof r === "object" && /^\d{4}-\d{2}-\d{2}/.test(String((r as LateFeeEntry).from)))
-    .map((r: any) => ({
+    .map((r: any): LateFeeEntry => ({
       from: String(r.from).slice(0, 10),
       enabled: r.enabled === true,
       kind: KINDS.includes(r.kind) ? (r.kind as LateFeeKind) : "flat",
       amount: num(r.amount) ?? 0,
       percent: num(r.percent),
-      repeat: r.repeat === "monthly" ? "monthly" : "once",
+      repeat: r.repeat === "monthly" ? ("monthly" as const) : ("once" as const),
       cap: num(r.cap) != null && num(r.cap)! > 0 ? num(r.cap) : null,
       graceDays: num(r.graceDays) ?? 0,
     }))
