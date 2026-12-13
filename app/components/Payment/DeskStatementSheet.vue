@@ -26,8 +26,11 @@ const to = ref(today());
 const busy = ref(false);
 const progress = ref("");
 const problem = ref<string | null>(null);
+/** One per opening: the server sends each household one statement under it (4.12), however often Send is pressed. */
+const requestKey = ref(crypto.randomUUID());
 watch(open, (isOpen) => {
   if (!isOpen) return;
+  requestKey.value = crypto.randomUUID();
   problem.value = null;
   progress.value = "";
 });
@@ -60,20 +63,22 @@ async function send() {
   let remaining = memberIds.value;
   let sent = 0;
   let left = 0;
+  let already = 0;
   try {
     // The server sends a bounded number each time and hands back the rest.
     while (remaining.length) {
       if (n > 50) progress.value = `Sending ${n} statements. Keep this open: ${n - remaining.length} done.`;
-      const res = await $fetch<{ sent: number; failed: number; skipped: { noEmail: number; notFound: number }; remaining: string[] }>(
+      const res = await $fetch<{ sent: number; failed: number; skipped: { noEmail: number; notFound: number; alreadySent?: number }; remaining: string[] }>(
         "/api/org/money/statements/send",
-        { method: "POST", body: { orgId: props.orgId, memberIds: remaining, from: from.value, to: to.value } },
+        { method: "POST", body: { orgId: props.orgId, memberIds: remaining, from: from.value, to: to.value, requestKey: requestKey.value } },
       );
       sent += res.sent;
       left += res.failed + res.skipped.noEmail + res.skipped.notFound;
+      already += res.skipped.alreadySent ?? 0;
       remaining = res.remaining;
     }
-    if (!sent) throw new Error("No statement was sent: check that these households have an email address.");
-    toast.success(`Statements sent to ${householdWords(sent)}${left ? ` · ${left} not sent` : ""}`);
+    if (!sent && !already) throw new Error("No statement was sent: check that these households have an email address.");
+    toast.success(`Statements sent to ${householdWords(sent + already)}${left ? ` · ${left} not sent` : ""}`);
     open.value = false;
     emit("sent", sent);
   } catch (e: any) {

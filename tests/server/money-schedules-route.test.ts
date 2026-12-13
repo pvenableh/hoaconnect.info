@@ -135,6 +135,15 @@ describe("POST /api/org/money/schedules", () => {
     expect(rows()).toHaveLength(1);
   });
 
+  it("two submits at once make one group (4.12)", async () => {
+    const funds = [{ fundId: F.op, amount: 320 }, { fundId: F.res, amount: 80 }];
+    const [a, b] = await Promise.all([create({ funds }), create({ funds })]);
+    expect([a.replayed, b.replayed].sort()).toEqual([false, true]);
+    expect(rows()).toHaveLength(2);
+    expect(rows().map((r) => r.dedupe_key)).toEqual([`${KEY}:${F.op}`, `${KEY}:${F.res}`]);
+    expect(b.schedules.map((s: any) => s.id).sort()).toEqual(a.schedules.map((s: any) => s.id).sort());
+  });
+
   it("refuses while QuickBooks leads", async () => {
     lead();
     await expect(create()).rejects.toMatchObject({ statusCode: 409, data: { reason: "quickbooks_leads" } });
