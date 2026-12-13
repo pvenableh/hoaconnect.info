@@ -1,6 +1,7 @@
 # Plan — Past books worksheet (upload old bank statements, label them, keep them out of the books)
 
-> Drafted 2026-12-12 against `payments-easy` at `108a5112`. Status: **proposed, nothing built.**
+> Drafted 2026-12-12 against `payments-easy` at `108a5112`. Status: **PB.A built (`8a6ac3a0`); PB.0 to PB.9
+> run after plan-payments-easy 3.4 and before its Phase 5** (Peter, 2026-12-13).
 > Joins [plan-payments-easy.md](../../hoaconnect-payments-easy/docs/plan-payments-easy.md) as a new
 > phase, run by the same conductor under its §7 rules.
 > Builds on spec-payments-desk §21 (package 4.11, start date and opening balance under review),
@@ -389,7 +390,7 @@ Same status marks and conductor rules as plan-payments-easy §5 and §7.
 | PB.8a | Opus | PB.5, PB.6a | **Review with the Assistant** (§2.2a): suggestions with reasons for home, kind and months covered; the look-at list; questions over the worksheet. Stripping of account and reference numbers is a pure, tested step before the call | On a fixture year: a nickname and an LLC payer are suggested to the right homes with reasons; nothing is labelled until confirmed; the sent payload holds no account or reference number; an org with the assistant off sees no button | ☐ |
 | PB.9 | Opus | all | Review: full suite, typecheck, `check:books`, walks as admin, Treasurer, a board seat, the bookkeeper grant, and an owner (who must find nothing) | Clean | ☐ |
 
-Order: **PB.A runs straight after 4.11**, before the first live dues run. PB.0 can be written beside any writer. PB.1 to PB.7 run after Phase 4's review (4.6). PB.8 can
+Order: **PB.A runs straight after 4.11**, before the first live dues run. PB.0 can be written beside any writer. PB.1 to PB.9 run after Phase 3's review (3.4) and before plan-payments-easy's Phase 5 (Peter, 2026-12-13). PB.8 can
 wait for a later release without holding the rest. None of it blocks a January 1 start: 4.11 opens the
 books with the line under review, and the worksheet shrinks it afterwards.
 
