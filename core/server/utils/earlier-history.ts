@@ -438,7 +438,7 @@ export const OPEN_NOTES_MAX = 5;
 
 /**
  * An owner's note on a shared year of their own home, with a photo if they
- * add one (a cheque, a bank confirmation). It reaches the board as an item
+ * add one (a check, a bank confirmation). It reaches the board as an item
  * on the year; it changes no figure. Nothing is emailed.
  */
 export async function leaveNote(

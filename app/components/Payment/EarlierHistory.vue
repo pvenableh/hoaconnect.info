@@ -93,8 +93,8 @@ async function send() {
     <AppBottomSheet :open="noteOpen" title="Something Looks Wrong" :description="shown ? `${shown.year} · ${shown.unitLabel}. The board reads it and answers here.` : ''" @update:open="(v: boolean) => (noteOpen = v)">
       <div class="space-y-3">
         <label for="earlier-note" class="type-label t-text">What looks wrong</label>
-        <AppTextarea id="earlier-note" v-model="note" rows="4" maxlength="2000" placeholder="For example: I paid March by cheque 220 on Mar 4." data-testid="earlier-note-text" />
-        <label for="earlier-photo" class="type-label t-text block">A photo of a cheque or a bank confirmation (optional)</label>
+        <AppTextarea id="earlier-note" v-model="note" rows="4" maxlength="2000" placeholder="For example: I paid March by check 220 on Mar 4." data-testid="earlier-note-text" />
+        <label for="earlier-photo" class="type-label t-text block">A photo of a check or a bank confirmation (optional)</label>
         <input id="earlier-photo" type="file" accept="image/jpeg,image/png,image/webp,application/pdf" class="text-sm min-h-11" data-testid="earlier-note-photo" @change="choosePhoto">
         <p class="type-meta t-text-muted">It changes nothing by itself. Your balance stays as it is.</p>
         <p v-if="noteError" class="text-sm text-destructive" role="alert">{{ noteError }}</p>

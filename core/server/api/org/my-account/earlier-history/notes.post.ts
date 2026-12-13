@@ -1,6 +1,6 @@
 /**
  * POST /api/org/my-account/earlier-history/notes — multipart: orgId, year,
- * unit, note, and optionally file (a photo of a cheque or a bank
+ * unit, note, and optionally file (a photo of a check or a bank
  * confirmation). Something Looks Wrong (package PB.7a, plan §2.7).
  *
  * Only on a shared year of the caller's own home, inside their ownership. It
