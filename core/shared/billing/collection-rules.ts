@@ -135,7 +135,7 @@ export function heldCreditInMemory<C extends ChargeLike & { fund?: unknown; amou
   operatingFundId: string | null,
   asOf: string,
 ): { charges: C[]; allocations: InterestAllocation[] } {
-  const credits = heldCreditByTransaction(creditRows);
+  const credits = heldCreditByTransaction([...creditRows]);
   if (!credits.length || !operatingFundId) return { charges: [...charges], allocations: [] };
   const open = charges.filter((c) => OPEN.has(String(c.status)) && c.member);
   const plans = planCreditApplications(
