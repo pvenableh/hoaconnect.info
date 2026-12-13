@@ -12,6 +12,7 @@ import { ID, ORG, PERSONAS, ev, seed, stubGlobals, uuid, type Db, type Who } fro
 import { ROLE, stubMoney, type MoneyCapture } from "./__fixtures__/money-env";
 import { booksRowsFrom, checkBooks } from "#core/shared/money/books-check";
 import { heldHomes, paidAheadBatchOf } from "#core/shared/money/paid-ahead";
+import { allocatePayment, creditChargeOf } from "#core/shared/funds/allocate";
 
 vi.mock("@directus/sdk", async () => (await import("./__fixtures__/responsibilities-db")).sdkMock());
 vi.mock("#core/server/utils/directus-graphql", async (orig) => {
@@ -171,6 +172,16 @@ const booksCheck = () => {
     pastImports: d.bank_statement_imports,
   } as Record<string, any[]>;
   return checkBooks(booksRowsFrom(read), { mode: "test" }).rules.filter((r) => r.rule === 20 || r.rule === 23);
+};
+/** Every rule that fails, for comparing before and after. */
+const failingRules = () => {
+  const d = state.db;
+  const read = {
+    org: d.hoa_organizations!.filter((o) => o.id === ORG), funds: d.finance_funds, transactions: d.payment_transactions, allocations: d.payment_allocations, charges: d.payment_requests,
+    opening: d.books_openings, openingAdjustments: d.opening_adjustments, openingApprovals: d.money_approvals, pastYears: d.past_years, pastRows: d.bank_transactions,
+    pastLines: d.bank_row_lines!.map((l) => ({ ...l, row: d.bank_transactions!.find((r) => r.id === l.row) })), pastImports: d.bank_statement_imports,
+  } as Record<string, any[]>;
+  return checkBooks(booksRowsFrom(read), { mode: "test" }).rules.filter((r) => r.failures.length).map((r) => ({ rule: r.rule, failures: r.failures }));
 };
 
 beforeAll(async () => {
@@ -365,5 +376,81 @@ describe("closing and reopening a year", () => {
     expect(state.db.past_years![0]).toMatchObject({ state: "working", closed_at: null, reopened_reason: "Wrong home on a March deposit" });
     expect(cap.ledger.at(-1)).toMatchObject({ event_type: "past_year_reopened", summary: expect.stringContaining("Wrong home on a March deposit") });
     expect(state.db.opening_adjustments!.filter((x) => x.status === "posted")).toHaveLength(2);
+  });
+});
+
+describe("balances brought forward by fund (PB.7b)", () => {
+  /**
+   * The driving case's two streams: dues $380.00 to Operating and an
+   * assessment $120.00 a month to the Special assessment. Every home paid the
+   * assessment in full but home 1, which paid $640.00 of $1,440.00; home 1's
+   * dues are $1,200.00 behind. Home 10 has no rate for 2026 (every month typed
+   * as owing nothing) and $120.00 owed on the first day.
+   */
+  function withAssessment() {
+    const d = state.db;
+    d.past_rates!.push({ id: "r2", organization: ORG, from_month: "2026-01", stream: "assessment", scope: "all", units: [], method: "equal", amount: 120, frequency: "monthly", title: "Special assessment", fund_lines: [{ fundId: "f-sa", cents: 12_000 }] });
+    const l1 = d.bank_row_lines!.find((l) => l.id === "ld1")!;
+    l1.for_months = MONTHS.map((m, i) => ({ month: m, cents: i >= 9 ? 0 : i === 8 ? 32_000 : 38_000 })).filter((m) => m.cents);
+    l1.amount = l1.for_months.reduce((s: number, m: any) => s + m.cents, 0) / 100;
+    d.bank_transactions!.find((r) => r.id === "d1")!.amount = l1.amount;
+    for (const n of HOMES) {
+      const months = MONTHS.map((m, i) => ({ month: m, cents: n === 1 ? (i < 5 ? 12_000 : i === 5 ? 4_000 : 0) : 12_000 })).filter((m) => m.cents);
+      const dollars = months.reduce((s, m) => s + m.cents, 0) / 100;
+      d.bank_transactions!.push({ id: `s${n}`, organization: ORG, account: "chk", source: "upload", external_id: `upload:s${n}`, date: "2026-07-01", amount: dollars, name: `ZELLE SA ${n}`, pending: false, removed_at: null, match_kind: "none", unit: `u${n}` });
+      d.bank_row_lines!.push({ id: `ls${n}`, organization: ORG, row: `s${n}`, past_year: "py26", position: 0, amount: dollars, kind: "owner_payment", unit: `u${n}`, fund: "f-sa", category: "special_assessment", for_months: months, months_by: "rule", confirmed_by: PERSONAS.admin.userId });
+    }
+    d.hoa_units!.push({ id: "u10", organization: ORG, unit_number: "10", dues_rate: null, voting_weight: null });
+    d.hoa_members!.push({ id: owner(10), organization: ORG, user: null, first_name: "Owner", last_name: "10", status: "active" });
+    d.hoa_member_units!.push({ id: 10, member_id: owner(10), unit_id: "u10", member_type: "owner", status: "published" });
+    Object.assign(d.past_years![0]!, { opening_owed: { u10: 12_000 }, overrides: { u10: Object.fromEntries(MONTHS.map((m) => [m, null])) } });
+  }
+
+  it("a home behind $1,200.00 of dues and $800.00 of the assessment starts with each in its fund", async () => {
+    withAssessment();
+    const a = await books();
+    const one = a.broughtForward.find((p: any) => p.unitId === "u1");
+    expect(one).toMatchObject({ proposedCents: 200_000, fallback: null, funds: [{ fundId: "f-op", name: "Operating", cents: 120_000 }, { fundId: "f-sa", name: "Special assessment", cents: 80_000 }] });
+    expect(a.broughtForward.find((p: any) => p.unitId === "u2").funds).toEqual([{ fundId: "f-op", name: "Operating", cents: 20_000 }]);
+    expect(a.broughtForward.find((p: any) => p.unitId === "u10")).toMatchObject({ proposedCents: 12_000, fallback: "no_rate", fallbackWords: "Unit 10 has no past rate: its $120.00 is brought forward to Operating." });
+
+    as(WHO.ann);
+    const r = await bring();
+    expect(r).toMatchObject({ count: 6, lines: 7, toOperating: [{ unitId: "u10", reason: "no_rate" }] });
+    expect(r.phrase).toBe("Bring forward balances for 6 homes, $3,520.00 (owed before Jan 1, 2027)");
+    const approvals = state.db.money_approvals!.filter((x) => x.id !== "ap-pa");
+    expect(approvals).toHaveLength(1);
+    expect(approvals[0]!.lines.items.filter((i: any) => i.unitId === "u1").map((i: any) => [i.cents, i.fundId ?? null])).toEqual([[120_000, null], [80_000, "f-sa"]]);
+    const lines = state.db.opening_adjustments!.filter((x) => x.approval === r.approval.id && x.unit === "u1");
+    expect(lines.map((l) => [l.fund, Number(l.amount), l.worksheet_snapshot.amountCents, l.worksheet_snapshot.fundId])).toEqual([[null, 1200, 120_000, "f-op"], ["f-sa", 800, 80_000, "f-sa"]]);
+
+    expect(failingRules()).toEqual([]);
+    await approve(r.approval.id);
+    // Every books rule, the fund balances among them, agrees once the lines post.
+    expect(failingRules()).toEqual([]);
+    const charges = state.db.payment_requests!.filter((c) => c.unit === "u1");
+    expect(charges.map((c) => [c.fund, c.amount, c.request_type])).toEqual([["f-op", 1200, "balance_forward"], ["f-sa", 800, "balance_forward"]]);
+    expect(state.db.payment_requests!.find((c) => c.unit === "u10")).toMatchObject({ fund: "f-op", amount: 120 });
+    // A later payment against the assessment's brought-forward charge fills the Special assessment.
+    const owed = charges.map((c) => creditChargeOf(c));
+    const pay = allocatePayment({ amountCents: 150_000, charges: owed, operatingFundId: "f-op" });
+    expect(pay.lines.map((l) => [l.fundId, l.amountCents])).toEqual([["f-op", 120_000], ["f-sa", 30_000]]);
+    expect(booksCheck().map((x) => [x.rule, x.failures])).toEqual([[20, []], [23, []]]);
+    expect((await books()).broughtForward.find((p: any) => p.unitId === "u1")).toMatchObject({ state: "brought", alreadyCents: 200_000 });
+
+    // The opening record reads them as 4.11's single balances, the assessment's named.
+    const record = await h.opening!(ev({ query: { orgId: ORG } }));
+    expect(record.adjustments.filter((x: any) => x.kind === "owner" && x.status === "posted").map((x: any) => x.phrase)).toEqual(
+      expect.arrayContaining(["Bring forward $1,200.00 owed by Owner 1 (2026, confirmed by the accountant)", "Bring forward $800.00 owed by Owner 1 to Special assessment (2026, confirmed by the accountant)"]),
+    );
+  });
+
+  it("4.11's single brought-forward takes a fund, and posts its charge there", async () => {
+    as(WHO.ann);
+    const single = await h.single!(ev({ body: { orgId: ORG, clientKey: key(), kind: "owner", fundId: "f-sa", memberId: owner(9), unitId: "u9", amount: 240, feesAmount: 0, year: 2026, reason: "Assessment owed before Jan 1, 2027", documentId: DOC } }));
+    expect(single.adjustment.phrase).toBe("Bring forward $240.00 owed by Owner 9 to Special assessment (2026, confirmed by the accountant)");
+    await approve(single.approval.id);
+    expect(state.db.payment_requests!.find((c) => c.unit === "u9")).toMatchObject({ fund: "f-sa", amount: 240, request_type: "balance_forward" });
+    expect(await refused(h.single!(ev({ body: { orgId: ORG, clientKey: key(), kind: "owner", fundId: "f-sa", memberId: owner(9), unitId: "u9", amount: -50, year: 2026, reason: "Paid ahead", documentId: DOC } })))).toMatchObject({ status: 422 });
   });
 });

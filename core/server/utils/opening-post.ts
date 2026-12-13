@@ -26,7 +26,7 @@ import { notifyChargesPosted } from "./payment-notify";
 import { orgName } from "./org-name";
 import type { ApprovalRow, ApprovalView, DecisionRow, SettleResult } from "./money-approvals";
 import { closePaidAheadBatch, openingBatchOf, postOpeningBatch } from "./paid-ahead";
-import { batchTotal } from "#core/shared/money/paid-ahead";
+import { batchHomes, batchTotal } from "#core/shared/money/paid-ahead";
 
 const rows = async (collection: string, query: Record<string, unknown>): Promise<any[]> =>
   ((await getTypedDirectus().request((readItems as any)(collection, query))) ?? []) as any[];
@@ -177,7 +177,8 @@ export async function settleOpening(input: {
   else await d.request(updateItem("opening_adjustments" as any, row.id, { status: "rejected" } as any));
 
   if (approval.requested_by && batch) {
-    const words = `${batch.items.length} ${batch.items.length === 1 ? "home" : "homes"}, ${usd(batchTotal(batch))}`;
+    const homes = batchHomes(batch);
+    const words = `${homes} ${homes === 1 ? "home" : "homes"}, ${usd(batchTotal(batch))}`;
     const credits = batch.batch === "paid_ahead";
     const what = credits ? "paid-ahead credits" : "balances brought forward";
     await notifyUsers({

@@ -98,6 +98,8 @@ export async function askOpeningAdjustment(event: H3Event, ctx: OpeningContext, 
 export interface BatchLineInput {
   memberId: string;
   unitId: string;
+  /** The fund a brought-forward line is owed to (PB.7b); null is Operating. A credit is held in Operating whatever it says. */
+  fundId?: string | null;
   /** Positive: what the home owes (brought forward) or its credit (paid ahead). */
   cents: number;
   reason: string;
@@ -142,7 +144,7 @@ export async function writeOpeningBatch(
           input.lines.map((l, i) => ({
             organization: orgId,
             kind: "owner",
-            fund: null,
+            fund: input.kind === "brought_forward" ? (l.fundId ?? null) : null,
             amount: (sign * l.cents) / 100,
             fees_amount: 0,
             member: l.memberId,
@@ -174,7 +176,7 @@ export async function writeOpeningBatch(
   const batch: OpeningBatch = {
     batch: input.kind,
     hold: input.kind === "paid_ahead" && input.hold,
-    items: made.map((a) => ({ adjustmentId: a.id, memberId: a.memberId, unitId: a.unitId, cents: Math.abs(a.amountCents + a.feesCents) })),
+    items: made.map((a) => ({ adjustmentId: a.id, memberId: a.memberId, unitId: a.unitId, cents: Math.abs(a.amountCents + a.feesCents), ...(a.fundId ? { fundId: a.fundId } : {}) })),
   };
   const start = ctx.org?.books_start_date ? String(ctx.org.books_start_date).slice(0, 10) : null;
   const phrase = batchPhrase(batch, start);

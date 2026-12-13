@@ -65,6 +65,8 @@ export interface PastReportData {
   /** Every past row with its lines, for the CSV. */
   bankRows: PastBankRow[];
   lines: Map<string, Record<string, any>[]>;
+  /** What each home owed by month and fund, every worksheet year up to this one; undefined with no rates. */
+  owed: ReturnType<typeof owedTable> | undefined;
   names: { unit: Map<string, string>; fund: Map<string, string>; vendor: Map<string, string>; account: Map<string, string> };
 }
 
@@ -235,6 +237,7 @@ export async function readPastReport(
     viewer,
     bankRows,
     lines,
+    owed,
     names: {
       unit: new Map(units.map((u) => [u.id, u.label])),
       fund: new Map(funds.map((f) => [f.id, f.name])),

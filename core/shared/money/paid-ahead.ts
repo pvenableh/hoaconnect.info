@@ -64,6 +64,8 @@ export interface PaidAheadBatchItem {
   memberId: string | null;
   unitId: string | null;
   cents: number;
+  /** A brought-forward line's fund (PB.7b: one line per fund a home is behind in). */
+  fundId?: string | null;
 }
 
 /** A `money_approvals.lines` value that marks a paid-ahead batch. */
@@ -290,7 +292,13 @@ export function openingBatchOf(v: unknown): OpeningBatch | null {
     hold: kind === "paid_ahead" && rec.hold === true,
     items: items
       .filter((x) => x && typeof x === "object" && x.adjustmentId)
-      .map((x) => ({ adjustmentId: String(x.adjustmentId), memberId: idOf(x.memberId), unitId: idOf(x.unitId), cents: Math.round(Number(x.cents) || 0) })),
+      .map((x) => ({
+        adjustmentId: String(x.adjustmentId),
+        memberId: idOf(x.memberId),
+        unitId: idOf(x.unitId),
+        cents: Math.round(Number(x.cents) || 0),
+        ...(x.fundId ? { fundId: idOf(x.fundId) } : {}),
+      })),
   };
 }
 
@@ -301,6 +309,10 @@ export function paidAheadBatchOf(v: unknown): PaidAheadBatch | null {
 }
 
 export const batchTotal = (b: { items: ReadonlyArray<{ cents: number }> }): number => b.items.reduce((s, i) => s + i.cents, 0);
+
+/** The homes a batch names: a brought-forward home behind in two funds has two items (PB.7b). */
+export const batchHomes = (b: { items: ReadonlyArray<{ adjustmentId: string; unitId: string | null }> }): number =>
+  new Set(b.items.map((i) => i.unitId ?? `line:${i.adjustmentId}`)).size;
 
 /** An item's adjustment amount, signed as `opening_adjustments.amount` (+ fees): a credit is negative. */
 export const batchItemAmount = (b: Pick<OpeningBatch, "batch">, item: { cents: number }): number => (b.batch === "paid_ahead" ? -item.cents : item.cents);
@@ -315,7 +327,7 @@ export function broughtForwardPhrase(count: number, cents: number, startDate: st
 
 /** The batch's phrase, whichever kind it is. */
 export function batchPhrase(b: OpeningBatch, startDate: string | null): string {
-  return b.batch === "paid_ahead" ? paidAheadPhrase(b.items.length, batchTotal(b), startDate) : broughtForwardPhrase(b.items.length, batchTotal(b), startDate);
+  return b.batch === "paid_ahead" ? paidAheadPhrase(b.items.length, batchTotal(b), startDate) : broughtForwardPhrase(batchHomes(b), batchTotal(b), startDate);
 }
 
 /** Is this adjustment a paid-ahead line (a credit, on a home)? */

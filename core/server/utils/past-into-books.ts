@@ -18,9 +18,10 @@ import type { LedgerActor } from "#core/shared/ledger/entry";
 import { buildPastYearClosedEntry, buildPastYearReopenedEntry } from "#core/shared/ledger/entries";
 import { adjustmentOf, openingOf, type OpeningFund } from "#core/shared/money/opening";
 import { paidAheadHomes, paidAheadReason } from "#core/shared/money/paid-ahead";
+import { operatingFundOf } from "#core/shared/funds/balances";
 import {
-  adjustmentProposals, batchesOf, broughtForwardProposals, broughtForwardReason, broughtForwardSnapshot, closedWords, closeProblems, creditedWords, fundSnapshot,
-  lastPastYear, paidAheadProposals, paidAheadSnapshot, worksheetReason, type IntoBooksAdjustment,
+  adjustmentProposals, batchesOf, broughtForwardFunds, broughtForwardProposals, broughtForwardReason, broughtForwardSnapshot, closedWords, closeProblems, creditedWords,
+  fallbackWords, fundSnapshot, lastPastYear, paidAheadProposals, paidAheadSnapshot, worksheetReason, type IntoBooksAdjustment,
 } from "#core/shared/bank/into-books";
 import { bankRefId, guardBank } from "#core/server/utils/bank";
 import { readPastReport, type PastReportData } from "#core/server/utils/past-report";
@@ -35,6 +36,9 @@ import { askOpeningAdjustment, writeOpeningBatch } from "#core/server/utils/open
 import { orgName } from "#core/server/utils/org-name";
 
 const updateItem = (...a: unknown[]) => (sdk as any).updateItem(...a);
+
+/** The Operating fund among the opening's funds (read with kind, status and date_created). */
+const operatingOf = (funds: readonly OpeningFund[]): string | null => operatingFundOf(funds as unknown as Parameters<typeof operatingFundOf>[0]) ?? null;
 
 /** The opening's reads, keyed apart from the report's. */
 function intoBooksSpecs(orgId: string): Record<string, any> {
@@ -125,7 +129,18 @@ export function intoBooksOf(r: IntoBooksRead, year: number) {
   const proposals = ctx.opening && r.booksOpen && isLast
     ? adjustmentProposals({ figures: report.fundFigures, opening: ctx.opening, adjustments, funds: ctx.funds.map((f) => ({ id: String(f.id), status: f.status })), pastYearId })
     : null;
-  const brought = isLast && report.hasRates ? broughtForwardProposals({ grid: report.grid, homes, adjustments }) : [];
+  const operating = operatingOf(ctx.funds);
+  const fundName = new Map(ctx.funds.map((f) => [String(f.id), String(f.name ?? "Fund")]));
+  // PB.7b: each home's balance split by the funds it is behind in.
+  const brought = (isLast && report.hasRates ? broughtForwardProposals({ grid: report.grid, homes, adjustments }) : []).map((p) => {
+    const split = broughtForwardFunds({ unitId: p.unitId, cents: p.proposedCents, owed: data.owed?.get(p.unitId), rows: data.bankRows, adjustments, operatingFundId: operating, funds: ctx.funds.map((f) => ({ id: String(f.id), status: f.status })) });
+    return {
+      ...p,
+      funds: split.parts.map((x) => ({ ...x, name: fundName.get(x.fundId) ?? "Fund" })),
+      fallback: split.fallback,
+      fallbackWords: split.fallback ? fallbackWords(p.label, p.proposedCents, split.fallback) : null,
+    };
+  });
   const ahead = isLast
     ? paidAheadProposals({ rows: data.bankRows, units: report.grid.map((g) => ({ id: g.unitId, label: g.label })), homes, adjustments, batches }).map((p) => ({ ...p, creditedWords: creditedWords(p) }))
     : [];
@@ -135,7 +150,7 @@ export function intoBooksOf(r: IntoBooksRead, year: number) {
     return {
       approvalId,
       batch: b.batch,
-      count: lines.length,
+      count: new Set(lines.map((l) => l.unitId ?? l.id)).size,
       cents: lines.reduce((s, a) => s + Math.abs(a.amountCents + a.feesCents), 0),
       status: lines.some((l) => l.status === "proposed") ? "proposed" : (lines[0]?.status ?? "proposed"),
       mine: lines[0]?.requestedBy === viewer.userId,
@@ -236,21 +251,30 @@ export async function bringForward(event: H3Event, r: IntoBooksRead, year: numbe
   if (!prior.length && !chosen.length) refusePast(422, "nothing", "No home owes more than has been brought forward.");
   const grid = new Map(r.data.report.grid.map((g) => [g.unitId, g]));
   const documentId = prior[0]?.documentId ?? body.documentId ?? (await summaryDocument(r, who.userId));
+  if (!prior.length && chosen.some((p) => !p.funds.length)) refusePast(409, "no_operating_fund", "This community has no Operating fund to bring a balance forward into.");
   const out = await writeOpeningBatch(event, r.ctx, who, {
     kind: "brought_forward",
     clientKey: body.clientKey,
     hold: false,
     documentId,
     year,
-    lines: chosen.map((p) => ({
-      memberId: p.memberId!,
-      unitId: p.unitId,
-      cents: p.proposedCents,
-      reason: broughtForwardReason(year, r.start!, p.behind),
-      worksheet: { pastYearId, snapshot: broughtForwardSnapshot(year, grid.get(p.unitId)!, p) },
-    })),
+    // One `owner` adjustment per fund the home is behind in (PB.7b), each with its own snapshot.
+    lines: chosen.flatMap((p) =>
+      p.funds.map((part) => ({
+        memberId: p.memberId!,
+        unitId: p.unitId,
+        // Operating stays null, as 4.11's single balance posts it; any other fund is named on the line.
+        fundId: part.fundId === operatingOf(r.ctx.funds) ? null : part.fundId,
+        cents: part.cents,
+        reason: broughtForwardReason(year, r.start!, p.behind),
+        worksheet: { pastYearId, snapshot: broughtForwardSnapshot(year, grid.get(p.unitId)!, p, { ...part, fallback: p.fallback }) },
+      })),
+    ),
   });
-  return { replayed: out.replayed, approval: out.approval, count: out.made.length, phrase: out.phrase };
+  const homes = new Set(out.made.map((a) => a.unitId)).size;
+  // Homes whose balance went to Operating whole, named for the person who sent the list.
+  const toOperating = chosen.filter((p) => p.fallback).map((p) => ({ unitId: p.unitId, label: p.label, reason: p.fallback, words: p.fallbackWords }));
+  return { replayed: out.replayed, approval: out.approval, count: homes, lines: out.made.length, phrase: out.phrase, toOperating };
 }
 
 export async function postPaidAhead(event: H3Event, r: IntoBooksRead, year: number, body: { clientKey: string; unitIds: string[] | null; hold: boolean; documentId: string | null }) {

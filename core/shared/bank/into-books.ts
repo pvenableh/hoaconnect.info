@@ -17,7 +17,8 @@
  * through 4.11's approvals, with the figures frozen in `worksheet_snapshot`.
  */
 import { fiscalYearOf } from "../finance/reports";
-import { availableToMove, dayBefore, fundOpeningNow, longDay, type AdjustmentRecord, type OpeningRecord } from "../money/opening";
+import { fundShares } from "../billing/split";
+import { availableToMove, dayBefore, fundOpeningNow, longDay, usd, type AdjustmentRecord, type OpeningRecord } from "../money/opening";
 import { openingBatchOf, type OpeningBatch, type PaidAheadHome } from "../money/paid-ahead";
 import type { FundFigure, FundFigures } from "./past-year-figures";
 import { monthName, type GridHome, type PastBankRow, type YearSummary } from "./past-summary";
@@ -163,8 +164,93 @@ export function broughtForwardProposals(input: {
     .sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true }));
 }
 
-/** The frozen figures on one home's balance brought forward. */
-export function broughtForwardSnapshot(year: number, g: GridHome, p: BroughtForwardProposal) {
+// ── Balances brought forward, by fund (PB.7b) ──────────────────────────────
+
+/** One fund's part of a home's balance brought forward. */
+export interface BroughtForwardFundPart {
+  fundId: string;
+  cents: number;
+}
+
+/**
+ * Why a home's balance went to Operating whole: no past rate bills it
+ * (`no_rate`), or every fund's owed is paid or brought forward already and
+ * what is left came from the first day's typed balance (`not_by_fund`).
+ */
+export type BroughtForwardFallback = "no_rate" | "not_by_fund";
+
+export interface BroughtForwardSplit {
+  parts: BroughtForwardFundPart[];
+  fallback: BroughtForwardFallback | null;
+}
+
+/**
+ * Split what a home brings forward across the funds it is behind in
+ * (spec-past-books.md §15 PB.7b). Per fund: owed (the past rates' lines over
+ * every worksheet month, dues to their fund lines, an assessment to its fund,
+ * a line with no fund to Operating) − paid (confirmed owner payments for those
+ * months carrying the fund) − brought forward already in that fund. The
+ * amount is shared by those figures with `fundShares` (the live engine's
+ * remainder rule), so a home behind exactly $1,200.00 of dues and $800.00 of
+ * the assessment brings forward exactly those two. A home with no rate, or
+ * nothing owed by fund, goes to Operating whole and says why.
+ */
+export function broughtForwardFunds(input: {
+  unitId: string;
+  cents: number;
+  /** The home's owed table across the worksheet years up to the year's end. */
+  owed: ReadonlyArray<{ month: string; lines: ReadonlyArray<{ fundId: string | null; cents: number }> }> | undefined;
+  rows: readonly PastBankRow[];
+  adjustments: readonly AdjustmentRecord[];
+  operatingFundId: string | null;
+  /** The community's funds; a closed or unknown fund's part goes to Operating. */
+  funds: ReadonlyArray<{ id: string; status?: string | null }>;
+}): BroughtForwardSplit {
+  const operating = input.operatingFundId;
+  const active = new Set(input.funds.filter((f) => (f.status ?? "active") === "active").map((f) => String(f.id)));
+  const fundOf = (id: string | null): string | null => (id && active.has(id) ? id : operating);
+  const whole = (fallback: BroughtForwardFallback): BroughtForwardSplit => ({ parts: operating && input.cents > 0 ? [{ fundId: operating, cents: input.cents }] : [], fallback });
+  if (input.cents <= 0) return { parts: [], fallback: null };
+
+  const months = new Set<string>();
+  const left = new Map<string, number>();
+  const add = (fund: string | null, c: number) => {
+    if (fund) left.set(fund, (left.get(fund) ?? 0) + c);
+  };
+  for (const m of input.owed ?? []) {
+    months.add(m.month);
+    for (const l of m.lines) add(fundOf(l.fundId), l.cents);
+  }
+  if (!left.size) return whole("no_rate");
+  const first = [...months].sort()[0]!;
+  const last = [...months].sort().at(-1)!;
+  for (const r of input.rows) {
+    for (const l of r.lines) {
+      if (!l.confirmed || l.kind !== "owner_payment" || l.unitId !== input.unitId || !l.fundId) continue;
+      const paid = l.forMonths?.length ? l.forMonths.filter((m) => months.has(m.month)).reduce((s, m) => s + m.cents, 0) : r.date.slice(0, 7) >= first && r.date.slice(0, 7) <= last ? l.cents : 0;
+      add(fundOf(l.fundId), -paid);
+    }
+  }
+  for (const a of input.adjustments) {
+    if (a.kind !== "owner" || a.amountCents <= 0 || a.unitId !== input.unitId || (a.status !== "proposed" && a.status !== "posted")) continue;
+    add(fundOf(a.fundId), -a.amountCents);
+  }
+  // Operating first, then the funds in the order the rates name them.
+  const behind = [...left.entries()].filter(([, c]) => c > 0).sort(([a], [b]) => Number(b === operating) - Number(a === operating));
+  if (!behind.length) return whole("not_by_fund");
+  const shares = fundShares(input.cents, behind.map(([fundId, c]) => ({ fundId, bps: c })));
+  return { parts: behind.map(([fundId], i) => ({ fundId, cents: shares[i]! })).filter((p) => p.cents > 0), fallback: null };
+}
+
+/** "Unit 7 has no past rate: its $120.00 is brought forward to Operating." */
+export function fallbackWords(label: string, cents: number, fallback: BroughtForwardFallback): string {
+  return fallback === "no_rate"
+    ? `${label} has no past rate: its ${usd(cents)} is brought forward to Operating.`
+    : `${label}'s ${usd(cents)} is not owed to any one fund by the past rates: it is brought forward to Operating.`;
+}
+
+/** The frozen figures on one fund's part of a home's balance brought forward; `amountCents` is the part's (books rule 23). */
+export function broughtForwardSnapshot(year: number, g: GridHome, p: BroughtForwardProposal, part?: BroughtForwardFundPart & { fallback?: BroughtForwardFallback | null }) {
   return {
     source: "past_books",
     year,
@@ -176,7 +262,8 @@ export function broughtForwardSnapshot(year: number, g: GridHome, p: BroughtForw
     differenceCents: g.differenceCents,
     alreadyCents: p.alreadyCents,
     behind: g.behind,
-    amountCents: p.proposedCents,
+    ...(part ? { fundId: part.fundId, homeCents: p.proposedCents, ...(part.fallback ? { fallback: part.fallback } : {}) } : {}),
+    amountCents: part ? part.cents : p.proposedCents,
   };
 }
 

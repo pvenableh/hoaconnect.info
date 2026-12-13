@@ -4,7 +4,7 @@
  * editor's drafts as the routes take them. Pure; money is dollars on the wire,
  * cents inside, and the refusals are the routes' own (`lineRefusal`).
  */
-import type { AdjustmentProposal, BroughtForwardProposal, BroughtForwardState, CloseProblem, PaidAheadProposal, PaidAheadState } from "#core/shared/bank/into-books";
+import type { AdjustmentProposal, BroughtForwardFallback, BroughtForwardProposal, BroughtForwardState, CloseProblem, PaidAheadProposal, PaidAheadState } from "#core/shared/bank/into-books";
 import { EXPENSE_CATEGORIES, PAST_INCOME, OWNER_PAYMENT_KEYS } from "#core/shared/finance/categories";
 import {
   HOME_KINDS, lineRefusal, normaliseLine, REFUSAL_TEXT, rowState, type LineDraft, type LineKind, type RowState,
@@ -484,7 +484,8 @@ export interface IntoBooksAnswer {
   reopenedReason: string | null;
   closeProblems: CloseProblem[];
   adjustments: { funds: AdjustmentProposal[]; availableCents: number } | null;
-  broughtForward: BroughtForwardProposal[];
+  /** PB.7b: each home's balance by the funds it is behind in; `fallbackWords` says why it all went to Operating. */
+  broughtForward: Array<BroughtForwardProposal & { funds: Array<{ fundId: string; name: string; cents: number }>; fallback: BroughtForwardFallback | null; fallbackWords: string | null }>;
   paidAhead: Array<PaidAheadProposal & { creditedWords: string | null }>;
   lists: Array<{ approvalId: string; batch: "paid_ahead" | "brought_forward"; count: number; cents: number; status: string; mine: boolean }>;
   asked: Array<{ id: string; kind: string; status: string; fundId: string | null; unitId: string | null; amountCents: number; postedAt: string | null }>;

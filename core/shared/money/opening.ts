@@ -445,6 +445,7 @@ export function adjustmentRefusal(
   if (fees < 0) return { status: 422, reason: "fees", message: "Late fees, interest and costs owed can't be negative." };
   if (!ask.amountCents && !fees) return { status: 422, reason: "no_amount", message: "Enter what they owe." };
   if (ask.amountCents < 0 && fees) return { status: 422, reason: "credit_and_fees", message: "A credit stands on its own: leave late fees at $0.00." };
+  if (ask.amountCents < 0 && ask.fundId) return { status: 422, reason: "credit_fund", message: "A credit is held in Operating: leave the fund empty." };
   return null;
 }
 
@@ -557,7 +558,9 @@ export function openingPhraseOf(a: Pick<AdjustmentRecord, "kind" | "amountCents"
   if (a.amountCents < 0) return `Bring forward a ${usd(-a.amountCents)} credit for ${who}${year}`;
   const total = a.amountCents + a.feesCents;
   const fees = a.feesCents ? ` (${usd(a.feesCents)} of it fees and interest)` : "";
-  return `Bring forward ${usd(total)} owed by ${who}${fees}${year}`;
+  // A balance owed to a fund other than Operating names it (PB.7b); with no fund it is Operating's, as before.
+  const to = names.fund ? ` to ${names.fund}` : "";
+  return `Bring forward ${usd(total)} owed by ${who}${to}${fees}${year}`;
 }
 
 /** The owner's one sentence while the line is not zero (D-78). */

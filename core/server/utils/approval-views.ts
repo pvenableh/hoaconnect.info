@@ -14,7 +14,7 @@ import { readItems } from "@directus/sdk";
 import { openLateFeesTotal, type LateFeeFacts } from "#core/shared/money/charge-corrections";
 import { namesByUser } from "#core/shared/members/display-name";
 import { adjustmentOf, openingPhraseOf } from "#core/shared/money/opening";
-import { batchAmount, batchPhrase, openingBatchOf } from "#core/shared/money/paid-ahead";
+import { batchAmount, batchHomes, batchPhrase, openingBatchOf } from "#core/shared/money/paid-ahead";
 import { creditAskOf, creditPhrase, refundAskOf, refundPhrase } from "./approval-execute";
 
 const person = (id: string, names: Map<string, string>, seats: readonly Seat[]) => {
@@ -370,7 +370,7 @@ export async function describeApprovals(
               kind: adj.kind,
               phrase: batch ? batchPhrase(batch, null) : openingPhraseOf(adj, { fund: o.fund?.name ?? null, household }),
               amount: batch ? batchAmount(batch) / 100 : (adj.amountCents + adj.feesCents) / 100,
-              ...(batch ? { homes: batch.items.length } : {}),
+              ...(batch ? { homes: batchHomes(batch) } : {}),
               reason: adj.reason,
               documentId: adj.documentId,
               status: adj.status,

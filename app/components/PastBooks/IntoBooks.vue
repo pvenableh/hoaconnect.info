@@ -108,6 +108,8 @@ const FUND_STATE: Record<AdjustmentProposal["state"], string> = {
 };
 const askWords = (f: AdjustmentProposal) =>
   f.proposedCents >= 0 ? `Move ${centsMoney(f.proposedCents)} from the opening under review into ${f.name}` : `Move ${centsMoney(-f.proposedCents)} from ${f.name} back to the opening under review`;
+/** "Operating $1,200.00 · Special assessment $800.00". */
+const fundsWords = (funds: ReadonlyArray<{ name: string; cents: number }>) => funds.map((f) => `${f.name} ${centsMoney(f.cents)}`).join(" · ");
 const listWords = (l: IntoBooksAnswer["lists"][number]) =>
   `${l.batch === "paid_ahead" ? "Paid-ahead credits" : "Balances brought forward"} for ${l.count} ${l.count === 1 ? "home" : "homes"}, ${centsMoney(l.cents)}`;
 </script>
@@ -161,6 +163,8 @@ const listWords = (l: IntoBooksAnswer["lists"][number]) =>
             <li v-for="p in a.broughtForward" :key="p.unitId" class="flex items-center justify-between gap-3 py-1 min-h-11 text-sm" data-testid="brought-forward-home">
               <span class="t-text">{{ p.label }}<span v-if="p.household" class="t-text-muted"> · {{ p.household }}</span>
                 <span class="block type-meta t-text-muted">{{ BROUGHT_FORWARD_WORDS[p.state] }}<template v-if="p.alreadyCents"> · {{ centsMoney(p.alreadyCents) }} already</template></span>
+                <span v-if="p.state === 'ask' && p.funds.length > 1" class="block type-meta t-text-muted" data-testid="brought-forward-funds">{{ fundsWords(p.funds) }}</span>
+                <span v-if="p.state === 'ask' && p.fallbackWords" class="block type-meta t-text-muted" data-testid="brought-forward-fallback">{{ p.fallbackWords }}</span>
               </span>
               <span class="tabular-nums">{{ centsMoney(p.state === "ask" ? p.proposedCents : p.owedCents) }}</span>
             </li>
