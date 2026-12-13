@@ -9,6 +9,8 @@ import { andList, waitingOnWords } from "#core/shared/money/waiting-on";
 
 interface Person { userId: string; name: string; office?: string | null }
 export interface ApprovalBodyItem {
+  /** "spend", "credit", "refund"…: only spending can go ahead unapproved. */
+  kind?: string;
   state: string;
   mode: "committee" | "majority";
   needed: number;
@@ -40,7 +42,9 @@ const ruleLine = computed(() => {
 const stillNeeds = computed(() => {
   const a = props.approval;
   if (a.state === "cannot_approve") {
-    return "Not enough board members can decide this: the people who asked for it or changed it can't. It can still be recorded paid, and it will be flagged as paid before approval.";
+    const why = "Not enough board members can decide this: the people who asked for it or changed it can't.";
+    // Only spending can go ahead unapproved (recorded paid, flagged); anything else waits for the board to change (4.6).
+    return a.kind === "spend" ? `${why} It can still be recorded paid, and it will be flagged as paid before approval.` : `${why} It opens again when the board changes.`;
   }
   if (a.state !== "pending") return null;
   const who = waitingOnWords(a.waiting_on, props.viewerId, { office: true });
