@@ -43,7 +43,10 @@ async function checkOrg(orgId: string): Promise<{ org: any; result: BooksCheck }
   const specs = booksReadSpecs(orgId);
   // One at a time: Directus reads queue anyway, and this is a script.
   const got: Record<string, any[]> = {};
-  for (const [key, spec] of Object.entries(specs)) got[key] = await read(spec);
+  for (const [key, spec] of Object.entries(specs)) {
+    // Before the pay-link schema apply the collection is missing: rule 21 is not checked.
+    got[key] = key === "payLinks" ? await read(spec).catch(() => undefined as never) : await read(spec);
+  }
   const org = got.org?.[0];
   const rows = booksRowsFrom(got);
   return { org, result: checkBooks(rows, { mode: modeOfOrg(org, PLATFORM_LIVE) }) };

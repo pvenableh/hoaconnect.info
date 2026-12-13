@@ -10,15 +10,19 @@
  */
 import { booksReadSpecs, booksRowsFrom, checkBooks } from "#core/shared/money/books-check";
 import { modeOfOrg } from "#core/shared/billing/stripe-mode";
+import { schemaMissing } from "#core/server/utils/quickbooks";
 
 export default defineEventHandler(async (event) => {
   const orgId = String(getQuery(event).orgId ?? "");
   if (!orgId) await requireMoneyRead(event); // 401, then 400
   await requireUserSession(event);
 
-  const read = await readItemsBatch<string>({
-    members: orgMembersSpec(orgId),
-    ...booksReadSpecs(orgId),
+  const specs = { members: orgMembersSpec(orgId), ...booksReadSpecs(orgId) };
+  const read = await readItemsBatch<string>(specs).catch((e) => {
+    // Before the pay-link schema apply the collection is missing: rule 21 is not checked.
+    if (!schemaMissing(e)) throw e;
+    const { payLinks: _payLinks, ...rest } = specs;
+    return readItemsBatch<string>(rest);
   });
   const members = read.members ?? [];
   await requireMoneyReadFrom(event, members, seatsOfMembers(members, orgId));

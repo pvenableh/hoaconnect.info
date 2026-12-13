@@ -86,10 +86,12 @@ const props = defineProps({
     default: null,
     validator: (value: string) => ["card", "us_bank_account"].includes(value),
   },
+  // Empty on a pay link, where nobody is signed in: Stripe's own fields then
+  // ask for what the method needs.
   email: {
     type: String,
-    required: true,
-    validator: (value: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value),
+    default: "",
+    validator: (value: string) => value === "" || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value),
   },
   amount: {
     type: [Number, String],
@@ -139,6 +141,12 @@ const props = defineProps({
   // total in cents.
   reprice: {
     type: Function as PropType<(paymentMethodId: string) => Promise<number>>,
+    default: undefined,
+  },
+  // Run before the payment is confirmed: a pay link brings its intent up to
+  // what the page shows, through its own route. A throw stops the payment.
+  beforeConfirm: {
+    type: Function as PropType<() => Promise<void>>,
     default: undefined,
   },
 });
@@ -227,11 +235,7 @@ const setupStripeElement = async (clientSecret: string) => {
     const options = {
       clientSecret,
       appearance: stripeAppearance(),
-      fields: {
-        billingDetails: {
-          email: props.email,
-        },
-      },
+      ...(props.email ? { fields: { billingDetails: { email: props.email } } } : {}),
     };
 
     // A card is re-priced before it is confirmed (D-A), which needs the payment
@@ -282,6 +286,11 @@ const handleSubmit = async () => {
     error.value = null;
     isSubmitting.value = true;
 
+    if (props.beforeConfirm) {
+      await props.beforeConfirm();
+      await (elements as any).fetchUpdates?.();
+    }
+
     // A card is re-priced first (D-A): its funding is only known once Stripe
     // has the payment method. The total can only go down (no fee on debit); a
     // higher one is shown and not charged.
@@ -291,7 +300,7 @@ const handleSubmit = async () => {
       if (submitted.error) throw submitted.error;
       const created = await stripe.createPaymentMethod({
         elements,
-        params: { billing_details: { email: props.email } },
+        ...(props.email ? { params: { billing_details: { email: props.email } } } : {}),
       });
       if (created.error) throw created.error;
       paymentMethodId = created.paymentMethod.id;
@@ -309,7 +318,9 @@ const handleSubmit = async () => {
         return_url: defaultReturnUrl.value,
         ...(paymentMethodId
           ? { payment_method: paymentMethodId }
-          : { payment_method_data: { billing_details: { email: props.email } } }),
+          : props.email
+            ? { payment_method_data: { billing_details: { email: props.email } } }
+            : {}),
       },
       redirect: "if_required",
     } as any);

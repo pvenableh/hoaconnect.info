@@ -9,6 +9,7 @@ import { feeRefundedOf, refundFromMetadata, splitDelta } from '#core/shared/bill
 import { eventModeRefusal, modeOfLivemode, modeOfOrg, type StripeMode } from '#core/shared/billing/stripe-mode';
 import { accountRefusal, isDuesObject, type EventVia } from '#core/shared/billing/webhook-guards';
 import { claimEvent, settleEvent, type Claim } from '#core/server/utils/stripe-event-ledger';
+import { countPayLinkCardFailure, isPayLinkPayment, sendPayLinkOnItsWay, sendPayLinkReceipt } from '#core/server/utils/pay-link-receipt';
 import { bookedMetadata, chargeIdsFromMetadata, withChargeIds } from '#core/shared/billing/charge-detail';
 import { allocateTransaction, allocationDate, allocationsByFund, completeBooking, readOnlineBooking, rebookReversal, reverseTransaction } from '#core/server/utils/allocations';
 import { postPayAhead } from '#core/server/utils/pay-ahead';
@@ -192,6 +193,9 @@ export default defineEventHandler(async (event) => {
 				// and then finds nothing to fill: the charge's details (its id, the
 				// card, Stripe's cost) are written here as well.
 				await fillChargeOfIntent(directus, stripe, paymentIntent, stripeEvent.account);
+				// A pay link's receipt, after the booking and the charge's details
+				// (spec-pay-link §5.1). Behind the ledger: once per event.
+				await sendPayLinkReceipt(directus, paymentIntent);
 				break;
 			}
 
@@ -199,6 +203,7 @@ export default defineEventHandler(async (event) => {
 				const paymentIntent = stripeEvent.data.object as Stripe.PaymentIntent;
 				await saveMethodOfIntent(directus, stripe, paymentIntent, stripeEvent.account);
 				await handlePaymentIntentProcessing(directus, paymentIntent);
+				await sendPayLinkOnItsWay(directus, paymentIntent);
 				break;
 			}
 
@@ -220,6 +225,7 @@ export default defineEventHandler(async (event) => {
 			case 'payment_intent.payment_failed': {
 				const paymentIntent = stripeEvent.data.object as Stripe.PaymentIntent;
 				await handlePaymentIntentFailed(directus, paymentIntent);
+				await countPayLinkCardFailure(directus, paymentIntent);
 				break;
 			}
 
@@ -479,6 +485,8 @@ async function handlePaymentIntentSucceeded(directus: ReturnType<typeof getTyped
 				label: paymentIntent.description || null,
 				...(fee.convenienceFeeCents > 0 ? { feeCents: fee.convenienceFeeCents } : {}),
 				...(paymentIntent.livemode === false ? { testMode: true } : {}),
+				// A link's receipt goes to the address on file: no second email (D-116).
+				...(isPayLinkPayment(paymentIntent.metadata) ? { skipEmail: true } : {}),
 			});
 			return;
 		}
@@ -601,6 +609,7 @@ async function handlePaymentIntentSucceeded(directus: ReturnType<typeof getTyped
 			label: paymentIntent.description || null,
 			...(fee.convenienceFeeCents > 0 ? { feeCents: fee.convenienceFeeCents } : {}),
 			...(paymentIntent.livemode === false ? { testMode: true } : {}),
+			...(isPayLinkPayment(paymentIntent.metadata) ? { skipEmail: true } : {}),
 		});
 	} catch (err) {
 		console.error('Error creating payment transaction:', err);

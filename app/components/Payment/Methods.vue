@@ -12,6 +12,15 @@
  * "Pay with" (§3.5): saved methods (bank first), the wallet buttons, then a new
  * bank or card with Stripe's fields and "Use this next time". A saved method
  * has no fields: its intent is made and confirmed when Pay is pressed.
+ *
+ * `mode="link"` (docs/spec-pay-link.md §6.1): the same body on the public
+ * pay-link page. The bills, the methods (bank and card only), Stripe's fields
+ * and "Pay a different amount"; no saved methods, pay ahead, wallets or
+ * saving (D-109), and every request goes to the link's own routes. The intent
+ * is made when the fields first need it and again only when the method
+ * changes; new ticks or a new amount are re-priced by the quote and written to
+ * the intent when Pay is pressed (the link allows few intent calls, §4).
+ * Paid is told to the page (`paid`), which draws its own done state.
  */
 import { loadStripe } from "@stripe/stripe-js";
 import { allBills, tickedChargeIds, tickedOwesCents, type Bill, type BillBook } from "#core/shared/billing/bills";
@@ -23,10 +32,11 @@ import type { ApplyOrder } from "#core/shared/funds/allocate";
 import { formatCalendarDay } from "#core/shared/calendar-day";
 import { aheadSpan, isAheadId, PAY_AHEAD_MONTHS } from "#core/shared/billing/pay-ahead";
 import { receiptUrl, waitForBooking } from "#core/app/composables/usePaymentBooked";
+import type { PayLinkPaid } from "../../utils/pay-link-page";
 
 const props = defineProps<{
-  email: string;
-  organizationId: string;
+  email?: string;
+  organizationId?: string;
   /** The owner being paid for; null for the caller. */
   memberId?: string | null;
   returnUrl?: string;
@@ -39,6 +49,10 @@ const props = defineProps<{
   sheetId: string;
   /** The caller's saved methods, the last used first (`my-methods`). */
   saved?: MyMethod[];
+  /** "link": the public pay-link page. */
+  mode?: "sheet" | "link";
+  /** Link mode: the token and what the bill's answer says about paying. */
+  link?: { token: string; cardPaused: boolean; cardPercentBps: number; otherWays: string | null };
 }>();
 
 export interface PayFoot {
@@ -56,13 +70,17 @@ const emit = defineEmits<{
   foot: [foot: PayFoot | null];
   /** A link away from the sheet was followed. */
   leave: [];
+  /** Link mode: Stripe confirmed; the page shows the done state. */
+  paid: [result: PayLinkPaid];
 }>();
 
 type PayMethod = "us_bank_account" | "card";
+const isLink = props.mode === "link";
 const METHODS: Array<{ method: PayMethod; label: string }> = [
-  { method: "us_bank_account", label: "Add a bank account" },
-  { method: "card", label: "Add a card" },
+  { method: "us_bank_account", label: isLink ? "Bank account" : "Add a bank account" },
+  { method: "card", label: isLink ? "Card" : "Add a card" },
 ];
+const linkPath = (tail: string) => `/api/pay/${encodeURIComponent(props.link!.token)}/${tail}`;
 interface Intent {
   id: string;
   clientSecret: string;
@@ -70,11 +88,14 @@ interface Intent {
   method: PayMethod;
   connectAccountId: string | null;
   save: boolean;
+  /** Link mode: what the intent was last written for. */
+  key?: string;
 }
 
 const money = (cents: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format((cents || 0) / 100);
 const day = (d: string | null) => formatCalendarDay(d, { month: "short", day: "numeric" }, "");
-const { buildOrgPath } = useOrgNavigation();
+// The link page has no community navigation (and reads no session).
+const { buildOrgPath } = isLink ? { buildOrgPath: (p: string) => p } : useOrgNavigation();
 
 // --- The bills ------------------------------------------------------------
 const bills = computed(() => allBills(props.book));
@@ -109,6 +130,8 @@ const dueWords = (b: Bill) => {
 };
 // Why some bills are not in the list.
 const notes = computed(() => {
+  // The link page lists these as bills with their state (spec-pay-link §6.2).
+  if (isLink) return [];
   const out: string[] = [];
   for (const b of bills.value) {
     if (b.state === "on_its_way") out.push(b.dueDate ? `Your ${day(b.dueDate)} bank payment is on its way.` : `Your bank payment for ${b.title} is on its way.`);
@@ -117,6 +140,15 @@ const notes = computed(() => {
   }
   return [...new Set(out)];
 });
+
+const settled = computed(() => (isLink ? bills.value.filter((b) => b.state === "on_its_way" || b.state === "covered") : []));
+
+// --- The extra receipt address (link only) --------------------------------
+const receiptEmail = ref("");
+const receiptTo = computed(() => receiptEmail.value.trim().toLowerCase());
+const receiptError = computed(() =>
+  receiptTo.value && (receiptTo.value.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(receiptTo.value)) ? "Check this email address." : null,
+);
 
 // --- A different amount ---------------------------------------------------
 const amountOpen = ref(false);
@@ -198,7 +230,8 @@ const reasonOf = (err: any): string =>
   "Payment setup failed";
 
 const baseBody = () => ({
-  organizationId: props.organizationId,
+  // A link's household and community come from the link alone; its routes refuse these.
+  ...(isLink ? {} : { organizationId: props.organizationId }),
   chargeIds: chargeIds.value,
   sheetId: props.sheetId,
   ...(aheadMonths.value ? { aheadMonths: aheadMonths.value } : {}),
@@ -214,24 +247,30 @@ const showChanged = (next: Quote) => {
   notice.value = `The amount changed to ${money(next.totalCents)}.`;
 };
 
+/** Link mode: what an intent must carry to be current. */
+const intentKey = (m: PayMethod) => JSON.stringify([m, chargeIds.value, amountCents.value, receiptTo.value]);
+
 async function syncIntent(m: PayMethod, tries = 0): Promise<void> {
-  const save = saveMethod.value;
+  const save = !isLink && saveMethod.value;
   const before = intent.value;
   try {
-    const res = await $fetch<{ id: string; clientSecret: string; livemode?: boolean; connectAccountId?: string; quote?: Quote }>("/api/stripe/paymentintent", {
+    const key = isLink ? intentKey(m) : undefined;
+    const res = await $fetch<{ id: string; clientSecret: string; livemode?: boolean; connectAccountId?: string; quote?: Quote }>(isLink ? linkPath("intent") : "/api/stripe/paymentintent", {
       method: "POST",
       body: {
         ...baseBody(),
         method: m,
-        email: props.email,
         quoteTotalCents: quote.value!.totalCents,
-        // "Use this next time", on by default (spec §3.2).
-        saveMethod: save,
-        description: description(),
+        ...(isLink
+          ? receiptTo.value && !receiptError.value
+            ? { receiptEmail: receiptTo.value }
+            : {}
+          : // "Use this next time", on by default (spec §3.2).
+            { email: props.email, saveMethod: save, description: description() }),
         ...(intent.value ? { paymentIntentId: intent.value.id } : {}),
       },
     });
-    intent.value = { id: res.id, clientSecret: res.clientSecret, livemode: res.livemode !== false, method: m, connectAccountId: res.connectAccountId ?? null, save };
+    intent.value = { id: res.id, clientSecret: res.clientSecret, livemode: res.livemode !== false, method: m, connectAccountId: res.connectAccountId ?? null, save, key };
     if (res.quote) quote.value = res.quote;
     // The same fields, now saving or not: they read the intent again.
     if (before && before.id === res.id && before.save !== save) await card.value?.refresh?.();
@@ -261,7 +300,7 @@ function reprice(wait = 0) {
   error.value = null;
   refused.value = null;
   notice.value = null;
-  const offer = !props.memberId && !askedOffer;
+  const offer = !isLink && !props.memberId && !askedOffer;
   if (((!chargeIds.value.length || tickedCents.value <= 0) && !aheadMonths.value && !offer) || amountError.value) {
     busy.value = false;
     return;
@@ -273,7 +312,40 @@ function reprice(wait = 0) {
   else go();
 }
 
+/** The link's quote prices one method; the other's row keeps only what holds for any amount. */
+async function runLink(mine: number) {
+  try {
+    const m = method.value;
+    const res = await $fetch<{ quote: Quote }>(linkPath("quote"), { method: "POST", body: { ...baseBody(), method: m } });
+    if (mine !== latest) return;
+    quotes.value = { [m]: res.quote };
+    cardPercentBps.value = props.link!.cardPercentBps;
+    paymentInstructions.value = props.link!.otherWays;
+    quote.value = res.quote;
+    // The fields need an intent once; a new method needs its own fields.
+    if (intent.value?.method !== m) await syncIntent(m);
+  } catch (err: any) {
+    if (mine !== latest) return;
+    const reason = err?.data?.data?.reason;
+    quote.value = null;
+    if (["nothing_due", "below_minimum", "over_balance", "amount_too_small"].includes(reason) && amountCents.value != null) refused.value = reasonOf(err);
+    else error.value = reasonOf(err);
+    emit("error", err instanceof Error ? err : new Error(reasonOf(err)));
+  } finally {
+    if (mine === latest) busy.value = false;
+  }
+}
+
+/** Link mode: before Stripe confirms, the intent is brought up to what the page shows. */
+async function beforeConfirm() {
+  if (!intent.value || intent.value.key === intentKey(method.value)) return;
+  const shown = quote.value!.totalCents;
+  await syncIntent(method.value);
+  if (quote.value!.totalCents !== shown) throw new Error(`The amount changed to ${money(quote.value!.totalCents)}. Check it and pay again.`);
+}
+
 async function run(mine: number) {
+  if (isLink) return runLink(mine);
   const key = choice.value;
   try {
     const res = await $fetch<{
@@ -339,7 +411,7 @@ onBeforeUnmount(() => clearTimeout(timer));
 // confirmed, the server reads its funding and re-prices the sheet's intent;
 // the sheet shows the new amount. Returns the total the intent now holds.
 async function repriceForCard(paymentMethodId: string): Promise<number> {
-  const res = await $fetch<{ quote: Quote; intentAmountCents?: number }>("/api/org/money/quote", {
+  const res = await $fetch<{ quote: Quote; intentAmountCents?: number }>(isLink ? linkPath("quote") : "/api/org/money/quote", {
     method: "POST",
     body: { ...baseBody(), method: "card", paymentMethodId, ...(intent.value ? { paymentIntentId: intent.value.id } : {}) },
   });
@@ -427,7 +499,11 @@ async function prepareWallet(paymentMethodId: string) {
 /** The fee of one way to pay: a new method's kind, or a saved method's id. */
 const methodMeta = (key: string, m: PayMethod): string => {
   const q = quotes.value[key];
-  if (!q) return "";
+  if (isLink && m === "card" && props.link!.cardPaused) return "Card payments from this link are paused for a day.";
+  if (!q) {
+    if (!isLink) return "";
+    return m === "card" ? (props.link!.cardPercentBps ? `${props.link!.cardPercentBps / 100}% fee` : "") : "Lowest fee";
+  }
   if (q.feeCents <= 0) {
     const funding = fundings.value[key];
     return (funding === "debit" || funding === "prepaid") && q.feeReason !== "community_pays" ? "No fee on this card" : "No fee";
@@ -486,7 +562,19 @@ onBeforeUnmount(() => { waiting.cancelled = true; });
 function handleSuccess(paymentIntentId: string, status: string, q: Quote = quote.value!, paidWith: PayMethod = method.value) {
   done.value = { status, quote: q, method: paidWith, sentence: covers(q, true).sentence, savedId: chosenSaved.value?.id ?? null, aheadWords: aheadWords.value };
   emit("success", paymentIntentId);
-  void waitForBooking(props.organizationId, paymentIntentId, { signal: waiting }).then((id) => {
+  if (isLink) {
+    // No session: the page draws its own done state and the webhook emails the receipt.
+    emit("paid", {
+      status: status === "succeeded" ? "succeeded" : "processing",
+      method: paidWith,
+      totalCents: q.totalCents,
+      feeCents: q.feeCents,
+      lines: doneLines.value,
+      receiptTo: receiptTo.value && !receiptError.value ? receiptTo.value : null,
+    });
+    return;
+  }
+  void waitForBooking(props.organizationId!, paymentIntentId, { signal: waiting }).then((id) => {
     if (waiting.cancelled) return;
     receiptId.value = id;
     emit("booked", id);
@@ -500,7 +588,7 @@ const foot = computed<PayFoot | null>(() => {
   const notReady = chosenSaved.value ? false : !intent.value || intent.value.method !== method.value || !element.value.ready;
   return {
     label: submitting ? "Processing Payment..." : q ? `Pay ${money(q.totalCents)}` : "Pay",
-    disabled: busy.value || !q || notReady || submitting,
+    disabled: busy.value || !q || notReady || submitting || (isLink && (!!receiptError.value || !!amountError.value)),
   };
 });
 watch(foot, (f) => emit("foot", f), { immediate: true });
@@ -524,8 +612,8 @@ watch(foot, (f) => emit("foot", f), { immediate: true });
       </AppGroupedList>
       <!-- Offered once, to the owner paying their own bills (spec §4.5). -->
       <!-- The receipt once the payment is booked (spec §2.4, §5.3). -->
-      <AppButton v-if="receiptId" type="button" variant="outline" as="a" :href="receiptUrl(organizationId, receiptId)" target="_blank" rel="noopener" class="w-full" data-testid="pay-done-receipt">View Receipt</AppButton>
-      <PaymentAutopayOffer v-if="!memberId" :org-id="organizationId" :paid-with="done.savedId" :method="done.method" />
+      <AppButton v-if="receiptId" type="button" variant="outline" as="a" :href="receiptUrl(organizationId!, receiptId)" target="_blank" rel="noopener" class="w-full" data-testid="pay-done-receipt">View Receipt</AppButton>
+      <PaymentAutopayOffer v-if="!memberId" :org-id="organizationId!" :paid-with="done.savedId" :method="done.method" />
       <AppButton type="button" class="w-full" @click="emit('done')">Done</AppButton>
     </div>
 
@@ -556,6 +644,7 @@ watch(foot, (f) => emit("foot", f), { immediate: true });
                 :aria-checked="b.pinned ? undefined : isTicked(b)"
                 :disabled="b.pinned"
                 class="flex min-h-11 min-w-0 flex-1 items-start gap-3 py-3 pl-4 text-left"
+                :class="{ 'pr-4': isLink }"
                 data-testid="pay-bill"
                 @click="toggle(b)"
               >
@@ -580,6 +669,7 @@ watch(foot, (f) => emit("foot", f), { immediate: true });
                 </span>
               </button>
               <NuxtLink
+                v-if="!isLink"
                 :to="buildOrgPath(`/payments/${b.lines[0]!.chargeId}`)"
                 class="flex size-11 shrink-0 items-center justify-center t-text-muted"
                 :aria-label="`Details of ${b.title}`"
@@ -593,6 +683,18 @@ watch(foot, (f) => emit("foot", f), { immediate: true });
         </template>
       </div>
       <p v-for="n in notes" :key="n" class="text-sm t-text-muted px-1" data-testid="pay-note">{{ n }}</p>
+
+      <!-- Link mode: what can't be ticked, said on the bill itself (spec-pay-link §6.2). -->
+      <AppGroupedList v-if="settled.length">
+        <div v-for="b in settled" :key="b.key" class="flex min-h-11 items-center justify-between gap-3 px-4 py-3" data-testid="pay-settled">
+          <span class="min-w-0">
+            <span class="type-card block">{{ b.unitLabel && book.byUnit ? `${b.unitLabel} · ${b.title}` : b.title }}</span>
+            <span class="type-meta block">{{ dueWords(b) }}</span>
+          </span>
+          <AppStatusDot v-if="b.state === 'on_its_way'" tone="info" label="On its way" />
+          <span v-else class="type-meta shrink-0">Covered by your credit</span>
+        </div>
+      </AppGroupedList>
 
       <!-- Pay ahead (§2.9.3): the next months of the owner's own dues, one fee. -->
       <div v-if="!memberId && aheadOffered.length" class="space-y-2" data-testid="pay-ahead">
@@ -683,6 +785,7 @@ watch(foot, (f) => emit("foot", f), { immediate: true });
             :aria-checked="choice === o.method"
             class="flex min-h-11 w-full items-center gap-3 px-4 py-3 text-left"
             :data-testid="`pay-method-${o.method}`"
+            :disabled="isLink && o.method === 'card' && link!.cardPaused"
             @click="choice = o.method"
           >
             <Icon :name="choice === o.method ? 'lucide:circle-dot' : 'lucide:circle'" class="h-5 w-5 shrink-0" :class="choice === o.method ? 't-text-accent' : 't-text-muted'" />
@@ -710,7 +813,7 @@ watch(foot, (f) => emit("foot", f), { immediate: true });
             :key="`${intent.id}-${method}`"
             :payment-type="method"
             :amount="quote?.totalCents || tickedCents || ahead?.cents || 1"
-            :email="email"
+            :email="isLink ? '' : email"
             :client-secret="intent.clientSecret"
             :livemode="intent.livemode"
             :stripe-account="intent.connectAccountId"
@@ -718,12 +821,18 @@ watch(foot, (f) => emit("foot", f), { immediate: true });
             external-submit
             :return-url="returnUrl"
             :reprice="method === 'card' ? repriceForCard : undefined"
+            :before-confirm="isLink ? beforeConfirm : undefined"
             @state="(s: { ready: boolean; submitting: boolean }) => (element = s)"
             @success="(id: string, status: string) => handleSuccess(id, status)"
             @verify="(url: string) => (verifyUrl = url)"
             @error="(e: Error) => emit('error', e)"
           />
-          <div class="flex min-h-11 items-center justify-between gap-3 px-1" data-testid="pay-save">
+          <div v-if="isLink" class="space-y-1 px-1">
+            <label for="pay-receipt-email" class="text-sm t-text block">Email receipt to (optional)</label>
+            <AppInput id="pay-receipt-email" v-model="receiptEmail" type="email" inputmode="email" autocomplete="email" placeholder="you@example.com" class="h-11" data-testid="pay-receipt-email" />
+            <p v-if="receiptError" class="text-sm text-destructive" role="alert" data-testid="pay-receipt-error">{{ receiptError }}</p>
+          </div>
+          <div v-else class="flex min-h-11 items-center justify-between gap-3 px-1" data-testid="pay-save">
             <span id="pay-save-label" class="text-sm t-text">Use this next time</span>
             <AppSwitch v-model="saveMethod" aria-labelledby="pay-save-label" />
           </div>

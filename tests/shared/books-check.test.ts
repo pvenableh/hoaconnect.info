@@ -58,7 +58,7 @@ describe("checkBooks", () => {
     const r = checkBooks(clean(), { mode: "live" });
     expect(r.rules.filter((x) => !x.ok)).toEqual([]);
     expect(r.ok).toBe(true);
-    expect(r.rules.map((x) => x.rule)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 22]);
+    expect(r.rules.map((x) => x.rule)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22]);
   });
 
   it("rule 13: a charge aging counts and the desk does not is named", () => {
@@ -235,6 +235,38 @@ describe("rule 9: a card fee on a debit card", () => {
   });
   it("reads the metadata and date the rule needs", () => {
     expect(booksReadSpecs("org").transactions.fields).toEqual(expect.arrayContaining(["metadata", "date_created"]));
+  });
+});
+
+// Rule 21 (package 3.2, docs/spec-pay-link.md §10): a payment made from a pay
+// link is booked to the household the link was for.
+describe("rule 21: a pay link's payment is its household's", () => {
+  const paid = (payLinks: BooksRows["payLinks"], over: Record<string, unknown> = {}) => {
+    const rows = clean();
+    rows.payLinks = payLinks;
+    rows.transactions[0] = { ...rows.transactions[0]!, metadata: { paid_via: "pay_link", pay_link_id: "l1" }, ...over };
+    return rows;
+  };
+  const rule21 = (rows: BooksRows) => checkBooks(rows, { mode: "test" }).rules.find((r) => r.rule === 21);
+
+  it("passes a payment on the link's own household", () => {
+    expect(rule21(paid([{ id: "l1", member: "ann" }]))).toMatchObject({ ok: true, checked: 1 });
+    expect(rule21(paid([{ id: "l1", member: { id: "ann" } }], { metadata: JSON.stringify({ paid_via: "pay_link", pay_link_id: "l1" }) }))!.ok).toBe(true);
+  });
+  it("fails a missing link, another household's link, and money on another household", () => {
+    expect(ids(rule21(paid([]))!.failures)).toContain("t1");
+    expect(ids(rule21(paid([{ id: "l1", member: "ben" }]))!.failures)).toContain("t1");
+    const stray = paid([{ id: "l1", member: "ann" }]);
+    stray.allocations[0] = { ...stray.allocations[0]!, payment_request: "c3" };
+    expect(rule21(stray)!.ok).toBe(false);
+  });
+  it("checks nothing for other payments, and is left out when the links were not read", () => {
+    expect(rule21(paid([], { metadata: null }))!.checked).toBe(0);
+    expect(rule21(paid([], { status: "pending" }))!.checked).toBe(0);
+    expect(rule21(clean())?.checked ?? 0).toBe(0);
+  });
+  it("reads the links' households", () => {
+    expect(booksReadSpecs("o").payLinks).toMatchObject({ collection: "pay_links", fields: ["id", "member"] });
   });
 });
 

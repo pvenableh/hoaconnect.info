@@ -198,6 +198,8 @@ export interface BooksRows {
   bankAccounts?: Array<{ id: string; name?: string | null; mask?: string | null }>;
   /** Rule 19: the community's deposits (offline money settles when one closes). Absent: none. */
   deposits?: Array<{ id: string; status?: string | null; deposit_date?: string | null; bank_account?: Ref }>;
+  /** Rule 21: the community's pay links (docs/spec-pay-link.md). Absent (before the schema apply): not checked. */
+  payLinks?: Array<{ id: string; member?: Ref }>;
 }
 
 export interface BooksOpeningRows {
@@ -257,6 +259,7 @@ export const RULES: ReadonlyArray<{ rule: number; title: string }> = [
   { rule: 18, title: "Interest and late fees follow the community's rules" },
   { rule: 19, title: "Each month's bookkeeper's pack returns to zero" },
   { rule: 20, title: "The opening holds: fund openings plus the line equal the bank statements" },
+  { rule: 21, title: "A pay link's payment is its household's" },
   { rule: 22, title: "Every online payment came through its community's account" },
 ];
 
@@ -801,6 +804,38 @@ export function checkBooks(
     push(20, checked, failures);
   }
 
+  // 21. A link's payment is its household's (docs/spec-pay-link.md §10.1):
+  // the link it names is this community's and this household's, and everything
+  // it paid is that household's.
+  {
+    const failures: BooksFailure[] = [];
+    let checked = 0;
+    if (rows.payLinks) {
+      const links = new Map(rows.payLinks.map((l) => [String(l.id), idOf(l.member)]));
+      const memberOfCharge = new Map(rows.charges.map((c) => [c.id, idOf(c.member)]));
+      for (const t of rows.transactions) {
+        const md = metadataOf(t.metadata);
+        if (t.status !== "succeeded" || md.paid_via !== "pay_link") continue;
+        checked++;
+        const payer = idOf(t.member);
+        const linkId = typeof md.pay_link_id === "string" ? md.pay_link_id : "";
+        const linkMember = links.get(linkId);
+        if (linkMember === undefined) {
+          failures.push({ message: `${txLabel(t)}: paid from a pay link this community does not have`, rows: [tx(t.id)] });
+        } else if (!payer || linkMember !== payer) {
+          failures.push({ message: `${txLabel(t)}: booked to another household than its pay link's`, rows: [tx(t.id)] });
+        }
+        for (const a of rows.allocations) {
+          if (idOf(a.transaction) !== t.id) continue;
+          const chargeId = idOf(a.payment_request);
+          const owner = chargeId ? memberOfCharge.get(chargeId) : idOf(a.member);
+          if (owner !== payer) failures.push({ message: `${txLabel(t)}: a pay link's payment put money on another household`, rows: [tx(t.id), alloc(a.id)] });
+        }
+      }
+    }
+    push(21, checked, failures);
+  }
+
   // 22. Every online payment came through its community's account
   // (docs/spec-pay-link.md §10.1, §7.2): a succeeded payment booked from
   // Stripe since the 3.5 build day names, in its metadata, the connected
@@ -1201,6 +1236,7 @@ export function booksRowsFrom(read: Record<string, any[] | undefined>): BooksRow
     payouts: (read.payouts ?? []) as StoredPayout[],
     bankAccounts: (read.bankAccounts ?? []) as BooksRows["bankAccounts"],
     deposits: (read.deposits ?? []) as BooksRows["deposits"],
+    ...(read.payLinks ? { payLinks: read.payLinks as BooksRows["payLinks"] } : {}),
   };
 }
 
@@ -1219,7 +1255,7 @@ export interface BooksReadSpec {
  */
 export function booksReadSpecs(
   orgId: string,
-): Record<"org" | "charges" | "transactions" | "allocations" | "funds" | "links" | "expenses" | "transfers" | "waivers" | "people" | "opening" | "openingAdjustments" | "openingApprovals" | "moneyApprovals" | "payouts" | "bankAccounts" | "deposits", BooksReadSpec> {
+): Record<"org" | "charges" | "transactions" | "allocations" | "funds" | "links" | "expenses" | "transfers" | "waivers" | "people" | "opening" | "openingAdjustments" | "openingApprovals" | "moneyApprovals" | "payouts" | "bankAccounts" | "deposits" | "payLinks", BooksReadSpec> {
   const org = { organization: { _eq: orgId } };
   return {
     org: {
@@ -1288,5 +1324,7 @@ export function booksReadSpecs(
     bankAccounts: { collection: "bank_accounts", fields: ["id", "name", "mask"], filter: org, limit: -1 },
     // Rule 19 (4.10).
     deposits: { collection: "payment_deposits", fields: ["id", "status", "deposit_date", "bank_account"], filter: org, limit: -1 },
+    // Rule 21 (3.2). Left out by the callers while the collection is missing.
+    payLinks: { collection: "pay_links", fields: ["id", "member"], filter: org, limit: -1 },
   };
 }

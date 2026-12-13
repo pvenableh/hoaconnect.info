@@ -448,6 +448,14 @@ export default defineNuxtConfig({
     "/_nuxt/builds/latest.json": {
       headers: { "cache-control": "no-cache, max-age=0, must-revalidate" },
     },
+    // Pay links (docs/spec-pay-link.md §4, §10 S5): the address is the
+    // credential, so it is never cached, referred on, indexed or framed.
+    "/pay/**": {
+      headers: { "cache-control": "no-store", "referrer-policy": "no-referrer", "x-robots-tag": "noindex", "content-security-policy": "frame-ancestors 'none'" },
+    },
+    "/p/**": {
+      headers: { "cache-control": "no-store", "referrer-policy": "no-referrer", "x-robots-tag": "noindex", "content-security-policy": "frame-ancestors 'none'" },
+    },
   },
 
   vite: {

@@ -74,6 +74,12 @@ describe("notifyPaymentReceived", () => {
     expect(h.notify.mock.calls[0]![0].recipientUserIds).toEqual(["user-2"]);
   });
 
+  it("a pay link's payment keeps the bell and push, with no email twin (D-116)", async () => {
+    expect(await notifyPaymentReceived(directus([{ user: "user-1" }]), { ...input, skipEmail: true })).toBe(true);
+    expect(h.notify.mock.calls[0]![0]).toMatchObject({ recipientUserIds: ["user-1"], notice: "payment_received" });
+    expect(h.notify.mock.calls[0]![0]).not.toHaveProperty("email");
+  });
+
   it("skips a payment with no org, member or amount", async () => {
     for (const bad of [{ ...input, organizationId: null }, { ...input, memberId: null }, { ...input, amount: 0 }]) {
       expect(await notifyPaymentReceived(directus([{ user: "u" }]), bad)).toBe(false);

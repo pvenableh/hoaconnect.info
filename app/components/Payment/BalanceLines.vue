@@ -10,8 +10,8 @@ import { balanceLineLabels, UNAPPLIED_HELP, UNAPPLIED_HELP_QUICKBOOKS, type Bala
 
 const props = defineProps<{
   balance: OwnerBalance;
-  /** Where the figures' rows are: My account, or the ledger on that page. */
-  href: string;
+  /** Where the figures' rows are: My account, or the ledger on that page. Without it (a pay link) the figures open nothing. */
+  href?: string;
   /** Without the help line: the payments page. */
   compact?: boolean;
 }>();
@@ -26,12 +26,12 @@ const tone = (key: BalanceLineKey) => (key === "left" ? "t-text font-semibold" :
   <AppGroupedList data-testid="balance-lines">
     <template v-if="balance.everCharged">
       <component
-        :is="line.key === 'left' ? 'div' : NuxtLink"
+        :is="line.key === 'left' || !href ? 'div' : NuxtLink"
         v-for="line in words.lines"
         :key="line.key"
-        v-bind="line.key === 'left' ? {} : { to: href }"
+        v-bind="line.key === 'left' || !href ? {} : { to: href }"
         class="flex min-h-11 items-center justify-between gap-4 px-4 py-3 text-sm"
-        :class="line.key === 'left' ? '' : 'ios-press'"
+        :class="line.key === 'left' || !href ? '' : 'ios-press'"
         :data-line="line.key"
       >
         <span class="min-w-0">

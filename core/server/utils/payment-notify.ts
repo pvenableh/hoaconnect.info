@@ -91,6 +91,8 @@ export async function notifyPaymentReceived(
     lines?: PaidLine[] | null;
     /** The `payment_transactions` row, for the receipt PDF's link. */
     transactionId?: string | null;
+    /** Bell and push only: a pay link's payment emails its own receipt (pay-link-receipt.ts, D-116). */
+    skipEmail?: boolean;
   }
 ): Promise<boolean> {
   if (!input.organizationId || !input.memberId || !(input.amount > 0)) return false;
@@ -130,10 +132,14 @@ export async function notifyPaymentReceived(
         message: [test, lead, ...(bills ?? []), fee].filter(Boolean).join("\n"),
         path: "/payments",
         origin: appUrl() || null,
-        email: {
-          bodyHtml: paragraphs(test, lead, ...(bills ?? []), fee, receipt ? "View your receipt below." : null),
-          cta: receipt ? { label: "View Receipt", path: "/payments", href: receipt } : { label: "See Payments", path: "/payments" },
-        },
+        ...(input.skipEmail
+          ? {}
+          : {
+              email: {
+                bodyHtml: paragraphs(test, lead, ...(bills ?? []), fee, receipt ? "View your receipt below." : null),
+                cta: receipt ? { label: "View Receipt", path: "/payments", href: receipt } : { label: "See Payments", path: "/payments" },
+              },
+            }),
       });
     }
     return told.length > 0;
