@@ -10,6 +10,7 @@ import { eventModeRefusal, modeOfLivemode, modeOfOrg, type StripeMode } from '#c
 import { bookedMetadata, chargeIdsFromMetadata, withChargeIds } from '#core/shared/billing/charge-detail';
 import { allocateTransaction, allocationDate, allocationsByFund, completeBooking, readOnlineBooking, rebookReversal, reverseTransaction } from '#core/server/utils/allocations';
 import { postPayAhead } from '#core/server/utils/pay-ahead';
+import { bookPayout } from '#core/server/utils/payouts';
 import { payAheadFromMetadata } from '#core/shared/billing/pay-ahead';
 import { registerWalletDomains, walletHostsFor } from '#core/server/utils/wallet-domains';
 import { stripeCostOf } from '#core/shared/billing/fee-booking';
@@ -232,11 +233,15 @@ export default defineEventHandler(async (event) => {
 				break;
 			}
 
+			// Payouts to a community's bank (spec-payments-desk §7.2): stored by
+			// id; on paid, an automatic one is itemised (4.5a).
+			case 'payout.created':
+			case 'payout.updated':
 			case 'payout.paid':
 			case 'payout.failed':
 			case 'payout.canceled': {
 				const payout = stripeEvent.data.object as Stripe.Payout;
-				await handleConnectPayoutEvent(payout, stripeEvent.type, stripeEvent.account);
+				await handleConnectPayoutEvent(directus, stripe, payout, stripeEvent.type, stripeEvent.account);
 				break;
 			}
 
@@ -1585,21 +1590,41 @@ async function handleConnectAccountUpdated(directus: ReturnType<typeof getTypedD
 	}
 }
 
-// Connect payouts land in the association's own bank — we just log the
-// lifecycle for now (no payout ledger collection yet; that is ROADMAP Phase 2).
+// Connect payouts land in the association's own bank (D-1: direct charges,
+// so payouts happen on the community's connected account). Stored and
+// itemised by core/server/utils/payouts.ts; a failed one tells the treasurer
+// once. A platform payout (no account) is Hue's and stored nowhere.
 async function handleConnectPayoutEvent(
+	directus: ReturnType<typeof getTypedDirectus>,
+	stripe: Stripe,
 	payout: Stripe.Payout,
 	eventType: string,
 	connectedAccountId: string | undefined
 ) {
+	const r = await bookPayout({ directus, stripe, payout: payout as any, account: connectedAccountId });
 	console.log('Connect Payout Event:', eventType, {
 		payoutId: payout.id,
 		account: connectedAccountId,
 		amount: payout.amount / 100,
-		currency: payout.currency,
-		status: payout.status,
-		arrival_date: payout.arrival_date,
+		status: r.status ?? payout.status,
+		stored: r.skipped ?? (r.created ? 'created' : r.changed?.length ? `updated ${r.changed.join(',')}` : 'unchanged'),
+		itemised: r.itemised ? `${r.itemised.named}/${r.itemised.payments} payments, ${r.itemised.items.length} items` : undefined,
 	});
+	if (!r.failedNow || !r.orgId) return;
+	try {
+		const staff = await paymentStaffUserIds(directus, r.orgId, 'treasurer');
+		const amount = `$${(payout.amount / 100).toFixed(2)}`;
+		await notifyUsers({
+			organizationId: r.orgId,
+			recipientUserIds: staff,
+			category: 'payment',
+			subject: 'A payout to your bank failed',
+			message: `Stripe could not send the ${amount} payout (${payout.id}) to the bank${payout.failure_message ? `: ${payout.failure_message}` : ''}. The money stays in your Stripe balance; check the bank details in Stripe's dashboard.`,
+			path: '/admin/bank',
+		});
+	} catch (e) {
+		console.error('[stripe/webhook] payout-failed notice failed:', e);
+	}
 }
 
 // --- Agency billing-account routing ---

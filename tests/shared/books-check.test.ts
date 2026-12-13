@@ -58,7 +58,7 @@ describe("checkBooks", () => {
     const r = checkBooks(clean(), { mode: "live" });
     expect(r.rules.filter((x) => !x.ok)).toEqual([]);
     expect(r.ok).toBe(true);
-    expect(r.rules.map((x) => x.rule)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 20]);
+    expect(r.rules.map((x) => x.rule)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 20]);
   });
 
   it("rule 13: a charge aging counts and the desk does not is named", () => {
@@ -442,5 +442,35 @@ describe("rule 15: every money row has its home", () => {
     expect(ids(rule(wrong).failures)).toContain(t.id);
     t.unit = null;
     expect(ids(rule(wrong).failures)).toContain(t.id);
+  });
+});
+
+describe("rule 14: each Stripe payout's listing adds up (4.5a)", () => {
+  const payout = {
+    id: "po-row",
+    stripe_payout_id: "po_1",
+    amount: "238.40",
+    automatic: true,
+    items_read_at: "2026-12-12T10:00:00Z",
+    gross: "257.75",
+    fees: "8.35",
+    refunds: "-11.00",
+    other: "0.00",
+    items: [{ type: "refund", amount: -11, cents: -1100, ref: "re_1", bt: "txn_r" }],
+  };
+  it("a whole payout passes; one not read yet is not checked", () => {
+    const r = checkBooks({ ...clean(), payouts: [payout, { id: "later", amount: "5.00", automatic: true, items_read_at: null }] }, { mode: "live" }).rules.find((x) => x.rule === 14)!;
+    expect(r).toMatchObject({ ok: true, checked: 1 });
+  });
+  it("names a payout Stripe's listing does not add up to", () => {
+    const rows = { ...clean(), payouts: [{ ...payout, amount: "239.20" }] };
+    expect(failing(rows, "live")).toEqual([14]);
+    const [f] = failureOf(rows, 14, "live");
+    expect(f!.message).toContain("Payout po_1");
+    expect(f!.rows).toEqual([{ collection: "stripe_payouts", id: "po-row" }]);
+  });
+  it("reads the payouts", () => {
+    expect(booksReadSpecs("org").payouts).toMatchObject({ collection: "stripe_payouts", filter: { organization: { _eq: "org" } } });
+    expect(booksReadSpecs("org").payouts.fields).toEqual(expect.arrayContaining(["items", "items_read_at", "gross", "fees", "refunds", "other", "automatic"]));
   });
 });

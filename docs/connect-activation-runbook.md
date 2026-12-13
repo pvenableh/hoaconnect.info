@@ -21,7 +21,7 @@
 | Onboarding UI | Settings → Payments → **Payouts (Stripe Connect)** (`Settings/ConnectPayoutsCard.vue`) |
 | Dues routing (destination charge + application fee) | `core/server/api/stripe/paymentintent.post.ts` (`routeDuesToConnect`) |
 | Resident dues page that sets the flag | `apps/app/app/pages/[slug]/payments/index.vue` |
-| `account.updated` → org flags; `payout.*` logged | `core/server/api/stripe/webhook.post.ts` |
+| `account.updated` → org flags; `payout.*` stored in `stripe_payouts` and itemised (4.5a) | `core/server/api/stripe/webhook.post.ts` |
 | Money-path tests | `tests/server/{paymentintent,stripe-webhook,connect-endpoints}.test.ts` |
 
 **The security gate is closed.** The client-supplied `organizationId` grants
@@ -88,7 +88,7 @@ already handles subscriptions. Add:
 | Event | Why |
 |---|---|
 | `account.updated` | syncs `connect_onboarding_status` / `connect_charges_enabled` / `connect_payouts_enabled` |
-| `payout.paid`, `payout.failed`, `payout.canceled` | payout lifecycle (logged today; ledger later) |
+| `payout.created`, `payout.updated`, `payout.paid`, `payout.failed`, `payout.canceled` | stored in `stripe_payouts`; on paid an automatic payout is itemised and its payments get `payout` (spec-payments-desk §7.2) |
 
 These fire on the **connected account**, so the endpoint must be listening to
 *events on connected accounts*, not only *events on your account*.
@@ -97,8 +97,9 @@ These fire on the **connected account**, so the endpoint must be listening to
 > listen to either *your account* or *connected accounts*, never both, and each
 > signs with its own secret. Keep the existing "Your account" endpoint as it is
 > and add a second one at the **same URL** with *Events from: Connected accounts*,
-> Snapshot payloads, and only `account.updated`, `payout.paid`, `payout.failed`,
-> `payout.canceled`. Put its secret in `STRIPE_WEBHOOK_SECRET_CONNECT_LIVE` (or
+> Snapshot payloads, and `account.updated`, `payout.created`, `payout.updated`,
+> `payout.paid`, `payout.failed`, `payout.canceled` (plus the owner-payment events
+> the direct charges need). Put its secret in `STRIPE_WEBHOOK_SECRET_CONNECT_LIVE` (or
 > `_TEST`) and redeploy. The route tries the account secret, then the Connect
 > one (`getStripeWebhookSecrets()`).
 
@@ -191,8 +192,8 @@ Only after the test-mode pilot passes end to end:
 
 ## 7. Known gaps (deliberate, per VISION.md "What NOT to build")
 
-- **No payout ledger** — `payout.*` events are logged, not stored. A payout
-  reconciliation view is Phase 7 at the earliest.
+- **Payouts are stored, not yet matched** — `payout.*` events fill
+  `stripe_payouts` (4.5a); matching a payout to its bank row is 4.5b.
 - **No reconciliation engine, no fund segregation.** The monthly
   opening + activity + closing view is the line.
 - **Refunds** flow back through `charge.refunded` → transaction `status:

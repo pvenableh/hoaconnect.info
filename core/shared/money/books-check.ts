@@ -34,6 +34,7 @@ import { localIsoDate, orgTimeZone } from "../org-timezone";
 import { modeOfRow } from "../billing/stripe-mode";
 import { isCreditMemo } from "../funds/balances";
 import { everOwned, heldCreditByUnit, oneUnit, type UnitLink } from "./unit-money";
+import { payoutListingProblems, type StoredPayout } from "../billing/payout-items";
 
 type Ref = string | { id?: unknown } | null | undefined;
 const idOf = (v: unknown): string | null =>
@@ -152,6 +153,8 @@ export interface BooksRows {
   opening?: BooksOpeningRows | null;
   /** Rules 11 and 12: the community's `credit` and `refund` approvals. Absent: none. */
   moneyApprovals?: BooksMoneyApproval[];
+  /** Rule 14: the community's stored Stripe payouts (4.5a). Absent: none. */
+  payouts?: StoredPayout[];
 }
 
 export interface BooksOpeningRows {
@@ -164,7 +167,7 @@ export interface BooksOpeningRows {
 // ── Results ────────────────────────────────────────────────────────────────
 
 export type BooksCollection =
-  | "payment_transactions" | "payment_requests" | "payment_allocations" | "hoa_members" | "finance_funds" | "books_openings" | "opening_adjustments";
+  | "payment_transactions" | "payment_requests" | "payment_allocations" | "hoa_members" | "finance_funds" | "books_openings" | "opening_adjustments" | "stripe_payouts";
 
 export interface BooksRowRef {
   collection: BooksCollection;
@@ -204,6 +207,7 @@ export const RULES: ReadonlyArray<{ rule: number; title: string }> = [
   { rule: 11, title: "Every credit made here was approved by the board, and is not money in" },
   { rule: 12, title: "Every refund made here matches its approved lines" },
   { rule: 13, title: "The collections desk agrees with the books" },
+  { rule: 14, title: "Each Stripe payout's listing adds up to what reached the bank" },
   { rule: 15, title: "Every money row has its home" },
   { rule: 20, title: "The opening holds: fund openings plus the line equal the bank statements" },
 ];
@@ -662,6 +666,12 @@ export function checkBooks(
     push(13, rows.charges.length, failures);
   }
 
+  // 14. Each stored automatic payout's listing is whole (docs/spec-payments-desk.md §11, §7.2).
+  {
+    const { checked, problems } = payoutListingProblems(rows.payouts ?? []);
+    push(14, checked, problems.map((p) => ({ message: p.message, rows: [{ collection: "stripe_payouts" as const, id: p.payoutId }] })));
+  }
+
   // 15. Every money row has its home (docs/spec-payments-desk.md §11, §17).
   {
     const { checked, failures } = homeRule(rows);
@@ -880,6 +890,7 @@ export function booksRowsFrom(read: Record<string, any[] | undefined>): BooksRow
       approvals: (read.openingApprovals ?? []) as BooksOpeningRows["approvals"],
     },
     moneyApprovals: (read.moneyApprovals ?? []) as BooksMoneyApproval[],
+    payouts: (read.payouts ?? []) as StoredPayout[],
   };
 }
 
@@ -898,7 +909,7 @@ export interface BooksReadSpec {
  */
 export function booksReadSpecs(
   orgId: string,
-): Record<"org" | "charges" | "transactions" | "allocations" | "funds" | "links" | "expenses" | "transfers" | "waivers" | "people" | "opening" | "openingAdjustments" | "openingApprovals" | "moneyApprovals", BooksReadSpec> {
+): Record<"org" | "charges" | "transactions" | "allocations" | "funds" | "links" | "expenses" | "transfers" | "waivers" | "people" | "opening" | "openingAdjustments" | "openingApprovals" | "moneyApprovals" | "payouts", BooksReadSpec> {
   const org = { organization: { _eq: orgId } };
   return {
     org: { collection: "hoa_organizations", fields: ["id", "name", "slug", "payments_test_mode", "books_start_date", "timezone", "payment_grace_period_days"], filter: { id: { _eq: orgId } }, limit: 1 },
@@ -948,6 +959,13 @@ export function booksReadSpecs(
       collection: "money_approvals",
       fields: ["id", "kind", "state", "amount", "member", "transaction", "lines", "executed_at", "execution"],
       filter: { ...org, kind: { _in: ["credit", "refund"] } },
+      limit: -1,
+    },
+    // Rule 14 (4.5a).
+    payouts: {
+      collection: "stripe_payouts",
+      fields: ["id", "stripe_payout_id", "amount", "automatic", "items_read_at", "gross", "fees", "refunds", "other", "items"],
+      filter: org,
       limit: -1,
     },
   };
