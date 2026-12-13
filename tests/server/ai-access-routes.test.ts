@@ -121,6 +121,8 @@ async function loadGates() {
   vi.stubGlobal("checkMembership", admin.checkMembership);
   vi.stubGlobal("getBoardPosition", board.getBoardPosition);
   vi.stubGlobal("getManagerGrants", manager.getManagerGrants);
+  // Guided search asks the directory's gate for the Members and Units groups.
+  vi.stubGlobal("requireAreaWork", manager.requireAreaWork);
   vi.stubGlobal("resolveActors", board.resolveActors);
   vi.stubGlobal("requireOrgComposeAccess", (await import("#core/server/utils/anthropic")).requireOrgComposeAccess);
   const access = await import("#core/server/utils/ai-access");
