@@ -47,7 +47,7 @@ import { createAs } from "#core/server/utils/create-as";
 import { interestForRecord } from "#core/server/utils/interest-to-date";
 import { takeBackInterest } from "#core/server/utils/interest-back";
 import { orgMembersSpec } from "#core/server/utils/money-approvals";
-import { allocateExplicit, allocatePayment, type AllocLine, type AllocPick } from "#core/shared/funds/allocate";
+import { allocateExplicit, allocatePayment, pinnedLeftUnpaid, type AllocLine, type AllocPick } from "#core/shared/funds/allocate";
 import { isRecordNotUnique } from "#core/shared/funds/dedupe";
 import { ALLOCATION_MARK, BACKFILL_TX_FIELDS } from "#core/shared/funds/backfill";
 import { cents, fromCents } from "#core/shared/money/charge-corrections";
@@ -295,6 +295,12 @@ export async function recordOffline(event: H3Event, input: RecordOfflineInput) {
       const pc = lineCents(l?.amount);
       if (pc == null) throw bad(`Enter an amount more than zero for “${c.title ?? "that charge"}”.`);
       picks.push({ chargeId: id, cents: pc });
+    }
+    // The community's order pins interest, late fees and costs: a split may not skip them (4.6).
+    const skipped = pinnedLeftUnpaid(amountCents, picks, rows.filter((c) => !CLOSED.includes(String(c.status)) && !elsewhere(c)).map(toAllocCharge), order);
+    if (skipped) {
+      const skippedTitle = byId.get(skipped)?.title ?? "that charge";
+      throw bad(`Interest, late fees and collection costs are paid first in this community. Pay “${skippedTitle}” in full first, or let the split follow the order.`);
     }
     charges = picks.map((p) => byId.get(p.chargeId)!);
     const out = allocateExplicit({ amountCents, picks, charges: charges.map(toAllocCharge), operatingFundId: fundId });

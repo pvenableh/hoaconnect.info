@@ -11,6 +11,7 @@ import {
   chargeUpdates,
   creditChargeOf,
   creditCoverage,
+  pinnedLeftUnpaid,
   heldCreditByTransaction,
   planPayment,
   planCreditApplications,
@@ -246,6 +247,24 @@ describe("held credit, applied by the billing worker", () => {
       { transactionId: "t1", memberId: "m1", cents: 3000, date: "2026-03-01" },
       { transactionId: "t2", memberId: "m1", cents: 1000, date: "2026-02-01" },
     ]);
+  });
+
+  it("a split under interest_first may not skip interest, late fees or costs (4.6)", () => {
+    const open = [
+      ch("int", 658, "2026-12-31", { requestType: "interest" }),
+      ch("fee", 2500, "2026-12-16", { requestType: "late_fee" }),
+      ch("dues", 42000, "2026-12-01", { requestType: "monthly_dues" }),
+    ];
+    // $420 all on the dues: the interest comes first.
+    expect(pinnedLeftUnpaid(42000, [{ chargeId: "dues", cents: 42000 }], open, "interest_first")).toBe("int");
+    // The fee and interest in full, the rest on dues: kept.
+    expect(pinnedLeftUnpaid(42000, [{ chargeId: "int", cents: 658 }, { chargeId: "fee", cents: 2500 }, { chargeId: "dues", cents: 38842 }], open, "interest_first")).toBeNull();
+    // Part of the interest only: kept; part of the fee before the interest: refused.
+    expect(pinnedLeftUnpaid(300, [{ chargeId: "int", cents: 300 }], open, "interest_first")).toBeNull();
+    expect(pinnedLeftUnpaid(300, [{ chargeId: "fee", cents: 300 }], open, "interest_first")).toBe("int");
+    // Credit left over while a fee is open: refused. Other orders pin nothing.
+    expect(pinnedLeftUnpaid(5000, [{ chargeId: "int", cents: 658 }], open, "interest_first")).toBe("fee");
+    expect(pinnedLeftUnpaid(42000, [{ chargeId: "dues", cents: 42000 }], open, "due_date_then_type")).toBeNull();
   });
 
   it("the worker's held credit pays a brought-forward fees part as a late fee, before older dues (4.6)", () => {

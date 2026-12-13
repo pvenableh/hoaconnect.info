@@ -41,7 +41,7 @@ import {
 import { buildPaymentAssignedEntry, buildUnidentifiedPaymentEntry } from "#core/shared/ledger/entries";
 import { isRecordNotUnique } from "#core/shared/funds/dedupe";
 import { ALLOCATION_MARK } from "#core/shared/funds/backfill";
-import type { AllocLine, AllocPick } from "#core/shared/funds/allocate";
+import { pinnedLeftUnpaid, type AllocLine, type AllocPick } from "#core/shared/funds/allocate";
 import { cents, fromCents } from "#core/shared/money/charge-corrections";
 import { UNIDENTIFIED_MARK, alreadyAssignedWords, assignPlan, isUnidentified } from "#core/shared/money/unidentified";
 import { isClientKey, methodOf, offlineIntentId, validateOfflinePayment } from "#core/shared/receivables/record";
@@ -349,6 +349,12 @@ export async function assignPayment(
         const pc = lineCents(l?.amount);
         if (pc == null) throw bad(`Enter an amount more than zero for “${c.title ?? "that charge"}”.`);
         picks.push({ chargeId: id, cents: pc });
+      }
+      // The community's order pins interest, late fees and costs: a split may not skip them (4.6).
+      const skipped = pinnedLeftUnpaid(amountCents, picks, rows.filter((c) => !CLOSED.includes(String(c.status)) && !elsewhere(c)).map(toAllocCharge), order);
+      if (skipped) {
+        const skippedTitle = byId.get(skipped)?.title ?? "that charge";
+        throw bad(`Interest, late fees and collection costs are paid first in this community. Pay “${skippedTitle}” in full first, or let the split follow the order.`);
       }
       charges = picks.map((p) => byId.get(p.chargeId)!);
     } else {

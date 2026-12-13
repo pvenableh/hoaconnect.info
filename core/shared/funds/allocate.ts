@@ -481,6 +481,40 @@ export interface AllocPick {
  * number of cents, a pick that is not, a charge not in `charges`, the same
  * charge twice, a pick over what its charge still owes, picks over the amount.
  */
+/**
+ * Under an order that pins kinds (interest_first: § 718.116(3), § 720.3085,
+ * D-44, D-61), a split staff enter may not put money on a lower rank, or leave
+ * credit, while a pinned charge of a higher rank stays unpaid: the first such
+ * charge's id, or null when the split keeps the order (4.6). `open` is every
+ * charge the payment could pay.
+ */
+export function pinnedLeftUnpaid(amountCents: number, picks: readonly AllocPick[], open: readonly AllocCharge[], order: ApplyOrder): string | null {
+  const pinned = ORDER_RULES[order]?.pinned ?? [];
+  if (!pinned.length) return null;
+  const rank = (c: AllocCharge) => {
+    const i = pinned.indexOf(chargeKindOf(c.requestType, c.part));
+    return i < 0 ? pinned.length : i;
+  };
+  const byId = new Map(open.map((c) => [c.id, c]));
+  const paid = new Map<string, number>();
+  let picked = 0;
+  for (const p of picks) {
+    if (p.cents <= 0) continue;
+    paid.set(p.chargeId, (paid.get(p.chargeId) ?? 0) + p.cents);
+    picked += p.cents;
+  }
+  // The lowest rank that takes money; credit left over ranks below every charge.
+  let lowest = amountCents > picked ? pinned.length + 1 : -1;
+  for (const id of paid.keys()) {
+    const c = byId.get(id);
+    if (c) lowest = Math.max(lowest, rank(c));
+  }
+  const skipped = [...open]
+    .filter((c) => rank(c) < pinned.length && rank(c) < lowest && (paid.get(c.id) ?? 0) < whole(c.remainingCents))
+    .sort(applyOrderCompare(order));
+  return skipped[0]?.id ?? null;
+}
+
 export function allocateExplicit(input: {
   amountCents: number;
   picks: AllocPick[];
