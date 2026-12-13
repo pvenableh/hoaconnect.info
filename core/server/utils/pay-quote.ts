@@ -57,7 +57,12 @@ export interface PayContext {
   onTheirWay?: Set<string>;
   /** Pay ahead's facts (spec-payments-owner §2.9), read only when asked for. */
   ahead?: Omit<PlanPayAheadInput, "months">;
+  /** The caller's own `extra` specs' rows, read in the same batch (D-107), with the raw open charge rows. */
+  extra?: Record<string, any[]> & { charges: any[] };
 }
+
+/** The keys the quote's own batch uses: an `extra` spec may not take one. */
+const OWN_KEYS = new Set(["charges", "allocations", "pending", "operating", "org", "schedules", "units", "funds", "links", "windowCharges"]);
 
 const idOf = (v: unknown): string | null =>
   v && typeof v === "object" ? (((v as { id?: unknown }).id as string | undefined) ?? null) : v ? String(v) : null;
@@ -125,11 +130,18 @@ function billableLinks(rows: any[]): BillableLink[] {
 }
 
 /** Read everything a quote needs for one member, refusing while QuickBooks leads (409 `quickbooks_leads`). */
-export async function readPayContext(orgId: string, memberId: string, opts: { ahead?: boolean; today?: string } = {}): Promise<PayContext> {
+export async function readPayContext(
+  orgId: string,
+  memberId: string,
+  opts: { ahead?: boolean; today?: string; extra?: Record<string, Record<string, unknown>> } = {},
+): Promise<PayContext> {
   const today = opts.today ?? new Date().toISOString().slice(0, 10);
+  const extraKeys = Object.keys(opts.extra ?? {});
+  for (const k of extraKeys) if (OWN_KEYS.has(k)) throw new Error(`readPayContext: extra spec "${k}" clashes with the quote's own`);
   const { read, lead } = await readBatchWithLead(
     readItemsBatch,
     {
+      ...(opts.extra ?? {}),
       ...(opts.ahead ? aheadSpecs(orgId, today) : {}),
       charges: {
         collection: "payment_requests",
@@ -192,6 +204,9 @@ export async function readPayContext(orgId: string, memberId: string, opts: { ah
     paymentInstructions: typeof org.payment_instructions === "string" && org.payment_instructions.trim() ? org.payment_instructions.trim() : null,
     // A month a pay-ahead bank payment is paying, once posted, is on its way too (§2.9.6).
     onTheirWay: chargesOnTheirWay((read.pending ?? []) as any[], (read.charges ?? []) as any[]),
+    ...(opts.extra
+      ? { extra: { ...Object.fromEntries(extraKeys.map((k) => [k, ((read as Record<string, any[]>)[k] ?? []) as any[]])), charges: (read.charges ?? []) as any[] } }
+      : {}),
     ...(opts.ahead
       ? {
           ahead: {

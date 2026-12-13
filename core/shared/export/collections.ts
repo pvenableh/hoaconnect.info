@@ -152,6 +152,8 @@ export const PLATFORM_COLLECTIONS: Readonly<Record<string, string>> = {
   billing_account_members:
     "Agency staff roster on the billing account — the agency's record, not the community's.",
   block_hero: "Platform marketing page content. No org column, no community meaning.",
+  stripe_webhook_events:
+    "The Stripe webhook's event ledger (docs/spec-pay-link.md §7.1): platform machinery that also holds the platform's own events. Every booked payment is already in payment_transactions.",
   coupons: "Platform-wide discount catalog.",
   coupons_subscription_plans: "Junction on the platform discount catalog.",
   subscription_plans: "Platform pricing catalog — the same rows for every customer.",
@@ -453,6 +455,10 @@ export const EXPORT_MAP: readonly ExportEntry[] = [
   // spec-payments-owner §4.7). It names the household's bank or card, so it
   // stays with the board's own copy, as the saved methods do.
   direct("autopay_authorizations", "Autopay authorizations", FULL_ONLY),
+  // Pay links (docs/spec-pay-link.md §9): which household got a link, when
+  // it was opened and paid. Hashes only, no secret, but it is the board's
+  // record of its own collections, not something for an incoming manager.
+  direct("pay_links", "Pay links", FULL_ONLY),
 
   // ── Communications ────────────────────────────────────────────────────────
   direct("hoa_emails", "Sent email", BOTH),

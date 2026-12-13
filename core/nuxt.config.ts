@@ -235,6 +235,13 @@ export default defineNuxtConfig({
     // (core/server/utils/connection-secrets.ts).
     connectionsSecretKey: process.env.CONNECTIONS_SECRET_KEY || "",
     connectionsSecretKeyPrevious: process.env.CONNECTIONS_SECRET_KEY_PREVIOUS || "",
+    // Pay links (docs/spec-pay-link.md §2.2): the HMAC key that signs every
+    // pay-link token and derives every short code. 32+ random bytes, base64,
+    // one per environment. PREVIOUS is set only during a rotation. Server-only
+    // (never under `public`); unset or shorter than 32 bytes turns pay links
+    // off everywhere (core/server/utils/pay-links.ts).
+    payLinkSecret: process.env.PAY_LINK_SECRET || "",
+    payLinkSecretPrevious: process.env.PAY_LINK_SECRET_PREVIOUS || "",
     // Plaid (docs/spec-bank-accounts.md §9): server-only, empty until the operator
     // has an account. PLAID_ENV is `sandbox` or `production`; PLAID_REDIRECT_URI is
     // the exact URI registered with Plaid for OAuth banks (/bank/oauth).
