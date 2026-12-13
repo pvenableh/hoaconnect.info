@@ -417,6 +417,14 @@ export const EXPORT_MAP: readonly ExportEntry[] = [
   // connection row, full only); the feed names no household.
   direct("bank_accounts", "Bank accounts", BOTH),
   direct("bank_transactions", "Bank transactions", BOTH),
+  // Past books (docs/spec-past-books.md §11, P14): the worksheet is the
+  // community's own copy only. Its lines and notes name owners.
+  direct("bank_statement_imports", "Uploaded bank statements", FULL_ONLY),
+  via("bank_row_lines", "Past bank row labels", "bank_transactions", "row", FULL_ONLY),
+  direct("past_years", "Past years", FULL_ONLY),
+  direct("past_rates", "Past dues and assessment rates", FULL_ONLY),
+  direct("past_reference_rows", "Old ledger rows", FULL_ONLY),
+  direct("past_year_notes", "Owner notes on past years", FULL_ONLY),
   // The names a unit or vendor goes by at the bank (§12 there): a successor
   // manager needs them to place the next payment.
   direct("payment_names", "Names on payments", BOTH),

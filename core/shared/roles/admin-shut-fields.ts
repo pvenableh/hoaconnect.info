@@ -46,5 +46,9 @@ export const ADMIN_SHUT_FIELDS: Readonly<
     create: { shut: ["unit", "unidentified", "assigned_at", "assigned_by", "fee_refunded", "payout"] },
     update: { shut: ["unit", "unidentified", "assigned_at", "assigned_by", "fee_refunded", "payout"] },
   },
-  bank_transactions: { create: { shut: ["payout"] }, update: { shut: ["payout"] } },
+  // Uploaded statement rows: the past-books routes (spec-past-books §3).
+  bank_transactions: {
+    create: { shut: ["payout", "source", "statement_import", "running_balance"] },
+    update: { shut: ["payout", "source", "statement_import", "running_balance"] },
+  },
 };
