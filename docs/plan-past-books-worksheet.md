@@ -142,6 +142,26 @@ category: the year's totals, each opening its rows (plan rule 5). Headed **"From
 reviewed."** Download as PDF and as a CSV of every labelled line for the accountant (joins 4.10's pack
 as `past-<year>.csv`).
 
+### 2.3a Compare with the old treasurer's records (Peter, 2026-12-13)
+
+For a community whose old records are a spreadsheet of totals with no dates (the case that asked
+for it: lump Zelle payments for operating and a special assessment, no memos, one account).
+
+- **In:** per year, one row per home: the total the old records say it paid, and optionally that
+  total split into dues and assessment. Pasted or uploaded as CSV, homes matched by unit label with
+  the unmatched listed. No dates needed.
+- **Out:** a table per home: the old records, what the labelled bank rows show, the difference, and
+  a plain reason for the usual gaps ("one payment missing from the bank", "a deposit not in the old
+  records", "no deposits labelled to this home"). A total line: old records against labelled owner
+  payments, with the dollars not yet labelled beside it. Tapping a bank figure opens its rows, so a
+  relabel moves the difference at once. Where the old records split dues from assessment, those
+  columns are compared too; the bank side of that split is `proposeFundSplit`'s arithmetic, so a
+  difference there is marked "for the accountant", not wrong.
+- **Never:** it changes no figure, labels no row and feeds no balance, fund figure, adjustment or
+  owner screen. The bank stays the record; the old records are a witness. The comparison is part of
+  the year summary's PDF ("Compared with the treasurer's records: 32 agree, 4 differ"), so the board
+  keeps a written trail.
+
 ### 2.4 What each home owed
 
 **Past dues were different amounts (Peter, 2026-12-12), so what was owed is a dated history, not
@@ -318,7 +338,7 @@ and an owner whose figures changed sees "Updated Mar 4" on that year, not a noti
 | `bank_transactions` (add) | `source` (`plaid` · `upload`, default `plaid`), `statement_import` (M2O), `running_balance` (decimal, null) |
 | `bank_statement_imports` (new) | `organization`, `account`, `format` (`csv` · `ofx` · `pdf`), `period_start`, `period_end`, `opening_balance`, `closing_balance`, `row_count`, `adds_up` (boolean), `gap` (decimal), `file`, `report` (M2O `hoa_financial_reports`), `column_map` (JSON), `state` (`draft` · `imported` · `removed`), `client_key`, author fields |
 | `bank_row_lines` (new) | `organization`, `row` (M2O `bank_transactions`, CASCADE), `amount`, `kind`, `unit`, `member` (null), `fund`, `category`, `for_months` (JSON: month and cents, null), `months_by` (`rule` · `person` · `assistant`), `vendor`, `note`, `suggested_from`, `confirmed_by`, `confirmed_at` |
-| `past_years` (new) | `organization`, `year`, `state` (`working` · `closed`), `opening_owed` (JSON: per home, owed on the first day), `overrides` (JSON: per home and month), `closed_at/by`, `reopened_reason` |
+| `past_years` (new) | `organization`, `year`, `state` (`working` · `closed`), `opening_owed` (JSON: per home, owed on the first day), `overrides` (JSON: per home and month), `closed_at/by`, `reopened_reason`, `old_records` (JSON: per home, the total paid and an optional dues and assessment split, from §2.3a; null) |
 | `past_years` (add to the row above) | `shared_at`, `shared_by`, `unshared_at`, `source` (`statements` · `reference_ledger`) |
 | `past_reference_rows` (new) | `organization`, `year`, `unit`, `date`, `description`, `charged`, `paid`, `import` — reference history loaded without bank statements |
 | `past_year_notes` (new) | `organization`, `year`, `unit`, `member`, `note`, `file`, `state` (`open` · `answered`), `answer`, `answered_by/at` — an owner's "Something Looks Wrong" |
@@ -360,7 +380,7 @@ Same status marks and conductor rules as plan-payments-easy §5 and §7.
 | PB.3 | Sonnet | PB.2 | Upload sheet (file, account, column map remembered per account, preview with the proof), unlinked accounts in Setup › Bank, the statement filed under Financial reports | Walked on the test community with a real bank's CSV export, phone and desk | ☐ |
 | PB.4 | Opus | PB.1 | Pure `core/shared/bank/row-lines.ts` (lines sum to the row, kinds and what each requires, suggestions) and the label routes: set, split, bulk, ignore, clear. Confirming a home still remembers the payer's name through the existing route | Tests: a split that does not add up is refused; a bulk label of 11 rows is one request; a closed year refuses | ☐ |
 | PB.5 | Sonnet | PB.3, PB.4 | Past Years screen: year picker, month and account progress, the row table with inline label, split and bulk, filters (unlabelled, by home, by fund) | 200 rows labelled on the test community without leaving the page; keyboard-only labelling works at the desk | ☐ |
-| PB.6 | Sonnet | PB.5 | Year summary (per account and month, per fund and category), its PDF and CSV, the per-home grid (owed from the past rates, paid, difference) | The summary's closing balance equals the December statement; every total opens its rows | ☐ |
+| PB.6 | Sonnet | PB.5 | Year summary (per account and month, per fund and category), its PDF and CSV, the per-home grid (owed from the past rates, paid, difference); **Compare with the treasurer's records** (§2.3a) | The summary's closing balance equals the December statement; every total opens its rows; pasted totals for 36 homes show the 4 that differ with their reasons, relabelling a row moves its difference, and no figure or label changes from the paste | ☐ |
 | PB.A | Opus | 4.11 | **Paid ahead before the start** (§2.4a), ahead of the rest and without the worksheet: a paste-in list or grid (home, amount, note), one batch to the board, each approved line posted as 4.11's credit and applied by the worker to the first live charges; the switch that holds new-bill notices for listed homes until the batch posts. No schema beyond 4.11's unless PB.0 finds one. PB.7 later fills the same batch from paid-ahead lines | 34 homes credited in one approval; the January run leaves $0.00 on a home that paid the live rate and $20.00 on one that paid the old rate; no new-bill notice goes to a held home before its credit posts; books check green | ☐ |
 | PB.7 | Opus | PB.6, 4.11 | Into the books: Ask for an Adjustment and Bring Forward Balances (batch) from the worksheet with the frozen snapshot; Post Paid-Ahead Credits from the lines; close and reopen a year, and the read-only past year on record (§2.6). Books check rule 21: lines sum to their rows, every imported statement adds up, no allocation or charge points at a worksheet row, a posted adjustment's snapshot equals its amount | An approved $8,000.00 adjustment moves the line under review; five homes brought forward in one batch read the same as 4.11's single ones; books check green | ☐ |
 | PB.7a | Opus | PB.7 | **Earlier history for owners** (§2.7): Share with Owners per closed year, the owner's view on My account built from one pure reader (`core/shared/money/earlier-history.ts`: own home, own ownership dates, confirmed lines only, no bank wording), preview as an owner, the link to a brought-forward line, Something Looks Wrong, the reference-ledger CSV import, Ask the HOA reading a shared year. No balance, statement, notice or books-check reader touches it | An owner of a home bought in June sees June onward only; a two-home owner sees each home apart; the live balance, statement PDF and books check are byte-for-byte unchanged by sharing; an unshared year returns nothing to the owner's route; a note with a photo reaches the Treasurer | ☐ |
