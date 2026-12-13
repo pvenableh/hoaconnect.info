@@ -169,6 +169,16 @@ describe("an in-app refund, by line", () => {
     expect(allocSum()).toBe(10000);
   });
 
+  it("two deliveries at once book the refund and its ledger entry once (4.6)", async () => {
+    vi.stubEnv("FUNDS_DEDUPE_KEYS", "1");
+    refundsList.mockResolvedValue({ data: [inAppRefund("re_line", 10000, `${REQUEST}:10000`)] });
+    await Promise.all([deliverEvent(refundedEvent(10000)), deliverEvent(refundedEvent(10000, "evt_twin"))]);
+    expect(allocs().filter((r) => r.kind === "refund")).toHaveLength(1);
+    expect(txns()[0]).toMatchObject({ net_amount: 150 });
+    expect(ledger("payment_refunded")).toHaveLength(1);
+    vi.unstubAllEnvs();
+  });
+
   it("books a failed bank refund back once and tells the treasurer", async () => {
     refundsList.mockResolvedValue({ data: [inAppRefund("re_bank", 10000, `${REQUEST}:10000`)] });
     await deliverEvent(refundedEvent(10000));

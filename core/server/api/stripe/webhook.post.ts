@@ -1241,6 +1241,9 @@ async function bookInAppRefunds(
 	let feeRefunded = feeRefundedOf(transaction);
 	let left = deltaCents;
 	let feeThisDelta = 0;
+	// Another delivery of this event writing the same rows (payment_allocations.dedupe_key)
+	// writes the net and the ledger entry too; this one stops before them (4.6).
+	let concurrent = false;
 	const date = allocationDate();
 	for (const re of inApp) {
 		if (booked.has(re.id) || left <= 0) continue;
@@ -1251,7 +1254,7 @@ async function bookInAppRefunds(
 		if (orgId && split.allocCents > 0) {
 			const picks = ask.lines.filter((l) => l.chargeId && l.cents > 0).map((l) => ({ chargeId: l.chargeId!, cents: l.cents }));
 			const picked = picks.reduce((s, p) => s + p.cents, 0);
-			const { paidChargeIds } = await reverseTransaction(directus, {
+			const done = await reverseTransaction(directus, {
 				orgId,
 				transactionId: String(transaction.id),
 				memberId,
@@ -1260,7 +1263,8 @@ async function bookInAppRefunds(
 				refundRef: `refund:${re.id}`,
 				...(picked <= split.allocCents ? { picks } : {}),
 			});
-			for (const id of paidChargeIds) await closeWaiversOfPaidCharge(orgId, id);
+			for (const id of done.paidChargeIds) await closeWaiversOfPaidCharge(orgId, id);
+			concurrent ||= done.concurrent;
 		}
 		feeRefunded += split.feeCents;
 		feeThisDelta += split.feeCents;
@@ -1271,7 +1275,7 @@ async function bookInAppRefunds(
 		// A dashboard refund in the same delta: fee last, from what was given back so far.
 		const split = splitDelta({ grossCents, feeCents, refundedBeforeCents: refundedBefore + (deltaCents - left), feeRefundedBeforeCents: feeRefunded, deltaCents: left });
 		if (split.allocCents > 0) {
-			const { paidChargeIds } = await reverseTransaction(directus, {
+			const done = await reverseTransaction(directus, {
 				orgId,
 				transactionId: String(transaction.id),
 				memberId,
@@ -1279,10 +1283,15 @@ async function bookInAppRefunds(
 				refundCents: split.allocCents,
 				refundRef: `${charge.id}:${charge.amount_refunded}`,
 			});
-			for (const id of paidChargeIds) await closeWaiversOfPaidCharge(orgId, id);
+			for (const id of done.paidChargeIds) await closeWaiversOfPaidCharge(orgId, id);
+			concurrent ||= done.concurrent;
 		}
 		feeRefunded += split.feeCents;
 		feeThisDelta += split.feeCents;
+	}
+	if (concurrent) {
+		console.log(`Refund for charge ${charge.id} is being applied by a concurrent delivery — skipping duplicate`);
+		return;
 	}
 	await directus.request(
 		updateItem('payment_transactions', transaction.id, {
