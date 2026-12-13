@@ -1,4 +1,4 @@
-/** The period a bulk or household statement covers (docs/spec-payments-desk.md §5.5, D-77). Pure. */
+/** The period a statement covers (docs/spec-payments-desk.md §5.5, D-77). Pure. */
 import { formatCalendarDay } from "../calendar-day";
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -18,6 +18,19 @@ export function statementPeriod(from: unknown, to: unknown, booksStart?: string 
   if (f > t) return { error: "The first day is after the last." };
   const start = booksStart ? String(booksStart).slice(0, 10) : "";
   if (start && t < start) return { error: `Your books in HOA Connect start ${formatCalendarDay(start)}.` };
-  if (start && f < start) return { from: start, to: t, note: `Your account in HOA Connect starts ${formatCalendarDay(start)}.` };
+  if (start && f < start) return { from: start, to: t, note: accountStartsLine(start) };
   return { from: f, to: t, note: null };
+}
+
+const accountStartsLine = (start: string) => `Your account in HOA Connect starts ${formatCalendarDay(start)}.`;
+
+/**
+ * An owner's statement or My account once the community has started: a period
+ * from before the start date is read from it, and says so (D-77). Before the
+ * start date arrives nothing is cut.
+ */
+export function fromStart(from: string, to: string, booksStart: string | null | undefined, today: string): StatementPeriod {
+  const start = booksStart ? String(booksStart).slice(0, 10) : "";
+  if (!start || start > today || from >= start) return { from, to, note: null };
+  return { from: start, to: to < start ? start : to, note: accountStartsLine(start) };
 }

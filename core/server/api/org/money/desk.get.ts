@@ -118,6 +118,8 @@ export default defineEventHandler(async (event) => {
       canRemind: access.canRecord && !lead,
       canStatements: access.canRecord,
       canBill: (hats.isAdmin || capabilitiesFor(hats.offices).includes("money:bill")) && !lead,
+      // Credits are asked by an admin or a board seat (D-28), never a billing manager.
+      canCredit: (hats.isAdmin || capabilitiesFor(hats.offices).includes("money:enter")) && !lead,
     },
   };
 });

@@ -263,7 +263,8 @@ describe("deciding a waiver", () => {
     await decide(approval.id, "approve");
     as(WHO.sam);
     await decide(approval.id, "approve");
-    expect(charge(C.partly).status).toBe("canceled");
+    // What was paid stays paid: only the rest goes.
+    expect(charge(C.partly)).toMatchObject({ status: "paid", amount: 100, amount_remaining: 0 });
     expect(cap.ledger.at(-1)).toMatchObject({
       event_type: "charge_waived",
       summary: "The remaining $200.00 of a $300.00 charge to Bob Diaz for Roof assessment was waived, approved by Pat Park (President) and Sam Lee (Secretary): Settled the rest.",

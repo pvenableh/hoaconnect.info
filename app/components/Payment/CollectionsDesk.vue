@@ -22,7 +22,7 @@ import type { DataTableSort } from "~/components/App/DataTable.vue";
 
 type DeskResponse = Desk & {
   quickbooksLeads: boolean;
-  access: { canRecord: boolean; canRemind: boolean; canStatements: boolean; canBill: boolean };
+  access: { canRecord: boolean; canRemind: boolean; canStatements: boolean; canBill: boolean; canCredit?: boolean };
 };
 
 const props = withDefaults(
@@ -194,6 +194,12 @@ const after = (open: () => void) => {
   sheetOpen.value = false;
   void nextTick(open);
 };
+const creditOpen = ref(false);
+const creditFor = ref<DeskHousehold | null>(null);
+function credit(h: DeskHousehold) {
+  creditFor.value = h;
+  after(() => (creditOpen.value = true));
+}
 function remind(list: DeskHousehold[]) {
   if (!list.length) return;
   remindFor.value = list;
@@ -431,6 +437,9 @@ useShortcuts([
           <AppButton v-if="access.canStatements" variant="outline" class="w-full" data-testid="household-statement" @click="statements([shown])">
             <Icon name="lucide:file-text" class="w-4 h-4 mr-1.5" /> Statement
           </AppButton>
+          <AppButton v-if="access.canCredit" variant="outline" class="w-full" data-testid="household-credit" @click="credit(shown)">
+            <Icon name="lucide:circle-plus" class="w-4 h-4 mr-1.5" /> Issue a Credit
+          </AppButton>
         </div>
       </div>
     </AppBottomSheet>
@@ -454,6 +463,7 @@ useShortcuts([
       </DialogContent>
     </Dialog>
 
+    <PaymentCreditSheet v-if="access.canCredit" v-model:open="creditOpen" :org-id="orgId" :member-id="creditFor?.memberId ?? null" :name="creditFor?.name" @asked="emit('changed')" />
     <PaymentRemindSheet v-if="access.canRemind" v-model:open="remindOpen" :org-id="orgId" :households="remindFor" @sent="reminded" />
     <PaymentDeskStatementSheet v-if="access.canStatements" v-model:open="statementOpen" :org-id="orgId" :households="statementFor" @sent="leaveSelection" />
     <ReceivablesRecordPaymentSheet

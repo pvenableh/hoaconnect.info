@@ -18,7 +18,7 @@ import {
   type Seat,
 } from "#core/shared/money/approval-rule";
 import { isCurrentBoardTerm, todayUtc } from "#core/shared/roles/role-context";
-import { applyCut, moveRefusal, openLateFees, openLateFeesTotal, remainingCents, fromCents } from "#core/shared/money/charge-corrections";
+import { applyCut, cents as toCents, moveRefusal, openLateFees, openLateFeesTotal, remainingCents, fromCents } from "#core/shared/money/charge-corrections";
 import {
   waiverPhrase,
   movePhrase,
@@ -903,7 +903,9 @@ async function settleTransfer(input: {
 /**
  * A waiver the rule decided. Approved, all of it: the charge is cancelled,
  * if nothing settled it meanwhile, with its unpaid late fees (decision 4,
- * docs/spec-charge-corrections.md). Approved, part of it: the amount and what
+ * docs/spec-charge-corrections.md). One already paid in part keeps what was
+ * paid: what remains is cut as below, and the approval's amount records it, so
+ * statements read it as a waiver of that much. Approved, part of it: the amount and what
  * remains drop by the cut, or by what remains if payments since left less
  * (the charge is then paid); its late fees stay. Either way `charge_waived`
  * goes to the Ledger (board) and the household is told. Rejected: the charge
@@ -936,26 +938,38 @@ async function settleWaiver(input: {
   let ledger: string | null = null;
   let owed: number | null = null;
   let waived: number | null = null;
+  const paidPart = (c: any) => remainingCents(c) < toCents(c.amount);
+  const keepsPaid = !partial && paidPart(charge);
+  // Takes `cut` dollars off a charge; with nothing left it reads paid.
+  const lower = async (c: any, cut: unknown) => {
+    const next = applyCut({ status: c.status, amount: c.amount, amount_paid: c.amount_paid, amount_remaining: c.amount_remaining }, cut);
+    await d.request(
+      updateItem("payment_requests", c.id, {
+        amount: next.amount,
+        amount_remaining: next.amount_remaining,
+        status: next.status,
+        ...(next.status === "paid" ? { paid_at: now } : {}),
+      } as any)
+    );
+    return next;
+  };
+  const cancel = (id: string) => d.request(updateItem("payment_requests", id, { status: "canceled" } as any));
   if (view.state === "approved") {
     if (partial) {
-      const cut = applyCut(
-        { status: charge.status, amount: charge.amount, amount_paid: charge.amount_paid, amount_remaining: charge.amount_remaining },
-        approval.amount
-      );
+      const cut = await lower(charge, approval.amount);
       waived = cut.waived;
       owed = cut.amount_remaining;
-      await d.request(
-        updateItem("payment_requests", charge.id, {
-          amount: cut.amount,
-          amount_remaining: cut.amount_remaining,
-          status: cut.status,
-          ...(cut.status === "paid" ? { paid_at: now } : {}),
-        } as any)
-      );
     } else {
-      await d.request(updateItem("payment_requests", charge.id, { status: "canceled" } as any));
+      if (keepsPaid) {
+        const cut = await lower(charge, fromCents(remainingCents(charge as any)));
+        waived = cut.waived;
+        await d.request(updateItem("money_approvals" as any, approval.id, { amount: cut.waived } as any));
+      } else {
+        await cancel(charge.id);
+      }
       for (const fee of feesOpen) {
-        await d.request(updateItem("payment_requests", fee.id, { status: "canceled" } as any));
+        if (paidPart(fee)) await lower(fee, fromCents(remainingCents(fee as any)));
+        else await cancel(fee.id);
         for (const other of await openChargeApprovals(orgId, fee.id)) await supersede(other, now);
       }
     }
@@ -973,7 +987,7 @@ async function settleWaiver(input: {
           charge: chargeSubject(charge),
           reason: approval.reason ?? "",
           approvedBy: approverNames(input.decisions, names),
-          partial: waived,
+          partial: partial ? waived : null,
           lateFees: feesOpen.map((f) => ({ id: f.id, amount: fromCents(remainingCents(f as any)) })),
           actor: input.actor,
           occurredAt: now,
@@ -989,7 +1003,9 @@ async function settleWaiver(input: {
       subject: "A charge to you was waived",
       message: partial
         ? `${formatMoney(waived)} of your charge for ${title} was waived. You now owe ${formatMoney(owed)}.`
-        : `Your ${formatMoney(charge.amount)} charge for ${title} was waived${feesOpen.length ? ", with its late fees" : ""}.`,
+        : keepsPaid
+          ? `The ${formatMoney(waived)} still owed on your charge for ${title} was waived${feesOpen.length ? ", with its late fees" : ""}. What you paid stays paid.`
+          : `Your ${formatMoney(charge.amount)} charge for ${title} was waived${feesOpen.length ? ", with its late fees" : ""}.`,
       chargeId: String(charge.id),
       origin: input.origin ?? null,
     });

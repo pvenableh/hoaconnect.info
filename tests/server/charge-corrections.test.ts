@@ -349,20 +349,21 @@ describe("a partial waiver", () => {
 });
 
 describe("a full waiver takes its late fees", () => {
-  it("tells the approvers the late fees' total, then cancels the charge and each unpaid late fee", async () => {
+  it("tells the approvers the late fees' total, then keeps what was paid and cancels each unpaid late fee", async () => {
     state.db.payment_requests!.push({ id: uuid(810), organization: ORG, member: ID.memberBob, request_type: "late_fee", source_id: C.overdue, status: "paid", amount: "25.00", amount_paid: "25.00", amount_remaining: "0.00" });
     const id = await askAndApprove(C.overdue);
     const approvers = cap.notices.find((n) => n.essential);
     expect(approvers.message).toBe("Waiving a $500.00 charge to Bob Diaz for Roof assessment and its late fees ($25.00) needs your approval.");
     expect(approvalOf(id).state).toBe("approved");
-    expect(charge(C.overdue).status).toBe("canceled");
+    expect(charge(C.overdue)).toMatchObject({ status: "paid", amount: 100, amount_remaining: 0 });
+    expect(approvalOf(id).amount).toBe(400);
     expect(charge(C.fee).status).toBe("canceled");
     expect(charge(uuid(810)).status).toBe("paid");
     const waived = cap.ledger.find((e) => e.event_type === "charge_waived");
     expect(waived.summary).toBe("The remaining $400.00 of a $500.00 charge to Bob Diaz for Roof assessment was waived with its late fees ($25.00), approved by Pat Park (President) and Sam Lee (Secretary): Pool closed.");
     expect(waived.payload.late_fees).toEqual([{ id: C.fee, amount: 25 }]);
     const household = cap.notices.find((n) => n.recipientUserIds.includes(ID.userBob));
-    expect(household.message).toBe("Your $500.00 charge for Roof assessment was waived, with its late fees.");
+    expect(household.message).toBe("The $400.00 still owed on your charge for Roof assessment was waived, with its late fees. What you paid stays paid.");
   });
 
   it("closes a late fee's own waiver as superseded", async () => {

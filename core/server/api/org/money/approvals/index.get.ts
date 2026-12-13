@@ -20,13 +20,17 @@ export default defineEventHandler(async (event) => {
   if (!queryOrg) await requireMoneyRead(event); // 401, then 400
   const session = await requireUserSession(event);
   const userId = session?.user?.id ? String(session.user.id) : null;
-  const list = await readApprovalList(queryOrg, view === "all" ? {} : { state: { _in: [...OPEN_STATES] } });
+  // Waiting also keeps an approved credit or refund that has not been carried
+  // out, so one that failed can be retried (D-30).
+  const unmade = { _and: [{ state: { _eq: "approved" } }, { kind: { _in: ["credit", "refund"] } }, { executed_at: { _null: true } }] };
+  const list = await readApprovalList(queryOrg, view === "all" ? {} : { _or: [{ state: { _in: [...OPEN_STATES] } }, unmade] });
   await requireMoneyReadFrom(event, list.members, list.seats);
   // Each kind under its own modules (approval-modules.ts): a Funds-only community sees its opening adjustments.
   const visible = await visibleApprovalKinds(event, queryOrg);
 
   const items = await describeApprovals(queryOrg, list.rows.filter((r) => visible(r.kind)).slice(0, moneyLimit(event, 200)), userId, list.seats, list);
-  const open = items.filter((i) => i.state === "pending" || i.state === "cannot_approve");
+  const failed = (i: (typeof items)[number]) => i.state === "approved" && !!(i.subject as any)?.execution?.error && !(i.subject as any).execution.executedAt;
+  const open = items.filter((i) => i.state === "pending" || i.state === "cannot_approve" || failed(i));
   return {
     approvals: view === "all" ? items : view === "awaiting-me" ? open.filter((i) => i.canDecide) : open,
     awaitingMe: open.filter((i) => i.canDecide).length,

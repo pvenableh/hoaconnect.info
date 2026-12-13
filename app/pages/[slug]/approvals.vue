@@ -34,7 +34,7 @@ definePageMeta({
 interface Person { userId: string; name: string; office?: string | null }
 interface ApprovalItem {
   id: string;
-  kind: "spend" | "void" | "waive" | "move" | "transfer";
+  kind: "spend" | "void" | "waive" | "move" | "transfer" | "opening" | "credit" | "refund";
   round: number;
   state: "pending" | "approved" | "rejected" | "cannot_approve" | "superseded";
   mode: "committee" | "majority";
@@ -52,6 +52,7 @@ interface ApprovalItem {
   waiting_on: Person[];
   decisions: { id: string; decision: "approve" | "reject"; note: string | null; date_created: string | null; office: string | null; name: string }[];
   subject:
+    | { type: "credit" | "refund"; id: string; phrase: string; amount: number | null; applyNow?: boolean; execution: { executedAt: string | null; error: string | null } }
     | { type: "opening"; id: string; kind: string; phrase: string; amount: number | null; reason: string | null; documentId: string | null; status: string | null }
     | { type: "transfer"; id: string; from: string | null; to: string | null; amount: number | null; reason: string | null; status: string | null }
     | { type: "expense"; id: string; title: string; vendor: string | null; amount: number | null; status: string | null; paid_without_approval: boolean }
@@ -100,7 +101,7 @@ const fdate = (d?: string | null) => (d ? new Date(d).toLocaleDateString("en-US"
 const headline = (a: ApprovalItem) => approvalHeadline(a.kind, a.subject);
 const paidEarly = (a: ApprovalItem) => a.subject?.type === "expense" && a.subject.paid_without_approval;
 
-const KIND_LABEL: Record<string, string> = { spend: "Spending", void: "Void", waive: "Waiver", move: "Move", transfer: "Fund transfer", opening: "Opening adjustment" };
+const KIND_LABEL: Record<string, string> = { spend: "Spending", void: "Void", waive: "Waiver", move: "Move", transfer: "Fund transfer", opening: "Opening adjustment", credit: "Credit", refund: "Refund" };
 const STATE_LABEL: Record<string, string> = {
   pending: "Waiting",
   approved: "Approved",
@@ -251,6 +252,7 @@ useShortcuts([
             </div>
 
             <FinanceApprovalBody :approval="a" :viewer-id="user?.id" />
+            <FinanceApprovalCarryOut :approval="a" :org-id="selectedOrgId" @retried="refresh()" />
 
             <!-- One verb: Approve and Decline are both in the sheet, with a note. -->
             <div v-if="waitsOnMe(a)" class="flex justify-end pt-1">
@@ -303,6 +305,7 @@ useShortcuts([
             </div>
 
             <FinanceApprovalBody :approval="open" :viewer-id="user?.id" heading />
+            <FinanceApprovalCarryOut :key="open.id" :approval="open" :org-id="selectedOrgId" @retried="refresh()" />
 
             <div v-if="waitsOnMe(open)" class="flex justify-end">
               <AppButton class="min-h-11" data-testid="approval-decide-desk" @click="openDecide(open)">Decide</AppButton>
