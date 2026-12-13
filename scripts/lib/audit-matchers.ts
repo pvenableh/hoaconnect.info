@@ -1145,6 +1145,7 @@ export const AI_MODEL_CALLS = [
   "ocrSourcePage",
   "retrieveRagContext",
   "retrieveLedgerContext",
+  "readStatementPdf",
 ] as const;
 
 /**

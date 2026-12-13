@@ -33,6 +33,7 @@ export default defineEventHandler(async (event) => {
   if (!account || account.status === "hidden") refusePast(404, "not_found", "Not found");
   await requireAiAccess(event, "assistant", upload.orgId, { spends: true });
 
+  // allow-ai-activity: readStatementPdf records its own activity row (one per read).
   const reading = await readStatementPdf(event, { orgId: upload.orgId, userId: viewer.userId, bytes: upload.bytes });
   const prepared = prepareStatement({ ...upload, pdf: reading.statement }, read);
   if (reading.last4 && account!.mask && String(account!.mask).slice(-4) !== reading.last4) prepared.warnings.push("mask_differs");
