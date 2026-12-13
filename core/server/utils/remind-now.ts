@@ -37,6 +37,7 @@ import {
   type ReminderOrg,
   type ReminderSender,
   type ReminderStore,
+  type ReminderPayLinks,
 } from "./reminders";
 import { readMemberTimeZones } from "./member-time-zones";
 
@@ -49,6 +50,8 @@ export const REMIND_MAX_IDS = 500;
 export interface RemindDeps {
   directus: DirectusLike;
   send: ReminderSender;
+  /** Omit for no pay links: the emails keep `/payments`. */
+  payLinks?: ReminderPayLinks;
   /** Has `pnpm create:reminder-log` run? */
   provisioned: boolean;
   /** Tests: the store (default: the Directus one). */
@@ -94,7 +97,8 @@ async function sendGroup(
   org: ReminderOrg,
   group: Reminder[],
   copy: Parameters<typeof composeReminder>[1],
-  note?: string
+  note?: string,
+  payUrls?: Map<string, string> | null
 ): Promise<{ sent: string[]; lost: number; failed: boolean }> {
   const claim = deps.provisioned
     ? await claimGroup(store, org.id, group)
@@ -102,6 +106,8 @@ async function sendGroup(
   if (!claim.claimed.length) return { sent: [], lost: claim.lost, failed: false };
   const composed = composeReminder(claim.claimed.map((c) => c.reminder), copy);
   if (note) composed.intro = `${composed.intro} ${note}`;
+  const payUrl = composed.payMemberId ? payUrls?.get(composed.payMemberId) : undefined;
+  if (payUrl) composed.payUrl = payUrl;
   const ids = claim.claimed.map((c) => c.id).filter(Boolean);
   try {
     const counts = await deps.send(org, composed);
@@ -187,6 +193,12 @@ export async function remindDuesNow(
   const centsById = new Map(loaded.charges.map((c) => [c.id, Math.round(c.amountRemaining * 100)]));
   const owing = (ids: string[]) => ({ remindedChargeIds: ids, owedCents: ids.reduce((s, id) => s + (centsById.get(id) ?? 0), 0) });
 
+  // One read and one write for every household's link, before the first email.
+  const owners = ask.dryRun
+    ? []
+    : plans.flatMap((p) => (p.outcome === "skip" ? [] : groupReminders(p.reminders).flatMap((g) => composeReminder(g).payMemberId ?? [])));
+  const payUrls = owners.length && deps.payLinks ? await deps.payLinks(org.id, [...new Set(owners)]) : null;
+
   for (const plan of plans) {
     if (plan.outcome === "skip") {
       households.push(skip(plan.memberId, plan.chargeIds, plan.reason!));
@@ -200,7 +212,7 @@ export async function remindDuesNow(
     let lost = 0;
     let failed = false;
     for (const group of groupReminders(plan.reminders)) {
-      const r = await sendGroup(deps, store, org, group, settings.rules.dues.copy, ask.note);
+      const r = await sendGroup(deps, store, org, group, settings.rules.dues.copy, ask.note, payUrls);
       r.sent.forEach((u) => reached.add(u));
       lost += r.lost;
       failed ||= r.failed;

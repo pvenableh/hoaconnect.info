@@ -26,6 +26,7 @@
 import { requireCronOrAppAdmin } from "../../utils/cron-auth";
 import { cronJobHandler } from "../../utils/job-heartbeat";
 import { directusReminderStore, reminderSchema, runReminderTick, sendReminder } from "../../utils/reminders";
+import { payLinkHrefs } from "../../utils/pay-links";
 import { closeDueDecisions, type AutoCloseResult } from "../../utils/decision-close";
 
 // Records each real run in ops_job_heartbeats (the console's health page); dry runs aren't.
@@ -71,7 +72,7 @@ export default cronJobHandler(
   if (!provisioned && !dry) return { success: true, provisioned: false, autoClose };
 
   const store = directusReminderStore(directus, { provisioned });
-  const result = await runReminderTick({ asOf, dry, org, store, send: sendReminder });
+  const result = await runReminderTick({ asOf, dry, org, store, send: sendReminder, payLinks: (orgId, ids) => payLinkHrefs(orgId, ids, "email") });
   if (!dry && (result.totals.groups || result.totals.lost || result.totals.failed || result.continued)) {
     console.info(
       `[reminders] ${result.orgs

@@ -22,6 +22,8 @@
  *
  * An owner's statement of their own account for a period ending today or later
  * also carries `balance`, the three balance lines (spec-payments-owner §5A.4).
+ * A household's statement (the owner's own, or one staff read) carries
+ * `payLink` while it owes anything today (spec-pay-link §8.2).
  */
 import { waiversOf } from "#core/shared/money/my-account";
 import { buildStatement, type AllocRow, type StatementCharge, type StatementFee } from "#core/shared/receivables/statement";
@@ -32,6 +34,7 @@ import { receivablesFieldsOn } from "#core/server/utils/allocations";
 import { isStripeLiveMode } from "#core/server/utils/stripe";
 import { modeOfOrg } from "#core/shared/billing/stripe-mode";
 import { fromStart } from "#core/shared/money/statement-period";
+import { statementPayLink } from "#core/server/utils/statement-pay-link";
 
 export default defineEventHandler(async (event) => {
   const { orgId, userId } = await receivablesOrgId(event);
@@ -96,7 +99,8 @@ export default defineEventHandler(async (event) => {
     ...(unitId ? { unit: { collection: "hoa_units", fields: ["id", "unit_number"], filter: { id: { _eq: unitId }, ...org }, limit: 1 } } : {}),
     // A test community's statement says so (spec-payments-exact §7); in this same request.
     paymentsMode: { collection: "hoa_organizations", fields: ["payments_test_mode", "books_start_date"], filter: { id: { _eq: orgId } }, limit: 1 },
-    ...(wantsBalance
+    // A household's pending payments: the balance lines, and whether the pay link is offered.
+    ...(!unitId
       ? {
           pending: {
             collection: "payment_transactions",
@@ -176,24 +180,26 @@ export default defineEventHandler(async (event) => {
     subjectOut = { kind: "member", id, name: memberName(m) };
   }
 
-  const balance =
-    wantsBalance && ownMemberId
-      ? ownerBalanceFromRows(
-          {
-            charges,
-            allocations,
-            pending: ((read.pending ?? []) as Array<PendingTx & { member?: unknown }>).filter((t) => mine(t.member)),
-            quickbooks: batch.lead ? ((batch.link ?? {}) as LeadLink) : null,
-            operatingFundId: funds.operatingId,
-          },
-          { today, now: new Date().toISOString() },
-        )
-      : null;
+  const owing = unitId
+    ? null
+    : ownerBalanceFromRows(
+        {
+          charges,
+          allocations,
+          pending: ((read.pending ?? []) as Array<PendingTx & { member?: unknown }>).filter((t) => mine(t.member)),
+          quickbooks: batch.lead ? ((batch.link ?? {}) as LeadLink) : null,
+          operatingFundId: funds.operatingId,
+        },
+        { today, now: new Date().toISOString() },
+      );
+  const balance = wantsBalance && ownMemberId ? owing : null;
 
   const waivers = waiversOf((read.waivers ?? []) as any[], charges);
   // A period from before the community's start date is read from it (D-77).
   const period = fromStart(from, to, ((read as any).paymentsMode ?? [])[0]?.books_start_date, today);
   const statement = buildStatement({ charges, allocations, fees, waivers, from: period.from, to: period.to, operatingFundId: funds.operatingId });
+  // None for a unit's statement: it may hold more than one household.
+  const payLink = owing && !batch.lead ? await statementPayLink(orgId, subjectOut.id, owing.leftCents) : null;
   return {
     subject: subjectOut,
     from: period.from,
@@ -203,6 +209,7 @@ export default defineEventHandler(async (event) => {
     fundNames: Object.fromEntries(funds.names),
     statement,
     ...(balance ? { balance } : {}),
+    ...(payLink ? { payLink } : {}),
     // Stripe test mode: no real money moved through this community's payments.
     testMode: modeOfOrg(((read as any).paymentsMode ?? [])[0], isStripeLiveMode()) === "test",
   };

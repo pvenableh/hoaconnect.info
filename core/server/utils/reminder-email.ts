@@ -79,7 +79,7 @@ export interface ReminderEmailParts {
   heading: string;
   /** The plain-text part's and preheader's source (and the whole body of a `notice`). */
   bodyHtml: string;
-  cta: { label: string; path: string };
+  cta: { label: string; path: string; href?: string };
   contentPartial: { name: string; source: string; vars: PartialVars } | null;
 }
 

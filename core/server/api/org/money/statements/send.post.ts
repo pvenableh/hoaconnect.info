@@ -17,7 +17,7 @@
  *   → { sent, failed, skipped: { noEmail, notFound, alreadySent }, remaining: memberIds }
  */
 import { sendBrandedTransactionalEmail } from "#core/server/utils/transactional-email";
-import { inGroups, periodStatementDoc, statementRequest, uniqueIds } from "#core/server/utils/period-statements";
+import { addPayBlocks, inGroups, periodStatement, statementRequest, uniqueIds } from "#core/server/utils/period-statements";
 import { renderMoneyPdf } from "#core/server/utils/money-pdf";
 import { requireReceivablesRecordFrom } from "#core/server/utils/billing-access";
 import { formatCalendarDay } from "#core/shared/calendar-day";
@@ -45,39 +45,54 @@ export default defineEventHandler(async (event) => {
 
   const userId = ((session?.user ?? {}) as { id?: string }).id ?? null;
   let alreadySent = 0;
-  const results = await inGroups(reachable, 5, async (h) => {
+  const failed = (memberId: string, e: unknown) => console.warn("[statements/send] failed", memberId, (e as Error).message);
+  // Claim and draw first, so the whole request's pay links are one read and one write.
+  const drawn = await inGroups(reachable, 5, async (h) => {
     const claim = await claimStatementSend({ orgId, requestKey, memberId: h.memberId, from: period.from, to: period.to, userId });
     if (!claim) {
       alreadySent += 1;
       return null;
     }
+    try {
+      return { h, claim, memberId: h.memberId, statement: await periodStatement(orgId, h.memberId, period, today) };
+    } catch (e) {
+      failed(h.memberId, e);
+      return { h, claim, memberId: h.memberId, statement: null };
+    }
+  });
+  const claimed = drawn.filter((d): d is NonNullable<typeof d> => d !== null);
+  const links = await addPayBlocks(orgId, claimed.flatMap((d) => (d.statement ? [{ memberId: d.memberId, ...d.statement }] : [])));
+
+  const results = await inGroups(claimed, 5, async ({ h, claim, statement }) => {
     let sent = 0;
     try {
-      const doc = await periodStatementDoc(orgId, h.memberId, period, today);
-      const pdf = await renderMoneyPdf(doc);
-      sent = await sendBrandedTransactionalEmail({
-        organizationId: orgId,
-        recipientUserIds: [],
-        recipientAddresses: [{ email: h.email!, first_name: h.firstName }],
-        subject: `Your statement: ${words}`,
-        heading: "Your account statement",
-        bodyHtml: `<p>Your statement for ${words} is attached.</p>`,
-        cta: { label: "View my account", path: "/payments" },
-        essential: true,
-        attachments: [{ content: pdf.toString("base64"), filename: doc.filename, type: "application/pdf", disposition: "attachment" }],
-      });
+      if (statement) {
+        const { doc } = statement;
+        const link = links.get(h.memberId);
+        const pdf = await renderMoneyPdf(doc);
+        sent = await sendBrandedTransactionalEmail({
+          organizationId: orgId,
+          recipientUserIds: [],
+          recipientAddresses: [{ email: h.email!, first_name: h.firstName }],
+          subject: `Your statement: ${words}`,
+          heading: "Your account statement",
+          bodyHtml: `<p>Your statement for ${words} is attached.</p>`,
+          cta: link ? { label: "Pay Now", path: "/payments", href: link.url } : { label: "View my account", path: "/payments" },
+          essential: true,
+          attachments: [{ content: pdf.toString("base64"), filename: doc.filename, type: "application/pdf", disposition: "attachment" }],
+        });
+      }
     } catch (e) {
-      console.warn("[statements/send] failed", h.memberId, (e as Error).message);
+      failed(h.memberId, e);
     }
     await settleStatementSend(claim, sent > 0);
     return sent;
   });
-  const tried = results.filter((n): n is number => n !== null);
-  const sent = tried.filter((n) => n > 0).length;
+  const sent = results.filter((n) => n > 0).length;
 
   return {
     sent,
-    failed: tried.length - sent,
+    failed: results.length - sent,
     skipped: { noEmail: households.length - reachable.length, notFound: unknown, alreadySent },
     remaining: asked.slice(STATEMENTS_PER_REQUEST),
   };

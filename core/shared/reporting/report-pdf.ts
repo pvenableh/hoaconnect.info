@@ -5,6 +5,7 @@
 // Keeping the shape here means the PDF's numbers are unit-tested and are the
 // same numbers the screen and the CSVs show.
 
+import type { PayBlock } from "./pay-block";
 import type { CategoryTotal, DelinquencyReport, LedgerSummary, MonthlyBucket } from "./ledger";
 
 export interface ReportTable {
@@ -20,6 +21,8 @@ export interface ReportTable {
 }
 
 export interface ReportDoc {
+  /** A statement with something owed: the QR code and short link, top right of page one. */
+  payBlock?: PayBlock;
   title: string;
   subtitle: string;
   kpis: Array<{ label: string; value: string }>;

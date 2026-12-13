@@ -15,6 +15,7 @@
  */
 import { readItems, updateItem } from "@directus/sdk";
 import { notifyUsers } from "./notify";
+import { payLinkHrefs } from "./pay-links";
 import { TEST_MODE_NOTICE } from "#core/shared/billing/stripe-mode";
 import { chargePostedNotices, postedNoticeDue, receiptBillLines, type PaidLine, type PostedCharge } from "#core/shared/billing/posted-notices";
 
@@ -295,24 +296,33 @@ export async function notifyPaymentReturned(
     const origin = (useRuntimeConfig().public.appUrl as string) || null;
     const ownerUsers = [...new Set(members.map((m) => userIdOf(m.user)).filter((x): x is string => !!x))];
     if (ownerUsers.length) {
-      await notifyUsers({
-        organizationId: input.organizationId,
-        recipientUserIds: ownerUsers,
-        category: "payment",
-        notice: "payment_failed",
-        essential: true,
-        subject: testSubject(`Your ${usd(input.amount, input.currency)} payment did not go through`, input.testMode),
-        message: `${test}${paymentReturnedMessage({ ...input, stillOwed })}`,
-        // No amount on a lock screen (spec §6.1).
-        pushText: { title: "A payment did not go through", body: "Open Payments to see it." },
-        path: "/payments",
-        origin,
-        email: {
-          emailType: "alert",
-          bodyHtml: paragraphs(input.testMode ? TEST_MODE_NOTICE : null, paymentReturnedMessage({ ...input, stillOwed })),
-          cta: { label: "Pay Again", path: "/payments" },
-        },
-      });
+      // The billed owner's email pays from their link; a representative keeps `/payments` (D-101).
+      const payUrl = (await payLinkHrefs(input.organizationId, input.memberId ? [input.memberId] : [])).get(input.memberId ?? "");
+      const ownerUser = userIdOf(owner?.user);
+      const sends = payUrl && ownerUser
+        ? [{ users: [ownerUser], href: payUrl }, { users: ownerUsers.filter((u) => u !== ownerUser), href: undefined }]
+        : [{ users: ownerUsers, href: undefined }];
+      for (const { users, href } of sends) {
+        if (!users.length) continue;
+        await notifyUsers({
+          organizationId: input.organizationId,
+          recipientUserIds: users,
+          category: "payment",
+          notice: "payment_failed",
+          essential: true,
+          subject: testSubject(`Your ${usd(input.amount, input.currency)} payment did not go through`, input.testMode),
+          message: `${test}${paymentReturnedMessage({ ...input, stillOwed })}`,
+          // No amount on a lock screen (spec §6.1).
+          pushText: { title: "A payment did not go through", body: "Open Payments to see it." },
+          path: "/payments",
+          origin,
+          email: {
+            emailType: "alert",
+            bodyHtml: paragraphs(input.testMode ? TEST_MODE_NOTICE : null, paymentReturnedMessage({ ...input, stillOwed })),
+            cta: { label: "Pay Again", path: "/payments", ...(href ? { href } : {}) },
+          },
+        });
+      }
     }
     const staff = (await paymentStaffUserIds(directus, input.organizationId, "treasurer")).filter((u) => !ownerUsers.includes(u));
     if (staff.length) {
@@ -489,6 +499,8 @@ export async function notifyChargesPosted(
     const today = new Date().toISOString().slice(0, 10);
     const notices = chargePostedNotices(charges, (members ?? []).map((m) => ({ id: m.id!, autopay: autopay.get(m.id!) ?? null })), today, funds);
     const byId = new Map(charges.map((c) => [c.id, c]));
+    // One read and one write for every home told in this posting.
+    const payUrls = await payLinkHrefs(orgId, notices.map((n) => n.memberId).filter((m) => users.get(m)));
     let told = 0;
     for (const n of notices) {
       const user = users.get(n.memberId);
@@ -502,7 +514,7 @@ export async function notifyChargesPosted(
         message: [test, n.message].filter(Boolean).join(" "),
         path: "/payments",
         origin: appUrl() || null,
-        email: { bodyHtml: paragraphs(test, n.message), cta: n.cta },
+        email: { bodyHtml: paragraphs(test, n.message), cta: { ...n.cta, ...(payUrls.has(n.memberId) ? { href: payUrls.get(n.memberId) } : {}) } },
       });
       told++;
       for (const id of n.chargeIds) {

@@ -9,6 +9,7 @@ import { statementOfAccount, type MyAccount } from "../../shared/money/my-accoun
 import type { Statement } from "../../shared/receivables/statement";
 import type { OwnerBalance } from "../../shared/money/owner-balance";
 import { formatCalendarDay } from "../../shared/calendar-day";
+import { payBlockFor, type PayBlockLink } from "../../shared/reporting/pay-block";
 
 interface StatementResponse {
   subject: { kind: "unit" | "member"; id: string; name: string };
@@ -20,6 +21,8 @@ interface StatementResponse {
   balance?: OwnerBalance;
   /** The period began before the community's start date (D-77). */
   startNote?: string | null;
+  /** The household's pay link, when something is owed: the QR code on page one. */
+  payLink?: PayBlockLink | null;
 }
 
 export interface StatementQuery {
@@ -62,6 +65,7 @@ export function useStatementPdf(orgId: Ref<string | null | undefined>, orgName?:
       past: res.to < new Date().toISOString().slice(0, 10),
       note: res.startNote ?? null,
     });
+    if (res.payLink) doc.payBlock = payBlockFor(res.payLink, { testMode: res.testMode === true });
     await downloadReportPdf(doc);
   }
 
@@ -70,7 +74,7 @@ export function useStatementPdf(orgId: Ref<string | null | undefined>, orgName?:
     if (!orgId.value || busy.value) return;
     reading.value = true;
     try {
-      const a = await $fetch<MyAccount>("/api/org/money/my-account", { query: { orgId: orgId.value, ...q } });
+      const a = await $fetch<MyAccount & { payLink?: PayBlockLink | null }>("/api/org/money/my-account", { query: { orgId: orgId.value, ...q, payLink: "1" } });
       const narrowed = [q.unitId && a.units.find((u) => u.id === q.unitId)?.label, q.fundId && a.funds.find((f) => f.id === q.fundId)?.name].filter(Boolean);
       await draw({
         subject: { kind: "member", id: "", name: [a.subject, ...narrowed].join(" · ") },
@@ -80,6 +84,7 @@ export function useStatementPdf(orgId: Ref<string | null | undefined>, orgName?:
         statement: statementOfAccount(a),
         testMode: a.testMode,
         startNote: a.startNote,
+        payLink: a.payLink ?? null,
         // The balance lines are the whole account: not under a filtered or a past statement.
         ...(!q.unitId && !q.fundId && a.to >= new Date().toISOString().slice(0, 10) ? { balance: a.balance } : {}),
       });

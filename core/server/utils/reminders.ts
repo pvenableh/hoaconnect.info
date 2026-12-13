@@ -122,9 +122,14 @@ export type ReminderSender = (org: ReminderOrg, reminder: ComposedReminder) => P
 
 // ── The tick ────────────────────────────────────────────────────────────────
 
+/** Household → its pay link, for those that get one. One read and one write (spec-pay-link §8.1). */
+export type ReminderPayLinks = (orgId: string, memberIds: string[]) => Promise<Map<string, string>>;
+
 export interface ReminderTickOptions {
   store: ReminderStore;
   send: ReminderSender;
+  /** Omit for no pay links: the emails keep `/payments`. */
+  payLinks?: ReminderPayLinks;
   asOf?: Date;
   dry?: boolean;
   /** One community (slug or id). */
@@ -301,7 +306,11 @@ export async function runReminderTick(opts: ReminderTickOptions): Promise<Remind
         continue;
       }
 
-      for (const group of groupReminders(fresh)) {
+      const groups = groupReminders(fresh);
+      const households = groups.flatMap((g) => composeReminder(g).payMemberId ?? []);
+      const payUrls = households.length && opts.payLinks ? await opts.payLinks(org.id, households) : null;
+
+      for (const group of groups) {
         if (overBudget()) {
           result.continued = true;
           break;
@@ -315,6 +324,8 @@ export async function runReminderTick(opts: ReminderTickOptions): Promise<Remind
           claimed.map((c) => c.reminder),
           settings.rules[group[0]!.rule].copy
         );
+        const payUrl = composed.payMemberId ? payUrls?.get(composed.payMemberId) : undefined;
+        if (payUrl) composed.payUrl = payUrl;
         const ids = claimed.map((c) => c.id);
         out.groups++;
         try {
@@ -462,6 +473,8 @@ export const sendReminder: ReminderSender = async (org, c) => {
   // A demo community gets the bell and the push, never the email: the send
   // guard would only simulate it, and the log would count it as sent.
   const email = c.channels.includes("email") && !(await shouldBlockDemoEmail(org.id)) ? reminderEmail(c) : null;
+  // The email pays without signing in; the bell and push keep `/payments` (spec-pay-link §8.1, D-113).
+  if (email && c.payUrl) email.cta = { ...email.cta, href: c.payUrl };
   const entity = c.entities[0];
   return notifyUsers({
     organizationId: org.id,
@@ -748,7 +761,7 @@ export function directusReminderStore(directus: DirectusLike, opts: { provisione
             if (loaded.quickbooksLeads) return;
             snap.charges = loaded.charges
               .filter((c) => !loaded.onTheirWay.has(c.id) && !loaded.held.has(c.id))
-              .map(({ memberId: _m, unitId: _u, ...c }) => c satisfies ChargeInput);
+              .map(({ unitId: _u, ...c }) => c satisfies ChargeInput);
           })()
         );
       }

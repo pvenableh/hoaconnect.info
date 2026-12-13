@@ -219,6 +219,7 @@ export function planDuesRemindNow(input: DuesRemindInput): HouseholdPlan[] {
         essential: true,
         category: "payment",
         group: `dues-now:${key}:${userId}`,
+        ...(audience === "billed" && c.memberId ? { billedMember: c.memberId } : {}),
       });
     }
     plan.outcome = "send";

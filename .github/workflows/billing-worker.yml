@@ -54,6 +54,9 @@ jobs:
       FROM_EMAIL: notifications@hoaconnect.info
       FROM_NAME: HOA Connect
       APP_URL: https://app.hoaconnect.info
+      # The same value as the app's, so a reminder carries a pay link. Unset = /payments.
+      PAY_LINK_SECRET: ${{ secrets.PAY_LINK_SECRET }}
+      PAY_LINK_SECRET_PREVIOUS: ${{ secrets.PAY_LINK_SECRET_PREVIOUS }}
       BILLING_TZ: America/New_York
     steps:
       - uses: actions/checkout@v4

@@ -6,7 +6,13 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeDirectus } from "./__fixtures__/responsibilities-db";
 
-const h = vi.hoisted(() => ({ mail: [] as any[], denied: false }));
+const h = vi.hoisted(() => ({ mail: [] as any[], denied: false, owes: [] as string[], issued: [] as string[][], drawn: [] as any[] }));
+vi.mock("#core/server/utils/pay-links", () => ({
+  issuePayLinks: async (_org: string, ids: string[]) => {
+    h.issued.push(ids);
+    return new Map(ids.map((id) => [id, { memberId: id, url: `https://app.test/pay/${id}`, shortUrl: "https://app.test/p/K7M2-QX9R-4T", code: "K7M2-QX9R-4T", expiresAt: "2027-02-10T00:00:00.000Z" }]));
+  },
+}));
 
 vi.mock("#core/server/utils/transactional-email", () => ({
   sendBrandedTransactionalEmail: async (o: any) => {
@@ -22,9 +28,9 @@ vi.mock("#core/server/utils/billing-access", () => ({
 }));
 vi.mock("#core/server/utils/my-account", () => ({
   readAccount: async (_org: string, memberId: string) => ({ memberId, org: { name: "Oak", testMode: false }, fundNames: new Map() }),
-  accountOf: (_d: any, q: any) => ({ from: q.from, to: q.to }),
+  accountOf: (d: any, q: any) => ({ from: q.from, to: q.to, balance: { leftCents: h.owes.includes(d.memberId) ? 100 : 0 } }),
 }));
-vi.mock("#core/server/utils/money-pdf", () => ({ renderMoneyPdf: async (d: any) => Buffer.from(`PDF:${d.filename}`), sendPdf: () => null }));
+vi.mock("#core/server/utils/money-pdf", () => ({ renderMoneyPdf: async (d: any) => (h.drawn.push(d), Buffer.from(`PDF:${d.filename}`)), sendPdf: () => null }));
 vi.mock("#core/shared/money/my-account", () => ({ statementOfAccount: () => ({}) }));
 vi.mock("@directus/sdk", async () => (await import("./__fixtures__/responsibilities-db")).sdkMock());
 vi.mock("#core/shared/reporting/statement-pdf", () => ({ buildPeriodStatementDoc: (i: any) => ({ filename: "s.pdf", note: i.note }) }));
@@ -58,6 +64,9 @@ beforeAll(() => {
 beforeEach(() => {
   store.db = { statement_sends: [] };
   h.mail = [];
+  h.owes = [];
+  h.issued = [];
+  h.drawn = [];
   h.denied = false;
   booksStart = null;
 });
@@ -79,6 +88,19 @@ describe("POST /api/org/money/statements/send", () => {
     expect(r).toMatchObject({ sent: 3, failed: 0, skipped: { noEmail: 1, notFound: 1 }, remaining: [] });
     expect(h.mail.map((m) => m.recipientAddresses[0].email)).toEqual(["m1@example.com", "m2@example.com", "m3@example.com"]);
     expect(h.mail[0].attachments[0]).toMatchObject({ filename: "s.pdf", type: "application/pdf" });
+  });
+
+  it("puts the pay link and its block only where something is owed, asked once", async () => {
+    h.owes = ["m1", "m3"];
+    body = ask(["m1", "m2", "m3"]);
+    await route();
+    expect(h.issued).toEqual([["m1", "m3"]]);
+    expect(h.mail.map((m) => m.cta)).toEqual([
+      { label: "Pay Now", path: "/payments", href: "https://app.test/pay/m1" },
+      { label: "View my account", path: "/payments" },
+      { label: "Pay Now", path: "/payments", href: "https://app.test/pay/m3" },
+    ]);
+    expect(h.drawn.map((d) => d.payBlock?.url)).toEqual(["https://app.test/pay/m1", undefined, "https://app.test/pay/m3"]);
   });
 
   it("sends 50 a request and hands back the rest, so nobody gets two", async () => {

@@ -9,6 +9,9 @@ import { statementPeriod, type StatementPeriod } from "#core/shared/money/statem
 import { formatCalendarDay } from "#core/shared/calendar-day";
 import { fullName } from "#core/shared/members/display-name";
 import { accountOf, readAccount } from "./my-account";
+import { statementPayLinks } from "./statement-pay-link";
+import type { IssuedPayLink } from "./pay-links";
+import { payBlockFor } from "#core/shared/reporting/pay-block";
 
 export interface StatementHousehold {
   memberId: string;
@@ -42,9 +45,14 @@ export async function statementRequest(orgId: string, memberIds: string[], from:
 }
 
 export async function periodStatementDoc(orgId: string, memberId: string, period: StatementPeriod, today: string) {
+  return (await periodStatement(orgId, memberId, period, today)).doc;
+}
+
+/** The document, and what the household owes today: who gets the pay block (spec-pay-link §8.2). */
+export async function periodStatement(orgId: string, memberId: string, period: StatementPeriod, today: string) {
   const data = await readAccount(orgId, memberId, null);
   const account = accountOf(data, { from: period.from, to: period.to }, today);
-  return buildPeriodStatementDoc({
+  const doc = buildPeriodStatementDoc({
     orgName: data.org.name,
     subject: data.subject,
     statement: statementOfAccount(account),
@@ -58,6 +66,22 @@ export async function periodStatementDoc(orgId: string, memberId: string, period
     past: account.to < today,
     note: period.note,
   });
+  return { doc, owedCents: account.balance?.leftCents ?? 0, testMode: data.org.testMode };
+}
+
+export type PeriodStatement = Awaited<ReturnType<typeof periodStatement>>;
+
+/** Put the pay block on each statement whose household owes and gets a link. One read, one write. */
+export async function addPayBlocks(orgId: string, statements: Array<PeriodStatement & { memberId: string }>): Promise<Map<string, IssuedPayLink>> {
+  const links = await statementPayLinks(orgId, statements.filter((s) => s.owedCents > 0).map((s) => s.memberId));
+  const out = new Map<string, IssuedPayLink>();
+  for (const s of statements) {
+    const link = s.owedCents > 0 ? links.get(s.memberId) : null;
+    if (!link) continue;
+    s.doc.payBlock = payBlockFor(link, { testMode: s.testMode });
+    out.set(s.memberId, link);
+  }
+  return out;
 }
 
 /** `items` through `run`, a few at a time: each household is its own read. */

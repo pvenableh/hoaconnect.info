@@ -4,7 +4,8 @@
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const h = vi.hoisted(() => ({ notify: vi.fn() }));
+const h = vi.hoisted(() => ({ notify: vi.fn(), hrefs: vi.fn() }));
+vi.mock("#core/server/utils/pay-links", () => ({ payLinkHrefs: h.hrefs }));
 vi.mock("#core/server/utils/notify", () => ({ notifyUsers: h.notify }));
 vi.mock("@directus/sdk", () => ({
   readItems: (collection: string, query: any) => ({ cmd: "readItems", collection, query }),
@@ -18,6 +19,8 @@ const directus = (rows: unknown) => ({ request: vi.fn(async () => rows) });
 beforeEach(() => {
   h.notify.mockReset();
   h.notify.mockResolvedValue({ bell: 1, push: 1, email: 0 });
+  h.hrefs.mockReset();
+  h.hrefs.mockResolvedValue(new Map());
   vi.stubGlobal("useRuntimeConfig", () => ({ public: { appUrl: "https://app.test" } }));
 });
 
@@ -134,6 +137,20 @@ describe("notifyPaymentReturned", () => {
     expect(sent.message).toContain("Your bank returned it: insufficient funds. $250.00 is still owed.");
     expect(sent.email.cta.label).toBe("Pay Again");
     expect(sent.pushText.title + sent.pushText.body).not.toMatch(/\$/);
+    expect(sent.email.cta).not.toHaveProperty("href");
+  });
+
+  it("the billed owner's button opens their pay link; a representative keeps /payments", async () => {
+    h.hrefs.mockResolvedValue(new Map([["m1", "https://app.test/pay/tok"]]));
+    const d = byCollection({ hoa_members: [{ id: "m1", user: "user-1" }, { id: "m2", user: "user-2" }], payment_requests: [], hoa_board_members: [] });
+    vi.stubGlobal("getTypedDirectus", () => d);
+    await notifyPaymentReturned(d, { organizationId: "org-1", memberId: "m1", paidByMemberId: "m2", amount: 253 }).catch(() => {});
+    expect(h.hrefs).toHaveBeenCalledWith("org-1", ["m1"]);
+    const owners = h.notify.mock.calls.map((c) => c[0]).filter((n) => n.notice === "payment_failed");
+    expect(owners.map((n) => [n.recipientUserIds, n.email.cta.href, n.path])).toEqual([
+      [["user-1"], "https://app.test/pay/tok", "/payments"],
+      [["user-2"], undefined, "/payments"],
+    ]);
   });
 });
 
@@ -148,5 +165,12 @@ describe("notifyChargesPosted", () => {
     expect(d.writes.map((w) => [w.id, !!w.data.metadata.posted_notice_at])).toEqual([["c1", true], ["c2", true]]);
     const stamped = charges.map((c, i) => ({ ...c, metadata: d.writes[i]!.data.metadata }));
     expect(await notifyChargesPosted(d, { organizationId: "org-1", charges: stamped })).toBe(0);
+  });
+
+  it("asks once for the posting's links and puts one on the email button only", async () => {
+    h.hrefs.mockResolvedValue(new Map([["m1", "https://app.test/pay/tok"]]));
+    await notifyChargesPosted(read([]), { organizationId: "org-1", charges: CHARGES.map((c) => ({ ...c, metadata: {} })) });
+    expect(h.hrefs).toHaveBeenCalledTimes(1);
+    expect(h.notify.mock.calls[0]![0]).toMatchObject({ path: "/payments", email: { cta: { path: "/payments", href: "https://app.test/pay/tok" } } });
   });
 });

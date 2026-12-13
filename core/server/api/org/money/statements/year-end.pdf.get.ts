@@ -8,7 +8,8 @@ import { paidSummary, statementOfAccount } from "#core/shared/money/my-account";
 import { buildYearEndDoc } from "#core/shared/reporting/statement-pdf";
 import { formatCalendarDay } from "#core/shared/calendar-day";
 import { accountOf, kindsOf, readAccount } from "#core/server/utils/my-account";
-import { renderMoneyPdf, sendPdf } from "#core/server/utils/money-pdf";
+import { payBlockFor, renderMoneyPdf, sendPdf } from "#core/server/utils/money-pdf";
+import { statementPayLink } from "#core/server/utils/statement-pay-link";
 
 export default defineEventHandler(async (event) => {
   await requireAuthenticatedUser(event);
@@ -25,7 +26,8 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, message: "year must be a past year." });
   }
 
-  const data = await readAccount(orgId, String(memberId), queryId(q.payer, "payer"));
+  const payer = queryId(q.payer, "payer");
+  const data = await readAccount(orgId, String(memberId), payer);
   const start = data.org.booksStart;
   if (start && year < Number(start.slice(0, 4))) {
     throw createError({ statusCode: 422, message: `Your account in HOA Connect starts ${formatCalendarDay(start.slice(0, 10))}.` });
@@ -47,5 +49,10 @@ export default defineEventHandler(async (event) => {
     year,
     paid: paidSummary(statement.lines, kindsOf(data)),
   });
+  // Only while something is still owed, and only on the caller's own household (spec-pay-link §8.2).
+  if (!payer || payer === memberId) {
+    const link = await statementPayLink(orgId, String(memberId), account.balance?.leftCents ?? 0);
+    if (link) doc.payBlock = payBlockFor(link, { testMode: data.org.testMode });
+  }
   return sendPdf(event, await renderMoneyPdf(doc), doc.filename);
 });

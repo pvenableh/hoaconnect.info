@@ -87,6 +87,8 @@ export interface Reminder {
   group: string;
   /** Push time-to-live: a meeting-in-an-hour push is worthless after the meeting starts. */
   ttlSeconds?: number;
+  /** A dues reminder to the billed member about their own charge: the household a pay link is for. */
+  billedMember?: string;
 }
 
 // ── The snapshot ────────────────────────────────────────────────────────────
@@ -100,6 +102,8 @@ export interface ChargeInput {
   dueDate: string | null;
   /** The billed member's user id. */
   billedUserId: string | null;
+  /** The billed member (`hoa_members` id): the household. */
+  memberId?: string | null;
   /** The unit's current residents (residencyFor), when the charge has a unit. */
   residents: Array<{ userId: string; residency: "owner" | "tenant" | null }>;
   /** Stages the billing worker already sent (`metadata.reminders`): due_soon | due | past_grace. */
@@ -446,6 +450,7 @@ function dues(snap: ReminderSnapshot, clock: ReminderClock, emit: Emit, unreacha
         essential: true,
         category: "payment",
         group: `dues:${stage}:${member}`,
+        ...(audience === "billed" && c.memberId ? { billedMember: c.memberId } : {}),
       });
     }
   }
