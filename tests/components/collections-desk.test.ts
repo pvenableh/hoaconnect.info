@@ -39,10 +39,17 @@ const desk = {
   access: { canRecord: true, canRemind: true, canStatements: true, canBill: true },
 };
 const sent: Array<{ memberIds: string[] }> = [];
+const asks: { value: Record<string, { movable: boolean; pending: boolean }> | null } = { value: null };
+const asked: Array<{ url: string; body: any }> = [];
 const willPost = { rows: [] as any[], canSkip: true };
 const skipped: any[] = [];
 const fetchMock = vi.fn(async (url: string, o?: any) => {
-  if (url === "/api/org/money/desk") return desk;
+  if (url === "/api/org/money/desk") return { ...desk, asks: asks.value };
+  if (url === "/api/org/receivables/people") return { households: [{ id: "m1", name: "Ava Home" }, { id: "m2", name: "Ben Home" }] };
+  if (url.startsWith("/api/org/money/charges/")) {
+    asked.push({ url, body: o.body });
+    return {};
+  }
   if (url === "/api/org/money/will-post") return { rows: [...willPost.rows], canSkip: willPost.canSkip };
   if (url === "/api/org/money/will-post/skip") {
     skipped.push(o.body);
@@ -65,6 +72,7 @@ vi.stubGlobal("useOrgNavigation", () => ({ buildOrgPath: (p: string) => `/demo${
 const { default: CollectionsDesk } = await import("../../app/components/Payment/CollectionsDesk.vue");
 const { default: WillPost } = await import("../../app/components/Payment/WillPost.vue");
 const { default: StatementSheet } = await import("../../app/components/Payment/DeskStatementSheet.vue");
+const { default: AskSheet } = await import("../../app/components/Payment/DeskAskSheet.vue");
 
 const pass = (tag = "div") => defineComponent({ inheritAttrs: false, setup: (_, { slots, attrs }) => () => h(tag, attrs, slots.default?.()) });
 const AppButton = defineComponent({ inheritAttrs: false, setup: (_, { slots, attrs }) => () => h("button", { type: "button", ...attrs }, slots.default?.()) });
@@ -99,7 +107,8 @@ const components = {
   AppGroupedList: pass("ul"), AppDropdownMenuContent: pass(), DropdownMenu: pass(), DropdownMenuTrigger: pass(), DropdownMenuItem: AppButton,
   AppSelectionBar: pass(), Dialog: pass(), DialogContent: pass(), DialogHeader: pass(), DialogTitle: pass(), DialogDescription: pass(), Label: pass("label"),
   DateInput: pass("input"), PaymentDeskStatementSheet: StatementSheet, PaymentRemindSheet: pass(), ReceivablesRecordPaymentSheet: pass(), PaymentWhoPaid: pass(),
-  PaymentWillPost: WillPost,
+  PaymentWillPost: WillPost, PaymentDeskAskSheet: AskSheet, AppInput: pass("input"), Select: pass(), AppSelectTrigger: pass(), SelectValue: pass(), AppSelectContent: pass(), SelectItem: pass(),
+  AppTextarea: defineComponent({ props: ["modelValue"], emits: ["update:modelValue"], setup: (p, { emit, attrs }) => () => h("textarea", { ...attrs, value: p.modelValue, onInput: (e: any) => emit("update:modelValue", e.target.value) }) }),
   AppGroupedRow: defineComponent({ props: ["title"], setup: (p, { slots }) => () => h("li", [p.title, slots.trailing?.()]) }),
 };
 
@@ -116,6 +125,8 @@ beforeEach(() => {
   willPost.rows = [];
   willPost.canSkip = true;
   skipped.length = 0;
+  asks.value = null;
+  asked.length = 0;
 });
 
 describe("the collections desk, at a desk", () => {
@@ -189,5 +200,45 @@ describe("fees and interest that will post (§19.7, §19.8)", () => {
     const w = await mountDesk();
     expect(w.find("[data-testid=will-post]").exists()).toBe(true);
     expect(w.find("[data-testid=will-post-skip]").exists()).toBe(false);
+  });
+});
+
+describe("a manager's Ask to Waive and Move (plan-payments-easy 4.15)", () => {
+  const openFirst = async (props: Record<string, unknown>) => {
+    const w = await mountDesk(props);
+    await w.findAll("[data-testid=desk-row]")[0]!.trigger("click");
+    return w;
+  };
+
+  it("has no button when the desk says nothing may be asked, or on the board's desk", async () => {
+    const none = await openFirst({ chargeLinks: false });
+    expect(none.find("[data-testid=household-sheet]").exists()).toBe(true);
+    expect(none.find("[data-testid=household-ask-waive]").exists()).toBe(false);
+    asks.value = { "c-m1": { movable: true, pending: false } };
+    expect((await openFirst({})).find("[data-testid=household-ask-waive]").exists()).toBe(false);
+  });
+
+  it("says a charge is waiting instead of offering it again, and offers Move only when it can move", async () => {
+    asks.value = { "c-m1": { movable: false, pending: true } };
+    const waitingOne = await openFirst({ chargeLinks: false });
+    expect(waitingOne.find("[data-testid=household-ask-waiting]").text()).toBe("Waiting on the board");
+    expect(waitingOne.find("[data-testid=household-ask-waive]").exists()).toBe(false);
+    asks.value = { "c-m1": { movable: false, pending: false } };
+    const paid = await openFirst({ chargeLinks: false });
+    expect(paid.find("[data-testid=household-ask-waive]").exists()).toBe(true);
+    expect(paid.find("[data-testid=household-ask-move]").exists()).toBe(false);
+  });
+
+  it("sends the waiver with its reason and reads the desk again", async () => {
+    asks.value = { "c-m1": { movable: true, pending: false } };
+    const w = await openFirst({ chargeLinks: false });
+    await w.find("[data-testid=household-ask-waive]").trigger("click");
+    await flushPromises();
+    await w.find("textarea").setValue("Storm damage");
+    fetchMock.mockClear();
+    await w.find("[data-testid=desk-ask-form]").trigger("submit");
+    await flushPromises();
+    expect(asked).toEqual([{ url: "/api/org/money/charges/c-m1/waive", body: { orgId: "org1", reason: "Storm damage" } }]);
+    expect(fetchMock.mock.calls.some(([u]) => u === "/api/org/money/desk")).toBe(true);
   });
 });

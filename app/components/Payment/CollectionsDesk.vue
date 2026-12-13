@@ -4,7 +4,8 @@
   rows), and who is late in three stages. A phone lists a stage's households
   (`PaymentWhoPaid`); the desk has a table with checkboxes and the W5.5 keys.
   A household opens a sheet with Record Payment, Send Reminder Now and
-  Statement; several take reminders or statements together.
+  Statement, and for a manager who may ask, Ask to Waive and Move per charge
+  (plan-payments-easy 4.15); several take reminders or statements together.
 
   Below the stages, what late fees and interest post tomorrow
   (`PaymentWillPost`, §19.7).
@@ -28,6 +29,8 @@ type DeskResponse = Desk & {
   /** Money nobody has named yet (spec-payments-desk §18.1). */
   needsName?: { count: number; amount: number } | null;
   access: { canRecord: boolean; canRemind: boolean; canStatements: boolean; canBill: boolean; canCredit?: boolean };
+  /** Per charge, for a manager who may ask to Move or Waive (plan-payments-easy 4.15); else null. */
+  asks?: Record<string, { movable: boolean; pending: boolean }> | null;
 };
 
 const props = withDefaults(
@@ -218,6 +221,18 @@ function statements(list: DeskHousehold[]) {
 function record(h: DeskHousehold) {
   recordFor.value = h.memberId;
   after(() => (recordOpen.value = true));
+}
+// A manager's Ask to Waive and Move (4.15). The board asks from the charge itself.
+const askFor = (id: string) => (props.chargeLinks ? null : (desk.value?.asks?.[id] ?? null));
+const askOpen = ref(false);
+const askMode = ref<"waive" | "move">("waive");
+const asking = ref<{ id: string; title: string; who: string; owed: number; memberId: string | null } | null>(null);
+function ask(mode: "waive" | "move", c: { id: string; title: string; amount: number; remaining?: number | null }) {
+  const h = shown.value;
+  if (!h) return;
+  askMode.value = mode;
+  asking.value = { id: c.id, title: c.title, who: h.name, owed: c.remaining ?? c.amount, memberId: h.memberId };
+  after(() => (askOpen.value = true));
 }
 /** Bumped after a payment is recorded here, so the will-post list reads again. */
 const paidVersion = ref(0);
@@ -438,6 +453,17 @@ useShortcuts([
               :trailing="dollars(c.remaining ?? c.amount)"
               :to="chargeLinks ? buildOrgPath(`/admin/payments/charges/${c.id}`) : undefined"
             />
+            <template v-if="askFor(c.id)">
+              <p v-if="askFor(c.id)!.pending" class="type-meta t-text-muted px-4 pb-3" data-testid="household-ask-waiting">
+                Waiting on the board
+              </p>
+              <div v-else class="flex flex-wrap gap-2 px-4 pb-3">
+                <AppButton variant="outline" size="sm" data-testid="household-ask-waive" @click="ask('waive', c)">Ask to Waive</AppButton>
+                <AppButton v-if="askFor(c.id)!.movable" variant="outline" size="sm" data-testid="household-ask-move" @click="ask('move', c)">
+                  Ask to Move
+                </AppButton>
+              </div>
+            </template>
           </li>
         </AppGroupedList>
         <div v-if="shown.memberId" class="flex flex-col gap-2">
@@ -476,6 +502,7 @@ useShortcuts([
       </DialogContent>
     </Dialog>
 
+    <PaymentDeskAskSheet v-if="desk?.asks && !chargeLinks" v-model:open="askOpen" :org-id="orgId" :mode="askMode" :charge="asking" @asked="load" />
     <PaymentCreditSheet v-if="access.canCredit" v-model:open="creditOpen" :org-id="orgId" :member-id="creditFor?.memberId ?? null" :name="creditFor?.name" @asked="emit('changed')" />
     <PaymentRemindSheet v-if="access.canRemind" v-model:open="remindOpen" :org-id="orgId" :households="remindFor" @sent="reminded" />
     <PaymentDeskStatementSheet v-if="access.canStatements" v-model:open="statementOpen" :org-id="orgId" :households="statementFor" @sent="leaveSelection" />

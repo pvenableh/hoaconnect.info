@@ -5,6 +5,11 @@
  * is (core/shared/money/desk.ts). Admins, every board seat, and a manager
  * with `billing`; the payments module.
  *
+ * `asks` is for a manager only (plan-payments-easy 4.15): with both the
+ * `projects` and `billing` grants, in a community that lets managers ask to
+ * Move or Waive, each listed charge says whether it can move and whether the
+ * board already has one waiting. Null for everyone else.
+ *
  * One batched read. The window is a day wider than the month on each side,
  * because the community's zone is only known once it has been read;
  * summariseMoney cuts the exact month.
@@ -19,6 +24,8 @@ import { heldHomes, isHeldCharge } from "#core/shared/money/paid-ahead";
 import { requireReceivablesReadFrom } from "#core/server/utils/billing-access";
 import { readBatchWithLead } from "#core/server/utils/quickbooks";
 import { needsNameOf, unidentifiedSpec } from "#core/server/utils/unidentified-read";
+import { managersMayAskCharges } from "#core/shared/money/charge-asks";
+import { deskAsks } from "#core/server/utils/desk-asks";
 
 const idOf = (v: unknown): string | null =>
   v && typeof v === "object" ? (((v as { id?: unknown }).id as string | undefined) ?? null) : v ? String(v) : null;
@@ -44,7 +51,7 @@ export default defineEventHandler(async (event) => {
       org: {
         collection: "hoa_organizations",
         filter: { id: { _eq: orgId } },
-        fields: ["id", "timezone", "payments_test_mode", "payment_grace_period_days", "books_start_date"],
+        fields: ["id", "timezone", "payments_test_mode", "payment_grace_period_days", "books_start_date", "modules"],
         limit: 1,
       },
       funds: { collection: "finance_funds", filter: org, fields: ["id", "name", "kind"], limit: -1 },
@@ -111,8 +118,20 @@ export default defineEventHandler(async (event) => {
     booksStart: community?.books_start_date ?? null,
   });
 
+  // A manager's asks (the same test as requireMoveWaiveAsk, plus the desk's own
+  // `billing`): an admin or a board seat asks from the board's Charges list.
+  const managerAsks =
+    !lead &&
+    !hats.isAdmin &&
+    !capabilitiesFor(hats.offices).includes("money:enter") &&
+    hats.managerGrants?.projects === true &&
+    hats.managerGrants?.billing === true &&
+    managersMayAskCharges(community?.modules);
+  const asks = managerAsks ? await deskAsks(orgId, desk.households.flatMap((h) => h.chargeIds)) : null;
+
   return {
     ...desk,
+    asks,
     quickbooksLeads: lead,
     needsName: needsNameOf(read.unnamed),
     access: {
