@@ -10,6 +10,8 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { RELATIONS, readSpec, ev } from "./__fixtures__/ideas-db";
 
 vi.mock("@directus/sdk", async () => (await import("./__fixtures__/ideas-db")).sdkMock());
+const statementPayLink = vi.fn(async () => ({ url: "https://app.test/pay/tok", shortUrl: "https://app.test/p/K7M2-QX9R-4T", code: "K7M2-QX9R-4T", expiresAt: "2027-02-10T00:00:00.000Z" }));
+vi.mock("#core/server/utils/statement-pay-link", () => ({ statementPayLink: (...a: unknown[]) => statementPayLink(...(a as [])) }));
 
 const ORG = "org-1";
 const OTHER = "org-2";
@@ -142,7 +144,11 @@ beforeAll(async () => {
   vi.stubGlobal("orgMembersSpec", approvals.orgMembersSpec);
   vi.stubGlobal("seatsOfMembers", approvals.seatsOfMembers);
   const billing = await import("#core/server/utils/billing-access");
-  vi.stubGlobal("receivablesAccessFrom", billing.receivablesAccessFrom);
+  // `state.readOnly`: the caller reads receivables but may not record payments.
+  vi.stubGlobal("receivablesAccessFrom", async (...a: any[]) => {
+    const access = await (billing.receivablesAccessFrom as any)(...a);
+    return state.readOnly ? { ...access, canRecord: false } : access;
+  });
   vi.stubGlobal("requireReceivablesReadFrom", billing.requireReceivablesReadFrom);
   const addons = await import("#core/server/utils/addons");
   for (const k of ["requireModule", "rememberOrgGate"] as const) vi.stubGlobal(k, addons[k]);
@@ -164,6 +170,8 @@ beforeEach(() => {
   state.requests = [];
   state.headers = {};
   state.specs = [];
+  state.readOnly = false;
+  statementPayLink.mockClear();
   vi.stubEnv("RECEIVABLES_FIELDS", "1");
 });
 
@@ -338,6 +346,15 @@ describe("GET receivables/aging", () => {
 });
 
 describe("GET receivables/statement", () => {
+  it("carries the pay link for staff who may record payments, and none for staff who only read (spec-pay-link §8.2)", async () => {
+    const owes = await call("statement", { memberId: "m-owner" });
+    expect(owes.payLink).toMatchObject({ code: "K7M2-QX9R-4T" });
+    statementPayLink.mockClear();
+    state.readOnly = true;
+    expect((await call("statement", { memberId: "m-owner" })).payLink ?? null).toBeNull();
+    expect(statementPayLink).not.toHaveBeenCalled();
+  });
+
   const span = { from: "2026-01-01", to: "2026-12-04" };
 
   it("a unit for staff: every member's charges, payments with their method and reference, by fund; one batch", async () => {

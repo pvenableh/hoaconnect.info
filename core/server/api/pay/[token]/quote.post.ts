@@ -11,7 +11,7 @@
  */
 import { z } from "zod";
 import { directChargeApplicationFeeCents, type CardFunding } from "#core/shared/billing/quote";
-import { chargeIdsFromMetadata } from "#core/shared/billing/charge-detail";
+import { chargeIdsFromMetadata, clearedChargeIdKeys } from "#core/shared/billing/charge-detail";
 import { getStripeForMode } from "#core/server/utils/stripe";
 import { interestToDate } from "#core/server/utils/interest-to-date";
 import { priceOrRefuse, quoteMetadata } from "#core/server/utils/pay-quote";
@@ -74,9 +74,10 @@ export default defineEventHandler(async (event) => {
       (md.sheet_id === body.sheetId || (same.size === new Set(chargeIds).size && chargeIds.every((id) => same.has(id))));
     if (!mine) refusePayLink(link.log, { statusCode: 404, reason: "invalid", log: "foreign_intent" });
     if (pi.amount !== q.totalCents && REPRICEABLE.has(pi.status)) {
+      const next = quoteMetadata(q, ctx.fee, chargeIds);
       const updated = await stripe.paymentIntents.update(
         pi.id,
-        { amount: q.totalCents, application_fee_amount: directChargeApplicationFeeCents(q), metadata: { ...quoteMetadata(q, ctx.fee, chargeIds), card_funding: cardFunding } },
+        { amount: q.totalCents, application_fee_amount: directChargeApplicationFeeCents(q), metadata: { ...clearedChargeIdKeys(md, next), ...next, card_funding: cardFunding } },
         connected,
       );
       intentAmountCents = updated.amount;

@@ -107,7 +107,7 @@ vi.stubGlobal(
 let finish: (status: string) => void;
 let cardProps: any;
 const PaymentStripeCard = defineComponent({
-  props: ["amount", "paymentType", "email", "clientSecret", "returnUrl", "reprice", "beforeConfirm", "stripeAccount"],
+  props: ["amount", "paymentType", "email", "clientSecret", "returnUrl", "reprice", "beforeConfirm", "deferredIntent", "stripeAccount", "livemode"],
   emits: ["state", "success", "error", "verify"],
   setup(props, { emit }) {
     cardProps = props;
@@ -199,11 +199,15 @@ describe("the bill", () => {
     expect(rowButtons(w).map((e) => e.html())).toEqual([]);
   });
 
-  it("asks only the link's routes, with nothing that names a household", async () => {
+  it("asks only the link's routes, with nothing that names a household, and makes no intent on opening", async () => {
     await open();
-    expect(calls.map((c) => c.url)).toEqual([`/api/pay/${TOKEN}`, `/api/pay/${TOKEN}/quote`, `/api/pay/${TOKEN}/intent`]);
+    expect(calls.map((c) => c.url)).toEqual([`/api/pay/${TOKEN}`, `/api/pay/${TOKEN}/quote`]);
     expect(Object.keys(calls[1]!.body).sort()).toEqual(["chargeIds", "method", "sheetId"]);
-    expect(Object.keys(calls[2]!.body).sort()).toEqual(["chargeIds", "method", "quoteTotalCents", "sheetId"]);
+    // Stripe's fields load on the community's account with no intent yet.
+    expect(cardProps).toMatchObject({ clientSecret: null, stripeAccount: "acct_1", livemode: false });
+    expect(await cardProps.deferredIntent()).toBe("s");
+    expect(calls.at(-1)!.url).toBe(`/api/pay/${TOKEN}/intent`);
+    expect(Object.keys(calls.at(-1)!.body).sort()).toEqual(["chargeIds", "method", "quoteTotalCents", "sheetId"]);
     // Stripe's fields get no address: nothing typed here is the payer's identity.
     expect(cardProps.email).toBe("");
     expect(cardProps.returnUrl).toBe("/pay/return");
@@ -216,8 +220,14 @@ describe("the bill", () => {
     await settle();
     expect(calls.map((c) => c.url)).toEqual([`/api/pay/${TOKEN}/quote`]);
     expect(pay(w).text()).toBe("Pay $403.00");
-    await cardProps.beforeConfirm();
-    expect(calls.at(-1)).toMatchObject({ url: `/api/pay/${TOKEN}/intent`, body: { chargeIds: [DUES], paymentIntentId: "pi_1", quoteTotalCents: 40300 } });
+    expect(cardProps.amount).toBe(40300);
+    await cardProps.deferredIntent();
+    expect(calls.at(-1)).toMatchObject({ url: `/api/pay/${TOKEN}/intent`, body: { chargeIds: [DUES], quoteTotalCents: 40300 } });
+    // Pressed again after a refusal: the same intent, brought up to date, not a second one.
+    await w.findAll("[data-testid='pay-bill']")[1]!.trigger("click");
+    await settle();
+    await cardProps.deferredIntent();
+    expect(calls.at(-1)).toMatchObject({ url: `/api/pay/${TOKEN}/intent`, body: { paymentIntentId: "pi_1" } });
   });
 
   it("sends a typed receipt address with the intent, and stops a bad one", async () => {
@@ -229,7 +239,7 @@ describe("the bill", () => {
     await w.get("[data-testid='pay-receipt-email']").setValue("Me@Example.com");
     await settle();
     calls.length = 0;
-    await cardProps.beforeConfirm();
+    await cardProps.deferredIntent();
     expect(calls.at(-1)!.body.receiptEmail).toBe("me@example.com");
   });
 

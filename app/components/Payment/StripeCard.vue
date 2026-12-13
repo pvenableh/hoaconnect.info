@@ -149,6 +149,14 @@ const props = defineProps({
     type: Function as PropType<() => Promise<void>>,
     default: undefined,
   },
+  // With no `clientSecret`: Stripe's fields are drawn for `amount` and
+  // `paymentType` alone (a deferred intent), and this makes the intent when
+  // Pay is pressed, answering its client secret. The pay link uses it, so
+  // opening the page makes no payment (spec-pay-link §4).
+  deferredIntent: {
+    type: Function as PropType<() => Promise<string>>,
+    default: undefined,
+  },
 });
 
 const emit = defineEmits<{
@@ -222,8 +230,10 @@ const handleError = (message: string, err: any = null) => {
   emit("error", err || new Error(message));
 };
 
-const setupStripeElement = async (clientSecret: string) => {
-  if (!clientSecret) {
+const deferred = (): boolean => !props.clientSecret && !!props.deferredIntent;
+
+const setupStripeElement = async (clientSecret: string | null) => {
+  if (!clientSecret && !deferred()) {
     throw new Error("Missing client secret for Stripe Elements");
   }
 
@@ -233,17 +243,20 @@ const setupStripeElement = async (clientSecret: string) => {
 
   try {
     const options = {
-      clientSecret,
+      ...(clientSecret
+        ? { clientSecret }
+        : { mode: "payment" as const, amount: Math.max(1, Math.round(Number(props.amount) || 0)), currency: "usd", paymentMethodTypes: [props.paymentType] }),
       appearance: stripeAppearance(),
       ...(props.email ? { fields: { billingDetails: { email: props.email } } } : {}),
     };
 
     // A card is re-priced before it is confirmed (D-A), which needs the payment
     // method made first: Stripe wants that said when Elements is created.
+    // Two shapes (an intent's secret, or a deferred amount): Stripe's overloads take one at a time.
     elements = stripe.elements({
       ...options,
       ...(props.reprice && props.paymentType === "card" ? { paymentMethodCreation: "manual" as const } : {}),
-    });
+    } as any);
     // Wallets have their own buttons above the methods, and Link is not offered
     // (its "Bank $5 back" tab showed under Card). The one method the sheet
     // chose is shown open: collapsed, it cost a tap before any field (plan §9).
@@ -296,17 +309,25 @@ const handleSubmit = async () => {
     // A card is re-priced first (D-A): its funding is only known once Stripe
     // has the payment method. The total can only go down (no fee on debit); a
     // higher one is shown and not charged.
-    let paymentMethodId: string | null = null;
-    if (props.reprice && props.paymentType === "card") {
+    const isDeferred = deferred();
+    const manualCard = !!props.reprice && props.paymentType === "card";
+    if (isDeferred || manualCard) {
       const submitted = await elements.submit();
       if (submitted.error) throw submitted.error;
+    }
+    let paymentMethodId: string | null = null;
+    if (manualCard) {
       const created = await stripe.createPaymentMethod({
         elements,
         ...(props.email ? { params: { billing_details: { email: props.email } } } : {}),
       });
       if (created.error) throw created.error;
       paymentMethodId = created.paymentMethod.id;
-      const total = await props.reprice(paymentMethodId);
+    }
+    // A deferred intent is made now, once the fields are complete.
+    const clientSecret = isDeferred ? await props.deferredIntent!() : props.clientSecret;
+    if (manualCard && paymentMethodId) {
+      const total = await props.reprice!(paymentMethodId);
       if (total > Number(props.amount)) {
         throw new Error(`The amount changed to ${formatAmount(total)}. Check it and pay again.`);
       }
@@ -315,7 +336,7 @@ const handleSubmit = async () => {
     // confirmPayment redirects only when the method needs it (3DS, a bank
     // redirect); otherwise it returns and the sheet shows the result itself.
     const { error: stripeError, paymentIntent } = await stripe.confirmPayment({
-      ...(paymentMethodId ? { clientSecret: props.clientSecret } : { elements }),
+      ...(paymentMethodId ? { clientSecret } : isDeferred ? { elements, clientSecret } : { elements }),
       confirmParams: {
         return_url: defaultReturnUrl.value,
         ...(paymentMethodId
@@ -370,7 +391,7 @@ const start = async () => {
     // The sheet makes the intent (one per sheet) and hands its secret in; a
     // subscription's platform intent has no `livemode` and uses the platform key.
     const clientSecret = props.clientSecret;
-    if (!clientSecret) throw new Error("Missing client secret for Stripe Elements");
+    if (!clientSecret && !deferred()) throw new Error("Missing client secret for Stripe Elements");
     let publicKey = config.public.stripePublicKey as string | undefined;
     if (typeof props.livemode === "boolean") {
       testMode.value = !props.livemode;
@@ -393,6 +414,14 @@ const start = async () => {
   }
 };
 onMounted(start);
+
+// A deferred intent's fields follow the amount the page shows.
+watch(
+  () => Number(props.amount),
+  (amount) => {
+    if (deferred() && elements && amount > 0) elements.update({ amount: Math.round(amount) } as any);
+  },
+);
 
 // "Use this next time" changed on the same intent: Stripe's fields read it again
 // (the bank mandate words), keeping what was typed.

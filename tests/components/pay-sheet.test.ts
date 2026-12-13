@@ -50,12 +50,15 @@ const handleNextAction = vi.fn(async () => ({ paymentIntent: { status: "succeede
 const confirmPayment = vi.fn();
 const elementsMade: any[] = [];
 const elementsUpdate = vi.fn();
+const elementsSubmit = vi.fn(async () => ({}));
+const createPaymentMethod = vi.fn(async () => ({ paymentMethod: { id: "pm_new" } }));
 const elementCreate = vi.fn(() => ({ on: (e: string, cb: () => void) => e === "ready" && cb(), mount: () => {}, destroy: () => {} }));
 vi.mock("@stripe/stripe-js", () => ({
   loadStripe: async () => ({
     handleNextAction,
     confirmPayment,
-    elements: (o: any) => (elementsMade.push(o), { create: elementCreate, update: elementsUpdate, getElement: () => null }),
+    createPaymentMethod,
+    elements: (o: any) => (elementsMade.push(o), { create: elementCreate, update: elementsUpdate, submit: elementsSubmit, getElement: () => null }),
   }),
 }));
 const quoteCharges = (): QuoteCharge[] =>
@@ -381,6 +384,56 @@ describe("the Stripe Element follows the theme (§3.7), with no Link", () => {
     document.documentElement.classList.remove("dark");
     await settle();
     expect(elementsUpdate.mock.calls.at(-1)![0].appearance.theme).toBe("stripe");
+    w.unmount();
+  });
+});
+
+describe("a deferred intent (the pay link: no payment until Pay)", () => {
+  const mountDeferred = async (props: Record<string, unknown>) => {
+    vi.stubGlobal("useRuntimeConfig", () => ({ public: { stripePublicKey: "pk_test_x", stripePublicKeyTest: "pk_test_x" } }));
+    const { default: StripeCard } = await import("../../app/components/Payment/StripeCard.vue");
+    const w = mount(StripeCard, {
+      attachTo: document.body,
+      props: { email: "", clientSecret: null, livemode: false, stripeAccount: "acct_1", externalSubmit: true, inPlace: true, ...props },
+      global: { components: { PaymentTestFills: pass(), AppButton: pass("button") }, stubs: { Icon: pass("i") } },
+    });
+    await settle();
+    return w;
+  };
+
+  it("draws the bank's fields for the amount alone, follows the amount, and makes the intent after the fields are complete", async () => {
+    const order: string[] = [];
+    elementsSubmit.mockImplementation(async () => (order.push("submit"), {}));
+    const deferredIntent = vi.fn(async () => (order.push("intent"), "s_new"));
+    confirmPayment.mockImplementation(async () => (order.push("confirm"), { paymentIntent: { id: "pi_new", status: "processing" } }));
+    const w = await mountDeferred({ paymentType: "us_bank_account", amount: 10300, deferredIntent });
+    expect(elementsMade.at(-1)).toMatchObject({ mode: "payment", amount: 10300, currency: "usd", paymentMethodTypes: ["us_bank_account"] });
+    expect(elementsMade.at(-1).clientSecret).toBeUndefined();
+    expect(deferredIntent).not.toHaveBeenCalled();
+    await w.setProps({ amount: 20300 });
+    expect(elementsUpdate).toHaveBeenCalledWith({ amount: 20300 });
+    await w.find("form#payment-form").trigger("submit");
+    await settle();
+    expect(order).toEqual(["submit", "intent", "confirm"]);
+    expect(confirmPayment.mock.calls.at(-1)![0]).toMatchObject({ clientSecret: "s_new", redirect: "if_required" });
+    expect(confirmPayment.mock.calls.at(-1)![0].elements).toBeTruthy();
+    expect(w.emitted("success")![0]).toEqual(["pi_new", "processing"]);
+    w.unmount();
+  });
+
+  it("a card: made, then the intent, then re-priced by its funding, then confirmed with it", async () => {
+    const order: string[] = [];
+    const deferredIntent = vi.fn(async () => (order.push("intent"), "s_card"));
+    const reprice = vi.fn(async () => (order.push("reprice"), 10000));
+    createPaymentMethod.mockImplementation(async () => (order.push("method"), { paymentMethod: { id: "pm_new" } }));
+    confirmPayment.mockImplementation(async () => (order.push("confirm"), { paymentIntent: { id: "pi_c", status: "succeeded" } }));
+    const w = await mountDeferred({ paymentType: "card", amount: 10000, deferredIntent, reprice });
+    expect(elementsMade.at(-1)).toMatchObject({ mode: "payment", paymentMethodTypes: ["card"], paymentMethodCreation: "manual" });
+    await w.find("form#payment-form").trigger("submit");
+    await settle();
+    expect(order).toEqual(["method", "intent", "reprice", "confirm"]);
+    expect(reprice).toHaveBeenCalledWith("pm_new");
+    expect(confirmPayment.mock.calls.at(-1)![0]).toMatchObject({ clientSecret: "s_card", confirmParams: { payment_method: "pm_new" } });
     w.unmount();
   });
 });

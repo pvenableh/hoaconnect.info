@@ -39,7 +39,7 @@ export function livePayLinksSpec(orgId: string, memberIds: string[], now: Date) 
         { expires_at: { _gt: new Date(now.getTime() + REUSE_MIN_LEFT_MS).toISOString() } },
       ],
     },
-    fields: ["id", "member", "expires_at", "date_created"],
+    fields: ["id", "member", "expires_at", "date_created", "sent_count"],
     sort: ["-expires_at"],
     limit: -1,
   };
@@ -69,6 +69,8 @@ export interface PlannedPayLinks {
   links: Map<string, IssuedPayLink | null>;
   /** The `pay_links` rows to create, in one write. */
   rows: Array<Record<string, unknown>>;
+  /** Reused links sent again: their new `sent_count` (§2.7, +1 per send), in one batched update. */
+  bumps: Array<{ id: string; sent_count: number }>;
 }
 
 /**
@@ -80,14 +82,14 @@ export function planPayLinks(input: {
   memberIds: string[];
   eligible: ReadonlySet<string>;
   /** The rows of `livePayLinksSpec`, newest expiry first. */
-  live: ReadonlyArray<{ id: unknown; member: unknown; expires_at: string }>;
+  live: ReadonlyArray<{ id: unknown; member: unknown; expires_at: string; sent_count?: unknown }>;
   key: Buffer;
   origin: string;
   source: PayLinkSource;
   now: Date;
 }): PlannedPayLinks {
   const { orgId, key, origin, source, now } = input;
-  const newest = new Map<string, { id: unknown; expires_at: string }>();
+  const newest = new Map<string, { id: unknown; expires_at: string; sent_count?: unknown }>();
   for (const l of input.live) {
     const m = memberOf(l.member);
     if (!newest.has(m)) newest.set(m, l);
@@ -105,6 +107,7 @@ export function planPayLinks(input: {
   };
   const links = new Map<string, IssuedPayLink | null>();
   const rows: Array<Record<string, unknown>> = [];
+  const bumps: Array<{ id: string; sent_count: number }> = [];
   for (const memberId of new Set(input.memberIds)) {
     if (!input.eligible.has(memberId)) {
       links.set(memberId, null);
@@ -112,6 +115,8 @@ export function planPayLinks(input: {
     }
     const reuse = newest.get(memberId);
     if (reuse) {
+      // Staff copying a link is not a send.
+      if (source !== "staff") bumps.push({ id: String(reuse.id), sent_count: (Number(reuse.sent_count) || 0) + 1 });
       links.set(memberId, answer(memberId, String(reuse.id), Math.floor(new Date(reuse.expires_at).getTime() / 1000)));
       continue;
     }
@@ -128,5 +133,5 @@ export function planPayLinks(input: {
     });
     links.set(memberId, answer(memberId, linkId, exp));
   }
-  return { links, rows };
+  return { links, rows, bumps };
 }

@@ -16,6 +16,7 @@
  * Logs name the link by its row id. Never the token or the code (§1 rule 10).
  */
 import type { H3Event } from "h3";
+import * as sdk from "@directus/sdk";
 import { createItems, updateItem } from "@directus/sdk";
 import {
   isTokenError,
@@ -35,7 +36,7 @@ import { canResend, payLinkGate, type PayLinkRowFacts } from "#core/shared/billi
 import { modeOfOrg, type StripeMode } from "#core/shared/billing/stripe-mode";
 import { readBatchWithLead, schemaMissing } from "#core/server/utils/quickbooks";
 import { readPayContext, type PayContext } from "#core/server/utils/pay-quote";
-import { isCurrentLink } from "#core/shared/members/residency";
+import { linkUnits, memberUnitsSpec, unitLabel } from "#core/shared/billing/pay-link-units";
 
 // ── Keys and URLs ────────────────────────────────────────────────────────────
 
@@ -361,11 +362,6 @@ export interface LinkContext {
   fundNames: Map<string, string>;
 }
 
-const unitLabel = (n: unknown): string => {
-  const s = String(n ?? "").trim();
-  return !s ? "Unit" : /^unit\b/i.test(s) ? s : `Unit ${s}`;
-};
-
 /**
  * The quote's one batch for the row's household, with its units and the
  * fund names riding in it (D-107). Then QuickBooks (inside the batch, 409),
@@ -379,12 +375,7 @@ export async function readLinkContext(link: OpenPayLink, opts: { now?: Date } = 
   try {
     ctx = await readPayContext(orgId, memberId, {
       extra: {
-        memberUnits: {
-          collection: "hoa_member_units",
-          filter: { member_id: { id: { _eq: memberId } } },
-          fields: ["unit_id.id", "unit_id.unit_number", "is_primary_unit", "end_date", "status"],
-          limit: 100,
-        },
+        memberUnits: memberUnitsSpec(memberId),
         fundNames: {
           collection: "finance_funds",
           filter: { organization: { _eq: orgId } },
@@ -404,12 +395,7 @@ export async function readLinkContext(link: OpenPayLink, opts: { now?: Date } = 
   const now = opts.now ?? new Date();
   const links = ((ctx.extra?.memberUnits ?? []) as any[]).filter((l) => l.unit_id && l.status !== "archived");
   const unitLabels = new Map<string, string>(links.map((l) => [String(idOf(l.unit_id)), unitLabel(l.unit_id?.unit_number)]));
-  const current = links.filter((l) => isCurrentLink(l, now));
-  const home = current.find((l) => l.is_primary_unit) ?? (current.length === 1 ? current[0] : undefined);
-  const units = current
-    .map((l) => ({ id: String(idOf(l.unit_id)), label: unitLabel(l.unit_id?.unit_number), home: l === home }))
-    .filter((u, i, all) => all.findIndex((x) => x.id === u.id) === i)
-    .sort((a, b) => Number(b.home) - Number(a.home) || a.label.localeCompare(b.label, "en-US", { numeric: true }));
+  const units = linkUnits(links, now);
   const fundNames = new Map<string, string>(((ctx.extra?.fundNames ?? []) as any[]).map((f) => [String(f.id), String(f.name ?? "")]));
   return { ctx, units, unitLabels, fundNames };
 }
@@ -470,8 +456,14 @@ export async function issuePayLinks(orgId: string, memberIds: string[], source: 
   if (!orgSendsPayLinks((read.org ?? [])[0], lead)) return none;
 
   const eligible = new Set(((read.members ?? []) as any[]).filter((m) => m.status == null || m.status === "active").map((m) => String(m.id)));
-  const { links, rows } = planPayLinks({ orgId, memberIds: ids, eligible, live: (read.links ?? []) as any[], key: keys[0]!, origin: appOrigin(), source, now });
+  const { links, rows, bumps } = planPayLinks({ orgId, memberIds: ids, eligible, live: (read.links ?? []) as any[], key: keys[0]!, origin: appOrigin(), source, now });
   if (rows.length) await getTypedDirectus().request(createItems("pay_links" as never, rows as never));
+  // A counter: a failed bump must not stop the send.
+  if (bumps.length) {
+    await getTypedDirectus()
+      .request((sdk as any).updateItemsBatch("pay_links", bumps))
+      .catch((e: any) => console.warn("[pay-link] sent_count not counted", { orgId, message: e?.message ?? String(e) }));
+  }
   return links;
 }
 

@@ -22,8 +22,9 @@
  *
  * An owner's statement of their own account for a period ending today or later
  * also carries `balance`, the three balance lines (spec-payments-owner §5A.4).
- * A household's statement (the owner's own, or one staff read) carries
- * `payLink` while it owes anything today (spec-pay-link §8.2).
+ * A household's statement (the owner's own, or one staff who may record
+ * payments read: Copy Pay Link's access) carries `payLink` while it owes
+ * anything today (spec-pay-link §8.2). Staff who only read get no link.
  */
 import { waiversOf } from "#core/shared/money/my-account";
 import { buildStatement, type AllocRow, type StatementCharge, type StatementFee } from "#core/shared/receivables/statement";
@@ -112,7 +113,7 @@ export default defineEventHandler(async (event) => {
       : {}),
   }, orgId, ["cdc_since", "status"]);
   const read = batch.read as Record<string, any[]>;
-  const { ownMemberId } = await receivablesViewer(event, orgId, read, { owner: true });
+  const { access, ownMemberId } = await receivablesViewer(event, orgId, read, { owner: true });
 
   if (ownMemberId && memberParam && memberParam !== ownMemberId) {
     throw createError({ statusCode: 403, message: "You can only download your own statement." });
@@ -199,7 +200,8 @@ export default defineEventHandler(async (event) => {
   const period = fromStart(from, to, ((read as any).paymentsMode ?? [])[0]?.books_start_date, today);
   const statement = buildStatement({ charges, allocations, fees, waivers, from: period.from, to: period.to, operatingFundId: funds.operatingId });
   // None for a unit's statement: it may hold more than one household.
-  const payLink = owing && !batch.lead ? await statementPayLink(orgId, subjectOut.id, owing.leftCents) : null;
+  const mayLink = !!ownMemberId || access.canRecord;
+  const payLink = owing && !batch.lead && mayLink ? await statementPayLink(orgId, subjectOut.id, owing.leftCents) : null;
   return {
     subject: subjectOut,
     from: period.from,

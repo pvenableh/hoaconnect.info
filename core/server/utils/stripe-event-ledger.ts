@@ -9,7 +9,7 @@
  * `{ ledger: false }` with one warning per process and the webhook runs as it
  * did before the ledger.
  */
-import { createItem, deleteItems, readItems, updateItem } from "@directus/sdk";
+import { createItem, deleteItem, deleteItems, readItems, updateItem } from "@directus/sdk";
 import { isRecordNotUnique } from "#core/shared/funds/dedupe";
 import { claimDecision, ledgerReason, objectIdOf, pruneBefore, type LedgerStatus } from "#core/shared/billing/webhook-guards";
 import { schemaMissing } from "#core/server/utils/quickbooks";
@@ -49,23 +49,24 @@ function missing(e: unknown): { ledger: false } {
  * Claim an event (§7.1 step 3). A new id is created `processing`. A known id
  * that finished is a `duplicate`; one held under five minutes is `in_flight`;
  * a stale or failed claim is taken over (`attempts + 1`) and answered
- * `claimed`.
+ * `claimed`. The takeover deletes the old row and creates a new one, so the
+ * unique `stripe_event_id` lets only one of two simultaneous retries win; the
+ * other answers `in_flight`.
  */
 export async function claimEvent(directus: DirectusLike, ev: LedgerEvent, now: Date = new Date()): Promise<Claim> {
   const at = now.toISOString();
+  const fresh = (attempts: number) => ({
+    stripe_event_id: ev.id,
+    type: String(ev.type ?? "").slice(0, 100),
+    account: ev.account ?? null,
+    livemode: ev.livemode === true,
+    object_id: objectIdOf(ev.data?.object),
+    status: "processing" as const,
+    attempts,
+    received_at: at,
+  });
   try {
-    const row = await directus.request(
-      createItem(C, {
-        stripe_event_id: ev.id,
-        type: String(ev.type ?? "").slice(0, 100),
-        account: ev.account ?? null,
-        livemode: ev.livemode === true,
-        object_id: objectIdOf(ev.data?.object),
-        status: "processing",
-        attempts: 1,
-        received_at: at,
-      }),
-    );
+    const row = await directus.request(createItem(C, fresh(1)));
     return { ledger: true, id: String(row?.id ?? ""), outcome: "claimed" };
   } catch (e) {
     if (schemaMissing(e)) return missing(e);
@@ -92,16 +93,45 @@ export async function claimEvent(directus: DirectusLike, ev: LedgerEvent, now: D
   const decision = claimDecision(existing, now);
   if (decision === "duplicate") return { ledger: true, id: existing.id, outcome: "duplicate" };
   if (decision === "in_flight") return { ledger: true, id: existing.id, outcome: "in_flight" };
+  const attempts = Number(existing.attempts ?? 1) + 1;
+
+  // Take over: delete this row by its id, then create. A racer that read the
+  // same row finds it gone, and its create meets the unique event id.
+  let deleted = true;
+  try {
+    await directus.request(deleteItem(C, existing.id));
+  } catch {
+    deleted = !(await rowStillThere(directus, existing.id));
+  }
+  if (deleted) {
+    try {
+      const row = await directus.request(createItem(C, fresh(attempts)));
+      return { ledger: true, id: String(row?.id ?? ""), outcome: "claimed" };
+    } catch (e) {
+      if (isRecordNotUnique(e)) return { ledger: true, id: "", outcome: "in_flight" };
+      throw e;
+    }
+  }
+  // The row can't be deleted (permissions): take it over in place, as before.
   await directus.request(
     updateItem(C, existing.id, {
       status: "processing",
-      attempts: Number(existing.attempts ?? 1) + 1,
+      attempts,
       received_at: at,
       reason: null,
       finished_at: null,
     }),
   );
   return { ledger: true, id: existing.id, outcome: "claimed" };
+}
+
+async function rowStillThere(directus: DirectusLike, id: string): Promise<boolean> {
+  try {
+    const rows = (await directus.request(readItems(C, { filter: { id: { _eq: id } }, fields: ["id"], limit: 1 }))) as any[];
+    return !!rows?.length;
+  } catch {
+    return true;
+  }
 }
 
 /**

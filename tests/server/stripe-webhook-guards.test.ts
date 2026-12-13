@@ -333,6 +333,27 @@ describe("claims", () => {
     expect(eventRow("evt_3QfixturePI")).toMatchObject({ status: "done", attempts: 3, reason: null });
   });
 
+  it("two retries of a failed claim at the same moment: one takes it over, the other is in flight", async () => {
+    seedClaim("failed", 1000, 2);
+    const results = await Promise.allSettled([send(eventOf("payment_intent.succeeded.json")), send(eventOf("payment_intent.succeeded.json"))]);
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    expect(results.find((r) => r.status === "rejected")).toMatchObject({ reason: { statusCode: 409 } });
+    expect(txns()).toHaveLength(1);
+    expect(db.all("stripe_webhook_events")).toEqual([expect.objectContaining({ stripe_event_id: "evt_3QfixturePI", status: "done", attempts: 3 })]);
+  });
+
+  it("a row that can't be deleted is taken over in place", async () => {
+    seedClaim("failed", 1000, 2);
+    const real = db.request.bind(db);
+    db.request = async (op: any) => {
+      if (op.op === "deleteItem" && op.collection === "stripe_webhook_events") throw Object.assign(new Error("forbidden"), { response: { status: 403 } });
+      return real(op);
+    };
+    expect(await send(eventOf("payment_intent.succeeded.json"))).toEqual({ received: true });
+    expect(txns()).toHaveLength(1);
+    expect(eventRow("evt_3QfixturePI")).toMatchObject({ status: "done", attempts: 3 });
+  });
+
   it("a handler that throws leaves the row failed; Stripe's retry books once", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     const real = db.request.bind(db);

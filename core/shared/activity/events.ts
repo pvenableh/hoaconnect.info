@@ -51,9 +51,18 @@ function str(value: unknown, max: number): string | null {
   return trimmed.slice(0, max);
 }
 
+/**
+ * A pay link's public pages (`/pay/<token>`, `/p/<code>`): the path is the
+ * credential (spec-pay-link §1 rule 10), and the page is no community's
+ * activity. A page view there is dropped; any other event loses the path.
+ */
+export const isPayLinkPath = (path: unknown): boolean => typeof path === "string" && /^\s*\/(pay|p)(\/|$|\?|#)/.test(path);
+
 /** Validate + normalize one raw event, or null if the type isn't recognized. */
 export function normalizeActivityEvent(raw: RawActivityEvent): NormalizedActivityEvent | null {
   if (!raw || typeof raw.type !== "string" || !EVENT_SET.has(raw.type)) return null;
+  const payLink = isPayLinkPath(raw.path);
+  if (payLink && raw.type === "page_view") return null;
 
   let metadata: Record<string, unknown> | null = null;
   if (raw.metadata && typeof raw.metadata === "object" && !Array.isArray(raw.metadata)) {
@@ -62,7 +71,7 @@ export function normalizeActivityEvent(raw: RawActivityEvent): NormalizedActivit
 
   return {
     event_type: raw.type as ActivityEventType,
-    path: str(raw.path, 1024),
+    path: payLink ? null : str(raw.path, 1024),
     target_collection: str(raw.targetCollection, 128),
     target_id: str(raw.targetId, 255),
     label: str(raw.label, 512),
