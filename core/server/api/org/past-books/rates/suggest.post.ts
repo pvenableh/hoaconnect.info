@@ -4,7 +4,7 @@
  * homes paid $400.00 a month from January 2026". Writes nothing; a person
  * saves one as a rate taken from payments.
  *
- * Who: admins and the Treasurer; then payments or funds.
+ * Who: admins, the Treasurer and the Secretary; then payments or funds.
  */
 import { bankOrgId } from "#core/server/utils/bank";
 import { suggestPastRates } from "#core/server/utils/past-rate-routes";

@@ -9,7 +9,7 @@
  * never shows a balance, a trend or a holding. `fund` is one of the
  * community's funds, or none (Operating).
  *
- * Who: admins and the Treasurer (`money:bill`), then payments or funds, then
+ * Who: admins, the Treasurer and the Secretary (`records:keep`), then payments or funds, then
  * the QuickBooks lock; the demo community is read only.
  */
 import { randomUUID } from "node:crypto";

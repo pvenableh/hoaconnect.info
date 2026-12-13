@@ -4,7 +4,7 @@
  * §13), with the homes and funds the sheet picks from.
  *
  * Who: admins, `money:read`, the bookkeeper; then payments or funds. `canEdit`
- * says whether the caller may change them (admins and the Treasurer).
+ * says whether the caller may change them (admins, the Treasurer and the Secretary).
  */
 import { bankOrgId } from "#core/server/utils/bank";
 import { readPastRates } from "#core/server/utils/past-rate-routes";

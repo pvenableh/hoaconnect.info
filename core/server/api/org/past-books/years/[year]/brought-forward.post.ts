@@ -9,7 +9,7 @@
  * forward and its owner is told. `unitIds` picks homes; none: every home
  * proposed. The year summary PDF is the document unless one is named.
  *
- * Who: admins and the Treasurer; payments or funds; not while QuickBooks
+ * Who: admins, the Treasurer and the Secretary; payments or funds; not while QuickBooks
  * leads; not the demo; the books open; the year before the start only.
  */
 import { z } from "zod";

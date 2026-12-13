@@ -1,7 +1,8 @@
 /**
  * POST /api/hoa/member-units/start — Owned Since (package PB.9b):
  * `{ orgId, assignmentId, startDate }`. The day an owner took over a home,
- * set on their owner link from the unit record. Admins and the Treasurer.
+ * set on their owner link from the unit record. Admins, the Treasurer and the
+ * Secretary (records:keep, PB.9c).
  * A day in the future, or after the ownership ended, is refused. It decides
  * what the owner sees of past years and which periods bill them; nothing
  * already billed changes. A Community Ledger line names who set it.
@@ -10,7 +11,7 @@ import { readItems } from "@directus/sdk";
 import { z } from "zod";
 import { isOwnerLink, refOf } from "#core/shared/money/unit-money";
 import { unitWords } from "#core/server/utils/my-account";
-import { requireMoneyBill } from "#core/server/utils/money-access";
+import { requireRecordsKeep } from "#core/server/utils/money-access";
 import { orgToday, ownedSinceRefusal, writeOwnedSince } from "#core/server/utils/owned-since";
 
 const body = z
@@ -28,7 +29,7 @@ export default defineEventHandler(async (event) => {
   const parsed = body.safeParse(await readBody(event).catch(() => null));
   if (!parsed.success) throw createError({ statusCode: 400, message: parsed.error.issues[0]?.message ?? "Check the form." });
   const { orgId, assignmentId, startDate } = parsed.data;
-  const { userId } = await requireMoneyBill(event, orgId);
+  const { userId } = await requireRecordsKeep(event, orgId);
 
   const directus = getTypedDirectus();
   const [link] = ((await directus.request(

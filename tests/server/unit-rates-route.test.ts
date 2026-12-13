@@ -74,6 +74,15 @@ describe("PATCH /api/org/money/unit-rates", () => {
     expect(writes()).toHaveLength(0);
   });
 
+  it("refuses the Secretary and a director: rates are billing", async () => {
+    for (const office of ["secretary", "director"]) {
+      state.db.hoa_board_members![0]!.title = office;
+      state.who = { ...PERSONAS.board, office };
+      await expect(save([{ unitId: U.a, dues_rate: 1 }]), office).rejects.toMatchObject({ statusCode: 403 });
+    }
+    expect(writes()).toHaveLength(0);
+  });
+
   it("refuses while QuickBooks leads", async () => {
     state.db.quickbooks_links!.push({ id: "q", organization: ORG, mode: "quickbooks_leads", status: "connected" });
     await expect(save([{ unitId: U.a, dues_rate: 1 }])).rejects.toMatchObject({ statusCode: 409 });

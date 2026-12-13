@@ -6,7 +6,7 @@
  *                                                     home's owed total for a month (§6.1, §7.3, §7.4)
  *
  * Money in dollars; null clears. A body may carry both.
- * Who: admins and the Treasurer; then payments or funds; not a closed year.
+ * Who: admins, the Treasurer and the Secretary; then payments or funds; not a closed year.
  */
 import { bankOrgId } from "#core/server/utils/bank";
 import { refusePast } from "#core/server/utils/past-books";

@@ -41,6 +41,7 @@ export type Capability =
   | "money:read"
   | "money:enter"
   | "money:bill"
+  | "records:keep"
   | "responsibilities:read"
   | "directory:read"
   | "documents:read"
@@ -143,6 +144,12 @@ export const CAPABILITY_MATRIX: Record<Capability, Actor[]> = {
   // dues schedules, unit rates, bulk charges. An admin and the Treasurer.
   // Every such write is a route; no Directus permission carries it.
   "money:bill": ["board_treasurer"],
+
+  // Keeping the community's records (package PB.9c, decided 2026-12-13): the
+  // past-books worksheet (upload, asks to the board, close, share) and owners'
+  // start dates. An admin, the Treasurer and the Secretary. Billing stays
+  // `money:bill`; who approves an ask is still the approval rule's.
+  "records:keep": ["board_treasurer", "board_secretary"],
 
   // The responsibilities register (plan §3.4): every board seat reads all of it,
   // history included. Editing comes from admin or the manager grant

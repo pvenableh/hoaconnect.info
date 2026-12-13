@@ -10,7 +10,8 @@
  *   closeYear / reopenYear
  *
  * Asks are from the fiscal year the start follows only (its figures are the
- * books' first day), by admins and the Treasurer, once the books are open.
+ * books' first day), by admins, the Treasurer and the Secretary, once the books
+ * are open.
  */
 import type { H3Event } from "h3";
 import * as sdk from "@directus/sdk";

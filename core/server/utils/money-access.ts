@@ -123,6 +123,28 @@ export async function requireMoneyBill(event: H3Event, orgId: string): Promise<{
   return { userId, isAdmin: !!admin.isAdmin };
 }
 
+/** records:keep (or money:bill): may this caller's seats keep the community's records? */
+export const keepsRecords = (caps: readonly string[]): boolean => caps.includes("money:bill") || caps.includes("records:keep");
+
+const KEEP_ONLY = "Only an admin, the Treasurer or the Secretary can do this.";
+
+/** An admin, the Treasurer or the Secretary, from rows already read (PB.9c). */
+export async function requireRecordsKeepFrom(event: H3Event, members: readonly any[], seats: readonly Seat[]): Promise<{ userId: string; isAdmin: boolean }> {
+  const hats = await orgHatsFrom(event, members, seats);
+  if (!hats.isAdmin && !keepsRecords(capabilitiesFor(hats.offices))) throw createError({ statusCode: 403, message: KEEP_ONLY });
+  return { userId: hats.userId, isAdmin: hats.isAdmin };
+}
+
+/** requireRecordsKeepFrom for a route with no batch of its own. */
+export async function requireRecordsKeep(event: H3Event, orgId: string): Promise<{ userId: string; isAdmin: boolean }> {
+  const session = await requireUserSession(event);
+  const userId = String((session.user as { id?: unknown } | undefined)?.id ?? "");
+  if (!orgId) throw createError({ statusCode: 400, message: "orgId is required" });
+  const [admin, seat] = await Promise.all([checkAdminAccess(event, orgId), getBoardSeatActor(event, orgId)]);
+  if (!admin.isAdmin && !(seat && keepsRecords(capabilitiesFor([seat])))) throw createError({ statusCode: 403, message: KEEP_ONLY });
+  return { userId, isAdmin: !!admin.isAdmin };
+}
+
 /** moneyAccessFrom, 403 unless the caller may read the books. 401 without a session. */
 export async function requireMoneyReadFrom(event: H3Event, members: readonly any[], seats: readonly Seat[]): Promise<MoneyAccess> {
   const access = await moneyAccessFrom(event, members, seats);

@@ -128,8 +128,8 @@ const startEnd = (o: OccupantRecord) => {
   endOpen.value = true;
 };
 
-// ── Owned Since (admins and the Treasurer) ────────────────────────────────────
-const canSetStart = computed(() => canManage.value || can("money:bill"));
+// ── Owned Since (admins, the Treasurer and the Secretary) ──────────────────────────────────
+const canSetStart = computed(() => canManage.value || can("money:bill") || can("records:keep"));
 const sinceOwner = ref<{ assignmentId: string; name: string; startDate: string | null; endDate: string | null } | null>(null);
 const sinceOpen = ref(false);
 const startSince = (o: OccupantRecord) => {

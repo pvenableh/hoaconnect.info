@@ -4,7 +4,7 @@
  * §2.7: "the Treasurer can open any home's page exactly as its owner will see
  * it"), shared or not. Cut at the dates of the home's owner today.
  *
- * Who: admins and the Treasurer; then payments or funds.
+ * Who: admins, the Treasurer and the Secretary; then payments or funds.
  */
 import { bankOrgId } from "#core/server/utils/bank";
 import { reportYear } from "#core/server/utils/past-report";

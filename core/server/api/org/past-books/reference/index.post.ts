@@ -9,7 +9,7 @@
  * it touches from bank statements or typed monthly totals. It feeds Earlier
  * history only: no fund figure, adjustment or brought-forward proposal.
  *
- * Who: admins and the Treasurer; payments or funds; not while QuickBooks
+ * Who: admins, the Treasurer and the Secretary; payments or funds; not while QuickBooks
  * leads; not the demo.
  */
 import { z } from "zod";

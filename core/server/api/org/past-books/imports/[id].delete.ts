@@ -9,7 +9,7 @@
  * and its Financial reports entry, if any, is withdrawn. An import already
  * removed answers `already: true` and writes nothing.
  *
- * Who: admins and the Treasurer (`money:bill`), then payments or funds, then
+ * Who: admins, the Treasurer and the Secretary (`records:keep`), then payments or funds, then
  * the QuickBooks lock; the demo community is read only.
  */
 import { deleteItems, updateItem } from "@directus/sdk";

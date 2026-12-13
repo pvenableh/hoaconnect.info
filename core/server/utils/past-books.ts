@@ -51,7 +51,7 @@ export interface PastBooksViewer {
 
 const NEED_TEXT: Record<keyof PastBooksAccess, string> = {
   canRead: "the board, admins and the bookkeeper",
-  canUpload: "admins and the Treasurer",
+  canUpload: "admins, the Treasurer and the Secretary",
   canLabel: "the board, admins and the bookkeeper",
   canReopen: "admins",
 };

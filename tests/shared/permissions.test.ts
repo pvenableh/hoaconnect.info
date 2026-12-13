@@ -7,6 +7,7 @@ import {
   hasCapability,
   capabilitiesFor,
 } from "#core/shared/permissions";
+import { pastBooksAccess } from "#core/shared/bank/past-access";
 
 describe("boardTitleToActor", () => {
   it("maps each board office title to its actor", () => {
@@ -96,6 +97,29 @@ describe("capabilitiesFor", () => {
     expect(caps).toContain("documents:read");
     expect(caps).not.toContain("money:read");
     expect(caps).not.toContain("milestone:approve");
+  });
+});
+
+describe("records:keep (PB.9c): the Secretary keeps records, the Treasurer bills", () => {
+  it("is the Treasurer's and the Secretary's, and an admin's", () => {
+    for (const who of ["admin", "board_treasurer", "board_secretary"] as Actor[]) {
+      expect(hasCapability([who], "records:keep"), who).toBe(true);
+    }
+    for (const who of ["board_president", "board_vp", "board_member", "property_manager", "team_lead", "member"] as Actor[]) {
+      expect(hasCapability([who], "records:keep"), who).toBe(false);
+    }
+  });
+
+  it("does not give the Secretary billing", () => {
+    expect(CAPABILITY_MATRIX["money:bill"]).toEqual(["board_treasurer"]);
+    expect(hasCapability(["board_secretary"], "money:bill")).toBe(false);
+  });
+
+  it("opens Past Years' upload to the Secretary, never a director", () => {
+    const access = (actor: Actor) => pastBooksAccess({ isAdmin: false, caps: capabilitiesFor([actor]), bookkeeper: false });
+    expect(access("board_secretary")).toMatchObject({ canUpload: true, canReopen: false });
+    expect(access("board_member").canUpload).toBe(false);
+    expect(access("board_president").canUpload).toBe(false);
   });
 });
 

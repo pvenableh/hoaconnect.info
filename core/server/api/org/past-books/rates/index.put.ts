@@ -5,7 +5,7 @@
  * (422, named by `index`) writes nothing. A change reaching a closed year is
  * 409 `year_closed`. Answers the sheet as GET does.
  *
- * Who: admins and the Treasurer; then payments or funds, the QuickBooks lock,
+ * Who: admins, the Treasurer and the Secretary; then payments or funds, the QuickBooks lock,
  * the demo's read only.
  */
 import { bankOrgId } from "#core/server/utils/bank";
