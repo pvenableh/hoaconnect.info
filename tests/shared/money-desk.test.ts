@@ -94,4 +94,9 @@ describe("lastReminderOf", () => {
     expect(lastReminderOf({ reminders: { due: "2026-12-01", manual: { at: "2026-12-09T15:00:00Z", by: "u" } } })).toEqual({ at: "2026-12-09T15:00:00Z", how: "manual" });
     expect(lastReminderOf({})).toBeNull();
   });
+
+  it("passes over the stages the worker marked skipped (4.6)", () => {
+    expect(lastReminderOf({ reminders: { before_due: "skipped", due: "2026-12-12T13:00:00Z" } })).toEqual({ at: "2026-12-12T13:00:00Z", how: "auto" });
+    expect(lastReminderOf({ reminders: { before_due: "skipped" } })).toBeNull();
+  });
 });

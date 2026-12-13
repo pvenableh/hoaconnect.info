@@ -47,7 +47,8 @@ export function lastReminderOf(metadata: unknown): LastReminder | null {
   for (const [key, value] of Object.entries(m as Record<string, unknown>)) {
     const manual = key === "manual";
     const at = manual && value && typeof value === "object" ? (value as { at?: unknown }).at : value;
-    if (typeof at !== "string" || !at) continue;
+    // The worker marks a stage it passed over "skipped" (billing-worker.ts): no reminder, and no date (4.6).
+    if (typeof at !== "string" || !/^\d{4}-\d{2}-\d{2}/.test(at)) continue;
     if (!best || at > best.at) best = { at, how: manual ? "manual" : "auto" };
   }
   return best;
