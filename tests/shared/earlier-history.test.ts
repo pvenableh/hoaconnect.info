@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from "vitest";
 import {
-  earlierHistory, methodWord, monthOwned, NOTHING_CARRIED, ownedOn, ownershipOf, REFERENCE_HEADING, STATEMENTS_HEADING, type EarlierHistoryInput, type HistoryLine,
+  earlierHistory, homesWithoutStart, methodWord, monthOwned, NOTHING_CARRIED, ownedOn, ownershipOf, REFERENCE_HEADING, STATEMENTS_HEADING, type EarlierHistoryInput, type HistoryLine,
 } from "#core/shared/money/earlier-history";
 
 const MONTHS = Array.from({ length: 12 }, (_, i) => `2026-${String(i + 1).padStart(2, "0")}`);
@@ -141,6 +141,21 @@ describe("the foot", () => {
   });
 });
 
+describe("one payment split into lines (PB.9)", () => {
+  it("dues and an assessment from one bank row read as one payment; two rows on one day stay two", () => {
+    const lines = [
+      pay("2026-01", "2026-01-10", { rowId: "r1", cents: 20_000, forMonths: [{ month: "2026-01", cents: 20_000 }] }),
+      pay("2026-01", "2026-01-10", { rowId: "r1", cents: 10_000, forMonths: [{ month: "2026-01", cents: 10_000 }] }),
+      pay("2026-02", "2026-02-10", { rowId: "r2", cents: 15_000, forMonths: [{ month: "2026-02", cents: 15_000 }] }),
+      pay("2026-02", "2026-02-10", { rowId: "r3", cents: 15_000, forMonths: [{ month: "2026-02", cents: 15_000 }] }),
+    ];
+    const y = earlierHistory(base({ lines }))!;
+    expect(y.months[0]!.payments).toEqual([{ date: "2026-01-10", cents: 30_000, method: "Zelle" }]);
+    expect(y.months[0]!.paidCents).toBe(30_000);
+    expect(y.months[1]!.payments).toHaveLength(2);
+  });
+});
+
 describe("the reference ledger", () => {
   it("dated rows inside the ownership, charged and paid, headed as earlier records", () => {
     const y = earlierHistory(base({
@@ -172,7 +187,20 @@ describe("whose links count", () => {
       { unitId: "u5", memberType: null, memberDefault: "tenant" },
       { unitId: "u6", memberType: "owner", archived: true },
     ]);
-    expect([...own.keys()]).toEqual(["u1", "u4"]);
-    expect(own.get("u4")).toEqual([{ start: null, end: "2026-05-31" }]);
+    expect([...own.keys()]).toEqual(["u1"]);
+  });
+
+  it("an owner link with no start date is not shown, and names its home for the share check (PB.9)", () => {
+    const links = [
+      { unitId: "u1", memberType: "owner", start: "2020-01-01", end: null },
+      { unitId: "u4", memberType: null, memberDefault: "owner", start: null, end: "2026-05-31" },
+      { unitId: "u5", memberType: "owner", start: null, end: "2025-12-31" },
+      { unitId: "u6", memberType: "owner", start: null, end: null, archived: true },
+      { unitId: "u7", memberType: "tenant", start: null, end: null },
+      { unitId: "u8", memberType: "owner", start: null, end: null },
+    ];
+    expect([...ownershipOf(links).keys()]).toEqual(["u1"]);
+    expect(homesWithoutStart(links, "2026-01-01")).toEqual(["u4", "u8"]);
+    expect(homesWithoutStart(links, "2025-01-01")).toEqual(["u4", "u5", "u8"]);
   });
 });

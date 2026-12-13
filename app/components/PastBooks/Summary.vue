@@ -69,7 +69,7 @@ const groups = (r: ReportAnswer): Array<{ title: string; lines: ReportAnswer["in
   <div class="space-y-4">
     <p class="text-sm t-text" data-testid="summary-facts">
       Opened at <strong class="tabular-nums">{{ balance(report.openingCents) }}</strong>, took in <PastBooksAmount :figure="report.totalIn" title="Money in" @open="open" />, paid out
-      <PastBooksAmount :figure="report.totalOut" title="Money out" @open="open" />, closed at <strong class="tabular-nums" data-testid="year-closing">{{ balance(report.closingCents) }}</strong>.
+      <PastBooksAmount :figure="report.totalOut" title="Money out" unsigned @open="open" />, closed at <strong class="tabular-nums" data-testid="year-closing">{{ balance(report.closingCents) }}</strong>.
     </p>
 
     <section v-for="a in report.accounts" :key="a.accountId" class="ios-card p-4 space-y-2" data-testid="summary-account">

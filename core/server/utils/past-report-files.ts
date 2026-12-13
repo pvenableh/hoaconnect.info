@@ -15,6 +15,27 @@ const PROOF = { adds_up: "Adds up", not_proved: "Not proved", does_not_add_up: "
 /** The PDF's font has no U+2212. */
 const usd = (c: number | null): string => (c == null ? "-" : `${c < 0 ? "-" : ""}$${(Math.abs(c) / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
 
+/** Where each fund's money sits, and the owner payments not split (the Summary tab's words, §7.4). */
+export function fundNotes(r: PastReport): string[] {
+  const f = r.fundFigures;
+  const label = (id: string) => r.accounts.find((a) => a.accountId === id)?.label ?? "Another account";
+  const out: string[] = [];
+  for (const fund of f.funds) {
+    if (fund.fundId === f.operatingFundId) {
+      if (fund.heldCents != null) out.push(`${fund.name}: its accounts held ${usd(fund.heldCents)} at the year's end, other funds' money included.`);
+    } else if (!fund.elsewhereCents) {
+      out.push(`${fund.name}: its own accounts hold it.`);
+    } else if (fund.heldBy.length) {
+      const by = fund.heldBy.length === 1 ? label(fund.heldBy[0]!) : "Your Operating accounts";
+      out.push(`${by} ${fund.heldBy.length === 1 ? "holds" : "hold"} ${usd(fund.elsewhereCents)} that belongs to ${fund.name}.`);
+    } else {
+      out.push(`${fund.name}: ${usd(fund.elsewhereCents)} of it sits in another fund's account.`);
+    }
+  }
+  if (f.notSplit.rows.length) out.push(`Owner payments not split by fund: ${usd(f.notSplit.cents)}. The fund figures leave them out until they are split.`);
+  return out;
+}
+
 export function summaryDoc(r: PastReport): MoneyPdfDoc {
   const notLabelled = r.notLabelled.reduce((s, n) => s + n.cents, 0);
   const category = (title: string, list: PastReport["in"], total: number) => ({
@@ -36,6 +57,7 @@ export function summaryDoc(r: PastReport): MoneyPdfDoc {
         : `${a.label}: your opening says ${usd(c.openingSaysCents)}; the statements end at ${usd(c.statementsCents)} (${usd(c.statementsCents - c.openingSaysCents)}).`,
     );
   }
+  notes.push(...fundNotes(r));
   const compare = r.compare;
   const differing = compare?.homes.filter((h) => h.reason !== "agrees") ?? [];
   if (compare) {

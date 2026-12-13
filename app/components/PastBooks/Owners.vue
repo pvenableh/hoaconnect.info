@@ -134,12 +134,12 @@ async function removeLoad(l: OwnersAnswer["loads"][number]) {
     <template v-else>
       <section class="space-y-2">
         <p class="text-sm t-text" data-testid="share-state">
-          <template v-if="part.shared">Shared with owners<template v-if="part.sharedAt"> {{ fdate(part.sharedAt) }}</template><template v-if="part.sharedBy"> by {{ part.sharedBy }}</template>. Each owner sees their own home's months on My account.</template>
+          <template v-if="part.shared">{{ ["Shared with owners", part.sharedAt ? fdate(part.sharedAt) : null, part.sharedBy ? `by ${part.sharedBy}` : null].filter(Boolean).join(" ") }}. Each owner sees their own home's months on My account.</template>
           <template v-else-if="part.takenBackAt">Taken back from owners {{ fdate(part.takenBackAt) }}. Owners do not see it.</template>
           <template v-else>Not shared. Owners do not see it.</template>
         </p>
         <p v-if="!part.shared && part.shareProblem" class="text-sm t-text-muted">{{ part.shareProblem }}</p>
-        <p v-if="!part.shared && part.source === 'statements'" class="type-meta t-text-muted">Share before you bring balances forward: owners can check their own months first.</p>
+        <p v-if="canWrite && !part.shared && part.source === 'statements'" class="type-meta t-text-muted">Share before you bring balances forward: owners can check their own months first.</p>
         <div v-if="canWrite" class="flex gap-2">
           <AppButton v-if="!part.shared" size="sm" :disabled="busy || !!part.shareProblem" data-testid="share-year" @click="setShared(true)">Share With Owners</AppButton>
           <AppButton v-else size="sm" variant="outline" :disabled="busy" data-testid="unshare-year" @click="setShared(false)">Unshare</AppButton>

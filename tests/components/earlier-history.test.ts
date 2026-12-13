@@ -88,7 +88,7 @@ describe("the board's Owners part", () => {
     await flushPromises();
     expect(confirm).toHaveBeenCalledOnce();
     expect(sent.mock.calls.map((c) => c[0])).toContain("/api/org/past-books/years/2026/share");
-    expect(v.get('[data-testid="share-state"]').text()).toContain("Shared with owners");
+    expect(v.get('[data-testid="share-state"]').text()).toMatch(/^Shared with owners \w{3} \d+, 2027\. /);
   });
 
   it("previews a home as its owner will see it", async () => {

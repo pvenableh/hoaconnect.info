@@ -502,6 +502,7 @@ export interface IntoBooksAnswer {
 
 export const BROUGHT_FORWARD_WORDS: Readonly<Record<BroughtForwardState, string>> = {
   ask: "To bring forward",
+  waiting: "Waiting for the board",
   brought: "Brought forward",
   more_than_owed: "Brought forward more than the statements show: for a person to look at",
   overpaid: "Paid more than owed: for a person to look at",

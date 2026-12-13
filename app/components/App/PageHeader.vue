@@ -60,10 +60,11 @@ const primaryItems = computed(() =>
   props.primary ? (Array.isArray(props.primary) ? props.primary : [props.primary]) : [],
 );
 const slots = useSlots();
-const hasActions = computed(
-  () => !!(slots.actions || slots.primary || props.more?.length || primaryItems.value.length),
-);
-const hasMeta = computed(() => !!(slots.meta || props.facts?.length || props.tabs));
+// Read at render, not in a computed: `slots` is not reactive, so a computed
+// cached before a page's `<template v-if=… #actions>` turned true would hide
+// the actions for good (PB.9: Upload Statement never showed on Past Years).
+const hasActions = () => !!(slots.actions || slots.primary || props.more?.length || primaryItems.value.length);
+const hasMeta = () => !!(slots.meta || props.facts?.length || props.tabs);
 const [DefineActions, ReuseActions] = createReusableTemplate();
 const [DefineMeta, ReuseMeta] = createReusableTemplate();
 
@@ -130,10 +131,10 @@ watchEffect(() => {
   </DefineMeta>
 
   <template v-if="inOutlet">
-    <Teleport v-if="mounted && hasActions" to="#app-header-actions">
+    <Teleport v-if="mounted && hasActions()" to="#app-header-actions">
       <ReuseActions />
     </Teleport>
-    <Teleport v-if="mounted && hasMeta" to="#app-header-meta">
+    <Teleport v-if="mounted && hasMeta()" to="#app-header-meta">
       <ReuseMeta />
     </Teleport>
   </template>
@@ -154,7 +155,7 @@ watchEffect(() => {
         <ReuseMeta />
       </div>
 
-      <div v-if="hasActions" class="page-header__actions">
+      <div v-if="hasActions()" class="page-header__actions">
         <ReuseActions />
       </div>
     </div>

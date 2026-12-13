@@ -694,7 +694,7 @@ export function notSettledCsv(pack: Pick<Pack, "notSettled">): string {
   );
 }
 
-export function readMe(pack: Pack, info: { community: string; madeAt: string; madeBy: string }): string {
+export function readMe(pack: Pack, info: { community: string; madeAt: string; madeBy: string; pastFiles?: readonly string[] }): string {
   const usd = (c: number) => `$${money(c)}`;
   const gaps = pack.settlements.filter((s) => s.differenceCents !== 0);
   return [
@@ -721,6 +721,12 @@ export function readMe(pack: Pack, info: { community: string; madeAt: string; ma
     "",
     "not-settled.csv: money received by month end that had not reached the bank: on its way (a payment received this month or last, not yet in an arrived payout or a closed deposit), failed, disputed, and unidentified receipts (listed here and, once deposited, in postings too).",
     "",
+    ...(info.pastFiles?.length
+      ? [
+          `${info.pastFiles.join(", ")}: the years before the books started, from old bank statements, labelled on Past Years. Not reviewed and not in the books: one row per labelled line; a -compared file sets them beside the old treasurer's records.`,
+          "",
+        ]
+      : []),
     `Settled ${usd(pack.totals.settledCents)} in ${pack.totals.settlements} settlement${pack.totals.settlements === 1 ? "" : "s"}. Fees ${usd(pack.totals.feesCents)}. ${pack.totals.notSettledCount} not settled, ${usd(pack.totals.notSettledCents)}.`,
     "",
   ].join("\r\n");

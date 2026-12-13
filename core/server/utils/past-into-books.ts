@@ -156,7 +156,9 @@ export function intoBooksOf(r: IntoBooksRead, year: number) {
       mine: lines[0]?.requestedBy === viewer.userId,
     };
   });
-  const problems = closeProblems({ summary: report, openAdjustments: fromYear.filter((a) => a.status === "proposed").length });
+  // One ask is one approval, however many lines it holds (a brought-forward home split by fund).
+  const openAsks = new Set(fromYear.filter((a) => a.status === "proposed").map((a) => a.approvalId ?? a.id)).size;
+  const problems = closeProblems({ summary: report, openAdjustments: openAsks });
   const canAsk = viewer.access.canUpload && !ctx.org?.is_demo;
   return {
     year,

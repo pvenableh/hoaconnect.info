@@ -80,8 +80,30 @@ export async function readPastReport(
   event: H3Event,
   orgId: string,
   year: number,
-  opts: { need?: keyof PastBooksAccess; doing?: string; write?: boolean; specs?: Record<string, any> } = {},
+  opts: PastReadOpts = {},
 ): Promise<PastReportData> {
+  return pastReportOf(await readPastBase(event, orgId, opts), year);
+}
+
+/**
+ * Every worksheet year's report from the same two reads (the bookkeeper
+ * pack's `past-<year>.csv` files): the gate's batch and the rows.
+ */
+export async function readPastReports(event: H3Event, orgId: string, opts: PastReadOpts = {}): Promise<PastReportData[]> {
+  const base = await readPastBase(event, orgId, opts);
+  const years = [...new Set((base.read.years ?? []).map((y) => Number(y.year)))].sort((a, b) => a - b);
+  return years.map((y) => pastReportOf(base, y));
+}
+
+type PastReadOpts = { need?: keyof PastBooksAccess; doing?: string; write?: boolean; specs?: Record<string, any> };
+interface PastBase {
+  read: Record<string, any[]>;
+  viewer: PastBooksViewer;
+  start: string | null;
+  data: Record<string, any[]>;
+}
+
+async function readPastBase(event: H3Event, orgId: string, opts: PastReadOpts): Promise<PastBase> {
   const org = { organization: { _eq: orgId } };
   const { viewer, read } = await pastBooksGate(event, orgId, opts.need ?? "canRead", opts.doing ?? "Past Years", {
     write: opts.write ?? false,
@@ -117,7 +139,10 @@ export async function readPastReport(
       rates: { collection: "past_rates", fields: [...RATE_FIELDS], filter: org, sort: ["from_month", "id"], limit: -1 },
     }),
   )) as Record<string, any[]>;
+  return { read, viewer, start, data };
+}
 
+function pastReportOf({ read, viewer, start, data }: PastBase, year: number): PastReportData {
   const lines = new Map<string, Record<string, any>[]>();
   for (const l of data.lines ?? []) {
     const row = String(bankRefId(l.row));

@@ -17,12 +17,12 @@ import type { H3Event } from "h3";
 import * as sdk from "@directus/sdk";
 import { readFile } from "@directus/sdk";
 import { cents } from "#core/shared/money/charge-corrections";
-import { earlierHistory, ownershipOf, type EarlierNote, type EarlierYear, type HistoryLine, type Ownership } from "#core/shared/money/earlier-history";
+import { earlierHistory, homesWithoutStart, ownershipOf, type EarlierNote, type EarlierYear, type HistoryLine, type Ownership } from "#core/shared/money/earlier-history";
 import { matchReferenceHomes, parseReferenceLedger, type ReferenceRow } from "#core/shared/bank/reference-ledger";
 import { monthsOfYear } from "#core/shared/bank/past-summary";
 import { owedTable, pastRateOf } from "#core/shared/bank/past-rates";
 import { unitFactsOf } from "#core/shared/billing/dues-plan";
-import { fiscalYearOf } from "#core/shared/finance/reports";
+import { fiscalYearOf, fiscalYearRange } from "#core/shared/finance/reports";
 import { buildPastYearSharedEntry } from "#core/shared/ledger/entries";
 import { bankRefId, booksStartFrom, booksStartSpecs, guardBank } from "#core/server/utils/bank";
 import { readItemsBatch } from "#core/server/utils/directus-graphql";
@@ -71,7 +71,7 @@ function historySpecs(orgId: string, unitIds: readonly string[], years: readonly
         histRates: { collection: "past_rates", fields: [...RATE_FIELDS], filter: org, sort: ["from_month", "id"], limit: -1 },
         histLines: {
           collection: "bank_row_lines",
-          fields: ["id", "kind", "unit", "amount", "for_months", "confirmed_by", "confirmed_at", "row.date", "row.name", "row.merchant"],
+          fields: ["id", "kind", "unit", "amount", "for_months", "confirmed_by", "confirmed_at", "row.id", "row.date", "row.name", "row.merchant"],
           filter: {
             ...org,
             unit: { _in: units },
@@ -119,6 +119,7 @@ function historiesFrom(read: Record<string, any[]>, homes: readonly Home[], year
     forMonths: Array.isArray(l.for_months) ? l.for_months.map((m: any) => ({ month: String(m.month), cents: Number(m.cents ?? 0) })) : null,
     confirmed: !!bankRefId(l.confirmed_by),
     confirmedAt: l.confirmed_at ?? null,
+    rowId: bankRefId(l.row),
     rowDate: String(l.row?.date ?? "").slice(0, 10),
     rowName: l.row?.name ?? null,
     rowMerchant: l.row?.merchant ?? null,
@@ -255,22 +256,75 @@ export async function previewHistory(event: H3Event, orgId: string, year: number
   const owners = (gate.pvLinks ?? []).filter((l) => l.status !== "archived" && (l.member_type ?? l.member_id?.member_type) === "owner");
   const current = owners.filter((l) => (!l.start_date || String(l.start_date).slice(0, 10) <= today) && (!l.end_date || String(l.end_date).slice(0, 10) >= today));
   const member = current[0]?.member_id ?? null;
+  const ownerName = member ? [member.first_name, member.last_name].filter(Boolean).join(" ") || "The owner" : null;
   const ownership: Ownership[] = member
-    ? current.filter((l) => bankRefId(l.member_id) === bankRefId(member)).map((l) => ({ start: l.start_date ? String(l.start_date).slice(0, 10) : null, end: l.end_date ? String(l.end_date).slice(0, 10) : null }))
+    ? current
+        .filter((l) => bankRefId(l.member_id) === bankRefId(member) && l.start_date)
+        .map((l) => ({ start: String(l.start_date).slice(0, 10), end: l.end_date ? String(l.end_date).slice(0, 10) : null }))
     : [{ start: null, end: null }];
+  // An owner link with no start date shows its owner nothing (PB.9): so does the preview.
+  if (member && !ownership.length) {
+    return {
+      year,
+      unitId,
+      shared: isShared(y),
+      owner: null,
+      ownerWords: `${ownerName} has no start date on this home, so they see nothing until the day they took over is added.`,
+      history: null,
+    };
+  }
   const read = (await guardBank(() => readItemsBatch(historySpecs(orgId, [unitId], [y!])))) as Record<string, any[]>;
   const history = historiesFrom(read, [{ unitId, ownership }], [y!])[0] ?? null;
   return {
     year,
     unitId,
     shared: isShared(y),
-    owner: member ? [member.first_name, member.last_name].filter(Boolean).join(" ") || "The owner" : null,
+    owner: ownerName,
     ownerWords: member ? null : "No owner on record today: the whole year is shown.",
     history,
   };
 }
 
 // ── Share with Owners / Unshare ─────────────────────────────────────────────
+
+/** The community's owner links with no start date, and its fiscal start: the share check's reads. */
+function noStartSpecs(orgId: string): Record<string, any> {
+  return {
+    nsLinks: {
+      collection: "hoa_member_units",
+      fields: ["id", "unit_id.id", "unit_id.unit_number", "member_type", "member_id.member_type", "start_date", "end_date", "status"],
+      filter: { unit_id: { organization: { _eq: orgId } }, start_date: { _null: true } },
+      limit: -1,
+    },
+    nsOrg: { collection: "hoa_organizations", fields: ["id", "fiscal_year_start_month"], filter: { id: { _eq: orgId } }, limit: 1 },
+  };
+}
+
+const listWords = (xs: readonly string[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`);
+
+/**
+ * Why the year cannot be shared yet: a home in it has an owner with no start
+ * date, who would see nothing (PB.9, Peter 2026-12-13). Names the homes.
+ */
+function noStartProblem(read: Record<string, any[]>, year: number): string | null {
+  const links = read.nsLinks ?? [];
+  const first = fiscalYearRange(year, startMonthOf(read.nsOrg?.[0])).start;
+  const homes = homesWithoutStart(
+    links.map((l) => ({
+      unitId: bankRefId(l.unit_id),
+      memberType: l.member_type ?? null,
+      memberDefault: l.member_id?.member_type ?? null,
+      start: l.start_date ?? null,
+      end: l.end_date ?? null,
+      archived: l.status === "archived",
+    })),
+    first,
+  );
+  if (!homes.length) return null;
+  const label = new Map(links.map((l) => [String(bankRefId(l.unit_id)), unitWords(l.unit_id?.unit_number)]));
+  const names = homes.map((id) => label.get(id) ?? "A home").sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+  return `Add the day each owner took over first: ${listWords(names)} ${names.length === 1 ? "has an owner" : "have owners"} with no start date, who would see nothing.`;
+}
 
 function actorOf(viewer: PastBooksViewer, members: readonly any[]) {
   const m = members.find((x: any) => bankRefId(x.user) === viewer.userId);
@@ -289,6 +343,7 @@ export async function setShared(event: H3Event, orgId: string, year: number, sha
     specs: {
       shYear: { collection: "past_years", fields: [...SHARE_YEAR_FIELDS], filter: { ...org, year: { _eq: year } }, limit: 1 },
       shRef: { collection: "past_reference_rows", fields: ["id"], filter: { ...org, year: { _eq: year } }, limit: 1 },
+      ...(share ? noStartSpecs(orgId) : {}),
     },
   });
   const y = read.shYear?.[0];
@@ -299,6 +354,8 @@ export async function setShared(event: H3Event, orgId: string, year: number, sha
     refusePast(409, "not_closed", `Close ${year} first: owners see a closed year only.`);
   }
   if (share && y!.source === "reference_ledger" && !read.shRef?.length) refusePast(409, "no_rows", `${year} has no earlier records loaded.`);
+  const noStart = share ? noStartProblem(read, year) : null;
+  if (noStart) refusePast(409, "no_start_date", noStart);
   const now = new Date().toISOString();
   const patch = share ? { shared_at: now, shared_by: viewer.userId, unshared_at: null } : { unshared_at: now };
   await guardBank(() => getTypedDirectus().request(updateItem("past_years", y!.id, patch)));
@@ -324,6 +381,7 @@ export async function ownersPart(event: H3Event, orgId: string, year: number) {
         limit: -1,
       },
       opLoads: { collection: "past_reference_rows", fields: ["id", "import_key", "unit", "date", "date_created"], filter: { ...org, year: { _eq: year } }, limit: -1 },
+      ...noStartSpecs(orgId),
     },
   });
   const y = read.opYear?.[0] ?? null;
@@ -348,7 +406,9 @@ export async function ownersPart(event: H3Event, orgId: string, year: number) {
       ? `Close ${year} first: owners see a closed year only.`
       : source === "reference_ledger" && !(read.opLoads ?? []).length
         ? `${year} has no earlier records loaded.`
-        : null;
+        : isShared(y)
+          ? null
+          : noStartProblem(read, year);
   return {
     year,
     source,
@@ -378,7 +438,7 @@ export const OPEN_NOTES_MAX = 5;
 
 /**
  * An owner's note on a shared year of their own home, with a photo if they
- * add one (a cheque, a bank confirmation). It reaches the board as an item
+ * add one (a check, a bank confirmation). It reaches the board as an item
  * on the year; it changes no figure. Nothing is emailed.
  */
 export async function leaveNote(

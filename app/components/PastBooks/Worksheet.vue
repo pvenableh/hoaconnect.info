@@ -570,7 +570,7 @@ const fileUrl = (kind: "pdf" | "csv") => `/api/org/past-books/years/${chosen.val
 
           <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
             <p v-if="closed" class="text-sm t-text" data-testid="year-closed">
-              Closed<template v-if="data.closedAt"> {{ fdate(data.closedAt) }}</template><template v-if="data.closedBy"> by {{ data.closedBy }}</template>. It is read only.
+              {{ ["Closed", data.closedAt ? fdate(data.closedAt) : null, data.closedBy ? `by ${data.closedBy}` : null].filter(Boolean).join(" ") }}. It is read only.
             </p>
             <p v-if="data.source === 'reference_ledger'" class="text-sm t-text-muted" data-testid="year-reference">From the association's earlier records. Owners see them once shared; nothing else reads them.</p>
             <PastBooksYearClose

@@ -1,7 +1,8 @@
 /**
  * GET /api/org/money/bookkeeper-pack?orgId=&month=YYYY-MM — the bookkeeper's
  * pack (docs/spec-payments-desk.md §20, D-49): `hoa-<slug>-<YYYY-MM>-bookkeeper.zip`
- * with postings.csv, settlements.csv, not-settled.csv and read-me.txt.
+ * with postings.csv, settlements.csv, not-settled.csv and read-me.txt, and
+ * the past-books worksheet's `past-<year>.csv` (and `-compared.csv`) files.
  *
  * Who: an admin, a board seat (money:read) or a manager with the `bookkeeper`
  * grant (D-51). Then the module (payments or receivables). Off while
@@ -9,7 +10,7 @@
  */
 import archiver from "archiver";
 import { packFileName, postingsCsv, settlementsCsv, notSettledCsv, readMe } from "#core/shared/money/bookkeeper-pack";
-import { packOf, packReaderOf, readPack } from "#core/server/utils/bookkeeper-pack";
+import { packOf, packReaderOf, pastPackFiles, readPack } from "#core/server/utils/bookkeeper-pack";
 import { householdName } from "#core/server/utils/opening";
 
 export default defineEventHandler(async (event) => {
@@ -17,6 +18,7 @@ export default defineEventHandler(async (event) => {
   const reader = await packReaderOf(event, r);
   await requireAnyModule(event, r.orgId, ["payments", "receivables"]);
   const pack = packOf(r);
+  const past = await pastPackFiles(event, r);
 
   const org = r.read.org?.[0] ?? {};
   const me = (r.read.members ?? []).find((m: any) => String(m?.user?.id ?? m?.user ?? "") === reader.userId);
@@ -32,7 +34,8 @@ export default defineEventHandler(async (event) => {
   archive.append(postingsCsv(pack), { name: "postings.csv" });
   archive.append(settlementsCsv(pack), { name: "settlements.csv" });
   archive.append(notSettledCsv(pack), { name: "not-settled.csv" });
-  archive.append(readMe(pack, { community: org.name || "Community", madeAt: new Date().toISOString(), madeBy }), { name: "read-me.txt" });
+  for (const f of past) archive.append(f.text, { name: f.name });
+  archive.append(readMe(pack, { community: org.name || "Community", madeAt: new Date().toISOString(), madeBy, pastFiles: past.map((f) => f.name) }), { name: "read-me.txt" });
   await archive.finalize();
   await done;
 
