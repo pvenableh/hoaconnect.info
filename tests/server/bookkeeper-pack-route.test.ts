@@ -101,6 +101,8 @@ function stubEnv() {
   vi.stubGlobal("isPropertyManagerRole", (r: unknown) => r === ROLE.pm);
   vi.stubGlobal("checkAdminAccess", async () => ({ isAdmin: me.role === ROLE.admin }));
   vi.stubGlobal("getBoardSeatActor", async () => null);
+  // Ask to Waive and Move ask it for a manager (Decided 13).
+  vi.stubGlobal("getManagerGrants", async () => (me.role === ROLE.pm ? me.manager_permissions : null));
   vi.stubGlobal("resolveCapabilities", async () => {
     const actors: Actor[] = me.role === ROLE.pm ? ["property_manager" as Actor] : [];
     const caps = new Set(capabilitiesFor(actors));
