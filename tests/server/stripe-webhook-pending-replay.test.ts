@@ -157,6 +157,8 @@ describe("payment_intent.processing — replayed", () => {
       payment_request: REQUEST,
       stripe_payment_intent_id: PI,
       livemode: false,
+      // The type is kept while it clears, so the pack says "online bank" (4.6).
+      stripe_payment_method: "us_bank_account",
     });
     expect(typeof tx().pending_since).toBe("string");
     // D-D: nothing allocated, the charge untouched, no ledger row, no receipt.

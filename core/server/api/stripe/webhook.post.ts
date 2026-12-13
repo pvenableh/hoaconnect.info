@@ -595,6 +595,9 @@ async function handlePaymentIntentProcessing(directus: ReturnType<typeof getType
 			platform_fee: (paymentIntent.application_fee_amount ?? 0) / 100,
 			pending_since: new Date().toISOString(),
 			livemode: paymentIntent.livemode === true,
+			// The intent's one type (paymentintent.post.ts sets one): the pack and the
+			// receipt say "online bank" while it clears, not "online card" (4.6).
+			stripe_payment_method: (paymentIntent.payment_method_types?.length === 1 ? paymentIntent.payment_method_types[0] : null) as PaymentTransaction['stripe_payment_method'],
 			// No allocation mark: nothing is booked until it clears.
 			metadata: bookedMetadata(paymentIntent.metadata) as unknown as PaymentTransaction['metadata'],
 			...(retry ? { stripe_charge_id: latestCharge } : {}),
