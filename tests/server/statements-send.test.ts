@@ -4,6 +4,7 @@
  * 50 come back as `remaining` and the next call sends them, nobody twice.
  */
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { fakeDirectus } from "./__fixtures__/responsibilities-db";
 
 const h = vi.hoisted(() => ({ mail: [] as any[], denied: false }));
 
@@ -25,16 +26,20 @@ vi.mock("#core/server/utils/my-account", () => ({
 }));
 vi.mock("#core/server/utils/money-pdf", () => ({ renderMoneyPdf: async (d: any) => Buffer.from(`PDF:${d.filename}`), sendPdf: () => null }));
 vi.mock("#core/shared/money/my-account", () => ({ statementOfAccount: () => ({}) }));
+vi.mock("@directus/sdk", async () => (await import("./__fixtures__/responsibilities-db")).sdkMock());
 vi.mock("#core/shared/reporting/statement-pdf", () => ({ buildPeriodStatementDoc: (i: any) => ({ filename: "s.pdf", note: i.note }) }));
 
 let body: any;
 let booksStart: string | null;
+// The claims (4.12) on a fake Directus that refuses a second send_key as Postgres does.
+const store: { db: Record<string, any[]> } = { db: { statement_sends: [] } };
 
 beforeAll(() => {
   vi.stubGlobal("defineEventHandler", (fn: any) => fn);
   vi.stubGlobal("readBody", async () => body);
   vi.stubGlobal("createError", (o: any) => Object.assign(new Error(o.statusMessage || o.message), o));
-  vi.stubGlobal("requireUserSession", async () => ({}));
+  vi.stubGlobal("requireUserSession", async () => ({ user: { id: "u-admin" } }));
+  vi.stubGlobal("getTypedDirectus", () => fakeDirectus(store as never));
   vi.stubGlobal("requireModule", async () => {});
   vi.stubGlobal("orgMembersSpec", () => ({}));
   vi.stubGlobal("seatsOfMembers", () => []);
@@ -51,13 +56,15 @@ beforeAll(() => {
 });
 
 beforeEach(() => {
+  store.db = { statement_sends: [] };
   h.mail = [];
   h.denied = false;
   booksStart = null;
 });
 
 const route = async () => ((await import("#core/server/api/org/money/statements/send.post")).default as (e: unknown) => Promise<any>)({});
-const ask = (memberIds: string[], extra: Record<string, unknown> = {}) => ({ orgId: "o", memberIds, from: "2026-01-01", to: "2026-12-12", ...extra });
+let key = 0;
+const ask = (memberIds: string[], extra: Record<string, unknown> = {}) => ({ orgId: "o", memberIds, from: "2026-01-01", to: "2026-12-12", requestKey: `sheet-key-${++key}`, ...extra });
 
 describe("POST /api/org/money/statements/send", () => {
   it("403 without the right", async () => {
@@ -78,14 +85,45 @@ describe("POST /api/org/money/statements/send", () => {
     const ids = Array.from({ length: 120 }, (_, i) => `m${i + 1}`);
     let remaining = ids;
     let calls = 0;
+    const requestKey = "sheet-key-pages";
     while (remaining.length) {
-      body = ask(remaining);
+      body = ask(remaining, { requestKey });
       remaining = (await route()).remaining;
       calls++;
     }
     expect(calls).toBe(3);
     expect(new Set(h.mail.map((m) => m.recipientAddresses[0].email)).size).toBe(120);
     expect(h.mail).toHaveLength(120);
+  });
+
+  it("two submits at once send each household one statement (4.12)", async () => {
+    body = ask(["m1", "m2", "m3"]);
+    const [a, b] = await Promise.all([route(), route()]);
+    expect(h.mail).toHaveLength(3);
+    expect(a.sent + b.sent).toBe(3);
+    expect(a.skipped.alreadySent + b.skipped.alreadySent).toBe(3);
+    expect(store.db.statement_sends!.map((r) => [r.member, r.status, r.sent_by])).toEqual([
+      ["m1", "sent", "u-admin"],
+      ["m2", "sent", "u-admin"],
+      ["m3", "sent", "u-admin"],
+    ]);
+    expect(store.db.statement_sends![0]!.send_key).toBe(`o:${body.requestKey}:m1`);
+  });
+
+  it("a retry under the same key sends again only what failed", async () => {
+    body = ask(["m1", "m2"]);
+    store.db.statement_sends!.push({ id: "s-1", organization: "o", member: "m1", send_key: `o:${body.requestKey}:m1`, status: "failed" });
+    store.db.statement_sends!.push({ id: "s-2", organization: "o", member: "m2", send_key: `o:${body.requestKey}:m2`, status: "sent" });
+    const r = await route();
+    expect(r).toMatchObject({ sent: 1, skipped: { alreadySent: 1 } });
+    expect(h.mail.map((m) => m.recipientAddresses[0].email)).toEqual(["m1@example.com"]);
+    expect(store.db.statement_sends!.map((x) => x.status)).toEqual(["sent", "sent"]);
+  });
+
+  it("needs the sheet's request key", async () => {
+    body = ask(["m1"], { requestKey: undefined });
+    await expect(route()).rejects.toMatchObject({ statusCode: 400 });
+    expect(h.mail).toHaveLength(0);
   });
 
   it("refuses a period that ends before the books start, and a backwards one", async () => {

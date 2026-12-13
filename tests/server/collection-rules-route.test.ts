@@ -54,9 +54,26 @@ describe("PATCH /api/org/money/collection-rules", () => {
   it("writes only what changed, with one audit line naming each change", async () => {
     await expect(call({ late_fee_enabled: true, late_fee_amount: 25, payment_grace_period_days: 10 })).resolves.toMatchObject({ late_fee_enabled: true, late_fee_amount: 25, payment_grace_period_days: 10 });
     expect(writes()).toHaveLength(1);
-    expect(writes()[0]!.data).toEqual({ late_fee_enabled: true, payment_grace_period_days: 10 });
+    expect(writes()[0]!.data).toEqual({ late_fee_enabled: true, payment_grace_period_days: 10, late_fee_history: expect.any(Array) });
     expect(audit).toHaveLength(1);
     expect(audit[0].summary).toBe("Late fees changed by Ada Min: late fees off → on, grace period 15 days → 10 days.");
+  });
+
+  it("keeps the late-fee settings of each day: the old ones before today, the new ones from today (4.12)", async () => {
+    state.db.hoa_organizations![0]!.date_created = "2026-03-04T10:00:00Z";
+    await call({ late_fee_enabled: true, late_fee_amount: 40 });
+    const old = { enabled: false, kind: "flat", amount: 25, percent: null, repeat: "once", cap: null, graceDays: 15 };
+    expect(writes()[0]!.data.late_fee_history).toEqual([{ from: "2026-03-04", ...old }, { from: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/), ...old, enabled: true, amount: 40 }]);
+    fake.reset();
+    // A second change the same day replaces that day's entry; one that leaves late fees as they were writes no history.
+    await call({ late_fee_cap: 100 });
+    const history = writes()[0]!.data.late_fee_history;
+    expect(history).toHaveLength(2);
+    expect(history[1]).toMatchObject({ amount: 40, cap: 100 });
+    expect(history[1].from).toBe(writes()[0]!.data.late_fee_history[1].from);
+    fake.reset();
+    await call({ returned_payment_fee: 35 });
+    expect(writes()[0]!.data).not.toHaveProperty("late_fee_history");
   });
 
   it("sets the returned payment fee in dollars, and empty turns it off", async () => {

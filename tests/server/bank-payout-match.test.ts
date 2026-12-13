@@ -88,6 +88,21 @@ describe("payout matches", () => {
     expect(await reason(match("r1"))).toBe("payout_taken");
   });
 
+  it("two rows matched to one payout at once: one match (4.12)", async () => {
+    const results = await Promise.allSettled([match("r1"), match("r2")]);
+    expect(results.map((r) => r.status).sort()).toEqual(["fulfilled", "rejected"]);
+    expect((results.find((r) => r.status === "rejected") as PromiseRejectedResult).reason.data?.reason).toBe("payout_taken");
+    const matched = state.db.bank_transactions!.filter((r) => r.match_kind === "payout");
+    expect(matched).toHaveLength(1);
+    expect(matched[0]).toMatchObject({ payout: "po", payout_key: "po" });
+    expect(payout().bank_transaction).toBe(matched[0]!.id);
+    expect(cap.ledger).toHaveLength(1);
+    // Undone, the payout can be matched again.
+    await unmatch(matched[0]!.id);
+    expect(row(matched[0]!.id).payout_key).toBeNull();
+    expect(await reason(match(matched[0]!.id === "r1" ? "r2" : "r1"))).toBe(null);
+  });
+
   it("undoes, giving back the account the match set", async () => {
     await match("r1");
     expect(await unmatch("r1")).toMatchObject({ unmatched: true });

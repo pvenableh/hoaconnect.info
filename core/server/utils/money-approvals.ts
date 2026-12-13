@@ -44,6 +44,7 @@ import { expenseCommunity } from "#core/shared/expenses/expense-writes";
 import { ledgerActorFor } from "./member-names";
 import { orgName } from "./org-name";
 import type { H3Event } from "h3";
+import { approvalClientKey, isRecordNotUnique } from "#core/shared/funds/dedupe";
 import { ANY_APPROVAL_MODULE, kindVisible, modulesForKind } from "#core/shared/money/approval-modules";
 
 export type ApprovalKind = "spend" | "void" | "waive" | "move" | "transfer" | "opening" | "credit" | "refund";
@@ -542,13 +543,22 @@ export async function openApproval(input: {
   member?: string | null;
   /** A refund's payment (4.4a). */
   transaction?: string | null;
+  /**
+   * The ask's replay key (4.12, `approvalClientKey`), stored unique in
+   * `client_key`: a second open with it is refused by the database and
+   * answers the first approval, `replayed: true`.
+   */
+  clientKey?: string | null;
   seats: readonly Seat[];
-}): Promise<{ approval: ApprovalRow; view: RuleView }> {
+}): Promise<{ approval: ApprovalRow; view: RuleView; replayed?: boolean }> {
   const excluded = [...new Set([input.requestedBy, ...input.excluded].filter(Boolean))];
   const standIns = await loadStandIns(input.orgId, [{ kind: input.kind, excluded }], input.seats);
   const view = evaluateApproval({ seats: input.seats, excluded, decisions: [], standIns: standInsFor(input.kind, standIns) });
   const state: StoredState = view.state === "cannot_approve" ? "cannot_approve" : "pending";
-  const row = await getTypedDirectus().request(
+  const clientKey = input.clientKey ? approvalClientKey(input.kind, input.orgId, input.clientKey) : null;
+  let row: unknown;
+  try {
+    row = await getTypedDirectus().request(
     createItem("money_approvals" as any, {
       organization: input.orgId,
       kind: input.kind,
@@ -567,9 +577,24 @@ export async function openApproval(input: {
       ...(input.lines ? { lines: input.lines } : {}),
       ...(input.member ? { member: input.member } : {}),
       ...(input.transaction ? { transaction: input.transaction } : {}),
+      ...(clientKey ? { client_key: clientKey } : {}),
     } as any)
-  );
+    );
+  } catch (e) {
+    // Two submits at once: the other one opened it.
+    const prior = clientKey && isRecordNotUnique(e) ? await approvalByClientKey(input.orgId, clientKey) : null;
+    if (!prior) throw e;
+    return { approval: prior, view, replayed: true };
+  }
   return { approval: normaliseApproval(row), view };
+}
+
+/** The approval an ask opened, by its replay key (4.12). */
+export async function approvalByClientKey(orgId: string, clientKey: string): Promise<ApprovalRow | null> {
+  const rows = (await getTypedDirectus().request(
+    readItems("money_approvals" as any, { filter: { organization: { _eq: orgId }, client_key: { _eq: clientKey } }, fields: [...APPROVAL_FIELDS] as any, limit: 1 } as any)
+  )) as any[];
+  return rows?.[0] ? normaliseApproval(rows[0]) : null;
 }
 
 /**

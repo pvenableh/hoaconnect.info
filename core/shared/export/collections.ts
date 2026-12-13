@@ -438,6 +438,9 @@ export const EXPORT_MAP: readonly ExportEntry[] = [
   direct("stripe_payouts", "Payouts", BOTH),
   direct("books_openings", "Opening balances", BOTH),
   direct("opening_adjustments", "Opening balance adjustments", BOTH),
+  // Statement sends (4.12): one row per household per send, the replay key of
+  // a statement email. Which households were sent what is the board's record.
+  direct("statement_sends", "Statement sends", FULL_ONLY),
   direct("fund_transfers", "Fund transfers", BOTH),
   // Money approvals (docs/spec-money-approvals.md). Whether spending was
   // approved is owners' to see, as the ledger's `expense_approved` is; who

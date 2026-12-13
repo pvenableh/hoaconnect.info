@@ -203,6 +203,13 @@ export interface RecordOfflineInput {
    * not call it.
    */
   depositFor?: () => Promise<string>;
+  /**
+   * The payment's unique replay key beyond its client key (4.12): a bank row's
+   * (`bank_row:<row>:<n>`). A second payment with it is refused by the
+   * database, and `onTaken` answers.
+   */
+  dedupeKey?: string | null;
+  onTaken?: () => never;
 }
 
 export async function recordOffline(event: H3Event, input: RecordOfflineInput) {
@@ -361,6 +368,7 @@ export async function recordOffline(event: H3Event, input: RecordOfflineInput) {
         status: "succeeded",
         description: `Offline payment — ${describeCharges(titles) ?? "credit"}`,
         stripe_payment_intent_id: intentId,
+        ...(input.dedupeKey ? { dedupe_key: input.dedupeKey } : {}),
         ...(fieldsOn
           ? { method, reference, received_on: receivedOn, deposit: intoDeposit, recorded_by: actor.userId, notes }
           : { notes: [`${words}. Recorded by ${actor.name}.`, notes].filter(Boolean).join("\n") }),
@@ -377,6 +385,8 @@ export async function recordOffline(event: H3Event, input: RecordOfflineInput) {
         limit: 1,
       } as any),
     )) ?? []) as any[];
+    // Not this key's: another person's payment took the row's key.
+    if (!again[0] && input.dedupeKey && input.onTaken) input.onTaken();
     if (!again[0]) throw createError({ statusCode: 409, statusMessage: "That payment key was already used. Reopen the form and try again." });
     return replayOf(directus, orgId, again[0], memberId, amountCents);
   }

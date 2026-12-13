@@ -18,7 +18,7 @@ import { requireModule } from "#core/server/utils/addons";
 import { receivablesFieldsOn } from "#core/server/utils/allocations";
 import { readBatchWithLead, refuseWhileQuickbooksLeads } from "#core/server/utils/quickbooks";
 import { offlineReadSpecs, recordOffline } from "#core/server/utils/record-offline";
-import { closeAndMatch, depositIdFor, depositMaker, refuseRow as refuse, refuseUnrecordableRow, rowDepositSpecs } from "#core/server/utils/bank-row-deposit";
+import { closeAndMatch, depositIdFor, depositMaker, refuseRow as refuse, refuseRowRecorded, refuseUnrecordableRow, rowDepositSpecs, rowPaymentKey } from "#core/server/utils/bank-row-deposit";
 import { BACKFILL_TX_FIELDS } from "#core/shared/funds/backfill";
 import { isClientKey, offlineIntentId } from "#core/shared/receivables/record";
 import { TRANSACTION_FIELDS, bankGate, bankOrgId, bankRefId, guardBank, refuseBank, transactionOut } from "#core/server/utils/bank";
@@ -81,6 +81,9 @@ export default defineEventHandler(async (event) => {
       unit: body.unit,
     },
     depositFor,
+    // Two people recording this row at once: one payment (4.12).
+    dedupeKey: rowPaymentKey(rowId, read.rowDepositPayments ?? [], intentId),
+    onTaken: refuseRowRecorded,
   });
   if (matchedHere) return { ...answer, depositId, transaction: transactionOut(row), matched: false };
 

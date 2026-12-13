@@ -637,4 +637,58 @@ describe("rule 18: interest and late fees follow the rules (4.9a)", () => {
     expect(failureOf(withLines({ fee: { amount: "30.00", amount_remaining: "30.00" } }), 18)[0]!.message).toMatch(/more than the greater of the fee and its percent, \$25\.00/);
     expect(failureOf(withLines({ fee: { source_id: "k1" } }), 18)[0]!.message).toMatch(/never earns one/);
   });
+
+  describe("each fee against the setting of its own day (4.12)", () => {
+    // $25 flat until Dec 20, then $40 flat from Dec 20 (the setting now).
+    const changed = (fees: Array<[string, string, string?]>) => {
+      const rows = withLines();
+      rows.charges = rows.charges.filter((c) => c.id !== "f1");
+      rows.community = {
+        ...rows.community,
+        late_fee_kind: "flat",
+        late_fee_amount: "40.00",
+        late_fee_percent: null,
+        late_fee_history: [
+          { from: "2026-03-04", enabled: true, kind: "flat", amount: 25, percent: null, repeat: "monthly", cap: null, graceDays: 15 },
+          { from: "2026-12-20", enabled: true, kind: "flat", amount: 40, percent: null, repeat: "monthly", cap: null, graceDays: 15 },
+        ],
+      };
+      for (const [id, amount, due, source = "late_fee"] of fees.map(([a, b, c, d]) => [a, b, c, d] as const)) {
+        rows.charges.push({ id, title: `Late fee ${id}`, status: "active", member: "ben", fund: "op", amount, amount_paid: "0.00", amount_remaining: amount, due_date: due, request_type: "late_fee", source, source_id: "c4" } as any);
+      }
+      return rows;
+    };
+
+    it("passes fees posted under the old setting after it changed", () => {
+      expect(failureOf(changed([["f1", "25.00", "2026-12-17"], ["f2", "40.00", "2027-01-17"]]), 18)).toEqual([]);
+    });
+
+    it("fails a fee posted below the setting of its day, and one above it", () => {
+      expect(failureOf(changed([["f1", "25.00", "2026-12-17"], ["f2", "25.00", "2027-01-17"]]), 18).map((f) => f.message)).toEqual([
+        '"Late fee f2": $25.00 is less than the setting of 2027-01-17, $40.00',
+      ]);
+      expect(failureOf(changed([["f1", "40.00", "2026-12-17"]]), 18).map((f) => f.message)).toEqual([
+        '"Late fee f1": $40.00 is more than the setting of 2026-12-17 allows, $25.00',
+      ]);
+    });
+
+    it("lets the cap take the last fee down, and a waiver count at what was posted", () => {
+      const capped = changed([["f1", "25.00", "2026-12-17"], ["f2", "15.00", "2027-01-17"]]);
+      (capped.community!.late_fee_history as any[])[1].cap = 40;
+      expect(failureOf(capped, 18)).toEqual([]);
+      const waived = changed([["f1", "10.00", "2026-12-17"]]);
+      waived.waivers = [{ charge: "f1", kind: "waive", state: "approved", amount: "15.00", decided_at: "2027-01-05T00:00:00Z" }];
+      expect(failureOf(waived, 18)).toEqual([]);
+    });
+
+    it("leaves a fee entered by hand alone below the setting", () => {
+      expect(failureOf(changed([["f1", "5.00", "2026-12-17", "manual"]]), 18)).toEqual([]);
+    });
+
+    it("reads the setting now when a community has no history", () => {
+      const rows = changed([["f1", "40.00", "2026-12-17"]]);
+      rows.community!.late_fee_history = null;
+      expect(failureOf(rows, 18)).toEqual([]);
+    });
+  });
 });

@@ -418,6 +418,8 @@ export interface BankTransaction {
 	party_at?: string | null;
 	/** @description The Stripe payout on this line. */
 	payout?: StripePayout | string | null;
+	/** @description The payout's id while this row is matched to it: one row per payout. */
+	payout_key?: string | null;
 }
 
 export interface BillingAccountMember {
@@ -2336,6 +2338,8 @@ export interface HoaOrganization {
 	owners_see_finances?: boolean;
 	/** @description Owners can see vendors on Finances. Written only by the app's server routes. */
 	owners_see_vendors?: boolean;
+	/** @description [{ from: "YYYY-MM-DD", enabled, kind, amount, percent, repeat, cap, graceDays }]: the late-fee settings in force from each day. */
+	late_fee_history?: Record<string, any> | null;
 	amenities?: HoaAmenity[] | string[];
 	/** @description QuickBooks links of this community. Used by the payment_schedules permission rule. */
 	quickbooks_links?: QuickbooksLink[] | string[];
@@ -3176,63 +3180,6 @@ export interface HoaVendor {
 	default_category?: 'insurance' | 'landscaping' | 'utilities' | 'maintenance' | 'management' | 'professional' | 'admin' | 'taxes_licenses' | 'bank_fees' | 'reserve_projects' | 'amenities' | 'other' | null;
 }
 
-export interface PayLink {
-	/** @primaryKey */
-	id: string;
-	/** @required */
-	organization: HoaOrganization | string;
-	/** @required */
-	member: HoaMember | string;
-	/** @description HMAC of the short code (§2.3). A database reader cannot rebuild a code. */
-	code_hash?: string;
-	source?: 'email' | 'statement' | 'letter' | 'staff';
-	/** @description Equals the token's expiry. */
-	expires_at?: string;
-	/** @description Set when staff turn off this home's links. */
-	revoked_at?: string | null;
-	/** @description Who turned it off. */
-	revoked_by?: DirectusUser | string | null;
-	/** @description Emails and statements that carried it. */
-	sent_count?: number;
-	/** @description Opens, including email scanners that prefetch links. */
-	opened_count?: number;
-	/** @description Last open. */
-	last_opened_at?: string | null;
-	/** @description Payments that succeeded from it. */
-	paid_count?: number;
-	/** @description Last payment that succeeded. */
-	last_paid_at?: string | null;
-	/** @description [{ at }]: failed card payments, trimmed to 24 hours (§3.3). */
-	card_failures?: Record<string, any> | null;
-	date_created?: string | null;
-}
-
-export interface StripeWebhookEvent {
-	/** @primaryKey */
-	id: string;
-	/** @description evt_… */
-	stripe_event_id?: string;
-	/** @description The event type. */
-	type?: string | null;
-	/** @description ev.account: the connected account, null for platform events. */
-	account?: string | null;
-	livemode?: boolean;
-	/** @description pi_…, ch_…, dp_… */
-	object_id?: string | null;
-	/** @description The community the event names. Null for platform events. */
-	organization?: HoaOrganization | string | null;
-	status?: 'processing' | 'done' | 'failed' | 'refused' | 'ignored';
-	/** @description Why it failed, was refused or ignored. */
-	reason?: string | null;
-	/** @description Account-guard facts. */
-	details?: Record<string, any> | null;
-	attempts?: number;
-	/** @description When the current attempt claimed it. */
-	received_at?: string | null;
-	/** @description When it was done, refused or ignored. */
-	finished_at?: string | null;
-}
-
 export interface MoneyApprovalDecision {
 	/** @primaryKey */
 	id: string;
@@ -3294,6 +3241,8 @@ export interface MoneyApproval {
 	execution?: Record<string, any> | null;
 	/** @description For an opening adjustment. */
 	opening_adjustment?: OpeningAdjustment | string | null;
+	/** @description Replay key of the ask, <kind>:<clientKey>: a second submit finds this approval. */
+	client_key?: string | null;
 }
 
 export interface OpeningAdjustment {
@@ -3405,6 +3354,37 @@ export interface OrgAuditLog {
 	date_created?: string | null;
 }
 
+export interface PayLink {
+	/** @primaryKey */
+	id: string;
+	/** @required */
+	organization: HoaOrganization | string;
+	/** @required */
+	member: HoaMember | string;
+	/** @description HMAC of the short code (§2.3). A database reader cannot rebuild a code. */
+	code_hash?: string;
+	source?: 'email' | 'statement' | 'letter' | 'staff';
+	/** @description Equals the token's expiry. */
+	expires_at?: string;
+	/** @description Set when staff turn off this home's links. */
+	revoked_at?: string | null;
+	/** @description Who turned it off. */
+	revoked_by?: DirectusUser | string | null;
+	/** @description Emails and statements that carried it. */
+	sent_count?: number;
+	/** @description Opens, including email scanners that prefetch links. */
+	opened_count?: number;
+	/** @description Last open. */
+	last_opened_at?: string | null;
+	/** @description Payments that succeeded from it. */
+	paid_count?: number;
+	/** @description Last payment that succeeded. */
+	last_paid_at?: string | null;
+	/** @description [{ at }]: failed card payments, trimmed to 24 hours (§3.3). */
+	card_failures?: Record<string, any> | null;
+	date_created?: string | null;
+}
+
 export interface PaymentAllocation {
 	/** @primaryKey */
 	id: string;
@@ -3429,6 +3409,8 @@ export interface PaymentAllocation {
 	date_created?: string | null;
 	/** @description Replay key (core/shared/funds/dedupe.ts): pay:<transaction>:<charge|credit>, refund:<refund_ref>:<charge|credit:<fund>>, credit_applied:<transaction>:<held cents>:<charge|credit>. A second copy of a row is refused. */
 	dedupe_key?: string | null;
+	/** @description credit_applied:<transaction>:<held cents before>, on the first row of one application of held credit (applied once). */
+	application_key?: string | null;
 }
 
 export interface PaymentDeposit {
@@ -3662,6 +3644,8 @@ export interface PaymentSchedule {
 	created_by?: DirectusUser | string | null;
 	/** @description split_told: the periods the Treasurer was told a unit was skipped. */
 	metadata?: Record<string, any> | null;
+	/** @description Replay key: <schedule_group>:<fund> (one group per wizard submit). */
+	dedupe_key?: string | null;
 }
 
 export interface PaymentTransaction {
@@ -3731,6 +3715,8 @@ export interface PaymentTransaction {
 	assigned_at?: string | null;
 	/** @description Who named them. */
 	assigned_by?: DirectusUser | string | null;
+	/** @description Replay key: bank_row:<bank row> on a payment recorded from a bank row (one payment per row). */
+	dedupe_key?: string | null;
 }
 
 export interface PushSubscription {
@@ -3858,6 +3844,26 @@ export interface QuickbooksSyncRun {
 	date_created?: string | null;
 }
 
+export interface StatementSend {
+	/** @primaryKey */
+	id: string;
+	/** @description The community. @required */
+	organization: HoaOrganization | string;
+	/** @description The household. */
+	member?: HoaMember | string | null;
+	/** @description <request key>:<member>: one statement per household per send. */
+	send_key?: string;
+	/** @description The statement's first day. */
+	period_from?: string | null;
+	/** @description The statement's last day. */
+	period_to?: string | null;
+	/** @description Sending until the email is handed off. */
+	status?: 'sending' | 'sent' | 'failed';
+	/** @description Who sent it. */
+	sent_by?: DirectusUser | string | null;
+	date_created?: string | null;
+}
+
 export interface StripePayout {
 	/** @primaryKey */
 	id: string;
@@ -3898,6 +3904,32 @@ export interface StripePayout {
 	/** @description The bank line it matched. */
 	bank_transaction?: BankTransaction | string | null;
 	date_created?: string | null;
+}
+
+export interface StripeWebhookEvent {
+	/** @primaryKey */
+	id: string;
+	/** @description evt_… */
+	stripe_event_id?: string;
+	/** @description The event type. */
+	type?: string | null;
+	/** @description ev.account: the connected account, null for platform events. */
+	account?: string | null;
+	livemode?: boolean;
+	/** @description pi_…, ch_…, dp_… */
+	object_id?: string | null;
+	/** @description The community the event names. Null for platform events. */
+	organization?: HoaOrganization | string | null;
+	status?: 'processing' | 'done' | 'failed' | 'refused' | 'ignored';
+	/** @description Why it failed, was refused or ignored. */
+	reason?: string | null;
+	/** @description Account-guard facts. */
+	details?: Record<string, any> | null;
+	attempts?: number;
+	/** @description When the current attempt claimed it. */
+	received_at?: string | null;
+	/** @description When it was done, refused or ignored. */
+	finished_at?: string | null;
 }
 
 export interface SubscriptionPlan {
@@ -4594,12 +4626,11 @@ export interface Schema {
 	hoa_vendors: HoaVendor[];
 	money_approval_decisions: MoneyApprovalDecision[];
 	money_approvals: MoneyApproval[];
-	pay_links: PayLink[];
-	stripe_webhook_events: StripeWebhookEvent[];
 	opening_adjustments: OpeningAdjustment[];
 	ops_audit_log: OpsAuditLog[];
 	ops_job_heartbeats: OpsJobHeartbeat[];
 	org_audit_log: OrgAuditLog[];
+	pay_links: PayLink[];
 	payment_allocations: PaymentAllocation[];
 	payment_deposits: PaymentDeposit[];
 	payment_expenses: PaymentExpense[];
@@ -4613,7 +4644,9 @@ export interface Schema {
 	quickbooks_fund_map: QuickbooksFundMap[];
 	quickbooks_links: QuickbooksLink[];
 	quickbooks_sync_runs: QuickbooksSyncRun[];
+	statement_sends: StatementSend[];
 	stripe_payouts: StripePayout[];
+	stripe_webhook_events: StripeWebhookEvent[];
 	subscription_plans: SubscriptionPlan[];
 	support_messages: SupportMessage[];
 	support_requests: SupportRequest[];
@@ -4777,12 +4810,11 @@ export enum CollectionNames {
 	hoa_vendors = 'hoa_vendors',
 	money_approval_decisions = 'money_approval_decisions',
 	money_approvals = 'money_approvals',
-	pay_links = 'pay_links',
-	stripe_webhook_events = 'stripe_webhook_events',
 	opening_adjustments = 'opening_adjustments',
 	ops_audit_log = 'ops_audit_log',
 	ops_job_heartbeats = 'ops_job_heartbeats',
 	org_audit_log = 'org_audit_log',
+	pay_links = 'pay_links',
 	payment_allocations = 'payment_allocations',
 	payment_deposits = 'payment_deposits',
 	payment_expenses = 'payment_expenses',
@@ -4796,7 +4828,9 @@ export enum CollectionNames {
 	quickbooks_fund_map = 'quickbooks_fund_map',
 	quickbooks_links = 'quickbooks_links',
 	quickbooks_sync_runs = 'quickbooks_sync_runs',
+	statement_sends = 'statement_sends',
 	stripe_payouts = 'stripe_payouts',
+	stripe_webhook_events = 'stripe_webhook_events',
 	subscription_plans = 'subscription_plans',
 	support_messages = 'support_messages',
 	support_requests = 'support_requests',

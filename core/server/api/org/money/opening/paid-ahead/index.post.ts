@@ -14,16 +14,19 @@
  * books open (409) → every line read against the homes (422 with each line's
  * problem). The document defaults to the opening's first bank statement: the
  * cash is in that balance already. A replay of `clientKey` answers the first,
- * and finishes it when a failure came between the lines and their approval.
+ * and finishes it when a failure came between the lines and their approval:
+ * the lines' keys and the approval's (`client_key`, 4.12) are unique, so two
+ * submits at once write one batch and open one approval, told once.
  */
 import * as directusSdk from "@directus/sdk";
 import { z } from "zod";
 import { adjustmentOf } from "#core/shared/money/opening";
 import { paidAheadHomes, paidAheadPhrase, paidAheadReason, readPaidAheadLines, paidAheadTotal, type PaidAheadBatch } from "#core/shared/money/paid-ahead";
-import { booksOpen, householdName, openingFileIds, readOpening, refuseOpening, requireOpeningWrite } from "#core/server/utils/opening";
+import { ADJUSTMENT_FIELDS, booksOpen, householdName, openingFileIds, readOpening, refuseOpening, requireOpeningWrite } from "#core/server/utils/opening";
 import { paidAheadSpecs, waitingPaidAheadUnits } from "#core/server/utils/paid-ahead";
 import { APPROVAL_FIELDS, normaliseApproval, notifyApprovers, openApproval, seatsOfMembers } from "#core/server/utils/money-approvals";
 import { assertDocumentInOrg } from "#core/server/utils/unit-record-writes";
+import { isRecordNotUnique } from "#core/shared/funds/dedupe";
 
 const { createItems } = directusSdk;
 
@@ -87,6 +90,7 @@ export default defineEventHandler(async (event) => {
     const documentId = b.documentId ?? ctx.opening.fileIds[0] ?? null;
     if (!documentId) refuseOpening(422, "Attach the bank statement or deposit record that shows the money.", "no_document");
     if (!openingFileIds(ctx).has(documentId)) await assertDocumentInOrg(b.orgId, documentId, who.userId, "That document isn't one of this community's files.");
+    // Two submits at once: the lines' keys are unique, so one batch is written; the other reads it.
     const rows = ((await getTypedDirectus().request(
       createItems(
         "opening_adjustments" as any,
@@ -106,7 +110,16 @@ export default defineEventHandler(async (event) => {
           client_key: `${b.clientKey}:${i + 1}`,
         })) as any
       )
-    )) ?? []) as any[];
+    ).catch(async (e) => {
+      if (!isRecordNotUnique(e)) throw e;
+      return getTypedDirectus().request(
+        directusSdk.readItems("opening_adjustments" as any, {
+          filter: { organization: { _eq: b.orgId }, client_key: { _starts_with: `${b.clientKey}:` } },
+          fields: [...ADJUSTMENT_FIELDS],
+          limit: -1,
+        } as any)
+      );
+    })) ?? []) as any[];
     made = rows.map((r) => adjustmentOf(r));
   } else {
     lines = [];
@@ -121,7 +134,8 @@ export default defineEventHandler(async (event) => {
   const totalCents = paidAheadTotal(batch.items);
   const phrase = paidAheadPhrase(batch.items.length, totalCents, start);
   const seats = seatsOfMembers(ctx.members, b.orgId);
-  const { approval, view } = await openApproval({
+  // The batch's key: a retry after a failure between the approval and its lines finds that approval (4.12).
+  const { approval, view, replayed } = await openApproval({
     orgId: b.orgId,
     kind: "opening",
     round: 1,
@@ -131,13 +145,16 @@ export default defineEventHandler(async (event) => {
     amount: -totalCents / 100,
     openingAdjustment: made[0]!.id,
     lines: batch,
+    clientKey: b.clientKey,
     seats,
   });
   await getTypedDirectus().request((directusSdk as any).updateItemsBatch("opening_adjustments", made.map((a) => ({ id: a.id, approval: approval.id }))));
-  const origin = await safeRequestOrigin(event).catch(() => null);
-  await notifyApprovers({ orgId: b.orgId, approval, view, opening: { phrase }, origin });
+  if (!replayed) {
+    const origin = await safeRequestOrigin(event).catch(() => null);
+    await notifyApprovers({ orgId: b.orgId, approval, view, opening: { phrase }, origin });
+  }
   return {
-    replayed: prior.length > 0,
+    replayed: prior.length > 0 || !!replayed,
     approval: { id: approval.id, state: view.state, needed: view.needed },
     count: batch.items.length,
     totalCents,

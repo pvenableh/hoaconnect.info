@@ -66,7 +66,7 @@ function db(): Db {
   };
 }
 
-const state: { who: Who; db: Db } = { who: WHO.admin, db: db() };
+const state: { who: Who; db: Db; fail?: { failCreate?: string } } = { who: WHO.admin, db: db() };
 let fake: ReturnType<typeof stubGlobals>;
 let cap: MoneyCapture;
 const h: Record<string, (e: any) => Promise<any>> = {};
@@ -124,6 +124,32 @@ describe("sending a paid-ahead list", () => {
     as(WHO.pat);
     expect(await status(send())).toBe(403);
     expect(writes()).toHaveLength(0);
+  });
+
+  it("two submits at once make one batch and one approval, told once (4.12)", async () => {
+    as(WHO.ann);
+    const body = { orgId: ORG, clientKey: "key-pa-race-xxxx", lines: LIST, hold: true };
+    const [a, b] = await Promise.all([h.send!(ev({ body })), h.send!(ev({ body }))]);
+    expect(a.approval.id).toBe(b.approval.id);
+    expect(state.db.money_approvals).toHaveLength(1);
+    expect(state.db.money_approvals![0]!.client_key).toBe(`opening:${ORG}:key-pa-race-xxxx`);
+    expect(state.db.opening_adjustments).toHaveLength(34);
+    expect(new Set(state.db.opening_adjustments!.map((l) => l.approval))).toEqual(new Set([a.approval.id]));
+    expect(cap.notices).toHaveLength(1);
+  });
+
+  it("a retry after a failure between the approval and its lines finds that approval (4.12)", async () => {
+    as(WHO.ann);
+    const body = { orgId: ORG, clientKey: "key-pa-orphan-xxxx", lines: LIST, hold: true };
+    state.fail = { failUpdateBatch: "opening_adjustments" } as never;
+    await h.send!(ev({ body })).catch(() => null);
+    state.fail = undefined;
+    expect(state.db.money_approvals).toHaveLength(1);
+    expect(state.db.opening_adjustments!.every((l) => !l.approval)).toBe(true);
+    const r = await h.send!(ev({ body }));
+    expect(r).toMatchObject({ replayed: true, approval: { id: state.db.money_approvals![0]!.id } });
+    expect(state.db.money_approvals).toHaveLength(1);
+    expect(state.db.opening_adjustments!.every((l) => l.approval === r.approval.id)).toBe(true);
   });
 
   it("refuses a list with a problem before any write, naming each line", async () => {

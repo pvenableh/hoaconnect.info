@@ -31,7 +31,7 @@ import {
 // Moved to the pure module (D-66); re-exported for the routes that import it from here.
 export { asApplyOrder };
 import { cents, fromCents } from "#core/shared/money/charge-corrections";
-import { allocationDedupeKey, creditAppliedDedupeKey, fundsDedupeKeysOn, isRecordNotUnique, onUnlessOff } from "#core/shared/funds/dedupe";
+import { allocationDedupeKey, creditApplicationRows, fundsDedupeKeysOn, isRecordNotUnique, onUnlessOff } from "#core/shared/funds/dedupe";
 import { requestStatusAfter } from "#core/shared/billing/refund";
 import { excessShare, settleCharge } from "#core/shared/funds/settle";
 import { unappliedCredit } from "#core/shared/funds/balances";
@@ -854,7 +854,8 @@ export function chargeSettlement(
  * what they owe now"): the billing worker's step (planCreditApplications) for
  * one credit, as `credit_applied` rows under that transaction with the
  * worker's replay keys, then the charges settled from their allocations. A
- * run racing the worker writes nothing twice (payment_allocations.dedupe_key).
+ * run racing the worker writes nothing twice: one application per balance
+ * (payment_allocations.application_key, 4.12), whatever charges each planned.
  * Returns the cents applied.
  */
 export async function applyCreditNow(
@@ -887,18 +888,7 @@ export async function applyCreditNow(
     const heldBefore = credits.find((c) => c.transactionId === plan.transactionId)?.cents ?? 0;
     try {
       await directus.request(
-        createItems("payment_allocations" as never, plan.lines.map((l) => ({
-          organization: input.orgId,
-          transaction: plan.transactionId,
-          payment_request: l.chargeId,
-          fund: l.fundId,
-          member: plan.memberId,
-          kind: l.kind,
-          amount: fromCents(l.amountCents),
-          date: input.date,
-          refund_ref: null,
-          ...(dedupe ? { dedupe_key: creditAppliedDedupeKey(plan.transactionId, heldBefore, l) } : {}),
-        })) as any),
+        createItems("payment_allocations" as never, creditApplicationRows(plan, { orgId: input.orgId, date: input.date, heldCentsBefore: heldBefore, dedupe }) as any),
       );
     } catch (e) {
       if (!isRecordNotUnique(e)) throw e;

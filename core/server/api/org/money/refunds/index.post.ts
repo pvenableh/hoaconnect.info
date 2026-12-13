@@ -66,7 +66,7 @@ export default defineEventHandler(async (event) => {
   const checked = planLineRefund({ tx: { ...tx, id: String(tx.id) }, rows: read.allocs ?? [], lines: b.lines as RefundLineAsk[], feeCents: b.feeCents, now: new Date() });
   if (checked.refusal) throw createError({ statusCode: checked.refusal.status, message: checked.refusal.message, data: { reason: checked.refusal.reason } });
 
-  const { approval, view } = await openApproval({
+  const { approval, view, replayed } = await openApproval({
     orgId: b.orgId,
     kind: "refund",
     round: 1,
@@ -76,8 +76,11 @@ export default defineEventHandler(async (event) => {
     amount: checked.plan.totalCents / 100,
     transaction: String(tx.id),
     lines: { lines: checked.plan.lines, feeCents: checked.plan.feeCents, clientKey: b.clientKey },
+    clientKey: b.clientKey,
     seats: await loadCurrentSeats(b.orgId),
   });
+  // Two submits at once: the database kept one approval (4.12); the other answers it.
+  if (replayed) return { replayed: true, approval: { id: approval.id, state: approval.state } };
   const asked = await askedSubjectOf(b.orgId, approval);
   await notifyApprovers({ orgId: b.orgId, approval, view, asked, origin: await safeRequestOrigin(event).catch(() => null) });
   return {

@@ -49,7 +49,7 @@ export default defineEventHandler(async (event) => {
   const member = read.member?.[0];
   if (!member || member.status !== "active") throw createError({ statusCode: 422, message: "That household is not an active member of this community." });
 
-  const { approval, view } = await openApproval({
+  const { approval, view, replayed } = await openApproval({
     orgId: b.orgId,
     kind: "credit",
     round: 1,
@@ -59,8 +59,11 @@ export default defineEventHandler(async (event) => {
     amount: amountCents / 100,
     member: b.memberId,
     lines: { applyNow: b.applyNow !== false, clientKey: b.clientKey },
+    clientKey: b.clientKey,
     seats: await loadCurrentSeats(b.orgId),
   });
+  // Two submits at once: the database kept one approval (4.12); the other answers it.
+  if (replayed) return { replayed: true, approval: { id: approval.id, state: approval.state } };
   const asked = await askedSubjectOf(b.orgId, approval);
   await notifyApprovers({ orgId: b.orgId, approval, view, asked, origin: await safeRequestOrigin(event).catch(() => null) });
   return { replayed: false, approval: { id: approval.id, state: approval.state, needed: view.needed }, phrase: asked?.phrase ?? null };

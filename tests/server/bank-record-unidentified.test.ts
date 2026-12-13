@@ -87,6 +87,16 @@ describe("record a bank row as Unidentified", () => {
     expect(cap.ledger.map((e) => e.event_type)).toEqual(["payment_recorded", "deposit_matched"]);
   });
 
+  it("two people recording the row at once make one payment (4.12)", async () => {
+    const results = await Promise.allSettled([call("dep"), call("dep")]);
+    expect(state.db.payment_transactions).toHaveLength(1);
+    expect(state.db.payment_transactions![0]!.dedupe_key).toBe("bank_row:dep:1");
+    expect(state.db.payment_deposits).toHaveLength(1);
+    expect(results.map((r) => r.status).sort()).toEqual(["fulfilled", "rejected"]);
+    const refused = results.find((r) => r.status === "rejected") as PromiseRejectedResult;
+    expect(refused.reason.data?.reason).toBe("already_recorded");
+  });
+
   it("answers a replay of the key, booking nothing more", async () => {
     const clientKey = crypto.randomUUID();
     const first = await call("dep", { clientKey });

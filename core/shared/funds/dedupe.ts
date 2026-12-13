@@ -72,6 +72,54 @@ export const refundDedupeKey = (refundRef: string, line: KeyLine): string =>
 export const creditAppliedDedupeKey = (transactionId: string, heldCentsBefore: number, line: KeyLine): string =>
   `credit_applied:${transactionId}:${Math.round(heldCentsBefore)}:${line.chargeId ?? "credit"}`;
 
+/**
+ * Package 4.12's replay keys (scripts/lib/replay-keys.ts). Each is one nullable
+ * unique field; a second copy of the write is refused with RECORD_NOT_UNIQUE
+ * and the writer reads the first.
+ */
+/** money_approvals.client_key: one approval per ask (`kind`, community and the sheet's key). */
+export const approvalClientKey = (kind: string, orgId: string, clientKey: string): string => `${kind}:${orgId}:${clientKey}`;
+/**
+ * payment_transactions.dedupe_key: one payment per bank row, whoever records
+ * it. `nth` counts the row's payments before this one (one after a reversal
+ * was undone), so two people recording it at once compute the same key.
+ */
+export const bankRowPaymentKey = (rowId: string, nth: number): string => `bank_row:${rowId}:${nth}`;
+/** payment_allocations.application_key: one application of a transaction's held credit from one balance. */
+export const creditApplicationKey = (transactionId: string, heldCentsBefore: number): string =>
+  `credit_applied:${transactionId}:${Math.round(heldCentsBefore)}`;
+/**
+ * One application of held credit as `payment_allocations` rows (the billing
+ * worker's and `applyCreditNow`'s, in dollars). The credit side carries
+ * `application_key` (4.12), written whatever `dedupe` says: two runs applying
+ * the same credit from the same balance, onto the same charges or others,
+ * write one application.
+ */
+export function creditApplicationRows(
+  plan: { transactionId: string; memberId: string; lines: AllocLine[] },
+  ctx: { orgId: string; date: string; heldCentsBefore: number; dedupe: boolean },
+) {
+  const keyed = plan.lines.find((l) => !l.chargeId) ?? plan.lines[0];
+  return plan.lines.map((l) => ({
+    organization: ctx.orgId,
+    transaction: plan.transactionId,
+    payment_request: l.chargeId,
+    fund: l.fundId,
+    member: plan.memberId,
+    kind: l.kind,
+    amount: Math.round(l.amountCents) / 100,
+    date: ctx.date,
+    refund_ref: null,
+    ...(ctx.dedupe ? { dedupe_key: creditAppliedDedupeKey(plan.transactionId, ctx.heldCentsBefore, l) } : {}),
+    ...(l === keyed ? { application_key: creditApplicationKey(plan.transactionId, ctx.heldCentsBefore) } : {}),
+  }));
+}
+
+/** payment_schedules.dedupe_key: one schedule per fund per wizard submit. */
+export const scheduleDedupeKey = (groupId: string, fundId: string | null | undefined): string => `${groupId}:${fundId ?? "none"}`;
+/** statement_sends.send_key: one statement per household per send request. */
+export const statementSendKey = (orgId: string, requestKey: string, memberId: string): string => `${orgId}:${requestKey}:${memberId}`;
+
 /** The key for one allocation line, by its kind. */
 export function allocationDedupeKey(
   line: AllocLine,
