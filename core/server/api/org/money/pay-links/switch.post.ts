@@ -23,6 +23,7 @@ export default defineEventHandler(async (event) => {
   if (!parsed.success) throw createError({ statusCode: 400, message: "Say whether paying from a link is on." });
   const { orgId, on } = parsed.data;
   await requireAdminAccess(event, orgId);
+  await requireModule(event, orgId, "payments");
 
   return inOrgModulesQueue(orgId, async () => {
     const directus = getTypedDirectus();

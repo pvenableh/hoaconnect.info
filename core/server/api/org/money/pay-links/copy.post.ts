@@ -27,6 +27,7 @@ export default defineEventHandler(async (event) => {
   });
   const members = read.members ?? [];
   await requireReceivablesRecordFrom(event, members, seatsOfMembers(members, orgId));
+  await requireModule(event, orgId, "payments");
   const member = members.find((m) => String(m.id) === memberId);
   if (!member) throw createError({ statusCode: 404, message: "That home isn't in this community." });
 

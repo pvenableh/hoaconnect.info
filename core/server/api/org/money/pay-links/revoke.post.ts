@@ -50,6 +50,7 @@ export default defineEventHandler(async (event) => {
   }
   const members = read.members ?? [];
   const access = await requireReceivablesRecordFrom(event, members, seatsOfMembers(members, orgId));
+  await requireModule(event, orgId, "payments");
   if (!memberId && !access.isAdmin) throw createError({ statusCode: 403, message: "Only an admin can turn off every link." });
   const member = memberId ? members.find((m) => String(m.id) === memberId) : null;
   if (memberId && !member) throw createError({ statusCode: 404, message: "That home isn't in this community." });

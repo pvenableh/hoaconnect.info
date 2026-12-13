@@ -42,6 +42,7 @@ let links: Array<{ id: string }>;
 let modules: Record<string, unknown> | null;
 let activeCount: string;
 let missingSchema: boolean;
+let paymentsOn: boolean;
 
 const actor = { userId: ADMIN_USER, name: "Pat Lee", email: "pat@example.com" };
 
@@ -59,6 +60,10 @@ beforeEach(() => {
   modules = {};
   activeCount = "3";
   missingSchema = false;
+  paymentsOn = true;
+  vi.stubGlobal("requireModule", async (_e: unknown, _o: string, key: string) => {
+    if (key === "payments" && !paymentsOn) throw Object.assign(new Error("module off"), { statusCode: 404 });
+  });
   issuePayLinks.mockImplementation(async (_o: string, ids: string[]) =>
     new Map(ids.map((id) => [id, { memberId: id, linkId: "link-9", url: "https://app.test/pay/tok", shortUrl: "https://app.test/p/ABCD", code: "ABCD-EFGH", expiresAt: "2027-02-01T00:00:00.000Z" }])),
   );
@@ -240,5 +245,20 @@ describe("GET /api/org/money/pay-links/summary", () => {
     expect(await summary(event)).toEqual({ on: true, available: false, active: 0 });
     isAdmin = false;
     await expect(summary(event)).rejects.toMatchObject({ statusCode: 403 });
+  });
+});
+
+describe("payments switched off", () => {
+  it("every staff route answers 404 and writes nothing", async () => {
+    paymentsOn = false;
+    body = { orgId: ORG, memberId: MEMBER };
+    await expect(revoke(event)).rejects.toMatchObject({ statusCode: 404 });
+    await expect(copy(event)).rejects.toMatchObject({ statusCode: 404 });
+    body = { orgId: ORG, on: false };
+    await expect(switchRoute(event)).rejects.toMatchObject({ statusCode: 404 });
+    query = { orgId: ORG };
+    await expect(summary(event)).rejects.toMatchObject({ statusCode: 404 });
+    expect(writes).toHaveLength(0);
+    expect(issuePayLinks).not.toHaveBeenCalled();
   });
 });

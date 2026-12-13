@@ -13,6 +13,7 @@ export default defineEventHandler(async (event) => {
   const orgId = String(getQuery(event).orgId || "");
   if (!orgId) throw createError({ statusCode: 400, message: "orgId is required" });
   await requireAdminAccess(event, orgId);
+  await requireModule(event, orgId, "payments");
   const org = { collection: "hoa_organizations", filter: { id: { _eq: orgId } }, fields: ["id", "modules"], limit: 1 };
   const active = {
     collection: "pay_links",

@@ -35,7 +35,9 @@ export default defineEventHandler(async (event) => {
     logPayLink(link.log, "account", "sign_in");
     return { next: "sign_in" as const, url: `/auth/login?redirect=/${link.org.slug}/payments%23autopay` };
   }
-  const email = String(link.row.member && typeof link.row.member === "object" ? ((link.row.member as { email?: unknown }).email ?? "") : "")
+  // The roster's address: accepting adopts the roster row by it.
+  const rowMember = (link.row as { member?: unknown }).member;
+  const email = String(rowMember && typeof rowMember === "object" ? ((rowMember as { email?: unknown }).email ?? "") : "")
     .trim()
     .toLowerCase();
   if (!email) {
