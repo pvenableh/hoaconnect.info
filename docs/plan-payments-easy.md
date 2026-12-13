@@ -448,7 +448,7 @@ dropped and 6.3 becomes the product.
 
 | Id | Model | Depends | Package | Done when | Status |
 |---|---|---|---|---|---|
-| 6.0 | Opus | R2, Q3, 4.5 | Spec `docs/spec-fund-routing.md`: fund → account mapping screen, the daily routing rule in cents (what each account is owed from settled payments, less refunds and returns, never more than the Stripe balance), holdback for ACH not yet settled, what happens on a failed payout | Committed | ☐ |
+| 6.0 | Opus | R2, Q3, 4.5 | Spec `docs/spec-fund-routing.md`: **the law the community follows** (Decided 11: a region picker — a state, and within Florida, condominium Ch. 718 or HOA Ch. 720 — set by an admin in Settings, its schema field named for 6.1's schema stop, and what each choice turns on; read 718 and 720 from the statute and say whether either requires the two-payment switch), fund → account mapping screen, the daily routing rule in cents (what each account is owed from settled payments, less refunds and returns, never more than the Stripe balance), holdback for ACH not yet settled, what happens on a failed payout | Committed | ☐ |
 | 6.1 | Opus | 6.0 | `core/shared/funds/routing.ts` (pure): from settled allocations, refunds and earlier payouts to one amount per account. Tests for refunds after payout, a closed fund, an unmapped fund (goes to the default account and is reported) | Sum of the planned payouts equals the available balance to the cent | ☐ |
 | 6.2 | Sonnet | 6.1 | Routed payouts: a guided step to add the second account in the Express dashboard, the switch to manual payouts, the daily job, payout rows per account, failure notices. Test mode only until Peter turns it on for a community | In test mode, a payment with an Operating line and a Reserve line produces two payouts of the right amounts | ☐ |
 | 6.3 | Sonnet | 6.1 | **Guided sweep** for communities without routed payouts: "Move $640 from Operating to Reserve savings" with the payments behind the number, Mark as Moved, and the bank feed confirming the pair | The owed figure returns to zero when the pair is matched | ☐ |
@@ -680,7 +680,16 @@ tap count in the Shipped section. Targets:
     assessment money never passes through the same balance as operating money,
     a per-community switch makes the one Pay tap two payments, one per account.
     Package 6.0 checks the rule for Florida from the statute before 6.1 starts.
-    Not yet answered by Peter.
+    **Decided (Peter, 2026-12-13): A by default** (one bill, one Pay, routed
+    payouts or the guided sweep). **Each community chooses the law it follows
+    by region**: a state, and within Florida, condominium (Ch. 718) or HOA
+    (Ch. 720); a community's choice is what Phase 6 (and anything later that
+    depends on the statute) reads. 6.0 reads 718 and 720 from the statute and
+    says whether either forbids the short shared Stripe balance; where one
+    does, the two-payment switch (B) is that law's default. 1033 Lenox
+    follows Ch. 718. The existing late-fee preset (`collection_rules_preset`,
+    `fl_condo`/`fl_hoa`, 4.9) is a one-time preset, not this setting; 6.0
+    says whether the new setting suggests it.
 
 12. **Interest on late amounts: an option per community** (Peter, 2026-12-12; the
     statute reading in spec-payments-desk D-41 adopted by Peter the same day:
