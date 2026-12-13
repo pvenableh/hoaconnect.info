@@ -752,7 +752,7 @@ Same conductor rules (plan-payments-easy §7). PB.A is done.
 | PB.7a | Opus | PB.7 | `earlier-history.ts`, owner route, My account section, Share/Unshare, preview as owner, Something Looks Wrong, reference-ledger import | Ownership-date cut; no wording in the answer; no live reader imports it | As the plan's PB.7a row |
 | PB.8 | Opus | PB.2 | PDF reading under the AI gate (`ai_access` key), fix screen | Stripping test; proof gate | A 12-page PDF imports proved or names the rows in doubt |
 | PB.8a | Opus | PB.5, PB.6a | Review with the Assistant | Payload holds no account or reference number | As the plan's PB.8a row |
-| PB.9 | Opus | all | Review | Full suite, typecheck, `check:books`, walks as admin, Treasurer, board seat, bookkeeper, owner (finds nothing unshared) | Clean |
+| PB.9 | Opus | all | Review, plus two file gaps (Peter, 2026-12-13): `past-<year>.csv` (and `past-<year>-compared.csv` where old records were pasted) in the bookkeeper pack (`core/server/utils/bookkeeper-pack.ts`), and the fund figures ("What each fund should hold", PB.6a) in the year summary PDF (`past-report-files.ts`) | Full suite, typecheck, `check:books`, walks as admin, Treasurer, board seat, bookkeeper, owner (finds nothing unshared) | Clean |
 
 PB.2 and PB.4 can run in either order after PB.1 (different files); one writer at a time.
 
