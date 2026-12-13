@@ -186,6 +186,19 @@ describe("buildPack: deposits and unidentified money", () => {
     expect(packProblems(rows, pack)).toEqual([]);
   });
 
+  it("named before its deposit closes: reclassed and on its way, and the pack still returns to zero (4.6)", () => {
+    const rows = base();
+    rows.deposits = [];
+    rows.transactions = rows.transactions.map((t) =>
+      t.id === "tx-u" ? { ...t, deposit: null, unidentified: false, member: "m-1", received_on: "2026-12-03", assigned_at: "2026-12-04T10:00:00Z" } : t,
+    );
+    rows.allocations = [...rows.allocations, { id: "a-u", kind: "payment", amount: 50, date: "2026-12-03", transaction: "tx-u", payment_request: "c-roof", fund: ROOF }];
+    const dec = buildPack(rows, "2026-12");
+    expect(dec.postings.filter((p) => p.paymentId === "tx-u").map((p) => p.kind)).toEqual(["reclass", "reclass"]);
+    expect(dec.notSettled.find((n) => n.paymentId === "tx-u")).toMatchObject({ why: "on_its_way" });
+    expect(packProblems(rows, dec)).toEqual([]);
+  });
+
   it("naming it later reclasses in that month, netting to zero, with no settlement", () => {
     const rows = base();
     rows.transactions = rows.transactions.map((t) => (t.id === "tx-u" ? { ...t, unidentified: false, member: "m-1", assigned_at: "2026-12-04T10:00:00Z" } : t));

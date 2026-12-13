@@ -628,7 +628,9 @@ export function packProblems(rows: PackRows, pack: Pack): string[] {
       problems.push(`${pack.month} ${name}: the pack posts ${usd(got.get(f) ?? 0)}, the settled payments' allocations make ${usd(want.get(f) ?? 0)}`);
     }
   }
-  const posted = new Set(pack.postings.filter((p) => p.kind !== "unidentified" && p.paymentId).map((p) => p.paymentId));
+  // A reclass moves no money: a payment named before its deposit closes is
+  // reclassed and still on its way, which is not a double count (4.6).
+  const posted = new Set(pack.postings.filter((p) => p.kind !== "unidentified" && p.kind !== "reclass" && p.paymentId).map((p) => p.paymentId));
   for (const n of pack.notSettled) {
     if (n.why !== "unidentified" && posted.has(n.paymentId)) problems.push(`${pack.month} payment ${n.reference || n.paymentId.slice(0, 8)} is both posted and not settled`);
   }
