@@ -64,9 +64,9 @@
             button
             icon="lucide:alarm-clock"
             title="Late fees and interest"
-            :meta="lateFeeSummary"
+            :meta="rules ? lateFeeSummary : 'Loading…'"
             data-testid="payment-row-late"
-            @click="open('late')"
+            @click="rules && open('late')"
           />
         </li>
       </AppGroupedList>
@@ -77,7 +77,7 @@
       </p>
     </section>
 
-    <PaymentCollectionRulesPresetSheet v-model:open="floridaOpen" :organization="organization" @applied="applied" />
+    <PaymentCollectionRulesPresetSheet v-model:open="floridaOpen" :organization="onFile" @applied="applied" />
 
     <!-- One sheet, its body by group. Each Save writes the form's one payload. -->
     <AppBottomSheet
@@ -334,6 +334,19 @@ const ORDER_OPTIONS: Array<{ value: ApplyOrder; label: string }> = [
   { value: "interest_first", label: "Interest, then late fees, then collection costs, then assessments" },
 ];
 
+// The collection rules come from their own route (server token): the HOA Admin
+// policy cannot read late_fee_percent or interest_*, and a form filled from
+// what it can read saved interest off (4.6). Until it answers, the sheet stays shut.
+const { data: rules } = useFetch<Partial<HoaOrganization>>("/api/org/money/collection-rules", {
+  query: computed(() => ({ orgId: props.organization.id })),
+  server: false,
+  default: () => null as any,
+});
+const onFile = computed<HoaOrganization>(() => ({ ...props.organization, ...(rules.value ?? {}) }));
+const keep = (r: Partial<HoaOrganization>) => {
+  rules.value = { ...(rules.value ?? {}), ...r };
+};
+
 // The fee field is added by scripts/add-payment-fee-fields.ts: until then the row has no such key and the card stays hidden.
 const feeFieldExists = computed(() => props.organization.convenience_fee_payer !== undefined);
 const feePayerOf = (org: HoaOrganization): "owner" | "community" => (org.convenience_fee_payer === "community" ? "community" : "owner");
@@ -357,7 +370,7 @@ const formOf = (org: HoaOrganization) => {
     feePayer: feePayerOf(org),
   };
 };
-const form = ref(formOf(props.organization));
+const form = ref(formOf(onFile.value));
 
 const capOf = (v: string | number | null | undefined): number | null => {
   const n = Number(v);
@@ -385,7 +398,7 @@ const rateProblem = computed(() => {
 });
 
 // The rows read what is on file; the sheet edits the form.
-const saved = computed(() => formOf(props.organization));
+const saved = computed(() => formOf(onFile.value));
 const instructionsSummary = computed(() => saved.value.paymentInstructions.trim() || "None yet");
 const feePayerSummary = computed(() => (saved.value.feePayer === "community" ? "The association pays" : "The owner pays"));
 const lateFeeSummary = computed(() => {
@@ -395,13 +408,13 @@ const lateFeeSummary = computed(() => {
 
 // A sheet opens on what is on file, so a cancelled edit never rides along with the next save.
 function open(group: PaymentGroup) {
-  form.value = formOf(props.organization);
+  form.value = formOf(onFile.value);
   sheet.value = group;
 }
 
 // Check if form has changes
 const hasChanges = computed(() => {
-  const saved = formOf(props.organization);
+  const saved = formOf(onFile.value);
   return (Object.keys(saved) as (keyof typeof saved)[]).some((k) => {
     if (k === "feePayer" && !feeFieldExists.value) return false;
     return form.value[k] !== saved[k];
@@ -414,7 +427,7 @@ useUnsavedWork().guardUnsaved(hasChanges);
 
 // Watch for prop changes
 watch(
-  () => props.organization,
+  onFile,
   (newOrg) => {
     form.value = formOf(newOrg);
   },
@@ -422,7 +435,10 @@ watch(
 );
 
 // The preset sheet saved through the same route: fold in what it answered.
-const applied = (rules: Partial<HoaOrganization>) => emit("updated", { ...props.organization, ...rules });
+const applied = (r: Partial<HoaOrganization>) => {
+  keep(r);
+  emit("updated", { ...props.organization, ...r });
+};
 
 // Save changes
 const saveChanges = async () => {
@@ -434,7 +450,7 @@ const saveChanges = async () => {
     let next: HoaOrganization = props.organization;
     // The collection rules are written only through their route (audited, and refused while QuickBooks leads).
     if (sheet.value === "late") {
-      const rules = await $fetch<Partial<HoaOrganization>>("/api/org/money/collection-rules", {
+      const saved = await $fetch<Partial<HoaOrganization>>("/api/org/money/collection-rules", {
         method: "PATCH",
         body: {
           orgId: props.organization.id,
@@ -451,7 +467,8 @@ const saveChanges = async () => {
           returned_payment_fee: capOf(form.value.returnedFee),
         },
       });
-      next = { ...next, ...rules };
+      keep(saved);
+      next = { ...next, ...saved };
     } else {
       const updated = await updateOrganization(props.organization.id, {
         payment_instructions: form.value.paymentInstructions,

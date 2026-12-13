@@ -16,7 +16,7 @@ import { z } from "zod";
 import { buildCollectionRulesChangedEntry } from "#core/shared/ledger/entries";
 import { requireNoAccountingLead } from "#core/server/utils/quickbooks";
 import { APPLY_ORDERS, asApplyOrder, type ApplyOrder } from "#core/shared/funds/allocate";
-import { interestChangeWords, MAX_INTEREST_RATE, nextRateHistory, PRESET_NAMES, withPreset, type CollectionPreset } from "#core/shared/billing/collection-rules";
+import { COLLECTION_RULE_SETTINGS, interestChangeWords, MAX_INTEREST_RATE, nextRateHistory, PRESET_NAMES, withPreset, type CollectionPreset } from "#core/shared/billing/collection-rules";
 import { rateHistoryOf } from "#core/shared/billing/interest";
 import { dayInZone } from "#core/shared/billing/dues-plan";
 import { BILLING_TIMEZONE } from "#core/server/utils/dues-setup";
@@ -42,20 +42,7 @@ const body = z
   })
   .strict();
 
-const FIELDS = [
-  "late_fee_enabled",
-  "late_fee_amount",
-  "late_fee_kind",
-  "late_fee_percent",
-  "late_fee_repeat",
-  "late_fee_cap",
-  "payment_grace_period_days",
-  "returned_payment_fee",
-  "interest_enabled",
-  "interest_rate",
-  "allocation_order",
-  "collection_rules_preset",
-] as const;
+const FIELDS = COLLECTION_RULE_SETTINGS;
 type Field = (typeof FIELDS)[number];
 
 const LABELS: Record<Field, string> = {

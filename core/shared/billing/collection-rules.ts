@@ -59,6 +59,22 @@ export const PRESETS: Record<CollectionPreset, PresetValues> = {
   },
 };
 
+/** The collection rules on `hoa_organizations`: written only by PATCH /api/org/money/collection-rules, read by its GET. */
+export const COLLECTION_RULE_SETTINGS = [
+  "late_fee_enabled",
+  "late_fee_amount",
+  "late_fee_kind",
+  "late_fee_percent",
+  "late_fee_repeat",
+  "late_fee_cap",
+  "payment_grace_period_days",
+  "returned_payment_fee",
+  "interest_enabled",
+  "interest_rate",
+  "allocation_order",
+  "collection_rules_preset",
+] as const;
+
 export const PRESET_NAMES: Record<CollectionPreset, string> = {
   fl_condo: "Florida condominium",
   fl_hoa: "Florida homeowners' association",

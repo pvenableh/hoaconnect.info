@@ -11,6 +11,7 @@ vi.mock("@directus/sdk", async () => (await import("./__fixtures__/responsibilit
 const state: { who: Who; db: Db } = { who: PERSONAS.admin, db: {} };
 let fake: ReturnType<typeof stubGlobals>;
 let patch: (e: any) => Promise<any>;
+let get: (e: any) => Promise<any>;
 const audit: any[] = [];
 
 const db = (): Db => {
@@ -31,6 +32,7 @@ beforeAll(async () => {
   vi.stubGlobal("writeAuditEntry", async (entry: any) => void audit.push(entry));
   vi.stubGlobal("ledgerActorFor", async () => ({ userId: state.who.userId, name: "Ada Min", email: "ada@example.test" }));
   patch = (await import("#core/server/api/org/money/collection-rules.patch")).default;
+  get = (await import("#core/server/api/org/money/collection-rules.get")).default;
 });
 
 beforeEach(() => {
@@ -122,5 +124,19 @@ describe("PATCH /api/org/money/collection-rules", () => {
       await call({ allocation_order: "interest_first" });
       expect(writes()[0]!.data).toEqual({ allocation_order: "interest_first" });
     });
+  });
+});
+
+describe("GET /api/org/money/collection-rules (4.6)", () => {
+  it("answers every rule on file, the ones the HOA Admin policy cannot read included", async () => {
+    Object.assign(state.db.hoa_organizations![0]!, { late_fee_kind: "greater_of", late_fee_percent: "5.00", interest_enabled: true, interest_rate: "18.00", allocation_order: "interest_first" });
+    const out = await get(ev({ query: { orgId: ORG } }));
+    expect(out).toMatchObject({ late_fee_kind: "greater_of", late_fee_percent: "5.00", interest_enabled: true, interest_rate: "18.00", allocation_order: "interest_first", payment_grace_period_days: 15 });
+    expect(writes()).toHaveLength(0);
+  });
+
+  it("is for admins", async () => {
+    state.who = PERSONAS.board;
+    await expect(get(ev({ query: { orgId: ORG } }))).rejects.toMatchObject({ statusCode: 403 });
   });
 });
