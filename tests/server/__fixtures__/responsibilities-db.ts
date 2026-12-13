@@ -87,6 +87,8 @@ const RELATIONS: Record<string, Record<string, string>> = {
   hoa_meetings_files: { hoa_meetings_id: "hoa_meetings", directus_files_id: "directus_files" },
   // tests/server/member-restrictions-routes.test.ts, can-post.test.ts (docs/spec-member-restrictions.md)
   hoa_member_restrictions: { member: "hoa_members", imposed_by: "directus_users", lifted_by: "directus_users", organization: "hoa_organizations" },
+  // tests/server/past-books-imports.test.ts (docs/spec-past-books.md §2.6)
+  bank_row_lines: { row: "bank_transactions" },
 };
 
 /** One-to-many aliases: collection.alias → [the many collection, its key back to the one]. */
@@ -220,7 +222,8 @@ export const UNIQUE_FIELDS: Record<string, readonly string[]> = {
   payment_transactions: ["dedupe_key"],
   payment_allocations: ["application_key"],
   payment_schedules: ["dedupe_key"],
-  bank_transactions: ["payout_key"],
+  bank_transactions: ["payout_key", "external_id"],
+  bank_statement_imports: ["client_key"],
   statement_sends: ["send_key"],
 };
 

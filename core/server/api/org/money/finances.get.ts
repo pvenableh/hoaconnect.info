@@ -17,6 +17,7 @@
  * bank rows. Read-only; the page writes nothing.
  */
 import { buildFinances, type FinancesViewer } from "#core/shared/reporting/finances";
+import { FEED_ONLY, booksStartFrom, booksStartSpecs, isBeforeStart } from "#core/shared/bank/past-rows";
 import { fiscalYearOf } from "#core/shared/finance/reports";
 import { localIsoDate, orgTimeZone } from "#core/shared/org-timezone";
 import { RESIDENCY_UNIT_FIELDS, standingFor } from "#core/shared/members/residency";
@@ -82,10 +83,12 @@ export default defineEventHandler(async (event) => {
     },
     bank: {
       collection: "bank_transactions",
-      filter: { organization: { _eq: orgId }, amount: { _lt: 0 } },
+      // Feed rows only, and (below) none before the books' start: a past year's untagged money is Past Years' (spec-past-books §3).
+      filter: { organization: { _eq: orgId }, amount: { _lt: 0 }, ...FEED_ONLY },
       fields: ["amount", "date", "pending", "removed_at", "match_kind"],
       limit: -1,
     },
+    ...booksStartSpecs(orgId),
   });
 
   // Who is asking: the board answer, the owner answer, or nothing.
@@ -138,6 +141,7 @@ export default defineEventHandler(async (event) => {
   const gate = await orgGateOf(event, orgId);
   const bankOn = moduleOn(gate?.modules, "bank_feed");
 
+  const bookStart = booksStartFrom(read);
   return buildFinances({
     viewer,
     allocations,
@@ -153,7 +157,7 @@ export default defineEventHandler(async (event) => {
     budgets,
     ownersSeeVendors: org?.owners_see_vendors === true,
     memberNames,
-    bankRows: bankOn ? ((read.bank ?? []) as any[]) : null,
+    bankRows: bankOn ? ((read.bank ?? []) as any[]).filter((r) => !isBeforeStart(r, bookStart)) : null,
     quickbooksLeads: org?.quickbooks_leads === true,
   });
 });

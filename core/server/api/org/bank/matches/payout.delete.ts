@@ -6,9 +6,13 @@
  * and its `bank_account` when the match gave it (the account's mask is not the
  * one Stripe named). A row not matched to a payout answers `unmatched: false`.
  * Who: `canMatchDeposits`, then the Track module; 409 before the bank schema.
+ *
+ * An uploaded statement row is refused (409 `before_start`): it is never
+ * matched. A feed row from before the books' start may still be unmatched,
+ * so a match made before the start was guarded can be undone.
  */
 import { updateItem } from "@directus/sdk";
-import { TRANSACTION_FIELDS, bankGate, bankOrgId, bankRefId, guardBank, readBankRows, refuseBank, transactionOut } from "#core/server/utils/bank";
+import { TRANSACTION_FIELDS, bankGate, bankOrgId, bankRefId, guardBank, isUploadedRow, readBankRows, refuseBank, refuseBeforeStart, transactionOut } from "#core/server/utils/bank";
 
 export default defineEventHandler(async (event) => {
   const q = getQuery(event);
@@ -20,6 +24,7 @@ export default defineEventHandler(async (event) => {
   const org = { organization: { _eq: orgId } };
   const [row] = id ? await readBankRows("bank_transactions", { filter: { id: { _eq: id }, ...org }, fields: [...TRANSACTION_FIELDS], limit: 1 }) : [];
   if (!row) return refuseBank(404, "not_found");
+  if (isUploadedRow(row)) refuseBeforeStart(null, [id]);
   if (row.match_kind !== "payout") return { transaction: transactionOut(row), unmatched: false };
 
   const payoutId = bankRefId(row.payout);

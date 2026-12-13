@@ -10,6 +10,9 @@
  * answers as the first did and writes nothing; a second row matched to the
  * same payout at the same moment is refused (`payout_key` is unique, 4.12).
  *
+ * A row from before the books' start, or from an uploaded statement, is
+ * refused (409 `before_start`, spec-past-books rule 3).
+ *
  * Who: `canMatchDeposits`, then the Track module; 409 before the bank schema.
  */
 import { updateItem } from "@directus/sdk";
@@ -18,7 +21,7 @@ import { isRecordNotUnique } from "#core/shared/funds/dedupe";
 import { ledgerActorFor } from "#core/server/utils/member-names";
 import { readItemsBatch } from "#core/server/utils/directus-graphql";
 import {
-  TRANSACTION_FIELDS, bankGate, bankOrgId, bankRefId, buildPayoutMatchedEntry, guardBank, recordBankEntry, refuseBank, transactionOut,
+  TRANSACTION_FIELDS, bankGate, bankOrgId, bankRefId, booksStartFrom, booksStartSpecs, buildPayoutMatchedEntry, guardBank, recordBankEntry, refuseBank, requireAfterStart, transactionOut,
 } from "#core/server/utils/bank";
 
 export default defineEventHandler(async (event) => {
@@ -42,6 +45,7 @@ export default defineEventHandler(async (event) => {
       },
       found: { collection: "bank_transactions", fields: ["id"], filter: { ...org, match_kind: { _eq: "payout" }, payout: { _eq: payoutId } }, limit: -1 },
       accounts: { collection: "bank_accounts", fields: ["id", "name", "mask", "status", "receives_payments"], filter: org, limit: -1 },
+      ...booksStartSpecs(orgId),
     } as any),
   )) as Record<string, any[]>;
 
@@ -51,6 +55,7 @@ export default defineEventHandler(async (event) => {
   if (!row || !account || account.status === "hidden" || !payout) return refuseBank(404, "not_found");
 
   if (row.match_kind === "payout" && bankRefId(row.payout) === payoutId) return { transaction: transactionOut(row), recorded: false, already: true };
+  requireAfterStart([row], booksStartFrom(read));
   if (row.removed_at) refuseBank(409, "row_removed");
   if ((row.match_kind ?? "none") !== "none") refuseBank(409, "already_matched");
   if ((read.found ?? []).some((r) => r.id !== transactionId)) refuseBank(409, "payout_taken");

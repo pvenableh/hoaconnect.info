@@ -13,7 +13,7 @@ import { ledgerActorFor } from "#core/server/utils/member-names";
 import { bankRowPaymentKey, isRecordNotUnique } from "#core/shared/funds/dedupe";
 import { depositTotals } from "#core/shared/receivables/deposits";
 import { cents } from "#core/shared/money/charge-corrections";
-import { bankRefId, buildDepositMatchedEntry, guardBank, recordBankEntry, refuseBank, transactionOut } from "#core/server/utils/bank";
+import { bankRefId, booksStartSpecs, buildDepositMatchedEntry, guardBank, recordBankEntry, refuseBank, requireAfterStart, transactionOut } from "#core/server/utils/bank";
 
 const DEPOSIT_NOTE = "Recorded from the bank feed.";
 
@@ -27,18 +27,24 @@ export function depositIdFor(orgId: string, rowId: string): string {
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-5${h.slice(13, 16)}-a${h.slice(17, 20)}-${h.slice(20, 32)}`;
 }
 
-/** The reads about the row's own deposit. */
+/** The reads about the row's own deposit, and the books' start (rule 3). */
 export function rowDepositSpecs(orgId: string, depositId: string): Record<string, any> {
   const org = { organization: { _eq: orgId } };
   return {
+    ...booksStartSpecs(orgId),
     accounts: { collection: "bank_accounts", fields: ["id", "name", "mask", "status"], filter: org, limit: -1 },
     rowDeposit: { collection: "payment_deposits", fields: ["id", "status"], filter: { ...org, id: { _eq: depositId } }, limit: 1 },
     rowDepositPayments: { collection: "payment_transactions", fields: ["id", "status", "amount", "stripe_payment_intent_id"], filter: { ...org, deposit: { _eq: depositId } }, limit: -1 },
   };
 }
 
-/** Refuses a row that cannot become a payment now; `intentId` is this request's own. */
-export function refuseUnrecordableRow(row: Record<string, any>, rowDepositPayments: any[], intentId: string): void {
+/**
+ * Refuses a row that cannot become a payment now; `intentId` is this request's
+ * own. A row from before the books' `start` (or from an uploaded statement) is
+ * the Past Years worksheet's, never a live payment (spec-past-books rule 3).
+ */
+export function refuseUnrecordableRow(row: Record<string, any>, rowDepositPayments: any[], intentId: string, start: string | null): void {
+  requireAfterStart([row], start);
   if (row.removed_at) refuseBank(409, "row_removed");
   if ((row.match_kind ?? "none") !== "none") refuseBank(409, "already_matched");
   if (row.pending) refuseRow(409, "row_pending", "That row is still pending at the bank. Record it once it posts.");

@@ -11,6 +11,10 @@
  * household). The same match sent again (a double click) answers as the first
  * did and writes nothing.
  *
+ * Past rows (spec-past-books rule 3): an uploaded statement row is refused
+ * (409 `before_start`); a feed row dated before the books' start may match
+ * only a deposit dated before the start (cleared checks, §21.7).
+ *
  * Who: `canMatchDeposits` (admins, seats with `money:enter`, a manager with
  * `billing`), then the Track module. 409 before the bank schema, and while
  * deposits are not on (RECEIVABLES_FIELDS).
@@ -21,7 +25,7 @@ import { depositTotals } from "#core/shared/receivables/deposits";
 import { receivablesFieldsOn } from "#core/server/utils/allocations";
 import { readItemsBatch } from "#core/server/utils/directus-graphql";
 import {
-  TRANSACTION_FIELDS, bankGate, bankOrgId, bankRefId, buildDepositMatchedEntry, guardBank, recordBankEntry, refuseBank, transactionOut,
+  TRANSACTION_FIELDS, bankGate, bankOrgId, bankRefId, booksStartFrom, booksStartSpecs, buildDepositMatchedEntry, guardBank, isUploadedRow, recordBankEntry, refuseBank, refuseBeforeStart, transactionOut,
 } from "#core/server/utils/bank";
 
 const refuse = (statusCode: 400 | 404 | 409, reason: string, message: string): never => {
@@ -46,6 +50,7 @@ export default defineEventHandler(async (event) => {
       payments: { collection: "payment_transactions", fields: ["id", "status", "amount", "deposit"], filter: { ...org, deposit: { _eq: depositId } }, limit: -1 },
       found: { collection: "bank_transactions", fields: ["id"], filter: { ...org, deposit: { _eq: depositId }, match_kind: { _eq: "deposit" } }, limit: -1 },
       accounts: { collection: "bank_accounts", fields: ["id", "name", "mask", "status"], filter: org, limit: -1 },
+      ...booksStartSpecs(orgId),
     } as any)
   )) as Record<string, any[]>;
 
@@ -59,6 +64,10 @@ export default defineEventHandler(async (event) => {
   if (row.match_kind === "deposit" && bankRefId(row.deposit) === depositId) {
     return { transaction: transactionOut(row), deposit: { id: depositId, bank_account: bankRefId(deposit.bank_account) }, recorded: false, already: true };
   }
+  const start = booksStartFrom(read);
+  if (isUploadedRow(row)) refuseBeforeStart(start, [transactionId]);
+  const depositDay = deposit.deposit_date ? String(deposit.deposit_date).slice(0, 10) : null;
+  if (start && String(row.date).slice(0, 10) < start && (!depositDay || depositDay >= start)) refuseBeforeStart(start, [transactionId]);
   if (row.removed_at) refuseBank(409, "row_removed");
   if ((row.match_kind ?? "none") !== "none") refuseBank(409, "already_matched");
   if (row.pending) refuse(409, "row_pending", "That row is still pending at the bank. Match it once it posts.");

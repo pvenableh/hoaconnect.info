@@ -336,6 +336,29 @@ describe("removed rows", () => {
     expect(db.hoa_connections![0]!.sync_cursor).toBe("cursor-new");
   });
 
+  it("an uploaded statement row survives a page that removes and modifies other rows (spec-past-books §3)", async () => {
+    db.hoa_connections![0]!.sync_cursor = "cursor-old";
+    db.bank_accounts = [{ id: "acct-chk", organization: ORG, connection: "c-plaid", external_id: "acct-fixture-chk", status: "active" }];
+    const row = (id: string, ext: string, extra: Row) => ({ id, organization: ORG, account: "acct-chk", external_id: ext, date: "2025-11-01", amount: -10, pending: false, removed_at: null, match_kind: "none", ...extra });
+    const upload = row("t-up", "upload:imp-1:3", { source: "upload", statement_import: "imp-1", name: "ZELLE FROM SMITH J" });
+    db.bank_transactions = [row("t-gone", "x-gone", { source: "plaid" }), row("t-mod", "x-mod", { source: "plaid" }), { ...upload }];
+    answer = () => ({
+      body: {
+        added: [],
+        modified: [{ transaction_id: "x-mod", account_id: "acct-fixture-chk", date: "2025-11-02", amount: 12, name: "CHANGED", pending: false }],
+        removed: ["x-gone"].map((transaction_id) => ({ transaction_id })),
+        accounts: [],
+        next_cursor: "cursor-new",
+        has_more: false,
+      },
+    });
+    await sync();
+    const t = (id: string) => db.bank_transactions!.find((x) => x.id === id)!;
+    expect(t("t-gone").removed_at).toBe(NOW.toISOString());
+    expect(t("t-mod")).toMatchObject({ name: "CHANGED", amount: -12 });
+    expect(t("t-up")).toEqual(upload);
+  });
+
   it("a posted row keeps the pending row's match", async () => {
     db.bank_accounts = [{ id: "acct-chk", organization: ORG, connection: "c-plaid", external_id: "acct-fixture-chk", status: "active" }];
     db.hoa_connections![0]!.sync_cursor = "cursor-fixture-2";

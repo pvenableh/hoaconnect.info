@@ -7,6 +7,11 @@
  * range (YYYY-MM-DD) and `pending` (true or false). Rows of hidden accounts
  * are left out of the feed.
  *
+ * Uploaded statement rows and accounts kept from statements are never in the
+ * feed (spec-past-books §3). A row dated before the books' start carries
+ * `beforeStart: true`: it is the Past Years worksheet's, and the feed's
+ * Record actions refuse it.
+ *
  * `unit` or `vendor` keeps the rows a person confirmed as theirs. Each row
  * carries its `party`, or, when it has none, the `suggestions` from the names on
  * payments (§12) and the bank's own wording (`payee`). Before those records are
@@ -19,7 +24,10 @@ import { readItems } from "@directus/sdk";
 import { isSchemaMissing } from "#core/server/bank/sync";
 import { PARTY_FIELDS, PAYMENT_NAME_FIELDS, paymentNameFacts, partyOf, type Party } from "#core/server/utils/payment-names";
 import { payeeOf, suggestParties } from "#core/shared/bank/payment-names";
-import { TRANSACTION_FIELDS, bankGate, bankOrgId, readBankAccounts, readBankRows, refuseBank, bankRefId, transactionOut } from "#core/server/utils/bank";
+import { readItemsBatch } from "#core/server/utils/directus-graphql";
+import {
+  ACCOUNT_FIELDS, FEED_ONLY, TRANSACTION_FIELDS, bankGate, bankOrgId, booksStartFrom, booksStartSpecs, guardBank, isBeforeStart, isStatementsAccount, readBankRows, refuseBank, bankRefId, transactionOut,
+} from "#core/server/utils/bank";
 
 const MATCH_KINDS = ["none", "deposit", "transfer", "expense", "ignored", "payout"] as const;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -29,8 +37,16 @@ export default defineEventHandler(async (event) => {
   const orgId = await bankOrgId(event, q.orgId);
   await bankGate(event, orgId, "canReadFeed", "The bank feed");
 
-  const accounts = (await readBankAccounts(orgId)).filter((a) => a.status !== "hidden");
-  const filter: Record<string, unknown>[] = [{ organization: { _eq: orgId } }];
+  // One request: the accounts and the books' start.
+  const first = (await guardBank(() =>
+    readItemsBatch({
+      accounts: { collection: "bank_accounts", fields: [...ACCOUNT_FIELDS], filter: { organization: { _eq: orgId } }, sort: ["sort", "name"], limit: -1 },
+      ...booksStartSpecs(orgId),
+    } as any),
+  )) as Record<string, any[]>;
+  const start = booksStartFrom(first);
+  const accounts = (first.accounts ?? []).filter((a) => a.status !== "hidden" && !isStatementsAccount(a));
+  const filter: Record<string, unknown>[] = [{ organization: { _eq: orgId } }, FEED_ONLY];
 
   const account = typeof q.account === "string" ? q.account : "";
   if (account) {
@@ -104,7 +120,7 @@ export default defineEventHandler(async (event) => {
   };
   const names = new Map(accounts.map((a) => [a.id, a.name ?? null]));
   return {
-    transactions: rows.slice(0, limit).map((t) => ({ ...transactionOut(t), accountName: names.get(bankRefId(t.account) ?? "") ?? null, ...partyOut(t), ...recordedOut(t) })),
+    transactions: rows.slice(0, limit).map((t) => ({ ...transactionOut(t), accountName: names.get(bankRefId(t.account) ?? "") ?? null, beforeStart: isBeforeStart(t, start), ...partyOut(t), ...recordedOut(t) })),
     names: !!withNames,
     page,
     limit,

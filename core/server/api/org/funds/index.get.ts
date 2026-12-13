@@ -23,6 +23,7 @@
  */
 import { dueToFunds, fundBalances, operatingFundOf, type FundRow } from "#core/shared/funds/balances";
 import { dueBetweenFunds, type HoldingAccount } from "#core/shared/bank/holdings";
+import { FEED_ONLY } from "#core/shared/bank/past-rows";
 import { featureOn } from "#core/shared/finance/levels";
 import { receivablesFieldsOn } from "#core/server/utils/allocations";
 import { openingLineFrom, openingLineSpecs } from "#core/server/utils/opening";
@@ -57,7 +58,8 @@ async function bankHoldings(orgId: string): Promise<{
       matched: {
         collection: "bank_transactions",
         fields: ["id", "account", "match_kind", "deposit", "expense"],
-        filter: { ...org, match_kind: { _in: ["deposit", "expense"] }, removed_at: { _null: true } },
+        // Uploaded statement rows are never matched (spec-past-books §3): left out as a belt.
+        filter: { ...org, ...FEED_ONLY, match_kind: { _in: ["deposit", "expense"] }, removed_at: { _null: true } },
         limit: -1,
       },
       pairs: { collection: "fund_transfers", fields: ["id", "from_account", "to_account"], filter: { ...org, source: { _eq: "bank_pair" }, status: { _eq: "done" } }, limit: -1 },
@@ -81,7 +83,7 @@ async function bankHoldings(orgId: string): Promise<{
   const accounts = (read.accounts ?? []).map((a) => ({ id: String(a.id), fund: refOf(a.fund), status: a.status ?? "active", receives: a.receives_payments === true }));
   if (!accounts.length) return null;
 
-  const receiving = accounts.find((a) => a.receives && a.status !== "hidden")?.id ?? null;
+  const receiving = accounts.find((a) => a.receives && a.status !== "hidden" && a.status !== "statements")?.id ?? null;
   const depositAccount = new Map((read.deposits ?? []).map((d) => [String(d.id), refOf(d.bank_account)]));
   const seenOn = new Map<string, string>();
   const expenseAccount = new Map<string, string>();

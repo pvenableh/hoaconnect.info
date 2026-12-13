@@ -16,6 +16,9 @@
  * account, day and amount (never the feed's names). 403 for anyone else, 404
  * below Track, 409 before the bank schema. Deposits come only once the
  * receivables schema is on (RECEIVABLES_FIELDS); before it the list is empty.
+ * Only feed rows dated on or after the books' start are proposed: uploaded
+ * statement rows, rows before the start and accounts kept from statements
+ * never are (spec-past-books §3).
  * One Directus request after the gate. Money in dollars.
  */
 import { proposeTransferPairs } from "#core/shared/bank/pairing";
@@ -26,7 +29,7 @@ import { operatingFundOf, type FundRow } from "#core/shared/funds/balances";
 import { requireModule } from "#core/server/utils/addons";
 import { receivablesFieldsOn } from "#core/server/utils/allocations";
 import { readItemsBatch, type ReadSpec } from "#core/server/utils/directus-graphql";
-import { bankNum, bankOrgId, bankRefId, bankSpecs, bankViewerFrom, guardBank, transactionOut } from "#core/server/utils/bank";
+import { FEED_ONLY, bankNum, bankOrgId, bankRefId, bankSpecs, bankViewerFrom, booksStartFrom, booksStartSpecs, guardBank, isBeforeStart, isStatementsAccount, transactionOut } from "#core/server/utils/bank";
 
 /** Payments read to sum the deposits (as the deposits list caps them). */
 const PAYMENT_CAP = 5000;
@@ -41,11 +44,12 @@ export default defineEventHandler(async (event) => {
   const org = { organization: { _eq: orgId } };
   const depositsOn = receivablesFieldsOn();
   const specs: Record<string, ReadSpec> = {
+    ...booksStartSpecs(orgId),
     accounts: { collection: "bank_accounts", fields: ["id", "name", "mask", "fund", "status"], filter: org, limit: -1 },
     open: {
       collection: "bank_transactions",
       fields: ["id", "account", "date", "amount", "name", "merchant", "category_hint", "pending", "removed_at", "match_kind", "note"],
-      filter: { ...org, match_kind: { _eq: "none" }, pending: { _eq: false }, removed_at: { _null: true } },
+      filter: { ...org, ...FEED_ONLY, match_kind: { _eq: "none" }, pending: { _eq: false }, removed_at: { _null: true } },
       sort: ["-date", "-id"],
       limit: -1,
     },
@@ -82,8 +86,9 @@ export default defineEventHandler(async (event) => {
   const read = (await guardBank(() => readItemsBatch(specs as any))) as Record<string, any[]>;
 
   // Rows of hidden accounts are out of the feed, so out of its matches.
-  const accounts = new Map((read.accounts ?? []).filter((a) => a.status !== "hidden").map((a) => [String(a.id), a]));
-  const open = (read.open ?? []).filter((r) => accounts.has(bankRefId(r.account) ?? ""));
+  const accounts = new Map((read.accounts ?? []).filter((a) => a.status !== "hidden" && !isStatementsAccount(a)).map((a) => [String(a.id), a]));
+  const start = booksStartFrom(read);
+  const open = (read.open ?? []).filter((r) => accounts.has(bankRefId(r.account) ?? "") && !isBeforeStart(r, start));
   const byId = new Map(open.map((r) => [String(r.id), r]));
   const accountName = (id: string | null) => {
     const a = id ? accounts.get(id) : null;

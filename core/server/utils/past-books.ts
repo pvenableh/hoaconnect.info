@@ -1,0 +1,356 @@
+/**
+ * What the Past Years routes share (docs/spec-past-books.md §2, §11, §13).
+ *
+ *   - `pastBooksGate`: one batched read (memberships, the org gate, the
+ *     QuickBooks lead and whatever the route adds), then, in order: the
+ *     caller's right (`pastBooksAccess`), `requireAnyModule(payments, funds)`,
+ *     and for a write the QuickBooks lock and the demo community's read only.
+ *   - `readStatementUpload`: the multipart body of a statement upload.
+ *   - `prepareStatement`: parse, check against the books' start, dedupe and
+ *     prove (rule 3). The preview answers it; the import writes it, after the
+ *     same checks again.
+ *
+ * Rows of the file are never written by the preview. Money in dollars at the
+ * edges, cents inside.
+ */
+import type { H3Event } from "h3";
+import { capabilitiesFor } from "#core/shared/permissions";
+import { pastBooksAccess, type PastBooksAccess } from "#core/shared/bank/past-access";
+import {
+  balanceJump, columnMapProblem, csvHeaders, dedupeImport, feedHorizon, jumpText, looksLikeOfx, readCsvStatement, readOfxStatement, proveImport,
+  uploadExternalId, type BalanceJump, type ColumnMap, type IncomingRow, type ReadStatement, type StoredRow,
+} from "#core/shared/bank/statement-import";
+import { cents } from "#core/shared/money/charge-corrections";
+import { orgHatsFrom } from "#core/server/utils/money-access";
+import { orgMembersSpec, seatsOfMembers } from "#core/server/utils/money-approvals";
+import { orgGateSpecs, rememberOrgGate, requireAnyModule } from "#core/server/utils/addons";
+import { readBatchWithLead, refuseWhileQuickbooksLeads } from "#core/server/utils/quickbooks";
+import { readItemsBatch } from "#core/server/utils/directus-graphql";
+import { bankRefId, booksStartFrom, booksStartSpecs, guardBank } from "#core/server/utils/bank";
+
+/** The largest statement file read (a year of a busy account is well under it). */
+export const STATEMENT_MAX_BYTES = 5 * 1024 * 1024;
+
+export const refusePast = (statusCode: 400 | 403 | 404 | 409 | 413 | 422, reason: string, message: string, data: Record<string, unknown> = {}): never => {
+  throw createError({ statusCode, statusMessage: message, message, data: { reason, ...data } });
+};
+
+// ── Who is asking ───────────────────────────────────────────────────────────
+
+export interface PastBooksViewer {
+  userId: string;
+  isAdmin: boolean;
+  access: PastBooksAccess;
+}
+
+const NEED_TEXT: Record<keyof PastBooksAccess, string> = {
+  canRead: "the board, admins and the bookkeeper",
+  canUpload: "admins and the Treasurer",
+  canLabel: "the board, admins and the bookkeeper",
+  canReopen: "admins",
+};
+
+/**
+ * Who is asking, then the module, then (for a write) the QuickBooks lock and
+ * the demo's read only. `specs` are read in the same request.
+ */
+export async function pastBooksGate(
+  event: H3Event,
+  orgId: string,
+  need: keyof PastBooksAccess,
+  doing: string,
+  opts: { write: boolean; specs?: Record<string, any> },
+): Promise<{ viewer: PastBooksViewer; read: Record<string, any[]> }> {
+  const specs = { members: orgMembersSpec(orgId), ...orgGateSpecs(orgId), ...(opts.specs ?? {}) };
+  const { read, lead } = await readBatchWithLead((s) => guardBank(() => readItemsBatch(s)) as Promise<Record<string, any[]>>, specs, orgId);
+  const org = rememberOrgGate(event, orgId, read as Record<string, any[]>);
+  const members = (read.members ?? []) as any[];
+  const hats = await orgHatsFrom(event, members, seatsOfMembers(members, orgId));
+  const access = pastBooksAccess({ isAdmin: hats.isAdmin, caps: capabilitiesFor(hats.offices), bookkeeper: hats.managerGrants?.bookkeeper === true });
+  if (!access[need]) throw createError({ statusCode: 403, statusMessage: `${doing} is for ${NEED_TEXT[need]}.` });
+  await requireAnyModule(event, orgId, ["payments", "funds"]);
+  if (opts.write) {
+    if (lead) refuseWhileQuickbooksLeads();
+    if (org?.is_demo) refusePast(403, "demo_read_only", "The demo community's books are read only.");
+  }
+  return { viewer: { userId: hats.userId, isAdmin: hats.isAdmin, access }, read: read as Record<string, any[]> };
+}
+
+// ── The upload ──────────────────────────────────────────────────────────────
+
+export interface StatementUpload {
+  orgId: string;
+  accountId: string;
+  clientKey: string | null;
+  text: string;
+  filename: string | null;
+  columnMap: ColumnMap | null;
+  /** Typed balances (dollars → cents), for a file without them. */
+  openingCents: number | null;
+  closingCents: number | null;
+  /** Lines (`n`) of "Not in the bank feed" rows a person ticked. */
+  includeNotInFeed: number[];
+}
+
+const jsonField = (v: string | undefined): unknown => {
+  if (v == null || v === "") return null;
+  try {
+    return JSON.parse(v);
+  } catch {
+    return undefined;
+  }
+};
+
+const moneyField = (v: string | undefined, name: string): number | null => {
+  if (v == null || v === "") return null;
+  const n = Number(v);
+  if (!Number.isFinite(n)) refusePast(400, "bad_balance", `The ${name} balance must be an amount in dollars.`);
+  return cents(n);
+};
+
+/** The multipart body: `orgId`, `accountId`, `file`, and optionally `clientKey`, `columnMap`, `opening`, `closing`, `includeNotInFeed`. */
+export async function readStatementUpload(event: H3Event): Promise<StatementUpload> {
+  await requireUserSession(event);
+  const parts = (await readMultipartFormData(event)) ?? [];
+  const field = (name: string) => {
+    const v = parts.find((p) => p.name === name && !p.filename)?.data.toString("utf8").trim();
+    return v === "" ? undefined : v;
+  };
+  const orgId = field("orgId") ?? "";
+  if (!orgId) throw createError({ statusCode: 400, statusMessage: "orgId is required" });
+  const file = parts.find((p) => p.name === "file");
+  if (!file?.data?.length) refusePast(400, "file_required", "Choose the statement file (CSV or OFX).");
+  if (file!.data.length > STATEMENT_MAX_BYTES) refusePast(413, "file_too_big", "That file is over 5 MB. Upload one statement period at a time.");
+  const map = jsonField(field("columnMap"));
+  if (map === undefined) refusePast(400, "bad_column_map", "The column map could not be read.");
+  const ticks = jsonField(field("includeNotInFeed"));
+  if (ticks === undefined || (ticks != null && (!Array.isArray(ticks) || ticks.some((n) => !Number.isInteger(n))))) {
+    refusePast(400, "bad_ticks", "includeNotInFeed is a list of line numbers.");
+  }
+  return {
+    orgId,
+    accountId: field("accountId") ?? "",
+    clientKey: field("clientKey") ?? null,
+    text: file!.data.toString("utf8"),
+    filename: file!.filename ?? null,
+    columnMap: (map as ColumnMap | null) ?? null,
+    openingCents: moneyField(field("opening"), "opening"),
+    closingCents: moneyField(field("closing"), "closing"),
+    includeNotInFeed: (ticks as number[] | null) ?? [],
+  };
+}
+
+// ── Reads ───────────────────────────────────────────────────────────────────
+
+export const IMPORT_FIELDS = [
+  "id", "account", "format", "period_start", "period_end", "opening_balance", "closing_balance", "row_count", "already_here", "adds_up", "gap",
+  "file", "report", "column_map", "state", "client_key", "removed_reason", "date_created",
+] as const;
+
+/** Rows a dedupe and a proof need: every stored row on the account, any source, not removed, not pending. */
+const STORED_FIELDS = ["id", "date", "amount", "name", "source", "external_id", "statement_import", "date_created"] as const;
+
+/** The reads a statement upload needs, beside the gate's. */
+export function statementSpecs(orgId: string, accountId: string, clientKey?: string | null): Record<string, any> {
+  const org = { organization: { _eq: orgId } };
+  return {
+    ...booksStartSpecs(orgId),
+    account: { collection: "bank_accounts", fields: ["id", "name", "mask", "status", "connection", "fund"], filter: { ...org, id: { _eq: accountId } }, limit: 1 },
+    stored: {
+      collection: "bank_transactions",
+      fields: [...STORED_FIELDS],
+      filter: { ...org, account: { _eq: accountId }, removed_at: { _null: true }, pending: { _eq: false } },
+      limit: -1,
+    },
+    imports: {
+      collection: "bank_statement_imports",
+      fields: [...IMPORT_FIELDS],
+      filter: { ...org, account: { _eq: accountId }, state: { _neq: "removed" } },
+      sort: ["-date_created"],
+      limit: -1,
+    },
+    ...(clientKey
+      ? { replay: { collection: "bank_statement_imports", fields: [...IMPORT_FIELDS], filter: { ...org, client_key: { _eq: importClientKey(orgId, clientKey) } }, limit: 1 } }
+      : {}),
+  };
+}
+
+/** `client_key` is unique table-wide: stored with the community in front. */
+export const importClientKey = (orgId: string, clientKey: string) => `${orgId}:${clientKey}`;
+
+// ── Prepare: parse, check, dedupe, prove ────────────────────────────────────
+
+export type PrepareState = "ready" | "needs_map" | "needs_balances" | "unreadable" | "no_start" | "after_start" | "does_not_add_up";
+
+export interface Prepared {
+  state: PrepareState;
+  statement: ReadStatement | null;
+  headers: string[];
+  columnMap: ColumnMap | null;
+  mapProblem: string | null;
+  start: string | null;
+  openingCents: number | null;
+  closingCents: number | null;
+  incoming: IncomingRow[];
+  afterStart: IncomingRow[];
+  create: IncomingRow[];
+  alreadyHere: IncomingRow[];
+  notInFeed: IncomingRow[];
+  notOnStatement: StoredRow[];
+  /** create + the ticked "Not in the bank feed" rows. */
+  toWrite: IncomingRow[];
+  horizon: string | null;
+  proof: { addsUp: boolean; gapCents: number } | null;
+  jump: BalanceJump | null;
+  warnings: string[];
+}
+
+/** The account's remembered column map: its latest import's. */
+const rememberedMap = (imports: readonly any[]): ColumnMap | null => {
+  const m = imports.find((i) => i.format === "csv" && i.column_map && typeof i.column_map === "object")?.column_map;
+  return (m as ColumnMap | undefined) ?? null;
+};
+
+export function storedRowsOf(rows: readonly any[]): Array<StoredRow & { importId: string | null; name: string | null }> {
+  return rows.map((r) => ({
+    id: String(r.id),
+    date: String(r.date).slice(0, 10),
+    cents: cents(r.amount),
+    source: r.source ?? "plaid",
+    externalId: r.external_id ?? null,
+    dateCreated: r.date_created ?? null,
+    importId: bankRefId(r.statement_import),
+    name: r.name ?? null,
+  }));
+}
+
+export function prepareStatement(upload: StatementUpload, read: Record<string, any[]>): Prepared {
+  const account = read.account?.[0];
+  const start = booksStartFrom(read);
+  const base: Prepared = {
+    state: "ready", statement: null, headers: [], columnMap: null, mapProblem: null, start, openingCents: null, closingCents: null, incoming: [], afterStart: [],
+    create: [], alreadyHere: [], notInFeed: [], notOnStatement: [], toWrite: [], horizon: null, proof: null, jump: null, warnings: [],
+  };
+
+  let statement: ReadStatement;
+  if (looksLikeOfx(upload.text)) statement = readOfxStatement(upload.text);
+  else {
+    const headers = csvHeaders(upload.text);
+    const map = upload.columnMap ?? rememberedMap(read.imports ?? []);
+    const problem = columnMapProblem(map, headers);
+    if (problem) return { ...base, state: "needs_map", headers, columnMap: map, mapProblem: problem };
+    statement = readCsvStatement(upload.text, map!);
+    base.headers = headers;
+    base.columnMap = map;
+  }
+  base.statement = statement;
+  if (statement.problems.length || !statement.rows.length) return { ...base, state: "unreadable" };
+
+  if (statement.format === "ofx" && statement.accountLast4 && account?.mask && String(account.mask).slice(-4) !== statement.accountLast4) {
+    base.warnings.push("mask_differs");
+  }
+
+  // A balance from the file wins; a typed one fills a file without.
+  const openingCents = statement.openingCents ?? upload.openingCents;
+  const closingCents = statement.closingCents ?? upload.closingCents;
+  base.openingCents = openingCents;
+  base.closingCents = closingCents;
+
+  const incoming: IncomingRow[] = statement.rows.map((r) => ({
+    ...r,
+    externalId: statement.format === "ofx" ? uploadExternalId({ format: "ofx", accountId: String(account?.id ?? upload.accountId), importId: "", n: r.n, fitid: r.fitid }) : null,
+  }));
+  base.incoming = incoming;
+  if (!start) return { ...base, state: "no_start" };
+  base.afterStart = incoming.filter((r) => r.date >= start);
+  if (base.afterStart.length) return { ...base, state: "after_start" };
+  if (openingCents == null || closingCents == null) return { ...base, state: "needs_balances" };
+
+  const stored = storedRowsOf(read.stored ?? []);
+  const horizon = feedHorizon(stored, !!bankRefId(account?.connection));
+  const d = dedupeImport(incoming, stored, { horizon, periodStart: statement.periodStart, periodEnd: statement.periodEnd });
+  const ticked = new Set(upload.includeNotInFeed);
+  const toWrite = [...d.create, ...d.notInFeed.filter((r) => ticked.has(r.n))];
+
+  // Rule 3: over stored rows in the period, plus what this import writes.
+  const from = statement.periodStart!;
+  const to = statement.periodEnd!;
+  const inPeriod = stored.filter((s) => s.date >= from && s.date <= to).map((s) => s.cents);
+  const proof = proveImport({ openingCents, closingCents, rowCents: [...inPeriod, ...toWrite.map((r) => r.cents)] });
+  const jump = balanceJump(statement.rows, statement.openingCents);
+  return {
+    ...base,
+    horizon,
+    create: d.create,
+    alreadyHere: d.alreadyHere,
+    notInFeed: d.notInFeed,
+    notOnStatement: d.notOnStatement,
+    toWrite,
+    proof,
+    jump,
+    state: proof.addsUp ? "ready" : "does_not_add_up",
+  };
+}
+
+// ── Answers ─────────────────────────────────────────────────────────────────
+
+const dollars = (c: number | null) => (c == null ? null : c / 100);
+const rowOut = (r: IncomingRow) => ({ line: r.n, date: r.date, amount: r.cents / 100, name: r.name, balance: dollars(r.balanceCents) });
+
+export function proofOut(p: Prepared) {
+  if (!p.proof) return null;
+  const gap = p.proof.gapCents;
+  return {
+    addsUp: p.proof.addsUp,
+    gap: gap / 100,
+    jump: p.jump ? { after: p.jump.after, date: p.jump.date, line: p.jump.line, amount: p.jump.jumpCents / 100, text: jumpText(p.jump) } : null,
+  };
+}
+
+/** What the preview answers, and what a refused import names. */
+export function preparedOut(p: Prepared) {
+  const s = p.statement;
+  return {
+    state: p.state,
+    format: s?.format ?? null,
+    headers: p.headers,
+    columnMap: p.columnMap,
+    mapProblem: p.mapProblem,
+    startDate: p.start,
+    periodStart: s?.periodStart ?? null,
+    periodEnd: s?.periodEnd ?? null,
+    opening: dollars(p.openingCents),
+    closing: dollars(p.closingCents),
+    balancesFromFile: !!s && s.openingCents != null && s.closingCents != null,
+    rowCount: s?.rows.length ?? 0,
+    problems: s?.problems ?? [],
+    skipped: s?.skipped ?? [],
+    afterStart: p.afterStart.map(rowOut),
+    create: p.create.length,
+    alreadyHere: p.alreadyHere.length,
+    notInFeed: p.notInFeed.map(rowOut),
+    notOnStatement: p.notOnStatement.map((r) => ({ id: r.id, date: r.date, amount: r.cents / 100, name: (r as { name?: string | null }).name ?? null })),
+    toWrite: p.toWrite.length,
+    feedFrom: p.horizon,
+    proof: proofOut(p),
+    warnings: p.warnings,
+  };
+}
+
+export function importOut(i: Record<string, any>) {
+  return {
+    id: String(i.id),
+    account: bankRefId(i.account),
+    format: i.format ?? null,
+    periodStart: i.period_start ? String(i.period_start).slice(0, 10) : null,
+    periodEnd: i.period_end ? String(i.period_end).slice(0, 10) : null,
+    opening: i.opening_balance == null ? null : Number(i.opening_balance),
+    closing: i.closing_balance == null ? null : Number(i.closing_balance),
+    rowCount: Number(i.row_count ?? 0),
+    alreadyHere: Number(i.already_here ?? 0),
+    addsUp: i.adds_up === true,
+    gap: Number(i.gap ?? 0),
+    state: i.state ?? "draft",
+    report: bankRefId(i.report),
+  };
+}

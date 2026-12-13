@@ -16,7 +16,7 @@ import { readBatchWithLead, refuseWhileQuickbooksLeads } from "#core/server/util
 import { recordUnidentified, unidentifiedReadSpecs } from "#core/server/utils/record-unidentified";
 import { closeAndMatch, depositIdFor, depositMaker, refuseRow, refuseRowRecorded, refuseUnrecordableRow, rowDepositSpecs, rowPaymentKey } from "#core/server/utils/bank-row-deposit";
 import { isClientKey, offlineIntentId } from "#core/shared/receivables/record";
-import { TRANSACTION_FIELDS, bankGate, bankOrgId, bankRefId, guardBank, refuseBank, transactionOut } from "#core/server/utils/bank";
+import { TRANSACTION_FIELDS, bankGate, bankOrgId, bankRefId, booksStartFrom, guardBank, refuseBank, transactionOut } from "#core/server/utils/bank";
 
 export default defineEventHandler(async (event) => {
   const session = await requireUserSession(event);
@@ -50,7 +50,7 @@ export default defineEventHandler(async (event) => {
   const matchedHere = row.match_kind === "deposit" && bankRefId(row.deposit) === depositId;
 
   if (!(prior && matchedHere)) {
-    refuseUnrecordableRow(row, read.rowDepositPayments ?? [], intentId);
+    refuseUnrecordableRow(row, read.rowDepositPayments ?? [], intentId, booksStartFrom(read));
     if (bankRefId(row.unit) || bankRefId(row.vendor)) {
       refuseRow(409, "name_confirmed", "This row already has a unit or vendor. Record it as theirs, or clear that first.");
     }

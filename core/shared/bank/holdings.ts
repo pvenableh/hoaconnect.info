@@ -36,8 +36,8 @@ export interface HoldingAccount {
   id: string;
   /** The fund the account holds; null reads as Operating. */
   fund: Ref;
-  /** `hidden` accounts are left out of the holdings: their rows read as Operating. */
-  status?: "active" | "hidden" | "disconnected" | string | null;
+  /** `hidden` and `statements` (kept from uploaded statements) accounts are left out of the holdings: their rows read as Operating. */
+  status?: "active" | "hidden" | "disconnected" | "statements" | string | null;
 }
 
 export interface DueBetween {
@@ -62,7 +62,7 @@ export function dueBetweenFunds(input: {
   // Holders with a real place: Operating (the Q9 account) and every mapped account's fund.
   const tracked = new Set<string>([op]);
   for (const a of input.accounts ?? []) {
-    if (a.status === "hidden") continue;
+    if (a.status === "hidden" || a.status === "statements") continue;
     const fund = refId(a.fund) ?? op;
     accounts.set(a.id, fund);
     tracked.add(fund);

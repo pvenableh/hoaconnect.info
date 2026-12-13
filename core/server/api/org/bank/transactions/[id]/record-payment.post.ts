@@ -21,7 +21,7 @@ import { offlineReadSpecs, recordOffline } from "#core/server/utils/record-offli
 import { closeAndMatch, depositIdFor, depositMaker, refuseRow as refuse, refuseRowRecorded, refuseUnrecordableRow, rowDepositSpecs, rowPaymentKey } from "#core/server/utils/bank-row-deposit";
 import { BACKFILL_TX_FIELDS } from "#core/shared/funds/backfill";
 import { isClientKey, offlineIntentId } from "#core/shared/receivables/record";
-import { TRANSACTION_FIELDS, bankGate, bankOrgId, bankRefId, guardBank, refuseBank, transactionOut } from "#core/server/utils/bank";
+import { TRANSACTION_FIELDS, bankGate, bankOrgId, bankRefId, booksStartFrom, guardBank, refuseBank, transactionOut } from "#core/server/utils/bank";
 
 export default defineEventHandler(async (event) => {
   const session = await requireUserSession(event);
@@ -58,7 +58,7 @@ export default defineEventHandler(async (event) => {
   const matchedHere = row.match_kind === "deposit" && bankRefId(row.deposit) === depositId;
 
   if (!(prior && matchedHere)) {
-    refuseUnrecordableRow(row, read.rowDepositPayments ?? [], intentId);
+    refuseUnrecordableRow(row, read.rowDepositPayments ?? [], intentId, booksStartFrom(read));
     if (!bankRefId(row.unit)) refuse(409, "unit_not_confirmed", "Choose the unit this row is from first.");
   }
 

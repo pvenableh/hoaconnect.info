@@ -29,6 +29,7 @@ import { orgHatsFrom } from "#core/server/utils/money-access";
 import { orgMembersSpec, seatsOfMembers } from "#core/server/utils/money-approvals";
 import { orgGateSpecs, rememberOrgGate, requireModule, type OrgGateRow } from "#core/server/utils/addons";
 import { readItemsBatch, type ReadSpec } from "#core/server/utils/directus-graphql";
+import { isBeforeStart } from "#core/shared/bank/past-rows";
 
 /** Between two "Sync now" runs of one connection. */
 export const SYNC_NOW_MIN_MS = 10 * 60 * 1000;
@@ -207,8 +208,30 @@ export const ACCOUNT_FIELDS = [
 
 export const TRANSACTION_FIELDS = [
   "id", "account", "date", "amount", "name", "merchant", "category_hint", "pending", "removed_at", "match_kind",
-  "deposit", "transfer", "expense", "payout", "pair", "matched_by", "matched_at", "note",
+  "deposit", "transfer", "expense", "payout", "pair", "matched_by", "matched_at", "note", "source",
 ] as const;
+
+// ── Past rows (docs/spec-past-books.md §1, §3) ──────────────────────────────
+
+// The pure part lives in core/shared/bank/past-rows.ts (funds and finances read it too).
+export { FEED_ONLY, booksStartFrom, booksStartSpecs, isBeforeStart, isStatementsAccount, isUploadedRow } from "#core/shared/bank/past-rows";
+
+const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const longDay = (d: string) => `${MONTH_NAMES[Number(d.slice(5, 7)) - 1]} ${Number(d.slice(8, 10))}, ${d.slice(0, 4)}`;
+
+/** 409 `before_start` (rule 3): the feed's actions refuse past rows. */
+export function refuseBeforeStart(start: string | null, rowIds: readonly string[] = []): never {
+  const text = start
+    ? `This row is from before your books start on ${longDay(start)}. Label it in Past Years.`
+    : "This row is from an uploaded statement. Label it in Past Years.";
+  throw createError({ statusCode: 409, statusMessage: text, message: text, data: { reason: "before_start", startDate: start, rows: [...rowIds] } });
+}
+
+/** Refuse when any of `rows` is a past row. */
+export function requireAfterStart(rows: ReadonlyArray<Record<string, any> | null | undefined>, start: string | null): void {
+  const past = rows.filter((r): r is Record<string, any> => isBeforeStart(r, start));
+  if (past.length) refuseBeforeStart(start, past.map((r) => String(r.id)));
+}
 
 /** Connection fields a bank answer may carry: never `secret`, `key_version`, `settings` or the cursor. */
 export const BANK_CONNECTION_FIELDS = [

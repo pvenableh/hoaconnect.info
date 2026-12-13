@@ -19,7 +19,9 @@
  * Both rows get `match_kind: transfer`, `pair` (each other) and `transfer`.
  * The same pair sent again (a double click) answers as the first did and
  * writes nothing; should two confirms race, the one whose rows lost voids its
- * transfer and answers the winner's. Who: `canMatch`, then the Track module;
+ * transfer and answers the winner's. An uploaded statement row, or a pair
+ * across the books' start, is refused (409 `before_start`, spec-past-books
+ * rule 3); two feed rows both before the start may pair. Who: `canMatch`, then the Track module;
  * 409 before the bank schema. A fund that has been closed is refused (400).
  */
 import { updateItem } from "@directus/sdk";
@@ -29,7 +31,7 @@ import { readItemsBatch } from "#core/server/utils/directus-graphql";
 import { createAs } from "#core/server/utils/create-as";
 import { ensureFunds, resolveFund } from "#core/server/utils/funds";
 import { loadApprovals, loadCurrentSeats, notifyApprovers, openApproval, supersede, transferSubject } from "#core/server/utils/money-approvals";
-import { TRANSACTION_FIELDS, bankGate, bankOrgId, bankRefId, guardBank, readBankRows, refuseBank, transactionOut } from "#core/server/utils/bank";
+import { TRANSACTION_FIELDS, bankGate, bankOrgId, bankRefId, booksStartFrom, booksStartSpecs, guardBank, isUploadedRow, readBankRows, refuseBank, refuseBeforeStart, transactionOut } from "#core/server/utils/bank";
 
 const body = z
   .object({
@@ -60,6 +62,7 @@ export default defineEventHandler(async (event) => {
     readItemsBatch({
       rows: { collection: "bank_transactions", fields: [...TRANSACTION_FIELDS], filter: { ...org, id: { _in: [outId, inId] } }, limit: 2 },
       accounts: { collection: "bank_accounts", fields: ["id", "name", "mask", "fund", "status"], filter: org, limit: -1 },
+      ...booksStartSpecs(orgId),
     } as any)
   )) as Record<string, any[]>;
   const out = read.rows?.find((r) => r.id === outId);
@@ -85,6 +88,11 @@ export default defineEventHandler(async (event) => {
   if (out.match_kind === "transfer" && inn.match_kind === "transfer" && bankRefId(out.pair) === inId && bankRefId(inn.pair) === outId) {
     return answer(out, inn, true);
   }
+  const start = booksStartFrom(read);
+  const uploaded = [out, inn].filter(isUploadedRow);
+  if (uploaded.length) refuseBeforeStart(start, uploaded.map((r) => String(r.id)));
+  const before = (r: Record<string, any>) => !!start && String(r.date).slice(0, 10) < start;
+  if (before(out) !== before(inn)) refuseBeforeStart(start, [out, inn].filter(before).map((r) => String(r.id)));
   if (out.removed_at || inn.removed_at) refuseBank(409, "row_removed");
   if ((out.match_kind ?? "none") !== "none" || (inn.match_kind ?? "none") !== "none") refuseBank(409, "already_matched");
   if (out.pending || inn.pending) refuse(409, "row_pending", "A row is still pending at the bank. Confirm the pair once both post.");

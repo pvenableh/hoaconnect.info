@@ -10,6 +10,9 @@
  *           with the balance and trend only (never the feed, the mapping or a
  *           connection)
  *
+ * An account kept from uploaded statements (`statements`) is not answered,
+ * and uploaded rows never bend a trend (spec-past-books §3).
+ *
  * A manager with `billing` has no view here (the feed is closed to them).
  * 403 for anyone else, 404 below Track. 409 before the bank schema is applied.
  */
@@ -22,7 +25,7 @@ import { needsNameOf, unidentifiedSpec } from "#core/server/utils/unidentified-r
 import { readItemsBatch } from "#core/server/utils/directus-graphql";
 import { plaidConfigFromRuntime } from "#core/server/connections/plaid";
 import {
-  ACCOUNT_FIELDS, BANK_CONNECTION_FIELDS, accountOut, bankConnectionOut, bankGate, bankOrgId, bankNum, guardBank, ownerAccountOut, bankRefId,
+  ACCOUNT_FIELDS, BANK_CONNECTION_FIELDS, FEED_ONLY, accountOut, isStatementsAccount, bankConnectionOut, bankGate, bankOrgId, bankNum, guardBank, ownerAccountOut, bankRefId,
 } from "#core/server/utils/bank";
 
 /** Days of balance trend. */
@@ -41,7 +44,7 @@ export default defineEventHandler(async (event) => {
   const since = new Date(Date.now() - (TREND_DAYS + 2) * 86_400_000).toISOString().slice(0, 10);
   const bank = {
     bankAccounts: { collection: "bank_accounts", fields: [...ACCOUNT_FIELDS], filter: org, sort: ["sort", "name"], limit: -1 },
-    bankRows: { collection: "bank_transactions", fields: ["account", "date", "amount", "pending", "removed_at"], filter: { ...org, date: { _gte: since } }, limit: -1 },
+    bankRows: { collection: "bank_transactions", fields: ["account", "date", "amount", "pending", "removed_at"], filter: { ...org, ...FEED_ONLY, date: { _gte: since } }, limit: -1 },
   };
   const read = (await guardBank(async () =>
     books
@@ -51,7 +54,7 @@ export default defineEventHandler(async (event) => {
       : readItemsBatch(bank as any)
   )) as Record<string, any[]>;
 
-  const all = read.bankAccounts ?? [];
+  const all = (read.bankAccounts ?? []).filter((a) => !isStatementsAccount(a));
   const shown = books ? all : all.filter((a) => a.owner_visible !== false && (a.status ?? "active") === "active");
   const rows = read.bankRows ?? [];
   const trendOf = (a: Record<string, any>) => {

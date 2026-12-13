@@ -6,8 +6,8 @@
  *   the feed (no history table). Pending and removed rows are left out.
  * - `fundVsBank`: each fund's balance beside what its accounts hold, plan §5's
  *   "the report says so". An account with a null fund holds Operating; hidden
- *   and disconnected accounts, and accounts with no synced balance, count
- *   nothing.
+ *   and disconnected accounts, accounts kept from uploaded statements
+ *   (`statements`), and accounts with no synced balance, count nothing.
  */
 import { cents } from "../money/charge-corrections";
 import { daysBetween, refId, type FeedRow } from "./pairing";
@@ -65,7 +65,7 @@ export function fundVsBank(
   const op = opts?.operatingFundId ?? fundBalances.find((f) => f.kind === "operating")?.fundId ?? null;
   const bank = new Map<string, number>();
   for (const a of accounts) {
-    if (a.status === "hidden" || a.status === "disconnected") continue;
+    if (a.status === "hidden" || a.status === "disconnected" || a.status === "statements") continue;
     if (a.balance_current == null || a.balance_current === "") continue;
     const fund = refId(a.fund) ?? op;
     if (!fund) continue;

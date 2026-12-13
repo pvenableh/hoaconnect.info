@@ -16,10 +16,14 @@
  * A row that is not in a pair (a double click) answers `unpaired: false` and
  * writes nothing. Who: `canMatch`, then the Track module; 409 before the bank
  * schema.
+ *
+ * An uploaded statement row is refused (409 `before_start`): it is never
+ * matched. A feed row from before the books' start may still be unmatched,
+ * so a match made before the start was guarded can be undone.
  */
 import { updateItem, updateItems } from "@directus/sdk";
 import { loadApprovals, loadDecisions, loadTransfer, releaseBankPair, supersede } from "#core/server/utils/money-approvals";
-import { TRANSACTION_FIELDS, bankGate, bankOrgId, bankRefId, guardBank, readBankRows, refuseBank, transactionOut } from "#core/server/utils/bank";
+import { TRANSACTION_FIELDS, bankGate, bankOrgId, bankRefId, guardBank, isUploadedRow, readBankRows, refuseBank, refuseBeforeStart, transactionOut } from "#core/server/utils/bank";
 
 const refuse = (reason: string, message: string): never => {
   throw createError({ statusCode: 409, statusMessage: message, data: { reason } });
@@ -35,6 +39,7 @@ export default defineEventHandler(async (event) => {
   const org = { organization: { _eq: orgId } };
   const [row] = id ? await readBankRows("bank_transactions", { filter: { ...org, id: { _eq: id } }, fields: [...TRANSACTION_FIELDS], limit: 1 }) : [];
   if (!row) return refuseBank(404, "not_found");
+  if (isUploadedRow(row)) refuseBeforeStart(null, [id]);
   if (row.match_kind !== "transfer") return { transaction: transactionOut(row), unpaired: false };
 
   const transferId = bankRefId(row.transfer);

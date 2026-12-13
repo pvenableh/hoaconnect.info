@@ -10,11 +10,14 @@
  *
  * A deposit or transfer match is the matches routes' to make and undo (409
  * `already_matched` here). A row the bank removed cannot be matched.
+ * An uploaded statement row takes a note only: linking an expense or ignoring
+ * it is refused (409 `before_start`; Past Years has "Not ours"). A feed row
+ * dated before the books' start is unchanged here (spec-past-books §3).
  * Who: admins and seats with `money:enter` (`canMatch`), then the Track module.
  */
 import { updateItem } from "@directus/sdk";
 import { cents } from "#core/shared/money/charge-corrections";
-import { TRANSACTION_FIELDS, bankGate, bankOrgId, guardBank, readBankRows, refuseBank, transactionOut } from "#core/server/utils/bank";
+import { TRANSACTION_FIELDS, bankGate, bankOrgId, guardBank, isUploadedRow, readBankRows, refuseBank, refuseBeforeStart, transactionOut } from "#core/server/utils/bank";
 
 export default defineEventHandler(async (event) => {
   const id = String(getRouterParam(event, "id") ?? "").trim();
@@ -25,6 +28,7 @@ export default defineEventHandler(async (event) => {
   const [row] = id ? await readBankRows("bank_transactions", { filter: { id: { _eq: id }, organization: { _eq: orgId } }, fields: [...TRANSACTION_FIELDS], limit: 1 }) : [];
   if (!row) refuseBank(404, "not_found");
   const kind = (row.match_kind ?? "none") as string;
+  if (isUploadedRow(row) && (raw?.expense !== undefined || raw?.match_kind !== undefined)) refuseBeforeStart(null, [id]);
 
   const patch: Record<string, unknown> = {};
   const clearMatch = { match_kind: "none", expense: null, matched_by: null, matched_at: null };

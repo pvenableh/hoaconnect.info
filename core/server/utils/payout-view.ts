@@ -3,10 +3,12 @@
  * §7.3): the payout, the bank row it is matched to (read from the row's side:
  * a match Plaid removed is gone) or the rows it could be. A candidate is the
  * account, day and amount only, never the feed's names (as deposits are).
+ * Candidates are feed rows dated on or after the books' start, on accounts not
+ * kept from statements (spec-past-books §3).
  */
 import { payoutCandidates } from "#core/shared/bank/payout-match";
 import { weightedShares } from "#core/shared/billing/split";
-import { bankNum, bankRefId } from "#core/server/utils/bank";
+import { FEED_ONLY, bankNum, bankRefId, booksStartFrom, booksStartSpecs, isBeforeStart, isStatementsAccount } from "#core/server/utils/bank";
 import { bankAccountPhrase } from "#core/shared/ledger/entries";
 
 export const PAYOUT_FIELDS = [
@@ -18,11 +20,12 @@ export const PAYOUT_FIELDS = [
 export function payoutBankSpecs(orgId: string): Record<string, any> {
   const org = { organization: { _eq: orgId } };
   return {
+    ...booksStartSpecs(orgId),
     accounts: { collection: "bank_accounts", fields: ["id", "name", "mask", "status", "receives_payments"], filter: org, limit: -1 },
     open: {
       collection: "bank_transactions",
       fields: ["id", "account", "date", "amount", "pending", "removed_at", "match_kind"],
-      filter: { ...org, match_kind: { _eq: "none" }, pending: { _eq: false }, removed_at: { _null: true }, amount: { _gt: 0 } },
+      filter: { ...org, ...FEED_ONLY, match_kind: { _eq: "none" }, pending: { _eq: false }, removed_at: { _null: true }, amount: { _gt: 0 } },
       sort: ["-date", "-id"],
       limit: -1,
     },
@@ -31,14 +34,15 @@ export function payoutBankSpecs(orgId: string): Record<string, any> {
 }
 
 export function payoutOut(p: Record<string, any>, read: Record<string, any[]>) {
-  const accounts = new Map((read.accounts ?? []).filter((a) => a.status !== "hidden").map((a) => [String(a.id), a]));
+  const accounts = new Map((read.accounts ?? []).filter((a) => a.status !== "hidden" && !isStatementsAccount(a)).map((a) => [String(a.id), a]));
+  const start = booksStartFrom(read);
   const nameOf = (id: string | null) => {
     const a = id ? accounts.get(id) : null;
     return a ? bankAccountPhrase(a) : null;
   };
   const row = (read.matched ?? []).find((r) => bankRefId(r.payout) === String(p.id));
   const receiving = [...accounts.values()].filter((a) => a.receives_payments).map((a) => String(a.id));
-  const open = (read.open ?? []).filter((r) => accounts.has(bankRefId(r.account) ?? ""));
+  const open = (read.open ?? []).filter((r) => accounts.has(bankRefId(r.account) ?? "") && !isBeforeStart(r, start));
   const accountId = bankRefId(row?.account) ?? bankRefId(p.bank_account);
   return {
     id: String(p.id),
