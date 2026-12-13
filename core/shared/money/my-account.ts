@@ -50,13 +50,21 @@ export function waiversOf(approvals: readonly WaiverApproval[], charges: readonl
     const charge = byId.get(idOf(a.charge) ?? "");
     if (!charge) continue;
     const date = day(a.decided_at);
+    const fees = () => charges.filter((f) => f.requestType === "late_fee" && f.sourceId === charge.id && f.status === "canceled");
     if (a.amount != null && a.amount !== "") {
       out.push({ chargeId: charge.id, amount: a.amount, date });
+      // A full waiver of a part-paid charge: the charge reads paid, and its
+      // unpaid late fees went with it (a fee waived on its own has its own row).
+      if (charge.status !== "paid") continue;
+      for (const c of fees()) {
+        if (!approvals.some((o) => o.kind === "waive" && o.state === "approved" && idOf(o.charge) === c.id)) {
+          out.push({ chargeId: c.id, amount: c.amount, date, full: true });
+        }
+      }
       continue;
     }
     if (charge.status !== "canceled") continue;
-    const fees = charges.filter((f) => f.requestType === "late_fee" && f.sourceId === charge.id && f.status === "canceled");
-    for (const c of [charge, ...fees]) out.push({ chargeId: c.id, amount: c.amount, date, full: true });
+    for (const c of [charge, ...fees()]) out.push({ chargeId: c.id, amount: c.amount, date, full: true });
   }
   return out;
 }
@@ -144,6 +152,8 @@ export interface MyAccount {
   years: number[];
   from: string;
   to: string;
+  /** Said when the period was asked from before the community's start date (D-77). */
+  startNote?: string | null;
   subject: string;
   units: AccountOption[];
   funds: Array<{ id: string; name: string }>;
@@ -230,7 +240,8 @@ export function ledgerRows(lines: readonly AccountLine[]): LedgerRow[] {
     if (!row) {
       let label = l.label;
       if (l.kind === "payment" && l.status !== "on_its_way" && l.chargeId && l.methodLabel) label = `Payment · ${l.methodLabel}`;
-      if (l.kind === "credit") label = l.methodLabel ? `${l.methodLabel} · credit` : "Held as credit";
+      // A credit memo's line already says why ("Credit · Pool closed in June").
+      if (l.kind === "credit" && !l.creditMemo) label = l.methodLabel ? `${l.methodLabel} · credit` : "Held as credit";
       row = {
         key, date: l.date, kind: l.kind, label, unitLabel: null, fundName: "", units: [], funds: [],
         amountCents: 0, balanceCents: l.balanceCents, feeCents: 0, creditCents: 0, pendingCents: 0,

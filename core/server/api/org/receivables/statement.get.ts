@@ -31,6 +31,7 @@ import { readBatchWithLead } from "#core/server/utils/quickbooks";
 import { receivablesFieldsOn } from "#core/server/utils/allocations";
 import { isStripeLiveMode } from "#core/server/utils/stripe";
 import { modeOfOrg } from "#core/shared/billing/stripe-mode";
+import { fromStart } from "#core/shared/money/statement-period";
 
 export default defineEventHandler(async (event) => {
   const { orgId, userId } = await receivablesOrgId(event);
@@ -77,7 +78,7 @@ export default defineEventHandler(async (event) => {
       collection: "payment_allocations",
       fields: [
         "id", "kind", "payment_request", "fund", "member", "amount", "date", "refund_ref", "transaction.id",
-        ...(receivablesFieldsOn() ? ["transaction.method", "transaction.reference"] : []),
+        ...(receivablesFieldsOn() ? ["transaction.method", "transaction.reference", "transaction.notes"] : []),
         // The owner's processing fee.
         "transaction.convenience_fee",
       ],
@@ -94,7 +95,7 @@ export default defineEventHandler(async (event) => {
     },
     ...(unitId ? { unit: { collection: "hoa_units", fields: ["id", "unit_number"], filter: { id: { _eq: unitId }, ...org }, limit: 1 } } : {}),
     // A test community's statement says so (spec-payments-exact §7); in this same request.
-    paymentsMode: { collection: "hoa_organizations", fields: ["payments_test_mode"], filter: { id: { _eq: orgId } }, limit: 1 },
+    paymentsMode: { collection: "hoa_organizations", fields: ["payments_test_mode", "books_start_date"], filter: { id: { _eq: orgId } }, limit: 1 },
     ...(wantsBalance
       ? {
           pending: {
@@ -148,6 +149,7 @@ export default defineEventHandler(async (event) => {
       method: a.transaction?.method ?? null,
       reference: a.transaction?.reference ?? null,
       refundRef: a.refund_ref ?? null,
+      note: a.transaction?.method === "credit_memo" ? (a.transaction.notes ?? null) : null,
     }));
 
   // One fee line per payment, on the day of its first payment row.
@@ -189,11 +191,14 @@ export default defineEventHandler(async (event) => {
       : null;
 
   const waivers = waiversOf((read.waivers ?? []) as any[], charges);
-  const statement = buildStatement({ charges, allocations, fees, waivers, from, to, operatingFundId: funds.operatingId });
+  // A period from before the community's start date is read from it (D-77).
+  const period = fromStart(from, to, ((read as any).paymentsMode ?? [])[0]?.books_start_date, today);
+  const statement = buildStatement({ charges, allocations, fees, waivers, from: period.from, to: period.to, operatingFundId: funds.operatingId });
   return {
     subject: subjectOut,
-    from,
-    to,
+    from: period.from,
+    to: period.to,
+    startNote: period.note,
     operatingFundId: funds.operatingId,
     fundNames: Object.fromEntries(funds.names),
     statement,

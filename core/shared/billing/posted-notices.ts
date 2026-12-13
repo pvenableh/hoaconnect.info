@@ -5,6 +5,9 @@
  * both word them here, then each sends its own way and stamps the charges with
  * `metadata.posted_notice_at`, so nothing is told twice.
  *
+ * A balance brought forward is not a new bill: it says so, with its reason
+ * (docs/spec-payments-desk.md §21.5).
+ *
  * Never told: a draft, a QuickBooks copy, a charge already paid or already
  * told, one posted paid by pay ahead (`metadata.paid_ahead`, D-95), and a run
  * that posts only interest (D-65).
@@ -17,6 +20,8 @@ export interface PostedCharge {
   member?: unknown;
   unit?: unknown;
   title?: string | null;
+  /** The reason, on a balance brought forward. */
+  description?: string | null;
   request_type?: string | null;
   amount?: number | string | null;
   amount_remaining?: number | string | null;
@@ -177,6 +182,14 @@ export function chargePostedNotices(
     const creditText = coveredCents > 0 ? `Covered by your credit: ${usdCents(coveredCents)}. Left to pay: ${usdCents(totalCents)}.` : null;
     const day = g.dueDate ? noticeDay(g.dueDate, today) : null;
     const autopayNote = day && autopayTakes(known.get(g.memberId)!.autopay, g.charges, totalCents, g.dueDate, today) ? `Autopay will pay this on ${day}.` : null;
+    // The reason reads on from the colon; "CPA" and the like keep their capitals.
+    const forward = g.charges.every((c) => c.request_type === "balance_forward")
+      ? `A balance brought forward of ${usdCents(billCents)} was added to your account`
+      : null;
+    const reason = forward ? (g.charges.find((c) => c.description?.trim())?.description?.trim() ?? "").replace(/[.\s]+$/, "").replace(/^[A-Z](?=[a-z])/, (l) => l.toLowerCase()) : "";
+    const message = forward
+      ? [`${forward}${reason ? `: ${reason}` : ""}.`, creditText ?? "", autopayNote ?? ""]
+      : [`${lineText}.`, creditText ?? "", day ? `Due ${day}.` : "", autopayNote ?? ""];
     return {
       key,
       memberId: g.memberId,
@@ -186,10 +199,10 @@ export function chargePostedNotices(
       coveredCents,
       title,
       dueDate: g.dueDate,
-      subject: `New bill: ${title}, ${usdCents(billCents)}${day ? ` due ${day}` : ""}`,
+      subject: forward ?? `New bill: ${title}, ${usdCents(billCents)}${day ? ` due ${day}` : ""}`,
       lines,
       lineText,
-      message: [`${lineText}.`, creditText ?? "", day ? `Due ${day}.` : "", autopayNote ?? ""].filter(Boolean).join(" "),
+      message: message.filter(Boolean).join(" "),
       autopayNote,
       cta: { label: `Pay ${usdCents(totalCents)}`, path: "/payments" },
     };

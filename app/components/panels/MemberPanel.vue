@@ -53,6 +53,7 @@ const statusWord = (s: string | null) => (s ? s.charAt(0).toUpperCase() + s.slic
 const DOT = { good: "ok", warn: "warn", neutral: "neutral" } as const;
 
 // ── Contact details: a sheet ────────────────────────────────────────────────
+const crediting = ref(false);
 const contactOpen = ref(false);
 const contact = reactive({ email: "", phone: "", company: "" });
 const saving = ref(false);
@@ -200,7 +201,12 @@ const more = computed<HeaderMoreItem[]>(() => {
               :to="buildOrgPath('/admin/payments')"
             />
           </li>
+          <!-- A credit goes to the board first (4.4a): admins and board seats ask. -->
+          <li v-if="can('money:enter')">
+            <AppGroupedRow button title="Issue a Credit" meta="The board approves it first" data-testid="member-credit" @click="crediting = true" />
+          </li>
         </AppGroupedList>
+        <PaymentCreditSheet v-if="can('money:enter')" v-model:open="crediting" :org-id="selectedOrgId ?? null" :member-id="id" :name="record.name" />
       </section>
 
       <section class="member-record__group" aria-labelledby="member-requests">

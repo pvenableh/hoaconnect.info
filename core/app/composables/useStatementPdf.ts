@@ -4,7 +4,7 @@
 // model and `useReportPdf` draws it in the browser (jsPDF loads on the click).
 // The route decides who may ask: an owner gets their own household, a caller
 // with receivables read any unit or household.
-import { buildStatementDoc } from "../../shared/reporting/statement-pdf";
+import { buildPeriodStatementDoc } from "../../shared/reporting/statement-pdf";
 import { statementOfAccount, type MyAccount } from "../../shared/money/my-account";
 import type { Statement } from "../../shared/receivables/statement";
 import type { OwnerBalance } from "../../shared/money/owner-balance";
@@ -18,6 +18,8 @@ interface StatementResponse {
   statement: Statement;
   testMode?: boolean;
   balance?: OwnerBalance;
+  /** The period began before the community's start date (D-77). */
+  startNote?: string | null;
 }
 
 export interface StatementQuery {
@@ -45,7 +47,7 @@ export function useStatementPdf(orgId: Ref<string | null | undefined>, orgName?:
   const fdate = (d?: string | null) => formatCalendarDay(d ?? null);
 
   async function draw(res: StatementResponse): Promise<void> {
-    const doc = buildStatementDoc({
+    const doc = buildPeriodStatementDoc({
       orgName: orgName?.value ?? null,
       subject: res.subject.name,
       statement: res.statement,
@@ -58,6 +60,7 @@ export function useStatementPdf(orgId: Ref<string | null | undefined>, orgName?:
       testMode: res.testMode === true,
       balance: res.balance ?? null,
       past: res.to < new Date().toISOString().slice(0, 10),
+      note: res.startNote ?? null,
     });
     await downloadReportPdf(doc);
   }
@@ -76,6 +79,7 @@ export function useStatementPdf(orgId: Ref<string | null | undefined>, orgName?:
         fundNames: a.fundNames,
         statement: statementOfAccount(a),
         testMode: a.testMode,
+        startNote: a.startNote,
         // The balance lines are the whole account: not under a filtered or a past statement.
         ...(!q.unitId && !q.fundId && a.to >= new Date().toISOString().slice(0, 10) ? { balance: a.balance } : {}),
       });

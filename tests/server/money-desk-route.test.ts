@@ -94,13 +94,13 @@ describe("GET /api/org/money/desk", () => {
       ["Bo B", "current", false, true],
     ]);
     expect(res.figures.outstandingCents).toBe(27500);
-    expect(res.access).toEqual({ canRecord: true, canRemind: true, canStatements: true, canBill: true });
+    expect(res.access).toEqual({ canRecord: true, canRemind: true, canStatements: true, canBill: true, canCredit: true });
   });
 
   it("a board member records but does not bill; while QuickBooks leads nothing is recorded or reminded", async () => {
     role = "seat";
     expect((await call()).access).toMatchObject({ canRecord: true, canBill: false });
     lead = true;
-    expect((await call()).access).toEqual({ canRecord: false, canRemind: false, canStatements: true, canBill: false });
+    expect((await call()).access).toEqual({ canRecord: false, canRemind: false, canStatements: true, canBill: false, canCredit: false });
   });
 });

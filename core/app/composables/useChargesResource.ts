@@ -31,6 +31,10 @@ export const CHARGE_TYPE_LABEL: Record<string, string> = {
   monthly_dues: "Monthly Dues",
   assessment: "Assessment",
   late_fee: "Late Fee",
+  fine: "Fine",
+  interest: "Interest",
+  collection_cost: "Collection Costs",
+  balance_forward: "Balance Forward",
   other: "Other",
 };
 

@@ -225,7 +225,7 @@ const recentActivity = computed(() => {
 // --- New charge ---------------------------------------------------------
 const showNew = ref(false);
 const openNew = () => {
-  if (!canWrite.value) return;
+  if (!canWrite.value && !canBill.value) return;
   showNew.value = true;
 };
 // "+ New → New Charge" and Spotlight land here with ?new=charge.
@@ -326,7 +326,7 @@ const TYPE_FILTERS = [
       <AppPageHeader
         :eyebrow="navEntry('payments')?.label"
         title="Payments"
-        :primary="canWrite ? { label: 'New charge', icon: 'lucide:plus', onSelect: openNew } : undefined"
+        :primary="canWrite || canBill ? { label: 'New charge', icon: 'lucide:plus', onSelect: openNew } : undefined"
         :more="[
           { label: 'Manage expenses', icon: 'lucide:receipt', to: buildOrgPath('/admin/expenses') },
           { label: 'Opening balances', icon: 'lucide:landmark', to: buildOrgPath('/admin/payments/opening') },
@@ -444,7 +444,7 @@ const TYPE_FILTERS = [
         :phone="chargePhone"
         :filter-labels="{ type: (v: string) => TYPE_FILTERS.find((o) => o.value === v)?.label }"
         :noun="{ one: 'charge', other: 'charges' }"
-        :can-create="canWrite"
+        :can-create="canWrite || canBill"
         create-label="New charge"
         search-placeholder="Search member or charge"
         empty-title="No charges yet"
@@ -675,8 +675,8 @@ const TYPE_FILTERS = [
 
     <PaymentChargeCorrectionSheet v-model:open="sheet.open" :mode="sheet.mode" :charge="sheet.charge" :org-id="selectedOrgId" />
 
-    <AppBottomSheet v-if="canWrite" v-model:open="showNew" title="New charge" size="lg">
-      <PaymentChargeForm :org-id="selectedOrgId" :members="members || []" :quickbooks-leads="quickbooksLeads" @saved="onSaved" @recurring="onRecurring" @cancel="showNew = false" />
+    <AppBottomSheet v-if="canWrite || canBill" v-model:open="showNew" title="New charge" size="lg">
+      <PaymentChargeForm :org-id="selectedOrgId" :members="members || []" :quickbooks-leads="quickbooksLeads" :can-one="canWrite" :can-several="canBill" @saved="onSaved" @recurring="onRecurring" @cancel="showNew = false" />
     </AppBottomSheet>
 
     <DuesWizard

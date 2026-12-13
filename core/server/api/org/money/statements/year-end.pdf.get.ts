@@ -26,6 +26,10 @@ export default defineEventHandler(async (event) => {
   }
 
   const data = await readAccount(orgId, String(memberId), queryId(q.payer, "payer"));
+  const start = data.org.booksStart;
+  if (start && year < Number(start.slice(0, 4))) {
+    throw createError({ statusCode: 422, message: `Your account in HOA Connect starts ${formatCalendarDay(start.slice(0, 10))}.` });
+  }
   const account = accountOf(data, { year }, today);
   const statement = statementOfAccount(account);
   const fdate = (d?: string | null) => formatCalendarDay(d ?? null);

@@ -107,6 +107,7 @@ async function decide(decision: "approve" | "reject") {
         <div class="col-span-2"><dt class="text-xs t-text-muted">Amount</dt><dd class="t-text tabular-nums">{{ money(approval.subject.amount) }}</dd></div>
       </dl>
       <p v-if="approval.reason" class="text-sm t-text"><span class="t-text-muted">Reason:</span> {{ approval.reason }}</p>
+      <FinanceApprovalCarryOut :approval="approval" :org-id="orgId" @retried="load" />
 
       <div>
         <h3 class="t-eyebrow mb-2">Decisions</h3>

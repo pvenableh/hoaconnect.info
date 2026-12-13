@@ -9,6 +9,13 @@ import { toast } from "vue-sonner";
 import { METHOD_LABELS, OFFLINE_METHODS, centsMoney, errorOf, fdate, paidWith, type PaymentRow } from "./receivables";
 
 const props = defineProps<{ orgId: string; canRecord: boolean; canReverse: boolean; version: number }>();
+// Refunds are an admin's, as reversals are (Q8); the server decides both again.
+const refundId = ref<string | null>(null);
+const refundOpen = ref(false);
+const askRefund = (p: PaymentRow) => {
+  refundId.value = p.id;
+  refundOpen.value = true;
+};
 const emit = defineEmits<{ reverse: [payment: PaymentRow]; changed: [] }>();
 
 const { prompt } = useConfirm();
@@ -68,6 +75,7 @@ const where = (p: PaymentRow) => {
   return [funds.size > 1 ? [...funds].join(", ") : "", credit > 0 ? `${centsMoney(Math.round(credit * 100))} credit` : ""].filter(Boolean).join(" · ");
 };
 const canAct = (p: PaymentRow) => p.offline && p.status !== "refunded" && (props.canRecord || props.canReverse);
+const canRefund = (p: PaymentRow) => !p.offline && p.method === "online" && p.status === "succeeded" && props.canReverse;
 </script>
 
 <template>
@@ -98,13 +106,14 @@ const canAct = (p: PaymentRow) => p.offline && p.status !== "refunded" && (props
           <p v-if="where(p)" class="text-xs t-text-muted">{{ where(p) }}</p>
         </div>
         <p class="text-sm font-medium tabular-nums t-text">{{ centsMoney(Math.round(p.amount * 100)) }}</p>
-        <DropdownMenu v-if="canAct(p)">
+        <DropdownMenu v-if="canAct(p) || canRefund(p)">
           <DropdownMenuTrigger as-child>
             <AppButton variant="ghost" size="icon-sm" :aria-label="`More actions for the payment from ${p.memberName || 'a household'}`"><Icon name="lucide:ellipsis" /></AppButton>
           </DropdownMenuTrigger>
           <AppDropdownMenuContent align="end">
-            <DropdownMenuItem v-if="canRecord" @select="editReference(p)"><Icon name="lucide:pencil" class="w-4 h-4 mr-2" /> Edit reference</DropdownMenuItem>
-            <DropdownMenuItem v-if="canReverse" class="text-destructive" @select="emit('reverse', p)"><Icon name="lucide:undo-2" class="w-4 h-4 mr-2" /> Reverse payment</DropdownMenuItem>
+            <DropdownMenuItem v-if="canRefund(p)" data-testid="payment-refund" @select="askRefund(p)"><Icon name="lucide:rotate-ccw" class="w-4 h-4 mr-2" /> Refund…</DropdownMenuItem>
+            <DropdownMenuItem v-if="canRecord && canAct(p)" @select="editReference(p)"><Icon name="lucide:pencil" class="w-4 h-4 mr-2" /> Edit reference</DropdownMenuItem>
+            <DropdownMenuItem v-if="canReverse && canAct(p)" class="text-destructive" @select="emit('reverse', p)"><Icon name="lucide:undo-2" class="w-4 h-4 mr-2" /> Reverse payment</DropdownMenuItem>
           </AppDropdownMenuContent>
         </DropdownMenu>
       </li>
@@ -112,5 +121,6 @@ const canAct = (p: PaymentRow) => p.offline && p.status !== "refunded" && (props
     <div v-if="hasMore" class="flex justify-center">
       <AppButton variant="outline" size="sm" :disabled="loadingMore" @click="more">Show More</AppButton>
     </div>
+    <PaymentRefundSheet v-if="canReverse" v-model:open="refundOpen" :org-id="orgId" :transaction-id="refundId" @asked="emit('changed')" />
   </section>
 </template>

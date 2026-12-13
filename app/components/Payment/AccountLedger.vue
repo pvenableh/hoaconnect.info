@@ -181,6 +181,8 @@ const openingLabel = computed(() =>
         <AppGroupedRow :to="yearEnd.href" external target="_blank" :title="`Your ${yearEnd.year} year-end statement is ready`" data-testid="account-year-end" />
       </AppGroupedList>
 
+      <p v-if="account.startNote" class="type-meta px-4" data-testid="account-start">{{ account.startNote }}</p>
+
       <AppEmptyState
         v-if="!rows.length"
         icon="lucide:receipt"

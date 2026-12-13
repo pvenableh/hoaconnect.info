@@ -10,6 +10,7 @@
 import { asApplyOrder, chargeKindOf } from "#core/shared/funds/allocate";
 import { accountStatement, methodWords, withAutopayLines, type AccountLine, type AccountTx, type AutopayRecordRow, type MyAccount, type PendingTx, type WaiverApproval } from "#core/shared/money/my-account";
 import type { AllocRow, StatementCharge, StatementFee, StatementKeep } from "#core/shared/receivables/statement";
+import { fromStart } from "#core/shared/money/statement-period";
 import { isCurrentLink, normalizeResidency } from "#core/shared/members/residency";
 import { forOwnerWords, managedChargeFor, type ManagedOwner, type OwnLink } from "#core/shared/billing/managed";
 import { modeOfOrg } from "#core/shared/billing/stripe-mode";
@@ -50,7 +51,7 @@ export interface AccountData {
   quickbooks: LeadLink | null;
   /** The caller reading their own account is an owner. */
   isOwner: boolean;
-  org: { name: string | null; testMode: boolean; applyOrder: string };
+  org: { name: string | null; testMode: boolean; applyOrder: string; booksStart?: string | null };
 }
 
 export async function readAccount(orgId: string, memberId: string, payer: string | null): Promise<AccountData> {
@@ -68,7 +69,7 @@ export async function readAccount(orgId: string, memberId: string, payer: string
   const org = { organization: { _eq: orgId } };
   const mine = { ...org, member: { _eq: subject } };
   const specs: Record<string, ReadSpec> = {
-    org: { collection: "hoa_organizations", filter: { id: { _eq: orgId } }, fields: ["name", "allocation_order", "payments_test_mode"], limit: 1 },
+    org: { collection: "hoa_organizations", filter: { id: { _eq: orgId } }, fields: ["name", "allocation_order", "payments_test_mode", "books_start_date"], limit: 1 },
     funds: { collection: "finance_funds", filter: org, fields: ["id", "name", "kind", "status", "date_created"], sort: ["sort", "name"], limit: -1 },
     person: { collection: "hoa_members", filter: { id: { _eq: subject }, ...org }, fields: ["id", "first_name", "last_name", "member_type"], limit: 1 },
     links: {
@@ -89,7 +90,7 @@ export async function readAccount(orgId: string, memberId: string, payer: string
       filter: mine,
       fields: [
         "id", "kind", "payment_request", "fund", "member", "amount", "date", "refund_ref",
-        ...["id", "stripe_payment_method", "stripe_payment_method_id", "last4", "convenience_fee", "metadata", ...(receivablesFieldsOn() ? ["method", "reference"] : [])].map((f) => `transaction.${f}`),
+        ...["id", "stripe_payment_method", "stripe_payment_method_id", "last4", "convenience_fee", "metadata", ...(receivablesFieldsOn() ? ["method", "reference", "notes"] : [])].map((f) => `transaction.${f}`),
       ],
       sort: ["date"],
       limit: -1,
@@ -120,7 +121,7 @@ export async function readAccount(orgId: string, memberId: string, payer: string
   if (!owners) owners = read.managing?.length ? await readManagedOwners(orgId, memberId, read.managing as OwnLink[]) : [];
 
   const funds = fundContext((read.funds ?? []) as any);
-  const orgRow = (read.org?.[0] ?? {}) as { name?: string | null; allocation_order?: string | null; payments_test_mode?: boolean | null };
+  const orgRow = (read.org?.[0] ?? {}) as { name?: string | null; allocation_order?: string | null; payments_test_mode?: boolean | null; books_start_date?: string | null };
   const owner = managedPayer ? owners.find((o) => o.memberId === managedPayer)! : null;
 
   const links = ((read.links ?? []) as any[]).filter((l) => l.unit_id && isCurrentLink(l, new Date()));
@@ -174,7 +175,7 @@ export async function readAccount(orgId: string, memberId: string, payer: string
   const fees: StatementFee[] = [];
   const feeSeen = new Set<string>();
   const allocations: AllocRow[] = kept.map((a) => {
-    const tx = (a.transaction && typeof a.transaction === "object" ? a.transaction : null) as AccountTx | null;
+    const tx = (a.transaction && typeof a.transaction === "object" ? a.transaction : null) as (AccountTx & { notes?: string | null }) | null;
     const txId = idOf(a.transaction);
     if (txId && tx && !methodOfTx.has(txId)) methodOfTx.set(txId, methodWords(tx, (pm) => brands.get(pm)));
     if (txId && !feeSeen.has(txId) && a.kind !== "refund" && !reaches.has(txId)) {
@@ -191,6 +192,8 @@ export async function readAccount(orgId: string, memberId: string, payer: string
       method: tx?.method ?? null,
       reference: tx?.reference ?? null,
       refundRef: a.refund_ref ?? null,
+      // Only a credit memo's note is the owner's to read: it is why they were credited.
+      note: tx?.method === "credit_memo" ? (tx.notes ?? null) : null,
     };
   });
 
@@ -217,7 +220,7 @@ export async function readAccount(orgId: string, memberId: string, payer: string
     records: (read.records ?? []) as AutopayRecordRow[],
     fundNames: funds.names,
     operatingFundId: funds.operatingId ?? "",
-    org: { name: orgRow.name ?? null, testMode: modeOfOrg(orgRow, isStripeLiveMode()) === "test", applyOrder: asApplyOrder(orgRow.allocation_order) },
+    org: { name: orgRow.name ?? null, testMode: modeOfOrg(orgRow, isStripeLiveMode()) === "test", applyOrder: asApplyOrder(orgRow.allocation_order), booksStart: orgRow.books_start_date ?? null },
   };
 }
 
@@ -236,8 +239,10 @@ export const balanceOfAccount = (data: AccountData, today: string, now: string =
 export function accountOf(data: AccountData, q: AccountQuery, today: string, now?: string): MyAccount {
   const thisYear = Number(today.slice(0, 4));
   const year = q.year ?? Number((q.from ?? today).slice(0, 4));
-  const from = q.from ?? `${year}-01-01`;
-  const to = q.to ?? (year === thisYear ? today : `${year}-12-31`);
+  // From before the community's start date, read from it (D-77).
+  const booksStart = data.org.booksStart ? data.org.booksStart.slice(0, 10) : "";
+  const { from, to, note } = fromStart(q.from ?? `${year}-01-01`, q.to ?? (year === thisYear ? today : `${year}-12-31`), booksStart, today);
+  const startYear = booksStart ? Number(booksStart.slice(0, 4)) : 0;
   const filtered = !!(q.unitId || q.fundId);
   const onUnit = (id: string) => data.unitOfCharge.get(id) === q.unitId;
   const fundOfCharge = new Map(data.charges.map((c) => [c.id, c.fundId ?? data.operatingFundId]));
@@ -264,9 +269,10 @@ export function accountOf(data: AccountData, q: AccountQuery, today: string, now
   const funds = [...new Set(data.charges.map((c) => c.fundId ?? data.operatingFundId))];
   return {
     year,
-    years: [...years].sort((a, b) => b - a),
+    years: [...years].filter((y) => y >= startYear).sort((a, b) => b - a),
     from,
     to,
+    startNote: note,
     subject: data.subject,
     units: [...data.units].map(([id, label]) => ({ id, label })).sort((a, b) => a.label.localeCompare(b.label, "en-US", { numeric: true })),
     funds: funds.map((id) => ({ id, name: fundName(id) })),

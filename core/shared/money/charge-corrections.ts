@@ -79,9 +79,10 @@ export function wasReminded(c: Pick<ChargeFacts, "reminder_sent" | "metadata">):
   return !!m && typeof m === "object" && Object.keys(m as object).length > 0;
 }
 
-/** Entered by a person on the New charge form: no source (the form sets none), or `manual`. */
+/** Entered by a person: the New charge form (no source, or `manual`), one charge to several homes, or a fine. */
+const HAND_SOURCES = new Set(["manual", "bulk", "violation"]);
 export const isHandEntered = (c: Pick<ChargeFacts, "source" | "request_type">) =>
-  (c.source == null || c.source === "" || c.source === "manual") && c.request_type !== "late_fee";
+  (c.source == null || c.source === "" || HAND_SOURCES.has(c.source)) && c.request_type !== "late_fee";
 
 const NOT_OPEN = "Only a charge that is still owed can be corrected.";
 const APPROVAL_OPEN = "A waiver or move of this charge is awaiting approval.";

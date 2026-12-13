@@ -86,6 +86,8 @@ export interface AllocRow {
   reference?: string | null;
   /** A refund row's `refund_ref`: `fail:…` is a returned bank payment. */
   refundRef?: string | null;
+  /** A credit memo's reason, for its line. */
+  note?: string | null;
 }
 
 /**
@@ -269,7 +271,7 @@ export function buildStatement(input: {
       if (kind === "refund") label = `Reversed: ${paidBy(a)} toward ${title}`;
       else if (kind === "credit_applied") label = `Credit applied to ${title}`;
       else label = `${paidBy(a)} toward ${title}`;
-    } else if (kind === "credit") label = `${paidBy(a)}: held as credit`;
+    } else if (kind === "credit") label = isCreditMemo(a) && a.note?.trim() ? `Credit · ${a.note.trim()}` : `${paidBy(a)}: held as credit`;
     else if (kind === "credit_applied") label = "Credit used";
     else label = "Credit refunded";
     const returned = kind === "refund" && String(a.refundRef ?? "").startsWith("fail:");

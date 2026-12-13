@@ -343,6 +343,7 @@ const spawnTask = async () => {
 const { promoteRequest } = useProjects();
 const { isEnabled: moduleEnabled } = useModules();
 const projectsEnabled = computed(() => moduleEnabled("projects"));
+const paymentsEnabled = computed(() => moduleEnabled("payments"));
 const linkedProject = computed(() =>
   props.request.project && typeof props.request.project === "object" ? props.request.project : null
 );
@@ -590,6 +591,11 @@ const doPromote = async () => {
         />
       </AppGroupedList>
     </section>
+
+    <!-- A violation's fines (spec-payments-desk §6.2): staff only; the card hides for anyone who may not see them. -->
+    <ClientOnly v-if="isBoard && local.type === 'violation' && paymentsEnabled">
+      <PaymentRequestFines :org-id="organizationId" :request-id="local.id" :request-title="local.title" @added="emit('updated')" />
+    </ClientOnly>
 
     <template v-if="isBoard">
       <!-- Status: the workflow's moves from here, and Close. -->
