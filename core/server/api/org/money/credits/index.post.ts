@@ -28,7 +28,7 @@ export default defineEventHandler(async (event) => {
   const parsed = body.safeParse(await readBody(event).catch(() => null));
   if (!parsed.success) throw createError({ statusCode: 400, message: parsed.error.issues[0]?.message ?? "Check the form." });
   const b = parsed.data;
-  const who = await requireMoneyEnter(event, b.orgId);
+  const who = await requireChargeAsk(event, b.orgId);
   await requireModule(event, b.orgId, "payments");
   await requireNoAccountingLead(b.orgId);
 

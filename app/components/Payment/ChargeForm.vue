@@ -4,10 +4,10 @@
   Household, or Several Homes: the same charge to every home or the chosen
   ones (POST /api/org/money/charges/bulk, docs/spec-payments-desk.md §6.1),
   which the Treasurer may post too (`canSeveral`; one household is `canOne`,
-  admins). Several Homes previews first, then posts "N Charges". Turning Recurring on hands over to
+  admin or the Treasurer). Several Homes previews first, then posts "N Charges". Turning Recurring on hands over to
   the dues wizard with "One home" chosen (`recurring`; docs/spec-payments-desk.md
-  §4.1). Admin-only: the page mounts it only for `canWrite`, and Directus
-  refuses the write to anyone else.
+  §4.1). For money:bill: the page mounts it for `canBill`, and the routes
+  refuse anyone else.
 
   A charge goes through POST /api/org/money/charges, which checks the fund on
   the server (docs/spec-funds.md Q7). A late fee always lands in Operating, so
@@ -32,7 +32,7 @@ const props = withDefaults(defineProps<{
   members: HoaMember[];
   /** QuickBooks leads this community's invoices: nothing is made here. */
   quickbooksLeads?: boolean;
-  /** May charge one household anything (admins). Default true. The Treasurer alone may add one household's collection costs. */
+  /** May charge one household (admin or the Treasurer, money:bill). Default true. */
   canOne?: boolean;
   /** May charge several homes (admin or the Treasurer). */
   canSeveral?: boolean;

@@ -159,6 +159,23 @@ export async function requireMoneyEnter(event: H3Event, orgId: string): Promise<
   return { userId, isAdmin: !!admin.isAdmin };
 }
 
+/**
+ * The charge asks (Ask to Waive, Move, Issue a Credit; spec-payments-desk §8):
+ * an admin or a current board seat, never a manager, whatever their grants
+ * (the projects grant's money:enter is for expenses). 401 without a session,
+ * 400 without `orgId`, 403 otherwise.
+ */
+export async function requireChargeAsk(event: H3Event, orgId: string): Promise<{ userId: string; isAdmin: boolean }> {
+  const session = await requireUserSession(event);
+  const userId = String((session.user as { id?: unknown } | undefined)?.id ?? "");
+  if (!orgId) throw createError({ statusCode: 400, message: "orgId is required" });
+  const [admin, seat] = await Promise.all([checkAdminAccess(event, orgId), getBoardSeatActor(event, orgId)]);
+  if (!admin.isAdmin && !(seat && capabilitiesFor([seat]).includes("money:enter"))) {
+    throw createError({ statusCode: 403, message: "Only the board or an admin can ask for this." });
+  }
+  return { userId, isAdmin: !!admin.isAdmin };
+}
+
 /** A `limit` query value, clamped to 1..max. */
 export function moneyLimit(event: H3Event, fallback: number, max = 1000): number {
   const n = Number(getQuery(event).limit);

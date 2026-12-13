@@ -683,7 +683,7 @@ const TYPE_FILTERS = [
     <PaymentChargeCorrectionSheet v-model:open="sheet.open" :mode="sheet.mode" :charge="sheet.charge" :org-id="selectedOrgId" />
 
     <AppBottomSheet v-if="canWrite || canBill" v-model:open="showNew" title="New charge" size="lg">
-      <PaymentChargeForm :org-id="selectedOrgId" :members="members || []" :quickbooks-leads="quickbooksLeads" :can-one="canWrite" :can-several="canBill" @saved="onSaved" @recurring="onRecurring" @cancel="showNew = false" />
+      <PaymentChargeForm :org-id="selectedOrgId" :members="members || []" :quickbooks-leads="quickbooksLeads" :can-one="canBill" :can-several="canBill" @saved="onSaved" @recurring="onRecurring" @cancel="showNew = false" />
     </AppBottomSheet>
 
     <DuesWizard

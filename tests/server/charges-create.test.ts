@@ -130,12 +130,12 @@ describe("collection costs: an admin or the Treasurer (desk spec §19.5)", () =>
     expect(charges()).toEqual([expect.objectContaining({ request_type: "collection_cost", fund: F.op, status: "active", user_created: treasurer.userId })]);
   });
 
-  it("gives the Treasurer no other type", async () => {
+  it("lets the Treasurer post every other type too (§8, D-22; 4.6)", async () => {
     state.who = treasurer;
     for (const request_type of ["assessment", "monthly_dues", "late_fee", "other"]) {
-      await expect(call({ request_type })).rejects.toMatchObject({ statusCode: 403 });
+      await expect(call({ request_type })).resolves.toBeTruthy();
     }
-    expect(writes()).toHaveLength(0);
+    expect(writes().filter((c) => c.op === "createItem" && c.collection === "payment_requests")).toHaveLength(4);
   });
 
   it("refuses another office, a resident and another community", async () => {

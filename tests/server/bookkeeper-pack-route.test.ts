@@ -261,6 +261,12 @@ describe("the bookkeeper grant opens nothing else (D-51)", () => {
     await expect(handler({ __query: { orgId: ORG }, ...event })).rejects.toMatchObject({ statusCode: 403 });
   });
 
+  it("a manager with Projects may not ask for a credit either (§6.3, §8; 4.6)", async () => {
+    me = pm({ projects: true, billing: true });
+    const handler = (await import("#core/server/api/org/money/credits/index.post")).default as (e: any) => Promise<unknown>;
+    await expect(handler({ __body: credit })).rejects.toMatchObject({ statusCode: 403 });
+  });
+
   it("Setup › class names stays with admins", async () => {
     const funds = await import("#core/server/utils/funds");
     for (const [k, v] of Object.entries(funds)) vi.stubGlobal(k, v);
