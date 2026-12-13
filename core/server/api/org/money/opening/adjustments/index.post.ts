@@ -9,12 +9,9 @@
  * admin or the Treasurer (money:bill) → module → QuickBooks → books open
  * (409) → `adjustmentRefusal`. A replay of `clientKey` answers the first.
  */
-import { createItem, updateItem } from "@directus/sdk";
 import { z } from "zod";
-import { adjustmentOf, adjustmentRefusal, openingPhraseOf } from "#core/shared/money/opening";
-import { booksOpen, householdName, openingFileIds, readOpening, refuseOpening, requireOpeningWrite } from "#core/server/utils/opening";
-import { assertDocumentInOrg } from "#core/server/utils/unit-record-writes";
-import { notifyApprovers, openApproval, seatsOfMembers } from "#core/server/utils/money-approvals";
+import { booksOpen, readOpening, refuseOpening, requireOpeningWrite } from "#core/server/utils/opening";
+import { askOpeningAdjustment } from "#core/server/utils/opening-writers";
 
 const money = z.number().finite().min(-10_000_000).max(10_000_000);
 const body = z
@@ -51,55 +48,20 @@ export default defineEventHandler(async (event) => {
 
   if (b.memberId && !ctx.members.some((m: any) => String(m.id) === b.memberId)) refuseOpening(422, "That household is not one of this community's.", "member");
   const memberUnits = (ctx.read.links ?? []).filter((l: any) => !l.member_type || l.member_type === "owner").map((l: any) => String(l.unit_id?.id ?? l.unit_id));
-  const ask = {
-    kind: b.kind,
-    fundId: b.fundId ?? null,
-    amountCents: Math.round(b.amount * 100),
-    feesCents: b.feesAmount == null ? 0 : Math.round(b.feesAmount * 100),
-    memberId: b.memberId ?? null,
-    unitId: b.unitId ?? null,
-    documentId: b.documentId ?? null,
-    reason: b.reason,
-  };
-  const refusal = adjustmentRefusal(ask, { opening: ctx.opening, adjustments: ctx.adjustments, funds: ctx.funds, memberUnits: b.kind === "owner" ? memberUnits : undefined });
-  if (refusal) refuseOpening(refusal.status, refusal.message, refusal.reason);
-  if (!openingFileIds(ctx).has(b.documentId!)) await assertDocumentInOrg(b.orgId, b.documentId!, who.userId, "That document isn't one of this community's files.");
-
-  const d = getTypedDirectus();
-  const row = (await d.request(
-    createItem("opening_adjustments" as any, {
-      organization: b.orgId,
+  return {
+    replayed: false,
+    ...(await askOpeningAdjustment(event, ctx, who, {
+      clientKey: b.clientKey,
       kind: b.kind,
-      fund: ask.fundId,
-      amount: ask.amountCents / 100,
-      fees_amount: b.kind === "owner" ? ask.feesCents / 100 : null,
-      member: b.kind === "owner" ? ask.memberId : null,
-      unit: b.kind === "owner" ? ask.unitId : null,
+      fundId: b.fundId ?? null,
+      amountCents: Math.round(b.amount * 100),
+      feesCents: b.feesAmount == null ? 0 : Math.round(b.feesAmount * 100),
+      memberId: b.memberId ?? null,
+      unitId: b.unitId ?? null,
       year: b.year ?? null,
       reason: b.reason,
-      document: b.documentId,
-      status: "proposed",
-      requested_by: who.userId,
-      client_key: b.clientKey,
-    } as any)
-  )) as any;
-  const adj = adjustmentOf(row);
-  const seats = seatsOfMembers(ctx.members, b.orgId);
-  const fund = ctx.funds.find((f) => String(f.id) === ask.fundId)?.name ?? null;
-  const phrase = openingPhraseOf(adj, { fund, household: householdName(ctx.members, adj.memberId) });
-  const { approval, view } = await openApproval({
-    orgId: b.orgId,
-    kind: "opening",
-    round: 1,
-    requestedBy: who.userId,
-    excluded: [],
-    reason: b.reason,
-    amount: (ask.amountCents + (b.kind === "owner" ? ask.feesCents : 0)) / 100,
-    openingAdjustment: adj.id,
-    seats,
-  });
-  await d.request(updateItem("opening_adjustments" as any, adj.id, { approval: approval.id } as any));
-  const origin = await safeRequestOrigin(event).catch(() => null);
-  await notifyApprovers({ orgId: b.orgId, approval, view, opening: { phrase }, origin });
-  return { replayed: false, adjustment: { id: adj.id, status: "proposed", phrase }, approval: { id: approval.id, state: view.state, needed: view.needed } };
+      documentId: b.documentId ?? null,
+      memberUnits,
+    })),
+  };
 });

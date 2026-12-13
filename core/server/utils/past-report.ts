@@ -13,7 +13,8 @@ import { bankRefId, booksStartFrom, guardBank } from "#core/server/utils/bank";
 import { readItemsBatch } from "#core/server/utils/directus-graphql";
 import { startMonthOf } from "#core/server/utils/financial-reports";
 import { fiscalYearRange } from "#core/shared/finance/reports";
-import { pastBooksGate, refusePast } from "#core/server/utils/past-books";
+import { pastBooksGate, refusePast, type PastBooksViewer } from "#core/server/utils/past-books";
+import type { PastBooksAccess } from "#core/shared/bank/past-access";
 import { createPastYears, LINE_FIELDS, rowYearOf, yearRefusal, yearSpecs } from "#core/server/utils/past-lines";
 import { partyUnitLabel, partyVendorLabel } from "#core/server/utils/payment-names";
 import { monthsOfYear, openingOwedOf, yearSummary, type PastBankRow, type YearSummary } from "#core/shared/bank/past-summary";
@@ -58,6 +59,9 @@ export interface PastReport extends YearSummary {
 
 export interface PastReportData {
   report: PastReport;
+  /** The gate's batch, with any `specs` the caller added. */
+  read: Record<string, any[]>;
+  viewer: PastBooksViewer;
   /** Every past row with its lines, for the CSV. */
   bankRows: PastBankRow[];
   lines: Map<string, Record<string, any>[]>;
@@ -66,13 +70,23 @@ export interface PastReportData {
 
 const accountName = (a: Record<string, any>) => `${a.name ?? "Account"}${a.mask ? ` ••${a.mask}` : ""}`;
 
-export async function readPastReport(event: H3Event, orgId: string, year: number): Promise<PastReportData> {
+/**
+ * `opts` lets a PB.7 route read the report under its own right and write
+ * guards, with its own reads in the gate's batch (`specs`).
+ */
+export async function readPastReport(
+  event: H3Event,
+  orgId: string,
+  year: number,
+  opts: { need?: keyof PastBooksAccess; doing?: string; write?: boolean; specs?: Record<string, any> } = {},
+): Promise<PastReportData> {
   const org = { organization: { _eq: orgId } };
-  const { viewer, read } = await pastBooksGate(event, orgId, "canRead", "Past Years", {
-    write: false,
+  const { viewer, read } = await pastBooksGate(event, orgId, opts.need ?? "canRead", opts.doing ?? "Past Years", {
+    write: opts.write ?? false,
     specs: {
+      ...(opts.specs ?? {}),
       ...yearSpecs(orgId),
-      years: { collection: "past_years", fields: OLD_FIELDS, filter: org, limit: -1 },
+      years: { collection: "past_years", fields: [...OLD_FIELDS, "closed_by", "reopened_reason"], filter: org, limit: -1 },
       orgName: { collection: "hoa_organizations", fields: ["id", "name"], filter: { id: { _eq: orgId } }, limit: 1 },
     },
   });
@@ -217,6 +231,8 @@ export async function readPastReport(event: H3Event, orgId: string, year: number
       fundFigures: figures,
       openingFundsTyped: worksheetYears.find((y) => y.year === year)?.openingFunds ?? null,
     },
+    read,
+    viewer,
     bankRows,
     lines,
     names: {

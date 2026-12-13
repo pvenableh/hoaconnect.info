@@ -4,6 +4,7 @@
  * editor's drafts as the routes take them. Pure; money is dollars on the wire,
  * cents inside, and the refusals are the routes' own (`lineRefusal`).
  */
+import type { AdjustmentProposal, BroughtForwardProposal, BroughtForwardState, CloseProblem, PaidAheadProposal, PaidAheadState } from "#core/shared/bank/into-books";
 import { EXPENSE_CATEGORIES, PAST_INCOME, OWNER_PAYMENT_KEYS } from "#core/shared/finance/categories";
 import {
   HOME_KINDS, lineRefusal, normaliseLine, REFUSAL_TEXT, rowState, type LineDraft, type LineKind, type RowState,
@@ -72,6 +73,8 @@ export interface YearAnswer {
   fundsOn: boolean;
   canLabel: boolean;
   canUpload: boolean;
+  /** An admin: reopens a closed year (PB.7). */
+  canReopen?: boolean;
   rows: PastRow[];
   units: Array<{ id: string; label: string }>;
   funds: Named[];
@@ -462,4 +465,50 @@ export interface SplitAnswer {
   rows: Array<{ rowId: string; unit: string; lines: Array<ReturnType<typeof wireLine>>; why: string[] }>;
   skipped: Array<{ rowId: string; reason: string; message: string }>;
   totals: { funds: Array<{ fund: string | null; amount: number }>; paidAhead: number; unexplained: number };
+}
+
+// ── Into the books (PB.7, §9) ───────────────────────────────────────────────
+
+/** `GET years/:year/books`, money in cents. */
+export interface IntoBooksAnswer {
+  year: number;
+  startDate: string | null;
+  booksOpen: boolean;
+  lastYear: number | null;
+  isLastYear: boolean;
+  canAsk: boolean;
+  canClose: boolean;
+  canReopen: boolean;
+  closed: boolean;
+  closedWords: string | null;
+  reopenedReason: string | null;
+  closeProblems: CloseProblem[];
+  adjustments: { funds: AdjustmentProposal[]; availableCents: number } | null;
+  broughtForward: BroughtForwardProposal[];
+  paidAhead: Array<PaidAheadProposal & { creditedWords: string | null }>;
+  lists: Array<{ approvalId: string; batch: "paid_ahead" | "brought_forward"; count: number; cents: number; status: string; mine: boolean }>;
+  asked: Array<{ id: string; kind: string; status: string; fundId: string | null; unitId: string | null; amountCents: number; postedAt: string | null }>;
+  defaultDocumentId: string | null;
+}
+
+export const BROUGHT_FORWARD_WORDS: Readonly<Record<BroughtForwardState, string>> = {
+  ask: "To bring forward",
+  brought: "Brought forward",
+  more_than_owed: "Brought forward more than the statements show: for a person to look at",
+  overpaid: "Paid more than owed: for a person to look at",
+  no_owner: "No owner on the start date",
+  settled: "Owes nothing",
+};
+
+export const PAID_AHEAD_WORDS: Readonly<Record<PaidAheadState, string>> = {
+  ask: "To credit",
+  credited: "Credited",
+  less_than_credited: "Credited more than the statements show: for a person to look at. A credit is never taken back here.",
+  no_owner: "No owner on the start date",
+};
+
+/** Proposals the board can be asked for, and their total. */
+export function askable<T extends { state: string; proposedCents: number }>(list: readonly T[]): { list: T[]; cents: number } {
+  const ask = list.filter((p) => p.state === "ask");
+  return { list: ask, cents: ask.reduce((s, p) => s + p.proposedCents, 0) };
 }

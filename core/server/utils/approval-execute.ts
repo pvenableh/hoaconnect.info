@@ -30,7 +30,7 @@ import { TEST_MODE_NOTICE } from "#core/shared/billing/stripe-mode";
 import { allocationRows, applyCreditNow } from "./allocations";
 import { closeWaiversOfPaidCharge, normaliseApproval, supersede, type ApprovalRow, type ApprovalView, type DecisionRow, type SettleResult } from "./money-approvals";
 import { paymentStaffUserIds } from "./payment-notify";
-import { paidAheadBatchOf, postPaidAheadBatch } from "./paid-ahead";
+import { openingBatchOf, postOpeningBatch } from "./paid-ahead";
 import { postOpeningAdjustment, settleOpening } from "./opening-post";
 
 const rows = async (collection: string, query: Record<string, unknown>): Promise<any[]> =>
@@ -215,8 +215,8 @@ export async function executeApproval(input: {
   if (approval.kind === "credit") return executeCredit({ ...input, now });
   if (approval.kind === "refund") return executeRefund({ ...input, now });
   if (approval.kind === "opening") {
-    if (paidAheadBatchOf(approval.lines)) {
-      const r = await postPaidAheadBatch(input.orgId, approval.id, input.actor, now);
+    if (openingBatchOf(approval.lines)) {
+      const r = await postOpeningBatch(input.orgId, approval.id, input.actor, now);
       return { done: true, already: r.posted === 0 };
     }
     if (!approval.opening_adjustment) return { done: false, error: "No adjustment." };

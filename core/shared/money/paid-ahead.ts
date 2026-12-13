@@ -254,8 +254,23 @@ export function paidAheadSummary(startDate: string, count: number, cents: number
 
 // ── The batch on its approval ──────────────────────────────────────────────
 
-/** The batch an approval's `lines` carries, or null when it is not one. */
-export function paidAheadBatchOf(v: unknown): PaidAheadBatch | null {
+/**
+ * PB.7 generalises the batch (docs/spec-past-books.md §9): an approval's
+ * `lines` is `{ batch: "paid_ahead" | "brought_forward", hold?, items }`.
+ * PB.A's `{ paidAhead: true, … }` reads as `batch: "paid_ahead"`. An item's
+ * `cents` is always positive: the credit of a paid-ahead line, what a home
+ * owes for a brought-forward one (assessments and fees together).
+ */
+export type OpeningBatchKind = "paid_ahead" | "brought_forward";
+
+export interface OpeningBatch {
+  batch: OpeningBatchKind;
+  hold: boolean;
+  items: PaidAheadBatchItem[];
+}
+
+/** Any opening batch an approval's `lines` carries, or null when it is not one. */
+export function openingBatchOf(v: unknown): OpeningBatch | null {
   let o: unknown = v;
   if (typeof o === "string") {
     try {
@@ -264,18 +279,44 @@ export function paidAheadBatchOf(v: unknown): PaidAheadBatch | null {
       return null;
     }
   }
-  if (!o || typeof o !== "object" || Array.isArray(o) || (o as { paidAhead?: unknown }).paidAhead !== true) return null;
-  const items = Array.isArray((o as { items?: unknown }).items) ? ((o as { items: unknown[] }).items as Array<Record<string, unknown>>) : [];
+  if (!o || typeof o !== "object" || Array.isArray(o)) return null;
+  const rec = o as { paidAhead?: unknown; batch?: unknown; hold?: unknown; items?: unknown };
+  const kind: OpeningBatchKind | null =
+    rec.batch === "paid_ahead" || rec.batch === "brought_forward" ? rec.batch : rec.paidAhead === true ? "paid_ahead" : null;
+  if (!kind) return null;
+  const items = Array.isArray(rec.items) ? (rec.items as Array<Record<string, unknown>>) : [];
   return {
-    paidAhead: true,
-    hold: (o as { hold?: unknown }).hold === true,
+    batch: kind,
+    hold: kind === "paid_ahead" && rec.hold === true,
     items: items
       .filter((x) => x && typeof x === "object" && x.adjustmentId)
       .map((x) => ({ adjustmentId: String(x.adjustmentId), memberId: idOf(x.memberId), unitId: idOf(x.unitId), cents: Math.round(Number(x.cents) || 0) })),
   };
 }
 
-export const batchTotal = (b: PaidAheadBatch): number => b.items.reduce((s, i) => s + i.cents, 0);
+/** The paid-ahead batch an approval's `lines` carries (`paidAhead: true` or `batch: "paid_ahead"`), or null. */
+export function paidAheadBatchOf(v: unknown): PaidAheadBatch | null {
+  const b = openingBatchOf(v);
+  return b?.batch === "paid_ahead" ? { paidAhead: true, hold: b.hold, items: b.items } : null;
+}
+
+export const batchTotal = (b: { items: ReadonlyArray<{ cents: number }> }): number => b.items.reduce((s, i) => s + i.cents, 0);
+
+/** An item's adjustment amount, signed as `opening_adjustments.amount` (+ fees): a credit is negative. */
+export const batchItemAmount = (b: Pick<OpeningBatch, "batch">, item: { cents: number }): number => (b.batch === "paid_ahead" ? -item.cents : item.cents);
+
+/** The approval's amount in cents: the items' adjustment amounts added up. */
+export const batchAmount = (b: OpeningBatch): number => b.items.reduce((s, i) => s + batchItemAmount(b, i), 0);
+
+/** "Bring forward balances for 5 homes, $2,140.00 (owed before Jan 1, 2027)". */
+export function broughtForwardPhrase(count: number, cents: number, startDate: string | null): string {
+  return `Bring forward balances for ${homes(count)}, ${usd(cents)}${startDate ? ` (owed before ${longDay(startDate)})` : ""}`;
+}
+
+/** The batch's phrase, whichever kind it is. */
+export function batchPhrase(b: OpeningBatch, startDate: string | null): string {
+  return b.batch === "paid_ahead" ? paidAheadPhrase(b.items.length, batchTotal(b), startDate) : broughtForwardPhrase(b.items.length, batchTotal(b), startDate);
+}
 
 /** Is this adjustment a paid-ahead line (a credit, on a home)? */
 export const isPaidAheadLine = (a: Pick<AdjustmentRecord, "kind" | "amountCents">): boolean => a.kind === "owner" && a.amountCents < 0;
