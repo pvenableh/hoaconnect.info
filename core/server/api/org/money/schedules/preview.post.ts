@@ -52,7 +52,7 @@ export default defineEventHandler(async (event) => {
       charges: {
         collection: "payment_requests",
         filter: { ...org, status: { _neq: "canceled" } },
-        fields: ["id", "member", "unit", "status", "amount", "amount_paid", "due_date", "request_type", "fund", "date_created", "source", "source_id", "period_start"],
+        fields: ["id", "member", "unit", "status", "amount", "amount_paid", "due_date", "request_type", "fund", "date_created", "source", "source_id", "period_start", "metadata"],
         limit: -1,
       },
       credit: { collection: "payment_allocations", filter: { ...org, payment_request: { _null: true } }, fields: ["transaction", "member", "payment_request", "amount", "date"], limit: -1 },

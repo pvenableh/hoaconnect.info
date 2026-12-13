@@ -223,3 +223,36 @@ describe("POST /api/org/money/quote", () => {
     await expect(handler(event)).rejects.toMatchObject({ statusCode: 403 });
   });
 });
+
+describe("a balance brought forward's fees part (spec-payments-desk §19.4, D-76)", () => {
+  const FEES = "77777777-7777-4777-8777-777777777777";
+  const asked: string[][] = [];
+  beforeEach(() => {
+    asked.length = 0;
+    vi.stubGlobal("readItemsBatch", async (specs: Record<string, any>) => {
+      asked.push(specs.charges.fields);
+      return {
+        charges: [
+          { id: DUES, title: "January dues", status: "overdue", source: "manual", amount: "250.00", amount_paid: "0", due_date: "2026-01-01", request_type: "monthly_dues", date_created: "2026-01-01", fund: "op", metadata: null },
+          { id: FEES, title: "Balance brought forward, fees and interest", status: "active", source: "opening", amount: "60.00", amount_paid: "0", due_date: "2026-12-01", request_type: "balance_forward", date_created: "2026-12-01", fund: "op", metadata: { part: "fees", year: 2025 } },
+        ],
+        allocations: [],
+        pending: [],
+        operating: [{ id: "op" }],
+        org: [{ id: ORG, allocation_order: "interest_first", state: "OR", stripe_connect_account_id: "acct_org", connect_charges_enabled: true }],
+      };
+    });
+  });
+
+  it("is read with its metadata and paid first", async () => {
+    body = { organizationId: ORG, chargeIds: [DUES, FEES], method: "us_bank_account", amountCents: 10000 };
+    const res = await handler(event);
+    expect(asked[0]).toContain("metadata");
+    expect(res.quote.lines.map((l: any) => [l.chargeId, l.cents, l.kind])).toEqual([[FEES, 6000, "late_fee"], [DUES, 4000, "charge"]]);
+  });
+
+  it("cannot be left out of a payment: it is pinned like a late fee", async () => {
+    body = { organizationId: ORG, chargeIds: [DUES], method: "us_bank_account" };
+    await expect(handler(event)).rejects.toMatchObject({ data: { reason: "pinned_missing" } });
+  });
+});

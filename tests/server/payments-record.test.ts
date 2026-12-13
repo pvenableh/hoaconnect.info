@@ -480,3 +480,18 @@ describe("interest up to the day received (spec-payments-desk §19.3)", () => {
     expect(txs()).toHaveLength(0);
   });
 });
+
+describe("a balance brought forward's fees part (spec-payments-desk §19.4, D-76)", () => {
+  it("with no lines under interest_first, is paid before older dues", async () => {
+    Object.assign(state.db.hoa_organizations!.find((o) => o.id === ORG)!, { allocation_order: "interest_first" });
+    state.db.payment_requests = [
+      { id: C.march, organization: ORG, member: ID.memberBob, unit: null, title: "November dues", request_type: "monthly_dues", status: "overdue", amount: 300, amount_paid: 0, amount_remaining: 300, due_date: "2026-01-01", metadata: null, fund: null },
+      { id: C.april, organization: ORG, member: ID.memberBob, unit: null, title: "Balance brought forward, fees and interest", request_type: "balance_forward", status: "active", amount: 60, amount_paid: 0, amount_remaining: 60, due_date: "2026-11-01", metadata: { part: "fees", year: 2025 }, fund: null },
+    ];
+    await record({ amount: 100, receivedOn: "2026-11-14" });
+    expect(allocs().map((a) => [a.payment_request, a.amount])).toEqual([
+      [C.april, 60],
+      [C.march, 40],
+    ]);
+  });
+});

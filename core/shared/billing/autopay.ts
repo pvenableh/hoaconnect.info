@@ -28,7 +28,7 @@
 import { nextDueDate, type ChargeLike, type MethodLike, type ScheduleLike } from "./engine";
 import { QuoteError, quote, type CardFunding, type FeeSettings, type Quote } from "./quote";
 import { chargeIdsFromMetadata } from "./charge-detail";
-import type { ApplyOrder } from "../funds/allocate";
+import { chargePartOf, type ApplyOrder } from "../funds/allocate";
 
 export type AutopayScope = "dues" | "all";
 export type AutopayNoticeKind = "ten_day" | "three_day" | "failed_retry" | "failed_stop" | "over_ceiling";
@@ -137,6 +137,7 @@ export function autopayQuote(charges: AutopayChargeRow[], type: "card" | "us_ban
         remainingCents: cents(c.amount_remaining),
         dueDate: c.due_date ?? null,
         requestType: c.request_type,
+        part: chargePartOf(c.metadata),
         createdAt: c.date_created ?? null,
         title: String(c.title ?? ""),
         source: c.source ?? null,

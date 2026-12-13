@@ -25,6 +25,7 @@
  */
 import { feeSkipsOf, type ChargeLike } from "./engine";
 import { lateFeeSettingsOf, type LateFeePolicyFields } from "./late-fee-defaults";
+import { chargePartOf } from "../funds/allocate";
 
 /** A rate in force from `from` (inclusive), percent a year. */
 export interface RateChange {
@@ -168,24 +169,11 @@ export interface InterestDraft {
 
 const CLOSED = new Set(["canceled", "draft"]);
 
-/** A part of a balance brought forward (`metadata.part`). */
-function partOf(c: { metadata?: unknown }): string | null {
-  let m = c.metadata;
-  if (typeof m === "string") {
-    try {
-      m = JSON.parse(m);
-    } catch {
-      return null;
-    }
-  }
-  return m && typeof m === "object" ? (((m as { part?: unknown }).part as string | undefined) ?? null) : null;
-}
-
 /** Interest runs on dues and assessments only (and a balance brought forward's assessments part). */
 export function earnsInterest(c: Pick<ChargeLike, "request_type" | "status" | "source" | "due_date" | "metadata">): boolean {
   if (CLOSED.has(String(c.status ?? "")) || c.source === "quickbooks" || !c.due_date) return false;
   if (c.request_type === "monthly_dues" || c.request_type === "assessment") return true;
-  return c.request_type === "balance_forward" && partOf(c) !== "fees";
+  return c.request_type === "balance_forward" && chargePartOf(c.metadata) !== "fees";
 }
 
 const cents = (n: unknown) => Math.round(Number(n ?? 0) * 100);

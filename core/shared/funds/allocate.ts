@@ -42,6 +42,19 @@ export function chargeKindOf(requestType: string | null | undefined, part?: stri
   return requestType === "late_fee" || requestType === "interest" || requestType === "collection_cost" ? requestType : "charge";
 }
 
+/** A charge row's `metadata.part` (Directus may hand metadata back as text). */
+export function chargePartOf(metadata: unknown): string | null {
+  let m = metadata;
+  if (typeof m === "string") {
+    try {
+      m = JSON.parse(m);
+    } catch {
+      return null;
+    }
+  }
+  return m && typeof m === "object" ? (((m as { part?: unknown }).part as string | undefined) ?? null) : null;
+}
+
 export interface OrderRules {
   /** Lines of these kinds are always part of a payment and cannot be unticked (D-61). */
   pinned: readonly ChargeKind[];

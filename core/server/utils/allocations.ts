@@ -15,6 +15,7 @@ import {
   DEFAULT_APPLY_ORDER,
   allocatePayment,
   asApplyOrder,
+  chargePartOf,
   planPayment,
   reverseAllocations,
   heldCreditByTransaction,
@@ -152,6 +153,7 @@ export function toAllocCharge(c: AllocChargeRow): AllocCharge {
     remainingCents: owed,
     dueDate: c.due_date ?? null,
     requestType: c.request_type ?? null,
+    part: chargePartOf(c.metadata),
     createdAt: c.date_created ?? null,
   };
 }

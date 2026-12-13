@@ -14,7 +14,7 @@ import { ownerOfManagedCharge } from "#core/server/utils/managed-billing";
 import { cents } from "#core/shared/money/charge-corrections";
 import { feeSettingsOf, type FeeSettings } from "#core/shared/billing/fee-settings";
 import { QUOTE_VERSION, QuoteError, quote, type PayMethod, type QuoteCharge, type QuoteInput, type Quote, type CardFunding } from "#core/shared/billing/quote";
-import { asApplyOrder, type ApplyOrder } from "#core/shared/funds/allocate";
+import { asApplyOrder, chargePartOf, type ApplyOrder } from "#core/shared/funds/allocate";
 import { chargesOnTheirWay, PENDING_TX_FIELDS } from "#core/shared/billing/pending-payments";
 import { chargeIdsMetadata } from "#core/shared/billing/charge-detail";
 import {
@@ -133,7 +133,7 @@ export async function readPayContext(orgId: string, memberId: string, opts: { ah
       charges: {
         collection: "payment_requests",
         filter: { _and: [{ organization: { _eq: orgId } }, { member: { _eq: memberId } }, { status: { _in: OPEN_STATUSES } }] },
-        fields: ["id", "title", "status", "source", "amount", "amount_paid", "due_date", "request_type", "date_created", "fund", "source_id", "unit", "period_start", "member"],
+        fields: ["id", "title", "status", "source", "amount", "amount_paid", "due_date", "request_type", "date_created", "fund", "source_id", "unit", "period_start", "member", "metadata"],
         limit: 500,
       },
       allocations: {
@@ -172,6 +172,7 @@ export async function readPayContext(orgId: string, memberId: string, opts: { ah
     remainingCents: Math.max(0, cents(c.amount) - cents(c.amount_paid)),
     dueDate: c.due_date ?? null,
     requestType: c.request_type ?? null,
+    part: chargePartOf(c.metadata),
     createdAt: c.date_created ?? null,
     title: String(c.title ?? ""),
     source: c.source ?? null,

@@ -10,7 +10,7 @@
  * What a payment will cover, in words, is `coversSentence` (covers.ts, 2.0b),
  * which reads lines already in the community's apply order (§16 item 10).
  */
-import { heldCreditByTransaction, planCreditApplications, type ApplyOrder } from "../funds/allocate";
+import { chargePartOf, heldCreditByTransaction, planCreditApplications, type ApplyOrder } from "../funds/allocate";
 import { lateFeesToApply, type ChargeLike, type LateFeeDraft } from "./engine";
 import { interestPolicyOf, interestToPost, MAX_INTEREST_RATE, type InterestAllocation, type InterestDraft, type InterestPolicyFields, type RateChange } from "./interest";
 import { lateFeePolicyOf, type LateFeeKind } from "./late-fee-defaults";
@@ -163,6 +163,7 @@ export function heldCreditInMemory<C extends ChargeLike & { fund?: unknown; amou
       remainingCents: Math.max(0, Math.round(Number(c.amount ?? 0) * 100) - Math.round(Number(c.amount_paid ?? 0) * 100)),
       dueDate: c.due_date ?? null,
       requestType: c.request_type ?? null,
+      part: chargePartOf(c.metadata),
       createdAt: c.date_created ?? null,
     })),
     order,

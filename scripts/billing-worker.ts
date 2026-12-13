@@ -94,6 +94,7 @@ import {
   chargeUpdates,
   heldCreditByTransaction,
   planCreditApplications,
+  chargePartOf,
 } from "../core/shared/funds/allocate";
 import { fromCents } from "../core/shared/money/charge-corrections";
 import { creditAppliedDedupeKey, fundsDedupeKeysOn, isRecordNotUnique } from "../core/shared/funds/dedupe";
@@ -496,6 +497,7 @@ async function applyHeldCredit(org: OrgRow, funds: any[], charges: ChargeRow[]):
       remainingCents: Math.max(0, Math.round(Number(c.amount ?? 0) * 100) - Math.round(Number(c.amount_paid ?? 0) * 100)),
       dueDate: c.due_date ?? null,
       requestType: c.request_type ?? null,
+      part: chargePartOf(c.metadata),
       createdAt: c.date_created ?? null,
     })),
     order,

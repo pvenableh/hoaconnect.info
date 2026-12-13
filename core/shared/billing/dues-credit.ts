@@ -5,7 +5,7 @@
  * (`planCreditApplications`): every open charge of the member, in the
  * community's apply order, the new ones included. Pure, in cents.
  */
-import { asApplyOrder, heldCreditByTransaction, planCreditApplications } from "../funds/allocate";
+import { asApplyOrder, chargePartOf, heldCreditByTransaction, planCreditApplications } from "../funds/allocate";
 import type { DuesPlan } from "./dues-plan";
 import { lateFeeFundFor } from "./schedule-fund";
 
@@ -19,6 +19,8 @@ export interface OpenChargeRow {
   request_type?: string | null;
   fund?: unknown;
   date_created?: string | null;
+  /** A balance brought forward's part, for the apply order. */
+  metadata?: unknown;
 }
 
 export interface DuesCredit {
@@ -62,6 +64,7 @@ export function creditFromRows(input: {
       remainingCents: Math.max(0, cents(c.amount) - cents(c.amount_paid)),
       dueDate: c.due_date ?? null,
       requestType: c.request_type ?? null,
+      part: chargePartOf(c.metadata),
       createdAt: c.date_created ?? null,
     }));
   const planned = input.plan.periods.flatMap((p) =>

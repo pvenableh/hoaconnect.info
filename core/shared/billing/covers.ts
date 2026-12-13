@@ -44,6 +44,9 @@ export function coversSentence(
   const billOf = new Map<string, Bill>();
   for (const b of opts.bills) for (const l of b.lines) billOf.set(l.chargeId, b);
   const paidBy = new Map(lines.map((l) => [l.chargeId, l]));
+  // A brought-forward fees part ranks as a late fee but is older fees and interest, not "the late fee".
+  const forward = new Set(opts.bills.flatMap((b) => b.lines.filter((l) => l.broughtForward).map((l) => l.chargeId)));
+  const forwardName = (cents: number) => `${usd(cents)} of fees and interest brought forward`;
 
   const names: string[] = [];
   const reached: Bill[] = [];
@@ -51,7 +54,7 @@ export function coversSentence(
     const bill = billOf.get(line.chargeId);
     if (bill && !reached.includes(bill)) reached.push(bill);
     if (line.kind !== "charge") {
-      names.push(feeName(line.kind, line.cents, line.owesCents));
+      names.push(forward.has(line.chargeId) ? forwardName(line.cents) : feeName(line.kind, line.cents, line.owesCents));
       continue;
     }
     if (!bill) {
@@ -84,7 +87,9 @@ export function coversSentence(
     stays.push(`${title} ${/(dues|charges|fees)$/i.test(bill.title) ? "stay" : "stays"} unpaid.`);
   }
   for (const l of unpaid) {
-    const name = l.kind === "late_fee" ? `The ${usd(l.owesCents)} late fee` : capital(feeName(l.kind, l.owesCents, l.owesCents));
+    const name = forward.has(l.chargeId)
+      ? forwardName(l.owesCents)
+      : l.kind === "late_fee" ? `The ${usd(l.owesCents)} late fee` : capital(feeName(l.kind, l.owesCents, l.owesCents));
     stays.push(`${name} stays unpaid.`);
   }
 

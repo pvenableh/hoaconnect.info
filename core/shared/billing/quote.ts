@@ -32,6 +32,8 @@ export interface QuoteCharge {
   dueDate: string | null;
   requestType: string | null;
   createdAt: string | null;
+  /** A balance brought forward's part (`metadata.part`): "fees" ranks and pins like a late fee. */
+  part?: string | null;
   title: string;
   /** "quickbooks" → refused (paid in QuickBooks). */
   source: string | null;
@@ -160,7 +162,7 @@ export function quote(input: QuoteInput): Quote {
   // D-61: under an order that pins kinds, those open lines are part of every payment.
   const pinned = new Set<ChargeKind>(ORDER_RULES[input.order].pinned);
   const left = input.charges.find(
-    (c) => pinned.has(chargeKindOf(c.requestType)) && c.source !== "quickbooks" && whole(c.remainingCents) > 0 && !input.unpayableIds?.has(c.id) && !ticked.includes(c),
+    (c) => pinned.has(chargeKindOf(c.requestType, c.part)) && c.source !== "quickbooks" && whole(c.remainingCents) > 0 && !input.unpayableIds?.has(c.id) && !ticked.includes(c),
   );
   if (left) throw new QuoteError("pinned_missing", "Interest and fees are paid first. Close and try again.", left.id);
 
@@ -191,7 +193,7 @@ export function quote(input: QuoteInput): Quote {
   const lines: QuoteLine[] = plan(subtotalCents).lines.flatMap((l) => {
     const c = l.chargeId ? byId.get(l.chargeId) : undefined;
     if (!c) return [];
-    return [{ chargeId: c.id, fundId: l.fundId, title: c.title, cents: l.amountCents, kind: chargeKindOf(c.requestType), owesCents: owesById.get(c.id) ?? 0 }];
+    return [{ chargeId: c.id, fundId: l.fundId, title: c.title, cents: l.amountCents, kind: chargeKindOf(c.requestType, c.part), owesCents: owesById.get(c.id) ?? 0 }];
   });
 
   // Rule 5: the owner's fee, or why there is none.

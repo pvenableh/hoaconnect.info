@@ -45,6 +45,8 @@ export interface BillLine {
   owesCents: number;
   creditCents: number;
   payable: boolean;
+  /** A balance brought forward: its fees part is not "the late fee". */
+  broughtForward?: boolean;
   /** Set on a partly paid charge: what it was for in full. */
   ofCents?: number;
 }
@@ -150,7 +152,7 @@ export function billsOf(
     }));
   const byId = new Map(open.map((c) => [c.id, c]));
   const pinnedKinds = new Set<ChargeKind>(ORDER_RULES[opts.order].pinned);
-  const isPinned = (c: BillCharge) => pinnedKinds.has(chargeKindOf(c.requestType));
+  const isPinned = (c: BillCharge) => pinnedKinds.has(chargeKindOf(c.requestType, c.balancePart));
   const PINNED = "pinned";
 
   // A late fee or interest sits with the charge it is on, whatever day it was posted.
@@ -175,11 +177,14 @@ export function billsOf(
 
   const bills: Bill[] = [...buckets.entries()].map(([key, b]) => {
     const pinned = key === `${opts.payerKey}|${PINNED}`;
-    const sorted = [...b.charges].sort(applyOrderCompare(opts.order));
+    const compare = applyOrderCompare(opts.order);
+    // A balance brought forward ranks by its part, as the server ranks it.
+    const sorted = [...b.charges].sort((x, y) => compare({ ...x, part: x.balancePart }, { ...y, part: y.balancePart }));
     const lines: BillLine[] = sorted.map((c) => ({
       chargeId: c.id,
       label: lineLabel(c, c.parentId ? byId.get(c.parentId) : undefined),
-      kind: chargeKindOf(c.requestType),
+      kind: chargeKindOf(c.requestType, c.balancePart),
+      ...(c.requestType === "balance_forward" ? { broughtForward: true } : {}),
       owesCents: Math.max(0, c.remainingCents - c.creditCoversCents),
       creditCents: Math.min(c.creditCoversCents, c.remainingCents),
       payable: c.payable && !c.onItsWay,
