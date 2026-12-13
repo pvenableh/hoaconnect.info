@@ -2,6 +2,7 @@
   My account (/[slug]/payments/account, docs/spec-payments-owner.md §5): the
   household's running ledger, a statement for any period, the year-end
   statement and each payment's receipt. One read: GET /api/org/money/my-account.
+  Under it, Earlier history: past years the board shared (PB.7a), read apart.
 -->
 <script setup lang="ts">
 import type { MyAccount } from "#core/shared/money/my-account";
@@ -85,6 +86,8 @@ const more = computed<HeaderMoreItem[]>(() => [
         :year-end="yearEnd"
         @retry="refresh()"
       />
+      <!-- Past years the board shared: reference beside the account, never in it (PB.7a). -->
+      <PaymentEarlierHistory :org-id="selectedOrgId ?? null" />
       <PaymentStatementSheet
         :open="statementOpen"
         :org-id="selectedOrgId"

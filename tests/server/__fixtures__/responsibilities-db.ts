@@ -89,6 +89,8 @@ const RELATIONS: Record<string, Record<string, string>> = {
   hoa_member_restrictions: { member: "hoa_members", imposed_by: "directus_users", lifted_by: "directus_users", organization: "hoa_organizations" },
   // tests/server/past-books-imports.test.ts (docs/spec-past-books.md §2.6)
   bank_row_lines: { row: "bank_transactions" },
+  past_year_notes: { member: "hoa_members", answered_by: "directus_users" },
+  past_years: { shared_by: "directus_users", closed_by: "directus_users" },
 };
 
 /** One-to-many aliases: collection.alias → [the many collection, its key back to the one]. */

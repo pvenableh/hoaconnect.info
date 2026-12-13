@@ -2819,6 +2819,30 @@ export function buildPastYearReopenedEntry(input: {
   };
 }
 
+/** "2026 in Past Years shared with owners by Pat Lee." / "… taken back from owners by Pat Lee." Board-only. */
+export function buildPastYearSharedEntry(input: {
+  readonly organizationId: string;
+  readonly organizationName: string | null;
+  readonly year: number;
+  readonly shared: boolean;
+  readonly actor: LedgerActor;
+  readonly occurredAt: string;
+}): LedgerEntry {
+  const eventType = input.shared ? "past_year_shared" : "past_year_unshared";
+  return {
+    schema_version: LEDGER_SCHEMA_VERSION,
+    organization: input.organizationId,
+    event_type: eventType,
+    occurred_at: input.occurredAt,
+    actor_user: input.actor.userId,
+    actor_name: input.actor.name,
+    actor_email: input.actor.email,
+    visibility: defaultVisibilityFor(eventType),
+    summary: `${input.year} in Past Years ${input.shared ? "shared with owners" : "taken back from owners"} by ${input.actor.name}.`,
+    payload: { organization_name: input.organizationName, year: input.year },
+  };
+}
+
 // ── Pay links (docs/spec-pay-link.md §2.5, §6.3, package 3.1b) ───────────────
 
 /**

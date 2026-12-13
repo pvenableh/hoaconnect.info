@@ -45,7 +45,7 @@ export const MAX_BULK_ROWS = 500;
  */
 export const TYPED_MONTHS: { collection: string | null; yearField: string } = { collection: null, yearField: "fiscal_year" };
 
-function typedMonthsSpec(orgId: string): Record<string, any> {
+export function typedMonthsSpec(orgId: string): Record<string, any> {
   if (!TYPED_MONTHS.collection) return {};
   return {
     typedMonths: { collection: TYPED_MONTHS.collection, fields: ["id", TYPED_MONTHS.yearField], filter: { organization: { _eq: orgId } }, limit: -1 },
@@ -53,7 +53,7 @@ function typedMonthsSpec(orgId: string): Record<string, any> {
 }
 
 /** The years the board typed monthly totals for. */
-const typedYearsOf = (read: Record<string, any[]>): Set<number> => new Set((read.typedMonths ?? []).map((r) => Number(r[TYPED_MONTHS.yearField])));
+export const typedYearsOf = (read: Record<string, any[]>): Set<number> => new Set((read.typedMonths ?? []).map((r) => Number(r[TYPED_MONTHS.yearField])));
 
 // ── Reads ───────────────────────────────────────────────────────────────────
 

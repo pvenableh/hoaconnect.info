@@ -1,0 +1,105 @@
+/**
+ * Earlier history on screen (package PB.7a, plan §2.7): the owner's year (also
+ * the board's preview), Something Looks Wrong, and the board's Share With
+ * Owners, refused with its reason until the year is closed.
+ */
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { flushPromises, mount } from "@vue/test-utils";
+import { computed, defineComponent, h, onMounted, ref, resolveComponent, watch } from "vue";
+import { earlierHistory } from "#core/shared/money/earlier-history";
+
+vi.mock("vue-sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+vi.stubGlobal("formatCalendarDay", (d: string | null) => d ?? "");
+vi.stubGlobal("resolveComponent", resolveComponent);
+vi.stubGlobal("computed", computed);
+vi.stubGlobal("ref", ref);
+vi.stubGlobal("watch", watch);
+vi.stubGlobal("onMounted", onMounted);
+const confirm = vi.fn(async () => true);
+vi.stubGlobal("useConfirm", () => ({ confirm, prompt: vi.fn(async () => "Fixed.") }));
+const sent = vi.fn(async (_url: string, _o?: unknown): Promise<any> => ({}));
+vi.stubGlobal("$fetch", sent);
+
+const MONTHS = ["2026-01", "2026-02", "2026-03"];
+const year = earlierHistory({
+  year: 2026,
+  source: "statements",
+  unitId: "u4b",
+  unitLabel: "Unit 4B",
+  months: MONTHS,
+  ownership: [{ start: null, end: null }],
+  owed: MONTHS.map((month) => ({ month, lines: [{ title: "Dues", cents: 40_000 }] })),
+  lines: [{ kind: "owner_payment", unitId: "u4b", cents: 40_000, forMonths: [{ month: "2026-01", cents: 40_000 }], confirmed: true, rowDate: "2025-12-28", rowName: "ZELLE FROM JANE" }],
+})!;
+
+const { default: EarlierYear } = await import("../../app/components/Payment/EarlierYear.vue");
+const { default: Owners } = await import("../../app/components/PastBooks/Owners.vue");
+
+const AppButton = defineComponent({ inheritAttrs: false, props: ["asChild", "disabled"], setup: (p, { slots, attrs }) => () => h("button", { type: "button", disabled: p.disabled, ...attrs }, slots.default?.()) });
+const global = { components: { AppButton, PaymentEarlierYear: EarlierYear } };
+
+beforeEach(() => {
+  sent.mockReset();
+  confirm.mockClear();
+});
+
+describe("the owner's year", () => {
+  it("months with owed, paid and the day and method; no bank wording; the foot", () => {
+    const w = mount(EarlierYear, { props: { y: year, canNote: true }, global });
+    expect(w.findAll('[data-testid="earlier-month"]')).toHaveLength(3);
+    expect(w.text()).toContain("Dec 28, 2025 (Zelle)");
+    expect(w.text()).toContain("Short by $800.00");
+    expect(w.text()).toContain("No balance was carried into your account from this year.");
+    expect(w.text()).not.toContain("JANE");
+  });
+
+  it("Something Looks Wrong asks the parent to open the note sheet; a preview has no button", async () => {
+    const w = mount(EarlierYear, { props: { y: year, canNote: true }, global });
+    await w.get('[data-testid="earlier-something-wrong"]').trigger("click");
+    expect(w.emitted("note")).toHaveLength(1);
+    expect(mount(EarlierYear, { props: { y: year }, global }).find('[data-testid="earlier-something-wrong"]').exists()).toBe(false);
+  });
+
+  it("shows the owner's own notes with the board's answer", () => {
+    const notes = [{ id: "n1", year: 2026, unitId: "u4b", note: "March was paid", hasPhoto: false, state: "answered" as const, answer: "Fixed.", answeredAt: "2027-02-01", sentAt: "2027-01-20" }];
+    const w = mount(EarlierYear, { props: { y: year, notes }, global });
+    expect(w.get('[data-testid="earlier-notes"]').text()).toContain("The board answered on Feb 1, 2027: Fixed.");
+  });
+});
+
+describe("the board's Owners part", () => {
+  const part = (patch: Record<string, unknown> = {}) => ({
+    year: 2026, source: "statements", shared: false, sharedAt: null, sharedBy: null, takenBackAt: null, canShare: true,
+    shareProblem: "Close 2026 first: owners see a closed year only.", units: [{ id: "u4b", label: "Unit 4B" }], notes: [], loads: [], ...patch,
+  });
+
+  it("Share With Owners waits for a closed year, then shares after a confirm", async () => {
+    sent.mockResolvedValueOnce(part());
+    const w = mount(Owners, { props: { orgId: "org-1", year: 2026, readOnly: false }, global });
+    await flushPromises();
+    expect(w.text()).toContain("Close 2026 first");
+    expect(w.get('[data-testid="share-year"]').attributes("disabled")).toBeDefined();
+
+    sent.mockResolvedValueOnce(part({ shareProblem: null }));
+    const v = mount(Owners, { props: { orgId: "org-1", year: 2026, readOnly: false }, global });
+    await flushPromises();
+    sent.mockResolvedValueOnce({ shared: true }).mockResolvedValueOnce(part({ shareProblem: null, shared: true, sharedAt: "2027-01-10" }));
+    await v.get('[data-testid="share-year"]').trigger("click");
+    await flushPromises();
+    expect(confirm).toHaveBeenCalledOnce();
+    expect(sent.mock.calls.map((c) => c[0])).toContain("/api/org/past-books/years/2026/share");
+    expect(v.get('[data-testid="share-state"]').text()).toContain("Shared with owners");
+  });
+
+  it("previews a home as its owner will see it", async () => {
+    sent.mockResolvedValueOnce(part({ shareProblem: null }));
+    const w = mount(Owners, { props: { orgId: "org-1", year: 2026, readOnly: false }, global });
+    await flushPromises();
+    sent.mockResolvedValueOnce({ shared: false, owner: "Bea Home", ownerWords: null, history: year });
+    await w.get('[data-testid="owner-preview"]').setValue("u4b");
+    await flushPromises();
+    expect(sent.mock.calls.at(-1)![0]).toBe("/api/org/past-books/years/2026/owner-view");
+    expect(w.get('[data-testid="owner-preview-card"]').text()).toContain("As Bea Home sees it once shared.");
+    expect(w.findAll('[data-testid="earlier-month"]')).toHaveLength(3);
+  });
+});

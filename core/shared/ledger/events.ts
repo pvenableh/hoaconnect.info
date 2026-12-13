@@ -437,6 +437,23 @@ const CATALOGUE = [
     note: "An admin reopened a closed year in Past Years, with the reason. Adjustments already posted from it stay as they are.",
   },
   {
+    key: "past_year_shared",
+    label: "Past year shared with owners",
+    icon: "users",
+    category: "money",
+    // The line is the board's; owners see their own home's history on My account, not this.
+    defaultVisibility: "board",
+    note: "The board shared a past year with owners: each owner sees their own home's months, only for the time they owned it, as reference beside their account (docs/spec-past-books.md §10).",
+  },
+  {
+    key: "past_year_unshared",
+    label: "Past year taken back from owners",
+    icon: "eye-off",
+    category: "money",
+    defaultVisibility: "board",
+    note: "The board took a shared past year back: owners no longer see it on My account.",
+  },
+  {
     key: "fund_opened",
     label: "Fund opened",
     icon: "piggy-bank",

@@ -42,6 +42,8 @@ const bulkOpen = ref(false);
 const saving = ref(false);
 const serverError = ref("");
 const uploadOpen = ref(false);
+/** Load Earlier Records: a reference ledger from the old system (PB.7a). */
+const referenceOpen = ref(false);
 const statementsShown = ref(false);
 /** Split by Fund's proposal for the selected rows, until confirmed or put away. */
 const splitShown = ref<SplitAnswer | null>(null);
@@ -59,6 +61,7 @@ const SECTIONS = [
   { value: "homes", label: "Homes" },
   { value: "compare", label: "Compare" },
   { value: "rates", label: "Rates" },
+  { value: "owners", label: "Owners" },
 ];
 /** Sections that read the year's report. */
 const REPORT_SECTIONS = new Set(["summary", "homes", "compare"]);
@@ -186,7 +189,8 @@ watch([view, filters], () => {
 });
 
 const labelledOf = (list: PastRow[]) => list.filter((r) => stateOf(r) === "labelled").length;
-const yearText = (y: { year: number; rows: number; labelled: number }) => {
+const yearText = (y: { year: number; rows: number; labelled: number; source?: string | null }) => {
+  if (y.source === "reference_ledger") return `${y.year} · earlier records`;
   const own = data.value?.year === y.year ? { rows: rows.value.length, labelled: labelledOf(rows.value) } : y;
   return `${y.year} · ${own.labelled.toLocaleString("en-US")} of ${own.rows.toLocaleString("en-US")} labelled`;
 };
@@ -424,9 +428,12 @@ const fileUrl = (kind: "pdf" | "csv") => `/api/org/past-books/years/${chosen.val
   <div class="min-h-screen t-bg t-text">
     <PageContainer class="space-y-4">
       <AppPageHeader title="Past Years" description="From bank statements. Not reviewed.">
-        <template v-if="years?.canUpload && past && years.years.length" #actions>
-          <AppButton variant="ghost" size="sm" :aria-expanded="statementsShown" data-testid="statements-toggle" @click="statementsShown = !statementsShown">Statements and Accounts</AppButton>
-          <AppButton size="sm" :disabled="!years.startDate || !past.accounts.length" data-testid="upload-statement" @click="uploadOpen = true">Upload Statement</AppButton>
+        <template v-if="years?.canUpload" #actions>
+          <AppButton v-if="years.startDate && !phone" variant="ghost" size="sm" data-testid="load-earlier-records" @click="referenceOpen = true">Load Earlier Records</AppButton>
+          <template v-if="past && years.years.length">
+            <AppButton variant="ghost" size="sm" :aria-expanded="statementsShown" data-testid="statements-toggle" @click="statementsShown = !statementsShown">Statements and Accounts</AppButton>
+            <AppButton size="sm" :disabled="!years.startDate || !past.accounts.length" data-testid="upload-statement" @click="uploadOpen = true">Upload Statement</AppButton>
+          </template>
         </template>
       </AppPageHeader>
 
@@ -471,8 +478,9 @@ const fileUrl = (kind: "pdf" | "csv") => `/api/org/past-books/years/${chosen.val
             <p v-if="closed" class="text-sm t-text" data-testid="year-closed">
               Closed<template v-if="data.closedAt"> {{ fdate(data.closedAt) }}</template><template v-if="data.closedBy"> by {{ data.closedBy }}</template>. It is read only.
             </p>
+            <p v-if="data.source === 'reference_ledger'" class="text-sm t-text-muted" data-testid="year-reference">From the association's earlier records. Owners see them once shared; nothing else reads them.</p>
             <PastBooksYearClose
-              v-if="data.state"
+              v-if="data.state && data.source !== 'reference_ledger'"
               :org-id="selectedOrgId!"
               :year="data.year"
               :closed="closed"
@@ -485,6 +493,8 @@ const fileUrl = (kind: "pdf" | "csv") => `/api/org/past-books/years/${chosen.val
           <AppTabLine v-model="section" :items="SECTIONS" label="Past year" data-testid="past-sections" />
 
           <PastBooksRates v-if="section === 'rates'" :org-id="selectedOrgId!" :closed="closed" />
+
+          <PastBooksOwners v-else-if="section === 'owners'" :key="`owners-${data.year}`" :org-id="selectedOrgId!" :year="data.year" :read-only="false" @changed="refreshYear" />
 
           <template v-else-if="section !== 'rows'">
             <p v-if="reportFailed" class="text-sm text-destructive" role="alert">{{ reportFailed }} <AppButton variant="link" size="sm" class="h-auto p-0" @click="loadReport">Try Again</AppButton></p>
@@ -655,6 +665,7 @@ const fileUrl = (kind: "pdf" | "csv") => `/api/org/past-books/years/${chosen.val
         </template>
       </template>
 
+      <PastBooksReferenceSheet v-if="years?.canUpload" :open="referenceOpen" :org-id="selectedOrgId!" :phone="phone" @close="referenceOpen = false" @loaded="load(true)" />
       <PastBooksUploadSheet v-if="years?.canUpload && past" v-model:open="uploadOpen" :org-id="selectedOrgId!" :accounts="past.accounts" @done="load(true)" />
     </PageContainer>
   </div>

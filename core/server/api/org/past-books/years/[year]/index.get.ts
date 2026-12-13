@@ -56,6 +56,7 @@ export default defineEventHandler(async (event) => {
   return {
     year,
     state: (made?.state ?? null) as string | null,
+    source: (made?.source ?? null) as string | null,
     closedAt: (made?.closed_at ?? null) as string | null,
     closedBy: closer && typeof closer === "object" ? [closer.first_name, closer.last_name].filter(Boolean).join(" ") || null : null,
     startDate: start,

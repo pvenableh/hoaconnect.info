@@ -45,6 +45,8 @@ export interface PastRow {
 export interface PastYearSummary {
   year: number;
   state: string | null;
+  /** `statements`, or `reference_ledger` for earlier records loaded from the old system (PB.7a). */
+  source?: string | null;
   rows: number;
   labelled: number;
   partly: number;
@@ -67,6 +69,7 @@ export interface Named {
 export interface YearAnswer {
   year: number;
   state: string | null;
+  source?: string | null;
   closedAt: string | null;
   closedBy: string | null;
   startDate: string | null;
