@@ -74,3 +74,30 @@ export type IncomeGroup = (typeof INCOME_GROUPS)[number]["key"];
 export function incomeGroupOf(type: string | null | undefined): IncomeGroup {
   return INCOME_GROUPS.find((g) => (g.types as readonly string[]).includes(type ?? ""))?.key ?? "other";
 }
+
+/**
+ * Income keys of a Past Years line (docs/spec-past-books.md §5), each mapped to
+ * an income group so a past year reads in the live reader's shape.
+ * `bank_interest` is interest the bank paid, not the charge type `interest`
+ * (interest charged to an owner, a fee): the different key keeps them apart.
+ * Paid ahead is not income of the past year and has no key here.
+ */
+export const PAST_INCOME_KEYS = ["dues", "assessment", "late_fee", "bank_interest", "other_income"] as const;
+
+export type PastIncomeKey = (typeof PAST_INCOME_KEYS)[number];
+
+export const PAST_INCOME: ReadonlyArray<{ key: PastIncomeKey; label: string; group: IncomeGroup }> = [
+  { key: "dues", label: "Dues", group: "dues" },
+  { key: "assessment", label: "Assessments", group: "assessments" },
+  { key: "late_fee", label: "Late fees", group: "fees" },
+  { key: "bank_interest", label: "Interest earned", group: "other" },
+  { key: "other_income", label: "Other income", group: "other" },
+];
+
+/** The income group of a past line's key; an unknown key is "other". */
+export function pastIncomeGroupOf(key: string | null | undefined): IncomeGroup {
+  return PAST_INCOME.find((k) => k.key === key)?.group ?? "other";
+}
+
+/** The income keys an owner's payment line may carry (the rate's stream picks one). */
+export const OWNER_PAYMENT_KEYS = ["dues", "assessment", "late_fee"] as const satisfies readonly PastIncomeKey[];

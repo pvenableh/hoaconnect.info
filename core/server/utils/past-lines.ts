@@ -1,0 +1,382 @@
+/**
+ * Labelling past bank rows (docs/spec-past-books.md §4, §8.4, §11, §13).
+ *
+ *   - `labelRows`: one batched read (the gate's, the rows, their lines, the
+ *     community's homes, funds, vendors, accounts and years), every row
+ *     checked before anything is written (`lineRefusal`), then one delete of
+ *     the rows' old lines, one create of the new ones (and its author write),
+ *     and the party writer for the rows whose lines name one home. A bulk label
+ *     of any size is the same handful of requests.
+ *   - `clearRows`: takes a row's lines off; its party stays.
+ *   - `createPastYears`: a fiscal year in Past Years, refused while the board
+ *     has typed monthly totals for it (FD.6; §8.4's mirror check).
+ *
+ * Only rows before the books' start, or uploaded rows, take lines. A closed
+ * year takes no write. Money in dollars at the edges, cents inside.
+ */
+import type { H3Event } from "h3";
+import * as sdk from "@directus/sdk";
+import { cents } from "#core/shared/money/charge-corrections";
+import { fiscalYearOf, fiscalYearRange } from "#core/shared/finance/reports";
+import { moduleOn, ORG_GATE_KEY } from "#core/server/utils/addons";
+import { bankRefId, booksStartFrom, booksStartSpecs, guardBank } from "#core/server/utils/bank";
+import { createManyAs } from "#core/server/utils/create-as";
+import { startMonthOf } from "#core/server/utils/financial-reports";
+import { pastBooksGate, refusePast, type PastBooksViewer } from "#core/server/utils/past-books";
+import { writeRowParties, type PartyWrite } from "#core/server/utils/bank-party";
+import {
+  homesOf, isPastRow, LINE_KINDS, lineRefusal, normaliseLine, rowState, singleHomeOf, SUGGESTED_FROM,
+  type LineDraft, type LineKind, type LineRefusalReason,
+} from "#core/shared/bank/row-lines";
+
+const deleteItems = (...a: unknown[]) => (sdk as any).deleteItems(...a);
+
+/** The most rows one bulk label takes (§13). */
+export const MAX_BULK_ROWS = 500;
+
+// ── FD.6's typed monthly totals (§8.4) ───────────────────────────────────────
+
+/**
+ * Where FD.6 keeps the board's typed monthly totals, once it names it. FD.6 is
+ * not built: while `collection` is null the check finds nothing. The test
+ * `past-books-lines.test.ts` › "the FD.6 mirror check" fails as soon as a
+ * collection of typed months appears in the schema types without being named
+ * here, so the second writer cannot miss it.
+ */
+export const TYPED_MONTHS: { collection: string | null; yearField: string } = { collection: null, yearField: "fiscal_year" };
+
+function typedMonthsSpec(orgId: string): Record<string, any> {
+  if (!TYPED_MONTHS.collection) return {};
+  return {
+    typedMonths: { collection: TYPED_MONTHS.collection, fields: ["id", TYPED_MONTHS.yearField], filter: { organization: { _eq: orgId } }, limit: -1 },
+  };
+}
+
+/** The years the board typed monthly totals for. */
+const typedYearsOf = (read: Record<string, any[]>): Set<number> => new Set((read.typedMonths ?? []).map((r) => Number(r[TYPED_MONTHS.yearField])));
+
+// ── Reads ───────────────────────────────────────────────────────────────────
+
+export const LINE_FIELDS = [
+  "id", "row", "past_year", "position", "amount", "kind", "unit", "member", "fund", "category", "for_months", "months_by", "vendor", "other_row", "note",
+  "suggested_from", "suggested_reason", "confirmed_by", "confirmed_at",
+] as const;
+
+const ROW_FIELDS = ["id", "date", "amount", "name", "merchant", "source", "account", "unit", "vendor", "pending", "removed_at"] as const;
+export const YEAR_FIELDS = ["id", "year", "scope_key", "source", "state", "closed_at"] as const;
+
+/** What a past-books write reads beside the gate's: the start, the fiscal year, the years, FD.6's typed months. */
+export function yearSpecs(orgId: string): Record<string, any> {
+  const org = { organization: { _eq: orgId } };
+  return {
+    ...booksStartSpecs(orgId),
+    fiscalOrg: { collection: "hoa_organizations", fields: ["id", "fiscal_year_start_month"], filter: { id: { _eq: orgId } }, limit: 1 },
+    years: { collection: "past_years", fields: [...YEAR_FIELDS], filter: org, limit: -1 },
+    ...typedMonthsSpec(orgId),
+  };
+}
+
+function labelSpecs(orgId: string, rowIds: readonly string[]): Record<string, any> {
+  const org = { organization: { _eq: orgId } };
+  return {
+    ...yearSpecs(orgId),
+    rows: { collection: "bank_transactions", fields: [...ROW_FIELDS], filter: { ...org, id: { _in: [...rowIds] } }, limit: -1 },
+    lines: { collection: "bank_row_lines", fields: [...LINE_FIELDS], filter: { ...org, row: { _in: [...rowIds] } }, limit: -1 },
+    units: { collection: "hoa_units", fields: ["id"], filter: org, limit: -1 },
+    funds: { collection: "finance_funds", fields: ["id"], filter: org, limit: -1 },
+    vendors: { collection: "hoa_vendors", fields: ["id"], filter: org, limit: -1 },
+    accounts: { collection: "bank_accounts", fields: ["id", "fund"], filter: org, limit: -1 },
+  };
+}
+
+// ── Bodies ──────────────────────────────────────────────────────────────────
+
+const str = (v: unknown): string | null => (typeof v === "string" && v.trim() ? v.trim() : null);
+
+/** A line as sent: amounts in dollars, `forMonths` as `[{ month, amount }]`. */
+export function lineFrom(raw: any): LineDraft {
+  if (!raw || typeof raw !== "object") refusePast(400, "bad_line", "Each line needs an amount and a kind.");
+  const kind = raw.kind as LineKind;
+  if (!(LINE_KINDS as readonly string[]).includes(kind)) refusePast(400, "bad_line", "Each line needs one of the kinds.");
+  const amount = Number(raw.amount);
+  if (!Number.isFinite(amount)) refusePast(400, "bad_line", "Each line needs an amount in dollars.");
+  const months = raw.forMonths == null ? null : Array.isArray(raw.forMonths) ? raw.forMonths : refusePast(400, "bad_line", "forMonths is a list.");
+  const from = str(raw.suggestedFrom);
+  return {
+    amountCents: cents(amount),
+    kind,
+    unitId: str(raw.unit),
+    memberId: str(raw.member),
+    fundId: str(raw.fund),
+    category: str(raw.category),
+    forMonths: months ? (months as any[]).map((m) => ({ month: String(m?.month ?? ""), cents: cents(m?.amount) })) : null,
+    monthsBy: ["rule", "person", "assistant"].includes(raw.monthsBy) ? raw.monthsBy : months ? "person" : null,
+    vendorId: str(raw.vendor),
+    otherRowId: str(raw.otherRow),
+    note: typeof raw.note === "string" ? raw.note : null,
+    suggestedFrom: from && (SUGGESTED_FROM as readonly string[]).includes(from) ? (from as LineDraft["suggestedFrom"]) : null,
+    suggestedReason: str(raw.suggestedReason),
+  };
+}
+
+export function linesFrom(raw: unknown): LineDraft[] {
+  if (!Array.isArray(raw) || !raw.length) refusePast(400, "bad_lines", "Send the row's lines.");
+  return (raw as unknown[]).map(lineFrom);
+}
+
+// ── Answers ─────────────────────────────────────────────────────────────────
+
+const dollars = (c: number) => c / 100;
+
+export function lineOut(l: Record<string, any>) {
+  return {
+    id: String(l.id),
+    row: bankRefId(l.row),
+    pastYear: bankRefId(l.past_year),
+    position: Number(l.position ?? 0),
+    amount: Number(l.amount ?? 0),
+    kind: l.kind ?? null,
+    unit: bankRefId(l.unit),
+    member: bankRefId(l.member),
+    fund: bankRefId(l.fund),
+    category: l.category ?? null,
+    forMonths: Array.isArray(l.for_months) ? l.for_months.map((m: any) => ({ month: m.month, amount: dollars(Number(m.cents ?? 0)) })) : null,
+    monthsBy: l.months_by ?? null,
+    vendor: bankRefId(l.vendor),
+    otherRow: bankRefId(l.other_row),
+    note: l.note ?? null,
+    suggestedFrom: l.suggested_from ?? null,
+    confirmed: !!bankRefId(l.confirmed_by),
+  };
+}
+
+const stateOf = (lines: readonly Record<string, any>[], rowCents: number) =>
+  rowState(lines.map((l) => ({ amountCents: cents(l.amount), kind: l.kind, confirmed: !!bankRefId(l.confirmed_by) })), rowCents);
+
+// ── Years ───────────────────────────────────────────────────────────────────
+
+export const yearScopeKey = (orgId: string, year: number) => `${orgId}:${year}`;
+
+/** The fiscal year a row is in (the year it ends in). */
+export const rowYearOf = (date: string, read: Record<string, any[]>): number => fiscalYearOf(String(date).slice(0, 10), startMonthOf(read.fiscalOrg?.[0]));
+
+/**
+ * Why a year cannot be made a statements year, or null: no start, a year with
+ * no month before the start, a year with typed monthly totals (FD.6), a year
+ * that already has another source.
+ */
+export function yearRefusal(year: number, read: Record<string, any[]>): { status: 409 | 400; reason: string; message: string } | null {
+  if (!Number.isInteger(year) || year < 1990 || year > 2100) return { status: 400, reason: "bad_year", message: "Choose a year." };
+  const start = booksStartFrom(read);
+  if (!start) return { status: 409, reason: "no_start", message: "Choose the day your books start first." };
+  if (fiscalYearRange(year, startMonthOf(read.fiscalOrg?.[0])).start >= start) {
+    return { status: 409, reason: "after_start", message: `${year} is not before your books start.` };
+  }
+  if (typedYearsOf(read).has(year)) return { status: 409, reason: "typed_totals", message: `${year} has monthly totals entered by the board.` };
+  const had = (read.years ?? []).find((y) => Number(y.year) === year);
+  if (had && had.source !== "statements") return { status: 409, reason: "other_source", message: `${year} is in Past Years from a reference ledger.` };
+  return null;
+}
+
+/** Makes the statements years not yet made; answers every year's row by number. */
+export async function createPastYears(orgId: string, userId: string, years: readonly number[], read: Record<string, any[]>): Promise<Map<number, Record<string, any>>> {
+  const byYear = new Map<number, Record<string, any>>((read.years ?? []).map((y) => [Number(y.year), y]));
+  const fresh = [...new Set(years)].filter((y) => !byYear.has(y));
+  for (const y of new Set(years)) {
+    const r = yearRefusal(y, read);
+    if (r) refusePast(r.status, r.reason, r.message, { year: y });
+  }
+  if (fresh.length) {
+    const made = await guardBank(() =>
+      createManyAs<Record<string, any>>(
+        "past_years",
+        fresh.map((year) => ({ organization: orgId, year, scope_key: yearScopeKey(orgId, year), source: "statements", state: "working" })),
+        userId,
+        { query: { fields: [...YEAR_FIELDS] } },
+      ),
+    );
+    for (const y of made) byYear.set(Number(y.year), y);
+  }
+  return byYear;
+}
+
+// ── Labelling ───────────────────────────────────────────────────────────────
+
+/** A row's lines, or `whole`: one line of that kind for the whole row (bulk, Not ours). */
+export type LabelItem = { rowId: string; lines: LineDraft[]; whole?: never } | { rowId: string; whole: Omit<LineDraft, "amountCents">; lines?: never };
+
+const STATUS: Partial<Record<LineRefusalReason, 409>> = { year_closed: 409, after_start: 409 };
+const REFUSAL_TEXT: Record<LineRefusalReason | "not_found" | "row_removed" | "other_source", string> = {
+  lines_do_not_add_up: "The lines do not add up to the row.",
+  sign: "A line's amount has the wrong sign for its kind or the row.",
+  needs_unit: "Choose the home.",
+  needs_category: "Choose a category.",
+  needs_fund: "Choose a fund.",
+  needs_note: "Add a note.",
+  needs_months: "Choose the months it pays ahead.",
+  bad_line: "A line could not be read.",
+  months_after_start: "Months on or after your start are paid ahead, not owner payments.",
+  paid_ahead_before_start: "Paid ahead is for months on or after your start.",
+  year_closed: "That year is closed. An admin can reopen it.",
+  after_start: "This row is on or after your books start. Record it in the bank feed.",
+  not_found: "That row is not in this community's bank rows.",
+  row_removed: "The bank removed that row.",
+  other_source: "That year is in Past Years from a reference ledger.",
+};
+
+interface RowProblem {
+  rowId: string;
+  reason: keyof typeof REFUSAL_TEXT;
+  lineIndex?: number;
+  gap?: number;
+}
+
+function refuseRows(problems: readonly RowProblem[]): never {
+  const first = problems[0]!;
+  const status = first.reason === "not_found" ? 404 : (STATUS[first.reason as LineRefusalReason] ?? (first.reason === "row_removed" || first.reason === "other_source" ? 409 : 422));
+  return refusePast(status as 404 | 409 | 422, first.reason, problems.length > 1 ? `${problems.length} rows could not be labelled. ${REFUSAL_TEXT[first.reason]}` : REFUSAL_TEXT[first.reason], {
+    rows: problems,
+  });
+}
+
+/**
+ * Label rows: each row's lines replace the ones it had, confirmed by the
+ * caller. All rows are checked first; one refusal writes nothing.
+ * `replaceParty`: a row whose lines name one home that differs from the home
+ * already on the row is refused (409 `party_differs`) unless the person said
+ * to change it.
+ */
+export async function labelRows(event: H3Event, orgId: string, items: readonly LabelItem[], opts: { replaceParty?: boolean } = {}) {
+  if (!items.length) refusePast(400, "no_rows", "Choose the rows to label.");
+  if (items.length > MAX_BULK_ROWS) refusePast(400, "too_many_rows", `Label at most ${MAX_BULK_ROWS} rows at once.`);
+  const ids = items.map((i) => i.rowId);
+  if (new Set(ids).size !== ids.length) refusePast(400, "row_twice", "A row is in the list twice.");
+
+  const { viewer, read } = await pastBooksGate(event, orgId, "canLabel", "Labelling past bank rows", { write: true, specs: labelSpecs(orgId, ids) });
+  const ctx = contextOf(read);
+  const rowsById = new Map((read.rows ?? []).map((r) => [String(r.id), r]));
+  const accountFund = new Map((read.accounts ?? []).map((a) => [String(a.id), bankRefId(a.fund)]));
+  const yearsByNumber = new Map((read.years ?? []).map((y) => [Number(y.year), y]));
+
+  const problems: RowProblem[] = [];
+  const ready: Array<{ row: Record<string, any>; lines: LineDraft[]; year: number }> = [];
+  for (const item of items) {
+    const row = rowsById.get(item.rowId);
+    if (!row) {
+      problems.push({ rowId: item.rowId, reason: "not_found" });
+      continue;
+    }
+    if (row.removed_at) {
+      problems.push({ rowId: item.rowId, reason: "row_removed" });
+      continue;
+    }
+    const year = rowYearOf(row.date, read);
+    const had = yearsByNumber.get(year);
+    if (had && had.source !== "statements") {
+      problems.push({ rowId: item.rowId, reason: "other_source" });
+      continue;
+    }
+    const given = item.whole ? [{ ...item.whole, amountCents: cents(row.amount) }] : item.lines;
+    const lines = given.map((l) => normaliseLine(l, { accountFundId: accountFund.get(bankRefId(row.account) ?? "") ?? null }));
+    const refusal = lineRefusal({ amountCents: cents(row.amount), date: String(row.date).slice(0, 10), source: row.source ?? "plaid" }, lines, {
+      ...ctx,
+      yearClosed: had?.state === "closed",
+    });
+    if (refusal) {
+      problems.push({ rowId: item.rowId, reason: refusal.reason, lineIndex: refusal.lineIndex, gap: refusal.gapCents == null ? undefined : dollars(refusal.gapCents) });
+      continue;
+    }
+    ready.push({ row, lines, year });
+  }
+  if (problems.length) refuseRows(problems);
+
+  // §4.1: one home → that home on the row, its wording remembered; several → none.
+  const partyWrites: PartyWrite[] = [];
+  const differs: string[] = [];
+  for (const { row, lines } of ready) {
+    const home = singleHomeOf(lines);
+    const current = bankRefId(row.unit);
+    if (home) {
+      if (current && current !== home && !opts.replaceParty) differs.push(String(row.id));
+      partyWrites.push({ row: { id: String(row.id), name: row.name, merchant: row.merchant }, party: { kind: "unit", id: home }, remember: true });
+    } else if (homesOf(lines).length > 1 && (current || bankRefId(row.vendor))) {
+      partyWrites.push({ row: { id: String(row.id), name: row.name, merchant: row.merchant }, party: null, remember: false });
+    }
+  }
+  if (differs.length) {
+    refusePast(409, "party_differs", "These rows are already chosen for another home. Confirm the change.", { rows: differs.map((rowId) => ({ rowId })) });
+  }
+
+  const years = await createPastYears(orgId, viewer.userId, ready.map((r) => r.year), read);
+  const old = (read.lines ?? []).map((l) => String(l.id));
+  const at = new Date().toISOString();
+  const rows = ready.flatMap(({ row, lines, year }) =>
+    lines.map((l, position) => ({
+      organization: orgId,
+      row: String(row.id),
+      past_year: years.get(year)?.id ?? null,
+      position,
+      amount: dollars(l.amountCents),
+      kind: l.kind,
+      unit: l.unitId ?? null,
+      member: l.memberId ?? null,
+      fund: l.fundId ?? null,
+      category: l.category ?? null,
+      for_months: l.forMonths ?? null,
+      months_by: l.forMonths ? (l.monthsBy ?? "person") : null,
+      vendor: l.vendorId ?? null,
+      other_row: l.otherRowId ?? null,
+      note: l.note ?? null,
+      suggested_from: l.suggestedFrom ?? null,
+      suggested_reason: l.suggestedReason ?? null,
+      confirmed_by: viewer.userId,
+      confirmed_at: at,
+    })),
+  );
+  if (old.length) await guardBank(() => getTypedDirectus().request(deleteItems("bank_row_lines", old)));
+  const made = await guardBank(() => createManyAs<Record<string, any>>("bank_row_lines", rows, viewer.userId, { query: { fields: [...LINE_FIELDS] } }));
+  const { remembered } = await writeRowParties(orgId, viewer.userId, partyWrites);
+
+  const byRow = new Map<string, Record<string, any>[]>();
+  for (const l of made) byRow.set(String(bankRefId(l.row)), [...(byRow.get(String(bankRefId(l.row))) ?? []), l]);
+  return {
+    rows: ready.map(({ row }) => {
+      const lines = byRow.get(String(row.id)) ?? [];
+      return { id: String(row.id), state: stateOf(lines, cents(row.amount)), lines: lines.map(lineOut) };
+    }),
+    remembered,
+  };
+}
+
+function contextOf(read: Record<string, any[]>) {
+  const org = read[ORG_GATE_KEY]?.[0];
+  return {
+    startDate: booksStartFrom(read),
+    fundsOn: !!org && moduleOn(org.modules, "funds"),
+    units: new Set((read.units ?? []).map((u) => String(u.id))),
+    funds: new Set((read.funds ?? []).map((f) => String(f.id))),
+    vendors: new Set((read.vendors ?? []).map((v) => String(v.id))),
+    members: new Set((read.members ?? []).map((m) => String(m.id))),
+  };
+}
+
+/**
+ * Takes the rows' lines off. The party stays (§4.1). A closed year, or a row
+ * on or after the start, is refused.
+ */
+export async function clearRows(event: H3Event, orgId: string, rowIds: readonly string[]): Promise<{ cleared: number; viewer: PastBooksViewer }> {
+  const { viewer, read } = await pastBooksGate(event, orgId, "canLabel", "Labelling past bank rows", { write: true, specs: labelSpecs(orgId, rowIds) });
+  const start = booksStartFrom(read);
+  const yearsByNumber = new Map((read.years ?? []).map((y) => [Number(y.year), y]));
+  const problems: RowProblem[] = [];
+  for (const id of rowIds) {
+    const row = (read.rows ?? []).find((r) => String(r.id) === id);
+    if (!row) problems.push({ rowId: id, reason: "not_found" });
+    else if (!isPastRow({ date: String(row.date), source: row.source }, start)) problems.push({ rowId: id, reason: "after_start" });
+    else if (yearsByNumber.get(rowYearOf(row.date, read))?.state === "closed") problems.push({ rowId: id, reason: "year_closed" });
+  }
+  if (problems.length) refuseRows(problems);
+  const old = (read.lines ?? []).map((l) => String(l.id));
+  if (old.length) await guardBank(() => getTypedDirectus().request(deleteItems("bank_row_lines", old)));
+  return { cleared: old.length, viewer };
+}

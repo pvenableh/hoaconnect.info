@@ -1,0 +1,271 @@
+/**
+ * Lines of a past bank row (docs/spec-past-books.md §4). Pure: no Directus.
+ *
+ *   - A row's `unit`/`vendor` say who the row is with. Its lines say what the
+ *     row is, in parts that add to the row: only lines carry a kind, fund,
+ *     category and months.
+ *   - Σ lines = the row's amount to the cent, or `lines_do_not_add_up` with
+ *     the difference. A split's lines carry the row's sign; a kind that has a
+ *     direction (money in or out) refuses a line of the other sign.
+ *   - Only rows before the books' start, or uploaded rows, take lines
+ *     (rule 1). A closed year takes none.
+ *   - A line with `suggestedFrom` and no confirmation is a suggestion: every
+ *     total reads it as unlabelled. A row is labelled when its confirmed lines
+ *     add to it and none is `unexplained`.
+ */
+import { EXPENSE_CATEGORY_KEYS, OWNER_PAYMENT_KEYS } from "../finance/categories";
+
+export const LINE_KINDS = [
+  "owner_payment",
+  "paid_ahead",
+  "expense",
+  "transfer",
+  "bank_interest",
+  "other_income",
+  "bank_fee",
+  "owner_refund",
+  "not_ours",
+  "unexplained",
+] as const;
+
+export type LineKind = (typeof LINE_KINDS)[number];
+
+export const SUGGESTED_FROM = ["assistant", "same_payee", "dues_amount", "pairing", "split_rule"] as const;
+export type SuggestedFrom = (typeof SUGGESTED_FROM)[number];
+
+export interface LineDraft {
+  amountCents: number;
+  kind: LineKind;
+  unitId?: string | null;
+  memberId?: string | null;
+  fundId?: string | null;
+  category?: string | null;
+  forMonths?: Array<{ month: string; cents: number }> | null;
+  monthsBy?: "rule" | "person" | "assistant" | null;
+  vendorId?: string | null;
+  /** A transfer's other half, when found. */
+  otherRowId?: string | null;
+  note?: string | null;
+  suggestedFrom?: SuggestedFrom | null;
+  suggestedReason?: string | null;
+}
+
+/** Money in (+1), money out (−1), or either (0). */
+const DIRECTION: Record<LineKind, 1 | -1 | 0> = {
+  owner_payment: 1,
+  paid_ahead: 1,
+  bank_interest: 1,
+  other_income: 1,
+  expense: -1,
+  bank_fee: -1,
+  owner_refund: -1,
+  transfer: 0,
+  not_ours: 0,
+  unexplained: 0,
+};
+
+/** Kinds that name a home. */
+export const HOME_KINDS: ReadonlySet<LineKind> = new Set(["owner_payment", "paid_ahead", "owner_refund"]);
+/** Kinds whose fund is the account's when none is given. */
+const ACCOUNT_FUND_KINDS: ReadonlySet<LineKind> = new Set(["bank_interest", "bank_fee"]);
+/** Kinds with no fund. */
+const NO_FUND_KINDS: ReadonlySet<LineKind> = new Set(["not_ours", "unexplained", "transfer"]);
+/** Kinds with one fixed category. */
+const FIXED_CATEGORY: Partial<Record<LineKind, string>> = { bank_interest: "bank_interest", other_income: "other_income", bank_fee: "bank_fees" };
+/** Kinds with no category. */
+const NO_CATEGORY_KINDS: ReadonlySet<LineKind> = new Set(["paid_ahead", "transfer", "owner_refund", "not_ours", "unexplained"]);
+/** Kinds that need a note. */
+const NOTE_KINDS: ReadonlySet<LineKind> = new Set(["other_income", "not_ours"]);
+
+export const MAX_NOTE = 500;
+export const MAX_LINES = 50;
+
+export type LineRefusalReason =
+  | "lines_do_not_add_up"
+  | "sign"
+  | "needs_unit"
+  | "needs_category"
+  | "needs_fund"
+  | "needs_note"
+  | "needs_months"
+  | "bad_line"
+  | "months_after_start"
+  | "paid_ahead_before_start"
+  | "year_closed"
+  | "after_start";
+
+export interface LineRefusal {
+  reason: LineRefusalReason;
+  lineIndex?: number;
+  gapCents?: number;
+}
+
+export interface LineContext {
+  /** The books' start, YYYY-MM-DD; null when none is chosen (nothing is past yet). */
+  startDate: string | null;
+  fundsOn: boolean;
+  yearClosed: boolean;
+  units: ReadonlySet<string>;
+  funds: ReadonlySet<string>;
+  /** Members of the community (a line may name the person). */
+  members?: ReadonlySet<string>;
+  vendors?: ReadonlySet<string>;
+}
+
+const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
+const isKind = (k: unknown): k is LineKind => typeof k === "string" && (LINE_KINDS as readonly string[]).includes(k);
+const sign = (n: number) => (n > 0 ? 1 : n < 0 ? -1 : 0);
+
+/** Rule 1: an uploaded row always; a feed row when dated before the start. */
+export const isPastRow = (row: { date: string; source?: string | null }, startDate: string | null): boolean =>
+  row.source === "upload" || (!!startDate && String(row.date).slice(0, 10) < startDate);
+
+/** The start's month, YYYY-MM. */
+const startMonthOf = (startDate: string) => startDate.slice(0, 7);
+
+/**
+ * Fill what a kind fixes: the category of interest, other income and a bank
+ * fee; the account's fund for interest and a fee; nothing a kind does not
+ * carry (a transfer has no fund or category, only home kinds keep a home).
+ */
+export function normaliseLine(line: LineDraft, ctx: { accountFundId?: string | null }): LineDraft {
+  const k = line.kind;
+  const out: LineDraft = { ...line };
+  if (FIXED_CATEGORY[k]) out.category = FIXED_CATEGORY[k];
+  else if (NO_CATEGORY_KINDS.has(k)) out.category = null;
+  if (NO_FUND_KINDS.has(k)) out.fundId = null;
+  else if (ACCOUNT_FUND_KINDS.has(k) && !out.fundId) out.fundId = ctx.accountFundId ?? null;
+  if (!HOME_KINDS.has(k)) {
+    out.unitId = null;
+    out.memberId = null;
+    out.forMonths = null;
+    out.monthsBy = null;
+  }
+  if (k !== "expense") out.vendorId = null;
+  if (k !== "transfer") out.otherRowId = null;
+  if (out.note != null) out.note = String(out.note).trim() || null;
+  return out;
+}
+
+/**
+ * Why these lines cannot be saved on this row, or null. Checked in order: the
+ * year, the row's date, each line, then the sum.
+ */
+export function lineRefusal(row: { amountCents: number; date: string; source: string | null }, lines: readonly LineDraft[], ctx: LineContext): LineRefusal | null {
+  if (ctx.yearClosed) return { reason: "year_closed" };
+  if (!isPastRow(row, ctx.startDate)) return { reason: "after_start" };
+  if (!lines.length || lines.length > MAX_LINES) return { reason: "bad_line" };
+  const startMonth = ctx.startDate ? startMonthOf(ctx.startDate) : null;
+
+  for (let i = 0; i < lines.length; i++) {
+    const l = lines[i]!;
+    const at = (reason: LineRefusalReason): LineRefusal => ({ reason, lineIndex: i });
+    if (!isKind(l.kind) || !Number.isInteger(l.amountCents) || l.amountCents === 0) return at("bad_line");
+    if (l.note != null && String(l.note).length > MAX_NOTE) return at("bad_line");
+    const dir = DIRECTION[l.kind];
+    if (sign(l.amountCents) !== sign(row.amountCents)) return at("sign");
+    if (dir !== 0 && sign(l.amountCents) !== dir) return at("sign");
+
+    if (HOME_KINDS.has(l.kind) && (!l.unitId || !ctx.units.has(l.unitId))) return at("needs_unit");
+    if (l.memberId && ctx.members && !ctx.members.has(l.memberId)) return at("bad_line");
+    if (l.vendorId && ctx.vendors && !ctx.vendors.has(l.vendorId)) return at("bad_line");
+
+    if (l.kind === "expense" && !(EXPENSE_CATEGORY_KEYS as readonly string[]).includes(l.category ?? "")) return at("needs_category");
+    if (l.kind === "owner_payment" && l.category != null && !(OWNER_PAYMENT_KEYS as readonly string[]).includes(l.category)) return at("needs_category");
+
+    if (l.fundId && !ctx.funds.has(l.fundId)) return at("needs_fund");
+    if (ctx.fundsOn && (l.kind === "expense" || l.kind === "other_income") && !l.fundId) return at("needs_fund");
+
+    if (NOTE_KINDS.has(l.kind) && !(l.note && String(l.note).trim())) return at("needs_note");
+
+    const months = l.forMonths ?? null;
+    if (months != null) {
+      if (!Array.isArray(months) || !months.length) return at("bad_line");
+      if (months.some((m) => !m || !MONTH.test(String(m.month)) || !Number.isInteger(m.cents) || m.cents === 0 || sign(m.cents) !== sign(l.amountCents))) {
+        return at("bad_line");
+      }
+      if (months.reduce((s, m) => s + m.cents, 0) !== l.amountCents) return at("bad_line");
+    }
+    if (l.kind === "paid_ahead") {
+      if (!months) return at("needs_months");
+      if (startMonth && months.some((m) => m.month < startMonth)) return at("paid_ahead_before_start");
+    }
+    if (l.kind === "owner_payment" && months && startMonth && months.some((m) => m.month >= startMonth)) return at("months_after_start");
+  }
+
+  const sum = lines.reduce((s, l) => s + l.amountCents, 0);
+  if (sum !== row.amountCents) return { reason: "lines_do_not_add_up", gapCents: row.amountCents - sum };
+  return null;
+}
+
+export type RowState = "unlabelled" | "suggested" | "labelled" | "partly";
+
+/**
+ * Where a row stands. Suggestions (`suggestedFrom` and not confirmed) count
+ * as unlabelled money; `rowCents`, when given, is checked against the
+ * confirmed lines.
+ */
+export function rowState(lines: ReadonlyArray<{ amountCents: number; kind: LineKind | string | null; confirmed: boolean }>, rowCents?: number): RowState {
+  if (!lines.length) return "unlabelled";
+  const confirmed = lines.filter((l) => l.confirmed);
+  if (!confirmed.length) return "suggested";
+  const sum = confirmed.reduce((s, l) => s + l.amountCents, 0);
+  const whole = rowCents == null ? confirmed.length === lines.length : sum === rowCents;
+  return whole && confirmed.every((l) => l.kind !== "unexplained") ? "labelled" : "partly";
+}
+
+/**
+ * The one home every line names, for remembering the payer's name (§4.1);
+ * null for lines across homes, or lines that name none.
+ */
+export function singleHomeOf(lines: readonly LineDraft[]): string | null {
+  const homes = new Set(lines.filter((l) => HOME_KINDS.has(l.kind)).map((l) => l.unitId ?? ""));
+  if (homes.size !== 1 || homes.has("")) return null;
+  return lines.every((l) => HOME_KINDS.has(l.kind)) ? [...homes][0]! : null;
+}
+
+/** The homes the lines name. */
+export const homesOf = (lines: readonly LineDraft[]): string[] => [...new Set(lines.filter((l) => HOME_KINDS.has(l.kind) && l.unitId).map((l) => l.unitId!))];
+
+export interface SuggestFacts {
+  /** The home a person already confirmed on the row. */
+  rowUnitId?: string | null;
+  /** The last confirmed single-line label of a row with the same payee. */
+  samePayee?: Pick<LineDraft, "kind" | "unitId" | "fundId" | "category" | "vendorId"> | null;
+  /** Each home's dues for one period, in cents. */
+  dues?: ReadonlyArray<{ unitId: string; cents: number }>;
+  /** A row on another account of the opposite amount near the date. */
+  pairRowId?: string | null;
+}
+
+/**
+ * One-line suggestions for an unlabelled row, best first: the home already
+ * confirmed on it; the label of the same payee last time; the one home whose
+ * dues equal it; a transfer to the paired row. Each is a suggestion until a
+ * person confirms it.
+ */
+export function suggestLines(row: { amountCents: number }, facts: SuggestFacts): LineDraft[] {
+  const amountCents = row.amountCents;
+  const out: LineDraft[] = [];
+  if (!amountCents) return out;
+  const seen = new Set<string>();
+  const push = (l: LineDraft) => {
+    const key = `${l.kind}:${l.unitId ?? ""}:${l.vendorId ?? ""}:${l.category ?? ""}:${l.otherRowId ?? ""}`;
+    if (seen.has(key) || (DIRECTION[l.kind] !== 0 && DIRECTION[l.kind] !== sign(amountCents))) return;
+    seen.add(key);
+    out.push(l);
+  };
+  if (facts.rowUnitId && amountCents > 0) {
+    push({ amountCents, kind: "owner_payment", unitId: facts.rowUnitId, suggestedFrom: "same_payee", suggestedReason: "The home already chosen for this row" });
+  }
+  if (facts.samePayee) {
+    const p = facts.samePayee;
+    push({ amountCents, kind: p.kind, unitId: p.unitId ?? null, fundId: p.fundId ?? null, category: p.category ?? null, vendorId: p.vendorId ?? null, suggestedFrom: "same_payee", suggestedReason: "Labelled this way last time" });
+  }
+  if (amountCents > 0 && facts.dues?.length) {
+    const hits = facts.dues.filter((d) => d.cents === amountCents);
+    if (hits.length === 1) push({ amountCents, kind: "owner_payment", unitId: hits[0]!.unitId, category: "dues", suggestedFrom: "dues_amount", suggestedReason: "Equal to this home's dues" });
+  }
+  if (facts.pairRowId) push({ amountCents, kind: "transfer", otherRowId: facts.pairRowId, suggestedFrom: "pairing", suggestedReason: "The same amount moved between your accounts" });
+  return out;
+}

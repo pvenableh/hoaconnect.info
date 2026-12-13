@@ -224,6 +224,7 @@ export const UNIQUE_FIELDS: Record<string, readonly string[]> = {
   payment_schedules: ["dedupe_key"],
   bank_transactions: ["payout_key", "external_id"],
   bank_statement_imports: ["client_key"],
+  past_years: ["scope_key"],
   statement_sends: ["send_key"],
 };
 

@@ -7,13 +7,13 @@
  * wording on that unit's or vendor's list, so the next one is suggested.
  *
  * It says who a payment is with and nothing more: no charge is paid, and the
- * row's match (deposit, transfer, expense) is untouched.
+ * row's match (deposit, transfer, expense) is untouched. The write is
+ * `writeRowParties`, which Past Years' labelling shares.
  * Who: admins and seats with `money:enter`, then the Track module.
  */
-import { createItem, updateItem } from "@directus/sdk";
 import { bankGate, bankOrgId, readBankRows, refuseBank } from "#core/server/utils/bank";
-import { guardNames, paymentNameOnList, partyFrom, readPaymentNames } from "#core/server/utils/payment-names";
-import { nameKey, payeeOf } from "#core/shared/bank/payment-names";
+import { partyFrom } from "#core/server/utils/payment-names";
+import { writeRowParties } from "#core/server/utils/bank-party";
 
 export default defineEventHandler(async (event) => {
   const id = String(getRouterParam(event, "id") ?? "").trim();
@@ -25,31 +25,6 @@ export default defineEventHandler(async (event) => {
 
   const party = body?.unit || body?.vendor ? await partyFrom(orgId, body) : null;
   if (party && row.removed_at) refuseBank(409, "row_removed");
-  const d = getTypedDirectus();
-  await guardNames(() =>
-    d.request(
-      updateItem(
-        "bank_transactions" as any,
-        id,
-        {
-          unit: party?.kind === "unit" ? party.id : null,
-          vendor: party?.kind === "vendor" ? party.id : null,
-          party_by: party ? viewer.userId : null,
-          party_at: party ? new Date().toISOString() : null,
-        } as any,
-        { fields: ["id"] } as any,
-      ),
-    ),
-  );
-
-  let remembered: string | null = null;
-  const name = payeeOf(row.name) ?? payeeOf(row.merchant);
-  if (party && name && body?.remember === true) {
-    const key = nameKey(name);
-    if (!paymentNameOnList(await readPaymentNames(orgId, { key: { _eq: key } }), party, key)) {
-      await guardNames(() => d.request(createItem("payment_names" as any, { organization: orgId, [party.kind]: party.id, name, key, holds_title: false, added_by: viewer.userId } as any, { fields: ["id"] } as any)));
-      remembered = name;
-    }
-  }
-  return { party, remembered };
+  const { remembered } = await writeRowParties(orgId, viewer.userId, [{ row: { id, name: row.name, merchant: row.merchant }, party, remember: body?.remember === true }]);
+  return { party, remembered: remembered[0] ?? null };
 });

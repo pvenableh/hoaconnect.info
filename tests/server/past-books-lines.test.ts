@@ -1,0 +1,329 @@
+/**
+ * Past Years: labelling rows (docs/spec-past-books.md §4, §8.4, §11, §13, PB.4).
+ *
+ * The books start on 2026-01-01 (calendar fiscal year). "old" is an account
+ * kept from statements (fund Operating) with twelve uploaded 2025 rows; "chk"
+ * is linked, with one feed row before the start and one after.
+ */
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { ORG, PERSONAS, seed, stubGlobals, uuid, type Db, type Who } from "./__fixtures__/responsibilities-db";
+import { ROLE, stubMoney } from "./__fixtures__/money-env";
+import { TYPED_MONTHS } from "#core/server/utils/past-lines";
+
+vi.mock("@directus/sdk", async () => (await import("./__fixtures__/responsibilities-db")).sdkMock());
+vi.mock("#core/server/utils/directus-graphql", async (orig) => {
+  const m = await orig<any>();
+  return { ...m, readItemsBatch: m.readItemsBatchRest };
+});
+
+const KEEPER = { userId: uuid(306), memberId: uuid(316), grants: { bookkeeper: true } } as Who;
+const WHO = { admin: PERSONAS.admin, treasurer: PERSONAS.board, owner: PERSONAS.owner, keeper: KEEPER };
+
+const up = (n: number, amount: number, name = `ZELLE FROM PAYER ${n}`, extra: Record<string, unknown> = {}) => ({
+  id: `up${n}`, organization: ORG, account: "old", source: "upload", external_id: `upload:imp:${n}`, date: `2025-03-${String(n).padStart(2, "0")}`,
+  amount, name, merchant: null, pending: false, removed_at: null, match_kind: "none", unit: null, vendor: null, ...extra,
+});
+
+function db(): Db {
+  const base = seed();
+  return {
+    ...base,
+    hoa_organizations: base.hoa_organizations!.map((o) =>
+      o.id === ORG ? { ...o, is_demo: false, active_addons: {}, modules: { board: true, finance_level: "track" }, books_start_date: "2026-01-01", fiscal_year_start_month: 1 } : o),
+    hoa_members: [
+      ...base.hoa_members!.map((m) => (m.id === (PERSONAS.admin.memberId as string) ? { ...m, role: ROLE.admin } : m)),
+      { id: KEEPER.memberId, organization: ORG, user: KEEPER.userId, first_name: "Kay", last_name: "Books", status: "active", role: ROLE.pm, manager_permissions: { bookkeeper: true } },
+    ],
+    hoa_units: [
+      { id: "u4b", organization: ORG, unit_number: "4B" },
+      { id: "u5a", organization: ORG, unit_number: "5A" },
+    ],
+    finance_funds: [
+      { id: "f-op", organization: ORG, kind: "operating", name: "Operating", status: "active" },
+      { id: "f-sa", organization: ORG, kind: "special_assessment", name: "Special assessment", status: "active" },
+    ],
+    bank_accounts: [
+      { id: "chk", organization: ORG, connection: "c1", external_id: "plaid-acct", name: "Operating checking", mask: "6789", status: "active", fund: "f-op" },
+      { id: "old", organization: ORG, connection: null, external_id: "manual:x", name: "Old checking", mask: "1111", status: "statements", fund: "f-op" },
+    ],
+    bank_transactions: [
+      up(1, 500, "ZELLE FROM JANE DOE"),
+      up(2, 1000, "ZELLE FROM JOINT ACCOUNT"),
+      ...Array.from({ length: 10 }, (_, i) => up(i + 3, -120, "GREEN LAWNS LLC")),
+      { id: "feed-before", organization: ORG, account: "chk", source: "plaid", external_id: "p-b", date: "2025-12-30", amount: 380, name: "ZELLE FROM SAM LEE", pending: false, removed_at: null, unit: null },
+      { id: "feed-after", organization: ORG, account: "chk", source: "plaid", external_id: "p-a", date: "2026-01-05", amount: 380, name: "ZELLE FROM SAM LEE", pending: false, removed_at: null, unit: null },
+    ],
+    bank_row_lines: [],
+    past_years: [],
+    payment_names: [],
+  };
+}
+
+const state: { who: Who; db: Db } = { who: WHO.admin, db: db() };
+let fake: ReturnType<typeof stubGlobals>;
+const h: Record<string, (e: any) => Promise<any>> = {};
+const ev = (o: { query?: any; body?: any; params?: any }) => ({ __query: o.query, __body: o.body, __params: o.params }) as any;
+const refused = (p: Promise<any>) => p.then((v) => ({ ok: v }), (e) => ({ status: e.statusCode, reason: e.data?.reason, data: e.data, message: e.statusMessage }));
+
+const setLines = (rowId: string, lines: any[], extra: Record<string, unknown> = {}) => h.set!(ev({ params: { id: rowId }, body: { orgId: ORG, lines, ...extra } }));
+const clear = (rowId: string) => h.clear!(ev({ params: { id: rowId }, query: { orgId: ORG } }));
+const bulk = (body: Record<string, unknown>) => h.bulk!(ev({ body: { orgId: ORG, ...body } }));
+const makeYear = (year: number) => h.yearPost!(ev({ body: { orgId: ORG, year } }));
+const lines = () => state.db.bank_row_lines!;
+const row = (id: string) => state.db.bank_transactions!.find((r) => r.id === id)!;
+
+beforeAll(async () => {
+  fake = stubGlobals(state);
+  await stubMoney(state);
+  h.set = (await import("#core/server/api/org/past-books/rows/[id]/lines.put")).default;
+  h.clear = (await import("#core/server/api/org/past-books/rows/[id]/lines.delete")).default;
+  h.ignore = (await import("#core/server/api/org/past-books/rows/[id]/ignore.post")).default;
+  h.bulk = (await import("#core/server/api/org/past-books/lines/bulk.post")).default;
+  h.yearPost = (await import("#core/server/api/org/past-books/years/index.post")).default;
+  h.yearsGet = (await import("#core/server/api/org/past-books/years/index.get")).default;
+  h.account = (await import("#core/server/api/org/past-books/accounts.post")).default;
+});
+
+beforeEach(() => {
+  state.db = db();
+  state.who = WHO.admin;
+  fake.reset();
+});
+
+describe("setting and splitting a row", () => {
+  it("one line labels a row, confirmed by the person, in its fiscal year (made on first use)", async () => {
+    const res = await setLines("up3", [{ amount: -120, kind: "expense", category: "landscaping", fund: "f-op", vendor: (seed().hoa_vendors![0] as any).id }]);
+    expect(res.row).toMatchObject({ id: "up3", state: "labelled", lines: [{ amount: -120, kind: "expense", category: "landscaping", confirmed: true }] });
+    expect(state.db.past_years).toEqual([expect.objectContaining({ organization: ORG, year: 2025, scope_key: `${ORG}:2025`, source: "statements", state: "working", user_created: PERSONAS.admin.userId })]);
+    expect(lines()[0]).toMatchObject({ row: "up3", past_year: state.db.past_years![0]!.id, position: 0, confirmed_by: PERSONAS.admin.userId, user_created: PERSONAS.admin.userId });
+  });
+
+  it("a split replaces the lines the row had", async () => {
+    await setLines("up1", [{ amount: 500, kind: "owner_payment", unit: "u4b" }]);
+    const res = await setLines("up1", [
+      { amount: 380, kind: "owner_payment", unit: "u4b", fund: "f-op", category: "dues", forMonths: [{ month: "2025-03", amount: 380 }] },
+      { amount: 120, kind: "owner_payment", unit: "u4b", fund: "f-sa", category: "assessment", forMonths: [{ month: "2025-03", amount: 120 }] },
+    ]);
+    expect(res.row.lines.map((l: any) => [l.amount, l.fund, l.forMonths])).toEqual([
+      [380, "f-op", [{ month: "2025-03", amount: 380 }]],
+      [120, "f-sa", [{ month: "2025-03", amount: 120 }]],
+    ]);
+    expect(lines()).toHaveLength(2);
+    expect(lines()[0]).toMatchObject({ months_by: "person", for_months: [{ month: "2025-03", cents: 38000 }] });
+  });
+
+  it("a split that does not add up is refused with the difference, and nothing is written", async () => {
+    const r = await refused(setLines("up1", [{ amount: 380, kind: "owner_payment", unit: "u4b" }, { amount: 100, kind: "owner_payment", unit: "u4b" }]));
+    expect(r).toMatchObject({ status: 422, reason: "lines_do_not_add_up", data: { rows: [{ rowId: "up1", reason: "lines_do_not_add_up", gap: 20 }] } });
+    expect(lines()).toHaveLength(0);
+    expect(state.db.past_years).toHaveLength(0);
+  });
+
+  it("a wrong sign is refused", async () => {
+    expect(await refused(setLines("up3", [{ amount: -120, kind: "owner_payment", unit: "u4b" }]))).toMatchObject({ status: 422, reason: "sign", data: { rows: [{ lineIndex: 0 }] } });
+    expect(await refused(setLines("up1", [{ amount: 500, kind: "bank_fee" }]))).toMatchObject({ status: 422, reason: "sign" });
+    expect(lines()).toHaveLength(0);
+  });
+
+  it("interest and fees take the account's fund and their fixed category", async () => {
+    state.db.bank_transactions!.push(up(20, 1.25, "INTEREST PAID"));
+    const res = await setLines("up20", [{ amount: 1.25, kind: "bank_interest" }]);
+    expect(res.row.lines[0]).toMatchObject({ fund: "f-op", category: "bank_interest" });
+  });
+
+  it("Not ours is a line with a note, not the feed's ignore", async () => {
+    const res = await h.ignore!(ev({ params: { id: "up2" }, body: { orgId: ORG, note: "Owner's personal deposit, wrong account" } }));
+    expect(res.row).toMatchObject({ state: "labelled", lines: [{ kind: "not_ours", amount: 1000, note: "Owner's personal deposit, wrong account" }] });
+    expect(row("up2").match_kind).toBe("none");
+    expect((await refused(h.ignore!(ev({ params: { id: "up2" }, body: { orgId: ORG } })))).reason).toBe("needs_note");
+  });
+
+  it("clearing takes the lines off and leaves the home", async () => {
+    await setLines("up1", [{ amount: 500, kind: "owner_payment", unit: "u4b" }]);
+    expect(await clear("up1")).toMatchObject({ cleared: 1, row: { state: "unlabelled" } });
+    expect(lines()).toHaveLength(0);
+    expect(row("up1").unit).toBe("u4b");
+  });
+});
+
+describe("only past rows", () => {
+  it("a feed row before the start takes lines; one on or after it is refused", async () => {
+    expect((await setLines("feed-before", [{ amount: 380, kind: "owner_payment", unit: "u5a" }])).row.state).toBe("labelled");
+    expect(await refused(setLines("feed-after", [{ amount: 380, kind: "owner_payment", unit: "u5a" }]))).toMatchObject({ status: 409, reason: "after_start" });
+    expect(await refused(clear("feed-after"))).toMatchObject({ status: 409, reason: "after_start" });
+  });
+
+  it("another community's row is not found", async () => {
+    state.db.bank_transactions!.push({ ...up(30, 5), organization: "org-other" });
+    expect(await refused(setLines("up30", [{ amount: 5, kind: "not_ours", note: "x" }]))).toMatchObject({ status: 404, reason: "not_found" });
+  });
+});
+
+describe("a closed year refuses", () => {
+  beforeEach(() => {
+    state.db.past_years = [{ id: "y25", organization: ORG, year: 2025, scope_key: `${ORG}:2025`, source: "statements", state: "closed" }];
+    state.db.bank_row_lines = [{ id: "l-old", organization: ORG, row: "up1", amount: 500, kind: "owner_payment", unit: "u4b", confirmed_by: PERSONAS.admin.userId }];
+  });
+
+  it("set, clear and bulk", async () => {
+    expect(await refused(setLines("up1", [{ amount: 500, kind: "owner_payment", unit: "u5a" }]))).toMatchObject({ status: 409, reason: "year_closed" });
+    expect(await refused(clear("up1"))).toMatchObject({ status: 409, reason: "year_closed" });
+    expect(await refused(bulk({ rowIds: ["up3", "up4"], label: { kind: "expense", category: "landscaping", fund: "f-op" } }))).toMatchObject({ status: 409, reason: "year_closed" });
+    expect(lines()).toEqual([expect.objectContaining({ id: "l-old", unit: "u4b" })]);
+  });
+
+  it("a reference-ledger year takes no statement lines", async () => {
+    state.db.past_years![0]!.source = "reference_ledger";
+    state.db.past_years![0]!.state = "working";
+    expect(await refused(setLines("up1", [{ amount: 500, kind: "owner_payment", unit: "u5a" }]))).toMatchObject({ status: 409, reason: "other_source" });
+  });
+});
+
+describe("bulk", () => {
+  const ELEVEN = ["up2", ...Array.from({ length: 10 }, (_, i) => `up${i + 3}`)];
+
+  it("a bulk label of 11 rows is one request, with the same Directus calls as one row", async () => {
+    const one = await bulk({ rowIds: ["up3"], label: { kind: "expense", category: "landscaping", fund: "f-op" } });
+    expect(one.rows).toHaveLength(1);
+    const callsForOne = fake.calls.length;
+    state.db = db();
+    fake.reset();
+
+    const items = ELEVEN.map((rowId) => {
+      const r = row(rowId);
+      return r.amount > 0
+        ? { rowId, lines: [{ amount: 600, kind: "owner_payment", unit: "u4b" }, { amount: 400, kind: "owner_payment", unit: "u5a" }] }
+        : { rowId, lines: [{ amount: -120, kind: "expense", category: "landscaping", fund: "f-op" }] };
+    });
+    const res = await bulk({ rows: items });
+    expect(res.rows.map((r: any) => r.state)).toEqual(Array(11).fill("labelled"));
+    expect(lines()).toHaveLength(12);
+    const writes = fake.calls.filter((c: any) => c.op !== "readItems" && c.op !== "readItem" && c.op !== "aggregate");
+    expect(writes.filter((c: any) => c.collection === "bank_row_lines").map((c: any) => c.op)).toEqual(["createItems", "updateItems"]);
+    expect(fake.calls.length).toBeLessThanOrEqual(callsForOne + 1);
+  });
+
+  it("one bad row refuses them all, naming it", async () => {
+    const r = await refused(bulk({ rows: [
+      { rowId: "up3", lines: [{ amount: -120, kind: "expense", category: "landscaping", fund: "f-op" }] },
+      { rowId: "up4", lines: [{ amount: -100, kind: "expense", category: "landscaping", fund: "f-op" }] },
+    ] }));
+    expect(r).toMatchObject({ status: 422, reason: "lines_do_not_add_up", data: { rows: [{ rowId: "up4", gap: -20 }] } });
+    expect(lines()).toHaveLength(0);
+  });
+
+  it("at most 500 rows", async () => {
+    expect((await refused(bulk({ rowIds: Array.from({ length: 501 }, (_, i) => `r${i}`), label: { kind: "not_ours", note: "x" } }))).reason).toBe("too_many_rows");
+  });
+});
+
+describe("the payer's name (§4.1)", () => {
+  it("a single-home label puts the home on the row and remembers the payer's name through the party writer", async () => {
+    const res = await setLines("up1", [
+      { amount: 380, kind: "owner_payment", unit: "u4b", category: "dues" },
+      { amount: 120, kind: "owner_payment", unit: "u4b", category: "late_fee" },
+    ]);
+    expect(res.remembered).toEqual(["JANE DOE"]);
+    expect(row("up1")).toMatchObject({ unit: "u4b", vendor: null, party_by: PERSONAS.admin.userId });
+    expect(state.db.payment_names).toEqual([expect.objectContaining({ organization: ORG, unit: "u4b", name: "JANE DOE", added_by: PERSONAS.admin.userId })]);
+    // Labelling it again remembers nothing new.
+    expect((await setLines("up1", [{ amount: 500, kind: "owner_payment", unit: "u4b" }])).remembered).toEqual([]);
+    expect(state.db.payment_names).toHaveLength(1);
+  });
+
+  it("a multi-home split remembers none and leaves the row's home empty", async () => {
+    row("up2").unit = "u4b";
+    const res = await setLines("up2", [{ amount: 600, kind: "owner_payment", unit: "u4b" }, { amount: 400, kind: "owner_payment", unit: "u5a" }]);
+    expect(res.remembered).toEqual([]);
+    expect(state.db.payment_names).toHaveLength(0);
+    expect(row("up2").unit).toBeNull();
+  });
+
+  it("a different home already on the row asks first", async () => {
+    row("up1").unit = "u5a";
+    expect(await refused(setLines("up1", [{ amount: 500, kind: "owner_payment", unit: "u4b" }]))).toMatchObject({ status: 409, reason: "party_differs", data: { rows: [{ rowId: "up1" }] } });
+    expect(lines()).toHaveLength(0);
+    await setLines("up1", [{ amount: 500, kind: "owner_payment", unit: "u4b" }], { replaceParty: true });
+    expect(row("up1").unit).toBe("u4b");
+  });
+
+  it("a bulk of several rows from one payer remembers the name once", async () => {
+    state.db.bank_transactions!.push(up(21, 500, "ZELLE FROM JANE DOE"));
+    const res = await bulk({ rowIds: ["up1", "up21"], label: { kind: "owner_payment", unit: "u4b" } });
+    expect(res.remembered).toEqual(["JANE DOE"]);
+    expect(state.db.payment_names).toHaveLength(1);
+    expect([row("up1").unit, row("up21").unit]).toEqual(["u4b", "u4b"]);
+  });
+});
+
+describe("who (§11)", () => {
+  it("a bookkeeper labels and cannot upload", async () => {
+    state.who = WHO.keeper;
+    expect((await setLines("up3", [{ amount: -120, kind: "expense", category: "landscaping", fund: "f-op" }])).row.state).toBe("labelled");
+    expect(lines()[0]!.confirmed_by).toBe(KEEPER.userId);
+    expect(await refused(h.account!(ev({ body: { orgId: ORG, name: "Old savings" } })))).toMatchObject({ status: 403 });
+    expect(await refused(makeYear(2024))).toMatchObject({ status: 403 });
+  });
+
+  it("an owner cannot label; the demo is read only", async () => {
+    state.who = WHO.owner;
+    expect(await refused(setLines("up3", [{ amount: -120, kind: "expense", category: "landscaping", fund: "f-op" }]))).toMatchObject({ status: 403 });
+    state.who = WHO.admin;
+    state.db.hoa_organizations!.find((o) => o.id === ORG)!.is_demo = true;
+    expect(await refused(setLines("up3", [{ amount: -120, kind: "expense", category: "landscaping", fund: "f-op" }]))).toMatchObject({ reason: "demo_read_only" });
+  });
+});
+
+describe("years (§8.4)", () => {
+  it("makes a fiscal year once; a year not before the start is refused", async () => {
+    state.who = WHO.treasurer;
+    expect(await makeYear(2025)).toMatchObject({ already: false, year: { year: 2025, source: "statements", state: "working" } });
+    expect(await makeYear(2025)).toMatchObject({ already: true });
+    expect(state.db.past_years).toHaveLength(1);
+    expect(await refused(makeYear(2026))).toMatchObject({ status: 409, reason: "after_start" });
+  });
+
+  it("a fiscal year from July: 2026 holds Jul 2025 – Jun 2026, cut at the start", async () => {
+    state.db.hoa_organizations!.find((o) => o.id === ORG)!.fiscal_year_start_month = 7;
+    expect((await makeYear(2026)).year.year).toBe(2026);
+    expect(await refused(makeYear(2027))).toMatchObject({ reason: "after_start" });
+    await setLines("feed-before", [{ amount: 380, kind: "owner_payment", unit: "u5a" }]);
+    expect(lines()[0]!.past_year).toBe(state.db.past_years!.find((y) => y.year === 2026)!.id);
+  });
+
+  it("progress per year: labelled, not yet, and the dollars not labelled", async () => {
+    await setLines("up1", [{ amount: 500, kind: "owner_payment", unit: "u4b" }]);
+    state.db.bank_row_lines!.push({ id: "sugg", organization: ORG, row: "up2", amount: 1000, kind: "owner_payment", unit: "u5a", suggested_from: "dues_amount", confirmed_by: null });
+    const res = await h.yearsGet!(ev({ query: { orgId: ORG } }));
+    expect(res).toMatchObject({ startDate: "2026-01-01", canLabel: true });
+    expect(res.years).toEqual([expect.objectContaining({ year: 2025, rows: 13, labelled: 1, unlabelled: 12, partly: 0, notLabelled: 1000 + 1200 + 380, state: "working" })]);
+  });
+});
+
+describe("the FD.6 mirror check (§8.4)", () => {
+  afterEach(() => {
+    TYPED_MONTHS.collection = null;
+  });
+
+  it("fails when a collection of typed monthly totals appears that this check does not name", () => {
+    const types = readFileSync(resolve(__dirname, "../../core/types/directus.ts"), "utf8");
+    const schema = /export interface Schema \{([\s\S]*?)\n\}/.exec(types)?.[1] ?? "";
+    const collections = [...schema.matchAll(/^\s*(\w+)\s*:/gm)].map((m) => m[1]!);
+    expect(collections).toContain("past_years");
+    const typed = collections.filter((c) => /typed|monthly_total|month_total|monthly_figure|month_figure|finance_month/.test(c));
+    // FD.6 has added its records: name the collection in TYPED_MONTHS (core/server/utils/past-lines.ts).
+    expect(typed.filter((c) => c !== TYPED_MONTHS.collection)).toEqual([]);
+  });
+
+  it("once named, a year with typed months refuses a worksheet year, by hand or on first label", async () => {
+    TYPED_MONTHS.collection = "finance_typed_months";
+    state.db.finance_typed_months = [{ id: "t1", organization: ORG, fiscal_year: 2025, month: "2025-03" }];
+    expect(await refused(makeYear(2025))).toMatchObject({ status: 409, reason: "typed_totals", message: "2025 has monthly totals entered by the board." });
+    expect(await refused(setLines("up1", [{ amount: 500, kind: "owner_payment", unit: "u4b" }]))).toMatchObject({ status: 409, reason: "typed_totals" });
+    expect(lines()).toHaveLength(0);
+    expect(state.db.past_years).toHaveLength(0);
+    expect((await makeYear(2024)).year.year).toBe(2024);
+  });
+});
