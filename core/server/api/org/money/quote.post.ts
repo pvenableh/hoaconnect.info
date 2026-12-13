@@ -24,7 +24,7 @@
 import { z } from "zod";
 import { aheadAnswer, aheadMetadata, pickAhead, readPayContext, payingMemberFor, priceOrRefuse, quoteMetadata, withAhead } from "#core/server/utils/pay-quote";
 import { directChargeApplicationFeeCents, type CardFunding } from "#core/shared/billing/quote";
-import { chargeIdsFromMetadata } from "#core/shared/billing/charge-detail";
+import { chargeIdsFromMetadata, clearedChargeIdKeys } from "#core/shared/billing/charge-detail";
 import { clearedAheadKeys } from "#core/shared/billing/pay-ahead";
 import { readSavedMethod } from "#core/server/utils/connected-customer";
 import { interestToDate } from "#core/server/utils/interest-to-date";
@@ -149,9 +149,10 @@ export default defineEventHandler(async (event) => {
     if (!mine) throw createError({ statusCode: 404, message: "No such payment of yours." });
     if (pi.amount !== q.totalCents && REPRICEABLE.has(pi.status)) {
       // A direct charge's fee, as paymentintent.post.ts sets it.
+      const next = quoteMetadata(q, ctx.fee, ticked);
       const updated = await stripe.paymentIntents.update(
         pi.id,
-        { amount: q.totalCents, application_fee_amount: directChargeApplicationFeeCents(q), metadata: { ...clearedAheadKeys(md, aheadMetadata(ahead)), ...quoteMetadata(q, ctx.fee, ticked), ...aheadMetadata(ahead), card_funding: cardFunding } },
+        { amount: q.totalCents, application_fee_amount: directChargeApplicationFeeCents(q), metadata: { ...clearedAheadKeys(md, aheadMetadata(ahead)), ...clearedChargeIdKeys(md, next), ...next, ...aheadMetadata(ahead), card_funding: cardFunding } },
         connected,
       );
       intentAmountCents = updated.amount;

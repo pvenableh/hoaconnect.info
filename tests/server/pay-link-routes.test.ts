@@ -459,6 +459,14 @@ describe("POST /api/pay/[token]/quote", () => {
     await expect(quoteHandler(event)).resolves.toMatchObject({ cardFunding: "debit", intentAmountCents: 25000 });
   });
 
+  it("a reprice to fewer charges unsets the charge_ids_N keys it no longer needs", async () => {
+    piRetrieve.mockResolvedValue({ id: "pi_1", status: "requires_payment_method", amount: 1, metadata: { organization_id: ORG, member_id: MEMBER, charge_ids: "a,b", charge_ids_2: "c", charge_ids_3: "d", sheet_id: SHEET, pay_link_id: LINK } });
+    piUpdate.mockResolvedValue({ amount: 25000 });
+    body = { chargeIds: [DUES], method: "card", sheetId: SHEET, paymentIntentId: "pi_1" };
+    await quoteHandler(event);
+    expect(piUpdate.mock.calls[0]![1].metadata).toMatchObject({ charge_ids: DUES, charge_ids_2: "", charge_ids_3: "" });
+  });
+
   it("refuses a strict-schema extra key", async () => {
     body = { chargeIds: [DUES], method: "card", sheetId: SHEET, organizationId: ORG };
     expect(await refusal(quoteHandler(event))).toMatchObject({ statusCode: 400 });

@@ -143,6 +143,13 @@ export function chargeIdsMetadata(ids: readonly string[]): Record<string, string
   return out;
 }
 
+/** Stripe merges metadata on update: each `charge_ids*` key the new metadata drops is unset with "". */
+export function clearedChargeIdKeys(had: Record<string, unknown> | null | undefined, next: Record<string, unknown>): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const k of Object.keys(had ?? {})) if (CHUNK_KEY.test(k) && !(k in next)) out[k] = "";
+  return out;
+}
+
 /** Every charge id a Stripe object's metadata names, across its `charge_ids*` keys. */
 export function chargeIdsFromMetadata(md: Record<string, unknown> | null | undefined): string[] {
   const parts = Object.entries(md ?? {})
