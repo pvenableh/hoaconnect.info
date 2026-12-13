@@ -188,7 +188,9 @@ watch(amountCents, proposeLines);
 watch(interest, proposeLines);
 
 const lineCentsOf = (id: string) => (lineText[id] ? dollarsToCents(lineText[id]) ?? 0 : 0);
-const lineBad = (c: OpenCharge) => !!lineText[c.id] && (dollarsToCents(lineText[c.id]) == null || lineCentsOf(c.id) > c.remainingCents);
+/** A line cleared to 0 (or 0.00) puts nothing there, as an empty one does (4.6). */
+const zeroLine = (v: string | undefined) => /^\s*0*(\.0{0,2})?\s*$/.test(v ?? "");
+const lineBad = (c: OpenCharge) => !zeroLine(lineText[c.id]) && (dollarsToCents(lineText[c.id]) == null || lineCentsOf(c.id) > c.remainingCents);
 const pickedCents = computed(() => charges.value.reduce((t, c) => t + lineCentsOf(c.id), 0));
 const creditCents = computed(() => (amountCents.value ? Math.max(0, amountCents.value - pickedCents.value) : 0));
 const overpicked = computed(() => !!amountCents.value && pickedCents.value > amountCents.value);
