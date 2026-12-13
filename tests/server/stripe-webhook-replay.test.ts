@@ -19,6 +19,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import type { H3Event } from "h3";
 import { stubStripeModeGlobals, testSecrets } from "./support/stripe-mode-globals";
 import { MemoryDirectus } from "./support/memory-directus";
+import { ID_MODES, LEDGER_UNIQUE, deliverChecked, stampEventId, type IdMode } from "./support/webhook-ids";
 
 const { constructEvent, chargesRetrieve, paymentMethodsRetrieve } = vi.hoisted(() => ({
   constructEvent: vi.fn(),
@@ -51,12 +52,25 @@ const fixture = (name: string) => readFileSync(resolve(__dirname, "fixtures/stri
 let db: MemoryDirectus;
 let receipts: any[];
 let rawBody: string;
+/** How each delivery's event id is made (spec-pay-link §7.3); "new event id" unless a block says otherwise. */
+let idMode: IdMode;
 
 /** Deliver a fixture exactly as Stripe would: raw bytes in, `{ received: true }` out. */
 const deliver = async (name: string) => {
   rawBody = fixture(name);
-  return handler({} as H3Event);
+  return deliverChecked(() => handler({} as H3Event), {
+    ops: () => db.ops,
+    stripeCalls: () => chargesRetrieve.mock.calls.length + paymentMethodsRetrieve.mock.calls.length,
+  });
 };
+/** Each replayed block runs with the same event id and with a new one. */
+const eachIdMode = (title: string, body: () => void) =>
+  describe.each(ID_MODES)(`${title} (%s)`, (mode) => {
+    beforeEach(() => {
+      idMode = mode;
+    });
+    body();
+  });
 
 const OPERATING = "fund-operating";
 const txns = () => db.all("payment_transactions");
@@ -72,7 +86,8 @@ beforeEach(() => {
   vi.spyOn(console, "log").mockImplementation(() => {});
   // As on the instance: the intent id is unique; dedupe_key once the operator
   // has run `pnpm create:funds-dedupe` (written only with FUNDS_DEDUPE_KEYS=1).
-  db = new MemoryDirectus({ payment_transactions: ["stripe_payment_intent_id"], payment_allocations: ["dedupe_key"] });
+  db = new MemoryDirectus({ payment_transactions: ["stripe_payment_intent_id"], payment_allocations: ["dedupe_key"], ...LEDGER_UNIQUE });
+  idMode = "new event id";
   db.seed("hoa_organizations", [
     {
       id: ORG,
@@ -98,7 +113,7 @@ beforeEach(() => {
   vi.stubGlobal("isStripeLiveMode", () => false);
   vi.stubGlobal("STRIPE_API_VERSION", "2024-11-20.acacia");
   vi.stubGlobal("getHeader", () => "t=1,v1=sig");
-  vi.stubGlobal("readRawBody", async () => rawBody);
+  vi.stubGlobal("readRawBody", async () => stampEventId(rawBody, idMode));
   vi.stubGlobal("getStripeWebhookSecrets", () => testSecrets("whsec_x"));
   stubStripeModeGlobals();
   vi.stubGlobal("getTypedDirectus", () => db);
@@ -118,11 +133,12 @@ beforeEach(() => {
   vi.stubGlobal("writeAuditEntry", async (entry: any) => (await db.request({ op: "createItem", collection: "org_audit_log", data: entry })).id);
 });
 
-describe("payment_intent.succeeded — replayed", () => {
+eachIdMode("payment_intent.succeeded — replayed", () => {
   it("books one transaction, credits the charge once, writes one board-only ledger row, sends one receipt", async () => {
     expect(await deliver("payment_intent.succeeded.json")).toEqual({ received: true });
-    expect(await deliver("payment_intent.succeeded.json")).toEqual({ received: true });
-    expect(await deliver("payment_intent.succeeded.json")).toEqual({ received: true });
+    const again = idMode === "same event id" ? { received: true, duplicate: true } : { received: true };
+    expect(await deliver("payment_intent.succeeded.json")).toEqual(again);
+    expect(await deliver("payment_intent.succeeded.json")).toEqual(again);
 
     expect(txns()).toHaveLength(1);
     expect(txns()[0]).toMatchObject({
@@ -155,7 +171,7 @@ describe("payment_intent.succeeded — replayed", () => {
   });
 });
 
-describe("charge.succeeded", () => {
+eachIdMode("charge.succeeded", () => {
   it("stamps the charge on the booked transaction; a replay changes nothing", async () => {
     await deliver("payment_intent.succeeded.json");
     await deliver("charge.succeeded.json");
@@ -169,7 +185,7 @@ describe("charge.succeeded", () => {
   });
 });
 
-describe("charge.refunded — partial, then full, each replayed", () => {
+eachIdMode("charge.refunded — partial, then full, each replayed", () => {
   beforeEach(async () => {
     await deliver("payment_intent.succeeded.json");
     await deliver("charge.succeeded.json");
@@ -459,7 +475,7 @@ describe("payment_intent.succeeded — overpayment and another community's charg
   });
 });
 
-describe("charge.refunded — out of order", () => {
+eachIdMode("charge.refunded — out of order", () => {
   it("a refund processed before charge.succeeded still finds the payment by its PaymentIntent", async () => {
     await deliver("payment_intent.succeeded.json");
     await deliver("charge.refunded.full.json");
@@ -488,7 +504,7 @@ describe("charge.refunded — out of order", () => {
   });
 });
 
-describe("account.updated", () => {
+eachIdMode("account.updated", () => {
   it("activates the org's Connect account; a replay leaves it exactly so", async () => {
     await deliver("account.updated.json");
     const after = { ...org() };
@@ -803,8 +819,11 @@ describe("direct charges: every event with `account` set (D-1)", () => {
 
     it("nothing is saved without setup_future_usage, nor from a charge that is not direct", async () => {
       await send(direct("payment_intent.succeeded.json", (pi) => ((pi.payment_method = "pm_card_1"), (pi.customer = "cus_member"))));
-      rawBody = fixture("payment_intent.succeeded.json").replace('"customer": "cus_Rfixture"', '"customer": "cus_x", "setup_future_usage": "off_session", "payment_method": "pm_card_2"');
-      await handler({} as H3Event);
+      // Not a direct charge (no `account`): a dues payment on the platform is refused (D-121).
+      const platform = JSON.parse(fixture("payment_intent.succeeded.json").replace('"customer": "cus_Rfixture"', '"customer": "cus_x", "setup_future_usage": "off_session", "payment_method": "pm_card_2"'));
+      delete platform.account;
+      rawBody = JSON.stringify(platform);
+      expect(await handler({} as H3Event)).toEqual({ received: true, refused: "platform_dues" });
       expect(methods()).toHaveLength(0);
     });
   });

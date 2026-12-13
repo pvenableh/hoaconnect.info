@@ -15,6 +15,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import type { H3Event } from "h3";
 import { stubStripeModeGlobals, testSecrets } from "./support/stripe-mode-globals";
 import { MemoryDirectus } from "./support/memory-directus";
+import { ID_MODES, LEDGER_UNIQUE, deliverChecked, stampEventId, type IdMode } from "./support/webhook-ids";
 import { chargesOnTheirWay } from "#core/shared/billing/pending-payments";
 
 const { constructEvent } = vi.hoisted(() => ({ constructEvent: vi.fn() }));
@@ -48,18 +49,28 @@ let disputes: any[];
 let onItsWay: any[];
 let verify: any[];
 let rawBody: string;
+/** How each delivery's event id is made (spec-pay-link §7.3); "new event id" unless a block says otherwise. */
+let idMode: IdMode;
 
 const deliver = async (name: string) => {
   rawBody = fixture(name);
-  return handler({} as H3Event);
+  return deliverChecked(() => handler({} as H3Event), { ops: () => db.ops });
 };
 /** Deliver every name, each twice in a row: Stripe's at-least-once. */
 const deliverTwice = async (...names: string[]) => {
   for (const n of names) {
     expect(await deliver(n)).toEqual({ received: true });
-    expect(await deliver(n)).toEqual({ received: true });
+    expect(await deliver(n)).toEqual(idMode === "same event id" ? { received: true, duplicate: true } : { received: true });
   }
 };
+/** Each replayed block runs with the same event id and with a new one. */
+const eachIdMode = (title: string, body: () => void) =>
+  describe.each(ID_MODES)(`${title} (%s)`, (mode) => {
+    beforeEach(() => {
+      idMode = mode;
+    });
+    body();
+  });
 
 const txns = () => db.all("payment_transactions");
 const tx = () => txns()[0]!;
@@ -80,7 +91,9 @@ beforeEach(() => {
     payment_transactions: ["stripe_payment_intent_id"],
     payment_allocations: ["dedupe_key"],
     payment_requests: ["dedupe_key"],
+    ...LEDGER_UNIQUE,
   });
+  idMode = "new event id";
   db.seed("hoa_organizations", [
     { id: ORG, name: "Oak Court", stripe_connect_account_id: "acct_1Qfixture", payments_test_mode: true, returned_payment_fee: 25 },
   ]);
@@ -102,7 +115,7 @@ beforeEach(() => {
   vi.stubGlobal("isStripeLiveMode", () => false);
   vi.stubGlobal("STRIPE_API_VERSION", "2024-11-20.acacia");
   vi.stubGlobal("getHeader", () => "t=1,v1=sig");
-  vi.stubGlobal("readRawBody", async () => rawBody);
+  vi.stubGlobal("readRawBody", async () => stampEventId(rawBody, idMode));
   vi.stubGlobal("getStripeWebhookSecrets", () => testSecrets("whsec_x"));
   stubStripeModeGlobals();
   vi.stubGlobal("getTypedDirectus", () => db);
@@ -118,7 +131,7 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllEnvs());
 
-describe("owner notices (spec-payments-owner §6)", () => {
+eachIdMode("owner notices (spec-payments-owner §6)", () => {
   it("on its way: told once per event, however often it is delivered", async () => {
     await deliverTwice("payment_intent.processing.bank.json");
     expect(onItsWay).toEqual([expect.objectContaining({ organizationId: ORG, memberId: MEMBER, amount: 253, testMode: true })]);
@@ -134,6 +147,7 @@ describe("owner notices (spec-payments-owner §6)", () => {
   it("a bank to verify: the owner is sent the hosted page", async () => {
     rawBody = JSON.stringify({
       id: "evt_verify",
+      account: "acct_1Qfixture",
       type: "payment_intent.requires_action",
       livemode: false,
       data: { object: { id: PI, livemode: false, metadata: { app: "hoaconnect", organization_id: ORG, member_id: MEMBER }, next_action: { type: "verify_with_microdeposits", verify_with_microdeposits: { hosted_verification_url: "https://payments.stripe.com/verify/x" } } } },
@@ -143,7 +157,7 @@ describe("owner notices (spec-payments-owner §6)", () => {
   });
 });
 
-describe("payment_intent.processing — replayed", () => {
+eachIdMode("payment_intent.processing — replayed", () => {
   it("records one pending transaction, books nothing, and the charge reads On its way", async () => {
     await deliverTwice("payment_intent.processing.bank.json");
 
@@ -172,7 +186,13 @@ describe("payment_intent.processing — replayed", () => {
   it("two deliveries at the same instant: the unique intent id keeps one row", async () => {
     const errors = vi.spyOn(console, "error").mockImplementation(() => {});
     rawBody = fixture("payment_intent.processing.bank.json");
-    expect(await Promise.all([handler({} as H3Event), handler({} as H3Event)])).toEqual([{ received: true }, { received: true }]);
+    const both = await Promise.allSettled([handler({} as H3Event), handler({} as H3Event)]);
+    if (idMode === "same event id") {
+      // The ledger: the second finds the first's claim in flight (409), and Stripe retries it.
+      expect(both.map((r) => (r.status === "fulfilled" ? r.value : (r.reason as any).statusCode))).toEqual([{ received: true }, 409]);
+    } else {
+      expect(both.map((r) => (r.status === "fulfilled" ? r.value : r.reason))).toEqual([{ received: true }, { received: true }]);
+    }
     expect(txns()).toHaveLength(1);
     expect(errors).not.toHaveBeenCalled();
   });
@@ -239,7 +259,7 @@ describe("a new attempt on an intent that failed (review 1.9)", () => {
   });
 });
 
-describe("payment_intent.succeeded after processing — replayed", () => {
+eachIdMode("payment_intent.succeeded after processing — replayed", () => {
   it("flips the same row, books it once (fee apart), writes one ledger row and one receipt", async () => {
     await deliver("payment_intent.processing.bank.json");
     const { id, pending_since } = tx();
@@ -264,7 +284,7 @@ describe("payment_intent.succeeded after processing — replayed", () => {
   });
 });
 
-describe("payment_intent.payment_failed after processing — replayed", () => {
+eachIdMode("payment_intent.payment_failed after processing — replayed", () => {
   beforeEach(() => deliver("payment_intent.processing.bank.json"));
 
   it("marks the row failed, books nothing, posts one returned-payment fee, tells the owner and treasurer once", async () => {
@@ -290,7 +310,7 @@ describe("payment_intent.payment_failed after processing — replayed", () => {
   });
 });
 
-describe("charge.failed after processing — replayed", () => {
+eachIdMode("charge.failed after processing — replayed", () => {
   it("is the same failure as payment_failed; both arriving still fail it once", async () => {
     await deliver("payment_intent.processing.bank.json");
     await deliverTwice("charge.failed.bank.json", "payment_intent.payment_failed.bank.json");
@@ -312,7 +332,7 @@ describe("charge.failed after processing — replayed", () => {
   });
 });
 
-describe("an ACH return after success (charge.failed on a booked payment) — replayed", () => {
+eachIdMode("an ACH return after success (charge.failed on a booked payment) — replayed", () => {
   beforeEach(async () => {
     await deliver("payment_intent.processing.bank.json");
     await deliver("payment_intent.succeeded.bank.json");
@@ -341,7 +361,8 @@ describe("an ACH return after success (charge.failed on a booked payment) — re
     vi.stubEnv("FUNDS_DEDUPE_KEYS", "1");
     vi.spyOn(console, "error").mockImplementation(() => {});
     rawBody = fixture("charge.failed.bank.json");
-    await Promise.all([handler({} as H3Event), handler({} as H3Event)]);
+    // Same event id: the second is refused 409 while the first holds the claim.
+    await Promise.allSettled([handler({} as H3Event), handler({} as H3Event)]);
     await deliver("charge.failed.bank.json");
 
     expect(allocs().filter((r) => r.kind === "refund").map((r) => r.amount)).toEqual([-250]);
@@ -351,7 +372,7 @@ describe("an ACH return after success (charge.failed on a booked payment) — re
   });
 });
 
-describe("charge.dispute.* — replayed", () => {
+eachIdMode("charge.dispute.* — replayed", () => {
   beforeEach(async () => {
     await deliver("payment_intent.processing.bank.json");
     await deliver("payment_intent.succeeded.bank.json");

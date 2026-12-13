@@ -11,6 +11,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import type { H3Event } from "h3";
 import { stubStripeModeGlobals, testSecrets } from "./support/stripe-mode-globals";
 import { MemoryDirectus } from "./support/memory-directus";
+import { LEDGER_UNIQUE } from "./support/webhook-ids";
 import { checkBooks } from "#core/shared/money/books-check";
 
 const { constructEvent, btList, chargesRetrieve, transfersRetrieve, extRetrieve } = vi.hoisted(() => ({
@@ -84,7 +85,7 @@ const LISTED_NET = LISTING.filter((b) => b.type !== "payout").reduce((s, b) => s
 beforeEach(() => {
   vi.clearAllMocks();
   vi.spyOn(console, "log").mockImplementation(() => {});
-  db = new MemoryDirectus({ stripe_payouts: ["stripe_payout_id"], payment_transactions: ["stripe_payment_intent_id"] });
+  db = new MemoryDirectus({ stripe_payouts: ["stripe_payout_id"], payment_transactions: ["stripe_payment_intent_id"], ...LEDGER_UNIQUE });
   db.seed("hoa_organizations", [{ id: ORG, name: "Oak Court", stripe_connect_account_id: ACCT, payments_test_mode: true }]);
   db.seed("bank_accounts", [
     { id: BANK, organization: ORG, mask: "6789", receives_payments: true },
@@ -116,9 +117,11 @@ describe("payout.* — stored once", () => {
   it("created, updated, replayed: one row, the bank account by last 4, nothing written on a replay", async () => {
     await deliver("payout.created", payout());
     await deliver("payout.updated", payout({ status: "in_transit" }));
-    const writes = db.ops.filter((o: any) => o.op !== "readItems").length;
+    // A new event about the same payout (new id): the handler writes nothing; only the ledger does.
+    const handlerWrites = () => db.ops.filter((o: any) => o.op !== "readItems" && o.collection !== "stripe_webhook_events").length;
+    const writes = handlerWrites();
     await deliver("payout.updated", payout({ status: "in_transit" }));
-    expect(db.ops.filter((o: any) => o.op !== "readItems").length).toBe(writes);
+    expect(handlerWrites()).toBe(writes);
 
     expect(rows()).toHaveLength(1);
     expect(rows()[0]).toMatchObject({

@@ -16,6 +16,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import type { H3Event } from "h3";
 import { stubStripeModeGlobals, testSecrets } from "./support/stripe-mode-globals";
 import { MemoryDirectus } from "./support/memory-directus";
+import { ID_MODES, LEDGER_UNIQUE, deliverChecked, stampEventId, type IdMode } from "./support/webhook-ids";
 import { payAheadMetadata, planPayAhead, type AheadSchedule } from "#core/shared/billing/pay-ahead";
 import { chargeIdsOf } from "#core/shared/billing/charge-detail";
 import { chargesDueForPeriod, existingScheduleKeys, lateFeesToApply, planAutopay, scheduleLinks, type BillableLink } from "#core/shared/billing/engine";
@@ -91,16 +92,26 @@ const event = (name: string) => {
 
 let db: MemoryDirectus;
 let rawBody: string;
+/** How each delivery's event id is made (spec-pay-link §7.3); "new event id" unless a block says otherwise. */
+let idMode: IdMode;
 const deliver = async (name: string) => {
   rawBody = event(name);
-  return handler({} as H3Event);
+  return deliverChecked(() => handler({} as H3Event), { ops: () => db.ops });
 };
 const deliverTwice = async (...names: string[]) => {
   for (const n of names) {
     expect(await deliver(n)).toEqual({ received: true });
-    expect(await deliver(n)).toEqual({ received: true });
+    expect(await deliver(n)).toEqual(idMode === "same event id" ? { received: true, duplicate: true } : { received: true });
   }
 };
+/** Each replayed block runs with the same event id and with a new one. */
+const eachIdMode = (title: string, body: () => void) =>
+  describe.each(ID_MODES)(`${title} (%s)`, (mode) => {
+    beforeEach(() => {
+      idMode = mode;
+    });
+    body();
+  });
 
 const txns = () => db.all("payment_transactions");
 const charges = () => db.all("payment_requests");
@@ -117,7 +128,9 @@ beforeEach(() => {
     payment_transactions: ["stripe_payment_intent_id"],
     payment_allocations: ["dedupe_key"],
     payment_requests: ["dedupe_key"],
+    ...LEDGER_UNIQUE,
   });
+  idMode = "new event id";
   db.seed("hoa_organizations", [{ id: ORG, name: "Oak Court", stripe_connect_account_id: "acct_1Qfixture", payments_test_mode: true, returned_payment_fee: 0 }]);
   db.seed("hoa_members", [{ id: MEMBER, organization: ORG, first_name: "Dana", last_name: "Reyes", email: "dana@example.com", user: "user-dana" }]);
   db.seed("finance_funds", funds);
@@ -129,7 +142,7 @@ beforeEach(() => {
   vi.stubGlobal("isStripeLiveMode", () => false);
   vi.stubGlobal("STRIPE_API_VERSION", "2024-11-20.acacia");
   vi.stubGlobal("getHeader", () => "t=1,v1=sig");
-  vi.stubGlobal("readRawBody", async () => rawBody);
+  vi.stubGlobal("readRawBody", async () => stampEventId(rawBody, idMode));
   vi.stubGlobal("getStripeWebhookSecrets", () => testSecrets("whsec_x"));
   stubStripeModeGlobals();
   vi.stubGlobal("getTypedDirectus", () => db);
@@ -151,7 +164,7 @@ describe("the quote's months", () => {
   });
 });
 
-describe("a 12-month bank payment", () => {
+eachIdMode("a 12-month bank payment", () => {
   it("posts nothing while it clears; the months read on their way once the worker posts one", async () => {
     await deliverTwice("payment_intent.processing.bank.json");
     expect(txns()).toHaveLength(1);
@@ -245,7 +258,7 @@ describe("a 12-month bank payment", () => {
   });
 });
 
-describe("a payment that does not go through leaves nothing", () => {
+eachIdMode("a payment that does not go through leaves nothing", () => {
   it("abandoned (canceled intent): no charge, no allocation", async () => {
     const ev = JSON.parse(event("payment_intent.payment_failed.bank.json"));
     ev.type = "payment_intent.canceled";

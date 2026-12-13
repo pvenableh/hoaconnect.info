@@ -9,6 +9,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import type { H3Event } from "h3";
 import { stubStripeModeGlobals, testSecrets } from "./support/stripe-mode-globals";
 import { MemoryDirectus } from "./support/memory-directus";
+import { LEDGER_UNIQUE } from "./support/webhook-ids";
 
 const { constructEvent, retrieve } = vi.hoisted(() => ({ constructEvent: vi.fn(), retrieve: vi.fn() }));
 
@@ -43,6 +44,8 @@ const deliver = (event: object) => {
 
 const intentEvent = (over: { fee?: number; absorbed?: number } = {}) => ({
   id: "evt_pi",
+  // A direct charge: from the community's connected account (spec-pay-link §7.2).
+  account: "acct_1",
   type: "payment_intent.succeeded",
   data: {
     object: {
@@ -73,6 +76,7 @@ const intentEvent = (over: { fee?: number; absorbed?: number } = {}) => ({
 
 const chargeEvent = (type: "charge.succeeded" | "charge.refunded", refunded = 0) => ({
   id: `evt_${type}_${refunded}`,
+  account: "acct_1",
   type,
   data: {
     object: {
@@ -100,7 +104,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.spyOn(console, "log").mockImplementation(() => {});
   vi.spyOn(console, "warn").mockImplementation(() => {});
-  db = new MemoryDirectus({ payment_transactions: ["stripe_payment_intent_id"], payment_allocations: ["dedupe_key"] });
+  db = new MemoryDirectus({ payment_transactions: ["stripe_payment_intent_id"], payment_allocations: ["dedupe_key"], ...LEDGER_UNIQUE });
   db.seed("hoa_organizations", [{ id: ORG, name: "Oak Court", stripe_connect_account_id: "acct_1", connect_onboarding_status: "active" }]);
   db.seed("hoa_members", [{ id: MEMBER, organization: ORG, first_name: "Dana", last_name: "Reyes", email: "dana@example.com", user: "user-dana" }]);
   db.seed("payment_requests", [

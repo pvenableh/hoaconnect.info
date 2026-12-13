@@ -88,8 +88,15 @@ const paymentIntent = (over: Record<string, any> = {}) => ({
   ...over,
 });
 
-const fire = async (type: string, object: unknown, account?: string) => {
-  constructEvent.mockReturnValue({ id: "evt_1", type, data: { object }, account });
+/** The community's connected account: a dues event comes from it (direct charges, spec-pay-link §7.2). */
+const ACCT = "acct_hoa";
+const isDuesType = (type: string) => /^(payment_intent|charge)\./.test(type);
+/** The event ledger's own commands (spec-pay-link §7.1), left out where a test counts the handler's. */
+const notLedger = (c: Cmd) => c.collection !== "stripe_webhook_events";
+
+/** `account`: left out, a dues event comes from ACCT; null, the platform's own account. */
+const fire = async (type: string, object: unknown, account?: string | null) => {
+  constructEvent.mockReturnValue({ id: "evt_1", type, data: { object }, account: account === undefined ? (isDuesType(type) ? ACCT : undefined) : (account ?? undefined) });
   return handler(event);
 };
 
@@ -97,7 +104,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   reads = {
     payment_transactions: [],
-    hoa_organizations: [],
+    hoa_organizations: [{ id: ORG, name: "Oak Court", stripe_connect_account_id: ACCT }],
     billing_accounts: [],
     finance_funds: [{ id: OPERATING, kind: "operating", status: "active" }],
     payment_allocations: [],
@@ -297,12 +304,13 @@ describe("payment_intent.succeeded", () => {
   });
 
   it("ignores an intent that isn't HOA Connect's — the Stripe account is Hue's, shared", async () => {
+    // Hue's other products charge on the platform's own account (no `account`).
     for (const metadata of [{}, { app: "hue-studio" }, { organization_id: "" }]) {
-      const res = await fire("payment_intent.succeeded", paymentIntent({ metadata }));
+      const res = await fire("payment_intent.succeeded", paymentIntent({ metadata }), null);
       expect(res).toEqual({ received: true, ignored: "not_hoaconnect" });
     }
-    await fire("payment_intent.payment_failed", paymentIntent({ metadata: {} }));
-    expect(commands()).toEqual([]);
+    await fire("payment_intent.payment_failed", paymentIntent({ metadata: {} }), null);
+    expect(commands().filter(notLedger)).toEqual([]);
     expect(notifyPaymentReceived).not.toHaveBeenCalled();
   });
 
@@ -410,7 +418,7 @@ describe("payment_intent.succeeded with metadata.charge_ids (one payment, severa
   it("puts the split on the ledger entry: per fund, and the credit", async () => {
     const ledger: any[] = [];
     vi.stubGlobal("writeAuditEntry", async (e: any) => ledger.push(e));
-    reads.hoa_organizations = [{ id: ORG, name: "Oak Court" }];
+    reads.hoa_organizations = [{ id: ORG, name: "Oak Court", stripe_connect_account_id: ACCT }];
     await fire("payment_intent.succeeded", multi([A, B], 35000));
     expect(ledger[0].payload).toMatchObject({ allocations: [{ fund: OPERATING, amount: 300 }], credit: 50 });
   });
@@ -463,7 +471,7 @@ describe("ai_credits top-ups", () => {
     await fire("payment_intent.succeeded", topUp());
 
     expect(writes("createItem", "payment_transactions")).toHaveLength(0);
-    expect(directusRequest).not.toHaveBeenCalled();
+    expect(commands().filter(notLedger)).toEqual([]);
   });
 
   it("a dues payment does not touch the AI wallet", async () => {
@@ -552,6 +560,7 @@ describe("account.updated (Connect onboarding sync)", () => {
 
 describe("payout events", () => {
   it("are acknowledged without a ledger write (funds land in the org's own bank)", async () => {
+    reads.hoa_organizations = [];
     const res = await fire(
       "payout.paid",
       { id: "po_1", amount: 25000, currency: "usd", status: "paid", arrival_date: 1 },
@@ -560,7 +569,7 @@ describe("payout events", () => {
 
     expect(res).toEqual({ received: true });
     // Only the community's mode is read (spec §7); nothing is written.
-    expect(directusRequest.mock.calls.every(([op]: any[]) => op?.cmd === "readItems" && op?.collection === "hoa_organizations")).toBe(true);
+    expect(commands().filter(notLedger).every((op) => op.cmd === "readItems" && op.collection === "hoa_organizations")).toBe(true);
   });
 });
 
@@ -762,12 +771,12 @@ describe("test mode per community", () => {
   const deliver = (type: string, object: unknown, livemode: boolean, signedBy: "live" | "test" = livemode ? "live" : "test") => {
     constructEvent.mockImplementation((_b: string, _s: string, secret: string) => {
       if (secret !== `whsec_${signedBy}`) throw new Error("No signatures found matching the expected signature");
-      return { id: "evt_m", type, livemode, data: { object } };
+      return { id: "evt_m", type, livemode, data: { object }, ...(isDuesType(type) ? { account: ACCT } : {}) };
     });
     return handler(event);
   };
   const orgIn = (testMode: boolean) => {
-    reads.hoa_organizations = [{ id: ORG, payments_test_mode: testMode }];
+    reads.hoa_organizations = [{ id: ORG, payments_test_mode: testMode, stripe_connect_account_id: ACCT }];
   };
 
   it("a test community's test payment books, with the test key and livemode false", async () => {

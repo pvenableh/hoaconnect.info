@@ -7,6 +7,8 @@ import { planChargeRefund } from '#core/shared/billing/refund';
 import { splitIntentFee, splitRefundForFee } from '#core/shared/billing/fee-booking';
 import { feeRefundedOf, refundFromMetadata, splitDelta } from '#core/shared/billing/refund-lines';
 import { eventModeRefusal, modeOfLivemode, modeOfOrg, type StripeMode } from '#core/shared/billing/stripe-mode';
+import { accountRefusal, isDuesObject, type EventVia } from '#core/shared/billing/webhook-guards';
+import { claimEvent, settleEvent, type Claim } from '#core/server/utils/stripe-event-ledger';
 import { bookedMetadata, chargeIdsFromMetadata, withChargeIds } from '#core/shared/billing/charge-detail';
 import { allocateTransaction, allocationDate, allocationsByFund, completeBooking, readOnlineBooking, rebookReversal, reverseTransaction } from '#core/server/utils/allocations';
 import { postPayAhead } from '#core/server/utils/pay-ahead';
@@ -30,6 +32,10 @@ export default defineEventHandler(async (event) => {
 	let stripe: Stripe;
 	// The verified event, for the support entry if handling it throws (Phase 3).
 	let verified: { id: string; type: string } | null = null;
+	// The event ledger's claim (spec-pay-link §7.1), settled on the way out.
+	let ledgerClaim: Claim = { ledger: false };
+	let settledOrg: string | null = null;
+	let inFlight = false;
 
 	try {
 		// Get the webhook signature from headers
@@ -104,14 +110,59 @@ export default defineEventHandler(async (event) => {
 		// Initialize Directus client with admin access (webhooks have no user session)
 		const directus = getTypedDirectus();
 
+		// The event ledger (spec-pay-link §7.1, D-118): claimed before anything
+		// else is read, so a second delivery of the same event id is a no-op.
+		const claim = await claimEvent(directus, stripeEvent);
+		if (claim.ledger && claim.outcome === 'duplicate') {
+			console.log(`Duplicate ${stripeEvent.type} ${stripeEvent.id}: already handled`);
+			return { received: true, duplicate: true };
+		}
+		if (claim.ledger && claim.outcome === 'in_flight') {
+			// Another delivery is working on it; Stripe retries later.
+			inFlight = true;
+			throw createError({ statusCode: 409, message: 'This event is being handled by another delivery' });
+		}
+		ledgerClaim = claim;
+
+		// The community the event is about (§7.1 step 4): one read for the org.
+		const community = await resolveEventCommunity(directus, stripeEvent);
+
+		// The account guard (§7.2, D-120, D-121): a Connect event that names a
+		// community must come from that community's account, and a dues payment
+		// never arrives on the platform's own. Refused with 200, so Stripe stops
+		// resending something we will never book.
+		const metadataOfObject = (stripeEvent.data.object as { metadata?: Record<string, string> | null }).metadata ?? null;
+		const accountRefused = accountRefusal({
+			eventAccount: stripeEvent.account ?? null,
+			via: community.via,
+			orgId: community.orgId,
+			orgAccount: community.orgAccount,
+			duesObject: isDuesObject(stripeEvent.type, metadataOfObject),
+		});
+		if (accountRefused) {
+			const details = { eventAccount: stripeEvent.account ?? null, orgId: community.orgId ?? community.namedOrgId, orgAccount: community.orgAccount };
+			console.warn(`Refused ${stripeEvent.type} ${stripeEvent.id}: ${accountRefused} (event account ${details.eventAccount ?? 'none'}, community account ${details.orgAccount ?? 'none'})`);
+			await settleEvent(directus, claim, { status: 'refused', reason: accountRefused, details, organization: community.orgId });
+			if (accountRefused === 'account_mismatch' && details.eventAccount && details.orgId) {
+				await openAutoSupportRequest({
+					autoKey: `webhook_account:${details.eventAccount}:${details.orgId}`,
+					category: 'bug',
+					organizationId: community.orgId,
+					subject: `Stripe event from the wrong account: ${community.orgName || details.orgId}`,
+					body: `A Stripe event from account ${details.eventAccount} named ${community.orgName || details.orgId}, whose account is ${details.orgAccount ?? 'not set'}. It was not booked. (First seen: ${stripeEvent.type} ${stripeEvent.id}.)`,
+				});
+			}
+			return { received: true, refused: accountRefused };
+		}
+
 		// Test mode per community (spec-payments-exact §7): an event whose mode
 		// disagrees with its community's is refused, never booked. A test
 		// payment never lands in a live community, nor a live one in a test
 		// community. Acknowledged (200) so Stripe stops resending it.
-		const expected = await expectedModeOf(directus, stripeEvent);
-		const refusal = eventModeRefusal(stripeEvent.livemode, expected);
+		const refusal = eventModeRefusal(stripeEvent.livemode, community.mode);
 		if (refusal) {
 			console.warn(`Refused ${stripeEvent.type} ${stripeEvent.id}: ${refusal}`);
+			await settleEvent(directus, claim, { status: 'refused', reason: 'mode_mismatch', organization: community.orgId });
 			return { received: true, refused: 'mode_mismatch' };
 		}
 
@@ -125,9 +176,11 @@ export default defineEventHandler(async (event) => {
 			const pi = stripeEvent.data.object as Stripe.PaymentIntent;
 			if (!isHoaConnectObject(pi.metadata)) {
 				console.log(`Ignoring ${stripeEvent.type} ${pi.id}: not an HOA Connect payment`);
+				await settleEvent(directus, claim, { status: 'ignored', reason: 'not_hoaconnect' });
 				return { received: true, ignored: 'not_hoaconnect' };
 			}
 		}
+		settledOrg = community.orgId;
 
 		// Handle different event types
 		switch (stripeEvent.type) {
@@ -249,13 +302,24 @@ export default defineEventHandler(async (event) => {
 				console.log(`Unhandled event type: ${stripeEvent.type}`);
 		}
 
+		// Finish (§7.1 step 9). A failed write here is logged and swallowed:
+		// a redelivery would run the handler again, which its guards make safe.
+		await settleEvent(directus, ledgerClaim, { status: 'done', organization: settledOrg });
 		return { received: true };
 	} catch (error: any) {
+		// Another delivery holds the claim: not a failure, and nothing to mark.
+		if (inFlight) throw error;
+
 		console.error('Webhook Error:', {
 			message: error.message,
 			stack: error.stack,
 			timestamp: new Date().toISOString(),
 		});
+
+		// The ledger row says `failed`, so Stripe's retry takes it over (§7.1).
+		if (ledgerClaim.ledger) {
+			await settleEvent(getTypedDirectus(), ledgerClaim, { status: 'failed', reason: error?.message ?? error, organization: settledOrg });
+		}
 
 		// A verified event we failed to handle: HOA Connect's support inbox gets
 		// one entry per event (Stripe retries it under the same id). Bad signatures
@@ -2078,37 +2142,63 @@ async function recordRefundInLedger(
 }
 
 /**
- * The mode a verified event must be in (spec-payments-exact §7): its
- * community's, when the event names one; the platform's otherwise
- * (subscriptions, invoices, AI credits, anything not a community's).
- * A dues payment names its community in metadata (the charge carries the
- * intent's); a Connect account event and a payout are found by the account.
+ * The community a verified event is about (spec-pay-link §7.1 step 4), with
+ * its connected account and the mode its events must be in
+ * (spec-payments-exact §7): the community's when the event names one, the
+ * platform's otherwise (subscriptions, invoices, AI credits, anything not a
+ * community's). A dues payment names its community in metadata (the charge
+ * carries the intent's); a dispute through its payment's transaction; a
+ * Connect account event and a payout are found by the account. One read for
+ * the org.
  */
-async function expectedModeOf(directus: ReturnType<typeof getTypedDirectus>, ev: Stripe.Event): Promise<StripeMode> {
+interface EventCommunity {
+	orgId: string | null;
+	/** The org id the object named, even when no such org exists (unknown_org). */
+	namedOrgId: string | null;
+	orgName: string | null;
+	orgAccount: string | null;
+	mode: StripeMode;
+	via: EventVia;
+}
+
+const ORG_FIELDS = ['id', 'name', 'payments_test_mode', 'stripe_connect_account_id'];
+type OrgRow = { id: string; name?: string | null; payments_test_mode?: boolean | null; stripe_connect_account_id?: string | null };
+
+async function resolveEventCommunity(directus: ReturnType<typeof getTypedDirectus>, ev: Stripe.Event): Promise<EventCommunity> {
+	const platform: EventCommunity = { orgId: null, namedOrgId: null, orgName: null, orgAccount: null, mode: platformStripeMode(), via: 'none' };
+	const of = (org: OrgRow | undefined, via: EventVia, named: string | null): EventCommunity =>
+		org
+			? { orgId: String(org.id), namedOrgId: named ?? String(org.id), orgName: org.name ?? null, orgAccount: org.stripe_connect_account_id ?? null, mode: modeOfOrg(org, isStripeLiveMode()), via }
+			: { ...platform, namedOrgId: named, via };
+	const orgWhere = async (filter: Record<string, unknown>): Promise<OrgRow | undefined> =>
+		((await directus.request(readItems('hoa_organizations', { filter: filter as any, fields: ORG_FIELDS as any, limit: 1 }))) as unknown as OrgRow[])?.[0];
+
 	const object = ev.data.object as { id?: string; object?: string; metadata?: Record<string, string> | null };
+	let named: string | null = null;
+	let via: EventVia = 'none';
 	// A dispute carries no metadata of ours: its community is its payment's.
 	if (ev.type.startsWith('charge.dispute.')) {
 		const tx = await transactionOfDispute(directus, ev.data.object as Stripe.Dispute, ['organization']);
-		const org = tx ? idOf(tx.organization) : null;
-		if (org) return stripeModeFor(org);
+		named = tx ? idOf(tx.organization) : null;
+		if (named) via = 'transaction';
 	} else if (ev.type.startsWith('payment_intent.') || ev.type.startsWith('charge.')) {
 		const md = object.metadata ?? {};
-		if (md.kind === 'ai_credits') return platformStripeMode();
-		if (md.organization_id) return stripeModeFor(md.organization_id);
+		if (md.kind === 'ai_credits') return platform;
+		if (md.organization_id) {
+			named = md.organization_id;
+			via = 'metadata';
+		}
 	}
+	if (named) return of(await orgWhere({ id: { _eq: named } }), via, named);
+
 	// Every owner payment is a direct charge (D-1): its events come from the
 	// community's connected account, which names the community when the
 	// object does not (a dispute before its payment is booked, a refund).
 	const account = ev.type === 'account.updated' ? object.id : (ev.account ?? undefined);
 	if (account) {
-		const [org] = (await directus.request(
-			readItems('hoa_organizations', {
-				filter: { stripe_connect_account_id: { _eq: account } },
-				fields: ['id', 'payments_test_mode'] as any,
-				limit: 1,
-			}),
-		)) as unknown as Array<{ id: string; payments_test_mode?: boolean | null }>;
-		if (org) return modeOfOrg(org, isStripeLiveMode());
+		const org = await orgWhere({ stripe_connect_account_id: { _eq: account } });
+		if (org) return of(org, 'account', null);
+		return { ...platform, via: 'account' };
 	}
-	return platformStripeMode();
+	return platform;
 }

@@ -58,7 +58,7 @@ describe("checkBooks", () => {
     const r = checkBooks(clean(), { mode: "live" });
     expect(r.rules.filter((x) => !x.ok)).toEqual([]);
     expect(r.ok).toBe(true);
-    expect(r.rules.map((x) => x.rule)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]);
+    expect(r.rules.map((x) => x.rule)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 22]);
   });
 
   it("rule 13: a charge aging counts and the desk does not is named", () => {
@@ -235,6 +235,54 @@ describe("rule 9: a card fee on a debit card", () => {
   });
   it("reads the metadata and date the rule needs", () => {
     expect(booksReadSpecs("org").transactions.fields).toEqual(expect.arrayContaining(["metadata", "date_created"]));
+  });
+});
+
+// Rule 22 (package 3.5, docs/spec-pay-link.md §10.1): every online payment
+// booked since the build day came through its community's connected account.
+describe("rule 22: every online payment came through its community's account", () => {
+  const ACCT = "acct_oak";
+  const withAccount = (md: unknown, date = "2026-12-14T10:00:00Z", account: string | null = ACCT) => {
+    const rows = clean();
+    rows.community = { stripe_connect_account_id: account };
+    rows.transactions[0] = { ...rows.transactions[0]!, metadata: md, date_created: date };
+    return rows;
+  };
+  const rule22 = (rows: BooksRows) => checkBooks(rows, { mode: "test" }).rules.find((r) => r.rule === 22)!;
+
+  it("passes a payment charged on the community's account", () => {
+    const r = rule22(withAccount({ connect_account_id: ACCT, charge_type: "direct" }));
+    expect(r).toMatchObject({ ok: true, checked: 1 });
+  });
+  it("fails a payment charged on another account, or on none", () => {
+    const other = rule22(withAccount({ connect_account_id: "acct_evil" }));
+    expect(other.ok).toBe(false);
+    expect(ids(other.failures)).toEqual(["t1"]);
+    expect(other.failures[0]!.message).toBe("Payment pi_1: charged on account acct_evil, but the community's account is acct_oak");
+    expect(rule22(withAccount({})).failures[0]!.message).toContain("charged on no connected account");
+    expect(rule22(withAccount(JSON.stringify({ connect_account_id: ACCT }))).ok).toBe(true);
+  });
+  it("fails when the community has no account", () => {
+    expect(rule22(withAccount({ connect_account_id: ACCT }, undefined, null)).failures[0]!.message).toContain("account is not set");
+  });
+  it("checks only payments booked from Stripe since the build day, and only succeeded ones", () => {
+    expect(rule22(withAccount({}, "2026-12-12T23:59:59Z")).checked).toBe(0);
+    const rows = withAccount({});
+    rows.transactions[0] = { ...rows.transactions[0]!, status: "refunded" };
+    expect(rule22(rows).checked).toBe(0);
+    // A check recorded by hand (no intent) is not an online payment.
+    const offline = withAccount({});
+    offline.transactions[0] = { ...offline.transactions[0]!, stripe_payment_intent_id: null };
+    expect(rule22(offline).checked).toBe(0);
+    for (const ref of ["offline_1", "credit_1", "opening_1"]) {
+      const booked = withAccount({});
+      booked.transactions[0] = { ...booked.transactions[0]!, stripe_payment_intent_id: ref };
+      expect(rule22(booked).checked).toBe(0);
+    }
+    expect(checkBooks(withAccount({}, "2026-12-12T00:00:00Z"), { mode: "test", accountRuleFrom: "2026-12-01" }).rules.find((r) => r.rule === 22)!.ok).toBe(false);
+  });
+  it("reads the community's account", () => {
+    expect(booksReadSpecs("o").org.fields).toContain("stripe_connect_account_id");
   });
 });
 

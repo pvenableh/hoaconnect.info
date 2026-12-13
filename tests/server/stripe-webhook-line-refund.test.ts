@@ -11,6 +11,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import type { H3Event } from "h3";
 import { stubStripeModeGlobals, testSecrets } from "./support/stripe-mode-globals";
 import { MemoryDirectus } from "./support/memory-directus";
+import { LEDGER_UNIQUE } from "./support/webhook-ids";
 
 const { constructEvent, chargesRetrieve, paymentMethodsRetrieve, refundsList } = vi.hoisted(() => ({
   constructEvent: vi.fn(),
@@ -70,7 +71,7 @@ beforeEach(() => {
   vi.spyOn(console, "log").mockImplementation(() => {});
   // As on the instance: the intent id is unique; dedupe_key once the operator
   // has run `pnpm create:funds-dedupe` (written only with FUNDS_DEDUPE_KEYS=1).
-  db = new MemoryDirectus({ payment_transactions: ["stripe_payment_intent_id"], payment_allocations: ["dedupe_key"] });
+  db = new MemoryDirectus({ payment_transactions: ["stripe_payment_intent_id"], payment_allocations: ["dedupe_key"], ...LEDGER_UNIQUE });
   db.seed("hoa_organizations", [
     {
       id: ORG,

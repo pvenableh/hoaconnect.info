@@ -173,6 +173,8 @@ export interface BooksRows {
     /** The late-fee settings in force from each day (4.12): rule 18 reads each fee's. */
     late_fee_history?: unknown;
     interest_rate_history?: unknown;
+    /** Rule 22: the connected account its online payments must come through. */
+    stripe_connect_account_id?: string | null;
   } | null;
   charges: BooksCharge[];
   transactions: BooksTransaction[];
@@ -255,6 +257,7 @@ export const RULES: ReadonlyArray<{ rule: number; title: string }> = [
   { rule: 18, title: "Interest and late fees follow the community's rules" },
   { rule: 19, title: "Each month's bookkeeper's pack returns to zero" },
   { rule: 20, title: "The opening holds: fund openings plus the line equal the bank statements" },
+  { rule: 22, title: "Every online payment came through its community's account" },
 ];
 
 const BOOKED = new Set(["succeeded", "refunded"]);
@@ -297,6 +300,9 @@ export function heldByPayment(t: BooksTransaction): { grossCents: number; refund
   return { grossCents: gross, refundedCents: refunded, feeKeptCents: feeKept, allocExpectedCents: gross - refunded - feeKept };
 }
 
+/** Rule 22's first day: the day package 3.5 was built (docs/spec-pay-link.md §10.1). */
+export const ACCOUNT_RULE_FROM = "2026-12-13";
+
 export function checkBooks(
   rows: BooksRows,
   opts: {
@@ -304,6 +310,8 @@ export function checkBooks(
     mode: "live" | "test";
     /** Rule 9's clock; now by default. */
     now?: Date;
+    /** Rule 22 checks payments booked from this day on (the 3.5 build day by default). */
+    accountRuleFrom?: string;
   },
 ): BooksCheck {
   const byTx = new Map<string, BooksAllocation[]>();
@@ -793,6 +801,32 @@ export function checkBooks(
     push(20, checked, failures);
   }
 
+  // 22. Every online payment came through its community's account
+  // (docs/spec-pay-link.md §10.1, §7.2): a succeeded payment booked from
+  // Stripe since the 3.5 build day names, in its metadata, the connected
+  // account it was charged on, and that is the community's.
+  {
+    const failures: BooksFailure[] = [];
+    let checked = 0;
+    const from = opts.accountRuleFrom ?? ACCOUNT_RULE_FROM;
+    const account = rows.community?.stripe_connect_account_id ?? null;
+    for (const t of rows.transactions) {
+      // Booked from Stripe: a real PaymentIntent, not an `offline_`, `credit_` or `opening_` reference.
+      if (t.status !== "succeeded" || !String(t.stripe_payment_intent_id ?? "").startsWith("pi_")) continue;
+      if (String(t.date_created ?? "").slice(0, 10) < from) continue;
+      checked++;
+      const got = metadataOf(t.metadata).connect_account_id;
+      const via = typeof got === "string" && got ? got : null;
+      if (!via || via !== account) {
+        failures.push({
+          message: `${txLabel(t)}: charged ${via ? `on account ${via}` : "on no connected account"}, but the community's account is ${account ?? "not set"}`,
+          rows: [tx(t.id)],
+        });
+      }
+    }
+    push(22, checked, failures);
+  }
+
   return { ok: results.every((r) => r.ok), rules: results };
 }
 
@@ -1190,7 +1224,7 @@ export function booksReadSpecs(
   return {
     org: {
       collection: "hoa_organizations",
-      fields: ["id", "name", "slug", "payments_test_mode", "books_start_date", "timezone", "payment_grace_period_days", "late_fee_kind", "late_fee_amount", "late_fee_percent", "late_fee_cap", "late_fee_enabled", "late_fee_repeat", "late_fee_history", "interest_rate_history"],
+      fields: ["id", "name", "slug", "payments_test_mode", "stripe_connect_account_id", "books_start_date", "timezone", "payment_grace_period_days", "late_fee_kind", "late_fee_amount", "late_fee_percent", "late_fee_cap", "late_fee_enabled", "late_fee_repeat", "late_fee_history", "interest_rate_history"],
       filter: { id: { _eq: orgId } },
       limit: 1,
     },
