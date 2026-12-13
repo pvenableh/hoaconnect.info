@@ -14,6 +14,7 @@
  * the payment → no other refund waiting on it (409). A replay of
  * `clientKey` answers the first.
  */
+import type { RefundLineAsk } from "#core/shared/billing/refund-lines";
 import { z } from "zod";
 import { requireNoAccountingLead } from "#core/server/utils/quickbooks";
 import { askedSubjectOf, REFUND_TX_FIELDS, refundAskOf } from "#core/server/utils/approval-execute";
@@ -60,7 +61,7 @@ export default defineEventHandler(async (event) => {
   const waiting = (read.refunds ?? []).find((a: any) => isOpen(a.state) || (a.state === "approved" && !a.executed_at));
   if (waiting) throw createError({ statusCode: 409, message: "A refund of this payment is already waiting. Decide or withdraw it first.", data: { reason: "refund_waiting", approvalId: String(waiting.id) } });
 
-  const checked = planLineRefund({ tx: { ...tx, id: String(tx.id) }, rows: read.allocs ?? [], lines: b.lines, feeCents: b.feeCents, now: new Date() });
+  const checked = planLineRefund({ tx: { ...tx, id: String(tx.id) }, rows: read.allocs ?? [], lines: b.lines as RefundLineAsk[], feeCents: b.feeCents, now: new Date() });
   if (checked.refusal) throw createError({ statusCode: checked.refusal.status, message: checked.refusal.message, data: { reason: checked.refusal.reason } });
 
   const { approval, view } = await openApproval({
