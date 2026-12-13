@@ -366,6 +366,33 @@ const CATALOGUE = [
     note: "The late fee, interest, grace period or apply order the community charges by was changed.",
   },
   {
+    key: "pay_links_revoked",
+    label: "Pay links turned off",
+    icon: "link-2-off",
+    category: "money",
+    // Board-only: a one-household revocation names that household.
+    defaultVisibility: "board",
+    note: "Staff turned off one home's pay links, or every link in the community. Letters and emails already sent stop working (docs/spec-pay-link.md §2.5).",
+  },
+  {
+    key: "pay_links_switched",
+    label: "Paying from a link switched",
+    icon: "link",
+    category: "money",
+    // Owners pay from these links, so whether the community takes them is theirs to see.
+    defaultVisibility: "owners",
+    note: "An admin turned paying from a link on or off for the community.",
+  },
+  {
+    key: "pay_link_copied",
+    label: "Pay link copied",
+    icon: "clipboard-copy",
+    category: "money",
+    // Board-only: it names the household whose link was handed out.
+    defaultVisibility: "board",
+    note: "Staff copied one home's pay link to send it themselves.",
+  },
+  {
     key: "fee_skipped",
     label: "Fee or interest skipped",
     icon: "alarm-clock-off",

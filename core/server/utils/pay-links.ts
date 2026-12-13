@@ -63,9 +63,14 @@ export const PAY_LINK_LIMITS = {
   quoteLink: { max: 30, windowMs: 60_000 },
   intentLink: { max: 10, windowMs: 10 * 60_000 },
   intentIp: { max: 20, windowMs: 60 * 60_000 },
+  resendIp: { max: 10, windowMs: 60 * 60_000 },
+  resendLink: { max: 1, windowMs: 60 * 60_000 },
+  resendHousehold: { max: 3, windowMs: 24 * 60 * 60_000 },
+  account: { max: 1, windowMs: 24 * 60 * 60_000 },
 } as const;
 
-export type PayLinkRoute = "get" | "quote" | "intent";
+/** The routes that open a link by its token (`openPayLink`). Resend has its own handle. */
+export type PayLinkRoute = "get" | "quote" | "intent" | "account";
 
 /**
  * The bad-token budget: refused tokens per IP. Checked first, before any
@@ -91,6 +96,8 @@ function spendBadBudget(ip: string, now = Date.now()): void {
 
 /** For `/p/[code]`: the budget is spent, so the lookup is refused before any read. */
 export const codeLookupRefused = (ip: string): boolean => badBudgetSpent(ip);
+/** For resend: the same check, before any other work. */
+export const payLinkBudgetSpent = (ip: string): boolean => badBudgetSpent(ip);
 /** For `/p/[code]`: a refused code spends the same budget as a refused token. */
 export const spendPayLinkBudget = (ip: string): void => spendBadBudget(ip);
 
@@ -111,7 +118,9 @@ const linkLimit = (route: PayLinkRoute, linkId: string): boolean =>
     ? rateLimit(`paylink-get-link:${linkId}`, PAY_LINK_LIMITS.getLink.max, PAY_LINK_LIMITS.getLink.windowMs)
     : route === "quote"
       ? rateLimit(`paylink-quote:${linkId}`, PAY_LINK_LIMITS.quoteLink.max, PAY_LINK_LIMITS.quoteLink.windowMs)
-      : rateLimit(`paylink-intent:${linkId}`, PAY_LINK_LIMITS.intentLink.max, PAY_LINK_LIMITS.intentLink.windowMs);
+      : route === "intent"
+        ? rateLimit(`paylink-intent:${linkId}`, PAY_LINK_LIMITS.intentLink.max, PAY_LINK_LIMITS.intentLink.windowMs)
+        : true; // account: limited per household in its route (§4)
 
 // ── Answers ──────────────────────────────────────────────────────────────────
 

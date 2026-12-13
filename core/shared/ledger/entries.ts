@@ -2771,3 +2771,81 @@ export function buildOpeningAdjustedEntry(input: {
     payload: { organization_name: input.organizationName, adjustment_id: input.adjustmentId, kind: input.kind, amount: input.amount },
   };
 }
+
+// ── Pay links (docs/spec-pay-link.md §2.5, §6.3, package 3.1b) ───────────────
+
+/**
+ *   "Pay links for Jane Smith turned off by Pat Lee: 2 links."
+ *   "Every pay link turned off by Pat Lee: 212 links."
+ */
+export function buildPayLinksRevokedEntry(input: {
+  readonly organizationId: string;
+  readonly organizationName: string | null;
+  /** Null when every link of the community was turned off. */
+  readonly memberId: string | null;
+  readonly householdName: string | null;
+  readonly count: number;
+  readonly actor: LedgerActor;
+  readonly occurredAt: string;
+}): LedgerEntry {
+  const links = `${input.count} link${input.count === 1 ? "" : "s"}`;
+  const what = input.memberId ? `Pay links for ${input.householdName || "one home"} turned off` : "Every pay link turned off";
+  return {
+    schema_version: LEDGER_SCHEMA_VERSION,
+    organization: input.organizationId,
+    event_type: "pay_links_revoked",
+    occurred_at: input.occurredAt,
+    actor_user: input.actor.userId,
+    actor_name: input.actor.name,
+    actor_email: input.actor.email,
+    visibility: defaultVisibilityFor("pay_links_revoked"),
+    summary: `${what} by ${input.actor.name}: ${links}.`,
+    payload: { organization_name: input.organizationName, ...(input.memberId ? { member_id: input.memberId } : { all: true }), count: input.count },
+  };
+}
+
+/** "Paying from a link turned off by Pat Lee." */
+export function buildPayLinksSwitchedEntry(input: {
+  readonly organizationId: string;
+  readonly organizationName: string | null;
+  readonly on: boolean;
+  readonly actor: LedgerActor;
+  readonly occurredAt: string;
+}): LedgerEntry {
+  return {
+    schema_version: LEDGER_SCHEMA_VERSION,
+    organization: input.organizationId,
+    event_type: "pay_links_switched",
+    occurred_at: input.occurredAt,
+    actor_user: input.actor.userId,
+    actor_name: input.actor.name,
+    actor_email: input.actor.email,
+    visibility: defaultVisibilityFor("pay_links_switched"),
+    summary: `Paying from a link turned ${input.on ? "on" : "off"} by ${input.actor.name}.`,
+    payload: { organization_name: input.organizationName, on: input.on },
+  };
+}
+
+/** "Pay link for Jane Smith copied by Pat Lee." The link itself is never recorded. */
+export function buildPayLinkCopiedEntry(input: {
+  readonly organizationId: string;
+  readonly organizationName: string | null;
+  readonly memberId: string;
+  readonly householdName: string | null;
+  readonly linkId: string;
+  readonly actor: LedgerActor;
+  readonly occurredAt: string;
+}): LedgerEntry {
+  return {
+    schema_version: LEDGER_SCHEMA_VERSION,
+    organization: input.organizationId,
+    event_type: "pay_link_copied",
+    occurred_at: input.occurredAt,
+    actor_user: input.actor.userId,
+    actor_name: input.actor.name,
+    actor_email: input.actor.email,
+    visibility: defaultVisibilityFor("pay_link_copied"),
+    summary: `Pay link for ${input.householdName || "one home"} copied by ${input.actor.name}.`,
+    payload: { organization_name: input.organizationName, member_id: input.memberId, link_id: input.linkId },
+  };
+}
