@@ -5,7 +5,7 @@
  * Past Years. Sets their start date to that year's first day; a Community
  * Ledger line says who confirmed it. Never every home at once.
  *
- * Who: as Share with Owners (admins and the Treasurer).
+ * Who: as Share with Owners (admins, the Treasurer and the Secretary).
  */
 import { z } from "zod";
 import { bankOrgId } from "#core/server/utils/bank";

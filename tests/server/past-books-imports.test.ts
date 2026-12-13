@@ -259,6 +259,24 @@ describe("who", () => {
     expect(uploaded()).toHaveLength(0);
   });
 
+  it("the Secretary uploads and adds an account; a director cannot (PB.9c)", async () => {
+    const seat = (office: string) => {
+      state.db.hoa_board_members![0]!.title = office;
+      state.who = { ...PERSONAS.board, office };
+    };
+    seat("director");
+    expect((await refused(preview({ accountId: "old", file: file("year.ofx") }))).status).toBe(403);
+    expect((await refused(importIt({ accountId: "old", file: file("year.ofx") }))).status).toBe(403);
+    expect((await refused(h.account!(ev({ body: { orgId: ORG, name: "X" } })))).status).toBe(403);
+    expect(uploaded()).toHaveLength(0);
+    seat("secretary");
+    expect((await preview({ accountId: "old", file: file("year.ofx") })).state).toBe("ready");
+    await importIt({ accountId: "old", file: file("year.ofx") });
+    expect(uploaded().length).toBeGreaterThan(0);
+    await h.account!(ev({ body: { orgId: ORG, name: "Statements savings" } }));
+    expect(state.db.bank_accounts!.map((a) => a.name)).toContain("Statements savings");
+  });
+
   it("the demo community is read only", async () => {
     state.db.hoa_organizations!.find((o) => o.id === ORG)!.is_demo = true;
     expect((await refused(importIt({ accountId: "old", file: file("year.ofx") }))).reason).toBe("demo_read_only");

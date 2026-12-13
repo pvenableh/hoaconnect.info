@@ -30,7 +30,7 @@
  * `bank_statement` draft for the board (§2.6), after the rows and before the
  * import is marked `imported`, so a retry of a draft files it once.
  *
- * Who: admins and the Treasurer (`money:bill`), then payments or funds, then
+ * Who: admins, the Treasurer and the Secretary (`records:keep`), then payments or funds, then
  * the QuickBooks lock; the demo community is read only.
  */
 import { createItems, updateItem } from "@directus/sdk";

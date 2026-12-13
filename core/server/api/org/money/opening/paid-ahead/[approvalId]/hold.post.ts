@@ -4,10 +4,11 @@
  * credits are posted", on a batch still waiting for the board: while it is
  * on, the billing worker sends no new-bill notice to a listed home until that
  * home's credit posts, then tells it with the credit applied. Admin or the
- * Treasurer; module; QuickBooks; demo.
+ * Treasurer (the Secretary too for a list from the past-books worksheet,
+ * PB.9c); module; QuickBooks; demo.
  */
 import { z } from "zod";
-import { readOpening, refuseOpening, requireOpeningWrite } from "#core/server/utils/opening";
+import { fromWorksheet, readOpening, refuseOpening, requireOpeningWrite } from "#core/server/utils/opening";
 import { paidAheadBatchOf, setPaidAheadHold } from "#core/server/utils/paid-ahead";
 import { APPROVAL_FIELDS, isOpen, normaliseApproval } from "#core/server/utils/money-approvals";
 
@@ -22,7 +23,7 @@ export default defineEventHandler(async (event) => {
   const ctx = await readOpening(orgId, {
     approval: { collection: "money_approvals", filter: { organization: { _eq: orgId }, id: { _eq: approvalId }, kind: { _eq: "opening" } }, fields: [...APPROVAL_FIELDS], limit: 1 },
   });
-  await requireOpeningWrite(event, ctx);
+  await requireOpeningWrite(event, ctx, { worksheet: fromWorksheet(ctx.adjustments.filter((a) => a.approvalId === approvalId)) });
   const row = ctx.read.approval?.[0];
   const approval = row ? normaliseApproval(row) : null;
   const batch = approval ? paidAheadBatchOf(approval.lines) : null;

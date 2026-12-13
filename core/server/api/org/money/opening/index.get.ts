@@ -13,7 +13,7 @@ import {
   adjustedSince, availableToMove, fundOpeningNow, insideWords, isFirstOfMonth, negativeLineWords, openingDocumentLabel, openingPhraseOf, openingPlan,
   refusalWords, statementTotalNow, suggestedStart, underReview,
 } from "#core/shared/money/opening";
-import { booksOpen, householdName, readOpening, requireOpeningRead } from "#core/server/utils/opening";
+import { booksOpen, fromWorksheet, householdName, readOpening, requireOpeningRead } from "#core/server/utils/opening";
 import { localIsoDate, orgTimeZone } from "#core/shared/org-timezone";
 import { paidAheadBatchOf, paidAheadHomes, paidAheadPhrase, paidAheadSummary, batchTotal } from "#core/shared/money/paid-ahead";
 import { paidAheadSpecs } from "#core/server/utils/paid-ahead";
@@ -89,6 +89,8 @@ export default defineEventHandler(async (event) => {
         approvalId,
         status,
         hold: batch!.hold,
+        // The hold switch: a worksheet's list is the Secretary's too (PB.9c).
+        canHold: !!(access.canWrite || (access.canKeep && fromWorksheet(lines))) && !ctx.lead && !ctx.org?.is_demo,
         count: batch!.items.length,
         totalCents: batchTotal(batch!),
         phrase: paidAheadPhrase(batch!.items.length, batchTotal(batch!), startDate),

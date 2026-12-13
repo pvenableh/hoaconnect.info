@@ -132,6 +132,10 @@ const ROUTES = {
   opening: "#core/server/api/org/money/opening/index.get",
   single: "#core/server/api/org/money/opening/adjustments/index.post",
   decide: "#core/server/api/org/money/approvals/[id]/decide.post",
+  share: `${AT}/share.post`,
+  withdraw: "#core/server/api/org/money/opening/adjustments/[id]/withdraw.post",
+  withdrawList: "#core/server/api/org/money/opening/paid-ahead/[approvalId]/withdraw.post",
+  hold: "#core/server/api/org/money/opening/paid-ahead/[approvalId]/hold.post",
 };
 
 const as = (who: Who) => (state.who = who);
@@ -456,5 +460,78 @@ describe("balances brought forward by fund (PB.7b)", () => {
     await approve(single.approval.id);
     expect(state.db.payment_requests!.find((c) => c.unit === "u9")).toMatchObject({ fund: "f-sa", amount: 240, request_type: "balance_forward" });
     expect(await refused(h.single!(ev({ body: { orgId: ORG, clientKey: key(), kind: "owner", fundId: "f-sa", memberId: owner(9), unitId: "u9", amount: -50, year: 2026, reason: "Paid ahead", documentId: DOC } })))).toMatchObject({ status: 422 });
+  });
+});
+
+describe("the Secretary keeps the records (PB.9c)", () => {
+  const withdraw = (id: string) => h.withdraw!(ev({ params: { id }, body: { orgId: ORG } }));
+  const withdrawList = (approvalId: string) => h.withdrawList!(ev({ params: { approvalId }, body: { orgId: ORG } }));
+  const hold = (approvalId: string, on: boolean) => h.hold!(ev({ params: { approvalId }, body: { orgId: ORG, hold: on } }));
+  const share = () => h.share!(ev({ params: year(), body: { orgId: ORG } }));
+  const single = () => h.single!(ev({ body: { orgId: ORG, clientKey: key(), kind: "fund", fundId: "f-sa", amount: 100, year: 2026, reason: "Confirmed by the accountant", documentId: DOC } }));
+  /** Two of the committee who did not ask. */
+  async function approveOthers(approvalId: string) {
+    for (const who of [WHO.ann, WHO.pat]) {
+      as(who);
+      await decide(approvalId, "approve");
+    }
+  }
+
+  it("asks for an adjustment, cannot approve it, and the board's two post it", async () => {
+    as(WHO.sam);
+    expect((await books()).canAsk).toBe(true);
+    const asked = await adjust({ fundId: "f-sa" });
+    expect((await refused(decide(asked.approval.id, "approve"))).status).toBe(403);
+    expect((await h.opening!(ev({ query: { orgId: ORG } }))).canWrite).toBe(false);
+    await approveOthers(asked.approval.id);
+    expect(state.db.opening_adjustments!.find((x) => x.id === asked.adjustment.id)!.status).toBe("posted");
+  });
+
+  it("brings balances forward, posts paid-ahead credits, closes and shares a year", async () => {
+    // Share needs every owner's start date.
+    for (const l of state.db.hoa_member_units!) l.start_date = "2010-01-01";
+    as(WHO.sam);
+    const brought = await bring();
+    expect((await refused(decide(brought.approval.id, "approve"))).status).toBe(403);
+    const credits = await ahead();
+    await approveOthers(brought.approval.id);
+    await approveOthers(credits.approval.id);
+    as(WHO.sam);
+    expect(await close()).toMatchObject({ closed: true });
+    expect(await share()).toMatchObject({ shared: true });
+  });
+
+  it("withdraws a worksheet ask and holds a worksheet list's notices", async () => {
+    as(WHO.sam);
+    const asked = await adjust({ fundId: "f-sa" });
+    expect(await withdraw(asked.adjustment.id)).toEqual({ withdrawn: true });
+    const credits = await ahead();
+    const list = (await h.opening!(ev({ query: { orgId: ORG } }))).paidAhead.lists.find((l: any) => l.approvalId === credits.approval.id);
+    expect(list).toMatchObject({ canHold: true, mine: true });
+    expect(await hold(credits.approval.id, false)).toEqual({ hold: false });
+    expect(await withdrawList(credits.approval.id)).toMatchObject({ withdrawn: true });
+  });
+
+  it("is refused the live opening: its own ask, and a list or ask made outside the worksheet", async () => {
+    as(WHO.ann);
+    const own = await single();
+    as(WHO.sam);
+    expect((await refused(single())).status).toBe(403);
+    expect((await refused(withdraw(own.adjustment.id))).status).toBe(403);
+    expect((await refused(hold("ap-pa", false))).status).toBe(403);
+    expect((await refused(withdrawList("ap-pa"))).status).toBe(403);
+    const lists = (await h.opening!(ev({ query: { orgId: ORG } }))).paidAhead.lists;
+    expect(lists.find((l: any) => l.approvalId === "ap-pa")).toMatchObject({ canHold: false });
+  });
+
+  it("a director is refused every one of these", async () => {
+    as(WHO.ann);
+    const asked = await adjust({ fundId: "f-sa" });
+    state.db.hoa_board_members!.find((b) => b.hoa_member === M.sam)!.title = "director";
+    as({ ...WHO.sam, office: "director" });
+    expect((await books()).canAsk).toBe(false);
+    for (const go of [() => adjust({ fundId: "f-sa" }), () => bring(), () => ahead(), close, share, () => withdraw(asked.adjustment.id), single]) {
+      expect((await refused(go())).status).toBe(403);
+    }
   });
 });

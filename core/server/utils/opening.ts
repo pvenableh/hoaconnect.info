@@ -5,7 +5,10 @@
  *
  *   read   admin, every board seat (money:read), a manager with the
  *          `bookkeeper` grant (D-51, D-80: read only)
- *   write  admin, the Treasurer office (money:bill, D-74)
+ *   write  admin, the Treasurer office (money:bill, D-74). An ask that came
+ *          from the past-books worksheet (`past_year` set) may also be
+ *          withdrawn, and its notices held, by the Secretary (records:keep,
+ *          PB.9c)
  *
  * Guards, in order: role → `requireAnyModule(payments, funds)` → QuickBooks
  * (writes; D-79). Demo communities are read only.
@@ -15,7 +18,7 @@ import { capabilitiesFor } from "#core/shared/permissions";
 import { adjustedSince, adjustmentOf, openingOf, openingPhraseOf, underReview, type AdjustmentRecord, type OpeningFund, type OpeningRecord } from "#core/shared/money/opening";
 import { batchAmount, batchPhrase, openingBatchOf } from "#core/shared/money/paid-ahead";
 import { readBatchWithLead, refuseWhileQuickbooksLeads } from "./quickbooks";
-import { orgHatsFrom, requireMoneyBillFrom } from "./money-access";
+import { keepsRecords, orgHatsFrom, requireMoneyBillFrom, requireRecordsKeepFrom } from "./money-access";
 import { orgMembersSpec, seatsOfMembers } from "./money-approvals";
 import { storeRecordUpload } from "./private-uploads";
 
@@ -78,6 +81,8 @@ export interface OpeningAccess {
   userId: string;
   isAdmin: boolean;
   canWrite: boolean;
+  /** Admin, the Treasurer or the Secretary: may manage a worksheet's asks. */
+  canKeep?: boolean;
 }
 
 /** 403 unless the caller reads the books or holds the bookkeeper grant. */
@@ -87,12 +92,21 @@ export async function requireOpeningRead(event: H3Event, ctx: OpeningContext): P
   const canRead = hats.isAdmin || caps.includes("money:read") || hats.managerGrants?.bookkeeper === true;
   if (!canRead) throw createError({ statusCode: 403, message: "Board or admin access required" });
   await requireAnyModule(event, ctx.orgId, ["payments", "funds"]);
-  return { userId: hats.userId, isAdmin: hats.isAdmin, canWrite: hats.isAdmin || caps.includes("money:bill") };
+  return { userId: hats.userId, isAdmin: hats.isAdmin, canWrite: hats.isAdmin || caps.includes("money:bill"), canKeep: hats.isAdmin || keepsRecords(caps) };
 }
 
-/** 403 unless admin or the Treasurer office; then the module, QuickBooks (409) and demo (403). */
-export async function requireOpeningWrite(event: H3Event, ctx: OpeningContext): Promise<OpeningAccess> {
-  const who = await requireMoneyBillFrom(event, ctx.members, seatsOfMembers(ctx.members, ctx.orgId));
+/** Every line came from the past-books worksheet (and there is at least one). */
+export const fromWorksheet = (lines: readonly (Pick<AdjustmentRecord, "pastYearId"> | undefined)[]): boolean => lines.length > 0 && lines.every((a) => !!a?.pastYearId);
+
+/**
+ * 403 unless admin or the Treasurer office; then the module, QuickBooks (409)
+ * and demo (403). `worksheet`: the ask at hand came from the past-books
+ * worksheet, so the Secretary passes too. Never set it for the live opening's
+ * own writes.
+ */
+export async function requireOpeningWrite(event: H3Event, ctx: OpeningContext, opts: { worksheet?: boolean } = {}): Promise<OpeningAccess> {
+  const require = opts.worksheet ? requireRecordsKeepFrom : requireMoneyBillFrom;
+  const who = await require(event, ctx.members, seatsOfMembers(ctx.members, ctx.orgId));
   await requireAnyModule(event, ctx.orgId, ["payments", "funds"]);
   if (ctx.lead) refuseWhileQuickbooksLeads();
   if (ctx.org?.is_demo) throw createError({ statusCode: 403, message: "The demo community's books are read only." });

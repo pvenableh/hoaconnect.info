@@ -116,8 +116,12 @@ describe("POST /api/org/money/schedules", () => {
     state.who = PERSONAS.board; // memberAnn, Treasurer in the seed
     await expect(create()).resolves.toMatchObject({ replayed: false });
     state.db = db();
-    state.db.hoa_board_members![0]!.title = "president";
-    await expect(create()).rejects.toMatchObject({ statusCode: 403, message: "Only an admin or the Treasurer can change what owners are billed." });
+    for (const title of ["president", "secretary", "director"]) {
+      state.db = db();
+      state.db.hoa_board_members![0]!.title = title;
+      state.who = { ...PERSONAS.board, office: title };
+      await expect(create(), title).rejects.toMatchObject({ statusCode: 403, message: "Only an admin or the Treasurer can change what owners are billed." });
+    }
   });
 
   it("makes one schedule per fund in one batched read, authored as the caller", async () => {

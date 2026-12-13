@@ -5,7 +5,8 @@
  *
  *   read                     admin, `money:read`, a manager with `bookkeeper`
  *   upload (statements, unlinked accounts, rates, grid, close, share, ask)
- *                            admin, `money:bill` (the Treasurer)
+ *                            admin, `money:bill`, `records:keep` (the Treasurer and
+ *                            the Secretary)
  *   label                    admin, `money:enter`, a manager with `bookkeeper`
  *   reopen a closed year     admin
  */
@@ -27,7 +28,7 @@ export function pastBooksAccess(input: {
   const { isAdmin, caps, bookkeeper } = input;
   return {
     canRead: isAdmin || caps.includes("money:read") || bookkeeper,
-    canUpload: isAdmin || caps.includes("money:bill"),
+    canUpload: isAdmin || caps.includes("money:bill") || caps.includes("records:keep"),
     canLabel: isAdmin || caps.includes("money:enter") || bookkeeper,
     canReopen: isAdmin,
   };

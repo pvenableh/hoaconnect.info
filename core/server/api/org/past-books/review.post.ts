@@ -11,7 +11,7 @@
  * Nothing sent holds an account, card, routing, reference or check number, or
  * an id (`reviewPayload`).
  *
- * Who: admins and the Treasurer (`money:bill`, "ask" in §11), then payments or
+ * Who: admins, the Treasurer and the Secretary (`records:keep`, "ask" in §11), then payments or
  * funds, then the assistant (`requireAiAccess`: the feature switch, the
  * community's audience, the person's own setting and their monthly cap), then
  * the community's AI credits.

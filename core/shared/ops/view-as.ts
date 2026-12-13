@@ -25,6 +25,7 @@ const CAPABILITY_LABEL: Record<Capability, string> = {
   "money:read": "See the community's finances",
   "money:enter": "Enter expenses and ask for approval",
   "money:bill": "Set dues and what owners are billed",
+  "records:keep": "Keep past years and owners' start dates",
   "responsibilities:read": "See who handles what, with history",
   "directory:read": "See the member directory",
   "documents:read": "Read the community's documents",

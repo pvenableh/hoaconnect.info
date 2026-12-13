@@ -13,7 +13,7 @@
  *
  * Fields: `orgId`, `accountId`, `file` (a PDF).
  *
- * Who: admins and the Treasurer (`money:bill`), then payments or funds, then
+ * Who: admins, the Treasurer and the Secretary (`records:keep`), then payments or funds, then
  * the assistant (`requireAiAccess`: the feature switch, the community's
  * audience and the person's own setting, and their monthly cap), then the
  * community's AI credits.

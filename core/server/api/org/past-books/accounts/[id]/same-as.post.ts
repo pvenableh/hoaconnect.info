@@ -13,7 +13,7 @@
  * The order (lines, twins, rows, statements, account) leaves a retry able to
  * finish.
  *
- * Who: admins and the Treasurer (`money:bill`), then payments or funds, then
+ * Who: admins, the Treasurer and the Secretary (`records:keep`), then payments or funds, then
  * the QuickBooks lock; the demo community is read only.
  */
 import { deleteItem, deleteItems, updateItem, updateItems } from "@directus/sdk";

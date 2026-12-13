@@ -1,7 +1,8 @@
 <!--
   UnitsOwnedSinceSheet — Owned Since (package PB.9b): the day an owner took
   over this home. Earlier history shows them nothing before it, and nothing at
-  all while it is empty. Admins and the Treasurer (the route checks).
+  all while it is empty. Admins, the Treasurer and the Secretary (the route
+  checks).
 -->
 <script setup lang="ts">
 import { toast } from "vue-sonner";

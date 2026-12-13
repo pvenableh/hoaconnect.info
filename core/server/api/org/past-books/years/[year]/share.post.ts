@@ -3,7 +3,7 @@
  * docs/spec-past-books.md §10, §13; plan §2.7). Shares a closed year (or a reference-ledger year with rows) with owners. Each owner then sees their own home's months on My account, only for the days they owned it. Nothing is sent: no email, no notice.
  * A Community Ledger line for the board.
  *
- * Who: admins and the Treasurer; payments or funds; not while QuickBooks
+ * Who: admins, the Treasurer and the Secretary; payments or funds; not while QuickBooks
  * leads; not the demo.
  */
 import { z } from "zod";

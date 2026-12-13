@@ -8,7 +8,7 @@
  * for it (FD.6, `typed_totals`); FD.6 refuses the other way round. Making a
  * year that is already a statements year answers it (`already: true`).
  *
- * Who: admins and the Treasurer (`money:bill`); then payments or funds, the
+ * Who: admins, the Treasurer and the Secretary (`records:keep`); then payments or funds, the
  * QuickBooks lock, the demo's read only.
  */
 import { bankOrgId } from "#core/server/utils/bank";

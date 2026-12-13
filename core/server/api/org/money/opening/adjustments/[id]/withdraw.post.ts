@@ -3,11 +3,12 @@
  * 4.11, docs/spec-payments-desk.md §21.4). The requester or an admin, while
  * it waits: the adjustment becomes `withdrawn` and its approval closes as
  * superseded. A posted adjustment is never withdrawn: ask for another in the
- * other direction.
+ * other direction. The requester must still be able to write openings, or, for
+ * an ask from the past-books worksheet, keep records (the Secretary, PB.9c).
  */
 import { updateItem } from "@directus/sdk";
 import { z } from "zod";
-import { readOpening, refuseOpening, requireOpeningWrite } from "#core/server/utils/opening";
+import { fromWorksheet, readOpening, refuseOpening, requireOpeningWrite } from "#core/server/utils/opening";
 import { openingBatchOf } from "#core/shared/money/paid-ahead";
 
 const body = z.object({ orgId: z.string().min(1, "orgId is required") }).strict();
@@ -20,8 +21,8 @@ export default defineEventHandler(async (event) => {
   const ctx = await readOpening(orgId, {
     batches: { collection: "money_approvals", filter: { organization: { _eq: orgId }, kind: { _eq: "opening" } }, fields: ["id", "lines"], limit: -1 },
   });
-  const who = await requireOpeningWrite(event, ctx);
   const adj = ctx.adjustments.find((a) => a.id === String(getRouterParam(event, "id") || ""));
+  const who = await requireOpeningWrite(event, ctx, { worksheet: fromWorksheet([adj]) });
   if (!adj) throw createError({ statusCode: 404, message: "No such adjustment in this community." });
   // A line of a batch goes with its list (PB.A, PB.7).
   const batch = adj.approvalId ? openingBatchOf((ctx.read.batches ?? []).find((r: any) => String(r.id) === adj.approvalId)?.lines) : null;

@@ -10,7 +10,7 @@
  * says is left for a person: a credit is never taken back here. The
  * opening's bank statement is the document unless one is named.
  *
- * Who: admins and the Treasurer; payments or funds; not while QuickBooks
+ * Who: admins, the Treasurer and the Secretary; payments or funds; not while QuickBooks
  * leads; not the demo; the books open; the year before the start only.
  */
 import { z } from "zod";

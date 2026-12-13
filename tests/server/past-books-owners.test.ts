@@ -188,6 +188,35 @@ describe("an unshared year", () => {
   });
 });
 
+describe("the Secretary shares and sets Owned Since (PB.9c)", () => {
+  /** Ann's seat, holding another office. */
+  const seat = (office: string) => {
+    state.db.hoa_board_members![0]!.title = office;
+    as({ ...PERSONAS.board, office });
+  };
+  const start = () => h.start!(ev({ body: { orgId: ORG, assignmentId: 4, startDate: "2012-05-01" } }));
+  const before = () => h.before!(ev({ params: y26, body: { orgId: ORG, unitId: "u3" } }));
+  const unstarted = () => (state.db.hoa_member_units!.find((l) => l.id === 4)!.start_date = null);
+
+  it("the Secretary confirms a home, sets a start date and shares", async () => {
+    close();
+    unstarted();
+    seat("secretary");
+    expect(await before()).toMatchObject({ unitId: "u3", count: 1 });
+    await start();
+    expect(state.db.hoa_member_units!.find((l) => l.id === 4)!.start_date).toBe("2012-05-01");
+    expect(await share()).toMatchObject({ shared: true });
+  });
+
+  it("a director does none of it", async () => {
+    close();
+    unstarted();
+    seat("director");
+    for (const go of [before, start, share]) expect((await refused(go())).status).toBe(403);
+    expect(state.db.hoa_member_units!.find((l) => l.id === 4)!.start_date).toBeNull();
+  });
+});
+
 describe("an owner link with no start date (PB.9)", () => {
   const noStart = (unit: string, over: Record<string, unknown> = {}) => {
     const l = state.db.hoa_member_units!.find((x) => x.unit_id === unit && x.member_id === P.cy.memberId)!;

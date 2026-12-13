@@ -7,7 +7,7 @@
  */
 import { updateItem } from "@directus/sdk";
 import { z } from "zod";
-import { readOpening, refuseOpening, requireOpeningWrite } from "#core/server/utils/opening";
+import { fromWorksheet, readOpening, refuseOpening, requireOpeningWrite } from "#core/server/utils/opening";
 import { closePaidAheadBatch, openingBatchOf } from "#core/server/utils/paid-ahead";
 import { APPROVAL_FIELDS, isOpen, normaliseApproval } from "#core/server/utils/money-approvals";
 
@@ -22,7 +22,7 @@ export default defineEventHandler(async (event) => {
   const ctx = await readOpening(orgId, {
     approval: { collection: "money_approvals", filter: { organization: { _eq: orgId }, id: { _eq: approvalId }, kind: { _eq: "opening" } }, fields: [...APPROVAL_FIELDS], limit: 1 },
   });
-  const who = await requireOpeningWrite(event, ctx);
+  const who = await requireOpeningWrite(event, ctx, { worksheet: fromWorksheet(ctx.adjustments.filter((a) => a.approvalId === approvalId)) });
   const row = ctx.read.approval?.[0];
   const approval = row ? normaliseApproval(row) : null;
   if (!approval || !openingBatchOf(approval.lines)) throw createError({ statusCode: 404, message: "No such list in this community." });

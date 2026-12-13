@@ -103,7 +103,7 @@ const canWithdraw = (l: PaidAheadListRow) => l.status === "proposed" && (l.mine 
           <AppSwitch
             :id="`pa-hold-${l.approvalId}`"
             :model-value="l.hold"
-            :disabled="!record.canWrite || busy === l.approvalId"
+            :disabled="!l.canHold || busy === l.approvalId"
             data-testid="paid-ahead-list-hold"
             @update:model-value="(v: boolean) => setHold(l, v)"
           />

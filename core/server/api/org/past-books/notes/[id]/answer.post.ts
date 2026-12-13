@@ -4,7 +4,7 @@
  * reads the answer under that year on My account; nothing is emailed. The
  * answer changes no figure: a wrong label is fixed in the worksheet.
  *
- * Who: admins and the Treasurer; payments or funds; not while QuickBooks
+ * Who: admins, the Treasurer and the Secretary; payments or funds; not while QuickBooks
  * leads; not the demo.
  */
 import { z } from "zod";

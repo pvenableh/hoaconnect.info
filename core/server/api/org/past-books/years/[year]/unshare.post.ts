@@ -3,7 +3,7 @@
  * docs/spec-past-books.md §10, §13; plan §2.7). Takes a shared year back: owners no longer see it. Their notes stay with the board.
  * A Community Ledger line for the board.
  *
- * Who: admins and the Treasurer; payments or funds; not while QuickBooks
+ * Who: admins, the Treasurer and the Secretary; payments or funds; not while QuickBooks
  * leads; not the demo.
  */
 import { z } from "zod";

@@ -20,7 +20,7 @@
  *                    for a PDF, `doubt`: every row where its running balance jumps
  *   ready            `create` new rows, `alreadyHere`, `notInFeed` (tick to add), `notOnStatement`
  *
- * Who: admins and the Treasurer (`money:bill`), then payments or funds.
+ * Who: admins, the Treasurer and the Secretary (`records:keep`), then payments or funds.
  */
 import { pastBooksGate, preparedOut, prepareStatement, readStatementUpload, refusePast, statementSpecs } from "#core/server/utils/past-books";
 

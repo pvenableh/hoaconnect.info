@@ -3,7 +3,7 @@
  * load out whole (package PB.7a). Refused while a year it is in is shared
  * with owners. A reference year left with no rows is removed too.
  *
- * Who: admins and the Treasurer; payments or funds; not while QuickBooks
+ * Who: admins, the Treasurer and the Secretary; payments or funds; not while QuickBooks
  * leads; not the demo.
  */
 import { bankOrgId } from "#core/server/utils/bank";

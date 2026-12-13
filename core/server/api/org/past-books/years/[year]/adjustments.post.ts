@@ -9,7 +9,7 @@
  * `worksheet_snapshot` with `past_year`. `amount` (dollars) defaults to the
  * proposal. Guards and posting are 4.11's.
  *
- * Who: admins and the Treasurer; payments or funds; not while QuickBooks
+ * Who: admins, the Treasurer and the Secretary; payments or funds; not while QuickBooks
  * leads; not the demo; the books open; the year before the start only.
  */
 import { z } from "zod";

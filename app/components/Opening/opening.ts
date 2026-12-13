@@ -32,6 +32,8 @@ export interface PaidAheadListRow {
   approvalId: string;
   status: "proposed" | "posted" | "rejected" | "withdrawn";
   hold: boolean;
+  /** May this viewer switch the hold (PB.9c)? */
+  canHold: boolean;
   count: number;
   totalCents: number;
   phrase: string;

@@ -133,6 +133,8 @@ describe("opening the books", () => {
     expect(await status(open())).toBe(403);
     as(WHO.pat);
     expect(await status(open())).toBe(403);
+    as(WHO.sam);
+    expect(await status(open())).toBe(403);
     expect(writes()).toHaveLength(0);
   });
 
@@ -184,6 +186,13 @@ describe("opening the books", () => {
 });
 
 describe("an opening adjustment", () => {
+  it("outside the worksheet is not the Secretary's: no ask, and no withdrawing one (PB.9c)", async () => {
+    await opened();
+    as(WHO.sam);
+    expect(await status(ask({ kind: "fund", fundId: F.res, amount: 8000 }))).toBe(403);
+    expect(writes()).toHaveLength(0);
+  });
+
   it("needs the books open", async () => {
     as(WHO.ann);
     await expect(ask({ kind: "fund", fundId: F.res, amount: 8000 })).rejects.toMatchObject({ statusCode: 409, data: { reason: "books_not_open" } });

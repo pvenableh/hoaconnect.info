@@ -6,7 +6,7 @@
  * Writes `closed_at` and `closed_by` and a Community Ledger line. A closed
  * year is read only: labels, rates and its figures refuse.
  *
- * Who: admins and the Treasurer; payments or funds; not while QuickBooks
+ * Who: admins, the Treasurer and the Secretary; payments or funds; not while QuickBooks
  * leads; not the demo.
  */
 import { z } from "zod";
