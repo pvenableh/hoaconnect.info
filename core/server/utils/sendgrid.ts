@@ -120,6 +120,10 @@ export const sendEmail = async ({
   html?: string;
   replyTo?: { email: string; name?: string } | null;
 }) => {
+  if (!isOutboundAllowed(to, outboundAllowList())) {
+    console.log(`📭 Not sent (OUTBOUND_EMAIL_ONLY_TO): ${subject}`);
+    return;
+  }
   const config = useRuntimeConfig();
   const sg = initSendGrid();
 
@@ -165,6 +169,13 @@ export const sendBulkEmail = async ({
   text: string;
   fromName?: string;
 }) => {
+  const allow = outboundAllowList();
+  const held = recipients.filter((r) => !isOutboundAllowed(r.email, allow));
+  if (held.length) {
+    console.log(`📭 Not sent to ${held.length} recipient(s) (OUTBOUND_EMAIL_ONLY_TO): ${subject}`);
+    recipients = recipients.filter((r) => isOutboundAllowed(r.email, allow));
+  }
+  if (!recipients.length) return { success: [] as string[], failed: [] as Array<{ email: string; error: string }> };
   const config = useRuntimeConfig();
   const sg = initSendGrid();
 

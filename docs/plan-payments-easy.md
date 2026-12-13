@@ -432,6 +432,14 @@ Phase 4 status (the desk spec's build order replaces the table above):
 
 ### Phase 5 — Switching and launch (PayHOA's rollout, done better)
 
+**Private until Peter says otherwise (Peter, 2026-12-13).** No real owner is
+invited and no email reaches anyone but Peter. 5.1 imports owners without
+inviting them; 5.3 builds the launch kit and its preview, and its send goes
+only to `OUTBOUND_EMAIL_ONLY_TO` (set to Peter's address in every
+environment, production included, until launch); 5.4's checklist shows
+"Letter sent" and "Owners invited" as steps Peter takes himself. 1033 Lenox's
+domain may move to HOA Connect quietly, with no logins invited.
+
 | Id | Model | Depends | Package | Done when | Status |
 |---|---|---|---|---|---|
 | 5.0 | Opus | S0, Phase 4 | Spec `docs/spec-payments-onboarding.md` | Committed | ☐ |
