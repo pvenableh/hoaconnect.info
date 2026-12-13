@@ -7,7 +7,9 @@
 
   A charge goes through POST /api/org/money/charges, which checks the fund on
   the server (docs/spec-funds.md Q7). A late fee always lands in Operating, so
-  it shows no fund.
+  it shows no fund. The charge is billed on a home (spec-payments-desk §17.2):
+  the member's responsible one is preselected, and a member who has owned one
+  must name it.
 
   Edit is not offered for charges yet; when it is, it opens this form filled in.
 
@@ -17,6 +19,7 @@
 -->
 <script setup lang="ts">
 import type { PaymentRequest, HoaMember } from "#core/types/directus";
+import { everOwned, linkedOn, responsibleUnit, type UnitLink } from "#core/shared/money/unit-money";
 import { toast } from "vue-sonner";
 
 const props = defineProps<{
@@ -37,14 +40,61 @@ const blank = () => ({
   due_date: "",
   description: "",
   fund: "",
+  unit: "",
 });
 const form = ref(blank());
 const reset = () => {
   form.value = blank();
 };
 
+// ── The member's homes ───────────────────────────────────────────────────────
+const { list: listLinks } = useDirectusItems("hoa_member_units");
+const links = ref<Array<UnitLink & { unit_id?: { id: string; unit_number?: string | null } | null }>>([]);
+const homesLoading = ref(false);
+const today = () => new Date().toLocaleDateString("en-CA");
+watch(
+  () => form.value.memberId,
+  async (memberId) => {
+    links.value = [];
+    form.value.unit = "";
+    if (!memberId) return;
+    homesLoading.value = true;
+    try {
+      const rows = (await listLinks({
+        fields: ["member_id", "start_date", "end_date", "is_primary_unit", "member_type", "status", "unit_id.id", "unit_id.unit_number"],
+        filter: { member_id: { _eq: memberId } },
+        limit: -1,
+      } as any)) as unknown as typeof links.value;
+      if (form.value.memberId !== memberId) return;
+      links.value = rows ?? [];
+      form.value.unit = responsibleUnit(links.value, memberId, today()) ?? "";
+    } catch {
+      // No read of unit links: the server still asks for the home where one is needed.
+    } finally {
+      if (form.value.memberId === memberId) homesLoading.value = false;
+    }
+  },
+);
+const homes = computed(() => {
+  const by = new Map<string, { id: string; label: string; current: boolean }>();
+  for (const l of links.value) {
+    const u = l.unit_id;
+    if (!u?.id) continue;
+    const current = linkedOn(l, today()) || !!by.get(u.id)?.current;
+    by.set(u.id, { id: u.id, label: u.unit_number ? `Unit ${u.unit_number}` : "A home", current });
+  }
+  return [...by.values()].sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true }));
+});
+const needsHome = computed(() => everOwned(links.value, form.value.memberId));
+
 const canSave = computed(
-  () => !props.quickbooksLeads && !!form.value.memberId && !!form.value.title.trim() && (form.value.amount || 0) > 0,
+  () =>
+    !props.quickbooksLeads &&
+    !!form.value.memberId &&
+    !homesLoading.value &&
+    (!needsHome.value || !!form.value.unit) &&
+    !!form.value.title.trim() &&
+    (form.value.amount || 0) > 0,
 );
 
 const startRecurring = (on: boolean) => {
@@ -70,6 +120,7 @@ const save = async () => {
           due_date: form.value.due_date || null,
           description: form.value.description || null,
           fund: form.value.request_type === "late_fee" ? null : form.value.fund || null,
+          unit: form.value.unit || null,
         },
       },
     });
@@ -110,6 +161,14 @@ const memberName = (m: HoaMember) =>
         <select v-model="form.memberId" class="w-full px-3 py-2 border rounded-md bg-background">
           <option value="" disabled>Select a member…</option>
           <option v-for="m in members" :key="m.id" :value="m.id">{{ memberName(m) }}</option>
+        </select>
+      </div>
+
+      <div v-if="homes.length" class="space-y-1.5">
+        <Label for="charge-home">Home</Label>
+        <select id="charge-home" v-model="form.unit" class="w-full px-3 py-2 border rounded-md bg-background" data-testid="charge-home">
+          <option value="" :disabled="needsHome">{{ needsHome ? "Select a home…" : "No home" }}</option>
+          <option v-for="h in homes" :key="h.id" :value="h.id">{{ h.label }}{{ h.current ? "" : " (former)" }}</option>
         </select>
       </div>
 

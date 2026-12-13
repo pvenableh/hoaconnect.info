@@ -16,6 +16,7 @@ import { stripeCostOf } from '#core/shared/billing/fee-booking';
 import { ALLOCATION_MARK, BACKFILL_TX_FIELDS, isAllocationBooking } from '#core/shared/funds/backfill';
 import { fundsDedupeKeysOn, isRecordNotUnique } from '#core/shared/funds/dedupe';
 import { operatingFundId } from '#core/server/utils/funds';
+import { responsibleUnit, type UnitLink } from '#core/shared/money/unit-money';
 import type { AllocLine } from '#core/shared/funds/allocate';
 import { orgStatusForStripeSubscription } from '#core/shared/billing/subscription-status';
 import { isHoaConnectObject } from '#core/shared/billing/stripe-app';
@@ -424,6 +425,7 @@ async function handlePaymentIntentSucceeded(directus: ReturnType<typeof getTyped
 			status: 'succeeded' as const,
 			organization: organizationId || null,
 			member: memberId || null,
+			unit: metadata.unit_id || null,
 			payment_request: paymentRequestId || null,
 			amount: paymentIntent.amount / 100, // Convert cents to dollars
 			currency: paymentIntent.currency,
@@ -575,6 +577,7 @@ async function handlePaymentIntentProcessing(directus: ReturnType<typeof getType
 			status: 'pending' as const,
 			organization: metadata.organization_id || null,
 			member: metadata.member_id || null,
+			unit: metadata.unit_id || null,
 			payment_request: metadata.payment_request_id || chargeIds[0] || null,
 			amount: paymentIntent.amount / 100,
 			currency: paymentIntent.currency,
@@ -638,6 +641,7 @@ async function handlePaymentIntentFailed(directus: ReturnType<typeof getTypedDir
 				status: 'failed' as const,
 				organization: organizationId || null,
 				member: memberId || null,
+				unit: metadata.unit_id || null,
 				payment_request: paymentRequestId || null,
 				amount: paymentIntent.amount / 100,
 				currency: paymentIntent.currency,
@@ -674,7 +678,7 @@ async function handleChargeFailed(directus: ReturnType<typeof getTypedDirectus>,
 /** What a returned payment or a dispute reads of its transaction. */
 const returnTxFields = () => [
 	'id', 'status', 'organization', 'member', 'amount', 'net_amount', 'currency', 'description', 'metadata',
-	'stripe_payment_intent_id', 'stripe_charge_id', 'stripe_payment_method', 'livemode', 'convenience_fee', 'disputed',
+	'stripe_payment_intent_id', 'stripe_charge_id', 'stripe_payment_method', 'livemode', 'convenience_fee', 'disputed', 'unit',
 ];
 
 /**
@@ -755,6 +759,17 @@ async function takeBack(
 	return { amountCents: takeCents, feeCents: split.feeToDateCents - feeBefore };
 }
 
+async function responsibleUnitOf(directus: ReturnType<typeof getTypedDirectus>, memberId: string, day: string): Promise<string | null> {
+	const links = (await directus.request(
+		readItems('hoa_member_units', {
+			filter: { member_id: { _eq: memberId } },
+			fields: ['member_id', 'unit_id', 'start_date', 'end_date', 'is_primary_unit', 'member_type', 'status'] as any,
+			limit: -1,
+		})
+	)) as UnitLink[];
+	return responsibleUnit(links ?? [], memberId, day);
+}
+
 /**
  * The returned-payment fee (§10 item 6, Q6): when the community set
  * `returned_payment_fee`, one waivable Operating charge "Returned payment
@@ -779,12 +794,15 @@ async function postReturnedPaymentFee(directus: ReturnType<typeof getTypedDirect
 	)) as Array<{ id: string; amount?: number | string | null }>;
 	if (prior?.length) return Number(prior[0]!.amount) || amount;
 	const today = new Date().toISOString().slice(0, 10);
+	// The fee sits on the home the payment was for, else the one the household answers for.
+	const unit = idOf(tx.unit) ?? (await responsibleUnitOf(directus, memberId, today));
 	try {
 		await directus.request(
 			createItem('payment_requests', {
 				status: 'active',
 				organization: orgId,
 				member: memberId,
+				unit,
 				request_type: 'other',
 				title: 'Returned payment fee',
 				description: 'Your bank returned a payment. The board can waive this fee.',

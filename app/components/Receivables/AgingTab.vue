@@ -73,7 +73,7 @@ function agingMeta(r: AgingRow): string {
             v-model="by"
             size="sm"
             label="Group by"
-            :items="[{ value: 'member', label: 'Household' }, { value: 'unit', label: 'Unit' }]"
+            :items="[{ value: 'unit', label: 'By Home' }, { value: 'member', label: 'By Household' }]"
           />
           <select v-if="fundOptions.length > 1" v-model="fundId" aria-label="Fund" class="px-3 py-1.5 border rounded-md bg-background text-sm" data-testid="aging-fund">
             <option value="">All funds</option>
@@ -113,7 +113,7 @@ function agingMeta(r: AgingRow): string {
           <table class="w-full min-w-[34rem] text-sm tabular-nums">
             <thead>
               <tr class="text-left t-text-muted text-xs">
-                <th scope="col" class="py-1.5 pr-3 font-medium">{{ by === "unit" ? "Unit" : "Household" }}</th>
+                <th scope="col" class="py-1.5 pr-3 font-medium">{{ by === "unit" ? "Home" : "Household" }}</th>
                 <th v-for="b in BUCKETS" :key="b.key" scope="col" class="py-1.5 px-2 text-right font-medium">{{ b.label }}</th>
                 <th scope="col" class="py-1.5 pl-2 text-right font-medium">Owed</th>
               </tr>

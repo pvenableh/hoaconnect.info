@@ -7,8 +7,9 @@
  *
  * One Directus request (readItemsBatch): the memberships, funds and
  * organization row every receivables read carries, the open charges, the
- * held-credit rows, and for a unit its members. Each charge names its fund
- * (a null fund reads as Operating), its unit, and `remainingCents`.
+ * held-credit rows, the homes each household is or was linked to, and for a
+ * unit its members. Each charge names its fund (a null fund reads as
+ * Operating), its unit, and `remainingCents`.
  */
 import { unappliedCredit } from "#core/shared/funds/balances";
 import { ORG_GATE_KEY } from "#core/server/utils/addons";
@@ -35,6 +36,12 @@ export default defineEventHandler(async (event) => {
       collection: "payment_allocations",
       fields: ["member", "payment_request", "amount"],
       filter: { ...org, payment_request: { _null: true }, ...(memberId ? { member: { _eq: memberId } } : { member: { units: { unit_id: { _eq: unitId } } } }) },
+      limit: -1,
+    },
+    homes: {
+      collection: "hoa_member_units",
+      fields: ["member_id", "end_date", "unit_id.id", "unit_id.unit_number"],
+      filter: { unit_id: { ...org }, ...(memberId ? { member_id: { _eq: memberId } } : {}) },
       limit: -1,
     },
     ...(unitId
@@ -94,6 +101,19 @@ export default defineEventHandler(async (event) => {
       };
     });
 
+  // The homes a payment can be For (§17.2): held today, or with something still owed.
+  const today = todayDay();
+  const owing = new Set(charges.map((c) => `${c.memberId}:${c.unitId}`));
+  const homes = new Map<string, { memberId: string; unitId: string; label: string }>();
+  for (const l of (read.homes ?? []) as any[]) {
+    const mid = idOf(l.member_id);
+    const uid = idOf(l.unit_id);
+    if (!mid || !uid || !people.has(mid)) continue;
+    const ended = !!l.end_date && String(l.end_date).slice(0, 10) < today;
+    if (ended && !owing.has(`${mid}:${uid}`)) continue;
+    homes.set(`${mid}:${uid}`, { memberId: mid, unitId: uid, label: l.unit_id?.unit_number ? `Unit ${l.unit_id.unit_number}` : "A home" });
+  }
+
   const held = unappliedCredit((read.credit ?? []) as any[]);
   const credit = [...held].map(([id, c]) => ({ memberId: id, memberName: people.get(id) ?? "Member", cents: c }));
   return {
@@ -101,6 +121,7 @@ export default defineEventHandler(async (event) => {
     unit,
     members: [...people].map(([id, name]) => ({ id, name })),
     charges,
+    homes: [...homes.values()].sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true })),
     credit,
     creditCents: credit.reduce((s, c) => s + c.cents, 0),
     applyOrder: asApplyOrder(read[ORG_GATE_KEY]?.[0]?.allocation_order),

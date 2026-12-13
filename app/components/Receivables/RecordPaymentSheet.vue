@@ -62,7 +62,12 @@ let loadedFor = "";
 /** A charge to put the whole payment on, once its household's charges arrive (Mark Paid). */
 let pendingCharge: string | null = null;
 
-const charges = computed<OpenCharge[]>(() => (openData.value?.charges ?? []).filter((c) => c.memberId === memberId.value));
+// A household with more than one home says which this payment is For; "" is all of them.
+const forUnit = ref("");
+const homes = computed(() => (openData.value?.homes ?? []).filter((h) => h.memberId === memberId.value));
+const charges = computed<OpenCharge[]>(() =>
+  (openData.value?.charges ?? []).filter((c) => c.memberId === memberId.value && (!forUnit.value || !c.unitId || c.unitId === forUnit.value)),
+);
 const members = computed(() => openData.value?.members ?? []);
 const creditHeld = computed(() => openData.value?.credit.find((c) => c.memberId === memberId.value)?.cents ?? 0);
 const allocCharges = computed<AllocCharge[]>(() =>
@@ -80,6 +85,7 @@ async function loadOpen(kind: "member" | "unit", id: string, keepMember?: string
     if (token !== loadToken) return;
     openData.value = res;
     memberId.value = kind === "member" ? id : keepMember && res.members.some((m) => m.id === keepMember) ? keepMember : (res.members.length === 1 ? res.members[0]!.id : "");
+    forUnit.value = kind === "unit" && homes.value.length > 1 && homes.value.some((h) => h.unitId === id) ? id : "";
     resetLines();
     const c = pendingCharge ? charges.value.find((x) => x.id === pendingCharge) : null;
     pendingCharge = null;
@@ -161,6 +167,7 @@ watch(
     error.value = "";
     subject.value = "";
     memberId.value = "";
+    forUnit.value = "";
     openData.value = null;
     reference.value = "";
     notes.value = "";
@@ -215,6 +222,7 @@ async function save() {
         ...(reference.value.trim() ? { reference: reference.value.trim() } : {}),
         receivedOn: receivedOn.value,
         lines,
+        ...(forUnit.value ? { unit: forUnit.value } : {}),
         ...(depositId.value && !depositsOff.value ? { depositId: depositId.value } : {}),
         ...(notes.value.trim() ? { notes: notes.value.trim() } : {}),
         clientKey: clientKey.value,
@@ -250,11 +258,19 @@ async function save() {
 
       <div v-if="openData && members.length > 1" class="space-y-1.5">
         <Label for="rp-member">Paid by</Label>
-        <select id="rp-member" v-model="memberId" class="w-full px-3 py-2 border rounded-md bg-background" data-testid="rp-member" @change="resetLines">
+        <select id="rp-member" v-model="memberId" class="w-full px-3 py-2 border rounded-md bg-background" data-testid="rp-member" @change="forUnit = ''; resetLines()">
           <option value="" disabled>Pick a member</option>
           <option v-for="m in members" :key="m.id" :value="m.id">{{ m.name }}</option>
         </select>
         <p class="text-xs t-text-muted">A payment names one household member. Charges on the unit billed to someone else need their own payment.</p>
+      </div>
+
+      <div v-if="homes.length > 1" class="space-y-1.5">
+        <Label for="rp-home">For</Label>
+        <select id="rp-home" v-model="forUnit" class="w-full px-3 py-2 border rounded-md bg-background" data-testid="rp-home" @change="resetLines">
+          <option value="">All their homes</option>
+          <option v-for="h in homes" :key="h.unitId" :value="h.unitId">{{ h.label }}</option>
+        </select>
       </div>
 
       <p v-if="loadError" role="alert" class="text-sm text-destructive">{{ loadError }}</p>
@@ -299,7 +315,7 @@ async function save() {
                 <span v-if="c.source === 'quickbooks'" class="ml-1 rounded-md px-2 py-0.5 text-xs font-medium t-bg-subtle t-text-muted" data-testid="from-quickbooks">From QuickBooks</span>
               </p>
               <p class="text-xs t-text-muted tabular-nums">
-                Due {{ fdate(c.dueDate) }} · owes {{ centsMoney(c.remainingCents) }}<template v-if="multipleFunds"> · {{ c.fundName }}</template>
+                <template v-if="homes.length > 1 && c.unitNumber">Unit {{ c.unitNumber }} · </template>Due {{ fdate(c.dueDate) }} · owes {{ centsMoney(c.remainingCents) }}<template v-if="multipleFunds"> · {{ c.fundName }}</template>
               </p>
             </div>
             <div class="w-32 shrink-0">

@@ -7,6 +7,7 @@ import { aheadMetadata, payIdempotencyKey, payingMemberFor, pickAhead, priceOrRe
 import { AHEAD_KEY } from '#core/shared/billing/pay-ahead';
 import { directChargeApplicationFeeCents, type Quote } from '#core/shared/billing/quote';
 import { chargeIdsFromMetadata } from '#core/shared/billing/charge-detail';
+import { oneUnit } from '#core/shared/money/unit-money';
 import { ensureConnectedCustomer, readMemberMethods, readSavedMethod, type SavedMethod } from '#core/server/utils/connected-customer';
 // getTypedDirectus is auto-imported from server/utils/directus.ts
 
@@ -320,10 +321,15 @@ const notUpdatable = () =>
 		data: { reason: 'intent_not_updatable' },
 	});
 
+function unitKey(q: Quote, ctx: PayContext): { unit_id?: string } {
+	const unit = oneUnit(q.lines.map((l) => ctx.chargeUnits?.[l.chargeId]));
+	return unit ? { unit_id: unit } : {};
+}
+
 /** Stripe merges metadata: a key the new metadata drops (a `charge_ids_2`…) is unset with "". */
 function clearedKeys(had: Record<string, string>, next: Record<string, string> | undefined): Record<string, string> {
 	const out: Record<string, string> = {};
-	for (const k of Object.keys(had)) if ((/^charge_ids(_\d+)?$/.test(k) || AHEAD_KEY.test(k)) && !(k in (next ?? {}))) out[k] = '';
+	for (const k of Object.keys(had)) if ((/^charge_ids(_\d+)?$/.test(k) || k === 'unit_id' || AHEAD_KEY.test(k)) && !(k in (next ?? {}))) out[k] = '';
 	return out;
 }
 
@@ -455,6 +461,8 @@ async function duesOptions(
 			payment_request_id: chargeIds.length === 1 ? chargeIds[0]! : '',
 			...quoteMetadata(q, ctx.fee, chargeIds),
 			...aheadMetadata(ahead),
+			// The one home the paid charges are billed on; absent when they span several (§17.2).
+			...unitKey(q, ctx),
 			...(data.sheetId ? { sheet_id: data.sheetId } : {}),
 			...(await paidByKeys(memberId, callerId!)),
 			// Client metadata is NOT spread here: the webhook books from these

@@ -513,6 +513,24 @@ export function delinquencyAging(
   };
 }
 
+/** The home a charge is aged under: its unit, or "No home" (spec-payments-desk §17.4). */
+export function agingUnitKey(r: { unit?: unknown }): { id: string; name: string } {
+  const u = r.unit;
+  if (!u) return { id: "none", name: "No home" };
+  if (typeof u !== "object") return { id: String(u), name: "Home" };
+  const { id, unit_number } = u as { id?: string; unit_number?: string | null };
+  return { id: id ?? "none", name: unit_number ? `Unit ${unit_number}` : "Home" };
+}
+
+/** `delinquencyAging` by home instead of household; the totals are the same money. */
+export function agingByUnit<R extends OutstandingRequestLike & { unit?: unknown }>(requests: R[], asOf: string): DelinquencyReport {
+  return delinquencyAging(
+    requests.map((r) => ({ ...r, member: r })),
+    asOf,
+    (r) => agingUnitKey(r as R),
+  );
+}
+
 /**
  * Aging per fund (docs/spec-receivables.md §5): `delinquencyAging` run once
  * per fund the outstanding requests belong to, a null fund reading as

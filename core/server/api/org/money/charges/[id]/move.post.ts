@@ -52,7 +52,7 @@ export default defineEventHandler(async (event) => {
     requestedBy: viewer.userId,
     excluded: [],
     reason,
-    proposed: { member: String(to.id), unit: await householdUnit(String(to.id)), from_member: from, from_unit: idOf(charge.unit) },
+    proposed: { member: String(to.id), unit: await householdUnit(String(to.id), idOf(charge.unit)), from_member: from, from_unit: idOf(charge.unit) },
     seats: await loadCurrentSeats(orgId),
   });
   const origin = await safeRequestOrigin(event).catch(() => null);

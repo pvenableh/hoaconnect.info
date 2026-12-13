@@ -58,7 +58,7 @@ describe("checkBooks", () => {
     const r = checkBooks(clean(), { mode: "live" });
     expect(r.rules.filter((x) => !x.ok)).toEqual([]);
     expect(r.ok).toBe(true);
-    expect(r.rules.map((x) => x.rule)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 20]);
+    expect(r.rules.map((x) => x.rule)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 20]);
   });
 
   it("rule 13: a charge aging counts and the desk does not is named", () => {
@@ -406,5 +406,41 @@ describe("rules 11 and 12: credits and refunds made here (4.4a)", () => {
     expect(specs.moneyApprovals.filter).toMatchObject({ kind: { _in: ["credit", "refund"] } });
     expect(specs.allocations.fields).toContain("refund_ref");
     expect(specs.transactions.fields).toContain("fee_refunded");
+  });
+});
+
+describe("rule 15: every money row has its home", () => {
+  const homed = (): BooksRows => {
+    const rows = clean();
+    const m = String((rows.charges[0]!.member as any)?.id ?? rows.charges[0]!.member);
+    for (const c of rows.charges) c.unit = "u1";
+    for (const t of rows.transactions) t.unit = "u1";
+    rows.links = [{ member_id: m, unit_id: "u1", member_type: "owner" }];
+    return rows;
+  };
+  const rule = (rows: BooksRows) => checkBooks(rows, { mode: "test" }).rules.find((r) => r.rule === 15)!;
+
+  it("passes when every row names its home, and is unused without homes", () => {
+    expect(rule(homed()).failures).toEqual([]);
+    expect(rule(homed()).checked).toBeGreaterThan(0);
+    expect(rule(clean()).checked).toBe(0);
+  });
+
+  it("names a charge with no home, but not one QuickBooks made", () => {
+    const rows = homed();
+    rows.charges[0]!.unit = null;
+    expect(ids(rule(rows).failures)).toContain(rows.charges[0]!.id);
+    rows.charges[0]!.source = "quickbooks";
+    expect(ids(rule(rows).failures)).not.toContain(rows.charges[0]!.id);
+  });
+
+  it("names a payment with the wrong home, or none when it paid one home's charges", () => {
+    const paid = new Set(homed().allocations.filter((a) => a.kind === "payment").map((a) => String((a.transaction as any)?.id ?? a.transaction)));
+    const wrong = homed();
+    const t = wrong.transactions.find((x) => x.status === "succeeded" && paid.has(x.id))!;
+    t.unit = "u2";
+    expect(ids(rule(wrong).failures)).toContain(t.id);
+    t.unit = null;
+    expect(ids(rule(wrong).failures)).toContain(t.id);
   });
 });

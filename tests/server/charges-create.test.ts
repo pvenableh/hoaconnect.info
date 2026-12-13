@@ -86,6 +86,20 @@ describe("POST /api/org/money/charges", () => {
     expect(charges()[0]).toMatchObject({ request_type: "late_fee", fund: F.op });
   });
 
+  it("needs a home from a member who owns or owned one, and only theirs (§17.2)", async () => {
+    const [mine, sold, theirs] = [uuid(951), uuid(952), uuid(953)];
+    state.db.hoa_units = [mine, sold, theirs].map((id, i) => ({ id, organization: ORG, unit_number: String(i + 7) }));
+    state.db.hoa_member_units = [
+      { id: "l1", member_id: ID.memberBob, unit_id: mine, member_type: "owner" },
+      { id: "l2", member_id: ID.memberBob, unit_id: sold, member_type: "owner", end_date: "2025-01-01" },
+    ];
+    await expect(call()).rejects.toMatchObject({ statusCode: 400, message: "Pick the home." });
+    await expect(call({ unit: theirs })).rejects.toMatchObject({ statusCode: 422, message: "Bob Diaz is not an owner of Unit 9." });
+    expect(writes()).toHaveLength(0);
+    await call({ unit: sold });
+    expect(charges()[0]).toMatchObject({ unit: sold });
+  });
+
   it("refuses a body it does not know and an amount that is not over zero", async () => {
     await expect(call({ amount: 0 })).rejects.toMatchObject({ statusCode: 400 });
     await expect(call({ amount_paid: 120 })).rejects.toMatchObject({ statusCode: 400 });

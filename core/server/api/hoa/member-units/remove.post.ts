@@ -1,7 +1,9 @@
-import { readItem, deleteItem } from "@directus/sdk";
+import { readItem, readItems, deleteItem } from "@directus/sdk";
 
 /**
- * Remove a unit assignment from a member - Admin only
+ * Remove a unit assignment from a member - Admin only. For a link made by
+ * mistake: one with money history (a charge billed to that member on that
+ * home) is refused, 409; End Ownership keeps it (spec-payments-desk §17.3).
  */
 export default defineEventHandler(async (event) => {
   const body = await readBody(event);
@@ -20,7 +22,7 @@ export default defineEventHandler(async (event) => {
     // Get the assignment to find the member and verify organization
     const assignment = await directus.request(
       readItem("hoa_member_units", assignmentId, {
-        fields: ["id", { member_id: ["id", "organization"] }],
+        fields: ["id", "unit_id", "member_id.id", "member_id.organization"],
       })
     );
 
@@ -52,6 +54,21 @@ export default defineEventHandler(async (event) => {
 
     // Verify admin access
     await requireAdminAccess(event, organizationId);
+
+    const unit = (assignment as any).unit_id;
+    const unitId = typeof unit === "object" ? unit?.id : unit;
+    if (unitId) {
+      const history = await directus.request(
+        readItems("payment_requests", {
+          filter: { organization: { _eq: organizationId }, member: { _eq: member.id }, unit: { _eq: unitId } } as any,
+          fields: ["id"],
+          limit: 1,
+        })
+      );
+      if (history?.length) {
+        throw createError({ statusCode: 409, message: "This owner has charges on this home. End the ownership instead." });
+      }
+    }
 
     await directus.request(deleteItem("hoa_member_units", assignmentId));
 

@@ -6,7 +6,7 @@
  * (docs/spec-receivables.md §4, build step 5).
  *
  * Body `{ orgId, memberId, amount, method, reference?, receivedOn, lines?,
- * depositId?, clientKey, notes? }`, amounts in dollars:
+ * depositId?, clientKey, notes?, unit? }`, amounts in dollars:
  *
  * - One member per payment (Decided 7). Every charge it pays is this
  *   community's and this member's, and not canceled.
@@ -14,6 +14,10 @@
  *   community's apply order (allocatePayment). With `lines`
  *   (`[{ chargeId, amount }]`): the recorder's split, re-checked here
  *   (allocateExplicit, Decided 8). Whatever is left over is the member's credit.
+ * - `unit` is the recorder's "For" choice (spec-payments-desk §17.2): a home
+ *   the household is or was linked to. The money then goes to that home's
+ *   charges only. Without it the payment takes the one home of its lines (a
+ *   pure credit: the household's only home), else none.
  * - `clientKey` is a UUID the sheet made when it opened. The transaction's
  *   `stripe_payment_intent_id` is `offline_<clientKey>`: a replay of the same
  *   key — a double click, a retry after a timeout — books nothing and returns
@@ -58,6 +62,7 @@ import { ALLOCATION_MARK, BACKFILL_TX_FIELDS } from "#core/shared/funds/backfill
 import { cents, fromCents } from "#core/shared/money/charge-corrections";
 import { METHOD_LABELS, isClientKey, offlineIntentId, validateOfflinePayment } from "#core/shared/receivables/record";
 import { canAddToDeposit } from "#core/shared/receivables/deposits";
+import { memberUnitIds, oneUnit, soleHome, type UnitLink } from "#core/shared/money/unit-money";
 
 type Client = { request: (cmd: any) => Promise<any> };
 
@@ -156,12 +161,18 @@ export default defineEventHandler(async (event) => {
     const open: Record<string, unknown> = { status: { _nin: CLOSED } };
     specs.charges = {
       collection: "payment_requests",
-      fields: [...ALLOC_CHARGE_FIELDS, "title", "member"],
+      fields: [...ALLOC_CHARGE_FIELDS, "title", "member", "unit"],
       filter: {
         organization: { _eq: orgId },
         member: { _eq: memberId },
         ...(pickedIds.filter(Boolean).length ? { _or: [open, { id: { _in: pickedIds.filter(Boolean) } }] } : open),
       },
+      limit: -1,
+    };
+    specs.links = {
+      collection: "hoa_member_units",
+      fields: ["member_id", "unit_id", "start_date", "end_date", "member_type", "status"],
+      filter: { member_id: { _eq: memberId } },
       limit: -1,
     };
   }
@@ -206,6 +217,14 @@ export default defineEventHandler(async (event) => {
   const member = (read.members ?? []).find((m) => String(m.id) === memberId);
   if (!member) throw createError({ statusCode: 404, statusMessage: "No such household in this community." });
 
+  const links = (read.links ?? []) as UnitLink[];
+  const forUnit = body.unit == null || body.unit === "" ? null : String(body.unit);
+  if (forUnit && !memberUnitIds(links, memberId).includes(forUnit)) {
+    throw createError({ statusCode: 422, statusMessage: "That household is not an owner of that home." });
+  }
+  /** Billed on another home than the "For" choice. */
+  const elsewhere = (c: any) => !!forUnit && !!idOf(c.unit) && idOf(c.unit) !== forUnit;
+
   const directus = getTypedDirectus();
 
   // ── A replayed key: the first answer, nothing booked ──────────────────────
@@ -246,6 +265,7 @@ export default defineEventHandler(async (event) => {
       if (c.status === "paid" || toAllocCharge(c).remainingCents <= 0) {
         throw createError({ statusCode: 409, statusMessage: `“${c.title ?? "That charge"}” is already paid.` });
       }
+      if (elsewhere(c)) throw createError({ statusCode: 409, statusMessage: `“${c.title ?? "That charge"}” is billed to another home.` });
       const pc = lineCents(l?.amount);
       if (pc == null) throw bad(`Enter an amount more than zero for “${c.title ?? "that charge"}”.`);
       picks.push({ chargeId: id, cents: pc });
@@ -255,11 +275,15 @@ export default defineEventHandler(async (event) => {
     if (out.errors.length) throw bad(out.errors[0]!);
     split = out;
   } else {
-    charges = rows.filter((c) => !CLOSED.includes(String(c.status)));
+    charges = rows.filter((c) => !CLOSED.includes(String(c.status)) && !elsewhere(c));
     split = allocatePayment({ amountCents, charges: charges.map(toAllocCharge), order, operatingFundId: fundId });
   }
   const paidIds = split.lines.map((l) => l.chargeId).filter((x): x is string => !!x);
   const titles = paidIds.map((id) => String(byId.get(id)?.title ?? "charge"));
+
+  // The home the payment is for: the choice, else the one its lines pay; a
+  // payment that is all credit takes the household's only home.
+  const unit = forUnit ?? (paidIds.length ? oneUnit(paidIds.map((id) => byId.get(id)?.unit)) : soleHome(links, memberId, receivedOn));
 
   const user: any = session.user ?? {};
   const actor = await ledgerActorFor(orgId, user);
@@ -291,6 +315,7 @@ export default defineEventHandler(async (event) => {
       {
         organization: orgId,
         member: memberId,
+        unit,
         // The first charge, as before; every charge it paid is in its allocations.
         payment_request: paidIds[0] ?? null,
         // Marked as booked through allocations: if the allocations below fail,
