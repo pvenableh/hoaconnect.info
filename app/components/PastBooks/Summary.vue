@@ -1,15 +1,17 @@
 <!--
   Summary — Past Years › Summary (docs/spec-past-books.md §7.1, §7.2): each
   account month by month with its proof, then money in and out by fund and
-  category, and what is not yet labelled. Every total opens its rows.
+  category, what is not yet labelled, and what each fund should hold (§7.4)
+  with where its money sits. Every total opens its rows.
 -->
 <script setup lang="ts">
-import { centsMoney } from "~/components/Bank/bank";
+import { toast } from "vue-sonner";
+import { centsMoney, errorOf } from "~/components/Bank/bank";
 import { monthName, type Figure } from "#core/shared/bank/past-summary";
 import type { OpenFigure, ReportAnswer } from "./past-years";
 
-defineProps<{ report: ReportAnswer }>();
-const emit = defineEmits<{ open: [OpenFigure] }>();
+const props = defineProps<{ report: ReportAnswer; orgId: string }>();
+const emit = defineEmits<{ open: [OpenFigure]; saved: [] }>();
 
 const open = (v: OpenFigure) => emit("open", v);
 const balance = (c: number | null) => (c == null ? "—" : centsMoney(c));
@@ -18,6 +20,45 @@ const PROOF = {
   not_proved: { tone: "neutral", label: "Not proved" },
   does_not_add_up: { tone: "bad", label: "Does not add up" },
 } as const;
+// ── Fund figures (§7.4) ─────────────────────────────────────────────────────
+
+const figures = computed(() => props.report.fundFigures);
+const accountLabel = (id: string) => props.report.accounts.find((a) => a.accountId === id)?.label ?? "Another account";
+const OPENING_FROM = { typed: "typed, not from statements", carried: `carried from ${props.report.year - 1}`, none: "not typed" } as const;
+const where = (f: ReportAnswer["fundFigures"]["funds"][number]): string => {
+  if (f.fundId === figures.value.operatingFundId) return f.heldCents == null ? "" : `Its accounts held ${centsMoney(f.heldCents)} at the year's end, other funds' money included.`;
+  if (!f.elsewhereCents) return "Its own accounts hold it.";
+  if (f.heldBy.length) {
+    const by = f.heldBy.length === 1 ? accountLabel(f.heldBy[0]!) : "Your Operating accounts";
+    return `${by} ${f.heldBy.length === 1 ? "holds" : "hold"} ${centsMoney(f.elsewhereCents)} that belongs to ${f.name}.`;
+  }
+  return `${centsMoney(f.elsewhereCents)} of it sits in another fund's account.`;
+};
+const canType = computed(() => props.report.canEditRecords && !props.report.closed);
+const typing = ref<Record<string, string> | null>(null);
+const typingError = ref("");
+const savingFunds = ref(false);
+function startTyping() {
+  typingError.value = "";
+  typing.value = Object.fromEntries(figures.value.funds.map((f) => [f.fundId, props.report.openingFundsTyped?.[f.fundId] != null ? (props.report.openingFundsTyped[f.fundId]! / 100).toFixed(2) : ""]));
+}
+async function saveFunds() {
+  if (!typing.value) return;
+  savingFunds.value = true;
+  typingError.value = "";
+  try {
+    const openingFunds = Object.fromEntries(Object.entries(typing.value).map(([k, v]) => [k, Number(v.replace(/[$,\s]/g, "") || 0)]));
+    await $fetch(`/api/org/past-books/years/${props.report.year}`, { method: "PUT", body: { orgId: props.orgId, openingFunds } });
+    toast.success("First-day balances saved");
+    typing.value = null;
+    emit("saved");
+  } catch (e) {
+    typingError.value = errorOf(e);
+  } finally {
+    savingFunds.value = false;
+  }
+}
+
 const groups = (r: ReportAnswer): Array<{ title: string; lines: ReportAnswer["in"]; total: Figure }> => [
   { title: "Money in", lines: r.in, total: r.totalIn },
   { title: "Money out", lines: r.out, total: r.totalOut },
@@ -84,6 +125,48 @@ const groups = (r: ReportAnswer): Array<{ title: string; lines: ReportAnswer["in
           <PastBooksAmount :figure="l" :title="l.fund ? `${l.label}, ${l.fund}` : l.label" @open="open" />
         </li>
       </ul>
+    </section>
+
+    <section v-if="figures.funds.length" class="ios-card p-4 space-y-3" data-testid="fund-figures">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <h2 class="type-card t-text">What each fund should hold</h2>
+        <AppButton v-if="canType && !typing" size="sm" variant="ghost" data-testid="edit-opening-funds" @click="startTyping">Type First-Day Balances</AppButton>
+      </div>
+      <form v-if="typing" class="space-y-2" data-testid="opening-funds-editor" @submit.prevent="saveFunds">
+        <p class="text-sm t-text-muted">What each fund held on the first day of {{ report.year }}, as the board knows it. It is marked typed, not from statements.</p>
+        <div v-for="f in figures.funds" :key="f.fundId" class="flex items-center justify-between gap-3">
+          <Label :for="`of-${f.fundId}`">{{ f.name }}</Label>
+          <AppInput :id="`of-${f.fundId}`" v-model="typing[f.fundId]" inputmode="decimal" class="w-36" placeholder="0.00" />
+        </div>
+        <p v-if="typingError" class="text-sm text-destructive" role="alert">{{ typingError }}</p>
+        <div class="flex gap-2">
+          <AppButton type="submit" size="sm" :disabled="savingFunds">Save Balances</AppButton>
+          <AppButton type="button" size="sm" variant="ghost" @click="typing = null">Cancel</AppButton>
+        </div>
+      </form>
+      <div v-for="f in figures.funds" :key="f.fundId" class="space-y-1" data-testid="fund-figure">
+        <p class="text-sm t-text">
+          <strong>{{ f.name }}</strong> should hold <strong class="tabular-nums" data-testid="fund-should-hold">{{ centsMoney(f.shouldHoldCents) }}</strong> at the end of {{ report.year }}.
+          <span class="t-text-muted">{{ where(f) }}</span>
+        </p>
+        <dl class="grid grid-cols-[1fr_auto] gap-x-4 text-sm tabular-nums max-w-md">
+          <dt class="t-text-muted">On the first day <span class="type-meta">({{ OPENING_FROM[f.openingFrom] }})</span></dt>
+          <dd class="text-right">{{ centsMoney(f.openingCents) }}</dd>
+          <dt class="t-text-muted">Collected for it</dt>
+          <dd class="text-right"><PastBooksAmount :figure="f.collected" :title="`${f.name}, collected`" @open="open" /></dd>
+          <template v-if="f.otherIncome.rows.length">
+            <dt class="t-text-muted">Other income</dt>
+            <dd class="text-right"><PastBooksAmount :figure="f.otherIncome" :title="`${f.name}, other income`" @open="open" /></dd>
+          </template>
+          <dt class="t-text-muted">Spent from it</dt>
+          <dd class="text-right"><PastBooksAmount :figure="f.spent" :title="`${f.name}, spent`" @open="open" /></dd>
+          <dt class="t-text-muted">Moved</dt>
+          <dd class="text-right"><PastBooksAmount :figure="f.moved" :title="`${f.name}, moved`" @open="open" /></dd>
+        </dl>
+      </div>
+      <p v-if="figures.notSplit.rows.length" class="text-sm text-warning" data-testid="not-split">
+        Owner payments not split by fund: <PastBooksAmount :figure="figures.notSplit" title="Owner payments not split by fund" @open="open" />. Select them on Rows and use Split by Fund.
+      </p>
     </section>
 
     <section v-if="report.notLabelled.length" class="ios-card p-4 space-y-2" data-testid="not-labelled">

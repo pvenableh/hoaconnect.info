@@ -1,6 +1,6 @@
 /**
  * The Past Years year summary and per-home grid (docs/spec-past-books.md §7.1
- * to §7.3). Pure, in cents. Fund figures (§7.4) are PB.6a's.
+ * to §7.3). Pure, in cents. Fund figures (§7.4) are in `past-year-figures.ts`.
  *
  *   - Every figure carries the rows that make it, with each row's part, so a
  *     total always opens its rows.
@@ -56,6 +56,10 @@ export interface SummaryInput {
   funds: ReadonlyArray<{ id: string; name: string }>;
   /** 4.11's statement lines, to check December's closing against. */
   openingStatement?: ReadonlyArray<{ bankAccountId: string | null; endingCents: number }>;
+  /** What each home owed, by month, from the past rates (`owedTable` over the year's months). */
+  owed?: ReadonlyMap<string, ReadonlyArray<{ month: string; lines: ReadonlyArray<{ cents: number }> }>>;
+  /** Owed on the first day of the year, per home (typed, or carried from the year before). */
+  openingOwed?: Readonly<Record<string, number>>;
 }
 
 // ── Answers ─────────────────────────────────────────────────────────────────
@@ -103,6 +107,15 @@ export interface GridHome {
   noMonth: Figure;
   total: Figure;
   paidAhead: Figure;
+  /** What was owed each month, from the past rates; null with no rates. */
+  owed: number[] | null;
+  owedCents: number | null;
+  /** Owed on the first day. */
+  openingOwedCents: number;
+  /** Owed on the first day + owed for the year − paid; positive is behind. Null with no rates. */
+  differenceCents: number | null;
+  /** Months paid less than owed. */
+  behind: string[];
 }
 
 export interface YearSummary {
@@ -311,9 +324,15 @@ export function yearSummary(input: SummaryInput): YearSummary {
  * whenever it arrived), those naming no month under the row's own year, and
  * money paid ahead from this year's rows.
  */
-export function homeGrid(input: Pick<SummaryInput, "rows" | "units" | "year" | "startMonth">, months: readonly string[]): GridHome[] {
+export function homeGrid(input: Pick<SummaryInput, "rows" | "units" | "year" | "startMonth" | "owed" | "openingOwed">, months: readonly string[]): GridHome[] {
   const homes = new Map<string, GridHome>(
-    input.units.map((u) => [u.id, { unitId: u.id, label: u.label, months: months.map(figure), noMonth: figure(), total: figure(), paidAhead: figure() }]),
+    input.units.map((u) => [
+      u.id,
+      {
+        unitId: u.id, label: u.label, months: months.map(figure), noMonth: figure(), total: figure(), paidAhead: figure(),
+        owed: null, owedCents: null, openingOwedCents: input.openingOwed?.[u.id] ?? 0, differenceCents: null, behind: [],
+      },
+    ]),
   );
   const at = new Map(months.map((m, i) => [m, i]));
   for (const r of input.rows) {
@@ -338,5 +357,33 @@ export function homeGrid(input: Pick<SummaryInput, "rows" | "units" | "year" | "
       }
     }
   }
+  if (input.owed) {
+    for (const home of homes.values()) {
+      const byMonth = new Map((input.owed.get(home.unitId) ?? []).map((m) => [m.month, m.lines.reduce((s, l) => s + l.cents, 0)]));
+      home.owed = months.map((m) => byMonth.get(m) ?? 0);
+      home.owedCents = home.owed.reduce((s, c) => s + c, 0);
+      home.differenceCents = home.openingOwedCents + home.owedCents - home.total.cents;
+      home.behind = months.filter((m, i) => home.owed![i]! > home.months[i]!.cents);
+    }
+  }
   return [...homes.values()];
+}
+
+/**
+ * Owed on the first day of `year`, per home (§7.3): typed on the year when it
+ * is; else, with rates, the earlier worksheet year's closing difference; else
+ * nothing.
+ */
+export function openingOwedOf(
+  input: Pick<SummaryInput, "rows" | "units" | "startMonth" | "startDate" | "owed">,
+  year: number,
+  years: ReadonlyArray<{ year: number; openingOwed: Record<string, number> | null }>,
+  depth = 0,
+): Record<string, number> {
+  const typed = years.find((y) => y.year === year)?.openingOwed;
+  if (typed) return { ...typed };
+  if (!input.owed || depth > 50 || !years.some((y) => y.year === year - 1)) return {};
+  const before = year - 1;
+  const grid = homeGrid({ ...input, year: before, openingOwed: openingOwedOf(input, before, years, depth + 1) }, monthsOfYear(before, input.startMonth, input.startDate));
+  return Object.fromEntries(grid.filter((h) => h.differenceCents).map((h) => [h.unitId, h.differenceCents!]));
 }

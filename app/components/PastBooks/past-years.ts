@@ -10,6 +10,8 @@ import {
 } from "#core/shared/bank/row-lines";
 import type { Figure, YearSummary } from "#core/shared/bank/past-summary";
 import type { Comparison } from "#core/shared/bank/old-records";
+import type { FundFigures } from "#core/shared/bank/past-year-figures";
+import { RATE_REFUSAL_TEXT, rateRefusal, type PastRate, type RateFrequency, type RateFundLine, type RateMethod, type RateScope, type RateStream } from "#core/shared/bank/past-rates";
 
 export interface RowLine {
   id: string;
@@ -364,10 +366,100 @@ export type ReportAnswer = YearSummary & {
   closed: boolean;
   compare: (Comparison & { storedOn: number; enteredAt: string; enteredByName: string | null }) | null;
   rows: Record<string, { date: string; name: string; cents: number; accountId: string | null; year: number }>;
+  hasRates: boolean;
+  fundFigures: FundFigures;
+  openingFundsTyped: Record<string, number> | null;
 };
 
 /** A total the person tapped, to list its rows. */
 export interface OpenFigure {
   title: string;
   figure: Figure;
+}
+
+// ── Past rates (§6.1) ───────────────────────────────────────────────────────
+
+export interface RateWire {
+  id: string;
+  fromMonth: string;
+  stream: RateStream;
+  scope: RateScope;
+  units: string[];
+  method: RateMethod;
+  amount: number;
+  unitAmounts: Record<string, number> | null;
+  frequency: RateFrequency;
+  dueDate: string | null;
+  title: string;
+  fundLines: RateFundLine[];
+  basis: "record" | "from_payments";
+}
+
+export interface RatesAnswer {
+  canEdit: boolean;
+  startDate: string | null;
+  /** YYYY-MM: rates reaching it are read only. */
+  closedThrough: string | null;
+  rates: RateWire[];
+  units: Array<{ id: string; label: string }>;
+  funds: Array<{ id: string; name: string; kind: string | null }>;
+}
+
+export interface RateSuggestion {
+  fromMonth: string;
+  amount: number;
+  units: string[];
+  of: number;
+  text: string;
+}
+
+export const STREAM_LABELS: Readonly<Record<RateStream, string>> = { dues: "Dues", assessment: "Assessment" };
+export const FREQUENCY_LABELS: Readonly<Record<RateFrequency, string>> = { monthly: "a month", quarterly: "a quarter", yearly: "a year", once: "once" };
+export const METHOD_LABELS: Readonly<Record<RateMethod, string>> = { equal: "The same for every home", unit_rate: "Each home's own dues rate", percent_interest: "Shared by percentage interest" };
+
+/** A rate as the pure rules read it. */
+export function rateOfWire(r: RateWire): PastRate {
+  return {
+    id: r.id,
+    fromMonth: r.fromMonth,
+    scope: r.scope,
+    unitIds: r.units,
+    method: r.method,
+    amountCents: toCents(r.amount),
+    unitAmounts: r.unitAmounts ? Object.fromEntries(Object.entries(r.unitAmounts).map(([u, d]) => [u, toCents(d)])) : null,
+    frequency: r.frequency,
+    dueDate: r.dueDate,
+    title: r.title,
+    fundLines: r.fundLines,
+    stream: r.stream,
+    basis: r.basis,
+  };
+}
+
+/** Why the route would refuse the rate, in its words; null when it would not. */
+export function rateProblem(r: RateWire, sheet: Pick<RatesAnswer, "units" | "funds">): string | null {
+  const reason = rateRefusal(rateOfWire(r), { units: new Set(sheet.units.map((u) => u.id)), funds: new Set(sheet.funds.map((f) => f.id)) });
+  return reason ? RATE_REFUSAL_TEXT[reason] : null;
+}
+
+/** "Every home", "Units 3A, 3B", "Unit 7". */
+export function whoOf(r: Pick<RateWire, "scope" | "units">, units: ReadonlyArray<{ id: string; label: string }>): string {
+  if (r.scope === "all") return "Every home";
+  const names = r.units.map((id) => units.find((u) => u.id === id)?.label ?? "Unit");
+  return names.length > 3 ? `${names.length} homes` : names.join(", ");
+}
+
+/** "Operating $320.00 · Reserve 20%". */
+export function fundLinesText(r: Pick<RateWire, "fundLines">, funds: ReadonlyArray<{ id: string; name: string }>): string {
+  if (!r.fundLines.length) return "No fund set";
+  const name = (id: string) => funds.find((f) => f.id === id)?.name ?? "Fund";
+  return r.fundLines.map((l) => `${name(l.fundId)} ${l.bps != null ? `${(l.bps / 100).toLocaleString("en-US", { maximumFractionDigits: 2 })}%` : `$${((l.cents ?? 0) / 100).toFixed(2)}`}`).join(" · ");
+}
+
+// ── Split by Fund (§6.2) ────────────────────────────────────────────────────
+
+export interface SplitAnswer {
+  rows: Array<{ rowId: string; unit: string; lines: Array<ReturnType<typeof wireLine>>; why: string[] }>;
+  skipped: Array<{ rowId: string; reason: string; message: string }>;
+  totals: { funds: Array<{ fund: string | null; amount: number }>; paidAhead: number; unexplained: number };
 }

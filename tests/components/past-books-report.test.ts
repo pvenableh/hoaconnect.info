@@ -1,11 +1,12 @@
 /**
  * Past Years' Summary, Homes and Compare tabs (docs/spec-past-books.md §7, §8,
  * §14, PB.6): totals that open their rows, the paste and its preview, and who
- * may paste.
+ * may paste. PB.6a: the grid's owed and difference, the fund figures and the
+ * rates sheet.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
-import { computed, defineComponent, h, resolveComponent } from "vue";
+import { computed, defineComponent, h, onMounted, resolveComponent } from "vue";
 import { yearSummary, type PastBankRow } from "#core/shared/bank/past-summary";
 import { compareOldRecords } from "#core/shared/bank/old-records";
 
@@ -13,6 +14,7 @@ vi.mock("vue-sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.stubGlobal("formatCalendarDay", (d: string | null) => d ?? "");
 vi.stubGlobal("resolveComponent", resolveComponent);
 vi.stubGlobal("computed", computed);
+vi.stubGlobal("onMounted", onMounted);
 vi.stubGlobal("useConfirm", () => ({ confirm: vi.fn(async () => true) }));
 const sent = vi.fn(async (_url: string, _o: unknown) => ({}));
 vi.stubGlobal("$fetch", sent);
@@ -22,8 +24,9 @@ const rows: PastBankRow[] = [
 ];
 const units = [{ id: "u4b", label: "Unit 4B" }, { id: "u5a", label: "Unit 5A" }];
 const summary = yearSummary({ year: 2025, startMonth: 1, startDate: "2026-01-01", rows, statements: [], accounts: [{ id: "a", label: "Checking" }], units, funds: [] });
+const noFigures = { year: 2025, funds: [], notSplit: { cents: 0, rows: [] }, operatingFundId: null };
 const report = (patch: Record<string, unknown> = {}) => ({
-  ...summary, orgName: "Acme", startDate: "2026-01-01", canEditRecords: true, closed: false, compare: null,
+  ...summary, orgName: "Acme", startDate: "2026-01-01", canEditRecords: true, closed: false, compare: null, hasRates: false, fundFigures: noFigures, openingFundsTyped: null,
   rows: { r1: { date: "2025-03-01", name: "ZELLE JANE", cents: 48000, accountId: "a", year: 2025 } },
   ...patch,
 });
@@ -33,6 +36,7 @@ const { default: Summary } = await import("../../app/components/PastBooks/Summar
 const { default: Homes } = await import("../../app/components/PastBooks/Homes.vue");
 const { default: Compare } = await import("../../app/components/PastBooks/Compare.vue");
 const { default: FigureSheet } = await import("../../app/components/PastBooks/FigureSheet.vue");
+const { default: Rates } = await import("../../app/components/PastBooks/Rates.vue");
 
 const pass = (tag = "div") => defineComponent({ inheritAttrs: false, setup: (_, { slots, attrs }) => () => h(tag, attrs, [slots.default?.(), slots.actions?.()]) });
 const AppButton = defineComponent({ inheritAttrs: false, props: ["asChild"], setup: (p, { slots, attrs }) => () => (p.asChild ? slots.default?.() : h("button", { type: "button", ...attrs }, slots.default?.())) });
@@ -41,15 +45,21 @@ const AppTextarea = defineComponent({
   emits: ["update:modelValue"],
   setup: (p, { emit }) => () => h("textarea", { value: p.modelValue, onInput: (e: Event) => emit("update:modelValue", (e.target as HTMLTextAreaElement).value) }),
 });
-const AppBottomSheet = defineComponent({ props: ["open", "title", "description"], setup: (p, { slots }) => () => (p.open ? h("section", [p.title, p.description, slots.default?.()]) : null) });
+const AppBottomSheet = defineComponent({ props: ["open", "title", "description"], setup: (p, { slots }) => () => (p.open ? h("section", [p.title, p.description, slots.default?.(), slots.footer?.()]) : null) });
+const AppInput = defineComponent({
+  inheritAttrs: false,
+  props: ["modelValue"],
+  emits: ["update:modelValue"],
+  setup: (p, { attrs, emit }) => () => h("input", { ...attrs, value: p.modelValue ?? "", onInput: (e: Event) => emit("update:modelValue", (e.target as HTMLInputElement).value) }),
+});
 const AppStatusDot = defineComponent({ props: ["label"], setup: (p) => () => h("span", p.label) });
-const global = { components: { PastBooksAmount: Amount, AppButton, AppTextarea, AppBottomSheet, AppStatusDot, AppEmptyState: pass(), Label: pass("label") } };
+const global = { components: { PastBooksAmount: Amount, AppButton, AppTextarea, AppBottomSheet, AppStatusDot, AppInput, AppEmptyState: pass(), Label: pass("label"), DateInput: AppInput } };
 
 beforeEach(() => sent.mockClear());
 
 describe("totals", () => {
   it("a total opens its rows, and a row opens from the list", async () => {
-    const w = mount(Summary, { props: { report: report() }, global });
+    const w = mount(Summary, { props: { report: report(), orgId: "org-1" }, global });
     expect(w.text()).toContain("Not proved");
     await w.get('[data-testid="category-line"] [data-testid="amount"]').trigger("click");
     const shown = w.emitted("open")![0]![0] as any;
@@ -99,5 +109,116 @@ describe("compare", () => {
       const w = mount(Compare, { props: { ...props, report: report(), ...patch }, global });
       expect(w.find('[data-testid="compare-start"]').exists()).toBe(false);
     }
+  });
+});
+
+describe("owed and difference (PB.6a)", () => {
+  const owed = new Map([["u4b", ["2025-01", "2025-02", "2025-03"].map((month) => ({ month, lines: [{ cents: 50000 }] }))]]);
+  const withRates = () => {
+    const s = yearSummary({ year: 2025, startMonth: 1, startDate: "2025-04-01", rows: [{ ...rows[0]!, lines: [{ ...rows[0]!.lines[0]!, forMonths: [{ month: "2025-01", cents: 48000 }] }] }], statements: [], accounts: [{ id: "a", label: "Checking" }], units, funds: [], owed, openingOwed: { u4b: 1000 } });
+    return report({ ...s, hasRates: true });
+  };
+
+  it("shows what each home owed, the difference, and the months it is behind", () => {
+    const desk = mount(Homes, { props: { report: withRates(), phone: false }, global });
+    const home = desk.findAll('[data-testid="home-row"]')[0]!;
+    expect(home.get('[data-testid="home-owed"]').text()).toBe("$1,500.00");
+    expect(home.get('[data-testid="home-difference"]').text()).toBe("$1,030.00");
+    expect(home.findAll("td.text-warning").length).toBeGreaterThanOrEqual(3);
+    expect(desk.text()).toContain("Owed at start");
+    const small = mount(Homes, { props: { report: withRates(), phone: true }, global });
+    expect(small.text()).toContain("Behind for Jan, Feb, Mar");
+  });
+
+  it("without rates, says where to add them", () => {
+    expect(mount(Homes, { props: { report: report(), phone: false }, global }).find('[data-testid="homes-no-rates"]').exists()).toBe(true);
+  });
+});
+
+describe("fund figures (PB.6a)", () => {
+  const fig = (cents: number) => ({ cents, rows: cents ? [{ id: "r1", cents }] : [] });
+  const fundFigures = {
+    year: 2026,
+    operatingFundId: "op",
+    notSplit: fig(0),
+    funds: [
+      { fundId: "op", name: "Operating", kind: "operating", openingCents: 0, openingFrom: "typed", collected: fig(4800000), otherIncome: fig(0), spent: fig(-1200000), moved: fig(0), shouldHoldCents: 7660000, accountIds: ["a"], heldCents: 11842000, heldBy: [], elsewhereCents: 0 },
+      { fundId: "sa", name: "Special assessment", kind: "special_assessment", openingCents: 2690000, openingFrom: "carried", collected: fig(1440000), otherIncome: fig(0), spent: fig(0), moved: fig(0), shouldHoldCents: 4130000, accountIds: [], heldCents: null, heldBy: ["a"], elsewhereCents: 4130000 },
+    ],
+  };
+  const withFigures = (patch: Record<string, unknown> = {}) => report({ fundFigures, accounts: [{ ...summary.accounts[0], accountId: "a", label: "Operating checking ••6789" }], ...patch });
+
+  it("says what each fund should hold and which account holds it", () => {
+    const w = mount(Summary, { props: { report: withFigures(), orgId: "org-1" }, global });
+    const card = w.get('[data-testid="fund-figures"]').text();
+    expect(card).toContain("Special assessment should hold $41,300.00 at the end of 2025.");
+    expect(card).toContain("Operating checking ••6789 holds $41,300.00 that belongs to Special assessment.");
+    expect(card).toContain("carried from 2024");
+  });
+
+  it("the Treasurer types the first day's balances; a reader cannot", async () => {
+    const w = mount(Summary, { props: { report: withFigures(), orgId: "org-1" }, global });
+    await w.get('[data-testid="edit-opening-funds"]').trigger("click");
+    await w.get("#of-sa").setValue("12,500");
+    await w.get('[data-testid="opening-funds-editor"]').trigger("submit");
+    await flushPromises();
+    expect(sent).toHaveBeenCalledWith("/api/org/past-books/years/2025", { method: "PUT", body: { orgId: "org-1", openingFunds: { op: 0, sa: 12500 } } });
+    expect(w.emitted("saved")).toBeTruthy();
+    const reader = mount(Summary, { props: { report: withFigures({ canEditRecords: false }), orgId: "org-1" }, global });
+    expect(reader.find('[data-testid="edit-opening-funds"]').exists()).toBe(false);
+  });
+});
+
+describe("the rates sheet (PB.6a)", () => {
+  const sheet = {
+    canEdit: true, startDate: "2027-01-01", closedThrough: null,
+    rates: [{ id: "r1", fromMonth: "2025-01", stream: "dues", scope: "all", units: [], method: "equal", amount: 380, unitAmounts: null, frequency: "monthly", dueDate: null, title: "Dues", fundLines: [{ fundId: "op", cents: 38000 }], basis: "record" }],
+    units, funds: [{ id: "op", name: "Operating", kind: "operating" }, { id: "sa", name: "Special assessment", kind: "special_assessment" }],
+  };
+
+  it("lists the rates and saves a new assessment beside the dues", async () => {
+    sent.mockImplementation(async (_url: string, o: any) => (o?.method === "PUT" ? { ...sheet, rates: [...sheet.rates, { ...o.body.rates[1], id: "r2" }] } : sheet) as any);
+    const w = mount(Rates, { props: { orgId: "org-1", closed: false }, global });
+    await flushPromises();
+    expect(w.get('[data-testid="rate-row"]').text()).toContain("$380.00 a month from Jan 2025 · Every home");
+    await w.get('[data-testid="rate-add"]').trigger("click");
+    await w.get("#pr-title").setValue("Roof and siding");
+    await w.get("#pr-stream").setValue("assessment");
+    await w.get("#pr-from").setValue("2025-01");
+    await w.get("#pr-amount").setValue("120");
+    await w.get('[data-testid="rate-editor"] select[aria-label="Fund 1"]').setValue("sa");
+    await w.get('[data-testid="rate-save"]').trigger("click");
+    await flushPromises();
+    const put = sent.mock.calls.find((c) => (c[1] as any)?.method === "PUT")!;
+    expect((put[1] as any).body.rates).toEqual([
+      sheet.rates[0],
+      expect.objectContaining({ id: "", title: "Roof and siding", stream: "assessment", fromMonth: "2025-01", amount: 120, fundLines: [{ fundId: "sa", bps: 10000 }] }),
+    ]);
+    expect(w.findAll('[data-testid="rate-row"]')).toHaveLength(2);
+    sent.mockReset();
+    sent.mockImplementation(async () => ({}));
+  });
+
+  it("shows the route's words for a rate that cannot be saved, and sends nothing", async () => {
+    sent.mockImplementation(async () => sheet as any);
+    const w = mount(Rates, { props: { orgId: "org-1", closed: false }, global });
+    await flushPromises();
+    await w.get('[data-testid="rate-add"]').trigger("click");
+    await w.get("#pr-title").setValue("Dues");
+    await w.get("#pr-amount").setValue("400");
+    await w.get('[data-testid="rate-editor"] input[aria-label="Dollars"]').setValue("300");
+    expect(w.get('[data-testid="rate-editor"] [role="alert"]').text()).toBe("The fund lines do not add up to the amount.");
+    expect(w.get('[data-testid="rate-save"]').attributes("disabled")).toBeDefined();
+    sent.mockReset();
+    sent.mockImplementation(async () => ({}));
+  });
+
+  it("is read only in a closed year", async () => {
+    sent.mockImplementation(async () => sheet as any);
+    const w = mount(Rates, { props: { orgId: "org-1", closed: true }, global });
+    await flushPromises();
+    expect(w.find('[data-testid="rate-add"]').exists()).toBe(false);
+    sent.mockReset();
+    sent.mockImplementation(async () => ({}));
   });
 });

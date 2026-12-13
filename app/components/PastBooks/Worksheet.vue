@@ -16,7 +16,7 @@ import { HOME_KINDS, singleHomeOf } from "#core/shared/bank/row-lines";
 import type { PastAccountsAnswer } from "./past-books";
 import {
   VIEWS, emptyFilters, matchesFilters, monthLabel, namesOf, openCents, stateOf, visibleRows,
-  type OpenFigure, type PastRow, type ReportAnswer, type RowLine, type ViewKey, type YearAnswer, type YearsAnswer, type wireLine,
+  type OpenFigure, type PastRow, type ReportAnswer, type RowLine, type SplitAnswer, type ViewKey, type YearAnswer, type YearsAnswer, type wireLine,
 } from "./past-years";
 
 type Wire = ReturnType<typeof wireLine>;
@@ -43,6 +43,9 @@ const saving = ref(false);
 const serverError = ref("");
 const uploadOpen = ref(false);
 const statementsShown = ref(false);
+/** Split by Fund's proposal for the selected rows, until confirmed or put away. */
+const splitShown = ref<SplitAnswer | null>(null);
+const splitting = ref(false);
 /** Only the latest read is shown. */
 let reading = 0;
 
@@ -55,7 +58,10 @@ const SECTIONS = [
   { value: "summary", label: "Summary" },
   { value: "homes", label: "Homes" },
   { value: "compare", label: "Compare" },
+  { value: "rates", label: "Rates" },
 ];
+/** Sections that read the year's report. */
+const REPORT_SECTIONS = new Set(["summary", "homes", "compare"]);
 const section = ref("rows");
 const report = ref<ReportAnswer | null>(null);
 const reportFailed = ref("");
@@ -66,7 +72,7 @@ let reportRead = 0;
 async function loadReport() {
   const mine = ++reportRead;
   reportFailed.value = "";
-  if (section.value === "rows" || chosen.value == null) return;
+  if (!REPORT_SECTIONS.has(section.value) || chosen.value == null) return;
   const year = chosen.value;
   try {
     const r = await $fetch<ReportAnswer>(`/api/org/past-books/years/${year}/summary`, { query: orgQuery() });
@@ -130,6 +136,7 @@ async function load(keepYear = false) {
 }
 
 function reset() {
+  splitShown.value = null;
   selected.value = [];
   openId.value = null;
   bulkOpen.value = false;
@@ -169,6 +176,7 @@ const tabs = computed(() => VIEWS.map((v) => ({ value: v.key, label: v.label, co
 const visible = computed(() => visibleRows(rows.value, view.value, filters));
 const shown = computed(() => visible.value.slice(0, limit.value));
 watch([view, filters], () => {
+  splitShown.value = null;
   selected.value = [];
   openId.value = null;
   limit.value = 200;
@@ -211,8 +219,44 @@ const toggleAll = () => (selected.value = allSelected.value ? [] : shown.value.m
 function openBulk() {
   openId.value = null;
   serverError.value = "";
+  splitShown.value = null;
   bulkOpen.value = true;
 }
+
+// ── Split by Fund (§6.2) ────────────────────────────────────────────────────
+
+/** The fund lines the past rates give the selected owner payments; nothing is saved until confirmed. */
+async function splitSelected() {
+  if (splitting.value) return;
+  splitting.value = true;
+  bulkOpen.value = false;
+  openId.value = null;
+  serverError.value = "";
+  try {
+    splitShown.value = await $fetch<SplitAnswer>("/api/org/past-books/rows/split-by-fund", { method: "POST", body: { orgId: selectedOrgId.value, rowIds: [...selected.value] } });
+  } catch (e) {
+    splitShown.value = null;
+    toast.error(errorOf(e));
+  } finally {
+    splitting.value = false;
+  }
+}
+
+/** One request for every proposed row (`lines/bulk`). */
+async function confirmSplit() {
+  const answer = splitShown.value;
+  if (!answer?.rows.length) return;
+  const body = { orgId: selectedOrgId.value, rows: answer.rows.map((r) => ({ rowId: r.rowId, lines: r.lines })) };
+  // A refusal shows in the card (and as a toast, from `send`).
+  if (!(await send("/api/org/past-books/lines/bulk", "POST", body))) return;
+  toast.success(`${answer.rows.length} ${answer.rows.length === 1 ? "row" : "rows"} split by fund`);
+  splitShown.value = null;
+  selected.value = [];
+}
+const splitRowName = (id: string) => {
+  const r = rows.value.find((x) => x.id === id);
+  return r ? `${fdate(r.date)} ${r.name}` : "A row";
+};
 
 // ── Rows and keys ───────────────────────────────────────────────────────────
 
@@ -426,7 +470,9 @@ const fileUrl = (kind: "pdf" | "csv") => `/api/org/past-books/years/${chosen.val
 
           <AppTabLine v-model="section" :items="SECTIONS" label="Past year" data-testid="past-sections" />
 
-          <template v-if="section !== 'rows'">
+          <PastBooksRates v-if="section === 'rates'" :org-id="selectedOrgId!" :closed="closed" />
+
+          <template v-else-if="section !== 'rows'">
             <p v-if="reportFailed" class="text-sm text-destructive" role="alert">{{ reportFailed }} <AppButton variant="link" size="sm" class="h-auto p-0" @click="loadReport">Try Again</AppButton></p>
             <div v-else-if="!shownReport" class="py-10 flex justify-center"><span class="spinner-ios" role="status" aria-label="Loading the summary" /></div>
             <template v-else>
@@ -434,7 +480,7 @@ const fileUrl = (kind: "pdf" | "csv") => `/api/org/past-books/years/${chosen.val
                 <AppButton as-child variant="outline" size="sm"><a :href="fileUrl('pdf')" target="_blank" rel="noopener" data-testid="summary-pdf">Download PDF</a></AppButton>
                 <AppButton as-child variant="ghost" size="sm"><a :href="fileUrl('csv')" download data-testid="summary-csv">Download CSV</a></AppButton>
               </div>
-              <PastBooksSummary v-if="section === 'summary'" :report="shownReport" @open="figureShown = $event" />
+              <PastBooksSummary v-if="section === 'summary'" :report="shownReport" :org-id="selectedOrgId!" @open="figureShown = $event" @saved="loadReport" />
               <PastBooksHomes v-else-if="section === 'homes'" :report="shownReport" :phone="phone" @open="figureShown = $event" />
               <PastBooksCompare
                 v-else
@@ -492,9 +538,31 @@ const fileUrl = (kind: "pdf" | "csv") => `/api/org/past-books/years/${chosen.val
               <template v-if="selected.length">
                 <span class="tabular-nums" aria-live="polite">{{ selected.length }} selected</span>
                 <AppButton size="sm" data-testid="bulk-open" @click="openBulk">Label {{ selected.length }} {{ selected.length === 1 ? "Row" : "Rows" }}</AppButton>
+                <AppButton size="sm" variant="outline" :disabled="splitting" data-testid="split-by-fund" @click="splitSelected">Split by Fund</AppButton>
                 <AppButton size="sm" variant="ghost" @click="selected = []">Clear Selection</AppButton>
               </template>
             </div>
+
+            <section v-if="splitShown" class="ios-card p-4 space-y-2" data-testid="split-proposal">
+              <h2 class="type-card t-text">Split {{ splitShown.rows.length }} {{ splitShown.rows.length === 1 ? "row" : "rows" }} by fund</h2>
+              <p class="text-sm t-text-muted">From the past rates, each payment for the months it covers. Nothing is saved until you confirm.</p>
+              <ul class="text-sm tabular-nums space-y-0.5">
+                <li v-for="f in splitShown.totals.funds" :key="f.fund ?? ''">{{ f.fund ? names.fund(f.fund) : "No fund set on the rate" }}: {{ money(f.amount) }}</li>
+                <li v-if="splitShown.totals.paidAhead">Paid ahead for after your start: {{ money(splitShown.totals.paidAhead) }}</li>
+                <li v-if="splitShown.totals.unexplained" class="text-warning">Not explained yet: {{ money(splitShown.totals.unexplained) }}</li>
+              </ul>
+              <details v-if="splitShown.skipped.length" class="text-sm">
+                <summary class="cursor-pointer t-text">{{ splitShown.skipped.length }} not split</summary>
+                <ul class="mt-1 space-y-0.5 t-text-muted">
+                  <li v-for="k in splitShown.skipped" :key="k.rowId">{{ splitRowName(k.rowId) }}: {{ k.message }}</li>
+                </ul>
+              </details>
+              <p v-if="serverError" class="text-sm text-destructive" role="alert">{{ serverError }}</p>
+              <div class="flex flex-wrap gap-2">
+                <AppButton size="sm" :disabled="saving || !splitShown.rows.length" data-testid="split-confirm" @click="confirmSplit">Confirm {{ splitShown.rows.length }} {{ splitShown.rows.length === 1 ? "Row" : "Rows" }}</AppButton>
+                <AppButton size="sm" variant="ghost" @click="splitShown = null">Cancel</AppButton>
+              </div>
+            </section>
 
             <div v-if="bulkOpen && selectedRows.length" class="ios-card p-4" data-testid="bulk-editor">
               <PastBooksLineEditor
