@@ -871,6 +871,25 @@ function homeRule(rows: BooksRows): { checked: number; failures: BooksFailure[] 
 }
 
 /**
+ * What approved partial waivers took off a charge's `amount` (applyCut), those
+ * decided after `after` only when it is given: the amount a line or fee posted
+ * earlier was worked from is the amount today plus these (4.6).
+ */
+function waivedCents(rows: BooksRows, chargeId: string, after?: string | null): number {
+  let out = 0;
+  for (const w of rows.waivers ?? []) {
+    if (idOf(w.charge) !== chargeId || w.amount == null || w.amount === "") continue;
+    if (after && w.decided_at && String(w.decided_at) <= String(after)) continue;
+    out += cents(w.amount);
+  }
+  return out;
+}
+
+/** A full waiver canceled the charge: its amount stands as it was. */
+const fullyWaived = (rows: BooksRows, chargeId: string): boolean =>
+  (rows.waivers ?? []).some((w) => idOf(w.charge) === chargeId && (w.amount == null || w.amount === ""));
+
+/**
  * Rule 18 (4.9a). Interest lines: only on dues and assessments (and a
  * brought-forward assessments part), a parent's ranges never overlap, and each
  * line equals `interestFor` over its range recomputed from the allocations
@@ -907,13 +926,15 @@ function interestRule(rows: BooksRows): { checked: number; failures: BooksFailur
       .filter((a) => idOf(a.payment_request) === parent.id && a.date && (!posted || !a.date_created || a.date_created <= posted))
       .map((a) => ({ date: String(a.date).slice(0, 10), cents: cents(a.amount) }));
     const want = interestFor(
-      { chargeId: parent.id, dueDate: String(parent.due_date).slice(0, 10), amountCents: cents(parent.amount), paid },
+      { chargeId: parent.id, dueDate: String(parent.due_date).slice(0, 10), amountCents: cents(parent.amount) + waivedCents(rows, parent.id, posted), paid },
       addDays(String(line.period_start).slice(0, 10), -1),
       String(line.period_end).slice(0, 10),
       history,
     );
-    if (want !== cents(line.amount)) {
-      failures.push({ message: `${title(line)}: ${usd(cents(line.amount))}, but the rows make ${usd(want)}`, rows: [charge(line.id), charge(parent.id)] });
+    // A line waived in part was posted at its amount plus what was waived.
+    const was = cents(line.amount) + waivedCents(rows, line.id);
+    if (want !== was) {
+      failures.push({ message: `${title(line)}: ${usd(was)}, but the rows make ${usd(want)}`, rows: [charge(line.id), charge(parent.id)] });
     }
   }
   for (const [parentId, lines] of ranges) {
@@ -940,7 +961,7 @@ function interestRule(rows: BooksRows): { checked: number; failures: BooksFailur
       continue;
     }
     if (kind === "greater_of") {
-      const most = Math.max(flat, Math.round((cents(parent.amount) * pct) / 100));
+      const most = Math.max(flat, Math.round(((cents(parent.amount) + waivedCents(rows, parent.id, fee.date_created)) * pct) / 100));
       if (cents(fee.amount) > most) failures.push({ message: `${title(fee)}: ${usd(cents(fee.amount))} is more than the greater of the fee and its percent, ${usd(most)}`, rows: [charge(fee.id), charge(parent.id)] });
     }
   }
@@ -1051,8 +1072,9 @@ function openingRule(rows: BooksRows): { checked: number; failures: BooksFailure
     if (open && due && due < start) failures.push({ message: `${c.title || "A charge"} is open and due ${due}, before the start date ${start}`, rows: [charge(c.id)] });
   }
   for (const adj of owners.values()) {
-    const mine = rows.charges.filter((c) => c.request_type === "balance_forward" && String(c.source_id ?? "") === adj.id && c.status !== "canceled");
-    const owed = mine.reduce((s, c) => s + cents(c.amount), 0);
+    // Posted as the adjustment says; a waiver since lowered or canceled a charge, not what was posted (4.6).
+    const mine = rows.charges.filter((c) => c.request_type === "balance_forward" && String(c.source_id ?? "") === adj.id && (c.status !== "canceled" || fullyWaived(rows, c.id)));
+    const owed = mine.reduce((s, c) => s + cents(c.amount) + waivedCents(rows, c.id), 0);
     const want = Math.max(0, adj.amountCents) + adj.feesCents;
     if (owed !== want) failures.push({ message: `A balance brought forward of ${usdLong(want)} has charges of ${usdLong(owed)}`, rows: [adjRef(adj.id), ...mine.map((c) => charge(c.id))] });
     if (adj.amountCents < 0) {
@@ -1167,7 +1189,7 @@ export function booksReadSpecs(
     waivers: { collection: "money_approvals", fields: ["charge", "kind", "state", "amount", "decided_at"], filter: { ...org, kind: { _eq: "waive" }, state: { _eq: "approved" } }, limit: -1 },
     people: { collection: "hoa_members", fields: ["id", "first_name", "last_name", "email"], filter: org, limit: -1 },
     // Rule 20 (4.11).
-    opening: { collection: "books_openings", fields: ["id", "state", "statement_lines", "statement_total", "fund_lines", "under_review_opening"], filter: org, limit: 1 },
+    opening: { collection: "books_openings", fields: ["id", "state", "statement_lines", "statement_total", "fund_lines", "under_review_opening", "opened_at"], filter: org, limit: 1 },
     openingAdjustments: {
       collection: "opening_adjustments",
       fields: ["id", "kind", "fund", "amount", "fees_amount", "member", "status", "document", "approval", "posted_at"],

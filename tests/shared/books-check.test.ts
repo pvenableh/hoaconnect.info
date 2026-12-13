@@ -201,6 +201,8 @@ describe("booksReadSpecs", () => {
   it("reads the fee and mode fields", () => {
     expect(booksReadSpecs("o").transactions.fields).toEqual(expect.arrayContaining(["convenience_fee", "platform_fee", "stripe_fee", "livemode"]));
     expect(booksReadSpecs("o").org.fields).toContain("payments_test_mode");
+    // Rule 20(a) dates a fund opened later than the books from when they were opened (4.6).
+    expect(booksReadSpecs("o").opening!.fields).toContain("opened_at");
   });
 });
 
@@ -285,6 +287,22 @@ describe("rule 20: the opening holds", () => {
     const rows = opened();
     rows.charges.push({ id: "c9", title: "Old dues", status: "active", member: "ann", fund: "op", amount: "10.00", amount_paid: "0.00", amount_remaining: "10.00", due_date: "2025-12-01" });
     expect(ids(failureOf(rows, 20))).toContain("c9");
+  });
+
+  it("keeps a balance brought forward whole after a waiver lowered or canceled a charge (4.6)", () => {
+    const rows = opened();
+    rows.opening!.adjustments.push({ id: "bf1", kind: "owner", amount: "300.00", fees_amount: "0", member: "ann", status: "posted", document: "f1", approval: "ap3", posted_at: "2026-01-02T00:00:00Z" } as any);
+    rows.opening!.approvals.push({ id: "ap3", state: "approved", amount: "300.00", opening_adjustment: "bf1" });
+    const bf = (id: string, amount: string, status: string) =>
+      ({ id, title: "Balance brought forward", status, member: "ann", fund: "op", amount, amount_paid: "0.00", amount_remaining: status === "canceled" ? "0.00" : amount, due_date: "2026-01-02", request_type: "balance_forward", source_id: "bf1" }) as any;
+    rows.charges.push(bf("b1", "150.00", "active"), bf("b2", "100.00", "canceled"));
+    const bfFailures = () => failureOf(rows, 20).filter((f) => /brought forward of/.test(f.message));
+    expect(bfFailures()).toHaveLength(1);
+    rows.waivers = [
+      { charge: "b1", kind: "waive", state: "approved", amount: "50.00", decided_at: "2026-03-01T00:00:00Z" },
+      { charge: "b2", kind: "waive", state: "approved", amount: null, decided_at: "2026-03-01T00:00:00Z" },
+    ];
+    expect(bfFailures()).toEqual([]);
   });
 
   it("catches a balance brought forward with no posted adjustment behind it", () => {
@@ -592,6 +610,19 @@ describe("rule 18: interest and late fees follow the rules (4.9a)", () => {
     const rows = withLines();
     // A check dated Dec 10 recorded after the line: the line stands as posted.
     rows.allocations.push({ id: "a9", kind: "payment", amount: "0.00", date: "2026-12-10", transaction: "t2", payment_request: "c4", fund: "op", member: "ben", date_created: "2027-01-02T00:00:00Z" });
+    expect(failureOf(rows, 18)).toEqual([]);
+  });
+
+  it("works a line from the amount before a later waiver, and a line waived in part at what it was posted (4.6)", () => {
+    const rows = withLines({ interest: { amount: "1.00", amount_remaining: "1.00" } });
+    const dues = rows.charges.find((c) => c.id === "c4")!;
+    Object.assign(dues, { amount: "60.00", amount_remaining: "60.00" });
+    // Without the waivers the lowered rows read wrong.
+    expect(failureOf(rows, 18)).toHaveLength(1);
+    rows.waivers = [
+      { charge: "c4", kind: "waive", state: "approved", amount: "40.00", decided_at: "2027-01-05T00:00:00Z" },
+      { charge: "i1", kind: "waive", state: "approved", amount: "0.48", decided_at: "2027-01-05T00:00:00Z" },
+    ];
     expect(failureOf(rows, 18)).toEqual([]);
   });
 
