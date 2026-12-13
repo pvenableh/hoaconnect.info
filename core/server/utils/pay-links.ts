@@ -89,6 +89,11 @@ function spendBadBudget(ip: string, now = Date.now()): void {
   b.count++;
 }
 
+/** For `/p/[code]`: the budget is spent, so the lookup is refused before any read. */
+export const codeLookupRefused = (ip: string): boolean => badBudgetSpent(ip);
+/** For `/p/[code]`: a refused code spends the same budget as a refused token. */
+export const spendPayLinkBudget = (ip: string): void => spendBadBudget(ip);
+
 /** Forget the bad-token budget (tests). */
 export function resetPayLinkBudget(): void {
   badTries.clear();
