@@ -115,6 +115,9 @@ async function loadYear(year: number) {
   data.value = r;
 }
 
+/** A year closed or reopened: its rows, its years list and its report read again. */
+const refreshYear = () => load(true);
+
 async function load(keepYear = false) {
   if (!selectedOrgId.value) return;
   failed.value = "";
@@ -464,9 +467,20 @@ const fileUrl = (kind: "pdf" | "csv") => `/api/org/past-books/years/${chosen.val
             </ul>
           </div>
 
-          <p v-if="closed" class="text-sm t-text" data-testid="year-closed">
-            Closed<template v-if="data.closedAt"> {{ fdate(data.closedAt) }}</template><template v-if="data.closedBy"> by {{ data.closedBy }}</template>. It is read only.
-          </p>
+          <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <p v-if="closed" class="text-sm t-text" data-testid="year-closed">
+              Closed<template v-if="data.closedAt"> {{ fdate(data.closedAt) }}</template><template v-if="data.closedBy"> by {{ data.closedBy }}</template>. It is read only.
+            </p>
+            <PastBooksYearClose
+              v-if="data.state"
+              :org-id="selectedOrgId!"
+              :year="data.year"
+              :closed="closed"
+              :can-close="data.canUpload"
+              :is-admin="!!data.canReopen"
+              @changed="refreshYear"
+            />
+          </div>
 
           <AppTabLine v-model="section" :items="SECTIONS" label="Past year" data-testid="past-sections" />
 
@@ -480,8 +494,14 @@ const fileUrl = (kind: "pdf" | "csv") => `/api/org/past-books/years/${chosen.val
                 <AppButton as-child variant="outline" size="sm"><a :href="fileUrl('pdf')" target="_blank" rel="noopener" data-testid="summary-pdf">Download PDF</a></AppButton>
                 <AppButton as-child variant="ghost" size="sm"><a :href="fileUrl('csv')" download data-testid="summary-csv">Download CSV</a></AppButton>
               </div>
-              <PastBooksSummary v-if="section === 'summary'" :report="shownReport" :org-id="selectedOrgId!" @open="figureShown = $event" @saved="loadReport" />
-              <PastBooksHomes v-else-if="section === 'homes'" :report="shownReport" :phone="phone" @open="figureShown = $event" />
+              <template v-if="section === 'summary'">
+                <PastBooksSummary :report="shownReport" :org-id="selectedOrgId!" @open="figureShown = $event" @saved="loadReport" />
+                <PastBooksIntoBooks :key="`funds-${shownReport.year}`" :org-id="selectedOrgId!" :year="shownReport.year" part="funds" />
+              </template>
+              <template v-else-if="section === 'homes'">
+                <PastBooksHomes :report="shownReport" :phone="phone" @open="figureShown = $event" />
+                <PastBooksIntoBooks :key="`homes-${shownReport.year}`" :org-id="selectedOrgId!" :year="shownReport.year" part="homes" />
+              </template>
               <PastBooksCompare
                 v-else
                 :key="shownReport.year"

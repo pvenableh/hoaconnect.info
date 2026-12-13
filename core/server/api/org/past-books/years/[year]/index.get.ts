@@ -62,6 +62,7 @@ export default defineEventHandler(async (event) => {
     fundsOn: moduleOn(modules, "funds"),
     canLabel: viewer.access.canLabel,
     canUpload: viewer.access.canUpload,
+    canReopen: viewer.access.canReopen,
     rows: (data.rows ?? [])
       .filter((r) => rowYearOf(r.date, read) === year)
       .map((r) => ({

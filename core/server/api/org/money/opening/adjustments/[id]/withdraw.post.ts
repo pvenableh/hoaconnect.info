@@ -8,7 +8,7 @@
 import { updateItem } from "@directus/sdk";
 import { z } from "zod";
 import { readOpening, refuseOpening, requireOpeningWrite } from "#core/server/utils/opening";
-import { paidAheadBatchOf } from "#core/shared/money/paid-ahead";
+import { openingBatchOf } from "#core/shared/money/paid-ahead";
 
 const body = z.object({ orgId: z.string().min(1, "orgId is required") }).strict();
 
@@ -23,9 +23,14 @@ export default defineEventHandler(async (event) => {
   const who = await requireOpeningWrite(event, ctx);
   const adj = ctx.adjustments.find((a) => a.id === String(getRouterParam(event, "id") || ""));
   if (!adj) throw createError({ statusCode: 404, message: "No such adjustment in this community." });
-  // A line of a paid-ahead list goes with its list (PB.A).
-  if (adj.approvalId && paidAheadBatchOf((ctx.read.batches ?? []).find((r: any) => String(r.id) === adj.approvalId)?.lines)) {
-    refuseOpening(409, "This credit is one line of a paid-ahead list. Withdraw the list.", "batch_line");
+  // A line of a batch goes with its list (PB.A, PB.7).
+  const batch = adj.approvalId ? openingBatchOf((ctx.read.batches ?? []).find((r: any) => String(r.id) === adj.approvalId)?.lines) : null;
+  if (batch) {
+    refuseOpening(
+      409,
+      batch.batch === "paid_ahead" ? "This credit is one line of a paid-ahead list. Withdraw the list." : "This balance is one line of a list brought forward. Withdraw the list.",
+      "batch_line",
+    );
   }
   if (adj.status !== "proposed") refuseOpening(409, adj.status === "posted" ? "A posted adjustment stays. Ask for another in the other direction." : "This adjustment is already closed.", "closed");
   if (!who.isAdmin && adj.requestedBy !== who.userId) throw createError({ statusCode: 403, message: "Only whoever asked, or an admin, can withdraw it." });

@@ -2772,6 +2772,53 @@ export function buildOpeningAdjustedEntry(input: {
   };
 }
 
+// ── Past Years (docs/spec-past-books.md §9, package PB.7) ───────────────────
+
+/** "2026 in Past Years closed by Pat Lee." Board-only: the worksheet is the board's until shared. */
+export function buildPastYearClosedEntry(input: {
+  readonly organizationId: string;
+  readonly organizationName: string | null;
+  readonly year: number;
+  readonly actor: LedgerActor;
+  readonly occurredAt: string;
+}): LedgerEntry {
+  return {
+    schema_version: LEDGER_SCHEMA_VERSION,
+    organization: input.organizationId,
+    event_type: "past_year_closed",
+    occurred_at: input.occurredAt,
+    actor_user: input.actor.userId,
+    actor_name: input.actor.name,
+    actor_email: input.actor.email,
+    visibility: defaultVisibilityFor("past_year_closed"),
+    summary: `${input.year} in Past Years closed by ${input.actor.name}.`,
+    payload: { organization_name: input.organizationName, year: input.year },
+  };
+}
+
+/** "2026 in Past Years reopened by Pat Lee: a March deposit was labelled to the wrong home." */
+export function buildPastYearReopenedEntry(input: {
+  readonly organizationId: string;
+  readonly organizationName: string | null;
+  readonly year: number;
+  readonly reason: string;
+  readonly actor: LedgerActor;
+  readonly occurredAt: string;
+}): LedgerEntry {
+  return {
+    schema_version: LEDGER_SCHEMA_VERSION,
+    organization: input.organizationId,
+    event_type: "past_year_reopened",
+    occurred_at: input.occurredAt,
+    actor_user: input.actor.userId,
+    actor_name: input.actor.name,
+    actor_email: input.actor.email,
+    visibility: defaultVisibilityFor("past_year_reopened"),
+    summary: `${input.year} in Past Years reopened by ${input.actor.name}: ${input.reason}`,
+    payload: { organization_name: input.organizationName, year: input.year, reason: input.reason },
+  };
+}
+
 // ── Pay links (docs/spec-pay-link.md §2.5, §6.3, package 3.1b) ───────────────
 
 /**

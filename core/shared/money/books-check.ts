@@ -27,7 +27,8 @@ import { agingByUnit, delinquencyAging, entriesSinceFundOpenings, expenseEntries
 import { fundBalances, operatingFundOf, unappliedCredit, type FundRow } from "../funds/balances";
 import { accountStatement, type PendingTx, type WaiverApproval } from "./my-account";
 import { adjustmentOf, fundOpeningNow, openingOf, statementTotalNow, underReview, usd as usdLong } from "./opening";
-import { paidAheadBatchOf } from "./paid-ahead";
+import { batchAmount, batchItemAmount, openingBatchOf } from "./paid-ahead";
+import { pastBooksRule, type PastBooksRows } from "./past-books-rule";
 import { collectionsDesk } from "./desk";
 import { calendarDayOf } from "../calendar-day";
 import { localIsoDate, orgTimeZone } from "../org-timezone";
@@ -200,6 +201,8 @@ export interface BooksRows {
   deposits?: Array<{ id: string; status?: string | null; deposit_date?: string | null; bank_account?: Ref }>;
   /** Rule 21: the community's pay links (docs/spec-pay-link.md). Absent (before the schema apply): not checked. */
   payLinks?: Array<{ id: string; member?: Ref }>;
+  /** Rule 23: Past Years' years, uploaded and deposit-matched bank rows, lines and statement imports. Absent or no years: not used. */
+  pastBooks?: PastBooksRows | null;
 }
 
 export interface BooksOpeningRows {
@@ -212,7 +215,8 @@ export interface BooksOpeningRows {
 // ── Results ────────────────────────────────────────────────────────────────
 
 export type BooksCollection =
-  | "payment_transactions" | "payment_requests" | "payment_allocations" | "hoa_members" | "finance_funds" | "books_openings" | "opening_adjustments" | "stripe_payouts";
+  | "payment_transactions" | "payment_requests" | "payment_allocations" | "hoa_members" | "finance_funds" | "books_openings" | "opening_adjustments" | "stripe_payouts"
+  | "bank_transactions" | "bank_row_lines" | "bank_statement_imports";
 
 export interface BooksRowRef {
   collection: BooksCollection;
@@ -261,6 +265,7 @@ export const RULES: ReadonlyArray<{ rule: number; title: string }> = [
   { rule: 20, title: "The opening holds: fund openings plus the line equal the bank statements" },
   { rule: 21, title: "A pay link's payment is its household's" },
   { rule: 22, title: "Every online payment came through its community's account" },
+  { rule: 23, title: "Past Years stays out of the books, except through the board's adjustments" },
 ];
 
 const BOOKED = new Set(["succeeded", "refunded"]);
@@ -862,6 +867,21 @@ export function checkBooks(
     push(22, checked, failures);
   }
 
+  // 23. Past Years (docs/spec-past-books.md §9, PB.7): lines add up to their rows, imports add up,
+  // nothing in the books points at an uploaded row, and an adjustment from a past year carries its figures.
+  {
+    const { checked, failures } = pastBooksRule({
+      pastBooks: rows.pastBooks,
+      startDate: rows.opening?.startDate ?? null,
+      transactions: rows.transactions as never,
+      allocations: rows.allocations as never,
+      charges: rows.charges,
+      deposits: rows.deposits ?? [],
+      adjustments: rows.opening?.adjustments ?? [],
+    });
+    push(23, checked, failures);
+  }
+
   return { ok: results.every((r) => r.ok), rules: results };
 }
 
@@ -1147,13 +1167,13 @@ function openingRule(rows: BooksRows): { checked: number; failures: BooksFailure
   // A paid-ahead list (PB.A) is one approval for many lines: each line traces to its item, and the items add up to the approval.
   const approvalOf = new Map<string, { state?: string | null; cents: number }>();
   for (const ap of o.approvals) {
-    const batch = paidAheadBatchOf(ap.lines);
+    const batch = openingBatchOf(ap.lines);
     if (!batch) {
       approvalOf.set(idOf(ap.opening_adjustment) ?? "", { state: ap.state, cents: cents(ap.amount) });
       continue;
     }
-    const sum = -batch.items.reduce((s, i) => s + i.cents, 0);
-    for (const i of batch.items) approvalOf.set(i.adjustmentId, { state: sum === cents(ap.amount) ? ap.state : "mismatched", cents: -i.cents });
+    const sum = batchAmount(batch);
+    for (const i of batch.items) approvalOf.set(i.adjustmentId, { state: sum === cents(ap.amount) ? ap.state : "mismatched", cents: batchItemAmount(batch, i) });
   }
   for (const a of posted) {
     const ap = approvalOf.get(a.id);
@@ -1237,6 +1257,16 @@ export function booksRowsFrom(read: Record<string, any[] | undefined>): BooksRow
     bankAccounts: (read.bankAccounts ?? []) as BooksRows["bankAccounts"],
     deposits: (read.deposits ?? []) as BooksRows["deposits"],
     ...(read.payLinks ? { payLinks: read.payLinks as BooksRows["payLinks"] } : {}),
+    ...(read.pastYears
+      ? {
+          pastBooks: {
+            years: read.pastYears as PastBooksRows["years"],
+            rows: (read.pastRows ?? []) as PastBooksRows["rows"],
+            lines: (read.pastLines ?? []) as PastBooksRows["lines"],
+            imports: (read.pastImports ?? []) as PastBooksRows["imports"],
+          },
+        }
+      : {}),
   };
 }
 
@@ -1255,7 +1285,7 @@ export interface BooksReadSpec {
  */
 export function booksReadSpecs(
   orgId: string,
-): Record<"org" | "charges" | "transactions" | "allocations" | "funds" | "links" | "expenses" | "transfers" | "waivers" | "people" | "opening" | "openingAdjustments" | "openingApprovals" | "moneyApprovals" | "payouts" | "bankAccounts" | "deposits" | "payLinks", BooksReadSpec> {
+): Record<"org" | "charges" | "transactions" | "allocations" | "funds" | "links" | "expenses" | "transfers" | "waivers" | "people" | "opening" | "openingAdjustments" | "openingApprovals" | "moneyApprovals" | "payouts" | "bankAccounts" | "deposits" | "payLinks" | "pastYears" | "pastRows" | "pastLines" | "pastImports", BooksReadSpec> {
   const org = { organization: { _eq: orgId } };
   return {
     org: {
@@ -1276,7 +1306,7 @@ export function booksReadSpecs(
         "id", "status", "method", "member", "amount", "net_amount", "stripe_payment_intent_id",
         "convenience_fee", "absorbed_fee", "platform_fee", "stripe_fee", "fee_refunded", "livemode", "metadata", "date_created", "payment_request", "pending_since", "unit", "qbo_id",
         "unidentified", "assigned_at", "payout", "stripe_charge_id",
-        "deposit", "received_on", "reference", "disputed", "stripe_payment_method",
+        "deposit", "received_on", "reference", "disputed", "stripe_payment_method", "dedupe_key",
       ],
       filter: org,
       limit: -1,
@@ -1302,7 +1332,7 @@ export function booksReadSpecs(
     opening: { collection: "books_openings", fields: ["id", "state", "statement_lines", "statement_total", "fund_lines", "under_review_opening", "opened_at"], filter: org, limit: 1 },
     openingAdjustments: {
       collection: "opening_adjustments",
-      fields: ["id", "kind", "fund", "amount", "fees_amount", "member", "status", "document", "approval", "posted_at"],
+      fields: ["id", "kind", "fund", "amount", "fees_amount", "member", "status", "document", "approval", "posted_at", "past_year", "worksheet_snapshot"],
       filter: org,
       limit: -1,
     },
@@ -1326,5 +1356,15 @@ export function booksReadSpecs(
     deposits: { collection: "payment_deposits", fields: ["id", "status", "deposit_date", "bank_account"], filter: org, limit: -1 },
     // Rule 21 (3.2). Left out by the callers while the collection is missing.
     payLinks: { collection: "pay_links", fields: ["id", "member"], filter: org, limit: -1 },
+    // Rule 23 (PB.7): Past Years.
+    pastYears: { collection: "past_years", fields: ["id", "year"], filter: org, limit: -1 },
+    pastRows: {
+      collection: "bank_transactions",
+      fields: ["id", "date", "amount", "source", "match_kind", "deposit", "transfer", "expense", "payout", "removed_at"],
+      filter: { ...org, _or: [{ source: { _eq: "upload" } }, { deposit: { _nnull: true } }] },
+      limit: -1,
+    },
+    pastLines: { collection: "bank_row_lines", fields: ["id", "amount", "row.id", "row.amount"], filter: org, limit: -1 },
+    pastImports: { collection: "bank_statement_imports", fields: ["id", "state", "adds_up", "gap", "period_start", "period_end"], filter: org, limit: -1 },
   };
 }

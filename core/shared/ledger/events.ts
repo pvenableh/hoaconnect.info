@@ -420,6 +420,23 @@ const CATALOGUE = [
     note: "An approved opening adjustment moved money from the opening under review into a fund, corrected a bank statement figure, or brought an old owner balance forward, dated the start date.",
   },
   {
+    key: "past_year_closed",
+    label: "Past year closed",
+    icon: "lock",
+    category: "money",
+    // Board-only: the worksheet is the board's until a year is shared with owners.
+    defaultVisibility: "board",
+    note: "A year rebuilt from old bank statements in Past Years was closed: every statement adds up and every row is labelled; it is read only (docs/spec-past-books.md §9).",
+  },
+  {
+    key: "past_year_reopened",
+    label: "Past year reopened",
+    icon: "book-open",
+    category: "money",
+    defaultVisibility: "board",
+    note: "An admin reopened a closed year in Past Years, with the reason. Adjustments already posted from it stay as they are.",
+  },
+  {
     key: "fund_opened",
     label: "Fund opened",
     icon: "piggy-bank",

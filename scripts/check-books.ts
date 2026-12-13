@@ -39,13 +39,15 @@ const directus = createDirectus(DIRECTUS_URL).with(staticToken(DIRECTUS_STATIC_T
 const read = async (spec: { collection: string; fields: string[]; filter: Record<string, unknown>; limit: number }) =>
   ((await directus.request(readItems(spec.collection as never, { fields: spec.fields, filter: spec.filter, limit: spec.limit } as never))) ?? []) as any[];
 
+const OPTIONAL = new Set(["payLinks", "pastYears", "pastRows", "pastLines", "pastImports"]);
+
 async function checkOrg(orgId: string): Promise<{ org: any; result: BooksCheck }> {
   const specs = booksReadSpecs(orgId);
   // One at a time: Directus reads queue anyway, and this is a script.
   const got: Record<string, any[]> = {};
   for (const [key, spec] of Object.entries(specs)) {
-    // Before the pay-link schema apply the collection is missing: rule 21 is not checked.
-    got[key] = key === "payLinks" ? await read(spec).catch(() => undefined as never) : await read(spec);
+    // Before the pay-link or past-books schema apply the collection is missing: rule 21 or 23 is not checked.
+    got[key] = OPTIONAL.has(key) ? await read(spec).catch(() => undefined as never) : await read(spec);
   }
   const org = got.org?.[0];
   const rows = booksRowsFrom(got);

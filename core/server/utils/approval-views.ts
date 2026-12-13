@@ -14,7 +14,7 @@ import { readItems } from "@directus/sdk";
 import { openLateFeesTotal, type LateFeeFacts } from "#core/shared/money/charge-corrections";
 import { namesByUser } from "#core/shared/members/display-name";
 import { adjustmentOf, openingPhraseOf } from "#core/shared/money/opening";
-import { batchTotal, paidAheadBatchOf, paidAheadPhrase } from "#core/shared/money/paid-ahead";
+import { batchAmount, batchPhrase, openingBatchOf } from "#core/shared/money/paid-ahead";
 import { creditAskOf, creditPhrase, refundAskOf, refundPhrase } from "./approval-execute";
 
 const person = (id: string, names: Map<string, string>, seats: readonly Seat[]) => {
@@ -362,14 +362,14 @@ export async function describeApprovals(
         ? (() => {
             const adj = adjustmentOf(o);
             const household = o.member && typeof o.member === "object" ? chargeHousehold(o.member) : null;
-            // A paid-ahead batch (PB.A) is one approval for the whole list.
-            const batch = paidAheadBatchOf(a.lines);
+            // A batch (PB.A's paid-ahead credits, PB.7's balances brought forward) is one approval for the whole list.
+            const batch = openingBatchOf(a.lines);
             return {
               type: "opening" as const,
               id: adj.id,
               kind: adj.kind,
-              phrase: batch ? paidAheadPhrase(batch.items.length, batchTotal(batch), null) : openingPhraseOf(adj, { fund: o.fund?.name ?? null, household }),
-              amount: batch ? -batchTotal(batch) / 100 : (adj.amountCents + adj.feesCents) / 100,
+              phrase: batch ? batchPhrase(batch, null) : openingPhraseOf(adj, { fund: o.fund?.name ?? null, household }),
+              amount: batch ? batchAmount(batch) / 100 : (adj.amountCents + adj.feesCents) / 100,
               ...(batch ? { homes: batch.items.length } : {}),
               reason: adj.reason,
               documentId: adj.documentId,

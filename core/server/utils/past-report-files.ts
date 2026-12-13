@@ -72,6 +72,25 @@ export function summaryDoc(r: PastReport): MoneyPdfDoc {
         numeric: [1],
         emptyText: "Every row is labelled.",
       },
+      ...(r.fundFigures.funds.length
+        ? [
+            {
+              title: "What each fund should hold",
+              head: ["Fund", "First day", "Collected", "Other income", "Spent", "Moved", "Should hold"],
+              body: r.fundFigures.funds.map((f) => [
+                `${f.name}${f.openingFrom === "typed" ? " (first day typed, not from statements)" : ""}`,
+                usd(f.openingCents),
+                usd(f.collected.cents),
+                usd(f.otherIncome.cents),
+                usd(f.spent.cents),
+                usd(f.moved.cents),
+                usd(f.shouldHoldCents),
+              ]),
+              numeric: [1, 2, 3, 4, 5, 6],
+              emptyText: "No funds.",
+            },
+          ]
+        : []),
       ...(compare
         ? [
             {

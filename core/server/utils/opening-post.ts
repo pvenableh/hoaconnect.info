@@ -25,7 +25,7 @@ import { ADJUSTMENT_FIELDS, OPENING_FIELDS, OPENING_FUND_FIELDS, householdName }
 import { notifyChargesPosted } from "./payment-notify";
 import { orgName } from "./org-name";
 import type { ApprovalRow, ApprovalView, DecisionRow, SettleResult } from "./money-approvals";
-import { closePaidAheadBatch, paidAheadBatchOf, postPaidAheadBatch } from "./paid-ahead";
+import { closePaidAheadBatch, openingBatchOf, postOpeningBatch } from "./paid-ahead";
 import { batchTotal } from "#core/shared/money/paid-ahead";
 
 const rows = async (collection: string, query: Record<string, unknown>): Promise<any[]> =>
@@ -168,24 +168,28 @@ export async function settleOpening(input: {
   }
   const approved = view.state === "approved";
   await d.request(updateItem("money_approvals" as any, approval.id, { state: view.state, mode: view.mode, needed: view.needed, decided_at: now } as any));
-  // A paid-ahead batch (PB.A): every line posts, or every line is rejected, together.
-  const batch = paidAheadBatchOf(approval.lines);
+  // A batch (PB.A's paid-ahead credits, PB.7's brought-forward balances): every line posts, or every line is rejected, together.
+  const batch = openingBatchOf(approval.lines);
   if (batch) {
-    if (approved) await postPaidAheadBatch(orgId, approval.id, input.actor, now);
+    if (approved) await postOpeningBatch(orgId, approval.id, input.actor, now);
     else await closePaidAheadBatch(orgId, approval.id, "rejected");
   } else if (approved) await postOpeningAdjustment(orgId, String(row.id), input.actor, now);
   else await d.request(updateItem("opening_adjustments" as any, row.id, { status: "rejected" } as any));
 
   if (approval.requested_by && batch) {
     const words = `${batch.items.length} ${batch.items.length === 1 ? "home" : "homes"}, ${usd(batchTotal(batch))}`;
+    const credits = batch.batch === "paid_ahead";
+    const what = credits ? "paid-ahead credits" : "balances brought forward";
     await notifyUsers({
       organizationId: orgId,
       recipientUserIds: [approval.requested_by],
       category: "payment",
-      subject: approved ? "Paid-ahead credits approved" : "Paid-ahead credits rejected",
+      subject: `${credits ? "Paid-ahead credits" : "Balances brought forward"} ${approved ? "approved" : "rejected"}`,
       message: approved
-        ? `The board approved the paid-ahead credits you asked for (${words}). They are posted; the next billing run applies them to each home's first bills.`
-        : `The board rejected the paid-ahead credits you asked for (${words}). Nothing was posted.`,
+        ? credits
+          ? `The board approved the ${what} you asked for (${words}). They are posted; the next billing run applies them to each home's first bills.`
+          : `The board approved the ${what} you asked for (${words}). They are posted as charges, and each owner was told.`
+        : `The board rejected the ${what} you asked for (${words}). Nothing was posted.`,
       collection: "money_approvals",
       item: approval.id,
       path: "/admin/payments/opening",
@@ -221,22 +225,22 @@ export async function postApprovedOpenings(actor: LedgerActor): Promise<{ posted
     limit: -1,
   });
   let posted = 0;
-  // A paid-ahead batch posts as one (PB.A); its lines still proposed mean the post failed after the decision.
-  const batches = approvals.filter((a) => paidAheadBatchOf(a.lines));
+  // A batch posts as one (PB.A, PB.7); its lines still proposed mean the post failed after the decision.
+  const batches = approvals.filter((a) => openingBatchOf(a.lines));
   if (batches.length) {
     const waiting = await rows("opening_adjustments", { filter: { approval: { _in: batches.map((a) => a.id) }, status: { _eq: "proposed" } }, fields: ["approval"], limit: -1 });
     const open = new Set(waiting.map((w) => String(w.approval?.id ?? w.approval)));
     for (const a of batches.filter((b) => open.has(String(b.id)))) {
       const orgId = typeof a.organization === "object" ? a.organization?.id : a.organization;
       try {
-        posted += (await postPaidAheadBatch(String(orgId), String(a.id), actor)).posted;
+        posted += (await postOpeningBatch(String(orgId), String(a.id), actor)).posted;
       } catch (e) {
-        console.error(`[opening-post] paid-ahead settle failed for ${a.id}:`, e);
+        console.error(`[opening-post] batch settle failed for ${a.id}:`, e);
       }
     }
   }
   const ids = approvals
-    .filter((a) => !paidAheadBatchOf(a.lines))
+    .filter((a) => !openingBatchOf(a.lines))
     .map((a) => (typeof a.opening_adjustment === "object" ? a.opening_adjustment?.id : a.opening_adjustment))
     .filter(Boolean);
   if (!ids.length) return { posted };
