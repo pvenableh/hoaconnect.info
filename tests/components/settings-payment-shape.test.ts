@@ -18,6 +18,9 @@ const update = vi.fn(async (_id: string, patch: Record<string, unknown>) => patc
 vi.stubGlobal("useDirectusItems", () => ({ update }));
 const rules = vi.fn(async (_url: string, opts: { body: Record<string, unknown> }) => opts.body);
 vi.stubGlobal("$fetch", rules);
+// The late-fee rules come from the collection-rules route (4.6); the test answers with what ORG holds.
+const onFile = ref<Record<string, unknown> | null>(null);
+vi.stubGlobal("useFetch", () => ({ data: onFile }));
 vi.stubGlobal("useOrgNavigation", () => ({ buildOrgPath: (p: string) => `/demo${p}` }));
 vi.stubGlobal("useUnsavedWork", () => ({ guardUnsaved: () => {} }));
 
@@ -118,6 +121,7 @@ const save = async (w: ReturnType<typeof mountForm>) => {
 };
 
 beforeEach(() => {
+  onFile.value = { ...ORG };
   update.mockClear();
   rules.mockClear();
 });
