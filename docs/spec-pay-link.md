@@ -755,8 +755,9 @@ code, expiresOn, qr: boolean[][] }`. Drawn at the top right of page one, about
   browser. Both draw the same matrix.
 - **Where**:
   - The period statement: the browser-drawn one now (`statement.get.ts`
-    answers `payLink` for the owner's own household, or for staff with
-    receivables read, minted with source `statement`), and 4.3's server-made
+    answers `payLink` for the owner's own household, or for staff who may
+    record payments, the same access as Copy Pay Link; staff who only read
+    get the statement without it. Minted with source `statement`), and 4.3's server-made
     `buildPeriodStatementDoc` (bulk) once built.
   - The year-end statement only when something is still owed.
   - **The launch letter** (Phase 5's 5.3) calls `issuePayLinks(…, 'letter')`
