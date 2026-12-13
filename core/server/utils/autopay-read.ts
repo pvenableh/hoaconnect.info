@@ -16,6 +16,8 @@ export interface AutopayReadOrg {
   allocation_order?: string | null;
   stripe_connect_account_id?: string | null;
   connect_charges_enabled?: boolean | null;
+  /** The finance level and toggles: a dues line funds-off has paused is not estimated. */
+  modules?: unknown;
   convenience_fee_payer?: string | null;
   convenience_fee_bank_cents?: number | null;
   convenience_fee_card_bps?: number | null;
