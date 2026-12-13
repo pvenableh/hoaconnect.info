@@ -3,7 +3,7 @@
  * period, totals by category (docs/spec-finance-dashboard.md §2 test 9).
  */
 import { describe, it, expect } from "vitest";
-import { budgetByCategory, budgetTotal, fiscalMonthIndex, lineMonths, lineMonthsCents, linePeriodCents } from "#core/shared/finance/budget";
+import { budgetByCategory, budgetTotal, fiscalMonthIndex, lineMonths, lineMonthsCents, linePeriodCents, startFromLines, normalizeBudgetLines, budgetChanges } from "#core/shared/finance/budget";
 
 const INSURANCE = { kind: "expense", category: "insurance", amount: "40000.00", months: [20000, 0, 0, 0, 0, 0, 20000, 0, 0, 0, 0, 0] };
 const LANDSCAPING = { kind: "expense", category: "landscaping", amount: "30000.00", months: null };
@@ -57,5 +57,64 @@ describe("fiscalMonthIndex", () => {
     expect(fiscalMonthIndex("2026-07", 7)).toBe(0);
     expect(fiscalMonthIndex("2027-06", 7)).toBe(11);
     expect(fiscalMonthIndex("2027-03", 13)).toBe(2);
+  });
+});
+
+describe("start from", () => {
+  const actuals = {
+    byCategory: [
+      { category: "insurance", total: 40000 },
+      { category: "landscaping", total: 100.01 },
+      { category: "other", total: 0 },
+    ],
+    // The board's reader keeps the fee types apart; a budget line is the group.
+    incomeByType: [
+      { group: "dues", total: 1200 },
+      { group: "fees", total: 25.1 },
+      { group: "fees", total: 10.2 },
+      { group: "other", total: -5 },
+    ],
+  };
+
+  it("last year's actuals: one line per category, fees summed, nothing for zero or less", () => {
+    expect(startFromLines("actuals", { actuals })).toEqual([
+      { kind: "income", category: "dues", amount: 1200, months: null },
+      { kind: "income", category: "fees", amount: 35.3, months: null },
+      { kind: "expense", category: "insurance", amount: 40000, months: null },
+      { kind: "expense", category: "landscaping", amount: 100.01, months: null },
+    ]);
+  });
+
+  it("last year's budget keeps the typed months; blank has no lines", () => {
+    const months = [20000, 0, 0, 0, 0, 0, 20000, 0, 0, 0, 0, 0];
+    const previous = [{ kind: "expense", category: "insurance", amount: "40000.00", months }];
+    expect(startFromLines("budget", { previous })).toEqual([{ kind: "expense", category: "insurance", amount: 40000, months }]);
+    expect(startFromLines("blank", { actuals, previous })).toEqual([]);
+  });
+});
+
+describe("normalizeBudgetLines", () => {
+  it("typed months set the year; an even spread is stored as none", () => {
+    const uneven = [100, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+    expect(normalizeBudgetLines([{ category: "admin", amount: 999, months: uneven }])).toEqual([{ kind: "expense", category: "admin", amount: 100, months: uneven }]);
+    expect(normalizeBudgetLines([{ category: "admin", amount: 1200, months: Array(12).fill(100) }])[0]!.months).toBeNull();
+    expect(normalizeBudgetLines([{ category: "admin", amount: 0 }])).toEqual([]);
+  });
+});
+
+describe("budgetChanges", () => {
+  const line = (amount: number, months: number[] | null = null) => ({ kind: "expense", category: "insurance", amount, months });
+
+  it("nothing for the same figures, text decimals or not", () => {
+    expect(budgetChanges([line(1200)], [{ kind: "expense", category: "insurance", amount: "1200.00" }])).toEqual([]);
+  });
+
+  it("a new amount, a removed line, and months moved with the same year", () => {
+    expect(budgetChanges([line(1200)], [line(2400)])).toMatchObject([{ category: "insurance", from: 1200, to: 2400 }]);
+    expect(budgetChanges([line(1200)], [])).toMatchObject([{ from: 1200, to: 0 }]);
+    const moved = [1200, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+    const [c] = budgetChanges([line(1200)], [line(1200, moved)]);
+    expect(c).toMatchObject({ from: 1200, to: 1200, toMonths: moved });
+    expect(c!.fromMonths).toEqual(Array(12).fill(100));
   });
 });

@@ -593,6 +593,16 @@ const CATALOGUE = [
     note: "Money moved from one fund to another after the board approved it.",
   },
   {
+    key: "budget_changed",
+    label: "Budget changed",
+    icon: "calculator",
+    category: "money",
+    // Board-only by default; the writer widens it to owners when they may read
+    // the budget itself (an owner-visible fund, Finances shown to owners).
+    defaultVisibility: "board",
+    note: "An adopted budget was changed, with the reason and the figures it had before.",
+  },
+  {
     key: "special_assessment_published",
     label: "Special assessment published",
     icon: "landmark",

@@ -2543,6 +2543,13 @@
     "admin"
    ]
   },
+  "/admin/budget": {
+   "module": "expenses",
+   "admits": [
+    "admin",
+    "treasurer"
+   ]
+  },
   "/admin/bank": {
    "module": "bank_feed",
    "admits": [

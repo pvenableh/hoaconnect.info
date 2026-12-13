@@ -18,6 +18,7 @@
  */
 import { buildFinances, type FinancesViewer } from "#core/shared/reporting/finances";
 import { FEED_ONLY, booksStartFrom, booksStartSpecs, isBeforeStart } from "#core/shared/bank/past-rows";
+import { financeAllocations, financeRowSpecs } from "#core/server/utils/finance-rows";
 import { fiscalYearOf } from "#core/shared/finance/reports";
 import { localIsoDate, orgTimeZone } from "#core/shared/org-timezone";
 import { RESIDENCY_UNIT_FIELDS, standingFor } from "#core/shared/members/residency";
@@ -57,18 +58,7 @@ export default defineEventHandler(async (event) => {
       fields: ["id", "name", "kind", "status", "owner_visible", "opening_balance_date", "date_created"],
       limit: -1,
     },
-    allocations: {
-      collection: "payment_allocations",
-      filter: { organization: { _eq: orgId }, kind: { _in: ["payment", "credit", "refund"] } },
-      fields: ["kind", "amount", "date", "fund", "payment_request.id", "payment_request.request_type", "transaction.method"],
-      limit: -1,
-    },
-    expenses: {
-      collection: "payment_expenses",
-      filter: { organization: { _eq: orgId }, status: { _eq: "paid" } },
-      fields: ["id", "status", "title", "amount", "category", "fund", "paid_date", "expense_date", "vendor", "vendor_ref.id", "vendor_ref.name", "vendor_ref.hoa_member"],
-      limit: -1,
-    },
+    ...financeRowSpecs(orgId),
     budgets: {
       collection: "budgets",
       filter: { organization: { _eq: orgId }, fiscal_year: { _in: budgetYears } },
@@ -115,12 +105,7 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 404, message: "No such fund." });
   }
 
-  const requestTypes = new Map<string, string | null>();
-  const allocations = ((read.allocations ?? []) as any[]).map((a) => {
-    const charge = idOf(a.payment_request);
-    if (charge) requestTypes.set(charge, a.payment_request?.request_type ?? null);
-    return { kind: a.kind, amount: a.amount, date: a.date, fund: idOf(a.fund), payment_request: charge, transaction: a.transaction ?? null };
-  });
+  const { allocations, requestTypes } = financeAllocations((read.allocations ?? []) as any[]);
 
   const linesByBudget = new Map<string, any[]>();
   for (const l of (read.budgetLines ?? []) as any[]) {

@@ -8,7 +8,8 @@
  * (`fiscal_year_start_month`), index 11 its last. `budget_lines.months` is
  * stored in the same order, in dollars.
  *
- * FD.2a adds start-from and the screen on top. Pure: no Directus, no clock.
+ * Start-from, the tidying of edited lines and what changed between two sets of
+ * lines are here too. Pure: no Directus, no clock.
  */
 
 /** One `budget_lines` row as the reader needs it. Directus decimals arrive as strings. */
@@ -92,4 +93,93 @@ export function fiscalMonthIndex(month: string, startMonth: number): number {
   const m = Number(String(month).slice(5, 7));
   const s = startMonth >= 1 && startMonth <= 12 ? Math.trunc(startMonth) : 1;
   return (((m - s) % 12) + 12) % 12;
+}
+
+// ── Start from, edits and what changed ──────────────────────────────────────
+
+export type BudgetKind = "income" | "expense";
+export type BudgetSource = "actuals" | "budget" | "blank";
+
+/** One line as the routes store and answer it. */
+export interface BudgetLine {
+  kind: BudgetKind;
+  category: string;
+  /** The year, dollars. */
+  amount: number;
+  /** Twelve dollar amounts in fiscal order, or null for an even spread. */
+  months: number[] | null;
+}
+
+/** The parts of the finances reader's answer a budget starts from (`buildFinances`, board viewer). */
+export interface ActualsForBudget {
+  byCategory: ReadonlyArray<{ category: string; total: number }>;
+  incomeByType: ReadonlyArray<{ group: string; total: number }>;
+}
+
+/**
+ * Lines as they are stored: one per kind and category, in cents. Typed months
+ * win and set the year amount; months that are an even spread of the year are
+ * stored as null; a line for nothing is dropped.
+ */
+export function normalizeBudgetLines(lines: ReadonlyArray<BudgetLineLike>): BudgetLine[] {
+  const out = new Map<string, BudgetLine>();
+  for (const l of lines) {
+    const kind: BudgetKind = l.kind === "income" ? "income" : "expense";
+    const category = l.category || "other";
+    let months = typedMonths(l.months);
+    const year = months ? months.reduce((s, c) => s + c, 0) : toCents(l.amount);
+    if (year <= 0) continue;
+    if (months && lineMonthsCents({ amount: year / 100 }).every((c, i) => c === months![i])) months = null;
+    out.set(`${kind}:${category}`, { kind, category, amount: year / 100, months: months ? months.map((c) => c / 100) : null });
+  }
+  return [...out.values()];
+}
+
+/** Last year's actual figures as a budget: each amount spread evenly. A category that netted nothing or less is left out. */
+export function linesFromActuals(actuals: ActualsForBudget): BudgetLine[] {
+  const income = new Map<string, number>();
+  for (const r of actuals.incomeByType) income.set(r.group, (income.get(r.group) ?? 0) + toCents(r.total));
+  return normalizeBudgetLines([
+    ...[...income].map(([category, c]) => ({ kind: "income", category, amount: c / 100 })),
+    ...actuals.byCategory.map((r) => ({ kind: "expense", category: r.category, amount: r.total })),
+  ]);
+}
+
+/** A new budget's first lines. `actuals` and `previous` are last year's. */
+export function startFromLines(
+  source: BudgetSource,
+  from: { actuals?: ActualsForBudget | null; previous?: ReadonlyArray<BudgetLineLike> | null } = {}
+): BudgetLine[] {
+  if (source === "actuals") return from.actuals ? linesFromActuals(from.actuals) : [];
+  if (source === "budget") return normalizeBudgetLines(from.previous ?? []);
+  return [];
+}
+
+export interface BudgetChange {
+  kind: BudgetKind;
+  category: string;
+  /** The year amount before and after; 0 where there was no line. */
+  from: number;
+  to: number;
+  /** The twelve months before and after, fiscal order. */
+  fromMonths: number[];
+  toMonths: number[];
+}
+
+/** The lines that differ between two budgets, by year amount or by how the months fall. */
+export function budgetChanges(before: ReadonlyArray<BudgetLineLike>, after: ReadonlyArray<BudgetLineLike>): BudgetChange[] {
+  const keyed = (list: ReadonlyArray<BudgetLineLike>) => new Map(normalizeBudgetLines(list).map((l) => [`${l.kind}:${l.category}`, l]));
+  const a = keyed(before);
+  const b = keyed(after);
+  const out: BudgetChange[] = [];
+  for (const key of new Set([...a.keys(), ...b.keys()])) {
+    const was = a.get(key);
+    const is = b.get(key);
+    const line = (is ?? was)!;
+    const fromMonths = was ? lineMonths(was) : lineMonths({ amount: 0 });
+    const toMonths = is ? lineMonths(is) : lineMonths({ amount: 0 });
+    if (fromMonths.every((v, i) => toCents(v) === toCents(toMonths[i]))) continue;
+    out.push({ kind: line.kind, category: line.category, from: was?.amount ?? 0, to: is?.amount ?? 0, fromMonths, toMonths });
+  }
+  return out;
 }

@@ -1,0 +1,188 @@
+/**
+ * The budget routes (docs/plan-finance-dashboard.md §4, §5a): an owner reads an
+ * adopted budget and never a draft; only an admin or the Treasurer writes;
+ * editing an adopted budget needs a reason, which the ledger records with the
+ * old figures; a budget starts from last year's spending.
+ */
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+
+const LENOX = "org-lenox";
+let me: Record<string, unknown>;
+let org: Record<string, unknown>;
+let budgets: any[];
+let lines: any[];
+let ledger: any[];
+let writes: any[];
+let created: any[];
+let body: any;
+
+vi.mock("@directus/sdk", async (orig) => ({
+  ...((await orig()) as object),
+  createItems: (collection: string, rows: unknown) => ({ op: "create", collection, rows }),
+  updateItemsBatch: (collection: string, rows: unknown) => ({ op: "update", collection, rows }),
+  deleteItems: (collection: string, ids: unknown) => ({ op: "delete", collection, ids }),
+}));
+
+beforeEach(async () => {
+  me = { member_type: "owner", units: [] };
+  org = { id: LENOX, name: "Lenox", timezone: "America/New_York", fiscal_year_start_month: 1, owners_see_finances: true, modules: {} };
+  budgets = [
+    { id: "b-draft", fiscal_year: 2027, fund: null, state: "draft" },
+    { id: "b-adopted", fiscal_year: 2026, fund: null, state: "adopted", adopted_on: "2025-11-18", document: { id: "r-1", title: "2026 Operating budget", file: "file-1", status: "published", audience: "owners" } },
+  ];
+  lines = [
+    { id: "l-1", budget: "b-draft", kind: "expense", category: "landscaping", amount: "1200.00", months: null },
+    { id: "l-2", budget: "b-adopted", kind: "expense", category: "insurance", amount: "4000.00", months: null },
+  ];
+  ledger = [];
+  writes = [];
+  created = [];
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date("2026-12-12T15:00:00Z"));
+  vi.stubGlobal("defineEventHandler", (fn: any) => fn);
+  vi.stubGlobal("getQuery", (e: any) => e?.__query ?? {});
+  vi.stubGlobal("getRouterParam", (e: any) => e?.__id);
+  vi.stubGlobal("readBody", async () => body);
+  vi.stubGlobal("createError", (o: any) => Object.assign(new Error(o.message ?? o.statusMessage), o));
+  vi.stubGlobal("requireUserSession", async () => ({ user: { id: "u-1" } }));
+  vi.stubGlobal("getTypedDirectus", () => ({ request: async (op: any) => writes.push(op) }));
+  vi.stubGlobal("writeAuditEntry", async (e: any) => ledger.push(e));
+  vi.stubGlobal("ledgerActorFor", async () => ({ userId: "u-1", name: "Tess Treasurer", email: null }));
+  vi.stubGlobal("createAs", async (collection: string, row: any, userId: string) => {
+    created.push({ collection, row, userId });
+    return { id: "b-new", ...row };
+  });
+  const addons = await import("#core/server/utils/addons");
+  vi.spyOn(addons, "requireModule").mockResolvedValue(undefined as never);
+  vi.spyOn(addons, "rememberOrgGate").mockImplementation((_e: any, _o: any, rows: any) => rows[addons.ORG_GATE_KEY]?.[0] ?? null);
+  const funds = await import("#core/server/utils/funds");
+  vi.spyOn(funds, "ensureFunds").mockImplementation(async (_o: string, existing?: any[]) => existing ?? []);
+  vi.spyOn(funds, "resolveFund").mockImplementation(async (_o: string, id: any, existing?: any[]) => existing!.find((f) => f.id === (id ?? "f-op")));
+  const access = await import("#core/server/utils/money-access");
+  vi.stubGlobal("orgHatsFrom", access.orgHatsFrom);
+  const approvalsMod = await import("#core/server/utils/money-approvals");
+  for (const k of ["orgMembersSpec", "seatsOfMembers"]) vi.stubGlobal(k, (approvalsMod as any)[k]);
+  vi.stubGlobal("isAppAdminSession", () => false);
+  vi.stubGlobal("isHoaAdminRole", (r: unknown) => r === "role-admin");
+  vi.stubGlobal("isPropertyManagerRole", (r: unknown) => r === "role-pm");
+  vi.stubGlobal("readItemsBatch", async (specs: Record<string, any>) => {
+    if (!specs.members) {
+      return {
+        allocations: [{ kind: "payment", amount: "300.00", date: "2026-02-01", fund: null, payment_request: { id: "c-1", request_type: "monthly_dues" }, transaction: null }],
+        expenses: [{ id: "e-1", status: "paid", title: "Mowing", amount: "120.00", category: "landscaping", fund: null, paid_date: "2026-03-01" }],
+      };
+    }
+    return {
+      members: [{ id: "m-1", user: "u-1", first_name: "Pat", last_name: "Owner", status: "active", role: null, manager_permissions: null, board_member_terms: [], ...me }],
+      orgGate: [org],
+      [addons.ORG_GATE_KEY]: [org],
+      funds: [{ id: "f-op", organization: LENOX, name: "Operating", kind: "operating", status: "active", owner_visible: true }],
+      budgets,
+      budgetLines: lines,
+    };
+  });
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+const list = async (year: string) => ((await import("#core/server/api/org/money/budgets/index.get")).default as any)({ __query: { orgId: LENOX, year } });
+const create = async (from: string, year = 2028) => {
+  body = { orgId: LENOX, year, from };
+  return ((await import("#core/server/api/org/money/budgets/index.post")).default as any)({});
+};
+const patch = async (id: string, amount: number, reason?: string) => {
+  body = { orgId: LENOX, lines: [{ kind: "expense", category: "insurance", amount }], ...(reason ? { reason } : {}) };
+  return ((await import("#core/server/api/org/money/budgets/[id].patch")).default as any)({ __id: id });
+};
+const treasurer = () => (me = { member_type: "owner", units: [], board_member_terms: [{ title: "treasurer", status: "published", term_start: "2026-01-01", term_end: null }] });
+
+describe("who reads a budget", () => {
+  it("an owner cannot read a draft", async () => {
+    const res = await list("2027");
+    expect(res.budgets).toEqual([]);
+    expect(res.canWrite).toBe(false);
+    expect(JSON.stringify(res)).not.toContain("b-draft");
+    expect(JSON.stringify(res)).not.toContain("1200");
+  });
+
+  it("an owner reads an adopted one with its posted PDF, and not one posted for the board", async () => {
+    expect((await list("2026")).budgets[0]).toMatchObject({ id: "b-adopted", state: "adopted", document: { fileId: "file-1" } });
+    budgets[1].document.audience = "board";
+    expect((await list("2026")).budgets[0].document).toBeNull();
+  });
+
+  it("an owner is refused when the community hides Finances; a tenant always", async () => {
+    org.owners_see_finances = false;
+    await expect(list("2026")).rejects.toMatchObject({ statusCode: 403 });
+    org.owners_see_finances = true;
+    me = { member_type: "tenant", units: [] };
+    await expect(list("2026")).rejects.toMatchObject({ statusCode: 403 });
+  });
+
+  it("an owner cannot write", async () => {
+    await expect(create("blank")).rejects.toMatchObject({ statusCode: 403 });
+    await expect(patch("b-draft", 1)).rejects.toMatchObject({ statusCode: 403 });
+    expect(writes).toEqual([]);
+  });
+
+  it("the Treasurer reads the draft and may write", async () => {
+    treasurer();
+    const res = await list("2027");
+    expect(res.canWrite).toBe(true);
+    expect(res.budgets[0]).toMatchObject({ id: "b-draft", state: "draft", fundId: "f-op" });
+  });
+});
+
+describe("start from", () => {
+  it("last year's actuals, with the author and the Operating scope", async () => {
+    treasurer();
+    const res = await create("actuals", 2027 + 1);
+    expect(res.budget.lines).toEqual([]);
+    budgets = [];
+    const made = await create("actuals", 2027);
+    expect(created.at(-1)).toMatchObject({ collection: "budgets", userId: "u-1", row: { fund: null, scope_key: `${LENOX}:2027:operating`, state: "draft" } });
+    expect(made.budget.lines).toEqual([
+      { kind: "income", category: "dues", amount: 300, months: null },
+      { kind: "expense", category: "landscaping", amount: 120, months: null },
+    ]);
+  });
+
+  it("one budget per year and fund", async () => {
+    treasurer();
+    await expect(create("blank", 2027)).rejects.toMatchObject({ statusCode: 409 });
+  });
+});
+
+describe("editing", () => {
+  it("a draft changes without a reason and writes no ledger entry", async () => {
+    treasurer();
+    await expect(patch("b-draft", 500)).resolves.toMatchObject({ changed: 2 });
+    expect(writes.map((w) => w.op).sort()).toEqual(["create", "delete"]);
+    expect(ledger).toEqual([]);
+  });
+
+  it("an adopted budget needs a reason, and the ledger keeps the old figures", async () => {
+    treasurer();
+    await expect(patch("b-adopted", 4500)).rejects.toMatchObject({ statusCode: 400, data: { reason: "reason_required" } });
+    expect(writes).toEqual([]);
+    await expect(patch("b-adopted", 4500, "The premium rose")).resolves.toMatchObject({ changed: 1, recorded: true });
+    expect(writes).toEqual([{ op: "update", collection: "budget_lines", rows: [{ id: "l-2", amount: 4500, months: null }] }]);
+    expect(ledger[0]).toMatchObject({ event_type: "budget_changed", visibility: "owners" });
+    expect(ledger[0].summary).toContain("The premium rose. Insurance $4,000.00 → $4,500.00.");
+    expect(ledger[0].payload.changes[0]).toMatchObject({ from: 4000, to: 4500 });
+  });
+
+  it("the same figures change nothing", async () => {
+    treasurer();
+    await expect(patch("b-adopted", 4000)).resolves.toMatchObject({ changed: 0 });
+    expect(ledger).toEqual([]);
+  });
+
+  it("another community's budget is not found", async () => {
+    treasurer();
+    await expect(patch("b-elsewhere", 1, "x")).rejects.toMatchObject({ statusCode: 404 });
+  });
+});

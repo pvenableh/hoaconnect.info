@@ -1407,6 +1407,67 @@ export function buildChargeWaivedEntry(input: {
   };
 }
 
+// ── Budget (docs/plan-finance-dashboard.md §5a) ─────────────────────────────
+
+/** One line an adopted budget's edit changed. */
+export interface BudgetLedgerChange {
+  readonly kind: "income" | "expense";
+  readonly category: string;
+  /** The category as a person reads it. */
+  readonly label: string;
+  readonly from: number;
+  readonly to: number;
+  readonly fromMonths: readonly number[];
+  readonly toMonths: readonly number[];
+}
+
+/**
+ *   "Tess Treasurer changed the adopted 2027 Operating budget: The premium
+ *    rose. Insurance $40,000.00 → $42,000.00."
+ * The payload keeps each changed line's old figures, months and all.
+ */
+export function buildBudgetChangedEntry(input: {
+  readonly organizationId: string;
+  readonly organizationName: string | null;
+  readonly budgetId: string;
+  /** "2027", or "FY 2027 · Jul–Jun". */
+  readonly yearLabel: string;
+  readonly fundName: string;
+  /** Owners may read this budget. */
+  readonly ownerVisible: boolean;
+  readonly reason: string;
+  readonly changes: readonly BudgetLedgerChange[];
+  readonly actor: LedgerActor;
+  readonly occurredAt: string;
+}): LedgerEntry {
+  const reason = input.reason.trim();
+  const said = input.changes.slice(0, 6).map((c) => {
+    const name = c.kind === "income" ? `${c.label} (money in)` : c.label;
+    return c.from === c.to ? `${name}: months moved` : `${name} ${formatMoney(c.from)} → ${formatMoney(c.to)}`;
+  });
+  const more = input.changes.length - said.length;
+  if (more > 0) said.push(`and ${more} more`);
+  return {
+    schema_version: LEDGER_SCHEMA_VERSION,
+    organization: input.organizationId,
+    event_type: "budget_changed",
+    occurred_at: input.occurredAt,
+    actor_user: input.actor.userId,
+    actor_name: input.actor.name,
+    actor_email: input.actor.email,
+    visibility: input.ownerVisible ? "owners" : defaultVisibilityFor("budget_changed"),
+    summary: `${input.actor.name} changed the adopted ${input.yearLabel} ${input.fundName} budget: ${reason}${/[.!?]$/.test(reason) ? "" : "."} ${said.join("; ")}.`,
+    payload: {
+      organization_name: input.organizationName,
+      budget_id: input.budgetId,
+      year: input.yearLabel,
+      fund_name: input.fundName,
+      reason,
+      changes: input.changes.map((c) => ({ kind: c.kind, category: c.category, from: c.from, to: c.to, from_months: [...c.fromMonths], to_months: [...c.toMonths] })),
+    },
+  };
+}
+
 /** "Dec 1, 2026" for a "2026-12-01" day: the calendar day as written, no time zone. */
 export function formatDay(day: string | null | undefined): string {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(day ?? ""));

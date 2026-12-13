@@ -1,0 +1,96 @@
+/**
+ * POST /api/org/money/budgets — { orgId, year, fund?, from } makes the draft
+ * budget of one fiscal year and fund (docs/plan-finance-dashboard.md §5a).
+ * `from` fills its lines: last year's actual figures (the finances reader's,
+ * `buildFinances`), last year's budget, or nothing. An admin or the Treasurer.
+ * One budget per year and fund (`scope_key`, 409); Operating is stored with no
+ * fund.
+ */
+import { createItems, deleteItem } from "@directus/sdk";
+import { z } from "zod";
+import { operatingFundOf, type FundRow } from "#core/shared/funds/balances";
+import { startFromLines } from "#core/shared/finance/budget";
+import { buildFinances } from "#core/shared/reporting/finances";
+import { financeAllocations, financeRowSpecs } from "#core/server/utils/finance-rows";
+import { budgetFundId, budgetOut, fundsOnIn, linesOf, readBudgetContext, requireBudgetWriter, yearLabelOf } from "#core/server/utils/budgets";
+import { requireModule } from "#core/server/utils/addons";
+import { ensureFunds, resolveFund } from "#core/server/utils/funds";
+
+const body = z
+  .object({
+    orgId: z.string().min(1, "orgId is required"),
+    year: z.number().int().min(2000).max(2100),
+    fund: z.string().uuid("That isn't a valid fund.").nullable().optional(),
+    from: z.enum(["actuals", "budget", "blank"], { message: "Pick what to start from." }),
+  })
+  .strict();
+
+export default defineEventHandler(async (event) => {
+  await requireUserSession(event);
+  const parsed = body.safeParse(await readBody(event).catch(() => null));
+  if (!parsed.success) throw createError({ statusCode: 400, message: parsed.error.issues[0]?.message ?? "Check the form." });
+  const { orgId, year, from } = parsed.data;
+
+  const ctx = await readBudgetContext(event, orgId);
+  requireBudgetWriter(ctx);
+  await requireModule(event, orgId, "expenses");
+  ctx.funds = await ensureFunds(orgId, ctx.funds);
+  ctx.operatingId = operatingFundOf(ctx.funds as FundRow[]);
+  const fund = await resolveFund(orgId, parsed.data.fund, ctx.funds, fundsOnIn(ctx));
+  const stored = fund.id === ctx.operatingId ? null : String(fund.id);
+
+  const taken = () => createError({ statusCode: 409, message: `There is already a ${yearLabelOf(ctx, year)} budget for ${fund.name}.` });
+  if (ctx.budgets.some((b) => Number(b.fiscal_year) === year && budgetFundId(ctx, b) === fund.id)) throw taken();
+
+  const previous = ctx.budgets.find((b) => Number(b.fiscal_year) === year - 1 && budgetFundId(ctx, b) === fund.id);
+  if (from === "budget" && !previous) {
+    throw createError({ statusCode: 400, message: `There is no ${yearLabelOf(ctx, year - 1)} budget for ${fund.name}.` });
+  }
+  let actuals = null;
+  if (from === "actuals") {
+    // A second read, only for this: every other budget route needs no money rows.
+    const rows = (await readItemsBatch(financeRowSpecs(orgId) as any)) as Record<string, any[]>;
+    actuals = buildFinances({
+      viewer: "board",
+      ...financeAllocations(rows.allocations ?? []),
+      expenses: (rows.expenses ?? []) as any[],
+      funds: ctx.funds,
+      startMonth: ctx.startMonth,
+      today: ctx.today,
+      year: year - 1,
+      fund: String(fund.id),
+    });
+  }
+  const lines = startFromLines(from, { actuals, previous: previous ? linesOf(ctx, String(previous.id)) : null });
+
+  let row: any;
+  try {
+    row = await createAs(
+      "budgets",
+      {
+        organization: orgId,
+        fiscal_year: year,
+        fund: stored,
+        scope_key: `${orgId}:${year}:${stored ?? "operating"}`,
+        state: "draft",
+        started_from: from,
+      },
+      ctx.userId,
+      { query: { fields: ["id", "fiscal_year", "fund", "state", "started_from"] } }
+    );
+  } catch (e: any) {
+    // The unique key: someone else made it between our read and this write.
+    if (e?.errors?.[0]?.extensions?.code === "RECORD_NOT_UNIQUE") throw taken();
+    throw e;
+  }
+  if (lines.length) {
+    const directus = getTypedDirectus();
+    try {
+      await directus.request(createItems("budget_lines" as never, lines.map((l) => ({ ...l, organization: orgId, budget: row.id })) as never));
+    } catch (e) {
+      await directus.request(deleteItem("budgets" as never, row.id as never)).catch(() => undefined);
+      throw e;
+    }
+  }
+  return { budget: { ...budgetOut(ctx, row), lines } };
+});
