@@ -373,6 +373,96 @@ export interface BankAccount {
 	date_updated?: string | null;
 }
 
+export interface BankRowLine {
+	/** @primaryKey */
+	id: string;
+	/** @description The community. @required */
+	organization: HoaOrganization | string;
+	/** @description The bank row. @required */
+	row: BankTransaction | string;
+	/** @description The worksheet year, for reads by year. */
+	past_year?: PastYear | string | null;
+	/** @description Order within the row. */
+	position?: number | null;
+	/** @description Signed, as the row. @required */
+	amount: number;
+	/** @description What the line is. */
+	kind?: 'owner_payment' | 'paid_ahead' | 'expense' | 'transfer' | 'bank_interest' | 'other_income' | 'bank_fee' | 'owner_refund' | 'not_ours' | 'unexplained' | null;
+	/** @description The home. */
+	unit?: HoaUnit | string | null;
+	/** @description The person. */
+	member?: HoaMember | string | null;
+	/** @description The fund. */
+	fund?: FinanceFund | string | null;
+	/** @description An income key or an expense category key. */
+	category?: 'dues' | 'assessment' | 'late_fee' | 'bank_interest' | 'other_income' | 'insurance' | 'landscaping' | 'utilities' | 'maintenance' | 'management' | 'professional' | 'admin' | 'taxes_licenses' | 'bank_fees' | 'reserve_projects' | 'amenities' | 'other' | null;
+	/** @description [{ month: "YYYY-MM", cents }] */
+	for_months?: Record<string, any> | null;
+	/** @description Who chose the months. */
+	months_by?: 'rule' | 'person' | 'assistant' | null;
+	/** @description The vendor paid. */
+	vendor?: HoaVendor | string | null;
+	/** @description The other half of a transfer. */
+	other_row?: BankTransaction | string | null;
+	/** @description A person's note. */
+	note?: string | null;
+	/** @description Where a suggestion came from. */
+	suggested_from?: 'assistant' | 'same_payee' | 'dues_amount' | 'pairing' | 'split_rule' | null;
+	/** @description Why it was suggested. */
+	suggested_reason?: string | null;
+	/** @description Who confirmed it. Empty: a suggestion, counted nowhere. */
+	confirmed_by?: DirectusUser | string | null;
+	/** @description When it was confirmed. */
+	confirmed_at?: string | null;
+	user_created?: DirectusUser | string | null;
+	date_created?: string | null;
+	user_updated?: DirectusUser | string | null;
+	date_updated?: string | null;
+}
+
+export interface BankStatementImport {
+	/** @primaryKey */
+	id: string;
+	/** @description The community. @required */
+	organization: HoaOrganization | string;
+	/** @description The account the statement is of. @required */
+	account: BankAccount | string;
+	/** @description The file's format. */
+	format?: 'csv' | 'ofx' | 'pdf' | null;
+	/** @description First day of the statement. */
+	period_start?: string | null;
+	/** @description Last day of the statement. */
+	period_end?: string | null;
+	/** @description The statement's balance before its first row. */
+	opening_balance?: number | null;
+	/** @description The statement's balance after its last row. */
+	closing_balance?: number | null;
+	/** @description Rows written. */
+	row_count?: number | null;
+	/** @description Rows not written as duplicates. */
+	already_here?: number | null;
+	/** @description Opening plus the rows equals closing. */
+	adds_up?: boolean;
+	/** @description What it is out by. */
+	gap?: number;
+	/** @description The statement as uploaded. */
+	file?: DirectusFile | string | null;
+	/** @description The statement filed under Financial reports. */
+	report?: HoaFinancialReport | string | null;
+	/** @description Which CSV column is which, offered again next time. */
+	column_map?: Record<string, any> | null;
+	/** @description Where it is. */
+	state?: 'draft' | 'imported' | 'removed';
+	/** @description Replay key, <organization>:<clientKey>. */
+	client_key?: string | null;
+	/** @description Why it was removed. */
+	removed_reason?: string | null;
+	user_created?: DirectusUser | string | null;
+	date_created?: string | null;
+	user_updated?: DirectusUser | string | null;
+	date_updated?: string | null;
+}
+
 export interface BankTransaction {
 	/** @primaryKey */
 	id: string;
@@ -426,226 +516,6 @@ export interface BankTransaction {
 	statement_import?: BankStatementImport | string | null;
 	/** @description The statement's balance after the row. */
 	running_balance?: number | null;
-}
-
-export interface BankStatementImport {
-	/** @primaryKey */
-	id: string;
-	/** @description The community. @required */
-	organization: HoaOrganization | string;
-	/** @description The account the statement is of. @required */
-	account: BankAccount | string;
-	/** @description The file's format. */
-	format?: 'csv' | 'ofx' | 'pdf' | null;
-	/** @description First day of the statement. */
-	period_start?: string | null;
-	/** @description Last day of the statement. */
-	period_end?: string | null;
-	/** @description The statement's balance before its first row. */
-	opening_balance?: number | null;
-	/** @description The statement's balance after its last row. */
-	closing_balance?: number | null;
-	/** @description Rows written. */
-	row_count?: number | null;
-	/** @description Rows not written as duplicates. */
-	already_here?: number | null;
-	/** @description Opening plus the rows equals closing. */
-	adds_up?: boolean;
-	/** @description What it is out by. */
-	gap?: number;
-	/** @description The statement as uploaded. */
-	file?: DirectusFile | string | null;
-	/** @description The statement filed under Financial reports. */
-	report?: HoaFinancialReport | string | null;
-	/** @description Which CSV column is which, offered again next time. */
-	column_map?: Record<string, any> | null;
-	/** @description Where it is. */
-	state?: 'draft' | 'imported' | 'removed';
-	/** @description Replay key, <organization>:<clientKey>. */
-	client_key?: string | null;
-	/** @description Why it was removed. */
-	removed_reason?: string | null;
-	user_created?: DirectusUser | string | null;
-	date_created?: string | null;
-	user_updated?: DirectusUser | string | null;
-	date_updated?: string | null;
-}
-
-export interface BankRowLine {
-	/** @primaryKey */
-	id: string;
-	/** @description The community. @required */
-	organization: HoaOrganization | string;
-	/** @description The bank row. @required */
-	row: BankTransaction | string;
-	/** @description The worksheet year, for reads by year. */
-	past_year?: PastYear | string | null;
-	/** @description Order within the row. */
-	position?: number | null;
-	/** @description Signed, as the row. @required */
-	amount: number;
-	/** @description What the line is. */
-	kind?: 'owner_payment' | 'paid_ahead' | 'expense' | 'transfer' | 'bank_interest' | 'other_income' | 'bank_fee' | 'owner_refund' | 'not_ours' | 'unexplained' | null;
-	/** @description The home. */
-	unit?: HoaUnit | string | null;
-	/** @description The person. */
-	member?: HoaMember | string | null;
-	/** @description The fund. */
-	fund?: FinanceFund | string | null;
-	/** @description An income key or an expense category key. */
-	category?: 'dues' | 'assessment' | 'late_fee' | 'bank_interest' | 'other_income' | 'insurance' | 'landscaping' | 'utilities' | 'maintenance' | 'management' | 'professional' | 'admin' | 'taxes_licenses' | 'bank_fees' | 'reserve_projects' | 'amenities' | 'other' | null;
-	/** @description [{ month: "YYYY-MM", cents }] */
-	for_months?: Record<string, any> | null;
-	/** @description Who chose the months. */
-	months_by?: 'rule' | 'person' | 'assistant' | null;
-	/** @description The vendor paid. */
-	vendor?: HoaVendor | string | null;
-	/** @description The other half of a transfer. */
-	other_row?: BankTransaction | string | null;
-	/** @description A person's note. */
-	note?: string | null;
-	/** @description Where a suggestion came from. */
-	suggested_from?: 'assistant' | 'same_payee' | 'dues_amount' | 'pairing' | 'split_rule' | null;
-	/** @description Why it was suggested. */
-	suggested_reason?: string | null;
-	/** @description Who confirmed it. Empty: a suggestion, counted nowhere. */
-	confirmed_by?: DirectusUser | string | null;
-	/** @description When it was confirmed. */
-	confirmed_at?: string | null;
-	user_created?: DirectusUser | string | null;
-	date_created?: string | null;
-	user_updated?: DirectusUser | string | null;
-	date_updated?: string | null;
-}
-
-export interface PastYear {
-	/** @primaryKey */
-	id: string;
-	/** @description The community. @required */
-	organization: HoaOrganization | string;
-	/** @description The year the fiscal year ends in. @required */
-	year: number;
-	/** @description "<organization>:<year>": one per community and year. @required */
-	scope_key: string;
-	/** @description Where the year's money comes from. */
-	source?: 'statements' | 'reference_ledger';
-	/** @description Working until closed. */
-	state?: 'working' | 'closed';
-	/** @description Per home, cents owed on the first day. */
-	opening_owed?: Record<string, any> | null;
-	/** @description Per fund, cents held on the first day. Typed, not from statements. */
-	opening_funds?: Record<string, any> | null;
-	/** @description Per home and month, the owed total (null: owes nothing). */
-	overrides?: Record<string, any> | null;
-	/** @description The old treasurer's totals, for comparison only (§8.1). */
-	old_records?: Record<string, any> | null;
-	/** @description When it was closed. */
-	closed_at?: string | null;
-	/** @description Who closed it. */
-	closed_by?: DirectusUser | string | null;
-	/** @description Why it was reopened. */
-	reopened_reason?: string | null;
-	/** @description When owners were shown it. */
-	shared_at?: string | null;
-	/** @description Who shared it. */
-	shared_by?: DirectusUser | string | null;
-	/** @description When sharing was taken back. */
-	unshared_at?: string | null;
-	user_created?: DirectusUser | string | null;
-	date_created?: string | null;
-	user_updated?: DirectusUser | string | null;
-	date_updated?: string | null;
-}
-
-export interface PastReferenceRow {
-	/** @primaryKey */
-	id: string;
-	/** @description The community. @required */
-	organization: HoaOrganization | string;
-	/** @description The fiscal year. */
-	year?: number | null;
-	/** @description The home. */
-	unit?: HoaUnit | string | null;
-	/** @description The old ledger's date. */
-	date?: string | null;
-	/** @description The old ledger's words. */
-	description?: string | null;
-	/** @description Charged. */
-	charged?: number | null;
-	/** @description Paid. */
-	paid?: number | null;
-	/** @description The upload it came from, to remove one load whole. */
-	import_key?: string | null;
-	user_created?: DirectusUser | string | null;
-	date_created?: string | null;
-	user_updated?: DirectusUser | string | null;
-	date_updated?: string | null;
-}
-
-export interface PastYearNote {
-	/** @primaryKey */
-	id: string;
-	/** @description The community. @required */
-	organization: HoaOrganization | string;
-	/** @description The fiscal year. */
-	year?: number | null;
-	/** @description The home. */
-	unit?: HoaUnit | string | null;
-	/** @description Who wrote it. */
-	member?: HoaMember | string | null;
-	/** @description What looks wrong. */
-	note?: string | null;
-	/** @description Their proof. */
-	file?: DirectusFile | string | null;
-	/** @description Open until answered. */
-	state?: 'open' | 'answered';
-	/** @description The answer. */
-	answer?: string | null;
-	/** @description Who answered. */
-	answered_by?: DirectusUser | string | null;
-	/** @description When it was answered. */
-	answered_at?: string | null;
-	user_created?: DirectusUser | string | null;
-	date_created?: string | null;
-	user_updated?: DirectusUser | string | null;
-	date_updated?: string | null;
-}
-
-export interface PastRate {
-	/** @primaryKey */
-	id: string;
-	/** @description The community. @required */
-	organization: HoaOrganization | string;
-	/** @description YYYY-MM. @required */
-	from_month: string;
-	/** @description A later rate replaces an earlier one of its own stream. */
-	stream?: 'dues' | 'assessment';
-	/** @description Which homes. */
-	scope?: 'all' | 'group' | 'unit' | null;
-	/** @description Unit ids. */
-	units?: Record<string, any> | null;
-	/** @description How it is split. */
-	method?: 'equal' | 'unit_rate' | 'percent_interest' | null;
-	/** @description The amount. */
-	amount?: number | null;
-	/** @description Per home, where they differ. */
-	unit_amounts?: Record<string, any> | null;
-	/** @description How often. */
-	frequency?: 'monthly' | 'quarterly' | 'yearly' | 'once' | null;
-	/** @description For a once-only charge. */
-	due_date?: string | null;
-	/** @description What it was. */
-	title?: string | null;
-	/** @description [{ fundId, cents?, bps? }] */
-	fund_lines?: Record<string, any> | null;
-	/** @description From a record, or suggested from payments. */
-	basis?: 'record' | 'from_payments' | null;
-	/** @description The minutes or notice. */
-	document?: DirectusFile | string | null;
-	user_created?: DirectusUser | string | null;
-	date_created?: string | null;
-	user_updated?: DirectusUser | string | null;
-	date_updated?: string | null;
 }
 
 export interface BillingAccountMember {
@@ -3582,6 +3452,136 @@ export interface OrgAuditLog {
 	/** @description Which payload shape this row holds. */
 	schema_version?: number;
 	date_created?: string | null;
+}
+
+export interface PastRate {
+	/** @primaryKey */
+	id: string;
+	/** @description The community. @required */
+	organization: HoaOrganization | string;
+	/** @description YYYY-MM. @required */
+	from_month: string;
+	/** @description A later rate replaces an earlier one of its own stream. */
+	stream?: 'dues' | 'assessment';
+	/** @description Which homes. */
+	scope?: 'all' | 'group' | 'unit' | null;
+	/** @description Unit ids. */
+	units?: Record<string, any> | null;
+	/** @description How it is split. */
+	method?: 'equal' | 'unit_rate' | 'percent_interest' | null;
+	/** @description The amount. */
+	amount?: number | null;
+	/** @description Per home, where they differ. */
+	unit_amounts?: Record<string, any> | null;
+	/** @description How often. */
+	frequency?: 'monthly' | 'quarterly' | 'yearly' | 'once' | null;
+	/** @description For a once-only charge. */
+	due_date?: string | null;
+	/** @description What it was. */
+	title?: string | null;
+	/** @description [{ fundId, cents?, bps? }] */
+	fund_lines?: Record<string, any> | null;
+	/** @description From a record, or suggested from payments. */
+	basis?: 'record' | 'from_payments' | null;
+	/** @description The minutes or notice. */
+	document?: DirectusFile | string | null;
+	user_created?: DirectusUser | string | null;
+	date_created?: string | null;
+	user_updated?: DirectusUser | string | null;
+	date_updated?: string | null;
+}
+
+export interface PastReferenceRow {
+	/** @primaryKey */
+	id: string;
+	/** @description The community. @required */
+	organization: HoaOrganization | string;
+	/** @description The fiscal year. */
+	year?: number | null;
+	/** @description The home. */
+	unit?: HoaUnit | string | null;
+	/** @description The old ledger's date. */
+	date?: string | null;
+	/** @description The old ledger's words. */
+	description?: string | null;
+	/** @description Charged. */
+	charged?: number | null;
+	/** @description Paid. */
+	paid?: number | null;
+	/** @description The upload it came from, to remove one load whole. */
+	import_key?: string | null;
+	user_created?: DirectusUser | string | null;
+	date_created?: string | null;
+	user_updated?: DirectusUser | string | null;
+	date_updated?: string | null;
+}
+
+export interface PastYearNote {
+	/** @primaryKey */
+	id: string;
+	/** @description The community. @required */
+	organization: HoaOrganization | string;
+	/** @description The fiscal year. */
+	year?: number | null;
+	/** @description The home. */
+	unit?: HoaUnit | string | null;
+	/** @description Who wrote it. */
+	member?: HoaMember | string | null;
+	/** @description What looks wrong. */
+	note?: string | null;
+	/** @description Their proof. */
+	file?: DirectusFile | string | null;
+	/** @description Open until answered. */
+	state?: 'open' | 'answered';
+	/** @description The answer. */
+	answer?: string | null;
+	/** @description Who answered. */
+	answered_by?: DirectusUser | string | null;
+	/** @description When it was answered. */
+	answered_at?: string | null;
+	user_created?: DirectusUser | string | null;
+	date_created?: string | null;
+	user_updated?: DirectusUser | string | null;
+	date_updated?: string | null;
+}
+
+export interface PastYear {
+	/** @primaryKey */
+	id: string;
+	/** @description The community. @required */
+	organization: HoaOrganization | string;
+	/** @description The year the fiscal year ends in. @required */
+	year: number;
+	/** @description "<organization>:<year>": one per community and year. @required */
+	scope_key: string;
+	/** @description Where the year's money comes from. */
+	source?: 'statements' | 'reference_ledger';
+	/** @description Working until closed. */
+	state?: 'working' | 'closed';
+	/** @description Per home, cents owed on the first day. */
+	opening_owed?: Record<string, any> | null;
+	/** @description Per fund, cents held on the first day. Typed, not from statements. */
+	opening_funds?: Record<string, any> | null;
+	/** @description Per home and month, the owed total (null: owes nothing). */
+	overrides?: Record<string, any> | null;
+	/** @description The old treasurer's totals, for comparison only (§8.1). */
+	old_records?: Record<string, any> | null;
+	/** @description When it was closed. */
+	closed_at?: string | null;
+	/** @description Who closed it. */
+	closed_by?: DirectusUser | string | null;
+	/** @description Why it was reopened. */
+	reopened_reason?: string | null;
+	/** @description When owners were shown it. */
+	shared_at?: string | null;
+	/** @description Who shared it. */
+	shared_by?: DirectusUser | string | null;
+	/** @description When sharing was taken back. */
+	unshared_at?: string | null;
+	user_created?: DirectusUser | string | null;
+	date_created?: string | null;
+	user_updated?: DirectusUser | string | null;
+	date_updated?: string | null;
 }
 
 export interface PayLink {
