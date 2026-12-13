@@ -10,6 +10,7 @@ const COLLECTION_RULES_AND_START_DATE = [
   "interest_enabled",
   "interest_rate",
   "interest_rate_history",
+  "late_fee_history",
   "collection_rules_preset",
   "books_start_date",
 ] as const;

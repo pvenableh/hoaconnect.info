@@ -9,7 +9,9 @@
  * apply takes the HOA Admin policy's update on them away. `preset` fills its
  * values first and the body's own values win. A change to the interest in
  * force appends `{ from: today, rate }` to `interest_rate_history` (off is
- * rate 0). A rate over 18% is 422. One audit line lists each change.
+ * rate 0), and a change to the late-fee settings in force appends them from
+ * today to `late_fee_history` (4.12). A rate over 18% is 422. One audit line
+ * lists each change.
  */
 import { readItems, updateItem } from "@directus/sdk";
 import { z } from "zod";
@@ -20,6 +22,7 @@ import { COLLECTION_RULE_SETTINGS, interestChangeWords, MAX_INTEREST_RATE, nextR
 import { rateHistoryOf } from "#core/shared/billing/interest";
 import { dayInZone } from "#core/shared/billing/dues-plan";
 import { BILLING_TIMEZONE } from "#core/server/utils/dues-setup";
+import { lateFeeHistoryOf, lateFeeSettingsOfRow, nextLateFeeHistory } from "#core/shared/billing/late-fee-history";
 
 const money = z.number({ message: "Use a number." }).finite().min(0, "Use zero or more.").max(100_000);
 const percent = z.number({ message: "Use a number." }).finite().min(0, "Use zero or more.").max(100, "Up to 100%.");
@@ -107,7 +110,7 @@ export default defineEventHandler(async (event) => {
 
   const directus = getTypedDirectus();
   const [org] = ((await directus.request(
-    readItems("hoa_organizations" as never, { filter: { id: { _eq: orgId } } as never, fields: ["name", ...FIELDS, "interest_rate_history"] as never, limit: 1 })
+    readItems("hoa_organizations" as never, { filter: { id: { _eq: orgId } } as never, fields: ["name", "date_created", ...FIELDS, "interest_rate_history", "late_fee_history"] as never, limit: 1 })
   )) ?? []) as any[];
   if (!org) throw createError({ statusCode: 404, message: "Community not found." });
 
@@ -121,9 +124,17 @@ export default defineEventHandler(async (event) => {
   if (!changed.length) return { ...before, interest_rate_history: rateHistoryOf(org.interest_rate_history) };
 
   const state = (v: Record<Field, unknown>) => ({ enabled: v.interest_enabled === true, rate: v.interest_rate == null ? null : Number(v.interest_rate) });
-  const history = nextRateHistory(rateHistoryOf(org.interest_rate_history), state(after), dayInZone(BILLING_TIMEZONE()));
+  const today = dayInZone(BILLING_TIMEZONE());
+  const history = nextRateHistory(rateHistoryOf(org.interest_rate_history), state(after), today);
+  // The late-fee settings in force from today (4.12): books rule 18 reads each fee's day.
+  const feeHistory = nextLateFeeHistory(lateFeeHistoryOf(org.late_fee_history), lateFeeSettingsOfRow(before), lateFeeSettingsOfRow(after), today, org.date_created ?? null);
   await directus.request(
-    updateItem("hoa_organizations" as never, orgId as never, { ...patch, ...(history ? { interest_rate_history: history } : {}) } as never, { fields: ["id"] } as never)
+    updateItem(
+      "hoa_organizations" as never,
+      orgId as never,
+      { ...patch, ...(history ? { interest_rate_history: history } : {}), ...(feeHistory ? { late_fee_history: feeHistory } : {}) } as never,
+      { fields: ["id"] } as never
+    )
   );
 
   const phrases = changed

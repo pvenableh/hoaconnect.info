@@ -39,6 +39,8 @@ import { clearPayout, clearingWords } from "../billing/payout-clearing";
 import { isUnidentified } from "./unidentified";
 import { isOfflinePayment } from "../receivables/record";
 import { addDays, earnsInterest, interestFor, rateHistoryOf } from "../billing/interest";
+import { lateFeeSettingsOf } from "../billing/late-fee-defaults";
+import { lateFeeHistoryOf, lateFeeSettingsOn } from "../billing/late-fee-history";
 import { buildPack, packProblems, settledMonths, type PackRows } from "./bookkeeper-pack";
 
 type Ref = string | { id?: unknown } | null | undefined;
@@ -166,6 +168,10 @@ export interface BooksRows {
     late_fee_amount?: unknown;
     late_fee_percent?: unknown;
     late_fee_cap?: unknown;
+    late_fee_enabled?: boolean | null;
+    late_fee_repeat?: string | null;
+    /** The late-fee settings in force from each day (4.12): rule 18 reads each fee's. */
+    late_fee_history?: unknown;
     interest_rate_history?: unknown;
   } | null;
   charges: BooksCharge[];
@@ -894,9 +900,11 @@ const fullyWaived = (rows: BooksRows, chargeId: string): boolean =>
  * brought-forward assessments part), a parent's ranges never overlap, and each
  * line equals `interestFor` over its range recomputed from the allocations
  * recorded before it was posted, with the community's rate history. Late
- * fees: never on interest, a late fee or collection costs; under
- * `greater_of`, none above the greater of the flat amount and the percent of
- * the installment, and a parent's fees within the cap.
+ * fees: never on interest, a late fee or collection costs; each against the
+ * settings of its own day (`late_fee_history`, 4.12): none above what they
+ * allow (under `greater_of` every fee, else the worker's), a worker's flat or
+ * greater-of fee not below the flat amount (less only what the cap had used),
+ * and a parent's fees within the cap.
  */
 function interestRule(rows: BooksRows): { checked: number; failures: BooksFailure[] } {
   const failures: BooksFailure[] = [];
@@ -946,28 +954,60 @@ function interestRule(rows: BooksRows): { checked: number; failures: BooksFailur
     }
   }
 
-  const kind = rows.community?.late_fee_kind ?? null;
-  const flat = cents(rows.community?.late_fee_amount);
-  const pct = Number(rows.community?.late_fee_percent ?? 0) || 0;
-  const cap = rows.community?.late_fee_cap == null || rows.community?.late_fee_cap === "" ? null : cents(rows.community.late_fee_cap);
+  // Late fees, each against the settings of its own day (4.12, late_fee_history).
+  const now = lateFeeSettingsOf((rows.community ?? {}) as never);
+  const feeHistory = lateFeeHistoryOf(rows.community?.late_fee_history);
+  const feeDay = (fee: BooksCharge) => String(fee.due_date ?? fee.date_created ?? "").slice(0, 10);
+  const fees = live.filter((c) => c.request_type === "late_fee" && c.source_id);
   const feeTotals = new Map<string, number>();
-  for (const fee of live.filter((c) => c.request_type === "late_fee" && c.source_id)) {
+  // Fees per parent, oldest first: what the cap had left for each.
+  const before = new Map<string, number>();
+  for (const fee of [...fees].sort((a, b) => feeDay(a).localeCompare(feeDay(b)) || String(a.date_created ?? "").localeCompare(String(b.date_created ?? "")))) {
     checked++;
     const parent = byId.get(String(fee.source_id));
     if (!parent) continue;
+    // What was posted: a fee waived in part was posted at its amount plus what was waived.
+    const posted = cents(fee.amount) + waivedCents(rows, fee.id);
+    const earlier = before.get(parent.id) ?? 0;
+    before.set(parent.id, earlier + posted);
     feeTotals.set(parent.id, (feeTotals.get(parent.id) ?? 0) + cents(fee.amount));
     if (NO_FEES.has(String(parent.request_type))) {
       failures.push({ message: `${title(fee)}: a late fee on ${title(parent)}, which never earns one`, rows: [charge(fee.id), charge(parent.id)] });
       continue;
     }
-    if (kind === "greater_of") {
-      const most = Math.max(flat, Math.round(((cents(parent.amount) + waivedCents(rows, parent.id, fee.date_created)) * pct) / 100));
-      if (cents(fee.amount) > most) failures.push({ message: `${title(fee)}: ${usd(cents(fee.amount))} is more than the greater of the fee and its percent, ${usd(most)}`, rows: [charge(fee.id), charge(parent.id)] });
+    const day = feeDay(fee);
+    const s = lateFeeSettingsOn(day, feeHistory, now);
+    const installment = cents(parent.amount) + waivedCents(rows, parent.id, fee.date_created);
+    const flat = cents(s.amount);
+    const capLeft = s.cap != null ? Math.max(0, cents(s.cap) - earlier) : null;
+    // Too high: over the setting of its day (every fee under greater_of, as before; the worker's fees under any kind).
+    const worker = fee.source === "late_fee";
+    const most =
+      s.kind === "greater_of"
+        ? Math.max(flat, Math.round((installment * (s.percent ?? 0)) / 100))
+        : s.kind === "percent"
+          ? Math.round((installment * s.amount) / 100)
+          : flat;
+    if ((s.kind === "greater_of" || worker) && cents(fee.amount) > most) {
+      const allows = s.kind === "greater_of" ? "the greater of the fee and its percent" : `the setting of ${day} allows`;
+      failures.push({ message: `${title(fee)}: ${usd(cents(fee.amount))} is more than ${allows}, ${usd(most)}`, rows: [charge(fee.id), charge(parent.id)] });
+      continue;
+    }
+    // Too low: a fee the worker posted is the setting of its day, less only what the cap had used.
+    // Percent fees follow what was still owed that day, which the rows don't keep: no floor.
+    if (!worker || s.kind === "percent") continue;
+    const least = capLeft == null ? flat : Math.min(flat, capLeft);
+    if (posted < least) {
+      failures.push({ message: `${title(fee)}: ${usd(posted)} is less than the setting of ${day}, ${usd(least)}`, rows: [charge(fee.id), charge(parent.id)] });
     }
   }
-  if (kind === "greater_of" && cap != null && cap > 0) {
-    for (const [parentId, total] of feeTotals) {
-      if (total > cap) failures.push({ message: `${title(byId.get(parentId))}: late fees ${usd(total)} are over the cap ${usd(cap)}`, rows: [charge(parentId)] });
+  // The cap, by the setting of each parent's latest fee.
+  for (const [parentId, total] of feeTotals) {
+    const last = fees.filter((f) => String(f.source_id) === parentId).map(feeDay).sort().pop() ?? "";
+    const s = lateFeeSettingsOn(last, feeHistory, now);
+    const cap = s.cap != null ? cents(s.cap) : null;
+    if ((s.kind === "greater_of" || fees.some((f) => String(f.source_id) === parentId && f.source === "late_fee")) && cap != null && cap > 0 && total > cap) {
+      failures.push({ message: `${title(byId.get(parentId))}: late fees ${usd(total)} are over the cap ${usd(cap)}`, rows: [charge(parentId)] });
     }
   }
   return { checked, failures };
@@ -1150,7 +1190,7 @@ export function booksReadSpecs(
   return {
     org: {
       collection: "hoa_organizations",
-      fields: ["id", "name", "slug", "payments_test_mode", "books_start_date", "timezone", "payment_grace_period_days", "late_fee_kind", "late_fee_amount", "late_fee_percent", "late_fee_cap", "interest_rate_history"],
+      fields: ["id", "name", "slug", "payments_test_mode", "books_start_date", "timezone", "payment_grace_period_days", "late_fee_kind", "late_fee_amount", "late_fee_percent", "late_fee_cap", "late_fee_enabled", "late_fee_repeat", "late_fee_history", "interest_rate_history"],
       filter: { id: { _eq: orgId } },
       limit: 1,
     },
