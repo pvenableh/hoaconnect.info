@@ -77,6 +77,8 @@
       </p>
     </section>
 
+    <SettingsManagerChargeAsks :organization="organization" @updated="(org: HoaOrganization) => emit('updated', org)" />
+
     <PaymentCollectionRulesPresetSheet v-model:open="floridaOpen" :organization="onFile" @applied="applied" />
 
     <!-- One sheet, its body by group. Each Save writes the form's one payload. -->

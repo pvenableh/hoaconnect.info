@@ -12,6 +12,8 @@
 import type { H3Event } from "h3";
 import { boardTitleToActor, capabilitiesFor, type Actor } from "#core/shared/permissions";
 import type { Seat } from "#core/shared/money/approval-rule";
+import { managersMayAskCharges } from "#core/shared/money/charge-asks";
+import { loadFeatureOrg } from "./features";
 
 export async function canReadMoney(event: H3Event, orgId: string): Promise<boolean> {
   // Money:read belongs to the admin hat and the board seats, nothing else, so
@@ -33,7 +35,11 @@ export interface MoneyAccess {
   canRead: boolean;
   /** money:enter: admin, a current board seat, or a property manager with the projects grant. */
   canEnter: boolean;
-  /** The charge asks (requireChargeAsk): admin or a current board seat, never a manager. */
+  /**
+   * The charge asks: admin or a current board seat. A manager, where the
+   * community allows it, asks through requireMoveWaiveAsk but never reads the
+   * books, so never gets this from a money read.
+   */
   canAsk: boolean;
 }
 
@@ -163,20 +169,53 @@ export async function requireMoneyEnter(event: H3Event, orgId: string): Promise<
 }
 
 /**
- * The charge asks (Ask to Waive, Move, Issue a Credit; spec-payments-desk §8):
- * an admin or a current board seat, never a manager, whatever their grants
- * (the projects grant's money:enter is for expenses). 401 without a session,
- * 400 without `orgId`, 403 otherwise.
+ * Who is asking, and whether they are an admin or a current board seat (the
+ * seats all hold money:enter). 401 without a session, 400 without `orgId`.
  */
-export async function requireChargeAsk(event: H3Event, orgId: string): Promise<{ userId: string; isAdmin: boolean }> {
+async function adminOrSeat(event: H3Event, orgId: string): Promise<{ userId: string; isAdmin: boolean; allowed: boolean }> {
   const session = await requireUserSession(event);
   const userId = String((session.user as { id?: unknown } | undefined)?.id ?? "");
   if (!orgId) throw createError({ statusCode: 400, message: "orgId is required" });
   const [admin, seat] = await Promise.all([checkAdminAccess(event, orgId), getBoardSeatActor(event, orgId)]);
-  if (!admin.isAdmin && !(seat && capabilitiesFor([seat]).includes("money:enter"))) {
-    throw createError({ statusCode: 403, message: "Only the board or an admin can ask for this." });
+  const isAdmin = !!admin.isAdmin;
+  return { userId, isAdmin, allowed: isAdmin || (!!seat && capabilitiesFor([seat]).includes("money:enter")) };
+}
+
+const ASK_REFUSED = "Only the board or an admin can ask for this.";
+
+/**
+ * The charge asks (Ask to Waive, Move, Issue a Credit; spec-payments-desk §8):
+ * an admin or a current board seat, never a manager, whatever their grants
+ * (the projects grant's money:enter is for expenses). 401 without a session,
+ * 400 without `orgId`, 403 otherwise. Ask to Waive and Move go through
+ * requireMoveWaiveAsk, which a community can open to managers.
+ */
+export async function requireChargeAsk(event: H3Event, orgId: string): Promise<{ userId: string; isAdmin: boolean }> {
+  const { userId, isAdmin, allowed } = await adminOrSeat(event, orgId);
+  if (!allowed) throw createError({ statusCode: 403, message: ASK_REFUSED });
+  return { userId, isAdmin };
+}
+
+/**
+ * Ask to Waive and Move: requireChargeAsk, plus a property manager with the
+ * projects grant where the community lets managers ask (Decided 13, amended;
+ * off by default). Asking is all it gives: only board seats decide.
+ */
+export async function requireMoveWaiveAsk(event: H3Event, orgId: string): Promise<{ userId: string; isAdmin: boolean }> {
+  const { userId, isAdmin, allowed } = await adminOrSeat(event, orgId);
+  if (allowed) return { userId, isAdmin };
+  const grants = await getManagerGrants(event, orgId);
+  if (grants?.projects === true && managersMayAskCharges((await loadFeatureOrg(orgId)).modules)) {
+    return { userId, isAdmin };
   }
-  return { userId, isAdmin: !!admin.isAdmin };
+  throw createError({ statusCode: 403, message: ASK_REFUSED });
+}
+
+/** The community's money settings a board seat may change as well as an admin. */
+export async function requireAdminOrBoardSeat(event: H3Event, orgId: string): Promise<{ userId: string; isAdmin: boolean }> {
+  const { userId, isAdmin, allowed } = await adminOrSeat(event, orgId);
+  if (!allowed) throw createError({ statusCode: 403, message: "Only an admin or a board member can change this." });
+  return { userId, isAdmin };
 }
 
 /** A `limit` query value, clamped to 1..max. */

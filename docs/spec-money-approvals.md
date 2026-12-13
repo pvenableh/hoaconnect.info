@@ -56,7 +56,7 @@ The rule is a pure function in `core/shared/money/approval-rule.ts`. It decides 
 |---|---|---|
 | Read the books and every approval | Every board seat, admins | `money:read` (exists) |
 | Enter, edit, submit, record paid, upload a receipt; ask for a void | Every board seat, admins, a manager with the `projects` grant | `money:enter` (new; replaces the unused `money:write`) |
-| Ask to waive or move an owner charge | Every board seat and admins. Never a manager, whatever their grants (plan-payments-easy Decided 13): managers ask the board | admin, or a seat with `money:enter` |
+| Ask to waive or move an owner charge | Every board seat and admins. A manager with the `projects` grant only where the community turns it on (off by default, plan-payments-easy Decided 13); the board still approves | admin, or a seat with `money:enter` |
 | Approve or reject | People the rule makes eligible for that approval | The rule |
 | Delete a draft, or void a submitted expense that has no decisions | The person who entered it, or an admin | `money:enter` |
 

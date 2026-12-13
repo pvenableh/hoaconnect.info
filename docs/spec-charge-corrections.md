@@ -19,7 +19,7 @@ Plan: `docs/plan-role-first-ux.md` §7, "Queued: correcting a charge". Builds on
 3. **The wrong household is a `move` approval**, only while nothing is paid. Approved, the charge moves and its unpaid late fees are canceled. Both households are told.
 4. **A full waiver takes the charge's unpaid late fees with it**, in the same approval, listed so the approvers see the total. A partial waiver leaves them; each late fee can still be waived on its own.
 5. **The owner hears when what they owe, or when it is due, changes**: amount up or down, due date, withdrawn, waived, moved to or away from them. Not title, description or notes.
-6. **Admins make the free corrections** (as they create charges today). **Asking** for a partial waiver or a move is for admins and board seats, like Ask to waive; never a manager (plan-payments-easy Decided 13). The HOA Admin role approves nothing.
+6. **Admins make the free corrections** (as they create charges today). **Asking** for a partial waiver or a move is for admins and board seats, like Ask to waive; a manager with the projects grant only where the community turns it on (off by default; plan-payments-easy Decided 13). The HOA Admin role approves nothing.
 
 ## What each correction does
 

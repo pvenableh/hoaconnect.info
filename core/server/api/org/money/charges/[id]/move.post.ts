@@ -1,7 +1,8 @@
 /**
  * POST /api/org/money/charges/[id]/move — ask to move a charge to the right
  * household (docs/spec-charge-corrections.md, decision 3). An admin or a board
- * seat, never a manager (plan-payments-easy Decided 13).
+ * seat; a manager with the projects grant only where the community allows it
+ * (requireMoveWaiveAsk; plan-payments-easy Decided 13).
  *
  * A charge entered against the wrong household gives up income from one
  * household, so moving it takes the same approval as a waiver: this opens a
@@ -33,7 +34,7 @@ export default defineEventHandler(async (event) => {
   if (!parsed.success) throw createError({ statusCode: 400, message: parsed.error.issues[0]?.message ?? "Check the form." });
   const { orgId, member, reason } = parsed.data;
 
-  const viewer = await requireChargeAsk(event, orgId);
+  const viewer = await requireMoveWaiveAsk(event, orgId);
   await requireModule(event, orgId, "payments");
   await requireNoAccountingLead(orgId); // QuickBooks leads: spec-quickbooks.md Q6, 409 quickbooks_leads
   const charge = await loadCorrectableCharge(orgId, id);
