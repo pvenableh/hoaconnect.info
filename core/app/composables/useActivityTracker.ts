@@ -11,7 +11,7 @@
 // Module-level queue = one shared buffer on the client (this composable is only
 // used client-side, via the .client plugin and explicit calls).
 
-import type { RawActivityEvent, ActivityEventType } from "#core/shared/activity/events";
+import { isPayLinkPath, type RawActivityEvent, type ActivityEventType } from "#core/shared/activity/events";
 
 const queue: RawActivityEvent[] = [];
 let flushTimer: ReturnType<typeof setTimeout> | null = null;
@@ -82,7 +82,8 @@ export function useActivityTracker() {
 
   const trackEvent = (type: ActivityEventType, payload: Partial<RawActivityEvent> = {}) =>
     enqueue({ type, ...payload });
-  const trackPageView = (path: string) => enqueue({ type: "page_view", path });
+  // A pay link's page is public and its path is the credential: never sent.
+  const trackPageView = (path: string) => (isPayLinkPath(path) ? undefined : enqueue({ type: "page_view", path }));
   const trackSessionStart = () => enqueue({ type: "session_start" });
   const trackDownload = (opts: TrackDownloadOptions) =>
     enqueue({

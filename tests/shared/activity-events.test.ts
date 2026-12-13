@@ -83,4 +83,12 @@ describe("normalizeActivityBatch", () => {
     expect(normalizeActivityBatch("nope")).toEqual([]);
     expect(normalizeActivityBatch(undefined)).toEqual([]);
   });
+
+  it("a pay link's page is never recorded, and no event keeps its path (spec-pay-link §1 rule 10)", () => {
+    for (const path of ["/pay/AS-8Mr62AkgwmSsZUYV06O1rbdKCs1Wg0kCQvhIMkgpK78gkDw", "/p/SRGZ-D4SS-4R", "/pay/return?payment_intent=pi_1", "/p"]) {
+      expect(normalizeActivityEvent({ type: "page_view", path }), path).toBeNull();
+      expect(normalizeActivityEvent({ type: "search", path })).toMatchObject({ event_type: "search", path: null });
+    }
+    for (const path of ["/payments-test/payments", "/pay-later", "/oak/pay"]) expect(normalizeActivityEvent({ type: "page_view", path })?.path).toBe(path);
+  });
 });
