@@ -1,0 +1,381 @@
+/**
+ * The Past Years labelling screen (docs/spec-past-books.md §14, PB.5): views
+ * and filters, the inline editor's states (adds up or not, wrong sign, a
+ * closed year), bulk labelling in one request, the desk keys, the phone sheet,
+ * and who sees the statement upload (§11).
+ */
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
+import { defineComponent, h, ref, resolveComponent, shallowRef, Suspense, useId } from "vue";
+
+const toast = vi.hoisted(() => Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }));
+vi.mock("vue-sonner", () => ({ toast }));
+vi.stubGlobal("formatCalendarDay", (d: string | null) => d ?? "");
+
+const phone = ref(false);
+const confirm = vi.fn(async (_o: unknown) => true);
+vi.stubGlobal("resolveComponent", resolveComponent);
+vi.stubGlobal("shallowRef", shallowRef);
+vi.stubGlobal("useId", useId);
+vi.stubGlobal("usePhoneLayout", () => phone);
+vi.stubGlobal("useConfirm", () => ({ confirm }));
+vi.stubGlobal("useSelectedOrg", async () => ({ selectedOrgId: ref("org-1") }));
+vi.stubGlobal("useOrgNavigation", () => ({ buildOrgPath: (p: string) => `/acme${p}` }));
+
+const line = (patch: Record<string, unknown>) => ({
+  id: `l-${Math.random()}`, amount: 0, kind: "expense", unit: null, member: null, fund: null, category: null, forMonths: null, monthsBy: null,
+  vendor: null, otherRow: null, note: null, suggestedFrom: null, confirmed: true, ...patch,
+});
+const row = (id: string, date: string, amount: number, name: string, extra: Record<string, unknown> = {}) => ({
+  id, date, amount, name, account: "chk", unit: null as string | null, vendor: null, lines: [] as any[], ...extra,
+});
+
+const freshRows = () => [
+  row("r1", "2026-03-03", 500, "ZELLE FROM JANE DOE"),
+  row("r2", "2026-03-04", -120, "GREEN LAWNS"),
+  row("r3", "2026-03-05", -80, "FPL", { lines: [line({ amount: -80, category: "utilities", fund: "f-op" })] }),
+  row("r4", "2026-04-02", 380, "ZELLE FROM SAM LEE", { lines: [line({ amount: 380, kind: "owner_payment", unit: "u4b" })] }),
+  row("r5", "2026-04-09", -40, "WRONG BANK", { lines: [line({ amount: -40, kind: "not_ours", note: "Not us" })] }),
+  row("r6", "2026-04-10", 200, "ZELLE FROM PAT", { lines: [line({ amount: 200, kind: "owner_payment", unit: "u5a", confirmed: false, suggestedFrom: "same_payee" })] }),
+  row("r7", "2026-05-01", -60, "PLUMBER", { lines: [line({ amount: -20, category: "maintenance", fund: "f-op" })] }),
+];
+
+const world = { canUpload: true, canLabel: true, state: "working" as string, rows: freshRows() };
+let calls: Array<{ url: string; method: string; body?: any; query?: any }> = [];
+/** Thrown by the next write. */
+let failWrite: Array<{ reason: string; message: string; rows?: unknown[] }> = [];
+
+vi.stubGlobal("$fetch", async (url: string, o: { method?: string; body?: any; query?: any } = {}) => {
+  const method = o.method ?? "GET";
+  calls.push({ url, method, body: o.body, query: o.query });
+  if (url === "/api/org/past-books/years") {
+    return { startDate: "2027-01-01", canLabel: world.canLabel, canUpload: world.canUpload, years: [{ year: 2026, state: world.state, rows: world.rows.length, labelled: 3, partly: 1, unlabelled: 3, notLabelled: 0 }] };
+  }
+  if (url === "/api/org/past-books/years/2026") {
+    return {
+      year: 2026, state: world.state, closedAt: world.state === "closed" ? "2027-02-02" : null, closedBy: world.state === "closed" ? "Pat Lee" : null,
+      startDate: "2027-01-01", fundsOn: true, canLabel: world.canLabel, canUpload: world.canUpload, rows: world.rows,
+      units: [{ id: "u4b", label: "Unit 4B" }, { id: "u5a", label: "Unit 5A" }],
+      funds: [{ id: "f-op", name: "Operating" }, { id: "f-sa", name: "Special assessment" }],
+      vendors: [{ id: "v1", name: "Green Lawns" }],
+      accounts: [{ id: "chk", name: "Operating checking", mask: "6789", fund: "f-op" }],
+    };
+  }
+  if (url === "/api/org/past-books/accounts") return { canUpload: true, startDate: "2027-01-01", accounts: [{ id: "chk", name: "Operating checking", mask: "6789", linked: true, statements: false, imports: [] }] };
+
+  const failure = failWrite.shift();
+  if (failure) {
+    throw Object.assign(new Error(failure.message), { data: { message: failure.message, data: { reason: failure.reason, rows: failure.rows } } });
+  }
+  const made = (rowId: string, lines: any[]) => ({ id: rowId, state: "labelled", lines: lines.map((l) => line({ ...l, confirmed: true })) });
+  if (url === "/api/org/past-books/lines/bulk") {
+    return { rows: o.body.rowIds.map((id: string) => made(id, [{ ...o.body.label, amount: world.rows.find((r) => r.id === id)!.amount }])) };
+  }
+  if (method === "DELETE") return { row: { id: "", lines: [] } };
+  const rowId = decodeURIComponent(url.split("/rows/")[1]!.split("/")[0]!);
+  return { row: made(rowId, o.body.lines) };
+});
+
+const { default: Worksheet } = await import("../../app/components/PastBooks/Worksheet.vue");
+const { default: Row } = await import("../../app/components/PastBooks/Row.vue");
+const { default: LineEditor } = await import("../../app/components/PastBooks/LineEditor.vue");
+
+const pass = (tag = "div") => defineComponent({ inheritAttrs: false, setup: (_, { slots, attrs }) => () => h(tag, attrs, slots.default?.()) });
+const AppPageHeader = defineComponent({ props: ["title"], setup: (p, { slots }) => () => h("header", [p.title, slots.actions?.()]) });
+const AppButton = defineComponent({ inheritAttrs: false, setup: (_, { slots, attrs }) => () => h("button", { type: "button", ...attrs }, slots.default?.()) });
+const AppInput = defineComponent({
+  inheritAttrs: false,
+  props: ["modelValue"],
+  emits: ["update:modelValue"],
+  setup: (p, { attrs, emit }) => () => h("input", { ...attrs, value: p.modelValue ?? "", onInput: (e: Event) => emit("update:modelValue", (e.target as HTMLInputElement).value) }),
+});
+const AppCombobox = defineComponent({
+  props: ["modelValue", "options"],
+  emits: ["update:modelValue"],
+  setup: (p, { emit }) => () =>
+    h("select", { "data-combobox": "", value: p.modelValue, onChange: (e: Event) => emit("update:modelValue", (e.target as HTMLSelectElement).value) }, [
+      h("option", { value: "" }, "—"),
+      ...(p.options as any[]).map((o) => h("option", { value: o.value }, o.label)),
+    ]),
+});
+const AppTabLine = defineComponent({
+  props: ["items", "modelValue"],
+  emits: ["update:modelValue"],
+  setup: (p, { emit }) => () => h("nav", (p.items as any[]).map((i) => h("button", { type: "button", "data-tab": i.value, onClick: () => emit("update:modelValue", i.value) }, `${i.label} ${i.count}`))),
+});
+const AppFilterSheet = defineComponent({
+  props: ["chips"],
+  emits: ["remove", "clear"],
+  setup: (p, { slots, emit }) => () => h("div", [slots.default?.(), ...(p.chips as any[]).map((c) => h("button", { type: "button", "data-chip": c.key, onClick: () => emit("remove", c.key) }, c.label))]),
+});
+const AppBottomSheet = defineComponent({
+  props: ["open", "title"],
+  setup: (p, { slots }) => () => (p.open ? h("section", { "data-sheet": "" }, [slots.default?.(), h("footer", slots.footer?.())]) : null),
+});
+const AppStatusDot = defineComponent({ props: ["label"], setup: (p) => () => h("span", p.label) });
+const stub = (name: string) => defineComponent({ setup: () => () => h("div", { "data-stub": name }) });
+
+let wrapper: VueWrapper;
+async function open() {
+  wrapper?.unmount();
+  wrapper = mount(defineComponent({ setup: () => () => h(Suspense, null, { default: () => h(Worksheet) }) }), {
+    attachTo: document.body,
+    global: {
+      components: {
+        PastBooksRow: Row, PastBooksLineEditor: LineEditor, PastBooksStatementAccounts: stub("statements"), PastBooksUploadSheet: stub("upload"),
+        PageContainer: pass(), AppPageHeader, AppButton, AppInput, AppCombobox, AppTabLine, AppFilterSheet, AppBottomSheet, AppStatusDot,
+        AppEmptyState: pass(), Label: pass("label"), Icon: pass("i"), NuxtLink: pass("a"),
+      },
+    },
+  });
+  await flushPromises();
+  return wrapper;
+}
+const ids = (w: VueWrapper) => w.findAll("[data-row]").map((r) => r.attributes("data-row"));
+const writes = () => calls.filter((c) => c.method !== "GET");
+const editor = (w: VueWrapper) => w.get('[data-testid="line-editor"]');
+const error = (w: VueWrapper) => w.find('[data-testid="editor-error"]').text();
+const openRow = async (w: VueWrapper, id: string) => {
+  await w.get(`[data-row="${id}"] [data-testid="row-label"]`).trigger("click");
+  await flushPromises();
+};
+const save = async (w: VueWrapper) => {
+  await w.get('[data-testid="editor-save"]').trigger("click");
+  await flushPromises();
+};
+const amounts = (w: VueWrapper) => w.findAll('[data-testid="line-editor"] input[data-field="amount"]');
+
+beforeEach(() => {
+  Object.assign(world, { canUpload: true, canLabel: true, state: "working", rows: freshRows() });
+  calls = [];
+  failWrite = [];
+  phone.value = false;
+  confirm.mockClear();
+  toast.success.mockClear();
+  toast.error.mockClear();
+});
+
+describe("views and filters", () => {
+  it("counts each view and keeps only its rows", async () => {
+    const w = await open();
+    expect(ids(w)).toHaveLength(7);
+    expect(w.findAll("[data-tab]").map((t) => t.text())).toEqual(["All 7", "Unlabelled 3", "Owner payments 1", "Expenses 2", "Ignored 1", "Needs a look 2"]);
+    for (const [tab, want] of [["unlabelled", ["r1", "r2", "r6"]], ["owner", ["r4"]], ["expenses", ["r3", "r7"]], ["ignored", ["r5"]], ["look", ["r6", "r7"]]] as const) {
+      await w.get(`[data-tab="${tab}"]`).trigger("click");
+      expect(ids(w), tab).toEqual(want);
+    }
+  });
+
+  it("narrows by home and month, and a chip removes the filter", async () => {
+    const w = await open();
+    await w.get("#py-unit").setValue("u4b");
+    expect(ids(w)).toEqual(["r4"]);
+    await w.get('[data-chip="unit"]').trigger("click");
+    await w.get("#py-month").setValue("2026-03");
+    expect(ids(w)).toEqual(["r1", "r2", "r3"]);
+  });
+
+  it("shows how far each account is labelled", async () => {
+    const w = await open();
+    expect(w.get('[data-testid="progress"]').text()).toContain("Operating checking ••6789: 3 of 7 rows labelled");
+  });
+});
+
+describe("the editor", () => {
+  it("a split must add up: the remainder shows, a short split is refused and nothing is sent", async () => {
+    const w = await open();
+    await openRow(w, "r1");
+    await w.get("[data-combobox]").setValue("u4b");
+    await amounts(w)[0]!.setValue("380");
+    expect(w.get('[data-testid="editor-left"]').text()).toBe("$120.00 left");
+    await w.get('[data-testid="add-line"]').trigger("click");
+    expect((amounts(w)[1]!.element as HTMLInputElement).value).toBe("120.00");
+    expect(w.get('[data-testid="editor-left"]').text()).toBe("$0.00 left");
+    await w.findAll("[data-combobox]")[1]!.setValue("u5a");
+    await amounts(w)[1]!.setValue("100");
+    await save(w);
+    expect(error(w)).toBe("The lines do not add up to the row.");
+    expect(writes()).toHaveLength(0);
+
+    await amounts(w)[1]!.setValue("120");
+    await save(w);
+    expect(writes()).toEqual([
+      expect.objectContaining({
+        url: "/api/org/past-books/rows/r1/lines",
+        method: "PUT",
+        body: { orgId: "org-1", lines: [expect.objectContaining({ amount: 380, unit: "u4b", kind: "owner_payment" }), expect.objectContaining({ amount: 120, unit: "u5a" })] },
+      }),
+    ]);
+    expect(w.find('[data-testid="line-editor"]').exists()).toBe(false);
+    expect(w.get('[data-row="r1"]').text()).toContain("Unit 4B");
+    expect(w.get('[data-row="r1"]').text()).toContain("Labelled");
+  });
+
+  it("refuses the wrong sign, a missing home and a missing category in the routes' words", async () => {
+    const w = await open();
+    await openRow(w, "r1");
+    await save(w);
+    expect(error(w)).toBe("Choose the home.");
+    await w.get("[data-combobox]").setValue("u4b");
+    await amounts(w)[0]!.setValue("-500");
+    await save(w);
+    expect(error(w)).toBe("A line's amount has the wrong sign for its kind or the row.");
+
+    await openRow(w, "r2");
+    await save(w);
+    expect(error(w)).toBe("Choose a category.");
+    expect(writes()).toHaveLength(0);
+  });
+
+  it("sends money out signed as the row, with the account's fund and the months", async () => {
+    const w = await open();
+    await openRow(w, "r2");
+    await editor(w).get('select[data-field="category"]').setValue("landscaping");
+    await save(w);
+    expect(writes()[0]!.body.lines).toEqual([expect.objectContaining({ amount: -120, kind: "expense", category: "landscaping", fund: "f-op" })]);
+
+    await openRow(w, "r1");
+    await w.get("[data-combobox]").setValue("u4b");
+    await w.get('[data-testid="add-month"]').setValue("2026-03");
+    await w.get('[data-testid="add-month"]').setValue("2026-04");
+    await save(w);
+    expect(writes()[1]!.body.lines[0].forMonths).toEqual([{ month: "2026-03", amount: 250 }, { month: "2026-04", amount: 250 }]);
+  });
+
+  it("shows the server's refusal, and asks before changing a row's home", async () => {
+    const w = await open();
+    failWrite = [{ reason: "year_closed", message: "That year is closed. An admin can reopen it." }];
+    await openRow(w, "r1");
+    await w.get("[data-combobox]").setValue("u4b");
+    await save(w);
+    expect(error(w)).toBe("That year is closed. An admin can reopen it.");
+
+    failWrite = [{ reason: "party_differs", message: "These rows are already chosen for another home." }];
+    await save(w);
+    expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ confirmLabel: "Change Home" }));
+    expect(writes().at(-1)!.body).toMatchObject({ replaceParty: true });
+    expect(w.find('[data-testid="line-editor"]').exists()).toBe(false);
+  });
+
+  it("confirms a suggestion as it stands", async () => {
+    const w = await open();
+    expect(w.get('[data-row="r6"]').text()).toContain("Suggested: Unit 5A");
+    await w.get('[data-row="r6"] [data-testid="row-confirm"]').trigger("click");
+    await flushPromises();
+    expect(writes()[0]!.body.lines).toEqual([expect.objectContaining({ amount: 200, unit: "u5a", suggestedFrom: "same_payee" })]);
+    expect(writes()[0]!.body.lines[0]).not.toHaveProperty("confirmed");
+    expect(w.find('[data-row="r6"] [data-testid="row-confirm"]').exists()).toBe(false);
+  });
+
+  it("a closed year is read only: no label buttons or boxes, and opening a row only shows it", async () => {
+    world.state = "closed";
+    const w = await open();
+    expect(w.get('[data-testid="year-closed"]').text()).toContain("by Pat Lee");
+    expect(w.find('[data-testid="row-label"]').exists()).toBe(false);
+    expect(w.find('[data-testid="row-confirm"]').exists()).toBe(false);
+    expect(w.find('[data-testid="select-all"]').exists()).toBe(false);
+    await w.get('[data-row="r3"]').trigger("keydown", { key: "Enter" });
+    await flushPromises();
+    expect(w.get('[data-testid="editor-readonly"]').text()).toContain("Utilities");
+    expect(w.find('[data-testid="editor-save"]').exists()).toBe(false);
+    expect(editor(w).find("select").exists()).toBe(false);
+  });
+});
+
+describe("bulk", () => {
+  it("labels the selected rows in one request", async () => {
+    const w = await open();
+    await w.get('[data-row="r1"] input[type="checkbox"]').trigger("change");
+    await w.get('[data-row="r2"] input[type="checkbox"]').trigger("change");
+    await w.get('[data-row="r7"] input[type="checkbox"]').trigger("change");
+    expect(w.get('[data-testid="bulk-open"]').text()).toBe("Label 3 Rows");
+    await w.get('[data-row="r1"] input[type="checkbox"]').trigger("change");
+    await w.get('[data-testid="bulk-open"]').trigger("click");
+    await flushPromises();
+    await editor(w).get('select[data-field="category"]').setValue("maintenance");
+    await save(w);
+    expect(writes()).toHaveLength(1);
+    expect(writes()[0]).toMatchObject({ url: "/api/org/past-books/lines/bulk", method: "POST" });
+    expect(writes()[0]!.body.rowIds).toEqual(["r2", "r7"]);
+    expect(writes()[0]!.body.label).toMatchObject({ kind: "expense", category: "maintenance", fund: "f-op" });
+    expect(writes()[0]!.body.label).not.toHaveProperty("amount");
+    expect(toast.success).toHaveBeenCalledWith("2 rows labelled");
+  });
+
+  it("refuses a label some rows cannot take, before sending", async () => {
+    const w = await open();
+    await w.get('[data-row="r1"] input[type="checkbox"]').trigger("change");
+    await w.get('[data-row="r2"] input[type="checkbox"]').trigger("change");
+    await w.get('[data-testid="bulk-open"]').trigger("click");
+    await flushPromises();
+    // Rows of both signs share only the either-way kinds.
+    expect(editor(w).findAll('select[data-field="kind"] option').map((o) => o.text())).toEqual(["Transfer", "Not ours", "Not explained yet"]);
+    await editor(w).get('select[data-field="kind"]').setValue("not_ours");
+    await save(w);
+    expect(error(w)).toBe("2 of 2 rows cannot take this. Add a note.");
+    expect(writes()).toHaveLength(0);
+  });
+});
+
+describe("keyboard at the desk", () => {
+  it("moves rows, opens on h and c, and ⌘↩ saves and opens the next", async () => {
+    const w = await open();
+    const at = (id: string) => w.get(`[data-row="${id}"]`);
+    (at("r1").element as HTMLElement).focus();
+    await at("r1").trigger("keydown", { key: "ArrowDown" });
+    expect(document.activeElement).toBe(at("r2").element);
+    await at("r2").trigger("keydown", { key: "ArrowUp" });
+    await at("r1").trigger("keydown", { key: "h" });
+    await flushPromises();
+    expect(document.activeElement?.hasAttribute("data-combobox")).toBe(true);
+    await w.get("[data-combobox]").setValue("u4b");
+    await editor(w).trigger("keydown", { key: "Enter", metaKey: true });
+    await flushPromises();
+    expect(writes()).toHaveLength(1);
+    // The next row is open, on its first field.
+    expect(document.activeElement).toBe(editor(w).get('select[data-field="kind"]').element);
+    await editor(w).trigger("keydown", { key: "Escape" });
+    await flushPromises();
+    expect(document.activeElement).toBe(at("r2").element);
+    await at("r2").trigger("keydown", { key: "c" });
+    await flushPromises();
+    expect(document.activeElement).toBe(editor(w).get('select[data-field="category"]').element);
+  });
+});
+
+describe("on a phone", () => {
+  it("labels in a sheet with the remainder above Save Lines, and offers no selecting", async () => {
+    phone.value = true;
+    const w = await open();
+    expect(w.find('[data-testid="select-all"]').exists()).toBe(false);
+    await openRow(w, "r1");
+    const sheet = w.get("[data-sheet]");
+    expect(sheet.get("footer [data-testid='editor-left']").text()).toBe("$0.00 left");
+    await sheet.get("[data-combobox]").setValue("u4b");
+    await sheet.get("form").trigger("submit");
+    await flushPromises();
+    expect(writes()).toHaveLength(1);
+    expect(w.find("[data-sheet]").exists()).toBe(false);
+  });
+});
+
+describe("who sees the upload (§11)", () => {
+  it("the Treasurer can upload from here", async () => {
+    const w = await open();
+    expect(w.find('[data-testid="upload-statement"]').exists()).toBe(true);
+    expect(w.find('[data-stub="upload"]').exists()).toBe(true);
+    await w.get('[data-testid="statements-toggle"]').trigger("click");
+    expect(w.find('[data-stub="statements"]').exists()).toBe(true);
+  });
+
+  it("a bookkeeper labels and sees no upload", async () => {
+    world.canUpload = false;
+    const w = await open();
+    expect(w.find('[data-testid="upload-statement"]').exists()).toBe(false);
+    expect(w.find('[data-testid="statements-toggle"]').exists()).toBe(false);
+    expect(w.find('[data-stub="upload"]').exists()).toBe(false);
+    expect(w.find('[data-stub="statements"]').exists()).toBe(false);
+    expect(calls.some((c) => c.url.endsWith("/accounts"))).toBe(false);
+    expect(w.find('[data-testid="row-label"]').exists()).toBe(true);
+  });
+});

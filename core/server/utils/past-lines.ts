@@ -25,7 +25,7 @@ import { startMonthOf } from "#core/server/utils/financial-reports";
 import { pastBooksGate, refusePast, type PastBooksViewer } from "#core/server/utils/past-books";
 import { writeRowParties, type PartyWrite } from "#core/server/utils/bank-party";
 import {
-  homesOf, isPastRow, LINE_KINDS, lineRefusal, normaliseLine, rowState, singleHomeOf, SUGGESTED_FROM,
+  homesOf, isPastRow, LINE_KINDS, lineRefusal, normaliseLine, REFUSAL_TEXT, rowState, singleHomeOf, SUGGESTED_FROM,
   type LineDraft, type LineKind, type LineRefusalReason,
 } from "#core/shared/bank/row-lines";
 
@@ -206,19 +206,8 @@ export async function createPastYears(orgId: string, userId: string, years: read
 export type LabelItem = { rowId: string; lines: LineDraft[]; whole?: never } | { rowId: string; whole: Omit<LineDraft, "amountCents">; lines?: never };
 
 const STATUS: Partial<Record<LineRefusalReason, 409>> = { year_closed: 409, after_start: 409 };
-const REFUSAL_TEXT: Record<LineRefusalReason | "not_found" | "row_removed" | "other_source", string> = {
-  lines_do_not_add_up: "The lines do not add up to the row.",
-  sign: "A line's amount has the wrong sign for its kind or the row.",
-  needs_unit: "Choose the home.",
-  needs_category: "Choose a category.",
-  needs_fund: "Choose a fund.",
-  needs_note: "Add a note.",
-  needs_months: "Choose the months it pays ahead.",
-  bad_line: "A line could not be read.",
-  months_after_start: "Months on or after your start are paid ahead, not owner payments.",
-  paid_ahead_before_start: "Paid ahead is for months on or after your start.",
-  year_closed: "That year is closed. An admin can reopen it.",
-  after_start: "This row is on or after your books start. Record it in the bank feed.",
+const ROW_TEXT: Record<LineRefusalReason | "not_found" | "row_removed" | "other_source", string> = {
+  ...REFUSAL_TEXT,
   not_found: "That row is not in this community's bank rows.",
   row_removed: "The bank removed that row.",
   other_source: "That year is in Past Years from a reference ledger.",
@@ -226,7 +215,7 @@ const REFUSAL_TEXT: Record<LineRefusalReason | "not_found" | "row_removed" | "ot
 
 interface RowProblem {
   rowId: string;
-  reason: keyof typeof REFUSAL_TEXT;
+  reason: keyof typeof ROW_TEXT;
   lineIndex?: number;
   gap?: number;
 }
@@ -234,7 +223,7 @@ interface RowProblem {
 function refuseRows(problems: readonly RowProblem[]): never {
   const first = problems[0]!;
   const status = first.reason === "not_found" ? 404 : (STATUS[first.reason as LineRefusalReason] ?? (first.reason === "row_removed" || first.reason === "other_source" ? 409 : 422));
-  return refusePast(status as 404 | 409 | 422, first.reason, problems.length > 1 ? `${problems.length} rows could not be labelled. ${REFUSAL_TEXT[first.reason]}` : REFUSAL_TEXT[first.reason], {
+  return refusePast(status as 404 | 409 | 422, first.reason, problems.length > 1 ? `${problems.length} rows could not be labelled. ${ROW_TEXT[first.reason]}` : ROW_TEXT[first.reason], {
     rows: problems,
   });
 }

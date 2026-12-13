@@ -1,0 +1,236 @@
+<!--
+  LineEditor — what a past bank row is (docs/spec-past-books.md §4, §14): one
+  line, or several across homes and funds that add up to the row. It refuses as
+  the routes do, in their words, before anything is sent. ⌘↩ saves and moves on.
+
+  `bulk` labels several rows with one line, the whole of each row. `sheet` puts
+  it in a full-height sheet (the phone) with the remainder above Save Lines.
+  `readOnly` (a closed year, or no right to label) shows the lines only.
+-->
+<script setup lang="ts">
+import { fdate, money } from "~/components/Bank/bank";
+import { HOME_KINDS, type LineDraft, type LineKind } from "#core/shared/bank/row-lines";
+import {
+  EXPENSE_CATEGORIES, OWNER_CATEGORIES, KIND_LABELS, amountText, blankLine, contextOf, draftsFor, kindsFor, leftCents, lineSummary, monthChoices, monthLabel,
+  namesOf, refusalText, signedCents, spreadOver, toCents, toLineDraft, wireLine, type DraftLine, type PastRow, type YearAnswer,
+} from "./past-years";
+
+const props = defineProps<{
+  year: YearAnswer;
+  /** One row, or the selected rows when `bulk`. */
+  rows: PastRow[];
+  bulk?: boolean;
+  sheet?: boolean;
+  readOnly?: boolean;
+  saving?: boolean;
+  /** What the server refused, if it did. */
+  serverError?: string;
+}>();
+const emit = defineEmits<{
+  save: [lines: Array<ReturnType<typeof wireLine>>, opts: { next: boolean }];
+  clear: [];
+  close: [];
+}>();
+
+const row = computed(() => props.rows[0]!);
+const names = computed(() => namesOf(props.year));
+const kinds = computed(() => kindsFor(props.rows.map((r) => Math.sign(r.amount))));
+const unitOptions = computed(() => props.year.units.map((u) => ({ value: u.id, label: u.label })));
+
+function firstDrafts(): DraftLine[] {
+  if (!props.bulk) return draftsFor(row.value, props.year);
+  const [first] = draftsFor({ ...row.value, lines: [], unit: null, vendor: null }, props.year);
+  return [kinds.value.includes(first!.kind) ? first! : blankLine(kinds.value[0]!)];
+}
+const lines = ref<DraftLine[]>(firstDrafts());
+const refusal = ref("");
+const id = useId();
+
+const left = computed(() => (props.bulk ? 0 : leftCents(row.value, lines.value)));
+const leftText = computed(() => `${left.value < 0 ? "−" : ""}${money(Math.abs(left.value) / 100)} left`);
+
+const accountFund = (r: PastRow) => props.year.accounts.find((a) => a.id === r.account)?.fund ?? null;
+const lineDrafts = (r: PastRow): LineDraft[] =>
+  lines.value.map((d) => toLineDraft(d, Math.sign(r.amount) || 1, accountFund(r), props.bulk ? toCents(r.amount) : undefined));
+
+function submit(next: boolean) {
+  if (props.readOnly || props.saving) return;
+  const ctx = contextOf(props.year);
+  const refused = props.rows.map((r) => ({ r, text: refusalText(r, lineDrafts(r), ctx) })).filter((x) => x.text);
+  if (refused.length) {
+    refusal.value = props.bulk && props.rows.length > 1 ? `${refused.length} of ${props.rows.length} rows cannot take this. ${refused[0]!.text}` : refused[0]!.text!;
+    return;
+  }
+  refusal.value = "";
+  const made = lineDrafts(row.value).map(wireLine);
+  // A bulk label is one line with no amount: the route gives each row the whole of its own.
+  emit("save", made, { next });
+}
+
+function onKeydown(e: KeyboardEvent) {
+  // The phone sheet answers ⌘↩ and Escape itself.
+  if (props.sheet) return;
+  if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+    e.preventDefault();
+    submit(true);
+    return;
+  }
+  if (e.key === "Escape") {
+    e.preventDefault();
+    emit("close");
+  }
+}
+watch(lines, () => (refusal.value = ""), { deep: true });
+
+function addLine() {
+  const rest = Math.max(left.value, 0);
+  lines.value.push(blankLine(lines.value.at(-1)!.kind, { fund: lines.value.at(-1)!.fund, category: lines.value.at(-1)!.category, amount: rest ? amountText(rest) : "" }));
+}
+const removeLine = (key: number) => (lines.value = lines.value.filter((l) => l.key !== key));
+
+const lineCents = (l: DraftLine) => (props.bulk ? 0 : Math.abs(signedCents(l.amount, 1) || 0));
+function setMonths(l: DraftLine, months: string[]) {
+  l.months = spreadOver(months.sort(), lineCents(l));
+}
+function addMonth(l: DraftLine, event: Event) {
+  const select = event.target as HTMLSelectElement;
+  if (select.value) setMonths(l, [...l.months.map((m) => m.month), select.value]);
+  select.value = "";
+}
+function setAmount(l: DraftLine, value: string) {
+  l.amount = value;
+  if (l.months.length) setMonths(l, l.months.map((m) => m.month));
+}
+
+const choices = (l: DraftLine) => monthChoices(l.kind, props.year.startDate, props.year.year).filter((m) => !l.months.some((x) => x.month === m));
+const takesFund = (k: LineKind) => !["transfer", "not_ours", "unexplained"].includes(k);
+const selectClass = "w-full px-3 py-2 border rounded-md bg-background";
+
+const root = ref<HTMLElement | null>(null);
+const Sheet = resolveComponent("AppBottomSheet");
+/** `h` home, `c` category, else the kind: the first line's. */
+function focusField(name: "kind" | "home" | "category") {
+  const box = root.value?.querySelector(`[data-field="${name}"]`) ?? root.value?.querySelector('[data-field="kind"]');
+  const el = box?.matches("input, select") ? box : box?.querySelector("input, select");
+  (el as HTMLElement | null)?.focus();
+}
+defineExpose({ focusField, submit });
+</script>
+
+<template>
+  <component
+    :is="sheet ? Sheet : 'div'"
+    v-bind="sheet ? { open: true, title: bulk ? `Label ${rows.length} rows` : 'Label this row', detents: ['large'] } : {}"
+    @update:open="(v: boolean) => !v && emit('close')"
+  >
+    <form :id="`pb-lines-${id}`" ref="root" class="space-y-4" data-testid="line-editor" @submit.prevent="submit(!sheet)" @keydown="onKeydown">
+      <p v-if="sheet && !bulk" class="text-sm t-text tabular-nums">{{ fdate(row.date) }} · {{ row.name }} · {{ money(Math.abs(row.amount)) }}</p>
+
+      <template v-if="readOnly">
+        <ul class="space-y-1 text-sm t-text" data-testid="editor-readonly">
+          <li v-for="l in row.lines" :key="l.id" class="tabular-nums">
+            {{ lineSummary(l, names) }} · {{ money(Math.abs(l.amount)) }}<template v-if="l.note"> · {{ l.note }}</template>
+          </li>
+          <li v-if="!row.lines.length" class="t-text-muted">Not labelled.</li>
+        </ul>
+      </template>
+
+      <template v-else>
+        <fieldset v-for="(l, i) in lines" :key="l.key" class="space-y-3" :class="i ? 'border-t pt-3' : ''" :data-line="i">
+          <legend class="sr-only">Line {{ i + 1 }}</legend>
+          <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <div class="space-y-1">
+              <Label :for="`${id}-kind-${l.key}`">What it is</Label>
+              <!-- A category belongs to its kind. -->
+              <select :id="`${id}-kind-${l.key}`" v-model="l.kind" :class="selectClass" data-field="kind" @change="l.category = ''">
+                <option v-for="k in kinds" :key="k" :value="k">{{ KIND_LABELS[k] }}</option>
+              </select>
+            </div>
+            <div v-if="HOME_KINDS.has(l.kind)" class="space-y-1" data-field="home">
+              <Label :for="`${id}-home-${l.key}`">Home</Label>
+              <AppCombobox :id="`${id}-home-${l.key}`" v-model="l.unit" :options="unitOptions" placeholder="Search homes" empty-text="No home matches." class="w-full" />
+            </div>
+            <div v-if="l.kind === 'expense'" class="space-y-1">
+              <Label :for="`${id}-cat-${l.key}`">Category</Label>
+              <select :id="`${id}-cat-${l.key}`" v-model="l.category" :class="selectClass" data-field="category">
+                <option value="">Choose a category</option>
+                <option v-for="c in EXPENSE_CATEGORIES" :key="c.key" :value="c.key">{{ c.label }}</option>
+              </select>
+            </div>
+            <div v-if="l.kind === 'owner_payment'" class="space-y-1">
+              <Label :for="`${id}-cat-${l.key}`">Category</Label>
+              <select :id="`${id}-cat-${l.key}`" v-model="l.category" :class="selectClass" data-field="category">
+                <option value="">Not said</option>
+                <option v-for="c in OWNER_CATEGORIES" :key="c.key" :value="c.key">{{ c.label }}</option>
+              </select>
+            </div>
+            <div v-if="year.fundsOn && takesFund(l.kind)" class="space-y-1">
+              <Label :for="`${id}-fund-${l.key}`">Fund</Label>
+              <select :id="`${id}-fund-${l.key}`" v-model="l.fund" :class="selectClass" data-field="fund">
+                <option value="">No fund</option>
+                <option v-for="f in year.funds" :key="f.id" :value="f.id">{{ f.name }}</option>
+              </select>
+            </div>
+            <div v-if="l.kind === 'expense' && year.vendors.length" class="space-y-1">
+              <Label :for="`${id}-vendor-${l.key}`">Vendor (optional)</Label>
+              <select :id="`${id}-vendor-${l.key}`" v-model="l.vendor" :class="selectClass">
+                <option value="">None</option>
+                <option v-for="v in year.vendors" :key="v.id" :value="v.id">{{ v.name }}</option>
+              </select>
+            </div>
+            <div v-if="!bulk" class="space-y-1">
+              <Label :for="`${id}-amount-${l.key}`">Amount</Label>
+              <AppInput :id="`${id}-amount-${l.key}`" :model-value="l.amount" inputmode="decimal" data-field="amount" @update:model-value="setAmount(l, String($event))" />
+            </div>
+          </div>
+
+          <div v-if="!bulk && choices(l).length + l.months.length" class="space-y-2">
+            <ul v-if="l.months.length" class="flex flex-wrap gap-2">
+              <li v-for="m in l.months" :key="m.month" class="flex items-center gap-1" :data-month="m.month">
+                <span class="text-sm t-text">{{ monthLabel(m.month) }}</span>
+                <AppInput v-model="m.amount" inputmode="decimal" class="w-24" :aria-label="`Amount for ${monthLabel(m.month)}`" />
+                <AppButton type="button" size="sm" variant="ghost" :aria-label="`Remove ${monthLabel(m.month)}`" @click="setMonths(l, l.months.filter((x) => x !== m).map((x) => x.month))">
+                  <Icon name="lucide:x" class="w-4 h-4" />
+                </AppButton>
+              </li>
+            </ul>
+            <select :aria-label="'Add a month'" :class="[selectClass, 'sm:w-48']" data-testid="add-month" @change="addMonth(l, $event)">
+              <option value="">{{ l.months.length ? "Add another month" : "Add a month" }}</option>
+              <option v-for="m in choices(l)" :key="m" :value="m">{{ monthLabel(m) }}</option>
+            </select>
+          </div>
+
+          <div class="flex items-end gap-2">
+            <div class="min-w-0 flex-1 space-y-1">
+              <Label :for="`${id}-note-${l.key}`">{{ l.kind === "not_ours" || l.kind === "other_income" ? "Note (needed)" : "Note (optional)" }}</Label>
+              <AppInput :id="`${id}-note-${l.key}`" v-model="l.note" maxlength="500" data-field="note" />
+            </div>
+            <AppButton v-if="lines.length > 1" type="button" size="sm" variant="ghost" :aria-label="`Remove line ${i + 1}`" @click="removeLine(l.key)">Remove</AppButton>
+          </div>
+        </fieldset>
+
+        <p v-if="bulk" class="text-sm t-text-muted">Each of the {{ rows.length }} rows gets this as one line, for its whole amount.</p>
+        <AppButton v-else type="button" size="sm" variant="ghost" data-testid="add-line" @click="addLine">Add Line</AppButton>
+      </template>
+
+      <p v-if="refusal || serverError" role="alert" class="text-sm text-destructive" data-testid="editor-error">{{ refusal || serverError }}</p>
+    </form>
+
+    <div v-if="!sheet && !readOnly" class="flex flex-wrap items-center justify-end gap-2 pt-3">
+      <span v-if="!bulk" class="mr-auto text-sm tabular-nums" :class="left ? 'text-warning' : 't-text-muted'" data-testid="editor-left">{{ leftText }}</span>
+      <AppButton v-if="!bulk && row.lines.length" type="button" variant="ghost" size="sm" :disabled="saving" data-testid="editor-clear" @click="emit('clear')">Clear Label</AppButton>
+      <AppButton type="button" variant="outline" size="sm" @click="emit('close')">Cancel</AppButton>
+      <AppButton type="button" size="sm" :disabled="saving" data-testid="editor-save" @click="submit(false)">Save Lines</AppButton>
+    </div>
+
+    <template v-if="sheet && !readOnly" #footer>
+      <div class="w-full space-y-2">
+        <p v-if="!bulk" class="text-sm tabular-nums" :class="left ? 'text-warning' : 't-text-muted'" data-testid="editor-left">{{ leftText }}</p>
+        <div class="flex justify-end gap-2">
+          <AppButton v-if="!bulk && row.lines.length" type="button" variant="ghost" :disabled="saving" data-testid="editor-clear" @click="emit('clear')">Clear Label</AppButton>
+          <AppButton type="submit" :form="`pb-lines-${id}`" :disabled="saving" data-testid="editor-save">Save Lines</AppButton>
+        </div>
+      </div>
+    </template>
+  </component>
+</template>

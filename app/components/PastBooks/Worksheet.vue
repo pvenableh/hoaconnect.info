@@ -1,0 +1,484 @@
+<!--
+  Worksheet — Money › Bank › Past Years (docs/spec-past-books.md §14): the
+  years with how far each is labelled, one year's past rows with views and
+  filters, the inline editor, bulk labelling, and the statement upload for
+  those who may (§11). Nothing here goes into the books.
+
+  Desk keys, on a focused row: ↑/↓ rows, Enter opens, `h` home, `c` category,
+  Space selects, ⌘↩ saves and opens the next, Escape closes. The phone labels
+  in a sheet and confirms suggestions; selecting is a desk job.
+-->
+<script setup lang="ts">
+import { toast } from "vue-sonner";
+import { accountLabel, errorOf, fdate, money, reasonOf } from "~/components/Bank/bank";
+import { HOME_KINDS, singleHomeOf } from "#core/shared/bank/row-lines";
+import type { PastAccountsAnswer } from "./past-books";
+import {
+  VIEWS, emptyFilters, matchesFilters, monthLabel, namesOf, openCents, stateOf, visibleRows,
+  type PastRow, type RowLine, type ViewKey, type YearAnswer, type YearsAnswer, type wireLine,
+} from "./past-years";
+
+type Wire = ReturnType<typeof wireLine>;
+
+const { selectedOrgId } = await useSelectedOrg();
+const { buildOrgPath } = useOrgNavigation();
+const { confirm } = useConfirm();
+const phone = usePhoneLayout();
+
+const years = ref<YearsAnswer | null>(null);
+const data = ref<YearAnswer | null>(null);
+const past = ref<PastAccountsAnswer | null>(null);
+const chosen = ref<number | null>(null);
+const loading = ref(true);
+const failed = ref("");
+
+const view = ref<ViewKey>("all");
+const filters = reactive(emptyFilters());
+const limit = ref(200);
+const selected = ref<string[]>([]);
+const openId = ref<string | null>(null);
+const bulkOpen = ref(false);
+const saving = ref(false);
+const serverError = ref("");
+const uploadOpen = ref(false);
+const statementsShown = ref(false);
+/** Only the latest read is shown. */
+let reading = 0;
+
+const orgQuery = () => ({ orgId: selectedOrgId.value });
+
+async function loadYear(year: number) {
+  const mine = ++reading;
+  const r = await $fetch<YearAnswer>(`/api/org/past-books/years/${year}`, { query: orgQuery() });
+  if (mine !== reading) return;
+  data.value = r;
+}
+
+async function load(keepYear = false) {
+  if (!selectedOrgId.value) return;
+  failed.value = "";
+  if (!keepYear) loading.value = true;
+  try {
+    const list = await $fetch<YearsAnswer>("/api/org/past-books/years", { query: orgQuery() });
+    years.value = list;
+    const had = keepYear && list.years.some((y) => y.year === chosen.value);
+    if (!had) chosen.value = (list.years.find((y) => y.rows) ?? list.years[0])?.year ?? null;
+    if (chosen.value != null) await loadYear(chosen.value);
+    else data.value = null;
+    past.value = list.canUpload ? await $fetch<PastAccountsAnswer>("/api/org/past-books/accounts", { query: orgQuery() }) : null;
+  } catch (e) {
+    failed.value = errorOf(e);
+  } finally {
+    loading.value = false;
+  }
+}
+
+function reset() {
+  selected.value = [];
+  openId.value = null;
+  bulkOpen.value = false;
+  serverError.value = "";
+  limit.value = 200;
+}
+watch(selectedOrgId, () => {
+  reset();
+  Object.assign(filters, emptyFilters());
+  data.value = null;
+  void load();
+}, { immediate: true });
+
+async function chooseYear(event: Event) {
+  chosen.value = Number((event.target as HTMLSelectElement).value);
+  reset();
+  Object.assign(filters, emptyFilters());
+  try {
+    await loadYear(chosen.value);
+  } catch (e) {
+    toast.error(errorOf(e));
+  }
+}
+
+// ── What is shown ───────────────────────────────────────────────────────────
+
+const rows = computed(() => data.value?.rows ?? []);
+const names = computed(() => namesOf(data.value ?? { units: [], funds: [], vendors: [] }));
+const closed = computed(() => data.value?.state === "closed");
+const editable = computed(() => !!data.value?.canLabel && !closed.value);
+const selectable = computed(() => editable.value && !phone.value);
+
+const tabs = computed(() => VIEWS.map((v) => ({ value: v.key, label: v.label, count: rows.value.filter((r) => v.keep(r) && matchesFilters(r, filters)).length })));
+const visible = computed(() => visibleRows(rows.value, view.value, filters));
+const shown = computed(() => visible.value.slice(0, limit.value));
+watch([view, filters], () => {
+  selected.value = [];
+  openId.value = null;
+  limit.value = 200;
+});
+
+const labelledOf = (list: PastRow[]) => list.filter((r) => stateOf(r) === "labelled").length;
+const yearText = (y: { year: number; rows: number; labelled: number }) => {
+  const own = data.value?.year === y.year ? { rows: rows.value.length, labelled: labelledOf(rows.value) } : y;
+  return `${y.year} · ${own.labelled.toLocaleString("en-US")} of ${own.rows.toLocaleString("en-US")} labelled`;
+};
+const progress = computed(() =>
+  (data.value?.accounts ?? [])
+    .map((a) => {
+      const mine = rows.value.filter((r) => r.account === a.id);
+      const left = mine.reduce((s, r) => s + openCents(r), 0) / 100;
+      return { id: a.id, label: accountLabel(a), rows: mine.length, labelled: labelledOf(mine), left };
+    })
+    .filter((a) => a.rows),
+);
+
+const months = computed(() => [...new Set(rows.value.map((r) => r.date.slice(0, 7)))].sort());
+const chips = computed(() => {
+  const a = data.value?.accounts.find((x) => x.id === filters.account);
+  return [
+    { key: "account", label: a ? accountLabel(a) : "" },
+    { key: "unit", label: filters.unit ? names.value.unit(filters.unit) : "" },
+    { key: "fund", label: filters.fund ? names.value.fund(filters.fund) : "" },
+    { key: "month", label: filters.month ? monthLabel(filters.month) : "" },
+  ].filter((c) => filters[c.key as keyof typeof filters]);
+});
+const clearFilter = (key: string) => (filters[key as keyof typeof filters] = "");
+const clearFilters = () => Object.assign(filters, emptyFilters());
+
+// ── Selection ───────────────────────────────────────────────────────────────
+
+const toggle = (id: string) => (selected.value = selected.value.includes(id) ? selected.value.filter((x) => x !== id) : [...selected.value, id]);
+const selectedRows = computed(() => rows.value.filter((r) => selected.value.includes(r.id)));
+const allSelected = computed(() => !!shown.value.length && shown.value.every((r) => selected.value.includes(r.id)));
+const toggleAll = () => (selected.value = allSelected.value ? [] : shown.value.map((r) => r.id));
+function openBulk() {
+  openId.value = null;
+  serverError.value = "";
+  bulkOpen.value = true;
+}
+
+// ── Rows and keys ───────────────────────────────────────────────────────────
+
+const list = ref<HTMLElement | null>(null);
+const editor = shallowRef<{ focusField: (f: "kind" | "home" | "category") => void } | null>(null);
+const setEditor = (el: unknown) => (editor.value = el as never);
+const rowEl = (id: string) => list.value?.querySelector<HTMLElement>(`[data-row="${CSS.escape(id)}"]`);
+const openRow = computed(() => (openId.value ? (rows.value.find((r) => r.id === openId.value) ?? null) : null));
+const editorKey = (r: PastRow) => `${r.id}:${r.lines.map((l) => l.id).join()}`;
+
+async function open(id: string, field: "kind" | "home" | "category" = "kind") {
+  bulkOpen.value = false;
+  serverError.value = "";
+  openId.value = id;
+  await nextTick();
+  editor.value?.focusField(field);
+}
+const toggleOpen = (id: string) => (openId.value === id ? close() : void open(id));
+async function close() {
+  const id = openId.value;
+  openId.value = null;
+  serverError.value = "";
+  await nextTick();
+  if (id) rowEl(id)?.focus();
+}
+
+const typing = (el: Element) => el.matches("input:not([type='checkbox']), select, textarea, [contenteditable='true']");
+
+function onKeydown(e: KeyboardEvent) {
+  if (phone.value || e.metaKey || e.ctrlKey || e.altKey) return;
+  const target = e.target as HTMLElement;
+  const onRow = target.matches("[data-row]");
+  const id = target.closest<HTMLElement>("[data-row]")?.dataset.row ?? openId.value;
+  if (!id || typing(target)) return;
+  if (onRow && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
+    e.preventDefault();
+    const at = shown.value.findIndex((r) => r.id === id) + (e.key === "ArrowDown" ? 1 : -1);
+    const next = shown.value[at];
+    if (next) rowEl(next.id)?.focus();
+  } else if (onRow && e.key === "Enter") {
+    e.preventDefault();
+    void open(id);
+  } else if (onRow && e.key === " " && selectable.value) {
+    e.preventDefault();
+    toggle(id);
+  } else if (e.key === "h" || e.key === "c") {
+    e.preventDefault();
+    const field = e.key === "h" ? "home" : "category";
+    if (openId.value === id) editor.value?.focusField(field);
+    else void open(id, field);
+  }
+}
+
+// ── Writes ──────────────────────────────────────────────────────────────────
+
+interface LabelAnswer {
+  rows?: Array<{ id: string; lines: RowLine[] }>;
+  row?: { id: string; lines: RowLine[] };
+}
+
+/** Takes the route's lines onto the screen, with the home it put on the row (§4.1). */
+function apply(answered: Array<{ id: string; lines: RowLine[] }>) {
+  for (const a of answered) {
+    const row = rows.value.find((r) => r.id === a.id);
+    if (!row) continue;
+    row.lines = a.lines;
+    const drafts = a.lines.map((l) => ({ kind: l.kind, unitId: l.unit, amountCents: 0 }));
+    const home = singleHomeOf(drafts);
+    if (home) row.unit = home;
+    else if (new Set(drafts.filter((d) => HOME_KINDS.has(d.kind) && d.unitId).map((d) => d.unitId)).size > 1) row.unit = null;
+  }
+}
+
+/** The routes' refusal, naming the rows when several were sent. */
+function refusedText(e: unknown): string {
+  const named = (e as { data?: { data?: { rows?: Array<{ rowId: string }> } } }).data?.data?.rows ?? [];
+  const list = named.length && bulkOpen.value
+    ? named.slice(0, 5).map((n) => rows.value.find((r) => r.id === n.rowId)).filter(Boolean).map((r) => `${fdate(r!.date)} ${r!.name}`)
+    : [];
+  return list.length ? `${errorOf(e)} ${list.join(", ")}` : errorOf(e);
+}
+
+/**
+ * One write. A row already chosen for another home asks first. Answers the
+ * rows, or null when refused (the editor shows why) or not confirmed.
+ */
+async function send(url: string, method: "PUT" | "POST", body: Record<string, unknown>): Promise<boolean> {
+  if (saving.value) return false;
+  saving.value = true;
+  serverError.value = "";
+  try {
+    let r: LabelAnswer;
+    try {
+      r = await $fetch<LabelAnswer>(url, { method, body });
+    } catch (e) {
+      if (reasonOf(e) !== "party_differs") throw e;
+      const ok = await confirm({ title: "Change the home on this row?", body: "It is already chosen for another home. Saving remembers the bank's wording for the new one.", confirmLabel: "Change Home" });
+      if (!ok) return false;
+      r = await $fetch<LabelAnswer>(url, { method, body: { ...body, replaceParty: true } });
+    }
+    apply(r.rows ?? (r.row ? [r.row] : []));
+    return true;
+  } catch (e) {
+    serverError.value = refusedText(e);
+    // A row's Confirm button has no editor to show it in.
+    if (!openId.value && !bulkOpen.value) toast.error(serverError.value);
+    return false;
+  } finally {
+    saving.value = false;
+  }
+}
+
+async function save(row: PastRow, lines: Wire[], next: boolean) {
+  const after = shown.value[shown.value.findIndex((r) => r.id === row.id) + 1]?.id;
+  if (!(await send(`/api/org/past-books/rows/${encodeURIComponent(row.id)}/lines`, "PUT", { orgId: selectedOrgId.value, lines }))) return;
+  openId.value = null;
+  if (next && after) {
+    if (phone.value) return;
+    await open(after);
+    return;
+  }
+  await nextTick();
+  (rowEl(row.id) ?? (after ? rowEl(after) : null))?.focus();
+}
+
+/** A suggestion as it stands, confirmed by the person. */
+async function confirmRow(row: PastRow) {
+  openId.value = null;
+  const lines = row.lines.map(({ id: _id, confirmed: _confirmed, ...l }) => l);
+  if (await send(`/api/org/past-books/rows/${encodeURIComponent(row.id)}/lines`, "PUT", { orgId: selectedOrgId.value, lines })) toast.success("Confirmed");
+}
+
+async function clear(row: PastRow) {
+  if (saving.value) return;
+  saving.value = true;
+  try {
+    await $fetch(`/api/org/past-books/rows/${encodeURIComponent(row.id)}/lines`, { method: "DELETE", query: orgQuery() });
+    row.lines = [];
+    openId.value = null;
+    toast.success("Label cleared");
+  } catch (e) {
+    serverError.value = errorOf(e);
+  } finally {
+    saving.value = false;
+  }
+}
+
+async function saveBulk(lines: Wire[]) {
+  const { amount: _whole, forMonths: _months, ...label } = lines[0]!;
+  const rowIds = [...selected.value];
+  if (!(await send("/api/org/past-books/lines/bulk", "POST", { orgId: selectedOrgId.value, rowIds, label }))) return;
+  toast.success(`${rowIds.length} ${rowIds.length === 1 ? "row" : "rows"} labelled`);
+  bulkOpen.value = false;
+  selected.value = [];
+}
+
+const selectClass = "w-full px-3 py-2 border rounded-md bg-background";
+</script>
+
+<template>
+  <div class="min-h-screen t-bg t-text">
+    <PageContainer class="space-y-4">
+      <AppPageHeader title="Past Years" description="From bank statements. Not reviewed.">
+        <template v-if="years?.canUpload && past && years.years.length" #actions>
+          <AppButton variant="ghost" size="sm" :aria-expanded="statementsShown" data-testid="statements-toggle" @click="statementsShown = !statementsShown">Statements and Accounts</AppButton>
+          <AppButton size="sm" :disabled="!years.startDate || !past.accounts.length" data-testid="upload-statement" @click="uploadOpen = true">Upload Statement</AppButton>
+        </template>
+      </AppPageHeader>
+
+      <div v-if="loading" class="py-16 flex justify-center"><span class="spinner-ios" role="status" aria-label="Loading past years" /></div>
+      <div v-else-if="failed" class="ios-card">
+        <AppEmptyState icon="lucide:history" title="Past Years isn't available" :description="failed" size="sm">
+          <template #actions><AppButton variant="outline" @click="load()">Try Again</AppButton></template>
+        </AppEmptyState>
+      </div>
+      <template v-else-if="years">
+        <p v-if="years.startDate" class="text-sm t-text-muted">Start of your books: {{ fdate(years.startDate) }}</p>
+        <div v-else class="ios-card" data-testid="past-no-start">
+          <AppEmptyState icon="lucide:history" title="Set your start date first" description="Past Years holds what happened before it." size="sm">
+            <template #actions><AppButton as-child variant="outline"><NuxtLink :to="buildOrgPath('/admin/payments/opening')">Open the Opening Record</NuxtLink></AppButton></template>
+          </AppEmptyState>
+        </div>
+
+        <PastBooksStatementAccounts
+          v-if="years.canUpload && past && (statementsShown || !years.years.length)"
+          :org-id="selectedOrgId!"
+          :past="past"
+          @changed="load(true)"
+        />
+
+        <div v-if="years.startDate && !years.years.length" class="ios-card">
+          <AppEmptyState icon="lucide:history" title="No past rows yet" :description="years.canUpload ? 'Upload the statements from before your books start.' : 'Past rows show once statements are uploaded.'" size="sm" />
+        </div>
+
+        <template v-if="data">
+          <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <select :value="chosen ?? ''" class="px-3 py-2 border rounded-md bg-background text-sm" aria-label="Year" data-testid="year-picker" @change="chooseYear">
+              <option v-for="y in years.years" :key="y.year" :value="y.year">{{ yearText(y) }}</option>
+            </select>
+            <ul class="text-sm t-text-muted space-y-0.5 tabular-nums" data-testid="progress">
+              <li v-for="a in progress" :key="a.id">
+                {{ a.label }}: {{ a.labelled.toLocaleString("en-US") }} of {{ a.rows.toLocaleString("en-US") }} rows labelled<template v-if="a.left"> · {{ money(a.left) }} not yet</template>
+              </li>
+            </ul>
+          </div>
+
+          <p v-if="closed" class="text-sm t-text" data-testid="year-closed">
+            Closed<template v-if="data.closedAt"> {{ fdate(data.closedAt) }}</template><template v-if="data.closedBy"> by {{ data.closedBy }}</template>. It is read only.
+          </p>
+
+          <AppTabLine v-model="view" :items="tabs" label="Rows" />
+          <AppFilterSheet :chips="chips" @remove="clearFilter" @clear="clearFilters">
+            <div class="space-y-1">
+              <Label for="py-account">Account</Label>
+              <select id="py-account" v-model="filters.account" :class="selectClass">
+                <option value="">All accounts</option>
+                <option v-for="a in data.accounts" :key="a.id" :value="a.id">{{ accountLabel(a) }}</option>
+              </select>
+            </div>
+            <div class="space-y-1">
+              <Label for="py-unit">Home</Label>
+              <select id="py-unit" v-model="filters.unit" :class="selectClass">
+                <option value="">All homes</option>
+                <option v-for="u in data.units" :key="u.id" :value="u.id">{{ u.label }}</option>
+              </select>
+            </div>
+            <div v-if="data.fundsOn" class="space-y-1">
+              <Label for="py-fund">Fund</Label>
+              <select id="py-fund" v-model="filters.fund" :class="selectClass">
+                <option value="">All funds</option>
+                <option v-for="f in data.funds" :key="f.id" :value="f.id">{{ f.name }}</option>
+              </select>
+            </div>
+            <div class="space-y-1">
+              <Label for="py-month">Month</Label>
+              <select id="py-month" v-model="filters.month" :class="selectClass">
+                <option value="">All months</option>
+                <option v-for="m in months" :key="m" :value="m">{{ monthLabel(m) }}</option>
+              </select>
+            </div>
+          </AppFilterSheet>
+
+          <div v-if="selectable && visible.length" class="flex flex-wrap items-center gap-3 text-sm">
+            <label class="flex items-center gap-2">
+              <input type="checkbox" :checked="allSelected" data-testid="select-all" @change="toggleAll">
+              Select all shown
+            </label>
+            <template v-if="selected.length">
+              <span class="tabular-nums" aria-live="polite">{{ selected.length }} selected</span>
+              <AppButton size="sm" data-testid="bulk-open" @click="openBulk">Label {{ selected.length }} {{ selected.length === 1 ? "Row" : "Rows" }}</AppButton>
+              <AppButton size="sm" variant="ghost" @click="selected = []">Clear Selection</AppButton>
+            </template>
+          </div>
+
+          <div v-if="bulkOpen && selectedRows.length" class="ios-card p-4" data-testid="bulk-editor">
+            <PastBooksLineEditor
+              :key="selected.join()"
+              :year="data"
+              :rows="selectedRows"
+              bulk
+              :saving="saving"
+              :server-error="serverError"
+              @save="(lines) => saveBulk(lines)"
+              @close="bulkOpen = false"
+            />
+          </div>
+
+          <div v-if="!visible.length" class="ios-card">
+            <AppEmptyState icon="lucide:search" title="No rows match" description="Try another view or clear the filters." size="sm" />
+          </div>
+          <div v-else ref="list" class="ios-card" @keydown="onKeydown">
+            <ul class="divide-y" data-testid="past-rows">
+              <template v-for="r in shown" :key="r.id">
+                <PastBooksRow
+                  :row="r"
+                  :names="names"
+                  :phone="phone"
+                  :editable="editable"
+                  :selectable="selectable"
+                  :selected="selected.includes(r.id)"
+                  :open="openId === r.id"
+                  :saving="saving"
+                  @open="toggleOpen(r.id)"
+                  @toggle="toggle(r.id)"
+                  @confirm="confirmRow(r)"
+                />
+                <li v-if="!phone && openId === r.id" class="px-3 py-3 sm:px-4">
+                  <PastBooksLineEditor
+                    :ref="setEditor"
+                    :key="editorKey(r)"
+                    :year="data"
+                    :rows="[r]"
+                    :read-only="!editable"
+                    :saving="saving"
+                    :server-error="serverError"
+                    @save="(lines, o) => save(r, lines, o.next)"
+                    @clear="clear(r)"
+                    @close="close"
+                  />
+                </li>
+              </template>
+            </ul>
+          </div>
+          <div v-if="visible.length > shown.length" class="flex justify-center">
+            <AppButton variant="outline" size="sm" data-testid="show-more" @click="limit += 200">Show More · {{ visible.length - shown.length }} left</AppButton>
+          </div>
+
+          <PastBooksLineEditor
+            v-if="phone && openRow"
+            :ref="setEditor"
+            :key="editorKey(openRow)"
+            :year="data"
+            :rows="[openRow]"
+            sheet
+            :read-only="!editable"
+            :saving="saving"
+            :server-error="serverError"
+            @save="(lines) => save(openRow!, lines, false)"
+            @clear="clear(openRow)"
+            @close="close"
+          />
+        </template>
+      </template>
+
+      <PastBooksUploadSheet v-if="years?.canUpload && past" v-model:open="uploadOpen" :org-id="selectedOrgId!" :accounts="past.accounts" @done="load(true)" />
+    </PageContainer>
+  </div>
+</template>

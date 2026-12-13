@@ -120,7 +120,7 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
   // Money: whoever holds money:read (admins and every board seat). What each
   // may do on a page is the server's (money:enter, the approval rule), so the
   // pages show only those controls (docs/spec-money-approvals.md).
-  { id: "payments", app: "money", kind: "operate", label: "Money", icon: "wallet", path: "/admin/payments", needs: [cap("money:read"), mod(["payments", "expenses", "financial_reports"])], match: ["/admin/payments", "/admin/receivables", "/admin/payouts", "/admin/bank", "/admin/quickbooks", "/admin/expenses", "/approvals", "/admin/financial-reports"] },
+  { id: "payments", app: "money", kind: "operate", label: "Money", icon: "wallet", path: "/admin/payments", needs: [cap("money:read"), mod(["payments", "expenses", "financial_reports"])], match: ["/admin/payments", "/admin/receivables", "/admin/payouts", "/admin/bank", "/admin/past-years", "/admin/quickbooks", "/admin/expenses", "/approvals", "/admin/financial-reports"] },
   { id: "payments-admin", app: "money", group: "coming-in", kind: "operate", section: "payments", label: "Payments", icon: "wallet", path: "/admin/payments", needs: [cap("money:read"), mod("payments")], description: "Dues, assessments, and statements." },
   // Receivables (docs/spec-receivables.md §6): the open charges, payments, deposits,
   // aging and statements. The module is the level's (`receivables`, Collect and up);
@@ -129,6 +129,10 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
   // Bank (docs/spec-bank-accounts.md §6): the feed, matches and balances. The module is the
   // level's (`bank_feed`, Track); who reads it is money:read, and the routes decide the rest.
   { id: "bank-admin", app: "money", group: "books", kind: "operate", section: "payments", label: "Bank", icon: "landmark", path: "/admin/bank", needs: [cap("money:read"), mod("bank_feed")], description: "What the bank says next to your funds, and the matches to confirm." },
+  // Past Years (docs/spec-past-books.md §14): the worksheet for months before the books'
+  // start, beside the feed. No bank link needed, so payments or funds, not bank_feed;
+  // the bookkeeper's door is the tied `past-years-mgr` entry.
+  { id: "past-years-admin", app: "money", group: "books", kind: "operate", section: "payments", label: "Past Years", icon: "history", path: "/admin/past-years", needs: [cap("money:read"), mod(["payments", "funds"])], description: "Label the bank statements from before your books start." },
   // QuickBooks status for whoever reads money (docs/spec-quickbooks.md §3): every board seat
   // reads the status and the sync log; what else shows is the status answer's `access`.
   { id: "quickbooks-admin", app: "money", group: "books", kind: "operate", section: "payments", label: "QuickBooks", icon: "book-open-check", path: "/admin/quickbooks", needs: [cap("money:read"), mod("quickbooks")], description: "What QuickBooks sent last, and whether the copy is up to date." },
@@ -297,6 +301,7 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
   // The reports workspace for whoever holds the Documents grant: the same page as the Money hub's Reports pill.
   // The bookkeeper grant posts reports too (docs/spec-payments-desk.md §20.5, D-51).
   { id: "financial-reports-mgr", app: "money", group: "books", kind: "operate", label: "Reports", icon: "file-chart-column", path: "/admin/financial-reports", needs: [area(["documents", "bookkeeper"]), mod("financial_reports")] },
+  { id: "past-years-mgr", app: "money", group: "books", kind: "operate", label: "Past Years", icon: "history", path: "/admin/past-years", needs: [area("bookkeeper"), mod(["payments", "funds"])] },
   // An outside firm's monthly bookkeeper's pack (§20.4): the `bookkeeper` grant's own page.
   { id: "bookkeeping", app: "money", group: "books", kind: "operate", label: "Bookkeeping", icon: "file-spreadsheet", path: "/manage/bookkeeping", needs: [area("bookkeeper"), mod(["payments", "receivables"])] },
   { id: "feedback", app: "community", group: "decide", kind: "operate", label: "Decisions", icon: "vote", path: "/polls", needs: [area("feedback"), mod("polls")], routes: ["/manage/polls"] },
@@ -428,7 +433,7 @@ export const LAYOUT_PAGES = {
   admin: ["dashboard", "requests", "payments", "community", "channels", "people", "board-hub", "settings"],
   /** While setting up: the checklist, then Setup's areas, in the order of its pills. */
   setup: ["setup-home", "organization", "unit-structure", "member-import", "board-terms", "teams", "users", "features", "payment-setup", "funds", "bank", "quickbooks", "domains", "billing", "ai-spend", "connections", "data"],
-  manager: ["queue", "inquiries", "approvals", "projects-mgr", "communications", "documents-mgr", "financial-reports-mgr", "bookkeeping", "receivables", "quickbooks-mgr", "meetings-mgr", "feedback", "ideas-mgr", "pages-mgr", "directory", "spaces-mgr", "security-mgr", "responsibilities-mgr", "activity-mgr", "tasks", "channels"],
+  manager: ["queue", "inquiries", "approvals", "projects-mgr", "communications", "documents-mgr", "financial-reports-mgr", "past-years-mgr", "bookkeeping", "receivables", "quickbooks-mgr", "meetings-mgr", "feedback", "ideas-mgr", "pages-mgr", "directory", "spaces-mgr", "security-mgr", "responsibilities-mgr", "activity-mgr", "tasks", "channels"],
   // A board seat's register stands in for the published page (SHADOWED_BY).
   member: ["home", "my-requests", "projects", "pay", "financials", "payments", "money-approvals", "ledger", "meetings", "documents", "polls", "ideas", "pages", "rules", "governing", "spaces", "spaces-board", "vendors", "boardroom", "board", "responsibilities-register", "responsibilities", "channels"],
 } as const satisfies Record<NavLayoutId, readonly string[]>;

@@ -561,6 +561,28 @@
    {
     "module": "quickbooks"
    }
+  ],
+  "past-years-admin": [
+   {
+    "capability": "money:read"
+   },
+   {
+    "module": [
+     "payments",
+     "funds"
+    ]
+   }
+  ],
+  "past-years-mgr": [
+   {
+    "area": "bookkeeper"
+   },
+   {
+    "module": [
+     "payments",
+     "funds"
+    ]
+   }
   ]
  },
  "routes": {
@@ -2533,6 +2555,17 @@
     "director",
     "treasurer",
     "president"
+   ]
+  },
+  "/admin/past-years": {
+   "module": null,
+   "admits": [
+    "admin",
+    "director",
+    "treasurer",
+    "president",
+    "fullService",
+    "manager:bookkeeper"
    ]
   }
  }

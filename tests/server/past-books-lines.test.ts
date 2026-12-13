@@ -83,6 +83,7 @@ beforeAll(async () => {
   h.bulk = (await import("#core/server/api/org/past-books/lines/bulk.post")).default;
   h.yearPost = (await import("#core/server/api/org/past-books/years/index.post")).default;
   h.yearsGet = (await import("#core/server/api/org/past-books/years/index.get")).default;
+  h.yearRows = (await import("#core/server/api/org/past-books/years/[year]/index.get")).default;
   h.account = (await import("#core/server/api/org/past-books/accounts.post")).default;
 });
 
@@ -325,5 +326,30 @@ describe("the FD.6 mirror check (§8.4)", () => {
     expect(lines()).toHaveLength(0);
     expect(state.db.past_years).toHaveLength(0);
     expect((await makeYear(2024)).year.year).toBe(2024);
+  });
+});
+
+describe("one year's rows, for the labelling screen", () => {
+  const year = (y: number | string) => h.yearRows!(ev({ params: { year: String(y) }, query: { orgId: ORG } }));
+
+  it("answers the past rows of that year with their lines and the pick lists", async () => {
+    await setLines("up3", [{ amount: -120, kind: "expense", category: "landscaping", fund: "f-op" }]);
+    const res = await year(2025);
+    expect(res.rows).toHaveLength(13);
+    expect(res.rows.map((r: any) => r.id)).not.toContain("feed-after");
+    expect(res.rows.find((r: any) => r.id === "up3").lines).toEqual([expect.objectContaining({ amount: -120, category: "landscaping", confirmed: true })]);
+    expect(res).toMatchObject({ year: 2025, state: "working", startDate: "2026-01-01", canLabel: true, canUpload: true });
+    expect(res.units).toEqual([{ id: "u4b", label: "Unit 4B" }, { id: "u5a", label: "Unit 5A" }]);
+    expect(res.accounts.map((a: any) => [a.id, a.fund])).toEqual([["chk", "f-op"], ["old", "f-op"]]);
+    expect((await year(2024)).rows).toEqual([]);
+  });
+
+  it("a bookkeeper reads and labels but cannot upload; an owner reads nothing", async () => {
+    state.who = WHO.keeper;
+    expect(await year(2025)).toMatchObject({ canLabel: true, canUpload: false });
+    state.who = WHO.owner;
+    expect(await refused(year(2025))).toMatchObject({ status: 403 });
+    state.who = WHO.admin;
+    expect(await refused(year("abc"))).toMatchObject({ status: 400, reason: "bad_year" });
   });
 });

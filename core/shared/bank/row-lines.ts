@@ -94,6 +94,22 @@ export type LineRefusalReason =
   | "year_closed"
   | "after_start";
 
+/** The plain reason a person reads, the routes and the Past Years editor alike. */
+export const REFUSAL_TEXT: Readonly<Record<LineRefusalReason, string>> = {
+  lines_do_not_add_up: "The lines do not add up to the row.",
+  sign: "A line's amount has the wrong sign for its kind or the row.",
+  needs_unit: "Choose the home.",
+  needs_category: "Choose a category.",
+  needs_fund: "Choose a fund.",
+  needs_note: "Add a note.",
+  needs_months: "Choose the months it pays ahead.",
+  bad_line: "A line could not be read.",
+  months_after_start: "Months on or after your start are paid ahead, not owner payments.",
+  paid_ahead_before_start: "Paid ahead is for months on or after your start.",
+  year_closed: "That year is closed. An admin can reopen it.",
+  after_start: "This row is on or after your books start. Record it in the bank feed.",
+};
+
 export interface LineRefusal {
   reason: LineRefusalReason;
   lineIndex?: number;

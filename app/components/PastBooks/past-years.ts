@@ -1,0 +1,354 @@
+/**
+ * The Past Years labelling screen's model (docs/spec-past-books.md §4, §14):
+ * what the routes answer, the views and filters over a year's rows, and the
+ * editor's drafts as the routes take them. Pure; money is dollars on the wire,
+ * cents inside, and the refusals are the routes' own (`lineRefusal`).
+ */
+import { EXPENSE_CATEGORIES, PAST_INCOME, OWNER_PAYMENT_KEYS } from "#core/shared/finance/categories";
+import {
+  HOME_KINDS, lineRefusal, normaliseLine, REFUSAL_TEXT, rowState, type LineDraft, type LineKind, type RowState,
+} from "#core/shared/bank/row-lines";
+
+export interface RowLine {
+  id: string;
+  amount: number;
+  kind: LineKind;
+  unit: string | null;
+  member: string | null;
+  fund: string | null;
+  category: string | null;
+  forMonths: Array<{ month: string; amount: number }> | null;
+  monthsBy: string | null;
+  vendor: string | null;
+  otherRow: string | null;
+  note: string | null;
+  suggestedFrom: string | null;
+  confirmed: boolean;
+}
+
+export interface PastRow {
+  id: string;
+  date: string;
+  amount: number;
+  name: string;
+  account: string | null;
+  unit: string | null;
+  vendor: string | null;
+  lines: RowLine[];
+}
+
+export interface PastYearSummary {
+  year: number;
+  state: string | null;
+  rows: number;
+  labelled: number;
+  partly: number;
+  unlabelled: number;
+  notLabelled: number;
+}
+
+export interface YearsAnswer {
+  startDate: string | null;
+  canLabel: boolean;
+  canUpload: boolean;
+  years: PastYearSummary[];
+}
+
+export interface Named {
+  id: string;
+  name: string;
+}
+
+export interface YearAnswer {
+  year: number;
+  state: string | null;
+  closedAt: string | null;
+  closedBy: string | null;
+  startDate: string | null;
+  fundsOn: boolean;
+  canLabel: boolean;
+  canUpload: boolean;
+  rows: PastRow[];
+  units: Array<{ id: string; label: string }>;
+  funds: Named[];
+  vendors: Named[];
+  accounts: Array<{ id: string; name: string | null; mask: string | null; fund: string | null }>;
+}
+
+export const toCents = (dollars: number) => Math.round(dollars * 100);
+
+// ── Views and filters ───────────────────────────────────────────────────────
+
+export function stateOf(row: PastRow): RowState {
+  return rowState(row.lines.map((l) => ({ amountCents: toCents(l.amount), kind: l.kind, confirmed: l.confirmed })), toCents(row.amount));
+}
+
+const hasKind = (row: PastRow, kinds: readonly LineKind[]) => row.lines.some((l) => l.confirmed && kinds.includes(l.kind));
+
+export type ViewKey = "all" | "unlabelled" | "owner" | "expenses" | "ignored" | "look";
+
+export const VIEWS: ReadonlyArray<{ key: ViewKey; label: string; keep: (row: PastRow) => boolean }> = [
+  { key: "all", label: "All", keep: () => true },
+  // A suggestion counts as unlabelled until a person confirms it (§4.3).
+  { key: "unlabelled", label: "Unlabelled", keep: (r) => ["unlabelled", "suggested"].includes(stateOf(r)) },
+  { key: "owner", label: "Owner payments", keep: (r) => hasKind(r, ["owner_payment", "paid_ahead"]) },
+  { key: "expenses", label: "Expenses", keep: (r) => hasKind(r, ["expense", "bank_fee"]) },
+  { key: "ignored", label: "Ignored", keep: (r) => hasKind(r, ["not_ours"]) },
+  { key: "look", label: "Needs a look", keep: (r) => ["partly", "suggested"].includes(stateOf(r)) || r.lines.some((l) => l.kind === "unexplained") },
+];
+
+export interface RowFilters {
+  account: string;
+  unit: string;
+  fund: string;
+  /** YYYY-MM of the row's date. */
+  month: string;
+}
+
+export const emptyFilters = (): RowFilters => ({ account: "", unit: "", fund: "", month: "" });
+
+export function matchesFilters(row: PastRow, f: RowFilters): boolean {
+  if (f.account && row.account !== f.account) return false;
+  if (f.unit && row.unit !== f.unit && !row.lines.some((l) => l.unit === f.unit)) return false;
+  if (f.fund && !row.lines.some((l) => l.fund === f.fund)) return false;
+  return !f.month || row.date.startsWith(f.month);
+}
+
+export function visibleRows(rows: readonly PastRow[], view: ViewKey, filters: RowFilters): PastRow[] {
+  const keep = VIEWS.find((v) => v.key === view)!.keep;
+  return rows.filter((r) => keep(r) && matchesFilters(r, filters));
+}
+
+/** Money on the row that no confirmed line accounts for, as `GET years` counts it. */
+export function openCents(row: PastRow): number {
+  if (stateOf(row) === "labelled") return 0;
+  const done = row.lines.filter((l) => l.confirmed && l.kind !== "unexplained").reduce((s, l) => s + toCents(l.amount), 0);
+  return Math.abs(toCents(row.amount) - done);
+}
+
+// ── Words ───────────────────────────────────────────────────────────────────
+
+export const KIND_LABELS: Readonly<Record<LineKind, string>> = {
+  owner_payment: "Owner payment",
+  paid_ahead: "Paid ahead",
+  expense: "Expense",
+  transfer: "Transfer",
+  bank_interest: "Bank interest",
+  other_income: "Other income",
+  bank_fee: "Bank fee",
+  owner_refund: "Refund to owner",
+  not_ours: "Not ours",
+  unexplained: "Not explained yet",
+};
+
+const IN: LineKind[] = ["owner_payment", "paid_ahead", "bank_interest", "other_income", "transfer", "not_ours", "unexplained"];
+const OUT: LineKind[] = ["expense", "bank_fee", "owner_refund", "transfer", "not_ours", "unexplained"];
+
+/** The kinds a row of this sign can take; rows of both signs share only the either-way ones. */
+export function kindsFor(signs: readonly number[]): LineKind[] {
+  const inOnly = signs.every((s) => s > 0);
+  if (inOnly) return IN;
+  if (signs.every((s) => s < 0)) return OUT;
+  return IN.filter((k) => OUT.includes(k));
+}
+
+export const OWNER_CATEGORIES = PAST_INCOME.filter((c) => (OWNER_PAYMENT_KEYS as readonly string[]).includes(c.key));
+export { EXPENSE_CATEGORIES };
+
+const categoryLabel = (key: string) => [...EXPENSE_CATEGORIES, ...PAST_INCOME].find((c) => c.key === key)?.label ?? key;
+
+/** "Mar 2025". */
+export const monthLabel = (ym: string) => new Date(`${ym}-15T00:00:00Z`).toLocaleDateString("en-US", { month: "short", year: "numeric", timeZone: "UTC" });
+
+export interface Names {
+  unit: (id: string) => string;
+  fund: (id: string) => string;
+  vendor: (id: string) => string;
+}
+
+export function namesOf(a: Pick<YearAnswer, "units" | "funds" | "vendors">): Names {
+  const find = (list: ReadonlyArray<{ id: string; name?: string; label?: string }>, id: string, fallback: string) => {
+    const hit = list.find((x) => x.id === id);
+    return hit?.label ?? hit?.name ?? fallback;
+  };
+  return { unit: (id) => find(a.units, id, "Unit"), fund: (id) => find(a.funds, id, "Fund"), vendor: (id) => find(a.vendors, id, "Vendor") };
+}
+
+/** "Unit 4B · Dues · Mar 2025 · Operating". */
+export function lineSummary(l: RowLine, names: Names): string {
+  const months = l.forMonths?.length
+    ? l.forMonths.length === 1
+      ? monthLabel(l.forMonths[0]!.month)
+      : `${monthLabel(l.forMonths[0]!.month)}–${monthLabel(l.forMonths.at(-1)!.month)}`
+    : "";
+  return [
+    l.unit ? names.unit(l.unit) : "",
+    l.vendor ? names.vendor(l.vendor) : "",
+    l.kind === "expense" && l.category ? categoryLabel(l.category) : l.kind === "owner_payment" && l.category ? categoryLabel(l.category) : KIND_LABELS[l.kind],
+    months,
+    l.fund ? names.fund(l.fund) : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+export const STATE_DOTS: Readonly<Record<RowState, { tone: "good" | "warn" | "info" | "neutral"; label: string }>> = {
+  labelled: { tone: "good", label: "Labelled" },
+  partly: { tone: "warn", label: "Partly labelled" },
+  suggested: { tone: "info", label: "Suggested, not counted" },
+  unlabelled: { tone: "neutral", label: "Not labelled" },
+};
+
+// ── Drafts ──────────────────────────────────────────────────────────────────
+
+export interface DraftLine {
+  key: number;
+  kind: LineKind;
+  unit: string;
+  member: string | null;
+  fund: string;
+  category: string;
+  vendor: string;
+  otherRow: string | null;
+  note: string;
+  /** A magnitude as typed; a leading minus flips it (and is refused as the wrong sign). */
+  amount: string;
+  months: Array<{ month: string; amount: string }>;
+  suggestedFrom: string | null;
+}
+
+let nextKey = 1;
+
+export function blankLine(kind: LineKind, patch: Partial<DraftLine> = {}): DraftLine {
+  return { key: nextKey++, kind, unit: "", member: null, fund: "", category: "", vendor: "", otherRow: null, note: "", amount: "", months: [], suggestedFrom: null, ...patch };
+}
+
+/** A magnitude for a box: "1,280.00" reads back as typed. */
+export const amountText = (cents: number) => (cents / 100).toFixed(2);
+
+/** The row's lines as drafts, or a first line: the home already on the row, else the usual kind for its sign (§4.1). */
+export function draftsFor(row: PastRow, year: Pick<YearAnswer, "accounts" | "fundsOn">): DraftLine[] {
+  const sign = Math.sign(row.amount) || 1;
+  if (row.lines.length) {
+    return row.lines.map((l) =>
+      blankLine(l.kind, {
+        unit: l.unit ?? "",
+        member: l.member,
+        fund: l.fund ?? "",
+        category: l.category ?? "",
+        vendor: l.vendor ?? "",
+        otherRow: l.otherRow,
+        note: l.note ?? "",
+        amount: amountText(toCents(l.amount) * sign),
+        months: (l.forMonths ?? []).map((m) => ({ month: m.month, amount: amountText(toCents(m.amount) * sign) })),
+        suggestedFrom: l.confirmed ? null : l.suggestedFrom,
+      }),
+    );
+  }
+  const kind: LineKind = sign > 0 ? "owner_payment" : "expense";
+  const accountFund = year.accounts.find((a) => a.id === row.account)?.fund ?? null;
+  return [
+    blankLine(kind, {
+      unit: sign > 0 ? (row.unit ?? "") : "",
+      vendor: sign < 0 ? (row.vendor ?? "") : "",
+      fund: kind === "expense" && year.fundsOn ? (accountFund ?? "") : "",
+      amount: amountText(Math.abs(toCents(row.amount))),
+    }),
+  ];
+}
+
+/** A typed amount in cents as the row is signed; NaN when it is not a number. */
+export function signedCents(text: string, rowSign: number): number {
+  const clean = text.replace(/[$,\s]/g, "").replace("−", "-");
+  if (!/^-?(\d+(\.\d*)?|\.\d+)$/.test(clean)) return NaN;
+  return toCents(Number(clean)) * rowSign;
+}
+
+/** A draft as the pure rules read it, with what its kind fixes filled in (as the route does). */
+export function toLineDraft(d: DraftLine, rowSign: number, accountFundId: string | null, amountCents?: number): LineDraft {
+  const months = d.months.length ? d.months.map((m) => ({ month: m.month, cents: signedCents(m.amount, rowSign) })) : null;
+  return normaliseLine(
+    {
+      amountCents: amountCents ?? signedCents(d.amount, rowSign),
+      kind: d.kind,
+      unitId: d.unit || null,
+      memberId: d.member,
+      fundId: d.fund || null,
+      category: d.category || null,
+      forMonths: months,
+      monthsBy: months ? "person" : null,
+      vendorId: d.vendor || null,
+      otherRowId: d.otherRow,
+      note: d.note,
+      suggestedFrom: d.suggestedFrom as LineDraft["suggestedFrom"],
+    },
+    { accountFundId },
+  );
+}
+
+/** A line as the routes take it: dollars, `forMonths` as `[{ month, amount }]`. */
+export function wireLine(l: LineDraft) {
+  const { amountCents, unitId, memberId, fundId, vendorId, otherRowId, forMonths, ...rest } = l;
+  return {
+    ...rest,
+    amount: amountCents / 100,
+    unit: unitId ?? null,
+    member: memberId ?? null,
+    fund: fundId ?? null,
+    vendor: vendorId ?? null,
+    otherRow: otherRowId ?? null,
+    forMonths: forMonths?.map((m) => ({ month: m.month, amount: m.cents / 100 })) ?? null,
+  };
+}
+
+export interface EditorContext {
+  startDate: string | null;
+  fundsOn: boolean;
+  yearClosed: boolean;
+  units: ReadonlySet<string>;
+  funds: ReadonlySet<string>;
+}
+
+export const contextOf = (a: YearAnswer): EditorContext => ({
+  startDate: a.startDate,
+  fundsOn: a.fundsOn,
+  yearClosed: a.state === "closed",
+  units: new Set(a.units.map((u) => u.id)),
+  funds: new Set(a.funds.map((f) => f.id)),
+});
+
+/** Why the routes would refuse these lines on this row, in their words; null when they would not. */
+export function refusalText(row: PastRow, lines: LineDraft[], ctx: EditorContext): string | null {
+  const bad = lines.findIndex((l) => !Number.isInteger(l.amountCents) || l.forMonths?.some((m) => !Number.isInteger(m.cents)));
+  if (bad >= 0) return lines.length > 1 ? `Line ${bad + 1}: Enter an amount.` : "Enter an amount.";
+  const r = lineRefusal({ amountCents: toCents(row.amount), date: row.date, source: "upload" }, lines, ctx);
+  if (!r) return null;
+  const at = r.lineIndex != null && lines.length > 1 ? `Line ${r.lineIndex + 1}: ` : "";
+  return `${at}${REFUSAL_TEXT[r.reason]}`;
+}
+
+/** The cents the lines still have to account for, in the row's direction; 0 when they add up. */
+export function leftCents(row: PastRow, drafts: readonly DraftLine[]): number {
+  const sign = Math.sign(row.amount) || 1;
+  const used = drafts.reduce((s, d) => s + (signedCents(d.amount, sign) || 0), 0);
+  return (toCents(row.amount) - used) * sign;
+}
+
+/** `amount` split evenly over the chosen months, the odd cents on the last. */
+export function spreadOver(months: string[], amountCents: number): Array<{ month: string; amount: string }> {
+  if (!months.length) return [];
+  const each = Math.trunc(amountCents / months.length);
+  return months.map((month, i) => ({ month, amount: amountText(i === months.length - 1 ? amountCents - each * (months.length - 1) : each) }));
+}
+
+/** Months a line can name: owner payments before the start, paid ahead from it. */
+export function monthChoices(kind: LineKind, startDate: string | null, year: number): string[] {
+  if (!startDate || !HOME_KINDS.has(kind)) return [];
+  const [sy, sm] = [Number(startDate.slice(0, 4)), Number(startDate.slice(5, 7))];
+  const at = (n: number) => `${Math.floor(n / 12)}-${String((n % 12) + 1).padStart(2, "0")}`;
+  const start = sy * 12 + (sm - 1);
+  if (kind === "paid_ahead") return Array.from({ length: 24 }, (_, i) => at(start + i));
+  if (kind !== "owner_payment") return [];
+  const first = (year - 2) * 12;
+  return Array.from({ length: Math.max(start - first, 0) }, (_, i) => at(first + i));
+}
