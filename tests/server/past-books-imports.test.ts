@@ -143,8 +143,8 @@ describe("the same file again adds nothing", () => {
 });
 
 describe("refused", () => {
-  const lines = file("year-signed.csv").split("\r\n");
-  const cut = [...lines.slice(0, 60), ...lines.slice(61)].join("\r\n");
+  const lines = file("year-signed.csv").split(/\r?\n/);
+  const cut = [...lines.slice(0, 60), ...lines.slice(61)].join("\n");
 
   it("a file with a row removed: the gap and the jump named, nothing written", async () => {
     const p = await preview({ accountId: "old", file: cut, columnMap: SIGNED });

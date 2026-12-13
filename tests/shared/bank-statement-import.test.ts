@@ -104,10 +104,10 @@ describe("a year of statements", () => {
 });
 
 describe("a file with a row removed", () => {
-  const text = file("year-signed.csv").split("\r\n");
+  const text = file("year-signed.csv").split(/\r?\n/);
   // Line 60 after the header (a Zelle row in the middle of the year).
   const gone = readCsvStatement(file("year-signed.csv"), SIGNED).rows.find((r) => r.n === 60)!;
-  const cut = [...text.slice(0, 60), ...text.slice(61)].join("\r\n");
+  const cut = [...text.slice(0, 60), ...text.slice(61)].join("\n");
 
   it("does not add up: the gap is the missing row, and the jump is named after the row before", () => {
     const s = readCsvStatement(cut, SIGNED);
