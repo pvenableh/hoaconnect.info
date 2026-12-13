@@ -5,6 +5,10 @@
   and the comparison with the old records; the statement upload for those who
   may (§11). Nothing here goes into the books.
 
+  Review with the Assistant (PB.8a) sends the selected rows, or the view's
+  rows not yet labelled, and shows its suggestions to accept, edit or reject;
+  only for those the assistant is on for (`useAiAccess`).
+
   Desk keys, on a focused row: ↑/↓ rows, Enter opens, `h` home, `c` category,
   Space selects, ⌘↩ saves and opens the next, Escape closes. The phone labels
   in a sheet and confirms suggestions; selecting is a desk job.
@@ -15,8 +19,8 @@ import { accountLabel, errorOf, fdate, money, reasonOf } from "~/components/Bank
 import { HOME_KINDS, singleHomeOf } from "#core/shared/bank/row-lines";
 import type { PastAccountsAnswer } from "./past-books";
 import {
-  VIEWS, emptyFilters, matchesFilters, monthLabel, namesOf, openCents, stateOf, visibleRows,
-  type OpenFigure, type PastRow, type ReportAnswer, type RowLine, type SplitAnswer, type ViewKey, type YearAnswer, type YearsAnswer, type wireLine,
+  VIEWS, emptyFilters, matchesFilters, monthLabel, namesOf, openCents, stateOf, suggestedRowLines, visibleRows,
+  type OpenFigure, type PastRow, type ReportAnswer, type ReviewAnswer, type ReviewSuggestionWire, type RowLine, type SplitAnswer, type ViewKey, type YearAnswer, type YearsAnswer, type wireLine,
 } from "./past-years";
 
 type Wire = ReturnType<typeof wireLine>;
@@ -25,6 +29,7 @@ const { selectedOrgId } = await useSelectedOrg();
 const { buildOrgPath } = useOrgNavigation();
 const { confirm } = useConfirm();
 const phone = usePhoneLayout();
+const { can: canUseAi } = useAiAccess();
 
 const years = ref<YearsAnswer | null>(null);
 const data = ref<YearAnswer | null>(null);
@@ -48,6 +53,11 @@ const statementsShown = ref(false);
 /** Split by Fund's proposal for the selected rows, until confirmed or put away. */
 const splitShown = ref<SplitAnswer | null>(null);
 const splitting = ref(false);
+/** The assistant's suggestions (PB.8a), until accepted, rejected or put away. */
+const reviewShown = ref<ReviewAnswer | null>(null);
+const reviewing = ref(false);
+/** A suggestion being edited: the row's editor starts from it. */
+const editSeed = ref<ReviewSuggestionWire | null>(null);
 /** Only the latest read is shown. */
 let reading = 0;
 
@@ -143,6 +153,8 @@ async function load(keepYear = false) {
 
 function reset() {
   splitShown.value = null;
+  reviewShown.value = null;
+  editSeed.value = null;
   selected.value = [];
   openId.value = null;
   bulkOpen.value = false;
@@ -265,6 +277,83 @@ const splitRowName = (id: string) => {
   return r ? `${fdate(r.date)} ${r.name}` : "A row";
 };
 
+// ── Review with the Assistant (PB.8a) ───────────────────────────────────────
+
+/** The Treasurer or an admin, the year open, and the assistant on for them here. */
+const canReview = computed(() => !!data.value?.canUpload && editable.value && canUseAi("assistant"));
+/** The selection, or the view's rows not yet labelled. */
+const reviewIds = computed(() =>
+  selected.value.length ? [...selected.value] : visible.value.filter((r) => ["unlabelled", "suggested"].includes(stateOf(r))).map((r) => r.id),
+);
+
+/** Why the assistant could not review, in words the board can act on. */
+function reviewErrorOf(e: unknown): string {
+  const data = (e as { data?: { data?: { why?: string; error?: string } } }).data?.data;
+  if (data?.why === "feature_off" || data?.why === "locked") return "The assistant is off in this community.";
+  if (data?.why) return "The assistant is not on for you here.";
+  if (data?.error === "member_cap") return "You have used this month's assistant allowance. Try next month.";
+  return errorOf(e);
+}
+
+async function review() {
+  if (reviewing.value || !reviewIds.value.length || chosen.value == null) return;
+  reviewing.value = true;
+  bulkOpen.value = false;
+  splitShown.value = null;
+  openId.value = null;
+  serverError.value = "";
+  try {
+    reviewShown.value = await $fetch<ReviewAnswer>("/api/org/past-books/review", { method: "POST", body: { orgId: selectedOrgId.value, year: chosen.value, rowIds: reviewIds.value } });
+  } catch (e) {
+    toast.error(reviewErrorOf(e));
+  } finally {
+    reviewing.value = false;
+  }
+}
+
+const dropSuggestions = (ids: readonly string[]) => {
+  if (!reviewShown.value) return;
+  const left = reviewShown.value.suggestions.filter((s) => !ids.includes(s.rowId));
+  reviewShown.value = left.length || reviewShown.value.lookAt.length ? { ...reviewShown.value, suggestions: left } : null;
+};
+
+/** One request for every accepted row (`lines/bulk`); the lines keep the assistant's mark and reason. */
+async function acceptReview(rowIds: string[]) {
+  const chosenOnes = (reviewShown.value?.suggestions ?? []).filter((s) => rowIds.includes(s.rowId) && !s.problem);
+  if (!chosenOnes.length) return;
+  const body = { orgId: selectedOrgId.value, rows: chosenOnes.map((s) => ({ rowId: s.rowId, lines: s.lines })) };
+  if (!(await send("/api/org/past-books/lines/bulk", "POST", body))) return;
+  toast.success(`${chosenOnes.length} ${chosenOnes.length === 1 ? "row" : "rows"} labelled`);
+  dropSuggestions(chosenOnes.map((s) => s.rowId));
+  selected.value = [];
+}
+
+/** The row's editor, starting from the suggestion; saving it confirms the person's version. */
+async function editSuggestion(rowId: string) {
+  const s = reviewShown.value?.suggestions.find((x) => x.rowId === rowId);
+  if (!s) return;
+  editSeed.value = s;
+  await showRow(rowId);
+}
+
+/** A row named by the review, opened in the list (shown past the page limit if need be). */
+async function showRow(id: string) {
+  const at = visible.value.findIndex((r) => r.id === id);
+  if (at < 0) {
+    view.value = "all";
+    Object.assign(filters, emptyFilters());
+    await nextTick();
+  }
+  const where = visible.value.findIndex((r) => r.id === id);
+  if (where >= 0) limit.value = Math.max(limit.value, where + 1);
+  await nextTick();
+  await open(id);
+  rowEl(id)?.scrollIntoView?.({ block: "center" });
+}
+
+/** The row the editor shows: with the suggestion being edited in place of its lines. */
+const editorRow = (r: PastRow): PastRow => (editSeed.value?.rowId === r.id ? { ...r, lines: suggestedRowLines(editSeed.value) } : r);
+
 // ── Rows and keys ───────────────────────────────────────────────────────────
 
 const list = ref<HTMLElement | null>(null);
@@ -272,7 +361,7 @@ const editor = shallowRef<{ focusField: (f: "kind" | "home" | "category") => voi
 const setEditor = (el: unknown) => (editor.value = el as never);
 const rowEl = (id: string) => list.value?.querySelector<HTMLElement>(`[data-row="${CSS.escape(id)}"]`);
 const openRow = computed(() => (openId.value ? (rows.value.find((r) => r.id === openId.value) ?? null) : null));
-const editorKey = (r: PastRow) => `${r.id}:${r.lines.map((l) => l.id).join()}`;
+const editorKey = (r: PastRow) => `${r.id}:${r.lines.map((l) => l.id).join()}${editSeed.value?.rowId === r.id ? ":review" : ""}`;
 
 async function open(id: string, field: "kind" | "home" | "category" = "kind") {
   bulkOpen.value = false;
@@ -285,6 +374,7 @@ const toggleOpen = (id: string) => (openId.value === id ? close() : void open(id
 async function close() {
   const id = openId.value;
   openId.value = null;
+  if (editSeed.value?.rowId === id) editSeed.value = null;
   serverError.value = "";
   await nextTick();
   if (id) rowEl(id)?.focus();
@@ -380,6 +470,10 @@ async function save(row: PastRow, lines: Wire[], next: boolean) {
   const after = shown.value[shown.value.findIndex((r) => r.id === row.id) + 1]?.id;
   if (!(await send(`/api/org/past-books/rows/${encodeURIComponent(row.id)}/lines`, "PUT", { orgId: selectedOrgId.value, lines }))) return;
   openId.value = null;
+  if (editSeed.value?.rowId === row.id) {
+    editSeed.value = null;
+    dropSuggestions([row.id]);
+  }
   if (next && after) {
     if (phone.value) return;
     await open(after);
@@ -560,8 +654,8 @@ const fileUrl = (kind: "pdf" | "csv") => `/api/org/past-books/years/${chosen.val
               </div>
             </AppFilterSheet>
 
-            <div v-if="selectable && visible.length" class="flex flex-wrap items-center gap-3 text-sm">
-              <label class="flex items-center gap-2">
+            <div v-if="(selectable || canReview) && visible.length" class="flex flex-wrap items-center gap-3 text-sm">
+              <label v-if="selectable" class="flex items-center gap-2">
                 <input type="checkbox" :checked="allSelected" data-testid="select-all" @change="toggleAll">
                 Select all shown
               </label>
@@ -571,7 +665,33 @@ const fileUrl = (kind: "pdf" | "csv") => `/api/org/past-books/years/${chosen.val
                 <AppButton size="sm" variant="outline" :disabled="splitting" data-testid="split-by-fund" @click="splitSelected">Split by Fund</AppButton>
                 <AppButton size="sm" variant="ghost" @click="selected = []">Clear Selection</AppButton>
               </template>
+              <AppButton
+                v-if="canReview"
+                size="sm"
+                variant="outline"
+                :class="phone ? 'min-h-11' : ''"
+                :disabled="reviewing || !reviewIds.length"
+                data-testid="review-open"
+                @click="review"
+              >
+                {{ reviewing ? "Reviewing…" : "Review with the Assistant" }}
+              </AppButton>
             </div>
+
+            <PastBooksReview
+              v-if="reviewShown"
+              :key="`review-${data.year}`"
+              :answer="reviewShown"
+              :rows="rows"
+              :names="names"
+              :saving="saving"
+              :server-error="openId ? '' : serverError"
+              @accept="acceptReview"
+              @edit="editSuggestion"
+              @reject="(id) => dropSuggestions([id])"
+              @open="showRow"
+              @close="reviewShown = null"
+            />
 
             <section v-if="splitShown" class="ios-card p-4 space-y-2" data-testid="split-proposal">
               <h2 class="type-card t-text">Split {{ splitShown.rows.length }} {{ splitShown.rows.length === 1 ? "row" : "rows" }} by fund</h2>
@@ -631,7 +751,7 @@ const fileUrl = (kind: "pdf" | "csv") => `/api/org/past-books/years/${chosen.val
                       :ref="setEditor"
                       :key="editorKey(r)"
                       :year="data"
-                      :rows="[r]"
+                      :rows="[editorRow(r)]"
                       :read-only="!editable"
                       :saving="saving"
                       :server-error="serverError"
@@ -652,7 +772,7 @@ const fileUrl = (kind: "pdf" | "csv") => `/api/org/past-books/years/${chosen.val
               :ref="setEditor"
               :key="editorKey(openRow)"
               :year="data"
-              :rows="[openRow]"
+              :rows="[editorRow(openRow)]"
               sheet
               :read-only="!editable"
               :saving="saving"

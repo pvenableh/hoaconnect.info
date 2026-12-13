@@ -39,7 +39,7 @@ export const UNIT_FACT_FIELDS = ["id", "unit_number", "dues_rate", "voting_weigh
 /** The worksheet year's typed inputs beside its state. */
 export const YEAR_INPUT_FIELDS = [...YEAR_FIELDS, "opening_owed", "opening_funds", "overrides"] as const;
 
-function rateSpecs(orgId: string): Record<string, any> {
+export function rateSpecs(orgId: string): Record<string, any> {
   const org = { organization: { _eq: orgId } };
   return {
     ...yearSpecs(orgId),
@@ -269,27 +269,46 @@ export async function splitByFund(event: H3Event, orgId: string, rawIds: unknown
   const rowIds = Array.isArray(rawIds) ? [...new Set(rawIds.map((v) => String(v ?? "")).filter(Boolean))] : [];
   if (!rowIds.length) refusePast(400, "no_rows", "Choose the rows to split.");
   if (rowIds.length > MAX_BULK_ROWS) refusePast(400, "too_many_rows", `Split at most ${MAX_BULK_ROWS} rows at once.`);
+  const { read } = await pastBooksGate(event, orgId, "canLabel", "Splitting past payments", { write: false, specs: splitSpecs(orgId, rowIds) });
+  return splitFromRead(read, rowIds);
+}
+
+/** What Split by Fund reads beside the gate's. `rowIds` null reads the rows elsewhere (the review). */
+export function splitSpecs(orgId: string, rowIds: readonly string[] | null): Record<string, any> {
   const org = { organization: { _eq: orgId } };
-  const { read } = await pastBooksGate(event, orgId, "canLabel", "Splitting past payments", {
-    write: false,
-    specs: {
-      ...rateSpecs(orgId),
-      applyOrg: { collection: "hoa_organizations", fields: ["id", "allocation_order"], filter: { id: { _eq: orgId } }, limit: 1 },
-      rows: { collection: "bank_transactions", fields: ["id", "date", "amount", "source", "unit", "removed_at"], filter: { ...org, id: { _in: rowIds } }, limit: -1 },
-      lines: {
-        collection: "bank_row_lines",
-        fields: [...LINE_FIELDS],
-        filter: { ...org, kind: { _in: ["owner_payment", "paid_ahead"] } },
-        limit: -1,
-      },
-    },
-  });
+  return {
+    ...rateSpecs(orgId),
+    applyOrg: { collection: "hoa_organizations", fields: ["id", "allocation_order"], filter: { id: { _eq: orgId } }, limit: 1 },
+    ...(rowIds
+      ? {
+          rows: { collection: "bank_transactions", fields: ["id", "date", "amount", "source", "unit", "removed_at"], filter: { ...org, id: { _in: [...rowIds] } }, limit: -1 },
+          lines: {
+            collection: "bank_row_lines",
+            fields: [...LINE_FIELDS],
+            filter: { ...org, kind: { _in: ["owner_payment", "paid_ahead"] } },
+            limit: -1,
+          },
+        }
+      : {}),
+  };
+}
+
+/**
+ * Split by Fund over what `splitSpecs` read. `homes` gives a row a home (and
+ * the months it is for) that is not on it yet: the assistant's suggestion,
+ * split by the same rule before anyone confirms it.
+ */
+export function splitFromRead(
+  read: Record<string, any[]>,
+  rowIds: readonly string[],
+  opts: { homes?: ReadonlyMap<string, { unitId: string; months: string[] | null }> } = {},
+) {
   const start = booksStartFrom(read);
   if (!start) refusePast(409, "no_start", "Choose the day your books start first.");
   const rates = (read.rates ?? []).map(pastRateOf);
   if (!rates.length) refusePast(409, "no_rates", "Add your past rates first: the split reads what each home owed.");
 
-  const lines = (read.lines ?? []).map((l) => ({
+  const lines = (read.lines ?? []).filter((l) => l.kind === "owner_payment" || l.kind === "paid_ahead").map((l) => ({
     row: String(bankRefId(l.row)),
     kind: String(l.kind) as LineKind,
     unitId: bankRefId(l.unit),
@@ -327,12 +346,13 @@ export async function splitByFund(event: H3Event, orgId: string, rawIds: unknown
       continue;
     }
     const own = lines.filter((l) => l.row === id);
-    const home = singleHomeOf(own.map((l) => ({ amountCents: 0, kind: l.kind, unitId: l.unitId }))) ?? bankRefId(row.unit);
+    const given = opts.homes?.get(id);
+    const home = given?.unitId ?? singleHomeOf(own.map((l) => ({ amountCents: 0, kind: l.kind, unitId: l.unitId }))) ?? bankRefId(row.unit);
     if (!home) {
       skip(id, "no_home");
       continue;
     }
-    const typed = own.filter((l) => l.monthsBy === "person" || l.monthsBy === "assistant").flatMap((l) => (l.forMonths ?? []).map((m) => m.month));
+    const typed = given ? (given.months ?? []) : own.filter((l) => l.monthsBy === "person" || l.monthsBy === "assistant").flatMap((l) => (l.forMonths ?? []).map((m) => m.month));
     payments.push({ rowId: id, unitId: home, amountCents, date, months: typed.length ? typed : null });
   }
 

@@ -28,6 +28,8 @@ export interface RowLine {
   otherRow: string | null;
   note: string | null;
   suggestedFrom: string | null;
+  /** Why it was suggested (the assistant's reason, the rule's). */
+  suggestedReason?: string | null;
   confirmed: boolean;
 }
 
@@ -225,6 +227,7 @@ export interface DraftLine {
   amount: string;
   months: Array<{ month: string; amount: string }>;
   suggestedFrom: string | null;
+  suggestedReason?: string | null;
 }
 
 let nextKey = 1;
@@ -252,6 +255,7 @@ export function draftsFor(row: PastRow, year: Pick<YearAnswer, "accounts" | "fun
         amount: amountText(toCents(l.amount) * sign),
         months: (l.forMonths ?? []).map((m) => ({ month: m.month, amount: amountText(toCents(m.amount) * sign) })),
         suggestedFrom: l.confirmed ? null : l.suggestedFrom,
+        suggestedReason: l.confirmed ? null : (l.suggestedReason ?? null),
       }),
     );
   }
@@ -291,6 +295,7 @@ export function toLineDraft(d: DraftLine, rowSign: number, accountFundId: string
       otherRowId: d.otherRow,
       note: d.note,
       suggestedFrom: d.suggestedFrom as LineDraft["suggestedFrom"],
+      suggestedReason: d.suggestedFrom ? (d.suggestedReason ?? null) : null,
     },
     { accountFundId },
   );
@@ -515,4 +520,46 @@ export const PAID_AHEAD_WORDS: Readonly<Record<PaidAheadState, string>> = {
 export function askable<T extends { state: string; proposedCents: number }>(list: readonly T[]): { list: T[]; cents: number } {
   const ask = list.filter((p) => p.state === "ask");
   return { list: ask, cents: ask.reduce((s, p) => s + p.proposedCents, 0) };
+}
+
+// ── Review with the Assistant (PB.8a, §2.2a) ────────────────────────────────
+
+export interface ReviewSuggestionWire {
+  rowId: string;
+  reason: string;
+  /** Split by Fund's arithmetic, when the home's payment was split from the rates. */
+  why: string[];
+  lines: Array<ReturnType<typeof wireLine>>;
+  /** Why the routes would refuse these lines as they stand; edit before accepting. */
+  problem: string | null;
+}
+
+export interface ReviewAnswer {
+  suggestions: ReviewSuggestionWire[];
+  lookAt: Array<{ rowIds: string[]; text: string }>;
+  reviewed: number;
+  unexplained: number;
+  more: number;
+  credits: number;
+}
+
+/** A suggestion's lines as the row shows them (not confirmed), for the editor to start from. */
+export function suggestedRowLines(s: ReviewSuggestionWire): RowLine[] {
+  return s.lines.map((l, i) => ({
+    id: `suggested-${s.rowId}-${i}`,
+    amount: l.amount,
+    kind: l.kind,
+    unit: l.unit,
+    member: null,
+    fund: l.fund,
+    category: l.category ?? null,
+    forMonths: l.forMonths,
+    monthsBy: l.monthsBy ?? null,
+    vendor: null,
+    otherRow: null,
+    note: l.note ?? null,
+    suggestedFrom: "assistant",
+    suggestedReason: s.reason,
+    confirmed: false,
+  }));
 }

@@ -146,6 +146,7 @@ export function lineOut(l: Record<string, any>) {
     otherRow: bankRefId(l.other_row),
     note: l.note ?? null,
     suggestedFrom: l.suggested_from ?? null,
+    suggestedReason: (l.suggested_reason ?? null) as string | null,
     confirmed: !!bankRefId(l.confirmed_by),
   };
 }

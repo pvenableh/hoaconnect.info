@@ -2,7 +2,9 @@
  * The Past Years labelling screen (docs/spec-past-books.md §14, PB.5): views
  * and filters, the inline editor's states (adds up or not, wrong sign, a
  * closed year), bulk labelling in one request, Split by Fund (PB.6a), the desk
- * keys, the phone sheet, and who sees the statement upload (§11).
+ * keys, the phone sheet, who sees the statement upload (§11), and Review with
+ * the Assistant (PB.8a): no button where the assistant is off, nothing written
+ * until accepted, one `lines/bulk` request for accept-all.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
@@ -21,6 +23,8 @@ vi.stubGlobal("usePhoneLayout", () => phone);
 vi.stubGlobal("useConfirm", () => ({ confirm }));
 vi.stubGlobal("useSelectedOrg", async () => ({ selectedOrgId: ref("org-1") }));
 vi.stubGlobal("useOrgNavigation", () => ({ buildOrgPath: (p: string) => `/acme${p}` }));
+const aiOn = ref(true);
+vi.stubGlobal("useAiAccess", () => ({ can: (surface: string) => surface === "assistant" && aiOn.value }));
 
 const line = (patch: Record<string, unknown>) => ({
   id: `l-${Math.random()}`, amount: 0, kind: "expense", unit: null, member: null, fund: null, category: null, forMonths: null, monthsBy: null,
@@ -69,6 +73,17 @@ vi.stubGlobal("$fetch", async (url: string, o: { method?: string; body?: any; qu
     throw Object.assign(new Error(failure.message), { data: { message: failure.message, data: { reason: failure.reason, rows: failure.rows } } });
   }
   const made = (rowId: string, lines: any[]) => ({ id: rowId, state: "labelled", lines: lines.map((l) => line({ ...l, confirmed: true })) });
+  if (url === "/api/org/past-books/review") {
+    return {
+      suggestions: [
+        { rowId: "r1", reason: "Jane Doe owns Unit 4B.", why: [], problem: null, lines: [{ amount: 500, kind: "owner_payment", unit: "u4b", fund: null, category: null, forMonths: null, monthsBy: null, note: null, suggestedFrom: "assistant", suggestedReason: "Jane Doe owns Unit 4B." }] },
+        { rowId: "r2", reason: "Green Lawns is a landscaper.", why: [], problem: null, lines: [{ amount: -120, kind: "expense", unit: null, fund: "f-op", category: "landscaping", forMonths: null, monthsBy: null, note: null, suggestedFrom: "assistant", suggestedReason: "Green Lawns is a landscaper." }] },
+        { rowId: "r6", reason: "Pat could be two homes.", why: [], problem: "Choose the home.", lines: [{ amount: 200, kind: "owner_payment", unit: null, fund: null, category: null, forMonths: null, monthsBy: null, note: null, suggestedFrom: "assistant", suggestedReason: "Pat could be two homes." }] },
+      ],
+      lookAt: [{ rowIds: ["r6"], text: "Pat fits two homes." }],
+      reviewed: 3, unexplained: 0, more: 0, credits: 7,
+    };
+  }
   if (url === "/api/org/past-books/rows/split-by-fund") {
     return {
       rows: [{ rowId: "r1", unit: "u4b", why: ["Mar 2026: dues $380.00, assessment $120.00."], lines: [
@@ -91,6 +106,7 @@ vi.stubGlobal("$fetch", async (url: string, o: { method?: string; body?: any; qu
 const { default: Worksheet } = await import("../../app/components/PastBooks/Worksheet.vue");
 const { default: Row } = await import("../../app/components/PastBooks/Row.vue");
 const { default: LineEditor } = await import("../../app/components/PastBooks/LineEditor.vue");
+const { default: Review } = await import("../../app/components/PastBooks/Review.vue");
 
 const pass = (tag = "div") => defineComponent({ inheritAttrs: false, setup: (_, { slots, attrs }) => () => h(tag, attrs, slots.default?.()) });
 const AppPageHeader = defineComponent({ props: ["title"], setup: (p, { slots }) => () => h("header", [p.title, slots.actions?.()]) });
@@ -134,7 +150,7 @@ async function open() {
     attachTo: document.body,
     global: {
       components: {
-        PastBooksRow: Row, PastBooksLineEditor: LineEditor, PastBooksSummary: stub("summary"), PastBooksHomes: stub("homes"), PastBooksFigureSheet: stub("figure"), PastBooksStatementAccounts: stub("statements"), PastBooksUploadSheet: stub("upload"), PastBooksRates: stub("rates"),
+        PastBooksRow: Row, PastBooksLineEditor: LineEditor, PastBooksReview: Review, PastBooksSummary: stub("summary"), PastBooksHomes: stub("homes"), PastBooksFigureSheet: stub("figure"), PastBooksStatementAccounts: stub("statements"), PastBooksUploadSheet: stub("upload"), PastBooksRates: stub("rates"),
         PageContainer: pass(), AppPageHeader, AppButton, AppInput, AppCombobox, AppTabLine, AppFilterSheet, AppBottomSheet, AppStatusDot,
         AppEmptyState: pass(), Label: pass("label"), Icon: pass("i"), NuxtLink: pass("a"),
       },
@@ -162,6 +178,7 @@ beforeEach(() => {
   calls = [];
   failWrite = [];
   phone.value = false;
+  aiOn.value = true;
   confirm.mockClear();
   toast.success.mockClear();
   toast.error.mockClear();
@@ -367,6 +384,69 @@ describe("Split by Fund", () => {
     expect(toast.success).toHaveBeenCalledWith("1 row split by fund");
     expect(w.find('[data-testid="split-proposal"]').exists()).toBe(false);
     expect(w.get('[data-row="r1"]').text()).toContain("Special assessment");
+  });
+});
+
+describe("Review with the Assistant", () => {
+  const reviewOpen = async (w: VueWrapper) => {
+    await w.get('[data-testid="review-open"]').trigger("click");
+    await flushPromises();
+    return w.get('[data-testid="review-proposal"]');
+  };
+
+  it("sends the view's rows not yet labelled, and writes nothing until accepted", async () => {
+    const w = await open();
+    const card = await reviewOpen(w);
+    expect(writes()).toEqual([expect.objectContaining({ url: "/api/org/past-books/review", body: { orgId: "org-1", year: 2026, rowIds: ["r1", "r2", "r6"] } })]);
+    expect(card.text()).toContain("Suggested by the assistant: Unit 4B");
+    expect(card.text()).toContain("Jane Doe owns Unit 4B.");
+    expect(card.text()).toContain("Pat fits two homes.");
+    // The one the routes would refuse is not ticked and says why.
+    expect(card.get('[data-review-row="r6"] input[type="checkbox"]').attributes("disabled")).toBeDefined();
+    expect(card.get('[data-testid="review-problem"]').text()).toContain("Choose the home.");
+    await card.get('[data-review-row="r2"] [data-testid="review-reject"]').trigger("click");
+    await flushPromises();
+    expect(w.find('[data-review-row="r2"]').exists()).toBe(false);
+    expect(writes()).toHaveLength(1);
+  });
+
+  it("accept-all is one lines/bulk request with the assistant's lines", async () => {
+    const w = await open();
+    const card = await reviewOpen(w);
+    await card.get('[data-testid="review-accept"]').trigger("click");
+    await flushPromises();
+    const bulks = writes().filter((c) => c.url === "/api/org/past-books/lines/bulk");
+    expect(bulks).toHaveLength(1);
+    expect(bulks[0]!.body.rows.map((r: any) => [r.rowId, r.lines[0].suggestedFrom, r.lines[0].suggestedReason])).toEqual([
+      ["r1", "assistant", "Jane Doe owns Unit 4B."],
+      ["r2", "assistant", "Green Lawns is a landscaper."],
+    ]);
+    expect(toast.success).toHaveBeenCalledWith("2 rows labelled");
+    expect(w.find('[data-review-row="r1"]').exists()).toBe(false);
+  });
+
+  it("Edit opens the row's editor with the suggestion filled in; saving confirms the person's version", async () => {
+    const w = await open();
+    const card = await reviewOpen(w);
+    await card.get('[data-review-row="r6"] [data-testid="review-edit"]').trigger("click");
+    await flushPromises();
+    await editor(w).get("[data-combobox]").setValue("u5a");
+    await save(w);
+    const put = writes().find((c) => c.method === "PUT")!;
+    expect(put.url).toBe("/api/org/past-books/rows/r6/lines");
+    expect(put.body.lines).toEqual([expect.objectContaining({ kind: "owner_payment", unit: "u5a", suggestedFrom: "assistant", suggestedReason: "Pat could be two homes." })]);
+    expect(w.find('[data-review-row="r6"]').exists()).toBe(false);
+  });
+
+  it("no button where the assistant is off, for the bookkeeper, or in a closed year", async () => {
+    aiOn.value = false;
+    expect((await open()).find('[data-testid="review-open"]').exists()).toBe(false);
+    aiOn.value = true;
+    world.canUpload = false;
+    expect((await open()).find('[data-testid="review-open"]').exists()).toBe(false);
+    world.canUpload = true;
+    world.state = "closed";
+    expect((await open()).find('[data-testid="review-open"]').exists()).toBe(false);
   });
 });
 
