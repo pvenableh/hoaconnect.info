@@ -443,7 +443,7 @@ domain may move to HOA Connect quietly, with no logins invited.
 | Id | Model | Depends | Package | Done when | Status |
 |---|---|---|---|---|---|
 | 5.0 | Opus | S0, Phase 4 | Spec `docs/spec-payments-onboarding.md` | Committed | ☐ |
-| 5.1 | Sonnet | 5.0 | **Import** in Setup: accepts PayHOA's unit upload template unchanged and a plain CSV; maps columns, shows what will be made and what is wrong, then creates units, owners and co-owners | PayHOA's blank template with five sample rows imports on a test org | ☐ |
+| 5.1 | Sonnet | 5.0 | **Import** in Setup: accepts PayHOA's unit upload template unchanged and a plain CSV; maps columns, shows what will be made and what is wrong, then creates units, owners and co-owners (an optional "owned since" column sets each owner's start date: PB.9b) | PayHOA's blank template with five sample rows imports on a test org | ☐ |
 | 5.2 | Sonnet | 5.1 | **Opening balances per home, per fund**: a column in the import or a paste-in grid; each becomes a dated "Balance brought forward" charge or credit in its fund | Aging on the opening date equals the imported total | ☐ |
 | 5.3 | Sonnet | 3.3 | **Launch kit**: a letter and an email per home with the owner's name, what they owe, the QR code and the link, in the community's branding, as one print-ready PDF and a queued send. Board previews one before sending all | A 10-home test org produces a 10-page PDF with working codes | ☐ |
 | 5.4 | Sonnet | 5.1–5.3 | "Go live with payments" checklist on the setup progress: payouts connected, funds and accounts named, dues set up, balances in, letter sent, first payment received | Each step links to its screen and ticks itself | ☐ |
