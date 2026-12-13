@@ -582,4 +582,29 @@ describe("money received before interest already posted (4.9c)", () => {
     await reverse(ev({ params: { id: transactionId }, body }));
     expect(allocs()).toHaveLength(rows);
   });
+
+  it("works the interest again when part of the payment is reversed, once (4.6)", async () => {
+    posted();
+    vi.stubEnv("RECEIVABLES_FIELDS", "1");
+    const { transactionId } = await record({ amount: 300.59, receivedOn: "2026-11-05" });
+    expect(memos().map((t) => t.amount)).toEqual([1.48]);
+    const reverse = (await import("#core/server/api/org/payments/[id]/reverse.post")).default;
+    // $200 of the check comes back, off the dues: $98.52 stood on them from the 5th
+    // (interest first took $2.07), and Nov 6–15 at 18% on it is $0.49.
+    const body = { orgId: ORG, amount: 200, reason: "returned", clientKey: crypto.randomUUID(), lines: [{ chargeId: C.march, amount: 200 }] };
+    await reverse(ev({ params: { id: transactionId }, body }));
+    // The first memo is reversed; the new one takes back only what the rest earned since.
+    expect(memos().map((t) => [t.amount, t.status])).toEqual([[1.48, "refunded"], [0.49, "succeeded"]]);
+    expect(memos()[1]!.stripe_payment_intent_id).toBe(`interest_back_${transactionId}:n0`);
+    expect(books()).toEqual([]);
+    const rows = allocs().length;
+    await reverse(ev({ params: { id: transactionId }, body }));
+    expect(allocs()).toHaveLength(rows);
+    expect(memos()).toHaveLength(2);
+    // The rest bounces too: every memo is reversed, and both are owed in full.
+    await reverse(ev({ params: { id: transactionId }, body: { orgId: ORG, amount: 100.59, reason: "returned", clientKey: crypto.randomUUID() } }));
+    expect(memos().map((t) => t.status)).toEqual(["refunded", "refunded"]);
+    expect([charge(C.march), charge(LINE)].map((c) => c.amount_remaining)).toEqual([300, 2.07]);
+    expect(books()).toEqual([]);
+  });
 });

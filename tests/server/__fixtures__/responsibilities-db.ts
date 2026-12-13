@@ -2,7 +2,7 @@
  * An in-memory Directus for the register's route tests: enough of readItems,
  * readItem, readUsers, createUser, createItem(s), updateItem, deleteItem and
  * uploadFiles, filters with
- * _eq/_in/_null/_nnull/_and/_or and one-hop relation filters, and dotted
+ * _eq/_in/_null/_nnull/_starts_with/_and/_or and one-hop relation filters, and dotted
  * field expansion. Plus the auto-imported globals the routes and utils use,
  * driven by a `who` persona.
  */
@@ -151,7 +151,7 @@ export function seed(): Db {
 }
 
 const idOf = (v: any) => (v && typeof v === "object" ? v.id : v);
-const OPS = ["_eq", "_neq", "_in", "_nin", "_null", "_nnull", "_lte", "_gte", "_lt", "_gt"];
+const OPS = ["_eq", "_neq", "_in", "_nin", "_null", "_nnull", "_lte", "_gte", "_lt", "_gt", "_starts_with"];
 
 function matches(db: Db, collection: string, row: any, filter: any): boolean {
   if (!filter) return true;
@@ -172,6 +172,7 @@ function matches(db: Db, collection: string, row: any, filter: any): boolean {
           case "_gte": return v != null && v >= x;
           case "_lt": return v != null && v < x;
           case "_gt": return v != null && v > x;
+          case "_starts_with": return typeof v === "string" && v.startsWith(x);
           default: return true;
         }
       });

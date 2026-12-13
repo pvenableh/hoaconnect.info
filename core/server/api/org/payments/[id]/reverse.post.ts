@@ -19,7 +19,8 @@
  * - The transaction's `net_amount` becomes the sum of its allocations, so the
  *   two always agree; it is `refunded` when nothing is left.
  * - Nothing left also reverses the interest a late entry took off for this
- *   payment (interest-back.ts).
+ *   payment (interest-back.ts); a part reversed works it again on what the
+ *   payment still holds (4.6).
  * - `clientKey` is a UUID the reverse dialog made when it opened. A replay of
  *   the same key (a double click, a retry) books nothing and answers with the
  *   first reversal; it only finishes one that stopped part way. The rows are
@@ -63,7 +64,8 @@ import {
   type StoredRow,
 } from "#core/server/utils/allocations";
 import { receivablesAccessFrom } from "#core/server/utils/billing-access";
-import { returnInterestTakenBack } from "#core/server/utils/interest-back";
+import { returnInterestTakenBack, takeBackInterest } from "#core/server/utils/interest-back";
+import { asApplyOrder } from "#core/shared/funds/allocate";
 import { readBatchWithLead, refuseWhileQuickbooksLeads } from "#core/server/utils/quickbooks";
 import { orgMembersSpec, seatsOfMembers } from "#core/server/utils/money-approvals";
 import type { AllocLine, AllocPick } from "#core/shared/funds/allocate";
@@ -135,7 +137,7 @@ export default defineEventHandler(async (event) => {
   // gate passes.
   const specs: Record<string, any> = {
     members: orgMembersSpec(orgId),
-    org: { collection: "hoa_organizations", fields: ["id", "name"], filter: { id: { _eq: orgId } }, limit: 1 },
+    org: { collection: "hoa_organizations", fields: ["id", "name", "allocation_order"], filter: { id: { _eq: orgId } }, limit: 1 },
   };
   if (transactionId) {
     specs.tx = {
@@ -350,6 +352,15 @@ export default defineEventHandler(async (event) => {
   // A payment reversed in full gives back nothing for late entry either.
   if (netCents != null && status === "refunded" && memberId) {
     await returnInterestTakenBack({ orgId, transactionId, memberId, date: allocationDate() });
+  } else if (netCents != null && memberId && fieldsOn && tx.received_on) {
+    // A part reversed: the payment held less from the day received, so less interest comes back.
+    await takeBackInterest({
+      orgId, transactionId, memberId,
+      receivedOn: String(tx.received_on).slice(0, 10),
+      order: asApplyOrder(read.org?.[0]?.allocation_order),
+      recordedBy: String((session.user as { id?: unknown } | undefined)?.id ?? "") || null,
+      afterReversal: dedupeRef.slice(offlinePrefix.length),
+    });
   }
   if (concurrent || (replay && netWritten)) {
     return { ...answer, replayed: true, recorded: null, recordError: null, summary: null };
