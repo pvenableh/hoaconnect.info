@@ -47,7 +47,7 @@ async function save(next: boolean) {
       <AppSwitch id="managersMayAskCharges" :model-value="on" :disabled="saving" data-testid="manager-charge-asks-switch" @update:model-value="save" />
     </div>
     <p class="type-meta px-4">
-      When on, a property manager with Projects may ask to move or waive a charge. The board still approves every ask. When off, only the board and admins ask.
+      When on, a property manager with Projects may ask to move or waive a charge, and one who also has Invoices and payments gets the buttons on Who Owes. The board still approves every ask. When off, only the board and admins ask.
     </p>
   </section>
 </template>

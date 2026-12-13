@@ -9,12 +9,19 @@ let role: "admin" | "seat" | "billing" | "manager" | "member";
 let moduleOn: boolean;
 let lead: boolean;
 let batches: any[];
+/** The manager's grants and the community's switch (plan-payments-easy 4.15). */
+let grants: Record<string, boolean> | null;
+let modules: Record<string, unknown>;
+let waiting: any[];
 
 beforeEach(async () => {
   role = "admin";
   moduleOn = true;
   lead = false;
   batches = [];
+  grants = null;
+  modules = {};
+  waiting = [];
   vi.useFakeTimers();
   vi.setSystemTime(new Date("2026-12-12T18:00:00Z"));
   vi.stubGlobal("defineEventHandler", (fn: any) => fn);
@@ -36,17 +43,28 @@ beforeEach(async () => {
   vi.stubGlobal("isPropertyManagerRole", (r: unknown) => r === "role-manager");
   vi.stubGlobal("readItemsBatch", async (specs: Record<string, any>) => {
     batches.push(specs);
+    // The manager's asks: a second read of the listed charges (desk-asks.ts).
+    if (specs.open) {
+      return {
+        charges: [
+          { id: "c-1", status: "overdue", amount: "175.00", amount_paid: "0.00", transactions: [] },
+          { id: "c-2", status: "active", amount: "100.00", amount_paid: "20.00", transactions: [{ status: "succeeded" }] },
+        ],
+        open: waiting,
+        fees: [],
+      };
+    }
     const roles: Record<string, string | null> = { admin: "role-admin", seat: null, billing: "role-manager", manager: "role-manager", member: null };
     return {
       members: [
         {
           id: "m-1", user: "u-1", status: "active", role: roles[role],
-          manager_permissions: role === "billing" ? { billing: true } : null,
+          manager_permissions: grants ?? (role === "billing" ? { billing: true } : null),
           board_member_terms: role === "seat" ? [{ title: "director", status: "published", term_start: null, term_end: null }] : [],
         },
       ],
       __quickbooks_lead: lead ? [{ id: "q" }] : [],
-      org: [{ id: ORG, timezone: "America/New_York", payments_test_mode: false, payment_grace_period_days: 10, books_start_date: null }],
+      org: [{ id: ORG, timezone: "America/New_York", payments_test_mode: false, payment_grace_period_days: 10, books_start_date: null, modules }],
       funds: [{ id: "f-op", name: "Operating", kind: "operating" }],
       allocations: [],
       charges: [
@@ -102,5 +120,44 @@ describe("GET /api/org/money/desk", () => {
     expect((await call()).access).toMatchObject({ canRecord: true, canBill: false });
     lead = true;
     expect((await call()).access).toEqual({ canRecord: false, canRemind: false, canStatements: true, canBill: false, canCredit: false });
+  });
+});
+
+describe("a manager's asks (plan-payments-easy 4.15)", () => {
+  const ON = { managers_may_ask_charges: true };
+  const BOTH = { billing: true, projects: true };
+
+  beforeEach(() => {
+    role = "billing";
+    grants = BOTH;
+    modules = ON;
+  });
+
+  it("with both grants and the setting on, each listed charge says what may be asked, read for this community only", async () => {
+    waiting = [{ charge: "c-1" }];
+    const res = await call();
+    expect(res.asks).toEqual({ "c-1": { movable: false, pending: true }, "c-2": { movable: false, pending: false } });
+    waiting = [];
+    expect((await call()).asks["c-1"]).toEqual({ movable: true, pending: false });
+    const second = batches[1];
+    for (const k of ["charges", "open", "fees"]) expect(second[k].filter.organization).toEqual({ _eq: ORG });
+    expect(second.charges.filter.id._in).toEqual(["c-1", "c-2"]);
+  });
+
+  it.each([
+    ["the setting off", () => (modules = {})],
+    ["no projects grant", () => (grants = { billing: true })],
+    ["QuickBooks leading", () => (lead = true)],
+    ["an admin", () => (role = "admin")],
+    ["a board seat", () => (role = "seat")],
+  ])("%s: null, and no second read", async (_name, arrange) => {
+    arrange();
+    expect((await call()).asks).toBeNull();
+    expect(batches).toHaveLength(1);
+  });
+
+  it("projects without billing does not reach the desk at all", async () => {
+    grants = { projects: true };
+    await expect(call()).rejects.toMatchObject({ statusCode: 403 });
   });
 });
