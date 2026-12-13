@@ -25,7 +25,7 @@ export default defineEventHandler(async (event) => {
   const payoutId = bankRefId(row.payout);
   const patch = { match_kind: "none", payout: null, matched_by: null, matched_at: null };
   const d = getTypedDirectus();
-  await guardBank(() => d.request(updateItem("bank_transactions" as any, id, patch as any, { fields: ["id"] } as any)));
+  await guardBank(() => d.request(updateItem("bank_transactions" as any, id, { ...patch, payout_key: null } as any, { fields: ["id"] } as any)));
   if (payoutId) {
     const [payout] = await readBankRows("stripe_payouts", { filter: { id: { _eq: payoutId }, ...org }, fields: ["id", "bank_account", "destination_last4"], limit: 1 });
     if (payout) {

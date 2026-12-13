@@ -261,6 +261,8 @@ export function fakeDirectus(state: { db: Db; fail?: { failCreate?: string } }) 
       case "createItems": {
         if (opts.failCreate === op.collection) throw new Error("boom");
         const list = op.op === "createItems" ? op.data : [op.data];
+        // A primary key given twice is refused, as Postgres does.
+        if (list.some((d: any) => d.id != null && rows.some((r) => r.id === d.id))) throw notUnique(op.collection, "id");
         assertUnique(op.collection, rows, list.map((data: any) => ({ id: data.id, data })));
         const made = list.map((d: any) => {
           const { evidence, ...rest } = d;

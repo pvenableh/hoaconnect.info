@@ -10,7 +10,7 @@
 import { createHash } from "node:crypto";
 import { createItem, updateItem } from "@directus/sdk";
 import { ledgerActorFor } from "#core/server/utils/member-names";
-import { isRecordNotUnique } from "#core/shared/funds/dedupe";
+import { bankRowPaymentKey, isRecordNotUnique } from "#core/shared/funds/dedupe";
 import { depositTotals } from "#core/shared/receivables/deposits";
 import { cents } from "#core/shared/money/charge-corrections";
 import { bankRefId, buildDepositMatchedEntry, guardBank, recordBankEntry, refuseBank, transactionOut } from "#core/server/utils/bank";
@@ -44,10 +44,21 @@ export function refuseUnrecordableRow(row: Record<string, any>, rowDepositPaymen
   if (row.pending) refuseRow(409, "row_pending", "That row is still pending at the bank. Record it once it posts.");
   if (cents(row.amount) <= 0) refuseRow(400, "not_an_inflow", "Only money received can be recorded as a payment.");
   const others = rowDepositPayments.filter((p: any) => p.stripe_payment_intent_id !== intentId);
-  if (depositTotals({}, others).totalCents > 0) {
-    refuseRow(409, "already_recorded", "This row was already recorded as a payment. Match it to that deposit instead.");
-  }
+  if (depositTotals({}, others).totalCents > 0) refuseRowRecorded();
 }
+
+/**
+ * The replay key of the payment a row becomes (4.12): two people recording the
+ * row at once read the same payments on its deposit, so they compute one key
+ * and the database keeps one payment.
+ */
+export function rowPaymentKey(rowId: string, rowDepositPayments: any[], intentId: string): string {
+  return bankRowPaymentKey(rowId, rowDepositPayments.filter((p: any) => p.stripe_payment_intent_id !== intentId).length + 1);
+}
+
+/** The answer to the second of two people recording one row at once. */
+export const refuseRowRecorded = (): never =>
+  refuseRow(409, "already_recorded", "This row was already recorded as a payment. Match it to that deposit instead.");
 
 /** Makes the row's deposit, open, unless it is there. */
 export function depositMaker(input: { orgId: string; depositId: string; accountId: string; userId: string; exists: boolean }) {

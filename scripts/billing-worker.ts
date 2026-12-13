@@ -97,7 +97,7 @@ import {
   creditChargeOf,
 } from "../core/shared/funds/allocate";
 import { fromCents } from "../core/shared/money/charge-corrections";
-import { creditAppliedDedupeKey, fundsDedupeKeysOn, isRecordNotUnique } from "../core/shared/funds/dedupe";
+import { creditApplicationRows, fundsDedupeKeysOn, isRecordNotUnique } from "../core/shared/funds/dedupe";
 import { metadataOf, stampAfterDelta } from "../core/shared/funds/settle";
 import { buildBillingRunEntry } from "../core/shared/ledger/entries";
 import { bellAllowed, emailMasterOn } from "../core/shared/notifications/preferences";
@@ -506,22 +506,11 @@ async function applyHeldCredit(org: OrgRow, funds: any[], charges: ChargeRow[]):
       try {
         // One request: the pair lands together or not at all.
         await directus.request(
-          createItems("payment_allocations" as any, plan.lines.map((l) => ({
-            organization: org.id,
-            transaction: plan.transactionId,
-            payment_request: l.chargeId,
-            fund: l.fundId,
-            member: plan.memberId,
-            kind: l.kind,
-            amount: fromCents(l.amountCents),
-            date: today,
-            refund_ref: null,
-            ...(dedupe ? { dedupe_key: creditAppliedDedupeKey(plan.transactionId, held, l) } : {}),
-          })) as any),
+          createItems("payment_allocations" as any, creditApplicationRows(plan, { orgId: org.id, date: today, heldCentsBefore: held, dedupe }) as any),
         );
       } catch (e) {
         if (!isRecordNotUnique(e)) throw e;
-        // An overlapping run applied this credit (payment_allocations.dedupe_key)
+        // An overlapping run applied this credit (payment_allocations.application_key, 4.12)
         // and moves the charges; take its numbers for the steps after this one.
         const ids = [...new Set(plan.lines.map((l) => l.chargeId).filter((x): x is string => !!x))];
         const fresh = ids.length

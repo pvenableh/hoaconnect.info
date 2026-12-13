@@ -142,6 +142,9 @@ export async function recordUnidentified(
     body: UnidentifiedBody;
     /** As recordOffline's: makes the deposit just before the transaction. */
     depositFor?: () => Promise<string>;
+    /** As recordOffline's: a bank row's replay key (4.12), and the answer when another payment holds it. */
+    dedupeKey?: string | null;
+    onTaken?: () => never;
   },
 ) {
   const { orgId, read, body } = input;
@@ -194,6 +197,7 @@ export async function recordUnidentified(
         status: "succeeded",
         description: "Offline payment — not named yet",
         stripe_payment_intent_id: intentId,
+        ...(input.dedupeKey ? { dedupe_key: input.dedupeKey } : {}),
         method,
         reference,
         received_on: receivedOn,
@@ -213,6 +217,7 @@ export async function recordUnidentified(
         limit: 1,
       } as any),
     )) ?? []) as any[];
+    if (!again && input.dedupeKey && input.onTaken) input.onTaken();
     if (!again) throw conflict("That payment key was already used. Reopen the form and try again.");
     return replayUnidentified(again, amountCents);
   }

@@ -14,7 +14,7 @@ import { requireModule } from "#core/server/utils/addons";
 import { receivablesFieldsOn } from "#core/server/utils/allocations";
 import { readBatchWithLead, refuseWhileQuickbooksLeads } from "#core/server/utils/quickbooks";
 import { recordUnidentified, unidentifiedReadSpecs } from "#core/server/utils/record-unidentified";
-import { closeAndMatch, depositIdFor, depositMaker, refuseRow, refuseUnrecordableRow, rowDepositSpecs } from "#core/server/utils/bank-row-deposit";
+import { closeAndMatch, depositIdFor, depositMaker, refuseRow, refuseRowRecorded, refuseUnrecordableRow, rowDepositSpecs, rowPaymentKey } from "#core/server/utils/bank-row-deposit";
 import { isClientKey, offlineIntentId } from "#core/shared/receivables/record";
 import { TRANSACTION_FIELDS, bankGate, bankOrgId, bankRefId, guardBank, refuseBank, transactionOut } from "#core/server/utils/bank";
 
@@ -62,6 +62,9 @@ export default defineEventHandler(async (event) => {
     read,
     body: { clientKey, amount: Number(row.amount), method: body.method, reference: body.reference, receivedOn: String(row.date).slice(0, 10) },
     depositFor: depositMaker({ orgId, depositId, accountId: bankRefId(row.account)!, userId: viewer.userId, exists: !!read.rowDeposit?.[0] }),
+    // Two people recording this row at once: one payment (4.12).
+    dedupeKey: rowPaymentKey(rowId, read.rowDepositPayments ?? [], intentId),
+    onTaken: refuseRowRecorded,
   });
   if (matchedHere) return { ...answer, depositId, transaction: transactionOut(row), matched: false };
 

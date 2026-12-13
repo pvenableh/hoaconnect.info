@@ -178,7 +178,7 @@ function removedData(row: StoredRow | undefined, at: string): Record<string, unk
     data.matched_at = null;
   }
   // A payout match drops the same way; the payout reads as not at the bank from the row's side.
-  if (row?.match_kind === "payout") Object.assign(data, { match_kind: "none", payout: null, matched_by: null, matched_at: null });
+  if (row?.match_kind === "payout") Object.assign(data, { match_kind: "none", payout: null, payout_key: null, matched_by: null, matched_at: null });
   return data;
 }
 

@@ -7,12 +7,14 @@
  * and days). The row gets `match_kind: payout` and `payout`, the payout gets
  * `bank_transaction` (and `bank_account` when it had none), and
  * `payout_matched` goes to the Ledger (board). The same match sent again
- * answers as the first did and writes nothing.
+ * answers as the first did and writes nothing; a second row matched to the
+ * same payout at the same moment is refused (`payout_key` is unique, 4.12).
  *
  * Who: `canMatchDeposits`, then the Track module; 409 before the bank schema.
  */
 import { updateItem } from "@directus/sdk";
 import { payoutCandidates } from "#core/shared/bank/payout-match";
+import { isRecordNotUnique } from "#core/shared/funds/dedupe";
 import { ledgerActorFor } from "#core/server/utils/member-names";
 import { readItemsBatch } from "#core/server/utils/directus-graphql";
 import {
@@ -59,7 +61,11 @@ export default defineEventHandler(async (event) => {
   const accountId = bankRefId(row.account)!;
   const patch = { match_kind: "payout", payout: payoutId, matched_by: viewer.userId, matched_at: now };
   const d = getTypedDirectus();
-  await guardBank(() => d.request(updateItem("bank_transactions" as any, transactionId, patch as any, { fields: ["id"] } as any)));
+  // `payout_key` is unique (4.12): two rows matched to one payout at once, the second is refused.
+  await guardBank(() => d.request(updateItem("bank_transactions" as any, transactionId, { ...patch, payout_key: payoutId } as any, { fields: ["id"] } as any))).catch((e) => {
+    if (isRecordNotUnique(e)) refuseBank(409, "payout_taken");
+    throw e;
+  });
   await d.request(
     updateItem("stripe_payouts" as any, payoutId, { bank_transaction: transactionId, ...(bankRefId(payout.bank_account) ? {} : { bank_account: accountId }) } as any),
   );
