@@ -195,7 +195,12 @@ export function interestToPost(
   allocations: readonly InterestAllocation[],
   policy: InterestPolicy,
   asOf: string,
-  opts: { onTheirWay?: Iterable<string>; mode?: "month" | "to_date" } = {},
+  opts: {
+    onTheirWay?: Iterable<string>;
+    mode?: "month" | "to_date";
+    /** Interest lines waived (canceled): their days are forgiven, never posted again (4.6). */
+    waived?: ReadonlyArray<Pick<ChargeLike, "request_type" | "source_id" | "period_end">>;
+  } = {},
 ): InterestDraft[] {
   if (!policy.enabled || !policy.history.length) return [];
   const today = day(asOf);
@@ -204,8 +209,8 @@ export function interestToPost(
   const through = opts.mode === "to_date" ? today : addDays(`${monthOf(today)}-01`, -1);
 
   const lastEnd = new Map<string, string>();
-  for (const c of charges) {
-    if (c.request_type !== "interest" || !c.source_id || CLOSED.has(String(c.status ?? "")) || !c.period_end) continue;
+  for (const c of [...charges.filter((x) => !CLOSED.has(String(x.status ?? ""))), ...(opts.waived ?? [])]) {
+    if (c.request_type !== "interest" || !c.source_id || !c.period_end) continue;
     const end = day(c.period_end);
     const was = lastEnd.get(c.source_id);
     if (!was || end > was) lastEnd.set(c.source_id, end);

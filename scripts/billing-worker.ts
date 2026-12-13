@@ -583,11 +583,11 @@ async function heldPaidAhead(orgId: string): Promise<Set<string>> {
 
 // ── 2. Late fees ────────────────────────────────────────────────────────────
 
-async function applyLateFees(org: OrgRow, funds: any[], charges: ChargeRow[], counts: RunCounts, onTheirWay: Set<string>, allocations: InterestAllocation[]): Promise<ChargeRow[]> {
+async function applyLateFees(org: OrgRow, funds: any[], charges: ChargeRow[], counts: RunCounts, onTheirWay: Set<string>, allocations: InterestAllocation[], waivedInterest: ChargeRow[] = []): Promise<ChargeRow[]> {
   const policy = lateFeePolicyOf(org);
   // A charge with a bank payment on its way is not late while it clears (spec-payments-exact §3).
   // Late fees and interest are one plan, the one GET /api/org/money/will-post lists the day before.
-  const plan = planFeesAndInterest({ org, charges, allocations, asOf: AS_OF, onTheirWay });
+  const plan = planFeesAndInterest({ org, charges, allocations, asOf: AS_OF, onTheirWay, waivedInterest: waivedInterest as any });
   const drafts: LateFeeDraft[] = plan.lateFees;
   const inserted: ChargeRow[] = [];
   // Q4: a late fee lands in Operating, whatever the parent charge's fund.
@@ -1286,7 +1286,9 @@ async function runOrg(org: OrgRow): Promise<RunCounts> {
   // A charge waiting on an autopay notice is due but not late (spec §4): it joins the clearing set for late fees and the overdue flip.
   const autopayState = await loadAutopay(org, charges.filter((c) => c.source !== "quickbooks"));
   const heldByNotice = autopayHeld(org, autopayState, charges.filter((c) => c.source !== "quickbooks"), onTheirWay, lateFeeFundFor(funds));
-  const fees = await applyLateFees(org, funds, charges, counts, new Set([...onTheirWay, ...heldByNotice]), allocations);
+  // A waived interest line's days are forgiven: they are not posted again (4.6).
+  const waivedInterest = chargeRows.filter((c) => c.status === "canceled" && c.request_type === "interest").map((c) => ({ ...c, source_id: id(c.source_id) })) as ChargeRow[];
+  const fees = await applyLateFees(org, funds, charges, counts, new Set([...onTheirWay, ...heldByNotice]), allocations, waivedInterest);
   charges.push(...fees);
   // One "new bill" notice per bill this run posted (spec-payments-owner §6.3). Interest alone sends none (D-65).
   const withCredit = (c: ChargeRow) => (credited.has(c.id) ? { ...c, credit_cents: credited.get(c.id)! } : c);

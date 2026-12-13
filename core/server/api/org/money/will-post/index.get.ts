@@ -59,6 +59,7 @@ export default defineEventHandler(async (event) => {
     allocations: [...inputs.allocations, ...credited.allocations],
     asOf,
     onTheirWay: new Set([...inputs.onTheirWay, ...autopay.held]),
+    waivedInterest: inputs.waivedInterest,
   });
 
   const byId = new Map(inputs.charges.map((c) => [c.id, c]));

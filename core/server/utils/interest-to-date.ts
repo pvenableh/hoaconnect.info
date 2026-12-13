@@ -36,6 +36,8 @@ const COLLECTION_CHARGE_FIELDS = [
 export interface CollectionInputs {
   org: Record<string, any>;
   charges: ChargeLike[];
+  /** Canceled interest lines (waived): they still mark their days posted. */
+  waivedInterest: ChargeLike[];
   allocations: ReturnType<typeof interestAllocationsOf>;
   /** Bank payments clearing and held paid-ahead homes (the worker's set, before autopay notices). */
   onTheirWay: Set<string>;
@@ -60,6 +62,12 @@ export async function readCollectionInputs(orgId: string, opts: { memberId?: str
     {
       ...(opts.org ? {} : { org: { collection: "hoa_organizations", filter: { id: { _eq: orgId } }, fields: ["id", "name", ...COLLECTION_RULE_FIELDS], limit: 1 } }),
       charges: { collection: "payment_requests", filter: { organization: { _eq: orgId }, status: { _neq: "canceled" }, ...own }, fields: COLLECTION_CHARGE_FIELDS, limit: -1 },
+      waived: {
+        collection: "payment_requests",
+        filter: { organization: { _eq: orgId }, status: { _eq: "canceled" }, request_type: { _eq: "interest" }, ...own },
+        fields: ["id", "request_type", "status", "source_id", "period_end"],
+        limit: -1,
+      },
       allocations: {
         collection: "payment_allocations",
         filter: { organization: { _eq: orgId }, payment_request: { _nnull: true }, ...own },
@@ -103,6 +111,7 @@ export async function readCollectionInputs(orgId: string, opts: { memberId?: str
   return {
     org: opts.org ?? ((read.org ?? [])[0] as Record<string, any>) ?? {},
     charges,
+    waivedInterest: ((read.waived ?? []) as any[]).map((c) => ({ ...c, id: String(c.id), source_id: idOf(c.source_id) })) as ChargeLike[],
     allocations: interestAllocationsOf((read.allocations ?? []) as any[]),
     onTheirWay,
     operatingFundId: lateFeeFundFor((read.funds ?? []) as any[]),
@@ -121,7 +130,7 @@ export async function readCollectionInputs(orgId: string, opts: { memberId?: str
 export async function previewInterest(orgId: string, memberId: string, on: string): Promise<{ drafts: InterestDraft[]; inputs: CollectionInputs | null }> {
   const inputs = await readCollectionInputs(orgId, { memberId });
   if (inputs.lead || inputs.org.interest_enabled !== true) return { drafts: [], inputs: null };
-  return { drafts: interestToPost(inputs.charges, inputs.allocations, interestPolicyOf(inputs.org), interestDay(on), { onTheirWay: inputs.onTheirWay, mode: "to_date" }), inputs };
+  return { drafts: interestToPost(inputs.charges, inputs.allocations, interestPolicyOf(inputs.org), interestDay(on), { onTheirWay: inputs.onTheirWay, mode: "to_date", waived: inputs.waivedInterest }), inputs };
 }
 
 /** The day interest runs to for a payment received on `on`: never past today (a recorder ahead of UTC may enter tomorrow). */
@@ -209,7 +218,7 @@ export async function interestToDate(orgId: string, memberId: string, chargeIds:
   const inputs = await readCollectionInputs(orgId, { memberId, org });
   // QuickBooks leads: nothing is posted here; the quote's read refuses.
   if (inputs.lead) return { chargeIds, posted: [] };
-  const drafts = interestToPost(inputs.charges, inputs.allocations, interestPolicyOf(org), today, { onTheirWay: inputs.onTheirWay, mode: "to_date" });
+  const drafts = interestToPost(inputs.charges, inputs.allocations, interestPolicyOf(org), today, { onTheirWay: inputs.onTheirWay, mode: "to_date", waived: inputs.waivedInterest });
   const posted = drafts.length ? await postInterestDrafts(orgId, drafts, inputs.operatingFundId, today) : [];
 
   const ticked = new Set(chargeIds);

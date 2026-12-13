@@ -60,6 +60,15 @@ describe("interestToPost", () => {
     expect(d!.title).toBe("Interest on Monthly dues — December 2026, Dec 2–31");
   });
 
+  it("never posts again the days of a waived (canceled) line (4.6)", () => {
+    // Dec 2–10 was posted to the day and then waived: the month line starts on the 11th.
+    const waived = dues({ id: "i1", request_type: "interest", status: "canceled", source_id: "c1", period_start: "2026-12-02", period_end: "2026-12-10" } as any);
+    const [d] = interestToPost([dues()], [], policy(), "2027-01-01", { waived: [waived] });
+    expect(d).toMatchObject({ from: "2026-12-11", to: "2026-12-31" });
+    // Passed among the charges, a canceled line alone still moves nothing (the readers pass it as waived).
+    expect(interestToPost([dues(), waived], [], policy(), "2027-01-01")[0]).toMatchObject({ from: "2026-12-02" });
+  });
+
   it("charges interest only on dues and assessments", () => {
     const types = ["interest", "late_fee", "collection_cost", "fine", "other"] as const;
     const charges = types.map((t, i) => dues({ id: `x${i}`, request_type: t }));
