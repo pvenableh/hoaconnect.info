@@ -1,0 +1,817 @@
+# Spec — Past books worksheet (PB.0)
+
+> Package PB.0 of [plan-past-books-worksheet.md](plan-past-books-worksheet.md). Written 2026-12-13 from
+> `payments-easy` at `8e6b8e4a` (Phase 3 closed, PB.A built). Read only: no code, no schema.
+> Its build order (§15) replaces the plan's §5 table for PB.1–PB.9 once committed.
+> Plan rules hold throughout: plan-payments-easy §3 and §7; the worksheet plan §1 (nothing in the
+> worksheet is money in the books; only dates before the start; the bank is the proof; the past
+> reaches the books only through 4.11's approvals).
+
+---
+
+## 0. What the code does today (facts this spec builds on)
+
+| Fact | Where |
+|---|---|
+| `bank_transactions.external_id` is **required and unique** ("Plaid transaction_id: the replay key"). An uploaded row needs one of its own | `core/types/directus.ts` `BankTransaction` |
+| `bank_accounts.external_id` is required and unique (Plaid `account_id`); an account the sync does not know is **created** under the connection. An account typed by hand today does not exist | `core/server/bank/sync.ts` step 2 |
+| The sync finds stored rows only by `external_id` / `pending_external_id` (`storedFor`). A row with an id Plaid never sent is never touched, updated or removed by the sync | `sync.ts` `storedFor`, `core/shared/bank/plaid-map.ts` `applySyncPage` |
+| Plaid's `date` (posted date) is what is stored; money in is positive | `plaid-map.ts:109` |
+| A row's party is one `unit` **or** one `vendor`, confirmed by a person, with `party_by/at`. `party.post.ts` with `remember` writes the bank's wording to `payment_names` for that unit or vendor | `transactions/[id]/party.post.ts`, `core/shared/bank/payment-names.ts` |
+| `match_kind` is `none · deposit · transfer · expense · ignored · payout` | `BankTransaction` |
+| The bank routes are gated by `requireModule(…, "bank_feed")` (Track). `canReadFeed` = admin or `money:read`; `canMatch` = that plus `money:enter`. The `bookkeeper` grant is **not** in bank access | `core/server/utils/bank.ts` `bankGate`, `core/shared/bank/access.ts:37-38` |
+| `bank_transactions` is **not** server-only: HOA Admin's policy writes it except `payout` (`ADMIN_SHUT_FIELDS`). It travels in both export tiers | `core/shared/roles/admin-shut-fields.ts:49`, `core/shared/export/collections.ts:419` |
+| **"Before your start date" on the feed is not built.** Spec-payments-desk §21.7 says pre-start rows are set aside, left out of the unmatched count and Ready to Record. No server route and no Bank component reads `books_start_date`; `record-payment`, `record-unidentified`, the matches proposals and the payout candidates all take pre-start rows today. 4.11's "feed hint" (walk-back balance for Dec 31) is not built either | grep of `app/components/Bank`, `core/server/api/org/bank`, `core/server/utils/bank-row-deposit.ts` |
+| `books_openings` holds the draft start date before the books open (`openingOf`: `state: draft`, its chosen day); `hoa_organizations.books_start_date` is set last, when they open. Statement lines carry `bankAccountId`, `endingCents`, `unclearedCents`, `inTransitCents` | `core/shared/money/opening.ts:68-190` |
+| PB.A's paid-ahead batch: one `money_approvals` row whose `lines` JSON is `{ paidAhead: true, hold, items: [{ adjustmentId, memberId, unitId, cents }] }`; each item an `owner` `opening_adjustments` row with a negative amount. No schema | `core/shared/money/paid-ahead.ts` |
+| An opening adjustment needs a document (`documentId` required) and draws a fund move from `availableToMove` | `opening.ts` `adjustmentRefusal` |
+| `finance_funds.kind`: `operating · reserve · special_assessment · other`; `status: active · closed`. `fundShares(total, [{fundId, bps}])` splits cents by basis points; the dues engine's split methods are `equal · unit_rate · percent_interest` | `core/shared/billing/split.ts` |
+| `hoa_financial_reports.report_type` already has `bank_statement`; `audience: owners · board`; `status: draft · published · withdrawn`; `fiscal_year` = the year it ends in | `HoaFinancialReport` |
+| AI audiences per community are `hoa_organizations.ai_access` (JSON); no new field is needed for W4's switch | `scripts/add-ai-access-fields.ts` |
+| Each schema script keeps its own `SERVER_ONLY_COLLECTIONS` in `scripts/lib/<name>-fields.ts`, tested in `tests/scripts/` | `scripts/lib/desk-fields.ts:45`, `scripts/lib/finance-dashboard-fields.ts:28` |
+
+---
+
+## 1. Rules added by this spec
+
+1. **Past is a date, not a source.** A row dated before the start is the worksheet's, whoever brought
+   it in. The start is `books_start_date`, else the draft opening's day (`openingOf(...).startDate`).
+   `source: upload` rows are always before the start (§2.4) and are the extra case: they are never
+   feed rows, at any date.
+2. **Live readers never see an uploaded row** (§3): every read of `bank_transactions` outside the
+   worksheet adds `source: { _neq: "upload" }` (written as `_or: [{ source: { _null: true } }, { source:
+   { _eq: "plaid" } }]` until the field is non-null everywhere; PB.1 sets the default so it is). One
+   helper, `FEED_ONLY` in `core/server/utils/bank.ts`, so a new reader cannot forget it.
+3. **The feed's actions refuse past rows** (§3, "refuse"): Record as Payment, Record as
+   Unidentified, payout match, deposit match **to a deposit dated on or after the start**, transfer
+   pairing across the start. This closes the 4.11 gap above for Plaid rows too, and is built in
+   PB.2 (it is small, and the worksheet is unsafe without it).
+4. **Lines are worksheet records.** `bank_row_lines` is read by worksheet routes, the year
+   summary, `pastYearFigures`, `earlierHistory` and books rule 21. Nothing else.
+
+---
+
+## 2. Getting rows in: uploaded rows and the dedupe rule
+
+### 2.1 An uploaded row
+
+A `bank_transactions` row with:
+
+| Field | Value |
+|---|---|
+| `source` | `upload` |
+| `statement_import` | the import |
+| `external_id` | OFX/QFX: `ofx:<bank_accounts.id>:<FITID>`. CSV and PDF: `upload:<import id>:<n>` (n = 1-based line in the file after the header). The prefixes cannot collide with a Plaid id, so the sync never matches one |
+| `date`, `amount`, `name` | the statement's posting date, signed amount (money in positive), description trimmed to the column |
+| `running_balance` | the statement's balance after the row, when the file has one |
+| `pending` | false; `match_kind` `none`; `merchant`, `category_hint` null |
+
+Before writing, the import route checks the account's start and refuses any row dated on or after it
+(422 `after_start`, the rows named). An OFX re-upload replays on `external_id` (FITID) and adds nothing.
+
+### 2.2 An account with no link
+
+`bank_accounts` row: `connection` null, `external_id` `manual:<uuid>`, `name`, `mask` (last four),
+`fund`, `owner_visible` false, `receives_payments` false, **`status: statements`** (new choice,
+"From uploaded statements"). Every live reader that today skips `hidden` also skips `statements`
+(§3), so an unlinked account never shows a balance, a trend, a holding, an owner figure or a
+deposit destination.
+
+**Linking it later.** When Plaid later brings the same account (a new row under the connection), Setup
+› Bank offers **This Is the Account I Uploaded** on the new row when masks match: the uploaded rows
+and imports move to the linked account (one batched update), duplicates are settled by §2.3 with the
+feed row kept and the uploaded twin's lines moved onto it, and the `statements` account is deleted.
+Refused while any twin pair has lines on both sides (409, rows named).
+
+### 2.3 Dedupe against rows already stored
+
+Per account. **Key** = (date, amount in cents). Within the file, rows of the same key are numbered
+in file order; the stored rows of the account with that key (any source, not `removed_at`, not
+`pending`) are numbered by `date_created`, then `id`.
+
+- An incoming row whose key and number exist among stored rows is **already here**: not written,
+  counted in the preview ("31 rows are already here").
+- **On a linked account the feed wins.** The feed's horizon is the date of its oldest stored Plaid
+  row on the account. Incoming rows dated on or after the horizon are never written as new by default:
+  each is either already here (exact key) or listed **Not in the bank feed** with a tick box (off).
+  A person ticks the rows the feed is really missing (a gap in Plaid's history); only those are
+  written. Feed rows in the statement's period that the statement does not hold are listed **In the
+  feed, not on this statement**. Rows dated before the horizon are new unless already here.
+- **No near matching.** Plaid stores the posted date, as statements do; a same-amount row a day apart
+  is two rows unless a person says otherwise. The add-up proof (§2.5) catches a doubled row, because
+  it is checked over stored rows, not over the file.
+
+The rule is pure: `dedupeImport(incoming, stored, { horizon })` in
+`core/shared/bank/statement-import.ts` → `{ create, alreadyHere, notInFeed, notOnStatement }`.
+
+### 2.4 Formats (PB.2, PB.8)
+
+- **CSV**: a `column_map` per account (date column and format `MM/DD/YYYY` · `YYYY-MM-DD` ·
+  `M/D/YY`; description; one signed amount column, or debit and credit; balance, optional), remembered
+  on the account's latest import and offered next time. Quoted cells, commas in quotes, `$`, `(12.00)`
+  negatives, a trailing total line refused as a row. Opening and closing balance: from the balance
+  column when present (first row's balance − its amount; last row's balance), else typed.
+- **OFX/QFX** (SGML 1.x and XML 2.x): `STMTTRN` rows (`DTPOSTED`, `TRNAMT`, `FITID`, `NAME`/`MEMO`),
+  `LEDGERBAL` as closing, opening = closing − Σ rows. `BANKACCTID` is never stored; its last four
+  are checked against the account's mask and a mismatch is a warning.
+- **PDF** (PB.8): the assistant returns rows and balances; the same proof decides. Nothing imports
+  unproved.
+
+### 2.5 The add-up proof (rule 3)
+
+For an import with period `[start, end]` on account A:
+
+```
+opening_balance + Σ amount of stored rows on A dated start..end (any source, not removed, not pending,
+                  plus the rows this import will write) = closing_balance   → adds_up, gap = 0
+```
+
+Checked in the preview and again in the import write. A file that does not add up is **refused**,
+not imported with a warning; the preview names the gap and, where the file has a balance column,
+the first row where the running balance disagrees ("The balance jumps by $412.00 after Mar 14:
+a row may be missing"). An import of a period the feed already holds writes no rows and still
+records the statement's balances and file: it is the proof for those feed months.
+
+A month's proof on the summary: the import(s) covering it add up, and consecutive imports chain
+(one's closing = the next's opening). A month with no statement reads **Not proved** (Plaid gives no
+statement balance), never red.
+
+### 2.6 The file
+
+Saved through the existing records upload (`storeRecordUpload`, as 4.11's opening files) and filed
+as `hoa_financial_reports`: `report_type: bank_statement`, `audience: board`, `status: draft`,
+`fiscal_year` from `period_end`, title "Operating checking ••6789 · March 2026". The import keeps
+`file` and `report`. Removing an import (allowed only while none of its rows has a line, a party or
+a match) marks it `removed`, deletes its rows, and withdraws the report.
+
+---
+
+## 3. Every reader of `bank_transactions`, and what it must do with past rows
+
+"Feed only" = add `FEED_ONLY` (no uploaded rows). "Refuse" = 409 `before_start` ("This row is from
+before your books start on Jan 1, 2027. Label it in Past Years.") when the row's date is before the
+start; uploaded rows are refused the same way (they always are). PB.2 makes these edits.
+
+| Reader | What it reads | Today with an uploaded row | Must |
+|---|---|---|---|
+| `core/server/bank/sync.ts` (`storedFor`, `applySyncPage`) | rows by `external_id` | Never matched (prefixes) | Nothing; test that an `upload:` row survives a sync page that removes and modifies other rows |
+| `core/server/api/org/bank/transactions/index.get.ts` (the feed, Ready to Record, deposit hints, BankFeed) | paged rows, suggestions | Would list it | Feed only; plus rows dated before the start carry `beforeStart: true` and Ready to Record (`ReadyToRecord.vue`) asks `from = start` |
+| `core/server/api/org/bank/accounts/index.get.ts` (`balanceTrend`) | last 32 days | Would bend the walk-back | Feed only; skip `statements` accounts |
+| `core/server/api/org/bank/matches/index.get.ts` (transfers, deposits, expenses proposals) | every open row | Proposed as a transfer half, deposit or expense | Feed only, and open rows dated on or after the start only |
+| `core/server/utils/payout-view.ts` (`payoutBankSpecs`: candidates) | open inflows | Could be a candidate | Feed only, dated on or after the start |
+| `core/server/api/org/bank/matches/payout.post.ts` / `.delete.ts` | one row | Would match | Refuse |
+| `core/server/api/org/bank/matches/deposit.post.ts` / `.delete.ts` | one row | Would match | Refuse uploaded rows; a Plaid row before the start may match only a deposit dated before the start (§21.7's cleared checks) |
+| `core/server/api/org/bank/matches/transfer.post.ts` / `.delete.ts` | two rows | Would pair | Refuse uploaded rows; both halves on the same side of the start |
+| `core/server/api/org/bank/transactions/[id].patch.ts` (note, ignore, link expense) | one row | Would ignore or link | Uploaded rows: refuse `expense` and `match_kind` (Past Years has "Not ours" instead); note allowed. Plaid rows before the start: unchanged (an expense dated before the start may be linked) |
+| `core/server/api/org/bank/transactions/[id]/party.post.ts` | one row | Sets `unit`/`vendor`, remembers the name | **Allowed** on every row: confirming a home in Past Years goes through it (plan §2.2: the 2027 feed learns the name). PB.4 calls it, not a copy |
+| `core/server/api/org/bank/transactions/[id]/record-payment.post.ts` | one row | Would make a live payment | Refuse (the core of rule 1) |
+| `core/server/api/org/bank/transactions/[id]/record-unidentified.post.ts` | one row | Would make a live payment | Refuse |
+| `core/server/utils/bank-row-deposit.ts` (`refuseUnrecordableRow`, `closeAndMatch`) | one row | — | The refusal lives here, once, for both record routes |
+| `core/server/api/org/funds/index.get.ts` (`bankHoldings`: matched rows → accounts) | rows with `deposit`/`expense` | Never matched (refused above) | Feed only, as a belt |
+| `core/server/api/org/money/finances.get.ts` → `core/shared/reporting/finances.ts` `bankRowsWithoutCategory` | debits for "N payments at the bank have no category" | Counted for a past period | Feed only and dated on or after the start; a past year's untagged money is FD.5's "Not yet labelled" from lines |
+| `core/server/utils/money-approvals.ts:843-873` (transfer void unmatches its rows) | rows by `transfer` | Never paired | Nothing |
+| `core/shared/bank/pairing.ts`, `deposit-match.ts`, `expense-match.ts`, `payout-match.ts` | rows given | — | Pure; their callers filter. Test each caller |
+| `core/shared/demo/bank.ts`, `core/shared/bank/demo-ids.ts` | the sample bank | — | Nothing |
+| `core/shared/export/collections.ts` | the collection | Exported | Unchanged: uploaded rows are the community's records (`BOTH`); `bank_row_lines` follows (§11) |
+| `core/shared/roles/admin-shut-fields.ts` | HOA Admin's writes | Could write `source` | Shut `source`, `statement_import`, `running_balance` on create and update |
+| Books check (`core/shared/money/books-check.ts`), bookkeeper pack, opening record | do not read `bank_transactions` | — | Rule 21 (PB.7) reads it; nothing else changes |
+| Client: `BankFeed.vue`, `ReadyToRecord.vue`, `depositHints.ts`, `BankMatches.vue`, `PartySheet.vue`, `RecordPaymentSheet.vue` | through the routes above | — | Show "Before your start date" on `beforeStart` rows with no Record actions (BankFeed's row ⋯); nothing else |
+| `scripts/create-bank-feed.ts`, `add-payment-names.ts`, `lib/desk-fields.ts`, `lib/replay-keys.ts` | schema | — | Nothing; PB.1's script adds the fields |
+
+Reads that name `bank_accounts.status` and skip `hidden` must also skip `statements`:
+`transactions/index.get.ts`, `matches/index.get.ts`, `payout-view.ts`, `accounts/index.get.ts`
+(owner view already shows only `active`), `core/shared/bank/holdings.ts:65`,
+`core/shared/bank/balances.ts` (`fundVsBank`), and the deposit's bank-account picker in
+`RecordPaymentSheet.vue`.
+
+Test (PB.2): a fixture community with one Plaid row and one uploaded row on the same day and amount
+before the start, and one Plaid row after: every route above answers byte-for-byte what it answers
+without the uploaded row, and each refusing route answers 409 `before_start` for both past rows.
+
+---
+
+## 4. Lines: the model beside `bank_transactions.unit`
+
+### 4.1 What a row's fields mean, and what a line means
+
+- `unit` / `vendor` on the row stay what they are: **who the row is with**, confirmed by a person,
+  for the feed's suggestions and the payer's remembered name. They are not money.
+- `bank_row_lines` say **what the row is**, in parts that add to the row. Only lines carry kind,
+  fund, category and months.
+- **Keeping them in step.** Labelling a row whose lines all name one home calls `party.post.ts` with
+  `remember: true` for that home (if the row has none, or a different one, after asking). A split
+  across homes leaves the row's `unit` empty and remembers nothing (a joint deposit's wording names no
+  one). A row that already has a confirmed `unit` starts its first line on that home. Clearing lines
+  leaves the party alone.
+
+### 4.2 Kinds
+
+| Kind | Sign of row | Needs | Category | Fund |
+|---|---|---|---|---|
+| `owner_payment` | in | `unit`, `for_months` (§6), fund per line | income key from the rate's fund line (`dues` · `assessment` · `late_fee`) | from the rate |
+| `paid_ahead` | in | `unit`, months on or after the start | none (shown on its own row) | Operating (held as credit, as 4.11) |
+| `expense` | out | category; vendor optional | one of `EXPENSE_CATEGORY_KEYS` | required when funds are on; null = Operating |
+| `transfer` | either | the other account (and its row, when found) | none | from/to the accounts' funds |
+| `bank_interest` | in | — | `bank_interest` | the account's fund |
+| `other_income` | in | note | `other_income` | required when funds are on |
+| `bank_fee` | out | — | `bank_fees` | the account's fund |
+| `owner_refund` | out | `unit` | none | the fund it is refunded from |
+| `not_ours` | either | note | none | none |
+| `unexplained` | either | — | none | none — `proposeFundSplit`'s leftover, "Not explained yet" |
+
+A line with an amount whose sign disagrees with its kind is refused, except `transfer`, `not_ours`
+and `unexplained`. A split's lines carry the row's sign; Σ lines = row amount to the cent, or 422
+`lines_do_not_add_up` with the difference.
+
+### 4.3 States
+
+A line is **confirmed** when `confirmed_by` is set. Lines with `suggested_from` (`assistant` ·
+`same_payee` · `dues_amount` · `pairing` · `split_rule`) and no `confirmed_by` are suggestions: every
+total, the grid, the summary, the comparison and `earlierHistory` read them as unlabelled. A row is
+**labelled** when it has confirmed lines summing to it and none is `unexplained`.
+
+### 4.4 Pure module `core/shared/bank/row-lines.ts` (PB.4)
+
+```ts
+export type LineKind = "owner_payment" | "paid_ahead" | "expense" | "transfer" | "bank_interest"
+  | "other_income" | "bank_fee" | "owner_refund" | "not_ours" | "unexplained";
+export interface LineDraft { amountCents: number; kind: LineKind; unitId?: string | null; memberId?: string | null;
+  fundId?: string | null; category?: string | null; forMonths?: Array<{ month: string; cents: number }> | null;
+  monthsBy?: "rule" | "person" | "assistant" | null; vendorId?: string | null; note?: string | null }
+export function lineRefusal(row: { amountCents: number; date: string; source: string }, lines: LineDraft[],
+  ctx: { startDate: string; fundsOn: boolean; yearClosed: boolean; units: Set<string>; funds: Set<string> }):
+  null | { reason: "lines_do_not_add_up" | "sign" | "needs_unit" | "needs_category" | "needs_fund"
+    | "months_after_start" | "paid_ahead_before_start" | "year_closed" | "after_start"; lineIndex?: number; gapCents?: number };
+export function rowState(lines): "unlabelled" | "suggested" | "labelled" | "partly";
+export function suggestLines(row, facts): LineDraft[];  // same payee as last time, equal to a home's dues, pairing
+```
+
+---
+
+## 5. Categories (the fixed list)
+
+From `core/shared/finance/categories.ts`, unchanged: the twelve `EXPENSE_CATEGORY_KEYS` (insurance,
+landscaping, utilities, maintenance, management, professional, admin, taxes_licenses, bank_fees,
+reserve_projects, amenities, other) and `INCOME_GROUPS` (dues, assessments, fees, past_balances,
+paid_ahead, other).
+
+PB.4 adds to the same file one list for worksheet income lines, each mapped to an income group so
+FD.5 reads a past year in the live reader's shape:
+
+| Key | Label | `INCOME_GROUPS` key |
+|---|---|---|
+| `dues` | Dues | `dues` |
+| `assessment` | Assessments | `assessments` |
+| `late_fee` | Late fees | `fees` |
+| `bank_interest` | Interest earned | `other` |
+| `other_income` | Other income | `other` |
+
+`bank_interest` is not the charge type `interest` (interest charged to an owner, a fee); the
+different key keeps them apart. Paid ahead is not income of the past year (plan §2.4a); it shows as
+its own summary row and as `paid_ahead` only in the live year it was for. No chart of accounts.
+
+---
+
+## 6. What each home owed: past rates, and `proposeFundSplit`
+
+### 6.1 `core/shared/bank/past-rates.ts` (pure, PB.6a)
+
+```ts
+export interface PastRate { id: string; fromMonth: string /* YYYY-MM */; scope: "all" | "group" | "unit";
+  unitIds: string[]; method: "equal" | "unit_rate" | "percent_interest"; amountCents: number;
+  unitAmounts: Record<string, number> | null; frequency: "monthly" | "quarterly" | "yearly" | "once";
+  dueDate: string | null; title: string; fundLines: Array<{ fundId: string; cents?: number; bps?: number }>;
+  stream: "dues" | "assessment"; basis: "record" | "from_payments" }
+export function owedTable(rates: PastRate[], units: UnitFacts[], months: string[],
+  overrides: Record<string, Record<string, number | null>>): Map<string /*unit*/, Array<{ month: string;
+  lines: Array<{ rateId: string; stream: "dues" | "assessment"; fundId: string; cents: number }> }>>;
+```
+
+- **Replacement** is per `stream` and per home: a later dues rate for a home replaces the earlier dues
+  rate for it from its `fromMonth`; an assessment rate never replaces a dues rate, and two
+  assessments run side by side. (The plan's table shows a once-only roof assessment beside dues; the
+  driving case's 40-year assessment is a monthly assessment stream beside monthly dues.) `stream` is
+  a new field (§12).
+- `once` bills its month only; `quarterly` the `fromMonth` and every third month after; `yearly`
+  each anniversary month.
+- `percent_interest` and `unit_rate` read `UnitFacts` (`unitFactsOf`, as the dues wizard does) **as
+  they are today**: past weights are assumed unchanged, and the sheet says so. A home whose weight
+  changed is an override.
+- Fund lines are fixed cents per home (as the plan's table) or basis points (`fundShares`); Σ = the
+  home's amount, else refused on save.
+- An override (`past_years.overrides[unit][month]`) replaces the month's owed total for that home
+  (null = owes nothing: a waiver, a sale); its fund lines scale by the rate's shares.
+- A home's ownership: the owed table is per **unit**; Earlier history (PB.7a) cuts by the owner's dates.
+
+### 6.2 `proposeFundSplit` (pure, `core/shared/bank/fund-split.ts`, PB.6a)
+
+```ts
+export function proposeFundSplit(input: {
+  payment: { amountCents: number; date: string; unitId: string; months?: string[] /* typed or memo */ };
+  owed: OwedMonth[];             // this home, from owedTable
+  paid: Array<{ month: string; stream; fundId; cents }>;  // this home's confirmed lines so far
+  applyOrder: "due_date_then_type" | "due_date_only" | "fees_last" | "interest_first";  // the community's
+  startDate: string;
+}): { lines: LineDraft[]; why: string[] };
+```
+
+1. **Months it covers** (plan §2.4a rules 1–4): typed or memo months first; else open months oldest
+   first; else the next unpaid months; an amount equal to next month's owed and not this month's
+   goes to next month, with the reason.
+2. **Within a month**, by the community's apply order (`allocation_order`; `due_date_then_type`
+   puts dues before an assessment due the same day). Each owed line is paid in full before the next.
+3. **Short**: the last line taken gets the rest; the month shows short on the grid.
+4. **Over**: what remains after every open month up to the last month before the start goes to the
+   next months of the year in order; anything for months on or after the start is a `paid_ahead`
+   line; anything left after that is `unexplained` ("Not explained yet: $40.00").
+5. Every month is owed at its **own** rate, and the split follows the month, not the arrival date.
+6. Cents: each line is a whole owed amount or the remainder; no rounding happens except inside
+   `fundShares` for basis-point fund lines, whose remainder rule is the live engine's.
+
+Output lines have `suggested_from: split_rule`, `months_by: rule`; a person confirms them (one tap
+per row, or in bulk: "Split 40 rows by fund").
+
+### 6.3 Suggest rates from payments
+
+`suggestRates(rows with confirmed owner lines, units)`: per home, the most common monthly amount
+and the month it changed. Grouped into proposed rates ("31 of 36 homes paid $400.00 a month from
+January; 5 paid $460.00 from July"), each saved with `basis: from_payments` (W6) and no fund lines
+until a person sets them.
+
+---
+
+## 7. The year summary, the grid, and the fund figures (PB.6, PB.6a)
+
+### 7.1 Per account and month
+
+Opening, money in, money out, closing, and **Adds up · Not proved · Does not add up** (§2.5).
+December's closing (the last month before the start) is compared with 4.11's statement line for the
+same `bankAccountId`: equal → "Matches your opening statement"; else "Your opening says
+$58,210.00; the statements end at $58,180.00 (−$30.00)" (shown, not refused).
+
+### 7.2 Per fund and category
+
+Confirmed lines, by fund then category (§5), each total opening its lines. Unlabelled dollars and
+`unexplained` lines show as **Not yet labelled**, by account.
+
+### 7.3 The grid, one row per home
+
+Owed on the first day (typed in `past_years.opening_owed`, 0 by default, or the previous closed
+year's closing difference), owed for the year (from `owedTable`), paid (confirmed `owner_payment`
+lines for months in the year, by `for_months`), difference, and the months behind each. Paid ahead
+for after the start is its own column.
+
+### 7.4 The fund figures (what the opening adjustment asks for)
+
+The plan's "should hold / was moved / owes" needs a starting point the plan's records do not have: a
+fund's balance on the first day of the oldest worksheet year. **`past_years.opening_funds`** (JSON:
+per fund, cents; typed for the oldest year, marked "typed, not from statements"; carried from the
+earlier closed year otherwise). New field (§12).
+
+Per fund, for the year:
+
+```
+on the first day      opening_funds[fund]
++ collected for it    Σ confirmed owner_payment lines with this fund (by month covered, within the year)
++ other income        Σ bank_interest and other_income lines with this fund
+− spent from it       Σ expense, bank_fee and owner_refund lines with this fund
+± moved               Σ transfer lines into or out of this fund's accounts
+= should hold at the end of the year
+```
+
+and, per account, what the statements say it held. Where a fund has no account of its own (the
+driving case), the money sits in another fund's account, and the summary says so: "Operating
+checking ••6789 holds $41,300.00 that belongs to the Special assessment." The **adjustment
+proposal** for the year before the start is, per fund: `should hold at Dec 31 − fundOpeningNow`,
+never more than `availableToMove`; a negative difference is proposed as a move back to the line. A
+real bank transfer to separate the money is the board's (and Phase 6's), never proposed as an
+adjustment.
+
+### 7.5 `pastYearFigures(year)` (for FD.5)
+
+`core/shared/bank/past-year-figures.ts`: confirmed lines → `LedgerEntry[]` with income categories by
+§5's group key, `paid_ahead` and `transfer` and `not_ours` left out, `unexplained` and unlabelled
+dollars as one "Not yet labelled" entry, dated by `for_months` for owner payments (the year it was
+for, as plan-finance-dashboard §5 says) and by row date for everything else.
+
+---
+
+## 8. Compare with the old treasurer's records (§2.3a), and one source per year
+
+### 8.1 What is stored
+
+`past_years.old_records` (JSON, null):
+
+```json
+{ "covers": [2025, 2026], "enteredBy": "…", "enteredAt": "…", "file": "<file id or null>",
+  "rows": [{ "home": "4B", "unitId": "…", "paidCents": 960000, "duesCents": 480000, "assessmentCents": 480000 }],
+  "unmatched": ["Lot 9"] }
+```
+
+Stored on the **last** year it covers. `covers` lets a spreadsheet with no dates that spans several
+years (the driving case may be one) be compared against the sum of those years; every covered year
+must have a worksheet (`source: statements`), or the paste is refused naming the missing year.
+Homes are matched by `homeKey` (PB.A's matcher in `paid-ahead.ts`, reused), the unmatched listed.
+
+### 8.2 The comparison (pure, `core/shared/bank/old-records.ts`)
+
+Per home: old records, labelled (Σ confirmed `owner_payment` + `paid_ahead` lines by row date within
+the covered years: the old records counted cash received, not months), difference, and a reason:
+
+| Case | Words |
+|---|---|
+| difference 0 | Agrees |
+| old > bank, and the difference equals one confirmed-elsewhere or unlabelled inflow of that size | One payment may be labelled to another home or not yet labelled ($480.00 on Mar 3) |
+| old > bank | Money in the old records that the labelled bank rows do not show |
+| bank > old | A deposit not in the old records |
+| bank 0, old > 0 | No deposits labelled to this home |
+| home only in bank | Not in the old records |
+
+Where `duesCents`/`assessmentCents` are given, the bank side is the split's arithmetic and a
+difference there is marked **For the accountant**, never "differs". The foot: old total, labelled
+owner money, and dollars not yet labelled.
+
+### 8.3 What it never does
+
+No route that reads `old_records` writes anything else. It is not a **source**: no figure, grid,
+fund figure, adjustment, `pastYearFigures`, chart or owner screen reads it. It appears in the year
+summary's PDF ("Compared with the treasurer's records: 32 agree, 4 differ") and the CSV pack as
+`past-<year>-compared.csv`.
+
+### 8.4 One source per year
+
+A fiscal year's past money has one source:
+
+| Source | Record | Feeds |
+|---|---|---|
+| Bank statements (the worksheet) | `past_years` `source: statements` | Summary, fund figures, adjustments, brought forward, Earlier history, FD.5 |
+| Reference ledger (PayHOA export, spreadsheet) | `past_years` `source: reference_ledger` + `past_reference_rows` | Earlier history only |
+| Typed monthly totals (FD.6) | FD.6's own records | Finances page and chart 3 only |
+
+- `past_years` is unique per (organization, year) (`scope_key` = `<org>:<year>`, as FD.1's
+  `budgets.scope_key`), so statements and a reference ledger cannot share a year.
+- **FD.6 refuses** a typed month whose fiscal year has a `past_years` row (409 "2026 is in Past Years
+  from bank statements."), and **the worksheet refuses** to make a `past_years` row for a year with
+  typed months (409 "2026 has monthly totals entered by the board."). Each side checks the other in
+  its own write; PB.4 writes the worksheet's check against FD.6's collection as soon as FD.6 names
+  it (FD.6 is not built; until then the check is a no-op with a test that fails when the
+  collection appears, so the second writer cannot miss it). FD.6's spec section must carry the
+  mirror check; this spec puts it there by reference.
+- The comparison (§8.1) is allowed only on `statements` years and is not a source.
+- The worksheet year number is the **fiscal** year (`fiscalYearRange`, the year it ends in), the same
+  numbering as FD and `hoa_financial_reports`. A year that the start date cuts (start not at the
+  fiscal year's start) holds only the months before the start.
+
+---
+
+## 9. Into the books (PB.7)
+
+- **Ask for an Adjustment** (per fund, from §7.4): opens 4.11's sheet filled, `kind: fund`, `year`,
+  reason "From bank statements, 2026", `documentId` = the year summary PDF generated and stored
+  through `opening/files` (W1), and the frozen figures in `worksheet_snapshot` with `past_year`.
+  Guards and posting are 4.11's, unchanged.
+- **Bring Forward Balances** (batch): 5.2 is not built, so PB.7 generalises PB.A's batch:
+  `money_approvals.lines` `{ batch: "paid_ahead" | "brought_forward", hold?, items }` (PB.A's
+  `paidAhead: true` is read as `batch: "paid_ahead"`; `paidAheadBatchOf` accepts both). Each item is
+  an `owner` adjustment with `broughtForwardCharges`' parts. Owners get 4.11's notice on approval.
+- **Post Paid-Ahead Credits**: per home, the worksheet's `paid_ahead` total **minus** what PB.A
+  already credited that home (posted or waiting `owner` adjustments with a negative amount in a
+  paid-ahead batch). A home already credited in full is listed "Credited on Jan 3 (pasted list)" and
+  not asked again; a larger worksheet figure proposes the difference; a smaller one is listed for a
+  person (a credit is never taken back by the batch).
+- **Close and reopen** a year: closing needs every statement month proved or explained, every row
+  labelled or `not_ours`, and no open adjustment proposal for the year; it writes `closed_at/by`.
+  Reopening is admin only, with a reason, a Community Ledger line, and leaves posted adjustments as
+  they are (a wrong one is answered by another, 4.11's rule).
+- **Books check rule 21**: confirmed lines sum to their rows; every `imported` import adds up; no
+  `payment_allocations`, `payment_transactions` (by deposit) or `payment_requests` points at an
+  uploaded row or a pre-start row via a deposit dated on or after the start; each posted adjustment
+  with a `past_year` has a snapshot whose amount equals it; no uploaded row is dated on or after the
+  start. "Not used" with no `past_years` row.
+
+---
+
+## 10. Earlier history for owners (PB.7a)
+
+As the plan §2.7, with one pure reader `core/shared/money/earlier-history.ts`: input the home, the
+owner's `hoa_member_units` dates, the shared year's confirmed lines and owed table (or its reference
+rows); output months with owed, paid, paid-on date and method word (from `methodFromRow`), never
+`name`, payer, account or note. The owner route reads only `shared_at` not null and
+`unshared_at` null years. No balance, statement, notice or books-check reader imports it (a test
+greps for imports).
+
+---
+
+## 11. Who and gates
+
+- A new access helper, `pastBooksAccess` in `core/shared/bank/past-access.ts` (pure), because bank
+  access has no `bookkeeper`: **read** admin, `money:read`, `bookkeeper`; **upload, unlinked
+  accounts, rates, grid, close, share, ask** admin and `money:bill`; **label** admin, `money:enter`,
+  `bookkeeper` (W2); reopen: admin.
+- Guards on every write, in order: role → `requireAnyModule(payments, funds)` (W3, not `bank_feed`)
+  → `requireNoAccountingLead` → demo read only → year not closed (labels, rates, grid).
+- The party route call from labelling (§4.1) is made by the worksheet route on the server with the
+  worksheet's own access check, not by the client calling `party.post.ts` (whose gate is `bank_feed`).
+
+---
+
+## 12. The schema script: `scripts/add-past-books.ts` (PB.1, dry run default)
+
+Command `pnpm add:past-books -- --dry-run`; work in `scripts/lib/past-books-fields.ts` taking the
+client as an argument (as `finance-dashboard-fields.ts`); tests in
+`tests/scripts/add-past-books.test.ts`. Idempotent; aborts before writing if an existing field has
+another type or a policy names a server-only collection.
+`SERVER_ONLY_COLLECTIONS = ["bank_statement_imports", "bank_row_lines", "past_years",
+"past_reference_rows", "past_year_notes", "past_rates"]`.
+
+Types: `decimal(12,2)` for money (as `bank_transactions.amount`), `uuid` ids, `timestamp`s.
+"Author fields" = `user_created`, `date_created` (special), `user_updated`, `date_updated`.
+
+**`bank_transactions` (add)**
+
+| Field | Type | Notes |
+|---|---|---|
+| `source` | string, choices `plaid` · `upload`, not null, default `plaid` | existing rows read `plaid` |
+| `statement_import` | M2O `bank_statement_imports`, SET NULL | |
+| `running_balance` | decimal(12,2), null | |
+
+**`bank_accounts` (change)**: `status` gains choice `statements` ("From uploaded statements").
+
+**`bank_statement_imports` (new)**
+
+| Field | Type |
+|---|---|
+| `id` | uuid |
+| `organization` | M2O `hoa_organizations`, CASCADE, required |
+| `account` | M2O `bank_accounts`, CASCADE, required |
+| `format` | string: `csv` · `ofx` · `pdf` |
+| `period_start`, `period_end` | date |
+| `opening_balance`, `closing_balance` | decimal(12,2) |
+| `row_count` | integer (rows written) |
+| `already_here` | integer (rows not written as duplicates) |
+| `adds_up` | boolean, default false |
+| `gap` | decimal(12,2), default 0 |
+| `file` | M2O `directus_files`, SET NULL |
+| `report` | M2O `hoa_financial_reports`, SET NULL |
+| `column_map` | json, null |
+| `state` | string: `draft` · `imported` · `removed`, default `draft` |
+| `client_key` | string, unique per org (replay) |
+| `removed_reason` | text, null |
+| author fields | |
+
+**`bank_row_lines` (new)**
+
+| Field | Type |
+|---|---|
+| `id` | uuid |
+| `organization` | M2O, CASCADE, required |
+| `row` | M2O `bank_transactions`, **CASCADE**, required |
+| `past_year` | M2O `past_years`, SET NULL (denormalised for reads by year) |
+| `position` | integer (order within the row) |
+| `amount` | decimal(12,2), required, signed |
+| `kind` | string, the ten kinds of §4.2 |
+| `unit` | M2O `hoa_units`, SET NULL |
+| `member` | M2O `hoa_members`, SET NULL |
+| `fund` | M2O `finance_funds`, SET NULL |
+| `category` | string, null (choices: §5's income keys and `EXPENSE_CATEGORY_KEYS`) |
+| `for_months` | json, null (`[{ month: "2026-03", cents }]`) |
+| `months_by` | string: `rule` · `person` · `assistant`, null |
+| `vendor` | M2O `hoa_vendors`, SET NULL |
+| `other_row` | M2O `bank_transactions`, SET NULL (a transfer's other half) |
+| `note` | string(500), null |
+| `suggested_from` | string: `assistant` · `same_payee` · `dues_amount` · `pairing` · `split_rule`, null |
+| `suggested_reason` | text, null |
+| `confirmed_by` | M2O `directus_users`, SET NULL |
+| `confirmed_at` | timestamp, null |
+| author fields | |
+
+**`past_years` (new)**
+
+| Field | Type |
+|---|---|
+| `id` | uuid |
+| `organization` | M2O, CASCADE, required |
+| `year` | integer (fiscal year it ends in), required |
+| `scope_key` | string, **unique** (`<org>:<year>`) |
+| `source` | string: `statements` · `reference_ledger`, default `statements` |
+| `state` | string: `working` · `closed`, default `working` |
+| `opening_owed` | json, null (per unit, cents) |
+| `opening_funds` | json, null (per fund, cents; §7.4) |
+| `overrides` | json, null (per unit and month) |
+| `old_records` | json, null (§8.1) |
+| `closed_at`, `closed_by` | timestamp, M2O users |
+| `reopened_reason` | text, null |
+| `shared_at`, `shared_by`, `unshared_at` | timestamp, M2O users, timestamp |
+| author fields | |
+
+**`past_rates` (new)**
+
+| Field | Type |
+|---|---|
+| `id`, `organization` | as above |
+| `from_month` | string `YYYY-MM`, required |
+| `stream` | string: `dues` · `assessment`, default `dues` (§6.1) |
+| `scope` | string: `all` · `group` · `unit` |
+| `units` | json, null (unit ids) |
+| `method` | string: `equal` · `unit_rate` · `percent_interest` |
+| `amount` | decimal(12,2) |
+| `unit_amounts` | json, null |
+| `frequency` | string: `monthly` · `quarterly` · `yearly` · `once` |
+| `due_date` | date, null (once only) |
+| `title` | string |
+| `fund_lines` | json (`[{ fundId, cents? , bps? }]`) |
+| `basis` | string: `record` · `from_payments` |
+| `document` | M2O `directus_files`, SET NULL |
+| author fields | |
+
+**`past_reference_rows` (new)**: `id`, `organization`, `year` (integer), `unit` (M2O, SET NULL),
+`date` (date), `description` (string 500), `charged`, `paid` (decimal), `import_key` (string: the
+upload's id, to remove one load whole), author fields.
+
+**`past_year_notes` (new)**: `id`, `organization`, `year` (integer), `unit` (M2O), `member` (M2O),
+`note` (text), `file` (M2O files, SET NULL), `state` (`open` · `answered`), `answer` (text),
+`answered_by` (M2O users), `answered_at` (timestamp), author fields.
+
+**`opening_adjustments` (add)**: `past_year` (M2O `past_years`, SET NULL), `worksheet_snapshot`
+(json, null).
+
+**Not added**: no field for W4's switch (a key in `hoa_organizations.ai_access`); no field on
+`hoa_organizations` (the start is 4.11's).
+
+**Also in PB.1**: hand-written types in `core/types/directus.ts`; the six new collections in the
+export map as `FULL_ONLY` (the plan's "full tier"; `past_year_notes` and lines name owners), with
+`bank_row_lines` as `via(... "bank_transactions", "row")`; `ADMIN_SHUT_FIELDS` for the three new
+`bank_transactions` fields; after Peter's apply: `pnpm generate:types` must match, then `pnpm
+snapshot:layout`.
+
+---
+
+## 13. Routes (all under `core/server/api/org/past-books/`, one batched read each)
+
+| Route | Package | Does |
+|---|---|---|
+| `POST imports/preview` (multipart) | PB.2 | Parses, dedupes, proves; writes nothing; answers rows, already here, not in feed, the proof |
+| `POST imports` `{ clientKey, … , includeNotInFeed: rowIds }` | PB.2 | Writes the import, rows and report in that order; replay on `clientKey` |
+| `DELETE imports/[id]` | PB.2 | Only while its rows have no lines, party or match |
+| `POST accounts` / `POST accounts/[id]/same-as` | PB.2, PB.3 | Unlinked account; link to the Plaid account (§2.2) |
+| `GET years`, `GET years/[year]` | PB.4, PB.6 | Progress; rows with lines (paged, 200); the summary; the grid |
+| `PUT rows/[id]/lines`, `POST lines/bulk`, `DELETE rows/[id]/lines` | PB.4 | Set, split, bulk (one request, ≤ 500 rows), clear; `not_ours` is a kind, not `ignored` |
+| `GET/PUT rates` | PB.6a | Past rates; `POST rates/suggest` |
+| `POST rows/split-by-fund` `{ rowIds }` | PB.6a | `proposeFundSplit` per row, answers suggestions; confirming is `lines/bulk` |
+| `PUT years/[year]` | PB.6 | `opening_owed`, `opening_funds`, `overrides`, `old_records` |
+| `GET years/[year]/summary.pdf`, `.csv` | PB.6 | Summary and lines; comparison included |
+| `POST years/[year]/close`, `/reopen`, `/share`, `/unshare` | PB.7, PB.7a | |
+| `POST years/[year]/adjustments`, `/brought-forward`, `/paid-ahead` | PB.7 | Into 4.11's routes' writers (not by HTTP) |
+| `POST review` | PB.8a | The assistant's suggestions |
+| `GET /api/org/my-account/earlier-history?unit=` | PB.7a | The owner's reader |
+
+---
+
+## 14. Screens, at 375 and 1280
+
+Money › Bank gains a pill **Past Years** (registry row beside the feed, `section: "payments"`,
+needs `money:read` or the bookkeeper grant, `mod("payments")` or `mod("funds")`). Built on the
+feed's row component; shadcn only through project components; `AppTabLine` for the year's tabs.
+
+### 14.1 Desk, 1280
+
+```
+Money › Bank › Past Years                                   [2026 ▾]   [Upload Statement]
+From bank statements. Not reviewed.                         Start of your books: Jan 1, 2027
+┌ Rows · Summary · Homes · Rates · Compare ──────────────────────────────────────────────┐
+│ Operating ••6789   J ● F ● M ● A ● M ● J ● J ● A ◐ S ○ O ○ N ○ D ○     812 of 1,040 rows│
+│ ● adds up  ◐ partly labelled  ○ not proved                      $96,210 of $118,400    │
+├────────────────────────────────────────────────────────────────────────────────────────┤
+│ [Unlabelled ▾] [Home ▾] [Fund ▾] [Month ▾]      ☐ 11 selected  [Label 11 Like This] [Split by Fund]│
+│ ☐ Mar 3  ZELLE FROM J SMITH          +$1,280.00  Unit 4B · Mar–Apr dues $800 · Assessment $480 ✓ │
+│ ☐ Mar 3  ZELLE FROM PAT LEE          +$400.00    Suggested: Unit 7 (same payee as Feb)  [Confirm]│
+│ ☐ Mar 4  DEPOSIT                     +$5,600.00  Split…                                 │
+│ ☐ Mar 9  FPL                         −$312.18    Utilities · Operating ✓               │
+└────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+A row opens an inline editor below it (not a sheet): kind, home (search), months (chips, proposed),
+fund lines, category, note; **Add Line** for a split, the remainder shown live ("$0.00 left").
+Keyboard: ↑/↓ rows, Enter opens, `h` home, `c` category, ⌘Enter confirms and moves on.
+
+**Summary** tab: per account and month table (opening, in, out, closing, proof dot); per fund and
+category; the fund figures card ("Special assessment should hold $41,300.00 · Moved: $0.00 ·
+Operating checking holds it") with **Ask for an Adjustment** per fund; Download PDF, CSV.
+**Homes**: the grid (§7.3), with **Bring Forward Balances** and **Post Paid-Ahead Credits**.
+**Rates**: the rate list, Add Rate, Suggest From Payments. **Compare**: paste or upload, the table
+(§8.2), the foot.
+
+### 14.2 Phone, 375
+
+```
+Past Years           2026 ▾
+From bank statements. Not reviewed.
+Operating ••6789
+812 of 1,040 rows labelled
+[ Unlabelled · 228 ]  [ Filters ]
+────────────────────────────
+Mar 3 · ZELLE FROM PAT LEE
++$400.00
+Suggested: Unit 7 — same payee as Feb
+[ Confirm ]          [ Change ]
+────────────────────────────
+Mar 4 · DEPOSIT       +$5,600.00
+Not labelled          [ Label ]
+```
+
+One primary action per row, 44 px targets. **Label** opens a full-height sheet (kind, home, months,
+lines) with the remainder fixed at the bottom above **Save Lines**. Bulk selection, the column map
+and the Compare paste are desk only on the phone ("Open on a computer to map columns"); the
+summary, the grid and confirming suggestions work on the phone. Upload on the phone accepts OFX and a
+CSV whose account already has a column map.
+
+### 14.3 States and copy
+
+- No start and no draft opening: "Set your start date first. Past Years holds what happened before it." → the opening record.
+- Upload refused: "This statement does not add up: it starts at $12,400.00, its rows add $3,210.00,
+  and it ends at $15,580.00 (−$30.00). The balance jumps after Mar 14."
+- A suggestion counts as unlabelled: "Suggested by the assistant · not counted until confirmed".
+- Closed year: read only, "Closed Feb 2, 2027 by Pat Lee".
+
+---
+
+## 15. Build order (replaces the plan's PB.1–PB.9 rows)
+
+Same conductor rules (plan-payments-easy §7). PB.A is done.
+
+| Id | Model | Depends | Files in scope | Tests | Done when |
+|---|---|---|---|---|---|
+| **PB.1** | Sonnet | PB.0 | `scripts/add-past-books.ts`, `scripts/lib/past-books-fields.ts`, `tests/scripts/add-past-books.test.ts`, `core/types/directus.ts`, `core/shared/export/collections.ts`, `core/shared/roles/admin-shut-fields.ts`, `package.json` script | Script test against a fake client: dry run makes GETs only; a rerun finds nothing; a field of another type aborts; no policy on the six collections | Dry run shown. **Stop for Peter to apply**; then `generate:types` matches and `snapshot:layout` |
+| PB.2 | Opus | PB.1 | `core/shared/bank/statement-import.ts` (CSV, OFX, proof, `dedupeImport`), `core/server/api/org/past-books/imports/*`, `accounts.post.ts`; `FEED_ONLY` and the `before_start` refusals in `core/server/utils/bank.ts`, `bank-row-deposit.ts` and every route of §3; `holdings.ts`, `balances.ts` `statements` skip | Fixtures: a year of CSV (signed and debit/credit) and a year of OFX import and add up; the same file again adds nothing; a file with a row removed is refused with the gap and the jump named; a statement overlapping the feed writes only ticked rows; the §3 byte-for-byte fixture; each refusing route 409s on a Plaid row before the start | All of that, plus books green on payments-test |
+| PB.3 | Sonnet | PB.2 | Upload sheet (`app/components/PastBooks/UploadSheet.vue`), column map, preview with proof, unlinked accounts and **This Is the Account I Uploaded** in Setup › Bank (`BankSettings.vue`), statement filed under Financial reports, "Before your start date" on the feed (`BankFeed.vue`, `ReadyToRecord.vue`) | Component tests for the preview states | Walked on the test community with a real bank's CSV export, phone and desk |
+| PB.4 | Opus | PB.1 | `core/shared/bank/row-lines.ts`, `core/shared/bank/past-access.ts`, §5's keys in `categories.ts`, `core/server/api/org/past-books/rows/*`, `lines/bulk.post.ts`, `years` (create, with the one-source check) | A split that does not add up is refused; wrong sign refused; a bulk label of 11 rows is one request; a closed year refuses; a single-home label remembers the payer name through the party writer; a multi-home split remembers none; a bookkeeper labels and cannot upload; the FD.6 mirror-check test | All tests pass |
+| PB.5 | Sonnet | PB.3, PB.4 | `app/pages/[slug]/admin/past-years.vue`, `app/components/PastBooks/*` (rows, inline editor, filters, bulk), registry row | — | 200 rows labelled on the test community without leaving the page; keyboard-only labelling at the desk; phone label sheet walked |
+| PB.6 | Sonnet | PB.5 | Summary, grid, Compare tab and their routes; `core/shared/bank/old-records.ts`; PDF and CSV | Comparison cases of §8.2; a paste changes no label or figure (before/after snapshot) | Summary closing equals the December statement; every total opens its rows; 36 homes pasted show the 4 that differ with reasons; relabelling moves a difference |
+| PB.6a | Opus | PB.6 | `past-rates.ts`, `fund-split.ts`, `past-year-figures.ts`, rates routes and sheet, Split by Fund, fund figures (§7.4) | Each §6.2 rule to the cent; a payment made in January for December split at December's rate; a July rate change affects July on only; dues and an assessment stream side by side; basis-point remainders as `fundShares` | 40 Zelle rows for ten homes split in one bulk step and fund totals equal the grid's; the driving case fixture (§16) gives its fund figures |
+| PB.7 | Opus | PB.6a, 4.11 | Ask for an Adjustment, Bring Forward Balances, Post Paid-Ahead Credits (batch generalised in `paid-ahead.ts`), close/reopen, books rule 21 | PB.A batch still reads; paid-ahead credits net of PB.A's; rule 21 names a seeded allocation on an uploaded row | An approved $8,000.00 adjustment moves the line; five homes brought forward in one batch read as 4.11's single ones; books green |
+| PB.7a | Opus | PB.7 | `earlier-history.ts`, owner route, My account section, Share/Unshare, preview as owner, Something Looks Wrong, reference-ledger import | Ownership-date cut; no wording in the answer; no live reader imports it | As the plan's PB.7a row |
+| PB.8 | Opus | PB.2 | PDF reading under the AI gate (`ai_access` key), fix screen | Stripping test; proof gate | A 12-page PDF imports proved or names the rows in doubt |
+| PB.8a | Opus | PB.5, PB.6a | Review with the Assistant | Payload holds no account or reference number | As the plan's PB.8a row |
+| PB.9 | Opus | all | Review | Full suite, typecheck, `check:books`, walks as admin, Treasurer, board seat, bookkeeper, owner (finds nothing unshared) | Clean |
+
+PB.2 and PB.4 can run in either order after PB.1 (different files); one writer at a time.
+
+---
+
+## 16. The driving case, end to end
+
+A treasurer kept operating dues and a 40-year special assessment in one checking account, took lump
+Zelle payments with no memos, and kept a spreadsheet of per-home totals with no dates.
+
+1. **Start**: the board saves a draft opening for Jan 1, 2027 (4.11). Statement lines: checking ••6789.
+2. **Statements in**: the account is linked, so 2025–2026 rows are already in the feed (730 days).
+   The treasurer uploads 24 monthly PDFs or CSVs as **proof only** (§2.5: nothing written, the
+   months turn "Adds up"); any month Plaid missed rows is shown and the rows ticked in. With no link:
+   a `statements` account and 24 CSV uploads.
+3. **Funds**: `Operating` exists; `Special assessment` (kind `special_assessment`) exists live because
+   the assessment continues after 2027. `opening_funds` for 2025 typed from what the board knows
+   (0 if nothing, marked typed).
+4. **Past rates**: dues $380 a month from Jan 2025 → Operating; assessment stream $120 a month from
+   Jan 2025 → Special assessment; a dues change from Jan 2026. If unknown, **Suggest From Payments**
+   proposes them (`from_payments`, W6).
+5. **Homes named**: each Zelle row's payer is matched by the remembered names, then the assistant
+   (PB.8a) for nicknames and spouses; a person confirms; each confirmation remembers the name for
+   the live feed.
+6. **`proposeFundSplit`**: a lump $1,500 from Unit 4B on Mar 3 → Mar dues $380 + Mar assessment $120
+   + Apr dues $380 + Apr assessment $120 + May dues $380 + $120 to May's assessment, months by rule.
+   Bulk-confirmed for the year.
+7. **Cross-check**: the spreadsheet is pasted on 2026 with `covers: [2025, 2026]` if it spans both;
+   32 homes agree, 4 differ, each with a reason; relabels follow; dues/assessment columns that
+   differ are "For the accountant".
+8. **Fund figures**: Special assessment should hold $41,300.00 at Dec 31, 2026; it has no account,
+   so Operating checking holds it.
+9. **Opening adjustment**: Ask for an Adjustment moves $41,300.00 from under review into Special
+   assessment (or proposes the correction if the board had put it all in Operating: a move back to
+   the line from Operating, then into Special assessment, as two adjustments), with the summary PDF
+   as the document (W1). The board approves. Phase 6 later moves the cash to its own account.
+
+---
+
+## 17. Decisions
+
+Adopted on these recommendations unless Peter objects. **Needs Peter** marks the ones that change
+what the plan said or touch owners' money.
+
+| # | Call | Recommendation | |
+|---|---|---|---|
+| P1 | 4.11's "Before your start date" on the feed is not built, and the feed can turn a pre-start row into a live payment today | Build it in PB.2 with the refusals (§1 rule 3, §3). It is a fix to shipped work, not new scope | **Needs Peter** (it changes PB.2's scope and touches live routes) |
+| P2 | Dedupe: plan says same date, amount and position | Exact key only, no near matching; on a linked account the feed wins and statement-only rows in the feed's period are imported only when ticked (§2.3) | adopted |
+| P3 | An unlinked account needs an id and must stay out of live balances | `external_id: manual:<uuid>` and a new `status: statements` (§2.2, §12) | adopted |
+| P4 | Linking a Plaid account later that was uploaded by hand | **This Is the Account I Uploaded**: moves rows and imports, feed row wins (§2.2) | adopted |
+| P5 | Fund figures need a balance on the first day of the oldest year | New `past_years.opening_funds`, typed and marked (§7.4) | adopted |
+| P6 | Dues and an assessment for the same home at once (the driving case) | `past_rates.stream` (`dues` · `assessment`); replacement is per stream (§6.1) | adopted |
+| P7 | A treasurer's spreadsheet may span several years | `old_records.covers`, stored on the last year, compared against the sum (§8.1) | adopted |
+| P8 | Old records compare cash by arrival date, not months covered | Compare by row date within the covered years (§8.2) | adopted |
+| P9 | One source per year with FD.6 (not built) | Unique `past_years` per year; each side refuses the other; worksheet years are fiscal years (§8.4) | **Needs Peter**: confirm a past year is a fiscal year, not a calendar year, when the fiscal year does not start in January |
+| P10 | Bring Forward in a batch needs 5.2, which is not built | Generalise PB.A's batch (`batch: "brought_forward"`) in PB.7 (§9) | adopted |
+| P11 | PB.A already credited paid-ahead homes from a pasted list | PB.7 proposes only the difference per home; never takes a credit back (§9) | adopted |
+| P12 | `percent_interest`/`unit_rate` past rates read today's unit weights | Assume unchanged, say so, override per home (§6.1) | adopted |
+| P13 | Bank interest vs the charge type `interest` | Key `bank_interest`, "Interest earned", grouped with Other (§5) | adopted |
+| P14 | Export tier of the new collections | `FULL_ONLY` as the plan says; uploaded `bank_transactions` rows stay `BOTH` like all bank rows | **Needs Peter**: a successor manager's shareable copy would then carry the uploaded rows but not their labels |
+| P15 | W4's AI switch | A key in `hoa_organizations.ai_access`, no new field | adopted |
+| P16 | Proving months the feed already holds | A statement upload over feed months writes nothing and records the balances as proof (§2.5); a month with no statement is "Not proved", not red | adopted |
