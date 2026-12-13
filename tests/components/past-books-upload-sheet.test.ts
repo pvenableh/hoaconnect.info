@@ -2,7 +2,8 @@
  * The statement upload sheet (docs/spec-past-books.md §2, §14.3): the preview
  * states a person can get (adds up, refused with the gap and the jump, rows
  * already here, a statement that overlaps the bank feed), the column map, and
- * what is sent.
+ * what is sent; and a PDF (PB.8): read only when asked, the fix screen naming
+ * the rows in doubt, the corrected statement sent back through the proof.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
@@ -25,6 +26,7 @@ vi.stubGlobal("$fetch", async (url: string, opts: { body: FormData }) => {
 });
 
 const { default: UploadSheet } = await import("../../app/components/PastBooks/UploadSheet.vue");
+const { default: PdfFix } = await import("../../app/components/PastBooks/PdfFix.vue");
 
 const base = {
   state: "ready", format: "csv", headers: ["Date", "Description", "Amount", "Balance"], columnMap: null, mapProblem: null, startDate: "2027-01-01",
@@ -148,5 +150,85 @@ describe("columns and balances", () => {
     const w = await upload({ ...base, state: "needs_balances", opening: null, closing: null, balancesFromFile: false, proof: null });
     expect(w.find('[data-testid="upload-balances"]').exists()).toBe(true);
     expect(importButton(w).disabled).toBe(true);
+  });
+});
+
+describe("a PDF statement", () => {
+  const model = defineComponent({
+    inheritAttrs: false,
+    props: ["modelValue"],
+    emits: ["update:modelValue"],
+    setup: (p, { emit, attrs }) => () => h("input", { ...attrs, value: p.modelValue, onInput: (e: Event) => emit("update:modelValue", (e.target as HTMLInputElement).value) }),
+  });
+  const statement = {
+    periodStart: "2025-03-01", periodEnd: "2025-03-31", opening: 1000, closing: 1350,
+    rows: [
+      { date: "2025-03-03", description: "ZELLE FROM PAT LEE", amount: 100, balance: 1100, page: 1 },
+      { date: "2025-03-09", description: "FPL", amount: 350, balance: 1300, page: 2 },
+      { date: "2025-03-12", description: "INTEREST", amount: 50, balance: 1350, page: 2 },
+    ],
+  };
+  const pdfBase = { ...base, format: "pdf", headers: [], periodStart: "2025-03-01", periodEnd: "2025-03-31", opening: 1000, closing: 1350, rowCount: 3, create: 3, toWrite: 3, doubt: [] };
+  const doubtful = { ...pdfBase, state: "does_not_add_up", proof: { addsUp: false, gap: -200, jump: null }, doubt: [{ line: 2, date: "2025-03-09", amount: -200 }] };
+
+  vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: () => "blob:march", revokeObjectURL: () => undefined }));
+
+  async function choosePdf() {
+    const w = mount(UploadSheet, {
+      props: { open: true, orgId: "org-1", accounts: [{ id: "old", name: "Old savings", mask: "1111", linked: false, statements: true, imports: [] }] },
+      global: { components: { AppBottomSheet, AppButton, AppStatusDot, AppInput: model, DateInput: model, Label: pass, Icon: pass, NuxtLink: pass, PastBooksPdfFix: PdfFix } },
+    });
+    const input = w.get('input[type="file"]');
+    Object.defineProperty(input.element, "files", { value: [new File(["%PDF-1.7"], "march.pdf", { type: "application/pdf" })], configurable: true });
+    await input.trigger("change");
+    await flushPromises();
+    return w;
+  }
+
+  it("is not read until asked: reading uses AI credits", async () => {
+    const w = await choosePdf();
+    expect(calls).toHaveLength(0);
+    expect(w.get('[data-testid="upload-pdf"]').text()).toContain("AI credits");
+    answers = [{ ...pdfBase, pdf: statement, credits: 40 }];
+    await w.get('[data-testid="upload-read-pdf"]').trigger("click");
+    await flushPromises();
+    expect(calls.map((c) => c.url)).toEqual(["/api/org/past-books/imports/read-pdf"]);
+    expect(w.find('[data-testid="upload-adds-up"]').exists()).toBe(true);
+    expect(w.find('[data-testid="pdf-fix"]').exists()).toBe(false);
+
+    answers = [{ written: 3, already: false }];
+    await w.get('[data-testid="upload-import"]').trigger("click");
+    await flushPromises();
+    expect(calls[1]!.url).toBe("/api/org/past-books/imports");
+    expect(JSON.parse(calls[1]!.fields.pdfStatement)).toEqual(statement);
+  });
+
+  it("names the row in doubt; the correction goes back through the proof, not the assistant", async () => {
+    const w = await choosePdf();
+    answers = [{ ...doubtful, pdf: { ...statement, rows: statement.rows.map((r, i) => (i === 1 ? { ...r, amount: 150 } : r)) }, credits: 40 }];
+    await w.get('[data-testid="upload-read-pdf"]').trigger("click");
+    await flushPromises();
+    const rows = w.findAll('[data-testid="pdf-doubt"]');
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.text()).toContain("The balance jumps by $200.00 here");
+    expect(importButton(w).disabled).toBe(true);
+    // The PDF shows at the page of the row in doubt.
+    expect(w.get('[data-testid="pdf-page"]').attributes("src")).toBe("blob:march#page=2");
+
+    await rows[0]!.get('[data-field="amount"]').setValue("350");
+    answers = [{ ...pdfBase }];
+    await w.get('[data-testid="pdf-check"]').trigger("click");
+    await flushPromises();
+    expect(calls[1]!.url).toBe("/api/org/past-books/imports/preview");
+    expect(JSON.parse(calls[1]!.fields.pdfStatement).rows[1]).toEqual({ date: "2025-03-09", description: "FPL", amount: 350, balance: 1300, page: 2 });
+    expect(importButton(w).disabled).toBe(false);
+  });
+
+  it("the assistant off for this person: says so and points to CSV or OFX", async () => {
+    const w = await choosePdf();
+    answers = [Object.assign(new Error("403"), { statusCode: 403, data: { statusMessage: "AI not available", data: { ai: "assistant", why: "not_in_audience" } } })];
+    await w.get('[data-testid="upload-read-pdf"]').trigger("click");
+    await flushPromises();
+    expect(w.get('[data-testid="upload-error"]').text()).toBe("Reading PDFs uses the assistant, which is not on for you here. Upload the bank's CSV or OFX instead.");
   });
 });

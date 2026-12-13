@@ -5,11 +5,19 @@
   what importing would do: the add-up proof, what is already here, and, on a
   linked account, what the feed and the statement do not share. Nothing is
   written until Import; the server checks again then.
+
+  A PDF (PB.8) is read by the assistant on Read the Statement (it uses the
+  community's AI credits, so it is never read on choosing the file). Its rows
+  come back with account and reference numbers taken out; when it does not add
+  up, the fix screen (PdfFix) names the rows where the balance jumps, and the
+  corrected statement goes through the same proof again.
 -->
 <script setup lang="ts">
+import { onBeforeUnmount } from "vue";
 import { toast } from "vue-sonner";
 import { accountLabel, errorOf, fdate, money } from "~/components/Bank/bank";
-import type { ColumnMapDraft, PastAccount, StatementPreview } from "./past-books";
+import type { PdfStatement } from "#core/shared/bank/statement-pdf";
+import type { ColumnMapDraft, PastAccount, PdfReadAnswer, StatementPreview } from "./past-books";
 
 const props = defineProps<{ orgId: string; accounts: PastAccount[] }>();
 const open = defineModel<boolean>("open", { default: false });
@@ -35,6 +43,22 @@ const draft = reactive({ date: "", dateFormat: "MM/DD/YYYY", description: "", mo
 let clientKey = crypto.randomUUID();
 /** Only the latest read is shown. */
 let reading = 0;
+/** A PDF's rows and balances as the assistant read them, with the board's corrections. */
+const pdf = ref<PdfStatement | null>(null);
+/** Warnings only the assistant's reading can give (the last four digits differ). */
+const pdfWarnings = ref<string[]>([]);
+const readingPdf = ref(false);
+const fixOpen = ref(false);
+const isPdf = computed(() => !!file.value && (file.value.type === "application/pdf" || /\.pdf$/i.test(file.value.name)));
+/** The chosen PDF, shown beside its rows on the fix screen. Stays in this browser. */
+const pdfUrl = ref<string | null>(null);
+watch([file, isPdf], ([f, pdfFile]) => {
+  if (pdfUrl.value) URL.revokeObjectURL(pdfUrl.value);
+  pdfUrl.value = f && pdfFile && typeof URL.createObjectURL === "function" ? URL.createObjectURL(f) : null;
+});
+onBeforeUnmount(() => {
+  if (pdfUrl.value) URL.revokeObjectURL(pdfUrl.value);
+});
 
 function restart() {
   preview.value = null;
@@ -47,6 +71,9 @@ function restart() {
   clientKey = crypto.randomUUID();
   reading += 1;
   busy.value = false;
+  pdf.value = null;
+  pdfWarnings.value = [];
+  fixOpen.value = false;
 }
 
 watch(open, (isOpen) => {
@@ -58,7 +85,11 @@ watch(open, (isOpen) => {
 
 function chooseAccount(event: Event) {
   accountId.value = (event.target as HTMLSelectElement).value;
+  // A PDF already read stays read: only the account's checks run again.
+  const [kept, keptWarnings] = [pdf.value, pdfWarnings.value];
   restart();
+  pdf.value = kept;
+  pdfWarnings.value = kept ? keptWarnings : [];
   void read();
 }
 function chooseFile(event: Event) {
@@ -76,7 +107,50 @@ function form(): FormData {
   if (opening.value.trim()) f.append("opening", opening.value.replace(/[$,\s]/g, ""));
   if (closing.value.trim()) f.append("closing", closing.value.replace(/[$,\s]/g, ""));
   if (ticked.value.length) f.append("includeNotInFeed", JSON.stringify(ticked.value));
+  if (pdf.value) f.append("pdfStatement", JSON.stringify(pdf.value));
   return f;
+}
+
+/** Why the assistant could not read it, in words the Treasurer can act on. */
+function pdfErrorOf(e: unknown): string {
+  const x = e as { statusCode?: number; data?: { data?: { why?: string; error?: string } } };
+  const data = x.data?.data;
+  if (data?.why === "feature_off" || data?.why === "locked") return "Reading PDFs uses the assistant, which is off in this community. Upload the bank's CSV or OFX instead.";
+  if (data?.why) return "Reading PDFs uses the assistant, which is not on for you here. Upload the bank's CSV or OFX instead.";
+  if (data?.error === "member_cap") return "You have used this month's assistant allowance. Upload the bank's CSV or OFX instead, or try next month.";
+  return errorOf(e);
+}
+
+async function readPdf() {
+  if (!accountId.value || !file.value || readingPdf.value) return;
+  const mine = ++reading;
+  readingPdf.value = true;
+  busy.value = true;
+  error.value = "";
+  try {
+    const f = new FormData();
+    f.append("orgId", props.orgId);
+    f.append("accountId", accountId.value);
+    f.append("file", file.value);
+    const r = await $fetch<PdfReadAnswer>("/api/org/past-books/imports/read-pdf", { method: "POST", body: f });
+    if (mine !== reading) return;
+    pdf.value = r.pdf;
+    pdfWarnings.value = r.warnings;
+    preview.value = r;
+  } catch (e) {
+    if (mine !== reading) return;
+    error.value = pdfErrorOf(e);
+  } finally {
+    readingPdf.value = false;
+    if (mine === reading) busy.value = false;
+  }
+}
+
+/** The fix screen's corrections, through the same proof. */
+function checkPdf(statement: PdfStatement) {
+  pdf.value = statement;
+  ticked.value = [];
+  void read();
 }
 
 function fillDraft(p: StatementPreview) {
@@ -94,6 +168,8 @@ function fillDraft(p: StatementPreview) {
 
 async function read() {
   if (!accountId.value || !file.value) return;
+  // A PDF is read by the assistant only when asked (it costs credits).
+  if (isPdf.value && !pdf.value) return;
   const mine = ++reading;
   busy.value = true;
   error.value = "";
@@ -164,7 +240,16 @@ const rowsSum = computed(() => {
   return Math.round((p.closing - p.opening - p.proof.gap) * 100) / 100;
 });
 const showMapEditor = computed(() => !phone.value && preview.value && (preview.value.state === "needs_map" || editingMap.value));
-const needsBalances = computed(() => preview.value?.state === "needs_balances" || (!!preview.value && !preview.value.balancesFromFile && (!!opening.value || !!closing.value)));
+const needsBalances = computed(
+  () => preview.value?.format !== "pdf" && (preview.value?.state === "needs_balances" || (!!preview.value && !preview.value.balancesFromFile && (!!opening.value || !!closing.value))),
+);
+const warnings = computed(() => [...(preview.value?.warnings ?? []), ...pdfWarnings.value]);
+/** The fix screen: open by itself whenever a PDF cannot import as read. */
+const showFix = computed(() => {
+  const p = preview.value;
+  if (!pdf.value || p?.format !== "pdf") return false;
+  return fixOpen.value || p.state === "does_not_add_up" || p.state === "unreadable" || p.state === "needs_balances";
+});
 const COLUMNS = [
   { key: "date", label: "Date" },
   { key: "description", label: "Description" },
@@ -185,16 +270,20 @@ const selectClass = "w-full px-3 py-2 border rounded-md bg-background";
           </select>
         </div>
         <div class="space-y-1">
-          <Label for="pb-file">Statement file (CSV or OFX)</Label>
-          <input id="pb-file" type="file" accept=".csv,.ofx,.qfx,.txt" :class="selectClass" @change="chooseFile">
+          <Label for="pb-file">Statement file (CSV, OFX or PDF)</Label>
+          <input id="pb-file" type="file" accept=".csv,.ofx,.qfx,.txt,.pdf,application/pdf" :class="selectClass" @change="chooseFile">
+        </div>
+        <div v-if="isPdf && !pdf" class="space-y-2 text-sm t-text" data-testid="upload-pdf">
+          <p>The assistant reads the PDF's rows and balances, leaving out account and reference numbers. You check them before anything imports. Reading uses the community's AI credits.</p>
+          <AppButton type="button" size="sm" variant="outline" :disabled="!accountId || busy" data-testid="upload-read-pdf" @click="readPdf">Read the Statement</AppButton>
         </div>
       </template>
 
-      <div v-if="busy" class="py-4 flex justify-center"><span class="spinner-ios" role="status" aria-label="Reading the statement" /></div>
+      <div v-if="busy" class="py-4 flex justify-center"><span class="spinner-ios" role="status" :aria-label="readingPdf ? 'The assistant is reading the statement' : 'Reading the statement'" /></div>
       <p v-if="error" role="alert" class="text-sm text-destructive" data-testid="upload-error">{{ error }}</p>
 
       <template v-if="preview">
-        <p v-if="preview.warnings.includes('mask_differs')" class="text-sm text-warning" data-testid="upload-mask">
+        <p v-if="warnings.includes('mask_differs')" class="text-sm text-warning" data-testid="upload-mask">
           The file's account number ends in different digits than this account. Check you chose the right one.
         </p>
 
@@ -247,7 +336,7 @@ const selectClass = "w-full px-3 py-2 border rounded-md bg-background";
           <NuxtLink :to="buildOrgPath('/admin/payments/opening')" class="t-text-accent hover:underline">Open the opening record</NuxtLink>
         </div>
 
-        <div v-if="preview.state === 'unreadable'" class="space-y-1 text-sm" data-testid="upload-unreadable">
+        <div v-if="preview.state === 'unreadable' && preview.format !== 'pdf'" class="space-y-1 text-sm" data-testid="upload-unreadable">
           <p class="text-destructive">{{ preview.problems.length ? "Some rows could not be read." : "The file has no rows." }}</p>
           <ul class="t-text-muted">
             <li v-for="p in preview.problems.slice(0, 10)" :key="p.line">Line {{ p.line }}: {{ p.text }}</li>
@@ -309,7 +398,19 @@ const selectClass = "w-full px-3 py-2 border rounded-md bg-background";
           </div>
 
           <AppButton v-if="preview.format === 'csv' && !editingMap && !phone" type="button" size="sm" variant="ghost" @click="changeColumns">Change Columns</AppButton>
+          <AppButton v-if="preview.format === 'pdf' && preview.state === 'ready' && !fixOpen" type="button" size="sm" variant="ghost" data-testid="upload-check-rows" @click="fixOpen = true">Check the Rows</AppButton>
         </div>
+
+        <PastBooksPdfFix
+          v-if="showFix && pdf"
+          :statement="pdf"
+          :doubt="preview.doubt ?? []"
+          :problems="preview.problems"
+          :adds-up="preview.state === 'ready'"
+          :busy="busy"
+          :file-url="pdfUrl"
+          @check="checkPdf"
+        />
       </template>
     </div>
     <template #footer>

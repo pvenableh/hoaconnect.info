@@ -1,0 +1,96 @@
+/**
+ * A PDF statement as the assistant reads it (docs/spec-past-books.md §2.4, PB.8):
+ * the stripping rule, the reading into the shared shape, the rows in doubt.
+ */
+import { describe, expect, it } from "vitest";
+import { pdfStatementFrom, readPdfStatement, rowsInDoubt, stripIdentifiers } from "#core/shared/bank/statement-pdf";
+import { proveImport } from "#core/shared/bank/statement-import";
+
+describe("stripIdentifiers", () => {
+  it.each([
+    ["ONLINE TRANSFER TO SAV ACCT 123456789012", "ONLINE TRANSFER TO SAV"],
+    ["ZELLE FROM J SMITH CONF# 9ABCD12345", "ZELLE FROM J SMITH"],
+    ["ACH DEBIT FPL WEB ID: 1590247904 PPD", "ACH DEBIT FPL WEB PPD"],
+    ["POS PURCHASE CARD 4111 1111 1111 1111 PUBLIX", "POS PURCHASE PUBLIX"],
+    ["CARD PURCHASE HOME DEPOT", "CARD PURCHASE HOME DEPOT"],
+    ["TRANSFER FROM XXXXXX6789", "TRANSFER FROM"],
+    ["TRANSFER TO ****4321 REF 8X2KQ7", "TRANSFER TO"],
+    ["WIRE IN ABA 021000021 TRN 2026031400012345", "WIRE IN"],
+    ["DEPOSIT REF#AB12CD34", "DEPOSIT"],
+    ["PAYPAL INST XFER 1043827765 pat@example.com", "PAYPAL INST XFER"],
+    ["AMZN MKTP US*2K4LZ8B12", "AMZN MKTP US*"],
+    ["CHECK 1234", "CHECK 1234"],
+    ["INTEREST PAID", "INTEREST PAID"],
+    ["7ELEVEN 03/14", "7ELEVEN 03/14"],
+  ])("%s", (raw, kept) => {
+    expect(stripIdentifiers(raw)).toBe(kept);
+  });
+});
+
+describe("pdfStatementFrom and readPdfStatement", () => {
+  const reply = {
+    period_start: "2025-03-01",
+    period_end: "2025-03-31",
+    opening_balance: 1000,
+    closing_balance: 1310.5,
+    account_last4: "6789",
+    rows: [
+      { date: "2025-03-03", description: "ZELLE FROM PAT LEE CONF 77QX81Z9", amount: 400, balance: 1400, page: 1 },
+      { date: "2025-03-09", description: "FPL ACCT 5532109876", amount: -89.5, balance: 1310.5 },
+    ],
+  };
+
+  it("keeps rows, balances and the period; strips the descriptions; drops the last four", () => {
+    const pdf = pdfStatementFrom(reply)!;
+    expect(pdf).toEqual({
+      periodStart: "2025-03-01",
+      periodEnd: "2025-03-31",
+      opening: 1000,
+      closing: 1310.5,
+      rows: [
+        { date: "2025-03-03", description: "ZELLE FROM PAT LEE", amount: 400, balance: 1400, page: 1 },
+        { date: "2025-03-09", description: "FPL", amount: -89.5, balance: 1310.5, page: null },
+      ],
+    });
+    const s = readPdfStatement(pdf);
+    expect(s).toMatchObject({ format: "pdf", openingCents: 100000, closingCents: 131050, periodStart: "2025-03-01", periodEnd: "2025-03-31", problems: [] });
+    expect(proveImport({ openingCents: s.openingCents!, closingCents: s.closingCents!, rowCents: s.rows.map((r) => r.cents) }).addsUp).toBe(true);
+  });
+
+  it("a row with no date or amount is a problem, named by its place", () => {
+    const s = readPdfStatement(pdfStatementFrom({ ...reply, rows: [{ date: "03/03", description: "X", amount: 1, balance: null }, { date: "2025-03-04", description: "Y", amount: "abc", balance: null }] })!);
+    expect(s.problems.map((p) => [p.line, p.reason])).toEqual([[1, "bad_date"], [2, "bad_amount"]]);
+  });
+
+  it("not a statement at all is null", () => {
+    expect(pdfStatementFrom(null)).toBeNull();
+    expect(pdfStatementFrom({ rows: "no" })).toBeNull();
+  });
+
+  it("the period widens to hold every row", () => {
+    const s = readPdfStatement(pdfStatementFrom({ ...reply, period_start: "2025-03-05" })!);
+    expect(s.periodStart).toBe("2025-03-03");
+  });
+});
+
+describe("rowsInDoubt", () => {
+  const row = (n: number, cents: number, balanceCents: number | null) => ({ n, date: `2025-03-0${n}`, cents, name: "x", balanceCents });
+
+  it("names only the misread row; the next balance is taken as right again", () => {
+    const rows = [row(1, 100, 1100), row(2, 250, 1300), row(3, 50, 1350)];
+    expect(rowsInDoubt(rows, 1000, 1350)).toEqual([{ line: 2, date: "2025-03-02", jumpCents: -50 }]);
+  });
+
+  it("a missing row shows as a jump on the row after it", () => {
+    const rows = [row(1, 100, 1100), row(3, 50, 1450)];
+    expect(rowsInDoubt(rows, 1000, 1450)).toEqual([{ line: 3, date: "2025-03-03", jumpCents: 300 }]);
+  });
+
+  it("no printed balances: nothing to name", () => {
+    expect(rowsInDoubt([row(1, 100, null)], 1000, 1200)).toEqual([]);
+  });
+
+  it("a closing that disagrees with the last balance names the last row", () => {
+    expect(rowsInDoubt([row(1, 100, 1100)], 1000, 1150)).toEqual([{ line: 1, date: "2025-03-01", jumpCents: 50 }]);
+  });
+});

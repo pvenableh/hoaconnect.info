@@ -45,8 +45,8 @@ export interface ColumnMapDraft {
 }
 
 export interface StatementPreview {
-  state: "ready" | "needs_map" | "needs_balances" | "unreadable" | "no_start" | "after_start" | "does_not_add_up";
-  format: "csv" | "ofx" | null;
+  state: "ready" | "needs_reading" | "needs_map" | "needs_balances" | "unreadable" | "no_start" | "after_start" | "does_not_add_up";
+  format: "csv" | "ofx" | "pdf" | null;
   headers: string[];
   columnMap: ColumnMapDraft | null;
   mapProblem: string | null;
@@ -66,5 +66,13 @@ export interface StatementPreview {
   toWrite: number;
   feedFrom: string | null;
   proof: { addsUp: boolean; gap: number; jump: { text: string } | null } | null;
+  /** A PDF that does not add up: the rows where its running balance jumps (`line`: place in the statement sent, 1-based). */
+  doubt?: Array<{ line: number; date: string; amount: number }>;
   warnings: string[];
+}
+
+/** What read-pdf answers: the preview, and the statement as the assistant read it (stripped). */
+export interface PdfReadAnswer extends StatementPreview {
+  pdf: import("#core/shared/bank/statement-pdf").PdfStatement;
+  credits: number;
 }

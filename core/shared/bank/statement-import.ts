@@ -10,6 +10,8 @@
  *     `LEDGERBAL` as the closing balance, opening = closing − Σ rows. The
  *     account number is never kept: only its last four, to compare with the
  *     account's mask.
+ *   - PDF (PB.8): `statement-pdf.ts` reads the assistant's reply into the
+ *     same shape, so the same proof decides.
  *   - `proveImport`: rule 3, the add-up proof. Opening + every row stored on
  *     the account in the period + the rows this import writes = closing.
  *   - `balanceJump`: where a running balance stops following the rows.
@@ -50,7 +52,7 @@ export interface StatementRow {
 export type StatementProblem = { line: number; reason: "bad_date" | "bad_amount" | "no_amount" | "bad_balance" | "missing_fitid"; text: string };
 
 export interface ReadStatement {
-  format: "csv" | "ofx";
+  format: "csv" | "ofx" | "pdf";
   /** Rows in date order (oldest first; a file in newest-first order is turned round). */
   rows: StatementRow[];
   /** Rows that could not be read. A statement with any is refused. */
@@ -165,7 +167,7 @@ export function parseStatementDate(raw: string | null | undefined, fmt: DateForm
 const cleanName = (s: string) => s.replace(/\s+/g, " ").trim().slice(0, NAME_MAX);
 
 /** Rows oldest first. A file in newest-first order is turned round, so a running balance still follows. */
-function inDateOrder(rows: StatementRow[]): StatementRow[] {
+export function inDateOrder(rows: StatementRow[]): StatementRow[] {
   if (rows.length > 1 && rows[0]!.date > rows[rows.length - 1]!.date) rows = rows.slice().reverse();
   // Stable within a day: file order (after turning round) is the bank's order.
   return rows.map((r, i) => ({ r, i })).sort((a, b) => (a.r.date < b.r.date ? -1 : a.r.date > b.r.date ? 1 : a.i - b.i)).map((x) => x.r);

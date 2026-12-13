@@ -7,7 +7,8 @@
  *     and for a write the QuickBooks lock and the demo community's read only.
  *   - `readStatementUpload`: the multipart body of a statement upload.
  *   - `prepareStatement`: parse, check against the books' start, dedupe and
- *     prove (rule 3). The preview answers it; the import writes it, after the
+ *     prove (rule 3). A PDF comes as the assistant read it (`pdfStatement`,
+ *     PB.8): the same checks and proof, and its rows in doubt named. The preview answers it; the import writes it, after the
  *     same checks again.
  *
  * Rows of the file are never written by the preview. Money in dollars at the
@@ -20,6 +21,7 @@ import {
   balanceJump, columnMapProblem, csvHeaders, dedupeImport, feedHorizon, jumpText, looksLikeOfx, readCsvStatement, readOfxStatement, proveImport,
   statementTitle, uploadExternalId, type BalanceJump, type ColumnMap, type IncomingRow, type ReadStatement, type StoredRow,
 } from "#core/shared/bank/statement-import";
+import { pdfStatementFrom, readPdfStatement, rowsInDoubt, type PdfStatement, type RowInDoubt } from "#core/shared/bank/statement-pdf";
 import { cents } from "#core/shared/money/charge-corrections";
 import { orgHatsFrom } from "#core/server/utils/money-access";
 import { orgMembersSpec, seatsOfMembers } from "#core/server/utils/money-approvals";
@@ -96,7 +98,14 @@ export interface StatementUpload {
   closingCents: number | null;
   /** Lines (`n`) of "Not in the bank feed" rows a person ticked. */
   includeNotInFeed: number[];
+  /** The file is a PDF (sniffed, not by its name). */
+  isPdf: boolean;
+  /** A PDF's rows and balances: what the assistant read, as the board corrected them. Stripped. */
+  pdf: PdfStatement | null;
 }
+
+/** A PDF by its first bytes. */
+export const isPdfBytes = (bytes: Uint8Array): boolean => bytes.length > 4 && Buffer.from(bytes.subarray(0, 5)).toString("latin1") === "%PDF-";
 
 const jsonField = (v: string | undefined): unknown => {
   if (v == null || v === "") return null;
@@ -114,7 +123,7 @@ const moneyField = (v: string | undefined, name: string): number | null => {
   return cents(n);
 };
 
-/** The multipart body: `orgId`, `accountId`, `file`, and optionally `clientKey`, `columnMap`, `opening`, `closing`, `includeNotInFeed`. */
+/** The multipart body: `orgId`, `accountId`, `file`, and optionally `clientKey`, `columnMap`, `opening`, `closing`, `includeNotInFeed`, `pdfStatement`. */
 export async function readStatementUpload(event: H3Event): Promise<StatementUpload> {
   await requireUserSession(event);
   const parts = (await readMultipartFormData(event)) ?? [];
@@ -125,7 +134,7 @@ export async function readStatementUpload(event: H3Event): Promise<StatementUplo
   const orgId = field("orgId") ?? "";
   if (!orgId) throw createError({ statusCode: 400, statusMessage: "orgId is required" });
   const file = parts.find((p) => p.name === "file");
-  if (!file?.data?.length) refusePast(400, "file_required", "Choose the statement file (CSV or OFX).");
+  if (!file?.data?.length) refusePast(400, "file_required", "Choose the statement file (CSV, OFX or PDF).");
   if (file!.data.length > STATEMENT_MAX_BYTES) refusePast(413, "file_too_big", "That file is over 5 MB. Upload one statement period at a time.");
   const map = jsonField(field("columnMap"));
   if (map === undefined) refusePast(400, "bad_column_map", "The column map could not be read.");
@@ -133,6 +142,11 @@ export async function readStatementUpload(event: H3Event): Promise<StatementUplo
   if (ticks === undefined || (ticks != null && (!Array.isArray(ticks) || ticks.some((n) => !Number.isInteger(n))))) {
     refusePast(400, "bad_ticks", "includeNotInFeed is a list of line numbers.");
   }
+  const isPdf = isPdfBytes(file!.data);
+  const sentPdf = jsonField(field("pdfStatement"));
+  // Stripped again here: a description a person typed is held to the same rule.
+  const pdf = isPdf && sentPdf != null ? pdfStatementFrom(sentPdf) : null;
+  if (isPdf && (sentPdf === undefined || (sentPdf != null && !pdf))) refusePast(400, "bad_pdf_statement", "The statement's rows could not be read. Read the PDF again.");
   return {
     orgId,
     accountId: field("accountId") ?? "",
@@ -144,6 +158,8 @@ export async function readStatementUpload(event: H3Event): Promise<StatementUplo
     openingCents: moneyField(field("opening"), "opening"),
     closingCents: moneyField(field("closing"), "closing"),
     includeNotInFeed: (ticks as number[] | null) ?? [],
+    isPdf,
+    pdf,
   };
 }
 
@@ -202,7 +218,7 @@ export async function fileStatement(input: {
   org: { fiscal_year_start_month?: unknown } | null | undefined;
 }): Promise<{ file: string; report: string }> {
   const { orgId, userId, upload, statement, account } = input;
-  const kind = statement.format === "ofx" ? "ofx" : "csv";
+  const kind = statement.format;
   const file = await storeRecordUpload(
     orgId,
     userId,
@@ -212,8 +228,8 @@ export async function fileStatement(input: {
       accept: [kind],
       kindOf: () => kind,
       maxBytes: STATEMENT_MAX_BYTES,
-      missing: "Choose the statement file (CSV or OFX).",
-      wrongKind: "Choose a CSV or OFX statement.",
+      missing: "Choose the statement file (CSV, OFX or PDF).",
+      wrongKind: "Choose a CSV, OFX or PDF statement.",
       tooBig: "That file is over 5 MB. Upload one statement period at a time.",
       fallbackName: "statement",
     },
@@ -250,7 +266,7 @@ export async function fileStatement(input: {
 
 // ── Prepare: parse, check, dedupe, prove ────────────────────────────────────
 
-export type PrepareState = "ready" | "needs_map" | "needs_balances" | "unreadable" | "no_start" | "after_start" | "does_not_add_up";
+export type PrepareState = "ready" | "needs_reading" | "needs_map" | "needs_balances" | "unreadable" | "no_start" | "after_start" | "does_not_add_up";
 
 export interface Prepared {
   state: PrepareState;
@@ -272,6 +288,8 @@ export interface Prepared {
   horizon: string | null;
   proof: { addsUp: boolean; gapCents: number } | null;
   jump: BalanceJump | null;
+  /** A PDF that does not add up: every row where its running balance jumps (the fix screen). */
+  doubt: RowInDoubt[];
   warnings: string[];
 }
 
@@ -299,11 +317,15 @@ export function prepareStatement(upload: StatementUpload, read: Record<string, a
   const start = booksStartFrom(read);
   const base: Prepared = {
     state: "ready", statement: null, headers: [], columnMap: null, mapProblem: null, start, openingCents: null, closingCents: null, incoming: [], afterStart: [],
-    create: [], alreadyHere: [], notInFeed: [], notOnStatement: [], toWrite: [], horizon: null, proof: null, jump: null, warnings: [],
+    create: [], alreadyHere: [], notInFeed: [], notOnStatement: [], toWrite: [], horizon: null, proof: null, jump: null, doubt: [], warnings: [],
   };
 
   let statement: ReadStatement;
-  if (looksLikeOfx(upload.text)) statement = readOfxStatement(upload.text);
+  if (upload.isPdf) {
+    // Read by the assistant first (read-pdf); never parsed here.
+    if (!upload.pdf) return { ...base, state: "needs_reading" };
+    statement = readPdfStatement(upload.pdf);
+  } else if (looksLikeOfx(upload.text)) statement = readOfxStatement(upload.text);
   else {
     const headers = csvHeaders(upload.text);
     const map = upload.columnMap ?? rememberedMap(read.imports ?? []);
@@ -348,6 +370,7 @@ export function prepareStatement(upload: StatementUpload, read: Record<string, a
   const inPeriod = stored.filter((s) => s.date >= from && s.date <= to).map((s) => s.cents);
   const proof = proveImport({ openingCents, closingCents, rowCents: [...inPeriod, ...toWrite.map((r) => r.cents)] });
   const jump = balanceJump(statement.rows, statement.openingCents);
+  const doubt = statement.format === "pdf" && !proof.addsUp ? rowsInDoubt(statement.rows, openingCents, closingCents) : [];
   return {
     ...base,
     horizon,
@@ -358,6 +381,7 @@ export function prepareStatement(upload: StatementUpload, read: Record<string, a
     toWrite,
     proof,
     jump,
+    doubt,
     state: proof.addsUp ? "ready" : "does_not_add_up",
   };
 }
@@ -403,6 +427,8 @@ export function preparedOut(p: Prepared) {
     toWrite: p.toWrite.length,
     feedFrom: p.horizon,
     proof: proofOut(p),
+    /** A PDF's rows in doubt: `line` is the row's place in the `pdfStatement` sent (1-based). */
+    doubt: p.doubt.map((d) => ({ line: d.line, date: d.date, amount: d.jumpCents / 100 })),
     warnings: p.warnings,
   };
 }

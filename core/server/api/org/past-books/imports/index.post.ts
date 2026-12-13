@@ -9,6 +9,7 @@
  * `ofx:<account>:<FITID>` or `upload:<import>:<line>`), and the import marked
  * `imported`. A retry of a draft finishes it. Refused, nothing is written:
  *
+ *   400 needs_reading                a PDF sent without `pdfStatement` (read it first: read-pdf)
  *   400 needs_map / needs_balances   the columns or balances are not given
  *   422 unreadable                   rows that could not be read
  *   409 no_start                     no start date yet
@@ -19,6 +20,11 @@
  * period the feed holds) writes no rows; it is still recorded as the proof
  * for those months, unless the same statement is already recorded (`already`).
  * Only "Not in the bank feed" rows a person ticked are written.
+ *
+ * A PDF (PB.8) comes with `pdfStatement`: its rows and balances as the
+ * assistant read them (read-pdf) and the board corrected them. Descriptions
+ * are stripped of account and reference numbers again on the way in, and the
+ * same proof decides: a PDF that does not add up is refused like any file.
  *
  * The uploaded file is kept and filed under Financial reports as a
  * `bank_statement` draft for the board (§2.6), after the rows and before the
@@ -41,6 +47,7 @@ import {
 const CHUNK = 500;
 
 const REFUSED = {
+  needs_reading: [400, "Read the PDF first: the assistant reads its rows, then you check them."],
   needs_map: [400, "Choose which column is which first."],
   needs_balances: [400, "Enter the statement's opening and closing balance."],
   unreadable: [422, "Some rows could not be read. Check the dates and amounts."],

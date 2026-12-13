@@ -3,18 +3,21 @@
  * statement and say what importing it would do (docs/spec-past-books.md §2,
  * §13). Writes nothing.
  *
- * Fields: `orgId`, `accountId`, `file` (CSV or OFX/QFX), and optionally
+ * Fields: `orgId`, `accountId`, `file` (CSV, OFX/QFX or PDF), and optionally
+ * `pdfStatement` (JSON, a PDF's rows and balances as read and corrected),
  * `columnMap` (JSON; a CSV's columns, else the account's last import's),
  * `opening` and `closing` (dollars, for a CSV without a balance column) and
  * `includeNotInFeed` (JSON list of the lines a person ticked).
  *
  * Answers `state`:
+ *   needs_reading    a PDF sent without `pdfStatement`: read it first (read-pdf)
  *   needs_map        a CSV whose columns are not chosen: `headers`, the remembered `columnMap`
  *   unreadable       rows whose date or amount could not be read (`problems`)
  *   no_start         the community has no start date yet
  *   after_start      rows dated on or after the start (`afterStart`): only the past is uploaded
  *   needs_balances   no opening or closing balance in the file: type them
- *   does_not_add_up  the proof (rule 3) fails: `proof.gap`, and `proof.jump` where the balance column jumps
+ *   does_not_add_up  the proof (rule 3) fails: `proof.gap`, and `proof.jump` where the balance column jumps;
+ *                    for a PDF, `doubt`: every row where its running balance jumps
  *   ready            `create` new rows, `alreadyHere`, `notInFeed` (tick to add), `notOnStatement`
  *
  * Who: admins and the Treasurer (`money:bill`), then payments or funds.
