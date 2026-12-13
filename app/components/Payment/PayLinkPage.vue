@@ -87,6 +87,8 @@ const link = computed(() => ({
     us_bank_account: bill.value?.feeFree?.us_bank_account === true,
     card: bill.value?.feeFree?.card === true,
   },
+  connectAccountId: bill.value?.connectAccountId,
+  livemode: bill.value?.livemode === true,
 }));
 const dueCents = computed(() => (bill.value ? dueCentsOf(bill.value) : 0));
 const upcoming = computed(() => (bill.value ? nextUpcoming(bill.value) : null));

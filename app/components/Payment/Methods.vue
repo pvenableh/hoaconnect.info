@@ -16,10 +16,11 @@
  * `mode="link"` (docs/spec-pay-link.md §6.1): the same body on the public
  * pay-link page. The bills, the methods (bank and card only), Stripe's fields
  * and "Pay a different amount"; no saved methods, pay ahead, wallets or
- * saving (D-109), and every request goes to the link's own routes. The intent
- * is made when the fields first need it and again only when the method
- * changes; new ticks or a new amount are re-priced by the quote and written to
- * the intent when Pay is pressed (the link allows few intent calls, §4).
+ * saving (D-109), and every request goes to the link's own routes. Stripe's
+ * fields are drawn for the quote's total alone (a deferred intent), and the
+ * intent is made, or brought up to what the page shows, only when Pay is
+ * pressed: opening the page makes no payment (the link allows few intent
+ * calls, §4).
  * Paid is told to the page (`paid`), which draws its own done state.
  */
 import { loadStripe } from "@stripe/stripe-js";
@@ -59,6 +60,9 @@ const props = defineProps<{
     otherWays: string | null;
     /** The bill's quotes say this way to pay has no fee: the state, the community or a 0% card fee, true for any amount. */
     feeFree?: Partial<Record<PayMethod, boolean>>;
+    /** Where Stripe's fields load: the community's connected account and its mode. */
+    connectAccountId?: string;
+    livemode?: boolean;
   };
 }>();
 
@@ -218,6 +222,8 @@ const cardPercentBps = ref(0);
 const paymentInstructions = ref<string | null>(null);
 const otherOpen = ref(false);
 const intent = ref<Intent | null>(null);
+/** Link mode: the method Stripe's fields are drawn for (they need no intent). */
+const fieldsFor = ref<PayMethod | null>(null);
 const saveMethod = ref(true);
 const busy = ref(true);
 const error = ref<string | null>(null);
@@ -329,8 +335,8 @@ async function runLink(mine: number) {
     cardPercentBps.value = props.link!.cardPercentBps;
     paymentInstructions.value = props.link!.otherWays;
     quote.value = res.quote;
-    // The fields need an intent once; a new method needs its own fields.
-    if (intent.value?.method !== m) await syncIntent(m);
+    // The fields are drawn now; the intent waits for Pay.
+    fieldsFor.value = m;
   } catch (err: any) {
     if (mine !== latest) return;
     const reason = err?.data?.data?.reason;
@@ -343,12 +349,13 @@ async function runLink(mine: number) {
   }
 }
 
-/** Link mode: before Stripe confirms, the intent is brought up to what the page shows. */
-async function beforeConfirm() {
-  if (!intent.value || intent.value.key === intentKey(method.value)) return;
+/** Link mode, on Pay: the intent is made, or brought up to what the page shows. Answers its secret. */
+async function linkIntent(): Promise<string> {
+  const m = method.value;
   const shown = quote.value!.totalCents;
-  await syncIntent(method.value);
+  if (!intent.value || intent.value.method !== m || intent.value.key !== intentKey(m)) await syncIntent(m);
   if (quote.value!.totalCents !== shown) throw new Error(`The amount changed to ${money(quote.value!.totalCents)}. Check it and pay again.`);
+  return intent.value!.clientSecret;
 }
 
 async function run(mine: number) {
@@ -595,7 +602,11 @@ const foot = computed<PayFoot | null>(() => {
   if (done.value || verifyUrl.value != null) return null;
   const q = quote.value;
   const submitting = chosenSaved.value ? paying.value : element.value.submitting;
-  const notReady = chosenSaved.value ? false : !intent.value || intent.value.method !== method.value || !element.value.ready;
+  const notReady = chosenSaved.value
+    ? false
+    : isLink
+      ? fieldsFor.value !== method.value || !element.value.ready
+      : !intent.value || intent.value.method !== method.value || !element.value.ready;
   return {
     label: submitting ? "Processing Payment..." : q ? `Pay ${money(q.totalCents)}` : "Pay",
     disabled: busy.value || !q || notReady || submitting || (isLink && (!!receiptError.value || !!amountError.value)),
@@ -816,22 +827,22 @@ watch(foot, (f) => emit("foot", f), { immediate: true });
       <form v-else-if="chosenSaved" id="payment-form" @submit.prevent="paySaved" />
       <template v-else>
         <!-- Stripe's fields: one intent for the sheet, updated as the choices change. -->
-        <div v-if="busy && intent?.method !== method" class="flex justify-center py-8"><div class="spinner-ios" /></div>
-        <template v-if="intent && intent.method === method">
+        <div v-if="busy && (isLink ? fieldsFor !== method : intent?.method !== method)" class="flex justify-center py-8"><div class="spinner-ios" /></div>
+        <template v-if="isLink ? fieldsFor === method : intent && intent.method === method">
           <PaymentStripeCard
             ref="card"
-            :key="`${intent.id}-${method}`"
+            :key="isLink ? `link-${method}` : `${intent!.id}-${method}`"
             :payment-type="method"
             :amount="quote?.totalCents || tickedCents || ahead?.cents || 1"
             :email="isLink ? '' : email"
-            :client-secret="intent.clientSecret"
-            :livemode="intent.livemode"
-            :stripe-account="intent.connectAccountId"
+            :client-secret="isLink ? null : intent!.clientSecret"
+            :livemode="isLink ? link!.livemode !== false : intent!.livemode"
+            :stripe-account="isLink ? (link!.connectAccountId ?? null) : intent!.connectAccountId"
             in-place
             external-submit
             :return-url="returnUrl"
             :reprice="method === 'card' ? repriceForCard : undefined"
-            :before-confirm="isLink ? beforeConfirm : undefined"
+            :deferred-intent="isLink ? linkIntent : undefined"
             @state="(s: { ready: boolean; submitting: boolean }) => (element = s)"
             @success="(id: string, status: string) => handleSuccess(id, status)"
             @verify="(url: string) => (verifyUrl = url)"
