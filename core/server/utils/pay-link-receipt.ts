@@ -20,7 +20,6 @@ import { TEST_MODE_NOTICE } from "#core/shared/billing/stripe-mode";
 import { formatCalendarDay } from "#core/shared/calendar-day";
 import { cents } from "#core/shared/money/charge-corrections";
 import { methodWords } from "#core/shared/money/my-account";
-import { fullName } from "#core/shared/members/display-name";
 import { renderMoneyPdf } from "./money-pdf";
 import { appOrigin, payLinkKeysFromConfig } from "./pay-links";
 import { fundContext } from "./receivables";
@@ -152,7 +151,8 @@ export async function sendPayLinkReceipt(directus: Client, intent: Intent): Prom
       orgAddress: [orgRow.street_address, orgRow.city, [orgRow.state, orgRow.zip].filter(Boolean).join(" ")].filter(Boolean).join(", "),
       transactionId: String(tx.id),
       date,
-      paidBy: (member && fullName(member)) || "Member",
+      // The home, not the person: the typed address may be anyone holding the link (S4).
+      paidBy: units.length ? units.join(", ") : "This home",
       method,
       lines,
       feeCents,
