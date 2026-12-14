@@ -504,6 +504,23 @@ const CATALOGUE = [
     note: "An admin or the Treasurer set the day an owner took over a home, or confirmed they owned it before the oldest past year. It decides which years that owner sees in Earlier history.",
   },
   {
+    key: "homes_imported",
+    label: "Homes and owners imported",
+    icon: "upload",
+    category: "access",
+    // Board-only: it names a file of owners' records.
+    defaultVisibility: "board",
+    note: "An admin imported homes and owners from a file. Nobody was invited or emailed.",
+  },
+  {
+    key: "homes_import_undone",
+    label: "Import of homes and owners undone",
+    icon: "undo-2",
+    category: "access",
+    defaultVisibility: "board",
+    note: "An admin undid an import of homes and owners before anything used what it made.",
+  },
+  {
     key: "fund_opened",
     label: "Fund opened",
     icon: "piggy-bank",

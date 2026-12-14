@@ -77,7 +77,7 @@ describe("setupProgress — the four communities", () => {
   });
 
   it.each([
-    ["open", none, "/admin/units?bulk=1", "/admin/members?import=1"],
+    ["open", none, "/admin/units?import=1", "/admin/members?import=1"],
     ["done", full, "/admin/units", "/admin/members"],
   ])("units and members open their bulk sheets until %s", (_, counts, units, members) => {
     const p = byKey(setupProgress(readyOrg, counts));

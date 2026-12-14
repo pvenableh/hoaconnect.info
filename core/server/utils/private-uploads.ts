@@ -35,7 +35,7 @@ export interface UploadPart {
  * first bytes to go by, so `uploadKindOf` never answers them: the route that
  * takes one says which it is (`RecordUploadRules.kindOf`), after reading it.
  */
-export type UploadKind = "pdf" | "jpeg" | "png" | "webp" | "csv" | "ofx";
+export type UploadKind = "pdf" | "jpeg" | "png" | "webp" | "csv" | "ofx" | "xlsx";
 
 export const UPLOAD_MIME: Record<UploadKind, string> = {
   pdf: "application/pdf",
@@ -44,6 +44,7 @@ export const UPLOAD_MIME: Record<UploadKind, string> = {
   webp: "image/webp",
   csv: "text/csv",
   ofx: "application/x-ofx",
+  xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
 };
 
 const EXTENSION: Record<UploadKind, RegExp> = {
@@ -53,6 +54,7 @@ const EXTENSION: Record<UploadKind, RegExp> = {
   webp: /\.webp$/i,
   csv: /\.(csv|txt)$/i,
   ofx: /\.(ofx|qfx)$/i,
+  xlsx: /\.xlsx$/i,
 };
 
 /** What the bytes are, by their first bytes; never by the name or the type the browser sent. */

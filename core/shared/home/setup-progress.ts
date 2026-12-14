@@ -100,8 +100,8 @@ export function setupProgress(org: SetupProgressOrg | null | undefined, counts: 
           ? `${units} of ${declared} entered`
           : "No units yet",
     done: units >= target,
-    // Until done, the step opens "Add several" (Session 4); after, the page.
-    path: units >= target ? "/admin/units" : "/admin/units?bulk=1",
+    // Until done, the step opens Import Homes and Owners (spec-payments-onboarding §2.1); after, the page.
+    path: units >= target ? "/admin/units" : "/admin/units?import=1",
     count: units,
     target: declared || units || 1,
   });

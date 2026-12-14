@@ -53,7 +53,7 @@ export default defineEventHandler(async (event) => {
   let unit: any;
   try {
     unit = await directus.request(
-      readItem("hoa_units", unitId, { fields: ["id", "unit_number", "status", "mailbox", "organization"] })
+      readItem("hoa_units", unitId, { fields: ["id", "unit_number", "status", "mailbox", "address", "account_number", "organization"] })
     );
   } catch {
     throw createError({ statusCode: 404, message: "Unit not found" });
@@ -179,7 +179,15 @@ export default defineEventHandler(async (event) => {
   return {
     access: canViewAll ? (admin.isAdmin ? "admin" : "board") : "member",
     canManage: admin.isAdmin, // only admins write; board + members are read-only
-    unit: { id: unit.id, unit_number: unit.unit_number, status: unit.status, mailbox: unit.mailbox ?? null },
+    unit: {
+      id: unit.id,
+      unit_number: unit.unit_number,
+      status: unit.status,
+      mailbox: unit.mailbox ?? null,
+      address: unit.address ?? null,
+      // The old books' account number is the office's, not a resident's.
+      ...(admin.isAdmin ? { account_number: unit.account_number ?? null } : {}),
+    },
     occupants: visible(occupants as any),
     pets: visible(pets as any),
     vehicles: visible(vehicles as any).map((v: any) => withVehicleSpace(v, occupiesNow ? [unitId] : [])),

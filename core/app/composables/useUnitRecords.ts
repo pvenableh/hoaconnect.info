@@ -86,7 +86,15 @@ export interface LeaseRecord {
 export interface UnitRecordsResponse {
   access: "admin" | "board" | "member";
   canManage: boolean;
-  unit: { id: string; unit_number?: string | null; status?: string | null; mailbox?: string | null };
+  unit: {
+    id: string;
+    unit_number?: string | null;
+    status?: string | null;
+    mailbox?: string | null;
+    address?: { line1?: string | null; line2?: string | null; city?: string | null; state?: string | null; zip?: string | null } | null;
+    /** Admins only. */
+    account_number?: string | null;
+  };
   occupants: OccupantRecord[];
   pets: PetRecord[];
   vehicles: VehicleRecord[];

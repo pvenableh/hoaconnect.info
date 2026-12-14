@@ -322,7 +322,8 @@ const endEditing = async () => {
 
 // ── The unit itself: Edit and Delete in ⋯ (admins) ───────────────────────────
 const unitSheet = ref(false);
-const unitForm = reactive({ unit_number: "", mailbox: "", status: "active" });
+const unitForm = reactive({ unit_number: "", mailbox: "", status: "active", account_number: "", line1: "", line2: "", city: "", state: "", zip: "" });
+const addressKeys = ["line1", "line2", "city", "state", "zip"] as const;
 const savingUnit = ref(false);
 const openUnitEdit = () => {
   const u = records.value?.unit;
@@ -330,6 +331,8 @@ const openUnitEdit = () => {
   unitForm.unit_number = String(u.unit_number ?? "");
   unitForm.mailbox = u.mailbox ?? "";
   unitForm.status = u.status ?? "active";
+  unitForm.account_number = u.account_number ?? "";
+  for (const k of addressKeys) unitForm[k] = u.address?.[k] ?? "";
   unitSheet.value = true;
 };
 const saveUnit = async () => {
@@ -338,7 +341,14 @@ const saveUnit = async () => {
   try {
     await $fetch("/api/hoa/units/update", {
       method: "POST",
-      body: { unitId: unitId.value, unit_number: unitForm.unit_number.trim(), mailbox: unitForm.mailbox, status: unitForm.status },
+      body: {
+        unitId: unitId.value,
+        unit_number: unitForm.unit_number.trim(),
+        mailbox: unitForm.mailbox,
+        status: unitForm.status,
+        account_number: unitForm.account_number,
+        address: Object.fromEntries(addressKeys.map((k) => [k, unitForm[k]])),
+      },
     });
     toast.success("Unit updated");
     unitSheet.value = false;
@@ -371,6 +381,8 @@ const headerDescription = computed(() => {
   const u = records.value?.unit;
   if (!u) return undefined;
   return [
+    u.address ? addressKeys.map((k) => u.address?.[k]).filter(Boolean).join(", ") : null,
+    u.account_number ? `Account ${u.account_number}` : null,
     u.mailbox ? `Mailbox ${u.mailbox}` : null,
     u.status && u.status !== "active" ? "Inactive" : null,
     records.value?.access !== "admin" ? "View only" : null,
@@ -554,6 +566,20 @@ const headerDescription = computed(() => {
           <div class="grid gap-2">
             <Label for="unit-record-mailbox">Mailbox</Label>
             <AppInput id="unit-record-mailbox" v-model="unitForm.mailbox" placeholder="e.g. 12" />
+          </div>
+          <fieldset class="grid gap-2">
+            <legend class="type-meta mb-2">Street address (leave blank to use the community's)</legend>
+            <AppInput v-model="unitForm.line1" aria-label="Street address" placeholder="Street address" />
+            <AppInput v-model="unitForm.line2" aria-label="Address line 2" placeholder="Line 2" />
+            <div class="grid grid-cols-[1fr_5rem_6rem] gap-2">
+              <AppInput v-model="unitForm.city" aria-label="City" placeholder="City" />
+              <AppInput v-model="unitForm.state" aria-label="State" placeholder="State" />
+              <AppInput v-model="unitForm.zip" aria-label="ZIP" placeholder="ZIP" inputmode="numeric" />
+            </div>
+          </fieldset>
+          <div class="grid gap-2">
+            <Label for="unit-record-account">Account number</Label>
+            <AppInput id="unit-record-account" v-model="unitForm.account_number" maxlength="60" />
           </div>
           <div class="grid gap-2">
             <Label for="unit-record-status">Status</Label>

@@ -1,7 +1,8 @@
-import { readItem, updateItem } from "@directus/sdk";
+import { readItem, readItems, updateItem } from "@directus/sdk";
 import type { HoaOrganization } from "#core/types/directus";
 import { votingWeightInput } from "#core/shared/decisions/weighting";
 import { mailboxInput } from "#core/shared/units/mailbox";
+import { unitAddressInput } from "#core/shared/units/home-import";
 
 /**
  * Update a unit - Admin only
@@ -11,6 +12,10 @@ import { mailboxInput } from "#core/shared/units/mailbox";
  * with at most four places, or null for none. It is not the owners'
  * `ownership_percentage` on hoa_member_units, which splits a unit's charges
  * among its co-owners.
+ *
+ * `address` ({ line1, line2, city, state, zip }) and `account_number` (60 at
+ * most, one home per number in a community) are written only by the app's
+ * routes (spec-payments-onboarding §9).
  */
 export default defineEventHandler(async (event) => {
   const body = await readBody(event);
@@ -64,6 +69,23 @@ export default defineEventHandler(async (event) => {
     if (status !== undefined) updateData.status = status;
     if (weight && "value" in weight) updateData.voting_weight = weight.value;
     if (body.mailbox !== undefined) updateData.mailbox = mailboxInput(body.mailbox);
+    if (body.address !== undefined) updateData.address = unitAddressInput(body.address);
+    if (body.account_number !== undefined) {
+      const account = String(body.account_number ?? "").trim();
+      if (account.length > 60) throw createError({ statusCode: 400, message: "Account number is longer than 60 characters." });
+      if (account) {
+        const others = (await directus.request(
+          readItems("hoa_units", {
+            filter: { organization: { _eq: organizationId }, account_number: { _nnull: true } },
+            fields: ["id", "unit_number", "account_number"],
+            limit: -1,
+          })
+        )) as any[];
+        const holder = others.find((u) => u.id !== unitId && String(u.account_number).trim().toLowerCase() === account.toLowerCase());
+        if (holder) throw createError({ statusCode: 409, message: `Account ${account} already belongs to Unit ${holder.unit_number}.` });
+      }
+      updateData.account_number = account || null;
+    }
 
     const updatedUnit = await directus.request(
       updateItem("hoa_units", unitId, updateData)

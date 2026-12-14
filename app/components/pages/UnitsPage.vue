@@ -171,6 +171,23 @@ const openBulkFromQuery = async () => {
 };
 onMounted(openBulkFromQuery);
 watch(() => unitRoute.query.bulk, openBulkFromQuery);
+
+// Import from a file (package 5.1). The setup checklist's Units step lands here
+// with ?import=1.
+const showImport = ref(false);
+const showImports = ref(false);
+const history = ref<{ refresh: () => Promise<void>; count: number } | null>(null);
+const openImportFromQuery = async () => {
+  if (unitRoute.query.import !== "1") return;
+  showImport.value = true;
+  const { import: _consumed, ...rest } = unitRoute.query;
+  await unitRouter.replace({ query: rest });
+};
+onMounted(openImportFromQuery);
+watch(() => unitRoute.query.import, openImportFromQuery);
+const handleImported = async () => {
+  await Promise.all([refresh(), history.value?.refresh()]);
+};
 const existingNumbers = computed(() => (units.value || []).map((u: any) => String(u.unit_number ?? "")));
 const handleBulkCreated = async () => {
   await refresh();
@@ -220,6 +237,8 @@ const phoneMore = computed<HeaderMoreItem[] | undefined>(() =>
   phone.value
     ? [
         ...(tiles.value.length ? [{ label: "Set voting weights", icon: "lucide:scale", onSelect: () => openWeights() }] : []),
+        { label: "Import Homes and Owners", icon: "lucide:upload", onSelect: () => (showImport.value = true), testid: "units-import-phone" },
+        { label: "Past imports", icon: "lucide:history", onSelect: () => (showImports.value = true), testid: "units-imports-phone" },
         { label: "Bulk add from a computer", icon: "lucide:link", onSelect: () => void copyBulkLink(), testid: "units-bulk-link" },
       ]
     : undefined,
@@ -406,6 +425,10 @@ const handleDelete = async (id: string) => {
             <!-- Always given, the v-if inside: the outlet reads its slots once (read-once bug). -->
             <template #actions>
               <template v-if="!phone">
+                <AppButton variant="outline" data-testid="units-import" @click="showImport = true">
+                  <Icon name="lucide:upload" />
+                  Import Homes and Owners
+                </AppButton>
                 <AppButton variant="outline" data-testid="units-add-several" @click="showBulk = true">
                   <Icon name="lucide:rows-3" />
                   Add several
@@ -508,6 +531,10 @@ const handleDelete = async (id: string) => {
               size="sm"
             >
               <template #actions>
+                <AppButton variant="outline" data-testid="units-import-empty" @click="showImport = true">
+                  <Icon name="lucide:upload" />
+                  Import Homes and Owners
+                </AppButton>
                 <AppButton v-if="!phone" @click="showBulk = true">
                   <Icon name="lucide:rows-3" />
                   Add several
@@ -523,6 +550,16 @@ const handleDelete = async (id: string) => {
               </template>
             </AppEmptyState>
           </div>
+
+          <!-- Past imports: at the foot of the page at the desk, under ⋯ on a phone. -->
+          <section v-if="orgId && !phone" v-show="history?.count" class="ios-card p-4 sm:p-5" aria-labelledby="units-imports-heading">
+            <h2 id="units-imports-heading" class="type-card t-text">Past imports</h2>
+            <SetupHomeImportHistory ref="history" :organization-id="orgId" @changed="refresh()" />
+          </section>
+          <AppBottomSheet v-if="orgId && phone" v-model:open="showImports" title="Past imports">
+            <SetupHomeImportHistory ref="history" :organization-id="orgId" @changed="refresh()" />
+          </AppBottomSheet>
+          <SetupHomeImportSheet v-if="orgId" v-model:open="showImport" :organization-id="orgId" @imported="handleImported" />
 
           <!-- An exception (plan 2.8): the desk only; a phone gets the link in ⋯. -->
           <UnitsBulkAddSheet

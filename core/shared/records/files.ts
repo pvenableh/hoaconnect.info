@@ -34,6 +34,8 @@ export const RECORD_FILE_MARKS = {
   financialReport: "record-financial-report",
   /** Bank statements and the accountant's papers behind the opening balances (4.11). */
   opening: "record-opening",
+  /** The file an import of homes and owners was made from (§2). */
+  import: "record-import",
 } as const;
 
 export type RecordFileKind = keyof typeof RECORD_FILE_MARKS;
@@ -44,7 +46,7 @@ export type UploadedRecordKind = RecordFileKind;
 /** The Records subfolder (STORAGE_TREE key) each uploaded kind is filed in. */
 export const RECORD_FOLDER_KEYS: Record<
   UploadedRecordKind,
-  "records/receipts" | "records/leases" | "records/presentations" | "records/decisions" | "records/ideas" | "records/spaces" | "records/pages" | "records/meetings" | "records/financial-reports" | "records/opening"
+  "records/receipts" | "records/leases" | "records/presentations" | "records/decisions" | "records/ideas" | "records/spaces" | "records/pages" | "records/meetings" | "records/financial-reports" | "records/opening" | "records/imports"
 > = {
   receipt: "records/receipts",
   lease: "records/leases",
@@ -56,6 +58,7 @@ export const RECORD_FOLDER_KEYS: Record<
   meeting: "records/meetings",
   financialReport: "records/financial-reports",
   opening: "records/opening",
+  import: "records/imports",
 };
 
 /** Why the file routes refuse to change or delete one. */

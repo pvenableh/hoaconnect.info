@@ -3059,3 +3059,41 @@ export function buildPayLinkCopiedEntry(input: {
     payload: { organization_name: input.organizationName, member_id: input.memberId, link_id: input.linkId },
   };
 }
+
+// ── Import of homes and owners (docs/spec-payments-onboarding.md §2) ────────
+
+/** "Pat Lee imported 28 homes and 41 owners from payhoa-units.xlsx." / "Pat Lee undid the import of …". */
+export function buildHomesImportEntry(input: {
+  readonly organizationId: string;
+  readonly organizationName: string | null;
+  readonly importId: string;
+  readonly fileName: string;
+  readonly homes: number;
+  readonly owners: number;
+  readonly undone: boolean;
+  readonly actor: LedgerActor;
+  readonly occurredAt: string;
+}): LedgerEntry {
+  const event = input.undone ? "homes_import_undone" : "homes_imported";
+  const what = `${input.homes} home${input.homes === 1 ? "" : "s"} and ${input.owners} owner${input.owners === 1 ? "" : "s"}`;
+  return {
+    schema_version: LEDGER_SCHEMA_VERSION,
+    organization: input.organizationId,
+    event_type: event,
+    occurred_at: input.occurredAt,
+    actor_user: input.actor.userId,
+    actor_name: input.actor.name,
+    actor_email: input.actor.email,
+    visibility: defaultVisibilityFor(event),
+    summary: input.undone
+      ? `${input.actor.name} undid the import of ${input.fileName}: ${what} removed.`
+      : `${input.actor.name} imported ${what} from ${input.fileName}.`,
+    payload: {
+      organization_name: input.organizationName,
+      import_id: input.importId,
+      file_name: input.fileName,
+      homes: input.homes,
+      owners: input.owners,
+    },
+  };
+}
