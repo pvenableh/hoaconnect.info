@@ -20,7 +20,8 @@ export default defineEventHandler(async (event) => {
   await requireMembership(event, orgId);
   const plan = await loadPlan(orgId, String(getRouterParam(event, "id") || ""));
   const userId = String((session.user as { id?: unknown } | undefined)?.id ?? "");
-  const asker = await requirePlanAsker(event, orgId, plan.unit ?? "", plan.member);
+  // A plan whose household is gone has no owner to withdraw it: whoever asked, or an admin (7.3).
+  const asker = plan.member ? await requirePlanAsker(event, orgId, plan.unit ?? "", plan.member) : { asOwner: false };
   if (!asker.asOwner && plan.requested_by !== userId && !(await checkAdminAccess(event, orgId)).isAdmin) {
     throw createError({ statusCode: 403, message: "Only the owner, whoever asked, or an administrator can withdraw this." });
   }

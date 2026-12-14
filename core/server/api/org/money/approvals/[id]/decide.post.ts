@@ -122,7 +122,9 @@ export default defineEventHandler(async (event) => {
     throw createError({
       statusCode: 403,
       message: approval.excluded.includes(userId)
-        ? "You asked for this or changed it, so you can't decide it."
+        ? approval.kind === "plan"
+          ? "You asked for this, changed it, or it is your own payment plan, so you can't decide it."
+          : "You asked for this or changed it, so you can't decide it."
         : view.state === "cannot_approve"
           ? "The board is too small to approve this."
           : before.some((d) => d.decided_by === userId)

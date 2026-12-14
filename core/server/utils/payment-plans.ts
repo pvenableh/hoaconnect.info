@@ -198,6 +198,18 @@ export async function readPlanContext(orgId: string, memberId: string, unitId: s
   };
 }
 
+/** The household's own login: excluded from deciding its plan's approvals. */
+export const householdUsers = (member: Record<string, any> | null | undefined): string[] => {
+  const user = idOf(member?.user);
+  return user ? [user] : [];
+};
+
+async function planMemberRow(orgId: string, memberId: string | null): Promise<Record<string, any> | null> {
+  if (!memberId) return null;
+  const [m] = await rows("hoa_members", { filter: { id: { _eq: memberId }, organization: { _eq: orgId } }, fields: ["id", "user"], limit: 1 });
+  return m ?? null;
+}
+
 export const openPlanOf = (plans: readonly PlanRow[]): PlanRow | null => plans.find((p) => p.status === "asked" || p.status === "active") ?? null;
 
 /** Why nothing can be asked at all, or null; `status` is the ask route's. */
@@ -383,7 +395,8 @@ export async function askPlan(input: {
       paymentPlan: planId,
       round: 1,
       requestedBy: asker.userId,
-      excluded: [],
+      // The household never decides its own plan, even when staff asked for it (7.3).
+      excluded: householdUsers(ctx.member),
       reason: input.note,
       member: asker.memberId,
       amount: found.totalCents / 100,
@@ -448,7 +461,7 @@ export async function reschedulePlan(input: { orgId: string; plan: PlanRow; user
     paymentPlan: plan.id,
     round: open.round + 1,
     requestedBy: open.requested_by ?? input.userId,
-    excluded: [...open.excluded, input.userId],
+    excluded: [...open.excluded, input.userId, ...householdUsers(await planMemberRow(orgId, plan.member))],
     reason: open.reason,
     member: plan.member,
     amount: plan.total_cents / 100,
@@ -477,7 +490,7 @@ export async function askPlanEnd(input: { orgId: string; plan: PlanRow; userId: 
     paymentPlan: plan.id,
     round: 1,
     requestedBy: input.userId,
-    excluded: [],
+    excluded: householdUsers(await planMemberRow(orgId, plan.member)),
     reason: input.reason,
     member: plan.member,
     lines: { action: "end" },
