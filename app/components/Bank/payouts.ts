@@ -22,6 +22,10 @@ export interface Payout {
   accountName: string | null;
   failureMessage: string | null;
   itemsRead: boolean;
+  /** Made by the routed-payouts job (each fund's money to its own bank account). */
+  routed?: boolean;
+  /** What a routed payout sent each fund. */
+  lines?: Array<{ fundId: string; name: string; amount: number }>;
   matched: { transactionId: string; date: string } | null;
   candidates: PayoutCandidate[];
 }
@@ -50,6 +54,10 @@ export const PAYOUT_STATUS: Readonly<Record<Payout["status"], { label: string; t
   failed: { label: "Failed", tone: "bad" },
   canceled: { label: "Canceled", tone: "neutral" },
 });
+
+/** "Sent to Reserve savings" or "Sent to Operating, Roof assessment": a routed payout's funds. */
+export const payoutFundsWords = (p: Payout): string | null =>
+  p.routed && p.lines?.length ? `Sent to ${p.lines.filter((l) => l.amount !== 0).map((l) => l.name).join(", ")}` : null;
 
 /** "$1,284.50 to Operating checking ••6789". */
 export const payoutTitle = (p: Payout): string => `${money(p.amount)}${p.accountName ? ` to ${p.accountName}` : ""}`;

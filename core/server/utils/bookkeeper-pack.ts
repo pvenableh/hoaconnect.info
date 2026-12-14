@@ -15,7 +15,7 @@ import { comparedCsv, linesCsv } from "./past-report-files";
 export const PACK_TX_FIELDS = [
   "id", "status", "method", "member", "unit", "amount", "convenience_fee", "platform_fee", "stripe_fee",
   "stripe_payment_intent_id", "stripe_charge_id", "stripe_payment_method", "reference", "received_on", "date_created",
-  "deposit", "payout", "disputed", "unidentified", "assigned_at", "qbo_id",
+  "deposit", "payout", "disputed", "unidentified", "assigned_at", "qbo_id", "available_on",
 ] as const;
 
 export function packSpecs(orgId: string): Record<string, any> {
@@ -23,11 +23,11 @@ export function packSpecs(orgId: string): Record<string, any> {
   return {
     members: orgMembersSpec(orgId),
     ...orgGateSpecs(orgId),
-    org: { collection: "hoa_organizations", filter: { id: { _eq: orgId } }, fields: ["id", "name", "slug"], limit: 1 },
+    org: { collection: "hoa_organizations", filter: { id: { _eq: orgId } }, fields: ["id", "name", "slug", "fund_routing_from"], limit: 1 },
     payouts: {
       collection: "stripe_payouts",
       filter: org,
-      fields: ["id", "stripe_payout_id", "amount", "status", "arrival_date", "destination_last4", "bank_account", "items", "items_read_at"],
+      fields: ["id", "stripe_payout_id", "amount", "status", "arrival_date", "destination_last4", "bank_account", "items", "items_read_at", "route_key", "route_lines", "date_created"],
       limit: -1,
     },
     deposits: { collection: "payment_deposits", filter: org, fields: ["id", "status", "deposit_date", "reference", "bank_account"], limit: -1 },
@@ -56,6 +56,7 @@ export const packRowsFrom = (read: Record<string, any[] | undefined>): PackRows 
   members: read.members ?? [],
   units: read.units ?? [],
   bankAccounts: read.bankAccounts ?? [],
+  routedFrom: (read.org?.[0]?.fund_routing_from as string | null | undefined) ?? null,
 });
 
 export interface PackRead {

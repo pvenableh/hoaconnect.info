@@ -64,6 +64,9 @@ const paymentMeta = (p: PayoutRecord["payments"][number]) =>
         <p class="text-sm text-destructive">Stripe could not list this payout's payments.</p>
         <AppButton variant="outline" size="sm" @click="refresh()">Try Again</AppButton>
       </div>
+      <p v-else-if="payout.routed" class="text-sm t-text-muted" data-testid="payout-routed">
+        Each fund's money goes to its own bank account. This payout carried what these funds were owed that day.
+      </p>
       <p v-else-if="!payout.itemsRead && !data.payments.length" class="text-sm t-text-muted">
         {{ payout.automatic ? "Its payments are listed once the payout is paid." : "This payout was made by hand, so Stripe does not list what is in it." }}
       </p>
@@ -87,7 +90,7 @@ const paymentMeta = (p: PayoutRecord["payments"][number]) =>
       </section>
 
       <p v-if="data.funds.length" class="text-sm t-text tabular-nums" data-testid="payout-funds">
-        By fund, after fees: {{ data.funds.map((f) => `${f.name} ${money(f.amount)}`).join(" · ") }}
+        {{ payout.routed ? "Sent to" : "By fund, after fees:" }} {{ data.funds.map((f) => `${f.name} ${money(f.amount)}`).join(" · ") }}
       </p>
     </div>
   </AppSlideOverShell>

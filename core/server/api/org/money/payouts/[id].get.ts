@@ -71,11 +71,13 @@ export default defineEventHandler(async (event) => {
 
   const clearing = payout.items_read_at ? await clearingOf(directus, orgId, payout, txs as never) : null;
 
+  const out = payoutOut(payout, read);
+  const routed = payoutPayments(txs, allocations);
   return {
     clearing,
     canMatch: access.canMatchDeposits,
     itemsError,
-    payout: payoutOut(payout, read),
+    payout: out,
     totals: {
       gross: bankNum(payout.gross),
       fees: bankNum(payout.fees),
@@ -86,6 +88,7 @@ export default defineEventHandler(async (event) => {
     items: storedItemsOf(payout.items)
       .filter((i) => i.type !== DESTINATION_PAYMENT)
       .map((i) => ({ type: i.type, amount: i.amount, ref: i.ref })),
-    ...payoutPayments(txs, allocations),
+    // A routed payout carries no payments of its own: what it sent each fund is its lines (6.2b).
+    ...(out.routed ? { payments: routed.payments, funds: out.lines.map((l) => ({ name: l.name, amount: l.amount })) } : routed),
   };
 });

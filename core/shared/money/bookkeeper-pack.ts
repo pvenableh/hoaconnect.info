@@ -19,6 +19,13 @@
  * "Disputes". A payout our rows cannot explain keeps its gap: the settlement
  * row shows it, never a balancing line.
  *
+ * A routed payout (spec-fund-routing §4.7, 6.2b) is manual: Stripe cannot
+ * list it, so it settles by its stored `route_lines`, one `route` row per fund
+ * ("Sent to Reserve savings"), Operating's line already net of fees. Its
+ * payments are not named one by one; an online payment made since routing
+ * began counts as settled once a routed payout that arrived by month end was
+ * planned on or after the day its money became available.
+ *
  * Credit memos are not money and QuickBooks' mirrored rows are QuickBooks'
  * (D-52): neither enters a pack.
  */
@@ -47,6 +54,8 @@ export interface PackTransaction {
   unidentified?: boolean | null;
   assigned_at?: string | null;
   qbo_id?: string | null;
+  /** When Stripe made its money available (6.2b): a routed payout after it carried it. */
+  available_on?: string | null;
 }
 
 export interface PackAllocation {
@@ -85,6 +94,10 @@ export interface PackPayout {
   items?: unknown;
   /** When Stripe's listing was read (4.5a). A payout never read names none of its payments. */
   items_read_at?: string | null;
+  /** A routed payout (6.2b): its key and what it carried per fund (`[{ fund, cents }]`). */
+  route_key?: string | null;
+  route_lines?: unknown;
+  date_created?: string | null;
 }
 
 export interface PackDeposit {
@@ -105,9 +118,11 @@ export interface PackRows {
   members?: ReadonlyArray<{ id: string; first_name?: string | null; last_name?: string | null; email?: string | null }>;
   units?: ReadonlyArray<{ id: string; unit_number?: string | null }>;
   bankAccounts?: ReadonlyArray<{ id: string; name?: string | null; mask?: string | null }>;
+  /** `fund_routing_from` (6.2b): online money from then on settles by routed payouts. */
+  routedFrom?: string | null;
 }
 
-export const POSTING_KINDS = ["income", "fee", "refund", "return", "dispute", "adjustment", "unidentified", "reclass"] as const;
+export const POSTING_KINDS = ["income", "fee", "refund", "return", "dispute", "adjustment", "unidentified", "reclass", "route"] as const;
 export type PostingKind = (typeof POSTING_KINDS)[number];
 
 export interface Posting {
@@ -232,6 +247,24 @@ export function methodWords(t: Pick<PackTransaction, "method" | "stripe_payment_
   return METHOD_WORDS[t.method] ?? t.method;
 }
 
+/** `route_lines` as stored: `[{ fund, cents }]` (or a JSON string). */
+function routeLines(raw: unknown): Array<{ fundId: string; cents: number }> {
+  let v = raw;
+  if (typeof v === "string") {
+    try {
+      v = JSON.parse(v);
+    } catch {
+      return [];
+    }
+  }
+  if (!Array.isArray(v)) return [];
+  return v
+    .filter((l) => l && typeof l === "object")
+    .map((l: any) => ({ fundId: String(l.fund ?? l.fundId ?? ""), cents: Math.trunc(Number(l.cents) || 0) }))
+    .filter((l) => l.fundId);
+}
+const isRouted = (p: PackPayout) => !!p.route_key;
+
 function storedItems(raw: unknown): Array<{ type: string; cents: number; ref: string | null; charge?: string }> {
   let v = raw;
   if (typeof v === "string") {
@@ -347,6 +380,22 @@ export function buildPack(rows: PackRows, month: string): Pack {
     if (p.status !== "paid" || !inMonth(day, month)) continue;
     const name = p.stripe_payout_id || `payout:${p.id}`;
     const start = postings.length;
+    if (isRouted(p)) {
+      // A routed payout: what it carried per fund, as the job stored it.
+      for (const l of routeLines(p.route_lines)) {
+        postings.push({
+          settlement: name, settledOn: day, kind: "route", method: "online", receivedOn: "", household: "", unit: "",
+          fundId: l.fundId, fund: fundName(l.fundId), class: classOf(l.fundId), charge: `Sent to ${fundName(l.fundId)}`, chargeType: "",
+          grossCents: l.cents, feeCents: 0, netCents: l.cents, reference: p.route_key ?? "", paymentId: "",
+        });
+      }
+      const rowsCents = postings.slice(start).reduce((s, r) => s + r.netCents, 0);
+      const amountCents = cents(p.amount);
+      const bank = banks.get(idOf(p.bank_account) ?? "");
+      const last4 = bank?.mask || p.destination_last4 || "";
+      settlements.push({ settlement: name, kind: "payout", id: p.id, settledOn: day, bank: last4 ? `••${last4}` : "", amountCents, rowsCents, differenceCents: amountCents - rowsCents });
+      continue;
+    }
     const items = storedItems(p.items);
     const destination = new Set(items.filter((i) => i.type === "destination_payment").map((i) => String(i.ref)));
     for (const t of txs) {
@@ -524,6 +573,12 @@ export function buildPack(rows: PackRows, month: string): Pack {
   const payouts = new Map(rows.payouts.map((p) => [String(p.id), p]));
   const deposits = new Map(rows.deposits.map((d) => [String(d.id), d]));
   const recent = (day: string) => inMonth(day, month) || inMonth(day, prevMonth(month));
+  // Routed payouts that arrived by month end, by the day each was planned.
+  const routedArrived = rows.payouts
+    .filter((p) => isRouted(p) && p.status === "paid" && dayOf(p.arrival_date) && !afterMonth(dayOf(p.arrival_date), month))
+    .map((p) => dayOf(p.date_created) || dayOf(p.arrival_date));
+  const routedSince = rows.routedFrom ? String(rows.routedFrom) : null;
+  const isRoutedPayment = (t: PackTransaction) => !!routedSince && isOnline(t) && !idOf(t.payout) && String(t.date_created ?? "") >= routedSince;
   const notSettled: NotSettled[] = [];
   const add = (t: PackTransaction, why: NotSettledWhy, words: string) =>
     notSettled.push({
@@ -555,7 +610,11 @@ export function buildPack(rows: PackRows, month: string): Pack {
     }
     if (t.status !== "succeeded" && t.status !== "pending") continue;
     if (!recent(day)) continue;
-    if (isOnline(t)) {
+    if (isRoutedPayment(t)) {
+      const avail = dayOf(t.available_on);
+      const carried = !!avail && routedArrived.some((d) => d >= avail);
+      if (!carried) add(t, "on_its_way", t.status === "pending" ? "A bank payment still clearing" : "Waiting for its fund's daily payout");
+    } else if (isOnline(t)) {
       const p = payouts.get(idOf(t.payout) ?? "");
       const arrived = p && p.status === "paid" && !afterMonth(dayOf(p.arrival_date), month);
       if (!arrived) add(t, "on_its_way", t.status === "pending" ? "A bank payment still clearing" : p ? "In a payout not yet arrived" : "Not in a payout yet");
@@ -569,7 +628,7 @@ export function buildPack(rows: PackRows, month: string): Pack {
   // ── Totals ──
   const byFund = new Map<string, { fundId: string; fund: string; class: string; cents: number }>();
   for (const r of postings) {
-    if (r.kind !== "income" || !r.fundId) continue;
+    if ((r.kind !== "income" && r.kind !== "route") || !r.fundId) continue;
     const f = byFund.get(r.fundId) ?? { fundId: r.fundId, fund: r.fund, class: r.class, cents: 0 };
     f.cents += r.grossCents;
     byFund.set(r.fundId, f);
@@ -708,6 +767,9 @@ export function readMe(pack: Pack, info: { community: string; madeAt: string; ma
     "  dispute / adjustment: Stripe's items, to class Disputes.",
     "  unidentified: money received before anyone named the payer. Post it to a suspense account; a later pack reclasses it.",
     "  reclass: in the month a receipt is named, out of Unidentified receipts and into the funds. No money moves, so these rows have no settlement.",
+    ...(pack.postings.some((p) => p.kind === "route")
+      ? ["  route: a routed payout (each fund's money to its own bank account), one row per fund: what it sent that fund, Operating's row already net of Stripe's and the platform's fees. Its payments are not listed one by one."]
+      : []),
     "  net = gross - fee. The rows of one payment share a payment_id.",
     "",
     "settlements.csv: one row per payout or deposit. amount is what reached the bank; sum_of_rows is the postings' net; difference should be 0.00.",
