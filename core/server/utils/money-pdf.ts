@@ -6,6 +6,7 @@
  * already in words; the built-in font has no U+2212 minus or arrows.
  */
 import type { H3Event } from "h3";
+import type { jsPDF as JsPdf } from "jspdf";
 import type { MoneyPdfDoc } from "#core/shared/reporting/receipt-pdf";
 import { drawPayBlock, payBlockWidth } from "#core/shared/reporting/pay-block";
 
@@ -16,8 +17,16 @@ const INK: [number, number, number] = [17, 24, 39];
 const MUTED: [number, number, number] = [107, 114, 128];
 const RULE: [number, number, number] = [229, 231, 235];
 
+/**
+ * A document that lays itself out (the launch letter, 5.3a): it draws from the
+ * top of a fresh page, may add its own pages, and gets no footer.
+ */
+export interface DrawnPdfDoc {
+  draw: (pdf: JsPdf) => void;
+}
+
 /** Several docs make one PDF: each starts a new page and numbers its own pages. */
-export async function renderMoneyPdf(input: MoneyPdfDoc | MoneyPdfDoc[]): Promise<Buffer> {
+export async function renderMoneyPdf(input: MoneyPdfDoc | DrawnPdfDoc | Array<MoneyPdfDoc | DrawnPdfDoc>): Promise<Buffer> {
   const docs = Array.isArray(input) ? input : [input];
   const [{ jsPDF }, { autoTable }] = await Promise.all([import("jspdf"), import("jspdf-autotable")]);
   const pdf = new jsPDF({ unit: "pt", format: "letter", compress: true });
@@ -27,7 +36,7 @@ export async function renderMoneyPdf(input: MoneyPdfDoc | MoneyPdfDoc[]): Promis
   const width = pageW - margin * 2;
   let y = margin;
   // Where each doc's pages begin, and its footer.
-  const groups: Array<{ first: number; footer: string }> = [];
+  const groups: Array<{ first: number; footer: string | null }> = [];
 
   const text = (value: string, size: number, color: typeof INK, bold = false, gap = 6, max = width) => {
     pdf.setFont("helvetica", bold ? "bold" : "normal").setFontSize(size).setTextColor(...color);
@@ -43,6 +52,11 @@ export async function renderMoneyPdf(input: MoneyPdfDoc | MoneyPdfDoc[]): Promis
   for (const [index, doc] of docs.entries()) {
     if (index) pdf.addPage();
     y = margin;
+    if ("draw" in doc) {
+      groups.push({ first: pdf.getNumberOfPages(), footer: null });
+      doc.draw(pdf);
+      continue;
+    }
     groups.push({ first: pdf.getNumberOfPages(), footer: doc.footer });
 
     // The pay block sits top right; the heading wraps beside it.
@@ -113,6 +127,7 @@ export async function renderMoneyPdf(input: MoneyPdfDoc | MoneyPdfDoc[]): Promis
   const pages = pdf.getNumberOfPages();
   groups.forEach((group, i) => {
     const last = (groups[i + 1]?.first ?? pages + 1) - 1;
+    if (group.footer == null) return;
     for (let p = group.first; p <= last; p += 1) {
       pdf.setPage(p);
       pdf.setFont("helvetica", "normal").setFontSize(8).setTextColor(...MUTED);

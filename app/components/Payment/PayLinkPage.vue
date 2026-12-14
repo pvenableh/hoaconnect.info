@@ -24,6 +24,8 @@ const props = defineProps<{
   returned?: string | null;
   /** `?account=1`: the receipt email's button (§5.1). */
   account?: boolean;
+  /** `?preview=1`: the board reading an email's link. Read only. */
+  preview?: boolean;
 }>();
 
 type View = "loading" | "bill" | "paid" | "returned" | "invalid" | "expired" | "links_off" | "module_off" | "quickbooks_leads" | "demo" | "not_collecting" | "rate_limited" | "failed";
@@ -48,7 +50,7 @@ async function load() {
   paid.value = null;
   foot.value = null;
   try {
-    bill.value = await $fetch<PayLinkBill>(`/api/pay/${encodeURIComponent(props.token!)}`);
+    bill.value = await $fetch<PayLinkBill>(`/api/pay/${encodeURIComponent(props.token!)}`, { query: props.preview ? { preview: 1 } : {} });
     sheetId.value = crypto.randomUUID();
     view.value = "bill";
   } catch (e: any) {
@@ -180,8 +182,20 @@ async function goToCode() {
         </header>
       </template>
 
+      <!-- A preview of a household's link: the lines, and no way to pay. -->
+      <template v-if="view === 'bill' && bill && bill.preview">
+        <p class="ios-card p-4 text-sm t-text" role="status" data-testid="paylink-preview">Preview: payments are turned off on this link</p>
+        <!-- allow-page-h1: a public page with no shell (layout: false); the amount due is its title -->
+        <h1 class="type-section">{{ heading }}</h1>
+        <AppGroupedList v-if="bill.bills.length" as="dl">
+          <template v-for="b in bill.bills" :key="b.key">
+            <AppGroupedField v-for="l in b.lines" :key="l.chargeId" :label="[b.title, l.fundName, b.unitLabel].filter(Boolean).join(' · ')" :value="usd(l.cents)" />
+          </template>
+        </AppGroupedList>
+      </template>
+
       <!-- The bill. -->
-      <template v-if="view === 'bill' && bill && book && balance">
+      <template v-else-if="view === 'bill' && bill && book && balance">
         <!-- The receipt's button lands here: opening it does nothing until tapped. -->
         <PaymentPayLinkAutopay v-if="account" :token="token!" :has-account="bill.hasAccount" />
         <!-- allow-page-h1: a public page with no shell (layout: false); the amount due is its title -->

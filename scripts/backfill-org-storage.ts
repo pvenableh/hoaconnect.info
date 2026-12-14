@@ -90,6 +90,7 @@ const STORAGE_TREE: Node[] = [
       { key: "records/financial-reports", name: "Financial reports" },
       { key: "records/opening", name: "Opening balances" },
       { key: "records/imports", name: "Imports" },
+      { key: "records/launch", name: "Launch" },
     ],
   },
 ];

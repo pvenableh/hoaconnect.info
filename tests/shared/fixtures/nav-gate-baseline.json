@@ -890,6 +890,15 @@
     "president"
    ]
   },
+  "/admin/payments/launch": {
+   "module": "payments",
+   "admits": [
+    "admin",
+    "director",
+    "treasurer",
+    "president"
+   ]
+  },
   "/admin/payments/opening": {
    "module": "payments",
    "admits": [

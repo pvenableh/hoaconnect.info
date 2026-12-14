@@ -36,6 +36,8 @@ export const RECORD_FILE_MARKS = {
   opening: "record-opening",
   /** The file an import of homes and owners was made from (§2). */
   import: "record-import",
+  /** The launch letters as they were downloaded (5.3a). */
+  launch: "record-launch",
 } as const;
 
 export type RecordFileKind = keyof typeof RECORD_FILE_MARKS;
@@ -46,7 +48,7 @@ export type UploadedRecordKind = RecordFileKind;
 /** The Records subfolder (STORAGE_TREE key) each uploaded kind is filed in. */
 export const RECORD_FOLDER_KEYS: Record<
   UploadedRecordKind,
-  "records/receipts" | "records/leases" | "records/presentations" | "records/decisions" | "records/ideas" | "records/spaces" | "records/pages" | "records/meetings" | "records/financial-reports" | "records/opening" | "records/imports"
+  "records/receipts" | "records/leases" | "records/presentations" | "records/decisions" | "records/ideas" | "records/spaces" | "records/pages" | "records/meetings" | "records/financial-reports" | "records/opening" | "records/imports" | "records/launch"
 > = {
   receipt: "records/receipts",
   lease: "records/leases",
@@ -59,6 +61,7 @@ export const RECORD_FOLDER_KEYS: Record<
   financialReport: "records/financial-reports",
   opening: "records/opening",
   import: "records/imports",
+  launch: "records/launch",
 };
 
 /** Why the file routes refuse to change or delete one. */

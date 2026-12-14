@@ -61,6 +61,8 @@ export interface PayLinkBill {
   receiptOnFile: boolean;
   hasAccount: boolean;
   expiresAt: string;
+  /** `?preview=1`: read only, payments turned off. */
+  preview?: boolean;
 }
 
 export const quoteSummary = (q: Quote | null): QuoteSummary | null =>

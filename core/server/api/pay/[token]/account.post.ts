@@ -17,7 +17,7 @@
  * roster row by that address, so no second member is made.
  */
 import { issueInvitations } from "#core/server/utils/invitations";
-import { logPayLink, openPayLink, PAY_LINK_LIMITS, refusePayLink, requireJsonSameOrigin } from "#core/server/utils/pay-links";
+import { logPayLink, openPayLink, PAY_LINK_LIMITS, refusePayLink, refusePreview, requireJsonSameOrigin } from "#core/server/utils/pay-links";
 
 const INVITE_TTL_MS = 7 * 86_400_000;
 const DAY_MS = 86_400_000;
@@ -27,6 +27,7 @@ const idOf = (v: unknown): string | null =>
 
 export default defineEventHandler(async (event) => {
   requireJsonSameOrigin(event, { route: "account", ip: clientIp(event) });
+  refusePreview(event, { route: "account", ip: clientIp(event) });
   const now = new Date();
   const link = await openPayLink(event, getRouterParam(event, "token"), "account", now);
   if (link.org.isDemo) refusePayLink(link.log, { statusCode: 403, reason: "demo" });

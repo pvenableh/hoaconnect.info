@@ -147,6 +147,7 @@ const MESSAGES: Record<string, string> = {
   rate_limited: "Too many tries. Wait a few minutes and try again.",
   card_paused: "Card payments from this link are paused for a day. Pay by bank, or sign in.",
   forbidden: "This request isn't allowed.",
+  preview: "Preview: payments are turned off on this link.",
 };
 
 /** Reasons that spend the bad-token budget: a token or link nobody was given. */
@@ -156,6 +157,18 @@ export interface PayLinkLog {
   route: PayLinkRoute | string;
   ip: string;
   linkId?: string | null;
+}
+
+/**
+ * `?preview=1` on a real link (spec-payments-onboarding §4.6, D-159): the pay
+ * page shows the bill read only, and no route that acts for the household
+ * (quote, intent, account) accepts the request.
+ */
+export const isPreviewRequest = (event: H3Event): boolean => getRequestURL(event).searchParams.has("preview");
+
+export function refusePreview(event: H3Event, ctx: PayLinkLog, body?: unknown): void {
+  const flagged = !!body && typeof body === "object" && "preview" in body;
+  if (flagged || isPreviewRequest(event)) refusePayLink(ctx, { statusCode: 403, reason: "preview" });
 }
 
 /** One log line per outcome: the link id, the IP and the outcome. Never the token. */
@@ -421,7 +434,14 @@ export async function countPayLinkOpen(link: OpenPayLink, now: Date = new Date()
  * or has no live connected account, and for inactive or archived members.
  * Callers then use the `/payments` CTA.
  */
-export async function issuePayLinks(orgId: string, memberIds: string[], source: PayLinkSource, now: Date = new Date()): Promise<Map<string, IssuedPayLink | null>> {
+export async function issuePayLinks(
+  orgId: string,
+  memberIds: string[],
+  source: PayLinkSource,
+  now: Date = new Date(),
+  /** The launch kit (5.3a): a longer minimum life when made, and no send counted when only drawn. */
+  opts: { minLeftMs?: number; countSends?: boolean } = {},
+): Promise<Map<string, IssuedPayLink | null>> {
   const ids = [...new Set(memberIds.map(String))];
   const none = new Map<string, IssuedPayLink | null>(ids.map((id) => [id, null]));
   const keys = payLinkKeysFromConfig();
@@ -445,7 +465,7 @@ export async function issuePayLinks(orgId: string, memberIds: string[], source: 
           fields: ["id", "status"],
           limit: ids.length,
         },
-        links: livePayLinksSpec(orgId, ids, now),
+        links: livePayLinksSpec(orgId, ids, now, opts.minLeftMs),
       },
       orgId,
     ));
@@ -459,7 +479,7 @@ export async function issuePayLinks(orgId: string, memberIds: string[], source: 
   const { links, rows, bumps } = planPayLinks({ orgId, memberIds: ids, eligible, live: (read.links ?? []) as any[], key: keys[0]!, origin: appOrigin(), source, now });
   if (rows.length) await getTypedDirectus().request(createItems("pay_links" as never, rows as never));
   // A counter: a failed bump must not stop the send.
-  if (bumps.length) {
+  if (bumps.length && opts.countSends !== false) {
     await getTypedDirectus()
       .request((sdk as any).updateItemsBatch("pay_links", bumps))
       .catch((e: any) => console.warn("[pay-link] sent_count not counted", { orgId, message: e?.message ?? String(e) }));

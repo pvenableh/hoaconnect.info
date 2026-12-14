@@ -331,6 +331,7 @@ const TYPE_FILTERS = [
         :more="[
           { label: 'Manage expenses', icon: 'lucide:receipt', to: buildOrgPath('/admin/expenses') },
           { label: 'Opening balances', icon: 'lucide:landmark', to: buildOrgPath('/admin/payments/opening') },
+          { label: 'Launch letter', icon: 'lucide:mail', to: buildOrgPath('/admin/payments/launch') },
         ]"
       >
       </AppPageHeader>

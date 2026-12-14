@@ -15,7 +15,7 @@ import { chargeIdsFromMetadata, clearedChargeIdKeys } from "#core/shared/billing
 import { getStripeForMode } from "#core/server/utils/stripe";
 import { interestToDate } from "#core/server/utils/interest-to-date";
 import { priceOrRefuse, quoteMetadata } from "#core/server/utils/pay-quote";
-import { openPayLink, payLinkMode, readLinkContext, refusePayLink, requireJsonSameOrigin, setPayLinkHeaders } from "#core/server/utils/pay-links";
+import { openPayLink, payLinkMode, readLinkContext, refusePayLink, requireJsonSameOrigin, refusePreview, setPayLinkHeaders } from "#core/server/utils/pay-links";
 import { checkLinkAmount, linkBodyRefusals } from "#core/server/utils/pay-link-body";
 
 const bodySchema = z
@@ -37,6 +37,7 @@ export default defineEventHandler(async (event) => {
   const log = { route: "quote", ip: clientIp(event) };
   requireJsonSameOrigin(event, log);
   const raw = await readBody(event);
+  refusePreview(event, log, raw);
   linkBodyRefusals(raw, log);
   const parsed = bodySchema.safeParse(raw);
   if (!parsed.success) throw createError({ statusCode: 400, message: "Validation failed", data: { reason: "invalid_body" } });

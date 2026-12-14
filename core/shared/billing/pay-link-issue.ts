@@ -28,7 +28,7 @@ export const payLinkUrlAt = (origin: string, token: string): string => `${origin
 export const payLinkShortUrlAt = (origin: string, code: string): string => `${origin}/p/${formatPayCode(code)}`;
 
 /** The households' links that may be reused: unrevoked, with 30 days left. One read. */
-export function livePayLinksSpec(orgId: string, memberIds: string[], now: Date) {
+export function livePayLinksSpec(orgId: string, memberIds: string[], now: Date, minLeftMs: number = REUSE_MIN_LEFT_MS) {
   return {
     collection: "pay_links",
     filter: {
@@ -36,7 +36,7 @@ export function livePayLinksSpec(orgId: string, memberIds: string[], now: Date) 
         { organization: { _eq: orgId } },
         { member: { _in: memberIds } },
         { revoked_at: { _null: true } },
-        { expires_at: { _gt: new Date(now.getTime() + REUSE_MIN_LEFT_MS).toISOString() } },
+        { expires_at: { _gt: new Date(now.getTime() + minLeftMs).toISOString() } },
       ],
     },
     fields: ["id", "member", "expires_at", "date_created", "sent_count"],

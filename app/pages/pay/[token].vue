@@ -14,5 +14,5 @@ useWorkspaceAppearance();
 </script>
 
 <template>
-  <PaymentPayLinkPage :key="token" :token="token" :returned="returned" :account="route.query.account === '1'" />
+  <PaymentPayLinkPage :key="token" :token="token" :returned="returned" :account="route.query.account === '1'" :preview="route.query.preview != null" />
 </template>

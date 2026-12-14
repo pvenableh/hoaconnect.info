@@ -25,7 +25,7 @@ import { getStripeForMode } from "#core/server/utils/stripe";
 import { interestToDate } from "#core/server/utils/interest-to-date";
 import { priceOrRefuse } from "#core/server/utils/pay-quote";
 import { buildDuesIntent, updateDuesIntent } from "#core/server/utils/dues-intent";
-import { logPayLink, openPayLink, payLinkMode, readLinkContext, refusePayLink, requireJsonSameOrigin, setPayLinkHeaders } from "#core/server/utils/pay-links";
+import { logPayLink, openPayLink, payLinkMode, readLinkContext, refusePayLink, requireJsonSameOrigin, refusePreview, setPayLinkHeaders } from "#core/server/utils/pay-links";
 import { checkLinkAmount, linkBodyRefusals } from "#core/server/utils/pay-link-body";
 
 const bodySchema = z
@@ -45,6 +45,7 @@ export default defineEventHandler(async (event) => {
   const log = { route: "intent", ip: clientIp(event) };
   requireJsonSameOrigin(event, log);
   const raw = await readBody(event);
+  refusePreview(event, log, raw);
   linkBodyRefusals(raw, log);
   const parsed = bodySchema.safeParse(raw);
   if (!parsed.success) throw createError({ statusCode: 400, message: "Validation failed", data: { reason: "invalid_body" } });
