@@ -49,6 +49,14 @@ describe("nonMemberAdminNavigation", () => {
     expect(out).toEqual({ redirectedTo: "/transition-test" });
   });
 
+  it("leaves the App Administrator on the page when the community on screen is the address's (6.5)", () => {
+    // useSelectedOrg's stand-in membership for a platform admin who is not a member (4eb27f86).
+    const standIn = { id: "platform:pt", organization: { slug: "payments-test", name: "Payments Test HOA" } };
+    const out = nonMemberAdminNavigation(route("/payments-test/admin/settings/funds", "payments-test"), state([lenox], standIn));
+    expect(out).toBeUndefined();
+    expect(navigateTo).not.toHaveBeenCalled();
+  });
+
   it("waits while memberships are still loading", () => {
     const out = nonMemberAdminNavigation(route("/transition-test/manage", "transition-test"), state([], null, true));
     expect(out).toBeUndefined();
