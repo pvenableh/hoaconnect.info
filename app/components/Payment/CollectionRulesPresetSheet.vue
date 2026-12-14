@@ -11,7 +11,7 @@ import type { HoaOrganization } from "#core/types/directus";
 import { toast } from "vue-sonner";
 import { PRESETS, MAX_INTEREST_RATE, type CollectionPreset } from "#core/shared/billing/collection-rules";
 
-const props = defineProps<{ organization: HoaOrganization }>();
+const props = defineProps<{ organization: HoaOrganization; suggested?: CollectionPreset | null }>();
 const open = defineModel<boolean>("open", { default: false });
 const emit = defineEmits<{ applied: [rules: Partial<HoaOrganization>] }>();
 
@@ -26,7 +26,7 @@ watch(
   (isOpen) => {
     if (!isOpen) return;
     const org = props.organization;
-    preset.value = org.collection_rules_preset === "fl_hoa" ? "fl_hoa" : "fl_condo";
+    preset.value = props.suggested ?? (org.collection_rules_preset === "fl_hoa" ? "fl_hoa" : "fl_condo");
     lateFeeAllowed.value = !!org.late_fee_enabled;
     const saved = Number(org.interest_rate);
     ownRate.value = !!org.interest_enabled && saved > 0 && saved !== PRESETS[preset.value].interest_rate;

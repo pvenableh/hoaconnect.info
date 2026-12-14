@@ -2650,6 +2650,32 @@ export function buildQuickbooksBackfillDoneEntry(input: {
 }
 
 /**
+ *   "Law followed set to Florida · Condominium (Chapter 718) by Pat Lee (was Not set)."
+ */
+export function buildGoverningLawChangedEntry(input: {
+  readonly organizationId: string;
+  readonly organizationName: string | null;
+  readonly from: string;
+  readonly to: string;
+  readonly values: Readonly<Record<string, unknown>>;
+  readonly actor: LedgerActor;
+  readonly occurredAt: string;
+}): LedgerEntry {
+  return {
+    schema_version: LEDGER_SCHEMA_VERSION,
+    organization: input.organizationId,
+    event_type: "governing_law_changed",
+    occurred_at: input.occurredAt,
+    actor_user: input.actor.userId,
+    actor_name: input.actor.name,
+    actor_email: input.actor.email,
+    visibility: defaultVisibilityFor("governing_law_changed"),
+    summary: `Law followed set to ${input.to} by ${input.actor.name} (was ${input.from}).`,
+    payload: { organization_name: input.organizationName, from: input.from, to: input.to, values: input.values },
+  };
+}
+
+/**
  *   "Late fees changed by Pat Lee: late fee $25.00 → $50.00, grace period 15 → 10 days."
  */
 export function buildCollectionRulesChangedEntry(input: {

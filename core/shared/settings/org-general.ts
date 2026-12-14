@@ -23,7 +23,8 @@ export interface OrgGeneralForm {
 export const ORG_GENERAL_FIELDS: Record<OrgGeneralGroup, (keyof OrgGeneralForm)[]> = {
   identity: ["name", "legal_name", "type"],
   contact: ["email", "phone"],
-  address: ["street_address", "city", "state", "zip"],
+  // The state is written by the law picker (spec-fund-routing §3.1).
+  address: ["street_address", "city", "zip"],
   fiscal: ["fiscal_year_start_month"],
 };
 

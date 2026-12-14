@@ -72,8 +72,14 @@
           />
         </li>
       </AppGroupedList>
+      <LawPresetSuggestion
+        :org-id="organization.id"
+        :current="onFile.collection_rules_preset"
+        :ready="!!rules"
+        @review="openFlorida"
+      />
       <p class="px-4">
-        <AppButton type="button" variant="link" size="sm" class="h-auto p-0" data-testid="payment-florida" @click="floridaOpen = true">
+        <AppButton type="button" variant="link" size="sm" class="h-auto p-0" data-testid="payment-florida" @click="openFlorida()">
           Use Florida's Rules…
         </AppButton>
       </p>
@@ -81,7 +87,7 @@
 
     <SettingsManagerChargeAsks :organization="organization" @updated="(org: HoaOrganization) => emit('updated', org)" />
 
-    <PaymentCollectionRulesPresetSheet v-model:open="floridaOpen" :organization="onFile" @applied="applied" />
+    <PaymentCollectionRulesPresetSheet v-model:open="floridaOpen" :organization="onFile" :suggested="suggested" @applied="applied" />
 
     <!-- One sheet, its body by group. Each Save writes the form's one payload. -->
     <AppBottomSheet
@@ -304,7 +310,7 @@
 import type { HoaOrganization } from "#core/types/directus";
 import { toast } from "vue-sonner";
 import { lateFeeSentence, lateFeeSettingsOf } from "#core/shared/billing/late-fee-defaults";
-import { MAX_INTEREST_RATE } from "#core/shared/billing/collection-rules";
+import { MAX_INTEREST_RATE, type CollectionPreset } from "#core/shared/billing/collection-rules";
 import { asApplyOrder, type ApplyOrder } from "#core/shared/funds/allocate";
 
 const props = defineProps<{
@@ -329,6 +335,12 @@ const SHEET_TITLE: Record<PaymentGroup, string> = {
 };
 const sheet = ref<PaymentGroup | null>(null);
 const floridaOpen = ref(false);
+/** The preset the law suggested, preselected in the sheet; null when opened by hand. */
+const suggested = ref<CollectionPreset | null>(null);
+function openFlorida(preset?: CollectionPreset) {
+  suggested.value = preset ?? null;
+  floridaOpen.value = true;
+}
 
 /** Florida's order last: the note under the select points at it. */
 const ORDER_OPTIONS: Array<{ value: ApplyOrder; label: string }> = [

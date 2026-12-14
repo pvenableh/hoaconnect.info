@@ -54,6 +54,8 @@
       </AppGroupedList>
     </section>
 
+    <SettingsGoverningLaw :organization="organization" @updated="(org: HoaOrganization) => emit('updated', org)" />
+
     <section class="space-y-2" aria-labelledby="org-general-finance">
       <h2 id="org-general-finance" class="type-meta px-4">Finances</h2>
       <AppGroupedList as="ul">
@@ -107,19 +109,16 @@
             <AppInput id="org-street" v-model="form.street_address" placeholder="123 Main Street" autocomplete="street-address" :disabled="isSaving" />
           </div>
           <div class="grid grid-cols-6 gap-3">
-            <div class="col-span-6 sm:col-span-3 space-y-1.5">
+            <div class="col-span-6 sm:col-span-4 space-y-1.5">
               <Label for="org-city">City</Label>
               <AppInput id="org-city" v-model="form.city" placeholder="Los Angeles" :disabled="isSaving" />
             </div>
-            <div class="col-span-2 sm:col-span-1 space-y-1.5">
-              <Label for="org-state">State</Label>
-              <AppInput id="org-state" v-model="form.state" placeholder="CA" maxlength="2" :disabled="isSaving" />
-            </div>
-            <div class="col-span-4 sm:col-span-2 space-y-1.5">
+            <div class="col-span-6 sm:col-span-2 space-y-1.5">
               <Label for="org-zip">ZIP code</Label>
               <AppInput id="org-zip" v-model="form.zip" placeholder="90001" inputmode="numeric" :disabled="isSaving" />
             </div>
           </div>
+          <p class="type-meta">The state is set under "The law your community follows".</p>
         </template>
 
         <template v-else-if="sheet === 'fiscal'">

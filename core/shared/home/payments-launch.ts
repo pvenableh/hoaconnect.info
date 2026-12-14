@@ -9,6 +9,7 @@ import { nextDueDate, type ScheduleLike } from "../billing/engine";
 import { lateFeeHistoryOf } from "../billing/late-fee-history";
 import { paidAheadHomes } from "../money/paid-ahead";
 import { moduleOn } from "./setup-progress";
+import { lawLabel, rulesLawOf } from "../law/governing-law";
 import { localIsoDate } from "../org-timezone";
 
 export type LaunchStepKey =
@@ -31,7 +32,7 @@ export const LAUNCH_MARK_KEYS = ["letter_sent", "owners_invited", "no_old_balanc
 export type LaunchMarkKey = (typeof LAUNCH_MARK_KEYS)[number];
 export const LAUNCH_NOTE_MAX = 200;
 
-/** Which steps block "live". `law` is shown but stays out until Phase 6 (§6). */
+/** Which steps block "live". `law` is shown and ticked once set, but stays optional (spec-fund-routing §3.2). */
 export const LAUNCH_REQUIRED: Readonly<Record<LaunchStepKey, boolean>> = {
   payouts: true,
   funds: true,
@@ -90,6 +91,7 @@ export interface PaymentsLaunchOrg {
   payments_launch?: unknown;
   late_fee_history?: unknown;
   collection_rules_preset?: string | null;
+  governing_law?: string | null;
   state?: string | null;
   regime?: string | null;
 }
@@ -248,9 +250,10 @@ export function paymentsLaunch(org: PaymentsLaunchOrg | null | undefined, rows: 
     "/admin/settings/funds",
   );
 
-  // The law (read only until Phase 6)
-  const law = [o.state?.trim(), o.regime ? REGIMES[o.regime] : null].filter(Boolean).join(" · ");
-  step("law", "The law your community follows", false, law || "Not set yet", "/admin/settings/organization");
+  // The law: done once `governing_law` is set; until then, what `state` and `regime` say.
+  const followed = rulesLawOf(o);
+  const onFile = [o.state?.trim(), o.regime ? REGIMES[o.regime] : null].filter(Boolean).join(" · ");
+  step("law", "The law your community follows", !!followed, followed ? lawLabel(followed, o) : onFile || "Not set yet", "/admin/settings/organization");
 
   // Homes and owners
   const units = rows.units.length;

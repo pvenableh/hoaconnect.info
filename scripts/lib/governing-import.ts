@@ -22,6 +22,8 @@
  * summaries are not in the seed and stay null.
  */
 
+import { pickerToFields, type GoverningLaw } from "../../core/shared/law/governing-law";
+
 export type SeedManifest = {
   organization: {
     slug: string;
@@ -299,6 +301,19 @@ export function buildImportPlan(
     })),
     links,
   };
+}
+
+/**
+ * `governing_law` for a Florida condominium or HOA import, only when the field
+ * exists on the row and is empty (docs/spec-fund-routing.md §3.1). `state` is
+ * the row's own where set (the import never replaces it).
+ */
+export function governingLawFill(org: Record<string, unknown>, planned: Row): { governing_law: GoverningLaw } | null {
+  if (!("governing_law" in org) || org.governing_law) return null;
+  const picked = pickerToFields({ state: String(org.state || planned.state || ""), kind: String(planned.regime || org.regime || "") });
+  if (!picked.ok) return null;
+  const law = picked.fields.governing_law;
+  return law === "fl_718" || law === "fl_720" ? { governing_law: law } : null;
 }
 
 /** What the import needs from a database. `match` is field → exact value. */

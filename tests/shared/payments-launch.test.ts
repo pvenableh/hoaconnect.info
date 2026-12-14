@@ -1,7 +1,7 @@
 /**
  * "Go live with payments" (package 5.4, docs/spec-payments-onboarding.md §5):
  * each step ticks itself from the community's own rows, the two marks only a
- * person makes, and `law` stays out of the required tally.
+ * person makes, and `law` stays optional.
  */
 import { describe, expect, it } from "vitest";
 import {
@@ -84,13 +84,18 @@ describe("paymentsLaunch — the whole list", () => {
     expect(launchFacts(p)).toBe("0 of 9 done · next: Payouts connected");
   });
 
-  it("law is shown, never ticked, and left out of the required tally", () => {
+  it("law reads state and kind until it is set, and is left out of the required tally", () => {
     const law = step("law");
     expect(law).toMatchObject({ required: false, done: false, detail: "FL · Condominium" });
     expect(LAUNCH_REQUIRED.law).toBe(false);
     const p = paymentsLaunch(readyOrg, ready, ctx());
     expect(p.required.of).toBe(p.steps.filter((s) => s.required && s.key !== "law").length);
     expect(p.done).toBe(true);
+  });
+
+  it("law is done once governing_law is set", () => {
+    expect(step("law", { governing_law: "fl_718" })).toMatchObject({ done: true, detail: "Florida · Condominium (Chapter 718)" });
+    expect(step("law", { governing_law: "other", state: "GA", regime: "hoa" })).toMatchObject({ done: true, detail: "Georgia · Homeowners' association" });
   });
 });
 
