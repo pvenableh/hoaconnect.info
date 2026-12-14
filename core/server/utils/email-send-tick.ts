@@ -120,5 +120,7 @@ export async function readSendProgress(directus: DirectusLike, emailId: string):
   )) as (EmailQueueState & { send_errors?: unknown; date_updated?: string | null }) | null;
   if (!email) return null;
   const counts = email.send_run_key ? await store.counts(emailId, email.send_run_key) : { ...ZERO_COUNTS };
-  return deriveProgress(email, counts);
+  // Why rows were held (private, bounced, opted out): one more read, only when some were.
+  const by = counts.suppressed && email.send_run_key && store.suppressedReasons ? await store.suppressedReasons(emailId, email.send_run_key).catch(() => ({})) : {};
+  return deriveProgress(email, counts, by);
 }

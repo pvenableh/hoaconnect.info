@@ -2,10 +2,14 @@
 /**
  * The launch letter (package 5.3a, spec-payments-onboarding §4.8): make the
  * kit, edit the board's words, read the checks, preview one household's letter
- * and email, and download every letter. Nothing here sends: 5.3b does.
+ * and email, and download every letter. 5.3b: email one preview to yourself and
+ * send the kit; while HOA Connect is private the send reaches only the allowed
+ * addresses and the counts say how many were held.
  * The routes decide who may do what; this shows their answer.
  */
 import { toast } from "vue-sonner";
+
+const { confirm } = useConfirm();
 
 definePageMeta({
   middleware: ["nav-gate", "subscription"],
@@ -17,10 +21,11 @@ interface LaunchAnswer {
   canWrite: boolean;
   privateTo: string[] | null;
   words: { subject: string; intro: string; signOff: string };
-  kit: { id: string; asOf: string | null; households: number; lettersOnly: number; totalCents: number; previewedAt: string | null; changed: boolean } | null;
+  kit: { id: string; asOf: string | null; households: number; lettersOnly: number; totalCents: number; previewedAt: string | null; changed: boolean; emailId: string | null } | null;
   checks: Array<{ id: string; level: "warn" | "info"; title: string; items: string[] }>;
   households: Array<{ memberId: string; names: string; units: string; toPayNowCents: number; letterOnly: boolean; hasCode: boolean }>;
   parts: number;
+  send: { phase: string; startedAt: string | null; rows: number; queued: number; sent: number; failed: number; unknown: number; held: number; suppressed: number } | null;
 }
 
 const { selectedOrgId } = await useSelectedOrg();
@@ -106,6 +111,61 @@ async function preview() {
   }
 }
 watch([picked, () => data.value?.kit?.id, () => data.value?.words], () => (shown.value = null));
+
+/** Email Me This Preview: to the asker only; the server refuses an address private mode holds. */
+const mailPreview = () =>
+  run(
+    () => $fetch(`${base.value}/preview-email`, { method: "POST", body: { memberId: picked.value } }),
+    "Preview sent to your email"
+  );
+
+// --- Send --------------------------------------------------------------------
+const emailed = computed(() => data.value?.households.filter((h) => !h.letterOnly).length ?? 0);
+const sendBlocked = computed(() => {
+  const kit = data.value?.kit;
+  if (!kit) return "";
+  if (kit.changed) return "Make the letters again first: the figures changed.";
+  if (!kit.previewedAt) return "Preview a letter before sending.";
+  if (!emailed.value) return "No household has an email address.";
+  return "";
+});
+async function send() {
+  const d = data.value;
+  if (!d?.kit || sendBlocked.value) return;
+  const lettersOnly = d.households.length - emailed.value;
+  const ok = await confirm(
+    d.privateTo
+      ? {
+          title: "HOA Connect is private",
+          body: `This send goes only to ${d.privateTo.join(", ")}. Every other address is held, so owners get nothing until private mode is turned off.`,
+          confirmLabel: "Send to Allowed Addresses Only",
+        }
+      : {
+          title: `Send to ${emailed.value} households?`,
+          body: `${emailed.value} households get the email${lettersOnly ? `; ${lettersOnly} get a letter only` : ""}. It can't be unsent.`,
+          confirmLabel: `Send ${emailed.value} Emails`,
+        }
+  );
+  if (!ok) return;
+  await run(() => $fetch(`${base.value}/send`, { method: "POST", body: { clientKey: d.kit!.id } }), d.privateTo ? "Sent to the allowed addresses only" : "Sending");
+}
+const sendWords = computed(() => {
+  const s = data.value?.send;
+  if (!s) return "";
+  const day = s.startedAt ? new Date(s.startedAt).toLocaleDateString("en-US", { month: "short", day: "numeric" }) : "";
+  return [
+    day ? `Sent ${day}` : "Sending",
+    `${s.rows} addresses`,
+    s.held ? `${s.held} held (private)` : "",
+    `${s.sent} sent`,
+    s.queued ? `${s.queued} waiting` : "",
+    s.failed ? `${s.failed} failed` : "",
+    s.unknown ? `${s.unknown} not confirmed` : "",
+    s.suppressed ? `${s.suppressed} not sent (bounced)` : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+});
 </script>
 
 <template>
@@ -186,6 +246,7 @@ watch([picked, () => data.value?.kit?.id, () => data.value?.words], () => (shown
                 <template v-if="shown.email">
                   <p class="type-meta">Email: {{ shown.email.subject }}</p>
                   <iframe :srcdoc="shown.email.html" sandbox="" title="Email preview" class="h-[480px] w-full rounded-md border bg-white" data-testid="launch-email-frame" />
+                  <AppButton v-if="data.canWrite" type="button" variant="outline" :disabled="busy" data-testid="launch-mail-preview" @click="mailPreview">Email Me This Preview</AppButton>
                 </template>
               </template>
             </div>
@@ -216,7 +277,19 @@ watch([picked, () => data.value?.kit?.id, () => data.value?.words], () => (shown
             >
               {{ data.parts > 1 ? `Download Letters, Part ${part}` : `Download ${data.kit.households} Letters (PDF)` }}
             </AppButton>
+            <AppButton
+              v-if="!data.kit.emailId"
+              type="button"
+              class="h-11 w-full sm:w-auto"
+              :disabled="busy || !!sendBlocked"
+              data-testid="launch-send"
+              @click="send"
+            >
+              Send to {{ emailed }} Households
+            </AppButton>
           </div>
+          <p v-if="data.canWrite && !data.kit.emailId && sendBlocked" class="type-meta sm:text-right" data-testid="launch-send-blocked">{{ sendBlocked }}</p>
+          <p v-if="data.send" class="text-sm t-text" role="status" data-testid="launch-sends">{{ sendWords }}</p>
         </template>
       </template>
     </PageContainer>

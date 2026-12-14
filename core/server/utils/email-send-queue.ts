@@ -40,7 +40,11 @@ import {
 // ── Types ───────────────────────────────────────────────────────────────────
 
 export type RowStatus = "queued" | "claimed" | "sent" | "failed" | "suppressed" | "unknown";
-export type SuppressedReason = "bounced" | "opted_out" | "bounced_mid_send" | "opted_out_mid_send";
+/**
+ * `private`: held at enqueue because the address is not on `OUTBOUND_EMAIL_ONLY_TO`
+ * (`holdPrivateRows`, the launch send). Never claimed, so never reported as sent.
+ */
+export type SuppressedReason = "bounced" | "opted_out" | "bounced_mid_send" | "opted_out_mid_send" | "private";
 export type Worker = "inline" | "cron" | "manual";
 
 export interface Copies {
@@ -159,6 +163,8 @@ export interface RecipientStore {
    * is then on UTC, as it was before.
    */
   recurrenceTimeZone?(emailId: string): Promise<string | null>;
+  /** Suppressed rows by reason (`private`, `bounced`, …), for the counts a person reads. */
+  suppressedReasons?(emailId: string, runKey: string): Promise<Record<string, number>>;
 }
 
 // ── Errors and small helpers ────────────────────────────────────────────────
@@ -851,12 +857,15 @@ export interface SendProgress {
   paused: { reason: PauseReason | null; sentence: string | null; at: string | null } | null;
   updatedAt: string | null;
   errors: Array<{ address: string; reason: string }>;
+  /** Suppressed rows by reason; `private` is held while HOA Connect is private, never sent. */
+  suppressedBy: Record<string, number>;
 }
 
 /** §5.4 — the phase and numbers the dialog and the detail page render. */
 export function deriveProgress(
   email: EmailQueueState & { date_updated?: string | null; send_errors?: unknown },
-  counts: StatusCounts
+  counts: StatusCounts,
+  suppressedBy: Record<string, number> = {}
 ): SendProgress {
   const status = email.status;
   const doneScheduled = status === "scheduled" && !!email.send_finished_at && !!email.send_run_key;
@@ -893,6 +902,7 @@ export function deriveProgress(
         : null,
     updatedAt: email.date_updated ?? null,
     errors,
+    suppressedBy,
   };
 }
 
@@ -1093,6 +1103,21 @@ export function directusRecipientStore(directus: DirectusLike): RecipientStore {
       await conditional("failed", groupBy(s.failed), "error_message");
       await conditional("unknown", groupBy(s.unknown), "error_message");
       await conditional("suppressed", groupBy(s.suppressed), "suppressed_reason");
+    },
+    async suppressedReasons(emailId, runKey) {
+      const rows = await req(
+        aggregate(RECIPIENTS, {
+          aggregate: { count: "id" },
+          groupBy: ["suppressed_reason"],
+          query: { filter: { email: { _eq: emailId }, run_key: { _eq: runKey }, status: { _eq: "suppressed" } } },
+        })
+      );
+      const out: Record<string, number> = {};
+      for (const r of Array.isArray(rows) ? rows : []) {
+        const n = Number(r?.count?.id ?? r?.count ?? 0) || 0;
+        if (n) out[String(r?.suppressed_reason ?? "other")] = n;
+      }
+      return out;
     },
     async counts(emailId, runKey) {
       const rows = await req(

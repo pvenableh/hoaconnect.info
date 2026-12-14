@@ -40,6 +40,7 @@ import {
 } from "./email-send-queue";
 import { withOpenBalances } from "./member-balance";
 import { RENDER_ORG_FIELDS, type RenderOrg } from "./email-send-render";
+import { isOutboundAllowed } from "./sendgrid";
 
 type DirectusLike = { request: (op: any) => Promise<any> };
 const op = (name: string) => (...args: unknown[]) => (sdk as any)[name](...args);
@@ -187,6 +188,34 @@ export function planRows(input: {
   }
 
   return { rows, total: deliverable.length + copyRows, suppressedCount: input.suppressed.length };
+}
+
+// ── Private mode ────────────────────────────────────────────────────────────
+
+/**
+ * The per-row private check (spec-payments-onboarding §4.7): while
+ * `OUTBOUND_EMAIL_ONLY_TO` is set, a queued row whose address is not on it is
+ * written `suppressed` with reason `private` and never claimed. `sendgrid.ts`
+ * would hold it too, but reports a held message as accepted, so a send that
+ * left it to SendGrid would count it as sent. Rows keep their positions; the
+ * totals are recounted. `allow` null (not private): nothing changes.
+ */
+export function holdPrivateRows(
+  rows: NewRow[],
+  allow: string[] | null
+): { rows: NewRow[]; total: number; suppressedCount: number; held: number } {
+  let held = 0;
+  const out = rows.map((r) => {
+    if (!allow || r.status !== "queued" || isOutboundAllowed(r.recipient_email || "", allow)) return r;
+    held++;
+    return { ...r, status: "suppressed" as const, suppressed_reason: "private" as const, member_fields: null, copies: null };
+  });
+  return {
+    rows: out,
+    total: out.filter((r) => r.status === "queued").length,
+    suppressedCount: out.filter((r) => r.status === "suppressed").length,
+    held,
+  };
 }
 
 // ── The snapshot write ──────────────────────────────────────────────────────
