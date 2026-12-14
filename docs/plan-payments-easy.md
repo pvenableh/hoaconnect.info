@@ -1,6 +1,7 @@
 # Plan — Payments that are easy and exact (better than PayHOA)
 
-> Drafted 2026-12-11 on `main` at `c4de6849`. Status: **proposed, nothing built.**
+> Drafted 2026-12-11 on `main` at `c4de6849`. Status: **closed (2026-12-14, package 8.3).** Every package is
+> committed and merged; what shipped is in §15, with the operator steps still open.
 > Written to be run by a **conductor session** that hands each package to a
 > nested session on a non-Fable model (§7). Kickoff prompt in §11.
 >
@@ -483,7 +484,7 @@ dropped and 6.3 becomes the product.
 |---|---|---|---|---|
 | 8.1 | Sonnet | Test-community seed (1.11) and demo seed cover a split dues schedule, an assessment, autopay, a pay link, a pending ACH, a returned payment and a routed or swept reserve amount | Seed dry run shown; run on Peter's word | ☑ (Sonnet, 2026-12-14) `00868ccb`, merged `44429567`. Both seeds now write a split dues schedule, assessments, autopay, a pay link, a pending ACH, a returned payment and a payment plan; reserve money: payments-test gets a routed payout, the demos keep their $1,500 transfer. Rows only (but payments-test's saved test card); nothing charged or paid out at Stripe. Dry runs: payments-test would delete its Phase 4–7 walk data (59 charges and allocations, 19 payments, 16 approvals, 8 opening adjustments and the opening, 3 pay links, 3 payouts, 3 schedules, 2 plans, 2 payout runs, 2 deposits, 1 saved card) and write 5 base charges, 2 split schedules, one of each payment state, fund openings $5,000 / $12,000; demo and demo-classic delete nothing, write 2 schedules and the payment states incl. a 6-payment plan. Writes simulated without saving: books green on all three. The 'Reset test data' button resets payments-test the same way. After a reset never run `sync-stripe-payouts.ts --apply` on payments-test (old payouts come back, rule 25 fails). Once deployed, the nightly demo reset writes these rows. Possible money bug read from code (a completed reserve sweep may count twice in fund balances), not reproduced: proposed as its own session. Note `8.1-seed.md`. Conductor (with 8.2): full suite 12,591 in 824 files, typecheck clean, lint 67, audits 31, books green except transition-test 1/2/13. **Seeds run for real (Peter's word, in the 8.1 session, 2026-12-14):** payments-test reset and reseeded, demo and demo-classic topped up; conductor check: books balance on all three Follow-up `f8d54a09` (merged by the conductor): the billing and digest workers, which call SendGrid directly, honour `OUTBOUND_EMAIL_ONLY_TO`; with Peter's OK the variable (his address only) is in the local `.env` of the main checkout and payments-easy. Conductor: 12,594 tests in 825 files, typecheck, lint 67, audits 31 |
 | 8.2 | Haiku | Docs: mark stale lines in plan-payhoa-parity §1 and plan-funds-and-ar's header, update billing-cron.md, reminders.md and connect-activation-runbook paths, add the release note | Docs agree with the code | ☑ (Haiku, 2026-12-14) `4b7fbbe3`, merged `07e21f60`. `plan-payhoa-parity.md` §1: seven stale rows marked done (ACH partly: activation open); `plan-funds-and-ar.md` header coverage note; `billing-cron.md` rewritten to match `scripts/billing-worker.ts` (payment-plan pass, held charges, QuickBooks-led skip, per-due-date autopay, pay-link secrets) plus the 14:00 UTC route-payouts job and a table of every scheduled job; `reminders.md` (contract-end coverage, 7-day expired span, pay link in dues emails); `connect-activation-runbook.md` paths (`app/…`, repo root, `.env`); release note `2.2` (2026-12-14) in `core/shared/app/release-notes.ts`, live once `pnpm release:minor` bumps `package.json` from 2.1.0. Conductor: parity §2's 'never pays anyone out' annotated for routed payouts. Left: runbook §7 'payouts not yet matched' unverified; `public-policy-audit` job has no doc. Note `8.2-docs.md` |
-| 8.3 | Opus | Full suite, typecheck, lint, audits, `check:phone`, `check:books` on both demo communities; role walk of every money screen; reproduce and fix the collapsing header that briefly overlaps the page title at 375 (from 7.3's walk) | All green; this file's status set to closed with a Shipped section | ☐ |
+| 8.3 | Opus | Full suite, typecheck, lint, audits, `check:phone`, `check:books` on both demo communities; role walk of every money screen; reproduce and fix the collapsing header that briefly overlaps the page title at 375 (from 7.3's walk) | All green; this file's status set to closed with a Shipped section | ☑ (Opus, 2026-12-14) `0568fcd4`, `c3fe230f`, `bd092167`, this close. **Sweep double count was real and is fixed** (`0568fcd4`): a done I Moved It transfer moved fund balances a second time (Reserve's $106.67 share read $213.34, Operating $319.99). Fund balances, the one-fund report and the fund page now leave out rows I Moved It wrote (`isBankMove`, known by the sentence it writes as the reason; no schema change, Peter's call); `dueBetweenFunds` still reads them as settlements; hand transfers, bank pairs and the demo's monthly contribution still move balances. **Header at 375 fixed** (`c3fe230f`): the bar's name and page title shared one cell and cross-faded over the same 240ms; now the line leaving goes in `--motion-fast` and the other waits (sampled in the browser: no frame with both visible). **Payout map Waiting** (`bd092167`, found in the walk): a returned bank payment that never cleared still counted ($880 for $700); each payment is now netted with its returns. Walked in the browser (port 3003, payments-test, Stripe test mode, `stripe listen` forwarding): owner (Olive) at 375 and desktop, paid $250 with the saved test Visa; Cole's pay link at 375, paid $450 with 4242; Tess: desk, household sheet, pay link copy, Payouts tab and sheet, Reports (26 checks pass), launch letter (not sent), 375 with no overflow; Olive asked a plan for a $210 test charge, Tess and Avery approved it; Avery (admin): Setup › Funds and payout map, desk Plans tab; manager: `/manage/receivables` and the household sheet at 375, kept out of Approvals; Peter as App Admin: desk and Go live checklist. `b670f5a8`'s two fixes seen on screen: same-titled charges name their fund (Operating / Reserve), and only the pressed Decide button says Saving…. Lows and design calls in §15 and note `8.3-final.md`. Checks at the close: full suite 12,600 tests in 827 files, typecheck clean, lint 0 errors / 67 warnings, 31 audits green, `check:phone` pass (on 3003), books balance on demo, demo-classic and payments-test. |
 
 ---
 
@@ -1020,3 +1021,100 @@ after it; Phase 3 depends only on Phase 2.
   **connected accounts** (the same events as the live one), then put its signing secret in Vercel
   as `STRIPE_WEBHOOK_SECRET_CONNECT_TEST` (the app already accepts it). Needed before any
   test-mode payment on the deployed site, not for local work.
+
+---
+
+## 15. Shipped (closed 2026-12-14)
+
+What the plan delivered, phase by phase. Each package's row in §5 has its commits.
+
+**Phase 0: survey, research, decisions.** The money path was surveyed against the code (§2),
+fee and notice law researched (R1), Stripe's routing tested in test mode (R2), and Peter answered
+the open questions (§10).
+
+**Phase 1: exact.** The server prices every payment itself and never trusts the amount the browser
+sends. Fees are stored and shown on the receipt, with "who pays the fee" a community setting.
+Each community has a test mode. Payments on their way, failed, returned and disputed have their own
+states. Autopay runs on the due date with notices before it. Late-fee settings were cleaned up, the
+Money hub's numbers corrected, and test users plus a reset were added for the test community. A
+standing books check now runs (26 rules by the end).
+
+**Phase 2: the owner's money screen.** One bill and one Pay button, grouped by home with a line per
+fund. Saved bank accounts and cards. Autopay with a scope and a monthly limit, off in one tap. "My
+account", with statements and receipts. Notices by email and push. Three balance lines: posted, on
+its way, received but not applied. Pay ahead 3, 6 or 12 months.
+
+**Phase 3: pay with no login.** A signed pay link per household (and a short code and QR), on every
+charge and reminder email, the statement and the launch letter. The page shows only what that home
+owes. Webhook guards: every Stripe event is recorded once, and an event from a connected account
+must match its community.
+
+**Phase 4: the treasurer's and manager's desk.** A dues wizard (who pays, how much, which fund), the
+collections desk (billed, collected, late in three stages, a household sheet with reminders, pay
+link, statement and credits), bulk charges, credits and refunds through approvals, and "Record as
+Payment" from a bank row. The unit is the account through a sale. Unidentified money has a clearing
+step. Late fees, interest and the order payments apply follow the governing documents. There is a
+bookkeeper's pack, a start date with an opening balance under review, replay keys on every money
+write, and Move or Waive for managers where a community allows it.
+
+**Phase 5: switching and launch.** Import from PayHOA's unit template or a plain CSV. Opening
+balances per home and per fund. A launch letter and email per home, with the QR code and link, as
+one PDF. A "Go live with payments" checklist.
+
+**Phase 6: each fund's money in its own bank.** The community's governing law picker. Payout
+accounts and a fund map. A daily job pays each fund's share to its own bank account (restricted
+funds first, never more than Stripe holds). A guided sweep ("I Moved It") for communities that
+keep one bank. Owners see where each fund's money is kept. Books rule 25 checks the routing.
+
+**Phase 7: payment plans.** An owner asks for a plan on a past-due balance; two board seats approve
+it (never the household itself). Installments are billed across the funds of the charges they cover,
+with no late fee while the board decides, one late fee per installment after, autopay per plan, pay
+off, and endings on a sale. Books rule 26 checks every plan.
+
+**Phase 8: close.** Both seeds (payments-test and the demos) cover every payment state. The docs
+agree with the code, and release note 2.2 is written. The final review (8.3) fixed three things: a
+completed reserve sweep counted twice in fund balances, the phone header's title overlap, and the
+payout map's Waiting figure counting a returned payment. It walked every money screen as owner,
+treasurer, a second seat, manager and App Admin.
+
+Checks at the close: full suite 12,600 tests in 827 files, typecheck clean, lint 0 errors / 67 warnings, 31 audits green, `check:phone` pass (on 3003), books balance on demo, demo-classic and payments-test.
+
+### Left for Peter (from 8.3)
+
+Lows:
+- **Desk header numbers.** It reads "Billed $900.00 · Collected $1,100.00 · 72% collection rate":
+  Collected is all money taken in the month (early payments included), the rate is the month's bills
+  paid. Suggest naming them apart, or showing the bills paid beside the rate.
+- **Autopay "Last payment".** On payments-test it shows "Jan 25 · $250.00 · Received", read from a
+  test-mode Stripe intent left by an earlier worker run dated ahead. The 8.1 reset clears Directus,
+  not Stripe. Suggest the card ignore runs dated after today.
+- **Recent activity.** A returned payment reads "Didn't go through … +$180.00": the plus sign on
+  money that did not arrive.
+
+Design call:
+- **What a fund transfer means.** `fund_transfers` serves both as a fund move (a board's "$5,000
+  to reserves") and as a bank move that settles "Operating holds $X for Reserve" (`dueBetweenFunds`
+  reads every done transfer that way). 8.3 separated only I Moved It's rows, by their reason. A
+  transfer proposed by hand from "Operating owes Reserve" or a confirmed bank pair still counts both
+  ways. A `kind` (fund move / bank move) on the row, a schema change, would settle it.
+
+### Operator steps still open (§14)
+
+- **A test-mode Connect webhook for the deployed app**: a destination for
+  `https://app.hoaconnect.info/api/stripe/webhook` on connected accounts in test mode, its secret in
+  Vercel as `STRIPE_WEBHOOK_SECRET_CONNECT_TEST`. Needed before any test-mode payment on the
+  deployed site. Locally, a walk needs `stripe listen --forward-connect-to` (8.3 found that without
+  it a payment shows "Payment received" but is recorded only once the event arrives).
+- **One saving state for the whole app**: start that session now that Phases 7 and 8 are done.
+- From earlier rows, to confirm or do: the Vercel Firewall rule on `/api/pay/*` and `/p/*` and
+  Radar defaults (3.4); `refund.failed` / `refund.updated` on both webhook endpoints (4.4a);
+  `payout.*` on the Connect endpoints (4.5a); and counsel's answer on N-1 before 1033 goes live with
+  routed payouts.
+
+### Test data the 8.3 walk left on payments-test
+
+- Olive (Unit 201) paid December dues, $250.00, with the saved test Visa.
+- Cole paid the Elevator reserve assessment, $450.00, through his pay link with 4242.
+- Cole has two "Landscaping assessment" charges, $40.00 Operating and $60.00 Reserve, due Jan 20.
+- Olive has a "Pool deck repair assessment", $210.00, due Dec 13, now in a 6-payment plan
+  ($35.00 from Jan 1), asked by Olive ("8.3 walk test ask") and approved by Tess and Avery.
