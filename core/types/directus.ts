@@ -408,8 +408,6 @@ export interface BankRowLine {
 	note?: string | null;
 	/** @description Where a suggestion came from. */
 	suggested_from?: 'assistant' | 'same_payee' | 'dues_amount' | 'pairing' | 'split_rule' | 'helper' | null;
-	/** @description The helper who suggested the line (PB.11). */
-	suggested_by?: DirectusUser | string | null;
 	/** @description Why it was suggested. */
 	suggested_reason?: string | null;
 	/** @description Who confirmed it. Empty: a suggestion, counted nowhere. */
@@ -420,6 +418,8 @@ export interface BankRowLine {
 	date_created?: string | null;
 	user_updated?: DirectusUser | string | null;
 	date_updated?: string | null;
+	/** @description The helper who suggested the line. */
+	suggested_by?: DirectusUser | string | null;
 }
 
 export interface BankStatementImport {
@@ -3456,6 +3456,35 @@ export interface OrgAuditLog {
 	date_created?: string | null;
 }
 
+export interface PastHelper {
+	/** @primaryKey */
+	id: string;
+	/** @description The community. @required */
+	organization: HoaOrganization | string;
+	/** @description The helper's membership (active when granted). @required */
+	member: HoaMember | string;
+	/** @description The helper's login. */
+	user?: DirectusUser | string | null;
+	/** @description Read and note, or read, note and suggest labels. */
+	level?: 'read_note' | 'suggest';
+	/** @description When the access ends. */
+	expires_at?: string | null;
+	/** @description Who granted it. */
+	granted_by?: DirectusUser | string | null;
+	/** @description When it was last renewed. */
+	renewed_at?: string | null;
+	/** @description Who renewed it. */
+	renewed_by?: DirectusUser | string | null;
+	/** @description When it was taken back. */
+	revoked_at?: string | null;
+	/** @description Who took it back. */
+	revoked_by?: DirectusUser | string | null;
+	user_created?: DirectusUser | string | null;
+	date_created?: string | null;
+	user_updated?: DirectusUser | string | null;
+	date_updated?: string | null;
+}
+
 export interface PastRate {
 	/** @primaryKey */
 	id: string;
@@ -3512,35 +3541,6 @@ export interface PastReferenceRow {
 	paid?: number | null;
 	/** @description The upload it came from, to remove one load whole. */
 	import_key?: string | null;
-	user_created?: DirectusUser | string | null;
-	date_created?: string | null;
-	user_updated?: DirectusUser | string | null;
-	date_updated?: string | null;
-}
-
-export interface PastHelper {
-	/** @primaryKey */
-	id: string;
-	/** @description The community. @required */
-	organization: HoaOrganization | string;
-	/** @description The helper's membership (active when granted). @required */
-	member: HoaMember | string;
-	/** @description The helper's login. */
-	user?: DirectusUser | string | null;
-	/** @description Read and note, or read, note and suggest labels. */
-	level?: 'read_note' | 'suggest';
-	/** @description When the access ends. */
-	expires_at?: string | null;
-	/** @description Who granted it. */
-	granted_by?: DirectusUser | string | null;
-	/** @description When it was last renewed. */
-	renewed_at?: string | null;
-	/** @description Who renewed it. */
-	renewed_by?: DirectusUser | string | null;
-	/** @description When it was taken back. */
-	revoked_at?: string | null;
-	/** @description Who took it back. */
-	revoked_by?: DirectusUser | string | null;
 	user_created?: DirectusUser | string | null;
 	date_created?: string | null;
 	user_updated?: DirectusUser | string | null;
