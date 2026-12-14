@@ -41,6 +41,10 @@
       "schedule": "15 11 * * *"
     },
     {
+      "path": "/api/money/route-payouts/run",
+      "schedule": "0 14 * * *"
+    },
+    {
       "path": "/api/quickbooks/sync",
       "schedule": "*/10 * * * *"
     }

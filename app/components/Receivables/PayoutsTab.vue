@@ -5,7 +5,7 @@
 -->
 <script setup lang="ts">
 import { errorOf, fdate, money } from "~/components/Bank/bank";
-import { PAYOUT_STATUS, usePayoutsVersion, type PayoutList } from "~/components/Bank/payouts";
+import { PAYOUT_STATUS, payoutFundsWords, usePayoutsVersion, type PayoutList } from "~/components/Bank/payouts";
 
 const props = defineProps<{ orgId: string; version: number }>();
 
@@ -18,7 +18,7 @@ const { data, status, error, refresh } = useAsyncData(
 );
 const pending = computed(() => status.value === "idle" || status.value === "pending");
 const meta = (p: PayoutList["payouts"][number]) =>
-  [p.arrivalDate ? fdate(p.arrivalDate) : "", p.accountName, PAYOUT_STATUS[p.status].label].filter(Boolean).join(" · ");
+  [p.arrivalDate ? fdate(p.arrivalDate) : "", p.accountName, payoutFundsWords(p), PAYOUT_STATUS[p.status].label].filter(Boolean).join(" · ");
 </script>
 
 <template>

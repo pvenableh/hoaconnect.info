@@ -14,16 +14,14 @@
 import type { H3Event } from "h3";
 import { createItem, readItems, updateItem } from "@directus/sdk";
 import { requireMoneyBill } from "./money-access";
-import { routeDay, type PlanRoutesInput, type RouteAlloc, type RoutePayment, type RouteSent } from "#core/shared/funds/routing";
-import { payoutAccountFieldsOf, payoutAccountLabel, toCents, type StripeBankAccountLike } from "#core/shared/funds/payout-accounts";
-import { operatingFundOf, type FundRow } from "#core/shared/funds/balances";
+import type { PlanRoutesInput } from "#core/shared/funds/routing";
+import { payoutAccountFieldsOf, payoutAccountLabel, type StripeBankAccountLike } from "#core/shared/funds/payout-accounts";
+import { routeReadFrom, routeReadSpecs } from "./route-payouts";
 
 export const PAYOUT_ACCOUNT_FIELDS = [
   "id", "organization", "stripe_external_account_id", "last4", "bank_name", "is_default", "status",
   "failure_message", "bank_account", "livemode", "created_by", "date_created", "removed_at",
 ] as const;
-
-const idOf = (v: unknown): string | null => (v == null ? null : typeof v === "object" ? String((v as any).id ?? "") || null : String(v));
 
 export interface PayoutAccountsCaller {
   userId: string;
@@ -55,52 +53,19 @@ export const ORG_ROUTING_FIELDS = [
   "id", "name", "timezone", "stripe_connect_account_id", "payments_test_mode", "fund_routing", "fund_routing_from",
 ] as const;
 
-/** Online payments counted since routing began (§4.2). Refunded ones stay: their refund rows count. */
-const countedPaymentFilter = (orgId: string, from: string) => ({
-  organization: { _eq: orgId },
-  method: { _eq: "online" },
-  status: { _in: ["succeeded", "refunded"] },
-  date_created: { _gte: from },
-});
-
 /**
  * The batch specs for what routed payouts owe (§4.2), or none before routing
- * was ever on (`fund_routing_from` unset: Stripe's automatic payouts paid
- * everything, nothing is owed by routing).
+ * was ever on. The read itself is 6.2b's (`route-payouts.ts`), shared with the
+ * daily job and books rule 25.
  */
 export function routeOwedSpecs(orgId: string, fundRoutingFrom: string | null | undefined): Record<string, any> {
-  if (!fundRoutingFrom) return {};
-  const from = String(fundRoutingFrom);
-  return {
-    routePayments: {
-      collection: "payment_transactions",
-      fields: ["id", "convenience_fee", "stripe_fee", "platform_fee", "available_on", "disputed", "date_updated"],
-      filter: countedPaymentFilter(orgId, from),
-      limit: -1,
-    },
-    routeAllocations: {
-      collection: "payment_allocations",
-      fields: ["id", "transaction", "fund", "kind", "amount", "date"],
-      filter: { organization: { _eq: orgId }, transaction: countedPaymentFilter(orgId, from) },
-      limit: -1,
-    },
-    routeSent: {
-      collection: "stripe_payouts",
-      fields: ["id", "payout_account", "route_lines", "status", "date_created"],
-      filter: { organization: { _eq: orgId }, route_key: { _nnull: true }, date_created: { _gte: from } },
-      limit: -1,
-    },
-  };
+  return routeReadSpecs(orgId, fundRoutingFrom);
 }
 
 /**
  * `planRoutes`' input from the rows `routeOwedSpecs` read, for "what is owed"
- * (`availableCents: Infinity`). Null before routing was ever on.
- *
- * A lost dispute (`disputed: lost`) is a return (§4.2): one negative row per
- * fund the payment had, dated when the dispute was lost. Dispute fees and
- * other balance debits are the daily job's to add (6.2b); they settle in
- * Operating and never change what a non-default account is owed.
+ * (`availableCents: Infinity`), with the last run's Stripe debits. Null
+ * before routing was ever on.
  */
 export function routeOwedInput(input: {
   org: { timezone?: string | null; fund_routing_from?: string | null };
@@ -109,43 +74,7 @@ export function routeOwedInput(input: {
   read: Record<string, any[] | undefined>;
   now?: Date;
 }): PlanRoutesInput | null {
-  if (!input.org.fund_routing_from) return null;
-  const operatingFundId = operatingFundOf(input.funds as FundRow[]);
-  if (!operatingFundId) return null;
-  const payments: RoutePayment[] = (input.read.routePayments ?? []).map((p) => ({
-    id: String(p.id),
-    availableOn: p.available_on ? String(p.available_on).slice(0, 10) : null,
-    convenienceFeeCents: toCents(p.convenience_fee),
-    stripeFeeCents: toCents(p.stripe_fee),
-    platformFeeCents: toCents(p.platform_fee),
-  }));
-  const lost = new Map((input.read.routePayments ?? []).filter((p) => p.disputed === "lost").map((p) => [String(p.id), String(p.date_updated ?? "").slice(0, 10) || null]));
-  const allocations: RouteAlloc[] = [];
-  for (const a of input.read.routeAllocations ?? []) {
-    const paymentId = idOf(a.transaction) ?? "";
-    const row: RouteAlloc = { paymentId, fundId: idOf(a.fund), kind: String(a.kind), cents: toCents(a.amount), date: a.date ? String(a.date).slice(0, 10) : null };
-    allocations.push(row);
-    if (lost.has(paymentId) && (row.kind === "payment" || row.kind === "credit")) {
-      allocations.push({ ...row, kind: "return", cents: -row.cents, date: lost.get(paymentId) ?? null });
-    }
-  }
-  const sent: RouteSent[] = (input.read.routeSent ?? [])
-    .filter((s) => idOf(s.payout_account))
-    .map((s) => ({
-      accountId: idOf(s.payout_account)!,
-      status: s.status ?? null,
-      lines: (Array.isArray(s.route_lines) ? s.route_lines : []).map((l: any) => ({ fundId: String(l.fund ?? l.fundId ?? ""), cents: Math.trunc(Number(l.cents) || 0) })),
-    }));
-  return {
-    operatingFundId,
-    funds: input.funds.map((f) => ({ id: String(f.id), kind: f.kind, status: f.status, payoutAccountId: idOf(f.payout_account) })),
-    accounts: input.accounts.map((a) => ({ id: String(a.id), isDefault: a.is_default === true, status: a.status ?? "pending" })),
-    payments,
-    allocations,
-    sent,
-    availableCents: Number.POSITIVE_INFINITY,
-    today: routeDay(input.org, input.now ?? new Date()),
-  };
+  return routeReadFrom(input)?.input ?? null;
 }
 
 type DirectusLike = { request: (cmd: any) => Promise<any> };

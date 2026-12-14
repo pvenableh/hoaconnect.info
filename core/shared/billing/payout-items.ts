@@ -28,6 +28,8 @@ export interface PayoutLike {
   failure_message?: string | null;
   failure_code?: string | null;
   destination?: string | { id?: string; last4?: string | null } | null;
+  /** A routed payout's `{ org, route_key, run, payout_account }` (spec-fund-routing §4.7). */
+  metadata?: Record<string, string> | null;
 }
 
 /** The `stripe_payouts` fields a payout event sets (not the community, the bank or the items). */

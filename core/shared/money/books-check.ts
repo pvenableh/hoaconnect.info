@@ -44,6 +44,7 @@ import { addDays, earnsInterest, interestFor, rateHistoryOf } from "../billing/i
 import { lateFeeSettingsOf } from "../billing/late-fee-defaults";
 import { lateFeeHistoryOf, lateFeeSettingsOn } from "../billing/late-fee-history";
 import { buildPack, packProblems, settledMonths, type PackRows } from "./bookkeeper-pack";
+import { routePayoutsRule, routedPayoutClearing, type RouteCheckRows, type RouteRunRow } from "../funds/route-check";
 
 type Ref = string | { id?: unknown } | null | undefined;
 const idOf = (v: unknown): string | null =>
@@ -206,6 +207,8 @@ export interface BooksRows {
   pastBooks?: PastBooksRows | null;
   /** Rule 24: owner links with their dates, Phase 5's imports and the invitations. Absent: (c) and (d) not checked. */
   openingBalances?: Pick<OpeningBalancesRows, "links" | "imports" | "invitations"> | null;
+  /** Rule 25 (6.2b): the payout accounts and the routed-payout runs. Absent (before the Phase 6 apply): not checked. */
+  routing?: { accounts: RouteCheckRows["accounts"]; runs: readonly RouteRunRow[] } | null;
 }
 
 export interface BooksOpeningRows {
@@ -270,6 +273,7 @@ export const RULES: ReadonlyArray<{ rule: number; title: string }> = [
   { rule: 22, title: "Every online payment came through its community's account" },
   { rule: 23, title: "Past Years stays out of the books, except through the board's adjustments" },
   { rule: 24, title: "Each balance brought forward is asked once, from its source, of the home's owner on the start date" },
+  { rule: 25, title: "Routed payouts per account equal what its funds were owed" },
 ];
 
 const BOOKED = new Set(["succeeded", "refunded"]);
@@ -792,6 +796,17 @@ export function checkBooks(
         rows: [{ collection: "stripe_payouts", id: p.id }, ...c.rows.filter((r) => r.kind === "payment" && r.ref).map((r) => tx(r.ref!))],
       });
     }
+    // A routed (manual) payout cannot be listed by Stripe (R2): its stored fund lines are what it carried (6.2b).
+    for (const p of (rows.payouts ?? []) as Array<StoredPayout & { route_key?: string | null; route_lines?: unknown; status?: string | null }>) {
+      if (!p.route_key || p.items_read_at || p.status === "failed" || p.status === "canceled") continue;
+      checked++;
+      const off = routedPayoutClearing(p);
+      if (!off) continue;
+      failures.push({
+        message: `Payout ${p.stripe_payout_id || p.id.slice(0, 8)}: its fund lines make ${usd(off.linesCents)}, Stripe paid ${usd(off.paidCents)}`,
+        rows: [{ collection: "stripe_payouts", id: p.id }],
+      });
+    }
     push(17, checked, failures);
   }
 
@@ -901,6 +916,29 @@ export function checkBooks(
     push(24, checked, failures);
   }
 
+  // 25. Routed payouts per account (docs/spec-fund-routing.md §8, 6.2b).
+  {
+    const community = rows.community as (BooksRows["community"] & { id?: string; fund_routing?: string | null; fund_routing_from?: string | null }) | null | undefined;
+    if (rows.routing && community?.id) {
+      const { checked, failures } = routePayoutsRule(
+        {
+          org: { id: String(community.id), timezone: community.timezone, fund_routing: community.fund_routing, fund_routing_from: community.fund_routing_from },
+          funds: rows.funds as RouteCheckRows["funds"],
+          accounts: rows.routing.accounts,
+          payments: rows.transactions.filter((t) => (!t.method || t.method === "online") && (!community.fund_routing_from || String(t.date_created ?? "") >= String(community.fund_routing_from))) as never,
+          allocations: rows.allocations as never,
+          payouts: (rows.payouts ?? []) as never,
+          runs: rows.routing.runs,
+          transfers: rows.transfers as never,
+        },
+        opts.now ?? new Date()
+      );
+      push(25, checked, failures.map((f) => ({ message: f.message, rows: f.payoutIds.map((id) => ({ collection: "stripe_payouts" as const, id })) })));
+    } else {
+      push(25, 0, []);
+    }
+  }
+
   return { ok: results.every((r) => r.ok), rules: results };
 }
 
@@ -920,6 +958,7 @@ function packRule(rows: BooksRows): { checked: number; failures: BooksFailure[] 
     payouts: (rows.payouts ?? []) as PackRows["payouts"],
     deposits: rows.deposits ?? [],
     members: rows.members,
+    routedFrom: (rows.community as { fund_routing_from?: string | null } | null | undefined)?.fund_routing_from ?? null,
   };
   const months = settledMonths(pack);
   const failures: BooksFailure[] = [];
@@ -1279,6 +1318,7 @@ export function booksRowsFrom(read: Record<string, any[] | undefined>): BooksRow
     payouts: (read.payouts ?? []) as StoredPayout[],
     bankAccounts: (read.bankAccounts ?? []) as BooksRows["bankAccounts"],
     deposits: (read.deposits ?? []) as BooksRows["deposits"],
+    ...(read.routeRuns ? { routing: { accounts: (read.payoutAccounts ?? []) as never, runs: read.routeRuns as RouteRunRow[] } } : {}),
     ...(read.payLinks ? { payLinks: read.payLinks as BooksRows["payLinks"] } : {}),
     ...(read.openingLinks
       ? {
@@ -1317,12 +1357,12 @@ export interface BooksReadSpec {
  */
 export function booksReadSpecs(
   orgId: string,
-): Record<"org" | "charges" | "transactions" | "allocations" | "funds" | "links" | "expenses" | "transfers" | "waivers" | "people" | "opening" | "openingAdjustments" | "openingApprovals" | "moneyApprovals" | "payouts" | "bankAccounts" | "deposits" | "payLinks" | "pastYears" | "pastRows" | "pastLines" | "pastImports" | "openingLinks" | "setupImports" | "invitations", BooksReadSpec> {
+): Record<"org" | "charges" | "transactions" | "allocations" | "funds" | "links" | "expenses" | "transfers" | "waivers" | "people" | "opening" | "openingAdjustments" | "openingApprovals" | "moneyApprovals" | "payouts" | "bankAccounts" | "deposits" | "payLinks" | "pastYears" | "pastRows" | "pastLines" | "pastImports" | "openingLinks" | "setupImports" | "invitations" | "payoutAccounts" | "routeRuns", BooksReadSpec> {
   const org = { organization: { _eq: orgId } };
   return {
     org: {
       collection: "hoa_organizations",
-      fields: ["id", "name", "slug", "payments_test_mode", "stripe_connect_account_id", "books_start_date", "timezone", "payment_grace_period_days", "late_fee_kind", "late_fee_amount", "late_fee_percent", "late_fee_cap", "late_fee_enabled", "late_fee_repeat", "late_fee_history", "interest_rate_history"],
+      fields: ["id", "name", "slug", "payments_test_mode", "stripe_connect_account_id", "fund_routing", "fund_routing_from", "books_start_date", "timezone", "payment_grace_period_days", "late_fee_kind", "late_fee_amount", "late_fee_percent", "late_fee_cap", "late_fee_enabled", "late_fee_repeat", "late_fee_history", "interest_rate_history"],
       filter: { id: { _eq: orgId } },
       limit: 1,
     },
@@ -1338,7 +1378,7 @@ export function booksReadSpecs(
         "id", "status", "method", "member", "amount", "net_amount", "stripe_payment_intent_id",
         "convenience_fee", "absorbed_fee", "platform_fee", "stripe_fee", "fee_refunded", "livemode", "metadata", "date_created", "payment_request", "pending_since", "unit", "qbo_id",
         "unidentified", "assigned_at", "payout", "stripe_charge_id",
-        "deposit", "received_on", "reference", "disputed", "stripe_payment_method", "dedupe_key",
+        "deposit", "received_on", "reference", "disputed", "stripe_payment_method", "dedupe_key", "available_on",
       ],
       filter: org,
       limit: -1,
@@ -1351,13 +1391,13 @@ export function booksReadSpecs(
     },
     funds: {
       collection: "finance_funds",
-      fields: ["id", "name", "kind", "status", "opening_balance", "opening_balance_date", "date_created"],
+      fields: ["id", "name", "kind", "status", "opening_balance", "opening_balance_date", "date_created", "payout_account"],
       filter: org,
       limit: -1,
     },
     links: { collection: "hoa_member_units", fields: ["member_id", "unit_id", "member_type"], filter: { unit_id: org }, limit: -1 },
     expenses: { collection: "payment_expenses", fields: ["id", "fund", "status", "amount", "paid_date", "expense_date"], filter: { ...org, status: { _eq: "paid" } }, limit: -1 },
-    transfers: { collection: "fund_transfers", fields: ["id", "from_fund", "to_fund", "amount", "status", "date"], filter: { ...org, status: { _eq: "done" } }, limit: -1 },
+    transfers: { collection: "fund_transfers", fields: ["id", "from_fund", "to_fund", "amount", "status", "date", "source"], filter: { ...org, status: { _eq: "done" } }, limit: -1 },
     waivers: { collection: "money_approvals", fields: ["charge", "kind", "state", "amount", "decided_at"], filter: { ...org, kind: { _eq: "waive" }, state: { _eq: "approved" } }, limit: -1 },
     people: { collection: "hoa_members", fields: ["id", "first_name", "last_name", "email"], filter: org, limit: -1 },
     // Rule 20 (4.11).
@@ -1379,7 +1419,7 @@ export function booksReadSpecs(
     // Rules 14 and 17 (4.5a, 4.8).
     payouts: {
       collection: "stripe_payouts",
-      fields: ["id", "stripe_payout_id", "amount", "status", "arrival_date", "automatic", "items_read_at", "gross", "fees", "refunds", "other", "items", "bank_account", "destination_last4"],
+      fields: ["id", "stripe_payout_id", "amount", "status", "arrival_date", "automatic", "items_read_at", "gross", "fees", "refunds", "other", "items", "bank_account", "destination_last4", "payout_account", "route_key", "route_lines", "date_created"],
       filter: org,
       limit: -1,
     },
@@ -1402,5 +1442,8 @@ export function booksReadSpecs(
     openingLinks: { collection: "hoa_member_units", fields: ["member_id", "unit_id", "member_type", "start_date", "end_date", "status"], filter: { unit_id: org }, limit: -1 },
     setupImports: { collection: "setup_imports", fields: ["id", "status", "balances", "made", "date_created"], filter: org, limit: -1 },
     invitations: { collection: "hoa_invitations", fields: ["id", "email", "date_created"], filter: org, limit: -1 },
+    // Rule 25 (6.2b): payout accounts and the routed-payout runs.
+    payoutAccounts: { collection: "payout_accounts", fields: ["id", "is_default", "status", "last4", "bank_name"], filter: org, limit: -1 },
+    routeRuns: { collection: "route_runs", fields: ["id", "run_date", "run_key", "available_cents", "plan", "status", "date_created"], filter: org, limit: -1 },
   };
 }

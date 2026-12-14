@@ -22,6 +22,7 @@
 import { dueBetweenFunds, type HoldingAccount } from "../bank/holdings";
 import { cents } from "../money/charge-corrections";
 import { planRoutes, type PlanRoutesInput } from "./routing";
+import { returnedPaymentMoves } from "./route-read";
 
 type Ref = string | { id: string } | null | undefined;
 const refId = (r: Ref): string | null => (r == null ? null : typeof r === "string" ? r : (r.id ?? null));
@@ -229,12 +230,10 @@ export function sweepSuggestions(input: SweepInput): SweepSuggestion[] {
   const out: SweepSuggestion[] = [];
 
   if (input.routed) {
-    // A done transfer the board made for a returned payment settles it in the routing figures.
-    const closed = new Set(input.routed.funds.filter((f) => f.status === "closed").map((f) => f.id));
-    const bankMoves = input.transfers
-      .filter((t) => t.status === "done" && t.source !== "bank_pair" && closed.has(refId(t.from_fund) ?? "") && refId(t.to_fund) === op)
-      .map((t) => ({ fromFundId: refId(t.from_fund)!, toFundId: op, cents: cents(t.amount), date: day(t.date) }));
-    const plan = planRoutes({ ...input.routed, bankMoves: [...(input.routed.bankMoves ?? []), ...bankMoves] });
+    // A done transfer the board made for a returned payment settles it in the routing figures
+    // (the routed read already carries them since 6.2b; an input without them gets them here).
+    const bankMoves = input.routed.bankMoves ?? returnedPaymentMoves({ operatingFundId: op, funds: input.routed.funds, transfers: input.transfers as never });
+    const plan = planRoutes({ ...input.routed, bankMoves });
     for (const item of plan.sweepItems) {
       out.push(
         suggestion(

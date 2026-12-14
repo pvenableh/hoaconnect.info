@@ -6,6 +6,12 @@
  *
  * - `bookPayout` upserts one `stripe_payouts` row by `stripe_payout_id`. A
  *   replay writes nothing; a late, older event never steps the status back.
+ * - A routed payout (spec-fund-routing §4.7, 6.2b) keeps the `payout_account`,
+ *   `route_key` and `route_lines` the daily job stored: an event never writes
+ *   them, except to fill them from the payout's metadata and its run's plan
+ *   when the event arrived before the job stored the row. When one fails, its
+ *   payout account becomes `failing` with Stripe's reason (§4.8): nothing is
+ *   routed to it until it is fixed, and its lines no longer count as sent.
  * - On `paid`, an automatic payout is itemised once (`itemisePayout`): its
  *   balance transactions are listed on the connected account; each payment
  *   is named by its PaymentIntent and gets `payout` set (one batched update);
@@ -33,6 +39,7 @@ type Client = { request: (op: any) => Promise<any> };
 const ROW_FIELDS = [
   "id", "organization", "stripe_payout_id", "stripe_account", "amount", "status", "arrival_date", "automatic",
   "destination_last4", "bank_account", "failure_message", "livemode", "items_read_at",
+  "payout_account", "route_key", "route_lines",
 ];
 
 const idOf = (v: unknown): string | null =>
@@ -145,11 +152,61 @@ export async function bookPayout(opts: {
   const rowId = row?.id ? String(row.id) : undefined;
   const failedNow = fields.status === "failed" && statusBefore !== "failed";
 
+  // A routed payout whose event came first: its route fields from the metadata and its run.
+  const route = await routeFieldsFor(directus, orgId, payout, row);
+  if (route && write && rowId) {
+    await directus.request(updateItem("stripe_payouts" as never, rowId, route as never));
+    changed.push(...Object.keys(route));
+  }
+  const payoutAccount = idOf(row?.payout_account) ?? (route?.payout_account as string | undefined) ?? null;
+  if (fields.status === "failed" && payoutAccount && write) {
+    await markAccountFailing(directus, orgId, payoutAccount, fields.failure_message ?? null);
+  }
+
   let itemised: ItemiseResult | null = null;
   if (opts.itemise !== false && fields.status === "paid" && fields.automatic && !row?.items_read_at) {
     itemised = await itemisePayout({ directus, stripe, orgId, rowId: rowId ?? null, payoutId: payout.id, account, write });
   }
   return { orgId, rowId, created, changed, status: fields.status, failedNow, itemised };
+}
+
+/**
+ * The route fields a manual payout made by the routed-payouts job should carry
+ * and its row lacks: from `metadata.route_key` / `payout_account`, the lines
+ * from the run's stored plan (`metadata.run`). Null when there is nothing to fill.
+ */
+async function routeFieldsFor(directus: Client, orgId: string, payout: PayoutLike, row: Record<string, any> | null): Promise<Record<string, unknown> | null> {
+  const md = payout.metadata ?? null;
+  const key = md?.route_key ? String(md.route_key) : "";
+  if (payout.automatic !== false || !key || !row) return null;
+  const hasLines = Array.isArray(row.route_lines) ? row.route_lines.length > 0 : !!row.route_lines;
+  if (row.route_key && hasLines && idOf(row.payout_account)) return null;
+  const accountId = md?.payout_account ? String(md.payout_account) : key.split(":").at(-1) || null;
+  let lines: Array<{ fund: string; cents: number }> | null = null;
+  if (md?.run) {
+    const [run] = ((await directus.request(
+      readItems("route_runs" as never, { filter: { id: { _eq: String(md.run) }, organization: { _eq: orgId } }, fields: ["id", "plan"], limit: 1 } as never),
+    )) ?? []) as Array<{ plan?: any }>;
+    const plan = typeof run?.plan === "string" ? JSON.parse(run.plan) : run?.plan;
+    const r = (Array.isArray(plan?.routes) ? plan.routes : []).find((x: any) => String(x.accountId) === accountId);
+    if (r && Math.trunc(Number(r.cents)) === payout.amount) lines = (r.lines ?? []).map((l: any) => ({ fund: String(l.fundId ?? l.fund), cents: Math.trunc(Number(l.cents) || 0) }));
+  }
+  const out: Record<string, unknown> = {};
+  if (!row.route_key) out.route_key = key;
+  if (!idOf(row.payout_account) && accountId) out.payout_account = accountId;
+  if (!hasLines && lines) out.route_lines = lines;
+  return Object.keys(out).length ? out : null;
+}
+
+/** A routed payout failed: its account is `failing` with Stripe's reason (spec-fund-routing §4.8). A removed account stays removed. */
+async function markAccountFailing(directus: Client, orgId: string, accountId: string, message: string | null): Promise<void> {
+  const [acct] = ((await directus.request(
+    readItems("payout_accounts" as never, { filter: { id: { _eq: accountId }, organization: { _eq: orgId } }, fields: ["id", "status", "failure_message"], limit: 1 } as never),
+  )) ?? []) as Array<{ id: string; status?: string | null; failure_message?: string | null }>;
+  if (!acct || acct.status === "removed") return;
+  const failure = message ?? acct.failure_message ?? "The bank refused the payout.";
+  if (acct.status === "failing" && acct.failure_message === failure) return;
+  await directus.request(updateItem("payout_accounts" as never, acct.id as never, { status: "failing", failure_message: failure } as never));
 }
 
 const same = (a: unknown, b: unknown) => {

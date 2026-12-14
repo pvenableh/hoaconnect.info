@@ -10,11 +10,20 @@ import { payoutCandidates } from "#core/shared/bank/payout-match";
 import { weightedShares } from "#core/shared/billing/split";
 import { FEED_ONLY, bankNum, bankRefId, booksStartFrom, booksStartSpecs, isBeforeStart, isStatementsAccount } from "#core/server/utils/bank";
 import { bankAccountPhrase } from "#core/shared/ledger/entries";
+import { routeLinesOf } from "#core/shared/funds/route-read";
 
 export const PAYOUT_FIELDS = [
   "id", "stripe_payout_id", "stripe_account", "amount", "status", "arrival_date", "automatic", "destination_last4", "bank_account",
   "gross", "fees", "refunds", "other", "items", "items_read_at", "failure_message", "livemode",
+  "payout_account", "route_key", "route_lines",
 ] as const;
+
+/** A routed payout's lines in words: "Reserve savings $1,280.04" (spec-fund-routing §4.7). */
+export function routedLinesOf(p: Record<string, any>, read: Record<string, any[]>): Array<{ fundId: string; name: string; amount: number }> {
+  if (!p.route_key) return [];
+  const names = new Map((read.funds ?? []).map((f) => [String(f.id), String(f.name ?? "Fund")]));
+  return routeLinesOf(p.route_lines).map((l) => ({ fundId: l.fundId, name: names.get(l.fundId) ?? "A fund", amount: l.cents / 100 }));
+}
 
 /** The accounts and the bank rows a payout read needs: the open inflows and the rows matched to payouts. */
 export function payoutBankSpecs(orgId: string): Record<string, any> {
@@ -22,6 +31,8 @@ export function payoutBankSpecs(orgId: string): Record<string, any> {
   return {
     ...booksStartSpecs(orgId),
     accounts: { collection: "bank_accounts", fields: ["id", "name", "mask", "status", "receives_payments"], filter: org, limit: -1 },
+    // Routed payouts (6.2b) name their funds.
+    funds: { collection: "finance_funds", fields: ["id", "name"], filter: org, limit: -1 },
     open: {
       collection: "bank_transactions",
       fields: ["id", "account", "date", "amount", "pending", "removed_at", "match_kind"],
@@ -54,6 +65,9 @@ export function payoutOut(p: Record<string, any>, read: Record<string, any[]>) {
     accountName: nameOf(accountId) ?? (p.destination_last4 ? `Account ••${p.destination_last4}` : null),
     failureMessage: p.failure_message ?? null,
     itemsRead: !!p.items_read_at,
+    /** Made by the routed-payouts job: what it carried per fund (6.2b). */
+    routed: !!p.route_key,
+    lines: routedLinesOf(p, read),
     matched: row ? { transactionId: String(row.id), date: String(row.date).slice(0, 10) } : null,
     candidates: row
       ? []
