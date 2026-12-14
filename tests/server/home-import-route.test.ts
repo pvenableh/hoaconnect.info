@@ -236,6 +236,15 @@ describe("Undo This Import", () => {
     expect(state.db.hoa_units).toHaveLength(5);
   });
 
+  it("is refused once a launch kit gave an owner a pay link (5.5)", async () => {
+    const res = await importFile(payhoaFiveHomes());
+    state.db.pay_links = [{ id: "pl1", organization: ORG, member: made().members[0]!.id, revoked_at: null }];
+    expect(await refused(undo(res.id))).toMatchObject({ status: 409, reason: "import_in_use", message: expect.stringContaining("a pay link") });
+    expect(state.db.hoa_units).toHaveLength(5);
+    state.db.pay_links[0]!.revoked_at = "2026-12-01T00:00:00Z";
+    expect(await undo(res.id)).toMatchObject({ undone: true });
+  });
+
   it("is refused once an owner signs in, is invited, or a later import changed them", async () => {
     const res = await importFile(payhoaFiveHomes());
     const owner = made().members[0]!;

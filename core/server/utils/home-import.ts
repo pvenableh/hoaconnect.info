@@ -422,6 +422,8 @@ export async function undoBlockers(
     leases: one("hoa_leases", { _or: [{ unit: { _in: units } }, { tenant: { _in: members } }, { owner: { _in: members } }] }),
     terms: one("hoa_board_members", { hoa_member: { _in: members } }),
     requests: one("hoa_requests", either("member", "unit")),
+    // A launch kit made their pay links: a printed or mailed code would stop working (cascade).
+    payLinks: one("pay_links", { member: { _in: members }, revoked_at: { _null: true } }),
     people: { collection: "hoa_members", filter: { organization: { _eq: orgId }, id: { _in: members } }, fields: ["id", "user", "email"], limit: -1 },
     invitations: { collection: "hoa_invitations", filter: { organization: { _eq: orgId } }, fields: ["id", "email", "unit"], limit: -1 },
     links: { collection: "hoa_member_units", filter: either("member_id", "unit_id"), fields: ["id", "member_id", "unit_id"], limit: -1 },
@@ -441,6 +443,7 @@ export async function undoBlockers(
   say(read.leases, "a lease");
   say(read.terms, "a board term");
   say(read.requests, "a request");
+  say(read.payLinks, "a pay link from the launch letter");
   if ((read.people as any[]).some((m) => refOf(m.user))) out.push("an owner who has signed in");
   const emails = new Set((read.people as any[]).map((m) => String(m.email ?? "").toLowerCase()).filter(Boolean));
   if ((read.invitations as any[]).some((i) => emails.has(String(i.email ?? "").toLowerCase()) || made.units.includes(refOf(i.unit) ?? ""))) out.push("an invitation");
