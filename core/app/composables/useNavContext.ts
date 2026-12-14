@@ -59,6 +59,8 @@ export function useNavContext() {
       access.isAdminOfCurrentDomain.value ||
       access.isBoardMemberOfCurrentDomain.value ||
       hasChannelMembership.value,
+    // A past books helper (PB.11): Past Years while the grant holds.
+    pastHelper: server.value ? !!role.pastHelper.value : null,
   }));
 
   const previewing = computed(() => isPreviewingMember.value && base.value.admin);

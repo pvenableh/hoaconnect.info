@@ -9,6 +9,12 @@
   rows not yet labelled, and shows its suggestions to accept, edit or reject;
   only for those the assistant is on for (`useAiAccess`).
 
+  Past books helpers (PB.11): admins, the President, the Treasurer and the
+  Secretary see the Helpers section. A helper (an active member with a grant
+  that holds) sees Rows, Summary, Homes and Compare only, leaves notes on rows,
+  and at the suggest level labels rows as suggestions someone who labels
+  confirms. Anyone who reads may leave notes.
+
   Desk keys, on a focused row: ↑/↓ rows, Enter opens, `h` home, `c` category,
   Space selects, ⌘↩ saves and opens the next, Escape closes. The phone labels
   in a sheet and confirms suggestions; selecting is a desk job.
@@ -20,7 +26,7 @@ import { HOME_KINDS, singleHomeOf } from "#core/shared/bank/row-lines";
 import type { PastAccountsAnswer } from "./past-books";
 import {
   VIEWS, emptyFilters, matchesFilters, monthLabel, namesOf, openCents, stateOf, suggestedRowLines, visibleRows,
-  type OpenFigure, type PastRow, type ReportAnswer, type ReviewAnswer, type ReviewSuggestionWire, type RowLine, type SplitAnswer, type ViewKey, type YearAnswer, type YearsAnswer, type wireLine,
+  type OpenFigure, type PastRow, type ReportAnswer, type RowNote, type ReviewAnswer, type ReviewSuggestionWire, type RowLine, type SplitAnswer, type ViewKey, type YearAnswer, type YearsAnswer, type wireLine,
 } from "./past-years";
 
 type Wire = ReturnType<typeof wireLine>;
@@ -50,6 +56,10 @@ const uploadOpen = ref(false);
 /** Load Earlier Records: a reference ledger from the old system (PB.7a). */
 const referenceOpen = ref(false);
 const statementsShown = ref(false);
+/** The Helpers section (PB.11), for those who may grant. */
+const helpersShown = ref(false);
+/** The row whose notes are open (PB.11). */
+const notesId = ref<string | null>(null);
 /** Split by Fund's proposal for the selected rows, until confirmed or put away. */
 const splitShown = ref<SplitAnswer | null>(null);
 const splitting = ref(false);
@@ -75,6 +85,8 @@ const SECTIONS = [
 ];
 /** Sections that read the year's report. */
 const REPORT_SECTIONS = new Set(["summary", "homes", "compare"]);
+/** A helper reads rows, the summary, the homes and the compare; nothing else. */
+const HELPER_SECTIONS = new Set(["rows", "summary", "homes", "compare"]);
 const section = ref("rows");
 const report = ref<ReportAnswer | null>(null);
 const reportFailed = ref("");
@@ -188,6 +200,17 @@ const rows = computed(() => data.value?.rows ?? []);
 const names = computed(() => namesOf(data.value ?? { units: [], funds: [], vendors: [] }));
 const closed = computed(() => data.value?.state === "closed");
 const editable = computed(() => !!data.value?.canLabel && !closed.value);
+/** Here as a past books helper only (PB.11). */
+const helperView = computed(() => data.value?.helper ?? years.value?.helper ?? null);
+const sections = computed(() => (helperView.value ? SECTIONS.filter((s) => HELPER_SECTIONS.has(s.value)) : SECTIONS));
+/** A helper may suggest on a row with nothing confirmed on it, in an open year. */
+const suggestMode = computed(() => !editable.value && !!data.value?.canSuggest && !closed.value);
+const suggestable = (r: PastRow) => suggestMode.value && ["unlabelled", "suggested"].includes(stateOf(r));
+const canNote = computed(() => !!data.value?.canNote);
+const toggleNotes = (id: string) => (notesId.value = notesId.value === id ? null : id);
+function noteAdded(row: PastRow, note: RowNote) {
+  row.notes = [...(row.notes ?? []), note];
+}
 const selectable = computed(() => editable.value && !phone.value);
 
 const tabs = computed(() => VIEWS.map((v) => ({ value: v.key, label: v.label, count: rows.value.filter((r) => v.keep(r) && matchesFilters(r, filters)).length })));
@@ -468,7 +491,12 @@ async function send(url: string, method: "PUT" | "POST", body: Record<string, un
 
 async function save(row: PastRow, lines: Wire[], next: boolean) {
   const after = shown.value[shown.value.findIndex((r) => r.id === row.id) + 1]?.id;
-  if (!(await send(`/api/org/past-books/rows/${encodeURIComponent(row.id)}/lines`, "PUT", { orgId: selectedOrgId.value, lines }))) return;
+  // A helper's lines go in as a suggestion (PB.11); the Treasurer or Secretary confirms.
+  const ok = suggestMode.value
+    ? await send(`/api/org/past-books/rows/${encodeURIComponent(row.id)}/suggest`, "POST", { orgId: selectedOrgId.value, lines })
+    : await send(`/api/org/past-books/rows/${encodeURIComponent(row.id)}/lines`, "PUT", { orgId: selectedOrgId.value, lines });
+  if (!ok) return;
+  if (suggestMode.value) toast.success("Suggested. The Treasurer or Secretary confirms it.");
   openId.value = null;
   if (editSeed.value?.rowId === row.id) {
     editSeed.value = null;
@@ -522,9 +550,10 @@ const fileUrl = (kind: "pdf" | "csv") => `/api/org/past-books/years/${chosen.val
   <div class="min-h-screen t-bg t-text">
     <PageContainer class="space-y-4">
       <AppPageHeader title="Past Years" description="From bank statements. Not reviewed.">
-        <template v-if="years?.canUpload" #actions>
-          <AppButton v-if="years.startDate && !phone" variant="ghost" size="sm" data-testid="load-earlier-records" @click="referenceOpen = true">Load Earlier Records</AppButton>
-          <template v-if="past && years.years.length">
+        <template v-if="years?.canUpload || years?.canGrant" #actions>
+          <AppButton v-if="years.canGrant" variant="ghost" size="sm" :aria-expanded="helpersShown" data-testid="helpers-toggle" @click="helpersShown = !helpersShown">Helpers</AppButton>
+          <AppButton v-if="years.canUpload && years.startDate && !phone" variant="ghost" size="sm" data-testid="load-earlier-records" @click="referenceOpen = true">Load Earlier Records</AppButton>
+          <template v-if="years.canUpload && past && years.years.length">
             <AppButton variant="ghost" size="sm" :aria-expanded="statementsShown" data-testid="statements-toggle" @click="statementsShown = !statementsShown">Statements and Accounts</AppButton>
             <AppButton size="sm" :disabled="!years.startDate || !past.accounts.length" data-testid="upload-statement" @click="uploadOpen = true">Upload Statement</AppButton>
           </template>
@@ -538,6 +567,10 @@ const fileUrl = (kind: "pdf" | "csv") => `/api/org/past-books/years/${chosen.val
         </AppEmptyState>
       </div>
       <template v-else-if="years">
+        <p v-if="helperView" class="text-sm t-text" data-testid="helper-banner">
+          You are helping with past years{{ helperView.expiresAt ? ` until ${fdate(helperView.expiresAt.slice(0, 10))}` : "" }}. You can read them and leave notes{{ helperView.level === "suggest" ? ", and suggest labels the Treasurer or Secretary confirms" : "" }}.
+        </p>
+        <PastBooksHelpers v-if="years.canGrant && helpersShown" :org-id="selectedOrgId!" />
         <p v-if="years.startDate" class="text-sm t-text-muted">Start of your books: {{ fdate(years.startDate) }}</p>
         <div v-else class="ios-card" data-testid="past-no-start">
           <AppEmptyState icon="lucide:history" title="Set your start date first" description="Past Years holds what happened before it." size="sm">
@@ -574,7 +607,7 @@ const fileUrl = (kind: "pdf" | "csv") => `/api/org/past-books/years/${chosen.val
             </p>
             <p v-if="data.source === 'reference_ledger'" class="text-sm t-text-muted" data-testid="year-reference">From the association's earlier records. Owners see them once shared; nothing else reads them.</p>
             <PastBooksYearClose
-              v-if="data.state && data.source !== 'reference_ledger'"
+              v-if="data.state && data.source !== 'reference_ledger' && !helperView"
               :org-id="selectedOrgId!"
               :year="data.year"
               :closed="closed"
@@ -584,7 +617,7 @@ const fileUrl = (kind: "pdf" | "csv") => `/api/org/past-books/years/${chosen.val
             />
           </div>
 
-          <AppTabLine v-model="section" :items="SECTIONS" label="Past year" data-testid="past-sections" />
+          <AppTabLine v-model="section" :items="sections" label="Past year" data-testid="past-sections" />
 
           <PastBooksRates v-if="section === 'rates'" :org-id="selectedOrgId!" :closed="closed" />
 
@@ -600,11 +633,11 @@ const fileUrl = (kind: "pdf" | "csv") => `/api/org/past-books/years/${chosen.val
               </div>
               <template v-if="section === 'summary'">
                 <PastBooksSummary :report="shownReport" :org-id="selectedOrgId!" @open="figureShown = $event" @saved="loadReport" />
-                <PastBooksIntoBooks :key="`funds-${shownReport.year}`" :org-id="selectedOrgId!" :year="shownReport.year" part="funds" />
+                <PastBooksIntoBooks v-if="!helperView" :key="`funds-${shownReport.year}`" :org-id="selectedOrgId!" :year="shownReport.year" part="funds" />
               </template>
               <template v-else-if="section === 'homes'">
                 <PastBooksHomes :report="shownReport" :phone="phone" @open="figureShown = $event" />
-                <PastBooksIntoBooks :key="`homes-${shownReport.year}`" :org-id="selectedOrgId!" :year="shownReport.year" part="homes" />
+                <PastBooksIntoBooks v-if="!helperView" :key="`homes-${shownReport.year}`" :org-id="selectedOrgId!" :year="shownReport.year" part="homes" />
               </template>
               <PastBooksCompare
                 v-else
@@ -738,6 +771,9 @@ const fileUrl = (kind: "pdf" | "csv") => `/api/org/past-books/years/${chosen.val
                     :names="names"
                     :phone="phone"
                     :editable="editable"
+                    :suggestable="suggestable(r)"
+                    :can-note="canNote"
+                    :notes-open="notesId === r.id"
                     :selectable="selectable"
                     :selected="selected.includes(r.id)"
                     :open="openId === r.id"
@@ -745,14 +781,19 @@ const fileUrl = (kind: "pdf" | "csv") => `/api/org/past-books/years/${chosen.val
                     @open="toggleOpen(r.id)"
                     @toggle="toggle(r.id)"
                     @confirm="confirmRow(r)"
+                    @notes="toggleNotes(r.id)"
                   />
+                  <li v-if="canNote && notesId === r.id" class="px-3 py-3 sm:px-4">
+                    <PastBooksRowNotes :org-id="selectedOrgId!" :row="r" @added="(n) => noteAdded(r, n)" @close="notesId = null" />
+                  </li>
                   <li v-if="!phone && openId === r.id" class="px-3 py-3 sm:px-4">
                     <PastBooksLineEditor
                       :ref="setEditor"
                       :key="editorKey(r)"
                       :year="data"
                       :rows="[editorRow(r)]"
-                      :read-only="!editable"
+                      :read-only="!editable && !suggestable(r)"
+                      :suggest="suggestable(r)"
                       :saving="saving"
                       :server-error="serverError"
                       @save="(lines, o) => save(r, lines, o.next)"
@@ -774,7 +815,8 @@ const fileUrl = (kind: "pdf" | "csv") => `/api/org/past-books/years/${chosen.val
               :year="data"
               :rows="[editorRow(openRow)]"
               sheet
-              :read-only="!editable"
+              :read-only="!editable && !suggestable(openRow)"
+              :suggest="suggestable(openRow)"
               :saving="saving"
               :server-error="serverError"
               @save="(lines) => save(openRow!, lines, false)"

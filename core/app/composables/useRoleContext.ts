@@ -33,6 +33,8 @@ interface RoleContextState {
   pages: { listed: number; pinned: PinnedPage[] } | null;
   /** The AI surfaces this person may use (useAiAccess). Null until loaded. */
   ai: Record<AiSurface, boolean> | null;
+  /** A past books helper grant that holds now (PB.11): the nav offers Past Years. */
+  pastHelper?: { level: string; expiresAt: string | null } | null;
   loaded: boolean;
 }
 
@@ -77,6 +79,7 @@ export const useRoleContext = () => {
         billed?: boolean | null;
         pages?: { listed: number; pinned: PinnedPage[] } | null;
         ai?: Record<AiSurface, boolean>;
+        pastHelper?: { level: string; expiresAt: string | null } | null;
       }>(
         "/api/org/role-context",
         { query: { orgId } }
@@ -92,6 +95,7 @@ export const useRoleContext = () => {
         billed: res.billed ?? null,
         pages: res.pages ?? null,
         ai: res.ai ?? null,
+        pastHelper: res.pastHelper ?? null,
         loaded: true,
       };
     } catch (e) {
@@ -145,6 +149,7 @@ export const useRoleContext = () => {
     capabilities: computed(() => state.value.capabilities),
     billed: computed(() => state.value.billed),
     pages: computed(() => state.value.pages),
+    pastHelper: computed(() => state.value.pastHelper ?? null),
     ai: computed(() => state.value.ai),
     refuseAi,
     ready,

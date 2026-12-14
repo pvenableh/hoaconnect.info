@@ -27,5 +27,6 @@ export default defineEventHandler(async (event) => {
   } else {
     return refusePast(400, "no_rows", "Choose the rows to label.");
   }
-  return labelRows(event, orgId, items, { replaceParty: body.replaceParty === true });
+  const { rows, remembered } = await labelRows(event, orgId, items, { replaceParty: body.replaceParty === true });
+  return { rows, remembered };
 });

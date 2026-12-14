@@ -30,7 +30,8 @@ export const LINE_KINDS = [
 
 export type LineKind = (typeof LINE_KINDS)[number];
 
-export const SUGGESTED_FROM = ["assistant", "same_payee", "dues_amount", "pairing", "split_rule"] as const;
+/** `helper`: a past books helper's suggestion (PB.11), the helper named in `suggested_by`. */
+export const SUGGESTED_FROM = ["assistant", "same_payee", "dues_amount", "pairing", "split_rule", "helper"] as const;
 export type SuggestedFrom = (typeof SUGGESTED_FROM)[number];
 
 export interface LineDraft {

@@ -30,7 +30,25 @@ export interface RowLine {
   suggestedFrom: string | null;
   /** Why it was suggested (the assistant's reason, the rule's). */
   suggestedReason?: string | null;
+  /** A past books helper's suggestion: the helper's name (PB.11). */
+  suggestedBy?: string | null;
   confirmed: boolean;
+}
+
+/** A note on a past row (PB.11). Changes no figure. */
+export interface RowNote {
+  id: string;
+  note: string;
+  author: string;
+  /** Written by a past books helper. */
+  byHelper: boolean;
+  at: string | null;
+}
+
+/** Here as a past books helper only (PB.11): what they may do, and until when. */
+export interface HelperView {
+  level: "read_note" | "suggest";
+  expiresAt: string | null;
 }
 
 export interface PastRow {
@@ -42,6 +60,8 @@ export interface PastRow {
   unit: string | null;
   vendor: string | null;
   lines: RowLine[];
+  /** Notes on the row (PB.11), oldest first; absent before the schema is there. */
+  notes?: RowNote[];
 }
 
 export interface PastYearSummary {
@@ -60,6 +80,9 @@ export interface YearsAnswer {
   startDate: string | null;
   canLabel: boolean;
   canUpload: boolean;
+  /** May grant past books helpers (PB.11). */
+  canGrant?: boolean;
+  helper?: HelperView | null;
   years: PastYearSummary[];
 }
 
@@ -80,6 +103,11 @@ export interface YearAnswer {
   canUpload: boolean;
   /** An admin: reopens a closed year (PB.7). */
   canReopen?: boolean;
+  /** May leave notes on rows (PB.11). */
+  canNote?: boolean;
+  /** A helper who may suggest labels (PB.11). */
+  canSuggest?: boolean;
+  helper?: HelperView | null;
   rows: PastRow[];
   units: Array<{ id: string; label: string }>;
   funds: Named[];

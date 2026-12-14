@@ -5,12 +5,15 @@
  * year comes at once, so the screen's filters and counts are over all of them.
  * The past rows are the ones `GET years` counts.
  *
- * Who: admins, `money:read`, the bookkeeper; then payments or funds.
+ * Who: admins, `money:read`, the bookkeeper, a past books helper (PB.11);
+ * then payments or funds. Once PB.11's schema is there, each row also carries
+ * its notes, and a helper's suggested line names the helper.
  */
 import { bankOrgId, bankRefId, booksStartFrom, guardBank } from "#core/server/utils/bank";
 import { readItemsBatch } from "#core/server/utils/directus-graphql";
 import { ORG_GATE_KEY, moduleOn } from "#core/server/utils/addons";
-import { pastBooksGate, refusePast } from "#core/server/utils/past-books";
+import { helpersReady, pastBooksGate, refusePast, suggestedByFields } from "#core/server/utils/past-books";
+import { memberNameByUser, rowNoteOut, ROW_NOTE_FIELDS } from "#core/server/utils/past-helpers";
 import { LINE_FIELDS, lineOut, rowYearOf, yearSpecs } from "#core/server/utils/past-lines";
 import { partyUnitLabel, partyVendorLabel } from "#core/server/utils/payment-names";
 
@@ -21,6 +24,7 @@ export default defineEventHandler(async (event) => {
   const org = { organization: { _eq: orgId } };
   const { viewer, read } = await pastBooksGate(event, orgId, "canRead", "Past Years", {
     write: false,
+    helper: true,
     specs: {
       ...yearSpecs(orgId),
       closed: { collection: "past_years", fields: ["id", "closed_by.first_name", "closed_by.last_name"], filter: { ...org, year: { _eq: year } }, limit: 1 },
@@ -37,7 +41,8 @@ export default defineEventHandler(async (event) => {
         sort: ["date", "id"],
         limit: -1,
       },
-      lines: { collection: "bank_row_lines", fields: [...LINE_FIELDS], filter: org, sort: ["position"], limit: -1 },
+      lines: { collection: "bank_row_lines", fields: [...LINE_FIELDS, ...suggestedByFields()], filter: org, sort: ["position"], limit: -1 },
+      ...(helpersReady() ? { notes: { collection: "past_row_notes", fields: [...ROW_NOTE_FIELDS], filter: org, sort: ["date_created"], limit: -1 } } : {}),
       units: { collection: "hoa_units", fields: ["id", "unit_number"], filter: org, sort: ["unit_number"], limit: -1 },
       funds: { collection: "finance_funds", fields: ["id", "name"], filter: org, limit: -1 },
       vendors: { collection: "hoa_vendors", fields: ["id", "name", "company"], filter: org, limit: -1 },
@@ -50,6 +55,12 @@ export default defineEventHandler(async (event) => {
     const row = String(bankRefId(l.row));
     linesOf.set(row, [...(linesOf.get(row) ?? []), l]);
   }
+  const notesOf = new Map<string, Record<string, any>[]>();
+  for (const n of data.notes ?? []) {
+    const row = String(bankRefId(n.row));
+    notesOf.set(row, [...(notesOf.get(row) ?? []), n]);
+  }
+  const nameOf = memberNameByUser(read.members ?? []);
   const made = (read.years ?? []).find((y) => Number(y.year) === year);
   const closer = read.closed?.[0]?.closed_by;
   const modules = read[ORG_GATE_KEY]?.[0]?.modules;
@@ -64,6 +75,10 @@ export default defineEventHandler(async (event) => {
     canLabel: viewer.access.canLabel,
     canUpload: viewer.access.canUpload,
     canReopen: viewer.access.canReopen,
+    canNote: viewer.access.canNote && helpersReady(),
+    canSuggest: viewer.access.canSuggest,
+    /** Here as a past books helper only: Rows, Summary, Homes and Compare. */
+    helper: viewer.helper && !viewer.access.canRead ? { level: viewer.helper.level, expiresAt: viewer.helper.expiresAt } : null,
     rows: (data.rows ?? [])
       .filter((r) => rowYearOf(r.date, read) === year)
       .map((r) => ({
@@ -74,7 +89,11 @@ export default defineEventHandler(async (event) => {
         account: bankRefId(r.account),
         unit: bankRefId(r.unit),
         vendor: bankRefId(r.vendor),
-        lines: (linesOf.get(String(r.id)) ?? []).map(lineOut),
+        lines: (linesOf.get(String(r.id)) ?? []).map((l) => {
+          const by = bankRefId(l.suggested_by);
+          return { ...lineOut(l), suggestedBy: by ? (nameOf(by) ?? "A helper") : null };
+        }),
+        notes: (notesOf.get(String(r.id)) ?? []).map((n) => rowNoteOut(n, nameOf)),
       })),
     units: (data.units ?? []).map((u) => ({ id: String(u.id), label: partyUnitLabel(u) })),
     funds: (data.funds ?? []).map((f) => ({ id: String(f.id), name: String(f.name ?? "Fund") })),

@@ -34,6 +34,11 @@ export type NavNeed =
    */
   | { chat: true }
   /**
+   * A past books helper grant that holds now (docs/spec-past-books.md PB.11,
+   * `NavContext.pastHelper`): Past Years only. The routes check the grant again.
+   */
+  | { pastHelper: true }
+  /**
    * Any one of them holds. Unlike a bare `module` need, a module named in here
    * is also checked by nav-gate (meetsAccess), so it closes the page too.
    */
@@ -302,6 +307,10 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
   // The bookkeeper grant posts reports too (docs/spec-payments-desk.md §20.5, D-51).
   { id: "financial-reports-mgr", app: "money", group: "books", kind: "operate", label: "Reports", icon: "file-chart-column", path: "/admin/financial-reports", needs: [area(["documents", "bookkeeper"]), mod("financial_reports")] },
   { id: "past-years-mgr", app: "money", group: "books", kind: "operate", label: "Past Years", icon: "history", path: "/admin/past-years", needs: [area("bookkeeper"), mod(["payments", "funds"])] },
+  // A past books helper's door (PB.11): an active member given time-limited
+  // access. Offered in the member layout (MEMBER_HELPER_ENTRIES), never twice
+  // beside a board seat's own Past Years pill.
+  { id: "past-years-helper", app: "money", group: "books", kind: "operate", label: "Past Years", icon: "history", path: "/admin/past-years", needs: [{ pastHelper: true }, mod(["payments", "funds"])] },
   // An outside firm's monthly bookkeeper's pack (§20.4): the `bookkeeper` grant's own page.
   { id: "bookkeeping", app: "money", group: "books", kind: "operate", label: "Bookkeeping", icon: "file-spreadsheet", path: "/manage/bookkeeping", needs: [area("bookkeeper"), mod(["payments", "receivables"])] },
   { id: "feedback", app: "community", group: "decide", kind: "operate", label: "Decisions", icon: "vote", path: "/polls", needs: [area("feedback"), mod("polls")], routes: ["/manage/polls"] },
@@ -455,7 +464,7 @@ export type CommunityState = "setting_up" | "running";
  * pages show their manage controls from the server's `viewer`. Kept out of
  * LAYOUT_PAGES.member so residents' page order does not count them.
  */
-export const MEMBER_HELPER_ENTRIES = ["inquiries", "directory", "approvals", "communications", "meetings-mgr", "projects-mgr", "pages-mgr", "spaces-mgr", "security", "responsibilities-mgr", "tasks"] as const;
+export const MEMBER_HELPER_ENTRIES = ["inquiries", "directory", "approvals", "communications", "meetings-mgr", "projects-mgr", "pages-mgr", "spaces-mgr", "security", "responsibilities-mgr", "tasks", "past-years-helper"] as const;
 
 /**
  * Entries that show a page another visible entry already offers, so the dock
@@ -505,6 +514,8 @@ export interface NavContext {
    * the `chat` need still admits an admin.
    */
   chat?: boolean | null;
+  /** A past books helper grant holds now (role context `pastHelper`). Absent reads as no. */
+  pastHelper?: boolean | null;
 }
 
 /**
@@ -550,6 +561,7 @@ export function holds(need: NavNeed, ctx: NavContext): boolean {
   }
   if ("any" in need) return need.any.some((n) => holds(n, ctx));
   if ("chat" in need) return ctx.admin || ctx.chat === true;
+  if ("pastHelper" in need) return ctx.pastHelper === true;
   return ctx.orgFlag(need.orgFlag);
 }
 

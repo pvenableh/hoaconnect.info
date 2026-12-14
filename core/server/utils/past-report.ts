@@ -95,7 +95,8 @@ export async function readPastReports(event: H3Event, orgId: string, opts: PastR
   return years.map((y) => pastReportOf(base, y));
 }
 
-type PastReadOpts = { need?: keyof PastBooksAccess; doing?: string; write?: boolean; specs?: Record<string, any> };
+/** `helper`: a past books helper may read it too (PB.11: the summary and compare). */
+type PastReadOpts = { need?: keyof PastBooksAccess; doing?: string; write?: boolean; specs?: Record<string, any>; helper?: boolean };
 interface PastBase {
   read: Record<string, any[]>;
   viewer: PastBooksViewer;
@@ -107,6 +108,7 @@ async function readPastBase(event: H3Event, orgId: string, opts: PastReadOpts): 
   const org = { organization: { _eq: orgId } };
   const { viewer, read } = await pastBooksGate(event, orgId, opts.need ?? "canRead", opts.doing ?? "Past Years", {
     write: opts.write ?? false,
+    helper: opts.helper === true,
     specs: {
       ...(opts.specs ?? {}),
       ...yearSpecs(orgId),

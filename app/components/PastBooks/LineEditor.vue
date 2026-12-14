@@ -6,6 +6,8 @@
   `bulk` labels several rows with one line, the whole of each row. `sheet` puts
   it in a full-height sheet (the phone) with the remainder above Save Lines.
   `readOnly` (a closed year, or no right to label) shows the lines only.
+  `suggest` (a past books helper, PB.11): the lines are sent as a suggestion
+  the Treasurer or Secretary confirms; no Clear Label.
 -->
 <script setup lang="ts">
 import { fdate, money } from "~/components/Bank/bank";
@@ -22,6 +24,7 @@ const props = defineProps<{
   bulk?: boolean;
   sheet?: boolean;
   readOnly?: boolean;
+  suggest?: boolean;
   saving?: boolean;
   /** What the server refused, if it did. */
   serverError?: string;
@@ -120,7 +123,7 @@ defineExpose({ focusField, submit });
 <template>
   <component
     :is="sheet ? Sheet : 'div'"
-    v-bind="sheet ? { open: true, title: bulk ? `Label ${rows.length} rows` : 'Label this row', detents: ['large'] } : {}"
+    v-bind="sheet ? { open: true, title: bulk ? `Label ${rows.length} rows` : suggest ? 'Suggest a label' : 'Label this row', detents: ['large'] } : {}"
     @update:open="(v: boolean) => !v && emit('close')"
   >
     <form :id="`pb-lines-${id}`" ref="root" class="space-y-4" data-testid="line-editor" @submit.prevent="submit(!sheet)" @keydown="onKeydown">
@@ -218,17 +221,17 @@ defineExpose({ focusField, submit });
 
     <div v-if="!sheet && !readOnly" class="flex flex-wrap items-center justify-end gap-2 pt-3">
       <span v-if="!bulk" class="mr-auto text-sm tabular-nums" :class="left ? 'text-warning' : 't-text-muted'" data-testid="editor-left">{{ leftText }}</span>
-      <AppButton v-if="!bulk && row.lines.length" type="button" variant="ghost" size="sm" :disabled="saving" data-testid="editor-clear" @click="emit('clear')">Clear Label</AppButton>
+      <AppButton v-if="!bulk && !suggest && row.lines.length" type="button" variant="ghost" size="sm" :disabled="saving" data-testid="editor-clear" @click="emit('clear')">Clear Label</AppButton>
       <AppButton type="button" variant="outline" size="sm" @click="emit('close')">Cancel</AppButton>
-      <AppButton type="button" size="sm" :disabled="saving" data-testid="editor-save" @click="submit(false)">Save Lines</AppButton>
+      <AppButton type="button" size="sm" :disabled="saving" data-testid="editor-save" @click="submit(false)">{{ suggest ? "Suggest Lines" : "Save Lines" }}</AppButton>
     </div>
 
     <template v-if="sheet && !readOnly" #footer>
       <div class="w-full space-y-2">
         <p v-if="!bulk" class="text-sm tabular-nums" :class="left ? 'text-warning' : 't-text-muted'" data-testid="editor-left">{{ leftText }}</p>
         <div class="flex justify-end gap-2">
-          <AppButton v-if="!bulk && row.lines.length" type="button" variant="ghost" :disabled="saving" data-testid="editor-clear" @click="emit('clear')">Clear Label</AppButton>
-          <AppButton type="submit" :form="`pb-lines-${id}`" :disabled="saving" data-testid="editor-save">Save Lines</AppButton>
+          <AppButton v-if="!bulk && !suggest && row.lines.length" type="button" variant="ghost" :disabled="saving" data-testid="editor-clear" @click="emit('clear')">Clear Label</AppButton>
+          <AppButton type="submit" :form="`pb-lines-${id}`" :disabled="saving" data-testid="editor-save">{{ suggest ? "Suggest Lines" : "Save Lines" }}</AppButton>
         </div>
       </div>
     </template>

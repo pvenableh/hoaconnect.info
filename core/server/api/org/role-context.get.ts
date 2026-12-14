@@ -20,18 +20,37 @@
  * `pages` entry shows only when there is one) and the pinned ones, for
  * `pinnedPageEntries`. The pages ride in the role context's own batch, so the
  * layouts learn them without a request of their own.
+ *
+ * `pastHelper`: the caller's past books helper grant that holds now
+ * (docs/spec-past-books.md PB.11), so the nav offers Past Years; null
+ * otherwise, and always before PB.11's schema is there.
  */
 import { readItems } from "@directus/sdk";
 import { aiAllowedFor } from "#core/server/utils/ai-access";
 import { pageViewerOf } from "#core/shared/pages/access";
 import { memberPageNav, pageNavSpec } from "#core/server/utils/page-reads";
+import { helpersReady } from "#core/server/utils/past-books";
+import { HELPER_LEVELS } from "#core/shared/bank/past-helpers";
 
 export default defineEventHandler(async (event) => {
-  await requireUserSession(event);
+  const session = await requireUserSession(event);
+  const userId = String((session.user as { id?: unknown } | undefined)?.id ?? "");
   const orgId = String(getQuery(event).orgId || "");
   if (!orgId) throw createError({ statusCode: 400, message: "orgId is required" });
 
-  const { context, allowed, rows } = await getRoleContextWith(event, orgId, { pages: pageNavSpec(orgId) });
+  const helperSpec = helpersReady() && userId
+    ? {
+        pastHelper: {
+          collection: "past_helpers",
+          fields: ["id", "level", "expires_at", "member"],
+          filter: { organization: { _eq: orgId }, user: { _eq: userId }, revoked_at: { _null: true }, expires_at: { _gt: new Date().toISOString() } },
+          sort: ["-expires_at"],
+          limit: 1,
+        },
+      }
+    : {};
+  const extra: Record<string, any> = { pages: pageNavSpec(orgId), ...helperSpec };
+  const { context, allowed, rows } = await getRoleContextWith(event, orgId, extra);
   if (!allowed) throw createError({ statusCode: 403, message: "Not a member of this community" });
   const nav = memberPageNav(rows.pages ?? [], pageViewerOf(context));
 
@@ -40,7 +59,14 @@ export default defineEventHandler(async (event) => {
     aiAllowedFor(event, orgId),
     context.residency === "tenant" && context.membershipId ? tenantBilled(orgId, context.membershipId) : Promise.resolve(null),
   ]);
-  return { context, actors, capabilities, ai, billed, pages: { listed: nav.pages.length, pinned: nav.pinned } };
+  // A grant holds only while its membership is the caller's active one (the routes check it again).
+  const grant = rows.pastHelper?.[0];
+  const grantMember = grant ? String(grant.member && typeof grant.member === "object" ? grant.member.id : grant.member) : null;
+  const pastHelper =
+    grant && context.active && grantMember === context.membershipId
+      ? { level: (HELPER_LEVELS as readonly string[]).includes(grant.level) ? grant.level : "read_note", expiresAt: grant.expires_at ?? null }
+      : null;
+  return { context, actors, capabilities, ai, billed, pages: { listed: nav.pages.length, pinned: nav.pinned }, pastHelper };
 });
 
 /** Any charge on the caller's own membership that is not a draft or withdrawn. Unknown on failure. */

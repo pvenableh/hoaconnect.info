@@ -12,7 +12,7 @@ import { summaryDoc } from "#core/server/utils/past-report-files";
 export default defineEventHandler(async (event) => {
   const year = reportYear(event);
   const orgId = await bankOrgId(event, getQuery(event).orgId);
-  const data = await readPastReport(event, orgId, year);
+  const data = await readPastReport(event, orgId, year, { helper: true });
   const doc = summaryDoc(data.report);
   return sendPdf(event, await renderMoneyPdf(doc), doc.filename);
 });

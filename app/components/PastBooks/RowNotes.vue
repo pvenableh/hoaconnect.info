@@ -1,0 +1,58 @@
+<!--
+  RowNotes — the notes on one past bank row (docs/spec-past-books.md §15
+  PB.11), oldest first, and a box to add one. A note changes no figure; a past
+  books helper's note is marked and logged under their name.
+-->
+<script setup lang="ts">
+import { toast } from "vue-sonner";
+import { errorOf, fdate } from "~/components/Bank/bank";
+import { MAX_ROW_NOTE } from "#core/shared/bank/past-helpers";
+import type { PastRow, RowNote } from "./past-years";
+
+const props = defineProps<{ orgId: string; row: PastRow }>();
+const emit = defineEmits<{ added: [note: RowNote]; close: [] }>();
+
+const text = ref("");
+const saving = ref(false);
+const error = ref("");
+const id = useId();
+
+async function add() {
+  const note = text.value.trim();
+  if (!note || saving.value) return;
+  saving.value = true;
+  error.value = "";
+  try {
+    const r = await $fetch<{ note: RowNote }>(`/api/org/past-books/rows/${encodeURIComponent(props.row.id)}/notes`, { method: "POST", body: { orgId: props.orgId, note } });
+    emit("added", r.note);
+    text.value = "";
+    toast.success("Note added");
+  } catch (e) {
+    error.value = errorOf(e);
+  } finally {
+    saving.value = false;
+  }
+}
+</script>
+
+<template>
+  <div class="space-y-3" data-testid="row-notes-panel">
+    <ul v-if="row.notes?.length" class="space-y-2 text-sm">
+      <li v-for="n in row.notes" :key="n.id" class="space-y-0.5">
+        <p class="t-text whitespace-pre-line">{{ n.note }}</p>
+        <p class="text-xs t-text-muted">{{ n.author }}<template v-if="n.byHelper"> · helper</template><template v-if="n.at"> · {{ fdate(n.at.slice(0, 10)) }}</template></p>
+      </li>
+    </ul>
+    <!-- allow-bare-empty: a line above the note box under one row, not a page collection -->
+    <p v-else class="text-sm t-text-muted">No notes yet.</p>
+    <form class="space-y-2" @submit.prevent="add">
+      <Label :for="`note-${id}`">Add a note</Label>
+      <AppTextarea :id="`note-${id}`" v-model="text" rows="2" :maxlength="MAX_ROW_NOTE" placeholder="What you remember about this payment" data-testid="row-note-text" />
+      <p v-if="error" class="text-sm text-destructive" role="alert">{{ error }}</p>
+      <div class="flex justify-end gap-2">
+        <AppButton type="button" variant="ghost" size="sm" @click="emit('close')">Close</AppButton>
+        <AppButton type="submit" size="sm" class="min-h-11 sm:min-h-0" :disabled="saving || !text.trim()" data-testid="row-note-add">Add Note</AppButton>
+      </div>
+    </form>
+  </div>
+</template>

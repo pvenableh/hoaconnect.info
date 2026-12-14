@@ -22,7 +22,7 @@ import { moduleOn, ORG_GATE_KEY } from "#core/server/utils/addons";
 import { bankRefId, booksStartFrom, booksStartSpecs, guardBank } from "#core/server/utils/bank";
 import { createManyAs } from "#core/server/utils/create-as";
 import { startMonthOf } from "#core/server/utils/financial-reports";
-import { pastBooksGate, refusePast, type PastBooksViewer } from "#core/server/utils/past-books";
+import { pastBooksGate, refusePast, suggestedByFields, type PastBooksViewer } from "#core/server/utils/past-books";
 import { writeRowParties, type PartyWrite } from "#core/server/utils/bank-party";
 import {
   homesOf, isPastRow, LINE_KINDS, lineRefusal, normaliseLine, REFUSAL_TEXT, rowState, singleHomeOf, SUGGESTED_FROM,
@@ -81,7 +81,7 @@ function labelSpecs(orgId: string, rowIds: readonly string[]): Record<string, an
   return {
     ...yearSpecs(orgId),
     rows: { collection: "bank_transactions", fields: [...ROW_FIELDS], filter: { ...org, id: { _in: [...rowIds] } }, limit: -1 },
-    lines: { collection: "bank_row_lines", fields: [...LINE_FIELDS], filter: { ...org, row: { _in: [...rowIds] } }, limit: -1 },
+    lines: { collection: "bank_row_lines", fields: [...LINE_FIELDS, ...suggestedByFields()], filter: { ...org, row: { _in: [...rowIds] } }, limit: -1 },
     units: { collection: "hoa_units", fields: ["id"], filter: org, limit: -1 },
     funds: { collection: "finance_funds", fields: ["id"], filter: org, limit: -1 },
     vendors: { collection: "hoa_vendors", fields: ["id"], filter: org, limit: -1 },
@@ -207,8 +207,9 @@ export async function createPastYears(orgId: string, userId: string, years: read
 export type LabelItem = { rowId: string; lines: LineDraft[]; whole?: never } | { rowId: string; whole: Omit<LineDraft, "amountCents">; lines?: never };
 
 const STATUS: Partial<Record<LineRefusalReason, 409>> = { year_closed: 409, after_start: 409 };
-const ROW_TEXT: Record<LineRefusalReason | "not_found" | "row_removed" | "other_source", string> = {
+const ROW_TEXT: Record<LineRefusalReason | "not_found" | "row_removed" | "other_source" | "already_labelled", string> = {
   ...REFUSAL_TEXT,
+  already_labelled: "That row is already labelled. Leave a note instead.",
   not_found: "That row is not in this community's bank rows.",
   row_removed: "The bank removed that row.",
   other_source: "That year is in Past Years from a reference ledger.",
@@ -223,7 +224,7 @@ interface RowProblem {
 
 function refuseRows(problems: readonly RowProblem[]): never {
   const first = problems[0]!;
-  const status = first.reason === "not_found" ? 404 : (STATUS[first.reason as LineRefusalReason] ?? (first.reason === "row_removed" || first.reason === "other_source" ? 409 : 422));
+  const status = first.reason === "not_found" ? 404 : (STATUS[first.reason as LineRefusalReason] ?? (["row_removed", "other_source", "already_labelled"].includes(first.reason) ? 409 : 422));
   return refusePast(status as 404 | 409 | 422, first.reason, problems.length > 1 ? `${problems.length} rows could not be labelled. ${ROW_TEXT[first.reason]}` : ROW_TEXT[first.reason], {
     rows: problems,
   });
@@ -235,15 +236,28 @@ function refuseRows(problems: readonly RowProblem[]): never {
  * `replaceParty`: a row whose lines name one home that differs from the home
  * already on the row is refused (409 `party_differs`) unless the person said
  * to change it.
+ *
+ * `suggest` (PB.11): a past books helper at the suggest level. The lines are
+ * written as suggestions (`suggested_from: helper`, the helper in
+ * `suggested_by`, nobody in `confirmed_by`), counted nowhere until someone who
+ * labels confirms them; they replace only a row's unconfirmed lines (a row
+ * with a confirmed line is refused) and put no home on the row.
+ * Confirming a helper's suggestion keeps the helper named.
  */
-export async function labelRows(event: H3Event, orgId: string, items: readonly LabelItem[], opts: { replaceParty?: boolean } = {}) {
+export async function labelRows(event: H3Event, orgId: string, items: readonly LabelItem[], opts: { replaceParty?: boolean; suggest?: boolean } = {}) {
   if (!items.length) refusePast(400, "no_rows", "Choose the rows to label.");
   if (items.length > MAX_BULK_ROWS) refusePast(400, "too_many_rows", `Label at most ${MAX_BULK_ROWS} rows at once.`);
   const ids = items.map((i) => i.rowId);
   if (new Set(ids).size !== ids.length) refusePast(400, "row_twice", "A row is in the list twice.");
 
-  const { viewer, read } = await pastBooksGate(event, orgId, "canLabel", "Labelling past bank rows", { write: true, specs: labelSpecs(orgId, ids) });
+  const suggest = opts.suggest === true;
+  const { viewer, read } = await pastBooksGate(event, orgId, suggest ? "canSuggest" : "canLabel", suggest ? "Suggesting labels" : "Labelling past bank rows", {
+    write: true,
+    specs: labelSpecs(orgId, ids),
+  });
   const ctx = contextOf(read);
+  const oldOf = new Map<string, Record<string, any>[]>();
+  for (const l of read.lines ?? []) oldOf.set(String(bankRefId(l.row)), [...(oldOf.get(String(bankRefId(l.row))) ?? []), l]);
   const rowsById = new Map((read.rows ?? []).map((r) => [String(r.id), r]));
   const accountFund = new Map((read.accounts ?? []).map((a) => [String(a.id), bankRefId(a.fund)]));
   const yearsByNumber = new Map((read.years ?? []).map((y) => [Number(y.year), y]));
@@ -266,6 +280,11 @@ export async function labelRows(event: H3Event, orgId: string, items: readonly L
       problems.push({ rowId: item.rowId, reason: "other_source" });
       continue;
     }
+    // A helper suggests only where nothing is confirmed yet (PB.11).
+    if (suggest && (oldOf.get(item.rowId) ?? []).some((l) => bankRefId(l.confirmed_by))) {
+      problems.push({ rowId: item.rowId, reason: "already_labelled" });
+      continue;
+    }
     const given = item.whole ? [{ ...item.whole, amountCents: cents(row.amount) }] : item.lines;
     const lines = given.map((l) => normaliseLine(l, { accountFundId: accountFund.get(bankRefId(row.account) ?? "") ?? null }));
     const refusal = lineRefusal({ amountCents: cents(row.amount), date: String(row.date).slice(0, 10), source: row.source ?? "plaid" }, lines, {
@@ -283,7 +302,7 @@ export async function labelRows(event: H3Event, orgId: string, items: readonly L
   // §4.1: one home → that home on the row, its wording remembered; several → none.
   const partyWrites: PartyWrite[] = [];
   const differs: string[] = [];
-  for (const { row, lines } of ready) {
+  for (const { row, lines } of suggest ? [] : ready) {
     const home = singleHomeOf(lines);
     const current = bankRefId(row.unit);
     if (home) {
@@ -300,6 +319,9 @@ export async function labelRows(event: H3Event, orgId: string, items: readonly L
   const years = await createPastYears(orgId, viewer.userId, ready.map((r) => r.year), read);
   const old = (read.lines ?? []).map((l) => String(l.id));
   const at = new Date().toISOString();
+  const byField = suggestedByFields().length > 0;
+  /** The helper a row's suggestion came from, kept when it is confirmed. */
+  const helperOf = (rowId: string) => bankRefId((oldOf.get(rowId) ?? []).find((l) => l.suggested_from === "helper" && bankRefId(l.suggested_by))?.suggested_by);
   const rows = ready.flatMap(({ row, lines, year }) =>
     lines.map((l, position) => ({
       organization: orgId,
@@ -317,15 +339,16 @@ export async function labelRows(event: H3Event, orgId: string, items: readonly L
       vendor: l.vendorId ?? null,
       other_row: l.otherRowId ?? null,
       note: l.note ?? null,
-      suggested_from: l.suggestedFrom ?? null,
+      suggested_from: suggest ? "helper" : (l.suggestedFrom ?? null),
       suggested_reason: l.suggestedReason ?? null,
-      confirmed_by: viewer.userId,
-      confirmed_at: at,
+      ...(byField ? { suggested_by: suggest ? viewer.userId : l.suggestedFrom === "helper" ? helperOf(String(row.id)) : null } : {}),
+      confirmed_by: suggest ? null : viewer.userId,
+      confirmed_at: suggest ? null : at,
     })),
   );
   if (old.length) await guardBank(() => getTypedDirectus().request(deleteItems("bank_row_lines", old)));
-  const made = await guardBank(() => createManyAs<Record<string, any>>("bank_row_lines", rows, viewer.userId, { query: { fields: [...LINE_FIELDS] } }));
-  const { remembered } = await writeRowParties(orgId, viewer.userId, partyWrites);
+  const made = await guardBank(() => createManyAs<Record<string, any>>("bank_row_lines", rows, viewer.userId, { query: { fields: [...LINE_FIELDS, ...suggestedByFields()] } }));
+  const { remembered } = suggest ? { remembered: [] as string[] } : await writeRowParties(orgId, viewer.userId, partyWrites);
 
   const byRow = new Map<string, Record<string, any>[]>();
   for (const l of made) byRow.set(String(bankRefId(l.row)), [...(byRow.get(String(bankRefId(l.row))) ?? []), l]);
@@ -335,6 +358,9 @@ export async function labelRows(event: H3Event, orgId: string, items: readonly L
       return { id: String(row.id), state: stateOf(lines, cents(row.amount)), lines: lines.map(lineOut) };
     }),
     remembered,
+    viewer,
+    members: (read.members ?? []) as any[],
+    written: ready.map(({ row }) => ({ id: String(row.id), date: String(row.date).slice(0, 10), name: String(row.name || row.merchant || "Bank row"), amount: Number(row.amount) })),
   };
 }
 

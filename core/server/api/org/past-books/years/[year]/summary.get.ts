@@ -11,5 +11,5 @@ import { readPastReport, reportYear } from "#core/server/utils/past-report";
 export default defineEventHandler(async (event) => {
   const year = reportYear(event);
   const orgId = await bankOrgId(event, getQuery(event).orgId);
-  return (await readPastReport(event, orgId, year)).report;
+  return (await readPastReport(event, orgId, year, { helper: true })).report;
 });

@@ -518,6 +518,38 @@ greps for imports).
 - The party route call from labelling (§4.1) is made by the worksheet route on the server with the
   worksheet's own access check, not by the client calling `party.post.ts` (whose gate is `bank_feed`).
 
+### 11.1 The past books helper (PB.11, settled 2026-12-13)
+
+- **Who**: a named member whose membership is `active` with a login (invited, accepted, active).
+  A pending, archived or inactive membership, or one with no login, is refused; a grant creates,
+  invites and emails no one. A grant holds only while that membership stays active with that login.
+- **Granted by** admins, the President, `records:keep` (the Treasurer, the Secretary); a property
+  manager only when `hoa_organizations.modules.managers_may_grant_past_helpers` is true (an admin
+  or a board seat sets it on the Helpers section; off unless set).
+- **Levels**: `read_note` (years list, a year's rows, summary, Homes, Compare, PDF and CSV; notes on
+  rows) and `suggest` (also `POST rows/[id]/suggest`: lines with `suggested_from: helper`,
+  `suggested_by` the helper, `confirmed_by` empty; only on rows with nothing confirmed; no home put
+  on the row, no payer name remembered). Confirming is the label routes' (`canLabel`), as for
+  PB.8a's suggestions; confirming keeps `suggested_by`.
+- **Never**: upload, accounts, rates, the grid's writes, asks, review, close, reopen, share, owners,
+  the books' preview, approvals, live money. `pastBooksGate` admits a helper to `canRead` only on a
+  route that opts in (`helper: true`), so a route added later never shows them more.
+- **Storage**: `past_helpers` (one grant: `member`, `user`, `level`, `expires_at`, `granted_by`,
+  `renewed_at/by`, `revoked_at/by`, author fields) and `past_row_notes` (`row` CASCADE, `past_year`,
+  `note`, `author`, `helper` when written under a grant, author fields), both server token only and
+  `FULL_ONLY` in the export; `bank_row_lines.suggested_by` and the `helper` choice on
+  `suggested_from`. Script `pnpm add:past-helpers` (dry run by default). Until it is applied the
+  reads name none of it and the writes answer 409 `not_ready`.
+- **Time**: 60 days unless 1–365 are chosen; Renew sets a new end that many days from today; Take
+  Back ends it at once (a taken-back grant is granted again, not renewed).
+- **Logged** (board-only ledger lines): `past_helper_granted`, `_renewed`, `_revoked` under the
+  granter's name; `past_helper_noted` (the note in the payload) and `past_helper_suggested` under
+  the helper's. Notes by the board are kept on the row, not logged.
+- **Warning** before every grant, acknowledged in the request: "A helper sees every past year's bank
+  rows, including other owners' payments and the homes they paid for."
+- **Nav**: role context answers `pastHelper`; the member layout gains `past-years-helper` while a
+  grant holds.
+
 ---
 
 ## 12. The schema script: `scripts/add-past-books.ts` (PB.1, dry run default)

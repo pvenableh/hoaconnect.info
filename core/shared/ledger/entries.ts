@@ -2885,6 +2885,103 @@ export function buildOwnerStartSetEntry(input: {
   };
 }
 
+// ── Past books helpers (docs/spec-past-books.md §15 PB.11) ──────────────────
+
+const helperDay = (iso: string | null) =>
+  iso ? new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }) : "no end date";
+
+/**
+ *   "Pat Lee gave Sam Ray past books helper access (Read and note) until Feb 11, 2027."
+ *   "Pat Lee renewed Sam Ray's past books helper access until Apr 12, 2027."
+ *   "Pat Lee took back Sam Ray's past books helper access."
+ * Board-only.
+ */
+export function buildPastHelperEntry(input: {
+  readonly organizationId: string;
+  readonly organizationName: string | null;
+  readonly change: "granted" | "renewed" | "revoked";
+  readonly grantId: string;
+  readonly memberId: string | null;
+  readonly helperName: string;
+  readonly levelText: string;
+  readonly expiresAt: string | null;
+  readonly actor: LedgerActor;
+  readonly occurredAt: string;
+}): LedgerEntry {
+  const eventType = `past_helper_${input.change}` as const;
+  const summary =
+    input.change === "granted"
+      ? `${input.actor.name} gave ${input.helperName} past books helper access (${input.levelText}) until ${helperDay(input.expiresAt)}.`
+      : input.change === "renewed"
+        ? `${input.actor.name} renewed ${input.helperName}'s past books helper access until ${helperDay(input.expiresAt)}.`
+        : `${input.actor.name} took back ${input.helperName}'s past books helper access.`;
+  return {
+    schema_version: LEDGER_SCHEMA_VERSION,
+    organization: input.organizationId,
+    event_type: eventType,
+    occurred_at: input.occurredAt,
+    actor_user: input.actor.userId,
+    actor_name: input.actor.name,
+    actor_email: input.actor.email,
+    visibility: defaultVisibilityFor(eventType),
+    summary,
+    payload: {
+      organization_name: input.organizationName,
+      grant_id: input.grantId,
+      member_id: input.memberId,
+      helper_name: input.helperName,
+      level: input.levelText,
+      expires_at: input.expiresAt,
+    },
+  };
+}
+
+/** "Mar 3, 2026 ZELLE FROM J SMITH (+$1,280.00)" */
+const helperRowText = (r: { date: string; name: string; amount: number }) =>
+  `${new Date(`${r.date.slice(0, 10)}T00:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" })} ${r.name} (${r.amount < 0 ? "-" : "+"}$${Math.abs(r.amount).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })})`;
+
+/**
+ *   "Sam Ray (past books helper) noted Mar 3, 2026 ZELLE FROM J SMITH (+$1,280.00)."
+ *   "Sam Ray (past books helper) suggested labels for 3 past bank rows."
+ * Under the helper's own name. Board-only.
+ */
+export function buildPastHelperWorkEntry(input: {
+  readonly organizationId: string;
+  readonly organizationName: string | null;
+  readonly work: "noted" | "suggested";
+  readonly grantId: string;
+  readonly rows: ReadonlyArray<{ id: string; date: string; name: string; amount: number }>;
+  readonly note?: string | null;
+  readonly actor: LedgerActor;
+  readonly occurredAt: string;
+}): LedgerEntry {
+  const eventType = `past_helper_${input.work}` as const;
+  const first = input.rows[0];
+  const summary =
+    input.work === "noted"
+      ? `${input.actor.name} (past books helper) noted ${first ? helperRowText(first) : "a past bank row"}.`
+      : input.rows.length === 1 && first
+        ? `${input.actor.name} (past books helper) suggested labels for ${helperRowText(first)}.`
+        : `${input.actor.name} (past books helper) suggested labels for ${input.rows.length} past bank rows.`;
+  return {
+    schema_version: LEDGER_SCHEMA_VERSION,
+    organization: input.organizationId,
+    event_type: eventType,
+    occurred_at: input.occurredAt,
+    actor_user: input.actor.userId,
+    actor_name: input.actor.name,
+    actor_email: input.actor.email,
+    visibility: defaultVisibilityFor(eventType),
+    summary,
+    payload: {
+      organization_name: input.organizationName,
+      grant_id: input.grantId,
+      row_ids: input.rows.map((r) => r.id),
+      ...(input.work === "noted" ? { note: input.note ?? null } : {}),
+    },
+  };
+}
+
 // ── Pay links (docs/spec-pay-link.md §2.5, §6.3, package 3.1b) ───────────────
 
 /**

@@ -407,7 +407,9 @@ export interface BankRowLine {
 	/** @description A person's note. */
 	note?: string | null;
 	/** @description Where a suggestion came from. */
-	suggested_from?: 'assistant' | 'same_payee' | 'dues_amount' | 'pairing' | 'split_rule' | null;
+	suggested_from?: 'assistant' | 'same_payee' | 'dues_amount' | 'pairing' | 'split_rule' | 'helper' | null;
+	/** @description The helper who suggested the line (PB.11). */
+	suggested_by?: DirectusUser | string | null;
 	/** @description Why it was suggested. */
 	suggested_reason?: string | null;
 	/** @description Who confirmed it. Empty: a suggestion, counted nowhere. */
@@ -3516,6 +3518,56 @@ export interface PastReferenceRow {
 	date_updated?: string | null;
 }
 
+export interface PastHelper {
+	/** @primaryKey */
+	id: string;
+	/** @description The community. @required */
+	organization: HoaOrganization | string;
+	/** @description The helper's membership (active when granted). @required */
+	member: HoaMember | string;
+	/** @description The helper's login. */
+	user?: DirectusUser | string | null;
+	/** @description Read and note, or read, note and suggest labels. */
+	level?: 'read_note' | 'suggest';
+	/** @description When the access ends. */
+	expires_at?: string | null;
+	/** @description Who granted it. */
+	granted_by?: DirectusUser | string | null;
+	/** @description When it was last renewed. */
+	renewed_at?: string | null;
+	/** @description Who renewed it. */
+	renewed_by?: DirectusUser | string | null;
+	/** @description When it was taken back. */
+	revoked_at?: string | null;
+	/** @description Who took it back. */
+	revoked_by?: DirectusUser | string | null;
+	user_created?: DirectusUser | string | null;
+	date_created?: string | null;
+	user_updated?: DirectusUser | string | null;
+	date_updated?: string | null;
+}
+
+export interface PastRowNote {
+	/** @primaryKey */
+	id: string;
+	/** @description The community. @required */
+	organization: HoaOrganization | string;
+	/** @description The past bank row. @required */
+	row: BankTransaction | string;
+	/** @description The worksheet year, once made. */
+	past_year?: PastYear | string | null;
+	/** @description What the author knows about the row. */
+	note?: string | null;
+	/** @description Who wrote it. */
+	author?: DirectusUser | string | null;
+	/** @description The helper grant it was written under, if any. */
+	helper?: PastHelper | string | null;
+	user_created?: DirectusUser | string | null;
+	date_created?: string | null;
+	user_updated?: DirectusUser | string | null;
+	date_updated?: string | null;
+}
+
 export interface PastYearNote {
 	/** @primaryKey */
 	id: string;
@@ -4864,8 +4916,10 @@ export interface Schema {
 	ops_audit_log: OpsAuditLog[];
 	ops_job_heartbeats: OpsJobHeartbeat[];
 	org_audit_log: OrgAuditLog[];
+	past_helpers: PastHelper[];
 	past_rates: PastRate[];
 	past_reference_rows: PastReferenceRow[];
+	past_row_notes: PastRowNote[];
 	past_year_notes: PastYearNote[];
 	past_years: PastYear[];
 	pay_links: PayLink[];
@@ -5054,8 +5108,10 @@ export enum CollectionNames {
 	ops_audit_log = 'ops_audit_log',
 	ops_job_heartbeats = 'ops_job_heartbeats',
 	org_audit_log = 'org_audit_log',
+	past_helpers = 'past_helpers',
 	past_rates = 'past_rates',
 	past_reference_rows = 'past_reference_rows',
+	past_row_notes = 'past_row_notes',
 	past_year_notes = 'past_year_notes',
 	past_years = 'past_years',
 	pay_links = 'pay_links',

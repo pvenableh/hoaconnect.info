@@ -15,7 +15,7 @@ export default defineEventHandler(async (event) => {
   const year = reportYear(event);
   const query = getQuery(event);
   const orgId = await bankOrgId(event, query.orgId);
-  const data = await readPastReport(event, orgId, year);
+  const data = await readPastReport(event, orgId, year, { helper: true });
   const compared = query.part === "compared";
   if (compared && !data.report.compare) refusePast(404, "no_old_records", "There are no old records to compare for this year.");
   setHeader(event, "Content-Type", "text/csv; charset=utf-8");

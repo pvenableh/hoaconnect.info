@@ -425,6 +425,9 @@ export const EXPORT_MAP: readonly ExportEntry[] = [
   direct("past_rates", "Past dues and assessment rates", FULL_ONLY),
   direct("past_reference_rows", "Old ledger rows", FULL_ONLY),
   direct("past_year_notes", "Owner notes on past years", FULL_ONLY),
+  // PB.11: who was given time-limited access to Past Years, and their notes on rows.
+  direct("past_helpers", "Past books helpers", FULL_ONLY),
+  direct("past_row_notes", "Notes on past bank rows", FULL_ONLY),
   // The names a unit or vendor goes by at the bank (§12 there): a successor
   // manager needs them to place the next payment.
   direct("payment_names", "Names on payments", BOTH),

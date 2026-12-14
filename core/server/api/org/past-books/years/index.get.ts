@@ -5,7 +5,8 @@
  * not yet, with the dollars not yet labelled. Suggestions count as not
  * labelled. Years with rows and years already made are both listed.
  *
- * Who: admins, `money:read`, the bookkeeper; then payments or funds.
+ * Who: admins, `money:read`, the bookkeeper, a past books helper (PB.11); then
+ * payments or funds. `helper` says what a helper may do here.
  */
 import { bankOrgId, bankRefId, booksStartFrom, guardBank } from "#core/server/utils/bank";
 import { readItemsBatch } from "#core/server/utils/directus-graphql";
@@ -16,7 +17,7 @@ import { rowState } from "#core/shared/bank/row-lines";
 
 export default defineEventHandler(async (event) => {
   const orgId = await bankOrgId(event, getQuery(event).orgId);
-  const { viewer, read } = await pastBooksGate(event, orgId, "canRead", "Past Years", { write: false, specs: yearSpecs(orgId) });
+  const { viewer, read } = await pastBooksGate(event, orgId, "canRead", "Past Years", { write: false, helper: true, specs: yearSpecs(orgId) });
   const start = booksStartFrom(read);
   const org = { organization: { _eq: orgId } };
   const past = start ? { _or: [{ source: { _eq: "upload" } }, { date: { _lt: start } }] } : { source: { _eq: "upload" } };
@@ -65,5 +66,12 @@ export default defineEventHandler(async (event) => {
         notLabelled: t.unlabelledCents / 100,
       };
     });
-  return { startDate: start, canLabel: viewer.access.canLabel, canUpload: viewer.access.canUpload, years };
+  return {
+    startDate: start,
+    canLabel: viewer.access.canLabel,
+    canUpload: viewer.access.canUpload,
+    canGrant: viewer.access.canGrant,
+    helper: viewer.helper && !viewer.access.canRead ? { level: viewer.helper.level, expiresAt: viewer.helper.expiresAt } : null,
+    years,
+  };
 });

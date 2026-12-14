@@ -17,6 +17,7 @@
 import type { H3Event } from "h3";
 import { capabilitiesFor } from "#core/shared/permissions";
 import { pastBooksAccess, type PastBooksAccess } from "#core/shared/bank/past-access";
+import { activeHelperGrant, canGrantHelpers, HELPER_LEVELS, type HelperLevel } from "#core/shared/bank/past-helpers";
 import {
   balanceJump, columnMapProblem, csvHeaders, dedupeImport, feedHorizon, jumpText, looksLikeOfx, readCsvStatement, readOfxStatement, proveImport,
   statementTitle, uploadExternalId, type BalanceJump, type ColumnMap, type IncomingRow, type ReadStatement, type StoredRow,
@@ -25,9 +26,9 @@ import { pdfStatementFrom, readPdfStatement, rowsInDoubt, type PdfStatement, typ
 import { cents } from "#core/shared/money/charge-corrections";
 import { orgHatsFrom } from "#core/server/utils/money-access";
 import { orgMembersSpec, seatsOfMembers } from "#core/server/utils/money-approvals";
-import { orgGateSpecs, rememberOrgGate, requireAnyModule } from "#core/server/utils/addons";
+import { ORG_GATE_KEY, orgGateSpecs, rememberOrgGate, requireAnyModule } from "#core/server/utils/addons";
 import { readBatchWithLead, refuseWhileQuickbooksLeads } from "#core/server/utils/quickbooks";
-import { readItemsBatch } from "#core/server/utils/directus-graphql";
+import { liveFieldsOf, readItemsBatch } from "#core/server/utils/directus-graphql";
 import { bankRefId, booksStartFrom, booksStartSpecs, guardBank } from "#core/server/utils/bank";
 import { createAs } from "#core/server/utils/create-as";
 import { storeRecordUpload } from "#core/server/utils/private-uploads";
@@ -47,6 +48,8 @@ export interface PastBooksViewer {
   userId: string;
   isAdmin: boolean;
   access: PastBooksAccess;
+  /** The caller's past books helper grant that holds now (PB.11), or null. */
+  helper: { id: string; level: HelperLevel; expiresAt: string | null; memberId: string | null } | null;
 }
 
 const NEED_TEXT: Record<keyof PastBooksAccess, string> = {
@@ -54,32 +57,74 @@ const NEED_TEXT: Record<keyof PastBooksAccess, string> = {
   canUpload: "admins, the Treasurer and the Secretary",
   canLabel: "the board, admins and the bookkeeper",
   canReopen: "admins",
+  canNote: "the board, admins, the bookkeeper and past books helpers",
+  canSuggest: "past books helpers who may suggest labels",
+  canGrant: "admins, the President, the Treasurer and the Secretary",
 };
+
+/** What a helper grant's reads name (PB.11). */
+export const HELPER_FIELDS = ["id", "member", "user", "level", "expires_at", "revoked_at", "granted_by", "renewed_at", "renewed_by", "revoked_by", "date_created"] as const;
+
+/**
+ * PB.11's collections are there (the layout knows `past_helpers`). Until Peter
+ * applies `pnpm add:past-helpers`, nothing reads or writes a grant or a note.
+ */
+export const helpersReady = (): boolean => liveFieldsOf("past_helpers", ["id"]).length > 0 && liveFieldsOf("past_row_notes", ["id"]).length > 0;
+
+/** `bank_row_lines.suggested_by`, once it exists. */
+export const suggestedByFields = (): string[] => liveFieldsOf("bank_row_lines", ["suggested_by"]);
 
 /**
  * Who is asking, then the module, then (for a write) the QuickBooks lock and
  * the demo's read only. `specs` are read in the same request.
+ *
+ * `helper`: a read route that a past books helper may use (rows, summary,
+ * compare). A helper is admitted to `canRead` only there; `canNote` and
+ * `canSuggest` admit them wherever they are the need.
  */
 export async function pastBooksGate(
   event: H3Event,
   orgId: string,
   need: keyof PastBooksAccess,
   doing: string,
-  opts: { write: boolean; specs?: Record<string, any> },
+  opts: { write: boolean; specs?: Record<string, any>; helper?: boolean },
 ): Promise<{ viewer: PastBooksViewer; read: Record<string, any[]> }> {
-  const specs = { members: orgMembersSpec(orgId), ...orgGateSpecs(orgId), ...(opts.specs ?? {}) };
+  const session = await requireUserSession(event);
+  const sessionUser = String((session.user as { id?: unknown } | undefined)?.id ?? "");
+  const helperSpecs = helpersReady() && sessionUser
+    ? {
+        pastHelpersOwn: {
+          collection: "past_helpers",
+          fields: [...HELPER_FIELDS],
+          filter: { organization: { _eq: orgId }, user: { _eq: sessionUser }, revoked_at: { _null: true } },
+          limit: -1,
+        },
+      }
+    : {};
+  const specs = { members: orgMembersSpec(orgId), ...orgGateSpecs(orgId), ...helperSpecs, ...(opts.specs ?? {}) };
   const { read, lead } = await readBatchWithLead((s) => guardBank(() => readItemsBatch(s)) as Promise<Record<string, any[]>>, specs, orgId);
   const org = rememberOrgGate(event, orgId, read as Record<string, any[]>);
   const members = (read.members ?? []) as any[];
   const hats = await orgHatsFrom(event, members, seatsOfMembers(members, orgId));
-  const access = pastBooksAccess({ isAdmin: hats.isAdmin, caps: capabilitiesFor(hats.offices), bookkeeper: hats.managerGrants?.bookkeeper === true });
-  if (!access[need]) throw createError({ statusCode: 403, statusMessage: `${doing} is for ${NEED_TEXT[need]}.` });
+  const caps = capabilitiesFor(hats.offices);
+  const grant = activeHelperGrant((read.pastHelpersOwn ?? []) as any[], hats.userId, members, new Date());
+  const level = grant ? ((HELPER_LEVELS as readonly string[]).includes(grant.level) ? (grant.level as HelperLevel) : "read_note") : null;
+  const access = pastBooksAccess({
+    isAdmin: hats.isAdmin,
+    caps,
+    bookkeeper: hats.managerGrants?.bookkeeper === true,
+    helper: level,
+    canGrant: canGrantHelpers({ isAdmin: hats.isAdmin, offices: hats.offices, caps, manager: hats.managerGrants !== null, modules: (read[ORG_GATE_KEY]?.[0] as any)?.modules }),
+  });
+  const admitted = access[need] || (need === "canRead" && opts.helper === true && !!level);
+  if (!admitted) throw createError({ statusCode: 403, statusMessage: `${doing} is for ${NEED_TEXT[need]}.` });
   await requireAnyModule(event, orgId, ["payments", "funds"]);
   if (opts.write) {
     if (lead) refuseWhileQuickbooksLeads();
     if (org?.is_demo) refusePast(403, "demo_read_only", "The demo community's books are read only.");
   }
-  return { viewer: { userId: hats.userId, isAdmin: hats.isAdmin, access }, read: read as Record<string, any[]> };
+  const helper = grant && level ? { id: String(grant.id), level, expiresAt: (grant.expires_at ?? null) as string | null, memberId: bankRefId(grant.member) } : null;
+  return { viewer: { userId: hats.userId, isAdmin: hats.isAdmin, access, helper }, read: read as Record<string, any[]> };
 }
 
 // ── The upload ──────────────────────────────────────────────────────────────
