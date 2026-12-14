@@ -44,6 +44,7 @@ import {
   type DigestSection,
 } from "../core/shared/notifications/preferences";
 import { resolveEmailBranding } from "../core/server/utils/email-branding";
+import { isOutboundAllowed, outboundAllowList } from "../core/server/utils/sendgrid";
 import { buildEmailHtml, buildEmailText } from "../core/server/utils/email-templates-mjml";
 import { suppressionReason } from "../core/shared/email/email-class";
 import { validTimeZone } from "../core/shared/email/recurrence";
@@ -238,6 +239,8 @@ async function sendViaSendgrid(msg: {
     ...(msg.customArgs ? { custom_args: msg.customArgs } : {}),
     ...(msg.headers && Object.keys(msg.headers).length ? { headers: msg.headers } : {}),
   };
+  // The app's dev allow-list (OUTBOUND_EMAIL_ONLY_TO) holds here too.
+  if (!isOutboundAllowed(msg.to, outboundAllowList())) return console.log(`   📭 not sent (OUTBOUND_EMAIL_ONLY_TO): ${msg.subject}`);
   const res = await fetch("https://api.sendgrid.com/v3/mail/send", {
     method: "POST",
     headers: { Authorization: `Bearer ${SENDGRID_API_KEY}`, "Content-Type": "application/json" },

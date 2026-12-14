@@ -105,7 +105,7 @@ import { bellAllowed, emailMasterOn } from "../core/shared/notifications/prefere
 import { TEST_MODE_NOTICE } from "../core/shared/billing/stripe-mode";
 import { resolveEmailBranding } from "../core/server/utils/email-branding";
 import { buildEmailHtml, buildEmailText } from "../core/server/utils/email-templates-mjml";
-import { resolveSender } from "../core/server/utils/sendgrid";
+import { isOutboundAllowed, outboundAllowList, resolveSender } from "../core/server/utils/sendgrid";
 import { essentialEmailAllowed } from "../core/shared/email/email-class";
 import { resolveReminderSettings } from "../core/shared/reminders/settings";
 import { runWithHeartbeat } from "./lib/job-heartbeat";
@@ -1039,6 +1039,8 @@ async function sendViaSendgrid(msg: {
   /** A test community's mail is validated by SendGrid and delivered to no one. */
   sandbox?: boolean;
 }): Promise<void> {
+  // The app's dev allow-list (OUTBOUND_EMAIL_ONLY_TO) holds here too.
+  if (!isOutboundAllowed(msg.to, outboundAllowList())) return console.log(`   📭 not sent (OUTBOUND_EMAIL_ONLY_TO): ${msg.subject}`);
   const res = await fetch("https://api.sendgrid.com/v3/mail/send", {
     method: "POST",
     headers: { Authorization: `Bearer ${SENDGRID_API_KEY}`, "Content-Type": "application/json" },
