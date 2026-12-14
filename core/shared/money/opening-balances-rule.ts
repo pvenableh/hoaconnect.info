@@ -7,7 +7,12 @@
  *       largest figure any source entered for it: an import or list line
  *       (its snapshot's entered figure), a Past Years line (the home's
  *       difference for the year), or 4.11's single asks (each its own debt,
- *       so they add up). Two sources posting the same debt fail here
+ *       so they add up). Two sources posting the same debt fail here.
+ *       A home with a Past Years line is also checked on its TOTAL across
+ *       funds (Decided, Peter 2026-12-14): Past Years holds the whole balance
+ *       in Operating, so a file's Reserve part asked again passes per fund but
+ *       not here. A list's figure is its lines for the home added up, or the
+ *       home total 5.2 froze on its lines (`homeEnteredCents`)
  *   (b) every 5.2 line (its snapshot's `source` is `import` or `grid`) is its
  *       source line less what was already there, to the cent: the import's
  *       stored line (`setup_imports.balances`) or the list's figures frozen on
@@ -99,6 +104,39 @@ export function openingBalancesRule(input: OpeningBalancesRows): { checked: numb
     if (posted > most) {
       failures.push({
         message: `${group.length} balances brought forward for one home${fundKey(group[0]!.fundId) ? "" : " in Operating"} add up to ${usd(posted)}, more than the ${usd(most)} any source entered: the same debt was brought forward twice`,
+        rows: group.map((l) => adj(l.id)),
+      });
+    }
+  }
+
+  // (a) for a Past Years home: Σ posted across funds ≤ the largest total any source entered.
+  const homes = new Map<string, Line[]>();
+  for (const l of lines) {
+    if (l.status !== "posted" || l.amountCents < 0 || !l.unitId) continue;
+    homes.set(l.unitId, [...(homes.get(l.unitId) ?? []), l]);
+  }
+  for (const group of homes.values()) {
+    // One fund only: the per-fund check above already covers it.
+    if (!group.some((l) => l.pastYearId) || new Set(group.map((l) => fundKey(l.fundId))).size < 2) continue;
+    checked++;
+    const posted = group.reduce((s, l) => s + l.amountCents + l.feesCents, 0);
+    const lists = new Map<string, number>();
+    for (const l of group.filter(isListLine)) {
+      const k = String(l.approvalId ?? l.snap!.importId ?? l.id);
+      const line = Number(l.snap!.enteredCents ?? 0) + Number(l.snap!.enteredFeesCents ?? 0);
+      // A home netted on its total froze the list's figure for the whole home on each line asked.
+      const home = l.snap!.homeEnteredCents != null ? Number(l.snap!.homeEnteredCents) : null;
+      lists.set(k, home != null ? Math.max(lists.get(k) ?? 0, home) : (lists.get(k) ?? 0) + line);
+    }
+    const entered = [
+      ...lists.values(),
+      ...group.filter((l) => l.pastYearId).map((l) => Number(l.snap?.differenceCents ?? l.snap?.amountCents ?? l.amountCents + l.feesCents)),
+      group.filter((l) => !l.pastYearId && !isListLine(l)).reduce((s, l) => s + l.amountCents + l.feesCents, 0),
+    ];
+    const most = Math.max(0, ...entered.map((n) => (Number.isFinite(n) ? n : 0)));
+    if (posted > most) {
+      failures.push({
+        message: `A home brought forward in Past Years has ${usd(posted)} brought forward across its funds, more than the ${usd(most)} any source entered: the same debt was brought forward twice`,
         rows: group.map((l) => adj(l.id)),
       });
     }

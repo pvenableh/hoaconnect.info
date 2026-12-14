@@ -104,7 +104,7 @@ describe("planBalances", () => {
   it("entered larger: the difference is asked, and the line says so", () => {
     const p = plan([entry({ owedCents: 106666 })], [adj({ unitId: "u101", amountCents: 53333, pastYearId: "py" })]);
     expect(p.broughtForward).toEqual([
-      expect.objectContaining({ unitId: "u101", memberId: "m101", owner: "Ana Ruiz", fundId: null, fundName: "Operating", cents: 53333, enteredCents: 106666, already: 53333, words: "$1,066.66 owed; $533.33 already brought forward; asking for $533.33" }),
+      expect.objectContaining({ unitId: "u101", memberId: "m101", owner: "Ana Ruiz", fundId: null, fundName: "Operating", cents: 53333, enteredCents: 106666, already: 53333, words: "$1,066.66 owed; $533.33 already brought forward from Past Years; asking for $533.33" }),
     ]);
     expect(p.totals).toMatchObject({ broughtForwardCents: 53333, homes: 1 });
   });
@@ -129,6 +129,40 @@ describe("planBalances", () => {
     expect(p.credits.map((c) => [c.unitNumber, c.cents, c.already])).toEqual([["307", 40000, 0], ["101", 20000, 10000]]);
     expect(p.problems).toEqual([{ line: 2, words: "Unit 204: a credit is held in Operating. Put the $100.00 on an Operating line." }]);
     expect(p.totals.creditCents).toBe(60000);
+  });
+
+  it("a Past Years home is netted on its total across funds (Decided, Peter 2026-12-14)", () => {
+    // Past Years put Unit 101's whole $1,000.00 in Operating; the file splits it $600 Operating + $400 Roof.
+    const py = adj({ unitId: "u101", memberId: "m101", amountCents: 100000, pastYearId: "py" });
+    const split = [entry({ line: 1, owedCents: 60000 }), entry({ line: 2, fund: "Roof assessment", owedCents: 40000 })];
+    const same = plan(split, [py]);
+    expect(same.broughtForward).toEqual([]);
+    expect(same.totals.broughtForwardCents).toBe(0);
+    expect(same.listed).toEqual([
+      { line: 1, home: "Unit 101", words: "Already on the account: $600.00 Operating (from Past Years, posted Jan 2, 2027)." },
+      { line: 2, home: "Unit 101", words: "Already on the account: $400.00 (from Past Years, posted Jan 2, 2027). The $400.00 from Past Years is held in Operating: move it to Roof assessment with a transfer." },
+    ]);
+    // The file says more in all: only the difference is asked, in the fund the pool ran out in.
+    const more = plan([entry({ line: 1, owedCents: 60000 }), entry({ line: 2, fund: "Roof assessment", owedCents: 60000 })], [py]);
+    expect(more.broughtForward).toEqual([
+      expect.objectContaining({ line: 2, fundId: ROOF, cents: 20000, enteredCents: 60000, already: 40000, homeEnteredCents: 120000, words: "$600.00 owed; $400.00 already brought forward from Past Years; asking for $200.00. The $400.00 from Past Years is held in Operating: move it to Roof assessment with a transfer." }),
+    ]);
+    expect(more.totals.broughtForwardCents).toBe(20000);
+    // The file says less in all: nothing asked, the home listed once for a person.
+    const less = plan([entry({ line: 1, owedCents: 50000 }), entry({ line: 2, fund: "Roof assessment", owedCents: 30000 })], [py]);
+    expect(less.broughtForward).toEqual([]);
+    expect(less.listed.at(-1)).toEqual({ line: 2, home: "Unit 101", words: "The list adds up to $800.00; $1,000.00 is already on the account. A balance is never taken back here: answer it with a credit." });
+    // Past Years already split it by fund: each line uses its own fund first, and nothing is to move.
+    const pySplit = [adj({ unitId: "u101", memberId: "m101", amountCents: 60000, pastYearId: "py" }), adj({ unitId: "u101", memberId: "m101", amountCents: 40000, fundId: ROOF, pastYearId: "py" })];
+    const splitPlan = plan([entry({ line: 1, fund: "Roof assessment", owedCents: 40000 }), entry({ line: 2, owedCents: 60000 })], pySplit);
+    expect(splitPlan.broughtForward).toEqual([]);
+    expect(splitPlan.listed.map((l) => l.words)).toEqual([
+      "Already on the account: $400.00 Roof assessment (from Past Years, posted Jan 2, 2027).",
+      "Already on the account: $600.00 Operating (from Past Years, posted Jan 2, 2027).",
+    ]);
+    // Without a Past Years line the rule stays per fund.
+    const single = adj({ unitId: "u101", memberId: "m101", amountCents: 100000 });
+    expect(plan(split, [single]).broughtForward).toEqual([expect.objectContaining({ fundId: ROOF, cents: 40000, already: 0 })]);
   });
 
   it("a home brought forward in Past Years and then in an import is asked once", () => {
@@ -196,6 +230,19 @@ describe("books rule 24", () => {
     });
     expect(r.failures).toEqual([]);
     expect(r.checked).toBeGreaterThan(0);
+  });
+
+  it("checks a Past Years home on its total across funds (Decided, Peter 2026-12-14)", () => {
+    const py = raw({ id: "p1", unit: "u101", member: "m101", amount: "1000.00", past_year: "py", worksheet_snapshot: { differenceCents: 100000, amountCents: 100000 } });
+    const roof = (amount: string, already: number, entered: number, home?: number) =>
+      raw({ id: "r1", unit: "u101", member: "m101", fund: ROOF, amount, approval: "ap1", client_key: "bal:k:bf:2", worksheet_snapshot: { source: "grid", line: 2, fundId: ROOF, enteredCents: entered, enteredFeesCents: 0, alreadyCents: already, alreadyFeesCents: 0, amountCents: Math.round(Number(amount) * 100), feesCents: 0, ...(home ? { homeEnteredCents: home } : {}) } });
+    // The old per-fund netting: the Reserve part asked again. Passes per fund, fails on the total.
+    const twice = openingBalancesRule({ ...base, adjustments: [py, roof("400.00", 0, 40000)] });
+    expect(twice.failures).toHaveLength(1);
+    expect(twice.failures[0]!.message).toMatch(/\$1,400\.00 brought forward across its funds, more than the \$1,000\.00/);
+    // Netted on the total: the file said $1,200 in all, $200 asked in Roof.
+    const once = openingBalancesRule({ ...base, adjustments: [py, roof("200.00", 40000, 60000, 120000)] });
+    expect(once.failures).toEqual([]);
   });
 
   it("fails on a seeded double, naming the home's adjustments", () => {

@@ -223,7 +223,7 @@ describe("Balances on your first day from an import", () => {
     as(WHO.ann);
     const p = await preview();
     const l104 = p.plan.broughtForward.find((l: any) => l.unitNumber === "104");
-    expect(l104).toMatchObject({ cents: 53333, enteredCents: 106666, already: 53333, words: "$1,066.66 owed; $533.33 already brought forward; asking for $533.33" });
+    expect(l104).toMatchObject({ cents: 53333, enteredCents: 106666, already: 53333, words: "$1,066.66 owed; $533.33 already brought forward from Past Years; asking for $533.33" });
     const r = await send(p.fingerprint);
     await approve(r.broughtForward.approval.id);
     expect(books().map((x) => [x.rule, x.failures])).toEqual([[20, []], [24, []]]);

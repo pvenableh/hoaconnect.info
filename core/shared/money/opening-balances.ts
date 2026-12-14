@@ -11,6 +11,13 @@
  *                      fund) already has brought forward from any source,
  *                      waiting or posted, never below zero (§3.3)
  *
+ * A home with a Past Years line (Decided, Peter 2026-12-14) is netted on its
+ * TOTAL across funds: Past Years brings a home's whole balance forward in
+ * Operating, so a file that splits the same debt Operating/Reserve must not
+ * ask for the Reserve part again. The pool is used up line by line; a line in
+ * another fund that it covers says the money is held in Operating and to move
+ * it with a transfer.
+ *
  * One path (§1 rule 6): every line becomes an `owner` opening adjustment in a
  * board-approved batch (`writeOpeningBatch`), posted by `opening-post.ts`. A
  * home brought forward in Past Years and then listed in an import is asked once.
@@ -63,6 +70,11 @@ export interface PlannedBroughtForward {
   /** What the list says. */
   enteredCents: number;
   enteredFeesCents: number;
+  /**
+   * A Past Years home (netted on its total): the list's owed and fees for the
+   * home across all its lines, frozen so books rule 24 can check the total.
+   */
+  homeEnteredCents?: number;
   /** Already brought forward for this home and fund, waiting or posted, from any source. */
   already: number;
   alreadyFees: number;
@@ -327,6 +339,42 @@ export function planBalances(
   };
   const seen = new Map<string, number>();
   const start = longDay(ctx.startDate);
+  // Homes with a live Past Years line are netted on their total, after every line is read (below).
+  type PoolItem = { e: BalanceEntry; h: PaidAheadHome; owner: string; fundId: string | null; fundName: string; owed: number };
+  type Pool = { any: AlreadyOnAccount; items: PoolItem[] };
+  const pools = new Map<string, Pool | null>();
+  const poolOf = (unitId: string): Pool | null => {
+    if (!pools.has(unitId)) {
+      const any = alreadyBroughtForward(ctx.adjustments, { unitId, fundId: "any", operatingFundId: operating });
+      pools.set(unitId, any.lines.some((a) => a.pastYearId) ? { any, items: [] } : null);
+    }
+    return pools.get(unitId)!;
+  };
+  const askLine = (it: PoolItem, net: NetResult, used: { cents: number; feesCents: number }, words: string[]) => {
+    const { e, h } = it;
+    plan.broughtForward.push({
+      line: e.line,
+      unitId: h.unitId,
+      memberId: h.memberId,
+      unitNumber: h.unitNumber,
+      owner: it.owner,
+      fundId: it.fundId,
+      fundName: it.fundName,
+      cents: net.cents,
+      feesCents: net.feesCents,
+      enteredCents: it.owed,
+      enteredFeesCents: e.feesCents,
+      already: used.cents,
+      alreadyFees: used.feesCents,
+      reason: balanceReason(ctx.startDate, e.note),
+      words: words.length ? words.join(". ") : null,
+    });
+    const bill = ctx.openCharges.find((c) => c.unitId === h.unitId && (c.fundId === operating ? null : c.fundId) === it.fundId && c.cents > 0 && net.cents >= c.cents);
+    if (bill) {
+      const month = new Date(`${ctx.startDate.slice(0, 10)}T00:00:00Z`).toLocaleDateString("en-US", { month: "long", timeZone: "UTC" });
+      plan.warnings.push({ line: e.line, words: `${h.label} already has its ${month} bill (${usd(bill.cents)}). Is the ${usd(bill.cents)} here ${month}'s? Then leave it out.` });
+    }
+  };
 
   for (const e of entries) {
     const problem = (words: string) => plan.problems.push({ line: e.line, words });
@@ -404,9 +452,15 @@ export function planBalances(
       }
     }
 
-    // Owed (and fees): netted per home per fund against everything brought forward.
+    // Owed (and fees): netted per home per fund against everything brought forward,
+    // or, for a Past Years home, on the home's total once every line is read.
     const owed = Math.max(0, e.owedCents);
     if (!owed && !e.feesCents) continue;
+    const pool = poolOf(h.unitId);
+    if (pool) {
+      pool.items.push({ e, h, owner, fundId, fundName, owed });
+      continue;
+    }
     const had = alreadyBroughtForward(ctx.adjustments, { unitId: h.unitId, fundId, operatingFundId: operating });
     const net = netBroughtForward({ cents: owed, feesCents: e.feesCents }, had);
     if (net.state === "ask") {
@@ -414,28 +468,7 @@ export function planBalances(
       if (had.cents && owed) words.push(`${usd(owed)} owed; ${usd(had.cents)} already brought forward; asking for ${usd(net.cents)}`);
       if (had.feesCents && e.feesCents) words.push(`${usd(e.feesCents)} fees; ${usd(had.feesCents)} already brought forward; asking for ${usd(net.feesCents)}`);
       if (net.smallerPart) words.push(`The ${net.smallerPart === "owed" ? "amount owed" : "fees"} say less than is already on the account: answer it with a credit.`);
-      plan.broughtForward.push({
-        line: e.line,
-        unitId: h.unitId,
-        memberId: h.memberId,
-        unitNumber: h.unitNumber,
-        owner,
-        fundId,
-        fundName,
-        cents: net.cents,
-        feesCents: net.feesCents,
-        enteredCents: owed,
-        enteredFeesCents: e.feesCents,
-        already: had.cents,
-        alreadyFees: had.feesCents,
-        reason: balanceReason(ctx.startDate, e.note),
-        words: words.length ? words.join(". ") : null,
-      });
-      const bill = ctx.openCharges.find((c) => c.unitId === h.unitId && (c.fundId === operating ? null : c.fundId) === fundId && c.cents > 0 && net.cents >= c.cents);
-      if (bill) {
-        const month = new Date(`${ctx.startDate.slice(0, 10)}T00:00:00Z`).toLocaleDateString("en-US", { month: "long", timeZone: "UTC" });
-        plan.warnings.push({ line: e.line, words: `${h.label} already has its ${month} bill (${usd(bill.cents)}). Is the ${usd(bill.cents)} here ${month}'s? Then leave it out.` });
-      }
+      askLine({ e, h, owner, fundId, fundName, owed }, net, had, words);
     } else if (net.state === "already") {
       const parts = [had.cents ? `${usd(had.cents)} ${fundName}` : null, had.feesCents ? `${usd(had.feesCents)} fees` : null].filter(Boolean).join(" and ");
       plan.listed.push({ line: e.line, home: h.label, words: `Already on the account: ${parts} (${had.words}).` });
@@ -445,6 +478,64 @@ export function planBalances(
       plan.listed.push({ line: e.line, home: h.label, words: `The list says ${said}; ${there} is already on the account. A balance is never taken back here: answer it with a credit.` });
     }
   }
+
+  // Past Years homes (Decided, Peter 2026-12-14): Σ asked = max(0, Σ listed − Σ already, every fund).
+  // Each line first uses what is already in its own fund, then what is left in another fund, which the
+  // line says is held there and should be moved with a transfer.
+  for (const pool of pools.values()) {
+    if (!pool || !pool.items.length) continue;
+    const fundKeyOf = (f: string | null) => (f && f !== operating ? f : "");
+    const bucket = new Map<string, number>();
+    for (const a of pool.any.lines) bucket.set(fundKeyOf(a.fundId), (bucket.get(fundKeyOf(a.fundId)) ?? 0) + a.amountCents);
+    let feesLeft = pool.any.feesCents;
+    const own = pool.items.map((it) => {
+      const k = fundKeyOf(it.fundId);
+      const take = Math.min(it.owed, bucket.get(k) ?? 0);
+      bucket.set(k, (bucket.get(k) ?? 0) - take);
+      return take;
+    });
+    const label = pool.items[0]!.h.label;
+    const homeEntered = pool.items.reduce((s, it) => s + it.owed + it.e.feesCents, 0);
+    pool.items.forEach((it, i) => {
+      const moves: string[] = [];
+      let used = own[i]!;
+      // Operating's money first, then the other funds in the order they were brought forward.
+      for (const k of ["", ...[...bucket.keys()].filter((x) => x !== "")]) {
+        const left = bucket.get(k) ?? 0;
+        const take = Math.min(it.owed - used, left);
+        if (take <= 0) continue;
+        bucket.set(k, left - take);
+        used += take;
+        moves.push(`The ${usd(take)} from Past Years is held in ${fundOf(k || null, ctx.funds, operating)}: move it to ${it.fundName} with a transfer.`);
+      }
+      const usedFees = Math.min(it.e.feesCents, feesLeft);
+      feesLeft -= usedFees;
+      const net: NetResult = { cents: it.owed - used, feesCents: it.e.feesCents - usedFees, state: "ask", smallerPart: null };
+      if (net.cents || net.feesCents) {
+        const words: string[] = [];
+        if (used && it.owed) words.push(`${usd(it.owed)} owed; ${usd(used)} already brought forward from Past Years; asking for ${usd(net.cents)}`);
+        if (usedFees && it.e.feesCents) words.push(`${usd(it.e.feesCents)} fees; ${usd(usedFees)} already brought forward from Past Years; asking for ${usd(net.feesCents)}`);
+        askLine(it, net, { cents: used, feesCents: usedFees }, [...words, ...moves]);
+        plan.broughtForward.at(-1)!.homeEnteredCents = homeEntered;
+      } else {
+        // Named for its fund only when all of it is already there; otherwise the move says where it is.
+        const parts = [used ? `${usd(used)}${moves.length ? "" : ` ${it.fundName}`}` : null, usedFees ? `${usd(usedFees)} fees` : null].filter(Boolean).join(" and ");
+        plan.listed.push({ line: it.e.line, home: it.h.label, words: [`Already on the account: ${parts} (${pool.any.words}).`, ...moves].join(" ") });
+      }
+    });
+    const entered = pool.items.reduce((s, it) => s + it.owed, 0);
+    const enteredFees = pool.items.reduce((s, it) => s + it.e.feesCents, 0);
+    if (entered < pool.any.cents || enteredFees < pool.any.feesCents) {
+      const fees = enteredFees || pool.any.feesCents;
+      const said = [usd(entered), fees ? `${usd(enteredFees)} in fees` : null].filter(Boolean).join(" and ");
+      const there = [usd(pool.any.cents), fees ? `${usd(pool.any.feesCents)} in fees` : null].filter(Boolean).join(" and ");
+      plan.listed.push({ line: pool.items.at(-1)!.e.line, home: label, words: `The list adds up to ${said}; ${there} is already on the account. A balance is never taken back here: answer it with a credit.` });
+    }
+  }
+  const byLine = (a: { line: number }, b: { line: number }) => a.line - b.line;
+  plan.broughtForward.sort(byLine);
+  plan.listed.sort(byLine);
+  plan.warnings.sort(byLine);
 
   const t = plan.totals;
   t.broughtForwardCents = plan.broughtForward.reduce((s, l) => s + l.cents, 0);
@@ -479,7 +570,7 @@ export function balancePlanKey(plan: Pick<BalancePlan, "broughtForward" | "credi
 /** The frozen figures on a 5.2 line (books rule 24 checks the line against them and its source). */
 export function balanceSnapshot(
   source: { kind: "import" | "grid"; importId?: string | null },
-  l: { line: number; fundId: string | null; enteredCents: number; enteredFeesCents?: number; already: number; alreadyFees?: number; cents: number; feesCents?: number },
+  l: { line: number; fundId: string | null; enteredCents: number; enteredFeesCents?: number; already: number; alreadyFees?: number; cents: number; feesCents?: number; homeEnteredCents?: number },
   credit = false,
 ) {
   return {
@@ -494,6 +585,7 @@ export function balanceSnapshot(
     alreadyFeesCents: l.alreadyFees ?? 0,
     amountCents: credit ? -l.cents : l.cents,
     feesCents: l.feesCents ?? 0,
+    ...(l.homeEnteredCents != null ? { homeEnteredCents: l.homeEnteredCents } : {}),
   };
 }
 

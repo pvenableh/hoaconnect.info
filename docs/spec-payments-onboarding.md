@@ -357,6 +357,14 @@ proposal(home, fund) = max(0, entered(home, fund) − already(home, fund))
 - Entered smaller: nothing is proposed and the home is listed for a person: "The list says $400.00;
   $533.33 is already on the account. A balance is never taken back here: answer it with a credit."
 - Fees: the same rule on the fees part (§3.5) separately.
+- **A home with a Past Years line is netted on its total across funds** (Decided, Peter 2026-12-14,
+  after 5.5's review): Past Years may hold a home's whole balance in Operating, so a file that splits
+  the same debt Operating/Reserve would otherwise ask for the Reserve part again. Σ asked for the home
+  = max(0, Σ listed − Σ already, every fund). Each line first uses what is already in its own fund,
+  then what is left in another, and then says so: "The $400.00 from Past Years is held in Operating:
+  move it to Reserve with a transfer." A list that adds up to less than is there is listed once for
+  the home. The asked line freezes the list's home total (`homeEnteredCents`) and **rule 24(a)**
+  checks such a home's total across funds too.
 - Credits (a negative entry): netted the same way against posted or waiting paid-ahead credits for
   the home (PB.7's rule, unchanged), proposed as a **paid-ahead** batch line (held in Operating; a
   credit with a fund is refused, `credit_fund`, PB.7b).
