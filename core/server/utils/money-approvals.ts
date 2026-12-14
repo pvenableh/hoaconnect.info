@@ -829,22 +829,47 @@ const bankSchemaMissing = (e: unknown): boolean => {
 };
 
 /**
- * Whether a transfer came from a confirmed pair of bank feed rows
- * (docs/spec-bank-accounts.md Decided 4), and the bank's day for it: the later
- * of its rows still linked (a row the bank removed since may have lost its
- * link; null when none is left). One request. Null for a manual transfer, and
- * before the bank schema is applied (the fields do not exist, so nothing can
- * be a bank pair).
+ * Whether the bank has shown a transfer: it came from a confirmed pair of feed
+ * rows (docs/spec-bank-accounts.md Decided 4), or it is a move recorded by I
+ * Moved It (`date` set while open, docs/spec-fund-routing.md §6) whose pair has
+ * since been linked to it. The bank's day is the later of its rows still linked
+ * (a row the bank removed since may have lost its link; null when none is
+ * left). One request. Null for any other manual transfer, and before the bank
+ * schema is applied (the fields do not exist, so nothing can be a bank pair).
  */
 export async function bankPairOf(orgId: string, transferId: string): Promise<{ date: string | null; rowIds: string[] } | null> {
   try {
     const read = (await readItemsBatch({
-      transfer: { collection: "fund_transfers", fields: ["id", "source"], filter: { organization: { _eq: orgId }, id: { _eq: transferId } }, limit: 1 },
+      transfer: { collection: "fund_transfers", fields: ["id", "source", "date"], filter: { organization: { _eq: orgId }, id: { _eq: transferId } }, limit: 1 },
       rows: { collection: "bank_transactions", fields: ["id", "date"], filter: { organization: { _eq: orgId }, transfer: { _eq: transferId } }, limit: -1 },
     } as Record<string, ReadSpec>)) as Record<string, any[]>;
-    if (read.transfer?.[0]?.source !== "bank_pair") return null;
+    const t = read.transfer?.[0];
+    if (t?.source !== "bank_pair" && !(t?.date && read.rows?.length)) return null;
     const days = (read.rows ?? []).map((r) => String(r.date ?? "").slice(0, 10)).filter(Boolean).sort();
     return { date: days.at(-1) ?? null, rowIds: (read.rows ?? []).map((r) => String(r.id)) };
+  } catch (e) {
+    if (bankSchemaMissing(e)) return null;
+    throw e;
+  }
+}
+
+/**
+ * The day of a move the bank can never show: recorded by I Moved It with no
+ * feed account on one of its sides, so approval alone finishes it
+ * (docs/spec-fund-routing.md §6). Null for every other transfer. A read only
+ * when the open transfer carries a date.
+ */
+async function unconfirmableMoveDay(orgId: string, transfer: { id: string; date?: string | null }): Promise<string | null> {
+  if (!transfer.date) return null;
+  try {
+    const [t] = ((await getTypedDirectus().request(
+      readItems("fund_transfers" as any, {
+        filter: { organization: { _eq: orgId }, id: { _eq: transfer.id } } as any,
+        fields: ["source", "from_account", "to_account"] as any,
+        limit: 1,
+      })
+    )) ?? []) as any[];
+    return t && t.source !== "bank_pair" && (!t.from_account || !t.to_account) ? String(transfer.date).slice(0, 10) : null;
   } catch (e) {
     if (bankSchemaMissing(e)) return null;
     throw e;
@@ -914,7 +939,7 @@ async function settleTransfer(input: {
   const approved = view.state === "approved";
   const pair = await bankPairOf(orgId, String(transfer.id));
   await d.request(updateItem("money_approvals" as any, approval.id, { state: view.state, ...ruleFields(view), decided_at: now } as any));
-  const doneOn = approved && pair ? (pair.date ?? now.slice(0, 10)) : null;
+  const doneOn = !approved ? null : pair ? (pair.date ?? now.slice(0, 10)) : await unconfirmableMoveDay(orgId, transfer);
   await d.request(
     updateItem("fund_transfers" as any, transfer.id, (doneOn ? { status: "done", date: doneOn } : { status: approved ? "approved" : "rejected" }) as any)
   );

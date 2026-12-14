@@ -8,6 +8,8 @@
  *                      closes as superseded, and the rows go back (as
  *                      POST funds/transfers/[id]/void does). Once anyone has
  *                      decided, 409 `transfer_decided`
+ *   proposed, from I Moved It  the rows go back; the recorded move stays
+ *                      proposed and waits for the bank again
  *   rejected or void   the rows go back (a rejection already released them;
  *                      this covers rows linked before that)
  *   approved or done   409 `transfer_done`: the fund move is on the books.
@@ -51,7 +53,9 @@ export default defineEventHandler(async (event) => {
     if (status === "approved" || status === "done") {
       refuse("transfer_done", "That transfer is recorded between the funds. Move the money back with a transfer the other way.");
     }
-    if (status === "proposed") {
+    // A move recorded by I Moved It stands on its own: undoing the pair only takes its rows away.
+    const [kept] = status === "proposed" ? await readBankRows("fund_transfers", { filter: { ...org, id: { _eq: transferId } }, fields: ["source"], limit: 1 }) : [];
+    if (status === "proposed" && kept?.source !== "manual") {
       const approvalId = bankRefId(transfer.approval);
       const approval = approvalId ? ((await loadApprovals(orgId, { id: { _eq: approvalId } }))[0] ?? null) : null;
       if (approval && ((await loadDecisions([approval.id])).get(approval.id)?.length ?? 0) > 0) {

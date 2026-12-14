@@ -12,6 +12,7 @@ import FundSheet, { type FundRecord } from "~/components/Funds/FundSheet.vue";
 import FundTransfers from "~/components/Funds/FundTransfers.vue";
 import AssessmentWizard from "~/components/Funds/AssessmentWizard.vue";
 import PayoutMap from "~/components/Funds/PayoutMap.vue";
+import SweepCard from "~/components/Funds/SweepCard.vue";
 
 const { buildOrgPath } = useOrgNavigation();
 const { confirm } = useConfirm();
@@ -113,6 +114,9 @@ const fundMeta = (f: FundRow) =>
           </AppButton>
         </template>
       </AppPageHeader>
+
+      <!-- What to move between the community's own bank accounts (spec-fund-routing §6). -->
+      <SweepCard v-if="selectedOrgId && !error && funds.length" :org-id="selectedOrgId" @moved="refresh()" />
 
       <div v-if="pending && !funds.length" class="py-16 flex justify-center">
         <span class="spinner-ios" role="status" aria-label="Loading funds" />
