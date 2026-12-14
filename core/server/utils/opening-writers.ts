@@ -102,9 +102,13 @@ export interface BatchLineInput {
   fundId?: string | null;
   /** Positive: what the home owes (brought forward) or its credit (paid ahead). */
   cents: number;
+  /** A brought-forward line's fees part (old late fees, interest, costs: 5.2, spec-payments-onboarding §3.5), written to `fees_amount`. Default 0. */
+  feesCents?: number;
   reason: string;
   /** Past Years' year and the home's figures. */
   worksheet?: WorksheetStamp | null;
+  /** The figures a line was asked from when it is not a worksheet's (5.2's list or import: books rule 24). */
+  snapshot?: (Record<string, unknown> & { amountCents: number }) | null;
 }
 
 export interface BatchWriteResult {
@@ -146,7 +150,7 @@ export async function writeOpeningBatch(
             kind: "owner",
             fund: input.kind === "brought_forward" ? (l.fundId ?? null) : null,
             amount: (sign * l.cents) / 100,
-            fees_amount: 0,
+            fees_amount: input.kind === "brought_forward" ? Math.max(0, l.feesCents ?? 0) / 100 : 0,
             member: l.memberId,
             unit: l.unitId,
             year: input.year,
@@ -155,7 +159,7 @@ export async function writeOpeningBatch(
             status: "proposed",
             requested_by: who.userId,
             client_key: `${input.clientKey}:${i + 1}`,
-            ...(l.worksheet ? { past_year: l.worksheet.pastYearId, worksheet_snapshot: l.worksheet.snapshot } : {}),
+            ...(l.worksheet ? { past_year: l.worksheet.pastYearId, worksheet_snapshot: l.worksheet.snapshot } : l.snapshot ? { worksheet_snapshot: l.snapshot } : {}),
           })) as any
         )
       )

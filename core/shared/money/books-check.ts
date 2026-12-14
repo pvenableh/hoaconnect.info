@@ -29,6 +29,7 @@ import { accountStatement, type PendingTx, type WaiverApproval } from "./my-acco
 import { adjustmentOf, fundOpeningNow, openingOf, statementTotalNow, underReview, usd as usdLong } from "./opening";
 import { batchAmount, batchItemAmount, openingBatchOf } from "./paid-ahead";
 import { pastBooksRule, type PastBooksRows } from "./past-books-rule";
+import { openingBalancesRule, type OpeningBalancesRows } from "./opening-balances-rule";
 import { collectionsDesk } from "./desk";
 import { calendarDayOf } from "../calendar-day";
 import { localIsoDate, orgTimeZone } from "../org-timezone";
@@ -203,6 +204,8 @@ export interface BooksRows {
   payLinks?: Array<{ id: string; member?: Ref }>;
   /** Rule 23: Past Years' years, uploaded and deposit-matched bank rows, lines and statement imports. Absent or no years: not used. */
   pastBooks?: PastBooksRows | null;
+  /** Rule 24: owner links with their dates, Phase 5's imports and the invitations. Absent: (c) and (d) not checked. */
+  openingBalances?: Pick<OpeningBalancesRows, "links" | "imports" | "invitations"> | null;
 }
 
 export interface BooksOpeningRows {
@@ -266,6 +269,7 @@ export const RULES: ReadonlyArray<{ rule: number; title: string }> = [
   { rule: 21, title: "A pay link's payment is its household's" },
   { rule: 22, title: "Every online payment came through its community's account" },
   { rule: 23, title: "Past Years stays out of the books, except through the board's adjustments" },
+  { rule: 24, title: "Each balance brought forward is asked once, from its source, of the home's owner on the start date" },
 ];
 
 const BOOKED = new Set(["succeeded", "refunded"]);
@@ -882,6 +886,21 @@ export function checkBooks(
     push(23, checked, failures);
   }
 
+  // 24. Opening balances (docs/spec-payments-onboarding.md §8, 5.2): no debt brought forward twice,
+  // each list line equals its source, the owner on the start date owes it, and an import invited nobody.
+  {
+    const { checked, failures } = openingBalancesRule({
+      adjustments: rows.opening?.adjustments ?? [],
+      links: rows.openingBalances?.links ?? [],
+      imports: rows.openingBalances?.imports ?? null,
+      invitations: rows.openingBalances?.invitations ?? null,
+      people: rows.members ?? [],
+      startDate: rows.openingBalances ? (rows.opening?.startDate ?? null) : null,
+      operatingFundId: operatingFundOf(rows.funds),
+    });
+    push(24, checked, failures);
+  }
+
   return { ok: results.every((r) => r.ok), rules: results };
 }
 
@@ -1261,6 +1280,15 @@ export function booksRowsFrom(read: Record<string, any[] | undefined>): BooksRow
     bankAccounts: (read.bankAccounts ?? []) as BooksRows["bankAccounts"],
     deposits: (read.deposits ?? []) as BooksRows["deposits"],
     ...(read.payLinks ? { payLinks: read.payLinks as BooksRows["payLinks"] } : {}),
+    ...(read.openingLinks
+      ? {
+          openingBalances: {
+            links: read.openingLinks as OpeningBalancesRows["links"],
+            imports: (read.setupImports ?? null) as OpeningBalancesRows["imports"],
+            invitations: (read.invitations ?? null) as OpeningBalancesRows["invitations"],
+          },
+        }
+      : {}),
     ...(read.pastYears
       ? {
           pastBooks: {
@@ -1289,7 +1317,7 @@ export interface BooksReadSpec {
  */
 export function booksReadSpecs(
   orgId: string,
-): Record<"org" | "charges" | "transactions" | "allocations" | "funds" | "links" | "expenses" | "transfers" | "waivers" | "people" | "opening" | "openingAdjustments" | "openingApprovals" | "moneyApprovals" | "payouts" | "bankAccounts" | "deposits" | "payLinks" | "pastYears" | "pastRows" | "pastLines" | "pastImports", BooksReadSpec> {
+): Record<"org" | "charges" | "transactions" | "allocations" | "funds" | "links" | "expenses" | "transfers" | "waivers" | "people" | "opening" | "openingAdjustments" | "openingApprovals" | "moneyApprovals" | "payouts" | "bankAccounts" | "deposits" | "payLinks" | "pastYears" | "pastRows" | "pastLines" | "pastImports" | "openingLinks" | "setupImports" | "invitations", BooksReadSpec> {
   const org = { organization: { _eq: orgId } };
   return {
     org: {
@@ -1336,7 +1364,7 @@ export function booksReadSpecs(
     opening: { collection: "books_openings", fields: ["id", "state", "statement_lines", "statement_total", "fund_lines", "under_review_opening", "opened_at"], filter: org, limit: 1 },
     openingAdjustments: {
       collection: "opening_adjustments",
-      fields: ["id", "kind", "fund", "amount", "fees_amount", "member", "status", "document", "approval", "posted_at", "past_year", "worksheet_snapshot"],
+      fields: ["id", "kind", "fund", "amount", "fees_amount", "member", "unit", "client_key", "status", "document", "approval", "posted_at", "past_year", "worksheet_snapshot"],
       filter: org,
       limit: -1,
     },
@@ -1370,5 +1398,9 @@ export function booksReadSpecs(
     },
     pastLines: { collection: "bank_row_lines", fields: ["id", "amount", "row.id", "row.amount"], filter: org, limit: -1 },
     pastImports: { collection: "bank_statement_imports", fields: ["id", "state", "adds_up", "gap", "period_start", "period_end"], filter: org, limit: -1 },
+    // Rule 24 (5.2): owners on the start date, Phase 5's imports, and invitations.
+    openingLinks: { collection: "hoa_member_units", fields: ["member_id", "unit_id", "member_type", "start_date", "end_date", "status"], filter: { unit_id: org }, limit: -1 },
+    setupImports: { collection: "setup_imports", fields: ["id", "status", "balances", "made", "date_created"], filter: org, limit: -1 },
+    invitations: { collection: "hoa_invitations", fields: ["id", "email", "date_created"], filter: org, limit: -1 },
   };
 }

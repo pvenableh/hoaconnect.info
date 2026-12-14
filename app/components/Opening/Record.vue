@@ -130,6 +130,8 @@ const canWithdraw = (a: OpeningAdjustmentRow) => a.status === "proposed" && (a.m
       </ul>
     </section>
 
+    <PaymentOpeningBalances :org-id="orgId" :record="record" @changed="emit('changed')" />
+
     <OpeningPaidAhead :org-id="orgId" :record="record" @changed="emit('changed')" />
 
     <AppDeskOnly v-if="phone" label="Bring a balance forward or download the opening file on a computer" />

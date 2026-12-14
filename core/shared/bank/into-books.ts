@@ -20,6 +20,7 @@ import { fiscalYearOf } from "../finance/reports";
 import { fundShares } from "../billing/split";
 import { availableToMove, dayBefore, fundOpeningNow, longDay, usd, type AdjustmentRecord, type OpeningRecord } from "../money/opening";
 import { openingBatchOf, type OpeningBatch, type PaidAheadHome } from "../money/paid-ahead";
+import { alreadyBroughtForward, netBroughtForward } from "../money/opening-balances";
 import type { FundFigure, FundFigures } from "./past-year-figures";
 import { monthName, type GridHome, type PastBankRow, type YearSummary } from "./past-summary";
 
@@ -135,22 +136,20 @@ export function broughtForwardProposals(input: {
   adjustments: readonly AdjustmentRecord[];
 }): BroughtForwardProposal[] {
   const home = new Map(input.homes.map((h) => [h.unitId, h]));
-  const already = new Map<string, number>();
-  const waiting = new Set<string>();
-  for (const a of input.adjustments) {
-    if (a.kind !== "owner" || a.amountCents <= 0 || !a.unitId || (a.status !== "proposed" && a.status !== "posted")) continue;
-    already.set(a.unitId, (already.get(a.unitId) ?? 0) + a.amountCents + a.feesCents);
-    if (a.status === "proposed") waiting.add(a.unitId);
-  }
+  // What each home already has brought forward from any source (4.11, an earlier list, 5.2's import or
+  // list), every fund together: the shared rule (spec-payments-onboarding §3.3) nets the year's difference.
+  const onAccount = (unitId: string) => alreadyBroughtForward(input.adjustments, { unitId, fundId: "any" });
   return input.grid
-    .filter((g) => g.differenceCents != null && (g.differenceCents !== 0 || already.has(g.unitId)))
-    .map((g): BroughtForwardProposal => {
+    .map((g) => ({ g, had: onAccount(g.unitId) }))
+    .filter(({ g, had }) => g.differenceCents != null && (g.differenceCents !== 0 || had.lines.length > 0))
+    .map(({ g, had }): BroughtForwardProposal => {
       const owed = g.differenceCents!;
-      const done = already.get(g.unitId) ?? 0;
+      const done = had.cents + had.feesCents;
       const h = home.get(g.unitId);
-      const proposed = Math.max(0, owed - done);
+      const net = netBroughtForward({ cents: owed }, { cents: done });
+      const proposed = net.cents;
       const state: BroughtForwardState =
-        owed < 0 ? "overpaid" : done > owed ? "more_than_owed" : proposed === 0 ? (done ? (waiting.has(g.unitId) ? "waiting" : "brought") : "settled") : !h ? "no_owner" : "ask";
+        owed < 0 ? "overpaid" : net.state === "smaller" ? "more_than_owed" : proposed === 0 ? (done ? (had.waiting ? "waiting" : "brought") : "settled") : !h ? "no_owner" : "ask";
       return {
         unitId: g.unitId,
         label: g.label,

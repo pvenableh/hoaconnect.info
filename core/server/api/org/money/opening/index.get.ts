@@ -17,6 +17,8 @@ import { booksOpen, fromWorksheet, householdName, readOpening, requireOpeningRea
 import { localIsoDate, orgTimeZone } from "#core/shared/org-timezone";
 import { paidAheadBatchOf, paidAheadHomes, paidAheadPhrase, paidAheadSummary, batchTotal } from "#core/shared/money/paid-ahead";
 import { paidAheadSpecs } from "#core/server/utils/paid-ahead";
+import { importSpecs, newestImport } from "#core/server/utils/opening-balances";
+import { BALANCE_KEY_PREFIX } from "#core/shared/money/opening-balances";
 
 export default defineEventHandler(async (event) => {
   const orgId = String(getQuery(event).orgId ?? "");
@@ -32,6 +34,7 @@ export default defineEventHandler(async (event) => {
     transfers: { collection: "fund_transfers", filter: { ...org, status: { _eq: "done" } }, fields: ["id", "status", "date"], limit: -1 },
     bankAccounts: { collection: "bank_accounts", filter: org, fields: ["id", "name", "mask"], limit: -1 },
     ...paidAheadSpecs(orgId),
+    ...importSpecs(orgId),
     links: {
       collection: "hoa_member_units",
       filter: { unit_id: { organization: { _eq: orgId } } },
@@ -154,6 +157,21 @@ export default defineEventHandler(async (event) => {
       summary: startDate && postedLists.length ? paidAheadSummary(startDate, postedLists.reduce((s, l) => s + l.count, 0), postedLists.reduce((s, l) => s + l.totalCents, 0)) : null,
       defaultDocumentId: opening?.fileIds[0] ?? null,
       homes: access.canWrite && startDate ? paidAheadHomes(read.homeLinks ?? [], read.homeUnits ?? [], households, startDate) : [],
+    },
+    // Balances on your first day (5.2): its lists, one approval each, and the newest import with balance lines.
+    balances: {
+      import: access.canWrite && open ? newestImport(read.balanceImports ?? []) : null,
+      lists: [...new Set(adjustments.filter((a) => a.clientKey?.startsWith(BALANCE_KEY_PREFIX) && a.approvalId).map((a) => a.approvalId!))].map((approvalId) => {
+        const lines = adjustments.filter((a) => a.approvalId === approvalId);
+        return {
+          approvalId,
+          credit: lines.every((l) => l.amountCents < 0),
+          homes: new Set(lines.map((l) => l.unitId ?? l.id)).size,
+          totalCents: lines.reduce((s, l) => s + Math.abs(l.amountCents + l.feesCents), 0),
+          status: lines.some((l) => l.status === "proposed") ? "proposed" : (lines[0]?.status ?? "proposed"),
+          postedAt: lines.find((l) => l.postedAt)?.postedAt ?? null,
+        };
+      }),
     },
     adjustments: adjustments.filter((a) => !(a.approvalId && batchOf.has(a.approvalId))).map((a) => {
       const approval = a.approvalId ? approvals.get(a.approvalId) : null;

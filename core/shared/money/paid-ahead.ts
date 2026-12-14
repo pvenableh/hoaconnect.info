@@ -90,8 +90,9 @@ export const homeKey = (s: string): string =>
     .toLowerCase();
 
 /**
- * Every unit with an owner on `onDay`, the owner who pays it (`responsibleLink`,
- * as billing picks the primary payer), sorted by unit number.
+ * Every unit with an owner on `onDay` (a link started on or before it and not
+ * ended before it), the owner who pays it (`responsibleLink`, as billing picks
+ * the primary payer), sorted by unit number.
  */
 export function paidAheadHomes(
   links: ReadonlyArray<{
@@ -115,6 +116,8 @@ export function paidAheadHomes(
     const member = idOf(l.member_id);
     if (!unit || !member) continue;
     if (l.end_date && String(l.end_date).slice(0, 10) < onDay) continue;
+    // A buyer whose ownership starts after the day is not the owner on it (5.2: a seller's debt stays the seller's).
+    if (l.start_date && String(l.start_date).slice(0, 10) > onDay) continue;
     const list = byUnit.get(unit) ?? [];
     list.push({
       member,

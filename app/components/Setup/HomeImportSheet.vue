@@ -26,7 +26,15 @@ interface Preview {
   unfinished: { id: string; fileName: string } | null;
 }
 
-const step = ref<"file" | "columns" | "check">("file");
+const step = ref<"file" | "columns" | "check" | "done">("file");
+/** After an import whose file had balances (5.2): where to check them. */
+const done = ref<{ id: string; homes: number; cents: number; words: string } | null>(null);
+const { buildOrgPath } = useOrgNavigation();
+function checkBalances() {
+  const id = done.value?.id;
+  isOpen.value = false;
+  if (id) void navigateTo(buildOrgPath(`/admin/payments/opening?balances=${encodeURIComponent(id)}`));
+}
 const file = shallowRef<File | null>(null);
 const preview = ref<Preview | null>(null);
 const map = ref<ColumnMap>({});
@@ -40,6 +48,7 @@ const clientKey = ref("");
 
 const reset = () => {
   step.value = "file";
+  done.value = null;
   file.value = null;
   preview.value = null;
   problem.value = "";
@@ -180,14 +189,22 @@ async function run() {
   busy.value = true;
   problem.value = "";
   try {
-    const res = await $fetch<{ counts: { homes: number; owners: number } }>("/api/org/setup/import", {
+    const res = await $fetch<{ id: string; counts: { homes: number; owners: number }; balances?: Array<{ unitNumber: string; cents: number; feesCents: number }> }>("/api/org/setup/import", {
       method: "POST",
       body: form({ clientKey: clientKey.value, fingerprint: plan.value.fingerprint, apply: JSON.stringify([...ticked.value]) }, true),
     });
     const { homes, owners } = res.counts;
-    toast.success(`${homes} home${homes === 1 ? "" : "s"} and ${owners} owner${owners === 1 ? "" : "s"} imported. Nobody was invited.`);
+    const words = `${homes} home${homes === 1 ? "" : "s"} and ${owners} owner${owners === 1 ? "" : "s"} imported. Nobody was invited.`;
     emit("imported");
-    isOpen.value = false;
+    const lines = res.balances ?? [];
+    if (lines.length && res.id) {
+      // The file had balances: they wait with the import until someone checks them and sends them to the board (5.2).
+      done.value = { id: res.id, homes: new Set(lines.map((b) => b.unitNumber)).size, cents: lines.reduce((s, b) => s + b.cents + b.feesCents, 0), words };
+      step.value = "done";
+    } else {
+      toast.success(words);
+      isOpen.value = false;
+    }
   } catch (e: any) {
     const message = e?.data?.message || "The import stopped. Press Import again to finish it.";
     if (e?.data?.data?.reason === "plan_changed") {
@@ -207,8 +224,17 @@ async function run() {
     <div class="space-y-4 py-2" data-testid="home-import">
       <p v-if="problem" class="text-sm text-destructive" role="alert">{{ problem }}</p>
 
+      <!-- Imported, with balances to check (5.2) -->
+      <template v-if="step === 'done' && done">
+        <p class="type-body t-text" data-testid="home-import-done">{{ done.words }}</p>
+        <p class="type-meta">
+          The file has balances for {{ done.homes }} home{{ done.homes === 1 ? "" : "s" }} ({{ dollars(done.cents) }}). Nothing is charged yet: check them, then send them to the
+          board.
+        </p>
+      </template>
+
       <!-- 1. The file -->
-      <template v-if="step === 'file'">
+      <template v-else-if="step === 'file'">
         <p class="type-meta">
           PayHOA's unit upload template as it is, or any .csv with one home per row. Nobody is invited and nobody is emailed. You invite owners when you are
           ready.
@@ -314,7 +340,11 @@ async function run() {
     </div>
 
     <template #footer>
-      <template v-if="step === 'file'">
+      <template v-if="step === 'done'">
+        <AppButton type="button" variant="outline" @click="isOpen = false">Close</AppButton>
+        <AppButton type="button" data-testid="home-import-check-balances" @click="checkBalances">Check Balances</AppButton>
+      </template>
+      <template v-else-if="step === 'file'">
         <AppButton type="button" variant="outline" @click="isOpen = false">Cancel</AppButton>
       </template>
       <template v-else-if="step === 'columns'">
