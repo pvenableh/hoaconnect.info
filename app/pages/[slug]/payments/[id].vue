@@ -100,7 +100,8 @@ const movedToPlan = computed(() => !!charge.value && isMovedToPlan(charge.value)
 const movedPart = computed(() => (charge.value && !movedToPlan.value && charge.value.moved_to_plan ? charge.value.moved_to_plan : null));
 const due = computed(() => (charge.value ? owed(charge.value as any) : 0));
 const home = computed(() => (charge.value ? chargeHome(charge.value as Parameters<typeof chargeHome>[0]) : null));
-const typeTag = computed(() => (charge.value ? chargeTypeTag(charge.value as any) : null));
+// A plan payment's title names it; its stored type ("Other" for a fob fee moved in) would mislead.
+const typeTag = computed(() => (charge.value && (charge.value as { source?: string | null }).source !== "plan" ? chargeTypeTag(charge.value as any) : null));
 const period = computed(() => {
   const c = charge.value;
   if (!c?.period_start || !c.period_end) return null;
@@ -177,6 +178,9 @@ const paymentMeta = (p: DetailPayment) =>
                 <template v-else-if="waived">Waived by the board</template>
                 <template v-else-if="movedToPlan">Moved to your payment plan</template>
                 <template v-else>Due {{ formatDate(charge.due_date) }}</template>
+              </p>
+              <p v-if="charge.installment" class="text-sm t-text-secondary mt-1" data-testid="charge-plan-part">
+                Part of payment {{ charge.installment.n }} of {{ charge.installment.of }}, {{ currency(charge.installment.amount) }} in all
               </p>
               <p v-if="movedPart" class="text-sm t-text-secondary mt-1" data-testid="charge-plan-moved">
                 {{ currency(movedPart) }} moved to your payment plan

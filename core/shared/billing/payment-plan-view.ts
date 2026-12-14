@@ -156,3 +156,19 @@ export function planBillKeys(books: readonly PayerBills[], planId: string): { pa
   }
   return null;
 }
+
+/**
+ * The line above a plan card on the owner's page: "For Jane Smith · Unit 4B"
+ * on a managed owner's plan; on the caller's own, the home ("Unit 202") once
+ * the page shows more than one, so two plans side by side say which is which
+ * (7.3 walk).
+ */
+export function planCardHeading(plan: PlanView, res: MyChargesResponse | null | undefined, books: readonly PayerBills[]): string | null {
+  const payer = books.find((b) => b.payerKey !== "self" && b.payerKey === plan.member.id);
+  if (payer) return `For ${payer.name}`;
+  const units = res?.units ?? [];
+  const charges = res?.charges ?? [];
+  const homes = new Set([...units.map((u) => u.id), ...charges.map((c) => c.unit?.id).filter((x): x is string => !!x)]);
+  const label = plan.unit ? (units.find((u) => u.id === plan.unit)?.label ?? charges.find((c) => c.unit?.id === plan.unit)?.unit?.label ?? null) : null;
+  return homes.size > 1 ? label : null;
+}

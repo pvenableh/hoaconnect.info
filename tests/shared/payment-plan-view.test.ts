@@ -7,7 +7,7 @@ import { describe, it, expect } from "vitest";
 import { allBills, billsOf, billChargeOf, payerBooks, type MyChargeRow, type MyChargesResponse } from "#core/shared/billing/bills";
 import { planInstallments } from "#core/shared/billing/payment-plan";
 import type { PlanView } from "#core/shared/billing/payment-plan-run";
-import { ownerPlans, planBillKeys, planHeadline, planOffers, scheduleSentence } from "#core/shared/billing/payment-plan-view";
+import { ownerPlans, planBillKeys, planCardHeading, planHeadline, planOffers, scheduleSentence } from "#core/shared/billing/payment-plan-view";
 
 const TODAY = "2026-12-14";
 const six = () => {
@@ -117,5 +117,20 @@ describe("where the ask shows", () => {
     expect(found?.payerKey).toBe("self");
     expect(found?.keys).toEqual(["self|u12|2027-01-01|plan", "self|u12|2027-02-01|plan"]);
     expect(planBillKeys(payerBooks(r, TODAY), "other")).toBeNull();
+  });
+});
+
+describe("which home a plan card is for (7.3 walk)", () => {
+  const units = [{ id: "u12", label: "Unit 12", home: true }, { id: "u13", label: "Unit 13", home: false }];
+  const res = (over: Partial<MyChargesResponse> = {}): MyChargesResponse => ({ charges: [row("a", "533.33", "2026-10-01")], plans: [], ...over });
+  const heading = (p: PlanView, r: MyChargesResponse) => planCardHeading(p, r, payerBooks(r, TODAY));
+
+  it("names the home when the owner has two, so two plan cards say which is which", () => {
+    const r = res({ units, charges: [row("a", "533.33", "2026-10-01"), row("b", "300.00", "2026-12-13", { unit: { id: "u13", label: "Unit 13" } })] });
+    expect(heading(plan(), r)).toBe("Unit 12");
+    expect(heading(plan({ id: "p2", unit: "u13", status: "asked" }), r)).toBe("Unit 13");
+  });
+  it("says nothing for one home", () => {
+    expect(heading(plan(), res({ units: [units[0]!] }))).toBeNull();
   });
 });

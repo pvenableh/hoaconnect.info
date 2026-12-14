@@ -51,7 +51,7 @@ import { allocateExplicit, allocatePayment, pinnedLeftUnpaid, type AllocLine, ty
 import { isRecordNotUnique } from "#core/shared/funds/dedupe";
 import { ALLOCATION_MARK, BACKFILL_TX_FIELDS } from "#core/shared/funds/backfill";
 import { cents, fromCents } from "#core/shared/money/charge-corrections";
-import { METHOD_LABELS, isClientKey, offlineIntentId, validateOfflinePayment } from "#core/shared/receivables/record";
+import { METHOD_LABELS, describePaidCharges, isClientKey, offlineIntentId, validateOfflinePayment } from "#core/shared/receivables/record";
 import { canAddToDeposit } from "#core/shared/receivables/deposits";
 import { memberUnitIds, oneUnit, soleHome, type UnitLink } from "#core/shared/money/unit-money";
 
@@ -117,13 +117,6 @@ async function replayOf(directus: Client, orgId: string, prior: any, memberId: s
   };
 }
 
-/** "March dues", "March dues and Roof assessment", "3 charges"; null for credit only. */
-function describeCharges(titles: string[]): string | null {
-  if (!titles.length) return null;
-  if (titles.length === 1) return titles[0]!;
-  if (titles.length === 2) return `${titles[0]} and ${titles[1]}`;
-  return `${titles.length} charges`;
-}
 
 
 /** What `recordOffline` reads, for the caller's own batch (Directus reads queue, so one batch). */
@@ -366,7 +359,7 @@ export async function recordOffline(event: H3Event, input: RecordOfflineInput) {
         amount: fromCents(amountCents),
         currency: "usd",
         status: "succeeded",
-        description: `Offline payment — ${describeCharges(titles) ?? "credit"}`,
+        description: `Offline payment — ${describePaidCharges(titles) ?? "credit"}`,
         stripe_payment_intent_id: intentId,
         ...(input.dedupeKey ? { dedupe_key: input.dedupeKey } : {}),
         ...(fieldsOn
@@ -427,7 +420,7 @@ export async function recordOffline(event: H3Event, input: RecordOfflineInput) {
       amount: fromCents(amountCents),
       currency: "usd",
       // The charges' own titles, as the member reads them.
-      description: describeCharges(titles),
+      description: describePaidCharges(titles),
       method,
       reference,
       receivedOn,
@@ -463,7 +456,7 @@ export async function recordOffline(event: H3Event, input: RecordOfflineInput) {
     memberId,
     amount: fromCents(amountCents),
     currency: "usd",
-    label: describeCharges(titles),
+    label: describePaidCharges(titles),
     lines: booked?.lines ?? null,
     transactionId,
   });
