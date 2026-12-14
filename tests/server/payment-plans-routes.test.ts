@@ -535,6 +535,24 @@ describe("as the screens read it", () => {
     expect((await detail(C.next)).charge.moved_to_plan).toBeNull();
     expect((await detail(installments()[0]!.id)).charge.moved_to_plan).toBeNull();
   });
+
+  it("a plan payment's fund part says which payment it is part of and the whole payment (7.3 walk)", async () => {
+    await running();
+    as(WHO.bob);
+    const meta = (r: any) => (typeof r.metadata === "string" ? JSON.parse(r.metadata) : r.metadata);
+    const first = installments().find((r) => meta(r)?.plan_line?.n === 1)!;
+    // One payment in one line: nothing to add.
+    expect((await h.detail!(ev({ params: { id: first.id }, query: { orgId: ORG } }))).charge.installment).toBeNull();
+    // Billed in two parts (the Reserve fund's share of the same payment).
+    const line = meta(first).plan_line;
+    table("payment_requests").push({ ...first, id: uuid(), amount: "10.00", amount_remaining: "10.00", metadata: { plan_line: { ...line, k: 2, cents: 1000 } } });
+    const whole = (Math.round(Number(first.amount) * 100) + 1000) / 100;
+    const res = await h.detail!(ev({ params: { id: first.id }, query: { orgId: ORG } }));
+    expect(res.charge.installment).toEqual({ n: 1, of: line.of, amount: whole });
+    expect(res.charge.metadata).toBeUndefined();
+    // A charge no plan billed has none.
+    expect((await h.detail!(ev({ params: { id: C.next }, query: { orgId: ORG } }))).charge.installment).toBeNull();
+  });
 });
 
 describe("autopay on a plan (§6)", () => {

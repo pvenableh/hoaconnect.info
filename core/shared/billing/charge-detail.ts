@@ -15,6 +15,7 @@
 // read by `chargeIdsOf` for the Pay list.
 import { num } from "../home/glances";
 import { METHOD_LABELS, isCalendarDay, isOfflineMethod, isOfflinePayment } from "../receivables/record";
+import { planLineOf } from "./payment-plan";
 
 const dollars = (v: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(v);
 
@@ -60,6 +61,8 @@ export interface DetailCharge {
   withdrawn_at?: string | null;
   /** What a payment plan took over from it, in dollars (docs/spec-payment-plans.md §3.5); null when none. */
   moved_to_plan?: number | null;
+  /** One fund's part of a plan payment billed in parts: payment n of `of`, and the whole payment in dollars. */
+  installment?: { n: number; of: number; amount: number } | null;
 }
 
 export interface ChargeReceipt {
@@ -469,4 +472,24 @@ export function chargeHome(charge: {
   const pick = links.find((l) => l.is_primary_unit) ?? (links.length === 1 ? links[0] : undefined);
   const n = unitNumber(pick?.unit_id);
   return n ? `Unit ${n}` : null;
+}
+
+/**
+ * A plan payment billed in parts, one charge per fund (docs/spec-payment-plans.md
+ * §3.5): which payment this line is part of and the whole payment, so its page
+ * says "Part of payment 6 of 6, $106.10 in all" where the bill read $106.10
+ * (7.3 walk). Null for any other charge and for a payment billed in one line.
+ */
+export function planInstallmentOf(
+  charge: { id: unknown; source?: unknown; source_id?: unknown; metadata?: unknown },
+  siblings: ReadonlyArray<{ id: unknown; source_id?: unknown; metadata?: unknown; amount?: unknown }>,
+): { n: number; of: number; amount: number } | null {
+  if (charge.source !== "plan" || !charge.source_id) return null;
+  const line = planLineOf(charge.metadata);
+  if (!line) return null;
+  const parts = siblings.filter((r) => String(r.source_id) === String(charge.source_id) && planLineOf(r.metadata)?.n === line.n);
+  if (!parts.some((r) => String(r.id) === String(charge.id))) parts.push(charge as (typeof parts)[number]);
+  if (parts.length < 2) return null;
+  const cents = parts.reduce((sum, r) => sum + (planLineOf(r.metadata)?.cents ?? Math.round((Number(r.amount) || 0) * 100)), 0);
+  return { n: line.n, of: line.of, amount: cents / 100 };
 }

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   METHOD_LABELS,
+  describePaidCharges,
   OFFLINE_METHODS,
   isOfflinePayment,
   methodOf,
@@ -136,5 +137,16 @@ describe("payment ledger entries for offline payments", () => {
     const e = buildPaymentRefundedEntry({ ...base, payment: { ...payment, method: "card", description: "November dues" }, fullyRefunded: false })!;
     expect(e.summary).toBe("$350.00 was refunded to Nina Alvarez (November dues) — part of the payment.");
     expect(e.payload).not.toHaveProperty("reason");
+  });
+});
+
+describe("describePaidCharges (7.3 walk)", () => {
+  it("names a plan payment's fund parts once, not twice", () => {
+    expect(describePaidCharges(["Payment plan 1 of 6", "Payment plan 1 of 6"])).toBe("Payment plan 1 of 6");
+  });
+  it("keeps two different titles, a count past two, and null for credit", () => {
+    expect(describePaidCharges(["March dues", "Roof assessment"])).toBe("March dues and Roof assessment");
+    expect(describePaidCharges(["A", "A", "B"])).toBe("3 charges");
+    expect(describePaidCharges([])).toBeNull();
   });
 });

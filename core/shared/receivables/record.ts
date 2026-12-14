@@ -119,3 +119,17 @@ export function methodOf(p: { method?: unknown; stripe_payment_intent_id?: unkno
   if (isOfflineMethod(p.method)) return p.method;
   return isOfflinePayment(p) ? "other" : "online";
 }
+
+/**
+ * What an offline payment paid, for its description and ledger sentence:
+ * "March dues", "March dues and Roof assessment", "3 charges"; null for credit
+ * only. Lines that share a title (a plan payment's fund parts, "Payment plan 1
+ * of 6" twice) read once (7.3 walk).
+ */
+export function describePaidCharges(titles: readonly string[]): string | null {
+  if (!titles.length) return null;
+  const names = [...new Set(titles)];
+  if (names.length === 1) return names[0]!;
+  if (titles.length === 2) return `${names[0]} and ${names[1]}`;
+  return `${titles.length} charges`;
+}

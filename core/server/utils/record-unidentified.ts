@@ -44,7 +44,7 @@ import { ALLOCATION_MARK } from "#core/shared/funds/backfill";
 import { pinnedLeftUnpaid, type AllocLine, type AllocPick } from "#core/shared/funds/allocate";
 import { cents, fromCents } from "#core/shared/money/charge-corrections";
 import { UNIDENTIFIED_MARK, alreadyAssignedWords, assignPlan, isUnidentified } from "#core/shared/money/unidentified";
-import { isClientKey, methodOf, offlineIntentId, validateOfflinePayment } from "#core/shared/receivables/record";
+import { describePaidCharges, isClientKey, methodOf, offlineIntentId, validateOfflinePayment } from "#core/shared/receivables/record";
 import { canAddToDeposit } from "#core/shared/receivables/deposits";
 import { memberUnitIds, oneUnit, soleHome, type UnitLink } from "#core/shared/money/unit-money";
 
@@ -394,7 +394,7 @@ export async function assignPayment(
   const paidIds = [...new Set(lines.map((l) => l.chargeId).filter((x): x is string => !!x))];
   const titles = paidIds.map((id) => String(byId.get(id)?.title ?? "charge"));
   const unit = forUnit ?? (paidIds.length ? oneUnit(paidIds.map((id) => byId.get(id)?.unit)) : soleHome(links, memberId, receivedOn));
-  const what = titles.length === 0 ? "credit" : titles.length === 1 ? titles[0]! : titles.length === 2 ? `${titles[0]} and ${titles[1]}` : `${titles.length} charges`;
+  const what = describePaidCharges(titles) ?? "credit";
   const actor = await ledgerActorFor(orgId, (input.user ?? {}) as Record<string, any>);
   const now = new Date().toISOString();
 

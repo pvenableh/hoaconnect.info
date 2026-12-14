@@ -44,6 +44,7 @@ import {
   managedDetailFilter,
   movedToPlanCents,
   paymentsFromAllocations,
+  planInstallmentOf,
   planOfMeta,
   splitChargeAndFees,
   type ChargeApprovalView,
@@ -98,6 +99,8 @@ export default defineEventHandler(async (event) => {
   const subjects = [String(charge.id), ...lateFees.map((f: any) => String(f.id))];
   // A payment plan that closed it or its fees (7.3): what moved, so the page says so.
   const planIds = [...new Set([charge, ...lateFees].map((c: any) => planOfMeta(c.metadata)).filter((x): x is string => !!x))];
+  // A plan payment billed in parts (7.3 walk): its other parts, so the page gives the whole payment.
+  const planLine = charge.source === "plan" && charge.source_id ? String(charge.source_id) : null;
 
   const { read, lead } = await readBatchWithLead(readItemsBatch, {
     allocations: {
@@ -130,6 +133,16 @@ export default defineEventHandler(async (event) => {
     ...(planIds.length
       ? { plans: { collection: "payment_plans", filter: { organization: { _eq: orgId }, id: { _in: planIds } }, fields: ["id", "moved"], limit: planIds.length } }
       : {}),
+    ...(planLine
+      ? {
+          planParts: {
+            collection: "payment_requests",
+            filter: { organization: { _eq: orgId }, member: { _eq: memberId }, source: { _eq: "plan" }, source_id: { _eq: planLine } },
+            fields: ["id", "source_id", "amount", "metadata"],
+            limit: 500,
+          },
+        }
+      : {}),
   }, orgId);
   const { allocations, operating, approvals, pending } = read;
   const moved = movedToPlanCents([charge, ...lateFees] as any[], ((read as { plans?: unknown[] }).plans ?? []) as any[]);
@@ -151,7 +164,7 @@ export default defineEventHandler(async (event) => {
   }
 
   return {
-    charge: { ...withFund(charge), payable: payableOnline(lead, charge), on_its_way: chargesOnTheirWay((pending ?? []) as any[]).has(String(charge.id)) },
+    charge: { ...withFund(charge), installment: planInstallmentOf(charge, ((read as { planParts?: unknown[] }).planParts ?? []) as any[]), payable: payableOnline(lead, charge), on_its_way: chargesOnTheirWay((pending ?? []) as any[]).has(String(charge.id)) },
     credit: Math.min(Math.max(0, creditCents) / 100, owner ? Number(charge.amount_remaining ?? charge.amount) || 0 : Infinity),
     ...(owner ? { for_owner: owner } : {}),
     quickbooks_leads: lead,

@@ -10,7 +10,7 @@ import { forOwnerWords, type ChargeForOwner } from "#core/shared/billing/managed
 import { ON_ITS_WAY_LABEL } from "#core/shared/billing/pending-payments";
 import { allBills, localDay, payerBooks, tickedOwesCents, type Bill, type BillState, type MyChargesResponse } from "#core/shared/billing/bills";
 import { savedMethodName, type MyMethod } from "#core/shared/billing/saved-methods";
-import { ownerPlans, planBillKeys, planOffers, type PlanOfferPlace } from "#core/shared/billing/payment-plan-view";
+import { ownerPlans, planBillKeys, planCardHeading, planOffers, type PlanOfferPlace } from "#core/shared/billing/payment-plan-view";
 import type { PlanView } from "#core/shared/billing/payment-plan-run";
 import type { OwnerBalance } from "#core/shared/money/owner-balance";
 import { waitForBooking } from "#core/app/composables/usePaymentBooked";
@@ -154,11 +154,8 @@ const paid = computed(() =>
 // --- Payment plans (docs/spec-payment-plans.md §8.1) ---------------------
 const asResponse = computed(() => statement.value as unknown as MyChargesResponse | null);
 const plans = computed(() => ownerPlans(asResponse.value?.plans, today));
-/** "For Jane Smith · Unit 4B" on a managed owner's plan. */
-const planHeading = (p: PlanView) => {
-  const payer = books.value.find((b) => b.payerKey === p.member.id);
-  return payer ? `For ${payer.name}` : null;
-};
+/** "For Jane Smith · Unit 4B" on a managed owner's plan; "Unit 202" when the caller has more than one home. */
+const planHeading = (p: PlanView) => planCardHeading(p, asResponse.value, books.value);
 const isOwnPlan = (p: PlanView) => !books.value.some((b) => b.payerKey !== "self" && b.payerKey === p.member.id);
 // Offered once per home, under its first past-due bill group.
 const offers = computed(() => planOffers(asResponse.value, books.value, today));
