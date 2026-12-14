@@ -147,6 +147,7 @@
     "add:past-helpers": "dotenv -- tsx scripts/add-past-helpers.ts",
     "add:replay-keys": "dotenv -- tsx scripts/add-replay-keys.ts",
     "add:finance-dashboard": "dotenv -- tsx scripts/add-finance-dashboard.ts",
+    "add:onboarding-fields": "dotenv -- tsx scripts/add-onboarding-fields.ts",
     "snapshot:layout": "dotenv -- tsx scripts/snapshot-directus-layout.ts",
     "create:quickbooks": "dotenv -- tsx scripts/create-quickbooks.ts",
     "create:financial-reports": "dotenv -- tsx scripts/create-financial-reports.ts",

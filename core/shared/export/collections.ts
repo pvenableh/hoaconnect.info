@@ -428,6 +428,11 @@ export const EXPORT_MAP: readonly ExportEntry[] = [
   // PB.11: who was given time-limited access to Past Years, and their notes on rows.
   direct("past_helpers", "Past books helpers", FULL_ONLY),
   direct("past_row_notes", "Notes on past bank rows", FULL_ONLY),
+  // Switching onto HOA Connect (docs/spec-payments-onboarding.md §9): what was
+  // imported, with the old values of anything changed, and the launch letter
+  // kits. The board's own record of its setup.
+  direct("setup_imports", "Home and owner imports", FULL_ONLY),
+  direct("launch_kits", "Launch letter kits", FULL_ONLY),
   // The names a unit or vendor goes by at the bank (§12 there): a successor
   // manager needs them to place the next payment.
   direct("payment_names", "Names on payments", BOTH),

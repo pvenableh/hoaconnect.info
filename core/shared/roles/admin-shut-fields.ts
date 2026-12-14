@@ -28,13 +28,18 @@ const COLLECTION_RULES_AND_START_DATE = [
 export const ADMIN_SHUT_FIELDS: Readonly<
   Record<string, Partial<Record<"create" | "update", { shut: readonly string[]; add?: readonly string[] }>>>
 > = {
-  // Dues rates: the dues wizard's route (§4.4).
-  hoa_units: { create: { shut: ["dues_rate"] }, update: { shut: ["dues_rate"] } },
+  // Dues rates: the dues wizard's route (§4.4). Address and account number:
+  // the import and unit routes (spec-payments-onboarding §9).
+  hoa_units: {
+    create: { shut: ["dues_rate", "address", "account_number"] },
+    update: { shut: ["dues_rate", "address", "account_number"] },
+  },
   // Collection rules: PATCH /api/org/money/collection-rules (D-47). The start
-  // date: PUT /api/org/money/opening (D-72).
+  // date: PUT /api/org/money/opening (D-72). The go-live marks: the payments
+  // launch route (spec-payments-onboarding §5.4).
   hoa_organizations: {
-    create: { shut: COLLECTION_RULES_AND_START_DATE },
-    update: { add: ["returned_payment_fee"], shut: COLLECTION_RULES_AND_START_DATE },
+    create: { shut: [...COLLECTION_RULES_AND_START_DATE, "payments_launch"] },
+    update: { add: ["returned_payment_fee"], shut: [...COLLECTION_RULES_AND_START_DATE, "payments_launch"] },
   },
   // Opening balances and the accounting class: routes (D-50, D-72).
   finance_funds: {

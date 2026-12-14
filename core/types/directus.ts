@@ -1439,7 +1439,7 @@ export interface HoaEmailRecipient {
 	/** @description { cc, bcc } carried on this message (small sends only). */
 	copies?: Record<string, any> | null;
 	/** @description Why the row was held back. */
-	suppressed_reason?: 'bounced' | 'opted_out' | 'bounced_mid_send' | 'opted_out_mid_send' | null;
+	suppressed_reason?: 'bounced' | 'opted_out' | 'bounced_mid_send' | 'opted_out_mid_send' | 'private' | null;
 	/** @description SendGrid's delivery event for this message (the webhook writes it). */
 	delivery_status?: 'delivered' | 'bounced' | null;
 }
@@ -2249,6 +2249,8 @@ export interface HoaMember {
 	vehicles?: HoaVehicle[] | string[];
 	pets?: HoaPet[] | string[];
 	board_member_terms?: HoaBoardMember[] | string[];
+	/** @description <importId>:<line>:<slot> of the import that made the row. */
+	import_ref?: string | null;
 }
 
 export interface HoaMemberUnit {
@@ -2441,6 +2443,8 @@ export interface HoaOrganization {
 	amenities?: HoaAmenity[] | string[];
 	/** @description QuickBooks links of this community. Used by the payment_schedules permission rule. */
 	quickbooks_links?: QuickbooksLink[] | string[];
+	/** @description The go-live steps a person marks done. Written only by the app's server routes. */
+	payments_launch?: Record<string, any> | null;
 }
 
 export interface HoaPage {
@@ -3199,6 +3203,10 @@ export interface HoaUnit {
 	mailbox?: string | null;
 	/** @description Monthly dues for this unit */
 	dues_rate?: number | null;
+	/** @description { line1, line2, city, state, zip }. Written only by the app's server routes. */
+	address?: Record<string, any> | null;
+	/** @description The account number in the books it came from. Unique per community. */
+	account_number?: string | null;
 	members?: HoaMemberUnit[] | string[];
 	leases?: HoaLease[] | string[];
 }
@@ -3383,6 +3391,42 @@ export interface OpeningAdjustment {
 	past_year?: PastYear | string | null;
 	/** @description The worksheet's figures when it was asked for. */
 	worksheet_snapshot?: Record<string, any> | null;
+}
+
+export interface LaunchKit {
+	/** @primaryKey */
+	id: string;
+	/** @description The community. @required */
+	organization: HoaOrganization | string;
+	/** @description One current kit per community. */
+	status?: 'current' | 'replaced';
+	/** @description When the letters' figures were read. */
+	as_of?: string | null;
+	/** @description The email's subject. */
+	subject?: string | null;
+	/** @description The board's opening words. */
+	intro?: string | null;
+	/** @description The sign-off. */
+	sign_off?: string | null;
+	/** @description Households that get a letter. */
+	households?: number | null;
+	/** @description Households with no email. */
+	letters_only?: number | null;
+	/** @description [{ memberId, why }]: households with no pay link. */
+	no_code?: Record<string, any> | null;
+	/** @description To pay now, all households, in cents. */
+	total_cents?: number | null;
+	/** @description The letters as one PDF. */
+	letters_file?: DirectusFile | string | null;
+	/** @description When a letter was last previewed. */
+	previewed_at?: string | null;
+	/** @description Who previewed it. */
+	previewed_by?: DirectusUser | string | null;
+	/** @description The send, once sent. */
+	email?: HoaEmail | string | null;
+	/** @description Who made it. */
+	created_by?: DirectusUser | string | null;
+	date_created?: string | null;
 }
 
 export interface OpsAuditLog {
@@ -4126,6 +4170,44 @@ export interface QuickbooksSyncRun {
 	/** @description Our sentence, never Intuit's body. */
 	error?: string | null;
 	date_created?: string | null;
+}
+
+export interface SetupImport {
+	/** @primaryKey */
+	id: string;
+	/** @description The community. @required */
+	organization: HoaOrganization | string;
+	/** @description What was imported. */
+	kind?: 'homes';
+	/** @description Imported, or undone. */
+	status?: 'imported' | 'undone';
+	/** @description The file as uploaded. */
+	file?: DirectusFile | string | null;
+	/** @description The file's name. */
+	file_name?: string | null;
+	/** @description The file's SHA-256. */
+	file_sha256?: string | null;
+	/** @description Which column is which, offered again next time. */
+	column_map?: Record<string, any> | null;
+	/** @description Replay key, <organization>:<clientKey>. */
+	client_key?: string | null;
+	/** @description The plan the person checked. */
+	fingerprint?: string | null;
+	/** @description Homes and owners made, the same and changed. */
+	counts?: Record<string, any> | null;
+	/** @description { units, members, links }: the ids made, for Undo. */
+	made?: Record<string, any> | null;
+	/** @description The changes applied, with the old values. */
+	changes?: Record<string, any> | null;
+	/** @description The file's balance lines. */
+	balances?: Record<string, any> | null;
+	/** @description Who imported it. */
+	created_by?: DirectusUser | string | null;
+	date_created?: string | null;
+	/** @description When it was undone. */
+	undone_at?: string | null;
+	/** @description Who undid it. */
+	undone_by?: DirectusUser | string | null;
 }
 
 export interface StatementSend {
@@ -4910,6 +4992,7 @@ export interface Schema {
 	hoa_units: HoaUnit[];
 	hoa_vehicles: HoaVehicle[];
 	hoa_vendors: HoaVendor[];
+	launch_kits: LaunchKit[];
 	money_approval_decisions: MoneyApprovalDecision[];
 	money_approvals: MoneyApproval[];
 	opening_adjustments: OpeningAdjustment[];
@@ -4936,6 +5019,7 @@ export interface Schema {
 	quickbooks_fund_map: QuickbooksFundMap[];
 	quickbooks_links: QuickbooksLink[];
 	quickbooks_sync_runs: QuickbooksSyncRun[];
+	setup_imports: SetupImport[];
 	statement_sends: StatementSend[];
 	stripe_payouts: StripePayout[];
 	stripe_webhook_events: StripeWebhookEvent[];
@@ -5102,6 +5186,7 @@ export enum CollectionNames {
 	hoa_units = 'hoa_units',
 	hoa_vehicles = 'hoa_vehicles',
 	hoa_vendors = 'hoa_vendors',
+	launch_kits = 'launch_kits',
 	money_approval_decisions = 'money_approval_decisions',
 	money_approvals = 'money_approvals',
 	opening_adjustments = 'opening_adjustments',
@@ -5128,6 +5213,7 @@ export enum CollectionNames {
 	quickbooks_fund_map = 'quickbooks_fund_map',
 	quickbooks_links = 'quickbooks_links',
 	quickbooks_sync_runs = 'quickbooks_sync_runs',
+	setup_imports = 'setup_imports',
 	statement_sends = 'statement_sends',
 	stripe_payouts = 'stripe_payouts',
 	stripe_webhook_events = 'stripe_webhook_events',
