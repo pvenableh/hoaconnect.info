@@ -1001,3 +1001,14 @@ after it; Phase 3 depends only on Phase 2.
 - Its collection names and its nine-collection data contract: the existing
   collections already carry these facts.
 
+
+## 14. After the plan (Peter, 2026-12-14)
+
+- **One saving state for the whole app.** There is no shared "saving, hold on" state today: each
+  screen disables its button its own way (about 15 components carry their own `aria-busy`), and a
+  form can go blank or jump while it saves. Peter saw it adding Reserve's test bank (the Add a Bank
+  Account form emptied while Stripe answered; the fund picker snapped back until `f9ec1d25`). Once
+  Phases 7 and 8 are done, start a session to: find every form and sheet that saves, pick one
+  pattern (keep the entered values, freeze the inputs, show "Saving…" in place, then the result),
+  build it as a project component or composable (never in `app/components/ui`), and move the
+  screens onto it.
