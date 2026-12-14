@@ -31,6 +31,7 @@ import {
   LENOX_PROVISION_LINKS,
   applyImportPlan,
   buildImportPlan,
+  governingLawFill,
   type ImportStore,
   type SeedFlagsFile,
   type SeedManifest,
@@ -117,6 +118,7 @@ async function main() {
     if (k === "state" && org.state) continue;
     if ((org[k] ?? null) !== v) orgChanges[k] = v;
   }
+  Object.assign(orgChanges, governingLawFill(org, plan.organization) ?? {});
   console.log(`Organization fields to set: ${Object.keys(orgChanges).join(", ") || "none"}`);
   if (Object.keys(orgChanges).length) await store.update("hoa_organizations", org.id, orgChanges);
 

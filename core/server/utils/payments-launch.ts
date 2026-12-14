@@ -28,7 +28,7 @@ function launchSpecs(orgId: string) {
   const org = { organization: { _eq: orgId } };
   return {
     members: orgMembersSpec(orgId),
-    org: { collection: "hoa_organizations", filter: { id: { _eq: orgId } }, fields: [...ORG_FIELDS], limit: 1 },
+    org: { collection: "hoa_organizations", filter: { id: { _eq: orgId } }, fields: [...ORG_FIELDS, ...liveFieldsOf("hoa_organizations", ["governing_law"])], limit: 1 },
     units: { collection: "hoa_units", filter: { ...org, status: { _eq: "active" } }, fields: ["id", "unit_number"], limit: -1 },
     links: {
       collection: "hoa_member_units",

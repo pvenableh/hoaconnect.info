@@ -14,6 +14,8 @@
  *   only** (`derived: true`). Rules read `rulesLawOf`, which is the field alone.
  * - `lawLabel` — "Florida · Condominium (Chapter 718)".
  * - `lawTurnsOn` — what each law turns on (§3.2), with citations.
+ * - `presetSuggestionFor` — the late-fee preset the late fees card offers once.
+ * - `reserveTransferLine` — the transfer sheet's line for Reserve → Operating.
  * - `developerStillInControl` — N-3: a Chapter 720 community that answered
  *   "not turned over"; payments are not offered to it until counsel says so.
  *
@@ -322,4 +324,28 @@ export function lawTurnsOn(law: GoverningLaw | null | undefined): LawRules {
  */
 export function developerStillInControl(org: LawFields): boolean {
   return rulesLawOf(org) === "fl_720" && org.governing_law_detail?.turned_over === false;
+}
+
+/** The laws whose preset suggestion was already shown (`governing_law_detail.preset_suggested`). */
+export function presetSuggestedFor(detail: LawFields["governing_law_detail"]): GoverningLaw[] {
+  const v = detail?.preset_suggested;
+  return Array.isArray(v) ? v.filter(isLaw) : [];
+}
+
+/**
+ * The late-fee preset to suggest on the late fees card, or null. Shown once per
+ * law and never applied by itself (D-178): none when the community already uses
+ * it, or when this law's suggestion was already shown.
+ */
+export function presetSuggestionFor(org: LawFields & { collection_rules_preset?: string | null }): CollectionPreset | null {
+  const law = rulesLawOf(org);
+  const preset = lawTurnsOn(law).lateFeePreset;
+  if (!law || !preset || org.collection_rules_preset === preset) return null;
+  return presetSuggestedFor(org.governing_law_detail).includes(law) ? null : preset;
+}
+
+/** The transfer sheet's line when reserve money moves to Operating; null for every other move or law. */
+export function reserveTransferLine(law: GoverningLaw | null | undefined, fromKind: string | null | undefined, toKind: string | null | undefined): CitedLine | null {
+  if (fromKind !== "reserve" || toKind !== "operating") return null;
+  return lawTurnsOn(law).reserveToOperating;
 }

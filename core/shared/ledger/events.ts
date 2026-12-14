@@ -357,6 +357,15 @@ const CATALOGUE = [
     note: "The billing worker generated dues, applied late fees, ran autopay and sent reminders.",
   },
   {
+    key: "governing_law_changed",
+    label: "Law followed changed",
+    icon: "scale",
+    category: "governance",
+    // Board-only, as other community settings.
+    defaultVisibility: "board",
+    note: "An admin changed which state law the community says it follows (docs/spec-fund-routing.md §3).",
+  },
+  {
     key: "collection_rules_changed",
     label: "Collection rules changed",
     icon: "alarm-clock",
