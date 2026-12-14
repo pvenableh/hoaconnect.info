@@ -76,7 +76,7 @@ planner lists them as "stays with the community."
   inbound dues rows as "Owner payment" with the counterparty name stripped;
   outbound rows show the merchant.
 
-**Money.** No autonomous money movement. HOA Connect never pays anyone out.
+**Money.** No autonomous money movement. HOA Connect never pays anyone out. *(Since plan-payments-easy 6.2b: a community the platform operator switches to routed payouts gets a daily Stripe payout of each fund's own money to that fund's bank account, only what it is owed and never more than Stripe holds; it pays no vendor or person.)*
 Refunds and fee waivers are human actions.
 
 **UX.** Owner money screen answers "what do I owe, when, and where did the
