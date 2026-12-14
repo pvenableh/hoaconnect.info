@@ -9,7 +9,8 @@
  * leaves the row's home empty and remembers nothing.
  *
  * Who: admins, `money:enter`, the bookkeeper; then payments or funds, the
- * QuickBooks lock, the demo's read only. Only rows before the start, or
+ * QuickBooks lock, the demo's read only. A helper's waiting suggestion is not
+ * confirmed this way without `canConfirmHelper` (PB.11a). Only rows before the start, or
  * uploaded rows; a closed year refuses.
  */
 import { bankOrgId } from "#core/server/utils/bank";

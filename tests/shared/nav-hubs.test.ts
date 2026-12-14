@@ -179,7 +179,12 @@ describe("the regroup moved no gate", () => {
   // The Building pill became the /feed page (docs/plan-home-hybrid.md step 16).
   // /feed was open to everyone the feed module admits, so the entry that now
   // covers it drops the admin need: the route admits exactly what it did.
-  const MOVED: Record<string, unknown> = { building: [{ module: "feed" }] };
+  // PB.11a: Past Years also opens to a property manager the board's past books
+  // helpers switch admits; nobody else's way in changed.
+  const MOVED: Record<string, unknown> = {
+    building: [{ module: "feed" }],
+    "past-years-mgr": [{ any: [{ area: "bookkeeper" }, { pastManager: true }] }, { module: ["payments", "funds"] }],
+  };
 
   it("keeps every entry's needs as they were", () => {
     const now = Object.fromEntries(NAV_ENTRIES.map((e) => [e.id, JSON.parse(JSON.stringify(e.needs))]));

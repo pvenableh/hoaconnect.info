@@ -194,7 +194,7 @@ const selectClass = "w-full px-3 py-2 border rounded-md bg-background";
           <Label for="helper-level">They may</Label>
           <select id="helper-level" v-model="form.level" :class="selectClass" data-testid="helper-level">
             <option value="read_note">{{ HELPER_LEVEL_TEXT.read_note }}</option>
-            <option value="suggest">{{ HELPER_LEVEL_TEXT.suggest }} (the Treasurer or Secretary confirms)</option>
+            <option value="suggest">{{ HELPER_LEVEL_TEXT.suggest }} (an officer or an admin confirms)</option>
           </select>
         </div>
         <div class="space-y-1">

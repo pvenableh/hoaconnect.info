@@ -5,9 +5,12 @@
 
   PB.11: its notes' count and a Notes button for whoever may note; a past
   books helper who may suggest gets Suggest on a row not yet labelled.
+  PB.11a: a helper's suggestion has Confirm only for those who may confirm it;
+  everyone else reads who can.
 -->
 <script setup lang="ts">
 import { fdate, money } from "~/components/Bank/bank";
+import { HELPER_CONFIRM_TEXT, isOpenHelperSuggestion } from "#core/shared/bank/past-helpers";
 import { lineSummary, stateOf, STATE_DOTS, type Names, type PastRow } from "./past-years";
 
 const props = defineProps<{
@@ -16,6 +19,8 @@ const props = defineProps<{
   phone?: boolean;
   /** Labelling is possible: the person may, and the year is open. */
   editable?: boolean;
+  /** May confirm a helper's suggestion, and the year is open (PB.11a). */
+  confirmsHelper?: boolean;
   /** A helper may suggest on this row (the year open, nothing confirmed on it). */
   suggestable?: boolean;
   /** May leave notes on rows. */
@@ -39,6 +44,10 @@ const summary = computed(() => {
   return `${state.value === "suggested" ? "Suggested: " : ""}${shown.join(" · ")}${by ? ` · by ${by}` : ""}`;
 });
 const actionLabel = computed(() => (props.editable ? (props.row.lines.length ? "Change" : "Label") : props.row.lines.length ? "Change Suggestion" : "Suggest"));
+const fromHelper = computed(() => state.value === "suggested" && props.row.lines.some(isOpenHelperSuggestion));
+const canConfirm = computed(() => state.value === "suggested" && (fromHelper.value ? props.confirmsHelper : props.editable));
+/** Said to whoever sees a helper's suggestion and may not confirm it. */
+const waiting = computed(() => fromHelper.value && !props.confirmsHelper);
 const noteCount = computed(() => props.row.notes?.length ?? 0);
 const opens = computed(() => props.editable || props.suggestable);
 </script>
@@ -67,13 +76,14 @@ const opens = computed(() => props.editable || props.suggestable);
           <span class="tabular-nums font-medium">{{ amount }}</span>
         </p>
         <p v-if="summary" class="text-xs t-text-muted" data-testid="row-summary">{{ summary }}</p>
+        <p v-if="waiting" class="text-xs t-text-muted" data-testid="row-who-confirms">{{ HELPER_CONFIRM_TEXT }}</p>
         <div class="flex flex-wrap items-center gap-x-3">
           <AppStatusDot :tone="STATE_DOTS[state].tone" :label="STATE_DOTS[state].label" />
           <span v-if="noteCount" class="text-xs t-text-muted" data-testid="row-note-count">{{ noteCount }} {{ noteCount === 1 ? "note" : "notes" }}</span>
         </div>
       </div>
-      <div v-if="opens || canNote" class="flex shrink-0 flex-wrap justify-end gap-2">
-        <AppButton v-if="editable && state === 'suggested'" type="button" size="sm" :disabled="saving" data-testid="row-confirm" @click="emit('confirm')">Confirm</AppButton>
+      <div v-if="opens || canNote || canConfirm" class="flex shrink-0 flex-wrap justify-end gap-2">
+        <AppButton v-if="canConfirm" type="button" size="sm" :disabled="saving" data-testid="row-confirm" @click="emit('confirm')">Confirm</AppButton>
         <AppButton
           v-if="opens"
           type="button"

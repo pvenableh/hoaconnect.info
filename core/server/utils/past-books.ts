@@ -60,6 +60,7 @@ const NEED_TEXT: Record<keyof PastBooksAccess, string> = {
   canNote: "the board, admins, the bookkeeper and past books helpers",
   canSuggest: "past books helpers who may suggest labels",
   canGrant: "admins, the President, the Treasurer and the Secretary",
+  canConfirmHelper: "admins, the President, the Treasurer and the Secretary",
 };
 
 /** What a helper grant's reads name (PB.11). */

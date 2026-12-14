@@ -66,9 +66,25 @@ describe("what a helper may do", () => {
   const helper = (level: "read_note" | "suggest") => pastBooksAccess({ isAdmin: false, caps: [], bookkeeper: false, helper: level });
 
   it("notes, and suggests at the suggest level; never reads by default, uploads, labels or grants", () => {
-    expect(helper("read_note")).toEqual({ canRead: false, canUpload: false, canLabel: false, canReopen: false, canNote: true, canSuggest: false, canGrant: false });
+    expect(helper("read_note")).toEqual({ canRead: false, canUpload: false, canLabel: false, canReopen: false, canNote: true, canSuggest: false, canGrant: false, canConfirmHelper: false });
     expect(helper("suggest")).toMatchObject({ canRead: false, canNote: true, canSuggest: true, canLabel: false });
     expect(pastBooksAccess({ isAdmin: false, caps: [], bookkeeper: false }).canNote).toBe(false);
+  });
+});
+
+describe("who grants and confirms (PB.11a)", () => {
+  it("reads the page with it, even a manager without the bookkeeper grant", () => {
+    const access = pastBooksAccess({ isAdmin: false, caps: [], bookkeeper: false, canGrant: true });
+    expect(access).toMatchObject({ canRead: true, canNote: true, canConfirmHelper: true, canLabel: false, canUpload: false });
+    expect(pastBooksAccess({ isAdmin: false, caps: ["money:read", "money:enter"], bookkeeper: true })).toMatchObject({ canLabel: true, canConfirmHelper: false });
+  });
+
+  it("offers a switched-on manager Past Years, with or without other work", () => {
+    const ctx: NavContext = { admin: false, capabilities: [], canWork: () => false, residency: "none", isEnabled: (m) => m === "funds", orgFlag: () => true, pastManager: true };
+    for (const layout of ["manager", "member"] as const) {
+      expect(navEntriesFor(layout, ctx).some((e) => e.path === "/admin/past-years")).toBe(true);
+      expect(navEntriesFor(layout, { ...ctx, pastManager: false }).some((e) => e.path === "/admin/past-years")).toBe(false);
+    }
   });
 });
 

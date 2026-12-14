@@ -2,7 +2,7 @@
  * POST /api/org/past-books/rows/:id/suggest — { orgId, lines } (docs/spec-past-books.md
  * §15 PB.11): a past books helper at the suggest level labels a row as a
  * suggestion (`suggested_from: helper`, the helper named). It counts nowhere
- * until someone who labels confirms it (PUT rows/:id/lines). A row already
+ * until someone who may confirm it does (POST rows/:id/confirm, PB.11a). A row already
  * labelled is refused; a closed year refuses. Logged under the helper's name.
  */
 import { bankOrgId } from "#core/server/utils/bank";

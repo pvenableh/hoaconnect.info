@@ -77,6 +77,7 @@ export default defineEventHandler(async (event) => {
     canReopen: viewer.access.canReopen,
     canNote: viewer.access.canNote && helpersReady(),
     canSuggest: viewer.access.canSuggest,
+    canConfirmHelper: viewer.access.canConfirmHelper,
     /** Here as a past books helper only: Rows, Summary, Homes and Compare. */
     helper: viewer.helper && !viewer.access.canRead ? { level: viewer.helper.level, expiresAt: viewer.helper.expiresAt } : null,
     rows: (data.rows ?? [])

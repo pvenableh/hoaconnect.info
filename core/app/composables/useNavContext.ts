@@ -9,6 +9,7 @@
  * manager hat need the server context; until it arrives for this org they are
  * empty, so a board seat's Money slot appears when it lands. `ready()` loads it.
  */
+import { managersMayGrantHelpers } from "#core/shared/bank/past-helpers";
 import type { Capability } from "#core/shared/permissions";
 import { AREA_KEYS, type AreaKey } from "#core/shared/transition/grants";
 import {
@@ -61,6 +62,8 @@ export function useNavContext() {
       hasChannelMembership.value,
     // A past books helper (PB.11): Past Years while the grant holds.
     pastHelper: server.value ? !!role.pastHelper.value : null,
+    // A property manager the board lets manage helpers (PB.11a).
+    pastManager: server.value ? server.value.hats.manager && managersMayGrantHelpers(activeHoa.value?.modules) : null,
   }));
 
   const previewing = computed(() => isPreviewingMember.value && base.value.admin);

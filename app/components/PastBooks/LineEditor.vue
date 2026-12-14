@@ -7,7 +7,7 @@
   it in a full-height sheet (the phone) with the remainder above Save Lines.
   `readOnly` (a closed year, or no right to label) shows the lines only.
   `suggest` (a past books helper, PB.11): the lines are sent as a suggestion
-  the Treasurer or Secretary confirms; no Clear Label.
+  an officer or an admin confirms; no Clear Label.
 -->
 <script setup lang="ts">
 import { fdate, money } from "~/components/Bank/bank";

@@ -39,6 +39,11 @@ export type NavNeed =
    */
   | { pastHelper: true }
   /**
+   * A property manager the board lets manage past books helpers
+   * (`NavContext.pastManager`, PB.11a): Past Years, without the bookkeeper grant.
+   */
+  | { pastManager: true }
+  /**
    * Any one of them holds. Unlike a bare `module` need, a module named in here
    * is also checked by nav-gate (meetsAccess), so it closes the page too.
    */
@@ -136,7 +141,7 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
   { id: "bank-admin", app: "money", group: "books", kind: "operate", section: "payments", label: "Bank", icon: "landmark", path: "/admin/bank", needs: [cap("money:read"), mod("bank_feed")], description: "What the bank says next to your funds, and the matches to confirm." },
   // Past Years (docs/spec-past-books.md §14): the worksheet for months before the books'
   // start, beside the feed. No bank link needed, so payments or funds, not bank_feed;
-  // the bookkeeper's door is the tied `past-years-mgr` entry.
+  // a manager's door (the bookkeeper grant, or the helpers switch) is the tied `past-years-mgr` entry.
   { id: "past-years-admin", app: "money", group: "books", kind: "operate", section: "payments", label: "Past Years", icon: "history", path: "/admin/past-years", needs: [cap("money:read"), mod(["payments", "funds"])], description: "Label the bank statements from before your books start." },
   // QuickBooks status for whoever reads money (docs/spec-quickbooks.md §3): every board seat
   // reads the status and the sync log; what else shows is the status answer's `access`.
@@ -306,7 +311,7 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
   // The reports workspace for whoever holds the Documents grant: the same page as the Money hub's Reports pill.
   // The bookkeeper grant posts reports too (docs/spec-payments-desk.md §20.5, D-51).
   { id: "financial-reports-mgr", app: "money", group: "books", kind: "operate", label: "Reports", icon: "file-chart-column", path: "/admin/financial-reports", needs: [area(["documents", "bookkeeper"]), mod("financial_reports")] },
-  { id: "past-years-mgr", app: "money", group: "books", kind: "operate", label: "Past Years", icon: "history", path: "/admin/past-years", needs: [area("bookkeeper"), mod(["payments", "funds"])] },
+  { id: "past-years-mgr", app: "money", group: "books", kind: "operate", label: "Past Years", icon: "history", path: "/admin/past-years", needs: [{ any: [area("bookkeeper"), { pastManager: true }] }, mod(["payments", "funds"])] },
   // A past books helper's door (PB.11): an active member given time-limited
   // access. Offered in the member layout (MEMBER_HELPER_ENTRIES), never twice
   // beside a board seat's own Past Years pill.
@@ -464,7 +469,7 @@ export type CommunityState = "setting_up" | "running";
  * pages show their manage controls from the server's `viewer`. Kept out of
  * LAYOUT_PAGES.member so residents' page order does not count them.
  */
-export const MEMBER_HELPER_ENTRIES = ["inquiries", "directory", "approvals", "communications", "meetings-mgr", "projects-mgr", "pages-mgr", "spaces-mgr", "security", "responsibilities-mgr", "tasks", "past-years-helper"] as const;
+export const MEMBER_HELPER_ENTRIES = ["inquiries", "directory", "approvals", "communications", "meetings-mgr", "projects-mgr", "pages-mgr", "spaces-mgr", "security", "responsibilities-mgr", "tasks", "past-years-helper", "past-years-mgr"] as const;
 
 /**
  * Entries that show a page another visible entry already offers, so the dock
@@ -516,6 +521,8 @@ export interface NavContext {
   chat?: boolean | null;
   /** A past books helper grant holds now (role context `pastHelper`). Absent reads as no. */
   pastHelper?: boolean | null;
+  /** A property manager here, with the board's past helpers switch on. Absent reads as no. */
+  pastManager?: boolean | null;
 }
 
 /**
@@ -562,6 +569,7 @@ export function holds(need: NavNeed, ctx: NavContext): boolean {
   if ("any" in need) return need.any.some((n) => holds(n, ctx));
   if ("chat" in need) return ctx.admin || ctx.chat === true;
   if ("pastHelper" in need) return ctx.pastHelper === true;
+  if ("pastManager" in need) return ctx.pastManager === true;
   return ctx.orgFlag(need.orgFlag);
 }
 

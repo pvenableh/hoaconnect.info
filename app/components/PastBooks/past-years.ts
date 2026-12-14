@@ -107,6 +107,8 @@ export interface YearAnswer {
   canNote?: boolean;
   /** A helper who may suggest labels (PB.11). */
   canSuggest?: boolean;
+  /** May confirm a helper's suggestion (PB.11a). */
+  canConfirmHelper?: boolean;
   helper?: HelperView | null;
   rows: PastRow[];
   units: Array<{ id: string; label: string }>;

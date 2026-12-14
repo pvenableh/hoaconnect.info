@@ -44,7 +44,7 @@ const freshRows = () => [
   row("r7", "2026-05-01", -60, "PLUMBER", { lines: [line({ amount: -20, category: "maintenance", fund: "f-op" })] }),
 ];
 
-const world = { canUpload: true, canLabel: true, state: "working" as string, rows: freshRows() };
+const world = { canUpload: true, canLabel: true, canConfirmHelper: true, state: "working" as string, rows: freshRows() };
 let calls: Array<{ url: string; method: string; body?: any; query?: any }> = [];
 /** Thrown by the next write. */
 let failWrite: Array<{ reason: string; message: string; rows?: unknown[] }> = [];
@@ -58,7 +58,7 @@ vi.stubGlobal("$fetch", async (url: string, o: { method?: string; body?: any; qu
   if (url === "/api/org/past-books/years/2026") {
     return {
       year: 2026, state: world.state, closedAt: world.state === "closed" ? "2027-02-02" : null, closedBy: world.state === "closed" ? "Pat Lee" : null,
-      startDate: "2027-01-01", fundsOn: true, canLabel: world.canLabel, canUpload: world.canUpload, rows: world.rows,
+      startDate: "2027-01-01", fundsOn: true, canLabel: world.canLabel, canConfirmHelper: world.canConfirmHelper, canUpload: world.canUpload, rows: world.rows,
       units: [{ id: "u4b", label: "Unit 4B" }, { id: "u5a", label: "Unit 5A" }],
       funds: [{ id: "f-op", name: "Operating" }, { id: "f-sa", name: "Special assessment" }],
       vendors: [{ id: "v1", name: "Green Lawns" }],
@@ -174,7 +174,7 @@ const save = async (w: VueWrapper) => {
 const amounts = (w: VueWrapper) => w.findAll('[data-testid="line-editor"] input[data-field="amount"]');
 
 beforeEach(() => {
-  Object.assign(world, { canUpload: true, canLabel: true, state: "working", rows: freshRows() });
+  Object.assign(world, { canUpload: true, canLabel: true, canConfirmHelper: true, state: "working", rows: freshRows() });
   calls = [];
   failWrite = [];
   phone.value = false;
@@ -312,6 +312,30 @@ describe("the editor", () => {
     expect(writes()[0]!.body.lines).toEqual([expect.objectContaining({ amount: 200, unit: "u5a", suggestedFrom: "same_payee" })]);
     expect(writes()[0]!.body.lines[0]).not.toHaveProperty("confirmed");
     expect(w.find('[data-row="r6"] [data-testid="row-confirm"]').exists()).toBe(false);
+  });
+
+  it("a helper's suggestion: Confirm only for those who may, everyone else reads who can (PB.11a)", async () => {
+    const suggestion = () => [line({ id: "l-h", amount: 200, kind: "owner_payment", unit: "u5a", confirmed: false, suggestedFrom: "helper", suggestedBy: "Bob Diaz" })];
+    const who = '[data-row="r6"] [data-testid="row-who-confirms"]';
+    const button = '[data-row="r6"] [data-testid="row-confirm"]';
+
+    world.rows[5]!.lines = suggestion();
+    world.canConfirmHelper = false;
+    let w = await open();
+    expect(w.find(button).exists()).toBe(false);
+    expect(w.get(who).text()).toContain("the Treasurer or the Secretary confirms it");
+    w.unmount();
+
+    // A property manager the board's switch admits: confirms, and labels nothing.
+    Object.assign(world, { canConfirmHelper: true, canLabel: false, canUpload: false, rows: freshRows() });
+    world.rows[5]!.lines = suggestion();
+    w = await open();
+    expect(w.find(who).exists()).toBe(false);
+    expect(w.find('[data-testid="row-label"]').exists()).toBe(false);
+    await w.get(button).trigger("click");
+    await flushPromises();
+    expect(writes()[0]).toMatchObject({ url: "/api/org/past-books/rows/r6/confirm", method: "POST", body: { lineIds: ["l-h"] } });
+    expect(writes()[0]!.body).not.toHaveProperty("lines");
   });
 
   it("a closed year is read only: no label buttons or boxes, and opening a row only shows it", async () => {

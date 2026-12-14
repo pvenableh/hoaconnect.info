@@ -85,6 +85,8 @@ const ROUTES = {
   note: `${PB}/rows/[id]/notes.post`,
   suggest: `${PB}/rows/[id]/suggest.post`,
   label: `${PB}/rows/[id]/lines.put`,
+  confirm: `${PB}/rows/[id]/confirm.post`,
+  bulk: `${PB}/lines/bulk.post`,
   preview: `${PB}/imports/preview.post`,
   imports: `${PB}/imports/index.post`,
   close: `${PB}/years/[year]/close.post`,
@@ -297,6 +299,104 @@ describe("a helper who may suggest", () => {
     await bobHelps("suggest");
     state.db.past_years![0]!.state = "closed";
     expect(await refused(suggest())).toMatchObject({ status: 409, reason: "year_closed" });
+  });
+});
+
+describe("who confirms a helper's suggestion (PB.11a)", () => {
+  const seat = (office: string) => {
+    state.db.hoa_board_members![0]!.title = office;
+    as({ ...PERSONAS.board, office });
+  };
+  const bookkeeperMax = () => (state.db.hoa_members!.find((m) => m.id === MAX.memberId)!.manager_permissions = { bookkeeper: true });
+  const switchOn = () => {
+    const org = state.db.hoa_organizations!.find((o) => o.id === ORG)!;
+    org.modules = { ...org.modules, managers_may_grant_past_helpers: true };
+  };
+  const stored = (rowId = "r2") => state.db.bank_row_lines!.filter((l) => l.row === rowId);
+  const confirm = (lineIds = stored().map((l) => l.id), rowId = "r2") => h.confirm!(ev({ params: { id: rowId }, body: { orgId: ORG, lineIds } }));
+  const put = (lines: unknown[], rowId = "r2") => h.label!(ev({ params: { id: rowId }, body: { orgId: ORG, lines } }));
+  const asSuggested = { ...ownerLine("u2", 400), suggestedFrom: "helper" };
+  /** Bob suggests r2 for unit 2. */
+  async function suggested() {
+    await bobHelps("suggest");
+    await suggest();
+  }
+
+  it("admins, the President, the Treasurer and the Secretary confirm; the helper stays named", async () => {
+    for (const who of ["admin", "president", "treasurer", "secretary"]) {
+      state.db = db();
+      await suggested();
+      if (who === "admin") as(WHO.admin);
+      else seat(who);
+      expect([who, (await year()).canConfirmHelper]).toEqual([who, true]);
+      expect([who, (await confirm()).row.state]).toEqual([who, "labelled"]);
+      expect(stored()).toHaveLength(1);
+      expect(stored()[0]).toMatchObject({ suggested_from: "helper", suggested_by: ID.userBob, unit: "u2" });
+      expect(stored()[0]!.confirmed_by).toBeTruthy();
+    }
+  });
+
+  it("a director and a bookkeeper manager without the switch see it and are refused, and label it no other way with the helper's answer", async () => {
+    await suggested();
+    bookkeeperMax();
+    for (const who of [() => seat("director"), () => seat("vice_president"), () => as(WHO.max)]) {
+      who();
+      const y = await year();
+      expect(y).toMatchObject({ canLabel: true, canConfirmHelper: false });
+      expect(y.rows.find((r: any) => r.id === "r2").lines[0]).toMatchObject({ suggestedFrom: "helper", suggestedBy: "Bob Diaz" });
+      expect((await refused(confirm())).status).toBe(403);
+      for (const lines of [[asSuggested], [ownerLine("u2", 400)]]) {
+        expect(await refused(put(lines))).toMatchObject({ status: 403, reason: "helper_confirm", message: expect.stringMatching(/the Treasurer or the Secretary confirms it/) });
+      }
+      expect(await refused(h.bulk!(ev({ body: { orgId: ORG, rows: [{ rowId: "r2", lines: [asSuggested] }] } })))).toMatchObject({ status: 403, reason: "helper_confirm" });
+      expect(stored()[0]).toMatchObject({ confirmed_by: null, suggested_by: ID.userBob });
+    }
+    // Their own answer is ordinary labelling, in their name, not the helper's.
+    seat("director");
+    expect((await put([{ ...ownerLine("u1", 400), suggestedFrom: "helper" }])).row.state).toBe("labelled");
+    expect(stored()[0]).toMatchObject({ unit: "u1", suggested_from: null, suggested_by: null, confirmed_by: ID.userAnn });
+  });
+
+  it("the helper, and a manager with neither grant nor switch, are refused", async () => {
+    await suggested();
+    expect((await refused(confirm())).status).toBe(403);
+    expect((await refused(put([asSuggested]))).status).toBe(403);
+    as(WHO.max);
+    expect((await refused(confirm())).status).toBe(403);
+    expect((await refused(year())).status).toBe(403);
+    expect(stored()[0]!.confirmed_by).toBeNull();
+  });
+
+  it("a property manager with the board's switch reads Past Years and confirms as it stands, and labels nothing else", async () => {
+    await suggested();
+    switchOn();
+    as(WHO.max);
+    expect(await year()).toMatchObject({ canLabel: false, canUpload: false, canConfirmHelper: true, helper: null });
+    expect((await h.years!(ev({ query: { orgId: ORG } }))).canGrant).toBe(true);
+    expect((await h.summary!(ev({ params: y26, query: { orgId: ORG } }))).year).toBe(2026);
+    expect((await refused(put([ownerLine("u1", 400)]))).status).toBe(403);
+    const res = await confirm();
+    expect(res.row.state).toBe("labelled");
+    expect(stored()[0]).toMatchObject({ unit: "u2", suggested_by: ID.userBob, confirmed_by: MAX.userId });
+    expect(state.db.bank_transactions!.find((r) => r.id === "r2")!.unit).toBe("u2");
+  });
+
+  it("confirms only what was seen, and only a helper's suggestion", async () => {
+    await suggested();
+    as(WHO.ann);
+    expect(await refused(confirm(["older"]))).toMatchObject({ status: 409, reason: "suggestion_changed" });
+    expect(await refused(confirm(["l1"], "r1"))).toMatchObject({ status: 409, reason: "no_suggestion" });
+    expect(stored()[0]!.confirmed_by).toBeNull();
+  });
+
+  it("the assistant's suggestion is still confirmed by anyone who labels", async () => {
+    bookkeeperMax();
+    for (const who of [() => seat("director"), () => as(WHO.max)]) {
+      state.db.bank_row_lines = state.db.bank_row_lines!.filter((l) => l.row !== "r2");
+      who();
+      expect((await put([{ ...ownerLine("u2", 400), suggestedFrom: "assistant", suggestedReason: "Unit 2's dues" }])).row.state).toBe("labelled");
+      expect(stored()[0]).toMatchObject({ suggested_from: "assistant" });
+    }
   });
 });
 

@@ -12,8 +12,9 @@
   Past books helpers (PB.11): admins, the President, the Treasurer and the
   Secretary see the Helpers section. A helper (an active member with a grant
   that holds) sees Rows, Summary, Homes and Compare only, leaves notes on rows,
-  and at the suggest level labels rows as suggestions someone who labels
-  confirms. Anyone who reads may leave notes.
+  and at the suggest level labels rows as suggestions. Admins, the President,
+  the Treasurer and the Secretary confirm those (a property manager too, once
+  the board's switch is on; PB.11a). Anyone who reads may leave notes.
 
   Desk keys, on a focused row: ↑/↓ rows, Enter opens, `h` home, `c` category,
   Space selects, ⌘↩ saves and opens the next, Escape closes. The phone labels
@@ -22,6 +23,7 @@
 <script setup lang="ts">
 import { toast } from "vue-sonner";
 import { accountLabel, errorOf, fdate, money, reasonOf } from "~/components/Bank/bank";
+import { isOpenHelperSuggestion } from "#core/shared/bank/past-helpers";
 import { HOME_KINDS, singleHomeOf } from "#core/shared/bank/row-lines";
 import type { PastAccountsAnswer } from "./past-books";
 import {
@@ -200,6 +202,8 @@ const rows = computed(() => data.value?.rows ?? []);
 const names = computed(() => namesOf(data.value ?? { units: [], funds: [], vendors: [] }));
 const closed = computed(() => data.value?.state === "closed");
 const editable = computed(() => !!data.value?.canLabel && !closed.value);
+/** A helper's suggestion is confirmed by fewer people than label (PB.11a). */
+const confirmsHelper = computed(() => !!data.value?.canConfirmHelper && !closed.value);
 /** Here as a past books helper only (PB.11). */
 const helperView = computed(() => data.value?.helper ?? years.value?.helper ?? null);
 const sections = computed(() => (helperView.value ? SECTIONS.filter((s) => HELPER_SECTIONS.has(s.value)) : SECTIONS));
@@ -491,12 +495,12 @@ async function send(url: string, method: "PUT" | "POST", body: Record<string, un
 
 async function save(row: PastRow, lines: Wire[], next: boolean) {
   const after = shown.value[shown.value.findIndex((r) => r.id === row.id) + 1]?.id;
-  // A helper's lines go in as a suggestion (PB.11); the Treasurer or Secretary confirms.
+  // A helper's lines go in as a suggestion (PB.11), confirmed as PB.11a says.
   const ok = suggestMode.value
     ? await send(`/api/org/past-books/rows/${encodeURIComponent(row.id)}/suggest`, "POST", { orgId: selectedOrgId.value, lines })
     : await send(`/api/org/past-books/rows/${encodeURIComponent(row.id)}/lines`, "PUT", { orgId: selectedOrgId.value, lines });
   if (!ok) return;
-  if (suggestMode.value) toast.success("Suggested. The Treasurer or Secretary confirms it.");
+  if (suggestMode.value) toast.success("Suggested. An officer or an admin confirms it.");
   openId.value = null;
   if (editSeed.value?.rowId === row.id) {
     editSeed.value = null;
@@ -514,8 +518,12 @@ async function save(row: PastRow, lines: Wire[], next: boolean) {
 /** A suggestion as it stands, confirmed by the person. */
 async function confirmRow(row: PastRow) {
   openId.value = null;
-  const lines = row.lines.map(({ id: _id, confirmed: _confirmed, ...l }) => l);
-  if (await send(`/api/org/past-books/rows/${encodeURIComponent(row.id)}/lines`, "PUT", { orgId: selectedOrgId.value, lines })) toast.success("Confirmed");
+  const url = `/api/org/past-books/rows/${encodeURIComponent(row.id)}`;
+  // A helper's suggestion has its own route: the stored lines, not the screen's.
+  const ok = row.lines.some(isOpenHelperSuggestion)
+    ? await send(`${url}/confirm`, "POST", { orgId: selectedOrgId.value, lineIds: row.lines.map((l) => l.id) })
+    : await send(`${url}/lines`, "PUT", { orgId: selectedOrgId.value, lines: row.lines.map(({ id: _id, confirmed: _confirmed, ...l }) => l) });
+  if (ok) toast.success("Confirmed");
 }
 
 async function clear(row: PastRow) {
@@ -568,7 +576,7 @@ const fileUrl = (kind: "pdf" | "csv") => `/api/org/past-books/years/${chosen.val
       </div>
       <template v-else-if="years">
         <p v-if="helperView" class="text-sm t-text" data-testid="helper-banner">
-          You are helping with past years{{ helperView.expiresAt ? ` until ${fdate(helperView.expiresAt.slice(0, 10))}` : "" }}. You can read them and leave notes{{ helperView.level === "suggest" ? ", and suggest labels the Treasurer or Secretary confirms" : "" }}.
+          You are helping with past years{{ helperView.expiresAt ? ` until ${fdate(helperView.expiresAt.slice(0, 10))}` : "" }}. You can read them and leave notes{{ helperView.level === "suggest" ? ", and suggest labels an officer or an admin confirms" : "" }}.
         </p>
         <PastBooksHelpers v-if="years.canGrant && helpersShown" :org-id="selectedOrgId!" />
         <p v-if="years.startDate" class="text-sm t-text-muted">Start of your books: {{ fdate(years.startDate) }}</p>
@@ -771,6 +779,7 @@ const fileUrl = (kind: "pdf" | "csv") => `/api/org/past-books/years/${chosen.val
                     :names="names"
                     :phone="phone"
                     :editable="editable"
+                    :confirms-helper="confirmsHelper"
                     :suggestable="suggestable(r)"
                     :can-note="canNote"
                     :notes-open="notesId === r.id"

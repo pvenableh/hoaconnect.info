@@ -8,8 +8,9 @@
  *
  *   read_note   every past year's rows, summary and compare; notes on rows
  *   suggest     also labels rows as suggestions (`suggested_from: helper`,
- *               the helper named), counted nowhere until someone who labels
- *               (the Treasurer, the Secretary, the board, an admin) confirms
+ *               the helper named), counted nowhere until an admin, the
+ *               President, the Treasurer or the Secretary confirms (a property
+ *               manager too, once the board's switch is on; PB.11a)
  *
  * Never: live money, upload, asks, close, share, approvals, rates, owners, or
  * anything outside Past Years. Expires (60 days by default, renewable), taken
@@ -41,6 +42,14 @@ export const MAX_ROW_NOTE = 2000;
 export const HELPER_WARNING =
   "A helper sees every past year's bank rows, including other owners' payments and the homes they paid for. Grant this only to someone the board trusts with that.";
 
+/** Who confirms a helper's suggestion (PB.11a): said by the route's refusal and the row. */
+export const HELPER_CONFIRM_TEXT =
+  "A past books helper suggested this. An admin, the President, the Treasurer or the Secretary confirms it (a property manager too, if the board allows).";
+
+/** A suggestion a helper made that nobody has confirmed: any such line on a row. */
+export const isOpenHelperSuggestion = (line: { suggestedFrom?: string | null; confirmed?: boolean }): boolean =>
+  line.suggestedFrom === "helper" && !line.confirmed;
+
 /** The board's switch: may a property manager grant helpers? Off unless set. */
 export const MANAGER_PAST_HELPERS_KEY = "managers_may_grant_past_helpers";
 
@@ -48,7 +57,7 @@ export function managersMayGrantHelpers(modules: unknown): boolean {
   return !!modules && typeof modules === "object" && (modules as Record<string, unknown>)[MANAGER_PAST_HELPERS_KEY] === true;
 }
 
-/** Who may grant, renew and take back a helper's access. */
+/** Who may grant, renew and take back a helper's access, and confirm a helper's suggestion. */
 export function canGrantHelpers(input: {
   isAdmin: boolean;
   offices: readonly Actor[];

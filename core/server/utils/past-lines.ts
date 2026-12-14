@@ -24,6 +24,7 @@ import { createManyAs } from "#core/server/utils/create-as";
 import { startMonthOf } from "#core/server/utils/financial-reports";
 import { pastBooksGate, refusePast, suggestedByFields, type PastBooksViewer } from "#core/server/utils/past-books";
 import { writeRowParties, type PartyWrite } from "#core/server/utils/bank-party";
+import { HELPER_CONFIRM_TEXT } from "#core/shared/bank/past-helpers";
 import {
   homesOf, isPastRow, LINE_KINDS, lineRefusal, normaliseLine, REFUSAL_TEXT, rowState, singleHomeOf, SUGGESTED_FROM,
   type LineDraft, type LineKind, type LineRefusalReason,
@@ -203,29 +204,67 @@ export async function createPastYears(orgId: string, userId: string, years: read
 
 // ── Labelling ───────────────────────────────────────────────────────────────
 
-/** A row's lines, or `whole`: one line of that kind for the whole row (bulk, Not ours). */
-export type LabelItem = { rowId: string; lines: LineDraft[]; whole?: never } | { rowId: string; whole: Omit<LineDraft, "amountCents">; lines?: never };
+/**
+ * A row's lines; or `whole`: one line of that kind for the whole row (bulk,
+ * Not ours); or `confirm`: a helper's suggestion as it stands, naming the
+ * suggested lines the person saw (PB.11a).
+ */
+export type LabelItem =
+  | { rowId: string; lines: LineDraft[]; whole?: never; confirm?: never }
+  | { rowId: string; whole: Omit<LineDraft, "amountCents">; lines?: never; confirm?: never }
+  | { rowId: string; confirm: string[]; lines?: never; whole?: never };
 
-const STATUS: Partial<Record<LineRefusalReason, 409>> = { year_closed: 409, after_start: 409 };
-const ROW_TEXT: Record<LineRefusalReason | "not_found" | "row_removed" | "other_source" | "already_labelled", string> = {
+/** A row's helper suggestion not yet confirmed, in order. */
+const openSuggestion = (stored: readonly Record<string, any>[]) =>
+  stored.filter((l) => l.suggested_from === "helper" && !bankRefId(l.confirmed_by)).sort((a, b) => Number(a.position ?? 0) - Number(b.position ?? 0));
+
+const storedDraft = (l: Record<string, any>): LineDraft => ({
+  amountCents: cents(l.amount),
+  kind: l.kind,
+  unitId: bankRefId(l.unit),
+  memberId: bankRefId(l.member),
+  fundId: bankRefId(l.fund),
+  category: l.category ?? null,
+  forMonths: l.for_months ?? null,
+  monthsBy: l.months_by ?? null,
+  vendorId: bankRefId(l.vendor),
+  otherRowId: bankRefId(l.other_row),
+  note: l.note ?? null,
+  suggestedFrom: "helper",
+  suggestedReason: l.suggested_reason ?? null,
+});
+
+/** What the lines say the money is. Months and notes aside: changing only those is still the helper's answer. */
+const labelKey = (lines: readonly LineDraft[]) =>
+  lines.map((l) => [l.kind, l.amountCents, l.unitId, l.fundId, l.category, l.vendorId, l.otherRowId].map((v) => v ?? "").join("|")).sort().join(";");
+
+type RowReason = LineRefusalReason | "not_found" | "row_removed" | "other_source" | "already_labelled" | "helper_confirm" | "no_suggestion" | "suggestion_changed";
+const ROW_TEXT: Record<RowReason, string> = {
   ...REFUSAL_TEXT,
   already_labelled: "That row is already labelled. Leave a note instead.",
   not_found: "That row is not in this community's bank rows.",
   row_removed: "The bank removed that row.",
   other_source: "That year is in Past Years from a reference ledger.",
+  helper_confirm: HELPER_CONFIRM_TEXT,
+  no_suggestion: "That row has no helper's suggestion waiting.",
+  suggestion_changed: "The suggestion changed. Read it again before confirming.",
+};
+
+const STATUS: Partial<Record<RowReason, 403 | 404 | 409>> = {
+  year_closed: 409, after_start: 409, not_found: 404, row_removed: 409, other_source: 409, already_labelled: 409, helper_confirm: 403,
+  no_suggestion: 409, suggestion_changed: 409,
 };
 
 interface RowProblem {
   rowId: string;
-  reason: keyof typeof ROW_TEXT;
+  reason: RowReason;
   lineIndex?: number;
   gap?: number;
 }
 
 function refuseRows(problems: readonly RowProblem[]): never {
   const first = problems[0]!;
-  const status = first.reason === "not_found" ? 404 : (STATUS[first.reason as LineRefusalReason] ?? (["row_removed", "other_source", "already_labelled"].includes(first.reason) ? 409 : 422));
-  return refusePast(status as 404 | 409 | 422, first.reason, problems.length > 1 ? `${problems.length} rows could not be labelled. ${ROW_TEXT[first.reason]}` : ROW_TEXT[first.reason], {
+  return refusePast(STATUS[first.reason] ?? 422, first.reason, problems.length > 1 ? `${problems.length} rows could not be labelled. ${ROW_TEXT[first.reason]}` : ROW_TEXT[first.reason], {
     rows: problems,
   });
 }
@@ -243,6 +282,11 @@ function refuseRows(problems: readonly RowProblem[]): never {
  * labels confirms them; they replace only a row's unconfirmed lines (a row
  * with a confirmed line is refused) and put no home on the row.
  * Confirming a helper's suggestion keeps the helper named.
+ *
+ * Confirming a helper's suggestion is `canConfirmHelper`'s (PB.11a), not every
+ * labeller's: a `confirm` item takes only that right, and writes the stored
+ * lines; a labeller without it may still label such a row their own way, but
+ * not with the helper's answer, and never in the helper's name.
  */
 export async function labelRows(event: H3Event, orgId: string, items: readonly LabelItem[], opts: { replaceParty?: boolean; suggest?: boolean } = {}) {
   if (!items.length) refusePast(400, "no_rows", "Choose the rows to label.");
@@ -251,7 +295,10 @@ export async function labelRows(event: H3Event, orgId: string, items: readonly L
   if (new Set(ids).size !== ids.length) refusePast(400, "row_twice", "A row is in the list twice.");
 
   const suggest = opts.suggest === true;
-  const { viewer, read } = await pastBooksGate(event, orgId, suggest ? "canSuggest" : "canLabel", suggest ? "Suggesting labels" : "Labelling past bank rows", {
+  const confirming = items.every((i) => !!i.confirm);
+  const need = suggest ? "canSuggest" : confirming ? "canConfirmHelper" : "canLabel";
+  const doing = suggest ? "Suggesting labels" : confirming ? "Confirming a helper's suggestion" : "Labelling past bank rows";
+  const { viewer, read } = await pastBooksGate(event, orgId, need, doing, {
     write: true,
     specs: labelSpecs(orgId, ids),
   });
@@ -285,8 +332,24 @@ export async function labelRows(event: H3Event, orgId: string, items: readonly L
       problems.push({ rowId: item.rowId, reason: "already_labelled" });
       continue;
     }
-    const given = item.whole ? [{ ...item.whole, amountCents: cents(row.amount) }] : item.lines;
-    const lines = given.map((l) => normaliseLine(l, { accountFundId: accountFund.get(bankRefId(row.account) ?? "") ?? null }));
+    const held = openSuggestion(oldOf.get(item.rowId) ?? []);
+    if (item.confirm) {
+      const reason = !held.length ? "no_suggestion" : held.map((l) => String(l.id)).sort().join() !== [...item.confirm].sort().join() ? "suggestion_changed" : null;
+      if (reason) {
+        problems.push({ rowId: item.rowId, reason });
+        continue;
+      }
+    }
+    const given = item.confirm ? held.map(storedDraft) : item.whole ? [{ ...item.whole, amountCents: cents(row.amount) }] : item.lines!;
+    const fill = { accountFundId: accountFund.get(bankRefId(row.account) ?? "") ?? null };
+    let lines = given.map((l) => normaliseLine(l, fill));
+    if (!suggest && !viewer.access.canConfirmHelper) {
+      if (held.length && labelKey(lines) === labelKey(held.map((l) => normaliseLine(storedDraft(l), fill)))) {
+        problems.push({ rowId: item.rowId, reason: "helper_confirm" });
+        continue;
+      }
+      lines = lines.map((l) => (l.suggestedFrom === "helper" ? { ...l, suggestedFrom: null, suggestedReason: null } : l));
+    }
     const refusal = lineRefusal({ amountCents: cents(row.amount), date: String(row.date).slice(0, 10), source: row.source ?? "plaid" }, lines, {
       ...ctx,
       yearClosed: had?.state === "closed",
