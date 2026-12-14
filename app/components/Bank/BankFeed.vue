@@ -16,6 +16,7 @@ import {
 import { usePayoutsVersion } from "./payouts";
 import { checkNumberFromRow, methodFromRow } from "#core/shared/bank/record-from-row";
 import type { RecordPrefill } from "~/components/Receivables/RecordPaymentSheet.vue";
+import SweepCard from "~/components/Funds/SweepCard.vue";
 
 const { selectedOrgId } = await useSelectedOrg();
 const { buildOrgPath } = useOrgNavigation();
@@ -210,6 +211,9 @@ const amountText = (r: BankRow) => `${(r.amount ?? 0) < 0 ? "−" : "+"}${money(
           <AppButton as-child variant="outline" size="sm"><NuxtLink :to="buildOrgPath('/admin/settings/bank')"><Icon name="lucide:settings" class="w-4 h-4 mr-1.5" /> Bank Accounts</NuxtLink></AppButton>
         </template>
       </AppPageHeader>
+
+      <!-- What to move between the community's own bank accounts (spec-fund-routing §6). -->
+      <SweepCard v-if="selectedOrgId && !off && !pending" :org-id="selectedOrgId" :version="version" @moved="changed()" />
 
       <div v-if="pending" class="py-16 flex justify-center"><span class="spinner-ios" role="status" aria-label="Loading the bank" /></div>
       <div v-else-if="off" class="ios-card" data-testid="bank-off">

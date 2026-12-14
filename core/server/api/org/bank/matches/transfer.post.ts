@@ -14,6 +14,11 @@
  *                    dated by the bank (money-approvals settleTransfer). The
  *                    approvers are told. `reason` defaults to what the bank
  *                    shows.
+ *   already recorded an open transfer from I Moved It between the same two
+ *                    accounts, of the same amount, within five days
+ *                    (docs/spec-fund-routing.md §6): the rows link to it and
+ *                    no second transfer is made. Approved already, it is done
+ *                    now, dated by the bank; proposed, approval finishes it
  *   same fund        the rows are paired; no transfer, no approval
  *
  * Both rows get `match_kind: transfer`, `pair` (each other) and `transfer`.
@@ -26,11 +31,13 @@
  */
 import { updateItem } from "@directus/sdk";
 import { z } from "zod";
+import { openTransferForPair } from "#core/shared/funds/sweep";
+import { buildFundTransferDoneEntry } from "#core/shared/ledger/entries";
 import { cents } from "#core/shared/money/charge-corrections";
 import { readItemsBatch } from "#core/server/utils/directus-graphql";
 import { createAs } from "#core/server/utils/create-as";
 import { ensureFunds, resolveFund } from "#core/server/utils/funds";
-import { loadApprovals, loadCurrentSeats, notifyApprovers, openApproval, supersede, transferSubject } from "#core/server/utils/money-approvals";
+import { approverNames, loadApprovals, loadCurrentSeats, loadDecisions, notifyApprovers, openApproval, supersede, transferSubject } from "#core/server/utils/money-approvals";
 import { TRANSACTION_FIELDS, bankGate, bankOrgId, bankRefId, booksStartFrom, booksStartSpecs, guardBank, isUploadedRow, readBankRows, refuseBank, refuseBeforeStart, transactionOut } from "#core/server/utils/bank";
 
 const body = z
@@ -111,10 +118,81 @@ export default defineEventHandler(async (event) => {
     await d.request(updateItem("bank_transactions" as any, inId, { match_kind: "transfer", transfer, pair: outId, matched_by: viewer.userId, matched_at: now } as any, { fields: ["id"] } as any));
   };
 
+  /** The transfer this pair is the bank's side of, if the board already recorded it. */
+  async function findRecorded() {
+    if (from.id === to.id) return null;
+    const candidates = await readBankRows("fund_transfers", {
+      filter: { ...org, from_account: { _eq: outAccount!.id }, to_account: { _eq: inAccount!.id }, status: { _in: ["proposed", "approved", "done"] } },
+      fields: ["id", "from_fund", "to_fund", "amount", "reason", "status", "date", "date_created", "source", "approval", "reference", "from_account", "to_account"],
+      limit: -1,
+    });
+    if (!candidates.length) return null;
+    const linked = await readBankRows("bank_transactions", { filter: { ...org, transfer: { _in: candidates.map((c) => String(c.id)) } }, fields: ["id", "transfer"], limit: -1 });
+    return openTransferForPair(candidates as any[], {
+      outAccountId: outAccount!.id,
+      inAccountId: inAccount!.id,
+      fromFundId: from.id,
+      toFundId: to.id,
+      amountCents: inCents,
+      outDate: String(out!.date),
+      inDate: String(inn!.date),
+      linkedTransferIds: linked.map((r) => bankRefId(r.transfer)!),
+    }) as Record<string, any> | null;
+  }
+
+  async function linkRecorded(transfer: Record<string, any>) {
+    const transferId = String(transfer.id);
+    await guardBank(link(transferId));
+    // Two pairs confirmed for one recorded move at once: the other keeps it.
+    const holding = await readBankRows("bank_transactions", { filter: { ...org, transfer: { _eq: transferId } }, fields: ["id"], limit: -1 });
+    if (holding.some((r) => r.id !== outId && r.id !== inId)) {
+      const clear = { match_kind: "none", transfer: null, pair: null, matched_by: null, matched_at: null };
+      for (const id of [outId, inId]) await d.request(updateItem("bank_transactions" as any, id, clear as any, { fields: ["id"] } as any));
+      return refuseBank(409, "already_matched");
+    }
+    // Approved and now seen at the bank: done, dated by the later row.
+    if (transfer.status === "approved") {
+      const seenAtBank = [String(out!.date), String(inn!.date)].map((x) => x.slice(0, 10)).sort()[1]!;
+      await d.request(updateItem("fund_transfers" as never, transferId as never, { status: "done", date: seenAtBank } as never));
+      try {
+        const subject = await transferSubject(orgId, transfer);
+        const approvalId = bankRefId(transfer.approval);
+        const decisions = approvalId ? ((await loadDecisions([approvalId])).get(approvalId) ?? []) : [];
+        const names = await namesFor(orgId, decisions.map((x) => x.decided_by));
+        await writeAuditEntry(
+          buildFundTransferDoneEntry({
+            organizationId: orgId,
+            organizationName: await orgName(orgId),
+            transferId,
+            from: { fundId: from.id, name: subject.fromName, kind: "", ownerVisible: subject.fromOwnerVisible },
+            to: { fundId: to.id, name: subject.toName, kind: "", ownerVisible: subject.toOwnerVisible },
+            amount: transfer.amount,
+            reason: subject.reason,
+            approvedBy: approverNames(decisions, names),
+            reference: transfer.reference ?? null,
+            seenAtBank,
+            actor: await ledgerActorFor(orgId, ((await requireUserSession(event)).user ?? {}) as Record<string, any>),
+            occurredAt: now,
+          })
+        );
+      } catch (e) {
+        console.error("[bank-matches] transfer ledger write failed:", e);
+      }
+    }
+    return answer(
+      { ...out!, match_kind: "transfer", pair: inId, transfer: transferId, matched_by: viewer.userId, matched_at: now },
+      { ...inn!, match_kind: "transfer", pair: outId, transfer: transferId, matched_by: viewer.userId, matched_at: now },
+      false
+    );
+  }
+
   if (from.id === to.id) {
     await guardBank(link(null));
     return answer({ ...out, match_kind: "transfer", pair: inId, transfer: null, matched_by: viewer.userId, matched_at: now }, { ...inn, match_kind: "transfer", pair: outId, transfer: null, matched_by: viewer.userId, matched_at: now }, false);
   }
+
+  const recorded = await findRecorded();
+  if (recorded) return linkRecorded(recorded);
 
   const reason = parsed.data!.reason?.trim() || `Bank transfer from ${phrase(outAccount)} to ${phrase(inAccount)}.`;
   const row = await guardBank(() =>
