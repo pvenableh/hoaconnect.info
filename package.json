@@ -149,6 +149,7 @@
     "add:finance-dashboard": "dotenv -- tsx scripts/add-finance-dashboard.ts",
     "add:onboarding-fields": "dotenv -- tsx scripts/add-onboarding-fields.ts",
     "add:fund-routing-fields": "dotenv -- tsx scripts/add-fund-routing-fields.ts",
+    "add:payment-plan-fields": "dotenv -- tsx scripts/add-payment-plan-fields.ts",
     "snapshot:layout": "dotenv -- tsx scripts/snapshot-directus-layout.ts",
     "create:quickbooks": "dotenv -- tsx scripts/create-quickbooks.ts",
     "create:financial-reports": "dotenv -- tsx scripts/create-financial-reports.ts",

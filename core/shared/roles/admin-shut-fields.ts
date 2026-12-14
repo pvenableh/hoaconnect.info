@@ -18,6 +18,9 @@ const COLLECTION_RULES_AND_START_DATE = [
 /** The law and fund routing: routes and the operator's switch (spec-fund-routing §9). */
 const LAW_AND_ROUTING = ["governing_law", "governing_law_detail", "fund_routing", "fund_routing_from"] as const;
 
+/** Payment plan rules: the collection rules' route (spec-payment-plans §3.2, §9). */
+const PLAN_RULES = ["payment_plan_rules"] as const;
+
 /**
  * Fields the HOA Admin policy may not write on rules that stay (package 4.1,
  * docs/spec-payments-desk.md §3.1): each is written only by a route, on the
@@ -40,10 +43,11 @@ export const ADMIN_SHUT_FIELDS: Readonly<
   // Collection rules: PATCH /api/org/money/collection-rules (D-47). The start
   // date: PUT /api/org/money/opening (D-72). The go-live marks: the payments
   // launch route (spec-payments-onboarding §5.4). The law followed and fund
-  // routing: routes (spec-fund-routing §9).
+  // routing: routes (spec-fund-routing §9). Payment plan rules: a route
+  // (spec-payment-plans §9).
   hoa_organizations: {
-    create: { shut: [...COLLECTION_RULES_AND_START_DATE, "payments_launch", ...LAW_AND_ROUTING] },
-    update: { add: ["returned_payment_fee"], shut: [...COLLECTION_RULES_AND_START_DATE, "payments_launch", ...LAW_AND_ROUTING] },
+    create: { shut: [...COLLECTION_RULES_AND_START_DATE, "payments_launch", ...LAW_AND_ROUTING, ...PLAN_RULES] },
+    update: { add: ["returned_payment_fee"], shut: [...COLLECTION_RULES_AND_START_DATE, "payments_launch", ...LAW_AND_ROUTING, ...PLAN_RULES] },
   },
   // Opening balances and the accounting class: routes (D-50, D-72). The payout
   // account: the fund map's route.

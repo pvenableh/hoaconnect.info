@@ -2452,6 +2452,8 @@ export interface HoaOrganization {
 	fund_routing?: 'sweep' | 'routed';
 	/** @description When routed payouts were switched on. Set by the operator's switch. */
 	fund_routing_from?: string | null;
+	/** @description { owners_may_ask, max_installments, min_installment_cents, min_total_cents }. Empty: the defaults. Written only by the app's server routes. */
+	payment_plan_rules?: Record<string, any> | null;
 	amenities?: HoaAmenity[] | string[];
 	/** @description QuickBooks links of this community. Used by the payment_schedules permission rule. */
 	quickbooks_links?: QuickbooksLink[] | string[];
@@ -3354,7 +3356,7 @@ export interface MoneyApproval {
 	/** @required */
 	organization: HoaOrganization | string;
 	/** @required */
-	kind: 'spend' | 'void' | 'waive' | 'move' | 'transfer' | 'credit' | 'refund' | 'opening';
+	kind: 'spend' | 'void' | 'waive' | 'move' | 'transfer' | 'credit' | 'refund' | 'opening' | 'plan';
 	/** @description The expense, for spend and void. */
 	expense?: PaymentExpense | string | null;
 	/** @description The owner charge, for waive. */
@@ -3395,6 +3397,8 @@ export interface MoneyApproval {
 	opening_adjustment?: OpeningAdjustment | string | null;
 	/** @description Replay key of the ask, <kind>:<clientKey>: a second submit finds this approval. */
 	client_key?: string | null;
+	/** @description The payment plan, for kind plan. */
+	payment_plan?: PaymentPlan | string | null;
 }
 
 export interface OpeningAdjustment {
@@ -3874,6 +3878,51 @@ export interface PaymentName {
 	ended_by?: DirectusUser | string | null;
 	/** @description When it was marked ended. */
 	ended_at?: string | null;
+	date_created?: string | null;
+	date_updated?: string | null;
+}
+
+export interface PaymentPlan {
+	/** @primaryKey */
+	id: string;
+	/** @description The community. @required */
+	organization: HoaOrganization | string;
+	/** @description Who owes. */
+	member?: HoaMember | string | null;
+	/** @description Who owes, as named then. Kept if the member is deleted. */
+	member_name?: string | null;
+	/** @description The home. */
+	unit?: HoaUnit | string | null;
+	/** @description Where the plan is. */
+	status: 'asked' | 'active' | 'paid_off' | 'ended' | 'rejected' | 'withdrawn';
+	/** @description <organization>:<member>:<unit> while asked or active; empty after. One open plan per home and owner. */
+	open_key?: string | null;
+	/** @description What the plan covered when asked, in cents. */
+	total_cents?: number | null;
+	/** @description [{ n, due, cents }]: as asked, then as settled at approval. */
+	installments?: Record<string, any> | null;
+	/** @description The charge ids the plan covered when asked. */
+	covered?: Record<string, any> | null;
+	/** @description [{ charge, fund, request_type, cents, amount_before }]: what approval took off each charge. */
+	moved?: Record<string, any> | null;
+	/** @description Autopay pays the installments. */
+	autopay?: boolean;
+	/** @description The owner's note to the board. */
+	note?: string | null;
+	/** @description The approval that decides the ask. */
+	approval?: MoneyApproval | string | null;
+	/** @description Who asked. */
+	requested_by?: DirectusUser | string | null;
+	/** @description When the board approved it. */
+	approved_at?: string | null;
+	/** @description When it was paid off or ended. */
+	ended_at?: string | null;
+	/** @description Why it ended early. */
+	end_reason?: 'board' | 'sold' | null;
+	/** @description The first late installment's due date. Empty: on track. */
+	late_since?: string | null;
+	/** @description [{ kind, n, at }]: what the owner and treasurer were told. */
+	notices?: Record<string, any> | null;
 	date_created?: string | null;
 	date_updated?: string | null;
 }
@@ -5077,6 +5126,7 @@ export interface Schema {
 	payment_expenses: PaymentExpense[];
 	payment_methods: PaymentMethod[];
 	payment_names: PaymentName[];
+	payment_plans: PaymentPlan[];
 	payment_requests: PaymentRequest[];
 	payment_schedules: PaymentSchedule[];
 	payment_transactions: PaymentTransaction[];
@@ -5273,6 +5323,7 @@ export enum CollectionNames {
 	payment_expenses = 'payment_expenses',
 	payment_methods = 'payment_methods',
 	payment_names = 'payment_names',
+	payment_plans = 'payment_plans',
 	payment_requests = 'payment_requests',
 	payment_schedules = 'payment_schedules',
 	payment_transactions = 'payment_transactions',
