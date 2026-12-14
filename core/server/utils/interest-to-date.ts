@@ -39,6 +39,8 @@ export interface CollectionInputs {
   charges: ChargeLike[];
   /** Canceled interest lines (waived): they still mark their days posted. */
   waivedInterest: ChargeLike[];
+  /** Canceled payment plan lines: a late fee on one still counts for its installment. */
+  closedPlanLines: ChargeLike[];
   allocations: ReturnType<typeof interestAllocationsOf>;
   /** Bank payments clearing and held paid-ahead homes (the worker's set, before autopay notices). */
   onTheirWay: Set<string>;
@@ -67,6 +69,12 @@ export async function readCollectionInputs(orgId: string, opts: { memberId?: str
         collection: "payment_requests",
         filter: { organization: { _eq: orgId }, status: { _eq: "canceled" }, request_type: { _eq: "interest" }, ...own },
         fields: ["id", "request_type", "status", "source_id", "period_end"],
+        limit: -1,
+      },
+      closedPlan: {
+        collection: "payment_requests",
+        filter: { organization: { _eq: orgId }, status: { _eq: "canceled" }, source: { _eq: "plan" }, ...own },
+        fields: ["id", "request_type", "status", "source", "source_id", "due_date", "metadata"],
         limit: -1,
       },
       allocations: {
@@ -116,6 +124,7 @@ export async function readCollectionInputs(orgId: string, opts: { memberId?: str
     org: opts.org ?? ((read.org ?? [])[0] as Record<string, any>) ?? {},
     charges,
     waivedInterest: ((read.waived ?? []) as any[]).map((c) => ({ ...c, id: String(c.id), source_id: idOf(c.source_id) })) as ChargeLike[],
+    closedPlanLines: ((read.closedPlan ?? []) as any[]).map((c) => ({ ...c, id: String(c.id), source_id: idOf(c.source_id) })) as ChargeLike[],
     allocations: interestAllocationsOf((read.allocations ?? []) as any[]),
     onTheirWay,
     operatingFundId: lateFeeFundFor((read.funds ?? []) as any[]),

@@ -189,14 +189,16 @@ change to the late-fee code for the kept case.
 ### 4.2 Missed
 
 A late installment gets **one late fee**, not one per line (rule 5). `lateFeesToApply` (7.1) treats
-the open charges of one installment (`source: 'plan'`, same `source_id` and `due_date`) as one:
+the open charges of one installment (`source: 'plan'`, same `source_id` and `plan_line.n`; 7.3: not
+the due date, so two installments an ending moves onto one day stay two) as one:
 
 - the fee is computed on the installment: flat as set; `percent` of what is left of the installment;
   `greater_of` the flat amount or the percent of the installment's whole amount (§ 718.116(3):
   "5 percent of each delinquent installment");
 - it is posted on the installment's first line in apply order that may carry a fee (not
-  `late_fee`/`interest`/`collection_cost`/`balance_forward` fees part); an installment of only fees
-  and interest gets none;
+  `late_fee`/`interest`/`collection_cost`/`balance_forward` fees part; a brought-forward balance's
+  assessments part may); an installment of only fees and interest gets none; a fee already on a line
+  the board later waived still counts for its installment (7.3);
 - `repeat: monthly` and the cap work as today, per installment.
 
 Interest runs on the installment's `monthly_dues` and `assessment` lines from their own due date

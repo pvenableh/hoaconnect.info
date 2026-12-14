@@ -60,6 +60,7 @@ export default defineEventHandler(async (event) => {
     asOf,
     onTheirWay: new Set([...inputs.onTheirWay, ...autopay.held]),
     waivedInterest: inputs.waivedInterest,
+    closedPlanLines: inputs.closedPlanLines,
   });
 
   const byId = new Map(inputs.charges.map((c) => [c.id, c]));

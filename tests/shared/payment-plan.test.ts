@@ -362,6 +362,35 @@ describe("lateFeesToApply: one late fee per missed installment (§4.2, D-184)", 
     expect(lateFeesToApply([...cs, posted], monthly, "2027-04-20").map((f) => f.amount)).toEqual([15]);
   });
 
+  it("a line waived in full keeps the fee already on its installment: no second one (7.3)", () => {
+    const cs = third();
+    const [fee] = lateFeesToApply(cs, policy(), "2027-03-17");
+    const posted: ChargeLike = { id: "f1", member: M, unit: U, request_type: "late_fee", status: "paid", amount: fee!.amount, amount_remaining: 0, source: "late_fee", source_id: fee!.charge, due_date: "2027-03-17" };
+    // The board waives the line that carried it: canceled, and so out of the run's charges.
+    const carrier = cs.find((c) => c.id === fee!.charge)!;
+    const left = cs.filter((c) => c !== carrier);
+    const closed = [{ ...carrier, status: "canceled" }];
+    expect(lateFeesToApply([...left, posted], policy(), "2027-04-02", [], closed)).toEqual([]);
+    const monthly = policy({ repeat: "monthly", cap: 40 });
+    expect(lateFeesToApply([...left, posted], monthly, "2027-04-20", [], closed).map((f) => f.amount)).toEqual([15]);
+  });
+
+  it("an installment of a brought-forward balance draws its fee; its fees part does not carry one (7.3)", () => {
+    const line = (id: string, k: number, part: string | null, amount: number): ChargeLike => ({
+      id, member: M, unit: U, request_type: "balance_forward", status: "active", amount, amount_remaining: amount, source: "plan", source_id: "planB",
+      due_date: "2027-01-01", metadata: { plan_line: { n: 1, of: 3, k, from: ["bf"], cents: amount * 100 }, ...(part ? { part } : {}) },
+    });
+    expect(lateFeesToApply([line("b1", 1, "fees", 40), line("b2", 2, "assessments", 260)], policy(), "2027-02-01").map((f) => f.charge)).toEqual(["b2"]);
+    expect(lateFeesToApply([line("b1", 1, "fees", 40)], policy(), "2027-02-01")).toEqual([]);
+  });
+
+  it("two installments an ending moved onto one day still draw a fee each (7.3)", () => {
+    const inst = six();
+    const cs = billed("plan1", planLines({ covered: unit12(), installments: inst }), inst).filter((c) => [4, 5].includes(planLineOf(c.metadata)!.n));
+    for (const c of cs) c.due_date = "2027-03-01";
+    expect(new Set(lateFeesToApply(cs, policy(), "2027-03-17").map((f) => planLineOf(cs.find((c) => c.id === f.charge)!.metadata)!.n))).toEqual(new Set([4, 5]));
+  });
+
   it("an installment of only fees and interest gets none", () => {
     const inst = six();
     const flor = billed("plan1", planLines({ covered: unit12(), installments: inst, order: "interest_first" }), inst);

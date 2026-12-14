@@ -614,11 +614,11 @@ async function heldPaidAhead(orgId: string): Promise<Set<string>> {
 
 // ── 2. Late fees ────────────────────────────────────────────────────────────
 
-async function applyLateFees(org: OrgRow, funds: any[], charges: ChargeRow[], counts: RunCounts, onTheirWay: Set<string>, allocations: InterestAllocation[], waivedInterest: ChargeRow[] = []): Promise<ChargeRow[]> {
+async function applyLateFees(org: OrgRow, funds: any[], charges: ChargeRow[], counts: RunCounts, onTheirWay: Set<string>, allocations: InterestAllocation[], waivedInterest: ChargeRow[] = [], closedPlanLines: ChargeRow[] = []): Promise<ChargeRow[]> {
   const policy = lateFeePolicyOf(org);
   // A charge with a bank payment on its way is not late while it clears (spec-payments-exact §3).
   // Late fees and interest are one plan, the one GET /api/org/money/will-post lists the day before.
-  const plan = planFeesAndInterest({ org, charges, allocations, asOf: AS_OF, onTheirWay, waivedInterest: waivedInterest as any });
+  const plan = planFeesAndInterest({ org, charges, allocations, asOf: AS_OF, onTheirWay, waivedInterest: waivedInterest as any, closedPlanLines });
   const drafts: LateFeeDraft[] = plan.lateFees;
   const inserted: ChargeRow[] = [];
   // Q4: a late fee lands in Operating, whatever the parent charge's fund.
@@ -1387,7 +1387,9 @@ async function runOrg(org: OrgRow): Promise<RunCounts> {
   const heldByNotice = autopayHeld(org, autopayState, charges.filter((c) => c.source !== "quickbooks"), onTheirWay, lateFeeFundFor(funds), plans.plansOnAutopay);
   // A waived interest line's days are forgiven: they are not posted again (4.6).
   const waivedInterest = chargeRows.filter((c) => c.status === "canceled" && c.request_type === "interest").map((c) => ({ ...c, source_id: id(c.source_id) })) as ChargeRow[];
-  const fees = await applyLateFees(org, funds, charges, counts, new Set([...onTheirWay, ...heldByNotice]), allocations, waivedInterest);
+  // A plan line waived in full keeps its installment's late fees counted (7.3).
+  const closedPlanLines = chargeRows.filter((c) => c.status === "canceled" && c.source === "plan").map((c) => ({ ...c, member: id(c.member)!, unit: id(c.unit), source_id: id(c.source_id) })) as ChargeRow[];
+  const fees = await applyLateFees(org, funds, charges, counts, new Set([...onTheirWay, ...heldByNotice]), allocations, waivedInterest, closedPlanLines);
   charges.push(...fees);
   // One "new bill" notice per bill this run posted (spec-payments-owner §6.3). Interest alone sends none (D-65).
   const withCredit = (c: ChargeRow) => (credited.has(c.id) ? { ...c, credit_cents: credited.get(c.id)! } : c);

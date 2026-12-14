@@ -1,6 +1,7 @@
 import { planAutopay, type AutopayHistory, type AutopayRun } from "./autopay";
 import { LATE_FEE_DEFAULTS } from "./late-fee-defaults";
 import { planLineOf } from "./payment-plan";
+import { chargeKindOf, chargePartOf } from "../funds/allocate";
 import {
   fundShares,
   installmentSlices,
@@ -647,29 +648,51 @@ export function lateFeeCents(policy: Pick<LateFeePolicy, "amount" | "kind" | "pe
 
 /** One installment of a payment plan: its lines, and the line a late fee on it is posted on. */
 interface PlanInstallmentGroup {
+  /** Its lines still counted (not canceled). */
   lines: ChargeLike[];
+  /** Every line it ever had, waived ones too: the fees already on any of them count (7.3). */
+  ids: string[];
   /** The first line in apply order that may carry a fee; none: the installment never earns one. */
   carrier: ChargeLike | null;
 }
 
 /**
- * A plan's installments (docs/spec-payment-plans.md §4.2): its open and paid
- * lines (`source: 'plan'`) with the same plan (`source_id`) and due date are one
- * installment. Lines keep their apply order in `metadata.plan_line.k`.
+ * Which installment a plan line belongs to: its plan and `plan_line.n`
+ * (as `installmentsOf` and `planState` read it), so two installments an
+ * ending moved onto one day stay two; the due date for a line with no
+ * `plan_line`.
  */
-function planInstallmentGroups(charges: ChargeLike[]): Map<string, PlanInstallmentGroup> {
+export function planInstallmentKeyOf(c: Pick<ChargeLike, "source_id" | "due_date" | "metadata">): string {
+  const n = planLineOf(c.metadata)?.n;
+  return `${c.source_id}|${n != null ? `n${n}` : String(c.due_date ?? "").slice(0, 10)}`;
+}
+
+/** A plan line that may carry the installment's late fee: a charge, a brought-forward balance's assessments part included (§4.2). */
+const mayCarryFee = (c: ChargeLike) => chargeKindOf(c.request_type, chargePartOf(c.metadata)) === "charge";
+
+/**
+ * A plan's installments (docs/spec-payment-plans.md §4.2): its lines
+ * (`source: 'plan'`) of one plan and one `plan_line.n` are one installment.
+ * Lines keep their apply order in `metadata.plan_line.k`. A line waived in
+ * full (canceled) no longer counts toward it, but the fees already posted on
+ * it still do (`closed`: the canceled plan lines, which `charges` leaves out).
+ */
+function planInstallmentGroups(charges: ChargeLike[], closed: Iterable<ChargeLike> = []): Map<string, PlanInstallmentGroup> {
   const groups = new Map<string, PlanInstallmentGroup>();
   const lineOrder = (c: ChargeLike) => planLineOf(c.metadata)?.k ?? Number.MAX_SAFE_INTEGER;
-  for (const c of charges) {
-    if (c.source !== "plan" || !c.source_id || !c.due_date || c.status === "canceled" || c.status === "draft") continue;
-    const key = `${c.source_id}|${c.due_date.slice(0, 10)}`;
-    const g = groups.get(key) ?? { lines: [], carrier: null };
-    g.lines.push(c);
+  const seen = new Set<string>();
+  for (const c of [...charges, ...closed]) {
+    if (c.source !== "plan" || !c.source_id || !c.due_date || c.status === "draft" || seen.has(c.id)) continue;
+    seen.add(c.id);
+    const key = planInstallmentKeyOf(c);
+    const g = groups.get(key) ?? { lines: [], ids: [], carrier: null };
+    g.ids.push(c.id);
+    if (c.status !== "canceled") g.lines.push(c);
     groups.set(key, g);
   }
   for (const g of groups.values()) {
     g.lines.sort((a, b) => lineOrder(a) - lineOrder(b) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-    g.carrier = g.lines.find((c) => !NO_LATE_FEE.has(c.request_type)) ?? null;
+    g.carrier = g.lines.find(mayCarryFee) ?? null;
   }
   return groups;
 }
@@ -690,6 +713,8 @@ export function lateFeesToApply(
   asOf: string,
   /** Charges with a bank payment on its way (pending-payments.ts): never late while it clears. */
   onTheirWay: Iterable<string> = [],
+  /** Plan lines waived in full (canceled): a fee already on one still counts for its installment. */
+  closedPlanLines: Iterable<ChargeLike> = [],
 ): LateFeeDraft[] {
   if (!policy.enabled || !(Number(policy.amount) > 0 || (policy.kind === "greater_of" && Number(policy.percent) > 0))) return [];
   const clearing = new Set(onTheirWay);
@@ -712,7 +737,7 @@ export function lateFeesToApply(
   }
 
   // A plan installment's fees count together, whichever of its lines carries them.
-  const installments = planInstallmentGroups(charges);
+  const installments = planInstallmentGroups(charges, closedPlanLines);
   const installmentOf = new Map<string, PlanInstallmentGroup>();
   for (const g of installments.values()) for (const c of g.lines) installmentOf.set(c.id, g);
 
@@ -721,15 +746,17 @@ export function lateFeesToApply(
     // A balance brought forward never earns a late fee (D-76): it is not an
     // installment, and its old fees are already its own fees part. Nor do
     // interest and collection costs (§19.2).
-    if (NO_LATE_FEE.has(c.request_type) || !c.due_date) continue;
+    if (!c.due_date) continue;
     const plan = installmentOf.get(c.id);
-    if (c.source === "plan" && (!plan || plan.carrier !== c)) continue;
+    // A plan installment draws its fee on its carrier only, which may be a
+    // brought-forward balance's assessments part: in a plan it is an installment.
+    if (c.source === "plan" ? !plan || plan.carrier !== c : NO_LATE_FEE.has(c.request_type)) continue;
     // The charge, or a plan installment's open lines: open, and not all on their way.
     const open = plan ? plan.lines.filter(isOpen) : isOpen(c) ? [c] : [];
     if (!open.length || open.every((x) => clearing.has(x.id))) continue;
     const late = addDays(c.due_date.slice(0, 10), grace) < today;
     if (!late) continue;
-    const parents = plan ? plan.lines.map((x) => x.id) : [c.id];
+    const parents = plan ? plan.ids : [c.id];
     if (parents.some((id) => feePeriods.get(id)?.has(period))) continue;
     // Skipped on the "will post" list (§19.8): nothing for that period.
     if (feeSkipsOf(c).some((k) => k.kind === "late_fee" && k.period === period)) continue;
