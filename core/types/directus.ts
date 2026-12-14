@@ -2444,9 +2444,6 @@ export interface HoaOrganization {
 	late_fee_history?: Record<string, any> | null;
 	/** @description The go-live steps a person marks done. Written only by the app's server routes. */
 	payments_launch?: Record<string, any> | null;
-	amenities?: HoaAmenity[] | string[];
-	/** @description QuickBooks links of this community. Used by the payment_schedules permission rule. */
-	quickbooks_links?: QuickbooksLink[] | string[];
 	/** @description The law the community follows. Written only by the app's server routes. */
 	governing_law?: 'fl_718' | 'fl_719' | 'fl_720' | 'other' | null;
 	/** @description { turned_over, set_at, set_by }. Written only by the app's server routes. */
@@ -2455,6 +2452,9 @@ export interface HoaOrganization {
 	fund_routing?: 'sweep' | 'routed';
 	/** @description When routed payouts were switched on. Set by the operator's switch. */
 	fund_routing_from?: string | null;
+	amenities?: HoaAmenity[] | string[];
+	/** @description QuickBooks links of this community. Used by the payment_schedules permission rule. */
+	quickbooks_links?: QuickbooksLink[] | string[];
 }
 
 export interface HoaPage {
@@ -4335,7 +4335,7 @@ export interface StripePayout {
 	/** @description route:<organization>:<day>:<account> */
 	route_key?: string | null;
 	/** @description [{ fund, cents }]: what a routed payout carries. */
-	route_lines?: Array<{ fund: string; cents: number }> | null;
+	route_lines?: Record<string, any> | null;
 }
 
 export interface StripeWebhookEvent {
