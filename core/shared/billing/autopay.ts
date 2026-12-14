@@ -108,6 +108,8 @@ export interface AutopayOpts {
   onTheirWay?: Iterable<string>;
   /** Members already attempted today (the worker knows; the engine does not). */
   alreadyCharged?: Iterable<string>;
+  /** Payment plans the owner chose autopay for (`payment_plans.autopay`): their charges are in scope (spec-payment-plans §6). */
+  plansOnAutopay?: Iterable<string>;
 }
 
 /** The community's side of a price (spec-payments-exact §1.1). */
@@ -224,12 +226,20 @@ const sameSet = (a: string[], b: string[]): boolean => a.length === b.length && 
 /**
  * In scope: `dues` is monthly dues and the late fees and interest on them
  * (desk spec §16 item 12), never collection costs; `all` is everything.
+ * A payment plan's charge (`source: 'plan'`) is in scope for either scope
+ * exactly when its plan is on autopay (spec-payment-plans §6, D-187), and so
+ * are the fees and interest that hang off it.
  */
-function inScope(c: ChargeLike, scope: AutopayScope, byId: Map<string, ChargeLike>): boolean {
+function inScope(c: ChargeLike, scope: AutopayScope, byId: Map<string, ChargeLike>, plans: ReadonlySet<string>): boolean {
+  if (c.source === "plan") return plans.has(String(c.source_id ?? ""));
+  if (c.request_type === "late_fee" || c.request_type === "interest") {
+    const parent = byId.get(String(c.source_id ?? ""));
+    if (parent?.source === "plan") return plans.has(String(parent.source_id ?? ""));
+    if (scope === "all") return true;
+    return parent?.request_type === "monthly_dues";
+  }
   if (scope === "all") return true;
-  if (c.request_type === "monthly_dues") return true;
-  if (c.request_type === "late_fee" || c.request_type === "interest") return byId.get(String(c.source_id ?? ""))?.request_type === "monthly_dues";
-  return false;
+  return c.request_type === "monthly_dues";
 }
 
 const byDue = (a: ChargeLike, b: ChargeLike): number => {
@@ -259,6 +269,7 @@ export function planAutopay(
 ): AutopayPlan {
   const today = asOf.slice(0, 10);
   const clearing = new Set(opts.onTheirWay ?? []);
+  const plans = new Set(opts.plansOnAutopay ?? []);
   const chosen = chosenMethods(methods, new Set());
   const byId = new Map(charges.map((c) => [String(c.id), c]));
   const plan: AutopayPlan = { runs: [], notices: [], held: [] };
@@ -301,7 +312,7 @@ export function planAutopay(
     if (attemptedToday.has(member) || attempts.some((a) => !a.retryOf && a.date === today)) continue;
 
     // ── The next run ────────────────────────────────────────────────────────
-    const next = nextGroup(today, m, charges, byId, history, clearing, blocked, opts.price);
+    const next = nextGroup(today, m, charges, byId, history, clearing, blocked, opts.price, plans);
     if (!next) continue;
     const { ids, group, nominal, totalCents, subtotalCents } = next;
 
@@ -395,10 +406,11 @@ function nextGroup(
   clearing: Set<string>,
   blocked: Set<string>,
   price: PriceAutopay | undefined,
+  plans: ReadonlySet<string> = new Set(),
 ) {
   const scope: AutopayScope = m.autopay_scope === "all" ? "all" : "dues";
   const eligible = charges
-    .filter((c) => c.member === m.member && isOpen(c) && !clearing.has(c.id) && !blocked.has(c.id) && !!c.due_date && inScope(c, scope, byId))
+    .filter((c) => c.member === m.member && isOpen(c) && !clearing.has(c.id) && !blocked.has(c.id) && !!c.due_date && inScope(c, scope, byId, plans))
     .sort(byDue);
   if (!eligible.length) return null;
   const first = eligible[0]!.due_date!.slice(0, 10);
@@ -454,6 +466,8 @@ export function nextAutopayRun(
   price?: PriceAutopay,
   schedules: AutopaySchedule[] = [],
   onTheirWay: Iterable<string> = [],
+  /** Payment plans on autopay (`AutopayOpts.plansOnAutopay`). */
+  plansOnAutopay: Iterable<string> = [],
 ): NextAutopayRun | null {
   const day = today.slice(0, 10);
   const m = [...chosenMethods(methods, new Set()).values()][0];
@@ -461,7 +475,7 @@ export function nextAutopayRun(
   const byId = new Map(charges.map((c) => [String(c.id), c]));
   // A failed run's charges wait for its retry, not for the next run.
   const blocked = new Set(attemptsOf(history, m).filter((a) => !a.retryOf && a.status === "failed").flatMap((a) => a.charges));
-  const next = nextGroup(day, m, charges, byId, history, new Set(onTheirWay), blocked, price);
+  const next = nextGroup(day, m, charges, byId, history, new Set(onTheirWay), blocked, price, new Set(plansOnAutopay));
   if (next) {
     return {
       runOn: next.runOn,

@@ -39,7 +39,7 @@ const directus = createDirectus(DIRECTUS_URL).with(staticToken(DIRECTUS_STATIC_T
 const read = async (spec: { collection: string; fields: string[]; filter: Record<string, unknown>; limit: number }) =>
   ((await directus.request(readItems(spec.collection as never, { fields: spec.fields, filter: spec.filter, limit: spec.limit } as never))) ?? []) as any[];
 
-const OPTIONAL = new Set(["payLinks", "pastYears", "pastRows", "pastLines", "pastImports", "setupImports", "invitations", "payoutAccounts", "routeRuns"]);
+const OPTIONAL = new Set(["payLinks", "pastYears", "pastRows", "pastLines", "pastImports", "setupImports", "invitations", "payoutAccounts", "routeRuns", "plans"]);
 
 async function checkOrg(orgId: string): Promise<{ org: any; result: BooksCheck }> {
   const specs = booksReadSpecs(orgId);

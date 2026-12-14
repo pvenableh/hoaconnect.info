@@ -86,6 +86,9 @@ export const isHandEntered = (c: Pick<ChargeFacts, "source" | "request_type">) =
 
 const NOT_OPEN = "Only a charge that is still owed can be corrected.";
 const APPROVAL_OPEN = "A waiver or move of this charge is awaiting approval.";
+/** A payment plan's installment (docs/spec-payment-plans.md §5.6): only a waiver changes it. */
+const IN_PLAN = "It is part of a payment plan.";
+export const isPlanCharge = (c: Pick<ChargeFacts, "source">) => c.source === "plan";
 
 /**
  * Why a charge cannot be withdrawn now, or null when it can. The window is
@@ -93,6 +96,7 @@ const APPROVAL_OPEN = "A waiver or move of this charge is awaiting approval.";
  */
 export function withdrawRefusal(c: ChargeFacts, now: Date): string | null {
   if (!isOpenChargeStatus(c.status)) return NOT_OPEN;
+  if (isPlanCharge(c)) return IN_PLAN;
   if (!isHandEntered(c)) return "Only a charge entered by hand can be withdrawn. Ask to Waive it instead.";
   if (c.approvalOpen) return APPROVAL_OPEN;
   const created = c.date_created ? Date.parse(c.date_created) : NaN;
@@ -112,6 +116,7 @@ export function withdrawRefusal(c: ChargeFacts, now: Date): string | null {
  */
 export function dueDateLock(c: ChargeFacts, today: string): string | null {
   if (!isOpenChargeStatus(c.status)) return NOT_OPEN;
+  if (isPlanCharge(c)) return IN_PLAN;
   if (c.approvalOpen) return APPROVAL_OPEN;
   if (c.status === "overdue") return "It is overdue, so its due date can no longer change.";
   const due = dayOf(c.due_date);
@@ -133,6 +138,7 @@ export function dueDateRefusal(c: ChargeFacts, next: string | null, today: strin
 /** Why the amount cannot become `next`, or null. Only up: lowering gives up income. */
 export function amountRefusal(c: ChargeFacts, next: unknown): string | null {
   if (!isOpenChargeStatus(c.status)) return NOT_OPEN;
+  if (isPlanCharge(c)) return IN_PLAN;
   if (c.approvalOpen) return APPROVAL_OPEN;
   const n = Number(next);
   if (!Number.isFinite(n) || n <= 0) return "Enter an amount more than zero.";
@@ -177,6 +183,7 @@ export function applyCut(c: ChargeFacts, cut: unknown): { waived: number; amount
 /** Why a charge cannot be moved to another household, or null. Only while nothing is paid. */
 export function moveRefusal(c: ChargeFacts): string | null {
   if (!isOpenChargeStatus(c.status)) return NOT_OPEN;
+  if (isPlanCharge(c)) return IN_PLAN;
   if (c.request_type === "late_fee") return "A late fee follows its charge: move the charge instead.";
   if (c.approvalOpen) return APPROVAL_OPEN;
   if (cents(c.amount_paid) > 0 || c.hasTransactions) return "A payment has been made on it. Ask to Waive it and enter it again.";

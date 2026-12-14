@@ -1,5 +1,6 @@
 import { planAutopay, type AutopayHistory, type AutopayRun } from "./autopay";
 import { LATE_FEE_DEFAULTS } from "./late-fee-defaults";
+import { planLineOf } from "./payment-plan";
 import {
   fundShares,
   installmentSlices,
@@ -644,9 +645,44 @@ export function lateFeeCents(policy: Pick<LateFeePolicy, "amount" | "kind" | "pe
   return cents(policy.amount);
 }
 
+/** One installment of a payment plan: its lines, and the line a late fee on it is posted on. */
+interface PlanInstallmentGroup {
+  lines: ChargeLike[];
+  /** The first line in apply order that may carry a fee; none: the installment never earns one. */
+  carrier: ChargeLike | null;
+}
+
+/**
+ * A plan's installments (docs/spec-payment-plans.md §4.2): its open and paid
+ * lines (`source: 'plan'`) with the same plan (`source_id`) and due date are one
+ * installment. Lines keep their apply order in `metadata.plan_line.k`.
+ */
+function planInstallmentGroups(charges: ChargeLike[]): Map<string, PlanInstallmentGroup> {
+  const groups = new Map<string, PlanInstallmentGroup>();
+  const lineOrder = (c: ChargeLike) => planLineOf(c.metadata)?.k ?? Number.MAX_SAFE_INTEGER;
+  for (const c of charges) {
+    if (c.source !== "plan" || !c.source_id || !c.due_date || c.status === "canceled" || c.status === "draft") continue;
+    const key = `${c.source_id}|${c.due_date.slice(0, 10)}`;
+    const g = groups.get(key) ?? { lines: [], carrier: null };
+    g.lines.push(c);
+    groups.set(key, g);
+  }
+  for (const g of groups.values()) {
+    g.lines.sort((a, b) => lineOrder(a) - lineOrder(b) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+    g.carrier = g.lines.find((c) => !NO_LATE_FEE.has(c.request_type)) ?? null;
+  }
+  return groups;
+}
+
 /**
  * `charges` must include every non-canceled charge for the org, paid late fees
  * included: a fee already applied for a period is how duplicates are avoided.
+ *
+ * A payment plan's installment is one late installment however many lines it
+ * has (§4.2, D-184): one fee, computed on the installment (flat; percent of
+ * what is left of it; the greater of flat and percent of its whole amount),
+ * posted on its first line in apply order that may carry one; repeat and cap
+ * per installment.
  */
 export function lateFeesToApply(
   charges: ChargeLike[],
@@ -675,22 +711,41 @@ export function lateFeesToApply(
     feePeriods.set(c.source_id, fed);
   }
 
+  // A plan installment's fees count together, whichever of its lines carries them.
+  const installments = planInstallmentGroups(charges);
+  const installmentOf = new Map<string, PlanInstallmentGroup>();
+  for (const g of installments.values()) for (const c of g.lines) installmentOf.set(c.id, g);
+
   const out: LateFeeDraft[] = [];
   for (const c of charges) {
     // A balance brought forward never earns a late fee (D-76): it is not an
     // installment, and its old fees are already its own fees part. Nor do
     // interest and collection costs (§19.2).
-    if (NO_LATE_FEE.has(c.request_type) || !isOpen(c) || !c.due_date || clearing.has(c.id)) continue;
+    if (NO_LATE_FEE.has(c.request_type) || !c.due_date) continue;
+    const plan = installmentOf.get(c.id);
+    if (c.source === "plan" && (!plan || plan.carrier !== c)) continue;
+    // The charge, or a plan installment's open lines: open, and not all on their way.
+    const open = plan ? plan.lines.filter(isOpen) : isOpen(c) ? [c] : [];
+    if (!open.length || open.every((x) => clearing.has(x.id))) continue;
     const late = addDays(c.due_date.slice(0, 10), grace) < today;
     if (!late) continue;
-    if (feePeriods.get(c.id)?.has(period)) continue;
+    const parents = plan ? plan.lines.map((x) => x.id) : [c.id];
+    if (parents.some((id) => feePeriods.get(id)?.has(period))) continue;
     // Skipped on the "will post" list (§19.8): nothing for that period.
     if (feeSkipsOf(c).some((k) => k.kind === "late_fee" && k.period === period)) continue;
 
-    let feeCents = lateFeeCents(policy, c);
-    if (capCents !== null) feeCents = Math.min(feeCents, capCents - (feeTotals.get(c.id) ?? 0));
+    const basis = plan
+      ? {
+          amount: fromCents(plan.lines.reduce((s, x) => s + cents(Number(x.amount ?? 0)), 0)),
+          amount_remaining: fromCents(open.reduce((s, x) => s + cents(Number(x.amount_remaining ?? 0)), 0)),
+        }
+      : c;
+    let feeCents = lateFeeCents(policy, basis);
+    const charged = parents.reduce((s, id) => s + (feeTotals.get(id) ?? 0), 0);
+    if (capCents !== null) feeCents = Math.min(feeCents, capCents - charged);
     if (feeCents <= 0) continue;
 
+    const line = plan ? planLineOf(c.metadata) : null;
     out.push({
       key: `late_fee:${c.id}:${period}`,
       charge: c.id,
@@ -699,7 +754,9 @@ export function lateFeesToApply(
       amount: fromCents(feeCents),
       period,
       due_date: today,
-      title: `Late fee — ${period === "once" ? `due ${dayLabel(c.due_date)}` : periodLabel(today, today)}`,
+      title: plan
+        ? `Late fee — payment plan${line ? ` ${line.n} of ${line.of}` : ""}, due ${dayLabel(c.due_date)}`
+        : `Late fee — ${period === "once" ? `due ${dayLabel(c.due_date)}` : periodLabel(today, today)}`,
       request_type: "late_fee",
       source: "late_fee",
       source_id: c.id,
