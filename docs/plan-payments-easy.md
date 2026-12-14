@@ -1081,7 +1081,7 @@ Checks at the close: full suite 12,600 tests in 827 files, typecheck clean, lint
 
 ### Left for Peter (from 8.3)
 
-Lows:
+Lows (all three **fixed by the conductor, Peter's word, 2026-12-14, `a5916726`**: the rate now reads "72% of December bills paid"; the autopay card leaves out runs dated after today; a payment that didn't go through has no sign and reads muted, struck through):
 - **Desk header numbers.** It reads "Billed $900.00 · Collected $1,100.00 · 72% collection rate":
   Collected is all money taken in the month (early payments included), the rate is the month's bills
   paid. Suggest naming them apart, or showing the bills paid beside the rate.
