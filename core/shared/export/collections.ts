@@ -468,6 +468,9 @@ export const EXPORT_MAP: readonly ExportEntry[] = [
   // voted which way is the board's, as `money_decision` is.
   direct("money_approvals", "Money approvals", BOTH),
   via("money_approval_decisions", "Money approval decisions", "money_approvals", "approval", FULL_ONLY),
+  // A household's payment plan (docs/spec-payment-plans.md): the record of the
+  // charges it closed and the installments billed instead, like the charges.
+  direct("payment_plans", "Payment plans", BOTH),
   direct("payment_schedules", "Payment schedules", BOTH),
   // Full tier only, unlike the rest of the money family: this row carries a
   // live Stripe payment-method id on the org's connected account, not a
