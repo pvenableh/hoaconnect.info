@@ -74,10 +74,13 @@ function destination(f: FundRow): { text: string; note: string | null; account: 
 // ── Change a fund's account ──────────────────────────────────────────────────
 const busy = ref<string | null>(null);
 const rowError = reactive<Record<string, string>>({});
+// The choice shown while it saves and the (slow) reread runs, so the picker never snaps back.
+const choosing = reactive<Record<string, string>>({});
 async function mapFund(f: FundRow, value: string) {
   const payoutAccountId = value === "default" ? null : value;
   if ((f.payoutAccountId ?? null) === payoutAccountId) return;
   busy.value = f.id;
+  choosing[f.id] = value;
   delete rowError[f.id];
   try {
     await $fetch("/api/org/money/payout-accounts/map", { method: "PATCH", body: { orgId: props.orgId, fundId: f.id, payoutAccountId } });
@@ -87,6 +90,7 @@ async function mapFund(f: FundRow, value: string) {
     rowError[f.id] = errorOf(e);
   } finally {
     busy.value = null;
+    delete choosing[f.id];
   }
 }
 const choices = computed(() => accounts.value.filter((a) => a.status !== "failing" && a.status !== "removed"));
@@ -200,7 +204,7 @@ const phone = usePhoneLayout();
             </p>
             <select
               v-if="canChange && !phone && f.status !== 'closed'"
-              :value="f.payoutAccountId ?? 'default'"
+              :value="choosing[f.id] ?? f.payoutAccountId ?? 'default'"
               :aria-label="`Bank account for ${f.name}`"
               :disabled="busy === f.id"
               class="px-3 py-1.5 border rounded-md bg-background text-sm sm:w-72"
