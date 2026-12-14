@@ -45,6 +45,7 @@ import { lateFeeSettingsOf } from "../billing/late-fee-defaults";
 import { lateFeeHistoryOf, lateFeeSettingsOn } from "../billing/late-fee-history";
 import { buildPack, packProblems, settledMonths, type PackRows } from "./bookkeeper-pack";
 import { routePayoutsRule, routedPayoutClearing, type RouteCheckRows, type RouteRunRow } from "../funds/route-check";
+import { parsePlanChargeKey } from "../billing/payment-plan";
 
 type Ref = string | { id?: unknown } | null | undefined;
 const idOf = (v: unknown): string | null =>
@@ -76,6 +77,24 @@ export interface BooksCharge {
   period_start?: string | null;
   period_end?: string | null;
   metadata?: unknown;
+  /** Rule 26: a plan charge's `plan:<plan>:<n>:<k>`. */
+  dedupe_key?: string | null;
+}
+
+/** A `payment_plans` row (rule 26, docs/spec-payment-plans.md §10). */
+export interface BooksPlan {
+  id: string;
+  status?: string | null;
+  member?: Ref;
+  unit?: Ref;
+  total_cents?: number | null;
+  /** `[{ n, due, cents }]`. */
+  installments?: unknown;
+  covered?: unknown;
+  /** `[{ charge, fund, request_type, cents, amount_before }]` (amount_before in dollars, as the charge's amount). */
+  moved?: unknown;
+  approved_at?: string | null;
+  date_created?: string | null;
 }
 
 export interface BooksTransaction {
@@ -209,6 +228,8 @@ export interface BooksRows {
   openingBalances?: Pick<OpeningBalancesRows, "links" | "imports" | "invitations"> | null;
   /** Rule 25 (6.2b): the payout accounts and the routed-payout runs. Absent (before the Phase 6 apply): not checked. */
   routing?: { accounts: RouteCheckRows["accounts"]; runs: readonly RouteRunRow[] } | null;
+  /** Rule 26 (7.1a): the community's payment plans. Absent (before the Phase 7 apply): not checked. */
+  plans?: BooksPlan[] | null;
 }
 
 export interface BooksOpeningRows {
@@ -222,7 +243,7 @@ export interface BooksOpeningRows {
 
 export type BooksCollection =
   | "payment_transactions" | "payment_requests" | "payment_allocations" | "hoa_members" | "finance_funds" | "books_openings" | "opening_adjustments" | "stripe_payouts"
-  | "bank_transactions" | "bank_row_lines" | "bank_statement_imports";
+  | "bank_transactions" | "bank_row_lines" | "bank_statement_imports" | "payment_plans";
 
 export interface BooksRowRef {
   collection: BooksCollection;
@@ -274,6 +295,7 @@ export const RULES: ReadonlyArray<{ rule: number; title: string }> = [
   { rule: 23, title: "Past Years stays out of the books, except through the board's adjustments" },
   { rule: 24, title: "Each balance brought forward is asked once, from its source, of the home's owner on the start date" },
   { rule: 25, title: "Routed payouts per account equal what its funds were owed" },
+  { rule: 26, title: "Each payment plan bills exactly the money it moved" },
 ];
 
 const BOOKED = new Set(["succeeded", "refunded"]);
@@ -939,6 +961,12 @@ export function checkBooks(
     }
   }
 
+  // 26. Payment plans (docs/spec-payment-plans.md §10, 7.1a).
+  {
+    const { checked, failures } = planRule(rows);
+    push(26, checked, failures);
+  }
+
   return { ok: results.every((r) => r.ok), rules: results };
 }
 
@@ -1035,8 +1063,57 @@ function waivedCents(rows: BooksRows, chargeId: string, after?: string | null): 
     if (after && w.decided_at && String(w.decided_at) <= String(after)) continue;
     out += cents(w.amount);
   }
+  // A payment plan closes a part-paid charge with the waiver's cut (spec-payment-plans §3.5): add it back the same way.
+  for (const m of movedOf(rows, chargeId)) {
+    if (!m.cut) continue;
+    if (after && m.at && m.at <= String(after)) continue;
+    out += m.cents;
+  }
   return out;
 }
+
+const ymd = (v: unknown): string => String(v ?? "").slice(0, 10);
+
+/** Plans that billed (not asked, rejected or withdrawn). */
+const BILLED_PLAN = new Set(["active", "paid_off", "ended"]);
+
+interface MovedEntry {
+  plan: string;
+  cents: number;
+  /** The plan lowered the charge's amount (it was part paid); a charge nothing was paid on is canceled at its amount. */
+  cut: boolean;
+  at: string | null;
+}
+
+const jsonOf = (raw: unknown): unknown => {
+  if (typeof raw !== "string") return raw;
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return null;
+  }
+};
+const listOf = (raw: unknown): Array<Record<string, unknown>> => {
+  const v = jsonOf(raw);
+  return Array.isArray(v) ? v.filter((x): x is Record<string, unknown> => !!x && typeof x === "object") : [];
+};
+
+/** What billed plans moved off one covered charge (few plans a community: read each time, so rows changed since are read as they are). */
+function movedOf(rows: BooksRows, chargeId: string): MovedEntry[] {
+  const out: MovedEntry[] = [];
+  for (const p of rows.plans ?? []) {
+    if (!BILLED_PLAN.has(String(p.status ?? ""))) continue;
+    for (const m of listOf(p.moved)) {
+      if (c0(m.charge) !== chargeId) continue;
+      const canceled = rows.charges.find((c) => c.id === chargeId)?.status === "canceled";
+      out.push({ plan: p.id, cents: Math.round(Number(m.cents ?? 0)), cut: !canceled, at: p.approved_at ?? null });
+    }
+  }
+  return out;
+}
+
+/** A billed plan closed the charge (canceled at its amount, or cut to what was paid). */
+const movedToPlan = (rows: BooksRows, chargeId: string): boolean => movedOf(rows, chargeId).length > 0;
 
 /** A full waiver canceled the charge: its amount stands as it was. */
 const fullyWaived = (rows: BooksRows, chargeId: string): boolean =>
@@ -1063,7 +1140,8 @@ function interestRule(rows: BooksRows): { checked: number; failures: BooksFailur
   let checked = 0;
 
   const ranges = new Map<string, BooksCharge[]>();
-  for (const line of live.filter((c) => c.request_type === "interest")) {
+  // A plan's own interest and late-fee lines (moved into it) name the plan, not a parent: rule 26 checks them.
+  for (const line of live.filter((c) => c.request_type === "interest" && c.source !== "plan")) {
     checked++;
     const parentId = c0(line.source_id);
     const parent = parentId ? byId.get(parentId) : undefined;
@@ -1105,7 +1183,14 @@ function interestRule(rows: BooksRows): { checked: number; failures: BooksFailur
   const now = lateFeeSettingsOf((rows.community ?? {}) as never);
   const feeHistory = lateFeeHistoryOf(rows.community?.late_fee_history);
   const feeDay = (fee: BooksCharge) => String(fee.due_date ?? fee.date_created ?? "").slice(0, 10);
-  const fees = live.filter((c) => c.request_type === "late_fee" && c.source_id);
+  const fees = live.filter((c) => c.request_type === "late_fee" && c.source_id && c.source !== "plan");
+  // A fee on a plan installment is worked on the whole installment (§4.2): its lines with the same plan and due date.
+  const installmentCents = (parent: BooksCharge, at: string | null | undefined): number =>
+    parent.source !== "plan"
+      ? cents(parent.amount) + waivedCents(rows, parent.id, at)
+      : rows.charges
+          .filter((c) => c.source === "plan" && c.source_id === parent.source_id && ymd(c.due_date) === ymd(parent.due_date) && c.status !== "draft")
+          .reduce((s, c) => s + cents(c.amount) + waivedCents(rows, c.id, at), 0);
   const feeTotals = new Map<string, number>();
   // Fees per parent, oldest first: what the cap had left for each.
   const before = new Map<string, number>();
@@ -1124,7 +1209,7 @@ function interestRule(rows: BooksRows): { checked: number; failures: BooksFailur
     }
     const day = feeDay(fee);
     const s = lateFeeSettingsOn(day, feeHistory, now);
-    const installment = cents(parent.amount) + waivedCents(rows, parent.id, fee.date_created);
+    const installment = installmentCents(parent, fee.date_created);
     const flat = cents(s.amount);
     const capLeft = s.cap != null ? Math.max(0, cents(s.cap) - earlier) : null;
     // Too high: over the setting of its day (every fee under greater_of, as before; the worker's fees under any kind).
@@ -1161,6 +1246,130 @@ function interestRule(rows: BooksRows): { checked: number; failures: BooksFailur
 }
 
 const c0 = (v: unknown): string | null => (v == null || v === "" ? null : String(v));
+
+const planRef = (id: string): BooksRowRef => ({ collection: "payment_plans", id });
+const OPEN_CHARGE = new Set(["active", "partially_paid", "overdue"]);
+
+/**
+ * Rule 26 (docs/spec-payment-plans.md §10). For each plan that billed:
+ * (1) Σ installments = Σ moved = Σ its charges' amount plus what was waived,
+ * and each installment's lines add up to it; (2) each covered charge reads the
+ * plan, is closed, and its amount is what it was less the plan's cut (a charge
+ * nothing was paid on is canceled at its amount); (3) every `source: 'plan'`
+ * charge names a plan of the same household and home that billed, in its key;
+ * (4) no late fee on a plan charge before its due date plus grace, at most one
+ * per installment a period, and no late fee or interest on a covered charge
+ * posted after the ask; (5) a paid-off plan owes nothing, an active one owes.
+ */
+function planRule(rows: BooksRows): { checked: number; failures: BooksFailure[] } {
+  const failures: BooksFailure[] = [];
+  if (!rows.plans) return { checked: 0, failures };
+  const plans = new Map(rows.plans.map((p) => [p.id, p]));
+  const byId = new Map(rows.charges.map((c) => [c.id, c]));
+  const planCharges = rows.charges.filter((c) => c.source === "plan");
+  const label = (p: BooksPlan) => `Payment plan ${p.id.slice(0, 8)}`;
+  const title = (c: BooksCharge | undefined) => `"${c?.title || "Charge"}"`;
+  let checked = 0;
+
+  // (3) Every plan charge belongs to a plan that billed, of its household and home.
+  for (const c of planCharges) {
+    checked++;
+    const p = plans.get(String(c.source_id ?? ""));
+    const key = parsePlanChargeKey(c.dedupe_key);
+    if (!p) {
+      failures.push({ message: `${title(c)}: a payment-plan charge of no plan in this community`, rows: [charge(c.id)] });
+      continue;
+    }
+    if (!BILLED_PLAN.has(String(p.status ?? ""))) {
+      failures.push({ message: `${title(c)}: billed for ${label(p)}, which is ${p.status ?? "not approved"}`, rows: [charge(c.id), planRef(p.id)] });
+    }
+    if (idOf(c.member) !== idOf(p.member) || idOf(c.unit) !== idOf(p.unit)) {
+      failures.push({ message: `${title(c)}: not the household and home of ${label(p)}`, rows: [charge(c.id), planRef(p.id)] });
+    }
+    if (!key || key.plan !== p.id) {
+      failures.push({ message: `${title(c)}: its key ${c.dedupe_key ? `"${c.dedupe_key}"` : "is empty"}, not plan:${p.id}:<n>:<k>`, rows: [charge(c.id), planRef(p.id)] });
+    }
+  }
+
+  const feeNow = lateFeeSettingsOf((rows.community ?? {}) as never);
+  const feeHistory = lateFeeHistoryOf(rows.community?.late_fee_history);
+  const live = rows.charges.filter((c) => !CLOSED_CHARGE.has(String(c.status ?? "")));
+
+  for (const p of rows.plans) {
+    if (!BILLED_PLAN.has(String(p.status ?? ""))) continue;
+    checked++;
+    const installments = listOf(p.installments).map((i) => ({ n: Number(i.n), cents: Math.round(Number(i.cents ?? 0)) }));
+    const moved = listOf(p.moved);
+    const mine = planCharges.filter((c) => c.source_id === p.id && c.status !== "draft");
+    const billedOf = (c: BooksCharge) => cents(c.amount) + waivedCents(rows, c.id);
+
+    // (1) The money adds up.
+    const scheduled = installments.reduce((s, i) => s + i.cents, 0);
+    const movedCents = moved.reduce((s, m) => s + Math.round(Number(m.cents ?? 0)), 0);
+    const billed = mine.reduce((s, c) => s + billedOf(c), 0);
+    if (scheduled !== movedCents || movedCents !== billed) {
+      failures.push({ message: `${label(p)}: installments ${usd(scheduled)}, moved ${usd(movedCents)}, billed ${usd(billed)}`, rows: [planRef(p.id), ...mine.map((c) => charge(c.id))] });
+    }
+    for (const i of installments) {
+      const lines = mine.filter((c) => parsePlanChargeKey(c.dedupe_key)?.n === i.n);
+      const sum = lines.reduce((s, c) => s + billedOf(c), 0);
+      if (sum !== i.cents) failures.push({ message: `${label(p)}: payment ${i.n} is ${usd(i.cents)}, its lines make ${usd(sum)}`, rows: [planRef(p.id), ...lines.map((c) => charge(c.id))] });
+    }
+
+    // (2) Each covered charge is closed, reads the plan, and lost exactly the plan's cut.
+    for (const m of moved) {
+      const id = c0(m.charge);
+      const c = id ? byId.get(id) : undefined;
+      if (!c) {
+        failures.push({ message: `${label(p)}: moved a charge that does not exist`, rows: [planRef(p.id)] });
+        continue;
+      }
+      const md = metadataOf(c.metadata);
+      const before = cents(m.amount_before);
+      const cut = Math.round(Number(m.cents ?? 0));
+      if (md.plan !== p.id) failures.push({ message: `${title(c)}: moved into ${label(p)} but does not say so`, rows: [charge(c.id), planRef(p.id)] });
+      if (OPEN_CHARGE.has(String(c.status ?? ""))) failures.push({ message: `${title(c)}: moved into ${label(p)} but still open`, rows: [charge(c.id), planRef(p.id)] });
+      const want = c.status === "canceled" ? before : before - cut;
+      if (cents(c.amount) !== want) {
+        failures.push({ message: `${title(c)}: ${usd(cents(c.amount))}, but ${usd(before)} less the ${usd(c.status === "canceled" ? 0 : cut)} moved makes ${usd(want)}`, rows: [charge(c.id), planRef(p.id)] });
+      }
+      if (c.status === "canceled" && cut !== before - cents(c.amount_paid)) {
+        failures.push({ message: `${title(c)}: canceled into ${label(p)}, which moved ${usd(cut)} of ${usd(before - cents(c.amount_paid))} owed`, rows: [charge(c.id), planRef(p.id)] });
+      }
+    }
+
+    // (4) Late fees on the installments, and nothing new on the covered charges after the ask.
+    const lineIds = new Set(mine.map((c) => c.id));
+    const perInstallment = new Map<string, BooksCharge[]>();
+    for (const fee of live.filter((f) => f.request_type === "late_fee" && f.source !== "plan" && lineIds.has(String(f.source_id ?? "")))) {
+      const parent = byId.get(String(fee.source_id))!;
+      const feeDay = ymd(fee.due_date ?? fee.date_created);
+      const s = lateFeeSettingsOn(feeDay, feeHistory, feeNow);
+      const lateFrom = addDays(ymd(parent.due_date), Math.max(0, Math.floor(Number(s.graceDays ?? 0))));
+      if (!(lateFrom < feeDay)) failures.push({ message: `${title(fee)}: posted ${feeDay}, before payment ${parsePlanChargeKey(parent.dedupe_key)?.n ?? "?"} of ${label(p)} was late (after ${lateFrom})`, rows: [charge(fee.id), charge(parent.id), planRef(p.id)] });
+      const k = `${ymd(parent.due_date)}|${s.repeat === "monthly" ? feeDay.slice(0, 7) : "once"}`;
+      perInstallment.set(k, [...(perInstallment.get(k) ?? []), fee]);
+    }
+    for (const [k, list] of perInstallment) {
+      if (list.length > 1) failures.push({ message: `${label(p)}: ${list.length} late fees on the payment due ${k.split("|")[0]} for one period`, rows: [planRef(p.id), ...list.map((f) => charge(f.id))] });
+    }
+    const asked = p.date_created ? String(p.date_created) : null;
+    const covered = new Set(moved.map((m) => c0(m.charge)).filter(Boolean) as string[]);
+    if (asked) {
+      for (const f of live.filter((x) => (x.request_type === "late_fee" || x.request_type === "interest") && x.source !== "plan" && covered.has(String(x.source_id ?? "")))) {
+        const at = String(f.date_created ?? f.due_date ?? "");
+        const late = f.date_created ? at > asked : ymd(at) > ymd(asked);
+        if (late) failures.push({ message: `${title(f)}: posted on ${title(byId.get(String(f.source_id)))} after it was asked into ${label(p)}`, rows: [charge(f.id), planRef(p.id)] });
+      }
+    }
+
+    // (5) Paid off owes nothing; active owes something.
+    const open = mine.filter((c) => OPEN_CHARGE.has(String(c.status ?? "")) && cents(c.amount_remaining) > 0);
+    if (p.status === "paid_off" && open.length) failures.push({ message: `${label(p)}: paid off, but ${open.length} of its charges are still owed`, rows: [planRef(p.id), ...open.map((c) => charge(c.id))] });
+    if (p.status === "active" && !open.length) failures.push({ message: `${label(p)}: active, but nothing on it is owed`, rows: [planRef(p.id)] });
+  }
+  return { checked, failures };
+}
 
 /**
  * Rule 20, only when `books_start_date` is set and the opening is `open`;
@@ -1264,7 +1473,7 @@ function openingRule(rows: BooksRows): { checked: number; failures: BooksFailure
   }
   for (const adj of owners.values()) {
     // Posted as the adjustment says; a waiver since lowered or canceled a charge, not what was posted (4.6).
-    const mine = rows.charges.filter((c) => c.request_type === "balance_forward" && String(c.source_id ?? "") === adj.id && (c.status !== "canceled" || fullyWaived(rows, c.id)));
+    const mine = rows.charges.filter((c) => c.request_type === "balance_forward" && String(c.source_id ?? "") === adj.id && (c.status !== "canceled" || fullyWaived(rows, c.id) || movedToPlan(rows, c.id)));
     const owed = mine.reduce((s, c) => s + cents(c.amount) + waivedCents(rows, c.id), 0);
     const want = Math.max(0, adj.amountCents) + adj.feesCents;
     if (owed !== want) failures.push({ message: `A balance brought forward of ${usdLong(want)} has charges of ${usdLong(owed)}`, rows: [adjRef(adj.id), ...mine.map((c) => charge(c.id))] });
@@ -1320,6 +1529,7 @@ export function booksRowsFrom(read: Record<string, any[] | undefined>): BooksRow
     deposits: (read.deposits ?? []) as BooksRows["deposits"],
     ...(read.routeRuns ? { routing: { accounts: (read.payoutAccounts ?? []) as never, runs: read.routeRuns as RouteRunRow[] } } : {}),
     ...(read.payLinks ? { payLinks: read.payLinks as BooksRows["payLinks"] } : {}),
+    ...(read.plans ? { plans: read.plans as BooksPlan[] } : {}),
     ...(read.openingLinks
       ? {
           openingBalances: {
@@ -1357,7 +1567,7 @@ export interface BooksReadSpec {
  */
 export function booksReadSpecs(
   orgId: string,
-): Record<"org" | "charges" | "transactions" | "allocations" | "funds" | "links" | "expenses" | "transfers" | "waivers" | "people" | "opening" | "openingAdjustments" | "openingApprovals" | "moneyApprovals" | "payouts" | "bankAccounts" | "deposits" | "payLinks" | "pastYears" | "pastRows" | "pastLines" | "pastImports" | "openingLinks" | "setupImports" | "invitations" | "payoutAccounts" | "routeRuns", BooksReadSpec> {
+): Record<"org" | "charges" | "transactions" | "allocations" | "funds" | "links" | "expenses" | "transfers" | "waivers" | "people" | "opening" | "openingAdjustments" | "openingApprovals" | "moneyApprovals" | "payouts" | "bankAccounts" | "deposits" | "payLinks" | "pastYears" | "pastRows" | "pastLines" | "pastImports" | "openingLinks" | "setupImports" | "invitations" | "payoutAccounts" | "routeRuns" | "plans", BooksReadSpec> {
   const org = { organization: { _eq: orgId } };
   return {
     org: {
@@ -1368,7 +1578,7 @@ export function booksReadSpecs(
     },
     charges: {
       collection: "payment_requests",
-      fields: ["id", "title", "status", "member", "unit", "fund", "amount", "amount_paid", "amount_remaining", "due_date", "date_created", "paid_at", "request_type", "source_id", "source", "qbo_id", "period_start", "period_end", "metadata"],
+      fields: ["id", "title", "status", "member", "unit", "fund", "amount", "amount_paid", "amount_remaining", "due_date", "date_created", "paid_at", "request_type", "source_id", "source", "qbo_id", "period_start", "period_end", "metadata", "dedupe_key"],
       filter: org,
       limit: -1,
     },
@@ -1445,5 +1655,7 @@ export function booksReadSpecs(
     // Rule 25 (6.2b): payout accounts and the routed-payout runs.
     payoutAccounts: { collection: "payout_accounts", fields: ["id", "is_default", "status", "last4", "bank_name"], filter: org, limit: -1 },
     routeRuns: { collection: "route_runs", fields: ["id", "run_date", "run_key", "available_cents", "plan", "status", "date_created"], filter: org, limit: -1 },
+    // Rule 26 (7.1a): payment plans.
+    plans: { collection: "payment_plans", fields: ["id", "status", "member", "unit", "total_cents", "installments", "covered", "moved", "approved_at", "date_created"], filter: org, limit: -1 },
   };
 }

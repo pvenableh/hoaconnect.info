@@ -58,7 +58,7 @@ describe("checkBooks", () => {
     const r = checkBooks(clean(), { mode: "live" });
     expect(r.rules.filter((x) => !x.ok)).toEqual([]);
     expect(r.ok).toBe(true);
-    expect(r.rules.map((x) => x.rule)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25]);
+    expect(r.rules.map((x) => x.rule)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26]);
   });
 
   it("rule 13: a charge aging counts and the desk does not is named", () => {
@@ -382,6 +382,20 @@ describe("rule 20: the opening holds", () => {
       { charge: "b1", kind: "waive", state: "approved", amount: "50.00", decided_at: "2026-03-01T00:00:00Z" },
       { charge: "b2", kind: "waive", state: "approved", amount: null, decided_at: "2026-03-01T00:00:00Z" },
     ];
+    expect(bfFailures()).toEqual([]);
+  });
+
+  it("keeps a balance brought forward whole after a payment plan cut or canceled it (spec-payment-plans §3.5)", () => {
+    const rows = opened();
+    rows.opening!.adjustments.push({ id: "bf1", kind: "owner", amount: "300.00", fees_amount: "0", member: "ann", status: "posted", document: "f1", approval: "ap3", posted_at: "2026-01-02T00:00:00Z" } as any);
+    rows.opening!.approvals.push({ id: "ap3", state: "approved", amount: "300.00", opening_adjustment: "bf1" });
+    const bf = (id: string, amount: string, status: string, paid: string) =>
+      ({ id, title: "Balance brought forward", status, member: "ann", fund: "op", amount, amount_paid: paid, amount_remaining: "0.00", due_date: "2026-01-02", request_type: "balance_forward", source_id: "bf1", metadata: { plan: "p1" } }) as any;
+    // b1 ($200.00, nothing paid) canceled at its amount; b2 ($100.00, $30.00 paid) cut by the $70.00 the plan moved.
+    rows.charges.push(bf("b1", "200.00", "canceled", "0.00"), bf("b2", "30.00", "paid", "30.00"));
+    const bfFailures = () => failureOf(rows, 20).filter((f) => /brought forward of/.test(f.message));
+    expect(bfFailures()).toHaveLength(1);
+    rows.plans = [{ id: "p1", status: "active", member: "ann", moved: [{ charge: "b1", cents: 20000, amount_before: 200 }, { charge: "b2", cents: 7000, amount_before: 100 }], approved_at: "2026-03-01T00:00:00Z" }];
     expect(bfFailures()).toEqual([]);
   });
 
