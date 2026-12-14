@@ -4,6 +4,7 @@
  * due ticked. Shared by `GET /api/pay/[token]` and its tests.
  */
 import { billsOf, type BillBook, type BillCharge } from "#core/shared/billing/bills";
+import { planLineOf } from "#core/shared/billing/payment-plan";
 import { creditCoverage, chargePartOf } from "#core/shared/funds/allocate";
 import { cents } from "#core/shared/money/charge-corrections";
 import { cardPausedFor, payLinkBalance, toPayLinkBill, type PayLinkBill } from "#core/shared/billing/pay-link";
@@ -46,6 +47,8 @@ export function linkBook(lc: LinkContext, today: string): { book: BillBook; fund
       onItsWay: ctx.onTheirWay?.has(id) === true,
       parentId: c.source_id ?? null,
       amountCents: amount,
+      // A plan's payment reads "Payment plan 2 of 6", a bill like any other (spec-payment-plans §8.1).
+      plan: c.source === "plan" && c.source_id && planLineOf(c.metadata) ? { id: String(c.source_id), n: planLineOf(c.metadata)!.n, of: planLineOf(c.metadata)!.of } : null,
     };
   });
   const home = lc.units.find((u) => u.home) ?? null;

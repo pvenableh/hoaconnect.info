@@ -7,6 +7,10 @@
   Statement, and for a manager who may ask, Ask to Waive and Move per charge
   (plan-payments-easy 4.15); several take reminders or statements together.
 
+  Payment plans (docs/spec-payment-plans.md §8.2): a household says it is on
+  one, behind on one or has asked; a Plans tab filters them; the household
+  sheet shows each plan and, for an admin or a board seat, asks for one.
+
   Below the stages, what late fees and interest post tomorrow
   (`PaymentWillPost`, §19.7).
 
@@ -18,6 +22,8 @@
 import { formatCalendarDay } from "#core/shared/calendar-day";
 import { defaultStage, LATE_STAGES, STAGE_WORDS, type Desk, type DeskHousehold, type DeskStage } from "#core/shared/money/desk";
 import { dollars, householdWords, paidSentence } from "#core/shared/money/who-paid";
+import { localDay } from "#core/shared/billing/bills";
+import type { PlanView } from "#core/shared/billing/payment-plan-run";
 import { LIST_KEYS, stepRow } from "#core/shared/shortcuts";
 import { useShortcuts } from "#core/app/composables/useShortcuts";
 import { usePhoneLayout } from "#core/app/composables/usePhoneLayout";
@@ -31,6 +37,8 @@ type DeskResponse = Desk & {
   access: { canRecord: boolean; canRemind: boolean; canStatements: boolean; canBill: boolean; canCredit?: boolean };
   /** Per charge, for a manager who may ask to Move or Waive (plan-payments-easy 4.15); else null. */
   asks?: Record<string, { movable: boolean; pending: boolean }> | null;
+  /** Payment plans asked or running. */
+  plans?: PlanView[];
 };
 
 const props = withDefaults(
@@ -108,8 +116,33 @@ const figureRows = computed(() => {
   });
 });
 
+// ── Payment plans ──────────────────────────────────────────────────────────
+type PlanKind = "behind" | "active" | "asked";
+const PLAN_CHIP: Record<PlanKind, { label: string; tone: "bad" | "good" | "info" }> = {
+  behind: { label: "Plan behind", tone: "bad" },
+  active: { label: "On a plan", tone: "good" },
+  asked: { label: "Plan asked", tone: "info" },
+};
+const kindOf = (p: PlanView): PlanKind => (p.status === "asked" ? "asked" : p.state?.state === "late" ? "behind" : "active");
+const plansOf = (h: DeskHousehold) => (desk.value?.plans ?? []).filter((p) => p.member.id && p.member.id === h.memberId);
+/** One chip a household: behind before running before asked. */
+const planChip = (h: DeskHousehold) => {
+  const kinds = new Set(plansOf(h).map(kindOf));
+  const kind = (["behind", "active", "asked"] as const).find((k) => kinds.has(k));
+  return kind ? PLAN_CHIP[kind] : null;
+};
+const planFilter = ref<"all" | PlanKind>("all");
+const onPlans = computed(() => (desk.value?.households ?? []).filter((h) => plansOf(h).length));
+const planFilters = computed(() => [
+  { value: "all", label: "All" },
+  { value: "active", label: "Active" },
+  { value: "behind", label: "Behind" },
+  { value: "asked", label: "Asked" },
+]);
+const today = localDay();
+
 // ── Stages ─────────────────────────────────────────────────────────────────
-const stage = ref<DeskStage>("current");
+const stage = ref<DeskStage | "plans">("current");
 let chosen = false;
 watch(desk, (d) => {
   if (!d || chosen) return;
@@ -117,15 +150,23 @@ watch(desk, (d) => {
   chosen = true;
 });
 const households = computed(() => desk.value?.households ?? []);
-const inStage = computed(() => households.value.filter((h) => h.stage === stage.value));
+const inStage = computed(() => {
+  if (stage.value !== "plans") return households.value.filter((h) => h.stage === stage.value);
+  // "Active" counts a plan that is behind too: it is still running.
+  const wanted = planFilter.value;
+  return onPlans.value.filter((h) =>
+    plansOf(h).some((p) => wanted === "all" || kindOf(p) === wanted || (wanted === "active" && kindOf(p) === "behind")),
+  );
+});
 const currentCount = computed(() => households.value.filter((h) => h.stage === "current").length);
 const tabs = computed(() => [
   ...LATE_STAGES.map((s) => ({ value: s, label: STAGE_WORDS[s], count: desk.value?.stages.find((x) => x.stage === s)?.households ?? 0 })),
   // The phone lists who is late; the households not yet late follow when there are any.
   ...(!phone.value || currentCount.value ? [{ value: "current", label: STAGE_WORDS.current, count: currentCount.value }] : []),
+  ...(onPlans.value.length ? [{ value: "plans", label: "Plans", count: onPlans.value.length }] : []),
 ]);
 const emptyText = computed(() =>
-  stage.value === "past_grace" ? "No one is past grace." : stage.value === "sixty" ? "No one is 60 days late." : stage.value === "reminded" ? "No one is within grace." : "No one owes without being late.",
+  stage.value === "plans" ? "No plans like that." : stage.value === "past_grace" ? "No one is past grace." : stage.value === "sixty" ? "No one is 60 days late." : stage.value === "reminded" ? "No one is within grace." : "No one owes without being late.",
 );
 
 /** Why a household is not late, when it isn't: the payment on its way, or the waiting credit. */
@@ -135,7 +176,7 @@ const lateWords = (h: DeskHousehold) => {
   return notLate(h) || (h.oldestDue ? `Due ${day(h.oldestDue)}` : "");
 };
 const metaOf = (h: DeskHousehold) =>
-  [h.unitLabels.join(", "), lateWords(h), h.lastReminder ? `reminded ${day(h.lastReminder.at)}` : ""].filter(Boolean).join(" · ");
+  [planChip(h)?.label, h.unitLabels.join(", "), lateWords(h), h.lastReminder ? `reminded ${day(h.lastReminder.at)}` : ""].filter(Boolean).join(" · ");
 
 // ── Selection ──────────────────────────────────────────────────────────────
 const access = computed(() => desk.value?.access ?? { canRecord: false, canRemind: false, canStatements: false, canBill: false });
@@ -233,6 +274,17 @@ function ask(mode: "waive" | "move", c: { id: string; title: string; amount: num
   askMode.value = mode;
   asking.value = { id: c.id, title: c.title, who: h.name, owed: c.remaining ?? c.amount, memberId: h.memberId };
   after(() => (askOpen.value = true));
+}
+// Ask for a payment plan on a household's behalf: an admin or a board seat, per home with no plan.
+const planHomes = (h: DeskHousehold) => {
+  if (!access.value.canCredit || !h.memberId || h.daysLate <= 0) return [];
+  const taken = new Set(plansOf(h).map((p) => p.unit));
+  return (h.homes ?? []).filter((u) => !taken.has(u.id));
+};
+const planAsk = ref<{ unitId: string; memberId: string } | null>(null);
+function askPlan(h: DeskHousehold, unitId: string) {
+  const memberId = h.memberId!;
+  after(() => (planAsk.value = { unitId, memberId }));
 }
 /** Bumped after a payment is recorded here, so the will-post list reads again. */
 const paidVersion = ref(0);
@@ -356,6 +408,7 @@ useShortcuts([
 
       <template v-else>
         <AppTabLine v-model="stage" :items="tabs" label="How late" />
+        <AppSegmentedControl v-if="stage === 'plans'" v-model="planFilter" :items="planFilters" size="sm" label="Which plans" data-testid="desk-plan-filter" />
 
         <PaymentWhoPaid
           v-if="phone"
@@ -385,6 +438,10 @@ useShortcuts([
                   <Checkbox :model-value="selected.has(row.key)" :aria-label="`Select ${row.name}`" @update:model-value="toggle(row)" />
                 </span>
               </template>
+              <template #cell-name="{ row }">
+                <span class="t-text">{{ row.name }}</span>
+                <AppStatusDot v-if="planChip(row)" class="ml-2" :tone="planChip(row)!.tone" :label="planChip(row)!.label" data-testid="desk-plan-chip" />
+              </template>
               <template #cell-owedCents="{ row }"><span class="font-medium t-text">{{ money(row.owedCents) }}</span></template>
               <template #cell-oldestDue="{ row }"><span class="t-text-muted">{{ day(row.oldestDue) }}</span></template>
               <template #cell-daysLate="{ row }"><span>{{ row.daysLate || "—" }}</span></template>
@@ -407,6 +464,9 @@ useShortcuts([
                       <DropdownMenuItem v-if="access.canRecord" @click="record(row)">Record Payment</DropdownMenuItem>
                       <DropdownMenuItem v-if="access.canRemind" @click="remind([row])">Send Reminder Now</DropdownMenuItem>
                       <DropdownMenuItem v-if="access.canStatements" @click="statements([row])">Statement</DropdownMenuItem>
+                      <DropdownMenuItem v-for="u in planHomes(row)" :key="u.id" data-testid="desk-row-ask-plan" @click="askPlan(row, u.id)">
+                        Ask for a Plan<template v-if="(row.homes?.length ?? 0) > 1"> · {{ u.label }}</template>
+                      </DropdownMenuItem>
                     </AppDropdownMenuContent>
                   </DropdownMenu>
                 </div>
@@ -445,6 +505,21 @@ useShortcuts([
           </p>
           <p v-if="shown.onItsWayCents" class="type-meta t-text-muted">{{ money(shown.onItsWayCents) }} is on its way from the bank.</p>
         </div>
+        <div v-for="p in plansOf(shown)" :key="p.id" class="space-y-1" data-testid="household-plan">
+          <PaymentPlanCard
+            :plan="p"
+            :org-id="orgId"
+            :today="today"
+            :heading="(shown.homes?.length ?? 0) > 1 ? (shown.homes.find((u) => u.id === p.unit)?.label ?? null) : null"
+            staff
+            :can-withdraw="!!access.canCredit"
+            :can-end="!!access.canCredit"
+            @changed="load"
+          />
+          <NuxtLink v-if="p.status === 'asked' && access.canCredit" :to="buildOrgPath('/approvals')" class="type-meta t-text-accent inline-flex min-h-11 items-center px-1 underline-offset-2 hover:underline">
+            Decide it in Approvals
+          </NuxtLink>
+        </div>
         <AppGroupedList as="ul" aria-label="Open charges">
           <li v-for="c in shownCharges" :key="c.id">
             <AppGroupedRow
@@ -482,6 +557,9 @@ useShortcuts([
           <AppButton v-if="access.canStatements" variant="outline" class="w-full" data-testid="household-statement" @click="statements([shown])">
             <Icon name="lucide:file-text" class="w-4 h-4 mr-1.5" /> Statement
           </AppButton>
+          <AppButton v-for="u in planHomes(shown)" :key="u.id" variant="outline" class="w-full" data-testid="household-ask-plan" @click="askPlan(shown, u.id)">
+            <Icon name="lucide:calendar-range" class="w-4 h-4 mr-1.5" /> Ask for a Plan<template v-if="(shown.homes?.length ?? 0) > 1"> · {{ u.label }}</template>
+          </AppButton>
           <AppButton v-if="access.canCredit" variant="outline" class="w-full" data-testid="household-credit" @click="credit(shown)">
             <Icon name="lucide:circle-plus" class="w-4 h-4 mr-1.5" /> Issue a Credit
           </AppButton>
@@ -508,6 +586,17 @@ useShortcuts([
       </DialogContent>
     </Dialog>
 
+    <PaymentPlanAskSheet
+      v-if="planAsk"
+      :open="true"
+      :org-id="orgId"
+      :unit-id="planAsk.unitId"
+      :member-id="planAsk.memberId"
+      staff
+      @asked="load"
+      @withdrawn="load"
+      @update:open="(v: boolean) => !v && (planAsk = null)"
+    />
     <PaymentDeskAskSheet v-if="desk?.asks && !chargeLinks" v-model:open="askOpen" :org-id="orgId" :mode="askMode" :charge="asking" @asked="load" />
     <PaymentCreditSheet v-if="access.canCredit" v-model:open="creditOpen" :org-id="orgId" :member-id="creditFor?.memberId ?? null" :name="creditFor?.name" @asked="emit('changed')" />
     <PaymentRemindSheet v-if="access.canRemind" v-model:open="remindOpen" :org-id="orgId" :households="remindFor" @sent="reminded" />

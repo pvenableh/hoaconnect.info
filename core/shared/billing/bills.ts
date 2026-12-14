@@ -7,6 +7,8 @@
 import { applyOrderCompare, chargeKindOf, ORDER_RULES, type ApplyOrder, type ChargeKind } from "../funds/allocate";
 import { formatCalendarDay } from "../calendar-day";
 import type { ChargeForOwner } from "./managed";
+import type { PlanRules } from "./payment-plan";
+import type { PlanView } from "./payment-plan-run";
 
 export type BillState = "overdue" | "due" | "upcoming" | "on_its_way" | "covered" | "not_online";
 
@@ -36,6 +38,8 @@ export interface BillCharge {
   /** False for an app charge while QuickBooks leads: left out of the balance. */
   counted?: boolean;
   forOwner?: (ChargeForOwner & { memberId?: string }) | null;
+  /** A payment plan's installment (docs/spec-payment-plans.md §8.1): the plan, and payment `n` of `of`. */
+  plan?: { id: string; n: number; of: number } | null;
 }
 
 export interface BillLine {
@@ -67,6 +71,8 @@ export interface Bill {
   chargeIds: string[];
   /** The group of pinned lines ("Interest and fees", D-61): always ticked. */
   pinned?: boolean;
+  /** A payment plan's bill: its installments and the fees on them, apart from regular dues (§4.4). */
+  planId?: string;
 }
 
 export interface BillGroup {
@@ -101,6 +107,11 @@ export function billTitle(lines: BillCharge[], dueDate: string | null): string {
   const ids = new Set(lines.map((l) => l.id));
   const primary = lines.filter((l) => !(l.parentId && ids.has(l.parentId) && chargeKindOf(l.requestType) !== "charge"));
   const main = primary.length ? primary : lines;
+  // "Payment plan 3 of 6" when every line is the plan's own (§8.1).
+  if (main.every((l) => l.plan)) {
+    const [first] = main;
+    return main.every((l) => l.plan!.n === first!.plan!.n) ? `Payment plan ${first!.plan!.n} of ${first!.plan!.of}` : "Payment plan";
+  }
   const dues = main.filter((l) => l.requestType === DUES);
   const others = main.filter((l) => l.requestType !== DUES);
   const all = [...(dues.length ? [duesTitle(dueDate)] : []), ...others.map((l) => l.title)];
@@ -116,6 +127,18 @@ export function billTitle(lines: BillCharge[], dueDate: string | null): string {
 
 /** Dues lines by their fund, a late fee by what it is late on, the rest by title. */
 function lineLabel(c: BillCharge, parent: BillCharge | undefined): string {
+  // The bill's title already says which payment; a line says what it is for.
+  if (c.plan) {
+    if (c.requestType === DUES) return c.fundName;
+    const kind = chargeKindOf(c.requestType);
+    if (kind === "late_fee") return "Late fees";
+    if (kind === "interest") return "Interest";
+    return c.requestType === "assessment" ? "Assessment" : c.requestType === "balance_forward" ? "Balance brought forward" : c.fundName;
+  }
+  if (parent?.plan) {
+    const kind = chargeKindOf(c.requestType);
+    if (kind === "late_fee" || kind === "interest") return `${kind === "late_fee" ? "Late fee" : "Interest"} on payment ${parent.plan.n}`;
+  }
   if (c.requestType === DUES) return c.fundName;
   // The bill's title already says it was brought forward; the reason is on the charge's page.
   if (c.requestType === "balance_forward") return c.balancePart === "fees" ? "Fees and interest brought forward" : "Assessments brought forward";
@@ -156,20 +179,21 @@ export function billsOf(
   const PINNED = "pinned";
 
   // A late fee or interest sits with the charge it is on, whatever day it was posted.
-  const placeOf = (c: BillCharge): { unitId: string | null; unitLabel: string | null; dueDate: string | null } => {
+  const placeOf = (c: BillCharge): { unitId: string | null; unitLabel: string | null; dueDate: string | null; planId: string | null } => {
     const parent = c.parentId && chargeKindOf(c.requestType) !== "charge" ? byId.get(c.parentId) : undefined;
     const at = parent ?? c;
-    return { unitId: at.unitId, unitLabel: at.unitLabel, dueDate: at.dueDate };
+    return { unitId: at.unitId, unitLabel: at.unitLabel, dueDate: at.dueDate, planId: at.plan?.id ?? c.plan?.id ?? null };
   };
 
-  const buckets = new Map<string, { unitId: string | null; unitLabel: string | null; dueDate: string | null; charges: BillCharge[] }>();
+  const buckets = new Map<string, { unitId: string | null; unitLabel: string | null; dueDate: string | null; planId: string | null; charges: BillCharge[] }>();
   for (const c of open) {
     // A pinned line with a payment on its way stays with its bill, which says so.
     const pinned = isPinned(c) && !c.onItsWay && c.payable;
-    const at = pinned ? { unitId: null, unitLabel: null, dueDate: null } : placeOf(c);
+    const at = pinned ? { unitId: null, unitLabel: null, dueDate: null, planId: null } : placeOf(c);
     // A charge with no due date is its own bill (with the fees on it).
     const day = at.dueDate ?? `-${c.parentId && byId.has(c.parentId) && chargeKindOf(c.requestType) !== "charge" ? c.parentId : c.id}`;
-    const key = pinned ? `${opts.payerKey}|${PINNED}` : `${opts.payerKey}|${at.unitId ?? "-"}|${day}`;
+    // A plan's payment is its own bill, beside the dues due the same day (§4.4).
+    const key = pinned ? `${opts.payerKey}|${PINNED}` : `${opts.payerKey}|${at.unitId ?? "-"}|${day}${at.planId ? "|plan" : ""}`;
     const b = buckets.get(key) ?? { ...at, charges: [] };
     b.charges.push(c);
     buckets.set(key, b);
@@ -203,6 +227,7 @@ export function billsOf(
       owesCents: lines.reduce((s, l) => s + l.owesCents, 0),
       chargeIds: state === "on_its_way" ? [] : lines.filter((l) => l.payable).map((l) => l.chargeId),
       ...(pinned ? { pinned: true } : {}),
+      ...(b.planId ? { planId: b.planId } : {}),
     };
   });
 
@@ -291,6 +316,10 @@ export interface MyChargeRow {
   counted?: boolean;
   on_its_way?: boolean;
   for_owner?: (ChargeForOwner & { memberId?: string }) | null;
+  /** An installment of a payment plan (`source: 'plan'`): payment n of of. */
+  plan_line?: { n: number; of: number } | null;
+  /** Covered by a plan that is asked and not yet decided: no late fee or interest, still payable. */
+  held_by_plan?: boolean;
 }
 
 export interface MyChargesResponse {
@@ -300,6 +329,9 @@ export interface MyChargesResponse {
   demo?: boolean;
   units?: Array<{ id: string; label: string; home: boolean }>;
   apply_order?: ApplyOrder;
+  /** The caller's payment plans, and a managed owner's (docs/spec-payment-plans.md §8.1). */
+  plans?: PlanView[];
+  plan_rules?: PlanRules;
 }
 
 const toCents = (v: unknown): number => {
@@ -328,6 +360,7 @@ export function billChargeOf(r: MyChargeRow): BillCharge {
     amountCents: amount,
     counted: r.counted !== false,
     forOwner: r.for_owner ?? null,
+    plan: r.source === "plan" && r.source_id && r.plan_line ? { id: r.source_id, n: r.plan_line.n, of: r.plan_line.of } : null,
   };
 }
 

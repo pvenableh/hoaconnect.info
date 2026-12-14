@@ -225,6 +225,13 @@ export function maxCountFor(totalCents: number, rules: PlanRules): number {
   return most >= MIN_INSTALLMENTS ? most : 0;
 }
 
+/** The unit's most recent day of dues: what a plan payment would share an autopay run with (§6). */
+export function nextDuesCentsOf(charges: readonly PlanChargeLike[], unitId: string): number {
+  const dues = charges.filter((c) => c.unit === unitId && c.request_type === "monthly_dues" && c.source !== "plan" && !!c.due_date);
+  const last = dues.map((c) => String(c.due_date).slice(0, 10)).sort().at(-1);
+  return dues.filter((c) => String(c.due_date).slice(0, 10) === last).reduce((s, c) => s + cents(c.amount), 0);
+}
+
 const coveredRow = (c: PlanChargeLike) => ({ id: c.id, title: c.title ?? null, dueDate: c.due_date ? String(c.due_date).slice(0, 10) : null, amountCents: cents(c.amount_remaining) });
 
 /**
@@ -289,7 +296,7 @@ export async function previewPlan(input: { orgId: string; memberId: string; unit
     refused: refusal?.message ?? ("refused" in found ? found.refused : !maxCount ? `This is too little to split: a plan needs at least ${formatMoney(ctx.rules.minTotalCents / 100)}.` : null),
     scheduleRefused,
     existing: open ? { id: open.id, status: open.status } : null,
-    autopay: ctx.autopay,
+    autopay: { ...ctx.autopay, nextDuesCents: nextDuesCentsOf(ctx.charges, input.unitId) },
   };
 }
 
@@ -508,6 +515,8 @@ export interface PlanApprovalSubject {
   note: string | null;
   autopay: boolean;
   covered: Array<{ id: string; title: string | null; amount: number }>;
+  /** The most payments the community's limits allow for the total: the board's reschedule. */
+  maxCount: number;
   /** Other plans this home has had. */
   past: Array<{ id: string; status: string; totalCents: number; askedAt: string | null; endedAt: string | null; endReason: string | null }>;
 }
@@ -528,7 +537,9 @@ export async function planSubjectsFor(
     units: { collection: "hoa_units", filter: { organization: { _eq: orgId }, id: { _in: units } }, fields: ["id", "unit_number"], limit: -1 },
     charges: { collection: "payment_requests", filter: { organization: { _eq: orgId }, id: { _in: covered } }, fields: ["id", "title", "amount_remaining"], limit: -1 },
     past: { collection: "payment_plans", filter: { organization: { _eq: orgId }, unit: { _in: units } }, fields: [...PLAN_FIELDS], sort: ["-date_created"], limit: -1 },
+    org: { collection: "hoa_organizations", filter: { id: { _eq: orgId } }, fields: ["id", "payment_plan_rules"], limit: 1 },
   });
+  const rules = planRulesOf((read.org?.[0] as { payment_plan_rules?: unknown } | undefined)?.payment_plan_rules);
   const unitNo = new Map(((read.units ?? []) as any[]).map((u) => [String(u.id), u.unit_number]));
   const charge = new Map(((read.charges ?? []) as any[]).map((c) => [String(c.id), c]));
   const past = ((read.past ?? []) as any[]).map(planRowOf);
@@ -556,6 +567,7 @@ export async function planSubjectsFor(
       installments: p.installments,
       note: p.note,
       autopay: p.autopay,
+      maxCount: maxCountFor(p.total_cents, rules),
       covered: p.covered.map((id) => ({
         id,
         title: charge.get(id)?.title ?? null,

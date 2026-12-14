@@ -78,7 +78,7 @@ describe("what's due", () => {
     due_date: due, fundName: "Operating", unit: { id: unit, label: `Unit ${unit}` }, credit_covers: 0, payable: true, ...over,
   });
 
-  async function page(funds: Record<string, unknown> = { funds: [] }) {
+  async function page(funds: Record<string, unknown> = { funds: [] }, extra: Record<string, unknown> = {}) {
     const statement = {
       charges: [
         row("dues", "400.00", day(-12), "4B", { credit_covers: 40 }),
@@ -88,6 +88,7 @@ describe("what's due", () => {
       ],
       credit: 40,
       units: [{ id: "4B", label: "Unit 4B", home: true }, { id: "12", label: "Unit 12", home: false }],
+      ...extra,
     };
     vi.stubGlobal("resolveComponent", resolveComponent);
     vi.stubGlobal("onMounted", onMounted);
@@ -125,6 +126,9 @@ describe("what's due", () => {
           AppPageHeader, HomePaySheet, AppGroupedList: stub, PageContainer: stub, PaymentTestModeBand: stub, AppEmptyState: stub,
           AppStatusDot: defineComponent({ props: ["tone", "label"], setup: (p) => () => h("span", p.label) }),
           PaymentHistoryMonths: stub, AppDataTable: stub, PaymentSavedMethodsSheet: stub, BankOwnerBalances: stub,
+          PaymentPlanCard: defineComponent({ props: ["plan", "payable", "canWithdraw"], setup: (p) => () => h("div", { class: "plan-card" }, `${p.plan.id} ${p.canWithdraw}`) }),
+          PaymentPlanAskSheet: defineComponent({ props: ["unitId"], setup: (p) => () => h("div", { class: "ask" }, p.unitId) }),
+          AppButton: defineComponent({ inheritAttrs: false, setup: (_, { slots, attrs }) => () => h("button", attrs, slots.default?.()) }),
         },
         stubs: { NuxtLink: stub, Icon: stub },
       },
@@ -169,5 +173,17 @@ describe("what's due", () => {
       `Kept in the operating account until the board moves it · last moved Dec 9, ${year - 1}`,
       "Kept with the operating account",
     ]);
+  });
+
+  it("offers a payment plan once under a past-due home's bills, and shows the plans (spec-payment-plans §8.1)", async () => {
+    const w = await page(undefined, {
+      plan_rules: { ownersMayAsk: true, maxInstallments: 12, minInstallmentCents: 2500, minTotalCents: 10000 },
+      plans: [{ id: "p-old", status: "paid_off", unit: "12", member: { id: "m1", name: "Me" }, endedAt: new Date().toISOString(), installments: [] }],
+    });
+    expect(w.findAll(".plan-card").map((c) => c.text())).toEqual(["p-old false"]);
+    const links = w.findAll("[data-testid=payments-ask-plan]");
+    expect(links).toHaveLength(1);
+    await links[0]!.trigger("click");
+    expect(w.find(".ask").text()).toBe("4B");
   });
 });

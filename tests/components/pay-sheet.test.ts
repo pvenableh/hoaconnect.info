@@ -489,3 +489,39 @@ describe("pay ahead (§2.9.3)", () => {
     expect(empty.html()).toContain("all caught up");
   });
 });
+
+describe("a payment plan from the pay sheet (spec-payment-plans §8.1)", () => {
+  const PlanAsk = defineComponent({ props: ["open", "unitId", "memberId", "ownHome", "demo"], setup: (p) => () => h("div", { "data-testid": "plan-ask-stub" }, `${p.unitId} ${p.memberId} ${p.ownHome}`) });
+  const openWith = async (props: Record<string, unknown> = {}) => {
+    const w = mount(PaySheet, {
+      props: { open: true, ...props },
+      global: {
+        components: { AppSwitch, AppBottomSheet, AppInput, AppGroupedList, AppGroupedField, AppGroupedRow, AppButton: pass("button"), AppEmptyState: pass(), PaymentMethods: Methods, PaymentStripeCard, PaymentTestModeBand: pass(), PaymentWalletButtons: pass(), PaymentPlanAskSheet: PlanAsk },
+        stubs: { NuxtLink: pass("a"), Icon: pass("i") },
+      },
+    });
+    await settle();
+    return w;
+  };
+
+  it("offers the ask under a past-due bill, closes and opens it", async () => {
+    const w = await openWith();
+    expect(w.find("[data-testid=pay-sheet-ask-plan]").text()).toBe("Can't pay it all? Ask for a payment plan");
+    await w.find("[data-testid=pay-sheet-ask-plan]").trigger("click");
+    expect(w.emitted("close")).toHaveLength(1);
+    expect(w.find("[data-testid=plan-ask-stub]").text()).toBe("u1 null true");
+  });
+
+  it("offers nothing when nothing is past due", async () => {
+    charges = [row("jan", "400.00", DAY(30))];
+    const w = await openWith();
+    expect(w.find("[data-testid=pay-sheet-ask-plan]").exists()).toBe(false);
+  });
+
+  it("opened to pay off a plan, ticks every bill of the plan and not the rest", async () => {
+    const plan = (id: string, n: number, due: string) => row(id, "206.06", due, { title: `Payment plan ${n} of 6`, source: "plan", source_id: "p1", plan_line: { n, of: 6 } });
+    charges = [row("jan", "400.00", DAY(-3)), plan("p-1", 1, DAY(10)), plan("p-2", 2, DAY(40))];
+    const w = await openWith({ planId: "p1" });
+    expect(w.findAll("[data-testid=pay-bill]").map((b) => b.attributes("aria-checked"))).toEqual(["false", "true", "true"]);
+  });
+});
