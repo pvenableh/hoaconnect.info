@@ -470,12 +470,12 @@ Adopted unless Peter objects (D-180 to D-189):
 
 | # | Needs Peter | Recommendation |
 |---|---|---|
-| **N-7** | **Longest plan and smallest payment** a community allows by default | **12 monthly payments, at least $25.00 each, at least $100.00 in all**, each a community setting |
-| **N-8** | **Must the owner also keep regular dues current** for the plan to count as kept? | **No.** Regular dues are billed and late as usual, outside the plan; the plan is kept by its own payments. Linking them makes one late dues bill break a plan, which is harder to explain and to check |
-| **N-9** | **Does a missed payment end the plan by itself?** | **No.** The missed payment is late (one fee, interest), the owner and treasurer are told, and the board may end the plan (N-10). Ending automatically surprises an owner who is a few days late |
-| **N-10** | **When the board ends a plan, is the rest due at once?** | **Yes, due on the decision day with the usual grace**, through money approvals with a reason. Whether a declaration allows calling the whole balance due is the board's and counsel's question; the app records the vote |
-| **N-11** | **Are late fees and interest already charged put in the plan, or waived by approving it?** | **Put in the plan.** Waiving stays its own ask (Waive), so the board decides it on its own and the books show it as a waiver |
-| **N-12** | **May owners ask at all, or only staff on their behalf?** | **Owners may ask by default**, with a community switch (`owners_may_ask`) to turn it off |
+| **N-7** | **Longest plan and smallest payment** a community allows by default | **12 monthly payments, at least $25.00 each, at least $100.00 in all**, each a community setting **Decided (Peter, 2026-12-14): as recommended.** |
+| **N-8** | **Must the owner also keep regular dues current** for the plan to count as kept? | **No.** Regular dues are billed and late as usual, outside the plan; the plan is kept by its own payments. Linking them makes one late dues bill break a plan, which is harder to explain and to check **Decided (Peter, 2026-12-14): as recommended.** |
+| **N-9** | **Does a missed payment end the plan by itself?** | **No.** The missed payment is late (one fee, interest), the owner and treasurer are told, and the board may end the plan (N-10). Ending automatically surprises an owner who is a few days late **Decided (Peter, 2026-12-14): as recommended.** |
+| **N-10** | **When the board ends a plan, is the rest due at once?** | **Yes, due on the decision day with the usual grace**, through money approvals with a reason. Whether a declaration allows calling the whole balance due is the board's and counsel's question; the app records the vote **Decided (Peter, 2026-12-14): as recommended.** |
+| **N-11** | **Are late fees and interest already charged put in the plan, or waived by approving it?** | **Put in the plan.** Waiving stays its own ask (Waive), so the board decides it on its own and the books show it as a waiver **Decided (Peter, 2026-12-14): as recommended.** Late fees and interest stay the community's own settings (Settings › Payments, collection rules): a plan follows them and changes none. |
+| **N-12** | **May owners ask at all, or only staff on their behalf?** | **Owners may ask by default**, with a community switch (`owners_may_ask`) to turn it off **Decided (Peter, 2026-12-14): as recommended.** |
 
 ---
 
