@@ -22,6 +22,8 @@ import { ledgerActorFor } from "#core/server/utils/member-names";
 import { refuseMirroredCharge, requireNoAccountingLead } from "#core/server/utils/quickbooks";
 import { openingSubjectOf } from "#core/server/utils/opening";
 import { askedSubjectOf } from "#core/server/utils/approval-execute";
+import { loadPlans, planActionOf, planAskedSubjectOf } from "#core/server/utils/payment-plans";
+import { isDemoOrg } from "#core/server/utils/demo";
 
 const body = z
   .object({
@@ -89,13 +91,27 @@ export default defineEventHandler(async (event) => {
   // A credit or a refund (4.4a): carrying it out books money, so it is refused
   // while QuickBooks leads; a household or payment no longer the community's
   // closes it with nothing to decide.
-  const asked = approval.kind === "credit" || approval.kind === "refund" ? await askedSubjectOf(orgId, approval) : null;
+  let asked: { phrase: string; amount: number; memberId: string | null } | Awaited<ReturnType<typeof askedSubjectOf>> =
+    approval.kind === "credit" || approval.kind === "refund" ? await askedSubjectOf(orgId, approval) : null;
   if (approval.kind === "credit" || approval.kind === "refund") {
     await requireNoAccountingLead(orgId);
     if (!asked) {
       await supersede(approval, new Date().toISOString());
       throw createError({ statusCode: 409, message: "What this approval was about is gone, so there is nothing left to decide." });
     }
+  }
+
+  // A payment plan (7.1b): deciding bills or closes charges, so it is refused
+  // while QuickBooks leads and in the demo; a plan no longer waiting closes it.
+  if (approval.kind === "plan") {
+    await requireNoAccountingLead(orgId);
+    if (await isDemoOrg(orgId)) throw createError({ statusCode: 403, message: "Payment plans are read only in the demo." });
+    const [plan] = approval.payment_plan ? await loadPlans(orgId, { id: { _eq: approval.payment_plan } }) : [];
+    if (plan?.status !== (planActionOf(approval.lines) === "end" ? "active" : "asked")) {
+      await supersede(approval, new Date().toISOString());
+      throw createError({ statusCode: 409, message: "This plan is no longer waiting on the board, so there is nothing left to decide." });
+    }
+    asked = await planAskedSubjectOf(orgId, approval);
   }
 
   const seats = await loadCurrentSeats(orgId);

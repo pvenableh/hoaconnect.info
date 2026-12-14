@@ -51,6 +51,11 @@ import { chargesOnTheirWay, PENDING_TX_FIELDS } from "#core/shared/billing/pendi
 import { ownerBalanceFromRows } from "#core/shared/money/owner-balance";
 import type { PendingTx } from "#core/shared/money/my-account";
 import { allocRowOf, statementChargeOf } from "#core/shared/money/statement-rows";
+import { planLineOf, planRulesOf } from "#core/shared/billing/payment-plan";
+import { heldByPlans, planRowOf, planViewOf, PLAN_FIELDS, type PlanRow } from "#core/shared/billing/payment-plan-run";
+import { lateFeeSettingsOf } from "#core/shared/billing/late-fee-defaults";
+import { dayInZone } from "#core/shared/billing/dues-plan";
+import { BILLING_TIMEZONE } from "#core/server/utils/dues-setup";
 
 const CHARGE_FIELDS = [
   "id", "title", "description", "status", "request_type", "source", "amount", "amount_paid", "amount_remaining",
@@ -97,10 +102,11 @@ export default defineEventHandler(async (event) => {
       filter: { id: { _eq: orgId } },
       // is_demo: the demo community takes no payments (paymentintent refuses), so
       // the pay sheet says so instead of asking for an intent it will not get.
-      fields: ["allocation_order", "is_demo"],
+      fields: ["allocation_order", "is_demo", "payment_plan_rules", "payment_grace_period_days"],
       limit: 1,
     },
     pending: pendingSpec(memberId ? { _eq: memberId } : { user: { _eq: String(userId) } }),
+    plans: plansSpec(memberId ? { _eq: memberId } : { user: { _eq: String(userId) } }),
     units: {
       collection: "hoa_member_units",
       filter: { member_id: memberId ? { id: { _eq: memberId } } : { user: { _eq: String(userId) } } },
@@ -119,7 +125,7 @@ export default defineEventHandler(async (event) => {
   const managing = (read.managing ?? []) as OwnLink[];
 
   const op = ((operating ?? []) as Array<{ id?: string; name?: string | null }>)[0];
-  const orgRow = ((org ?? []) as Array<{ allocation_order?: string | null; is_demo?: boolean | null }>)[0];
+  const orgRow = ((org ?? []) as Array<{ allocation_order?: string | null; is_demo?: boolean | null; payment_plan_rules?: unknown; payment_grace_period_days?: number | null }>)[0];
   const order = asApplyOrder(orgRow?.allocation_order);
   const creditOf = (member: string, rows: any[]) => (unappliedCredit(creditRowsFor(lead, rows)).get(member) ?? 0) / 100;
   // How much of each of one member's open charges their held credit will pay.
@@ -139,7 +145,7 @@ export default defineEventHandler(async (event) => {
     if (!id) return home ? unitById.get(unitOfLink(home).id)! : null;
     return unitById.get(id) ?? { id, label: unitLabel(c.unit?.unit_number) };
   };
-  const view = (c: any, covers: Map<string, number>, onTheirWay: Set<string>, unit: { id: string; label: string } | null, owner?: ChargeForOwner) => {
+  const view = (c: any, covers: Map<string, number>, onTheirWay: Set<string>, unit: { id: string; label: string } | null, held: Set<string>, owner?: ChargeForOwner) => {
     const fund = c.fund && typeof c.fund === "object" ? c.fund : null;
     // The metadata stays on the server; only a brought-forward balance's part is said.
     const { metadata, ...row } = c;
@@ -153,6 +159,9 @@ export default defineEventHandler(async (event) => {
       payable: payableOnline(lead, c),
       counted: countsInBalance(lead, c),
       on_its_way: onTheirWay.has(String(c.id)),
+      // An installment says which; a charge an asked plan covers is held, still payable.
+      ...(c.source === "plan" && planLineOf(metadata) ? { plan_line: { n: planLineOf(metadata)!.n, of: planLineOf(metadata)!.of } } : {}),
+      ...(held.has(String(c.id)) ? { held_by_plan: true } : {}),
       ...(owner ? { for_owner: owner } : {}),
     };
   };
@@ -174,9 +183,15 @@ export default defineEventHandler(async (event) => {
   );
   // A month a pay-ahead bank payment is paying, once posted, reads on its way (spec-payments-owner §2.9.6).
   const ownOnTheirWay = chargesOnTheirWay((pending ?? []) as any[], own);
+  const ownPlans = ((read.plans ?? []) as any[]).map(planRowOf);
+  const ownHeld = heldByPlans(ownPlans);
+  const managed = memberId && managing.length ? await managedCharges(String(memberId)) : null;
   return {
     balance,
-    charges: [...own.map((c) => view(c, covers, ownOnTheirWay, ownUnit(c))), ...(memberId && managing.length ? await managedCharges(String(memberId)) : [])],
+    charges: [...own.map((c) => view(c, covers, ownOnTheirWay, ownUnit(c), ownHeld)), ...(managed?.charges ?? [])],
+    // Payment plans (docs/spec-payment-plans.md §8.1): the caller's own, and a managed owner's on the unit.
+    plans: [...ownPlans.map((p) => planOf(p, own, ownOnTheirWay)), ...(managed?.plans ?? [])],
+    plan_rules: planRulesOf(orgRow?.payment_plan_rules),
     credit,
     quickbooks_leads: lead,
     demo: orgRow?.is_demo === true,
@@ -184,6 +199,15 @@ export default defineEventHandler(async (event) => {
     apply_order: order,
     autopay: { on: ((read.methods ?? []) as unknown[]).length > 0 },
   };
+
+  /** A household's plans, but not the asks taken back. */
+  function plansSpec(member: Record<string, unknown>) {
+    return { collection: "payment_plans", filter: { organization: { _eq: orgId }, member, status: { _neq: "withdrawn" } }, fields: [...PLAN_FIELDS], sort: ["-date_created"], limit: 50 };
+  }
+
+  function planOf(plan: PlanRow, rows: any[], onTheirWay: Set<string>) {
+    return planViewOf(plan, rows as never, { today: dayInZone(BILLING_TIMEZONE()), graceDays: lateFeeSettingsOf((orgRow ?? {}) as never).graceDays, onTheirWay });
+  }
 
   /** Bank payments still clearing for these members (spec-payments-exact §3). */
   function pendingSpec(member: Record<string, unknown>) {
@@ -198,7 +222,7 @@ export default defineEventHandler(async (event) => {
   /** The charges the caller manages for an owner. All of the owner's are read, so their credit is spread as it will be applied; only the managed unit's leave. */
   async function managedCharges(caller: string) {
     const owners = await readManagedOwners(orgId, caller, managing);
-    if (!owners.length) return [];
+    if (!owners.length) return null;
     const ids = owners.map((o) => o.memberId);
     const theirs = await readItemsBatch({
       charges: {
@@ -215,18 +239,24 @@ export default defineEventHandler(async (event) => {
         limit: 2000,
       },
       pending: pendingSpec({ _in: ids }),
+      plans: plansSpec({ _in: ids }),
     });
     const onTheirWay = chargesOnTheirWay((theirs.pending ?? []) as any[], (theirs.charges ?? []) as any[]);
-    return owners.flatMap((o) => {
+    const plans = ((theirs.plans ?? []) as any[]).map(planRowOf);
+    const held = heldByPlans(plans);
+    const theirPlans = plans
+      .filter((p) => owners.some((o) => o.memberId === p.member && o.units.some((u) => u.id === p.unit)))
+      .map((p) => planOf(p, (theirs.charges ?? []) as any[], onTheirWay));
+    const charges = owners.flatMap((o) => {
       const rows = ((theirs.charges ?? []) as any[]).filter((c) => String(c.member?.id ?? c.member) === o.memberId);
-      const held = creditOf(o.memberId, (theirs.allocations ?? []) as any[]);
-      const spread = coversOf(held, rows);
+      const spread = coversOf(creditOf(o.memberId, (theirs.allocations ?? []) as any[]), rows);
       return rows.flatMap((c) => {
         const mine = managedChargeFor([o], c);
         if (!mine) return [];
         const unit = { id: mine.unit.id, label: unitLabel(mine.unit.number) };
-        return [view(c, spread, onTheirWay, unit, { ...forOwner(mine), memberId: o.memberId })];
+        return [view(c, spread, onTheirWay, unit, held, { ...forOwner(mine), memberId: o.memberId })];
       });
     });
+    return { charges, plans: theirPlans };
   }
 });

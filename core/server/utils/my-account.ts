@@ -8,7 +8,7 @@
  * saved methods and autopay never do.
  */
 import { asApplyOrder, chargeKindOf } from "#core/shared/funds/allocate";
-import { accountStatement, methodWords, withAutopayLines, type AccountLine, type AccountTx, type AutopayRecordRow, type MyAccount, type PendingTx, type WaiverApproval } from "#core/shared/money/my-account";
+import { accountStatement, methodWords, withAutopayLines, type AccountLine, type AccountTx, type AutopayRecordRow, type MyAccount, type PendingTx, type PlanMoveSource, type WaiverApproval } from "#core/shared/money/my-account";
 import type { AllocRow, StatementCharge, StatementFee, StatementKeep } from "#core/shared/receivables/statement";
 import { fromStart } from "#core/shared/money/statement-period";
 import { isCurrentLink, normalizeResidency } from "#core/shared/members/residency";
@@ -42,6 +42,8 @@ export interface AccountData {
   allocations: AllocRow[];
   fees: StatementFee[];
   approvals: WaiverApproval[];
+  /** Approved payment plans, for their statement rows. */
+  plans: PlanMoveSource[];
   pending: PendingTx[];
   methodOfTx: Map<string, string>;
   records: AutopayRecordRow[];
@@ -100,6 +102,12 @@ export async function readAccount(orgId: string, memberId: string, payer: string
       filter: { ...org, kind: { _eq: "waive" }, state: { _eq: "approved" }, charge: { member: { _eq: subject } } },
       fields: ["charge", "kind", "state", "amount", "decided_at"],
       sort: ["decided_at"],
+      limit: -1,
+    },
+    plans: {
+      collection: "payment_plans",
+      filter: { ...mine, status: { _in: ["active", "paid_off", "ended"] } },
+      fields: ["id", "approved_at", "moved"],
       limit: -1,
     },
     pending: {
@@ -215,6 +223,7 @@ export async function readAccount(orgId: string, memberId: string, payer: string
     allocations,
     fees,
     approvals: (read.approvals ?? []) as WaiverApproval[],
+    plans: (read.plans ?? []) as PlanMoveSource[],
     pending,
     methodOfTx,
     records: (read.records ?? []) as AutopayRecordRow[],
@@ -254,7 +263,7 @@ export function accountOf(data: AccountData, q: AccountQuery, today: string, now
         return !!l.chargeId && (!q.unitId || onUnit(l.chargeId)) && (!q.fundId || l.fundId === q.fundId);
       }
     : undefined;
-  const input = { charges: data.charges, allocations: data.allocations, fees: data.fees, approvals: data.approvals, pending: data.pending, operatingFundId: data.operatingFundId };
+  const input = { charges: data.charges, allocations: data.allocations, fees: data.fees, approvals: data.approvals, plans: data.plans, pending: data.pending, operatingFundId: data.operatingFundId };
   const statement = accountStatement({ ...input, keep, from, to });
 
   const fundName = (id: string) => data.fundNames.get(id) ?? "Operating";

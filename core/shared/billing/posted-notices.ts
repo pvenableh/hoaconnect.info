@@ -108,6 +108,8 @@ export function postedNoticeDue(c: PostedCharge): boolean {
   return (
     OPEN.has(String(c.status ?? "active")) &&
     c.source !== "quickbooks" &&
+    // A plan's installments are announced by its approval, with every date (7.1b).
+    c.source !== "plan" &&
     !meta.paid_ahead &&
     !meta.posted_notice_at &&
     remainingCents(c) > 0

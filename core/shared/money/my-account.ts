@@ -69,6 +69,37 @@ export function waiversOf(approvals: readonly WaiverApproval[], charges: readonl
   return out;
 }
 
+/** A plan as the statement reads it (`payment_plans`). */
+export interface PlanMoveSource {
+  approved_at?: string | null;
+  /** What approval moved, per covered charge (spec-payment-plans §3.5); json, maybe as text. */
+  moved?: unknown;
+}
+
+/**
+ * The "Moved to payment plan" rows: what each approved plan took off a charge,
+ * on the day it was approved. A charge nothing was paid on was canceled, so it
+ * shows and is taken off again, as a full waiver does.
+ */
+export function planMovesOf(plans: readonly PlanMoveSource[], charges: readonly StatementCharge[]): StatementWaiver[] {
+  const byId = new Map(charges.map((c) => [c.id, c]));
+  return plans.flatMap((p) => {
+    let moved = p.moved;
+    if (typeof moved === "string") {
+      try {
+        moved = JSON.parse(moved);
+      } catch {
+        return [];
+      }
+    }
+    if (!p.approved_at || !Array.isArray(moved)) return [];
+    return (moved as Array<{ charge?: unknown; cents?: unknown }>).flatMap((m) => {
+      const c = byId.get(String(m.charge ?? ""));
+      return c ? [{ chargeId: c.id, amount: Number(m.cents) / 100, date: day(p.approved_at), full: c.status === "canceled", plan: true }] : [];
+    });
+  });
+}
+
 export interface PendingTx extends PendingTxLike {
   id: string;
   amount?: unknown;
@@ -94,14 +125,16 @@ export function accountStatement(input: {
   allocations: AllocRow[];
   fees?: StatementFee[];
   approvals: readonly WaiverApproval[];
+  /** Approved payment plans: their "moved" rows (7.1b). */
+  plans?: readonly PlanMoveSource[];
   pending: readonly PendingTx[];
   keep?: (line: StatementKeep) => boolean;
   from: string;
   to: string;
   operatingFundId: string;
 }): Statement {
-  const { approvals, pending, ...rest } = input;
-  return buildStatement({ ...rest, waivers: waiversOf(approvals, input.charges), pending: pendingOf(pending) });
+  const { approvals, plans, pending, ...rest } = input;
+  return buildStatement({ ...rest, waivers: [...waiversOf(approvals, input.charges), ...planMovesOf(plans ?? [], input.charges)], pending: pendingOf(pending) });
 }
 
 /** The payment on an allocation row, as the routes read it. */

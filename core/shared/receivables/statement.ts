@@ -60,6 +60,8 @@ export interface StatementWaiver {
   date: string;
   /** It canceled the charge: the charge shows, then is taken off again. */
   full?: boolean;
+  /** Not a waiver: a payment plan took it, and bills it again as installments (7.1b). */
+  plan?: boolean;
 }
 
 /** A bank payment still clearing (D-D): it shows, and moves nothing. */
@@ -245,7 +247,7 @@ export function buildStatement(input: {
       if (cut === 0) continue;
       // Never before the charge it takes off.
       const date = day(w.date) > dayOf(c) ? day(w.date) : dayOf(c);
-      raw.push({ date, kind: "waived", label: `${chargeLabel(c)} waived`, fundId: c.fundId ?? op, amountCents: -cut, chargeId: c.id, fundOwed: true, seq: seq++ });
+      raw.push({ date, kind: "waived", label: w.plan ? `${chargeLabel(c)}: moved to payment plan` : `${chargeLabel(c)} waived`, fundId: c.fundId ?? op, amountCents: -cut, chargeId: c.id, fundOwed: true, seq: seq++ });
     }
   }
   // What the allocation rows put on each charge, refunds taken off, whatever their date.

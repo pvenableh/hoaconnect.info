@@ -23,6 +23,7 @@ import { savedMethodName } from "#core/shared/billing/saved-methods";
 import { autopayFeeWords } from "#core/shared/billing/autopay-fee-words";
 import { chargesOnTheirWay } from "#core/shared/billing/pending-payments";
 import { asApplyOrder } from "#core/shared/funds/allocate";
+import { heldByPlans, plansOnAutopayOf } from "#core/shared/billing/payment-plan-run";
 
 const nameOf = (m: AutopayReadMethod) => savedMethodName({ type: m.type === "us_bank_account" ? "us_bank_account" : "card", brand: m.brand ?? null, last4: m.last4 ?? null });
 const addDays = (iso: string, n: number) => new Date(Date.parse(`${iso}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
@@ -109,7 +110,8 @@ export default defineEventHandler(async (event) => {
         operatingFundId: r.operatingFundId,
       }),
     r.billingSchedules,
-    chargesOnTheirWay(r.pending),
+    new Set([...chargesOnTheirWay(r.pending), ...heldByPlans(r.plans)]),
+    plansOnAutopayOf(r.plans),
   );
 
   const last = [...attempts].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : Number(!!a.retryOf) - Number(!!b.retryOf))).at(-1);

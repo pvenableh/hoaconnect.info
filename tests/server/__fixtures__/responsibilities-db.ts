@@ -75,6 +75,8 @@ const RELATIONS: Record<string, Record<string, string>> = {
   money_approval_decisions: { approval: "money_approvals", decided_by: "directus_users" },
   // tests/server/money-waivers.test.ts
   payment_requests: { member: "hoa_members", organization: "hoa_organizations", waiver: "money_approvals" },
+  // tests/server/payment-plans-routes.test.ts (docs/spec-payment-plans.md)
+  payment_plans: { organization: "hoa_organizations", member: "hoa_members", unit: "hoa_units", approval: "money_approvals" },
   // tests/server/area-grants-routes.test.ts, area-access.test.ts (docs/spec-delegation.md)
   hoa_area_grants: { member: "hoa_members", team: "hoa_teams", granted_by: "directus_users", ended_by: "directus_users", organization: "hoa_organizations" },
   hoa_team_members: { team: "hoa_teams", user: "directus_users", member: "hoa_members" },
@@ -229,6 +231,7 @@ export const UNIQUE_FIELDS: Record<string, readonly string[]> = {
   bank_statement_imports: ["client_key"],
   past_years: ["scope_key"],
   statement_sends: ["send_key"],
+  payment_plans: ["open_key"],
 };
 
 const notUnique = (collection: string, field: string) =>

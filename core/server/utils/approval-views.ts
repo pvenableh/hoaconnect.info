@@ -315,6 +315,8 @@ export async function describeApprovals(
 ) {
   const g = list ? await gatherFromList(approvals, list) : await gatherByIds(orgId, approvals, seatsArg);
   const { seats, decisions, expenseById, chargeById, transferById, openingById, askedById, feesByCharge, householdName, names } = g;
+  // Payment plans are read only when the list holds one (7.1b).
+  const plans = approvals.some((a) => a.kind === "plan") ? await (await import("./payment-plans")).planSubjectsFor(orgId, approvals) : null;
   // A one-seat board's credit waits on the HOA Admins (Decided 13); the list read has them already.
   const standIns = list ? hoaAdminIdsOf(list.members) : await loadStandIns(orgId, approvals, seats);
 
@@ -356,7 +358,9 @@ export async function describeApprovals(
         office: OFFICE_LABELS[d.office ?? ""] ?? null,
         name: d.decided_by ? names.get(d.decided_by) ?? "A board member" : "A former board member",
       })),
-      subject: asked
+      subject: a.kind === "plan"
+        ? plans?.get(a.id) ?? null
+        : asked
         ? askedSubject(a, asked)
         : o
         ? (() => {

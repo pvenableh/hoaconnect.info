@@ -9,6 +9,7 @@
  * Every read is through the organization filter: a charge id from another
  * community is never credited.
  */
+import { planLineOf } from "#core/shared/billing/payment-plan";
 import { createItems, readItems, updateItem } from "@directus/sdk";
 import { operatingFundId } from "#core/server/utils/funds";
 import {
@@ -319,6 +320,16 @@ export async function applyChargeUpdates(
     const s = settleCharge(c, sum.get(id) ?? 0, booking.get(id) ?? 0, nowIso);
     if (s.patch) await directus.request(updateItem("payment_requests" as never, id, s.patch as any));
     if (c.status !== "canceled" && s.patch?.status === "paid") paid.push(id);
+  }
+  // A plan's installments (7.1b): paid off, or owing again after a refund. Read
+  // only when one is among them; the billing worker catches up if this fails.
+  const ofPlans = order.filter((id) => planLineOf(byId.get(id)?.metadata));
+  if (ofPlans.length) {
+    try {
+      await (await import("./payment-plans")).syncPlansOfCharges(orgId, ofPlans);
+    } catch (e) {
+      console.error("[allocations] payment plan not brought up to date:", e);
+    }
   }
   return { paidChargeIds: paid, excessLines };
 }
