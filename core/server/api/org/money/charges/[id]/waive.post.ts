@@ -15,9 +15,9 @@
  *   amount present   a partial waiver: more than 0, less than what remains.
  *                    Lowering a charge is this, never a direct edit
  *
- * Refused (409): a charge already paid or canceled, or one with a waiver or
- * a move awaiting approval. An amount out of range is 422. Another
- * community's charge is 404.
+ * Refused (409): a charge already paid or canceled, one with a waiver or
+ * a move awaiting approval, or one an asked payment plan covers. An amount
+ * out of range is 422. Another community's charge is 404.
  *
  * Body: { orgId, reason, amount? }.
  */
@@ -48,7 +48,7 @@ export default defineEventHandler(async (event) => {
   const facts = await chargeFacts(orgId, charge);
   const refusal = waiveRefusal(facts, amount);
   if (refusal) {
-    throw createError({ statusCode: !isOpenChargeStatus(charge.status) || facts.approvalOpen ? 409 : 422, message: refusal });
+    throw createError({ statusCode: !isOpenChargeStatus(charge.status) || facts.approvalOpen || facts.planAsked ? 409 : 422, message: refusal });
   }
 
   const { approval, view } = await openApproval({

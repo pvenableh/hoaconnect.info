@@ -102,6 +102,8 @@ const ROUTES = {
   statement: "#core/server/api/org/receivables/statement.get",
   desk: "#core/server/api/org/money/desk.get",
   autopay: "#core/server/api/org/money/payment-plans/[id]/autopay.post",
+  waive: "#core/server/api/org/money/charges/[id]/waive.post",
+  move: "#core/server/api/org/money/charges/[id]/move.post",
 };
 
 const as = (who: Who) => (state.who = who);
@@ -253,6 +255,22 @@ describe("the ask", () => {
     expect(table("payment_plans")).toHaveLength(1);
     expect(table("money_approvals")).toHaveLength(1);
     await expect(ask()).rejects.toMatchObject({ statusCode: 409 });
+  });
+
+  it("refuses a waive or move on a covered charge while the board decides the plan (7.3)", async () => {
+    const res = await ask();
+    as(WHO.admin);
+    const waive = (id: string) => h.waive!(ev({ params: { id }, body: { orgId: ORG, reason: "Hardship" } }));
+    const move = (id: string) => h.move!(ev({ params: { id }, body: { orgId: ORG, member: M.pat, reason: "Wrong home" } }));
+    await expect(waive(C.dues)).rejects.toMatchObject({ statusCode: 409, message: expect.stringContaining("payment plan") });
+    await expect(move(C.roof)).rejects.toMatchObject({ statusCode: 409, message: expect.stringContaining("payment plan") });
+    expect(table("money_approvals").filter((a) => a.kind !== "plan")).toHaveLength(0);
+    // A charge the plan does not cover is asked as before; withdrawn, the covered one is too.
+    await expect(waive(C.next)).resolves.toMatchObject({ approval: { state: "pending" } });
+    as(WHO.bob);
+    await h.withdraw!(ev({ params: { id: res.plan.id }, body: { orgId: ORG } }));
+    as(WHO.admin);
+    await expect(waive(C.dues)).resolves.toMatchObject({ approval: { state: "pending" } });
   });
 
   it("shows on the approvals screen with its headline and covered charges", async () => {
