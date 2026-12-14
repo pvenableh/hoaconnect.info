@@ -241,6 +241,8 @@ export interface ChargeRowOut {
   due: string | null;
   amount: number;
   remaining: number | null;
+  /** The charge's fund by name ("Operating" when it has none), for rows that share a title. */
+  fund: string;
 }
 
 /** An allocation row behind Collected. */
@@ -264,7 +266,9 @@ export function figureRows(
   summary: MoneySummary,
   allocations: readonly SummaryAllocation[],
   charges: readonly any[],
+  funds: readonly SummaryFund[] = [],
 ): { lines: CollectedLine[]; chargeRows: ChargeRowOut[] } {
+  const fundName = new Map(funds.map((f) => [String(f.id), f.name || "Fund"]));
   const behind = new Set(summary.collected.ids);
   const lines = allocations
     .filter((a) => behind.has(String(a.id)))
@@ -282,6 +286,7 @@ export function figureRows(
       due: calendarDayOf(c.due_date),
       amount: c.amount as number,
       remaining: c.amount_remaining as number | null,
+      fund: (c.fund && fundName.get(String(idOfRef(c.fund)))) || "Operating",
     }));
   return { lines, chargeRows };
 }

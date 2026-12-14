@@ -37,9 +37,12 @@ const waiting = computed(() =>
   props.approval?.waiting_on?.length ? `Waiting on ${waitingOnWords(props.approval.waiting_on, props.viewerId)}` : props.approval?.progress ?? null,
 );
 const working = computed(() => !!props.approval && busy.value === props.approval.id);
+/** The button that was pressed: only it says "Saving…" (7.3's walk saw Approve say it while a Decline saved). */
+const choice = ref<"approve" | "reject" | null>(null);
 
 async function choose(decision: "approve" | "reject") {
   if (!props.approval || working.value) return;
+  choice.value = decision;
   if (await decide(props.approval.id, decision, note.value)) {
     emit("update:open", false);
     emit("decided", decision);
@@ -62,8 +65,8 @@ async function choose(decision: "approve" | "reject") {
       </div>
       <div class="flex flex-wrap justify-end gap-2">
         <AppButton type="button" variant="ghost" :disabled="working" @click="emit('update:open', false)">Cancel</AppButton>
-        <AppButton type="button" variant="outline" :disabled="working" data-testid="home-approve-decline" @click="choose('reject')">Decline</AppButton>
-        <AppButton type="submit" :disabled="working" data-testid="home-approve-submit">{{ working ? "Saving…" : "Approve" }}</AppButton>
+        <AppButton type="button" variant="outline" :disabled="working" data-testid="home-approve-decline" @click="choose('reject')">{{ working && choice === "reject" ? "Saving…" : "Decline" }}</AppButton>
+        <AppButton type="submit" :disabled="working" data-testid="home-approve-submit">{{ working && choice === "approve" ? "Saving…" : "Approve" }}</AppButton>
       </div>
       <p v-if="recordLink" class="text-xs t-text-muted">
         The full record is on the

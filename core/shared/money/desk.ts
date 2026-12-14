@@ -140,7 +140,7 @@ export function collectionsDesk(input: DeskInput): Desk {
     funds: input.funds,
     mode: input.mode ?? null,
   });
-  const { lines, chargeRows } = figureRows(summary, input.allocations, input.charges);
+  const { lines, chargeRows } = figureRows(summary, input.allocations, input.charges, input.funds ?? []);
   const who = whoPaid({ chargeRows, billedIds: summary.billed.ids, outstandingIds: summary.outstanding.ids, today });
   const rowById = new Map(chargeRows.map((r) => [r.id, r]));
   const chargeById = new Map(input.charges.map((c) => [String(c.id), c]));

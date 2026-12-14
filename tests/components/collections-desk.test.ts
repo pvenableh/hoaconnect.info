@@ -109,7 +109,10 @@ const components = {
   DateInput: pass("input"), PaymentDeskStatementSheet: StatementSheet, PaymentRemindSheet: pass(), ReceivablesRecordPaymentSheet: pass(), PaymentWhoPaid: pass(),
   PaymentWillPost: WillPost, PaymentDeskAskSheet: AskSheet, AppInput: pass("input"), Select: pass(), AppSelectTrigger: pass(), SelectValue: pass(), AppSelectContent: pass(), SelectItem: pass(),
   AppTextarea: defineComponent({ props: ["modelValue"], emits: ["update:modelValue"], setup: (p, { emit, attrs }) => () => h("textarea", { ...attrs, value: p.modelValue, onInput: (e: any) => emit("update:modelValue", e.target.value) }) }),
-  AppGroupedRow: defineComponent({ props: ["title"], setup: (p, { slots }) => () => h("li", [p.title, slots.trailing?.()]) }),
+  AppGroupedRow: defineComponent({
+    props: ["title", "meta"],
+    setup: (p, { slots }) => () => h("li", { "data-testid": "grouped-row" }, [p.title, p.meta ? h("small", { "data-meta": "" }, p.meta) : null, slots.trailing?.()]),
+  }),
 };
 
 async function mountDesk(props: Record<string, unknown> = {}) {
@@ -240,5 +243,27 @@ describe("a manager's Ask to Waive and Move (plan-payments-easy 4.15)", () => {
     await flushPromises();
     expect(asked).toEqual([{ url: "/api/org/money/charges/c-m1/waive", body: { orgId: "org1", reason: "Storm damage" } }]);
     expect(fetchMock.mock.calls.some(([u]) => u === "/api/org/money/desk")).toBe(true);
+  });
+});
+
+describe("a household's charges that share a title (7.3 walk)", () => {
+  it("name their fund, so a plan payment billed in two funds reads as two parts", async () => {
+    const plan = (id: string, fund: string, amount: number) =>
+      ({ id, title: "Payment plan 1 of 6", who: "Ava Home", unit: "Unit m1", memberId: "m1", due: "2027-01-01", amount, remaining: amount, fund });
+    const before = { households: desk.households, chargeRows: desk.chargeRows };
+    desk.households = [{ ...home("m1", "Ava Home"), chargeIds: ["p-op", "p-res", "c-m1"] }, home("m2", "Ben Home")];
+    desk.chargeRows = [plan("p-op", "Operating", 68.16), plan("p-res", "Reserve", 37.94), { ...desk.chargeRows[0]!, fund: "Operating" }] as any;
+    try {
+      const w = await mountDesk({ chargeLinks: false });
+      await w.findAll("[data-testid=desk-row]")[0]!.trigger("click");
+      const metas = w.find("[data-testid=household-sheet]").findAll("[data-meta]").map((m) => m.text());
+      expect(metas).toContain("Operating · Due Jan 1");
+      expect(metas).toContain("Reserve · Due Jan 1");
+      // A title nobody else has keeps its plain due date.
+      expect(metas.some((m) => m.startsWith("Due Dec"))).toBe(true);
+    } finally {
+      desk.households = before.households;
+      desk.chargeRows = before.chargeRows;
+    }
   });
 });

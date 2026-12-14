@@ -229,6 +229,14 @@ const shownKey = ref<string | null>(null);
 const sheetOpen = ref(false);
 const shown = computed(() => households.value.find((h) => h.key === shownKey.value) ?? null);
 const shownCharges = computed(() => (shown.value?.chargeIds ?? []).flatMap((id) => chargeById.value.get(id) ?? []));
+/** Titles two of this household's charges share (a plan payment billed in two funds): those rows name their fund. */
+const sharedTitles = computed(() => {
+  const seen = new Map<string, number>();
+  for (const c of shownCharges.value) seen.set(c.title, (seen.get(c.title) ?? 0) + 1);
+  return new Set([...seen].filter(([, n]) => n > 1).map(([t]) => t));
+});
+const chargeMeta = (c: { title: string; fund?: string; due: string | null }) =>
+  [sharedTitles.value.has(c.title) ? c.fund : "", c.due ? `Due ${day(c.due)}` : ""].filter(Boolean).join(" · ") || undefined;
 function openHousehold(h: DeskHousehold) {
   shownKey.value = h.key;
   sheetOpen.value = true;
@@ -524,7 +532,7 @@ useShortcuts([
           <li v-for="c in shownCharges" :key="c.id">
             <AppGroupedRow
               :title="c.title"
-              :meta="c.due ? `Due ${day(c.due)}` : undefined"
+              :meta="chargeMeta(c)"
               :trailing="dollars(c.remaining ?? c.amount)"
               :to="chargeLinks ? buildOrgPath(`/admin/payments/charges/${c.id}`) : undefined"
             />
