@@ -1193,8 +1193,12 @@ function openingRule(rows: BooksRows): { checked: number; failures: BooksFailure
       const adj = owners.get(String(c.source_id ?? ""));
       if (!adj) {
         failures.push({ message: `${c.title || "A balance brought forward"} traces to no posted opening adjustment`, rows: [charge(c.id)] });
-      } else if (due && day(adj.postedAt) && due < day(adj.postedAt)!) {
-        failures.push({ message: `${c.title || "A balance brought forward"} is due ${due}, before it was posted on ${day(adj.postedAt)}`, rows: [charge(c.id), adjRef(adj.id)] });
+      } else if (due && adj.postedAt) {
+        // The poster dates the charge on the community's own day (opening-post.ts): read the posting time the same way, not as UTC.
+        const postedDay = localIsoDate(orgTimeZone(rows.community ?? null), new Date(String(adj.postedAt)));
+        if (due < postedDay) {
+          failures.push({ message: `${c.title || "A balance brought forward"} is due ${due}, before it was posted on ${postedDay}`, rows: [charge(c.id), adjRef(adj.id)] });
+        }
       }
       continue;
     }

@@ -385,6 +385,21 @@ describe("rule 20: the opening holds", () => {
     expect(bfFailures()).toEqual([]);
   });
 
+  it("reads a balance brought forward's posting day on the community's clock, not UTC", () => {
+    const withPosted = (postedAt: string) => {
+      const rows = opened();
+      rows.community = { ...(rows.community ?? {}), timezone: "America/New_York" } as any;
+      rows.opening!.adjustments.push({ id: "bf2", kind: "owner", amount: "10.00", fees_amount: "0", member: "ann", status: "posted", document: "f1", approval: "ap4", posted_at: postedAt } as any);
+      rows.opening!.approvals.push({ id: "ap4", state: "approved", amount: "10.00", opening_adjustment: "bf2" });
+      rows.charges.push({ id: "c11", title: "Balance brought forward", status: "active", member: "ann", fund: "op", amount: "10.00", amount_paid: "0.00", amount_remaining: "10.00", due_date: "2026-12-13", request_type: "balance_forward", source_id: "bf2" } as any);
+      return failureOf(rows, 20).filter((f) => /before it was posted/.test(f.message));
+    };
+    // 7:30 pm in New York on Dec 13 is Dec 14 in UTC: the same day, not late.
+    expect(withPosted("2026-12-14T00:30:00Z")).toEqual([]);
+    // 1 am in New York on Dec 14: posted the day after it fell due.
+    expect(withPosted("2026-12-14T06:00:00Z").map((f) => f.message)).toEqual(["Balance brought forward is due 2026-12-13, before it was posted on 2026-12-14"]);
+  });
+
   it("catches a balance brought forward with no posted adjustment behind it", () => {
     const rows = opened();
     rows.charges.push({ id: "c10", title: "Balance brought forward", status: "active", member: "ann", fund: "op", amount: "10.00", amount_paid: "0.00", amount_remaining: "10.00", due_date: "2026-02-01", request_type: "balance_forward", source_id: "nope" } as any);
