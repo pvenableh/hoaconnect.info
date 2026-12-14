@@ -868,7 +868,7 @@ Same conductor rules (plan §7). One writer at a time.
 
 ## 12. Decisions
 
-Adopted unless Peter objects (D-150 to D-160); the **Needs Peter** rows wait for his word.
+Adopted unless Peter objects (D-150 to D-160); the **Needs Peter** rows were decided by Peter on 2026-12-13, all as recommended.
 
 | # | Decision | Recommendation / status |
 |---|---|---|
@@ -886,13 +886,13 @@ Adopted unless Peter objects (D-150 to D-160); the **Needs Peter** rows wait for
 
 | # | Needs Peter | Recommendation |
 |---|---|---|
-| **N1** | **1033 Lenox's homes and owners are already in HOA Connect** (28 units, 89 members, 80 links from the legacy-site migration). Does 1033 run the import at all? | **No file import for 1033.** Use 5.1's matching only as a check: Peter exports the current list (or a spreadsheet he keeps) and imports it; it should plan "Nothing new" plus any missing emails, addresses and owned-since dates as ticked changes. Test 5.1 itself on a test org with PayHOA's template |
-| **N2** | **Does a balance import need the board's approval** when a community is switching and the board itself typed the list? | **Yes, always one approval for the batch** (as 4.11, PB.A and PB.7). A one-seat board's admin can approve (Decided 13), so it never blocks |
-| **N3** | **What the letter calls "To pay now"**: everything owed today, or also the first dues bill not yet posted | **Both, in two lines**: what is owed today (brought-forward balances), and the first bill with its due date. "To pay now" totals only what is due within 30 days of the kit |
-| **N4** | **Pay links on a letter expire after 60 days** (Decided 4). A letter on the fridge stops working | **Keep 60 days.** The letter prints "Works until <date>" and the community's own payments address as a fallback; the expired page already offers "Email Me a New Link" (pay-link §2.6). Make It Again before each mailing |
-| **N5** | **When private mode ends**: the only switch is unsetting `OUTBOUND_EMAIL_ONLY_TO`, platform-wide | **Keep it platform-wide for 1033's launch** (Peter turns it off himself). A per-community "private" switch is a later package if a second community launches while another must stay private |
-| **N6** | **Platform income**: offer to print and mail the launch letters for a fee, and a "switching service" (we import and check for the board) | **Later, not Phase 5.** Note both as income ideas for the platform pricing decision outside this plan |
-| **N7** | **Owned since for the first owner**: PayHOA's template has no such column; a community without dates gets owner links with no start, which PB.9 refuses for sharing past years | **Leave it optional**; §5's `owned_since` step names the homes, and PB.9b's per-home "Owned this home before <year>" stays the fix |
+| **N1** | **1033 Lenox's homes and owners are already in HOA Connect** (28 units, 89 members, 80 links from the legacy-site migration). Does 1033 run the import at all? | **No file import for 1033.** Use 5.1's matching only as a check: Peter exports the current list (or a spreadsheet he keeps) and imports it; it should plan "Nothing new" plus any missing emails, addresses and owned-since dates as ticked changes. Test 5.1 itself on a test org with PayHOA's template **Decided (Peter, 2026-12-13): as recommended.** |
+| **N2** | **Does a balance import need the board's approval** when a community is switching and the board itself typed the list? | **Yes, always one approval for the batch** (as 4.11, PB.A and PB.7). A one-seat board's admin can approve (Decided 13), so it never blocks **Decided (Peter, 2026-12-13): as recommended.** |
+| **N3** | **What the letter calls "To pay now"**: everything owed today, or also the first dues bill not yet posted | **Both, in two lines**: what is owed today (brought-forward balances), and the first bill with its due date. "To pay now" totals only what is due within 30 days of the kit **Decided (Peter, 2026-12-13): as recommended.** |
+| **N4** | **Pay links on a letter expire after 60 days** (Decided 4). A letter on the fridge stops working | **Keep 60 days.** The letter prints "Works until <date>" and the community's own payments address as a fallback; the expired page already offers "Email Me a New Link" (pay-link §2.6). Make It Again before each mailing **Decided (Peter, 2026-12-13): as recommended.** |
+| **N5** | **When private mode ends**: the only switch is unsetting `OUTBOUND_EMAIL_ONLY_TO`, platform-wide | **Keep it platform-wide for 1033's launch** (Peter turns it off himself). A per-community "private" switch is a later package if a second community launches while another must stay private **Decided (Peter, 2026-12-13): as recommended.** |
+| **N6** | **Platform income**: offer to print and mail the launch letters for a fee, and a "switching service" (we import and check for the board) | **Later, not Phase 5.** Note both as income ideas for the platform pricing decision outside this plan **Decided (Peter, 2026-12-13): as recommended.** |
+| **N7** | **Owned since for the first owner**: PayHOA's template has no such column; a community without dates gets owner links with no start, which PB.9 refuses for sharing past years | **Leave it optional**; §5's `owned_since` step names the homes, and PB.9b's per-home "Owned this home before <year>" stays the fix **Decided (Peter, 2026-12-13): as recommended.** |
 
 ---
 
