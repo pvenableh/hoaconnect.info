@@ -62,12 +62,15 @@ const errorOf = (e: any) => e?.data?.message || e?.statusMessage || e?.message |
 
 const STATUS_WORDS: Record<string, string> = { pending: "Waiting for Stripe", failing: "The bank refused the last payout" };
 
+/** A label that already ends "· default" (two banks alike, 6.5) needs no second "default". */
+const saysDefault = (label: string) => label.endsWith(" · default");
+
 /** What a fund's row says on the right: its account, or the default it travels with. */
 function destination(f: FundRow): { text: string; note: string | null; account: Account | null } {
   const acc = accountOf(f.payoutAccountId);
-  if (acc) return { text: acc.label, note: acc.isDefault ? "default" : null, account: acc };
+  if (acc) return { text: acc.label, note: acc.isDefault && !saysDefault(acc.label) ? "default" : null, account: acc };
   const def = defaultAccount.value;
-  if (f.kind === "operating") return { text: def ? def.label : "Stripe's default account", note: "default", account: def };
+  if (f.kind === "operating") return { text: def ? def.label : "Stripe's default account", note: def && saysDefault(def.label) ? null : "default", account: def };
   return { text: def ? `Sent with Operating's, ${def.label}` : "Sent with Operating's", note: null, account: def };
 }
 
@@ -241,7 +244,7 @@ const phone = usePhoneLayout();
           <li v-for="a in accounts" :key="a.id" class="p-3 sm:p-4 space-y-1" :data-payout-account="a.id">
             <div class="flex flex-wrap items-center gap-2">
               <p class="flex-1 min-w-0 t-text truncate">
-                {{ a.label }}<span v-if="a.isDefault" class="type-meta t-text-muted"> · default</span>
+                {{ a.label }}<span v-if="a.isDefault && !saysDefault(a.label)" class="type-meta t-text-muted"> · default</span>
               </p>
               <span v-if="a.status !== 'active'" class="type-meta" :class="a.status === 'failing' ? 'text-destructive' : 'text-warning'">{{ STATUS_WORDS[a.status] }}</span>
               <template v-if="canChange && !phone">

@@ -151,15 +151,16 @@ describe("distinctPayoutLabels (6.5: two banks that read the same)", () => {
       { id: "b", label: same, isDefault: false, dateCreated: "2026-12-14T10:00:00Z" },
       { id: "c", label: "Bank account ••4321 (Truist)", isDefault: false, dateCreated: "2026-12-14T10:00:00Z" },
     ]);
-    expect(out.get("a")).toBe(`${same} · default`);
-    expect(out.get("b")).toBe(`${same} · added Dec 14`);
+    // The shared bank name is dropped so the part that differs survives a narrow picker.
+    expect(out.get("a")).toBe("Bank account ••6789 · default");
+    expect(out.get("b")).toBe("Bank account ••6789 · added Dec 14");
     expect(out.get("c")).toBe("Bank account ••4321 (Truist)");
     const twins = distinctPayoutLabels([
       { id: "x", label: same, dateCreated: "2026-12-14T09:00:00Z" },
       { id: "y", label: same, dateCreated: "2026-12-14T11:00:00Z" },
     ]);
-    expect(twins.get("x")).toBe(`${same} · added Dec 14 #1`);
-    expect(twins.get("y")).toBe(`${same} · added Dec 14 #2`);
+    expect(twins.get("x")).toBe("Bank account ••6789 · added Dec 14 #1");
+    expect(twins.get("y")).toBe("Bank account ••6789 · added Dec 14 #2");
     expect(new Set(twins.values()).size).toBe(2);
   });
 });

@@ -11,7 +11,7 @@ import { weightedShares } from "#core/shared/billing/split";
 import { FEED_ONLY, bankNum, bankRefId, booksStartFrom, booksStartSpecs, isBeforeStart, isStatementsAccount } from "#core/server/utils/bank";
 import { bankAccountPhrase } from "#core/shared/ledger/entries";
 import { refId, routeLinesOf } from "#core/shared/funds/route-read";
-import { payoutAccountLabel } from "#core/shared/funds/payout-accounts";
+import { distinctPayoutLabels, payoutAccountLabel } from "#core/shared/funds/payout-accounts";
 
 export const PAYOUT_FIELDS = [
   "id", "stripe_payout_id", "stripe_account", "amount", "status", "arrival_date", "automatic", "destination_last4", "bank_account",
@@ -34,7 +34,7 @@ export function payoutBankSpecs(orgId: string): Record<string, any> {
     accounts: { collection: "bank_accounts", fields: ["id", "name", "mask", "status", "receives_payments"], filter: org, limit: -1 },
     // Routed payouts (6.2b) name their funds, and the payout account they went to (6.5).
     funds: { collection: "finance_funds", fields: ["id", "name"], filter: org, limit: -1 },
-    payoutAccounts: { collection: "payout_accounts", fields: ["id", "last4", "bank_name", "bank_account"], filter: org, limit: -1 },
+    payoutAccounts: { collection: "payout_accounts", fields: ["id", "last4", "bank_name", "bank_account", "is_default", "date_created"], filter: org, limit: -1 },
     open: {
       collection: "bank_transactions",
       fields: ["id", "account", "date", "amount", "pending", "removed_at", "match_kind"],
@@ -44,6 +44,13 @@ export function payoutBankSpecs(orgId: string): Record<string, any> {
     },
     matched: { collection: "bank_transactions", fields: ["id", "account", "date", "payout"], filter: { ...org, match_kind: { _eq: "payout" } }, limit: -1 },
   };
+}
+
+/** The payout accounts' labels, alike ones told apart as on the fund map (6.5). */
+function payoutLabels(read: Record<string, any[]>): Map<string, string> {
+  return distinctPayoutLabels(
+    (read.payoutAccounts ?? []).map((a) => ({ id: String(a.id), label: payoutAccountLabel(a), isDefault: !!a.is_default, dateCreated: a.date_created ?? null })),
+  );
 }
 
 export function payoutOut(p: Record<string, any>, read: Record<string, any[]>) {
@@ -60,7 +67,8 @@ export function payoutOut(p: Record<string, any>, read: Record<string, any[]>) {
   // A routed payout knows its account; the last-4 guess behind `bank_account` cannot tell two banks
   // ending alike apart (two Stripe test banks both end 6789: 6.5's walk named Reserve's payout "Walk checking").
   const routedTo = p.route_key ? (read.payoutAccounts ?? []).find((a) => String(a.id) === refId(p.payout_account)) : null;
-  const routedName = routedTo ? (nameOf(refId(routedTo.bank_account)) ?? payoutAccountLabel(routedTo)) : null;
+  // Unlinked, it reads as the map reads it: two banks alike told apart ("· added Dec 14").
+  const routedName = routedTo ? (nameOf(refId(routedTo.bank_account)) ?? payoutLabels(read).get(String(routedTo.id)) ?? payoutAccountLabel(routedTo)) : null;
   return {
     id: String(p.id),
     stripePayoutId: p.stripe_payout_id ?? null,

@@ -101,7 +101,10 @@ export function distinctPayoutLabels(
   for (const [label, list] of groups) {
     if (list.length < 2) continue;
     const ordered = [...list].sort((a, b) => String(a.dateCreated ?? "").localeCompare(String(b.dateCreated ?? "")) || (a.id < b.id ? -1 : 1));
-    const first = ordered.map((r) => [r.id, r.isDefault ? `${label} · default` : added(r.dateCreated) ? `${label} · added ${added(r.dateCreated)}` : label] as const);
+    // The bank's name they share tells nothing apart, and a picker cuts a label's end: drop it so
+    // "· added Dec 14" shows (6.5's walk at 1280: the Reserve picker stopped at "(STRIPE TEST BANK").
+    const base = label.replace(/ \([^()]*\)$/, "");
+    const first = ordered.map((r) => [r.id, r.isDefault ? `${base} · default` : added(r.dateCreated) ? `${base} · added ${added(r.dateCreated)}` : base] as const);
     const seen = new Map<string, number>();
     for (const [, l] of first) seen.set(l, (seen.get(l) ?? 0) + 1);
     const n = new Map<string, number>();
