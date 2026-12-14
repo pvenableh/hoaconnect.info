@@ -4,7 +4,7 @@
  * to. Admin only. `payoutAccountId: null` sends the fund with the default
  * account (§4.8's "Send With Operating"). The account must be the
  * community's and not removed; a failing one is refused (nothing is routed
- * to it, D-175). A closed fund keeps its account (§4.1: until what it is owed
+ * to it, D-175); in live mode refused unless FUND_ROUTING_LIVE=1. A closed fund keeps its account (§4.1: until what it is owed
  * is zero), so a closed fund is refused here. The only writer of
  * `finance_funds.payout_account`; each change audited.
  */
@@ -42,6 +42,11 @@ export default defineEventHandler(async (event) => {
   }
   const before = idOf(fund.payout_account);
   if (before === (payoutAccountId ?? null)) return { fundId, payoutAccountId, unchanged: true };
+  // Where a fund's money goes is held in live mode as adding a bank and the default are (D-177, 6.5).
+  const { mode } = await getStripeFor(orgId);
+  if (mode === "live" && process.env.FUND_ROUTING_LIVE !== "1") {
+    throw createError({ statusCode: 409, message: "Where a fund's money goes can be changed in test mode only for now.", data: { reason: "live_mode" } });
+  }
 
   await getTypedDirectus().request(updateItem("finance_funds" as never, fundId as never, { payout_account: payoutAccountId } as never));
 

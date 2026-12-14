@@ -10,7 +10,8 @@ import { payoutCandidates } from "#core/shared/bank/payout-match";
 import { weightedShares } from "#core/shared/billing/split";
 import { FEED_ONLY, bankNum, bankRefId, booksStartFrom, booksStartSpecs, isBeforeStart, isStatementsAccount } from "#core/server/utils/bank";
 import { bankAccountPhrase } from "#core/shared/ledger/entries";
-import { routeLinesOf } from "#core/shared/funds/route-read";
+import { refId, routeLinesOf } from "#core/shared/funds/route-read";
+import { payoutAccountLabel } from "#core/shared/funds/payout-accounts";
 
 export const PAYOUT_FIELDS = [
   "id", "stripe_payout_id", "stripe_account", "amount", "status", "arrival_date", "automatic", "destination_last4", "bank_account",
@@ -31,8 +32,9 @@ export function payoutBankSpecs(orgId: string): Record<string, any> {
   return {
     ...booksStartSpecs(orgId),
     accounts: { collection: "bank_accounts", fields: ["id", "name", "mask", "status", "receives_payments"], filter: org, limit: -1 },
-    // Routed payouts (6.2b) name their funds.
+    // Routed payouts (6.2b) name their funds, and the payout account they went to (6.5).
     funds: { collection: "finance_funds", fields: ["id", "name"], filter: org, limit: -1 },
+    payoutAccounts: { collection: "payout_accounts", fields: ["id", "last4", "bank_name", "bank_account"], filter: org, limit: -1 },
     open: {
       collection: "bank_transactions",
       fields: ["id", "account", "date", "amount", "pending", "removed_at", "match_kind"],
@@ -55,6 +57,10 @@ export function payoutOut(p: Record<string, any>, read: Record<string, any[]>) {
   const receiving = [...accounts.values()].filter((a) => a.receives_payments).map((a) => String(a.id));
   const open = (read.open ?? []).filter((r) => accounts.has(bankRefId(r.account) ?? "") && !isBeforeStart(r, start));
   const accountId = bankRefId(row?.account) ?? bankRefId(p.bank_account);
+  // A routed payout knows its account; the last-4 guess behind `bank_account` cannot tell two banks
+  // ending alike apart (two Stripe test banks both end 6789: 6.5's walk named Reserve's payout "Walk checking").
+  const routedTo = p.route_key ? (read.payoutAccounts ?? []).find((a) => String(a.id) === refId(p.payout_account)) : null;
+  const routedName = routedTo ? (nameOf(refId(routedTo.bank_account)) ?? payoutAccountLabel(routedTo)) : null;
   return {
     id: String(p.id),
     stripePayoutId: p.stripe_payout_id ?? null,
@@ -62,7 +68,7 @@ export function payoutOut(p: Record<string, any>, read: Record<string, any[]>) {
     status: p.status ?? "pending",
     arrivalDate: p.arrival_date ? String(p.arrival_date).slice(0, 10) : null,
     automatic: p.automatic !== false,
-    accountName: nameOf(accountId) ?? (p.destination_last4 ? `Account ••${p.destination_last4}` : null),
+    accountName: routedName ?? nameOf(accountId) ?? (p.destination_last4 ? `Account ••${p.destination_last4}` : null),
     failureMessage: p.failure_message ?? null,
     itemsRead: !!p.items_read_at,
     /** Made by the routed-payouts job: what it carried per fund (6.2b). */

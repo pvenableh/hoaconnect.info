@@ -18,7 +18,8 @@ const { data, status, error, refresh } = useAsyncData(
 );
 const pending = computed(() => status.value === "idle" || status.value === "pending");
 const meta = (p: PayoutList["payouts"][number]) =>
-  [p.arrivalDate ? fdate(p.arrivalDate) : "", p.accountName, payoutFundsWords(p), PAYOUT_STATUS[p.status].label].filter(Boolean).join(" · ");
+  // A routed payout's funds come before the account: a phone cuts the line's end (6.5's walk at 375).
+  [p.arrivalDate ? fdate(p.arrivalDate) : "", payoutFundsWords(p), p.accountName, PAYOUT_STATUS[p.status].label].filter(Boolean).join(" · ");
 </script>
 
 <template>
