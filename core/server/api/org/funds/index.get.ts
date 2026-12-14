@@ -6,7 +6,10 @@
  *           balance breakdown, and `dueToFunds` ("Operating owes Reserve")
  *   names   a manager with money:enter: id, name, kind and status, for pickers
  *   owner   any other active member: owner-visible funds only, with name,
- *           kind, purpose, balance, target and progress (Q1)
+ *           kind, purpose, balance, target and progress (Q1), and `keptIn`:
+ *           where each open fund's money is kept, in words and a day, never a
+ *           bank detail (docs/spec-fund-routing.md §7). A community with
+ *           routed payouts makes a second request for that (one batch).
  *
  * One Directus request (readFundRows with the memberships riding along);
  * Operating is seeded first when the community has none (ensureFunds).
@@ -28,6 +31,8 @@ import { featureOn } from "#core/shared/finance/levels";
 import { receivablesFieldsOn } from "#core/server/utils/allocations";
 import { openingLineFrom, openingLineSpecs } from "#core/server/utils/opening";
 import { ownerLineSentence } from "#core/shared/money/opening";
+import { keptIn, type KeptInRouted } from "#core/shared/funds/kept-in";
+import { ORG_GATE_FIELDS, ORG_GATE_KEY } from "#core/server/utils/addons";
 
 const refOf = (v: unknown): string | null =>
   v == null ? null : typeof v === "object" ? (((v as { id?: unknown }).id as string | undefined) ?? null) : String(v) || null;
@@ -102,9 +107,30 @@ async function bankHoldings(orgId: string): Promise<{
   return { accounts: accounts.map(({ id, fund, status }) => ({ id, fund, status })), allocationAccount, expenseAccount, transferAccounts };
 }
 
+/**
+ * The owner line's reads for a community with routed payouts. Only what the
+ * sentence needs: no bank name, last 4 or Stripe id is ever read here.
+ */
+async function routedKept(orgId: string): Promise<KeptInRouted> {
+  const org = { organization: { _eq: orgId } };
+  const read = (await readItemsBatch({
+    map: { collection: "finance_funds", fields: ["id", "payout_account"], filter: org, limit: -1 },
+    accounts: { collection: "payout_accounts", fields: ["id", "status", "is_default", "bank_account.subtype"], filter: org, limit: -1 },
+    payouts: {
+      collection: "stripe_payouts",
+      fields: ["route_lines", "arrival_date", "status"],
+      filter: { ...org, route_key: { _nnull: true }, status: { _eq: "paid" } },
+      limit: -1,
+    },
+  } as any)) as Record<string, any[]>;
+  return { funds: read.map ?? [], accounts: read.accounts ?? [], payouts: read.payouts ?? [] };
+}
+
 export default defineEventHandler(async (event) => {
   const orgId = await fundsOrgId(event, getQuery(event).orgId);
-  const read = await readFundRows(orgId, { extra: { members: orgMembersSpec(orgId), ...orgGateSpecs(orgId), ...openingLineSpecs(orgId) } });
+  // `fund_routing` rides on the gate's row: it decides the owner line's wording.
+  const orgSpec = { collection: "hoa_organizations", filter: { id: { _eq: orgId } }, fields: [...ORG_GATE_FIELDS, "fund_routing"], limit: 1 };
+  const read = await readFundRows(orgId, { extra: { members: orgMembersSpec(orgId), [ORG_GATE_KEY]: orgSpec, ...openingLineSpecs(orgId) } });
   const gate = rememberOrgGate(event, orgId, read);
   const viewer = await fundsViewerFrom(event, read.members!, orgId);
   await requireAnyModule(event, orgId, ["payments", "expenses", "funds"]);
@@ -125,6 +151,11 @@ export default defineEventHandler(async (event) => {
   if (viewer.view === "owner") {
     // While the opening under review is not zero, one sentence says so (D-78); never an owner's figure.
     const line = openingLineFrom(read as any);
+    const kept = {
+      operatingFundId: operatingId,
+      transfers: read.transfers,
+      routed: read[ORG_GATE_KEY]?.[0]?.fund_routing === "routed" ? await routedKept(orgId) : null,
+    };
     return {
       ...out,
       underReviewSentence: line ? ownerLineSentence(line.underReviewCents) : null,
@@ -132,7 +163,11 @@ export default defineEventHandler(async (event) => {
         .filter((f) => f.owner_visible)
         .map((f) => {
           const b = balances.get(f.id)!;
-          return { id: f.id, name: f.name, kind: f.kind, status: f.status ?? "active", purpose: f.purpose ?? null, balance: b.balance, target: b.target, progress: b.progress };
+          const status = f.status ?? "active";
+          return {
+            id: f.id, name: f.name, kind: f.kind, status, purpose: f.purpose ?? null, balance: b.balance, target: b.target, progress: b.progress,
+            keptIn: status === "closed" ? null : keptIn(f, kept),
+          };
         }),
     };
   }

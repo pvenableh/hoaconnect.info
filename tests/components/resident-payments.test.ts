@@ -153,4 +153,21 @@ describe("what's due", () => {
     const none = await page({ funds: [fund], underReviewSentence: null });
     expect(none.find("[data-testid=funds-under-review]").exists()).toBe(false);
   });
+
+  it("says where each fund's money is kept, and the day, under its card (spec-fund-routing §7)", async () => {
+    const year = new Date().getFullYear();
+    const fund = (id: string, keptIn: Record<string, unknown> | null) => ({ id, name: id, kind: "reserve", balance: 100, status: "active", keptIn });
+    const w = await page({
+      funds: [
+        fund("routed", { text: "Kept in its own savings account", dateLabel: "last arrived", date: `${year}-12-08` }),
+        fund("sweep", { text: "Kept in the operating account until the board moves it", dateLabel: "last moved", date: `${year - 1}-12-09` }),
+        fund("with", { text: "Kept with the operating account", dateLabel: null, date: null }),
+      ],
+    });
+    expect(w.findAll("[data-testid=fund-kept-in]").map((p) => p.text())).toEqual([
+      "Kept in its own savings account · last arrived Dec 8",
+      `Kept in the operating account until the board moves it · last moved Dec 9, ${year - 1}`,
+      "Kept with the operating account",
+    ]);
+  });
 });

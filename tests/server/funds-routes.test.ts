@@ -16,7 +16,10 @@ const OTHER = "org-2";
 const U = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const OP = U(1), RES = U(2), POOL = U(3), OLD = U(4), THEIRS = U(5), HIDDEN = U(6);
 
-Object.assign(RELATIONS, { payment_allocations: { member: "hoa_members", transaction: "payment_transactions" } });
+Object.assign(RELATIONS, {
+  payment_allocations: { member: "hoa_members", transaction: "payment_transactions" },
+  payout_accounts: { bank_account: "bank_accounts" },
+});
 
 const ROLE_ADMIN = "role-admin";
 const ROLE_PM = "role-pm";
@@ -176,6 +179,98 @@ const create = (fund: any, orgId = ORG) => routes.create!(ev({ body: { orgId, fu
 const patch = (id: string, fund: any, orgId = ORG) => routes.patch!(ev({ body: { orgId, fund }, params: { id } }));
 const status = async (p: Promise<any>) => p.then(() => 200, (e) => e.statusCode ?? 500);
 
+describe("GET funds: where an owner is told each fund's money is kept (spec-fund-routing §7)", () => {
+  const WITH = { text: "Kept with the operating account", dateLabel: null, date: null };
+  const keptOf = (r: any) => Object.fromEntries(r.funds.map((f: any) => [f.id, f.keptIn]));
+
+  /** Routed payouts: Reserve to its own savings account, Pool sent with Operating. */
+  function routed(over: { accountStatus?: string } = {}) {
+    const db = state.db;
+    db.hoa_organizations[0].fund_routing = "routed";
+    Object.assign(db.finance_funds.find((f: any) => f.id === RES), { payout_account: "pa-res" });
+    db.bank_accounts = [{ id: "bank-res", organization: ORG, subtype: "savings", mask: "6789", name: "First Test Bank ••6789" }];
+    const account = (id: string, extra: Record<string, unknown>) => ({
+      id, organization: ORG, stripe_external_account_id: `ba_1${id}`, last4: "6789", routing_number: "110000000", bank_name: "First Test Bank", status: "active", is_default: false, bank_account: null, ...extra,
+    });
+    db.payout_accounts = [account("pa-op", { is_default: true }), account("pa-res", { bank_account: "bank-res", status: over.accountStatus ?? "active" })];
+    const payout = (id: string, extra: Record<string, unknown>) => ({
+      id, organization: ORG, route_key: `route:${id}`, stripe_payout_id: `po_${id}`, stripe_account: "acct_1", destination_last4: "6789", status: "paid", ...extra,
+    });
+    db.stripe_payouts = [
+      payout("p1", { arrival_date: "2026-12-01", route_lines: [{ fund: RES, cents: 100 }] }),
+      payout("p2", { arrival_date: "2026-12-08", route_lines: [{ fund: RES, cents: 200 }, { fund: OP, cents: 50 }] }),
+      payout("p3", { arrival_date: "2026-12-11", status: "failed", route_lines: [{ fund: RES, cents: 300 }] }),
+      payout("p4", { arrival_date: "2026-12-12", status: "in_transit", route_lines: [{ fund: RES, cents: 300 }] }),
+      { ...payout("p5", { arrival_date: "2026-12-13", route_lines: [{ fund: RES, cents: 9 }] }), organization: OTHER },
+    ];
+  }
+
+  /** No bank detail: apart from ids, amounts and the day, the answer holds no digit at all. */
+  function expectNoBankDetail(r: any) {
+    const json = JSON.stringify(r);
+    expect(json).not.toMatch(/6789|110000000|First Test Bank|••|(ba|po|acct|btok)_|last4|bank_name|mask|stripe/);
+    const words = JSON.stringify(r, (k, v) => (["id", "balance", "target", "progress", "date"].includes(k) ? undefined : v));
+    expect(words).not.toMatch(/\d/);
+    for (const f of r.funds) if (f.keptIn?.date) expect(f.keptIn.date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  }
+
+  beforeEach(() => as("owner"));
+
+  it("sweep (the default): a restricted fund stays with Operating until the board moves it, with the last done move", async () => {
+    const r = await list();
+    const swept = "Kept in the operating account until the board moves it";
+    expect(keptOf(r)).toEqual({
+      [OP]: { text: "Kept in the operating account", dateLabel: null, date: null },
+      // t1 is done; the proposed t3 is not a move.
+      [RES]: { text: swept, dateLabel: "last moved", date: "2026-04-15" },
+      [POOL]: { text: swept, dateLabel: null, date: null },
+      [OLD]: null,
+    });
+    expectNoBankDetail(r);
+    expect(state.requests).toEqual(["batch"]);
+  });
+
+  it("routed: its own savings account and the last payout that arrived; a fund with no account goes with Operating", async () => {
+    routed();
+    const r = await list();
+    expect(keptOf(r)).toEqual({
+      [OP]: { text: "Kept in the operating account", dateLabel: "last arrived", date: "2026-12-08" },
+      [RES]: { text: "Kept in its own savings account", dateLabel: "last arrived", date: "2026-12-08" },
+      [POOL]: WITH,
+      [OLD]: null,
+    });
+    expectNoBankDetail(r);
+    expect(state.requests).toEqual(["batch", "batch"]);
+  });
+
+  it("routed: a failing account's fund reads as kept with Operating", async () => {
+    routed({ accountStatus: "failing" });
+    const r = await list();
+    expect(keptOf(r)[RES]).toEqual(WITH);
+    expectNoBankDetail(r);
+  });
+
+  it("is a read only, the demo included", async () => {
+    state.db.hoa_organizations[0].is_demo = true;
+    for (const setUp of [() => undefined, () => routed()]) {
+      setUp();
+      state.requests = [];
+      const r = await list();
+      expect(keptOf(r)[RES].text).toMatch(/^Kept in /);
+      expect(state.requests.every((q: string) => q === "batch" || q.startsWith("read:"))).toBe(true);
+    }
+    expect(state.ledger).toEqual([]);
+  });
+
+  it("is the owner view's alone", async () => {
+    routed();
+    for (const w of ["admin", "board", "manager"]) {
+      as(w);
+      expect(JSON.stringify(await list())).not.toMatch(/keptIn/);
+    }
+  });
+});
+
 describe("GET funds: the view by caller (spec §3)", () => {
   it("books for an admin and a board seat: every fund of this community, with the breakdown", async () => {
     for (const w of ["admin", "board"]) {
@@ -204,7 +299,10 @@ describe("GET funds: the view by caller (spec §3)", () => {
     const r = await list();
     expect(r.viewer.view).toBe("owner");
     expect(r.funds.map((f: any) => f.id)).toEqual([OP, RES, POOL, OLD]);
-    expect(r.funds[1]).toEqual({ id: RES, name: "Reserve", kind: "reserve", status: "active", purpose: "Roof", balance: 340, target: 10000, progress: 0.034 });
+    expect(r.funds[1]).toEqual({
+      id: RES, name: "Reserve", kind: "reserve", status: "active", purpose: "Roof", balance: 340, target: 10000, progress: 0.034,
+      keptIn: { text: "Kept in the operating account until the board moves it", dateLabel: "last moved", date: "2026-04-15" },
+    });
     expect(r.dueToFunds).toBeUndefined();
     expect(JSON.stringify(r)).not.toMatch(/opening|moneyIn|member|Hidden/);
   });

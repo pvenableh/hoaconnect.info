@@ -3,6 +3,7 @@ import { useMediaQuery } from "@vueuse/core";
 import { toast } from "vue-sonner";
 import type { PaymentRequest, PaymentTransaction } from "#core/types/directus";
 import { formatCalendarDay } from "#core/shared/calendar-day";
+import type { KeptIn } from "#core/shared/funds/kept-in";
 import { num } from "#core/shared/home/glances";
 import { chargeIdsOf, type StoredPayment } from "#core/shared/billing/charge-detail";
 import { forOwnerWords, type ChargeForOwner } from "#core/shared/billing/managed";
@@ -69,7 +70,8 @@ onMounted(() => (mounted.value = true));
 const wide = computed(() => mounted.value && wideQuery.value);
 const quickbooksLeads = computed(() => statement.value?.quickbooks_leads === true);
 // Community funds the board has opened to owners: balance and progress to target.
-interface CommunityFund { id: string; name: string; kind: string; purpose: string | null; balance: number; target: number | null; progress: number | null }
+// `keptIn`: where its money is kept, in words; never a bank detail (docs/spec-fund-routing.md §7).
+interface CommunityFund { id: string; name: string; kind: string; purpose: string | null; balance: number; target: number | null; progress: number | null; keptIn?: KeptIn | null }
 const { data: fundsData } = await useAsyncData(
   `member-funds-${selectedOrgId.value}`,
   async () => {
@@ -282,6 +284,12 @@ const currency = (value?: number | null) =>
 
 // A due date is a calendar day, shown as written (core/shared/calendar-day.ts).
 const formatDate = (date?: string | null) => formatCalendarDay(date, { year: "numeric", month: "long", day: "numeric" }, "No due date");
+// "Kept in its own savings account · last arrived Dec 8"; the year only when it is not this one.
+const keptInLine = (k: KeptIn) => {
+  if (!k.date) return k.text;
+  const year = k.date.slice(0, 4) === String(new Date().getFullYear()) ? undefined : ("numeric" as const);
+  return `${k.text} · ${k.dateLabel} ${formatCalendarDay(k.date, { month: "short", day: "numeric", year }, "")}`;
+};
 </script>
 
 <template>
@@ -470,6 +478,7 @@ const formatDate = (date?: string | null) => formatCalendarDay(date, { year: "nu
               </div>
               <p class="text-xs t-text-muted tabular-nums">{{ currency(f.balance) }} of {{ currency(f.target) }} goal</p>
             </div>
+            <p v-if="f.keptIn" class="type-meta" data-testid="fund-kept-in">{{ keptInLine(f.keptIn) }}</p>
           </div>
         </div>
         <p v-if="underReview" class="type-meta px-1" data-testid="funds-under-review">{{ underReview }}</p>
