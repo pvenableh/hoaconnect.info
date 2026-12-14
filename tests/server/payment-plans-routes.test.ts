@@ -102,6 +102,7 @@ const ROUTES = {
   statement: "#core/server/api/org/receivables/statement.get",
   desk: "#core/server/api/org/money/desk.get",
   autopay: "#core/server/api/org/money/payment-plans/[id]/autopay.post",
+  detail: "#core/server/api/org/money/my-charges/[id].get",
   waive: "#core/server/api/org/money/charges/[id]/waive.post",
   move: "#core/server/api/org/money/charges/[id]/move.post",
 };
@@ -482,6 +483,21 @@ describe("as the screens read it", () => {
       ["Roof assessment: moved to payment plan", -15000],
     ]);
     expect(after.closingCents).toBe(before);
+  });
+
+  it("a covered charge's own page says what moved to the plan, not canceled (7.3)", async () => {
+    await running();
+    as(WHO.bob);
+    const detail = (id: string) => h.detail!(ev({ params: { id }, query: { orgId: ORG } }));
+    // Nothing paid: closed, all of it moved.
+    const dues = (await detail(C.dues)).charge;
+    expect(dues).toMatchObject({ status: "canceled", moved_to_plan: 300 });
+    expect(dues.metadata).toBeUndefined();
+    // Part paid: what was paid stays, the rest moved.
+    expect((await detail(C.roof)).charge).toMatchObject({ status: "paid", amount: 100, moved_to_plan: 150 });
+    // Neither a plan's own payment nor a charge it never closed reads as moved.
+    expect((await detail(C.next)).charge.moved_to_plan).toBeNull();
+    expect((await detail(installments()[0]!.id)).charge.moved_to_plan).toBeNull();
   });
 });
 

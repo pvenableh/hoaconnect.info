@@ -19,6 +19,7 @@ import { num, owed } from "#core/shared/home/glances";
 import {
   chargeHome,
   chargeReceipt,
+  isMovedToPlan,
   isWaived,
   paymentMethodLabel,
   paymentReference,
@@ -94,6 +95,9 @@ const payable = computed(() => !mirrored.value && !onItsWay.value && (charge.val
 // Waived in full: the stored waiver link, or an approved waiver on a canceled charge.
 const isWaivedRow = (r: ChargeRow) => isWaived(r) || (r.status === "canceled" && note(r) === "Waived by the board");
 const waived = computed(() => !!charge.value && isWaivedRow(charge.value));
+// Closed by a payment plan (spec-payment-plans §8.1): owed in the plan's payments now, not canceled.
+const movedToPlan = computed(() => !!charge.value && isMovedToPlan(charge.value));
+const movedPart = computed(() => (charge.value && !movedToPlan.value && charge.value.moved_to_plan ? charge.value.moved_to_plan : null));
 const due = computed(() => (charge.value ? owed(charge.value as any) : 0));
 const home = computed(() => (charge.value ? chargeHome(charge.value as Parameters<typeof chargeHome>[0]) : null));
 const typeTag = computed(() => (charge.value ? chargeTypeTag(charge.value as any) : null));
@@ -118,8 +122,8 @@ const currency = (value?: number | string | null) =>
   new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(num(value));
 // A due date is a calendar day, shown as written (core/shared/calendar-day.ts).
 const formatDate = (d?: string | null) => formatCalendarDay(d, { year: "numeric", month: "long", day: "numeric" });
-const statusLabel = (r: ChargeRow) => (isWaivedRow(r) ? "Waived" : chargeStatusLabel(r as any));
-const statusTone = (r: ChargeRow) => (isWaivedRow(r) ? "neutral" : chargeStatusTone(r as any));
+const statusLabel = (r: ChargeRow) => (isWaivedRow(r) ? "Waived" : isMovedToPlan(r) ? "In payment plan" : chargeStatusLabel(r as any));
+const statusTone = (r: ChargeRow) => (isWaivedRow(r) || isMovedToPlan(r) ? "neutral" : chargeStatusTone(r as any));
 // AppGroupedRow's dot speaks ok / warn / bad / neutral.
 const dotOf = (r: ChargeRow) => ({ good: "ok", warn: "warn", bad: "bad", neutral: "neutral" } as const)[statusTone(r)];
 // One line under the method: the day, the reference, who paid, and, for an
@@ -171,7 +175,11 @@ const paymentMeta = (p: DetailPayment) =>
               <p class="text-sm t-text-muted mt-1">
                 <template v-if="receipt">Paid {{ formatDate(receipt.paidOn) }}</template>
                 <template v-else-if="waived">Waived by the board</template>
+                <template v-else-if="movedToPlan">Moved to your payment plan</template>
                 <template v-else>Due {{ formatDate(charge.due_date) }}</template>
+              </p>
+              <p v-if="movedPart" class="text-sm t-text-secondary mt-1" data-testid="charge-plan-moved">
+                {{ currency(movedPart) }} moved to your payment plan
               </p>
               <p v-if="detail?.for_owner" class="text-sm t-text-secondary mt-0.5" data-testid="charge-for-owner">{{ forOwnerWords(detail.for_owner) }}</p>
               <p v-if="charge.fundName" class="text-xs t-text-muted mt-0.5" data-testid="charge-fund-line">For the {{ charge.fundName }} fund</p>
