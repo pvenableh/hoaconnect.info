@@ -14,6 +14,7 @@
  * One Directus request: the funds, this fund's rows and the memberships.
  */
 import { fundBalances, operatingFundOf, type FundRow } from "#core/shared/funds/balances";
+import { isBankMove } from "#core/shared/funds/bank-move";
 
 const day = (v: unknown) => (v ? String(v).slice(0, 10) : null);
 const num = (v: unknown) => fundMoney(v) ?? 0;
@@ -38,7 +39,8 @@ export default defineEventHandler(async (event) => {
   const mine = {
     allocations: read.allocations.filter((a) => refId(a.fund) === id),
     expenses: read.expenses.filter((e) => (refId(e.fund) ?? (isOperating ? id : null)) === id),
-    transfers: read.transfers.filter((t) => refId(t.from_fund) === id || refId(t.to_fund) === id),
+    // A bank move (I Moved It) is not in the balance, so it is not a row either.
+    transfers: read.transfers.filter((t) => (refId(t.from_fund) === id || refId(t.to_fund) === id) && !isBankMove(t)),
   };
   const b = fundBalances({ funds: funds as FundRow[], ...mine }).find((x) => x.fundId === id)!;
 

@@ -6,6 +6,7 @@
 // adapters below and renders the results.
 
 import { underCreditMemo } from "../funds/balances";
+import { isBankMove } from "../funds/bank-move";
 
 export type FlowDirection = "in" | "out";
 
@@ -370,6 +371,8 @@ export interface TransferLike {
   amount?: Money;
   status?: string | null;
   date?: string | null;
+  source?: string | null;
+  reason?: string | null;
 }
 
 /**
@@ -388,7 +391,7 @@ export function transferEntriesForFund(
   if (!fundId) return [];
   const out: LedgerEntry[] = [];
   for (const t of transfers) {
-    if (t.status !== "done" || !t.date) continue;
+    if (t.status !== "done" || !t.date || isBankMove(t)) continue;
     const amount = toAmount(t.amount);
     if (amount <= 0) continue;
     const from = idOf(t.from_fund ?? null) ?? operatingId;

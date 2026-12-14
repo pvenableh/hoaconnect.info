@@ -13,6 +13,8 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ID, ORG, OTHER, PERSONAS, ev, seed, stubGlobals, uuid, type Db, type Who } from "./__fixtures__/responsibilities-db";
 import { ROLE, stubMoney, type MoneyCapture } from "./__fixtures__/money-env";
+import { fundBalances } from "#core/shared/funds/balances";
+import { isBankMove } from "#core/shared/funds/bank-move";
 
 vi.mock("@directus/sdk", async () => (await import("./__fixtures__/responsibilities-db")).sdkMock());
 vi.mock("#core/server/utils/directus-graphql", async (orig) => {
@@ -217,6 +219,10 @@ describe("the whole flow", () => {
       expect.objectContaining({ payload: expect.objectContaining({ seen_at_bank: "2026-12-11" }) }),
     ]);
     expect((await sweep()).items).toEqual([]);
+    // 8.3: the done move is a bank move, so no fund balance counts it a second time.
+    expect(isBankMove(transfers()[0]!)).toBe(true);
+    const moves = fundBalances({ funds: state.db.finance_funds as never, allocations: state.db.payment_allocations as never, expenses: [], transfers: transfers() as never });
+    expect(moves.map((b) => [b.fundId, b.transfersIn, b.transfersOut])).toEqual(expect.arrayContaining([[F.op, 0, 0], [F.res, 0, 0]]));
   });
 
   it("approved first, the pair finishes it, dated by the bank", async () => {
@@ -287,6 +293,7 @@ describe("the whole flow", () => {
     expect(item).toMatchObject({ reason: "returned_payment", fromFundId: F.roof, toFundId: F.op, moveCents: 23000 });
     await moved(23000, F.roof, F.op);
     expect(transfers().at(-1)).toMatchObject({ from_fund: F.roof, to_fund: F.op, status: "proposed", amount: 230, reason: expect.stringMatching(/^A returned payment/) });
+    expect(isBankMove(transfers().at(-1)!)).toBe(true);
   });
 });
 
