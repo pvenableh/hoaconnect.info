@@ -6,9 +6,11 @@
  *
  * "Payments Test HOA" (/payments-test) runs in Stripe TEST mode with a test-mode
  * connected account, an owner (units 201 and 202, 202 shared with a co-owner), a
- * treasurer seat, a manager holding the `billing` grant, an admin, a dues
- * schedule and open charges. Re-running it puts the payment data back (the same
- * thing the operator's "Reset test data" route does).
+ * treasurer seat, a manager holding the `billing` grant, an admin, split dues,
+ * open charges, and one of each payment state (autopay, a pay link, a bank
+ * payment on its way and a returned one, a payment plan, reserve money routed
+ * or swept). Re-running it puts the payment data back (the same thing the
+ * operator's "Reset test data" route does), walk data included.
  *
  * Sign-ins go ONLY to `.env.test-users` (gitignored, mode 600); the committed
  * `.env.test-users.example` shows the shape. Passwords are never printed.
@@ -19,7 +21,8 @@
 import { randomBytes } from "node:crypto";
 import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import Stripe from "stripe";
-import { TEST_COMMUNITY, TEST_PEOPLE, loginKeys, seedTestCommunity, type ConnectResult, type TestPersonKey } from "../core/shared/test-community/seed";
+import { payLinkKeys } from "../core/shared/billing/pay-link-token";
+import { TEST_COMMUNITY, TEST_PEOPLE, ensureTestCard, loginKeys, seedTestCommunity, type ConnectResult, type TestPersonKey } from "../core/shared/test-community/seed";
 
 const FILE = ".env.test-users";
 const apply = process.argv.includes("--apply");
@@ -90,7 +93,14 @@ function today(): string {
 console.log(`\nPayments test community ${apply ? "(APPLY)" : "(DRY RUN: nothing is written)"}\n`);
 seedTestCommunity(
   { baseUrl: DIRECTUS_URL, token: DIRECTUS_STATIC_TOKEN, dry: !apply, log: (m) => console.log(m) },
-  { passwordFor: apply ? passwordFor : () => null, ensureConnect, today: today() }
+  {
+    passwordFor: apply ? passwordFor : () => null,
+    ensureConnect,
+    today: today(),
+    // Not called on a dry run.
+    card: (account, who) => ensureTestCard(new Stripe(STRIPE_SECRET_KEY_TEST!), account, who),
+    payLinkKey: payLinkKeys(process.env.PAY_LINK_SECRET)[0] ?? null,
+  }
 )
   .then((r) => {
     if (!apply) {
@@ -104,7 +114,7 @@ seedTestCommunity(
     }
     writeFileSync(FILE, `# Local sign-ins for /${TEST_COMMUNITY.slug}. Gitignored; never share.\n${lines.join("\n")}\n`, { mode: 0o600 });
     chmodSync(FILE, 0o600);
-    console.log(`\n✓ Seeded /${TEST_COMMUNITY.slug} (${r.orgId}): ${r.reset.charges} open charges. Sign-ins for ${loginKeys().join(", ")} are in ${FILE}.`);
+    console.log(`\n✓ Seeded /${TEST_COMMUNITY.slug} (${r.orgId}): ${r.reset.charges} open charges, ${r.reset.states} payment-state rows. Sign-ins for ${loginKeys().join(", ")} are in ${FILE}.`);
   })
   .catch((e) => {
     console.error("\n❌", e.message);

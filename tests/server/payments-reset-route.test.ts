@@ -84,9 +84,11 @@ describe("Reset test data (route)", () => {
   it("clears payments, allocations, methods, deposits and charges, children first, then reseeds", async () => {
     const out = await route(event);
     expect(h.deletes.map((d) => d.collection)).toEqual(["payment_allocations", "payment_transactions", "payment_deposits", "payment_methods", "payment_requests"]);
-    expect(out.result.cleared).toEqual({ payment_allocations: 1, payment_transactions: 2, payment_deposits: 1, payment_methods: 1, payment_requests: 2 });
+    expect(out.result.cleared).toMatchObject({ payment_allocations: 1, payment_transactions: 2, payment_deposits: 1, payment_methods: 1, payment_requests: 2, payment_plans: 0, stripe_payouts: 0 });
     expect(out.result.reseeded).toBe(true);
-    expect(h.posts.filter((p) => p.collection === "payment_requests")).toHaveLength(seededCharges("2026-12-11").length);
+    const titles = h.posts.filter((p) => p.collection === "payment_requests").map((p) => p.body.title);
+    expect(titles.slice(0, seededCharges("2026-12-11").length)).toEqual(seededCharges("2026-12-11").map((c) => c.title));
+    expect(titles).toContain("Pool resurfacing assessment");
     // The late-fee settings a walk saved are put back too.
     expect(h.patches.find((p) => p.path.endsWith("/hoa_organizations/org-1"))?.body).toMatchObject(SEEDED_SETTINGS);
     expect(out.audit.summary).toMatch(/Reset Payments Test HOA's test data/);
@@ -118,6 +120,8 @@ describe("Reset test data (route)", () => {
     expect(out.result.reseeded).toBe(false);
     expect(h.posts).toEqual([]);
     expect(h.patches).toEqual([]);
+    // What a real board setting itself up may have made is kept there.
+    for (const kept of ["books_openings", "opening_adjustments", "payment_plans", "pay_links"]) expect(out.result.cleared).not.toHaveProperty(kept);
   });
 
   it("answers 404 for an unknown community", async () => {

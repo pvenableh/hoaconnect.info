@@ -1,15 +1,19 @@
 // POST /api/ops/communities/:id/payments-reset — "Reset test data". App Admin only
 // (`billing.write`). Returns a test community to its seeded state: charges,
-// payments, allocations, saved (autopay) methods and deposits are deleted, then
-// the seeded charges and late-fee settings are written again
-// (core/shared/test-community/seed.ts, the same code as scripts/seed-test-community.ts).
+// payments, allocations, saved (autopay) methods and deposits are deleted (in
+// the seeded community also what walks leave: plans, links, opening balances,
+// payouts), then the seeded charges, payment states and settings are written
+// again (core/shared/test-community/seed.ts, the same code as
+// scripts/seed-test-community.ts).
 //
 // Refuses any community that is not in test mode, and the public demo
 // (spec-payments-exact §8; plan §10 item 9). Test data only: a community that
 // ever held a live payment is refused too, whatever its flag says.
 import { z } from "zod";
 import { beginOpsAction, runOpsAction } from "#core/server/utils/ops-actions";
-import { resetTestData } from "#core/shared/test-community/seed";
+import { ensureTestCard, resetTestData } from "#core/shared/test-community/seed";
+import { payLinkKeys } from "#core/shared/billing/pay-link-token";
+import { getStripeForMode } from "#core/server/utils/stripe";
 
 export default defineEventHandler(async (event) => {
   const { actor, body } = await beginOpsAction(event, z.object({}));
@@ -46,7 +50,18 @@ export default defineEventHandler(async (event) => {
       }
 
       const today = new Intl.DateTimeFormat("en-CA", { timeZone: org.timezone || "America/New_York" }).format(new Date());
-      const result = await resetTestData(ctx, { id: org.id, slug: org.slug }, today);
+      const result = await resetTestData(ctx, { id: org.id, slug: org.slug }, today, {
+        payLinkKey: payLinkKeys(String(config.payLinkSecret || ""))[0] ?? null,
+        // Test mode by name: this community is in test mode (checked above), whatever the platform is in.
+        card: async (account, who) => {
+          try {
+            return await ensureTestCard(getStripeForMode("test"), account, who);
+          } catch (e) {
+            console.warn("[payments-reset] no test card, autopay left out:", (e as Error).message);
+            return null;
+          }
+        },
+      });
       const name = org.name || org.slug || org.id;
       const total = Object.values(result.cleared).reduce((a, b) => a + b, 0);
       return {

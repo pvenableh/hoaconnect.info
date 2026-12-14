@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEMO_DEFS, purgeDemoContent, seedDemos, type DemoUser } from "../../core/shared/demo/seed";
 import { DEMO_ROUND3, DEMO_SEED_NOTE, DEMO_TIME_ZONE, ledgerMonths } from "../../core/shared/demo/round3";
 import { dmSlug, isValidDmRoster } from "../../core/shared/channels/rules";
+import { STATES_NOTE } from "../../core/shared/test-community/payment-states";
 import { planDemoFinancialReports } from "../../core/shared/demo/financial-reports";
 import { REMINDER_RULES, resolveReminderSettings } from "../../core/shared/reminders/settings";
 
@@ -26,6 +27,9 @@ const ALL_FIELDS = [
   "hoa_organizations.opening_balance",
   "finance_funds.opening_balance",
   "payment_allocations.fund",
+  "payment_schedules.schedule_group",
+  "payment_plans.status",
+  "pay_links.code_hash",
   "hoa_organizations.launched_at",
   "block_settings.reminders",
   "hoa_channels.is_dm",
@@ -46,8 +50,13 @@ function makeDirectus(opts: { missingFields?: string[] } = {}) {
   const newId = () => `00000000-0000-4000-8000-${String(++n).padStart(12, "0")}`;
   const table = (name: string) => (tables[name] ??= []);
 
-  const matches = (row: Row, filter: Row) =>
+  const matches = (row: Row, filter: Row): boolean =>
     Object.entries(filter).every(([field, cond]: [string, any]) => {
+      // A unit link filtered through its unit: how the seed finds a community's homes.
+      if (field === "unit_id" && !("_eq" in cond) && !("_in" in cond)) {
+        const unit = table("hoa_units").find((u) => u.id === row.unit_id);
+        return !!unit && matches(unit, cond);
+      }
       if ("_eq" in cond) return row[field] === cond._eq;
       if ("_in" in cond) return cond._in.includes(row[field]);
       throw new Error(`fake directus: unsupported filter on ${field}: ${JSON.stringify(cond)}`);
@@ -214,7 +223,8 @@ describe("seedDemos — Round 3, on a fresh database", () => {
   it.each(DEMO_DEFS.map((d) => d.slug))("%s: Reports has twelve months of paid dues and expenses, for this org only", async (slug) => {
     await seed(fake);
     const id = orgId(fake, slug);
-    const requests = fake.table("payment_requests").filter((r) => r.organization === id);
+    // The ledger's rows; the payment states (8.1) are asserted on their own below.
+    const requests = fake.table("payment_requests").filter((r) => r.organization === id && r.notes !== STATES_NOTE);
     const expenses = fake.table("payment_expenses").filter((e) => e.organization === id);
     expect(requests.length).toBeGreaterThan(40);
     expect(expenses.length).toBeGreaterThanOrEqual(45);
@@ -240,7 +250,8 @@ describe("seedDemos — Round 3, on a fresh database", () => {
     expect(fake.table("finance_funds").some((f) => f.organization === id && f.kind === "reserve")).toBe(true);
     expect(fake.table("fund_transfers").filter((t) => t.organization === id && t.status === "done")).toHaveLength(1);
     const payments = fake.table("payment_transactions").filter((p) => p.organization === id && p.notes === DEMO_SEED_NOTE);
-    const allocs = fake.table("payment_allocations").filter((a) => a.organization === id);
+    const stateTxs = new Set(fake.table("payment_transactions").filter((t) => t.notes === STATES_NOTE).map((t) => t.id));
+    const allocs = fake.table("payment_allocations").filter((a) => !stateTxs.has(a.transaction) && a.organization === id);
     expect(payments.length).toBeGreaterThan(0);
     expect(new Set(allocs.map((a) => a.transaction))).toEqual(new Set(payments.map((p) => p.id)));
     expect(allocs.every((a) => a.fund === operating.id)).toBe(true);
@@ -296,6 +307,19 @@ describe("seedDemos — Round 3 is idempotent", () => {
     expect(fake.table("notifications").map((n) => [n.id, n.status])).toEqual([[901, "archived"], [902, "inbox"]]);
   });
 
+  it("each demo shows one of every payment state", async () => {
+    await seed(fake);
+    for (const slug of ["demo", "demo-classic"]) {
+      const id = orgId(fake, slug);
+      const mine = (c: string) => fake.table(c).filter((r) => r.organization === id);
+      expect(mine("payment_schedules").map((s) => s.amount).sort()).toEqual([200, 50].sort());
+      expect(mine("payment_transactions").filter((t) => t.notes === STATES_NOTE).map((t) => t.status).sort()).toEqual(["failed", "pending"]);
+      expect(mine("payment_methods")).toMatchObject([{ is_autopay: true }]);
+      expect(mine("pay_links")).toHaveLength(1);
+      expect(mine("payment_plans")).toMatchObject([{ status: "active" }]);
+    }
+  });
+
   it("moves forward with the calendar: a later day reschedules the one email and slides the window, without duplicating", async () => {
     await seed(fake);
     const id = orgId(fake, "demo");
@@ -308,7 +332,7 @@ describe("seedDemos — Round 3 is idempotent", () => {
     expect(emails[0]!.id).toBe(first.id); // patched, not recreated
     expect(emails[0]!.scheduled_at).toBe("2027-01-04T14:00:00.000Z");
 
-    const requests = fake.table("payment_requests").filter((r) => r.organization === id);
+    const requests = fake.table("payment_requests").filter((r) => r.organization === id && r.notes === DEMO_SEED_NOTE);
     expect(requests.some((r) => r.paid_at.startsWith("2025-12"))).toBe(false); // slid out
     expect(requests.some((r) => r.paid_at.startsWith("2026-12"))).toBe(true); // slid in
     expect(fake.table("finance_funds").find((f) => f.organization === id && f.kind === "operating")!.opening_balance_date).toBe("2026-01-01");
