@@ -3474,7 +3474,7 @@ export interface PastRate {
 	/** @description Per home, where they differ. */
 	unit_amounts?: Record<string, any> | null;
 	/** @description How often. */
-	frequency?: 'monthly' | 'quarterly' | 'yearly' | 'quarterly_monthly' | 'yearly_monthly' | 'once' | null;
+	frequency?: 'monthly' | 'quarterly' | 'yearly' | 'once' | 'quarterly_monthly' | 'yearly_monthly' | null;
 	/** @description For a once-only charge. */
 	due_date?: string | null;
 	/** @description What it was. */
@@ -3853,8 +3853,6 @@ export interface PaymentSchedule {
 	last_payment_gnerated_at?: string | null;
 	/** @description Generation cadence. Existing `frequency` stays for display; the worker reads this. */
 	cadence?: 'monthly' | 'quarterly' | 'semiannual' | 'annual' | null;
-	/** @description Bill the period's amount (a quarter's, a year's) as monthly installments that add up exactly; the extra cents in the last month (PB.9a). */
-	bill_monthly: boolean;
 	amount_source?: 'fixed' | 'per_unit_rate' | 'ownership_pct' | null;
 	/** @description { "all": true } or { "units": [unit ids] } */
 	audience?: Record<string, any> | null;
@@ -3878,6 +3876,8 @@ export interface PaymentSchedule {
 	metadata?: Record<string, any> | null;
 	/** @description Replay key: <schedule_group>:<fund> (one group per wizard submit). */
 	dedupe_key?: string | null;
+	/** @description Bill the period's amount (a quarter's, a year's) as monthly installments that add up exactly; the extra cents in the last month (PB.9a). */
+	bill_monthly?: boolean;
 }
 
 export interface PaymentTransaction {
