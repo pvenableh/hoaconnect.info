@@ -1,5 +1,6 @@
 // composables/useSelectedOrg.ts
 import type { HoaBoardMember } from "#core/types/directus";
+import { orgOnScreen, platformMembership, viewsAsPlatformAdmin } from "#core/shared/roles/org-on-screen";
 import { RESIDENCY_LABEL_FIELDS, isRepresentative as representsOwner, residencyLabel, standingFor } from "#core/shared/members/residency";
 
 /**
@@ -12,6 +13,23 @@ import { RESIDENCY_LABEL_FIELDS, isRepresentative as representsOwner, residencyL
  * - Member type (isOwner, isTenant)
  * - Board member status (isBoardMember, currentBoardTitle)
  */
+/** A community's fields as a membership carries them (`organization.*`). */
+const ORG_FIELDS = [
+  "id",
+  "name",
+  "folder",
+  "slug",
+  "custom_domain",
+  "domain_verified",
+  "settings.logo",
+  "settings.icon",
+  // The org's forced workspace theme (classic | modern | luxury) — drives
+  // the in-app nav surface + palette (see auth.vue / App/Sidebar.vue).
+  "settings.theme",
+  // Entitlement (own fields + parent billing_account, resolved up)
+  ...entitlementFields(),
+];
+
 export const useSelectedOrg = async () => {
   // Capture Nuxt context IMMEDIATELY at the top, before any awaits
   const nuxtApp = useNuxtApp();
@@ -22,7 +40,14 @@ export const useSelectedOrg = async () => {
 
   const { user } = useDirectusAuth();
   const { list: listMembers } = useDirectusItems("hoa_members");
+  const { list: listOrgs } = useDirectusItems("hoa_organizations");
   const config = useRuntimeConfig();
+  const { user: sessionUser } = useUserSession();
+
+  // The community a platform admin opened without belonging to it
+  // (core/shared/roles/org-on-screen.ts): a stand-in membership, never saved
+  // as their selection.
+  const platformViewed = useState<any | null>("platformViewedOrg", () => null);
 
   // Store selected org ID - initialize from session during SSR, localStorage on client
   const selectedOrgId = useState<string | null>("selectedOrgId", () => null);
@@ -146,19 +171,7 @@ export const useSelectedOrg = async () => {
         const result = await listMembers({
           fields: [
             "id",
-            "organization.id",
-            "organization.name",
-            "organization.folder",
-            "organization.slug",
-            "organization.custom_domain",
-            "organization.domain_verified",
-            "organization.settings.logo",
-            "organization.settings.icon",
-            // The org's forced workspace theme (classic | modern | luxury) — drives
-            // the in-app nav surface + palette (see auth.vue / App/Sidebar.vue).
-            "organization.settings.theme",
-            // Entitlement (own fields + parent billing_account, resolved up)
-            ...entitlementFields("organization"),
+            ...ORG_FIELDS.map((f) => `organization.${f}`),
             "role",
             // RoleContext needs it: an archived or inactive row carries no hats.
             "status",
@@ -246,8 +259,34 @@ export const useSelectedOrg = async () => {
     }
   );
 
+  const globalRoleId = computed<string | null>(() => {
+    const role = (sessionUser.value as any)?.role;
+    return (typeof role === "object" && role !== null ? role.id : role) ?? null;
+  });
+  const screenInput = () => ({
+    slug: (route.params.slug as string | undefined) ?? null,
+    memberships: (memberships.value as any[]) ?? [],
+    globalRoleId: globalRoleId.value,
+    appAdminRoleId: (config.public.directusRoleAppAdmin as string | undefined) ?? null,
+  });
+  // Load the address's community for a platform admin who is not a member of it.
+  const slugNow = route.params.slug as string | undefined;
+  if (viewsAsPlatformAdmin(screenInput()) && platformViewed.value?.organization?.slug !== slugNow) {
+    try {
+      const rows = (await listOrgs({ fields: ORG_FIELDS, filter: { slug: { _eq: slugNow } }, limit: 1 } as any)) as any[];
+      const org = rows?.[0];
+      nuxtApp.runWithContext(() => {
+        platformViewed.value = org ? platformMembership(org, config.public.directusRoleAppAdmin as string) : null;
+      });
+    } catch (error) {
+      console.error("[useSelectedOrg] Could not load the community on screen:", error);
+    }
+  }
+  const viewedOnScreen = computed(() => orgOnScreen({ ...screenInput(), viewed: platformViewed.value }));
+
   // Get current organization details
   const currentOrg = computed(() => {
+    if (viewedOnScreen.value) return viewedOnScreen.value as any;
     if (
       !selectedOrgId.value ||
       !memberships.value ||
@@ -426,7 +465,8 @@ export const useSelectedOrg = async () => {
   };
 
   return {
-    selectedOrgId: computed(() => selectedOrgId.value),
+    // The community on screen: the address's for a platform admin who is not a member of it.
+    selectedOrgId: computed(() => viewedOnScreen.value?.organization?.id ?? selectedOrgId.value),
     currentOrg,
     currentRole,
     memberships: computed(() => memberships.value || []),
