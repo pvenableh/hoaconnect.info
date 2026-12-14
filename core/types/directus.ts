@@ -3894,7 +3894,7 @@ export interface PaymentPlan {
 	/** @description The home. */
 	unit?: HoaUnit | string | null;
 	/** @description Where the plan is. */
-	status: 'asked' | 'active' | 'paid_off' | 'ended' | 'rejected' | 'withdrawn';
+	status?: 'asked' | 'active' | 'paid_off' | 'ended' | 'rejected' | 'withdrawn';
 	/** @description <organization>:<member>:<unit> while asked or active; empty after. One open plan per home and owner. */
 	open_key?: string | null;
 	/** @description What the plan covered when asked, in cents. */
