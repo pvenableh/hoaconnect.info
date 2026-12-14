@@ -1616,7 +1616,7 @@ export function booksReadSpecs(
     },
     links: { collection: "hoa_member_units", fields: ["member_id", "unit_id", "member_type"], filter: { unit_id: org }, limit: -1 },
     expenses: { collection: "payment_expenses", fields: ["id", "fund", "status", "amount", "paid_date", "expense_date"], filter: { ...org, status: { _eq: "paid" } }, limit: -1 },
-    transfers: { collection: "fund_transfers", fields: ["id", "from_fund", "to_fund", "amount", "status", "date", "source"], filter: { ...org, status: { _eq: "done" } }, limit: -1 },
+    transfers: { collection: "fund_transfers", fields: ["id", "from_fund", "to_fund", "amount", "status", "date", "source", "reason"], filter: { ...org, status: { _eq: "done" } }, limit: -1 },
     waivers: { collection: "money_approvals", fields: ["charge", "kind", "state", "amount", "decided_at"], filter: { ...org, kind: { _eq: "waive" }, state: { _eq: "approved" } }, limit: -1 },
     people: { collection: "hoa_members", fields: ["id", "first_name", "last_name", "email"], filter: org, limit: -1 },
     // Rule 20 (4.11).

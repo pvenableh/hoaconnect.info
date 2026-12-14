@@ -21,6 +21,7 @@ import { cents, fromCents } from "#core/shared/money/charge-corrections";
 import { sweepAccountFor, type SweepSuggestion } from "#core/shared/funds/sweep";
 import { readSweepState, type SweepState } from "#core/server/utils/fund-sweep";
 import { transferSubject } from "#core/server/utils/money-approvals";
+import { movedAtBankSentence } from "#core/shared/funds/bank-move";
 
 const body = z
   .object({
@@ -40,11 +41,11 @@ const day = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US"
 function reasonFor(state: SweepState, item: SweepSuggestion, movedOn: string): string {
   const name = String(state.funds.find((f) => f.id === item.fundId)?.name ?? "the fund");
   if (item.reason === "returned_payment") {
-    return `A returned payment: ${name} holds money that is Operating's. Moved at the bank ${day(movedOn)}. Check with your attorney before taking money out of a reserve account.`;
+    return `A returned payment: ${name} holds money that is Operating's. Check with your attorney before taking money out of a reserve account. ${movedAtBankSentence(day(movedOn))}`;
   }
   const n = item.payments.length;
   const since = item.since ? ` since ${day(item.since)}` : "";
-  return `${name}'s share of ${n === 1 ? "1 payment" : `${n} payments`}${since}. Moved at the bank ${day(movedOn)}.`;
+  return `${name}'s share of ${n === 1 ? "1 payment" : `${n} payments`}${since}. ${movedAtBankSentence(day(movedOn))}`;
 }
 
 export default defineEventHandler(async (event) => {

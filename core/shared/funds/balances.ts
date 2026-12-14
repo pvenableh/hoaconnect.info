@@ -6,7 +6,8 @@
  *
  * - Money in: every allocation row on the fund (refunds are negative).
  * - Money out: expenses that are `paid` (Q6); committed ones are not cash.
- * - Transfers: `done` only.
+ * - Transfers: `done` only, and never a bank move I Moved It recorded
+ *   (`isBankMove`): that money was already the fund's.
  * - A null fund reads as the org's operating fund.
  * - Rows dated before a fund's `opening_balance_date` are inside the opening
  *   balance and skipped; rows after `asOf` are skipped.
@@ -15,6 +16,7 @@
  */
 import { cents, fromCents } from "../money/charge-corrections";
 import { dueBetweenFunds } from "../bank/holdings";
+import { isBankMove } from "./bank-move";
 
 type Ref = string | { id: string } | null | undefined;
 const refId = (r: Ref): string | null => (r == null ? null : typeof r === "string" ? r : (r.id ?? null));
@@ -56,6 +58,9 @@ export interface TransferRow {
   amount: unknown;
   status?: string | null;
   date?: string | null;
+  /** With `reason`, tells a bank move (`isBankMove`) from a fund move. */
+  source?: string | null;
+  reason?: string | null;
 }
 
 /**
@@ -142,7 +147,7 @@ export function fundBalances(input: {
     if (id) acc.get(id)!.out += cents(e.amount);
   }
   for (const t of input.transfers) {
-    if (t.status !== "done") continue;
+    if (t.status !== "done" || isBankMove(t)) continue;
     const amount = cents(t.amount);
     const from = counts(t.from_fund, t.date);
     const to = counts(t.to_fund, t.date);
