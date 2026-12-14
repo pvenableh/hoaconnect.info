@@ -102,6 +102,9 @@ const ROUTES = {
   statement: "#core/server/api/org/receivables/statement.get",
   desk: "#core/server/api/org/money/desk.get",
   autopay: "#core/server/api/org/money/payment-plans/[id]/autopay.post",
+  detail: "#core/server/api/org/money/my-charges/[id].get",
+  waive: "#core/server/api/org/money/charges/[id]/waive.post",
+  move: "#core/server/api/org/money/charges/[id]/move.post",
 };
 
 const as = (who: Who) => (state.who = who);
@@ -255,6 +258,22 @@ describe("the ask", () => {
     await expect(ask()).rejects.toMatchObject({ statusCode: 409 });
   });
 
+  it("refuses a waive or move on a covered charge while the board decides the plan (7.3)", async () => {
+    const res = await ask();
+    as(WHO.admin);
+    const waive = (id: string) => h.waive!(ev({ params: { id }, body: { orgId: ORG, reason: "Hardship" } }));
+    const move = (id: string) => h.move!(ev({ params: { id }, body: { orgId: ORG, member: M.pat, reason: "Wrong home" } }));
+    await expect(waive(C.dues)).rejects.toMatchObject({ statusCode: 409, message: expect.stringContaining("payment plan") });
+    await expect(move(C.roof)).rejects.toMatchObject({ statusCode: 409, message: expect.stringContaining("payment plan") });
+    expect(table("money_approvals").filter((a) => a.kind !== "plan")).toHaveLength(0);
+    // A charge the plan does not cover is asked as before; withdrawn, the covered one is too.
+    await expect(waive(C.next)).resolves.toMatchObject({ approval: { state: "pending" } });
+    as(WHO.bob);
+    await h.withdraw!(ev({ params: { id: res.plan.id }, body: { orgId: ORG } }));
+    as(WHO.admin);
+    await expect(waive(C.dues)).resolves.toMatchObject({ approval: { state: "pending" } });
+  });
+
   it("shows on the approvals screen with its headline and covered charges", async () => {
     await ask();
     as(WHO.pat);
@@ -405,6 +424,42 @@ describe("the board changes the schedule", () => {
   });
 });
 
+describe("who decides (7.3)", () => {
+  const UNIT13 = uuid(402);
+  const behind = () => {
+    table("hoa_units").push({ id: UNIT13, organization: ORG, unit_number: "13" });
+    table("hoa_member_units").push({ id: uuid(403), member_id: M.pat, unit_id: UNIT13, member_type: "owner", end_date: null, is_primary_unit: true });
+    table("payment_requests").push({ ...charge(uuid(904), "October dues", "monthly_dues", 300, 0, "2026-10-01"), member: M.pat, unit: UNIT13 });
+  };
+
+  it("a board seat never decides their own household's plan, even when the office asked for it", async () => {
+    behind();
+    as(WHO.admin);
+    const res = await ask({ memberId: M.pat, unitId: UNIT13 });
+    as(WHO.pat);
+    await expect(decide(res.approval.id, "approve")).rejects.toMatchObject({ statusCode: 403, message: expect.stringContaining("your own payment plan") });
+    as(WHO.ann);
+    await decide(res.approval.id, "approve");
+    as(WHO.sam);
+    await decide(res.approval.id, "approve");
+    expect(plan()).toMatchObject({ member: M.pat, status: "active" });
+    // Nor whether to end it.
+    as(WHO.sam);
+    const end = await h.end!(ev({ params: { id: plan().id }, body: { orgId: ORG, reason: "Missed three" } }));
+    as(WHO.pat);
+    await expect(decide(end.approval.id, "reject")).rejects.toMatchObject({ statusCode: 403 });
+  });
+
+  it("an ask whose household is gone is withdrawn only by whoever asked or an admin", async () => {
+    const res = await ask();
+    plan().member = null;
+    as(WHO.other);
+    await expect(h.withdraw!(ev({ params: { id: res.plan.id }, body: { orgId: ORG } }))).rejects.toMatchObject({ statusCode: 403 });
+    as(WHO.admin);
+    await expect(h.withdraw!(ev({ params: { id: res.plan.id }, body: { orgId: ORG } }))).resolves.toMatchObject({ status: "withdrawn" });
+  });
+});
+
 describe("ending a running plan", () => {
   it("approved, what is not yet due is due that day", async () => {
     const res = await running();
@@ -464,6 +519,21 @@ describe("as the screens read it", () => {
       ["Roof assessment: moved to payment plan", -15000],
     ]);
     expect(after.closingCents).toBe(before);
+  });
+
+  it("a covered charge's own page says what moved to the plan, not canceled (7.3)", async () => {
+    await running();
+    as(WHO.bob);
+    const detail = (id: string) => h.detail!(ev({ params: { id }, query: { orgId: ORG } }));
+    // Nothing paid: closed, all of it moved.
+    const dues = (await detail(C.dues)).charge;
+    expect(dues).toMatchObject({ status: "canceled", moved_to_plan: 300 });
+    expect(dues.metadata).toBeUndefined();
+    // Part paid: what was paid stays, the rest moved.
+    expect((await detail(C.roof)).charge).toMatchObject({ status: "paid", amount: 100, moved_to_plan: 150 });
+    // Neither a plan's own payment nor a charge it never closed reads as moved.
+    expect((await detail(C.next)).charge.moved_to_plan).toBeNull();
+    expect((await detail(installments()[0]!.id)).charge.moved_to_plan).toBeNull();
   });
 });
 

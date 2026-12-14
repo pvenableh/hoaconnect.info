@@ -147,10 +147,12 @@ export function planFeesAndInterest(input: {
   onTheirWay?: Iterable<string>;
   /** Canceled (waived) interest lines: their days are not posted again. */
   waivedInterest?: readonly ChargeLike[];
+  /** Canceled payment plan lines: a late fee already on one still counts for its installment. */
+  closedPlanLines?: readonly ChargeLike[];
 }): FeesAndInterest {
   const onTheirWay = new Set(input.onTheirWay ?? []);
   return {
-    lateFees: lateFeesToApply([...input.charges], lateFeePolicyOf(input.org), input.asOf, onTheirWay),
+    lateFees: lateFeesToApply([...input.charges], lateFeePolicyOf(input.org), input.asOf, onTheirWay, input.closedPlanLines ?? []),
     interest: interestToPost(input.charges, input.allocations, interestPolicyOf(input.org), input.asOf, { onTheirWay, mode: "month", waived: input.waivedInterest }),
   };
 }

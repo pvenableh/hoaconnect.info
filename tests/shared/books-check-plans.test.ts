@@ -150,7 +150,16 @@ describe("rule 26: each seeded wrong row is named", () => {
     expect(messages(rows, 26)).toEqual(['"Late fee early": posted 2027-02-16, before payment 1 of Payment plan p1 was late (after 2027-02-16)']);
     rows.charges.pop();
     rows.charges.push(fee("one", "2027-02-17"), fee("two", "2027-02-20"));
-    expect(messages(rows, 26)).toEqual(["Payment plan p1: 2 late fees on the payment due 2027-02-01 for one period"]);
+    expect(messages(rows, 26)).toEqual(["Payment plan p1: 2 late fees on payment 1 for one period"]);
+  });
+
+  it("(4) two installments a sale moved onto one day, each late before it moved, are not two fees on one (7.3)", () => {
+    const rows = planned();
+    const fee = (id: string, parent: string, day: string): BooksCharge => ({ id, title: `Late fee ${id}`, status: "active", member: "ben", unit: "u1", fund: "op", amount: "25.00", amount_paid: "0.00", amount_remaining: "25.00", due_date: day, request_type: "late_fee", source: "late_fee", source_id: parent, date_created: `${day}T06:00:00Z` });
+    rows.charges.push(fee("one", "p1a", "2027-02-17"), fee("two", "p1b", "2027-03-17"));
+    // The home was sold as of Jan 31, found later: both payments now read due that day.
+    for (const c of rows.charges) if (c.source === "plan") c.due_date = "2027-01-31";
+    expect(messages(rows, 26)).toEqual([]);
   });
 
   it("(4) a late fee or interest posted on a covered charge after the ask", () => {

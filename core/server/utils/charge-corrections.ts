@@ -98,7 +98,7 @@ export async function chargesWithPayments(chargeIds: readonly string[]): Promise
 /** A charge row as the rules read it. */
 export function factsOf(
   row: any,
-  extra: { lateFees?: readonly LateFeeFacts[]; hasTransactions?: boolean; approvalOpen?: boolean } = {}
+  extra: { lateFees?: readonly LateFeeFacts[]; hasTransactions?: boolean; approvalOpen?: boolean; planAsked?: boolean } = {}
 ): ChargeFacts {
   return {
     status: row.status ?? null,
@@ -114,14 +114,37 @@ export function factsOf(
     lateFees: extra.lateFees ?? [],
     hasTransactions: !!extra.hasTransactions,
     approvalOpen: !!extra.approvalOpen,
+    planAsked: !!extra.planAsked,
   };
 }
 
 /** One charge's facts, read now. */
 export async function chargeFacts(orgId: string, row: any): Promise<ChargeFacts> {
   const id = String(row.id);
-  const [fees, paid, open] = await Promise.all([lateFeesOf(orgId, [id]), chargesWithPayments([id]), openChargeApprovals(orgId, id)]);
-  return factsOf(row, { lateFees: fees.get(id) ?? [], hasTransactions: paid.has(id), approvalOpen: open.length > 0 });
+  const [fees, paid, open, asked] = await Promise.all([
+    lateFeesOf(orgId, [id]),
+    chargesWithPayments([id]),
+    openChargeApprovals(orgId, id),
+    askedPlanCovers(orgId, idOf(row.member), id),
+  ]);
+  return factsOf(row, { lateFees: fees.get(id) ?? [], hasTransactions: paid.has(id), approvalOpen: open.length > 0, planAsked: asked });
+}
+
+/**
+ * Whether an asked payment plan of the household covers the charge: approving
+ * the plan closes it, so a waiver or move asked now would be closed unheard
+ * (docs/spec-payment-plans.md §2.1, the other way round).
+ */
+export async function askedPlanCovers(orgId: string, memberId: string | null, chargeId: string): Promise<boolean> {
+  if (!memberId) return false;
+  const plans = ((await getTypedDirectus().request(
+    readItems("payment_plans" as any, {
+      filter: { organization: { _eq: orgId }, member: { _eq: memberId }, status: { _eq: "asked" } } as any,
+      fields: ["id", "covered"] as any,
+      limit: -1,
+    })
+  )) ?? []) as Array<{ covered?: unknown }>;
+  return plans.some((p) => Array.isArray(p.covered) && p.covered.map(String).includes(chargeId));
 }
 
 /** The household's user on a charge (`member.user`), when it has one. */

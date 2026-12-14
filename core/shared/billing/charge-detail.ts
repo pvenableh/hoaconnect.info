@@ -58,6 +58,8 @@ export interface DetailCharge {
   paid_at?: string | null;
   waiver?: unknown;
   withdrawn_at?: string | null;
+  /** What a payment plan took over from it, in dollars (docs/spec-payment-plans.md §3.5); null when none. */
+  moved_to_plan?: number | null;
 }
 
 export interface ChargeReceipt {
@@ -312,6 +314,51 @@ export function chargeReceipt(charge: DetailCharge, payments: DetailPayment[]): 
 
 /** A charge the board waived in full: canceled, with a waive approval on it. */
 export const isWaived = (c: Pick<DetailCharge, "status" | "waiver">) => c.status === "canceled" && !!c.waiver;
+
+/** Closed by a payment plan with nothing paid on it: all of it is owed in the plan's payments instead. */
+export const isMovedToPlan = (c: Pick<DetailCharge, "status" | "moved_to_plan">) => c.status === "canceled" && c.moved_to_plan != null;
+
+/**
+ * What a payment plan took over from each charge, in cents, by charge id
+ * (docs/spec-payment-plans.md §3.5): the plan's `moved` line for a charge
+ * that names the plan in `metadata.plan`, else, for one closed with nothing
+ * paid, what it still read as owed. Charges no plan closed are left out.
+ */
+export function movedToPlanCents(
+  rows: ReadonlyArray<{ id: unknown; status?: unknown; metadata?: unknown; amount?: unknown; amount_remaining?: unknown }>,
+  plans: ReadonlyArray<{ id: unknown; moved?: unknown }>,
+): Map<string, number> {
+  const lines = new Map<string, number>();
+  for (const p of plans) {
+    for (const m of Array.isArray(p.moved) ? (p.moved as Array<{ charge?: unknown; cents?: unknown }>) : []) {
+      if (m?.charge != null) lines.set(`${String(p.id)}:${String(m.charge)}`, Math.round(Number(m.cents) || 0));
+    }
+  }
+  const out = new Map<string, number>();
+  for (const r of rows) {
+    const plan = planOfMeta(r.metadata);
+    if (!plan) continue;
+    const id = String(r.id);
+    const line = lines.get(`${plan}:${id}`);
+    if (line != null) out.set(id, line);
+    else if (r.status === "canceled") out.set(id, Math.round((Number(r.amount_remaining ?? r.amount) || 0) * 100));
+  }
+  return out;
+}
+
+/** The plan a covered charge was moved to (`metadata.plan`), or null. */
+export function planOfMeta(metadata: unknown): string | null {
+  let m = metadata;
+  if (typeof m === "string") {
+    try {
+      m = JSON.parse(m);
+    } catch {
+      return null;
+    }
+  }
+  const plan = m && typeof m === "object" ? (m as { plan?: unknown }).plan : null;
+  return plan ? String(plan) : null;
+}
 
 /**
  * What a resident may see of a waive or move approval on their charge: what

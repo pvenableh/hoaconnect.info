@@ -47,6 +47,13 @@ import { buildPack, packProblems, settledMonths, type PackRows } from "./bookkee
 import { routePayoutsRule, routedPayoutClearing, type RouteCheckRows, type RouteRunRow } from "../funds/route-check";
 import { parsePlanChargeKey } from "../billing/payment-plan";
 
+/** Two plan lines of one installment: the same payment number, else (no key) the same due date. */
+const sameInstallment = (a: { dedupe_key?: unknown; due_date?: unknown }, b: { dedupe_key?: unknown; due_date?: unknown }): boolean => {
+  const na = parsePlanChargeKey(a.dedupe_key as never)?.n;
+  const nb = parsePlanChargeKey(b.dedupe_key as never)?.n;
+  return na != null && nb != null ? na === nb : String(a.due_date ?? "").slice(0, 10) === String(b.due_date ?? "").slice(0, 10);
+};
+
 type Ref = string | { id?: unknown } | null | undefined;
 const idOf = (v: unknown): string | null =>
   v && typeof v === "object" ? (((v as { id?: unknown }).id as string | undefined) ?? null) : v ? String(v) : null;
@@ -1184,12 +1191,12 @@ function interestRule(rows: BooksRows): { checked: number; failures: BooksFailur
   const feeHistory = lateFeeHistoryOf(rows.community?.late_fee_history);
   const feeDay = (fee: BooksCharge) => String(fee.due_date ?? fee.date_created ?? "").slice(0, 10);
   const fees = live.filter((c) => c.request_type === "late_fee" && c.source_id && c.source !== "plan");
-  // A fee on a plan installment is worked on the whole installment (§4.2): its lines with the same plan and due date.
+  // A fee on a plan installment is worked on the whole installment (§4.2): its lines of the same plan and payment number.
   const installmentCents = (parent: BooksCharge, at: string | null | undefined): number =>
     parent.source !== "plan"
       ? cents(parent.amount) + waivedCents(rows, parent.id, at)
       : rows.charges
-          .filter((c) => c.source === "plan" && c.source_id === parent.source_id && ymd(c.due_date) === ymd(parent.due_date) && c.status !== "draft")
+          .filter((c) => c.source === "plan" && c.source_id === parent.source_id && sameInstallment(c, parent) && c.status !== "draft")
           .reduce((s, c) => s + cents(c.amount) + waivedCents(rows, c.id, at), 0);
   const feeTotals = new Map<string, number>();
   // Fees per parent, oldest first: what the cap had left for each.
@@ -1347,11 +1354,13 @@ function planRule(rows: BooksRows): { checked: number; failures: BooksFailure[] 
       const s = lateFeeSettingsOn(feeDay, feeHistory, feeNow);
       const lateFrom = addDays(ymd(parent.due_date), Math.max(0, Math.floor(Number(s.graceDays ?? 0))));
       if (!(lateFrom < feeDay)) failures.push({ message: `${title(fee)}: posted ${feeDay}, before payment ${parsePlanChargeKey(parent.dedupe_key)?.n ?? "?"} of ${label(p)} was late (after ${lateFrom})`, rows: [charge(fee.id), charge(parent.id), planRef(p.id)] });
-      const k = `${ymd(parent.due_date)}|${s.repeat === "monthly" ? feeDay.slice(0, 7) : "once"}`;
+      // One installment is one payment number (an ending may move two onto one day: still two).
+      const n = parsePlanChargeKey(parent.dedupe_key)?.n;
+      const k = `${n != null ? `payment ${n}` : `the payment due ${ymd(parent.due_date)}`}|${s.repeat === "monthly" ? feeDay.slice(0, 7) : "once"}`;
       perInstallment.set(k, [...(perInstallment.get(k) ?? []), fee]);
     }
     for (const [k, list] of perInstallment) {
-      if (list.length > 1) failures.push({ message: `${label(p)}: ${list.length} late fees on the payment due ${k.split("|")[0]} for one period`, rows: [planRef(p.id), ...list.map((f) => charge(f.id))] });
+      if (list.length > 1) failures.push({ message: `${label(p)}: ${list.length} late fees on ${k.split("|")[0]} for one period`, rows: [planRef(p.id), ...list.map((f) => charge(f.id))] });
     }
     const asked = p.date_created ? String(p.date_created) : null;
     const covered = new Set(moved.map((m) => c0(m.charge)).filter(Boolean) as string[]);

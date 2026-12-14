@@ -45,6 +45,8 @@ export interface ChargeFacts {
   readonly lateFees?: readonly LateFeeFacts[];
   /** A waive or move approval is open on it. */
   readonly approvalOpen?: boolean;
+  /** A payment plan the board is still deciding covers it (docs/spec-payment-plans.md §2.1). */
+  readonly planAsked?: boolean;
 }
 
 export const cents = (v: unknown): number => {
@@ -88,6 +90,8 @@ const NOT_OPEN = "Only a charge that is still owed can be corrected.";
 const APPROVAL_OPEN = "A waiver or move of this charge is awaiting approval.";
 /** A payment plan's installment (docs/spec-payment-plans.md §5.6): only a waiver changes it. */
 const IN_PLAN = "It is part of a payment plan.";
+/** Approving the plan would close it, and the waiver or move with it, unheard (7.3). */
+const PLAN_ASKED = "The board is deciding a payment plan that covers this charge. Ask again when it has answered.";
 export const isPlanCharge = (c: Pick<ChargeFacts, "source">) => c.source === "plan";
 
 /**
@@ -156,6 +160,7 @@ export function raisedAmount(c: ChargeFacts, next: unknown): { amount: number; a
 export function waiveRefusal(c: ChargeFacts, cut?: unknown): string | null {
   if (!isOpenChargeStatus(c.status)) return `This charge is already ${c.status === "paid" ? "paid" : "canceled"}.`;
   if (c.approvalOpen) return APPROVAL_OPEN;
+  if (c.planAsked) return PLAN_ASKED;
   if (cut == null || cut === "") return null;
   const n = Number(cut);
   if (!Number.isFinite(n) || cents(n) <= 0) return "Enter an amount more than zero.";
@@ -186,6 +191,7 @@ export function moveRefusal(c: ChargeFacts): string | null {
   if (isPlanCharge(c)) return IN_PLAN;
   if (c.request_type === "late_fee") return "A late fee follows its charge: move the charge instead.";
   if (c.approvalOpen) return APPROVAL_OPEN;
+  if (c.planAsked) return PLAN_ASKED;
   if (cents(c.amount_paid) > 0 || c.hasTransactions) return "A payment has been made on it. Ask to Waive it and enter it again.";
   if (chargedLateFees(c).some((f) => cents(f.amount_paid) > 0)) return "A late fee on it has been paid. Ask to Waive it and enter it again.";
   return null;

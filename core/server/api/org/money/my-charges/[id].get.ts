@@ -42,7 +42,9 @@ import {
   chargeDetailFilter,
   chargeFundName,
   managedDetailFilter,
+  movedToPlanCents,
   paymentsFromAllocations,
+  planOfMeta,
   splitChargeAndFees,
   type ChargeApprovalView,
   type StoredAllocation,
@@ -54,7 +56,7 @@ import { chargesOnTheirWay, PENDING_TX_FIELDS } from "#core/shared/billing/pendi
 const CHARGE_FIELDS = [
   "id", "title", "description", "status", "request_type", "source", "source_id",
   "amount", "amount_paid", "amount_remaining", "due_date", "paid_at", "period_start", "period_end",
-  "waiver", "withdrawn_at", "organization", "member.id", "unit.unit_number", "fund.id", "fund.name",
+  "waiver", "withdrawn_at", "organization", "metadata", "member.id", "unit.unit_number", "fund.id", "fund.name",
   "member.units.is_primary_unit", "member.units.end_date", "member.units.unit_id.unit_number",
 ];
 
@@ -94,6 +96,8 @@ export default defineEventHandler(async (event) => {
 
   const memberId = typeof charge.member === "object" && charge.member ? String(charge.member.id) : String(charge.member);
   const subjects = [String(charge.id), ...lateFees.map((f: any) => String(f.id))];
+  // A payment plan that closed it or its fees (7.3): what moved, so the page says so.
+  const planIds = [...new Set([charge, ...lateFees].map((c: any) => planOfMeta(c.metadata)).filter((x): x is string => !!x))];
 
   const { read, lead } = await readBatchWithLead(readItemsBatch, {
     allocations: {
@@ -123,11 +127,20 @@ export default defineEventHandler(async (event) => {
       fields: [...PENDING_TX_FIELDS],
       limit: 200,
     },
+    ...(planIds.length
+      ? { plans: { collection: "payment_plans", filter: { organization: { _eq: orgId }, id: { _in: planIds } }, fields: ["id", "moved"], limit: planIds.length } }
+      : {}),
   }, orgId);
   const { allocations, operating, approvals, pending } = read;
+  const moved = movedToPlanCents([charge, ...lateFees] as any[], ((read as { plans?: unknown[] }).plans ?? []) as any[]);
 
   const op = (operating ?? [])[0] as { name?: string | null } | undefined;
-  const withFund = <T extends { fund?: any }>(c: T) => ({ ...c, fundName: chargeFundName(c, op) });
+  // `metadata` is read for the plan only: the page is not given the rest of it.
+  const withFund = <T extends { fund?: any; id?: any; metadata?: unknown }>({ metadata: _m, ...c }: T) => ({
+    ...c,
+    fundName: chargeFundName(c, op),
+    moved_to_plan: moved.has(String(c.id)) ? moved.get(String(c.id))! / 100 : null,
+  });
 
   // The member's held credit (rows with no charge), from the rows already read:
   // the page's Pay button names no amount while credit is held, because the

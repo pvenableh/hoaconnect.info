@@ -1,0 +1,32 @@
+/**
+ * A charge a payment plan closed, as its own page reads it (7.3): what moved,
+ * from the plan's `moved` line, or for one closed with nothing paid what it
+ * still read as owed. docs/spec-payment-plans.md §3.5, §8.1.
+ */
+import { describe, it, expect } from "vitest";
+import { isMovedToPlan, movedToPlanCents, planOfMeta } from "#core/shared/billing/charge-detail";
+
+describe("movedToPlanCents", () => {
+  const plans = [{ id: "p1", moved: [{ charge: "a", cents: 30000 }, { charge: "b", cents: 15000 }] }];
+
+  it("reads the plan's line for each charge that names the plan", () => {
+    const rows = [
+      { id: "a", status: "canceled", metadata: { plan: "p1" }, amount: 300, amount_remaining: 300 },
+      { id: "b", status: "paid", metadata: JSON.stringify({ plan: "p1" }), amount: 100, amount_remaining: 0 },
+      { id: "c", status: "active", metadata: null, amount: 300, amount_remaining: 300 },
+    ];
+    expect([...movedToPlanCents(rows, plans)]).toEqual([["a", 30000], ["b", 15000]]);
+  });
+
+  it("falls back to what a canceled charge owed when the plan is not read", () => {
+    expect([...movedToPlanCents([{ id: "a", status: "canceled", metadata: { plan: "p9" }, amount: 25, amount_remaining: 25 }], [])]).toEqual([["a", 2500]]);
+    expect(movedToPlanCents([{ id: "b", status: "paid", metadata: { plan: "p9" }, amount: 100 }], []).size).toBe(0);
+  });
+
+  it("knows a closed charge from a waived one", () => {
+    expect(isMovedToPlan({ status: "canceled", moved_to_plan: 300 })).toBe(true);
+    expect(isMovedToPlan({ status: "canceled", moved_to_plan: null })).toBe(false);
+    expect(isMovedToPlan({ status: "paid", moved_to_plan: 150 })).toBe(false);
+    expect(planOfMeta("not json")).toBeNull();
+  });
+});
