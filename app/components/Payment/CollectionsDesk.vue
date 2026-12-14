@@ -389,7 +389,7 @@ useShortcuts([
           <template v-if="desk.figures.ratePercent != null">
             <span aria-hidden="true">·</span>
             <AppButton variant="link" size="sm" class="h-auto p-0 type-meta t-text-muted" data-testid="desk-rate" @click="openFigure = 'rate'">
-              {{ desk.figures.ratePercent }}%<span class="sr-only"> collection rate</span>
+              {{ desk.figures.ratePercent }}% of {{ monthName }} bills paid
             </AppButton>
           </template>
         </p>

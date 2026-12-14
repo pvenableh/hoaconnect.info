@@ -104,6 +104,15 @@ describe("GET autopay", () => {
     const res = await get(event);
     expect(res).toMatchObject({ on: true, scope: "dues", method: { label: "Chase ••6789" }, next: { totalCents: 40300, chargeIds: ["c1"] }, held: "waiting_notice", lastRun: null });
   });
+  it("never names a run dated after today as the last payment (8.3)", async () => {
+    Object.assign(methods[0]!, { is_autopay: true, autopay_authorized_at: "2026-01-01T00:00:00Z", autopay_scope: "dues" });
+    const intent = (date: string, amount: number) => ({ status: "succeeded", amount, metadata: { member_id: ME, autopay_date: date, autopay_charge_ids: "c1" } });
+    search.mockResolvedValue({ data: [intent("2026-01-02", 40300), intent("2999-01-25", 25000)] });
+    const res = await get(event);
+    expect(res.lastRun).toMatchObject({ date: "2026-01-02", totalCents: 40300 });
+    search.mockResolvedValue({ data: [intent("2999-01-25", 25000)] });
+    expect((await get(event)).lastRun).toBeNull();
+  });
   it("leaves a dues line funds-off has paused out of the estimate (plan-payments-easy Decided 13)", async () => {
     Object.assign(methods[0]!, { is_autopay: true, autopay_authorized_at: "2026-01-01T00:00:00Z", autopay_scope: "dues" });
     charges = [];

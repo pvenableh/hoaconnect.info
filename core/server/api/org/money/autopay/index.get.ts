@@ -114,7 +114,8 @@ export default defineEventHandler(async (event) => {
     plansOnAutopayOf(r.plans),
   );
 
-  const last = [...attempts].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : Number(!!a.retryOf) - Number(!!b.retryOf))).at(-1);
+  // A run dated after today never happened: a test-mode worker run with its clock moved ahead left one (8.3's walk).
+  const last = attempts.filter((a) => a.date <= today).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : Number(!!a.retryOf) - Number(!!b.retryOf))).at(-1);
   const { held = null, ...nextRun } = next ?? {};
   return {
     ...base,

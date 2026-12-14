@@ -4,6 +4,7 @@ import type { HoaMember, HoaOrganization, PaymentRequest } from "#core/types/dir
 import type { DuesGroup, ScheduleListRow } from "#core/shared/billing/schedule-group";
 import { isCountedExpense } from "#core/shared/expenses/expense-writes";
 import { calendarDayOf, formatCalendarDay } from "#core/shared/calendar-day";
+import { activityAmount, type ActivityTone } from "#core/shared/money/activity-amount";
 import type { ChargeRow } from "#core/app/composables/useMoneyReads";
 import type { ChargeSheetMode } from "#core/app/composables/useChargesResource";
 
@@ -260,6 +261,7 @@ const onDuesSaved = async () => {
 
 // --- Formatting ---------------------------------------------------------
 const currency = chargeCurrency;
+const ACTIVITY_TONE: Record<ActivityTone, string> = { in: "text-success", out: "text-destructive", void: "t-text-muted line-through" };
 // A due date is a calendar day, not a moment: shown as written, never a day
 // early west of UTC (core/shared/calendar-day.ts). Timestamps stay local.
 const fdate = (d?: string | null) => formatCalendarDay(d);
@@ -676,8 +678,8 @@ const TYPE_FILTERS = [
               <span class="t-text-muted">{{ fdate(value as string) }}</span>
             </template>
             <template #cell-amount="{ row }">
-              <span class="font-medium" :class="[row.kind === 'in' ? 'text-success' : 'text-destructive', row.state === 'failed' ? 'line-through opacity-60' : '']">
-                {{ row.kind === 'in' ? '+' : '−' }}{{ currency(row.amount) }}
+              <span class="font-medium" :class="ACTIVITY_TONE[activityAmount(row).tone]" data-testid="activity-amount">
+                {{ activityAmount(row).sign }}{{ currency(row.amount) }}
               </span>
             </template>
           </AppDataTable>

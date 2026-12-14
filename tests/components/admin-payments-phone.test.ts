@@ -150,6 +150,8 @@ describe("the collections desk, on a phone", () => {
     expect(w.find("[data-testid=desk-billed]").text()).toContain("$900.00");
     expect(w.find("[data-testid=desk-collected]").text()).toContain("$300.00");
     expect(w.find("[data-testid=desk-rate]").text()).toContain("33%");
+    // The rate says what it counts, so it never reads as Collected over Billed (8.3).
+    expect(w.find("[data-testid=desk-rate]").text()).toMatch(/^33% of \w+ bills paid$/);
     expect(w.find("[data-testid=tab-past_grace]").text()).toContain("3");
     expect(rowsOf(w).map((r) => r.text())).toHaveLength(3);
     expect(rowsOf(w)[0]!.text()).toContain("Dee Older");
