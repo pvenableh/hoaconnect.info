@@ -21,7 +21,7 @@ Pure code: `core/shared/home/setup-progress.ts`, `setupProgress(org, counts)`. I
 | Key | Step | Required | Done when | Opens |
 |---|---|---|---|---|
 | `units` | Units entered | yes | unit rows ≥ `declared_units` (≥ 1 when nothing was declared); shows "12 of 40" | `/admin/units` |
-| `members` | Members invited | yes | anyone besides the first admin: more than one member row, or any pending or accepted invitation | `/admin/members?tab=invite` |
+| `members` | Members added (was "Members invited", D-158) | yes | anyone besides the first admin: more than one member row, or any pending or accepted invitation | `/admin/members?tab=invite` |
 | `board` | Board seated | no | at least one current, published board term (no end date, or ending today or later) | `/board` |
 | `features` | Features chosen | no | the Features form has been saved once (`modules` is not null) | `/admin/settings/organization?tab=modules` |
 | `payouts` | Payouts connected | yes, **only when payments is on** | Stripe Connect onboarding is `active` | `/admin/settings/organization?tab=payments` |

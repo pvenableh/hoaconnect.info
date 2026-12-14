@@ -332,12 +332,16 @@ const TYPE_FILTERS = [
           { label: 'Manage expenses', icon: 'lucide:receipt', to: buildOrgPath('/admin/expenses') },
           { label: 'Opening balances', icon: 'lucide:landmark', to: buildOrgPath('/admin/payments/opening') },
           { label: 'Launch letter', icon: 'lucide:mail', to: buildOrgPath('/admin/payments/launch') },
+          { label: 'Go live with payments', icon: 'lucide:list-checks', to: buildOrgPath('/admin/payments/go-live') },
         ]"
       >
       </AppPageHeader>
 
       <!-- The community's own Stripe mode (spec-payments-exact §7): a test community says so on every money screen. -->
       <PaymentTestModeBand :org-id="selectedOrgId" />
+
+      <!-- Package 5.4: what is left before owners pay, while a required step is open. -->
+      <HomePaymentsLaunch v-if="selectedOrgId" :org-id="selectedOrgId" compact />
 
       <!-- Package 4.11: an opening balance still under review, until every opening dollar is in a fund. -->
       <OpeningHubRow

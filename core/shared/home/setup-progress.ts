@@ -110,10 +110,9 @@ export function setupProgress(org: SetupProgressOrg | null | undefined, counts: 
   const invited = others > 0 || counts.invitations > 0;
   step({
     key: "members",
-    label: "Members invited",
-    detail: invited
-      ? [others && plural(others, "member"), counts.invitations && plural(counts.invitations, "invitation")].filter(Boolean).join(", ")
-      : "Only you so far",
+    // "Added", not "invited": an import adds members and invites nobody (D-158).
+    label: "Members added",
+    detail: invited ? `${plural(others, "member")}, ${counts.invitations} invited` : "Only you so far",
     done: invited,
     // Until done, the step opens the import sheet (Session 4); after, the page.
     path: invited ? "/admin/members" : "/admin/members?import=1",

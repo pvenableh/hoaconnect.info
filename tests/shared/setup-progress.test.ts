@@ -99,8 +99,8 @@ describe("setupProgress — one step at a time", () => {
     const m = (members: number, invitations: number) => byKey(setupProgress({}, { ...none, members, invitations })).members;
     expect(m(1, 0)).toMatchObject({ done: false, detail: "Only you so far" });
     expect(m(0, 0).done).toBe(false);
-    expect(m(2, 0)).toMatchObject({ done: true, detail: "1 member" });
-    expect(m(1, 2)).toMatchObject({ done: true, detail: "2 invitations" });
+    expect(m(2, 0)).toMatchObject({ done: true, detail: "1 member, 0 invited" });
+    expect(m(1, 2)).toMatchObject({ done: true, detail: "0 members, 2 invited" });
   });
 
   it("board, features and site are optional and never block Go live", () => {

@@ -1,0 +1,191 @@
+/**
+ * "Go live with payments" (package 5.4, docs/spec-payments-onboarding.md §5):
+ * each step ticks itself from the community's own rows, the two marks only a
+ * person makes, and `law` stays out of the required tally.
+ */
+import { describe, expect, it } from "vitest";
+import {
+  LAUNCH_REQUIRED, launchFacts, launchMarksOf, paymentsLaunch,
+  type LaunchContextFacts, type PaymentsLaunchOrg, type PaymentsLaunchRows,
+} from "#core/shared/home/payments-launch";
+
+const ctx = (extra: Partial<LaunchContextFacts> = {}): LaunchContextFacts => ({
+  today: "2027-01-10",
+  privateTo: ["peter@example.test"],
+  viewer: { userId: "u-admin", isAdmin: true, canMark: true },
+  nameOf: (id) => (id === "u-admin" ? "Ada Min" : id === "u-tre" ? "Tess Reyes" : null),
+  ...extra,
+});
+
+const empty: PaymentsLaunchRows = { units: [], links: [], funds: [], schedules: [], balances: [], kit: null, payments: [] };
+
+const readyOrg: PaymentsLaunchOrg = {
+  declared_units: 2,
+  modules: { payments: true },
+  connect_onboarding_status: "active",
+  connect_payouts_enabled: true,
+  stripe_connect_account_id: "acct_123456784242",
+  payments_test_mode: true,
+  books_start_date: "2027-01-01",
+  late_fee_history: [{ from: "2027-01-01" }],
+  state: "FL",
+  regime: "condominium",
+  payments_launch: { letter_sent: { at: "2026-12-20", by: "u-admin", note: "Mailed 2 letters" } },
+};
+
+const link = (member: string, unit: string, extra: Record<string, unknown> = {}) => ({
+  member_id: member, unit_id: unit, member_type: "owner", status: "published", start_date: "2019-04-01", ...extra,
+});
+
+const ready: PaymentsLaunchRows = {
+  units: [{ id: "u1", unit_number: "101" }, { id: "u2", unit_number: "102" }],
+  links: [link("m1", "u1"), link("m2", "u2")],
+  funds: [{ name: "Operating", kind: "operating", status: "active" }, { name: "Reserve savings", kind: "reserve", status: "active" }],
+  schedules: [{ id: "s1", amount: 1600, cadence: "quarterly", frequency: "quarterly", start_date: "2027-01-01", bill_monthly: true, status: "active" } as any],
+  balances: [{ status: "posted", unit: "u1", amount: "533.33", fees_amount: "25.00", posted_at: "2026-12-16T10:00:00Z" }],
+  kit: { previewed_at: "2026-12-18T10:00:00Z", no_code: [] },
+  payments: [{ received_on: null, date_created: "2027-01-03T12:00:00Z" }],
+};
+
+const byKey = (org: PaymentsLaunchOrg, rows: PaymentsLaunchRows, c = ctx()) =>
+  Object.fromEntries(paymentsLaunch(org, rows, c).steps.map((s) => [s.key, s]));
+const step = (key: string, org: Partial<PaymentsLaunchOrg> = {}, rows: Partial<PaymentsLaunchRows> = {}) =>
+  byKey({ ...readyOrg, ...org }, { ...ready, ...rows })[key]!;
+
+describe("paymentsLaunch — the whole list", () => {
+  it("lists the steps in the spec's order, each with its screen", () => {
+    const p = paymentsLaunch(readyOrg, ready, ctx());
+    expect(p.steps.map((s) => [s.key, s.path])).toEqual([
+      ["payouts", "/admin/settings/organization?tab=payments"],
+      ["funds", "/admin/settings/funds"],
+      ["law", "/admin/settings/organization"],
+      ["homes", "/admin/units"],
+      ["owned_since", "/admin/units"],
+      ["books", "/admin/payments/opening"],
+      ["balances", "/admin/payments/opening"],
+      ["dues", "/admin/payments?tab=recurring"],
+      ["fees", "/admin/settings/organization?tab=payments"],
+      ["kit", "/admin/payments/launch"],
+      ["letter_sent", "/admin/payments/launch"],
+      ["owners_invited", "/admin/members"],
+      ["first_payment", "/admin/payments?tab=collections"],
+    ]);
+  });
+
+  it("is done with every required step, and says since when", () => {
+    const p = paymentsLaunch(readyOrg, ready, ctx());
+    expect([p.done, p.required, p.liveSince, p.next]).toEqual([true, { done: 9, of: 9 }, "2027-01-03", null]);
+  });
+
+  it("an empty community has nothing done and names the next step", () => {
+    const p = paymentsLaunch({ modules: { payments: true } }, empty, ctx());
+    expect(p.steps.filter((s) => s.done)).toEqual([]);
+    expect(p.required).toEqual({ done: 0, of: 9 });
+    expect(launchFacts(p)).toBe("0 of 9 done · next: Payouts connected");
+  });
+
+  it("law is shown, never ticked, and left out of the required tally", () => {
+    const law = step("law");
+    expect(law).toMatchObject({ required: false, done: false, detail: "FL · Condominium" });
+    expect(LAUNCH_REQUIRED.law).toBe(false);
+    const p = paymentsLaunch(readyOrg, ready, ctx());
+    expect(p.required.of).toBe(p.steps.filter((s) => s.required && s.key !== "law").length);
+    expect(p.done).toBe(true);
+  });
+});
+
+describe("each step's done rule", () => {
+  it("payouts: active and payouts on", () => {
+    expect(step("payouts")).toMatchObject({ done: true, detail: "Test account ••4242 · payouts on" });
+    expect(step("payouts", { connect_payouts_enabled: false }).done).toBe(false);
+    expect(step("payouts", { connect_onboarding_status: "pending" }).done).toBe(false);
+  });
+
+  it("funds: an active Operating fund, every active fund named", () => {
+    expect(step("funds")).toMatchObject({ done: true, detail: "Operating · Reserve savings" });
+    expect(step("funds", {}, { funds: [{ name: "Operating", kind: "operating", status: "closed" }] }).done).toBe(false);
+    expect(step("funds", {}, { funds: [...ready.funds, { name: " ", kind: "reserve", status: "active" }] })).toMatchObject({ done: false, detail: "1 fund without a name" });
+    expect(step("funds", {}, { funds: [{ name: "Reserve", kind: "reserve", status: "active" }] }).done).toBe(false);
+  });
+
+  it("homes: the declared count, each with a current owner", () => {
+    expect(step("homes")).toMatchObject({ done: true, detail: "2 homes · every home has an owner", path: "/admin/units" });
+    expect(step("homes", { declared_units: 28 })).toMatchObject({ done: false, detail: "2 of 28 homes in · every home has an owner", path: "/admin/units?import=1" });
+    expect(step("homes", {}, { links: [link("m1", "u1")] })).toMatchObject({ done: false, detail: "2 homes · 1 without an owner" });
+    expect(step("homes", {}, { links: [link("m1", "u1"), link("m2", "u2", { end_date: "2027-01-01" })] }).done).toBe(false);
+    expect(step("homes", { declared_units: null }, { units: [], links: [] })).toMatchObject({ done: false, detail: "No homes yet" });
+  });
+
+  it("owners' start dates: every current owner link", () => {
+    expect(step("owned_since")).toMatchObject({ done: true, required: false });
+    expect(step("owned_since", {}, { links: [link("m1", "u1", { start_date: null }), link("m2", "u2")] })).toMatchObject({ done: false, detail: "1 owner without a date" });
+    // An owner who sold is not counted.
+    expect(step("owned_since", {}, { links: [...ready.links, link("m3", "u1", { start_date: null, end_date: "2026-05-01" })] }).done).toBe(true);
+  });
+
+  it("books: a start date", () => {
+    expect(step("books")).toMatchObject({ done: true, detail: "From Jan 1, 2027" });
+    expect(step("books", { books_start_date: null }).done).toBe(false);
+  });
+
+  it("balances: nothing waiting, and posted or marked", () => {
+    expect(step("balances")).toMatchObject({ done: true, detail: "1 home · $558.33 · approved Dec 16, 2026", canMark: false });
+    expect(step("balances", {}, { balances: [...ready.balances, { status: "proposed", unit: "u2", amount: "10" }] })).toMatchObject({ done: false, detail: "1 line waiting for the board", canMark: false });
+    expect(step("balances", {}, { balances: [] })).toMatchObject({ done: false, mark: "no_old_balances", canMark: true });
+    const marked = step("balances", { payments_launch: { no_old_balances: { at: "2026-12-20", by: "u-tre" } } }, { balances: [] });
+    expect(marked).toMatchObject({ done: true, detail: "No old balances · Tess Reyes · Dec 20, 2026", canMark: false, canUndo: true });
+  });
+
+  it("dues: a community schedule whose first bill is on or after the start", () => {
+    expect(step("dues")).toMatchObject({ done: true, detail: "First bill due Jan 1, 2027" });
+    const s = (extra: Record<string, unknown>) => step("dues", {}, { schedules: [{ ...ready.schedules[0]!, ...extra } as any] });
+    expect(s({ start_date: "2026-09-01" })).toMatchObject({ done: false, detail: "No schedule starts on or after Jan 1, 2027" });
+    expect(s({ member: "m1" }).done).toBe(false);
+    expect(s({ status: "paused" }).done).toBe(false);
+    expect(step("dues", { books_start_date: null })).toMatchObject({ done: false, detail: "Open the books first" });
+    expect(step("dues", {}, { schedules: [] }).detail).toBe("No dues schedule yet");
+  });
+
+  it("late fees: saved once or a preset", () => {
+    expect(step("fees").done).toBe(true);
+    expect(step("fees", { late_fee_history: null }).done).toBe(false);
+    expect(step("fees", { late_fee_history: [], collection_rules_preset: "fl_condo" }).done).toBe(true);
+  });
+
+  it("launch letter: previewed and every household has a code", () => {
+    expect(step("kit").done).toBe(true);
+    expect(step("kit", {}, { kit: null }).done).toBe(false);
+    expect(step("kit", {}, { kit: { previewed_at: null, no_code: [] } })).toMatchObject({ done: false, detail: "Preview one letter first" });
+    expect(step("kit", {}, { kit: { previewed_at: "x", no_code: [{ memberId: "m1" }] } })).toMatchObject({ done: false, detail: "1 household without a pay code" });
+  });
+
+  it("first payment: one on or after the start", () => {
+    expect(step("first_payment")).toMatchObject({ done: true, detail: "Jan 3, 2027" });
+    expect(step("first_payment", {}, { payments: [{ received_on: "2026-12-30", date_created: "2027-01-02T00:00:00Z" }] }).done).toBe(false);
+    expect(step("first_payment", { books_start_date: null }).done).toBe(false);
+  });
+});
+
+describe("the marks only a person makes", () => {
+  it("stay open whatever the data says", () => {
+    const p = byKey({ ...readyOrg, payments_launch: null }, ready);
+    expect([p.letter_sent!.done, p.owners_invited!.done]).toEqual([false, false]);
+    expect(p.owners_invited!.detail).toBe("HOA Connect is private: invitations would go only to peter@example.test");
+    expect(byKey({ ...readyOrg, payments_launch: null }, ready, ctx({ privateTo: null })).owners_invited!.detail).toBe("You invite owners when you choose");
+  });
+
+  it("show who marked them, and who may undo", () => {
+    expect(step("letter_sent")).toMatchObject({ done: true, by: "Ada Min", at: "2026-12-20", detail: "Ada Min · Dec 20, 2026 · Mailed 2 letters", canUndo: true, canMark: false });
+    const other = byKey(readyOrg, ready, ctx({ viewer: { userId: "u-tre", isAdmin: false, canMark: true } }));
+    expect(other.letter_sent!.canUndo).toBe(false);
+    expect(other.owners_invited!.canMark).toBe(true);
+    const reader = byKey(readyOrg, ready, ctx({ viewer: { userId: "u-x", isAdmin: false, canMark: false } }));
+    expect(reader.owners_invited!.canMark).toBe(false);
+  });
+
+  it("reads only well-formed marks", () => {
+    expect(launchMarksOf('{"letter_sent":{"at":"2026-12-20","by":"u1"},"other":{"at":"x","by":"y"}}')).toEqual({ letter_sent: { at: "2026-12-20", by: "u1", note: null } });
+    expect(launchMarksOf({ owners_invited: { at: "2026-12-20" } })).toEqual({});
+    expect(launchMarksOf("nope")).toEqual({});
+  });
+});

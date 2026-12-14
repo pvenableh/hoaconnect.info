@@ -3097,3 +3097,40 @@ export function buildHomesImportEntry(input: {
     },
   };
 }
+
+// ── Go live with payments (docs/spec-payments-onboarding.md §5.3) ───────────
+
+const LAUNCH_MARK_WORDS: Record<"letter_sent" | "owners_invited" | "no_old_balances", string> = {
+  letter_sent: "Letter sent",
+  owners_invited: "Owners invited",
+  no_old_balances: "No Old Balances",
+};
+
+/** "Pat Lee marked Letter sent (2026-12-20): Mailed 34 letters." / "Pat Lee took back Letter sent." */
+export function buildPaymentsLaunchMarkEntry(input: {
+  readonly organizationId: string;
+  readonly organizationName: string | null;
+  readonly step: "letter_sent" | "owners_invited" | "no_old_balances";
+  readonly done: boolean;
+  readonly at: string | null;
+  readonly note: string | null;
+  readonly actor: LedgerActor;
+  readonly occurredAt: string;
+}): LedgerEntry {
+  const event = input.done ? "launch_step_marked" : "launch_step_unmarked";
+  const words = LAUNCH_MARK_WORDS[input.step];
+  return {
+    schema_version: LEDGER_SCHEMA_VERSION,
+    organization: input.organizationId,
+    event_type: event,
+    occurred_at: input.occurredAt,
+    actor_user: input.actor.userId,
+    actor_name: input.actor.name,
+    actor_email: input.actor.email,
+    visibility: defaultVisibilityFor(event),
+    summary: input.done
+      ? `${input.actor.name} marked "${words}" (${input.at})${input.note ? `: ${input.note}` : ""}.`
+      : `${input.actor.name} took back "${words}".`,
+    payload: { organization_name: input.organizationName, step: input.step, at: input.at, note: input.note },
+  };
+}
