@@ -95,7 +95,8 @@ beforeEach(async () => {
   // answers a ReferenceError, its "not available" signal), and the pages come
   // from the tables on their own.
   vi.stubGlobal("readItemsBatch", async (specs: Record<string, any>) => {
-    if (Object.values(specs).some((spec) => spec.collection !== "hoa_pages")) throw new ReferenceError("readItemsBatch is not defined");
+    // The route's own reads: the pages, and (once PB.11's layout is live) the caller's past books helper grant.
+    if (Object.values(specs).some((spec) => !["hoa_pages", "past_helpers"].includes(spec.collection))) throw new ReferenceError("readItemsBatch is not defined");
     const out: Record<string, Row[]> = {};
     for (const [key, spec] of Object.entries(specs)) {
       ops.push({ op: "batch", collection: spec.collection, query: spec });
@@ -173,6 +174,9 @@ describe("GET /api/org/role-context", () => {
       } else if (o.collection === "hoa_pages") {
         expect(o.query.filter).toEqual({ organization: { _eq: LENOX } });
         expect(o.query.fields).not.toContain("blocks");
+      } else if (o.collection === "past_helpers") {
+        // PB.11: the caller's own live helper grant in this community, nothing wider.
+        expect(o.query.filter).toMatchObject({ organization: { _eq: LENOX }, user: { _eq: ME }, revoked_at: { _null: true } });
       } else {
         throw new Error(`unexpected read of ${o.collection}`);
       }
