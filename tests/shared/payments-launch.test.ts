@@ -164,6 +164,19 @@ describe("each step's done rule", () => {
     expect(step("first_payment", {}, { payments: [{ received_on: "2026-12-30", date_created: "2027-01-02T00:00:00Z" }] }).done).toBe(false);
     expect(step("first_payment", { books_start_date: null }).done).toBe(false);
   });
+
+  it("first payment and the approved day are the community's days, never UTC's (5.5)", () => {
+    // 8 PM in New York on Dec 31 is Jan 1 in UTC: before a Jan 1 start, not the first payment.
+    const evening = { payments: [{ received_on: null, date_created: "2027-01-01T01:00:00Z" }] };
+    expect(byKey(readyOrg, { ...ready, ...evening }, ctx({ timeZone: "America/New_York" })).first_payment!.done).toBe(false);
+    expect(byKey(readyOrg, { ...ready, ...evening }, ctx()).first_payment!.done).toBe(true);
+    const late = { balances: [{ status: "posted", unit: "u1", amount: "533.33", fees_amount: "0", posted_at: "2026-12-17T02:00:00Z" }] };
+    expect(byKey(readyOrg, { ...ready, ...late }, ctx({ timeZone: "America/New_York" })).balances!.detail).toContain("approved Dec 16, 2026");
+  });
+
+  it("answers the community's day, for the mark's date picker (5.5)", () => {
+    expect(paymentsLaunch(readyOrg, ready, ctx()).today).toBe("2027-01-10");
+  });
 });
 
 describe("the marks only a person makes", () => {

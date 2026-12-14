@@ -62,6 +62,7 @@ function launchSpecs(orgId: string) {
 export interface PaymentsLaunchContext {
   orgId: string;
   today: string;
+  timeZone: string;
   org: Record<string, any>;
   members: any[];
   read: Record<string, any[]>;
@@ -71,7 +72,8 @@ export async function readPaymentsLaunch(orgId: string, now: Date = new Date()):
   const read = (await readItemsBatch(launchSpecs(orgId))) as Record<string, any[]>;
   const org = read.org?.[0] as Record<string, any> | undefined;
   if (!org?.id) throw createError({ statusCode: 404, message: "Community not found." });
-  return { orgId, today: localIsoDate(orgTimeZone(org), now), org, members: read.members ?? [], read };
+  const timeZone = orgTimeZone(org);
+  return { orgId, today: localIsoDate(timeZone, now), timeZone, org, members: read.members ?? [], read };
 }
 
 /** Who is asking, and what they may do with the marks. */
@@ -113,6 +115,7 @@ export function paymentsLaunchAnswer(ctx: PaymentsLaunchContext, viewer: LaunchV
       },
       {
         today: ctx.today,
+        timeZone: ctx.timeZone,
         privateTo,
         viewer: { userId: viewer.userId, isAdmin: viewer.isAdmin, canMark: viewer.canBill && !ctx.org.is_demo },
         nameOf: (id) => launchPersonName(ctx, id),

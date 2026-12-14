@@ -9,6 +9,7 @@ import { nextDueDate, type ScheduleLike } from "../billing/engine";
 import { lateFeeHistoryOf } from "../billing/late-fee-history";
 import { paidAheadHomes } from "../money/paid-ahead";
 import { moduleOn } from "./setup-progress";
+import { localIsoDate } from "../org-timezone";
 
 export type LaunchStepKey =
   | "payouts"
@@ -119,6 +120,11 @@ export interface LaunchViewer {
 export interface LaunchContextFacts {
   /** The community's own day. */
   today: string;
+  /**
+   * The community's zone: a timestamp (a payment's `date_created`, a balance's
+   * `posted_at`) is read as a day on its clock, never as a UTC day. Absent: UTC.
+   */
+  timeZone?: string | null;
   /** Where email goes while HOA Connect is private; null when it is not. */
   privateTo: readonly string[] | null;
   viewer: LaunchViewer;
@@ -153,6 +159,8 @@ export interface PaymentsLaunch {
   done: boolean;
   /** The first payment's day, once there is one. */
   liveSince: string | null;
+  /** The community's own day: the latest a mark may be dated. */
+  today: string;
 }
 
 const day = (v: unknown): string => String(v ?? "").slice(0, 10);
@@ -173,6 +181,13 @@ const REGIMES: Record<string, string> = { condominium: "Condominium", hoa: "Home
 
 export function paymentsLaunch(org: PaymentsLaunchOrg | null | undefined, rows: PaymentsLaunchRows, ctx: LaunchContextFacts): PaymentsLaunch {
   const o = org ?? {};
+  /** A moment as the community's day; a bare day as written. */
+  const localDay = (v: unknown): string => {
+    const s = String(v ?? "");
+    if (!s || /^\d{4}-\d{2}-\d{2}$/.test(s) || !ctx.timeZone) return day(s);
+    const at = new Date(s);
+    return Number.isNaN(at.getTime()) ? day(s) : localIsoDate(ctx.timeZone, at);
+  };
   const marks = launchMarksOf(o.payments_launch);
   const start = o.books_start_date ? day(o.books_start_date) : null;
   const steps: LaunchStep[] = [];
@@ -286,7 +301,7 @@ export function paymentsLaunch(org: PaymentsLaunchOrg | null | undefined, rows: 
   else if (posted.length) {
     const owed = posted.map((b) => cents(b.amount) + cents(b.fees_amount)).filter((c) => c > 0);
     const homes = new Set(posted.map((b) => idOf(b.unit)).filter(Boolean)).size;
-    const approved = posted.map((b) => day(b.posted_at)).filter(Boolean).sort().at(-1);
+    const approved = posted.map((b) => localDay(b.posted_at)).filter(Boolean).sort().at(-1);
     balanceWords = [
       plural(homes, "home"),
       owed.length ? money(owed.reduce((s, c) => s + c, 0)) : "credits",
@@ -360,7 +375,7 @@ export function paymentsLaunch(org: PaymentsLaunchOrg | null | undefined, rows: 
   // First payment
   const paid = start
     ? rows.payments
-        .map((p) => day(p.received_on ?? p.date_created))
+        .map((p) => (p.received_on ? day(p.received_on) : localDay(p.date_created)))
         .filter((d) => d >= start)
         .sort()[0]
     : undefined;
@@ -374,6 +389,7 @@ export function paymentsLaunch(org: PaymentsLaunchOrg | null | undefined, rows: 
     next: next ? { key: next.key, label: next.label, path: next.path } : null,
     done: !next,
     liveSince: paid ?? null,
+    today: ctx.today,
   };
 }
 

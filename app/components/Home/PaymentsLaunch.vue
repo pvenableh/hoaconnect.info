@@ -65,7 +65,8 @@ async function send(step: LaunchStep, done: boolean, extra: { at?: string; note?
 /** The step the Mark as Done sheet is for. */
 const marking = ref<LaunchStep | null>(null);
 const form = reactive({ at: "", note: "" });
-const todayLocal = () => new Date().toLocaleDateString("en-CA");
+/** The community's own day (the server's), not the browser's: a mark dated "tomorrow" there is refused. */
+const todayLocal = () => data.value?.today ?? new Date().toLocaleDateString("en-CA");
 
 async function markStep(step: LaunchStep) {
   if (step.mark === "no_old_balances") {
