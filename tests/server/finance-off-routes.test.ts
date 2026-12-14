@@ -19,7 +19,9 @@ const ROUTES = [...files("org/money"), ...files("org/expenses"), ...files("org/f
 const OPENING_GUARDS = ["requireOpeningRead", "requireOpeningWrite"];
 /** The approvals routes' guards (core/server/utils/money-approvals.ts): each kind under its own modules (4.4a). */
 const APPROVAL_GUARDS = ["requireApprovalModule", "visibleApprovalKinds"];
-const CHECKS = new RegExp(`await (${["requireModule", "requireAnyModule", "receivablesViewer", ...OPENING_GUARDS, ...APPROVAL_GUARDS].join("|")})\\(`);
+/** The payout-account routes' guard (core/server/utils/payout-accounts.ts, 6.2a): role, then payments or funds. */
+const PAYOUT_GUARDS = ["guardPayoutAccounts"];
+const CHECKS = new RegExp(`await (${["requireModule", "requireAnyModule", "receivablesViewer", ...OPENING_GUARDS, ...APPROVAL_GUARDS, ...PAYOUT_GUARDS].join("|")})\\(`);
 
 describe("money routes check the finance setting", () => {
   it.each(ROUTES)("%s", (file) => {
@@ -34,6 +36,12 @@ describe("money routes check the finance setting", () => {
 
   it.each(OPENING_GUARDS)("%s asks the module check itself", (name) => {
     const source = readFileSync(resolve(process.cwd(), "core/server/utils/opening.ts"), "utf8");
+    const body = source.slice(source.indexOf(`export async function ${name}(`)).split("\n}\n")[0];
+    expect(body).toMatch(/await requireAnyModule\(/);
+  });
+
+  it.each(PAYOUT_GUARDS)("%s asks the module check itself", (name) => {
+    const source = readFileSync(resolve(process.cwd(), "core/server/utils/payout-accounts.ts"), "utf8");
     const body = source.slice(source.indexOf(`export async function ${name}(`)).split("\n}\n")[0];
     expect(body).toMatch(/await requireAnyModule\(/);
   });

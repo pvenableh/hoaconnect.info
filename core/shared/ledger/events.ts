@@ -366,6 +366,15 @@ const CATALOGUE = [
     note: "The late fee, interest, grace period or apply order the community charges by was changed.",
   },
   {
+    key: "payout_accounts_changed",
+    label: "Where fund money goes changed",
+    icon: "landmark",
+    category: "money",
+    // Board-only: it names the community's bank accounts (last 4 digits).
+    defaultVisibility: "board",
+    note: "A bank account was added or removed for payouts, made the default, or a fund was pointed at a different account (docs/spec-fund-routing.md §5).",
+  },
+  {
     key: "pay_links_revoked",
     label: "Pay links turned off",
     icon: "link-2-off",

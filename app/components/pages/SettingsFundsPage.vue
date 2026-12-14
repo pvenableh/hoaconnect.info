@@ -11,6 +11,7 @@ import { toast } from "vue-sonner";
 import FundSheet, { type FundRecord } from "~/components/Funds/FundSheet.vue";
 import FundTransfers from "~/components/Funds/FundTransfers.vue";
 import AssessmentWizard from "~/components/Funds/AssessmentWizard.vue";
+import PayoutMap from "~/components/Funds/PayoutMap.vue";
 
 const { buildOrgPath } = useOrgNavigation();
 const { confirm } = useConfirm();
@@ -189,6 +190,9 @@ const fundMeta = (f: FundRow) =>
 
         <FundTransfers v-if="selectedOrgId" ref="transfers" :org-id="selectedOrgId" :funds="transferFunds" @changed="refresh()" />
       </template>
+
+      <!-- Where each fund's money goes (docs/spec-fund-routing.md §5): reads on a phone, changes at the desk. -->
+      <PayoutMap v-if="selectedOrgId && !error && funds.length" :org-id="selectedOrgId" />
 
       <FundSheet v-if="selectedOrgId" v-model:open="sheetOpen" :org-id="selectedOrgId" :fund="editing" @saved="refresh()" />
 

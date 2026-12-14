@@ -24,7 +24,9 @@ export type OpsAction =
   | "feature_unlock"
   | "payments_test_on"
   | "payments_test_off"
-  | "payments_test_reset";
+  | "payments_test_reset"
+  | "fund_routing_on"
+  | "fund_routing_off";
 
 export const OPS_ACTION_LABEL: Readonly<Record<OpsAction, string>> = {
   refund: "Refund",
@@ -47,6 +49,8 @@ export const OPS_ACTION_LABEL: Readonly<Record<OpsAction, string>> = {
   payments_test_on: "Put payments in test mode",
   payments_test_off: "Take payments out of test mode",
   payments_test_reset: "Reset test data",
+  fund_routing_on: "Pay each fund to its own account",
+  fund_routing_off: "Back to one payout account",
 };
 
 export const REASON_MIN = 5;

@@ -14,6 +14,8 @@ import { bookedMetadata, chargeIdsFromMetadata, withChargeIds } from '#core/shar
 import { allocateTransaction, allocationDate, allocationsByFund, completeBooking, readOnlineBooking, rebookReversal, reverseTransaction } from '#core/server/utils/allocations';
 import { postPayAhead } from '#core/server/utils/pay-ahead';
 import { bookPayout } from '#core/server/utils/payouts';
+import { markPayoutAccountRemoved, upsertPayoutAccount } from '#core/server/utils/payout-accounts';
+import { isUsdBankAccount } from '#core/shared/funds/payout-accounts';
 import { payAheadFromMetadata } from '#core/shared/billing/pay-ahead';
 import { registerWalletDomains, walletHostsFor } from '#core/server/utils/wallet-domains';
 import { stripeCostOf } from '#core/shared/billing/fee-booking';
@@ -289,6 +291,16 @@ export default defineEventHandler(async (event) => {
 			case 'account.updated': {
 				const account = stripeEvent.data.object as Stripe.Account;
 				await handleConnectAccountUpdated(directus, account, stripe);
+				break;
+			}
+
+			// The bank accounts on a community's Connect account (spec-fund-routing
+			// §5, 6.2a): `payout_accounts` follows Stripe's status, last 4, bank
+			// name and default; a deleted one is marked removed.
+			case 'account.external_account.created':
+			case 'account.external_account.updated':
+			case 'account.external_account.deleted': {
+				await handleExternalAccountEvent(directus, stripeEvent.data.object as any, stripeEvent.type, community.orgId, stripeEvent.livemode);
 				break;
 			}
 
@@ -1673,6 +1685,37 @@ async function handleConnectAccountUpdated(directus: ReturnType<typeof getTypedD
 	} catch (err) {
 		console.error('Error syncing connect account status:', err);
 	}
+}
+
+// A bank account on a community's Connect account was added, changed or
+// deleted (in Stripe, by Stripe's verification, or by our own routes, whose
+// rows this finds and leaves as they are). Cards are never payout accounts.
+async function handleExternalAccountEvent(
+	directus: ReturnType<typeof getTypedDirectus>,
+	ba: { id: string; object?: string; currency?: string | null; status?: string | null },
+	eventType: string,
+	orgId: string | null,
+	livemode: boolean
+) {
+	if (!orgId || !isUsdBankAccount(ba)) {
+		console.log(`Ignoring ${eventType} ${ba?.id}: ${orgId ? 'not a USD bank account' : 'no community'}`);
+		return;
+	}
+	if (eventType === 'account.external_account.deleted') {
+		const rows = (await directus.request(
+			readItems('payout_accounts' as any, {
+				filter: { organization: { _eq: orgId }, stripe_external_account_id: { _eq: ba.id } } as any,
+				fields: ['id', 'status'] as any,
+				limit: 1,
+			})
+		)) as unknown as Array<{ id: string; status?: string | null }>;
+		const row = rows?.[0];
+		if (row && row.status !== 'removed') await markPayoutAccountRemoved(directus, row.id);
+		console.log('Payout account removed:', ba.id, { organization: orgId, known: !!row });
+		return;
+	}
+	const r = await upsertPayoutAccount(directus, orgId, ba as any, { livemode });
+	console.log('Payout account synced:', eventType, ba.id, { organization: orgId, status: ba.status ?? null, created: r?.created ?? false });
 }
 
 // Connect payouts land in the association's own bank (D-1: direct charges,

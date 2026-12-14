@@ -2678,6 +2678,35 @@ export function buildCollectionRulesChangedEntry(input: {
 }
 
 /**
+ *   "Reserve savings now goes to Reserve savings ••6789 (Truist), changed by Pat Lee."
+ *   "Bank account ••6789 (Truist) added for payouts by Pat Lee."
+ * (docs/spec-fund-routing.md §5: each change to the accounts or the map is audited.)
+ */
+export function buildPayoutAccountsChangedEntry(input: {
+  readonly organizationId: string;
+  readonly organizationName: string | null;
+  /** One sentence, without the actor ("Bank account ••6789 added for payouts"). */
+  readonly change: string;
+  readonly action: "added" | "removed" | "default" | "mapped" | "linked";
+  readonly values: Readonly<Record<string, unknown>>;
+  readonly actor: LedgerActor;
+  readonly occurredAt: string;
+}): LedgerEntry {
+  return {
+    schema_version: LEDGER_SCHEMA_VERSION,
+    organization: input.organizationId,
+    event_type: "payout_accounts_changed",
+    occurred_at: input.occurredAt,
+    actor_user: input.actor.userId,
+    actor_name: input.actor.name,
+    actor_email: input.actor.email,
+    visibility: defaultVisibilityFor("payout_accounts_changed"),
+    summary: `${input.change}, by ${input.actor.name}.`,
+    payload: { organization_name: input.organizationName, action: input.action, ...input.values },
+  };
+}
+
+/**
  *   "Late fee of $25.00 on Monthly dues — December 2026 for Jane Smith skipped by Pat Lee."
  *   "Interest for December 2026 on Monthly dues — December 2026 for Jane Smith skipped by Pat Lee."
  * (docs/spec-payments-desk.md §19.8.)
