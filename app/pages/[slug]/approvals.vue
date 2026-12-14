@@ -25,6 +25,7 @@
 import { approvalHeadline, closedOnCharge } from "#core/shared/money/approval-headline";
 import { approvalAge, orderApprovals } from "#core/shared/money/approval-order";
 import { LIST_KEYS, stepRow } from "#core/shared/shortcuts";
+import type { ApprovalPlanSubject } from "~/components/Finance/ApprovalPlan.vue";
 
 definePageMeta({
   middleware: ["nav-gate"],
@@ -34,7 +35,7 @@ definePageMeta({
 interface Person { userId: string; name: string; office?: string | null }
 interface ApprovalItem {
   id: string;
-  kind: "spend" | "void" | "waive" | "move" | "transfer" | "opening" | "credit" | "refund";
+  kind: "spend" | "void" | "waive" | "move" | "transfer" | "opening" | "credit" | "refund" | "plan";
   round: number;
   state: "pending" | "approved" | "rejected" | "cannot_approve" | "superseded";
   mode: "committee" | "majority";
@@ -53,6 +54,7 @@ interface ApprovalItem {
   waiting_on: Person[];
   decisions: { id: string; decision: "approve" | "reject"; note: string | null; date_created: string | null; office: string | null; name: string }[];
   subject:
+    | (ApprovalPlanSubject & { phrase: string })
     | { type: "credit" | "refund"; id: string; phrase: string; amount: number | null; applyNow?: boolean; execution: { executedAt: string | null; error: string | null } }
     | { type: "opening"; id: string; kind: string; phrase: string; amount: number | null; reason: string | null; documentId: string | null; documentLabel: string; status: string | null }
     | { type: "transfer"; id: string; from: string | null; to: string | null; amount: number | null; reason: string | null; status: string | null }
@@ -100,9 +102,11 @@ const views = computed(() => [
 const fdate = (d?: string | null) => (d ? new Date(d).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "");
 
 const headline = (a: ApprovalItem) => approvalHeadline(a.kind, a.subject);
+/** The board may change a waiting plan's payments before deciding (spec-payment-plans §5.2). */
+const canChangePlan = (a: ApprovalItem) => a.state === "pending" && (a.canDecide || boardSeat.value);
 const paidEarly = (a: ApprovalItem) => a.subject?.type === "expense" && a.subject.paid_without_approval;
 
-const KIND_LABEL: Record<string, string> = { spend: "Spending", void: "Void", waive: "Waiver", move: "Move", transfer: "Fund transfer", opening: "Opening adjustment", credit: "Credit", refund: "Refund" };
+const KIND_LABEL: Record<string, string> = { spend: "Spending", void: "Void", waive: "Waiver", move: "Move", transfer: "Fund transfer", opening: "Opening adjustment", credit: "Credit", refund: "Refund", plan: "Payment plan" };
 const STATE_LABEL: Record<string, string> = {
   pending: "Waiting",
   approved: "Approved",
@@ -226,7 +230,7 @@ useShortcuts([
         v-else-if="!items.length"
         icon="lucide:clipboard-check"
         :title="view === 'awaiting-me' ? 'Nothing needs you' : view === 'open' ? 'Nothing is waiting' : 'No approvals yet'"
-        description="When someone submits an expense, asks to void one, asks to waive or move a charge, or proposes moving money between funds, it appears here."
+        description="When someone submits an expense, asks to void one, asks to waive or move a charge, asks for a payment plan, or proposes moving money between funds, it appears here."
       />
 
       <template v-else>
@@ -252,6 +256,7 @@ useShortcuts([
               </div>
             </div>
 
+            <FinanceApprovalPlan v-if="a.subject?.type === 'plan'" :subject="a.subject" :org-id="selectedOrgId" :can-change="canChangePlan(a)" @changed="refresh()" />
             <FinanceApprovalBody :approval="a" :viewer-id="user?.id" />
             <FinanceApprovalCarryOut :approval="a" :org-id="selectedOrgId" @retried="refresh()" />
 
@@ -280,7 +285,7 @@ useShortcuts([
             </li>
           </AppGroupedList>
 
-          <section v-if="open" class="ios-card p-6 space-y-4 sticky top-4" aria-live="polite" data-testid="approval-detail">
+          <section v-if="open" class="ios-card p-6 space-y-4 sticky top-4 max-h-[calc(100dvh-2rem)] overflow-y-auto" aria-live="polite" data-testid="approval-detail">
             <div class="space-y-1">
               <p class="type-meta t-text-muted">
                 {{ KIND_LABEL[open.kind] }}<template v-if="open.round > 1"> · Round {{ open.round }}</template>
@@ -305,6 +310,7 @@ useShortcuts([
               </div>
             </div>
 
+            <FinanceApprovalPlan v-if="open.subject?.type === 'plan'" :key="open.id" :subject="open.subject" :org-id="selectedOrgId" :can-change="canChangePlan(open)" @changed="refresh()" />
             <FinanceApprovalBody :approval="open" :viewer-id="user?.id" heading />
             <FinanceApprovalCarryOut :key="open.id" :approval="open" :org-id="selectedOrgId" @retried="refresh()" />
 

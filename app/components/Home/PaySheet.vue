@@ -5,8 +5,13 @@
  * shows `PaymentMethods`, or why nothing can be paid. A representative pays one
  * owner at a time ("Paying for", §2.5). Stripe confirms by webhook, so `paid`
  * asks the caller to read again shortly.
+ *
+ * A home with a bill past due can ask the board for a payment plan from here
+ * (docs/spec-payment-plans.md §8.1): this sheet closes and the ask opens. With
+ * `planId`, or "Pay off the plan", every bill of the plan is ticked.
  */
 import { allBills, localDay, payerBooks, tickedOwesCents, type MyChargesResponse } from "#core/shared/billing/bills";
+import { planBillKeys, planOffers, type PlanOfferPlace } from "#core/shared/billing/payment-plan-view";
 import type { MyMethod } from "#core/shared/billing/saved-methods";
 import type { PayFoot } from "../Payment/Methods.vue";
 
@@ -16,8 +21,10 @@ const props = defineProps<{
   focusChargeId?: string | null;
   /** Representatives: whose bills; "self" by default. */
   payerKey?: string;
+  /** Paying off a payment plan: tick every bill of its payments. */
+  planId?: string | null;
 }>();
-const emit = defineEmits<{ close: []; paid: [] }>();
+const emit = defineEmits<{ close: []; paid: []; asked: [] }>();
 
 const { user } = useDirectusAuth();
 // The community in view (useSelectedOrg keeps it in this state).
@@ -37,6 +44,10 @@ const foot = ref<PayFoot | null>(null);
 const paid = ref(false);
 /** Nothing to pay, but dues to pay ahead (spec §2.9.3): the sheet offers only that. */
 const aheadOnly = ref(false);
+/** The plan being paid off. */
+const payOff = ref<string | null>(null);
+/** "Ask for a payment plan" was chosen: the ask sheet, after this one closes. */
+const asking = ref<(PlanOfferPlace & { demo: boolean }) | null>(null);
 
 watch(
   () => props.open,
@@ -46,7 +57,9 @@ watch(
     foot.value = null;
     paid.value = false;
     aheadOnly.value = false;
+    payOff.value = props.planId ?? null;
     if (!open) return;
+    asking.value = null;
     const sheet = crypto.randomUUID();
     sheetId.value = sheet;
     today.value = localDay();
@@ -61,7 +74,7 @@ watch(
       if (sheetId.value !== sheet) return;
       const books = payerBooks(res, today.value);
       const focused = props.focusChargeId ? books.find((b) => billKeyOf(b.book, props.focusChargeId!)) : undefined;
-      const wanted = focused?.payerKey ?? props.payerKey ?? "self";
+      const wanted = (props.planId ? planBillKeys(books, props.planId)?.payerKey : null) ?? focused?.payerKey ?? props.payerKey ?? "self";
       // With nothing of their own, a representative starts on the owner who has.
       payer.value = books.find((b) => b.payerKey === wanted && allBills(b.book).length)?.payerKey ?? books.find((b) => allBills(b.book).length)?.payerKey ?? "self";
       saved.value = mine.methods ?? [];
@@ -108,9 +121,25 @@ const dueWords = computed(() => {
 });
 const description = computed(() => [orgName.value, dueWords.value].filter(Boolean).join(" · ") || undefined);
 
+/** Where this payer can ask for a payment plan (none while owners may not ask, or QuickBooks leads). */
+const offers = computed(() => planOffers(data.value, books.value, today.value).filter((o) => o.payerKey === payer.value));
+const planKeys = computed(() => (payOff.value && book.value ? (planBillKeys([current.value!], payOff.value)?.keys ?? null) : null));
+/** A plan with payments still to come, offered to pay off all at once. */
+const payable = computed(() => bills.value.find((b) => b.planId && b.chargeIds.length)?.planId ?? null);
+function payOffPlan() {
+  payOff.value = payable.value;
+  foot.value = null;
+  sheetId.value = crypto.randomUUID();
+}
+function askForPlan(offer: PlanOfferPlace) {
+  asking.value = { ...offer, demo: data.value?.demo === true };
+  emit("close");
+}
+
 function choosePayer(key: string) {
   if (key === payer.value) return;
   payer.value = key;
+  payOff.value = null;
   foot.value = null;
   sheetId.value = crypto.randomUUID();
 }
@@ -186,6 +215,7 @@ const returnUrl = computed(() => {
           :book="book"
           :order="data.apply_order ?? 'due_date_then_type'"
           :focus-bill-key="focusBillKey"
+          :focus-bill-keys="planKeys"
           :today="today"
           :sheet-id="sheetId"
           :saved="saved"
@@ -196,6 +226,23 @@ const returnUrl = computed(() => {
           @leave="emit('close')"
         />
       </template>
+
+      <div v-if="data && !failed && !paid && (offers.length || (payable && !payOff && !data.demo))" class="mt-4 flex flex-col items-start gap-1" data-testid="pay-sheet-plan">
+        <AppButton v-if="payable && !payOff && !data.demo" type="button" variant="link" class="h-auto min-h-11 whitespace-normal p-0 text-left" data-testid="pay-sheet-pay-off" @click="payOffPlan">
+          Pay off the plan
+        </AppButton>
+        <AppButton
+          v-for="o in offers"
+          :key="o.unitId"
+          type="button"
+          variant="link"
+          class="h-auto min-h-11 whitespace-normal p-0 text-left"
+          data-testid="pay-sheet-ask-plan"
+          @click="askForPlan(o)"
+        >
+          Can't pay it all? Ask for a payment plan<template v-if="offers.length > 1 && o.unitLabel"> for {{ o.unitLabel }}</template>
+        </AppButton>
+      </div>
     </div>
 
     <template v-if="open && !failed && !paid && (!data || foot)" #footer>
@@ -205,4 +252,17 @@ const returnUrl = computed(() => {
       </AppButton>
     </template>
   </AppBottomSheet>
+
+  <PaymentPlanAskSheet
+    v-if="asking"
+    :open="true"
+    :org-id="orgId"
+    :unit-id="asking.unitId"
+    :member-id="asking.memberId"
+    :own-home="!asking.memberId"
+    :demo="asking.demo"
+    @asked="emit('asked')"
+    @withdrawn="emit('asked')"
+    @update:open="(v: boolean) => !v && (asking = null)"
+  />
 </template>

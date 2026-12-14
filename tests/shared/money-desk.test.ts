@@ -100,3 +100,10 @@ describe("lastReminderOf", () => {
     expect(lastReminderOf({ reminders: { before_due: "skipped" } })).toBeNull();
   });
 });
+
+describe("the homes a household owes on", () => {
+  it("carries each home's id with its label, for a payment plan ask", () => {
+    const d = desk([charge("a", "m1", 40, 100, { unit: { id: "u-4b", unit_number: "4B" } }), charge("b", "m1", 10, 50, { unit: { id: "u-12", unit_number: "12" } })]);
+    expect(byName(d, "m1").homes).toEqual([{ id: "u-4b", label: "Unit 4B" }, { id: "u-12", label: "Unit 12" }]);
+  });
+});

@@ -101,6 +101,7 @@ const ROUTES = {
   mine: "#core/server/api/org/money/my-charges/index.get",
   statement: "#core/server/api/org/receivables/statement.get",
   desk: "#core/server/api/org/money/desk.get",
+  autopay: "#core/server/api/org/money/payment-plans/[id]/autopay.post",
 };
 
 const as = (who: Who) => (state.who = who);
@@ -463,5 +464,44 @@ describe("as the screens read it", () => {
       ["Roof assessment: moved to payment plan", -15000],
     ]);
     expect(after.closingCents).toBe(before);
+  });
+});
+
+describe("autopay on a plan (§6)", () => {
+  const set = (autopay: boolean) => h.autopay!(ev({ params: { id: plan().id }, body: { orgId: ORG, autopay } }));
+
+  it("the plan's own member turns it on and off, asked or running; nobody else does", async () => {
+    await ask();
+    await expect(set(true)).resolves.toEqual({ autopay: true });
+    expect(plan().autopay).toBe(true);
+    for (const who of [WHO.ann, WHO.admin, WHO.other]) {
+      as(who);
+      await expect(set(false)).rejects.toMatchObject({ statusCode: 403 });
+    }
+    expect(plan().autopay).toBe(true);
+  });
+
+  it("refused in the demo, and once the plan is over", async () => {
+    await ask();
+    fake.reset();
+    lead.demo = true;
+    await expect(set(true)).rejects.toMatchObject({ statusCode: 403 });
+    lead.demo = false;
+    plan().status = "rejected";
+    await expect(set(true)).rejects.toMatchObject({ statusCode: 409 });
+    expect(writes().filter((c) => c.collection === "payment_plans" && c.op === "updateItem").length).toBe(0);
+  });
+
+  it("the preview says the home's latest dues, for the limit warning", async () => {
+    const res = await h.preview!(ev({ query: { orgId: ORG, unitId: UNIT, count: "3" } }));
+    // February's dues are the latest billed day.
+    expect(res.autopay.nextDuesCents).toBe(30000);
+  });
+
+  it("the approvals list says the most payments the board can change to", async () => {
+    await ask();
+    as(WHO.ann);
+    const list = await h.approvals!(ev({ query: { orgId: ORG } }));
+    expect(list.approvals.find((a: any) => a.kind === "plan").subject.maxCount).toBe(12);
   });
 });

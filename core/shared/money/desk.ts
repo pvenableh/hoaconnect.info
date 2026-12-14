@@ -88,6 +88,8 @@ export interface DeskHousehold {
   memberId: string | null;
   name: string;
   unitLabels: string[];
+  /** The homes those charges are on, by id: what a payment plan is asked for. */
+  homes: Array<{ id: string; label: string }>;
   owedCents: number;
   /** The earliest due day among the charges that can be late; else among all of them. */
   oldestDue: string | null;
@@ -151,11 +153,14 @@ export function collectionsDesk(input: DeskInput): Desk {
     let waiting = 0;
     let lastReminder: LastReminder | null = null;
     const units = new Set<string>();
+    const homes = new Map<string, string>();
     for (const id of h.chargeIds) {
       const row = rowById.get(id);
       const left = cents(row?.remaining ?? row?.amount);
       owed += left;
       if (row?.unit) units.add(row.unit);
+      const home = chargeById.get(id)?.unit;
+      if (row?.unit && home && typeof home === "object" && home.id) homes.set(String(home.id), row.unit);
       const due = row?.due ?? null;
       if (due && (!oldestAny || due < oldestAny)) oldestAny = due;
       if (onItsWay.has(id)) way += left;
@@ -170,6 +175,7 @@ export function collectionsDesk(input: DeskInput): Desk {
       memberId: h.memberId,
       name: h.name,
       unitLabels: [...units].sort((a, b) => a.localeCompare(b, "en-US", { numeric: true })),
+      homes: [...homes].map(([id, label]) => ({ id, label })).sort((a, b) => a.label.localeCompare(b.label, "en-US", { numeric: true })),
       owedCents: owed,
       oldestDue: oldestLate ?? oldestAny,
       daysLate,

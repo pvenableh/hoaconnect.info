@@ -10,6 +10,8 @@ import { forOwnerWords, type ChargeForOwner } from "#core/shared/billing/managed
 import { ON_ITS_WAY_LABEL } from "#core/shared/billing/pending-payments";
 import { allBills, localDay, payerBooks, tickedOwesCents, type Bill, type BillState, type MyChargesResponse } from "#core/shared/billing/bills";
 import { savedMethodName, type MyMethod } from "#core/shared/billing/saved-methods";
+import { ownerPlans, planBillKeys, planOffers, type PlanOfferPlace } from "#core/shared/billing/payment-plan-view";
+import type { PlanView } from "#core/shared/billing/payment-plan-run";
 import type { OwnerBalance } from "#core/shared/money/owner-balance";
 import { waitForBooking } from "#core/app/composables/usePaymentBooked";
 import type { Fact, HeaderMoreItem, SplitItem } from "~/components/App/header-types";
@@ -149,6 +151,21 @@ const paid = computed(() =>
   (requests.value || []).filter((r) => r.status === "paid")
 );
 
+// --- Payment plans (docs/spec-payment-plans.md §8.1) ---------------------
+const asResponse = computed(() => statement.value as unknown as MyChargesResponse | null);
+const plans = computed(() => ownerPlans(asResponse.value?.plans, today));
+/** "For Jane Smith · Unit 4B" on a managed owner's plan. */
+const planHeading = (p: PlanView) => {
+  const payer = books.value.find((b) => b.payerKey === p.member.id);
+  return payer ? `For ${payer.name}` : null;
+};
+const isOwnPlan = (p: PlanView) => !books.value.some((b) => b.payerKey !== "self" && b.payerKey === p.member.id);
+// Offered once per home, under its first past-due bill group.
+const offers = computed(() => planOffers(asResponse.value, books.value, today));
+const offerFor = (s: { payerKey: string; bills: Bill[] }) =>
+  offers.value.find((o) => o.payerKey === s.payerKey && s.bills.some((b) => !b.pinned && b.unitId === o.unitId)) ?? null;
+const askingPlan = ref<PlanOfferPlace | null>(null);
+
 const STATE: Record<BillState, { tone: "bad" | "warn" | "neutral" | "info" | "good"; label: string }> = {
   overdue: { tone: "bad", label: "Overdue" },
   due: { tone: "warn", label: "Due" },
@@ -171,6 +188,7 @@ const billMeta = (b: Bill): string => {
   const credit = b.lines.reduce((sum, l) => sum + l.creditCents, 0);
   if (credit > 0 && b.state !== "covered") parts.push(`Covered ${currency(credit / 100)} by credit`);
   const first = firstCharge(b);
+  if ((first as { held_by_plan?: boolean } | undefined)?.held_by_plan) parts.push("In your plan ask: no late fee while the board decides");
   if (first?.source === "quickbooks") parts.push("From QuickBooks");
   else if (first?.counted === false) parts.push("Before QuickBooks, not counted");
   return parts.join(" · ");
@@ -223,7 +241,10 @@ const historyStack = { primary: "description", end: "amount", meta: ["date", "re
 // --- Pay flow -----------------------------------------------------------
 // The same pay sheet Home opens. The header pays everything that is due; a bill
 // row opens it with only that bill ticked.
-const paying = ref<{ focusChargeId: string | null; payerKey: string } | null>(null);
+const paying = ref<{ focusChargeId: string | null; payerKey: string; planId?: string | null } | null>(null);
+const payOffPlan = (planId: string) => {
+  paying.value = { focusChargeId: null, payerKey: planBillKeys(books.value, planId)?.payerKey ?? "self", planId };
+};
 const payBill = (bill: Bill) => {
   paying.value = { focusChargeId: bill.chargeIds[0] ?? null, payerKey: bill.payerKey };
 };
@@ -348,6 +369,25 @@ const keptInLine = (k: KeptIn) => {
           description="You have no charges from your community right now."
         />
 
+        <!-- Payment plans: asked, running, and just over. -->
+        <section v-if="plans.length" class="space-y-3" data-testid="payment-plans">
+          <PaymentPlanCard
+            v-for="p in plans"
+            :key="p.id"
+            :plan="p"
+            :org-id="selectedOrgId"
+            :today="today"
+            :heading="planHeading(p)"
+            :own-plan="isOwnPlan(p)"
+            :autopay-on="(statement as any)?.autopay?.on === true"
+            :payable="!quickbooksLeads && !!planBillKeys(books, p.id)"
+            :can-withdraw="p.status === 'asked'"
+            :demo="(statement as any)?.demo === true"
+            @changed="refresh()"
+            @pay-off="payOffPlan"
+          />
+        </section>
+
         <section v-if="billSections.length" class="space-y-3" data-testid="whats-due">
           <h2 class="type-section">What's due</h2>
           <div v-for="s in billSections" :key="s.key" class="space-y-2" data-testid="bill-group">
@@ -378,6 +418,15 @@ const keptInLine = (k: KeptIn) => {
                 <Icon name="lucide:chevron-right" class="mt-0.5 size-4 shrink-0 t-text-muted" />
               </component>
             </AppGroupedList>
+            <AppButton
+              v-if="offerFor(s)"
+              variant="link"
+              class="h-auto min-h-11 whitespace-normal px-1 py-0 text-left"
+              data-testid="payments-ask-plan"
+              @click="askingPlan = offerFor(s)"
+            >
+              Can't pay it all? Ask for a payment plan
+            </AppButton>
           </div>
         </section>
 
@@ -491,8 +540,22 @@ const keptInLine = (k: KeptIn) => {
         :open="!!paying"
         :focus-charge-id="paying?.focusChargeId"
         :payer-key="paying?.payerKey"
+        :plan-id="paying?.planId"
         @close="paying = null"
         @paid="handlePaymentSuccess"
+        @asked="refresh()"
+      />
+      <PaymentPlanAskSheet
+        v-if="askingPlan"
+        :open="true"
+        :org-id="selectedOrgId"
+        :unit-id="askingPlan.unitId"
+        :member-id="askingPlan.memberId"
+        :own-home="!askingPlan.memberId"
+        :demo="(statement as any)?.demo === true"
+        @asked="refresh()"
+        @withdrawn="refresh()"
+        @update:open="(v: boolean) => !v && (askingPlan = null)"
       />
       <PaymentSavedMethodsSheet :open="methodsOpen" :org-id="selectedOrgId" :methods="methods" @close="methodsOpen = false" @removed="onMethodRemoved" />
     </PageContainer>

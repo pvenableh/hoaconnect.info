@@ -45,6 +45,8 @@ const props = defineProps<{
   order: ApplyOrder;
   /** Tick only this bill; otherwise every bill that is due. */
   focusBillKey?: string | null;
+  /** Tick exactly these bills (paying off a payment plan). */
+  focusBillKeys?: readonly string[] | null;
   today: string;
   /** Made when the sheet opened: a reopened sheet never reuses a paid intent. */
   sheetId: string;
@@ -110,7 +112,7 @@ const { buildOrgPath } = isLink ? { buildOrgPath: (p: string) => p } : useOrgNav
 
 // --- The bills ------------------------------------------------------------
 const bills = computed(() => allBills(props.book));
-const ticked = ref(new Set<string>(props.focusBillKey ? [props.focusBillKey] : props.book.defaultTicked));
+const ticked = ref(new Set<string>(props.focusBillKeys?.length ? props.focusBillKeys : props.focusBillKey ? [props.focusBillKey] : props.book.defaultTicked));
 const isTicked = (b: Bill) => b.pinned === true || ticked.value.has(b.key);
 function toggle(b: Bill) {
   const next = new Set(ticked.value);
