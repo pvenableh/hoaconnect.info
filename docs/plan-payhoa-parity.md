@@ -40,13 +40,13 @@ Legend: ✅ have · 🟡 partial · ❌ absent · ⭐ already ahead
 
 | Deliverable | Today | Phase |
 |---|---|---|
-| Recurring dues generate charges automatically | 🟡 `payment_schedules` stored, never materialized | P1 |
-| Autopay (saved method, day of month) | ❌ | P1 |
-| Late fees applied on a schedule | 🟡 config exists, never applied | P1 |
-| Owner account ledger: charges, payments, running balance, receipts | 🟡 owner sees charges + can pay; no running ledger | P1 |
-| Multi-unit owner pays everything in one checkout | 🟡 M2M exists; checkout is per charge | P1 |
-| PDF account statement | ❌ | P1 |
-| ACH + card into the association's account | ✅ code-complete, **not activated** | P1 |
+| Recurring dues generate charges automatically | 🟡 `payment_schedules` stored, never materialized | P1 · *Done in plan-payments-easy (package 4.2: the dues wizard writes the schedules; the billing worker generates the charges)* |
+| Autopay (saved method, day of month) | ❌ | P1 · *Done in plan-payments-easy (package 2.3: autopay card and worker autopay)* |
+| Late fees applied on a schedule | 🟡 config exists, never applied | P1 · *Done in plan-payments-easy (package 4.9: late-fee rule, interest option and apply order; the worker posts them)* |
+| Owner account ledger: charges, payments, running balance, receipts | 🟡 owner sees charges + can pay; no running ledger | P1 · *Done in plan-payments-easy (package 2.4: My account ledger with filters and receipts)* |
+| Multi-unit owner pays everything in one checkout | 🟡 M2M exists; checkout is per charge | P1 · *Done in plan-payments-easy (package 2.1: one bill, one Pay, a unit heading per group; walked for a multi-unit owner in 2.6)* |
+| PDF account statement | ❌ | P1 · *Done in plan-payments-easy (package 2.4: period and year-end statement PDFs)* |
+| ACH + card into the association's account | ✅ code-complete, **not activated** | P1 · *Partly done in plan-payments-easy (package 2.2 shows ACH as the no-fee choice). Activation is still open: the go-live checklist is package 5.4 and the Connect runbook.* |
 | Bank connection (Plaid), daily feed | ❌ | P2 |
 | Bank feed visible to board, and to owners read-only | ❌ | P2 |
 | Simple categorization of feed rows (rules + AI suggest) | ❌ | P2 |

@@ -11,6 +11,18 @@
 > the conductor conventions of
 > [plan-community-building-blocks.md](plan-community-building-blocks.md), which
 > may still be running in another session. See §8 before starting any work.
+>
+> **Coverage note (2026-12-14).** [plan-payments-easy.md](plan-payments-easy.md)
+> (Phases 0–7 closed, Phase 8 closing) built the payment side on top of the
+> funds and receivables engine this plan describes: the owner's pay sheet, card
+> and bank payments, autopay, pay links and QR codes, the treasurer's collections
+> desk, the dues wizard, imports and launch letters, payment plans, and **routed
+> payouts** (package 6.2b: a daily job at 14:00 UTC that sends each fund's money
+> to its own payout account, with a guided sweep for money that is still in the
+> wrong bank, 6.3). Where this plan's funds, receivables or routing items overlap
+> that work, read plan-payments-easy's status rows for what shipped. Still open
+> from this plan's side, as far as plan-payments-easy goes: QuickBooks and the bank
+> feed are not rebuilt there, and this plan's own status line above is unchanged.
 
 ---
 

@@ -18,9 +18,9 @@
 |---|---|
 | Express account create + onboarding link | `core/server/api/stripe/connect/{account,account-link}.post.ts` |
 | Admin-gated (server-verified `requireAdminAccess`) | same files — commit `ca6e4d2`, covered by `tests/server/connect-endpoints.test.ts` |
-| Onboarding UI | Settings → Payments → **Payouts (Stripe Connect)** (`Settings/ConnectPayoutsCard.vue`) |
+| Onboarding UI | Settings → Payments → **Payouts (Stripe Connect)** (`app/components/Settings/ConnectPayoutsCard.vue`) |
 | Dues routing (destination charge + application fee) | `core/server/api/stripe/paymentintent.post.ts` (`routeDuesToConnect`) |
-| Resident dues page that sets the flag | `apps/app/app/pages/[slug]/payments/index.vue` |
+| Resident dues page that sets the flag | `app/pages/[slug]/payments/index.vue` |
 | `account.updated` → org flags; `payout.*` stored in `stripe_payouts` and itemised (4.5a) | `core/server/api/stripe/webhook.post.ts` |
 | Money-path tests | `tests/server/{paymentintent,stripe-webhook,connect-endpoints}.test.ts` |
 
@@ -33,14 +33,14 @@ any Stripe or Directus call.
 ## 1. Directus schema + types
 
 ```bash
-pnpm --filter ./apps/app add:connect-fields
+pnpm add:connect-fields
 ```
 
 Adds (idempotent) to `hoa_organizations`: `stripe_connect_account_id`,
 `connect_onboarding_status`, `connect_charges_enabled`, `connect_payouts_enabled`.
 
 ```bash
-pnpm --filter ./apps/app generate:types
+pnpm generate:types
 ```
 
 Regenerates `core/types/directus.ts` from the live schema.
@@ -58,7 +58,7 @@ generator expands to `fields: ["*"]` — so the Connect and opening-balance
 columns are covered with **no config change**. Confirm rather than assume:
 
 ```bash
-pnpm --filter ./apps/app setup:permissions:audit
+pnpm setup:permissions:audit
 ```
 
 Only if that audit shows an explicit field list for `hoa_organizations` (it
@@ -115,7 +115,7 @@ These fire on the **connected account**, so the endpoint must be listening to
 | `STRIPE_WEBHOOK_SECRET_TEST` / `_LIVE` | from Stripe | so both endpoints coexist and flipping mode is the only change. |
 | `STRIPE_WEBHOOK_SECRET_CONNECT_TEST` / `_LIVE` | from Stripe | the Connected accounts endpoint's secret (see §3, webhook events). |
 
-Set these in Vercel (and `apps/app/.env` locally), then redeploy. Fee math is
+Set these in Vercel (and `.env` locally), then redeploy. Fee math is
 `round(amount_cents × percent / 100)`; `0` means no application fee is attached
 at all (`tests/server/paymentintent.test.ts` pins both).
 

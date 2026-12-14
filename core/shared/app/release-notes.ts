@@ -36,6 +36,43 @@ export interface ReleaseNote {
  */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "2.2",
+    date: "2026-12-14",
+    title: "Pay from a letter, see your whole account, and send each fund's money to its own bank",
+    highlights: [
+      {
+        icon: "i-lucide-qr-code",
+        title: "Pay from a letter or an email",
+        body: "Every charge email, reminder and printed statement has a Pay button and a QR code. An owner can pay without signing in, then create an account to turn on autopay.",
+      },
+      {
+        icon: "i-lucide-wallet",
+        title: "Your money on one screen",
+        body: "Owners see one bill for everything due, a running account ledger with receipts, statements to download, and autopay with the date and amount ahead of each charge.",
+      },
+      {
+        icon: "i-lucide-clipboard-list",
+        title: "The treasurer's desk",
+        body: "Who owes what and who is late, in plain stages, with reminders sent from one place. A bank deposit with a known name becomes a payment in one step.",
+      },
+      {
+        icon: "i-lucide-file-up",
+        title: "Switching in, and launch letters",
+        body: "Bring units in from a PayHOA export or a plain spreadsheet, set what each home already owes, and send every home a letter or email with what it owes and its own QR code.",
+      },
+      {
+        icon: "i-lucide-landmark",
+        title: "Each fund's money in its own bank",
+        body: "A community that routes its funds sends each fund's money to the bank account that fund names, every day. A guided sweep helps move money that landed in the wrong account.",
+      },
+      {
+        icon: "i-lucide-calendar-clock",
+        title: "Payment plans",
+        body: "An owner can ask to pay in installments. Two board seats approve the plan, and the billing run keeps it on track and tells the owner when an installment is late.",
+      },
+    ],
+  },
+  {
     version: "2.1",
     date: "2026-11-05",
     title: "Reminders that send themselves, email you can trust, and an app on your home screen",

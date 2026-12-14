@@ -27,11 +27,17 @@ All times are on the community's clock (`hoa_organizations.timezone`, default
 | poll | opened | 48 h after it opened | audience minus voters | bell · push · email |
 | poll | closing | the last 24 h before `closes_at` | audience minus voters | same |
 | poll | closed | 48 h after `closes_at` | the whole audience, with the result | same |
-| coverage | before / expired | 30 days before `hoa_vendors.active_until`; the week after | admins | bell |
+| coverage | before / expired | 30 days before the vendor's contract end (`contract_end`, else the older `active_until`); the 7 days after | admins | bell |
 
 **Essential** email ignores the member's category opt-out; the master email
 switch and a bounced address still stop it, and the footer says it can't be
 unsubscribed.
+
+**Pay links.** A dues reminder's email carries the household's pay link when the household
+has one (package 3.3 of plan-payments-easy; `core/shared/reminders/messages.ts`);
+otherwise its link goes to `/payments`. (Whether the push carries it too is
+unverified.)
+The billing worker sends the same links (see [billing-cron.md](billing-cron.md)).
 
 ## 2. At most once
 
