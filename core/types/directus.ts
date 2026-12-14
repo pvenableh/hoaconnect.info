@@ -2245,12 +2245,12 @@ export interface HoaMember {
 	posts_in?: string | null;
 	/** @description This member's AI override: { "*" or surface: "allow" | "deny" }. Null = inherit. Written only by the app's server routes. */
 	ai_access?: Record<string, any> | null;
+	/** @description <importId>:<line>:<slot> of the import that made the row. */
+	import_ref?: string | null;
 	units?: HoaMemberUnit[] | string[];
 	vehicles?: HoaVehicle[] | string[];
 	pets?: HoaPet[] | string[];
 	board_member_terms?: HoaBoardMember[] | string[];
-	/** @description <importId>:<line>:<slot> of the import that made the row. */
-	import_ref?: string | null;
 }
 
 export interface HoaMemberUnit {
@@ -2440,11 +2440,11 @@ export interface HoaOrganization {
 	owners_see_vendors?: boolean;
 	/** @description [{ from: "YYYY-MM-DD", enabled, kind, amount, percent, repeat, cap, graceDays }]: the late-fee settings in force from each day. */
 	late_fee_history?: Record<string, any> | null;
+	/** @description The go-live steps a person marks done. Written only by the app's server routes. */
+	payments_launch?: Record<string, any> | null;
 	amenities?: HoaAmenity[] | string[];
 	/** @description QuickBooks links of this community. Used by the payment_schedules permission rule. */
 	quickbooks_links?: QuickbooksLink[] | string[];
-	/** @description The go-live steps a person marks done. Written only by the app's server routes. */
-	payments_launch?: Record<string, any> | null;
 }
 
 export interface HoaPage {
@@ -3286,6 +3286,42 @@ export interface HoaVendor {
 	default_category?: 'insurance' | 'landscaping' | 'utilities' | 'maintenance' | 'management' | 'professional' | 'admin' | 'taxes_licenses' | 'bank_fees' | 'reserve_projects' | 'amenities' | 'other' | null;
 }
 
+export interface LaunchKit {
+	/** @primaryKey */
+	id: string;
+	/** @description The community. @required */
+	organization: HoaOrganization | string;
+	/** @description One current kit per community. */
+	status?: 'current' | 'replaced';
+	/** @description When the letters' figures were read. */
+	as_of?: string | null;
+	/** @description The email's subject. */
+	subject?: string | null;
+	/** @description The board's opening words. */
+	intro?: string | null;
+	/** @description The sign-off. */
+	sign_off?: string | null;
+	/** @description Households that get a letter. */
+	households?: number | null;
+	/** @description Households with no email. */
+	letters_only?: number | null;
+	/** @description [{ memberId, why }]: households with no pay link. */
+	no_code?: Record<string, any> | null;
+	/** @description To pay now, all households, in cents. */
+	total_cents?: number | null;
+	/** @description The letters as one PDF. */
+	letters_file?: DirectusFile | string | null;
+	/** @description When a letter was last previewed. */
+	previewed_at?: string | null;
+	/** @description Who previewed it. */
+	previewed_by?: DirectusUser | string | null;
+	/** @description The send, once sent. */
+	email?: HoaEmail | string | null;
+	/** @description Who made it. */
+	created_by?: DirectusUser | string | null;
+	date_created?: string | null;
+}
+
 export interface MoneyApprovalDecision {
 	/** @primaryKey */
 	id: string;
@@ -3391,42 +3427,6 @@ export interface OpeningAdjustment {
 	past_year?: PastYear | string | null;
 	/** @description The worksheet's figures when it was asked for. */
 	worksheet_snapshot?: Record<string, any> | null;
-}
-
-export interface LaunchKit {
-	/** @primaryKey */
-	id: string;
-	/** @description The community. @required */
-	organization: HoaOrganization | string;
-	/** @description One current kit per community. */
-	status?: 'current' | 'replaced';
-	/** @description When the letters' figures were read. */
-	as_of?: string | null;
-	/** @description The email's subject. */
-	subject?: string | null;
-	/** @description The board's opening words. */
-	intro?: string | null;
-	/** @description The sign-off. */
-	sign_off?: string | null;
-	/** @description Households that get a letter. */
-	households?: number | null;
-	/** @description Households with no email. */
-	letters_only?: number | null;
-	/** @description [{ memberId, why }]: households with no pay link. */
-	no_code?: Record<string, any> | null;
-	/** @description To pay now, all households, in cents. */
-	total_cents?: number | null;
-	/** @description The letters as one PDF. */
-	letters_file?: DirectusFile | string | null;
-	/** @description When a letter was last previewed. */
-	previewed_at?: string | null;
-	/** @description Who previewed it. */
-	previewed_by?: DirectusUser | string | null;
-	/** @description The send, once sent. */
-	email?: HoaEmail | string | null;
-	/** @description Who made it. */
-	created_by?: DirectusUser | string | null;
-	date_created?: string | null;
 }
 
 export interface OpsAuditLog {
