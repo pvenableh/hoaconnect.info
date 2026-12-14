@@ -185,7 +185,9 @@ describe("adding a bank account", () => {
     expect(s.createExternalAccount).toHaveBeenCalledTimes(1);
     const [acct, params, opts] = s.createExternalAccount.mock.calls[0]!;
     expect(acct).toBe(ACCT);
-    expect(params).toMatchObject({ external_account: "btok_1TestToken", default_for_currency: false });
+    expect(params).toMatchObject({ external_account: "btok_1TestToken" });
+    // Stripe refuses `default_for_currency: false` ("cannot be set to false"): it is never sent.
+    expect(params).not.toHaveProperty("default_for_currency");
     expect(opts).toMatchObject({ idempotencyKey: expect.stringContaining("btok_1TestToken") });
     const sentToStripe = JSON.stringify(s.createExternalAccount.mock.calls);
     expect(sentToStripe).not.toContain(ACCOUNT_NO);

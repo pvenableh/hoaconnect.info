@@ -62,7 +62,9 @@ export default defineEventHandler(async (event) => {
   try {
     ba = await stripe.accounts.createExternalAccount(
       org.stripe_connect_account_id,
-      { external_account: token, default_for_currency: false, metadata: { organization_id: orgId } } as any,
+      // No `default_for_currency`: Stripe refuses an explicit false, and leaving it out keeps the new bank
+      // non-default (the existing default stays).
+      { external_account: token, metadata: { organization_id: orgId } } as any,
       { idempotencyKey: `payout-account:${orgId}:${token}` }
     );
   } catch (e: any) {
