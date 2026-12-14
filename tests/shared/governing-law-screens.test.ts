@@ -2,6 +2,7 @@
  * What 6.1b shows (docs/spec-fund-routing.md §3.2): the transfer sheet's reserve
  * line, the one-time preset suggestion, and the import's `governing_law`.
  */
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { lawLabel, presetSuggestionFor, reserveTransferLine } from "#core/shared/law/governing-law";
 import { governingLawFill } from "../../scripts/lib/governing-import";
@@ -12,6 +13,10 @@ describe("Reserve → Operating transfer line", () => {
     expect(note?.citation).toBe("§ 718.112(2)(f)3");
     expect(note?.line).toContain("§ 718.112(2)(f)3");
     expect(lawLabel("fl_718")).toBe("Florida · Condominium (Chapter 718)");
+  });
+  it("is mounted in the propose sheet with the two funds' kinds", () => {
+    const sheet = readFileSync("app/components/Funds/FundTransfers.vue", "utf8");
+    expect(sheet).toContain('<LawReserveTransferNote :org-id="orgId" :from-kind="kindOf(draft.from)" :to-kind="kindOf(draft.to)" />');
   });
   it("cites § 720.303(6)(h) for Chapter 720, and says nothing otherwise", () => {
     expect(reserveTransferLine("fl_720", "reserve", "operating")?.citation).toBe("§ 720.303(6)(h)");

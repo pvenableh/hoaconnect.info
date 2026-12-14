@@ -38,6 +38,7 @@ const { data, status, refresh } = await useAsyncData(
 const pending = computed(() => status.value === "idle" || status.value === "pending");
 const transfers = computed(() => data.value?.transfers ?? []);
 const openFunds = computed(() => props.funds.filter((f) => f.status !== "closed"));
+const kindOf = (id: string) => props.funds.find((f) => f.id === id)?.kind;
 
 const money = (v: number | null | undefined) => (v ?? 0).toLocaleString("en-US", { style: "currency", currency: "USD" });
 const fdate = (d?: string | null) => (d ? new Date(d.length === 10 ? `${d}T12:00:00` : d).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "");
@@ -224,6 +225,7 @@ async function voidTransfer(t: Transfer) {
           <AppInput id="tr-reason" v-model="draft.reason" maxlength="1000" placeholder="e.g. Annual reserve contribution" />
         </div>
         <p v-if="draft.from && draft.from === draft.to" class="text-sm text-warning">Pick two different funds.</p>
+        <LawReserveTransferNote :org-id="orgId" :from-kind="kindOf(draft.from)" :to-kind="kindOf(draft.to)" />
         <p v-if="proposeError" role="alert" class="text-sm text-destructive">{{ proposeError }}</p>
         <div class="flex justify-end gap-2">
           <AppButton type="button" variant="outline" class="rounded-md" @click="proposeOpen = false">Cancel</AppButton>
