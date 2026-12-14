@@ -433,6 +433,11 @@ export const EXPORT_MAP: readonly ExportEntry[] = [
   // kits. The board's own record of its setup.
   direct("setup_imports", "Home and owner imports", FULL_ONLY),
   direct("launch_kits", "Launch letter kits", FULL_ONLY),
+  // Each fund's money in its own account (docs/spec-fund-routing.md §9): the
+  // bank accounts on this community's own Stripe account (a successor manager
+  // connects their own) and the daily plans of what was sent where.
+  direct("payout_accounts", "Payout bank accounts", FULL_ONLY),
+  direct("route_runs", "Daily payout plans", FULL_ONLY),
   // The names a unit or vendor goes by at the bank (§12 there): a successor
   // manager needs them to place the next payment.
   direct("payment_names", "Names on payments", BOTH),

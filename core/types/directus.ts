@@ -790,6 +790,8 @@ export interface FinanceFund {
 	date_updated?: string | null;
 	/** @description Class name in your books */
 	accounting_class?: string | null;
+	/** @description Where this fund's money goes. Written only by the app's server routes. */
+	payout_account?: PayoutAccount | string | null;
 }
 
 export interface FundTransfer {
@@ -2445,6 +2447,14 @@ export interface HoaOrganization {
 	amenities?: HoaAmenity[] | string[];
 	/** @description QuickBooks links of this community. Used by the payment_schedules permission rule. */
 	quickbooks_links?: QuickbooksLink[] | string[];
+	/** @description The law the community follows. Written only by the app's server routes. */
+	governing_law?: 'fl_718' | 'fl_719' | 'fl_720' | 'other' | null;
+	/** @description { turned_over, set_at, set_by }. Written only by the app's server routes. */
+	governing_law_detail?: Record<string, any> | null;
+	/** @description How each fund's money reaches its bank account. Set by the platform operator only. */
+	fund_routing?: 'sweep' | 'routed';
+	/** @description When routed payouts were switched on. Set by the operator's switch. */
+	fund_routing_from?: string | null;
 }
 
 export interface HoaPage {
@@ -4045,6 +4055,36 @@ export interface PaymentTransaction {
 	assigned_by?: DirectusUser | string | null;
 	/** @description Replay key: bank_row:<bank row> on a payment recorded from a bank row (one payment per row). */
 	dedupe_key?: string | null;
+	/** @description When the money is in the Stripe balance, from the balance transaction. */
+	available_on?: string | null;
+}
+
+export interface PayoutAccount {
+	/** @primaryKey */
+	id: string;
+	/** @description The community. @required */
+	organization: HoaOrganization | string;
+	/** @description ba_… */
+	stripe_external_account_id?: string | null;
+	/** @description Last 4 of the account number. */
+	last4?: string | null;
+	/** @description The bank's name. */
+	bank_name?: string | null;
+	/** @description Stripe's default account for its currency. */
+	is_default?: boolean;
+	/** @description Waiting for Stripe, in use, refused a payout, or removed. */
+	status?: 'pending' | 'active' | 'failing' | 'removed';
+	/** @description Why the last payout to it failed. */
+	failure_message?: string | null;
+	/** @description The same account in the bank feed. */
+	bank_account?: BankAccount | string | null;
+	/** @description Live Stripe, not test. */
+	livemode?: boolean;
+	/** @description Who added it. */
+	created_by?: DirectusUser | string | null;
+	date_created?: string | null;
+	/** @description When it was removed. */
+	removed_at?: string | null;
 }
 
 export interface PushSubscription {
@@ -4172,6 +4212,26 @@ export interface QuickbooksSyncRun {
 	date_created?: string | null;
 }
 
+export interface RouteRun {
+	/** @primaryKey */
+	id: string;
+	/** @description The community. @required */
+	organization: HoaOrganization | string;
+	/** @description The day planned. */
+	run_date?: string | null;
+	/** @description <organization>:<day>:<n> */
+	run_key?: string | null;
+	/** @description The Stripe balance available when planned, in cents. */
+	available_cents?: number | null;
+	/** @description { routes, carried, unmapped, notOurs } */
+	plan?: Record<string, any> | null;
+	/** @description What the plan could not do. */
+	problems?: Record<string, any> | null;
+	/** @description How far the run got. */
+	status?: 'planned' | 'sent' | 'partial' | 'held' | 'dry';
+	date_created?: string | null;
+}
+
 export interface SetupImport {
 	/** @primaryKey */
 	id: string;
@@ -4270,6 +4330,12 @@ export interface StripePayout {
 	/** @description The bank line it matched. */
 	bank_transaction?: BankTransaction | string | null;
 	date_created?: string | null;
+	/** @description The account a routed payout went to. */
+	payout_account?: PayoutAccount | string | null;
+	/** @description route:<organization>:<day>:<account> */
+	route_key?: string | null;
+	/** @description [{ fund, cents }]: what a routed payout carries. */
+	route_lines?: Array<{ fund: string; cents: number }> | null;
 }
 
 export interface StripeWebhookEvent {
@@ -5014,11 +5080,13 @@ export interface Schema {
 	payment_requests: PaymentRequest[];
 	payment_schedules: PaymentSchedule[];
 	payment_transactions: PaymentTransaction[];
+	payout_accounts: PayoutAccount[];
 	push_subscriptions: PushSubscription[];
 	quickbooks_customer_map: QuickbooksCustomerMap[];
 	quickbooks_fund_map: QuickbooksFundMap[];
 	quickbooks_links: QuickbooksLink[];
 	quickbooks_sync_runs: QuickbooksSyncRun[];
+	route_runs: RouteRun[];
 	setup_imports: SetupImport[];
 	statement_sends: StatementSend[];
 	stripe_payouts: StripePayout[];
@@ -5208,11 +5276,13 @@ export enum CollectionNames {
 	payment_requests = 'payment_requests',
 	payment_schedules = 'payment_schedules',
 	payment_transactions = 'payment_transactions',
+	payout_accounts = 'payout_accounts',
 	push_subscriptions = 'push_subscriptions',
 	quickbooks_customer_map = 'quickbooks_customer_map',
 	quickbooks_fund_map = 'quickbooks_fund_map',
 	quickbooks_links = 'quickbooks_links',
 	quickbooks_sync_runs = 'quickbooks_sync_runs',
+	route_runs = 'route_runs',
 	setup_imports = 'setup_imports',
 	statement_sends = 'statement_sends',
 	stripe_payouts = 'stripe_payouts',
