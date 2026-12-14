@@ -8,14 +8,31 @@ import { resetAccountingLeadCache } from "#core/server/utils/quickbooks";
 import { resetPayLinkBudget } from "#core/server/utils/pay-links";
 import { payQr } from "#core/shared/reporting/pay-block";
 import { decodeQr, matrixOf, pageCount, pageStreams } from "./__fixtures__/qr-decode";
+import { MemoryStore, fakeSendGrid, simpleDeps } from "./support/email-queue-memory";
+import { runBatch } from "#core/server/utils/email-send-queue";
+import { HELD_SENTENCE, LAUNCH_BODY_FIELD } from "#core/server/utils/launch-send";
 
-const state = vi.hoisted(() => ({ db: {} as Record<string, any[]>, sent: [] as string[] }));
+const state = vi.hoisted(() => ({
+  db: {} as Record<string, any[]>,
+  sent: [] as string[],
+  previews: [] as any[],
+  allow: ["peter@example.test"] as string[] | null,
+  deps: null as any,
+  store: null as any,
+}));
 vi.mock("#core/server/utils/sendgrid", async (orig) => ({
   ...(await orig<any>()),
-  outboundAllowList: () => ["peter@example.test"],
+  outboundAllowList: () => state.allow,
   sendEmail: async (i: any) => void state.sent.push(i.to),
   sendBulkEmail: async (i: any) => void state.sent.push(String(i)),
+  sendOrganizationEmail: async (m: any) => {
+    state.previews.push(m);
+    return { success: true, messageId: "sg-preview" };
+  },
 }));
+// 5.3b: the send's queue is the in-memory store; SendGrid is the fake in `sendDeps()`.
+vi.mock("#core/server/utils/launch-send", async (orig) => ({ ...(await orig<any>()), launchSendDeps: async () => state.deps }));
+vi.mock("#core/server/utils/email-send-queue", async (orig) => ({ ...(await orig<any>()), directusRecipientStore: () => state.store }));
 vi.mock("#core/server/utils/interest-to-date", () => ({ interestToDate: async (_o: string, _m: string, chargeIds: string[]) => ({ chargeIds, posted: [] }) }));
 vi.mock("@directus/sdk", async (orig) => ({
   ...(await orig<any>()),
@@ -39,6 +56,8 @@ const emailDraft = (await import("#core/server/api/org/setup/launch-kit/[id]/ema
 const payGet = (await import("#core/server/api/pay/[token].get")).default as (e: H3Event) => Promise<any>;
 const payIntent = (await import("#core/server/api/pay/[token]/intent.post")).default as (e: H3Event) => Promise<any>;
 const payQuote = (await import("#core/server/api/pay/[token]/quote.post")).default as (e: H3Event) => Promise<any>;
+const sendKit = (await import("#core/server/api/org/setup/launch-kit/[id]/send.post")).default as (e: H3Event) => Promise<any>;
+const previewEmail = (await import("#core/server/api/org/setup/launch-kit/[id]/preview-email.post")).default as (e: H3Event) => Promise<any>;
 
 const ORG = "11111111-1111-4111-8111-111111111111";
 const FUND = "33333333-3333-4333-8333-333333333333";
@@ -141,6 +160,8 @@ beforeEach(() => {
   resetPayLinkBudget();
   state.db = seed();
   state.sent = [];
+  state.previews = [];
+  state.allow = ["peter@example.test"];
   userId = ADMIN;
   request = { params: "", query: {}, body: {}, url: `${appUrl}/api/x` };
   respHeaders = {};
@@ -316,5 +337,176 @@ describe("a 10-home community", () => {
     await expect(makeKit()).rejects.toMatchObject({ statusCode: 403 });
     await expect(status()).rejects.toMatchObject({ statusCode: 403 });
     expect(state.db.launch_kits).toHaveLength(0);
+  });
+});
+
+// ── 5.3b: the send, while private and not ───────────────────────────────────
+
+describe("sending the kit (5.3b)", () => {
+  let store: InstanceType<typeof MemoryStore>;
+  let sg: ReturnType<typeof fakeSendGrid>;
+  let created: number;
+
+  beforeEach(() => {
+    store = new MemoryStore();
+    sg = fakeSendGrid();
+    created = 0;
+    state.store = store;
+    state.deps = {
+      store,
+      async createEmail(data: Record<string, unknown>) {
+        const emailId = `email-${++created}`;
+        store.addEmail({ id: emailId, ...data } as any);
+        return emailId;
+      },
+      async deleteEmail(emailId: string) {
+        store.emails.delete(emailId);
+      },
+      async claimKit(kitId: string, emailId: string) {
+        const kit = state.db.launch_kits!.find((k) => k.id === kitId)!;
+        if (!kit.email) kit.email = emailId;
+        return kit.email ?? null;
+      },
+      async releaseKit(kitId: string, emailId: string) {
+        const kit = state.db.launch_kits!.find((k) => k.id === kitId)!;
+        if (kit.email === emailId) kit.email = null;
+      },
+      async tick(emailId: string) {
+        for (const m of state.db.hoa_members!) if (m.email) store.addMember({ id: m.id, email: m.email });
+        return runBatch({ store, emailId, worker: "inline", budgetMs: 20_000, clock: { now: () => Date.now(), sleep: async () => {} }, ...simpleDeps(sg, { emailClass: "essential" }) });
+      },
+      now: () => Date.now(),
+    };
+  });
+
+  const previewed = async () => {
+    const kitId = await makeKit();
+    request.query = { memberId: member(1) };
+    await letterPdf(event);
+    request.query = {};
+    return kitId;
+  };
+  const press = () => {
+    request.body = { clientKey: "k1" };
+    return sendKit(event);
+  };
+
+  it("with the allow-list set, writes a row per address, delivers only the allowed one and holds the rest as private", async () => {
+    state.allow = ["owner3@example.test"];
+    await previewed();
+    const answer = await press();
+
+    // Ten households: nine with an email (home 104 has none), and Luis co-owns 101: ten addresses.
+    const rows = store.rowsOf("email-1");
+    expect(rows).toHaveLength(10);
+    expect(sg.calls).toEqual(["owner3@example.test"]);
+    const held = rows.filter((r) => r.status === "suppressed");
+    expect(held).toHaveLength(9);
+    expect(held.every((r) => r.suppressed_reason === "private" && r.member_fields === null)).toBe(true);
+    expect(rows.find((r) => r.recipient_email === "owner3@example.test")!.status).toBe("sent");
+    expect(answer).toMatchObject({ already: false, privateTo: ["owner3@example.test"], send: { rows: 10, sent: 1, held: 9, queued: 0, suppressed: 0, phase: "done" } });
+
+    // The kit's counts: held reads as held, never as sent.
+    const got = await status();
+    expect(got.send).toMatchObject({ sent: 1, held: 9 });
+    expect(store.email("email-1")).toMatchObject({ status: "sent", total_recipients: 1, total_suppressed: 9, email_type: "notice", content_mode: "mjml" });
+    expect(state.db.launch_kits![0]!.email).toBe("email-1");
+  });
+
+  it("carries each household's real link, never the preview's, and the co-owner gets the household's", async () => {
+    state.allow = null;
+    await previewed();
+    await press();
+    const rows = store.rowsOf("email-1");
+    const body = (address: string) => String(rows.find((r) => r.recipient_email === address)!.member_fields![LAUNCH_BODY_FIELD]);
+    const href = (address: string) => /href="([^"]+\/pay\/[^"]+)"/.exec(body(address))![1]!;
+    expect(href("owner1@example.test")).not.toContain("preview");
+    expect(href("luis@example.test")).toBe(href("owner1@example.test"));
+    expect(href("owner2@example.test")).not.toBe(href("owner1@example.test"));
+    expect(rows.find((r) => r.recipient_email === "luis@example.test")!.dedupe_key).toBe(`launch:${state.db.launch_kits![0]!.id}:${member(1)}:luis@example.test`);
+    // Tenants get nothing.
+    expect(rows.some((r) => r.recipient_email === "tess@example.test")).toBe(false);
+  });
+
+  it("writes nothing on a second press, or on two at once", async () => {
+    state.allow = ["owner3@example.test"];
+    await previewed();
+    const [a, b] = await Promise.all([press(), press()]);
+    expect([a.already, b.already].sort()).toEqual([false, true]);
+    expect(store.rows.size).toBe(10);
+    expect(store.emails.size).toBe(1);
+    const again = await press();
+    expect(again).toMatchObject({ already: true, send: { sent: 1, held: 9 } });
+    expect(store.rows.size).toBe(10);
+    expect(sg.calls).toEqual(["owner3@example.test"]);
+  });
+
+  it("without the allow-list delivers every row", async () => {
+    state.allow = null;
+    await previewed();
+    const answer = await press();
+    expect(sg.calls.sort()).toEqual([1, 2, 3, 5, 6, 7, 8, 9, 10].map((i) => `owner${i}@example.test`).concat("luis@example.test").sort());
+    expect(answer).toMatchObject({ privateTo: null, send: { rows: 10, sent: 10, held: 0 } });
+  });
+
+  it("when every address is held, delivers nothing and says so", async () => {
+    state.allow = ["nobody@example.test"];
+    await previewed();
+    const answer = await press();
+    expect(sg.calls).toEqual([]);
+    expect(answer.send).toMatchObject({ rows: 10, sent: 0, held: 10, queued: 0, phase: "done" });
+    expect(store.email("email-1")).toMatchObject({ status: "failed", total_sent: 0, send_errors: [HELD_SENTENCE] });
+  });
+
+  it("refuses before the preview, and when the figures moved", async () => {
+    await makeKit();
+    await expect(press()).rejects.toMatchObject({ statusCode: 409, data: { reason: "not_previewed" } });
+    await previewed();
+    state.db.payment_requests!.push({ ...state.db.payment_requests![0], id: id(4, 99), amount: "10.00" });
+    await expect(press()).rejects.toMatchObject({ statusCode: 409, data: { reason: "kit_changed" } });
+    expect(store.rows.size).toBe(0);
+    expect(store.emails.size).toBe(0);
+  });
+
+  it("is closed to an owner", async () => {
+    await previewed();
+    userId = "88888888-8888-4888-8888-888888888888";
+    state.db.hoa_members!.push({ id: id(9, 2), organization: ORG, user: { id: userId }, first_name: "Olive", last_name: "Owner", status: "active", role: null, email: "olive@example.test" });
+    await expect(press()).rejects.toMatchObject({ statusCode: 403 });
+    expect(store.rows.size).toBe(0);
+  });
+
+  describe("Email Me This Preview", () => {
+    const ask = () => {
+      request.body = { memberId: member(1) };
+      return previewEmail(event);
+    };
+
+    it("is 403 to an asker not on the allow-list, and sends nothing", async () => {
+      await makeKit();
+      await expect(ask()).rejects.toMatchObject({ statusCode: 403, data: { reason: "not_allowed_private" } });
+      expect(state.previews).toEqual([]);
+      expect(state.db.launch_kits![0]!.previewed_at ?? null).toBeNull();
+    });
+
+    it("goes to the asker only, marked preview, with the read-only link", async () => {
+      state.allow = ["ada@example.test"];
+      await makeKit();
+      const answer = await ask();
+      expect(answer).toEqual({ ok: true, sentTo: "ada@example.test" });
+      expect(state.previews).toHaveLength(1);
+      const msg = state.previews[0];
+      expect(msg.to).toBe("ada@example.test");
+      expect(msg.subject).toMatch(/^\[Preview\] /);
+      expect(msg.html).toContain("?preview=1");
+      expect(state.db.launch_kits![0]!.previewed_at).toBeTruthy();
+      expect(state.db.launch_kits![0]!.email ?? null).toBeNull();
+    });
+
+    it("goes when nothing is private", async () => {
+      state.allow = null;
+      await makeKit();
+      await expect(ask()).resolves.toMatchObject({ sentTo: "ada@example.test" });
+    });
   });
 });

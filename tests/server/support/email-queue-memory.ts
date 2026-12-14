@@ -154,6 +154,17 @@ export class MemoryStore implements RecipientStore {
     for (const r of this.rows.values()) if (r.email === emailId && r.run_key === runKey) c[r.status]++;
     return c;
   }
+  async suppressedReasons(emailId: string, runKey: string) {
+    this.maybeFail("suppressedReasons");
+    const out: Record<string, number> = {};
+    for (const r of this.rows.values()) {
+      if (r.email === emailId && r.run_key === runKey && r.status === "suppressed") {
+        const k = String(r.suppressed_reason ?? "other");
+        out[k] = (out[k] ?? 0) + 1;
+      }
+    }
+    return out;
+  }
   async failures(emailId: string, runKey: string, limit: number) {
     this.maybeFail("failures");
     return this.rowsOf(emailId)

@@ -35,7 +35,7 @@ import { renderLaunchLetters, type LetterContext, type LetterPage } from "./laun
 import { storeRecordUpload } from "./private-uploads";
 
 export const KIT_FIELDS = [
-  "id", "organization", "status", "as_of", "subject", "intro", "sign_off", "households", "letters_only", "no_code", "total_cents", "letters_file", "previewed_at", "date_created",
+  "id", "organization", "status", "as_of", "subject", "intro", "sign_off", "households", "letters_only", "no_code", "total_cents", "letters_file", "previewed_at", "email", "date_created",
 ] as const;
 /** Households in one letters file; the rest are in the next part. */
 export const LETTERS_PER_PART = 500;
@@ -258,11 +258,15 @@ export function householdOf(ctx: LaunchContext, memberId: string): LaunchHouseho
   return h;
 }
 
-/** The email draft for one household; its link opens the pay page read only. */
-export async function draftEmail(ctx: LaunchContext, household: LaunchHousehold) {
-  const link = (await linksFor(ctx, [household], { countSends: false })).get(household.memberId) ?? null;
+/**
+ * One household's email. `preview`: the link opens the pay page read only
+ * (`?preview=1`, the draft and Email Me This Preview); the send uses the real
+ * link. `footer: false` leaves the community footer to the send queue, which
+ * adds it with the compliance footer.
+ */
+export function renderHouseholdEmail(ctx: LaunchContext, household: LaunchHousehold, link: IssuedPayLink | null, opts: { preview: boolean; footer: boolean }) {
   const words = kitWords(ctx);
-  const out = renderLaunchEmail({
+  return renderLaunchEmail({
     community: String(ctx.org.name ?? ""),
     accent: accentOf(ctx.org),
     subject: words.subject,
@@ -270,13 +274,26 @@ export async function draftEmail(ctx: LaunchContext, household: LaunchHousehold)
     signOff: words.signOff,
     greeting: household.greeting,
     bill: launchBill(household),
-    link: link ? { url: `${link.url}?preview=1`, shortUrl: link.shortUrl, worksUntil: longDate(worksUntil(ctx, link)) } : null,
+    link: link ? { url: opts.preview ? `${link.url}?preview=1` : link.url, shortUrl: link.shortUrl, worksUntil: longDate(worksUntil(ctx, link)) } : null,
     feeWords: fees(ctx),
     checkWords: checkWords(ctx),
-    footerHtml: renderFooterTextHtml(ctx.org.settings?.email_footer_text),
+    footerHtml: opts.footer ? renderFooterTextHtml(ctx.org.settings?.email_footer_text) : "",
   });
+}
+
+/** The email draft for one household; its link opens the pay page read only. */
+export async function draftEmail(ctx: LaunchContext, household: LaunchHousehold) {
+  const link = (await linksFor(ctx, [household], { countSends: false })).get(household.memberId) ?? null;
+  const out = renderHouseholdEmail(ctx, household, link, { preview: true, footer: true });
   return { ...out, to: household.recipients.map((r) => ({ name: r.name, email: r.email })), names: household.names };
 }
+
+/** The households' real links for the send; this is when a send is counted. */
+export const sendLinksFor = (ctx: LaunchContext, households: LaunchHousehold[]) => linksFor(ctx, households, { countSends: true });
+
+/** Did a payment, an import or a balance change the figures since the kit was made? */
+export const kitChanged = (ctx: LaunchContext): boolean =>
+  !!ctx.kit && (Number(ctx.kit.households ?? 0) !== ctx.plan.households.length || Number(ctx.kit.total_cents ?? 0) !== ctx.plan.totalCents);
 
 // ── Stamps and writes ───────────────────────────────────────────────────────
 
@@ -357,7 +374,8 @@ export function launchAnswer(ctx: LaunchContext, canWrite: boolean) {
           lettersOnly: Number(kit.letters_only ?? 0),
           totalCents: Number(kit.total_cents ?? 0),
           previewedAt: kit.previewed_at ?? null,
-          changed: Number(kit.households ?? 0) !== plan.households.length || Number(kit.total_cents ?? 0) !== plan.totalCents,
+          changed: kitChanged(ctx),
+          emailId: idOf(kit.email),
         }
       : null,
     checks: kit ? launchChecks(plan, { asOf: localIsoDate(ctx.timeZone, new Date(kit.as_of ?? ctx.now)), noCode, linkExpiry: expiry }) : [],
