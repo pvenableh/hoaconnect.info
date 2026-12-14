@@ -44,6 +44,7 @@ export const ID = {
 };
 
 const RELATIONS: Record<string, Record<string, string>> = {
+  bank_statement_imports: { file: "directus_files" },
   hoa_board_members: { hoa_member: "hoa_members" },
   hoa_members: { user: "directus_users", organization: "hoa_organizations" },
   hoa_responsibilities_files: { directus_files_id: "directus_files", hoa_responsibilities_id: "hoa_responsibilities" },

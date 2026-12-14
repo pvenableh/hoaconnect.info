@@ -8,8 +8,13 @@ export interface PastImport {
   periodStart: string | null;
   periodEnd: string | null;
   rowCount: number;
+  opening: number | null;
+  closing: number | null;
   state: "draft" | "imported" | "removed";
   file: string | null;
+  /** The filed file's name and size (PB.10), for whoever may upload. */
+  fileName?: string | null;
+  fileSize?: number | null;
 }
 
 export interface PastAccount {

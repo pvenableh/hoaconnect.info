@@ -12,6 +12,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ID, ORG, PERSONAS, seed, stubGlobals, type Db, type Who } from "./__fixtures__/responsibilities-db";
 import { ROLE, stubMoney } from "./__fixtures__/money-env";
 import { readCsvStatement } from "#core/shared/bank/statement-import";
+import { balanceGaps, batchItems, markFiled, markTwins, runBatch, type BatchDeps } from "#core/shared/bank/statement-batch";
 
 vi.mock("@directus/sdk", async () => (await import("./__fixtures__/responsibilities-db")).sdkMock());
 vi.mock("#core/server/utils/directus-graphql", async (orig) => {
@@ -25,6 +26,8 @@ const ai = vi.hoisted(() => ({
   charged: [] as any[],
   activity: [] as any[],
   reply: null as any,
+  /** By the PDF sent, when several statements are read in one test. */
+  replyFor: null as null | ((pdf: string) => any),
   stopReason: "tool_use",
   gate: null as null | { statusCode: number; why: string },
 }));
@@ -39,9 +42,10 @@ vi.mock("#core/server/utils/llm/provider", () => ({
   getLlmProvider: () => ({
     completeWithTools: async (params: any) => {
       ai.calls.push(params);
+      const reply = ai.replyFor ? ai.replyFor(Buffer.from(params.messages[0].content[0].source.data, "base64").toString("latin1")) : ai.reply;
       return {
         text: "",
-        toolCalls: ai.reply ? [{ id: "c1", name: "bank_statement", input: ai.reply }] : [],
+        toolCalls: reply ? [{ id: "c1", name: "bank_statement", input: reply }] : [],
         stopReason: ai.stopReason,
         usage: { input_tokens: 30000, output_tokens: 9000 },
         rawContent: [],
@@ -105,8 +109,8 @@ let fake: ReturnType<typeof stubGlobals>;
 const h: Record<string, (e: any) => Promise<any>> = {};
 
 const parts = (form: Record<string, unknown>) =>
-  Object.entries(form).map(([name, v]) =>
-    name === "file" ? { name, filename: "statement.pdf", data: v as Buffer } : { name, data: Buffer.from(typeof v === "string" ? v : JSON.stringify(v)) });
+  Object.entries(form).filter(([name]) => name !== "filename").map(([name, v]) =>
+    name === "file" ? { name, filename: (form.filename as string | undefined) ?? "statement.pdf", data: v as Buffer } : { name, data: Buffer.from(typeof v === "string" ? v : JSON.stringify(v)) });
 const call = (handler: string, form: Record<string, unknown>) => h[handler]!({ __parts: parts({ orgId: ORG, accountId: "old", file: PDF, ...form }) } as any);
 const readPdf = () => call("read", {});
 const preview = (pdfStatement: unknown) => call("preview", { pdfStatement });
@@ -128,13 +132,14 @@ beforeAll(async () => {
   h.read = (await import("#core/server/api/org/past-books/imports/read-pdf.post")).default;
   h.preview = (await import("#core/server/api/org/past-books/imports/preview.post")).default;
   h.import = (await import("#core/server/api/org/past-books/imports/index.post")).default;
+  h.accounts = (await import("#core/server/api/org/past-books/accounts.get")).default;
 });
 
 beforeEach(() => {
   state.db = db();
   state.who = WHO.admin;
   fake.reset();
-  Object.assign(ai, { balance: 5000, calls: [], charged: [], activity: [], reply: twelvePages(), stopReason: "tool_use", gate: null });
+  Object.assign(ai, { balance: 5000, calls: [], charged: [], activity: [], reply: twelvePages(), replyFor: null, stopReason: "tool_use", gate: null });
 });
 
 const modelCalls = () => ai.calls.filter((c) => c.messages);
@@ -290,5 +295,140 @@ describe("gates and limits", () => {
     ai.stopReason = "tool_use";
     ai.reply = null;
     expect((await refused(readPdf())).reason).toBe("pdf_unreadable");
+  });
+});
+
+// ── Many months in one drop (PB.10) ─────────────────────────────────────────
+
+describe("a batch of monthly PDFs", () => {
+  /** Month `m` of 2025: a deposit of $100 and a fee of $25, so it opens at 1000 + 75 (m − 1). */
+  const monthReply = (m: number) => {
+    const open = 1000 + 75 * (m - 1);
+    const mm = String(m).padStart(2, "0");
+    return {
+      period_start: `2025-${mm}-01`,
+      period_end: `2025-${mm}-28`,
+      opening_balance: open,
+      closing_balance: open + 75,
+      rows: [
+        { date: `2025-${mm}-03`, description: "ZELLE FROM PAT LEE", amount: 100, balance: open + 100, page: 1 },
+        { date: `2025-${mm}-20`, description: "SERVICE FEE", amount: -25, balance: open + 75, page: 1 },
+      ],
+    };
+  };
+  const pdfOf = (month: number, name = `2025${String(month).padStart(2, "0")}28-statements-9012.pdf`, copy = "") => {
+    const bytes = Buffer.from(`%PDF-1.7\nmonth=${month}${copy}\n`);
+    return { name, size: bytes.length, bytes };
+  };
+  type Pdf = ReturnType<typeof pdfOf>;
+
+  let replies: Map<number, any>;
+  beforeEach(() => {
+    replies = new Map();
+    ai.replyFor = (pdf) => {
+      const m = Number(/month=(\d+)/.exec(pdf)![1]);
+      return replies.get(m) ?? monthReply(m);
+    };
+  });
+
+  let stop = () => false;
+  const deps: BatchDeps<Pdf, any> = {
+    read: (i) => call("read", { file: i.file.bytes, filename: i.name }),
+    importIt: (i) => call("import", { file: i.file.bytes, filename: i.name, pdfStatement: i.reading.pdf, clientKey: i.clientKey }),
+    stopped: () => stop(),
+    explain: (e: any) => e.statusMessage,
+  };
+  beforeEach(() => {
+    stop = () => false;
+  });
+  const items = (...files: Pdf[]) => batchItems<Pdf, any>(files, () => crypto.randomUUID());
+  const statuses = (list: ReturnType<typeof items>) => list.map((i) => i.status);
+  const imports = () => state.db.bank_statement_imports!.filter((i) => i.state === "imported");
+  /** The filed statements, as GET past-books/accounts answers them. */
+  const filed = async () => ((await h.accounts!({ __query: { orgId: ORG } } as any)) as any).accounts[0].imports;
+
+  it("three months in one drop are read and imported oldest first, each read charged once", async () => {
+    const list = items(pdfOf(3), pdfOf(1), pdfOf(2));
+    expect(await runBatch(list, deps)).toBe("");
+    expect(statuses(list)).toEqual(["imported", "imported", "imported"]);
+    expect(imports().map((i) => i.period_start)).toEqual(["2025-01-01", "2025-02-01", "2025-03-01"]);
+    expect(uploaded()).toHaveLength(6);
+    expect(modelCalls()).toHaveLength(3);
+    expect(ai.charged).toHaveLength(3);
+    expect(balanceGaps(list.map((i) => i.span!), await filed())).toEqual([]);
+  });
+
+  it("a month given twice adds nothing; the same file twice is not even read", async () => {
+    const list = items(pdfOf(1), pdfOf(1, "january-again.pdf", " copy"), pdfOf(1, "jan (1).pdf"));
+    await markTwins(list, async (f) => new Uint8Array(f.bytes).buffer as ArrayBuffer);
+    await runBatch(list, deps);
+    expect(list.filter((i) => i.status === "imported")).toHaveLength(1);
+    expect(list.filter((i) => i.status === "already")).toHaveLength(2);
+    expect(uploaded()).toHaveLength(2);
+    expect(imports()).toHaveLength(1);
+    expect(modelCalls()).toHaveLength(2);
+  });
+
+  it("a month that does not add up stops only that month", async () => {
+    const reply = monthReply(2);
+    reply.rows[0]!.amount = 90;
+    replies.set(2, reply);
+    const list = items(pdfOf(1), pdfOf(2), pdfOf(3));
+    await runBatch(list, deps);
+    expect(statuses(list)).toEqual(["imported", "fix", "imported"]);
+    expect(list[1]).toMatchObject({ note: "It does not add up.", reading: { state: "does_not_add_up", doubt: [{ line: 1 }] } });
+    expect(uploaded()).toHaveLength(4);
+  });
+
+  it("a missing month is named by the balances", async () => {
+    const list = items(pdfOf(1), pdfOf(3));
+    await runBatch(list, deps);
+    expect(statuses(list)).toEqual(["imported", "imported"]);
+    expect(balanceGaps(list.map((i) => i.span!), await filed())).toEqual([
+      { periodStart: "2025-03-01", opening: 1150, previousEnd: "2025-01-28", previousClosing: 1075 },
+    ]);
+    // Dropped later on its own, the missing month closes the chain.
+    const after = items(pdfOf(2));
+    await runBatch(after, deps);
+    expect(balanceGaps(after.map((i) => i.span!), await filed())).toEqual([]);
+  });
+
+  it("stopped and resumed, it reads nothing twice", async () => {
+    const list = items(pdfOf(1), pdfOf(2), pdfOf(3));
+    stop = () => ai.charged.length >= 1;
+    await runBatch(list, deps);
+    expect(statuses(list)).toEqual(["imported", "not_read", "not_read"]);
+    expect(modelCalls()).toHaveLength(1);
+    stop = () => false;
+    await runBatch(list, deps);
+    expect(statuses(list)).toEqual(["imported", "imported", "imported"]);
+    expect(modelCalls()).toHaveLength(3);
+    expect(ai.charged).toHaveLength(3);
+  });
+
+  it("dropped again after the page was closed, a filed statement is not read", async () => {
+    await runBatch(items(pdfOf(1), pdfOf(2)), deps);
+    ai.calls.length = 0;
+    const again = items(pdfOf(1), pdfOf(2), pdfOf(3));
+    markFiled(again, await filed());
+    await runBatch(again, deps);
+    expect(statuses(again)).toEqual(["already", "already", "imported"]);
+    expect(modelCalls()).toHaveLength(1);
+  });
+
+  it("running out of credits stops the batch and leaves the rest unread", async () => {
+    const list = items(pdfOf(1), pdfOf(2), pdfOf(3));
+    const spend = deps.read;
+    const why = await runBatch(list, {
+      ...deps,
+      read: async (i) => {
+        const r = await spend(i);
+        ai.balance = 0;
+        return r;
+      },
+    });
+    expect(why).toContain("credits are used up");
+    expect(statuses(list)).toEqual(["imported", "not_read", "not_read"]);
+    expect(modelCalls()).toHaveLength(1);
   });
 });

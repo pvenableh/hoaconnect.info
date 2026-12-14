@@ -11,9 +11,15 @@
   come back with account and reference numbers taken out; when it does not add
   up, the fix screen (PdfFix) names the rows where the balance jumps, and the
   corrected statement goes through the same proof again.
+
+  Several PDFs at once are a batch (PB.10, PdfBatch): the same read, proof and
+  import per month. Fix on a month puts that month's reading in this sheet's
+  single-statement view, which checks and imports without reading it again.
 -->
 <script setup lang="ts">
 import { onBeforeUnmount } from "vue";
+import { usePdfBatch, type PdfBatchItem } from "./pdf-batch";
+import { settle, whyFix } from "#core/shared/bank/statement-batch";
 import { toast } from "vue-sonner";
 import { accountLabel, errorOf, fdate, money } from "~/components/Bank/bank";
 import type { PdfStatement } from "#core/shared/bank/statement-pdf";
@@ -40,7 +46,7 @@ const sentMap = ref<ColumnMapDraft | null>(null);
 const editingMap = ref(false);
 const draft = reactive({ date: "", dateFormat: "MM/DD/YYYY", description: "", mode: "amount" as "amount" | "split", amount: "", debit: "", credit: "", balance: "" });
 /** One per file and account, so a retried Import cannot import twice. */
-let clientKey = crypto.randomUUID();
+let clientKey: string = crypto.randomUUID();
 /** Only the latest read is shown. */
 let reading = 0;
 /** A PDF's rows and balances as the assistant read them, with the board's corrections. */
@@ -49,7 +55,8 @@ const pdf = ref<PdfStatement | null>(null);
 const pdfWarnings = ref<string[]>([]);
 const readingPdf = ref(false);
 const fixOpen = ref(false);
-const isPdf = computed(() => !!file.value && (file.value.type === "application/pdf" || /\.pdf$/i.test(file.value.name)));
+const looksPdf = (f: File) => f.type === "application/pdf" || /\.pdf$/i.test(f.name);
+const isPdf = computed(() => !!file.value && looksPdf(file.value));
 /** The chosen PDF, shown beside its rows on the fix screen. Stays in this browser. */
 const pdfUrl = ref<string | null>(null);
 watch([file, isPdf], ([f, pdfFile]) => {
@@ -58,6 +65,22 @@ watch([file, isPdf], ([f, pdfFile]) => {
 });
 onBeforeUnmount(() => {
   if (pdfUrl.value) URL.revokeObjectURL(pdfUrl.value);
+  batch.stop();
+});
+
+const batch = reactive(usePdfBatch({
+  orgId: () => props.orgId,
+  filed: (id) => props.accounts.find((a) => a.id === id)?.imports ?? [],
+  explain: (e) => pdfErrorOf(e),
+  imported: () => emit("done"),
+}));
+/** The batch month being fixed; null on the list (or with no batch). */
+const fixing = ref<PdfBatchItem | null>(null);
+/** The list shows instead of the single statement. */
+const listing = computed(() => batch.active && !fixing.value);
+watch(() => props.orgId, () => {
+  batch.clear();
+  fixing.value = null;
 });
 
 function restart() {
@@ -77,14 +100,21 @@ function restart() {
 }
 
 watch(open, (isOpen) => {
-  if (!isOpen) return;
+  // Closing stops a batch after the month being read; what was read is kept.
+  if (!isOpen) return batch.stop();
+  leaveFix();
   restart();
   file.value = null;
-  accountId.value = props.accounts.length === 1 ? props.accounts[0]!.id : "";
+  if (batch.active && batch.started) accountId.value = batch.accountId;
+  else {
+    batch.clear();
+    accountId.value = props.accounts.length === 1 ? props.accounts[0]!.id : "";
+  }
 }, { immediate: true });
 
 function chooseAccount(event: Event) {
   accountId.value = (event.target as HTMLSelectElement).value;
+  if (batch.active) return void batch.chooseAccount(accountId.value);
   // A PDF already read stays read: only the account's checks run again.
   const [kept, keptWarnings] = [pdf.value, pdfWarnings.value];
   restart();
@@ -93,9 +123,40 @@ function chooseAccount(event: Event) {
   void read();
 }
 function chooseFile(event: Event) {
-  file.value = (event.target as HTMLInputElement).files?.[0] ?? null;
+  const chosen = Array.from((event.target as HTMLInputElement).files ?? []);
+  batch.clear();
   restart();
+  file.value = chosen.length > 1 ? null : (chosen[0] ?? null);
+  if (chosen.length < 2) return void read();
+  if (!chosen.every(looksPdf)) error.value = "To upload several at once, choose PDF statements only. Upload a CSV or OFX on its own.";
+  else void batch.add(chosen, accountId.value);
+}
+
+/** A batch month in the single-statement view: what was read, checked again (no credits). */
+function fixMonth(item: PdfBatchItem) {
+  fixing.value = item;
+  file.value = item.file;
+  restart();
+  accountId.value = batch.accountId;
+  clientKey = item.clientKey;
+  pdf.value = item.reading!.pdf;
+  pdfWarnings.value = item.reading!.warnings;
+  preview.value = item.reading;
   void read();
+}
+/** Back to the list, keeping the corrections made. */
+function leaveFix() {
+  const item = fixing.value;
+  if (!item) return;
+  if (item.status === "fix" && pdf.value && preview.value) {
+    item.reading = { ...item.reading!, ...preview.value, pdf: pdf.value, warnings: item.reading!.warnings };
+    const { periodStart, periodEnd, opening, closing } = preview.value;
+    item.span = { periodStart, periodEnd, opening, closing };
+    item.note = whyFix(item.reading) || "Checked. Not imported yet.";
+  }
+  fixing.value = null;
+  file.value = null;
+  restart();
 }
 
 function form(): FormData {
@@ -217,6 +278,11 @@ async function importIt() {
     const body = form();
     body.append("clientKey", clientKey);
     const r = await $fetch<{ written: number; already: boolean }>("/api/org/past-books/imports", { method: "POST", body });
+    if (fixing.value) {
+      settle(fixing.value, r);
+      leaveFix();
+      return emit("done");
+    }
     toast.success(r.already ? "That statement is already uploaded" : r.written ? `${count(r.written, "row")} imported` : "Statement kept as proof. No new rows.");
     open.value = false;
     emit("done");
@@ -262,17 +328,36 @@ const selectClass = "w-full px-3 py-2 border rounded-md bg-background";
     <div class="space-y-4" data-testid="upload-sheet">
       <p v-if="!accounts.length" class="text-sm t-text" data-testid="upload-no-account">Add the account first, then upload its statements.</p>
       <template v-else>
-        <div class="space-y-1">
+        <p v-if="fixing" class="text-sm font-medium t-text truncate" data-testid="batch-fixing">{{ fixing.name }}</p>
+        <div v-if="!fixing" class="space-y-1">
           <Label for="pb-account">Account</Label>
-          <select id="pb-account" :value="accountId" :class="selectClass" @change="chooseAccount">
+          <select id="pb-account" :value="accountId" :class="selectClass" :disabled="batch.started" @change="chooseAccount">
             <option value="">Choose the account</option>
             <option v-for="a in accounts" :key="a.id" :value="a.id">{{ accountLabel(a) }}</option>
           </select>
         </div>
-        <div class="space-y-1">
+        <div v-if="!batch.active" class="space-y-1">
           <Label for="pb-file">Statement file (CSV, OFX or PDF)</Label>
-          <input id="pb-file" type="file" accept=".csv,.ofx,.qfx,.txt,.pdf,application/pdf" :class="selectClass" @change="chooseFile">
+          <input id="pb-file" type="file" multiple accept=".csv,.ofx,.qfx,.txt,.pdf,application/pdf" :class="selectClass" @change="chooseFile">
+          <p class="text-xs t-text-muted">Several monthly PDFs of one account can go in at once.</p>
         </div>
+        <p v-if="listing && !accountId" class="text-sm t-text" data-testid="batch-account">Choose the account these statements are of.</p>
+        <PastBooksPdfBatch
+          v-if="listing && accountId"
+          :items="batch.list"
+          :gaps="batch.gaps"
+          :unread="batch.unread"
+          :left="batch.left"
+          :running="batch.running"
+          :stopping="batch.stopping"
+          :stopped="batch.stopped"
+          :started="batch.started"
+          :spent="batch.spent"
+          @run="batch.run()"
+          @stop="batch.stop()"
+          @fix="fixMonth"
+          @clear="batch.clear()"
+        />
         <div v-if="isPdf && !pdf" class="space-y-2 text-sm t-text" data-testid="upload-pdf">
           <p>The assistant reads the PDF's rows and balances, leaving out account and reference numbers. You check them before anything imports. Reading uses the community's AI credits.</p>
           <AppButton type="button" size="sm" variant="outline" :disabled="!accountId || busy" data-testid="upload-read-pdf" @click="readPdf">Read the Statement</AppButton>
@@ -282,7 +367,7 @@ const selectClass = "w-full px-3 py-2 border rounded-md bg-background";
       <div v-if="busy" class="py-4 flex justify-center"><span class="spinner-ios" role="status" :aria-label="readingPdf ? 'The assistant is reading the statement' : 'Reading the statement'" /></div>
       <p v-if="error" role="alert" class="text-sm text-destructive" data-testid="upload-error">{{ error }}</p>
 
-      <template v-if="preview">
+      <template v-if="preview && !listing">
         <p v-if="warnings.includes('mask_differs')" class="text-sm text-warning" data-testid="upload-mask">
           The file's account number ends in different digits than this account. Check you chose the right one.
         </p>
@@ -403,6 +488,7 @@ const selectClass = "w-full px-3 py-2 border rounded-md bg-background";
 
         <PastBooksPdfFix
           v-if="showFix && pdf"
+          :key="fixing?.id ?? 'one'"
           :statement="pdf"
           :doubt="preview.doubt ?? []"
           :problems="preview.problems"
@@ -415,8 +501,9 @@ const selectClass = "w-full px-3 py-2 border rounded-md bg-background";
     </div>
     <template #footer>
       <div class="flex justify-end gap-2">
-        <AppButton type="button" variant="outline" @click="open = false">Cancel</AppButton>
-        <AppButton type="button" :disabled="preview?.state !== 'ready' || busy || importing || editingMap" data-testid="upload-import" @click="importIt">
+        <AppButton v-if="fixing" type="button" variant="outline" data-testid="batch-back" @click="leaveFix">Back to the List</AppButton>
+        <AppButton v-else type="button" variant="outline" @click="open = false">{{ batch.active ? "Close" : "Cancel" }}</AppButton>
+        <AppButton v-if="!listing" type="button" :disabled="preview?.state !== 'ready' || busy || importing || editingMap" data-testid="upload-import" @click="importIt">
           <Icon v-if="importing" name="lucide:loader-2" class="w-4 h-4 mr-1.5 animate-spin" />
           Import Statement
         </AppButton>
