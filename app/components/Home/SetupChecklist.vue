@@ -24,6 +24,8 @@ const name = computed(() => props.orgName?.trim() || "your community");
 const requiredSteps = computed(() => props.progress.steps.filter((s) => s.required));
 const optionalSteps = computed(() => props.progress.steps.filter((s) => !s.required));
 const hint = computed(() => goLiveHint(props.progress));
+// The payouts step is listed only with payments on.
+const paymentsOn = computed(() => props.progress.steps.some((s) => s.key === "payouts"));
 const percent = computed(() => {
   const { done, of } = props.progress.required;
   return of ? Math.round((done / of) * 100) : 100;
@@ -102,6 +104,9 @@ const stepTestId = (s: SetupStep) => `setup-step-${s.key}`;
           </ul>
         </AppCard>
       </section>
+
+      <!-- Getting payments ready is its own section, apart from Go live (spec-payments-onboarding §5.1). -->
+      <HomePaymentsLaunch v-if="paymentsOn" :org-id="orgId" />
 
       <div class="grid justify-items-center gap-2">
         <AppButton

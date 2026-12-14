@@ -521,6 +521,22 @@ const CATALOGUE = [
     note: "An admin undid an import of homes and owners before anything used what it made.",
   },
   {
+    key: "launch_step_marked",
+    label: "Payments launch step marked",
+    icon: "check",
+    category: "money",
+    defaultVisibility: "board",
+    note: "An admin or the Treasurer marked a step of going live with payments as done: Letter sent, Owners invited or No Old Balances. Marking sends and invites nothing.",
+  },
+  {
+    key: "launch_step_unmarked",
+    label: "Payments launch mark undone",
+    icon: "undo-2",
+    category: "money",
+    defaultVisibility: "board",
+    note: "A mark on a step of going live with payments was taken back.",
+  },
+  {
     key: "fund_opened",
     label: "Fund opened",
     icon: "piggy-bank",
