@@ -181,7 +181,14 @@ async function routeFieldsFor(directus: Client, orgId: string, payout: PayoutLik
   if (payout.automatic !== false || !key || !row) return null;
   const hasLines = Array.isArray(row.route_lines) ? row.route_lines.length > 0 : !!row.route_lines;
   if (row.route_key && hasLines && idOf(row.payout_account)) return null;
-  const accountId = md?.payout_account ? String(md.payout_account) : key.split(":").at(-1) || null;
+  const named = md?.payout_account ? String(md.payout_account) : key.split(":").at(-1) || null;
+  // Only an account of this community (6.5's security review: metadata is ours, but never trust it across orgs).
+  const [own] = named
+    ? (((await directus.request(
+        readItems("payout_accounts" as never, { filter: { id: { _eq: named }, organization: { _eq: orgId } }, fields: ["id"], limit: 1 } as never),
+      )) ?? []) as Array<{ id: string }>)
+    : [];
+  const accountId = own ? named : null;
   let lines: Array<{ fund: string; cents: number }> | null = null;
   if (md?.run) {
     const [run] = ((await directus.request(

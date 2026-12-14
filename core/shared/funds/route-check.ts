@@ -187,8 +187,15 @@ export function routePayoutsRule(rows: RouteCheckRows, now: Date = new Date()): 
     const inflow = planRoutes({ ...collected.input, availableCents: Number.POSITIVE_INFINITY }).owedByFund;
     const sentByFund = new Map<string, number>();
     const sentIds = new Map<string, string[]>();
+    // Only this routed spell's payouts: an earlier spell's (routed → sweep → routed) paid that spell's
+    // payments, which `collected` no longer counts (6.5).
+    const fromMs = Date.parse(String(rows.org.fund_routing_from ?? ""));
+    const thisSpell = (p: { date_created?: string | null }) => {
+      const t = Date.parse(String(p.date_created ?? ""));
+      return !Number.isFinite(fromMs) || !Number.isFinite(t) || t >= fromMs;
+    };
     for (const p of routed) {
-      if (NOT_SENT.has(String(p.status ?? ""))) continue;
+      if (NOT_SENT.has(String(p.status ?? "")) || !thisSpell(p)) continue;
       for (const l of routeLinesOf(p.route_lines)) {
         sentByFund.set(l.fundId, (sentByFund.get(l.fundId) ?? 0) + l.cents);
         sentIds.set(l.fundId, [...(sentIds.get(l.fundId) ?? []), p.id]);

@@ -95,6 +95,18 @@ describe("account.external_account.*", () => {
     expect(rows().find((r) => r.id === "pa-def")!.is_default).toBe(false);
   });
 
+  it("a payout the bank refused stays failing when a later update still reads the bank as new (6.5)", async () => {
+    await deliver("account.external_account.created", bank());
+    const row = rows().find((r) => r.stripe_external_account_id === "ba_2")!;
+    row.status = "failing";
+    row.failure_message = "The bank account has been closed.";
+    await deliver("account.external_account.updated", bank({ status: "new", default_for_currency: false, bank_name: "Truist" }));
+    expect(rows().find((r) => r.stripe_external_account_id === "ba_2")).toMatchObject({ status: "failing", failure_message: "The bank account has been closed.", bank_name: "Truist" });
+    // Stripe checking it again clears it.
+    await deliver("account.external_account.updated", bank({ status: "validated" }));
+    expect(rows().find((r) => r.stripe_external_account_id === "ba_2")).toMatchObject({ status: "active", failure_message: null });
+  });
+
   it("deleted: the row is marked removed and kept; a later update does not bring it back", async () => {
     await deliver("account.external_account.created", bank());
     await deliver("account.external_account.deleted", bank());

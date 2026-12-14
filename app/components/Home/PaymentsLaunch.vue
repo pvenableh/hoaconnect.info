@@ -34,6 +34,19 @@ const showList = computed(() => !!data.value && (!data.value.done || expanded.va
 /** On a phone the open steps lead and the done ones fold under "N done". */
 const showDone = ref(false);
 const doneCount = computed(() => data.value?.steps.filter((s) => s.done).length ?? 0);
+/**
+ * The fold's words count as the header does: the header says "8 of 9 required
+ * steps", so the fold names its optional steps apart ("8 required, 2 optional
+ * done"), never a bare "10 done" (5.5's walk).
+ */
+const doneWords = computed(() => {
+  const done = data.value?.steps.filter((s) => s.done) ?? [];
+  const optional = done.filter((s) => !s.required).length;
+  const required = done.length - optional;
+  if (!optional) return `${required} done`;
+  if (!required) return `${optional} optional done`;
+  return `${required} required, ${optional} optional done`;
+});
 const rows = computed(() => {
   const steps = data.value?.steps ?? [];
   if (!phone.value) return steps;
@@ -132,7 +145,7 @@ const markLabel = (s: LaunchStep) => (s.mark === "no_old_balances" ? "No Old Bal
             :data-testid="`launch-step-${s.key}`"
             :data-done="s.done ? 'true' : 'false'"
           >
-            <NuxtLink :to="to(s.path)" class="flex min-h-11 min-w-0 flex-1 basis-60 items-center gap-3 px-4 py-3 hover:bg-muted/50">
+            <NuxtLink :to="to(s.path)" class="flex min-h-11 min-w-0 flex-1 basis-full sm:basis-60 items-center gap-3 px-4 py-3 hover:bg-muted/50">
               <span
                 class="grid h-6 w-6 shrink-0 place-items-center rounded-full border-2"
                 :class="s.done ? 'border-success bg-success text-success-foreground' : 'border-muted-foreground/40'"
@@ -140,14 +153,16 @@ const markLabel = (s: LaunchStep) => (s.mark === "no_old_balances" ? "No Old Bal
                 <Icon v-if="s.done" name="i-lucide-check" class="h-3.5 w-3.5" />
               </span>
               <span class="min-w-0 flex-1">
-                <span class="block text-sm font-medium t-text">{{ s.label }}</span>
+                <span class="block text-sm font-medium t-text">
+                  {{ s.label }}<span v-if="!s.required && !s.done" class="ml-1.5 text-xs font-normal t-text-muted">Optional</span>
+                </span>
                 <span class="block text-sm t-text-muted">{{ s.detail }}</span>
               </span>
               <span class="sr-only">{{ s.done ? "Done" : "Not done" }}</span>
-              <span v-if="!s.required && !s.done" class="shrink-0 text-xs t-text-muted">Optional</span>
               <Icon name="i-lucide-chevron-right" class="h-4 w-4 shrink-0 t-text-muted" />
             </NuxtLink>
-            <span v-if="s.canMark || s.canUndo" class="ml-auto shrink-0 pr-4">
+            <!-- On a phone the button takes its own line under the step, so the words keep the width (5.5's walk). -->
+            <span v-if="s.canMark || s.canUndo" class="ml-auto shrink-0 px-4 pb-3 sm:pb-0 sm:pl-0">
               <ActionButton v-if="s.canMark" type="button" :disabled="busy" :data-testid="`launch-mark-${s.key}`" @click="markStep(s)">
                 {{ markLabel(s) }}
               </ActionButton>
@@ -157,7 +172,7 @@ const markLabel = (s: LaunchStep) => (s.mark === "no_old_balances" ? "No Old Bal
         </ul>
         <div v-if="phone && doneCount" class="border-t px-4 py-2">
           <ActionButton type="button" :aria-expanded="showDone" @click="showDone = !showDone">
-            {{ showDone ? "Hide Done" : `${doneCount} done` }}
+            {{ showDone ? "Hide Done" : doneWords }}
           </ActionButton>
         </div>
       </AppCard>

@@ -40,6 +40,7 @@ const preview = ref<Preview | null>(null);
 const map = ref<ColumnMap>({});
 const ticked = ref(new Set<string>());
 const busy = ref(false);
+const picker = ref<HTMLInputElement | null>(null);
 const problem = ref("");
 const view = ref("all");
 const expanded = ref<number | null>(null);
@@ -241,7 +242,14 @@ async function run() {
         </p>
         <div class="grid gap-1.5">
           <Label for="home-import-file">File (.xlsx or .csv)</Label>
-          <input id="home-import-file" type="file" accept=".xlsx,.csv" class="text-sm" :disabled="busy" @change="choose" />
+          <input id="home-import-file" ref="picker" type="file" accept=".xlsx,.csv" class="sr-only" :disabled="busy" @change="choose" />
+          <div class="flex items-center gap-3 min-w-0">
+            <AppButton type="button" variant="outline" class="rounded-md shrink-0" :disabled="busy" data-testid="home-import-choose" @click="picker?.click()">
+              <Icon name="lucide:paperclip" class="w-4 h-4 mr-1.5" />
+              {{ file ? "Choose Another" : "Choose a File" }}
+            </AppButton>
+            <span v-if="file" class="text-sm t-text-muted truncate">{{ file.name }}</span>
+          </div>
         </div>
         <p v-if="busy" class="type-meta" role="status">Reading the file…</p>
         <a :href="templateUrl" class="type-meta underline" download data-testid="home-import-template">Download our template</a>

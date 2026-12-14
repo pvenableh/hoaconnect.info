@@ -194,9 +194,12 @@ const phone = usePhoneLayout();
             <p class="font-medium t-text sm:w-48 shrink-0 truncate">
               {{ f.name }}<span v-if="f.status === 'closed'" class="type-meta t-text-muted"> · Closed</span>
             </p>
-            <p class="flex-1 min-w-0 text-sm t-text-muted sm:t-text flex flex-wrap items-center gap-2">
-              <span aria-hidden="true" class="hidden sm:inline">→</span>
-              <span class="truncate">{{ destination(f).text }}</span>
+            <p class="flex-1 min-w-0 text-sm t-text-muted sm:t-text flex flex-wrap items-center gap-x-2 gap-y-1">
+              <!-- The arrow and the account are one piece, so the arrow never wraps alone (1280 walk). -->
+              <span class="flex min-w-0 max-w-full items-center gap-2">
+                <span aria-hidden="true" class="hidden sm:inline shrink-0">→</span>
+                <span class="truncate" :title="destination(f).text">{{ destination(f).text }}</span>
+              </span>
               <span v-if="destination(f).note" class="type-meta t-text-muted">{{ destination(f).note }}</span>
               <span v-if="destination(f).account && destination(f).account!.status !== 'active'" class="type-meta text-warning">
                 {{ STATUS_WORDS[destination(f).account!.status] }}

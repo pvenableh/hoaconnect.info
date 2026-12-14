@@ -244,8 +244,9 @@ describe("replay and idempotency", () => {
     expect(payouts()).toHaveLength(0);
     expect(made.size).toBe(2);
     stop = false;
-    // The stopped run reads `partial` (sends refused); mark it as a crash leaves it: planned.
-    db.one("route_runs", runs()[0]!.id)!.status = "planned";
+    // Stripe made the payouts and their rows were not stored: the run stays `planned` for the next
+    // run's recovery (6.5: marked `partial` it was never recovered, and the next day paid again).
+    expect(runs()[0]!.status).toBe("planned");
     const again = await run(DAY1_LATER);
     expect(again.recovered).toBe(2);
     expect(payouts()).toHaveLength(2);
@@ -309,6 +310,20 @@ describe("payout webhooks on routed rows", () => {
     expect(rows).toHaveLength(2);
     expect(rows.find((p) => p.payout_account === PA_SAV)).toMatchObject({ route_key: routeKey(ORG, "2026-12-08", PA_SAV), route_lines: [{ fund: RES, cents: 10667 }] });
     expect(rule(DAY1, 25).ok).toBe(true);
+  });
+
+  it("an event naming another community's payout account in its metadata gets no account (6.5 security review)", async () => {
+    const OTHER_PA = "33333333-3333-4333-8333-333333333399";
+    db.seed("payout_accounts", [{ id: OTHER_PA, organization: "99999999-9999-4999-8999-999999999999", stripe_external_account_id: "ba_other", status: "active", is_default: true }]);
+    db.seed("stripe_payouts", [{ id: "po-row", organization: ORG, stripe_payout_id: "po_x", stripe_account: ACCT, amount: 10, status: "pending", automatic: false }]);
+    const key = routeKey(ORG, "2026-12-08", OTHER_PA);
+    await bookPayout({
+      directus: db, stripe: stripe as never, account: ACCT,
+      payout: { id: "po_x", object: "payout", amount: 1000, currency: "usd", status: "pending", automatic: false, livemode: false, arrival_date: 1765843200, metadata: { route_key: key, payout_account: OTHER_PA } } as never,
+    });
+    const row = db.one("stripe_payouts", "po-row")!;
+    expect(row.payout_account ?? null).toBeNull();
+    expect(row.route_key).toBe(key);
   });
 
   it("payout.failed: the row fails, its account becomes failing, it gets nothing, and the next day's plan owes it again", async () => {
@@ -527,5 +542,117 @@ describe("books rule 25 and the bookkeeper pack", () => {
     expect(pack.postings.filter((p) => p.kind === "route").map((p) => [p.fund, p.netCents]).sort()).toEqual([["Operating", 42439], ["Reserve savings", 10667]]);
     expect(pack.notSettled).toEqual([]);
     expect(packProblems(rows, pack)).toEqual([]);
+  });
+});
+
+describe("6.5 review: never pay a fund money it is not owed", () => {
+  it("a payment whose Stripe fee was never read waits; the job reads the fee from its balance transaction", async () => {
+    onePayment({ stripe_fee: null });
+    // No balance transaction found: the fee stays unknown and the payment waits (Operating would be paid $4.29 too much).
+    const dry = await run(DAY1, false);
+    expect(dry.sends).toEqual([]);
+    expect(dry.plan!.owedByFund[OP]).toBe(0);
+
+    state.btxns = [
+      {
+        id: "txn_1", type: "payment", source: "ch_tx-1", available_on: Math.floor(Date.parse("2026-12-05T00:00:00Z") / 1000), fee: 527,
+        fee_details: [{ type: "stripe_fee", amount: 429 }, { type: "application_fee", amount: 98 }],
+      },
+    ];
+    const r = await run(DAY1);
+    expect(db.one("payment_transactions", "tx-1")!.stripe_fee).toBe(4.29);
+    expect(r.sends.map((x) => x.cents).sort((a, b) => a - b)).toEqual([10667, 42439]);
+    expect(rule(DAY1, 25).failures).toEqual([]);
+  });
+
+  it("routing switched off and on again: the earlier spell's payouts and moves do not count against new money", async () => {
+    // The earlier spell: one payment, paid out in full on Dec 2.
+    onePayment({ date_created: "2026-11-20T10:00:00Z", available_on: "2026-11-24" }, "tx-old");
+    db.seed("stripe_payouts", [
+      { id: "po-old-res", organization: ORG, stripe_payout_id: "po_old_res", amount: 106.67, status: "paid", automatic: false, payout_account: PA_SAV, route_key: routeKey(ORG, "2026-11-25", PA_SAV), route_lines: [{ fund: RES, cents: 10667 }], date_created: "2026-11-25T14:00:00Z" },
+      { id: "po-old-op", organization: ORG, stripe_payout_id: "po_old_op", amount: 424.39, status: "paid", automatic: false, payout_account: PA_DEF, route_key: routeKey(ORG, "2026-11-25", PA_DEF), route_lines: [{ fund: OP, cents: 42439 }], date_created: "2026-11-25T14:00:00Z" },
+    ]);
+    db.seed("route_runs", [
+      {
+        id: "run-old", organization: ORG, run_date: "2026-11-25", run_key: `${ORG}:2026-11-25:1`, available_cents: 53106, status: "sent", date_created: "2026-11-25T14:00:00Z",
+        plan: { routes: [{ accountId: PA_SAV, cents: 10667, lines: [{ fundId: RES, cents: 10667 }] }, { accountId: PA_DEF, cents: 42439, lines: [{ fundId: OP, cents: 42439 }] }], owedByFund: {}, map: [], accounts: [], operatingFundId: OP },
+      },
+    ]);
+    // Switched back on Dec 1 (the seed's fund_routing_from); a new payment comes in.
+    onePayment();
+    const r = await run(DAY1);
+    expect(r.sends.map((x) => x.cents).sort((a, b) => a - b)).toEqual([10667, 42439]);
+    expect(r.plan!.carried).toEqual([]);
+    expect(rule(DAY1, 25).failures).toEqual([]);
+  });
+});
+
+describe("spec-fund-routing §13, end to end with Stripe mocked (the real money move was proved on payments-test)", () => {
+  const at = (d: string) => new Date(`${d}T15:00:00Z`);
+  const unix = (d: string) => Math.floor(Date.parse(`${d}T00:00:00Z`) / 1000);
+
+  it("bank and card payments wait, then route Reserve's account $416.67 and Operating the rest; a Roof refund is carried and netted; rule 25 green throughout", async () => {
+    // 3. $533.33 by bank (+$3.00 fee) and $630.00 by card (Roof mapped to Reserve's account).
+    onePayment({ available_on: null });
+    db.seed("payment_transactions", [
+      {
+        id: "tx-2", organization: ORG, method: null, status: "succeeded", amount: 630, net_amount: 630, convenience_fee: 0, stripe_fee: 18.57, platform_fee: 0,
+        available_on: null, stripe_charge_id: "ch_tx-2", stripe_payment_intent_id: "pi_tx-2", disputed: "none", date_created: "2026-12-03T10:00:00Z",
+      },
+    ]);
+    db.seed("payment_allocations", [
+      { id: "tx-2-op", organization: ORG, transaction: "tx-2", fund: OP, kind: "payment", amount: 320, date: "2026-12-03" },
+      { id: "tx-2-res", organization: ORG, transaction: "tx-2", fund: RES, kind: "payment", amount: 80, date: "2026-12-03" },
+      { id: "tx-2-roof", organization: ORG, transaction: "tx-2", fund: ROOF, kind: "payment", amount: 230, date: "2026-12-03" },
+    ]);
+    state.available = 0;
+    state.btxns = [
+      { id: "txn_1", type: "payment", source: "ch_tx-1", available_on: unix("2026-12-10") },
+      { id: "txn_2", type: "charge", source: "ch_tx-2", available_on: unix("2026-12-10") },
+    ];
+
+    // 4. Before availability: nothing sent, the money waits.
+    const early = await run(at("2026-12-08"));
+    expect(early.sends).toEqual([]);
+    expect(stripe.payouts.create).not.toHaveBeenCalled();
+
+    // Available: two payouts. Reserve's account 106.67 + 80 + 230; Operating 426.66 + 3 − 4.29 − 0.98 + 320 − 18.57.
+    state.available = 53106 + 61143;
+    const day = await run(at("2026-12-10"));
+    expect(day.status).toBe("sent");
+    const byAcct = Object.fromEntries(day.sends.map((x) => [x.accountId, x.cents]));
+    expect(byAcct).toEqual({ [PA_SAV]: 41667, [PA_DEF]: 72582 });
+    expect(day.sends.reduce((t, x) => t + x.cents, 0)).toBe(114249);
+    expect(rule(at("2026-12-10"), 25).failures).toEqual([]);
+    expect(rule(at("2026-12-10"), 17).ok).toBe(true);
+
+    // Run again: nothing.
+    await run(new Date("2026-12-10T20:00:00Z"));
+    expect(stripe.payouts.create).toHaveBeenCalledTimes(2);
+
+    // 5. The Roof line ($230) is refunded after its money left: Reserve's account carries −$230.
+    db.seed("payment_allocations", [{ id: "tx-2-roof-back", organization: ORG, transaction: "tx-2", fund: ROOF, kind: "refund", amount: -230, date: "2026-12-11", refund_ref: "refund:re_1" }]);
+    db.one("payment_transactions", "tx-2")!.net_amount = 400;
+    state.charges["ch_tx-2"] = { id: "ch_tx-2", refunds: { data: [{ amount: 23000, status: "succeeded", created: unix("2026-12-11") }] }, amount_refunded: 23000, disputed: false, application_fee: null };
+    const refunded = await run(at("2026-12-11"));
+    expect(refunded.sends).toEqual([]);
+    expect(refunded.plan!.carried).toContainEqual({ accountId: PA_SAV, cents: -23000, reason: "negative" });
+    expect(refunded.debits).toEqual([]); // the dues came back from Roof; no fee of Operating's moved
+
+    // The next Reserve collection nets it: Reserve's account gets nothing, Operating what the balance holds.
+    onePayment({ available_on: "2026-12-12", stripe_charge_id: "ch_tx-3", date_created: "2026-12-12T10:00:00Z" }, "tx-3");
+    state.available = 53106 - 23000; // Stripe took the refund from the new money
+    const next = await run(at("2026-12-12"));
+    expect(next.sends.map((x) => [x.accountId, x.cents])).toEqual([[PA_DEF, 30106]]);
+    expect(next.plan!.carried).toContainEqual({ accountId: PA_SAV, cents: -12333, reason: "negative" });
+
+    // 9. Books: rule 25 counts the three routed payouts and is green; rule 17 too.
+    const r25 = rule(at("2026-12-12"), 25);
+    expect(r25.failures).toEqual([]);
+    expect(r25.checked).toBeGreaterThanOrEqual(3);
+    expect(rule(at("2026-12-12"), 17).ok).toBe(true);
+    // Never more than Stripe had, never more to a fund than it brought in.
+    const sent = payouts().reduce((t, p) => t + Math.round(Number(p.amount) * 100), 0);
+    expect(sent).toBe(114249 + 30106);
   });
 });

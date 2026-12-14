@@ -35,7 +35,6 @@ const { data, status, error, refresh } = await useAsyncData(
 );
 const pending = computed(() => status.value === "idle" || status.value === "pending");
 const funds = computed(() => data.value?.funds ?? []);
-const dues = computed(() => (data.value?.dueToFunds ?? []).filter((d) => d.amount > 0));
 const KIND_LABEL: Record<string, string> = { operating: "Operating", reserve: "Reserve", special_assessment: "Special assessment", other: "Other" };
 
 const money = (v: number | null | undefined) => (v ?? 0).toLocaleString("en-US", { style: "currency", currency: "USD" });
@@ -85,8 +84,10 @@ function published(r: { fund: { name: string }; created: number; replayed: boole
 // ── Transfers ────────────────────────────────────────────────────────────────
 const transfers = ref<InstanceType<typeof FundTransfers> | null>(null);
 const transferFunds = computed(() => funds.value.map((f) => ({ id: f.id, name: f.name, kind: f.kind, status: f.status })));
-const proposeFor = (d: Due) => transfers.value?.startPropose({ from: d.from, to: d.to, amount: d.amount });
-// "Operating owes Reserve" is money that landed in Operating for another fund: Operating pays it over.
+// "Operating owes Reserve" is the sweep card's (spec-fund-routing §6, above the list): it counts only
+// money already in the bank and its I Moved It links to the bank pair. The older "Money held for other
+// funds" section counted money still in Stripe and proposed transfers no bank pair could match (6.3's
+// note); 6.5 took it out.
 
 // On a phone (plan 2.8) the funds read; opening, closing, transfers and assessments stay at the desk.
 const phone = usePhoneLayout();
@@ -128,9 +129,6 @@ const fundMeta = (f: FundRow) =>
       </div>
 
       <AppDeskOnly v-else-if="phone" label="Set up funds on a computer" hint="Open it on a computer to open funds, move money or publish an assessment.">
-        <AppGroupedList v-if="dues.length" as="dl" data-testid="due-to-funds-phone">
-          <AppGroupedField v-for="d in dues" :key="`${d.from}-${d.to}`" :label="`${d.fromName ?? 'Operating'} owes ${d.toName ?? 'a fund'}`" :value="money(d.amount)" strong />
-        </AppGroupedList>
         <AppGroupedList v-if="!funds.length" empty empty-icon="lucide:piggy-bank" empty-title="No funds yet" />
         <AppGroupedList v-else as="ul" aria-label="Funds" data-testid="funds-list-phone">
           <li v-for="f in funds" :key="f.id" :data-fund="f.id">
@@ -140,14 +138,6 @@ const fundMeta = (f: FundRow) =>
       </AppDeskOnly>
 
       <template v-else>
-        <section v-if="dues.length" class="ios-card p-4 sm:p-5 space-y-2" data-testid="due-to-funds">
-          <h2 class="type-card t-text">Money held for other funds</h2>
-          <p v-for="d in dues" :key="`${d.from}-${d.to}`" class="flex flex-wrap items-center justify-between gap-2 text-sm">
-            <span class="t-text">{{ d.fromName ?? "Operating" }} owes {{ d.toName ?? "a fund" }} <strong class="tabular-nums">{{ money(d.amount) }}</strong></span>
-            <AppButton size="sm" variant="outline" @click="proposeFor(d)">Propose a transfer</AppButton>
-          </p>
-        </section>
-
         <section class="ios-card p-4 sm:p-6 space-y-4" aria-labelledby="funds-list-title">
           <h2 id="funds-list-title" class="type-card t-text">Funds</h2>
           <ul class="divide-y rounded-xl border" data-testid="funds-list">

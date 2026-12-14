@@ -266,6 +266,25 @@ describe("mapping a fund", () => {
   });
 });
 
+describe("mapping a fund in live mode (6.5)", () => {
+  it("is refused unless FUND_ROUTING_LIVE=1", async () => {
+    db.one("hoa_organizations", ORG)!.payments_test_mode = false;
+    const prior = process.env.FUND_ROUTING_LIVE;
+    delete process.env.FUND_ROUTING_LIVE;
+    try {
+      const err = await routes.map(ev({ body: { orgId: ORG, fundId: RES, payoutAccountId: PA_SAV } })).catch((e: any) => e);
+      expect(err).toMatchObject({ statusCode: 409, data: { reason: "live_mode" } });
+      expect(db.one("finance_funds", RES)!.payout_account ?? null).toBeNull();
+      process.env.FUND_ROUTING_LIVE = "1";
+      await routes.map(ev({ body: { orgId: ORG, fundId: RES, payoutAccountId: PA_SAV } }));
+      expect(db.one("finance_funds", RES)!.payout_account).toBe(PA_SAV);
+    } finally {
+      if (prior === undefined) delete process.env.FUND_ROUTING_LIVE;
+      else process.env.FUND_ROUTING_LIVE = prior;
+    }
+  });
+});
+
 describe("removing a bank account", () => {
   const remove = (id: string) => routes.remove(ev({ query: { orgId: ORG }, params: { id } }));
 

@@ -119,7 +119,11 @@ export async function upsertPayoutAccount(
     id = String(mine.id);
     if (mine.status !== "removed") {
       const patch: Record<string, unknown> = {};
-      for (const k of ["last4", "bank_name", "is_default", "status", "failure_message"] as const) {
+      // A payout the bank refused made the row `failing` (§4.8). A later update that still reads the
+      // bank as merely `new` (a default change, a metadata edit) does not clear it: only Stripe checking
+      // the account again (`validated`/`verified`), or a person adding it anew, does (6.5).
+      const keepFailing = mine.status === "failing" && fields.status === "active" && String(ba.status ?? "") === "new";
+      for (const k of (keepFailing ? ["last4", "bank_name", "is_default"] : ["last4", "bank_name", "is_default", "status", "failure_message"]) as Array<"last4" | "bank_name" | "is_default" | "status" | "failure_message">) {
         if ((mine[k] ?? null) !== (fields[k] ?? null)) patch[k] = fields[k];
       }
       if (Object.keys(patch).length) await directus.request(updateItem("payout_accounts" as never, id as never, patch as never));

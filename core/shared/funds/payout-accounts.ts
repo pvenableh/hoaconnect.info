@@ -80,6 +80,44 @@ export function payoutAccountLabel(a: { last4?: string | null; bank_name?: strin
   return a.bank_name ? `${head} (${a.bank_name})` : head;
 }
 
+/**
+ * Labels that tell apart two accounts that would read the same (two Stripe
+ * test banks are both "Bank account ••6789 (STRIPE TEST BANK)"; a real
+ * community can have two accounts at one bank ending alike). Only a label
+ * shared by two or more accounts changes: the default one says "default", the
+ * others the day they were added, and any still alike their order ("#2").
+ * Returns id → label, in the input's order.
+ */
+export function distinctPayoutLabels(
+  rows: ReadonlyArray<{ id: string; label: string; isDefault?: boolean | null; dateCreated?: string | null }>
+): Map<string, string> {
+  const out = new Map(rows.map((r) => [r.id, r.label]));
+  const groups = new Map<string, typeof rows[number][]>();
+  for (const r of rows) groups.set(r.label, [...(groups.get(r.label) ?? []), r]);
+  const added = (d?: string | null) => {
+    const t = d ? Date.parse(String(d)) : NaN;
+    return Number.isFinite(t) ? new Date(t).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" }) : null;
+  };
+  for (const [label, list] of groups) {
+    if (list.length < 2) continue;
+    const ordered = [...list].sort((a, b) => String(a.dateCreated ?? "").localeCompare(String(b.dateCreated ?? "")) || (a.id < b.id ? -1 : 1));
+    const first = ordered.map((r) => [r.id, r.isDefault ? `${label} · default` : added(r.dateCreated) ? `${label} · added ${added(r.dateCreated)}` : label] as const);
+    const seen = new Map<string, number>();
+    for (const [, l] of first) seen.set(l, (seen.get(l) ?? 0) + 1);
+    const n = new Map<string, number>();
+    for (const [id, l] of first) {
+      if ((seen.get(l) ?? 0) < 2) {
+        out.set(id, l);
+        continue;
+      }
+      const k = (n.get(l) ?? 0) + 1;
+      n.set(l, k);
+      out.set(id, `${l} #${k}`);
+    }
+  }
+  return out;
+}
+
 // ── Remove ──────────────────────────────────────────────────────────────────
 
 export type RemovalRefusal = "removed" | "default" | "mapped" | "owed";

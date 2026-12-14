@@ -36,6 +36,7 @@ import { planRoutes, routeKey, type PlannedRoute, type RoutePlan, type RouteProb
 import {
   ROUTE_PAYMENT_STATUSES,
   duesTakenBackCents,
+  feeKnown,
   paymentsNeedingStripe,
   refId,
   routeLinesOf,
@@ -48,6 +49,7 @@ import {
 } from "../../shared/funds/route-read";
 import { localIsoDate, orgTimeZone } from "../../shared/org-timezone";
 import { payoutFieldsOf, type PayoutLike } from "../../shared/billing/payout-items";
+import { stripeCostOf } from "../../shared/billing/fee-booking";
 import type { StripeMode } from "../../shared/billing/stripe-mode";
 
 type Client = { request: (op: any) => Promise<any> };
@@ -189,10 +191,12 @@ const utcDayOfUnix = (seconds: number | null | undefined): string | null => (sec
  * connected account's balance transactions since the oldest gap. Returns
  * payment id → day.
  */
-export async function readAvailableOn(stripe: Stripe, account: string, payments: readonly RoutePaymentRow[]): Promise<Map<string, string>> {
-  const gaps = payments.filter((p) => !p.available_on && p.stripe_charge_id);
+export async function readAvailableOn(stripe: Stripe, account: string, payments: readonly RoutePaymentRow[], fees?: Map<string, number>): Promise<Map<string, string>> {
+  // A payment whose Stripe fee is unread is a gap too: the same balance transaction carries the fee.
+  const gaps = payments.filter((p) => (!p.available_on || !feeKnown(p)) && p.stripe_charge_id);
   const out = new Map<string, string>();
   if (!gaps.length) return out;
+  const feeGaps = new Set(gaps.filter((p) => !feeKnown(p)).map((p) => String(p.id)));
   const byCharge = new Map(gaps.map((p) => [String(p.stripe_charge_id), String(p.id)]));
   const oldest = gaps.map((p) => Date.parse(String(p.date_created ?? ""))).filter(Number.isFinite).sort((a, b) => a - b)[0];
   const gte = oldest ? Math.floor(oldest / 1000) - 86_400 : undefined;
@@ -206,7 +210,10 @@ export async function readAvailableOn(stripe: Stripe, account: string, payments:
       const src = typeof bt.source === "string" ? bt.source : (bt.source as { id?: string } | null)?.id;
       const id = src ? byCharge.get(src) : undefined;
       const d = utcDayOfUnix(bt.available_on);
-      if (id && d && (bt.type === "charge" || bt.type === "payment")) out.set(id, d);
+      if (id && d && (bt.type === "charge" || bt.type === "payment")) {
+        out.set(id, d);
+        if (fees && feeGaps.has(id)) fees.set(id, stripeCostOf(bt));
+      }
     }
     if (!res.has_more || !res.data.length || out.size === byCharge.size) break;
     after = res.data[res.data.length - 1]!.id;
@@ -456,10 +463,17 @@ export async function runRoutePayouts(opts: {
 
   // 3. available_on.
   const payments = (rows.routePayments ?? []) as RoutePaymentRow[];
-  const found = await readAvailableOn(stripe, account, payments);
-  for (const p of payments) if (found.has(String(p.id))) p.available_on = found.get(String(p.id))!;
+  const fees = new Map<string, number>();
+  const found = await readAvailableOn(stripe, account, payments, fees);
+  for (const p of payments) {
+    if (found.has(String(p.id))) p.available_on = found.get(String(p.id))!;
+    if (fees.has(String(p.id))) p.stripe_fee = fees.get(String(p.id))! / 100;
+  }
   if (opts.apply) {
-    for (const [id, d] of found) await directus.request(updateItem("payment_transactions" as never, id as never, { available_on: d } as never));
+    for (const [id, d] of found) {
+      const fee = fees.get(id);
+      await directus.request(updateItem("payment_transactions" as never, id as never, { available_on: d, ...(fee != null ? { stripe_fee: fee / 100 } : {}) } as never));
+    }
   }
 
   // 4. Stripe's debits, then the read.
@@ -540,7 +554,11 @@ export async function runRoutePayouts(opts: {
     }
   }
   const tried = sends.filter((s) => !s.skipped);
-  const status: RouteRunResult["status"] = !tried.length ? "held" : tried.every((s) => s.payoutId && !s.error) ? "sent" : "partial";
+  // A payout Stripe made whose row was not stored: the run stays `planned`, so the next run's recovery
+  // stores it from Stripe's list before planning. Marked `partial` it would never be recovered, and the
+  // next day would pay its funds' money again (6.5).
+  const unstored = tried.some((s) => s.payoutId && !s.rowId);
+  const status: RouteRunResult["status"] = unstored ? "planned" : !tried.length ? "held" : tried.every((s) => s.payoutId && !s.error) ? "sent" : "partial";
   const sendProblems = tried.filter((s) => s.error).map((s) => ({ code: "payout_refused", accountId: s.accountId, cents: s.cents, message: s.error }));
   await directus.request(
     updateItem("route_runs" as never, run.id as never, { status, plan: runPlanJson(plan, read, { stripeRead, sends }), problems: [...problems, ...sendProblems] } as never)
