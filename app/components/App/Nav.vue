@@ -604,7 +604,12 @@ const userAvatarUrl = computed(() => {
 /* A phone has one line. The name holds it until the large title has scrolled
    under the bar, then rolls up and out as the title rolls in (iOS's large title
    hand-over). From sm the page line stays under the name, carrying the hub
-   crumb ("Today › …") for wayfinding. */
+   crumb ("Today › …") for wayfinding.
+   The two share one cell, so they hand over in turn, never cross-fade: the
+   line leaving goes in --motion-fast, and the line arriving waits that long
+   before it starts. A cross-fade left both half-drawn on top of each other
+   for a moment (8.3). Each rule's transition is the one used on the way INTO
+   that state. */
 @media (max-width: 639.98px) {
   .app-nav__centre {
     display: grid;
@@ -615,27 +620,45 @@ const userAvatarUrl = computed(() => {
   .app-nav__centre > * {
     grid-area: 1 / 1;
   }
+  /* The name arrives (scrolled back to the top): after the page line has left. */
   .app-nav__brand {
     transition:
-      opacity var(--motion-base, 240ms) ease,
-      translate var(--motion-base, 240ms) ease,
-      visibility var(--motion-base, 240ms);
+      opacity var(--motion-base, 240ms) ease var(--motion-fast, 160ms),
+      translate var(--motion-base, 240ms) ease var(--motion-fast, 160ms),
+      visibility 0s linear var(--motion-fast, 160ms);
   }
+  /* The page line leaves: at once, and fast. */
   .app-nav__page {
     font-weight: 600;
     opacity: 0;
     visibility: hidden;
     translate: 0 0.5rem;
+    transition:
+      color var(--motion-base, 240ms) ease,
+      opacity var(--motion-fast, 160ms) ease,
+      translate var(--motion-fast, 160ms) ease,
+      visibility 0s linear var(--motion-fast, 160ms);
   }
+  /* The page line arrives: after the name has left. */
   .app-nav__centre--title .app-nav__page {
     opacity: 1;
     visibility: visible;
     translate: 0 0;
+    transition:
+      color var(--motion-base, 240ms) ease,
+      opacity var(--motion-base, 240ms) ease var(--motion-fast, 160ms),
+      translate var(--motion-base, 240ms) ease var(--motion-fast, 160ms),
+      visibility 0s linear var(--motion-fast, 160ms);
   }
+  /* The name leaves: at once, and fast. */
   .app-nav__centre--title .app-nav__brand {
     opacity: 0;
     visibility: hidden;
     translate: 0 -0.5rem;
+    transition:
+      opacity var(--motion-fast, 160ms) ease,
+      translate var(--motion-fast, 160ms) ease,
+      visibility 0s linear var(--motion-fast, 160ms);
   }
 }
 .app-nav__page:focus-visible {
