@@ -16,6 +16,7 @@ import { COLLECTION_RULE_FIELDS, interestAllocationsOf, interestRow } from "#cor
 import { interestPolicyOf, interestToPost, type InterestDraft } from "#core/shared/billing/interest";
 import { chargesOnTheirWay, PENDING_TX_FIELDS } from "#core/shared/billing/pending-payments";
 import { heldHomes, isHeldCharge } from "#core/shared/money/paid-ahead";
+import { heldByPlans, planRowOf } from "#core/shared/billing/payment-plan-run";
 import { lateFeeFundFor } from "#core/shared/billing/schedule-fund";
 import { asApplyOrder, ORDER_RULES } from "#core/shared/funds/allocate";
 import { ALLOC_CHARGE_FIELDS } from "#core/server/utils/allocations";
@@ -82,6 +83,8 @@ export async function readCollectionInputs(orgId: string, opts: { memberId?: str
         limit: -1,
       },
       funds: { collection: "finance_funds", filter: { organization: { _eq: orgId } }, fields: ["id", "kind", "status", "date_created"], limit: -1 },
+      // What an asked payment plan covers is held while the board decides (7.1b).
+      plans: { collection: "payment_plans", filter: { organization: { _eq: orgId }, status: { _eq: "asked" }, ...own }, fields: ["id", "status", "covered"], limit: -1 },
       ...(opts.names
         ? {
             credits: {
@@ -108,6 +111,7 @@ export async function readCollectionInputs(orgId: string, opts: { memberId?: str
   const onTheirWay = chargesOnTheirWay((read.pending ?? []) as any[], charges as any[]);
   const held = heldHomes((read.held ?? []) as any[]);
   for (const c of charges) if (isHeldCharge(c, held)) onTheirWay.add(c.id);
+  for (const id of heldByPlans(((read.plans ?? []) as any[]).map(planRowOf))) onTheirWay.add(id);
   return {
     org: opts.org ?? ((read.org ?? [])[0] as Record<string, any>) ?? {},
     charges,

@@ -112,6 +112,8 @@ import { runWithHeartbeat } from "./lib/job-heartbeat";
 import { autopayNoticeAsksToPay, describePayLink, reminderButton, workerPayLinks, type WorkerPayLinks } from "./lib/pay-cta";
 import { payLinkKeys } from "../core/shared/billing/pay-link-token";
 import { methodLabel, noticeCopy, runAutopayPass, type AutopayMethod } from "./lib/autopay-pass";
+import { runPlanPass, type PlanPassResult } from "./lib/plan-pass";
+import { planRowOf, PLAN_FIELDS } from "../core/shared/billing/payment-plan-run";
 import {
   blockedNoticeMessage,
   noticeWaitedTooLong,
@@ -359,12 +361,37 @@ async function tellSplitProblems(org: OrgRow, schedule: any, units: UnitFacts[],
 /** A bell, push and email to the treasurer, or to the admins when the seat is empty. */
 async function tellTreasurer(org: OrgRow, subject: string, message: string): Promise<void> {
   let ids = await treasurerUserIds(org.id);
-  if (!ids.length) {
-    const admins = await items("hoa_members", { filter: { organization: { _eq: org.id }, status: { _eq: "active" }, role: { _eq: HOA_ADMIN_ROLE } }, fields: ["user"] });
-    ids = [...new Set(admins.map((m) => id(m.user)).filter((x): x is string => !!x))];
-  }
+  if (!ids.length) ids = await adminUserIds(org.id);
   if (!ids.length) return console.log("   no treasurer or admin to tell");
-  if (DRY_RUN) return console.log(`   would tell ${ids.length} treasurer/admin(s): ${message}`);
+  await tellStaff(org, ids, subject, message);
+}
+
+async function adminUserIds(orgId: string): Promise<string[]> {
+  const admins = await items("hoa_members", { filter: { organization: { _eq: orgId }, status: { _eq: "active" }, role: { _eq: HOA_ADMIN_ROLE } }, fields: ["user"] });
+  return [...new Set(admins.map((m) => id(m.user)).filter((x): x is string => !!x))];
+}
+
+/** The HOA Admins and current board seats. */
+async function tellBoard(org: OrgRow, subject: string, message: string): Promise<void> {
+  const seats = await items("hoa_board_members", {
+    filter: {
+      _and: [
+        { hoa_member: { organization: { _eq: org.id }, status: { _eq: "active" } } },
+        { status: { _eq: "published" } },
+        { _or: [{ term_start: { _lte: AS_OF } }, { term_start: { _null: true } }] },
+        { _or: [{ term_end: { _gte: AS_OF } }, { term_end: { _null: true } }] },
+      ],
+    },
+    fields: [{ hoa_member: ["user"] }],
+  });
+  const ids = [...new Set([...seats.map((s) => id(s.hoa_member?.user)), ...(await adminUserIds(org.id))].filter((x): x is string => !!x))];
+  if (!ids.length) return console.log("   no board or admin to tell");
+  await tellStaff(org, ids, subject, message);
+}
+
+/** A bell, push and email to these staff. */
+async function tellStaff(org: OrgRow, ids: string[], subject: string, message: string): Promise<void> {
+  if (DRY_RUN) return console.log(`   would tell ${ids.length} staff: ${message}`);
   const users = (await directus.request(readUsers({ filter: { id: { _in: ids } }, fields: ["id", "email", "notification_preferences", "email_notifications"] as never }))) as any[];
   for (const u of users) {
     try {
@@ -938,10 +965,10 @@ async function stampNotice(n: AutopayNotice): Promise<void> {
 }
 
 /** Charges waiting on an autopay notice or charged today: due, but not late (core/shared/billing/autopay.ts). Computed before late fees. */
-function autopayHeld(org: OrgRow, state: AutopayState | null, charges: ChargeRow[], onTheirWay: Set<string>, operatingFundId: string | null): Set<string> {
+function autopayHeld(org: OrgRow, state: AutopayState | null, charges: ChargeRow[], onTheirWay: Set<string>, operatingFundId: string | null, plansOnAutopay: string[]): Set<string> {
   if (!AUTOPAY || !state) return new Set();
   const price = (m: { id: string; type?: "card" | "us_bank_account" | null }, rows: unknown[]) => priceCharges(org, m, rows as ChargeRow[], operatingFundId, state.funding);
-  return new Set(planAutopay(AS_OF, state.methods, charges, state.history, { onTheirWay, price }).held);
+  return new Set(planAutopay(AS_OF, state.methods, charges, state.history, { onTheirWay, price, plansOnAutopay }).held);
 }
 
 async function runAutopay(
@@ -953,6 +980,7 @@ async function runAutopay(
   state: AutopayState | null,
   operatingFundId: string | null,
   payLinks: WorkerPayLinks,
+  plansOnAutopay: string[],
 ): Promise<void> {
   if (!state) return;
   const { stripe, mode } = stripeFor(org);
@@ -965,6 +993,7 @@ async function runAutopay(
       charges,
       members,
       onTheirWay,
+      plansOnAutopay,
       enabled: AUTOPAY,
       dryRun: DRY_RUN,
       onlyMember: AUTOPAY_MEMBER,
@@ -1228,6 +1257,65 @@ async function quickbooksLeads(orgId: string): Promise<boolean> {
   }
 }
 
+/**
+ * Payment plans for the day (spec-payment-plans §4, §5.5): what asked plans
+ * hold, sold homes, paid off and late. `charges` are the run's own, so a due
+ * date moved here is what fees and reminders see.
+ */
+async function runPlans(
+  org: OrgRow,
+  charges: ChargeRow[],
+  chargeRows: any[],
+  linkRows: any[],
+  unitRows: any[],
+  members: Map<string, MemberRow>,
+  onTheirWay: Set<string>,
+): Promise<PlanPassResult> {
+  const plans = (await items("payment_plans", { filter: { organization: { _eq: org.id }, status: { _in: ["asked", "active", "paid_off"] } }, fields: [...PLAN_FIELDS] })).map(planRowOf);
+  if (!plans.length) return { held: new Set(), plansOnAutopay: [] };
+  const households = await items("hoa_members", {
+    filter: { organization: { _eq: org.id }, id: { _in: [...new Set(plans.map((p) => p.member).filter(Boolean))] } },
+    fields: ["id", "first_name", "last_name", "email", "user", "email_bounced", "status", "member_type"],
+  });
+  const open = await items("money_approvals", { filter: { organization: { _eq: org.id }, kind: { _eq: "plan" }, state: { _in: ["pending", "cannot_approve"] } }, fields: ["id", "payment_plan"] });
+  // Fully waived plan charges are canceled, so they are read from every row, not the run's.
+  const byId = new Map(charges.map((c) => [c.id, c]));
+  const mine = chargeRows
+    .filter((c) => c.source === "plan")
+    .map((c) => byId.get(c.id) ?? ({ ...c, member: id(c.member)!, unit: id(c.unit), amount: Number(c.amount), amount_remaining: Number(c.amount_remaining) } as ChargeRow));
+  const known = new Set(mine.map((c) => c.id));
+  for (const c of charges) if (c.source === "plan" && !known.has(c.id)) mine.push(c);
+  const byMember = new Map<string, MemberRow>(households.map((m) => [m.id, { ...m, user: id(m.user) }]));
+  return runPlanPass(
+    {
+      plans,
+      charges: mine,
+      links: linkRows.map((l) => ({ ...l, member_id: id(l.member_id), unit_id: id(l.unit_id) })),
+      members: byMember as never,
+      units: new Map(unitRows.map((u) => [u.id, u.unit_number])),
+      deciding: new Set(open.map((a) => id(a.payment_plan)).filter((x): x is string => !!x)),
+      today: AS_OF,
+      now: new Date().toISOString(),
+      graceDays: lateFeePolicyOf(org).grace_days,
+      onTheirWay,
+      dryRun: DRY_RUN,
+    },
+    {
+      patchPlan: (planId, data) => patch("payment_plans", planId, data),
+      patchCharge: (chargeId, data) => patch("payment_requests", chargeId, data),
+      supersede: async (planId) => {
+        for (const a of open.filter((x) => id(x.payment_plan) === planId)) {
+          await patch("money_approvals", a.id, { state: "superseded", decided_at: new Date().toISOString() });
+        }
+      },
+      tellOwner: (memberId, notice) => sendOwnerNotice(org, byMember.get(memberId) ?? members.get(memberId), notice),
+      tellTreasurer: (subject, message) => tellTreasurer(org, subject, message),
+      tellBoard: (subject, message) => tellBoard(org, subject, message),
+      log: (l) => console.log(l),
+    },
+  );
+}
+
 async function runOrg(org: OrgRow): Promise<RunCounts> {
   const counts: RunCounts = { charges: 0, chargesAmount: 0, lateFees: 0, lateFeesAmount: 0, interest: 0, interestAmount: 0, autopayAttempted: 0, autopaySucceeded: 0, autopayAmount: 0, reminders: 0 };
   console.log(`\n🏘  ${org.name ?? org.slug} (${org.slug})${org.is_demo ? " [demo]" : ""}`);
@@ -1291,9 +1379,12 @@ async function runOrg(org: OrgRow): Promise<RunCounts> {
   );
   // A held home's money is in the bank already (its paid-ahead credit waits for the board): no late fee, autopay or reminder meanwhile.
   for (const c of charges) if (isHeldCharge(c, held)) onTheirWay.add(c.id);
+  // Payment plans: what an asked one covers joins the held set, before any fee, autopay or reminder.
+  const plans = await runPlans(org, charges, chargeRows, linkRows, unitRows, members, onTheirWay);
+  for (const c of plans.held) onTheirWay.add(c);
   // A charge waiting on an autopay notice is due but not late (spec §4): it joins the clearing set for late fees and the overdue flip.
   const autopayState = await loadAutopay(org, charges.filter((c) => c.source !== "quickbooks"));
-  const heldByNotice = autopayHeld(org, autopayState, charges.filter((c) => c.source !== "quickbooks"), onTheirWay, lateFeeFundFor(funds));
+  const heldByNotice = autopayHeld(org, autopayState, charges.filter((c) => c.source !== "quickbooks"), onTheirWay, lateFeeFundFor(funds), plans.plansOnAutopay);
   // A waived interest line's days are forgiven: they are not posted again (4.6).
   const waivedInterest = chargeRows.filter((c) => c.status === "canceled" && c.request_type === "interest").map((c) => ({ ...c, source_id: id(c.source_id) })) as ChargeRow[];
   const fees = await applyLateFees(org, funds, charges, counts, new Set([...onTheirWay, ...heldByNotice]), allocations, waivedInterest);
@@ -1330,7 +1421,7 @@ async function runOrg(org: OrgRow): Promise<RunCounts> {
     },
   );
   await sendYearEnd(org, charges, members);
-  await runAutopay(org, charges.filter((c) => c.source !== "quickbooks"), members, counts, onTheirWay, autopayState, lateFeeFundFor(funds), payLinks);
+  await runAutopay(org, charges.filter((c) => c.source !== "quickbooks"), members, counts, onTheirWay, autopayState, lateFeeFundFor(funds), payLinks, plans.plansOnAutopay);
   // Once a board turns on the reminder engine's dues rule (Phase 5a,
   // core/shared/reminders/), it sends this community's dues reminders to
   // everyone with an app account — hourly, on the community's clock — and

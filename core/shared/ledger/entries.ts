@@ -1037,7 +1037,7 @@ function expensePayload(e: ExpenseSubject, organizationName: string | null) {
   };
 }
 
-export type MoneyApprovalKind = "spend" | "void" | "waive" | "move" | "transfer" | "opening" | "credit" | "refund";
+export type MoneyApprovalKind = "spend" | "void" | "waive" | "move" | "transfer" | "opening" | "credit" | "refund" | "plan";
 
 /** A fund transfer as a ledger subject (docs/spec-funds.md §2). */
 export interface TransferSubject {
@@ -1154,7 +1154,7 @@ export function buildMoneyDecisionEntry(input: {
   const who = nameWithOffice(input.actor.name, input.officeLabel);
   const verb = input.decision === "approve" ? "approved" : "rejected";
   const what =
-    (input.kind === "credit" || input.kind === "refund") && input.asked
+    (input.kind === "credit" || input.kind === "refund" || input.kind === "plan") && input.asked
       ? `"${input.asked.phrase}"`
       : input.kind === "opening" && input.opening
       ? `the opening adjustment "${input.opening.phrase}"`
@@ -1179,7 +1179,7 @@ export function buildMoneyDecisionEntry(input: {
     visibility: defaultVisibilityFor("money_decision"),
     summary: `${who} ${verb} ${what}.`,
     payload: {
-      ...((input.kind === "credit" || input.kind === "refund") && input.asked
+      ...((input.kind === "credit" || input.kind === "refund" || input.kind === "plan") && input.asked
         ? {
             organization_name: input.organizationName,
             amount: input.asked.amount,
@@ -1206,6 +1206,53 @@ export function buildMoneyDecisionEntry(input: {
       decision: input.decision,
       office: input.officeLabel,
       note,
+    },
+  };
+}
+
+/**
+ * A payment plan the board approved (docs/spec-payment-plans.md §3.5). Board
+ * only: it names one household's debt.
+ *
+ *   "Unit 12's $1,236.40 was put on a payment plan of 6 monthly payments,
+ *    approved by Pat Park (President) and Sam Lee (Secretary)."
+ */
+export function buildPaymentPlanApprovedEntry(input: {
+  readonly organizationId: string;
+  readonly organizationName: string | null;
+  readonly approvalId: string;
+  readonly planId: string;
+  readonly unit: string;
+  readonly memberId: string | null;
+  readonly memberName: string | null;
+  /** What was moved onto the plan, in dollars. */
+  readonly amount: number;
+  readonly installments: readonly { readonly n: number; readonly due: string; readonly cents: number }[];
+  /** "Jane Doe (President)", in the order they approved. */
+  readonly approvedBy: readonly string[];
+  readonly actor: LedgerActor;
+  readonly occurredAt: string;
+}): LedgerEntry {
+  const by = input.approvedBy.length ? `, approved by ${andList(input.approvedBy)}` : "";
+  return {
+    schema_version: LEDGER_SCHEMA_VERSION,
+    organization: input.organizationId,
+    event_type: "payment_plan_approved",
+    occurred_at: input.occurredAt,
+    actor_user: input.actor.userId,
+    actor_name: input.actor.name,
+    actor_email: input.actor.email,
+    visibility: defaultVisibilityFor("payment_plan_approved"),
+    summary: `${input.unit}'s ${formatMoney(input.amount)} was put on a payment plan of ${input.installments.length} monthly payments${by}.`,
+    payload: {
+      organization_name: input.organizationName,
+      plan_id: input.planId,
+      approval_id: input.approvalId,
+      member_id: input.memberId,
+      member_name: input.memberName,
+      amount: input.amount,
+      installments: input.installments.map((i) => ({ n: i.n, due: i.due, amount: i.cents / 100 })),
+      approved_by: [...input.approvedBy],
     },
   };
 }

@@ -9,6 +9,7 @@ import { readBatchWithLead } from "#core/server/utils/quickbooks";
 import { PENDING_TX_FIELDS } from "#core/shared/billing/pending-payments";
 import { liveFieldsOf } from "#core/server/utils/directus-graphql";
 import { INSTALLMENT_SCHEDULE_FIELDS } from "#core/shared/billing/desk-fields";
+import { planRowOf } from "#core/shared/billing/payment-plan-run";
 
 export interface AutopayReadOrg {
   id?: string;
@@ -82,6 +83,13 @@ export async function readAutopay(orgId: string, memberId: string, opts: { who?:
       ...(opts.who
         ? { who: { collection: "hoa_members", filter: { id: { _eq: memberId }, organization: { _eq: orgId } }, fields: ["first_name", "last_name", "email"], limit: 1 } }
         : {}),
+      // Payment plans (7.1b): one on autopay carries its installments; one asked holds what it covers.
+      plans: {
+        collection: "payment_plans",
+        filter: { organization: { _eq: orgId }, member: { _eq: memberId }, status: { _in: ["asked", "active", "paid_off"] } },
+        fields: ["id", "status", "autopay", "covered"],
+        limit: -1,
+      },
       operating: { collection: "finance_funds", filter: { organization: { _eq: orgId }, kind: { _eq: "operating" } }, fields: ["id", "kind", "status", "date_created"], limit: -1 },
     },
     orgId,
@@ -98,6 +106,7 @@ export async function readAutopay(orgId: string, memberId: string, opts: { who?:
     methods: (read.methods ?? []) as AutopayReadMethod[],
     charges,
     pending: (read.pending ?? []) as any[],
+    plans: ((read.plans ?? []) as any[]).map(planRowOf),
     schedules,
     // What will bill next, for the estimate: a line funds-off has paused is left out.
     billingSchedules: schedules.filter((s) => !linePaused(operating, s.fund, featureOn(org.modules, "funds"))),

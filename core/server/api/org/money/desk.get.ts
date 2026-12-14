@@ -26,6 +26,7 @@ import { readBatchWithLead } from "#core/server/utils/quickbooks";
 import { needsNameOf, unidentifiedSpec } from "#core/server/utils/unidentified-read";
 import { managersMayAskCharges } from "#core/shared/money/charge-asks";
 import { deskAsks } from "#core/server/utils/desk-asks";
+import { PLAN_FIELDS, planRowOf, planViewOf } from "#core/shared/billing/payment-plan-run";
 
 const idOf = (v: unknown): string | null =>
   v && typeof v === "object" ? (((v as { id?: unknown }).id as string | undefined) ?? null) : v ? String(v) : null;
@@ -83,6 +84,14 @@ export default defineEventHandler(async (event) => {
         fields: ["id", "member"],
         limit: -1,
       },
+      // Payment plans asked or running (7.1b), with their installment charges.
+      plans: { collection: "payment_plans", filter: { ...org, status: { _in: ["asked", "active"] } }, fields: [...PLAN_FIELDS], sort: ["-date_created"], limit: -1 },
+      planCharges: {
+        collection: "payment_requests",
+        filter: { ...org, source: { _eq: "plan" }, status: { _neq: "draft" } },
+        fields: ["id", "source", "source_id", "status", "amount", "amount_remaining", "due_date", "metadata"],
+        limit: -1,
+      },
       // PB.A: paid-ahead lines not posted yet, with their batch's hold switch.
       waiting: {
         collection: "opening_adjustments",
@@ -132,6 +141,9 @@ export default defineEventHandler(async (event) => {
   return {
     ...desk,
     asks,
+    plans: ((read.plans ?? []) as any[])
+      .map(planRowOf)
+      .map((p) => planViewOf(p, (read.planCharges ?? []) as any[], { today, graceDays: lateFeeSettingsOf((community ?? {}) as any).graceDays, onTheirWay: chargesOnTheirWay((read.pending ?? []) as any[]) })),
     quickbooksLeads: lead,
     needsName: needsNameOf(read.unnamed),
     access: {

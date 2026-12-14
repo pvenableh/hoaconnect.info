@@ -134,7 +134,7 @@ describe("approval modules by kind", () => {
     expect(modulesForKind("refund")).toEqual(["payments"]);
     expect(modulesForKind("spend")).toEqual(["expenses"]);
     expect(modulesForKind("transfer")).toEqual(["funds"]);
-    expect(Object.keys(APPROVAL_KIND_MODULES).sort()).toEqual(["credit", "move", "opening", "refund", "spend", "transfer", "void", "waive"]);
+    expect(Object.keys(APPROVAL_KIND_MODULES).sort()).toEqual(["credit", "move", "opening", "plan", "refund", "spend", "transfer", "void", "waive"]);
   });
   it("shows a Funds-only community its opening approvals and nothing of Payments'", () => {
     const fundsOnly = (m: string) => m === "funds";

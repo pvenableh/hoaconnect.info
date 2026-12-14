@@ -6,7 +6,7 @@
  * routes are), an opening adjustment's under Payments or Funds, as
  * the opening routes are (docs/spec-payments-desk.md §21.2). Pure.
  */
-export type MoneyApprovalKindAny = "spend" | "void" | "waive" | "move" | "transfer" | "credit" | "refund" | "opening";
+export type MoneyApprovalKindAny = "spend" | "void" | "waive" | "move" | "transfer" | "credit" | "refund" | "opening" | "plan";
 
 export const APPROVAL_KIND_MODULES: Readonly<Record<MoneyApprovalKindAny, readonly string[]>> = {
   spend: ["expenses"],
@@ -15,6 +15,7 @@ export const APPROVAL_KIND_MODULES: Readonly<Record<MoneyApprovalKindAny, readon
   move: ["payments"],
   credit: ["payments"],
   refund: ["payments"],
+  plan: ["payments"],
   transfer: ["funds"],
   opening: ["payments", "funds"],
 };

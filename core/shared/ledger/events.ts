@@ -308,6 +308,15 @@ const CATALOGUE = [
     note: "An expense was cancelled. It stays on record; nothing past draft is deleted.",
   },
   {
+    key: "payment_plan_approved",
+    label: "Payment plan approved",
+    icon: "calendar-check",
+    category: "money",
+    // Board-only: it names one household and what it owes.
+    defaultVisibility: "board",
+    note: "The board approved an owner's payment plan: the overdue charges are billed again as installments (docs/spec-payment-plans.md §3.5).",
+  },
+  {
     key: "charge_waived",
     label: "Charge waived",
     icon: "hand-coins",

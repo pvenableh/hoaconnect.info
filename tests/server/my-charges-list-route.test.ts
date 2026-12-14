@@ -42,6 +42,7 @@ beforeEach(() => {
     hoa_organizations: [{ id: LENOX, allocation_order: "due_date_then_type" }],
     payment_transactions: [],
     payment_methods: [],
+    payment_plans: [],
     payment_requests: [
       charge({ id: "c-dues" }),
       charge({ id: "c-roof", request_type: "assessment", fund: { id: "f-roof", name: "Roof Assessment" } }),

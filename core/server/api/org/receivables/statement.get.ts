@@ -26,7 +26,7 @@
  * payments read: Copy Pay Link's access) carries `payLink` while it owes
  * anything today (spec-pay-link §8.2). Staff who only read get no link.
  */
-import { waiversOf } from "#core/shared/money/my-account";
+import { planMovesOf, waiversOf } from "#core/shared/money/my-account";
 import { buildStatement, type AllocRow, type StatementCharge, type StatementFee } from "#core/shared/receivables/statement";
 import { ownerBalanceFromRows, type LeadLink } from "#core/shared/money/owner-balance";
 import type { PendingTx } from "#core/shared/money/my-account";
@@ -95,6 +95,17 @@ export default defineEventHandler(async (event) => {
       collection: "money_approvals",
       fields: ["charge", "kind", "state", "amount", "decided_at"],
       filter: { ...org, kind: { _eq: "waive" }, state: { _eq: "approved" }, charge: subject },
+      limit: -1,
+    },
+    // What an approved payment plan moved off a charge shows as its own line (7.1b).
+    plans: {
+      collection: "payment_plans",
+      fields: ["id", "approved_at", "moved"],
+      filter: {
+        ...org,
+        status: { _in: ["active", "paid_off", "ended"] },
+        ...(unitId ? { unit: { _eq: unitId } } : memberParam ? { member: { _eq: memberParam } } : { member: { user: { _eq: userId } } }),
+      },
       limit: -1,
     },
     ...(unitId ? { unit: { collection: "hoa_units", fields: ["id", "unit_number"], filter: { id: { _eq: unitId }, ...org }, limit: 1 } } : {}),
@@ -195,7 +206,7 @@ export default defineEventHandler(async (event) => {
       );
   const balance = wantsBalance && ownMemberId ? owing : null;
 
-  const waivers = waiversOf((read.waivers ?? []) as any[], charges);
+  const waivers = [...waiversOf((read.waivers ?? []) as any[], charges), ...planMovesOf((read.plans ?? []) as any[], charges)];
   // A period from before the community's start date is read from it (D-77).
   const period = fromStart(from, to, ((read as any).paymentsMode ?? [])[0]?.books_start_date, today);
   const statement = buildStatement({ charges, allocations, fees, waivers, from: period.from, to: period.to, operatingFundId: funds.operatingId });

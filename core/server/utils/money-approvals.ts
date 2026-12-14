@@ -27,6 +27,7 @@ import {
   formatDay,
   buildChargeWaivedEntry,
   buildExpenseApprovedEntry,
+  buildPaymentPlanApprovedEntry,
   buildExpenseVoidedEntry,
   transferPhrase,
   buildFundTransferDoneEntry,
@@ -39,6 +40,11 @@ import {
 } from "#core/shared/ledger/entries";
 import type { LedgerActor } from "#core/shared/ledger/entry";
 import { roleIdOf } from "#core/shared/ops/permissions";
+import { planChargeKey, planLines, settleInstallments } from "#core/shared/billing/payment-plan";
+import { dueMoves, planScheduleLines, soldOn } from "#core/shared/billing/payment-plan-run";
+import { asApplyOrder } from "#core/shared/funds/allocate";
+import { createAs } from "./create-as";
+import { accountingLead } from "./quickbooks";
 import type { ReadSpec } from "./directus-graphql";
 import { expenseCommunity } from "#core/shared/expenses/expense-writes";
 import { ledgerActorFor } from "./member-names";
@@ -47,7 +53,7 @@ import type { H3Event } from "h3";
 import { approvalClientKey, isRecordNotUnique } from "#core/shared/funds/dedupe";
 import { ANY_APPROVAL_MODULE, kindVisible, modulesForKind } from "#core/shared/money/approval-modules";
 
-export type ApprovalKind = "spend" | "void" | "waive" | "move" | "transfer" | "opening" | "credit" | "refund";
+export type ApprovalKind = "spend" | "void" | "waive" | "move" | "transfer" | "opening" | "credit" | "refund" | "plan";
 export type StoredState = "pending" | "approved" | "rejected" | "cannot_approve" | "superseded";
 
 export interface ApprovalRow {
@@ -79,6 +85,8 @@ export interface ApprovalRow {
   member?: string | null;
   /** A refund's payment (4.4a). */
   transaction?: string | null;
+  /** A `plan` approval's payment plan (7.1b). */
+  payment_plan?: string | null;
   /** When a credit or refund was carried out (4.4a). */
   executed_at?: string | null;
   /** { stripeRefundId?, transactionId?, error?, attempts } (4.4a). */
@@ -98,7 +106,7 @@ export interface DecisionRow {
 export const APPROVAL_FIELDS = [
   "id", "organization", "kind", "expense", "charge", "transfer", "round", "state", "mode", "needed",
   "requested_by", "excluded", "reason", "date_created", "decided_at", "amount", "proposed", "opening_adjustment", "lines",
-  "member", "transaction", "executed_at", "execution",
+  "member", "transaction", "executed_at", "execution", "payment_plan",
 ] as const;
 export const DECISION_FIELDS = ["id", "approval", "decided_by", "office", "decision", "note", "date_created"] as const;
 export const EXPENSE_SUBJECT_FIELDS = [
@@ -137,6 +145,7 @@ export function normaliseApproval(row: any): ApprovalRow {
     lines: row.lines ?? null,
     member: idOf(row.member),
     transaction: idOf(row.transaction),
+    payment_plan: idOf(row.payment_plan),
     executed_at: row.executed_at ?? null,
     execution: row.execution && typeof row.execution === "object" ? (row.execution as Record<string, unknown>) : null,
   };
@@ -543,6 +552,8 @@ export async function openApproval(input: {
   member?: string | null;
   /** A refund's payment (4.4a). */
   transaction?: string | null;
+  /** A `plan` approval's payment plan (7.1b). */
+  paymentPlan?: string | null;
   /**
    * The ask's replay key (4.12, `approvalClientKey`), stored unique in
    * `client_key`: a second open with it is refused by the database and
@@ -577,6 +588,7 @@ export async function openApproval(input: {
       ...(input.lines ? { lines: input.lines } : {}),
       ...(input.member ? { member: input.member } : {}),
       ...(input.transaction ? { transaction: input.transaction } : {}),
+      ...(input.paymentPlan ? { payment_plan: input.paymentPlan } : {}),
       ...(clientKey ? { client_key: clientKey } : {}),
     } as any)
     );
@@ -640,7 +652,7 @@ export async function notifyApprovers(input: {
 }): Promise<void> {
   if (input.view.state !== "pending" || !input.view.waitingOn.length) return;
   const kind = input.approval.kind;
-  const isAsked = kind === "credit" || kind === "refund";
+  const isAsked = kind === "credit" || kind === "refund" || kind === "plan";
   if (isAsked ? !input.asked : kind === "opening" ? !input.opening : kind === "transfer" ? !input.transfer : kind === "waive" || kind === "move" ? !input.charge : !input.expense) return;
   const what = isAsked
     ? input.asked!.phrase
@@ -665,7 +677,9 @@ export async function notifyApprovers(input: {
     organizationId: input.orgId,
     recipientUserIds: [...input.view.waitingOn],
     category: "payment",
-    subject: kind === "credit"
+    subject: kind === "plan"
+      ? "A payment plan needs your approval"
+      : kind === "credit"
       ? "A credit needs your approval"
       : kind === "refund"
       ? "A refund needs your approval"
@@ -734,6 +748,7 @@ export async function settleApproval(input: {
   if (approval.kind === "waive") return settleWaiver(input);
   if (approval.kind === "move") return settleMove(input);
   if (approval.kind === "transfer") return settleTransfer(input);
+  if (approval.kind === "plan") return settlePlan(input);
   if (!approval.expense) return { state: approval.state, ledger: null };
 
   const expense = await loadExpense(orgId, approval.expense);
@@ -1125,6 +1140,284 @@ async function settleWaiver(input: {
   return { state: view.state, ledger };
 }
 
+// ── Payment plans (docs/spec-payment-plans.md §3.4, §3.5, §5.4) ────────────
+
+const PLAN_CHARGE_FIELDS = [
+  "id", "member", "unit", "title", "request_type", "status", "amount", "amount_paid", "amount_remaining",
+  "due_date", "source", "source_id", "metadata", "fund", "date_created", "dedupe_key",
+] as const;
+
+const jsonOf = (v: unknown): Record<string, unknown> => {
+  if (typeof v === "string") {
+    try {
+      return jsonOf(JSON.parse(v));
+    } catch {
+      return {};
+    }
+  }
+  return v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
+};
+
+/**
+ * A payment plan the rule decided. The approval stays open until everything is
+ * written, and each step checks first, so a stopped run is finished by the
+ * next settle (the daily resettle) and nothing is written twice.
+ *
+ * The ask, approved: stamp what moves (`moved`, with the schedule settled to
+ * what is owed now), close the covered charges, bill the installments, then
+ * the plan is active. Rejected: the hold ends. The end ask, approved: what is
+ * unpaid and not yet due is due today.
+ */
+async function settlePlan(input: {
+  orgId: string;
+  approval: ApprovalRow;
+  view: ApprovalView;
+  decisions: readonly DecisionRow[];
+  actor: LedgerActor;
+  now: string;
+  origin?: string | null;
+}): Promise<SettleResult> {
+  const { orgId, approval, view, now } = input;
+  const d = getTypedDirectus();
+  const P = await import("./payment-plans");
+  const close = (state: StoredState, extra: Record<string, unknown> = {}) =>
+    d.request(updateItem("money_approvals" as any, approval.id, { state, ...ruleFields(view), decided_at: now, ...extra } as any));
+
+  const [plan] = approval.payment_plan ? await P.loadPlans(orgId, { id: { _eq: approval.payment_plan } }) : [];
+  const action = P.planActionOf(approval.lines);
+  const patchPlan = (patch: Record<string, unknown>) => d.request(updateItem("payment_plans" as any, plan!.id, patch as any));
+  const resumed = action === "ask" ? plan?.status === "active" : plan?.status === "ended";
+  if (plan && resumed && view.state === "approved" && (action === "end" || plan.approval === approval.id)) {
+    // Written already; only the approval was left open.
+    await close("approved", { executed_at: now });
+    return { state: "approved", ledger: null };
+  }
+  if (!plan || plan.status !== (action === "end" ? "active" : "asked")) {
+    await supersede(approval, now);
+    return { state: "superseded", ledger: null };
+  }
+  // QuickBooks leads: nothing is written, the approval waits.
+  if (view.state === "approved" && (await accountingLead(orgId))) return { state: approval.state, ledger: null };
+
+  const today = P.planToday();
+  const read = (await readItemsBatch({
+    member: { collection: "hoa_members", filter: { id: { _eq: plan.member }, organization: { _eq: orgId } }, fields: ["id", "user", "status", "member_type"], limit: 1 },
+    unit: { collection: "hoa_units", filter: { id: { _eq: plan.unit }, organization: { _eq: orgId } }, fields: ["id", "unit_number"], limit: 1 },
+    links: { collection: "hoa_member_units", filter: { member_id: { _eq: plan.member } }, fields: ["member_id", "unit_id", "member_type", "end_date"], limit: 200 },
+    org: { collection: "hoa_organizations", filter: { id: { _eq: orgId } }, fields: ["id", "allocation_order"], limit: 1 },
+    covered: { collection: "payment_requests", filter: { organization: { _eq: orgId }, id: { _in: plan.covered } }, fields: [...PLAN_CHARGE_FIELDS], limit: -1 },
+    billed: { collection: "payment_requests", filter: { organization: { _eq: orgId }, source: { _eq: "plan" }, source_id: { _eq: plan.id } }, fields: [...PLAN_CHARGE_FIELDS], limit: -1 },
+  } as Record<string, ReadSpec>)) as Record<string, any[]>;
+  const member = read.member?.[0] ?? null;
+  const ownerUser = member ? idOf(member.user) : null;
+  const unit = P.unitLabelOf(read.unit?.[0]?.unit_number);
+  const tellOwner = async (subject: string, message: string, lines: readonly string[] = []) => {
+    if (!ownerUser) return;
+    await notifyUsers({
+      organizationId: orgId,
+      recipientUserIds: [ownerUser],
+      category: "payment",
+      subject,
+      message,
+      collection: "money_approvals",
+      item: approval.id,
+      path: "/payments",
+      origin: input.origin ?? null,
+      essential: true,
+      email: {
+        bodyHtml: `<p>${escapeHtml(message)}</p>${lines.length ? `<ul>${lines.map((l) => `<li>${escapeHtml(l)}</li>`).join("")}</ul>` : ""}`,
+        cta: { label: "See your payments", path: "/payments" },
+      },
+    }).catch((e) => console.error("[money-approvals] plan owner notice failed:", e));
+  };
+  const tellRequester = async (subject: string, message: string) => {
+    if (!approval.requested_by || approval.requested_by === ownerUser) return;
+    await notifyUsers({
+      organizationId: orgId,
+      recipientUserIds: [approval.requested_by],
+      category: "payment",
+      subject,
+      message,
+      collection: "money_approvals",
+      item: approval.id,
+      path: "/approvals",
+      origin: input.origin ?? null,
+      excludeUserId: input.actor.userId,
+    }).catch((e) => console.error("[money-approvals] outcome notice failed:", e));
+  };
+  const rejectionNote = [...input.decisions].reverse().find((x) => x.decision === "reject" && x.note)?.note ?? null;
+
+  if (action === "end") {
+    if (view.state !== "approved") {
+      await close(view.state);
+      await tellRequester("Plan not ended", `Ending ${unit}'s payment plan was rejected.`);
+      return { state: view.state, ledger: null };
+    }
+    const moving = dueMoves(plan.id, (read.billed ?? []).map((c) => ({ ...c, id: String(c.id), source_id: String(c.source_id) })), today);
+    for (const c of moving) await d.request(updateItem("payment_requests", c.id, { due_date: today } as any));
+    const rest = (read.billed ?? []).filter((c) => isWaivableCharge(c.status)).reduce((s, c) => s + remainingCents(c as any), 0);
+    await patchPlan({ status: "ended", end_reason: "board", ended_at: now, open_key: null, late_since: null, notices: [...plan.notices, { kind: "ended", at: now }] });
+    await close("approved", { executed_at: now });
+    await tellOwner("Your payment plan was ended", `The board ended your payment plan for ${unit}. The rest, ${formatMoney(fromCents(rest))}, is due now.`);
+    await tellRequester("Plan ended", `${unit}'s payment plan was ended: the rest is due ${formatDay(today)}.`);
+    return { state: "approved", ledger: null };
+  }
+
+  if (view.state !== "approved") {
+    await patchPlan({ status: "rejected", open_key: null, ended_at: now });
+    await close(view.state);
+    await tellOwner(
+      "Your payment plan was not approved",
+      `The board did not approve the payment plan for ${unit}. ${formatMoney(plan.total_cents / 100)} is due as before.${rejectionNote ? ` The board said: ${rejectionNote}` : ""}`,
+    );
+    await tellRequester("Payment plan rejected", `The payment plan for ${unit} was rejected.`);
+    return { state: view.state, ledger: null };
+  }
+
+  const covered = new Map((read.covered ?? []).map((c) => [String(c.id), c]));
+  let moved = plan.moved;
+  let installments = plan.installments;
+  if (!moved.length) {
+    // What the covered charges owe now (§3.4), this household's only.
+    const open = plan.covered
+      .map((id) => covered.get(id))
+      .filter((c): c is any => !!c && idOf(c.member) === plan.member && isWaivableCharge(c.status) && remainingCents(c) > 0);
+    const owed = open.reduce((s, c) => s + remainingCents(c), 0);
+    const sold = soldOn({ member, memberId: plan.member!, unitId: plan.unit!, links: read.links ?? [], today }) !== null;
+    const settled = sold
+      ? ({ superseded: "paid", message: `${unit} is no longer theirs.` } as const)
+      : settleInstallments(plan.installments, owed);
+    if ("superseded" in settled) {
+      await patchPlan({ status: "withdrawn", open_key: null, ended_at: now });
+      await supersede(approval, now);
+      await tellOwner("Your payment plan ask is closed", `The payment plan for ${unit} did not start. ${settled.message}`);
+      await tellRequester("Payment plan closed", `The payment plan for ${unit} did not start. ${settled.message}`);
+      return { state: "superseded", ledger: null };
+    }
+    installments = settled.installments;
+    moved = open.map((c) => ({
+      charge: String(c.id),
+      fund: idOf(c.fund),
+      request_type: c.request_type,
+      cents: remainingCents(c),
+      amount_before: Number(c.amount),
+    }));
+    await patchPlan({ moved, installments });
+  }
+
+  // Close what moved onto the plan, as a waiver closes a charge.
+  for (const m of moved) {
+    const c = covered.get(m.charge);
+    if (!c) continue;
+    const meta = jsonOf(c.metadata);
+    if (meta.plan === plan.id) continue;
+    const marked = { ...meta, plan: plan.id };
+    if (remainingCents(c) < toCents(c.amount)) {
+      const next = applyCut({ status: c.status, amount: c.amount, amount_paid: c.amount_paid, amount_remaining: c.amount_remaining }, fromCents(m.cents));
+      await d.request(
+        updateItem("payment_requests", c.id, {
+          amount: next.amount,
+          amount_remaining: next.amount_remaining,
+          status: next.status,
+          metadata: marked,
+          ...(next.status === "paid" ? { paid_at: now } : {}),
+        } as any)
+      );
+    } else {
+      await d.request(updateItem("payment_requests", c.id, { status: "canceled", metadata: marked } as any));
+    }
+    for (const other of await openChargeApprovals(orgId, m.charge)) await supersede(other, now);
+  }
+
+  // The installments, one charge per line, found by key on a rerun.
+  const lines = planLines({
+    covered: moved.map((m) => {
+      const c = covered.get(m.charge) ?? {};
+      return {
+        id: m.charge,
+        status: "active",
+        request_type: m.request_type as any,
+        fund: m.fund,
+        amount: m.cents / 100,
+        amount_remaining: m.cents / 100,
+        due_date: c.due_date ?? null,
+        date_created: c.date_created ?? null,
+        metadata: c.metadata ?? null,
+      } as any;
+    }),
+    installments,
+    order: asApplyOrder(read.org?.[0]?.allocation_order),
+  });
+  const approver = input.actor.userId ?? [...input.decisions].reverse().find((x) => x.decision === "approve")?.decided_by ?? null;
+  const have = new Set((read.billed ?? []).map((c) => String(c.dedupe_key)));
+  for (const line of lines) {
+    const key = planChargeKey(plan.id, line.n, line.k);
+    if (have.has(key)) continue;
+    const amount = line.cents / 100;
+    try {
+      await createAs(
+        "payment_requests",
+        {
+          status: "active",
+          organization: orgId,
+          member: plan.member,
+          unit: plan.unit,
+          request_type: line.requestType,
+          title: `Payment plan ${line.n} of ${installments.length}`,
+          amount,
+          amount_paid: 0,
+          amount_remaining: amount,
+          due_date: installments.find((i) => i.n === line.n)!.due,
+          source: "plan",
+          source_id: plan.id,
+          fund: line.fund,
+          dedupe_key: key,
+          metadata: { plan_line: { n: line.n, of: installments.length, k: line.k, from: line.from, cents: line.cents }, ...(line.part ? { part: line.part } : {}) },
+        },
+        approver,
+      );
+    } catch (e) {
+      // A second settle raced this one and wrote it.
+      if (!isRecordNotUnique(e)) throw e;
+    }
+  }
+
+  await patchPlan({ status: "active", approved_at: now, approval: approval.id });
+  await close("approved", { executed_at: now });
+  for (const other of await loadApprovals(orgId, { payment_plan: { _eq: plan.id }, state: { _in: [...OPEN_STATES] } })) await supersede(other, now);
+
+  const total = moved.reduce((s, m) => s + m.cents, 0);
+  const names = await namesFor(orgId, input.decisions.map((x) => x.decided_by));
+  let ledger: string | null = null;
+  try {
+    ledger = await writeAuditEntry(
+      buildPaymentPlanApprovedEntry({
+        organizationId: orgId,
+        organizationName: await orgName(orgId),
+        approvalId: approval.id,
+        planId: plan.id,
+        unit,
+        memberId: plan.member,
+        memberName: plan.member_name,
+        amount: total / 100,
+        installments,
+        approvedBy: approverNames(input.decisions, names),
+        actor: input.actor,
+        occurredAt: now,
+      })
+    );
+  } catch (e) {
+    console.error("[money-approvals] ledger write failed:", e);
+  }
+  await tellOwner(
+    "Your payment plan is approved",
+    `Your payment plan for ${unit} is approved: ${formatMoney(total / 100)} in ${installments.length} monthly payments. Your regular dues are billed as usual.`,
+    planScheduleLines(installments),
+  );
+  await tellRequester("Payment plan approved", `The payment plan for ${unit} was approved.`);
+  return { state: "approved", ledger };
+}
+
 /**
  * A move the rule decided (docs/spec-charge-corrections.md, decision 3).
  * Checked again first: a charge settled, paid on (it or its late fees), or
@@ -1327,8 +1620,11 @@ export async function resettleCommunity(
           reopened++;
           await notifyApprovers({ orgId, approval, view, transfer: await transferSubject(orgId, transfer), origin });
         }
-      } else if (approval.kind === "credit" || approval.kind === "refund") {
-        const asked = await (await import("./approval-execute")).askedSubjectOf(orgId, approval).catch(() => null);
+      } else if (approval.kind === "credit" || approval.kind === "refund" || approval.kind === "plan") {
+        const asked =
+          approval.kind === "plan"
+            ? await (await import("./payment-plans")).planAskedSubjectOf(orgId, approval).catch(() => null)
+            : await (await import("./approval-execute")).askedSubjectOf(orgId, approval).catch(() => null);
         if (asked) {
           reopened++;
           await notifyApprovers({ orgId, approval, view, asked, origin });

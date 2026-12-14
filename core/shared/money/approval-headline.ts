@@ -18,6 +18,12 @@ export type ApprovalSubject =
       amount: number | null;
     }
   | {
+      /** A payment plan, or ending one (7.1b): the server's phrase is the headline. */
+      type: "plan";
+      phrase: string;
+      amount: number | null;
+    }
+  | {
       /** An opening adjustment (4.11): its phrase is the headline. */
       type: "opening";
       phrase: string;
@@ -51,7 +57,8 @@ export type ApprovalSubject =
 const currency = (v?: number | null) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(v || 0);
 
 export function approvalHeadline(kind: string, s: ApprovalSubject | null): string {
-  if (s?.type === "opening" || s?.type === "credit" || s?.type === "refund") return s.phrase;
+  if (s?.type === "opening" || s?.type === "credit" || s?.type === "refund" || s?.type === "plan") return s.phrase;
+  if (!s && kind === "plan") return "A payment plan";
   if (!s && (kind === "credit" || kind === "refund")) return kind === "credit" ? "A credit" : "A refund";
   if (!s) return kind === "opening" ? "An opening adjustment" : kind === "transfer" ? "Move money between funds" : kind === "move" ? "Move a charge" : kind === "waive" ? "Waive a charge" : "An expense";
   if (s.type === "transfer") {

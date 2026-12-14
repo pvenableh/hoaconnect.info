@@ -79,6 +79,8 @@ export interface AutopayPassInput {
   charges: ChargeLike[];
   members: Map<string, AutopayMember>;
   onTheirWay: Set<string>;
+  /** Payment plans whose installments autopay carries (spec-payment-plans §6). */
+  plansOnAutopay?: string[];
   /** --autopay: without it nothing is sent or charged. */
   enabled: boolean;
   dryRun: boolean;
@@ -214,7 +216,7 @@ export function autopayIntent(org: AutopayOrg, m: AutopayMethod, run: AutopayRun
 /** One community's autopay for the day: notices first, then the runs the plan allows today. */
 export async function runAutopayPass(input: AutopayPassInput, deps: AutopayPassDeps, counts: AutopayCounts): Promise<void> {
   const { org, methods, history, charges, members } = input;
-  const plan = planAutopay(input.asOf, methods, charges, history, { onTheirWay: input.onTheirWay, price: deps.totals });
+  const plan = planAutopay(input.asOf, methods, charges, history, { onTheirWay: input.onTheirWay, price: deps.totals, plansOnAutopay: input.plansOnAutopay });
   const only = (who: string) => !input.onlyMember || who === input.onlyMember;
   const runs = plan.runs.filter((r) => only(r.member));
   const notices = plan.notices.filter((n) => only(n.member));
