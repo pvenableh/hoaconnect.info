@@ -3,7 +3,8 @@
  *
  * One small community in Stripe test mode with the people a payments walk needs:
  * an owner with two units (one shared with a co-owner), a treasurer seat, a
- * manager holding the `billing` grant and an admin. Framework-free: the seed
+ * manager holding the `billing` grant and an admin, and one of each payment
+ * state (./payment-states.ts, package 8.1). Framework-free: the seed
  * script (`scripts/seed-test-community.ts`) and the operator's "Reset test data"
  * route (`core/server/api/ops/communities/[id]/payments-reset.post.ts`) both
  * call it, so the two can never drift.
@@ -12,6 +13,7 @@
  * billing worker sends a test community's notices through SendGrid's sandbox,
  * which validates the message and delivers nothing.
  */
+import { planPaymentStates, writePaymentStates, type PaymentStatesInput, type StateCard, type StatePerson } from "./payment-states";
 
 export const TEST_COMMUNITY = {
   slug: "payments-test",
@@ -59,8 +61,60 @@ export const SEEDED_SETTINGS = {
   payment_grace_period_days: 7,
 } as const;
 
-/** Everything a reset clears, children first (foreign keys). */
+/** What a reset clears in any test community, children first (foreign keys). */
 export const RESET_COLLECTIONS = ["payment_allocations", "payment_transactions", "payment_deposits", "payment_methods", "payment_requests"] as const;
+
+/**
+ * What it clears in the seeded one, where walks also leave opening balances,
+ * plans, links and routed payouts: left behind without their charges and
+ * payments, the books check fails on them. Another test community keeps them
+ * (it may be a real board trying its own setup).
+ */
+export const SEEDED_RESET_COLLECTIONS = [
+  "payment_allocations", "payment_transactions", "payment_deposits", "payment_methods", "pay_links",
+  "money_approvals", "opening_adjustments", "books_openings", "payment_plans", "payment_requests",
+  "payment_expenses", "stripe_payouts", "route_runs", "fund_transfers", "payment_schedules",
+] as const;
+
+/** The seeded funds and what each opened with, 60 days back. */
+export const SEEDED_FUNDS = [
+  { kind: "operating", name: "Operating", opening: 5000, sort: 0 },
+  { kind: "reserve", name: "Reserve", opening: 12000, sort: 1 },
+] as const;
+
+/** What a reset needs from outside: both optional, and without them that state is left out. */
+export interface ResetExtras {
+  /** A saved test card for autopay on the community's connected account. */
+  card?: (account: string, who: { email: string; name: string }) => Promise<StateCard | null>;
+  /** The pay links' signing key (`PAY_LINK_SECRET`). */
+  payLinkKey?: Buffer | null;
+  now?: Date;
+}
+
+/** The part of Stripe's client the saved card needs. */
+export interface TestCardStripe {
+  customers: {
+    list: (p: { email: string; limit: number }, o: { stripeAccount: string }) => Promise<{ data: Array<{ id: string }> }>;
+    create: (p: { email: string; name: string; metadata: Record<string, string> }, o: { stripeAccount: string }) => Promise<{ id: string }>;
+  };
+  paymentMethods: {
+    list: (p: { customer: string; type: "card"; limit: number }, o: { stripeAccount: string }) => Promise<{ data: TestCardMethod[] }>;
+    attach: (id: string, p: { customer: string }, o: { stripeAccount: string }) => Promise<TestCardMethod>;
+  };
+}
+type TestCardMethod = { id: string; card?: { brand?: string; last4?: string } | null };
+
+/** Find or save Stripe's test Visa for this person on the connected account. Test-mode keys only. */
+export async function ensureTestCard(stripe: TestCardStripe, account: string, who: { email: string; name: string }): Promise<StateCard> {
+  const on = { stripeAccount: account };
+  const customer =
+    (await stripe.customers.list({ email: who.email, limit: 1 }, on)).data[0] ??
+    (await stripe.customers.create({ email: who.email, name: who.name, metadata: { app: "hoaconnect", purpose: "payments-test-community" } }, on));
+  const method =
+    (await stripe.paymentMethods.list({ customer: customer.id, type: "card", limit: 1 }, on)).data[0] ??
+    (await stripe.paymentMethods.attach("pm_card_visa", { customer: customer.id }, on));
+  return { customerId: customer.id, paymentMethodId: method.id, brand: method.card?.brand ?? "visa", last4: method.card?.last4 ?? "4242" };
+}
 
 export interface SeedCtx {
   baseUrl: string;
@@ -75,7 +129,7 @@ export interface ConnectResult {
   payoutsEnabled: boolean;
 }
 
-export interface SeedOptions {
+export interface SeedOptions extends ResetExtras {
   /** A fresh password for each sign-in key, or null to leave the password alone. */
   passwordFor: (key: TestPersonKey) => string | null;
   /** The test-mode connected account the community collects through (not called on a dry run). */
@@ -158,22 +212,49 @@ export interface ResetResult {
   cleared: Record<string, number>;
   charges: number;
   reseeded: boolean;
+  /** Rows written for the payment states. */
+  states: number;
 }
 
 /**
  * Put the community's payment data back to the seeded state: charges, payments,
- * allocations, saved methods and deposits go, then the seeded charges and the
- * seeded late-fee settings are written again. A test community that is not the
- * seeded one (it has no seeded household) is only cleared.
+ * allocations, saved methods and deposits go, then the seeded charges, funds,
+ * payment states and late-fee settings are written again. A test community that
+ * is not the seeded one (it has no seeded household) is only cleared.
  */
-export async function resetTestData(ctx: SeedCtx, org: { id: string; slug: string }, today: string): Promise<ResetResult> {
+export async function resetTestData(ctx: SeedCtx, org: { id: string; slug: string }, today: string, extras: ResetExtras = {}): Promise<ResetResult> {
   const { read, write } = makeDx(ctx);
+  const seeded = org.slug === TEST_COMMUNITY.slug;
   const cleared: Record<string, number> = {};
-  for (const c of RESET_COLLECTIONS) cleared[c] = await clearCollection(ctx, c, org.id);
+  for (const c of seeded ? SEEDED_RESET_COLLECTIONS : RESET_COLLECTIONS) cleared[c] = await clearCollection(ctx, c, org.id);
 
-  if (org.slug !== TEST_COMMUNITY.slug) return { cleared, charges: 0, reseeded: false };
+  if (!seeded) return { cleared, charges: 0, reseeded: false, states: 0 };
 
-  await write("restore the seeded late-fee settings", "PATCH", `/items/hoa_organizations/${org.id}`, { ...SEEDED_SETTINGS });
+  const row = (await read("hoa_organizations", { filter: { id: { _eq: org.id } }, fields: "id,name,stripe_connect_account_id,fund_routing", limit: 1 }))[0] ?? {};
+  const account: string | null = row.stripe_connect_account_id ?? null;
+  const routed = row.fund_routing === "routed";
+  await write("restore the seeded late-fee settings; no opening balances; routing counts from today", "PATCH", `/items/hoa_organizations/${org.id}`, {
+    ...SEEDED_SETTINGS,
+    books_start_date: null,
+    ...(routed ? { fund_routing_from: `${today}T00:00:00.000Z` } : {}),
+  });
+
+  // The funds, at their seeded openings.
+  const funds = await read("finance_funds", { filter: { organization: { _eq: org.id } }, fields: "id,kind,payout_account" });
+  const fundIds = {} as Record<(typeof SEEDED_FUNDS)[number]["kind"], string>;
+  for (const f of SEEDED_FUNDS) {
+    const opening = { opening_balance: f.opening, opening_balance_date: addDays(today, -60) };
+    const found = funds.find((x) => x.kind === f.kind);
+    if (found) {
+      await write(`fund ${f.name}: opening $${f.opening}`, "PATCH", `/items/finance_funds/${found.id}`, opening);
+      fundIds[f.kind] = found.id;
+    } else {
+      const made = await write(`fund ${f.name}: opening $${f.opening}`, "POST", "/items/finance_funds", {
+        organization: org.id, name: f.name, kind: f.kind, status: "active", owner_visible: true, sort: f.sort, ...opening,
+      });
+      fundIds[f.kind] = made?.data?.id;
+    }
+  }
 
   const members = await read("hoa_members", { filter: { organization: { _eq: org.id } }, fields: "id,email" });
   const memberOf = (key: string) => members.find((m) => m.email === mail(key))?.id as string | undefined;
@@ -199,7 +280,49 @@ export async function resetTestData(ctx: SeedCtx, org: { id: string; slug: strin
     });
     n++;
   }
-  return { cleared, charges: n, reseeded: n > 0 };
+
+  // One of each payment state (./payment-states.ts).
+  const person = (key: TestPersonKey, unit: string): StatePerson | undefined => {
+    const member = memberOf(key);
+    const p = TEST_PEOPLE.find((x) => x.key === key)!;
+    return member ? { member, unit: unitOf(unit) ?? null, name: `${p.first} ${p.last}` } : undefined;
+  };
+  const owner = TEST_PEOPLE.find((p) => p.key === "owner")!;
+  const card = !account || !extras.card
+    ? null
+    : ctx.dry
+      ? { customerId: "cus_DRY", paymentMethodId: "pm_DRY", brand: "visa", last4: "4242" }
+      : await extras.card(account, { email: owner.email, name: `${owner.first} ${owner.last}` });
+  const reserveAccountId = funds.find((f) => f.kind === "reserve")?.payout_account ?? null;
+  const payoutAccount = routed && reserveAccountId
+    ? (await read("payout_accounts", { filter: { id: { _eq: reserveAccountId }, organization: { _eq: org.id }, status: { _eq: "active" } }, fields: "id,last4", limit: 1 }))[0]
+    : null;
+  const input: PaymentStatesInput = {
+    orgId: org.id,
+    orgName: row.name ?? TEST_COMMUNITY.name,
+    today,
+    now: extras.now ?? new Date(),
+    intentPrefix: "seed_pi_",
+    account,
+    funds: fundIds,
+    people: {
+      autopay: person("owner", "201"),
+      payLink: person("coowner", "202"),
+      pending: person("owner", "202"),
+      returned: person("owner", "201"),
+      plan: person("owner", "202"),
+      reserve: person("coowner", "202"),
+    },
+    card,
+    payLink: extras.payLinkKey ? { key: extras.payLinkKey } : null,
+    reserve: payoutAccount && account ? { accountId: payoutAccount.id, last4: payoutAccount.last4 ?? null } : "swept",
+    requestedBy: null,
+  };
+  if (!extras.payLinkKey) ctx.log("  – pay link: PAY_LINK_SECRET is not set — left out");
+  if (!card) ctx.log("  – autopay: no connected account or test card — left out");
+  // Everything was just cleared, so nothing is there to find (on a dry run too).
+  const { created } = await writePaymentStates({ read: async () => [], write }, planPaymentStates(input), { today });
+  return { cleared, charges: n, reseeded: n > 0, states: created };
 }
 
 export interface SeedResult {
@@ -251,9 +374,9 @@ export async function seedTestCommunity(ctx: SeedCtx, opts: SeedOptions): Promis
     ctx.log("  (dry) test-mode connected account, units 201 and 202");
     for (const p of TEST_PEOPLE) ctx.log(`  (dry) ${p.key}: ${p.first} ${p.last} <${p.email}> · ${p.role}${p.login ? " · sign-in (password to the local env file)" : " · no sign-in"}${p.key === "manager" ? " · billing grant" : ""}${p.key === "treasurer" ? " · treasurer seat" : ""}`);
     ctx.log("  (dry) households: owner 100% of 201 and 50% of 202; co-owner 50% of 202");
-    ctx.log("  (dry) dues schedule: $250 monthly, starts in 75 days");
+    ctx.log("  (dry) funds, split dues schedule ($200 + $50) and one of each payment state");
     for (const c of seededCharges(opts.today)) ctx.log(`  (dry) charge: ${c.title} · ${c.who} · $${c.amount} · due ${c.due}`);
-    return { orgId, created, reset: { cleared: {}, charges: seededCharges(opts.today).length, reseeded: true } };
+    return { orgId, created, reset: { cleared: {}, charges: seededCharges(opts.today).length, reseeded: true, states: 0 } };
   }
 
   // 2. The test-mode connected account (collecting needs one, autopay too).
@@ -338,16 +461,7 @@ export async function seedTestCommunity(ctx: SeedCtx, opts: SeedOptions): Promis
   const seat = treasurerMember && treasurerMember !== "DRY" ? (await read("hoa_board_members", { filter: { hoa_member: { _eq: treasurerMember }, title: { _eq: "treasurer" } }, fields: "id", limit: 1 }))[0] : null;
   if (!seat) await write("treasurer board seat", "POST", "/items/hoa_board_members", { hoa_member: treasurerMember, title: "treasurer", status: "published", term_start: "2025-01-01" });
 
-  // 7. The dues schedule: begins well after the seeded charges, so the worker adds nothing at first.
-  const sched = (await read("payment_schedules", { filter: { organization: { _eq: orgId } }, fields: "id", limit: 1 }))[0];
-  const scheduleBody = {
-    status: "active", organization: orgId, title: "Monthly dues", amount: 250, frequency: "monthly", cadence: "monthly",
-    amount_source: "ownership_pct", audience: { all: true }, generate_days_ahead: 14, start_date: addDays(opts.today, 75), next_payment_date: addDays(opts.today, 75),
-  };
-  if (!sched) await write("dues schedule: $250 monthly, starts in 75 days", "POST", "/items/payment_schedules", scheduleBody);
-  else await write("dues schedule: move its start past the seeded charges", "PATCH", `/items/payment_schedules/${sched.id}`, { start_date: scheduleBody.start_date, next_payment_date: scheduleBody.next_payment_date, status: "active" });
-
-  // 8. Payment data back to the seeded state (and open charges written).
-  const reset = await resetTestData(ctx, { id: orgId, slug: TEST_COMMUNITY.slug }, opts.today);
+  // 7. Payment data back to the seeded state: funds, charges, schedules, payment states.
+  const reset = await resetTestData(ctx, { id: orgId, slug: TEST_COMMUNITY.slug }, opts.today, opts);
   return { orgId, created, reset };
 }

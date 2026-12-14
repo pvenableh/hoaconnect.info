@@ -17,6 +17,10 @@
  * is seedRound3() below. Each step checks that its schema has been migrated
  * and says so when it skips, so a database that has not run a Round 3 script
  * still gets the rest of the demo.
+ *
+ * seedDemoStates() adds one of each payment state (split dues, autopay, a pay
+ * link, a bank payment on its way and a returned one, a payment plan), as rows
+ * only, from the same planner as the test community (../test-community/payment-states).
  */
 import { dmSlug } from "../channels/rules";
 import { vendorEndsOn } from "../vendors/contract-end";
@@ -27,9 +31,11 @@ import { seedDemoPages } from "./pages";
 import { seedDemoFinanceLevel, seedDemoFinancialReports } from "./financial-reports";
 import { seedDemoConnections } from "./connections";
 import { seedDemoBank } from "./bank";
+import { planPaymentStates, writePaymentStates } from "../test-community/payment-states";
 import type { ConnectionKeys } from "../../server/utils/connection-secrets";
 import { planDemoAllocations, planDemoDeposits, planDemoPayments, SEEDED_CHARGE_NOTES } from "./receipts";
 import { resolveReminderSettings } from "../reminders/settings";
+import { localIsoDate } from "../org-timezone";
 import {
   buildDemoLedger,
   DEMO_ROUND3,
@@ -289,6 +295,7 @@ export async function seedDemos(io: SeedIO, user: DemoUser): Promise<void> {
         if (def.slug === "demo") await runConnections(ctx, { orgId: org.id, adminUserId: demoUserId, keys: io.connectionKeys ?? null });
         await settlePastDue(ctx, org.id);
         await seedDemoPayments(ctx, org.id);
+        await seedDemoStates(ctx, def, org.id, demoUserId);
         // After Payments and Funds: the sample bank's deposit row waits for the demo's closed deposit.
         if (def.slug === "demo") await runBank(ctx, { orgId: org.id, adminUserId: demoUserId, keys: io.connectionKeys ?? null });
         if (def.slug === "demo") await runFinancialReports(ctx, { orgId: org.id, adminUserId: demoUserId });
@@ -365,6 +372,8 @@ export async function seedDemos(io: SeedIO, user: DemoUser): Promise<void> {
     await settlePastDue(ctx, org.id);
     // After every step that writes paid charges (the ledger and the scenario).
     await seedDemoPayments(ctx, org.id);
+    // After Homes and Funds, which the payment states name.
+    await seedDemoStates(ctx, def, org.id, demoUserId);
     // After Payments and Funds: the sample bank's deposit row waits for the demo's closed deposit.
     if (def.slug === "demo") await runBank(ctx, { orgId: org.id, adminUserId: demoUserId, keys: io.connectionKeys ?? null });
     // After Payments: reports are reference files beside the books and read nothing from them.
@@ -426,6 +435,66 @@ async function seedDemoPayments(c: Round3Ctx, orgId: string): Promise<void> {
     await seedDemoDeposits(c, orgId, receivables);
   } catch (e) {
     c.log(`  Demo payments skipped: ${(e as Error).message}`);
+  }
+}
+
+/**
+ * One of each payment state, held by the demo's directory owners (not the demo
+ * logins, so the scenario's balances stay as they are). Rows only: nothing
+ * reaches Stripe, the pay link opens nothing, and the autopay method covers
+ * dues for a household with none open. Best-effort, each part only where its
+ * schema is applied; the reserve amount moved is seedDemoFunds' transfer.
+ */
+export async function seedDemoStates(c: Round3Ctx, def: DemoDef, orgId: string, adminUserId: string): Promise<void> {
+  try {
+    if (!(await hasField(c, "payment_allocations", "fund"))) return;
+    const read = async (collection: string, filter: Record<string, unknown>, fields: string): Promise<any[]> =>
+      (await c.dx(`/items/${collection}${qs({ filter, fields, limit: -1 })}`))?.data ?? [];
+    const funds = await read("finance_funds", { organization: { _eq: orgId } }, "id,kind");
+    const operating = funds.find((f) => f.kind === "operating")?.id;
+    const reserve = funds.find((f) => f.kind === "reserve")?.id;
+    if (!operating || !reserve) {
+      c.log("  payment states skipped: no Operating and Reserve funds yet");
+      return;
+    }
+
+    const emails = def.members.filter((m) => m.member_type === "owner").map((m) => m.email);
+    const members = await read("hoa_members", { organization: { _eq: orgId }, email: { _in: emails } }, "id,email,first_name,last_name");
+    const links = await read("hoa_member_units", { member_id: { _in: members.map((m) => m.id) } }, "member_id,unit_id");
+    const people = emails.flatMap((email) => {
+      const m = members.find((x) => x.email === email);
+      const unit = m ? idOf(links.find((l) => idOf(l.member_id) === m.id)?.unit_id) : null;
+      return m && unit ? [{ member: String(m.id), unit, name: `${m.first_name} ${m.last_name}` }] : [];
+    });
+    if (people.length < 4) {
+      c.log("  payment states skipped: fewer than four owners have a home yet");
+      return;
+    }
+
+    const plans = await hasField(c, "payment_plans", "status");
+    const schedules = await hasField(c, "payment_schedules", "schedule_group");
+    const fixtures = planPaymentStates({
+      orgId,
+      orgName: def.name,
+      today: localIsoDate(DEMO_TIME_ZONE, c.now),
+      now: c.now,
+      intentPrefix: "demo_pi_",
+      account: null,
+      funds: { operating, reserve },
+      people: { autopay: people[0], payLink: people[1], pending: people[2], returned: people[3], ...(plans ? { plan: people[1] } : {}) },
+      card: { customerId: `demo_cus_${def.slug}`, paymentMethodId: `demo_pm_${def.slug}`, brand: "visa", last4: "4242" },
+      payLink: (await hasField(c, "pay_links", "code_hash")) ? "inert" : null,
+      reserve: null,
+      requestedBy: adminUserId.startsWith("DRY_") ? null : adminUserId,
+    }).filter((f) => schedules || f.collection !== "payment_schedules");
+    const { created } = await writePaymentStates(
+      { read, write: (label, method, endpoint, body) => mut(c, label, method, endpoint, body) },
+      fixtures,
+      { today: localIsoDate(DEMO_TIME_ZONE, c.now), refresh: true },
+    );
+    if (!created) c.log(`  = demo payment states already current (${fixtures.length})`);
+  } catch (e) {
+    c.log(`  Payment states skipped: ${(e as Error).message}`);
   }
 }
 
