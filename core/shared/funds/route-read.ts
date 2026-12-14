@@ -141,6 +141,22 @@ export function feeGivenBackCents(t: RoutePaymentRow): number {
   return splitRefundForFee({ grossCents: gross, feeCents: fee, refundedBeforeCents: 0, refundedAfterCents: refunded }).feeToDateCents;
 }
 
+/** Whether Stripe's fee of a payment is known (`stripe_fee` read from its balance transaction). */
+export const feeKnown = (t: RoutePaymentRow): boolean => t.stripe_fee != null && t.stripe_fee !== "";
+
+/**
+ * Since routing was last switched on (6.5): a routed payout or a done bank move
+ * from an earlier routed spell (routed → sweep → routed) belongs to that
+ * spell's payments, which this read no longer counts. Rows with no date are kept.
+ */
+const sinceRouting = (from: string, d: unknown, dayOnly = false): boolean => {
+  if (d == null || d === "") return true;
+  if (dayOnly) return String(d).slice(0, 10) >= from.slice(0, 10);
+  const t = Date.parse(String(d));
+  const f = Date.parse(from);
+  return !Number.isFinite(t) || !Number.isFinite(f) || t >= f;
+};
+
 /** Whether a payment booked money (and so counts): a failed one only if it had `payment` rows before it failed. */
 function booked(t: RoutePaymentRow, allocs: readonly RouteAllocRow[]): boolean {
   if (t.status === "succeeded" || t.status === "refunded") return true;
@@ -210,6 +226,7 @@ export interface RouteRead {
  */
 export function routeRead(rows: RouteReadRows): RouteRead | null {
   if (!rows.org.fund_routing_from) return null;
+  const from = String(rows.org.fund_routing_from);
   const operatingFundId = operatingFundOf(rows.funds as FundRow[]);
   if (!operatingFundId) return null;
 
@@ -223,7 +240,9 @@ export function routeRead(rows: RouteReadRows): RouteRead | null {
 
   const routePayments: RoutePayment[] = counted.map((p) => ({
     id: String(p.id),
-    availableOn: day(p.available_on),
+    // Stripe's fee unread (the webhook could not read it): the payment waits, or Operating would be
+    // paid the fee it never got (6.5). The job fills it from the balance transaction.
+    availableOn: feeKnown(p) ? day(p.available_on) : null,
     convenienceFeeCents: centsOf(p.convenience_fee),
     stripeFeeCents: centsOf(p.stripe_fee),
     platformFeeCents: centsOf(p.platform_fee),
@@ -251,8 +270,8 @@ export function routeRead(rows: RouteReadRows): RouteRead | null {
       payments: routePayments,
       allocations,
       otherDebits: debits.map(({ kind, cents, date }) => ({ kind, cents, date })),
-      sent: routeSentOf(rows.sent),
-      bankMoves: returnedPaymentMoves({ operatingFundId, funds, transfers: rows.transfers ?? [] }),
+      sent: routeSentOf(rows.sent.filter((s) => sinceRouting(from, s.date_created))),
+      bankMoves: returnedPaymentMoves({ operatingFundId, funds, transfers: (rows.transfers ?? []).filter((t) => sinceRouting(from, t.date, true)) }),
       availableCents: Number.POSITIVE_INFINITY,
       today: routeDay(rows.org, rows.now ?? new Date()),
     },

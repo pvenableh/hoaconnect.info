@@ -9,6 +9,7 @@ import {
   isUsdBankAccount,
   payoutAccountFieldsOf,
   payoutAccountLabel,
+  distinctPayoutLabels,
   removalRefusal,
   routingOffRefusal,
   routingOnRefusal,
@@ -139,5 +140,26 @@ describe("turning routed payouts off", () => {
     expect(routingOffRefusal({ ...base, sent })).toBeNull();
     expect(routingOffRefusal({ ...base, sent: [{ ...sent[0]!, status: "failed" }, sent[1]!] })).toEqual({ code: "still_owed", cents: 42666 });
     expect(routingOffRefusal(null)).toBeNull();
+  });
+});
+
+describe("distinctPayoutLabels (6.5: two banks that read the same)", () => {
+  it("leaves distinct labels alone and tells alike ones apart: default, then the day added, then the order", () => {
+    const same = "Bank account ••6789 (STRIPE TEST BANK)";
+    const out = distinctPayoutLabels([
+      { id: "a", label: same, isDefault: true, dateCreated: "2026-12-01T10:00:00Z" },
+      { id: "b", label: same, isDefault: false, dateCreated: "2026-12-14T10:00:00Z" },
+      { id: "c", label: "Bank account ••4321 (Truist)", isDefault: false, dateCreated: "2026-12-14T10:00:00Z" },
+    ]);
+    expect(out.get("a")).toBe(`${same} · default`);
+    expect(out.get("b")).toBe(`${same} · added Dec 14`);
+    expect(out.get("c")).toBe("Bank account ••4321 (Truist)");
+    const twins = distinctPayoutLabels([
+      { id: "x", label: same, dateCreated: "2026-12-14T09:00:00Z" },
+      { id: "y", label: same, dateCreated: "2026-12-14T11:00:00Z" },
+    ]);
+    expect(twins.get("x")).toBe(`${same} · added Dec 14 #1`);
+    expect(twins.get("y")).toBe(`${same} · added Dec 14 #2`);
+    expect(new Set(twins.values()).size).toBe(2);
   });
 });

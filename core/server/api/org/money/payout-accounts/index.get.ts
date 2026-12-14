@@ -12,7 +12,7 @@
  */
 import { readItems } from "@directus/sdk";
 import { planRoutes, routeDay } from "#core/shared/funds/routing";
-import { isUsdBankAccount, payoutAccountLabel, toCents } from "#core/shared/funds/payout-accounts";
+import { distinctPayoutLabels, isUsdBankAccount, payoutAccountLabel, toCents } from "#core/shared/funds/payout-accounts";
 import { modeOfOrg } from "#core/shared/billing/stripe-mode";
 
 const FUND_MAP_FIELDS = ["id", "name", "kind", "status", "payout_account", "sort"];
@@ -99,6 +99,10 @@ export default defineEventHandler(async (event) => {
   const mostHeldCents = (read.runs ?? []).reduce((m, r) => Math.max(m, Number(r.available_cents) || 0), 0);
 
   const bankName = (id: string | null) => banks.find((b) => b.id === id)?.name ?? null;
+  // Two banks that read the same (same last 4 and bank) are told apart in the map and its pickers.
+  const labels = distinctPayoutLabels(
+    accounts.map((a) => ({ id: String(a.id), label: payoutAccountLabel(a, bankName(idOf(a.bank_account))), isDefault: a.is_default === true, dateCreated: a.date_created ?? null }))
+  );
   return {
     testMode,
     canChange: caller.isAdmin,
@@ -114,7 +118,7 @@ export default defineEventHandler(async (event) => {
       status: a.status ?? "pending",
       failureMessage: a.failure_message ?? null,
       bankAccountId: idOf(a.bank_account),
-      label: payoutAccountLabel(a, bankName(idOf(a.bank_account))),
+      label: labels.get(String(a.id)) ?? payoutAccountLabel(a, bankName(idOf(a.bank_account))),
       fundIds: (read.funds ?? []).filter((f) => idOf(f.payout_account) === a.id).map((f) => f.id),
       owedCents: plan ? (plan.owedByAccount[a.id] ?? 0) : 0,
     })),

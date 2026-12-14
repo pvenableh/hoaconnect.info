@@ -86,6 +86,7 @@ const save = () =>
 
 // --- Preview -----------------------------------------------------------------
 const picked = ref("");
+const pickedHousehold = computed(() => data.value?.households.find((h) => h.memberId === picked.value) ?? null);
 const firstOwing = computed(() => data.value?.households.find((h) => h.toPayNowCents > 0) ?? data.value?.households[0]);
 watch(
   firstOwing,
@@ -239,6 +240,10 @@ const sendWords = computed(() => {
                   </option>
                 </select>
               </label>
+              <!-- A phone cuts the option off before its amount: say it under the picker too. -->
+              <p v-if="pickedHousehold" class="type-meta tabular-nums" data-testid="launch-household-owed">
+                {{ pickedHousehold.units }} · To pay now {{ usd(pickedHousehold.toPayNowCents) }}
+              </p>
               <AppButton type="button" variant="outline" :disabled="!picked" data-testid="launch-preview" @click="preview">Preview a Letter</AppButton>
               <template v-if="shown">
                 <a :href="shown.pdf" target="_blank" rel="noopener" class="inline-flex min-h-11 items-center text-sm underline underline-offset-2">Open the letter (PDF)</a>
