@@ -19,6 +19,7 @@
  * manual` and `date` set while still open (the day it was moved). A transfer
  * proposed by hand has no date until it is recorded done.
  */
+import { methodOf } from "../receivables/record";
 import { dueBetweenFunds, type HoldingAccount } from "../bank/holdings";
 import { cents } from "../money/charge-corrections";
 import { planRoutes, type PlanRoutesInput } from "./routing";
@@ -61,6 +62,8 @@ export interface SweepAllocation {
   transaction?: {
     id?: string | null;
     method?: string | null;
+    /** Tells an offline row from before the method field (`manual_`, `offline_`) from an online one. */
+    stripe_payment_intent_id?: string | null;
     payout?: { status?: string | null } | string | null;
     deposit?: { status?: string | null } | string | null;
   } | null;
@@ -140,7 +143,8 @@ export function moneyInBank(a: SweepAllocation, deposits: boolean): boolean {
   const t = a.transaction;
   if (!t) return true;
   if (t.method === "credit_memo") return false;
-  if (t.method === "online") return typeof t.payout === "object" && t.payout?.status === "paid";
+  // The webhook leaves an online payment's method empty (methodOf reads it as online).
+  if (methodOf(t) === "online") return typeof t.payout === "object" && t.payout?.status === "paid";
   if (!deposits) return true;
   return typeof t.deposit === "object" && t.deposit?.status === "closed";
 }

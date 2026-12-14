@@ -100,7 +100,8 @@ function seed() {
 function onePayment(over: Record<string, unknown> = {}, id = "tx-1") {
   db.seed("payment_transactions", [
     {
-      id, organization: ORG, method: "online", status: "succeeded", amount: 536.33, net_amount: 536.33, convenience_fee: 3, stripe_fee: 4.29, platform_fee: 0.98,
+      // The webhook leaves an online payment's method empty: the job must still count it.
+      id, organization: ORG, method: null, status: "succeeded", amount: 536.33, net_amount: 536.33, convenience_fee: 3, stripe_fee: 4.29, platform_fee: 0.98,
       available_on: "2026-12-05", stripe_charge_id: `ch_${id}`, stripe_payment_intent_id: `pi_${id}`, disputed: "none", date_created: "2026-12-02T10:00:00Z", ...over,
     },
   ]);
@@ -138,6 +139,16 @@ function booksRows(): BooksRows {
   };
 }
 const rule = (now: Date, n: number) => checkBooks(booksRows(), { mode: "test", now }).rules.find((r) => r.rule === n)!;
+
+describe("which payments the job counts", () => {
+  it("counts an online payment with no method or method online, never a check", () => {
+    const f = routeReadSpecs(ORG, "2026-12-01T00:00:00Z").routePayments.filter;
+    const ok = (row: Record<string, unknown>) => f._or.some((c: any) => ("_null" in c.method ? row.method == null : row.method === c.method._eq));
+    expect(ok({ method: null })).toBe(true);
+    expect(ok({ method: "online" })).toBe(true);
+    expect(ok({ method: "check" })).toBe(false);
+  });
+});
 
 describe("a payment with an Operating line and a Reserve line", () => {
   it("makes two payouts of the right amounts, one to each account, and books rules 17 and 25 are green", async () => {

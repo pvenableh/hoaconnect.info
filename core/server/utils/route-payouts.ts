@@ -78,7 +78,8 @@ export const ROUTE_PAYMENT_FIELDS = [
 /** The payments §4.2 counts, as a Directus filter (the read keeps a `failed` one only if it had booked money). */
 export const countedPaymentFilter = (orgId: string, from: string) => ({
   organization: { _eq: orgId },
-  method: { _eq: "online" },
+  // Online payments are stored with no method (the webhook never sets one) or "online".
+  _or: [{ method: { _null: true } }, { method: { _eq: "online" } }],
   status: { _in: [...ROUTE_PAYMENT_STATUSES] },
   date_created: { _gte: from },
 });

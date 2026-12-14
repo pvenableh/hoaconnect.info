@@ -40,7 +40,7 @@ export async function readSweepState(orgId: string): Promise<SweepState | null> 
         collection: "payment_allocations",
         fields: [
           "id", "fund", "kind", "amount", "date", "member.first_name", "member.last_name",
-          "transaction.id", "transaction.method", "transaction.payout.status",
+          "transaction.id", "transaction.method", "transaction.stripe_payment_intent_id", "transaction.payout.status",
           ...(deposits ? ["transaction.deposit.id", "transaction.deposit.status"] : []),
         ],
         filter: org,

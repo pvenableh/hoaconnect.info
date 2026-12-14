@@ -35,7 +35,12 @@ describe("moneyInBank: only money already in the bank", () => {
     expect(of(paid("p"))).toBe(true);
     for (const payout of [null, undefined, "po-1", { status: "in_transit" }, { status: "pending" }, { status: "failed" }]) {
       expect(of({ id: "p", method: "online", payout })).toBe(false);
+      // As the webhook stores it: no method at all.
+      expect(of({ id: "p", method: null, payout })).toBe(false);
     }
+    expect(of({ id: "p", method: null, payout: { status: "paid" } })).toBe(true);
+    // An offline row from before the method field still reads as by hand.
+    expect(of({ id: "o", method: null, stripe_payment_intent_id: "offline_x" }, false)).toBe(true);
     expect(of({ id: "c", method: "check", deposit: { status: "closed" } })).toBe(true);
     expect(of({ id: "c", method: "check", deposit: { status: "open" } })).toBe(false);
     expect(of({ id: "c", method: "check" })).toBe(false);
