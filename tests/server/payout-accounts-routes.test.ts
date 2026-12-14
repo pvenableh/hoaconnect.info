@@ -350,6 +350,21 @@ describe("default account and the read", () => {
     expect(JSON.stringify(r)).not.toMatch(/stripe_external_account_id|ba_default/);
   });
 
+  it("GET: a returned bank payment that never cleared adds nothing to the waiting money (8.3)", async () => {
+    routedWithMoney();
+    db.seed("payment_transactions", [
+      { id: "tx-2", organization: ORG, method: "online", status: "succeeded", amount: 100, available_on: null, date_created: "2026-12-10T10:00:00Z" },
+      { id: "tx-ret", organization: ORG, method: "online", status: "failed", amount: 180, available_on: null, date_created: "2026-12-10T11:00:00Z" },
+    ]);
+    db.seed("payment_allocations", [
+      { id: "al-3", organization: ORG, transaction: "tx-2", fund: RES, kind: "payment", amount: 100, date: "2026-12-10" },
+      { id: "al-ret", organization: ORG, transaction: "tx-ret", fund: OP, kind: "payment", amount: 180, date: "2026-12-10" },
+      { id: "al-ret-back", organization: ORG, transaction: "tx-ret", fund: OP, kind: "refund", amount: -180, date: "2026-12-12" },
+    ]);
+    const r = await routes.get(ev({ query: { orgId: ORG } }));
+    expect(r.waiting).toEqual({ cents: 10000, clearsBy: null });
+  });
+
   it("GET adopts the bank accounts Stripe already has on first read", async () => {
     db.rows.set("payout_accounts", []);
     s.listExternalAccounts.mockResolvedValueOnce({ data: [ba({ id: "ba_onboard", last4: "4321", default_for_currency: true }), { id: "card_1", object: "card" }] });

@@ -78,9 +78,15 @@ export default defineEventHandler(async (event) => {
   if (input) {
     const today = routeDay(org, new Date());
     const notYet = new Map((read.routePayments ?? []).filter((p) => !p.available_on || String(p.available_on).slice(0, 10) > today).map((p) => [String(p.id), p.available_on ? String(p.available_on).slice(0, 10) : null]));
-    const cents = (read.routeAllocations ?? [])
-      .filter((a) => notYet.has(idOf(a.transaction) ?? "") && (a.kind === "payment" || a.kind === "credit"))
-      .reduce((s, a) => s + toCents(a.amount), 0);
+    // Net of each payment's refunds and returns (a returned bank payment that never cleared is
+    // $0, not its full amount: 8.3), never below zero for one payment.
+    const perPayment = new Map<string, number>();
+    for (const a of read.routeAllocations ?? []) {
+      const t = idOf(a.transaction) ?? "";
+      if (!notYet.has(t) || !(a.kind === "payment" || a.kind === "credit" || a.kind === "refund")) continue;
+      perPayment.set(t, (perPayment.get(t) ?? 0) + toCents(a.amount));
+    }
+    const cents = [...perPayment.values()].reduce((s, c) => s + Math.max(0, c), 0);
     const dates = [...notYet.values()].filter((d): d is string => !!d).sort();
     if (cents > 0) waiting = { cents, clearsBy: dates.length === notYet.size ? (dates.at(-1) ?? null) : null };
   }
