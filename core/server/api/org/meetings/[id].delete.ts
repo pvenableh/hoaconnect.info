@@ -12,6 +12,15 @@ import { requireOrgId } from "#core/server/utils/area-reads";
 import { requireMeetingsWork, requireOrgMeeting } from "#core/server/utils/meeting-access";
 import { withdrawItemNotifications } from "#core/server/utils/notify";
 
+/** The agenda's and minutes' PDFs go with the papers (cascade). The collection may not exist yet: then there are none. */
+async function paperPdfFiles(meetingId: string): Promise<unknown[]> {
+  try {
+    return (await getTypedDirectus().request(readItems("hoa_meeting_papers" as any, { filter: { meeting: { _eq: meetingId } }, fields: ["pdf_file"], limit: -1 } as any))) as unknown[];
+  } catch {
+    return [];
+  }
+}
+
 export default defineEventHandler(async (event) => {
   await requireUserSession(event);
   const orgId = requireOrgId(getQuery(event).orgId);
@@ -20,13 +29,15 @@ export default defineEventHandler(async (event) => {
   await requireMeetingsWork(event, orgId);
   await requireOrgMeeting(orgId, id);
   const directus = getTypedDirectus();
-  const [links, own] = await Promise.all([
+  const [links, own, papers] = await Promise.all([
     directus.request(readItems("hoa_meetings_files" as any, { filter: { hoa_meetings_id: { _eq: id } }, fields: ["directus_files_id"], limit: -1 } as any)),
     directus.request(readItems("hoa_meetings" as any, { filter: { id: { _eq: id } }, fields: ["notice_file", "recording_file"], limit: 1 } as any)),
+    paperPdfFiles(id),
   ]);
   const fileIds = [
     ...((links ?? []) as any[]).map((l) => l?.directus_files_id),
     ...((own ?? []) as any[]).flatMap((m) => [m?.notice_file, m?.recording_file]),
+    ...((papers ?? []) as any[]).map((p) => p?.pdf_file),
   ]
     .map((v) => (v == null ? null : typeof v === "string" ? v : (v.id ?? null)))
     .filter((v): v is string => !!v);

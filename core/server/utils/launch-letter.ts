@@ -57,7 +57,7 @@ export function accentRgb(hex: string | null): Rgb {
 }
 
 /** A PNG's own size, so the logo keeps its shape. */
-function pngSize(bytes: Uint8Array): { w: number; h: number } | null {
+export function pngSize(bytes: Uint8Array): { w: number; h: number } | null {
   if (bytes.length < 24 || bytes[1] !== 0x50 || bytes[2] !== 0x4e) return null;
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const w = view.getUint32(16);

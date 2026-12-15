@@ -24,7 +24,7 @@ import { optimizeImageBuffer } from "./image-optimize";
 import { DIRECT_OWNERS, JUNCTION_OWNERS } from "./file-owner";
 import type { BatchSpec } from "./directus-graphql";
 
-const MEETING_TABLES = new Set(["hoa_meetings", "hoa_meetings_files"]);
+const MEETING_TABLES = new Set(["hoa_meetings", "hoa_meetings_files", "hoa_meeting_papers"]);
 
 /** For each file id, the collections other than the meeting tables that name it. */
 export async function filesNamedElsewhere(ids: readonly string[]): Promise<Map<string, string[]>> {

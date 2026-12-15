@@ -23,6 +23,9 @@ export type PaperRow = Record<string, any>;
 
 const idOf = (v: any): string | null => (v == null ? null : typeof v === "string" ? v : (v.id ?? null));
 
+/** The stored PDF's file id (a relation reads back as an id or as { id }). */
+export const pdfFileIdOf = (row: PaperRow | null | undefined): string | null => idOf(row?.pdf_file);
+
 /** The `kind` route param, or 400. */
 export function paperKindParam(event: H3Event): PaperKind {
   const kind = String(getRouterParam(event, "kind") || "");
@@ -67,6 +70,8 @@ export function blocksFromBody(raw: unknown): PaperBlock[] {
 }
 
 const stored = (v: unknown): PaperBlock[] => normalizeBlocks(typeof v === "string" ? safeJson(v) : v, { newId: () => "x" + Math.random().toString(36).slice(2, 10) });
+/** A row's `blocks` or `posted_blocks` as valid blocks (stored as JSON; a string is parsed). */
+export const storedBlocks = stored;
 function safeJson(s: string): unknown {
   try {
     return JSON.parse(s);

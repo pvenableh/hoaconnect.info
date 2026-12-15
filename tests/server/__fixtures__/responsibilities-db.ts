@@ -88,6 +88,8 @@ const RELATIONS: Record<string, Record<string, string>> = {
   hoa_poll_options_images: { hoa_poll_options_id: "hoa_poll_options", directus_files_id: "directus_files" },
   // tests/server/meeting-files-asset.test.ts (docs/spec-meeting-audience.md)
   hoa_meetings_files: { hoa_meetings_id: "hoa_meetings", directus_files_id: "directus_files" },
+  // tests/server/meeting-files-asset.test.ts: a paper's PDF is named by the paper (docs/plan-meeting-papers.md §8).
+  hoa_meeting_papers: { meeting: "hoa_meetings", pdf_file: "directus_files", organization: "hoa_organizations" },
   // tests/server/member-restrictions-routes.test.ts, can-post.test.ts (docs/spec-member-restrictions.md)
   hoa_member_restrictions: { member: "hoa_members", imposed_by: "directus_users", lifted_by: "directus_users", organization: "hoa_organizations" },
   // tests/server/past-books-imports.test.ts (docs/spec-past-books.md §2.6)
