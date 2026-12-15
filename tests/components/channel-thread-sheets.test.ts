@@ -15,9 +15,12 @@ vi.stubGlobal("useChannelUnread", () => ({ setMuted }));
 vi.stubGlobal("useDirectusItems", () => ({ list: vi.fn(async () => []) }));
 vi.stubGlobal("useDirectusAuth", () => ({ user: ref({ id: "u1" }) }));
 vi.stubGlobal("useMemberNames", () => ({ nameOf: (u: any) => u?.first_name ?? "Someone" }));
-vi.stubGlobal("useDirectusFiles", () => ({ getUrl: (id: string) => `/assets/${id}` }));
+vi.stubGlobal("useDirectusFiles", () => ({
+  getUrl: (id: string) => `/assets/${id}`,
+  getAuthUrl: (id: string, o?: { download?: boolean }) => `/api/directus/assets/${id}${o?.download ? "?download" : ""}`,
+}));
 const fetchMock = vi.fn(async (url: string) =>
-  url === "/api/directus/files"
+  url === "/api/hoa/channels/attachments"
     ? [
         { id: "a", title: "Gate.jpg", type: "image/jpeg" },
         { id: "b", title: "Minutes.pdf", type: "application/pdf", filesize: 1000 },
@@ -66,6 +69,13 @@ describe("ChannelsChannelMembersPanel", () => {
 });
 
 describe("ChannelsChannelAttachments", () => {
+  it("links a file that is not an image through the app, which Directus would refuse", async () => {
+    const Att = (await import("~/components/channels/ChannelAttachments.vue")).default;
+    const w = mount(Att as any, { props: { ids: ["a", "b", "c"] }, global: { components: { AppPhotoSheet, Icon } } });
+    await flushPromises();
+    expect(w.findAll("a").map((a) => a.attributes("href"))).toEqual(["/assets/a", "/api/directus/assets/b?download", "/assets/c"]);
+  });
+
   it("opens an image in the photo sheet at its place among the images", async () => {
     const Att = (await import("~/components/channels/ChannelAttachments.vue")).default;
     const w = mount(Att as any, {

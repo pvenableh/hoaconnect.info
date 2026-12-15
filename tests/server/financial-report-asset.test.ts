@@ -10,6 +10,7 @@ import { ev, readSpec, RELATIONS } from "./__fixtures__/ideas-db";
 
 vi.mock("@directus/sdk", async () => (await import("./__fixtures__/ideas-db")).sdkMock());
 vi.mock("#core/server/utils/governing-sources", () => ({ mayOpenGoverningSourceFile: async () => null }));
+vi.mock("#core/server/utils/thread-files", () => ({ mayOpenThreadFile: async () => false, opensInBrowser: () => true }));
 vi.mock("#core/server/utils/lease-documents", () => ({ mayOpenLeaseDocument: async () => null }));
 vi.mock("#core/server/utils/expense-receipts", () => ({ mayOpenExpenseReceipt: async () => null }));
 vi.mock("#core/server/utils/presentation-access", () => ({ mayOpenPresentationSlide: async () => null }));

@@ -161,7 +161,7 @@ export function ideasDb(): Db {
 
 const OPS = ["_eq", "_neq", "_in", "_nin", "_null", "_nnull", "_gte", "_lte", "_gt", "_lt", "_starts_with", "_nstarts_with"];
 const isOp = (v: any) => v && typeof v === "object" && !Array.isArray(v) && Object.keys(v).some((k) => OPS.includes(k));
-const rawId = (v: any) => (v && typeof v === "object" ? (v.id ?? null) : (v ?? null));
+const rawId = (v: any) => (v && typeof v === "object" && !Array.isArray(v) ? (v.id ?? null) : (v ?? null)); // an array is a JSON value
 
 function related(db: Db, collection: string, field: string, value: any): any | null {
   const target = RELATIONS[collection]?.[field];
