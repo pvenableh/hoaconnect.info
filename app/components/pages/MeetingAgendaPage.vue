@@ -187,22 +187,42 @@ const published = computed(() => meeting.value?.is_published === true);
 const empty = computed(() => paperIsEmpty(blocks.value));
 const canPost = computed(() => published.value && !empty.value && !conflict.value && (!revising.value || hasUnposted.value));
 
+// The send choice (docs/plan-meeting-papers.md §5): on for a first post, off for a repost and for an agenda whose meeting has passed.
+const sendEmail = ref(false);
+const notice = ref<{ recipients: number | null; audience: string; demo: boolean; emailBlocked: string | null; alreadyTold: number } | null>(null);
+const meetingPassed = computed(() => !!meeting.value?.meeting_date && new Date(meeting.value.meeting_date).getTime() < Date.now());
+
 async function startPost() {
   if ((dirty.value || !paper.value) && !(await save())) return;
+  sendEmail.value = !revising.value && !meetingPassed.value;
+  notice.value = null;
   showPost.value = true;
+  try {
+    const plan = await $fetch<any>(papersUrl("/post"), { method: "POST", body: { orgId: selectedOrgId.value, dryRun: true, date_updated: stamp.value } });
+    notice.value = { recipients: plan.recipients ?? 0, audience: plan.audience ?? "all", demo: plan.demo === true, emailBlocked: plan.emailBlocked ?? null, alreadyTold: plan.alreadyTold ?? 0 };
+  } catch {
+    // No count, no email: the post itself still works.
+    notice.value = { recipients: 0, audience: "all", demo: false, emailBlocked: "unavailable", alreadyTold: 0 };
+  }
 }
 async function confirmPost() {
   await posting.run("post", async () => {
     try {
-      const res = await $fetch<{ paper: MeetingPaperWork }>(papersUrl("/post"), {
+      const res = await $fetch<{ paper: MeetingPaperWork; notice?: any }>(papersUrl("/post"), {
         method: "POST",
-        body: { orgId: selectedOrgId.value, date_updated: stamp.value },
+        body: { orgId: selectedOrgId.value, date_updated: stamp.value, send: sendEmail.value && (notice.value?.recipients ?? 0) > 0 },
       });
       const wasRevising = revising.value;
       paper.value = res.paper;
       stamp.value = res.paper.date_updated;
       showPost.value = false;
-      toast.success(wasRevising ? "Changes posted" : "Agenda posted");
+      const n = res.notice;
+      const base = wasRevising ? "Changes posted" : "Agenda posted";
+      if (!n) toast.success(base);
+      else if (n.error || n.skipped === "no-log") toast.warning(`${base}, but the email didn't go. Nobody was emailed.`);
+      else if (n.skipped === "already-sent") toast.success(`${base}. Everyone already had this version, so no email went.`);
+      else if (n.emailFailed > 0) toast.warning(`${base}. Emailed ${n.email} of ${n.email + n.emailFailed}; ${n.emailFailed} didn't go.`);
+      else toast.success(n.email > 0 ? `${base} and emailed ${n.email}` : base);
     } catch (e: any) {
       if ((e?.statusCode ?? e?.response?.status) === 409 && e?.data?.data) {
         showPost.value = false;
@@ -291,8 +311,14 @@ const planned = computed(() => plannedMinutes(blocks.value));
           <p class="type-meta mr-auto" role="status" data-testid="paper-status">
             {{ statusLine }}<template v-if="dirty"> · unsaved changes</template>
           </p>
-          <!-- MP.5: the "Preview PDF" link goes here. -->
-          <span data-testid="paper-pdf-slot" />
+          <a
+            v-if="paper"
+            :href="`/api/org/meetings/${meetingId}/papers/agenda/pdf?orgId=${encodeURIComponent(selectedOrgId ?? '')}&draft=1`"
+            target="_blank"
+            rel="noopener"
+            class="app-hit t-accent-app underline text-sm"
+            data-testid="paper-pdf-slot"
+          >Preview PDF</a>
           <AppButton type="button" variant="outline" :saving="saving.is('save')" :disabled="(!dirty && !unsavedNew) || !!conflict" data-testid="paper-save" @click="save">Save</AppButton>
           <AppButton type="button" :disabled="!canPost" data-testid="paper-post" @click="startPost">{{ revising ? "Post changes" : "Post agenda" }}</AppButton>
         </div>
@@ -305,6 +331,6 @@ const planned = computed(() => plannedMinutes(blocks.value));
       </div>
     </PageContainer>
 
-    <MeetingPaperPostSheet v-model:open="showPost" :revising="revising" word="agenda" :saving="posting.is('post')" :root="posting.root" @confirm="confirmPost" />
+    <MeetingPaperPostSheet v-model:open="showPost" v-model:send="sendEmail" :notice="notice" :revising="revising" word="agenda" :saving="posting.is('post')" :root="posting.root" @confirm="confirmPost" />
   </div>
 </template>

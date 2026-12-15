@@ -1,0 +1,127 @@
+/**
+ * The meeting paper email through the real send path, in the themed and the
+ * classic layout (docs/plan-meeting-papers.md §7): the org's header line and footer
+ * text, one button into the app and one for the PDF, the PDF linked and never
+ * attached, a plain-text part, and every value escaped.
+ * Set DUMP_PAPER_EMAIL=/some/dir to write each rendered email there for looking at.
+ */
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { MemoryStore, fakeDirectus } from "./support/email-queue-memory";
+import { paperEmailParts } from "#core/server/utils/meeting-paper-send";
+import { sampleAgenda, sampleMinutes, MEETING } from "./__fixtures__/meeting-paper-samples";
+
+vi.mock("@directus/sdk", async () => (await import("./support/email-queue-memory")).sdkDescriptors);
+
+const sent: any[] = [];
+vi.mock("#core/server/utils/sendgrid", async (orig) => ({
+  ...(await orig<typeof import("#core/server/utils/sendgrid")>()),
+  sendOrganizationEmail: async (m: any) => {
+    sent.push(m);
+    return { success: true, messageId: `msg-${sent.length}` };
+  },
+}));
+vi.mock("#core/server/utils/org-members", () => ({ scopeRecipientsToOrg: async (_org: string, ids: string[]) => ids }));
+
+const FILE = "0f8fad5b-d9cb-469f-a165-70867728950e";
+const base = {
+  id: "org-a", name: "Lenox Plaza", slug: "lenox", email: "office@lenox.test",
+  street_address: "1 Elm St", city: "Austin", state: "TX", zip: "78701", timezone: "America/New_York",
+};
+const THEMED = { ...base, settings: { from_name: "Lenox Plaza", header_text: "Your community, in one place", email_footer_text: "Questions? Ask the board.", colors: [{ primary: "#1e3a8a", secondary: "#1e3a8a", accent: "#f59e0b" }] } };
+const CLASSIC = { ...base, settings: { ...THEMED.settings, email_layout: "classic" } };
+let org: any = THEMED;
+
+beforeAll(async () => {
+  await import("#core/server/utils/transactional-email");
+}, 120_000);
+
+beforeEach(async () => {
+  sent.length = 0;
+  org = THEMED;
+  vi.stubGlobal("useRuntimeConfig", () => ({ public: { appUrl: "https://app.test" }, directus: { url: "https://d.test", staticToken: "t" } }));
+  for (const m of ["info", "warn", "log"] as const) vi.spyOn(console, m).mockImplementation(() => {});
+  const directus = fakeDirectus(new MemoryStore(), { org: THEMED, members: [] });
+  const request = directus.request.bind(directus);
+  directus.request = async (op: any) => {
+    if (op.op === "readItems" && op.collection === "hoa_organizations") return [structuredClone(org)];
+    if (op.op === "readUsers") return [{ id: "u1", email: "pat@example.com", first_name: "Pat", notification_preferences: null }].filter((u) => (op.query?.filter?.id?._in ?? []).includes(u.id));
+    return request(op);
+  };
+  vi.stubGlobal("getTypedDirectus", () => directus);
+  (await import("#core/server/utils/email-compliance"))._resetEmailComplianceSchemaCache();
+});
+
+async function send(kind: "agenda" | "minutes", over: Record<string, any> = {}) {
+  const { sendBrandedTransactionalEmail } = await import("#core/server/utils/transactional-email");
+  const p = paperEmailParts({
+    kind,
+    status: kind === "minutes" ? "posted" : "posted",
+    blocks: kind === "agenda" ? sampleAgenda() : sampleMinutes(),
+    meeting: MEETING,
+    org,
+    pdfFileId: FILE,
+    revised: false,
+    ...over,
+  });
+  const n = await sendBrandedTransactionalEmail({
+    organizationId: "org-a", recipientUserIds: ["u1"], subject: p.subject, heading: p.heading, bodyHtml: p.bodyHtml,
+    cta: p.cta, emailType: "notice", badgeLabel: kind === "minutes" ? "Minutes" : "Agenda", category: "meeting", contentPartial: p.contentPartial, orgLayout: true,
+  });
+  const dir = process.env.DUMP_PAPER_EMAIL;
+  if (dir) {
+    const fs = await import("node:fs");
+    fs.writeFileSync(`${dir}/${kind}-${org === CLASSIC ? "classic" : "themed"}.html`, sent.at(-1).html);
+  }
+  return n;
+}
+
+describe.each([
+  ["themed", THEMED],
+  ["classic", CLASSIC],
+] as const)("the %s layout", (_name, which) => {
+  beforeEach(() => {
+    org = which;
+  });
+
+  it("an agenda: the subject, the paper whole, the org's header and footer, two buttons", async () => {
+    expect(await send("agenda")).toBe(1);
+    const { html, text, subject, attachments } = sent[0];
+    expect(subject).toBe("Agenda: Board of Directors Meeting, Jan 14");
+    for (const c of ["Call to order", "Reserves presentation", "Study findings", "Thursday, January 14, 2027", "Clubhouse, 1033 Lenox Ave", "zoom.us/j/84213005512", "Your community, in one place", "Questions? Ask the board.", "Hello Pat,"]) expect(html).toContain(c);
+    expect(html).toContain('href="https://app.test/lenox/meetings"');
+    expect(html).toContain(`href="https://app.test/files/${FILE}"`);
+    expect(html).toContain("Open the agenda");
+    expect(html).toContain("Download the PDF");
+    expect(attachments ?? []).toHaveLength(0);
+    expect(text).toContain("1. Call to order");
+    expect(text).toContain(`https://app.test/files/${FILE}`);
+  });
+
+  it("minutes: decisions and action items, then the way to the rest", async () => {
+    await send("minutes");
+    const { html, subject } = sent[0];
+    expect(subject).toBe("Draft minutes: Board of Directors Meeting, Jan 14");
+    expect(html).toContain("Decisions at a glance");
+    expect(html).toContain("Action items");
+    expect(html).toContain("Read the full minutes");
+    expect(html).toContain('href="https://app.test/lenox/meetings"');
+  });
+
+  it("no stored PDF, no PDF button", async () => {
+    await send("agenda", { pdfFileId: null });
+    expect(sent[0].html).not.toContain("Download the PDF");
+    expect(sent[0].html).not.toContain("/files/");
+  });
+
+  it("a paper's text can't become markup", async () => {
+    const evil = '<script>alert(1)</script><img src=x onerror=1>';
+    await send("agenda", {
+      meeting: { ...MEETING, title: evil, location: evil },
+      blocks: [{ id: "i", type: "item", text: evil, children: [] }],
+    });
+    const { html } = sent[0];
+    expect(html).not.toContain("<script>alert");
+    expect(html).not.toContain("<img src=x");
+    expect(html).toContain("&lt;script&gt;alert(1)&lt;/script&gt;");
+  });
+});

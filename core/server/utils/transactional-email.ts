@@ -90,6 +90,12 @@ export interface BrandedTransactionalOptions {
   contentPartial?: { name: string; source: string; vars: PartialVars } | null;
   /** A Reply-To per recipient, in place of the community's (support's signed reply address). */
   replyToFor?: ((userId: string) => { email: string; name?: string } | null) | null;
+  /**
+   * Dress the email in the community's own layout (`email_layout`: themed or classic) and its footer
+   * text, as its newsletters are. Off by default, so the notices and reminders already out look as
+   * they did; the meeting papers' email turns it on (docs/plan-meeting-papers.md §7).
+   */
+  orgLayout?: boolean;
 }
 
 type OrgRow = HoaOrganization & { settings?: BlockSetting | string | null };
@@ -170,7 +176,7 @@ export async function sendBrandedTransactionalEmail(opts: BrandedTransactionalOp
         filter: { id: { _eq: opts.organizationId } },
         fields: [
           "id", "name", "legal_name", "slug", "external_url", "email", "street_address", "city", "state", "zip",
-          { settings: ["id", { logo: ["id", "width", "height"] }, "title", "header_text", "homepage_url", "footer_image", "colors", "theme", "from_name", "from_email", "email_domain_verified"] },
+          { settings: ["id", { logo: ["id", "width", "height"] }, "title", "header_text", "homepage_url", "footer_image", "colors", "theme", "from_name", "from_email", "email_domain_verified", ...(opts.orgLayout ? ["email_layout", "email_footer_text"] : [])] },
         ] as any,
         limit: 1,
       })
@@ -270,7 +276,8 @@ export async function sendBrandedTransactionalEmail(opts: BrandedTransactionalOp
       const recipientFirstName = u.first_name || undefined;
       const html = buildEmailHtml({
         organization: orgForEmail,
-        subject: opts.subject,
+        // The subject is plain text for the mail header; in the page it lands in <title>, so it is escaped there.
+        subject: escapeHtml(opts.subject),
         content,
         emailType,
         recipientFirstName,
@@ -279,6 +286,7 @@ export async function sendBrandedTransactionalEmail(opts: BrandedTransactionalOp
         headerText: branding.headerText,
         footerImage: branding.footerImage,
         homepageUrl: branding.homepageUrl,
+        ...(opts.orgLayout ? { footerText: branding.footerText } : {}),
         complianceFooter,
         contentPartial,
         badgeLabel: opts.badgeLabel,

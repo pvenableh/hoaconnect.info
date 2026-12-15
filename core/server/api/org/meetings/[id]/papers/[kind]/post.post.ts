@@ -16,9 +16,14 @@
  *      named by `pdf_file`; a repost replaces the old file. A PDF that cannot be
  *      drawn or stored is logged and does not undo the post (`pdf: false`; the
  *      PDF route draws from the posted blocks when no file is stored).
- * MP.6 adds step 4 (the email to the meeting's audience, with its dryRun
- * count); the marked place below.
- * `dryRun` writes nothing and says what posting would do.
+ *   4. when `send` is true, tells the meeting's audience (bell, push, and email
+ *      with the PDF linked; docs/plan-meeting-papers.md §7, meeting-paper-send.ts).
+ *      One send per posted version: the same blocks posted again claim the same
+ *      keys and send nothing. `sent_at` and `sent_count` (the emails sent) are
+ *      stamped. A failed send is reported in `notice` and never undoes the post.
+ * `dryRun` writes nothing and says what posting would do, with `recipients`: the
+ * people an email would really reach (their own choices applied, those already
+ * told this version left out; none in a demo community), and `notified` for the bell.
  */
 import * as sdk from "@directus/sdk";
 import { z } from "zod";
@@ -27,10 +32,12 @@ import { paperToPlainText } from "#core/shared/meetings/paper/plain-text";
 import { readBeforeGate, requireOrgId } from "#core/server/utils/area-reads";
 import { meetingByIdSpec } from "#core/server/utils/meeting-audience";
 import { requireMeetingsWork } from "#core/server/utils/meeting-access";
+import { alreadyToldCount, paperVersionKey, planPaperSend, sendPaperNotice } from "#core/server/utils/meeting-paper-send";
+import { reminderSchema } from "#core/server/utils/reminders";
 import { PAPER_PDF_MEETING_FIELDS, paperOrgSpec, storePaperPdf } from "#core/server/utils/meeting-paper-file";
 import { PAPER_FIELDS, PAPERS, paperForWork, paperKindParam, pdfFileIdOf, readPaper, sameInstant, staleError, stampOf } from "#core/server/utils/meeting-papers";
 
-const body = z.object({ dryRun: z.boolean().optional(), date_updated: z.string().max(40).nullable().optional() });
+const body = z.object({ dryRun: z.boolean().optional(), send: z.boolean().optional(), date_updated: z.string().max(40).nullable().optional() });
 const idOf = (v: any): string | null => (v == null ? null : typeof v === "string" ? v : (v.id ?? null));
 
 export default defineEventHandler(async (event) => {
@@ -60,8 +67,22 @@ export default defineEventHandler(async (event) => {
 
   const revising = row.posted_blocks != null;
   if (parsed.data.dryRun) {
-    // MP.6: also the count of people the email would reach.
-    return { dryRun: true, kind, revising, blockCount: paper.blocks.length, recipients: null as number | null };
+    const plan = await planPaperSend(orgId, meeting);
+    const logged = await reminderSchema(getTypedDirectus() as never);
+    const told = logged ? await alreadyToldCount(String(row.id), paperVersionKey(kind, paper.blocks), plan.emailTo) : 0;
+    return {
+      dryRun: true,
+      kind,
+      revising,
+      blockCount: paper.blocks.length,
+      recipients: logged ? plan.emailTo.length - told : 0,
+      notified: plan.bellTo.length,
+      alreadyTold: told,
+      demo: plan.demo,
+      audience: String(meeting.target_audience || "all"),
+      /** Without the reminder log nothing is emailed: a second click could not be stopped. */
+      emailBlocked: logged ? null : ("no-log" as const),
+    };
   }
 
   const now = new Date().toISOString();
@@ -103,6 +124,31 @@ export default defineEventHandler(async (event) => {
     revisedAt: after.revised_at,
   });
   if (pdfId) after.pdf_file = pdfId;
-  // MP.6: when asked to send and not yet sent for this version, email the audience; stamp `sent_at`, `sent_count`.
-  return { dryRun: false, kind, pdf: pdfId != null, paper: paperForWork(after) };
+  // Step 4: tell the audience, once per posted version. Never throws; what happened is returned.
+  let notice: Awaited<ReturnType<typeof sendPaperNotice>> | { error: true } | null = null;
+  if (parsed.data.send === true) {
+    try {
+      const result = await sendPaperNotice({
+        orgId,
+        paperId: String(row.id),
+        meeting,
+        org: rows.org?.[0],
+        kind,
+        status: "posted",
+        blocks: paper.blocks,
+        pdfFileId: pdfFileIdOf(after),
+        revised: revising,
+        plan: await planPaperSend(orgId, meeting),
+      });
+      notice = result;
+      if (result.told > 0) {
+        const stamp = { sent_at: new Date().toISOString(), sent_count: result.email };
+        await directus.request((sdk as any).updateItem(PAPERS, row.id, stamp, { fields: [...PAPER_FIELDS] })).then((r: any) => Object.assign(after, stamp, r ?? {})).catch((e: any) => console.warn("[meeting-papers] send not stamped:", e?.message));
+      }
+    } catch (e: any) {
+      console.error("[meeting-papers] notice failed:", e?.message ?? e);
+      notice = { error: true };
+    }
+  }
+  return { dryRun: false, kind, pdf: pdfId != null, paper: paperForWork(after), notice };
 });

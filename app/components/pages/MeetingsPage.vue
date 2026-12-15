@@ -143,8 +143,10 @@ async function loadPapers(m: any) {
   if (token !== paperRead) return;
   papers.value = { agenda, minutes };
 }
-// The PDF link (MP.5): null until the meeting's paper has a stored PDF to link.
-const paperPdfHref = (_kind: "agenda" | "minutes"): string | null => null;
+// The PDF link: the route serves the posted paper (the stored file, or one drawn from the posted blocks),
+// so any posted paper has one; null before posting.
+const paperPdfHref = (kind: "agenda" | "minutes"): string | null =>
+  selected.value?.id && orgId.value && papers.value[kind] ? `/api/org/meetings/${selected.value.id}/papers/${kind}/pdf?orgId=${encodeURIComponent(orgId.value)}` : null;
 
 const showDetail = ref(false);
 const openDetail = (m: any) => {

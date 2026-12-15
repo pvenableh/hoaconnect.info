@@ -9,6 +9,14 @@ import { areaGate } from "./__fixtures__/presentations-db";
 
 vi.mock("@directus/sdk", async () => (await import("./__fixtures__/responsibilities-db")).sdkMock());
 
+const send = vi.hoisted(() => ({
+  plan: vi.fn(async () => ({ audience: ["u1", "u2", "u3"], emailTo: ["u1", "u2"], bellTo: ["u1", "u2", "u3"], demo: false })),
+  notice: vi.fn(async () => ({ skipped: null, told: 3, bell: 3, push: 0, email: 2, emailFailed: 0, already: 0, demo: false })),
+  told: vi.fn(async () => 0),
+}));
+vi.mock("#core/server/utils/meeting-paper-send", () => ({ planPaperSend: send.plan, sendPaperNotice: send.notice, alreadyToldCount: send.told, paperVersionKey: () => "v" }));
+vi.mock("#core/server/utils/reminders", () => ({ reminderSchema: async () => true }));
+
 const M = { all: uuid(4001), owners: uuid(4002), unpublished: uuid(4003), theirs: uuid(4004), approver: uuid(4005) };
 const WHO = {
   admin: PERSONAS.admin,
@@ -262,9 +270,51 @@ describe("POST papers/[kind]/post", () => {
   it("a dry run writes nothing", async () => {
     await save([block("a"), block("b")]);
     const out = await post({ ...q(), body: { orgId: ORG, dryRun: true } });
-    expect(out).toMatchObject({ dryRun: true, revising: false, blockCount: 2 });
+    expect(out).toMatchObject({ dryRun: true, revising: false, blockCount: 2, recipients: 2, notified: 3, demo: false, audience: "all", emailBlocked: null });
+    expect(send.notice).not.toHaveBeenCalled();
     expect(rows()[0]!.posted_blocks).toBeNull();
     expect(state.db.hoa_meetings!.find((m) => m.id === M.all)!.agenda).toBe("Call to order\nAdjournment");
+  });
+
+  describe("the send choice", () => {
+    beforeEach(() => send.notice.mockClear());
+    const withSend = (send: boolean | undefined) => ({ ...q(), body: { orgId: ORG, send } });
+
+    it("posting without the tick sends nothing and stamps no send", async () => {
+      await save([block("a")]);
+      const out = await post(withSend(false));
+      expect(send.notice).not.toHaveBeenCalled();
+      expect(out.notice).toBeNull();
+      expect(rows()[0]!.sent_at ?? null).toBeNull();
+    });
+
+    it("with the tick it tells the audience once and stamps sent_at and sent_count", async () => {
+      await save([block("a")]);
+      const out = await post(withSend(true));
+      expect(send.notice).toHaveBeenCalledOnce();
+      expect(send.notice.mock.calls[0]![0]).toMatchObject({ orgId: ORG, kind: "agenda", revised: false });
+      expect(out.notice).toMatchObject({ email: 2 });
+      expect(rows()[0]!.sent_at).toBeTruthy();
+      expect(rows()[0]!.sent_count).toBe(2);
+    });
+
+    it("a send that sent nobody stamps nothing, and one that throws never undoes the post", async () => {
+      await save([block("a")]);
+      send.notice.mockResolvedValueOnce({ skipped: "already-sent", told: 0, bell: 0, push: 0, email: 0, emailFailed: 0, already: 3, demo: false } as any);
+      await post(withSend(true));
+      expect(rows()[0]!.sent_at ?? null).toBeNull();
+      send.notice.mockRejectedValueOnce(new Error("boom"));
+      const out = await post(withSend(true));
+      expect(out.notice).toEqual({ error: true });
+      expect(rows()[0]).toMatchObject({ status: "posted" });
+    });
+
+    it("a repost with the tick sends for the new version (revised: true)", async () => {
+      await save([block("v1")]);
+      await post(withSend(false));
+      await post(withSend(true));
+      expect(send.notice.mock.calls[0]![0]).toMatchObject({ revised: true });
+    });
   });
 
   it("freezes the blocks and rewrites the plain-text mirror on the meeting", async () => {

@@ -15,6 +15,14 @@ vi.mock("@directus/sdk", async () => ({
   readAssetArrayBuffer: (id: string) => ({ op: "asset", id }),
 }));
 
+vi.mock("#core/server/utils/meeting-paper-send", () => ({
+  planPaperSend: async () => ({ audience: [], emailTo: [], bellTo: [], demo: false }),
+  sendPaperNotice: async () => ({ skipped: "nobody", told: 0, bell: 0, push: 0, email: 0, emailFailed: 0, already: 0, demo: false }),
+  alreadyToldCount: async () => 0,
+  paperVersionKey: () => "v",
+}));
+vi.mock("#core/server/utils/reminders", () => ({ reminderSchema: async () => true }));
+
 /** Every layout the drawing was asked for, in order. */
 const drawn: PaperLayout[] = [];
 vi.mock("#core/server/utils/meeting-paper-pdf", async (orig) => {
