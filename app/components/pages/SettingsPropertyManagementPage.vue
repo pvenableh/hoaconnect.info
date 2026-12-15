@@ -107,6 +107,10 @@ const categoryLabel = (v: HoaVendor) =>
     ? v.category_other || "Other"
     : CATEGORY_OPTIONS.find((o) => o.value === v.category)?.label || v.category;
 const roleLabel = (k?: string | null) => MANAGEMENT_ROLE_OPTIONS.find((o) => o.value === k)?.label || k || "—";
+const { buildOrgPath } = useOrgNavigation();
+const { isEnabled } = useModules();
+/** The vendor's page: every expense recorded to it. */
+const vendorPage = (id?: string | null) => (id && isEnabled("expenses") ? `${buildOrgPath(`/finances/vendors/${id}`)}?from=admin` : null);
 const vendorTitle = (v: HoaVendor) => v.company || v.name || "Unnamed vendor";
 /** A phone row's second line: the category (and a manager's role), then who. */
 const vendorMeta = (v: HoaVendor) =>
@@ -613,7 +617,8 @@ watch(orgId, () => {
                 <div v-for="v in visibleVendors" :key="v.id" class="flex items-center gap-3 py-3">
                   <div class="min-w-0 flex-1">
                     <div class="flex items-center gap-2 flex-wrap">
-                      <span class="font-medium t-text truncate">{{ vendorTitle(v) }}</span>
+                      <NuxtLink v-if="vendorPage(v.id)" :to="vendorPage(v.id)!" class="font-medium t-text truncate hover:underline" data-testid="vendor-page-link">{{ vendorTitle(v) }}</NuxtLink>
+                      <span v-else class="font-medium t-text truncate">{{ vendorTitle(v) }}</span>
                       <span class="type-meta t-text-secondary shrink-0">{{ categoryLabel(v) }}</span>
                       <span v-if="v.category === 'management' && v.management_role" class="type-meta t-text-secondary shrink-0">{{ roleLabel(v.management_role) }}</span>
                       <AppStatusDot v-if="v.show_to_members === false" tone="neutral" label="Hidden" />
@@ -836,6 +841,7 @@ watch(orgId, () => {
       size="md"
     >
         <form id="vendor-form" :ref="savers().vendorSaving.root" class="ui-kit space-y-4" @submit.prevent="saveVendor">
+          <NuxtLink v-if="vendorPage(editing.id)" :to="vendorPage(editing.id)!" class="type-meta underline inline-block" data-testid="vendor-sheet-page-link" @click="dialogOpen = false">See what was paid</NuxtLink>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div class="space-y-1.5">
               <Label>Category</Label>

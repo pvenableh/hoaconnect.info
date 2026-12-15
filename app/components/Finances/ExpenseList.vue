@@ -7,7 +7,7 @@ import type { FinancesLine } from "#core/shared/reporting/finances";
 import { formatDay } from "#core/shared/ledger/entries";
 import { money } from "./money";
 
-defineProps<{ title: string; lines: FinancesLine[] | null; showVendor: boolean; board: boolean; error?: string | null; fromStatements?: boolean }>();
+defineProps<{ title: string; lines: FinancesLine[] | null; showVendor: boolean; board: boolean; /** A tapped vendor: the link to its page. */ vendorId?: string | null; error?: string | null; fromStatements?: boolean }>();
 const emit = defineEmits<{ close: []; retry: [] }>();
 const { buildOrgPath } = useOrgNavigation();
 </script>
@@ -31,6 +31,7 @@ const { buildOrgPath } = useOrgNavigation();
         <span class="type-body tabular-nums shrink-0">{{ money(l.amount) }}</span>
       </li>
     </ul>
+    <NuxtLink v-if="vendorId" :to="buildOrgPath(`/finances/vendors/${vendorId}`)" class="type-meta underline mr-4" data-testid="finances-vendor-page">See every year</NuxtLink>
     <NuxtLink v-if="board" :to="buildOrgPath('/admin/expenses')" class="type-meta underline">Open Expenses</NuxtLink>
   </section>
 </template>

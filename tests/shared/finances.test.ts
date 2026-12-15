@@ -172,7 +172,7 @@ describe("the tests FD.2 owes", () => {
     expect(r.moneyOut).toBe(0);
   });
 
-  it("8. the owner answer: no member, unit, vendor or transaction id; a hidden fund absent; Fees one figure", () => {
+  it("8. the owner answer: no member, unit or transaction id; a vendor's id only while vendors are shown; a hidden fund absent; Fees one figure", () => {
     const hidden = { id: "f-hidden", name: "Legal fund", kind: "special", status: "active", owner_visible: false, opening_balance_date: null };
     const vendor = { id: "v-acme-123", name: "Acme Lawns", hoa_member: null };
     const memberVendor = { id: "v-member-456", name: "Jane Owner", hoa_member: "m-jane-789" };
@@ -192,7 +192,7 @@ describe("the tests FD.2 owes", () => {
 
     const r = buildFinances({ ...input, ownersSeeVendors: true });
     const json = JSON.stringify(r);
-    for (const id of ["m-1", "u-1", "m-jane-789", "v-acme-123", "v-member-456", "tx-a1", "tx-a2", "e-lawn-1", "e-refund-2", "e-typed-3", "f-hidden"]) {
+    for (const id of ["m-1", "u-1", "m-jane-789", "v-member-456", "tx-a1", "tx-a2", "e-lawn-1", "e-refund-2", "e-typed-3", "f-hidden"]) {
       expect(json).not.toContain(id);
     }
     expect(json).not.toContain("Jane Owner");
@@ -209,14 +209,15 @@ describe("the tests FD.2 owes", () => {
       { date: "2027-03-02", title: "Refund to an owner", amount: 40, vendor: null },
     ]);
     expect(r.byVendor).toEqual([
-      { key: "v0", kind: "vendor", name: "Acme Lawns", total: 300 },
-      { key: "v1", kind: "owner_refunds", name: "Refunds to owners", total: 100 },
+      { key: "v0", vendorId: "v-acme-123", kind: "vendor", name: "Acme Lawns", total: 300 },
+      { key: "v1", vendorId: null, kind: "owner_refunds", name: "Refunds to owners", total: 100 },
     ]);
     expect(r.atBankNoCategory).toBeNull();
 
     // Vendors off (the default): no vendor view and no vendor on a line.
     const off = buildFinances({ ...input, category: "landscaping" });
     expect(off.byVendor).toBeNull();
+    expect(JSON.stringify(off)).not.toContain("v-acme-123");
     expect(off.lines).toEqual([{ date: "2027-03-01", title: "Expense e-lawn-1", amount: 300 }]);
 
     // The board sees fees apart, the hidden fund, the vendor and the expense id.

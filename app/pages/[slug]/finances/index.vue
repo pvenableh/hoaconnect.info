@@ -88,6 +88,8 @@ const pickedTitle = computed(() => {
   const what = view.value === "vendor" ? (d.byVendor?.find((v) => v.key === picked.value)?.name ?? "Vendor") : (d.byCategory.find((c) => c.category === picked.value)?.label ?? picked.value);
   return `${what} · ${shownMonth.value ? monthName.value : d.yearLabel}`;
 });
+/** The picked vendor's own page, all years; the groups have none. */
+const pickedVendor = computed(() => (view.value === "vendor" ? (data.value?.byVendor?.find((v) => v.key === picked.value)?.vendorId ?? null) : null));
 const fromStatements = computed(() => !!data.value?.pastYears.includes(data.value.year));
 // A past year has no vendors: leave a vendor view that is no longer there.
 watch(data, (d) => {
@@ -215,7 +217,7 @@ const selectClass = "px-3 py-2 border rounded-md bg-background text-sm";
           </section>
 
           <WhereItWent v-model:view="view" :data="data" :picked="picked" :can-tidy="isAdminOfCurrentDomain" @select="togglePicked" />
-          <ExpenseList v-if="picked" :title="pickedTitle" :lines="lines ?? null" :from-statements="fromStatements" :show-vendor="board || !!lines?.some((l) => l.vendor)" :board="board" :error="linesError ? failureReason(linesError, 'Couldn\'t load these expenses.') : null" @close="picked = null" @retry="refreshLines()" />
+          <ExpenseList v-if="picked" :title="pickedTitle" :lines="lines ?? null" :from-statements="fromStatements" :show-vendor="board || !!lines?.some((l) => l.vendor)" :board="board" :vendor-id="pickedVendor" :error="linesError ? failureReason(linesError, 'Couldn\'t load these expenses.') : null" @close="picked = null" @retry="refreshLines()" />
 
           <YearCompare :data="data" />
 

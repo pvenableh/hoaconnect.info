@@ -325,6 +325,22 @@ const STATUS_TONE: Record<string, "neutral" | "good" | "warn" | "bad" | "info"> 
 const record = ref<ExpenseRow | null>(null);
 const openRecord = (r: unknown) => (record.value = asRow(r));
 
+// A vendor's page links one expense here (?expense=<id>): its record opens once the list is in, and the param goes.
+const route = useRoute();
+const router = useRouter();
+watch(
+  [expenses, () => route.query.expense],
+  async ([rows, id]) => {
+    if (!import.meta.client || !id || !data.value) return;
+    const row = rows.find((e) => e.id === id);
+    if (row) record.value = row;
+    else toast.error("That expense isn't in this list.");
+    const { expense: _opened, ...rest } = route.query;
+    await router.replace({ query: rest });
+  },
+  { immediate: true }
+);
+
 /** A verb from the record or a row's ⋯: the same handlers, and confirms, as the desk's buttons. */
 const act = (verb: "submit" | "pay" | "edit" | "void" | "delete", row: ExpenseRow) => {
   if (verb === "submit") return submitRow(row);

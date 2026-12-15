@@ -12,6 +12,7 @@
  */
 import type { HoaVendor } from "#core/types/directus";
 import type { Fact } from "~/components/App/header-types";
+import { routeAllowed } from "#core/shared/nav/registry";
 import { dialable } from "~/components/App/contact-actions";
 
 definePageMeta({
@@ -66,6 +67,22 @@ const grouped = computed(() => {
   }
   return Array.from(map.entries()).sort((a, b) => a[0].localeCompare(b[0]));
 });
+
+// The vendors whose page opens for this viewer (GET /api/org/vendors/with-expenses):
+// the server leaves out one an owner may not open. Asked only of someone Finances opens for.
+const { buildOrgPath } = useOrgNavigation();
+const nav = useNavContext();
+const { isEnabled } = useModules();
+const readsFinances = computed(() => routeAllowed("/finances", nav.ctx.value) && isEnabled("expenses"));
+const { data: withPages } = await useAsyncData(
+  () => `vendors-with-expenses-${selectedOrgId.value}-${readsFinances.value}`,
+  async () =>
+    readsFinances.value && selectedOrgId.value
+      ? (await $fetch<{ vendorIds: string[] }>("/api/org/vendors/with-expenses", { query: { orgId: selectedOrgId.value } }).catch(() => ({ vendorIds: [] }))).vendorIds
+      : [],
+  { watch: [selectedOrgId, readsFinances], server: false, default: () => [] as string[] }
+);
+const hasPage = (v: HoaVendor) => !!v.id && !!withPages.value?.includes(v.id);
 
 /** The contact person's name, when the row's title is the company. */
 const contactName = (v: HoaVendor) => (v.company && v.name ? v.name : null);
@@ -128,6 +145,7 @@ const facts = computed<Fact[]>(() => {
                   </AppButton>
                 </template>
               </AppContactActions>
+              <NuxtLink v-if="hasPage(v)" :to="`${buildOrgPath(`/finances/vendors/${v.id}`)}?from=directory`" class="type-meta underline inline-block" data-testid="vendor-page-link">See what was paid</NuxtLink>
             </li>
           </AppGroupedList>
         </section>

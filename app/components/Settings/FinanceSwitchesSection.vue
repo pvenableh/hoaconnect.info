@@ -34,7 +34,7 @@
         </AppGroupedRow>
       </li>
     </AppGroupedList>
-    <p class="type-meta px-4">Finances shows owners where the money went, by category and month. Vendors adds the by-vendor view and each vendor's name on an expense. The Community Ledger always names the vendor paid.</p>
+    <p class="type-meta px-4">Finances shows owners where the money went, by category and month. Vendors adds the by-vendor view, each vendor's name on an expense, and a page for each vendor with what it was paid every year. The Community Ledger always names the vendor paid.</p>
   </section>
 </template>
 

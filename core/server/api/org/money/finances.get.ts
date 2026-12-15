@@ -18,15 +18,15 @@
  * directory vendor nested), the year's budgets and lines, and open money-out
  * bank rows. Read-only; the page writes nothing.
  */
-import { buildFinances, startMonthFrom, type FinancesViewer } from "#core/shared/reporting/finances";
+import { buildFinances, startMonthFrom } from "#core/shared/reporting/finances";
 import { FEED_ONLY, booksStartFrom, booksStartSpecs, isBeforeStart } from "#core/shared/bank/past-rows";
 import { financeAllocations, financeRowSpecs } from "#core/server/utils/finance-rows";
+import { memberNamesOf, requireFinancesViewer } from "#core/server/utils/finances-viewer";
 import { fiscalYearOf } from "#core/shared/finance/reports";
 import { localIsoDate, orgTimeZone } from "#core/shared/org-timezone";
-import { RESIDENCY_UNIT_FIELDS, standingFor } from "#core/shared/members/residency";
+import { RESIDENCY_UNIT_FIELDS } from "#core/shared/members/residency";
 import { operatingFundOf } from "#core/shared/funds/balances";
 import { pastYearFigures } from "#core/shared/bank/past-year-figures";
-import { capabilitiesFor } from "#core/shared/permissions";
 
 const idOf = (v: unknown): string | null =>
   v && typeof v === "object" ? (((v as { id?: unknown }).id as string | undefined) ?? null) : v ? String(v) : null;
@@ -99,18 +99,8 @@ export default defineEventHandler(async (event) => {
 
   // Who is asking: the board answer, the owner answer, or nothing.
   const memberRows = (read.members ?? []) as any[];
-  const hats = await orgHatsFrom(event, memberRows, seatsOfMembers(memberRows, orgId));
   const org = (read.org?.[0] ?? null) as Record<string, any> | null;
-  let viewer: FinancesViewer;
-  if (hats.isAdmin || capabilitiesFor(hats.offices).includes("money:read") || hats.managerGrants?.bookkeeper === true) {
-    viewer = "board";
-  } else {
-    const own = memberRows.filter((m) => m.status === "active" && String(idOf(m.user) ?? "") === hats.userId);
-    const isOwner = !hats.managerGrants && own.some((m) => standingFor(m) === "owner");
-    if (!isOwner) throw createError({ statusCode: 403, message: "Finances are for owners and the board." });
-    if (org?.owners_see_finances === false) throw createError({ statusCode: 403, message: "This community shows Finances to the board only." });
-    viewer = "owner";
-  }
+  const viewer = await requireFinancesViewer(event, orgId, memberRows, org);
   await requireModule(event, orgId, "expenses");
 
   const today = localIsoDate(orgTimeZone(org as never), new Date());
@@ -132,11 +122,7 @@ export default defineEventHandler(async (event) => {
     .filter((b) => Number(b.fiscal_year) === year)
     .map((b) => ({ id: b.id, fund: idOf(b.fund), state: b.state, lines: linesByBudget.get(b.id) ?? [] }));
 
-  const memberNames = new Set(
-    memberRows
-      .map((m) => [m.first_name, m.last_name].filter(Boolean).join(" ").trim().toLowerCase().replace(/\s+/g, " "))
-      .filter(Boolean)
-  );
+  const memberNames = memberNamesOf(memberRows);
 
   // The "no category yet" line needs the bank feed; without it the line is absent.
   const gate = await orgGateOf(event, orgId);

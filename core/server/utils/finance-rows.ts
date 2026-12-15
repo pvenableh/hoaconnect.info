@@ -6,6 +6,9 @@
 const idOf = (v: unknown): string | null =>
   v && typeof v === "object" ? (((v as { id?: unknown }).id as string | undefined) ?? null) : v ? String(v) : null;
 
+/** An expense as the reader takes it (`FinExpense`). */
+export const FIN_EXPENSE_FIELDS = ["id", "status", "title", "amount", "category", "fund", "paid_date", "expense_date", "vendor", "vendor_ref.id", "vendor_ref.name", "vendor_ref.company", "vendor_ref.hoa_member"];
+
 export function financeRowSpecs(orgId: string) {
   return {
     allocations: {
@@ -17,7 +20,7 @@ export function financeRowSpecs(orgId: string) {
     expenses: {
       collection: "payment_expenses",
       filter: { organization: { _eq: orgId }, status: { _eq: "paid" } },
-      fields: ["id", "status", "title", "amount", "category", "fund", "paid_date", "expense_date", "vendor", "vendor_ref.id", "vendor_ref.name", "vendor_ref.company", "vendor_ref.hoa_member"],
+      fields: FIN_EXPENSE_FIELDS,
       limit: -1,
     },
   };

@@ -13,8 +13,8 @@
  * Two viewers. The board (a seat, an admin, the bookkeeper grant) sees every
  * fund, fees apart, vendors, a draft budget tagged, and expense ids. An owner
  * sees owner-visible funds, Fees as one figure, vendors only when the
- * community allows, an adopted budget only, and no member, unit, vendor or
- * transaction id anywhere.
+ * community allows (then with the vendor's id, for its page), an adopted budget
+ * only, and no member, unit or transaction id anywhere.
  *
  * Pure: no Directus, no clock (the route passes the community's `today`).
  */
@@ -159,10 +159,10 @@ export interface FinancesCategoryRow {
 }
 
 export interface FinancesVendorRow {
-  /** Opaque row key ("v0", "v1"…: the rank in this period). A tap asks for it; the server resolves it. Owners get no vendor id, so this is not one. */
+  /** Opaque row key ("v0", "v1"…: the rank in this period). A tap asks for it; the server resolves it. */
   key: string;
-  /** Board only: the directory vendor's id; null for the groups. */
-  vendorId?: string | null;
+  /** The directory vendor's id, for its page (/finances/vendors/<id>, whose route checks again); null for the groups. An owner has rows only while the community shows vendors, and an owner who was paid is in a group. */
+  vendorId: string | null;
   kind: "vendor" | "everyone_else" | "no_vendor" | "owner_refunds";
   name: string;
   total: number;
@@ -304,12 +304,30 @@ export function bankRowsWithoutCategory(rows: readonly FinBankRow[], start: stri
   return { count, total: dollars(c) };
 }
 
-/** An expense that names a member of the community: its vendor is one, its typed vendor is a member's name, or its title holds one (`people`). */
+/** An expense that names a member of the community: its vendor is one or is called by a member's name, its typed vendor is one's name, or its title holds one (`people`). */
 export function namesAnOwner(e: FinExpense, memberNames: ReadonlySet<string> = new Set(), people: RegExp | null = null): boolean {
   const ref = e.vendor_ref && typeof e.vendor_ref === "object" ? e.vendor_ref : null;
   if (ref && idOf(ref.hoa_member)) return true;
   const typed = String(e.vendor ?? "").trim().toLowerCase().replace(/\s+/g, " ");
-  return (!!typed && memberNames.has(typed)) || namesOne(e.title, people) || namesOne(e.vendor, people);
+  return (!!typed && memberNames.has(typed)) || namesOne(e.title, people) || namesOne(e.vendor, people) || (!!ref && namesOne(vendorLabel(ref), people));
+}
+
+/** Whether an entry's fund is one the viewer may see: every fund for the board, owner-visible ones for an owner. Before a community has any fund (they are seeded on first use) everything is Operating's. */
+function inViewersFunds(funds: readonly FinFund[], owner: boolean): (e: LedgerEntry) => boolean {
+  const operating = operatingFundOf(funds as never);
+  const ids = new Set(funds.filter((f) => !owner || f.owner_visible).map((f) => f.id));
+  return (e) => !funds.length || ids.has(String(e.fund ?? operating ?? ""));
+}
+
+/**
+ * The expenses an owner may read under a vendor's name, across all years: what
+ * Finances counts for owners (paid, in a fund they see, not inside a fund's
+ * opening balance), less any that names an owner.
+ */
+export function ownerVendorExpenses(input: { expenses: readonly FinExpense[]; funds: FinFund[]; memberNames: ReadonlySet<string> }): Array<LedgerEntry & { row: FinExpense }> {
+  const people = peoplePattern(input.memberNames);
+  const seen = expenseEntries(input.expenses).filter(inViewersFunds(input.funds, true));
+  return (entriesSinceFundOpenings(seen, input.funds, operatingFundOf(input.funds as never)) as typeof seen).filter((e) => !namesAnOwner(e.row, input.memberNames, people));
 }
 
 // ── The reader ─────────────────────────────────────────────────────────────
@@ -339,8 +357,7 @@ export function buildFinances(input: FinancesInput): FinancesAnswer {
   const funds = owner ? input.funds.filter((f) => f.owner_visible) : input.funds;
   const fundIds = new Set(funds.map((f) => f.id));
   const fund = input.fund && fundIds.has(input.fund) ? input.fund : null;
-  // Before a community has any fund (they are seeded on first use) everything is Operating's.
-  const visible = (e: LedgerEntry) => !input.funds.length || fundIds.has(String(e.fund ?? operating ?? ""));
+  const visible = inViewersFunds(input.funds, owner);
   const memberNames = input.memberNames ?? new Set<string>();
   const people = owner ? peoplePattern(memberNames) : null;
 
@@ -472,7 +489,7 @@ export function buildFinances(input: FinancesInput): FinancesAnswer {
     byVendor = rows.map((r, i) => {
       const key = `v${i}`;
       if (r.group) rowGroup.set(key, r.group);
-      return owner ? { key, kind: r.kind, name: r.name, total: dollars(r.c) } : { key, vendorId: r.vendorId, kind: r.kind, name: r.name, total: dollars(r.c) };
+      return { key, vendorId: r.vendorId, kind: r.kind, name: r.name, total: dollars(r.c) };
     });
   }
 
