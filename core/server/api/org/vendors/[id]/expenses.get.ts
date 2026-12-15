@@ -27,6 +27,8 @@ export interface VendorPageAnswer {
   years: VendorPageYear[];
   /** Board only: how much of it Finances leaves out, being inside a fund's opening balance. */
   beforeOpening?: number;
+  /** Board only: the years listed here that Finances shows from typed months instead. */
+  typedYears?: string[];
 }
 
 export default defineEventHandler(async (event): Promise<VendorPageAnswer> => {
@@ -57,5 +59,6 @@ export default defineEventHandler(async (event): Promise<VendorPageAnswer> => {
   }
   const bankOn = moduleOn((await orgGateOf(event, orgId))?.modules, "bank_feed");
   const atBank = new Set(bankOn ? (read.bank ?? []).map((b) => idOf(b.expense)) : []);
-  return { viewer: "board", name, years: boardVendorYears({ expenses: view.expenses, atBank, startMonth: view.startMonth }), beforeOpening: paidBeforeOpening(view.expenses, view.funds) };
+  const years = boardVendorYears({ expenses: view.expenses, atBank, startMonth: view.startMonth });
+  return { viewer: "board", name, years, typedYears: years.filter((y) => y.year !== null && view.typedYears.includes(y.year)).map((y) => y.label), beforeOpening: paidBeforeOpening(view.expenses, view.funds) };
 });

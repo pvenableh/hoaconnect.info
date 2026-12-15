@@ -65,6 +65,8 @@ export interface ReportViewer {
   readsBooks: boolean;
   /** Upload, edit, publish, withdraw. */
   writes: boolean;
+  /** An admin or the Treasurer (money:bill): who opens a typed month's statement. */
+  bills: boolean;
 }
 
 /**
@@ -85,6 +87,7 @@ export async function reportViewerFrom(event: H3Event, members: readonly any[], 
     isMember: true,
     readsBooks: hats.isAdmin || caps.includes("money:read") || documents || bookkeeper,
     writes: hats.isAdmin || caps.includes("money:enter") || documents || bookkeeper,
+    bills: hats.isAdmin || caps.includes("money:bill"),
   };
 }
 

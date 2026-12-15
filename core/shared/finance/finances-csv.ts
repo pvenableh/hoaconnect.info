@@ -5,7 +5,7 @@
  * not. Pure.
  */
 import { toCsv } from "../export/csv";
-import type { FinancesAnswer } from "../reporting/finances";
+import { yearSourceTag, type FinancesAnswer } from "../reporting/finances";
 
 /**
  * A spreadsheet runs a cell that starts with = + - @ (or a tab or return) as a
@@ -25,7 +25,9 @@ export function financesCsv(a: FinancesAnswer): string {
 
   const period = a.period.kind === "month" ? (a.months.find((m) => m.month === a.period.month)?.label ?? a.period.start) : `${a.yearLabel}, ${a.period.start} to ${a.period.end}`;
   add("Period", period, null);
-  if (a.pastYears.includes(a.year)) add("Source", "From bank statements", null);
+  const source = yearSourceTag(a, a.year);
+  if (source) add("Source", source, null);
+  for (const m of a.typedMonths ?? []) add("Closing balance", m.label, m.closingBalance);
   add("Totals", "Money in", a.moneyIn);
   add("Totals", "Money out", a.moneyOut);
   add("Totals", "Net", a.net);

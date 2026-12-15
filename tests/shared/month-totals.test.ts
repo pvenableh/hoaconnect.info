@@ -1,0 +1,129 @@
+/**
+ * Monthly totals typed by the board (docs/spec-finance-dashboard.md §6): a
+ * year's one source, what the page shows for a typed year, the sheet's form
+ * and the Community Ledger's wording.
+ */
+import { describe, expect, it } from "vitest";
+import { buildFinances, recordedExpenseYears, type FinancesInput } from "#core/shared/reporting/finances";
+import { financesCsv } from "#core/shared/finance/finances-csv";
+import { changedMonthLines, endedMonths, formOf, formTotal, monthEnd, monthYear, parseAmount, readForm, readMonthLines, switchRefusal, typingRefusal, type MonthLine, type YearFacts } from "#core/shared/finance/month-totals";
+import { buildMonthTotalsEntry } from "#core/shared/ledger/entries";
+import { ownerVendorYears } from "#core/shared/finance/vendor-page";
+
+const FUNDS = [
+  { id: "f-op", name: "Operating", kind: "operating", status: "active", owner_visible: true, opening_balance_date: null, date_created: "2024-01-01" },
+  { id: "f-res", name: "Reserve", kind: "reserve", status: "active", owner_visible: false, opening_balance_date: null, date_created: "2024-01-02" },
+] as any[];
+const line = (kind: "income" | "expense", category: string, amount: number, fund: string | null = null): MonthLine => ({ kind, category, fund, amount });
+const typedMonth = (month: string, out: number, over: Record<string, unknown> = {}) => ({ month, lines: [line("income", "dues", 1000), line("expense", "utilities", out)], closingBalance: 5000, statement: null, ...over });
+const paid = (date: string, amount: number, category = "utilities", over: Record<string, unknown> = {}) => ({ id: `e-${date}-${amount}`, status: "paid", title: "Bill", amount, category, fund: null, paid_date: date, expense_date: date, vendor: "Acme", vendor_ref: null, ...over }) as any;
+const build = (over: Partial<FinancesInput> = {}) =>
+  buildFinances({ viewer: "owner", today: "2027-05-20", startMonth: 1, funds: FUNDS, allocations: [], expenses: [], requestTypes: new Map(), budgets: [], ...over } as FinancesInput);
+
+describe("one source for a year", () => {
+  it("three typed months: an owner sees their figures, balances and nothing to open", () => {
+    const a = build({ totalsOnly: true, typedMonths: [typedMonth("2027-03", 300), typedMonth("2027-01", 100), typedMonth("2027-02", 200, { closingBalance: -20, statement: "file-feb" })] });
+    expect(a).toMatchObject({ year: 2027, moneyIn: 3000, moneyOut: 600, typedYears: [2027], totalsOnly: true, byVendor: null, openings: [], period: { kind: "year_to_date", start: "2027-01-01", end: "2027-03-31" } });
+    expect(a.typedMonths).toEqual([
+      { month: "2027-01", label: "January 2027", closingBalance: 5000, statement: null },
+      { month: "2027-02", label: "February 2027", closingBalance: -20, statement: "file-feb" },
+      { month: "2027-03", label: "March 2027", closingBalance: 5000, statement: null },
+    ]);
+    expect(financesCsv(a)).toContain("Entered by the board");
+  });
+
+  it("a later paid expense changes nothing; after the switch recorded money shows, and nothing is summed", () => {
+    const expenses = [paid("2027-04-02", 77)];
+    const typed = build({ viewer: "board", expenses, typedMonths: [typedMonth("2027-01", 100)], category: "utilities" });
+    expect(typed.moneyOut).toBe(100);
+    expect(typed.lines).toEqual([]);
+    expect(JSON.stringify(typed)).not.toContain("e-2027-04-02-77");
+    const switched = build({ viewer: "board", expenses, typedMonths: [] });
+    expect(switched).toMatchObject({ moneyOut: 77, moneyIn: 0, typedYears: [], typedMonths: null });
+  });
+
+  it("typed 2025 beside live 2027, and typed over a shared past year", () => {
+    const a = build({ year: 2026, expenses: [paid("2027-02-01", 50), paid("2026-02-01", 40)], typedMonths: [typedMonth("2025-02", 10)], pastYears: [{ year: 2025, entries: [{ date: "2025-02-01", direction: "out", amount: 999, category: "utilities", fund: null } as any] }] });
+    expect(a.years).toEqual(expect.arrayContaining([2027, 2026, 2025]));
+    expect(a.pastYears).toEqual([]);
+    expect(a.thisYearAndLast.find((r) => r.category === "utilities")).toMatchObject({ thisYear: 40, lastYear: 10 });
+    expect(a.lastYearTyped).toEqual(["February 2025"]);
+  });
+
+  it("last year is cut to the typed year's months", () => {
+    const a = build({ expenses: [paid("2026-02-10", 20), paid("2026-06-10", 900)], typedMonths: [typedMonth("2027-01", 5), typedMonth("2027-02", 5)] });
+    expect(a.thisYearAndLast.find((r) => r.category === "utilities")).toMatchObject({ thisYear: 10, lastYear: 20 });
+  });
+
+  it("a hidden fund's lines reach no owner", () => {
+    const months = [{ ...typedMonth("2027-01", 100), lines: [line("expense", "utilities", 100), line("expense", "maintenance", 4321, "f-res")] }];
+    expect(JSON.stringify(build({ typedMonths: months }))).not.toContain("4321");
+    expect(build({ viewer: "board", typedMonths: months }).moneyOut).toBe(4421);
+  });
+
+  it("a Records community opens on its newest typed year", () => {
+    expect(build({ totalsOnly: true, typedMonths: [typedMonth("2025-12", 5)] }).year).toBe(2025);
+    expect(build({ typedMonths: [typedMonth("2025-12", 5)] }).year).toBe(2027);
+    expect(build({ totalsOnly: true, expenses: [paid("2027-01-04", 5)], typedMonths: [typedMonth("2025-12", 5)] }).year).toBe(2027);
+  });
+
+  it("an expense inside an opening balance does not make a year recorded", () => {
+    const funds = [{ ...FUNDS[0], opening_balance_date: "2027-03-01" }];
+    expect([...recordedExpenseYears([paid("2027-02-01", 5)], funds, 1)]).toEqual([]);
+    expect([...recordedExpenseYears([paid("2027-04-01", 5)], funds, 1)]).toEqual([2027]);
+  });
+
+  it("an owner's vendor page leaves a typed year out", () => {
+    const base = { expenses: [paid("2026-02-01", 5), paid("2027-02-01", 6)], funds: FUNDS, startMonth: 1, booksStart: null, memberNames: new Set<string>() };
+    expect(ownerVendorYears(base).map((y) => y.year)).toEqual([2027, 2026]);
+    expect(ownerVendorYears({ ...base, typedYears: [2027] }).map((y) => y.year)).toEqual([2026]);
+  });
+});
+
+describe("refusals", () => {
+  const f = (over: Partial<YearFacts>): YearFacts => ({ typed: false, setAside: false, recorded: false, shared: false, ...over });
+  it("typing", () => {
+    expect(typingRefusal("2027", f({}))).toBeNull();
+    expect(typingRefusal("2027", f({ typed: true, recorded: true }))).toBeNull();
+    expect(typingRefusal("2027", f({ recorded: true }))).toContain("already has recorded expenses");
+    expect(typingRefusal("2027", f({ shared: true }))).toContain("Past Years");
+    expect(typingRefusal("2027", f({ setAside: true }))).toBe("2027 uses recorded money. To type months for it again, choose Use Typed Months.");
+  });
+  it("switching", () => {
+    expect(switchRefusal("2027", "recorded", f({ typed: true, recorded: true }))).toBeNull();
+    expect(switchRefusal("2027", "recorded", f({ typed: true }))).toContain("no recorded expenses");
+    expect(switchRefusal("2027", "typed", f({ setAside: true, recorded: true }))).toBeNull();
+    expect(switchRefusal("2027", "typed", f({}))).toContain("no typed months set aside");
+  });
+});
+
+describe("the sheet", () => {
+  it("reads amounts, and only the closing balance may be negative", () => {
+    expect([parseAmount("$1,200.50"), parseAmount(""), parseAmount("-5", true)]).toEqual([1200.5, 0, -5]);
+    for (const bad of ["-5", "12abc", "1.234"]) expect(parseAmount(bad)).toBeNaN();
+    const form = { ...formOf(null), amounts: { "expense:utilities:": "10.10", "expense:utilities:f-res": "5", "income:dues:": "" }, closing: "-3" };
+    expect(readForm(form)).toEqual({ lines: [line("expense", "utilities", 10.1), line("expense", "utilities", 5, "f-res")], closing: -3 });
+    expect(formTotal(form, "expense")).toBe(15.1);
+    expect(readForm({ ...form, closing: "" })).toHaveProperty("error");
+    expect(readForm({ ...form, amounts: { "expense:utilities:": "x" } })).toEqual({ error: "Utilities: use a number, such as 1200 or 1,200.50." });
+  });
+  it("takes only known categories and funds", () => {
+    expect(readMonthLines([line("expense", "utilities", 1), line("expense", "utilities", 2)])).toEqual([line("expense", "utilities", 3)]);
+    expect(readMonthLines([line("expense", "nope", 1)])).toBeNull();
+    expect(readMonthLines([line("expense", "utilities", -1)])).toBeNull();
+    expect(readMonthLines([line("expense", "utilities", 1, "theirs")], new Set(["f-res"]))).toBeNull();
+    expect(readMonthLines("x")).toBeNull();
+  });
+  it("knows months", () => {
+    expect(endedMonths("2027-01-31", 2)).toEqual(["2026-12", "2026-11"]);
+    expect(monthEnd("2028-02")).toBe("2028-02-29");
+    expect(monthYear("2026-08", 7)).toBe(2027);
+  });
+});
+
+it("the Ledger says what changed, for the board only", () => {
+  const changes = changedMonthLines([line("expense", "utilities", 900)], [line("expense", "utilities", 1100)]);
+  const e = buildMonthTotalsEntry({ kind: "changed", month: "2027-05", reason: "A late bill", changes, balance: { from: 10, to: 20 }, newStatement: false, organizationId: "o", organizationName: null, actor: { userId: "u", name: "Tess", email: null } as any, occurredAt: "2027-06-01T00:00:00Z" });
+  expect(e).toMatchObject({ event_type: "month_totals_changed", visibility: "board" });
+  expect(e.summary).toBe("Tess changed the typed totals for May 2027: A late bill. Utilities $900.00 → $1,100.00; Closing balance $10.00 → $20.00.");
+});

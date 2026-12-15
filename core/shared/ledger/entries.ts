@@ -29,6 +29,7 @@ import { defaultVisibilityFor } from "./events";
 import { ideaLedgerOutcome } from "../ideas/status";
 import { isBankMove } from "../funds/bank-move";
 import { levelLabel, type FinanceLevel } from "../finance/levels";
+import { monthName } from "../finance/month-totals";
 import { reportPeriodLabel } from "../finance/reports";
 import {
   MANAGER_GRANT_KEYS,
@@ -1465,6 +1466,69 @@ export function buildBudgetChangedEntry(input: {
       reason,
       changes: input.changes.map((c) => ({ kind: c.kind, category: c.category, from: c.from, to: c.to, from_months: [...c.fromMonths], to_months: [...c.toMonths] })),
     },
+  };
+}
+
+// ── Monthly totals typed by the board (docs/spec-finance-dashboard.md §6) ───
+
+type MonthFigure = { readonly kind: "income" | "expense"; readonly category: string; readonly fund: string | null };
+export type MonthTotalsEvent =
+  | { readonly kind: "published"; readonly month: string; readonly lines: ReadonlyArray<MonthFigure & { amount: number }>; readonly closingBalance: number; readonly open: boolean }
+  | {
+      readonly kind: "changed";
+      readonly month: string;
+      readonly reason: string;
+      readonly changes: ReadonlyArray<MonthFigure & { label: string; from: number; to: number }>;
+      readonly balance: { from: number; to: number };
+      readonly newStatement: boolean;
+    }
+  | { readonly kind: "removed"; readonly month: string; readonly reason: string; readonly lines: ReadonlyArray<MonthFigure & { amount: number }>; readonly closingBalance: number }
+  | { readonly kind: "source"; readonly yearLabel: string; readonly source: "recorded" | "typed"; readonly reason: string }
+  | { readonly kind: "statement_access"; readonly month: string; readonly open: boolean };
+
+const MONTH_EVENT = {
+  published: "month_totals_published",
+  changed: "month_totals_changed",
+  removed: "month_totals_removed",
+  source: "month_source_changed",
+  statement_access: "month_statement_access_changed",
+} as const;
+
+/**
+ *   "Tess Treasurer changed the typed totals for May 2027: A late bill. Utilities $900.00 → $1,100.00."
+ * Always the board's only: an owner reads the figures on Finances, and no line
+ * here tells them of a statement they may not open.
+ */
+export function buildMonthTotalsEntry(
+  input: MonthTotalsEvent & { readonly organizationId: string; readonly organizationName: string | null; readonly actor: LedgerActor; readonly occurredAt: string }
+): LedgerEntry {
+  const { organizationId, organizationName, actor, occurredAt, kind, ...facts } = input;
+  const who = actor.name;
+  const said = (reason: string) => `${reason.trim()}${/[.!?]$/.test(reason.trim()) ? "" : "."}`;
+  const month = "month" in input ? monthName(input.month) : "";
+  let summary: string;
+  if (input.kind === "published") summary = `${who} published typed totals for ${month}. ${input.open ? "Every member can open the bank statement." : "The bank statement is the board's only."}`;
+  else if (input.kind === "removed") summary = `${who} removed the typed totals for ${month}: ${said(input.reason)}`;
+  else if (input.kind === "source") summary = `${who} switched ${input.yearLabel} on Finances to ${input.source === "recorded" ? "recorded money" : "its typed months"}: ${said(input.reason)}`;
+  else if (input.kind === "statement_access") summary = `${who} ${input.open ? `let every member open the ${month} bank statement` : `closed the ${month} bank statement to everyone but the board`}.`;
+  else {
+    const parts = input.changes.slice(0, 6).map((c) => `${c.label} ${formatMoney(c.from)} → ${formatMoney(c.to)}`);
+    if (input.changes.length > 6) parts.push(`and ${input.changes.length - 6} more`);
+    if (input.balance.from !== input.balance.to) parts.push(`Closing balance ${formatMoney(input.balance.from)} → ${formatMoney(input.balance.to)}`);
+    if (input.newStatement) parts.push("A new bank statement");
+    summary = `${who} changed the typed totals for ${month}: ${said(input.reason)} ${parts.join("; ")}.`;
+  }
+  return {
+    schema_version: LEDGER_SCHEMA_VERSION,
+    organization: organizationId,
+    event_type: MONTH_EVENT[kind],
+    occurred_at: occurredAt,
+    actor_user: actor.userId,
+    actor_name: actor.name,
+    actor_email: actor.email,
+    visibility: "board",
+    summary,
+    payload: { organization_name: organizationName, ...facts },
   };
 }
 

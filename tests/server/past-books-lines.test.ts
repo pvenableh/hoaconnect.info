@@ -7,7 +7,7 @@
  */
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ORG, PERSONAS, seed, stubGlobals, uuid, type Db, type Who } from "./__fixtures__/responsibilities-db";
 import { ROLE, stubMoney } from "./__fixtures__/money-env";
 import { TYPED_MONTHS } from "#core/server/utils/past-lines";
@@ -304,23 +304,17 @@ describe("years (§8.4)", () => {
 });
 
 describe("the FD.6 mirror check (§8.4)", () => {
-  afterEach(() => {
-    TYPED_MONTHS.collection = null;
-  });
-
   it("fails when a collection of typed monthly totals appears that this check does not name", () => {
     const types = readFileSync(resolve(__dirname, "../../core/types/directus.ts"), "utf8");
     const schema = /export interface Schema \{([\s\S]*?)\n\}/.exec(types)?.[1] ?? "";
     const collections = [...schema.matchAll(/^\s*(\w+)\s*:/gm)].map((m) => m[1]!);
     expect(collections).toContain("past_years");
     const typed = collections.filter((c) => /typed|monthly_total|month_total|monthly_figure|month_figure|finance_month/.test(c));
-    // FD.6 has added its records: name the collection in TYPED_MONTHS (core/server/utils/past-lines.ts).
     expect(typed.filter((c) => c !== TYPED_MONTHS.collection)).toEqual([]);
   });
 
-  it("once named, a year with typed months refuses a worksheet year, by hand or on first label", async () => {
-    TYPED_MONTHS.collection = "finance_typed_months";
-    state.db.finance_typed_months = [{ id: "t1", organization: ORG, fiscal_year: 2025, month: "2025-03" }];
+  it("a year with typed months in use refuses a worksheet year, by hand or on first label", async () => {
+    state.db.month_totals = [{ id: "t1", organization: ORG, month: "2025-03", set_aside_at: null }, { id: "t2", organization: ORG, month: "2024-03", set_aside_at: "2027-01-01" }];
     expect(await refused(makeYear(2025))).toMatchObject({ status: 409, reason: "typed_totals", message: "2025 has monthly totals entered by the board." });
     expect(await refused(setLines("up1", [{ amount: 500, kind: "owner_payment", unit: "u4b" }]))).toMatchObject({ status: 409, reason: "typed_totals" });
     expect(lines()).toHaveLength(0);

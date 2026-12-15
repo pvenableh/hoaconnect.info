@@ -326,6 +326,20 @@ describe("PATCH: edit, publish, withdraw", () => {
     expect((await upload({ publish: "true" })).report.status).toBe("published");
   });
 
+  it("a typed month's statement: the Treasurer or an admin opens it, the board alone is told, and the month keeps its status and dates", async () => {
+    state.db.month_totals = [{ id: "mt", organization: ORG, month: "2027-05", statement: "pub-board" }];
+    state.indexed = [];
+    state.who = "docs";
+    expect(await status(patch("pub-board", { audience: "owners" }))).toBe(403);
+    state.who = "admin";
+    for (const change of [{ status: "withdrawn", reason: "x" }, { report_type: "budget" }, { period_end: "2027-06-30" }]) {
+      await expect(patch("pub-board", change)).rejects.toMatchObject({ statusCode: 409, message: expect.stringContaining("May 2027") });
+    }
+    await patch("pub-board", { audience: "owners" });
+    expect(state.ledger.map((e: any) => [e.event_type, e.visibility])).toEqual([["month_statement_access_changed", "board"]]);
+    expect(state.indexed).toEqual([]);
+  });
+
   it("a withdrawn report no longer changes", async () => {
     expect(await status(patch("withdrawn", { title: "x" }))).toBe(409);
   });

@@ -54,6 +54,7 @@ beforeEach(async () => {
   });
   const addons = await import("#core/server/utils/addons");
   vi.spyOn(addons, "requireModule").mockResolvedValue(undefined as never);
+  vi.spyOn(addons, "requireAnyModule").mockResolvedValue(undefined as never);
   vi.spyOn(addons, "rememberOrgGate").mockImplementation((_e: any, _o: any, rows: any) => rows[addons.ORG_GATE_KEY]?.[0] ?? null);
   const funds = await import("#core/server/utils/funds");
   vi.spyOn(funds, "ensureFunds").mockImplementation(async (_o: string, existing?: any[]) => existing ?? []);
