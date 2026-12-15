@@ -44,7 +44,7 @@ export interface ExpenseRow extends PaymentExpense {
 /** The editable fields; status moves only through submit, pay, void and the board's decisions. */
 export type ExpenseInput = Partial<
   Pick<PaymentExpense, "title" | "vendor" | "category" | "amount" | "expense_date" | "description" | "notes">
-> & { receipt?: string | null; project?: string | null };
+> & { receipt?: string | null; project?: string | null; /** A directory vendor; the server sets `vendor` to its name. */ vendor_ref?: string | null };
 
 export function useExpenses() {
   const { selectedOrgId } = useSelectedOrgState();

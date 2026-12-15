@@ -24,6 +24,7 @@ vi.mock("@directus/sdk", async () => (await import("./__fixtures__/responsibilit
 
 const U = { pat: uuid(301), sam: uuid(302), dee: uuid(303) };
 const M = { pat: uuid(311), sam: uuid(312), dee: uuid(313) };
+const VEN = { hue: uuid(961), aqua: uuid(962), better: uuid(963) };
 const WHO = {
   admin: PERSONAS.admin,
   ann: { ...PERSONAS.board, office: "treasurer" } as Who,
@@ -58,6 +59,11 @@ function db(): Db {
       { id: uuid(321), hoa_member: M.pat, title: "president", status: "published", term_start: "2026-01-01", term_end: null },
       { id: uuid(322), hoa_member: M.sam, title: "secretary", status: "published", term_start: "2026-01-01", term_end: null },
       { id: uuid(323), hoa_member: M.dee, title: "director", status: "published", term_start: "2026-01-01", term_end: null },
+    ],
+    hoa_vendors: [
+      { id: VEN.hue, organization: ORG, company: "Hue", category: "other", status: "active" },
+      { id: VEN.aqua, organization: ORG, company: "AquaCo", category: "other", status: "active" },
+      { id: VEN.better, organization: ORG, company: "Better Roofing", category: "other", status: "active" },
     ],
     payment_expenses: [
       { id: X.draft, organization: ORG, title: "Gutter repair", vendor: "Acme Roofing", amount: 2400, category: "maintenance", status: "draft", entered_by: U.dee, approval: null, project: null, receipt: null },
@@ -152,7 +158,7 @@ describe("every route's gate", () => {
   it("lets every board seat and a manager with the projects grant enter", async () => {
     for (const who of [WHO.ann, WHO.dee, WHO.max]) {
       as(who);
-      const made = await h.create!(ev({ body: { orgId: ORG, expense: { title: "Paint", vendor: "Hue", amount: 50 } } }));
+      const made = await h.create!(ev({ body: { orgId: ORG, expense: { title: "Paint", vendor_ref: VEN.hue, amount: 50 } } }));
       expect(expense(made.id)).toMatchObject({ status: "draft", entered_by: who.userId, organization: ORG });
     }
   });
@@ -195,7 +201,7 @@ describe("submitting", () => {
 
   it("can submit straight from create", async () => {
     as(WHO.dee);
-    const made = await h.create!(ev({ body: { orgId: ORG, expense: { title: "Pump", vendor: "AquaCo", amount: 900 }, submit: true } }));
+    const made = await h.create!(ev({ body: { orgId: ORG, expense: { title: "Pump", vendor_ref: VEN.aqua, amount: 900 }, submit: true } }));
     expect(made.status).toBe("submitted");
     expect(approvalOf(expense(made.id)!.approval)).toMatchObject({ state: "pending", requested_by: U.dee });
   });
@@ -334,7 +340,7 @@ describe("a new round when the amount changes", () => {
     as(WHO.pat);
     await decide(first, "approve");
     as(WHO.sam);
-    await h.patch!(ev({ params: { id: X.draft }, body: { orgId: ORG, patch: { vendor: "Better Roofing" } } }));
+    await h.patch!(ev({ params: { id: X.draft }, body: { orgId: ORG, patch: { vendor_ref: VEN.better } } }));
     expect(approvalOf(first)!.state).toBe("superseded");
     expect(approvalOf(currentApproval())!.round).toBe(2);
   });
@@ -362,7 +368,7 @@ describe("paying", () => {
     expect(notice.essential).toBe(true);
     expect(notice.recipientUserIds.sort()).toEqual([WHO.ann.userId, U.pat, U.sam, U.dee].sort());
     const recorded = cap.ledger.find((e) => e.event_type === "expense_recorded")!;
-    expect(recorded.summary).toBe("Acme Roofing was paid $2,400.00 for Gutter repair (Maintenance) before it was approved.");
+    expect(recorded.summary).toBe("Acme Roofing was paid $2,400.00 for Gutter repair (Repairs and maintenance) before it was approved.");
     expect(recorded.payload).toMatchObject({ paid_without_approval: true, paid_reference: "Check 1042", paid_by: "Ann Lee", approved_by: [] });
 
     expect(approvalOf(id)!.state).toBe("pending");
@@ -390,7 +396,7 @@ describe("paying", () => {
     expect(expense(X.draft)!.paid_without_approval).toBe(false);
     expect(cap.notices.some((n) => n.subject === "Paid before approval")).toBe(false);
     const recorded = cap.ledger.find((e) => e.event_type === "expense_recorded")!;
-    expect(recorded.summary).toBe("Acme Roofing was paid $2,400.00 for Gutter repair (Maintenance).");
+    expect(recorded.summary).toBe("Acme Roofing was paid $2,400.00 for Gutter repair (Repairs and maintenance).");
     expect(recorded.payload.approved_by).toEqual(["Pat Park (President)", "Sam Lee (Secretary)"]);
   });
 
@@ -496,7 +502,7 @@ describe("when the board changes (resettleCommunity)", () => {
 
   it("settles an approval the change decided, and reads never do", async () => {
     // The admin entered and submitted it: the committee (Pat, Ann, Sam) decides, and Pat approves.
-    const made = await h.create!(ev({ body: { orgId: ORG, expense: { title: "Pump", vendor: "AquaCo", amount: 900 }, submit: true } }));
+    const made = await h.create!(ev({ body: { orgId: ORG, expense: { title: "Pump", vendor_ref: VEN.aqua, amount: 900 }, submit: true } }));
     const id = expense(made.id)!.approval;
     as(WHO.pat);
     await decide(id, "approve");

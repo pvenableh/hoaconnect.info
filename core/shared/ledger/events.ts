@@ -280,6 +280,23 @@ const CATALOGUE = [
     note: "Community money went out. Where the dues went is exactly what owners are entitled to see.",
   },
   {
+    key: "expense_retagged",
+    label: "Expense re-tagged",
+    icon: "tag",
+    category: "money",
+    // Board-only: the amount and the fact it was paid did not change, only its labels.
+    defaultVisibility: "board",
+    note: "The category or vendor of a paid expense was changed. The amount, fund and dates stay as they were.",
+  },
+  {
+    key: "vendors_merged",
+    label: "Vendors merged",
+    icon: "merge",
+    category: "records",
+    defaultVisibility: "board",
+    note: "Two vendors in the directory became one: the other's expenses, bank rows and names moved to the vendor kept, and it was archived.",
+  },
+  {
     key: "money_decision",
     label: "Money decision",
     icon: "vote",

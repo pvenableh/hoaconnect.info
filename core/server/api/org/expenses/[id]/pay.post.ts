@@ -14,17 +14,8 @@
 import { updateItem } from "@directus/sdk";
 import { buildExpenseRecordedEntry, expensePhrase } from "#core/shared/ledger/entries";
 import { payExpenseBody } from "#core/shared/expenses/expense-writes";
+import { expenseCategoryLabel } from "#core/shared/finance/categories";
 import { ledgerActorFor } from "#core/server/utils/member-names";
-
-/** The label the admin picked in the form, not the raw enum value. */
-const CATEGORY_LABELS: Record<string, string> = {
-  maintenance: "Maintenance",
-  utilities: "Utilities",
-  insurance: "Insurance",
-  landscaping: "Landscaping",
-  admin: "Administration",
-  other: "Other",
-};
 
 export default defineEventHandler(async (event) => {
   const session = await requireUserSession(event);
@@ -59,7 +50,7 @@ export default defineEventHandler(async (event) => {
   const entry = buildExpenseRecordedEntry({
     organizationId: orgId,
     organizationName: await orgName(orgId),
-    expense: { ...expenseSubject(row), categoryLabel: CATEGORY_LABELS[String(row.category ?? "")] ?? null, paidDate },
+    expense: { ...expenseSubject(row), categoryLabel: row.category ? expenseCategoryLabel(String(row.category)) : null, paidDate },
     previousStatus: row.status,
     actor,
     occurredAt: now,

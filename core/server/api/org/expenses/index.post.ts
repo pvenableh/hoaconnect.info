@@ -11,7 +11,9 @@
  * must be one of its, and a receipt one of its files (POST
  * /api/org/expenses/receipt files it in Records › Expense receipts) or an
  * older loose upload of the caller's. Written with the app's token: no policy
- * writes payment_expenses. A `fund` must be an open fund of the community
+ * writes payment_expenses. A `vendor_ref` must be a vendor of this community's
+ * directory (400 otherwise) and sets `vendor` to its name; typed text alone is
+ * refused. A `fund` must be an open fund of the community
  * (resolveFund, 400 otherwise); none reads as Operating. Never paid here: POST /api/org/expenses/[id]/pay.
  */
 import { createItem } from "@directus/sdk";
@@ -32,8 +34,19 @@ export default defineEventHandler(async (event) => {
   await assertReceiptInOrg(orgId, expense.receipt, userId);
   if (expense.fund) await resolveFund(orgId, expense.fund, undefined, await fundsOnFor(event, orgId));
 
+  // The vendor is always a directory vendor (docs/plan-finance-dashboard.md §4a); `vendor` is its name.
+  const tagged = { ...expense } as typeof expense;
+  if (expense.vendor_ref) {
+    tagged.vendor = (await requireDirectoryVendor(orgId, expense.vendor_ref)).label;
+  } else if (String(expense.vendor ?? "").trim()) {
+    throw createError({ statusCode: 400, message: "Choose the vendor from the directory, or add it as a new vendor.", data: { reason: "vendor_not_in_directory" } });
+  } else {
+    tagged.vendor = null;
+    tagged.vendor_ref = null;
+  }
+
   const row = (await getTypedDirectus().request(
-    createItem("payment_expenses" as never, { ...expense, status: "draft", entered_by: userId, organization: orgId } as never)
+    createItem("payment_expenses" as never, { ...tagged, status: "draft", entered_by: userId, organization: orgId } as never)
   )) as any;
 
   if (submit) {

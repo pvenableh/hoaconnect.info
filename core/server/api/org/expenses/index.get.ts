@@ -24,7 +24,7 @@ const FIELDS = [
   "id", "status", "category", "title", "vendor", "amount",
   "expense_date", "paid_date", "description", "notes",
   "receipt", "organization", "project", "date_created",
-  "entered_by", "approval", "paid_by", "paid_reference", "paid_without_approval", "void_reason",
+  "entered_by", "approval", "paid_by", "paid_reference", "paid_without_approval", "paid_at_bank", "vendor_ref", "void_reason",
 ];
 
 export default defineEventHandler(async (event) => {

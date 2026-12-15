@@ -40,7 +40,10 @@ const when = z
 
 const fields = {
   title: z.string().trim().min(1, "Give the expense a title.").max(255),
+  /** What was typed, or the directory vendor's name: the server sets it from `vendor_ref` (docs/plan-finance-dashboard.md §4a). */
   vendor: text(255),
+  /** The vendor, from this community's directory. The routes refuse any other. */
+  vendor_ref: id.nullable().optional(),
   category: z.enum(EXPENSE_CATEGORY_VALUES).nullable().optional(),
   amount: z.number({ message: "Use a number." }).finite().positive("Use an amount over zero.").max(100_000_000),
   expense_date: when,
@@ -94,11 +97,18 @@ export type PatchExpenseBody = z.infer<typeof patchExpenseBody>;
 export type ExpensePatch = PatchExpenseBody["patch"];
 
 /** A change to any of these, once submitted, opens a new approval round. */
-export const RESHAPE_FIELDS = ["amount", "vendor", "title"] as const;
+export const RESHAPE_FIELDS = ["amount", "vendor", "vendor_ref", "title"] as const;
 /** These change freely while submitted or approved. */
 export const FREE_FIELDS = ["notes", "category", "receipt", "description", "project", "expense_date", "fund"] as const;
-/** A paid expense: only these. To correct one, void it and enter it again. */
-export const PAID_FIELDS = ["notes", "receipt"] as const;
+/**
+ * A paid expense: only these. Category and vendor are labels, not money
+ * (docs/plan-finance-dashboard.md §4a): they re-tag a paid expense, with a
+ * Ledger line and no new approval round. Amount, fund and dates stay locked;
+ * to correct those, void it and enter it again.
+ */
+export const PAID_FIELDS = ["notes", "receipt", "category", "vendor", "vendor_ref"] as const;
+/** The labels a paid expense can be re-tagged with. */
+export const RETAG_FIELDS = ["category", "vendor", "vendor_ref"] as const;
 
 const DATE_LIKE = /^\d{4}-\d{2}-\d{2}/;
 const plain = (v: unknown): unknown => {
@@ -144,7 +154,7 @@ export function editPlan(status: unknown, current: Record<string, unknown>, patc
       return plan(null, reshapes);
     case "paid":
       return outside(PAID_FIELDS).length
-        ? plan("A paid expense keeps its amount, vendor and details: only its notes and receipt change. To correct it, void it and enter it again.")
+        ? plan("A paid expense keeps its amount, dates and fund: only its category, vendor, notes and receipt change. To correct the rest, void it and enter it again.")
         : plan(null);
     case "void":
       return plan("A voided expense stays as it was.");

@@ -36,6 +36,8 @@ const X = {
   fundTheirs: uuid(844),
 };
 
+const V = { green: uuid(951), other: uuid(952), archived: uuid(953), theirs: uuid(954) };
+
 function db(): Db {
   const base = seed();
   return {
@@ -56,6 +58,12 @@ function db(): Db {
       { id: X.fundClosed, organization: ORG, name: "Old pool", kind: "other", status: "closed" },
       { id: X.fundTheirs, organization: OTHER, name: "Reserve", kind: "reserve", status: "active" },
     ],
+    hoa_vendors: [
+      { id: V.green, organization: ORG, company: "GreenCo", category: "landscaping", status: "active" },
+      { id: V.other, organization: ORG, company: "Acme Roofing", category: "other", status: "active" },
+      { id: V.archived, organization: ORG, company: "Old Co", category: "other", status: "archived" },
+      { id: V.theirs, organization: OTHER, company: "Their Co", category: "other", status: "active" },
+    ],
     payment_expenses: [
       { id: X.expense, organization: ORG, title: "Gutters", amount: 400, status: "draft", project: ID.project, receipt: X.colleagueReceipt },
       { id: X.expensePaid, organization: ORG, title: "Insurance", amount: 9000, status: "paid", paid_date: "2026-10-01", project: null, receipt: null },
@@ -70,13 +78,14 @@ const state: { who: Who; db: Db } = { who: PERSONAS.admin, db: db() };
 let fake: ReturnType<typeof stubGlobals>;
 let post: (e: any) => Promise<any>;
 let patch: (e: any) => Promise<any>;
+let cap: Awaited<ReturnType<typeof stubMoney>>;
 
 const as = (who: Who) => (state.who = who);
 const writes = () => fake.calls.filter((c) => !c.op.startsWith("read"));
 const expenses = () => state.db.payment_expenses!;
 const row = (id: string) => expenses().find((e) => e.id === id);
 
-const NEW = { title: "Landscaping — November", vendor: "GreenCo", category: "landscaping", amount: 1250.5, expense_date: "2026-11-14" };
+const NEW = { title: "Landscaping — November", vendor_ref: V.green, category: "landscaping", amount: 1250.5, expense_date: "2026-11-14" };
 const CREATE = { orgId: ORG, expense: NEW };
 const PATCH = { orgId: ORG, patch: { amount: 425 } };
 const patchOf = (id: string, body: Record<string, unknown> = PATCH) => ev({ params: { id }, body });
@@ -87,7 +96,7 @@ beforeAll(async () => {
   vi.stubGlobal("fundsOnFor", async () => true);
   // An admin of ORG only; a manager whose projects grant is for ORG only.
   // An admin of ORG only; a manager whose projects grant is for ORG only; a seat's office in ORG.
-  await stubMoney(state);
+  cap = await stubMoney(state);
   vi.stubGlobal("resolveFund", (await import("#core/server/utils/funds")).resolveFund);
   post = (await import("#core/server/api/org/expenses/index.post")).default;
   patch = (await import("#core/server/api/org/expenses/[id].patch")).default;
@@ -97,6 +106,7 @@ beforeEach(() => {
   state.db = db();
   as(PERSONAS.admin);
   fake.reset();
+  cap.ledger.length = 0;
 });
 
 describe("who may call", () => {
@@ -308,5 +318,52 @@ describe("the pure checks", () => {
     expect(voidsAtOnce("submitted", 0)).toBe(true);
     expect(voidsAtOnce("submitted", 1)).toBe(false);
     expect(voidsAtOnce("paid", 0)).toBe(false);
+  });
+});
+
+
+describe("re-tagging and the vendor directory (docs/plan-finance-dashboard.md §4a)", () => {
+  it("re-tags a paid expense: its category and vendor change, one Ledger line, no approval round, money untouched", async () => {
+    const before = { ...row(X.expensePaid) };
+    const res = await patch(patchOf(X.expensePaid, { orgId: ORG, patch: { category: "insurance", vendor_ref: V.other } }));
+    expect(res).toMatchObject({ category: "insurance", vendor_ref: V.other, vendor: "Acme Roofing", status: "paid", recorded: true });
+    expect(row(X.expensePaid)).toMatchObject({ amount: before.amount, paid_date: before.paid_date, status: "paid", category: "insurance", vendor: "Acme Roofing" });
+    expect(state.db.money_approvals ?? []).toHaveLength(0);
+    expect(cap.ledger).toHaveLength(1);
+    expect(cap.ledger[0]).toMatchObject({ event_type: "expense_retagged", visibility: "board" });
+    expect(cap.ledger[0].summary).toMatch(/category from Other to Insurance/);
+    expect(cap.ledger[0].summary).toMatch(/vendor from none to Acme Roofing/);
+  });
+
+  it("lets a board seat re-tag, and writes nothing when nothing changed", async () => {
+    as(PERSONAS.board);
+    await patch(patchOf(X.expensePaid, { orgId: ORG, patch: { category: "utilities" } }));
+    expect(cap.ledger).toHaveLength(1);
+    cap.ledger.length = 0;
+    const again = await patch(patchOf(X.expensePaid, { orgId: ORG, patch: { category: "utilities" } }));
+    expect(again.status).toBe("paid");
+    expect(cap.ledger).toHaveLength(0);
+  });
+
+  it("keeps a paid expense's amount, fund and dates locked", async () => {
+    for (const change of [{ amount: 1 }, { fund: X.fundRes }, { expense_date: "2026-01-01" }, { title: "New" }]) {
+      await expect(patch(patchOf(X.expensePaid, { orgId: ORG, patch: { category: "utilities", ...change } }))).rejects.toMatchObject({ statusCode: 400 });
+    }
+    expect(row(X.expensePaid)!.category).toBeUndefined();
+  });
+
+  it("will not save a vendor outside the directory: typed text, another community's, an archived one", async () => {
+    await expect(post(ev({ body: { ...CREATE, expense: { ...NEW, vendor_ref: undefined, vendor: "GreenCo" } } }))).rejects.toMatchObject({ data: { reason: "vendor_not_in_directory" } });
+    for (const vendor_ref of [V.theirs, V.archived, uuid(999)]) {
+      await expect(post(ev({ body: { ...CREATE, expense: { ...NEW, vendor_ref } } }))).rejects.toMatchObject({ statusCode: 400 });
+      await expect(patch(patchOf(X.expensePaid, { orgId: ORG, patch: { vendor_ref } }))).rejects.toMatchObject({ statusCode: 400 });
+    }
+    await expect(patch(patchOf(X.expense, { orgId: ORG, patch: { vendor: "Typed Co" } }))).rejects.toMatchObject({ data: { reason: "vendor_not_in_directory" } });
+    expect(row(X.expensePaid)!.vendor_ref).toBeUndefined();
+  });
+
+  it("saves the directory vendor's name as the expense's vendor, so readers of the text still work", async () => {
+    const made = await post(ev({ body: CREATE }));
+    expect(made).toMatchObject({ vendor_ref: V.green, vendor: "GreenCo" });
   });
 });

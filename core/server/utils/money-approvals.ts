@@ -112,7 +112,7 @@ export const APPROVAL_FIELDS = [
 export const DECISION_FIELDS = ["id", "approval", "decided_by", "office", "decision", "note", "date_created"] as const;
 export const EXPENSE_SUBJECT_FIELDS = [
   "id", "organization", "title", "vendor", "amount", "category", "status", "entered_by", "approval",
-  "paid_by", "paid_date", "paid_reference", "paid_without_approval", "void_reason",
+  "paid_by", "paid_date", "paid_reference", "paid_without_approval", "paid_at_bank", "vendor_ref", "void_reason",
   "notes", "description", "expense_date", "receipt", "project.id", "project.title", "project.organization",
 ] as const;
 
@@ -788,6 +788,7 @@ export async function settleApproval(input: {
     }
   } else if (approval.kind === "void" && view.state === "approved") {
     await d.request(updateItem("payment_expenses", expense.id, { status: "void", void_reason: approval.reason } as any));
+    await releaseBankRow(orgId, String(expense.id));
     // The open spend round, and any other void request, have nothing left to decide.
     for (const other of [...(await openApprovalsFor(orgId, expense.id, "spend")), ...(await openApprovalsFor(orgId, expense.id, "void"))]) {
       if (other.id !== approval.id) await supersede(other, now);
@@ -837,6 +838,27 @@ export async function settleApproval(input: {
   }).catch((e) => console.error("[money-approvals] outcome notice failed:", e));
 
   return { state: view.state, ledger };
+}
+
+/**
+ * A voided expense gives its bank row back: the row was linked to it (a
+ * match, or Record as Expense), and a void is no longer spending, so the row
+ * goes back to the feed to be recorded again or ignored instead of reading as
+ * matched to nothing. Best effort: the bank schema may not be applied.
+ */
+export async function releaseBankRow(orgId: string, expenseId: string): Promise<void> {
+  try {
+    const rows = ((await getTypedDirectus().request(
+      readItems("bank_transactions" as any, { filter: { organization: { _eq: orgId }, expense: { _eq: expenseId } } as any, fields: ["id"] as any, limit: -1 })
+    )) ?? []) as Array<{ id: string }>;
+    if (rows.length) {
+      await getTypedDirectus().request(
+        updateItems("bank_transactions" as any, rows.map((r) => r.id) as any, { match_kind: "none", expense: null, matched_by: null, matched_at: null } as any)
+      );
+    }
+  } catch (e) {
+    if (!bankSchemaMissing(e)) console.error("[money-approvals] could not release the bank row:", e);
+  }
 }
 
 /** The bank schema is not applied yet: Directus refuses the collection or field (as core/server/bank/sync.ts reads it). */

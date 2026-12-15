@@ -192,6 +192,15 @@ function recordAsPayment(r: BankRow) {
   };
   recordOpen.value = true;
 }
+// ── Record as Expense (docs/plan-finance-dashboard.md §4a.3) ──
+const expenseOpen = ref(false);
+const expenseRow = ref<BankRow | null>(null);
+/** Money out of a feed row that nobody has matched; rows before the books start are Past Years'. */
+const canRecordExpense = (r: BankRow) => !r.beforeStart && r.match_kind === "none" && !r.pending && !r.removed_at && (r.amount ?? 0) < 0;
+function recordAsExpense(r: BankRow) {
+  expenseRow.value = r;
+  expenseOpen.value = true;
+}
 /** Unmatch only: a payment recorded from the row stays, with its own Reverse. */
 async function undoMatch(r: BankRow) {
   await saving.run(r.id, async () => {
@@ -340,6 +349,7 @@ const amountText = (r: BankRow) => `${(r.amount ?? 0) < 0 ? "−" : "+"}${money(
                 </DropdownMenuTrigger>
                 <AppDropdownMenuContent align="end">
                   <DropdownMenuItem v-if="canRecordRow(r)" @select="recordAsPayment(r)"><Icon name="lucide:receipt" class="w-4 h-4 mr-2" /> Record as Payment</DropdownMenuItem>
+                  <DropdownMenuItem v-if="canRecordExpense(r)" @select="recordAsExpense(r)"><Icon name="lucide:receipt-text" class="w-4 h-4 mr-2" /> Record as Expense</DropdownMenuItem>
                   <DropdownMenuItem v-if="canRecordUnnamed(r)" @select="recordAsUnidentified(r)"><Icon name="lucide:circle-help" class="w-4 h-4 mr-2" /> Record as Unidentified</DropdownMenuItem>
                   <DropdownMenuItem v-if="r.match_kind === 'payout' && r.payout" @select="openPayout(r.payout)"><Icon name="lucide:banknote" class="w-4 h-4 mr-2" /> View Payout</DropdownMenuItem>
                   <template v-if="hasPartyAction(r)">
@@ -364,6 +374,7 @@ const amountText = (r: BankRow) => `${(r.amount ?? 0) < 0 ? "−" : "+"}${money(
         <BankPaymentNames v-if="selectedOrgId" :org-id="selectedOrgId" :version="version" @changed="loadFeed(true, true)" />
         <BankPartySheet v-if="selectedOrgId" v-model:open="partyOpen" :org-id="selectedOrgId" :row="partyRow" @done="changed" />
       </template>
+      <BankRecordExpenseSheet v-if="selectedOrgId && canAct" v-model:open="expenseOpen" :org-id="selectedOrgId" :row="expenseRow" @done="changed" />
       <ReceivablesRecordPaymentSheet v-if="selectedOrgId && canAct" v-model:open="recordOpen" :org-id="selectedOrgId" :prefill="recordPrefill" @recorded="changed" />
     </PageContainer>
   </div>

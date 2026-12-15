@@ -1468,6 +1468,93 @@ export function buildBudgetChangedEntry(input: {
   };
 }
 
+/**
+ *   "Tess Treasurer changed Landscaping — October (Green Thumb Lawn, $1,200.00) from Other to Landscaping and grounds."
+ * Only labels change; the amount, fund and dates are the expense's own and are named here for the record.
+ */
+export function buildExpenseRetaggedEntry(input: {
+  readonly organizationId: string;
+  readonly organizationName: string | null;
+  readonly expense: ExpenseSubject;
+  readonly categoryFrom: string | null;
+  readonly categoryTo: string | null;
+  readonly vendorFrom: string | null;
+  readonly vendorTo: string | null;
+  readonly actor: LedgerActor;
+  readonly occurredAt: string;
+}): LedgerEntry | null {
+  const cat = input.categoryFrom !== input.categoryTo;
+  const ven = (input.vendorFrom ?? null) !== (input.vendorTo ?? null);
+  if (!cat && !ven) return null;
+  const parts: string[] = [];
+  if (cat) parts.push(`its category from ${input.categoryFrom ?? "none"} to ${input.categoryTo ?? "none"}`);
+  if (ven) parts.push(`its vendor from ${input.vendorFrom ?? "none"} to ${input.vendorTo ?? "none"}`);
+  const e = input.expense;
+  const amount = toLedgerAmount(e.amount);
+  return {
+    schema_version: LEDGER_SCHEMA_VERSION,
+    organization: input.organizationId,
+    event_type: "expense_retagged",
+    occurred_at: input.occurredAt,
+    actor_user: input.actor.userId,
+    actor_name: input.actor.name,
+    actor_email: input.actor.email,
+    visibility: defaultVisibilityFor("expense_retagged"),
+    summary: `${input.actor.name} changed ${parts.join(" and ")} on the paid expense ${e.title?.trim() || "an unnamed expense"} (${formatMoney(amount, e.currency ?? "USD")}).`,
+    payload: {
+      organization_name: input.organizationName,
+      expense_id: e.expenseId,
+      title: e.title?.trim() || null,
+      amount,
+      category_from: input.categoryFrom,
+      category_to: input.categoryTo,
+      vendor_from: input.vendorFrom ?? null,
+      vendor_to: input.vendorTo ?? null,
+    },
+  };
+}
+
+/**
+ *   "Tess Treasurer merged FPL into Florida Power & Light: 14 expenses, 12 bank rows and 2 names moved. FPL is now archived."
+ */
+export function buildVendorsMergedEntry(input: {
+  readonly organizationId: string;
+  readonly organizationName: string | null;
+  readonly keepId: string;
+  readonly keepName: string;
+  readonly dropId: string;
+  readonly dropName: string;
+  /** What moved, by kind: expenses, bank rows, names, other. */
+  readonly moved: Readonly<Record<string, number>>;
+  readonly actor: LedgerActor;
+  readonly occurredAt: string;
+}): LedgerEntry {
+  const n = (k: string, one: string, many: string) => {
+    const v = input.moved[k] ?? 0;
+    return v ? `${v} ${v === 1 ? one : many}` : null;
+  };
+  const said = [n("expenses", "expense", "expenses"), n("bank_rows", "bank row", "bank rows"), n("names", "name", "names"), n("other", "other record", "other records")].filter(Boolean);
+  return {
+    schema_version: LEDGER_SCHEMA_VERSION,
+    organization: input.organizationId,
+    event_type: "vendors_merged",
+    occurred_at: input.occurredAt,
+    actor_user: input.actor.userId,
+    actor_name: input.actor.name,
+    actor_email: input.actor.email,
+    visibility: defaultVisibilityFor("vendors_merged"),
+    summary: `${input.actor.name} merged ${input.dropName} into ${input.keepName}${said.length ? `: ${said.join(", ")} moved` : ""}. ${input.dropName} is now archived.`,
+    payload: {
+      organization_name: input.organizationName,
+      kept_vendor: input.keepId,
+      kept_name: input.keepName,
+      merged_vendor: input.dropId,
+      merged_name: input.dropName,
+      moved: { ...input.moved },
+    },
+  };
+}
+
 /** "Dec 1, 2026" for a "2026-12-01" day: the calendar day as written, no time zone. */
 export function formatDay(day: string | null | undefined): string {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(day ?? ""));

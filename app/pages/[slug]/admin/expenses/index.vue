@@ -69,16 +69,27 @@ const saving = useSaving();
 const receiptFile = ref<File | null>(null);
 
 const blank = () => ({
-  title: "", vendor: "", category: "other" as PaymentExpense["category"],
+  title: "", vendor_ref: null as string | null, vendorLabel: "", legacyVendor: "", category: "other" as PaymentExpense["category"],
   amount: null as number | null, expense_date: "", description: "", notes: "",
   receipt: null as string | null, project: "" as string,
 });
 const form = ref(blank());
+/** The vendor's usual category, when it is not the one on the form (offered, never forced). */
+const usual = ref<string | null>(null);
+const onVendor = (v: { label: string; default_category: string | null } | null) => {
+  form.value.vendorLabel = v?.label ?? "";
+  usual.value = null;
+  if (!v?.default_category || v.default_category === form.value.category) return;
+  // A category nobody has chosen yet is filled in; a chosen one is offered.
+  if (form.value.category === "other") form.value.category = v.default_category as PaymentExpense["category"];
+  else usual.value = v.default_category;
+};
 
 const openCreate = () => {
   if (!canEnter.value) return;
   editing.value = null;
   form.value = blank();
+  usual.value = null;
   receiptFile.value = null;
   showForm.value = true;
 };
@@ -88,7 +99,9 @@ const idOf = (v: unknown): string | null => (v && typeof v === "object" ? (v as 
 const openEdit = (e: ExpenseRow) => {
   editing.value = e;
   form.value = {
-    title: e.title || "", vendor: e.vendor || "", category: e.category || "other",
+    title: e.title || "", vendor_ref: idOf(e.vendor_ref), vendorLabel: e.vendor || "",
+    // Typed text from before the directory: shown, never saved again; the vendor field replaces it.
+    legacyVendor: idOf(e.vendor_ref) ? "" : e.vendor || "", category: e.category || "other",
     amount: e.amount ?? null,
     expense_date: e.expense_date ? e.expense_date.slice(0, 10) : "",
     description: e.description || "", notes: e.notes || "",
@@ -98,7 +111,7 @@ const openEdit = (e: ExpenseRow) => {
   showForm.value = true;
 };
 
-/** A paid expense changes only its notes and receipt; the server refuses the rest. */
+/** A paid expense keeps its amount, dates and fund; its category, vendor, notes and receipt change (a re-tag, with a Ledger line). */
 const paidLocked = computed(() => editing.value?.status === "paid");
 /** Once it is with the board, these reshape it and start a new round. */
 const withBoard = computed(() => ["submitted", "approved", "rejected"].includes(String(editing.value?.status)));
@@ -123,10 +136,10 @@ const payload = async (row: ExpenseRow | null) => {
     }
     receiptId = sent.id;
   }
-  if (locked) return { notes: f.notes || null, receipt: receiptId || null };
+  if (locked) return { notes: f.notes || null, receipt: receiptId || null, category: f.category, vendor_ref: f.vendor_ref };
   return {
     title: f.title.trim(),
-    vendor: f.vendor || null,
+    vendor_ref: f.vendor_ref,
     category: f.category,
     amount: f.amount ?? undefined,
     expense_date: f.expense_date || null,
@@ -375,6 +388,9 @@ const act = (verb: "submit" | "pay" | "edit" | "void" | "delete", row: ExpenseRo
             >
               <Icon name="lucide:rocket" class="w-2.5 h-2.5" />{{ projectName(idOf(row.project)) }}
             </span>
+            <span v-if="row.paid_at_bank" class="inline-flex items-center gap-1 t-bg-subtle rounded-md px-1.5 py-0.5 type-micro t-text-muted ml-2 align-middle" data-testid="paid-at-bank">
+              <Icon name="lucide:landmark" class="w-2.5 h-2.5" />Paid at the bank
+            </span>
             <span v-if="row.paid_without_approval" class="inline-flex items-center gap-1 bg-warning/15 text-warning rounded-md px-2 py-0.5 text-xs font-medium ml-2 align-middle">
               <Icon name="lucide:alert-triangle" class="w-3 h-3" />Paid before approval
             </span>
@@ -459,8 +475,8 @@ const act = (verb: "submit" | "pay" | "edit" | "void" | "delete", row: ExpenseRo
           approve that round.
         </p>
         <p v-if="paidLocked" class="text-sm t-text-muted">
-          A paid expense keeps its amount and details. You can change its notes and receipt. To correct it, void it and
-          enter it again.
+          A paid expense keeps its amount, dates and details. You can change its category, vendor, notes and receipt, and
+          the change is written to the Community Ledger. To correct the rest, void it and enter it again.
         </p>
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div class="space-y-1.5 md:col-span-2">
@@ -469,7 +485,18 @@ const act = (verb: "submit" | "pay" | "edit" | "void" | "delete", row: ExpenseRo
           </div>
           <div class="space-y-1.5">
             <Label for="expense-vendor">Vendor</Label>
-            <AppInput id="expense-vendor" v-model="form.vendor" :disabled="paidLocked" placeholder="Who is paid" />
+            <p v-if="form.legacyVendor && !form.vendor_ref" class="type-meta t-text-muted" data-testid="expense-vendor-typed">
+              Typed before: “{{ form.legacyVendor }}”. Choose it from the directory.
+            </p>
+            <VendorsPicker
+              v-if="selectedOrgId"
+              v-model="form.vendor_ref"
+              :org-id="selectedOrgId"
+              :label="form.vendorLabel"
+              :category="form.category"
+              input-id="expense-vendor"
+              @picked="onVendor"
+            />
           </div>
           <div class="space-y-1.5">
             <Label for="expense-amount">Amount</Label>
@@ -480,9 +507,13 @@ const act = (verb: "submit" | "pay" | "edit" | "void" | "delete", row: ExpenseRo
           </div>
           <div class="space-y-1.5">
             <Label for="expense-category">Category</Label>
-            <select id="expense-category" v-model="form.category" :disabled="paidLocked" class="w-full px-3 py-2 border rounded-md bg-background">
+            <select id="expense-category" v-model="form.category" class="w-full px-3 py-2 border rounded-md bg-background">
               <option v-for="c in EXPENSE_CATEGORIES" :key="c.value" :value="c.value">{{ c.label }}</option>
             </select>
+            <p v-if="usual" class="type-meta t-text-muted" data-testid="expense-usual-category">
+              {{ form.vendorLabel }} usually means {{ CAT_LABEL[usual] }}.
+              <AppButton type="button" variant="link" size="sm" class="h-auto p-0" @click="form.category = usual as any; usual = null">Use it</AppButton>
+            </p>
           </div>
           <div class="space-y-1.5">
             <Label for="expense-date">Expense date</Label>

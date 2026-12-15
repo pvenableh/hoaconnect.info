@@ -171,6 +171,9 @@ const blankVendor = () => ({
   notify_inapp: true,
 });
 const editing = ref(blankVendor());
+/** Merge Vendors (the admin's) and Vendors to tidy read the expenses again after a change. */
+const mergeOpen = ref(false);
+const tidyVersion = ref(0);
 const dialogOpen = ref(false);
 const vendorSaving = useSaving();
 /** Archive and Delete on a vendor's row (the desk). */
@@ -551,7 +554,11 @@ watch(orgId, () => {
               <Icon :name="showArchived ? 'lucide:list' : 'lucide:archive'" class="h-4 w-4 mr-1.5" />
               {{ showArchived ? "Active" : "Archive" }}
             </AppButton>
+            <AppButton variant="outline" data-testid="vendor-merge" @click="mergeOpen = true">
+              <Icon name="lucide:merge" class="h-4 w-4 mr-1.5" />Merge
+            </AppButton>
           </div>
+          <VendorsTidy v-if="orgId" :org-id="orgId" :version="tidyVersion" />
           <div v-if="firstVendors" class="py-10 text-center t-text-muted">Loading…</div>
           <div v-else-if="!visibleVendors.length" class="ios-card">
             <AppEmptyState
@@ -577,6 +584,7 @@ watch(orgId, () => {
         </div>
 
         <div v-else-if="activeTab === 'vendors'" class="space-y-6">
+          <VendorsTidy v-if="orgId" :org-id="orgId" :version="tidyVersion" />
           <AppCard>
             <div class="p-6flex flex-row items-start justify-between gap-3">
               <div>
@@ -587,6 +595,9 @@ watch(orgId, () => {
                 <AppButton variant="outline" @click="showArchived = !showArchived">
                   <Icon :name="showArchived ? 'lucide:list' : 'lucide:archive'" class="h-4 w-4 mr-1.5" />
                   {{ showArchived ? "Active" : "Archive" }}
+                </AppButton>
+                <AppButton variant="outline" data-testid="vendor-merge" @click="mergeOpen = true">
+                  <Icon name="lucide:merge" class="h-4 w-4 mr-1.5" />Merge Vendors
                 </AppButton>
                 <AppButton @click="openNew">
                   <Icon name="lucide:plus" class="h-4 w-4 mr-1.5" />Add vendor
@@ -813,6 +824,8 @@ watch(orgId, () => {
           </AppCard>
         </div>
       </AppTabPanels>
+
+      <VendorsMergeSheet v-if="orgId" v-model:open="mergeOpen" :org-id="orgId" :vendors="vendors" @done="loadVendors(); tidyVersion += 1" />
     </PageContainer>
 
     <!-- Vendor dialog -->

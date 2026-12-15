@@ -92,6 +92,8 @@ const RELATIONS: Record<string, Record<string, string>> = {
   hoa_member_restrictions: { member: "hoa_members", imposed_by: "directus_users", lifted_by: "directus_users", organization: "hoa_organizations" },
   // tests/server/past-books-imports.test.ts (docs/spec-past-books.md §2.6)
   bank_row_lines: { row: "bank_transactions" },
+  // Record as Expense reads the row's confirmed vendor (docs/plan-finance-dashboard.md §4a).
+  bank_transactions: { vendor: "hoa_vendors" },
   past_year_notes: { member: "hoa_members", answered_by: "directus_users" },
   past_years: { shared_by: "directus_users", closed_by: "directus_users" },
 };
