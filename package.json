@@ -149,6 +149,7 @@
     "add:past-helpers": "dotenv -- tsx scripts/add-past-helpers.ts",
     "add:replay-keys": "dotenv -- tsx scripts/add-replay-keys.ts",
     "add:finance-dashboard": "dotenv -- tsx scripts/add-finance-dashboard.ts",
+    "add:month-totals": "dotenv -- tsx scripts/add-month-totals.ts",
     "add:onboarding-fields": "dotenv -- tsx scripts/add-onboarding-fields.ts",
     "add:fund-routing-fields": "dotenv -- tsx scripts/add-fund-routing-fields.ts",
     "add:payment-plan-fields": "dotenv -- tsx scripts/add-payment-plan-fields.ts",
