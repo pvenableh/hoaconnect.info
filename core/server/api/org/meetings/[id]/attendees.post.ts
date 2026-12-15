@@ -14,12 +14,13 @@
  */
 import { createItems, readItem, readItems } from "@directus/sdk";
 import { addAttendeesBody, planAttendees } from "#core/shared/meetings/attendee-writes";
+import { refreshPaperPdfs } from "#core/server/utils/meeting-paper-file";
 
 const asId = (v: unknown): string | null =>
   typeof v === "string" ? v : ((v as { id?: unknown } | null)?.id as string | undefined) ?? null;
 
 export default defineEventHandler(async (event) => {
-  await requireUserSession(event);
+  const session = await requireUserSession(event);
   const meetingId = getRouterParam(event, "id");
   if (!meetingId) throw createError({ statusCode: 400, message: "id is required" });
 
@@ -68,5 +69,7 @@ export default defineEventHandler(async (event) => {
   const created = plan.rows.length
     ? ((await directus.request(createItems("hoa_meeting_attendees" as never, plan.rows as never))) as unknown as { id: string }[])
     : [];
+  // Posted minutes print the attendance: draw them again (not revised, nobody told).
+  await refreshPaperPdfs(orgId, meetingId, (session.user as { id?: string } | undefined)?.id ?? "");
   return { created: created.map((r) => r.id), skipped: plan.skipped };
 });

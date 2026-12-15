@@ -41,7 +41,7 @@ export default defineEventHandler(async (event) => {
   const query = { fields: [...PAPER_FIELDS] };
   if (existing) {
     if (!sameInstant(stampOf(existing), parsed.data.date_updated)) throw staleError(existing);
-    const saved = await getTypedDirectus().request((sdk as any).updateItem(PAPERS, existing.id, { blocks }, query));
+    const saved = (await getTypedDirectus().request((sdk as any).updateItem(PAPERS, existing.id, { blocks }, query))) as Record<string, unknown>;
     return { kind, paper: paperForWork({ ...existing, ...saved }) };
   }
   if (parsed.data.date_updated) throw createError({ statusCode: 409, message: "This paper was removed. Reload to start again." });

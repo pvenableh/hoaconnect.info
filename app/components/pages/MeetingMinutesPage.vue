@@ -30,7 +30,7 @@ const mayApprove = computed(() => isAdminOfCurrentDomain.value || isBoardMemberO
 
 const {
   saving, posting, approving, loaded, loadError, meeting, members, allMeetings, paper, blocks, origin, conflict, dirty, save, keepMine, useTheirs,
-  copyMine, showPost, revising, published, empty, canPost, startPost, confirmPost, approve, statusLine,
+  copyMine, showPost, sendNotice, notice, revising, published, empty, canPost, startPost, confirmPost, approve, statusLine,
 } = useMeetingPaper({
   meetingId: props.meetingId,
   kind: "minutes",
@@ -194,7 +194,14 @@ const meetingsHref = computed(() => buildOrgPath(base.meetings()));
               Posting changes to approved minutes withdraws the approval, and they go back to Draft minutes until you approve them again.
             </p>
             <span v-else class="mr-auto" />
-            <span data-testid="paper-pdf-slot" />
+            <a
+              v-if="paper"
+              :href="`/api/org/meetings/${meetingId}/papers/minutes/pdf?orgId=${encodeURIComponent(selectedOrgId ?? '')}&draft=1`"
+              target="_blank"
+              rel="noopener"
+              class="app-hit t-accent-app underline text-sm"
+              data-testid="paper-pdf-slot"
+            >Preview PDF</a>
             <AppButton type="button" variant="outline" :saving="saving.is('save')" :disabled="(!dirty && !unsavedNew) || !!conflict" data-testid="paper-save" @click="save">Save</AppButton>
             <AppButton type="button" :disabled="!canPost" data-testid="paper-post" @click="startPost">{{ revising ? "Post changes" : "Post minutes" }}</AppButton>
           </div>
@@ -207,7 +214,7 @@ const meetingsHref = computed(() => buildOrgPath(base.meetings()));
       </div>
     </PageContainer>
 
-    <MeetingPaperPostSheet v-model:open="showPost" :revising="revising" word="minutes" :saving="posting.is('post')" :root="posting.root" @confirm="confirmPost" />
+    <MeetingPaperPostSheet v-model:open="showPost" v-model:send="sendNotice" :notice="notice" :revising="revising" word="minutes" :saving="posting.is('post')" :root="posting.root" @confirm="confirmPost" />
 
     <AppBottomSheet :open="showApprove" title="Mark these minutes approved" description="Approves the posted minutes." size="sm" @update:open="showApprove = $event">
       <form :ref="approving.root" class="space-y-4 py-2" data-testid="minutes-approve-form" @submit.prevent="confirmApprove">

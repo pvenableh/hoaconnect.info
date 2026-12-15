@@ -6,7 +6,7 @@
  *   load       the meeting, its neighbours and the paper (or the old text as blocks)
  *   save       PUT the draft with the row's `date_updated`; a 409 sets `conflict`
  *   keepMine / useTheirs / copyMine   the ways through a conflict, nothing lost
- *   startPost / confirmPost           save first, then the post sheet's confirm
+ *   startPost / confirmPost           save first, then the post sheet's confirm, with who it would tell (dry run)
  *   approve                           minutes only: mark the posted minutes approved
  *   leave guard                       a confirm on route change and the browser's own on unload
  *
@@ -178,23 +178,47 @@ export function useMeetingPaper(opts: UseMeetingPaperOptions) {
   const empty = computed(() => paperIsEmpty(blocks.value));
   const canPost = computed(() => published.value && !empty.value && !conflict.value && (!revising.value || hasUnposted.value));
 
+  // The send choice (§5): on for a first post; off for a repost, and for an agenda whose meeting has passed.
+  const sendNotice = ref(false);
+  const notice = ref<{ recipients: number | null; audience: string; demo: boolean; emailBlocked: string | null; alreadyTold: number; notified: number } | null>(null);
+  const tooLate = () => kind === "agenda" && !!meeting.value?.meeting_date && new Date(meeting.value.meeting_date).getTime() < Date.now();
+
   async function startPost() {
     if (opts.beforePost && !(await opts.beforePost())) return;
     if ((dirty.value || !paper.value) && !(await save())) return;
+    sendNotice.value = !revising.value && !tooLate();
+    notice.value = null;
     showPost.value = true;
+    try {
+      const plan = await $fetch<any>(papersUrl("/post"), { method: "POST", body: { orgId: opts.orgId.value, dryRun: true, date_updated: stamp.value } });
+      notice.value = { recipients: plan.recipients ?? 0, audience: plan.audience ?? "all", demo: plan.demo === true, emailBlocked: plan.emailBlocked ?? null, alreadyTold: plan.alreadyTold ?? 0, notified: plan.notified ?? 0 };
+    } catch {
+      // No count, no email: the post itself still works.
+      notice.value = { recipients: 0, audience: "all", demo: false, emailBlocked: "unavailable", alreadyTold: 0, notified: 0 };
+    }
+  }
+  /** Say what posting did, and who was really told. */
+  function postedToast(base: string, n: any) {
+    if (!n) toast.success(base);
+    else if (n.error || n.skipped === "no-log") toast.warning(`${base}, but nobody was notified.`);
+    else if (n.skipped === "already-sent") toast.success(`${base}. Everyone already had this version, so nobody was notified again.`);
+    else if (n.emailFailed > 0) toast.warning(`${base}. Emailed ${n.email} of ${n.email + n.emailFailed}; ${n.emailFailed} didn't go.`);
+    else if (n.email > 0) toast.success(`${base} and emailed ${n.email}`);
+    else if (n.bell > 0) toast.success(`${base} and notified ${n.bell} ${n.bell === 1 ? "member" : "members"} in the app`);
+    else toast.warning(`${base}, but nobody was reached.`);
   }
   async function confirmPost() {
     await posting.run("post", async () => {
       try {
-        const res = await $fetch<{ paper: MeetingPaperWork }>(papersUrl("/post"), {
+        const res = await $fetch<{ paper: MeetingPaperWork; notice?: any }>(papersUrl("/post"), {
           method: "POST",
-          body: { orgId: opts.orgId.value, date_updated: stamp.value },
+          body: { orgId: opts.orgId.value, date_updated: stamp.value, send: sendNotice.value && ((notice.value?.recipients ?? 0) > 0 || (notice.value?.notified ?? 0) > 0) },
         });
         const wasRevising = revising.value;
         paper.value = res.paper;
         stamp.value = res.paper.date_updated;
         showPost.value = false;
-        toast.success(wasRevising ? "Changes posted" : `${kind === "agenda" ? "Agenda" : "Minutes"} posted`);
+        postedToast(wasRevising ? "Changes posted" : `${kind === "agenda" ? "Agenda" : "Minutes"} posted`, res.notice);
       } catch (e: any) {
         if ((e?.statusCode ?? e?.response?.status) === 409 && e?.data?.data) {
           showPost.value = false;
@@ -271,6 +295,8 @@ export function useMeetingPaper(opts: UseMeetingPaperOptions) {
     useTheirs,
     copyMine,
     showPost,
+    sendNotice,
+    notice,
     revising,
     hasUnposted,
     published,

@@ -13,12 +13,13 @@ import { readItems } from "@directus/sdk";
 import { requireOrgId } from "#core/server/utils/area-reads";
 import { requireMeetingsWork, requireOrgMeeting } from "#core/server/utils/meeting-access";
 import { updateAttendeesBody } from "#core/shared/meetings/attendee-writes";
+import { refreshPaperPdfs } from "#core/server/utils/meeting-paper-file";
 
 // Not in the SDK's typed exports for an untyped collection (as in bank/sync.ts).
 const updateItemsBatch = (collection: string, data: Array<Record<string, unknown>>) => (sdk as any).updateItemsBatch(collection, data);
 
 export default defineEventHandler(async (event) => {
-  await requireUserSession(event);
+  const session = await requireUserSession(event);
   const body = await readBody(event).catch(() => null);
   const orgId = requireOrgId(body?.orgId);
   const id = String(getRouterParam(event, "id") ?? "").trim();
@@ -43,5 +44,7 @@ export default defineEventHandler(async (event) => {
   if (ids.some((a) => !here.has(a))) throw createError({ statusCode: 404, message: "Attendee not found" });
 
   await directus.request(updateItemsBatch("hoa_meeting_attendees", attendees));
+  // Posted minutes print the attendance: draw them again (not revised, nobody told).
+  await refreshPaperPdfs(orgId, id, (session.user as { id?: string } | undefined)?.id ?? "");
   return { updated: ids };
 });

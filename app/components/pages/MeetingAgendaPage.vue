@@ -25,7 +25,7 @@ const TYPE_WORD: Record<string, string> = { board: "Board", annual: "Annual", sp
 
 const {
   saving, posting, loaded, loadError, meeting, paper, blocks, origin, conflict, dirty, earlier, save, keepMine, useTheirs, copyMine,
-  showPost, revising, published, empty, canPost, startPost, confirmPost, statusLine,
+  showPost, sendNotice, notice, revising, published, empty, canPost, startPost, confirmPost, statusLine,
 } = useMeetingPaper({
   meetingId: props.meetingId,
   kind: "agenda",
@@ -115,8 +115,14 @@ const planned = computed(() => plannedMinutes(blocks.value));
           <p class="type-meta mr-auto" role="status" data-testid="paper-status">
             {{ statusLine }}<template v-if="dirty"> · unsaved changes</template>
           </p>
-          <!-- MP.5: the "Preview PDF" link goes here. -->
-          <span data-testid="paper-pdf-slot" />
+          <a
+            v-if="paper"
+            :href="`/api/org/meetings/${meetingId}/papers/agenda/pdf?orgId=${encodeURIComponent(selectedOrgId ?? '')}&draft=1`"
+            target="_blank"
+            rel="noopener"
+            class="app-hit t-accent-app underline text-sm"
+            data-testid="paper-pdf-slot"
+          >Preview PDF</a>
           <AppButton type="button" variant="outline" :saving="saving.is('save')" :disabled="(!dirty && !unsavedNew) || !!conflict" data-testid="paper-save" @click="save">Save</AppButton>
           <AppButton type="button" :disabled="!canPost" data-testid="paper-post" @click="startPost">{{ revising ? "Post changes" : "Post agenda" }}</AppButton>
         </div>
@@ -129,6 +135,6 @@ const planned = computed(() => plannedMinutes(blocks.value));
       </div>
     </PageContainer>
 
-    <MeetingPaperPostSheet v-model:open="showPost" :revising="revising" word="agenda" :saving="posting.is('post')" :root="posting.root" @confirm="confirmPost" />
+    <MeetingPaperPostSheet v-model:open="showPost" v-model:send="sendNotice" :notice="notice" :revising="revising" word="agenda" :saving="posting.is('post')" :root="posting.root" @confirm="confirmPost" />
   </div>
 </template>

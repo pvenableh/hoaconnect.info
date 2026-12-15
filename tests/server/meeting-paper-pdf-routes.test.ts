@@ -15,6 +15,14 @@ vi.mock("@directus/sdk", async () => ({
   readAssetArrayBuffer: (id: string) => ({ op: "asset", id }),
 }));
 
+vi.mock("#core/server/utils/meeting-paper-send", () => ({
+  planPaperSend: async () => ({ audience: [], emailTo: [], bellTo: [], demo: false }),
+  sendPaperNotice: async () => ({ skipped: "nobody", told: 0, bell: 0, push: 0, email: 0, emailFailed: 0, already: 0, demo: false }),
+  alreadyToldUsers: async () => new Set<string>(),
+  paperVersionKey: () => "v",
+}));
+vi.mock("#core/server/utils/reminders", () => ({ reminderSchema: async () => true }));
+
 /** Every layout the drawing was asked for, in order. */
 const drawn: PaperLayout[] = [];
 vi.mock("#core/server/utils/meeting-paper-pdf", async (orig) => {
@@ -77,7 +85,7 @@ function db(): Db {
 const state: { who: Who; db: Db } = { who: WHO.admin, db: db() };
 /** The bytes each uploaded file carries, by file id; and what to break. */
 const bytes = new Map<string, Buffer>();
-const fail = { upload: false, asset: false };
+const fail = { upload: false, asset: false, replace: false };
 const usage: number[] = [];
 
 type Call = (o: { query?: any; body?: any; params?: any }) => Promise<any>;
@@ -89,7 +97,7 @@ const route = async (path: string): Promise<Call> => {
   };
 };
 
-let put: Call, post: Call, approve: Call, pdf: Call;
+let put: Call, post: Call, approve: Call, pdf: Call, patchMeeting: Call, removeMeeting: Call;
 beforeAll(async () => {
   stubGlobals(state);
   vi.stubGlobal("requireAreaWork", areaGate(state));
@@ -108,6 +116,12 @@ beforeAll(async () => {
           return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
         }
         if (op.op === "uploadFiles" && fail.upload) throw new Error("storage is down");
+        if (op.op === "updateItem" && op.collection === "directus_files" && op.data instanceof FormData) {
+          // A file's bytes replaced under the same id.
+          if (fail.upload || fail.replace) throw new Error("storage is down");
+          bytes.set(op.id, Buffer.from(await (op.data.get("file") as File).arrayBuffer()));
+          return { id: op.id };
+        }
         const out = await real.request(op);
         if (op.op === "uploadFiles") bytes.set(out.id, Buffer.from(await (op.form.get("file") as File).arrayBuffer()));
         return out;
@@ -119,6 +133,8 @@ beforeAll(async () => {
   post = await route(`${dir}/[kind]/post.post`);
   approve = await route(`${dir}/[kind]/approve.post`);
   pdf = await route(`${dir}/[kind]/pdf.get`);
+  patchMeeting = await route("#core/server/api/org/meetings/[id].patch");
+  removeMeeting = await route("#core/server/api/org/meetings/[id].delete");
 });
 let errors: ReturnType<typeof vi.spyOn>;
 beforeEach(() => {
@@ -129,6 +145,7 @@ beforeEach(() => {
   drawn.length = 0;
   fail.upload = false;
   fail.asset = false;
+  fail.replace = false;
   errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
 });
 afterEach(() => errors.mockRestore());
@@ -165,7 +182,27 @@ describe("posting stores the PDF as a meeting file", () => {
     expect(files()).toHaveLength(0);
   });
 
-  it("a repost replaces the file: the new one is named, the old one is deleted and its bytes given back", async () => {
+  it("a repost replaces the file's bytes in place: the id an email linked, its mark, folder and name all stay", async () => {
+    await save([block("v1")]);
+    await post(q());
+    const first = papers()[0]!.pdf_file;
+    const before = Buffer.from(bytes.get(first)!);
+    const meta = { ...files().find((f) => f.id === first)! };
+    touch("2026-12-02T09:00:00.000Z");
+    await save([block("v2")], { date_updated: "2026-12-02T09:00:00.000Z" });
+    const out = await post(q());
+    expect(out.pdf).toBe(true);
+    expect(papers()[0]!.pdf_file).toBe(first);
+    expect(files().map((f) => f.id)).toEqual([first]);
+    expect(files()[0]).toMatchObject({ description: "record-meeting", folder: meta.folder, filename_download: meta.filename_download, title: meta.title });
+    expect(bytes.get(first)!.equals(before)).toBe(false);
+    expect(isPdf(bytes.get(first)!)).toBe(true);
+    expect(usage).toHaveLength(1); // counted when first stored, not again
+    expect(drawn.at(-1)!.footer).toContain("Revised ");
+    expect(rowTexts(drawn.at(-1)!)).toEqual(["v2"]);
+  });
+
+  it("when the bytes cannot be replaced a repost stores a new file, names it, and deletes the old one", async () => {
     await save([block("v1")]);
     await post(q());
     const first = papers()[0]!.pdf_file;
@@ -173,14 +210,15 @@ describe("posting stores the PDF as a meeting file", () => {
     state.db.directus_files!.find((f) => f.id === first)!.filesize = size;
     touch("2026-12-02T09:00:00.000Z");
     await save([block("v2")], { date_updated: "2026-12-02T09:00:00.000Z" });
+    fail.replace = true;
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     const out = await post(q());
+    warn.mockRestore();
     expect(out.pdf).toBe(true);
     const second = papers()[0]!.pdf_file;
     expect(second).not.toBe(first);
     expect(files().map((f) => f.id)).toEqual([second]);
     expect(usage.at(-1)).toBe(-size);
-    expect(drawn.at(-1)!.footer).toContain("Revised ");
-    expect(rowTexts(drawn.at(-1)!)).toEqual(["v2"]);
   });
 
   it("keeps an agenda's PDF and the minutes' PDF apart", async () => {
@@ -226,7 +264,7 @@ describe("approving refreshes the stored PDF", () => {
   };
   const body = (extra: Record<string, unknown> = {}) => ({ params: { id: M.all, kind: "minutes" }, body: { orgId: ORG, ...extra } });
 
-  it("draws the minutes again without the draft line, and replaces the file", async () => {
+  it("draws the minutes again without the draft line, in the same file", async () => {
     await postMinutes();
     const first = papers()[0]!.pdf_file;
     expect(drawn.at(-1)).toMatchObject({ kindLabel: "MINUTES", draftLine: "DRAFT — NOT YET APPROVED" });
@@ -234,8 +272,8 @@ describe("approving refreshes the stored PDF", () => {
     expect(out).toMatchObject({ pdf: true, paper: { status: "approved" } });
     expect(drawn.at(-1)).toMatchObject({ draftLine: null });
     expect(drawn.at(-1)!.footer).toContain("Approved Feb 11, 2027");
-    expect(papers()[0]!.pdf_file).not.toBe(first);
-    expect(files().map((f) => f.id)).toEqual([papers()[0]!.pdf_file]);
+    expect(papers()[0]!.pdf_file).toBe(first);
+    expect(files().map((f) => f.id)).toEqual([first]);
   });
 
   it("an approval stands when the PDF cannot be refreshed, and the old file stays", async () => {
@@ -393,5 +431,82 @@ describe("GET papers/[kind]/pdf", () => {
   it("is a 400 for a bad kind or a missing orgId", async () => {
     await expect(pdf(q(M.all, "notes"))).rejects.toMatchObject({ statusCode: 400 });
     await expect(pdf({ params: { id: M.all, kind: "agenda" }, query: {} })).rejects.toMatchObject({ statusCode: 400 });
+  });
+});
+
+describe("editing the meeting after posting", () => {
+  const edit = (over: Record<string, unknown> = {}) =>
+    patchMeeting({
+      params: { id: M.all },
+      body: { orgId: ORG, title: "Board of Directors Meeting", type: "board", status: "scheduled", meeting_date: "2999-01-01T23:00:00Z", location: "Clubhouse", virtual_url: "", is_published: true, target_audience: "all", ...over },
+    });
+
+  it("draws the stored PDF again with the new title, place and date, in the same file, without revising or telling anyone", async () => {
+    await save([block("Call to order")]);
+    await post(q());
+    const before = { ...papers()[0]! };
+    const bytesBefore = bytes.get(before.pdf_file)!;
+    drawn.length = 0;
+    await edit({ title: "Special Board Meeting", location: "The Library", meeting_date: "2999-02-03T23:00:00Z" });
+    expect(drawn).toHaveLength(1);
+    expect(drawn[0]).toMatchObject({ title: "Special Board Meeting", where: "The Library" });
+    expect(drawn[0]!.when).toContain("February 3, 2999");
+    const after = papers()[0]!;
+    expect(after.pdf_file).toBe(before.pdf_file);
+    expect(files().map((f) => f.id)).toEqual([before.pdf_file]);
+    expect(bytes.get(before.pdf_file)!.equals(bytesBefore)).toBe(false);
+    expect(isPdf(bytes.get(before.pdf_file)!)).toBe(true);
+    // Not revised, not sent, and what members see is untouched.
+    expect(after).toMatchObject({ revised_at: null, status: "posted" });
+    expect(after.sent_at ?? null).toBe(before.sent_at ?? null);
+    expect(after.sent_count ?? null).toBe(before.sent_count ?? null);
+    expect(after.posted_blocks).toEqual(before.posted_blocks);
+  });
+
+  it("draws what was POSTED, not the edits since", async () => {
+    await save([block("Posted wording")]);
+    await post(q());
+    touch("2026-12-02T09:00:00.000Z");
+    await save([block(DRAFT)], { date_updated: "2026-12-02T09:00:00.000Z" });
+    await edit({ location: "Elsewhere" });
+    expect(rowTexts(drawn.at(-1)!)).toEqual(["Posted wording"]);
+  });
+
+  it("a meeting with nothing posted draws nothing, and a failed redraw never fails the edit", async () => {
+    await edit({ title: "Renamed" });
+    expect(drawn).toHaveLength(0);
+    await save([block("a")]);
+    await post(q());
+    const file = papers()[0]!.pdf_file;
+    fail.upload = true;
+    await expect(edit({ title: "Renamed again" })).resolves.toMatchObject({ meeting: { id: M.all } });
+    expect(papers()[0]!.pdf_file).toBe(file);
+  });
+});
+
+describe("deleting a meeting removes its papers' PDFs", () => {
+  it("deletes both stored PDFs, the agenda's and the minutes', and gives their bytes back", async () => {
+    await save([block("a")]);
+    await post(q());
+    await save([{ type: "paragraph", text: "We met." }], {}, M.all, "minutes");
+    await post(q(M.all, "minutes"));
+    const stored = papers().map((r) => r.pdf_file);
+    expect(stored).toHaveLength(2);
+    expect(files()).toHaveLength(2);
+    for (const f of files()) f.filesize = bytes.get(f.id)!.length;
+    usage.length = 0;
+    await removeMeeting({ params: { id: M.all }, query: { orgId: ORG } });
+    expect(state.db.hoa_meetings!.some((m) => m.id === M.all)).toBe(false);
+    expect(files()).toHaveLength(0);
+    expect(usage.reduce((n, v) => n + v, 0)).toBeLessThan(0);
+  });
+
+  it("leaves another meeting's PDFs alone", async () => {
+    await save([block("a")]);
+    await post(q());
+    await save([block("b")], {}, M.owners);
+    await post(q(M.owners));
+    await removeMeeting({ params: { id: M.all }, query: { orgId: ORG } });
+    expect(files().map((f) => f.id)).toEqual([papers().find((r) => r.meeting === M.owners)!.pdf_file]);
   });
 });

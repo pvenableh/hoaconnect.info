@@ -51,3 +51,35 @@ describe("renderMeetingPaperPdf", () => {
     expect(pages(await renderMeetingPaperPdf({ logo: null, accent: null }, layout))).toBe(2);
   });
 });
+
+describe("a table's row dividers", () => {
+  /** The page's drawing operators, in the order they were written. */
+  const operators = async (blocks: ReturnType<typeof blocksOf>) => {
+    const { inflateSync } = await import("node:zlib");
+    const pdf = await renderMeetingPaperPdf({ logo: null, accent: null }, make({ kind: "minutes", blocks }));
+    const raw = pdf.toString("latin1");
+    const ops: string[] = [];
+    for (const m of raw.matchAll(/stream\r?\n([\s\S]*?)\r?\nendstream/g)) {
+      try {
+        ops.push(...inflateSync(Buffer.from(m[1]!, "latin1")).toString("latin1").split("\n"));
+      } catch {
+        // Not a content stream.
+      }
+    }
+    return ops;
+  };
+
+  it("every row after the first has a line along its top, drawn after its tint so the tint cannot cover it", async () => {
+    const rows = [1, 2, 3, 4].map((i) => ({ label: `Label ${i}`, value: `Value ${i}` }));
+    const ops = await operators(blocksOf([{ type: "callout", kind: "figures", rows }]));
+    // The four tinted data rows are the "re" operators of full table width after the header's.
+    const fills = ops.map((o, i) => ({ o, i })).filter(({ o }) => /^54\. [\d.]+ 504\. -[\d.]+ re$/.test(o));
+    const dataRows = fills.slice(-4);
+    expect(dataRows).toHaveLength(4);
+    dataRows.slice(1).forEach(({ o, i }) => {
+      const top = o.split(" ")[1]!;
+      const line = ops.findIndex((x, k) => k > i && x === `54. ${top} m` && ops[k + 1] === `558. ${top} l`);
+      expect(line, `a divider at the top of the row at y=${top}`).toBeGreaterThan(i);
+    });
+  });
+});

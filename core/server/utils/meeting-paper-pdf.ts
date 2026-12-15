@@ -273,7 +273,10 @@ export function drawMeetingPaper(pdf: jsPDF, ctx: PaperPdfContext, layout: Paper
       });
       stroke(MARGIN, y, MARGIN, y + h, edge);
       stroke(RIGHT, y, RIGHT, y + h, edge);
-      stroke(MARGIN, y + h, RIGHT, y + h, edge, r === row.rows.length - 1 ? 0.75 : 0.4);
+      // A divider is drawn at the TOP of the row that follows it, after that row's tint, never at the foot
+      // of the row above: the next row's fill would paint over half of it and a viewer can lose the line.
+      if (r > 0) stroke(MARGIN, y, RIGHT, y, edge, 0.5);
+      if (r === row.rows.length - 1) stroke(MARGIN, y + h, RIGHT, y + h, edge, 0.75);
       y += h;
     });
     y += 6;
