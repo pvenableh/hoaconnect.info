@@ -104,7 +104,8 @@ export function ownerVendorYears(input: OwnerVendorInput): VendorPageYear[] | nu
 
 const refOf = (e: VendorExpense): string | null => {
   const ref = e.vendor_ref;
-  return (ref && typeof ref === "object" ? ref.id : ref) || null;
+  if (!ref) return null;
+  return typeof ref === "string" ? ref : ref.id || null;
 };
 
 /** The vendors that have a page: for the board, any with an expense; for an owner, any `ownerVendorYears` would open. */

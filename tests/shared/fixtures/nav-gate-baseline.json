@@ -1308,6 +1308,16 @@
     "president"
    ]
   },
+  "/finances/vendors/x": {
+   "module": "expenses",
+   "admits": [
+    "admin",
+    "owner",
+    "director",
+    "treasurer",
+    "president"
+   ]
+  },
   "/financials": {
    "module": "financial_reports",
    "admits": [

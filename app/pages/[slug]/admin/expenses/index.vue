@@ -331,7 +331,7 @@ const router = useRouter();
 watch(
   [expenses, () => route.query.expense],
   async ([rows, id]) => {
-    if (!import.meta.client || !id || !data.value) return;
+    if (!id || !data.value) return;
     const row = rows.find((e) => e.id === id);
     if (row) record.value = row;
     else toast.error("That expense isn't in this list.");

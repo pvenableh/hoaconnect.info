@@ -18,7 +18,10 @@ vi.stubGlobal("definePageMeta", () => {});
 vi.stubGlobal("useOrgNavigation", () => ({ buildOrgPath: (p: string) => `/demo${p}` }));
 vi.stubGlobal("useSelectedOrg", async () => ({ selectedOrgId: ref("org1") }));
 vi.stubGlobal("useDirectusItems", () => ({ list: vi.fn() }));
-vi.stubGlobal("useAsyncData", async () => ({ data: ref(vendors), status: ref("success"), error: ref(null) }));
+const withPages = ref<string[]>([]);
+vi.stubGlobal("useAsyncData", async (key: unknown) => ({ data: typeof key === "function" ? withPages : ref(vendors), status: ref("success"), error: ref(null) }));
+vi.stubGlobal("useNavContext", () => ({ ctx: ref({}) }));
+vi.stubGlobal("useModules", () => ({ isEnabled: () => true }));
 vi.stubGlobal("useRoute", () => ({ query: {} }));
 vi.stubGlobal("useRouter", () => ({ replace: vi.fn() }));
 vi.stubGlobal("useHead", () => {});
@@ -67,6 +70,14 @@ describe("vendors", () => {
     expect(hrefs).toEqual(["tel:5551234567", "sms:5551234567", "mailto:joe@acme.test", "https://acme.test"]);
     const ann = w.findAll("[data-testid=vendor-row]")[0]!;
     expect(ann.findAll("[data-testid=vendor-verbs] a").map((a) => a.text())).toEqual(["Email"]);
+    expect(w.find("[data-testid=vendor-page-link]").exists()).toBe(false);
+  });
+
+  it("links only a vendor whose page the server says opens", async () => {
+    withPages.value = [String(vendors[0]!.id)];
+    const w = await mountPage(VendorsPage);
+    expect(w.findAll("[data-testid=vendor-page-link]")).toHaveLength(1);
+    withPages.value = [];
   });
 });
 

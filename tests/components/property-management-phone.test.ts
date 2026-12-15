@@ -33,6 +33,8 @@ vi.stubGlobal("useSelectedOrg", async () => ({ selectedOrgId: ref("org1"), curre
 vi.stubGlobal("useDirectusItems", (c: string) => (c === "hoa_vendors" ? vendorsApi : c === "hoa_members" ? membersApi : orgApi));
 vi.stubGlobal("useTabQuery", () => tab);
 vi.stubGlobal("useAiContext", () => ({ setContext: vi.fn(), clearContext: vi.fn() }));
+vi.stubGlobal("useOrgNavigation", () => ({ buildOrgPath: (p: string) => `/demo${p}` }));
+vi.stubGlobal("useModules", () => ({ isEnabled: () => true }));
 vi.stubGlobal("$fetch", fetchMock);
 
 const { default: Page } = await import("../../app/components/pages/SettingsPropertyManagementPage.vue");

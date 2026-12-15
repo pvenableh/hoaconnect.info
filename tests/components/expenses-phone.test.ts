@@ -54,6 +54,10 @@ const expenses = [
 
 vi.stubGlobal("resolveComponent", resolveComponent);
 vi.stubGlobal("onMounted", onMounted);
+const route = { query: {} as Record<string, string> };
+const replaceMock = vi.fn();
+vi.stubGlobal("useRoute", () => route);
+vi.stubGlobal("useRouter", () => ({ replace: replaceMock }));
 vi.stubGlobal("definePageMeta", () => {});
 vi.stubGlobal("useSelectedOrg", async () => ({ selectedOrgId: ref("org1") }));
 vi.stubGlobal("useConfirm", () => ({ confirm: confirmMock, prompt: promptMock }));
@@ -153,6 +157,8 @@ const menuLabels = (el: any) => el.findAll("[data-verb]").map((b: any) => b.text
 
 beforeEach(() => {
   compact.value = true;
+  route.query = {};
+  replaceMock.mockClear();
   confirmMock.mockReset().mockResolvedValue(false);
   promptMock.mockReset().mockResolvedValue(null);
   Object.values(api).forEach((f) => f.mockClear());
@@ -207,6 +213,13 @@ describe("expenses on a phone: the row", () => {
 });
 
 describe("expenses on a phone: the record", () => {
+  it("?expense= (a vendor's page) opens that record and leaves the address clean", async () => {
+    route.query = { expense: "e1", keep: "1" };
+    const w = await mountPage();
+    expect(w.getComponent(ExpensesRecordSheet).props("expense")).toMatchObject({ id: "e1" });
+    expect(replaceMock).toHaveBeenCalledExactlyOnceWith({ query: { keep: "1" } });
+  });
+
   it("a row opens the record: the moved facts and the row's actions", async () => {
     const w = await mountPage();
     await rowEl(w, "e2").trigger("click");
