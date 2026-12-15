@@ -188,6 +188,16 @@ describe("an unshared year", () => {
   });
 });
 
+describe("months the board typed (docs/spec-finance-dashboard.md §6.2)", () => {
+  it("a year with typed months in use cannot be shared; a switched one can", async () => {
+    state.db.past_years![0]!.state = "closed";
+    state.db.month_totals = [{ id: "mt", organization: ORG, month: "2026-03", set_aside_at: null }];
+    expect(await refused(share())).toMatchObject({ status: 409, reason: "typed_months" });
+    state.db.month_totals![0]!.set_aside_at = "2027-01-01";
+    expect(await share()).toMatchObject({ shared: true });
+  });
+});
+
 describe("the Secretary shares and sets Owned Since (PB.9c)", () => {
   /** Ann's seat, holding another office. */
   const seat = (office: string) => {

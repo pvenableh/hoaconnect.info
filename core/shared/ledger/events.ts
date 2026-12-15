@@ -620,6 +620,51 @@ const CATALOGUE = [
     note: "An adopted budget was changed, with the reason and the figures it had before.",
   },
   {
+    key: "month_totals_published",
+    label: "Monthly totals published",
+    icon: "calendar-plus",
+    category: "money",
+    // The board's only, always: owners read the figures on Finances (docs/spec-finance-dashboard.md §6.5).
+    defaultVisibility: "board",
+    note: "The board typed a month's money in and out and filed its bank statement.",
+  },
+  {
+    key: "month_totals_changed",
+    label: "Monthly totals changed",
+    icon: "calendar-cog",
+    category: "money",
+    // The board's only, always: owners read the figures on Finances (docs/spec-finance-dashboard.md §6.5).
+    defaultVisibility: "board",
+    note: "A typed month was changed, with the reason and the figures it had before.",
+  },
+  {
+    key: "month_totals_removed",
+    label: "Monthly totals removed",
+    icon: "calendar-x",
+    category: "money",
+    // The board's only, always: owners read the figures on Finances (docs/spec-finance-dashboard.md §6.5).
+    defaultVisibility: "board",
+    note: "A typed month was removed, with the reason and its figures. Its bank statement was withdrawn.",
+  },
+  {
+    key: "month_source_changed",
+    label: "Finances source changed",
+    icon: "arrow-right-left",
+    category: "money",
+    // The board's only, always: owners read the figures on Finances (docs/spec-finance-dashboard.md §6.5).
+    defaultVisibility: "board",
+    note: "A year on Finances was switched between typed months and recorded money, with the reason.",
+  },
+  {
+    key: "month_statement_access_changed",
+    label: "Statement access changed",
+    icon: "file-lock",
+    category: "money",
+    // The board's only, always: owners read the figures on Finances (docs/spec-finance-dashboard.md §6.5).
+    defaultVisibility: "board",
+    note: "A month's bank statement was opened to every member, or closed to all but the board.",
+  },
+  {
     key: "special_assessment_published",
     label: "Special assessment published",
     icon: "landmark",

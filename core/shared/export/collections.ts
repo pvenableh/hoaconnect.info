@@ -412,6 +412,9 @@ export const EXPORT_MAP: readonly ExportEntry[] = [
     shareableRows: { field: "state", keep: ["adopted"], note: "Adopted budgets only. Drafts stay in the community's own full export." },
   }),
   via("budget_lines", "Budget lines", "budgets", "budget", BOTH),
+  // Typed months (docs/spec-finance-dashboard.md §6): a line can name a fund owners
+  // do not see, so the community's own copy only.
+  direct("month_totals", "Monthly totals typed by the board", FULL_ONLY),
   // Bank feed (docs/spec-bank-accounts.md): what the bank said, with the
   // matches a person confirmed. No sealed token lives here (that is on the
   // connection row, full only); the feed names no household.

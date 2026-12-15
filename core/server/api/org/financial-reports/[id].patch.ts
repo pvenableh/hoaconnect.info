@@ -10,8 +10,15 @@
  * longer changes. Each writes its ledger entry (visible to owners when the
  * audience is owners) and nothing else: no bell or email. A change to
  * `period_end` rewrites `fiscal_year`.
+ *
+ * A typed month's statement (docs/spec-finance-dashboard.md §6.5) keeps its
+ * status, type and dates: the month owns them (409). Who may open it follows
+ * the month sheet's rule, an admin or the Treasurer, and writes the same
+ * board-only ledger line. It is never indexed.
  */
 import { updateItem } from "@directus/sdk";
+import { monthName } from "#core/shared/finance/month-totals";
+import { recordMonthEvent } from "#core/server/utils/month-totals";
 import { buildFinancialReportPublishedEntry, buildFinancialReportWithdrawnEntry } from "#core/shared/ledger/entries";
 
 export default defineEventHandler(async (event) => {
@@ -23,11 +30,22 @@ export default defineEventHandler(async (event) => {
 
   const { rows, viewer, org } = await readReportContext(event, orgId, {
     report: { collection: "hoa_financial_reports", filter: { _and: [{ id: { _eq: id } }, { organization: { _eq: orgId } }] }, fields: REPORT_FIELDS, limit: 1 },
+    typedMonth: { collection: "month_totals", filter: { organization: { _eq: orgId }, statement: { _eq: id } }, fields: ["month"], limit: 1 },
   });
   requireReportWriter(viewer);
   const row = rows.report?.[0];
   if (!row) throw createError({ statusCode: 404, message: "Report not found." });
   if (row.status === "withdrawn") throw createError({ statusCode: 409, message: "A withdrawn report stays on record and can't change." });
+
+  const month = rows.typedMonth?.[0]?.month as string | undefined;
+  if (month) {
+    if (patch.status || patch.report_type || patch.period_start !== undefined || patch.period_end) {
+      throw createError({ statusCode: 409, message: `This statement belongs to ${monthName(month)}. Change it there, on Finances.` });
+    }
+    if (patch.audience && patch.audience !== row.audience && !viewer.bills) {
+      throw createError({ statusCode: 403, message: "Only an admin or the Treasurer can change who opens a month's statement." });
+    }
+  }
 
   const next: Record<string, unknown> = {};
   for (const k of ["title", "report_type", "period_start", "period_end", "source", "audience", "notes"] as const) {
@@ -69,6 +87,10 @@ export default defineEventHandler(async (event) => {
     recorded = await recordReportEntry(
       entryKind === "published" ? buildFinancialReportPublishedEntry(common) : buildFinancialReportWithdrawnEntry({ ...common, reason: patch.reason! })
     );
+  }
+  if (month) {
+    if (patch.audience && patch.audience !== row.audience) recorded = await recordMonthEvent(event, { orgId, org }, { kind: "statement_access", month, open: patch.audience === "owners" });
+    return { report: reportOut(after, false), recorded };
   }
   // Ask the HOA. Neither call throws; the catch covers anything before their own try.
   // Withdrawn leaves the index; a published report is re-read on any edit (audience, title, period).
