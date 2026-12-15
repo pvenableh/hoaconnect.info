@@ -31,6 +31,6 @@ const { buildOrgPath } = useOrgNavigation();
         <span class="type-body tabular-nums shrink-0">{{ money(l.amount) }}</span>
       </li>
     </ul>
-    <NuxtLink v-if="board" :to="buildOrgPath('/admin/expenses')" class="type-meta underline">Open Expenses</NuxtLink>
+    <NuxtLink v-if="board && !fromStatements" :to="buildOrgPath('/admin/expenses')" class="type-meta underline">Open Expenses</NuxtLink>
   </section>
 </template>
