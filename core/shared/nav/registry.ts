@@ -47,7 +47,9 @@ export type NavNeed =
    * Any one of them holds. Unlike a bare `module` need, a module named in here
    * is also checked by nav-gate (meetsAccess), so it closes the page too.
    */
-  | { any: readonly NavNeed[] };
+  | { any: readonly NavNeed[] }
+  /** Every one of them holds (an owner AND the community's switch, inside an `any` with a board capability). */
+  | { all: readonly NavNeed[] };
 
 /**
  * What an entry is for (docs/plan-operate-first-ux.md §3.1): building the
@@ -268,7 +270,7 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
   { id: "ledger", app: "community", group: "board", fallbackGroup: "publish", kind: "operate", label: "Ledger", icon: "history", path: "/ledger", needs: [{ any: [mod(FINANCE_FEATURES), cap("money:read")] }] },
   { id: "pay", app: "money", group: "coming-in", kind: "operate", label: "Payments", icon: "credit-card", path: "/payments", needs: [mod("payments")], description: "Your dues, charges and receipts." },
   // Where the money went, by category and month (docs/spec-finance-dashboard.md §1). The route answers 403 when the community turns it off; the row hides with the switch.
-  { id: "finances", app: "money", group: "books", kind: "operate", label: "Finances", icon: "chart-no-axes-column", path: "/finances", needs: [mod("expenses"), { residency: "owner" }, { orgFlag: "owners_see_finances" }], description: "Where the money came from and where it went." },
+  { id: "finances", app: "money", group: "books", kind: "operate", label: "Finances", icon: "chart-no-axes-column", path: "/finances", needs: [mod("expenses"), { any: [cap("money:read"), { all: [{ residency: "owner" }, { orgFlag: "owners_see_finances" }] }] }], description: "Where the money came from and where it went." },
   // What the board posted for owners, by fiscal year (docs/spec-finance-levels.md §6).
   { id: "financials", app: "money", group: "books", kind: "operate", label: "Posted reports", icon: "file-chart-column", path: "/financials", needs: [mod("financial_reports")], description: "Budgets, statements and audits your board has posted." },
   // What the board is waiting on (docs/spec-money-approvals.md). Every board seat.
@@ -573,6 +575,7 @@ export function holds(need: NavNeed, ctx: NavContext): boolean {
     return keys.some((k) => ctx.isEnabled(k));
   }
   if ("any" in need) return need.any.some((n) => holds(n, ctx));
+  if ("all" in need) return need.all.every((n) => holds(n, ctx));
   if ("chat" in need) return ctx.admin || ctx.chat === true;
   if ("pastHelper" in need) return ctx.pastHelper === true;
   if ("pastManager" in need) return ctx.pastManager === true;

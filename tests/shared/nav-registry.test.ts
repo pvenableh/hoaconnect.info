@@ -420,6 +420,13 @@ describe("Finances for owners (docs/plan-finance-dashboard.md §4)", () => {
     expect(visiblePills("payments", admin).map((p) => p.id)).toContain("finances-admin");
   });
 
+  it("a board seat sees the row whether or not they own a home, and with the owners' switch off; a tenant never", () => {
+    const off = (over: Partial<NavContext>) => ctx({ orgFlag: (f) => f !== "owners_see_finances", ...over });
+    expect(dock(off({ residency: "none", actors: ["member", "board_treasurer"] }))).toContain("finances");
+    expect(dock(off({ residency: "owner", actors: ["member", "board_treasurer"] }))).toContain("finances");
+    expect(dock(ctx({ residency: "tenant" }))).not.toContain("finances");
+  });
+
   it("the owner's PDFs row reads Posted reports", () => {
     expect(NAV_ENTRIES.find((e) => e.id === "financials")?.label).toBe("Posted reports");
   });
