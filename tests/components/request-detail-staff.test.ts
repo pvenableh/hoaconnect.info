@@ -252,4 +252,25 @@ describe("CommentComposer as staff Reply", () => {
       expect(post).not.toHaveBeenCalled();
     }
   });
+
+  it.each([false, true])("posts the mentions left in the text, not one deleted before posting (routed: %s)", async (routed) => {
+    createComment.mockClear();
+    const post = vi.fn(async () => ({ id: "n1" }));
+    const w = mount(CommentComposer, {
+      props: { targetCollection: "hoa_requests", targetId: "r1", organizationId: "org", canPostInternal: true, reply: true },
+      global: {
+        components: { AppSwitch, ChannelsChannelEditor, AppButton, Icon: pass("i") },
+        provide: { [INTERNAL_NOTES_KEY as symbol]: { post, refresh: vi.fn(), routed: () => routed } },
+      },
+    });
+    if (routed) await w.get("[data-testid=comment-internal] input").trigger("change");
+    const editor = w.getComponent(ChannelsChannelEditor);
+    editor.vm.$emit("mention", { id: "u-gone" });
+    editor.vm.$emit("mention", { id: "u-kept" });
+    (w.vm as any).$.setupState.body = '<p><span data-type="mention" data-id="u-kept">@Kept</span> hello</p>';
+    await nextTick();
+    await w.get("[data-testid=comment-submit]").trigger("click");
+    await flushPromises();
+    expect(routed ? post : createComment).toHaveBeenCalledWith(expect.objectContaining({ mentionedUsers: ["u-kept"] }));
+  });
 });

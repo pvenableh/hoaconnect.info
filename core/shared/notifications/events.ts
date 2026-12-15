@@ -34,7 +34,9 @@ export type NotifyAudience =
   /** The org's admins and property managers. */
   | { kind: "admins" }
   /** People already involved with a target item — commenters, submitter, assignee. */
-  | { kind: "participants"; collection: string; id: string };
+  | { kind: "participants"; collection: string; id: string }
+  /** Only the plan's `mention.userIds` (an edited comment). */
+  | { kind: "mentioned" };
 
 export interface NotifyEventPlan {
   category: NotificationCategory;
@@ -60,6 +62,12 @@ export interface NotifyEventPlan {
    * `bodyHtml` is escaped here; the send path adds the button's origin.
    */
   email?: NotifyEventEmail;
+  /**
+   * The people a comment names, and what they read in place of `subject` and
+   * `message`. The ids come from the browser: the server tells only those who
+   * may read the comment (core/server/utils/comment-access.ts).
+   */
+  mention?: { userIds: string[]; subject: string; message: string };
 }
 
 export interface NotifyEventEmail {
@@ -125,6 +133,11 @@ function excerpt(text: unknown, max = 140): string {
     .trim();
   if (s.length <= max) return s;
   return `${s.slice(0, max - 1).trimEnd()}…`;
+}
+
+/** The user ids in a comment's `mentioned_users` JSON, each once; anything else in it is dropped. */
+export function mentionedIds(value: unknown): string[] {
+  return Array.isArray(value) ? [...new Set(value.filter((id): id is string => typeof id === "string" && !!id))] : [];
 }
 
 const MEETING_TYPE_LABELS: Record<string, string> = {
@@ -229,14 +242,17 @@ export function planNotifyEvent(input: NotifyEventInput): NotifyEventPlan | null
       };
     }
 
-    // ── A comment reaches the people already in the conversation ────────────
+    // ── A comment reaches the people already in the conversation, and whoever
+    //    it mentions. An edit is news only to someone it newly mentions ──────
     case "hoa_comments": {
-      if (input.action !== "create") return null;
       if (item.status && item.status !== "published") return null;
       const target = String(item.target_collection || "");
       const targetId = idOf(item.target_id) || String(item.target_id || "");
       if (!target || !targetId) return null;
       const actorId = idOf(item.user_created);
+      const mentioned = mentionedIds(item.mentioned_users).filter((id) => id !== actorId);
+      const edited = input.action === "update";
+      if (edited && !mentioned.length) return null;
       const who = nameOf(item.user_created, "Someone");
       const body = excerpt(item.body);
       const pathFor = COMMENT_TARGET_PATHS[target];
@@ -244,15 +260,28 @@ export function planNotifyEvent(input: NotifyEventInput): NotifyEventPlan | null
         // Internal board notes are still comments to the people who can see
         // them; who those people are is the server resolver's problem, and it
         // is the only thing `is_internal` changes here.
+        //
+        // A mention in a comment is governed by the Comments switch, as one in
+        // a channel message is by the channel's (channel-fanout.ts): the same
+        // bell and push as any comment, never an email.
         category: "comment",
         subject: `${who} commented`,
         message: body || `${who} left a comment.`,
         collection: "hoa_comments",
         item: itemId,
         path: pathFor ? pathFor(targetId) : null,
-        audience: { kind: "participants", collection: target, id: targetId },
+        audience: edited ? { kind: "mentioned" } : { kind: "participants", collection: target, id: targetId },
         once: false,
         actorId,
+        ...(mentioned.length
+          ? {
+              mention: {
+                userIds: mentioned,
+                subject: `${who} mentioned you`,
+                message: body ? `In a comment: "${body}"` : `${who} mentioned you in a comment.`,
+              },
+            }
+          : {}),
       };
     }
 

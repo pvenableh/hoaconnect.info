@@ -289,6 +289,8 @@ export const useComments = (
       payload.mentioned_users = input.mentionedUsers.length ? input.mentionedUsers : null;
     }
     const updated = await update(id, payload);
+    // The server tells only people this edit newly mentions, once each.
+    if (input.mentionedUsers?.length) announce("hoa_comments", id, "update");
     await refresh();
     return updated;
   };

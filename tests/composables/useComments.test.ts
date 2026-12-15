@@ -8,13 +8,15 @@ import { mentionedUserIds, useComments } from "#core/app/composables/useComments
 
 const update = vi.fn(async (id: string, data: Record<string, unknown>) => ({ id, ...data }));
 const refresh = vi.fn(async () => {});
+const announce = vi.fn();
 
 beforeEach(() => {
   update.mockClear();
   refresh.mockClear();
+  announce.mockClear();
   vi.stubGlobal("useDirectusAuth", () => ({ user: ref({ id: "u1" }) }));
   vi.stubGlobal("useDirectusItems", () => ({ create: vi.fn(), update }));
-  vi.stubGlobal("useNotifyEvent", () => ({ announce: vi.fn() }));
+  vi.stubGlobal("useNotifyEvent", () => ({ announce }));
   vi.stubGlobal("useRealtimeSubscription", () => ({
     data: ref([]),
     isLoading: ref(false),
@@ -52,6 +54,22 @@ describe("editComment", () => {
   it("clears a field passed empty, stored as null like a new comment's", async () => {
     const payload = await edit({ body: "x", attachments: [], mentionedUsers: [] });
     expect(payload).toEqual({ body: "x", attachments: null, mentioned_users: null, is_edited: true });
+  });
+});
+
+describe("announcing an edit", () => {
+  it("asks the server to tell the people mentioned, once the edit is saved", async () => {
+    update.mockImplementationOnce(async (id, data) => {
+      expect(announce).not.toHaveBeenCalled();
+      return { id, ...data };
+    });
+    await edit({ body: "x", mentionedUsers: ["u2"] });
+    expect(announce.mock.calls).toEqual([["hoa_comments", "c1", "update"]]);
+  });
+
+  it("says nothing for an edit with no mention", async () => {
+    await edit({ body: "x", mentionedUsers: [] });
+    expect(announce).not.toHaveBeenCalled();
   });
 });
 
