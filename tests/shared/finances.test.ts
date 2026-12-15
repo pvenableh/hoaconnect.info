@@ -209,8 +209,8 @@ describe("the tests FD.2 owes", () => {
       { date: "2027-03-02", title: "Refund to an owner", amount: 40, vendor: null },
     ]);
     expect(r.byVendor).toEqual([
-      { kind: "vendor", name: "Acme Lawns", total: 300 },
-      { kind: "owner_refunds", name: "Refunds to owners", total: 100 },
+      { key: "v0", kind: "vendor", name: "Acme Lawns", total: 300 },
+      { key: "v1", kind: "owner_refunds", name: "Refunds to owners", total: 100 },
     ]);
     expect(r.atBankNoCategory).toBeNull();
 
@@ -279,9 +279,9 @@ describe("by vendor", () => {
     expenses.push(exp("t1", "2027-02-02", 55, "other", { vendor: "Some Plumber" }), exp("t2", "2027-02-02", 5, "other"));
     const r = buildFinances(base({ expenses }));
     expect(r.byVendor).toHaveLength(12);
-    expect(r.byVendor![0]).toEqual({ vendorId: "v11", kind: "vendor", name: "Vendor 11", total: 1200 });
-    expect(r.byVendor![10]).toEqual({ vendorId: null, kind: "everyone_else", name: "Everyone else", total: 300 });
-    expect(r.byVendor![11]).toEqual({ vendorId: null, kind: "no_vendor", name: "No vendor yet", total: 60 });
+    expect(r.byVendor![0]).toEqual({ key: "v0", vendorId: "v11", kind: "vendor", name: "Vendor 11", total: 1200 });
+    expect(r.byVendor![10]).toEqual({ key: "v10", vendorId: null, kind: "everyone_else", name: "Everyone else", total: 300 });
+    expect(r.byVendor![11]).toEqual({ key: "v11", vendorId: null, kind: "no_vendor", name: "No vendor yet", total: 60 });
   });
 });
 
@@ -317,20 +317,76 @@ describe("payments at the bank with no category", () => {
 });
 
 describe("a tapped vendor's lines", () => {
-  const v = (id: string, name: string) => ({ id, name, hoa_member: null });
+  // `company` is the vendor's name; `name` is an optional contact person.
+  const v = (id: string, company: string | null, name: string | null = null) => ({ id, company, name, hoa_member: null });
   const expenses = [
     exp("e1", "2027-02-01", 300, "insurance", { vendor_ref: v("v1", "Acme") }),
     exp("e2", "2027-03-01", 200, "utilities", { vendor_ref: v("v1", "Acme") }),
-    exp("e3", "2027-03-02", 50, "admin", { vendor_ref: v("v2", "Beta") }),
+    exp("e3", "2027-03-02", 50, "admin", { vendor_ref: v("v2", "Beta", "Bea Contact") }),
     exp("e4", "2027-03-03", 25, "admin", { vendor: "typed only" }),
+    exp("e5", "2027-03-04", 7, "admin", { vendor_ref: v("v3", null, "Pat Person") }),
+    exp("e6", "2027-03-05", 8, "admin", { vendor_ref: v("v4", "Acme") }),
   ];
-  it("lists what that vendor was paid, newest first; the untidied rows answer to No vendor yet", () => {
-    expect(buildFinances(base({ expenses, vendor: "Acme" })).lines?.map((l) => l.amount)).toEqual([200, 300]);
-    expect(buildFinances(base({ expenses, vendor: "No vendor yet" })).lines?.map((l) => l.title)).toEqual(["Expense e4"]);
+  const key = (r: ReturnType<typeof buildFinances>, name: string, n = 0) => r.byVendor!.filter((b) => b.name === name)[n]!.key;
+
+  it("names a vendor by its company, else its contact; never the bare word Vendor for a real one", () => {
+    const names = buildFinances(base({ expenses })).byVendor!.map((b) => b.name);
+    expect(names).toEqual(expect.arrayContaining(["Acme", "Beta", "Pat Person", "No vendor yet"]));
+    expect(names).not.toContain("Vendor");
+    expect(names).not.toContain("Bea Contact");
+  });
+
+  it("lists what the tapped row was paid, newest first; two vendors with one label keep separate lists", () => {
+    const r = buildFinances(base({ expenses }));
+    expect(r.byVendor!.filter((b) => b.name === "Acme")).toHaveLength(2);
+    const first = buildFinances(base({ expenses, vendor: key(r, "Acme", 0) })).lines!.map((l) => l.amount);
+    const second = buildFinances(base({ expenses, vendor: key(r, "Acme", 1) })).lines!.map((l) => l.amount);
+    expect([...first, ...second].sort((a, b) => a - b)).toEqual([8, 200, 300]);
+    expect(first.length + second.length).toBe(3);
+    expect(first.length === 2 ? first : second).toEqual([200, 300]);
+  });
+
+  it("the untidied rows answer to their own key; an unknown key lists nothing", () => {
+    const r = buildFinances(base({ expenses }));
+    expect(buildFinances(base({ expenses, vendor: key(r, "No vendor yet") })).lines?.map((l) => l.title)).toEqual(["Expense e4"]);
+    expect(buildFinances(base({ expenses, vendor: "v99" })).lines).toEqual([]);
     expect(buildFinances(base({ expenses })).lines).toBeNull();
   });
+
   it("an owner gets lines only when the community shows vendors", () => {
-    expect(buildFinances(base({ expenses, viewer: "owner", vendor: "Acme" })).lines).toBeNull();
-    expect(buildFinances(base({ expenses, viewer: "owner", ownersSeeVendors: true, vendor: "Acme" })).lines?.length).toBe(2);
+    expect(buildFinances(base({ expenses, viewer: "owner", vendor: "v0" })).lines).toBeNull();
+    const shown = buildFinances(base({ expenses, viewer: "owner", ownersSeeVendors: true }));
+    expect(buildFinances(base({ expenses, viewer: "owner", ownersSeeVendors: true, vendor: key(shown, "Acme", 0) })).lines?.length).toBeGreaterThan(0);
+  });
+});
+
+describe("vendor names never reach owners while vendors are hidden", () => {
+  const acme = { id: "v-1", company: "Acme Roofing", name: "Ann Contact", hoa_member: null };
+  const expenses = [
+    exp("a", "2027-03-01", 100, "maintenance", { title: "Acme Roofing", vendor_ref: acme, vendor: "Acme Roofing" }),
+    exp("b", "2027-03-02", 50, "utilities", { title: "ann contact", vendor_ref: acme }),
+    exp("c", "2027-03-03", 20, "admin", { title: "Zelle Jo Smith", vendor: "Typed Co" }),
+    exp("d", "2027-03-04", 30, "insurance", { title: "typed co", vendor: "Typed Co" }),
+    exp("e", "2027-03-05", 10, "other", { title: "Roof repair", vendor_ref: acme }),
+  ];
+  const owner = (category: string, ownersSeeVendors = false) => buildFinances(base({ viewer: "owner", expenses, category, ownersSeeVendors }));
+
+  it("a title that is the vendor's label, company, contact or typed text reads as the category", () => {
+    expect(owner("maintenance").lines!.map((l) => l.title)).toEqual(["Repairs and maintenance"]);
+    expect(owner("utilities").lines!.map((l) => l.title)).toEqual(["Utilities"]);
+    expect(owner("insurance").lines!.map((l) => l.title)).toEqual(["Insurance"]);
+    expect(owner("other").lines!.map((l) => l.title)).toEqual(["Roof repair"]);
+  });
+
+  it("the owner JSON holds no vendor name anywhere with the switch off", () => {
+    for (const c of ["maintenance", "utilities", "insurance", "other"]) {
+      const json = JSON.stringify(owner(c));
+      expect(json).not.toMatch(/Acme|Ann Contact/i);
+    }
+    expect(JSON.stringify(owner("insurance"))).not.toMatch(/Typed Co/i);
+  });
+
+  it("with the switch on the title stays as entered", () => {
+    expect(owner("maintenance", true).lines![0]!.title).toBe("Acme Roofing");
   });
 });

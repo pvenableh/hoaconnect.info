@@ -84,7 +84,8 @@ export default defineEventHandler(async (event) => {
   const made = {
     id: pick!.id,
     organization: orgId,
-    title: title ?? (chosen?.label || name || "Paid at the bank"),
+    // The bank's wording can name a person (a Zelle payment): it stays in paid_reference, never the title.
+    title: title ?? (chosen?.label || expenseCategoryLabel(category)),
     vendor: chosen?.label ?? null,
     vendor_ref: chosen?.id ?? null,
     category,

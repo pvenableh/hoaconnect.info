@@ -17,7 +17,7 @@ export function financeRowSpecs(orgId: string) {
     expenses: {
       collection: "payment_expenses",
       filter: { organization: { _eq: orgId }, status: { _eq: "paid" } },
-      fields: ["id", "status", "title", "amount", "category", "fund", "paid_date", "expense_date", "vendor", "vendor_ref.id", "vendor_ref.name", "vendor_ref.hoa_member"],
+      fields: ["id", "status", "title", "amount", "category", "fund", "paid_date", "expense_date", "vendor", "vendor_ref.id", "vendor_ref.name", "vendor_ref.company", "vendor_ref.hoa_member"],
       limit: -1,
     },
   };

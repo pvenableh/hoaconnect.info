@@ -77,7 +77,7 @@ const chartData = computed(() => (data.value?.months ?? []).map((m) => ({ label:
 const pickedTitle = computed(() => {
   const d = data.value;
   if (!d || !picked.value) return "";
-  const what = view.value === "vendor" ? picked.value : (d.byCategory.find((c) => c.category === picked.value)?.label ?? picked.value);
+  const what = view.value === "vendor" ? (d.byVendor?.find((v) => v.key === picked.value)?.name ?? "Vendor") : (d.byCategory.find((c) => c.category === picked.value)?.label ?? picked.value);
   return `${what} · ${month.value ? monthName.value : d.yearLabel}`;
 });
 const cameFrom = computed(() => (data.value?.incomeByType ?? []).filter((i) => i.total));

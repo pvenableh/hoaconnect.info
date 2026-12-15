@@ -32,6 +32,8 @@ import {
 import { operatingFundOf } from "../funds/balances";
 import { fiscalYearOf, fiscalYearRange } from "../finance/reports";
 import { expenseCategoryLabel, INCOME_GROUPS, incomeGroupOf } from "../finance/categories";
+import { vendorLabel } from "../finance/vendors";
+import { nameKey } from "../bank/payment-names";
 import { budgetByCategory, budgetTotal, fiscalMonthIndex, type BudgetLineLike, type BudgetPeriod } from "../finance/budget";
 
 // ── Rows ───────────────────────────────────────────────────────────────────
@@ -54,6 +56,8 @@ export interface FinFund {
 
 export interface FinVendor {
   id: string;
+  /** The vendor's name is `company`; `name` is an optional contact person (`vendorLabel`). */
+  company?: string | null;
   name?: string | null;
   /** Set when the vendor is a member of the community (a refund, a reimbursement). */
   hoa_member?: Ref;
@@ -109,7 +113,7 @@ export interface FinancesInput {
   month?: string | null;
   /** An expense category: its lines for the period come back in `lines`. */
   category?: string | null;
-  /** A By-vendor row's name ("No vendor yet", "Refunds to owners" included): its lines come back in `lines`. Needs the vendor view. */
+  /** A By-vendor row's `key` for the same period: its lines come back in `lines`. Needs the vendor view. */
   vendor?: string | null;
   /** The budgets for `year`, every fund. The reader picks the viewer's. */
   budgets?: FinBudget[] | null;
@@ -151,6 +155,8 @@ export interface FinancesCategoryRow {
 }
 
 export interface FinancesVendorRow {
+  /** Opaque row key ("v0", "v1"…: the rank in this period). A tap asks for it; the server resolves it. Owners get no vendor id, so this is not one. */
+  key: string;
   /** Board only: the directory vendor's id; null for the groups. */
   vendorId?: string | null;
   kind: "vendor" | "everyone_else" | "no_vendor" | "owner_refunds";
@@ -407,6 +413,8 @@ export function buildFinances(input: FinancesInput): FinancesAnswer {
 
   // By vendor: the directory vendor; typed-only is "No vendor yet"; top ten, then everyone else.
   let byVendor: FinancesVendorRow[] | null = null;
+  /** A row's opaque `key` → the group it stands for (a vendor id, "~no_vendor", "~owner_refunds"); "everyone else" has none. */
+  const rowGroup = new Map<string, string>();
   if (!owner || input.ownersSeeVendors) {
     const groups = new Map<string, { vendorId: string | null; name: string; kind: FinancesVendorRow["kind"]; c: number }>();
     const add = (key: string, row: { vendorId: string | null; name: string; kind: FinancesVendorRow["kind"] }, c: number) => {
@@ -423,18 +431,24 @@ export function buildFinances(input: FinancesInput): FinancesAnswer {
       }
       const ref = e.row.vendor_ref && typeof e.row.vendor_ref === "object" ? e.row.vendor_ref : null;
       const refId = idOf(e.row.vendor_ref);
-      if (refId) add(refId, { vendorId: refId, name: ref?.name || "Vendor", kind: "vendor" }, c);
+      if (refId) add(refId, { vendorId: refId, name: vendorLabel(ref), kind: "vendor" }, c);
       else add("~no_vendor", { vendorId: null, name: "No vendor yet", kind: "no_vendor" }, c);
     }
-    const named = [...groups.values()].filter((g) => g.kind === "vendor").sort((a, b) => b.c - a.c || a.name.localeCompare(b.name));
-    const rest = named.slice(10).reduce((s, g) => s + g.c, 0);
-    const rows = named.slice(0, 10).map((g) => ({ vendorId: g.vendorId, kind: g.kind, name: g.name, c: g.c }));
-    if (rest) rows.push({ vendorId: null, kind: "everyone_else", name: "Everyone else", c: rest });
+    const named = [...groups.entries()].filter(([, g]) => g.kind === "vendor").sort(([ka, a], [kb, b]) => b.c - a.c || a.name.localeCompare(b.name) || (ka < kb ? -1 : 1));
+    const rest = named.slice(10).reduce((s, [, g]) => s + g.c, 0);
+    const rows: Array<{ group: string | null; vendorId: string | null; kind: FinancesVendorRow["kind"]; name: string; c: number }> = named
+      .slice(0, 10)
+      .map(([k, g]) => ({ group: k, vendorId: g.vendorId, kind: g.kind, name: g.name, c: g.c }));
+    if (rest) rows.push({ group: null, vendorId: null, kind: "everyone_else", name: "Everyone else", c: rest });
     for (const k of ["~owner_refunds", "~no_vendor"]) {
       const g = groups.get(k);
-      if (g) rows.push({ vendorId: null, kind: g.kind, name: g.name, c: g.c });
+      if (g) rows.push({ group: k, vendorId: null, kind: g.kind, name: g.name, c: g.c });
     }
-    byVendor = rows.map((r) => (owner ? { kind: r.kind, name: r.name, total: dollars(r.c) } : { vendorId: r.vendorId, kind: r.kind, name: r.name, total: dollars(r.c) }));
+    byVendor = rows.map((r, i) => {
+      const key = `v${i}`;
+      if (r.group) rowGroup.set(key, r.group);
+      return owner ? { key, kind: r.kind, name: r.name, total: dollars(r.c) } : { key, vendorId: r.vendorId, kind: r.kind, name: r.name, total: dollars(r.c) };
+    });
   }
 
   // Income by type: owners by group (Fees one figure); the board with fee types apart.
@@ -476,22 +490,25 @@ export function buildFinances(input: FinancesInput): FinancesAnswer {
   let detail: FinancesLine[] | null = null;
   if (input.category || (input.vendor && (!owner || input.ownersSeeVendors))) {
     const memberNames = input.memberNames ?? new Set<string>();
-    // The By-vendor row an expense falls in (same grouping as above).
-    const groupName = (row: FinExpense): string => {
-      if (owner && namesAnOwner(row, memberNames)) return "Refunds to owners";
-      const ref = row.vendor_ref && typeof row.vendor_ref === "object" ? row.vendor_ref : null;
-      return idOf(row.vendor_ref) ? ref?.name || "Vendor" : "No vendor yet";
+    // The By-vendor group an expense falls in (same grouping as above); a row's key resolves to one group, so two vendors with the same label never share a list.
+    const groupOf = (row: FinExpense): string => {
+      if (owner && namesAnOwner(row, memberNames)) return "~owner_refunds";
+      return idOf(row.vendor_ref) ?? "~no_vendor";
     };
+    const wanted = input.vendor ? rowGroup.get(input.vendor) : undefined;
     detail = inPeriod
-      .filter((e) => e.direction === "out" && e.row && (!input.category || (e.category || "other") === input.category) && (!input.vendor || groupName(e.row) === input.vendor))
+      .filter((e) => e.direction === "out" && e.row && (!input.category || (e.category || "other") === input.category) && (!input.vendor || (wanted !== undefined && groupOf(e.row) === wanted)))
       .sort((a, b) => (dayOf(b.date) < dayOf(a.date) ? -1 : dayOf(b.date) > dayOf(a.date) ? 1 : 0))
       .map((e) => {
         const row = e.row!;
         const ref = row.vendor_ref && typeof row.vendor_ref === "object" ? row.vendor_ref : null;
-        const vendorName = ref?.name || row.vendor || null;
+        const vendorName = ref ? vendorLabel(ref) : row.vendor || null;
         if (!owner) return { date: dayOf(e.date), title: row.title || "Expense", amount: round2(e.amount), vendor: vendorName, expenseId: row.id };
         const refund = namesAnOwner(row, memberNames);
-        const line: FinancesLine = { date: dayOf(e.date), title: refund ? "Refund to an owner" : row.title || "Expense", amount: round2(e.amount) };
+        // A title that is only the vendor's name (Record as Expense defaults to it) must not show it while vendors are hidden from owners.
+        const title = String(row.title || "Expense");
+        const isVendorName = !input.ownersSeeVendors && [ref ? vendorLabel(ref) : null, ref?.company, ref?.name, row.vendor].some((n) => n && nameKey(n) === nameKey(title));
+        const line: FinancesLine = { date: dayOf(e.date), title: refund ? "Refund to an owner" : isVendorName ? expenseCategoryLabel(e.category) : title, amount: round2(e.amount) };
         if (input.ownersSeeVendors) line.vendor = refund ? null : vendorName;
         return line;
       });

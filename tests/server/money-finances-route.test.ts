@@ -143,3 +143,10 @@ describe("GET /api/org/money/finances", () => {
     expect((await call({ orgId: LENOX, fund: "f-res" })).moneyIn).toBe(900);
   });
 });
+
+describe("the vendor read", () => {
+  it("asks for the vendor's company, its name (hoa_vendors.company), not only the contact person", async () => {
+    const { financeRowSpecs } = await import("#core/server/utils/finance-rows");
+    expect(financeRowSpecs("org-1").expenses.fields).toEqual(expect.arrayContaining(["vendor_ref.company", "vendor_ref.name"]));
+  });
+});

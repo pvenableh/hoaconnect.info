@@ -109,7 +109,10 @@ describe("Record as Expense from a bank row", () => {
     const res = await call("out");
     const [e] = mine();
     expect(e).toMatchObject({ id: res.expense.id, organization: ORG, category: "utilities", amount: 300, status: "paid", paid_at_bank: true, paid_date: "2027-02-03", expense_date: "2027-02-03", fund: null, vendor: null, vendor_ref: null });
-    expect(e!.title).toBe("FPL DIRECT DEBIT");
+    // The bank's wording can name a person (a Zelle payment): the title is the category, the wording stays in the reference.
+    expect(e!.title).toBe("Utilities");
+    expect(e!.title).not.toMatch(/FPL/);
+    expect(e!.paid_reference).toBe("Bank: FPL DIRECT DEBIT");
     expect(row("out")).toMatchObject({ match_kind: "expense", expense: e!.id, matched_by: PERSONAS.admin.userId });
     expect(state.db.money_approvals).toHaveLength(0);
     expect(cap.ledger.map((l) => l.event_type)).toEqual(["expense_recorded"]);

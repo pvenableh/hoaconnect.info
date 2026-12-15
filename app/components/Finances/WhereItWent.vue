@@ -21,7 +21,7 @@ const tabs = computed(() => [
 const rows = computed<BarRow[]>(() => {
   if (props.view === "vendor") {
     return (props.data.byVendor ?? []).map((v) => ({
-      key: v.name,
+      key: v.key,
       label: v.name,
       value: v.total,
       inert: v.kind === "everyone_else",
