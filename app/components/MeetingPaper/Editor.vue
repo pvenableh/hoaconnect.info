@@ -84,7 +84,7 @@ async function focusBlock(id: string, caret?: number | "end") {
 
 function apply(result: EditResult, caret?: number | "end"): boolean {
   undo.value = null;
-  if (!result.ok) {
+  if ("reason" in result) {
     say(result.reason);
     return false;
   }
@@ -184,8 +184,8 @@ function can(action: "nest" | "unnest" | "up" | "down", id: string) {
 
 function reorder(parentId: string | null, ids: string[]) {
   const r = reorderList(blocks.value, parentId, ids);
-  if (r.ok) emit("update:modelValue", r.blocks);
-  else say(r.reason);
+  if ("reason" in r) say(r.reason);
+  else emit("update:modelValue", r.blocks);
 }
 
 // ---- Callouts, decisions, undo ----
@@ -225,7 +225,7 @@ function makeDecision(id: string) {
 function addCallout(kind: CalloutKind) {
   const c = blankCallout(kind);
   const r = addAfter(blocks.value, null, c);
-  if (!r.ok) return say(r.reason);
+  if ("reason" in r) return say(r.reason);
   emit("update:modelValue", r.blocks);
   void nextTick(() => {
     const target = root.value?.querySelector<HTMLElement>(`[data-paper-block="${CSS.escape(c.id)}"] input[data-row-first], [data-paper-block="${CSS.escape(c.id)}"] textarea`);
@@ -267,7 +267,7 @@ function acceptPaste() {
   const p = paste.value;
   if (!p || p.reason) return;
   const r = insertBlocks(blocks.value, p.after, p.result.blocks);
-  if (!r.ok) {
+  if ("reason" in r) {
     p.reason = r.reason;
     return;
   }

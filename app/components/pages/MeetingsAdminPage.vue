@@ -881,7 +881,7 @@ const minutesHref = computed(() => (editingId.value ? buildOrgPath(`${presentati
           <p v-if="!agendaHref" class="mt-1 type-meta">Save the meeting, then write its agenda.</p>
           <template v-else>
             <p v-if="form.agenda" class="mt-1 text-sm t-text whitespace-pre-line line-clamp-3">{{ form.agenda }}</p>
-            <AppButton as-child variant="outline" size="sm" class="mt-2">
+            <AppButton as-child type="button" variant="outline" size="sm" class="mt-2">
               <NuxtLink :to="agendaHref" data-testid="meeting-write-agenda">
                 <Icon name="lucide:list-checks" class="size-4 mr-1.5" aria-hidden="true" />{{ form.agenda ? "Edit the agenda" : "Write the agenda" }}
               </NuxtLink>
@@ -898,7 +898,7 @@ const minutesHref = computed(() => (editingId.value ? buildOrgPath(`${presentati
             <p v-if="form.minutes" class="mt-1 text-sm t-text whitespace-pre-line line-clamp-3">{{ form.minutes }}</p>
             <!-- allow-bare-empty: one field of a meeting's sheet, not a page's collection -->
             <p v-else class="mt-1 type-meta">No minutes posted yet.</p>
-            <AppButton as-child variant="outline" size="sm" class="mt-2">
+            <AppButton as-child type="button" variant="outline" size="sm" class="mt-2">
               <NuxtLink :to="minutesHref" data-testid="meeting-write-minutes">
                 <Icon name="lucide:file-pen-line" class="size-4 mr-1.5" aria-hidden="true" />{{ phone ? "Read the minutes" : form.minutes ? "Edit the minutes" : "Write the minutes" }}
               </NuxtLink>

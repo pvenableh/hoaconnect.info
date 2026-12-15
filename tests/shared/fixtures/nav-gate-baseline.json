@@ -848,6 +848,18 @@
     "admin"
    ]
   },
+  "/admin/meetings/x/agenda": {
+   "module": "meetings",
+   "admits": [
+    "admin"
+   ]
+  },
+  "/admin/meetings/x/minutes": {
+   "module": "meetings",
+   "admits": [
+    "admin"
+   ]
+  },
   "/admin/members": {
    "module": "directory",
    "admits": [
@@ -1798,6 +1810,22 @@
    ]
   },
   "/manage/meetings": {
+   "module": "meetings",
+   "admits": [
+    "admin",
+    "fullService",
+    "manager:meetings"
+   ]
+  },
+  "/manage/meetings/x/agenda": {
+   "module": "meetings",
+   "admits": [
+    "admin",
+    "fullService",
+    "manager:meetings"
+   ]
+  },
+  "/manage/meetings/x/minutes": {
    "module": "meetings",
    "admits": [
     "admin",

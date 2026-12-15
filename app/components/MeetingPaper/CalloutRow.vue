@@ -34,7 +34,7 @@ async function focusRow(rowId: string | null) {
 }
 
 function run(result: ReturnType<typeof addRow>) {
-  if (!result.ok) return ctx.say(result.reason);
+  if ("reason" in result) return ctx.say(result.reason);
   put(result.callout);
   void focusRow(result.focus);
 }

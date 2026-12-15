@@ -101,7 +101,7 @@ export function patchBlock(blocks: readonly PaperBlock[], id: string, patch: Rec
   const next = cloneBlocks(blocks);
   const hit = locate(next, id);
   if (!hit) return next;
-  const target = hit.block as Record<string, unknown>;
+  const target = hit.block as unknown as Record<string, unknown>;
   for (const [k, v] of Object.entries(patch)) {
     if (k === "id" || k === "type" || k === "children") continue;
     if (v === undefined || v === "" || v === null) delete target[k];
