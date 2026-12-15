@@ -1,3 +1,4 @@
+import { escapeRichText } from "#core/shared/rich-text";
 import { readItems, createItem, updateItem, createItems } from "@directus/sdk";
 
 /**
@@ -60,7 +61,7 @@ export default defineEventHandler(async (event) => {
           target_id: requestId,
           organization: orgId,
           is_internal: true,
-          body: `<p><em>Promoted to project — <strong>${project.title || "project"}</strong></em></p>`,
+          body: `<p><em>Promoted to project — <strong>${escapeRichText(project.title || "project")}</strong></em></p>`,
         },
       ] as any)
     );

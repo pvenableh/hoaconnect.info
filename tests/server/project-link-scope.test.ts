@@ -277,6 +277,14 @@ describe("POST /api/org/requests/:id/promote", () => {
     await expectRefused(call({ team: "team-b" }));
   });
 
+  it("puts the project's title in the thread as text, never markup", async () => {
+    await call({ title: "<img src=x onerror=x()> Roof" });
+    const note = writes().find((w) => w.collection === "hoa_comments")!;
+    const { body } = [note.payload].flat()[0] as { body: string };
+    expect(body).toContain("&lt;img src=x onerror=x()&gt; Roof</strong>");
+    expect(body).not.toContain("<img");
+  });
+
   it("promotes with this community's own team", async () => {
     const res = await call({ team: "team-a" });
     expect(res.ok).toBe(true);

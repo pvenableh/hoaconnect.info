@@ -1,3 +1,4 @@
+import { sanitizeRichText } from "#core/shared/rich-text";
 import { readItems, createItem } from "@directus/sdk";
 
 const idOf = (v: any): string | null =>
@@ -85,7 +86,7 @@ export default defineEventHandler(async (event) => {
       title,
       status: status || "open",
       submitted_by: userId,
-      description: description || null,
+      description: sanitizeRichText(description) || null,
       priority: priority || "normal",
       category: category || null,
       unit: unit || null,

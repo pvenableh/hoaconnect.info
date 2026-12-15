@@ -8,6 +8,7 @@ import {
   requestStateTone,
 } from "#core/app/config/requestWorkflows";
 import { photosInHtml } from "#core/shared/html-photos";
+import { sanitizeRichText } from "#core/shared/rich-text";
 import { closeTargetOf } from "#core/shared/requests/managed";
 import type { RequestAssignee } from "#core/app/composables/useRequestQueueActions";
 import { REQUEST_KEYS } from "#core/shared/shortcuts";
@@ -77,7 +78,7 @@ const stateTone = computed(() => requestStateTone(local.value.type, state.value)
 
 // The description's photos open one at a time in a sheet (docs/plan-ux-rollout.md
 // W1.4); each <img> becomes a button that names the photo it opens.
-const description = computed(() => photosInHtml(local.value.description));
+const description = computed(() => photosInHtml(sanitizeRichText(local.value.description)));
 const photoOpen = ref(false);
 const photoIndex = ref(0);
 const openPhotoFrom = (e: Event) => {

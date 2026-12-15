@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { toast } from "vue-sonner";
 import { assetImageUrl } from "#core/shared/asset-url";
+import { sanitizeRichText } from "#core/shared/rich-text";
 import { INTERNAL_NOTES_KEY, mentionedUserIds, type CommentNode } from "#core/app/composables/useComments";
 import { failureReason } from "#core/shared/failure-reason";
 import { useMentionable } from "#core/app/composables/useMentionable";
@@ -48,6 +49,9 @@ const showReportDialog = ref(false);
 // Paused posting (docs/spec-member-restrictions.md): no reply, edit or report;
 // deleting their own comment stays. The reply composer and the banner say why.
 const { paused: postingPaused } = usePostingPause();
+
+// Stored from the browser, so it may hold any HTML.
+const safeBody = computed(() => sanitizeRichText(props.comment.body));
 
 // A hidden comment stays visible (greyed) to its AUTHOR and to moderators;
 // other members never receive it from the API. No click-to-reveal needed.
@@ -230,7 +234,7 @@ const onDelete = async () => {
           v-if="!isEditing && showBody"
           class="prose prose-sm prose-stone dark:prose-invert max-w-none text-sm t-text-secondary"
           :class="{ 'opacity-50': comment.is_hidden }"
-          v-html="comment.body"
+          v-html="safeBody"
         />
         <div
           v-else-if="!isEditing"

@@ -400,6 +400,12 @@ describe("GET and POST /api/org/meetings/:id/comments", () => {
     await expect(write(M.tenants, { isInternal: true })).resolves.toMatchObject({ comment: { is_internal: true } });
   });
 
+  it("stores clean HTML, and refuses a comment with nothing left of it", async () => {
+    state.who = WHO.board;
+    expect((await write(M.owners, { body: '<p onclick="x()">Hi</p><script>x()</script>' })).comment.body).toBe("<p>Hi</p>");
+    await expect(write(M.owners, { body: "<script>x()</script>" })).rejects.toMatchObject({ statusCode: 400 });
+  });
+
   it("refuses a blank comment, a reply to another meeting's comment, and a paused poster", async () => {
     state.who = WHO.board;
     await expect(write(M.owners, { body: "<p> </p>" })).rejects.toMatchObject({ statusCode: 400 });

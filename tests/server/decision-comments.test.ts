@@ -124,6 +124,12 @@ describe("GET /api/org/polls/:id/comments", () => {
 });
 
 describe("POST /api/org/polls/:id/comments", () => {
+  it("stores clean HTML, and refuses a comment with nothing left of it", async () => {
+    as(WHO.ownerA);
+    expect((await write("poll", { body: '<p onclick="x()">Hi</p><script>x()</script>' })).comment.body).toBe("<p>Hi</p>");
+    expect(await status(write("poll", { body: "<script>x()</script>" }))).toBe(400);
+  });
+
   it("writes a member's comment on a decision they see, authored as them", async () => {
     as(WHO.ownerA);
     const { comment: c } = await write("poll", { body: "<p>Hello</p>" });

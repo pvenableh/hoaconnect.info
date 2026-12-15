@@ -191,6 +191,24 @@ describe("POST /channels/:channel/edit", () => {
     await expect((await route())({})).rejects.toMatchObject({ statusCode: 409 });
   });
 
+  it("stores clean HTML, and refuses an edit with nothing left of it", async () => {
+    reads.hoa_channel_messages = () => [message()];
+    body = { messageId: "msg-1", content: '<p onclick="x()">Hi</p><script>x()</script>' };
+    await (await route())({});
+    expect(writes("hoa_channel_messages")[0]!.data.content).toBe("<p>Hi</p>");
+    body = { messageId: "msg-1", content: "<script>x()</script>" };
+    await expect((await route())({})).rejects.toMatchObject({ statusCode: 400 });
+    expect(writes("hoa_channel_messages")).toHaveLength(1);
+  });
+
+  it("an older message with a link, saved untouched, is not marked edited", async () => {
+    const content = '<p><a href="https://a.example/">a</a></p>';
+    reads.hoa_channel_messages = () => [message({ content })];
+    body = { messageId: "msg-1", content };
+    expect(await (await route())({})).toMatchObject({ unchanged: true });
+    expect(writes("hoa_channel_messages")).toEqual([]);
+  });
+
   it("no change is a no-op", async () => {
     reads.hoa_channel_messages = () => [message()];
     body = { messageId: "msg-1", content: "<p>hello</p>" };

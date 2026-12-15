@@ -393,6 +393,13 @@ describe("the thread: GET and POST /:id/comments", () => {
   const read = (id: string) => thread(ev({ params: { id }, query: { orgId: ORG } }));
   const say = (id: string, body: Record<string, unknown>) => comment(ev({ params: { id }, body: { orgId: ORG, ...body } }));
 
+  it("stores clean HTML, and refuses a comment with nothing left of it", async () => {
+    as(WHO.tenant);
+    const { comment: made } = await say("i-named", { body: '<p onclick="x()">Hi</p><script>x()</script>' });
+    expect(state.db.hoa_comments!.find((c) => c.id === made.id)!.body).toBe("<p>Hi</p>");
+    await expect(say("i-named", { body: "<script>x()</script>" })).rejects.toMatchObject({ statusCode: 400 });
+  });
+
   it("members post, authored as themselves; comment_count counts the public comments", async () => {
     as(WHO.tenant);
     const res = await say("i-named", { body: "<p>Yes please</p>" });

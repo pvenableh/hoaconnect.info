@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { toast } from "vue-sonner";
+import { sanitizeRichText } from "#core/shared/rich-text";
 import type { GovernanceItem } from "#core/app/composables/useGovernance";
 import { failureReason } from "#core/shared/failure-reason";
 
@@ -106,6 +107,7 @@ const ruleTags = computed(() => {
   const item = openRule.value;
   return item ? detailCache.value[item.id]?.tags || item.tags || [] : [];
 });
+const openRuleText = computed(() => (openRule.value ? sanitizeRichText(detailCache.value[openRule.value.id]?.content) : ""));
 // The editor and the confirm replace the rule sheet rather than stack on it.
 const editFromSheet = async (item: GovernanceItem) => {
   openRuleId.value = null;
@@ -300,9 +302,9 @@ const fmtDate = (v?: string | null) =>
         </p>
         <div v-if="!detailCache[openRule.id]" class="py-6 flex justify-center"><div class="spinner-ios" /></div>
         <div
-          v-else-if="detailCache[openRule.id]?.content"
+          v-else-if="openRuleText"
           class="tiptap-content type-body t-text-secondary"
-          v-html="detailCache[openRule.id]?.content"
+          v-html="openRuleText"
         />
         <p v-else class="type-body t-text-muted py-2">No additional text for this entry.</p>
       </div>

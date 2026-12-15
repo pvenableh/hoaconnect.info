@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Sheet, SheetDescription } from "@/components/ui/sheet";
+import { sanitizeRichText } from "#core/shared/rich-text";
 
 const config = useRuntimeConfig();
 
@@ -11,6 +12,8 @@ const {
   formatDate,
   expiresSoon,
 } = useAnnouncements();
+
+const safeContent = computed(() => sanitizeRichText(selectedAnnouncement.value?.content));
 
 // Site domains for internal link detection
 const siteDomains = computed(() => {
@@ -147,9 +150,9 @@ const handleOpenChange = (open: boolean) => {
         <!-- Content -->
         <div class="mt-6">
           <div
-            v-if="selectedAnnouncement.content"
+            v-if="safeContent"
             class="prose prose-stone dark:prose-invert prose-sm max-w-none"
-            v-html="selectedAnnouncement.content"
+            v-html="safeContent"
           />
 
           <!-- CTA Button -->

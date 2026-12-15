@@ -1,32 +1,35 @@
 /**
- * A decision's `body`: rich text from `TiptapEditor`, sanitized on the server
- * before it is stored (docs/spec-decisions.md, "Rich options").
+ * Rich text that people write, made safe to show with v-html: a decision's
+ * `body`, a comment, a channel message, a request's description, an
+ * announcement, a meeting's text in the bell, a community rule.
  *
- * The spec names "the sanitizer the email builder uses"; there is none in the
- * codebase (email HTML is stored as written), so this is an allowlist of its
- * own. It never passes input through: every tag in the output is one this
- * file wrote, from an allowed name and allowed attributes whose values it
+ * Comments, messages and requests are stored straight from the browser, so a
+ * hand-made request can store any HTML at all: whatever renders one passes it
+ * through here first, which covers what is already stored. The server routes
+ * that store rich text clean it on write too. Not a meeting's agenda or a
+ * website inquiry: those are plain text, shown as text elsewhere, where a
+ * stored "&amp;" would show.
+ *
+ * An allowlist that never passes input through: every tag in the output is one
+ * this file wrote, from an allowed name and allowed attributes whose values it
  * escaped. Anything else is dropped (a `<script>`, `<style>`, `<iframe>` …
  * with its contents) or kept as escaped text.
  *
- *   tags    what the editor makes: paragraphs, headings, lists, quotes, code,
- *           marks, links, images, tables, rules and breaks
+ *   tags    what the editors make: paragraphs, headings, lists, quotes, code,
+ *           marks, links, images, tables, rules, breaks and @mentions
  *   href    http(s), mailto and tel; a relative path; nothing else
  *   src     https, or the app's asset proxy (/api/directus/assets/<id>). The
  *           editor's own uploads are https Directus asset URLs, so they stay.
  *   style   `text-align`, `color` and `background-color` (a highlight) only,
  *           with plain values
- *
- * It runs on write (core/shared/decisions/editing.ts) and again on read
- * (core/shared/decisions/view.ts): the page renders `body` with v-html, and a
- * row written any other way (straight to Directus, a script) must not reach
- * it as it was stored.
+ *   class   the editors' own on a link and an @mention (CLASSES); any other
+ *           could lay text over the page
  *
  * Pure: no DOM, no Directus.
  */
 
 const ALLOWED = new Set([
-  "p", "br", "hr", "h1", "h2", "h3", "h4", "strong", "b", "em", "i", "u", "s", "strike", "mark", "code", "pre",
+  "p", "div", "br", "hr", "h1", "h2", "h3", "h4", "strong", "b", "em", "i", "u", "s", "strike", "mark", "code", "pre",
   "blockquote", "ul", "ol", "li", "a", "img", "span", "sub", "sup", "table", "thead", "tbody", "tr", "th", "td",
 ]);
 const VOID = new Set(["br", "hr", "img"]);
@@ -34,7 +37,7 @@ const VOID = new Set(["br", "hr", "img"]);
 const DROP_WITH_CONTENT = new Set(["script", "style", "iframe", "object", "embed", "noscript", "template", "textarea", "select", "svg", "math", "title", "head"]);
 
 const ATTRS: Record<string, readonly string[]> = {
-  a: ["href", "title"],
+  a: ["href", "title", "class"],
   img: ["src", "alt", "title", "width", "height"],
   th: ["colspan", "rowspan", "style"],
   td: ["colspan", "rowspan", "style"],
@@ -43,12 +46,18 @@ const ATTRS: Record<string, readonly string[]> = {
   h2: ["style"],
   h3: ["style"],
   h4: ["style"],
-  span: ["style"],
+  span: ["style", "class", "data-type", "data-id", "data-label"],
   mark: ["style"],
   ol: ["start"],
 };
 
+/** The classes the editors set on a link and an @mention. */
+const CLASSES: Record<string, string> = { a: "text-primary underline", span: "mention" };
+
 const escapeText = (s: string) => s.replace(/&(?!(#\d+|#x[0-9a-f]+|[a-z][a-z0-9]*);)/gi, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+/** Plain text (a title, a name) to put inside rich text. */
+export const escapeRichText = (s: string) => escapeAttr(s);
+
 const escapeAttr = (s: string) => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
 /** A numeric reference as the browser reads it: out of range or a surrogate is U+FFFD, not a throw. */
@@ -115,6 +124,8 @@ function cleanAttrs(tag: string, src: string): string {
     if (name === "href") clean = safeHref(value);
     else if (name === "src") clean = safeSrc(value);
     else if (name === "style") clean = safeStyle(value);
+    else if (name === "class") clean = value.trim() === CLASSES[tag] ? CLASSES[tag]! : null;
+    else if (name === "data-type") clean = value === "mention" ? value : null;
     else if (["width", "height", "colspan", "rowspan", "start"].includes(name)) clean = /^\d{1,4}$/.test(value.trim()) ? value.trim() : null;
     if (clean == null) continue;
     seen.add(name);
@@ -126,8 +137,8 @@ function cleanAttrs(tag: string, src: string): string {
 
 const TOKEN_RE = /<!--[\s\S]*?(?:-->|$)|<![^>]*>?|<\?[^>]*>?|<\/?([a-zA-Z][a-zA-Z0-9-]*)((?:\s+[^\s"'<>/=]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?)*)\s*\/?>/g;
 
-/** Body HTML with only allowed tags and attributes; "" for nothing but whitespace. */
-export function sanitizeDecisionBody(input: string | null | undefined): string {
+/** The HTML with only allowed tags and attributes; "" for nothing but whitespace. */
+export function sanitizeRichText(input: string | null | undefined): string {
   const html = typeof input === "string" ? input : "";
   if (!html.trim()) return "";
   let out = "";
