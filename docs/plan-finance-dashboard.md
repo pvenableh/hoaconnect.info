@@ -224,15 +224,19 @@ unless the Treasurer enters that year's budget.
 For a community that does not record each expense in the app, and for years before it started.
 The board types one month at a time: income by type and spending by category (by fund when funds
 are on), the bank's closing balance for the month, and that month's bank statement attached. Saving
-the month publishes it: owners see the charts and the statement together, the statement filed under
-Posted reports.
+the month publishes it, and the statement is required to publish; there are no drafts. The details are
+in the spec, §6.
 
-- **One source per month.** A month is either built from recorded expenses (§2) or typed here, never
-  both, so the numbers cannot disagree. A community chooses per year; a live year that records
-  expenses cannot type totals for it.
+- **The statement is the board's unless it says otherwise** (Peter, 2026-12-15). Owners always see the
+  charts and the closing balance. They can open the PDF only if the board turns that on for the
+  month: off by default, with a line saying a statement can show who paid and who was paid.
+- **One source per year** (Peter, 2026-12-15). While a year has typed months they supply all of it,
+  income included. An expense paid later does not switch it back: the Treasurer or admin does that
+  with **Use Recorded Money**, which takes a reason and goes to the Ledger. The first month cannot be
+  typed in a year that already has recorded expenses. The two are never merged.
 - **Live months.** At the Records level (§3 of the spec: the page is off today) and at Collect for a
   community that does not enter expenses, typed months feed the page's three numbers and three
-  charts, tagged **"Entered by the board"**. Tapping a category gives the total only (there are no
+  charts, tagged **"Entered by the board"**. Budget opens at Records too. Tapping a category gives the total only (there are no
   rows to open), and the budget marks work as in §5a.
 - **Past years.** A typed past year appears in the year picker and chart 3 beside the live year,
   muted and tagged "Entered by the board", exactly as §5 places a worksheet year, and never added to
@@ -268,7 +272,7 @@ One apply (`scripts/add-finance-dashboard.ts`, dry run by default):
 | FD.3 | Sonnet | FD.2, FD.2a | The page, the category list, the CSV, the Setup switch, the nav item; the old Reports tab links here | Walked as admin, a board seat, an owner and a tenant at 375 and 1280, light and dark. **Size limit: one page component and at most five child components, under 750 lines together; two controls and the category/vendor switch; three charts** | ☑ `7d1120e4`, `294741a3`, `d64130e7`, `d6ba5780` (Sonnet): one page and four children, 440 lines. Walked on payments-test 2026-12-15 as admin, treasurer, owner and manager (403), with the FD.2a and FD.1a screens; the tenant is a route test only (no login exists). Left for FD.4: adopt with a PDF, a refused change keeping its reason, admin at 375 and dark, print and CSV, and whether the Record sheet's vendor list filters as you type. Fixed in review: vendors named by company; no vendor name in an owner's expense titles while vendors are off |
 | FD.4 | Opus | FD.1a, FD.2a, FD.3 | Review: suite, typecheck, `check:books`, security review of the owner answer, and the guard in §1 read against the diff | Clean | ☑ 2026-12-15 (Opus), commits `fix(finance): FD.4 …`. Found and fixed: owners read the bank's wording, and the names of owners who were paid, in the Community Ledger, search and Ask (the stored entries are unchanged; `core/shared/ledger/owner-view.ts`; vendor names stay, Peter 2026-12-15); names inside an expense's title; one expense linkable to two bank rows; Tidy Vendors left no ledger line; printing. Walked on payments-test as admin and owner. Peter agreed 2026-12-15: the page says money before a fund's opening date is in the opening balance |
 | FD.5 | Sonnet | FD.4, PB.7a | Past years (§5) | A shared 2026 sits beside live 2027 in chart 3; an unshared year is absent; no new control or chart was added | ☑ `781d2c2b`, `ae98422d` (Sonnet). An unshared year is absent for the board too; a year with live money wins over its past one, never merged. Walked as admin on payments-test 2026-12-15 (1280 light, 375 dark); not yet as an owner. An "Unauthorized" toast seen there is not yet explained |
-| FD.6 | Opus | FD.4 | **Monthly totals by hand** (§5b): spec section first (the records, the one-source rule per year, what the Records level shows), its own schema script (dry run; **stop for Peter to apply**), the month sheet for the Treasurer and admin, publish with the statement, the page and chart 3 reading typed months through the same reader shape as `pastYearFigures` | A Records-level community types three months with statements and an owner sees the charts and the statements; a year with recorded expenses refuses typed totals; a typed 2025 sits beside live 2027 in chart 3, never summed; balances, statements and `check:books` unchanged | ☐ |
+| FD.6 | Opus | FD.4 | **Monthly totals by hand** (§5b): spec section first (the records, the one-source rule per year, what the Records level shows), its own schema script (dry run; **stop for Peter to apply**), the month sheet for the Treasurer and admin, publish with the statement (board-only unless the board opens that month's to owners), the page and chart 3 reading typed months through the same reader shape as `pastYearFigures` | A Records-level community types three months with statements and an owner sees the charts and closing balances, and only the statements the board opened; a closed statement reaches no owner by any route (spec §6.5); a year with recorded expenses refuses typed totals; a later paid expense leaves a typed year typed until it is switched, with a reason; a typed 2025 sits beside live 2027 in chart 3, never summed; balances, statements and `check:books` unchanged | ☐ |
 
 FD.0–FD.4 touch no money path and need nothing from Phase 4, so they run in the conductor's first
 free writer slot. FD.5 waits for the worksheet.
