@@ -351,13 +351,13 @@ describe("Opening, billing and reports", () => {
   it("the agency card form says when Stripe gives neither a yes nor an error", async () => {
     answer = () => ({ clientSecret: "cs", type: "setup_intent", seats: 1 });
     stripeApi.confirmSetup.mockResolvedValue({ setupIntent: { status: "requires_payment_method" } });
-    const { w } = await show(() => import("~/components/BillingAccount/Subscribe.vue"), { accountId: "acc1", priceId: "p", billingCycle: "monthly", email: "a@example.com" });
+    const { w } = await show(() => import("~/components/BillingAccount/Subscribe.vue"), { accountId: "acc1", prices: { monthly: "p", yearly: "py" }, billingCycle: "monthly", email: "a@example.com" });
     await w.get("form").trigger("submit");
     await flushPromises();
     expect(w.text()).toContain("Stripe hasn't confirmed this yet.");
   });
 
-  const cardForm = () => show(() => import("~/components/BillingAccount/Subscribe.vue"), { accountId: "acc1", priceId: "p", billingCycle: "monthly", email: "a@example.com" });
+  const cardForm = () => show(() => import("~/components/BillingAccount/Subscribe.vue"), { accountId: "acc1", prices: { monthly: "p", yearly: "py" }, billingCycle: "monthly", email: "a@example.com" });
 
   it("the agency card form draws a new one when its attempt was replaced or expired", async () => {
     answer = () => ({ clientSecret: "cs", type: "payment_intent", seats: 1 });
@@ -379,6 +379,40 @@ describe("Opening, billing and reports", () => {
     await flushPromises();
     expect(w.findComponent({ name: "Subscribe" }).emitted("success")).toHaveLength(1);
     expect(w.text()).not.toContain("unexpected state");
+  });
+
+  const Cycle = defineComponent({ props: ["items", "modelValue"], emits: ["update:modelValue"], setup: (p, { emit }) => () => p.items.map((i: any) => h("button", { type: "button", "data-cycle": i.value, onClick: () => emit("update:modelValue", i.value) }, i.label)) });
+  const cardFormWith = (prices: Record<string, string>) =>
+    show(() => import("~/components/BillingAccount/Subscribe.vue"), { accountId: "acc1", prices, billingCycle: "yearly", email: "a@example.com" }, { AppSegmentedControl: Cycle });
+
+  it("the agency card form opens on the account's interval and redraws for the other, with its price", async () => {
+    answer = (c) => ({ clientSecret: c.body.priceId, type: "payment_intent", seats: 2, amountDueCents: c.body.priceId === "py" ? 100000 : 10000 });
+    const { w } = await cardFormWith({ monthly: "p", yearly: "py" });
+    expect(w.text()).toContain("billed yearly");
+    expect(w.text()).toContain("$1,000.00 due today");
+    await w.get("[data-cycle=monthly]").trigger("click");
+    await flushPromises();
+    expect(writes().map((c) => c.body.priceId)).toEqual(["py", "p"]);
+    expect(w.text()).toContain("billed monthly");
+    expect(w.text()).toContain("$100.00 due today");
+  });
+
+  it("the agency card form keeps the last interval picked when answers come out of order", async () => {
+    const slow = held<any>();
+    answer = (c) => (c.body.priceId === "py" ? slow.promise : { clientSecret: "m", type: "payment_intent", seats: 2, amountDueCents: 10000 });
+    const { w } = await cardFormWith({ monthly: "p", yearly: "py" });
+    await w.get("[data-cycle=monthly]").trigger("click");
+    await flushPromises();
+    slow.done({ clientSecret: "y", type: "payment_intent", seats: 2, amountDueCents: 100000 });
+    await flushPromises();
+    expect(w.text()).toContain("$100.00 due today");
+  });
+
+  it("the agency card form offers no choice when only one price is set up", async () => {
+    answer = () => ({ clientSecret: "cs", type: "payment_intent", seats: 1 });
+    const { w } = await cardFormWith({ monthly: "p", yearly: "" });
+    expect(w.find("[data-cycle]").exists()).toBe(false);
+    expect(writes()[0]!.body.priceId).toBe("p");
   });
 
   it("a report's withdraw reason is written from inside the prompt", async () => {

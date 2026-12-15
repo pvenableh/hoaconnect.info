@@ -6,7 +6,7 @@
 // subscription to us: nothing about it is saved on the community, and Stripe is
 // asked what is live rather than a stored id (docs/spec-saving-state.md §6).
 //
-//  - live (active, trial, overdue) or being paid → refused, with the reason;
+//  - live (active, on trial with a card, overdue) or being paid → refused, with the reason;
 //  - an unfinished attempt at the same plan → the same card form again;
 //  - an unfinished attempt at another plan → closed, and a new one made.
 //
@@ -40,17 +40,34 @@ export function checkoutSecret(s: Stripe.Subscription): { clientSecret: string |
   return { clientSecret: intentOf(s)?.client_secret ?? null, type: "payment_intent" };
 }
 
+/**
+ * An attempt nobody finished: an unpaid first invoice, or a trial no card was
+ * entered for. Stripe starts a trial's clock when the form opens, but to us it
+ * has not begun: `pending_setup_intent` clears, with an event, once a card is in.
+ */
+export function isUnfinishedCheckout(s: Pick<Stripe.Subscription, "status" | "pending_setup_intent">): boolean {
+  return s.status === "incomplete" || (s.status === "trialing" && !!s.pending_setup_intent);
+}
+
 /** Is this error about the idempotency key (taken, or answered before) rather than the request? */
 const keyInFlight = (e: any) => e?.code === "idempotency_key_in_use";
 const keySpent = (e: any) => e?.type === "StripeIdempotencyError" || e?.headers?.["idempotent-replayed"] === "true";
 
-/** Close an unpaid attempt. False when Stripe won't, because it was paid or closed meanwhile. */
+/** Close an unfinished attempt. False when Stripe won't, because it was finished or closed meanwhile. */
 async function closeAttempt(stripe: Stripe, s: Stripe.Subscription): Promise<boolean> {
   const invoice = firstInvoice(s);
-  if (!invoice?.id) return false;
   try {
     // Tells the webhook this one was replaced, not abandoned.
     await stripe.subscriptions.update(s.id, { metadata: { replaced: "true" } });
+    if (s.status === "trialing") {
+      // The card form first: Stripe refuses once a card went in, and left alone
+      // the form would still take one for a trial that is gone.
+      const setup = s.pending_setup_intent as string | Stripe.SetupIntent;
+      await stripe.setupIntents.cancel(typeof setup === "string" ? setup : setup.id);
+      await stripe.subscriptions.cancel(s.id);
+      return true;
+    }
+    if (!invoice?.id) return false;
     await stripe.invoices.voidInvoice(invoice.id);
     return true;
   } catch (e: any) {
@@ -87,14 +104,13 @@ export async function openPlatformCheckout(stripe: Stripe, { owner, customerId, 
 
     for (const s of ours) {
       const reason = LIVE_REASON[s.status];
-      if (!reason) continue;
-      // Live with nothing due (a staff trial) and no card yet: the same form again.
-      if (s.pending_setup_intent && s.metadata.checkout_plan === plan) return s;
+      if (!reason || isUnfinishedCheckout(s)) continue;
       throw refuse(`This ${owner.noun} ${reason}`, s.status === "unpaid" ? "past_due" : s.status);
     }
 
-    const open = ours.filter((s) => s.status === "incomplete" && firstInvoice(s)?.status !== "void");
-    if (open.some((s) => firstInvoice(s)?.status === "paid" || ["processing", "succeeded"].includes(intentOf(s)?.status ?? ""))) {
+    const open = ours.filter((s) => isUnfinishedCheckout(s) && firstInvoice(s)?.status !== "void");
+    // (A trial's first invoice is for $0, and paid from the start.)
+    if (open.some((s) => s.status === "incomplete" && (firstInvoice(s)?.status === "paid" || ["processing", "succeeded"].includes(intentOf(s)?.status ?? "")))) {
       throw refuse(`A payment for this ${owner.noun} is already on its way. Give it a few minutes, then refresh.`, "processing");
     }
     const same = open.find((s) => s.metadata.checkout_plan === plan && checkoutSecret(s).clientSecret);
@@ -151,6 +167,6 @@ export async function platformCustomerOnce<T>(ownerId: string, previous: string 
 
 /** Close the card forms an owner left open, so none can be paid any more. */
 export async function closeUnfinishedCheckouts(stripe: Stripe, owner: Pick<PlatformCheckout["owner"], "key" | "id">, customerId: string): Promise<void> {
-  const { data } = await stripe.subscriptions.list({ customer: customerId, status: "incomplete", limit: 100, expand: ["data.latest_invoice"] });
-  for (const s of data) if (s.metadata?.[owner.key] === owner.id) await closeAttempt(stripe, s);
+  const { data } = await stripe.subscriptions.list({ customer: customerId, status: "all", limit: 100, expand: ["data.latest_invoice"] });
+  for (const s of data) if (isUnfinishedCheckout(s) && s.metadata?.[owner.key] === owner.id) await closeAttempt(stripe, s);
 }

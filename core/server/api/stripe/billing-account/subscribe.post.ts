@@ -15,6 +15,7 @@
 import { z } from "zod";
 import { opsCan } from "#core/shared/ops/permissions";
 import { appMetadata } from "#core/shared/billing/stripe-app";
+import type Stripe from "stripe";
 import { updateItem } from "@directus/sdk";
 import { checkoutSecret, openPlatformCheckout, platformCustomerOnce, type PlatformCheckout } from "#core/server/utils/platform-checkout";
 
@@ -91,7 +92,11 @@ export default defineEventHandler(async (event) => {
     metadata: appMetadata({ billing_account_id: accountId }),
     proration_behavior: "create_prorations",
   };
-  if (trialDays && trialDays > 0) params.trial_period_days = trialDays;
+  if (trialDays && trialDays > 0) {
+    params.trial_period_days = trialDays;
+    // A trial whose card form was left ends as nothing, not as an unpaid bill.
+    params.trial_settings = { end_behavior: { missing_payment_method: "cancel" } };
+  }
 
   // Nothing about the subscription is saved here: nobody has paid yet. The
   // webhook records it once they have.
@@ -109,6 +114,8 @@ export default defineEventHandler(async (event) => {
     seats: subscription.items?.data?.[0]?.quantity ?? seats,
     clientSecret,
     type,
+    /** What the card is charged today, from Stripe's own invoice. $0 on a trial. */
+    amountDueCents: (subscription.latest_invoice as Stripe.Invoice | null)?.amount_due ?? null,
     status: subscription.status,
     trialEnd: subscription.trial_end
       ? new Date(subscription.trial_end * 1000).toISOString()
