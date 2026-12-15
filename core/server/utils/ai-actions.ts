@@ -21,6 +21,7 @@
 
 import { createAs } from "./create-as";
 import { loadFeatureOrg } from "./features";
+import { sanitizeRichText } from "#core/shared/rich-text";
 import { newMeetingAudience } from "#core/shared/meetings/default-audience";
 import { createItem, readItem, readItems, readUsers, updateItem, deleteItem } from "@directus/sdk";
 import {
@@ -161,7 +162,7 @@ const EXECUTORS: Record<string, (ctx: ExecContext) => Promise<ExecResult>> = {
       organization: orgId,
       target_collection: payload.target_collection,
       target_id: String(target.id),
-      body: payload.body,
+      body: sanitizeRichText(payload.body),
       is_internal: payload.is_internal !== false,
       status: "published",
     }, userId)) as { id: string };
@@ -186,7 +187,7 @@ const EXECUTORS: Record<string, (ctx: ExecContext) => Promise<ExecResult>> = {
       organization: orgId,
       title: payload.title,
       type: payload.type,
-      description: payload.description ?? null,
+      description: sanitizeRichText(payload.description) || null,
       priority: payload.priority ?? null,
       member,
       status: "open",
@@ -250,7 +251,7 @@ const EXECUTORS: Record<string, (ctx: ExecContext) => Promise<ExecResult>> = {
       organization: orgId,
       type: "violation",
       title: payload.title,
-      description: payload.description ?? null,
+      description: sanitizeRichText(payload.description) || null,
       member,
       priority: payload.priority ?? null,
       status: "open",
@@ -318,7 +319,7 @@ const EXECUTORS: Record<string, (ctx: ExecContext) => Promise<ExecResult>> = {
     const created = (await createAs("hoa_announcements", {
       organization: orgId,
       title: payload.title,
-      content: payload.content,
+      content: sanitizeRichText(payload.content),
       announcement_type: payload.announcement_type ?? "general",
       status: "draft",
     }, userId)) as { id: string };
@@ -329,7 +330,7 @@ const EXECUTORS: Record<string, (ctx: ExecContext) => Promise<ExecResult>> = {
     const created = (await createAs("hoa_announcements", {
       organization: orgId,
       title: payload.subject,
-      content: payload.body,
+      content: sanitizeRichText(payload.body),
       announcement_type: "general",
       target_audience: "board members",
       status: "draft",

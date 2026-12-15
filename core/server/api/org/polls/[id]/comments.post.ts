@@ -10,6 +10,7 @@
  */
 import { readItems } from "@directus/sdk";
 import { z } from "zod";
+import { sanitizeRichText } from "#core/shared/rich-text";
 import { requireCanPost } from "#core/server/utils/member-restrictions";
 import { createAs } from "#core/server/utils/create-as";
 import {
@@ -38,7 +39,8 @@ export default defineEventHandler(async (event) => {
   const orgId = await decisionOrgId({ orgId: raw?.orgId, slug: raw?.slug });
   const parsed = Body.safeParse(raw);
   if (!parsed.success) throw createError({ statusCode: 400, message: parsed.error.issues[0]?.message ?? "Invalid body" });
-  const { body, parentComment, attachments, mentionedUsers, isInternal } = parsed.data;
+  const { parentComment, attachments, mentionedUsers, isInternal } = parsed.data;
+  const body = sanitizeRichText(parsed.data.body);
   if (isBlank(body) && !attachments?.length) throw createError({ statusCode: 400, message: "Write a comment first." });
 
   const { viewer, userId } = await readDecisionThread(event, orgId, pollId, {});

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Sheet, SheetDescription } from "@/components/ui/sheet";
+import { sanitizeRichText } from "#core/shared/rich-text";
 import type { HoaAnnouncement } from "#core/types/directus";
 import { notificationTargetPath } from "#core/shared/notifications/grouping";
 import { IDEA_REPORTS_ADMIN_PATH } from "#core/shared/notifications/bell";
@@ -14,6 +15,8 @@ const {
   closeNotification,
   getNotificationStyle,
 } = useNotifications();
+
+const safeContent = computed(() => sanitizeRichText(selectedNotification.value?.content));
 
 // Site domains for internal link detection
 const siteDomains = computed(() => {
@@ -244,9 +247,9 @@ const formatFullDate = (dateString: string | null | undefined): string => {
           <!-- Announcement Content -->
           <template v-if="selectedNotification.type === 'announcement'">
             <div
-              v-if="selectedNotification.content"
+              v-if="safeContent"
               class="prose prose-stone dark:prose-invert prose-sm max-w-none"
-              v-html="selectedNotification.content"
+              v-html="safeContent"
             />
 
             <!-- CTA Button (announcement's own external/internal link) -->
@@ -313,9 +316,9 @@ const formatFullDate = (dateString: string | null | undefined): string => {
           <!-- Meeting Content -->
           <template v-else-if="selectedNotification.type === 'meeting'">
             <div
-              v-if="selectedNotification.content"
+              v-if="safeContent"
               class="prose prose-stone dark:prose-invert prose-sm max-w-none"
-              v-html="selectedNotification.content"
+              v-html="safeContent"
             />
             <p v-else class="t-text-muted italic">
               A new meeting has been posted for your community.

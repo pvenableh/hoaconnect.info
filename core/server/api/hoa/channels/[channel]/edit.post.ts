@@ -21,6 +21,7 @@
  */
 
 import { readItems, updateItem } from "@directus/sdk";
+import { sanitizeRichText } from "#core/shared/rich-text";
 import { checkEditAllowed } from "#core/shared/channels/rules";
 import { requireCanPost } from "../../../../utils/member-restrictions";
 
@@ -30,13 +31,14 @@ export default defineEventHandler(async (event) => {
   const channelId = getRouterParam(event, "channel");
   const body = await readBody(event).catch(() => ({}) as any);
   const messageId = String(body?.messageId ?? "").trim();
-  const content = typeof body?.content === "string" ? body.content : "";
+  const sent = typeof body?.content === "string" ? body.content : "";
   if (!channelId || !messageId) {
     throw createError({ statusCode: 400, message: "channel and messageId are required" });
   }
-  if (content.length > MAX_CONTENT) {
+  if (sent.length > MAX_CONTENT) {
     throw createError({ statusCode: 400, message: "Message is too long" });
   }
+  const content = sanitizeRichText(sent);
 
   const { userId } = await requireAuthenticatedUser(event);
   const directus = getTypedDirectus();
@@ -99,7 +101,8 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: verdict.status, message });
   }
 
-  if (content === msg.content) return { ok: true, unchanged: true };
+  // As sent too: a message stored before edits were cleaned, saved untouched.
+  if (sent === msg.content || content === msg.content) return { ok: true, unchanged: true };
 
   const editedAt = new Date().toISOString();
   try {

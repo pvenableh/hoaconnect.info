@@ -9,6 +9,7 @@
  */
 import { readItems } from "@directus/sdk";
 import { z } from "zod";
+import { sanitizeRichText } from "#core/shared/rich-text";
 import { requireOrgId } from "#core/server/utils/area-reads";
 import { NOTE_FIELDS, readAreaRequest } from "#core/server/utils/area-requests";
 import { requireCanPost } from "#core/server/utils/member-restrictions";
@@ -31,7 +32,8 @@ export default defineEventHandler(async (event) => {
   if (!id) throw createError({ statusCode: 400, message: "id is required" });
   const parsed = Body.safeParse(raw);
   if (!parsed.success) throw createError({ statusCode: 400, message: parsed.error.issues[0]?.message ?? "Invalid body" });
-  const { body, parentComment, attachments, mentionedUsers } = parsed.data;
+  const { parentComment, attachments, mentionedUsers } = parsed.data;
+  const body = sanitizeRichText(parsed.data.body);
   if (isBlank(body) && !attachments?.length) throw createError({ statusCode: 400, message: "Write a note first." });
 
   await readAreaRequest(event, orgId, id);

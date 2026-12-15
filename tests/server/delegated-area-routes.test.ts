@@ -369,6 +369,17 @@ describe("violations", () => {
     expect(state.db.hoa_comments).toHaveLength(1);
   });
 
+  it("stores a note and a new request's description as clean HTML", async () => {
+    const postNote = (await import("#core/server/api/org/inquiries/[id]/notes.post")).default as any;
+    const html = '<p onclick="x()">Hi</p><script>x()</script>';
+    state.who = helper("violations");
+    await postNote(ev({ body: { orgId: ORG, body: html }, params: { id: VIO } }));
+    expect(state.db.hoa_comments![0].body).toBe("<p>Hi</p>");
+    await expect(postNote(ev({ body: { orgId: ORG, body: "<script>x()</script>" }, params: { id: VIO } }))).rejects.toMatchObject({ statusCode: 400 });
+    const { request } = await create(ev({ body: { organization: ORG, type: "violation", title: "Noise", description: html } }));
+    expect(state.db.hoa_requests!.find((r) => r.id === request.id)!.description).toBe("<p>Hi</p>");
+  });
+
   it("inquiries reads every request", async () => {
     state.who = helper("inquiries");
     const res = await list(ev({ query: { orgId: ORG } }));

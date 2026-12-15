@@ -1,12 +1,13 @@
 /**
- * A decision's body (core/shared/decisions/body.ts): what TiptapEditor makes
+ * Rich text people write (core/shared/rich-text.ts): what the editors make
  * survives; scripts, handlers, dangerous URLs and unknown tags do not, and
  * every tag in the output is one the sanitizer wrote.
  */
 import { describe, expect, it } from "vitest";
-import { sanitizeDecisionBody as clean } from "#core/shared/decisions/body";
+import { photosInHtml } from "#core/shared/html-photos";
+import { sanitizeRichText as clean } from "#core/shared/rich-text";
 
-describe("sanitizeDecisionBody", () => {
+describe("sanitizeRichText", () => {
   it("keeps the editor's formatting", () => {
     const html =
       '<h2 style="text-align: center">Why</h2><p>The <strong>lobby</strong> is <em>tired</em>, <u>very</u> <s>old</s>.</p>' +
@@ -45,6 +46,39 @@ describe("sanitizeDecisionBody", () => {
   it("keeps only text-align and a plain colour from a style", () => {
     expect(clean('<span style="color: #ff0000; background: url(x); position: fixed">r</span>')).toBe('<span style="color: #ff0000">r</span>');
     expect(clean('<p style="text-align: expression(alert(1))">x</p>')).toBe("<p>x</p>");
+  });
+
+  it("keeps a mention and the editors' own classes, and no other class or data", () => {
+    const mention = '<p><span class="mention" data-type="mention" data-id="u1" data-label="Bo">@Bo</span></p>';
+    expect(clean(mention)).toBe(mention);
+    expect(clean('<span class="mention fixed inset-0" data-type="x" data-evil="1">x</span>')).toBe("<span>x</span>");
+    expect(clean('<p class="mention">x</p>')).toBe("<p>x</p>");
+    expect(clean(`<span data-label='"><img src=x onerror=alert(1)>'>x</span>`)).toBe('<span data-label="&quot;&gt;&lt;img src=x onerror=alert(1)&gt;">x</span>');
+  });
+
+  it("changes nothing the second time, and drops TipTap's default mention character", () => {
+    const once = clean(
+      '<p>AT&T <span class="mention" data-type="mention" data-id="u1" data-label="Ann &quot;A&quot; &lt;b&gt;" data-mention-suggestion-char="@">@Ann "A" &lt;b&gt;</span> <a href="https://a.example/?x=1&y=2">x</a></p>'
+    );
+    expect(clean(once)).toBe(once);
+    expect(once).toContain('data-label="Ann &quot;A&quot; &lt;b&gt;">');
+  });
+
+  it("leaves a description's photos for photosInHtml to make buttons of", () => {
+    const { html, photos } = photosInHtml(clean('<p>Leak</p><img class="tiptap-image" src="https://a.example/x.png" alt="Ceiling" onerror="x()">'));
+    expect(photos).toEqual([{ src: "https://a.example/x.png", alt: "Ceiling" }]);
+    expect(html).toContain('data-photo-index="0" tabindex="0" role="button" aria-label="Open photo 1: Ceiling"');
+    expect(html).not.toContain("onerror");
+  });
+
+  it("keeps a div's line, but nothing set on it", () => {
+    expect(clean('<div style="position: fixed" class="inset-0">One</div><div>Two</div>')).toBe("<div>One</div><div>Two</div>");
+  });
+
+  it("stays quick on long hostile input", () => {
+    const started = Date.now();
+    for (const bit of ["<a ", "<a x", "<!--", "<a x=\"", "<", "<p><b>", " "]) clean(`<a ${bit.repeat(8_000)}`);
+    expect(Date.now() - started).toBeLessThan(3_000);
   });
 
   it("escapes stray brackets, drops unknown tags and comments, and closes what was left open", () => {

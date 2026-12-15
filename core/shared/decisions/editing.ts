@@ -17,7 +17,7 @@
  *
  * Pure: no Directus, no H3, no clock (the caller passes `now`).
  */
-import { sanitizeDecisionBody } from "./body";
+import { sanitizeRichText } from "../rich-text";
 import {
   MAX_BODY_LENGTH,
   MAX_COST_NOTE_LENGTH,
@@ -271,7 +271,7 @@ function commonFields(body: Record<string, unknown>, mode: "create" | "patch"): 
     // Refused before it is parsed: the sanitizer is linear, but there is no
     // reason to walk megabytes the result could never hold.
     if (raw.length > MAX_BODY_LENGTH * 10) return refuse("body", "The write-up is too long. Shorten it or attach the detail to an option.");
-    const html = sanitizeDecisionBody(raw);
+    const html = sanitizeRichText(raw);
     if (html.length > MAX_BODY_LENGTH) return refuse("body", "The write-up is too long. Shorten it or attach the detail to an option.");
     out.body = html || null;
   }

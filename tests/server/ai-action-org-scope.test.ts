@@ -290,6 +290,20 @@ describe("add_comment — the record the note is pinned to", () => {
   });
 });
 
+describe("rich text an action writes", () => {
+  const html = '<p onclick="x()">Hi</p><script>x()</script>';
+  it.each([
+    ["add_comment", "hoa_comments", "body", { body: html, target_collection: "hoa_requests", target_id: "req-home" }],
+    ["create_request", "hoa_requests", "description", { title: "T", type: "maintenance", description: html }],
+    ["log_violation", "hoa_requests", "description", { title: "T", description: html }],
+    ["post_announcement", "hoa_announcements", "content", { title: "T", content: html }],
+    ["notify_board", "hoa_announcements", "content", { subject: "T", body: html }],
+  ])("%s stores it clean", async (action, collection, field, payload) => {
+    expect((await approve(action, payload)).err).toBeNull();
+    expect(rows[collection]!.at(-1)![field]).toBe("<p>Hi</p>");
+  });
+});
+
 // ── create_request / log_violation ───────────────────────────────────────────
 
 describe.each(["create_request", "log_violation"])("%s — the member it names", (actionType) => {

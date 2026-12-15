@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { sanitizeRichText } from "#core/shared/rich-text";
 import type { HoaChannelMessage } from "#core/types/directus";
 import { toast } from "vue-sonner";
 import { canOfferEdit } from "#core/shared/channels/rules";
@@ -43,6 +44,9 @@ const replyAttachments = ref<string[]>([]);
 const showReplies = ref(false);
 /** Delete, Hide and Remove: one at a time on a message. */
 const acting = useSaving();
+
+// Stored from the browser, so it may hold any HTML.
+const safeContent = computed(() => sanitizeRichText(props.message.content));
 
 // External URLs in the message body → rendered as link-preview cards (max 3;
 // internal/localhost links are skipped so we don't preview our own app).
@@ -348,7 +352,7 @@ const authorName = computed(() =>
         <div
           v-else
           class="prose prose-sm dark:prose-invert max-w-none t-text-secondary"
-          v-html="message.content"
+          v-html="safeContent"
         />
 
         <!-- Link previews for external URLs in the body -->
