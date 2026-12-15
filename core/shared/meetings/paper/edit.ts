@@ -101,7 +101,7 @@ export function patchBlock(blocks: readonly PaperBlock[], id: string, patch: Rec
   const next = cloneBlocks(blocks);
   const hit = locate(next, id);
   if (!hit) return next;
-  const target = hit.block as Record<string, unknown>;
+  const target = hit.block as unknown as Record<string, unknown>;
   for (const [k, v] of Object.entries(patch)) {
     if (k === "id" || k === "type" || k === "children") continue;
     if (v === undefined || v === "" || v === null) delete target[k];
@@ -255,4 +255,39 @@ export function withFreshIds(blocks: readonly PaperBlock[], newId?: IdFn): Paper
 /** "Review and approval of past minutes" and its likes: the line that may link to earlier minutes. */
 export function isPastMinutesItem(text: string): boolean {
   return /\bminutes\b/i.test(text) && /\b(approv\w*|review\w*|past|previous|prior|last|reading)\b/i.test(text);
+}
+
+const isBlankBlock = (b: PaperBlock): boolean =>
+  (b.type === "item" && !b.text && !b.children.length) || (b.type === "section" && !b.title) || (b.type === "paragraph" && !b.text);
+
+/**
+ * Put a run of blocks (a paste) into the paper at the top level, after the top-level
+ * block that holds `afterId` (the end with null). A blank line the caret was in is
+ * replaced rather than left behind. Refuses past the block limit, naming the count.
+ */
+export function insertBlocks(blocks: readonly PaperBlock[], afterId: string | null, incoming: readonly PaperBlock[]): EditResult {
+  if (!incoming.length) return refuse("There is nothing to add.");
+  const have = countBlocks(blocks);
+  const add = countBlocks(incoming);
+  if (have + add > PAPER_LIMITS.blocks) return refuse(`A paper holds at most ${PAPER_LIMITS.blocks} blocks. This one has ${have} and the paste adds ${add}.`);
+  const next = cloneBlocks(blocks);
+  const fresh = cloneBlocks(incoming);
+  let at = next.length;
+  if (afterId != null) {
+    const hit = next.findIndex((b) => b.id === afterId || (b.type === "item" && locate([b], afterId) !== null));
+    if (hit >= 0) at = hit + 1;
+    const anchor = next[hit];
+    if (hit >= 0 && anchor && anchor.id === afterId && isBlankBlock(anchor)) {
+      next.splice(hit, 1, ...fresh);
+      return { ok: true, blocks: next, focus: lastFocusable(fresh) };
+    }
+  }
+  next.splice(at, 0, ...fresh);
+  return { ok: true, blocks: next, focus: lastFocusable(fresh) };
+}
+
+/** The last block a caret can live in, so focus lands at the end of what was added. */
+function lastFocusable(blocks: readonly PaperBlock[]): string | null {
+  const order = focusOrder(blocks);
+  return order[order.length - 1] ?? null;
 }

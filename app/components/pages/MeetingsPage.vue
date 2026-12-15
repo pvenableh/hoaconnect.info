@@ -143,6 +143,26 @@ async function loadPapers(m: any) {
   if (token !== paperRead) return;
   papers.value = { agenda, minutes };
 }
+// An agenda line that points to earlier minutes links there only when the viewer can open that
+// meeting (it is in their list) and its minutes are posted (the posted paper's mirror is on it).
+const minutesLinks = computed(() => {
+  const out: Record<string, string> = {};
+  const walk = (items: any[]) => {
+    for (const i of items) {
+      const target = i.minutesMeeting ? (meetings.value || []).find((x: any) => String(x.id) === i.minutesMeeting) : null;
+      if (target && String(target.minutes ?? "").trim()) {
+        out[i.minutesMeeting] = `Minutes of ${target.meeting_date ? new Date(target.meeting_date).toLocaleDateString("en-US", { month: "short", day: "numeric" }) : "that meeting"}`;
+      }
+      walk(i.children ?? []);
+    }
+  };
+  walk((papers.value.agenda?.blocks ?? []).filter((b: any) => b.type === "item"));
+  return out;
+});
+const openMinutesOf = (id: string) => {
+  const target = (meetings.value || []).find((x: any) => String(x.id) === id);
+  if (target) openDetail(target);
+};
 // The PDF link (MP.5): null until the meeting's paper has a stored PDF to link.
 const paperPdfHref = (_kind: "agenda" | "minutes"): string | null => null;
 
@@ -259,6 +279,8 @@ useMarkItemRead("hoa_meetings", () =>
               :blocks="papers.agenda.blocks"
               :status="papers.agenda.status"
               :revised-at="papers.agenda.revisedAt"
+              :minutes-links="minutesLinks"
+              @open-minutes="openMinutesOf"
             >
               <template v-if="paperPdfHref('agenda')" #actions>
                 <a :href="paperPdfHref('agenda')!" class="app-hit t-accent-app underline text-sm" data-testid="paper-pdf">Agenda (PDF)</a>

@@ -11,7 +11,10 @@ defineProps<{
   items: readonly ItemBlock[];
   /** Item id → its label, from `paperRows`. */
   labels: ReadonlyMap<string, string>;
+  /** Meeting id → the words of its link ("Minutes of Dec 10"): only meetings the viewer can open, with minutes posted. */
+  minutesLinks?: Readonly<Record<string, string>>;
 }>();
+defineEmits<{ "open-minutes": [meetingId: string] }>();
 </script>
 
 <template>
@@ -27,9 +30,20 @@ defineProps<{
             <span v-if="item.minutes">{{ item.minutes }} min</span>
           </p>
           <p v-if="item.note" class="paper-item__note t-text-secondary text-sm" data-testid="paper-item-note">{{ item.note }}</p>
+          <AppButton
+            v-if="item.minutesMeeting && minutesLinks?.[item.minutesMeeting]"
+            type="button"
+            variant="ghost"
+            size="sm"
+            class="-ml-2"
+            data-testid="paper-minutes-link"
+            @click="$emit('open-minutes', item.minutesMeeting!)"
+          >
+            <Icon name="lucide:arrow-up-right" class="size-3.5" aria-hidden="true" />{{ minutesLinks[item.minutesMeeting] }}
+          </AppButton>
         </div>
       </div>
-      <MeetingPaperItems v-if="item.children.length" :items="item.children" :labels="labels" />
+      <MeetingPaperItems v-if="item.children.length" :items="item.children" :labels="labels" :minutes-links="minutesLinks" @open-minutes="$emit('open-minutes', $event)" />
     </li>
   </ol>
 </template>

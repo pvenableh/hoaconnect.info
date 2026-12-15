@@ -571,6 +571,17 @@ describe("meetings routes", () => {
     expect(state.db.hoa_meetings!.map((m) => m.id)).toEqual([MEET_OTHER]);
   });
 
+  it("never writes the agenda or minutes: they are the posted papers' mirrors, written by the paper's post route", async () => {
+    state.who = helper("meetings");
+    state.db.hoa_meetings![0]!.agenda = "Posted agenda";
+    state.db.hoa_meetings![0]!.minutes = "Posted minutes";
+    await patch(ev({ body: body({ agenda: "typed over", minutes: "typed over", title: "Board (again)" }), params: { id: MEET } }));
+    expect(state.db.hoa_meetings![0]).toMatchObject({ title: "Board (again)", agenda: "Posted agenda", minutes: "Posted minutes" });
+    const { meeting } = await create(ev({ body: body({ agenda: "typed", minutes: "typed" }) }));
+    expect(state.db.hoa_meetings!.find((m) => m.id === meeting.id)).not.toMatchObject({ agenda: "typed" });
+    expect(state.db.hoa_meetings!.find((m) => m.id === meeting.id)!.minutes ?? null).toBeNull();
+  });
+
   it("unpublishing or deleting a meeting archives its unread notices, which nobody could open any more", async () => {
     state.who = helper("meetings");
     const notice = (id: string, item: string, status = "inbox") => ({ id, collection: "hoa_meetings", item, status, recipient: ID.userBob });

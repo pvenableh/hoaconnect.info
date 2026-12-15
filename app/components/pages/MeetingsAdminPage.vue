@@ -37,7 +37,7 @@ const { modules: orgModules } = useModules();
 const { buildOrgPath } = useOrgNavigation();
 const boardroomOrgId = useState<string | null>("selectedOrgId", () => null);
 const boardroomMinutes = useBoardroomMinutes(boardroomOrgId);
-const minutesHref = computed(() => buildOrgPath("/admin/meetings/minutes"));
+const boardroomRecordsHref = computed(() => buildOrgPath("/admin/meetings/minutes"));
 watch(boardroomOrgId, (id) => id && isAdminOfCurrentDomain.value && boardroomMinutes.refresh(6), { immediate: true });
 
 // Meetings and their decks are two views of one area; the tab lives in the URL
@@ -457,7 +457,6 @@ const handleSubmit = async () => {
         meeting_date: meetingDateISO.value,
         location: form.location || null,
         virtual_url: form.virtual_url || null,
-        minutes: form.minutes || null,
         recording_url: form.recording_url || null,
         is_published: form.is_published,
         target_audience: form.target_audience,
@@ -597,6 +596,7 @@ const deleteFromSheet = async () => {
 // meeting's `agenda` field is the posted paper's plain-text mirror, so this sheet
 // reads it (for the assistant's focus) and never writes it.
 const agendaHref = computed(() => (editingId.value ? buildOrgPath(`${presentationsBase.meetings()}/${editingId.value}/agenda`) : null));
+const minutesHref = computed(() => (editingId.value ? buildOrgPath(`${presentationsBase.meetings()}/${editingId.value}/minutes`) : null));
 </script>
 
 <template>
@@ -636,7 +636,7 @@ const agendaHref = computed(() => (editingId.value ? buildOrgPath(`${presentatio
           v-if="isAdminOfCurrentDomain"
           :minutes="boardroomMinutes.list.value"
           :loading="boardroomMinutes.loading.value"
-          :href-base="minutesHref"
+          :href-base="boardroomRecordsHref"
           hide-when-empty
         />
 
@@ -881,7 +881,7 @@ const agendaHref = computed(() => (editingId.value ? buildOrgPath(`${presentatio
           <p v-if="!agendaHref" class="mt-1 type-meta">Save the meeting, then write its agenda.</p>
           <template v-else>
             <p v-if="form.agenda" class="mt-1 text-sm t-text whitespace-pre-line line-clamp-3">{{ form.agenda }}</p>
-            <AppButton as-child variant="outline" size="sm" class="mt-2">
+            <AppButton as-child type="button" variant="outline" size="sm" class="mt-2">
               <NuxtLink :to="agendaHref" data-testid="meeting-write-agenda">
                 <Icon name="lucide:list-checks" class="size-4 mr-1.5" aria-hidden="true" />{{ form.agenda ? "Edit the agenda" : "Write the agenda" }}
               </NuxtLink>
@@ -889,19 +889,21 @@ const agendaHref = computed(() => (editingId.value ? buildOrgPath(`${presentatio
           </template>
         </div>
 
-        <!-- Minutes are written at a computer (2.8); a phone reads them. -->
-        <div v-if="phone" data-testid="meeting-minutes-phone">
-          <template v-if="editingId">
-            <p class="text-sm font-medium t-text">Minutes</p>
-            <p v-if="form.minutes" class="mt-1 text-sm t-text whitespace-pre-line line-clamp-6">{{ form.minutes }}</p>
+        <!-- Minutes are written on their own page, at a computer (2.8); a phone reads them there. The meeting's
+             `minutes` field is the posted minutes' plain-text mirror, shown here and never written by this sheet. -->
+        <div data-testid="meeting-minutes-link">
+          <p class="text-sm font-medium t-text">Minutes</p>
+          <p v-if="!minutesHref" class="mt-1 type-meta">Save the meeting, then write its minutes.</p>
+          <template v-else>
+            <p v-if="form.minutes" class="mt-1 text-sm t-text whitespace-pre-line line-clamp-3">{{ form.minutes }}</p>
             <!-- allow-bare-empty: one field of a meeting's sheet, not a page's collection -->
-            <p v-else class="mt-1 type-meta">No minutes yet.</p>
-            <AppDeskOnly class="mt-2" label="Write minutes on a computer" hint="Open it on a computer to write the minutes." />
+            <p v-else class="mt-1 type-meta">No minutes posted yet.</p>
+            <AppButton as-child type="button" variant="outline" size="sm" class="mt-2">
+              <NuxtLink :to="minutesHref" data-testid="meeting-write-minutes">
+                <Icon name="lucide:file-pen-line" class="size-4 mr-1.5" aria-hidden="true" />{{ phone ? "Read the minutes" : form.minutes ? "Edit the minutes" : "Write the minutes" }}
+              </NuxtLink>
+            </AppButton>
           </template>
-        </div>
-        <div v-else>
-          <label class="text-sm font-medium t-text">Minutes</label>
-          <textarea v-model="form.minutes" rows="3" class="glass-field mt-1 w-full rounded-lg px-3 py-2 text-sm t-text" />
         </div>
 
         <div class="grid grid-cols-2 gap-4">

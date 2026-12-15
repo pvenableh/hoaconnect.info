@@ -54,7 +54,7 @@ defineProps<{
 
 <template>
   <section aria-labelledby="boardroom-minutes-heading" class="space-y-2" data-testid="boardroom-minutes-list">
-    <h2 id="boardroom-minutes-heading" class="type-section">Decision records</h2>
+    <h2 id="boardroom-minutes-heading" class="type-section">Board Room records</h2>
     <div v-if="loading" class="flex items-center gap-2 text-sm t-text-muted py-4">
       <span class="spinner-ios spinner-ios--sm" /> Loading…
     </div>
@@ -64,7 +64,7 @@ defineProps<{
       :empty="!minutes.length"
       empty-icon="lucide:gavel"
       empty-title="Nothing recorded yet"
-      empty-description="Minutes taken in the Board Room land here."
+      empty-description="Records made in the Board Room land here."
     >
       <li v-for="m in minutes" :key="m.id">
         <AppGroupedRow

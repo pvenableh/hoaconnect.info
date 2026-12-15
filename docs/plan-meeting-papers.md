@@ -274,6 +274,7 @@ MP.2 and MP.5 are the two large ones. MP.5 depends only on MP.0, so it can be bu
 - MP.0, MP.1: on `main` (`2bdf371b`). `hoa_meeting_papers` applied 2026-12-15.
 - Two packages re-cut so they can run side by side: **MP.2** also owns the Post / Post changes
   controls in the editor; **MP.3** is the member view alone.
+- MP.4 built (branch `claude/mp-4-minutes-f1f82f`): callouts in the editor, the minutes page, `paste.ts`, `motion.ts`, Draft / Posted / Approved. The attendance block lists who was present, absent, excused and by proxy; there is no quorum field to read, so quorum is not shown.
 - Reposting approved minutes withdraws the approval. A save over a limit is refused, never cut.
 
 - MP.2, MP.3, MP.5: on `main`. MP.4 and MP.6 in progress.

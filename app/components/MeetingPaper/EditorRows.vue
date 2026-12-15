@@ -6,6 +6,8 @@
  * moving between levels is Tab and Shift+Tab.
  */
 import { isPastMinutesItem } from "#core/shared/meetings/paper/edit";
+import { parseMotion } from "#core/shared/meetings/paper/motion";
+import { CALLOUT_LABEL } from "#core/shared/meetings/paper/callout";
 import type { ItemBlock, PaperBlock } from "#core/shared/meetings/paper/blocks";
 import { PAPER_EDITOR } from "#core/app/utils/paper-editor-context";
 
@@ -19,7 +21,8 @@ const list = computed({
 
 const asItem = (b: PaperBlock) => b as ItemBlock;
 const detailLine = (b: ItemBlock) => [b.presenter, b.minutes ? `${b.minutes} min` : "", b.note ? "note" : ""].filter(Boolean).join(" · ");
-const nameOf = (b: PaperBlock) => (b.type === "item" ? b.text : b.type === "section" ? b.title : b.type === "paragraph" ? b.text : "") || "blank line";
+const nameOf = (b: PaperBlock) =>
+  (b.type === "item" ? b.text : b.type === "section" ? b.title : b.type === "paragraph" ? b.text : b.type === "callout" ? `${b.title || CALLOUT_LABEL[b.kind]} callout` : "") || "blank line";
 const kindWord = (b: PaperBlock) => (b.type === "item" ? "item" : b.type);
 const calloutWord = (b: PaperBlock) => (b.type === "callout" ? b.kind : "");
 const minutesInput = (b: ItemBlock) => (b.minutes ? String(b.minutes) : "");
@@ -28,6 +31,8 @@ function setMinutes(id: string, raw: string) {
   const n = Number(raw);
   ctx.setDetail(id, { minutes: raw.trim() !== "" && Number.isFinite(n) && n > 0 ? Math.min(Math.round(n), 600) : undefined });
 }
+/** A paragraph that reads as a motion in minutes: offered as a filled Decisions row, never forced. */
+const motionOffered = (b: PaperBlock) => ctx.kind === "minutes" && b.type === "paragraph" && parseMotion(b.text) !== null;
 const showLink = (b: ItemBlock) => !!ctx.pastMinutes.value && !b.minutesMeeting && isPastMinutesItem(b.text);
 </script>
 
@@ -119,7 +124,8 @@ const showLink = (b: ItemBlock) => !!ctx.pastMinutes.value && !b.minutesMeeting 
           <!-- A callout, or a block this editor does not draw: MP.4 passes its own row through this slot. -->
           <div v-else class="min-w-0 flex-1">
             <slot name="block" :block="b" :depth="depth">
-              <p class="rounded-lg px-3 py-2 text-sm t-text-secondary t-bg-subtle" data-testid="paper-block-placeholder">
+              <MeetingPaperCalloutRow v-if="b.type === 'callout'" :block="b" />
+              <p v-else class="rounded-lg px-3 py-2 text-sm t-text-secondary t-bg-subtle" data-testid="paper-block-placeholder">
                 A {{ calloutWord(b) }} {{ kindWord(b) }}. It is kept as it is; you can move or remove it here.
               </p>
             </slot>
@@ -161,9 +167,18 @@ const showLink = (b: ItemBlock) => !!ctx.pastMinutes.value && !b.minutesMeeting 
           >
             Details
           </AppButton>
+          <AppButton v-if="ctx.kind === 'minutes' && b.type === 'paragraph' && depth === 1" type="button" variant="outline" size="sm" data-testid="paper-make-decision" @click="ctx.makeDecision(b.id)">
+            <Icon name="lucide:gavel" class="size-3.5" aria-hidden="true" />Make this a decision
+          </AppButton>
           <AppButton type="button" size="icon" variant="ghost" class="ml-auto size-9" aria-label="Remove" data-testid="paper-remove" @click="ctx.run('remove', b.id)">
             <Icon name="lucide:trash-2" class="size-4" aria-hidden="true" />
           </AppButton>
+        </div>
+
+        <!-- A typed motion, recognised by pattern (no model): one click makes it a Decisions row, or leave it. -->
+        <div v-if="motionOffered(b) && depth === 1" class="mt-1 flex flex-wrap items-center gap-2 pl-10" data-testid="paper-motion-offer">
+          <span class="type-meta flex items-center gap-1"><Icon name="lucide:gavel" class="size-3.5" aria-hidden="true" />This reads like a motion.</span>
+          <AppButton type="button" variant="outline" size="sm" data-testid="paper-motion-accept" @click="ctx.makeDecision(b.id)">Add it to Decisions</AppButton>
         </div>
 
         <div v-if="b.type === 'item' && ctx.detailsOpen.value.has(b.id)" :id="`paper-details-${b.id}`" class="mt-2 grid grid-cols-1 gap-3 pl-10 sm:grid-cols-[1fr_8rem]" data-testid="paper-details">

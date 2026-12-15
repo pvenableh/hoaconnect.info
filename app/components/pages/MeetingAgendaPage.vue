@@ -4,15 +4,14 @@
  * /admin/meetings/[id]/agenda and /manage/meetings/[id]/agenda. When and where
  * come from the meeting and are only shown. Save is the draft (guarded by the
  * row's date_updated; a 409 offers a way through that keeps what was typed);
- * Post and Post changes freeze it for members. Reads and writes go through
- * /api/org/meetings, which checks the meetings area.
+ * Post and Post changes freeze it for members. The load, save, 409, leave
+ * warning and post are useMeetingPaper's, shared with the minutes page.
  */
 import { toast } from "vue-sonner";
-import type { MeetingPaperWork, MeetingPaperWorkResponse } from "#core/shared/meetings/paper/api";
-import { paperIsEmpty, plannedMinutes, type PaperBlock } from "#core/shared/meetings/paper/blocks";
+import type { MeetingPaperWorkResponse } from "#core/shared/meetings/paper/api";
+import { plannedMinutes } from "#core/shared/meetings/paper/blocks";
 import { withFreshIds } from "#core/shared/meetings/paper/edit";
 import { standardAgendaBlocks } from "#core/shared/meetings/paper/from-text";
-import { paperToPlainText } from "#core/shared/meetings/paper/plain-text";
 import { failureReason } from "#core/shared/failure-reason";
 
 const props = defineProps<{ meetingId: string }>();
@@ -21,82 +20,25 @@ const { confirm } = useConfirm();
 const { buildOrgPath } = useOrgNavigation();
 const base = usePresentationsBase();
 const { selectedOrgId } = await useSelectedOrg();
-const { guardUnsaved } = useUnsavedWork();
-const saving = useSaving();
-const posting = useSaving();
 
 const TYPE_WORD: Record<string, string> = { board: "Board", annual: "Annual", special: "Special", committee: "Committee" };
-const papersUrl = (suffix = "") => `/api/org/meetings/${props.meetingId}/papers/agenda${suffix}`;
 
-const loaded = ref(false);
-const loadError = ref("");
-const meeting = ref<any | null>(null);
-const allMeetings = ref<any[]>([]);
-const paper = ref<MeetingPaperWork | null>(null);
-const blocks = ref<PaperBlock[]>([]);
-const savedJson = ref("[]");
-const stamp = ref<string | null>(null);
-/** Where the blocks on screen came from, until the first save. */
-const origin = ref<"paper" | "old-text" | "standard" | "blank" | "last" >("blank");
-const conflict = ref<{ stamp: string | null } | null>(null);
-
-const dirty = computed(() => JSON.stringify(blocks.value) !== savedJson.value);
-guardUnsaved(dirty);
-
-const earlier = computed(() => {
-  const m = meeting.value;
-  if (!m?.meeting_date) return [];
-  return allMeetings.value
-    .filter((x) => x.id !== m.id && x.meeting_date && new Date(x.meeting_date) < new Date(m.meeting_date))
-    .sort((a, b) => +new Date(b.meeting_date) - +new Date(a.meeting_date));
+const {
+  saving, posting, loaded, loadError, meeting, paper, blocks, origin, conflict, dirty, earlier, save, keepMine, useTheirs, copyMine,
+  showPost, revising, published, empty, canPost, startPost, confirmPost, statusLine,
+} = useMeetingPaper({
+  meetingId: props.meetingId,
+  kind: "agenda",
+  orgId: selectedOrgId,
+  fresh: (m) => (m?.type === "board" ? { blocks: standardAgendaBlocks(), origin: "standard" } : { blocks: [], origin: "blank" }),
 });
+
 const lastOfType = computed(() => earlier.value.find((x) => x.type === meeting.value?.type) ?? null);
 const shortDate = (d: string) => new Date(d).toLocaleDateString("en-US", { month: "short", day: "numeric" });
 const pastMinutes = computed(() => {
   const m = earlier.value.find((x) => (x.minutes ?? "").trim());
   return m ? { id: String(m.id), label: `Minutes of ${shortDate(m.meeting_date)}` } : null;
 });
-
-function adopt(next: MeetingPaperWork | null, seed: PaperBlock[]) {
-  paper.value = next;
-  stamp.value = next?.date_updated ?? null;
-  if (next) {
-    blocks.value = next.blocks;
-    origin.value = "paper";
-  } else if (seed.length) {
-    blocks.value = seed;
-    origin.value = "old-text";
-  } else if (meeting.value?.type === "board") {
-    blocks.value = standardAgendaBlocks();
-    origin.value = "standard";
-  } else {
-    blocks.value = [];
-    origin.value = "blank";
-  }
-  savedJson.value = JSON.stringify(blocks.value);
-}
-
-async function load() {
-  loadError.value = "";
-  try {
-    const orgId = selectedOrgId.value;
-    const list = await $fetch<{ meetings: any[] }>("/api/org/meetings", { query: { orgId } });
-    allMeetings.value = list.meetings ?? [];
-    meeting.value = allMeetings.value.find((m) => String(m.id) === props.meetingId) ?? null;
-    if (!meeting.value) {
-      loadError.value = "That meeting was not found.";
-      return;
-    }
-    const res = await $fetch<MeetingPaperWorkResponse>(papersUrl(), { query: { orgId } });
-    adopt(res.paper, res.seed ?? []);
-    conflict.value = null;
-  } catch (e) {
-    loadError.value = failureReason(e, "Couldn't open this agenda. Try again.");
-  } finally {
-    loaded.value = true;
-  }
-}
-onMounted(load);
 
 // ---- Start from ----
 async function startFrom(choice: "standard" | "last" | "blank") {
@@ -115,124 +57,6 @@ async function startFrom(choice: "standard" | "last" | "blank") {
   }
   origin.value = choice === "last" ? "last" : choice;
 }
-
-// ---- Save ----
-async function save(): Promise<boolean> {
-  const sent = JSON.stringify(blocks.value);
-  const done = await saving.run("save", async () => {
-    try {
-      const res = await $fetch<{ paper: MeetingPaperWork }>(papersUrl(), {
-        method: "PUT",
-        body: { orgId: selectedOrgId.value, blocks: JSON.parse(sent), date_updated: stamp.value },
-      });
-      paper.value = res.paper;
-      stamp.value = res.paper.date_updated;
-      savedJson.value = sent;
-      conflict.value = null;
-      return true;
-    } catch (e: any) {
-      if ((e?.statusCode ?? e?.response?.status) === 409) {
-        conflict.value = { stamp: e?.data?.data?.date_updated ?? null };
-        return false;
-      }
-      toast.error(failureReason(e, "Couldn't save the agenda. Try again."));
-      return false;
-    }
-  });
-  if (done) toast.success("Agenda saved");
-  return !!done;
-}
-
-// The banner sits above the editor; the writer is usually at the foot of the page.
-watch(conflict, async (c) => {
-  if (!c) return;
-  await nextTick();
-  document.querySelector("[data-testid=paper-conflict]")?.scrollIntoView({ block: "center", behavior: "smooth" });
-});
-
-/** After a 409: keep what was typed and save it over the newer version. */
-async function keepMine() {
-  if (!conflict.value) return;
-  let next = conflict.value.stamp;
-  if (!next) {
-    try {
-      const res = await $fetch<MeetingPaperWorkResponse>(papersUrl(), { query: { orgId: selectedOrgId.value } });
-      next = res.paper?.date_updated ?? null;
-    } catch (e) {
-      return void toast.error(failureReason(e, "Couldn't check the saved agenda."));
-    }
-  }
-  stamp.value = next;
-  conflict.value = null;
-  await save();
-}
-async function useTheirs() {
-  if (!(await confirm({ title: "Replace your changes with theirs?", body: "What you typed here will be lost.", confirmLabel: "Use theirs", destructive: true }))) return;
-  await load();
-}
-async function copyMine() {
-  try {
-    await navigator.clipboard.writeText(paperToPlainText(blocks.value));
-    toast.success("Your agenda is copied");
-  } catch {
-    toast.error("Couldn't copy. Select the text and copy it instead.");
-  }
-}
-
-// ---- Post ----
-const showPost = ref(false);
-const revising = computed(() => !!paper.value?.posted_blocks);
-const hasUnposted = computed(() => dirty.value || !!paper.value?.has_changes || !paper.value);
-const published = computed(() => meeting.value?.is_published === true);
-const empty = computed(() => paperIsEmpty(blocks.value));
-const canPost = computed(() => published.value && !empty.value && !conflict.value && (!revising.value || hasUnposted.value));
-
-async function startPost() {
-  if ((dirty.value || !paper.value) && !(await save())) return;
-  showPost.value = true;
-}
-async function confirmPost() {
-  await posting.run("post", async () => {
-    try {
-      const res = await $fetch<{ paper: MeetingPaperWork }>(papersUrl("/post"), {
-        method: "POST",
-        body: { orgId: selectedOrgId.value, date_updated: stamp.value },
-      });
-      const wasRevising = revising.value;
-      paper.value = res.paper;
-      stamp.value = res.paper.date_updated;
-      showPost.value = false;
-      toast.success(wasRevising ? "Changes posted" : "Agenda posted");
-    } catch (e: any) {
-      if ((e?.statusCode ?? e?.response?.status) === 409 && e?.data?.data) {
-        showPost.value = false;
-        conflict.value = { stamp: e.data.data.date_updated ?? null };
-        return;
-      }
-      toast.error(failureReason(e, "Couldn't post the agenda. Try again."));
-    }
-  });
-}
-
-const dayFmt = (d: string | null) => (d ? new Date(d).toLocaleDateString("en-US", { month: "short", day: "numeric" }) : "");
-const statusLine = computed(() => {
-  const p = paper.value;
-  if (!p) return "Not saved yet";
-  if (!p.posted_blocks) return "Draft · not posted";
-  const when = p.revised_at ? `Revised ${dayFmt(p.revised_at)}` : `Posted ${dayFmt(p.posted_at)}`;
-  return hasUnposted.value ? `${when} · changes not posted` : when;
-});
-
-// ---- Leaving ----
-onBeforeRouteLeave(async () => {
-  if (!dirty.value) return true;
-  return await confirm({ title: "Leave without saving?", body: "Your changes to the agenda are not saved.", confirmLabel: "Leave" });
-});
-function warnUnload(e: BeforeUnloadEvent) {
-  if (dirty.value) e.preventDefault();
-}
-onMounted(() => window.addEventListener("beforeunload", warnUnload));
-onBeforeUnmount(() => window.removeEventListener("beforeunload", warnUnload));
 
 const formatDateTime = (d: string) =>
   new Date(d).toLocaleString("en-US", { weekday: "short", month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" });
