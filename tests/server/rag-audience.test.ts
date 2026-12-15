@@ -31,6 +31,9 @@ type Call = { url: string; method: string; body: any };
 let calls: Call[];
 let reportRow: any;
 let chunkRows: any[];
+/** The reports as they stand now, for the check at answer time. */
+let reportsNow: any[];
+let reportsRead: "ok" | "refused" | "down";
 
 function json(data: unknown) {
   return new Response(JSON.stringify({ data }), { status: 200 });
@@ -52,11 +55,18 @@ beforeEach(() => {
     file: { id: "file-1", type: "application/pdf" },
   };
   chunkRows = [];
+  reportsNow = [{ id: "rep-1", status: "published", audience: "owners" }];
+  reportsRead = "ok";
   globalThis.fetch = (async (input: any, init: RequestInit = {}) => {
     const url = String(input);
     const method = init.method ?? "GET";
     calls.push({ url, method, body: init.body ? JSON.parse(String(init.body)) : null });
     if (url.includes("/items/hoa_financial_reports/")) return json(reportRow);
+    if (url.includes("/items/hoa_financial_reports?")) {
+      if (reportsRead === "down") throw new Error("socket hang up");
+      if (reportsRead === "refused") return new Response("{}", { status: 503 });
+      return json(reportsNow);
+    }
     if (url.includes("/assets/")) return new Response(new ArrayBuffer(4), { status: 200 });
     if (url.includes("/items/ai_doc_chunks") && method === "GET") {
       // Emulate Directus: honour the audience filter when present.
@@ -125,9 +135,9 @@ describe("ingest of a financial report", () => {
 });
 
 describe("retrieval by tier", () => {
-  const ownersReport = { source_title: "2026 Budget (Jan 2026 – Dec 2026)", section: null, chunk_text: "Dues are $300.", embedding: [1, 0], audience: "owners" };
-  const boardReport = { source_title: "Draft Reserve Study (as of Jun 30, 2026)", section: null, chunk_text: "Board-only shortfall.", embedding: [1, 0], audience: "board" };
-  const oldDoc = { source_title: "Bylaws", section: "4.2", chunk_text: "Quorum is 10%.", embedding: [1, 0] };
+  const ownersReport = { source_collection: "hoa_financial_reports", source_id: "rep-1", source_title: "2026 Budget (Jan 2026 – Dec 2026)", section: null, chunk_text: "Dues are $300.", embedding: [1, 0], audience: "owners" };
+  const boardReport = { source_collection: "hoa_financial_reports", source_id: "rep-2", source_title: "Draft Reserve Study (as of Jun 30, 2026)", section: null, chunk_text: "Board-only shortfall.", embedding: [1, 0], audience: "board" };
+  const oldDoc = { source_collection: "hoa_governance", source_id: "gov-1", source_title: "Bylaws", section: "4.2", chunk_text: "Quorum is 10%.", embedding: [1, 0] };
 
   it("an owner's answer cites the published report by title and period", async () => {
     chunkRows = [ownersReport];
@@ -194,5 +204,62 @@ describe("retrieval by tier", () => {
     await retrieveRagContext("org-1", "quorum?", "u1", ["owners"]);
     expect(seen).toHaveLength(3);
     expect(decodeURIComponent(seen[2]!)).not.toContain('"audience"');
+  });
+
+  // A report closed to owners whose re-index failed: its chunks still say "owners".
+  const reportReads = () => calls.filter((c) => c.url.includes("/items/hoa_financial_reports?"));
+
+  it("a failed re-index leaves the owners' chunks, and an owner still gets none of them", async () => {
+    chunkRows = [ownersReport, oldDoc];
+    reportRow.audience = "board";
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = (async (input: any, init: any = {}) => {
+      if (String(input).includes("/items/hoa_financial_reports/")) throw new Error("socket hang up");
+      return (origFetch as any)(input, init);
+    }) as any;
+    expect((await ingestItem("hoa_financial_reports", "rep-1")).status).toBe("skipped");
+    reportsNow = [{ id: "rep-1", status: "published", audience: "board" }];
+    const r = await retrieveRagContext("org-1", "what are the dues?", "u1", ["owners"]);
+    expect(r.block).not.toContain("Dues are $300.");
+    expect(r.block).not.toContain("2026 Budget");
+    expect(r.block).toContain("Quorum is 10%.");
+  });
+
+  it.each([
+    ["withdrawn", [{ id: "rep-1", status: "withdrawn", audience: "owners" }]],
+    ["a draft", [{ id: "rep-1", status: "draft", audience: "owners" }]],
+    ["deleted", []],
+    ["of an audience this code does not know", [{ id: "rep-1", status: "published", audience: "committee" }]],
+  ])("an owner gets no passage of a report that is %s now", async (_what, now) => {
+    chunkRows = [ownersReport];
+    reportsNow = now;
+    expect(await retrieveRagContext("org-1", "dues?", "u1", ["owners"])).toEqual({ block: null, topScore: 0 });
+  });
+
+  it.each(["refused", "down"] as const)("leaves reports out, and keeps the rest, when that check is %s", async (how) => {
+    chunkRows = [ownersReport, oldDoc];
+    reportsRead = how;
+    const r = await retrieveRagContext("org-1", "dues?", "u1", ["owners"]);
+    expect(r.block).not.toContain("Dues are $300.");
+    expect(r.block).toContain("Quorum is 10%.");
+  });
+
+  it("a closed report does not crowd out what an owner may read", async () => {
+    chunkRows = [...Array.from({ length: 12 }, () => ({ ...ownersReport })), oldDoc];
+    reportsNow = [{ id: "rep-1", status: "published", audience: "board" }];
+    expect((await retrieveRagContext("org-1", "quorum?", "u1", ["owners"])).block).toContain("Quorum is 10%.");
+  });
+
+  it("asks once, for this community's reports, and only when a report matched an owner's question", async () => {
+    chunkRows = [ownersReport, { ...ownersReport }, oldDoc];
+    await retrieveRagContext("org-1", "dues?", "u1", ["owners"]);
+    expect(reportReads()).toHaveLength(1);
+    const filter = new URL(reportReads()[0]!.url).searchParams.get("filter")!;
+    expect(JSON.parse(filter)).toEqual({ _and: [{ organization: { _eq: "org-1" } }, { id: { _in: ["rep-1"] } }] });
+    chunkRows = [oldDoc];
+    await retrieveRagContext("org-1", "quorum?", "u1", ["owners"]);
+    chunkRows = [ownersReport];
+    await retrieveRagContext("org-1", "dues?", "u1", ["owners", "board"]);
+    expect(reportReads()).toHaveLength(1);
   });
 });
