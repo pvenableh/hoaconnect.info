@@ -328,3 +328,51 @@ describe("who may be told, by target", () => {
     expect(sent.flatMap((s) => s.to)).toEqual([]);
   });
 });
+
+/** The text of an internal note nobody is mentioned in: admins, and the managers who can open it. */
+describe("an internal note's staff", () => {
+  const cases: [string, [string, string], Record<string, boolean>][] = [
+    ["a request", REQUEST, { inquiries: true }],
+    ["a violation", ["hoa_requests", "r-v"], { violations: true }],
+    ["a decision", ["hoa_polls", "dec-open"], { feedback: true }],
+    ["an idea", ["hoa_ideas", "i-named"], { feedback: true }],
+    ["a meeting", MEETING, { meetings: true }],
+    ["a project", ["hoa_projects", "proj-hidden"], { projects: true }],
+  ];
+  const everyGrant = { inquiries: true, violations: true, feedback: true, meetings: true, projects: true, documents: true, communications: true, billing: true };
+  const grant = (g: Record<string, boolean>) => (db.hoa_members!.find((m) => m.id === "mM")!.manager_permissions = g);
+  const note = (target: [string, string]) => write(target, null, { is_internal: true, user_created: "uBd" });
+
+  it.each(cases)("%s: a manager with the grant is told, as every admin is", async (_n, target, held) => {
+    grant(held);
+    note(target);
+    await ping("create", "uBd");
+    expect(others()).toEqual(["uAd", "uM"]);
+  });
+
+  it.each(cases)("%s: a manager with every other grant hears nothing", async (_n, target, held) => {
+    // Working inquiries opens a violation too.
+    const without = { ...everyGrant, ...Object.fromEntries(Object.keys(held).map((k) => [k, false])), ...(held.violations ? { inquiries: false } : {}) };
+    grant(without);
+    note(target);
+    await ping("create", "uBd");
+    expect(others()).toEqual(["uAd"]);
+  });
+
+  it.each([["an announcement", "hoa_announcements", "an-1"], ["a document", "hoa_documents", "doc-1"], ["a charge", "payment_requests", "pay-1"]])(
+    "%s: admins alone",
+    async (_n, collection, id) => {
+      grant(everyGrant);
+      note([collection, id]);
+      await ping("create", "uBd");
+      expect(others()).toEqual(["uAd"]);
+    }
+  );
+
+  it("tells nobody when who may read it cannot be read", async () => {
+    note(REQUEST);
+    broken.add("hoa_area_grants");
+    await ping("create", "uBd");
+    expect(sent.flatMap((x) => x.to)).toEqual([]);
+  });
+});

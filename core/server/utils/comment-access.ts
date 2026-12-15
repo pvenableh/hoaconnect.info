@@ -1,6 +1,6 @@
 /**
- * Which of these people may read this comment, so an @mention notifies no one
- * who could not open it.
+ * Which of these people may read this comment, so an @mention or an internal
+ * note notifies no one who could not open it.
  *
  * `hoa_comments.mentioned_users` is written from the browser, so it names
  * anyone at all. The answer here is the one each thread's own reads give, asked
@@ -17,6 +17,8 @@
  *   payment_requests   the member charged, an admin, a board seat
  *   hoa_announcements  published, and the audience reaches them
  *   hoa_documents      published
+ *   hoa_projects       whoever works projects (the assistant's notes; no page
+ *                      shows members a project's comments)
  *   anything else  no one
  *
  * An internal note or a hidden comment is for that thread's staff alone.
@@ -54,6 +56,7 @@ const TARGET_FIELDS: Record<string, readonly string[]> = {
   payment_requests: ["id", "member.user"],
   hoa_announcements: ["id", "status", "target_audience"],
   hoa_documents: ["id", "status"],
+  hoa_projects: ["id"],
 };
 
 function targetSpec(orgId: string, collection: string, id: string): ReadSpec | null {
@@ -96,6 +99,8 @@ export function mayReadComment(comment: CommentAccessRow, target: any, who: { us
       return open(target.status === "published" && reachesRecipient(target.target_audience, { residency: context.residency, board: context.hats.board }), admin);
     case "hoa_documents":
       return open(target.status === "published", admin);
+    case "hoa_projects":
+      return works("projects");
     default:
       return false;
   }

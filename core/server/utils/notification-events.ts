@@ -438,8 +438,10 @@ export async function orgAudienceUserIds(orgId: string, audience: string): Promi
 /**
  * The people already in a conversation: everyone who has commented on the same
  * target, plus whoever the target itself points at (a request's submitter and
- * assignee). An internal note goes to staff only — that is the whole meaning of
- * the flag, and the one place where `is_internal` changes anything.
+ * assignee). An internal note goes to staff only, and of them only to those who
+ * may read it: a manager without the area's grant cannot open the note, so must
+ * not receive its text here. If that cannot be read, nobody is told: a missed
+ * bell is a smaller harm than a leaked note.
  */
 async function participantUserIds(
   orgId: string,
@@ -448,7 +450,7 @@ async function participantUserIds(
 ): Promise<string[]> {
   const admin = getTypedDirectus();
 
-  if (item.is_internal) return adminUserIds(orgId);
+  if (item.is_internal) return commentReaders(orgId, item, await adminUserIds(orgId));
 
   const ids = new Set<string>();
 
