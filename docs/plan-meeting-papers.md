@@ -1,7 +1,8 @@
 # Plan — Meeting papers: agendas and minutes, built from blocks, branded as PDF and email
 
 > Drafted 2026-12-15 against `main` at `8e6bf3ea`.
-> Status: **under way**. Peter settled the four calls in §11 on 2026-12-15, each as recommended.
+> Status: **done** (MP.0 to MP.7, 2026-12-15), apart from one live email run on a community that is not a
+> demo (Progress, MP.7). How it works now: [spec-meeting-papers.md](spec-meeting-papers.md). Peter settled the four calls in §11 on 2026-12-15, each as recommended.
 > Run by its own conductor, from `main`, one package per commit.
 
 ---
@@ -279,13 +280,33 @@ MP.2 and MP.5 are the two large ones. MP.5 depends only on MP.0, so it can be bu
 
 - MP.2 to MP.6: on `main`. Agenda and minutes share one posting path (`useMeetingPaper`), so both
   offer the send choice. An emailed PDF link keeps working: the file is replaced in place.
-- Next: MP.6a (quorum), then MP.7.
 - **Quorum (added 2026-12-15 on Peter's word):** one optional field, `hoa_meetings.quorum`
   (`met` / `not_met` / not recorded), set beside attendance and shown with it on the page, in the
   PDF and in the email. Recorded by a person, never worked out from who attended: the number that
   makes a quorum is in each community's bylaws. Built as MP.6a, before MP.7.
   Applied 2026-12-15. Built (branch `claude/mp-6a-quorum-f9b2f0`): `PUT /api/org/meetings/:id/quorum` writes only that
   field; wording from `paper/quorum.ts`; a member reads it only for a visible meeting with posted minutes.
+- **MP.7, the walk (branch `claude/mp-7-walk-781a3c`).** Walked on the demo community as admin, helper with
+  the grant, board member, owner, tenant and manager without the grant, at 1280 and 375, with an
+  open and a board-only meeting. Not done: posting on a community that is not a demo. The stored
+  sign-ins for `payments-test` no longer work, so the email was rendered in both layouts and the send
+  covered by tests, not run live.
+- **Found and fixed:** a board member who is not an admin could not reach Mark approved (it is now also
+  on the Meetings page); an approval could land on changes the approver had not read (now a 409);
+  Post could be pressed before the count was in, and then told nobody; callout colours used theme
+  variables that do not exist; long paragraphs were clipped in the editor; the PDF printed "Attendee"
+  as a role and left single lines alone on a page; the minutes on a phone left out the quorum.
+
+### What differs from this plan
+
+- Quorum is recorded, on the meeting (§4 expected attendance only; added as MP.6a).
+- The PDF route is `…/papers/[kind]/pdf`, not `[kind].pdf` (§6): the router cannot tell the two apart.
+- A repost replaces the PDF's bytes and keeps its id, so an emailed link keeps working (§5 says "replaces").
+- A save over a limit is refused, never cut. Reposting approved minutes withdraws the approval.
+- The send is logged per person per version, so someone already told is left out of the next count.
+- A demo community is told by bell and push only, so MP.6's "reaches the dry-run count" was checked there
+  for those and not for email.
+- The signature lines are always drawn; the setting to turn them off (§6) was not built.
 
 ### How it is run
 

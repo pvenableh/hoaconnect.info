@@ -78,6 +78,8 @@ Grouped from the commit log; each plan or spec has the detail.
 - **1033 Lenox migrated and published** as a tenant (data Aug 22, published Nov 17).
 - **Perf batching of Directus reads** — most page routes now make one Directus request
   (Nov 22–26; [prompts/perf-batch-next-routes.md](prompts/perf-batch-next-routes.md)).
+- **Meeting agendas and minutes** — written as blocks, posted to the meeting page with a
+  branded PDF and email, minutes approved by the board (Dec 15; [spec-meeting-papers.md](spec-meeting-papers.md)).
 
 ## Shipped 2026-06 → 2026-08
 

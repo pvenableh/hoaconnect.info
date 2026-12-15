@@ -4,7 +4,7 @@ Origin: the 1033 project's `presentations` collection and `/presentations/[url]`
 
 A **presentation** is an ordered deck of slides a community shows at a meeting and keeps with that meeting afterwards. A slide is an **image** (uploaded, or one page of an imported PDF) or a **live slide** that renders current data from another record (first kind: a poll). A deck can be attached to any number of meetings, or to none.
 
-Not in this spec: public share links (1033 had them; here every read needs a session), synced follow-along for remote attendees, speaker notes, voting from a slide, tying a deck to one agenda line (the agenda is text lines, `core/shared/meetings/agenda-order.ts`).
+Not in this spec: public share links (1033 had them; here every read needs a session), synced follow-along for remote attendees, speaker notes, voting from a slide, tying a deck to one agenda line (an agenda is blocks of its own, `docs/spec-meeting-papers.md`).
 
 ## The records
 

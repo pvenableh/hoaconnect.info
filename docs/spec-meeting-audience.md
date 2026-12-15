@@ -2,7 +2,7 @@
 
 Decided with the operator 2026-12-03, while writing `docs/spec-meeting-presentations.md`. Written 2026-12-03.
 
-A meeting's `target_audience` (all · owners · tenants · board_members) today only picks who is notified (`core/server/utils/reminders.ts`). The member meetings page lists every published meeting to every member, so a tenant can open a meeting marked for owners and read its agenda and minutes. From this change, **the audience is who can see the meeting**, and everything that hangs off it: agenda, minutes, recording, RSVP, calendar file, comments, and its presentations.
+A meeting's `target_audience` (all · owners · tenants · board_members) today only picks who is notified (`core/server/utils/reminders.ts`). The member meetings page lists every published meeting to every member, so a tenant can open a meeting marked for owners and read its agenda and minutes. From this change, **the audience is who can see the meeting**, and everything that hangs off it: agenda, minutes, recording, RSVP, calendar file, comments, and its presentations. Posted agendas and minutes, their PDFs and who may approve: `docs/spec-meeting-papers.md`.
 
 ## The rule
 
