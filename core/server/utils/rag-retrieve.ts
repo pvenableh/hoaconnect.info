@@ -63,26 +63,42 @@ interface ChunkRow {
   embedding?: number[] | null;
 }
 
+const SOURCES = ["hoa_financial_reports", "hoa_governance", "hoa_documents"] as const;
+const sourceKey = (collection: unknown, id: unknown) => `${collection}:${id}`;
+
 /**
- * Of the reports these passages came from, the ones an owner may read now:
- * published, and for owners. A chunk's own audience is a copy made when the
- * report was last indexed, and indexing never throws, so a report closed or
- * withdrawn while it failed keeps its owners' chunks. The report decides. One
- * read, and none when no passage is a report's; a read that fails allows none.
+ * Of the sources these passages came from, the ones this reader may be quoted
+ * now: published, and a report only to its audience. A chunk is a copy made
+ * when its source was last indexed, and indexing never throws, so a source
+ * unpublished, or a report closed to owners, while it failed keeps its old
+ * chunks. The source decides. One request for all of them; if it fails, none.
  */
-async function reportsOpenToOwners(orgId: string, rows: readonly ChunkRow[], read: (path: string) => Promise<Response>): Promise<Set<string>> {
-  const ids = [...new Set(rows.filter((r) => r.source_collection === "hoa_financial_reports" && r.source_id).map((r) => String(r.source_id)))];
-  if (!ids.length) return new Set();
-  try {
-    const filter = { _and: [{ organization: { _eq: orgId } }, { id: { _in: ids } }] };
-    const res = await read(`/items/hoa_financial_reports?filter=${encodeURIComponent(JSON.stringify(filter))}&fields=id,status,audience&limit=-1`);
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const reports = ((await res.json()) as { data?: Array<{ id: string; status?: string | null; audience?: string | null }> })?.data ?? [];
-    return new Set(reports.filter((r) => r.status === "published" && chunkAudience(r.audience) === "owners").map((r) => String(r.id)));
-  } catch (err: any) {
-    console.warn("[rag] could not check the reports' audience; left them out:", err?.message || err);
-    return new Set();
+async function sourcesOpenNow(orgId: string, rows: readonly ChunkRow[], narrowed: boolean): Promise<Set<string>> {
+  const specs: Record<string, { collection: string; filter: Record<string, unknown>; fields: string[]; limit: number }> = {};
+  for (const collection of SOURCES) {
+    const ids = [...new Set(rows.filter((r) => r.source_collection === collection && r.source_id).map((r) => String(r.source_id)))];
+    if (!ids.length) continue;
+    specs[collection] = {
+      collection,
+      filter: { _and: [{ organization: { _eq: orgId } }, { id: { _in: ids } }] },
+      fields: collection === "hoa_financial_reports" ? ["id", "status", "audience"] : ["id", "status"],
+      limit: -1,
+    };
   }
+  const open = new Set<string>();
+  if (!Object.keys(specs).length) return open;
+  try {
+    const read = (await readItemsBatch(specs)) as Record<string, Array<{ id: string; status?: string | null; audience?: string | null }>>;
+    for (const [collection, sources] of Object.entries(read)) {
+      for (const s of sources ?? []) {
+        const closed = narrowed && collection === "hoa_financial_reports" && chunkAudience(s.audience) !== "owners";
+        if (s.status === "published" && !closed) open.add(sourceKey(collection, s.id));
+      }
+    }
+  } catch (err: any) {
+    console.warn("[rag] could not check the sources; quoting none of them:", err?.message || err);
+  }
+  return open;
 }
 
 export interface RagRetrieval {
@@ -99,9 +115,9 @@ export interface RagRetrieval {
  *
  * `tiers` is what the caller may read (the ledger's `visibleTiersFor`). Owners
  * pass `["owners"]` and never receive a `board` chunk: the filter runs in the
- * query AND again on the rows, and a report's passage is checked against the
- * report as it is now. The default is owners-only, so a caller that forgets the
- * argument fails closed.
+ * query AND again on the rows. Every reader's passages are then checked against
+ * their sources as they are now (`sourcesOpenNow`). The default is owners-only,
+ * so a caller that forgets the argument fails closed.
  */
 export async function retrieveRagContext(
   orgId: string,
@@ -133,9 +149,11 @@ export async function retrieveRagContext(
   const sawOwners = tiers.includes("owners");
   if (!sawBoard && !sawOwners) return { block: null, topScore: 0 };
   const narrowed = !sawBoard;
-  const read = (path: string) => fetch(`${url}${path}`, { headers: { Authorization: `Bearer ${token}` } });
   const get = (filter: unknown, fields: string) =>
-    read(`/items/ai_doc_chunks?filter=${encodeURIComponent(JSON.stringify(filter))}&fields=${encodeURIComponent(fields)}&limit=${MAX_SCAN}`);
+    fetch(
+      `${url}/items/ai_doc_chunks?filter=${encodeURIComponent(JSON.stringify(filter))}&fields=${encodeURIComponent(fields)}&limit=${MAX_SCAN}`,
+      { headers: { Authorization: `Bearer ${token}` } }
+    );
   const base = "source_collection,source_id,source_title,section,chunk_text,embedding";
   const org = { organization: { _eq: orgId } };
   let res: Response;
@@ -162,12 +180,13 @@ export async function retrieveRagContext(
   const ranked = rows
     .map((r) => ({ r, score: cosineSimilarity(qv, r.embedding as number[]) }))
     .sort((a, b) => b.score - a.score);
-  // Checked before the top few are taken, so a closed report does not use up their places.
-  const matched = ranked.filter((s) => s.score >= RAG_MIN_SCORE).map((s) => s.r);
-  const open = narrowed ? await reportsOpenToOwners(orgId, matched, read) : null;
-  const scored = open ? ranked.filter((s) => s.r.source_collection !== "hoa_financial_reports" || open.has(String(s.r.source_id))) : ranked;
-  const topScore = scored[0]?.score ?? 0;
-  const top = scored.slice(0, TOP_K).filter((s) => s.score >= RAG_MIN_SCORE);
+  // Checked before the top few are taken, so a source left out does not use up their places.
+  const matched = ranked.filter((s) => s.score >= RAG_MIN_SCORE);
+  const open = await sourcesOpenNow(orgId, matched.map((s) => s.r), narrowed);
+  const scored = matched.filter((s) => open.has(sourceKey(s.r.source_collection, s.r.source_id)));
+  // With nothing matched, the near miss is still worth logging; a source left out is not.
+  const topScore = (matched.length ? scored : ranked)[0]?.score ?? 0;
+  const top = scored.slice(0, TOP_K);
   if (!top.length) return { block: null, topScore };
 
   const passages = top.map((s, i) => {
