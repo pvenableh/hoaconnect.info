@@ -1,4 +1,7 @@
 /**
+ * A meeting's attendee writes. Changing the people already on it is
+ * `updateAttendeesBody`, for PATCH /api/org/meetings/[id]/attendees.
+ *
  * Adding attendees to a meeting: the body POST /api/org/meetings/[id]/attendees
  * takes, and the checks it runs once the rows are loaded.
  *
@@ -29,6 +32,27 @@ export const attendeeInput = z
 
 export const addAttendeesBody = z
   .object({ attendees: z.array(attendeeInput).min(1, "Add at least one person.").max(500) })
+  .strict();
+
+/** A change to someone already attending: who they are and their term stay as recorded. */
+export const updateAttendeesBody = z
+  .object({
+    orgId: z.string(),
+    attendees: z
+      .array(
+        z
+          .object({
+            id,
+            attendance: z.enum(ATTENDANCE).optional(),
+            role_at_meeting: z.string().trim().max(120).nullable().optional(),
+          })
+          .strict()
+          .refine((a) => a.attendance !== undefined || a.role_at_meeting !== undefined, "Nothing to change.")
+      )
+      .min(1, "Nothing to change.")
+      .max(500)
+      .refine((rows) => new Set(rows.map((r) => r.id)).size === rows.length, "Each person can be changed once."),
+  })
   .strict();
 
 export type AttendeeInput = z.infer<typeof attendeeInput>;

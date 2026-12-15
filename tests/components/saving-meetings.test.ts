@@ -3,7 +3,8 @@
  * its attendees, decks and files after it, so a later step that failed left the
  * form on "Create": pressing it again made a second meeting. It now goes on as
  * an edit of the one just made, adds nobody twice, and a file that didn't
- * attach stays picked with the sheet open.
+ * attach stays picked with the sheet open. Someone already listed whose
+ * attendance or role changed is sent, once, and nobody else is.
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { flushPromises } from "@vue/test-utils";
@@ -48,6 +49,17 @@ async function openNew() {
   await flushPromises();
   return { ...s, save: async () => (await s.w.get("#meeting-form").trigger("submit"), await flushPromises()) };
 }
+
+const person = (id: string, over: Record<string, unknown> = {}) => ({
+  id, hoa_member: { id: `p-${id}` }, role_at_meeting: "Attendee", board_term: null, is_board_member: false, attendance: "present", ...over,
+});
+async function openEdit(attendees: unknown[]) {
+  const s = await openScreen(MeetingsAdminPage);
+  s.state.handleEdit({ id: "m1", title: "Budget night", type: "board", status: "completed", meeting_date: "2026-12-01T18:00:00", attendees });
+  await flushPromises();
+  return { ...s, save: async () => (await s.w.get("#meeting-form").trigger("submit"), await flushPromises()) };
+}
+const attendeeCalls = (method: string) => calls.filter((c) => c.url.startsWith("/api/org/meetings/m1/attendees") && c.method === method);
 
 beforeEach(() => {
   document.body.innerHTML = "";
@@ -118,5 +130,66 @@ describe("saving a meeting", () => {
     expect(w.text()).toContain("agenda.pdf");
     await save();
     expect(made()).toHaveLength(1);
+  });
+});
+
+describe("changing people already on a meeting", () => {
+  it("sends the attendance and role that changed, and only those rows", async () => {
+    const { w, state, save } = await openEdit([person("a1"), person("a2"), person("a3", { attendance: null, role_at_meeting: null })]);
+    const selects = w.findAll("#meeting-form li select");
+    await selects[0]!.setValue("excused");
+    state.formAttendees[1].role_at_meeting = "Secretary";
+    await save();
+    expect(attendeeCalls("PATCH")).toEqual([
+      {
+        url: "/api/org/meetings/m1/attendees",
+        method: "PATCH",
+        body: { orgId: "org1", attendees: [{ id: "a1", attendance: "excused" }, { id: "a2", role_at_meeting: "Secretary" }] },
+      },
+    ]);
+    expect(attendeeCalls("POST")).toHaveLength(0);
+    expect(attendeeCalls("DELETE")).toHaveLength(0);
+  });
+
+  it("sends nothing about attendees when none changed", async () => {
+    const { save } = await openEdit([person("a1"), person("a2", { attendance: null })]);
+    await save();
+    expect(calls.map((c) => c.url)).toEqual(["/api/org/meetings/m1"]);
+  });
+
+  it("keeps the sheet open when the change failed, and sends it on the next try", async () => {
+    let down = true;
+    answer = (url, method) => {
+      if (url.endsWith("/attendees") && method === "PATCH" && down) throw new Error("down");
+    };
+    const { w, state, save } = await openEdit([person("a1")]);
+    state.formAttendees[0].attendance = "absent";
+    await save();
+    expect(w.find("#meeting-form").exists()).toBe(true);
+    down = false;
+    await save();
+    expect(attendeeCalls("PATCH")).toHaveLength(2);
+    expect(w.find("#meeting-form").exists()).toBe(false);
+  });
+
+  it("repeats no finished step when a later one failed", async () => {
+    let down = true;
+    answer = (url, method) => {
+      if (url.endsWith("/attendees") && method === "POST") return { created: ["a9"] };
+      if (url.endsWith("/presentations") && down) throw new Error("down");
+    };
+    const { state, save } = await openEdit([person("a1"), person("a2")]);
+    state.formAttendees[0].attendance = "absent";
+    state.formAttendees.splice(1, 1);
+    state.formAttendees.push({ hoa_member: "p9", board_term: null, role_at_meeting: "Attendee", is_board_member: false, attendance: "present" });
+    state.formDecks = [{ id: "d1", title: "Deck" }];
+    await save();
+    // The person just added is on the meeting now: changing them is a change, not a second add.
+    state.formAttendees[1].attendance = "proxy";
+    down = false;
+    await save();
+    expect(attendeeCalls("DELETE")).toHaveLength(1);
+    expect(attendeeCalls("POST")).toHaveLength(1);
+    expect(attendeeCalls("PATCH").map((c) => c.body.attendees)).toEqual([[{ id: "a1", attendance: "absent" }], [{ id: "a9", attendance: "proxy" }]]);
   });
 });

@@ -9,7 +9,8 @@
  * attending is skipped. Written with the app's token: the HOA Admin policy has
  * no create on hoa_meeting_attendees, because Directus cannot check the
  * meeting a new row names (core/shared/meetings/attendee-writes.ts).
- * Removing an attendee is DELETE /api/org/meetings/[id]/attendees/[attendeeId].
+ * Changing one already there is PATCH on this path (attendees.patch.ts);
+ * removing one is DELETE /api/org/meetings/[id]/attendees/[attendeeId].
  */
 import { createItems, readItem, readItems } from "@directus/sdk";
 import { addAttendeesBody, planAttendees } from "#core/shared/meetings/attendee-writes";

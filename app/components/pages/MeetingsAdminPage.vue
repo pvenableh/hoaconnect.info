@@ -311,7 +311,12 @@ const removePending = (idx: number) => {
 
 const attachmentsOf = (m: any): MeetingAttachment[] =>
   ((m?.attachments ?? []) as any[]).map(meetingAttachmentOut).filter((a): a is MeetingAttachment => !!a);
-const originalAttendeeIds = ref<string[]>([]);
+// The attendee rows as last saved, by row id: what a save compares against to
+// send only the rows removed or changed. Kept up to date step by step, so a
+// retry after a partial failure never sends a finished step again.
+type SavedAttendee = Pick<AttendeeRow, "attendance" | "role_at_meeting">;
+const savedAttendees = ref<Record<string, SavedAttendee>>({});
+const savedOf = (a: AttendeeRow): SavedAttendee => ({ attendance: a.attendance, role_at_meeting: a.role_at_meeting });
 const attendeePick = ref<string>("");
 
 const meetingDateISO = computed(() =>
@@ -332,7 +337,7 @@ const resetForm = () => {
   form.is_published = false;
   form.target_audience = "all";
   formAttendees.value = [];
-  originalAttendeeIds.value = [];
+  savedAttendees.value = {};
   attendeePick.value = "";
   formDecks.value = [];
   originalDeckIds.value = [];
@@ -385,7 +390,7 @@ const handleEdit = (m: any) => {
     is_board_member: !!a.is_board_member,
     attendance: a.attendance || "present",
   }));
-  originalAttendeeIds.value = formAttendees.value.map((a) => a.id!).filter(Boolean);
+  savedAttendees.value = Object.fromEntries(formAttendees.value.filter((a) => a.id).map((a) => [a.id!, savedOf(a)]));
   formDecks.value = meetingDecksOf(m);
   originalDeckIds.value = formDecks.value.map((d) => d.id);
   formAttachments.value = attachmentsOf(m);
@@ -470,16 +475,37 @@ const handleSubmit = async () => {
       if (meetingId) {
         // Delete removed attendees
         const keptIds = formAttendees.value.map((a) => a.id).filter(Boolean) as string[];
-        const toDelete = originalAttendeeIds.value.filter((id) => !keptIds.includes(id));
+        const toDelete = Object.keys(savedAttendees.value).filter((id) => !keptIds.includes(id));
         for (const id of toDelete) {
           await $fetch(`/api/org/meetings/${meetingId}/attendees/${id}`, { method: "DELETE", query: { orgId: orgIdNow } });
-          originalAttendeeIds.value = originalAttendeeIds.value.filter((x) => x !== id);
+          const { [id]: _gone, ...rest } = savedAttendees.value;
+          savedAttendees.value = rest;
+        }
+        // Send the people already listed whose attendance or role changed, and
+        // only what changed.
+        const changed = formAttendees.value.flatMap((a) => {
+          const was = a.id ? savedAttendees.value[a.id] : undefined;
+          if (!a.id || !was) return [];
+          const now = savedOf(a);
+          const patch = {
+            ...(now.attendance !== was.attendance && { attendance: now.attendance }),
+            ...(now.role_at_meeting !== was.role_at_meeting && { role_at_meeting: now.role_at_meeting || null }),
+          };
+          return Object.keys(patch).length ? [{ id: a.id, patch, now }] : [];
+        });
+        if (changed.length) {
+          await $fetch(`/api/org/meetings/${meetingId}/attendees`, {
+            method: "PATCH",
+            body: { orgId: orgIdNow, attendees: changed.map(({ id, patch }) => ({ id, ...patch })) },
+          });
+          savedAttendees.value = { ...savedAttendees.value, ...Object.fromEntries(changed.map((c) => [c.id, c.now])) };
         }
         // Add new attendees through the server, which checks each person and
         // board term is this community's (Directus cannot check the meeting a
         // new attendee row names).
         const added = formAttendees.value.filter((x) => !x.id);
         if (added.length) {
+          const sent = added.map(savedOf);
           const res = await $fetch<{ created: string[] }>(`/api/org/meetings/${meetingId}/attendees`, {
             method: "POST",
             body: {
@@ -495,7 +521,7 @@ const handleSubmit = async () => {
           // Known from here on, so a second try (or a removal) finds them.
           if (res?.created?.length === added.length) {
             added.forEach((a, i) => (a.id = res.created[i]));
-            originalAttendeeIds.value = [...originalAttendeeIds.value, ...res.created];
+            savedAttendees.value = { ...savedAttendees.value, ...Object.fromEntries(res.created.map((id, i) => [id, sent[i]!])) };
           }
         }
         if (decksChanged.value) {
