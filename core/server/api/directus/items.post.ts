@@ -8,6 +8,7 @@ import { directusErrorStatus } from "#core/server/utils/directus-error-status";
  */
 
 import { assertMeetingsInCallerCommunities } from "#core/server/utils/caller-library";
+import { cleanRichTextWrite } from "#core/server/utils/rich-text-writes";
 import { markMeetingFiles } from "#core/server/utils/meeting-files";
 import { finishHeldCreate, holdAdminFileFields, setHeldFileFields } from "#core/server/utils/admin-file-writes";
 import {
@@ -174,7 +175,7 @@ export default defineEventHandler(async (event) => {
     const body = await readBody(event);
     collection = body.collection;
     operation = body.operation;
-    const { id, data, query } = body;
+    const { id, query } = body;
 
     if (!collection || !operation) {
       throw createError({
@@ -182,6 +183,7 @@ export default defineEventHandler(async (event) => {
         message: "Collection and operation are required",
       });
     }
+    const data = cleanRichTextWrite(collection, body.data);
 
     // Directus cannot check that a new meeting-file link points at the caller's
     // own community's meeting, so the HOA Admin policy no longer allows the

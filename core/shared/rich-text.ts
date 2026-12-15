@@ -21,7 +21,8 @@
  *   src     https, or the app's asset proxy (/api/directus/assets/<id>). The
  *           editor's own uploads are https Directus asset URLs, so they stay.
  *   style   `text-align`, `color` and `background-color` (a highlight) only,
- *           with plain values
+ *           with plain values; on a table and its columns, the width in px
+ *           that dragging a column sets
  *   class   the editors' own on a link and an @mention (CLASSES); any other
  *           could lay text over the page
  *
@@ -30,17 +31,19 @@
 
 const ALLOWED = new Set([
   "p", "div", "br", "hr", "h1", "h2", "h3", "h4", "strong", "b", "em", "i", "u", "s", "strike", "mark", "code", "pre",
-  "blockquote", "ul", "ol", "li", "a", "img", "span", "sub", "sup", "table", "thead", "tbody", "tr", "th", "td",
+  "blockquote", "ul", "ol", "li", "a", "img", "span", "sub", "sup", "table", "colgroup", "col", "thead", "tbody", "tr", "th", "td",
 ]);
-const VOID = new Set(["br", "hr", "img"]);
+const VOID = new Set(["br", "hr", "img", "col"]);
 /** Dropped with everything inside them. */
 const DROP_WITH_CONTENT = new Set(["script", "style", "iframe", "object", "embed", "noscript", "template", "textarea", "select", "svg", "math", "title", "head"]);
 
 const ATTRS: Record<string, readonly string[]> = {
   a: ["href", "title", "class"],
   img: ["src", "alt", "title", "width", "height"],
-  th: ["colspan", "rowspan", "style"],
-  td: ["colspan", "rowspan", "style"],
+  table: ["style"],
+  col: ["style"],
+  th: ["colspan", "rowspan", "colwidth", "style"],
+  td: ["colspan", "rowspan", "colwidth", "style"],
   p: ["style"],
   h1: ["style"],
   h2: ["style"],
@@ -95,6 +98,15 @@ function safeSrc(raw: string): string | null {
   return null;
 }
 
+/** TipTap's dragged columns: `min-width: 75px` on the table, `width: 120px` on a column. */
+function safeWidth(raw: string): string | null {
+  const kept = raw.split(";").flatMap((decl) => {
+    const m = /^\s*(width|min-width)\s*:\s*(\d{1,4})px\s*$/i.exec(decl);
+    return m ? [`${m[1]!.toLowerCase()}: ${m[2]}px`] : [];
+  });
+  return kept.length ? kept.join("; ") : null;
+}
+
 function safeStyle(raw: string): string | null {
   const kept: string[] = [];
   for (const decl of raw.split(";")) {
@@ -123,7 +135,8 @@ function cleanAttrs(tag: string, src: string): string {
     let clean: string | null = value;
     if (name === "href") clean = safeHref(value);
     else if (name === "src") clean = safeSrc(value);
-    else if (name === "style") clean = safeStyle(value);
+    else if (name === "style") clean = tag === "table" || tag === "col" ? safeWidth(value) : safeStyle(value);
+    else if (name === "colwidth") clean = /^\d{1,4}(,\d{1,4})*$/.test(value) ? value : null;
     else if (name === "class") clean = value.trim() === CLASSES[tag] ? CLASSES[tag]! : null;
     else if (name === "data-type") clean = value === "mention" ? value : null;
     else if (["width", "height", "colspan", "rowspan", "start"].includes(name)) clean = /^\d{1,4}$/.test(value.trim()) ? value.trim() : null;
