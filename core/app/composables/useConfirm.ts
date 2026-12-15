@@ -26,6 +26,13 @@
  * object only (that is what keeps the native-dialogs audit able to tell the two
  * apart).
  *
+ * A prompt whose text is then written takes the write as `save`
+ * (docs/spec-saving-state.md): the dialog stays up, frozen, while it runs, and
+ * when it throws the message shows over the text, so a refusal loses nothing.
+ * The prompt resolves once the write worked, or `null` if they gave up.
+ *
+ *   await prompt({ title: "Rename", required: true, save: (name) => $fetch(…) });
+ *
  * State is module-scope (one dialog per tab), the same pattern as the panel
  * composables. On the server there is no one to ask, so confirm() resolves
  * false and alert() resolves immediately; neither is ever reached from SSR in
@@ -63,6 +70,8 @@ export interface PromptOptions extends ConfirmOptions {
   /** The action stays disabled until something other than spaces is typed. */
   required?: boolean;
   maxLength?: number;
+  /** Writes the trimmed text before the dialog closes. Throw to keep it open with the message shown. */
+  save?: (text: string) => Promise<unknown>;
 }
 
 export interface PromptField {
@@ -72,6 +81,7 @@ export interface PromptField {
   multiline: boolean;
   required: boolean;
   maxLength?: number;
+  save?: (text: string) => Promise<unknown>;
 }
 
 export interface PendingDialog {
@@ -128,6 +138,7 @@ function enqueuePrompt(opts: PromptOptions): Promise<string | null> {
     multiline: !!opts.multiline,
     required: !!opts.required,
     maxLength: opts.maxLength,
+    save: opts.save,
   };
   return new Promise<string | null>((resolve) =>
     push("prompt", opts, (ok, text) => resolve(ok ? (text ?? "").trim() : null), field),

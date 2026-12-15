@@ -17,6 +17,10 @@
  * `pressed` makes it a toggle (aria-pressed) wearing the same active-thumb
  * material as the segmented control, for a filter that switches ONE condition
  * on and off ("Overdue only"). Leave it undefined on ordinary actions.
+ *
+ * `saving` (docs/spec-saving-state.md) is AppButton's: this one was pressed and
+ * its work is running. A label becomes `saving-label`, a glyph the spinner, and
+ * the button keeps focus. `loading` is for work that saves nothing.
  */
 const props = withDefaults(
   defineProps<{
@@ -24,6 +28,9 @@ const props = withDefaults(
     icon?: string;
     variant?: "default" | "primary" | "destructive";
     loading?: boolean;
+    /** Its press is being saved: `:saving="saving.is(key)"` from useSaving(). */
+    saving?: boolean;
+    savingLabel?: string;
     disabled?: boolean;
     /** Hide the label below a breakpoint ('sm' / 'md'), or always ('always'). */
     hideLabel?: "sm" | "md" | "always";
@@ -50,10 +57,16 @@ const props = withDefaults(
      */
     pressed?: boolean;
   }>(),
-  { variant: "default", size: "sm", type: "button", pressed: undefined },
+  { variant: "default", size: "sm", type: "button", pressed: undefined, savingLabel: "Saving…" },
 );
 
-defineEmits<{ click: [event: MouseEvent] }>();
+const emit = defineEmits<{ click: [event: MouseEvent] }>();
+
+function onClick(e: MouseEvent) {
+  if (!props.saving) return emit("click", e);
+  e.preventDefault();
+  e.stopImmediatePropagation();
+}
 
 const isMicro = computed(() => props.size === "xs" && !props.circle && !props.link);
 
@@ -130,19 +143,23 @@ const labelClass = computed(() => {
       variantClasses,
       sizeClasses,
       pressed ? 'glass-active-thumb relative text-foreground' : null,
+      saving ? 'cursor-default opacity-50' : null,
     ]"
-    :disabled="disabled || loading"
+    :disabled="saving ? undefined : disabled || loading"
     :title="title"
-    :aria-label="title"
+    :aria-label="saving ? savingLabel : title"
     :aria-pressed="pressed === undefined ? undefined : pressed"
-    :aria-busy="loading || undefined"
-    @click="$emit('click', $event)"
+    :aria-busy="loading || saving || undefined"
+    :aria-disabled="saving || undefined"
+    :data-saving="saving ? '' : undefined"
+    @click="onClick"
   >
-    <span v-if="loading" class="spinner-ios spinner-ios--sm" aria-hidden="true" />
+    <span v-if="loading || saving" class="spinner-ios spinner-ios--sm" aria-hidden="true" />
     <slot v-else-if="$slots.icon" name="icon" />
     <Icon v-else-if="icon" :name="icon" :class="iconClass" />
     <span v-if="$slots.default" :class="labelClass">
-      <slot />
+      <template v-if="saving">{{ savingLabel }}</template>
+      <slot v-else />
     </span>
   </button>
 </template>
