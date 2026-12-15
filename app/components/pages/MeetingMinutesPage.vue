@@ -7,8 +7,8 @@
  *
  * Start from the agenda (each item a section), blank, or the meeting's old
  * minutes text. Status runs Draft → Posted → Approved; approving takes a date and
- * optionally the meeting that approved them, and only an admin or a board seat
- * is shown the button (the route checks the same). Reposting approved minutes
+ * optionally the meeting that approved them, and the button shows only to someone the
+ * server says may approve (`may_approve`: an admin or a board seat). Reposting approved minutes
  * withdraws the approval, and the page says so before it happens.
  */
 import { toast } from "vue-sonner";
@@ -16,6 +16,7 @@ import type { MeetingPaperWorkResponse } from "#core/shared/meetings/paper/api";
 import type { PaperBlock } from "#core/shared/meetings/paper/blocks";
 import { failureReason } from "#core/shared/failure-reason";
 import { minutesFromAgenda } from "#core/shared/meetings/paper/from-agenda";
+import { quorumText } from "#core/shared/meetings/paper/quorum";
 
 const props = defineProps<{ meetingId: string }>();
 
@@ -24,13 +25,9 @@ const { buildOrgPath } = useOrgNavigation();
 const base = usePresentationsBase();
 const { selectedOrgId } = await useSelectedOrg();
 const phone = usePhoneLayout();
-const { isAdminOfCurrentDomain, isBoardMemberOfCurrentDomain } = useCurrentDomainAccess();
-
-/** Only an admin or a board seat approves; the route decides again. */
-const mayApprove = computed(() => isAdminOfCurrentDomain.value || isBoardMemberOfCurrentDomain.value);
 
 const {
-  saving, posting, approving, loaded, loadError, meeting, members, allMeetings, paper, blocks, origin, conflict, dirty, save, keepMine, useTheirs,
+  saving, posting, approving, loaded, loadError, meeting, members, allMeetings, paper, mayApprove, blocks, origin, conflict, dirty, save, keepMine, useTheirs,
   copyMine, showPost, sendNotice, notice, revising, published, empty, canPost, startPost, confirmPost, approve, statusLine,
 } = useMeetingPaper({
   meetingId: props.meetingId,
@@ -74,10 +71,7 @@ async function startFrom(choice: "agenda" | "blank") {
 }
 
 // ---- Approve ----
-const todayIso = () => new Date().toLocaleDateString("en-CA");
 const showApprove = ref(false);
-const approveDate = ref(todayIso());
-const approveAt = ref("");
 const posted = computed(() => !!paper.value?.posted_blocks && paper.value.status !== "draft");
 const approved = computed(() => paper.value?.status === "approved");
 const shortDate = (d: string) => new Date(d).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
@@ -94,14 +88,8 @@ const approvingAt = computed(() => {
   return id ? otherMeetings.value.find((m) => m.id === id)?.label ?? "" : "";
 });
 
-function openApprove() {
-  approveDate.value = todayIso();
-  approveAt.value = "";
-  showApprove.value = true;
-}
-async function confirmApprove() {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(approveDate.value)) return void toast.error("Pick the date the minutes were approved.");
-  if (await approve(approveDate.value, approveAt.value || null)) showApprove.value = false;
+async function confirmApprove(date: string, atMeeting: string | null) {
+  if (await approve(date, atMeeting)) showApprove.value = false;
 }
 
 const statusWord = computed(() => {
@@ -158,7 +146,7 @@ const meetingsHref = computed(() => buildOrgPath(base.meetings()));
           <AppStatusDot :tone="statusWord.tone" :label="statusWord.label" />
           <span v-if="approved && approvingAt" class="type-meta">Approved at {{ approvingAt }}</span>
           <p v-if="paper?.posted_blocks || dirty || !paper" class="type-meta" role="status" data-testid="paper-status">{{ statusLine }}<template v-if="dirty"> · unsaved changes</template></p>
-          <AppButton v-if="mayApprove && posted && !approved" type="button" variant="outline" size="sm" class="ml-auto" data-testid="minutes-approve" @click="openApprove">
+          <AppButton v-if="mayApprove && posted && !approved" type="button" variant="outline" size="sm" class="ml-auto" data-testid="minutes-approve" @click="showApprove = true">
             <Icon name="lucide:badge-check" class="size-4" aria-hidden="true" />Mark approved
           </AppButton>
         </div>
@@ -174,6 +162,7 @@ const meetingsHref = computed(() => buildOrgPath(base.meetings()));
             :status="paper?.status ?? 'draft'"
             :revised-at="paper?.revised_at"
             :approved-at="paper?.approved_at"
+            :quorum="quorumText(meeting?.quorum)"
           />
         </AppDeskOnly>
 
@@ -233,25 +222,6 @@ const meetingsHref = computed(() => buildOrgPath(base.meetings()));
 
     <MeetingPaperPostSheet v-model:open="showPost" v-model:send="sendNotice" :notice="notice" :revising="revising" word="minutes" :saving="posting.is('post')" :root="posting.root" @confirm="confirmPost" />
 
-    <AppBottomSheet :open="showApprove" title="Mark these minutes approved" description="Approves the posted minutes." size="sm" @update:open="showApprove = $event">
-      <form :ref="approving.root" class="space-y-4 py-2" data-testid="minutes-approve-form" @submit.prevent="confirmApprove">
-        <div>
-          <label class="text-sm font-medium t-text" for="approve-date">Approved on</label>
-          <DateInput id="approve-date" v-model="approveDate" class="mt-1" required />
-        </div>
-        <div>
-          <label class="text-sm font-medium t-text" for="approve-meeting">Approved at (optional)</label>
-          <select id="approve-meeting" v-model="approveAt" class="glass-field mt-1 w-full rounded-lg px-3 py-2 text-sm t-text">
-            <option value="">No particular meeting</option>
-            <option v-for="m in otherMeetings" :key="m.id" :value="m.id">{{ m.label }}</option>
-          </select>
-        </div>
-        <p class="type-meta">The page and the PDF stop saying "Draft minutes". Posting changes later withdraws this approval.</p>
-        <div class="flex justify-end gap-2">
-          <AppButton type="button" variant="outline" @click="showApprove = false">Cancel</AppButton>
-          <AppButton type="submit" :saving="approving.is('approve')" saving-label="Approving…" data-testid="minutes-approve-confirm">Mark approved</AppButton>
-        </div>
-      </form>
-    </AppBottomSheet>
+    <MeetingPaperApproveSheet v-model:open="showApprove" :meetings="otherMeetings" :saving="approving.is('approve')" :root="approving.root" @confirm="confirmApprove" />
   </div>
 </template>

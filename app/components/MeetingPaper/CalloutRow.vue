@@ -86,7 +86,7 @@ const rowName = (i: number) => `${label.value} row ${i + 1}`;
       v-if="block.kind === 'note'"
       :value="noteText"
       rows="3"
-      class="glass-field w-full rounded-lg px-3 py-2 text-sm t-text"
+      class="glass-field field-sizing-content min-h-20 w-full rounded-lg px-3 py-2 text-sm t-text"
       placeholder="e.g. Executive session held; no votes taken"
       :aria-label="`${label} text`"
       :disabled="ctx.disabled.value"
@@ -181,9 +181,9 @@ const rowName = (i: number) => `${label.value} row ${i + 1}`;
   border-left: 4px solid var(--primary);
   border-radius: 0.5rem;
   padding: 0.75rem;
-  background: var(--theme-bg-subtle, transparent);
+  background: var(--theme-bg-tertiary);
 }
 .paper-callout-edit__row {
-  background: color-mix(in srgb, var(--theme-bg, transparent) 60%, transparent);
+  background: color-mix(in srgb, var(--theme-bg-primary) 60%, transparent);
 }
 </style>

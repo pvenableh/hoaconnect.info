@@ -25,6 +25,8 @@ const nameOf = (b: PaperBlock) =>
   (b.type === "item" ? b.text : b.type === "section" ? b.title : b.type === "paragraph" ? b.text : b.type === "callout" ? `${b.title || CALLOUT_LABEL[b.kind]} callout` : "") || "blank line";
 const kindWord = (b: PaperBlock) => (b.type === "item" ? "item" : b.type);
 const calloutWord = (b: PaperBlock) => (b.type === "callout" ? b.kind : "");
+/** A line in the minutes is not an agenda item. */
+const lineWord = (depth: number) => (depth > 1 ? "Sub-item" : ctx.kind === "agenda" ? "Agenda item" : "Item");
 const minutesInput = (b: ItemBlock) => (b.minutes ? String(b.minutes) : "");
 
 function setMinutes(id: string, raw: string) {
@@ -40,7 +42,7 @@ const showLink = (b: ItemBlock) => !!ctx.pastMinutes.value && !b.minutesMeeting 
   <AppSortable
     :model-value="list"
     item-key="id"
-    label="agenda"
+    :label="ctx.kind"
     handle=".paper-grip"
     orientation="vertical"
     :disabled="ctx.disabled.value"
@@ -76,8 +78,8 @@ const showLink = (b: ItemBlock) => !!ctx.pastMinutes.value && !b.minutesMeeting 
               :data-paper-field="b.id"
               type="text"
               class="glass-field min-w-0 flex-1 rounded-lg px-3 py-2 text-sm t-text"
-              :placeholder="depth === 1 ? 'Agenda item' : 'Sub-item'"
-              :aria-label="`${ctx.labels.value.get(b.id) ?? ''} ${depth === 1 ? 'Agenda item' : 'Sub-item'}`.trim()"
+              :placeholder="lineWord(depth)"
+              :aria-label="`${ctx.labels.value.get(b.id) ?? ''} ${lineWord(depth)}`.trim()"
               aria-describedby="paper-editor-keys"
               autocomplete="off"
               :disabled="ctx.disabled.value"
@@ -110,7 +112,7 @@ const showLink = (b: ItemBlock) => !!ctx.pastMinutes.value && !b.minutesMeeting 
               :value="b.text"
               :data-paper-field="b.id"
               rows="3"
-              class="glass-field min-w-0 flex-1 rounded-lg px-3 py-2 text-sm t-text"
+              class="glass-field field-sizing-content min-h-20 min-w-0 flex-1 rounded-lg px-3 py-2 text-sm t-text"
               placeholder="Write a paragraph"
               aria-label="Paragraph"
               aria-describedby="paper-editor-keys"

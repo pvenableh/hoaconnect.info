@@ -1,9 +1,11 @@
 <script setup lang="ts">
+import { toast } from "vue-sonner";
 import { agendaItems, meetingPlainText } from "#core/shared/meetings/agenda-order";
 import type { MeetingAttachment } from "#core/shared/meetings/files";
 import { formatBytes } from "#core/shared/support/attachments";
 import { groupByMonth } from "#core/shared/month-groups";
 import type { MeetingPaperMemberResponse, MeetingPaperWorkResponse } from "#core/shared/meetings/paper/api";
+import { failureReason } from "#core/shared/failure-reason";
 import { postedPaperOf, type PostedPaper } from "#core/shared/meetings/paper/member-view";
 
 type MeetingFile = Omit<MeetingAttachment, "linkId">;
@@ -124,14 +126,18 @@ const viewerPath = (id: string, present = false) => buildOrgPath(presentationsBa
 // not still ahead. The route answers someone with meetings work in a different
 // shape (draft and posted); postedPaperOf shows them the posted one only.
 const papers = ref<{ agenda: PostedPaper | null; minutes: PostedPaper | null }>({ agenda: null, minutes: null });
+/** The server says this person may approve minutes (an admin or a board seat). */
+const mayApprove = ref(false);
 let paperRead = 0;
 async function loadPapers(m: any) {
   const token = ++paperRead;
   papers.value = { agenda: null, minutes: null };
+  mayApprove.value = false;
   if (!orgId.value || !m?.id) return;
   const read = async (kind: "agenda" | "minutes") => {
     try {
       const res = await $fetch<MeetingPaperMemberResponse | MeetingPaperWorkResponse>(`/api/org/meetings/${m.id}/papers/${kind}`, { query: { orgId: orgId.value } });
+      if (kind === "minutes" && token === paperRead) mayApprove.value = res.may_approve === true;
       return postedPaperOf(res);
     } catch {
       // No paper (or the read failed): the meeting's old text still shows.
@@ -167,6 +173,39 @@ const openMinutesOf = (id: string) => {
 // so any posted paper has one; null before posting.
 const paperPdfHref = (kind: "agenda" | "minutes"): string | null =>
   selected.value?.id && orgId.value && papers.value[kind] ? `/api/org/meetings/${selected.value.id}/papers/${kind}/pdf?orgId=${encodeURIComponent(orgId.value)}` : null;
+
+// Approving, where the minutes are read (docs/spec-meeting-papers.md): a board member who is not an
+// admin reaches no /admin or /manage page, so this is their only way to it.
+const approving = useSaving();
+const showApprove = ref(false);
+const canApprove = computed(() => mayApprove.value && papers.value.minutes?.status === "posted");
+const approveChoices = computed(() =>
+  [...(meetings.value || [])]
+    .filter((m: any) => m.id !== selected.value?.id)
+    .sort((a: any, b: any) => (Date.parse(b.meeting_date ?? "") || 0) - (Date.parse(a.meeting_date ?? "") || 0))
+    .map((m: any) => ({ id: String(m.id), label: m.meeting_date ? `${m.title} · ${new Date(m.meeting_date).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}` : String(m.title) }))
+);
+async function approveMinutes(date: string, atMeeting: string | null) {
+  const meeting = selected.value;
+  const read = papers.value.minutes;
+  if (!meeting || !read) return;
+  const ok = await approving.run("approve", async () => {
+    try {
+      await $fetch(`/api/org/meetings/${meeting.id}/papers/minutes/approve`, {
+        method: "POST",
+        body: { orgId: orgId.value, date, atMeeting, seen: read.revisedAt ?? read.postedAt },
+      });
+      return true;
+    } catch (e) {
+      toast.error(failureReason(e, "Couldn't mark the minutes approved. Try again."));
+      return false;
+    }
+  });
+  if (!ok) return;
+  showApprove.value = false;
+  toast.success("Minutes marked approved");
+  if (selected.value?.id === meeting.id) await loadPapers(meeting);
+}
 
 const showDetail = ref(false);
 const openDetail = (m: any) => {
@@ -309,6 +348,9 @@ useMarkItemRead("hoa_meetings", () =>
             >
               <template v-if="paperPdfHref('minutes')" #actions>
                 <a :href="paperPdfHref('minutes')!" class="app-hit t-accent-app underline text-sm" data-testid="paper-pdf">Minutes (PDF)</a>
+                <AppButton v-if="canApprove" type="button" variant="outline" size="sm" class="ml-4" data-testid="minutes-approve" @click="showApprove = true">
+                  <Icon name="lucide:badge-check" class="size-4" aria-hidden="true" />Mark approved
+                </AppButton>
               </template>
             </MeetingPaperView>
             <p v-else class="whitespace-pre-line text-sm t-text-secondary">{{ selectedMinutes }}</p>
@@ -380,6 +422,8 @@ useMarkItemRead("hoa_meetings", () =>
           </div>
         </div>
     </AppBottomSheet>
+
+    <MeetingPaperApproveSheet v-model:open="showApprove" :meetings="approveChoices" :saving="approving.is('approve')" :root="approving.root" @confirm="approveMinutes" />
 
     <AppBottomSheet :open="!!rsvpId" title="Are you coming?" :confirm-discard="false" @update:open="(v: boolean) => !v && (rsvpId = null)">
       <HomeRsvp v-if="rsvpId" :meeting-id="rsvpId" />

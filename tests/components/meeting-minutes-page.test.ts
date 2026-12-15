@@ -1,0 +1,57 @@
+/**
+ * The minutes page on a phone (docs/spec-meeting-papers.md): read-only, with the
+ * quorum the meeting has recorded, since a board seat may approve from here.
+ */
+import { describe, it, expect, vi } from "vitest";
+import { flushPromises, mount } from "@vue/test-utils";
+import { computed, defineComponent, h, onMounted, ref, Suspense } from "vue";
+import MeetingMinutesPage from "../../app/components/pages/MeetingMinutesPage.vue";
+import MeetingPaperView from "../../app/components/MeetingPaperView.vue";
+import MeetingPaperItems from "../../app/components/MeetingPaperItems.vue";
+
+const meeting = ref<Record<string, unknown>>({ id: "m1", title: "Board meeting", quorum: "met" });
+const blocks = [{ id: "p", type: "paragraph", text: "The meeting opened at 7." }];
+const idle = { run: async (_k: string, fn: () => unknown) => fn(), is: () => false, root: () => {} };
+
+vi.stubGlobal("onMounted", onMounted);
+vi.stubGlobal("useConfirm", () => ({ confirm: async () => true }));
+vi.stubGlobal("useOrgNavigation", () => ({ buildOrgPath: (p: string) => p }));
+vi.stubGlobal("usePresentationsBase", () => ({ meetings: () => "/admin/meetings" }));
+vi.stubGlobal("useSelectedOrg", async () => ({ selectedOrgId: ref("org1") }));
+vi.stubGlobal("usePhoneLayout", () => ref(true));
+vi.stubGlobal("$fetch", async () => ({ paper: null, seed: [] }));
+vi.stubGlobal("useMeetingPaper", () => ({
+  saving: idle, posting: idle, approving: idle, loaded: ref(true), loadError: ref(""), meeting, members: ref([]), allMeetings: ref([]),
+  paper: ref({ status: "posted", posted_blocks: blocks, posted_at: "2026-12-11T00:00:00Z" }), mayApprove: ref(true), blocks: ref(blocks), origin: ref("blank"),
+  conflict: ref(null), dirty: ref(false), showPost: ref(false), sendNotice: ref(false), notice: ref(null), revising: computed(() => true),
+  published: computed(() => true), empty: computed(() => false), canPost: computed(() => true), statusLine: computed(() => "Posted Dec 11"),
+}));
+
+const pass = (tag = "div") => defineComponent({ inheritAttrs: false, setup: (_, { slots, attrs }) => () => h(tag, attrs, slots.default?.()) });
+
+async function mountPage() {
+  const w = mount(defineComponent({ setup: () => () => h(Suspense, null, { default: () => h(MeetingMinutesPage, { meetingId: "m1" }) }) }), {
+    global: {
+      components: { PageContainer: pass(), AppPageHeader: pass("header"), AppEmptyState: pass(), AppStatusDot: pass("i"), AppButton: pass("button"), Icon: pass("i"), AppDeskOnly: pass(), MeetingPaperView, MeetingPaperItems },
+      stubs: { MeetingPaperApproveSheet: true, MeetingPaperPostSheet: true },
+    },
+  });
+  await flushPromises();
+  return w;
+}
+
+describe("the minutes page on a phone", () => {
+  it.each([["met", "Quorum present"], ["not_met", "No quorum"]])("shows the recorded quorum (%s) where the minutes are approved", async (value, text) => {
+    meeting.value = { ...meeting.value, quorum: value };
+    const w = await mountPage();
+    expect(w.get("[data-testid=minutes-approve]").exists()).toBe(true);
+    expect(w.get("[data-testid=paper-quorum]").text()).toBe(text);
+  });
+
+  it("says nothing about a quorum nobody recorded", async () => {
+    meeting.value = { ...meeting.value, quorum: null };
+    const w = await mountPage();
+    expect(w.get("[data-testid=meeting-paper]").text()).toContain("The meeting opened at 7.");
+    expect(w.find("[data-testid=paper-quorum]").exists()).toBe(false);
+  });
+});

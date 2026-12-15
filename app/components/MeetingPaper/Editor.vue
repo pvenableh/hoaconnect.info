@@ -390,6 +390,6 @@ defineExpose({ focusBlock, apply, add });
   border-left: 4px solid var(--primary);
   border-radius: 0.5rem;
   padding: 0.75rem;
-  background: var(--theme-bg-subtle, transparent);
+  background: var(--theme-bg-tertiary);
 }
 </style>

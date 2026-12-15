@@ -185,8 +185,10 @@ export function drawMeetingPaper(pdf: jsPDF, ctx: PaperPdfContext, layout: Paper
   const paragraph = (row: Extract<PdfRow, { kind: "paragraph" }>) => {
     const lead = 14.5;
     const lines = row.text.split("\n").flatMap((l) => (l.trim() === "" ? [""] : wrap(l, 10.5, WIDTH)));
-    for (const l of lines) {
-      ensure(lead);
+    for (const [i, l] of lines.entries()) {
+      // No stray line: a paragraph's first or last line does not sit alone on a page.
+      const pair = lines.length > 2 && (i === 0 || i === lines.length - 2);
+      ensure(pair ? lead * 2 : lead);
       if (l) text(l, MARGIN, y + 10.5, 10.5, INK);
       y += l ? lead : lead * 0.6;
     }

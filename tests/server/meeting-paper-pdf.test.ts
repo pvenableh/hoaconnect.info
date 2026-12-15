@@ -52,6 +52,30 @@ describe("renderMeetingPaperPdf", () => {
   });
 });
 
+describe("a paragraph across pages", () => {
+  it("never leaves one line of it alone on a page", async () => {
+    const { inflateSync } = await import("node:zlib");
+    let split = 0;
+    for (let n = 9; n < 18; n++) {
+      const filler = Array.from({ length: n }, (_, i) => ({ type: "paragraph", text: `Filler ${i}` }));
+      const pdf = await renderMeetingPaperPdf({ logo: null, accent: null }, make({ kind: "minutes", blocks: blocksOf([...filler, { type: "paragraph", text: Array(90).fill("zebra").join(" ") }]) }));
+      const perPage = [...pdf.toString("latin1").matchAll(/stream\r?\n([\s\S]*?)\r?\nendstream/g)]
+        .map((m) => {
+          try {
+            return inflateSync(Buffer.from(m[1]!, "latin1")).toString("latin1").split("\n").filter((l) => /\(zebra/.test(l)).length;
+          } catch {
+            return 0;
+          }
+        })
+        .filter(Boolean);
+      expect(perPage, `after ${n} lines of filler`).not.toContain(1);
+      if (perPage.length > 1) split++;
+    }
+    // The sweep did cross a page break, so the rule was tried.
+    expect(split).toBeGreaterThan(0);
+  });
+});
+
 describe("a table's row dividers", () => {
   /** The page's drawing operators, in the order they were written. */
   const operators = async (blocks: ReturnType<typeof blocksOf>) => {

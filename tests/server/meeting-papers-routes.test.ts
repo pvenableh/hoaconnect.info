@@ -409,6 +409,29 @@ describe("POST papers/minutes/approve", () => {
     expect(seen.approved_at).toBe(rows()[0]!.approved_at);
   });
 
+  it("the minutes read says who may approve, exactly as the approve route decides, and the agenda read never does", async () => {
+    await save([block("Posted wording")], {}, M.all, "minutes");
+    await post(q(M.all, "minutes"));
+    for (const [who, may] of [[WHO.admin, true], [WHO.board, true], [WHO.manager, false], [WHO.helper, false], [WHO.owner, false], [WHO.tenant, false]] as const) {
+      state.who = who;
+      expect((await get(q(M.all, "minutes"))).may_approve === true).toBe(may);
+      expect(await get(q(M.all, "agenda"))).not.toHaveProperty("may_approve");
+      const tried = await approve(approveBody()).then(() => true, (e) => (expect(e.statusCode).toBe(403), false));
+      expect(tried).toBe(may);
+    }
+  });
+
+  it("refuses an approval of a version the approver has not read", async () => {
+    await save([block("First")], {}, M.all, "minutes");
+    await post(q(M.all, "minutes"));
+    const read = rows()[0]!.posted_at;
+    rows()[0]!.revised_at = "2999-02-01T00:00:00.000Z";
+    state.who = WHO.board;
+    await expect(approve(approveBody({ seen: read }))).rejects.toMatchObject({ statusCode: 409 });
+    expect(rows()[0]!.status).toBe("posted");
+    expect((await approve(approveBody({ seen: "2999-02-01T00:00:00Z" }))).paper.status).toBe("approved");
+  });
+
   it("approves minutes only, only once posted, and only against this community's meeting", async () => {
     await expect(approve(approveBody({}, M.all, "agenda"))).rejects.toMatchObject({ statusCode: 400 });
     await expect(approve(approveBody())).rejects.toMatchObject({ statusCode: 409 });
