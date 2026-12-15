@@ -3,8 +3,8 @@
  * HomeApproveSheet — decide one money approval from the home's stack
  * (docs/plan-home-hybrid.md (b) "Sheets"). Approve or Decline with an optional
  * note, through the same call the Approvals page makes (useApprovalDecide).
- * Money is never decided on a swipe: the card's verb opens this sheet, and the
- * sheet is `persistent` while the decision is being written.
+ * Money is never decided on a swipe: the card's verb opens this sheet, and
+ * useSaving holds it open while the decision is being written.
  */
 import { approvalHeadline } from "#core/shared/money/approval-headline";
 import { waitingOnWords } from "#core/shared/money/waiting-on";
@@ -20,7 +20,8 @@ const props = withDefaults(defineProps<{
 }>(), { viewerId: null, recordLink: true });
 const emit = defineEmits<{ "update:open": [open: boolean]; decided: [decision: "approve" | "reject"] }>();
 
-const { decide, busy } = useApprovalDecide(() => props.organizationId);
+const { decide } = useApprovalDecide(() => props.organizationId);
+const saving = useSaving();
 const note = ref("");
 watch(
   () => [props.open, props.approval?.id],
@@ -36,18 +37,14 @@ const amount = computed(() => {
 const waiting = computed(() =>
   props.approval?.waiting_on?.length ? `Waiting on ${waitingOnWords(props.approval.waiting_on, props.viewerId)}` : props.approval?.progress ?? null,
 );
-const working = computed(() => !!props.approval && busy.value === props.approval.id);
-/** The button that was pressed: only it says "Saving…" (7.3's walk saw Approve say it while a Decline saved). */
-const choice = ref<"approve" | "reject" | null>(null);
 
-async function choose(decision: "approve" | "reject") {
-  if (!props.approval || working.value) return;
-  choice.value = decision;
-  if (await decide(props.approval.id, decision, note.value)) {
+/** Keyed by the decision: only the button that was pressed says "Saving…" (7.3's walk saw Approve say it while a Decline saved). */
+const choose = (decision: "approve" | "reject") =>
+  saving.run(decision, async () => {
+    if (!props.approval || !(await decide(props.approval.id, decision, note.value))) return;
     emit("update:open", false);
     emit("decided", decision);
-  }
-}
+  });
 </script>
 
 <template>
@@ -55,18 +52,17 @@ async function choose(decision: "approve" | "reject") {
     :open="open"
     :title="approval ? approvalHeadline(approval.kind as any, approval.subject) : 'Approval'"
     :description="[amount, waiting].filter(Boolean).join(' · ') || undefined"
-    :persistent="working"
     @update:open="emit('update:open', $event)"
   >
-    <form v-if="approval" class="space-y-4 p-1" data-testid="home-approve-sheet" @submit.prevent="choose('approve')">
+    <form v-if="approval" :ref="saving.root" class="space-y-4 p-1" data-testid="home-approve-sheet" @submit.prevent="choose('approve')">
       <div class="space-y-1.5">
         <label for="approve-note" class="text-sm font-medium t-text">Note (optional)</label>
         <AppTextarea id="approve-note" v-model="note" rows="3" placeholder="Anything the others should know" data-testid="home-approve-note" />
       </div>
       <div class="flex flex-wrap justify-end gap-2">
-        <AppButton type="button" variant="ghost" :disabled="working" @click="emit('update:open', false)">Cancel</AppButton>
-        <AppButton type="button" variant="outline" :disabled="working" data-testid="home-approve-decline" @click="choose('reject')">{{ working && choice === "reject" ? "Saving…" : "Decline" }}</AppButton>
-        <AppButton type="submit" :disabled="working" data-testid="home-approve-submit">{{ working && choice === "approve" ? "Saving…" : "Approve" }}</AppButton>
+        <AppButton type="button" variant="ghost" @click="emit('update:open', false)">Cancel</AppButton>
+        <AppButton type="button" variant="outline" :saving="saving.is('reject')" data-testid="home-approve-decline" @click="choose('reject')">Decline</AppButton>
+        <AppButton type="submit" :saving="saving.is('approve')" data-testid="home-approve-submit">Approve</AppButton>
       </div>
       <p v-if="recordLink" class="text-xs t-text-muted">
         The full record is on the

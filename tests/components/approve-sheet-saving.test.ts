@@ -5,6 +5,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
 import { computed, defineComponent, h, ref, watch } from "vue";
+import AppButton from "~/components/App/Button.vue";
 
 vi.stubGlobal("ref", ref);
 vi.stubGlobal("computed", computed);
@@ -26,12 +27,6 @@ vi.stubGlobal("useApprovalDecide", () => ({
   },
 }));
 
-const AppButton = defineComponent({
-  inheritAttrs: false,
-  setup(_, { slots, attrs }) {
-    return () => h("button", { type: "button", ...attrs }, slots.default?.());
-  },
-});
 const AppBottomSheet = defineComponent({ setup: (_, { slots }) => () => h("div", slots.default?.()) });
 const AppTextarea = defineComponent({ setup: () => () => h("textarea") });
 const NuxtLink = defineComponent({ setup: (_, { slots }) => () => h("a", slots.default?.()) });
