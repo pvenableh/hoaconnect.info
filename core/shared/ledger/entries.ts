@@ -1515,6 +1515,41 @@ export function buildExpenseRetaggedEntry(input: {
 }
 
 /**
+ * Vendors to tidy: one line for every expense that typed name was on.
+ *   "Tess Treasurer set the vendor on 3 expenses typed as "acme roof" to Acme Roofing."
+ */
+export function buildExpensesTidiedEntry(input: {
+  readonly organizationId: string;
+  readonly organizationName: string | null;
+  readonly typed: string;
+  readonly vendorId: string;
+  readonly vendorName: string;
+  readonly expenseIds: readonly string[];
+  readonly actor: LedgerActor;
+  readonly occurredAt: string;
+}): LedgerEntry {
+  const n = input.expenseIds.length;
+  return {
+    schema_version: LEDGER_SCHEMA_VERSION,
+    organization: input.organizationId,
+    event_type: "expense_retagged",
+    occurred_at: input.occurredAt,
+    actor_user: input.actor.userId,
+    actor_name: input.actor.name,
+    actor_email: input.actor.email,
+    visibility: defaultVisibilityFor("expense_retagged"),
+    summary: `${input.actor.name} set the vendor on ${n} ${n === 1 ? "expense" : "expenses"} typed as "${input.typed}" to ${input.vendorName}.`,
+    payload: {
+      organization_name: input.organizationName,
+      expense_ids: [...input.expenseIds],
+      vendor_from: input.typed,
+      vendor_to: input.vendorName,
+      vendor_id: input.vendorId,
+    },
+  };
+}
+
+/**
  *   "Tess Treasurer merged FPL into Florida Power & Light: 14 expenses, 12 bank rows and 2 names moved. FPL is now archived."
  */
 export function buildVendorsMergedEntry(input: {

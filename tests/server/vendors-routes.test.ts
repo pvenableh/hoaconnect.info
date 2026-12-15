@@ -215,7 +215,10 @@ describe("Vendors to tidy", () => {
     expect(r.groups).toEqual([{ name: "Splash Pools", key: "splash pools", count: 2, total: 100 }]);
 
     const made = await tidyAssign(ev({ body: { orgId: ORG, name: "Splash Pools", add: true, default_category: "amenities" } }));
-    expect(made).toMatchObject({ assigned: 3, vendor: { label: "Splash Pools" } });
+    expect(made).toMatchObject({ assigned: 3, vendor: { label: "Splash Pools" }, recorded: true });
+    // One board-only line for all three, as any re-tag.
+    expect(cap.ledger).toHaveLength(1);
+    expect(cap.ledger[0]).toMatchObject({ event_type: "expense_retagged", visibility: "board" });
     for (const id of [E.typed1, E.typed2, E.draft]) expect(rows("payment_expenses").find((e) => e.id === id)).toMatchObject({ vendor_ref: made.vendor.id });
     expect(rows("payment_expenses").find((e) => e.id === E.typed2)!.vendor).toBe("splash pools");
     expect((await tidy(ev({ query: { orgId: ORG } }))).groups).toEqual([]);
