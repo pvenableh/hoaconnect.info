@@ -201,6 +201,25 @@ describe("ticks drive the total", () => {
     expect(w.findAll("[data-testid=pay-bill]").map((b) => b.attributes("aria-checked"))).toEqual(["false", "true", "false"]);
     expect(payButton(w).text()).toBe("Pay $253.00");
   });
+
+  it("opens at the charge it was opened from; opened for everything due, at the top", async () => {
+    const seen: (string | null)[] = [];
+    const was = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (this: Element) { seen.push(this.textContent); } as any;
+    try {
+      const one = await open({ focusChargeId: "jan" });
+      expect(seen).toHaveLength(1);
+      expect(seen[0]).toContain("$400.00");
+      expect(seen[0]).toContain(one.findAll("[data-testid=pay-bill]")[2]!.text().slice(0, 8));
+      // Ticking does not move the list.
+      await bill(one, 0).trigger("click");
+      await settle();
+      await open();
+      expect(seen).toHaveLength(1);
+    } finally {
+      Element.prototype.scrollIntoView = was;
+    }
+  });
 });
 
 describe("pay a different amount", () => {

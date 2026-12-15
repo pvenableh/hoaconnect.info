@@ -422,6 +422,16 @@ watch(choice, () => reprice());
 watch(saveMethod, () => reprice());
 watch(amountText, () => reprice(400));
 onMounted(() => reprice());
+
+// Opened on a charge, or a plan to pay off: the sheet lists every bill, so the
+// first one asked for may be far down it.
+const focusKeys = new Set(props.focusBillKeys?.length ? props.focusBillKeys : props.focusBillKey ? [props.focusBillKey] : []);
+const startKey = sections.value.flatMap((s) => [...s.due, ...s.upcoming]).find((b) => focusKeys.has(b.key))?.key;
+let startRow: HTMLElement | null = null;
+const keepStartRow = (key: string, el: unknown) => {
+  if (startKey && key === startKey) startRow = el as HTMLElement | null;
+};
+onMounted(() => startRow?.scrollIntoView({ block: "center" }));
 onBeforeUnmount(() => clearTimeout(timer));
 
 // D-A: a debit or prepaid card carries no card fee. Before the card is
@@ -669,7 +679,7 @@ watch(foot, (f) => emit("foot", f), { immediate: true });
         <template v-for="(list, i) in [s.due, s.upcoming]" :key="i">
           <p v-if="i === 1 && list.length" class="type-micro t-text-muted px-1">Coming up</p>
           <AppGroupedList v-if="list.length">
-            <div v-for="b in list" :key="b.key" class="flex items-start" :data-bill="b.key">
+            <div v-for="b in list" :key="b.key" :ref="(el) => keepStartRow(b.key, el)" class="flex items-start" :data-bill="b.key">
               <!-- allow-raw-button: a whole bill row as one 44px checkbox -->
               <button
                 type="button"
