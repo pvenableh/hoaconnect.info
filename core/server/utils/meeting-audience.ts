@@ -179,7 +179,7 @@ export async function mayOpenMeetingFile(event: H3Event, fileId: string): Promis
       return [];
     }
   };
-  const [direct, linked] = await Promise.all([
+  const [direct, linked, papers] = await Promise.all([
     read(() =>
       readItems("hoa_meetings" as never, {
         filter: { _or: [{ notice_file: { _eq: fileId } }, { recording_file: { _eq: fileId } }] },
@@ -194,8 +194,18 @@ export async function mayOpenMeetingFile(event: H3Event, fileId: string): Promis
         limit: -1,
       } as never)
     ),
+    // An agenda's or minutes' PDF is named only by its paper (pdf_file). Its
+    // meeting decides it, as for the notice: a paper's file is as visible as
+    // the meeting (docs/plan-meeting-papers.md §9.4).
+    read(() =>
+      readItems("hoa_meeting_papers" as never, {
+        filter: { pdf_file: { _eq: fileId } },
+        fields: FILE_MEETING_FIELDS.map((f) => `meeting.${f}`),
+        limit: -1,
+      } as never)
+    ),
   ]);
-  const meetings = [...(direct ?? []), ...(linked ?? []).map((l) => l?.hoa_meetings_id)].filter((m) => m && typeof m === "object");
+  const meetings = [...(direct ?? []), ...(linked ?? []).map((l) => l?.hoa_meetings_id), ...(papers ?? []).map((p) => p?.meeting)].filter((m) => m && typeof m === "object");
   if (!meetings.length) return null;
   const byOrg = new Map<string, any[]>();
   for (const m of meetings) {

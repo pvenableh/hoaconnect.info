@@ -36,7 +36,7 @@ async function get(path: string, query: Record<string, unknown>): Promise<any[]>
   return ((await res.json()) as { data?: any[] }).data ?? [];
 }
 
-const MEETING_TABLES = new Set(["hoa_meetings", "hoa_meetings_files"]);
+const MEETING_TABLES = new Set(["hoa_meetings", "hoa_meetings_files", "hoa_meeting_papers"]);
 
 async function main() {
   const [meetings, links] = await Promise.all([

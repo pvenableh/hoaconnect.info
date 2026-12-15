@@ -217,7 +217,7 @@ export default defineEventHandler(async (event) => {
     // (meeting-audience.ts).
     const receipt = await mayOpenExpenseReceipt(event, id);
     const meeting = await mayOpenMeetingFile(event, id);
-    const owners = await fileOwnerOrgIds(id, { except: ["hoa_leases", "payment_expenses", "hoa_meetings", "hoa_meetings_files", "hoa_emails_files"] });
+    const owners = await fileOwnerOrgIds(id, { except: ["hoa_leases", "payment_expenses", "hoa_meetings", "hoa_meetings_files", "hoa_meeting_papers", "hoa_emails_files"] });
     // An email's attachment opens for whoever may open the email. An old one
     // that no record names is found by the link in the email's text; its
     // folder says which community's.

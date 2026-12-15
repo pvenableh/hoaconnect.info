@@ -6,11 +6,15 @@
  * board seat's alone. Only minutes are approved, only once posted. `date` is
  * the day they were approved (YYYY-MM-DD, default today in UTC) and `atMeeting`
  * optionally the meeting that approved them, which must be this community's.
+ *
+ * Approving refreshes the stored PDF so it stops saying "draft". That is
+ * best-effort: a PDF that cannot be drawn is logged and the approval stands.
  */
 import * as sdk from "@directus/sdk";
 import { z } from "zod";
 import { meetingByIdSpec, readMeetingCaller, requireVisibleMeeting } from "#core/server/utils/meeting-audience";
-import { PAPER_FIELDS, PAPERS, paperForWork, paperKindParam, readPaper } from "#core/server/utils/meeting-papers";
+import { PAPER_PDF_MEETING_FIELDS, paperOrgSpec, storePaperPdf } from "#core/server/utils/meeting-paper-file";
+import { PAPER_FIELDS, PAPERS, paperForWork, paperKindParam, pdfFileIdOf, readPaper, storedBlocks } from "#core/server/utils/meeting-papers";
 
 const body = z.object({
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use a date like 2027-01-14.").optional(),
@@ -28,9 +32,10 @@ export default defineEventHandler(async (event) => {
   const { date, atMeeting } = parsed.data;
 
   const { context, viewer, rows } = await readMeetingCaller(event, orgId, {
-    meeting: meetingByIdSpec(orgId, meetingId),
+    meeting: meetingByIdSpec(orgId, meetingId, PAPER_PDF_MEETING_FIELDS),
+    org: paperOrgSpec(orgId),
     ...(atMeeting ? { approver: meetingByIdSpec(orgId, atMeeting) } : {}),
-  } as { meeting: ReturnType<typeof meetingByIdSpec>; approver: ReturnType<typeof meetingByIdSpec> });
+  } as { meeting: ReturnType<typeof meetingByIdSpec>; org: ReturnType<typeof paperOrgSpec>; approver: ReturnType<typeof meetingByIdSpec> });
   if (!(context.hats?.admin === true || (viewer.active && viewer.board))) {
     throw createError({ statusCode: 403, message: "Only an admin or a board member can approve minutes." });
   }
@@ -48,5 +53,22 @@ export default defineEventHandler(async (event) => {
       { fields: [...PAPER_FIELDS] }
     )
   );
-  return { kind: "minutes", paper: paperForWork({ ...row, ...saved }) };
+  const after = { ...row, ...saved };
+  const session = await getUserSession(event);
+  const pdfId = await storePaperPdf({
+    orgId,
+    userId: String((session?.user as { id?: unknown } | undefined)?.id ?? ""),
+    paperId: String(row.id),
+    oldFileId: pdfFileIdOf(row),
+    meeting: rows.meeting[0]!,
+    org: rows.org?.[0],
+    kind: "minutes",
+    status: "approved",
+    blocks: storedBlocks(row.posted_blocks),
+    postedAt: row.posted_at,
+    revisedAt: row.revised_at,
+    approvedAt: after.approved_at,
+  });
+  if (pdfId) after.pdf_file = pdfId;
+  return { kind: "minutes", pdf: pdfId != null, paper: paperForWork(after) };
 });

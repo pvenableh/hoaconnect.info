@@ -36,7 +36,14 @@ const F = {
   image: uuid(4109),
   imageNotice: uuid(4110),
   orphanImage: uuid(4111),
+  /** An agenda's / minutes' PDF, named only by its paper (pdf_file): on the owners' meeting, on an unpublished one, on an all-audience one, on another community's, and one no paper names. */
+  ownersPaperPdf: uuid(4112),
+  draftPaperPdf: uuid(4113),
+  allPaperPdf: uuid(4114),
+  theirsPaperPdf: uuid(4115),
+  orphanPaperPdf: uuid(4116),
 };
+const PAPER_PDFS = new Set([F.ownersPaperPdf, F.draftPaperPdf, F.allPaperPdf, F.theirsPaperPdf, F.orphanPaperPdf]);
 const IMAGES = new Set([F.image, F.imageNotice, F.orphanImage]);
 
 type Caller = Who & { org?: string };
@@ -51,7 +58,9 @@ const WHO = {
 };
 
 const pdf = (id: string) =>
-  IMAGES.has(id)
+  PAPER_PDFS.has(id)
+    ? { id, type: "application/pdf", filename_download: "agenda.pdf", description: "record-meeting" }
+    : IMAGES.has(id)
     ? { id, type: "image/png", filename_download: "photo.png", description: "record-meeting" }
     : { id, type: "application/pdf", filename_download: "notice.pdf", description: null };
 const meeting = (id: string, organization: string, target_audience: string, is_published: boolean, over: Record<string, unknown> = {}) => ({
@@ -69,6 +78,12 @@ function db(): Db {
       meeting(M.all, ORG, "all", true, { notice_file: F.allNotice }),
       meeting(uuid(4005), ORG, "owners", true, { notice_file: F.imageNotice }),
       meeting(M.theirs, OTHER, "all", true, { notice_file: F.theirs }),
+    ],
+    hoa_meeting_papers: [
+      { id: "p1", organization: ORG, meeting: M.owners, kind: "agenda", pdf_file: F.ownersPaperPdf },
+      { id: "p2", organization: ORG, meeting: M.draft, kind: "agenda", pdf_file: F.draftPaperPdf },
+      { id: "p3", organization: ORG, meeting: M.all, kind: "minutes", pdf_file: F.allPaperPdf },
+      { id: "p4", organization: OTHER, meeting: M.theirs, kind: "agenda", pdf_file: F.theirsPaperPdf },
     ],
     hoa_meetings_files: [
       { id: 1, hoa_meetings_id: M.owners, directus_files_id: F.attachment },
@@ -205,6 +220,53 @@ describe("a meeting's image, marked record-meeting", () => {
     for (const who of [WHO.admin, WHO.owner]) {
       state.who = who;
       await refused(F.orphanImage);
+    }
+  });
+});
+
+describe("an agenda's or minutes' PDF, named only by its paper (pdf_file)", () => {
+  it("is served to the members the meeting reaches and to whoever works meetings, and to a board seat once published", async () => {
+    for (const who of [WHO.owner, WHO.board, WHO.admin, WHO.manager]) {
+      state.who = who;
+      await served(F.ownersPaperPdf, JSON.stringify(who));
+    }
+    state.who = WHO.tenant;
+    await served(F.allPaperPdf);
+  });
+
+  it("is refused to a member the meeting does not reach, and to someone outside the community", async () => {
+    for (const who of [WHO.tenant, WHO.outsider, WHO.theirMember]) {
+      state.who = who;
+      await refused(F.ownersPaperPdf, JSON.stringify(who));
+    }
+    state.who = WHO.outsider;
+    await refused(F.allPaperPdf);
+  });
+
+  it("follows the publish switch: an unpublished meeting's PDF is the work rule's alone", async () => {
+    for (const who of [WHO.owner, WHO.tenant, WHO.board]) {
+      state.who = who;
+      await refused(F.draftPaperPdf, JSON.stringify(who));
+    }
+    for (const who of [WHO.admin, WHO.manager]) {
+      state.who = who;
+      await served(F.draftPaperPdf);
+    }
+  });
+
+  it("is another community's alone", async () => {
+    for (const who of [WHO.owner, WHO.admin]) {
+      state.who = who;
+      await refused(F.theirsPaperPdf);
+    }
+    state.who = WHO.theirMember;
+    await served(F.theirsPaperPdf);
+  });
+
+  it("is served to no one when no paper names it", async () => {
+    for (const who of [WHO.admin, WHO.owner]) {
+      state.who = who;
+      await refused(F.orphanPaperPdf);
     }
   });
 });

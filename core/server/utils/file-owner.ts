@@ -25,6 +25,10 @@ export const DIRECT_OWNERS: Array<{ collection: string; field: string }> = [
   { collection: "hoa_documents", field: "file" },
   { collection: "hoa_meetings", field: "notice_file" },
   { collection: "hoa_meetings", field: "recording_file" },
+  // An agenda's or minutes' PDF. Marked `record-meeting`, so the asset proxy
+  // decides it by `mayOpenMeetingFile` (the paper's meeting) before it gets
+  // here; listed so the file still resolves to its community.
+  { collection: "hoa_meeting_papers", field: "pdf_file" },
   { collection: "hoa_leases", field: "document" },
   { collection: "payment_expenses", field: "receipt" },
   { collection: "hoa_amenities", field: "image" },
