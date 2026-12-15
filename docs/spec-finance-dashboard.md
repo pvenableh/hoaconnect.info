@@ -288,7 +288,7 @@ shows the sentence about names whenever the type is Bank statement and "Every me
 
 ### 6.6 A vendor's page while a year is typed
 
-**Recommended, not yet agreed:** for owners, a typed year is left out of the vendor page, the same
+For owners, a typed year is left out of the vendor page, the same
 way a year before the books' start is (`ownerEntries`). A vendor with nothing left has no page (404)
 and no link. The board still sees every expense, with one line: "Finances is showing typed months
 for 2027, so these expenses are not in it." The Community Ledger still names each expense as it was

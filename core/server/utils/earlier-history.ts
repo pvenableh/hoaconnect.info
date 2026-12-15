@@ -414,7 +414,13 @@ export async function setShared(event: H3Event, orgId: string, year: number, sha
     specs: {
       shYear: { collection: "past_years", fields: [...SHARE_YEAR_FIELDS], filter: { ...org, year: { _eq: year } }, limit: 1 },
       shRef: { collection: "past_reference_rows", fields: ["id"], filter: { ...org, year: { _eq: year } }, limit: 1 },
-      ...(share ? noStartSpecs(orgId) : {}),
+      ...(share
+        ? {
+            ...noStartSpecs(orgId),
+            ...typedMonthsSpec(orgId),
+            shOrg: { collection: "hoa_organizations", fields: ["id", "fiscal_year_start_month"], filter: { id: { _eq: orgId } }, limit: 1 },
+          }
+        : {}),
     },
   });
   const y = read.shYear?.[0];
@@ -425,6 +431,10 @@ export async function setShared(event: H3Event, orgId: string, year: number, sha
     refusePast(409, "not_closed", `Close ${year} first: owners see a closed year only.`);
   }
   if (share && y!.source === "reference_ledger" && !read.shRef?.length) refusePast(409, "no_rows", `${year} has no earlier records loaded.`);
+  // One source for a year (docs/spec-finance-dashboard.md §6.2).
+  if (share && y!.source !== "reference_ledger" && typedYearsOf(read, startMonthOf(read.shOrg?.[0])).has(year)) {
+    refusePast(409, "typed_months", `Finances uses months the board typed for ${year}. Remove them there before you share this year.`);
+  }
   const noStart = share ? noStartProblem(noStartOf(read, year)) : null;
   if (noStart) refusePast(409, "no_start_date", noStart);
   const now = new Date().toISOString();
@@ -609,7 +619,7 @@ export async function loadReference(event: H3Event, orgId: string, text: string,
   for (const r of matched.rows) if (r.date >= start!) problems.push({ line: r.line, problem: `Dated on or after your books start (${r.date}).` });
   const years = [...new Set(matched.rows.map((r) => yearOf(r.date)))].sort();
   const had = new Map((read.years ?? []).map((y) => [Number(y.year), y]));
-  const typed = typedYearsOf(read);
+  const typed = typedYearsOf(read, startMonth);
   const yearProblems = years.flatMap((y) => {
     const was = had.get(y);
     if (was && was.source !== "reference_ledger") return [`${y} is in Past Years from bank statements.`];

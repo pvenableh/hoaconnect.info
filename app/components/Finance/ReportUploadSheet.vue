@@ -10,6 +10,7 @@
 <script setup lang="ts">
 import { toast } from "vue-sonner";
 import { REPORT_TYPE_LABELS, defaultReportTitle, type ReportType } from "#core/shared/finance/reports";
+import { STATEMENT_NAMES_NOTE } from "#core/shared/finance/month-totals";
 import { failureReason } from "#core/shared/failure-reason";
 
 const props = defineProps<{ orgId: string; /** A period to start the form on (a gap to fill), as calendar days. */ prefill?: { start: string; end: string } | null }>();
@@ -147,6 +148,7 @@ async function save(publish: boolean) {
             <option value="owners">Every member</option>
             <option value="board">Board only</option>
           </select>
+          <p v-if="form.type === 'bank_statement' && form.audience === 'owners'" class="type-meta" data-testid="report-names-note">{{ STATEMENT_NAMES_NOTE }}</p>
         </div>
         <div class="space-y-1.5">
           <Label for="report-source">From</Label>

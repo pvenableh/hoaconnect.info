@@ -12,6 +12,7 @@ let org: Record<string, unknown>;
 let modules: Record<string, boolean>;
 let batches: any[];
 let sharedYears: Array<{ year: number }>;
+let months: any[];
 
 beforeEach(async () => {
   session = { user: { id: "u-1" } };
@@ -20,6 +21,7 @@ beforeEach(async () => {
   modules = { expenses: true, bank_feed: true };
   batches = [];
   sharedYears = [];
+  months = [];
   vi.useFakeTimers();
   vi.setSystemTime(new Date("2027-03-20T15:00:00Z"));
   vi.stubGlobal("defineEventHandler", (fn: any) => fn);
@@ -59,6 +61,7 @@ beforeEach(async () => {
     }
     return {
       pastYears: sharedYears,
+      typedMonths: months,
       members: [
         { id: "m-1", user: "u-1", first_name: "Pat", last_name: "Owner", status: "active", role: null, manager_permissions: null, board_member_terms: [], ...me },
         { id: "m-2", user: "u-2", first_name: "Jane", last_name: "Doe", status: "active", role: null, member_type: "owner", board_member_terms: [] },
@@ -151,6 +154,7 @@ describe("GET /api/org/money/finances", () => {
     modules.bank_feed = false;
     expect((await call({ orgId: LENOX })).atBankNoCategory).toBeNull();
     modules.expenses = false;
+    modules.financial_reports = false;
     await expect(call({ orgId: LENOX })).rejects.toMatchObject({ statusCode: 404 });
   });
 
@@ -202,5 +206,42 @@ describe("shared past years (FD.5)", () => {
     expect(live.pastYears).toEqual([2026]);
     expect(live.thisYearAndLast.find((t: any) => t.category === "insurance")).toMatchObject({ thisYear: 0, lastYear: 500 });
     expect(live.moneyOut).toBe(160);
+  });
+});
+
+describe("months the board typed (docs/spec-finance-dashboard.md §6)", () => {
+  const typed = (month: string, audience: string) => ({
+    id: `mt-${month}`, month, closing_balance: "5000.00", set_aside_at: null,
+    lines: [{ kind: "income", category: "dues", fund: null, amount: 1000 }, { kind: "expense", category: "utilities", fund: null, amount: 300 }, { kind: "expense", category: "other", fund: "f-res", amount: 4321 }],
+    statement: { id: `rep-${month}`, title: "Bank statement", status: "published", audience, file: { id: `file-${month}` } },
+  });
+
+  it("at Records an owner sees the figures and balances, and only the statements the board opened", async () => {
+    modules.expenses = false;
+    await expect(call({ orgId: LENOX })).rejects.toMatchObject({ statusCode: 404 });
+    org.month_totals_on = true;
+    months = [typed("2027-01", "board"), typed("2027-02", "owners")];
+    const r = await call({ orgId: LENOX, category: "utilities" });
+    expect(batches.at(-1).typedMonths.filter).toEqual({ organization: { _eq: LENOX }, set_aside_at: { _null: true } });
+    expect(r).toMatchObject({ moneyIn: 2000, moneyOut: 600, byVendor: null, totalsOnly: true, lines: [], canTypeMonths: false });
+    expect(r.typedMonths.map((m: any) => [m.month, m.closingBalance, m.statement])).toEqual([["2027-01", 5000, null], ["2027-02", 5000, "file-2027-02"]]);
+    const json = JSON.stringify(r);
+    for (const hidden of ["file-2027-01", "rep-", "4321", "e-1", "Acme"]) expect(json).not.toContain(hidden);
+  });
+
+  it("the board reads every statement before any month is typed or opened, and the Treasurer may type", async () => {
+    modules.expenses = false;
+    me = { board_member_terms: [{ title: "treasurer", status: "published", term_start: null, term_end: null }] };
+    expect((await call({ orgId: LENOX })).canTypeMonths).toBe(true);
+    months = [typed("2027-01", "board")];
+    expect((await call({ orgId: LENOX })).typedMonths[0].statement).toBe("file-2027-01");
+    me = { board_member_terms: [{ title: "director", status: "published", term_start: null, term_end: null }] };
+    expect((await call({ orgId: LENOX })).canTypeMonths).toBe(false);
+  });
+
+  it("a withdrawn statement opens for no one", async () => {
+    me = { role: "role-admin" };
+    months = [{ ...typed("2027-01", "owners"), statement: { ...typed("2027-01", "owners").statement, status: "withdrawn" } }];
+    expect((await call({ orgId: LENOX })).typedMonths[0].statement).toBeNull();
   });
 });

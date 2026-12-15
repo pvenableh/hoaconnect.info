@@ -8,17 +8,18 @@
  */
 import { toast } from "vue-sonner";
 import { financesCsv } from "#core/shared/finance/finances-csv";
-import { fiscalYearLabel, type FinancesAnswer } from "#core/shared/reporting/finances";
+import { fiscalYearLabel, yearSourceTag, type FinancesAnswer } from "#core/shared/reporting/finances";
 import { formatDay } from "#core/shared/ledger/entries";
 import { failureReason } from "#core/shared/failure-reason";
 import ExpenseList from "~/components/Finances/ExpenseList.vue";
+import MonthSheet from "~/components/Finances/MonthSheet.vue";
 import WhereItWent from "~/components/Finances/WhereItWent.vue";
 import YearCompare from "~/components/Finances/YearCompare.vue";
 import { money } from "~/components/Finances/money";
 
 definePageMeta({ middleware: ["nav-gate", "subscription"], layout: "auth" });
 
-type Answer = FinancesAnswer & { booksStart: string | null; beforeStart: boolean };
+type Answer = FinancesAnswer & { booksStart: string | null; beforeStart: boolean; canTypeMonths: boolean };
 
 const { selectedOrgId } = await useSelectedOrg();
 const { isAdminOfCurrentDomain } = useCurrentDomainAccess();
@@ -90,7 +91,10 @@ const pickedTitle = computed(() => {
 });
 /** The picked vendor's own page, all years; the groups have none. */
 const pickedVendor = computed(() => (view.value === "vendor" ? (data.value?.byVendor?.find((v) => v.key === picked.value)?.vendorId ?? null) : null));
-const fromStatements = computed(() => !!data.value?.pastYears.includes(data.value.year));
+/** "Entered by the board" or "From bank statements": figures with no rows behind them. */
+const sourceTag = computed(() => (data.value ? yearSourceTag(data.value, data.value.year) : null));
+const typing = ref(false);
+const { getAuthUrl } = useDirectusFiles();
 // A past year has no vendors: leave a vendor view that is no longer there.
 watch(data, (d) => {
   if (d && !d.byVendor && view.value === "vendor") view.value = "category";
@@ -125,6 +129,7 @@ function download() {
 }
 
 const more = computed(() => [
+  ...(data.value?.canTypeMonths ? [{ label: "Type Monthly Totals", icon: "lucide:calendar-plus", testid: "finances-type-months", onSelect: () => (typing.value = true) }] : []),
   { label: "Download CSV", icon: "lucide:download", testid: "finances-csv", onSelect: download },
   { label: "Print", icon: "lucide:printer", testid: "finances-print", onSelect: () => window.print() },
 ]);
@@ -150,7 +155,7 @@ const selectClass = "px-3 py-2 border rounded-md bg-background text-sm";
           <label class="flex items-center gap-2 text-sm t-text-muted">
             Year
             <select :value="data.year" :class="selectClass" data-testid="finances-year" @change="year = Number(($event.target as HTMLSelectElement).value)">
-              <option v-for="y in data.years" :key="y" :value="y">{{ fiscalYearLabel(y, data.startMonth) }}{{ data.pastYears.includes(y) ? " · From bank statements" : "" }}</option>
+              <option v-for="y in data.years" :key="y" :value="y">{{ fiscalYearLabel(y, data.startMonth) }}{{ yearSourceTag(data, y) ? ` · ${yearSourceTag(data, y)}` : "" }}</option>
             </select>
           </label>
           <label v-if="data.funds.length > 1" class="flex items-center gap-2 text-sm t-text-muted">
@@ -160,6 +165,7 @@ const selectClass = "px-3 py-2 border rounded-md bg-background text-sm";
               <option v-for="f in data.funds" :key="f.id" :value="f.id">{{ f.name }}</option>
             </select>
           </label>
+          <AppButton v-if="data.canTypeMonths && data.totalsOnly && !data.pastYears.includes(data.year)" variant="outline" @click="typing = true">Type Monthly Totals</AppButton>
         </div>
 
         <p v-if="data.beforeStart" class="ios-card p-4 type-body" data-testid="finances-before-start">
@@ -189,8 +195,8 @@ const selectClass = "px-3 py-2 border rounded-md bg-background text-sm";
               <p class="type-meta">{{ fourth.note }}</p>
             </div>
           </section>
-          <p v-if="fromStatements" class="type-meta font-medium" data-testid="finances-from-statements">From bank statements. Figures only: no payers, vendors or individual expenses.</p>
-          <p class="type-meta">{{ shownMonth ? monthName + " only" : data.period.kind === "year_to_date" ? "Year to date" : "The whole year" }} · {{ period }}</p>
+          <p v-if="sourceTag" class="type-meta font-medium" data-testid="finances-source">{{ sourceTag }}. Figures only: no payers, vendors or individual expenses.</p>
+          <p class="type-meta">{{ shownMonth ? monthName + " only" : data.typedMonths && data.period.kind === "year_to_date" ? "Through the last month typed" : data.period.kind === "year_to_date" ? "Year to date" : "The whole year" }} · {{ period }}</p>
           <p v-if="openingNote" class="type-meta" data-testid="finances-opening">{{ openingNote }}</p>
 
           <section class="ios-card p-4 space-y-2" aria-labelledby="fin-months">
@@ -216,8 +222,20 @@ const selectClass = "px-3 py-2 border rounded-md bg-background text-sm";
             </table>
           </section>
 
+          <section v-if="data.typedMonths" class="ios-card p-4 space-y-1" aria-labelledby="fin-typed" data-testid="finances-typed-months">
+            <h2 id="fin-typed" class="type-card">Closing balances</h2>
+            <p class="type-meta">From the bank statement for each month the board typed.</p>
+            <ul class="divide-y divide-[var(--theme-divider)]">
+              <li v-for="m in data.typedMonths" :key="m.month" class="flex items-baseline gap-3 py-2 type-body">
+                <span class="flex-1">{{ m.label }}</span>
+                <a v-if="m.statement" :href="getAuthUrl(m.statement)" target="_blank" rel="noopener" class="type-meta underline" :aria-label="`Open the ${m.label} statement`">Statement</a>
+                <span class="tabular-nums">{{ m.closingBalance < 0 ? "−" : "" }}{{ money(Math.abs(m.closingBalance)) }}</span>
+              </li>
+            </ul>
+          </section>
+
           <WhereItWent v-model:view="view" :data="data" :picked="picked" :can-tidy="isAdminOfCurrentDomain" @select="togglePicked" />
-          <ExpenseList v-if="picked" :title="pickedTitle" :lines="lines ?? null" :from-statements="fromStatements" :show-vendor="board || !!lines?.some((l) => l.vendor)" :board="board" :vendor-id="pickedVendor" :error="linesError ? failureReason(linesError, 'Couldn\'t load these expenses.') : null" @close="picked = null" @retry="refreshLines()" />
+          <ExpenseList v-if="picked" :title="pickedTitle" :lines="lines ?? null" :totals-only="data.totalsOnly" :show-vendor="board || !!lines?.some((l) => l.vendor)" :board="board" :vendor-id="pickedVendor" :error="linesError ? failureReason(linesError, 'Couldn\'t load these expenses.') : null" @close="picked = null" @retry="refreshLines()" />
 
           <YearCompare :data="data" />
 
@@ -229,6 +247,7 @@ const selectClass = "px-3 py-2 border rounded-md bg-background text-sm";
           </section>
         </template>
       </template>
+      <MonthSheet v-if="data?.canTypeMonths && selectedOrgId" v-model:open="typing" :org-id="selectedOrgId" @saved="refresh()" />
     </PageContainer>
   </div>
 </template>

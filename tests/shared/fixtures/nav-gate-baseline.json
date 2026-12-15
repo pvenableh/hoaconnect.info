@@ -1299,7 +1299,7 @@
    ]
   },
   "/finances": {
-   "module": "expenses",
+   "module": null,
    "admits": [
     "admin",
     "owner",
@@ -2564,7 +2564,7 @@
    ]
   },
   "/admin/budget": {
-   "module": "expenses",
+   "module": null,
    "admits": [
     "admin",
     "treasurer"

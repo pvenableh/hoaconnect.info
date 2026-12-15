@@ -11,7 +11,7 @@ import { budgetChanges, normalizeBudgetLines } from "#core/shared/finance/budget
 import { EXPENSE_CATEGORY_KEYS, expenseCategoryLabel, INCOME_GROUPS } from "#core/shared/finance/categories";
 import { buildBudgetChangedEntry } from "#core/shared/ledger/entries";
 import { budgetById, budgetFundId, budgetOut, fundNameOf, ownersSeeFund, readBudgetContext, requireBudgetWriter, yearLabelOf } from "#core/server/utils/budgets";
-import { requireModule } from "#core/server/utils/addons";
+import { requireAnyModule } from "#core/server/utils/addons";
 
 const amount = z.number({ message: "Use a number." }).finite().min(0, "Use zero or more.").max(100_000_000);
 const CATEGORIES = { expense: EXPENSE_CATEGORY_KEYS as readonly string[], income: INCOME_GROUPS.map((g) => g.key) as readonly string[] };
@@ -46,7 +46,7 @@ export default defineEventHandler(async (event) => {
 
   const ctx = await readBudgetContext(event, orgId);
   requireBudgetWriter(ctx);
-  await requireModule(event, orgId, "expenses");
+  await requireAnyModule(event, orgId, ["expenses", "financial_reports"]);
   const budget = budgetById(ctx, id);
   const current = budgetOut(ctx, budget);
   const next = normalizeBudgetLines(parsed.data.lines);

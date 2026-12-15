@@ -21,11 +21,19 @@ const OPENING_GUARDS = ["requireOpeningRead", "requireOpeningWrite"];
 const APPROVAL_GUARDS = ["requireApprovalModule", "visibleApprovalKinds"];
 /** The payout-account routes' guard (core/server/utils/payout-accounts.ts, 6.2a): role, then payments or funds. */
 const PAYOUT_GUARDS = ["guardPayoutAccounts"];
-const CHECKS = new RegExp(`await (${["requireModule", "requireAnyModule", "receivablesViewer", ...OPENING_GUARDS, ...APPROVAL_GUARDS, ...PAYOUT_GUARDS].join("|")})\\(`);
+/** Finances and the month sheet (docs/spec-finance-dashboard.md §6.3): Expenses, or Financial reports where months are typed. */
+const MONTH_GUARDS = [["requireFinancesModule", "finances-viewer"], ["readMonthContext", "month-totals"]] as const;
+const CHECKS = new RegExp(`await (${[...MONTH_GUARDS.map(([name]) => name), "requireModule", "requireAnyModule", "receivablesViewer", ...OPENING_GUARDS, ...APPROVAL_GUARDS, ...PAYOUT_GUARDS].join("|")})\\(`);
 
 describe("money routes check the finance setting", () => {
   it.each(ROUTES)("%s", (file) => {
     expect(readFileSync(join(API, file), "utf8")).toMatch(CHECKS);
+  });
+
+  it.each(MONTH_GUARDS)("%s asks the module check itself", (name, file) => {
+    const source = readFileSync(resolve(process.cwd(), `core/server/utils/${file}.ts`), "utf8");
+    const body = source.slice(source.indexOf(`export async function ${name}(`)).split("\n}\n")[0];
+    expect(body).toMatch(/await requireModule\(/);
   });
 
   it.each(APPROVAL_GUARDS)("%s asks the module check itself", (name) => {

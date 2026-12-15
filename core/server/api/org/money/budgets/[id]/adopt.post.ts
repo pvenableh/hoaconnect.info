@@ -17,7 +17,7 @@ import { z } from "zod";
 import { fiscalYearRange } from "#core/shared/finance/reports";
 import { buildFinancialReportPublishedEntry } from "#core/shared/ledger/entries";
 import { isRecordNotUnique } from "#core/shared/funds/dedupe";
-import { requireModule } from "#core/server/utils/addons";
+import { requireAnyModule, requireModule } from "#core/server/utils/addons";
 import { REPORT_FIELDS, recordReportEntry, storeFinancialReportFile, subjectOf } from "#core/server/utils/financial-reports";
 import { budgetById, budgetFundId, budgetOut, fundNameOf, ownersSeeFund, readBudgetContext, requireBudgetWriter, yearLabelOf } from "#core/server/utils/budgets";
 
@@ -41,7 +41,7 @@ export default defineEventHandler(async (event) => {
 
   const ctx = await readBudgetContext(event, orgId);
   requireBudgetWriter(ctx);
-  await requireModule(event, orgId, "expenses");
+  await requireAnyModule(event, orgId, ["expenses", "financial_reports"]);
   const budget = budgetById(ctx, id);
   const current = budgetOut(ctx, budget);
   if (current.state === "adopted") throw createError({ statusCode: 409, message: "This budget is already adopted." });

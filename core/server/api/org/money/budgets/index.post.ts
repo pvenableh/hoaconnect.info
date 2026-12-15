@@ -13,7 +13,7 @@ import { startFromLines } from "#core/shared/finance/budget";
 import { buildFinances } from "#core/shared/reporting/finances";
 import { financeAllocations, financeRowSpecs } from "#core/server/utils/finance-rows";
 import { budgetFundId, budgetOut, fundsOnIn, linesOf, readBudgetContext, requireBudgetWriter, yearLabelOf } from "#core/server/utils/budgets";
-import { requireModule } from "#core/server/utils/addons";
+import { requireAnyModule } from "#core/server/utils/addons";
 import { ensureFunds, resolveFund } from "#core/server/utils/funds";
 
 const body = z
@@ -33,7 +33,7 @@ export default defineEventHandler(async (event) => {
 
   const ctx = await readBudgetContext(event, orgId);
   requireBudgetWriter(ctx);
-  await requireModule(event, orgId, "expenses");
+  await requireAnyModule(event, orgId, ["expenses", "financial_reports"]);
   ctx.funds = await ensureFunds(orgId, ctx.funds);
   ctx.operatingId = operatingFundOf(ctx.funds as FundRow[]);
   const fund = await resolveFund(orgId, parsed.data.fund, ctx.funds, fundsOnIn(ctx));

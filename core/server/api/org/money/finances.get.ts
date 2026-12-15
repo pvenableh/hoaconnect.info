@@ -9,7 +9,7 @@
  * board answer. An owner (or an owner's representative) gets the owner answer
  * (core/shared/reporting/finances.ts), 403 when the community turned
  * `owners_see_finances` off. Tenants and managers without the grant: 403.
- * Then the expenses module (404 when off).
+ * Then the expenses module, or a community that types its months (404 when neither).
  *
  * Shared past years (docs/plan-finance-dashboard.md §5) come in as `pastYearFigures` entries: figures only, no row, payer or vendor. Their bank rows are read, in a second request, only when a year is shared.
  *
@@ -21,7 +21,8 @@
 import { buildFinances, startMonthFrom } from "#core/shared/reporting/finances";
 import { FEED_ONLY, booksStartFrom, booksStartSpecs, isBeforeStart } from "#core/shared/bank/past-rows";
 import { financeAllocations, financeRowSpecs } from "#core/server/utils/finance-rows";
-import { memberNamesOf, requireFinancesViewer } from "#core/server/utils/finances-viewer";
+import { mayTypeMonths, memberNamesOf, requireFinancesModule, requireFinancesViewer } from "#core/server/utils/finances-viewer";
+import { MONTH_TOTAL_FIELDS, typedMonthsFor } from "#core/server/utils/month-totals";
 import { fiscalYearOf } from "#core/shared/finance/reports";
 import { localIsoDate, orgTimeZone } from "#core/shared/org-timezone";
 import { RESIDENCY_UNIT_FIELDS } from "#core/shared/members/residency";
@@ -55,7 +56,7 @@ export default defineEventHandler(async (event) => {
     org: {
       collection: "hoa_organizations",
       filter: { id: { _eq: orgId } },
-      fields: ["id", "timezone", "fiscal_year_start_month", "owners_see_finances", "owners_see_vendors", "quickbooks_leads"],
+      fields: ["id", "timezone", "fiscal_year_start_month", "owners_see_finances", "owners_see_vendors", "quickbooks_leads", "month_totals_on"],
       limit: 1,
     },
     funds: {
@@ -95,13 +96,15 @@ export default defineEventHandler(async (event) => {
       fields: ["year"],
       limit: -1,
     },
+    // Months the board typed and has not set aside (spec §6): they supply their whole year.
+    typedMonths: { collection: "month_totals", filter: { organization: { _eq: orgId }, set_aside_at: { _null: true } }, fields: [...MONTH_TOTAL_FIELDS], limit: -1 },
   });
 
   // Who is asking: the board answer, the owner answer, or nothing.
   const memberRows = (read.members ?? []) as any[];
   const org = (read.org?.[0] ?? null) as Record<string, any> | null;
   const viewer = await requireFinancesViewer(event, orgId, memberRows, org);
-  await requireModule(event, orgId, "expenses");
+  const recordsExpenses = await requireFinancesModule(event, orgId, viewer, org);
 
   const today = localIsoDate(orgTimeZone(org as never), new Date());
   const year = yearArg ?? fiscalYearOf(today, Number(org?.fiscal_year_start_month) || 1);
@@ -153,9 +156,11 @@ export default defineEventHandler(async (event) => {
     bankRows: bankOn ? ((read.bank ?? []) as any[]).filter((r) => !isBeforeStart(r, bookStart)) : null,
     quickbooksLeads: org?.quickbooks_leads === true,
     pastYears,
+    typedMonths: typedMonthsFor(read.typedMonths ?? [], viewer),
+    totalsOnly: !recordsExpenses,
   });
   // Spec §2: a period that ends before the books start says when they start (4.11).
-  return { ...answer, booksStart: bookStart, beforeStart: !!bookStart && !answer.pastYears.includes(answer.year) && answer.period.end < bookStart };
+  return { ...answer, canTypeMonths: await mayTypeMonths(event, orgId, memberRows), booksStart: bookStart, beforeStart: !!bookStart && !answer.pastYears.includes(answer.year) && !answer.typedMonths && answer.period.end < bookStart };
 });
 
 /** The labelled bank rows of the shared years, as the worksheet reads them, and each year's entries. */

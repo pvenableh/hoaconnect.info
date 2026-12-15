@@ -450,13 +450,11 @@ A fiscal year's past money has one source:
 
 - `past_years` is unique per (organization, year) (`scope_key` = `<org>:<year>`, as FD.1's
   `budgets.scope_key`), so statements and a reference ledger cannot share a year.
-- **FD.6 refuses** a typed month whose fiscal year has a `past_years` row (409 "2026 is in Past Years
-  from bank statements."), and **the worksheet refuses** to make a `past_years` row for a year with
-  typed months (409 "2026 has monthly totals entered by the board."). Each side checks the other in
-  its own write; PB.4 writes the worksheet's check against FD.6's collection as soon as FD.6 names
-  it (FD.6 is not built; until then the check is a no-op with a test that fails when the
-  collection appears, so the second writer cannot miss it). FD.6's spec section must carry the
-  mirror check; this spec puts it there by reference.
+- **FD.6 refuses** a typed month whose fiscal year has a *shared* worksheet (Peter, 2026-12-15;
+  `spec-finance-dashboard.md` §6.2). **The worksheet refuses** to make a `past_years` row for a year
+  with typed months in use (409 "2026 has monthly totals entered by the board."), and refuses to
+  share one. Each side checks the other in its own write. Built with FD.6: `TYPED_MONTHS` in
+  `core/server/utils/past-lines.ts`.
 - The comparison (§8.1) is allowed only on `statements` years and is not a source.
 - The worksheet year number is the **fiscal** year (`fiscalYearRange`, the year it ends in), the same
   numbering as FD and `hoa_financial_reports`. A year that the start date cuts (start not at the

@@ -277,6 +277,13 @@ MP.2 and MP.5 are the two large ones. MP.5 depends only on MP.0, so it can be bu
 - MP.4 built (branch `claude/mp-4-minutes-f1f82f`): callouts in the editor, the minutes page, `paste.ts`, `motion.ts`, Draft / Posted / Approved. The attendance block lists who was present, absent, excused and by proxy; there is no quorum field to read, so quorum is not shown.
 - Reposting approved minutes withdraws the approval. A save over a limit is refused, never cut.
 
+- MP.2, MP.3, MP.5: on `main`. MP.4 and MP.6 in progress.
+- **Quorum (added 2026-12-15 on Peter's word):** one optional field, `hoa_meetings.quorum`
+  (`met` / `not_met` / not recorded), set beside attendance and shown with it on the page, in the
+  PDF and in the email. Recorded by a person, never worked out from who attended: the number that
+  makes a quorum is in each community's bylaws. Built as MP.6a, before MP.7.
+  Applied 2026-12-15.
+
 ### How it is run
 
 The conductor session writes no feature code: one nested session per package, each in its own

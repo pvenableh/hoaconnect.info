@@ -23,7 +23,7 @@ const { data, status, error, refresh } = await useAsyncData(
   () => `vendor-expenses-${selectedOrgId.value}-${vendorId.value}`,
   () =>
     selectedOrgId.value
-      ? $fetch<{ viewer: "board" | "owner"; name: string; years: VendorPageYear[]; beforeOpening?: number }>(`/api/org/vendors/${vendorId.value}/expenses`, { query: { orgId: selectedOrgId.value } })
+      ? $fetch<{ viewer: "board" | "owner"; name: string; years: VendorPageYear[]; beforeOpening?: number; typedYears?: string[] }>(`/api/org/vendors/${vendorId.value}/expenses`, { query: { orgId: selectedOrgId.value } })
       : Promise.resolve(null),
   { server: false, watch: [selectedOrgId, vendorId] },
 );
@@ -85,6 +85,7 @@ const NuxtLink = resolveComponent("NuxtLink");
         </AppGroupedList>
       </section>
       <p v-if="data?.beforeOpening" class="type-meta px-4" data-testid="vendor-before-opening">{{ money(data.beforeOpening) }} of this was paid before a fund's opening date. Finances leaves it out: it is in the opening balance.</p>
+      <p v-if="data?.typedYears?.length" class="type-meta px-4" data-testid="vendor-typed-years">Finances is showing typed months for {{ data.typedYears.join(" and ") }}, so these expenses are not in it.</p>
     </PageContainer>
   </div>
 </template>

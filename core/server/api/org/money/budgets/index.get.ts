@@ -6,7 +6,7 @@
  */
 import { operatingFundOf, type FundRow } from "#core/shared/funds/balances";
 import { budgetOut, fundsOnIn, readBudgetContext, visibleBudgets, yearLabelOf } from "#core/server/utils/budgets";
-import { requireModule } from "#core/server/utils/addons";
+import { requireAnyModule } from "#core/server/utils/addons";
 import { featureOn } from "#core/shared/finance/levels";
 
 export default defineEventHandler(async (event) => {
@@ -15,7 +15,7 @@ export default defineEventHandler(async (event) => {
   const orgId = String(q.orgId ?? "");
   if (!orgId) throw createError({ statusCode: 400, message: "orgId is required" });
   const ctx = await readBudgetContext(event, orgId);
-  await requireModule(event, orgId, "expenses");
+  await requireAnyModule(event, orgId, ["expenses", "financial_reports"]);
   const year = /^\d{4}$/.test(String(q.year ?? "")) ? Number(q.year) : ctx.currentYear;
 
   const operating = operatingFundOf(ctx.funds as FundRow[]);
