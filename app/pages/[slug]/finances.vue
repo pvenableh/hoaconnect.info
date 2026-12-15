@@ -71,7 +71,9 @@ const fourth = computed(() => {
   };
 });
 const monthName = computed(() => (month.value ? (data.value?.months.find((m) => m.month === month.value)?.label ?? month.value) : ""));
-const chartData = computed(() => (data.value?.months ?? []).map((m) => ({ label: m.label, month: m.month, income: m.income, expense: m.expense })));
+// Twelve labels do not fit across a phone: initials there (the table below keeps the names).
+const narrow = useMediaQuery("(max-width: 639px)");
+const chartData = computed(() => (data.value?.months ?? []).map((m) => ({ label: narrow.value ? m.label.slice(0, 1) : m.label, month: m.month, income: m.income, expense: m.expense })));
 const pickedTitle = computed(() => {
   const d = data.value;
   if (!d || !picked.value) return "";
@@ -174,7 +176,7 @@ const selectClass = "px-3 py-2 border rounded-md bg-background text-sm";
             </div>
             <AppChartBars
               :data="chartData"
-              :series="[{ key: 'income', label: 'Money in', color: 'var(--chart-1)' }, { key: 'expense', label: 'Money out', color: 'var(--chart-2)' }]"
+              :series="[{ key: 'income', label: 'Money in', color: 'var(--chart-1)' }, { key: 'expense', label: 'Money out', color: 'var(--chart-4)' }]"
               :stacked="false"
               :height="180"
               :format="money"

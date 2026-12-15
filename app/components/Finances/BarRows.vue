@@ -92,10 +92,10 @@ const over = (r: BarRow) => r.mark != null && r.value > r.mark;
   height: 100%;
   min-width: 2px;
   border-radius: 0.25rem;
-  background: var(--chart-2);
+  background: var(--chart-4);
 }
 .bar-row__fill--before {
-  background: color-mix(in srgb, var(--chart-2) 40%, transparent);
+  background: color-mix(in srgb, var(--chart-4) 40%, transparent);
 }
 .bar-row__mark {
   position: absolute;
