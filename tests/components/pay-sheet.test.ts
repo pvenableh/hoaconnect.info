@@ -436,6 +436,24 @@ describe("a deferred intent (the pay link: no payment until Pay)", () => {
     expect(confirmPayment.mock.calls.at(-1)![0]).toMatchObject({ clientSecret: "s_card", confirmParams: { payment_method: "pm_new" } });
     w.unmount();
   });
+
+  it("a declined card: the message is brought into view, since Pay sits far below it", async () => {
+    const seen = vi.fn();
+    const was = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (this: Element, o?: unknown) { seen(this.textContent?.trim(), o); } as any;
+    try {
+      confirmPayment.mockResolvedValue({ error: { type: "card_error", message: "Your card has been declined." } });
+      const w = await mountDeferred({ paymentType: "us_bank_account", amount: 10300, deferredIntent: vi.fn(async () => "s_new") });
+      expect(seen).not.toHaveBeenCalled();
+      await w.find("form").trigger("submit");
+      await flushPromises();
+      expect(w.find("[data-testid=payment-error]").text()).toContain("Your card has been declined.");
+      expect(seen).toHaveBeenCalledWith("Your card has been declined.", { block: "center" });
+      w.unmount();
+    } finally {
+      Element.prototype.scrollIntoView = was;
+    }
+  });
 });
 
 describe("pay ahead (§2.9.3)", () => {

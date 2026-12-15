@@ -5,6 +5,7 @@
          anything had been tried. -->
     <div
       v-if="error && error.refused"
+      ref="errorEl"
       class="mb-4 rounded-md t-bg-subtle p-4"
       data-testid="payment-refused"
     >
@@ -14,7 +15,7 @@
         <p class="text-sm t-text-secondary">{{ error.message }}</p>
       </div>
     </div>
-    <p v-else-if="error" class="mb-4 text-sm text-destructive" role="alert" data-testid="payment-error">
+    <p v-else-if="error" ref="errorEl" class="mb-4 text-sm text-destructive" role="alert" data-testid="payment-error">
       <!-- allow-raw-error: the sentence handleError was given -->
       {{ error.message }}
       <AppButton v-if="!isElementReady" type="button" variant="link" class="h-11 px-1" @click="start">Try again</AppButton>
@@ -173,6 +174,7 @@ const isElementReady = ref(false);
 const saving = useSaving();
 const isSubmitting = computed(() => saving.is());
 const error = ref<{ title: string; message: string; refused?: boolean } | null>(null);
+const errorEl = ref<HTMLElement | null>(null);
 // The community's Stripe mode, from the intent the server made (spec-payments-exact §7).
 const testMode = ref(props.livemode === false);
 
@@ -363,6 +365,10 @@ const pay = async () => {
     }
   } catch (err: any) {
     handleError(failureReason(err, "Payment failed"), err);
+    // The message is above the fields and Pay is at the sheet's foot: scrolled
+    // down, a declined card looked like nothing had happened.
+    await nextTick();
+    errorEl.value?.scrollIntoView({ block: "center" });
   }
 };
 
