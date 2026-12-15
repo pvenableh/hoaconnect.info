@@ -186,6 +186,15 @@ const mentionSuggestion = {
       popup.style.transform = `translate3d(${left}px, ${top}px, 0)`;
     };
 
+    // The rows are built as nodes, never as an HTML string: names and emails are
+    // whatever their owner typed, and must only ever land as text.
+    const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text?: string) => {
+      const node = document.createElement(tag);
+      node.className = className;
+      if (text !== undefined) node.textContent = text;
+      return node;
+    };
+
     const renderItems = (items: MentionUser[]) => {
       currentItems = items;
       if (!popup) return;
@@ -199,44 +208,31 @@ const mentionSuggestion = {
       // the hairline for the rim would leave them with no edge at all.
       if (items.length === 0) {
         // allow-hairline-surface
-        popup.innerHTML = `
-          <div class="p-3 text-sm t-text-muted t-bg-elevated rounded-lg shadow-lg border t-border">
-            No users found
-          </div>
-        `;
+        popup.replaceChildren(el("div", "p-3 text-sm t-text-muted t-bg-elevated rounded-lg shadow-lg border t-border", "No users found"));
         return;
       }
 
       // allow-hairline-surface
-      popup.innerHTML = `
-        <div class="max-h-48 overflow-y-auto py-1 t-bg-elevated rounded-lg shadow-lg border t-border">
-          ${items
-            .map(
-              (item, index) => `
-            <div class="px-3 py-2 hover:t-bg-subtle cursor-pointer flex items-center gap-2 ${
-              index === selectedIndex ? "t-bg-subtle" : ""
-            }" data-index="${index}">
-              <img src="${
-                item.avatar ||
-                `https://ui-avatars.com/api/?name=${encodeURIComponent(
-                  item.label
-                )}&background=e2e8f0&color=475569&size=32`
-              }"
-                class="w-8 h-8 rounded-full object-cover" alt="${item.label}">
-              <div class="flex-1 min-w-0">
-                <div class="font-medium text-sm truncate">${item.label}</div>
-                ${
-                  item.email
-                    ? `<div class="text-xs t-text-muted truncate">${item.email}</div>`
-                    : ""
-                }
-              </div>
-            </div>
-          `
-            )
-            .join("")}
-        </div>
-      `;
+      const list = el("div", "max-h-48 overflow-y-auto py-1 t-bg-elevated rounded-lg shadow-lg border t-border");
+      items.forEach((item, index) => {
+        const row = el("div", "px-3 py-2 hover:t-bg-subtle cursor-pointer flex items-center gap-2");
+        if (index === selectedIndex) row.classList.add("t-bg-subtle");
+        row.dataset.index = String(index);
+
+        const img = el("img", "w-8 h-8 rounded-full object-cover");
+        img.alt = item.label;
+        img.src =
+          item.avatar ||
+          `https://ui-avatars.com/api/?name=${encodeURIComponent(item.label)}&background=e2e8f0&color=475569&size=32`;
+
+        const text = el("div", "flex-1 min-w-0");
+        text.append(el("div", "font-medium text-sm truncate", item.label));
+        if (item.email) text.append(el("div", "text-xs t-text-muted truncate", item.email));
+
+        row.append(img, text);
+        list.append(row);
+      });
+      popup.replaceChildren(list);
 
       if (currentClientRect) {
         positionPopup(currentClientRect());
