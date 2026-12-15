@@ -13,6 +13,7 @@ import { toast } from "vue-sonner";
 import { showUndoToast } from "#core/app/utils/undo-toast";
 import type { OwedForm } from "#core/shared/home/forms";
 import type { AckNotice } from "#core/shared/home/acknowledgments";
+import { failureReason } from "#core/shared/failure-reason";
 
 const props = defineProps<{ organizationId: string | null | undefined }>();
 
@@ -48,7 +49,7 @@ function acknowledge(n: AckNotice) {
   };
   const handle = acknowledgeLater(n.id, "button", (error: any) => {
     back();
-    toast.error(`Not acknowledged: ${n.title || "Notice"}`, { description: error?.data?.message || "Try again." });
+    toast.error(`Not acknowledged: ${n.title || "Notice"}`, { description: failureReason(error, "Try again.") });
   });
   done.value = new Set([...done.value, n.id]);
   showUndoToast(`Acknowledged: ${n.title || "Notice"}`, {

@@ -19,6 +19,7 @@ import {
   type LawFields,
   type LawKind,
 } from "#core/shared/law/governing-law";
+import { failureReason } from "#core/shared/failure-reason";
 
 const props = defineProps<{ organization: HoaOrganization }>();
 const emit = defineEmits<{ updated: [organization: HoaOrganization] }>();
@@ -74,7 +75,7 @@ async function save() {
       open.value = false;
       emit("updated", { ...props.organization, ...saved } as HoaOrganization);
     } catch (e: any) {
-      toast.error(e?.data?.message || e?.message || "Could not save the law");
+      toast.error(failureReason(e, "Could not save the law"));
     }
   });
 }

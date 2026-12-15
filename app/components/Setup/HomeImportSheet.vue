@@ -7,6 +7,7 @@
  */
 import { toast } from "vue-sonner";
 import { FIELDS, defaultApply, hasWork, type ColumnMap, type ImportPlan, type PlannedHome } from "#core/shared/units/home-import";
+import { failureReason } from "#core/shared/failure-reason";
 
 const props = defineProps<{ open: boolean; organizationId: string }>();
 const emit = defineEmits<{ "update:open": [value: boolean]; imported: [] }>();
@@ -88,7 +89,7 @@ async function check(withMap: boolean) {
     view.value = "all";
     step.value = res.plan ? "check" : "columns";
   } catch (e: any) {
-    problem.value = e?.data?.message || "That file could not be checked.";
+    problem.value = failureReason(e, "That file could not be checked.");
   } finally {
     checking.value = false;
   }
@@ -210,7 +211,7 @@ async function run() {
         isOpen.value = false;
       }
     } catch (e: any) {
-      const message = e?.data?.message || "The import stopped. Press Import again to finish it.";
+      const message = failureReason(e, "The import stopped. Press Import again to finish it.");
       if (e?.data?.data?.reason === "plan_changed") await check(true);
       problem.value = message;
       emit("imported");

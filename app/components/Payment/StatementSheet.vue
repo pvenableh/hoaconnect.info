@@ -6,6 +6,7 @@
 <script setup lang="ts">
 import { toast } from "vue-sonner";
 import type { AccountOption } from "#core/shared/money/my-account";
+import { failureReason } from "#core/shared/failure-reason";
 
 const props = defineProps<{
   open: boolean;
@@ -46,8 +47,7 @@ async function save() {
     });
     emit("close");
   } catch (e) {
-    const x = e as { data?: { message?: string }; message?: string };
-    toast.error(x?.data?.message || x?.message || "The statement could not be made.");
+    toast.error(failureReason(e, "The statement could not be made."));
   }
 }
 </script>

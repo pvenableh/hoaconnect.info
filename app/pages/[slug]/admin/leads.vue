@@ -2,6 +2,7 @@
 import { toast } from "vue-sonner";
 import { approvalAge } from "#core/shared/money/approval-order";
 import type { LeadView } from "~/components/Leads/LeadSheet.vue";
+import { failureReason } from "#core/shared/failure-reason";
 
 definePageMeta({
   middleware: ["admin", "subscription"],
@@ -95,7 +96,7 @@ const setStatus = (id: string, status: "resolved" | "open") =>
       await refresh();
       return true;
     } catch (e: any) {
-      toast.error(e?.data?.message || e?.message || "Couldn't update the lead");
+      toast.error(failureReason(e, "Couldn't update the lead"));
       return false;
     }
   });

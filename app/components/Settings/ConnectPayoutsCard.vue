@@ -66,6 +66,7 @@
 <script setup lang="ts">
 import type { HoaOrganization } from "#core/types/directus";
 import { toast } from "vue-sonner";
+import { failureReason } from "#core/shared/failure-reason";
 
 const props = defineProps<{
   organization: HoaOrganization;
@@ -190,7 +191,7 @@ const startOnboarding = () => saving.run(async () => {
     }
   } catch (error: any) {
     console.error("Connect onboarding failed:", error);
-    toast.error(error?.data?.message || error?.message || "Could not start Stripe onboarding");
+    toast.error(failureReason(error, "Could not start Stripe onboarding"));
   }
 });
 

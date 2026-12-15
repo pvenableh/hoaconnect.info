@@ -7,10 +7,10 @@
  * area, so an admin, a manager with the grant and a helper work it the same way.
  */
 import { toast } from "vue-sonner";
-import { requestMessage } from "#core/shared/presentations/editor";
+import { failureReason } from "#core/shared/failure-reason";
 import { MAX_DECK_TITLE_LENGTH } from "#core/shared/presentations/slides";
 import { slideImageUrl } from "#core/shared/presentations/viewer";
-import { ImportRefused, PDF_ACCEPT, deckTitleFromFileName } from "#core/shared/presentations/import";
+import { PDF_ACCEPT, deckTitleFromFileName } from "#core/shared/presentations/import";
 
 interface DeckRow {
   id: string;
@@ -83,7 +83,7 @@ async function importPdf(file: File) {
     });
     await finishImport(result);
   } catch (e) {
-    toast.error(e instanceof ImportRefused ? e.message : requestMessage(e, "Couldn't import this PDF"));
+    toast.error(failureReason(e, "Couldn't import this PDF"));
   }
 }
 async function retryImport() {
@@ -113,7 +113,7 @@ async function create() {
       showNew.value = false;
       await navigateToOrg(base.editor(res.presentation.id));
     } catch (e) {
-      toast.error(requestMessage(e, "Couldn't create the presentation"));
+      toast.error(failureReason(e, "Couldn't create the presentation"));
     }
   });
 }

@@ -9,6 +9,7 @@
  */
 import { toast } from "vue-sonner";
 import { launchFacts, launchDay, LAUNCH_NOTE_MAX, type LaunchStep, type PaymentsLaunch } from "#core/shared/home/payments-launch";
+import { failureReason } from "#core/shared/failure-reason";
 
 const props = defineProps<{ orgId: string; compact?: boolean }>();
 
@@ -26,7 +27,7 @@ onActivated(() => refresh());
 
 const to = (path: string) => buildOrgPath(path);
 const facts = computed(() => (data.value ? launchFacts(data.value) : ""));
-const errorWords = computed(() => (error.value as { data?: { message?: string } } | null)?.data?.message ?? "Couldn't load the payment steps.");
+const errorWords = computed(() => failureReason(error.value, "Couldn't load the payment steps."));
 
 /** Done, the section is one line; the steps stay a tap away. */
 const expanded = ref(false);
@@ -67,7 +68,7 @@ async function send(step: LaunchStep, done: boolean, extra: { at?: string; note?
       toast.success(done ? "Marked as done" : "Mark removed");
       return true;
     } catch (e: any) {
-      toast.error(e?.data?.message || "That did not work. Try again.");
+      toast.error(failureReason(e, "That did not work. Try again."));
       await refresh();
       return false;
     }

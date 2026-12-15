@@ -10,6 +10,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { config, flushPromises } from "@vue/test-utils";
 import { computed, defineComponent, getCurrentInstance, h, nextTick, onBeforeUnmount, onBeforeUpdate, onMounted, reactive, ref, resolveComponent, shallowRef, toRef, useSlots } from "vue";
 import { gate, openScreen } from "../helpers/saving-page";
+import { droppedRequest } from "../helpers/request-errors";
 
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), warning: vi.fn() }));
 vi.mock("vue-sonner", () => ({ toast }));
@@ -252,7 +253,7 @@ describe("the launch letter", () => {
 describe("autopay from a pay link", () => {
   it("a failure is said over the button, which can be pressed again", async () => {
     const { default: Card } = await import("../../app/components/Payment/PayLinkAutopay.vue");
-    route.mockRejectedValueOnce(new Error("down"));
+    route.mockRejectedValueOnce(droppedRequest());
     route.mockResolvedValueOnce({ next: "check_email" });
     const { w } = await openScreen(Card, { token: "t1", hasAccount: false });
     await w.get("[data-testid=paylink-account]").trigger("click");

@@ -13,6 +13,7 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import type { AiLandingResult } from "#core/shared/landing/ai";
+import { failureReason } from "#core/shared/failure-reason";
 
 const props = defineProps<{ orgId: string | null | undefined; hasContent: boolean }>();
 const emit = defineEmits<{ (e: "apply", result: AiLandingResult): void }>();
@@ -61,7 +62,7 @@ async function generate() {
     } else if (err?.status === 503) {
       toast.error("AI isn't configured yet");
     } else {
-      toast.error(err?.data?.message || err?.message || "Generation failed");
+      toast.error(failureReason(err, "Generation failed"));
     }
   } finally {
     generating.value = false;

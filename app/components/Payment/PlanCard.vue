@@ -10,6 +10,7 @@
 import { toast } from "vue-sonner";
 import { noticeWords, planHeadline, shortDay } from "#core/shared/billing/payment-plan-view";
 import type { PlanView } from "#core/shared/billing/payment-plan-run";
+import { failureReason } from "#core/shared/failure-reason";
 
 const props = withDefaults(
   defineProps<{
@@ -67,7 +68,7 @@ async function send(what: "withdraw" | "end" | "autopay", body: Record<string, u
         then?.();
         emit("changed");
       } catch (e: any) {
-        error.value = e?.data?.message || "That didn't go through. Try again.";
+        error.value = failureReason(e, "That didn't go through. Try again.");
       }
     },
     { choice },

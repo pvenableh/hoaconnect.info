@@ -25,6 +25,7 @@
  * baseline and scope cleanup and are usually what a component wants.
  */
 import { diffRows, type RowSnapshot } from "#core/shared/realtime/diff"
+import { failureReason } from "#core/shared/failure-reason"
 
 export interface WsSubscriptionQuery {
   fields: string[]
@@ -195,7 +196,7 @@ async function _poll() {
     _failures++
     _setAttempts(_failures)
     _connected.value = false
-    _connectionError.value = err?.statusCode === 401 ? "Signed out" : err?.message || "Poll failed"
+    _connectionError.value = err?.statusCode === 401 ? "Signed out" : failureReason(err, "Poll failed")
   } finally {
     _inFlight = false
     _connecting.value = false

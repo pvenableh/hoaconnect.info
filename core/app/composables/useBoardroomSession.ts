@@ -21,6 +21,7 @@
  */
 
 import type { DirectorPlanStep } from "#core/app/composables/useDirectorLayer";
+import { failureReason } from "#core/shared/failure-reason";
 
 /** How often an open room asks whether anything happened. */
 const POLL_MS = 5000;
@@ -95,7 +96,7 @@ export function useBoardroomSession(orgId: Ref<string | null | undefined>) {
   const lastActivity = computed(() => session.value?.lastActivity ?? null);
 
   function fail(e: any, fallback: string) {
-    error.value = e?.data?.message || e?.statusMessage || e?.message || fallback;
+    error.value = failureReason(e, fallback);
     return null;
   }
 

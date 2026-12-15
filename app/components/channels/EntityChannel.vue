@@ -8,6 +8,7 @@
 // Mounted lazily by its parent (a tab / toggle), so a record nobody is
 // discussing holds no realtime subscription or presence heartbeat.
 import { toast } from "vue-sonner";
+import { failureReason } from "#core/shared/failure-reason";
 
 const props = defineProps<{
   organizationId: string;
@@ -63,7 +64,7 @@ const start = async () => {
       channel.value = res.channel;
       toast.success("Channel started");
     } catch (e: any) {
-      toast.error(e?.data?.message || "Couldn't start the channel");
+      toast.error(failureReason(e, "Couldn't start the channel"));
     }
   });
 };

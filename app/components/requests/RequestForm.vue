@@ -5,6 +5,7 @@ import {
   getWorkflow,
   type RequestType,
 } from "#core/app/config/requestWorkflows";
+import { failureReason } from "#core/shared/failure-reason";
 
 const props = withDefaults(
   defineProps<{
@@ -74,7 +75,7 @@ const submit = async () => {
       if (id) emit("created", id);
     } catch (e) {
       console.error("Failed to create request:", e);
-      toast.error((e as any)?.data?.message || "The request couldn't be sent. Try again.");
+      toast.error(failureReason(e, "The request couldn't be sent. Try again."));
     }
   });
 };

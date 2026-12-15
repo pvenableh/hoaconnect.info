@@ -2,6 +2,7 @@
 // Operator console: system health (docs/plan-operator-console.md §5, Phase 4).
 // Scheduled jobs, the email queue, AI spend, storage, push and Stripe webhooks.
 // Counts only where people are involved.
+import { failureReason } from "#core/shared/failure-reason";
 import { bytes, relativeDays, shortDate } from "#core/shared/ops/format";
 
 definePageMeta({ middleware: ["auth"], layout: "auth" });
@@ -18,7 +19,7 @@ const EVENT_LABEL: Record<string, string> = { bounce: "Bounced", dropped: "Dropp
 <template>
   <OpsShell title="Health" description="Whether the scheduled jobs, email, AI, storage, push and webhooks are keeping up." :stripe-mode="h?.stripeMode">
     <div v-if="error" class="py-10">
-      <AppEmptyState title="Couldn't load health" :description="error.statusMessage || error.message" icon="lucide:triangle-alert" />
+      <AppEmptyState title="Couldn't load health" :description="failureReason(error, 'Reload the page to try again.')" icon="lucide:triangle-alert" />
     </div>
     <div v-else-if="pending && !h" class="py-16 text-center type-meta t-text-muted">Loading…</div>
 

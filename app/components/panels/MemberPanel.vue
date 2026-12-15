@@ -18,6 +18,7 @@ import { endReasonLabel, officeLabel } from "#core/shared/responsibilities/confi
 import { MEMBER_STATUSES, memberStatusTone } from "#core/shared/members/roster-filters";
 import type { HeaderMoreItem, RecordVerb } from "~/components/App/header-types";
 import type { BoardTermAction, BoardTermForSheet } from "~/components/Members/BoardTermSheets.vue";
+import { failureReason } from "#core/shared/failure-reason";
 
 const props = defineProps<{
   id: string;
@@ -73,7 +74,7 @@ async function saveContact() {
       contactOpen.value = false;
       await refresh();
     } catch (e: any) {
-      toast.error(e?.message || "Couldn't save the details");
+      toast.error(failureReason(e, "Couldn't save the details"));
     }
   });
 }
@@ -99,7 +100,7 @@ async function saveStatus() {
       statusOpen.value = false;
       await refresh();
     } catch (e: any) {
-      toast.error(e?.message || "Couldn't change the status");
+      toast.error(failureReason(e, "Couldn't change the status"));
     }
   });
 }

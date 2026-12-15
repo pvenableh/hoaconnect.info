@@ -13,6 +13,7 @@ import { calendarDayOf, formatCalendarDay } from "#core/shared/calendar-day";
 import type { UnitMoney, UnitMoneyRow } from "#core/shared/money/unit-money";
 import { formatBalance } from "#core/shared/units/unit-tiles";
 import { Skeleton } from "@/components/ui/skeleton";
+import { failureReason } from "#core/shared/failure-reason";
 
 const props = defineProps<{ orgId: string; unitId: string; canEnter?: boolean; version?: number }>();
 
@@ -52,7 +53,7 @@ async function askMove(chargeId: string, title: string, to: UnitMoneyRow) {
       try {
         await $fetch(`/api/org/money/charges/${chargeId}/move`, { method: "POST", body: { orgId: props.orgId, member: to.memberId, reason: text.trim() } });
       } catch (e: any) {
-        throw new Error(e?.data?.message || "That didn't go through. Try again.", { cause: e });
+        throw new Error(failureReason(e, "That didn't go through. Try again."), { cause: e });
       }
     },
   });

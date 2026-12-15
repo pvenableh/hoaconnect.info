@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { failureReason } from "#core/shared/failure-reason";
+
 /**
  * /unsubscribe?token=…&e=… — the footer link of every community email (Earnest
  * parity round 3, Phase 3a).
@@ -48,7 +50,7 @@ async function act(action: "unsubscribe" | "resubscribe") {
       // load this" when it failed, over a change that had gone through.
       if (data.value) data.value = { ...data.value, optedOut: action === "unsubscribe" };
     } catch (e: any) {
-      actionError.value = e?.data?.statusMessage || e?.statusMessage || "Something went wrong. Try again in a moment.";
+      actionError.value = failureReason(e, "Something went wrong. Try again in a moment.");
     }
   });
 }

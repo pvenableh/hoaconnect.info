@@ -12,6 +12,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { failureReason } from "#core/shared/failure-reason";
 
 const route = useRoute();
 const { navigateToOrg, buildOrgPath } = useOrgNavigation();
@@ -54,7 +55,7 @@ const load = async (keep = false) => {
     externalUrlInput.value = o.external_url || "";
     externalMode.value = !!o.external_url;
   } catch (e: any) {
-    toast.error(e.message || "Failed to load public site settings");
+    toast.error(failureReason(e, "Failed to load public site settings"));
   } finally {
     loading.value = false;
   }
@@ -82,7 +83,7 @@ const saveExternalUrl = async () => {
       toast.success(url ? "External site saved — built-in landing disabled" : "Built-in landing enabled");
       await load();
     } catch (e: any) {
-      toast.error(e.data?.message || e.message || "Failed to save");
+      toast.error(failureReason(e, "Failed to save"));
     }
   });
 };
@@ -120,7 +121,7 @@ const connect = async () => {
       domainInput.value = "";
       await load(true);
     } catch (e: any) {
-      toast.error(e.data?.message || e.message || "Failed to connect domain");
+      toast.error(failureReason(e, "Failed to connect domain"));
     }
   });
 };
@@ -137,7 +138,7 @@ const verify = async () => {
       else toast.warning(res.message || "Verification record not found yet");
       await load(true);
     } catch (e: any) {
-      toast.error(e.data?.message || e.message || "Verification failed");
+      toast.error(failureReason(e, "Verification failed"));
     }
   });
 };
@@ -155,7 +156,7 @@ const disconnect = async () => {
       showDisconnectConfirm.value = false;
       await load(true);
     } catch (e: any) {
-      toast.error(e.data?.message || e.message || "Failed to disconnect");
+      toast.error(failureReason(e, "Failed to disconnect"));
     }
   });
 };

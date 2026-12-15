@@ -6,6 +6,7 @@
 import type { HoaChannel, HoaChannelMessage } from "#core/types/directus";
 import { toast } from "vue-sonner";
 import { isDmSlug } from "#core/shared/channels/rules";
+import { failureReason } from "#core/shared/failure-reason";
 
 const props = withDefaults(
   defineProps<{
@@ -112,7 +113,7 @@ const setArchived = async (archived: boolean) => {
         await refreshMessages();
       }
     } catch (e: any) {
-      toast.error(e?.data?.message || "Failed to update channel");
+      toast.error(failureReason(e, "Failed to update channel"));
     }
   });
 };
@@ -130,7 +131,7 @@ const setPinned = async (pinned: boolean) => {
       });
       toast.success(pinned ? "Channel pinned" : "Channel unpinned");
     } catch (e: any) {
-      toast.error(e?.data?.message || "Failed to update channel");
+      toast.error(failureReason(e, "Failed to update channel"));
     }
   });
 };
@@ -157,7 +158,7 @@ const deleteChannel = async () => {
       toast.success("Channel deleted");
       emit("deleted");
     } catch (e: any) {
-      toast.error(e?.data?.message || "Failed to delete channel");
+      toast.error(failureReason(e, "Failed to delete channel"));
     }
   });
 };

@@ -128,6 +128,7 @@
 
 <script setup lang="ts">
 import { loadStripe, type PaymentIntent } from '@stripe/stripe-js';
+import { failureReason } from "#core/shared/failure-reason";
 
 // The server pins a newer Stripe API version whose PaymentIntent carries
 // `latest_charge`, which this @stripe/stripe-js PaymentIntent type doesn't model.
@@ -209,7 +210,7 @@ onMounted(async () => {
 	} catch (err: any) {
 		console.error('Error retrieving payment intent:', err);
 		paymentStatus.value = 'failed';
-		errorMessage.value = err.message || 'Failed to retrieve payment information.';
+		errorMessage.value = failureReason(err, 'Failed to retrieve payment information.');
 	} finally {
 		isLoading.value = false;
 	}

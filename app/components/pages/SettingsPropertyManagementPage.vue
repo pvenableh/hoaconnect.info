@@ -26,6 +26,7 @@ import { toast } from "vue-sonner";
 import { requestTypeList } from "#core/app/config/requestWorkflows";
 import { GRANT_PRESETS, matchPreset, presetFor } from "#core/shared/transition/grants";
 import type { HoaVendor } from "#core/types/directus";
+import { failureReason } from "#core/shared/failure-reason";
 
 const { confirm } = useConfirm();
 // Whole-layout swap after mount, so the server's desk HTML hydrates.
@@ -139,7 +140,7 @@ const loadVendors = async () => {
       limit: -1,
     });
   } catch (e: any) {
-    toast.error(e.message || "Failed to load vendors");
+    toast.error(failureReason(e, "Failed to load vendors"));
   } finally {
     loadingVendors.value = false;
   }
@@ -259,7 +260,7 @@ const saveVendor = async () => {
       dialogOpen.value = false;
       await loadVendors();
     } catch (err: any) {
-      toast.error(err.message || "Failed to save vendor");
+      toast.error(failureReason(err, "Failed to save vendor"));
     }
   });
 };
@@ -274,7 +275,7 @@ const archiveVendor = async (v: HoaVendor) => {
     await loadVendors();
     return true;
   } catch (e: any) {
-    toast.error(e.message || "Failed to update vendor");
+    toast.error(failureReason(e, "Failed to update vendor"));
     return false;
   }
 };
@@ -289,7 +290,7 @@ const deleteVendor = async (v: HoaVendor) => {
     await loadVendors();
     return true;
   } catch (e: any) {
-    toast.error(e.message || "Failed to delete vendor");
+    toast.error(failureReason(e, "Failed to delete vendor"));
     return false;
   }
 };
@@ -341,7 +342,7 @@ const loadManagers = async () => {
       limit: -1,
     });
   } catch (e: any) {
-    toast.error(e.message || "Failed to load managers");
+    toast.error(failureReason(e, "Failed to load managers"));
   } finally {
     loadingManagers.value = false;
   }
@@ -385,7 +386,7 @@ const saveGrants = async (
         if (res.recordError) toast.warning(res.recordError);
         return res;
       } catch (e: any) {
-        toast.error(e.data?.statusMessage || e.message || "Failed to update permission");
+        toast.error(failureReason(e, "Failed to update permission"));
         return null;
       }
     },
@@ -457,7 +458,7 @@ const sendInvite = async () => {
       inviteOpen.value = false;
       invite.value = { firstName: "", lastName: "", email: "", preset: "standard" };
     } catch (e: any) {
-      toast.error(e.data?.message || e.message || "Failed to send invitation");
+      toast.error(failureReason(e, "Failed to send invitation"));
     }
   });
 };
@@ -478,7 +479,7 @@ const loadRouting = async () => {
     for (const t of requestTypeList) if (!(t.type in map)) map[t.type] = "general";
     routing.value = { board_default: stored.board_default !== false, map };
   } catch (e: any) {
-    toast.error(e.message || "Failed to load routing");
+    toast.error(failureReason(e, "Failed to load routing"));
   } finally {
     loadingRouting.value = false;
   }
@@ -493,7 +494,7 @@ const saveRouting = async () => {
       toast.success("Routing saved");
       return true;
     } catch (e: any) {
-      toast.error(e.message || "Failed to save routing");
+      toast.error(failureReason(e, "Failed to save routing"));
       return false;
     }
   }));

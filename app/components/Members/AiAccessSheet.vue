@@ -11,6 +11,7 @@ import MembersAiAccessLines from "~/components/Members/AiAccessLines.vue";
 import { AI_SURFACE_FEATURE, surfacesForRole, type AiOrg, type AiOverride, type AiSurface } from "#core/shared/ai/access";
 import { AI_SURFACE_LABELS, overrideToSave, type AiPerson } from "#core/shared/ai/people";
 import { featureState } from "#core/shared/features/feature-state";
+import { failureReason } from "#core/shared/failure-reason";
 
 const props = defineProps<{ orgId: string; org: AiOrg; person: AiPerson | null }>();
 const open = defineModel<boolean>("open", { required: true });
@@ -65,7 +66,7 @@ async function save() {
       toast.success(`Saved for ${person.name}`);
       open.value = false;
     } catch (e: any) {
-      toast.error(e?.data?.message || e?.message || "Could not save that choice");
+      toast.error(failureReason(e, "Could not save that choice"));
     }
   });
 }

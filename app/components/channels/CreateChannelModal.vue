@@ -3,6 +3,7 @@ import { z } from "zod";
 import { toTypedSchema } from "@vee-validate/zod";
 import { useForm } from "vee-validate";
 import { toast } from "vue-sonner";
+import { failureReason } from "#core/shared/failure-reason";
 
 const props = defineProps<{
   organizationId: string;
@@ -78,7 +79,7 @@ const onSubmit = handleSubmit(async (formValues) => {
       isOpen.value = false;
     } catch (error: any) {
       console.error("Error creating channel:", error);
-      toast.error(error.message || "Failed to create channel");
+      toast.error(failureReason(error, "Failed to create channel"));
     }
   });
 });

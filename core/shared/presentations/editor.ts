@@ -4,6 +4,7 @@
  * and a place to keep state, so the order of sends, what a failure keeps and
  * what a reorder rolls back are testable without a browser.
  */
+import { failureReason } from "../failure-reason";
 import { MAX_SLIDES_PER_DECK, MAX_SLIDE_IMAGE_BYTES } from "./slides";
 
 export interface EditorDeck {
@@ -52,11 +53,6 @@ export function slideFileProblem(file: { type?: string; size: number }): string 
   return null;
 }
 
-/** The message a failed request carries, or a fallback. */
-export function requestMessage(e: any, fallback: string): string {
-  return e?.data?.message || e?.statusMessage || e?.message || fallback;
-}
-
 export function createPresentationEditor(opts: { state: EditorState; orgId: () => string | null; id: () => string; request: EditorRequest }) {
   const { state, request } = opts;
   const base = () => `/api/org/presentations/${opts.id()}`;
@@ -101,7 +97,7 @@ export function createPresentationEditor(opts: { state: EditorState; orgId: () =
             const res = await request(`${base()}/slides`, { method: "POST", body: form });
             state.slides = [...state.slides, res.slide];
           } catch (e) {
-            progress.failed.push({ name: file.name, message: requestMessage(e, "Couldn't upload this image.") });
+            progress.failed.push({ name: file.name, message: failureReason(e, "Couldn't upload this image.") });
           }
         }
         progress.done += 1;

@@ -9,6 +9,7 @@
 -->
 <script setup lang="ts">
 import { toast } from "vue-sonner";
+import { failureReason } from "#core/shared/failure-reason";
 
 export interface FundRecord {
   id: string;
@@ -102,7 +103,7 @@ async function save() {
       open.value = false;
       emit("saved");
     } catch (e: any) {
-      error.value = e?.data?.message || e?.statusMessage || e?.message || "That didn't save.";
+      error.value = failureReason(e, "That didn't save.");
     }
   });
 }

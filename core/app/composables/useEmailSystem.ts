@@ -24,6 +24,7 @@ export type EmailType = "basic" | "alert" | "newsletter" | "announcement" | "rem
 import type { EmailClass } from "#core/shared/email/email-class";
 import type { EmailAudience, EmailVisibility } from "#core/shared/email/visibility";
 import type { RecurrenceRule } from "#core/shared/email/recurrence";
+import { failureReason } from "#core/shared/failure-reason";
 
 export interface EmailAttachmentInfo {
   id: string;
@@ -297,7 +298,7 @@ export const useEmailSystem = () => {
 
       return response;
     } catch (err: any) {
-      error.value = err.data?.message || err.message || "Failed to send email";
+      error.value = failureReason(err, "Failed to send email");
       throw err;
     } finally {
       isSending.value = false;
@@ -324,7 +325,7 @@ export const useEmailSystem = () => {
 
       return response as { success: boolean; email: { id: string; status: string; subject: string } };
     } catch (err: any) {
-      error.value = err.data?.message || err.message || "Failed to save draft";
+      error.value = failureReason(err, "Failed to save draft");
       throw err;
     } finally {
       isLoading.value = false;
@@ -351,7 +352,7 @@ export const useEmailSystem = () => {
 
       return response;
     } catch (err: any) {
-      error.value = err.data?.message || err.message || "Failed to generate preview";
+      error.value = failureReason(err, "Failed to generate preview");
       throw err;
     } finally {
       isLoading.value = false;
@@ -378,7 +379,7 @@ export const useEmailSystem = () => {
 
       return response;
     } catch (err: any) {
-      error.value = err.data?.message || err.message || "Failed to send test email";
+      error.value = failureReason(err, "Failed to send test email");
       throw err;
     } finally {
       isSending.value = false;
@@ -413,7 +414,7 @@ export const useEmailSystem = () => {
 
       return response;
     } catch (err: any) {
-      error.value = err.data?.message || err.message || "Failed to fetch emails";
+      error.value = failureReason(err, "Failed to fetch emails");
       throw err;
     } finally {
       isLoading.value = false;
@@ -439,7 +440,7 @@ export const useEmailSystem = () => {
       });
       return response as { success: boolean; email: HoaEmail & { recipients: HoaEmailRecipient[] } };
     } catch (err: any) {
-      error.value = err.data?.message || err.message || "Failed to fetch email";
+      error.value = failureReason(err, "Failed to fetch email");
       throw err;
     } finally {
       isLoading.value = false;
@@ -464,7 +465,7 @@ export const useEmailSystem = () => {
       });
       return response as { success: boolean; message: string };
     } catch (err: any) {
-      error.value = err.data?.message || err.message || "Failed to delete email";
+      error.value = failureReason(err, "Failed to delete email");
       throw err;
     } finally {
       isLoading.value = false;

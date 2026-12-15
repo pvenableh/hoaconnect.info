@@ -12,6 +12,7 @@ import { dollars } from "#core/shared/money/who-paid";
 import { planMoney, scheduleSentence, shortDay } from "#core/shared/billing/payment-plan-view";
 import { addDays, FIRST_DUE_MAX_DAYS, FIRST_DUE_MIN_DAYS, type PlanInstallment } from "#core/shared/billing/payment-plan";
 import { localDay } from "#core/shared/billing/bills";
+import { failureReason } from "#core/shared/failure-reason";
 
 export interface ApprovalPlanSubject {
   type: "plan";
@@ -66,7 +67,7 @@ async function change() {
       changing.value = false;
       emit("changed");
     } catch (e: any) {
-      error.value = e?.data?.message || "That didn't go through. Try again.";
+      error.value = failureReason(e, "That didn't go through. Try again.");
     }
   });
 }

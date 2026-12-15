@@ -10,10 +10,12 @@
     >
       <div class="flex items-start">
         <Icon name="lucide:info" class="h-5 w-5 t-text-muted mt-0.5 mr-3 shrink-0" />
+        <!-- allow-raw-error: the sentence handleError was given -->
         <p class="text-sm t-text-secondary">{{ error.message }}</p>
       </div>
     </div>
     <p v-else-if="error" class="mb-4 text-sm text-destructive" role="alert" data-testid="payment-error">
+      <!-- allow-raw-error: the sentence handleError was given -->
       {{ error.message }}
       <AppButton v-if="!isElementReady" type="button" variant="link" class="h-11 px-1" @click="start">Try again</AppButton>
     </p>
@@ -74,6 +76,7 @@
 import { loadStripe } from "@stripe/stripe-js";
 import type { Stripe, StripeElements } from "@stripe/stripe-js";
 import { onThemeChange, stripeAppearance } from "../../utils/stripe-appearance";
+import { failureReason } from "#core/shared/failure-reason";
 
 const props = defineProps({
   paymentType: {
@@ -202,15 +205,6 @@ const formatAmount = (amount: number) => {
   }).format(amount / 100);
 };
 
-// The server says why it refused ("Payments are disabled in the demo.", "Amount
-// must be at least $0.50"); show that rather than a generic line.
-const serverReason = (err: any): string | null => {
-  const details = err?.data?.data?.details;
-  if (typeof details === "string" && details) return details;
-  const msg = err?.data?.message;
-  return typeof msg === "string" && msg ? msg.replace(/^Payment intent creation failed:\s*/, "") : null;
-};
-
 const handleError = (message: string, err: any = null) => {
   console.error("Payment Error:", err || message);
   const status = err?.statusCode ?? err?.response?.status;
@@ -267,7 +261,7 @@ const setupStripeElement = async (clientSecret: string | null) => {
     paymentElement.on("change", (event: any) => {
       const e: any = event;
       if (e.error) {
-        handleError(e.error.message);
+        handleError(failureReason(e.error, "Check the payment details."));
       } else {
         error.value = null;
       }
@@ -368,7 +362,7 @@ const pay = async () => {
       }
     }
   } catch (err: any) {
-    handleError(err.message || "Payment failed", err);
+    handleError(failureReason(err, "Payment failed"), err);
   }
 };
 
@@ -399,7 +393,7 @@ const start = async () => {
     await setupStripeElement(clientSecret);
   } catch (err: any) {
     isElementLoading.value = false;
-    handleError(serverReason(err) || "Payment setup failed", err);
+    handleError(failureReason(err, "Payment setup failed"), err);
   }
 };
 onMounted(start);

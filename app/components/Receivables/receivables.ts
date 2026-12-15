@@ -5,6 +5,7 @@
  */
 import { formatCalendarDay } from "#core/shared/calendar-day";
 import { METHOD_LABELS, OFFLINE_METHODS, type OfflineMethod, type PaymentMethod } from "#core/shared/receivables/record";
+import { failureReason } from "#core/shared/failure-reason";
 
 export { METHOD_LABELS, OFFLINE_METHODS };
 export type { OfflineMethod, PaymentMethod };
@@ -93,10 +94,7 @@ export const centsMoney = (c: number) => money(c / 100);
 export const fdate = (d?: string | null) => formatCalendarDay(d ?? null);
 
 /** The server's message from a failed `$fetch`. */
-export const errorOf = (e: unknown): string => {
-  const x = e as { data?: { message?: string; statusMessage?: string }; statusMessage?: string; message?: string };
-  return x?.data?.message || x?.data?.statusMessage || x?.statusMessage || x?.message || "That didn't work.";
-};
+export const errorOf = (e: unknown): string => failureReason(e, "That didn't work.");
 
 /** True for the 409 deposits answer before the schema is applied. */
 export const depositsUnavailable = (e: unknown): boolean => (e as { statusCode?: number; status?: number })?.statusCode === 409 || (e as { status?: number })?.status === 409;

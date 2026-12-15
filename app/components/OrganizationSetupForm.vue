@@ -6,6 +6,7 @@ import type { SubscriptionPlan } from "#core/types/directus";
 import { isContactOnly, selectBand } from "#core/shared/billing/bands";
 import { bandAmounts, type BillingInterval, type CheckoutBand } from "#core/shared/billing/band-checkout";
 import { formatCents } from "#core/shared/billing/promotion";
+import { failureReason } from "#core/shared/failure-reason";
 
 interface Props {
   title?: string;
@@ -223,7 +224,7 @@ const applyPromo = async () => {
     }
   } catch (err: any) {
     promo.value = null;
-    promoError.value = err?.data?.message || "We couldn't check that code. Please try again.";
+    promoError.value = failureReason(err, "We couldn't check that code. Please try again.");
   } finally {
     promoChecking.value = false;
   }
@@ -349,7 +350,7 @@ const ensureOrganization = async (): Promise<boolean> => {
     return true;
   } catch (err: any) {
     toast.error("Setup failed", {
-      description: err?.data?.message || "Failed to set up organization. Please try again.",
+      description: failureReason(err, "Failed to set up organization. Please try again."),
     });
     return false;
   }
@@ -382,7 +383,7 @@ const subscribeOrganization = async () => {
     // The org exists now. Retrying from the price step won't create another.
     currentStep.value = 2;
     toast.error("Your community is set up, but payment couldn't start", {
-      description: err?.data?.message || err?.message || "Please try again.",
+      description: failureReason(err, "Please try again."),
     });
   }
 };
@@ -394,7 +395,7 @@ const startCheckout = () =>
 
 const handlePaymentError = (error: Error) => {
   toast.error("Payment failed", {
-    description: error.message || "Please try again or use a different payment method.",
+    description: failureReason(error, "Please try again or use a different payment method."),
   });
 };
 

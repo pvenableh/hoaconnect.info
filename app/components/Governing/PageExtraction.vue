@@ -10,6 +10,7 @@
 // Everything made here is a draft that members never see.
 import { toast } from "vue-sonner";
 import type { GovPage, GovSource } from "#core/shared/governing/types";
+import { failureReason } from "#core/shared/failure-reason";
 
 const props = defineProps<{
   documentId: string;
@@ -52,7 +53,6 @@ const proposing = ref(false);
 // What the last reading run in this visit cost. The wallet ledger has every charge.
 const lastRead = ref<{ source: string; pages: number; credits: number } | null>(null);
 const stop = ref(false);
-const message = (error: any, fallback: string) => error?.data?.message || error?.message || fallback;
 
 const summary = (row: (typeof rows.value)[number]) => {
   if (!row.stored) return "Pages not prepared yet";
@@ -89,7 +89,7 @@ const prepare = async (row: (typeof rows.value)[number]) => {
     }
     if (!stop.value) toast.success("Pages prepared");
   } catch (error) {
-    toast.error(message(error, "Could not prepare the pages."));
+    toast.error(failureReason(error, "Could not prepare the pages."));
   } finally {
     job.value = null;
     emit("changed");
@@ -120,7 +120,7 @@ const read = async (row: (typeof rows.value)[number]) => {
     if (skipped.length) toast.warning(blankMessage(skipped), { duration: 15000 });
     if (!stop.value && pagesRead) toast.success("Scanned pages read");
   } catch (error) {
-    toast.error(message(error, "Could not read the scanned pages."));
+    toast.error(failureReason(error, "Could not read the scanned pages."));
   } finally {
     // Pages read before a stop or an error were charged too.
     if (pagesRead) lastRead.value = { source: row.source.id, pages: pagesRead, credits };
@@ -137,7 +137,7 @@ const propose = async () => {
     toast.success(`${result.provisions} draft ${result.provisions === 1 ? "provision" : "provisions"} proposed`);
     emit("changed");
   } catch (error) {
-    toast.error(message(error, "Could not propose provisions."));
+    toast.error(failureReason(error, "Could not propose provisions."));
   } finally {
     proposing.value = false;
   }

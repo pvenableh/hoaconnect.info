@@ -7,6 +7,7 @@
 <script setup lang="ts">
 import { toast } from "vue-sonner";
 import type { PayLinkStatus } from "#core/shared/billing/pay-link-status";
+import { failureReason } from "#core/shared/failure-reason";
 
 const props = defineProps<{
   orgId: string;
@@ -40,7 +41,6 @@ watch(
   { immediate: true },
 );
 
-const why = (e: any, fallback: string): string => e?.data?.message || fallback;
 
 async function copy() {
   await saving.run(async () => {
@@ -55,7 +55,7 @@ async function copy() {
       }
       await load();
     } catch (e) {
-      toast.error(why(e, "The link could not be copied."));
+      toast.error(failureReason(e, "The link could not be copied."));
     }
   });
 }
@@ -76,7 +76,7 @@ async function turnOff() {
       toast.success("This home's pay links are off");
       await load();
     } catch (e) {
-      toast.error(why(e, "The links could not be turned off."));
+      toast.error(failureReason(e, "The links could not be turned off."));
     }
   });
 }

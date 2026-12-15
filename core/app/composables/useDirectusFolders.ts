@@ -1,3 +1,5 @@
+import { failureReason } from "#core/shared/failure-reason";
+
 /**
  * useDirectusFolders - Folder operations composable
  *
@@ -35,7 +37,7 @@ export const useDirectusFolders = () => {
     })
 
     if (error.value) {
-      throw new Error(error.value.message || 'Failed to fetch folders')
+      throw new Error(failureReason(error.value, 'Failed to fetch folders'))
     }
 
     return data.value
@@ -61,7 +63,7 @@ export const useDirectusFolders = () => {
     })
 
     if (error.value) {
-      throw new Error(error.value.message || 'Failed to fetch folder')
+      throw new Error(failureReason(error.value, 'Failed to fetch folder'))
     }
 
     return data.value
@@ -87,7 +89,7 @@ export const useDirectusFolders = () => {
     })
 
     if (error.value) {
-      throw new Error(error.value.message || 'Failed to create folder')
+      throw new Error(failureReason(error.value, 'Failed to create folder'))
     }
 
     return data.value
@@ -113,7 +115,7 @@ export const useDirectusFolders = () => {
     })
 
     if (error.value) {
-      throw new Error(error.value.message || 'Failed to create folders')
+      throw new Error(failureReason(error.value, 'Failed to create folders'))
     }
 
     return data.value
@@ -140,7 +142,7 @@ export const useDirectusFolders = () => {
     })
 
     if (error.value) {
-      throw new Error(error.value.message || 'Failed to update folder')
+      throw new Error(failureReason(error.value, 'Failed to update folder'))
     }
 
     return data.value
@@ -167,7 +169,7 @@ export const useDirectusFolders = () => {
     })
 
     if (error.value) {
-      throw new Error(error.value.message || 'Failed to update folders')
+      throw new Error(failureReason(error.value, 'Failed to update folders'))
     }
 
     return data.value
@@ -190,7 +192,7 @@ export const useDirectusFolders = () => {
     })
 
     if (error.value) {
-      throw new Error(error.value.message || 'Failed to delete folder')
+      throw new Error(failureReason(error.value, 'Failed to delete folder'))
     }
 
     return true
@@ -213,7 +215,7 @@ export const useDirectusFolders = () => {
     })
 
     if (error.value) {
-      throw new Error(error.value.message || 'Failed to delete folders')
+      throw new Error(failureReason(error.value, 'Failed to delete folders'))
     }
 
     return true

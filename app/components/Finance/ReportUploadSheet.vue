@@ -10,6 +10,7 @@
 <script setup lang="ts">
 import { toast } from "vue-sonner";
 import { REPORT_TYPE_LABELS, defaultReportTitle, type ReportType } from "#core/shared/finance/reports";
+import { failureReason } from "#core/shared/failure-reason";
 
 const props = defineProps<{ orgId: string; /** A period to start the form on (a gap to fill), as calendar days. */ prefill?: { start: string; end: string } | null }>();
 const open = defineModel<boolean>("open", { default: false });
@@ -95,7 +96,7 @@ async function save(publish: boolean) {
       open.value = false;
       emit("saved");
     } catch (e: any) {
-      error.value = e?.data?.message || e?.statusMessage || e?.message || "That didn't upload.";
+      error.value = failureReason(e, "That didn't upload.");
     }
   });
 }

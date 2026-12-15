@@ -32,6 +32,7 @@ import {
   type NoticeMember,
   type NoticePreset,
 } from "#core/shared/email/notice";
+import { failureReason } from "#core/shared/failure-reason";
 
 const props = defineProps<{
   orgId: string | null;
@@ -173,7 +174,6 @@ const check = (action: "send" | "schedule" | "draft") => {
   return !p && !!props.orgId;
 };
 
-const errorText = (error: any, fallback: string) => error?.data?.message || error?.message || fallback;
 
 async function saveDraft() {
   if (!check("draft")) return;
@@ -184,7 +184,7 @@ async function saveDraft() {
       toast.success("Draft saved");
       navigateToOrg(comms.path("?tab=drafts"));
     } catch (error: any) {
-      toast.error(errorText(error, "The draft didn't save"));
+      toast.error(failureReason(error, "The draft didn't save"));
     }
   });
 }
@@ -216,7 +216,7 @@ async function send() {
       else toast.success(`Sent to ${sent} ${sent === 1 ? "member" : "members"}`);
       navigateToOrg(comms.path());
     } catch (error: any) {
-      toast.error(errorText(error, "The notice didn't send"));
+      toast.error(failureReason(error, "The notice didn't send"));
     }
   });
 }
@@ -252,7 +252,7 @@ async function schedule() {
       toast.success(`Scheduled for ${when.at.toLocaleString()}`);
       navigateToOrg(comms.path("?tab=scheduled"));
     } catch (error: any) {
-      toast.error(errorText(error, "The notice didn't schedule"));
+      toast.error(failureReason(error, "The notice didn't schedule"));
     }
   });
 }

@@ -16,6 +16,7 @@ import { toast } from "vue-sonner";
 import { createDeferredQueue } from "#core/shared/undo/deferred-commit";
 import { showUndoToast } from "#core/app/utils/undo-toast";
 import { changeLine, memberName, type ChangeRequestRow } from "#core/shared/units/profile-change-summary";
+import { failureReason } from "#core/shared/failure-reason";
 
 type DecideResult = { success: boolean; status: string; lease?: { tenant: string; tenantName: string; unitNumber: string | null } };
 
@@ -76,7 +77,7 @@ export function useProfileChangeDecide(opts: { orgId: MaybeRefOrGetter<string | 
         await opts.onCommitted?.();
       } catch (e: any) {
         drop(gone, r.id);
-        toast.error(e?.data?.message || "Couldn't approve");
+        toast.error(failureReason(e, "Couldn't approve"));
       }
     });
     // Inside the window nothing was written: the row comes back as it was.
@@ -92,7 +93,7 @@ export function useProfileChangeDecide(opts: { orgId: MaybeRefOrGetter<string | 
       return true;
     } catch (e: any) {
       drop(gone, r.id);
-      toast.error(e?.data?.message || "Couldn't decline");
+      toast.error(failureReason(e, "Couldn't decline"));
       return false;
     }
   }
@@ -110,7 +111,7 @@ export function useProfileChangeDecide(opts: { orgId: MaybeRefOrGetter<string | 
         done++;
       } catch (e: any) {
         drop(gone, r.id);
-        toast.error(`${memberName(r)}: ${e?.data?.message || "couldn't approve"}`);
+        toast.error(`${memberName(r)}: ${failureReason(e, "couldn't approve")}`);
       }
     }
     if (done) toast.success(done === 1 ? "Approved 1 change" : `Approved ${done} changes`);

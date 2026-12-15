@@ -15,6 +15,7 @@ import {
   type SupportAttachment,
 } from "#core/shared/support/attachments";
 import { PREPARING_PHOTO, fitPhoto, needsFit } from "#core/app/utils/photo-upload";
+import { failureReason } from "#core/shared/failure-reason";
 
 const props = defineProps<{ disabled?: boolean }>();
 const files = defineModel<SupportAttachment[]>({ default: () => [] });
@@ -65,7 +66,7 @@ async function add(list: FileList | null) {
       const saved = await $fetch<SupportAttachment>("/api/support/attachments", { method: "POST", body: form });
       files.value = [...files.value, saved];
     } catch (e: any) {
-      toast.error(e?.data?.message || `${file.name} didn't upload.`);
+      toast.error(failureReason(e, `${file.name} didn't upload.`));
     } finally {
       pending.value.splice(pending.value.indexOf(file.name), 1);
       uploading.value = pending.value.length > 0;

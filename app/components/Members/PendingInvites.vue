@@ -6,6 +6,7 @@
  * for an expired invitation is Resend.
  */
 import { toast } from "vue-sonner";
+import { failureReason } from "#core/shared/failure-reason";
 
 defineProps<{
   /** Outstanding invitations (isOutstandingInvitation). */
@@ -29,7 +30,7 @@ const handleCancelInvitation = async (invitationId: string) => {
       toast.success("Invitation canceled");
       emit("changed");
     } catch (error: any) {
-      toast.error(error.data?.message || "Failed to cancel invitation");
+      toast.error(failureReason(error, "Failed to cancel invitation"));
     }
   }, { button: "cancel" });
 };
@@ -41,7 +42,7 @@ const handleResendInvitation = async (invitationId: string) => {
       toast.success("Invitation resent successfully");
       emit("changed");
     } catch (error: any) {
-      toast.error(error.data?.message || "Failed to resend invitation");
+      toast.error(failureReason(error, "Failed to resend invitation"));
     }
   }, { button: "resend" });
 };

@@ -18,6 +18,7 @@
  */
 
 import type { AttentionPriority } from "#core/shared/ai/attention";
+import { failureReason } from "#core/shared/failure-reason";
 
 export interface AINoticeView {
   id: string;
@@ -139,7 +140,7 @@ export function useAINotices(
       if (e?.statusCode === 403) {
         all.value = [];
       } else {
-        error.value = e?.statusMessage || e?.message || "Could not load notices";
+        error.value = failureReason(e, "Could not load notices");
       }
     } finally {
       loading.value = false;

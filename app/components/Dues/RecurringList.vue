@@ -14,6 +14,7 @@ import { formatCalendarDay } from "#core/shared/calendar-day";
 import { cadenceWords } from "#core/shared/billing/dues-form";
 import { groupSchedules, type DuesGroup, type ScheduleListRow } from "#core/shared/billing/schedule-group";
 import { usd } from "#core/shared/money/opening";
+import { failureReason } from "#core/shared/failure-reason";
 
 const props = defineProps<{
   orgId: string | null;
@@ -91,7 +92,7 @@ async function patch(group: DuesGroup, body: Record<string, unknown>) {
     endOpen.value = false;
     emit("changed");
   } catch (e: any) {
-    toast.error(e?.data?.message || e?.message || "Failed to update the dues");
+    toast.error(failureReason(e, "Failed to update the dues"));
   }
 }
 const setStatus = (group: DuesGroup, key: string, status: string) => saving.run(key, () => patch(group, { status }));

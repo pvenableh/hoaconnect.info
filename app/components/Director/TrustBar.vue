@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { toast } from "vue-sonner";
+import { failureReason } from "#core/shared/failure-reason";
 /**
  * DirectorTrustBar — "how much is the assistant allowed to do on its own",
  * visible from every workspace page instead of buried in a settings tab.
@@ -124,7 +125,7 @@ async function undo(a: any) {
       });
     } catch (e: any) {
       a.result = prev; // rollback
-      toast.error(e?.data?.message || "Couldn't undo that. Try again.");
+      toast.error(failureReason(e, "Couldn't undo that. Try again."));
     }
   });
 }

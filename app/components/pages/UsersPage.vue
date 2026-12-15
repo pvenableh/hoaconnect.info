@@ -21,6 +21,7 @@ import { toast } from "vue-sonner";
 import { lastSeen } from "#core/shared/members/last-seen";
 import { azGroups, matchesQuery } from "#core/shared/people/az-groups";
 import { approvalAge } from "#core/shared/money/approval-order";
+import { failureReason } from "#core/shared/failure-reason";
 
 const { list: listMembers, update: updateMember } = useDirectusItems("hoa_members");
 const { list: listUnits } = useDirectusItems("hoa_units");
@@ -325,7 +326,7 @@ const handleApproveRequest = async () => {
       showApproveModal.value = false;
     } catch (error: any) {
       toast.error("Failed to approve request", {
-        description: error?.data?.message || error?.message || "Please try again.",
+        description: failureReason(error, "Please try again."),
       });
     }
   });
@@ -359,7 +360,7 @@ const handleRejectRequest = async () => {
       declining.value = null;
     } catch (error: any) {
       toast.error("Failed to decline request", {
-        description: error?.data?.message || error?.message || "Please try again.",
+        description: failureReason(error, "Please try again."),
       });
     }
   });
@@ -396,7 +397,7 @@ const handleConnectUser = async (userId: string) => {
       showConnectModal.value = false;
     } catch (error: any) {
       toast.error("Failed to connect user", {
-        description: error?.data?.message || error?.message || "Please try again.",
+        description: failureReason(error, "Please try again."),
       });
     }
   });
@@ -412,7 +413,7 @@ const handleUpdateStatus = async (member: any, newStatus: string) => {
       await refreshMembers();
     } catch (error: any) {
       toast.error("Failed to update status", {
-        description: error?.message || "Please try again.",
+        description: failureReason(error, "Please try again."),
       });
     }
   });

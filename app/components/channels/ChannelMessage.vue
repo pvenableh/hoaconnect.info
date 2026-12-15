@@ -2,6 +2,7 @@
 import type { HoaChannelMessage } from "#core/types/directus";
 import { toast } from "vue-sonner";
 import { canOfferEdit } from "#core/shared/channels/rules";
+import { failureReason } from "#core/shared/failure-reason";
 
 const { confirm, prompt } = useConfirm();
 
@@ -194,7 +195,7 @@ const saveEdit = async () => {
       editing.value = false;
       toast.success("Message updated");
     } catch (e: any) {
-      toast.error(e?.data?.message || "Couldn't update the message");
+      toast.error(failureReason(e, "Couldn't update the message"));
       // A closed window: the pencil was stale — drop it.
       if (e?.statusCode === 403) editing.value = false;
     }
@@ -220,7 +221,7 @@ async function moderate(action: "hide" | "remove") {
       emit("moderated", props.message.id);
       toast.success(action === "hide" ? "Message hidden" : "Message removed");
     } catch (err: any) {
-      toast.error(err?.data?.message || "Moderation failed");
+      toast.error(failureReason(err, "Moderation failed"));
     }
   });
 }
@@ -241,7 +242,7 @@ async function report() {
           body: { channel: channelRef.value, messageId: props.message.id, reason },
         });
       } catch (err: any) {
-        throw new Error(err?.data?.message || "Report failed", { cause: err });
+        throw new Error(failureReason(err, "Report failed"), { cause: err });
       }
     },
   });

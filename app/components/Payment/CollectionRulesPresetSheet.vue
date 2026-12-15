@@ -10,6 +10,7 @@
 import type { HoaOrganization } from "#core/types/directus";
 import { toast } from "vue-sonner";
 import { PRESETS, MAX_INTEREST_RATE, type CollectionPreset } from "#core/shared/billing/collection-rules";
+import { failureReason } from "#core/shared/failure-reason";
 
 const props = defineProps<{ organization: HoaOrganization; suggested?: CollectionPreset | null }>();
 const open = defineModel<boolean>("open", { default: false });
@@ -64,7 +65,7 @@ async function apply() {
       open.value = false;
       emit("applied", res);
     } catch (e: any) {
-      toast.error(e?.data?.message || e?.message || "Could not apply these rules");
+      toast.error(failureReason(e, "Could not apply these rules"));
     }
   });
 }

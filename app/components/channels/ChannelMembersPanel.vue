@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { fullName } from "#core/shared/members/display-name";
 import { toast } from "vue-sonner";
+import { failureReason } from "#core/shared/failure-reason";
 
 const props = defineProps<{
   channelId: string;
@@ -136,7 +137,7 @@ const invite = async (orgMember: any) => {
       toast.success(`Added ${displayName(orgMember.user)}`);
       await loadMembers();
     } catch (e: any) {
-      toast.error(e?.data?.message || "Failed to add member");
+      toast.error(failureReason(e, "Failed to add member"));
     }
   });
 };
@@ -156,7 +157,7 @@ const toggleMute = async (next: boolean) => {
       await loadMembers();
     } catch (e: any) {
       muted.value = previous;
-      toast.error(e?.data?.message || "Couldn't change notifications");
+      toast.error(failureReason(e, "Couldn't change notifications"));
     }
   });
 };
@@ -171,7 +172,7 @@ const removeMember = async (member: any) => {
       toast.success("Removed from channel");
       await loadMembers();
     } catch (e: any) {
-      toast.error(e?.data?.message || "Failed to remove member");
+      toast.error(failureReason(e, "Failed to remove member"));
     }
   });
 };

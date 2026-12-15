@@ -16,6 +16,7 @@ import {
   type LandingBuilderSite,
 } from "#core/app/composables/useLandingBuilder";
 import type { AiLandingResult } from "#core/shared/landing/ai";
+import { failureReason } from "#core/shared/failure-reason";
 
 const { confirm } = useConfirm();
 // Below 768 px the site is previewed, not built (plan-ux-rollout 2.8).
@@ -191,7 +192,7 @@ const load = async () => {
     await nextTick();
     baseline.value = snapshot();
   } catch (e: any) {
-    toast.error(e.message || "Failed to load your site");
+    toast.error(failureReason(e, "Failed to load your site"));
   } finally {
     loading.value = false;
   }
@@ -298,7 +299,7 @@ const save = async () => {
       else toast.success("Your site is saved");
     } catch (e: any) {
       keepIds();
-      toast.error(e.data?.message || e.message || "Failed to save");
+      toast.error(failureReason(e, "Failed to save"));
     }
   });
 };

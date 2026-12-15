@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // Operator console: agency billing accounts (plan §5, Phase 1). Stripe's
 // quantity against the communities actually attached, and who manages each.
+import { failureReason } from "#core/shared/failure-reason";
 import { BILLING_ROLE, money, shortDate } from "#core/shared/ops/format";
 
 definePageMeta({ middleware: ["auth"], layout: "auth" });
@@ -15,7 +16,7 @@ const accounts = computed(() => data.value?.accounts ?? []);
     <p v-if="data?.warning" class="mb-4 rounded-xl bg-warning/15 px-4 py-2 type-meta text-warning">{{ data.warning }}</p>
 
     <div v-if="error" class="py-10">
-      <AppEmptyState title="Couldn't load billing accounts" :description="error.statusMessage || error.message" icon="lucide:triangle-alert" />
+      <AppEmptyState title="Couldn't load billing accounts" :description="failureReason(error, 'Reload the page to try again.')" icon="lucide:triangle-alert" />
     </div>
     <div v-else-if="pending && !data" class="py-16 text-center type-meta t-text-muted">Loading…</div>
     <div v-else-if="!accounts.length" class="py-10">

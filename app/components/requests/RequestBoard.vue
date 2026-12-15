@@ -11,6 +11,7 @@ import { initialsOf, initialsOfName } from "#core/shared/requests/queue";
 import { getWorkflow } from "#core/app/config/requestWorkflows";
 import { REQUEST_BOARD_COLUMNS, groupRequests, moveTargets, planBoardMove, type BoardStatus } from "#core/shared/requests/board";
 import { toast } from "vue-sonner";
+import { failureReason } from "#core/shared/failure-reason";
 
 const props = defineProps<{ requests: RequestRow[]; basePath: string; orgId?: string | null }>();
 const emit = defineEmits<{
@@ -94,7 +95,7 @@ async function move(r: RequestRow, to: BoardStatus) {
       });
     } catch (e: any) {
       place(r.id, null);
-      toast.error(e?.message || "Could not move request");
+      toast.error(failureReason(e, "Could not move request"));
     }
   });
 }

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { failureReason } from "#core/shared/failure-reason";
+
 /**
  * Accept an invitation to a community. What it asks depends on who opens it:
  *   - no HOA Connect account for the invited email: a name and a new password;
@@ -44,7 +46,7 @@ onMounted(async () => {
     form.firstName = res.firstName || "";
     form.lastName = res.lastName || "";
   } catch (err: any) {
-    invalidReason.value = err?.data?.message || "Invalid or expired invitation";
+    invalidReason.value = failureReason(err, "Invalid or expired invitation");
   } finally {
     verifying.value = false;
   }
@@ -89,7 +91,7 @@ const submit = async () => {
       // The page is on its way out: hold the form until it goes.
       await new Promise(() => {});
     } catch (err: any) {
-      error.value = err?.data?.message || "Couldn't accept the invitation. Try again.";
+      error.value = failureReason(err, "Couldn't accept the invitation. Try again.");
     }
   });
 };

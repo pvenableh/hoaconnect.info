@@ -10,6 +10,7 @@ import { MAX_MEETING_ATTACHMENTS, meetingAttachmentOut, type MeetingAttachment }
 import { PREPARING_PHOTO, WEB_PHOTO_TYPES, fitForUpload } from "#core/app/utils/photo-upload";
 import { formatBytes } from "#core/shared/support/attachments";
 import { nextMeeting } from "#core/shared/meetings/reminder";
+import { failureReason } from "#core/shared/failure-reason";
 
 const { confirm } = useConfirm();
 
@@ -285,7 +286,7 @@ async function onAttachmentsPicked(e: Event) {
       }
       toast.success(`${added} file${added === 1 ? "" : "s"} attached`);
     } catch (err: any) {
-      toast.error(err?.data?.message || err?.message || "Couldn't attach the file");
+      toast.error(failureReason(err, "Couldn't attach the file"));
     } finally {
       if (added) void refreshMeetings();
     }
@@ -300,7 +301,7 @@ async function removeAttachment(a: MeetingAttachment) {
       formAttachments.value = formAttachments.value.filter((x) => x.id !== a.id);
       void refreshMeetings();
     } catch (err: any) {
-      toast.error(err?.data?.message || err?.message || "Couldn't remove the file");
+      toast.error(failureReason(err, "Couldn't remove the file"));
     }
   });
 }
@@ -540,7 +541,7 @@ const handleSubmit = async () => {
             if (a) formAttachments.value = [...formAttachments.value, a];
           } catch (err: any) {
             failed.push(f);
-            toast.error(`${f.name}: ${err?.data?.message || err?.message || "couldn't attach"}`);
+            toast.error(`${f.name}: ${failureReason(err, "couldn't attach")}`);
           }
         }
         pendingFiles.value = failed;
@@ -561,7 +562,7 @@ const handleSubmit = async () => {
       resetForm();
     } catch (e: any) {
       console.error("Save meeting error:", e);
-      toast.error(e?.data?.message || e?.message || "Failed to save meeting");
+      toast.error(failureReason(e, "Failed to save meeting"));
       // The meeting was made and a later step failed: go on as an edit, so
       // pressing Save again never makes a second one.
       if (createdId) {
@@ -581,7 +582,7 @@ const handleDelete = async (id: string) => {
       toast.success("Meeting deleted");
       await refreshMeetings();
     } catch (e: any) {
-      toast.error(e?.message || "Failed to delete meeting");
+      toast.error(failureReason(e, "Failed to delete meeting"));
     }
   });
 };

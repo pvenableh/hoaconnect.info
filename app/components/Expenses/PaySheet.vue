@@ -7,6 +7,7 @@
 <script setup lang="ts">
 import { toast } from "vue-sonner";
 import type { ExpenseRow } from "#core/app/composables/useExpenses";
+import { failureReason } from "#core/shared/failure-reason";
 
 const props = defineProps<{ orgId: string; expense: ExpenseRow | null }>();
 const emit = defineEmits<{ "update:expense": [value: ExpenseRow | null]; saved: [] }>();
@@ -50,7 +51,7 @@ const save = async () => {
       emit("saved");
       open.value = false;
     } catch (e: any) {
-      toast.error(e?.data?.message || e?.message || "Couldn't record the payment");
+      toast.error(failureReason(e, "Couldn't record the payment"));
     }
   });
 };

@@ -3,6 +3,7 @@
 // charges, refunds and failures, newest first; residents' dues on their own tab,
 // by community and amount only. App Admins can refund a platform charge here
 // (Phase 2); dues are the community's to refund.
+import { failureReason } from "#core/shared/failure-reason";
 import { money, shortDate } from "#core/shared/ops/format";
 
 definePageMeta({ middleware: ["auth"], layout: "auth" });
@@ -56,7 +57,7 @@ const columns = computed(() => [
     </div>
 
     <div v-if="error" class="py-10">
-      <AppEmptyState title="Couldn't load payments" :description="error.statusMessage || error.message" icon="lucide:triangle-alert" />
+      <AppEmptyState title="Couldn't load payments" :description="failureReason(error, 'Reload the page to try again.')" icon="lucide:triangle-alert" />
     </div>
 
     <template v-else>

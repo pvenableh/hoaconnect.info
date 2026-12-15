@@ -10,6 +10,7 @@
 <script setup lang="ts">
 import { toast } from "vue-sonner";
 import { MEETING_AUDIENCE_DEFAULTS, type MeetingAudienceDefault } from "#core/shared/meetings/default-audience";
+import { failureReason } from "#core/shared/failure-reason";
 
 const props = defineProps<{ orgId: string }>();
 const emit = defineEmits<{ changed: [modules: Record<string, unknown>] }>();
@@ -50,7 +51,7 @@ async function choose(audience: string) {
         emit("changed", modules);
         toast.success("Saved for new board meetings");
       } catch (e: any) {
-        toast.error(e?.data?.message || "Could not save that choice");
+        toast.error(failureReason(e, "Could not save that choice"));
       }
     },
     { choice: audience }
@@ -74,7 +75,7 @@ async function applyToExisting() {
       const r = await $fetch<{ changed: number }>(`${base}/apply`, { method: "POST", body: { orgId: props.orgId, audience: v.audience, count: v.wouldChange } });
       toast.success(`${r.changed} meeting${r.changed === 1 ? "" : "s"} changed`);
     } catch (e: any) {
-      toast.error(e?.data?.message || "Could not change the meetings");
+      toast.error(failureReason(e, "Could not change the meetings"));
     }
     await load();
   });

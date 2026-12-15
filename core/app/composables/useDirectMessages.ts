@@ -4,6 +4,7 @@
 // groups them under "Direct" and titles each with the OTHER person).
 
 import { isDmSlug } from "#core/shared/channels/rules";
+import { failureReason } from "#core/shared/failure-reason";
 
 export interface DmPeer {
   id: string;
@@ -55,7 +56,7 @@ export function useDirectMessages() {
       return res.channel;
     } catch (e: any) {
       const { toast } = await import("vue-sonner");
-      toast.error(e?.data?.message || e?.message || "Couldn't open the conversation");
+      toast.error(failureReason(e, "Couldn't open the conversation"));
       return null;
     }
   };

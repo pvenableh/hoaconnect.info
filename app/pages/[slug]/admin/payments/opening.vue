@@ -7,6 +7,7 @@
  * books view (admin, a board seat, the bookkeeper).
  */
 import type { OpeningAnswer } from "~/components/Opening/opening";
+import { failureReason } from "#core/shared/failure-reason";
 
 definePageMeta({
   middleware: ["nav-gate", "subscription"],
@@ -22,7 +23,7 @@ const { data, error, refresh } = await useAsyncData(
   { watch: [selectedOrgId], server: false }
 );
 const setup = computed(() => !!data.value && data.value.state !== "open" && data.value.canWrite);
-const errorWords = computed(() => (error.value as { data?: { message?: string } } | null)?.data?.message ?? "Couldn't load the opening balances.");
+const errorWords = computed(() => failureReason(error.value, "Couldn't load the opening balances."));
 
 useHead({ title: "Opening balances" });
 </script>

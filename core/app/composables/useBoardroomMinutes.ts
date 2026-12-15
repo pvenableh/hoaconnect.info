@@ -1,3 +1,5 @@
+import { failureReason } from "#core/shared/failure-reason";
+
 /**
  * useBoardroomMinutes — the durable half of the Board Room.
  *
@@ -112,7 +114,7 @@ export function useBoardroomMinutes(orgId: Ref<string | null | undefined>) {
       await refresh();
       return res.minutesId;
     } catch (e: any) {
-      error.value = e?.data?.message || e?.statusMessage || e?.message || "Could not record that.";
+      error.value = failureReason(e, "Could not record that.");
       return null;
     } finally {
       saving.value = false;
@@ -127,7 +129,7 @@ export function useBoardroomMinutes(orgId: Ref<string | null | undefined>) {
       });
       return res.minutes;
     } catch (e: any) {
-      error.value = e?.data?.message || e?.statusMessage || e?.message || "Could not open that.";
+      error.value = failureReason(e, "Could not open that.");
       return null;
     }
   }
@@ -142,7 +144,7 @@ export function useBoardroomMinutes(orgId: Ref<string | null | undefined>) {
       await refresh();
       return res.minutes;
     } catch (e: any) {
-      error.value = e?.data?.message || e?.statusMessage || e?.message || "Could not share that.";
+      error.value = failureReason(e, "Could not share that.");
       return null;
     }
   }

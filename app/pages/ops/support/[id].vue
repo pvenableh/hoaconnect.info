@@ -6,6 +6,7 @@ import { toast } from "vue-sonner";
 import { BODY_MAX, SUPPORT_CATEGORIES, SUPPORT_PRIORITIES, SUPPORT_STATUS_LABEL_STAFF } from "#core/shared/support/access";
 import { shortDate } from "#core/shared/ops/format";
 import type { SupportAttachment } from "#core/shared/support/attachments";
+import { failureReason } from "#core/shared/failure-reason";
 
 definePageMeta({ middleware: ["auth"], layout: "auth" });
 
@@ -35,7 +36,7 @@ async function send() {
       files.value = [];
       await refresh();
     } catch (e: any) {
-      toast.error(e?.data?.message || e?.message || "That didn't send.");
+      toast.error(failureReason(e, "That didn't send."));
     }
   });
 }
@@ -48,7 +49,7 @@ const update = (field: "status" | "priority", value: string) =>
         await $fetch(`/api/ops/support/${id.value}`, { method: "POST", body: { [field]: value } });
         await refresh();
       } catch (e: any) {
-        toast.error(e?.data?.message || e?.message || "That didn't save.");
+        toast.error(failureReason(e, "That didn't save."));
       }
     },
     { choice: value },
@@ -62,7 +63,7 @@ const whileFree = <T extends object>(field: string, items: T[]) => items.map((i)
 <template>
   <OpsShell :title="r?.subject ?? 'Request'" :description="r ? categoryLabel(r.category) : undefined" back-to="/ops/support" back-label="Support">
     <div v-if="error" class="py-10">
-      <AppEmptyState title="No such request" :description="error.statusMessage || error.message" icon="lucide:inbox" />
+      <AppEmptyState title="No such request" :description="failureReason(error, 'Reload the page to try again.')" icon="lucide:inbox" />
     </div>
 
     <div v-else-if="r" class="grid grid-cols-1 gap-4 lg:grid-cols-3">

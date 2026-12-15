@@ -4,6 +4,7 @@
 -->
 <script setup lang="ts">
 import { toast } from "vue-sonner";
+import { failureReason } from "#core/shared/failure-reason";
 
 const props = defineProps<{ open: boolean; orgId: string | null; requestId: string; requestTitle?: string | null }>();
 const emit = defineEmits<{ "update:open": [value: boolean]; saved: [] }>();
@@ -57,7 +58,7 @@ async function save() {
       emit("saved");
       emit("update:open", false);
     } catch (e: any) {
-      toast.error(e?.data?.message || e?.message || "Could not add the fine");
+      toast.error(failureReason(e, "Could not add the fine"));
     }
   });
 }

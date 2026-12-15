@@ -14,6 +14,7 @@ import { toast } from "vue-sonner";
 import { dollars } from "#core/shared/money/who-paid";
 import { planMoney, scheduleSentence, shortDay } from "#core/shared/billing/payment-plan-view";
 import type { PlanInstallment, PlanRules } from "#core/shared/billing/payment-plan";
+import { failureReason } from "#core/shared/failure-reason";
 
 interface Preview {
   unit: string;
@@ -90,7 +91,7 @@ async function read() {
   } catch (e: any) {
     if (mine !== reads) return;
     failed.value = true;
-    error.value = e?.data?.message || null;
+    error.value = failureReason(e, "") || null;
   }
 }
 
@@ -179,7 +180,7 @@ async function send() {
       toast.success("Sent to the board");
       emit("asked");
     } catch (e: any) {
-      error.value = e?.data?.message || "That didn't go through. Try again.";
+      error.value = failureReason(e, "That didn't go through. Try again.");
     }
   });
 }
@@ -197,7 +198,7 @@ async function withdraw() {
       emit("withdrawn");
       emit("update:open", false);
     } catch (e: any) {
-      error.value = e?.data?.message || "That didn't go through. Try again.";
+      error.value = failureReason(e, "That didn't go through. Try again.");
     }
   });
 }

@@ -23,6 +23,7 @@ import { PREPARING_PHOTO, WEB_PHOTO_TYPES, fitForUpload, needsFit } from "#core/
 import type { DataTableColumn } from "~/components/App/DataTable.vue";
 import type { CanvasMark } from "~/components/spaces/SpaceMapCanvas.vue";
 import { MAX_MAP_IMAGE_EDGE, type Placement } from "#core/shared/spaces/records";
+import { failureReason } from "#core/shared/failure-reason";
 
 const route = useRoute();
 const spacesApi = useSpaces();
@@ -255,7 +256,7 @@ async function onFile(e: Event) {
       toast.success("Plan uploaded");
       await refresh();
     } catch (err) {
-      toast.error(spaceErrorOf(err, (err as Error)?.message || "Couldn't upload the plan.").message);
+      toast.error(failureReason(err, "Couldn't upload the plan."));
     }
   });
 }

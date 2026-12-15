@@ -493,6 +493,7 @@ const emailLayoutItems = [
 import { NOTIFICATION_CATEGORIES } from "#core/shared/notifications/preferences";
 import { toast } from "vue-sonner";
 import { PREPARING_PHOTO, fitForUpload } from "#core/app/utils/photo-upload";
+import { failureReason } from "#core/shared/failure-reason";
 
 const props = defineProps<{
   organization: HoaOrganization;
@@ -946,7 +947,7 @@ const saveChanges = async () => {
       refreshPreviewDebounced();
     } catch (error: any) {
       console.error("Failed to save branding:", error);
-      toast.error(error.message || "Failed to save branding settings");
+      toast.error(failureReason(error, "Failed to save branding settings"));
     }
   });
 };

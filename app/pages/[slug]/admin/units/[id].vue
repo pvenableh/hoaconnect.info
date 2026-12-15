@@ -10,6 +10,7 @@ import { getStateMeta } from "#core/app/config/requestWorkflows";
 import { orderQueue, pastSla, queueAge } from "#core/shared/requests/queue";
 import { latest } from "~/components/units/unit-phone";
 import { DropdownMenu, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { failureReason } from "#core/shared/failure-reason";
 
 // The unit's page, the same order on a phone and at the desk
 // (docs/plan-ux-rollout.md W8.4, 2.9 "Records"): who lives here and how to
@@ -205,7 +206,7 @@ const onSubmit = async (payload: Record<string, any>) => {
       editing.value = null;
       await refresh();
     } catch (e: any) {
-      toast.error(e?.data?.message || e?.message || "Failed to save record");
+      toast.error(failureReason(e, "Failed to save record"));
     }
   });
 };
@@ -222,7 +223,7 @@ const onEnd = async (kind: FormKind, item: any) => {
       toast.success("Record ended and archived");
       await refresh();
     } catch (e: any) {
-      toast.error(e?.data?.message || e?.message || "Failed to end record");
+      toast.error(failureReason(e, "Failed to end record"));
     }
   });
 };
@@ -364,7 +365,7 @@ const saveUnit = async () => {
       unitSheet.value = false;
       await refresh();
     } catch (e: any) {
-      toast.error(e?.data?.message || "Failed to save unit");
+      toast.error(failureReason(e, "Failed to save unit"));
     }
   });
 };
@@ -376,7 +377,7 @@ const deleteUnit = async () => {
       toast.success("Unit deleted");
       await navigateTo(buildOrgPath("/admin/units"));
     } catch (e: any) {
-      toast.error(e?.data?.message || "Failed to delete unit");
+      toast.error(failureReason(e, "Failed to delete unit"));
     }
   });
 };
@@ -416,7 +417,7 @@ const headerDescription = computed(() => {
 
       <div v-else-if="error" class="ios-card p-6 text-center">
         <Icon name="lucide:alert-circle" class="w-6 h-6 mx-auto mb-2 text-red-500" />
-        <p class="t-text-secondary">{{ (error as any)?.data?.message || "You don’t have access to this unit." }}</p>
+        <p class="t-text-secondary">{{ failureReason(error, "You don’t have access to this unit.") }}</p>
       </div>
 
       <template v-else-if="records">

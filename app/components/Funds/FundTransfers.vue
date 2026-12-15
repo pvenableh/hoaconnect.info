@@ -10,6 +10,7 @@
 import { toast } from "vue-sonner";
 import { transferKindLabel, type TransferKind } from "#core/shared/funds/bank-move";
 import TransferKindChoice from "./TransferKindChoice.vue";
+import { failureReason } from "#core/shared/failure-reason";
 
 interface FundOption { id: string; name: string; kind: string; status: string }
 interface Transfer {
@@ -46,7 +47,7 @@ const nameOf = (id: string) => props.funds.find((f) => f.id === id)?.name ?? "th
 
 const money = (v: number | null | undefined) => (v ?? 0).toLocaleString("en-US", { style: "currency", currency: "USD" });
 const fdate = (d?: string | null) => (d ? new Date(d.length === 10 ? `${d}T12:00:00` : d).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "");
-const errorOf = (e: any) => e?.data?.message || e?.statusMessage || e?.message || "That didn't work.";
+const errorOf = (e: any) => failureReason(e, "That didn't work.");
 
 const STATUS: Record<string, { text: string; class: string }> = {
   proposed: { text: "Waiting for approval", class: "bg-info/15 text-info" },

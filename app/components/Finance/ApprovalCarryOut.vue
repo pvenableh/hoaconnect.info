@@ -5,6 +5,7 @@
 -->
 <script setup lang="ts">
 import { toast } from "vue-sonner";
+import { failureReason } from "#core/shared/failure-reason";
 
 const props = defineProps<{ approval: { id: string; state: string; subject: any }; orgId: string | null }>();
 const emit = defineEmits<{ retried: [] }>();
@@ -24,7 +25,7 @@ async function retry() {
       await $fetch(`/api/org/money/approvals/${props.approval.id}/retry`, { method: "POST", body: { orgId: props.orgId } });
       toast.success(failure.value?.kind === "credit" ? "Credit added" : "Refund sent");
     } catch (e: any) {
-      toast.error(e?.data?.message || e?.message || "It did not go through");
+      toast.error(failureReason(e, "It did not go through"));
     } finally {
       emit("retried");
     }

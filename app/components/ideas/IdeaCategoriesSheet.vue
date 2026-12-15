@@ -9,6 +9,7 @@
 import { toast } from "vue-sonner";
 import type { IdeaCategory } from "#core/app/composables/useIdeas";
 import { MAX_ACTIVE_CATEGORIES, MAX_CATEGORY_LABEL_LENGTH } from "#core/shared/ideas/records";
+import { failureReason } from "#core/shared/failure-reason";
 
 const props = defineProps<{ open: boolean; categories: IdeaCategory[] }>();
 const emit = defineEmits<{ "update:open": [value: boolean]; changed: [] }>();
@@ -38,7 +39,7 @@ async function run(key: string, work: () => Promise<unknown>, fallback: string) 
       emit("changed");
       return true;
     } catch (e: any) {
-      toast.error(e?.data?.statusMessage || fallback);
+      toast.error(failureReason(e, fallback));
       return false;
     }
   });
@@ -62,7 +63,7 @@ async function rename(c: IdeaCategory) {
     save: async (text) => {
       if (text === c.label) return;
       await ideas.updateCategory(c.id, { label: text }).catch((e: any) => {
-        throw new Error(e?.data?.statusMessage || "Couldn't rename it.");
+        throw new Error(failureReason(e, "Couldn't rename it."));
       });
     },
   });
@@ -85,7 +86,7 @@ async function remove(c: IdeaCategory) {
       emit("changed");
     } catch (e: any) {
       if (e?.data?.data?.reason === "in_use" || e?.data?.reason === "in_use" || e?.statusCode === 409) return true;
-      toast.error(e?.data?.statusMessage || "Couldn't delete it.");
+      toast.error(failureReason(e, "Couldn't delete it."));
     }
   });
   if (!inUse) return;

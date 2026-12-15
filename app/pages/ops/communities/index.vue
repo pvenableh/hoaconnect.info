@@ -1,5 +1,6 @@
 <script setup lang="ts">
 // Operator console: every community, searchable and filterable (plan §5, Phase 1).
+import { failureReason } from "#core/shared/failure-reason";
 import { money, shortDate } from "#core/shared/ops/format";
 
 definePageMeta({ middleware: ["auth"], layout: "auth" });
@@ -81,7 +82,7 @@ const columns = [
     <p v-if="data?.warning" class="mt-3 rounded-xl bg-warning/15 px-4 py-2 type-meta text-warning">{{ data.warning }}</p>
 
     <div v-if="error" class="py-10">
-      <AppEmptyState title="Couldn't load communities" :description="error.statusMessage || error.message" icon="lucide:triangle-alert" />
+      <AppEmptyState title="Couldn't load communities" :description="failureReason(error, 'Reload the page to try again.')" icon="lucide:triangle-alert" />
     </div>
 
     <div v-else class="mt-4">

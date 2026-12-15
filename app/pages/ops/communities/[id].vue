@@ -4,6 +4,7 @@
 // from Stripe. Actions (App Admin only) sit where their subject is: refund on a
 // charge, cancel/resume/portal on the billing card, trial and free on the
 // status line. Each asks for a reason and a confirmation, and is logged.
+import { failureReason } from "#core/shared/failure-reason";
 import { TRIAL_MAX_DAYS } from "#core/shared/ops/actions";
 import { PREVIEW_ROLES } from "#core/shared/ops/view-as";
 import { BILLING_ROLE, BOARD_TITLE, money, relativeDays, shortDate } from "#core/shared/ops/format";
@@ -298,7 +299,7 @@ async function onDone(res: any) {
     <div v-if="error" class="py-10">
       <AppEmptyState
         :title="error.statusCode === 404 ? 'No such community' : 'Couldn\'t load this community'"
-        :description="error.statusMessage || error.message"
+        :description="failureReason(error, 'Reload the page to try again.')"
         icon="lucide:building-2"
       />
     </div>

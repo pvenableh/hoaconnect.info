@@ -9,6 +9,7 @@
 import { toast } from "vue-sonner";
 import { describeGrace } from "#core/shared/transition/grace";
 import { Dialog, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { failureReason } from "#core/shared/failure-reason";
 
 definePageMeta({
   middleware: ["auth"],
@@ -149,14 +150,14 @@ const handleSubscribe = async () => {
       // page has no other way there while the status isn't active.
       const live = ["active", "trialing", "past_due", "paused"].includes(error?.data?.data?.code);
       toast.error(
-        error?.data?.message || error?.message || "Couldn't start the subscription",
+        failureReason(error, "Couldn't start the subscription"),
         live ? { action: { label: "Manage billing", onClick: handleManageBilling } } : undefined
       );
     }
   });
 };
 
-const onCheckoutError = (err: Error) => toast.error(err?.message || "Payment failed");
+const onCheckoutError = (err: Error) => toast.error(failureReason(err, "Payment failed"));
 
 // The Stripe-hosted billing portal (payment method, invoices, cancel).
 const handleManageBilling = async () => {
@@ -168,7 +169,7 @@ const handleManageBilling = async () => {
       });
       if (url && import.meta.client) window.location.href = url;
     } catch (error: any) {
-      toast.error(error?.data?.message || "Couldn't open the billing portal");
+      toast.error(failureReason(error, "Couldn't open the billing portal"));
     }
   });
 };

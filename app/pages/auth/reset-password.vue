@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { toast } from "vue-sonner";
+import { failureReason } from "#core/shared/failure-reason";
 
 definePageMeta({ layout: "auth-blank" });
 
@@ -28,7 +29,7 @@ const handleSubmit = async (values: { password: string; token: string }) => {
     } catch (error: any) {
       toast.error("Reset failed", {
         description:
-          error.message || "Please try again or request a new reset link.",
+          failureReason(error, "Please try again or request a new reset link."),
       });
     }
   });

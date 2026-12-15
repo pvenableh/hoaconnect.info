@@ -22,6 +22,7 @@ import {
   type FinanceLevel,
 } from "#core/shared/finance/levels";
 import { linesToPause } from "#core/shared/billing/schedule-fund";
+import { failureReason } from "#core/shared/failure-reason";
 
 const props = defineProps<{
   orgId: string;
@@ -91,7 +92,7 @@ async function apply() {
       emit("changed", { ...stored, finance_level: r.level });
       toast.success(`Finances set to ${label}`);
     } catch (e: any) {
-      error.value = e?.data?.message || e?.statusMessage || e?.message || "That didn't save.";
+      error.value = failureReason(e, "That didn't save.");
     }
   });
 }

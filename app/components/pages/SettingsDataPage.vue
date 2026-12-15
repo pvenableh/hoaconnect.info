@@ -4,6 +4,7 @@
 // background worker, so this page polls rather than waits — a full export of a
 // large community takes minutes, and nobody should have to sit on the tab.
 import { toast } from "vue-sonner";
+import { failureReason } from "#core/shared/failure-reason";
 
 const { selectedOrgId, currentOrg } = await useSelectedOrg();
 const orgId = computed(() => selectedOrgId.value);
@@ -91,7 +92,7 @@ async function load() {
     });
     rows.value = res.exports;
   } catch (e: any) {
-    toast.error(e?.statusMessage || "Could not load your exports.");
+    toast.error(failureReason(e, "Could not load your exports."));
   } finally {
     loading.value = false;
   }
@@ -108,7 +109,7 @@ async function requestExport() {
       toast.success("Export queued. We'll have it ready shortly.");
       await load();
     } catch (e: any) {
-      toast.error(e?.statusMessage || e?.data?.statusMessage || "Could not start the export.");
+      toast.error(failureReason(e, "Could not start the export."));
     }
   });
 }

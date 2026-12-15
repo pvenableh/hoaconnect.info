@@ -18,6 +18,7 @@ import type { IdeaReport } from "#core/app/composables/useIdeas";
 import type { SwipeAction } from "#core/app/composables/useSwipeRow";
 import { MAX_HIDDEN_REASON_LENGTH, MAX_RESOLUTION_NOTE_LENGTH } from "#core/shared/ideas/records";
 import { approvalAge } from "#core/shared/money/approval-order";
+import { failureReason } from "#core/shared/failure-reason";
 
 const props = withDefaults(defineProps<{ variant?: "moderation" | "board" }>(), { variant: "moderation" });
 const emit = defineEmits<{ changed: [] }>();
@@ -66,7 +67,7 @@ async function onDismiss(r: IdeaReport) {
     confirmLabel: "Dismiss",
     save: (text) =>
       ideas.dismissReport(r.id, text || null).catch((e: any) => {
-        throw new Error(e?.data?.statusMessage || "Couldn't dismiss it.");
+        throw new Error(failureReason(e, "Couldn't dismiss it."));
       }),
   });
   if (note === null) return;
@@ -88,7 +89,7 @@ async function onHide(r: IdeaReport) {
     save: async (text) => {
       if (!r.idea) return;
       await ideas.hide(r.idea.id, text).catch((e: any) => {
-        throw new Error(e?.data?.statusMessage || "Couldn't hide it.");
+        throw new Error(failureReason(e, "Couldn't hide it."));
       });
     },
   });

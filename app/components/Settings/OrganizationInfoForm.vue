@@ -149,6 +149,7 @@ import {
   orgGeneralSummary,
   type OrgGeneralGroup,
 } from "#core/shared/settings/org-general";
+import { failureReason } from "#core/shared/failure-reason";
 
 const props = defineProps<{
   organization: HoaOrganization;
@@ -210,7 +211,7 @@ async function saveGroup() {
       sheet.value = null;
     } catch (error: any) {
       console.error("Failed to save organization:", error);
-      toast.error(error.message || "Failed to save changes");
+      toast.error(failureReason(error, "Failed to save changes"));
     }
   });
 }
@@ -222,7 +223,7 @@ async function saveSwitch(field: "maintenance_mode" | "show_board", value: boole
       emit("updated", { ...props.organization, ...updated, [field]: value });
     } catch (error: any) {
       console.error("Failed to save organization:", error);
-      toast.error(error.message || "Failed to save changes");
+      toast.error(failureReason(error, "Failed to save changes"));
     }
   }, { choice: value });
 }

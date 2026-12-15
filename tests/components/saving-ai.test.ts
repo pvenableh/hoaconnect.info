@@ -8,6 +8,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises } from "@vue/test-utils";
 import { onMounted, reactive, ref, toRef, useId } from "vue";
 import { gate, openScreen } from "../helpers/saving-page";
+import { droppedRequest } from "../helpers/request-errors";
 
 vi.mock("vue-sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }));
 const { toast } = await import("vue-sonner");
@@ -119,7 +120,7 @@ describe("the Director's queue", () => {
 
   it("an undo that fails says so", async () => {
     const { state } = await openScreen(TrustBar);
-    $fetch.mockRejectedValueOnce(new Error("down"));
+    $fetch.mockRejectedValueOnce(droppedRequest());
     const a = { id: "a9", result: { _undo: {} } };
     await state.undo(a);
     expect(a.result).toEqual({ _undo: {} });

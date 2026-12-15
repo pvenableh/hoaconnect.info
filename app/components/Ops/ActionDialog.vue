@@ -10,6 +10,7 @@
 // refused) the next submit gets a new one.
 import { toast } from "vue-sonner";
 import { REASON_MAX, reasonProblem } from "#core/shared/ops/actions";
+import { failureReason } from "#core/shared/failure-reason";
 
 const props = defineProps<{
   title: string;
@@ -78,7 +79,7 @@ async function submit() {
     } catch (e: any) {
       // The server answered, so this submit is settled: the next one is new.
       if (e?.statusCode || e?.status) requestId.value = newRequestId();
-      toast.error(e?.data?.message || e?.statusMessage || e?.message || "That didn't go through.");
+      toast.error(failureReason(e, "That didn't go through."));
     }
   });
 }

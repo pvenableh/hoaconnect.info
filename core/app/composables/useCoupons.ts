@@ -1,3 +1,5 @@
+import { failureReason } from "#core/shared/failure-reason";
+
 // composables/useCoupons.ts
 /**
  * useCoupons - Composable for coupon/promo code functionality
@@ -81,7 +83,7 @@ export const useCoupons = () => {
 
       return result as CouponValidationResult
     } catch (error: any) {
-      const errorMessage = error?.data?.message || error?.message || 'Failed to validate coupon'
+      const errorMessage = failureReason(error, 'Failed to validate coupon')
       validationError.value = errorMessage
       return { valid: false, coupon: null, error: errorMessage }
     } finally {

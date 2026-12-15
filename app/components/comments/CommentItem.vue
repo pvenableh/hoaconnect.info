@@ -2,6 +2,7 @@
 import { toast } from "vue-sonner";
 import { assetImageUrl } from "#core/shared/asset-url";
 import { INTERNAL_NOTES_KEY, mentionedUserIds, type CommentNode } from "#core/app/composables/useComments";
+import { failureReason } from "#core/shared/failure-reason";
 
 const { confirm } = useConfirm();
 
@@ -106,7 +107,7 @@ const startEdit = () => {
 const internalNotes = inject(INTERNAL_NOTES_KEY, null);
 const afterChange = () => (props.comment.is_internal ? internalNotes?.refresh() : undefined);
 
-const failed = (e: any) => toast.error(e?.data?.message || "That didn't go through. Try again.");
+const failed = (e: any) => toast.error(failureReason(e, "That didn't go through. Try again."));
 const editSaving = useSaving();
 const saveEdit = () =>
   editSaving.run(async () => {

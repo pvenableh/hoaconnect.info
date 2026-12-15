@@ -20,6 +20,7 @@ import {
 } from "#core/shared/governing/review";
 import type { ReviewState } from "#core/shared/governing/types";
 import type { GoverningReviewProvision } from "#core/app/composables/useGoverningDocs";
+import { failureReason } from "#core/shared/failure-reason";
 
 definePageMeta({
   middleware: ["auth", "subscription"],
@@ -103,7 +104,6 @@ const anyDirty = computed(() => provisions.value.some(dirty));
 
 const reason = ref("");
 const saving = useSaving();
-const message = (error: any, fallback: string) => error?.data?.message || error?.message || fallback;
 // `settled` lists the provisions whose stored text this call changed: what was
 // typed for them is dropped only once the new text has arrived, so the box can
 // never be left holding the old text as an unsaved change.
@@ -121,7 +121,7 @@ const run = (id: string, work: () => Promise<unknown>, done?: string, settled: s
           delete cursors[key];
         }
       } catch (error) {
-        toast.error(message(error, "That did not work."));
+        toast.error(failureReason(error, "That did not work."));
       }
     },
     { button }

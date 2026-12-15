@@ -34,6 +34,7 @@ import {
   type PortalFilter,
   type StatusFilter,
 } from "#core/shared/members/roster-filters";
+import { failureReason } from "#core/shared/failure-reason";
 
 const props = defineProps<{
   /** The rows to show: filtered and sorted by the page (rosterView). */
@@ -250,7 +251,7 @@ const clearEmailStatus = (memberId: string, what: "bounced" | "opt_out") => clea
     if (res.recordError) toast.warning(`Cleared, but not recorded in the ledger: ${res.recordError}`);
     else toast.success(what === "bounced" ? "Email to this member resumes" : "Back on community email");
   } catch (e: any) {
-    toast.error(e?.data?.message || e?.statusMessage || "Couldn't clear that");
+    toast.error(failureReason(e, "Couldn't clear that"));
   }
 });
 </script>

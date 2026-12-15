@@ -10,6 +10,7 @@ import { toast } from "vue-sonner";
 import type { FlipFromPayload } from "#core/app/composables/useFlipFromRow";
 import { approvalHeadline } from "#core/shared/money/approval-headline";
 import { waitingOnWords, type WaitingPerson } from "#core/shared/money/waiting-on";
+import { failureReason } from "#core/shared/failure-reason";
 
 const props = defineProps<{ id: string; mode?: string; flipFrom?: FlipFromPayload | null; page?: string | null }>();
 defineEmits<{ (e: "close"): void }>();
@@ -44,7 +45,7 @@ async function load() {
     approval.value = (await $fetch<{ approval: Approval }>(`/api/org/money/approvals/${props.id}`, { query: { orgId: orgId.value } })).approval;
   } catch (e: any) {
     approval.value = null;
-    failed.value = e?.data?.message || "This approval could not be loaded.";
+    failed.value = failureReason(e, "This approval could not be loaded.");
   } finally {
     loading.value = false;
   }

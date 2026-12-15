@@ -3,6 +3,7 @@ import { ref, onMounted } from "vue";
 import { toast } from "vue-sonner";
 import { useDirectusItems } from "#imports";
 import type { InviteBlockCode, InviteRestoreTarget } from "#core/shared/members/invitability";
+import { failureReason } from "#core/shared/failure-reason";
 
 interface Props {
   organizationId: string;
@@ -136,7 +137,7 @@ const handleSubmit = async () => {
       emit("success", response);
     } catch (err: any) {
       const errorMessage =
-        err.data?.message || "Failed to send invitation. Please try again.";
+        failureReason(err, "Failed to send invitation. Please try again.");
 
       // The gate's 409 carries structured detail under `data.data`. Keying off the
       // code rather than off the status keeps this working regardless of how the

@@ -58,6 +58,8 @@ export const AUDITS = [
   "ai-access",
   // One saving state for the whole app (docs/spec-saving-state.md).
   "saving-states",
+  // A failed request says why in plain words (core/shared/failure-reason.ts).
+  "raw-error-text",
 ] as const;
 
 const verbose = process.argv.includes("--list");

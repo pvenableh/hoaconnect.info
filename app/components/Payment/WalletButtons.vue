@@ -11,6 +11,7 @@ import { loadStripe } from "@stripe/stripe-js";
 import type { Stripe, StripeElements } from "@stripe/stripe-js";
 import type { Quote } from "#core/shared/billing/quote";
 import { onThemeChange, stripeAppearance } from "../../utils/stripe-appearance";
+import { failureReason } from "#core/shared/failure-reason";
 
 const props = defineProps<{
   /** The card quote for what is ticked: what the wallet's sheet shows. */
@@ -58,7 +59,7 @@ async function pay(event: { paymentFailed?: (o: { reason: "fail" }) => void }) {
     emit("success", paymentIntent.id, paymentIntent.status);
   } catch (err: any) {
     event.paymentFailed?.({ reason: "fail" });
-    emit("error", err?.data?.message || err?.message || "Payment failed");
+    emit("error", failureReason(err, "Payment failed"));
   }
 }
 

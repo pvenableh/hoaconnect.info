@@ -11,6 +11,7 @@
 import { Button } from "~/components/ui/button";
 import DateInput from "~/components/DateInput.vue";
 import FundSelect from "~/components/Funds/FundSelect.vue";
+import { failureReason } from "#core/shared/failure-reason";
 
 const props = defineProps<{ orgId: string; projectId?: string | null }>();
 const emit = defineEmits<{ published: [result: { fund: { id: string; name: string }; created: number; replayed: boolean }] }>();
@@ -52,7 +53,7 @@ const planBody = () => ({
   co_owner_split: method.value === "percent_interest" ? "ownership" : "primary",
   installments: dates.value.map((d) => ({ dueDate: d.dueDate || new Date().toISOString().slice(0, 10), share: Number(d.share) || 1 })),
 });
-const errorOf = (e: any) => e?.data?.message ?? e?.statusMessage ?? e?.message ?? "Something went wrong.";
+const errorOf = (e: any) => failureReason(e, "Something went wrong.");
 
 async function preview() {
   previewing.value = true;

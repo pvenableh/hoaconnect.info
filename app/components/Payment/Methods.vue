@@ -23,6 +23,7 @@
  * calls, §4).
  * Paid is told to the page (`paid`), which draws its own done state.
  */
+import { failureReason } from "#core/shared/failure-reason";
 import { loadStripe } from "@stripe/stripe-js";
 import { allBills, tickedChargeIds, tickedOwesCents, type Bill, type BillBook } from "#core/shared/billing/bills";
 import { coversSentence } from "#core/shared/billing/covers";
@@ -242,11 +243,7 @@ const done = ref<{ status: string; quote: Quote; method: PayMethod; sentence: st
 /** A bank entered by hand: Stripe's page to finish verifying it (§3.6). */
 const verifyUrl = ref<string | null>(null);
 
-const reasonOf = (err: any): string =>
-  (typeof err?.data?.message === "string" && err.data.message) ||
-  (typeof err?.statusMessage === "string" && err.statusMessage) ||
-  err?.message ||
-  "Payment setup failed";
+const reasonOf = (err: any): string => failureReason(err, "Payment setup failed");
 
 const baseBody = () => ({
   // A link's household and community come from the link alone; its routes refuse these.

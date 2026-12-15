@@ -18,6 +18,7 @@ import {
   recipientDot,
   type RecipientGroupKey,
 } from "#core/shared/email/detail-summary";
+import { failureReason } from "#core/shared/failure-reason";
 
 const props = defineProps<{
   emailId: string;
@@ -205,7 +206,7 @@ const handleDelete = async () => {
       toast.success(wasDraft ? "Email draft deleted" : "Failed email removed");
       await navigateToOrg(comms.path());
     } catch (error: any) {
-      toast.error(error?.data?.message || error.message || "Failed to delete email");
+      toast.error(failureReason(error, "Failed to delete email"));
     } finally {
       showDeleteDialog.value = false;
     }
@@ -274,7 +275,7 @@ const handleResendUnknown = async () => {
       toast.success(`Draft ready for ${people}`);
       await navigateToOrg(comms.path(`/compose?id=${res.draftId}`));
     } catch (error: any) {
-      toast.error(error?.data?.message || "Couldn't make the draft");
+      toast.error(failureReason(error, "Couldn't make the draft"));
     }
   });
 };
@@ -329,7 +330,7 @@ const handleRetryFailed = async () => {
       toast.success(`Draft ready for ${people}. Review it and send.`);
       await navigateToOrg(comms.path(`/compose?id=${res.draftId}`));
     } catch (error: any) {
-      toast.error(error?.data?.message || "Couldn't make the draft");
+      toast.error(failureReason(error, "Couldn't make the draft"));
     }
   });
 };

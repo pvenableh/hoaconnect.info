@@ -34,6 +34,7 @@
  */
 
 import type { MaybeRefOrGetter } from "vue";
+import { failureReason } from "#core/shared/failure-reason";
 
 /**
  * Page vocabulary → grounding vocabulary. Violations and tickets are rows in
@@ -354,7 +355,7 @@ export function useDirectorLayer(scope?: MaybeRefOrGetter<DirectorLayerScope | u
       if (res.status === "executed") await refreshNotices();
       return { status: res.status };
     } catch (e: any) {
-      proposeError.value = e?.data?.message || e?.statusMessage || e?.message || "Could not do that.";
+      proposeError.value = failureReason(e, "Could not do that.");
       return null;
     } finally {
       proposingId.value = null;
@@ -454,7 +455,7 @@ export function useDirectorLayer(scope?: MaybeRefOrGetter<DirectorLayerScope | u
       // Refused for this person: the controls have gone, so there is nothing to explain.
       if (!enabled.value) return null;
       planError.value =
-        e?.data?.message || e?.statusMessage || e?.message || "Could not draft a plan.";
+        failureReason(e, "Could not draft a plan.");
       return null;
     } finally {
       planning.value = false;

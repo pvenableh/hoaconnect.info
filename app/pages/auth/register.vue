@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { toast } from "vue-sonner";
+import { failureReason } from "#core/shared/failure-reason";
 
 definePageMeta({ layout: "auth-blank" });
 
@@ -27,7 +28,7 @@ const handleSubmit = async (values: {
       await router.push("/auth/login");
     } catch (error: any) {
       toast.error("Registration failed", {
-        description: error.message || "Please try again.",
+        description: failureReason(error, "Please try again."),
       });
     }
   });

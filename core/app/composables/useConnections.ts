@@ -16,6 +16,7 @@
  * Thin by design: each function is one request and returns the route's
  * answer. `connectionErrorOf` turns a refusal into the sentence to show.
  */
+import { failureReason } from "#core/shared/failure-reason";
 import type { AccessDoor, AccessResult, Camera } from "#core/shared/connections/categories";
 import type { LinkedAccessEvent, LinkedAccessPerson } from "#core/shared/connections/roster";
 import type { ConnectionCategory, ConnectionProvider, ConnectionStatus, ConnectionViewKind } from "#core/shared/connections/records";
@@ -139,16 +140,16 @@ export interface ConnectionError {
 }
 
 export function connectionErrorOf(e: unknown, fallback: string): ConnectionError {
-  const err = e as { statusCode?: number; status?: number; data?: { statusCode?: number; statusMessage?: string; message?: string; data?: { reason?: unknown; addon?: unknown } } } | null;
+  const err = e as { statusCode?: number; status?: number; data?: { statusCode?: number; data?: { reason?: unknown; addon?: unknown } } } | null;
   const status = err?.statusCode ?? err?.status ?? err?.data?.statusCode ?? null;
   const body = err?.data;
   const reason = typeof body?.data?.reason === "string" ? body.data.reason : null;
-  const raw = body?.statusMessage || body?.message || "";
+  const said = failureReason(e, fallback);
   return {
     status,
     reason,
     // A bare "Not found" says nothing useful to a person.
-    message: raw && raw !== "Not found" ? raw : fallback,
+    message: said === "Not found" ? fallback : said,
     addon: typeof body?.data?.addon === "string" ? body.data.addon : null,
     // module_off is a 404 too: the nav already hides the page with the module off.
     hidden: status === 404 && (reason === null || reason === "module_off"),

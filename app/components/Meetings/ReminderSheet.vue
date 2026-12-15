@@ -13,6 +13,7 @@
 <script setup lang="ts">
 import { toast } from "vue-sonner";
 import { AUDIENCE_WORDS, memberWords, meetingWhen, reminderConfirm, type MeetingLike } from "#core/shared/meetings/reminder";
+import { failureReason } from "#core/shared/failure-reason";
 
 const props = defineProps<{
   orgId: string | null;
@@ -48,7 +49,7 @@ async function loadPreview() {
   } catch (e: any) {
     preview.value = null;
     if (e?.statusCode === 403 || e?.response?.status === 403) blocked.value = true;
-    else problem.value = e?.data?.message || "Couldn't count who this reaches";
+    else problem.value = failureReason(e, "Couldn't count who this reaches");
   } finally {
     loading.value = false;
   }
@@ -83,7 +84,7 @@ async function send() {
       open.value = false;
       emit("sent", res.sent);
     } catch (error: any) {
-      toast.error(error?.data?.message || error?.message || "The reminder didn't send");
+      toast.error(failureReason(error, "The reminder didn't send"));
     }
   });
 }

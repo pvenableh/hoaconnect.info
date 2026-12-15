@@ -36,6 +36,7 @@
 
 import { toast } from "vue-sonner";
 import { promptNoun, type AiPrompt } from "#core/shared/ai/prompts";
+import { failureReason } from "#core/shared/failure-reason";
 
 const props = withDefaults(
   defineProps<{
@@ -155,7 +156,7 @@ async function onDecide(id: string, decision: "approve" | "reject") {
   try {
     await (decision === "approve" ? actions.approve(id) : actions.reject(id));
   } catch (e: any) {
-    toast.error(e?.data?.message || (decision === "approve" ? "Couldn't approve that. Try again." : "Couldn't reject that. Try again."));
+    toast.error(failureReason(e, decision === "approve" ? "Couldn't approve that. Try again." : "Couldn't reject that. Try again."));
   }
   await Promise.all([loadQueue(), afterDecision()]);
 }

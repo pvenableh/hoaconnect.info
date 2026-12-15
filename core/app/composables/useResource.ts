@@ -19,6 +19,7 @@
 import type { ConfirmOptions } from "./useConfirm";
 import { useConfirm } from "./useConfirm";
 import { useAppSlideOver } from "./useAppSlideOverStack";
+import { failureReason } from "#core/shared/failure-reason";
 
 export interface ResourceStatus<Row> {
   value: string;
@@ -218,7 +219,7 @@ export function useResource<Row>(
         cache.value = { orgId, rows, loaded: true, pending: false, error: null };
       } catch (e) {
         cache.value.pending = false;
-        cache.value.error = (e as { message?: string })?.message || "Could not load";
+        cache.value.error = failureReason(e, "Could not load");
       }
     })().finally(() => inflight.delete(flightKey));
     inflight.set(flightKey, run);
@@ -312,7 +313,7 @@ export function useResource<Row>(
     try {
       await def.remove.run(row);
     } catch (e) {
-      toast.error((e as { message?: string })?.message || "Something went wrong");
+      toast.error(failureReason(e, "Something went wrong"));
       return false;
     }
     toast.success(def.remove.done);

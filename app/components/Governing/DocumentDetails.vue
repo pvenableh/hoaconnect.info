@@ -7,6 +7,7 @@
 import { toast } from "vue-sonner";
 import { kindLabel } from "#core/shared/governing/labels";
 import { DOCUMENT_KINDS, type DocumentEdit } from "#core/shared/governing/review";
+import { failureReason } from "#core/shared/failure-reason";
 
 const props = defineProps<{
   document: { id: string; status: string } & Record<string, unknown>;
@@ -84,7 +85,7 @@ const save = async () => {
       settled = true;
       emit("saved");
     } catch (error: any) {
-      toast.error(error?.data?.message || "Could not save the details.");
+      toast.error(failureReason(error, "Could not save the details."));
     }
   });
 };

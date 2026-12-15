@@ -5,6 +5,7 @@
 import { toast } from "vue-sonner";
 import { computeEndDate, computeDependencyShifts } from "#core/shared/projects/schedule";
 import type { ScheduleEvent, ScheduleShift } from "#core/shared/projects/schedule";
+import { failureReason } from "#core/shared/failure-reason";
 
 export type EventStatus = "draft" | "scheduled" | "active" | "completed" | "archived";
 export type EventType = "phase" | "milestone" | "meeting" | "inspection" | "payment" | "other";
@@ -63,7 +64,7 @@ export const useProjectEvents = () => {
       toast.success("Milestone added");
       return created;
     } catch (e: any) {
-      toast.error(e?.statusMessage || e?.message || "Could not add milestone");
+      toast.error(failureReason(e, "Could not add milestone"));
       throw e;
     }
   };
@@ -75,7 +76,7 @@ export const useProjectEvents = () => {
         body: { orgId: orgId(), ...patch },
       });
     } catch (e: any) {
-      toast.error(e?.statusMessage || e?.message || "Could not update milestone");
+      toast.error(failureReason(e, "Could not update milestone"));
       throw e;
     }
   };
@@ -85,7 +86,7 @@ export const useProjectEvents = () => {
       await $fetch(`/api/org/project-events/${id}`, { method: "DELETE", query: { orgId: orgId() } });
       toast.success("Milestone removed");
     } catch (e: any) {
-      toast.error(e?.statusMessage || e?.message || "Could not remove milestone");
+      toast.error(failureReason(e, "Could not remove milestone"));
       throw e;
     }
   };
@@ -129,7 +130,7 @@ export const useProjectEvents = () => {
       }
       return res;
     } catch (e: any) {
-      toast.error(e?.statusMessage || e?.message || "Could not reschedule");
+      toast.error(failureReason(e, "Could not reschedule"));
       throw e;
     }
   };
@@ -144,7 +145,7 @@ export const useProjectEvents = () => {
       toast.success("Approval requested");
       return res;
     } catch (e: any) {
-      toast.error(e?.statusMessage || e?.message || "Could not request approval");
+      toast.error(failureReason(e, "Could not request approval"));
       throw e;
     }
   };
@@ -159,7 +160,7 @@ export const useProjectEvents = () => {
       toast.success(decision === "approved" ? "Milestone approved" : "Milestone sent back");
       return res;
     } catch (e: any) {
-      toast.error(e?.statusMessage || e?.message || "Could not record decision");
+      toast.error(failureReason(e, "Could not record decision"));
       throw e;
     }
   };
@@ -174,7 +175,7 @@ export const useProjectEvents = () => {
       toast.success("Project spawned");
       return res;
     } catch (e: any) {
-      toast.error(e?.statusMessage || e?.message || "Could not spawn project");
+      toast.error(failureReason(e, "Could not spawn project"));
       throw e;
     }
   };

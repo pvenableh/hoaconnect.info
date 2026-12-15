@@ -14,6 +14,7 @@ import type { Idea, IdeaCategory, IdeaImage } from "#core/app/composables/useIde
 import type { IdeaEditableField } from "#core/shared/ideas/access";
 import { MAX_IDEA_BODY_LENGTH, MAX_IDEA_IMAGE_BYTES, MAX_IDEA_IMAGES, MAX_IDEA_TITLE_LENGTH } from "#core/shared/ideas/records";
 import { PREPARING_PHOTO, WEB_PHOTO_TYPES, fitPhoto } from "#core/app/utils/photo-upload";
+import { failureReason } from "#core/shared/failure-reason";
 
 const props = defineProps<{
   open: boolean;
@@ -121,7 +122,7 @@ async function uploadPhotos(id: string): Promise<number> {
       await ideas.addImage(id, p.file);
     } catch (e: any) {
       failed++;
-      toast.error(`${p.file.name} was not added: ${e?.data?.statusMessage || "try again from the idea's page."}`);
+      toast.error(`${p.file.name} was not added: ${failureReason(e, "try again from the idea's page.")}`);
     }
   }
   return failed;
@@ -153,7 +154,7 @@ async function save() {
       emit("saved", id);
       isOpen.value = false;
     } catch (e: any) {
-      toast.error(e?.data?.statusMessage || "Your idea could not be saved. Try again.");
+      toast.error(failureReason(e, "Your idea could not be saved. Try again."));
     }
   });
 }

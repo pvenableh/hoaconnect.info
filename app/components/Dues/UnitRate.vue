@@ -8,6 +8,7 @@
 import { toast } from "vue-sonner";
 import { centsOf, dollarsOf } from "#core/shared/billing/dues-form";
 import { usd } from "#core/shared/money/opening";
+import { failureReason } from "#core/shared/failure-reason";
 
 const props = defineProps<{ orgId: string | null; unitId: string }>();
 
@@ -52,7 +53,7 @@ async function save() {
       open.value = false;
       await load();
     } catch (e: any) {
-      toast.error(e?.data?.message || "Failed to save the dues");
+      toast.error(failureReason(e, "Failed to save the dues"));
     }
   });
 }

@@ -10,6 +10,7 @@
 -->
 <script setup lang="ts">
 import { toast } from "vue-sonner";
+import { failureReason } from "#core/shared/failure-reason";
 
 const props = defineProps<{ orgId: string; member: string }>();
 const emit = defineEmits<{ changed: [] }>();
@@ -63,7 +64,7 @@ async function pause(body: { endsOn: string | null; memberNote: string; internal
     emit("changed");
     return true;
   } catch (e: any) {
-    toast.error(e?.data?.message || e?.message || "Could not pause their posting.");
+    toast.error(failureReason(e, "Could not pause their posting."));
     return false;
   }
 }
@@ -84,7 +85,7 @@ async function lift() {
       await refresh();
       emit("changed");
     } catch (e: any) {
-      toast.error(e?.data?.message || e?.message || "Could not lift the pause.");
+      toast.error(failureReason(e, "Could not lift the pause."));
     }
   });
 }

@@ -27,6 +27,7 @@ import type {
   StorageMeter,
   OptimizeResult,
 } from "#core/app/composables/useOrgStorage";
+import { failureReason } from "#core/shared/failure-reason";
 
 
 const storage = useOrgStorage();
@@ -92,7 +93,7 @@ async function init() {
     await load(res.rootId);
     loadMeter();
   } catch (e: any) {
-    toast.error(e?.data?.statusMessage || e?.message || "Could not open storage");
+    toast.error(failureReason(e, "Could not open storage"));
   } finally {
     loading.value = false;
   }
@@ -181,7 +182,7 @@ async function uploadFiles(fileList: File[]) {
       }
       toast.success(`Uploaded ${done} file${done === 1 ? "" : "s"}`, { id });
     } catch (e: any) {
-      toast.error(e?.data?.statusMessage || e?.message || "Upload failed", { id });
+      toast.error(failureReason(e, "Upload failed"), { id });
     }
     if (!done) return;
     await reread();
@@ -201,7 +202,7 @@ async function createFolder() {
       newFolderName.value = "";
       toast.success("Folder created");
     } catch (e: any) {
-      toast.error(e?.data?.statusMessage || "Could not create folder");
+      toast.error(failureReason(e, "Could not create folder"));
     }
   });
 }
@@ -223,7 +224,7 @@ async function confirmRename() {
       renameTarget.value = null;
       toast.success("Renamed");
     } catch (e: any) {
-      toast.error(e?.data?.statusMessage || "Rename failed");
+      toast.error(failureReason(e, "Rename failed"));
     }
   });
 }
@@ -244,7 +245,7 @@ async function confirmDelete() {
       loadMeter();
       toast.success("Deleted");
     } catch (e: any) {
-      toast.error(e?.data?.statusMessage || "Delete failed");
+      toast.error(failureReason(e, "Delete failed"));
     }
   });
 }
@@ -261,7 +262,7 @@ async function confirmDeleteFolder(mode: "keep" | "contents") {
       loadMeter();
       toast.success(mode === "contents" ? "Folder & contents deleted" : "Folder deleted");
     } catch (e: any) {
-      toast.error(e?.data?.statusMessage || "Delete failed");
+      toast.error(failureReason(e, "Delete failed"));
     }
   });
 }
@@ -281,7 +282,7 @@ async function bulkDelete() {
       loadMeter();
       toast.success(`Deleted ${ids.length} file${ids.length === 1 ? "" : "s"}`);
     } catch (e: any) {
-      toast.error(e?.data?.statusMessage || "Delete failed");
+      toast.error(failureReason(e, "Delete failed"));
       // The ones already deleted leave the list; the rest stay picked.
       await reread();
       selected.value = new Set(ids.filter((id) => !gone.includes(id)));
@@ -319,7 +320,7 @@ async function confirmMove() {
       moveNav.value = null;
       toast.success("Moved");
     } catch (e: any) {
-      toast.error(e?.data?.statusMessage || "Move failed");
+      toast.error(failureReason(e, "Move failed"));
     }
   });
 }
@@ -337,7 +338,7 @@ async function saveSharing() {
       showSharing.value = false;
       toast.success("Sharing updated");
     } catch (e: any) {
-      toast.error(e?.data?.statusMessage || "Could not update sharing");
+      toast.error(failureReason(e, "Could not update sharing"));
     }
   });
 }
@@ -437,7 +438,7 @@ async function runOptimize(format: "auto" | "webp") {
         toast.info("Already optimized — no smaller version.");
       }
     } catch (e: any) {
-      toast.error(e?.data?.statusMessage || "Optimize failed");
+      toast.error(failureReason(e, "Optimize failed"));
     }
   });
 }
@@ -467,7 +468,7 @@ async function runSweep() {
       await reread();
       loadMeter();
     } catch (e: any) {
-      toast.error(e?.data?.statusMessage || "Sweep failed");
+      toast.error(failureReason(e, "Sweep failed"));
     }
   });
 }
@@ -519,7 +520,7 @@ async function confirmPhoneDelete(f: StorageFile) {
       loadMeter();
       toast.success("Deleted");
     } catch (e: any) {
-      toast.error(e?.data?.statusMessage || "Delete failed");
+      toast.error(failureReason(e, "Delete failed"));
     }
   });
 }

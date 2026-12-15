@@ -7,6 +7,7 @@
  * is a member and hides drafts and board-only reports).
  */
 import ReportRow, { type ReportItem } from "~/components/Finance/ReportRow.vue";
+import { failureReason } from "#core/shared/failure-reason";
 
 interface OwnerResponse {
   fiscalYears: number[];
@@ -29,7 +30,7 @@ watch(yearItems, (items) => {
 });
 const groups = computed(() => (data.value?.groups ?? []).filter((g) => year.value === "all" || String(g.fiscalYear) === year.value));
 const total = computed(() => (data.value?.groups ?? []).reduce((n, g) => n + g.reports.length, 0));
-const errorOf = (e: any) => e?.data?.message || e?.statusMessage || e?.message || "That didn't work.";
+const errorOf = (e: any) => failureReason(e, "That didn't work.");
 </script>
 
 <template>

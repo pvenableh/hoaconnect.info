@@ -17,6 +17,7 @@ import { VOTE_REFUSAL_TEXT } from "#core/shared/decisions/access";
 import { awaitsYourVote, deadlineWords, logWords, voteConfirm } from "#core/shared/decisions/display";
 import { rulesSentence } from "#core/shared/decisions/opening";
 import { weightingSentence } from "#core/shared/decisions/weighting";
+import { failureReason } from "#core/shared/failure-reason";
 
 definePageMeta({
   middleware: ["auth", "subscription"],
@@ -53,7 +54,7 @@ async function load() {
     loadError.value =
       code === 404 || code === 403
         ? "This decision isn't available to you. It may be a draft, or not put to you."
-        : e?.data?.statusMessage || "Couldn't load this decision.";
+        : failureReason(e, "Couldn't load this decision.");
   } finally {
     loaded.value = true;
   }
@@ -151,7 +152,7 @@ async function onVote(key: string) {
       if (answer?.decision) decision.value = answer.decision;
       toast.success(answer?.action === "withdrawn" ? "Vote withdrawn" : answer?.action === "changed" ? "Vote changed" : "Vote cast");
     } catch (e: any) {
-      toast.error(e?.data?.statusMessage || e?.statusMessage || "Your vote could not be saved. Try again.");
+      toast.error(failureReason(e, "Your vote could not be saved. Try again."));
       await load();
     }
   });
@@ -203,7 +204,7 @@ async function onClose() {
       toast.success("Voting closed");
       await load();
     } catch (e: any) {
-      toast.error(e?.data?.statusMessage || "Couldn't close it.");
+      toast.error(failureReason(e, "Couldn't close it."));
     }
   });
 }
@@ -222,7 +223,7 @@ async function onReopen() {
       toast.success("Poll reopened");
       await load();
     } catch (e: any) {
-      toast.error(e?.data?.statusMessage || "Couldn't reopen it.");
+      toast.error(failureReason(e, "Couldn't reopen it."));
     }
   });
 }

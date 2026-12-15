@@ -12,6 +12,7 @@
 import { toast } from "vue-sonner";
 import { HELPER_AREA_KEYS, type HelperAreaKey } from "#core/shared/roles/area-grants";
 import { HELPER_AREA_COPY } from "#core/shared/roles/helper-area-copy";
+import { failureReason } from "#core/shared/failure-reason";
 
 const props = defineProps<{ orgId: string; member?: string | null; team?: string | null }>();
 const emit = defineEmits<{ changed: [areas: HelperAreaKey[]] }>();
@@ -48,7 +49,7 @@ const toggle = (area: HelperAreaKey, value: boolean) =>
         await refresh();
         emit("changed", res.areas);
       } catch (e: any) {
-        toast.error(e?.data?.message || e?.message || "Could not change that.");
+        toast.error(failureReason(e, "Could not change that."));
       }
     },
     { choice: value },

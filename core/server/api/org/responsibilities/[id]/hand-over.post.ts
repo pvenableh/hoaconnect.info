@@ -56,7 +56,7 @@ export default defineEventHandler(async (event) => {
     } catch (e) {
       console.error("[responsibilities] hand-over open failed; undoing the end:", e);
       await d.request(updateItem("hoa_responsibility_assignees" as any, end.id, { end_date: null, holder_name: current.holder_name ?? null } as any));
-      throw createError({ statusCode: 500, message: "Couldn't hand it over. Nothing changed." });
+      throw createError({ statusCode: 500, message: "Couldn't hand it over. Nothing changed.", data: { reason: "undone" } });
     }
   }
 

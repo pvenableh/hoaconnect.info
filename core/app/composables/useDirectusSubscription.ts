@@ -1,3 +1,5 @@
+import { failureReason } from "#core/shared/failure-reason";
+
 /**
  * useDirectusSubscription - Reactive real-time subscription hook
  *
@@ -58,7 +60,7 @@ export function useDirectusSubscription<T = any>(
       })
       data.value = result
     } catch (e: any) {
-      error.value = e.message || 'Failed to fetch initial data'
+      error.value = failureReason(e, 'Failed to fetch initial data')
     } finally {
       loading.value = false
     }
@@ -100,7 +102,7 @@ export function useDirectusSubscription<T = any>(
 
       isSubscribed.value = true
     } catch (e: any) {
-      error.value = e.message || 'Failed to start subscription'
+      error.value = failureReason(e, 'Failed to start subscription')
     } finally {
       loading.value = false
     }

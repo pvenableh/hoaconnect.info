@@ -291,6 +291,7 @@ watch(
 
 // ---- Template library (Phase 9 Stage B) ----
 import type { HoaEmailTemplate } from "#core/types/directus";
+import { failureReason } from "#core/shared/failure-reason";
 
 const showTemplatePicker = ref(false);
 const availableTemplates = ref<HoaEmailTemplate[]>([]);
@@ -306,7 +307,7 @@ const openTemplatePicker = async () => {
       { query: { orgId: orgId.value } }
     ));
   } catch (e: any) {
-    toast.error(e.message || "Failed to load templates");
+    toast.error(failureReason(e, "Failed to load templates"));
   } finally {
     loadingTemplates.value = false;
   }
@@ -383,7 +384,7 @@ const saveAsTemplate = async () => {
       toast.success("Saved as template");
       showSaveTemplate.value = false;
     } catch (e: any) {
-      toast.error(e.message || "Failed to save template");
+      toast.error(failureReason(e, "Failed to save template"));
     }
   });
 };
@@ -577,7 +578,7 @@ const handlePreview = async () => {
     previewAttachments.value = result.attachments || [];
     showPreview.value = true;
   } catch (error: any) {
-    toast.error(error.message || "Failed to generate preview");
+    toast.error(failureReason(error, "Failed to generate preview"));
   } finally {
     previewLoading.value = false;
   }
@@ -620,7 +621,7 @@ const handleSaveDraft = async (key: "draft" | "unschedule" = "draft") => {
       navigateToOrg(comms.path());
       return result;
     } catch (error: any) {
-      toast.error(error.message || "Failed to save draft");
+      toast.error(failureReason(error, "Failed to save draft"));
       throw error;
     }
   });
@@ -722,7 +723,7 @@ const handleSend = async () => {
     } catch (error: any) {
       // The server's sentence (a missing mailing address, a newsletter marked
       // essential, everyone selected unsubscribed) beats $fetch's "[POST] …: 400".
-      toast.error(error?.data?.message || error.message || "Failed to send email");
+      toast.error(failureReason(error, "Failed to send email"));
     }
   });
 };
@@ -810,7 +811,7 @@ const handleSchedule = async () => {
       toast.success(repeatSentence.value ? `Scheduled. ${repeatSentence.value}` : `Scheduled for ${when.toLocaleString()}`);
       navigateToOrg(comms.path());
     } catch (error: any) {
-      toast.error(error.message || "Failed to schedule email");
+      toast.error(failureReason(error, "Failed to schedule email"));
     }
   });
 };
@@ -1124,7 +1125,7 @@ const handleTestEmail = async () => {
         toast.warning(result.message);
       }
     } catch (error: any) {
-      toast.error(error.message || "Failed to send test email");
+      toast.error(failureReason(error, "Failed to send test email"));
     }
   });
 };

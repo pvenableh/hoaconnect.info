@@ -12,6 +12,7 @@ import { toast } from "vue-sonner";
 import { createDeferredQueue } from "#core/shared/undo/deferred-commit";
 import { showUndoToast } from "#core/app/utils/undo-toast";
 import { taskDone, type HomeTask } from "#core/shared/home/board-team-home";
+import { failureReason } from "#core/shared/failure-reason";
 
 export function useTaskQuickDone(opts: { orgId: MaybeRefOrGetter<string | null | undefined>; onCommitted?: () => unknown }) {
   /** Inside the Undo window: the done state the row shows meanwhile. */
@@ -68,7 +69,7 @@ export function useTaskQuickDone(opts: { orgId: MaybeRefOrGetter<string | null |
         });
         await opts.onCommitted?.();
       } catch (e: any) {
-        toast.error(e?.data?.message || e?.statusMessage || "Couldn't change the task");
+        toast.error(failureReason(e, "Couldn't change the task"));
       } finally {
         release(t.id);
       }

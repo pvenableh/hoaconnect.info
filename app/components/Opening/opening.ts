@@ -4,6 +4,7 @@
  */
 import type { StatementLine } from "#core/shared/money/opening";
 import type { PaidAheadHome } from "#core/shared/money/paid-ahead";
+import { failureReason } from "#core/shared/failure-reason";
 
 export interface OpeningFundRow { id: string; name: string; kind: string | null; status: string; enteredCents: number; openingNowCents: number }
 export interface OpeningAdjustmentRow {
@@ -105,7 +106,7 @@ export async function uploadOpeningFile(orgId: string, file: File): Promise<stri
 }
 
 export const errorText = (e: unknown): string =>
-  ((e as { data?: { message?: string } })?.data?.message || (e as { message?: string })?.message || "That didn't work. Try again.");
+  (failureReason(e, "That didn't work. Try again."));
 
 export const STATUS_TONE: Record<string, "neutral" | "good" | "warn" | "bad" | "info"> = { proposed: "warn", posted: "good", rejected: "bad", withdrawn: "neutral" };
 export const STATUS_LABEL: Record<string, string> = { proposed: "Waiting for the board", posted: "Posted", rejected: "Rejected", withdrawn: "Withdrawn" };

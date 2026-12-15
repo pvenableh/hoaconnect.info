@@ -23,6 +23,7 @@ import { PROJECT_STATUS_META } from "#core/app/composables/useProjects";
 import { IDEA_STATUS_TEXT, IDEA_STATUS_TONE } from "#core/shared/ideas/status";
 import { HIDDEN_NOTE_PREFIX } from "#core/shared/ideas/moderation";
 import type { HeaderMoreItem, SplitItem } from "~/components/App/header-types";
+import { failureReason } from "#core/shared/failure-reason";
 
 definePageMeta({
   middleware: ["auth", "subscription"],
@@ -53,7 +54,7 @@ async function load() {
     const code = e?.statusCode ?? e?.status;
     detail.value = null;
     loadError.value =
-      code === 404 || code === 403 ? "This idea isn't available to you. It may have been removed or hidden." : e?.data?.statusMessage || "Couldn't load this idea.";
+      code === 404 || code === 403 ? "This idea isn't available to you. It may have been removed or hidden." : failureReason(e, "Couldn't load this idea.");
   } finally {
     loaded.value = true;
   }
@@ -107,7 +108,7 @@ async function supportNow() {
     try {
       onSupport(await ideasApi.support(i.id));
     } catch (e: any) {
-      toast.error(e?.data?.statusMessage || "Your support could not be saved. Try again.");
+      toast.error(failureReason(e, "Your support could not be saved. Try again."));
     }
   });
 }
@@ -132,7 +133,7 @@ async function onDelete() {
       toast.success("Idea deleted");
       await navigateToOrg("/ideas");
     } catch (e: any) {
-      toast.error(e?.data?.statusMessage || "Couldn't delete it.");
+      toast.error(failureReason(e, "Couldn't delete it."));
     }
   });
 }

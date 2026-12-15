@@ -8,6 +8,7 @@
 import { toast } from "vue-sonner";
 import { IDEA_REPORT_REASONS, MAX_REPORT_DETAILS_LENGTH, type IdeaReportReason } from "#core/shared/ideas/records";
 import { REPORT_REASON_LABELS } from "#core/shared/ideas/moderation";
+import { failureReason } from "#core/shared/failure-reason";
 
 const props = defineProps<{ open: boolean; ideaId: string }>();
 const emit = defineEmits<{ "update:open": [value: boolean]; reported: [] }>();
@@ -36,7 +37,7 @@ async function submit() {
       emit("reported");
       isOpen.value = false;
     } catch (e: any) {
-      toast.error(e?.data?.statusMessage || "Your report could not be sent. Try again.");
+      toast.error(failureReason(e, "Your report could not be sent. Try again."));
     }
   });
 }

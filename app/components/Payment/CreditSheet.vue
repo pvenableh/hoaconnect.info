@@ -5,6 +5,7 @@
 -->
 <script setup lang="ts">
 import { toast } from "vue-sonner";
+import { failureReason } from "#core/shared/failure-reason";
 
 const props = defineProps<{ open: boolean; orgId: string | null; memberId: string | null; name?: string | null }>();
 const emit = defineEmits<{ "update:open": [value: boolean]; asked: [] }>();
@@ -42,7 +43,7 @@ async function ask() {
       emit("asked");
       emit("update:open", false);
     } catch (e: any) {
-      toast.error(e?.data?.message || e?.message || "Could not ask for the credit");
+      toast.error(failureReason(e, "Could not ask for the credit"));
     }
   });
 }

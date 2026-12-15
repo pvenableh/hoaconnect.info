@@ -14,6 +14,7 @@
  */
 import type { Poll } from "#core/app/composables/usePolls";
 import { VOTE_REFUSAL_TEXT } from "#core/shared/decisions/access";
+import { failureReason } from "#core/shared/failure-reason";
 
 const props = withDefaults(
   defineProps<{
@@ -97,7 +98,7 @@ const onVote = async (key: string) => {
       if (answer?.decision) current.value = answer.decision;
     } catch (e: any) {
       console.error("Vote failed:", e);
-      error.value = e?.data?.statusMessage || e?.statusMessage || "Your vote could not be saved. Try again.";
+      error.value = failureReason(e, "Your vote could not be saved. Try again.");
     }
   });
 };
@@ -109,7 +110,7 @@ const onCloseOrReopen = () =>
       await (isClosed.value ? reopenPoll : closePoll)(current.value.id);
       emit("changed");
     } catch (e: any) {
-      error.value = e?.data?.statusMessage || e?.statusMessage || "That could not be saved. Try again.";
+      error.value = failureReason(e, "That could not be saved. Try again.");
     }
   });
 

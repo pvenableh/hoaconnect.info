@@ -37,6 +37,7 @@ import {
   type BellNotification,
   type BellRow,
 } from "#core/shared/notifications/bell";
+import { failureReason } from "#core/shared/failure-reason";
 
 /** Fields the list needs. `sender` is expanded for the "from" line. */
 const BELL_FIELDS = [
@@ -125,7 +126,7 @@ export const useDirectusNotifications = () => {
         _seenIds.clear();
         for (const r of _rows.value) _seenIds.add(String(r.id));
       } catch (e: unknown) {
-        _error.value = (e as Error)?.message || "Could not load notifications";
+        _error.value = failureReason(e, "Could not load notifications");
       } finally {
         _loading.value = false;
         _inflight = null;

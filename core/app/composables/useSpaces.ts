@@ -13,6 +13,7 @@
  * Thin by design: each function is one request and returns the route's
  * answer. The pages (build step 4) keep their own state.
  */
+import { failureReason } from "#core/shared/failure-reason";
 import type {
   MapSpaceOut,
   OwnSpaceOut,
@@ -76,10 +77,10 @@ export interface SpaceDetail {
  * cells outside a resized grid).
  */
 export function spaceErrorOf(e: unknown, fallback: string): { message: string; reason: string | null; labels: string[] } {
-  const body = (e as { data?: { statusMessage?: string; message?: string; data?: { reason?: unknown; labels?: unknown } } } | null)?.data;
+  const body = (e as { data?: { data?: { reason?: unknown; labels?: unknown } } } | null)?.data;
   const labels = Array.isArray(body?.data?.labels) ? body!.data!.labels.map(String) : [];
   return {
-    message: body?.statusMessage || body?.message || fallback,
+    message: failureReason(e, fallback),
     reason: typeof body?.data?.reason === "string" ? body.data.reason : null,
     labels,
   };

@@ -6,6 +6,7 @@ import { isCountedExpense } from "#core/shared/expenses/expense-writes";
 import { toast } from "vue-sonner";
 import { calendarDayOf, formatCalendarDay } from "#core/shared/calendar-day";
 import { PHOTO_UPLOAD_MAX_BYTES, PREPARING_PHOTO, fitPhoto, needsFit } from "#core/app/utils/photo-upload";
+import { failureReason } from "#core/shared/failure-reason";
 
 // nav-gate: admins and every board seat (money:read). What anyone may DO to a
 // row comes from the server (`row.actions`, docs/spec-money-approvals.md):
@@ -162,7 +163,7 @@ const save = async (andSubmit: boolean) => {
       await refresh();
     } catch (e: any) {
       console.error("Failed to save expense:", e);
-      toast.error(e?.data?.message || e?.message || "Failed to save expense");
+      toast.error(failureReason(e, "Failed to save expense"));
     }
   });
 };
@@ -178,7 +179,7 @@ const run = async (row: ExpenseRow, fn: () => Promise<unknown>, done: string, bu
       toast.success(done);
       await refresh();
     } catch (e: any) {
-      toast.error(e?.data?.message || e?.message || "That didn't work");
+      toast.error(failureReason(e, "That didn't work"));
     }
   }, { button });
 };

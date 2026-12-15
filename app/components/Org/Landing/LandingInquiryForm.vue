@@ -94,6 +94,7 @@
 <script setup lang="ts">
 import { toast } from "vue-sonner";
 import type { InquiryCategory } from "#core/shared/utils/landing";
+import { failureReason } from "#core/shared/failure-reason";
 
 const props = defineProps<{
   open: boolean;
@@ -139,7 +140,7 @@ const submit = async () => {
       Object.assign(form, blank());
       emit("update:open", false);
     } catch (e: any) {
-      toast.error(e?.data?.message || e?.message || "Could not send your inquiry.");
+      toast.error(failureReason(e, "Could not send your inquiry."));
     }
   });
 };

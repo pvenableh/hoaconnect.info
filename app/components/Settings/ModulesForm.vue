@@ -9,6 +9,7 @@
   comes back when the parent does).
 -->
 <script setup lang="ts">
+import { failureReason } from "#core/shared/failure-reason";
 import type { HoaOrganization } from "#core/types/directus";
 import { toast } from "vue-sonner";
 import FinanceLevelPicker from "~/components/Finance/LevelPicker.vue";
@@ -91,7 +92,7 @@ async function toggle(key: string, enabled: boolean) {
       if (key.startsWith("ai")) void reloadAiAccess();
     } catch (e: any) {
       if (e?.data?.data?.state === "locked" || e?.statusCode === 403) await loadLocks();
-      toast.error(e?.data?.data?.reason || e?.data?.message || e?.message || "Could not save that switch");
+      toast.error(e?.data?.data?.reason || failureReason(e, "Could not save that switch"));
     }
   }, { choice: enabled });
 }

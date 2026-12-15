@@ -163,6 +163,7 @@
 <script setup lang="ts">
 import type { HoaOrganization } from "#core/types/directus";
 import { toast } from "vue-sonner";
+import { failureReason } from "#core/shared/failure-reason";
 
 const props = defineProps<{ organization: HoaOrganization }>();
 
@@ -238,7 +239,7 @@ const saveName = () => saving.run("name", async () => {
     toast.success("Display name saved");
     sheet.value = null;
   } catch (e: any) {
-    toast.error(e.data?.message || "Failed to save display name");
+    toast.error(failureReason(e, "Failed to save display name"));
   }
 });
 
@@ -258,7 +259,7 @@ async function authenticate() {
       dns.value = r.dns || [];
       toast.success("Domain added — add the DNS records, then verify.");
     } catch (e: any) {
-      toast.error(e.data?.message || "Failed to authenticate domain");
+      toast.error(failureReason(e, "Failed to authenticate domain"));
     }
   });
 }
@@ -273,7 +274,7 @@ const verify = () => saving.run("verify", async () => {
     dns.value = r.dns || dns.value;
     r.verified ? toast.success(r.message) : toast.warning(r.message);
   } catch (e: any) {
-    toast.error(e.data?.message || "Failed to verify domain");
+    toast.error(failureReason(e, "Failed to verify domain"));
   }
 });
 
@@ -290,7 +291,7 @@ const saveFromEmail = () => saving.run("from", async () => {
     savedLocal.value = fromLocal.value.trim();
     toast.success("From address saved");
   } catch (e: any) {
-    toast.error(e.data?.message || "Failed to save from address");
+    toast.error(failureReason(e, "Failed to save from address"));
   }
 });
 
@@ -308,7 +309,7 @@ const disconnect = () => saving.run("disconnect", async () => {
     domainInput.value = "";
     toast.success("Sending domain removed");
   } catch (e: any) {
-    toast.error(e.data?.message || "Failed to remove domain");
+    toast.error(failureReason(e, "Failed to remove domain"));
   }
 });
 </script>

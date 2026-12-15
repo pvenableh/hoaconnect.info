@@ -154,6 +154,7 @@ import { ADDON_LIST } from "#core/shared/billing/addons";
 import { describeGrace } from "#core/shared/transition/grace";
 import { resolveEntitlement } from "#core/shared/utils/entitlement";
 import { useStorageFormat } from "#core/app/composables/useStorageFormat";
+import { failureReason } from "#core/shared/failure-reason";
 
 const props = defineProps<{
   organization: HoaOrganization;
@@ -202,7 +203,7 @@ async function toggleAddon(key: string, next: boolean) {
       }
       toast.success(next ? "Add-on enabled" : "Add-on removed");
     } catch (e: any) {
-      toast.error(e?.data?.statusMessage || e?.data?.message || "Could not update add-on");
+      toast.error(failureReason(e, "Could not update add-on"));
     }
   }, { choice: next });
 }

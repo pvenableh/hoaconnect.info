@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // Operator console: the platform support inbox (plan §5, Phase 3). App Admin
 // and Platform Support. Filters by status and category; newest activity first.
+import { failureReason } from "#core/shared/failure-reason";
 import { SUPPORT_CATEGORIES, SUPPORT_STATUS_LABEL_STAFF } from "#core/shared/support/access";
 import { relativeDays } from "#core/shared/ops/format";
 
@@ -49,7 +50,7 @@ const PRIORITY_TONE: Record<string, string> = { urgent: "text-destructive", high
     </div>
 
     <div v-if="error" class="py-10">
-      <AppEmptyState title="Couldn't load the inbox" :description="error.statusMessage || error.message" icon="lucide:triangle-alert" />
+      <AppEmptyState title="Couldn't load the inbox" :description="failureReason(error, 'Reload the page to try again.')" icon="lucide:triangle-alert" />
     </div>
     <ul v-else-if="data?.requests?.length" class="mt-4 divide-y divide-[var(--theme-border-light)] ios-card">
       <li v-for="r in data.requests" :key="r.id">

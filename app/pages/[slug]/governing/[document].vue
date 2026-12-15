@@ -4,6 +4,7 @@
 // Provision text is shown exactly as stored: plain text, line breaks kept.
 import { toast } from "vue-sonner";
 import { formatBookAndPage, formatRecordDate, kindLabel, noteBlocks, provisionDepths, statusLabel } from "#core/shared/governing/labels";
+import { failureReason } from "#core/shared/failure-reason";
 
 definePageMeta({
   middleware: ["auth", "subscription"],
@@ -44,7 +45,7 @@ const suggest = async () => {
     suggestion.value = await suggestFlags(documentId.value);
     await refresh();
   } catch (error: any) {
-    toast.error(error?.data?.message || "Could not ask for suggestions.");
+    toast.error(failureReason(error, "Could not ask for suggestions."));
   } finally {
     suggesting.value = false;
   }

@@ -5,6 +5,7 @@
 // PaymentIntent (no trial) inline with a Stripe Payment Element, against /api/stripe/billing-account/subscribe.
 import { loadStripe } from "@stripe/stripe-js";
 import type { Stripe, StripeElements } from "@stripe/stripe-js";
+import { failureReason } from "#core/shared/failure-reason";
 
 const props = defineProps<{
   accountId: string;
@@ -97,7 +98,7 @@ const handleSubmit = async () => {
         if (!error.value) error.value = "This card form had expired, so nothing was charged. Here is a new one: enter the card again.";
         return;
       }
-      fail(err?.message || "Payment failed", err);
+      fail(failureReason(err, "Payment failed"), err);
     }
   });
 };
@@ -152,13 +153,13 @@ const openForm = async () => {
       isElementLoading.value = false;
     });
     paymentElement.on("change", (ev: any) => {
-      error.value = ev.error ? ev.error.message : null;
+      error.value = ev.error ? failureReason(ev.error, "Check the payment details.") : null;
     });
     paymentElement.mount("#billing-account-payment-element");
   } catch (err: any) {
     if (stale()) return;
     isElementLoading.value = false;
-    fail(err?.data?.message || err?.message || "Payment setup failed", err);
+    fail(failureReason(err, "Payment setup failed"), err);
   }
 };
 

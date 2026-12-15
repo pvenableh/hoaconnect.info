@@ -8,6 +8,7 @@
  */
 import { toast } from "vue-sonner";
 import type { Idea } from "#core/app/composables/useIdeas";
+import { failureReason } from "#core/shared/failure-reason";
 
 const props = withDefaults(
   defineProps<{
@@ -41,7 +42,7 @@ async function toggle() {
       const answer = props.idea.supported ? await withdrawSupport(props.idea.id) : await support(props.idea.id);
       emit("changed", answer);
     } catch (e: any) {
-      toast.error(e?.data?.statusMessage || "Your support could not be saved. Try again.");
+      toast.error(failureReason(e, "Your support could not be saved. Try again."));
     }
   });
 }

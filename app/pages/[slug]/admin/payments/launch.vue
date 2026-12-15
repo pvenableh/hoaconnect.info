@@ -8,6 +8,7 @@
  * The routes decide who may do what; this shows their answer.
  */
 import { toast } from "vue-sonner";
+import { failureReason } from "#core/shared/failure-reason";
 
 const { confirm } = useConfirm();
 
@@ -36,7 +37,7 @@ const { data, error, refresh } = await useAsyncData(
   async () => (selectedOrgId.value ? await $fetch<LaunchAnswer>("/api/org/setup/launch-kit", { query: { orgId: selectedOrgId.value } }) : null),
   { watch: [selectedOrgId], server: false }
 );
-const errorWords = computed(() => (error.value as { data?: { message?: string } } | null)?.data?.message ?? "Couldn't load the launch letter.");
+const errorWords = computed(() => failureReason(error.value, "Couldn't load the launch letter."));
 
 useHead({ title: "Launch letter" });
 
@@ -75,7 +76,7 @@ const run = (key: "make" | "words" | "mail" | "send", what: () => Promise<unknow
       await refresh();
       toast.success(done);
     } catch (e: any) {
-      toast.error(e?.data?.message || "That did not work. Try again.");
+      toast.error(failureReason(e, "That did not work. Try again."));
     }
   });
 
@@ -116,7 +117,7 @@ async function preview() {
     const email = await $fetch<{ subject: string; html: string }>(`${base.value}/email${query}`);
     if (shown.value?.memberId === memberId) shown.value = { ...shown.value, email };
   } catch (e: any) {
-    toast.error(e?.data?.message || "Couldn't draw the email.");
+    toast.error(failureReason(e, "Couldn't draw the email."));
   }
 }
 // By what the words say: a reread brings the same ones in a new object.

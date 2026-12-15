@@ -23,6 +23,7 @@ import { IDEA_STATUSES, type IdeaStatus } from "#core/shared/ideas/records";
 import { IDEA_STATUS_TEXT } from "#core/shared/ideas/status";
 import type { IdeaSort } from "#core/shared/ideas/view";
 import type { HeaderMoreItem, SplitItem } from "~/components/App/header-types";
+import { failureReason } from "#core/shared/failure-reason";
 
 definePageMeta({
   middleware: ["auth", "subscription"],
@@ -69,7 +70,7 @@ const { data: cats, refresh: refreshCats } = await useAsyncData("ideas-categorie
 const pending = computed(() => boardStatus.value === "idle" || boardStatus.value === "pending");
 
 const ideas = computed(() => board.value?.ideas ?? []);
-const boardErrorText = computed(() => (boardError.value?.data as { statusMessage?: string } | undefined)?.statusMessage || "The board could not be loaded.");
+const boardErrorText = computed(() => failureReason(boardError.value, "The board could not be loaded."));
 const mine = computed(() => mineList.value?.ideas ?? []);
 const canSubmit = computed(() => board.value?.viewer.canSubmit === true);
 const canRun = computed(() => board.value?.viewer.canRun === true);

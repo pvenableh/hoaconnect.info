@@ -1204,3 +1204,38 @@ export function findSavingStates(src: string) {
     return SAVING_LABEL.test(line) && !/saving-?label/i.test(line) ? "label" : false;
   });
 }
+
+/**
+ * raw-error-text (core/shared/failure-reason.ts) — a screen that reads a caught
+ * error's `.message` / `.statusMessage`, on the error or its response body.
+ *
+ * An error is a name bound by `catch (x)` / `.catch((x) =>`, or one that says
+ * so (`e`, `err`, `error`, `loadError`), also as a ref's `.value`. A name last
+ * bound to `spaceErrorOf(…)` and its kin holds words already made readable, and
+ * a `console.` line is for developers. Anything else: `allow-raw-error: <why>`.
+ */
+export const RAW_ERROR_MARKER = "allow-raw-error";
+
+export function findRawErrorText(src: string, kind: "vue" | "ts") {
+  const caught = [...src.matchAll(/\bcatch\s*\(\s*(?:async\s*)?\(?\s*([A-Za-z_$][\w$]*)/g)].map((m) => m[1]!.replace(/\$/g, "\\$"));
+  const name = `(?:${[...new Set(["e", "err", "error", "[a-z]\\w*Error", ...caught])].join("|")})`;
+  const read = new RegExp(
+    `(?<![.\\w$])(${name})(?:\\s+as\\s+[^)]*\\)+)?!?(?:\\??\\.value)?!?(?:\\s+as\\s+[^)]*\\)+)?(\\??\\.data)?!?(?:\\s+as\\s+[^)]*\\)+)?\\??\\.(?:message|statusMessage)\\b`,
+    "g",
+  );
+  return scanLines(src, kind, RAW_ERROR_MARKER, (line, i, lines) => {
+    if (/\bconsole\.\w+\(/.test(line)) return false;
+    // `const x = e as { data?: { message?: string } }`: the same read, one line early.
+    if (/\bas \{[^;]*\bdata\?: \{[^}]*\b(?:message|statusMessage)\?:/.test(line)) return "cast";
+    for (const m of line.matchAll(read)) {
+      if (m[2]) return "body";
+      const bound = new RegExp(`(?:\\bconst\\s+${m[1]}\\s*=|\\bcatch\\s*\\(\\s*\\(?\\s*${m[1]}\\b)`);
+      // A template reads what the script binds, wherever the script is.
+      let at = i;
+      while (at >= 0 && !bound.test(lines[at]!)) at -= 1;
+      const binding = at >= 0 ? lines[at]! : (lines.find((l) => bound.test(l)) ?? "");
+      if (!/ErrorOf\(/.test(binding)) return "message";
+    }
+    return false;
+  });
+}
