@@ -9,10 +9,11 @@ import { updateItem } from "@directus/sdk";
 import { requireOrgId } from "#core/server/utils/area-reads";
 import { meetingRow, parseMeetingBody, requireMeetingsWork, requireOrgMeeting } from "#core/server/utils/meeting-access";
 import { withdrawMeetingNoticesOutside } from "#core/server/utils/meeting-audience-default";
+import { refreshPaperPdfs } from "#core/server/utils/meeting-paper-file";
 import { withdrawItemNotifications } from "#core/server/utils/notify";
 
 export default defineEventHandler(async (event) => {
-  await requireUserSession(event);
+  const session = await requireUserSession(event);
   const raw = await readBody(event).catch(() => null);
   const orgId = requireOrgId(raw?.orgId);
   const id = String(getRouterParam(event, "id") ?? "").trim();
@@ -25,5 +26,8 @@ export default defineEventHandler(async (event) => {
   await getTypedDirectus().request(updateItem("hoa_meetings" as any, id, row as any));
   if (!body.is_published) await withdrawItemNotifications("hoa_meetings", id);
   else if ((before.target_audience ?? "all") !== body.target_audience) await withdrawMeetingNoticesOutside(orgId, [id], body.target_audience);
+  // The stored agenda and minutes PDFs print the title, date, place and video link: draw them again so they stay current.
+  // The papers are not revised and nobody is told.
+  await refreshPaperPdfs(orgId, id, (session.user as { id?: string } | undefined)?.id ?? "");
   return { meeting: { id } };
 });
