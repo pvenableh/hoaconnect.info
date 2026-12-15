@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { assetImageUrl } from "#core/shared/asset-url";
-import { INTERNAL_NOTES_KEY, type CommentNode } from "#core/app/composables/useComments";
+import { INTERNAL_NOTES_KEY, mentionedUserIds, type CommentNode } from "#core/app/composables/useComments";
 
 const { confirm } = useConfirm();
 
@@ -111,7 +111,11 @@ const internalNotes = inject(INTERNAL_NOTES_KEY, null);
 const afterChange = () => (props.comment.is_internal ? internalNotes?.refresh() : undefined);
 
 const saveEdit = async () => {
-  await editComment(props.comment.id, { body: editBody.value });
+  // The mentions are the ones in the text as saved; the attachments aren't edited here.
+  await editComment(props.comment.id, {
+    body: editBody.value,
+    mentionedUsers: mentionedUserIds(editBody.value),
+  });
   isEditing.value = false;
   await afterChange();
 };
