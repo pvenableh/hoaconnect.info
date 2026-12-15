@@ -155,16 +155,16 @@ describe("meetings on a phone", () => {
     w.unmount();
   });
 
-  it("a row opens its edit sheet, where the minutes are read-only with Copy link and Delete is offered", async () => {
+  it("a row opens its edit sheet, where the minutes are read-only with a way to read them on their page and Delete is offered", async () => {
     const w = await mountPage();
     await w.findAll("[data-testid=meeting-row]")[1]!.trigger("click");
     const sheet = w.get(".sheet");
     expect(sheet.attributes("data-title")).toBe("Edit meeting");
-    const minutes = sheet.get("[data-testid=meeting-minutes-phone]");
+    const minutes = sheet.get("[data-testid=meeting-minutes-link]");
     expect(minutes.text()).toContain("Approved the budget.");
-    expect(minutes.text()).toContain("Write minutes on a computer");
-    expect(minutes.text()).toContain("Copy link");
+    expect(minutes.text()).toContain("Read the minutes");
     expect(minutes.find("textarea").exists()).toBe(false);
+    expect(sheet.find("textarea").exists()).toBe(false);
     expect(sheet.find("[data-testid=meeting-delete-phone]").exists()).toBe(true);
     w.unmount();
   });
@@ -220,8 +220,9 @@ describe("meetings at the desk", () => {
     await w.get('[aria-label="Edit November board meeting"]').trigger("click");
     const sheet = w.get(".sheet");
     expect(sheet.find("[data-testid=meeting-minutes-phone]").exists()).toBe(false);
-    // The agenda is its own page now: the sheet has the minutes textarea and a way in, not an agenda field.
-    expect(sheet.findAll("textarea")).toHaveLength(1);
+    // The agenda and the minutes are their own pages: the sheet has a way into each, not a field for either.
+    expect(sheet.findAll("textarea")).toHaveLength(0);
+    expect(sheet.get("[data-testid=meeting-write-minutes]").text()).toContain("Edit the minutes");
     expect(sheet.find("[data-testid=meeting-agenda-link]").exists()).toBe(true);
     expect(sheet.find("[data-testid=meeting-write-agenda]").exists() || sheet.find("[data-testid=meeting-agenda-link]").text().includes("Agenda")).toBe(true);
     expect(sheet.find("[data-testid=meeting-delete-phone]").exists()).toBe(false);

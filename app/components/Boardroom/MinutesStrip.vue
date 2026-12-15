@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * Decision records — the Board Room's minutes, listed where an HOA already
+ * Board Room records — the Board Room's decision records, listed where an HOA already
  * keeps its record of itself.
  *
  * This strip's home is the **meetings hub**. Minutes made in a room nobody
@@ -55,10 +55,10 @@ const show = computed(() => !props.hideWhenEmpty || props.loading || props.minut
 </script>
 
 <template>
-  <section v-if="show" aria-label="Decision records">
+  <section v-if="show" aria-label="Board Room records">
     <h2 class="t-overline mb-2 flex items-center gap-2">
       <Icon name="i-lucide-gavel" class="w-3.5 h-3.5" />
-      Decision records
+      Board Room records
     </h2>
 
     <div v-if="loading" class="flex items-center gap-2 text-sm t-text-muted py-4">
@@ -66,7 +66,7 @@ const show = computed(() => !props.hideWhenEmpty || props.loading || props.minut
     </div>
 
     <p v-else-if="!minutes.length" class="text-sm t-text-muted py-2">
-      Nothing recorded yet. Minutes taken in the Board Room land here.
+      Nothing recorded yet. Records made in the Board Room land here.
     </p>
 
     <div v-else class="grid gap-2 sm:grid-cols-2">

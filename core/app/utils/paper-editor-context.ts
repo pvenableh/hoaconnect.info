@@ -30,6 +30,16 @@ export interface PaperEditorCtx {
   run(action: PaperAction, id: string): void;
   can(action: "nest" | "unnest" | "up" | "down", id: string): boolean;
   reorder(parentId: string | null, ids: string[]): void;
+  /** Names to pick from for an owner, a mover or a seconder (the roster); free text is always allowed. */
+  roster: ComputedRef<string[]>;
+  /** The id of the list the roster options sit in. */
+  rosterListId: string;
+  /** A callout edited as a whole: its replacement, same place. */
+  setBlock(id: string, block: PaperBlock): void;
+  /** A notice in the editor's status line (a refusal, a result). */
+  say(text: string): void;
+  /** "Make this a decision" on a paragraph; also what accepting a motion offer does. */
+  makeDecision(id: string): void;
 }
 
 export const PAPER_EDITOR: InjectionKey<PaperEditorCtx> = Symbol("meeting-paper-editor");

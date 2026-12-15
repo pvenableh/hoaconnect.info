@@ -22,7 +22,10 @@ const props = defineProps<{
   postedAt?: string | null;
   revisedAt?: string | null;
   approvedAt?: string | null;
+  /** Meeting id → the link's words, for agenda items that point to earlier minutes the viewer may open. */
+  minutesLinks?: Readonly<Record<string, string>>;
 }>();
+defineEmits<{ "open-minutes": [meetingId: string] }>();
 
 type Segment = { key: string; items: ItemBlock[] } | { key: string; block: Exclude<PaperBlock, ItemBlock> };
 
@@ -90,7 +93,7 @@ const noteText = (b: Extract<PaperBlock, { type: "callout" }>) => (b.kind === "n
     </section>
 
     <template v-for="seg in segments" :key="seg.key">
-      <MeetingPaperItems v-if="'items' in seg" :items="seg.items" :labels="labels" />
+      <MeetingPaperItems v-if="'items' in seg" :items="seg.items" :labels="labels" :minutes-links="minutesLinks" @open-minutes="$emit('open-minutes', $event)" />
 
       <h5 v-else-if="seg.block.type === 'section'" class="type-card pt-2" data-testid="paper-section">{{ seg.block.title }}</h5>
 

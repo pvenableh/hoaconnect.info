@@ -14,6 +14,8 @@ export default defineEventHandler(async (event) => {
   const orgId = requireOrgId(raw?.orgId);
   await requireMeetingsWork(event, orgId);
   const body = parseMeetingBody(raw);
-  const created: any = await createAsCaller(event, "hoa_meetings", { ...meetingRow(body), organization: orgId });
+  // `agenda` and `minutes` are the posted papers' plain-text mirrors, written by the paper's post route; a new meeting has no paper.
+  const { agenda: _agendaMirror, minutes: _minutesMirror, ...row } = meetingRow(body);
+  const created: any = await createAsCaller(event, "hoa_meetings", { ...row, organization: orgId });
   return { meeting: { id: String(created?.id) } };
 });

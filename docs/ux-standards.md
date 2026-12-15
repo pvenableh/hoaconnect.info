@@ -57,6 +57,7 @@ Below 768 px these show a read-only view, the verbs that make sense away from a 
 | Space map editor (`admin/spaces/maps/[id]`, `manage/…`) | View the map (bookings are phone-first) |
 | Decision and poll editor (`admin/polls/[id]`, `manage/…`) | Results, Publish a prepared draft, Close, Extend |
 | Minutes editor (`admin/meetings/minutes/[id]`) | Read, Approve minutes |
+| Meeting minutes (`admin/meetings/[id]/minutes`, `manage/…`) | Read, Mark approved |
 | Governing review, upload, audit | Read the flags and the summary |
 | Bank feed matching and bank settings | Balance, unmatched count |
 | QuickBooks | Connection status, last sync, errors |
