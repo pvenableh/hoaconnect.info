@@ -2,7 +2,7 @@
 
 > Drafted 2026-12-12 against `payments-easy` at `108a5112`; simplified the same day on Peter's word
 > ("keep it simple and focused on category spending and simple financial reporting in charts").
-> Status: **under way** (FD.0, FD.1, FD.2, FD.2a on `main`). Live HOA Connect data first (FD.0–FD.4), past years second (FD.5).
+> Status: **done** 2026-12-15: FD.0 to FD.6 and the vendor page (§4b) are on local `main` (last merge `f6a0e431`), not pushed.
 > Run by its own conductor under plan-payments-easy §7, from `main` (`payments-easy` is retired; Phase 4 and PB.7a have merged).
 
 ---
