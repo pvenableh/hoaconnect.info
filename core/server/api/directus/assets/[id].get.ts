@@ -63,6 +63,11 @@
  *     report and a `board` report to an admin, a board seat and a manager with
  *     the Documents grant. One no report names is served to no one.
  *
+ *   - **A comment's or channel message's attachment** opens for whoever may
+ *     read that comment or message, when its author uploaded the file
+ *     (`mayOpenThreadFile`, thread-files.ts). Asked last, when no other rule
+ *     opens the file, and never for a record's marked file.
+ *
  * Deliberately NOT a general Directus passthrough. It takes a file id and the
  * image transform parameters, nothing else, so it can never be steered into
  * serving something the caller named a different way.
@@ -84,6 +89,7 @@ import { mayOpenPageFile } from "#core/server/utils/page-files";
 import { mayOpenFinancialReportFile } from "#core/server/utils/financial-reports";
 import { emailAttachmentOrgId } from "#core/server/utils/email-attachment-files";
 import { mayOpenEmailAttachment, mayOpenLinkedEmailFile } from "#core/server/utils/email-file-access";
+import { mayOpenThreadFile, opensInBrowser } from "#core/server/utils/thread-files";
 import { streamDirectusFile } from "#core/server/utils/asset-stream";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -98,10 +104,10 @@ export default defineEventHandler(async (event) => {
 
   const directus = getTypedDirectus();
 
-  let file: { id: string; type?: string | null; filename_download?: string | null; description?: string | null; folder?: string | null };
+  let file: { id: string; type?: string | null; filename_download?: string | null; description?: string | null; folder?: string | null; uploaded_by?: unknown };
   try {
     file = (await directus.request(
-      readFile(id, { fields: ["id", "type", "filename_download", "description", "folder"] })
+      readFile(id, { fields: ["id", "type", "filename_download", "description", "folder", "uploaded_by"] })
     )) as typeof file;
   } catch {
     throw createError({ statusCode: 404, statusMessage: "File not found" });
@@ -220,10 +226,6 @@ export default defineEventHandler(async (event) => {
       const filed = await emailAttachmentOrgId(file.folder);
       if (filed) email = await mayOpenLinkedEmailFile(event, id, filed);
     }
-    if (owners.size === 0 && lease !== true && receipt !== true && meeting !== true && email !== true) {
-      throw createError({ statusCode: 403, statusMessage: "Not authorized to read this file." });
-    }
-
     let allowed = lease === true || receipt === true || meeting === true || email === true;
     for (const orgId of allowed ? [] : owners) {
       const [member, admin] = await Promise.all([
@@ -240,6 +242,11 @@ export default defineEventHandler(async (event) => {
         allowed = true;
         break;
       }
+    }
+    if (!allowed && !isRecordFileMarker(file.description) && (await mayOpenThreadFile(event, file))) {
+      return streamDirectusFile(event, file, {
+        attachment: !opensInBrowser(file.type) || getQuery(event).download !== undefined,
+      });
     }
     if (!allowed) {
       throw createError({ statusCode: 403, statusMessage: "Not authorized to read this file." });

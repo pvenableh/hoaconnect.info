@@ -9,7 +9,7 @@ import { useStorageFormat } from "#core/app/composables/useStorageFormat";
 
 const props = defineProps<{ ids?: string[] | null }>();
 
-const { getUrl } = useDirectusFiles();
+const { getUrl, getAuthUrl } = useDirectusFiles();
 const { formatFileSize, fileKind, isImage, iconForKind, colorForKind, fileLabel } = useStorageFormat();
 
 interface Meta {
@@ -29,20 +29,9 @@ async function load() {
     return;
   }
   try {
-    const res = await $fetch<Meta[]>("/api/directus/files", {
-      method: "POST",
-      body: {
-        operation: "list",
-        query: {
-          filter: { id: { _in: idList.value } },
-          fields: ["id", "title", "filename_download", "type", "filesize"],
-          limit: idList.value.length,
-        },
-      },
-    });
-    // Preserve original order.
-    const byId = new Map((res || []).map((f) => [f.id, f]));
-    files.value = idList.value.map((id) => byId.get(id)).filter(Boolean) as Meta[];
+    // In the order asked; a file the viewer may be told nothing about has no name.
+    const res = await $fetch<Meta[]>("/api/hoa/channels/attachments", { method: "POST", body: { ids: idList.value } });
+    files.value = (res || []).map((f) => ({ ...f, title: f.title || f.filename_download || "Attachment" }));
   } catch {
     files.value = [];
   }
@@ -52,7 +41,9 @@ watch(idList, load, { immediate: true });
 
 const thumb = (id: string) => getUrl(id, { width: 240, height: 240, fit: "cover", quality: 80 }) || "";
 const open = (id: string) => getUrl(id) || "";
-const download = (id: string) => `${getUrl(id)}?download`;
+// Not an image, so Directus serves it to no one directly: the app does, to
+// whoever may read the message.
+const download = (id: string) => getAuthUrl(id, { download: true }) || "";
 
 // The images, one sheet: open on the tapped one, step through the rest.
 const images = computed(() => files.value.filter((f) => isImage(f.type)));

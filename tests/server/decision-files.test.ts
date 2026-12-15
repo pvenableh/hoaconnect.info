@@ -16,6 +16,7 @@ const other = (name: string) => async () => {
   return null;
 };
 vi.mock("#core/server/utils/governing-sources", () => ({ mayOpenGoverningSourceFile: other("governing") }));
+vi.mock("#core/server/utils/thread-files", () => ({ mayOpenThreadFile: async () => false, opensInBrowser: () => true }));
 vi.mock("#core/server/utils/lease-documents", () => ({ mayOpenLeaseDocument: other("lease") }));
 vi.mock("#core/server/utils/expense-receipts", () => ({ mayOpenExpenseReceipt: other("receipt") }));
 vi.mock("#core/server/utils/meeting-audience", () => ({ mayOpenMeetingFile: other("meeting") }));

@@ -12,7 +12,11 @@ const TRANSFORM_KEYS = ["width", "height", "fit", "quality", "format", "key", "d
 export async function streamDirectusFile(
   event: H3Event,
   file: { id: string; filename_download?: string | null },
-  opts: { transforms?: boolean } = {}
+  opts: {
+    transforms?: boolean;
+    /** Save it rather than show it: a member's own upload that could run as a page here (thread-files.ts). */
+    attachment?: boolean;
+  } = {}
 ) {
   const config = useRuntimeConfig();
   const url = config.directus?.url || config.public.directusUrl;
@@ -41,9 +45,14 @@ export async function streamDirectusFile(
   if (contentType) setResponseHeader(event, "Content-Type", contentType);
   const length = Number(upstream.headers.get("content-length"));
   if (Number.isFinite(length) && length > 0) setResponseHeader(event, "Content-Length", length);
+  const disposition = opts.attachment ? "attachment" : "inline";
   if (file.filename_download) {
-    setResponseHeader(event, "Content-Disposition", `inline; filename="${file.filename_download.replace(/"/g, "")}"`);
+    setResponseHeader(event, "Content-Disposition", `${disposition}; filename="${file.filename_download.replace(/"/g, "")}"`);
+  } else if (opts.attachment) {
+    setResponseHeader(event, "Content-Disposition", disposition);
   }
+  // Shown or saved as the type it was stored as, never as what it looks like.
+  setResponseHeader(event, "X-Content-Type-Options", "nosniff");
   // A shared cache must never hold one member's document for the next visitor.
   setResponseHeader(event, "Cache-Control", "private, no-store");
 
