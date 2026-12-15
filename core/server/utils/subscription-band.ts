@@ -139,7 +139,7 @@ export type BandKey = "bd_units" | "bd_org" | "bd_bands";
 export function bandSpecs(orgId: string): Record<BandKey, BatchSpec> {
   return {
     bd_units: { collection: "hoa_units", count: "*", filter: { organization: { _eq: orgId } } },
-    bd_org: { collection: "hoa_organizations", filter: { id: { _eq: orgId } }, fields: ["declared_units"], limit: 1 },
+    bd_org: { collection: "hoa_organizations", filter: { id: { _eq: orgId } }, fields: ["declared_units", "billing_cycle"], limit: 1 },
     bd_bands: {
       collection: "subscription_plans",
       filter: { status: { _eq: "published" }, is_active: { _eq: true } },

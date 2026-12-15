@@ -42,13 +42,16 @@ const { data: organization, pending, error } = await useAsyncData(
   }
 );
 
+// Carries the sign-in when the page is drawn on the server; plain $fetch doesn't,
+// so opening or refreshing the page would be refused.
+const requestFetch = useRequestFetch();
 // Check if user already has a pending request or is a member
 const { data: existingStatus, refresh: refreshStatus } = await useAsyncData(
   `join-request-status-${slug.value}`,
   async () => {
     if (!organization.value?.id) return null;
     try {
-      const response = await $fetch("/api/hoa/check-membership", {
+      const response = await requestFetch("/api/hoa/check-membership", {
         method: "POST",
         body: { organizationId: organization.value.id },
       });

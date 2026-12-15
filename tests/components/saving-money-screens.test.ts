@@ -46,6 +46,7 @@ function held<T = unknown>() {
 vi.stubGlobal("onMounted", onMounted);
 vi.stubGlobal("onBeforeUnmount", onBeforeUnmount);
 vi.stubGlobal("definePageMeta", () => {});
+vi.stubGlobal("useRequestFetch", () => (globalThis as any).$fetch);
 vi.stubGlobal("useAsyncData", (_key: unknown, handler: () => Promise<unknown>, opts: any = {}) => {
   const data = ref(opts.default?.() ?? null) as Ref<unknown>;
   const status = ref("pending");

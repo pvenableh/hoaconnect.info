@@ -6,12 +6,13 @@
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
-import { computed, defineComponent, h, onMounted, ref, resolveComponent, Suspense, watch } from "vue";
+import { computed, defineComponent, h, onBeforeUnmount, onMounted, ref, resolveComponent, Suspense, watch } from "vue";
 
 vi.stubGlobal("ref", ref);
 vi.stubGlobal("computed", computed);
 vi.stubGlobal("watch", watch);
 vi.stubGlobal("onMounted", onMounted);
+vi.stubGlobal("onBeforeUnmount", onBeforeUnmount);
 vi.stubGlobal("resolveComponent", resolveComponent);
 vi.mock("vue-sonner", () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 vi.mock("@/components/ui/dialog", () => {
@@ -25,21 +26,35 @@ vi.mock("#core/app/composables/useStorageFormat", () => ({ useStorageFormat: () 
 
 const fetchMock = vi.fn();
 vi.stubGlobal("$fetch", (...a: unknown[]) => fetchMock(...a));
+// What a page drawn on the server must ask with: plain $fetch carries no sign-in there.
+const requestFetch = vi.fn();
+vi.stubGlobal("useRequestFetch", () => requestFetch);
+const route = { query: {} as Record<string, string> };
+const replace = vi.fn();
+const refreshMemberships = vi.fn(async () => {});
+vi.stubGlobal("useRoute", () => route);
+vi.stubGlobal("useRouter", () => ({ replace }));
 vi.stubGlobal("definePageMeta", () => {});
 vi.stubGlobal("useDirectusAuth", () => ({ user: ref({ email: "board@elm.example" }) }));
 const org = ref<Record<string, unknown>>({ subscription_status: "active", is_free_account: false });
-vi.stubGlobal("useSelectedOrg", async () => ({ currentOrg: computed(() => ({ organization: org.value })), selectedOrgId: ref("o1") }));
+vi.stubGlobal("useSelectedOrg", async () => ({ currentOrg: computed(() => ({ organization: org.value })), selectedOrgId: ref("o1"), refreshMemberships }));
 const QUOTE = {
+  cycle: "monthly",
   units: 40,
   band: { slug: "b2", name: "Mid", minUnits: 26, maxUnits: 75, contactOnly: false },
-  monthly: { available: true, periodAmount: 149, firstInvoiceCents: 14900 },
+  monthly: { available: true, periodAmount: 149, onboardingAmount: 1500, firstInvoiceCents: 164900 },
   annual: { available: true, periodAmount: 1490, firstInvoiceCents: 149000 },
   ladder: [
     { slug: "b1", name: "Small", minUnits: 1, maxUnits: 25, priceMonthly: 99, priceYearly: 990, contactOnly: false, current: false },
     { slug: "b2", name: "Mid", minUnits: 26, maxUnits: 75, priceMonthly: 149, priceYearly: 1490, contactOnly: false, current: true },
   ],
 };
-vi.stubGlobal("useAsyncData", async () => ({ data: ref(QUOTE), pending: ref(false), error: ref(null) }));
+const quote = ref<Record<string, unknown>>(QUOTE);
+const refreshQuote = vi.fn(async () => {});
+vi.stubGlobal("useAsyncData", async (_key: string, read: () => unknown) => {
+  read();
+  return { data: quote, pending: ref(false), error: ref(null), refresh: refreshQuote };
+});
 
 const { default: SubscriptionSettingsCard } = await import("../../app/components/Settings/SubscriptionSettingsCard.vue");
 const { default: SubscriptionPage } = await import("../../app/pages/settings/subscription.vue");
@@ -86,6 +101,7 @@ const stubs = {
 beforeEach(() => {
   setAddon.mockClear();
   fetchMock.mockReset();
+  requestFetch.mockClear();
   org.value = { subscription_status: "active", is_free_account: false };
 });
 
@@ -143,6 +159,46 @@ describe("/settings/subscription", () => {
     expect(ladder).toHaveLength(2);
     expect(ladder[1]!.text()).toContain("Mid · yours");
     expect(w.find("a[href='mailto:support@hoaconnect.info']").exists()).toBe(true);
+  });
+
+  it("asks for the price with the sign-in, so opening or refreshing the page works", async () => {
+    await mountPage();
+    expect(requestFetch).toHaveBeenCalledWith("/api/org/billing/band", { query: { organizationId: "o1" } });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("back from paying, it says so instead of asking again, until the community is active", async () => {
+    vi.useFakeTimers();
+    try {
+      org.value = { subscription_status: "trial", is_free_account: false, trial_ends_at: "2026-12-30T00:00:00Z" };
+      route.query = { redirect_status: "succeeded", payment_intent_client_secret: "pi_secret" };
+      const w = await mountPage();
+      expect(w.find("[data-testid=subscription-paid]").text()).toContain("no need to pay again");
+      expect(w.find("[data-testid=subscription-subscribe]").exists()).toBe(false);
+      expect(replace).toHaveBeenCalledWith({ query: { redirect_status: "succeeded" } });
+
+      refreshMemberships.mockImplementation(async () => void (org.value = { subscription_status: "active", is_free_account: false }));
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(w.find("[data-testid=subscription-paid]").exists()).toBe(false);
+      expect(w.find("[data-testid=subscription-status]").text()).toBe("Active");
+      expect(refreshQuote).toHaveBeenCalledTimes(1);
+      const asked = refreshMemberships.mock.calls.length;
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(refreshMemberships).toHaveBeenCalledTimes(asked);
+    } finally {
+      vi.useRealTimers();
+      route.query = {};
+    }
+  });
+
+  it("a yearly subscriber reads the yearly price, with no first-invoice fee", async () => {
+    org.value = { subscription_status: "active", is_free_account: false };
+    quote.value = { ...QUOTE, cycle: "annual" };
+    const w = await mountPage();
+    expect(w.find("[data-testid=subscription-price]").text()).toContain("$1,490");
+    expect(w.text()).toContain("/year");
+    expect(w.text()).not.toContain("onboarding");
+    quote.value = QUOTE;
   });
 
   it("Manage billing opens the Stripe portal through the same route", async () => {

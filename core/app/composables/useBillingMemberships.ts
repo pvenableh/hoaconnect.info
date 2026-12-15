@@ -13,13 +13,15 @@ export interface BillingMembership {
 
 export const useBillingMemberships = () => {
   const { loggedIn } = useUserSession();
+  // Carries the sign-in when the page is drawn on the server (plain $fetch doesn't).
+  const requestFetch = useRequestFetch();
 
   const { data, pending, refresh } = useAsyncData(
     "billing-memberships",
     async () => {
       if (!loggedIn.value) return [] as BillingMembership[];
       try {
-        const res = await $fetch<{ accounts: BillingMembership[] }>(
+        const res = await requestFetch<{ accounts: BillingMembership[] }>(
           "/api/billing-account/mine"
         );
         return res.accounts || [];

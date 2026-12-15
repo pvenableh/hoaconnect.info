@@ -43,6 +43,8 @@ export default defineEventHandler(async (event) => {
 
   return {
     units,
+    /** What a subscriber pays by; monthly until they have paid. */
+    cycle: (read?.bd_org?.[0] as any)?.billing_cycle === "yearly" ? ("annual" as const) : ("monthly" as const),
     band: band
       ? {
           slug: band.slug ?? null,

@@ -9,6 +9,9 @@ definePageMeta({ middleware: ["auth"], layout: "auth" });
 
 const route = useRoute();
 const accountId = computed(() => String(route.params.accountId));
+// Carries the sign-in when the page is drawn on the server; plain $fetch doesn't,
+// so opening or refreshing the page would be refused.
+const requestFetch = useRequestFetch();
 const { user } = useDirectusAuth();
 const { accounts: billingAccounts } = useBillingMemberships();
 const { confirm, alert } = useConfirm();
@@ -22,7 +25,7 @@ const canManage = computed(
 
 const { data, pending: reading, error, refresh } = await useAsyncData(
   `billing-overview-${accountId.value}`,
-  () => $fetch("/api/billing-account/overview", { query: { accountId: accountId.value } }),
+  () => requestFetch("/api/billing-account/overview", { query: { accountId: accountId.value } }),
   { watch: [accountId] }
 );
 

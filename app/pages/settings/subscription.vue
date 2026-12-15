@@ -16,8 +16,11 @@ definePageMeta({
   layout: "auth",
 });
 
+// Carries the sign-in when the page is drawn on the server; plain $fetch doesn't,
+// so opening or refreshing the page would be refused.
+const requestFetch = useRequestFetch();
 const { user } = useDirectusAuth();
-const { currentOrg, selectedOrgId } = await useSelectedOrg();
+const { currentOrg, selectedOrgId, refreshMemberships } = await useSelectedOrg();
 
 interface Quote {
   available: boolean;
@@ -29,6 +32,7 @@ interface Quote {
 }
 interface BandQuote {
   units: number;
+  cycle: "monthly" | "annual";
   band: { slug: string | null; name: string | null; minUnits: number | null; maxUnits: number | null; contactOnly: boolean } | null;
   monthly: Quote;
   annual: Quote;
@@ -44,11 +48,11 @@ interface BandQuote {
   }>;
 }
 
-const { data: quote, pending: quotePending, error: quoteError } = await useAsyncData(
+const { data: quote, pending: quotePending, error: quoteError, refresh: refreshQuote } = await useAsyncData(
   "org-billing-band",
   () =>
     selectedOrgId.value
-      ? $fetch<BandQuote>("/api/org/billing/band", { query: { organizationId: selectedOrgId.value } })
+      ? requestFetch<BandQuote>("/api/org/billing/band", { query: { organizationId: selectedOrgId.value } })
       : Promise.resolve(null),
   { watch: [selectedOrgId] }
 );
@@ -58,7 +62,9 @@ const intervalItems = [
   { value: "monthly", label: "Monthly" },
   { value: "annual", label: "Annual" },
 ];
-const activeQuote = computed<Quote | null>(() => (quote.value ? quote.value[interval.value] : null));
+/** The interval on show: what a subscriber pays by, else the one picked here. */
+const shownInterval = computed(() => (canSubscribe.value ? interval.value : (quote.value?.cycle ?? "monthly")));
+const activeQuote = computed<Quote | null>(() => (quote.value ? quote.value[shownInterval.value] : null));
 
 /** Annual saving vs twelve months, from the band's own prices (not a slogan). */
 const annualSaving = computed(() => {
@@ -125,6 +131,28 @@ const statusChip = computed(
 const canSubscribe = computed(
   () => !currentSubscription.value.isFreeAccount && currentSubscription.value.status !== "active"
 );
+
+// Back from Stripe, paid, and waiting for its word to reach the community
+// (seconds by card, days by bank): no invitation to pay again meanwhile.
+const route = useRoute();
+const router = useRouter();
+const paid = ref(route.query.redirect_status === "succeeded");
+const settling = computed(() => paid.value && canSubscribe.value);
+let recheck: ReturnType<typeof setTimeout> | undefined;
+onMounted(() => {
+  if (!paid.value) return;
+  // Stripe's secret has no business staying in the address.
+  if (route.query.payment_intent_client_secret) router.replace({ query: { redirect_status: "succeeded" } });
+  let left = 10;
+  const look = async () => {
+    if (!settling.value || left-- <= 0) return;
+    await refreshMemberships().catch(() => {});
+    if (settling.value) recheck = setTimeout(look, 3000);
+    else await refreshQuote();
+  };
+  recheck = setTimeout(look, 1500);
+});
+onBeforeUnmount(() => clearTimeout(recheck));
 
 const handleSubscribe = async () => {
   if (!selectedOrgId.value) return;
@@ -205,7 +233,14 @@ const handleManageBilling = async () => {
           </AppGroupedField>
         </AppGroupedList>
 
-        <div v-if="currentSubscription.isFreeAccount" class="flex items-start gap-3 px-4">
+        <div v-if="settling" class="flex items-start gap-3 px-4" role="status" data-testid="subscription-paid">
+          <Icon name="i-lucide-circle-check" class="w-5 h-5 text-success flex-shrink-0 mt-0.5" />
+          <p class="text-sm t-text-secondary">
+            Thank you. Your payment went through to Stripe, and your subscription is being set up. A card takes a few
+            seconds; a bank payment can take a few days. There's no need to pay again.
+          </p>
+        </div>
+        <div v-else-if="currentSubscription.isFreeAccount" class="flex items-start gap-3 px-4">
           <Icon name="i-lucide-gift" class="w-5 h-5 text-primary flex-shrink-0 mt-0.5" />
           <p class="text-sm t-text-secondary">
             Your community has a free account with full access. No subscription payment is required.
@@ -269,14 +304,14 @@ const handleManageBilling = async () => {
               <span class="text-xl font-bold t-text tabular-nums" data-testid="subscription-price">
                 {{ formatPrice(activeQuote.periodAmount) }}
               </span>
-              <span class="t-text-muted">/{{ interval === "annual" ? "year" : "month" }}</span>
-              <span v-if="interval === 'annual' && annualSaving" class="block text-sm text-success">
+              <span class="t-text-muted">/{{ shownInterval === "annual" ? "year" : "month" }}</span>
+              <span v-if="shownInterval === 'annual' && annualSaving" class="block text-sm text-success">
                 saves {{ annualSaving }}% over monthly
               </span>
             </AppGroupedField>
           </AppGroupedList>
 
-          <div :ref="saving.root" class="space-y-3 px-4">
+          <div v-if="!settling" :ref="saving.root" class="space-y-3 px-4">
             <AppSegmentedControl
               v-if="canSubscribe && !quote.band?.contactOnly"
               v-model="interval"
@@ -286,7 +321,7 @@ const handleManageBilling = async () => {
             />
 
             <template v-if="activeQuote?.available">
-              <p v-if="activeQuote.onboardingAmount" class="text-sm t-text-secondary">
+              <p v-if="canSubscribe && activeQuote.onboardingAmount" class="text-sm t-text-secondary">
                 Plus a one-time {{ formatPrice(activeQuote.onboardingAmount) }} onboarding fee on the first invoice —
                 {{ formatPrice((activeQuote.firstInvoiceCents ?? 0) / 100) }} today.
               </p>
