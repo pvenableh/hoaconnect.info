@@ -145,7 +145,7 @@ describe("the Approvals page", () => {
     const list = await h.approvals!(ev({ query: { orgId: ORG, view: "open" } }));
     const item = list.approvals.find((a: any) => a.id === p.approval);
     expect(item.kind).toBe("transfer");
-    expect(item.subject).toEqual({ type: "transfer", id: p.id, from: "Operating", to: "Reserve", amount: 5000, reason: "Annual contribution", status: "proposed" });
+    expect(item.subject).toEqual({ type: "transfer", id: p.id, transferKind: "fund_move", from: "Operating", to: "Reserve", amount: 5000, reason: "Annual contribution", status: "proposed" });
     const one = await h.approval!(ev({ params: { id: p.approval }, query: { orgId: ORG } }));
     expect(one.approval.subject).toMatchObject({ type: "transfer", from: "Operating", to: "Reserve", amount: 5000 });
   });
@@ -162,6 +162,27 @@ describe("proposing", () => {
     expect(notice.message).toContain("$5,000.00 from Operating to Reserve");
     expect(notice.recipientUserIds).not.toContain(WHO.ann.userId);
     expect(cap.ledger).toEqual([]);
+  });
+
+  it("takes what the money is: a fund move unless said, and a bank move all the way to the Ledger", async () => {
+    as(WHO.ann);
+    await propose();
+    expect(transfers()[0]).toMatchObject({ kind: "fund_move" });
+    expect(await status(propose({ kind: "loan" }))).toBe(400);
+    cap.notices.length = 0;
+    const p = await proposed({ kind: "bank_move", reason: "Reserve's share" });
+    expect(cap.notices[0].message).toContain("from Operating to Reserve between banks needs your approval");
+    expect((await h.list!(ev({ query: { orgId: ORG } }))).transfers.map((t: any) => t.kind).sort()).toEqual(["bank_move", "fund_move"]);
+    const one = await h.approval!(ev({ params: { id: p.approval }, query: { orgId: ORG } }));
+    expect(one.approval.subject).toMatchObject({ transferKind: "bank_move" });
+    as(WHO.pat);
+    await decide(p.approval, "approve");
+    as(WHO.sam);
+    await decide(p.approval, "approve");
+    as(WHO.ann);
+    await done(p.id, { date: "2026-12-02" });
+    expect(cap.ledger.at(-1)!.summary).toContain("$5,000.00 moved between banks, from Operating to Reserve: Reserve's share.");
+    expect(cap.ledger.at(-1)!.payload).toMatchObject({ kind: "bank_move" });
   });
 
   it("refuses the same fund, a closed fund, another community's fund and bad amounts, and writes nothing", async () => {

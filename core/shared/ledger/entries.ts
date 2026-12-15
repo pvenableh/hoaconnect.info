@@ -27,6 +27,7 @@ import type { LedgerActor, LedgerEntry, LedgerVisibility } from "./entry";
 import { LEDGER_SCHEMA_VERSION } from "./entry";
 import { defaultVisibilityFor } from "./events";
 import { ideaLedgerOutcome } from "../ideas/status";
+import { isBankMove } from "../funds/bank-move";
 import { levelLabel, type FinanceLevel } from "../finance/levels";
 import { reportPeriodLabel } from "../finance/reports";
 import {
@@ -1046,7 +1047,12 @@ export interface TransferSubject {
   readonly toName: string;
   readonly amount: unknown;
   readonly reason: string;
+  /** `bank_move`: a fund's own money changes banks (bank-move.ts). Absent: a fund move. */
+  readonly kind?: string | null;
 }
+
+/** What the money moves between: "funds", or for a bank move "banks". */
+export const transferBetween = (t: { readonly kind?: string | null }): string => (isBankMove(t) ? "banks" : "funds");
 
 /** "$5,000.00 from Operating to Reserve", for a decision or a notice. */
 export const transferPhrase = (t: TransferSubject): string => `${formatMoney(toLedgerAmount(t.amount))} from ${t.fromName} to ${t.toName}`;
@@ -1159,7 +1165,7 @@ export function buildMoneyDecisionEntry(input: {
       : input.kind === "opening" && input.opening
       ? `the opening adjustment "${input.opening.phrase}"`
       : input.kind === "transfer" && input.transfer
-      ? `moving ${transferPhrase(input.transfer)} between funds`
+      ? `moving ${transferPhrase(input.transfer)} between ${transferBetween(input.transfer)}`
       : input.kind === "waive" && input.charge
       ? `waiving ${waiverPhrase(input.charge)}`
       : input.kind === "move" && input.charge
@@ -1196,6 +1202,7 @@ export function buildMoneyDecisionEntry(input: {
             to_fund: input.transfer.toName,
             amount: toLedgerAmount(input.transfer.amount),
             reason: input.transfer.reason,
+            ...(isBankMove(input.transfer) ? { kind: "bank_move" } : {}),
           }
         : (input.kind === "waive" || input.kind === "move") && input.charge
           ? chargePayload(input.charge, input.organizationName)
@@ -2275,6 +2282,7 @@ export function buildFundClosedEntry(input: {
 
 /**
  *   "$5,000.00 moved from Operating to Reserve: Annual contribution. Approved by …"
+ *   "$640.00 moved between banks, from Operating to Reserve: …"   (a bank move)
  * Owners see it only when both funds are owner-visible (Q1).
  */
 export function buildFundTransferDoneEntry(input: {
@@ -2285,6 +2293,8 @@ export function buildFundTransferDoneEntry(input: {
   readonly to: FundSubject;
   readonly amount: unknown;
   readonly reason: string;
+  /** The transfer's `kind`. */
+  readonly transferKind?: string | null;
   readonly approvedBy: readonly string[];
   readonly reference?: string | null;
   /** A bank-pair transfer: the day the bank shows it (the later of its two rows). */
@@ -2294,6 +2304,7 @@ export function buildFundTransferDoneEntry(input: {
 }): LedgerEntry {
   const amount = toLedgerAmount(input.amount);
   const reason = input.reason.trim();
+  const bank = isBankMove({ kind: input.transferKind });
   const seen = input.seenAtBank ? `, seen at the bank on ${formatDay(input.seenAtBank)}` : "";
   const tail = reason ? `${seen}: ${reason}${/[.!?]$/.test(reason) ? "" : "."}` : `${seen}.`;
   const by = input.approvedBy.length ? ` Approved by ${andList(input.approvedBy)}.` : "";
@@ -2306,7 +2317,7 @@ export function buildFundTransferDoneEntry(input: {
     actor_name: input.actor.name,
     actor_email: input.actor.email,
     visibility: fundVisibility("fund_transfer_done", input.from.ownerVisible && input.to.ownerVisible),
-    summary: `${formatMoney(amount)} moved from ${input.from.name} to ${input.to.name}${tail}${by}`,
+    summary: `${formatMoney(amount)} moved ${bank ? "between banks, " : ""}from ${input.from.name} to ${input.to.name}${tail}${by}`,
     payload: {
       organization_name: input.organizationName,
       transfer_id: input.transferId,
@@ -2316,6 +2327,7 @@ export function buildFundTransferDoneEntry(input: {
       reason,
       approved_by: [...input.approvedBy],
       reference: input.reference ?? null,
+      ...(bank ? { kind: "bank_move" } : {}),
       ...(input.seenAtBank ? { seen_at_bank: input.seenAtBank } : {}),
     },
   };

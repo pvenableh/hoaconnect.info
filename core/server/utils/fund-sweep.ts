@@ -6,7 +6,7 @@
 import { readItems } from "@directus/sdk";
 import { FEED_ONLY } from "#core/shared/bank/past-rows";
 import { operatingFundOf, type FundRow } from "#core/shared/funds/balances";
-import { sweepAccountFor, sweepSuggestions, type SweepBankAccount, type SweepSuggestion, type SweepTransfer } from "#core/shared/funds/sweep";
+import { sweepAccountFor, sweepSuggestions, type SweepBankAccount, type SweepInput, type SweepSuggestion, type SweepTransfer } from "#core/shared/funds/sweep";
 import { receivablesFieldsOn } from "./allocations";
 import { isSchemaMissing } from "#core/server/bank/sync";
 import { readPayoutContext } from "./payout-accounts";
@@ -22,6 +22,8 @@ export interface SweepState {
   funds: any[];
   accounts: SweepBankAccount[];
   items: SweepSuggestion[];
+  /** What the items were read from, for `likelyPairKind` and `openTransferForPair`. Null with no operating fund, or routed with no payout context. */
+  input: SweepInput | null;
 }
 
 /** Null before the bank schema is applied: there is no bank to move money in. */
@@ -49,7 +51,7 @@ export async function readSweepState(orgId: string): Promise<SweepState | null> 
       expenses: { collection: "payment_expenses", fields: ["id", "fund", "status", "amount", "paid_date", "expense_date"], filter: { ...org, status: { _eq: "paid" } }, limit: -1 },
       transfers: {
         collection: "fund_transfers",
-        fields: ["id", "from_fund", "to_fund", "amount", "status", "date", "date_created", "source", "from_account", "to_account"],
+        fields: ["id", "from_fund", "to_fund", "amount", "status", "date", "date_created", "source", "kind", "from_account", "to_account"],
         filter: { ...org, status: { _in: ["proposed", "approved", "done"] } },
         limit: -1,
       },
@@ -72,7 +74,7 @@ export async function readSweepState(orgId: string): Promise<SweepState | null> 
   const routing = row?.fund_routing === "routed" ? "routed" : "sweep";
   const accounts: SweepBankAccount[] = (read.accounts ?? []).map((a) => ({ ...a, id: String(a.id), fund: refOf(a.fund) }));
   const state = { routing, timezone: row?.timezone ?? null, funds, accounts } as const;
-  if (!operatingFundId) return { ...state, operatingFundId: "", items: [] };
+  if (!operatingFundId) return { ...state, operatingFundId: "", items: [], input: null };
 
   // Where each row went through, as the funds page reads it (funds/index.get).
   const receiving = accounts.find((a) => a.receives_payments && a.status !== "hidden" && a.status !== "statements")?.id ?? null;
@@ -89,10 +91,10 @@ export async function readSweepState(orgId: string): Promise<SweepState | null> 
   }
 
   const routed = routing === "routed" ? (await readPayoutContext(orgId)).input : null;
-  const items =
+  const input: SweepInput | null =
     routing === "routed" && !routed
-      ? []
-      : sweepSuggestions({
+      ? null
+      : {
           operatingFundId,
           funds: funds as never,
           accounts,
@@ -106,8 +108,8 @@ export async function readSweepState(orgId: string): Promise<SweepState | null> 
           linkedTransferIds: [...linked],
           deposits,
           routed,
-        });
-  return { ...state, operatingFundId, items };
+        };
+  return { ...state, operatingFundId, items: input ? sweepSuggestions(input) : [], input };
 }
 
 /** "Reserve savings ••6789". */

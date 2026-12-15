@@ -1,9 +1,8 @@
 /** The transfer kind's schema script against a fake Directus (docs/plan-payments-easy.md §15). */
 import { describe, expect, it } from "vitest";
 import { runFundTransferKind, writtenByIMovedIt, type TransferKindApi } from "../../scripts/lib/fund-transfer-kind";
-import { movedAtBankSentence } from "#core/shared/funds/bank-move";
 
-const SHARE = `Reserve's share of 6 payments since Nov 30. ${movedAtBankSentence("Dec 9")}`;
+const SHARE = `Reserve's share of 6 payments since Nov 30. Moved at the bank Dec 9.`;
 
 function fake(opts: { kind?: string | null; rules?: any[] } = {}) {
   const fields: any[] = ["id", "reason", "source", "date", "status"].map((field) => ({ field, type: "string" }));

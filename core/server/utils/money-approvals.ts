@@ -29,6 +29,7 @@ import {
   buildExpenseApprovedEntry,
   buildPaymentPlanApprovedEntry,
   buildExpenseVoidedEntry,
+  transferBetween,
   transferPhrase,
   buildFundTransferDoneEntry,
   type TransferSubject,
@@ -466,7 +467,7 @@ export async function openWaiversFor(orgId: string, chargeId: string): Promise<A
 }
 
 export const TRANSFER_FIELDS = [
-  "id", "organization", "from_fund", "to_fund", "amount", "date", "reason", "status", "approval", "reference", "proposed_by", "done_by", "date_created",
+  "id", "organization", "from_fund", "to_fund", "amount", "date", "reason", "status", "kind", "approval", "reference", "proposed_by", "done_by", "date_created",
 ] as const;
 
 /** One fund transfer of the community, 404 otherwise. */
@@ -496,6 +497,7 @@ export async function transferSubject(orgId: string, row: any): Promise<Transfer
     toName: f(to)?.name ?? "a fund",
     amount: row.amount,
     reason: String(row.reason ?? ""),
+    kind: row.kind ?? null,
     fromOwnerVisible: !!f(from)?.owner_visible,
     toOwnerVisible: !!f(to)?.owner_visible,
   };
@@ -664,7 +666,7 @@ export async function notifyApprovers(input: {
     : kind === "opening"
       ? `${what}: this opening adjustment needs your approval.`
       : kind === "transfer"
-      ? `Moving ${what} between funds needs your approval.`
+      ? `Moving ${what} between ${transferBetween(input.transfer!)} needs your approval.`
       : kind === "waive"
       ? `Waiving ${what} needs your approval.`
       : kind === "move"
@@ -845,9 +847,8 @@ const bankSchemaMissing = (e: unknown): boolean => {
 
 /**
  * Whether the bank has shown a transfer: it came from a confirmed pair of feed
- * rows (docs/spec-bank-accounts.md Decided 4), or it is a move recorded by I
- * Moved It (`date` set while open, docs/spec-fund-routing.md §6) whose pair has
- * since been linked to it. The bank's day is the later of its rows still linked
+ * rows (docs/spec-bank-accounts.md Decided 4), or it is one recorded by I Moved
+ * It or proposed by hand whose pair has since been linked to it. The bank's day is the later of its rows still linked
  * (a row the bank removed since may have lost its link; null when none is
  * left). One request. Null for any other manual transfer, and before the bank
  * schema is applied (the fields do not exist, so nothing can be a bank pair).
@@ -855,11 +856,11 @@ const bankSchemaMissing = (e: unknown): boolean => {
 export async function bankPairOf(orgId: string, transferId: string): Promise<{ date: string | null; rowIds: string[] } | null> {
   try {
     const read = (await readItemsBatch({
-      transfer: { collection: "fund_transfers", fields: ["id", "source", "date"], filter: { organization: { _eq: orgId }, id: { _eq: transferId } }, limit: 1 },
+      transfer: { collection: "fund_transfers", fields: ["id", "source"], filter: { organization: { _eq: orgId }, id: { _eq: transferId } }, limit: 1 },
       rows: { collection: "bank_transactions", fields: ["id", "date"], filter: { organization: { _eq: orgId }, transfer: { _eq: transferId } }, limit: -1 },
     } as Record<string, ReadSpec>)) as Record<string, any[]>;
     const t = read.transfer?.[0];
-    if (t?.source !== "bank_pair" && !(t?.date && read.rows?.length)) return null;
+    if (t?.source !== "bank_pair" && !(t && read.rows?.length)) return null;
     const days = (read.rows ?? []).map((r) => String(r.date ?? "").slice(0, 10)).filter(Boolean).sort();
     return { date: days.at(-1) ?? null, rowIds: (read.rows ?? []).map((r) => String(r.id)) };
   } catch (e) {
@@ -979,6 +980,7 @@ async function settleTransfer(input: {
           to: { fundId: String(idOf(transfer.to_fund)), name: subject.toName, kind: "", ownerVisible: subject.toOwnerVisible },
           amount: transfer.amount,
           reason: subject.reason,
+          transferKind: subject.kind,
           approvedBy: approverNames(input.decisions, names),
           reference: transfer.reference ?? null,
           seenAtBank: pair?.date ?? null,

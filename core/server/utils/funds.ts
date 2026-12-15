@@ -85,7 +85,7 @@ export async function readFundRows(
     },
     transfers: {
       collection: "fund_transfers",
-      fields: ["id", "from_fund", "to_fund", "amount", "status", "date", "reason"],
+      fields: ["id", "from_fund", "to_fund", "amount", "status", "date", "reason", "kind"],
       filter: { ...org, status: { _eq: "done" }, ...(f ? { _or: [{ from_fund: { _eq: f } }, { to_fund: { _eq: f } }] } : {}) },
       sort: ["-date"],
       limit: -1,

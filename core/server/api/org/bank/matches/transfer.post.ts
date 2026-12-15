@@ -1,5 +1,5 @@
 /**
- * POST /api/org/bank/matches/transfer — { orgId, outId, inId, reason? }
+ * POST /api/org/bank/matches/transfer — { orgId, outId, inId, kind?, reason? }
  * (docs/spec-bank-accounts.md §4, Decided 4): these two feed rows are one
  * transfer between the community's own accounts.
  *
@@ -13,12 +13,15 @@
  *                    confirms cannot decide it). Approved, it is done at once,
  *                    dated by the bank (money-approvals settleTransfer). The
  *                    approvers are told. `reason` defaults to what the bank
- *                    shows.
- *   already recorded an open transfer from I Moved It between the same two
- *                    accounts, of the same amount, within five days
- *                    (docs/spec-fund-routing.md §6): the rows link to it and
- *                    no second transfer is made. Approved already, it is done
- *                    now, dated by the bank; proposed, approval finishes it
+ *                    shows. `kind` says whether it was the fund's own money
+ *                    (`bank_move`) or new money for it (`fund_move`): the bank
+ *                    cannot say, so without it 400 `kind_needed` (K-1,
+ *                    docs/plan-payments-easy.md §15)
+ *   already recorded a transfer from I Moved It or proposed by hand, of the
+ *                    same funds and amount (`openTransferForPair`): the rows
+ *                    link to it, it keeps its kind, and no second transfer is
+ *                    made. Approved already, it is done now, dated by the
+ *                    bank; proposed, approval finishes it
  *   same fund        the rows are paired; no transfer, no approval
  *
  * Both rows get `match_kind: transfer`, `pair` (each other) and `transfer`.
@@ -31,6 +34,7 @@
  */
 import { updateItem } from "@directus/sdk";
 import { z } from "zod";
+import { TRANSFER_KINDS } from "#core/shared/funds/bank-move";
 import { openTransferForPair } from "#core/shared/funds/sweep";
 import { buildFundTransferDoneEntry } from "#core/shared/ledger/entries";
 import { cents } from "#core/shared/money/charge-corrections";
@@ -45,6 +49,7 @@ const body = z
     orgId: z.string().min(1, "orgId is required"),
     outId: z.string().trim().min(1, "Choose the row the money left."),
     inId: z.string().trim().min(1, "Choose the row the money arrived."),
+    kind: z.enum(TRANSFER_KINDS, { message: "Say what the money is." }).nullable().optional(),
     reason: z.string().trim().max(1000, "Keep the reason to 1000 characters.").nullable().optional(),
   })
   .strict();
@@ -122,8 +127,8 @@ export default defineEventHandler(async (event) => {
   async function findRecorded() {
     if (from.id === to.id) return null;
     const candidates = await readBankRows("fund_transfers", {
-      filter: { ...org, from_account: { _eq: outAccount!.id }, to_account: { _eq: inAccount!.id }, status: { _in: ["proposed", "approved", "done"] } },
-      fields: ["id", "from_fund", "to_fund", "amount", "reason", "status", "date", "date_created", "source", "approval", "reference", "from_account", "to_account"],
+      filter: { ...org, from_fund: { _eq: from.id }, to_fund: { _eq: to.id }, status: { _in: ["proposed", "approved", "done"] } },
+      fields: ["id", "from_fund", "to_fund", "amount", "reason", "status", "date", "date_created", "source", "kind", "approval", "reference", "from_account", "to_account"],
       limit: -1,
     });
     if (!candidates.length) return null;
@@ -150,7 +155,8 @@ export default defineEventHandler(async (event) => {
       for (const id of [outId, inId]) await d.request(updateItem("bank_transactions" as any, id, clear as any, { fields: ["id"] } as any));
       return refuseBank(409, "already_matched");
     }
-    // Approved and now seen at the bank: done, dated by the later row.
+    // Approved and now seen at the bank: done, dated by the later row. A proposed one is finished by its
+    // approval, from the linked rows (`bankPairOf`); nothing is written on it, so undoing the pair leaves it as it was.
     if (transfer.status === "approved") {
       const seenAtBank = [String(out!.date), String(inn!.date)].map((x) => x.slice(0, 10)).sort()[1]!;
       await d.request(updateItem("fund_transfers" as never, transferId as never, { status: "done", date: seenAtBank } as never));
@@ -168,6 +174,7 @@ export default defineEventHandler(async (event) => {
             to: { fundId: to.id, name: subject.toName, kind: "", ownerVisible: subject.toOwnerVisible },
             amount: transfer.amount,
             reason: subject.reason,
+            transferKind: subject.kind,
             approvedBy: approverNames(decisions, names),
             reference: transfer.reference ?? null,
             seenAtBank,
@@ -193,6 +200,7 @@ export default defineEventHandler(async (event) => {
 
   const recorded = await findRecorded();
   if (recorded) return linkRecorded(recorded);
+  const kind = parsed.data!.kind ?? refuse(400, "kind_needed", `Say whether this was ${to.name}'s own money or new money for it.`);
 
   const reason = parsed.data!.reason?.trim() || `Bank transfer from ${phrase(outAccount)} to ${phrase(inAccount)}.`;
   const row = await guardBank(() =>
@@ -200,10 +208,10 @@ export default defineEventHandler(async (event) => {
       "fund_transfers",
       {
         organization: orgId, from_fund: from.id, to_fund: to.id, amount: inCents / 100, reason, status: "proposed", proposed_by: viewer.userId,
-        source: "bank_pair", from_account: outAccount.id, to_account: inAccount.id,
+        source: "bank_pair", kind, from_account: outAccount.id, to_account: inAccount.id,
       },
       viewer.userId,
-      { query: { fields: ["id", "from_fund", "to_fund", "amount", "reason", "status", "proposed_by", "date_created"] } }
+      { query: { fields: ["id", "from_fund", "to_fund", "amount", "reason", "status", "kind", "proposed_by", "date_created"] } }
     )
   );
   const transferId = String(row.id);

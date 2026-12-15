@@ -8,7 +8,7 @@
  *                      closes as superseded, and the rows go back (as
  *                      POST funds/transfers/[id]/void does). Once anyone has
  *                      decided, 409 `transfer_decided`
- *   proposed, from I Moved It  the rows go back; the recorded move stays
+ *   proposed, from I Moved It or by hand  the rows go back; the transfer stays
  *                      proposed and waits for the bank again
  *   rejected or void   the rows go back (a rejection already released them;
  *                      this covers rows linked before that)

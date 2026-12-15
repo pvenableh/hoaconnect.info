@@ -21,6 +21,8 @@
  * never are (spec-past-books §3).
  * One Directus request after the gate. Money in dollars.
  */
+import { likelyPairKind, openTransferForPair } from "#core/shared/funds/sweep";
+import { readSweepState } from "#core/server/utils/fund-sweep";
 import { proposeTransferPairs } from "#core/shared/bank/pairing";
 import { proposeDepositMatches, type DepositFacts } from "#core/shared/bank/deposit-match";
 import { expenseCandidates } from "#core/shared/bank/expense-match";
@@ -137,12 +139,24 @@ export default defineEventHandler(async (event) => {
     const f = funds.find((x) => x.id === id);
     return { id: id ?? null, name: f?.name ?? null };
   };
-  const transfers = proposeTransferPairs(open).map((p) => {
+  const pairs = proposeTransferPairs(open).map((p) => {
     const out = byId.get(p.outId)!;
     const inn = byId.get(p.inId)!;
     const from = fundOf(bankRefId(out.account));
     const to = fundOf(bankRefId(inn.account));
     return { out: rowOut(out), in: rowOut(inn), amount: p.amountCents / 100, days: p.days, fromFund: from, toFund: to, sameFund: from.id === to.id };
+  });
+  // Two funds: confirming links a transfer already recorded, or asks what the money was, the likely answer picked (K-1).
+  const sweep = pairs.some((p) => !p.sameFund) ? ((await readSweepState(orgId))?.input ?? null) : null;
+  const transfers = pairs.map((p) => {
+    if (p.sameFund) return { ...p, recorded: null, likelyKind: null };
+    const funds = { fromFundId: p.fromFund.id!, toFundId: p.toFund.id!, amountCents: Math.round(p.amount * 100) };
+    const recorded = sweep
+      ? openTransferForPair(sweep.transfers, {
+          ...funds, outAccountId: p.out.account!, inAccountId: p.in.account!, outDate: p.out.date!, inDate: p.in.date!, linkedTransferIds: sweep.linkedTransferIds,
+        })
+      : null;
+    return { ...p, recorded: recorded ? recorded.id : null, likelyKind: recorded ? null : sweep ? likelyPairKind(sweep, funds) : ("fund_move" as const) };
   });
 
   // ── Expense candidates ──

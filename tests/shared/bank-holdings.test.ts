@@ -131,8 +131,10 @@ function randomCase(seed: number): Case {
 
 describe("dueBetweenFunds — invariant: no mapped account equals Phase 1 dueToFunds", () => {
   const all: Array<[string, Case]> = [...cases, ...Array.from({ length: 200 }, (_, i): [string, Case] => [`random ${i}`, randomCase(i + 1)])];
-  it.each(all)("%s", (_name, c) => {
-    const want = phase1DueToFunds(c);
+  it.each(all)("%s", (_name, given) => {
+    const want = phase1DueToFunds(given);
+    // Phase 1 read every transfer as a settlement: a bank move now.
+    const c: Case = { ...given, transfers: given.transfers.map((t) => ({ ...t, kind: "bank_move" })) };
     expect(dueToFunds(c)).toEqual(want);
     expect(dueBetweenFunds({ ...c, accounts: [] })).toEqual(want);
     // Accounts that all hold Operating (or nothing), or are hidden, change nothing either.
@@ -193,27 +195,36 @@ describe("dueBetweenFunds — mapped accounts", () => {
         operatingFundId: "op",
         accounts,
         allocations: [{ fund: "res", kind: "payment", amount: 500, account: "chk" }],
-        transfers: [{ from_fund: "op", to_fund: "res", amount: 500, status: "done", date: "2026-12-06", from_account: "chk", to_account: "sav" }],
+        transfers: [{ from_fund: "op", to_fund: "res", amount: 500, kind: "bank_move", status: "done", date: "2026-12-06", from_account: "chk", to_account: "sav" }],
       }),
     ).toEqual([]);
   });
 
   it("a transfer's accounts decide its holders; with none it moves between its funds", () => {
-    // Operating money sat in savings; a manual Reserve→Operating fund move named the accounts the cash went between.
+    // Operating money sat in savings; a manual Reserve→Operating bank move named the accounts the cash went between.
     expect(
       dueBetweenFunds({
         operatingFundId: "op",
         accounts,
         allocations: [{ fund: "op", kind: "payment", amount: 100, account: "sav" }],
-        transfers: [{ from_fund: "res", to_fund: "op", amount: 100, status: "done", from_account: { id: "sav" }, to_account: "chk" }],
+        transfers: [{ from_fund: "res", to_fund: "op", amount: 100, kind: "bank_move", status: "done", from_account: { id: "sav" }, to_account: "chk" }],
       }),
     ).toEqual([]);
   });
 
   it("a Reserve to Pool transfer counts once Reserve has an account; ignored while neither has one", () => {
-    const base = { operatingFundId: "op", allocations: [], transfers: [{ from_fund: "res", to_fund: "pool", amount: 5, status: "done" }] };
+    const base = { operatingFundId: "op", allocations: [], transfers: [{ from_fund: "res", to_fund: "pool", amount: 5, kind: "bank_move", status: "done" }] };
     expect(dueBetweenFunds({ ...base, accounts: [] })).toEqual([]);
     expect(dueBetweenFunds({ ...base, accounts })).toEqual([{ from: "pool", to: "res", amountCents: 500 }]);
+  });
+
+  it("a fund move settles nothing, with or without its accounts: its cash went along", () => {
+    const allocations = [{ fund: "res", kind: "payment", amount: 500, account: "chk" }];
+    for (const extra of [{}, { kind: "fund_move" }, { kind: "fund_move", from_account: "chk", to_account: "sav" }]) {
+      expect(dueBetweenFunds({ operatingFundId: "op", accounts, allocations, transfers: [{ from_fund: "op", to_fund: "res", amount: 5000, status: "done", ...extra }] })).toEqual([
+        { from: "op", to: "res", amountCents: 50000 },
+      ]);
+    }
   });
 
   it("hidden accounts are left out: their rows read as Operating", () => {

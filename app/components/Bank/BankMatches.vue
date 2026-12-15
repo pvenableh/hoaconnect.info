@@ -3,9 +3,10 @@
   §4, §6, Q4, Q9). Proposals are computed on read; nothing is matched until a
   person confirms one:
 
-    transfer pairs     Confirm. Between two funds it proposes a transfer the
-                       board approves (done on the bank's date); within one fund
-                       it only pairs the rows.
+    transfer pairs     Confirm. Between two funds it links the transfer already
+                       recorded, or asks what the money was (K-1) and proposes
+                       one the board approves (done on the bank's date); within
+                       one fund it only pairs the rows.
     deposit candidates Match. A closed deposit found at the bank.
     expense candidates Link. A paid expense of the same amount.
 
@@ -13,6 +14,8 @@
 -->
 <script setup lang="ts">
 import { toast } from "vue-sonner";
+import type { TransferKind } from "#core/shared/funds/bank-move";
+import TransferKindChoice from "~/components/Funds/TransferKindChoice.vue";
 import { bankOff, errorOf, fdate, money, reasonOf, type MatchesAnswer } from "./bank";
 
 const props = defineProps<{ orgId: string; version: number }>();
@@ -57,12 +60,28 @@ async function act(key: string, run: () => Promise<unknown>, done: string) {
   }
 }
 
-const confirmTransfer = (p: MatchesAnswer["transfers"][number]) =>
+type Pair = MatchesAnswer["transfers"][number];
+const confirmTransfer = (p: Pair, kind?: TransferKind) =>
   act(
     `t-${p.out.id}`,
-    () => $fetch("/api/org/bank/matches/transfer", { method: "POST", body: { orgId: props.orgId, outId: p.out.id, inId: p.in.id } }),
-    p.sameFund ? "Rows paired" : "Transfer proposed for approval",
+    () => $fetch("/api/org/bank/matches/transfer", { method: "POST", body: { orgId: props.orgId, outId: p.out.id, inId: p.in.id, ...(kind ? { kind } : {}) } }),
+    p.sameFund ? "Rows paired" : p.recorded ? "Matched to the recorded transfer" : "Transfer proposed for approval",
   );
+
+// Nobody recorded it: the bank can't say what the money was, so whoever confirms does.
+const asking = ref<Pair | null>(null);
+const askOpen = computed({ get: () => !!asking.value, set: (v) => { if (!v) asking.value = null; } });
+const answer = ref<TransferKind>("fund_move");
+function startConfirm(p: Pair) {
+  if (p.sameFund || p.recorded) return void confirmTransfer(p);
+  answer.value = p.likelyKind ?? "fund_move";
+  asking.value = p;
+}
+async function confirmAsked() {
+  if (!asking.value) return;
+  await confirmTransfer(asking.value, answer.value);
+  asking.value = null;
+}
 const matchDeposit = (p: MatchesAnswer["deposits"][number]) =>
   act(
     `d-${p.transaction.id}`,
@@ -93,10 +112,11 @@ const linkExpense = (txId: string, expenseId: string) =>
               <p class="text-xs t-text-muted">
                 {{ fdate(p.out.date) }}<template v-if="p.days"> and {{ fdate(p.in.date) }}</template>
                 <template v-if="p.sameFund"> · Both hold {{ p.fromFund.name ?? "Operating" }}: the rows are only paired</template>
+                <template v-else-if="p.recorded"> · Already recorded: the rows are matched to that transfer</template>
                 <template v-else> · {{ p.fromFund.name ?? "Operating" }} to {{ p.toFund.name ?? "a fund" }}: the board approves it</template>
               </p>
             </div>
-            <AppButton v-if="viewer?.canMatch" size="sm" variant="outline" :disabled="busy !== null" @click="confirmTransfer(p)">Confirm</AppButton>
+            <AppButton v-if="viewer?.canMatch" size="sm" variant="outline" :disabled="busy !== null" @click="startConfirm(p)">Confirm</AppButton>
           </li>
         </ul>
       </div>
@@ -131,5 +151,18 @@ const linkExpense = (txId: string, expenseId: string) =>
         </ul>
       </div>
     </template>
+
+    <AppBottomSheet v-model:open="askOpen" title="Confirm the transfer" size="sm">
+      <form v-if="asking" class="space-y-4" data-testid="pair-kind-form" @submit.prevent="confirmAsked">
+        <p class="text-sm t-text-muted">
+          The bank shows {{ money(asking.amount) }} from {{ asking.out.accountName }} to {{ asking.in.accountName }}. The board approves it next.
+        </p>
+        <TransferKindChoice v-model="answer" :from="asking.fromFund.name ?? 'Operating'" :to="asking.toFund.name ?? 'the fund'" />
+        <div class="flex justify-end gap-2">
+          <AppButton type="button" variant="outline" @click="asking = null">Cancel</AppButton>
+          <AppButton type="submit" :disabled="busy !== null">Confirm</AppButton>
+        </div>
+      </form>
+    </AppBottomSheet>
   </section>
 </template>

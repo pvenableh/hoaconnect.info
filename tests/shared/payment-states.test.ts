@@ -79,7 +79,7 @@ describe("planPaymentStates", () => {
   it("moves the reserve amount between funds where nothing is routed", () => {
     const input: PaymentStatesInput = { ...base, reserve: "swept" };
     const list = planPaymentStates(input);
-    expect(rowsOf(list, "fund_transfers")[0]).toMatchObject({ from_fund: "f-op", to_fund: "f-res", amount: 400, status: "done" });
+    expect(rowsOf(list, "fund_transfers")[0]).toMatchObject({ from_fund: "f-op", to_fund: "f-res", amount: 400, status: "done", kind: "fund_move" });
     expect(rowsOf(list, "stripe_payouts")).toEqual([]);
     expect(failing(books(list, input, "test"))).toEqual([]);
   });

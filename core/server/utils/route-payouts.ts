@@ -111,7 +111,7 @@ export function routeReadSpecs(orgId: string, fundRoutingFrom: string | null | u
     },
     routeTransfers: {
       collection: "fund_transfers",
-      fields: ["id", "from_fund", "to_fund", "amount", "status", "source", "date"],
+      fields: ["id", "from_fund", "to_fund", "amount", "status", "kind", "date"],
       filter: { ...org, status: { _eq: "done" } },
       limit: -1,
     },

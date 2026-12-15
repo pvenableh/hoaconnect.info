@@ -371,12 +371,11 @@ export interface TransferLike {
   amount?: Money;
   status?: string | null;
   date?: string | null;
-  source?: string | null;
-  reason?: string | null;
+  kind?: string | null;
 }
 
 /**
- * One fund's done transfers as entries: a transfer into `fundId` is money in
+ * One fund's done transfers as entries (never a bank move, `isBankMove`): a transfer into `fundId` is money in
  * (`transfer_in`), one out of it money out (`transfer_out`), each tagged with
  * that fund so `entriesForFund` and `entriesSinceFundOpenings` treat it like
  * any other entry. No `fundId` (all funds) gives none: across every fund a

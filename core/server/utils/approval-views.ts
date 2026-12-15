@@ -92,7 +92,7 @@ async function gatherByIds(orgId: string, approvals: ApprovalRow[], seatsArg?: r
           .request(
             readItems("fund_transfers" as any, {
               filter: { id: { _in: transferIds }, organization: { _eq: orgId } } as any,
-              fields: ["id", "organization", "amount", "reason", "status", "from_fund.name", "to_fund.name"] as any,
+              fields: ["id", "organization", "amount", "reason", "status", "kind", "from_fund.name", "to_fund.name"] as any,
               limit: -1,
             })
           )
@@ -229,7 +229,7 @@ function askedSubject(a: ApprovalRow, asked: { member: any | null; transaction: 
   };
 }
 const TRANSFER_NESTED = [
-  "transfer.id", "transfer.organization", "transfer.amount", "transfer.reason", "transfer.status", "transfer.from_fund.name", "transfer.to_fund.name",
+  "transfer.id", "transfer.organization", "transfer.amount", "transfer.reason", "transfer.status", "transfer.kind", "transfer.from_fund.name", "transfer.to_fund.name",
 ] as const;
 
 /** What the list route starts from the org alone, in one round trip (see `readApprovalList`). */
@@ -385,6 +385,7 @@ export async function describeApprovals(
         ? {
             type: "transfer" as const,
             id: String(t.id),
+            transferKind: t.kind === "bank_move" ? ("bank_move" as const) : ("fund_move" as const),
             from: t.from_fund?.name ?? null,
             to: t.to_fund?.name ?? null,
             amount: t.amount == null ? null : Number(t.amount),

@@ -25,6 +25,7 @@
  *   later read passes the last run's `storedDebits`, which replace the
  *   ledger's figure for those payments.
  */
+import { isBankMove } from "./bank-move";
 import { splitRefundForFee } from "../billing/fee-booking";
 import { operatingFundOf, type FundRow } from "./balances";
 import { routeDay, type PlanRoutesInput, type RouteAlloc, type RouteBankMove, type RouteDebit, type RoutePayment, type RouteSent } from "./routing";
@@ -83,7 +84,7 @@ export interface RouteTransferRow {
   to_fund?: Ref;
   amount?: unknown;
   status?: string | null;
-  source?: string | null;
+  kind?: string | null;
   date?: string | null;
 }
 
@@ -115,7 +116,7 @@ export function routeSentOf(rows: readonly RouteSentRow[]): RouteSent[] {
 }
 
 /**
- * A done transfer the board made for a §4.6 returned payment (a closed fund's
+ * A done bank move the board made for a §4.6 returned payment (a closed fund's
  * bank paid Operating's): it settles the closed fund's negative and
  * Operating's carry (6.3's rule, shared so the job, the map and rule 25 agree).
  */
@@ -127,7 +128,7 @@ export function returnedPaymentMoves(input: {
   const closed = new Set(input.funds.filter((f) => f.status === "closed").map((f) => String(f.id)));
   const op = input.operatingFundId;
   return input.transfers
-    .filter((t) => t.status === "done" && t.source !== "bank_pair" && closed.has(refId(t.from_fund) ?? "") && refId(t.to_fund) === op)
+    .filter((t) => t.status === "done" && isBankMove(t) && closed.has(refId(t.from_fund) ?? "") && refId(t.to_fund) === op)
     .map((t) => ({ fromFundId: refId(t.from_fund)!, toFundId: op, cents: centsOf(t.amount), date: day(t.date) }));
 }
 

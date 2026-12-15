@@ -23,8 +23,9 @@
 import { cents } from "./charge-corrections";
 import { splitRefundForFee } from "../billing/fee-booking";
 import { buildStatement, type AllocRow as StatementAlloc, type StatementCharge } from "../receivables/statement";
-import { agingByUnit, delinquencyAging, entriesSinceFundOpenings, expenseEntriesFromExpenses, incomeEntriesFromAllocations, openingBalanceFromFunds, summarize } from "../reporting/ledger";
+import { agingByUnit, delinquencyAging, entriesForFund, entriesSinceFundOpenings, expenseEntriesFromExpenses, incomeEntriesFromAllocations, openingBalanceFromFunds, summarize, transferEntriesForFund } from "../reporting/ledger";
 import { fundBalances, operatingFundOf, unappliedCredit, type FundRow } from "../funds/balances";
+import { TRANSFER_KINDS } from "../funds/bank-move";
 import { accountStatement, type PendingTx, type WaiverApproval } from "./my-account";
 import { adjustmentOf, fundOpeningNow, openingOf, statementTotalNow, underReview, usd as usdLong } from "./opening";
 import { batchAmount, batchItemAmount, openingBatchOf } from "./paid-ahead";
@@ -186,6 +187,8 @@ export interface BooksTransfer {
   amount: unknown;
   status?: string | null;
   date?: string | null;
+  /** Rule 27: `fund_move` or `bank_move`. */
+  kind?: string | null;
 }
 
 export interface BooksRows {
@@ -250,7 +253,7 @@ export interface BooksOpeningRows {
 
 export type BooksCollection =
   | "payment_transactions" | "payment_requests" | "payment_allocations" | "hoa_members" | "finance_funds" | "books_openings" | "opening_adjustments" | "stripe_payouts"
-  | "bank_transactions" | "bank_row_lines" | "bank_statement_imports" | "payment_plans";
+  | "bank_transactions" | "bank_row_lines" | "bank_statement_imports" | "payment_plans" | "fund_transfers";
 
 export interface BooksRowRef {
   collection: BooksCollection;
@@ -303,6 +306,7 @@ export const RULES: ReadonlyArray<{ rule: number; title: string }> = [
   { rule: 24, title: "Each balance brought forward is asked once, from its source, of the home's owner on the start date" },
   { rule: 25, title: "Routed payouts per account equal what its funds were owed" },
   { rule: 26, title: "Each payment plan bills exactly the money it moved" },
+  { rule: 27, title: "A move between banks changes no fund's balance" },
 ];
 
 const BOOKED = new Set(["succeeded", "refunded"]);
@@ -974,7 +978,50 @@ export function checkBooks(
     push(26, checked, failures);
   }
 
+  // 27. A transfer's kind (docs/plan-payments-easy.md §15).
+  {
+    const { checked, failures } = transferKindRule(rows);
+    push(27, checked, failures);
+  }
+
   return { ok: results.every((r) => r.ok), rules: results };
+}
+
+/**
+ * Rule 27. Every done transfer says what it is; each fund's balance is the one
+ * its fund moves alone give; and the one-fund report closes on it. So a bank
+ * move can settle who holds whose money and never change a fund.
+ */
+function transferKindRule(rows: BooksRows): { checked: number; failures: BooksFailure[] } {
+  const done = rows.transfers.filter((t) => t.status === "done");
+  const ref = (t: BooksTransfer): BooksRowRef => ({ collection: "fund_transfers", id: t.id });
+  const known: readonly string[] = TRANSFER_KINDS;
+  const failures: BooksFailure[] = done
+    .filter((t) => !known.includes(String(t.kind ?? "")))
+    .map((t) => ({ message: `Transfer of ${usd(cents(t.amount))}${t.date ? ` on ${String(t.date).slice(0, 10)}` : ""} does not say whether it moved between funds or banks`, rows: [ref(t)] }));
+
+  const paid = rows.expenses.filter((e) => e.status === "paid");
+  const balancesWith = (transfers: readonly BooksTransfer[]) =>
+    fundBalances({ funds: rows.funds, allocations: rows.allocations as never, expenses: paid as never, transfers: transfers as never });
+  const read = balancesWith(rows.transfers);
+  const want = new Map(balancesWith(done.filter((t) => t.kind !== "bank_move")).map((b) => [b.fundId, cents(b.balance)]));
+  const operating = operatingFundOf(rows.funds);
+  const entries = [
+    ...incomeEntriesFromAllocations(rows.allocations as never),
+    ...expenseEntriesFromExpenses(paid.map((e) => ({ amount: e.amount as number, fund: idOf(e.fund), expense_date: e.paid_date ?? e.expense_date ?? null }))),
+  ];
+  for (const b of read) {
+    const mine = entriesForFund([...entries, ...transferEntriesForFund(rows.transfers as never, b.fundId, operating)], b.fundId, operating);
+    const report = cents(summarize(entriesSinceFundOpenings(mine, rows.funds, operating), openingBalanceFromFunds(rows.funds, b.fundId)).closingBalance);
+    const balance = cents(b.balance);
+    const right = want.get(b.fundId)!;
+    if (balance === right && report === right) continue;
+    failures.push({
+      message: `${b.name ?? "A fund"}: balance ${usd(balance)}, its own report ${usd(report)}, without moves between banks ${usd(right)}`,
+      rows: done.filter((t) => t.kind === "bank_move" && (idOf(t.from_fund) === b.fundId || idOf(t.to_fund) === b.fundId)).map(ref),
+    });
+  }
+  return { checked: done.length, failures };
 }
 
 /**
@@ -1616,7 +1663,7 @@ export function booksReadSpecs(
     },
     links: { collection: "hoa_member_units", fields: ["member_id", "unit_id", "member_type"], filter: { unit_id: org }, limit: -1 },
     expenses: { collection: "payment_expenses", fields: ["id", "fund", "status", "amount", "paid_date", "expense_date"], filter: { ...org, status: { _eq: "paid" } }, limit: -1 },
-    transfers: { collection: "fund_transfers", fields: ["id", "from_fund", "to_fund", "amount", "status", "date", "source", "reason"], filter: { ...org, status: { _eq: "done" } }, limit: -1 },
+    transfers: { collection: "fund_transfers", fields: ["id", "from_fund", "to_fund", "amount", "status", "date", "kind"], filter: { ...org, status: { _eq: "done" } }, limit: -1 },
     waivers: { collection: "money_approvals", fields: ["charge", "kind", "state", "amount", "decided_at"], filter: { ...org, kind: { _eq: "waive" }, state: { _eq: "approved" } }, limit: -1 },
     people: { collection: "hoa_members", fields: ["id", "first_name", "last_name", "email"], filter: org, limit: -1 },
     // Rule 20 (4.11).

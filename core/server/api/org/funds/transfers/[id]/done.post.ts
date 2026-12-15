@@ -2,7 +2,8 @@
  * POST /api/org/funds/transfers/[id]/done — { orgId, date?, reference? }
  * (docs/spec-funds.md §4): the approved transfer happened at the bank. The
  * transfer becomes `done` with its date (today when none) and bank reference,
- * and from then it counts in both funds' balances. money:enter.
+ * and from then it counts in both funds' balances (a bank move settles what one
+ * holds for the other instead). money:enter.
  *
  * Only an approved transfer: proposed, rejected, void or already done is 409,
  * and so is one whose fund has been closed since. Writes `fund_transfer_done`
@@ -61,6 +62,7 @@ export default defineEventHandler(async (event) => {
     to: { fundId: String(transfer.to_fund?.id ?? transfer.to_fund), name: subject.toName, kind: "", ownerVisible: subject.toOwnerVisible },
     amount: transfer.amount,
     reason: subject.reason,
+    transferKind: subject.kind,
     approvedBy: approverNames(decisions, names),
     reference,
     actor: await ledgerActorFor(orgId, (session.user ?? {}) as Record<string, any>),

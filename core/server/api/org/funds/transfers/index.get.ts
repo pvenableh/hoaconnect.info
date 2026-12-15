@@ -12,7 +12,7 @@ export default defineEventHandler(async (event) => {
     transfers: {
       collection: "fund_transfers",
       fields: [
-        "id", "from_fund", "to_fund", "amount", "date", "reason", "status", "reference", "proposed_by", "done_by", "date_created",
+        "id", "from_fund", "to_fund", "amount", "date", "reason", "status", "kind", "reference", "proposed_by", "done_by", "date_created",
         "approval.id", "approval.state", "approval.needed", "approval.round",
       ],
       filter: org,
@@ -35,6 +35,7 @@ export default defineEventHandler(async (event) => {
       date: t.date ?? null,
       reason: t.reason,
       status: t.status,
+      kind: t.kind === "bank_move" ? "bank_move" : "fund_move",
       reference: t.reference ?? null,
       proposed_by: idOf(t.proposed_by),
       done_by: idOf(t.done_by),

@@ -43,7 +43,7 @@ function clean(): BooksRows {
       { id: "a7", kind: "refund", amount: "-100.00", date: "2026-11-06", transaction: "t5", payment_request: "c5", fund: "op", member: "ben" },
     ],
     expenses: [{ id: "e1", fund: "op", status: "paid", amount: "300.00", paid_date: "2026-11-15" }],
-    transfers: [{ id: "x1", from_fund: "op", to_fund: "res", amount: "200.00", status: "done", date: "2026-11-20" }],
+    transfers: [{ id: "x1", from_fund: "op", to_fund: "res", amount: "200.00", status: "done", date: "2026-11-20", kind: "fund_move" }],
   };
 }
 
@@ -58,7 +58,7 @@ describe("checkBooks", () => {
     const r = checkBooks(clean(), { mode: "live" });
     expect(r.rules.filter((x) => !x.ok)).toEqual([]);
     expect(r.ok).toBe(true);
-    expect(r.rules.map((x) => x.rule)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26]);
+    expect(r.rules.map((x) => x.rule)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27]);
   });
 
   it("rule 13: a charge aging counts and the desk does not is named", () => {

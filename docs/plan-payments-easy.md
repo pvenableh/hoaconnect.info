@@ -1037,7 +1037,7 @@ sends. Fees are stored and shown on the receipt, with "who pays the fee" a commu
 Each community has a test mode. Payments on their way, failed, returned and disputed have their own
 states. Autopay runs on the due date with notices before it. Late-fee settings were cleaned up, the
 Money hub's numbers corrected, and test users plus a reset were added for the test community. A
-standing books check now runs (26 rules by the end).
+standing books check now runs (26 rules by the end; 27 since "A transfer's kind", §15).
 
 **Phase 2: the owner's money screen.** One bill and one Pay button, grouped by home with a line per
 fund. Saved bank accounts and cards. Autopay with a scope and a monthly limit, off in one tap. "My
@@ -1096,13 +1096,14 @@ Design call:
   to reserves") and as a bank move that settles "Operating holds $X for Reserve" (`dueBetweenFunds`
   reads every done transfer that way). 8.3 separated only I Moved It's rows, by their reason. A
   transfer proposed by hand from "Operating owes Reserve" or a confirmed bank pair still counts both
-  ways. A `kind` (fund move / bank move) on the row, a schema change, would settle it. Specified
+  ways. A `kind` (fund move / bank move) on the row, a schema change, settles it: built,
   below, "A transfer's kind".
 
 ### A transfer's kind (follow-up, 2026-12-15)
 
-Status: spec and schema script written, nothing applied; **K-1 below is open**. The code changes
-come after the apply.
+Status: built 2026-12-15. Field applied by Peter (3 rows, all `fund_move`; none was a bank move);
+every writer and reader uses it and the sentence matching is gone. **After the next deploy, run
+`pnpm add:fund-transfer-kind` once more** (dry run, then `--apply`).
 
 **The field.** `fund_transfers.kind`, string, not null, default `fund_move`:
 
@@ -1123,9 +1124,9 @@ Operating holds for Reserve is what it was. Today `dueBetweenFunds` takes the $5
 | Writer | Kind |
 |---|---|
 | I Moved It (`funds/sweep/moved.post`) | `bank_move`, always |
-| Propose a transfer (`funds/transfers/index.post`) | Takes `kind`, default `fund_move`. The form asks: "Give it to the other fund" or "Move a fund's own money to its bank" |
+| Propose a transfer (`funds/transfers/index.post`) | Takes `kind`, default `fund_move`. The form asks "What is this money?" with K-1's two answers |
 | Bank pair that links to a recorded transfer | Keeps that row's kind |
-| Bank pair with no recorded transfer (`bank/matches/transfer.post`) | **K-1** |
+| Bank pair with no recorded transfer (`bank/matches/transfer.post`) | What whoever confirms it answers (K-1) |
 | Demo seed, "Monthly reserve contribution" | `fund_move` |
 | Test seed, "Reserve sweep" $400 (`payment-states.ts`) | `fund_move`, and its reason becomes "Board contribution to reserves": no Reserve payment stands behind it, so there is nothing to sweep |
 
@@ -1135,8 +1136,8 @@ Operating holds for Reserve is what it was. Today `dueBetweenFunds` takes the $5
 accounts, and a transfer proposed by hand has none, so its pair makes a second transfer and the
 money counts twice. The match also takes a row with no accounts: same funds, same amount, and the
 day it moved within five days; while it is open with no day, a pair dated on or after the day it
-was proposed. Linking fills in the accounts and the day, so approval finishes it as it does for
-I Moved It.
+was proposed. Linking writes nothing on a proposed transfer, so undoing a wrong pair leaves it as
+it was; approval finishes it from its linked rows, dated by the bank (`bankPairOf`).
 
 **Readers**
 
@@ -1165,26 +1166,29 @@ bank pairs and hand transfers that were really sweeps. The deployed app shares t
 writes no `kind` until it is deployed, so **run the script once more after the deploy**. Only then
 is it safe everywhere that `isBankMove` no longer reads the sentence.
 
-**Books check, rule 27: "A move between banks changes no fund".** Every done transfer has a known
+**Books check, rule 27: "A move between banks changes no fund's balance".** Every done transfer has a known
 kind; each fund's balance equals its opening, allocations, paid expenses and fund moves added up
 without the bank moves; and the one-fund report agrees with it.
 
 **Tests.** A hand-entered bank move: balances unchanged, the due settled once. A hand-entered fund
 move: balances changed once, the due unchanged. A pair for a transfer proposed by hand links to it
-and makes no second one. A pair on its own counts once, as K-1 decides.
+and makes no second one. A pair on its own counts once, under
+either answer (K-1).
 
-**K-1, open: what is a bank pair nobody recorded?** Two bank rows show $640 leaving Operating's
-account and reaching Reserve's. The bank cannot say if that was Reserve's own share or a
-contribution, and the specs disagree: spec-bank-accounts (Decided 4) has the board "ratify the fund
-move", while spec-fund-routing §6 and the sweep card read a pair as settling the share.
+**K-1, decided (Peter, 2026-12-15): whoever confirms a bank pair nobody recorded says what it is.**
+Two bank rows show $640 leaving Operating's account and reaching Reserve's. The bank cannot say if
+that was Reserve's own share or new money, so confirming asks, with the likely answer picked:
 
-- **(a) Ask whoever confirms the pair (recommended).** Two choices, with the likely one already
-  picked: `bank_move` when Operating holds at least that much for the fund, else `fund_move`. The
-  board's approval shows which.
-- (b) Always `fund_move`. No question asked, but moving Reserve's share without pressing I Moved It
-  still inflates Reserve, and the sweep card asks for the money again.
-- (c) Decide by the same rule as (a) without asking. A contribution made while a share is owed is
-  then recorded wrongly with nobody told.
+- **Reserve's own money, moved to its bank** (`bank_move`): picked when Operating holds at least
+  that much for Reserve.
+- **New money for Reserve** (`fund_move`): picked otherwise.
+
+The board's approval shows the answer. It is not asked for a pair within one fund, or for one that
+links to a recorded transfer. The route requires `kind` when it would make a new transfer and never
+guesses. Turned down: always `fund_move` (Reserve's share moved without I Moved It would count
+twice, and the sweep card would ask for it again), and deciding without asking (new money sent
+while a share is owed would be recorded wrongly with nobody told). This replaces "the board
+ratifies the fund move" in spec-bank-accounts, Decided 4.
 
 ### Operator steps still open (§14)
 
