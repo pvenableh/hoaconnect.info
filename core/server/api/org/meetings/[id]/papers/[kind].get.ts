@@ -1,0 +1,37 @@
+/**
+ * GET /api/org/meetings/[id]/papers/[kind]?orgId= — a meeting's agenda or
+ * minutes (docs/plan-meeting-papers.md §8). kind: agenda | minutes.
+ *
+ * Whoever works meetings gets the working copy and the posted version, plus a
+ * seed (the old text field as blocks) when no paper exists yet. Anyone else the
+ * meeting reaches gets the POSTED blocks only: `paper` is null until something
+ * is posted, and nothing says a draft exists. A meeting the caller may not see
+ * is a 404 (requireVisibleMeeting), decided before the paper is read.
+ *
+ * Until the hoa_meeting_papers collection exists the read answers "no paper"
+ * rather than an error (readPaper, lenient).
+ */
+import type { MeetingPaperMemberResponse, MeetingPaperWorkResponse } from "#core/shared/meetings/paper/api";
+import { textToBlocks } from "#core/shared/meetings/paper/from-text";
+import { meetingByIdSpec, readMeetingCaller, requireVisibleMeeting } from "#core/server/utils/meeting-audience";
+import { paperForMember, paperForWork, paperKindParam, readPaper } from "#core/server/utils/meeting-papers";
+
+export default defineEventHandler(async (event): Promise<MeetingPaperWorkResponse | MeetingPaperMemberResponse> => {
+  const meetingId = String(getRouterParam(event, "id") || "");
+  const orgId = String(getQuery(event).orgId || "");
+  if (!meetingId || !orgId) throw createError({ statusCode: 400, statusMessage: "id and orgId are required" });
+  const kind = paperKindParam(event);
+
+  const { viewer, rows } = await readMeetingCaller(event, orgId, {
+    meeting: meetingByIdSpec(orgId, meetingId, ["agenda", "minutes"]),
+  });
+  const meeting = requireVisibleMeeting(rows.meeting?.[0], orgId, viewer);
+  const row = await readPaper(orgId, meetingId, kind, true);
+
+  if (!viewer.works) return { kind, paper: paperForMember(row) };
+  return {
+    kind,
+    paper: row ? paperForWork(row) : null,
+    seed: row ? [] : textToBlocks(kind, meeting[kind]),
+  };
+});
