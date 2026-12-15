@@ -288,10 +288,19 @@ describe("GET funds: the view by caller (spec §3)", () => {
   it("books also say what Operating owes the other funds (less what Operating paid out for them)", async () => {
     const r = await list();
     expect(r.dueToFunds).toEqual(expect.arrayContaining([
-      expect.objectContaining({ from: OP, to: RES, toName: "Reserve", amount: 260 }),
+      // The $40 "Annual" transfer was new money for Reserve: it settles nothing.
+      expect.objectContaining({ from: OP, to: RES, toName: "Reserve", amount: 300 }),
       // 150 collected for Pool, less its 50 pump paid from the operating account.
       expect.objectContaining({ from: OP, to: POOL, amount: 100 }),
     ]));
+  });
+
+  it("a bank move settles what Operating holds and changes no balance, on the list and the fund's own page", async () => {
+    Object.assign(state.db.fund_transfers.find((t: any) => t.id === "t1"), { kind: "bank_move" });
+    const r = await list();
+    expect(r.dueToFunds).toEqual(expect.arrayContaining([expect.objectContaining({ from: OP, to: RES, amount: 260 })]));
+    expect(r.funds.find((f: any) => f.id === RES)).toMatchObject({ transfersIn: 0, balance: 300 });
+    expect(r.funds.find((f: any) => f.id === OP)).toMatchObject({ transfersOut: 5, balance: 1095 });
   });
 
   it("owners get owner-visible funds only, with balance, target and progress and nothing of the books", async () => {
@@ -583,7 +592,7 @@ describe("GET funds: Operating owes Reserve follows the bank accounts (docs/spec
     state.bankMissing = true;
     const r = await list();
     expect(r.dueToFunds).toEqual(before);
-    expect(r.dueToFunds).toEqual(expect.arrayContaining([expect.objectContaining({ from: OP, to: RES, amount: 260 })]));
+    expect(r.dueToFunds).toEqual(expect.arrayContaining([expect.objectContaining({ from: OP, to: RES, amount: 300 })]));
   });
 
   it("with accounts but none mapped to a fund: the same answer as Phase 1", async () => {
@@ -606,12 +615,12 @@ describe("GET funds: Operating owes Reserve follows the bank accounts (docs/spec
       { id: "bt2", organization: ORG, account: "sav", match_kind: "expense", expense: "e1", deposit: null, removed_at: "2026-12-02T00:00:00Z" },
     ];
     // The Operating → Reserve transfer was seen at the bank: chk to sav.
-    Object.assign(state.db.fund_transfers.find((t: any) => t.id === "t1"), { source: "bank_pair", from_account: "chk", to_account: "sav" });
+    Object.assign(state.db.fund_transfers.find((t: any) => t.id === "t1"), { source: "bank_pair", kind: "bank_move", from_account: "chk", to_account: "sav" });
     const r = await list();
     const due = Object.fromEntries(r.dueToFunds.map((d: any) => [`${d.fromName}>${d.toName}`, d.amount]));
     // The 300 for Reserve sits in Reserve savings; Operating already sent it 40 more, so Reserve owes Operating 40.
     // Pool's 150 sits in Operating checking; its 50 pump came out of Reserve savings.
-    expect(due).toEqual({ "Reserve>Operating": 40, "Operating>Pool": 150, "Pool>Reserve": 50, "Hidden>Operating": 5 });
+    expect(due).toEqual({ "Reserve>Operating": 40, "Operating>Pool": 150, "Pool>Reserve": 50 });
   });
 
   it("a deposit with no account of its own lands where its feed row was found; online money lands in the receiving account", async () => {
@@ -624,7 +633,7 @@ describe("GET funds: Operating owes Reserve follows the bank accounts (docs/spec
     const r = await list();
     const due = Object.fromEntries(r.dueToFunds.map((d: any) => [`${d.fromName}>${d.toName}`, d.amount]));
     // a1 (300, Reserve) and a2 (200, Operating) were online: they landed in Reserve savings.
-    // Reserve savings holds Operating's 200, plus the 40 Operating sent it; the mowing is Operating's own.
-    expect(due).toEqual({ "Operating>Pool": 100, "Reserve>Operating": 240, "Hidden>Operating": 5 });
+    // Reserve savings holds Operating's 200; the 40 Operating gave it is Reserve's. The mowing is Operating's own.
+    expect(due).toEqual({ "Operating>Pool": 100, "Reserve>Operating": 200 });
   });
 });

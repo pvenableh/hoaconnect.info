@@ -5,6 +5,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { fundBalances } from "#core/shared/funds/balances";
+import { dueBetweenFunds } from "#core/shared/bank/holdings";
 import { sweepSuggestions } from "#core/shared/funds/sweep";
 import { isBankMove } from "#core/shared/funds/bank-move";
 
@@ -31,7 +32,7 @@ describe("a done sweep does not move fund balances", () => {
     expect(balanceOf([])).toEqual({ op: 426.66, res: 106.67 });
 
     const swept = {
-      id: "x1", from_fund: "op", to_fund: "res", amount: 106.67, status: "done", date: "2026-12-09", source: "manual",
+      id: "x1", from_fund: "op", to_fund: "res", amount: 106.67, status: "done", date: "2026-12-09", source: "manual", kind: "bank_move",
       from_account: "chk", to_account: "sav", reason: "Reserve's share of 1 payment since Dec 1. Moved at the bank Dec 9.",
     };
     expect(balanceOf([swept])).toEqual({ op: 426.66, res: 106.67 });
@@ -40,18 +41,26 @@ describe("a done sweep does not move fund balances", () => {
   });
 });
 
-describe("isBankMove: only the rows I Moved It writes", () => {
-  it("I Moved It's two reasons; never a bank pair, a hand transfer or a reason that only mentions the bank", () => {
-    expect(isBankMove({ source: "manual", reason: "Reserve's share of 6 payments since Nov 30. Moved at the bank Dec 9." })).toBe(true);
-    expect(isBankMove({ source: "manual", reason: "A returned payment: Roof holds money that is Operating's. Check with your attorney before taking money out of a reserve account. Moved at the bank Dec 12." })).toBe(true);
-    expect(isBankMove({ source: "bank_pair", reason: "Reserve's share of 1 payment. Moved at the bank Dec 9." })).toBe(false);
-    expect(isBankMove({ source: "manual", reason: "Monthly reserve contribution" })).toBe(false);
-    expect(isBankMove({ source: "manual", reason: "Moved at the bank Dec 9 after the board vote" })).toBe(false);
-    expect(isBankMove({ source: null, reason: null })).toBe(false);
+describe("isBankMove: the row says so", () => {
+  it("only its kind; the reason and who recorded it say nothing; a row with none is a fund move", () => {
+    expect(isBankMove({ kind: "bank_move" })).toBe(true);
+    expect(isBankMove({ kind: "fund_move" })).toBe(false);
+    expect(isBankMove({ source: "manual", reason: "Reserve's share of 1 payment. Moved at the bank Dec 9." } as never)).toBe(false);
   });
+});
 
-  it("a transfer proposed by hand still moves both balances", () => {
-    const hand = { id: "x2", from_fund: "op", to_fund: "res", amount: 100, status: "done", date: "2026-12-09", source: "manual", reason: "Year-end surplus to reserves" };
-    expect(balanceOf([hand])).toEqual({ op: 326.66, res: 206.67 });
+describe("a transfer counts once, as a fund move or a bank move", () => {
+  const due = (transfers: any[]) => dueBetweenFunds({ operatingFundId: "op", accounts, allocations, transfers });
+  it.each([
+    ["entered by hand", { source: "manual", from_account: null, to_account: null }],
+    ["a matched bank pair", { source: "bank_pair", from_account: "chk", to_account: "sav" }],
+  ])("%s", (_name, how) => {
+    const t = { from_fund: "op", to_fund: "res", amount: 106.67, status: "done", date: "2026-12-09", ...how };
+    // Reserve's own share: the due is settled, the balances stay.
+    expect(balanceOf([{ ...t, kind: "bank_move" }])).toEqual({ op: 426.66, res: 106.67 });
+    expect(due([{ ...t, kind: "bank_move" }])).toEqual([]);
+    // New money: the balances move, the due stays.
+    expect(balanceOf([{ ...t, kind: "fund_move" }])).toEqual({ op: 319.99, res: 213.34 });
+    expect(due([{ ...t, kind: "fund_move" }])).toEqual([{ from: "op", to: "res", amountCents: 10667 }]);
   });
 });

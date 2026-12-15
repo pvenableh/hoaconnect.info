@@ -22,6 +22,7 @@
  * At the desk (1024 px up) the page is two panes, the list beside the open
  * approval with who has decided; j / k move, Enter decides, as in W5.5.
  */
+import type { TransferKind } from "#core/shared/funds/bank-move";
 import { approvalHeadline, closedOnCharge } from "#core/shared/money/approval-headline";
 import { approvalAge, orderApprovals } from "#core/shared/money/approval-order";
 import { LIST_KEYS, stepRow } from "#core/shared/shortcuts";
@@ -57,7 +58,7 @@ interface ApprovalItem {
     | (ApprovalPlanSubject & { phrase: string })
     | { type: "credit" | "refund"; id: string; phrase: string; amount: number | null; applyNow?: boolean; execution: { executedAt: string | null; error: string | null } }
     | { type: "opening"; id: string; kind: string; phrase: string; amount: number | null; reason: string | null; documentId: string | null; documentLabel: string; status: string | null }
-    | { type: "transfer"; id: string; from: string | null; to: string | null; amount: number | null; reason: string | null; status: string | null }
+    | { type: "transfer"; id: string; transferKind: TransferKind; from: string | null; to: string | null; amount: number | null; reason: string | null; status: string | null }
     | { type: "expense"; id: string; title: string; vendor: string | null; amount: number | null; status: string | null; paid_without_approval: boolean }
     | {
         type: "charge";

@@ -1,7 +1,8 @@
 /**
  * POST /api/org/funds/transfers — { orgId, transfer: { from_fund, to_fund,
- * amount, reason } } (docs/spec-funds.md §4, Q8): propose moving money between
- * two funds. money:enter (an admin, a board seat, a manager with Projects).
+ * amount, reason, kind? } } (docs/spec-funds.md §4, Q8): propose moving money
+ * between two funds, or, as `kind: bank_move`, a fund's own money to its bank
+ * (no balance changes). `fund_move` when not said. money:enter (an admin, a board seat, a manager with Projects).
  *
  * The funds must be different, both this community's and both open (400 each;
  * a foreign fund answers as a missing one). The transfer starts `proposed`
@@ -12,6 +13,7 @@
  */
 import { updateItem } from "@directus/sdk";
 import { z } from "zod";
+import { TRANSFER_KINDS } from "#core/shared/funds/bank-move";
 import { transferSubject } from "#core/server/utils/money-approvals";
 
 const body = z
@@ -28,6 +30,7 @@ const body = z
           .max(100_000_000, "That is more than a transfer can hold.")
           .refine((n) => Math.round(n * 100) / 100 === n, "Use dollars and cents."),
         reason: z.string().trim().min(1, "Say why the money moves.").max(1000, "Keep the reason to 1000 characters."),
+        kind: z.enum(TRANSFER_KINDS, { message: "Say what the money is." }).default("fund_move"),
       })
       .strict(),
   })
@@ -48,9 +51,9 @@ export default defineEventHandler(async (event) => {
 
   const row = await createAs(
     "fund_transfers",
-    { organization: orgId, from_fund: from.id, to_fund: to.id, amount: t.amount, reason: t.reason, status: "proposed", proposed_by: viewer.userId },
+    { organization: orgId, from_fund: from.id, to_fund: to.id, amount: t.amount, reason: t.reason, kind: t.kind, status: "proposed", proposed_by: viewer.userId },
     viewer.userId,
-    { query: { fields: ["id", "from_fund", "to_fund", "amount", "reason", "status", "proposed_by", "date_created"] } }
+    { query: { fields: ["id", "from_fund", "to_fund", "amount", "reason", "status", "kind", "proposed_by", "date_created"] } }
   );
 
   const seats = await loadCurrentSeats(orgId);
@@ -72,7 +75,7 @@ export default defineEventHandler(async (event) => {
     origin: await safeRequestOrigin(event).catch(() => null),
   });
   return {
-    transfer: { id: row.id, from_fund: from.id, to_fund: to.id, amount: t.amount, reason: t.reason, status: "proposed", approval: approval.id },
+    transfer: { id: row.id, from_fund: from.id, to_fund: to.id, amount: t.amount, reason: t.reason, kind: t.kind, status: "proposed", approval: approval.id },
     approval: { id: approval.id, state: view.state, needed: view.needed },
   };
 });

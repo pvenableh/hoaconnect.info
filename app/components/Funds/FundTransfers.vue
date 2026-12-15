@@ -8,6 +8,8 @@
 -->
 <script setup lang="ts">
 import { toast } from "vue-sonner";
+import { transferKindLabel, type TransferKind } from "#core/shared/funds/bank-move";
+import TransferKindChoice from "./TransferKindChoice.vue";
 
 interface FundOption { id: string; name: string; kind: string; status: string }
 interface Transfer {
@@ -17,6 +19,7 @@ interface Transfer {
   amount: number;
   date: string | null;
   reason: string;
+  kind: TransferKind;
   status: "proposed" | "approved" | "rejected" | "done" | "void";
   reference: string | null;
   date_created: string | null;
@@ -39,6 +42,7 @@ const pending = computed(() => status.value === "idle" || status.value === "pend
 const transfers = computed(() => data.value?.transfers ?? []);
 const openFunds = computed(() => props.funds.filter((f) => f.status !== "closed"));
 const kindOf = (id: string) => props.funds.find((f) => f.id === id)?.kind;
+const nameOf = (id: string) => props.funds.find((f) => f.id === id)?.name ?? "the fund";
 
 const money = (v: number | null | undefined) => (v ?? 0).toLocaleString("en-US", { style: "currency", currency: "USD" });
 const fdate = (d?: string | null) => (d ? new Date(d.length === 10 ? `${d}T12:00:00` : d).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "");
@@ -56,7 +60,7 @@ const STATUS: Record<string, { text: string; class: string }> = {
 const proposeOpen = ref(false);
 const proposing = ref(false);
 const proposeError = ref("");
-const draft = ref({ from: "", to: "", amount: null as number | null, reason: "" });
+const draft = ref({ from: "", to: "", amount: null as number | null, reason: "", kind: "fund_move" as TransferKind });
 
 function startPropose(prefill?: { from: string; to: string; amount: number } | null) {
   const operating = openFunds.value.find((f) => f.kind === "operating");
@@ -66,6 +70,7 @@ function startPropose(prefill?: { from: string; to: string; amount: number } | n
     to: prefill?.to ?? other?.id ?? "",
     amount: prefill?.amount ?? null,
     reason: "",
+    kind: "fund_move",
   };
   proposeError.value = "";
   proposeOpen.value = true;
@@ -84,7 +89,7 @@ async function propose() {
       method: "POST",
       body: {
         orgId: props.orgId,
-        transfer: { from_fund: draft.value.from, to_fund: draft.value.to, amount: Number(draft.value.amount), reason: draft.value.reason.trim() },
+        transfer: { from_fund: draft.value.from, to_fund: draft.value.to, amount: Number(draft.value.amount), reason: draft.value.reason.trim(), kind: draft.value.kind },
       },
     });
     toast.success("Transfer proposed. The board can approve it now.");
@@ -181,6 +186,7 @@ async function voidTransfer(t: Transfer) {
               <span class="t-text-muted font-normal">to</span> {{ t.to_name ?? "a fund" }}
             </p>
             <p class="text-sm t-text-muted">{{ t.reason }}</p>
+            <p v-if="t.kind === 'bank_move'" class="text-xs t-text-muted" data-testid="transfer-bank-move">{{ transferKindLabel("bank_move", t.to_name ?? "The fund") }}. No fund balance changes.</p>
             <p class="text-xs t-text-muted">
               <template v-if="t.status === 'done'">Moved {{ fdate(t.date) }}<template v-if="t.reference"> · ref {{ t.reference }}</template></template>
               <template v-else>Proposed {{ fdate(t.date_created) }}</template>
@@ -220,6 +226,7 @@ async function voidTransfer(t: Transfer) {
             <AppInput id="tr-amount" v-model.number="draft.amount" type="number" min="0" step="0.01" placeholder="0.00" class="flex-1" />
           </div>
         </div>
+        <TransferKindChoice v-if="draft.from && draft.to && draft.from !== draft.to" v-model="draft.kind" :from="nameOf(draft.from)" :to="nameOf(draft.to)" />
         <div class="space-y-1.5">
           <Label for="tr-reason">Why</Label>
           <AppInput id="tr-reason" v-model="draft.reason" maxlength="1000" placeholder="e.g. Annual reserve contribution" />
@@ -237,7 +244,7 @@ async function voidTransfer(t: Transfer) {
     <AppBottomSheet v-model:open="doneOpen" title="Record the transfer as moved" size="sm">
       <form v-if="doneFor" class="space-y-4" novalidate @submit.prevent="recordDone">
         <p class="text-sm t-text-muted">
-          {{ money(doneFor.amount) }} from {{ doneFor.from_name }} to {{ doneFor.to_name }}. From now it counts in both funds' balances.
+          {{ money(doneFor.amount) }} from {{ doneFor.from_name }} to {{ doneFor.to_name }}. {{ doneFor.kind === "bank_move" ? "No fund balance changes." : "From now it counts in both funds' balances." }}
         </p>
         <div class="space-y-1.5">
           <Label for="done-date">Date it moved</Label>

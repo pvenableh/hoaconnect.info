@@ -408,6 +408,8 @@ describe("transferEntriesForFund", () => {
     { from_fund: { id: "res" }, to_fund: null, amount: 50, status: "done", date: "2026-04-01" },
     { from_fund: "op", to_fund: "res", amount: 999, status: "approved", date: "2026-05-01" },
     { from_fund: "pool", to_fund: "op", amount: 10, status: "done", date: "2026-05-01" },
+    // A bank move is no fund's money in or out.
+    { from_fund: "op", to_fund: "res", amount: 640, status: "done", date: "2026-05-02", kind: "bank_move" },
   ];
   it("one fund: done transfers in are money in, out are money out, tagged with that fund", () => {
     expect(transferEntriesForFund(transfers, "res", "op")).toEqual([

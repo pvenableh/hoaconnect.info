@@ -191,10 +191,10 @@ export function planPaymentStates(i: PaymentStatesInput): Fixture[] {
     }
   }
 
-  // Reserve money on its way to the reserve account.
+  // Reserve money: the board's contribution, or a payment routed to the reserve account.
   if (i.reserve === "swept") {
-    add("fund_transfers", "transfer:sweep", "reserve sweep: $400 Operating to Reserve", {
-      from_fund: i.funds.operating, to_fund: i.funds.reserve, amount: 400, reason: "Reserve sweep", status: "done", date: i.today, source: "manual",
+    add("fund_transfers", "transfer:sweep", "reserve contribution: $400 Operating to Reserve", {
+      from_fund: i.funds.operating, to_fund: i.funds.reserve, amount: 400, reason: "Board contribution to reserves", kind: "fund_move", status: "done", date: i.today, source: "manual",
     });
   } else if (i.reserve && i.people.reserve && i.account) {
     const p = i.people.reserve;

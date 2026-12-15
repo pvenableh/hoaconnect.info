@@ -127,7 +127,7 @@ function bankShows(amount = "640.00", out = "2026-12-10", inn = "2026-12-11") {
   });
   state.db.bank_transactions!.push(tx("out", "chk", out, `-${amount}`), tx("in", "sav", inn, amount));
 }
-const confirmPair = () => h.transfer!(ev({ body: { orgId: ORG, outId: "out", inId: "in" } }));
+const confirmPair = (kind?: string) => h.transfer!(ev({ body: { orgId: ORG, outId: "out", inId: "in", ...(kind ? { kind } : {}) } }));
 async function approve(approvalId: string) {
   const back = state.who;
   for (const who of [WHO.pat, WHO.sam]) {
@@ -189,7 +189,7 @@ describe("the whole flow", () => {
     expect(first.already).toBe(false);
     expect(transfers()).toHaveLength(1);
     expect(transfers()[0]).toMatchObject({
-      organization: ORG, from_fund: F.op, to_fund: F.res, amount: 640, status: "proposed", source: "manual", date: "2026-12-09",
+      organization: ORG, from_fund: F.op, to_fund: F.res, amount: 640, status: "proposed", source: "manual", kind: "bank_move", date: "2026-12-09",
       from_account: "chk", to_account: "sav", proposed_by: WHO.ann.userId, approval: first.transfer.approval,
       reason: "Reserve's share of 2 payments since Dec 1. Moved at the bank Dec 9.",
     });
@@ -242,8 +242,28 @@ describe("the whole flow", () => {
   it("a pair of another amount is its own transfer, and the recorded move keeps waiting", async () => {
     await moved(64000);
     bankShows("500.00");
-    await confirmPair();
-    expect(transfers().map((t) => [t.source, t.amount])).toEqual([["manual", 640], ["bank_pair", 500]]);
+    expect(await reason(confirmPair())).toBe("kind_needed");
+    expect(transfers()).toHaveLength(1);
+    await confirmPair("fund_move");
+    expect(transfers().map((t) => [t.source, t.kind, t.amount])).toEqual([["manual", "bank_move", 640], ["bank_pair", "fund_move", 500]]);
+  });
+
+  it("a pair nobody recorded, confirmed as Reserve's own money: once approved nothing is owed and no balance moved", async () => {
+    bankShows();
+    const r = await confirmPair("bank_move");
+    expect((await sweep()).items[0]).toMatchObject({ moveCents: 0, waiting: { amountCents: 64000, stage: "approval" } });
+    await approve(r.approval.id);
+    expect(transfers()).toEqual([expect.objectContaining({ source: "bank_pair", kind: "bank_move", status: "done", date: "2026-12-11" })]);
+    expect((await sweep()).items).toEqual([]);
+    expect(cap.ledger.find((e) => e.event_type === "fund_transfer_done")!.summary).toMatch(/^\$640\.00 moved between banks, from Operating to Reserve, seen at the bank/);
+  });
+
+  it("confirmed as new money: the sweep still asks for the share", async () => {
+    bankShows();
+    const r = await confirmPair("fund_move");
+    await approve(r.approval.id);
+    expect(transfers()[0]).toMatchObject({ kind: "fund_move", status: "done" });
+    expect((await sweep()).items[0]).toMatchObject({ moveCents: 64000, waiting: null });
   });
 
   it("with no account for the fund, approval finishes it, unconfirmed", async () => {
@@ -288,7 +308,7 @@ describe("the whole flow", () => {
       online("r1", F.roof, "230.00", "paid"),
       online("r1", F.roof, "-230.00", "paid", { id: "al-r1-back", kind: "refund", date: "2026-12-05" })
     );
-    transfers().push({ id: "swept", organization: ORG, from_fund: F.op, to_fund: F.roof, amount: "230.00", status: "done", date: "2026-12-03", source: "manual", from_account: null, to_account: null });
+    transfers().push({ id: "swept", organization: ORG, from_fund: F.op, to_fund: F.roof, amount: "230.00", status: "done", date: "2026-12-03", source: "manual", kind: "bank_move", from_account: null, to_account: null });
     const item = (await sweep()).items.find((i: any) => i.fundId === F.roof);
     expect(item).toMatchObject({ reason: "returned_payment", fromFundId: F.roof, toFundId: F.op, moveCents: 23000 });
     await moved(23000, F.roof, F.op);

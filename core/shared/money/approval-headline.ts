@@ -10,6 +10,8 @@
  *   "Void $2,400.00 to Acme Roofing for gutter repair"
  *   "Move $5,000.00 from Operating to Reserve: annual contribution"
  */
+import { isBankMove } from "../funds/bank-move";
+
 export type ApprovalSubject =
   | {
       /** A credit or a refund (4.4a): the server's phrase is the headline. */
@@ -32,6 +34,7 @@ export type ApprovalSubject =
     }
   | {
       type: "transfer";
+      transferKind?: string | null;
       from: string | null;
       to: string | null;
       amount: number | null;
@@ -63,7 +66,14 @@ export function approvalHeadline(kind: string, s: ApprovalSubject | null): strin
   if (!s) return kind === "opening" ? "An opening adjustment" : kind === "transfer" ? "Move money between funds" : kind === "move" ? "Move a charge" : kind === "waive" ? "Waive a charge" : "An expense";
   if (s.type === "transfer") {
     const reason = s.reason?.trim();
-    return `Move ${currency(s.amount)} from ${s.from ?? "a fund"} to ${s.to ?? "a fund"}${reason ? `: ${reason}` : ""}`;
+    const [from, to] = [s.from ?? "a fund", s.to ?? "a fund"];
+    // What it does is what the board decides (plan-payments-easy §15, K-1).
+    const what = !s.transferKind
+      ? `from ${from} to ${to}`
+      : isBankMove({ kind: s.transferKind })
+        ? `of ${to}'s own money from ${from}'s bank to ${to}'s`
+        : `from ${from} to ${to}, as new money for ${to}`;
+    return `Move ${currency(s.amount)} ${what}${reason ? `: ${reason}` : ""}`;
   }
   if (s.type === "charge") {
     const title = s.title || "an unnamed charge";

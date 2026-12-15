@@ -121,6 +121,10 @@ export interface TransferProposal {
   fromFund: { id: string | null; name: string | null };
   toFund: { id: string | null; name: string | null };
   sameFund: boolean;
+  /** The transfer already recorded that confirming links to. */
+  recorded: string | null;
+  /** With none recorded, the likely answer to what the money was (K-1). */
+  likelyKind: "fund_move" | "bank_move" | null;
 }
 
 export interface DepositProposal {

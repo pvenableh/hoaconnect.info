@@ -822,6 +822,8 @@ export interface FundTransfer {
 	source?: 'manual' | 'bank_pair';
 	from_account?: BankAccount | string | null;
 	to_account?: BankAccount | string | null;
+	/** @description fund_move: money changes funds. bank_move: a fund's own money changes banks, and no fund balance changes. */
+	kind?: 'fund_move' | 'bank_move';
 }
 
 export interface HoaAcknowledgment {

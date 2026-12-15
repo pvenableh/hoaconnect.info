@@ -122,6 +122,8 @@ const matches = (orgId = ORG) => h.matches!(ev({ query: { orgId } }));
 const matchDeposit = (transactionId: string, depositId: string, orgId = ORG) => h.deposit!(ev({ body: { orgId, transactionId, depositId } }));
 const unmatchDeposit = (transactionId: string) => h.undeposit!(ev({ query: { orgId: ORG, transactionId } }));
 const confirmPair = (outId: string, inId: string, extra: Record<string, unknown> = {}) => h.transfer!(ev({ body: { orgId: ORG, outId, inId, ...extra } }));
+/** What whoever confirms answers (K-1): a contribution to reserves. */
+const NEW_MONEY = { kind: "fund_move" };
 const unpair = (transactionId: string) => h.unpair!(ev({ query: { orgId: ORG, transactionId } }));
 const decide = (approvalId: string, decision: "approve" | "reject") => h.decide!(ev({ params: { id: approvalId }, body: { orgId: ORG, decision } }));
 
@@ -210,11 +212,11 @@ describe("GET bank/matches: proposals on read (§4, §5)", () => {
 describe("POST bank/matches/transfer: a confirmed pair goes proposed → approved → done (Decided 4)", () => {
   it("different funds: a bank_pair transfer and its approval; approved, it is done on the bank's day with no record step", async () => {
     as(WHO.ann);
-    const r = await confirmPair("out1", "in1");
+    const r = await confirmPair("out1", "in1", NEW_MONEY);
     expect(r.already).toBe(false);
     const [t] = state.db.fund_transfers!;
     expect(t).toMatchObject({
-      organization: ORG, from_fund: F.op, to_fund: F.res, amount: 5000, status: "proposed", source: "bank_pair", from_account: "chk", to_account: "sav",
+      organization: ORG, from_fund: F.op, to_fund: F.res, amount: 5000, status: "proposed", source: "bank_pair", kind: "fund_move", from_account: "chk", to_account: "sav",
       proposed_by: WHO.ann.userId, approval: r.approval.id, reason: "Bank transfer from Operating checking ••1234 to Reserve savings ••5678.",
     });
     expect(r.approval).toMatchObject({ state: "pending" });
@@ -225,7 +227,7 @@ describe("POST bank/matches/transfer: a confirmed pair goes proposed → approve
     expect(cap.notices[0].recipientUserIds).not.toContain(WHO.ann.userId);
 
     // A double click answers the same and writes nothing.
-    const again = await confirmPair("out1", "in1");
+    const again = await confirmPair("out1", "in1", NEW_MONEY);
     expect(again).toMatchObject({ already: true, transfer: { id: t!.id }, approval: { id: r.approval.id } });
     expect(state.db.fund_transfers).toHaveLength(1);
     expect(state.db.money_approvals).toHaveLength(1);
@@ -248,10 +250,55 @@ describe("POST bank/matches/transfer: a confirmed pair goes proposed → approve
     expect(await status(h.done!(ev({ params: { id: t!.id }, body: { orgId: ORG } })))).toBe(409);
   });
 
+  it("a pair nobody recorded needs the answer; the list offers the likely one", async () => {
+    as(WHO.ann);
+    const offered = async () => (await matches()).transfers.find((p: any) => p.out.id === "out1");
+    expect(await offered()).toMatchObject({ recorded: null, likelyKind: "fund_move" });
+    expect((await matches()).transfers.find((p: any) => p.sameFund)).toMatchObject({ recorded: null, likelyKind: null });
+    state.db.payment_allocations = [
+      { id: "al", organization: ORG, fund: F.res, kind: "payment", amount: "5000.00", date: "2026-12-01", member: null, transaction: { id: "p1", method: "online", payout: { status: "paid" }, deposit: null } },
+    ];
+    expect(await offered()).toMatchObject({ likelyKind: "bank_move" });
+
+    expect(await reason(confirmPair("out1", "in1"))).toBe("kind_needed");
+    expect(await reason(confirmPair("out1", "in1", { kind: "loan" }))).toBe("bad_pair");
+    expect(state.db.fund_transfers).toEqual([]);
+    expect(row("out1").match_kind).toBe("none");
+  });
+
+  it.each([["proposed"], ["approved"], ["done"]])("a transfer entered by hand and %s: its pair links to it, keeps its kind, and makes no second one", async (was) => {
+    state.db.money_approvals = [{ id: "ap", organization: ORG, kind: "transfer", transfer: "hand", state: was === "proposed" ? "pending" : "approved", round: 1, requested_by: WHO.ann.userId, excluded: [] }];
+    state.db.fund_transfers = [{
+      id: "hand", organization: ORG, from_fund: F.op, to_fund: F.res, amount: "5000.00", reason: "Annual contribution", status: was, source: "manual", kind: "fund_move",
+      date: was === "done" ? "2026-12-04" : null, date_created: "2026-11-20T10:00:00Z", approval: "ap", from_account: null, to_account: null,
+    }];
+    as(WHO.ann);
+    expect((await matches()).transfers.find((p: any) => p.out.id === "out1")).toMatchObject({ recorded: "hand", likelyKind: null });
+    expect(await confirmPair("out1", "in1")).toMatchObject({ transfer: { id: "hand" } });
+    expect(state.db.fund_transfers).toHaveLength(1);
+    // The bank's day finishes an approved one; one recorded by hand keeps its own; a proposed one waits for the board.
+    expect(state.db.fund_transfers![0]).toMatchObject({ kind: "fund_move", status: was === "proposed" ? "proposed" : "done", date: { proposed: null, approved: "2026-12-05", done: "2026-12-04" }[was as "done"] });
+    if (was !== "proposed") return;
+
+    // A wrong pair undone leaves the transfer as it was, so the right one still finds it.
+    const before = { ...state.db.fund_transfers![0] };
+    expect(await unpair("out1")).toMatchObject({ unpaired: true, voided: false });
+    expect(state.db.fund_transfers![0]).toEqual(before);
+    expect(before).toMatchObject({ from_account: null, to_account: null });
+    await confirmPair("out1", "in1");
+    as(WHO.pat);
+    await decide("ap", "approve");
+    as(WHO.sam);
+    await decide("ap", "approve");
+    expect(state.db.fund_transfers).toEqual([expect.objectContaining({ id: "hand", status: "done", date: "2026-12-05", kind: "fund_move" })]);
+  });
+
   it("a manual transfer still waits to be recorded done", async () => {
     as(WHO.ann);
-    const r = await confirmPair("out1", "in1");
+    const r = await confirmPair("out1", "in1", NEW_MONEY);
     state.db.fund_transfers![0]!.source = "manual";
+    // Entered by hand: no bank rows are linked to it.
+    for (const id of ["out1", "in1"]) Object.assign(row(id), { match_kind: "none", transfer: null });
     as(WHO.pat);
     await decide(r.approval.id, "approve");
     as(WHO.sam);
@@ -296,7 +343,7 @@ describe("a bank pair that does not happen gives its rows back (review, Phase 4)
 
   it("rejected: the transfer is rejected and both rows go back to the feed, to be paired again", async () => {
     as(WHO.ann);
-    const r = await confirmPair("out1", "in1");
+    const r = await confirmPair("out1", "in1", NEW_MONEY);
     as(WHO.pat);
     await decide(r.approval.id, "reject");
     if (state.db.fund_transfers![0]!.status === "proposed") {
@@ -312,7 +359,7 @@ describe("a bank pair that does not happen gives its rows back (review, Phase 4)
 
   it("voided through the funds route: the rows go back", async () => {
     as(WHO.ann);
-    const r = await confirmPair("out1", "in1");
+    const r = await confirmPair("out1", "in1", NEW_MONEY);
     expect(await h.void!(ev({ params: { id: r.transfer.id }, body: { orgId: ORG } }))).toEqual({ voided: true });
     expect(row("out1")).toMatchObject(unmatched);
     expect(row("in1")).toMatchObject(unmatched);
@@ -320,7 +367,7 @@ describe("a bank pair that does not happen gives its rows back (review, Phase 4)
 
   it("DELETE bank/matches/transfer: undecided, the transfer is voided with its approval; a same-fund pair just unpairs; a double click writes nothing", async () => {
     as(WHO.ann);
-    const r = await confirmPair("out1", "in1");
+    const r = await confirmPair("out1", "in1", NEW_MONEY);
     expect(await unpair("in1")).toMatchObject({ unpaired: true, voided: true, transaction: { id: "in1", match_kind: "none" } });
     expect(state.db.fund_transfers![0]).toMatchObject({ status: "void" });
     expect(state.db.money_approvals!.find((a) => a.id === r.approval.id)).toMatchObject({ state: "superseded" });
@@ -336,7 +383,7 @@ describe("a bank pair that does not happen gives its rows back (review, Phase 4)
 
   it("DELETE bank/matches/transfer refuses once anyone has decided, and once the transfer is done; callers without money:enter get 403", async () => {
     as(WHO.ann);
-    const r = await confirmPair("out1", "in1");
+    const r = await confirmPair("out1", "in1", NEW_MONEY);
     as(WHO.pat);
     await decide(r.approval.id, "approve");
     as(WHO.ann);

@@ -585,7 +585,7 @@ async function seedDemoFunds(c: Round3Ctx, orgId: string, openingBalance: number
   const have = (await c.dx(`/items/fund_transfers${qs({ filter: { organization: { _eq: orgId }, reason: { _eq: reason } }, fields: "id", limit: 1 })}`))?.data ?? [];
   if (!have.length) {
     await mut(c, "fund transfer: $1,500 Operating to Reserve", "POST", "/items/fund_transfers", {
-      organization: orgId, from_fund: operating.id, to_fund: reserve.id, amount: 1500, reason, status: "done",
+      organization: orgId, from_fund: operating.id, to_fund: reserve.id, amount: 1500, reason, kind: "fund_move", status: "done",
       date: new Date(c.now.getTime() - 14 * 86400000).toISOString().slice(0, 10), reference: "Demo",
     });
   }

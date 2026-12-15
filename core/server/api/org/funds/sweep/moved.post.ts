@@ -1,7 +1,7 @@
 /**
  * POST /api/org/funds/sweep/moved — { orgId, fromFundId, toFundId, amountCents }
  * (docs/spec-fund-routing.md §6, "I Moved It"): the board moved the money at
- * its bank. One `fund_transfers` row (`source: manual`, the two feed accounts
+ * its bank. One `fund_transfers` row (`kind: bank_move`, the two feed accounts
  * when the feed has them, `date` the day it was moved), `proposed`, under the
  * same approval rule as any transfer. The bank's pair of rows links to it
  * (bank/matches/transfer.post); with no feed account on a side it is done on
@@ -21,7 +21,6 @@ import { cents, fromCents } from "#core/shared/money/charge-corrections";
 import { sweepAccountFor, type SweepSuggestion } from "#core/shared/funds/sweep";
 import { readSweepState, type SweepState } from "#core/server/utils/fund-sweep";
 import { transferSubject } from "#core/server/utils/money-approvals";
-import { movedAtBankSentence } from "#core/shared/funds/bank-move";
 
 const body = z
   .object({
@@ -41,11 +40,11 @@ const day = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US"
 function reasonFor(state: SweepState, item: SweepSuggestion, movedOn: string): string {
   const name = String(state.funds.find((f) => f.id === item.fundId)?.name ?? "the fund");
   if (item.reason === "returned_payment") {
-    return `A returned payment: ${name} holds money that is Operating's. Check with your attorney before taking money out of a reserve account. ${movedAtBankSentence(day(movedOn))}`;
+    return `A returned payment: ${name} holds money that is Operating's. Check with your attorney before taking money out of a reserve account. Moved at the bank ${day(movedOn)}.`;
   }
   const n = item.payments.length;
   const since = item.since ? ` since ${day(item.since)}` : "";
-  return `${name}'s share of ${n === 1 ? "1 payment" : `${n} payments`}${since}. ${movedAtBankSentence(day(movedOn))}`;
+  return `${name}'s share of ${n === 1 ? "1 payment" : `${n} payments`}${since}. Moved at the bank ${day(movedOn)}.`;
 }
 
 export default defineEventHandler(async (event) => {
@@ -76,12 +75,12 @@ export default defineEventHandler(async (event) => {
     "fund_transfers",
     {
       organization: orgId, from_fund: fromId, to_fund: toId, amount, reason, status: "proposed", proposed_by: viewer.userId,
-      source: "manual", date: movedOn,
+      source: "manual", kind: "bank_move", date: movedOn,
       from_account: sweepAccountFor(state.accounts, fromId, state.operatingFundId)?.id ?? null,
       to_account: sweepAccountFor(state.accounts, toId, state.operatingFundId)?.id ?? null,
     },
     viewer.userId,
-    { query: { fields: ["id", "from_fund", "to_fund", "amount", "reason", "status", "proposed_by", "date_created"] } }
+    { query: { fields: ["id", "from_fund", "to_fund", "amount", "reason", "status", "kind", "proposed_by", "date_created"] } }
   );
   const transferId = String(row.id);
   const d = getTypedDirectus();
@@ -92,7 +91,7 @@ export default defineEventHandler(async (event) => {
     readItems("fund_transfers" as never, {
       filter: {
         organization: { _eq: orgId }, from_fund: { _eq: fromId }, to_fund: { _eq: toId },
-        status: { _in: ["proposed", "approved"] }, source: { _eq: "manual" }, date: { _nnull: true },
+        status: { _in: ["proposed", "approved"] }, kind: { _eq: "bank_move" },
       } as never,
       fields: ["id", "date_created", "amount"] as never,
       limit: -1,

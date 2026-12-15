@@ -84,7 +84,8 @@ async function moved(i: Item) {
         <h2 class="type-card t-text">Move money to {{ i.toName }}</h2>
         <p v-if="i.waiting" class="text-sm t-text" data-testid="sweep-waiting">
           {{ money(i.waiting.amountCents) }} from {{ i.fromAccount ?? i.fromName }} to {{ i.toAccount ?? i.toName }}.
-          Moved {{ fdate(i.waiting.movedOn) }}, waiting for {{ i.waiting.stage === "bank" ? "the bank" : "approval" }}.
+          <template v-if="i.waiting.movedOn">Moved {{ fdate(i.waiting.movedOn) }}, waiting for {{ i.waiting.stage === "bank" ? "the bank" : "approval" }}.</template>
+          <template v-else>Proposed under Transfers, not recorded as moved yet.</template>
         </p>
         <p v-else class="text-sm t-text" data-testid="sweep-move">
           Move <strong class="tabular-nums">{{ money(i.moveCents) }}</strong> from {{ i.fromAccount ?? i.fromName }} to {{ i.toAccount ?? i.toName }}

@@ -39,7 +39,7 @@ export default defineEventHandler(async (event) => {
   const mine = {
     allocations: read.allocations.filter((a) => refId(a.fund) === id),
     expenses: read.expenses.filter((e) => (refId(e.fund) ?? (isOperating ? id : null)) === id),
-    // A bank move (I Moved It) is not in the balance, so it is not a row either.
+    // A bank move is not in the balance, so it is not a row either.
     transfers: read.transfers.filter((t) => (refId(t.from_fund) === id || refId(t.to_fund) === id) && !isBankMove(t)),
   };
   const b = fundBalances({ funds: funds as FundRow[], ...mine }).find((x) => x.fundId === id)!;

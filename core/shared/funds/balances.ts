@@ -6,8 +6,8 @@
  *
  * - Money in: every allocation row on the fund (refunds are negative).
  * - Money out: expenses that are `paid` (Q6); committed ones are not cash.
- * - Transfers: `done` only, and never a bank move I Moved It recorded
- *   (`isBankMove`): that money was already the fund's.
+ * - Transfers: `done` only, and never a bank move (`isBankMove`): that money
+ *   was already the fund's.
  * - A null fund reads as the org's operating fund.
  * - Rows dated before a fund's `opening_balance_date` are inside the opening
  *   balance and skipped; rows after `asOf` are skipped.
@@ -58,9 +58,8 @@ export interface TransferRow {
   amount: unknown;
   status?: string | null;
   date?: string | null;
-  /** With `reason`, tells a bank move (`isBankMove`) from a fund move. */
-  source?: string | null;
-  reason?: string | null;
+  /** `fund_move` or `bank_move` (`isBankMove`); absent reads as a fund move. */
+  kind?: string | null;
 }
 
 /**
@@ -199,8 +198,8 @@ export function fundCommitted(input: { funds: FundRow[]; expenses: ExpenseRow[] 
  * in the operating account, and Phase 1 has no other account, so every paid
  * expense leaves from it too). Per non-operating fund: money allocated to it,
  * less its paid expenses (the operating account paid them on its behalf),
- * less done transfers from Operating to it, plus done transfers from it to
- * Operating. A negative figure means the fund owes Operating instead. Zero
+ * less done bank moves from Operating to it, plus done bank moves from it to
+ * Operating (a fund move takes its cash along and changes nothing here). A negative figure means the fund owes Operating instead. Zero
  * pairs are left out. Transfers between two other funds do not touch the
  * operating account and are ignored. Opening balances are not counted: a
  * fund's opening balance is money it already held, wherever it was banked —

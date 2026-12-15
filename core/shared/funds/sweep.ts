@@ -15,13 +15,15 @@
  * that holds Operating's money because a refund or return came after the
  * money had moved.
  *
- * A transfer made by I Moved It is a `fund_transfers` row with `source:
- * manual` and `date` set while still open (the day it was moved). A transfer
- * proposed by hand has no date until it is recorded done.
+ * Only bank moves count here (`kind`, bank-move.ts): a fund move neither
+ * settles what is owed nor waits for it. I Moved It sets `date` while the row
+ * is still open (the day it was moved); one proposed by hand has no date, and
+ * no accounts, until it is recorded done or its bank rows are found.
  */
 import { methodOf } from "../receivables/record";
 import { dueBetweenFunds, type HoldingAccount } from "../bank/holdings";
 import { cents } from "../money/charge-corrections";
+import { isBankMove, type TransferKind } from "./bank-move";
 import { planRoutes, type PlanRoutesInput } from "./routing";
 import { returnedPaymentMoves } from "./route-read";
 
@@ -78,6 +80,7 @@ export interface SweepTransfer {
   date?: string | null;
   date_created?: string | null;
   source?: string | null;
+  kind?: string | null;
   from_account?: Ref;
   to_account?: Ref;
 }
@@ -194,11 +197,11 @@ function behind(groups: Group[], owed: number): { payments: SweepPayment[]; othe
   return { payments, otherCents: left, since: payments[0]?.date ?? null };
 }
 
-/** Open moves from `from` to `to`: made by I Moved It, or a confirmed bank pair. */
+/** Open bank moves from `from` to `to`, whoever recorded them. */
 function waitingFor(input: SweepInput, from: string, to: string): SweepWaiting | null {
   const linked = new Set(input.linkedTransferIds ?? []);
   const open = input.transfers
-    .filter((t) => OPEN.has(t.status) && refId(t.from_fund) === from && refId(t.to_fund) === to && (t.source === "bank_pair" || !!t.date))
+    .filter((t) => OPEN.has(t.status) && refId(t.from_fund) === from && refId(t.to_fund) === to && isBankMove(t))
     .sort((a, b) => String(a.date_created ?? "").localeCompare(String(b.date_created ?? "")) || a.id.localeCompare(b.id));
   const first = open[0];
   if (!first) return null;
@@ -207,7 +210,8 @@ function waitingFor(input: SweepInput, from: string, to: string): SweepWaiting |
   return {
     transferId: first.id,
     amountCents: open.reduce((s, t) => s + cents(t.amount), 0),
-    movedOn: day(first.date ?? first.date_created),
+    // Proposed by hand and not seen at the bank: no day.
+    movedOn: day(first.date ?? (first.source === "bank_pair" || seen ? first.date_created : null)),
     stage: !seen && bankCanSee ? "bank" : "approval",
   };
 }
@@ -227,6 +231,36 @@ const takenBack = (rows: readonly SweepAllocation[], fundId: string, operatingFu
     ...g,
     cents: -g.cents,
   }));
+
+/** Who holds whose money, counting only what has reached the bank (a community without routed payouts). */
+function duesInBank(input: SweepInput, inBank: readonly SweepAllocation[]) {
+  return dueBetweenFunds({
+    operatingFundId: input.operatingFundId,
+    accounts: input.accounts,
+    allocations: inBank as never,
+    expenses: (input.expenses ?? []) as never,
+    transfers: input.transfers as never,
+    funds: input.funds as never,
+  });
+}
+
+/**
+ * The likely kind of a bank pair nobody recorded (K-1), for the person who
+ * confirms it to accept or change: a bank move when the sending fund's bank
+ * holds at least that much of the receiving fund's money, else a fund move.
+ * Moves the bank has already shown and the board has not decided are taken off
+ * what is held: they are settling it.
+ */
+export function likelyPairKind(input: SweepInput, pair: { fromFundId: string; toFundId: string; amountCents: number }): TransferKind {
+  const held = input.routed
+    ? sweepSuggestions(input).find((s) => s.fromFundId === pair.fromFundId && s.toFundId === pair.toFundId)?.owedCents
+    : duesInBank(input, input.allocations.filter((a) => moneyInBank(a, input.deposits))).find((d) => d.from === pair.fromFundId && d.to === pair.toFundId)?.amountCents;
+  const linked = new Set(input.linkedTransferIds ?? []);
+  const settling = input.transfers
+    .filter((t) => OPEN.has(t.status) && isBankMove(t) && linked.has(t.id) && refId(t.from_fund) === pair.fromFundId && refId(t.to_fund) === pair.toFundId)
+    .reduce((s, t) => s + cents(t.amount), 0);
+  return (held ?? 0) - settling >= pair.amountCents ? "bank_move" : "fund_move";
+}
 
 /** Restricted funds in their own order, one suggestion each at most. */
 export function sweepSuggestions(input: SweepInput): SweepSuggestion[] {
@@ -251,14 +285,7 @@ export function sweepSuggestions(input: SweepInput): SweepSuggestion[] {
   }
 
   const inBank = input.allocations.filter((a) => moneyInBank(a, input.deposits));
-  const dues = dueBetweenFunds({
-    operatingFundId: op,
-    accounts: input.accounts,
-    allocations: inBank as never,
-    expenses: (input.expenses ?? []) as never,
-    transfers: input.transfers as never,
-    funds: input.funds as never,
-  });
+  const dues = duesInBank(input, inBank);
   const due = (from: string, to: string) => dues.find((d) => d.from === from && d.to === to)?.amountCents ?? 0;
   const holderOf = new Map(
     input.accounts.filter((a) => a.status !== "hidden" && a.status !== "statements").map((a) => [a.id, refId(a.fund) ?? op])
@@ -297,34 +324,40 @@ export function sweepAccountFor(accounts: readonly SweepBankAccount[], fundId: s
 const daysApart = (a: string, b: string) => Math.abs(Date.parse(`${a}T00:00:00Z`) - Date.parse(`${b}T00:00:00Z`)) / 86_400_000;
 
 /**
- * The recorded move a confirmed pair of bank rows is: a manual transfer
- * between the same two accounts, of the same amount, within five days, that
- * has no rows yet. An open one first, else one already recorded done by hand
- * (linking it keeps the same money from being recorded twice). Null: the pair
- * is its own transfer.
+ * The recorded transfer a confirmed pair of bank rows is: a manual one, of
+ * either kind, between the same two funds, of the same amount, that has no
+ * rows yet. Its day is within five days of the pair's, and its accounts are
+ * the pair's. One proposed by hand has no accounts; while it has no day
+ * either, any pair from the day it was proposed on is it. An open one first,
+ * then one that names the accounts, then the nearest day; else one already
+ * recorded done (linking it keeps the same money from being recorded twice).
+ * Null: the pair is its own transfer.
  */
 export function openTransferForPair<T extends SweepTransfer>(
   transfers: readonly T[],
   pair: { outAccountId: string; inAccountId: string; fromFundId: string; toFundId: string; amountCents: number; outDate: string; inDate: string; linkedTransferIds?: readonly string[] }
 ): T | null {
   const linked = new Set(pair.linkedTransferIds ?? []);
+  const byHand = (t: T) => !refId(t.from_account) && !refId(t.to_account);
   const gap = (t: T) => {
     const d = day(t.date ?? t.date_created);
     return d ? Math.min(daysApart(d, day(pair.outDate)!), daysApart(d, day(pair.inDate)!)) : Infinity;
   };
+  const lastDay = [day(pair.outDate)!, day(pair.inDate)!].sort()[1]!;
+  const inTime = (t: T) =>
+    byHand(t) && !t.date && OPEN.has(t.status) ? !!t.date_created && day(t.date_created)! <= lastDay : gap(t) <= PAIR_WINDOW_DAYS;
   const found = transfers
     .filter(
       (t) =>
         t.source !== "bank_pair" &&
         (OPEN.has(t.status) || t.status === "done") &&
         !linked.has(t.id) &&
-        refId(t.from_account) === pair.outAccountId &&
-        refId(t.to_account) === pair.inAccountId &&
+        (byHand(t) || (refId(t.from_account) === pair.outAccountId && refId(t.to_account) === pair.inAccountId)) &&
         refId(t.from_fund) === pair.fromFundId &&
         refId(t.to_fund) === pair.toFundId &&
         cents(t.amount) === pair.amountCents &&
-        gap(t) <= PAIR_WINDOW_DAYS
+        inTime(t)
     )
-    .sort((a, b) => Number(a.status === "done") - Number(b.status === "done") || gap(a) - gap(b) || String(a.date_created ?? "").localeCompare(String(b.date_created ?? "")) || a.id.localeCompare(b.id));
+    .sort((a, b) => Number(a.status === "done") - Number(b.status === "done") || Number(byHand(a)) - Number(byHand(b)) || gap(a) - gap(b) || String(a.date_created ?? "").localeCompare(String(b.date_created ?? "")) || a.id.localeCompare(b.id));
   return found[0] ?? null;
 }

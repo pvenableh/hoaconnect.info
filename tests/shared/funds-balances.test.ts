@@ -139,7 +139,7 @@ describe("dueToFunds — opening dates", () => {
           { fund: "res", kind: "payment", amount: 400, date: "2026-02-15" },
           { fund: "res", kind: "payment", amount: 100, date: "2026-03-01" },
         ],
-        transfers: [{ from_fund: "op", to_fund: "res", amount: 300, status: "done", date: "2026-02-20" }],
+        transfers: [{ from_fund: "op", to_fund: "res", amount: 300, kind: "bank_move", status: "done", date: "2026-02-20" }],
         expenses: [{ fund: "res", status: "paid", amount: 50, paid_date: "2026-01-10" }],
       }),
     ).toEqual([{ from: "op", to: "res", amountCents: 10000 }]);
@@ -157,11 +157,11 @@ describe("dueToFunds (Q9: all money lands in the operating account)", () => {
         { fund: "pool", kind: "payment", amount: 100 },
       ],
       transfers: [
-        { from_fund: "op", to_fund: "res", amount: 200, status: "done" },
-        { from_fund: "res", to_fund: "op", amount: 25, status: "done" },
-        { from_fund: "op", to_fund: "res", amount: 1000, status: "approved" },
-        { from_fund: "op", to_fund: "pool", amount: 100, status: "done" },
-        { from_fund: "res", to_fund: "pool", amount: 5, status: "done" },
+        { from_fund: "op", to_fund: "res", amount: 200, kind: "bank_move", status: "done" },
+        { from_fund: "res", to_fund: "op", amount: 25, kind: "bank_move", status: "done" },
+        { from_fund: "op", to_fund: "res", amount: 1000, kind: "bank_move", status: "approved" },
+        { from_fund: "op", to_fund: "pool", amount: 100, kind: "bank_move", status: "done" },
+        { from_fund: "res", to_fund: "pool", amount: 5, kind: "bank_move", status: "done" },
       ],
     });
     expect(out).toEqual([{ from: "op", to: "res", amountCents: 27500 }]);
@@ -169,7 +169,7 @@ describe("dueToFunds (Q9: all money lands in the operating account)", () => {
 
   it("flips direction when more was transferred than received", () => {
     expect(
-      dueToFunds({ operatingFundId: "op", allocations: [{ fund: "res", kind: "payment", amount: 100 }], transfers: [{ from_fund: "op", to_fund: "res", amount: 150, status: "done" }] }),
+      dueToFunds({ operatingFundId: "op", allocations: [{ fund: "res", kind: "payment", amount: 100 }], transfers: [{ from_fund: "op", to_fund: "res", amount: 150, kind: "bank_move", status: "done" }] }),
     ).toEqual([{ from: "res", to: "op", amountCents: 5000 }]);
   });
 

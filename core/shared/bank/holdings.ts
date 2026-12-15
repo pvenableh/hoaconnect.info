@@ -11,7 +11,8 @@
  *
  * - An allocation of fund F landing in holder H: H holds F's money (H owes F).
  * - A paid expense of F paid from H: H paid on F's behalf (H owes F less).
- * - A done transfer from A to B is a settlement, as `dueToFunds` reads it:
+ * - A done fund move changes nothing: the money and its cash went together.
+ * - A done bank move from A to B is a settlement, as `dueToFunds` reads it:
  *   the holder of the sending side pays the holder of the receiving side.
  *   Each side's holder is the fund of its account when the transfer names
  *   one, else the transfer's own fund on that side. A transfer between two
@@ -27,6 +28,7 @@
  */
 import { cents } from "../money/charge-corrections";
 import type { AllocRow, ExpenseRow, FundRow, TransferRow } from "../funds/balances";
+import { isBankMove } from "../funds/bank-move";
 
 type Ref = string | { id: string } | null | undefined;
 const refId = (r: Ref): string | null => (r == null ? null : typeof r === "string" ? r : (r.id ?? null));
@@ -104,7 +106,7 @@ export function dueBetweenFunds(input: {
     add(holderOf(e.account) ?? op, fund, -cents(e.amount), e.paid_date ?? e.expense_date);
   }
   for (const t of input.transfers) {
-    if (t.status !== "done") continue;
+    if (t.status !== "done" || !isBankMove(t)) continue;
     const from = holderOf(t.from_account) ?? refId(t.from_fund) ?? op;
     const to = holderOf(t.to_account) ?? refId(t.to_fund) ?? op;
     if (!tracked.has(from) && !tracked.has(to)) continue;
