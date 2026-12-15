@@ -1,5 +1,5 @@
 /**
- * `.stagger-item` enters with an animation whose `both` fill hides it until it
+ * `.stagger-item` enters with an animation whose `backwards` fill hides it until it
  * runs; with reduced motion the animation is off and earnest-ui.css shows the
  * item. A second rule elsewhere that sets its opacity (main.css once did, and
  * loaded later) wins over that and leaves every staggered row invisible for

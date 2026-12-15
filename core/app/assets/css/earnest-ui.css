@@ -1202,6 +1202,8 @@ a[role='button']:not([data-no-press]):active,
    Capped at the 9th child: past that the delay is longer than anyone will wait,
    and a long list would appear to hang.
 ============================================================================= */
+/* `backwards`, not `both`: an effect held after the end keeps each item its own
+   layer, and a menu opened inside one is painted under the next item. */
 @keyframes stagger-rise {
 	from { opacity: 0; transform: translate3d(0, 8px, 0); }
 	to   { opacity: 1; transform: none; }
@@ -1212,13 +1214,13 @@ a[role='button']:not([data-no-press]):active,
    over a JS tween: it needs no ticker, and it cannot get stuck half-played in a
    background tab the way a rAF-driven enter can. */
 .enter-rise {
-	animation: stagger-rise var(--motion-base, 240ms) var(--spring-out) both;
+	animation: stagger-rise var(--motion-base, 240ms) var(--spring-out) backwards;
 }
 @media (prefers-reduced-motion: reduce) {
 	.enter-rise { animation: none; opacity: 1; transform: none; }
 }
 .stagger-item {
-	animation: stagger-rise var(--motion-base, 240ms) var(--spring-out) both;
+	animation: stagger-rise var(--motion-base, 240ms) var(--spring-out) backwards;
 }
 .stagger-item:nth-child(1) { animation-delay: 0ms; }
 .stagger-item:nth-child(2) { animation-delay: 40ms; }
