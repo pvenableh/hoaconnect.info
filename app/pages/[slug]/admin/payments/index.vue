@@ -33,6 +33,7 @@ const { list: listMembers } = useDirectusItems<HoaMember>("hoa_members");
 const { get: getOrganization } = useDirectusItems<HoaOrganization>("hoa_organizations");
 const { list: listExpenses } = useExpenses();
 const { buildOrgPath } = useOrgNavigation();
+const { isEnabled } = useModules();
 
 // `?tab=charges` and `?tab=reports` open there (the suggested prompts link to them).
 const linkedTab = useRoute().query.tab;
@@ -644,6 +645,9 @@ const TYPE_FILTERS = [
           </template>
         </div>
         </AppPhoneFold>
+        <p v-if="isEnabled('expenses')" class="type-meta px-1" data-testid="reports-finances-link">
+          <NuxtLink :to="buildOrgPath('/finances')" class="underline">By category and month → Finances</NuxtLink>
+        </p>
 
         <div class="ios-card overflow-hidden">
           <div class="px-4 py-3 border-b border-black/[0.06] dark:border-white/[0.08]">

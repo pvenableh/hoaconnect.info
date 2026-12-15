@@ -1298,6 +1298,16 @@
     "manager:bookkeeper"
    ]
   },
+  "/finances": {
+   "module": "expenses",
+   "admits": [
+    "admin",
+    "owner",
+    "director",
+    "treasurer",
+    "president"
+   ]
+  },
   "/financials": {
    "module": "financial_reports",
    "admits": [

@@ -315,3 +315,22 @@ describe("payments at the bank with no category", () => {
     expect(buildFinances(base({ viewer: "owner", bankRows: rows })).atBankNoCategory).toBeNull();
   });
 });
+
+describe("a tapped vendor's lines", () => {
+  const v = (id: string, name: string) => ({ id, name, hoa_member: null });
+  const expenses = [
+    exp("e1", "2027-02-01", 300, "insurance", { vendor_ref: v("v1", "Acme") }),
+    exp("e2", "2027-03-01", 200, "utilities", { vendor_ref: v("v1", "Acme") }),
+    exp("e3", "2027-03-02", 50, "admin", { vendor_ref: v("v2", "Beta") }),
+    exp("e4", "2027-03-03", 25, "admin", { vendor: "typed only" }),
+  ];
+  it("lists what that vendor was paid, newest first; the untidied rows answer to No vendor yet", () => {
+    expect(buildFinances(base({ expenses, vendor: "Acme" })).lines?.map((l) => l.amount)).toEqual([200, 300]);
+    expect(buildFinances(base({ expenses, vendor: "No vendor yet" })).lines?.map((l) => l.title)).toEqual(["Expense e4"]);
+    expect(buildFinances(base({ expenses })).lines).toBeNull();
+  });
+  it("an owner gets lines only when the community shows vendors", () => {
+    expect(buildFinances(base({ expenses, viewer: "owner", vendor: "Acme" })).lines).toBeNull();
+    expect(buildFinances(base({ expenses, viewer: "owner", ownersSeeVendors: true, vendor: "Acme" })).lines?.length).toBe(2);
+  });
+});

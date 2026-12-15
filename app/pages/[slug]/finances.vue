@@ -1,0 +1,216 @@
+<script setup lang="ts">
+/**
+ * Finances (docs/plan-finance-dashboard.md §2, docs/spec-finance-dashboard.md):
+ * four numbers and three charts, one page for everyone who may open it. The
+ * server decides what each viewer gets (GET /api/org/money/finances); this page
+ * draws the answer and hides nothing itself. Two controls (year, fund), the
+ * category/vendor switch, tap a month, tap a row for its expenses, CSV, print.
+ */
+import { toast } from "vue-sonner";
+import { financesCsv } from "#core/shared/finance/finances-csv";
+import { fiscalYearLabel, type FinancesAnswer } from "#core/shared/reporting/finances";
+import { formatDay } from "#core/shared/ledger/entries";
+import { failureReason } from "#core/shared/failure-reason";
+import ExpenseList from "~/components/Finances/ExpenseList.vue";
+import WhereItWent from "~/components/Finances/WhereItWent.vue";
+import YearCompare from "~/components/Finances/YearCompare.vue";
+import { money } from "~/components/Finances/money";
+
+definePageMeta({ middleware: ["nav-gate", "subscription"], layout: "auth" });
+
+type Answer = FinancesAnswer & { booksStart: string | null; beforeStart: boolean };
+
+const { selectedOrgId } = await useSelectedOrg();
+const { isAdminOfCurrentDomain } = useCurrentDomainAccess();
+
+/** Null until picked: the server answers the current year, all funds, year to date. */
+const year = ref<number | null>(null);
+const fund = ref<string | null>(null);
+const month = ref<string | null>(null);
+const view = ref<"category" | "vendor">("category");
+const picked = ref<string | null>(null);
+
+const query = () => ({
+  orgId: selectedOrgId.value,
+  ...(year.value ? { year: year.value } : {}),
+  ...(fund.value ? { fund: fund.value } : {}),
+  ...(month.value ? { month: month.value } : {}),
+});
+
+const { data, status, error, refresh } = await useAsyncData(
+  () => `finances-${selectedOrgId.value}-${year.value}-${fund.value}-${month.value}`,
+  () => (selectedOrgId.value ? $fetch<Answer>("/api/org/money/finances", { query: query() }) : Promise.resolve(null)),
+  { server: false, watch: [selectedOrgId, year, fund, month] },
+);
+const pending = computed(() => status.value === "idle" || status.value === "pending");
+
+// The tapped row's expenses: the same route, asked for its lines.
+const { data: lines } = await useAsyncData(
+  () => `finances-lines-${selectedOrgId.value}-${year.value}-${fund.value}-${month.value}-${view.value}-${picked.value}`,
+  async () =>
+    picked.value && selectedOrgId.value
+      ? (await $fetch<Answer>("/api/org/money/finances", { query: { ...query(), [view.value === "vendor" ? "vendor" : "category"]: picked.value } })).lines
+      : null,
+  { server: false, watch: [picked, view, year, fund, month] },
+);
+watch([year, fund, month, view, selectedOrgId], () => (picked.value = null));
+watch(selectedOrgId, () => {
+  year.value = fund.value = month.value = null;
+});
+
+const board = computed(() => data.value?.viewer === "board");
+const fourth = computed(() => {
+  const b = data.value?.budget;
+  if (!b) return null;
+  const k = data.value!.period.kind;
+  return {
+    label: k === "month" ? "Budget for the month" : k === "year" ? "Budget for the year" : "Budget to date",
+    value: money(b.expense),
+    note: b.status === "on" ? "on budget" : `${money(Math.abs(b.difference))} ${b.status}`,
+    draft: b.draft,
+  };
+});
+const monthName = computed(() => (month.value ? (data.value?.months.find((m) => m.month === month.value)?.label ?? month.value) : ""));
+const chartData = computed(() => (data.value?.months ?? []).map((m) => ({ label: m.label, month: m.month, income: m.income, expense: m.expense })));
+const pickedTitle = computed(() => {
+  const d = data.value;
+  if (!d || !picked.value) return "";
+  const what = view.value === "vendor" ? picked.value : (d.byCategory.find((c) => c.category === picked.value)?.label ?? picked.value);
+  return `${what} · ${month.value ? monthName.value : d.yearLabel}`;
+});
+const cameFrom = computed(() => (data.value?.incomeByType ?? []).filter((i) => i.total));
+const period = computed(() => (data.value ? `${formatDay(data.value.period.start)} to ${formatDay(data.value.period.end)}` : ""));
+
+function pickMonth(row: Record<string, string | number>) {
+  month.value = month.value === row.month ? null : String(row.month);
+}
+function togglePicked(key: string) {
+  picked.value = picked.value === key ? null : key;
+}
+
+function download() {
+  if (!data.value) return;
+  try {
+    const url = URL.createObjectURL(new Blob([financesCsv(data.value)], { type: "text/csv;charset=utf-8" }));
+    const a = Object.assign(document.createElement("a"), { href: url, download: `finances-${data.value.year}.csv` });
+    a.click();
+    URL.revokeObjectURL(url);
+  } catch (e) {
+    toast.error(failureReason(e, "Couldn't make the file. Try again."));
+  }
+}
+
+const more = computed(() => [
+  { label: "Download CSV", icon: "lucide:download", testid: "finances-csv", onSelect: download },
+  { label: "Print", icon: "lucide:printer", testid: "finances-print", onSelect: () => window.print() },
+]);
+const selectClass = "px-3 py-2 border rounded-md bg-background text-sm";
+</script>
+
+<template>
+  <div class="min-h-screen t-bg t-text finances-page">
+    <PageContainer class="space-y-4">
+      <AppPageHeader title="Finances" description="Where the money came from and where it went." :more="more" />
+
+      <div v-if="pending && !data" class="py-16 flex justify-center">
+        <span class="spinner-ios" role="status" aria-label="Loading Finances" />
+      </div>
+      <div v-else-if="error || !data" class="ios-card">
+        <AppEmptyState icon="lucide:chart-column" title="Finances isn't available" :description="failureReason(error, 'Check your connection and try again.')" size="sm">
+          <template #actions><AppButton variant="outline" @click="refresh()">Try again</AppButton></template>
+        </AppEmptyState>
+      </div>
+
+      <template v-else>
+        <div class="flex flex-wrap items-center gap-3 finances-controls">
+          <label class="flex items-center gap-2 text-sm t-text-muted">
+            Year
+            <select :value="data.year" :class="selectClass" data-testid="finances-year" @change="year = Number(($event.target as HTMLSelectElement).value)">
+              <option v-for="y in data.years" :key="y" :value="y">{{ fiscalYearLabel(y, data.startMonth) }}</option>
+            </select>
+          </label>
+          <label v-if="data.funds.length > 1" class="flex items-center gap-2 text-sm t-text-muted">
+            Fund
+            <select :value="data.fund ?? ''" :class="selectClass" data-testid="finances-fund" @change="fund = ($event.target as HTMLSelectElement).value || null">
+              <option value="">{{ board ? "All funds" : "All funds shown" }}</option>
+              <option v-for="f in data.funds" :key="f.id" :value="f.id">{{ f.name }}</option>
+            </select>
+          </label>
+        </div>
+
+        <p v-if="data.beforeStart" class="ios-card p-4 type-body" data-testid="finances-before-start">
+          Your books in HOA Connect start {{ formatDay(data.booksStart) }}. Nothing from before then is shown.
+        </p>
+        <template v-else>
+          <p v-if="data.quickbooksLeads" class="type-meta" data-testid="finances-quickbooks">
+            Spending shown is what's recorded in HOA Connect; your books are in QuickBooks.
+          </p>
+
+          <section class="ios-card p-4 grid grid-cols-2 lg:grid-cols-4 gap-4" aria-label="Totals" data-testid="finances-numbers">
+            <div>
+              <p class="type-micro">Money in</p>
+              <p class="text-xl font-semibold tabular-nums">{{ money(data.moneyIn) }}</p>
+            </div>
+            <div>
+              <p class="type-micro">Money out</p>
+              <p class="text-xl font-semibold tabular-nums">{{ money(data.moneyOut) }}</p>
+            </div>
+            <div>
+              <p class="type-micro">Net</p>
+              <p class="text-xl font-semibold tabular-nums">{{ data.net > 0 ? "+" : data.net < 0 ? "−" : "" }}{{ money(Math.abs(data.net)) }}</p>
+            </div>
+            <div v-if="fourth">
+              <p class="type-micro">{{ fourth.label }}<span v-if="fourth.draft" class="text-warning"> · Draft, for the board</span></p>
+              <p class="text-xl font-semibold tabular-nums">{{ fourth.value }}</p>
+              <p class="type-meta">{{ fourth.note }}</p>
+            </div>
+          </section>
+          <p class="type-meta">{{ month ? monthName + " only" : data.period.kind === "year_to_date" ? "Year to date" : "The whole year" }} · {{ period }}</p>
+
+          <section class="ios-card p-4 space-y-2" aria-labelledby="fin-months">
+            <div class="flex items-center justify-between gap-3">
+              <h2 id="fin-months" class="type-card">By month</h2>
+              <AppButton v-if="month" variant="link" size="sm" data-testid="finances-show-year" @click="month = null">Show the year</AppButton>
+            </div>
+            <AppChartBars
+              :data="chartData"
+              :series="[{ key: 'income', label: 'Money in', color: 'var(--chart-1)' }, { key: 'expense', label: 'Money out', color: 'var(--chart-2)' }]"
+              :stacked="false"
+              :height="180"
+              :format="money"
+              @select="pickMonth"
+            />
+            <p class="type-meta">Tap a month to show just that month.</p>
+            <table class="sr-only">
+              <caption>Money in and out by month</caption>
+              <tbody>
+                <tr v-for="m in data.months" :key="m.month"><th scope="row">{{ m.label }}</th><td>in {{ money(m.income) }}</td><td>out {{ money(m.expense) }}</td></tr>
+              </tbody>
+            </table>
+          </section>
+
+          <WhereItWent v-model:view="view" :data="data" :picked="picked" :can-tidy="isAdminOfCurrentDomain" @select="togglePicked" />
+          <ExpenseList v-if="picked" :title="pickedTitle" :lines="lines ?? null" :show-vendor="board || !!lines?.some((l) => l.vendor)" :board="board" @close="picked = null" />
+
+          <YearCompare :data="data" />
+
+          <section v-if="cameFrom.length" class="ios-card p-4 space-y-1" aria-labelledby="fin-came">
+            <h2 id="fin-came" class="type-card">Where it came from</h2>
+            <p class="type-body" data-testid="finances-came-from">
+              <template v-for="(i, n) in cameFrom" :key="i.key">{{ n ? " · " : "" }}{{ i.label }} <span class="tabular-nums">{{ money(i.total) }}</span></template>
+            </p>
+          </section>
+        </template>
+      </template>
+    </PageContainer>
+  </div>
+</template>
+
+<style>
+@media print {
+  .finances-page .finances-controls,
+  .finances-page [data-testid="finances-show-year"] {
+    display: none;
+  }
+}
+</style>

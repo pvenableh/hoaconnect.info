@@ -253,11 +253,12 @@ describe("what each role's dock shows", () => {
   });
 
   it("owner and tenant: the member pages", () => {
-    const today = ["home", "my-requests", "projects", "pay", "financials", "ledger", "meetings", "documents", "polls", "ideas", "rules", "governing", "spaces", "vendors", "board", "responsibilities"];
+    const today = ["home", "my-requests", "projects", "pay", "finances", "financials", "ledger", "meetings", "documents", "polls", "ideas", "rules", "governing", "spaces", "vendors", "board", "responsibilities"];
     expect(dock(PERSONAS.owner)).toEqual(today);
     // A tenant pays only once billed (a fine, a fee): Payments joins then.
-    expect(dock({ ...PERSONAS.tenant!, billed: true })).toEqual(today);
-    expect(dock(PERSONAS.tenant)).toEqual(today.filter((id) => id !== "pay"));
+    // Finances is for owners (a tenant's route answers 403).
+    expect(dock({ ...PERSONAS.tenant!, billed: true })).toEqual(today.filter((id) => id !== "finances"));
+    expect(dock(PERSONAS.tenant)).toEqual(today.filter((id) => id !== "pay" && id !== "finances"));
   });
 
   it("a tenant's Payments: hidden while unknown or unbilled, never for an owner, and its route stays open", () => {
@@ -405,8 +406,22 @@ describe("what each role's dock shows", () => {
     const es = navEntriesFor("admin", ctx({ admin: true, actors: ["admin"], isEnabled: (k) => k !== "directory" }));
     expect(es.find((e) => e.id === "people")?.path).toBe("/admin/spaces");
     expect(es.find((e) => e.id === "settings")?.path).toBe("/admin/settings");
-    expect(pillsOf("payments").map((p) => p.id)).toEqual(["payments-admin", "receivables-admin", "budget-admin", "bank-admin", "past-years-admin", "quickbooks-admin", "expenses", "money-approvals-admin", "financial-reports-admin"]);
+    expect(pillsOf("payments").map((p) => p.id)).toEqual(["payments-admin", "receivables-admin", "finances-admin", "budget-admin", "bank-admin", "past-years-admin", "quickbooks-admin", "expenses", "money-approvals-admin", "financial-reports-admin"]);
     expect(isHub("home")).toBe(false);
+  });
+});
+
+describe("Finances for owners (docs/plan-finance-dashboard.md §4)", () => {
+  it("hides when the community turns the switch off; the board's pill does not", () => {
+    const off = ctx({ orgFlag: (f) => f !== "owners_see_finances" });
+    expect(dock(off)).not.toContain("finances");
+    expect(dock(ctx())).toContain("finances");
+    const admin = ctx({ admin: true, actors: ["admin"], orgFlag: (f) => f !== "owners_see_finances" });
+    expect(visiblePills("payments", admin).map((p) => p.id)).toContain("finances-admin");
+  });
+
+  it("the owner's PDFs row reads Posted reports", () => {
+    expect(NAV_ENTRIES.find((e) => e.id === "financials")?.label).toBe("Posted reports");
   });
 });
 
@@ -423,9 +438,9 @@ describe("finance levels in the nav (docs/spec-finance-levels.md §6)", () => {
   });
 
   it("Collect and Track keep every Money pill; Funds and Bank are Track pills", () => {
-    const money = ["payments-admin", "receivables-admin", "budget-admin", "past-years-admin", "expenses", "money-approvals-admin", "financial-reports-admin"];
+    const money = ["payments-admin", "receivables-admin", "finances-admin", "budget-admin", "past-years-admin", "expenses", "money-approvals-admin", "financial-reports-admin"];
     expect(visiblePills("payments", atLevel("collect")).map((p) => p.id)).toEqual(money);
-    expect(visiblePills("payments", atLevel("track")).map((p) => p.id)).toEqual(["payments-admin", "receivables-admin", "budget-admin", "bank-admin", "past-years-admin", "quickbooks-admin", ...money.slice(4)]);
+    expect(visiblePills("payments", atLevel("track")).map((p) => p.id)).toEqual(["payments-admin", "receivables-admin", "finances-admin", "budget-admin", "bank-admin", "past-years-admin", "quickbooks-admin", ...money.slice(5)]);
     expect(visiblePills("settings", atLevel("track")).map((p) => p.id)).toContain("bank");
     expect(visiblePills("settings", atLevel("collect")).map((p) => p.id)).not.toContain("bank");
     expect(moduleForPath("/admin/bank")).toBe("bank_feed");
@@ -453,7 +468,7 @@ describe("finance levels in the nav (docs/spec-finance-levels.md §6)", () => {
   it("owners: Financials beside Payments; Records drops Payments and keeps Financials", () => {
     expect(dock(ctx({ isEnabled: (k) => featureOn({ finance_level: "records" }, k) }))).toEqual(expect.arrayContaining(["financials"]));
     expect(dock(ctx({ isEnabled: (k) => featureOn({ finance_level: "records" }, k) }))).not.toContain("pay");
-    expect(dock(ctx({ isEnabled: (k) => featureOn({ finance_level: "collect" }, k) }))).toEqual(expect.arrayContaining(["pay", "financials"]));
+    expect(dock(ctx({ isEnabled: (k) => featureOn({ finance_level: "collect" }, k) }))).toEqual(expect.arrayContaining(["pay", "finances", "financials"]));
   });
 
   it("the reports page opens for a board seat and a manager with Documents, and /financials for everyone", () => {
@@ -502,7 +517,7 @@ describe("helpers and committees (docs/spec-delegation.md)", () => {
     const helperOnly = anyArea && AREA_KEYS.every((k) => !c.canWork(k) || helps.includes(k));
     return ids(navEntriesFor(layoutFor({ admin: c.admin, anyArea, helperOnly, previewing: false }), c, {}));
   };
-  const owner = ["home", "my-requests", "projects", "pay", "financials", "ledger", "meetings", "documents", "polls", "ideas", "rules", "governing", "spaces", "vendors", "board", "responsibilities"];
+  const owner = ["home", "my-requests", "projects", "pay", "finances", "financials", "ledger", "meetings", "documents", "polls", "ideas", "rules", "governing", "spaces", "vendors", "board", "responsibilities"];
   /** The owner's entries with `added` ones, as a set: appPagesFor places them. */
   const withAdded = (...added: string[]) => [...owner, ...added];
 
@@ -570,7 +585,7 @@ describe("helpers and committees (docs/spec-delegation.md)", () => {
 
   it("a plain owner, a tenant and an admin previewing are unchanged", () => {
     expect(helperDock(ctx(), [])).toEqual(owner);
-    expect(helperDock(ctx({ residency: "tenant", billed: true }), [])).toEqual(owner);
+    expect(helperDock(ctx({ residency: "tenant", billed: true }), [])).toEqual(owner.filter((id) => id !== "finances"));
     expect(dock(PERSONAS.admin, false, true)).not.toContain("projects-mgr");
   });
 

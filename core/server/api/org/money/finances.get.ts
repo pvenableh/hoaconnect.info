@@ -3,7 +3,7 @@
  * Finances page's answer (docs/plan-finance-dashboard.md §2–§4,
  * docs/spec-finance-dashboard.md §2): money in and out by category and month,
  * by vendor, income by type, this year and last, and the budget for the period.
- * `category` adds that category's expense lines for the period.
+ * `category` (or `vendor`, a By-vendor row's name) adds its expense lines for the period.
  *
  * Who: a board seat, an admin or a manager with the bookkeeper grant get the
  * board answer. An owner (or an owner's representative) gets the owner answer
@@ -39,6 +39,7 @@ export default defineEventHandler(async (event) => {
   const monthArg = MONTH.test(String(q.month ?? "")) ? String(q.month) : null;
   const fundArg = q.fund ? String(q.fund) : null;
   const categoryArg = q.category ? String(q.category) : null;
+  const vendorArg = q.vendor ? String(q.vendor).slice(0, 200) : null;
 
   // The fiscal year is only known once the community is read: without `year`, read the budgets of both years `today` may fall in.
   const nowYear = new Date().getUTCFullYear();
@@ -127,7 +128,7 @@ export default defineEventHandler(async (event) => {
   const bankOn = moduleOn(gate?.modules, "bank_feed");
 
   const bookStart = booksStartFrom(read);
-  return buildFinances({
+  const answer = buildFinances({
     viewer,
     allocations,
     requestTypes,
@@ -139,10 +140,13 @@ export default defineEventHandler(async (event) => {
     fund: fundArg,
     month: monthArg,
     category: categoryArg,
+    vendor: vendorArg,
     budgets,
     ownersSeeVendors: org?.owners_see_vendors === true,
     memberNames,
     bankRows: bankOn ? ((read.bank ?? []) as any[]).filter((r) => !isBeforeStart(r, bookStart)) : null,
     quickbooksLeads: org?.quickbooks_leads === true,
   });
+  // Spec §2: a period that ends before the books start says when they start (4.11).
+  return { ...answer, booksStart: bookStart, beforeStart: !!bookStart && answer.period.end < bookStart };
 });

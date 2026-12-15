@@ -109,6 +109,8 @@ export interface FinancesInput {
   month?: string | null;
   /** An expense category: its lines for the period come back in `lines`. */
   category?: string | null;
+  /** A By-vendor row's name ("No vendor yet", "Refunds to owners" included): its lines come back in `lines`. Needs the vendor view. */
+  vendor?: string | null;
   /** The budgets for `year`, every fund. The reader picks the viewer's. */
   budgets?: FinBudget[] | null;
   ownersSeeVendors?: boolean;
@@ -472,10 +474,16 @@ export function buildFinances(input: FinancesInput): FinancesAnswer {
 
   // A tapped category's lines.
   let detail: FinancesLine[] | null = null;
-  if (input.category) {
+  if (input.category || (input.vendor && (!owner || input.ownersSeeVendors))) {
     const memberNames = input.memberNames ?? new Set<string>();
+    // The By-vendor row an expense falls in (same grouping as above).
+    const groupName = (row: FinExpense): string => {
+      if (owner && namesAnOwner(row, memberNames)) return "Refunds to owners";
+      const ref = row.vendor_ref && typeof row.vendor_ref === "object" ? row.vendor_ref : null;
+      return idOf(row.vendor_ref) ? ref?.name || "Vendor" : "No vendor yet";
+    };
     detail = inPeriod
-      .filter((e) => e.direction === "out" && e.row && (e.category || "other") === input.category)
+      .filter((e) => e.direction === "out" && e.row && (!input.category || (e.category || "other") === input.category) && (!input.vendor || groupName(e.row) === input.vendor))
       .sort((a, b) => (dayOf(b.date) < dayOf(a.date) ? -1 : dayOf(b.date) > dayOf(a.date) ? 1 : 0))
       .map((e) => {
         const row = e.row!;

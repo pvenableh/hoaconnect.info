@@ -46,6 +46,8 @@ export const PUBLIC_ORG_FIELDS = [
   "email",
   "member_count",
   "show_board",
+  // A nav switch like show_board: the owners' Finances row hides when it is false. The route's 403 is the gate.
+  "owners_see_finances",
   "maintenance_mode",
   "modules",
   // Read so toPublicOrg can answer `locked_keys`; the reasons never leave the server.

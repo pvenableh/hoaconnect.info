@@ -3,6 +3,7 @@
 // #core/shared/reporting/ledger (unit-tested); this component just adapts the
 // already-loaded rows, renders the tables, and handles CSV export.
 import type { PaymentRequest, PaymentExpense, HoaMember, HoaOrganization } from "#core/types/directus";
+import { EXPENSE_CATEGORY_KEYS, expenseCategoryLabel } from "#core/shared/finance/categories";
 import {
   incomeEntriesFromRequests,
   incomeEntriesFromAllocations,
@@ -144,11 +145,10 @@ const monthLabel = (key: string) => {
 };
 const CAT_LABEL: Record<string, string> = {
   monthly_dues: "Monthly Dues", assessment: "Assessment", late_fee: "Late Fee",
-  maintenance: "Maintenance", utilities: "Utilities", insurance: "Insurance",
-  landscaping: "Landscaping", admin: "Administration", other: "Other",
   transfer_in: "Transfers in", transfer_out: "Transfers out",
 };
-const catLabel = (c: string) => CAT_LABEL[c] || c;
+// An expense category reads from the one list (core/shared/finance/categories.ts), so the six newer keys are never shown raw.
+const catLabel = (c: string) => CAT_LABEL[c] || ((EXPENSE_CATEGORY_KEYS as readonly string[]).includes(c) ? expenseCategoryLabel(c) : c);
 // UTC, like monthLabel: Directus date-only values ("2026-01-01") parse as UTC
 // midnight, so formatting them locally renders the day before west of GMT.
 const fdate = (d?: string | null) =>

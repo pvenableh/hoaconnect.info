@@ -1,0 +1,34 @@
+<!--
+  A tapped category or vendor: what was paid in the period (date, title,
+  amount; the board also sees the vendor). Read-only.
+-->
+<script setup lang="ts">
+import type { FinancesLine } from "#core/shared/reporting/finances";
+import { formatDay } from "#core/shared/ledger/entries";
+import { money } from "./money";
+
+defineProps<{ title: string; lines: FinancesLine[] | null; showVendor: boolean; board: boolean }>();
+const emit = defineEmits<{ close: [] }>();
+const { buildOrgPath } = useOrgNavigation();
+</script>
+
+<template>
+  <section class="ios-card p-4 space-y-2" aria-live="polite" data-testid="finances-lines">
+    <div class="flex items-center justify-between gap-3">
+      <h3 class="type-card">{{ title }}</h3>
+      <AppButton variant="link" size="sm" @click="emit('close')">Close</AppButton>
+    </div>
+    <div v-if="!lines" class="river-skeleton h-16 w-full" />
+    <p v-else-if="!lines.length" class="type-meta">Nothing paid in this period.</p>
+    <ul v-else class="divide-y divide-[var(--theme-divider)]">
+      <li v-for="(l, i) in lines" :key="i" class="flex items-baseline justify-between gap-3 py-2">
+        <span class="min-w-0">
+          <span class="type-body block truncate">{{ l.title }}</span>
+          <span class="type-meta">{{ formatDay(l.date) }}<template v-if="showVendor && l.vendor"> · {{ l.vendor }}</template></span>
+        </span>
+        <span class="type-body tabular-nums shrink-0">{{ money(l.amount) }}</span>
+      </li>
+    </ul>
+    <NuxtLink v-if="board" :to="buildOrgPath('/admin/expenses')" class="type-meta underline">Open Expenses</NuxtLink>
+  </section>
+</template>

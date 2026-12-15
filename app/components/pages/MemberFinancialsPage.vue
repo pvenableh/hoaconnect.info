@@ -36,7 +36,7 @@ const errorOf = (e: any) => failureReason(e, "That didn't work.");
 <template>
   <div class="min-h-screen t-bg t-text">
     <PageContainer class="space-y-6">
-      <AppPageHeader title="Financials" description="Budgets, statements and audits your board has posted, by fiscal year." />
+      <AppPageHeader title="Posted reports" description="Budgets, statements and audits your board has posted, by fiscal year." />
 
       <div v-if="pending && !total" class="py-16 flex justify-center">
         <span class="spinner-ios" role="status" aria-label="Loading financials" />
