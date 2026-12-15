@@ -16,6 +16,7 @@ import type { MeetingPaperWorkResponse } from "#core/shared/meetings/paper/api";
 import type { PaperBlock } from "#core/shared/meetings/paper/blocks";
 import { failureReason } from "#core/shared/failure-reason";
 import { minutesFromAgenda } from "#core/shared/meetings/paper/from-agenda";
+import { quorumText } from "#core/shared/meetings/paper/quorum";
 
 const props = defineProps<{ meetingId: string }>();
 
@@ -161,6 +162,7 @@ const meetingsHref = computed(() => buildOrgPath(base.meetings()));
             :status="paper?.status ?? 'draft'"
             :revised-at="paper?.revised_at"
             :approved-at="paper?.approved_at"
+            :quorum="quorumText(meeting?.quorum)"
           />
         </AppDeskOnly>
 
