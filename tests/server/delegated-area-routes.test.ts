@@ -483,6 +483,7 @@ describe("meetings routes", () => {
   let remove: (e: any) => Promise<any>;
   let removeAttendee: (e: any) => Promise<any>;
   let addAttendees: (e: any) => Promise<any>;
+  let updateAttendees: (e: any) => Promise<any>;
 
   const body = (over: Record<string, any> = {}) => ({
     orgId: ORG,
@@ -507,6 +508,7 @@ describe("meetings routes", () => {
     remove = (await import("#core/server/api/org/meetings/[id].delete")).default as any;
     removeAttendee = (await import("#core/server/api/org/meetings/[id]/attendees/[attendeeId].delete")).default as any;
     addAttendees = (await import("#core/server/api/org/meetings/[id]/attendees.post")).default as any;
+    updateAttendees = (await import("#core/server/api/org/meetings/[id]/attendees.patch")).default as any;
   });
 
   beforeEach(() => {
@@ -523,6 +525,8 @@ describe("meetings routes", () => {
     await refusals((o) => patch(ev(o)), { body: body(), params: { id: MEET } }, "meetings");
     await refusals((o) => remove(ev(o)), { query: { orgId: ORG }, params: { id: MEET } }, "meetings");
     await refusals((o) => removeAttendee(ev(o)), { query: { orgId: ORG }, params: { id: MEET, attendeeId: ATT } }, "meetings");
+    await refusals((o) => updateAttendees(ev(o)), { body: { orgId: ORG, attendees: [{ id: ATT, attendance: "absent" }] }, params: { id: MEET } }, "meetings");
+    expect(state.db.hoa_meeting_attendees![0].attendance).toBe("present");
     expect(state.db.hoa_meetings).toHaveLength(2);
     expect(state.db.hoa_meetings![0].title).toBe("Board");
     expect(state.db.hoa_meeting_attendees).toHaveLength(1);
@@ -567,6 +571,51 @@ describe("meetings routes", () => {
     state.db.directus_notifications![0].status = "inbox";
     await remove(ev({ query: { orgId: ORG }, params: { id: MEET } }));
     expect(state.db.directus_notifications!.map((n) => n.status)).toEqual(["archived", "archived", "inbox"]);
+  });
+
+  describe("changing people already attending", () => {
+    const ATT2 = uuid(935);
+    const ATT_OTHER = uuid(934);
+    const change = (attendees: unknown, id = MEET) => updateAttendees(ev({ params: { id }, body: { orgId: ORG, attendees } }));
+    const row = (id: string) => state.db.hoa_meeting_attendees!.find((a) => a.id === id)!;
+
+    beforeEach(() => {
+      state.who = helper("meetings");
+      state.db.hoa_meeting_attendees!.push(
+        { id: ATT2, meeting: MEET, hoa_member: ID.memberAnn, attendance: "present", role_at_meeting: "Treasurer" },
+        { id: ATT_OTHER, meeting: MEET_OTHER, hoa_member: ID.memberOther, attendance: "present" }
+      );
+    });
+
+    it("sets only the fields named, and the same change again leaves the same rows", async () => {
+      for (let i = 0; i < 2; i++) {
+        const res = await change([{ id: ATT, role_at_meeting: "Secretary" }, { id: ATT2, attendance: "excused" }]);
+        expect(res).toEqual({ updated: [ATT, ATT2] });
+        expect(state.db.hoa_meeting_attendees).toHaveLength(3);
+        expect(row(ATT)).toMatchObject({ meeting: MEET, hoa_member: ID.memberBob, attendance: "present", role_at_meeting: "Secretary" });
+        expect(row(ATT2)).toMatchObject({ meeting: MEET, hoa_member: ID.memberAnn, attendance: "excused", role_at_meeting: "Treasurer" });
+      }
+    });
+
+    it("another meeting's attendee or another community's meeting is a 404, and nothing is written", async () => {
+      await expect(change([{ id: ATT, attendance: "absent" }, { id: ATT_OTHER, attendance: "absent" }])).rejects.toMatchObject({ statusCode: 404 });
+      await expect(change([{ id: ATT_OTHER, attendance: "absent" }], MEET_OTHER)).rejects.toMatchObject({ statusCode: 404 });
+      expect(state.db.hoa_meeting_attendees!.map((a) => a.attendance)).toEqual(["present", "present", "present"]);
+    });
+
+    it("takes attendance and role only", async () => {
+      for (const bad of [
+        [],
+        [{ id: ATT }],
+        [{ id: ATT, attendance: "late" }],
+        [{ id: ATT, attendance: "absent", hoa_member: ID.memberAnn }],
+        [{ id: ATT, attendance: "absent", meeting: MEET_OTHER }],
+        [{ id: ATT, attendance: "absent" }, { id: ATT, attendance: "proxy" }],
+      ]) {
+        await expect(change(bad), JSON.stringify(bad)).rejects.toMatchObject({ statusCode: 400 });
+      }
+      expect(row(ATT)).toMatchObject({ meeting: MEET, hoa_member: ID.memberBob, attendance: "present" });
+    });
   });
 
   it("attendance: a helper adds and removes people; an attendee of another meeting is a 404", async () => {
