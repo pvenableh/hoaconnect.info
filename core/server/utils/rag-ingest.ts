@@ -205,6 +205,10 @@ async function extractFinancialReport(id: string): Promise<SourceText | null> {
   const fileId = typeof row.file === "string" ? row.file : row.file?.id;
   const fileType = typeof row.file === "object" ? row.file?.type : null;
   if (!published || !fileId) return { orgId, title, section: null, text: "", published, audience };
+  // A typed month's bank statement names who paid and who was paid: never indexed, whoever may open it
+  // (docs/spec-finance-dashboard.md §6.5). Asked here, so a route, a direct write and the backfill all follow.
+  const months = (await dxFetch(`/items/month_totals?filter=${q({ statement: { _eq: id } })}&fields=id&limit=1`))?.data;
+  if (months?.length) return { orgId, title, section: null, text: "", published, audience };
 
   const body = await extractPdfText(fileId, fileType, `financial report ${id}`);
   const head = `${title} — ${REPORT_TYPE_LABELS[row.report_type] ?? REPORT_TYPE_LABELS.other}`;

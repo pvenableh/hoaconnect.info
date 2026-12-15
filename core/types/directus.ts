@@ -2127,6 +2127,8 @@ export interface HoaMeeting {
 	agenda?: string | null;
 	/** @description Meeting minutes (published after the meeting) */
 	minutes?: string | null;
+	/** @description Whether a quorum was present, as recorded in the minutes. Null: not recorded */
+	quorum?: 'met' | 'not_met' | null;
 	/** @description Link to recording (YouTube, Vimeo, etc.) */
 	recording_url?: string | null;
 	/** @description Uploaded recording file */
@@ -2487,6 +2489,8 @@ export interface HoaOrganization {
 	fund_routing_from?: string | null;
 	/** @description { owners_may_ask, max_installments, min_installment_cents, min_total_cents }. Empty: the defaults. Written only by the app's server routes. */
 	payment_plan_rules?: Record<string, any> | null;
+	/** @description The board has typed monthly totals, so owners see Finances at the Records level. Written only by the app's server routes. */
+	month_totals_on?: boolean;
 	amenities?: HoaAmenity[] | string[];
 	/** @description QuickBooks links of this community. Used by the payment_schedules permission rule. */
 	quickbooks_links?: QuickbooksLink[] | string[];
@@ -3432,6 +3436,33 @@ export interface MoneyApproval {
 	client_key?: string | null;
 	/** @description The payment plan, for kind plan. */
 	payment_plan?: PaymentPlan | string | null;
+}
+
+export interface MonthTotal {
+	/** @primaryKey */
+	id: string;
+	/** @description The community. @required */
+	organization: HoaOrganization | string;
+	/** @description YYYY-MM. @required */
+	month: string;
+	/** @description "<organization>:<month>". @required */
+	scope_key: string;
+	/** @description [{ kind: income | expense, category, fund, amount }]. Keys from core/shared/finance/categories.ts; fund null: Operating. @required */
+	lines: Record<string, any>;
+	/** @description What the bank statement says the month ended with. @required */
+	closing_balance: number;
+	/** @description The month's bank statement. Who may open it is the report's own audience. */
+	statement?: HoaFinancialReport | string | null;
+	/** @description When the year was switched to recorded money. Empty: in use. */
+	set_aside_at?: string | null;
+	/** @description Who switched it. */
+	set_aside_by?: DirectusUser | string | null;
+	/** @description Why. */
+	set_aside_reason?: string | null;
+	user_created?: DirectusUser | string | null;
+	date_created?: string | null;
+	user_updated?: DirectusUser | string | null;
+	date_updated?: string | null;
 }
 
 export interface OpeningAdjustment {
@@ -5144,6 +5175,7 @@ export interface Schema {
 	launch_kits: LaunchKit[];
 	money_approval_decisions: MoneyApprovalDecision[];
 	money_approvals: MoneyApproval[];
+	month_totals: MonthTotal[];
 	opening_adjustments: OpeningAdjustment[];
 	ops_audit_log: OpsAuditLog[];
 	ops_job_heartbeats: OpsJobHeartbeat[];
@@ -5342,6 +5374,7 @@ export enum CollectionNames {
 	launch_kits = 'launch_kits',
 	money_approval_decisions = 'money_approval_decisions',
 	money_approvals = 'money_approvals',
+	month_totals = 'month_totals',
 	opening_adjustments = 'opening_adjustments',
 	ops_audit_log = 'ops_audit_log',
 	ops_job_heartbeats = 'ops_job_heartbeats',

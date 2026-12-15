@@ -48,6 +48,8 @@ export const PUBLIC_ORG_FIELDS = [
   "show_board",
   // A nav switch like show_board: the owners' Finances row hides when it is false. The route's 403 is the gate.
   "owners_see_finances",
+  // Likewise: at the Records level owners have Finances only once the board typed a month.
+  "month_totals_on",
   "maintenance_mode",
   "modules",
   // Read so toPublicOrg can answer `locked_keys`; the reasons never leave the server.

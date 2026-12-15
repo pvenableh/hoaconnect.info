@@ -27,6 +27,26 @@ export async function requireFinancesViewer(event: H3Event, orgId: string, membe
   return "owner";
 }
 
+/**
+ * The page's module, asked after the viewer: Expenses, or (docs/spec-finance-dashboard.md §6.3)
+ * Financial reports, where the board may type months; an owner then needs one
+ * typed. 404 otherwise. Answers whether the community records expenses.
+ */
+export async function requireFinancesModule(event: H3Event, orgId: string, viewer: FinancesViewer, org: Record<string, any> | null): Promise<boolean> {
+  const modules = (await orgGateOf(event, orgId))?.modules;
+  if (moduleOn(modules, "expenses")) return true;
+  if (moduleOn(modules, "financial_reports") && (viewer === "board" || org?.month_totals_on === true)) return false;
+  await requireModule(event, orgId, "expenses");
+  return false;
+}
+
+/** Who types months: an admin or the Treasurer, where Financial reports is on (the statement is filed there). From rows already read. */
+export async function mayTypeMonths(event: H3Event, orgId: string, members: readonly any[]): Promise<boolean> {
+  if (!moduleOn((await orgGateOf(event, orgId))?.modules, "financial_reports")) return false;
+  const hats = await orgHatsFrom(event, members, seatsOfMembers(members as any[], orgId));
+  return hats.isAdmin || capabilitiesFor(hats.offices).includes("money:bill");
+}
+
 /** Lower-cased full names of everyone in the community, as the Finances reader takes them. */
 export const memberNamesOf = (members: readonly any[]): Set<string> =>
   new Set(members.map((m) => [m.first_name, m.last_name].filter(Boolean).join(" ").trim().toLowerCase().replace(/\s+/g, " ")).filter(Boolean));

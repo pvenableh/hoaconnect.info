@@ -26,7 +26,7 @@ export type NavNeed =
   /** The community's module toggle. A list means any one of them is on. */
   | { module: string | readonly string[] }
   /** A boolean on the organization; unset counts as true. */
-  | { orgFlag: "show_board" | "owners_see_finances" }
+  | { orgFlag: "show_board" | "owners_see_finances" | "month_totals_on" }
   /**
    * Messages (channels and DMs): an admin, a board seat, or anyone invited
    * into a channel here (`NavContext.chat`). The channel-access middleware
@@ -140,8 +140,8 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
   { id: "receivables-admin", app: "money", group: "coming-in", kind: "operate", section: "payments", label: "Receivables", icon: "hand-coins", path: "/admin/receivables", routes: ["/admin/payouts"], needs: [cap("money:read"), mod("receivables")], description: "Record checks, deposits, who owes what, and statements." },
   // Budget (docs/plan-finance-dashboard.md §5a): an amount per category per year,
   // for the admin and the Treasurer. Finances goes above it (spec §1).
-  { id: "finances-admin", app: "money", group: "books", kind: "operate", section: "payments", label: "Finances", icon: "chart-no-axes-column", path: "/finances", needs: [cap("money:read"), mod("expenses")], description: "Where the money came from and where it went, by category and month." },
-  { id: "budget-admin", app: "money", group: "books", kind: "operate", section: "payments", label: "Budget", icon: "calculator", path: "/admin/budget", needs: [cap("money:bill"), mod("expenses")], description: "An amount per category for each year, and what the board adopted." },
+  { id: "finances-admin", app: "money", group: "books", kind: "operate", section: "payments", label: "Finances", icon: "chart-no-axes-column", path: "/finances", needs: [cap("money:read"), { any: [mod(["expenses", "financial_reports"])] }], description: "Where the money came from and where it went, by category and month." },
+  { id: "budget-admin", app: "money", group: "books", kind: "operate", section: "payments", label: "Budget", icon: "calculator", path: "/admin/budget", needs: [cap("money:bill"), { any: [mod(["expenses", "financial_reports"])] }], description: "An amount per category for each year, and what the board adopted." },
   // Bank (docs/spec-bank-accounts.md §6): the feed, matches and balances. The module is the
   // level's (`bank_feed`, Track); who reads it is money:read, and the routes decide the rest.
   { id: "bank-admin", app: "money", group: "books", kind: "operate", section: "payments", label: "Bank", icon: "landmark", path: "/admin/bank", needs: [cap("money:read"), mod("bank_feed")], description: "What the bank says next to your funds, and the matches to confirm." },
@@ -269,8 +269,8 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
   // Ungated (Pillar B): an owner sees what their board decided without asking.
   { id: "ledger", app: "community", group: "board", fallbackGroup: "publish", kind: "operate", label: "Ledger", icon: "history", path: "/ledger", needs: [{ any: [mod(FINANCE_FEATURES), cap("money:read")] }] },
   { id: "pay", app: "money", group: "coming-in", kind: "operate", label: "Payments", icon: "credit-card", path: "/payments", needs: [mod("payments")], description: "Your dues, charges and receipts." },
-  // Where the money went, by category and month (docs/spec-finance-dashboard.md §1). The route answers 403 when the community turns it off; the row hides with the switch.
-  { id: "finances", app: "money", group: "books", kind: "operate", label: "Finances", icon: "chart-no-axes-column", path: "/finances", needs: [mod("expenses"), { any: [cap("money:read"), { all: [{ residency: "owner" }, { orgFlag: "owners_see_finances" }] }] }], description: "Where the money came from and where it went." },
+  // Where the money went, by category and month (docs/spec-finance-dashboard.md §1). The route answers 403 when the community turns it off; the row hides with the switch. Without Expenses (the Records level) the page reads months the board typed, so owners have it once one is (§6.3).
+  { id: "finances", app: "money", group: "books", kind: "operate", label: "Finances", icon: "chart-no-axes-column", path: "/finances", needs: [{ any: [mod(["expenses", "financial_reports"])] }, { any: [cap("money:read"), { all: [{ residency: "owner" }, { orgFlag: "owners_see_finances" }, { any: [mod("expenses"), { orgFlag: "month_totals_on" }] }] }] }], description: "Where the money came from and where it went." },
   // What the board posted for owners, by fiscal year (docs/spec-finance-levels.md §6).
   { id: "financials", app: "money", group: "books", kind: "operate", label: "Posted reports", icon: "file-chart-column", path: "/financials", needs: [mod("financial_reports")], description: "Budgets, statements and audits your board has posted." },
   // What the board is waiting on (docs/spec-money-approvals.md). Every board seat.
@@ -425,7 +425,10 @@ export const APP_LAYOUTS = {
 export type NavLayoutId = keyof typeof APP_LAYOUTS;
 
 /** Routes with a module gate and no nav entry. */
-export const ROUTE_ONLY_GATES: readonly { path: string; module: string }[] = [];
+export const ROUTE_ONLY_GATES: readonly { path: string; module: string }[] = [
+  // Finances also opens without Expenses (months the board typed); a vendor's page never does.
+  { path: "/finances/vendors", module: "expenses" },
+];
 
 /**
  * Pages under app/pages/[slug] that are no destination of their own, so no

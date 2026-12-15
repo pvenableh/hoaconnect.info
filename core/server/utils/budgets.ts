@@ -8,7 +8,8 @@
  *   owner  adopted budgets of owner-visible funds, unless the community turned
  *          `owners_see_finances` off
  *
- * Then each route asks for the expenses module, as the Finances page does. A budget is a plan, not a
+ * Then each route asks for the expenses module, or Financial reports: a Records community that types its
+ * months (docs/spec-finance-dashboard.md §6.3) budgets too. A budget is a plan, not a
  * charge or a payment, so a community whose books QuickBooks leads keeps it.
  *
  * `budgets` and `budget_lines` have no Directus policy: every read and write is

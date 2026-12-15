@@ -140,6 +140,18 @@ describe("ingest of a financial report", () => {
     expect(calls.some((c) => c.method === "POST" && c.url.includes("/items/ai_doc_chunks"))).toBe(false);
   });
 
+  it.each(["board", "owners"])("never indexes a typed month's statement, whoever may open it (%s)", async (audience) => {
+    reportRow.audience = audience;
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = (async (input: any, init: any = {}) => {
+      if (String(input).includes("/items/month_totals")) return json([{ id: "mt-1" }]);
+      return (origFetch as any)(input, init);
+    }) as any;
+    expect((await ingestItem("hoa_financial_reports", "rep-1")).status).toBe("removed");
+    expect(calls.some((c) => c.url.includes("/assets/"))).toBe(false);
+    expect(calls.some((c) => c.method === "POST" && c.url.includes("/items/ai_doc_chunks"))).toBe(false);
+  });
+
   it("labels periods", () => {
     expect(reportPeriodLabel("2026-01-01", "2026-12-31")).toBe("Jan 2026 – Dec 2026");
     expect(reportPeriodLabel(null, "2026-06-30")).toBe("as of Jun 30, 2026");

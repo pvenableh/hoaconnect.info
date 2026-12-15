@@ -25,6 +25,7 @@ import { startMonthOf } from "#core/server/utils/financial-reports";
 import { pastBooksGate, refusePast, suggestedByFields, type PastBooksViewer } from "#core/server/utils/past-books";
 import { writeRowParties, type PartyWrite } from "#core/server/utils/bank-party";
 import { HELPER_CONFIRM_TEXT } from "#core/shared/bank/past-helpers";
+import { monthYear } from "#core/shared/finance/month-totals";
 import {
   homesOf, isPastRow, LINE_KINDS, lineRefusal, normaliseLine, REFUSAL_TEXT, rowState, singleHomeOf, SUGGESTED_FROM,
   type LineDraft, type LineKind, type LineRefusalReason,
@@ -38,23 +39,21 @@ export const MAX_BULK_ROWS = 500;
 // ── FD.6's typed monthly totals (§8.4) ───────────────────────────────────────
 
 /**
- * Where FD.6 keeps the board's typed monthly totals, once it names it. FD.6 is
- * not built: while `collection` is null the check finds nothing. The test
- * `past-books-lines.test.ts` › "the FD.6 mirror check" fails as soon as a
- * collection of typed months appears in the schema types without being named
- * here, so the second writer cannot miss it.
+ * Where the board's typed monthly totals are (docs/spec-finance-dashboard.md
+ * §6). Only months in use count: a year switched to recorded money has none.
+ * The test `past-books-lines.test.ts` › "the FD.6 mirror check" fails when
+ * another collection of typed months appears without being named here.
  */
-export const TYPED_MONTHS: { collection: string | null; yearField: string } = { collection: null, yearField: "fiscal_year" };
+export const TYPED_MONTHS = { collection: "month_totals" } as const;
 
 export function typedMonthsSpec(orgId: string): Record<string, any> {
-  if (!TYPED_MONTHS.collection) return {};
   return {
-    typedMonths: { collection: TYPED_MONTHS.collection, fields: ["id", TYPED_MONTHS.yearField], filter: { organization: { _eq: orgId } }, limit: -1 },
+    typedMonths: { collection: TYPED_MONTHS.collection, fields: ["id", "month"], filter: { organization: { _eq: orgId }, set_aside_at: { _null: true } }, limit: -1 },
   };
 }
 
-/** The years the board typed monthly totals for. */
-export const typedYearsOf = (read: Record<string, any[]>): Set<number> => new Set((read.typedMonths ?? []).map((r) => Number(r[TYPED_MONTHS.yearField])));
+/** The fiscal years whose typed monthly totals are in use. */
+export const typedYearsOf = (read: Record<string, any[]>, startMonth: number): Set<number> => new Set((read.typedMonths ?? []).map((r) => monthYear(String(r.month), startMonth)));
 
 // ── Reads ───────────────────────────────────────────────────────────────────
 
@@ -174,8 +173,9 @@ export function yearRefusal(year: number, read: Record<string, any[]>): { status
   if (fiscalYearRange(year, startMonthOf(read.fiscalOrg?.[0])).start >= start) {
     return { status: 409, reason: "after_start", message: `${year} is not before your books start.` };
   }
-  if (typedYearsOf(read).has(year)) return { status: 409, reason: "typed_totals", message: `${year} has monthly totals entered by the board.` };
   const had = (read.years ?? []).find((y) => Number(y.year) === year);
+  // A worksheet begun before the months were typed goes on; sharing it is what is refused (setShared).
+  if (!had && typedYearsOf(read, startMonthOf(read.fiscalOrg?.[0])).has(year)) return { status: 409, reason: "typed_totals", message: `${year} has monthly totals entered by the board.` };
   if (had && had.source !== "statements") return { status: 409, reason: "other_source", message: `${year} is in Past Years from a reference ledger.` };
   return null;
 }

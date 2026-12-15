@@ -437,11 +437,11 @@ describe("finance levels in the nav (docs/spec-finance-levels.md §6)", () => {
   const atLevel = (level: "records" | "collect" | "track", base: Partial<NavContext> = {}) =>
     ctx({ admin: true, actors: ["admin"], isEnabled: (k) => featureOn({ finance_level: level }, k), ...base });
 
-  it("Records: the Money hub keeps only Reports, and opens on it", () => {
+  it("Records: the Money hub keeps Finances and Budget (months the board types) and Reports, and opens on Finances", () => {
     const c = atLevel("records");
     expect(dock(c)).toContain("payments");
-    expect(visiblePills("payments", c).map((p) => p.id)).toEqual(["financial-reports-admin"]);
-    expect(navEntriesFor("admin", c).find((e) => e.id === "payments")?.path).toBe("/admin/financial-reports");
+    expect(visiblePills("payments", c).map((p) => p.id)).toEqual(["finances-admin", "budget-admin", "financial-reports-admin"]);
+    expect(navEntriesFor("admin", c).find((e) => e.id === "payments")?.path).toBe("/finances");
   });
 
   it("Collect and Track keep every Money pill; Funds and Bank are Track pills", () => {
