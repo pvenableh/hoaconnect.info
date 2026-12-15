@@ -54,7 +54,7 @@ const ATTRS: Record<string, readonly string[]> = {
 /** The classes the editors set on a link and an @mention. */
 const CLASSES: Record<string, string> = { a: "text-primary underline", span: "mention" };
 
-const escapeText = (s: string) => s.replace(/&(?!(#\d+|#x[0-9a-f]+|[a-z][a-z0-9]*);)/gi, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+export const escapeText = (s: string) => s.replace(/&(?!(#\d+|#x[0-9a-f]+|[a-z][a-z0-9]*);)/gi, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 /** Plain text (a title, a name) to put inside rich text. */
 export const escapeRichText = (s: string) => escapeAttr(s);
 

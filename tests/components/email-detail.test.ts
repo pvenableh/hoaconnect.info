@@ -124,6 +124,22 @@ describe("the facts sentence", () => {
   });
 });
 
+describe("the email's own HTML", () => {
+  it("is shown in a frame that runs no script and has no origin of ours", async () => {
+    const was = { ...email };
+    Object.assign(email, { greeting: "Dear <b>Ann</b>", salutation: "Warmly" });
+    email.content = '<style>.x{color:red}</style><p class="x" onclick="x()">Hello</p><script>x()</script>';
+    const w = await mountPage();
+    const frame = w.get("[data-testid=email-preview]");
+    expect(frame.attributes("sandbox")!.split(" ").sort()).toEqual(["allow-popups", "allow-popups-to-escape-sandbox"]);
+    expect(frame.attributes("srcdoc")).toContain(`<p><em>Dear &lt;b&gt;Ann&lt;/b&gt;</em></p>${email.content}<p>Warmly,</p>`);
+    // Nothing of it is in the page itself.
+    expect(w.element.querySelector("script, [onclick], .x")).toBeNull();
+    w.unmount();
+    Object.assign(email, { greeting: undefined, salutation: undefined }, was);
+  });
+});
+
 describe("recipients grouped", () => {
   it("on a phone: Opened · Not opened yet · Bounced or failed · Unknown · Held back, each with its count", async () => {
     const w = await mountPage();

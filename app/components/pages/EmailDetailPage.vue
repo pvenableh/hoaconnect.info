@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { escapeRichText } from "#core/shared/rich-text";
 import { toast } from "vue-sonner";
 import {
   Dialog,
@@ -59,6 +60,15 @@ const {
 );
 
 const email = computed(() => emailData.value?.email || null);
+/** The email as the preview frame's page: greeting, its own HTML, sign-off; plain type, and pictures that fit. */
+const emailDocument = computed(
+  () =>
+    '<!doctype html><meta charset="utf-8"><base target="_blank">' +
+    "<style>body{margin:0;font:14px/1.6 system-ui,sans-serif;color:#44403c;overflow-wrap:anywhere}img{max-width:100%;height:auto}a{color:#3b82f6}</style>" +
+    (email.value?.greeting ? `<p><em>${escapeRichText(email.value.greeting)}</em></p>` : "") +
+    (email.value?.content ?? "") +
+    (email.value?.salutation ? `<p>${escapeRichText(email.value.salutation)},</p>` : "")
+);
 
 // The send queue (Phase 3b): while this email is sending, poll its progress
 // every 5 s; when it finishes, reload the email so the counts and the rows
@@ -683,13 +693,15 @@ const deliveryItems = computed(() => {
                 <div class="border rounded-lg overflow-hidden t-bg-subtle">
                   <div class="max-w-[600px] mx-auto bg-white">
                     <div class="p-4">
-                      <p v-if="email.greeting" class="text-sm t-text-secondary italic mb-3">
-                        {{ email.greeting }}
-                      </p>
-                      <div class="prose prose-sm prose-stone max-w-none email-content" v-html="email.content"></div>
-                      <p v-if="email.salutation" class="text-sm t-text-secondary mt-4">
-                        {{ email.salutation || emailSystem.defaultSalutations[email.email_type] }},
-                      </p>
+                      <!-- A sandboxed frame, not v-html: an email may be raw HTML with its own
+                           styles. No scripts and no origin of ours; its links open in a tab. -->
+                      <iframe
+                        :srcdoc="emailDocument"
+                        sandbox="allow-popups allow-popups-to-escape-sandbox"
+                        title="Email preview"
+                        class="block w-full h-[60vh] bg-white"
+                        data-testid="email-preview"
+                      />
                     </div>
                   </div>
                 </div>
@@ -1060,15 +1072,3 @@ const deliveryItems = computed(() => {
       </PageContainer>
   </div>
 </template>
-
-<style scoped>
-.email-content :deep(img) {
-  max-width: 100%;
-  height: auto;
-}
-
-.email-content :deep(a) {
-  color: #3b82f6;
-  text-decoration: underline;
-}
-</style>

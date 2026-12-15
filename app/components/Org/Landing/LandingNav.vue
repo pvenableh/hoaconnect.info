@@ -60,7 +60,7 @@
           class="flex items-center justify-center min-w-0"
           aria-label="Home"
         >
-          <!-- eslint-disable-next-line vue/no-v-html — admin-uploaded SVG, scripts stripped -->
+          <!-- eslint-disable-next-line vue/no-v-html — admin-uploaded SVG, rebuilt by sanitizeSvgLogo -->
           <span
             v-if="isSvgLogo && logoSvg"
             class="landing-header__logo landing-header__logo-svg"
@@ -106,6 +106,7 @@
 
 <script setup lang="ts">
 import { assetImageUrl } from "#core/shared/asset-url";
+import { sanitizeSvgLogo } from "#core/shared/svg-logo";
 import OrgLandingAvatar from "./LandingAvatar.vue";
 import OrgLandingDrawer from "./LandingDrawer.vue";
 import OrgLandingDock from "./LandingDock.vue";
@@ -143,7 +144,8 @@ const logoUrl = computed(() =>
 );
 
 // Inline the SVG markup (SSR-fetched so it's animatable from first paint, no
-// hydration mismatch). Scripts/handlers stripped — it's admin-uploaded.
+// hydration mismatch). Rebuilt from an allowlist, as it is admin-uploaded; "" for
+// one that draws with anything else, and the <img> below shows it instead.
 const { data: logoSvg } = useAsyncData(
   `landing-logo-svg-${logoId.value || "none"}`,
   async () => {
@@ -152,9 +154,7 @@ const { data: logoSvg } = useAsyncData(
       const raw = await $fetch<string>(`${config.public.directus.url}/assets/${logoId.value}`, {
         responseType: "text",
       });
-      return String(raw)
-        .replace(/<script[\s\S]*?<\/script>/gi, "")
-        .replace(/\son\w+="[^"]*"/gi, "");
+      return sanitizeSvgLogo(raw);
     } catch {
       return "";
     }

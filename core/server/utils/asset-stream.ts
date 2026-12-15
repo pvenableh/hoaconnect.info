@@ -53,6 +53,9 @@ export async function streamDirectusFile(
   }
   // Shown or saved as the type it was stored as, never as what it looks like.
   setResponseHeader(event, "X-Content-Type-Options", "nosniff");
+  // An SVG or a page opened on its own would run its scripts as the app. An
+  // <img> ignores this, so pictures look the same.
+  if (/html|[/+]xml/i.test(contentType ?? "")) setResponseHeader(event, "Content-Security-Policy", "script-src 'none'; sandbox");
   // A shared cache must never hold one member's document for the next visitor.
   setResponseHeader(event, "Cache-Control", "private, no-store");
 
