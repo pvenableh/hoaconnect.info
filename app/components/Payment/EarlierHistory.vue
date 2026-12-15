@@ -40,7 +40,7 @@ const optionText = (y: EarlierYear) => (homes.value > 1 ? `${y.year} · ${y.unit
 const noteOpen = ref(false);
 const note = ref("");
 const photo = ref<File | null>(null);
-const sending = ref(false);
+const saving = useSaving();
 const noteError = ref("");
 
 function openNote() {
@@ -54,29 +54,29 @@ function choosePhoto(e: Event) {
 }
 async function send() {
   const y = shown.value;
-  if (!y || !props.orgId || sending.value) return;
+  const orgId = props.orgId;
+  if (!y || !orgId) return;
   if (!note.value.trim()) {
     noteError.value = "Say what looks wrong.";
     return;
   }
-  sending.value = true;
-  noteError.value = "";
-  try {
-    const form = new FormData();
-    form.append("orgId", props.orgId);
-    form.append("year", String(y.year));
-    form.append("unit", y.unitId);
-    form.append("note", note.value.trim());
-    if (photo.value) form.append("file", photo.value, photo.value.name);
-    await $fetch("/api/org/my-account/earlier-history/notes", { method: "POST", body: form });
-    noteOpen.value = false;
-    toast.success("Sent to the board");
-    await refresh();
-  } catch (e) {
-    noteError.value = errorOf(e);
-  } finally {
-    sending.value = false;
-  }
+  await saving.run(async () => {
+    noteError.value = "";
+    try {
+      const form = new FormData();
+      form.append("orgId", orgId);
+      form.append("year", String(y.year));
+      form.append("unit", y.unitId);
+      form.append("note", note.value.trim());
+      if (photo.value) form.append("file", photo.value, photo.value.name);
+      await $fetch("/api/org/my-account/earlier-history/notes", { method: "POST", body: form });
+      noteOpen.value = false;
+      toast.success("Sent to the board");
+      await refresh();
+    } catch (e) {
+      noteError.value = errorOf(e);
+    }
+  });
 }
 </script>
 
@@ -91,7 +91,7 @@ async function send() {
     <PaymentEarlierYear v-if="shown" :y="shown" :notes="data?.notes ?? []" can-note @note="openNote" />
 
     <AppBottomSheet :open="noteOpen" title="Something Looks Wrong" :description="shown ? `${shown.year} · ${shown.unitLabel}. The board reads it and answers here.` : ''" @update:open="(v: boolean) => (noteOpen = v)">
-      <div class="space-y-3">
+      <div :ref="saving.root" class="space-y-3">
         <label for="earlier-note" class="type-label t-text">What looks wrong</label>
         <AppTextarea id="earlier-note" v-model="note" rows="4" maxlength="2000" placeholder="For example: I paid March by check 220 on Mar 4." data-testid="earlier-note-text" />
         <label for="earlier-photo" class="type-label t-text block">A photo of a check or a bank confirmation (optional)</label>
@@ -100,7 +100,7 @@ async function send() {
         <p v-if="noteError" class="text-sm text-destructive" role="alert">{{ noteError }}</p>
       </div>
       <template #footer>
-        <AppButton class="w-full min-h-11" :disabled="sending" data-testid="earlier-note-send" @click="send">Send to the Board</AppButton>
+        <AppButton class="w-full min-h-11" :saving="saving.is()" saving-label="Sending…" data-testid="earlier-note-send" @click="send">Send to the Board</AppButton>
       </template>
     </AppBottomSheet>
   </section>

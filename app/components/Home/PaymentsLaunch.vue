@@ -55,24 +55,23 @@ const rows = computed(() => {
   return [...open.filter((s) => s.key === next), ...open.filter((s) => s.key !== next), ...(showDone.value ? steps.filter((s) => s.done) : [])];
 });
 
-const busy = ref(false);
+const saving = useSaving();
 async function send(step: LaunchStep, done: boolean, extra: { at?: string; note?: string } = {}) {
-  if (busy.value || !step.mark) return false;
-  busy.value = true;
-  try {
-    data.value = await $fetch<PaymentsLaunch>("/api/org/setup/payments-launch/mark", {
-      method: "POST",
-      body: { orgId: props.orgId, step: step.mark, done, ...extra },
-    });
-    toast.success(done ? "Marked as done" : "Mark removed");
-    return true;
-  } catch (e: any) {
-    toast.error(e?.data?.message || "That did not work. Try again.");
-    await refresh();
-    return false;
-  } finally {
-    busy.value = false;
-  }
+  if (!step.mark) return false;
+  return await saving.run(step.key, async () => {
+    try {
+      data.value = await $fetch<PaymentsLaunch>("/api/org/setup/payments-launch/mark", {
+        method: "POST",
+        body: { orgId: props.orgId, step: step.mark, done, ...extra },
+      });
+      toast.success(done ? "Marked as done" : "Mark removed");
+      return true;
+    } catch (e: any) {
+      toast.error(e?.data?.message || "That did not work. Try again.");
+      await refresh();
+      return false;
+    }
+  });
 }
 
 /** The step the Mark as Done sheet is for. */
@@ -163,10 +162,10 @@ const markLabel = (s: LaunchStep) => (s.mark === "no_old_balances" ? "No Old Bal
             </NuxtLink>
             <!-- On a phone the button takes its own line under the step, so the words keep the width (5.5's walk). -->
             <span v-if="s.canMark || s.canUndo" class="ml-auto shrink-0 px-4 pb-3 sm:pb-0 sm:pl-0">
-              <ActionButton v-if="s.canMark" type="button" :disabled="busy" :data-testid="`launch-mark-${s.key}`" @click="markStep(s)">
+              <ActionButton v-if="s.canMark" type="button" :saving="saving.is(s.key)" :disabled="saving.active.value" :data-testid="`launch-mark-${s.key}`" @click="markStep(s)">
                 {{ markLabel(s) }}
               </ActionButton>
-              <ActionButton v-else type="button" :disabled="busy" :data-testid="`launch-undo-${s.key}`" @click="send(s, false)">Undo</ActionButton>
+              <ActionButton v-else type="button" :saving="saving.is(s.key)" :disabled="saving.active.value" :data-testid="`launch-undo-${s.key}`" @click="send(s, false)">Undo</ActionButton>
             </span>
           </li>
         </ul>
@@ -178,8 +177,8 @@ const markLabel = (s: LaunchStep) => (s.mark === "no_old_balances" ? "No Old Bal
       </AppCard>
     </template>
 
-    <AppBottomSheet :open="!!marking" :title="marking?.label ?? ''" size="sm" :persistent="busy" @update:open="(v: boolean) => { if (!v) marking = null }">
-      <form class="space-y-4 p-1" novalidate data-testid="launch-mark-form" @submit.prevent="saveMark">
+    <AppBottomSheet :open="!!marking" :title="marking?.label ?? ''" size="sm" @update:open="(v: boolean) => { if (!v) marking = null }">
+      <form :ref="saving.root" class="space-y-4 p-1" novalidate data-testid="launch-mark-form" @submit.prevent="saveMark">
         <p class="text-sm t-text-muted">This records what you did. It sends nothing and invites nobody.</p>
         <label class="block space-y-1 text-sm">
           <span class="t-text">Date</span>
@@ -191,7 +190,7 @@ const markLabel = (s: LaunchStep) => (s.mark === "no_old_balances" ? "No Old Bal
         </label>
         <div class="flex justify-end gap-2">
           <AppButton type="button" variant="outline" @click="marking = null">Cancel</AppButton>
-          <AppButton type="submit" :disabled="busy || !form.at">Mark as Done</AppButton>
+          <AppButton type="submit" :saving="!!marking && saving.is(marking.key)" :disabled="!form.at">Mark as Done</AppButton>
         </div>
       </form>
     </AppBottomSheet>

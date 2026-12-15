@@ -23,33 +23,32 @@ const { data, status } = useAsyncData(
 );
 // server: false renders "idle" on the server: count it as loading so hydration agrees.
 const pending = computed(() => status.value === "idle" || status.value === "pending");
-const busy = ref(false);
+const saving = useSaving();
 
 async function answer(response: RsvpResponse) {
-  if (busy.value || data.value?.mine === response) return;
-  busy.value = true;
-  try {
-    data.value = await $fetch<RsvpState>(`/api/org/meetings/${props.meetingId}/rsvp`, { method: "POST", body: { orgId: orgId.value, response } });
-    toast.success(response === "going" ? "See you there" : response === "maybe" ? "Marked as maybe" : "Marked as not going");
-    emit("answered", response);
-  } catch (e: any) {
-    toast.error(e?.data?.statusMessage || e?.data?.message || "That didn't work");
-  } finally {
-    busy.value = false;
-  }
+  if (data.value?.mine === response) return;
+  await saving.run(response, async () => {
+    try {
+      data.value = await $fetch<RsvpState>(`/api/org/meetings/${props.meetingId}/rsvp`, { method: "POST", body: { orgId: orgId.value, response } });
+      toast.success(response === "going" ? "See you there" : response === "maybe" ? "Marked as maybe" : "Marked as not going");
+      emit("answered", response);
+    } catch (e: any) {
+      toast.error(e?.data?.statusMessage || e?.data?.message || "That didn't work");
+    }
+  });
 }
 </script>
 
 <template>
   <div class="mt-3 space-y-2" data-testid="home-rsvp">
-    <div v-if="data?.open" class="flex flex-wrap gap-2" role="group" aria-label="RSVP">
+    <div v-if="data?.open" :ref="saving.root" class="flex flex-wrap gap-2" role="group" aria-label="RSVP">
       <AppButton
         v-for="r in RSVP_RESPONSES"
         :key="r"
         size="sm"
         :variant="data.mine === r ? 'default' : 'outline'"
         :aria-pressed="data.mine === r"
-        :disabled="busy"
+        :saving="saving.is(r)"
         @click="answer(r)"
       >
         {{ RSVP_LABEL[r] }}

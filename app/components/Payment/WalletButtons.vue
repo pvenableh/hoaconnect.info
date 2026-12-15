@@ -34,7 +34,10 @@ let elements: StripeElements | null = null;
 let element: any = null;
 let stopThemeWatch: (() => void) | undefined;
 
-async function confirm(event: { paymentFailed?: (o: { reason: "fail" }) => void }) {
+// Holds the sheet around it while the wallet's payment goes through.
+const saving = useSaving();
+const confirm = (event: Parameters<typeof pay>[0]) => saving.run(() => pay(event));
+async function pay(event: { paymentFailed?: (o: { reason: "fail" }) => void }) {
   try {
     emit("error", null);
     const submitted = await elements!.submit();
@@ -107,7 +110,7 @@ onBeforeUnmount(() => {
 
 <template>
   <!-- Always laid out (Stripe measures it); takes no room until a wallet is there. -->
-  <div :class="available ? 'px-4 py-3' : 'h-0 overflow-hidden border-0'" data-testid="pay-wallets">
+  <div :ref="saving.root" :class="available ? 'px-4 py-3' : 'h-0 overflow-hidden border-0'" data-testid="pay-wallets">
     <div ref="host" />
   </div>
 </template>

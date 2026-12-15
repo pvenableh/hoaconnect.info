@@ -17,7 +17,7 @@ const props = defineProps<{
 
 const { confirm } = useConfirm();
 const status = ref<(PayLinkStatus & { units?: string[] }) | null>(null);
-const busy = ref(false);
+const saving = useSaving();
 /** Shown when the clipboard refused, so the link can still be copied by hand. */
 const shownUrl = ref("");
 
@@ -43,23 +43,21 @@ watch(
 const why = (e: any, fallback: string): string => e?.data?.message || fallback;
 
 async function copy() {
-  if (busy.value) return;
-  busy.value = true;
-  try {
-    const { url } = await $fetch<{ url: string }>("/api/org/money/pay-links/copy", { method: "POST", body: { orgId: props.orgId, memberId: props.memberId } });
+  await saving.run(async () => {
     try {
-      await navigator.clipboard.writeText(url);
-      shownUrl.value = "";
-      toast.success("Pay link copied");
-    } catch {
-      shownUrl.value = url;
+      const { url } = await $fetch<{ url: string }>("/api/org/money/pay-links/copy", { method: "POST", body: { orgId: props.orgId, memberId: props.memberId } });
+      try {
+        await navigator.clipboard.writeText(url);
+        shownUrl.value = "";
+        toast.success("Pay link copied");
+      } catch {
+        shownUrl.value = url;
+      }
+      await load();
+    } catch (e) {
+      toast.error(why(e, "The link could not be copied."));
     }
-    await load();
-  } catch (e) {
-    toast.error(why(e, "The link could not be copied."));
-  } finally {
-    busy.value = false;
-  }
+  });
 }
 
 async function turnOff() {
@@ -70,18 +68,17 @@ async function turnOff() {
     confirmLabel: "Turn Off",
     destructive: true,
   });
-  if (!ok || busy.value) return;
-  busy.value = true;
-  try {
-    await $fetch("/api/org/money/pay-links/revoke", { method: "POST", body: { orgId: props.orgId, memberId: props.memberId } });
-    shownUrl.value = "";
-    toast.success("This home's pay links are off");
-    await load();
-  } catch (e) {
-    toast.error(why(e, "The links could not be turned off."));
-  } finally {
-    busy.value = false;
-  }
+  if (!ok) return;
+  await saving.run(async () => {
+    try {
+      await $fetch("/api/org/money/pay-links/revoke", { method: "POST", body: { orgId: props.orgId, memberId: props.memberId } });
+      shownUrl.value = "";
+      toast.success("This home's pay links are off");
+      await load();
+    } catch (e) {
+      toast.error(why(e, "The links could not be turned off."));
+    }
+  });
 }
 </script>
 
@@ -96,7 +93,7 @@ async function turnOff() {
         </span>
         <DropdownMenu>
           <DropdownMenuTrigger as-child>
-            <AppButton variant="ghost" size="icon-sm" class="h-11 w-11" aria-label="Pay link actions" title="Pay link actions" :disabled="busy">
+            <AppButton variant="ghost" size="icon-sm" class="h-11 w-11" aria-label="Pay link actions" title="Pay link actions" :disabled="saving.active.value">
               <Icon name="lucide:more-horizontal" />
             </AppButton>
           </DropdownMenuTrigger>

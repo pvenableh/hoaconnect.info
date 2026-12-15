@@ -11,7 +11,7 @@ const props = defineProps<{ open: boolean; orgId: string | null; methods: MyMeth
 const emit = defineEmits<{ close: []; removed: [id: string] }>();
 
 const { confirm, alert } = useConfirm();
-const removing = ref<string | null>(null);
+const saving = useSaving({ rows: true });
 const rows = computed(() => bankFirst(props.methods));
 const meta = (m: MyMethod) => [m.type === "card" ? "Card" : "Bank", m.isAutopay ? "Used by autopay" : null].filter(Boolean).join(" · ");
 const AUTOPAY = "Autopay uses this account. Turn autopay off or choose another method first.";
@@ -20,16 +20,15 @@ async function remove(m: MyMethod) {
   if (m.isAutopay) return void (await alert({ title: "This one can't be removed yet", body: AUTOPAY }));
   const ok = await confirm({ title: `Remove ${savedMethodName(m)}?`, body: "Autopay does not use it.", confirmLabel: "Remove", destructive: true });
   if (!ok) return;
-  removing.value = m.id;
-  try {
-    await $fetch(`/api/org/money/my-methods/${m.id}`, { method: "DELETE", query: { orgId: props.orgId } });
-    emit("removed", m.id);
-    toast.success(`${savedMethodName(m)} removed`);
-  } catch (e: any) {
-    toast.error(e?.data?.message || "It could not be removed. Try again.");
-  } finally {
-    removing.value = null;
-  }
+  await saving.run(m.id, async () => {
+    try {
+      await $fetch(`/api/org/money/my-methods/${m.id}`, { method: "DELETE", query: { orgId: props.orgId } });
+      emit("removed", m.id);
+      toast.success(`${savedMethodName(m)} removed`);
+    } catch (e: any) {
+      toast.error(e?.data?.message || "It could not be removed. Try again.");
+    }
+  });
 }
 </script>
 
@@ -48,7 +47,7 @@ async function remove(m: MyMethod) {
           </span>
           <DropdownMenu>
             <DropdownMenuTrigger as-child>
-              <AppButton type="button" variant="ghost" size="icon" class="size-11 shrink-0" :disabled="removing === m.id" :aria-label="`More actions for ${savedMethodName(m)}`">
+              <AppButton type="button" variant="ghost" size="icon" class="size-11 shrink-0" :disabled="saving.is(m.id)" :aria-label="`More actions for ${savedMethodName(m)}`">
                 <Icon name="lucide:ellipsis" class="h-4 w-4" />
               </AppButton>
             </DropdownMenuTrigger>

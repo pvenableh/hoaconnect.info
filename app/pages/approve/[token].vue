@@ -29,7 +29,7 @@ const { data, error, pending } = await useAsyncData(`approval-${token.value}`, (
 
 const name = ref("");
 const note = ref("");
-const submitting = ref(false);
+const saving = useSaving();
 const done = ref<null | "approved" | "rejected">(null);
 const submitError = ref("");
 
@@ -39,21 +39,23 @@ const money = (v: number | string | null | undefined) =>
   v != null && v !== "" ? `$${Number(v).toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 2 })}` : null;
 
 async function decide(decision: "approved" | "rejected") {
-  if (submitting.value) return;
-  submitting.value = true;
-  submitError.value = "";
-  try {
-    await $fetch(`/api/public/event-approval/${token.value}`, {
-      method: "POST",
-      body: { decision, name: name.value.trim(), note: note.value.trim() },
-    });
-    done.value = decision;
-  } catch (e: any) {
-    submitError.value = e?.data?.message || e?.statusMessage || "Something went wrong. The link may have expired.";
-  } finally {
-    submitting.value = false;
-  }
+  await saving.run(decision, async () => {
+    submitError.value = "";
+    try {
+      await $fetch(`/api/public/event-approval/${token.value}`, {
+        method: "POST",
+        body: { decision, name: name.value.trim(), note: note.value.trim() },
+      });
+      done.value = decision;
+    } catch (e: any) {
+      submitError.value = e?.data?.message || e?.statusMessage || "Something went wrong. The link may have expired.";
+    }
+  });
 }
+
+// allow-saving-state: this standalone page has its own buttons, so it says what AppButton would
+const SAVING = "Saving…";
+const pressed = (key: string) => (saving.is(key) ? { "data-saving": "", "aria-disabled": true, "aria-busy": true } : {});
 
 useHead({ title: "Milestone approval" });
 </script>
@@ -83,7 +85,7 @@ useHead({ title: "Milestone approval" });
         </p>
       </div>
 
-      <div v-else-if="data">
+      <div v-else-if="data" :ref="saving.root">
         <p v-if="data.org_name" class="text-[11px] uppercase tracking-[0.2em] t-text-muted text-center">{{ data.org_name }}</p>
         <!-- allow-page-h1: a public token page with no shell (layout: false); the decision is its title -->
         <h1 class="text-xl font-semibold t-text text-center mt-1">Approval requested</h1>
@@ -116,10 +118,10 @@ useHead({ title: "Milestone approval" });
 
         <div class="mt-5 flex gap-2">
           <!-- allow-raw-button: standalone approval page with its own light/dark styles, already capsules -->
-          <button type="button" class="btn btn--ghost" :disabled="submitting" @click="decide('rejected')">Send back</button>
+          <button type="button" class="btn btn--ghost" v-bind="pressed('rejected')" @click="decide('rejected')">{{ saving.is("rejected") ? "Sending…" : "Send back" }}</button>
           <!-- allow-raw-button: standalone approval page with its own light/dark styles, already capsules -->
-          <button type="button" class="btn btn--primary" :disabled="submitting" @click="decide('approved')">
-            {{ submitting ? "Saving…" : "Approve" }}
+          <button type="button" class="btn btn--primary" v-bind="pressed('approved')" @click="decide('approved')">
+            {{ saving.is("approved") ? SAVING : "Approve" }}
           </button>
         </div>
         <p class="text-[11px] t-text-muted text-center mt-4">This is a secure, single-use approval link.</p>
@@ -179,7 +181,7 @@ useHead({ title: "Milestone approval" });
   flex: 1; padding: 0.625rem 1rem; font-size: 0.875rem; font-weight: 600;
   border-radius: 9999px; transition: opacity 0.15s, background 0.15s; cursor: pointer;
 }
-.btn:disabled { opacity: 0.55; cursor: default; }
+.btn:disabled, .btn[data-saving] { opacity: 0.55; cursor: default; }
 .btn--primary { background: #4f46e5; color: #fff; }
 .btn--primary:hover:not(:disabled) { background: #4338ca; }
 .btn--ghost { background: transparent; color: #57534e; border: 1px solid rgba(0, 0, 0, 0.12); }

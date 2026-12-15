@@ -13,6 +13,7 @@ import type { PayLinkBill } from "#core/shared/billing/pay-link";
 import { formatCalendarDay } from "#core/shared/calendar-day";
 import { localDay } from "#core/shared/billing/bills";
 import { dueCentsOf, nextUpcoming, payLinkBook, payLinkOrder, payLinkOwnerBalance, type PayLinkPaid } from "../../utils/pay-link-page";
+import type { PayFoot } from "./Methods.vue";
 
 const props = defineProps<{
   token?: string;
@@ -38,7 +39,7 @@ const canResend = ref(false);
 /** A refusal after the link was read (§3.4 rows 5, 6, 7, 9): the community's name and its other ways to pay. */
 const refused = ref<{ name: string; slug: string; otherWays: string | null } | null>(null);
 const paid = ref<PayLinkPaid | null>(null);
-const foot = ref<{ label: string; disabled: boolean } | null>(null);
+const foot = ref<PayFoot | null>(null);
 /** A new sheet (and intent) each time the bill is read. */
 const sheetId = ref("");
 const today = localDay();
@@ -103,7 +104,6 @@ const heading = computed(() => {
 });
 const buttonLabel = computed(() => {
   if (!foot.value) return "Pay";
-  if (foot.value.label.startsWith("Processing")) return "Paying…";
   return dueCents.value > 0 ? foot.value.label : "Pay Early";
 });
 
@@ -137,18 +137,19 @@ const receiptWords = computed(() => {
 
 // --- A new link (§2.6) ------------------------------------------------------
 const resendWords = ref("");
-const resending = ref(false);
+/** Said over the button, which stays to be tried again. */
+const resendFailed = ref("");
+const resending = useSaving();
 async function resend() {
-  if (resending.value) return;
-  resending.value = true;
-  try {
-    const res = await $fetch<{ message: string }>("/api/pay/resend", { method: "POST", body: { handle: props.handle || props.token } });
-    resendWords.value = res.message;
-  } catch (e: any) {
-    resendWords.value = e?.data?.message || "That did not work. Try again in a few minutes.";
-  } finally {
-    resending.value = false;
-  }
+  await resending.run(async () => {
+    resendFailed.value = "";
+    try {
+      const res = await $fetch<{ message: string }>("/api/pay/resend", { method: "POST", body: { handle: props.handle || props.token } });
+      resendWords.value = res.message;
+    } catch (e: any) {
+      resendFailed.value = e?.data?.message || "That did not work. Try again in a few minutes.";
+    }
+  });
 }
 
 // --- A code from a letter ---------------------------------------------------
@@ -206,7 +207,8 @@ async function goToCode() {
         <p v-else-if="!payable && !somethingOnItsWay" class="type-meta">This home owes nothing to {{ name }} today.</p>
         <PaymentBalanceLines v-if="payable || somethingOnItsWay" :balance="balance" compact />
 
-        <template v-if="payable || somethingOnItsWay || book.groups.length">
+        <!-- The bills and Pay hold still together while a payment goes through. -->
+        <div v-if="payable || somethingOnItsWay || book.groups.length" class="space-y-4" data-saving-scope>
           <PaymentMethods
             :key="sheetId"
             mode="link"
@@ -216,14 +218,14 @@ async function goToCode() {
             :today="today"
             :sheet-id="sheetId"
             return-url="/pay/return"
-            @foot="(f: { label: string; disabled: boolean } | null) => (foot = f)"
+            @foot="(f: PayFoot | null) => (foot = f)"
             @paid="onPaid"
             @done="load"
           />
-          <AppButton v-if="payable && foot" type="submit" form="payment-form" class="h-11 w-full" :disabled="foot.disabled" data-testid="paylink-pay">
+          <AppButton v-if="payable && foot" type="submit" form="payment-form" class="h-11 w-full" :saving="foot.paying" saving-label="Paying…" :disabled="foot.disabled" data-testid="paylink-pay">
             {{ buttonLabel }}
           </AppButton>
-        </template>
+        </div>
 
         <footer class="space-y-2 pt-2 text-center">
           <p class="type-meta">
@@ -285,7 +287,8 @@ async function goToCode() {
         <template v-else-if="view === 'expired'">
           <p class="type-meta">Links work for 60 days.</p>
           <p v-if="resendWords" class="text-sm t-text" role="status" data-testid="paylink-resent">{{ resendWords }}</p>
-          <AppButton v-else-if="canResend" type="button" class="h-11 w-full" :disabled="resending" data-testid="paylink-resend" @click="resend">Email Me a New Link</AppButton>
+          <p v-if="resendFailed" class="text-sm text-destructive" role="alert" data-testid="paylink-resend-failed">{{ resendFailed }}</p>
+          <AppButton v-if="canResend && !resendWords" type="button" class="h-11 w-full" :saving="resending.is()" saving-label="Sending…" data-testid="paylink-resend" @click="resend">Email Me a New Link</AppButton>
         </template>
         <template v-else-if="view === 'links_off'">
           <p class="type-meta">{{ Name }} has turned off paying from a link. Sign in to pay, or contact the association.</p>

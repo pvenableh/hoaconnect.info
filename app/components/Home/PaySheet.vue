@@ -126,18 +126,22 @@ const offers = computed(() => planOffers(data.value, books.value, today.value).f
 const planKeys = computed(() => (payOff.value && book.value ? (planBillKeys([current.value!], payOff.value)?.keys ?? null) : null));
 /** A plan with payments still to come, offered to pay off all at once. */
 const payable = computed(() => bills.value.find((b) => b.planId && b.chargeIds.length)?.planId ?? null);
+/** A payment is going through: nothing here may redraw the form under it. */
+const paying = computed(() => foot.value?.paying === true);
 function payOffPlan() {
+  if (paying.value) return;
   payOff.value = payable.value;
   foot.value = null;
   sheetId.value = crypto.randomUUID();
 }
 function askForPlan(offer: PlanOfferPlace) {
+  if (paying.value) return;
   asking.value = { ...offer, demo: data.value?.demo === true };
   emit("close");
 }
 
 function choosePayer(key: string) {
-  if (key === payer.value) return;
+  if (key === payer.value || paying.value) return;
   payer.value = key;
   payOff.value = null;
   foot.value = null;
@@ -160,7 +164,7 @@ const returnUrl = computed(() => {
 
 <template>
   <!-- No record behind the sheet: ticking and typing lose nothing worth asking about. -->
-  <AppBottomSheet :open="open" title="Pay" :description="description" :confirm-discard="false" @update:open="(v: boolean) => !v && emit('close')">
+  <AppBottomSheet :open="open" title="Pay" :description="description" :confirm-discard="false" @update:open="(v: boolean) => !v && !paying && emit('close')">
     <div data-testid="home-pay-sheet">
       <PaymentTestModeBand :org-id="orgId" class="mb-3" />
 
@@ -246,7 +250,7 @@ const returnUrl = computed(() => {
     </div>
 
     <template v-if="open && !failed && !paid && (!data || foot)" #footer>
-      <AppButton type="submit" form="payment-form" class="h-11 w-full" :disabled="!foot || foot.disabled" data-testid="pay-button">
+      <AppButton type="submit" form="payment-form" class="h-11 w-full" :saving="paying" saving-label="Processing Payment…" :disabled="!foot || foot.disabled" data-testid="pay-button">
         <Icon name="heroicons:lock-closed" class="mr-2 h-4 w-4" />
         {{ foot?.label ?? "Pay" }}
       </AppButton>

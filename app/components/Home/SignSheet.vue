@@ -15,8 +15,8 @@ const emit = defineEmits<{ "update:open": [open: boolean]; signed: [id: string] 
 
 const typedName = ref("");
 const agreed = ref(false);
-const busy = ref(false);
-const canSign = computed(() => agreed.value && !!cleanSignedName(typedName.value) && !busy.value);
+const saving = useSaving();
+const canSign = computed(() => agreed.value && !!cleanSignedName(typedName.value));
 
 watch(
   () => [props.open, props.form?.id],
@@ -31,23 +31,22 @@ watch(
 async function sign() {
   const form = props.form;
   if (!form || !canSign.value) return;
-  busy.value = true;
-  try {
-    await $fetch("/api/org/forms/sign", { method: "POST", body: { orgId: props.organizationId, formId: form.id, signedName: typedName.value } });
-    toast.success(`Signed ${form.title}`);
-    emit("update:open", false);
-    emit("signed", form.id);
-  } catch {
-    toast.error("Could not record your signature. Try again.");
-  } finally {
-    busy.value = false;
-  }
+  await saving.run(async () => {
+    try {
+      await $fetch("/api/org/forms/sign", { method: "POST", body: { orgId: props.organizationId, formId: form.id, signedName: typedName.value } });
+      toast.success(`Signed ${form.title}`);
+      emit("update:open", false);
+      emit("signed", form.id);
+    } catch {
+      toast.error("Could not record your signature. Try again.");
+    }
+  });
 }
 </script>
 
 <template>
   <AppBottomSheet :open="open" :title="form?.title ?? 'Sign form'" description="Read it, then type your name to sign." persistent @update:open="emit('update:open', $event)">
-    <form v-if="form" class="space-y-4 p-1" data-testid="home-sign-sheet" @submit.prevent="sign">
+    <form v-if="form" :ref="saving.root" class="space-y-4 p-1" data-testid="home-sign-sheet" @submit.prevent="sign">
       <p v-if="form.description" class="text-sm t-text-muted">{{ form.description }}</p>
       <a
         v-if="form.hasDocument"
@@ -69,7 +68,7 @@ async function sign() {
       <p class="text-xs t-text-muted">We record the time, your IP address and your browser with your signature.</p>
       <div class="flex justify-end gap-2">
         <AppButton type="button" variant="ghost" @click="emit('update:open', false)">Cancel</AppButton>
-        <AppButton type="submit" :disabled="!canSign" data-testid="home-sign-submit">{{ busy ? "Signing…" : "Sign" }}</AppButton>
+        <AppButton type="submit" :saving="saving.is()" saving-label="Signing…" :disabled="!canSign" data-testid="home-sign-submit">Sign</AppButton>
       </div>
     </form>
   </AppBottomSheet>

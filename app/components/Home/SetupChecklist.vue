@@ -31,25 +31,24 @@ const percent = computed(() => {
   return of ? Math.round((done / of) * 100) : 100;
 });
 
-const busy = ref(false);
+const saving = useSaving();
 async function goLive() {
-  if (!props.progress.canGoLive || busy.value) return;
+  if (!props.progress.canGoLive || saving.active.value) return;
   const ok = await confirm({
     title: `Go live with ${name.value}?`,
     body: "Your home becomes the dashboard and the community counts as running. Setup stays reachable afterwards.",
     confirmLabel: "Go Live",
   });
   if (!ok) return;
-  busy.value = true;
-  try {
-    const next = await $fetch<SetupProgress>("/api/org/go-live", { method: "POST", body: { orgId: props.orgId } });
-    toast.success(`${name.value} is live`);
-    emit("launched", next);
-  } catch (e: any) {
-    toast.error(e?.data?.message || e?.statusMessage || "Could not go live. Try again.");
-  } finally {
-    busy.value = false;
-  }
+  await saving.run(async () => {
+    try {
+      const next = await $fetch<SetupProgress>("/api/org/go-live", { method: "POST", body: { orgId: props.orgId } });
+      toast.success(`${name.value} is live`);
+      emit("launched", next);
+    } catch (e: any) {
+      toast.error(e?.data?.message || e?.statusMessage || "Could not go live. Try again.");
+    }
+  });
 }
 
 const stepTestId = (s: SetupStep) => `setup-step-${s.key}`;
@@ -112,11 +111,12 @@ const stepTestId = (s: SetupStep) => `setup-step-${s.key}`;
         <AppButton
           class="w-full sm:w-auto sm:min-w-60"
           size="lg"
-          :disabled="!progress.canGoLive || busy"
+          :saving="saving.is()"
+          saving-label="Going live…"
+          :disabled="!progress.canGoLive"
           data-testid="setup-go-live"
           @click="goLive"
         >
-          <Icon v-if="busy" name="i-lucide-loader-2" class="h-4 w-4 animate-spin" />
           Go live
         </AppButton>
         <p v-if="hint" class="text-sm t-text-muted" data-testid="setup-go-live-hint">{{ hint }}</p>

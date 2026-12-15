@@ -126,6 +126,7 @@ const STATE_CLASS: Record<string, string> = {
 };
 
 /** The approval the decide sheet is open for (from a card's Decide or the review stack). */
+// allow-saving-state: which approval the sheet is open for, not a save
 const deciding = ref<ApprovalItem | null>(null);
 const reviewing = ref(false);
 const review = ref<{ decided: (id: string, decision: "approve" | "reject") => void } | null>(null);

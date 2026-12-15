@@ -46,7 +46,7 @@ useHead({ title: "Opening balances" });
       <p v-else-if="data.state !== 'open'" class="ios-card p-4 text-sm t-text-muted" data-testid="opening-not-open">
         The books are not opened yet. The treasurer or an admin opens them with a start date and the bank statements.
       </p>
-      <OpeningRecord v-else :org-id="selectedOrgId!" :record="data" @changed="refresh()" />
+      <OpeningRecord v-else :org-id="selectedOrgId!" :record="data" :reread="refresh" />
     </PageContainer>
   </div>
 </template>

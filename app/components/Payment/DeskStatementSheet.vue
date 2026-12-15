@@ -23,7 +23,7 @@ const phone = usePhoneLayout();
 const today = () => new Date().toLocaleDateString("en-CA");
 const from = ref(`${new Date().getFullYear()}-01-01`);
 const to = ref(today());
-const busy = ref(false);
+const saving = useSaving();
 const progress = ref("");
 const problem = ref<string | null>(null);
 /** One per opening: the server sends each household one statement under it (4.12), however often Send is pressed. */
@@ -48,7 +48,7 @@ function download() {
 }
 
 async function send() {
-  if (busy.value || badRange.value || !props.orgId || !memberIds.value.length) return;
+  if (saving.active.value || badRange.value || !props.orgId || !memberIds.value.length) return;
   const n = memberIds.value.length;
   if (
     !(await confirm({
@@ -58,41 +58,41 @@ async function send() {
     }))
   )
     return;
-  busy.value = true;
-  problem.value = null;
-  let remaining = memberIds.value;
-  let sent = 0;
-  let left = 0;
-  let already = 0;
-  try {
-    // The server sends a bounded number each time and hands back the rest.
-    while (remaining.length) {
-      if (n > 50) progress.value = `Sending ${n} statements. Keep this open: ${n - remaining.length} done.`;
-      const res = await $fetch<{ sent: number; failed: number; skipped: { noEmail: number; notFound: number; alreadySent?: number }; remaining: string[] }>(
-        "/api/org/money/statements/send",
-        { method: "POST", body: { orgId: props.orgId, memberIds: remaining, from: from.value, to: to.value, requestKey: requestKey.value } },
-      );
-      sent += res.sent;
-      left += res.failed + res.skipped.noEmail + res.skipped.notFound;
-      already += res.skipped.alreadySent ?? 0;
-      remaining = res.remaining;
+  await saving.run(async () => {
+    problem.value = null;
+    let remaining = memberIds.value;
+    let sent = 0;
+    let left = 0;
+    let already = 0;
+    try {
+      // The server sends a bounded number each time and hands back the rest.
+      while (remaining.length) {
+        if (n > 50) progress.value = `Sending ${n} statements. Keep this open: ${n - remaining.length} done.`;
+        const res = await $fetch<{ sent: number; failed: number; skipped: { noEmail: number; notFound: number; alreadySent?: number }; remaining: string[] }>(
+          "/api/org/money/statements/send",
+          { method: "POST", body: { orgId: props.orgId, memberIds: remaining, from: from.value, to: to.value, requestKey: requestKey.value } },
+        );
+        sent += res.sent;
+        left += res.failed + res.skipped.noEmail + res.skipped.notFound;
+        already += res.skipped.alreadySent ?? 0;
+        remaining = res.remaining;
+      }
+      if (!sent && !already) throw new Error("No statement was sent: check that these households have an email address.");
+      toast.success(`Statements sent to ${householdWords(sent + already)}${left ? ` · ${left} not sent` : ""}`);
+      open.value = false;
+      emit("sent", sent);
+    } catch (e: any) {
+      problem.value = `${sent ? `${sent} sent. ` : ""}${e?.data?.message || e?.message || "The statements didn't send."}`;
+    } finally {
+      progress.value = "";
     }
-    if (!sent && !already) throw new Error("No statement was sent: check that these households have an email address.");
-    toast.success(`Statements sent to ${householdWords(sent + already)}${left ? ` · ${left} not sent` : ""}`);
-    open.value = false;
-    emit("sent", sent);
-  } catch (e: any) {
-    problem.value = `${sent ? `${sent} sent. ` : ""}${e?.data?.message || e?.message || "The statements didn't send."}`;
-  } finally {
-    busy.value = false;
-    progress.value = "";
-  }
+  });
 }
 </script>
 
 <template>
   <AppBottomSheet v-model:open="open" :title="title" :detents="['medium', 'large']">
-    <form class="space-y-4" novalidate data-testid="desk-statement-sheet" @submit.prevent="send">
+    <form :ref="saving.root" class="space-y-4" novalidate data-testid="desk-statement-sheet" @submit.prevent="send">
       <div class="space-y-1.5">
         <Label for="desk-statement-from" class="type-label t-text-muted">From</Label>
         <DateInput id="desk-statement-from" v-model="from" />
@@ -108,8 +108,7 @@ async function send() {
         <AppButton v-if="canDownload" type="button" variant="outline" :disabled="badRange" data-testid="desk-statement-download" @click="download">
           Download
         </AppButton>
-        <AppButton type="submit" :disabled="busy || badRange" data-testid="desk-statement-send">
-          <Icon v-if="busy" name="lucide:loader-2" class="w-4 h-4 mr-1.5 animate-spin" />
+        <AppButton type="submit" :saving="saving.is()" saving-label="Sending…" :disabled="badRange" data-testid="desk-statement-send">
           Email {{ households.length === 1 ? "Statement" : "Statements" }}
         </AppButton>
       </div>

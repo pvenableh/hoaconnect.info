@@ -25,7 +25,7 @@ const choice = ref("");
 const scope = ref<AutopayScope>("dues");
 const limited = ref(false);
 const limitText = ref("");
-const busy = ref(false);
+const saving = useSaving();
 const error = ref<string | null>(null);
 
 async function load() {
@@ -85,7 +85,7 @@ const agreement = computed(() =>
       })
     : null,
 );
-const canSave = computed(() => !!chosen.value && !Number.isNaN(ceilingCents.value) && !busy.value);
+const canSave = computed(() => !!chosen.value && !Number.isNaN(ceilingCents.value));
 
 async function added(id: string) {
   await load();
@@ -94,28 +94,27 @@ async function added(id: string) {
 
 async function turnOn() {
   if (!canSave.value) return;
-  busy.value = true;
-  error.value = null;
-  try {
-    await $fetch("/api/org/money/autopay", {
-      method: "POST",
-      body: { orgId: props.orgId, methodId: choice.value, scope: scope.value, ceilingCents: ceilingCents.value },
-    });
-    toast.success("Autopay is on. We emailed you a copy.");
-    changed.value++;
-    emit("saved");
-    emit("close");
-  } catch (err: any) {
-    error.value = err?.data?.message || "Autopay could not be turned on. Try again.";
-  } finally {
-    busy.value = false;
-  }
+  await saving.run(async () => {
+    error.value = null;
+    try {
+      await $fetch("/api/org/money/autopay", {
+        method: "POST",
+        body: { orgId: props.orgId, methodId: choice.value, scope: scope.value, ceilingCents: ceilingCents.value },
+      });
+      toast.success("Autopay is on. We emailed you a copy.");
+      changed.value++;
+      emit("saved");
+      emit("close");
+    } catch (err: any) {
+      error.value = err?.data?.message || "Autopay could not be turned on. Try again.";
+    }
+  });
 }
 </script>
 
 <template>
   <AppBottomSheet :open="open" title="Autopay" :confirm-discard="false" close-button :detents="['large']" @update:open="(v: boolean) => !v && emit('close')">
-    <div class="space-y-4" data-testid="autopay-sheet">
+    <div :ref="saving.root" class="space-y-4" data-testid="autopay-sheet">
       <PaymentTestModeBand :org-id="orgId" />
       <p v-if="failed" class="text-sm t-text-muted">Autopay could not be loaded. Close and try again.</p>
       <div v-else-if="!view" class="space-y-2" aria-busy="true">
@@ -213,8 +212,8 @@ async function turnOn() {
     </div>
 
     <template v-if="view?.eligible" #footer>
-      <AppButton type="button" class="h-11 w-full" :disabled="!canSave" data-testid="autopay-turn-on" @click="turnOn">
-        {{ busy ? "Turning On..." : "Turn On Autopay" }}
+      <AppButton type="button" class="h-11 w-full" :saving="saving.is()" saving-label="Turning On…" :disabled="!canSave" data-testid="autopay-turn-on" @click="turnOn">
+        Turn On Autopay
       </AppButton>
     </template>
   </AppBottomSheet>

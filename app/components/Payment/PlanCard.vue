@@ -38,7 +38,7 @@ const emit = defineEmits<{ changed: []; "pay-off": [planId: string] }>();
 
 const { confirm } = useConfirm();
 const open = ref(props.staff);
-const busy = ref(false);
+const saving = useSaving();
 const error = ref<string | null>(null);
 const ending = ref(false);
 const reason = ref("");
@@ -54,40 +54,44 @@ const head = computed(() => planHeadline(props.plan, props.today));
 const running = computed(() => props.plan.status === "active");
 const notices = computed(() => props.plan.notices ?? []);
 
-async function send(path: string, body: Record<string, unknown>, done: string): Promise<boolean> {
-  if (busy.value || !props.orgId) return false;
-  busy.value = true;
-  error.value = null;
-  try {
-    await $fetch(path, { method: "POST", body: { orgId: props.orgId, ...body } });
-    toast.success(done);
-    emit("changed");
-    return true;
-  } catch (e: any) {
-    error.value = e?.data?.message || "That didn't go through. Try again.";
-    return false;
-  } finally {
-    busy.value = false;
-  }
+/** One write of the card; `then` runs once it worked. */
+async function send(what: "withdraw" | "end" | "autopay", body: Record<string, unknown>, done: string, then?: () => void, choice?: boolean) {
+  if (!props.orgId) return;
+  await saving.run(
+    what,
+    async () => {
+      error.value = null;
+      try {
+        await $fetch(`/api/org/money/payment-plans/${props.plan.id}/${what}`, { method: "POST", body: { orgId: props.orgId, ...body } });
+        toast.success(done);
+        then?.();
+        emit("changed");
+      } catch (e: any) {
+        error.value = e?.data?.message || "That didn't go through. Try again.";
+      }
+    },
+    { choice },
+  );
 }
 
 async function withdraw() {
   const ok = await confirm({ title: "Withdraw this ask?", body: "The board stops deciding it. What is past due stays owed.", confirmLabel: "Withdraw" });
-  if (ok) await send(`/api/org/money/payment-plans/${props.plan.id}/withdraw`, {}, "Withdrawn");
+  if (ok) await send("withdraw", {}, "Withdrawn");
 }
 
+/** Kept until an ask goes through, so a retry after a timeout is the same ask. */
+let endKey = crypto.randomUUID();
 async function askToEnd() {
   if (!reason.value.trim()) return;
-  const sent = await send(`/api/org/money/payment-plans/${props.plan.id}/end`, { reason: reason.value.trim(), clientKey: crypto.randomUUID() }, "Sent to the board for approval");
-  if (sent) {
+  await send("end", { reason: reason.value.trim(), clientKey: endKey }, "Sent to the board for approval", () => {
     ending.value = false;
     reason.value = "";
-  }
+    endKey = crypto.randomUUID();
+  });
 }
 
-const carry = async (on: boolean) => {
-  if (await send(`/api/org/money/payment-plans/${props.plan.id}/autopay`, { autopay: on }, on ? "Autopay will pay each one" : "You'll pay each one yourself")) carried.value = on;
-};
+const carry = (on: boolean) =>
+  send("autopay", { autopay: on }, on ? "Autopay will pay each one" : "You'll pay each one yourself", () => (carried.value = on), on);
 function setAutopay(on: boolean) {
   // Without autopay already on, the authorization is signed first (§6).
   if (on && !props.autopayOn) autopaySheet.value = true;
@@ -100,7 +104,7 @@ const autopaySaved = () => {
 </script>
 
 <template>
-  <section class="ios-card p-5 space-y-3" data-testid="plan-card" :data-plan="plan.id">
+  <section :ref="saving.root" class="ios-card p-5 space-y-3" data-testid="plan-card" :data-plan="plan.id">
     <!-- allow-raw-button: the whole summary opens the schedule -->
     <button type="button" class="ios-press flex min-h-11 w-full items-start gap-3 text-left" :aria-expanded="open" data-testid="plan-card-toggle" @click="open = !open">
       <span class="min-w-0 flex-1">
@@ -126,7 +130,7 @@ const autopaySaved = () => {
       <p v-if="!staff" class="type-meta t-text-muted">Your regular dues are billed as usual.</p>
       <div v-if="ownPlan && !staff" class="flex min-h-11 items-center justify-between gap-3">
         <span :id="`plan-carry-${plan.id}`" class="type-body t-text">Pay each one automatically</span>
-        <AppSwitch :model-value="carried" :disabled="busy || demo" :aria-labelledby="`plan-carry-${plan.id}`" data-testid="plan-card-autopay" @update:model-value="setAutopay" />
+        <AppSwitch :model-value="saving.choice('autopay', carried)" :disabled="saving.is('autopay') || demo" :aria-labelledby="`plan-carry-${plan.id}`" data-testid="plan-card-autopay" @update:model-value="setAutopay" />
       </div>
       <p v-else-if="staff && plan.autopay" class="type-meta t-text-muted">Autopay pays each one.</p>
       <AppButton v-if="payable && !staff" variant="outline" class="h-11 w-full sm:w-auto" data-testid="plan-pay-off" @click="emit('pay-off', plan.id)">
@@ -139,7 +143,7 @@ const autopaySaved = () => {
       <p v-for="(r, i) in notices" :key="i" class="type-meta t-text-muted">{{ noticeWords(r) }}</p>
     </div>
 
-    <AppButton v-if="plan.status === 'asked' && canWithdraw" variant="outline" class="h-11 w-full sm:w-auto" :disabled="busy || demo" data-testid="plan-card-withdraw" @click="withdraw">
+    <AppButton v-if="plan.status === 'asked' && canWithdraw" variant="outline" class="h-11 w-full sm:w-auto" :saving="saving.is('withdraw')" saving-label="Withdrawing…" :disabled="demo" data-testid="plan-card-withdraw" @click="withdraw">
       Withdraw
     </AppButton>
 
@@ -150,8 +154,8 @@ const autopaySaved = () => {
         <AppTextarea :id="`plan-end-${plan.id}`" v-model="reason" rows="3" maxlength="1000" data-testid="plan-end-reason" />
         <p class="type-meta t-text-muted">The board approves it. If it does, what is left is due that day.</p>
         <div class="flex justify-end gap-2">
-          <AppButton type="button" variant="ghost" :disabled="busy" @click="ending = false">Cancel</AppButton>
-          <AppButton type="button" :disabled="busy || !reason.trim()" data-testid="plan-end-send" @click="askToEnd">Ask to End</AppButton>
+          <AppButton type="button" variant="ghost" @click="ending = false">Cancel</AppButton>
+          <AppButton type="button" :saving="saving.is('end')" saving-label="Sending…" :disabled="!reason.trim()" data-testid="plan-end-send" @click="askToEnd">Ask to End</AppButton>
         </div>
       </div>
     </template>

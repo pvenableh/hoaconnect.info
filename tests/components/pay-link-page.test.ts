@@ -28,6 +28,7 @@ vi.stubGlobal("useOrgNavigation", () => {
 vi.stubGlobal("useDirectusAuth", () => {
   throw new Error("the pay-link page reads no session");
 });
+let resendError: unknown = null;
 vi.mock("@stripe/stripe-js", () => ({ loadStripe: async () => ({}) }));
 
 const TOKEN = "tok_abc";
@@ -98,6 +99,7 @@ vi.stubGlobal(
     if (url === `/api/pay/${TOKEN}/quote`) return { quote: quoteFor(o.body), cardFunding: "unknown" };
     if (url === `/api/pay/${TOKEN}/intent`) return { id: "pi_1", clientSecret: "s", livemode: false, connectAccountId: "acct_1", quote: quoteFor(o.body), status: "requires_payment_method" };
     if (url === `/api/pay/${TOKEN}/account`) return account;
+    if (url === "/api/pay/resend" && resendError) throw resendError;
     if (url === "/api/pay/resend") return { message: "If the association has an email for this home, a new link is on its way." };
     throw new Error(`unexpected ${url}`);
   }),
@@ -430,6 +432,20 @@ describe("refusals", () => {
     expect(calls.at(-1)).toEqual({ url: "/api/pay/resend", body: { handle: TOKEN } });
     expect(w.text()).toContain("If the association has an email for this home, a new link is on its way.");
     expect(w.find("[data-testid='paylink-resend']").exists()).toBe(false);
+  });
+
+  it("a new link that could not be sent says so and keeps the button to try again", async () => {
+    getError = refused(410, "expired", { canResend: true });
+    const w = await open();
+    resendError = new Error("down");
+    await w.get("[data-testid='paylink-resend']").trigger("click");
+    await settle();
+    resendError = null;
+    expect(w.text()).toContain("Try again in a few minutes.");
+    await w.get("[data-testid='paylink-resend']").trigger("click");
+    await settle();
+    expect(w.text()).toContain("a new link is on its way.");
+    expect(w.text()).not.toContain("Try again in a few minutes.");
   });
 
   it("an expired link that cannot be sent again has no button", async () => {

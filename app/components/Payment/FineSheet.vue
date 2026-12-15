@@ -23,7 +23,7 @@ const blank = () => ({
 const form = ref(blank());
 /** One per opening: posting it twice makes one fine. */
 const clientKey = ref(crypto.randomUUID());
-const saving = ref(false);
+const saving = useSaving();
 watch(
   () => props.open,
   (open) => {
@@ -37,36 +37,35 @@ watch(
 const canSave = computed(() => (form.value.amount || 0) > 0 && !!form.value.title.trim() && !!form.value.due_date && form.value.noticeGiven);
 
 async function save() {
-  if (!canSave.value || saving.value || !props.orgId) return;
-  saving.value = true;
-  try {
-    await $fetch("/api/org/money/fines", {
-      method: "POST",
-      body: {
-        orgId: props.orgId,
-        requestId: props.requestId,
-        clientKey: clientKey.value,
-        amount: form.value.amount,
-        title: form.value.title.trim(),
-        due_date: form.value.due_date,
-        fund: form.value.fund || null,
-        noticeGiven: true,
-      },
-    });
-    toast.success("Fine added");
-    emit("saved");
-    emit("update:open", false);
-  } catch (e: any) {
-    toast.error(e?.data?.message || e?.message || "Could not add the fine");
-  } finally {
-    saving.value = false;
-  }
+  if (!canSave.value || !props.orgId) return;
+  await saving.run(async () => {
+    try {
+      await $fetch("/api/org/money/fines", {
+        method: "POST",
+        body: {
+          orgId: props.orgId,
+          requestId: props.requestId,
+          clientKey: clientKey.value,
+          amount: form.value.amount,
+          title: form.value.title.trim(),
+          due_date: form.value.due_date,
+          fund: form.value.fund || null,
+          noticeGiven: true,
+        },
+      });
+      toast.success("Fine added");
+      emit("saved");
+      emit("update:open", false);
+    } catch (e: any) {
+      toast.error(e?.data?.message || e?.message || "Could not add the fine");
+    }
+  });
 }
 </script>
 
 <template>
-  <AppBottomSheet :open="open" title="Add a Fine" size="md" :persistent="saving" @update:open="emit('update:open', $event)">
-    <form id="fine-form" class="space-y-4 p-1" novalidate data-testid="fine-form" @submit.prevent="save">
+  <AppBottomSheet :open="open" title="Add a Fine" size="md" @update:open="emit('update:open', $event)">
+    <form id="fine-form" :ref="saving.root" class="space-y-4 p-1" novalidate data-testid="fine-form" @submit.prevent="save">
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div class="space-y-1.5">
           <Label for="fine-amount">Amount</Label>
@@ -94,9 +93,8 @@ async function save() {
       </label>
     </form>
     <template #footer>
-      <AppButton type="button" variant="outline" :disabled="saving" @click="emit('update:open', false)">Cancel</AppButton>
-      <AppButton type="submit" form="fine-form" :disabled="!canSave || saving" data-testid="fine-submit">
-        <Icon v-if="saving" name="lucide:loader-2" class="w-4 h-4 mr-1.5 animate-spin" />
+      <AppButton type="button" variant="outline" @click="emit('update:open', false)">Cancel</AppButton>
+      <AppButton type="submit" form="fine-form" :saving="saving.is()" :disabled="!canSave" data-testid="fine-submit">
         Add Fine
       </AppButton>
     </template>

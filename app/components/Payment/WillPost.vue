@@ -59,11 +59,11 @@ const groups = computed(() => {
 });
 
 const keyOf = (r: WillPostRow) => `${r.kind}:${r.parentId}:${r.period}`;
-const skipping = ref("");
+const saving = useSaving({ rows: true });
 const { confirm } = useConfirm();
 async function skip(r: WillPostRow) {
   const orgId = props.orgId;
-  if (!orgId || skipping.value) return;
+  if (!orgId || saving.is(keyOf(r))) return;
   const what = r.kind === "late_fee" ? "late fee" : "interest";
   const ok = await confirm({
     title: `Skip this ${dollars(r.cents / 100)} ${what} for ${r.name}?`,
@@ -71,16 +71,16 @@ async function skip(r: WillPostRow) {
     confirmLabel: "Skip",
   });
   if (!ok) return;
-  skipping.value = keyOf(r);
-  try {
-    await $fetch("/api/org/money/will-post/skip", { method: "POST", body: { orgId, parentId: r.parentId, kind: r.kind, period: r.period, cents: r.cents } });
-    toast.success(`${what === "late fee" ? "Late fee" : "Interest"} skipped`);
-  } catch (e: any) {
-    toast.error(e?.data?.message || e?.message || "Could not skip it");
-  } finally {
-    skipping.value = "";
+  await saving.run(keyOf(r), async () => {
+    try {
+      await $fetch("/api/org/money/will-post/skip", { method: "POST", body: { orgId, parentId: r.parentId, kind: r.kind, period: r.period, cents: r.cents } });
+      toast.success(`${what === "late fee" ? "Late fee" : "Interest"} skipped`);
+    } catch (e: any) {
+      toast.error(e?.data?.message || e?.message || "Could not skip it");
+    }
+    // Still held while the list reads again: until then the skipped line is in it.
     await load();
-  }
+  });
 }
 </script>
 
@@ -97,7 +97,8 @@ async function skip(r: WillPostRow) {
                 v-if="canSkip"
                 variant="outline"
                 size="sm"
-                :disabled="skipping === keyOf(r)"
+                :saving="saving.is(keyOf(r))"
+                saving-label="Skipping…"
                 :aria-label="`Skip: ${r.label} for ${r.name}`"
                 data-testid="will-post-skip"
                 @click="skip(r)"

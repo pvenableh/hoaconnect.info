@@ -73,7 +73,11 @@ const recordOpen = ref(false);
 const ending = ref<DuesGroup | null>(null);
 const endOpen = ref(false);
 const endDate = ref("");
-const busy = ref(false);
+// The verbs, and the End on a date sheet: one root each.
+const saving = useSaving();
+const savingEnd = useSaving();
+// A reread after a change keeps the rows on screen.
+const firstLoad = useFirstLoad(() => !!props.loading, () => props.orgId);
 
 function open(row: Record<string, any>) {
   record.value = row.group as DuesGroup;
@@ -81,7 +85,6 @@ function open(row: Record<string, any>) {
 }
 
 async function patch(group: DuesGroup, body: Record<string, unknown>) {
-  busy.value = true;
   try {
     await $fetch(`/api/org/money/schedules/${group.rows[0]!.id}`, { method: "PATCH", body: { orgId: props.orgId, ...body } });
     recordOpen.value = false;
@@ -89,10 +92,13 @@ async function patch(group: DuesGroup, body: Record<string, unknown>) {
     emit("changed");
   } catch (e: any) {
     toast.error(e?.data?.message || e?.message || "Failed to update the dues");
-  } finally {
-    busy.value = false;
   }
 }
+const setStatus = (group: DuesGroup, key: string, status: string) => saving.run(key, () => patch(group, { status }));
+const saveEnd = () => {
+  const group = ending.value;
+  if (group && endDate.value) return savingEnd.run(() => patch(group, { end_date: endDate.value }));
+};
 
 function edit(group: DuesGroup) {
   recordOpen.value = false;
@@ -115,13 +121,13 @@ async function cancel(group: DuesGroup) {
     cancelLabel: "Keep",
     destructive: true,
   });
-  if (ok) await patch(group, { status: "canceled" });
+  if (ok) await setStatus(group, "cancel", "canceled");
 }
 
 const verbsOf = (g: DuesGroup) => [
   ...(g.status === "canceled" ? [] : [{ key: "edit", label: "Edit", icon: "lucide:pencil", run: () => edit(g) }]),
-  ...(g.status === "active" ? [{ key: "pause", label: "Pause", icon: "lucide:pause", run: () => patch(g, { status: "paused" }) }] : []),
-  ...(g.status === "paused" ? [{ key: "resume", label: "Resume", icon: "lucide:play", run: () => patch(g, { status: "active" }) }] : []),
+  ...(g.status === "active" ? [{ key: "pause", label: "Pause", icon: "lucide:pause", run: () => setStatus(g, "pause", "paused") }] : []),
+  ...(g.status === "paused" ? [{ key: "resume", label: "Resume", icon: "lucide:play", run: () => setStatus(g, "resume", "active") }] : []),
   ...(g.status === "canceled"
     ? []
     : [
@@ -155,7 +161,7 @@ const verbsOf = (g: DuesGroup) => [
           <AppButton data-testid="set-up-dues" @click="emit('setup')">Set Up Dues</AppButton>
         </div>
       </div>
-      <AppDataTable v-else :columns="columns" :rows="rows" :phone="PHONE" :loading="loading" @row-click="open">
+      <AppDataTable v-else :columns="columns" :rows="rows" :phone="PHONE" :loading="firstLoad" @row-click="open">
         <template #cell-next="{ row }"><span class="t-text-muted">{{ day(row.next) }}</span></template>
         <template #cell-status="{ row }"><AppStatusDot :tone="TONE[row.group.status as keyof typeof TONE]" :label="row.status" /></template>
         <template #cell-actions="{ row }">
@@ -167,7 +173,7 @@ const verbsOf = (g: DuesGroup) => [
                 </AppButton>
               </DropdownMenuTrigger>
               <AppDropdownMenuContent align="end">
-                <DropdownMenuItem v-for="v in verbsOf(row.group)" :key="v.key" :disabled="busy" :class="'danger' in v ? 'text-destructive' : ''" @click="v.run()">
+                <DropdownMenuItem v-for="v in verbsOf(row.group)" :key="v.key" :disabled="saving.active.value" :class="'danger' in v ? 'text-destructive' : ''" @click="v.run()">
                   <Icon :name="v.icon" class="mr-2 h-4 w-4" />{{ v.label }}
                 </DropdownMenuItem>
               </AppDropdownMenuContent>
@@ -178,7 +184,7 @@ const verbsOf = (g: DuesGroup) => [
     </div>
 
     <AppBottomSheet v-model:open="recordOpen" :title="record?.title ?? 'Dues'" :confirm-discard="false" close-button>
-      <div v-if="record" class="space-y-4" data-testid="dues-record">
+      <div v-if="record" :ref="saving.root" class="space-y-4" data-testid="dues-record">
         <p v-for="note in record.pausedNotes" :key="note" class="text-sm text-warning" data-testid="dues-record-paused">{{ note }}</p>
         <AppGroupedList as="dl">
           <AppGroupedField label="Who" :value="record.who" />
@@ -188,7 +194,7 @@ const verbsOf = (g: DuesGroup) => [
           <AppGroupedField label="Status" :value="STATE[record.status]" />
         </AppGroupedList>
         <div v-if="canAct" class="grid gap-2">
-          <AppButton v-for="v in verbsOf(record)" :key="v.key" variant="outline" :disabled="busy" :class="'danger' in v ? 'text-destructive' : ''" :data-testid="`dues-${v.key}`" @click="v.run()">
+          <AppButton v-for="v in verbsOf(record)" :key="v.key" variant="outline" :saving="saving.is(v.key)" :class="'danger' in v ? 'text-destructive' : ''" :data-testid="`dues-${v.key}`" @click="v.run()">
             {{ v.label }}
           </AppButton>
         </div>
@@ -196,12 +202,12 @@ const verbsOf = (g: DuesGroup) => [
     </AppBottomSheet>
 
     <AppBottomSheet v-model:open="endOpen" title="End on a date" size="sm">
-      <form class="space-y-4" novalidate @submit.prevent="ending && endDate && patch(ending, { end_date: endDate })">
+      <form :ref="savingEnd.root" class="space-y-4" novalidate @submit.prevent="saveEnd">
         <p class="text-sm t-text-muted">No bills post for periods that start after this date.</p>
         <DateInput v-model="endDate" aria-label="End date" />
         <div class="flex justify-end gap-2">
           <AppButton type="button" variant="outline" @click="endOpen = false">Cancel</AppButton>
-          <AppButton type="submit" :disabled="!endDate || busy">Save</AppButton>
+          <AppButton type="submit" :saving="savingEnd.is()" :disabled="!endDate">Save</AppButton>
         </div>
       </form>
     </AppBottomSheet>

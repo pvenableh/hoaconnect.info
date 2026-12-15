@@ -39,7 +39,7 @@ interface RemindResult {
 const memberIds = computed(() => [...new Set(props.households.map((h) => h.memberId).filter((id): id is string => !!id))]);
 const preview = ref<RemindResult | null>(null);
 const loading = ref(false);
-const busy = ref(false);
+const saving = useSaving();
 const problem = ref<string | null>(null);
 const note = ref("");
 
@@ -91,30 +91,29 @@ watch(
 );
 
 async function send() {
-  if (busy.value || loading.value || !props.orgId) return;
+  if (saving.active.value || loading.value || !props.orgId) return;
   if (!count.value) return void (problem.value = "None of these households can be reminded now");
   problem.value = null;
   const n = count.value;
   if (!(await confirm(remindConfirm(n)))) return;
-  busy.value = true;
-  try {
-    const res = await ask(false);
-    if (!res.sent) throw new Error(res.failed ? "The reminder didn't send" : "No one was reminded");
-    const left = props.households.length - res.sent;
-    toast.success(`Reminder sent to ${householdWords(res.sent)}${left > 0 ? ` · ${left} left out` : ""}`);
-    open.value = false;
-    emit("sent", res.sent);
-  } catch (error: any) {
-    toast.error(error?.data?.message || error?.message || "The reminder didn't send");
-  } finally {
-    busy.value = false;
-  }
+  await saving.run(async () => {
+    try {
+      const res = await ask(false);
+      if (!res.sent) throw new Error(res.failed ? "The reminder didn't send" : "No one was reminded");
+      const left = props.households.length - res.sent;
+      toast.success(`Reminder sent to ${householdWords(res.sent)}${left > 0 ? ` · ${left} left out` : ""}`);
+      open.value = false;
+      emit("sent", res.sent);
+    } catch (error: any) {
+      toast.error(error?.data?.message || error?.message || "The reminder didn't send");
+    }
+  });
 }
 </script>
 
 <template>
   <AppBottomSheet v-model:open="open" :title="title" :detents="['medium', 'large']">
-    <form class="space-y-4" novalidate data-testid="remind-sheet" @submit.prevent="send">
+    <form :ref="saving.root" class="space-y-4" novalidate data-testid="remind-sheet" @submit.prevent="send">
       <p v-if="loading" class="type-meta t-text-muted" data-testid="remind-loading">Checking who this reaches…</p>
       <AppGroupedList v-else as="ul" aria-label="Who it reaches" data-testid="remind-to">
         <li v-for="h in reachable" :key="h.key">
@@ -142,8 +141,7 @@ async function send() {
 
       <div class="flex justify-end gap-2">
         <AppButton type="button" variant="outline" @click="open = false">Cancel</AppButton>
-        <AppButton type="submit" :disabled="busy || loading || !count" data-testid="remind-send">
-          <Icon v-if="busy" name="lucide:loader-2" class="w-4 h-4 mr-1.5 animate-spin" />
+        <AppButton type="submit" :saving="saving.is()" saving-label="Sending…" :disabled="loading || !count" data-testid="remind-send">
           Send Reminder
         </AppButton>
       </div>

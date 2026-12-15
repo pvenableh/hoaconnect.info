@@ -46,7 +46,8 @@ const form = ref({
 });
 
 watch(
-  () => [props.open, props.charge?.id, props.mode] as const,
+  // Each on its own: a reread hands in a new charge object, which must not empty the form.
+  [() => props.open, () => props.charge?.id, () => props.mode],
   async ([open]) => {
     if (!open || !props.charge) return;
     const c = props.charge;
@@ -94,7 +95,9 @@ const canSend = computed(() => {
   return f.waive === "all" || ((f.waiveAmount ?? 0) > 0 && (f.waiveAmount ?? 0) < owed.value);
 });
 
-async function send() {
+const saving = useSaving();
+const send = () => saving.run(write);
+async function write() {
   const c = props.charge;
   if (!c || !canSend.value) return;
   const f = form.value;
@@ -121,7 +124,7 @@ const memberName = (m: HoaMember) => [m.first_name, m.last_name].filter(Boolean)
 
 <template>
   <AppBottomSheet :open="open" :title="TITLES[mode]" size="md" @update:open="emit('update:open', $event)">
-    <form v-if="charge" id="charge-correction-form" class="space-y-4" @submit.prevent="send">
+    <form v-if="charge" id="charge-correction-form" :ref="saving.root" class="space-y-4" @submit.prevent="send">
       <p class="text-sm t-text-muted">
         {{ charge.title }} · {{ chargeMemberName(charge.member) }} · {{ chargeCurrency(owed) }} owed
       </p>
@@ -209,8 +212,7 @@ const memberName = (m: HoaMember) => [m.first_name, m.last_name].filter(Boolean)
 
       <div class="flex justify-end gap-2">
         <AppButton type="button" variant="outline" class="rounded-md" @click="emit('update:open', false)">Cancel</AppButton>
-        <AppButton type="submit" class="rounded-md" :disabled="!canSend || busy">
-          <Icon v-if="busy" name="lucide:loader-2" class="w-4 h-4 mr-1.5 animate-spin" />
+        <AppButton type="submit" class="rounded-md" :saving="saving.is()" :saving-label="mode === 'edit' ? 'Saving…' : 'Sending…'" :disabled="!canSend || busy">
           {{ mode === "edit" ? "Save" : mode === "waive" ? "Ask to Waive" : "Ask to Move" }}
         </AppButton>
       </div>

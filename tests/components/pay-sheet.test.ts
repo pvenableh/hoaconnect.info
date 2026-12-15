@@ -525,3 +525,56 @@ describe("a payment plan from the pay sheet (spec-payment-plans §8.1)", () => {
     expect(w.findAll("[data-testid=pay-bill]").map((b) => b.attributes("aria-checked"))).toEqual(["false", "true", "true"]);
   });
 });
+
+// Why: the form was live while the money was being taken. A bill changed then
+// emptied the price the success step reads, and another payer remade the form,
+// so a payment that went through showed an error or the Pay button again.
+describe("while a payment is processing (docs/spec-saving-state.md)", () => {
+  /** Holds the payment at the server until `go()`. */
+  const holdIntent = () => {
+    let go!: () => void;
+    const real = fetchMock.getMockImplementation()!;
+    const wait = new Promise<void>((r) => (go = r));
+    fetchMock.mockImplementation(async (url: string, o: any = {}) => {
+      if (url === "/api/stripe/paymentintent") await wait;
+      return real(url, o);
+    });
+    return { go, restore: () => fetchMock.mockImplementation(real) };
+  };
+
+  it("the bills do not change, and the payment ends on its receipt", async () => {
+    methods = [saved("visa", "card", "visa", "4242")];
+    const w = await open();
+    const held = holdIntent();
+    try {
+      await pressPay(w);
+      await bill(w, 1).trigger("click");
+      await settle();
+      expect(bill(w, 1).attributes("aria-checked")).toBe("true");
+      held.go();
+      await settle();
+      expect(w.find("[data-testid=pay-done]").exists()).toBe(true);
+      expect(w.find("[data-testid=pay-error]").exists()).toBe(false);
+    } finally {
+      held.restore();
+    }
+  });
+
+  it("another payer cannot be picked until it ends", async () => {
+    methods = [saved("visa", "card", "visa", "4242")];
+    charges.push(row("hers", "300.00", DAY(-1), { for_owner: { name: "Jane Smith", unit: "4B", memberId: "m-jane" }, unit: { id: "u9", label: "Unit 4B" } }));
+    const w = await open({ payerKey: "self" });
+    const held = holdIntent();
+    try {
+      await pressPay(w);
+      await w.findAll("[data-testid=pay-payer] [role=radio]")[1]!.trigger("click");
+      await settle();
+      held.go();
+      await settle();
+      expect(w.find("[data-testid=pay-done]").exists()).toBe(true);
+      expect(intentCalls()).toHaveLength(1);
+    } finally {
+      held.restore();
+    }
+  });
+});
