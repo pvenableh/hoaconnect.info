@@ -87,6 +87,8 @@ export interface NotifyEventInput {
   ownZone?: boolean;
   /** Fallback when the row's own id field is absent. */
   itemId: string;
+  /** The server's clock: with it, a meeting whose time has passed is not announced. */
+  now?: Date;
 }
 
 /**
@@ -200,6 +202,9 @@ export function planNotifyEvent(input: NotifyEventInput): NotifyEventPlan | null
     // ── A meeting becomes news the moment it becomes visible ────────────────
     case "hoa_meetings": {
       if (!item.is_published) return null;
+      // Minutes or attendance added afterwards must not say "scheduled".
+      if (item.status === "completed" || item.status === "canceled") return null;
+      if (input.now && Date.parse(String(item.meeting_date ?? "")) < input.now.getTime()) return null;
       const label = MEETING_TYPE_LABELS[String(item.type || "")] || "Meeting";
       const when = formatMeetingDate(item.meeting_date, input.timeZone, input.ownZone === true);
       return {

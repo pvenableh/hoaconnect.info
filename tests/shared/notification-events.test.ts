@@ -110,6 +110,17 @@ describe("meetings", () => {
     expect(plan("hoa_meetings", meeting, "update")).not.toBeNull();
   });
 
+  it("is not news once it has been held or called off", () => {
+    expect(plan("hoa_meetings", { ...meeting, status: "completed" }, "update")).toBeNull();
+    expect(plan("hoa_meetings", { ...meeting, status: "canceled" }, "update")).toBeNull();
+    expect(plan("hoa_meetings", { ...meeting, status: "scheduled" }, "update")).not.toBeNull();
+    const at = (now: string, meeting_date: unknown = meeting.meeting_date) =>
+      planNotifyEvent({ collection: "hoa_meetings", action: "update", item: { ...meeting, meeting_date }, itemId: "mt1", now: new Date(now) });
+    expect(at("2026-03-04T18:00:01.000Z")).toBeNull();
+    expect(at("2026-03-04T17:59:59.000Z")).not.toBeNull();
+    expect(at("2026-03-04T18:00:01.000Z", null)).not.toBeNull();
+  });
+
   it("goes to the audience the meeting itself names", () => {
     const p = plan("hoa_meetings", meeting, "update")!;
     expect(p.audience).toEqual({ kind: "org-audience", audience: "owners" });

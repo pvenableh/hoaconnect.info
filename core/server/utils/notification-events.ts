@@ -51,6 +51,7 @@ const HYDRATE_FIELDS: Record<string, string[]> = {
     "id",
     "title",
     "type",
+    "status",
     "meeting_date",
     "is_published",
     "target_audience",
@@ -162,8 +163,9 @@ export async function announceEvent(input: {
   }
 
   const communityZone = item.organization && typeof item.organization === "object" ? orgTimeZone(item.organization) : undefined;
+  const now = new Date();
   const planIn = (timeZone: string | undefined, ownZone = false) =>
-    planNotifyEvent({ collection: input.collection, action: input.action, item, itemId: input.itemId, timeZone, ownZone });
+    planNotifyEvent({ collection: input.collection, action: input.action, item, itemId: input.itemId, timeZone, ownZone, now });
   const plan = planIn(communityZone);
   if (!plan) return { ok: false, reason: "not a notifiable change" };
 
