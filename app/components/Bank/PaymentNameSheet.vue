@@ -18,7 +18,7 @@ const day = ref<string | null>(null);
 const holdsTitle = ref(false);
 const party = ref("");
 const choices = ref<Array<{ value: string; label: string }>>([]);
-const busy = ref(false);
+const saving = useSaving();
 
 const today = () => {
   const d = new Date();
@@ -57,39 +57,38 @@ const asksTitle = computed(() => isUnit.value && (props.mode === "add" || props.
 const dayLabel = computed(() => ({ add: "In use since", details: "In use since", change: "Changed on", end: "Last day used", correct: "" })[props.mode]);
 const dayOptional = computed(() => props.mode === "add" || props.mode === "details");
 const canSave = computed(
-  () => !busy.value && (!asksName.value || !!text.value.trim()) && (dayOptional.value || props.mode === "correct" || !!day.value) && (props.mode !== "add" || !!props.unitId || !!party.value),
+  () => (!asksName.value || !!text.value.trim()) && (dayOptional.value || props.mode === "correct" || !!day.value) && (props.mode !== "add" || !!props.unitId || !!party.value),
 );
 
 async function save() {
   if (!canSave.value) return;
-  busy.value = true;
-  try {
-    if (props.mode === "add") {
-      const [kind, id] = props.unitId ? ["unit", props.unitId] : [party.value.slice(0, party.value.indexOf(":")), party.value.slice(party.value.indexOf(":") + 1)];
-      await $fetch("/api/org/payment-names", { method: "POST", body: { orgId: props.orgId, [kind]: id, name: text.value, holds_title: isUnit.value && holdsTitle.value, start_date: day.value || null } });
-    } else {
-      const body = {
-        change: { name: text.value, on: day.value },
-        correct: { name: text.value },
-        end: { on: day.value },
-        details: { start_date: day.value || null, ...(isUnit.value ? { holds_title: holdsTitle.value } : {}) },
-      }[props.mode];
-      await $fetch(`/api/org/payment-names/${encodeURIComponent(props.name!.id)}`, { method: "PATCH", body: { orgId: props.orgId, action: props.mode, ...body } });
+  await saving.run(async () => {
+    try {
+      if (props.mode === "add") {
+        const [kind, id] = props.unitId ? ["unit", props.unitId] : [party.value.slice(0, party.value.indexOf(":")), party.value.slice(party.value.indexOf(":") + 1)];
+        await $fetch("/api/org/payment-names", { method: "POST", body: { orgId: props.orgId, [kind]: id, name: text.value, holds_title: isUnit.value && holdsTitle.value, start_date: day.value || null } });
+      } else {
+        const body = {
+          change: { name: text.value, on: day.value },
+          correct: { name: text.value },
+          end: { on: day.value },
+          details: { start_date: day.value || null, ...(isUnit.value ? { holds_title: holdsTitle.value } : {}) },
+        }[props.mode];
+        await $fetch(`/api/org/payment-names/${encodeURIComponent(props.name!.id)}`, { method: "PATCH", body: { orgId: props.orgId, action: props.mode, ...body } });
+      }
+      toast.success(copy.value.done);
+      emit("done");
+      isOpen.value = false;
+    } catch (e) {
+      toast.error(errorOf(e));
     }
-    toast.success(copy.value.done);
-    emit("done");
-    isOpen.value = false;
-  } catch (e) {
-    toast.error(errorOf(e));
-  } finally {
-    busy.value = false;
-  }
+  });
 }
 </script>
 
 <template>
   <AppBottomSheet v-model:open="isOpen" :title="copy.title" :description="copy.description || undefined" size="sm">
-    <form id="payment-name-form" class="grid gap-4 py-4" @submit.prevent="save">
+    <form id="payment-name-form" :ref="saving.root" class="grid gap-4 py-4" @submit.prevent="save">
       <p v-if="name && mode !== 'add' && mode !== 'correct'" class="text-sm t-text break-words">{{ name.name }}</p>
       <div v-if="mode === 'add' && !unitId" class="grid gap-1.5">
         <Label for="payment-name-party">Unit or vendor</Label>
@@ -110,7 +109,7 @@ async function save() {
     </form>
     <template #footer>
       <AppButton type="button" variant="ghost" @click="isOpen = false">Cancel</AppButton>
-      <AppButton type="submit" form="payment-name-form" :disabled="!canSave">{{ busy ? "Saving…" : copy.save }}</AppButton>
+      <AppButton type="submit" form="payment-name-form" :saving="saving.is()" :disabled="!canSave">{{ copy.save }}</AppButton>
     </template>
   </AppBottomSheet>
 </template>

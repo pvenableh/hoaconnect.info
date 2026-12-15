@@ -80,7 +80,7 @@ const lineText = reactive<Record<string, string>>({});
 const linesTouched = ref(false);
 const clientKey = ref("");
 const bankRow = computed(() => props.prefill?.bankRow ?? null);
-const saving = ref(false);
+const saving = useSaving();
 const error = ref("");
 
 // ── The household's open charges ─────────────────────────────────────────────
@@ -298,67 +298,66 @@ const problem = computed(() => {
   return "";
 });
 const canSave = computed(
-  () => (unknown.value || (!!memberId.value && interestState.value === "ok")) && check.value.ok && !anyBadLine.value && !overpicked.value && !saving.value && !loadingOpen.value,
+  () => (unknown.value || (!!memberId.value && interestState.value === "ok")) && check.value.ok && !anyBadLine.value && !overpicked.value && !loadingOpen.value,
 );
 
 async function save() {
   if (!canSave.value) return;
-  saving.value = true;
-  error.value = "";
-  const lines = charges.value.filter((c) => lineCentsOf(c.id) > 0).map((c) => ({ chargeId: c.id, amount: lineCentsOf(c.id) / 100 }));
-  try {
-    const row = bankRow.value;
-    const assign = assignTo.value;
-    const unnamed = unknown.value;
-    const url = assign
-      ? `/api/org/payments/${encodeURIComponent(assign.id)}/assign`
-      : row
-        ? `/api/org/bank/transactions/${encodeURIComponent(row.id)}/${unnamed ? "record-unidentified" : "record-payment"}`
-        : "/api/org/payments/record";
-    const who = unnamed ? {} : { memberId: memberId.value, lines, ...(forUnit.value ? { unit: forUnit.value } : {}) };
-    const res = await $fetch<{ credit: number; replayed?: boolean }>(url, {
-      method: "POST",
-      body: {
-        orgId: props.orgId,
-        ...who,
-        // An assignment keeps the payment's own method and reference.
-        ...(assign ? {} : { method: method.value, ...(reference.value.trim() ? { reference: reference.value.trim() } : {}) }),
-        // The bank route takes the amount and the day from the row, and makes the deposit.
-        ...(locked.value
-          ? {}
-          : {
-              ...(unnamed ? { unidentified: true } : {}),
-              amount: (amountCents.value ?? 0) / 100,
-              receivedOn: receivedOn.value,
-              ...(depositId.value && !depositsOff.value ? { depositId: depositId.value } : {}),
-              ...(notes.value.trim() ? { notes: notes.value.trim() } : {}),
-            }),
-        clientKey: clientKey.value,
-      },
-    });
-    const done = assign ? "Payment assigned" : "Payment recorded";
-    toast.success(unnamed ? "Recorded. It is under Needs a name." : res.credit > 0 ? `${done}, ${centsMoney(Math.round(res.credit * 100))} held as credit` : done);
-    open.value = false;
-    emit("recorded");
-  } catch (e) {
-    error.value = errorOf(e);
-    if ((e as { statusCode?: number })?.statusCode === 409) {
-      // Someone else named it first: the list behind the sheet is out of date.
-      if (assignTo.value) emit("recorded");
-      // What is owed may have moved (interest posted meanwhile): read it again.
-      else void loadInterest();
+  await saving.run(async () => {
+    error.value = "";
+    const lines = charges.value.filter((c) => lineCentsOf(c.id) > 0).map((c) => ({ chargeId: c.id, amount: lineCentsOf(c.id) / 100 }));
+    try {
+      const row = bankRow.value;
+      const assign = assignTo.value;
+      const unnamed = unknown.value;
+      const url = assign
+        ? `/api/org/payments/${encodeURIComponent(assign.id)}/assign`
+        : row
+          ? `/api/org/bank/transactions/${encodeURIComponent(row.id)}/${unnamed ? "record-unidentified" : "record-payment"}`
+          : "/api/org/payments/record";
+      const who = unnamed ? {} : { memberId: memberId.value, lines, ...(forUnit.value ? { unit: forUnit.value } : {}) };
+      const res = await $fetch<{ credit: number; replayed?: boolean }>(url, {
+        method: "POST",
+        body: {
+          orgId: props.orgId,
+          ...who,
+          // An assignment keeps the payment's own method and reference.
+          ...(assign ? {} : { method: method.value, ...(reference.value.trim() ? { reference: reference.value.trim() } : {}) }),
+          // The bank route takes the amount and the day from the row, and makes the deposit.
+          ...(locked.value
+            ? {}
+            : {
+                ...(unnamed ? { unidentified: true } : {}),
+                amount: (amountCents.value ?? 0) / 100,
+                receivedOn: receivedOn.value,
+                ...(depositId.value && !depositsOff.value ? { depositId: depositId.value } : {}),
+                ...(notes.value.trim() ? { notes: notes.value.trim() } : {}),
+              }),
+          clientKey: clientKey.value,
+        },
+      });
+      const done = assign ? "Payment assigned" : "Payment recorded";
+      toast.success(unnamed ? "Recorded. It is under Needs a name." : res.credit > 0 ? `${done}, ${centsMoney(Math.round(res.credit * 100))} held as credit` : done);
+      open.value = false;
+      emit("recorded");
+    } catch (e) {
+      error.value = errorOf(e);
+      if ((e as { statusCode?: number })?.statusCode === 409) {
+        // Someone else named it first: the list behind the sheet is out of date.
+        if (assignTo.value) emit("recorded");
+        // What is owed may have moved (interest posted meanwhile): read it again.
+        else void loadInterest();
+      }
+      // A refusal will not change on a retry: the next attempt is a new payment.
+      if (((e as { statusCode?: number })?.statusCode ?? 500) < 500) clientKey.value = crypto.randomUUID();
     }
-    // A refusal will not change on a retry: the next attempt is a new payment.
-    if (((e as { statusCode?: number })?.statusCode ?? 500) < 500) clientKey.value = crypto.randomUUID();
-  } finally {
-    saving.value = false;
-  }
+  });
 }
 </script>
 
 <template>
   <AppBottomSheet v-model:open="open" :title="assignTo ? 'Assign a payment' : 'Record a payment'" size="lg">
-    <form class="space-y-5" novalidate data-testid="record-payment-sheet" @submit.prevent="save">
+    <form :ref="saving.root" class="space-y-5" novalidate data-testid="record-payment-sheet" @submit.prevent="save">
       <div class="space-y-1.5">
         <Label for="rp-subject">Household or unit</Label>
         <AppCombobox
@@ -500,8 +499,7 @@ async function save() {
 
       <div class="flex justify-end gap-2">
         <AppButton type="button" variant="outline" class="rounded-md" @click="open = false">Cancel</AppButton>
-        <AppButton type="submit" class="rounded-md" :disabled="!canSave" data-testid="rp-save">
-          <Icon v-if="saving" name="lucide:loader-2" class="w-4 h-4 mr-1.5 animate-spin" />
+        <AppButton type="submit" class="rounded-md" :saving="saving.is()" :disabled="!canSave" data-testid="rp-save">
           {{ assignTo ? "Assign Payment" : "Record Payment" }}
         </AppButton>
       </div>

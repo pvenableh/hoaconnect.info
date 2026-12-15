@@ -43,7 +43,11 @@ const { data, status, error, refresh } = await useAsyncData<Loaded>(
   },
   { server: false, watch: [selectedOrgId], default: () => ({ off: null, connections: [], accounts: [] }) },
 );
-const pending = computed(() => status.value === "idle" || status.value === "pending");
+// Only the first read: a reread after a switch must not swap the page for a spinner.
+const pending = useFirstLoad(
+  computed(() => status.value === "idle" || status.value === "pending"),
+  () => selectedOrgId.value,
+);
 /** The server says Connect adds the sample bank (the demo community, or no Plaid keys): the org payload has no `is_demo`. */
 const offersSampleBank = computed(() => data.value?.sampleBank === true);
 const off = computed(() => data.value?.off ?? null);
@@ -58,7 +62,8 @@ const STATUS: Record<string, { label: string; cls: string }> = {
 };
 
 // ── Connect ──────────────────────────────────────────────────────────────────
-const connecting = ref(false);
+// "connect", a connection's id or an account's id. Account ids carry the change as the choice.
+const saving = useSaving({ rows: true });
 const connectError = ref("");
 
 async function addConnection(body: Record<string, unknown>): Promise<void> {
@@ -68,82 +73,76 @@ async function addConnection(body: Record<string, unknown>): Promise<void> {
 }
 
 async function connect() {
-  if (connecting.value || !selectedOrgId.value) return;
-  connecting.value = true;
-  connectError.value = "";
-  try {
-    const t = await $fetch<{ demo: boolean; linkToken?: string }>("/api/org/bank/link-token", { method: "POST", body: { orgId: selectedOrgId.value } });
-    const clientKey = newClientKey();
-    if (t.demo || !t.linkToken) {
-      await addConnection({ demo: true, clientKey });
-      return;
+  if (!selectedOrgId.value) return;
+  await saving.run("connect", async () => {
+    connectError.value = "";
+    try {
+      const t = await $fetch<{ demo: boolean; linkToken?: string }>("/api/org/bank/link-token", { method: "POST", body: { orgId: selectedOrgId.value } });
+      const clientKey = newClientKey();
+      if (t.demo || !t.linkToken) {
+        await addConnection({ demo: true, clientKey });
+        return;
+      }
+      const stored: StoredLink = { orgId: selectedOrgId.value, linkToken: t.linkToken, returnTo: buildOrgPath("/admin/settings/bank"), clientKey };
+      sessionStorage.setItem(LINK_STORE_KEY, JSON.stringify(stored));
+      const Plaid = await loadPlaidLink();
+      const config: PlaidLinkConfig = {
+        token: t.linkToken,
+        onSuccess: async (publicToken, metadata) => {
+          sessionStorage.removeItem(LINK_STORE_KEY);
+          await saving.run("connect", async () => {
+            try {
+              await addConnection({ publicToken, clientKey, institutionName: metadata?.institution?.name ?? undefined });
+            } catch (e) {
+              connectError.value = errorOf(e);
+            }
+          });
+        },
+        onExit: () => sessionStorage.removeItem(LINK_STORE_KEY),
+      };
+      Plaid.create(config).open();
+    } catch (e) {
+      const o = bankOff(e);
+      if (o) await refresh();
+      else connectError.value = errorOf(e);
     }
-    const stored: StoredLink = { orgId: selectedOrgId.value, linkToken: t.linkToken, returnTo: buildOrgPath("/admin/settings/bank"), clientKey };
-    sessionStorage.setItem(LINK_STORE_KEY, JSON.stringify(stored));
-    const Plaid = await loadPlaidLink();
-    const config: PlaidLinkConfig = {
-      token: t.linkToken,
-      onSuccess: async (publicToken, metadata) => {
-        sessionStorage.removeItem(LINK_STORE_KEY);
-        try {
-          await addConnection({ publicToken, clientKey, institutionName: metadata?.institution?.name ?? undefined });
-        } catch (e) {
-          connectError.value = errorOf(e);
-        }
-      },
-      onExit: () => sessionStorage.removeItem(LINK_STORE_KEY),
-    };
-    Plaid.create(config).open();
-  } catch (e) {
-    const o = bankOff(e);
-    if (o) await refresh();
-    else connectError.value = errorOf(e);
-  } finally {
-    connecting.value = false;
-  }
+  });
 }
 
 // ── Re-link, sync, disconnect ────────────────────────────────────────────────
-const busy = ref<string | null>(null);
 
 async function relink(c: BankConnection) {
-  if (busy.value || !selectedOrgId.value) return;
-  busy.value = c.id;
-  try {
-    const t = await $fetch<{ demo: boolean; linkToken?: string }>("/api/org/bank/link-token", { method: "POST", body: { orgId: selectedOrgId.value, connectionId: c.id } });
-    if (t.demo || !t.linkToken) {
-      await syncNow(c, true);
-      return;
+  if (!selectedOrgId.value) return;
+  await saving.run(c.id, async () => {
+    try {
+      const t = await $fetch<{ demo: boolean; linkToken?: string }>("/api/org/bank/link-token", { method: "POST", body: { orgId: selectedOrgId.value, connectionId: c.id } });
+      if (t.demo || !t.linkToken) {
+        await sync(c);
+        return;
+      }
+      const Plaid = await loadPlaidLink();
+      Plaid.create({
+        token: t.linkToken,
+        onSuccess: async () => {
+          await saving.run(c.id, () => sync(c), { button: "relink" });
+        },
+      }).open();
+    } catch (e) {
+      toast.error(errorOf(e));
     }
-    const Plaid = await loadPlaidLink();
-    Plaid.create({
-      token: t.linkToken,
-      onSuccess: async () => {
-        await syncNow(c, true);
-      },
-    }).open();
-  } catch (e) {
-    toast.error(errorOf(e));
-  } finally {
-    busy.value = null;
-  }
+  }, { button: "relink" });
 }
 
-async function syncNow(c: BankConnection, quiet = false) {
-  if (!quiet) {
-    if (busy.value) return;
-    busy.value = c.id;
-  }
+async function sync(c: BankConnection) {
   try {
     await $fetch(`/api/org/bank/connections/${encodeURIComponent(c.id)}/sync`, { method: "POST", body: { orgId: selectedOrgId.value } });
     toast.success("Bank synced");
     await refresh();
   } catch (e) {
     toast.error(reasonOf(e) === "sync_too_soon" ? "This bank was synced a moment ago. Try again in a few minutes." : errorOf(e));
-  } finally {
-    if (!quiet) busy.value = null;
   }
 }
+const syncNow = (c: BankConnection) => saving.run(c.id, () => sync(c));
 
 async function disconnect(c: BankConnection) {
   const ok = await confirm({
@@ -153,16 +152,15 @@ async function disconnect(c: BankConnection) {
     destructive: true,
   });
   if (!ok) return;
-  busy.value = c.id;
-  try {
-    await $fetch(`/api/org/bank/connections/${encodeURIComponent(c.id)}`, { method: "DELETE", query: { orgId: selectedOrgId.value } });
-    toast.success("Bank disconnected");
-    await refresh();
-  } catch (e) {
-    toast.error(errorOf(e));
-  } finally {
-    busy.value = null;
-  }
+  await saving.run(c.id, async () => {
+    try {
+      await $fetch(`/api/org/bank/connections/${encodeURIComponent(c.id)}`, { method: "DELETE", query: { orgId: selectedOrgId.value } });
+      toast.success("Bank disconnected");
+      await refresh();
+    } catch (e) {
+      toast.error(errorOf(e));
+    }
+  });
 }
 
 // ── Past statements (spec-past-books §2) ─────────────────────────────────────
@@ -190,36 +188,35 @@ async function linkUploaded(a: BankAccount, twin: PastAccount) {
     confirmLabel: "Move the Statements",
   });
   if (!ok) return;
-  rowBusy.value = a.id;
-  rowError.value = { ...rowError.value, [a.id]: "" };
-  try {
-    await $fetch(`/api/org/past-books/accounts/${encodeURIComponent(twin.id)}/same-as`, { method: "POST", body: { orgId: selectedOrgId.value, accountId: a.id } });
-    toast.success("Statements moved");
-    await pastChanged();
-  } catch (e) {
-    rowError.value = { ...rowError.value, [a.id]: errorOf(e) };
-  } finally {
-    rowBusy.value = null;
-  }
+  await saving.run(a.id, async () => {
+    rowError.value = { ...rowError.value, [a.id]: "" };
+    try {
+      await $fetch(`/api/org/past-books/accounts/${encodeURIComponent(twin.id)}/same-as`, { method: "POST", body: { orgId: selectedOrgId.value, accountId: a.id } });
+      toast.success("Statements moved");
+      await pastChanged();
+    } catch (e) {
+      rowError.value = { ...rowError.value, [a.id]: errorOf(e) };
+    }
+  }, { button: "statements" });
 }
 
 // ── Accounts ─────────────────────────────────────────────────────────────────
-const rowBusy = ref<string | null>(null);
 const rowError = ref<Record<string, string>>({});
 
 async function patchAccount(a: BankAccount, patch: Record<string, unknown>) {
-  rowBusy.value = a.id;
-  rowError.value = { ...rowError.value, [a.id]: "" };
-  try {
-    await $fetch(`/api/org/bank/accounts/${encodeURIComponent(a.id)}`, { method: "PATCH", body: { orgId: selectedOrgId.value, ...patch } });
-    await refresh();
-  } catch (e) {
-    rowError.value = { ...rowError.value, [a.id]: errorOf(e) };
-    await refresh();
-  } finally {
-    rowBusy.value = null;
-  }
+  await saving.run(a.id, async () => {
+    rowError.value = { ...rowError.value, [a.id]: "" };
+    try {
+      await $fetch(`/api/org/bank/accounts/${encodeURIComponent(a.id)}`, { method: "PATCH", body: { orgId: selectedOrgId.value, ...patch } });
+      await refresh();
+    } catch (e) {
+      rowError.value = { ...rowError.value, [a.id]: errorOf(e) };
+      await refresh();
+    }
+  }, { choice: patch });
 }
+/** The account as it will be: the change on its way shows until the reread lands. */
+const shown = (a: BankAccount): BankAccount => ({ ...a, ...saving.choice<Partial<BankAccount>>(a.id, {}) });
 const setFund = (a: BankAccount, fund: string) => patchAccount(a, { fund: fund || null });
 </script>
 
@@ -233,9 +230,8 @@ const setFund = (a: BankAccount, fund: string) => patchAccount(a, { fund: fund |
         description="Connect your bank to see what it says next to your funds. Nothing is reconciled and nothing moves on its own: you confirm each match."
       >
         <template v-if="!off && !error && selectedOrgId && !phone" #actions>
-          <AppButton size="sm" :disabled="connecting" data-testid="bank-connect" @click="connect">
-            <Icon v-if="connecting" name="lucide:loader-2" class="w-4 h-4 mr-1.5 animate-spin" />
-            <Icon v-else name="lucide:landmark" class="w-4 h-4 mr-1.5" />
+          <AppButton size="sm" :saving="saving.is('connect')" saving-label="Connecting…" data-testid="bank-connect" @click="connect">
+            <Icon name="lucide:landmark" class="w-4 h-4 mr-1.5" />
             {{ offersSampleBank ? "Connect the Sample Bank" : "Connect a Bank" }}
           </AppButton>
         </template>
@@ -299,7 +295,7 @@ const setFund = (a: BankAccount, fund: string) => patchAccount(a, { fund: fund |
             </div>
             <DropdownMenu>
               <DropdownMenuTrigger as-child>
-                <AppButton variant="ghost" size="icon-sm" :aria-label="`More actions for ${c.label ?? 'this bank'}`" :disabled="busy === c.id"><Icon name="lucide:ellipsis" /></AppButton>
+                <AppButton variant="ghost" size="icon-sm" :aria-label="`More actions for ${c.label ?? 'this bank'}`" :disabled="saving.is(c.id)"><Icon name="lucide:ellipsis" /></AppButton>
               </DropdownMenuTrigger>
               <AppDropdownMenuContent align="end">
                 <DropdownMenuItem @select="syncNow(c)"><Icon name="lucide:refresh-cw" class="w-4 h-4 mr-2" /> Sync now</DropdownMenuItem>
@@ -311,7 +307,7 @@ const setFund = (a: BankAccount, fund: string) => patchAccount(a, { fund: fund |
 
           <div v-if="c.status === 'failing'" class="flex flex-wrap items-center justify-between gap-2 rounded-xl border p-3" data-testid="bank-relink">
             <p class="text-sm t-text">The bank asked you to sign in again before it sends more rows.</p>
-            <AppButton size="sm" variant="outline" :disabled="busy === c.id" @click="relink(c)">Re-link</AppButton>
+            <AppButton size="sm" variant="outline" :saving="saving.is(c.id, 'relink')" :disabled="saving.is(c.id)" @click="relink(c)">Re-link</AppButton>
           </div>
 
           <ul class="divide-y rounded-xl border" data-testid="bank-accounts">
@@ -325,27 +321,27 @@ const setFund = (a: BankAccount, fund: string) => patchAccount(a, { fund: fund |
                   </p>
                   <p v-if="a.subtype" class="text-xs t-text-muted capitalize">{{ a.subtype }}</p>
                 </div>
-                <AppButton v-if="a.status === 'active' && uploadedTwin(a)" size="sm" variant="outline" :disabled="rowBusy === a.id" data-testid="past-same-as" @click="linkUploaded(a, uploadedTwin(a)!)">
+                <AppButton v-if="a.status === 'active' && uploadedTwin(a)" size="sm" variant="outline" :saving="saving.is(a.id, 'statements')" :disabled="saving.is(a.id)" data-testid="past-same-as" @click="linkUploaded(a, uploadedTwin(a)!)">
                   This Is the Account I Uploaded
                 </AppButton>
               </div>
               <div v-if="a.status !== 'disconnected'" class="grid gap-3 sm:grid-cols-2">
                 <div class="space-y-1">
                   <Label :for="`fund-${a.id}`">Holds the fund</Label>
-                  <FundsFundSelect :id="`fund-${a.id}`" :org-id="selectedOrgId" :model-value="a.fund ?? ''" :disabled="rowBusy === a.id" @update:model-value="setFund(a, $event)" />
+                  <FundsFundSelect :id="`fund-${a.id}`" :org-id="selectedOrgId" :model-value="shown(a).fund ?? ''" :disabled="saving.is(a.id)" @update:model-value="setFund(a, $event)" />
                 </div>
                 <div class="space-y-2">
                   <label class="flex items-center justify-between gap-3 text-sm t-text">
                     Owners see the balance
-                    <AppSwitch :model-value="a.owner_visible" :disabled="rowBusy === a.id" aria-label="Owners see the balance" @update:model-value="patchAccount(a, { owner_visible: $event })" />
+                    <AppSwitch :model-value="shown(a).owner_visible" :disabled="saving.is(a.id)" aria-label="Owners see the balance" @update:model-value="patchAccount(a, { owner_visible: $event })" />
                   </label>
                   <label class="flex items-center justify-between gap-3 text-sm t-text">
                     Online payments land here
-                    <AppSwitch :model-value="a.receives_payments" :disabled="rowBusy === a.id" aria-label="Online payments land here" @update:model-value="patchAccount(a, { receives_payments: $event })" />
+                    <AppSwitch :model-value="shown(a).receives_payments" :disabled="saving.is(a.id)" aria-label="Online payments land here" @update:model-value="patchAccount(a, { receives_payments: $event })" />
                   </label>
                   <label class="flex items-center justify-between gap-3 text-sm t-text">
                     Hide this account
-                    <AppSwitch :model-value="a.status === 'hidden'" :disabled="rowBusy === a.id" aria-label="Hide this account" @update:model-value="patchAccount(a, { status: $event ? 'hidden' : 'active' })" />
+                    <AppSwitch :model-value="shown(a).status === 'hidden'" :disabled="saving.is(a.id)" aria-label="Hide this account" @update:model-value="patchAccount(a, { status: $event ? 'hidden' : 'active' })" />
                   </label>
                 </div>
               </div>

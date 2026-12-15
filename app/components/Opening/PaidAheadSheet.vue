@@ -26,7 +26,7 @@ const paste = ref("");
 const hold = ref(true);
 const documentId = ref<string | null>(null);
 const ownDocument = ref(false);
-const busy = ref(false);
+const saving = useSaving();
 const error = ref("");
 const serverProblems = ref<Record<number, string>>({});
 const clientKey = ref("");
@@ -86,50 +86,48 @@ async function onFile(e: Event) {
   const f = input.files?.[0];
   input.value = "";
   if (!f) return;
-  busy.value = true;
-  error.value = "";
-  try {
-    documentId.value = await uploadOpeningFile(props.orgId, f);
-    ownDocument.value = true;
-  } catch (err) {
-    error.value = errorText(err);
-  } finally {
-    busy.value = false;
-  }
+  await saving.run("file", async () => {
+    error.value = "";
+    try {
+      documentId.value = await uploadOpeningFile(props.orgId, f);
+      ownDocument.value = true;
+    } catch (err) {
+      error.value = errorText(err);
+    }
+  });
 }
 
 async function ask() {
-  if (problem.value || busy.value) return;
-  busy.value = true;
-  error.value = "";
-  try {
-    const r = await $fetch<{ count: number; totalCents: number }>("/api/org/money/opening/paid-ahead", {
-      method: "POST",
-      body: {
-        orgId: props.orgId,
-        clientKey: clientKey.value,
-        lines: lines.value.map((l) => ({ home: l.home, unitId: l.unitId, amount: (l.cents ?? 0) / 100, note: l.note })),
-        documentId: documentId.value,
-        hold: hold.value,
-      },
-    });
-    toast.success(`Sent to the board: ${r.count} ${r.count === 1 ? "home" : "homes"}, ${centsUsd(r.totalCents)}`);
-    open.value = false;
-    emit("asked");
-  } catch (e) {
-    const data = (e as { data?: { data?: { lines?: Array<{ row: number; problem: string | null }> } } })?.data?.data;
-    serverProblems.value = Object.fromEntries((data?.lines ?? []).filter((l) => l.problem).map((l) => [l.row, l.problem!]));
-    error.value = errorText(e);
-    if (((e as { statusCode?: number })?.statusCode ?? 500) < 500) clientKey.value = crypto.randomUUID();
-  } finally {
-    busy.value = false;
-  }
+  if (problem.value) return;
+  await saving.run(async () => {
+    error.value = "";
+    try {
+      const r = await $fetch<{ count: number; totalCents: number }>("/api/org/money/opening/paid-ahead", {
+        method: "POST",
+        body: {
+          orgId: props.orgId,
+          clientKey: clientKey.value,
+          lines: lines.value.map((l) => ({ home: l.home, unitId: l.unitId, amount: (l.cents ?? 0) / 100, note: l.note })),
+          documentId: documentId.value,
+          hold: hold.value,
+        },
+      });
+      toast.success(`Sent to the board: ${r.count} ${r.count === 1 ? "home" : "homes"}, ${centsUsd(r.totalCents)}`);
+      open.value = false;
+      emit("asked");
+    } catch (e) {
+      const data = (e as { data?: { data?: { lines?: Array<{ row: number; problem: string | null }> } } })?.data?.data;
+      serverProblems.value = Object.fromEntries((data?.lines ?? []).filter((l) => l.problem).map((l) => [l.row, l.problem!]));
+      error.value = errorText(e);
+      if (((e as { statusCode?: number })?.statusCode ?? 500) < 500) clientKey.value = crypto.randomUUID();
+    }
+  });
 }
 </script>
 
 <template>
   <AppBottomSheet v-model:open="open" title="Enter Paid-Ahead Credits" size="lg">
-    <form class="space-y-5" novalidate data-testid="paid-ahead-sheet" @submit.prevent="ask">
+    <form :ref="saving.root" class="space-y-5" novalidate data-testid="paid-ahead-sheet" @submit.prevent="ask">
       <p class="text-sm t-text-muted">
         Homes that paid before {{ start }} for dues from {{ start }} on. The money is already in the opening bank balance, so each home gets a credit that pays its first bills at the live rate.
       </p>
@@ -191,6 +189,7 @@ async function ask() {
         <Label for="pa-doc">What shows the money</Label>
         <p v-if="documentId && !ownDocument" class="text-sm t-text flex items-center gap-1.5"><Icon name="lucide:file-check" class="w-4 h-4" />The opening bank statement</p>
         <p v-else-if="documentId" class="text-sm t-text flex items-center gap-1.5"><Icon name="lucide:file-check" class="w-4 h-4" />Attached</p>
+        <p v-if="saving.is('file')" class="text-sm t-text-muted" role="status">Uploading…</p>
         <input id="pa-doc" type="file" accept="application/pdf,image/jpeg,image/png,image/webp" class="text-sm" @change="onFile" />
       </div>
 
@@ -198,8 +197,8 @@ async function ask() {
       <p v-if="error" role="alert" class="text-sm text-destructive">{{ error }}</p>
       <div class="flex justify-end gap-2">
         <AppButton type="button" variant="outline" @click="open = false">Cancel</AppButton>
-        <AppButton type="submit" :disabled="!!problem || busy" data-testid="paid-ahead-ask">
-          <Icon v-if="busy" name="lucide:loader-2" class="w-4 h-4 mr-1.5 animate-spin" />Ask the Board
+        <AppButton type="submit" :saving="saving.is()" saving-label="Sending…" :disabled="!!problem" data-testid="paid-ahead-ask">
+          Ask the Board
         </AppButton>
       </div>
     </form>

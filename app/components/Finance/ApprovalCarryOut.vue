@@ -17,27 +17,25 @@ const failure = computed(() => {
   return s.execution?.error && !s.execution.executedAt ? { kind: s.type as "refund" | "credit", error: s.execution.error as string } : null;
 });
 
-const busy = ref(false);
+const saving = useSaving();
 async function retry() {
-  if (busy.value) return;
-  busy.value = true;
-  try {
-    await $fetch(`/api/org/money/approvals/${props.approval.id}/retry`, { method: "POST", body: { orgId: props.orgId } });
-    toast.success(failure.value?.kind === "credit" ? "Credit added" : "Refund sent");
-  } catch (e: any) {
-    toast.error(e?.data?.message || e?.message || "It did not go through");
-  } finally {
-    busy.value = false;
-    emit("retried");
-  }
+  await saving.run(async () => {
+    try {
+      await $fetch(`/api/org/money/approvals/${props.approval.id}/retry`, { method: "POST", body: { orgId: props.orgId } });
+      toast.success(failure.value?.kind === "credit" ? "Credit added" : "Refund sent");
+    } catch (e: any) {
+      toast.error(e?.data?.message || e?.message || "It did not go through");
+    } finally {
+      emit("retried");
+    }
+  });
 }
 </script>
 
 <template>
   <div v-if="failure" role="alert" class="space-y-2 rounded-xl border border-destructive/40 p-3" data-testid="approval-failed">
     <p class="text-sm t-text">The {{ failure.kind }} did not go through: {{ failure.error }}</p>
-    <AppButton v-if="isAdmin" variant="outline" class="min-h-11" :disabled="busy" data-testid="approval-retry" @click="retry">
-      <Icon v-if="busy" name="lucide:loader-2" class="w-4 h-4 mr-1.5 animate-spin" />
+    <AppButton v-if="isAdmin" variant="outline" class="min-h-11" :saving="saving.is()" saving-label="Sending…" data-testid="approval-retry" @click="retry">
       {{ failure.kind === "credit" ? "Retry Credit" : "Retry Refund" }}
     </AppButton>
   </div>

@@ -33,7 +33,7 @@ const { data, status, error, refresh } = await useAsyncData<MatchesAnswer | null
   },
   { server: false, watch: [() => props.orgId, () => props.version], default: () => null },
 );
-const pending = computed(() => status.value === "idle" || status.value === "pending");
+const pending = computed(() => !data.value && (status.value === "idle" || status.value === "pending"));
 const viewer = computed(() => data.value?.viewer);
 const transfers = computed(() => data.value?.transfers ?? []);
 const deposits = computed(() => data.value?.deposits ?? []);
@@ -43,21 +43,23 @@ const total = computed(() => transfers.value.length + deposits.value.length + ex
 /** Payouts waiting on a person are matches too: no "nothing to match" over them. */
 const payoutsWaiting = ref(0);
 
-const busy = ref<string | null>(null);
-async function act(key: string, run: () => Promise<unknown>, done: string) {
-  if (busy.value) return;
-  busy.value = key;
-  try {
-    await run();
-    toast.success(done);
-    await refresh();
-    emit("changed");
-  } catch (e) {
-    toast.error(reasonOf(e) === "already_matched" ? "One of those rows was matched in the meantime." : errorOf(e));
-    await refresh();
-  } finally {
-    busy.value = null;
-  }
+const saving = useSaving();
+/** True when there is nothing left to answer: it worked, or the rows are matched already. */
+function act(key: string, run: () => Promise<unknown>, done: string) {
+  return saving.run(key, async () => {
+    try {
+      await run();
+      toast.success(done);
+      await refresh();
+      emit("changed");
+      return true;
+    } catch (e) {
+      const gone = reasonOf(e) === "already_matched";
+      toast.error(gone ? "One of those rows was matched in the meantime." : errorOf(e));
+      await refresh();
+      return gone;
+    }
+  });
 }
 
 type Pair = MatchesAnswer["transfers"][number];
@@ -79,8 +81,8 @@ function startConfirm(p: Pair) {
 }
 async function confirmAsked() {
   if (!asking.value) return;
-  await confirmTransfer(asking.value, answer.value);
-  asking.value = null;
+  // A refusal keeps the sheet and the answer.
+  if (await confirmTransfer(asking.value, answer.value)) asking.value = null;
 }
 const matchDeposit = (p: MatchesAnswer["deposits"][number]) =>
   act(
@@ -89,7 +91,7 @@ const matchDeposit = (p: MatchesAnswer["deposits"][number]) =>
     "Deposit matched",
   );
 const linkExpense = (txId: string, expenseId: string) =>
-  act(`e-${txId}`, () => $fetch(`/api/org/bank/transactions/${encodeURIComponent(txId)}`, { method: "PATCH", body: { orgId: props.orgId, expense: expenseId } }), "Expense linked");
+  act(`e-${txId}-${expenseId}`, () => $fetch(`/api/org/bank/transactions/${encodeURIComponent(txId)}`, { method: "PATCH", body: { orgId: props.orgId, expense: expenseId } }), "Expense linked");
 </script>
 
 <template>
@@ -116,7 +118,7 @@ const linkExpense = (txId: string, expenseId: string) =>
                 <template v-else> · {{ p.fromFund.name ?? "Operating" }} to {{ p.toFund.name ?? "a fund" }}: the board approves it</template>
               </p>
             </div>
-            <AppButton v-if="viewer?.canMatch" size="sm" variant="outline" :disabled="busy !== null" @click="startConfirm(p)">Confirm</AppButton>
+            <AppButton v-if="viewer?.canMatch" size="sm" variant="outline" :saving="saving.is(`t-${p.out.id}`)" :disabled="saving.active.value" @click="startConfirm(p)">Confirm</AppButton>
           </li>
         </ul>
       </div>
@@ -131,7 +133,7 @@ const linkExpense = (txId: string, expenseId: string) =>
               </p>
               <p class="text-xs t-text-muted">Seen on {{ p.transaction.accountName }} {{ fdate(p.transaction.date) }}<template v-if="p.on === 'payments_total'"> · equals the payments' total, not the bank total</template></p>
             </div>
-            <AppButton v-if="viewer?.canMatchDeposits" size="sm" variant="outline" :disabled="busy !== null" @click="matchDeposit(p)">Match</AppButton>
+            <AppButton v-if="viewer?.canMatchDeposits" size="sm" variant="outline" :saving="saving.is(`d-${p.transaction.id}`)" :disabled="saving.active.value" @click="matchDeposit(p)">Match</AppButton>
           </li>
         </ul>
       </div>
@@ -144,7 +146,7 @@ const linkExpense = (txId: string, expenseId: string) =>
             <ul class="space-y-1">
               <li v-for="c in x.candidates" :key="c.id" class="flex flex-wrap items-center gap-3">
                 <span class="min-w-0 flex-1 text-sm t-text-muted">{{ c.title ?? "Expense" }}<template v-if="c.vendor"> · {{ c.vendor }}</template><template v-if="c.date"> · {{ fdate(c.date) }}</template></span>
-                <AppButton v-if="viewer?.canMatch" size="sm" variant="outline" :disabled="busy !== null" @click="linkExpense(x.transaction.id, c.id)">Link</AppButton>
+                <AppButton v-if="viewer?.canMatch" size="sm" variant="outline" :saving="saving.is(`e-${x.transaction.id}-${c.id}`)" :disabled="saving.active.value" @click="linkExpense(x.transaction.id, c.id)">Link</AppButton>
               </li>
             </ul>
           </li>
@@ -153,14 +155,14 @@ const linkExpense = (txId: string, expenseId: string) =>
     </template>
 
     <AppBottomSheet v-model:open="askOpen" title="Confirm the transfer" size="sm">
-      <form v-if="asking" class="space-y-4" data-testid="pair-kind-form" @submit.prevent="confirmAsked">
+      <form v-if="asking" :ref="saving.root" class="space-y-4" data-testid="pair-kind-form" @submit.prevent="confirmAsked">
         <p class="text-sm t-text-muted">
           The bank shows {{ money(asking.amount) }} from {{ asking.out.accountName }} to {{ asking.in.accountName }}. The board approves it next.
         </p>
         <TransferKindChoice v-model="answer" :from="asking.fromFund.name ?? 'Operating'" :to="asking.toFund.name ?? 'the fund'" />
         <div class="flex justify-end gap-2">
           <AppButton type="button" variant="outline" @click="asking = null">Cancel</AppButton>
-          <AppButton type="submit" :disabled="busy !== null">Confirm</AppButton>
+          <AppButton type="submit" :saving="saving.active.value">Confirm</AppButton>
         </div>
       </form>
     </AppBottomSheet>

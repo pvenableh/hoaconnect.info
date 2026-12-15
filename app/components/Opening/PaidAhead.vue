@@ -11,12 +11,11 @@
 import { toast } from "vue-sonner";
 import { centsUsd, errorText, fileUrl, longDay, STATUS_LABEL, STATUS_TONE, type OpeningAnswer, type PaidAheadListRow } from "./opening";
 
-const props = defineProps<{ orgId: string; record: OpeningAnswer }>();
-const emit = defineEmits<{ changed: [] }>();
+const props = defineProps<{ orgId: string; record: OpeningAnswer; /** A row keeps saving until this lands. */ reread: () => Promise<unknown> }>();
 
 const phone = usePhoneLayout();
 const sheetOpen = ref(false);
-const busy = ref<string | null>(null);
+const saving = useSaving({ rows: true });
 const shown = ref<Set<string>>(new Set());
 
 const lists = computed(() => props.record.paidAhead.lists.filter((l) => l.status === "proposed" || l.status === "posted"));
@@ -32,29 +31,27 @@ function toggle(id: string) {
 }
 
 async function setHold(l: PaidAheadListRow, hold: boolean) {
-  busy.value = l.approvalId;
-  try {
-    await $fetch(`/api/org/money/opening/paid-ahead/${l.approvalId}/hold`, { method: "POST", body: { orgId: props.orgId, hold } });
-    toast.success(hold ? "New-bill notices held for these homes" : "New-bill notices no longer held");
-    emit("changed");
-  } catch (e) {
-    toast.error(errorText(e));
-  } finally {
-    busy.value = null;
-  }
+  await saving.run(l.approvalId, async () => {
+    try {
+      await $fetch(`/api/org/money/opening/paid-ahead/${l.approvalId}/hold`, { method: "POST", body: { orgId: props.orgId, hold } });
+      toast.success(hold ? "New-bill notices held for these homes" : "New-bill notices no longer held");
+      await props.reread();
+    } catch (e) {
+      toast.error(errorText(e));
+    }
+  }, { choice: hold });
 }
 
 async function withdraw(l: PaidAheadListRow) {
-  busy.value = l.approvalId;
-  try {
-    await $fetch(`/api/org/money/opening/paid-ahead/${l.approvalId}/withdraw`, { method: "POST", body: { orgId: props.orgId } });
-    toast.success("Withdrawn");
-    emit("changed");
-  } catch (e) {
-    toast.error(errorText(e));
-  } finally {
-    busy.value = null;
-  }
+  await saving.run(l.approvalId, async () => {
+    try {
+      await $fetch(`/api/org/money/opening/paid-ahead/${l.approvalId}/withdraw`, { method: "POST", body: { orgId: props.orgId } });
+      toast.success("Withdrawn");
+      await props.reread();
+    } catch (e) {
+      toast.error(errorText(e));
+    }
+  }, { button: "withdraw" });
 }
 const canWithdraw = (l: PaidAheadListRow) => l.status === "proposed" && (l.mine || props.record.canWrite);
 </script>
@@ -92,7 +89,7 @@ const canWithdraw = (l: PaidAheadListRow) => l.status === "proposed" && (l.mine 
             <AppButton size="sm" variant="ghost" :aria-expanded="shown.has(l.approvalId)" @click="toggle(l.approvalId)">
               {{ shown.has(l.approvalId) ? "Hide Homes" : "Show Homes" }}
             </AppButton>
-            <AppButton v-if="canWithdraw(l)" size="sm" variant="outline" :disabled="busy === l.approvalId" @click="withdraw(l)">Withdraw</AppButton>
+            <AppButton v-if="canWithdraw(l)" size="sm" variant="outline" :saving="saving.is(l.approvalId, 'withdraw')" saving-label="Withdrawing…" :disabled="saving.is(l.approvalId)" @click="withdraw(l)">Withdraw</AppButton>
           </div>
         </div>
         <div v-if="l.status === 'proposed'" class="flex items-start justify-between gap-3 rounded-lg bg-black/[0.03] dark:bg-white/[0.04] p-3">
@@ -102,8 +99,8 @@ const canWithdraw = (l: PaidAheadListRow) => l.status === "proposed" && (l.mine 
           </div>
           <AppSwitch
             :id="`pa-hold-${l.approvalId}`"
-            :model-value="l.hold"
-            :disabled="!l.canHold || busy === l.approvalId"
+            :model-value="saving.choice(l.approvalId, l.hold)"
+            :disabled="!l.canHold || saving.is(l.approvalId)"
             data-testid="paid-ahead-list-hold"
             @update:model-value="(v: boolean) => setHold(l, v)"
           />
@@ -122,6 +119,6 @@ const canWithdraw = (l: PaidAheadListRow) => l.status === "proposed" && (l.mine 
     <p v-if="closed" class="text-xs t-text-muted">{{ closed }} withdrawn or rejected {{ closed === 1 ? "list" : "lists" }} not shown.</p>
     <AppDeskOnly v-if="phone && canEnter" label="Enter paid-ahead credits on a computer" />
 
-    <OpeningPaidAheadSheet v-if="!phone && canEnter" v-model:open="sheetOpen" :org-id="orgId" :record="record" @asked="emit('changed')" />
+    <OpeningPaidAheadSheet v-if="!phone && canEnter" v-model:open="sheetOpen" :org-id="orgId" :record="record" @asked="reread()" />
   </section>
 </template>

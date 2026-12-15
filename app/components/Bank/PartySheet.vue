@@ -14,7 +14,7 @@ const isOpen = computed({ get: () => props.open, set: (v) => emit("update:open",
 const choice = ref("");
 const remember = ref(true);
 const choices = ref<Array<{ value: string; label: string }>>([]);
-const busy = ref(false);
+const saving = useSaving();
 watch(
   () => props.open,
   async (open) => {
@@ -31,28 +31,28 @@ watch(
 );
 
 async function save() {
-  if (!choice.value || !props.row || busy.value) return;
-  busy.value = true;
-  const at = choice.value.indexOf(":");
-  try {
-    const r = await $fetch<{ party: { label: string } | null; remembered: string | null }>(`/api/org/bank/transactions/${encodeURIComponent(props.row.id)}/party`, {
-      method: "POST",
-      body: { orgId: props.orgId, [choice.value.slice(0, at)]: choice.value.slice(at + 1), remember: !!props.row.payee && remember.value },
-    });
-    toast.success(r.remembered ? `${r.party?.label}: "${r.remembered}" remembered` : `Saved as ${r.party?.label}`);
-    emit("done");
-    isOpen.value = false;
-  } catch (e) {
-    toast.error(errorOf(e));
-  } finally {
-    busy.value = false;
-  }
+  const row = props.row;
+  if (!choice.value || !row) return;
+  await saving.run(async () => {
+    const at = choice.value.indexOf(":");
+    try {
+      const r = await $fetch<{ party: { label: string } | null; remembered: string | null }>(`/api/org/bank/transactions/${encodeURIComponent(row.id)}/party`, {
+        method: "POST",
+        body: { orgId: props.orgId, [choice.value.slice(0, at)]: choice.value.slice(at + 1), remember: !!row.payee && remember.value },
+      });
+      toast.success(r.remembered ? `${r.party?.label}: "${r.remembered}" remembered` : `Saved as ${r.party?.label}`);
+      emit("done");
+      isOpen.value = false;
+    } catch (e) {
+      toast.error(errorOf(e));
+    }
+  });
 }
 </script>
 
 <template>
   <AppBottomSheet v-model:open="isOpen" title="Whose payment is this?" description="This labels the row. It doesn't record a payment or change a balance." size="sm">
-    <form id="bank-party-form" class="grid gap-4 py-4" @submit.prevent="save">
+    <form id="bank-party-form" :ref="saving.root" class="grid gap-4 py-4" @submit.prevent="save">
       <div v-if="row" class="space-y-0.5">
         <p class="text-sm t-text break-words">{{ row.name ?? row.merchant ?? "Transaction" }}</p>
         <p class="text-xs t-text-muted tabular-nums">{{ fdate(row.date) }} · {{ money(Math.abs(row.amount ?? 0)) }} {{ (row.amount ?? 0) < 0 ? "out" : "in" }}</p>
@@ -68,7 +68,7 @@ async function save() {
     </form>
     <template #footer>
       <AppButton type="button" variant="ghost" @click="isOpen = false">Cancel</AppButton>
-      <AppButton type="submit" form="bank-party-form" :disabled="!choice || busy">{{ busy ? "Saving…" : "Save" }}</AppButton>
+      <AppButton type="submit" form="bank-party-form" :saving="saving.is()" :disabled="!choice">Save</AppButton>
     </template>
   </AppBottomSheet>
 </template>

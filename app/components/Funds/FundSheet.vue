@@ -35,7 +35,7 @@ const KINDS = [
 
 const editing = computed(() => !!props.fund);
 const isOperating = computed(() => props.fund?.kind === "operating");
-const saving = ref(false);
+const saving = useSaving();
 const error = ref("");
 
 const blank = () => ({
@@ -75,43 +75,42 @@ watch(
 const canSave = computed(() => !!form.value.name.trim());
 
 async function save() {
-  if (!canSave.value || saving.value) return;
-  saving.value = true;
-  error.value = "";
-  const f = form.value;
-  const opening = { opening_balance: Number(f.opening) || 0, opening_balance_date: f.openingDate || null };
-  const was = props.fund;
-  // An unchanged opening is not sent: once the books are open the server refuses any opening field.
-  const openingChanged = !was || opening.opening_balance !== (Number(was.opening_balance) || 0) || opening.opening_balance_date !== (was.opening_balance_date ? String(was.opening_balance_date).slice(0, 10) : null);
-  const fields = {
-    name: f.name.trim(),
-    purpose: f.purpose.trim() || null,
-    target_amount: f.target === null || (f.target as unknown) === "" ? null : Number(f.target),
-    owner_visible: f.ownerVisible,
-    accounting_class: f.accountingClass.trim() || null,
-    ...(openingChanged ? opening : {}),
-  };
-  try {
-    if (props.fund) {
-      await $fetch(`/api/org/funds/${props.fund.id}`, { method: "PATCH", body: { orgId: props.orgId, fund: fields } });
-      toast.success("Fund saved");
-    } else {
-      await $fetch("/api/org/funds", { method: "POST", body: { orgId: props.orgId, fund: { ...fields, kind: f.kind } } });
-      toast.success("Fund opened");
+  if (!canSave.value) return;
+  await saving.run(async () => {
+    error.value = "";
+    const f = form.value;
+    const opening = { opening_balance: Number(f.opening) || 0, opening_balance_date: f.openingDate || null };
+    const was = props.fund;
+    // An unchanged opening is not sent: once the books are open the server refuses any opening field.
+    const openingChanged = !was || opening.opening_balance !== (Number(was.opening_balance) || 0) || opening.opening_balance_date !== (was.opening_balance_date ? String(was.opening_balance_date).slice(0, 10) : null);
+    const fields = {
+      name: f.name.trim(),
+      purpose: f.purpose.trim() || null,
+      target_amount: f.target === null || (f.target as unknown) === "" ? null : Number(f.target),
+      owner_visible: f.ownerVisible,
+      accounting_class: f.accountingClass.trim() || null,
+      ...(openingChanged ? opening : {}),
+    };
+    try {
+      if (props.fund) {
+        await $fetch(`/api/org/funds/${props.fund.id}`, { method: "PATCH", body: { orgId: props.orgId, fund: fields } });
+        toast.success("Fund saved");
+      } else {
+        await $fetch("/api/org/funds", { method: "POST", body: { orgId: props.orgId, fund: { ...fields, kind: f.kind } } });
+        toast.success("Fund opened");
+      }
+      open.value = false;
+      emit("saved");
+    } catch (e: any) {
+      error.value = e?.data?.message || e?.statusMessage || e?.message || "That didn't save.";
     }
-    open.value = false;
-    emit("saved");
-  } catch (e: any) {
-    error.value = e?.data?.message || e?.statusMessage || e?.message || "That didn't save.";
-  } finally {
-    saving.value = false;
-  }
+  });
 }
 </script>
 
 <template>
   <AppBottomSheet v-model:open="open" :title="editing ? `Edit ${fund?.name}` : 'Open a fund'" size="md">
-    <form class="space-y-4" novalidate data-testid="fund-sheet" @submit.prevent="save">
+    <form :ref="saving.root" class="space-y-4" novalidate data-testid="fund-sheet" @submit.prevent="save">
       <div class="space-y-1.5">
         <Label for="fund-name">Name</Label>
         <AppInput id="fund-name" v-model="form.name" maxlength="80" placeholder="e.g. Roof Reserve" />
@@ -171,8 +170,7 @@ async function save() {
 
       <div class="flex justify-end gap-2">
         <AppButton type="button" variant="outline" class="rounded-md" @click="open = false">Cancel</AppButton>
-        <AppButton type="submit" class="rounded-md" :disabled="!canSave || saving">
-          <Icon v-if="saving" name="lucide:loader-2" class="w-4 h-4 mr-1.5 animate-spin" />
+        <AppButton type="submit" class="rounded-md" :saving="saving.is()" :disabled="!canSave">
           {{ editing ? "Save" : "Open fund" }}
         </AppButton>
       </div>

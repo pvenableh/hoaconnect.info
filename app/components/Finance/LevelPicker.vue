@@ -73,32 +73,32 @@ const gained = computed(() => {
   return pickedFeatures.value.filter((f) => !had.has(f));
 });
 
-const saving = ref(false);
+const saving = useSaving();
 const error = ref("");
 watch(picked, () => (error.value = ""));
 
 async function apply() {
-  if (!dirty.value || saving.value) return;
-  saving.value = true;
-  error.value = "";
-  try {
-    const r = await $fetch<{ level: FinanceLevel; changed: boolean }>("/api/org/finance-level", {
-      method: "PATCH",
-      body: { orgId: props.orgId, level: picked.value },
-    });
-    const stored = props.modules && typeof props.modules === "object" ? (props.modules as Record<string, unknown>) : {};
-    emit("changed", { ...stored, finance_level: r.level });
-    toast.success(`Finances set to ${pickedDef.value.label}`);
-  } catch (e: any) {
-    error.value = e?.data?.message || e?.statusMessage || e?.message || "That didn't save.";
-  } finally {
-    saving.value = false;
-  }
+  if (!dirty.value) return;
+  const { label } = pickedDef.value;
+  await saving.run(async () => {
+    error.value = "";
+    try {
+      const r = await $fetch<{ level: FinanceLevel; changed: boolean }>("/api/org/finance-level", {
+        method: "PATCH",
+        body: { orgId: props.orgId, level: picked.value },
+      });
+      const stored = props.modules && typeof props.modules === "object" ? (props.modules as Record<string, unknown>) : {};
+      emit("changed", { ...stored, finance_level: r.level });
+      toast.success(`Finances set to ${label}`);
+    } catch (e: any) {
+      error.value = e?.data?.message || e?.statusMessage || e?.message || "That didn't save.";
+    }
+  });
 }
 </script>
 
 <template>
-  <div class="space-y-3" data-testid="finance-level-picker">
+  <div :ref="saving.root" class="space-y-3" data-testid="finance-level-picker">
     <div class="space-y-1">
       <Label>Finance level</Label>
       <p class="text-sm text-muted-foreground">How much of your money the app handles. Moving between levels never deletes a record.</p>
@@ -125,9 +125,8 @@ async function apply() {
     <p v-if="disabled && dirty" class="text-xs t-text-muted">Save the module changes below first.</p>
 
     <div v-if="dirty" class="flex justify-end gap-2">
-      <AppButton variant="outline" class="rounded-md" :disabled="saving" @click="picked = current">Cancel</AppButton>
-      <AppButton class="rounded-md" :disabled="saving || disabled" data-testid="finance-level-apply" @click="apply">
-        <Icon v-if="saving" name="lucide:loader-2" class="w-4 h-4 mr-1.5 animate-spin" />
+      <AppButton variant="outline" class="rounded-md" @click="picked = current">Cancel</AppButton>
+      <AppButton class="rounded-md" :saving="saving.is()" :disabled="disabled" data-testid="finance-level-apply" @click="apply">
         Use {{ pickedDef.label }}
       </AppButton>
     </div>

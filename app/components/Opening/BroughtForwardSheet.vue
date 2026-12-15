@@ -24,7 +24,7 @@ const fundId = ref("");
 const year = ref("");
 const reason = ref("");
 const documentId = ref<string | null>(null);
-const busy = ref(false);
+const saving = useSaving();
 const error = ref("");
 const clientKey = ref("");
 
@@ -64,53 +64,51 @@ async function onFile(e: Event) {
   const f = input.files?.[0];
   input.value = "";
   if (!f) return;
-  busy.value = true;
-  error.value = "";
-  try {
-    documentId.value = await uploadOpeningFile(props.orgId, f);
-  } catch (err) {
-    error.value = errorText(err);
-  } finally {
-    busy.value = false;
-  }
+  await saving.run("file", async () => {
+    error.value = "";
+    try {
+      documentId.value = await uploadOpeningFile(props.orgId, f);
+    } catch (err) {
+      error.value = errorText(err);
+    }
+  });
 }
 
 async function ask() {
-  if (problem.value || busy.value) return;
-  busy.value = true;
-  error.value = "";
-  try {
-    await $fetch("/api/org/money/opening/adjustments", {
-      method: "POST",
-      body: {
-        orgId: props.orgId,
-        clientKey: clientKey.value,
-        kind: "owner",
-        memberId: memberId.value,
-        unitId: unitId.value || null,
-        fundId: fundId.value || null,
-        amount: signed.value / 100,
-        feesAmount: feesCents.value / 100,
-        year: year.value ? Number(year.value) : null,
-        reason: reason.value.trim(),
-        documentId: documentId.value,
-      },
-    });
-    toast.success("Sent to the board");
-    open.value = false;
-    emit("asked");
-  } catch (e) {
-    error.value = errorText(e);
-    if (((e as { statusCode?: number })?.statusCode ?? 500) < 500) clientKey.value = crypto.randomUUID();
-  } finally {
-    busy.value = false;
-  }
+  if (problem.value) return;
+  await saving.run(async () => {
+    error.value = "";
+    try {
+      await $fetch("/api/org/money/opening/adjustments", {
+        method: "POST",
+        body: {
+          orgId: props.orgId,
+          clientKey: clientKey.value,
+          kind: "owner",
+          memberId: memberId.value,
+          unitId: unitId.value || null,
+          fundId: fundId.value || null,
+          amount: signed.value / 100,
+          feesAmount: feesCents.value / 100,
+          year: year.value ? Number(year.value) : null,
+          reason: reason.value.trim(),
+          documentId: documentId.value,
+        },
+      });
+      toast.success("Sent to the board");
+      open.value = false;
+      emit("asked");
+    } catch (e) {
+      error.value = errorText(e);
+      if (((e as { statusCode?: number })?.statusCode ?? 500) < 500) clientKey.value = crypto.randomUUID();
+    }
+  });
 }
 </script>
 
 <template>
   <AppBottomSheet v-model:open="open" title="Bring Forward a Balance" size="md">
-    <form class="space-y-4" novalidate data-testid="brought-forward-sheet" @submit.prevent="ask">
+    <form :ref="saving.root" class="space-y-4" novalidate data-testid="brought-forward-sheet" @submit.prevent="ask">
       <div class="space-y-1.5">
         <Label for="bf-member">Household</Label>
         <select id="bf-member" v-model="memberId" class="w-full px-3 py-2 border rounded-md bg-background" data-testid="bf-member">
@@ -158,6 +156,7 @@ async function ask() {
       <div class="space-y-1.5">
         <Label for="bf-doc">The accountant's document</Label>
         <p v-if="documentId" class="text-sm t-text flex items-center gap-1.5"><Icon name="lucide:file-check" class="w-4 h-4" />Attached</p>
+        <p v-if="saving.is('file')" class="text-sm t-text-muted" role="status">Uploading…</p>
         <input id="bf-doc" type="file" accept="application/pdf,image/jpeg,image/png,image/webp" class="text-sm" data-testid="bf-doc" @change="onFile" />
       </div>
       <p class="text-sm t-text-muted">
@@ -168,8 +167,8 @@ async function ask() {
       <p v-if="error" role="alert" class="text-sm text-destructive">{{ error }}</p>
       <div class="flex justify-end gap-2">
         <AppButton type="button" variant="outline" @click="open = false">Cancel</AppButton>
-        <AppButton type="submit" :disabled="!!problem || busy" data-testid="bf-ask">
-          <Icon v-if="busy" name="lucide:loader-2" class="w-4 h-4 mr-1.5 animate-spin" />Ask the Board
+        <AppButton type="submit" :saving="saving.is()" saving-label="Sending…" :disabled="!!problem" data-testid="bf-ask">
+          Ask the Board
         </AppButton>
       </div>
     </form>

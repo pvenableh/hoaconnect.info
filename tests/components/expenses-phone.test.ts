@@ -131,7 +131,7 @@ const AppDataTable = defineComponent({
   },
 });
 
-async function mountPage() {
+async function mountPage(over: Record<string, any> = {}) {
   const w = mount(defineComponent({ setup: () => () => h(Suspense, null, { default: () => h(ExpensesPage) }) }), {
     attachTo: document.body,
     global: {
@@ -140,7 +140,7 @@ async function mountPage() {
         ExpensesRowMore, ExpensesRecordSheet, ExpensesPaySheet: pass(),
         Select: pass(), AppSelectTrigger: pass(), SelectValue: pass(), AppSelectContent: pass(), SelectItem: pass(),
         DropdownMenu: pass(), DropdownMenuTrigger: pass(), AppDropdownMenuContent: pass(), DropdownMenuItem,
-        Label: pass("label"), AppInput: field, DateInput: field, Icon: pass("i"),
+        Label: pass("label"), AppInput: field, DateInput: field, Icon: pass("i"), ...over,
       },
     },
   });
@@ -342,5 +342,83 @@ describe("no swipe", () => {
       const src = readFileSync(resolve(__dirname, "../..", f), "utf8");
       expect(src).not.toMatch(/AppSwipeRow|useSwipe|swipe-actions/);
     }
+  });
+});
+
+/**
+ * Saving an expense (docs/spec-saving-state.md): the body and its target were
+ * read after the receipt upload, so an expense opened meanwhile was the one
+ * saved, with the first one's receipt.
+ */
+describe("saving an expense", () => {
+  const choose = async (sheet: any, file: File) => {
+    const input = sheet.get("[data-testid=expense-receipt-file]");
+    Object.defineProperty(input.element, "files", { value: [file], configurable: true });
+    await input.trigger("change");
+  };
+
+  it("saves the expense it was pressed on, even if another is opened during the upload", async () => {
+    compact.value = false;
+    const w = await mountPage();
+    await w.get('[data-id=e1] [aria-label="Edit expense"]').trigger("click");
+    await flushPromises();
+    await choose(w.get("section.sheet"), new File(["x"], "r.pdf", { type: "application/pdf" }));
+    let uploaded!: (id: string) => void;
+    api.attachReceipt.mockReturnValueOnce(new Promise((r) => (uploaded = r)));
+    await w.get("form#expense-form").trigger("submit");
+    await flushPromises();
+    createIntent!(); // a new, empty expense opens over it
+    await flushPromises();
+    await w.get("#expense-title").setValue("Another");
+    uploaded("file-9");
+    await flushPromises();
+    expect(api.create).not.toHaveBeenCalled();
+    expect(api.update).toHaveBeenCalledWith("e1", expect.objectContaining({ title: "Expense e1", receipt: "file-9" }), "org1");
+    w.unmount();
+  });
+
+  it("a second try after a refusal sends the same receipt, not another copy", async () => {
+    const w = await mountPage();
+    createIntent!();
+    await flushPromises();
+    await w.get("#expense-title").setValue("Gate");
+    await w.get("#expense-amount").setValue("80");
+    await choose(w.get("section.sheet"), new File(["x"], "r.pdf", { type: "application/pdf" }));
+    api.create.mockRejectedValueOnce(new Error("No."));
+    await w.get("form#expense-form").trigger("submit");
+    await flushPromises();
+    await w.get("form#expense-form").trigger("submit");
+    await flushPromises();
+    expect(api.create).toHaveBeenCalledTimes(2);
+    expect(api.uploadReceipt).toHaveBeenCalledTimes(1);
+    w.unmount();
+  });
+
+  it("a refused void reaches the prompt, which keeps the reason", async () => {
+    const w = await mountPage();
+    const no = new Error("No.");
+    api.voidExpense.mockRejectedValueOnce(no);
+    let refused: unknown;
+    promptMock.mockImplementationOnce(async (o: any) => (await o.save("Paid twice").catch((e: unknown) => (refused = e)), null));
+    await rowEl(w, "e2").get("[data-verb=void]").trigger("click");
+    await flushPromises();
+    expect(api.voidExpense).toHaveBeenCalledWith("e2", "Paid twice", "org1");
+    expect(refused).toBe(no);
+    w.unmount();
+  });
+
+  it("only the pressed button says it is working", async () => {
+    const real = (await import("../../app/components/App/Button.vue")).default;
+    const w = await mountPage({ AppButton: real });
+    createIntent!();
+    await flushPromises();
+    await w.get("#expense-title").setValue("Gate");
+    await w.get("#expense-amount").setValue("80");
+    api.create.mockReturnValueOnce(new Promise(() => {}));
+    await w.get("form#expense-form").trigger("submit");
+    await flushPromises();
+    expect(w.get("section.sheet footer").findAll("button").map((b) => b.text())).toEqual(["Cancel", "Saving…", "Submit for Approval"]);
+    expect(w.get("[data-testid=expense-submit]").find("i").exists()).toBe(false);
+    w.unmount();
   });
 });

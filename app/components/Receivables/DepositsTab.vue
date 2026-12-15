@@ -26,7 +26,11 @@ const { data, status, error, refresh } = useAsyncData(
   },
   { server: false, watch: [() => props.orgId, () => props.version], default: () => ({ deposits: [] as DepositRow[], off: false }) },
 );
-const pending = computed(() => status.value === "idle" || status.value === "pending");
+// Only the first read: the list stays up through a reread.
+const pending = useFirstLoad(
+  computed(() => status.value === "idle" || status.value === "pending"),
+  () => props.orgId,
+);
 
 // What the bank feed says about each closed deposit (docs/spec-bank-accounts.md §6). Quiet: no hints when the feed is off.
 const { data: hints, refresh: refreshHints } = useAsyncData<DepositHints>(
@@ -45,21 +49,20 @@ const STATUS: Record<string, { label: string; cls: string }> = {
   void: { label: "Void", cls: "t-bg-subtle t-text-muted" },
 };
 
-const busy = ref<string | null>(null);
+const saving = useSaving({ rows: true });
 async function voidDeposit(d: DepositRow) {
   const ok = await confirm({ title: "Void this deposit?", body: "It is empty, so nothing is lost. A voided deposit is kept in the list.", confirmLabel: "Void Deposit", destructive: true });
   if (!ok) return;
-  busy.value = d.id;
-  try {
-    await $fetch(`/api/org/receivables/deposits/${encodeURIComponent(d.id)}`, { method: "PATCH", body: { orgId: props.orgId, action: "void" } });
-    toast.success("Deposit voided");
-    await refresh();
-    emit("changed");
-  } catch (e) {
-    toast.error(errorOf(e));
-  } finally {
-    busy.value = null;
-  }
+  await saving.run(d.id, async () => {
+    try {
+      await $fetch(`/api/org/receivables/deposits/${encodeURIComponent(d.id)}`, { method: "PATCH", body: { orgId: props.orgId, action: "void" } });
+      toast.success("Deposit voided");
+      await refresh();
+      emit("changed");
+    } catch (e) {
+      toast.error(errorOf(e));
+    }
+  });
 }
 const diffText = (d: DepositRow) => {
   if (d.difference == null) return "";
@@ -99,7 +102,7 @@ const diffText = (d: DepositRow) => {
             :seen="hints?.seen[d.id] ?? null"
             :candidate="hints?.candidates[d.id] ?? null"
             :can-match="hints?.canMatch === true"
-            @matched="hintMatched"
+            :reread="hintMatched"
           />
         </div>
         <p class="text-sm font-medium tabular-nums t-text">{{ centsMoney(Math.round(d.total * 100)) }}</p>
@@ -109,7 +112,7 @@ const diffText = (d: DepositRow) => {
           </DropdownMenuTrigger>
           <AppDropdownMenuContent align="end">
             <DropdownMenuItem v-if="d.count" @select="emit('close', d)"><Icon name="lucide:landmark" class="w-4 h-4 mr-2" /> Close deposit</DropdownMenuItem>
-            <DropdownMenuItem v-else class="text-destructive" :disabled="busy === d.id" @select="voidDeposit(d)"><Icon name="lucide:ban" class="w-4 h-4 mr-2" /> Void deposit</DropdownMenuItem>
+            <DropdownMenuItem v-else class="text-destructive" :disabled="saving.is(d.id)" @select="voidDeposit(d)"><Icon name="lucide:ban" class="w-4 h-4 mr-2" /> Void deposit</DropdownMenuItem>
           </AppDropdownMenuContent>
         </DropdownMenu>
       </li>

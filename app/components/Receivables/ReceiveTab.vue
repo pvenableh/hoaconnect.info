@@ -47,25 +47,27 @@ const { data, status, error, refresh } = useAsyncData<Loaded>(
   },
   { server: false, watch: [() => props.orgId, () => props.version], default: () => EMPTY },
 );
-const pending = computed(() => status.value === "idle" || status.value === "pending");
+// Only the first read: the tab stays up through a reread.
+const pending = useFirstLoad(
+  computed(() => status.value === "idle" || status.value === "pending"),
+  () => props.orgId,
+);
 const view = computed(() => data.value ?? EMPTY);
 const deposit = computed(() => view.value.deposits[0] ?? null);
 const total = computed(() => Math.round((deposit.value?.total ?? 0) * 100));
 
-const opening = ref(false);
+const saving = useSaving();
 async function openDeposit() {
-  if (opening.value) return;
-  opening.value = true;
-  try {
-    await $fetch("/api/org/receivables/deposits", { method: "POST", body: { orgId: props.orgId } });
-    toast.success("Deposit opened");
-    await refresh();
-    emit("changed");
-  } catch (e) {
-    toast.error(errorOf(e));
-  } finally {
-    opening.value = false;
-  }
+  await saving.run(async () => {
+    try {
+      await $fetch("/api/org/receivables/deposits", { method: "POST", body: { orgId: props.orgId } });
+      toast.success("Deposit opened");
+      await refresh();
+      emit("changed");
+    } catch (e) {
+      toast.error(errorOf(e));
+    }
+  });
 }
 
 /** A running total down the list, oldest first, as the slip would add up. */
@@ -111,9 +113,8 @@ const running = computed(() => {
             <AppButton v-if="deposit" variant="outline" size="sm" class="rounded-md" :disabled="!deposit.count" data-testid="close-deposit" @click="emit('close', deposit)">
               <Icon name="lucide:landmark" class="w-4 h-4 mr-1.5" /> Close Deposit
             </AppButton>
-            <AppButton v-else variant="outline" size="sm" class="rounded-md" :disabled="opening" data-testid="open-deposit-btn" @click="openDeposit">
-              <Icon v-if="opening" name="lucide:loader-2" class="w-4 h-4 mr-1.5 animate-spin" />
-              <Icon v-else name="lucide:plus" class="w-4 h-4 mr-1.5" /> Open a Deposit
+            <AppButton v-else variant="outline" size="sm" class="rounded-md" :saving="saving.is()" saving-label="Opening…" data-testid="open-deposit-btn" @click="openDeposit">
+              <Icon name="lucide:plus" class="w-4 h-4 mr-1.5" /> Open a Deposit
             </AppButton>
           </div>
         </div>

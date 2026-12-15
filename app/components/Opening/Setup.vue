@@ -38,7 +38,7 @@ const activeFunds = computed(() => props.record.funds.filter((f) => f.status ===
 const fundFigures = ref<Record<string, string>>(Object.fromEntries(props.record.funds.map((f) => [f.id, f.enteredCents ? toField(f.enteredCents) : ""])));
 const files = ref(props.record.files.map((f) => f.id));
 const note = ref(props.record.note ?? "");
-const busy = ref<"" | "save" | "open" | "upload">("");
+const saving = useSaving();
 const error = ref("");
 const refusals = ref(props.record.plan?.refusals ?? []);
 
@@ -73,15 +73,14 @@ async function onFiles(e: Event) {
   const picked = [...(input.files ?? [])];
   input.value = "";
   if (!picked.length) return;
-  busy.value = "upload";
-  error.value = "";
-  try {
-    for (const f of picked) files.value.push(await uploadOpeningFile(props.orgId, f));
-  } catch (err) {
-    error.value = errorText(err);
-  } finally {
-    busy.value = "";
-  }
+  await saving.run("upload", async () => {
+    error.value = "";
+    try {
+      for (const f of picked) files.value.push(await uploadOpeningFile(props.orgId, f));
+    } catch (err) {
+      error.value = errorText(err);
+    }
+  });
 }
 
 async function save(): Promise<boolean> {
@@ -95,38 +94,36 @@ async function save(): Promise<boolean> {
 }
 
 async function saveDraft() {
-  if (problem.value || busy.value) return;
-  busy.value = "save";
-  try {
-    await save();
-    toast.success("Draft saved");
-    emit("saved");
-  } catch (e) {
-    error.value = errorText(e);
-  } finally {
-    busy.value = "";
-  }
+  if (problem.value) return;
+  await saving.run("draft", async () => {
+    try {
+      await save();
+      toast.success("Draft saved");
+      emit("saved");
+    } catch (e) {
+      error.value = errorText(e);
+    }
+  });
 }
 
 async function openBooks() {
-  if (problem.value || busy.value || !files.value.length) return;
-  busy.value = "open";
-  try {
-    await save();
-    if (refusals.value.length) return;
-    await $fetch("/api/org/money/opening/open", { method: "POST", body: { orgId: props.orgId, clientKey: crypto.randomUUID() } });
-    toast.success(`Books opened on ${longDay(startDate.value)}`);
-    emit("opened");
-  } catch (e) {
-    error.value = errorText(e);
-  } finally {
-    busy.value = "";
-  }
+  if (problem.value || !files.value.length) return;
+  await saving.run("open", async () => {
+    try {
+      await save();
+      if (refusals.value.length) return;
+      await $fetch("/api/org/money/opening/open", { method: "POST", body: { orgId: props.orgId, clientKey: crypto.randomUUID() } });
+      toast.success(`Books opened on ${longDay(startDate.value)}`);
+      emit("opened");
+    } catch (e) {
+      error.value = errorText(e);
+    }
+  });
 }
 </script>
 
 <template>
-  <form class="space-y-6" novalidate data-testid="opening-setup" @submit.prevent="openBooks">
+  <form :ref="saving.root" class="space-y-6" novalidate data-testid="opening-setup" @submit.prevent="openBooks">
     <section class="ios-card p-4 sm:p-6 space-y-3">
       <h2 class="type-card t-text">Start date</h2>
       <p class="text-sm t-text-muted">The first day of your books in HOA Connect. Owners start at zero for the past; anything older comes in later as an approved adjustment.</p>
@@ -183,6 +180,7 @@ async function openBooks() {
             <AppButton type="button" variant="ghost" size="sm" :aria-label="`Remove bank statement ${i + 1}`" @click="files.splice(i, 1)"><Icon name="lucide:x" class="w-3.5 h-3.5" /></AppButton>
           </li>
         </ul>
+        <p v-if="saving.is('upload')" class="text-sm t-text-muted" role="status">Uploading…</p>
         <input id="op-files" type="file" accept="application/pdf,image/jpeg,image/png,image/webp" multiple class="text-sm" data-testid="opening-file" @change="onFiles" />
         <p class="text-xs t-text-muted">A PDF or a photo, 4 MB each. Filed in Records › Opening balances.</p>
       </div>
@@ -217,11 +215,11 @@ async function openBooks() {
     <p v-if="error" role="alert" class="text-sm text-destructive">{{ error }}</p>
 
     <div class="flex flex-wrap justify-end gap-2">
-      <AppButton type="button" variant="outline" :disabled="!!problem || !!busy" data-testid="opening-save" @click="saveDraft">
-        <Icon v-if="busy === 'save'" name="lucide:loader-2" class="w-4 h-4 mr-1.5 animate-spin" />Save Draft
+      <AppButton type="button" variant="outline" :saving="saving.is('draft')" :disabled="!!problem" data-testid="opening-save" @click="saveDraft">
+        Save Draft
       </AppButton>
-      <AppButton type="submit" :disabled="!!problem || !!busy || !files.length" data-testid="opening-open">
-        <Icon v-if="busy === 'open'" name="lucide:loader-2" class="w-4 h-4 mr-1.5 animate-spin" />Open the Books
+      <AppButton type="submit" :saving="saving.is('open')" saving-label="Opening…" :disabled="!!problem || !files.length" data-testid="opening-open">
+        Open the Books
       </AppButton>
     </div>
     <p v-if="!files.length" class="text-xs t-text-muted text-right">Attach the bank statement to open the books.</p>

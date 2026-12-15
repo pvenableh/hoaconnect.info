@@ -24,7 +24,7 @@ const { data, status, error, refresh } = await useAsyncData<QboCustomersAnswer |
   },
   { server: false, watch: [() => props.orgId], default: () => null },
 );
-const pending = computed(() => status.value === "idle" || status.value === "pending");
+const pending = computed(() => !data.value && (status.value === "idle" || status.value === "pending"));
 const open = computed(() => (data.value?.customers ?? []).filter((c) => c.status === "unmatched" || c.status === "suggested"));
 const done = computed(() => (data.value?.customers ?? []).filter((c) => c.status === "confirmed" || c.status === "ignored"));
 const editable = computed(() => props.canMatch && data.value?.frozen === false);
@@ -39,35 +39,33 @@ function pickUnit(c: QboCustomer, unitId: string) {
 }
 const pickMember = (c: QboCustomer, memberId: string) => (choice.value = { ...choice.value, [c.id]: { unitId: choice.value[c.id]?.unitId ?? "", memberId } });
 
-const busy = ref<string | null>(null);
+const saving = useSaving();
 const actionError = ref("");
 const notice = ref("");
 
-async function send(actions: Array<{ customerId: string; action: "confirm" | "ignore"; unitId?: string; memberId?: string }>, label: string, busyKey: string) {
-  if (busy.value) return;
-  busy.value = busyKey;
-  actionError.value = "";
-  notice.value = "";
-  try {
-    await $fetch("/api/org/quickbooks/customers/match", { method: "POST", body: { orgId: props.orgId, actions } });
-    notice.value = label;
-    await refresh();
-    emit("changed");
-  } catch (e) {
-    actionError.value = errorOf(e);
-  } finally {
-    busy.value = null;
-  }
+async function send(actions: Array<{ customerId: string; action: "confirm" | "ignore"; unitId?: string; memberId?: string }>, label: string, key: string) {
+  await saving.run(key, async () => {
+    actionError.value = "";
+    notice.value = "";
+    try {
+      await $fetch("/api/org/quickbooks/customers/match", { method: "POST", body: { orgId: props.orgId, actions } });
+      notice.value = label;
+      await refresh();
+      emit("changed");
+    } catch (e) {
+      actionError.value = errorOf(e);
+    }
+  });
 }
 
 const confirmSuggestion = (c: QboCustomer) =>
-  send([{ customerId: c.id, action: "confirm", unitId: c.suggestion!.unitId, memberId: c.suggestion!.memberId! }], `${c.displayName} matched to unit ${c.suggestion!.unitNumber}.`, c.id);
+  send([{ customerId: c.id, action: "confirm", unitId: c.suggestion!.unitId, memberId: c.suggestion!.memberId! }], `${c.displayName} matched to unit ${c.suggestion!.unitNumber}.`, `suggested:${c.id}`);
 const confirmChoice = (c: QboCustomer) => {
   const ch = choice.value[c.id];
   const u = ch ? unitOf(ch.unitId) : undefined;
-  return send([{ customerId: c.id, action: "confirm", unitId: ch!.unitId, memberId: ch!.memberId }], `${c.displayName} matched to unit ${u?.unitNumber ?? ""}.`, c.id);
+  return send([{ customerId: c.id, action: "confirm", unitId: ch!.unitId, memberId: ch!.memberId }], `${c.displayName} matched to unit ${u?.unitNumber ?? ""}.`, `chosen:${c.id}`);
 };
-const ignore = (c: QboCustomer) => send([{ customerId: c.id, action: "ignore" }], `${c.displayName} ignored. Nothing is billed to them.`, c.id);
+const ignore = (c: QboCustomer) => send([{ customerId: c.id, action: "ignore" }], `${c.displayName} ignored. Nothing is billed to them.`, `ignore:${c.id}`);
 const confirmStrong = () =>
   send(
     strong.value.map((c) => ({ customerId: c.id, action: "confirm" as const, unitId: c.suggestion!.unitId, memberId: c.suggestion!.memberId! })),
@@ -78,7 +76,7 @@ const readyToConfirm = (c: QboCustomer) => !!choice.value[c.id]?.unitId && !!cho
 </script>
 
 <template>
-  <div class="space-y-4" data-testid="qbo-matching">
+  <div :ref="saving.root" class="space-y-4" data-testid="qbo-matching">
     <div v-if="pending" class="py-10 flex justify-center"><span class="spinner-ios" role="status" aria-label="Loading customers" /></div>
     <div v-else-if="error" class="ios-card">
       <AppEmptyState icon="lucide:users" title="Customers aren't available" :description="errorOf(error)" size="sm">
@@ -103,7 +101,7 @@ const readyToConfirm = (c: QboCustomer) => !!choice.value[c.id]?.unitId && !!cho
             Waiting on you
             <span v-if="open.length" class="rounded-md px-2 py-0.5 text-xs font-medium bg-warning/15 text-warning" data-testid="qbo-open-count">{{ open.length }}</span>
           </h3>
-          <AppButton v-if="editable && strong.length > 1" size="sm" variant="outline" :disabled="!!busy" data-testid="qbo-confirm-strong" @click="confirmStrong">
+          <AppButton v-if="editable && strong.length > 1" size="sm" variant="outline" :saving="saving.is('bulk')" data-testid="qbo-confirm-strong" @click="confirmStrong">
             Confirm {{ strong.length }} strong matches
           </AppButton>
         </div>
@@ -120,8 +118,8 @@ const readyToConfirm = (c: QboCustomer) => !!choice.value[c.id]?.unitId && !!cho
             </div>
             <div v-if="editable" class="space-y-3">
               <div class="flex flex-wrap gap-2">
-                <AppButton v-if="c.suggestion?.memberId" size="sm" :disabled="!!busy" @click="confirmSuggestion(c)">Confirm</AppButton>
-                <AppButton size="sm" variant="ghost" :disabled="!!busy" @click="ignore(c)">Ignore</AppButton>
+                <AppButton v-if="c.suggestion?.memberId" size="sm" :saving="saving.is(`suggested:${c.id}`)" @click="confirmSuggestion(c)">Confirm</AppButton>
+                <AppButton size="sm" variant="ghost" :saving="saving.is(`ignore:${c.id}`)" @click="ignore(c)">Ignore</AppButton>
               </div>
               <div class="grid gap-2 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
                 <div class="space-y-1">
@@ -138,7 +136,7 @@ const readyToConfirm = (c: QboCustomer) => !!choice.value[c.id]?.unitId && !!cho
                     <option v-for="o in unitOf(choice[c.id]?.unitId ?? '')?.owners ?? []" :key="o.memberId" :value="o.memberId">{{ o.name }}</option>
                   </select>
                 </div>
-                <AppButton size="sm" variant="outline" :disabled="!!busy || !readyToConfirm(c)" @click="confirmChoice(c)">Confirm</AppButton>
+                <AppButton size="sm" variant="outline" :saving="saving.is(`chosen:${c.id}`)" :disabled="!readyToConfirm(c)" @click="confirmChoice(c)">Confirm</AppButton>
               </div>
             </div>
           </li>
@@ -153,7 +151,7 @@ const readyToConfirm = (c: QboCustomer) => !!choice.value[c.id]?.unitId && !!cho
               <p class="font-medium t-text truncate">{{ c.displayName }}</p>
               <p class="text-sm t-text-muted">{{ c.status === "ignored" ? "Ignored" : matchLabel(c.unitNumber, c.memberName) }}<template v-if="c.needsBackfill"> · copying its invoices next sync</template></p>
             </div>
-            <AppButton v-if="editable && c.status === 'confirmed'" size="sm" variant="ghost" :disabled="!!busy" @click="ignore(c)">Ignore</AppButton>
+            <AppButton v-if="editable && c.status === 'confirmed'" size="sm" variant="ghost" :saving="saving.is(`ignore:${c.id}`)" @click="ignore(c)">Ignore</AppButton>
           </li>
         </ul>
       </section>

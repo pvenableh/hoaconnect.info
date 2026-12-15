@@ -32,7 +32,7 @@ const heldCents = computed(() => {
 
 const amount = ref("");
 const reason = ref("returned");
-const saving = ref(false);
+const saving = useSaving();
 const error = ref("");
 const clientKey = ref("");
 
@@ -56,29 +56,29 @@ const problem = computed(() => {
 });
 
 async function save() {
-  if (problem.value || saving.value || !props.payment) return;
-  saving.value = true;
-  error.value = "";
-  try {
-    await $fetch(`/api/org/payments/${encodeURIComponent(props.payment.id)}/reverse`, {
-      method: "POST",
-      body: { orgId: props.orgId, amount: (cents.value ?? 0) / 100, reason: reason.value, clientKey: clientKey.value },
-    });
-    toast.success("Payment reversed");
-    open.value = false;
-    emit("done");
-  } catch (e) {
-    error.value = errorOf(e);
-    if (((e as { statusCode?: number })?.statusCode ?? 500) < 500) clientKey.value = crypto.randomUUID();
-  } finally {
-    saving.value = false;
-  }
+  const payment = props.payment;
+  if (problem.value || !payment) return;
+  await saving.run(async () => {
+    error.value = "";
+    try {
+      await $fetch(`/api/org/payments/${encodeURIComponent(payment.id)}/reverse`, {
+        method: "POST",
+        body: { orgId: props.orgId, amount: (cents.value ?? 0) / 100, reason: reason.value, clientKey: clientKey.value },
+      });
+      toast.success("Payment reversed");
+      open.value = false;
+      emit("done");
+    } catch (e) {
+      error.value = errorOf(e);
+      if (((e as { statusCode?: number })?.statusCode ?? 500) < 500) clientKey.value = crypto.randomUUID();
+    }
+  });
 }
 </script>
 
 <template>
   <AppBottomSheet v-model:open="open" title="Reverse a payment" size="md">
-    <form v-if="payment" class="space-y-4" novalidate data-testid="reverse-sheet" @submit.prevent="save">
+    <form v-if="payment" :ref="saving.root" class="space-y-4" novalidate data-testid="reverse-sheet" @submit.prevent="save">
       <p class="text-sm t-text">
         {{ paidWith(payment) }} from {{ payment.unidentified ? "someone not named yet" : payment.memberName || "a household" }}, {{ centsMoney(Math.round(payment.amount * 100)) }}.
         <template v-if="payment.unidentified">It leaves Needs a name, and the community's ledger records the reversal.</template>
@@ -102,8 +102,7 @@ async function save() {
       <p v-if="error" role="alert" class="text-sm text-destructive">{{ error }}</p>
       <div class="flex justify-end gap-2">
         <AppButton type="button" variant="outline" class="rounded-md" @click="open = false">Cancel</AppButton>
-        <AppButton type="submit" variant="destructive" class="rounded-md" :disabled="!!problem || saving" data-testid="reverse-save">
-          <Icon v-if="saving" name="lucide:loader-2" class="w-4 h-4 mr-1.5 animate-spin" />
+        <AppButton type="submit" variant="destructive" class="rounded-md" :saving="saving.is()" saving-label="Reversing…" :disabled="!!problem" data-testid="reverse-save">
           Reverse Payment
         </AppButton>
       </div>

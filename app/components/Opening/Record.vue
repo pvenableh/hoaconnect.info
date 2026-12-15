@@ -11,13 +11,12 @@
 import { toast } from "vue-sonner";
 import { centsUsd, errorText, fileUrl, longDay, STATUS_LABEL, STATUS_TONE, type OpeningAdjustmentRow, type OpeningAnswer } from "./opening";
 
-const props = defineProps<{ orgId: string; record: OpeningAnswer }>();
-const emit = defineEmits<{ changed: [] }>();
+const props = defineProps<{ orgId: string; record: OpeningAnswer; /** A row keeps saving until this lands. */ reread: () => Promise<unknown> }>();
 
 const phone = usePhoneLayout();
 const askOpen = ref(false);
 const bringOpen = ref(false);
-const withdrawing = ref<string | null>(null);
+const saving = useSaving({ rows: true });
 
 const zipUrl = computed(() => `/api/org/money/opening/file.zip?orgId=${encodeURIComponent(props.orgId)}`);
 const startWords = computed(() => (props.record.startDate ? longDay(props.record.startDate) : ""));
@@ -25,16 +24,15 @@ const lineZero = computed(() => props.record.underReviewCents === 0);
 const fundsIn = computed(() => props.record.funds.filter((f) => f.status === "active" || f.openingNowCents !== 0));
 
 async function withdraw(a: OpeningAdjustmentRow) {
-  withdrawing.value = a.id;
-  try {
-    await $fetch(`/api/org/money/opening/adjustments/${a.id}/withdraw`, { method: "POST", body: { orgId: props.orgId } });
-    toast.success("Withdrawn");
-    emit("changed");
-  } catch (e) {
-    toast.error(errorText(e));
-  } finally {
-    withdrawing.value = null;
-  }
+  await saving.run(a.id, async () => {
+    try {
+      await $fetch(`/api/org/money/opening/adjustments/${a.id}/withdraw`, { method: "POST", body: { orgId: props.orgId } });
+      toast.success("Withdrawn");
+      await props.reread();
+    } catch (e) {
+      toast.error(errorText(e));
+    }
+  });
 }
 const canWithdraw = (a: OpeningAdjustmentRow) => a.status === "proposed" && (a.mine || props.record.canWrite);
 </script>
@@ -125,18 +123,18 @@ const canWithdraw = (a: OpeningAdjustmentRow) => a.status === "proposed" && (a.m
               <a v-if="a.documentId" :href="fileUrl(orgId, a.documentId)" target="_blank" rel="noopener" class="t-text-accent hover:underline">{{ a.documentLabel }}</a>
             </div>
           </div>
-          <AppButton v-if="canWithdraw(a)" size="sm" variant="outline" :disabled="withdrawing === a.id" @click="withdraw(a)">Withdraw</AppButton>
+          <AppButton v-if="canWithdraw(a)" size="sm" variant="outline" :saving="saving.is(a.id)" saving-label="Withdrawing…" @click="withdraw(a)">Withdraw</AppButton>
         </li>
       </ul>
     </section>
 
-    <PaymentOpeningBalances :org-id="orgId" :record="record" @changed="emit('changed')" />
+    <PaymentOpeningBalances :org-id="orgId" :record="record" @changed="reread()" />
 
-    <OpeningPaidAhead :org-id="orgId" :record="record" @changed="emit('changed')" />
+    <OpeningPaidAhead :org-id="orgId" :record="record" :reread="reread" />
 
     <AppDeskOnly v-if="phone" label="Bring a balance forward or download the opening file on a computer" />
 
-    <OpeningAdjustmentSheet v-model:open="askOpen" :org-id="orgId" :record="record" @asked="emit('changed')" />
-    <OpeningBroughtForwardSheet v-if="!phone" v-model:open="bringOpen" :org-id="orgId" :record="record" @asked="emit('changed')" />
+    <OpeningAdjustmentSheet v-model:open="askOpen" :org-id="orgId" :record="record" @asked="reread()" />
+    <OpeningBroughtForwardSheet v-if="!phone" v-model:open="bringOpen" :org-id="orgId" :record="record" @asked="reread()" />
   </div>
 </template>

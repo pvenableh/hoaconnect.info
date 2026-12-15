@@ -41,7 +41,7 @@ const blank = () => {
 const form = ref(blank());
 const file = ref<File | null>(null);
 const picker = ref<HTMLInputElement | null>(null);
-const saving = ref<"" | "draft" | "publish">("");
+const saving = useSaving();
 const error = ref("");
 
 watch(open, (isOpen) => {
@@ -70,40 +70,40 @@ function onPicked(e: Event) {
   file.value = f;
 }
 
-const canSave = computed(() => !!file.value && !!form.value.end && !saving.value);
+const canSave = computed(() => !!file.value && !!form.value.end);
 
 async function save(publish: boolean) {
-  if (!canSave.value || !file.value) return;
-  saving.value = publish ? "publish" : "draft";
-  error.value = "";
-  const f = form.value;
-  const body = new FormData();
-  body.append("orgId", props.orgId);
-  body.append("file", file.value, file.value.name);
-  body.append("report_type", f.type);
-  body.append("period_end", f.end);
-  if (!pointInTime.value && f.start) body.append("period_start", f.start);
-  if (f.title.trim()) body.append("title", f.title.trim());
-  body.append("audience", f.audience);
-  body.append("source", f.source);
-  if (f.notes.trim()) body.append("notes", f.notes.trim());
-  if (publish) body.append("publish", "true");
-  try {
-    await $fetch("/api/org/financial-reports", { method: "POST", body });
-    toast.success(publish ? "Report published" : "Draft saved");
-    open.value = false;
-    emit("saved");
-  } catch (e: any) {
-    error.value = e?.data?.message || e?.statusMessage || e?.message || "That didn't upload.";
-  } finally {
-    saving.value = "";
-  }
+  const pdf = file.value;
+  if (!canSave.value || !pdf) return;
+  await saving.run(publish ? "publish" : "draft", async () => {
+    error.value = "";
+    const f = form.value;
+    const body = new FormData();
+    body.append("orgId", props.orgId);
+    body.append("file", pdf, pdf.name);
+    body.append("report_type", f.type);
+    body.append("period_end", f.end);
+    if (!pointInTime.value && f.start) body.append("period_start", f.start);
+    if (f.title.trim()) body.append("title", f.title.trim());
+    body.append("audience", f.audience);
+    body.append("source", f.source);
+    if (f.notes.trim()) body.append("notes", f.notes.trim());
+    if (publish) body.append("publish", "true");
+    try {
+      await $fetch("/api/org/financial-reports", { method: "POST", body });
+      toast.success(publish ? "Report published" : "Draft saved");
+      open.value = false;
+      emit("saved");
+    } catch (e: any) {
+      error.value = e?.data?.message || e?.statusMessage || e?.message || "That didn't upload.";
+    }
+  });
 }
 </script>
 
 <template>
   <AppBottomSheet v-model:open="open" title="Post a report" size="md">
-    <form class="space-y-4" novalidate data-testid="report-upload-sheet" @submit.prevent="save(true)">
+    <form :ref="saving.root" class="space-y-4" novalidate data-testid="report-upload-sheet" @submit.prevent="save(true)">
       <div class="space-y-1.5">
         <Label>PDF</Label>
         <input ref="picker" type="file" accept="application/pdf" class="hidden" data-testid="report-file" @change="onPicked" />
@@ -163,13 +163,11 @@ async function save(publish: boolean) {
       <p v-if="error" role="alert" class="text-sm text-destructive" data-testid="report-upload-error">{{ error }}</p>
 
       <div class="flex justify-end gap-2">
-        <AppButton type="button" variant="outline" class="rounded-md" :disabled="!!saving" @click="open = false">Cancel</AppButton>
-        <AppButton type="button" variant="outline" class="rounded-md" :disabled="!canSave" data-testid="report-save-draft" @click="save(false)">
-          <Icon v-if="saving === 'draft'" name="lucide:loader-2" class="w-4 h-4 mr-1.5 animate-spin" />
+        <AppButton type="button" variant="outline" class="rounded-md" @click="open = false">Cancel</AppButton>
+        <AppButton type="button" variant="outline" class="rounded-md" :saving="saving.is('draft')" :disabled="!canSave" data-testid="report-save-draft" @click="save(false)">
           Save Draft
         </AppButton>
-        <AppButton type="submit" class="rounded-md" :disabled="!canSave" data-testid="report-publish">
-          <Icon v-if="saving === 'publish'" name="lucide:loader-2" class="w-4 h-4 mr-1.5 animate-spin" />
+        <AppButton type="submit" class="rounded-md" :saving="saving.is('publish')" saving-label="Publishing…" :disabled="!canSave" data-testid="report-publish">
           Publish
         </AppButton>
       </div>

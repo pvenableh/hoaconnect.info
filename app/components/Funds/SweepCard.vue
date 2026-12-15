@@ -52,28 +52,26 @@ function why(i: Item): string {
 }
 
 const open = reactive<Record<string, boolean>>({});
-const busy = ref<string | null>(null);
+const saving = useSaving({ rows: true });
 const failed = reactive<Record<string, string>>({});
 
 async function moved(i: Item) {
   const key = keyOf(i);
-  if (busy.value) return;
-  busy.value = key;
-  delete failed[key];
-  try {
-    const r = await $fetch<{ already: boolean }>("/api/org/funds/sweep/moved", {
-      method: "POST",
-      body: { orgId: props.orgId, fromFundId: i.fromFundId, toFundId: i.toFundId, amountCents: i.moveCents },
-    });
-    toast.success(r.already ? "That move is already recorded" : "Recorded. The board can approve it now.");
-    await refresh();
-    emit("moved");
-  } catch (e: any) {
-    failed[key] = e?.data?.message || e?.statusMessage || "That didn't work.";
-    await refresh();
-  } finally {
-    busy.value = null;
-  }
+  await saving.run(key, async () => {
+    delete failed[key];
+    try {
+      const r = await $fetch<{ already: boolean }>("/api/org/funds/sweep/moved", {
+        method: "POST",
+        body: { orgId: props.orgId, fromFundId: i.fromFundId, toFundId: i.toFundId, amountCents: i.moveCents },
+      });
+      toast.success(r.already ? "That move is already recorded" : "Recorded. The board can approve it now.");
+      await refresh();
+      emit("moved");
+    } catch (e: any) {
+      failed[key] = e?.data?.message || e?.statusMessage || "That didn't work.";
+      await refresh();
+    }
+  });
 }
 </script>
 
@@ -122,7 +120,7 @@ async function moved(i: Item) {
         >
           {{ open[keyOf(i)] ? "Hide Payments" : "See Payments" }}
         </AppButton>
-        <AppButton v-if="data?.canMove && !data.demo" size="sm" class="min-h-11 sm:min-h-0" :disabled="!!busy" data-testid="sweep-moved" @click="moved(i)">
+        <AppButton v-if="data?.canMove && !data.demo" size="sm" class="min-h-11 sm:min-h-0" :saving="saving.is(keyOf(i))" data-testid="sweep-moved" @click="moved(i)">
           I Moved It
         </AppButton>
       </div>

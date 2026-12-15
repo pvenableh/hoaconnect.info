@@ -36,7 +36,8 @@ const dates = ref<Array<{ dueDate: string; share: number }>>([{ dueDate: "", sha
 const existingFund = ref("");
 const fundName = ref("");
 const plan = ref<Plan | null>(null);
-const busy = ref(false);
+const previewing = ref(false);
+const saving = useSaving();
 const error = ref("");
 // One key per wizard session: a double click or a retry never bills twice.
 const key = ref(crypto.randomUUID());
@@ -54,7 +55,7 @@ const planBody = () => ({
 const errorOf = (e: any) => e?.data?.message ?? e?.statusMessage ?? e?.message ?? "Something went wrong.";
 
 async function preview() {
-  busy.value = true;
+  previewing.value = true;
   error.value = "";
   try {
     plan.value = (await $fetch<{ plan: Plan }>("/api/org/funds/assessments/preview", { method: "POST", body: planBody() })).plan;
@@ -63,7 +64,7 @@ async function preview() {
     error.value = errorOf(e);
     return false;
   } finally {
-    busy.value = false;
+    previewing.value = false;
   }
 }
 
@@ -82,27 +83,26 @@ async function next() {
 }
 
 async function publish() {
-  busy.value = true;
-  error.value = "";
-  try {
-    const fund = existingFund.value ? { id: existingFund.value } : { name: fundName.value.trim(), ...(props.projectId ? { project: props.projectId } : {}) };
-    const result = await $fetch<{ fund: { id: string; name: string }; created: number; replayed: boolean }>("/api/org/funds/assessments", {
-      method: "POST",
-      body: { ...planBody(), key: key.value, fund },
-    });
-    emit("published", result);
-  } catch (e) {
-    error.value = errorOf(e);
-  } finally {
-    busy.value = false;
-  }
+  await saving.run(async () => {
+    error.value = "";
+    try {
+      const fund = existingFund.value ? { id: existingFund.value } : { name: fundName.value.trim(), ...(props.projectId ? { project: props.projectId } : {}) };
+      const result = await $fetch<{ fund: { id: string; name: string }; created: number; replayed: boolean }>("/api/org/funds/assessments", {
+        method: "POST",
+        body: { ...planBody(), key: key.value, fund },
+      });
+      emit("published", result);
+    } catch (e) {
+      error.value = errorOf(e);
+    }
+  });
 }
 
 const addDate = () => dates.value.push({ dueDate: "", share: 1 });
 </script>
 
 <template>
-  <div class="space-y-4">
+  <div :ref="saving.root" class="space-y-4">
     <ol class="flex gap-2 text-sm text-muted-foreground">
       <li v-for="(s, i) in steps" :key="s" :class="i === step ? 'font-semibold text-foreground' : ''">{{ i + 1 }}. {{ s }}</li>
     </ol>
@@ -163,9 +163,9 @@ const addDate = () => dates.value.push({ dueDate: "", share: 1 });
     <p v-if="error" class="text-sm text-destructive" role="alert">{{ error }}</p>
 
     <div class="flex justify-between">
-      <Button type="button" variant="outline" :disabled="step === 0 || busy" @click="step--">Back</Button>
-      <Button v-if="step < 3" type="button" :disabled="!canNext || busy" @click="next">Next</Button>
-      <Button v-else type="button" :disabled="busy || (!existingFund && !fundName.trim())" @click="publish">Publish assessment</Button>
+      <Button type="button" variant="outline" :disabled="step === 0 || previewing" @click="step--">Back</Button>
+      <Button v-if="step < 3" type="button" :disabled="!canNext || previewing" @click="next">Next</Button>
+      <AppButton v-else type="button" :saving="saving.is()" saving-label="Publishing…" :disabled="previewing || (!existingFund && !fundName.trim())" @click="publish">Publish assessment</AppButton>
     </div>
   </div>
 </template>

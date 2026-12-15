@@ -58,7 +58,7 @@ const STATUS: Record<string, { text: string; class: string }> = {
 
 // ── Propose ──────────────────────────────────────────────────────────────────
 const proposeOpen = ref(false);
-const proposing = ref(false);
+const proposing = useSaving();
 const proposeError = ref("");
 const draft = ref({ from: "", to: "", amount: null as number | null, reason: "", kind: "fund_move" as TransferKind });
 
@@ -81,33 +81,32 @@ const canPropose = computed(
 );
 
 async function propose() {
-  if (!canPropose.value || proposing.value) return;
-  proposing.value = true;
-  proposeError.value = "";
-  try {
-    await $fetch("/api/org/funds/transfers", {
-      method: "POST",
-      body: {
-        orgId: props.orgId,
-        transfer: { from_fund: draft.value.from, to_fund: draft.value.to, amount: Number(draft.value.amount), reason: draft.value.reason.trim(), kind: draft.value.kind },
-      },
-    });
-    toast.success("Transfer proposed. The board can approve it now.");
-    proposeOpen.value = false;
-    await refresh();
-    emit("changed");
-  } catch (e) {
-    proposeError.value = errorOf(e);
-  } finally {
-    proposing.value = false;
-  }
+  if (!canPropose.value) return;
+  await proposing.run(async () => {
+    proposeError.value = "";
+    try {
+      await $fetch("/api/org/funds/transfers", {
+        method: "POST",
+        body: {
+          orgId: props.orgId,
+          transfer: { from_fund: draft.value.from, to_fund: draft.value.to, amount: Number(draft.value.amount), reason: draft.value.reason.trim(), kind: draft.value.kind },
+        },
+      });
+      toast.success("Transfer proposed. The board can approve it now.");
+      proposeOpen.value = false;
+      await refresh();
+      emit("changed");
+    } catch (e) {
+      proposeError.value = errorOf(e);
+    }
+  });
 }
 
 // ── Done ─────────────────────────────────────────────────────────────────────
 const doneFor = ref<Transfer | null>(null);
 const doneOpen = computed({ get: () => !!doneFor.value, set: (v) => { if (!v) doneFor.value = null; } });
 const doneForm = ref({ date: "", reference: "" });
-const doneBusy = ref(false);
+const recording = useSaving();
 const doneError = ref("");
 
 function startDone(t: Transfer) {
@@ -117,27 +116,27 @@ function startDone(t: Transfer) {
 }
 
 async function recordDone() {
-  if (!doneFor.value || doneBusy.value) return;
-  doneBusy.value = true;
-  doneError.value = "";
-  try {
-    await $fetch(`/api/org/funds/transfers/${doneFor.value.id}/done`, {
-      method: "POST",
-      body: { orgId: props.orgId, date: doneForm.value.date || null, reference: doneForm.value.reference.trim() || null },
-    });
-    toast.success("Transfer recorded");
-    doneFor.value = null;
-    await refresh();
-    emit("changed");
-  } catch (e) {
-    doneError.value = errorOf(e);
-  } finally {
-    doneBusy.value = false;
-  }
+  const transfer = doneFor.value;
+  if (!transfer) return;
+  await recording.run(async () => {
+    doneError.value = "";
+    try {
+      await $fetch(`/api/org/funds/transfers/${transfer.id}/done`, {
+        method: "POST",
+        body: { orgId: props.orgId, date: doneForm.value.date || null, reference: doneForm.value.reference.trim() || null },
+      });
+      toast.success("Transfer recorded");
+      doneFor.value = null;
+      await refresh();
+      emit("changed");
+    } catch (e) {
+      doneError.value = errorOf(e);
+    }
+  });
 }
 
 // ── Void ─────────────────────────────────────────────────────────────────────
-const rowBusy = ref<string | null>(null);
+const withdrawing = useSaving({ rows: true });
 async function voidTransfer(t: Transfer) {
   const ok = await confirm({
     title: "Withdraw this transfer?",
@@ -146,17 +145,16 @@ async function voidTransfer(t: Transfer) {
     destructive: true,
   });
   if (!ok) return;
-  rowBusy.value = t.id;
-  try {
-    await $fetch(`/api/org/funds/transfers/${t.id}/void`, { method: "POST", body: { orgId: props.orgId } });
-    toast.success("Transfer withdrawn");
-    await refresh();
-    emit("changed");
-  } catch (e) {
-    toast.error(errorOf(e));
-  } finally {
-    rowBusy.value = null;
-  }
+  await withdrawing.run(t.id, async () => {
+    try {
+      await $fetch(`/api/org/funds/transfers/${t.id}/void`, { method: "POST", body: { orgId: props.orgId } });
+      toast.success("Transfer withdrawn");
+      await refresh();
+      emit("changed");
+    } catch (e) {
+      toast.error(errorOf(e));
+    }
+  });
 }
 </script>
 
@@ -197,14 +195,14 @@ async function voidTransfer(t: Transfer) {
           </span>
         </div>
         <div v-if="t.status === 'approved' || t.status === 'proposed'" class="flex justify-end gap-2">
-          <AppButton v-if="t.status === 'proposed'" size="sm" variant="outline" :disabled="rowBusy === t.id" @click="voidTransfer(t)">Withdraw</AppButton>
+          <AppButton v-if="t.status === 'proposed'" size="sm" variant="outline" :saving="withdrawing.is(t.id)" saving-label="Withdrawing…" @click="voidTransfer(t)">Withdraw</AppButton>
           <AppButton v-else size="sm" :data-record-done="t.id" @click="startDone(t)">Record as moved</AppButton>
         </div>
       </li>
     </ul>
 
     <AppBottomSheet v-model:open="proposeOpen" title="Propose a transfer" size="md">
-      <form class="space-y-4" novalidate data-testid="transfer-form" @submit.prevent="propose">
+      <form :ref="proposing.root" class="space-y-4" novalidate data-testid="transfer-form" @submit.prevent="propose">
         <div class="grid gap-4 sm:grid-cols-2">
           <div class="space-y-1.5">
             <Label for="tr-from">From</Label>
@@ -236,13 +234,13 @@ async function voidTransfer(t: Transfer) {
         <p v-if="proposeError" role="alert" class="text-sm text-destructive">{{ proposeError }}</p>
         <div class="flex justify-end gap-2">
           <AppButton type="button" variant="outline" class="rounded-md" @click="proposeOpen = false">Cancel</AppButton>
-          <AppButton type="submit" class="rounded-md" :disabled="!canPropose || proposing">Propose</AppButton>
+          <AppButton type="submit" class="rounded-md" :saving="proposing.is()" saving-label="Proposing…" :disabled="!canPropose">Propose</AppButton>
         </div>
       </form>
     </AppBottomSheet>
 
     <AppBottomSheet v-model:open="doneOpen" title="Record the transfer as moved" size="sm">
-      <form v-if="doneFor" class="space-y-4" novalidate @submit.prevent="recordDone">
+      <form v-if="doneFor" :ref="recording.root" class="space-y-4" novalidate @submit.prevent="recordDone">
         <p class="text-sm t-text-muted">
           {{ money(doneFor.amount) }} from {{ doneFor.from_name }} to {{ doneFor.to_name }}. {{ doneFor.kind === "bank_move" ? "No fund balance changes." : "From now it counts in both funds' balances." }}
         </p>
@@ -257,7 +255,7 @@ async function voidTransfer(t: Transfer) {
         <p v-if="doneError" role="alert" class="text-sm text-destructive">{{ doneError }}</p>
         <div class="flex justify-end gap-2">
           <AppButton type="button" variant="outline" class="rounded-md" @click="doneFor = null">Cancel</AppButton>
-          <AppButton type="submit" class="rounded-md" :disabled="doneBusy">Record</AppButton>
+          <AppButton type="submit" class="rounded-md" :saving="recording.is()">Record</AppButton>
         </div>
       </form>
     </AppBottomSheet>
