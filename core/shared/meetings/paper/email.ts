@@ -179,23 +179,54 @@ function itemHtml(r: Extract<PdfRow, { kind: "item" }>): string {
   const indent = r.depth * 20;
   return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;margin:0 0 6px 0;">
 <tr>
-<td style="width:${indent + 28}px;padding:0 0 0 ${indent}px;vertical-align:top;color:#6b7280;font-size:15px;line-height:1.5;">${esc(r.label)}</td>
+<td style="width:28px;padding:0 0 0 ${indent}px;vertical-align:top;color:#6b7280;font-size:15px;line-height:1.5;">${esc(r.label)}</td>
 <td style="vertical-align:top;color:#111827;font-size:15px;line-height:1.5;">${esc(r.text)}${r.detail ? `<br /><span style="color:#6b7280;font-size:13px;">${esc(r.detail)}</span>` : ""}${r.note ? `<br /><span style="color:#4b5563;font-size:13px;font-style:italic;">${lines(r.note)}</span>` : ""}</td>
 </tr>
 </table>`;
 }
 
+/**
+ * A wide table (decisions: four columns) is drawn as stacked rows so it reads on a phone, where four columns
+ * leave each one a few letters wide: the first column on top, the other labelled columns under it in a
+ * muted line, and the bold column (the result, a word) at the right. Narrower tables keep their columns.
+ */
 function tableHtml(r: Extract<PdfRow, { kind: "table" }>): string {
-  const total = r.columns.reduce((s, c) => s + c.weight, 0) || 1;
-  const th = (c: TableColumn) =>
-    `<th align="left" style="width:${Math.round((c.weight / total) * 100)}%;padding:6px 8px;background:#f3f4f6;border-bottom:1px solid #d1d5db;color:#374151;font-size:12px;font-weight:700;letter-spacing:0.02em;text-align:left;vertical-align:bottom;">${esc(c.label)}</th>`;
-  const td = (c: TableColumn, v: string) =>
-    `<td style="padding:7px 8px;border-bottom:1px solid #e5e7eb;color:#111827;font-size:13px;line-height:1.45;vertical-align:top;word-break:break-word;${c.bold ? "font-weight:700;" : ""}">${esc(v)}</td>`;
-  return `${r.title ? `<p style="${SECTION}">${esc(r.title)}</p>` : ""}
+  const caption = r.title ? `<p style="${SECTION}">${esc(r.title)}</p>` : "";
+  const wrap = (inner: string) =>
+    `${caption}
 <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;border:1px solid #e5e7eb;margin:0 0 8px 0;">
-<tr>${r.columns.map(th).join("")}</tr>
-${r.rows.map((cells) => `<tr>${r.columns.map((c, i) => td(c, cells[i] ?? "")).join("")}</tr>`).join("\n")}
+${inner}
 </table>`;
+  const bold = r.columns.findIndex((c) => c.bold);
+
+  if (r.columns.length >= 4 && bold > 0) {
+    const meta = (cells: string[]) =>
+      r.columns
+        .map((c, i) => (i === 0 || i === bold || !cells[i] ? "" : `${esc(c.label)}: ${esc(cells[i])}`))
+        .filter(Boolean)
+        .join(" &nbsp;·&nbsp; ");
+    return wrap(
+      r.rows
+        .map((cells) => {
+          const m = meta(cells);
+          return `<tr>
+<td style="padding:8px 8px;border-bottom:1px solid #e5e7eb;vertical-align:top;color:#111827;font-size:14px;line-height:1.4;">${esc(cells[0])}${m ? `<br /><span style="color:#6b7280;font-size:12px;">${m}</span>` : ""}</td>
+<td style="padding:8px 8px;border-bottom:1px solid #e5e7eb;vertical-align:top;text-align:right;white-space:nowrap;color:#111827;font-size:13px;font-weight:700;">${esc(cells[bold])}</td>
+</tr>`;
+        })
+        .join("\n")
+    );
+  }
+
+  const total = r.columns.reduce((n, c) => n + c.weight, 0) || 1;
+  // A column of short values (a date, a figure) keeps each on one line.
+  const short = r.columns.map((_, i) => r.rows.every((cells) => (cells[i] ?? "").length <= 14));
+  const th = (c: TableColumn, i: number) =>
+    `<th align="left" style="${i === 0 ? `width:${Math.round((c.weight / total) * 100)}%;` : ""}padding:6px 8px;background:#f3f4f6;border-bottom:1px solid #d1d5db;color:#374151;font-size:12px;font-weight:700;text-align:left;vertical-align:bottom;">${esc(c.label)}</th>`;
+  const td = (c: TableColumn, i: number, v: string) =>
+    `<td style="padding:7px 8px;border-bottom:1px solid #e5e7eb;color:#111827;font-size:13px;line-height:1.4;vertical-align:top;${c.bold ? "font-weight:700;" : ""}${short[i] || c.bold ? "white-space:nowrap;" : ""}">${esc(v)}</td>`;
+  return wrap(`<tr>${r.columns.map(th).join("")}</tr>
+${r.rows.map((cells) => `<tr>${r.columns.map((c, i) => td(c, i, cells[i] ?? "")).join("")}</tr>`).join("\n")}`);
 }
 
 function rowHtml(r: PdfRow): string {
@@ -224,7 +255,7 @@ export function paperEmailBodyHtml(rows: readonly PdfRow[]): string {
 export function paperFactRows(e: Pick<PaperEmail, "when" | "where" | "joinUrl" | "joinText">): string {
   const row = (label: string, valueHtml: string, strong = false) =>
     `<tr>
-              <td style="padding:6px 12px 6px 0;color:#6b7280;vertical-align:top;">${esc(label)}</td>
+              <td style="padding:6px 12px 6px 0;color:#6b7280;vertical-align:top;white-space:nowrap;">${esc(label)}</td>
               <td style="padding:6px 0;text-align:right;${strong ? "font-weight:600;" : ""}">${valueHtml}</td>
             </tr>`;
   const out: string[] = [];

@@ -35,7 +35,7 @@
           {{/if}}
           {{#if pdfHref}}
           <mj-button href="{{pdfHref}}" align="left" background-color="#ffffff" color="#111827" border="1px solid #9ca3af" border-radius="9999px" font-size="15px" font-weight="600" inner-padding="11px 24px" padding="8px 32px 8px 32px">{{pdfLabel}}</mj-button>
-          <mj-text padding="0 32px 0 32px" color="#6b7280" font-size="13px" line-height="1.5">Sign in to open it. The PDF is for this community's members.</mj-text>
+          <mj-text padding="0 32px 20px 32px" color="#6b7280" font-size="13px" line-height="1.5">Sign in to open it. The PDF is for this community's members.</mj-text>
           {{/if}}
         </mj-column>
       </mj-section>
