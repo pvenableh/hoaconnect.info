@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { toast } from "vue-sonner";
 import { INTERNAL_NOTES_KEY, mentionedUserIds } from "#core/app/composables/useComments";
+import { useMentionable } from "#core/app/composables/useMentionable";
 
 const props = withDefaults(
   defineProps<{
@@ -41,6 +42,14 @@ const isInternal = ref(false);
 const saving = useSaving();
 const editorRef = ref<{ clear: () => void; focus: () => void } | null>(null);
 const switchId = useId();
+// The @ list is who can read this comment: fewer once Internal note is on.
+const { load: loadMentionable, mentionables, unreachedLine } = useMentionable({
+  organizationId: () => props.organizationId,
+  targetCollection: () => props.targetCollection,
+  targetId: () => props.targetId,
+  internal: () => isInternal.value,
+  body: () => body.value,
+});
 
 const shownPlaceholder = computed(() =>
   props.reply && isInternal.value ? "Internal note: staff only, the resident never sees it" : props.placeholder
@@ -101,7 +110,7 @@ const submit = async () => {
 <template>
   <!-- Posting paused (docs/spec-member-restrictions.md): one line in the composer's place. -->
   <p v-if="postingPaused" class="text-sm t-text-muted" data-comment-composer-paused>{{ postingPausedLine }}</p>
-  <div v-else :ref="saving.root" class="space-y-2">
+  <div v-else :ref="saving.root" class="space-y-2" @focusin="loadMentionable">
     <ChannelsChannelEditor
       ref="editorRef"
       v-model="body"
@@ -111,8 +120,11 @@ const submit = async () => {
       :show-toolbar="!compact"
       allow-file-attachments
       upload-source="comment"
+      :mentionables="mentionables"
       @submit="submit"
     />
+
+    <p v-if="unreachedLine" role="status" class="text-xs t-text-muted" data-testid="comment-mention-unreached">{{ unreachedLine }}</p>
 
     <!-- Pending attachment chips -->
     <div v-if="attachments.length" class="flex flex-wrap gap-1.5">

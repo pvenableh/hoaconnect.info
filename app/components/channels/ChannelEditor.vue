@@ -32,6 +32,9 @@ const props = withDefaults(
     // (comment → Uploads/Comments, message → Uploads/Messages, …) and the
     // "attach from library" picker is offered.
     uploadSource?: StorageSource | null;
+    // Who the @ list offers, when the surface knows better than "every active
+    // member": a comment offers the people who can read it (useMentionable).
+    mentionables?: () => Promise<MentionUser[]>;
   }>(),
   {
     modelValue: "",
@@ -44,6 +47,7 @@ const props = withDefaults(
     accept: "",
     attachments: () => [],
     uploadSource: null,
+    mentionables: undefined,
   }
 );
 
@@ -104,6 +108,10 @@ const mentionSuggestion = {
   char: "@",
   items: async ({ query }: { query: string }): Promise<MentionUser[]> => {
     if (!props.organizationId) return [];
+    if (props.mentionables) {
+      const typed = query.toLowerCase();
+      return (await props.mentionables()).filter((u) => u.label.toLowerCase().includes(typed)).slice(0, 20);
+    }
 
     try {
       // Fetch members from the organization who can be mentioned

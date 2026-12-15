@@ -2,6 +2,7 @@
 import { toast } from "vue-sonner";
 import { assetImageUrl } from "#core/shared/asset-url";
 import { INTERNAL_NOTES_KEY, mentionedUserIds, type CommentNode } from "#core/app/composables/useComments";
+import { useMentionable } from "#core/app/composables/useMentionable";
 
 const { confirm } = useConfirm();
 
@@ -96,9 +97,20 @@ const formatDate = (s: string | null | undefined): string => {
   return d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
 };
 
+// The @ list is who can read this comment as it is stored.
+const { load: loadMentionable, mentionables, unreachedLine } = useMentionable({
+  organizationId: () => props.organizationId,
+  targetCollection: () => props.targetCollection,
+  targetId: () => props.targetId,
+  commentId: () => props.comment.id,
+  internal: () => props.comment.is_internal === true,
+  body: () => (isEditing.value ? editBody.value : ""),
+});
+
 const startEdit = () => {
   editBody.value = props.comment.body || "";
   isEditing.value = true;
+  void loadMentionable();
 };
 
 // Internal notes read through a route (CommentThread's internalNotesUrl) are
@@ -191,8 +203,10 @@ const onDelete = async () => {
             :organization-id="organizationId"
             :show-toolbar="false"
             upload-source="comment"
+            :mentionables="mentionables"
             @submit="saveEdit"
           />
+          <p v-if="unreachedLine" role="status" class="text-xs t-text-muted" data-testid="comment-mention-unreached">{{ unreachedLine }}</p>
           <div class="flex gap-2">
             <AppButton size="sm" class="rounded-full" :saving="editSaving.is()" @click="saveEdit">Save</AppButton>
             <AppButton size="sm" variant="ghost" class="rounded-full" @click="isEditing = false">
