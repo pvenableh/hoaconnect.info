@@ -21,12 +21,12 @@
         </AppGroupedRow>
       </li>
       <li>
-        <AppGroupedRow icon="lucide:store" title="Owners can see vendors">
+        <AppGroupedRow icon="lucide:store" title="Show vendors on Finances">
           <template #trailing>
             <AppSwitch
               :model-value="saving.choice('owners_see_vendors', switches.owners_see_vendors)"
               :disabled="saving.active.value || !switches.owners_see_finances"
-              aria-label="Owners can see vendors"
+              aria-label="Show vendors on Finances"
               data-testid="owners-see-vendors-switch"
               @update:model-value="(v: boolean) => set('owners_see_vendors', v)"
             />
@@ -34,7 +34,7 @@
         </AppGroupedRow>
       </li>
     </AppGroupedList>
-    <p class="type-meta px-4">Finances shows owners where the money went, by category and month. Vendors adds the by-vendor view and each vendor's name on an expense.</p>
+    <p class="type-meta px-4">Finances shows owners where the money went, by category and month. Vendors adds the by-vendor view and each vendor's name on an expense. The Community Ledger always names the vendor paid.</p>
   </section>
 </template>
 
@@ -63,7 +63,7 @@ async function set(field: keyof Switches, value: boolean) {
         switches.value = saved;
         // The owners' nav row reads the switch from the cached community.
         if (field === "owners_see_finances") patchActiveHoa({ owners_see_finances: value } as never);
-        toast.success(field === "owners_see_finances" ? (value ? "Owners can see Finances" : "Finances is hidden from owners") : value ? "Owners can see vendors" : "Vendors are hidden from owners");
+        toast.success(field === "owners_see_finances" ? (value ? "Owners can see Finances" : "Finances is hidden from owners") : value ? "Finances shows vendors" : "Vendors are hidden on Finances");
       } catch (e) {
         toast.error(failureReason(e, "Couldn't change that. Try again."));
       }

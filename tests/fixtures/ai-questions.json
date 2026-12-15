@@ -15,8 +15,8 @@
     { "role": "owner", "surface": "ask", "q": "When is the resident potluck?", "route": "compose", "contains": "first Friday" },
     { "role": "owner", "surface": "ask", "q": "What do the rules say about pets?", "route": "compose", "contains": "dog run" },
     { "role": "owner", "surface": "ask", "q": "Explain my balance", "route": "compose", "contains": "You owe $" },
-    { "role": "owner", "surface": "ask", "q": "Summarize what the community paid for utilities", "route": "compose", "contains": "$330.00" },
-    { "role": "owner", "surface": "ask", "q": "Summarize what the community paid for utilities", "route": "cached", "contains": "$330.00" },
+    { "role": "owner", "surface": "ask", "q": "Summarize what the community paid for utilities", "route": "compose", "contains": "Miami Utility Services" },
+    { "role": "owner", "surface": "ask", "q": "Summarize what the community paid for utilities", "route": "cached", "contains": "Miami Utility Services" },
     { "role": "owner", "surface": "ask", "q": "Should I get my own insurance for the unit?", "route": "reason", "contains": null },
     { "role": "owner", "surface": "ask", "q": "Who is on the board?", "route": "answer", "contains": "Priya Nair" },
 

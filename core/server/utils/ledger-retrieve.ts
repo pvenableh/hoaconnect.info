@@ -109,13 +109,13 @@ export async function retrieveLedgerContext(input: {
 
 type ViewerCopy = (entries: readonly AskableEntry[]) => AskableEntry[];
 
-/** The entries as this viewer may read them (owner-view.ts). The switch is read only for someone who sees owners' entries alone. */
+/** The entries as this viewer may read them (owner-view.ts). The members' names are read only for someone who sees owners' entries alone. */
 async function viewerCopy(orgId: string, viewer: LedgerViewer): Promise<ViewerCopy> {
   if (visibleTiersFor(viewer).includes("board")) return (entries) => [...entries];
-  const [org] = ((await getTypedDirectus().request(
-    readItems("hoa_organizations", { filter: { id: { _eq: orgId } }, fields: ["owners_see_vendors"], limit: 1 } as any)
+  const members = ((await getTypedDirectus().request(
+    readItems("hoa_members", { filter: { organization: { _eq: orgId } }, fields: ["first_name", "last_name"], limit: -1 } as any)
   )) ?? []) as any[];
-  return (entries) => entriesForViewer(entries, viewer, org);
+  return (entries) => entriesForViewer(entries, viewer, members);
 }
 
 /** Cosine over the org's indexed chunks. Returns null when there is no index to use. */

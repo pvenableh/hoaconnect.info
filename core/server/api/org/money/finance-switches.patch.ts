@@ -2,7 +2,7 @@
  * PATCH /api/org/money/finance-switches — { orgId, owners_see_finances?,
  * owners_see_vendors? } (docs/plan-finance-dashboard.md §4). Admin only: the
  * only writer of the two switches (Setup › Payments). Owners see Finances
- * unless the first is false; they see vendors only when the second is true.
+ * unless the first is false; they see vendors there only when the second is true.
  * One Community Ledger line says what changed.
  */
 import { readItems, updateItem } from "@directus/sdk";
@@ -17,7 +17,7 @@ const body = z
   })
   .strict();
 
-const LABELS = { owners_see_finances: "owners can see Finances", owners_see_vendors: "owners can see vendors" } as const;
+const LABELS = { owners_see_finances: "owners can see Finances", owners_see_vendors: "Finances shows owners the vendors" } as const;
 type Field = keyof typeof LABELS;
 const FIELDS = Object.keys(LABELS) as Field[];
 

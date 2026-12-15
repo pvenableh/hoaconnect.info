@@ -100,6 +100,9 @@ Each route checks the org, reads rows through the org filter, applies the rule o
 
 ## Ledger
 
+Owners read the vendor's name in these entries. When the money went to an owner, other owners read "an owner"
+instead of the name, and the bank's own wording is the board's (`core/shared/ledger/owner-view.ts`).
+
 | Event | Visibility | Summary |
 |---|---|---|
 | `money_decision` (new) | board | "Jane Doe (President) approved $2,400.00 to Acme Roofing for gutter repair." |

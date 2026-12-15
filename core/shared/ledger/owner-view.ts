@@ -1,24 +1,28 @@
 /**
- * An expense's Ledger entry as an owner reads it while the community keeps
- * vendors to the board (docs/plan-finance-dashboard.md §4, "Owners can see
- * vendors", off by default).
+ * An expense's Ledger entry as an owner reads it (docs/plan-finance-dashboard.md §4).
  *
- * The entries stay as they were written: the board reads who was paid, and the
- * switch works both ways without touching the record. Only the copy handed to
- * an owner leaves the vendor out of the sentence, the title and the payload.
- * Every reader that serves owners uses this one function: the Ledger page,
- * search and Ask the HOA.
+ * Owners read which vendor was paid, always: the Ledger is the community's
+ * record. "Show vendors on Finances" is about the Finances page alone. Two
+ * things are left out of the copy handed to an owner:
  *
- * The bank's own wording ("Bank: ZELLE TO …") and the bank row's id are never
- * an owner's, whatever the switch says: the wording can name a person.
+ *   - an owner's name, when the money went to one (a refund, a reimbursement),
+ *     as Finances does; who entered or approved it stays;
+ *   - the bank's own wording ("Bank: ZELLE TO …"), which can name a person, and
+ *     the bank row's id.
+ *
+ * The entries stay as they were written, and the board reads them so. Every
+ * reader that serves owners uses this one function: the Ledger page, search
+ * and Ask the HOA.
  *
  * Pure: no Directus, no H3, no clock.
  */
-import { namesOne, namesPattern } from "../finance/hidden-names";
+import { namesOne, peoplePattern } from "../finance/hidden-names";
 import { visibleTiersFor, type LedgerViewer } from "./visibility";
 
 /** The owner-visible events that name who was paid (entries.ts). */
 const EXPENSE_EVENTS = new Set(["expense_recorded", "expense_approved", "expense_voided"]);
+/** What a person typed into them, in the order the sentence says it. The people who acted are in other fields. */
+const TYPED = ["vendor", "title", "reason", "paid_reference"] as const;
 
 interface Entry {
   readonly event_type: string;
@@ -26,37 +30,33 @@ interface Entry {
   readonly payload?: unknown;
 }
 
-const text = (v: unknown): string | null => (typeof v === "string" && v.trim() ? v.trim() : null);
+/** A membership's name, as `hoa_members` holds it. */
+export interface MemberName {
+  first_name?: string | null;
+  last_name?: string | null;
+}
 
-function ownerEntry<T extends Entry>(entry: T, vendorsShown: boolean): T {
+function ownerEntry<T extends Entry>(entry: T, people: RegExp | null): T {
   if (!EXPENSE_EVENTS.has(entry.event_type)) return entry;
   const payload = { ...((entry.payload ?? {}) as Record<string, unknown>) };
   delete payload.bank_transaction;
-  if (!vendorsShown || /^bank:/i.test(text(payload.paid_reference) ?? "")) delete payload.paid_reference;
-  const vendor = text(payload.vendor);
-  if (vendorsShown || !vendor) return { ...entry, payload };
+  if (/^\s*bank:/i.test(String(payload.paid_reference ?? ""))) delete payload.paid_reference;
 
-  const pattern = namesPattern([vendor]);
   let summary = String(entry.summary ?? "");
-  // "Acme was paid $5.00 for …" and "$5.00 to Acme for …" (buildExpenseRecordedEntry, expensePhrase).
-  const paid = `${vendor} was paid `;
-  if (summary.startsWith(paid)) summary = summary.slice(paid.length).replace(" for ", " was paid for ");
-  else summary = summary.replace(` to ${vendor} for `, () => " for ");
-  const title = text(payload.title);
-  if (title && namesOne(title, pattern)) {
-    summary = summary.replace(title, () => "an expense");
-    payload.title = null;
+  for (const key of TYPED) {
+    const typed = payload[key];
+    if (typeof typed !== "string" || !namesOne(typed, people)) continue;
+    const hidden = typed.replace(people!, "an owner");
+    payload[key] = hidden;
+    // The first mention is this field's: whoever approved it is named after.
+    if (key !== "paid_reference") summary = summary.replace(typed.trim(), () => hidden.trim());
   }
-  payload.vendor = null;
-  // A void's reason is typed too.
-  const hide = (s: string) => (pattern ? s.replace(pattern, "the vendor") : s);
-  for (const [k, v] of Object.entries(payload)) if (typeof v === "string") payload[k] = hide(v);
-  return { ...entry, summary: hide(summary), payload };
+  return { ...entry, summary: summary.replace(/^an owner/, "An owner"), payload };
 }
 
-/** Entries as this viewer reads them: unchanged for anyone who sees the board's tier. */
-export function entriesForViewer<T extends Entry>(entries: readonly T[], viewer: LedgerViewer, org: { owners_see_vendors?: unknown } | null | undefined): T[] {
+/** Entries as this viewer reads them: unchanged for anyone who sees the board's tier. `members` is everyone in the community. */
+export function entriesForViewer<T extends Entry>(entries: readonly T[], viewer: LedgerViewer, members: readonly MemberName[] | null | undefined): T[] {
   if (visibleTiersFor(viewer).includes("board")) return [...entries];
-  const shown = org?.owners_see_vendors === true;
-  return entries.map((e) => ownerEntry(e, shown));
+  const people = peoplePattern((members ?? []).map((m) => [m.first_name, m.last_name].filter(Boolean).join(" ")));
+  return entries.map((e) => ownerEntry(e, people));
 }
