@@ -93,6 +93,13 @@ const fromStatements = computed(() => !!data.value?.pastYears.includes(data.valu
 watch(data, (d) => {
   if (d && !d.byVendor && view.value === "vendor") view.value = "category";
 });
+// Why the months before a fund opened read $0. One date for every fund is the usual case.
+const openingNote = computed(() => {
+  const o = data.value?.openings ?? [];
+  if (!o.length) return "";
+  if (o.every((f) => f.date === o[0]!.date) && (o.length === 1 ? data.value!.funds.length === 1 || !!data.value!.fund : o.length === data.value!.funds.length)) return `Money before ${formatDay(o[0]!.date)} is in the opening balance.`;
+  return o.map((f) => `${f.name}: money before ${formatDay(f.date)} is in the opening balance.`).join(" ");
+});
 const cameFrom = computed(() => (data.value?.incomeByType ?? []).filter((i) => i.total));
 const period = computed(() => (data.value ? `${formatDay(data.value.period.start)} to ${formatDay(data.value.period.end)}` : ""));
 
@@ -182,6 +189,7 @@ const selectClass = "px-3 py-2 border rounded-md bg-background text-sm";
           </section>
           <p v-if="fromStatements" class="type-meta font-medium" data-testid="finances-from-statements">From bank statements. Figures only: no payers, vendors or individual expenses.</p>
           <p class="type-meta">{{ shownMonth ? monthName + " only" : data.period.kind === "year_to_date" ? "Year to date" : "The whole year" }} · {{ period }}</p>
+          <p v-if="openingNote" class="type-meta" data-testid="finances-opening">{{ openingNote }}</p>
 
           <section class="ios-card p-4 space-y-2" aria-labelledby="fin-months">
             <div class="flex items-center justify-between gap-3">

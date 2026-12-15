@@ -36,6 +36,7 @@ export function searchResults(
       provisions: read.p_provisions,
       rules: read.p_rules,
       ledger: [...(read.p_ledger_owners ?? []), ...(read.p_ledger_board ?? [])],
+      memberNames: read.p_member_names,
       documents: read.p_documents,
       announcements: read.p_emails,
     },

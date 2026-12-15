@@ -248,6 +248,28 @@ describe("names inside a title, as an owner reads it", () => {
   });
 });
 
+describe("money inside an opening balance", () => {
+  const opened = (op: string | null, res: string | null, over: Partial<FinancesInput> = {}) =>
+    buildFinances(base({ funds: funds.map((f) => ({ ...f, opening_balance_date: f.id === OP ? op : res })), ...over })).openings;
+
+  it("names each viewed fund that opened after the period starts, and no other", () => {
+    expect(opened("2027-02-15", "2027-01-01")).toEqual([{ name: "Operating", date: "2027-02-15" }]);
+    expect(opened("2027-02-15", null, { fund: RES })).toEqual([]);
+    expect(opened("2027-02-15", null, { month: "2027-03" })).toEqual([]);
+  });
+
+  it("an owner is not told of a fund hidden from owners", () => {
+    const hidden = { id: "f-hidden", name: "Legal fund", kind: "special", status: "active", owner_visible: false, opening_balance_date: "2027-02-15" };
+    expect(buildFinances(base({ viewer: "owner", funds: [...funds, hidden] })).openings).toEqual([]);
+    expect(buildFinances(base({ funds: [...funds, hidden] })).openings).toEqual([{ name: "Legal fund", date: "2027-02-15" }]);
+  });
+
+  it("a year from bank statements is not cut by it, so says nothing", () => {
+    const entry = { date: "2026-03-01", direction: "out" as const, amount: 5, category: "admin", fund: OP };
+    expect(opened("2027-01-01", null, { year: 2026, pastYears: [{ year: 2026, entries: [entry] }] })).toEqual([]);
+  });
+});
+
 describe("edges", () => {
   it("a community with no fund yet shows its spending", () => {
     expect(buildFinances(base({ funds: [], expenses: [exp("e1", "2027-02-01", 12, "admin")] })).moneyOut).toBe(12);

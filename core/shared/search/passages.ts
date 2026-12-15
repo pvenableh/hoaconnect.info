@@ -60,6 +60,8 @@ export interface PassageSources {
   provisions?: Row[];
   rules?: Row[];
   ledger?: Row[];
+  /** Everyone's names here, to leave out of an owner's copy of the ledger. Never a passage. */
+  memberNames?: Row[];
   documents?: Row[];
   announcements?: Row[];
 }
@@ -176,8 +178,8 @@ export function scorePassages(
   // admins and board seats keep the permanent record.
   const ledgerShown = viewer.ledger.isAdmin || viewer.ledger.isBoard || anyFinanceOn((org as any)?.modules);
   if (ledgerShown && visibilityFilter(viewer.ledger)) {
-    // Before scoring, so a search for a hidden vendor finds nothing to say.
-    const entries = entriesForViewer(filterVisible((sources.ledger ?? []) as Array<AskableEntry & { visibility?: unknown }>, viewer.ledger), viewer.ledger, org as any);
+    // Before scoring, so a search for an owner who was paid finds nothing to say.
+    const entries = entriesForViewer(filterVisible((sources.ledger ?? []) as Array<AskableEntry & { visibility?: unknown }>, viewer.ledger), viewer.ledger, sources.memberNames);
     const question = terms.join(" ");
     const scored = entries.map((entry) => {
       const text = embeddableLedgerText(entry);

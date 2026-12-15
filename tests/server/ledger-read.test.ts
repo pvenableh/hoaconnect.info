@@ -28,7 +28,6 @@ const entry = (id: string, event_type: string, visibility: string, day: number, 
 /** Lenox: three owner-visible entries and two board-only; one owners entry elsewhere. */
 function seedLedger() {
   orgModules = null;
-  ownersSeeVendors = null;
   ledger = [
     entry("e1", "billing_run", "board", 1),
     entry("e2", "charge_corrected", "board", 2),
@@ -40,7 +39,6 @@ function seedLedger() {
 }
 
 let orgModules: Record<string, unknown> | null = null;
-let ownersSeeVendors: boolean | null = null;
 
 const membership = (over: Record<string, unknown>) => ({
   id: "m-me",
@@ -70,7 +68,7 @@ function runSpec(spec: any): any[] {
   if (spec.collection === "hoa_members") return members.filter((m) => matches(m, spec.filter));
   if (spec.collection === "hoa_organizations") {
     const id = spec.filter.id?._eq ?? SLUGS[spec.filter.slug._eq];
-    return id ? [{ id, modules: orgModules, owners_see_vendors: ownersSeeVendors }] : [];
+    return id ? [{ id, modules: orgModules }] : [];
   }
   const rows = ledger.filter((r) => matches(r, spec.filter));
   if ("count" in spec) {
@@ -140,22 +138,23 @@ describe("who reads which tiers", () => {
     }
   });
 
-  it("a paid vendor's name reaches an owner only while the community shows vendors; the board reads it always", async () => {
-    const paid = {
-      ...entry("p1", "expense_recorded", "owners", 7),
-      summary: "Acme Roofing LLC was paid $700.00 for Gutters (Repairs and maintenance).",
-      payload: { title: "Gutters", vendor: "Acme Roofing LLC", category: "Repairs and maintenance", amount: "700.00", paid_reference: "Bank: ZELLE TO JANE DOE", bank_transaction: "t1" },
-    };
-    ledger = [paid];
-    members = [membership({})];
-    expect(JSON.stringify(await read({ orgId: ORG }))).not.toMatch(/acme|jane doe|"t1"/i);
-    ownersSeeVendors = true;
-    const shown = JSON.stringify(await read({ orgId: ORG }));
-    expect(shown).toContain("Acme Roofing LLC");
-    expect(shown).not.toMatch(/jane doe|"t1"/i);
-    ownersSeeVendors = false;
-    members = [membership({ role: "role-admin" })];
-    expect((await read({ orgId: ORG })).entries).toEqual([paid]);
+  it("an owner reads the vendor paid, not the bank's wording nor another owner who was paid; the board reads it all", async () => {
+    const paid = (id: string, vendor: string) => ({
+      ...entry(id, "expense_recorded", "owners", 7),
+      summary: `${vendor} was paid $700.00 for Gutters (Repairs and maintenance).`,
+      payload: { title: "Gutters", vendor, paid_reference: "Bank: ZELLE TO SOMEONE", bank_transaction: "t1" },
+    });
+    ledger = [paid("p1", "Acme Roofing LLC"), paid("p2", "Jane Doe")];
+    const jane = membership({ id: "m-jane", user: "u-jane", first_name: "Jane", last_name: "Doe" });
+    members = [membership({}), jane];
+    const read1 = await read({ orgId: ORG });
+    expect(read1.entries.map((e: any) => e.summary)).toEqual([
+      "Acme Roofing LLC was paid $700.00 for Gutters (Repairs and maintenance).",
+      "An owner was paid $700.00 for Gutters (Repairs and maintenance).",
+    ]);
+    expect(JSON.stringify(read1)).not.toMatch(/jane doe|zelle|"t1"/i);
+    members = [membership({ role: "role-admin" }), jane];
+    expect((await read({ orgId: ORG })).entries).toEqual(ledger);
   });
 
   it("404s a resident once every money surface is off; the board and admins keep the record", async () => {

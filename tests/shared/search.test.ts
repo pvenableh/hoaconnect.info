@@ -149,12 +149,13 @@ describe("Guided search — member-safe results", () => {
     expect(found(viewer(["member", "board_member"])).length).toBeGreaterThan(1);
   });
 
-  it("searching a vendor's name tells an owner nothing while vendors are the board's", () => {
-    const ledger = [{ id: "paid", visibility: "owners", event_type: "expense_recorded", occurred_at: "2026-12-01T00:00:00Z", summary: "Acme Roofing was paid $700.00 for Gutters (Repairs and maintenance).", payload: { title: "Gutters", vendor: "Acme Roofing" } }];
-    const found = (org: Record<string, unknown>, v = owner) => buildPassages("acme", { ledger }, v, org, now).map((p) => p.id);
-    expect(found({})).toEqual([]);
-    expect(found({ owners_see_vendors: true })).toEqual(["paid"]);
-    expect(found({}, viewer(["member", "board_member"]))).toEqual(["paid"]);
+  it("an owner finds the vendor paid, and not another owner who was paid", () => {
+    const paid = (id: string, vendor: string) => ({ id, visibility: "owners", event_type: "expense_recorded", occurred_at: "2026-12-01T00:00:00Z", summary: `${vendor} was paid $700.00 for Gutters (Repairs and maintenance).`, payload: { title: "Gutters", vendor } });
+    const sources = { ledger: [paid("v", "Acme Roofing"), paid("o", "Jane Doe")], memberNames: [{ first_name: "Jane", last_name: "Doe" }] };
+    const found = (q: string, v = owner) => buildPassages(q, sources, v, {}, now).map((p) => p.id);
+    expect(found("acme")).toEqual(["v"]);
+    expect(found("jane doe")).toEqual([]);
+    expect(found("jane doe", viewer(["member", "board_member"]))).toEqual(["o"]);
   });
 
   it("with every money surface off, residents get no ledger passage and the board keeps the record", () => {

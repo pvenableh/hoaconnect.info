@@ -40,7 +40,7 @@ export function searchSpecs(orgId: string, userId: string, q: string, now = new 
       fields: [
         "modules", "feature_locks", "phone", "email", "street_address", "city", "state", "zip", "timezone",
         "payment_instructions", "default_monthly_dues", "late_fee_enabled", "late_fee_amount", "late_fee_kind",
-        "payment_grace_period_days", "owners_see_vendors",
+        "payment_grace_period_days",
       ],
       limit: 1,
     },
@@ -87,6 +87,8 @@ export function searchSpecs(orgId: string, userId: string, q: string, now = new 
       limit: LEDGER_WINDOW,
     };
   }
+  // Never returned: an owner's copy of an expense's entry leaves out another owner who was paid (ledger/owner-view.ts).
+  specs.p_member_names = { collection: "hoa_members", filter: org, fields: ["first_name", "last_name"], limit: -1 };
   specs.p_documents = {
     collection: "hoa_documents",
     filter: scoped({ status: { _eq: "published" } }, anyTermFilter(["title"], terms)),

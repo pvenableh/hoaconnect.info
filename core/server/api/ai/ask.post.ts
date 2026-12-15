@@ -178,7 +178,7 @@ export default defineEventHandler(async (event) => {
   let decision = routeQuestion(routeInput);
   // Only a passages-only answer is ever stored, so only such a turn looks.
   const cacheable = !found.answers.length && found.passages.length > 0;
-  const tiers = viewerTiers(found.viewer, found.org);
+  const tiers = viewerTiers(found.viewer);
   const hash = answerCacheHash(orgId, "ask", tiers, question);
   const stored = decision.route === "compose" && cacheable ? await readAnswerCache(orgId, hash) : null;
   if (stored && cacheEntryValid(stored.sources, sourcesOf(found.passages))) {

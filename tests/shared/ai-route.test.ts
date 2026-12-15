@@ -184,11 +184,6 @@ describe("the answer cache", () => {
     );
   });
 
-  it("an answer written while owners saw vendors is not reused once they do not", () => {
-    const owner = { ledgerTiers: ["owners"], governing: false, staff: false };
-    expect(tiersKey({ ...owner, vendors: true })).not.toBe(tiersKey({ ...owner, vendors: false }));
-  });
-
   it("is valid while every cited source is unchanged", () => {
     expect(cacheEntryValid(sources, [...sources, { collection: "hoa_documents", id: "d", updated: null }])).toBe(true);
   });
