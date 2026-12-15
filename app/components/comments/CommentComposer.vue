@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { toast } from "vue-sonner";
-import { INTERNAL_NOTES_KEY } from "#core/app/composables/useComments";
+import { INTERNAL_NOTES_KEY, mentionedUserIds } from "#core/app/composables/useComments";
 
 const props = withDefaults(
   defineProps<{
@@ -37,7 +37,6 @@ const { paused: postingPaused, composerLine: postingPausedLine } = usePostingPau
 
 const body = ref("");
 const attachments = ref<string[]>([]);
-const mentionedUsers = ref<string[]>([]);
 const isInternal = ref(false);
 const saving = useSaving();
 const editorRef = ref<{ clear: () => void; focus: () => void } | null>(null);
@@ -57,12 +56,6 @@ function focus(internal?: boolean) {
 }
 defineExpose({ focus });
 
-const onMention = (u: { id: string }) => {
-  if (u?.id && !mentionedUsers.value.includes(u.id)) {
-    mentionedUsers.value.push(u.id);
-  }
-};
-
 const isEmpty = computed(() => {
   const text = body.value.replace(/<[^>]*>/g, "").trim();
   return text.length === 0 && attachments.value.length === 0;
@@ -72,6 +65,8 @@ const submit = async () => {
   if (isEmpty.value) return;
   await saving.run(async () => {
     try {
+      // From the text as posted: a mention deleted before posting is not one.
+      const mentionedUsers = mentionedUserIds(body.value);
       // Through the route only where the thread has one (a helper's view);
       // staff post internal notes to Directus like any comment.
       if (isInternal.value && internalNotes?.routed()) {
@@ -79,7 +74,7 @@ const submit = async () => {
           body: body.value,
           parentComment: props.parentComment,
           attachments: attachments.value,
-          mentionedUsers: mentionedUsers.value,
+          mentionedUsers,
         });
       } else {
         await createComment({
@@ -87,12 +82,11 @@ const submit = async () => {
           parentComment: props.parentComment,
           attachments: attachments.value,
           isInternal: isInternal.value,
-          mentionedUsers: mentionedUsers.value,
+          mentionedUsers,
         });
       }
       body.value = "";
       attachments.value = [];
-      mentionedUsers.value = [];
       isInternal.value = false;
       editorRef.value?.clear();
       emit("posted");
@@ -117,7 +111,6 @@ const submit = async () => {
       :show-toolbar="!compact"
       allow-file-attachments
       upload-source="comment"
-      @mention="onMention"
       @submit="submit"
     />
 

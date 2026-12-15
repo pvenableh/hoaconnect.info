@@ -88,6 +88,16 @@ export function buildCommentTree(flat: Comment[]): CommentNode[] {
 }
 
 /**
+ * The user ids @mentioned in a comment's HTML, as ChannelEditor (TipTap's
+ * Mention) writes them, each once and in order. Browser only.
+ */
+export function mentionedUserIds(html: string): string[] {
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  const ids = [...doc.querySelectorAll('[data-type="mention"][data-id]')].map((el) => el.getAttribute("data-id") ?? "");
+  return [...new Set(ids.filter(Boolean))];
+}
+
+/**
  * Internal notes read and written through a route instead of Directus, for a
  * viewer whose Directus role leaves them out (a helper on /manage/inquiries;
  * docs/spec-delegation.md). CommentThread provides it; its composers post
@@ -279,6 +289,8 @@ export const useComments = (
       payload.mentioned_users = input.mentionedUsers.length ? input.mentionedUsers : null;
     }
     const updated = await update(id, payload);
+    // The server tells only people this edit newly mentions, once each.
+    if (input.mentionedUsers?.length) announce("hoa_comments", id, "update");
     await refresh();
     return updated;
   };

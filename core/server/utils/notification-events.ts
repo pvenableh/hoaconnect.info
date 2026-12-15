@@ -21,12 +21,14 @@ import { withMemberName } from "#core/shared/members/display-name";
 import { memberNamePartsFor } from "./member-names";
 import { orgTimeZone } from "#core/shared/org-timezone";
 import { RESIDENCY_UNIT_FIELDS, standingFor, type MemberResidency } from "#core/shared/members/residency";
-import { readItem, readItems, readNotifications } from "@directus/sdk";
+import { readItem, readItems, readNotifications, readRevisions } from "@directus/sdk";
 import {
+  mentionedIds,
   planNotifyEvent,
   type NotifyAudience,
   type NotifyEventPlan,
 } from "#core/shared/notifications/events";
+import { commentReaders } from "./comment-access";
 import { notifyUsers } from "./notify";
 import { readMemberTimeZones } from "./member-time-zones";
 
@@ -74,6 +76,8 @@ const HYDRATE_FIELDS: Record<string, string[]> = {
     "status",
     "body",
     "is_internal",
+    "is_hidden",
+    "mentioned_users",
     "target_collection",
     "target_id",
     "organization",
@@ -167,9 +171,6 @@ export async function announceEvent(input: {
     return { ok: false, reason: "already announced" };
   }
 
-  const recipients = await resolveAudience(orgId, plan.audience, item);
-  if (!recipients.length) return { ok: true, bell: 0, push: 0, email: 0 };
-
   const send = (p: NotifyEventPlan, to: string[]) =>
     notifyUsers({
       organizationId: orgId,
@@ -187,6 +188,23 @@ export async function announceEvent(input: {
       email: p.email ? { ...p.email, emailType: "notice", badgeLabel: "Meeting" } : null,
     });
 
+  const counts = { bell: 0, push: 0, email: 0 };
+  const add = (c: { bell: number; push: number; email: number }) => {
+    counts.bell += c.bell;
+    counts.push += c.push;
+    counts.email += c.email;
+  };
+
+  if (input.collection === "hoa_comments") {
+    const { mentioned, others } = await commentRecipients(orgId, plan, item);
+    if (mentioned.length) add(await send({ ...plan, ...plan.mention }, mentioned));
+    if (others.length) add(await send(plan, others));
+    return { ok: true, ...counts };
+  }
+
+  const recipients = await resolveAudience(orgId, plan.audience, item);
+  if (!recipients.length) return { ok: true, ...counts };
+
   // A meeting's time reads on each person's own clock when they chose one
   // (Account › Language and time zone): one send per zone, the rest as planned.
   const zones =
@@ -200,12 +218,6 @@ export async function announceEvent(input: {
     if (z) byZone.set(z, [...(byZone.get(z) ?? []), u]);
     else onCommunity.push(u);
   }
-  const counts = { bell: 0, push: 0, email: 0 };
-  const add = (c: { bell: number; push: number; email: number }) => {
-    counts.bell += c.bell;
-    counts.push += c.push;
-    counts.email += c.email;
-  };
   if (onCommunity.length) add(await send(plan, onCommunity));
   for (const [zone, to] of byZone) add(await send(planIn(zone, true) ?? plan, to));
 
@@ -238,6 +250,90 @@ async function alreadyAnnounced(plan: NotifyEventPlan): Promise<boolean> {
   }
 }
 
+/**
+ * Who hears about a comment, split by what they read: `mentioned` are told they
+ * were mentioned, `others` that someone commented. Nobody is in both, and
+ * nobody is told twice about one comment, however often it is edited or
+ * announced: a bell row naming it is the record of who was told.
+ *
+ *   posted   everyone it mentions who may read it, and the conversation
+ *   edited   only people this edit newly mentions
+ *
+ * Someone mentioned who may not read the comment hears nothing at all, not even
+ * as a past commenter.
+ */
+async function commentRecipients(
+  orgId: string,
+  plan: NotifyEventPlan,
+  item: Record<string, any>
+): Promise<{ mentioned: string[]; others: string[] }> {
+  const nobody = { mentioned: [], others: [] };
+  const edited = plan.audience.kind === "mentioned";
+  const named = plan.mention?.userIds ?? [];
+
+  let fresh = named;
+  if (edited) {
+    const before = await mentionedBeforeEdit(plan.item);
+    fresh = before ? named.filter((id) => !before.has(id)) : [];
+    if (!fresh.length) return nobody;
+  }
+
+  const told = await toldAbout(plan);
+  // Unreadable: a new comment is announced anyway, as alreadyAnnounced does. An
+  // edit is not, since its people may well have been told when it was posted.
+  if (!told && edited) return nobody;
+  const untold = (ids: string[]) => ids.filter((id) => id !== plan.actorId && !told?.has(id));
+
+  const mentioned = await commentReaders(orgId, item, untold(fresh));
+  const others = edited ? [] : await resolveAudience(orgId, plan.audience, item);
+  return { mentioned, others: untold(others).filter((id) => !named.includes(id)) };
+}
+
+/** Who already has a bell row about this item, read or not. Null when unreadable. */
+async function toldAbout(plan: NotifyEventPlan): Promise<Set<string> | null> {
+  try {
+    const rows = (await getTypedDirectus().request(
+      readNotifications({
+        filter: { collection: { _eq: plan.collection }, item: { _eq: plan.item } },
+        fields: ["recipient"],
+        limit: -1,
+      })
+    )) as Array<{ recipient?: unknown }>;
+    return new Set((rows ?? []).map((r) => idOf(r.recipient)).filter(Boolean) as string[]);
+  } catch (e) {
+    console.warn("[notify-event] could not read who was told", (e as Error).message);
+    return null;
+  }
+}
+
+/**
+ * Everyone the comment had mentioned at any point before its latest text edit,
+ * from Directus's revisions, which keep the whole row after every write. The
+ * bell rows cannot answer this alone: someone who muted comments has none, nor
+ * does anyone mentioned before mentions were announced, and fixing a typo must
+ * not tell them. Null (say nothing) when there is no edit, or nothing kept
+ * from before it.
+ */
+async function mentionedBeforeEdit(commentId: string): Promise<Set<string> | null> {
+  try {
+    const rows = (await getTypedDirectus().request(
+      readRevisions({
+        filter: { collection: { _eq: "hoa_comments" }, item: { _eq: commentId } },
+        fields: ["id", "data", "delta"],
+        sort: ["id"],
+        limit: -1,
+      } as never)
+    )) as Array<{ data?: Record<string, unknown> | null; delta?: Record<string, unknown> | null }>;
+    // Hiding or reporting a comment writes a revision too; only an edit's changes the body.
+    const edit = (rows ?? []).findLastIndex((r) => !!r.delta && "body" in r.delta);
+    if (edit < 1) return null;
+    return new Set(rows.slice(0, edit).flatMap((r) => mentionedIds(r.data?.mentioned_users)));
+  } catch (e) {
+    console.warn("[notify-event] could not read the comment's earlier mentions", (e as Error).message);
+    return null;
+  }
+}
+
 /** Turn an audience descriptor into user ids, org-scoped at the read. */
 async function resolveAudience(
   orgId: string,
@@ -256,6 +352,9 @@ async function resolveAudience(
 
     case "participants":
       return participantUserIds(orgId, audience, item);
+
+    case "mentioned":
+      return []; // commentRecipients answers it, from the plan's `mention`
   }
 }
 
@@ -339,8 +438,10 @@ export async function orgAudienceUserIds(orgId: string, audience: string): Promi
 /**
  * The people already in a conversation: everyone who has commented on the same
  * target, plus whoever the target itself points at (a request's submitter and
- * assignee). An internal note goes to staff only — that is the whole meaning of
- * the flag, and the one place where `is_internal` changes anything.
+ * assignee). An internal note goes to staff only, and of them only to those who
+ * may read it: a manager without the area's grant cannot open the note, so must
+ * not receive its text here. If that cannot be read, nobody is told: a missed
+ * bell is a smaller harm than a leaked note.
  */
 async function participantUserIds(
   orgId: string,
@@ -349,7 +450,7 @@ async function participantUserIds(
 ): Promise<string[]> {
   const admin = getTypedDirectus();
 
-  if (item.is_internal) return adminUserIds(orgId);
+  if (item.is_internal) return commentReaders(orgId, item, await adminUserIds(orgId));
 
   const ids = new Set<string>();
 

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { toast } from "vue-sonner";
 import { assetImageUrl } from "#core/shared/asset-url";
-import { INTERNAL_NOTES_KEY, type CommentNode } from "#core/app/composables/useComments";
+import { INTERNAL_NOTES_KEY, mentionedUserIds, type CommentNode } from "#core/app/composables/useComments";
 
 const { confirm } = useConfirm();
 
@@ -111,7 +111,11 @@ const editSaving = useSaving();
 const saveEdit = () =>
   editSaving.run(async () => {
     try {
-      await editComment(props.comment.id, { body: editBody.value });
+      // The mentions are the ones in the text as saved; the attachments aren't edited here.
+      await editComment(props.comment.id, {
+        body: editBody.value,
+        mentionedUsers: mentionedUserIds(editBody.value),
+      });
       isEditing.value = false;
       await afterChange();
     } catch (e) {

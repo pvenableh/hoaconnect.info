@@ -255,6 +255,32 @@ describe("comments", () => {
   });
 });
 
+describe("a comment's mentions", () => {
+  const comment = {
+    id: "c1",
+    status: "published",
+    body: "<p>Hi <span>@Ana</span></p>",
+    target_collection: "hoa_requests",
+    target_id: "req-9",
+    user_created: { id: "u-author", first_name: "Sam", last_name: "Ito" },
+    mentioned_users: ["u-ana", "u-author", "u-ana"],
+  };
+  const edited = (item: Record<string, unknown>) => planNotifyEvent({ collection: "hoa_comments", action: "update", item, itemId: "c1" });
+
+  it("names each person once, never the author, beside the conversation's own wording", () => {
+    const p = plan("hoa_comments", comment)!;
+    expect(p.subject).toBe("Sam Ito commented");
+    expect(p.mention).toEqual({ userIds: ["u-ana"], subject: "Sam Ito mentioned you", message: 'In a comment: "Hi @Ana"' });
+    expect(p.email).toBeUndefined();
+  });
+
+  it("an edit is planned for the mentioned alone, and is not news without one", () => {
+    expect(edited(comment)!.audience).toEqual({ kind: "mentioned" });
+    expect(edited({ ...comment, mentioned_users: null })).toBeNull();
+    expect(edited({ ...comment, mentioned_users: ["u-author"] })).toBeNull();
+  });
+});
+
 describe("announcements (server-created only)", () => {
   const announcement = {
     id: "a1",
