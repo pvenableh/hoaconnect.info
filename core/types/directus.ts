@@ -2055,6 +2055,37 @@ export interface HoaMeetingAttendee {
 	date_updated?: string | null;
 }
 
+export interface HoaMeetingPaper {
+	/** @primaryKey */
+	id: string;
+	/** @required */
+	meeting: HoaMeeting | string;
+	/** @required */
+	organization: HoaOrganization | string;
+	/** @required */
+	kind: 'agenda' | 'minutes';
+	/** @required @description draft until first posted; approved is minutes only */
+	status: 'draft' | 'posted' | 'approved';
+	/** @description <meeting>:<kind>, one paper of each kind per meeting (unique) */
+	paper_key: string;
+	/** @description The working copy: PaperBlock[] (core/shared/meetings/paper/blocks.ts) */
+	blocks?: unknown[] | null;
+	/** @description What members see: PaperBlock[]; null until posted */
+	posted_blocks?: unknown[] | null;
+	posted_at?: string | null;
+	posted_by?: DirectusUser | string | null;
+	revised_at?: string | null;
+	approved_at?: string | null;
+	approved_at_meeting?: HoaMeeting | string | null;
+	pdf_file?: DirectusFile | string | null;
+	sent_at?: string | null;
+	sent_count?: number | null;
+	user_created?: DirectusUser | string | null;
+	date_created?: string | null;
+	user_updated?: DirectusUser | string | null;
+	date_updated?: string | null;
+}
+
 export interface HoaMeetingRsvp {
 	/** @primaryKey */
 	id: string;
@@ -5089,6 +5120,7 @@ export interface Schema {
 	hoa_mailing_list_members: HoaMailingListMember[];
 	hoa_mailing_lists: HoaMailingList[];
 	hoa_meeting_attendees: HoaMeetingAttendee[];
+	hoa_meeting_papers: HoaMeetingPaper[];
 	hoa_meeting_rsvps: HoaMeetingRsvp[];
 	hoa_meetings: HoaMeeting[];
 	hoa_meetings_files: HoaMeetingsFile[];
@@ -5287,6 +5319,7 @@ export enum CollectionNames {
 	hoa_mailing_list_members = 'hoa_mailing_list_members',
 	hoa_mailing_lists = 'hoa_mailing_lists',
 	hoa_meeting_attendees = 'hoa_meeting_attendees',
+	hoa_meeting_papers = 'hoa_meeting_papers',
 	hoa_meeting_rsvps = 'hoa_meeting_rsvps',
 	hoa_meetings = 'hoa_meetings',
 	hoa_meetings_files = 'hoa_meetings_files',

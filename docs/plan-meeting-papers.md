@@ -269,6 +269,13 @@ run once at the end.
 
 MP.2 and MP.5 are the two large ones. MP.5 depends only on MP.0, so it can be built beside MP.2–MP.4.
 
+### Progress
+
+- MP.0, MP.1: on `main` (`2bdf371b`). `hoa_meeting_papers` applied 2026-12-15.
+- Two packages re-cut so they can run side by side: **MP.2** also owns the Post / Post changes
+  controls in the editor; **MP.3** is the member view alone.
+- Reposting approved minutes withdraws the approval. A save over a limit is refused, never cut.
+
 ### How it is run
 
 The conductor session writes no feature code: one nested session per package, each in its own

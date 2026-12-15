@@ -54,11 +54,51 @@ function withoutReports(filter: Record<string, unknown>) {
 }
 
 interface ChunkRow {
+  source_collection?: string | null;
+  source_id?: string | null;
   audience?: string | null;
   source_title?: string | null;
   section?: string | null;
   chunk_text?: string | null;
   embedding?: number[] | null;
+}
+
+const SOURCES = ["hoa_financial_reports", "hoa_governance", "hoa_documents"] as const;
+const sourceKey = (collection: unknown, id: unknown) => `${collection}:${id}`;
+
+/**
+ * Of the sources these passages came from, the ones this reader may be quoted
+ * now: published, and a report only to its audience. A chunk is a copy made
+ * when its source was last indexed, and indexing never throws, so a source
+ * unpublished, or a report closed to owners, while it failed keeps its old
+ * chunks. The source decides. One request for all of them; if it fails, none.
+ */
+async function sourcesOpenNow(orgId: string, rows: readonly ChunkRow[], narrowed: boolean): Promise<Set<string>> {
+  const specs: Record<string, { collection: string; filter: Record<string, unknown>; fields: string[]; limit: number }> = {};
+  for (const collection of SOURCES) {
+    const ids = [...new Set(rows.filter((r) => r.source_collection === collection && r.source_id).map((r) => String(r.source_id)))];
+    if (!ids.length) continue;
+    specs[collection] = {
+      collection,
+      filter: { _and: [{ organization: { _eq: orgId } }, { id: { _in: ids } }] },
+      fields: collection === "hoa_financial_reports" ? ["id", "status", "audience"] : ["id", "status"],
+      limit: -1,
+    };
+  }
+  const open = new Set<string>();
+  if (!Object.keys(specs).length) return open;
+  try {
+    const read = (await readItemsBatch(specs)) as Record<string, Array<{ id: string; status?: string | null; audience?: string | null }>>;
+    for (const [collection, sources] of Object.entries(read)) {
+      for (const s of sources ?? []) {
+        const closed = narrowed && collection === "hoa_financial_reports" && chunkAudience(s.audience) !== "owners";
+        if (s.status === "published" && !closed) open.add(sourceKey(collection, s.id));
+      }
+    }
+  } catch (err: any) {
+    console.warn("[rag] could not check the sources; quoting none of them:", err?.message || err);
+  }
+  return open;
 }
 
 export interface RagRetrieval {
@@ -75,8 +115,9 @@ export interface RagRetrieval {
  *
  * `tiers` is what the caller may read (the ledger's `visibleTiersFor`). Owners
  * pass `["owners"]` and never receive a `board` chunk: the filter runs in the
- * query AND again on the rows. The default is owners-only, so a caller that
- * forgets the argument fails closed.
+ * query AND again on the rows. Every reader's passages are then checked against
+ * their sources as they are now (`sourcesOpenNow`). The default is owners-only,
+ * so a caller that forgets the argument fails closed.
  */
 export async function retrieveRagContext(
   orgId: string,
@@ -113,7 +154,7 @@ export async function retrieveRagContext(
       `${url}/items/ai_doc_chunks?filter=${encodeURIComponent(JSON.stringify(filter))}&fields=${encodeURIComponent(fields)}&limit=${MAX_SCAN}`,
       { headers: { Authorization: `Bearer ${token}` } }
     );
-  const base = "source_title,section,chunk_text,embedding";
+  const base = "source_collection,source_id,source_title,section,chunk_text,embedding";
   const org = { organization: { _eq: orgId } };
   let res: Response;
   if (!narrowed) {
@@ -136,11 +177,16 @@ export async function retrieveRagContext(
     .filter((r) => (narrowed ? chunkAudience(r.audience) === "owners" : true));
   if (!rows.length) return { block: null, topScore: 0 };
 
-  const scored = rows
+  const ranked = rows
     .map((r) => ({ r, score: cosineSimilarity(qv, r.embedding as number[]) }))
     .sort((a, b) => b.score - a.score);
-  const topScore = scored[0]?.score ?? 0;
-  const top = scored.slice(0, TOP_K).filter((s) => s.score >= RAG_MIN_SCORE);
+  // Checked before the top few are taken, so a source left out does not use up their places.
+  const matched = ranked.filter((s) => s.score >= RAG_MIN_SCORE);
+  const open = await sourcesOpenNow(orgId, matched.map((s) => s.r), narrowed);
+  const scored = matched.filter((s) => open.has(sourceKey(s.r.source_collection, s.r.source_id)));
+  // With nothing matched, the near miss is still worth logging; a source left out is not.
+  const topScore = (matched.length ? scored : ranked)[0]?.score ?? 0;
+  const top = scored.slice(0, TOP_K);
   if (!top.length) return { block: null, topScore };
 
   const passages = top.map((s, i) => {

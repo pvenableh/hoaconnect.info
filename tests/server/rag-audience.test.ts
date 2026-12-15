@@ -3,6 +3,7 @@
  *
  * Pins two promises: a published report is cited by title and period, and a
  * board-only report never reaches an owner (in the query, and again on the rows).
+ * And that nothing unpublished is quoted to anyone, whatever the index still holds.
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
@@ -31,6 +32,10 @@ type Call = { url: string; method: string; body: any };
 let calls: Call[];
 let reportRow: any;
 let chunkRows: any[];
+/** The sources as they stand now, for the check at answer time. */
+let now: Record<string, any[]>;
+let checks: Record<string, any>[];
+let checkFails: boolean;
 
 function json(data: unknown) {
   return new Response(JSON.stringify({ data }), { status: 200 });
@@ -52,6 +57,23 @@ beforeEach(() => {
     file: { id: "file-1", type: "application/pdf" },
   };
   chunkRows = [];
+  now = {
+    hoa_financial_reports: [
+      { id: "rep-1", status: "published", audience: "owners" },
+      { id: "rep-2", status: "published", audience: "board" },
+    ],
+    hoa_governance: [{ id: "gov-1", status: "published" }],
+    hoa_documents: [{ id: "doc-1", status: "published" }],
+  };
+  checks = [];
+  checkFails = false;
+  (globalThis as any).readItemsBatch = async (specs: Record<string, any>) => {
+    checks.push(specs);
+    if (checkFails) throw new Error("socket hang up");
+    return Object.fromEntries(
+      Object.entries(specs).map(([k, spec]) => [k, (now[spec.collection] ?? []).filter((x) => spec.filter._and[1].id._in.includes(x.id))])
+    );
+  };
   globalThis.fetch = (async (input: any, init: RequestInit = {}) => {
     const url = String(input);
     const method = init.method ?? "GET";
@@ -137,9 +159,9 @@ describe("ingest of a financial report", () => {
 });
 
 describe("retrieval by tier", () => {
-  const ownersReport = { source_title: "2026 Budget (Jan 2026 – Dec 2026)", section: null, chunk_text: "Dues are $300.", embedding: [1, 0], audience: "owners" };
-  const boardReport = { source_title: "Draft Reserve Study (as of Jun 30, 2026)", section: null, chunk_text: "Board-only shortfall.", embedding: [1, 0], audience: "board" };
-  const oldDoc = { source_title: "Bylaws", section: "4.2", chunk_text: "Quorum is 10%.", embedding: [1, 0] };
+  const ownersReport = { source_collection: "hoa_financial_reports", source_id: "rep-1", source_title: "2026 Budget (Jan 2026 – Dec 2026)", section: null, chunk_text: "Dues are $300.", embedding: [1, 0], audience: "owners" };
+  const boardReport = { source_collection: "hoa_financial_reports", source_id: "rep-2", source_title: "Draft Reserve Study (as of Jun 30, 2026)", section: null, chunk_text: "Board-only shortfall.", embedding: [1, 0], audience: "board" };
+  const oldDoc = { source_collection: "hoa_governance", source_id: "gov-1", source_title: "Bylaws", section: "4.2", chunk_text: "Quorum is 10%.", embedding: [1, 0] };
 
   it("an owner's answer cites the published report by title and period", async () => {
     chunkRows = [ownersReport];
@@ -206,5 +228,76 @@ describe("retrieval by tier", () => {
     await retrieveRagContext("org-1", "quorum?", "u1", ["owners"]);
     expect(seen).toHaveLength(3);
     expect(decodeURIComponent(seen[2]!)).not.toContain('"audience"');
+  });
+
+  // Indexing never throws: a report closed, or anything unpublished, while it failed keeps its old chunks.
+  const pets = { source_collection: "hoa_documents", source_id: "doc-1", source_title: "Pet Policy", section: null, chunk_text: "Two dogs per home.", embedding: [1, 0] };
+  const everyone = [["an owner", ["owners"]], ["staff", ["owners", "board"]]] as const;
+  const ask = (tiers: readonly ("owners" | "board")[] = ["owners"]) => retrieveRagContext("org-1", "how many dogs?", "u1", tiers);
+
+  it("a failed re-index leaves the owners' chunks, and an owner still gets none of them", async () => {
+    chunkRows = [ownersReport, oldDoc];
+    reportRow.audience = "board";
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = (async (input: any, init: any = {}) => {
+      if (String(input).includes("/items/hoa_financial_reports/")) throw new Error("socket hang up");
+      return (origFetch as any)(input, init);
+    }) as any;
+    expect((await ingestItem("hoa_financial_reports", "rep-1")).status).toBe("skipped");
+    now.hoa_financial_reports = [{ id: "rep-1", status: "published", audience: "board" }];
+    const r = await ask();
+    expect(r.block).not.toContain("Dues are $300.");
+    expect(r.block).not.toContain("2026 Budget");
+    expect(r.block).toContain("Quorum is 10%.");
+    expect((await ask(["owners", "board"])).block).toContain("Dues are $300.");
+  });
+
+  it("an owner gets no passage of a report of an audience this code does not know", async () => {
+    chunkRows = [ownersReport];
+    now.hoa_financial_reports = [{ id: "rep-1", status: "published", audience: "committee" }];
+    expect(await ask()).toEqual({ block: null, topScore: 0 });
+  });
+
+  describe.each(everyone)("%s", (_who, tiers) => {
+    it.each([
+      ["report", ownersReport],
+      ["rule", oldDoc],
+      ["document", pets],
+    ])("is quoted a published %s, and nothing once it is a draft, archived, withdrawn or deleted", async (_kind, chunk) => {
+      chunkRows = [chunk];
+      expect((await ask(tiers)).block).toContain(chunk.chunk_text);
+      for (const status of ["draft", "archived", "withdrawn", null]) {
+        now[chunk.source_collection] = [{ id: chunk.source_id, status, audience: "owners" }];
+        expect(await ask(tiers)).toEqual({ block: null, topScore: 0 });
+      }
+      now[chunk.source_collection] = [];
+      expect(await ask(tiers)).toEqual({ block: null, topScore: 0 });
+    });
+
+    it("is quoted nothing when that check fails", async () => {
+      chunkRows = [ownersReport, oldDoc, pets];
+      checkFails = true;
+      expect(await ask(tiers)).toEqual({ block: null, topScore: 0 });
+    });
+  });
+
+  it("what is left out does not crowd out what may be read", async () => {
+    chunkRows = [...Array.from({ length: 12 }, () => ({ ...pets })), oldDoc];
+    now.hoa_documents = [{ id: "doc-1", status: "archived" }];
+    expect((await ask()).block).toContain("Quorum is 10%.");
+  });
+
+  it("asks once, for this community's sources that matched, and not at all when nothing did", async () => {
+    chunkRows = [ownersReport, { ...ownersReport }, oldDoc, pets];
+    await ask();
+    expect(checks).toHaveLength(1);
+    expect(Object.keys(checks[0]!)).toEqual(["hoa_financial_reports", "hoa_governance", "hoa_documents"]);
+    expect(checks[0]!.hoa_financial_reports).toMatchObject({
+      filter: { _and: [{ organization: { _eq: "org-1" } }, { id: { _in: ["rep-1"] } }] },
+      fields: ["id", "status", "audience"],
+    });
+    chunkRows = [{ ...oldDoc, embedding: [0, 1] }];
+    expect((await ask()).block).toBeNull();
+    expect(checks).toHaveLength(1);
   });
 });

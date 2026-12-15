@@ -94,6 +94,7 @@ export default defineEventHandler(async (event) => {
   }
   // Ask the HOA. Neither call throws; the catch covers anything before their own try.
   // Withdrawn leaves the index; a published report is re-read on any edit (audience, title, period).
+  // If that fails, the old chunks stay, and owners still get none of a closed report: retrieveRagContext checks the report itself.
   try {
     if (after.status === "withdrawn") await removeItemChunks("hoa_financial_reports", id);
     else if (after.status === "published") await ingestItem("hoa_financial_reports", id, { userId: viewer.userId });
