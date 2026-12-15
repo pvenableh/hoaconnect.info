@@ -10,6 +10,16 @@
       ],
       "port": 3000,
       "autoPort": true
+    },
+    {
+      "name": "hoaconnect-stripe",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": [
+        "-c",
+        "sh .claude/dev-stripe.sh"
+      ],
+      "port": 3000,
+      "autoPort": true
     }
   ]
 }
