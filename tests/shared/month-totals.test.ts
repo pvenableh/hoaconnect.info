@@ -56,7 +56,7 @@ describe("one source for a year", () => {
   });
 
   it("a hidden fund's lines reach no owner", () => {
-    const months = [{ ...typedMonth("2027-01", 100), lines: [line("expense", "utilities", 100), line("expense", "repairs_maintenance", 4321, "f-res")] }];
+    const months = [{ ...typedMonth("2027-01", 100), lines: [line("expense", "utilities", 100), line("expense", "maintenance", 4321, "f-res")] }];
     expect(JSON.stringify(build({ typedMonths: months }))).not.toContain("4321");
     expect(build({ viewer: "board", typedMonths: months }).moneyOut).toBe(4421);
   });
