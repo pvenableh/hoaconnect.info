@@ -987,6 +987,17 @@ describe("platform subscriptions — events that must not move anyone", () => {
     expect(account()).toMatchObject({ subscription_status: "trial" });
   });
 
+  it("a trial counts once its card is in, not when the form opens or is left", async () => {
+    Object.assign(account(), { subscription_status: "expired", status: "suspended" });
+    const before = { ...account() };
+    const trial = { status: "trialing", trial_end: 1800000000, pending_setup_intent: "seti_1" };
+    await send("customer.subscription.created", sub(trial));
+    await send("customer.subscription.deleted", sub({ ...trial, status: "canceled" }));
+    expect(account()).toEqual(before);
+    await send("customer.subscription.updated", sub({ ...trial, pending_setup_intent: null }));
+    expect(account()).toMatchObject({ subscription_status: "trial", status: "active", stripe_subscription_id: "sub_new", trial_ends_at: new Date(1800000000000).toISOString() });
+  });
+
   it("payment records the subscription, its seats and its interval", async () => {
     await send("customer.subscription.updated", sub());
     expect(account()).toMatchObject({ subscription_status: "active", stripe_subscription_id: "sub_new", seats_purchased: 3, billing_cycle: "yearly" });

@@ -8,8 +8,10 @@ import type { Stripe, StripeElements } from "@stripe/stripe-js";
 
 const props = defineProps<{
   accountId: string;
-  priceId: string;
-  billingCycle: "monthly" | "yearly";
+  /** The agency plan's prices. With both, the person picks; with one, that is the plan. */
+  prices: { monthly?: string; yearly?: string };
+  /** The interval shown first. */
+  billingCycle?: "monthly" | "yearly" | null;
   email: string;
   name?: string;
   trialDays?: number;
@@ -19,6 +21,16 @@ const emit = defineEmits<{ success: []; error: [error: Error] }>();
 
 const config = useRuntimeConfig();
 
+type Cycle = "monthly" | "yearly";
+const cycleItems = computed(() =>
+  [
+    { value: "monthly", label: "Monthly" },
+    { value: "yearly", label: "Yearly" },
+  ].filter((i) => props.prices[i.value as Cycle])
+);
+const first = props.billingCycle;
+const cycle = ref<Cycle>(first && props.prices[first] ? first : props.prices.monthly ? "monthly" : "yearly");
+
 const isElementLoading = ref(true);
 const isElementReady = ref(false);
 const saving = useSaving();
@@ -27,7 +39,12 @@ const subData = ref<{
   clientSecret: string;
   type: "setup_intent" | "payment_intent";
   seats: number;
+  amountDueCents?: number | null;
 } | null>(null);
+const dueToday = computed(() => {
+  const cents = subData.value?.amountDueCents;
+  return cents ? new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(cents / 100) : null;
+});
 
 let stripe: Stripe | null = null;
 let elements: StripeElements | null = null;
@@ -73,7 +90,7 @@ const handleSubmit = async () => {
     } catch (err: any) {
       // The attempt moved on without this form: another tab paid it, or it was
       // replaced or expired while the form sat open.
-      const status = err?.payment_intent?.status;
+      const status = (err?.payment_intent ?? err?.setup_intent)?.status;
       if (status === "succeeded" || status === "processing") return emit("success");
       if (status === "canceled") {
         await openForm();
@@ -85,30 +102,40 @@ const handleSubmit = async () => {
   });
 };
 
+/** Which opening is the latest: an answer to an earlier one, or after leaving, is dropped. */
+let opening = 0;
+
 /** Draw the card form. Opening it again gets the same unfinished attempt, or a fresh one. */
 const openForm = async () => {
+  const mine = ++opening;
+  const stale = () => mine !== opening;
+  error.value = null;
   isElementLoading.value = true;
   isElementReady.value = false;
   elements?.getElement("payment")?.destroy();
+  elements = null;
   try {
     const publicKey = config.public.stripePublicKey;
     if (!publicKey) throw new Error("Stripe public key not configured");
     stripe = await loadStripe(publicKey);
+    if (stale()) return;
     if (!stripe) throw new Error("Failed to load Stripe");
 
     const res = await $fetch<{
       clientSecret: string;
       type: "setup_intent" | "payment_intent";
       seats: number;
+      amountDueCents?: number | null;
     }>("/api/stripe/billing-account/subscribe", {
       method: "POST",
       body: {
         accountId: props.accountId,
-        priceId: props.priceId,
-        billingCycle: props.billingCycle,
+        priceId: props.prices[cycle.value],
+        billingCycle: cycle.value,
         trialDays: props.trialDays,
       },
     });
+    if (stale()) return;
     if (!res.clientSecret) throw new Error("No client secret returned");
     subData.value = res;
 
@@ -120,6 +147,7 @@ const openForm = async () => {
       defaultValues: { billingDetails: { email: props.email, name: props.name } },
     });
     paymentElement.on("ready", () => {
+      if (stale()) return;
       isElementReady.value = true;
       isElementLoading.value = false;
     });
@@ -128,23 +156,30 @@ const openForm = async () => {
     });
     paymentElement.mount("#billing-account-payment-element");
   } catch (err: any) {
+    if (stale()) return;
     isElementLoading.value = false;
     fail(err?.data?.message || err?.message || "Payment setup failed", err);
   }
 };
 
 onMounted(openForm);
+// Another interval is another attempt: the server closes the one it replaces.
+watch(cycle, openForm);
 
 onBeforeUnmount(() => {
+  opening++;
   elements?.getElement("payment")?.destroy();
 });
 </script>
 
 <template>
   <form :ref="saving.root" class="space-y-4" @submit.prevent="handleSubmit">
-    <p v-if="subData" class="text-sm t-text-secondary">
+    <AppSegmentedControl v-if="cycleItems.length > 1" v-model="cycle" :items="cycleItems" size="sm" label="Billing interval" />
+
+    <p v-if="subData && !isElementLoading" class="text-sm t-text-secondary">
       Billing for <strong>{{ subData.seats }}</strong>
-      {{ subData.seats === 1 ? "property" : "properties" }} ({{ billingCycle }}).
+      {{ subData.seats === 1 ? "property" : "properties" }}, {{ cycle === "yearly" ? "billed yearly" : "billed monthly" }}.
+      <template v-if="dueToday">{{ dueToday }} due today.</template>
     </p>
 
     <div

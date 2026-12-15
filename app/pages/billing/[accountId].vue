@@ -65,11 +65,11 @@ const canCreateProperty = computed(
 const lastDetach = ref<{ name: string; graceEndsAt: string | null } | null>(null);
 
 const config = useRuntimeConfig();
-const agencyPriceId = computed(() =>
-  account.value?.billing_cycle === "yearly"
-    ? config.public.agencyPriceIdYearly
-    : config.public.agencyPriceIdMonthly
-);
+const agencyPrices = {
+  monthly: config.public.agencyPriceIdMonthly as string | undefined,
+  yearly: config.public.agencyPriceIdYearly as string | undefined,
+};
+const canSetUpBilling = !!(agencyPrices.monthly || agencyPrices.yearly);
 
 const statusColor = (s: string | null | undefined) =>
   ({ active: "bg-green-500", trial: "bg-blue-500", past_due: "bg-amber-500", expired: "bg-red-500", canceled: "bg-[var(--theme-text-muted)]" }[s || ""] || "bg-[var(--theme-text-muted)]");
@@ -253,7 +253,7 @@ async function onSubscribed() {
         <div class="flex items-center justify-between gap-3">
           <p class="text-sm text-amber-800">No active subscription — properties under this account are not entitled until you subscribe.</p>
           <AppButton
-            v-if="agencyPriceId"
+            v-if="canSetUpBilling"
             size="sm"
             class="shrink-0"
             @click="showSubscribe = !showSubscribe"
@@ -262,11 +262,11 @@ async function onSubscribed() {
           </AppButton>
           <span v-else class="shrink-0 text-xs text-amber-700">Set STRIPE_AGENCY_PRICE_ID_* to enable</span>
         </div>
-        <div v-if="showSubscribe && agencyPriceId" class="mt-4 border-t border-amber-200 pt-4">
+        <div v-if="showSubscribe && canSetUpBilling" class="mt-4 border-t border-amber-200 pt-4">
           <BillingAccountSubscribe
             :account-id="accountId"
-            :price-id="agencyPriceId"
-            :billing-cycle="account.billing_cycle || 'monthly'"
+            :prices="agencyPrices"
+            :billing-cycle="account.billing_cycle"
             :email="user?.email || ''"
             :name="account.name"
             @success="onSubscribed"

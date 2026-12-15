@@ -24,6 +24,7 @@ import { fundsDedupeKeysOn, isRecordNotUnique } from '#core/shared/funds/dedupe'
 import { operatingFundId } from '#core/server/utils/funds';
 import { responsibleUnit, type UnitLink } from '#core/shared/money/unit-money';
 import type { AllocLine } from '#core/shared/funds/allocate';
+import { isUnfinishedCheckout } from '#core/server/utils/platform-checkout';
 import { orgStatusForStripeSubscription } from '#core/shared/billing/subscription-status';
 import { isHoaConnectObject } from '#core/shared/billing/stripe-app';
 import { activeAddonsFromPrices } from '#core/shared/billing/addons';
@@ -1767,7 +1768,9 @@ async function handleConnectPayoutEvent(
  */
 function endedAnother(row: { stripe_subscription_id?: string | null }, subscription: Stripe.Subscription, eventType: string): boolean {
 	const ended = eventType === 'customer.subscription.deleted' || subscription.status === 'canceled';
-	return ended && !!row.stripe_subscription_id && row.stripe_subscription_id !== subscription.id;
+	if (!ended || row.stripe_subscription_id === subscription.id) return false;
+	// Or a trial no card was ever entered for, which never counted.
+	return !!row.stripe_subscription_id || !!subscription.pending_setup_intent;
 }
 
 /**
@@ -1802,9 +1805,9 @@ async function routeBillingAccountSubscription(
 		const account = await billingAccountOf(directus, { subscriptionId: subscription.id, customerId, metadata: subscription.metadata });
 		if (!account) return false;
 
-		// Nobody has paid: the card form was opened, and maybe left. The account
-		// stays as it was (as a community does).
-		if (subscription.status === 'incomplete' || subscription.status === 'incomplete_expired') {
+		// Nobody has paid, or entered a card for a trial: the card form was opened,
+		// and maybe left. The account stays as it was (as a community does).
+		if (isUnfinishedCheckout(subscription) || subscription.status === 'incomplete_expired') {
 			console.log(`Subscription ${subscription.id} is ${subscription.status} — billing account ${account.id} left as is`);
 			return true;
 		}

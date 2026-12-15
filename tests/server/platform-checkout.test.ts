@@ -215,6 +215,25 @@ describe("agency only", () => {
     expect(first.type).toBe("setup_intent");
     expect((await open(false, { trialDays: 30 })).clientSecret).toBe(first.clientSecret);
     expect(stripe.subs).toHaveLength(1);
+    expect(stripe.subs[0].params.trial_settings).toEqual({ end_behavior: { missing_payment_method: "cancel" } });
+  });
+
+  it("a staff trial with no card doesn't stop the customer paying, and is closed", async () => {
+    h.staff = true;
+    const trial = await open(false, { trialDays: 30 });
+    h.staff = false;
+    const paid = await open(true);
+    expect(stripe.sub(trial.subscriptionId).status).toBe("canceled");
+    stripe.pay(paid.clientSecret);
+    expect(stripe.live()).toHaveLength(1);
+  });
+
+  it("a staff trial with its card in is a real one: a second is refused", async () => {
+    h.staff = true;
+    const trial = await open(false, { trialDays: 30 });
+    stripe.enterCard(trial.subscriptionId);
+    await expect(open(true)).rejects.toMatchObject({ statusCode: 409, message: expect.stringContaining("on trial") });
+    expect(stripe.sub(trial.subscriptionId).status).toBe("trialing");
   });
 });
 
