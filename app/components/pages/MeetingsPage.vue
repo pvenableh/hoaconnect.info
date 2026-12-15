@@ -305,6 +305,7 @@ useMarkItemRead("hoa_meetings", () =>
               :status="papers.minutes.status"
               :revised-at="papers.minutes.revisedAt"
               :approved-at="papers.minutes.approvedAt"
+              :quorum="papers.minutes.quorum"
             >
               <template v-if="paperPdfHref('minutes')" #actions>
                 <a :href="paperPdfHref('minutes')!" class="app-hit t-accent-app underline text-sm" data-testid="paper-pdf">Minutes (PDF)</a>

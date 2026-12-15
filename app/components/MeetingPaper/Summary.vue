@@ -8,7 +8,21 @@ import type { PaperBlock } from "#core/shared/meetings/paper/blocks";
 import { gatherDecisions, resultText } from "#core/shared/meetings/paper/decisions";
 import { attendanceLabel, attendanceSummary, type AttendeeInput } from "#core/shared/meetings/paper/attendance";
 
-const props = defineProps<{ blocks: readonly PaperBlock[]; attendees: readonly AttendeeInput[]; meetingHref?: string | null }>();
+import { QUORUM_CHOICES, quorumOf, quorumText } from "#core/shared/meetings/paper/quorum";
+
+const props = defineProps<{
+  blocks: readonly PaperBlock[];
+  attendees: readonly AttendeeInput[];
+  meetingHref?: string | null;
+  /** The meeting's recorded quorum ("met", "not_met", or null for not recorded). */
+  quorum?: string | null;
+  /** Saving it is a write of its own: the page decides. */
+  savingQuorum?: boolean;
+}>();
+defineEmits<{ "set-quorum": [value: "met" | "not_met" | null] }>();
+
+const quorum = computed(() => quorumOf(props.quorum));
+const quorumLine = computed(() => quorumText(props.quorum));
 
 const decisions = computed(() => gatherDecisions(props.blocks));
 const attendance = computed(() => attendanceSummary(props.attendees));
@@ -42,6 +56,22 @@ const groups = computed(() => [
         </div>
       </dl>
       <p v-else class="type-meta">No attendance recorded for this meeting.</p>
+      <p v-if="quorumLine" class="text-sm font-semibold t-text" data-testid="summary-quorum">{{ quorumLine }}</p>
+      <div role="group" aria-labelledby="summary-quorum-label" class="space-y-1.5 pt-1" data-testid="quorum-choice">
+        <p id="summary-quorum-label" class="type-meta">Quorum, as you record it. Your bylaws say what makes one; nothing is worked out from who attended.</p>
+        <div class="flex flex-wrap gap-2">
+          <AppButton
+            v-for="c in QUORUM_CHOICES"
+            :key="c.label"
+            type="button"
+            size="sm"
+            :variant="quorum === c.value ? 'default' : 'outline'"
+            :aria-pressed="quorum === c.value"
+            :disabled="savingQuorum"
+            @click="quorum !== c.value && $emit('set-quorum', c.value)"
+          >{{ c.label }}</AppButton>
+        </div>
+      </div>
       <p class="type-meta">
         Taken from the meeting's attendees.
         <NuxtLink v-if="meetingHref" class="underline" :to="meetingHref">Change who attended there.</NuxtLink>

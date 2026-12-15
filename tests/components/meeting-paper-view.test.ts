@@ -105,3 +105,16 @@ describe("MeetingPaperView", () => {
     expect(w.get("[data-testid=paper-actions] a").attributes("href")).toBe("/x.pdf");
   });
 });
+
+describe("MeetingPaperView quorum (MP.6a)", () => {
+  it.each([["Quorum present"], ["No quorum"]])("minutes show %s beside the status", (quorum) => {
+    const w = mountView({ kind: "minutes", blocks, status: "posted", quorum });
+    expect(w.get("[data-testid=paper-quorum]").text()).toBe(quorum);
+  });
+  it("not recorded shows nothing", () => {
+    expect(mountView({ kind: "minutes", blocks, status: "posted", quorum: null }).find("[data-testid=paper-quorum]").exists()).toBe(false);
+  });
+  it("an agenda never shows it", () => {
+    expect(mountView({ kind: "agenda", blocks, quorum: "Quorum present" }).find("[data-testid=paper-quorum]").exists()).toBe(false);
+  });
+});

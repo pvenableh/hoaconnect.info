@@ -171,6 +171,7 @@ export function paperEmailParts(input: Pick<PaperSendInput, "kind" | "status" | 
       location: input.meeting.location ?? null,
       virtual_url: input.meeting.virtual_url ?? null,
     },
+    quorum: input.meeting.quorum ?? null,
     community: String(input.org?.name ?? ""),
     timeZone: orgTimeZone(input.org),
     revised: input.revised,

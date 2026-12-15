@@ -22,6 +22,8 @@ const props = defineProps<{
   postedAt?: string | null;
   revisedAt?: string | null;
   approvedAt?: string | null;
+  /** "Quorum present" or "No quorum" (core/shared/meetings/paper/quorum); minutes only, null when not recorded. */
+  quorum?: string | null;
   /** Meeting id → the link's words, for agenda items that point to earlier minutes the viewer may open. */
   minutesLinks?: Readonly<Record<string, string>>;
 }>();
@@ -67,6 +69,7 @@ const noteText = (b: Extract<PaperBlock, { type: "callout" }>) => (b.kind === "n
     <p v-if="kind === 'minutes' || revisedLine" class="type-meta flex flex-wrap gap-x-3" data-testid="paper-status">
       <span v-if="kind === 'minutes'" data-testid="paper-approval" class="font-medium t-text-secondary">{{ statusLine }}</span>
       <span v-if="revisedLine" data-testid="paper-revised">{{ revisedLine }}</span>
+      <span v-if="kind === 'minutes' && quorum" data-testid="paper-quorum" class="font-medium t-text-secondary">{{ quorum }}</span>
     </p>
 
     <section v-if="decisions.length" class="paper-callout" data-testid="paper-glance" aria-labelledby="paper-glance-title">

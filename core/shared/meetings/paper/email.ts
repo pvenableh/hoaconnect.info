@@ -19,6 +19,8 @@ export interface PaperEmailInput {
   status: PaperStatus;
   blocks: readonly PaperBlock[];
   meeting: PaperLayoutInput["meeting"];
+  /** The meeting's recorded quorum; minutes only. */
+  quorum?: string | null;
   community: string;
   timeZone: string;
   /** The posted paper has been posted before: say it was updated. */
@@ -92,6 +94,7 @@ export function meetingPaperEmail(input: PaperEmailInput): PaperEmail {
     blocks: input.blocks,
     meeting: input.meeting,
     attendees: [],
+    quorum: input.quorum ?? null,
     community: input.community,
     timeZone: input.timeZone,
   });
@@ -108,7 +111,9 @@ export function meetingPaperEmail(input: PaperEmailInput): PaperEmail {
     // What the minutes decided, and who has what to do: the rest is one click away.
     const glance = layout.groups.flatMap((g) => g.rows).find((r) => r.kind === "table" && r.title === "Decisions at a glance");
     const actions = actionItemsRow(input.blocks);
-    rows = [glance, actions].filter((r): r is PdfRow => !!r);
+    // The quorum leads: it is in the layout's attendance row, which the email otherwise leaves out.
+    const quorum = layout.groups.flatMap((g) => g.rows).find((r) => r.kind === "attendance")?.quorum;
+    rows = [quorum ? ({ kind: "paragraph", text: quorum } as PdfRow) : null, glance, actions].filter((r): r is PdfRow => !!r);
     more = "Read the full minutes";
   }
 

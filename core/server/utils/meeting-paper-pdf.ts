@@ -288,12 +288,18 @@ export function drawMeetingPaper(pdf: jsPDF, ctx: PaperPdfContext, layout: Paper
     if (row.present.length) lists.push(["Present", row.present]);
     if (row.absent.length) lists.push(["Absent", row.absent]);
     const rowsOf = lists.map(([label, names]) => ({ label, lines: wrap(names.join("; "), 10, WIDTH - labelW - CELL_X * 2) }));
-    const h = rowsOf.reduce((n, r) => n + r.lines.length * 13.5 + 6, 0) + 8;
+    // The quorum is one bold line, in the same words as the page and the email.
+    const quorumH = row.quorum ? 19 : 0;
+    const h = rowsOf.reduce((n, r) => n + r.lines.length * 13.5 + 6, 0) + quorumH + 8;
     ensure(h + 20);
     caption("Attendance");
     fill(MARGIN, y, WIDTH, h, tint);
     fill(MARGIN, y, 3.5, h, accent);
     y += 8;
+    if (row.quorum) {
+      text(row.quorum, MARGIN + 12, y + 10, 10, INK, { bold: true });
+      y += quorumH;
+    }
     for (const r of rowsOf) {
       text(r.label, MARGIN + 12, y + 10, 9.5, accent, { bold: true });
       r.lines.forEach((l, i) => text(l, MARGIN + 12 + labelW, y + 10 + i * 13.5, 10, INK));

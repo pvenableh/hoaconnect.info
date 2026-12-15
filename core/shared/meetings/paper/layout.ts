@@ -16,6 +16,7 @@
 import type { CalloutBlock, ItemBlock, PaperBlock, PaperKind, PaperStatus } from "./blocks";
 import { gatherDecisions, resultText } from "./decisions";
 import { paperRows } from "./numbering";
+import { quorumText } from "./quorum";
 
 export type Rgb = [number, number, number];
 
@@ -40,6 +41,8 @@ export interface PaperLayoutInput {
   blocks: readonly PaperBlock[];
   meeting: PaperLayoutMeeting;
   attendees: readonly PaperLayoutAttendee[];
+  /** The meeting's recorded quorum ("met", "not_met", or not recorded). Minutes only. */
+  quorum?: string | null;
   community: string;
   /** IANA zone of the community; the meeting's wall clock. */
   timeZone: string;
@@ -66,7 +69,7 @@ export type PdfRow =
   | { kind: "paragraph"; text: string }
   | { kind: "table"; title: string | null; columns: TableColumn[]; rows: string[][] }
   | { kind: "box"; title: string | null; text: string }
-  | { kind: "attendance"; present: string[]; absent: string[] };
+  | { kind: "attendance"; present: string[]; absent: string[]; quorum: string | null };
 
 /** Rows that stay together on one page when they fit on one. */
 export interface PdfGroup {
@@ -221,7 +224,7 @@ const DECISION_COLUMNS: TableColumn[] = [
   { label: "Result", weight: 1.7, bold: true },
 ];
 
-function attendanceRow(attendees: readonly PaperLayoutAttendee[]): PdfRow | null {
+function attendanceRow(attendees: readonly PaperLayoutAttendee[], quorum: string | null): PdfRow | null {
   const present: string[] = [];
   const absent: string[] = [];
   for (const a of attendees) {
@@ -233,7 +236,7 @@ function attendanceRow(attendees: readonly PaperLayoutAttendee[]): PdfRow | null
     else if (a.attendance === "proxy") present.push(label("by proxy"));
     else present.push(label());
   }
-  return present.length || absent.length ? { kind: "attendance", present, absent } : null;
+  return present.length || absent.length || quorum ? { kind: "attendance", present, absent, quorum } : null;
 }
 
 /** The section headings and a first row travel together; items travel with their children. */
@@ -287,7 +290,7 @@ export function meetingPaperLayout(input: PaperLayoutInput): PaperLayout {
 
   const groups: PdfGroup[] = [];
   if (minutes) {
-    const attendance = attendanceRow(input.attendees);
+    const attendance = attendanceRow(input.attendees, quorumText(input.quorum));
     if (attendance) groups.push({ keep: true, rows: [attendance] });
     const glance = gatherDecisions(blocks);
     if (glance.length) {
