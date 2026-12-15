@@ -47,6 +47,8 @@ async function load() {
     fromIdea.value = answer.idea ?? null;
   } catch (e: any) {
     const code = e?.statusCode ?? e?.status;
+    // A reread after a vote that could not be read keeps what is on screen.
+    if (decision.value?.id === pollId.value && code !== 404 && code !== 403) return;
     decision.value = null;
     loadError.value =
       code === 404 || code === 403
@@ -132,27 +134,27 @@ const notVoting = computed(() => {
 });
 const unitItems = computed(() => (you.value?.units ?? []).map((u) => ({ value: u.unitId, label: `Unit ${u.unitNumber ?? "—"}` })));
 
-const busy = ref(false);
+/** The option pressed; one vote at a time. */
+const voting = useSaving();
 async function onVote(key: string) {
   const x = d.value;
-  if (!x || busy.value || !canVote.value) return;
+  if (!x || voting.active.value || !canVote.value) return;
   const c = voteConfirm(x, key, unitId.value);
   if (c.unchanged) {
     await alert({ title: c.title, body: c.body });
     return;
   }
   if (!(await confirm({ title: c.title, body: c.body, confirmLabel: c.confirmLabel }))) return;
-  busy.value = true;
-  try {
-    const answer = c.optionIds.length ? await vote(x, c.optionIds, isBallot.value ? unitId.value : null) : await withdraw(x);
-    if (answer?.decision) decision.value = answer.decision;
-    toast.success(answer?.action === "withdrawn" ? "Vote withdrawn" : answer?.action === "changed" ? "Vote changed" : "Vote cast");
-  } catch (e: any) {
-    toast.error(e?.data?.statusMessage || e?.statusMessage || "Your vote could not be saved. Try again.");
-    await load();
-  } finally {
-    busy.value = false;
-  }
+  await voting.run(key, async () => {
+    try {
+      const answer = c.optionIds.length ? await vote(x, c.optionIds, isBallot.value ? unitId.value : null) : await withdraw(x);
+      if (answer?.decision) decision.value = answer.decision;
+      toast.success(answer?.action === "withdrawn" ? "Vote withdrawn" : answer?.action === "changed" ? "Vote changed" : "Vote cast");
+    } catch (e: any) {
+      toast.error(e?.data?.statusMessage || e?.statusMessage || "Your vote could not be saved. Try again.");
+      await load();
+    }
+  });
 }
 
 // ---- Vote, from the header (docs/plan-ux-rollout.md W1.5) ----
@@ -183,7 +185,7 @@ const voteSheetClosed = () => {
 const resultOf = (key: string) => results.value?.options?.find((o) => o.key === key) ?? null;
 
 // ---- Running it ----
-const running = ref(false);
+const running = useSaving();
 async function onClose() {
   const x = d.value;
   if (!x) return;
@@ -195,16 +197,15 @@ async function onClose() {
     confirmLabel: "Close voting",
   });
   if (!ok) return;
-  running.value = true;
-  try {
-    await closePoll(x.id);
-    toast.success("Voting closed");
-    await load();
-  } catch (e: any) {
-    toast.error(e?.data?.statusMessage || "Couldn't close it.");
-  } finally {
-    running.value = false;
-  }
+  await running.run("close", async () => {
+    try {
+      await closePoll(x.id);
+      toast.success("Voting closed");
+      await load();
+    } catch (e: any) {
+      toast.error(e?.data?.statusMessage || "Couldn't close it.");
+    }
+  });
 }
 async function onReopen() {
   const x = d.value;
@@ -215,16 +216,15 @@ async function onReopen() {
     confirmLabel: "Reopen",
   });
   if (!ok) return;
-  running.value = true;
-  try {
-    await reopenPoll(x.id);
-    toast.success("Poll reopened");
-    await load();
-  } catch (e: any) {
-    toast.error(e?.data?.statusMessage || "Couldn't reopen it.");
-  } finally {
-    running.value = false;
-  }
+  await running.run("reopen", async () => {
+    try {
+      await reopenPoll(x.id);
+      toast.success("Poll reopened");
+      await load();
+    } catch (e: any) {
+      toast.error(e?.data?.statusMessage || "Couldn't reopen it.");
+    }
+  });
 }
 
 useHead(() => ({ title: d.value?.title ? `${d.value.title} · Decisions` : "Decision" }));
@@ -249,11 +249,11 @@ useHead(() => ({ title: d.value?.title ? `${d.value.title} · Decisions` : "Deci
                 {{ draft ? "Edit draft" : "Edit" }}
               </NuxtLink>
             </AppButton>
-            <AppButton v-if="d.status === 'open'" variant="outline" :disabled="running" data-testid="decision-close" @click="onClose">
+            <AppButton v-if="d.status === 'open'" variant="outline" :saving="running.is('close')" data-testid="decision-close" @click="onClose">
               <Icon name="lucide:lock" class="size-4 mr-1.5" />
               Close voting
             </AppButton>
-            <AppButton v-if="closed && !isBallot" variant="outline" :disabled="running" @click="onReopen">
+            <AppButton v-if="closed && !isBallot" variant="outline" :saving="running.is('reopen')" @click="onReopen">
               <Icon name="lucide:rotate-ccw" class="size-4 mr-1.5" />
               Reopen poll
             </AppButton>
@@ -372,7 +372,8 @@ useHead(() => ({ title: d.value?.title ? `${d.value.title} · Decisions` : "Deci
               :kind="d.kind"
               :chosen="chosenKeys.includes(opt.key)"
               :votable="canVote"
-              :busy="busy"
+              :busy="voting.active.value"
+              :saving="voting.is(opt.key)"
               :multiple="d.allow_multiple"
               @vote="onVote"
             />

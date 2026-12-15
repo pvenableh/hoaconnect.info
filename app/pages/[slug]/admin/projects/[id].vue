@@ -36,7 +36,9 @@ const { data: project, status, refresh } = await useAsyncData(
 );
 // server: false, so the server renders "idle": count it as loading, or the
 // server's empty state and the client's first-render spinner disagree at hydration.
-const pending = computed(() => status.value === "idle" || status.value === "pending");
+const pending = computed(
+  () => String(project.value?.id) !== projectId.value && (status.value === "idle" || status.value === "pending")
+);
 
 /**
  * A project with a real schedule opens ON the schedule. The Gantt has always
@@ -112,9 +114,18 @@ const overBudget = computed(() => {
 
 const STATUS_OPTS = ["planning", "active", "on_hold", "completed", "archived"];
 
-async function changeStatus(s: string) {
-  await setStatus(projectId.value, s as any);
-  refresh();
+const saving = useSaving();
+async function changeStatus(el: HTMLSelectElement) {
+  const before = project.value?.status as string;
+  await saving.run("status", async () => {
+    try {
+      await setStatus(projectId.value, el.value as any);
+      await refresh();
+    } catch {
+      // setStatus said why; the box goes back to what is on file.
+      el.value = before;
+    }
+  });
 }
 
 /**
@@ -139,8 +150,14 @@ const deleteWarning = computed(() => {
 
 async function onDelete() {
   if (!(await confirm({ title: deleteWarning.value.title, body: deleteWarning.value.body, confirmLabel: "Delete", destructive: true }))) return;
-  await remove(projectId.value);
-  navigateTo(buildOrgPath("/admin/projects"));
+  await saving.run("delete", async () => {
+    try {
+      await remove(projectId.value);
+    } catch {
+      return; // remove() said why
+    }
+    await navigateTo(buildOrgPath("/admin/projects"));
+  });
 }
 
 function onEdited(_p: ProjectRow) {
@@ -202,12 +219,12 @@ const TABS = computed<Array<{ key: ProjectTab; label: string; icon: string }>>((
               </div>
             </div>
 
-            <div class="flex items-center gap-2 shrink-0">
+            <div :ref="saving.root" class="flex items-center gap-2 shrink-0">
               <span class="w-3 h-3 rounded-full shrink-0" :style="{ backgroundColor: project.color || 'var(--theme-accent-primary)' }" aria-hidden="true" />
               <select
                 :value="project.status"
                 class="t-input rounded-md px-3 py-1.5 text-sm font-medium"
-                @change="changeStatus(($event.target as HTMLSelectElement).value)"
+                @change="changeStatus($event.target as HTMLSelectElement)"
               >
                 <option v-for="s in STATUS_OPTS" :key="s" :value="s" class="capitalize">
                   {{ PROJECT_STATUS_META[s]?.label }}
@@ -217,7 +234,7 @@ const TABS = computed<Array<{ key: ProjectTab; label: string; icon: string }>>((
                 <AppButton variant="outline" size="icon" class="rounded-full" aria-label="Edit" @click="editing = true">
                   <Icon name="lucide:pencil" class="w-4 h-4" />
                 </AppButton>
-                <AppButton variant="outline" size="icon" class="rounded-full text-red-600" aria-label="Delete" @click="onDelete">
+                <AppButton variant="outline" size="icon" class="rounded-full text-red-600" :saving="saving.is('delete')" aria-label="Delete" @click="onDelete">
                   <Icon name="lucide:trash-2" class="w-4 h-4" />
                 </AppButton>
               </template>

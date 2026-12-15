@@ -21,8 +21,9 @@ const { data, status, refresh } = await useAsyncData(
   { watch: [requestId], server: false }
 );
 // "idle" on the server and the client's first render: the spinner on both, so hydration matches.
-const pending = computed(() => status.value === "idle" || status.value === "pending");
 const request = computed(() => data.value?.request ?? null);
+// Only until this one has answered: the reread after a save must not take the page down, and a half-written reply with it.
+const pending = computed(() => (status.value === "idle" || status.value === "pending") && request.value?.id !== requestId.value);
 
 const submittedById = computed(() => {
   const s = request.value?.submitted_by;

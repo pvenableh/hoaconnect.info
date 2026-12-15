@@ -99,18 +99,17 @@ function onSupport(state: { supported: boolean; supportCount: number }) {
 }
 
 /** The header's Support: gives support (taking it back is the Supported control in the fields). */
-const supporting = ref(false);
+const saving = useSaving();
 async function supportNow() {
   const i = idea.value;
-  if (!i || supporting.value) return;
-  supporting.value = true;
-  try {
-    onSupport(await ideasApi.support(i.id));
-  } catch (e: any) {
-    toast.error(e?.data?.statusMessage || "Your support could not be saved. Try again.");
-  } finally {
-    supporting.value = false;
-  }
+  if (!i) return;
+  await saving.run("support", async () => {
+    try {
+      onSupport(await ideasApi.support(i.id));
+    } catch (e: any) {
+      toast.error(e?.data?.statusMessage || "Your support could not be saved. Try again.");
+    }
+  });
 }
 
 // ---- Author: edit and delete ----
@@ -127,13 +126,15 @@ async function onDelete() {
     destructive: true,
   });
   if (!ok) return;
-  try {
-    await ideasApi.remove(i.id);
-    toast.success("Idea deleted");
-    await navigateToOrg("/ideas");
-  } catch (e: any) {
-    toast.error(e?.data?.statusMessage || "Couldn't delete it.");
-  }
+  await saving.run("delete", async () => {
+    try {
+      await ideasApi.remove(i.id);
+      toast.success("Idea deleted");
+      await navigateToOrg("/ideas");
+    } catch (e: any) {
+      toast.error(e?.data?.statusMessage || "Couldn't delete it.");
+    }
+  });
 }
 
 // ---- Report ----
@@ -154,7 +155,7 @@ const decisionStatusWords = (s: string | null) => (s === "open" ? "Voting is ope
 const boardPanel = ref<{ verbs: HeaderMoreItem[] } | null>(null);
 const headerPrimary = computed<SplitItem | undefined>(() =>
   idea.value && can.value?.canSupport && !idea.value.supported
-    ? { label: "Support", icon: "lucide:heart", testid: "idea-support-primary", onSelect: () => void supportNow() }
+    ? { label: saving.is("support") ? "Supporting…" : "Support", icon: "lucide:heart", testid: "idea-support-primary", onSelect: () => void supportNow() }
     : undefined
 );
 const headerMore = computed<HeaderMoreItem[]>(() => {

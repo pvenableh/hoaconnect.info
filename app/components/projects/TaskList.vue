@@ -30,6 +30,9 @@ const loading = ref(true);
 const newTitle = ref("");
 const addingFor = ref<string | null>(null);
 const subTitle = ref("");
+const adding = useSaving();
+const addingSub = useSaving();
+const checking = useSaving({ rows: true });
 
 const scope = computed(() => ({
   project: props.project,
@@ -58,39 +61,57 @@ async function load() {
 }
 onMounted(load);
 watch(scope, load);
+/** A reread after an add or a check keeps the list on screen. */
+const firstLoad = useFirstLoad(loading, () => JSON.stringify(scope.value));
 
 async function addTask() {
   const title = newTitle.value.trim();
   if (!title) return;
-  newTitle.value = "";
-  await create({ title, ...scope.value, status: "new" });
-  await load();
+  // useTasks says why when it fails; the title stays to try again.
+  await adding.run(async () => {
+    await create({ title, ...scope.value, status: "new" });
+    newTitle.value = "";
+    await load();
+  });
 }
 
 async function addSubtask(parentId: string) {
+  // Escape, or the box closing after an add: its blur lands here too.
+  if (addingFor.value !== parentId) return;
   const title = subTitle.value.trim();
   if (!title) {
     addingFor.value = null;
     return;
   }
-  subTitle.value = "";
-  const wasFor = addingFor.value;
-  addingFor.value = null;
-  await create({ title, ...scope.value, parent_task: parentId, status: "new" });
-  await load();
-  void wasFor;
+  await addingSub.run(async () => {
+    await create({ title, ...scope.value, parent_task: parentId, status: "new" });
+    addingFor.value = null;
+    subTitle.value = "";
+    await load();
+  });
 }
 
 async function onToggle(node: TaskNode) {
   // Optimistic, and the write sends the status shown. toggleComplete re-read
   // the row after the flip, so a check on an open task wrote in_progress.
   const next = node.status === "completed" ? "in_progress" : "completed";
-  node.status = next;
-  await update(node.id, { status: next });
-  await load();
+  const row = tasks.value.find((t) => t.id === node.id);
+  await checking.run(node.id, async () => {
+    const was = row?.status;
+    if (row) row.status = next;
+    try {
+      await update(node.id, { status: next });
+    } catch (e) {
+      // Not written (useTasks said so): the check goes back.
+      if (row && was !== undefined) row.status = was;
+      throw e;
+    }
+    await load();
+  });
 }
 
 function beginSubtask(parentId: string) {
+  if (addingSub.active.value) return;
   addingFor.value = parentId;
   subTitle.value = "";
   nextTick(() => {
@@ -117,7 +138,7 @@ watch(
 
 <template>
   <div class="space-y-1">
-    <div v-if="loading" class="py-8 flex justify-center"><div class="spinner-ios" /></div>
+    <div v-if="firstLoad" class="py-8 flex justify-center"><div class="spinner-ios" /></div>
 
     <template v-else>
       <p v-if="!tree.length" class="text-sm t-text-muted py-3 px-2">No tasks yet.</p>
@@ -141,7 +162,7 @@ watch(
           @open="openTask"
         />
         <!-- inline subtask composer under the row it targets -->
-        <div v-if="addingFor === node.id" class="ml-7 mb-1 flex items-center gap-2">
+        <div v-if="addingFor === node.id" :ref="addingSub.root" class="ml-7 mb-1 flex items-center gap-2">
           <input
             :id="`subtask-input-${node.id}`"
             v-model="subTitle"
@@ -157,7 +178,7 @@ watch(
     </template>
 
     <!-- top-level inline add -->
-    <div v-if="!readonly" class="flex items-center gap-2 pt-1 px-2">
+    <div v-if="!readonly" :ref="adding.root" class="flex items-center gap-2 pt-1 px-2">
       <Icon name="lucide:plus" class="w-4 h-4 t-text-muted shrink-0" />
       <input
         v-model="newTitle"

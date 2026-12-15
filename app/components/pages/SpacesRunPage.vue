@@ -158,6 +158,8 @@ async function afterAssign() {
   if (spaceSheetOpen.value) await spaceSheet.value?.reload();
 }
 
+/** Release and Delete, one key per space or map. */
+const rows = useSaving({ rows: true });
 async function release(s: RunnerSpace) {
   const ok = await confirm({
     title: `Release ${s.label}?`,
@@ -165,13 +167,15 @@ async function release(s: RunnerSpace) {
     confirmLabel: "Release",
   });
   if (!ok) return;
-  try {
-    await spacesApi.release(s.id);
-    toast.success(`${s.label} released`);
-    await afterAssign();
-  } catch (e) {
-    toast.error(spaceErrorOf(e, "Couldn't release the space.").message);
-  }
+  await rows.run(s.id, async () => {
+    try {
+      await spacesApi.release(s.id);
+      toast.success(`${s.label} released`);
+      await afterAssign();
+    } catch (e) {
+      toast.error(spaceErrorOf(e, "Couldn't release the space.").message);
+    }
+  });
 }
 
 // ── Maps ────────────────────────────────────────────────────────────────────
@@ -201,13 +205,15 @@ async function removeMap(m: SpaceMap) {
     destructive: true,
   });
   if (!ok) return;
-  try {
-    await spacesApi.removeMap(m.id);
-    toast.success("Map deleted");
-    await refreshAll();
-  } catch (e) {
-    toast.error(spaceErrorOf(e, "Couldn't delete the map.").message);
-  }
+  await rows.run(m.id, async () => {
+    try {
+      await spacesApi.removeMap(m.id);
+      toast.success("Map deleted");
+      await refreshAll();
+    } catch (e) {
+      toast.error(spaceErrorOf(e, "Couldn't delete the map.").message);
+    }
+  });
 }
 
 async function onTypesChanged() {
@@ -355,7 +361,7 @@ useHead({ title: "Spaces" });
           <template #cell-actions="{ row }">
             <span class="inline-flex gap-1" @click.stop>
               <AppButton v-if="row.status === 'available'" size="sm" variant="outline" :data-assign="row.id" :aria-label="`Assign ${row.label}`" @click="assign(row)">Assign</AppButton>
-              <AppButton v-else-if="row.status === 'assigned'" size="sm" variant="ghost" :data-release="row.id" :aria-label="`Release ${row.label}`" @click="release(row)">Release</AppButton>
+              <AppButton v-else-if="row.status === 'assigned'" size="sm" variant="ghost" :data-release="row.id" :saving="rows.is(row.id)" saving-label="Releasing…" :aria-label="`Release ${row.label}`" @click="release(row)">Release</AppButton>
             </span>
           </template>
           <template v-if="filtered" #empty>
@@ -400,7 +406,7 @@ useHead({ title: "Spaces" });
             <div class="flex flex-wrap gap-2">
               <AppButton size="sm" as-child><NuxtLink :to="editorPath(m.id)">Open</NuxtLink></AppButton>
               <AppButton size="sm" variant="outline" @click="mapSettings(m)">Settings</AppButton>
-              <AppButton size="sm" variant="ghost" class="text-destructive" @click="removeMap(m)">Delete</AppButton>
+              <AppButton size="sm" variant="ghost" class="text-destructive" :saving="rows.is(m.id)" saving-label="Deleting…" @click="removeMap(m)">Delete</AppButton>
             </div>
           </article>
         </div>

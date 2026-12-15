@@ -121,8 +121,12 @@ watch(
   (m) => (metaEdit.value = { ...(m || {}) }),
   { deep: true }
 );
-const savingMeta = ref(false);
-const transitioning = ref(false);
+/** The details sheet. */
+const savingMeta = useSaving();
+/** A status move: its state is the key. */
+const moving = useSaving();
+/** Channel, task and project, one at a time. */
+const making = useSaving();
 
 // Other people by the community's name for them, not their login's
 // (core/shared/members/display-name.ts).
@@ -137,36 +141,21 @@ const personName = (p: RequestRow["assigned_to"]) => {
   return n || null;
 };
 
-const doTransition = async (to: string, label: string) => {
-  transitioning.value = true;
-  try {
-    if (area.value) await inquiries.transition(local.value.id, to);
-    else await applyTransition(local.value, to, label);
-    emit("updated");
-  } catch (e: any) {
-    if (!area.value) throw e;
-    toast.error(e?.data?.message || "Could not change the status");
-  } finally {
-    transitioning.value = false;
-  }
-};
-
-const saveMetadata = async () => {
-  savingMeta.value = true;
-  try {
-    if (area.value) await inquiries.saveDetails(local.value.id, metaEdit.value);
-    else
-      await updateRequest(local.value.id, {
-        metadata: { ...(local.value.metadata || {}), ...metaEdit.value },
-      } as Partial<RequestRow>);
-    emit("updated");
-  } catch (e: any) {
-    if (!area.value) throw e;
-    toast.error(e?.data?.message || "Could not save the details");
-  } finally {
-    savingMeta.value = false;
-  }
-};
+/** True once the move is written. */
+const doTransition = (to: string, label: string) =>
+  moving.run(to, async () => {
+    try {
+      if (area.value) await inquiries.transition(local.value.id, to);
+      else await applyTransition(local.value, to, label);
+      // The new state shows while the host rereads the request.
+      local.value = { ...local.value, metadata: { ...(local.value.metadata || {}), workflow_state: to } };
+      emit("updated");
+      return true;
+    } catch (e: any) {
+      toast.error(e?.data?.message || "Could not change the status");
+      return false;
+    }
+  });
 
 // ── Staff: status and assignee as sheets, details edited in a sheet, Reply
 // (docs/plan-ux-rollout.md W7.2). Assign and Close write through the inquiries
@@ -186,8 +175,7 @@ const shownStateTone = computed(() => (closing.value ? requestStateTone(local.va
 const filledMeta = computed(() => metaFields.value.filter((f) => hasMetaValue(local.value.metadata?.[f.key])));
 
 async function pickStatus(to: string, label: string) {
-  statusOpen.value = false;
-  await doTransition(to, label);
+  if (await doTransition(to, label)) statusOpen.value = false;
 }
 /** Close (the status sheet's row, the `c` key): instant, written after the Undo window. */
 function closeRequest() {
@@ -195,18 +183,32 @@ function closeRequest() {
   if (!canClose.value || closing.value) return;
   actions.close(local.value);
 }
+const assigning = useSaving();
 async function onAssign(p: RequestAssignee | null) {
-  await actions.assign([local.value], p);
+  await assigning.run(
+    async () => {
+      // The new name stays while the host rereads the request.
+      if (await actions.assign([local.value], p))
+        local.value = { ...local.value, assigned_to: (p ? { id: p.id, first_name: p.name } : null) as RequestRow["assigned_to"] };
+    },
+    { choice: p?.name ?? null },
+  );
 }
-async function saveDetailsSheet() {
-  try {
-    await saveMetadata();
-    detailsOpen.value = false;
-    toast.success("Details saved");
-  } catch (e: any) {
-    toast.error(e?.data?.message || e?.message || "Could not save the details");
-  }
-}
+const saveDetailsSheet = () =>
+  savingMeta.run(async () => {
+    try {
+      if (area.value) await inquiries.saveDetails(local.value.id, metaEdit.value);
+      else
+        await updateRequest(local.value.id, {
+          metadata: { ...(local.value.metadata || {}), ...metaEdit.value },
+        } as Partial<RequestRow>);
+      emit("updated");
+      detailsOpen.value = false;
+      toast.success("Details saved");
+    } catch (e: any) {
+      toast.error(e?.data?.message || e?.message || "Could not save the details");
+    }
+  });
 
 // Reply: the pinned composer. The record's `r` key and its verb land here (W7.5).
 const thread = ref<{ focusComposer: (internal?: boolean) => void } | null>(null);
@@ -272,71 +274,67 @@ const showSpawnDialog = ref(false);
 // isn't holding a realtime subscription or a presence heartbeat.
 const showDiscussion = ref(false);
 const inviteAuthor = ref(true);
-const spawningChannel = ref(false);
-const spawningTask = ref(false);
 
 const doSpawnChannel = async () => {
-  spawningChannel.value = true;
-  try {
-    const slug = `ticket-${props.request.id.slice(0, 8)}`;
-    const invite_users =
-      inviteAuthor.value && authorUserId.value ? [authorUserId.value] : [];
-    const { channel } = await $fetch<{ channel: any }>(
-      "/api/hoa/channels/create",
-      {
-        method: "POST",
-        body: {
-          organization: props.organizationId,
-          name: props.request.title
-            ? `Ticket: ${props.request.title}`.slice(0, 80)
-            : slug,
-          slug,
-          description: `Internal discussion for ticket "${props.request.title || slug}".`,
-          is_private: false,
-          request: props.request.id,
-          invite_users,
-        },
-      }
-    );
-    toast.success("Discussion channel created");
-    showSpawnDialog.value = false;
-    await navigateTo(buildOrgPath(`/admin/channels/${channel.slug}`));
-  } catch (e: any) {
-    toast.error(e?.data?.message || "Failed to create channel");
-  } finally {
-    spawningChannel.value = false;
-  }
+  await making.run("channel", async () => {
+    try {
+      const slug = `ticket-${props.request.id.slice(0, 8)}`;
+      const invite_users =
+        inviteAuthor.value && authorUserId.value ? [authorUserId.value] : [];
+      const { channel } = await $fetch<{ channel: any }>(
+        "/api/hoa/channels/create",
+        {
+          method: "POST",
+          body: {
+            organization: props.organizationId,
+            name: props.request.title
+              ? `Ticket: ${props.request.title}`.slice(0, 80)
+              : slug,
+            slug,
+            description: `Internal discussion for ticket "${props.request.title || slug}".`,
+            is_private: false,
+            request: props.request.id,
+            invite_users,
+          },
+        }
+      );
+      toast.success("Discussion channel created");
+      showSpawnDialog.value = false;
+      await navigateTo(buildOrgPath(`/admin/channels/${channel.slug}`));
+    } catch (e: any) {
+      toast.error(e?.data?.message || "Failed to create channel");
+    }
+  });
 };
 
 const spawnTask = async () => {
-  spawningTask.value = true;
-  try {
-    if (area.value) {
-      const task = await inquiries.spawnTask(props.request, {
+  await making.run("task", async () => {
+    try {
+      if (area.value) {
+        const task = await inquiries.spawnTask(props.request, {
+          title: `Follow-up: ${props.request.title || "ticket"}`.slice(0, 100),
+          description: props.request.description,
+          member: idOf(props.request.member),
+          unit: idOf(props.request.unit),
+        });
+        toast.success("Task created");
+        await navigateTo(buildOrgPath(`/manage/inquiries/${task.id}`));
+        return;
+      }
+      const created: any = await createRequest({
+        type: "task",
         title: `Follow-up: ${props.request.title || "ticket"}`.slice(0, 100),
-        description: props.request.description,
+        description: props.request.description || undefined,
         member: idOf(props.request.member),
         unit: idOf(props.request.unit),
+        parent_request: props.request.id,
       });
       toast.success("Task created");
-      await navigateTo(buildOrgPath(`/manage/inquiries/${task.id}`));
-      return;
+      await navigateTo(buildOrgPath(`/admin/requests/${created.id}`));
+    } catch (e: any) {
+      toast.error(e?.data?.message || e?.message || "Failed to create task");
     }
-    const created: any = await createRequest({
-      type: "task",
-      title: `Follow-up: ${props.request.title || "ticket"}`.slice(0, 100),
-      description: props.request.description || undefined,
-      member: idOf(props.request.member),
-      unit: idOf(props.request.unit),
-      parent_request: props.request.id,
-    });
-    toast.success("Task created");
-    await navigateTo(buildOrgPath(`/admin/requests/${created.id}`));
-  } catch (e: any) {
-    toast.error(e?.data?.message || e?.message || "Failed to create task");
-  } finally {
-    spawningTask.value = false;
-  }
+  });
 };
 
 // ── Promote to project ────────────────────────────────────────────────────────
@@ -347,19 +345,16 @@ const paymentsEnabled = computed(() => moduleEnabled("payments"));
 const linkedProject = computed(() =>
   props.request.project && typeof props.request.project === "object" ? props.request.project : null
 );
-const promoting = ref(false);
 const doPromote = async () => {
-  if (promoting.value) return;
-  promoting.value = true;
-  try {
-    const { projectId } = await promoteRequest(props.request.id, {});
-    emit("updated");
-    await navigateTo(buildOrgPath(`/admin/projects/${projectId}`));
-  } catch {
-    /* toast surfaced in composable */
-  } finally {
-    promoting.value = false;
-  }
+  await making.run("project", async () => {
+    try {
+      const { projectId } = await promoteRequest(props.request.id, {});
+      emit("updated");
+      await navigateTo(buildOrgPath(`/admin/projects/${projectId}`));
+    } catch {
+      /* toast surfaced in composable */
+    }
+  });
 };
 </script>
 
@@ -405,7 +400,8 @@ const doPromote = async () => {
           :key="t.to"
           size="sm"
           variant="outline"
-          :disabled="transitioning"
+          :saving="moving.is(t.to)"
+          :disabled="moving.active.value"
           @click="doTransition(t.to, t.label)"
         >
           {{ t.label }}
@@ -440,7 +436,7 @@ const doPromote = async () => {
           v-else
           size="sm"
           variant="outline"
-          :disabled="spawningChannel"
+          :disabled="making.active.value"
           data-testid="start-channel"
           @click="showSpawnDialog = true"
         >
@@ -451,7 +447,9 @@ const doPromote = async () => {
         <AppButton
           size="sm"
           variant="outline"
-          :disabled="spawningTask"
+          :saving="making.is('task')"
+          saving-label="Creating…"
+          :disabled="making.active.value"
           @click="spawnTask"
         >
           <Icon name="lucide:list-plus" class="w-3.5 h-3.5 mr-1" />
@@ -494,7 +492,9 @@ const doPromote = async () => {
           v-else
           size="sm"
           variant="outline"
-          :disabled="promoting"
+          :saving="making.is('project')"
+          saving-label="Creating…"
+          :disabled="making.active.value"
           @click="doPromote"
         >
           <Icon name="lucide:rocket" class="w-3.5 h-3.5 mr-1" />
@@ -510,7 +510,7 @@ const doPromote = async () => {
       description="Creates an internal channel linked to this ticket. Admins and active board members are added automatically."
       size="sm"
     >
-      <form id="spawn-channel-form" @submit.prevent="doSpawnChannel">
+      <form id="spawn-channel-form" :ref="making.root" @submit.prevent="doSpawnChannel">
         <label
           v-if="authorUserId"
           class="flex items-center gap-2 text-sm t-text"
@@ -523,17 +523,11 @@ const doPromote = async () => {
           <AppButton
             type="button"
             variant="outline"
-            :disabled="spawningChannel"
             @click="showSpawnDialog = false"
           >
             Cancel
           </AppButton>
-          <AppButton type="submit" form="spawn-channel-form" :disabled="spawningChannel">
-            <Icon
-              v-if="spawningChannel"
-              name="lucide:loader-2"
-              class="w-4 h-4 mr-1 animate-spin"
-            />
+          <AppButton type="submit" form="spawn-channel-form" :saving="making.is('channel')" saving-label="Creating…">
             Create channel
           </AppButton>
       </template>
@@ -551,10 +545,13 @@ const doPromote = async () => {
           <AppGroupedRow
             button
             title="Assigned to"
-            :trailing="personName(local.assigned_to) ?? 'Not assigned'"
+            :trailing="assigning.choice('save', personName(local.assigned_to)) ?? 'Not assigned'"
+            :disabled="assigning.is()"
             data-testid="request-assign-row"
             @click="assignOpen = true"
-          />
+          >
+            <template v-if="assigning.is()" #trailing><span class="spinner-ios spinner-ios--sm" role="status" aria-label="Saving" /></template>
+          </AppGroupedRow>
         </li>
       </AppGroupedList>
       <AppGroupedList as="dl">
@@ -600,15 +597,17 @@ const doPromote = async () => {
     <template v-if="isBoard">
       <!-- Status: the workflow's moves from here, and Close. -->
       <AppBottomSheet v-model:open="statusOpen" title="Status" :description="`Now: ${shownStateLabel}`" :confirm-discard="false">
-        <AppGroupedList as="ul" aria-label="Move to" data-testid="request-status-sheet">
+        <AppGroupedList :ref="moving.root" as="ul" aria-label="Move to" data-testid="request-status-sheet">
           <li v-for="t in transitions" :key="t.to">
             <AppGroupedRow
               button
               :title="t.label"
               :meta="getStateMeta(local.type, t.to).label"
-              :disabled="transitioning"
+              :data-saving="moving.is(t.to) || undefined"
               @click="pickStatus(t.to, t.label)"
-            />
+            >
+              <template v-if="moving.is(t.to)" #trailing><span class="spinner-ios spinner-ios--sm" aria-hidden="true" /></template>
+            </AppGroupedRow>
           </li>
           <li v-if="canClose">
             <AppGroupedRow button icon="lucide:circle-check" title="Close request" :meta="getStateMeta(local.type, closeTarget).label" data-testid="request-close" @click="closeRequest" />
@@ -626,8 +625,8 @@ const doPromote = async () => {
       />
 
       <!-- Edit details: the workflow's fields, internal ones marked. -->
-      <AppBottomSheet v-model:open="detailsOpen" title="Edit details" :persistent="savingMeta">
-        <form id="request-details-form" class="grid grid-cols-1 sm:grid-cols-2 gap-4 p-1" data-testid="request-details-form" @submit.prevent="saveDetailsSheet">
+      <AppBottomSheet v-model:open="detailsOpen" title="Edit details">
+        <form id="request-details-form" :ref="savingMeta.root" class="grid grid-cols-1 sm:grid-cols-2 gap-4 p-1" data-testid="request-details-form" @submit.prevent="saveDetailsSheet">
           <div v-for="field in metaFields" :key="field.key" class="space-y-1.5">
             <Label :for="`meta-${field.key}`" class="type-label t-text-muted">
               {{ field.label }}<span v-if="field.internal"> · internal</span>
@@ -643,9 +642,8 @@ const doPromote = async () => {
           </div>
         </form>
         <template #footer>
-          <AppButton type="button" variant="outline" :disabled="savingMeta" @click="detailsOpen = false">Cancel</AppButton>
-          <AppButton type="submit" form="request-details-form" :disabled="savingMeta" data-testid="request-details-save">
-            <Icon v-if="savingMeta" name="lucide:loader-2" class="w-3.5 h-3.5 mr-1 animate-spin" />
+          <AppButton type="button" variant="outline" @click="detailsOpen = false">Cancel</AppButton>
+          <AppButton type="submit" form="request-details-form" :saving="savingMeta.is()" data-testid="request-details-save">
             Save details
           </AppButton>
         </template>

@@ -24,7 +24,7 @@ const CHOICES = [
 ];
 
 const choices = ref<AiOverride>({});
-const saving = ref(false);
+const saving = useSaving();
 watch(
   () => [open.value, props.person?.id],
   () => {
@@ -54,27 +54,26 @@ function choose(key: Key, value: string) {
 
 async function save() {
   const person = props.person;
-  if (!person || saving.value) return;
-  saving.value = true;
-  try {
-    const r = await $fetch<{ person: AiPerson }>(`/api/org/members/${person.id}/ai-access`, {
-      method: "PATCH",
-      body: { orgId: props.orgId, override: Object.keys(draft.value).length ? draft.value : null },
-    });
-    emit("saved", r.person);
-    toast.success(`Saved for ${person.name}`);
-    open.value = false;
-  } catch (e: any) {
-    toast.error(e?.data?.message || e?.message || "Could not save that choice");
-  } finally {
-    saving.value = false;
-  }
+  if (!person) return;
+  await saving.run(async () => {
+    try {
+      const r = await $fetch<{ person: AiPerson }>(`/api/org/members/${person.id}/ai-access`, {
+        method: "PATCH",
+        body: { orgId: props.orgId, override: Object.keys(draft.value).length ? draft.value : null },
+      });
+      emit("saved", r.person);
+      toast.success(`Saved for ${person.name}`);
+      open.value = false;
+    } catch (e: any) {
+      toast.error(e?.data?.message || e?.message || "Could not save that choice");
+    }
+  });
 }
 </script>
 
 <template>
   <AppBottomSheet v-model:open="open" :title="person ? `Assistant access: ${person.name}` : 'Assistant access'" size="md" :dirty="!!person && dirty">
-    <div v-if="person && preview" class="grid gap-4 py-2" data-testid="ai-access-sheet">
+    <div v-if="person && preview" :ref="saving.root" class="grid gap-4 py-2" data-testid="ai-access-sheet">
       <p v-if="!rows.length" class="type-meta">There is nothing to change: the assistant is off, or their role can't use it.</p>
       <template v-else>
         <p class="type-meta">Default follows the groups chosen for each feature. Deny beats Allow.</p>
@@ -93,7 +92,7 @@ async function save() {
     </div>
     <template #footer>
       <AppButton type="button" variant="outline" @click="open = false">Cancel</AppButton>
-      <AppButton type="button" :disabled="saving || !rows.length" data-testid="ai-access-save" @click="save">Save</AppButton>
+      <AppButton type="button" :saving="saving.is()" :disabled="!rows.length" data-testid="ai-access-save" @click="save">Save</AppButton>
     </template>
   </AppBottomSheet>
 </template>

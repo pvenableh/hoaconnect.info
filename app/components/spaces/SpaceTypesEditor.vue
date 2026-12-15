@@ -32,71 +32,93 @@ const canEdit = computed(() => props.types.canEdit);
 
 const newLabel = ref("");
 const newIcon = ref<SpaceTypeIcon>(DEFAULT_SPACE_TYPE_ICON);
-const busy = ref(false);
+const saving = useSaving();
 
-async function run(work: () => Promise<unknown>, fallback: string) {
-  busy.value = true;
-  try {
-    await work();
-    emit("changed");
-    return true;
-  } catch (e) {
-    toast.error(spaceErrorOf(e, fallback).message);
-    return false;
-  } finally {
-    busy.value = false;
-  }
+async function run(key: string, work: () => Promise<unknown>, fallback: string) {
+  return saving.run(key, async () => {
+    try {
+      await work();
+      emit("changed");
+      return true;
+    } catch (e) {
+      toast.error(spaceErrorOf(e, fallback).message);
+      return false;
+    }
+  });
 }
 
 async function add() {
   const label = newLabel.value.trim();
   if (!label) return;
-  if (await run(() => spacesApi.addType({ label, icon: newIcon.value }), "Couldn't add the type.")) {
+  if (await run("add", () => spacesApi.addType({ label, icon: newIcon.value }), "Couldn't add the type.")) {
     newLabel.value = "";
     newIcon.value = DEFAULT_SPACE_TYPE_ICON;
   }
 }
 
 async function rename(t: SpaceType) {
-  const label = await prompt({ title: "Rename type", label: "Name", defaultValue: t.label, required: true, maxLength: MAX_SPACE_TYPE_LABEL_LENGTH, confirmLabel: "Rename" });
-  if (!label || label === t.label) return;
-  await run(() => spacesApi.updateType(t.id, { label }), "Couldn't rename it.");
+  const label = await prompt({ title: "Rename type", label: "Name", defaultValue: t.label, required: true, maxLength: MAX_SPACE_TYPE_LABEL_LENGTH, confirmLabel: "Rename",
+    save: async (text) => {
+      if (text === t.label) return;
+      await spacesApi.updateType(t.id, { label: text }).catch((e) => {
+        throw new Error(spaceErrorOf(e, "Couldn't rename it.").message);
+      });
+    },
+  });
+  if (label && label !== t.label) emit("changed");
 }
 
 const setIcon = (t: SpaceType, icon: unknown) =>
-  typeof icon === "string" && icon !== t.icon && run(() => spacesApi.updateType(t.id, { icon: icon as SpaceTypeIcon }), "Couldn't change the icon.");
+  typeof icon === "string" &&
+  icon !== t.icon &&
+  saving.run(
+    `icon:${t.id}`,
+    async () => {
+      try {
+        await spacesApi.updateType(t.id, { icon: icon as SpaceTypeIcon });
+        // The picked icon stays while the page rereads the types.
+        list.value = list.value.map((x) => (x.id === t.id ? { ...x, icon: icon as SpaceTypeIcon } : x));
+        emit("changed");
+      } catch (e) {
+        toast.error(spaceErrorOf(e, "Couldn't change the icon.").message);
+      }
+    },
+    { choice: icon },
+  );
 
 const setArchived = (t: SpaceType, value: boolean) =>
-  run(() => spacesApi.updateType(t.id, { archived: value }), value ? "Couldn't archive it." : "Couldn't bring it back.");
+  run(`archive:${t.id}`, () => spacesApi.updateType(t.id, { archived: value }), value ? "Couldn't archive it." : "Couldn't bring it back.");
 
 async function remove(t: SpaceType) {
   const ok = await confirm({ title: `Delete "${t.label}"?`, body: "Only a type no space is filed under can be deleted. One in use is archived instead.", destructive: true });
   if (!ok) return;
-  busy.value = true;
-  try {
-    await spacesApi.removeType(t.id);
-    emit("changed");
-  } catch (e) {
-    const err = spaceErrorOf(e, "Couldn't delete it.");
-    if (err.reason === "in_use") {
-      const archive = await confirm({ title: `Spaces are filed under "${t.label}"`, body: "Archive it instead: those spaces keep it, and new spaces can't choose it.", confirmLabel: "Archive" });
-      if (archive) await setArchived(t, true);
-    } else toast.error(err.message);
-  } finally {
-    busy.value = false;
-  }
+  const inUse = await saving.run(`delete:${t.id}`, async () => {
+    try {
+      await spacesApi.removeType(t.id);
+      emit("changed");
+    } catch (e) {
+      const err = spaceErrorOf(e, "Couldn't delete it.");
+      if (err.reason === "in_use") return true;
+      toast.error(err.message);
+    }
+  });
+  if (!inUse) return;
+  const archive = await confirm({ title: `Spaces are filed under "${t.label}"`, body: "Archive it instead: those spaces keep it, and new spaces can't choose it.", confirmLabel: "Archive" });
+  if (archive) await setArchived(t, true);
 }
 
 /** The new order names every type once, archived ones after the active. */
 async function reorder(next: SpaceType[]) {
   const ids = [...next, ...archived.value].map((t) => t.id);
+  const before = list.value;
   list.value = [...next, ...archived.value];
-  await run(() => spacesApi.reorderTypes(ids), "Couldn't save the order.");
+  // Refused: back to the order that is saved, not the one that isn't.
+  if (!(await run("order", () => spacesApi.reorderTypes(ids), "Couldn't save the order."))) list.value = before;
 }
 </script>
 
 <template>
-  <div class="grid gap-4" data-testid="space-types">
+  <div :ref="saving.root" class="grid gap-4" data-testid="space-types">
     <p class="text-sm t-text-muted">What the community's spaces are. Drag to reorder; up to {{ MAX_ACTIVE_SPACE_TYPES }} in use at once.</p>
 
     <form v-if="canEdit" class="flex gap-2" @submit.prevent="add">
@@ -112,7 +134,7 @@ async function reorder(next: SpaceType[]) {
         </AppSelectContent>
       </Select>
       <AppInput id="space-type-new" v-model="newLabel" placeholder="New type" :maxlength="MAX_SPACE_TYPE_LABEL_LENGTH" class="min-w-0 flex-1" />
-      <AppButton type="submit" class="shrink-0" :disabled="busy || !newLabel.trim()">Add</AppButton>
+      <AppButton type="submit" class="shrink-0" :saving="saving.is('add')" :disabled="!newLabel.trim()">Add</AppButton>
     </form>
 
     <AppSortable
@@ -123,15 +145,15 @@ async function reorder(next: SpaceType[]) {
       handle=".space-type-grip"
       orientation="vertical"
       class="space-y-1"
-      :disabled="busy || !canEdit"
+      :disabled="saving.active.value || !canEdit"
       @update:model-value="reorder"
     >
       <template #item="{ element, index, count, moveTo }">
         <div class="flex items-center gap-1 rounded-lg border t-border px-2 py-1 text-sm t-text" :data-type="element.id">
           <span v-if="canEdit" class="space-type-grip cursor-grab t-text-muted" aria-hidden="true"><Icon name="lucide:grip-vertical" class="size-4" /></span>
-          <Select v-if="canEdit" :model-value="element.icon" @update:model-value="setIcon(element, $event)">
+          <Select v-if="canEdit" :model-value="saving.choice(`icon:${element.id}`, element.icon)" @update:model-value="setIcon(element, $event)">
             <AppSelectTrigger class="w-16 h-8 shrink-0" :aria-label="`Icon for ${element.label}`">
-              <Icon :name="`lucide:${element.icon}`" class="size-4" />
+              <Icon :name="`lucide:${saving.choice(`icon:${element.id}`, element.icon)}`" class="size-4" />
             </AppSelectTrigger>
             <AppSelectContent>
               <SelectItem v-for="i in icons" :key="i" :value="i" :aria-label="i">
@@ -169,7 +191,7 @@ async function reorder(next: SpaceType[]) {
         <Icon :name="`lucide:${t.icon}`" class="size-4 t-text-muted" />
         <span class="min-w-0 flex-1 truncate">{{ t.label }}</span>
         <template v-if="canEdit">
-          <AppButton type="button" size="sm" variant="ghost" :disabled="busy" @click="setArchived(t, false)">Bring back</AppButton>
+          <AppButton type="button" size="sm" variant="ghost" :saving="saving.is(`archive:${t.id}`)" @click="setArchived(t, false)">Bring back</AppButton>
           <AppButton type="button" size="icon" variant="ghost" class="size-7" :aria-label="`Delete ${t.label}`" @click="remove(t)">
             <Icon name="lucide:trash-2" class="size-4" />
           </AppButton>

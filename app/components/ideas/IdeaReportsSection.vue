@@ -35,7 +35,8 @@ const filterItems = [
 const reports = ref<IdeaReport[]>([]);
 const loading = ref(true);
 const allowed = ref(true);
-const busyId = ref<string | null>(null);
+/** The reread after a Dismiss or a Hide keeps the list on screen. */
+const firstLoad = useFirstLoad(loading, () => filter.value);
 
 async function load() {
   loading.value = true;
@@ -63,19 +64,15 @@ async function onDismiss(r: IdeaReport) {
     label: "Note (optional)",
     maxLength: MAX_RESOLUTION_NOTE_LENGTH,
     confirmLabel: "Dismiss",
+    save: (text) =>
+      ideas.dismissReport(r.id, text || null).catch((e: any) => {
+        throw new Error(e?.data?.statusMessage || "Couldn't dismiss it.");
+      }),
   });
   if (note === null) return;
-  busyId.value = r.id;
-  try {
-    await ideas.dismissReport(r.id, note || null);
-    toast.success("Report dismissed");
-    await load();
-    emit("changed");
-  } catch (e: any) {
-    toast.error(e?.data?.statusMessage || "Couldn't dismiss it.");
-  } finally {
-    busyId.value = null;
-  }
+  toast.success("Report dismissed");
+  await load();
+  emit("changed");
 }
 
 async function onHide(r: IdeaReport) {
@@ -88,19 +85,17 @@ async function onHide(r: IdeaReport) {
     maxLength: MAX_HIDDEN_REASON_LENGTH,
     confirmLabel: "Hide idea",
     destructive: true,
+    save: async (text) => {
+      if (!r.idea) return;
+      await ideas.hide(r.idea.id, text).catch((e: any) => {
+        throw new Error(e?.data?.statusMessage || "Couldn't hide it.");
+      });
+    },
   });
   if (!reason) return;
-  busyId.value = r.id;
-  try {
-    if (r.idea) await ideas.hide(r.idea.id, reason);
-    toast.success("Idea hidden from members");
-    await load();
-    emit("changed");
-  } catch (e: any) {
-    toast.error(e?.data?.statusMessage || "Couldn't hide it.");
-  } finally {
-    busyId.value = null;
-  }
+  toast.success("Idea hidden from members");
+  await load();
+  emit("changed");
 }
 
 // The Moderation page's rows (docs/plan-ux-rollout.md W6.3): the row opens a
@@ -136,7 +131,7 @@ function sheetVerb(verb: "hide" | "keep") {
 <template>
   <!-- The board's strip: open reports only, and nothing while there are none -->
   <section
-    v-if="onBoard && allowed && !loading && reports.length"
+    v-if="onBoard && allowed && !firstLoad && reports.length"
     class="space-y-3"
     aria-labelledby="ideas-reported"
     data-testid="ideas-reported"
@@ -162,8 +157,8 @@ function sheetVerb(verb: "hide" | "keep") {
           ><span v-if="r.details" class="t-text-secondary whitespace-pre-line">{{ r.details }}</span>
         </p>
         <div class="flex justify-end gap-2">
-          <AppButton v-if="r.canDismiss" variant="ghost" size="sm" :disabled="busyId === r.id" @click="onDismiss(r)">Dismiss</AppButton>
-          <AppButton v-if="r.idea && !r.idea.isHidden" variant="destructive" size="sm" :disabled="busyId === r.id" @click="onHide(r)">Hide idea</AppButton>
+          <AppButton v-if="r.canDismiss" variant="ghost" size="sm" @click="onDismiss(r)">Dismiss</AppButton>
+          <AppButton v-if="r.idea && !r.idea.isHidden" variant="destructive" size="sm" @click="onHide(r)">Hide idea</AppButton>
         </div>
       </article>
     </div>
@@ -175,7 +170,7 @@ function sheetVerb(verb: "hide" | "keep") {
       <AppTabLine v-model="filter" :items="filterItems" label="Which reports" />
     </div>
 
-    <div v-if="loading" class="py-10 flex justify-center"><span class="spinner-ios" role="status" aria-label="Loading reported ideas" /></div>
+    <div v-if="firstLoad" class="py-10 flex justify-center"><span class="spinner-ios" role="status" aria-label="Loading reported ideas" /></div>
 
     <div v-else-if="!reports.length" class="ios-card">
       <AppEmptyState
@@ -232,11 +227,10 @@ function sheetVerb(verb: "hide" | "keep") {
       </div>
       <template #footer>
         <template v-if="previewing?.status === 'open' && (previewing.canDismiss || (previewing.idea && !previewing.idea.isHidden))">
-          <AppButton v-if="previewing.canDismiss" variant="outline" :disabled="busyId === previewing.id" data-testid="idea-preview-keep" @click="sheetVerb('keep')">Keep</AppButton>
+          <AppButton v-if="previewing.canDismiss" variant="outline" data-testid="idea-preview-keep" @click="sheetVerb('keep')">Keep</AppButton>
           <AppButton
             v-if="previewing.idea && !previewing.idea.isHidden"
             variant="destructive"
-            :disabled="busyId === previewing.id"
             data-testid="idea-preview-hide"
             @click="sheetVerb('hide')"
           >Hide idea</AppButton>

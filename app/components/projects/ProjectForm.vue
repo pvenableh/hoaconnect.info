@@ -22,7 +22,7 @@ const { create, update } = useProjects();
 const { listAllTeams } = useTeams();
 
 const isEdit = computed(() => !!props.project?.id);
-const saving = ref(false);
+const saving = useSaving();
 
 const form = reactive({
   title: props.project?.title || "",
@@ -53,9 +53,8 @@ const STATUS_OPTS = [
 ];
 
 async function submit() {
-  if (!form.title.trim() || saving.value) return;
-  saving.value = true;
-  try {
+  if (!form.title.trim()) return;
+  await saving.run(async () => {
     const payload: any = {
       title: form.title.trim(),
       description: form.description || null,
@@ -74,14 +73,12 @@ async function submit() {
       ? await update(props.project!.id, payload)
       : await create(payload);
     emit("saved", saved as ProjectRow);
-  } finally {
-    saving.value = false;
-  }
+  });
 }
 </script>
 
 <template>
-  <form class="space-y-4" @submit.prevent="submit">
+  <form :ref="saving.root" class="space-y-4" @submit.prevent="submit">
     <div>
       <label class="block text-sm font-medium t-text-secondary mb-1">Title</label>
       <input
@@ -145,8 +142,7 @@ async function submit() {
 
     <div class="flex items-center justify-end gap-2 pt-2">
       <AppButton type="button" variant="outline" @click="emit('cancel')">Cancel</AppButton>
-      <AppButton type="submit" :disabled="saving || !form.title.trim()">
-        <Icon v-if="saving" name="lucide:loader-2" class="w-4 h-4 mr-1.5 animate-spin" />
+      <AppButton type="submit" :saving="saving.is()" :disabled="!form.title.trim()">
         {{ isEdit ? "Save changes" : "Create project" }}
       </AppButton>
     </div>

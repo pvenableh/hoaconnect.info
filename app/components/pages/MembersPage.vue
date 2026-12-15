@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { useDirectusAuth, useDirectusItems } from "#imports";
 import { toast } from "vue-sonner";
 import { normalizeActsAs, normalizeUnitLinkType, REPRESENTATIVE, residencyFor, residencyLabel } from "#core/shared/members/residency";
 import type { RosterSortKey } from "#core/shared/members/roster-sort";
@@ -375,18 +374,22 @@ const activeMembers = computed(() =>
   (allMembers.value || []).filter((m: any) => m.status === "active")
 );
 
+// Archive, restore and delete act on one person; a second press waits for the first.
+const rows = useSaving({ rows: true });
 const setMemberStatus = async (member: any, status: string, message: string) => {
-  try {
-    await updateMember(member.id, { status });
-    toast.success(message);
-    await refreshMembers();
-    // Archiving changes who counts as a member, so the org's denormalized
-    // member_count has to follow.
-    await recomputeCount();
-  } catch (error: any) {
-    console.error("Status change error:", error);
-    toast.error(error.message || "Failed to update member status");
-  }
+  await rows.run(member.id, async () => {
+    try {
+      await updateMember(member.id, { status });
+      toast.success(message);
+      await refreshMembers();
+      // Archiving changes who counts as a member, so the org's denormalized
+      // member_count has to follow.
+      await recomputeCount();
+    } catch (error: any) {
+      console.error("Status change error:", error);
+      toast.error(error.message || "Failed to update member status");
+    }
+  });
 };
 
 const handleArchive = async (member: any) => {
@@ -493,6 +496,7 @@ const form = reactive({
   can_manage_billing: false,
   acts_as: "",
 });
+const saving = useSaving();
 const isRepForm = computed(() => form.member_type === REPRESENTATIVE);
 // "Representative" belongs to the unit, never to the person's own row.
 const ownMemberType = () => (isRepForm.value ? null : form.member_type);
@@ -621,57 +625,68 @@ const handleSubmit = async () => {
     return;
   }
 
-  try {
-    if (editingId.value) {
-      await updateMember(editingId.value, {
-        first_name: form.first_name,
-        last_name: form.last_name,
-        email: form.email,
-        phone: form.phone,
-        company: form.company || null,
-        member_type: ownMemberType(),
-        role: form.role,
-        status: form.status,
-      });
+  const organizationId = organization.value.id;
+  await saving.run(async () => {
+    let createdId: string | null = null;
+    try {
+      if (editingId.value) {
+        await updateMember(editingId.value, {
+          first_name: form.first_name,
+          last_name: form.last_name,
+          email: form.email,
+          phone: form.phone,
+          company: form.company || null,
+          member_type: ownMemberType(),
+          role: form.role,
+          status: form.status,
+        });
 
-      // The unit select used to be write-only on CREATE — editing a member and
-      // picking a unit silently did nothing. It now writes on update too, and
-      // carries the residency onto the link, which is what residencyFor() reads
-      // first. The endpoint is idempotent per (member, unit), so re-saving an
-      // unchanged form updates that link instead of duplicating it.
-      if (form.unit) {
-        await assignFormUnit(editingId.value);
+        // The unit select used to be write-only on CREATE — editing a member and
+        // picking a unit silently did nothing. It now writes on update too, and
+        // carries the residency onto the link, which is what residencyFor() reads
+        // first. The endpoint is idempotent per (member, unit), so re-saving an
+        // unchanged form updates that link instead of duplicating it.
+        if (form.unit) {
+          await assignFormUnit(editingId.value);
+        }
+
+        toast.success("Member updated");
+      } else {
+        const newMember = (await createMember({
+          first_name: form.first_name,
+          last_name: form.last_name,
+          email: form.email,
+          phone: form.phone,
+          company: form.company || null,
+          member_type: ownMemberType(),
+          role: form.role,
+          organization: organizationId,
+          status: form.status,
+        })) as any;
+
+        createdId = newMember?.id ?? null;
+        if (form.unit && createdId) {
+          await assignFormUnit(createdId);
+        }
+
+        toast.success("Member added");
       }
 
-      toast.success("Member updated");
-    } else {
-      const newMember = (await createMember({
-        first_name: form.first_name,
-        last_name: form.last_name,
-        email: form.email,
-        phone: form.phone,
-        company: form.company || null,
-        member_type: ownMemberType(),
-        role: form.role,
-        organization: organization.value.id,
-        status: form.status,
-      })) as any;
-
-      if (form.unit && newMember?.id) {
-        await assignFormUnit(newMember.id);
+      await refreshMembers();
+      await recomputeCount();
+      showAddModal.value = false;
+      resetForm();
+    } catch (error: any) {
+      console.error("Save error:", error);
+      toast.error(error.message || "Failed to save member");
+      // The person was added and only their home failed: go on as an edit, so
+      // pressing Save again never adds them twice.
+      if (createdId) {
+        editingId.value = createdId;
+        await refreshMembers();
       }
-
-      toast.success("Member added");
     }
-
-    await refreshMembers();
-    await recomputeCount();
-    showAddModal.value = false;
-    resetForm();
-  } catch (error: any) {
-    console.error("Save error:", error);
-    toast.error(error.message || "Failed to save member");
-  }
+  });
 };
 
 const handleDelete = async (id: string) => {
@@ -685,14 +700,16 @@ const handleDelete = async (id: string) => {
   )
     return;
 
-  try {
-    await removeMember(id);
-    await refreshMembers();
-    await recomputeCount();
-    toast.success("Member deleted");
-  } catch {
-    toast.error("Failed to delete member");
-  }
+  await rows.run(id, async () => {
+    try {
+      await removeMember(id);
+      await refreshMembers();
+      await recomputeCount();
+      toast.success("Member deleted");
+    } catch {
+      toast.error("Failed to delete member");
+    }
+  });
 };
 
 const handleInviteSuccess = () => {
@@ -761,6 +778,7 @@ const handleInviteRestore = async (target: {
 // Add a board position. Edit, end and change office are the sheets above
 // (components/Members/BoardTermSheets.vue); Delete is below.
 const showBoardModal = ref(false);
+const savingTerm = useSaving();
 const boardForm = reactive({
   hoa_member: null as string | null,
   title: "director" as string,
@@ -790,30 +808,32 @@ const handleSubmitBoardTerm = async () => {
     return;
   }
 
-  try {
-    // Through the board-term route, which checks the person is a member of
-    // this community (Directus cannot).
-    await $fetch("/api/org/board-terms", {
-      method: "POST",
-      body: {
-        orgId: orgId.value,
-        hoa_member: boardForm.hoa_member,
-        title: boardForm.title,
-        term_start: boardForm.term_start || null,
-        term_end: boardForm.term_end || null,
-        message: boardForm.message || null,
-        status: boardForm.status,
-      },
-    });
-    toast.success("Board position added");
+  await savingTerm.run(async () => {
+    try {
+      // Through the board-term route, which checks the person is a member of
+      // this community (Directus cannot).
+      await $fetch("/api/org/board-terms", {
+        method: "POST",
+        body: {
+          orgId: orgId.value,
+          hoa_member: boardForm.hoa_member,
+          title: boardForm.title,
+          term_start: boardForm.term_start || null,
+          term_end: boardForm.term_end || null,
+          message: boardForm.message || null,
+          status: boardForm.status,
+        },
+      });
+      toast.success("Board position added");
 
-    await refreshBoardTerms();
-    showBoardModal.value = false;
-    resetBoardForm();
-  } catch (error: any) {
-    console.error("Save error:", error);
-    toast.error(error?.data?.message || error.message || "Failed to save board position");
-  }
+      await refreshBoardTerms();
+      showBoardModal.value = false;
+      resetBoardForm();
+    } catch (error: any) {
+      console.error("Save error:", error);
+      toast.error(error?.data?.message || error.message || "Failed to save board position");
+    }
+  });
 };
 
 // Delete is for a term entered by mistake. A real term that is over is End
@@ -829,13 +849,15 @@ const handleDeleteBoardTerm = async (term: any) => {
   });
   if (!ok) return;
 
-  try {
-    await $fetch(`/api/org/board-terms/${term.id}`, { method: "DELETE", query: { orgId: orgId.value } });
-    await refreshBoardTerms();
-    toast.success("Board position deleted");
-  } catch (error: any) {
-    toast.error(error?.data?.message || error?.statusMessage || error?.message || "Couldn't delete that board position");
-  }
+  await rows.run(term.id, async () => {
+    try {
+      await $fetch(`/api/org/board-terms/${term.id}`, { method: "DELETE", query: { orgId: orgId.value } });
+      await refreshBoardTerms();
+      toast.success("Board position deleted");
+    } catch (error: any) {
+      toast.error(error?.data?.message || error?.statusMessage || error?.message || "Couldn't delete that board position");
+    }
+  });
 };
 
 const formatBoardTitle = (title: string | null): string => {
@@ -1167,7 +1189,7 @@ useSeoMeta({
             <!-- The member's own fields. The sections below save themselves and
                  stay outside it, so Enter or ⌘↩ in them never saves the member.
                  novalidate: Save has never required an email. -->
-            <form id="member-form" class="grid gap-4" novalidate @submit.prevent="handleSubmit">
+            <form id="member-form" :ref="saving.root" class="grid gap-4" novalidate @submit.prevent="handleSubmit">
               <div class="grid grid-cols-2 gap-4">
                 <div class="grid gap-2">
                   <Label for="first-name">First Name</Label>
@@ -1336,7 +1358,7 @@ useSeoMeta({
             >
               Cancel
             </AppButton>
-            <AppButton type="submit" form="member-form">Save</AppButton>
+            <AppButton type="submit" form="member-form" :saving="saving.is()">Save</AppButton>
           </template>
         </AppBottomSheet>
 
@@ -1347,7 +1369,7 @@ useSeoMeta({
           description="Assign a board position to a member. Active positions will be displayed on the public Board page."
           size="md"
         >
-            <form id="board-position-form" class="grid gap-4 py-4" @submit.prevent="handleSubmitBoardTerm">
+            <form id="board-position-form" :ref="savingTerm.root" class="grid gap-4 py-4" @submit.prevent="handleSubmitBoardTerm">
               <div class="grid gap-2">
                 <Label for="board-member">Member</Label>
                 <select
@@ -1438,7 +1460,7 @@ useSeoMeta({
               >
                 Cancel
               </AppButton>
-              <AppButton type="submit" form="board-position-form">Save Position</AppButton>
+              <AppButton type="submit" form="board-position-form" :saving="savingTerm.is()">Save Position</AppButton>
             </template>
         </AppBottomSheet>
 

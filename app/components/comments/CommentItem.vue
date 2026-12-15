@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { toast } from "vue-sonner";
 import { assetImageUrl } from "#core/shared/asset-url";
 import { INTERNAL_NOTES_KEY, type CommentNode } from "#core/app/composables/useComments";
 
@@ -60,13 +61,8 @@ const hiddenNotice = computed(() => {
 });
 
 const onReport = async (payload: { reason: string; details?: string }) => {
-  try {
-    await reportComment(props.comment.id, payload.reason, payload.details);
-  } catch (e) {
-    console.error("Failed to report comment:", e);
-  } finally {
-    showReportDialog.value = false;
-  }
+  await reportComment(props.comment.id, payload.reason, payload.details);
+  showReportDialog.value = false;
 };
 
 const author = computed(() =>
@@ -110,16 +106,36 @@ const startEdit = () => {
 const internalNotes = inject(INTERNAL_NOTES_KEY, null);
 const afterChange = () => (props.comment.is_internal ? internalNotes?.refresh() : undefined);
 
-const saveEdit = async () => {
-  await editComment(props.comment.id, { body: editBody.value });
-  isEditing.value = false;
-  await afterChange();
-};
+const failed = (e: any) => toast.error(e?.data?.message || "That didn't go through. Try again.");
+const editSaving = useSaving();
+const saveEdit = () =>
+  editSaving.run(async () => {
+    try {
+      await editComment(props.comment.id, { body: editBody.value });
+      isEditing.value = false;
+      await afterChange();
+    } catch (e) {
+      failed(e);
+    }
+  });
+
+/** Delete, Hide and Unhide: one at a time on a comment. */
+const acting = useSaving();
+const act = (key: string, work: () => Promise<unknown>) =>
+  acting.run(key, async () => {
+    try {
+      await work();
+    } catch (e) {
+      failed(e);
+    }
+  });
 
 const onDelete = async () => {
   if (await confirm({ title: "Delete this comment?", confirmLabel: "Delete", destructive: true })) {
-    await deleteComment(props.comment.id);
-    await afterChange();
+    await act("delete", async () => {
+      await deleteComment(props.comment.id);
+      await afterChange();
+    });
   }
 };
 </script>
@@ -165,7 +181,7 @@ const onDelete = async () => {
         </div>
 
         <!-- Edit mode -->
-        <div v-if="isEditing" class="space-y-2">
+        <div v-if="isEditing" :ref="editSaving.root" class="space-y-2">
           <ChannelsChannelEditor
             v-model="editBody"
             :organization-id="organizationId"
@@ -174,7 +190,7 @@ const onDelete = async () => {
             @submit="saveEdit"
           />
           <div class="flex gap-2">
-            <AppButton size="sm" class="rounded-full" @click="saveEdit">Save</AppButton>
+            <AppButton size="sm" class="rounded-full" :saving="editSaving.is()" @click="saveEdit">Save</AppButton>
             <AppButton size="sm" variant="ghost" class="rounded-full" @click="isEditing = false">
               Cancel
             </AppButton>
@@ -243,7 +259,7 @@ const onDelete = async () => {
         <ActionButton v-if="mine && !postingPaused" icon="lucide:pencil" title="Edit" hide-label="sm" @click="startEdit">
           Edit
         </ActionButton>
-        <ActionButton v-if="mine" variant="destructive" icon="lucide:trash-2" title="Delete" hide-label="sm" @click="onDelete">
+        <ActionButton v-if="mine" variant="destructive" icon="lucide:trash-2" title="Delete" hide-label="sm" :saving="acting.is('delete')" saving-label="Deleting…" :disabled="acting.active.value" @click="onDelete">
           Delete
         </ActionButton>
         <ActionButton
@@ -260,7 +276,9 @@ const onDelete = async () => {
           icon="lucide:eye-off"
           title="Hide"
           hide-label="sm"
-          @click="hideComment(comment.id)"
+          :saving="acting.is('hide')"
+          :disabled="acting.active.value"
+          @click="act('hide', () => hideComment(comment.id))"
         >
           Hide
         </ActionButton>
@@ -269,7 +287,9 @@ const onDelete = async () => {
           icon="lucide:eye"
           title="Unhide"
           hide-label="sm"
-          @click="unhideComment(comment.id)"
+          :saving="acting.is('unhide')"
+          :disabled="acting.active.value"
+          @click="act('unhide', () => unhideComment(comment.id))"
         >
           Unhide
         </ActionButton>
@@ -278,7 +298,7 @@ const onDelete = async () => {
       <!-- Report dialog -->
       <CommentsReportDialog
         v-if="showReportDialog"
-        @submit="onReport"
+        :send="onReport"
         @cancel="showReportDialog = false"
       />
 

@@ -15,7 +15,7 @@ const emit = defineEmits<{
 
 const isOpen = defineModel<boolean>("open", { default: false });
 
-const isSubmitting = ref(false);
+const saving = useSaving();
 
 // Form validation schema
 const channelSchema = toTypedSchema(
@@ -53,36 +53,34 @@ const slug = computed(() => {
 });
 
 const onSubmit = handleSubmit(async (formValues) => {
-  isSubmitting.value = true;
+  await saving.run(async () => {
+    try {
+      // Route through the elevated endpoint so admins + active board members are
+      // auto-enrolled (membership rows that keep realtime access correct).
+      const { channel } = await $fetch<{ channel: any }>(
+        "/api/hoa/channels/create",
+        {
+          method: "POST",
+          body: {
+            name: formValues.name,
+            slug: slug.value,
+            description: formValues.description || null,
+            is_private: formValues.is_private,
+            is_default: formValues.is_default,
+            organization: props.organizationId,
+          },
+        }
+      );
 
-  try {
-    // Route through the elevated endpoint so admins + active board members are
-    // auto-enrolled (membership rows that keep realtime access correct).
-    const { channel } = await $fetch<{ channel: any }>(
-      "/api/hoa/channels/create",
-      {
-        method: "POST",
-        body: {
-          name: formValues.name,
-          slug: slug.value,
-          description: formValues.description || null,
-          is_private: formValues.is_private,
-          is_default: formValues.is_default,
-          organization: props.organizationId,
-        },
-      }
-    );
-
-    toast.success(`Channel #${formValues.name} created`);
-    emit("created", channel);
-    resetForm();
-    isOpen.value = false;
-  } catch (error: any) {
-    console.error("Error creating channel:", error);
-    toast.error(error.message || "Failed to create channel");
-  } finally {
-    isSubmitting.value = false;
-  }
+      toast.success(`Channel #${formValues.name} created`);
+      emit("created", channel);
+      resetForm();
+      isOpen.value = false;
+    } catch (error: any) {
+      console.error("Error creating channel:", error);
+      toast.error(error.message || "Failed to create channel");
+    }
+  });
 });
 
 // Reset form when modal closes
@@ -100,7 +98,7 @@ watch(isOpen, (open) => {
     description="Create a new channel for your organization to communicate."
     size="sm"
   >
-    <form id="create-channel-form" @submit.prevent="onSubmit" class="space-y-4">
+    <form id="create-channel-form" :ref="saving.root" @submit.prevent="onSubmit" class="space-y-4">
       <!-- Channel Name -->
       <VeeField v-slot="{ field, errorMessage }" name="name">
         <FieldLabel>Channel Name</FieldLabel>
@@ -111,7 +109,6 @@ watch(isOpen, (open) => {
               v-bind="field"
               placeholder="general"
               class="flex-1"
-              :disabled="isSubmitting"
             />
           </div>
         </FieldContent>
@@ -129,7 +126,6 @@ watch(isOpen, (open) => {
             v-bind="field"
             placeholder="What's this channel about?"
             :rows="2"
-            :disabled="isSubmitting"
           />
         </FieldContent>
         <FieldError v-if="errorMessage">{{ errorMessage }}</FieldError>
@@ -147,7 +143,6 @@ watch(isOpen, (open) => {
           <AppSwitch
             :checked="field.value"
             @update:checked="setFieldValue('is_private', $event)"
-            :disabled="isSubmitting"
           />
         </div>
       </VeeField>
@@ -164,7 +159,7 @@ watch(isOpen, (open) => {
           <AppSwitch
             :checked="field.value"
             @update:checked="setFieldValue('is_default', $event)"
-            :disabled="isSubmitting || values.is_private"
+            :disabled="values.is_private"
           />
         </div>
       </VeeField>
@@ -175,16 +170,10 @@ watch(isOpen, (open) => {
         type="button"
         variant="outline"
         @click="isOpen = false"
-        :disabled="isSubmitting"
       >
         Cancel
       </AppButton>
-      <AppButton type="submit" form="create-channel-form" :disabled="isSubmitting">
-        <Icon
-          v-if="isSubmitting"
-          name="lucide:loader-2"
-          class="w-4 h-4 mr-1 animate-spin"
-        />
+      <AppButton type="submit" form="create-channel-form" :saving="saving.is()">
         Create Channel
       </AppButton>
     </template>

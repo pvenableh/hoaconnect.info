@@ -73,6 +73,12 @@ watch(
   (rows) => actions.settle((rows || []).filter((r) => !isFinished(r)).map((r) => r.id)),
 );
 
+/** A reread keeps the list on screen; another community starts over. */
+const firstLoad = useFirstLoad(
+  () => !!props.loading,
+  () => props.orgId,
+);
+
 const typeFilter = ref<string>("all");
 const statusFilter = ref<string>("open");
 const filtered = computed(() => {
@@ -110,6 +116,8 @@ const assignTitle = computed(() =>
   assignFor.value.length === 1 ? `Assign ${assignFor.value[0]!.title || "request"}` : `Assign ${assignFor.value.length} requests`,
 );
 const assignCurrent = computed(() => (assignFor.value.length === 1 ? idOf(assignFor.value[0]!.assigned_to) : undefined));
+/** The selection's Assign and Close: the bar holds still while they write. */
+const bulk = useSaving();
 // Set when the selection asked: a pick then leaves selection.
 let assignFromSelection = false;
 function askAssign(rows: RequestRow[], fromSelection = false) {
@@ -119,8 +127,15 @@ function askAssign(rows: RequestRow[], fromSelection = false) {
   assignOpen.value = true;
 }
 async function onPick(person: RequestAssignee | null) {
-  await actions.assign(assignFor.value, person);
-  if (assignFromSelection) leaveSelection();
+  const rows = assignFor.value;
+  if (!assignFromSelection) {
+    await actions.assign(rows, person);
+    return;
+  }
+  // One that failed keeps the selection, to try again.
+  await bulk.run("Assign", async () => {
+    if ((await actions.assign(rows, person)) === rows.length) leaveSelection();
+  });
 }
 const swipe = (r: RequestRow) => ({
   leading: [{ label: "Assign", icon: "lucide:user-plus", tone: "accent" as const, opensSheet: true, run: () => askAssign([r]) }],
@@ -150,8 +165,14 @@ const bulkActions: SelectionAction[] = [
       confirmLabel: "Close",
     }),
     run: async () => {
-      await actions.closeMany(selectedRows.value.filter((r) => closeTargetOf(r)));
-      leaveSelection();
+      const rows = selectedRows.value.filter((r) => closeTargetOf(r));
+      await bulk.run("Close", async () => {
+        await actions.closeMany(rows);
+        // A closed one leaves the list; what is still here failed, and stays selected.
+        const left = rows.filter((r) => queue.value.some((q) => q.id === r.id)).map((r) => r.id);
+        if (left.length) selectedIds.value = new Set(left);
+        else leaveSelection();
+      });
     },
   },
 ];
@@ -258,9 +279,9 @@ defineExpose({ selectItem });
     </div>
 
     <!-- The desk's bulk bar. -->
-    <div v-if="!phone && selectedRows.length" class="flex items-center gap-3 ios-card px-4 py-2" data-testid="requests-bulk-bar">
+    <div v-if="!phone && (selectedRows.length || bulk.active.value)" :ref="bulk.root" class="flex items-center gap-3 ios-card px-4 py-2" data-testid="requests-bulk-bar">
       <span class="type-meta t-text-muted tabular-nums" aria-live="polite">{{ selectedRows.length }} selected</span>
-      <AppButton v-for="a in bulkActions" :key="a.label" size="sm" :variant="a.label === 'Assign' ? 'default' : 'outline'" @click="deskBulk(a)">
+      <AppButton v-for="a in bulkActions" :key="a.label" size="sm" :variant="a.label === 'Assign' ? 'default' : 'outline'" :saving="bulk.is(a.label)" @click="deskBulk(a)">
         {{ a.label }}
       </AppButton>
       <AppButton size="sm" variant="ghost" @click="selectedIds = new Set()">Clear</AppButton>
@@ -287,7 +308,7 @@ defineExpose({ selectItem });
       <RequestsRequestList
         :requests="queue"
         :base-path="basePath"
-        :loading="loading"
+        :loading="firstLoad"
         :filtered="!!requests?.length"
         :panel="panel"
         :panel-mode="panel ? 'board' : undefined"
@@ -307,6 +328,7 @@ defineExpose({ selectItem });
 
     <AppSelectionBar
       v-if="phone && selecting"
+      :ref="bulk.root"
       :count="selectedRows.length"
       :noun="noun"
       :actions="bulkActions"

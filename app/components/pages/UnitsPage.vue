@@ -255,7 +255,7 @@ const weightText = (v: unknown) => {
 const weights = computed(() => weightsStatus((units.value || []) as any[]));
 const showWeights = ref(false);
 const weightDraft = reactive<Record<string, string>>({});
-const savingWeights = ref(false);
+const savingWeights = useSaving();
 const weightRows = computed(() =>
   [...((units.value || []) as any[])].sort((a, b) =>
     String(a.unit_number ?? "").localeCompare(String(b.unit_number ?? ""), undefined, { numeric: true, sensitivity: "base" }),
@@ -280,29 +280,29 @@ const clearWeights = () => {
   for (const u of weightRows.value) weightDraft[u.id] = "";
 };
 const saveWeights = async () => {
-  if (draftError.value || savingWeights.value) return;
+  if (draftError.value) return;
   const changed = weightRows.value.filter((u) => (weightDraft[u.id] ?? "").trim() !== weightText(u.voting_weight));
   if (!changed.length) {
     showWeights.value = false;
     return;
   }
-  savingWeights.value = true;
-  let saved = 0;
-  try {
-    // One at a time: Directus serves writes in turn anyway.
-    for (const u of changed) {
-      const w = votingWeightInput(weightDraft[u.id] ?? "");
-      await updateUnit(u.id, { voting_weight: w && "value" in w ? w.value : null });
-      saved += 1;
+  await savingWeights.run(async () => {
+    let saved = 0;
+    try {
+      // One at a time: Directus serves writes in turn anyway.
+      for (const u of changed) {
+        const w = votingWeightInput(weightDraft[u.id] ?? "");
+        await updateUnit(u.id, { voting_weight: w && "value" in w ? w.value : null });
+        saved += 1;
+      }
+      toast.success(`Voting weight saved on ${saved} unit${saved === 1 ? "" : "s"}`);
+      showWeights.value = false;
+    } catch (error: any) {
+      toast.error(error?.data?.message || `Saved ${saved} of ${changed.length}; the rest failed`);
+    } finally {
+      await refresh();
     }
-    toast.success(`Voting weight saved on ${saved} unit${saved === 1 ? "" : "s"}`);
-    showWeights.value = false;
-  } catch (error: any) {
-    toast.error(error?.data?.message || `Saved ${saved} of ${changed.length}; the rest failed`);
-  } finally {
-    savingWeights.value = false;
-    await refresh();
-  }
+  });
 };
 
 const unitById = (id: string) => (units.value || []).find((u: any) => u.id === id);
@@ -316,6 +316,7 @@ const handleEdit = (unit: any) => {
   showModal.value = true;
 };
 
+const saving = useSaving();
 const handleSubmit = async () => {
   if (!form.unit_number) {
     toast.error("Unit number is required");
@@ -333,33 +334,36 @@ const handleSubmit = async () => {
     return;
   }
 
-  try {
-    if (editingId.value) {
-      await updateUnit(editingId.value, {
-        unit_number: form.unit_number,
-        status: form.status,
-        voting_weight: weight && "value" in weight ? weight.value : null,
-        mailbox: form.mailbox,
-      });
-      toast.success("Unit updated");
-    } else {
-      await createUnit({
-        unit_number: form.unit_number,
-        status: form.status,
-        mailbox: form.mailbox,
-        organization: orgId.value,
-      });
-      toast.success("Unit added");
-    }
+  await saving.run(async () => {
+    try {
+      if (editingId.value) {
+        await updateUnit(editingId.value, {
+          unit_number: form.unit_number,
+          status: form.status,
+          voting_weight: weight && "value" in weight ? weight.value : null,
+          mailbox: form.mailbox,
+        });
+        toast.success("Unit updated");
+      } else {
+        await createUnit({
+          unit_number: form.unit_number,
+          status: form.status,
+          mailbox: form.mailbox,
+          organization: orgId.value,
+        });
+        toast.success("Unit added");
+      }
 
-    await refresh();
-    showModal.value = false;
-    resetForm();
-  } catch (error: any) {
-    toast.error(error?.data?.message || "Failed to save unit");
-  }
+      await refresh();
+      showModal.value = false;
+      resetForm();
+    } catch (error: any) {
+      toast.error(error?.data?.message || "Failed to save unit");
+    }
+  });
 };
 
+const rows = useSaving({ rows: true });
 const handleDelete = async (id: string) => {
   if (
     !(await confirm({
@@ -371,13 +375,15 @@ const handleDelete = async (id: string) => {
   )
     return;
 
-  try {
-    await removeUnit(id);
-    await refresh();
-    toast.success("Unit deleted");
-  } catch (error: any) {
-    toast.error(error?.data?.message || "Failed to delete unit");
-  }
+  await rows.run(id, async () => {
+    try {
+      await removeUnit(id);
+      await refresh();
+      toast.success("Unit deleted");
+    } catch (error: any) {
+      toast.error(error?.data?.message || "Failed to delete unit");
+    }
+  });
 };
 </script>
 
@@ -577,7 +583,7 @@ const handleDelete = async (id: string) => {
             description="Each unit's percentage interest from your declaration. Fill in every active unit to weight ballots, or leave them all empty for one unit, one vote."
             size="md"
           >
-            <form id="unit-weights-form" class="space-y-3 py-2" @submit.prevent="saveWeights">
+            <form id="unit-weights-form" :ref="savingWeights.root" class="space-y-3 py-2" @submit.prevent="saveWeights">
               <p class="text-sm" :class="draftStatus.tone === 'warn' ? 'text-warning' : 't-text-secondary'" role="status" aria-live="polite">
                 {{ draftStatus.sentence }}
               </p>
@@ -599,8 +605,7 @@ const handleDelete = async (id: string) => {
             </form>
             <template #footer>
               <AppButton type="button" variant="outline" @click="showWeights = false">Cancel</AppButton>
-              <AppButton type="submit" form="unit-weights-form" :disabled="!!draftError || savingWeights">
-                <span v-if="savingWeights" class="spinner-ios spinner-ios--sm mr-1.5" />
+              <AppButton type="submit" form="unit-weights-form" :saving="savingWeights.is()" :disabled="!!draftError">
                 Save weights
               </AppButton>
             </template>
@@ -612,7 +617,7 @@ const handleDelete = async (id: string) => {
             :title="`${editingId ? 'Edit' : 'Add'} Unit`"
             size="sm"
           >
-            <form id="unit-form" class="grid gap-4 py-4" @submit.prevent="handleSubmit">
+            <form id="unit-form" :ref="saving.root" class="grid gap-4 py-4" @submit.prevent="handleSubmit">
               <div class="grid gap-2">
                 <Label for="unit-number">Unit Number *</Label>
                 <AppInput id="unit-number" v-model="form.unit_number" placeholder="101" />
@@ -654,7 +659,7 @@ const handleDelete = async (id: string) => {
               >
                 Cancel
               </AppButton>
-              <AppButton type="submit" form="unit-form">Save</AppButton>
+              <AppButton type="submit" form="unit-form" :saving="saving.is()">Save</AppButton>
             </template>
           </AppBottomSheet>
         </template>

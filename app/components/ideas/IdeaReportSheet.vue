@@ -16,7 +16,7 @@ const { report } = useIdeas();
 const isOpen = computed({ get: () => props.open, set: (v) => emit("update:open", v) });
 const reason = ref<IdeaReportReason>("spam");
 const details = ref("");
-const saving = ref(false);
+const saving = useSaving();
 const reasons = IDEA_REPORT_REASONS.map((r) => ({ value: r, label: REPORT_REASON_LABELS[r] }));
 
 watch(
@@ -29,24 +29,22 @@ watch(
 );
 
 async function submit() {
-  if (saving.value) return;
-  saving.value = true;
-  try {
-    await report(props.ideaId, reason.value, details.value.trim() || null);
-    toast.success("Reported. The board will take a look.");
-    emit("reported");
-    isOpen.value = false;
-  } catch (e: any) {
-    toast.error(e?.data?.statusMessage || "Your report could not be sent. Try again.");
-  } finally {
-    saving.value = false;
-  }
+  await saving.run(async () => {
+    try {
+      await report(props.ideaId, reason.value, details.value.trim() || null);
+      toast.success("Reported. The board will take a look.");
+      emit("reported");
+      isOpen.value = false;
+    } catch (e: any) {
+      toast.error(e?.data?.statusMessage || "Your report could not be sent. Try again.");
+    }
+  });
 }
 </script>
 
 <template>
   <AppBottomSheet v-model:open="isOpen" title="Report this idea" description="Tell the board what is wrong. Reports are private: the author is not told who reported it." size="sm">
-    <form id="idea-report-form" class="grid gap-4 py-4" data-testid="idea-report-form" @submit.prevent="submit">
+    <form id="idea-report-form" :ref="saving.root" class="grid gap-4 py-4" data-testid="idea-report-form" @submit.prevent="submit">
       <div class="grid gap-2">
         <Label for="idea-report-reason">Reason</Label>
         <Select v-model="reason">
@@ -65,7 +63,7 @@ async function submit() {
     </form>
     <template #footer>
       <AppButton type="button" variant="outline" @click="isOpen = false">Cancel</AppButton>
-      <AppButton type="submit" form="idea-report-form" :disabled="saving">Send report</AppButton>
+      <AppButton type="submit" form="idea-report-form" :saving="saving.is()" saving-label="Sending…">Send report</AppButton>
     </template>
   </AppBottomSheet>
 </template>

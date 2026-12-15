@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { toast } from "vue-sonner";
 import type { PollOption } from "#core/app/composables/usePolls";
 
 const emit = defineEmits<{ (e: "created", id: string): void; (e: "cancel"): void }>();
@@ -20,7 +21,7 @@ const allowMultiple = ref(false);
 const isAnonymous = ref(false);
 const closesAt = ref("");
 const audience = ref("all");
-const submitting = ref(false);
+const saving = useSaving();
 
 const addOption = () => options.value.push({ id: genId(), label: "" });
 const removeOption = (idx: number) => {
@@ -31,31 +32,31 @@ const validOptions = computed(() => options.value.filter((o) => o.label.trim()))
 const canSubmit = computed(() => title.value.trim() && validOptions.value.length >= 2);
 
 const submit = async () => {
-  if (!canSubmit.value || submitting.value) return;
-  submitting.value = true;
-  try {
-    const created = await createPoll({
-      title: title.value.trim(),
-      description: description.value || undefined,
-      options: validOptions.value.map((o) => ({ id: o.id, label: o.label.trim() })),
-      allow_multiple: allowMultiple.value,
-      is_anonymous: isAnonymous.value,
-      closes_at: closesAt.value || null,
-      target_audience: audience.value,
-      status: "open",
-    });
-    const id = (created as any)?.id;
-    if (id) emit("created", id);
-  } catch (e) {
-    console.error("Failed to create poll:", e);
-  } finally {
-    submitting.value = false;
-  }
+  if (!canSubmit.value) return;
+  await saving.run(async () => {
+    try {
+      const created = await createPoll({
+        title: title.value.trim(),
+        description: description.value || undefined,
+        options: validOptions.value.map((o) => ({ id: o.id, label: o.label.trim() })),
+        allow_multiple: allowMultiple.value,
+        is_anonymous: isAnonymous.value,
+        closes_at: closesAt.value || null,
+        target_audience: audience.value,
+        status: "open",
+      });
+      const id = (created as any)?.id;
+      if (id) emit("created", id);
+    } catch (e) {
+      console.error("Failed to create poll:", e);
+      toast.error((e as any)?.data?.statusMessage || "The poll couldn't be published. Try again.");
+    }
+  });
 };
 </script>
 
 <template>
-  <div class="space-y-4">
+  <div :ref="saving.root" class="space-y-4">
     <div>
       <label class="block text-sm font-medium t-text-secondary mb-1.5">Question</label>
       <AppInput v-model="title" placeholder="e.g. Should we repaint the lobby?" />
@@ -119,8 +120,7 @@ const submit = async () => {
 
     <div class="flex justify-end gap-2 pt-1">
       <AppButton variant="ghost" @click="emit('cancel')">Cancel</AppButton>
-      <AppButton :disabled="!canSubmit || submitting" @click="submit">
-        <Icon v-if="submitting" name="lucide:loader-2" class="w-4 h-4 mr-1.5 animate-spin" />
+      <AppButton :saving="saving.is()" saving-label="Publishing…" :disabled="!canSubmit" @click="submit">
         Publish poll
       </AppButton>
     </div>

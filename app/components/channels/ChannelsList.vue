@@ -53,6 +53,8 @@ const { data: channels, isLoading, error, refresh } = useRealtimeSubscription<Ho
   channelFilter,
   "name"
 );
+/** A reread keeps the list on screen; another community starts over. */
+const firstLoad = useFirstLoad(isLoading, () => props.organizationId);
 
 // Per-channel unread badges. Shared state with the thread and the dock, so the
 // number on a row and the number on the app icon cannot disagree.
@@ -231,7 +233,7 @@ const knownFolders = computed(() =>
 
 const moveTarget = ref<HoaChannel | null>(null);
 const moveValue = ref("");
-const moving = ref(false);
+const saving = useSaving();
 
 const openMove = (ch: HoaChannel) => {
   moveTarget.value = ch;
@@ -241,16 +243,15 @@ const openMove = (ch: HoaChannel) => {
 const saveMove = async () => {
   const ch = moveTarget.value;
   if (!ch) return;
-  moving.value = true;
-  try {
-    await updateChannel(ch.id, { category: moveValue.value.trim() || null } as any);
-    moveTarget.value = null;
-    await refresh();
-  } catch (e: any) {
-    toast.error(e?.data?.message || "Couldn't move the channel");
-  } finally {
-    moving.value = false;
-  }
+  await saving.run(async () => {
+    try {
+      await updateChannel(ch.id, { category: moveValue.value.trim() || null } as any);
+      await refresh();
+      moveTarget.value = null;
+    } catch (e: any) {
+      toast.error(e?.data?.message || "Couldn't move the channel");
+    }
+  });
 };
 
 // Archived channels — lazy-loaded when the section is expanded.
@@ -360,7 +361,7 @@ const phoneMeta = (c: HoaChannel) => (c.is_default && !isDm(c) ? "Default channe
     </div>
 
     <!-- Loading State -->
-    <div v-if="isLoading" class="px-3 space-y-2">
+    <div v-if="firstLoad" class="px-3 space-y-2">
       <div
         v-for="n in 4"
         :key="n"
@@ -649,15 +650,15 @@ const phoneMeta = (c: HoaChannel) => (c.is_default && !isDm(c) ? "Default channe
       size="sm"
       @update:open="(v: boolean) => { if (!v) moveTarget = null; }"
     >
-      <form id="move-channel-form" @submit.prevent="saveMove">
+      <form id="move-channel-form" :ref="saving.root" @submit.prevent="saveMove">
         <AppInput v-model="moveValue" list="channel-folders" placeholder="Folder name" />
         <datalist id="channel-folders">
           <option v-for="f in knownFolders" :key="f" :value="f" />
         </datalist>
       </form>
       <template #footer>
-        <AppButton type="button" variant="outline" :disabled="moving" @click="moveTarget = null">Cancel</AppButton>
-        <AppButton type="submit" form="move-channel-form" :disabled="moving">Move</AppButton>
+        <AppButton type="button" variant="outline" @click="moveTarget = null">Cancel</AppButton>
+        <AppButton type="submit" form="move-channel-form" :saving="saving.is()">Move</AppButton>
       </template>
     </AppBottomSheet>
   </div>

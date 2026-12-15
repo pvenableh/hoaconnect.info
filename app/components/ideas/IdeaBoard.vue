@@ -31,19 +31,21 @@ const decisionsBase = useDecisionsBase();
 
 const idea = computed(() => props.detail.idea);
 const can = computed(() => props.detail.can);
-const busy = ref<string | null>(null);
+const saving = useSaving();
+/** The sentence a prompt shows when its write is refused; the typed note stays. */
+const refusal = (e: any, fallback: string) => new Error(e?.data?.statusMessage || fallback);
 
 async function run(key: string, work: () => Promise<unknown>, fallback: string): Promise<boolean> {
-  busy.value = key;
-  try {
-    await work();
-    return true;
-  } catch (e: any) {
-    toast.error(e?.data?.statusMessage || fallback);
-    return false;
-  } finally {
-    busy.value = null;
-  }
+  const ok = await saving.run(key, async () => {
+    try {
+      await work();
+      return true;
+    } catch (e: any) {
+      toast.error(e?.data?.statusMessage || fallback);
+      return false;
+    }
+  });
+  return ok === true;
 }
 
 // ---- Who supports it ----
@@ -94,7 +96,7 @@ function tellWho(to: IdeaStatus): string {
 }
 
 async function move(to: IdeaStatus) {
-  if (busy.value) return;
+  if (saving.active.value) return;
   const required = noteRequired(to);
   const note = await prompt({
     title: `${STATUS_ACTION[to]}?`,
@@ -105,23 +107,20 @@ async function move(to: IdeaStatus) {
     maxLength: MAX_STATUS_NOTE_LENGTH,
     confirmLabel: STATUS_ACTION[to],
     destructive: to === "declined",
-  });
-  if (note === null) return;
-  const ok = await run(
-    `status:${to}`,
-    async () => {
-      const answer = await ideas.setStatus(idea.value.id, to, note || null);
+    save: async (text) => {
+      const answer = await ideas.setStatus(idea.value.id, to, text || null).catch((e: any) => {
+        throw refusal(e, "Couldn't change the status.");
+      });
       if (answer.recordError) toast.warning(`Saved, but the ledger did not record it: ${answer.recordError}`);
       else toast.success(answer.ledger ? `${IDEA_STATUS_TEXT[to]}. Recorded in the Community Ledger.` : IDEA_STATUS_TEXT[to]);
     },
-    "Couldn't change the status."
-  );
-  if (ok) emit("changed");
+  });
+  if (note !== null) emit("changed");
 }
 
 // ---- Put to a vote ----
 async function putToVote(as: "poll" | "ballot") {
-  if (busy.value) return;
+  if (saving.active.value) return;
   let id: string | null = null;
   const ok = await run(
     "vote",
@@ -158,7 +157,7 @@ watch(
   { immediate: true }
 );
 async function startProject() {
-  if (busy.value) return;
+  if (saving.active.value) return;
   const ok = await confirm({
     title: "Start a project from this idea?",
     body: "A new project in Planning, titled from the idea, with its description. Members can see it.",
@@ -169,23 +168,22 @@ async function startProject() {
 }
 async function linkOrStart(projectId: string | null) {
   projectError.value = null;
-  busy.value = "project";
-  try {
-    const answer = await ideas.linkProject(idea.value.id, projectId);
-    toast.success(answer.created ? "Project started" : "Project linked");
-    emit("changed");
-  } catch (e: any) {
-    const msg = e?.data?.statusMessage || "Couldn't link the project.";
-    if (e?.statusCode === 403 || e?.data?.data?.reason === "project_write") projectError.value = msg;
-    else toast.error(msg);
-  } finally {
-    busy.value = null;
-  }
+  await saving.run("project", async () => {
+    try {
+      const answer = await ideas.linkProject(idea.value.id, projectId);
+      toast.success(answer.created ? "Project started" : "Project linked");
+      emit("changed");
+    } catch (e: any) {
+      const msg = e?.data?.statusMessage || "Couldn't link the project.";
+      if (e?.statusCode === 403 || e?.data?.data?.reason === "project_write") projectError.value = msg;
+      else toast.error(msg);
+    }
+  });
 }
 
 // ---- Hide ----
 async function hide() {
-  if (busy.value) return;
+  if (saving.active.value) return;
   const reason = await prompt({
     title: "Hide this idea from members?",
     body: "Its author is told, with your reason. Open reports on it are closed as acted on. You can show it again.",
@@ -195,15 +193,17 @@ async function hide() {
     maxLength: MAX_HIDDEN_REASON_LENGTH,
     confirmLabel: "Hide idea",
     destructive: true,
+    save: (text) =>
+      ideas.hide(idea.value.id, text).catch((e: any) => {
+        throw refusal(e, "Couldn't hide it.");
+      }),
   });
   if (!reason) return;
-  if (await run("hide", () => ideas.hide(idea.value.id, reason), "Couldn't hide it.")) {
-    toast.success("Hidden from members");
-    emit("changed");
-  }
+  toast.success("Hidden from members");
+  emit("changed");
 }
 async function unhide() {
-  if (busy.value) return;
+  if (saving.active.value) return;
   if (await run("unhide", () => ideas.unhide(idea.value.id), "Couldn't show it again.")) {
     toast.success("Shown to members again");
     emit("changed");
@@ -277,7 +277,7 @@ defineExpose({ verbs });
         <NuxtLink :to="buildOrgPath(`/projects/${idea.project.id}`)" class="t-accent-app underline">{{ idea.project.title }}</NuxtLink>
       </p>
       <template v-else-if="canLink">
-        <div v-if="projects?.length" class="flex flex-wrap items-center gap-2">
+        <div v-if="projects?.length" :ref="saving.root" class="flex flex-wrap items-center gap-2">
           <Select v-model="projectPick">
             <AppSelectTrigger class="w-56 max-w-full" aria-label="Project to link" data-testid="idea-project-pick">
               <SelectValue placeholder="Link an existing project" />
@@ -286,7 +286,7 @@ defineExpose({ verbs });
               <SelectItem v-for="p in projects" :key="p.id" :value="p.id">{{ p.title }}</SelectItem>
             </AppSelectContent>
           </Select>
-          <AppButton size="sm" variant="outline" :disabled="!projectPick || !!busy" data-testid="idea-link-project" @click="linkOrStart(projectPick)">Link</AppButton>
+          <AppButton size="sm" variant="outline" :saving="saving.is('project')" :disabled="!projectPick || saving.active.value" data-testid="idea-link-project" @click="linkOrStart(projectPick)">Link</AppButton>
         </div>
         <p class="type-meta">
           <template v-if="can.canStartProject">Start a project from ⋯, or link one that exists.</template>

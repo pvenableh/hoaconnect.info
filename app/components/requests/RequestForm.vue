@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { toast } from "vue-sonner";
 import {
   requestTypeList,
   getWorkflow,
@@ -38,7 +39,7 @@ const form = ref({
 
 const attachments = ref<string[]>([]);
 const metadata = ref<Record<string, any>>({});
-const isSubmitting = ref(false);
+const saving = useSaving();
 
 const workflow = computed(() => getWorkflow(form.value.type));
 // Nobody fills internal fields here; a resident doesn't fill staff-only ones either.
@@ -56,33 +57,33 @@ watch(
 const canSubmit = computed(() => form.value.title.trim().length > 0);
 
 const submit = async () => {
-  if (!canSubmit.value || isSubmitting.value) return;
-  isSubmitting.value = true;
-  try {
-    const created = await createRequest({
-      type: form.value.type,
-      title: form.value.title.trim(),
-      description: form.value.description,
-      priority: form.value.priority,
-      category: form.value.category || undefined,
-      due_date: (props.staff && form.value.due_date) || null,
-      attachments: attachments.value,
-      metadata: metadata.value,
-    });
-    const id = (created as any)?.id;
-    if (id) emit("created", id);
-  } catch (e) {
-    console.error("Failed to create request:", e);
-  } finally {
-    isSubmitting.value = false;
-  }
+  if (!canSubmit.value) return;
+  await saving.run(async () => {
+    try {
+      const created = await createRequest({
+        type: form.value.type,
+        title: form.value.title.trim(),
+        description: form.value.description,
+        priority: form.value.priority,
+        category: form.value.category || undefined,
+        due_date: (props.staff && form.value.due_date) || null,
+        attachments: attachments.value,
+        metadata: metadata.value,
+      });
+      const id = (created as any)?.id;
+      if (id) emit("created", id);
+    } catch (e) {
+      console.error("Failed to create request:", e);
+      toast.error((e as any)?.data?.message || "The request couldn't be sent. Try again.");
+    }
+  });
 };
 </script>
 
 <template>
   <!-- A form so the sheet's ⌘↩ and Enter in a field submit it. novalidate: canSubmit
        is the check, and a currency field is a number input (step 1). -->
-  <form class="space-y-5" novalidate @submit.prevent="submit">
+  <form :ref="saving.root" class="space-y-5" novalidate @submit.prevent="submit">
     <!-- Type picker -->
     <div>
       <label class="block text-sm font-medium t-text-secondary mb-2">Type</label>
@@ -174,8 +175,7 @@ const submit = async () => {
     <!-- Actions -->
     <div class="flex justify-end gap-2 pt-2">
       <AppButton type="button" variant="ghost" @click="emit('cancel')">Cancel</AppButton>
-      <AppButton type="submit" :disabled="!canSubmit || isSubmitting">
-        <Icon v-if="isSubmitting" name="lucide:loader-2" class="w-4 h-4 mr-1.5 animate-spin" />
+      <AppButton type="submit" :saving="saving.is()" saving-label="Sending…" :disabled="!canSubmit">
         Submit request
       </AppButton>
     </div>

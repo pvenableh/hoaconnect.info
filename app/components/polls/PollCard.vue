@@ -40,7 +40,7 @@ watch(
   }
 );
 
-const busy = ref(false);
+const saving = useSaving();
 const error = ref<string | null>(null);
 
 const isClosed = computed(() => current.value.status === "closed");
@@ -78,39 +78,40 @@ const pct = (key: string) => {
 const isMine = (key: string) => myOptionIds.value.includes(key);
 
 const onVote = async (key: string) => {
-  if (isClosed.value || busy.value || !canVote.value) return;
-  busy.value = true;
-  error.value = null;
-  try {
-    const poll = current.value;
-    let answer;
-    if (isBallot.value) {
-      if (isMine(key)) return;
-      answer = await vote(poll, [key], unitId.value);
-    } else if (poll.allow_multiple) {
-      const next = isMine(key) ? myOptionIds.value.filter((k) => k !== key) : [...myOptionIds.value, key];
-      answer = next.length ? await vote(poll, next) : await withdraw(poll);
-    } else {
-      // Tapping your own choice again takes the vote back.
-      answer = isMine(key) ? await withdraw(poll) : await vote(poll, [key]);
+  if (isClosed.value || !canVote.value) return;
+  await saving.run("vote", async () => {
+    error.value = null;
+    try {
+      const poll = current.value;
+      let answer;
+      if (isBallot.value) {
+        if (isMine(key)) return;
+        answer = await vote(poll, [key], unitId.value);
+      } else if (poll.allow_multiple) {
+        const next = isMine(key) ? myOptionIds.value.filter((k) => k !== key) : [...myOptionIds.value, key];
+        answer = next.length ? await vote(poll, next) : await withdraw(poll);
+      } else {
+        // Tapping your own choice again takes the vote back.
+        answer = isMine(key) ? await withdraw(poll) : await vote(poll, [key]);
+      }
+      if (answer?.decision) current.value = answer.decision;
+    } catch (e: any) {
+      console.error("Vote failed:", e);
+      error.value = e?.data?.statusMessage || e?.statusMessage || "Your vote could not be saved. Try again.";
     }
-    if (answer?.decision) current.value = answer.decision;
-  } catch (e: any) {
-    console.error("Vote failed:", e);
-    error.value = e?.data?.statusMessage || e?.statusMessage || "Your vote could not be saved. Try again.";
-  } finally {
-    busy.value = false;
-  }
+  });
 };
 
-const onClose = async () => {
-  await closePoll(current.value.id);
-  emit("changed");
-};
-const onReopen = async () => {
-  await reopenPoll(current.value.id);
-  emit("changed");
-};
+const onCloseOrReopen = () =>
+  saving.run("close", async () => {
+    error.value = null;
+    try {
+      await (isClosed.value ? reopenPoll : closePoll)(current.value.id);
+      emit("changed");
+    } catch (e: any) {
+      error.value = e?.data?.statusMessage || e?.statusMessage || "That could not be saved. Try again.";
+    }
+  });
 
 /** The footer's note when the caller is not voting now. */
 const notVotingNote = computed(() => {
@@ -137,15 +138,16 @@ const notVotingNote = computed(() => {
         </h3>
         <p v-if="current.description" class="text-sm t-text-secondary mt-1">{{ current.description }}</p>
       </div>
-      <!-- allow-raw-button: a text link beside the poll title -->
-      <button
+      <ActionButton
         v-if="canManage && (!isClosed || !isBallot)"
-        type="button"
-        class="text-xs t-text-muted hover:t-text flex-shrink-0 max-sm:-mt-3 max-sm:min-h-[44px]"
-        @click="isClosed ? onReopen() : onClose()"
+        link
+        class="text-xs flex-shrink-0 max-sm:-mt-3 max-sm:min-h-[44px]"
+        :saving="saving.is('close')"
+        :disabled="saving.active.value"
+        @click="onCloseOrReopen"
       >
         {{ isClosed ? "Reopen poll" : isBallot ? "Close ballot" : "Close poll" }}
-      </button>
+      </ActionButton>
     </div>
 
     <!-- A ballot: the unit's vote and who set it; voting is on the decision's page. -->
@@ -166,7 +168,7 @@ const notVotingNote = computed(() => {
         v-for="opt in current.options"
         :key="opt.key"
         type="button"
-        :disabled="isClosed || busy || !canVote"
+        :disabled="isClosed || saving.active.value || !canVote"
         class="relative w-full text-left rounded-xl border overflow-hidden transition-colors"
         :class="[
           isMine(opt.key) ? 't-border-accent' : 't-border',

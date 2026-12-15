@@ -20,7 +20,7 @@ const { list: listVendors } = useDirectusItems("hoa_vendors");
 const selectedOrgId = useState<string | null>("selectedOrgId", () => null);
 
 const adding = ref(false);
-const saving = ref(false);
+const saving = useSaving();
 const pickVendor = ref("");
 const pickRole = ref("");
 const directory = ref<{ id: string; name: string; category?: string | null }[]>([]);
@@ -68,31 +68,25 @@ function payload(extra: { vendor: string; role?: string | null }[] = [], dropId?
 
 async function addVendor() {
   if (!pickVendor.value) return;
-  saving.value = true;
-  try {
+  await saving.run("add", async () => {
     await setVendors(props.projectId, payload([{ vendor: pickVendor.value, role: pickRole.value.trim() || null }]));
     pickVendor.value = "";
     pickRole.value = "";
     adding.value = false;
     emit("changed");
-  } finally {
-    saving.value = false;
-  }
+  });
 }
 
 async function removeVendor(v: ProjectVendor) {
-  saving.value = true;
-  try {
+  await saving.run(vendorId(v), async () => {
     await setVendors(props.projectId, payload([], vendorId(v)));
     emit("changed");
-  } finally {
-    saving.value = false;
-  }
+  });
 }
 </script>
 
 <template>
-  <div>
+  <div :ref="saving.root">
     <div class="flex items-center justify-between mb-2">
       <p class="text-sm font-semibold t-text-secondary">Vendors</p>
       <ActionButton v-if="canWrite && !adding" link variant="primary" class="text-xs" icon="lucide:plus" @click="startAdd">Add</ActionButton>
@@ -113,7 +107,7 @@ async function removeVendor(v: ProjectVendor) {
           v-if="canWrite"
           size="xs"
           class="-my-0.5"
-          :disabled="saving"
+          :saving="saving.is(vendorId(v))"
           title="Remove vendor"
           icon="lucide:x"
           @click="removeVendor(v)"
@@ -128,7 +122,7 @@ async function removeVendor(v: ProjectVendor) {
         <option v-for="d in available" :key="d.id" :value="d.id">{{ d.name }}</option>
       </select>
       <input v-model="pickRole" type="text" placeholder="Role (optional)" class="t-input rounded-lg px-2.5 py-1.5 text-sm" />
-      <AppButton size="sm" :disabled="!pickVendor || saving" @click="addVendor">Add</AppButton>
+      <AppButton size="sm" :saving="saving.is('add')" :disabled="!pickVendor" @click="addVendor">Add</AppButton>
       <AppButton size="sm" variant="ghost" @click="adding = false">Cancel</AppButton>
       <NuxtLink
         v-if="!available.length && directory.length === 0"

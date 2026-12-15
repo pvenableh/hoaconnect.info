@@ -6,7 +6,8 @@
   provider's credential fields. Replace: the credential fields only.
 
   Credentials are write-only. The inputs are password fields that start empty
-  every time the sheet opens, are never prefilled, are cleared once sent, and
+  every time the sheet opens, are never prefilled, are cleared once the server
+  has answered (a request that never got there keeps them to try again), and
   ask the browser not to offer saved passwords (autocomplete="new-password").
   The route seals them before the write and answers only the last four.
 -->
@@ -43,7 +44,7 @@ const offered = computed(() => props.providers.filter((p) => p.categories.includ
 const provider = ref<string>("");
 const label = ref("");
 const values = reactive<Record<string, string>>({});
-const busy = ref(false);
+const saving = useSaving();
 const errorText = ref<string | null>(null);
 
 const chosen = computed(() =>
@@ -71,7 +72,7 @@ watch(
 watch(provider, clearSecrets);
 
 const canSave = computed(() => {
-  if (busy.value || !chosen.value) return false;
+  if (!chosen.value) return false;
   if (!props.replacing && !label.value.trim()) return false;
   if (props.replacing && !fields.value.length) return false;
   return fields.value.every((f) => (values[f.key] ?? "").trim());
@@ -79,22 +80,25 @@ const canSave = computed(() => {
 
 async function save() {
   if (!canSave.value || !chosen.value) return;
-  busy.value = true;
-  errorText.value = null;
-  const credentials = Object.fromEntries(fields.value.map((f) => [f.key, (values[f.key] ?? "").trim()]));
-  try {
-    const { connection } = props.replacing
-      ? await api.update(props.replacing.id, { credentials })
-      : await api.create({ provider: chosen.value.provider, category: props.category, label: label.value.trim(), credentials });
-    toast.success(props.replacing ? "Credentials replaced" : "Connection added");
-    emit("saved", connection);
-    isOpen.value = false;
-  } catch (e) {
-    errorText.value = connectionErrorOf(e, props.replacing ? "The credentials could not be replaced." : "The connection could not be added.").message;
-  } finally {
-    clearSecrets();
-    busy.value = false;
-  }
+  const option = chosen.value;
+  await saving.run(async () => {
+    errorText.value = null;
+    const credentials = Object.fromEntries(fields.value.map((f) => [f.key, (values[f.key] ?? "").trim()]));
+    try {
+      const { connection } = props.replacing
+        ? await api.update(props.replacing.id, { credentials })
+        : await api.create({ provider: option.provider, category: props.category, label: label.value.trim(), credentials });
+      toast.success(props.replacing ? "Credentials replaced" : "Connection added");
+      emit("saved", connection);
+      clearSecrets();
+      isOpen.value = false;
+    } catch (e) {
+      const refusal = connectionErrorOf(e, props.replacing ? "The credentials could not be replaced." : "The connection could not be added.");
+      errorText.value = refusal.message;
+      // No status: the server never answered, so nothing was sent to clear.
+      if (refusal.status !== null) clearSecrets();
+    }
+  });
 }
 </script>
 
@@ -105,7 +109,7 @@ async function save() {
     description="Credentials are sealed on our server. Nobody can read them back here, you included: to change one, replace it."
     size="sm"
   >
-    <form id="connection-form" class="grid gap-4 py-4" autocomplete="off" data-testid="connection-form" @submit.prevent="save">
+    <form id="connection-form" :ref="saving.root" class="grid gap-4 py-4" autocomplete="off" data-testid="connection-form" @submit.prevent="save">
       <template v-if="!replacing">
         <div class="grid gap-1.5">
           <Label for="connection-provider">Provider</Label>
@@ -146,8 +150,8 @@ async function save() {
     </form>
     <template #footer>
       <AppButton type="button" variant="ghost" @click="isOpen = false">Cancel</AppButton>
-      <AppButton type="submit" form="connection-form" :disabled="!canSave">
-        {{ busy ? "Saving…" : replacing ? "Replace" : "Add connection" }}
+      <AppButton type="submit" form="connection-form" :saving="saving.is()" :disabled="!canSave">
+        {{ replacing ? "Replace" : "Add connection" }}
       </AppButton>
     </template>
   </AppBottomSheet>

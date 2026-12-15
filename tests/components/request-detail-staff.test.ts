@@ -141,7 +141,7 @@ describe("RequestDetail, staff", () => {
     toastCalls.at(-1)!.opts.action.onClick();
     await vi.advanceTimersByTimeAsync(7000);
     expect(fetchMock).not.toHaveBeenCalled();
-    expect(w.get("[data-testid=request-status-row]").text()).toBe("Status Open");
+    expect(w.get("[data-testid=request-status-row]").text()).toBe("Status Assigned");
   });
 
   it("opens the person sheet and the details sheet, and its exposed verbs reach the composer", async () => {

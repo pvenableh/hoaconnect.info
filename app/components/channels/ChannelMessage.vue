@@ -40,7 +40,8 @@ const showReplyInput = ref(false);
 const replyContent = ref("");
 const replyAttachments = ref<string[]>([]);
 const showReplies = ref(false);
-const isDeleting = ref(false);
+/** Delete, Hide and Remove: one at a time on a message. */
+const acting = useSaving();
 
 // External URLs in the message body → rendered as link-preview cards (max 3;
 // internal/localhost links are skipped so we don't preview our own app).
@@ -99,51 +100,53 @@ const toggleReplies = () => {
   showReplies.value = !showReplies.value;
 };
 
+const replying = useSaving();
 const sendReply = async () => {
   const content = replyContent.value?.replace(/<[^>]*>/g, "").trim();
   const hasAttachments = replyAttachments.value.length > 0;
   if ((!content && !hasAttachments) || !props.channelId) return;
 
-  try {
-    const created = await createMessage({
-      content: replyContent.value,
-      channel: props.channelId,
-      parent_message: props.message.id,
-      attachments: hasAttachments ? [...replyAttachments.value] : [],
-      status: "published",
-    });
-    // Same server moment as a top-level message (collapsed bell row + push).
-    if ((created as any)?.id) {
-      $fetch(`/api/hoa/channels/${props.channelId}/notify`, {
-        method: "POST",
-        body: { messageId: (created as any).id },
-      }).catch(() => {});
-    }
+  await replying.run(async () => {
+    try {
+      const created = await createMessage({
+        content: replyContent.value,
+        channel: props.channelId,
+        parent_message: props.message.id,
+        attachments: hasAttachments ? [...replyAttachments.value] : [],
+        status: "published",
+      });
+      // Same server moment as a top-level message (collapsed bell row + push).
+      if ((created as any)?.id) {
+        $fetch(`/api/hoa/channels/${props.channelId}/notify`, {
+          method: "POST",
+          body: { messageId: (created as any).id },
+        }).catch(() => {});
+      }
 
-    replyContent.value = "";
-    replyAttachments.value = [];
-    showReplyInput.value = false;
-    showReplies.value = true;
-  } catch (error) {
-    console.error("Error sending reply:", error);
-    toast.error("Failed to send reply");
-  }
+      replyContent.value = "";
+      replyAttachments.value = [];
+      showReplyInput.value = false;
+      showReplies.value = true;
+    } catch (error) {
+      console.error("Error sending reply:", error);
+      toast.error("Failed to send reply");
+    }
+  });
 };
 
 const handleDelete = async () => {
   if (!(await confirm({ title: "Delete this message?", confirmLabel: "Delete", destructive: true }))) return;
 
-  isDeleting.value = true;
-  try {
-    await deleteMessage(props.message.id);
-    emit("moderated", props.message.id);
-    toast.success("Message deleted");
-  } catch (error) {
-    console.error("Error deleting message:", error);
-    toast.error("Failed to delete message");
-  } finally {
-    isDeleting.value = false;
-  }
+  await acting.run("delete", async () => {
+    try {
+      await deleteMessage(props.message.id);
+      emit("moderated", props.message.id);
+      toast.success("Message deleted");
+    } catch (error) {
+      console.error("Error deleting message:", error);
+      toast.error("Failed to delete message");
+    }
+  });
 };
 
 // ── Editing (Phase 7.1) ──────────────────────────────────────────────────────
@@ -171,7 +174,7 @@ const canEdit = computed(
 );
 const editing = ref(false);
 const draft = ref("");
-const savingEdit = ref(false);
+const savingEdit = useSaving();
 const startEdit = () => {
   draft.value = String(props.message.content || "");
   editing.value = true;
@@ -182,25 +185,23 @@ const cancelEdit = () => {
 const saveEdit = async () => {
   const content = draft.value;
   if (!content.replace(/<[^>]*>/g, "").trim() && !(props.message as any).attachments?.length) return;
-  savingEdit.value = true;
-  try {
-    await $fetch(`/api/hoa/channels/${channelRef.value}/edit`, {
-      method: "POST",
-      body: { messageId: props.message.id, content },
-    });
-    editing.value = false;
-    toast.success("Message updated");
-  } catch (e: any) {
-    toast.error(e?.data?.message || "Couldn't update the message");
-    // A closed window: the pencil was stale — drop it.
-    if (e?.statusCode === 403) editing.value = false;
-  } finally {
-    savingEdit.value = false;
-  }
+  await savingEdit.run(async () => {
+    try {
+      await $fetch(`/api/hoa/channels/${channelRef.value}/edit`, {
+        method: "POST",
+        body: { messageId: props.message.id, content },
+      });
+      editing.value = false;
+      toast.success("Message updated");
+    } catch (e: any) {
+      toast.error(e?.data?.message || "Couldn't update the message");
+      // A closed window: the pencil was stale — drop it.
+      if (e?.statusCode === 403) editing.value = false;
+    }
+  });
 };
 
 // ── Moderation (non-author) ──────────────────────────────────────────────────
-const isModerating = ref(false);
 const channelRef = computed(
   () => props.channelId || (typeof (props.message as any).channel === "object" ? (props.message as any).channel?.id : (props.message as any).channel)
 );
@@ -210,22 +211,22 @@ async function moderate(action: "hide" | "remove") {
     ? { title: "Permanently remove this message?", body: "This can't be undone.", confirmLabel: "Remove", destructive: true }
     : { title: "Hide this message from the channel?", confirmLabel: "Hide", destructive: false };
   if (!(await confirm(q))) return;
-  isModerating.value = true;
-  try {
-    await $fetch("/api/hoa/channels/moderate", {
-      method: "POST",
-      body: { channel: channelRef.value, messageId: props.message.id, action },
-    });
-    emit("moderated", props.message.id);
-    toast.success(action === "hide" ? "Message hidden" : "Message removed");
-  } catch (err: any) {
-    toast.error(err?.data?.message || "Moderation failed");
-  } finally {
-    isModerating.value = false;
-  }
+  await acting.run(action, async () => {
+    try {
+      await $fetch("/api/hoa/channels/moderate", {
+        method: "POST",
+        body: { channel: channelRef.value, messageId: props.message.id, action },
+      });
+      emit("moderated", props.message.id);
+      toast.success(action === "hide" ? "Message hidden" : "Message removed");
+    } catch (err: any) {
+      toast.error(err?.data?.message || "Moderation failed");
+    }
+  });
 }
 
 async function report() {
+  // Written before the dialog closes, so a refusal keeps the reason.
   const reason = await prompt({
     title: "Report this message to moderators?",
     label: "Reason (optional)",
@@ -233,17 +234,18 @@ async function report() {
     multiline: true,
     maxLength: 500,
     confirmLabel: "Report",
+    save: async (reason) => {
+      try {
+        await $fetch("/api/hoa/channels/report", {
+          method: "POST",
+          body: { channel: channelRef.value, messageId: props.message.id, reason },
+        });
+      } catch (err: any) {
+        throw new Error(err?.data?.message || "Report failed", { cause: err });
+      }
+    },
   });
-  if (reason === null) return;
-  try {
-    await $fetch("/api/hoa/channels/report", {
-      method: "POST",
-      body: { channel: channelRef.value, messageId: props.message.id, reason },
-    });
-    toast.success("Reported to moderators");
-  } catch (err: any) {
-    toast.error(err?.data?.message || "Report failed");
-  }
+  if (reason !== null) toast.success("Reported to moderators");
 };
 
 // Format relative time
@@ -329,7 +331,7 @@ const authorName = computed(() =>
         </div>
 
         <!-- Message Content -->
-        <div v-if="editing" class="mt-1" data-testid="channel-edit">
+        <div v-if="editing" :ref="savingEdit.root" class="mt-1" data-testid="channel-edit">
           <ChannelsChannelEditor
             v-model="draft"
             :organization-id="organizationId"
@@ -337,8 +339,8 @@ const authorName = computed(() =>
             @submit="saveEdit"
           />
           <div class="flex items-center gap-2 mt-2">
-            <AppButton size="sm" :disabled="savingEdit" @click="saveEdit">Save</AppButton>
-            <AppButton size="sm" variant="ghost" :disabled="savingEdit" @click="cancelEdit">Cancel</AppButton>
+            <AppButton size="sm" :saving="savingEdit.is()" @click="saveEdit">Save</AppButton>
+            <AppButton size="sm" variant="ghost" @click="cancelEdit">Cancel</AppButton>
             <span class="text-xs t-text-muted">Enter to save</span>
           </div>
         </div>
@@ -412,13 +414,12 @@ const authorName = computed(() =>
             variant="ghost"
             size="sm"
             class="h-7 px-2 text-xs t-text-muted hover:text-red-500"
-            :disabled="isDeleting"
+            :saving="acting.is('delete')"
+            saving-label="Deleting…"
+            :disabled="acting.active.value"
             @click="handleDelete"
           >
-            <Icon
-              :name="isDeleting ? 'lucide:loader-2' : 'lucide:trash-2'"
-              :class="['w-3.5 h-3.5', isDeleting ? 'animate-spin' : '']"
-            />
+            <Icon name="lucide:trash-2" class="w-3.5 h-3.5" />
           </AppButton>
 
           <!-- Moderation (non-author): managers hide/remove; anyone reports -->
@@ -427,7 +428,8 @@ const authorName = computed(() =>
             variant="ghost"
             size="sm"
             class="h-7 px-2 text-xs t-text-muted hover:text-amber-600"
-            :disabled="isModerating"
+            :saving="acting.is('hide')"
+            :disabled="acting.active.value"
             title="Hide message"
             @click="moderate('hide')"
           >
@@ -438,7 +440,8 @@ const authorName = computed(() =>
             variant="ghost"
             size="sm"
             class="h-7 px-2 text-xs t-text-muted hover:text-red-500"
-            :disabled="isModerating"
+            :saving="acting.is('remove')"
+            :disabled="acting.active.value"
             title="Remove message"
             @click="moderate('remove')"
           >
@@ -476,20 +479,20 @@ const authorName = computed(() =>
             variant="ghost"
             size="sm"
             class="h-6 px-2 text-xs t-text-muted hover:text-red-500"
-            :disabled="isDeleting"
+            :saving="acting.is('delete')"
+            saving-label="Deleting…"
+            :disabled="acting.active.value"
             @click="handleDelete"
           >
-            <Icon
-              :name="isDeleting ? 'lucide:loader-2' : 'lucide:trash-2'"
-              :class="['w-3 h-3', isDeleting ? 'animate-spin' : '']"
-            />
+            <Icon name="lucide:trash-2" class="w-3 h-3" />
           </AppButton>
           <AppButton
             v-if="!isAuthor && canModerate"
             variant="ghost"
             size="sm"
             class="h-6 px-2 text-xs t-text-muted hover:text-amber-600"
-            :disabled="isModerating"
+            :saving="acting.is('hide')"
+            :disabled="acting.active.value"
             title="Hide reply"
             @click="moderate('hide')"
           >
@@ -500,7 +503,8 @@ const authorName = computed(() =>
             variant="ghost"
             size="sm"
             class="h-6 px-2 text-xs t-text-muted hover:text-red-500"
-            :disabled="isModerating"
+            :saving="acting.is('remove')"
+            :disabled="acting.active.value"
             title="Remove reply"
             @click="moderate('remove')"
           >
@@ -521,7 +525,7 @@ const authorName = computed(() =>
     </div>
 
     <!-- Reply Input -->
-    <div v-if="showReplyInput && !isReply" class="pl-11">
+    <div v-if="showReplyInput && !isReply" :ref="replying.root" class="pl-11">
       <div class="space-y-2">
         <ChannelsChannelEditor
           v-model="replyContent"
@@ -548,6 +552,8 @@ const authorName = computed(() =>
             <AppButton
               size="sm"
               class="h-7"
+              :saving="replying.is()"
+              saving-label="Sending…"
               :disabled="!replyContent?.replace(/<[^>]*>/g, '').trim() && !replyAttachments.length"
               @click="sendReply"
             >

@@ -12,7 +12,7 @@ const open = defineModel<boolean>("open", { default: false });
 const emit = defineEmits<{ done: [] }>();
 
 const startDate = ref("");
-const busy = ref(false);
+const saving = useSaving();
 const problem = ref("");
 
 watch(
@@ -26,28 +26,28 @@ watch(
 );
 
 async function save() {
-  if (busy.value || !props.owner || !startDate.value) return;
-  busy.value = true;
-  problem.value = "";
-  try {
-    await $fetch("/api/hoa/member-units/start", {
-      method: "POST",
-      body: { orgId: props.orgId, assignmentId: props.owner.assignmentId, startDate: startDate.value },
-    });
-    toast.success(`${props.owner.name}'s start date saved`);
-    open.value = false;
-    emit("done");
-  } catch (e: any) {
-    problem.value = e?.data?.message || "That didn't go through. Try again.";
-  } finally {
-    busy.value = false;
-  }
+  const owner = props.owner;
+  if (!owner || !startDate.value) return;
+  await saving.run(async () => {
+    problem.value = "";
+    try {
+      await $fetch("/api/hoa/member-units/start", {
+        method: "POST",
+        body: { orgId: props.orgId, assignmentId: owner.assignmentId, startDate: startDate.value },
+      });
+      toast.success(`${owner.name}'s start date saved`);
+      open.value = false;
+      emit("done");
+    } catch (e: any) {
+      problem.value = e?.data?.message || "That didn't go through. Try again.";
+    }
+  });
 }
 </script>
 
 <template>
   <AppBottomSheet v-model:open="open" title="Owned since" :detents="['medium', 'large']">
-    <form v-if="owner" class="space-y-4" novalidate data-testid="owned-since-sheet" @submit.prevent="save">
+    <form v-if="owner" :ref="saving.root" class="space-y-4" novalidate data-testid="owned-since-sheet" @submit.prevent="save">
       <div class="space-y-1.5">
         <Label for="owned-since-day" class="type-label t-text-muted">Day {{ owner.name }} became an owner of {{ unitLabel }}</Label>
         <DateInput id="owned-since-day" v-model="startDate" />
@@ -56,8 +56,7 @@ async function save() {
       <p v-if="problem" role="alert" class="text-sm text-destructive">{{ problem }}</p>
       <div class="flex justify-end gap-2">
         <AppButton type="button" variant="outline" @click="open = false">Cancel</AppButton>
-        <AppButton type="submit" :disabled="busy || !startDate" data-testid="owned-since-save">
-          <Icon v-if="busy" name="lucide:loader-2" class="w-4 h-4 mr-1.5 animate-spin" />
+        <AppButton type="submit" :saving="saving.is()" :disabled="!startDate" data-testid="owned-since-save">
           Save
         </AppButton>
       </div>

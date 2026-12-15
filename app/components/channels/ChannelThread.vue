@@ -94,73 +94,72 @@ const goToResult = (id: string) => {
 
 // Archive / unarchive (admin + board)
 const isArchived = computed(() => (currentChannel.value as any)?.status === "archived");
-const archiving = ref(false);
+/** Archive, pin and delete: one at a time. */
+const acting = useSaving();
 const setArchived = async (archived: boolean) => {
-  if (!currentChannel.value?.id) return;
-  archiving.value = true;
-  try {
-    await $fetch("/api/hoa/channels/archive", {
-      method: "POST",
-      body: { channel: currentChannel.value.id, archived },
-    });
-    toast.success(archived ? "Channel archived" : "Channel unarchived");
-    if (archived) {
-      emit("archived");
-    } else {
-      await refreshMessages();
+  const channel = currentChannel.value?.id;
+  if (!channel) return;
+  await acting.run("archive", async () => {
+    try {
+      await $fetch("/api/hoa/channels/archive", {
+        method: "POST",
+        body: { channel, archived },
+      });
+      toast.success(archived ? "Channel archived" : "Channel unarchived");
+      if (archived) {
+        emit("archived");
+      } else {
+        await refreshMessages();
+      }
+    } catch (e: any) {
+      toast.error(e?.data?.message || "Failed to update channel");
     }
-  } catch (e: any) {
-    toast.error(e?.data?.message || "Failed to update channel");
-  } finally {
-    archiving.value = false;
-  }
+  });
 };
 
 // Pin / unpin (admin + board)
 const isPinned = computed(() => !!(currentChannel.value as any)?.is_pinned);
-const pinning = ref(false);
 const setPinned = async (pinned: boolean) => {
-  if (!currentChannel.value?.id) return;
-  pinning.value = true;
-  try {
-    await $fetch("/api/hoa/channels/pin", {
-      method: "POST",
-      body: { channel: currentChannel.value.id, pinned },
-    });
-    toast.success(pinned ? "Channel pinned" : "Channel unpinned");
-  } catch (e: any) {
-    toast.error(e?.data?.message || "Failed to update channel");
-  } finally {
-    pinning.value = false;
-  }
+  const channel = currentChannel.value?.id;
+  if (!channel) return;
+  await acting.run("pin", async () => {
+    try {
+      await $fetch("/api/hoa/channels/pin", {
+        method: "POST",
+        body: { channel, pinned },
+      });
+      toast.success(pinned ? "Channel pinned" : "Channel unpinned");
+    } catch (e: any) {
+      toast.error(e?.data?.message || "Failed to update channel");
+    }
+  });
 };
 
 // Soft-delete (admin + board) — preserves messages/comments, just hides it.
-const deleting = ref(false);
 const deleteChannel = async () => {
-  if (!currentChannel.value?.id) return;
+  const channel = currentChannel.value?.id;
+  if (!channel) return;
   if (
     !(await confirm({
-      title: `Delete #${currentChannel.value.name}?`,
+      title: `Delete #${currentChannel.value?.name}?`,
       body: "This hides it from everyone. Its messages and comments are preserved (not erased) and can be restored by an operator.",
       confirmLabel: "Delete",
       destructive: true,
     }))
   )
     return;
-  deleting.value = true;
-  try {
-    await $fetch("/api/hoa/channels/delete", {
-      method: "POST",
-      body: { channel: currentChannel.value.id },
-    });
-    toast.success("Channel deleted");
-    emit("deleted");
-  } catch (e: any) {
-    toast.error(e?.data?.message || "Failed to delete channel");
-  } finally {
-    deleting.value = false;
-  }
+  await acting.run("delete", async () => {
+    try {
+      await $fetch("/api/hoa/channels/delete", {
+        method: "POST",
+        body: { channel },
+      });
+      toast.success("Channel deleted");
+      emit("deleted");
+    } catch (e: any) {
+      toast.error(e?.data?.message || "Failed to delete channel");
+    }
+  });
 };
 
 const newMessage = ref("");
@@ -439,59 +438,74 @@ const handleMention = (user: { id: string; label: string }) => {
   pendingMentions.value.push(user);
 };
 
+const composer = ref<HTMLElement | null>(null);
+function holdComposer(el: unknown) {
+  composer.value = el as HTMLElement | null;
+  sending.root(el as HTMLElement | null);
+}
+const sending = useSaving();
 const sendMessage = async () => {
   const messageText = newMessage.value?.replace(/<[^>]*>/g, "").trim();
   const hasAttachments = messageAttachments.value.length > 0;
   if ((!messageText && !hasAttachments) || !currentChannel.value?.id || messagesLoading.value) return;
 
-  try {
-    const createdMessage = await createMessage({
-      content: newMessage.value,
-      channel: currentChannel.value.id,
-      attachments: hasAttachments ? [...messageAttachments.value] : [],
-      status: "published",
-    });
+  const channelId = currentChannel.value.id;
+  const typing = !!composer.value?.contains(document.activeElement);
+  const sent = await sending.run(async () => {
+    try {
+      const createdMessage = await createMessage({
+        content: newMessage.value,
+        channel: channelId,
+        attachments: hasAttachments ? [...messageAttachments.value] : [],
+        status: "published",
+      });
 
-    if (pendingMentions.value.length > 0 && createdMessage) {
-      for (const mention of pendingMentions.value) {
-        try {
-          const createdMention = await createMention({
-            message: (createdMessage as any).id,
-            mentioned_user: mention.id,
-            mentioned_by: currentUser.value?.id,
-            channel: currentChannel.value.id,
-            is_read: false,
-          });
-          // The mention row is written from the browser, so nothing server-side
-          // would otherwise notice it. This is what turns "@you" into a bell row
-          // and a push on the mentioned member's phone; the server re-reads the
-          // row and derives everything, so the ping carries no copy of its own.
-          announce("hoa_channel_mentions", (createdMention as any)?.id);
-        } catch (error) {
-          console.error("Error creating mention record:", error);
+      if (pendingMentions.value.length > 0 && createdMessage) {
+        for (const mention of pendingMentions.value) {
+          try {
+            const createdMention = await createMention({
+              message: (createdMessage as any).id,
+              mentioned_user: mention.id,
+              mentioned_by: currentUser.value?.id,
+              channel: channelId,
+              is_read: false,
+            });
+            // The mention row is written from the browser, so nothing server-side
+            // would otherwise notice it. This is what turns "@you" into a bell row
+            // and a push on the mentioned member's phone; the server re-reads the
+            // row and derives everything, so the ping carries no copy of its own.
+            announce("hoa_channel_mentions", (createdMention as any)?.id);
+          } catch (error) {
+            console.error("Error creating mention record:", error);
+          }
         }
       }
-    }
 
-    // Browser-written, so the server hears about it from here: one collapsed
-    // bell row + a push per member who isn't muted or reading (fire-and-forget;
-    // a failed fan-out must never fail a send).
-    if (createdMessage && (createdMessage as any).id) {
-      $fetch(`/api/hoa/channels/${currentChannel.value.id}/notify`, {
-        method: "POST",
-        body: { messageId: (createdMessage as any).id },
-      }).catch(() => {});
-    }
+      // Browser-written, so the server hears about it from here: one collapsed
+      // bell row + a push per member who isn't muted or reading (fire-and-forget;
+      // a failed fan-out must never fail a send).
+      if (createdMessage && (createdMessage as any).id) {
+        $fetch(`/api/hoa/channels/${channelId}/notify`, {
+          method: "POST",
+          body: { messageId: (createdMessage as any).id },
+        }).catch(() => {});
+      }
 
-    newMessage.value = "";
-    messageAttachments.value = [];
-    pendingMentions.value = [];
-    editorRef.value?.clear();
-    scrollToBottom();
-  } catch (error) {
-    console.error("Error sending message:", error);
-    toast.error("Failed to send message");
-  }
+      // They moved to another channel while it went: that draft is not this one.
+      if (currentChannel.value?.id !== channelId) return;
+      newMessage.value = "";
+      messageAttachments.value = [];
+      pendingMentions.value = [];
+      editorRef.value?.clear();
+      scrollToBottom();
+      return true;
+    } catch (error) {
+      console.error("Error sending message:", error);
+      toast.error("Failed to send message");
+    }
+  });
+  // The next message starts where this one was typed, on a phone too.
+  if (sent && typing) editorRef.value?.focus?.();
 };
 
 /** Is the reader at the live end of the conversation, or back in history? */
@@ -759,19 +773,19 @@ onBeforeUnmount(() => {
             <Icon name="lucide:ellipsis" class="w-4 h-4" />
           </DropdownMenuTrigger>
           <AppDropdownMenuContent align="end">
-            <DropdownMenuItem v-if="!isPinned" :disabled="pinning" @click="setPinned(true)">
+            <DropdownMenuItem v-if="!isPinned" :disabled="acting.active.value" @click="setPinned(true)">
               <Icon name="lucide:pin" class="w-4 h-4 mr-2" /> Pin channel
             </DropdownMenuItem>
-            <DropdownMenuItem v-else :disabled="pinning" @click="setPinned(false)">
+            <DropdownMenuItem v-else :disabled="acting.active.value" @click="setPinned(false)">
               <Icon name="lucide:pin-off" class="w-4 h-4 mr-2" /> Unpin channel
             </DropdownMenuItem>
-            <DropdownMenuItem v-if="!isArchived" :disabled="archiving" @click="setArchived(true)">
+            <DropdownMenuItem v-if="!isArchived" :disabled="acting.active.value" @click="setArchived(true)">
               <Icon name="lucide:archive" class="w-4 h-4 mr-2" /> Archive channel
             </DropdownMenuItem>
-            <DropdownMenuItem v-else :disabled="archiving" @click="setArchived(false)">
+            <DropdownMenuItem v-else :disabled="acting.active.value" @click="setArchived(false)">
               <Icon name="lucide:archive-restore" class="w-4 h-4 mr-2" /> Unarchive channel
             </DropdownMenuItem>
-            <DropdownMenuItem class="text-red-600" @click="deleteChannel">
+            <DropdownMenuItem class="text-red-600" :disabled="acting.active.value" @click="deleteChannel">
               <Icon name="lucide:trash-2" class="w-4 h-4 mr-2" /> Delete channel
             </DropdownMenuItem>
           </AppDropdownMenuContent>
@@ -873,7 +887,7 @@ onBeforeUnmount(() => {
       class="shrink-0"
       :class="embedded ? 'p-3 sm:p-4' : 'channel-composer-dock px-3 pt-2 md:px-5 md:pb-4'"
     >
-      <div class="max-w-3xl mx-auto ios-card p-2 md:p-3" data-testid="channel-composer">
+      <div :ref="holdComposer" class="max-w-3xl mx-auto ios-card p-2 md:p-3" data-testid="channel-composer">
         <div class="flex gap-3">
           <div class="flex-1">
             <ChannelsChannelEditor
@@ -904,6 +918,8 @@ onBeforeUnmount(() => {
           <AppButton
             class="shrink-0 self-end"
             aria-label="Send"
+            :saving="sending.is()"
+            saving-label="Sending…"
             :disabled="(!newMessage?.replace(/<[^>]*>/g, '').trim() && !messageAttachments.length) || !currentChannel"
             @click="sendMessage"
           >

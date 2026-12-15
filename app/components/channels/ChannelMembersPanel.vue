@@ -17,9 +17,12 @@ const { user } = useDirectusAuth();
 
 const members = ref<any[]>([]);
 const orgMembers = ref<any[]>([]);
-const loading = ref(false);
+const loading = ref(true);
+/** Only an opening draws the spinner: the reread after a change keeps the rows. */
+const firstLoad = useFirstLoad(loading, () => `${props.channelId}:${isOpen.value}`);
 const query = ref("");
-const busyUser = ref<string | null>(null);
+/** Keyed by the person, so two rows can save side by side; `mute` is the switch. */
+const saving = useSaving({ rows: true });
 
 /**
  * The caller's own notification setting for this channel.
@@ -34,7 +37,6 @@ const busyUser = ref<string | null>(null);
  * the row on the first toggle.
  */
 const muted = ref(false);
-const muteBusy = ref(false);
 const unread = useChannelUnread();
 
 const loadMembers = async () => {
@@ -121,60 +123,57 @@ const orgMemberName = (om: any) => fullName(om) || displayName(om.user);
 
 const invite = async (orgMember: any) => {
   if (!orgMember.user?.id) return;
-  busyUser.value = orgMember.user.id;
-  try {
-    await $fetch("/api/hoa/channels/invite", {
-      method: "POST",
-      body: {
-        channel: props.channelId,
-        user: orgMember.user.id,
-        hoa_member: orgMember.id,
-      },
-    });
-    toast.success(`Added ${displayName(orgMember.user)}`);
-    await loadMembers();
-  } catch (e: any) {
-    toast.error(e?.data?.message || "Failed to add member");
-  } finally {
-    busyUser.value = null;
-  }
+  await saving.run(orgMember.user.id, async () => {
+    try {
+      await $fetch("/api/hoa/channels/invite", {
+        method: "POST",
+        body: {
+          channel: props.channelId,
+          user: orgMember.user.id,
+          hoa_member: orgMember.id,
+        },
+      });
+      toast.success(`Added ${displayName(orgMember.user)}`);
+      await loadMembers();
+    } catch (e: any) {
+      toast.error(e?.data?.message || "Failed to add member");
+    }
+  });
 };
 
 const toggleMute = async (next: boolean) => {
-  const previous = muted.value;
-  muted.value = next; // optimistic — the switch should not lag the tap
-  muteBusy.value = true;
-  try {
-    await $fetch(`/api/hoa/channels/${props.channelId}/mute`, {
-      method: "POST",
-      body: { muted: next },
-    });
-    toast.success(next ? "Notifications muted" : "Notifications on");
-    // The roster's Mute / Unmute reads the shared unread state (W2.1).
-    unread.setMuted(props.channelId, next);
-    await loadMembers();
-  } catch (e: any) {
-    muted.value = previous;
-    toast.error(e?.data?.message || "Couldn't change notifications");
-  } finally {
-    muteBusy.value = false;
-  }
+  await saving.run("mute", async () => {
+    const previous = muted.value;
+    muted.value = next; // optimistic — the switch should not lag the tap
+    try {
+      await $fetch(`/api/hoa/channels/${props.channelId}/mute`, {
+        method: "POST",
+        body: { muted: next },
+      });
+      toast.success(next ? "Notifications muted" : "Notifications on");
+      // The roster's Mute / Unmute reads the shared unread state (W2.1).
+      unread.setMuted(props.channelId, next);
+      await loadMembers();
+    } catch (e: any) {
+      muted.value = previous;
+      toast.error(e?.data?.message || "Couldn't change notifications");
+    }
+  });
 };
 
 const removeMember = async (member: any) => {
-  busyUser.value = member.user?.id || member.id;
-  try {
-    await $fetch("/api/hoa/channels/remove-member", {
-      method: "POST",
-      body: { id: member.id },
-    });
-    toast.success("Removed from channel");
-    await loadMembers();
-  } catch (e: any) {
-    toast.error(e?.data?.message || "Failed to remove member");
-  } finally {
-    busyUser.value = null;
-  }
+  await saving.run(member.user?.id || member.id, async () => {
+    try {
+      await $fetch("/api/hoa/channels/remove-member", {
+        method: "POST",
+        body: { id: member.id },
+      });
+      toast.success("Removed from channel");
+      await loadMembers();
+    } catch (e: any) {
+      toast.error(e?.data?.message || "Failed to remove member");
+    }
+  });
 };
 
 watch(isOpen, (open) => {
@@ -224,7 +223,7 @@ watch(isOpen, (open) => {
         </div>
         <AppSwitch
           :model-value="!muted"
-          :disabled="muteBusy"
+          :disabled="saving.is('mute')"
           aria-label="Channel notifications"
           @update:model-value="toggleMute(!$event)"
         />
@@ -232,7 +231,7 @@ watch(isOpen, (open) => {
 
       <!-- Current members -->
       <div class="space-y-1 md:max-h-60 md:overflow-y-auto">
-        <div v-if="loading" class="py-6 flex justify-center">
+        <div v-if="firstLoad" class="py-6 flex justify-center">
           <div class="spinner-ios" />
         </div>
         <div
@@ -261,12 +260,13 @@ watch(isOpen, (open) => {
               size="icon"
               class="size-11 md:size-8 t-bg-subtle hover:opacity-80 disabled:opacity-40"
               v-if="canManage"
-              :disabled="busyUser === (m.user?.id || m.id)"
+              :disabled="saving.is(m.user?.id || m.id)"
               title="Remove from channel"
               :aria-label="`Remove ${displayName(m.user)} from channel`"
               @click="removeMember(m)"
             >
-              <Icon name="lucide:x" class="w-4 h-4" />
+              <span v-if="saving.is(m.user?.id || m.id)" class="spinner-ios spinner-ios--sm" aria-hidden="true" />
+              <Icon v-else name="lucide:x" class="w-4 h-4" />
             </AppButton>
           </div>
         </div>
@@ -285,7 +285,7 @@ watch(isOpen, (open) => {
             v-for="om in invitable"
             :key="om.id"
             class="w-full flex items-center justify-between gap-2 min-h-11 py-1.5 px-2 rounded-lg hover:t-bg-subtle text-left disabled:opacity-40"
-            :disabled="busyUser === om.user?.id"
+            :disabled="saving.is(om.user?.id)"
             @click="invite(om)"
           >
             <div class="flex items-center gap-2 min-w-0">
@@ -299,7 +299,8 @@ watch(isOpen, (open) => {
                 <p class="text-xs t-text-muted truncate">{{ om.user?.email }}</p>
               </div>
             </div>
-            <Icon name="lucide:plus" class="w-4 h-4 t-text-muted shrink-0" />
+            <span v-if="saving.is(om.user?.id)" class="spinner-ios spinner-ios--sm" aria-hidden="true" />
+            <Icon v-else name="lucide:plus" class="w-4 h-4 t-text-muted shrink-0" />
           </button>
           <p
             v-if="!invitable.length"

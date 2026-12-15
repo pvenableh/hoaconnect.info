@@ -30,10 +30,32 @@ function onPersonDrop(id: string, p: RequestAssignee) {
 
 const { applyTransition } = useRequests();
 const slide = useAppSlideOver("request");
-const columns = computed(() => groupRequests(props.requests));
+/** A card being moved stands in its new column until the reread brings it there. */
+const placed = ref<Record<string, BoardStatus>>({});
+const columns = computed(() => {
+  const cols = groupRequests(props.requests);
+  for (const [id, to] of Object.entries(placed.value)) {
+    for (const key of Object.keys(cols) as BoardStatus[]) {
+      const at = cols[key].findIndex((r) => r.id === id);
+      if (at < 0 || key === to) continue;
+      cols[to].unshift(...cols[key].splice(at, 1));
+      break;
+    }
+  }
+  return cols;
+});
 const MIME = "application/x-request-id";
 const live = ref("");
-const busy = ref(false);
+const saving = useSaving();
+watch(
+  () => props.requests,
+  () => !saving.active.value && (placed.value = {}),
+);
+function place(id: string, to: BoardStatus | null) {
+  const { [id]: _was, ...rest } = placed.value;
+  placed.value = to ? { ...rest, [id]: to } : rest;
+}
+const columnOfCard = (id: string) => REQUEST_BOARD_COLUMNS.find((c) => columns.value[c.key].some((r) => r.id === id))?.key ?? null;
 
 const find = (id: string) => props.requests.find((r) => r.id === id);
 
@@ -44,31 +66,37 @@ async function move(r: RequestRow, to: BoardStatus) {
     return;
   }
   const from = (r.metadata?.workflow_state as string) || getWorkflow(r.type).initialState;
-  busy.value = true;
-  try {
-    await applyTransition(r, plan.state, plan.label);
-    live.value = `Moved ${r.title} to ${REQUEST_BOARD_COLUMNS.find((c) => c.key === to)?.label}`;
-    emit("moved");
-    toast(`Moved to ${REQUEST_BOARD_COLUMNS.find((c) => c.key === to)?.label}`, {
-      description: r.title ?? undefined,
-      action: {
-        label: "Undo",
-        onClick: async () => {
-          const back = { ...r, status: getStateStatus(r, plan.state), metadata: { ...(r.metadata || {}), workflow_state: plan.state } } as RequestRow;
-          try {
-            await applyTransition(back, from, "Undone");
-            emit("moved");
-          } catch {
-            toast.error("Could not undo");
-          }
+  await saving.run(r.id, async () => {
+    const was = columnOfCard(r.id);
+    place(r.id, to);
+    try {
+      await applyTransition(r, plan.state, plan.label);
+      live.value = `Moved ${r.title} to ${REQUEST_BOARD_COLUMNS.find((c) => c.key === to)?.label}`;
+      emit("moved");
+      toast(`Moved to ${REQUEST_BOARD_COLUMNS.find((c) => c.key === to)?.label}`, {
+        description: r.title ?? undefined,
+        action: {
+          label: "Undo",
+          onClick: async () => {
+            const back = { ...r, status: getStateStatus(r, plan.state), metadata: { ...(r.metadata || {}), workflow_state: plan.state } } as RequestRow;
+            await saving.run(r.id, async () => {
+              place(r.id, was);
+              try {
+                await applyTransition(back, from, "Undone");
+                emit("moved");
+              } catch {
+                place(r.id, to);
+                toast.error("Could not undo");
+              }
+            });
+          },
         },
-      },
-    });
-  } catch (e: any) {
-    toast.error(e?.message || "Could not move request");
-  } finally {
-    busy.value = false;
-  }
+      });
+    } catch (e: any) {
+      place(r.id, null);
+      toast.error(e?.message || "Could not move request");
+    }
+  });
 }
 
 function getStateStatus(r: RequestRow, state: string) {
@@ -131,7 +159,8 @@ function open(r: RequestRow, ev: MouseEvent) {
             v-for="r in columns[col.key]"
             :key="r.id"
             class="ios-card p-3 cursor-grab active:cursor-grabbing"
-            :draggable="!busy"
+            :draggable="!saving.active.value"
+            :aria-busy="saving.is(r.id) || undefined"
             @dragstart="onDragStart($event, r)"
           >
             <NuxtLink :to="`${basePath}/${r.id}`" class="block font-medium t-text truncate" @click="open(r, $event)">
@@ -152,7 +181,7 @@ function open(r: RequestRow, ev: MouseEvent) {
               <span class="sr-only">Move {{ r.title }} to</span>
               <select
                 class="w-full rounded-lg border t-border bg-transparent px-2 py-1 text-xs t-text-secondary"
-                :disabled="busy"
+                :disabled="saving.active.value"
                 @change="onMoveSelect(r, $event)"
               >
                 <option value="">Move to…</option>
