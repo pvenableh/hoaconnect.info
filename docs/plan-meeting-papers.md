@@ -281,6 +281,7 @@ MP.2 and MP.5 are the two large ones. MP.5 depends only on MP.0, so it can be bu
   (`met` / `not_met` / not recorded), set beside attendance and shown with it on the page, in the
   PDF and in the email. Recorded by a person, never worked out from who attended: the number that
   makes a quorum is in each community's bylaws. Built as MP.6a, before MP.7.
+  Applied 2026-12-15.
 
 ### How it is run
 
