@@ -33,6 +33,7 @@ import type { LedgerCategory } from "#core/shared/ledger/events";
 import { NO_ACCESS, visibilityFilter, visibleTiersFor } from "#core/shared/ledger/visibility";
 import type { LedgerViewer } from "#core/shared/ledger/visibility";
 import type { BatchSpec } from "#core/server/utils/directus-graphql";
+import { entriesForViewer } from "#core/shared/ledger/owner-view";
 import { anyFinanceOn } from "#core/shared/finance/levels";
 
 const FIELDS = [
@@ -103,7 +104,7 @@ export default defineEventHandler(async (event) => {
 
   const read = await readItemsBatch({
     members: { ...orgMembersSpec(""), filter: { organization: org }, fields: [...orgMembersSpec("").fields, "organization"] },
-    org: { collection: "hoa_organizations", filter: idArg ? { id: { _eq: idArg } } : { slug: { _eq: slug } }, fields: ["id", "modules"], limit: 1 },
+    org: { collection: "hoa_organizations", filter: idArg ? { id: { _eq: idArg } } : { slug: { _eq: slug } }, fields: ["id", "modules", "owners_see_vendors"], limit: 1 },
     ...Object.fromEntries(TIER_SETS.map((t, i) => [`page${i}`, page(t)])),
     // The filter vocabulary is counted against everything this viewer may
     // see — NOT the current page and NOT the current category, so the chips
@@ -163,7 +164,8 @@ export default defineEventHandler(async (event) => {
     .sort((a, b) => b.count - a.count);
 
   return {
-    entries,
+    // An owner reads an expense without its vendor while the community keeps vendors to the board.
+    entries: entriesForViewer(entries as any[], viewer, read.org?.[0]),
     total,
     limit,
     offset,

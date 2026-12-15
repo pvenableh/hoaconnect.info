@@ -11,6 +11,7 @@
 import { askDate, embeddableLedgerText, ledgerCitation, scoreLedgerLexical, selectLedgerContext, type AskableEntry } from "../ai/ask";
 import { visibilityFilter, filterVisible } from "../ledger/visibility";
 import { descriptorFor } from "../ledger/events";
+import { entriesForViewer } from "../ledger/owner-view";
 import { visibleSnapshot } from "../governing/visibility";
 import { searchProvisions } from "../governing/search";
 import { formatCitation } from "../governing/citation";
@@ -175,7 +176,8 @@ export function scorePassages(
   // admins and board seats keep the permanent record.
   const ledgerShown = viewer.ledger.isAdmin || viewer.ledger.isBoard || anyFinanceOn((org as any)?.modules);
   if (ledgerShown && visibilityFilter(viewer.ledger)) {
-    const entries = filterVisible((sources.ledger ?? []) as Array<AskableEntry & { visibility?: unknown }>, viewer.ledger);
+    // Before scoring, so a search for a hidden vendor finds nothing to say.
+    const entries = entriesForViewer(filterVisible((sources.ledger ?? []) as Array<AskableEntry & { visibility?: unknown }>, viewer.ledger), viewer.ledger, org as any);
     const question = terms.join(" ");
     const scored = entries.map((entry) => {
       const text = embeddableLedgerText(entry);

@@ -40,7 +40,7 @@ export function searchSpecs(orgId: string, userId: string, q: string, now = new 
       fields: [
         "modules", "feature_locks", "phone", "email", "street_address", "city", "state", "zip", "timezone",
         "payment_instructions", "default_monthly_dues", "late_fee_enabled", "late_fee_amount", "late_fee_kind",
-        "payment_grace_period_days",
+        "payment_grace_period_days", "owners_see_vendors",
       ],
       limit: 1,
     },

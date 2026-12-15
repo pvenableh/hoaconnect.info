@@ -16,11 +16,12 @@ import { readsGoverning, type SearchViewer } from "#core/shared/search/viewer";
 
 export type AiSurfaceKey = "ask" | "assistant";
 
-/** The visibility a cached answer is shared within. */
-export function viewerTiers(viewer: SearchViewer): string {
+/** The visibility a cached answer is shared within. An answer worded while owners saw vendors is not reused once they do not. */
+export function viewerTiers(viewer: SearchViewer, org: { owners_see_vendors?: unknown } | null): string {
   return tiersKey({
     ledgerTiers: visibleTiersFor(viewer.ledger),
     governing: readsGoverning(viewer),
+    vendors: org?.owners_see_vendors === true,
     staff: viewer.admin || viewer.ledger.isBoard || viewer.ledger.isManager,
   });
 }

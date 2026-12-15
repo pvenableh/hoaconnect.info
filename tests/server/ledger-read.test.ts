@@ -28,6 +28,7 @@ const entry = (id: string, event_type: string, visibility: string, day: number, 
 /** Lenox: three owner-visible entries and two board-only; one owners entry elsewhere. */
 function seedLedger() {
   orgModules = null;
+  ownersSeeVendors = null;
   ledger = [
     entry("e1", "billing_run", "board", 1),
     entry("e2", "charge_corrected", "board", 2),
@@ -39,6 +40,7 @@ function seedLedger() {
 }
 
 let orgModules: Record<string, unknown> | null = null;
+let ownersSeeVendors: boolean | null = null;
 
 const membership = (over: Record<string, unknown>) => ({
   id: "m-me",
@@ -68,7 +70,7 @@ function runSpec(spec: any): any[] {
   if (spec.collection === "hoa_members") return members.filter((m) => matches(m, spec.filter));
   if (spec.collection === "hoa_organizations") {
     const id = spec.filter.id?._eq ?? SLUGS[spec.filter.slug._eq];
-    return id ? [{ id, modules: orgModules }] : [];
+    return id ? [{ id, modules: orgModules, owners_see_vendors: ownersSeeVendors }] : [];
   }
   const rows = ledger.filter((r) => matches(r, spec.filter));
   if ("count" in spec) {
@@ -136,6 +138,24 @@ describe("who reads which tiers", () => {
       expect(res.types.find((t: any) => t.key === "billing_run").count).toBe(2);
       expect(res.viewer).toEqual({ tiers: ["owners", "board"], seesBoardOnly: true });
     }
+  });
+
+  it("a paid vendor's name reaches an owner only while the community shows vendors; the board reads it always", async () => {
+    const paid = {
+      ...entry("p1", "expense_recorded", "owners", 7),
+      summary: "Acme Roofing LLC was paid $700.00 for Gutters (Repairs and maintenance).",
+      payload: { title: "Gutters", vendor: "Acme Roofing LLC", category: "Repairs and maintenance", amount: "700.00", paid_reference: "Bank: ZELLE TO JANE DOE", bank_transaction: "t1" },
+    };
+    ledger = [paid];
+    members = [membership({})];
+    expect(JSON.stringify(await read({ orgId: ORG }))).not.toMatch(/acme|jane doe|"t1"/i);
+    ownersSeeVendors = true;
+    const shown = JSON.stringify(await read({ orgId: ORG }));
+    expect(shown).toContain("Acme Roofing LLC");
+    expect(shown).not.toMatch(/jane doe|"t1"/i);
+    ownersSeeVendors = false;
+    members = [membership({ role: "role-admin" })];
+    expect((await read({ orgId: ORG })).entries).toEqual([paid]);
   });
 
   it("404s a resident once every money surface is off; the board and admins keep the record", async () => {

@@ -293,7 +293,7 @@ describe("retrieveLedgerContext — degrading rather than going dark", () => {
     expect(out.entries.map((e) => e.id)).toEqual(["e-pool"]);
     expect(out.relevant).toBe(1);
     expect(embedCalls).toEqual([]);
-    expect(sdkReads[0].query).toMatchObject({
+    expect(sdkReads.find((r) => r.collection === "org_audit_log").query).toMatchObject({
       filter: { organization: { _eq: HOME }, visibility: { _in: ["owners"] } },
       sort: ["-occurred_at"],
     });

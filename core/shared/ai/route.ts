@@ -237,10 +237,11 @@ export function normalizeQuestion(q: string): string {
 }
 
 /** The visibility a cached answer is shared within, sorted so it is stable. */
-export function tiersKey(viewer: { ledgerTiers: readonly string[]; governing: boolean; staff: boolean }): string {
+export function tiersKey(viewer: { ledgerTiers: readonly string[]; governing: boolean; staff: boolean; vendors?: boolean }): string {
   const parts = [...viewer.ledgerTiers];
   if (viewer.governing) parts.push("governing");
   if (viewer.staff) parts.push("staff");
+  if (viewer.vendors) parts.push("vendors");
   return [...new Set(parts)].sort().join(",") || "none";
 }
 

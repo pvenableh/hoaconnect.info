@@ -40,7 +40,8 @@ import {
   type AskableEntry,
   type ScoredEntry,
 } from "#core/shared/ai/ask";
-import { visibilityFilter } from "#core/shared/ledger/visibility";
+import { entriesForViewer } from "#core/shared/ledger/owner-view";
+import { visibilityFilter, visibleTiersFor } from "#core/shared/ledger/visibility";
 import type { LedgerViewer } from "#core/shared/ledger/visibility";
 
 /** Chunks scanned per question. Brute-force cosine in JS, like the doc index. */
@@ -96,13 +97,25 @@ export async function retrieveLedgerContext(input: {
   if (!tierFilter || !orgId || !question.trim()) return EMPTY;
 
   try {
-    const vector = await retrieveByVector(orgId, question, tierFilter, userId);
+    const forViewer = await viewerCopy(orgId, viewer);
+    const vector = await retrieveByVector(orgId, question, tierFilter, userId, forViewer);
     if (vector) return vector;
-    return await retrieveByLexical(orgId, question, tierFilter);
+    return await retrieveByLexical(orgId, question, tierFilter, forViewer);
   } catch (err: any) {
     console.warn("[ledger-retrieve] failed, answering without ledger context:", err?.message || err);
     return EMPTY;
   }
+}
+
+type ViewerCopy = (entries: readonly AskableEntry[]) => AskableEntry[];
+
+/** The entries as this viewer may read them (owner-view.ts). The switch is read only for someone who sees owners' entries alone. */
+async function viewerCopy(orgId: string, viewer: LedgerViewer): Promise<ViewerCopy> {
+  if (visibleTiersFor(viewer).includes("board")) return (entries) => [...entries];
+  const [org] = ((await getTypedDirectus().request(
+    readItems("hoa_organizations", { filter: { id: { _eq: orgId } }, fields: ["owners_see_vendors"], limit: 1 } as any)
+  )) ?? []) as any[];
+  return (entries) => entriesForViewer(entries, viewer, org);
 }
 
 /** Cosine over the org's indexed chunks. Returns null when there is no index to use. */
@@ -110,7 +123,8 @@ async function retrieveByVector(
   orgId: string,
   question: string,
   tierFilter: Record<string, any>,
-  userId: string | null
+  userId: string | null,
+  forViewer: ViewerCopy
 ): Promise<LedgerRetrieval | null> {
   if (!isRagConfigured()) return null;
 
@@ -154,11 +168,11 @@ async function retrieveByVector(
   const topScore = scored[0]?.score ?? 0;
 
   // The authoritative rows, re-narrowed by the same filter — see the header.
-  const entries = await readEntriesById(
+  const entries = forViewer(await readEntriesById(
     orgId,
     tierFilter,
     scored.slice(0, MAX_SCAN).map((s) => s.entryId)
-  );
+  ));
   if (!entries.length) return { entries: [], relevant: 0, mode: "vector", topScore };
 
   const byId = new Map(scored.map((s) => [s.entryId, s.score]));
@@ -179,7 +193,8 @@ async function retrieveByVector(
 async function retrieveByLexical(
   orgId: string,
   question: string,
-  tierFilter: Record<string, any>
+  tierFilter: Record<string, any>,
+  forViewer: ViewerCopy
 ): Promise<LedgerRetrieval> {
   const rows = (await getTypedDirectus().request(
     readItems("org_audit_log", {
@@ -190,9 +205,9 @@ async function retrieveByLexical(
     } as any)
   )) as any[];
 
-  const candidates: ScoredEntry[] = (rows ?? []).map((entry) => ({
-    entry: entry as AskableEntry,
-    score: scoreLedgerLexical(embeddableLedgerText(entry as AskableEntry), question),
+  const candidates: ScoredEntry[] = forViewer((rows ?? []) as AskableEntry[]).map((entry) => ({
+    entry,
+    score: scoreLedgerLexical(embeddableLedgerText(entry), question),
   }));
   const topScore = candidates.reduce((m, c) => Math.max(m, c.score), 0);
 
