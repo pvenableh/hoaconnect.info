@@ -81,6 +81,14 @@ describe("a proposal's card", () => {
     expect(state.editing).toBe(false);
   });
 
+  it("shows what it would write with nothing in it that runs", async () => {
+    const body = '<p onclick="x()">Pool <strong>closed</strong></p><img src="x" onerror="x()"><script>x()</script>';
+    const { w } = await openScreen(ActionCard, { action: { ...card, preview: { content: body } } });
+    await press(w, "Show content");
+    expect(w.html()).toContain("<p>Pool <strong>closed</strong></p>");
+    expect(w.element.querySelector("script, [onclick], [onerror]")).toBeNull();
+  });
+
   it("names the pressed button alone while it is busy", async () => {
     const props = reactive({ action: card, busy: false });
     const { w, inner } = await openScreen(ActionCard, props);

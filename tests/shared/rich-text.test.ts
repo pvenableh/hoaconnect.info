@@ -71,6 +71,12 @@ describe("sanitizeRichText", () => {
     expect(html).not.toContain("onerror");
   });
 
+  it("keeps the column widths an editor's table was dragged to, and no other size", () => {
+    const table = '<table style="min-width: 175px"><colgroup><col style="width: 150px"><col style="min-width: 25px"></colgroup><tbody><tr><td colspan="2" colwidth="150,25"><p>A</p></td></tr></tbody></table>';
+    expect(clean(table)).toBe(table);
+    expect(clean('<table style="width: 100vw; position: fixed"><colgroup><col style="width: 99999px" onclick="x()"></colgroup></table><p style="width: 10px">A</p>')).toBe("<table><colgroup><col></colgroup></table><p>A</p>");
+  });
+
   it("keeps a div's line, but nothing set on it", () => {
     expect(clean('<div style="position: fixed" class="inset-0">One</div><div>Two</div>')).toBe("<div>One</div><div>Two</div>");
   });

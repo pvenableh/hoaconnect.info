@@ -5,6 +5,7 @@
 // covered without a per-type template. (Phase 4.)
 import type { AiActionRow } from "#core/app/composables/useAiActions";
 import { isAutoExpired } from "#core/shared/ai/actions";
+import { sanitizeRichText } from "#core/shared/rich-text";
 
 const props = defineProps<{
   action: AiActionRow;
@@ -60,7 +61,7 @@ const previewLines = computed(() => {
 });
 const bodyText = computed(() => {
   const p = props.action.preview || {};
-  return p.bodyHtml || p.body || p.content || p.description || p.agenda || "";
+  return sanitizeRichText(p.bodyHtml || p.body || p.content || p.description || p.agenda);
 });
 const note = computed(() => (props.action.preview as any)?.note || "");
 
