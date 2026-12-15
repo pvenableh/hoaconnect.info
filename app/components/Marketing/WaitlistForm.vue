@@ -16,7 +16,7 @@
     </div>
 
     <!-- Form -->
-    <form v-else @submit.prevent="submit" novalidate>
+    <form v-else :ref="saving.root" @submit.prevent="submit" novalidate>
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div>
           <label class="block text-xs tracking-wider uppercase t-text-tertiary mb-2"
@@ -160,10 +160,11 @@
 
       <button
         type="submit"
-        :disabled="submitting"
-        class="t-btn w-full mt-6 py-3.5 text-sm font-semibold transition disabled:opacity-60"
+        :data-saving="saving.is() ? '' : undefined"
+        :aria-disabled="saving.is() || undefined"
+        class="t-btn w-full mt-6 py-3.5 text-sm font-semibold transition aria-disabled:opacity-60"
       >
-        <span v-if="submitting" class="inline-flex items-center gap-2">
+        <span v-if="saving.is()" class="inline-flex items-center gap-2">
           <span
             class="inline-block w-4 h-4 border-2 border-current border-t-transparent rounded-full animate-spin"
           ></span>
@@ -213,7 +214,7 @@ const form = reactive({
 });
 
 const honeypot = ref("");
-const submitting = ref(false);
+const saving = useSaving();
 const submitted = ref(false);
 const errorMsg = ref("");
 
@@ -237,31 +238,30 @@ const submit = async () => {
     return;
   }
 
-  submitting.value = true;
-  try {
-    await $fetch(`${directusUrl}/items/waitlist_signups`, {
-      method: "POST",
-      body: {
-        name: form.name || null,
-        email: form.email,
-        role: form.role || null,
-        association_name: form.association_name || null,
-        unit_count: form.unit_count || null,
-        city: form.city || null,
-        state: form.state ? form.state.toUpperCase() : null,
-        interests: form.interests.length ? form.interests : null,
-        goals: form.goals || null,
-        source_page: props.sourcePage,
-        user_agent:
-          typeof navigator !== "undefined" ? navigator.userAgent : null,
-      },
-    });
-    submitted.value = true;
-  } catch {
-    errorMsg.value =
-      "Something went wrong submitting the form. Please try again, or email hello@hoaconnect.info.";
-  } finally {
-    submitting.value = false;
-  }
+  await saving.run(async () => {
+    try {
+      await $fetch(`${directusUrl}/items/waitlist_signups`, {
+        method: "POST",
+        body: {
+          name: form.name || null,
+          email: form.email,
+          role: form.role || null,
+          association_name: form.association_name || null,
+          unit_count: form.unit_count || null,
+          city: form.city || null,
+          state: form.state ? form.state.toUpperCase() : null,
+          interests: form.interests.length ? form.interests : null,
+          goals: form.goals || null,
+          source_page: props.sourcePage,
+          user_agent:
+            typeof navigator !== "undefined" ? navigator.userAgent : null,
+        },
+      });
+      submitted.value = true;
+    } catch {
+      errorMsg.value =
+        "Something went wrong submitting the form. Please try again, or email hello@hoaconnect.info.";
+    }
+  });
 };
 </script>

@@ -45,7 +45,7 @@ const loading = computed(() => status.value === "pending" && !data.value);
 
 // ---- New ----
 const showNew = ref(false);
-const saving = ref(false);
+const saving = useSaving();
 const form = reactive({ title: "", description: "" });
 
 function openNew() {
@@ -104,19 +104,18 @@ function onPickPdf(e: Event) {
 async function create() {
   if (!props.orgId) return toast.error("No organization selected");
   if (!form.title.trim()) return toast.error("Title is required");
-  saving.value = true;
-  try {
-    const res = await $fetch<{ presentation: { id: string } }>("/api/org/presentations", {
-      method: "POST",
-      body: { orgId: props.orgId, title: form.title, description: form.description || null },
-    });
-    showNew.value = false;
-    await navigateToOrg(base.editor(res.presentation.id));
-  } catch (e) {
-    toast.error(requestMessage(e, "Couldn't create the presentation"));
-  } finally {
-    saving.value = false;
-  }
+  await saving.run(async () => {
+    try {
+      const res = await $fetch<{ presentation: { id: string } }>("/api/org/presentations", {
+        method: "POST",
+        body: { orgId: props.orgId, title: form.title, description: form.description || null },
+      });
+      showNew.value = false;
+      await navigateToOrg(base.editor(res.presentation.id));
+    } catch (e) {
+      toast.error(requestMessage(e, "Couldn't create the presentation"));
+    }
+  });
 }
 
 const slideCountLabel = (n: number) => `${n} slide${n === 1 ? "" : "s"}`;
@@ -195,7 +194,7 @@ const meetingsLabel = (deck: DeckRow) =>
     </ul>
 
     <AppBottomSheet v-model:open="showNew" title="New presentation" description="Name it now; add its slides next." size="md">
-      <form id="presentation-form" class="space-y-4 py-2" @submit.prevent="create">
+      <form id="presentation-form" :ref="saving.root" class="space-y-4 py-2" @submit.prevent="create">
         <div>
           <label for="presentation-title" class="block text-sm font-medium t-text-secondary mb-1.5">Title</label>
           <AppInput id="presentation-title" v-model="form.title" :maxlength="MAX_DECK_TITLE_LENGTH" placeholder="e.g. 2027 budget" />
@@ -207,8 +206,7 @@ const meetingsLabel = (deck: DeckRow) =>
       </form>
       <template #footer>
         <AppButton type="button" variant="outline" @click="showNew = false">Cancel</AppButton>
-        <AppButton type="submit" form="presentation-form" :disabled="saving">
-          <span v-if="saving" class="spinner-ios spinner-ios--sm mr-1.5" />
+        <AppButton type="submit" form="presentation-form" :saving="saving.is()" saving-label="Creating…">
           Create presentation
         </AppButton>
       </template>

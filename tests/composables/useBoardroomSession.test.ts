@@ -196,6 +196,28 @@ describe("useBoardroomSession — the in-room verbs", () => {
     stop();
   });
 
+  it.each(["leave", "end"] as const)("keeps the room when %s does not reach it, so it can be pressed again", async (op) => {
+    const useBoardroomSession = await load();
+    const { value: room, stop } = inScope(() => useBoardroomSession(ref("org-1")));
+    await room.convene();
+    const ok = globalThis.$fetch as any;
+    vi.stubGlobal("$fetch", async (url: string, o: any = {}) => {
+      if (o.method === "POST") throw Object.assign(new Error("down"), { data: { message: "The room is busy." } });
+      return ok(url, o);
+    });
+    expect(await room[op]()).toBeNull();
+    expect(room.session.value?.id).toBe("s1");
+    expect(room.error.value).toBe("The room is busy.");
+    const asked = getCalls.length;
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(getCalls.length).toBe(asked + 1);
+    vi.stubGlobal("$fetch", ok);
+    expect(await room[op]()).not.toBeNull();
+    expect(room.session.value).toBeNull();
+    expect(room.error.value).toBeNull();
+    stop();
+  });
+
   it("does nothing at all when there is no room to act on", async () => {
     const useBoardroomSession = await load();
     const { value: room, stop } = inScope(() => useBoardroomSession(ref("org-1")));

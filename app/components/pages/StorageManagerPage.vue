@@ -38,7 +38,11 @@ const { formatFileSize, fileKind, isImage, iconForKind, colorForKind, fileLabel 
   useStorageFormat();
 
 const loading = ref(true);
-const busy = ref(false);
+/** The dialogs, one open at a time; the pressed button's name is the key. */
+const saving = useSaving();
+/** Uploads may run side by side (a second drop is never lost). */
+const uploads = useSaving({ rows: true });
+const bulkDeleting = useSaving();
 // Grid/list is a segmented control now, so the value is a plain string like
 // every other one in the app rather than its own two-member union.
 const VIEW_MODES = [
@@ -113,6 +117,11 @@ async function reload() {
   if (currentFolderId.value) await load(currentFolderId.value);
 }
 
+/** After a write: a list that won't reload must not read as a write that failed. */
+async function reread() {
+  await reload().catch(() => toast.error("Couldn't refresh the list"));
+}
+
 let searchTimer: any;
 watch(search, () => {
   clearTimeout(searchTimer);
@@ -156,44 +165,45 @@ async function onDrop(e: DragEvent) {
   const list = e.dataTransfer?.files;
   if (list?.length) await uploadFiles(Array.from(list));
 }
+let uploadRun = 0;
 async function uploadFiles(fileList: File[]) {
-  if (!currentFolderId.value) return;
-  busy.value = true;
-  let done = 0;
-  const total = fileList.length;
-  const id = toast.loading(`Uploading 0/${total}…`);
-  try {
-    for (const f of fileList) {
-      await storage.upload(f, { folderId: currentFolderId.value, title: f.name });
-      done++;
-      toast.loading(`Uploading ${done}/${total}…`, { id });
+  const folderId = currentFolderId.value;
+  if (!folderId) return;
+  await uploads.run(++uploadRun, async () => {
+    let done = 0;
+    const total = fileList.length;
+    const id = toast.loading(`Uploading 0/${total}…`);
+    try {
+      for (const f of fileList) {
+        await storage.upload(f, { folderId, title: f.name });
+        done++;
+        toast.loading(`Uploading ${done}/${total}…`, { id });
+      }
+      toast.success(`Uploaded ${done} file${done === 1 ? "" : "s"}`, { id });
+    } catch (e: any) {
+      toast.error(e?.data?.statusMessage || e?.message || "Upload failed", { id });
     }
-    toast.success(`Uploaded ${done} file${done === 1 ? "" : "s"}`, { id });
-    await reload();
+    if (!done) return;
+    await reread();
     loadMeter();
-  } catch (e: any) {
-    toast.error(e?.data?.statusMessage || e?.message || "Upload failed", { id });
-  } finally {
-    busy.value = false;
-  }
+  });
 }
 
 // ---- folder/file mutations ----
 async function createFolder() {
   const name = newFolderName.value.trim();
   if (!name) return;
-  busy.value = true;
-  try {
-    await storage.createFolder(name, currentFolderId.value);
-    showNewFolder.value = false;
-    newFolderName.value = "";
-    await reload();
-    toast.success("Folder created");
-  } catch (e: any) {
-    toast.error(e?.data?.statusMessage || "Could not create folder");
-  } finally {
-    busy.value = false;
-  }
+  await saving.run("folder", async () => {
+    try {
+      await storage.createFolder(name, currentFolderId.value);
+      await reread();
+      showNewFolder.value = false;
+      newFolderName.value = "";
+      toast.success("Folder created");
+    } catch (e: any) {
+      toast.error(e?.data?.statusMessage || "Could not create folder");
+    }
+  });
 }
 
 function startRename(type: "folder" | "file", id: string, name: string) {
@@ -201,21 +211,21 @@ function startRename(type: "folder" | "file", id: string, name: string) {
   renameValue.value = name;
 }
 async function confirmRename() {
-  if (!renameTarget.value) return;
+  const target = renameTarget.value;
+  if (!target) return;
   const name = renameValue.value.trim();
   if (!name) return;
-  busy.value = true;
-  try {
-    if (renameTarget.value.type === "folder") await storage.renameFolder(renameTarget.value.id, name);
-    else await storage.renameFile(renameTarget.value.id, name);
-    renameTarget.value = null;
-    await reload();
-    toast.success("Renamed");
-  } catch (e: any) {
-    toast.error(e?.data?.statusMessage || "Rename failed");
-  } finally {
-    busy.value = false;
-  }
+  await saving.run("rename", async () => {
+    try {
+      if (target.type === "folder") await storage.renameFolder(target.id, name);
+      else await storage.renameFile(target.id, name);
+      await reread();
+      renameTarget.value = null;
+      toast.success("Renamed");
+    } catch (e: any) {
+      toast.error(e?.data?.statusMessage || "Rename failed");
+    }
+  });
 }
 
 function startDelete(type: "folder" | "file", id: string, name: string) {
@@ -223,54 +233,61 @@ function startDelete(type: "folder" | "file", id: string, name: string) {
 }
 // File delete. Folder deletes go through confirmDeleteFolder (keep vs contents).
 async function confirmDelete() {
-  if (!deleteTarget.value || deleteTarget.value.type !== "file") return;
-  busy.value = true;
-  try {
-    await storage.deleteFile(deleteTarget.value.id);
-    if (previewFile.value?.id === deleteTarget.value.id) previewFile.value = null;
-    deleteTarget.value = null;
-    await reload();
-    loadMeter();
-    toast.success("Deleted");
-  } catch (e: any) {
-    toast.error(e?.data?.statusMessage || "Delete failed");
-  } finally {
-    busy.value = false;
-  }
+  const target = deleteTarget.value;
+  if (target?.type !== "file") return;
+  await saving.run("file", async () => {
+    try {
+      await storage.deleteFile(target.id);
+      if (previewFile.value?.id === target.id) previewFile.value = null;
+      await reread();
+      deleteTarget.value = null;
+      loadMeter();
+      toast.success("Deleted");
+    } catch (e: any) {
+      toast.error(e?.data?.statusMessage || "Delete failed");
+    }
+  });
 }
 
 // Folder delete — "keep" reparents contents up a level; "contents" deletes all.
 async function confirmDeleteFolder(mode: "keep" | "contents") {
-  if (!deleteTarget.value || deleteTarget.value.type !== "folder") return;
-  busy.value = true;
-  try {
-    await storage.deleteFolder(deleteTarget.value.id, mode);
-    deleteTarget.value = null;
-    await reload();
-    loadMeter();
-    toast.success(mode === "contents" ? "Folder & contents deleted" : "Folder deleted");
-  } catch (e: any) {
-    toast.error(e?.data?.statusMessage || "Delete failed");
-  } finally {
-    busy.value = false;
-  }
+  const target = deleteTarget.value;
+  if (target?.type !== "folder") return;
+  await saving.run(mode, async () => {
+    try {
+      await storage.deleteFolder(target.id, mode);
+      await reread();
+      deleteTarget.value = null;
+      loadMeter();
+      toast.success(mode === "contents" ? "Folder & contents deleted" : "Folder deleted");
+    } catch (e: any) {
+      toast.error(e?.data?.statusMessage || "Delete failed");
+    }
+  });
 }
 
 async function bulkDelete() {
   const ids = [...selected.value];
+  const gone: string[] = [];
   if (!ids.length) return;
-  busy.value = true;
-  try {
-    for (const id of ids) await storage.deleteFile(id);
-    clearSelection();
-    await reload();
-    loadMeter();
-    toast.success(`Deleted ${ids.length} file${ids.length === 1 ? "" : "s"}`);
-  } catch (e: any) {
-    toast.error(e?.data?.statusMessage || "Delete failed");
-  } finally {
-    busy.value = false;
-  }
+  await bulkDeleting.run(async () => {
+    try {
+      for (const id of ids) {
+        await storage.deleteFile(id);
+        gone.push(id);
+      }
+      await reread();
+      clearSelection();
+      loadMeter();
+      toast.success(`Deleted ${ids.length} file${ids.length === 1 ? "" : "s"}`);
+    } catch (e: any) {
+      toast.error(e?.data?.statusMessage || "Delete failed");
+      // The ones already deleted leave the list; the rest stay picked.
+      await reread();
+      selected.value = new Set(ids.filter((id) => !gone.includes(id)));
+      loadMeter();
+    }
+  });
 }
 
 // ---- move (mini folder navigator) ----
@@ -290,20 +307,21 @@ async function loadMoveNav(folderId: string) {
   };
 }
 async function confirmMove() {
-  if (!moveTarget.value || !moveNav.value) return;
-  busy.value = true;
-  try {
-    if (moveTarget.value.type === "folder") await storage.moveFolder(moveTarget.value.id, moveNav.value.id);
-    else await storage.moveFile(moveTarget.value.id, moveNav.value.id);
-    moveTarget.value = null;
-    moveNav.value = null;
-    await reload();
-    toast.success("Moved");
-  } catch (e: any) {
-    toast.error(e?.data?.statusMessage || "Move failed");
-  } finally {
-    busy.value = false;
-  }
+  const target = moveTarget.value;
+  const to = moveNav.value?.id;
+  if (!target || !to) return;
+  await saving.run("move", async () => {
+    try {
+      if (target.type === "folder") await storage.moveFolder(target.id, to);
+      else await storage.moveFile(target.id, to);
+      await reread();
+      moveTarget.value = null;
+      moveNav.value = null;
+      toast.success("Moved");
+    } catch (e: any) {
+      toast.error(e?.data?.statusMessage || "Move failed");
+    }
+  });
 }
 
 // ---- sharing setting ----
@@ -312,17 +330,16 @@ watch(showSharing, (open) => {
   if (open && access.value) browseAccess.value = access.value.browseAccess;
 });
 async function saveSharing() {
-  busy.value = true;
-  try {
-    await storage.setBrowseAccess(browseAccess.value);
-    if (access.value) access.value.browseAccess = browseAccess.value;
-    showSharing.value = false;
-    toast.success("Sharing updated");
-  } catch (e: any) {
-    toast.error(e?.data?.statusMessage || "Could not update sharing");
-  } finally {
-    busy.value = false;
-  }
+  await saving.run("sharing", async () => {
+    try {
+      await storage.setBrowseAccess(browseAccess.value);
+      if (access.value) access.value.browseAccess = browseAccess.value;
+      showSharing.value = false;
+      toast.success("Sharing updated");
+    } catch (e: any) {
+      toast.error(e?.data?.statusMessage || "Could not update sharing");
+    }
+  });
 }
 
 // ---- preview ----
@@ -399,61 +416,60 @@ function isOptimizable(file: StorageFile) {
   return !!file.type && OPTIMIZABLE_TYPES.has(file.type.toLowerCase());
 }
 const optimizeTarget = ref<StorageFile | null>(null);
-const optimizeBusy = ref(false);
+const optimizing = useSaving();
 const optimizeResult = ref<OptimizeResult | null>(null);
 function startOptimize(file: StorageFile) {
   optimizeTarget.value = file;
   optimizeResult.value = null;
 }
 async function runOptimize(format: "auto" | "webp") {
-  if (!optimizeTarget.value) return;
-  optimizeBusy.value = true;
-  try {
-    const res = await storage.optimizeFile(optimizeTarget.value.id, format);
-    optimizeResult.value = res;
-    if (res.optimized) {
-      toast.success(`Saved ${formatFileSize(Math.max(0, res.before - res.after))}`);
-      await reload();
-      loadMeter();
-    } else {
-      toast.info("Already optimized — no smaller version.");
+  const target = optimizeTarget.value;
+  if (!target) return;
+  await optimizing.run(async () => {
+    try {
+      const res = await storage.optimizeFile(target.id, format);
+      optimizeResult.value = res;
+      if (res.optimized) {
+        toast.success(`Saved ${formatFileSize(Math.max(0, res.before - res.after))}`);
+        await reread();
+        loadMeter();
+      } else {
+        toast.info("Already optimized — no smaller version.");
+      }
+    } catch (e: any) {
+      toast.error(e?.data?.statusMessage || "Optimize failed");
     }
-  } catch (e: any) {
-    toast.error(e?.data?.statusMessage || "Optimize failed");
-  } finally {
-    optimizeBusy.value = false;
-  }
+  });
 }
 
 // ---- library optimize sweep ----
 const showSweep = ref(false);
-const sweepBusy = ref(false);
+const sweeping = useSaving();
 const sweepDone = ref(false);
 const sweepProcessed = ref(0);
 const sweepReclaimed = ref(0);
 async function runSweep() {
-  sweepBusy.value = true;
-  sweepDone.value = false;
-  sweepProcessed.value = 0;
-  sweepReclaimed.value = 0;
-  try {
-    let offset = 0;
-    // Loop the one-batch endpoint until it reports done (guarded).
-    for (let guard = 0; guard < 2000; guard++) {
-      const res = await storage.optimizeSweep(offset, 5);
-      sweepProcessed.value += res.processed;
-      sweepReclaimed.value += res.reclaimedBytes;
-      offset = res.nextOffset;
-      if (res.done || res.processed === 0) break;
+  await sweeping.run(async () => {
+    sweepDone.value = false;
+    sweepProcessed.value = 0;
+    sweepReclaimed.value = 0;
+    try {
+      let offset = 0;
+      // Loop the one-batch endpoint until it reports done (guarded).
+      for (let guard = 0; guard < 2000; guard++) {
+        const res = await storage.optimizeSweep(offset, 5);
+        sweepProcessed.value += res.processed;
+        sweepReclaimed.value += res.reclaimedBytes;
+        offset = res.nextOffset;
+        if (res.done || res.processed === 0) break;
+      }
+      sweepDone.value = true;
+      await reread();
+      loadMeter();
+    } catch (e: any) {
+      toast.error(e?.data?.statusMessage || "Sweep failed");
     }
-    sweepDone.value = true;
-    await reload();
-    loadMeter();
-  } catch (e: any) {
-    toast.error(e?.data?.statusMessage || "Sweep failed");
-  } finally {
-    sweepBusy.value = false;
-  }
+  });
 }
 
 // The list view used to be two `v-for`s stacked in one tbody. One array with a
@@ -495,18 +511,17 @@ async function confirmPhoneDelete(f: StorageFile) {
     destructive: true,
   });
   if (!ok) return;
-  busy.value = true;
-  try {
-    await storage.deleteFile(f.id);
-    if (previewFile.value?.id === f.id) previewFile.value = null;
-    await reload();
-    loadMeter();
-    toast.success("Deleted");
-  } catch (e: any) {
-    toast.error(e?.data?.statusMessage || "Delete failed");
-  } finally {
-    busy.value = false;
-  }
+  await saving.run("file", async () => {
+    try {
+      await storage.deleteFile(f.id);
+      if (previewFile.value?.id === f.id) previewFile.value = null;
+      await reread();
+      loadMeter();
+      toast.success("Deleted");
+    } catch (e: any) {
+      toast.error(e?.data?.statusMessage || "Delete failed");
+    }
+  });
 }
 
 // ---- on-demand folder size ----
@@ -888,10 +903,11 @@ async function loadFolderSize(id: string) {
     <Transition name="fade">
       <div
         v-if="selected.size && !phone"
+        :ref="bulkDeleting.root"
         class="glass-surface glass-surface--strong float-chrome fixed bottom-[calc(var(--app-dock-h,5.5rem)+var(--float-gap)+var(--safe-bottom,0px))] left-1/2 z-30 flex -translate-x-1/2 items-center gap-3 rounded-[var(--shape-pill)] py-1.5 pl-5 pr-1.5"
       >
         <span class="text-sm font-medium">{{ selected.size }} selected</span>
-        <AppButton v-if="canManage" variant="destructive" size="sm" class="h-8" @click="bulkDelete">
+        <AppButton v-if="canManage" variant="destructive" size="sm" class="h-8" :saving="bulkDeleting.is()" saving-label="Deleting…" @click="bulkDelete">
           <Icon name="lucide:trash-2" class="mr-1.5 h-4 w-4" /> Delete
         </AppButton>
         <AppButton variant="ghost" size="sm" class="h-8" @click="clearSelection">Clear</AppButton>
@@ -905,12 +921,12 @@ async function loadFolderSize(id: string) {
       description="Create a folder in the current location."
       size="md"
     >
-      <form id="storage-new-folder" @submit.prevent="createFolder">
+      <form id="storage-new-folder" :ref="saving.root" @submit.prevent="createFolder">
         <AppInput v-model="newFolderName" placeholder="Folder name" autofocus />
       </form>
       <template #footer>
         <AppButton type="button" variant="ghost" @click="showNewFolder = false">Cancel</AppButton>
-        <AppButton type="submit" form="storage-new-folder" :disabled="busy || !newFolderName.trim()">Create</AppButton>
+        <AppButton type="submit" form="storage-new-folder" :saving="saving.is('folder')" saving-label="Creating…" :disabled="!newFolderName.trim()">Create</AppButton>
       </template>
     </AppBottomSheet>
 
@@ -921,17 +937,17 @@ async function loadFolderSize(id: string) {
       size="md"
       @update:open="(v) => !v && (renameTarget = null)"
     >
-      <form id="storage-rename" @submit.prevent="confirmRename">
+      <form id="storage-rename" :ref="saving.root" @submit.prevent="confirmRename">
         <AppInput v-model="renameValue" autofocus />
       </form>
       <template #footer>
         <AppButton type="button" variant="ghost" @click="renameTarget = null">Cancel</AppButton>
-        <AppButton type="submit" form="storage-rename" :disabled="busy || !renameValue.trim()">Save</AppButton>
+        <AppButton type="submit" form="storage-rename" :saving="saving.is('rename')" :disabled="!renameValue.trim()">Save</AppButton>
       </template>
     </AppBottomSheet>
 
     <!-- Delete confirm -->
-    <Dialog :open="!!deleteTarget" @update:open="(v) => !v && (deleteTarget = null)">
+    <Dialog :open="!!deleteTarget" @update:open="(v) => !v && !saving.active.value && (deleteTarget = null)">
       <AppDialogContent>
         <DialogHeader>
           <DialogTitle>Delete {{ deleteTarget?.type }}?</DialogTitle>
@@ -951,12 +967,12 @@ async function loadFolderSize(id: string) {
           <!-- allow-shape: a choice card in a dialog -->
           <button
             class="flex w-full items-start gap-3 rounded-xl border p-3 text-left transition hover:bg-muted/40 disabled:opacity-50"
-            :disabled="busy"
+            :disabled="saving.active.value"
             @click="confirmDeleteFolder('keep')"
           >
             <Icon name="lucide:folder-up" class="mt-0.5 h-5 w-5 text-primary" />
             <div>
-              <p class="text-sm font-medium">Keep the files</p>
+              <p class="text-sm font-medium">{{ saving.is("keep") ? "Deleting…" : "Keep the files" }}</p>
               <p class="text-xs text-muted-foreground">Move everything inside up one level, then delete the empty folder.</p>
             </div>
           </button>
@@ -964,23 +980,24 @@ async function loadFolderSize(id: string) {
           <!-- allow-shape: a choice card in a dialog -->
           <button
             class="flex w-full items-start gap-3 rounded-xl border border-destructive/30 p-3 text-left transition hover:bg-destructive/5 disabled:opacity-50"
-            :disabled="busy"
+            :disabled="saving.active.value"
             @click="confirmDeleteFolder('contents')"
           >
             <Icon name="lucide:trash-2" class="mt-0.5 h-5 w-5 text-destructive" />
             <div>
-              <p class="text-sm font-medium text-destructive">Delete everything</p>
+              <p class="text-sm font-medium text-destructive">{{ saving.is("contents") ? "Deleting…" : "Delete everything" }}</p>
               <p class="text-xs text-muted-foreground">Permanently delete the folder and all files and subfolders inside it. This cannot be undone.</p>
             </div>
           </button>
         </div>
 
         <DialogFooter>
-          <AppButton variant="ghost" @click="deleteTarget = null">Cancel</AppButton>
+          <AppButton variant="ghost" :disabled="saving.active.value" @click="deleteTarget = null">Cancel</AppButton>
           <AppButton
             v-if="deleteTarget?.type === 'file'"
             variant="destructive"
-            :disabled="busy"
+            :saving="saving.is('file')"
+            saving-label="Deleting…"
             @click="confirmDelete"
           >
             Delete
@@ -990,7 +1007,7 @@ async function loadFolderSize(id: string) {
     </Dialog>
 
     <!-- Optimize file dialog -->
-    <Dialog :open="!!optimizeTarget" @update:open="(v) => !v && (optimizeTarget = null, optimizeResult = null)">
+    <Dialog :open="!!optimizeTarget" @update:open="(v) => !v && !optimizing.active.value && (optimizeTarget = null, optimizeResult = null)">
       <AppDialogContent>
         <DialogHeader>
           <DialogTitle>Optimize image</DialogTitle>
@@ -1004,7 +1021,7 @@ async function loadFolderSize(id: string) {
           <!-- allow-shape: a choice card in a dialog -->
           <button
             class="flex w-full items-start gap-3 rounded-xl border p-3 text-left transition hover:bg-muted/40 disabled:opacity-50"
-            :disabled="optimizeBusy"
+            :disabled="optimizing.active.value"
             @click="runOptimize('auto')"
           >
             <Icon name="lucide:mail-check" class="mt-0.5 h-5 w-5 text-primary" />
@@ -1017,7 +1034,7 @@ async function loadFolderSize(id: string) {
           <!-- allow-shape: a choice card in a dialog -->
           <button
             class="flex w-full items-start gap-3 rounded-xl border p-3 text-left transition hover:bg-muted/40 disabled:opacity-50"
-            :disabled="optimizeBusy"
+            :disabled="optimizing.active.value"
             @click="runOptimize('webp')"
           >
             <Icon name="lucide:image" class="mt-0.5 h-5 w-5 text-primary" />
@@ -1026,7 +1043,7 @@ async function loadFolderSize(id: string) {
               <p class="text-xs text-warning">Smaller files, but WebP doesn't display in Outlook or Gmail email.</p>
             </div>
           </button>
-          <p v-if="optimizeBusy" class="flex items-center gap-2 pt-1 text-sm text-muted-foreground">
+          <p v-if="optimizing.active.value" class="flex items-center gap-2 pt-1 text-sm text-muted-foreground">
             <Icon name="lucide:loader-2" class="h-4 w-4 animate-spin" /> Optimizing…
           </p>
         </div>
@@ -1044,7 +1061,7 @@ async function loadFolderSize(id: string) {
         </div>
 
         <DialogFooter>
-          <AppButton variant="ghost" @click="optimizeTarget = null; optimizeResult = null">
+          <AppButton variant="ghost" :disabled="optimizing.active.value" @click="optimizeTarget = null; optimizeResult = null">
             {{ optimizeResult ? "Done" : "Cancel" }}
           </AppButton>
         </DialogFooter>
@@ -1052,7 +1069,7 @@ async function loadFolderSize(id: string) {
     </Dialog>
 
     <!-- Library optimize sweep dialog -->
-    <Dialog v-model:open="showSweep">
+    <Dialog :open="showSweep" @update:open="(v) => sweeping.active.value || (showSweep = v)">
       <AppDialogContent>
         <DialogHeader>
           <DialogTitle>Optimize the library</DialogTitle>
@@ -1061,8 +1078,8 @@ async function loadFolderSize(id: string) {
           </DialogDescription>
         </DialogHeader>
 
-        <div v-if="sweepBusy || sweepDone" class="rounded-xl border bg-muted/30 p-4 text-center">
-          <p v-if="sweepBusy" class="flex items-center justify-center gap-2 text-sm text-muted-foreground">
+        <div v-if="sweeping.active.value || sweepDone" class="rounded-xl border bg-muted/30 p-4 text-center">
+          <p v-if="sweeping.active.value" class="flex items-center justify-center gap-2 text-sm text-muted-foreground">
             <Icon name="lucide:loader-2" class="h-4 w-4 animate-spin" />
             Optimizing… {{ sweepProcessed }} processed
           </p>
@@ -1077,10 +1094,10 @@ async function loadFolderSize(id: string) {
         </div>
 
         <DialogFooter>
-          <AppButton variant="ghost" :disabled="sweepBusy" @click="showSweep = false">
+          <AppButton variant="ghost" :disabled="sweeping.active.value" @click="showSweep = false">
             {{ sweepDone ? "Close" : "Cancel" }}
           </AppButton>
-          <AppButton v-if="!sweepDone" :disabled="sweepBusy" @click="runSweep">
+          <AppButton v-if="!sweepDone" :saving="sweeping.is()" saving-label="Optimizing…" @click="runSweep">
             <Icon name="lucide:sparkles" class="mr-1.5 h-4 w-4" /> Start
           </AppButton>
         </DialogFooter>
@@ -1088,13 +1105,13 @@ async function loadFolderSize(id: string) {
     </Dialog>
 
     <!-- Move dialog -->
-    <Dialog :open="!!moveTarget" @update:open="(v) => !v && (moveTarget = null, moveNav = null)">
+    <Dialog :open="!!moveTarget" @update:open="(v) => !v && !saving.active.value && (moveTarget = null, moveNav = null)">
       <AppDialogContent>
         <DialogHeader>
           <DialogTitle>Move “{{ moveTarget?.name }}”</DialogTitle>
           <DialogDescription>Choose a destination folder.</DialogDescription>
         </DialogHeader>
-        <div v-if="moveNav" class="rounded-xl border">
+        <div v-if="moveNav" class="rounded-xl border" :inert="saving.active.value || undefined">
           <div class="flex items-center gap-1 border-b px-3 py-2 text-xs text-muted-foreground">
             <template v-for="(c, i) in moveNav.crumb" :key="c.id">
               <Icon v-if="i > 0" name="lucide:chevron-right" class="h-3 w-3 opacity-50" />
@@ -1128,8 +1145,8 @@ async function loadFolderSize(id: string) {
             Destination: <span class="font-medium text-foreground">{{ moveNav?.crumb?.at(-1)?.name === undefined ? 'Files' : (moveNav?.crumb?.length === 1 ? 'Files' : moveNav?.crumb?.at(-1)?.name) }}</span>
           </span>
           <div class="flex gap-2">
-            <AppButton variant="ghost" @click="moveTarget = null; moveNav = null">Cancel</AppButton>
-            <AppButton :disabled="busy || moveNav?.id === moveTarget?.id" @click="confirmMove">Move here</AppButton>
+            <AppButton variant="ghost" :disabled="saving.active.value" @click="moveTarget = null; moveNav = null">Cancel</AppButton>
+            <AppButton :saving="saving.is('move')" saving-label="Moving…" :disabled="moveNav?.id === moveTarget?.id" @click="confirmMove">Move here</AppButton>
           </div>
         </DialogFooter>
       </AppDialogContent>
@@ -1142,7 +1159,7 @@ async function loadFolderSize(id: string) {
       description="Choose who can browse the organization's file library. Members can always see files they uploaded themselves."
       size="md"
     >
-        <form id="storage-sharing" class="space-y-2" @submit.prevent="saveSharing">
+        <form id="storage-sharing" :ref="saving.root" class="space-y-2" @submit.prevent="saveSharing">
           <label
             v-for="opt in SHARING_OPTIONS"
             :key="opt.value"
@@ -1158,7 +1175,7 @@ async function loadFolderSize(id: string) {
         </form>
         <template #footer>
           <AppButton type="button" variant="ghost" @click="showSharing = false">Cancel</AppButton>
-          <AppButton type="submit" form="storage-sharing" :disabled="busy">Save</AppButton>
+          <AppButton type="submit" form="storage-sharing" :saving="saving.is('sharing')">Save</AppButton>
         </template>
     </AppBottomSheet>
 

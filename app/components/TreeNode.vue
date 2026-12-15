@@ -16,6 +16,8 @@ interface Props {
   draggedItemType?: string | null;
   dragOverItem?: string | null;
   editingId?: string | null;
+  /** The page's row saves: a rename in flight, and the name it is saving. */
+  savingNames?: Pick<ReturnType<typeof useSaving>, "is" | "choice">;
   selectedIds?: Set<string>;
   selectionMode?: boolean;
 }
@@ -26,6 +28,7 @@ const props = withDefaults(defineProps<Props>(), {
   draggedItemType: null,
   dragOverItem: null,
   editingId: null,
+  savingNames: undefined,
   selectedIds: () => new Set<string>(),
   selectionMode: false,
 });
@@ -55,7 +58,9 @@ const hasChildren = computed(
   () => props.node.children && props.node.children.length > 0
 );
 const isDragOver = computed(() => props.dragOverItem === props.node.id);
-const isEditing = computed(() => props.editingId === props.node.id);
+const isSaving = computed(() => !!props.savingNames?.is(props.node.id));
+const isEditing = computed(() => props.editingId === props.node.id && !isSaving.value);
+const shownName = computed(() => props.savingNames?.choice(props.node.id, props.node.name) ?? props.node.name);
 const isSelected = computed(() => props.selectedIds.has(props.node.id));
 const indentStyle = computed(() => ({
   paddingLeft: `${props.level * 40}px`,
@@ -79,16 +84,16 @@ const startEditing = () => {
   });
 };
 
+// Enter, then the blur as the field leaves: one rename. The page closes the
+// editor once it is saved; refused, the field comes back with the typed name.
 const saveEdit = () => {
-  if (editName.value.trim() && editName.value !== props.node.name) {
-    if (props.node.type === "folder") {
-      emit("renameFolder", props.node.id, editName.value.trim());
-    } else {
-      emit("renameDocument", props.node.id, editName.value.trim());
-    }
-  }
-  emit("cancelEdit");
+  if (!isEditing.value) return;
+  const name = editName.value.trim();
+  if (!name || name === props.node.name) return emit("cancelEdit");
+  if (props.node.type === "folder") emit("renameFolder", props.node.id, name);
+  else emit("renameDocument", props.node.id, name);
 };
+watch(isEditing, (on) => on && nextTick(() => editInput.value?.focus()));
 
 const cancelEditing = () => {
   editName.value = "";
@@ -242,7 +247,7 @@ const displayDate = computed(() => {
         :class="node.type === 'folder' ? 'font-medium' : ''"
         :title="'Double-click to rename'"
       >
-        {{ node.name }}
+        {{ shownName }}
       </span>
 
       <!-- Document metadata -->
@@ -366,6 +371,7 @@ const displayDate = computed(() => {
         :dragged-item-type="draggedItemType"
         :drag-over-item="dragOverItem"
         :editing-id="editingId"
+        :saving-names="savingNames"
         :selected-ids="selectedIds"
         :selection-mode="selectionMode"
         @toggle="(id) => emit('toggle', id)"

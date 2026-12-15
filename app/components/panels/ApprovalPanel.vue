@@ -36,7 +36,6 @@ const { user } = useDirectusAuth();
 const approval = ref<Approval | null>(null);
 const loading = ref(true);
 const failed = ref<string | null>(null);
-const busy = ref(false);
 
 async function load() {
   loading.value = true;
@@ -58,6 +57,7 @@ const when = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString(und
 
 async function decide(decision: "approve" | "reject") {
   if (!approval.value) return;
+  let refused = false;
   const note = await prompt({
     title: decision === "approve" ? "Approve this?" : "Reject this?",
     body: headline.value,
@@ -66,24 +66,26 @@ async function decide(decision: "approve" | "reject") {
     maxLength: 1000,
     confirmLabel: decision === "approve" ? "Approve" : "Reject",
     destructive: decision === "reject",
+    // Written before the dialog closes: a refusal shows over the kept note.
+    save: async (text) => {
+      try {
+        await $fetch(`/api/org/money/approvals/${props.id}/decide`, { method: "POST", body: { orgId: orgId.value, decision, note: text || null } });
+      } catch (e) {
+        refused = true;
+        throw e;
+      }
+    },
   });
-  if (note === null) return;
-  busy.value = true;
-  try {
-    await $fetch(`/api/org/money/approvals/${props.id}/decide`, { method: "POST", body: { orgId: orgId.value, decision, note: note || null } });
-    toast.success(decision === "approve" ? "Approved" : "Rejected");
-  } catch (e: any) {
-    toast.error(e?.data?.message || e?.message || "That didn't work");
-  } finally {
-    busy.value = false;
-    await load();
-  }
+  if (note !== null) toast.success(decision === "approve" ? "Approved" : "Rejected");
+  // Refused, then given up: someone else may have decided it meanwhile.
+  else if (!refused) return;
+  await load();
 }
 </script>
 
 <template>
   <AppSlideOverShell :title="headline" subtitle="Approval" :flip-from="flipFrom" :page="page" @close="$emit('close')">
-    <div v-if="loading" class="py-16 flex justify-center"><div class="spinner-ios" /></div>
+    <div v-if="loading && !approval" class="py-16 flex justify-center"><div class="spinner-ios" /></div>
     <p v-else-if="failed" class="text-sm t-text-muted">{{ failed }}</p>
 
     <div v-else-if="approval" class="space-y-6" data-testid="approval-panel">
@@ -123,8 +125,8 @@ async function decide(decision: "approve" | "reject") {
       </div>
 
       <div v-if="approval.canDecide" class="flex gap-2">
-        <AppButton variant="outline" :disabled="busy" @click="decide('reject')">Decline</AppButton>
-        <AppButton :disabled="busy" @click="decide('approve')">Approve</AppButton>
+        <AppButton variant="outline" @click="decide('reject')">Decline</AppButton>
+        <AppButton @click="decide('approve')">Approve</AppButton>
       </div>
     </div>
   </AppSlideOverShell>

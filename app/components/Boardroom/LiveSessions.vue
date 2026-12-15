@@ -7,8 +7,14 @@
  */
 import type { BoardroomSession } from "#core/app/composables/useBoardroomSession";
 
-defineProps<{ sessions: BoardroomSession[]; busy?: boolean }>();
-const emit = defineEmits<{ (e: "join", id: string | number): void }>();
+const props = defineProps<{
+  sessions: BoardroomSession[];
+  busy?: boolean;
+  /** The page's `@join`, taken as a prop so it can be waited for. */
+  onJoin?: (id: string | number) => unknown;
+}>();
+const saving = useSaving();
+const join = (id: string | number) => saving.run(id, () => props.onJoin?.(id));
 
 const SUBJECT_LABEL: Record<string, string> = {
   requests: "Requests",
@@ -49,8 +55,9 @@ function hostName(s: BoardroomSession): string | null {
         :key="s.id"
         type="button"
         class="ios-card ios-press p-3.5 text-left flex items-center gap-3 disabled:opacity-50"
-        :disabled="busy"
-        @click="emit('join', s.id)"
+        :disabled="busy || saving.active.value"
+        :aria-busy="saving.is(s.id) || undefined"
+        @click="join(s.id)"
       >
         <span
           class="t-icon-chip w-9 h-9"
@@ -65,7 +72,7 @@ function hostName(s: BoardroomSession): string | null {
             {{ seatedCount(s) }} at the table
           </span>
         </span>
-        <span class="text-xs font-medium t-text-accent shrink-0">Join</span>
+        <span class="text-xs font-medium t-text-accent shrink-0">{{ saving.is(s.id) ? "Joining…" : "Join" }}</span>
       </button>
     </div>
   </section>

@@ -48,11 +48,11 @@ const documentStatus = ref<"draft" | "published">("draft");
 // New category creation state
 const showNewCategoryInput = ref(false);
 const newCategoryName = ref("");
-const creatingCategory = ref(false);
 
 // File queue
 const fileQueue = ref<QueuedFile[]>([]);
-const isUploading = ref(false);
+const saving = useSaving();
+const isUploading = computed(() => saving.is("upload"));
 const uploadProgress = ref({ current: 0, total: 0 });
 
 // Categories and folders
@@ -156,7 +156,11 @@ const uploadAll = async () => {
     return;
   }
 
-  isUploading.value = true;
+  const organizationId = orgId.value;
+  await saving.run("upload", () => uploadQueue(organizationId));
+};
+
+const uploadQueue = async (organizationId: string) => {
   uploadProgress.value = { current: 0, total: fileQueue.value.length };
 
   const targetFolder = selectedFolder.value || orgFolder.value;
@@ -164,12 +168,15 @@ const uploadAll = async () => {
   let errorCount = 0;
   const createdIds: string[] = [];
 
-  for (const queuedFile of fileQueue.value) {
-    if (queuedFile.status === "success") {
-      uploadProgress.value.current++;
-      continue;
-    }
+  for (const f of fileQueue.value) {
+    if (f.status === "success") uploadProgress.value.current++;
+    else f.status = "pending";
+  }
 
+  // Asked again each time: a file dropped in meanwhile is uploaded too.
+  let queuedFile: QueuedFile | undefined;
+  while ((queuedFile = fileQueue.value.find((f) => f.status === "pending"))) {
+    uploadProgress.value.total = fileQueue.value.length;
     queuedFile.status = "uploading";
 
     try {
@@ -186,7 +193,7 @@ const uploadAll = async () => {
         title: queuedFile.title,
         document_category: selectedCategory.value || null,
         status: "draft",
-        organization: orgId.value,
+        organization: organizationId,
         file: fileResult.id,
         folder: targetFolder || null,
         date_published: null,
@@ -216,7 +223,7 @@ const uploadAll = async () => {
     try {
       await $fetch("/api/org/documents/publish", {
         method: "POST",
-        body: { orgId: orgId.value, documentIds: createdIds },
+        body: { orgId: organizationId, documentIds: createdIds },
       });
     } catch (error: any) {
       console.error("Failed to publish uploaded documents:", error);
@@ -224,14 +231,13 @@ const uploadAll = async () => {
     }
   }
 
-  isUploading.value = false;
-
   // Show summary toast
   if (errorCount === 0) {
     toast.success(`All ${successCount} documents uploaded successfully!`);
     // Clear successful uploads and emit complete
     setTimeout(() => {
-      emit("complete");
+      // Files dropped in since stay in the queue, with the sheet open.
+      if (pendingCount.value === 0) emit("complete");
     }, 500);
   } else if (successCount > 0) {
     toast.warning(`${successCount} uploaded, ${errorCount} failed. Check errors below.`);
@@ -325,34 +331,32 @@ const handleCreateCategory = async () => {
     return;
   }
 
-  creatingCategory.value = true;
+  await saving.run("category", async () => {
+    try {
+      // Generate slug from name
+      const slug = newCategoryName.value.trim().toLowerCase().replace(/\s+/g, "_");
 
-  try {
-    // Generate slug from name
-    const slug = newCategoryName.value.trim().toLowerCase().replace(/\s+/g, "_");
+      const newCategory = await createCategory({
+        name: newCategoryName.value.trim(),
+        slug,
+        status: "published",
+        organization: orgId.value,
+        sort: documentCategories.value.length,
+      }) as HoaDocumentCategory;
 
-    const newCategory = await createCategory({
-      name: newCategoryName.value.trim(),
-      slug,
-      status: "published",
-      organization: orgId.value,
-      sort: documentCategories.value.length,
-    }) as HoaDocumentCategory;
+      // Add to local list and select it
+      documentCategories.value.push(newCategory);
+      selectedCategory.value = newCategory.id;
 
-    // Add to local list and select it
-    documentCategories.value.push(newCategory);
-    selectedCategory.value = newCategory.id;
-
-    // Reset form
-    newCategoryName.value = "";
-    showNewCategoryInput.value = false;
-    toast.success("Category created successfully");
-  } catch (error: any) {
-    console.error("Failed to create category:", error);
-    toast.error(error.message || "Failed to create category");
-  } finally {
-    creatingCategory.value = false;
-  }
+      // Reset form
+      newCategoryName.value = "";
+      showNewCategoryInput.value = false;
+      toast.success("Category created successfully");
+    } catch (error: any) {
+      console.error("Failed to create category:", error);
+      toast.error(error.message || "Failed to create category");
+    }
+  });
 };
 
 // Load folders
@@ -408,7 +412,7 @@ const allComplete = computed(
 
 <template>
   <!-- A form so the sheet's ⌘↩ and Enter in a title field upload the queue. -->
-  <form class="space-y-6" novalidate @submit.prevent="uploadAll">
+  <form :ref="saving.root" class="space-y-6" novalidate @submit.prevent="uploadAll">
     <!-- Drop Zone -->
     <div
       ref="dropZoneRef"
@@ -473,7 +477,6 @@ const allComplete = computed(
             <select
               v-model="selectedCategory"
               class="w-full p-2.5 rounded-lg transition-all"
-              :disabled="isUploading"
             >
               <option value="">No Category</option>
               <option v-for="cat in documentCategories" :key="cat.id" :value="cat.id">
@@ -485,7 +488,6 @@ const allComplete = computed(
               variant="primary"
               class="text-sm font-medium"
               icon="heroicons:plus"
-              :disabled="isUploading"
               @click="showNewCategoryInput = true"
             >
               Create New Category
@@ -498,7 +500,6 @@ const allComplete = computed(
               type="text"
               placeholder="Category name"
               class="glass-field w-full p-2.5 rounded-lg transition-all"
-              :disabled="creatingCategory"
               @keydown.enter.prevent="handleCreateCategory"
             />
             <div class="flex gap-2">
@@ -506,16 +507,16 @@ const allComplete = computed(
                 class="flex-1"
                 type="button"
                 @click="handleCreateCategory"
-                :disabled="creatingCategory || !newCategoryName.trim()"
+                :saving="saving.is('category')"
+                saving-label="Creating…"
+                :disabled="!newCategoryName.trim()"
               >
-                <Icon v-if="creatingCategory" name="heroicons:arrow-path" class="h-4 w-4 animate-spin inline mr-1" />
-                {{ creatingCategory ? 'Creating...' : 'Create Category' }}
+                Create Category
               </AppButton>
               <AppButton
                 variant="outline"
                 type="button"
                 @click="showNewCategoryInput = false; newCategoryName = ''"
-                :disabled="creatingCategory"
               >
                 Cancel
               </AppButton>
@@ -529,7 +530,6 @@ const allComplete = computed(
         <select
           v-model="selectedFolder"
           class="w-full p-2.5 rounded-lg transition-all"
-          :disabled="isUploading"
         >
           <option :value="orgFolder">{{ organization?.name }} (Root)</option>
           <option v-for="folder in subfolders" :key="folder.id" :value="folder.id">
@@ -543,7 +543,6 @@ const allComplete = computed(
         <select
           v-model="documentStatus"
           class="w-full p-2.5 rounded-lg transition-all"
-          :disabled="isUploading"
         >
           <option value="draft">Draft (Review First)</option>
           <option value="published">Published (Visible to Members)</option>
@@ -659,7 +658,6 @@ const allComplete = computed(
             type="button"
             :aria-label="`Remove ${queuedFile.title}`"
             @click.stop="removeFromQueue(queuedFile.id)"
-            :disabled="isUploading"
           >
             <Icon name="heroicons:x-mark" class="h-5 w-5" />
           </AppButton>
@@ -690,7 +688,7 @@ const allComplete = computed(
 
     <!-- Action Buttons -->
     <div class="flex items-center justify-between pt-4 border-t">
-      <AppButton type="button" variant="outline" @click="emit('close')" :disabled="isUploading">
+      <AppButton type="button" variant="outline" @click="emit('close')">
         {{ allComplete && !hasErrors ? "Done" : "Cancel" }}
       </AppButton>
 
@@ -707,19 +705,12 @@ const allComplete = computed(
 
         <AppButton
           type="submit"
-          :disabled="fileQueue.length === 0 || isUploading || (allComplete && !hasErrors)"
+          :saving="isUploading"
+          :saving-label="`Uploading ${uploadProgress.current}/${uploadProgress.total}…`"
+          :disabled="fileQueue.length === 0 || (allComplete && !hasErrors)"
         >
-          <Icon
-            v-if="isUploading"
-            name="heroicons:arrow-path"
-            class="h-4 w-4 mr-2 animate-spin"
-          />
-          <Icon v-else name="heroicons:cloud-arrow-up" class="h-4 w-4 mr-2" />
-          {{
-            isUploading
-              ? `Uploading ${uploadProgress.current}/${uploadProgress.total}...`
-              : `Upload ${pendingCount} File${pendingCount !== 1 ? "s" : ""}`
-          }}
+          <Icon name="heroicons:cloud-arrow-up" class="h-4 w-4 mr-2" />
+          {{ `Upload ${pendingCount} File${pendingCount !== 1 ? "s" : ""}` }}
         </AppButton>
       </div>
     </div>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { toast } from "vue-sonner";
 import { approvalAge } from "#core/shared/money/approval-order";
 import type { LeadView } from "~/components/Leads/LeadSheet.vue";
 
@@ -26,7 +27,7 @@ const { data: leads, status, refresh } = await useAsyncData(
 );
 // server: false, so the server renders "idle": count it as loading, or the
 // server's empty state and the client's first-render spinner disagree at hydration.
-const pending = computed(() => status.value === "idle" || status.value === "pending");
+const pending = computed(() => !leads.value && (status.value === "idle" || status.value === "pending"));
 
 const isHandled = (r: any) => r.status === "resolved" || r.status === "closed";
 const statusFilter = ref<"open" | "resolved" | "all">("open");
@@ -85,17 +86,19 @@ const sheetLead = computed<LeadView | null>(() => {
   };
 });
 
-const busy = ref<string | null>(null);
-const setStatus = async (id: string, status: string) => {
-  busy.value = id;
-  try {
-    await updateRequest(id, { status } as any);
-    await refresh();
-    sheetOpen.value = false;
-  } finally {
-    busy.value = null;
-  }
-};
+const saving = useSaving({ rows: true });
+/** True once written. */
+const setStatus = (id: string, status: "resolved" | "open") =>
+  saving.run(id, async () => {
+    try {
+      await updateRequest(id, { status } as any);
+      await refresh();
+      return true;
+    } catch (e: any) {
+      toast.error(e?.data?.message || e?.message || "Couldn't update the lead");
+      return false;
+    }
+  });
 </script>
 
 <template>
@@ -179,7 +182,7 @@ const setStatus = async (id: string, status: string) => {
               v-if="!isHandled(lead)"
               size="sm"
               variant="outline"
-              :disabled="busy === lead.id"
+              :saving="saving.is(lead.id)"
               data-testid="lead-desk-handled"
               @click="setStatus(lead.id, 'resolved')"
             >
@@ -190,7 +193,7 @@ const setStatus = async (id: string, status: string) => {
               v-else
               size="sm"
               variant="ghost"
-              :disabled="busy === lead.id"
+              :saving="saving.is(lead.id)"
               @click="setStatus(lead.id, 'open')"
             >
               Reopen
@@ -200,6 +203,6 @@ const setStatus = async (id: string, status: string) => {
       </div>
     </PageContainer>
 
-    <LeadsLeadSheet v-model:open="sheetOpen" :lead="sheetLead" :busy="busy === openId" @status="setStatus" />
+    <LeadsLeadSheet v-model:open="sheetOpen" :lead="sheetLead" :save="setStatus" />
   </div>
 </template>

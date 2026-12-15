@@ -18,13 +18,13 @@ const props = withDefaults(defineProps<{
   lastActivity?: BoardroomActivity | null;
   busy?: boolean;
   title?: string | null;
+  /** The room's listeners, taken as props so each can be waited for. */
+  onConvene?: () => unknown;
+  onLeave?: () => unknown;
+  onEnd?: () => unknown;
 }>(), { canConvene: true });
 
-const emit = defineEmits<{
-  (e: "convene"): void;
-  (e: "leave"): void;
-  (e: "end"): void;
-}>();
+const saving = useSaving();
 
 const seated = computed(() => props.attendees || []);
 
@@ -108,17 +108,17 @@ const activityLine = computed(() => {
         </div>
       </div>
 
-      <div class="flex items-center gap-2 shrink-0">
-        <AppButton v-if="!live && canConvene" :disabled="busy" @click="emit('convene')">
+      <div :ref="saving.root" class="flex items-center gap-2 shrink-0">
+        <AppButton v-if="!live && canConvene" :saving="saving.is('convene')" saving-label="Opening…" :disabled="busy" @click="saving.run('convene', () => onConvene?.())">
           <Icon name="i-lucide-users-round" class="w-4 h-4" />
           Convene the board
         </AppButton>
         <template v-else-if="live">
-          <AppButton v-if="!isHost" variant="outline" :disabled="busy" @click="emit('leave')">
+          <AppButton v-if="!isHost" variant="outline" :saving="saving.is('leave')" saving-label="Leaving…" :disabled="busy" @click="saving.run('leave', () => onLeave?.())">
             <Icon name="i-lucide-log-out" class="w-4 h-4" />
             Leave
           </AppButton>
-          <AppButton v-else variant="outline" :disabled="busy" @click="emit('end')">
+          <AppButton v-else variant="outline" :saving="saving.is('end')" saving-label="Ending…" :disabled="busy" @click="saving.run('end', () => onEnd?.())">
             <Icon name="i-lucide-square" class="w-4 h-4" />
             End meeting
           </AppButton>

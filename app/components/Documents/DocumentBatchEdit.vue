@@ -36,7 +36,7 @@ const orgId = computed(() => selectedOrgId.value);
 const title = ref("");
 const selectedCategory = ref<string>("");
 const datePublished = ref<string>("");
-const saving = ref(false);
+const saving = useSaving();
 
 // Track which fields have been modified
 const titleModified = ref(false);
@@ -115,53 +115,51 @@ watch(
 
 // Save changes
 const save = async () => {
-  saving.value = true;
+  await saving.run(async () => {
+    try {
+      const updates: Record<string, any> = {};
 
-  try {
-    const updates: Record<string, any> = {};
+      // Only include fields that were modified
+      if (isSingleDocument.value && titleModified.value && title.value.trim()) {
+        updates.title = title.value.trim();
+      }
 
-    // Only include fields that were modified
-    if (isSingleDocument.value && titleModified.value && title.value.trim()) {
-      updates.title = title.value.trim();
-    }
+      if (categoryModified.value) {
+        updates.document_category = selectedCategory.value || null;
+      }
 
-    if (categoryModified.value) {
-      updates.document_category = selectedCategory.value || null;
-    }
+      if (dateModified.value) {
+        updates.date_published = datePublished.value
+          ? new Date(datePublished.value).toISOString()
+          : null;
+      }
 
-    if (dateModified.value) {
-      updates.date_published = datePublished.value
-        ? new Date(datePublished.value).toISOString()
-        : null;
-    }
+      // Only proceed if there are changes
+      if (Object.keys(updates).length === 0) {
+        toast.info("No changes to save");
+        dialogOpen.value = false;
+        return;
+      }
 
-    // Only proceed if there are changes
-    if (Object.keys(updates).length === 0) {
-      toast.info("No changes to save");
+      // Update all selected documents
+      await Promise.all(
+        props.documents.map((doc) => updateDocument(doc.id, updates))
+      );
+
+      const count = props.documents.length;
+      toast.success(
+        count === 1
+          ? "Document updated successfully"
+          : `${count} documents updated successfully`
+      );
+
+      emit("saved");
       dialogOpen.value = false;
-      return;
+    } catch (error) {
+      console.error("Failed to update documents:", error);
+      toast.error("Failed to update documents");
     }
-
-    // Update all selected documents
-    await Promise.all(
-      props.documents.map((doc) => updateDocument(doc.id, updates))
-    );
-
-    const count = props.documents.length;
-    toast.success(
-      count === 1
-        ? "Document updated successfully"
-        : `${count} documents updated successfully`
-    );
-
-    emit("saved");
-    dialogOpen.value = false;
-  } catch (error) {
-    console.error("Failed to update documents:", error);
-    toast.error("Failed to update documents");
-  } finally {
-    saving.value = false;
-  }
+  });
 };
 
 // Track field modifications
@@ -189,7 +187,7 @@ const onDateChange = () => {
     "
     size="sm"
   >
-      <form id="document-batch-edit-form" class="grid gap-4 py-4" @submit.prevent="save">
+      <form id="document-batch-edit-form" :ref="saving.root" class="grid gap-4 py-4" @submit.prevent="save">
         <!-- Title (only for single document) -->
         <div v-if="isSingleDocument" class="grid gap-2">
           <Label for="edit-title">Title</Label>
@@ -223,7 +221,6 @@ const onDateChange = () => {
             v-model="selectedCategory"
             @change="onCategoryChange"
             class="w-full p-2.5 rounded-lg t-text transition-all"
-            :disabled="saving"
           >
             <option value="">No Category</option>
             <option
@@ -246,7 +243,6 @@ const onDateChange = () => {
             id="edit-date"
             v-model="datePublished"
             @update:model-value="onDateChange"
-            :disabled="saving"
           />
           <p v-if="!isSingleDocument" class="text-xs t-text-muted">
             Leave empty to keep existing dates unchanged
@@ -259,17 +255,11 @@ const onDateChange = () => {
           type="button"
           variant="outline"
           @click="dialogOpen = false"
-          :disabled="saving"
         >
           Cancel
         </AppButton>
-        <AppButton type="submit" form="document-batch-edit-form" :disabled="saving">
-          <Icon
-            v-if="saving"
-            name="heroicons:arrow-path"
-            class="h-4 w-4 mr-2 animate-spin"
-          />
-          {{ saving ? "Saving..." : "Save Changes" }}
+        <AppButton type="submit" form="document-batch-edit-form" :saving="saving.is()">
+          Save Changes
         </AppButton>
       </template>
   </AppBottomSheet>

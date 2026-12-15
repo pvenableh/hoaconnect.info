@@ -39,6 +39,20 @@ async function openActions() {
   view.value = "actions";
   await aiActions.fetchActions();
 }
+// The spinner is for the first read: a decision rereads the queue, and a
+// spinner then took every other card, and an open edit, with it.
+const firstRead = useFirstLoad(aiActions.loading, () => orgId.value);
+const actionsLoading = computed(() => firstRead.value || (aiActions.loading.value && !aiActions.actions.value.length));
+/** Run a decision and say so if it failed. False keeps an open edit open. */
+async function attempt(work: Promise<unknown>): Promise<boolean> {
+  try {
+    await work;
+    return true;
+  } catch (e: any) {
+    toast.error(e?.data?.message || "Couldn't save that. Try again.");
+    return false;
+  }
+}
 // The account menu's Assistant row asks for the review queue. Opening the
 // panel honours it (the open handler below); this covers a panel already open.
 let opening = false;
@@ -243,15 +257,17 @@ const fmtDate = (d?: string | null) =>
 
 // ── Buy-credits dialog (reuses the composer's pattern) ──
 const showBuy = ref(false);
-const buying = ref<string | null>(null);
+const buying = useSaving();
 async function purchase(packId: string) {
-  buying.value = packId;
-  try {
-    await buyPack(packId, route.path);
-  } catch (err: any) {
-    toast.error(err?.message || "Could not start checkout");
-    buying.value = null;
-  }
+  await buying.run(packId, async () => {
+    try {
+      await buyPack(packId, route.path);
+      // Checkout is opening: the buttons stay held until this page goes.
+      await new Promise(() => {});
+    } catch (err: any) {
+      toast.error(err?.message || "Could not start checkout");
+    }
+  });
 }
 
 // Refused mid-session: the panel goes with the control that opened it.
@@ -402,7 +418,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
             <div v-else-if="view === 'actions'" key="actions" class="flex-1 min-h-0 overflow-y-auto p-3 space-y-3 w-full max-w-3xl mx-auto">
               <AiTrustDial :org-id="orgId" :can-edit="isAdminOfCurrentDomain" />
 
-              <div v-if="aiActions.loading.value" class="flex items-center justify-center py-8 t-text-muted">
+              <div v-if="actionsLoading" class="flex items-center justify-center py-8 t-text-muted">
                 <Icon name="lucide:loader-circle" class="w-5 h-5 animate-spin" />
               </div>
               <div v-else-if="!aiActions.actions.value.length" class="text-center py-10 px-6">
@@ -417,11 +433,11 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
                     v-for="a in aiActions.pending.value"
                     :key="a.id"
                     :action="a"
-                    :busy="aiActions.busyId.value === a.id"
-                    @approve="aiActions.approve"
-                    @reject="aiActions.reject"
-                    @undo="aiActions.undo"
-                    @edit="aiActions.edit"
+                    :busy="aiActions.isBusy(a.id)"
+                    @approve="(id) => attempt(aiActions.approve(id))"
+                    @reject="(id) => attempt(aiActions.reject(id))"
+                    @undo="(id) => attempt(aiActions.undo(id))"
+                    @edit="(id, payload) => attempt(aiActions.edit(id, payload))"
                   />
                 </div>
                 <div v-if="aiActions.actions.value.some((a) => a.status !== 'pending')" class="space-y-2">
@@ -430,11 +446,11 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
                     v-for="a in aiActions.actions.value.filter((x) => x.status !== 'pending')"
                     :key="a.id"
                     :action="a"
-                    :busy="aiActions.busyId.value === a.id"
-                    @approve="aiActions.approve"
-                    @reject="aiActions.reject"
-                    @undo="aiActions.undo"
-                    @edit="aiActions.edit"
+                    :busy="aiActions.isBusy(a.id)"
+                    @approve="(id) => attempt(aiActions.approve(id))"
+                    @reject="(id) => attempt(aiActions.reject(id))"
+                    @undo="(id) => attempt(aiActions.undo(id))"
+                    @edit="(id, payload) => attempt(aiActions.edit(id, payload))"
                   />
                 </div>
               </template>
@@ -605,8 +621,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
                       <div class="font-medium t-text">{{ pack.label }}</div>
                       <div class="text-xs t-text-muted">{{ formatCredits(pack.credits) }} credits</div>
                     </div>
-                    <AppButton type="button" size="sm" :disabled="buying === pack.id" @click="purchase(pack.id)">
-                      <Icon v-if="buying === pack.id" name="i-lucide-loader-circle" class="w-4 h-4 mr-1.5 animate-spin" />
+                    <AppButton type="button" size="sm" :saving="buying.is(pack.id)" saving-label="Opening…" :disabled="buying.active.value" @click="purchase(pack.id)">
                       ${{ pack.priceUsd }}
                     </AppButton>
                   </div>

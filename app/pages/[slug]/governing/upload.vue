@@ -32,7 +32,7 @@ const title = ref("");
 const kind = ref<string>("other");
 const file = ref<File | null>(null);
 const isRecordedCopy = ref(true);
-const saving = ref(false);
+const saving = useSaving();
 const progress = ref<{ sent: number; total: number } | null>(null);
 
 const tooLarge = computed(() => (file.value?.size ?? 0) > UPLOAD_MAX_BYTES);
@@ -43,21 +43,21 @@ const onFile = (event: Event) => {
 };
 
 const submit = async () => {
-  if (!file.value || !title.value.trim() || tooLarge.value || saving.value) return;
-  saving.value = true;
-  progress.value = null;
-  try {
-    const created = await createFromUpload(
-      { title: title.value, kind: kind.value, file: file.value, is_recorded_copy: isRecordedCopy.value },
-      (sent, total) => (progress.value = { sent, total })
-    );
-    toast.success("Draft created");
-    await navigateTo(buildOrgPath(`/governing/${created.id}`));
-  } catch (error: any) {
-    toast.error(error?.data?.message || "Could not upload the file.");
-  } finally {
-    saving.value = false;
-  }
+  const picked = file.value;
+  if (!picked || !title.value.trim() || tooLarge.value) return;
+  await saving.run(async () => {
+    progress.value = null;
+    try {
+      const created = await createFromUpload(
+        { title: title.value, kind: kind.value, file: picked, is_recorded_copy: isRecordedCopy.value },
+        (sent, total) => (progress.value = { sent, total })
+      );
+      toast.success("Draft created");
+      await navigateTo(buildOrgPath(`/governing/${created.id}`));
+    } catch (error: any) {
+      toast.error(error?.data?.message || "Could not upload the file.");
+    }
+  });
 };
 </script>
 
@@ -102,7 +102,7 @@ const submit = async () => {
         </AppGroupedList>
       </AppDeskOnly>
 
-      <form v-else class="ios-card p-4 space-y-4" @submit.prevent="submit">
+      <form v-else class="ios-card p-4 space-y-4" :ref="saving.root" @submit.prevent="submit">
         <label class="w-full px-3 py-2 border t-border rounded-md type-meta cursor-pointer flex items-center gap-2 t-text-secondary hover:t-text">
           <Icon name="lucide:paperclip" class="w-4 h-4 shrink-0" />
           <span class="truncate flex-1">{{ file?.name ?? "Choose a PDF or an image…" }}</span>
@@ -138,14 +138,13 @@ const submit = async () => {
         </p>
 
         <div class="flex flex-wrap items-center justify-end gap-3">
-          <span v-if="saving && progress" class="type-meta t-text-secondary" role="status">
+          <span v-if="saving.active.value && progress" class="type-meta t-text-secondary" role="status">
             Uploading part {{ progress.sent }} of {{ progress.total }}
           </span>
           <AppButton as-child type="button" variant="ghost">
             <NuxtLink :to="buildOrgPath('/governing')">Cancel</NuxtLink>
           </AppButton>
-          <AppButton type="submit" :disabled="!file || !title.trim() || tooLarge || saving">
-            <Icon v-if="saving" name="lucide:loader-2" class="w-4 h-4 mr-1.5 animate-spin" />
+          <AppButton type="submit" :saving="saving.is()" saving-label="Uploading…" :disabled="!file || !title.trim() || tooLarge">
             Upload as Draft
           </AppButton>
         </div>

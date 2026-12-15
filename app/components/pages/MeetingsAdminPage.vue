@@ -172,7 +172,7 @@ const activeTermFor = (memberId: string, dateISO: string) => {
 const DEFAULT_TIME = "18:00";
 const showModal = ref(false);
 const editingId = ref<string | null>(null);
-const saving = ref(false);
+const saving = useSaving();
 
 interface AttendeeRow {
   id?: string; // existing attendee record id
@@ -244,8 +244,6 @@ const decksChanged = computed(() => formDecks.value.map((d) => d.id).join() !== 
 const formAttachments = ref<MeetingAttachment[]>([]);
 const pendingFiles = ref<File[]>([]);
 const attachmentInput = ref<HTMLInputElement | null>(null);
-const attaching = ref(false);
-const removingAttachment = ref<string | null>(null);
 const ATTACHMENT_ACCEPT = "application/pdf,image/jpeg,image/png,image/webp";
 const attachmentCount = computed(() => formAttachments.value.length + pendingFiles.value.length);
 const attachmentsFull = computed(() => attachmentCount.value >= MAX_MEETING_ATTACHMENTS);
@@ -277,35 +275,34 @@ async function onAttachmentsPicked(e: Event) {
     pendingFiles.value = [...pendingFiles.value, ...files];
     return;
   }
-  attaching.value = true;
-  let added = 0;
-  try {
-    for (const f of files) {
-      const a = await uploadAttachment(editingId.value, f);
-      if (a) formAttachments.value = [...formAttachments.value, a];
-      added++;
+  await saving.run("attach", async () => {
+    let added = 0;
+    try {
+      for (const f of files) {
+        const a = await uploadAttachment(editingId.value, f);
+        if (a) formAttachments.value = [...formAttachments.value, a];
+        added++;
+      }
+      toast.success(`${added} file${added === 1 ? "" : "s"} attached`);
+    } catch (err: any) {
+      toast.error(err?.data?.message || err?.message || "Couldn't attach the file");
+    } finally {
+      if (added) void refreshMeetings();
     }
-    toast.success(`${added} file${added === 1 ? "" : "s"} attached`);
-  } catch (err: any) {
-    toast.error(err?.data?.message || err?.message || "Couldn't attach the file");
-  } finally {
-    attaching.value = false;
-    if (added) void refreshMeetings();
-  }
+  });
 }
 
 async function removeAttachment(a: MeetingAttachment) {
   if (!editingId.value) return;
-  removingAttachment.value = a.id;
-  try {
-    await $fetch(`/api/org/meetings/${editingId.value}/attachments/${a.id}`, { method: "DELETE", query: { orgId: orgId.value } });
-    formAttachments.value = formAttachments.value.filter((x) => x.id !== a.id);
-    void refreshMeetings();
-  } catch (err: any) {
-    toast.error(err?.data?.message || err?.message || "Couldn't remove the file");
-  } finally {
-    removingAttachment.value = null;
-  }
+  await saving.run(`file-${a.id}`, async () => {
+    try {
+      await $fetch(`/api/org/meetings/${editingId.value}/attachments/${a.id}`, { method: "DELETE", query: { orgId: orgId.value } });
+      formAttachments.value = formAttachments.value.filter((x) => x.id !== a.id);
+      void refreshMeetings();
+    } catch (err: any) {
+      toast.error(err?.data?.message || err?.message || "Couldn't remove the file");
+    }
+  });
 }
 
 const removePending = (idx: number) => {
@@ -444,101 +441,123 @@ const handleSubmit = async () => {
   if (!organization.value?.id) return toast.error("No organization selected");
   if (!form.title.trim()) return toast.error("Title is required");
 
-  saving.value = true;
-  try {
-    const data = {
-      title: form.title,
-      type: form.type,
-      status: form.status,
-      meeting_date: meetingDateISO.value,
-      location: form.location || null,
-      virtual_url: form.virtual_url || null,
-      agenda: form.agenda || null,
-      minutes: form.minutes || null,
-      recording_url: form.recording_url || null,
-      is_published: form.is_published,
-      target_audience: form.target_audience,
-    };
+  const orgIdNow = organization.value.id;
+  await saving.run(async () => {
+    let createdId: string | null = null;
+    try {
+      const data = {
+        title: form.title,
+        type: form.type,
+        status: form.status,
+        meeting_date: meetingDateISO.value,
+        location: form.location || null,
+        virtual_url: form.virtual_url || null,
+        agenda: form.agenda || null,
+        minutes: form.minutes || null,
+        recording_url: form.recording_url || null,
+        is_published: form.is_published,
+        target_audience: form.target_audience,
+      };
 
-    const orgIdNow = organization.value.id;
-    let meetingId = editingId.value;
-    if (meetingId) {
-      await $fetch(`/api/org/meetings/${meetingId}`, { method: "PATCH", body: { orgId: orgIdNow, ...data } });
-    } else {
-      const created = await $fetch<{ meeting: { id: string } }>("/api/org/meetings", { method: "POST", body: { orgId: orgIdNow, ...data } });
-      meetingId = created.meeting.id;
-    }
+      let meetingId = editingId.value;
+      if (meetingId) {
+        await $fetch(`/api/org/meetings/${meetingId}`, { method: "PATCH", body: { orgId: orgIdNow, ...data } });
+      } else {
+        const created = await $fetch<{ meeting: { id: string } }>("/api/org/meetings", { method: "POST", body: { orgId: orgIdNow, ...data } });
+        meetingId = createdId = created.meeting.id;
+      }
 
-    if (meetingId) {
-      // Delete removed attendees
-      const keptIds = formAttendees.value.map((a) => a.id).filter(Boolean) as string[];
-      const toDelete = originalAttendeeIds.value.filter((id) => !keptIds.includes(id));
-      for (const id of toDelete) {
-        await $fetch(`/api/org/meetings/${meetingId}/attendees/${id}`, { method: "DELETE", query: { orgId: orgIdNow } });
-      }
-      // Add new attendees through the server, which checks each person and
-      // board term is this community's (Directus cannot check the meeting a
-      // new attendee row names).
-      const added = formAttendees.value.filter((x) => !x.id);
-      if (added.length) {
-        await $fetch(`/api/org/meetings/${meetingId}/attendees`, {
-          method: "POST",
-          body: {
-            attendees: added.map((a) => ({
-              hoa_member: a.hoa_member,
-              board_term: a.board_term,
-              role_at_meeting: a.role_at_meeting,
-              is_board_member: a.is_board_member,
-              attendance: a.attendance,
-            })),
-          },
-        });
-      }
-      if (decksChanged.value) {
-        await $fetch(`/api/org/meetings/${meetingId}/presentations`, {
-          method: "PUT",
-          body: { orgId: orgIdNow, ids: formDecks.value.map((d) => d.id) },
-        });
-        // The Presentations tab lists each deck's meetings.
-        void refreshNuxtData(`hoa-presentations-${orgIdNow}`);
-      }
-      // Files picked before the new meeting existed.
-      for (const f of pendingFiles.value) {
-        try {
-          await uploadAttachment(meetingId, f);
-        } catch (err: any) {
-          toast.error(`${f.name}: ${err?.data?.message || err?.message || "couldn't attach"}`);
+      if (meetingId) {
+        // Delete removed attendees
+        const keptIds = formAttendees.value.map((a) => a.id).filter(Boolean) as string[];
+        const toDelete = originalAttendeeIds.value.filter((id) => !keptIds.includes(id));
+        for (const id of toDelete) {
+          await $fetch(`/api/org/meetings/${meetingId}/attendees/${id}`, { method: "DELETE", query: { orgId: orgIdNow } });
+          originalAttendeeIds.value = originalAttendeeIds.value.filter((x) => x !== id);
         }
+        // Add new attendees through the server, which checks each person and
+        // board term is this community's (Directus cannot check the meeting a
+        // new attendee row names).
+        const added = formAttendees.value.filter((x) => !x.id);
+        if (added.length) {
+          const res = await $fetch<{ created: string[] }>(`/api/org/meetings/${meetingId}/attendees`, {
+            method: "POST",
+            body: {
+              attendees: added.map((a) => ({
+                hoa_member: a.hoa_member,
+                board_term: a.board_term,
+                role_at_meeting: a.role_at_meeting,
+                is_board_member: a.is_board_member,
+                attendance: a.attendance,
+              })),
+            },
+          });
+          // Known from here on, so a second try (or a removal) finds them.
+          if (res?.created?.length === added.length) {
+            added.forEach((a, i) => (a.id = res.created[i]));
+            originalAttendeeIds.value = [...originalAttendeeIds.value, ...res.created];
+          }
+        }
+        if (decksChanged.value) {
+          await $fetch(`/api/org/meetings/${meetingId}/presentations`, {
+            method: "PUT",
+            body: { orgId: orgIdNow, ids: formDecks.value.map((d) => d.id) },
+          });
+          // The Presentations tab lists each deck's meetings.
+          void refreshNuxtData(`hoa-presentations-${orgIdNow}`);
+        }
+        // Files picked before the new meeting existed. One that fails stays picked.
+        const failed: File[] = [];
+        for (const f of pendingFiles.value) {
+          try {
+            const a = await uploadAttachment(meetingId, f);
+            if (a) formAttachments.value = [...formAttachments.value, a];
+          } catch (err: any) {
+            failed.push(f);
+            toast.error(`${f.name}: ${err?.data?.message || err?.message || "couldn't attach"}`);
+          }
+        }
+        pendingFiles.value = failed;
       }
-      pendingFiles.value = [];
+
+      // A published meeting is news to the audience it targets. The server
+      // re-reads the row, so an unpublished save says nothing and a republish
+      // stays quiet (`once`) rather than pinging the community twice.
+      if (form.is_published) announce("hoa_meetings", meetingId, editingId.value ? "update" : "create");
+
+      toast.success(editingId.value ? "Meeting updated" : "Meeting created");
+      await refreshMeetings();
+      if (pendingFiles.value.length) {
+        editingId.value = meetingId;
+        return;
+      }
+      showModal.value = false;
+      resetForm();
+    } catch (e: any) {
+      console.error("Save meeting error:", e);
+      toast.error(e?.data?.message || e?.message || "Failed to save meeting");
+      // The meeting was made and a later step failed: go on as an edit, so
+      // pressing Save again never makes a second one.
+      if (createdId) {
+        editingId.value = createdId;
+        await refreshMeetings();
+      }
     }
-
-    // A published meeting is news to the audience it targets. The server
-    // re-reads the row, so an unpublished save says nothing and a republish
-    // stays quiet (`once`) rather than pinging the community twice.
-    if (form.is_published) announce("hoa_meetings", meetingId, editingId.value ? "update" : "create");
-
-    toast.success(editingId.value ? "Meeting updated" : "Meeting created");
-    await refreshMeetings();
-    showModal.value = false;
-    resetForm();
-  } catch (e: any) {
-    console.error("Save meeting error:", e);
-    toast.error(e?.data?.message || e?.message || "Failed to save meeting");
-  } finally {
-    saving.value = false;
-  }
+  });
 };
 
+const rows = useSaving({ rows: true });
 const handleDelete = async (id: string) => {
   if (!(await confirm({ title: "Delete this meeting?", body: "This cannot be undone.", confirmLabel: "Delete", destructive: true }))) return;
-  try {
-    await $fetch(`/api/org/meetings/${id}`, { method: "DELETE", query: { orgId: orgId.value } });
-    toast.success("Meeting deleted");
-    await refreshMeetings();
-  } catch (e: any) {
-    toast.error(e?.message || "Failed to delete meeting");
-  }
+  await rows.run(id, async () => {
+    try {
+      await $fetch(`/api/org/meetings/${id}`, { method: "DELETE", query: { orgId: orgId.value } });
+      toast.success("Meeting deleted");
+      await refreshMeetings();
+    } catch (e: any) {
+      toast.error(e?.message || "Failed to delete meeting");
+    }
+  });
 };
 
 // On a phone, Delete lives in the meeting's sheet (rows carry no buttons).
@@ -688,7 +707,7 @@ const agendaList = computed<AgendaItem[]>({
                   <AppButton variant="ghost" size="icon" class="size-9" :aria-label="`Edit ${m.title}`" @click="handleEdit(m)">
                     <Icon name="i-lucide-pencil" class="size-4" aria-hidden="true" />
                   </AppButton>
-                  <AppButton variant="ghost" size="icon" class="size-9" :aria-label="`Delete ${m.title}`" @click="handleDelete(m.id)">
+                  <AppButton variant="ghost" size="icon" class="size-9" :aria-label="`Delete ${m.title}`" :disabled="rows.is(m.id)" @click="handleDelete(m.id)">
                     <Icon name="i-lucide-trash-2" class="size-4 text-destructive" aria-hidden="true" />
                   </AppButton>
                 </div>
@@ -743,7 +762,7 @@ const agendaList = computed<AgendaItem[]>({
                   <AppButton variant="ghost" size="icon" class="size-9" :aria-label="`Edit ${m.title}`" @click="handleEdit(m)">
                     <Icon name="i-lucide-pencil" class="size-4" aria-hidden="true" />
                   </AppButton>
-                  <AppButton variant="ghost" size="icon" class="size-9" :aria-label="`Delete ${m.title}`" @click="handleDelete(m.id)">
+                  <AppButton variant="ghost" size="icon" class="size-9" :aria-label="`Delete ${m.title}`" :disabled="rows.is(m.id)" @click="handleDelete(m.id)">
                     <Icon name="i-lucide-trash-2" class="size-4 text-destructive" aria-hidden="true" />
                   </AppButton>
                 </div>
@@ -787,7 +806,7 @@ const agendaList = computed<AgendaItem[]>({
       description="Notice, agenda, minutes, recording and attendees."
       size="lg"
     >
-      <form id="meeting-form" class="space-y-4 py-2" @submit.prevent="handleSubmit">
+      <form id="meeting-form" :ref="saving.root" class="space-y-4 py-2" @submit.prevent="handleSubmit">
         <div>
           <label class="text-sm font-medium t-text">Title</label>
           <input
@@ -995,12 +1014,13 @@ const agendaList = computed<AgendaItem[]>({
             type="button"
             variant="outline"
             size="sm"
-            :disabled="attaching || attachmentsFull"
+            :saving="saving.is('attach')"
+            saving-label="Uploading…"
+            :disabled="attachmentsFull"
             data-testid="meeting-attachment-add"
             @click="attachmentInput?.click()"
           >
-            <span v-if="attaching" class="spinner-ios spinner-ios--sm mr-1.5" />
-            <Icon v-else name="lucide:paperclip" class="mr-1.5 h-4 w-4" aria-hidden="true" />
+            <Icon name="lucide:paperclip" class="mr-1.5 h-4 w-4" aria-hidden="true" />
             {{ preparingAttachment ? PREPARING_PHOTO : attachmentsFull ? `At most ${MAX_MEETING_ATTACHMENTS} files` : "Attach files" }}
           </AppButton>
           <ul v-if="formAttachments.length || pendingFiles.length" class="mt-3 space-y-1" data-testid="meeting-attachment-list">
@@ -1014,7 +1034,6 @@ const agendaList = computed<AgendaItem[]>({
                 size="icon"
                 variant="ghost"
                 class="h-7 w-7"
-                :disabled="removingAttachment === a.id"
                 :aria-label="`Remove ${a.filename || 'file'} from this meeting`"
                 @click="removeAttachment(a)"
               >
@@ -1024,7 +1043,7 @@ const agendaList = computed<AgendaItem[]>({
             <li v-for="(f, idx) in pendingFiles" :key="`pending-${idx}-${f.name}`" class="flex items-center gap-2 rounded-lg border border-dashed px-2 py-1 text-sm t-text">
               <Icon name="lucide:upload" class="h-5 w-5 shrink-0 t-text-muted" aria-hidden="true" />
               <span class="min-w-0 flex-1 truncate">{{ f.name }}</span>
-              <span class="shrink-0 text-xs t-text-muted">Attaches on Create</span>
+              <span class="shrink-0 text-xs t-text-muted">{{ editingId ? "Attaches on Save" : "Attaches on Create" }}</span>
               <AppButton type="button" size="icon" variant="ghost" class="h-7 w-7" :aria-label="`Don't attach ${f.name}`" @click="removePending(idx)">
                 <Icon name="lucide:x" class="h-4 w-4" aria-hidden="true" />
               </AppButton>
@@ -1049,8 +1068,7 @@ const agendaList = computed<AgendaItem[]>({
           Delete
         </AppButton>
         <AppButton type="button" variant="outline" @click="showModal = false">Cancel</AppButton>
-        <AppButton type="submit" form="meeting-form" :disabled="saving">
-          <span v-if="saving" class="spinner-ios spinner-ios--sm mr-1.5" />
+        <AppButton type="submit" form="meeting-form" :saving="saving.is()">
           {{ editingId ? "Save changes" : "Create meeting" }}
         </AppButton>
       </template>

@@ -30,7 +30,7 @@ const { data, error, pending, refresh } = await useFetch<UnsubscribeInfo>("/api/
   key: `unsubscribe-${token.value || "none"}`,
 });
 
-const working = ref(false);
+const saving = useSaving();
 const actionError = ref("");
 /** What the member just did on this page, for the confirmation state. */
 const justDid = ref<null | "unsubscribed" | "resubscribed">(null);
@@ -39,18 +39,18 @@ const orgName = computed(() => data.value?.org?.name || "your community");
 const optedOut = computed(() => data.value?.optedOut === true);
 
 async function act(action: "unsubscribe" | "resubscribe") {
-  if (working.value) return;
-  working.value = true;
-  actionError.value = "";
-  try {
-    await $fetch("/api/email/unsubscribe", { method: "POST", body: { token: token.value, action } });
-    justDid.value = action === "unsubscribe" ? "unsubscribed" : "resubscribed";
-    await refresh();
-  } catch (e: any) {
-    actionError.value = e?.data?.statusMessage || e?.statusMessage || "Something went wrong. Try again in a moment.";
-  } finally {
-    working.value = false;
-  }
+  await saving.run(action, async () => {
+    actionError.value = "";
+    try {
+      await $fetch("/api/email/unsubscribe", { method: "POST", body: { token: token.value, action } });
+      justDid.value = action === "unsubscribe" ? "unsubscribed" : "resubscribed";
+      // What was saved, not a reread: that showed a spinner, and "We couldn't
+      // load this" when it failed, over a change that had gone through.
+      if (data.value) data.value = { ...data.value, optedOut: action === "unsubscribe" };
+    } catch (e: any) {
+      actionError.value = e?.data?.statusMessage || e?.statusMessage || "Something went wrong. Try again in a moment.";
+    }
+  });
 }
 
 useHead({ title: "Email preferences" });
@@ -136,11 +136,11 @@ useHead({ title: "Email preferences" });
             v-if="!optedOut"
             class="rounded-full w-full sm:w-auto sm:min-w-56"
             size="lg"
-            :disabled="working"
+            :saving="saving.is('unsubscribe')"
+            saving-label="Unsubscribing…"
             data-action="unsubscribe"
             @click="act('unsubscribe')"
           >
-            <Icon v-if="working" name="lucide:loader-2" class="w-4 h-4 animate-spin" />
             Unsubscribe
           </AppButton>
           <AppButton
@@ -148,11 +148,11 @@ useHead({ title: "Email preferences" });
             variant="outline"
             class="rounded-full w-full sm:w-auto sm:min-w-56"
             size="lg"
-            :disabled="working"
+            :saving="saving.is('resubscribe')"
+            saving-label="Resubscribing…"
             data-action="resubscribe"
             @click="act('resubscribe')"
           >
-            <Icon v-if="working" name="lucide:loader-2" class="w-4 h-4 animate-spin" />
             {{ justDid === "unsubscribed" ? "Changed your mind? Resubscribe" : "Resubscribe" }}
           </AppButton>
           <NuxtLink

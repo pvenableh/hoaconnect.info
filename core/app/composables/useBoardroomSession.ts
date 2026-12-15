@@ -142,6 +142,7 @@ export function useBoardroomSession(orgId: Ref<string | null | undefined>) {
   async function send(op: string, extra: Record<string, unknown> = {}) {
     const id = session.value?.id;
     if (!orgId.value || !id) return null;
+    error.value = null;
     try {
       const res = await $fetch<{ session: BoardroomSession }>(
         `/api/ai/director/sessions/${id}`,
@@ -168,18 +169,24 @@ export function useBoardroomSession(orgId: Ref<string | null | undefined>) {
     return seated;
   }
 
-  const leave = () => send("leave").then((s) => (stopPolling(), (session.value = null), s));
-  const attachPlan = (planId: string, title?: string | null) => send("plan", { planId, title });
-  const present = (slide: number) => send("present", { slide });
-  /** Tell the room a step was decided. The server reads back what it really is. */
-  const reportDecision = (stepId: string) => send("activity", { stepId });
-
-  async function end() {
-    const s = await send("end");
+  /**
+   * Walk out, or close the room. Both answer the last session row, or null when
+   * the room did not hear it: then nothing is forgotten, the poll goes on and
+   * `error` says why, so the same button can be pressed again.
+   */
+  async function walkOut(op: "leave" | "end"): Promise<BoardroomSession | null> {
+    const s = await send(op);
+    if (!s) return null;
     stopPolling();
     session.value = null;
     return s;
   }
+  const leave = () => walkOut("leave");
+  const end = () => walkOut("end");
+  const attachPlan = (planId: string, title?: string | null) => send("plan", { planId, title });
+  const present = (slide: number) => send("present", { slide });
+  /** Tell the room a step was decided. The server reads back what it really is. */
+  const reportDecision = (stepId: string) => send("activity", { stepId });
 
   // ── The poll ───────────────────────────────────────────────────────────────
   let timer: ReturnType<typeof setInterval> | null = null;

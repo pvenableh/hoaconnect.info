@@ -41,7 +41,7 @@ const { data: record, refresh, status } = await useAsyncData(
       : Promise.resolve(null),
   { watch: [selectedOrgId], server: false },
 );
-const loading = computed(() => status.value === "idle" || status.value === "pending");
+const loading = computed(() => !record.value && (status.value === "idle" || status.value === "pending"));
 
 const money = (n: number) => n.toLocaleString("en-US", { style: "currency", currency: "USD" });
 const day = (iso: string | null | undefined) => {
@@ -56,7 +56,7 @@ const DOT = { good: "ok", warn: "warn", neutral: "neutral" } as const;
 const crediting = ref(false);
 const contactOpen = ref(false);
 const contact = reactive({ email: "", phone: "", company: "" });
-const saving = ref(false);
+const contactSaving = useSaving();
 function editContact() {
   const r = record.value;
   if (!r) return;
@@ -66,22 +66,22 @@ function editContact() {
   contactOpen.value = true;
 }
 async function saveContact() {
-  saving.value = true;
-  try {
-    await updateMember(props.id, { email: contact.email.trim(), phone: contact.phone.trim(), company: contact.company.trim() || null });
-    toast.success("Contact details saved");
-    contactOpen.value = false;
-    await refresh();
-  } catch (e: any) {
-    toast.error(e?.message || "Couldn't save the details");
-  } finally {
-    saving.value = false;
-  }
+  await contactSaving.run(async () => {
+    try {
+      await updateMember(props.id, { email: contact.email.trim(), phone: contact.phone.trim(), company: contact.company.trim() || null });
+      toast.success("Contact details saved");
+      contactOpen.value = false;
+      await refresh();
+    } catch (e: any) {
+      toast.error(e?.message || "Couldn't save the details");
+    }
+  });
 }
 
 // ── Status: a sheet (standing in the community, not app usage) ─────────────
 const statusOpen = ref(false);
 const nextStatus = ref<string>("active");
+const statusSaving = useSaving();
 function editStatus() {
   nextStatus.value = record.value?.status ?? "active";
   statusOpen.value = true;
@@ -90,19 +90,18 @@ async function saveStatus() {
   const r = record.value;
   if (!r || nextStatus.value === r.status) return void (statusOpen.value = false);
   if (nextStatus.value === "archived" && !(await confirm({ title: `Archive ${r.name}?`, body: "They stay on record as a former resident and can be restored.", confirmLabel: "Archive", destructive: true }))) return;
-  saving.value = true;
-  try {
-    await updateMember(props.id, { status: nextStatus.value });
-    // Archiving changes who counts as a member: the org's member_count follows.
-    await $fetch("/api/hoa/recompute-member-count", { method: "POST", body: { organizationId: selectedOrgId.value } }).catch(() => {});
-    toast.success("Status saved");
-    statusOpen.value = false;
-    await refresh();
-  } catch (e: any) {
-    toast.error(e?.message || "Couldn't change the status");
-  } finally {
-    saving.value = false;
-  }
+  await statusSaving.run(async () => {
+    try {
+      await updateMember(props.id, { status: nextStatus.value });
+      // Archiving changes who counts as a member: the org's member_count follows.
+      await $fetch("/api/hoa/recompute-member-count", { method: "POST", body: { organizationId: selectedOrgId.value } }).catch(() => {});
+      toast.success("Status saved");
+      statusOpen.value = false;
+      await refresh();
+    } catch (e: any) {
+      toast.error(e?.message || "Couldn't change the status");
+    }
+  });
 }
 
 // ── Requests: the latest three, Show all ───────────────────────────────────
@@ -249,7 +248,7 @@ const more = computed<HeaderMoreItem[]>(() => {
     </div>
 
     <AppBottomSheet v-model:open="contactOpen" title="Contact details" size="md">
-      <form id="member-contact-form" class="grid gap-4 py-2" novalidate @submit.prevent="saveContact">
+      <form id="member-contact-form" :ref="contactSaving.root" class="grid gap-4 py-2" novalidate @submit.prevent="saveContact">
         <div class="grid gap-2">
           <Label for="member-record-email">Email</Label>
           <AppInput id="member-record-email" v-model="contact.email" type="email" autocomplete="off" />
@@ -265,12 +264,12 @@ const more = computed<HeaderMoreItem[]>(() => {
       </form>
       <template #footer>
         <AppButton variant="outline" type="button" @click="contactOpen = false">Cancel</AppButton>
-        <AppButton type="submit" form="member-contact-form" :disabled="saving">Save</AppButton>
+        <AppButton type="submit" form="member-contact-form" :saving="contactSaving.is()">Save</AppButton>
       </template>
     </AppBottomSheet>
 
     <AppBottomSheet v-model:open="statusOpen" title="Status" description="Standing in the community, not app usage. A member who has never signed in is still active." size="sm">
-      <div class="grid gap-2 py-2">
+      <div :ref="statusSaving.root" class="grid gap-2 py-2">
         <Label for="member-record-status-select">Status</Label>
         <select id="member-record-status-select" v-model="nextStatus" class="p-2 border rounded min-h-11">
           <option v-for="s in MEMBER_STATUSES" :key="s" :value="s">{{ statusWord(s) }}</option>
@@ -278,7 +277,7 @@ const more = computed<HeaderMoreItem[]>(() => {
       </div>
       <template #footer>
         <AppButton variant="outline" @click="statusOpen = false">Cancel</AppButton>
-        <AppButton :disabled="saving" data-testid="member-record-status-save" @click="saveStatus">Save</AppButton>
+        <AppButton :saving="statusSaving.is()" data-testid="member-record-status-save" @click="saveStatus">Save</AppButton>
       </template>
     </AppBottomSheet>
 

@@ -10,7 +10,6 @@ const { login } = useDirectusAuth();
 // On a custom domain the bound tenant is dictated by the host (resolved into
 // activeHoa by domain-detector.global), NOT by the user's default org.
 const { activeHoa, isCustomDomain } = useActiveHoa();
-const isLoading = ref(false);
 
 // Ref to the login form component for setting errors
 const loginFormRef = ref<{ setFormError: (message: string | null, fieldErrors?: { email?: string; password?: string }) => void } | null>(null);
@@ -21,8 +20,8 @@ interface LoginResponseUser {
   organization?: { id?: string; slug?: string | null; name?: string | null } | null;
 }
 
-const handleSubmit = async (values: { email: string; password: string }) => {
-  isLoading.value = true;
+/** True once signed in and on the way to the next page. */
+const signIn = async (values: { email: string; password: string }): Promise<boolean> => {
   console.log('[login] Starting login attempt for:', values.email);
 
   // Clear any previous form errors
@@ -39,12 +38,12 @@ const handleSubmit = async (values: { email: string; password: string }) => {
     // server route that ends in the file itself.
     if (isFileOpenPath(route.query.redirect) || isMoneyDocPath(route.query.redirect)) {
       window.location.assign(route.query.redirect);
-      return;
+      return true;
     }
     // A private email's link: back to the email, which checks who may open it.
     if (isEmailWebPath(route.query.redirect)) {
       await navigateTo(route.query.redirect, { replace: true });
-      return;
+      return true;
     }
 
     // Check subscription status from response
@@ -57,7 +56,7 @@ const handleSubmit = async (values: { email: string; password: string }) => {
         duration: 5000,
       });
       router.push("/organizations");
-      return;
+      return true;
     }
 
     // If user has no active org but has some memberships, show warning and redirect to orgs
@@ -67,7 +66,7 @@ const handleSubmit = async (values: { email: string; password: string }) => {
         duration: 5000,
       });
       router.push("/organizations");
-      return;
+      return true;
     }
 
     // Show success toast - keep it visible during redirect
@@ -95,6 +94,7 @@ const handleSubmit = async (values: { email: string; password: string }) => {
         replace: true,
       });
     }
+    return true;
   } catch (error: any) {
     console.error('[login] Login failed:', error);
     // Extract error message - handle both Error objects and Nuxt H3 errors
@@ -139,20 +139,21 @@ const handleSubmit = async (values: { email: string; password: string }) => {
     // Set form-level error and field errors
     loginFormRef.value?.setFormError(formErrorMessage, Object.keys(fieldErrors).length > 0 ? fieldErrors : undefined);
 
-    // Only reset loading state on error - on success we keep it loading during redirect
-    isLoading.value = false;
+    return false;
   }
-  // Note: No finally block - we intentionally keep isLoading=true on success
-  // so the button shows loading state while the page redirects
 };
 
-const demoLoading = ref(false);
+const saving = useSaving();
+const handleSubmit = (values: { email: string; password: string }) =>
+  saving.run(async () => {
+    // Signed in: the form stays held until the redirect takes this page away.
+    if (await signIn(values)) await new Promise(() => {});
+  });
+
 // One-click "Try the app": sign into the shared, sandboxed demo account, then a
 // full navigation so the server picks up the fresh session and lands us on the
 // demo dashboard. Fails quietly (feature is off when demo creds aren't set).
-const handleTryDemo = async () => {
-  if (demoLoading.value) return;
-  demoLoading.value = true;
+const handleTryDemo = () => saving.run("demo", async () => {
   try {
     // Dev only: `/auth/login?demoRole=owner` signs in as that demo persona, so
     // a phone (the iOS simulator) can walk a resident's pages; the server
@@ -164,11 +165,11 @@ const handleTryDemo = async () => {
     });
     toast.success("Welcome to the demo", { description: "Loading a sample community…", duration: 8000 });
     window.location.assign(res?.redirect || "/demo/dashboard");
+    await new Promise(() => {});
   } catch {
     toast.error("Demo unavailable", { description: "The live demo isn't available right now." });
-    demoLoading.value = false;
   }
-};
+});
 
 const handleForgotPassword = () => {
   router.push("/auth/forgot-password");
@@ -181,30 +182,30 @@ const handleRegister = () => {
 
 <template>
   <AuthShell>
-    <AuthLoginForm
-      ref="loginFormRef"
-      :is-loading="isLoading"
-      @submit="handleSubmit"
-      @forgot-password="handleForgotPassword"
-      @register="handleRegister"
-    />
+    <div :ref="saving.root">
+      <AuthLoginForm
+        ref="loginFormRef"
+        :saving="saving.is()"
+        @submit="handleSubmit"
+        @forgot-password="handleForgotPassword"
+        @register="handleRegister"
+      />
 
-    <!-- One-click sandbox: no signup, no credentials -->
-    <div class="mt-6 pt-5 border-t t-border">
-      <AppButton
-        variant="outline"
-        size="lg"
-        class="w-full"
-        :disabled="demoLoading"
-        @click="handleTryDemo"
-      >
-        <Icon
-          :name="demoLoading ? 'lucide:loader-circle' : 'lucide:play'"
-          :class="{ 'animate-spin': demoLoading }"
-        />
-        {{ demoLoading ? "Loading demo…" : "Try the live demo" }}
-      </AppButton>
-      <p class="mt-2 text-center type-meta">Explore a sample community — no account needed.</p>
+      <!-- One-click sandbox: no signup, no credentials -->
+      <div class="mt-6 pt-5 border-t t-border">
+        <AppButton
+          variant="outline"
+          size="lg"
+          class="w-full"
+          :saving="saving.is('demo')"
+          saving-label="Loading demo…"
+          @click="handleTryDemo"
+        >
+          <Icon name="lucide:play" />
+          Try the live demo
+        </AppButton>
+        <p class="mt-2 text-center type-meta">Explore a sample community — no account needed.</p>
+      </div>
     </div>
   </AuthShell>
 </template>

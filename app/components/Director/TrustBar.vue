@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { toast } from "vue-sonner";
 /**
  * DirectorTrustBar — "how much is the assistant allowed to do on its own",
  * visible from every workspace page instead of buried in a settings tab.
@@ -91,7 +92,7 @@ async function loadTrust() {
 // ── Recently handled ─────────────────────────────────────────────────────────
 const recent = ref<any[]>([]);
 const recentLoading = ref(false);
-const busyIds = ref<Set<string>>(new Set());
+const undoing = useSaving({ rows: true });
 
 async function loadRecent() {
   if (!orgId.value) return;
@@ -112,22 +113,20 @@ const canUndo = (a: any) => !!a?.result?._undo && !a?.result?._undone;
 const isUndone = (a: any) => !!a?.result?._undone;
 
 async function undo(a: any) {
-  if (!orgId.value || busyIds.value.has(a.id)) return;
-  const prev = a.result;
-  a.result = { ...(a.result || {}), _undone: true }; // optimistic
-  busyIds.value = new Set(busyIds.value).add(a.id);
-  try {
-    await $fetch(`/api/ai/actions/${a.id}/undo`, {
-      method: "POST",
-      body: { orgId: orgId.value },
-    });
-  } catch {
-    a.result = prev; // rollback
-  } finally {
-    const next = new Set(busyIds.value);
-    next.delete(a.id);
-    busyIds.value = next;
-  }
+  if (!orgId.value) return;
+  await undoing.run(a.id, async () => {
+    const prev = a.result;
+    a.result = { ...(a.result || {}), _undone: true }; // optimistic
+    try {
+      await $fetch(`/api/ai/actions/${a.id}/undo`, {
+        method: "POST",
+        body: { orgId: orgId.value },
+      });
+    } catch (e: any) {
+      a.result = prev; // rollback
+      toast.error(e?.data?.message || "Couldn't undo that. Try again.");
+    }
+  });
 }
 
 function timeAgo(ts?: string | null) {
@@ -227,7 +226,7 @@ function reviewPending() {
                 v-if="canUndo(a)"
                 type="button"
                 class="text-[10px] font-medium t-text-accent hover:underline shrink-0 disabled:opacity-50"
-                :disabled="busyIds.has(a.id)"
+                :disabled="undoing.is(a.id)"
                 @click="undo(a)"
               >
                 Undo

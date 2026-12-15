@@ -68,9 +68,8 @@ const actions = computed(() =>
   }))
 );
 
-const saving = ref(false);
+const saving = useSaving();
 const setStatus = async (status: SettableFlagStatus) => {
-  if (saving.value) return;
   if (status === "dismissed") {
     const ok = await confirm({
       title: "Dismiss this flag?",
@@ -89,19 +88,17 @@ const setStatus = async (status: SettableFlagStatus) => {
 };
 
 const apply = async (status: SettableFlagStatus, reason?: string) => {
-  if (saving.value) return;
-  saving.value = true;
-  try {
-    await setFlagStatus(props.flag.id, status, reason);
-    toast.success("Flag updated");
-    counselOpen.value = false;
-    counselNote.value = "";
-    emit("changed");
-  } catch (error: any) {
-    toast.error(error?.data?.message || "Could not update the flag.");
-  } finally {
-    saving.value = false;
-  }
+  await saving.run(status, async () => {
+    try {
+      await setFlagStatus(props.flag.id, status, reason);
+      toast.success("Flag updated");
+      counselOpen.value = false;
+      counselNote.value = "";
+      emit("changed");
+    } catch (error: any) {
+      toast.error(error?.data?.message || "Could not update the flag.");
+    }
+  });
 };
 
 // Marking a flag confirmed by counsel records who gave the sign-off.
@@ -125,23 +122,22 @@ const startEdit = () => {
   editing.value = true;
 };
 const saveEdit = async () => {
-  if (saving.value) return;
-  saving.value = true;
-  try {
-    const result = await editFlag(props.flag.id, { ...form } as FlagEdit);
-    toast.success(result.changed ? "Suggestion saved" : "Nothing changed");
-    editing.value = false;
-    emit("changed");
-  } catch (error: any) {
-    toast.error(error?.data?.message || "Could not save the suggestion.");
-  } finally {
-    saving.value = false;
-  }
+  await saving.run(async () => {
+    try {
+      const result = await editFlag(props.flag.id, { ...form } as FlagEdit);
+      toast.success(result.changed ? "Suggestion saved" : "Nothing changed");
+      editing.value = false;
+      emit("changed");
+    } catch (error: any) {
+      toast.error(error?.data?.message || "Could not save the suggestion.");
+    }
+  });
 };
 </script>
 
 <template>
   <article
+    :ref="saving.root"
     class="ios-card p-4 space-y-3"
     :class="isCounsel ? 'border-2 t-border-accent' : ''"
     data-testid="governing-flag"
@@ -248,8 +244,8 @@ const saveEdit = async () => {
         <AppTextarea :id="`flag-note-${flag.id}`" v-model="form.note" rows="2" />
       </div>
       <div class="flex flex-wrap items-center justify-end gap-2">
-        <AppButton type="button" variant="ghost" size="sm" :disabled="saving" @click="editing = false">Cancel</AppButton>
-        <AppButton type="submit" size="sm" :disabled="saving">Save Suggestion</AppButton>
+        <AppButton type="button" variant="ghost" size="sm" @click="editing = false">Cancel</AppButton>
+        <AppButton type="submit" size="sm" :saving="saving.is()">Save Suggestion</AppButton>
       </div>
     </form>
 
@@ -258,19 +254,19 @@ const saveEdit = async () => {
       <AppInput :id="`flag-counsel-${flag.id}`" v-model="counselNote" placeholder="Name of the lawyer or firm, and the date" />
       <p class="type-meta t-text-muted">Mark it only after a lawyer has reviewed this comparison. This is recorded with your name.</p>
       <div class="flex flex-wrap items-center justify-end gap-2">
-        <AppButton type="button" variant="ghost" size="sm" :disabled="saving" @click="counselOpen = false">Cancel</AppButton>
-        <AppButton type="submit" size="sm" :disabled="saving || !counselNote.trim()">Mark Confirmed by Counsel</AppButton>
+        <AppButton type="button" variant="ghost" size="sm" @click="counselOpen = false">Cancel</AppButton>
+        <AppButton type="submit" size="sm" :saving="saving.is('counsel_confirmed')" :disabled="!counselNote.trim()">Mark Confirmed by Counsel</AppButton>
       </div>
     </form>
 
     <div v-else-if="manages && (actions.length || canEdit)" class="flex flex-wrap items-center justify-end gap-2 border-t t-border pt-3">
-      <AppButton v-if="canEdit" variant="ghost" size="sm" :disabled="saving" @click="startEdit">Edit</AppButton>
+      <AppButton v-if="canEdit" variant="ghost" size="sm" @click="startEdit">Edit</AppButton>
       <AppButton
         v-for="action in actions"
         :key="action.status"
         :variant="action.status === 'dismissed' ? 'ghost' : 'outline'"
         size="sm"
-        :disabled="saving"
+        :saving="saving.is(action.status)"
         @click="setStatus(action.status)"
       >
         {{ action.label }}

@@ -31,7 +31,7 @@ interface RemindResult {
 const preview = ref<RemindResult | null>(null);
 const loading = ref(false);
 const blocked = ref(false);
-const busy = ref(false);
+const saving = useSaving();
 const problem = ref<string | null>(null);
 
 const ask = (dryRun: boolean) =>
@@ -71,28 +71,27 @@ watch(
 );
 
 async function send() {
-  if (busy.value || loading.value || blocked.value || !props.orgId || !props.meeting) return;
+  if (saving.active.value || loading.value || blocked.value || !props.orgId || !props.meeting) return;
   if (!count.value) return void (problem.value = already.value ? "Everyone in this audience was reminded today" : "No one in this meeting's audience can be reached");
   problem.value = null;
   const n = count.value;
   if (!(await confirm(reminderConfirm(n, props.meeting.title ?? "")))) return;
-  busy.value = true;
-  try {
-    const res = await ask(false);
-    toast.success(`Reminder sent to ${memberWords(res.sent)}`);
-    open.value = false;
-    emit("sent", res.sent);
-  } catch (error: any) {
-    toast.error(error?.data?.message || error?.message || "The reminder didn't send");
-  } finally {
-    busy.value = false;
-  }
+  await saving.run(async () => {
+    try {
+      const res = await ask(false);
+      toast.success(`Reminder sent to ${memberWords(res.sent)}`);
+      open.value = false;
+      emit("sent", res.sent);
+    } catch (error: any) {
+      toast.error(error?.data?.message || error?.message || "The reminder didn't send");
+    }
+  });
 }
 </script>
 
 <template>
   <AppBottomSheet v-model:open="open" title="Send a reminder" :detents="['medium', 'large']">
-    <form class="space-y-4" novalidate data-testid="meeting-reminder-sheet" @submit.prevent="send">
+    <form :ref="saving.root" class="space-y-4" novalidate data-testid="meeting-reminder-sheet" @submit.prevent="send">
       <AppGroupedList as="dl" aria-label="Who it reaches">
         <AppGroupedField label="Meeting" :value="meeting?.title || 'Meeting'" />
         <AppGroupedField label="When" :value="meetingWhen(meeting?.meeting_date)" />
@@ -122,10 +121,11 @@ async function send() {
         <AppButton
           v-if="!blocked"
           type="submit"
-          :disabled="busy || loading || !count"
+          :saving="saving.is()"
+          saving-label="Sending…"
+          :disabled="loading || !count"
           data-testid="meeting-reminder-send"
         >
-          <Icon v-if="busy" name="lucide:loader-2" class="w-4 h-4 mr-1.5 animate-spin" />
           Send Reminder
         </AppButton>
       </div>

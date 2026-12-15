@@ -26,6 +26,7 @@ import {
   overlayRegion,
   parseComponentNames,
   findUngatedAiRoute,
+  findSavingStates,
 } from "../../scripts/lib/audit-matchers";
 import {
   blockBodies,
@@ -665,5 +666,34 @@ describe("findUngatedAiRoute", () => {
     expect(findUngatedAiRoute("// allow-ai-access: a cron\nexport default 1;", route)).toEqual({ hits: [], allowed: 1 });
     expect(findUngatedAiRoute("// allow-ai-access:\nexport default 1;", route).hits).toHaveLength(1);
     expect(findUngatedAiRoute("export default 1;", elsewhere).hits).toHaveLength(0);
+  });
+});
+
+describe("saving-states", () => {
+  const script = (line: string) => `<script setup lang="ts">\n${line}\n</script>\n<template><p /></template>`;
+  it.each([
+    ["const saving = ref(false);", 1],
+    ["const isSubmitting = ref(false);", 1],
+    ["const rowBusy = ref<string | null>(null);", 1],
+    ["const deletingId = shallowRef<string>();", 1],
+    ["const saving = useSaving();", 0],
+    ["const loading = ref(false);", 0],
+    ["const savings = computed(() => 1);", 0],
+    ["// const saving = ref(false);", 0],
+  ])("%s", (line, count) => {
+    expect(findSavingStates(script(line)).hits).toHaveLength(count);
+  });
+  it.each([
+    [`<AppButton>{{ busy ? "Saving…" : "Save" }}</AppButton>`, 1],
+    [`<AppButton>Saving...</AppButton>`, 1],
+    [`<AppButton :saving="saving.is()" saving-label="Saving…">Save</AppButton>`, 0],
+    [`<p>Saving changes everything.</p>`, 0],
+  ])("%s", (tpl, count) => {
+    expect(findSavingStates(`<template>\n${tpl}\n</template>`).hits).toHaveLength(count);
+  });
+  it("honours allow-saving-state", () => {
+    const r = findSavingStates(script("// allow-saving-state: reads the file on this device\nconst importing = ref(false);"));
+    expect(r.hits).toHaveLength(0);
+    expect(r.allowed).toBe(1);
   });
 });

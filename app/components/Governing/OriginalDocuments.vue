@@ -40,8 +40,8 @@ const file = ref<File | null>(null);
 const isRecordedCopy = ref(true);
 const isAuthoritative = ref(false);
 const notes = ref("");
-const saving = ref(false);
-const removing = ref<string | null>(null);
+const saving = useSaving();
+const removing = useSaving({ rows: true });
 
 const reset = () => {
   adding.value = false;
@@ -56,26 +56,28 @@ const onFile = (event: Event) => {
 const message = (error: any, fallback: string) => error?.data?.message || error?.statusMessage || fallback;
 
 const attach = async () => {
-  if (!file.value || !props.documentId || saving.value) return;
-  saving.value = true;
-  try {
-    await attachSource(props.documentId, file.value, {
-      is_recorded_copy: isRecordedCopy.value,
-      is_authoritative: isAuthoritative.value,
-      notes: notes.value,
-    });
-    toast.success("Original document attached");
-    reset();
-    emit("changed");
-  } catch (error) {
-    toast.error(message(error, "Could not attach the file."));
-  } finally {
-    saving.value = false;
-  }
+  const { documentId } = props;
+  const picked = file.value;
+  if (!picked || !documentId) return;
+  await saving.run(async () => {
+    try {
+      await attachSource(documentId, picked, {
+        is_recorded_copy: isRecordedCopy.value,
+        is_authoritative: isAuthoritative.value,
+        notes: notes.value,
+      });
+      toast.success("Original document attached");
+      reset();
+      emit("changed");
+    } catch (error) {
+      toast.error(message(error, "Could not attach the file."));
+    }
+  });
 };
 
 const remove = async (source: GovSource) => {
-  if (!props.documentId) return;
+  const { documentId } = props;
+  if (!documentId) return;
   const ok = await confirm({
     title: "Remove this original document?",
     body: `"${source.filename ?? "This file"}" is deleted. The transcribed text is not changed.`,
@@ -83,16 +85,15 @@ const remove = async (source: GovSource) => {
     destructive: true,
   });
   if (!ok) return;
-  removing.value = source.id;
-  try {
-    await removeSource(props.documentId, source.id);
-    toast.success("Original document removed");
-    emit("changed");
-  } catch (error) {
-    toast.error(message(error, "Could not remove the file."));
-  } finally {
-    removing.value = null;
-  }
+  await removing.run(source.id, async () => {
+    try {
+      await removeSource(documentId, source.id);
+      toast.success("Original document removed");
+      emit("changed");
+    } catch (error) {
+      toast.error(message(error, "Could not remove the file."));
+    }
+  });
 };
 </script>
 
@@ -130,7 +131,7 @@ const remove = async (source: GovSource) => {
             v-if="manages"
             variant="ghost"
             size="sm"
-            :disabled="removing === source.id"
+            :disabled="removing.is(source.id)"
             :aria-label="`Remove ${source.filename ?? 'original document'}`"
             @click="remove(source)"
           >
@@ -147,7 +148,7 @@ const remove = async (source: GovSource) => {
       size="sm"
     />
 
-    <form v-if="manages && adding" class="ios-card p-4 space-y-3" @submit.prevent="attach">
+    <form v-if="manages && adding" :ref="saving.root" class="ios-card p-4 space-y-3" @submit.prevent="attach">
       <label class="w-full px-3 py-2 border t-border rounded-md type-meta cursor-pointer flex items-center gap-2 t-text-secondary hover:t-text">
         <Icon name="lucide:paperclip" class="w-4 h-4 shrink-0" />
         <span class="truncate">{{ file?.name ?? "Choose a PDF or an image…" }}</span>
@@ -163,9 +164,8 @@ const remove = async (source: GovSource) => {
       </label>
       <AppInput v-model="notes" placeholder="Notes (optional), e.g. where this copy came from" />
       <div class="flex items-center justify-end gap-2">
-        <AppButton type="button" variant="ghost" :disabled="saving" @click="reset">Cancel</AppButton>
-        <AppButton type="submit" :disabled="!file || saving">
-          <Icon v-if="saving" name="lucide:loader-2" class="w-4 h-4 mr-1.5 animate-spin" />
+        <AppButton type="button" variant="ghost" @click="reset">Cancel</AppButton>
+        <AppButton type="submit" :saving="saving.is()" saving-label="Attaching…" :disabled="!file">
           Attach
         </AppButton>
       </div>

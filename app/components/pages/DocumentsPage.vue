@@ -81,7 +81,9 @@ const tabItems = [
 ];
 const batchUploadTargetFolder = ref<string | null>(null);
 const newFolderName = ref("");
-const creatingFolder = ref(false);
+const folderSaving = useSaving();
+/** Deletes and inline renames, one key per folder or document. */
+const rows = useSaving({ rows: true });
 const expandedFolders = ref<Set<string>>(new Set());
 
 // Drag and drop state
@@ -199,28 +201,26 @@ const createFolder = async () => {
     return;
   }
 
-  creatingFolder.value = true;
+  await folderSaving.run(async () => {
+    try {
+      await folderComposable.create({
+        name: newFolderName.value.trim(),
+        parent: selectedParentFolder.value,
+      });
 
-  try {
-    await folderComposable.create({
-      name: newFolderName.value.trim(),
-      parent: selectedParentFolder.value,
-    });
-
-    toast.success("Folder created successfully");
-    newFolderName.value = "";
-    showCreateFolderDialog.value = false;
-    await loadAllFolders();
-    if (selectedParentFolder.value) {
-      // Create new Set to ensure reactivity
-      expandedFolders.value = new Set([...expandedFolders.value, selectedParentFolder.value]);
+      toast.success("Folder created successfully");
+      await loadAllFolders();
+      newFolderName.value = "";
+      showCreateFolderDialog.value = false;
+      if (selectedParentFolder.value) {
+        // Create new Set to ensure reactivity
+        expandedFolders.value = new Set([...expandedFolders.value, selectedParentFolder.value]);
+      }
+    } catch (error) {
+      console.error("Failed to create folder:", error);
+      toast.error("Failed to create folder");
     }
-  } catch (error) {
-    console.error("Failed to create folder:", error);
-    toast.error("Failed to create folder");
-  } finally {
-    creatingFolder.value = false;
-  }
+  });
 };
 
 // Delete a folder
@@ -235,40 +235,49 @@ const deleteFolder = async (folderId: string) => {
   )
     return;
 
-  try {
-    await folderComposable.remove(folderId);
-    await loadAllFolders();
-    await refresh();
-    toast.success("Folder deleted");
-  } catch (error) {
-    console.error("Failed to delete folder:", error);
-    toast.error("Failed to delete folder");
-  }
+  await rows.run(folderId, async () => {
+    try {
+      await folderComposable.remove(folderId);
+      await loadAllFolders();
+      await refresh();
+      toast.success("Folder deleted");
+    } catch (error) {
+      console.error("Failed to delete folder:", error);
+      toast.error("Failed to delete folder");
+    }
+  });
 };
 
-// Rename a folder
+// Rename a folder. The row shows the new name while it saves; refused, its
+// editor comes back with the typed name.
 const renameFolder = async (folderId: string, newName: string) => {
-  try {
-    await folderComposable.update(folderId, { name: newName });
-    await loadAllFolders();
-    toast.success("Folder renamed");
-  } catch (error) {
-    console.error("Failed to rename folder:", error);
-    toast.error("Failed to rename folder");
-  }
+  await rows.run(folderId, async () => {
+    try {
+      await folderComposable.update(folderId, { name: newName });
+      if (editingId.value === folderId) editingId.value = null;
+      await loadAllFolders();
+      toast.success("Folder renamed");
+    } catch (error) {
+      console.error("Failed to rename folder:", error);
+      toast.error("Failed to rename folder");
+    }
+  }, { choice: newName });
 };
 
 // Rename a document
 const renameDocument = async (documentId: string, newName: string) => {
-  try {
-    const { update: updateDocument } = useDirectusItems("hoa_documents");
-    await updateDocument(documentId, { title: newName });
-    await refresh();
-    toast.success("Document renamed");
-  } catch (error) {
-    console.error("Failed to rename document:", error);
-    toast.error("Failed to rename document");
-  }
+  await rows.run(documentId, async () => {
+    try {
+      const { update: updateDocument } = useDirectusItems("hoa_documents");
+      await updateDocument(documentId, { title: newName });
+      if (editingId.value === documentId) editingId.value = null;
+      await refresh();
+      toast.success("Document renamed");
+    } catch (error) {
+      console.error("Failed to rename document:", error);
+      toast.error("Failed to rename document");
+    }
+  }, { choice: newName });
 };
 
 // Edit handlers
@@ -370,13 +379,15 @@ const { data: documents, refresh } = await useAsyncData(
 const handleDelete = async (id: string) => {
   if (!(await confirm({ title: "Delete this document?", confirmLabel: "Delete", destructive: true }))) return;
 
-  try {
-    await removeDocument(id);
-    await refresh();
-    toast.success("Document deleted");
-  } catch {
-    toast.error("Failed to delete document");
-  }
+  await rows.run(id, async () => {
+    try {
+      await removeDocument(id);
+      await refresh();
+      toast.success("Document deleted");
+    } catch {
+      toast.error("Failed to delete document");
+    }
+  });
 };
 
 // Download document
@@ -1004,6 +1015,7 @@ const handleBatchUploadComplete = async () => {
                   :dragged-item-type="draggedItemType"
                   :drag-over-item="dragOverItem"
                   :editing-id="editingId"
+                  :saving-names="rows"
                   :selected-ids="selectedDocumentIds"
                   :selection-mode="selectionMode"
                   @toggle="toggleFolder"
@@ -1065,7 +1077,7 @@ const handleBatchUploadComplete = async () => {
       :description="`Create a subfolder in ${organization?.name ?? ''}`"
       size="sm"
     >
-      <form id="documents-create-folder" class="grid gap-4 py-4" @submit.prevent="createFolder">
+      <form id="documents-create-folder" :ref="folderSaving.root" class="grid gap-4 py-4" @submit.prevent="createFolder">
         <div class="grid gap-2">
           <Label for="folder-name">Folder Name</Label>
           <AppInput
@@ -1080,12 +1092,11 @@ const handleBatchUploadComplete = async () => {
           type="button"
           @click="showCreateFolderDialog = false"
           variant="outline"
-          :disabled="creatingFolder"
         >
           Cancel
         </AppButton>
-        <AppButton type="submit" form="documents-create-folder" :disabled="creatingFolder">
-          {{ creatingFolder ? "Creating..." : "Create Folder" }}
+        <AppButton type="submit" form="documents-create-folder" :saving="folderSaving.is()" saving-label="Creating…">
+          Create Folder
         </AppButton>
       </template>
     </AppBottomSheet>
@@ -1121,8 +1132,8 @@ const handleBatchUploadComplete = async () => {
       />
       <template #footer>
         <AppButton type="button" variant="outline" @click="showPhoneUpload = false">Cancel</AppButton>
-        <AppButton type="submit" form="documents-upload-one" :disabled="!!phoneUploadForm?.loading" data-testid="documents-upload-submit">
-          {{ phoneUploadForm?.loading ? "Uploading…" : "Upload" }}
+        <AppButton type="submit" form="documents-upload-one" :saving="!!phoneUploadForm?.loading" saving-label="Uploading…" data-testid="documents-upload-submit">
+          Upload
         </AppButton>
       </template>
     </AppBottomSheet>

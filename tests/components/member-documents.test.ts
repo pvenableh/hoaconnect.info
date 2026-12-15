@@ -12,7 +12,7 @@ const toastCalls: any[] = [];
 vi.mock("vue-sonner", () => ({ toast: Object.assign((msg: string, opts: any) => toastCalls.push({ msg, opts }), { error: vi.fn(), success: vi.fn() }) }));
 
 const undo = vi.fn(() => true);
-const acknowledgeLater = vi.fn(() => ({ undo }));
+const acknowledgeLater = vi.fn((_id: string, _how: string, _onFailed?: (e: unknown) => void) => ({ undo }));
 vi.stubGlobal("useAcknowledge", () => ({ acknowledgeLater }));
 const data = ref({
   forms: [{ id: "f1", title: "Pet registration", description: null, dueDate: "2026-12-18", hasDocument: true }],
@@ -54,7 +54,7 @@ describe("DocumentsWaitingOnYou", () => {
   it("Acknowledge hides the row at once and Undo cancels the held write", async () => {
     const w = mountIt();
     await w.get("[aria-label='Acknowledge Water shut-off']").trigger("click");
-    expect(acknowledgeLater).toHaveBeenCalledWith("n1", "button");
+    expect(acknowledgeLater).toHaveBeenCalledWith("n1", "button", expect.any(Function));
     expect(w.find("[data-testid=owed-notice]").exists()).toBe(false);
     const t = toastCalls[0];
     expect(t.opts.duration).toBe(6000);
@@ -62,6 +62,16 @@ describe("DocumentsWaitingOnYou", () => {
     await w.vm.$nextTick();
     expect(undo).toHaveBeenCalled();
     expect(w.find("[data-testid=owed-notice]").exists()).toBe(true);
+  });
+
+  it("Acknowledge that was refused after the Undo window brings the notice back and says so", async () => {
+    const w = mountIt();
+    await w.get("[aria-label='Acknowledge Water shut-off']").trigger("click");
+    acknowledgeLater.mock.calls[0]![2]!(new Error("down"));
+    await w.vm.$nextTick();
+    expect(w.find("[data-testid=owed-notice]").exists()).toBe(true);
+    const { toast } = await import("vue-sonner");
+    expect(toast.error).toHaveBeenCalledWith("Not acknowledged: Water shut-off", expect.anything());
   });
 
   it("renders nothing when nothing is owed", () => {

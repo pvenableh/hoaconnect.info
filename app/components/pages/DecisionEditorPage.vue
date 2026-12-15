@@ -111,19 +111,20 @@ const dirty = computed(() =>
 );
 const problem = computed(() => (isDraft.value ? draftProblem(form, options.value) : null));
 
-const busy = ref<string | null>(null);
-async function run(name: string, work: () => Promise<void>, fallback: string) {
-  if (busy.value) return false;
-  busy.value = name;
-  try {
-    await work();
-    return true;
-  } catch (e) {
-    toast.error(reqMessage(e, fallback));
-    return false;
-  } finally {
-    busy.value = null;
-  }
+const saving = useSaving();
+/** The "open it?" sheet holds itself open while it opens. */
+const opening = useSaving();
+async function run(name: string, work: () => Promise<void>, fallback: string, hold = saving) {
+  const done = await hold.run(name, async () => {
+    try {
+      await work();
+      return true;
+    } catch (e) {
+      toast.error(reqMessage(e, fallback));
+      return false;
+    }
+  });
+  return done === true;
 }
 
 // ---- Save ----
@@ -193,6 +194,9 @@ function choose(kind: "image" | "attachment" | "cover", key: string | null = nul
   pick.value = { kind, key };
   nextTick(() => picker.value?.click());
 }
+/** The button whose files are on their way. */
+const uploadingTo = (kind: "image" | "attachment" | "cover", key: string | null = null) =>
+  saving.is("upload") && pick.value?.kind === kind && pick.value.key === key;
 async function onPicked(e: Event) {
   const input = e.target as HTMLInputElement;
   const files = Array.from(input.files ?? []);
@@ -309,7 +313,8 @@ async function confirmOpen() {
       });
       await navigateToOrg(base.page(props.decisionId));
     },
-    "Couldn't open it"
+    "Couldn't open it",
+    opening
   );
 }
 /** The preflight's refusal, when opening is refused. */
@@ -328,7 +333,7 @@ const subtitle = computed(() =>
 </script>
 
 <template>
-  <div class="min-h-screen t-bg">
+  <div :ref="saving.root" class="min-h-screen t-bg">
     <PageContainer class="space-y-6">
       <AppPageHeader :title="title" :description="subtitle" :back-to="buildOrgPath(base.list())" back-label="Decisions">
         <template v-if="loaded && !loadError && !isNew" #actions>
@@ -338,11 +343,11 @@ const subtitle = computed(() =>
               {{ isDraft ? "Preview as a member" : "View" }}
             </NuxtLink>
           </AppButton>
-          <AppButton v-if="isDraft" variant="outline" :disabled="!!busy" data-testid="decision-delete" @click="deleteDraft">
+          <AppButton v-if="isDraft" variant="outline" :saving="saving.is('delete')" saving-label="Deleting…" data-testid="decision-delete" @click="deleteDraft">
             <Icon name="lucide:trash-2" class="size-4 mr-1.5" />
             Delete draft
           </AppButton>
-          <AppButton v-if="isDraft" :disabled="!!busy || dirty" data-testid="decision-open" @click="startOpen">
+          <AppButton v-if="isDraft" :saving="saving.is('preflight')" saving-label="Checking…" :disabled="dirty" data-testid="decision-open" @click="startOpen">
             <Icon name="lucide:send" class="size-4 mr-1.5" />
             Open for votes
           </AppButton>
@@ -387,8 +392,7 @@ const subtitle = computed(() =>
           <form v-if="isOpen" class="space-y-2" data-testid="decision-phone-extend" @submit.prevent="save">
             <label for="decision-phone-closes" class="type-meta block">Deadline (later only)</label>
             <DateTimeInput id="decision-phone-closes" v-model="form.closes" />
-            <AppButton type="submit" size="sm" :disabled="!!busy || !dirty">
-              <span v-if="busy === 'save'" class="spinner-ios spinner-ios--sm mr-1.5" />
+            <AppButton type="submit" size="sm" :saving="saving.is('save')" :disabled="!dirty">
               Extend the deadline
             </AppButton>
           </form>
@@ -436,12 +440,12 @@ const subtitle = computed(() =>
             <p class="block text-sm font-medium t-text-secondary mb-1.5">Cover image (optional)</p>
             <div v-if="decision?.cover" class="flex items-center gap-3">
               <img :src="`${decision.cover.url}?width=320&height=120&fit=cover`" alt="" class="h-16 w-40 rounded-lg object-cover" />
-              <AppButton v-if="isDraft" type="button" variant="outline" size="sm" :disabled="!!busy" @click="removeCover">
+              <AppButton v-if="isDraft" type="button" variant="outline" size="sm" @click="removeCover">
                 <Icon name="lucide:trash-2" class="size-4 mr-1.5 text-destructive" />
                 Remove cover
               </AppButton>
             </div>
-            <AppButton v-else-if="isDraft" type="button" variant="outline" size="sm" :disabled="!!busy" data-testid="decision-cover" @click="choose('cover')">
+            <AppButton v-else-if="isDraft" type="button" variant="outline" size="sm" :saving="uploadingTo('cover')" saving-label="Uploading…" data-testid="decision-cover" @click="choose('cover')">
               <Icon name="lucide:image-plus" class="size-4 mr-1.5" />
               Add a cover
             </AppButton>
@@ -541,11 +545,11 @@ const subtitle = computed(() =>
                   </ul>
                   <div v-if="isDraft" class="flex flex-wrap items-center gap-2">
                     <template v-if="element.key && !isNew">
-                      <AppButton type="button" variant="outline" size="sm" :disabled="!!busy || element.images.length >= MAX_OPTION_IMAGES" :data-testid="`option-image-${index}`" @click="choose('image', element.key)">
+                      <AppButton type="button" variant="outline" size="sm" :saving="uploadingTo('image', element.key)" saving-label="Uploading…" :disabled="element.images.length >= MAX_OPTION_IMAGES" :data-testid="`option-image-${index}`" @click="choose('image', element.key)">
                         <Icon name="lucide:image-plus" class="size-4 mr-1.5" />
                         Add images
                       </AppButton>
-                      <AppButton type="button" variant="outline" size="sm" :disabled="!!busy || element.attachments.length >= MAX_OPTION_ATTACHMENTS" @click="choose('attachment', element.key)">
+                      <AppButton type="button" variant="outline" size="sm" :saving="uploadingTo('attachment', element.key)" saving-label="Uploading…" :disabled="element.attachments.length >= MAX_OPTION_ATTACHMENTS" @click="choose('attachment', element.key)">
                         <Icon name="lucide:file-plus" class="size-4 mr-1.5" />
                         Add a PDF
                       </AppButton>
@@ -626,8 +630,7 @@ const subtitle = computed(() =>
         <div class="flex flex-wrap items-center justify-end gap-3 border-t t-border pt-4">
           <p v-if="problem && isDraft" class="text-sm t-text-muted mr-auto">{{ problem }}</p>
           <p v-else-if="dirty" class="text-sm t-text-muted mr-auto">Unsaved changes.</p>
-          <AppButton type="submit" :disabled="!!busy || (!dirty && !isNew) || !!problem" data-testid="decision-save">
-            <span v-if="busy === 'save'" class="spinner-ios spinner-ios--sm mr-1.5" />
+          <AppButton type="submit" :saving="saving.is('save')" :disabled="(!dirty && !isNew) || !!problem" data-testid="decision-save">
             {{ isNew ? "Save draft" : isOpen ? "Save changes" : "Save draft" }}
           </AppButton>
         </div>
@@ -637,7 +640,7 @@ const subtitle = computed(() =>
     </PageContainer>
 
     <AppBottomSheet v-model:open="showOpen" :title="ballot ? 'Open this ballot?' : 'Open this poll?'" description="Check what opening fixes before it is put to the community." size="md">
-      <div v-if="preflight" class="space-y-3 py-2 text-sm" data-testid="decision-preflight">
+      <div v-if="preflight" :ref="opening.root" class="space-y-3 py-2 text-sm" data-testid="decision-preflight">
         <template v-if="refusal">
           <p class="text-destructive" role="alert">{{ refusal.sentence }}</p>
           <p v-if="refusal.units.length" class="t-text-secondary">Units: {{ refusal.units.map((u) => u.unitNumber ?? "—").join(", ") }}</p>
@@ -666,8 +669,7 @@ const subtitle = computed(() =>
       </div>
       <template #footer>
         <AppButton type="button" variant="outline" @click="showOpen = false">Cancel</AppButton>
-        <AppButton type="button" :disabled="!preflight?.ok || busy === 'open'" data-testid="decision-open-confirm" @click="confirmOpen">
-          <span v-if="busy === 'open'" class="spinner-ios spinner-ios--sm mr-1.5" />
+        <AppButton type="button" :saving="opening.is('open')" saving-label="Opening…" :disabled="!preflight?.ok" data-testid="decision-open-confirm" @click="confirmOpen">
           {{ ballot ? "Open ballot" : "Open poll" }}
         </AppButton>
       </template>

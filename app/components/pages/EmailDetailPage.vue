@@ -195,18 +195,21 @@ const eventTypeBreakdown = computed(() => {
 
 // Delete confirmation
 const showDeleteDialog = ref(false);
+const deleting = useSaving();
 
 const handleDelete = async () => {
-  try {
-    const wasDraft = email.value?.status === "draft";
-    await emailSystem.deleteEmail(props.emailId);
-    toast.success(wasDraft ? "Email draft deleted" : "Failed email removed");
-    navigateToOrg(comms.path());
-  } catch (error: any) {
-    toast.error(error?.data?.message || error.message || "Failed to delete email");
-  } finally {
-    showDeleteDialog.value = false;
-  }
+  await deleting.run(async () => {
+    try {
+      const wasDraft = email.value?.status === "draft";
+      await emailSystem.deleteEmail(props.emailId);
+      toast.success(wasDraft ? "Email draft deleted" : "Failed email removed");
+      await navigateToOrg(comms.path());
+    } catch (error: any) {
+      toast.error(error?.data?.message || error.message || "Failed to delete email");
+    } finally {
+      showDeleteDialog.value = false;
+    }
+  });
 };
 
 // A draft, or a failed send that reached nobody, can be removed
@@ -252,10 +255,10 @@ const resendPeople = computed(() => {
 });
 const peopleLabel = (n: number) => (n === 1 ? "1 person" : `${n} people`);
 const resendSheetOpen = ref(false);
-const resending = ref(false);
+const resending = useSaving();
 const handleResendUnknown = async () => {
   const n = resendPlan.value?.memberIds.length ?? 0;
-  if (!n || resending.value) return;
+  if (!n) return;
   const people = peopleLabel(n);
   // The sheet steps aside for the confirm, so two dialogs never trap focus at once.
   resendSheetOpen.value = false;
@@ -265,16 +268,15 @@ const handleResendUnknown = async () => {
     confirmLabel: "Make Draft",
   });
   if (!ok) return;
-  resending.value = true;
-  try {
-    const res = await $fetch<{ draftId: string }>(`/api/email/${props.emailId}/resend-unknown`, { method: "POST" });
-    toast.success(`Draft ready for ${people}`);
-    navigateToOrg(comms.path(`/compose?id=${res.draftId}`));
-  } catch (error: any) {
-    toast.error(error?.data?.message || "Couldn't make the draft");
-  } finally {
-    resending.value = false;
-  }
+  await resending.run(async () => {
+    try {
+      const res = await $fetch<{ draftId: string }>(`/api/email/${props.emailId}/resend-unknown`, { method: "POST" });
+      toast.success(`Draft ready for ${people}`);
+      await navigateToOrg(comms.path(`/compose?id=${res.draftId}`));
+    } catch (error: any) {
+      toast.error(error?.data?.message || "Couldn't make the draft");
+    }
+  });
 };
 
 // Phone-first (W9.4): a facts sentence leads, then the recipients grouped by
@@ -316,21 +318,20 @@ const failureReasons = computed(() => {
 });
 const failedCount = computed(() => failureReasons.value.reduce((n, r) => n + r.count, 0));
 const retryPlan = computed(() => planFailedRetry(((email.value as any)?.recipients ?? []) as any[]));
-const retrying = ref(false);
+const retrying = useSaving();
 const handleRetryFailed = async () => {
   const n = retryPlan.value.memberIds.length;
-  if (!n || retrying.value) return;
+  if (!n) return;
   const people = n === 1 ? "1 person" : `${n} people`;
-  retrying.value = true;
-  try {
-    const res = await $fetch<{ draftId: string }>(`/api/email/${props.emailId}/retry-failed`, { method: "POST" });
-    toast.success(`Draft ready for ${people}. Review it and send.`);
-    navigateToOrg(comms.path(`/compose?id=${res.draftId}`));
-  } catch (error: any) {
-    toast.error(error?.data?.message || "Couldn't make the draft");
-  } finally {
-    retrying.value = false;
-  }
+  await retrying.run(async () => {
+    try {
+      const res = await $fetch<{ draftId: string }>(`/api/email/${props.emailId}/retry-failed`, { method: "POST" });
+      toast.success(`Draft ready for ${people}. Review it and send.`);
+      await navigateToOrg(comms.path(`/compose?id=${res.draftId}`));
+    } catch (error: any) {
+      toast.error(error?.data?.message || "Couldn't make the draft");
+    }
+  });
 };
 
 // Back to list
@@ -575,7 +576,8 @@ const deliveryItems = computed(() => {
                     v-if="retryPlan.memberIds.length"
                     size="sm"
                     variant="outline"
-                    :disabled="retrying"
+                    :saving="retrying.is()"
+                    saving-label="Making draft…"
                     data-testid="detail-retry-failed"
                     @click="handleRetryFailed"
                   >
@@ -621,7 +623,8 @@ const deliveryItems = computed(() => {
                   v-if="resendPlan.memberIds.length"
                   size="sm"
                   variant="outline"
-                  :disabled="resending"
+                  :saving="resending.is()"
+                  saving-label="Making draft…"
                   data-testid="detail-resend-open"
                   @click="resendSheetOpen = true"
                 >
@@ -1023,14 +1026,14 @@ const deliveryItems = computed(() => {
           </div>
           <template #footer>
             <AppButton variant="outline" data-testid="resend-sheet-cancel" @click="resendSheetOpen = false">Cancel</AppButton>
-            <AppButton :disabled="resending || !resendPeople.length" data-testid="resend-sheet-confirm" @click="handleResendUnknown">
+            <AppButton :disabled="!resendPeople.length" data-testid="resend-sheet-confirm" @click="handleResendUnknown">
               Make Draft for {{ peopleLabel(resendPeople.length) }}
             </AppButton>
           </template>
         </AppBottomSheet>
 
         <!-- Delete Confirmation Dialog -->
-        <Dialog v-model:open="showDeleteDialog">
+        <Dialog :open="showDeleteDialog" @update:open="(v) => deleting.active.value || (showDeleteDialog = v)">
           <AppDialogContent>
             <DialogHeader>
               <DialogTitle>{{ email?.status === "draft" ? "Delete Draft" : "Remove Failed Email" }}</DialogTitle>
@@ -1043,11 +1046,11 @@ const deliveryItems = computed(() => {
                 </template>
               </DialogDescription>
             </DialogHeader>
-            <DialogFooter>
+            <DialogFooter :ref="deleting.root">
               <AppButton variant="outline" @click="showDeleteDialog = false">
                 Cancel
               </AppButton>
-              <AppButton variant="destructive" @click="handleDelete">
+              <AppButton variant="destructive" :saving="deleting.is()" :saving-label="email?.status === 'draft' ? 'Deleting…' : 'Removing…'" @click="handleDelete">
                 {{ email?.status === 'draft' ? 'Delete' : 'Remove' }}
               </AppButton>
             </DialogFooter>

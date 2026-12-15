@@ -102,28 +102,30 @@ const dirty = (p: GoverningReviewProvision) => textChanged(p) || detailsChanged(
 const anyDirty = computed(() => provisions.value.some(dirty));
 
 const reason = ref("");
-const busy = ref<string | null>(null);
+const saving = useSaving();
 const message = (error: any, fallback: string) => error?.data?.message || error?.message || fallback;
 // `settled` lists the provisions whose stored text this call changed: what was
 // typed for them is dropped only once the new text has arrived, so the box can
 // never be left holding the old text as an unsaved change.
-const run = async (id: string, work: () => Promise<unknown>, done?: string, settled: string[] = []) => {
-  if (busy.value) return;
-  busy.value = id;
-  try {
-    await work();
-    if (done) toast.success(done);
-    await refresh();
-    for (const key of settled) {
-      delete drafts[key];
-      delete cursors[key];
-    }
-  } catch (error) {
-    toast.error(message(error, "That did not work."));
-  } finally {
-    busy.value = null;
-  }
-};
+// The page is held meanwhile, so nothing is typed into a box about to be dropped.
+const run = (id: string, work: () => Promise<unknown>, done?: string, settled: string[] = [], button = "save") =>
+  saving.run(
+    id,
+    async () => {
+      try {
+        await work();
+        if (done) toast.success(done);
+        await refresh();
+        for (const key of settled) {
+          delete drafts[key];
+          delete cursors[key];
+        }
+      } catch (error) {
+        toast.error(message(error, "That did not work."));
+      }
+    },
+    { button }
+  );
 
 const save = (p: GoverningReviewProvision) =>
   run(
@@ -144,7 +146,7 @@ const save = (p: GoverningReviewProvision) =>
   );
 const discard = (p: GoverningReviewProvision) => delete drafts[p.id];
 
-const setState = (p: GoverningReviewProvision, state: ReviewState) => run(p.id, () => api.setReviewState(p.id, state));
+const setState = (p: GoverningReviewProvision, state: ReviewState) => run(p.id, () => api.setReviewState(p.id, state), undefined, [], state);
 
 // The cursor's place in each text box, kept as the reviewer clicks and types.
 const cursors = reactive<Record<string, number>>({});
@@ -158,7 +160,8 @@ const split = (p: GoverningReviewProvision) =>
     p.id,
     () => api.splitProvision(p.id, storedOffset(p.text, cursors[p.id] ?? 0)),
     "Split in two",
-    [p.id]
+    [p.id],
+    "split"
   );
 
 const indexOf = (p: GoverningReviewProvision) => provisions.value.findIndex((x) => x.id === p.id);
@@ -166,7 +169,7 @@ const nextOf = (p: GoverningReviewProvision) => provisions.value[indexOf(p) + 1]
 const merge = (p: GoverningReviewProvision) => {
   const next = nextOf(p);
   if (!next) return;
-  return run(p.id, () => api.mergeProvision(p.id), "Merged", [p.id, next.id]);
+  return run(p.id, () => api.mergeProvision(p.id), "Merged", [p.id, next.id], "merge");
 };
 const move = (p: GoverningReviewProvision, by: -1 | 1) => {
   const ids = provisions.value.map((x) => x.id);
@@ -174,14 +177,14 @@ const move = (p: GoverningReviewProvision, by: -1 | 1) => {
   const to = from + by;
   if (to < 0 || to >= ids.length) return;
   [ids[from], ids[to]] = [ids[to]!, ids[from]!];
-  return run(p.id, () => api.reorderProvisions(documentId.value, ids));
+  return run(p.id, () => api.reorderProvisions(documentId.value, ids), undefined, [], "move");
 };
 
 // Drag a provision by its handle onto another to put it there. The server
 // gets the whole new order, as with the arrows, and records it.
 const dragging = ref<string | null>(null);
 const dragOver = ref<string | null>(null);
-const canDrag = (p: GoverningReviewProvision) => isDraft.value && !busy.value && !anyDirty.value && !!p;
+const canDrag = (p: GoverningReviewProvision) => isDraft.value && !saving.active.value && !anyDirty.value && !!p;
 const startDrag = (p: GoverningReviewProvision, event: DragEvent) => {
   dragging.value = p.id;
   event.dataTransfer?.setData("text/plain", p.id);
@@ -201,7 +204,7 @@ const dropOn = (target: GoverningReviewProvision) => {
   if (from < 0 || to < 0) return;
   ids.splice(from, 1);
   ids.splice(to, 0, moved);
-  return run(moved, () => api.reorderProvisions(documentId.value, ids));
+  return run(moved, () => api.reorderProvisions(documentId.value, ids), undefined, [], "move");
 };
 
 // The page image can be turned and enlarged in place: a survey sheet is often
@@ -290,7 +293,7 @@ const blockerText = computed(() => {
 </script>
 
 <template>
-  <div class="min-h-screen t-bg t-text t-transition">
+  <div :ref="saving.root" class="min-h-screen t-bg t-text t-transition">
     <PageContainer class="space-y-6">
       <div v-if="waiting" class="py-24 flex justify-center"><div class="spinner-ios" /></div>
 
@@ -348,15 +351,16 @@ const blockerText = computed(() => {
               <template v-if="isDraft && blockerText"> · {{ blockerText }}</template>
             </span>
             <template v-if="isDraft">
-              <AppButton variant="ghost" size="sm" class="text-destructive" :disabled="!!busy" @click="removeDraft">Delete Draft</AppButton>
-              <AppButton size="sm" :disabled="!data?.can_publish || anyDirty || !!busy" @click="publish">Publish</AppButton>
+              <AppButton variant="ghost" size="sm" class="text-destructive" :saving="saving.is('delete')" saving-label="Deleting…" @click="removeDraft">Delete Draft</AppButton>
+              <AppButton size="sm" :saving="saving.is('publish')" saving-label="Publishing…" :disabled="!data?.can_publish || anyDirty" @click="publish">Publish</AppButton>
             </template>
             <AppButton
               v-else-if="doc.status === 'published'"
               variant="ghost"
               size="sm"
               class="text-destructive"
-              :disabled="!!busy || anyDirty || !reason.trim()"
+              :saving="saving.is('unpublish')"
+              :disabled="anyDirty || !reason.trim()"
               :title="reason.trim() ? undefined : 'Give a reason below first'"
               @click="unpublish"
             >
@@ -526,40 +530,41 @@ const blockerText = computed(() => {
 
               <div class="flex flex-wrap items-center gap-2">
                 <template v-if="dirty(p)">
-                  <AppButton size="sm" :disabled="!!busy || !draftOf(p).text.length || (!isDraft && !reason.trim())" @click="save(p)">
-                    <Icon v-if="busy === p.id" name="lucide:loader-2" class="w-4 h-4 mr-1.5 animate-spin" /> Save Changes
+                  <AppButton size="sm" :saving="saving.is(p.id, 'save')" :disabled="!draftOf(p).text.length || (!isDraft && !reason.trim())" @click="save(p)">
+                    Save Changes
                   </AppButton>
-                  <AppButton variant="ghost" size="sm" :disabled="!!busy" @click="discard(p)">Discard</AppButton>
+                  <AppButton variant="ghost" size="sm" @click="discard(p)">Discard</AppButton>
                   <span v-if="!isDraft && !reason.trim()" class="type-meta t-text-muted">Give a reason above to save.</span>
                 </template>
                 <template v-else>
                   <AppButton
                     v-if="p.review_state === 'ocr_draft'"
                     size="sm"
-                    :disabled="!!busy || p.markers[BLOCKING_MARKER] > 0"
+                    :saving="saving.is(p.id, 'reviewed')"
+                    :disabled="p.markers[BLOCKING_MARKER] > 0"
                     :title="p.markers[BLOCKING_MARKER] > 0 ? `Replace every ${BLOCKING_MARKER} first` : undefined"
                     @click="setState(p, 'reviewed')"
                   >
                     Mark Reviewed
                   </AppButton>
-                  <AppButton v-if="p.review_state === 'reviewed'" size="sm" variant="outline" :disabled="!!busy" @click="setState(p, 'verified')">
+                  <AppButton v-if="p.review_state === 'reviewed'" size="sm" variant="outline" :saving="saving.is(p.id, 'verified')" @click="setState(p, 'verified')">
                     Mark Verified
                   </AppButton>
-                  <AppButton v-if="isDraft && p.review_state !== 'ocr_draft'" size="sm" variant="ghost" :disabled="!!busy" @click="setState(p, 'ocr_draft')">
+                  <AppButton v-if="isDraft && p.review_state !== 'ocr_draft'" size="sm" variant="ghost" :saving="saving.is(p.id, 'ocr_draft')" @click="setState(p, 'ocr_draft')">
                     Reopen
                   </AppButton>
                   <template v-if="isDraft">
                     <span class="flex-1" />
-                    <AppButton size="sm" variant="outline" :disabled="!!busy || !canSplit(p)" title="Click in the text where the next provision starts" @click="split(p)">
+                    <AppButton size="sm" variant="outline" :saving="saving.is(p.id, 'split')" :disabled="!canSplit(p)" title="Click in the text where the next provision starts" @click="split(p)">
                       <Icon name="lucide:scissors" class="w-4 h-4 mr-1.5" /> Split at Cursor
                     </AppButton>
-                    <AppButton size="sm" variant="outline" :disabled="!!busy || !nextOf(p) || dirty(nextOf(p)!)" @click="merge(p)">
+                    <AppButton size="sm" variant="outline" :saving="saving.is(p.id, 'merge')" :disabled="!nextOf(p) || dirty(nextOf(p)!)" @click="merge(p)">
                       <Icon name="lucide:merge" class="w-4 h-4 mr-1.5" /> Merge with Next
                     </AppButton>
-                    <AppButton size="sm" variant="ghost" :disabled="!!busy || indexOf(p) === 0" aria-label="Move up" @click="move(p, -1)">
+                    <AppButton size="sm" variant="ghost" :disabled="indexOf(p) === 0" aria-label="Move up" @click="move(p, -1)">
                       <Icon name="lucide:arrow-up" class="w-4 h-4" />
                     </AppButton>
-                    <AppButton size="sm" variant="ghost" :disabled="!!busy || !nextOf(p)" aria-label="Move down" @click="move(p, 1)">
+                    <AppButton size="sm" variant="ghost" :disabled="!nextOf(p)" aria-label="Move down" @click="move(p, 1)">
                       <Icon name="lucide:arrow-down" class="w-4 h-4" />
                     </AppButton>
                   </template>

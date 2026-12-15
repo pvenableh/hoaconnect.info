@@ -53,7 +53,7 @@ const routeSlug = computed(() => String(route.params.page ?? ""));
 // ── State ───────────────────────────────────────────────────────────────────
 const loading = ref(true);
 const loadError = ref<string | null>(null);
-const saving = ref(false);
+const saving = useSaving();
 const saved = ref<PageHead | null>(null);
 const savedBody = ref<PageBlock[]>([]);
 const missing = ref<string[]>([]);
@@ -251,64 +251,72 @@ async function loadPreview() {
 watch(audience, () => void loadPreview());
 
 // ── Save ────────────────────────────────────────────────────────────────────
-async function save() {
-  if (!saved.value || saving.value) return;
+async function save(key: "save" | "publish" | "unpublish" = "save") {
+  if (!saved.value) return;
   const problem = pageSaveProblem(blocks.value);
   if (problem) {
     expandedId.value = problem.id;
     toast.error(problem.message);
     return;
   }
-  saving.value = true;
-  const slugBefore = saved.value.slug;
-  try {
-    const { page, body } = await pagesApi.update(saved.value.id, {
-      title: draft.title.trim(),
-      pageSlug: draft.pageSlug.trim().toLowerCase(),
-      intro: draft.intro.trim() || null,
-      cover: draft.cover,
-      visibility: draft.visibility,
-      status: draft.status,
-      navSlot: draft.navSlot,
-      navIcon: draft.navIcon.trim() || null,
-      blocks: blocks.value,
-    });
-    // The answer is the page as stored: start again from it.
-    const head: PageHead = {
-      id: page.id,
-      slug: page.slug,
-      title: page.title,
-      intro: page.intro,
-      cover: page.cover,
-      visibility: page.visibility,
-      nav_slot: page.nav_slot,
-      nav_icon: page.nav_icon,
-      status: page.status,
-      sort: page.sort,
-      published_at: page.published_at,
-      date_updated: page.date_updated,
-    };
-    apply(head, body);
-    await nextTick();
-    baseline.value = snapshot();
-    toast.success(page.status === "published" ? "Page saved and published" : "Draft saved");
-    if (page.slug !== slugBefore) {
-      await router.replace(buildOrgPath(`${base.value}/${encodeURIComponent(page.slug)}`));
+  const { id, slug: slugBefore } = saved.value;
+  const sent = snapshot();
+  await saving.run(key, async () => {
+    try {
+      const { page, body } = await pagesApi.update(id, {
+        title: draft.title.trim(),
+        pageSlug: draft.pageSlug.trim().toLowerCase(),
+        intro: draft.intro.trim() || null,
+        cover: draft.cover,
+        visibility: draft.visibility,
+        status: draft.status,
+        navSlot: draft.navSlot,
+        navIcon: draft.navIcon.trim() || null,
+        blocks: blocks.value,
+      });
+      // The answer is the page as stored: start again from it.
+      const head: PageHead = {
+        id: page.id,
+        slug: page.slug,
+        title: page.title,
+        intro: page.intro,
+        cover: page.cover,
+        visibility: page.visibility,
+        nav_slot: page.nav_slot,
+        nav_icon: page.nav_icon,
+        status: page.status,
+        sort: page.sort,
+        published_at: page.published_at,
+        date_updated: page.date_updated,
+      };
+      // Unless a picture finished uploading meanwhile: then the draft stays as
+      // it is on the screen, and counts as unsaved.
+      if (snapshot() === sent) {
+        apply(head, body);
+        await nextTick();
+        baseline.value = snapshot();
+      } else {
+        saved.value = head;
+        savedBody.value = structuredClone(body);
+        baseline.value = sent;
+      }
+      toast.success(page.status === "published" ? "Page saved and published" : "Draft saved");
+      if (page.slug !== slugBefore) {
+        await router.replace(buildOrgPath(`${base.value}/${encodeURIComponent(page.slug)}`));
+      }
+      // Refetch the flags and the preview for the saved body.
+      const res = await pagesApi.get(page.slug).catch(() => null);
+      if (res?.missing) missing.value = res.missing;
+      void loadPreview();
+    } catch (e) {
+      toast.error(pageErrorOf(e, "The page could not be saved.").message);
     }
-    // Refetch the flags and the preview for the saved body.
-    const res = await pagesApi.get(page.slug).catch(() => null);
-    if (res?.missing) missing.value = res.missing;
-    void loadPreview();
-  } catch (e) {
-    toast.error(pageErrorOf(e, "The page could not be saved.").message);
-  } finally {
-    saving.value = false;
-  }
+  });
 }
 
 async function publish() {
   draft.status = "published";
-  await save();
+  await save("publish");
   // A refused save leaves the draft saying published: put it back.
   if (dirty.value && saved.value?.status !== "published") draft.status = "draft";
 }
@@ -321,7 +329,7 @@ async function unpublish() {
   });
   if (!ok) return;
   draft.status = "draft";
-  await save();
+  await save("unpublish");
   if (dirty.value && saved.value?.status === "published") draft.status = "published";
 }
 
@@ -334,14 +342,17 @@ async function removePage() {
     destructive: true,
   });
   if (!ok) return;
-  try {
-    await pagesApi.remove(saved.value.id);
-    baseline.value = snapshot();
-    toast.success("Page deleted");
-    await navigateTo(listPath.value);
-  } catch (e) {
-    toast.error(pageErrorOf(e, "The page could not be deleted.").message);
-  }
+  const { id } = saved.value;
+  await saving.run("delete", async () => {
+    try {
+      await pagesApi.remove(id);
+      baseline.value = snapshot();
+      toast.success("Page deleted");
+      await navigateTo(listPath.value);
+    } catch (e) {
+      toast.error(pageErrorOf(e, "The page could not be deleted.").message);
+    }
+  });
 }
 
 onBeforeRouteLeave(async () => {
@@ -354,7 +365,7 @@ useHead({ title: computed(() => (draft.title ? `${draft.title} · Pages` : "Page
 </script>
 
 <template>
-  <div class="min-h-screen t-bg t-text">
+  <div :ref="saving.root" class="min-h-screen t-bg t-text">
     <PageContainer class="space-y-5">
       <div class="flex flex-wrap items-start justify-between gap-4">
         <div class="min-w-0">
@@ -386,22 +397,22 @@ useHead({ title: computed(() => (draft.title ? `${draft.title} · Pages` : "Page
           >
             <Icon name="lucide:external-link" class="w-4 h-4 mr-1.5" /> View
           </AppButton>
-          <AppButton variant="ghost" size="sm" class="text-destructive" data-testid="page-delete" @click="removePage">
+          <AppButton variant="ghost" size="sm" class="text-destructive" :saving="saving.is('delete')" saving-label="Deleting…" data-testid="page-delete" @click="removePage">
             <Icon name="lucide:trash-2" class="w-4 h-4 mr-1.5" /> Delete
           </AppButton>
           <AppButton
             v-if="saved.status !== 'published'"
             variant="outline"
             size="sm"
-            :disabled="saving"
+            :saving="saving.is('publish')"
+            saving-label="Publishing…"
             data-testid="page-publish"
             @click="publish"
           >
             <Icon name="lucide:send" class="w-4 h-4 mr-1.5" /> Publish
           </AppButton>
-          <AppButton size="sm" :disabled="saving || !dirty" data-testid="page-save" @click="save">
-            <Icon v-if="saving" name="lucide:loader-2" class="w-4 h-4 mr-1.5 animate-spin" />
-            <Icon v-else name="lucide:check" class="w-4 h-4 mr-1.5" />
+          <AppButton size="sm" :saving="saving.is()" :disabled="!dirty" data-testid="page-save" @click="save()">
+            <Icon name="lucide:check" class="w-4 h-4 mr-1.5" />
             Save
           </AppButton>
         </div>
@@ -427,7 +438,8 @@ useHead({ title: computed(() => (draft.title ? `${draft.title} · Pages` : "Page
             v-if="saved.status !== 'published'"
             type="button"
             size="sm"
-            :disabled="saving"
+            :saving="saving.is('publish')"
+            saving-label="Publishing…"
             data-testid="page-phone-publish"
             @click="publish"
           >
@@ -438,7 +450,7 @@ useHead({ title: computed(() => (draft.title ? `${draft.title} · Pages` : "Page
             type="button"
             variant="outline"
             size="sm"
-            :disabled="saving"
+            :saving="saving.is('unpublish')"
             data-testid="page-phone-unpublish"
             @click="unpublish"
           >

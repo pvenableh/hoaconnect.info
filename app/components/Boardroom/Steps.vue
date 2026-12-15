@@ -17,7 +17,10 @@ import type { DirectorPlanStep } from "#core/app/composables/useDirectorLayer";
 
 const props = defineProps<{
   steps: DirectorPlanStep[];
-  busyId?: string | null;
+  /** Is this step being decided? Asked per step: two can run at once. */
+  isBusy?: (id: string) => boolean;
+  /** The page's `@edit`, passed on as a prop so the card waits for its answer. */
+  onEdit?: (id: string, payload: Record<string, any>) => unknown;
   /** Steps the planner wanted but could not queue, with the reason. */
   skipped?: Array<{ actionType: string; reason: string }>;
 }>();
@@ -26,7 +29,6 @@ const emit = defineEmits<{
   (e: "approve", id: string): void;
   (e: "reject", id: string): void;
   (e: "undo", id: string): void;
-  (e: "edit", id: string, payload: Record<string, any>): void;
 }>();
 
 /**
@@ -75,11 +77,11 @@ const outstanding = computed(() => props.steps.length - decided.value);
         <div class="min-w-0 flex-1">
           <AiActionCard
             :action="asRow(s)"
-            :busy="busyId === String(s.id)"
+            :busy="isBusy?.(String(s.id))"
             @approve="emit('approve', $event)"
             @reject="emit('reject', $event)"
             @undo="emit('undo', $event)"
-            @edit="(id, payload) => emit('edit', id, payload)"
+            :on-edit="onEdit"
           />
         </div>
       </li>

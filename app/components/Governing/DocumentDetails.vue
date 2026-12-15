@@ -39,8 +39,8 @@ const NUMBERS = ["or_page_start", "or_page_end"] as const;
 type Field = "kind" | "amends" | (typeof TEXT)[number] | (typeof DATES)[number] | (typeof NUMBERS)[number];
 
 // Everything is held as the text the boxes show; a date keeps its day only.
-const stored = (field: Field): string => {
-  const value = props.document[field];
+const stored = (field: Field, document: typeof props.document = props.document): string => {
+  const value = document[field];
   if (field === "amends") return typeof value === "string" ? value : ((value as { id?: string } | null)?.id ?? NONE);
   if (value == null) return "";
   return (DATES as readonly string[]).includes(field) ? String(value).slice(0, 10) : String(value);
@@ -48,15 +48,26 @@ const stored = (field: Field): string => {
 const FIELDS: Field[] = ["kind", "amends", ...TEXT, ...DATES, ...NUMBERS];
 const blank = () => Object.fromEntries(FIELDS.map((f) => [f, stored(f)])) as Record<Field, string>;
 const form = reactive(blank());
-watch(() => props.document, () => Object.assign(form, blank()));
+/** The answer to our own save: every box starts again from what was stored. */
+let settled = false;
+// The page reads the document again after any change on it (a provision saved,
+// its status): boxes being edited here keep what was typed.
+watch(
+  () => props.document,
+  (now, before) => {
+    const all = settled || now.id !== before.id;
+    settled = false;
+    for (const f of FIELDS) if (all || String(form[f] ?? "").trim() === stored(f, before)) form[f] = stored(f);
+  }
+);
 
 const published = computed(() => props.document.status !== "draft" && props.document.status !== "in_review");
 const reason = ref("");
 const changed = computed(() => FIELDS.filter((f) => String(form[f] ?? "").trim() !== stored(f)));
-const saving = ref(false);
+const saving = useSaving();
 
 const save = async () => {
-  if (saving.value || !changed.value.length) return;
+  if (!changed.value.length) return;
   const edit: Record<string, unknown> = {};
   for (const field of changed.value) {
     const value = String(form[field] ?? "").trim();
@@ -65,24 +76,24 @@ const save = async () => {
     else if (field === "amends") edit[field] = value === NONE ? null : value;
     else edit[field] = value || null;
   }
-  saving.value = true;
-  try {
-    await editDocument(props.document.id, edit as DocumentEdit, reason.value.trim() || undefined);
-    toast.success("Details saved");
-    reason.value = "";
-    emit("saved");
-  } catch (error: any) {
-    toast.error(error?.data?.message || "Could not save the details.");
-  } finally {
-    saving.value = false;
-  }
+  await saving.run(async () => {
+    try {
+      await editDocument(props.document.id, edit as DocumentEdit, reason.value.trim() || undefined);
+      toast.success("Details saved");
+      reason.value = "";
+      settled = true;
+      emit("saved");
+    } catch (error: any) {
+      toast.error(error?.data?.message || "Could not save the details.");
+    }
+  });
 };
 </script>
 
 <template>
   <details class="ios-card p-4" data-testid="governing-document-details">
     <summary class="type-body t-text cursor-pointer">Document details</summary>
-    <form class="mt-4 space-y-3" @submit.prevent="save">
+    <form :ref="saving.root" class="mt-4 space-y-3" @submit.prevent="save">
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <div class="space-y-1 sm:col-span-2">
           <Label for="gov-doc-title">Title</Label>
@@ -149,7 +160,7 @@ const save = async () => {
       </div>
       <div class="flex flex-wrap items-center justify-end gap-2">
         <span v-if="published && changed.length && !reason.trim()" class="type-meta t-text-muted">Give a reason to save.</span>
-        <AppButton type="submit" size="sm" :disabled="saving || !changed.length || !String(form.title ?? '').trim() || (published && !reason.trim())">
+        <AppButton type="submit" size="sm" :saving="saving.is()" :disabled="!changed.length || !String(form.title ?? '').trim() || (published && !reason.trim())">
           Save Details
         </AppButton>
       </div>

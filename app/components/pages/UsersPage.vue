@@ -293,7 +293,7 @@ const approveForm = reactive({
   roleId: config.public.directusRoleMember as string,
   unitId: null as string | null,
 });
-const isApproving = ref(false);
+const approving = useSaving();
 
 const openApproveModal = (request: any) => {
   requestSheetOpen.value = false;
@@ -306,36 +306,35 @@ const openApproveModal = (request: any) => {
 const handleApproveRequest = async () => {
   if (!selectedRequest.value) return;
 
-  isApproving.value = true;
-  try {
-    await $fetch("/api/hoa/approve-join-request", {
-      method: "POST",
-      body: {
-        requestId: selectedRequest.value.id,
-        roleId: approveForm.roleId,
-        unitId: approveForm.unitId,
-      },
-    });
+  await approving.run(async () => {
+    try {
+      await $fetch("/api/hoa/approve-join-request", {
+        method: "POST",
+        body: {
+          requestId: selectedRequest.value.id,
+          roleId: approveForm.roleId,
+          unitId: approveForm.unitId,
+        },
+      });
 
-    toast.success("Join request approved", {
-      description: `${selectedRequest.value.user?.first_name} ${selectedRequest.value.user?.last_name} is now a member.`,
-    });
+      toast.success("Join request approved", {
+        description: `${selectedRequest.value.user?.first_name} ${selectedRequest.value.user?.last_name} is now a member.`,
+      });
 
-    showApproveModal.value = false;
-    await Promise.all([refreshJoinRequests(), refreshMembers()]);
-  } catch (error: any) {
-    toast.error("Failed to approve request", {
-      description: error?.data?.message || error?.message || "Please try again.",
-    });
-  } finally {
-    isApproving.value = false;
-  }
+      await Promise.all([refreshJoinRequests(), refreshMembers()]);
+      showApproveModal.value = false;
+    } catch (error: any) {
+      toast.error("Failed to approve request", {
+        description: error?.data?.message || error?.message || "Please try again.",
+      });
+    }
+  });
 };
 
 // Decline a join request: a sheet with an optional reason, at every width.
 const declining = ref<any>(null);
 const declineReason = ref("");
-const isRejecting = ref<string | null>(null);
+const rejecting = useSaving();
 const askDecline = (request: any) => {
   requestSheetOpen.value = false;
   declineReason.value = "";
@@ -345,32 +344,31 @@ const handleRejectRequest = async () => {
   const request = declining.value;
   if (!request) return;
 
-  isRejecting.value = request.id;
-  try {
-    await $fetch("/api/hoa/reject-join-request", {
-      method: "POST",
-      body: {
-        requestId: request.id,
-        reason: declineReason.value.trim() || "Request rejected by administrator",
-      },
-    });
+  await rejecting.run(async () => {
+    try {
+      await $fetch("/api/hoa/reject-join-request", {
+        method: "POST",
+        body: {
+          requestId: request.id,
+          reason: declineReason.value.trim() || "Request rejected by administrator",
+        },
+      });
 
-    toast.success("Join request declined");
-    declining.value = null;
-    await refreshJoinRequests();
-  } catch (error: any) {
-    toast.error("Failed to decline request", {
-      description: error?.data?.message || error?.message || "Please try again.",
-    });
-  } finally {
-    isRejecting.value = null;
-  }
+      toast.success("Join request declined");
+      await refreshJoinRequests();
+      declining.value = null;
+    } catch (error: any) {
+      toast.error("Failed to decline request", {
+        description: error?.data?.message || error?.message || "Please try again.",
+      });
+    }
+  });
 };
 
 // Link a login to a member record: a sheet with a search (UsersLinkAccountSheet).
 const showConnectModal = ref(false);
 const selectedMemberForConnect = ref<any>(null);
-const isConnecting = ref(false);
+const connecting = useSaving();
 
 const openConnectModal = (member: any) => {
   selectedMemberForConnect.value = member;
@@ -378,44 +376,46 @@ const openConnectModal = (member: any) => {
 };
 
 const handleConnectUser = async (userId: string) => {
-  if (!selectedMemberForConnect.value || isConnecting.value) return;
+  if (!selectedMemberForConnect.value) return;
 
-  isConnecting.value = true;
-  try {
-    await $fetch("/api/hoa/connect-user-to-member", {
-      method: "POST",
-      body: {
-        memberId: selectedMemberForConnect.value.id,
-        userId,
-      },
-    });
+  await connecting.run(async () => {
+    try {
+      await $fetch("/api/hoa/connect-user-to-member", {
+        method: "POST",
+        body: {
+          memberId: selectedMemberForConnect.value.id,
+          userId,
+        },
+      });
 
-    toast.success("User connected to member", {
-      description: `Account linked to ${selectedMemberForConnect.value.first_name} ${selectedMemberForConnect.value.last_name}.`,
-    });
+      toast.success("User connected to member", {
+        description: `Account linked to ${selectedMemberForConnect.value.first_name} ${selectedMemberForConnect.value.last_name}.`,
+      });
 
-    showConnectModal.value = false;
-    await Promise.all([refreshMembers(), refreshMembersWithoutAccounts()]);
-  } catch (error: any) {
-    toast.error("Failed to connect user", {
-      description: error?.data?.message || error?.message || "Please try again.",
-    });
-  } finally {
-    isConnecting.value = false;
-  }
+      await Promise.all([refreshMembers(), refreshMembersWithoutAccounts()]);
+      showConnectModal.value = false;
+    } catch (error: any) {
+      toast.error("Failed to connect user", {
+        description: error?.data?.message || error?.message || "Please try again.",
+      });
+    }
+  });
 };
 
 // Update member status
+const statuses = useSaving({ rows: true });
 const handleUpdateStatus = async (member: any, newStatus: string) => {
-  try {
-    await updateMember(member.id, { status: newStatus });
-    toast.success("Member status updated");
-    await refreshMembers();
-  } catch (error: any) {
-    toast.error("Failed to update status", {
-      description: error?.message || "Please try again.",
-    });
-  }
+  await statuses.run(member.id, async () => {
+    try {
+      await updateMember(member.id, { status: newStatus });
+      toast.success("Member status updated");
+      await refreshMembers();
+    } catch (error: any) {
+      toast.error("Failed to update status", {
+        description: error?.message || "Please try again.",
+      });
+    }
+  });
 };
 
 // Utility functions
@@ -616,7 +616,7 @@ useSeoMeta({
                   </div>
                   <DropdownMenu>
                     <DropdownMenuTrigger as-child>
-                      <AppButton variant="ghost" size="icon-sm" aria-label="Account actions">
+                      <AppButton variant="ghost" size="icon-sm" aria-label="Account actions" :disabled="statuses.is(row.id)">
                         <Icon name="lucide:more-horizontal" />
                       </AppButton>
                     </DropdownMenuTrigger>
@@ -736,7 +736,6 @@ useSeoMeta({
                           @click="askDecline(request)"
                           size="sm"
                           variant="destructive"
-                          :disabled="isRejecting === request.id"
                         >
                           <Icon name="lucide:x" class="w-4 h-4 mr-1" />
                           Decline
@@ -829,9 +828,8 @@ useSeoMeta({
             title="Approve Join Request"
             description="Approve this request and create a member record for the user."
             size="md"
-            :persistent="isApproving"
           >
-              <form v-if="selectedRequest" id="approve-join-request-form" class="grid gap-4 py-4" data-testid="approve-sheet" @submit.prevent="handleApproveRequest">
+              <form v-if="selectedRequest" id="approve-join-request-form" :ref="approving.root" class="grid gap-4 py-4" data-testid="approve-sheet" @submit.prevent="handleApproveRequest">
                 <!-- User Info -->
                 <div class="flex items-center gap-4 p-4 t-bg-subtle rounded-lg">
                   <div
@@ -908,16 +906,10 @@ useSeoMeta({
                   type="button"
                   @click="showApproveModal = false"
                   variant="outline"
-                  :disabled="isApproving"
                 >
                   Cancel
                 </AppButton>
-                <AppButton type="submit" form="approve-join-request-form" :disabled="isApproving" data-testid="approve-confirm">
-                  <Icon
-                    v-if="isApproving"
-                    name="lucide:loader-2"
-                    class="w-4 h-4 mr-2 animate-spin"
-                  />
+                <AppButton type="submit" form="approve-join-request-form" :saving="approving.is()" saving-label="Approving…" data-testid="approve-confirm">
                   Approve & Create Member
                 </AppButton>
               </template>
@@ -952,18 +944,17 @@ useSeoMeta({
             :open="!!declining"
             :title="declining ? `Decline ${requesterName(declining)}'s request?` : 'Decline'"
             :description="declining ? 'They will not be added to this community.' : undefined"
-            :persistent="!!isRejecting"
             @update:open="(v: boolean) => !v && (declining = null)"
           >
-            <form v-if="declining" class="space-y-4 p-1" data-testid="decline-sheet" @submit.prevent="handleRejectRequest">
+            <form v-if="declining" :ref="rejecting.root" class="space-y-4 p-1" data-testid="decline-sheet" @submit.prevent="handleRejectRequest">
               <div class="space-y-1.5">
                 <label for="decline-join-reason" class="text-sm font-medium t-text">Reason (optional)</label>
                 <AppTextarea id="decline-join-reason" v-model="declineReason" rows="3" data-testid="decline-reason" />
               </div>
               <div class="flex flex-wrap justify-end gap-2">
                 <AppButton type="button" variant="ghost" class="min-h-11" @click="declining = null">Cancel</AppButton>
-                <AppButton type="submit" variant="destructive" class="min-h-11" :disabled="!!isRejecting" data-testid="decline-confirm">
-                  {{ isRejecting ? "Declining…" : "Decline" }}
+                <AppButton type="submit" variant="destructive" class="min-h-11" :saving="rejecting.is()" saving-label="Declining…" data-testid="decline-confirm">
+                  Decline
                 </AppButton>
               </div>
             </form>
@@ -973,7 +964,7 @@ useSeoMeta({
           <UsersLinkAccountSheet
             v-model:open="showConnectModal"
             :member="selectedMemberForConnect"
-            :busy="isConnecting"
+            :busy="connecting.active.value"
             @pick="handleConnectUser"
           />
         </div>

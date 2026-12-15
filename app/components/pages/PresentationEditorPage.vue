@@ -49,22 +49,28 @@ watch(orgId, (next, previous) => next && next !== previous && load());
 
 const deck = computed(() => state.deck);
 const published = computed(() => deck.value?.status === "published");
-const busy = ref<string | null>(null);
+// One write per button; different writes run side by side, so none is dropped.
+const saves = useSaving({ rows: true });
+const detailsSaving = useSaving();
+const sheetSaving = useSaving();
 
 /** Run one write; a failure is a toast and changes nothing. */
-async function run(name: string, work: () => Promise<void>, fallback: string, done?: string) {
-  if (busy.value) return false;
-  busy.value = name;
-  try {
-    await work();
-    if (done) toast.success(done);
-    return true;
-  } catch (e) {
-    toast.error(requestMessage(e, fallback));
-    return false;
-  } finally {
-    busy.value = null;
-  }
+async function run(name: string, work: () => Promise<void>, fallback: string, done?: string, choice?: unknown) {
+  const held = name === "details" ? detailsSaving : name === "alt" || name === "live" ? sheetSaving : saves;
+  return await held.run(
+    name,
+    async () => {
+      try {
+        await work();
+        if (done) toast.success(done);
+        return true;
+      } catch (e) {
+        toast.error(requestMessage(e, fallback));
+        return false;
+      }
+    },
+    choice === undefined ? undefined : { choice }
+  );
 }
 
 // ---- Details ----
@@ -83,7 +89,7 @@ function togglePublished() {
   return run("status", () => editor.patch({ status: next }), "Couldn't change the presentation", next === "published" ? "Published" : "Back to draft");
 }
 function setShowBefore(value: boolean) {
-  return run("early", () => editor.patch({ show_before_meeting: value }), "Couldn't change the presentation");
+  return run("early", () => editor.patch({ show_before_meeting: value }), "Couldn't change the presentation", undefined, value);
 }
 
 // ---- Slides ----
@@ -166,7 +172,7 @@ const slideName = (index: number) => `slide ${index + 1}`;
 
 async function removeSlide(slide: EditorSlide, index: number) {
   if (!(await confirm({ title: `Delete ${slideName(index)}?`, body: "Its image is deleted too. This cannot be undone.", confirmLabel: "Delete", destructive: true }))) return;
-  await run("slide", () => editor.removeSlide(slide.id), "Couldn't delete the slide", "Slide deleted");
+  await run(`slide-${slide.id}`, () => editor.removeSlide(slide.id), "Couldn't delete the slide", "Slide deleted");
 }
 
 // ---- Live slides: a poll of this community, any status ----
@@ -265,7 +271,7 @@ async function removeDeck() {
         back-label="Presentations"
       >
         <template v-if="deck" #actions>
-          <AppButton variant="outline" :disabled="busy === 'status'" data-testid="deck-publish" @click="togglePublished">
+          <AppButton variant="outline" :saving="saves.is('status')" data-testid="deck-publish" @click="togglePublished">
             <Icon :name="published ? 'lucide:eye-off' : 'lucide:send'" class="size-4 mr-1.5" />
             {{ published ? "Unpublish" : "Publish" }}
           </AppButton>
@@ -321,7 +327,7 @@ async function removeDeck() {
         <!-- Details -->
         <section class="ios-card p-4 sm:p-5" aria-labelledby="deck-details-heading">
           <h2 id="deck-details-heading" class="type-card t-text">Details</h2>
-          <form class="mt-4 space-y-4" @submit.prevent="saveDetails">
+          <form class="mt-4 space-y-4" :ref="detailsSaving.root" @submit.prevent="saveDetails">
             <div>
               <label for="deck-title" class="block text-sm font-medium t-text-secondary mb-1.5">Title</label>
               <AppInput id="deck-title" v-model="details.title" :maxlength="MAX_DECK_TITLE_LENGTH" />
@@ -331,8 +337,7 @@ async function removeDeck() {
               <AppTextarea id="deck-description" v-model="details.description" rows="2" />
             </div>
             <div class="flex justify-end">
-              <AppButton type="submit" :disabled="!detailsDirty || busy === 'details'">
-                <span v-if="busy === 'details'" class="spinner-ios spinner-ios--sm mr-1.5" />
+              <AppButton type="submit" :saving="detailsSaving.is('details')" :disabled="!detailsDirty">
                 Save details
               </AppButton>
             </div>
@@ -345,7 +350,7 @@ async function removeDeck() {
                 Off: members see it once a meeting it is on has started. Either way it has to be published and on a published meeting.
               </p>
             </div>
-            <AppSwitch id="deck-early" :model-value="deck.show_before_meeting" :disabled="busy === 'early'" @update:model-value="setShowBefore" />
+            <AppSwitch id="deck-early" :model-value="saves.choice('early', deck.show_before_meeting)" :disabled="saves.is('early')" @update:model-value="setShowBefore" />
           </div>
         </section>
 
@@ -487,7 +492,7 @@ async function removeDeck() {
                     <AppButton v-if="element.kind === 'image'" type="button" size="icon" variant="ghost" class="size-8" :aria-label="`Alt text for ${slideName(index)}`" @click="editAlt(element, index)">
                       <Icon name="lucide:text-cursor-input" class="size-4" />
                     </AppButton>
-                    <AppButton type="button" size="icon" variant="ghost" class="size-8" :aria-label="`Delete ${slideName(index)}`" @click="removeSlide(element, index)">
+                    <AppButton type="button" size="icon" variant="ghost" class="size-8" :aria-label="`Delete ${slideName(index)}`" :disabled="saves.is(`slide-${element.id}`)" @click="removeSlide(element, index)">
                       <Icon name="lucide:trash-2" class="size-4 text-destructive" />
                     </AppButton>
                   </div>
@@ -500,7 +505,7 @@ async function removeDeck() {
         <!-- Delete -->
         <section class="flex flex-wrap items-center justify-between gap-3 border-t t-border pt-4">
           <p class="text-sm t-text-muted">Deleting a presentation deletes its slides and their images. Meetings it was on stay.</p>
-          <AppButton variant="outline" :disabled="busy === 'delete'" data-testid="deck-delete" @click="removeDeck">
+          <AppButton variant="outline" :saving="saves.is('delete')" saving-label="Deleting…" data-testid="deck-delete" @click="removeDeck">
             <Icon name="lucide:trash-2" class="size-4 mr-1.5 text-destructive" />
             Delete presentation
           </AppButton>
@@ -510,7 +515,7 @@ async function removeDeck() {
 
     <!-- Both sheets here open over the slide canvas: recede off (plan-ux-rollout W0.5). -->
     <AppBottomSheet v-model:open="showLive" :recede="false" title="Add a live slide" description="It shows a poll as it stands while you present. Results stay hidden in the room until you reveal them." size="md">
-      <div class="py-2" data-testid="live-poll-picker">
+      <div :ref="sheetSaving.root" class="py-2" data-testid="live-poll-picker">
         <div v-if="pollsLoading && !polls" class="flex justify-center py-8">
           <span class="spinner-ios" role="status" aria-label="Loading polls" />
         </div>
@@ -525,7 +530,6 @@ async function removeDeck() {
             <button
               type="button"
               class="flex w-full items-center gap-3 py-3 text-left disabled:opacity-50"
-              :disabled="busy === 'live'"
               @click="addPollSlide(poll)"
             >
               <Icon name="lucide:vote" class="size-5 shrink-0 t-text-muted" aria-hidden="true" />
@@ -547,7 +551,7 @@ async function removeDeck() {
     </AppBottomSheet>
 
     <AppBottomSheet v-model:open="showAlt" :recede="false" :title="`Alt text for ${slideName(altIndex)}`" description="Say what the slide shows, for people who cannot see it." size="md">
-      <form id="slide-alt-form" class="space-y-3 py-2" @submit.prevent="saveAlt">
+      <form id="slide-alt-form" :ref="sheetSaving.root" class="space-y-3 py-2" @submit.prevent="saveAlt">
         <div v-if="altSlide?.file" class="slide-thumb t-bg-subtle rounded-lg overflow-hidden">
           <img :src="slideImageUrl(altSlide.file, 960)" alt="" class="size-full object-contain" />
         </div>
@@ -559,8 +563,7 @@ async function removeDeck() {
       </form>
       <template #footer>
         <AppButton type="button" variant="outline" @click="showAlt = false">Cancel</AppButton>
-        <AppButton type="submit" form="slide-alt-form" :disabled="busy === 'alt'">
-          <span v-if="busy === 'alt'" class="spinner-ios spinner-ios--sm mr-1.5" />
+        <AppButton type="submit" form="slide-alt-form" :saving="sheetSaving.is('alt')">
           Save alt text
         </AppButton>
       </template>

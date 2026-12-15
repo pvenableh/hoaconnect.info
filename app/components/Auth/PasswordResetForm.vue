@@ -8,13 +8,13 @@ import { refDebounced } from "@vueuse/core";
 
 const { $gsap } = useNuxtApp();
 import { cn } from "@/lib/utils";
-import { Loader2, Check, X, CheckCircle2 } from "lucide-vue-next";
+import { Check, X, CheckCircle2 } from "lucide-vue-next";
 
 const props = defineProps<{
   class?: HTMLAttributes["class"];
   /** Set by the page once the server has said yes; the form never assumes it. */
   done?: boolean;
-  isLoading?: boolean;
+  saving?: boolean;
   token?: string;
 }>();
 
@@ -70,7 +70,6 @@ watch(debouncedPassword, (newPassword) => {
 });
 
 const onSubmit = handleSubmit((values) => {
-  if (props.isLoading) return;
   emit("submit", { password: values.password, token: props.token || "" });
 });
 
@@ -182,9 +181,8 @@ watch(
           </VeeField>
 
           <div class="flex flex-col gap-3 pt-3">
-            <AppButton type="submit" size="lg" class="w-full rounded-full" :disabled="isLoading">
-              <Loader2 v-if="isLoading" class="mr-2 h-4 w-4 animate-spin" />
-              {{ isLoading ? "Resetting password..." : "Reset password" }}
+            <AppButton type="submit" size="lg" class="w-full rounded-full" :saving="saving" saving-label="Resetting password…">
+              Reset password
             </AppButton>
           </div>
         </form>

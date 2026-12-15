@@ -112,6 +112,7 @@ const history = computed(() => {
 });
 const historyHidden = computed(() => (job.value?.assignees.length ?? 0) - history.value.length);
 
+const saving = useSaving();
 async function retire() {
   const j = job.value;
   if (!j) return;
@@ -122,7 +123,7 @@ async function retire() {
     cancelLabel: "Keep Job",
     destructive: true,
   });
-  if (ok) await reg.retireJob(j.id);
+  if (ok) await saving.run(() => reg.retireJob(j.id));
 }
 
 const facts = computed(() => {

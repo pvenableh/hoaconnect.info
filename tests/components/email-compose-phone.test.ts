@@ -184,3 +184,69 @@ describe("EmailComposePage on a phone", () => {
     expect(w.find("[data-testid=notice-stub]").attributes("data-subject")).toBe("Water off");
   });
 });
+
+/**
+ * One draft behind every button (docs/spec-saving-state.md). Send and the test
+ * send each store a new email as a draft first; Save draft, Send and Schedule
+ * then ignored that id and stored another, so a failed send tried again, or a
+ * test followed by the real send, left two copies. Nothing is sent here: both
+ * send calls are fakes.
+ */
+describe("EmailComposePage keeps one draft", () => {
+  const sendTestEmail = vi.fn(async () => ({ results: [], message: "ok", details: { totalFailed: 0 } }));
+  async function desk() {
+    phone.value = false;
+    confirmMock.mockResolvedValue(true);
+    vi.stubGlobal("useEmailSystem", () => ({
+      saveDraft, sendEmail, sendTestEmail, isSending: ref(false), isLoading: ref(false), defaultGreeting: "Hello", defaultSalutations: {},
+      getEmail: vi.fn(async () => ({ email: draft })), previewEmail: vi.fn(),
+    }));
+    const w = await mountPage();
+    const state = (w.findComponent(EmailComposePage).vm as any).$.setupState;
+    Object.assign(state.form, { subject: "Pool closed", content: "<p>Until Friday</p>" });
+    await flushPromises();
+    return { w, state };
+  }
+  const stored = () => saveDraft.mock.calls.map((c) => (c as any[])[0].emailId);
+
+  it("a send that failed is tried again on the same email", async () => {
+    sendEmail.mockRejectedValueOnce(new Error("down")).mockResolvedValueOnce({ emailId: "e1", stats: { total: 2, delivered: 2, failed: 0 } });
+    const { w } = await desk();
+    await w.find("[data-testid=desk-send]").trigger("click");
+    await flushPromises();
+    await w.find("[data-testid=desk-send]").trigger("click");
+    await flushPromises();
+    expect(stored()).toEqual([undefined]);
+    expect(sendEmail.mock.calls.map((c) => c[0].emailId)).toEqual(["e1", "e1"]);
+  });
+
+  it("after a test send, Save draft and Schedule write to the email the test stored", async () => {
+    const { w, state } = await desk();
+    state.testEmails = ["me@x.test"];
+    await state.handleTestEmail();
+    await w.find("[data-testid=desk-draft]").trigger("click");
+    await flushPromises();
+    state.scheduleEnabled = true;
+    state.scheduledAt = "2099-01-01T09:00";
+    await flushPromises();
+    await w.find("[data-testid=desk-schedule]").trigger("click");
+    await flushPromises();
+    expect(stored()).toEqual([undefined, "e1", "e1"]);
+  });
+
+  it("a phone schedule pressed twice is written once, with the sheet's button saying so", async () => {
+    draft = { id: "d2", subject: "Spring newsletter", content: "<mjml/>", content_mode: "mjml", status: "draft", recipient_filter: "all" };
+    confirmMock.mockResolvedValue(true);
+    let go!: () => void;
+    saveDraft.mockImplementationOnce(() => new Promise((r) => (go = () => r({ success: true, email: { id: "d2", status: "scheduled", subject: "s" } }))));
+    const w = await mountPage({ emailId: "d2" });
+    await w.find("[data-testid=designed-schedule]").trigger("click");
+    await w.find("#designed-when").setValue("2099-01-01T09:00");
+    await w.find("[data-testid=designed-schedule-confirm]").trigger("click");
+    await w.find("[data-testid=designed-schedule-confirm]").trigger("click");
+    await flushPromises();
+    expect(saveDraft).toHaveBeenCalledTimes(1);
+    go();
+    await flushPromises();
+  });
+});

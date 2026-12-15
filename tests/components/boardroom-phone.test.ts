@@ -11,11 +11,15 @@ import { flushPromises, mount } from "@vue/test-utils";
 import { defineComponent, h, ref, resolveComponent } from "vue";
 
 const phone = ref(true);
+vi.mock("vue-sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+const { toast } = await import("vue-sonner");
 const plan = ref<any>(null);
 const minutesList = ref<any[]>([]);
 const refresh = vi.fn();
 const listLive = vi.fn(async () => {});
-const planThis = vi.fn(async () => ({ planId: "p1" }));
+const approve = vi.fn();
+const edit = vi.fn();
+const planThis = vi.fn(async (): Promise<any> => ({ planId: "p1" }));
 
 vi.stubGlobal("resolveComponent", resolveComponent);
 vi.stubGlobal("usePhoneLayout", () => phone);
@@ -24,7 +28,7 @@ vi.stubGlobal("useOrgNavigation", () => ({ buildOrgPath: (p: string) => `/demo${
 vi.stubGlobal("useDirectusAuth", () => ({ user: ref({ id: "u1" }) }));
 vi.stubGlobal("useDirectorLayer", () => ({
   plan, enabled: ref(true), planError: ref(null), planThis,
-  actions: { busyId: ref(null), approve: vi.fn(), reject: vi.fn(), undo: vi.fn(), edit: vi.fn() },
+  actions: { busyId: ref(null), approve, reject: vi.fn(), undo: vi.fn(), edit },
 }));
 vi.stubGlobal("useBoardroomSession", () => ({
   liveSessions: ref([{ id: "s9", title: "Budget night", attendees: [] }]), session: ref(null), isLive: ref(false),
@@ -120,6 +124,54 @@ describe("the Board Room at the desk: unchanged", () => {
     await flushPromises();
     expect(order(w)).toEqual(["header", "live", "agenda", "minutes-strip"]);
     expect(w.text()).toContain("Nothing on the table yet");
+    w.unmount();
+  });
+});
+
+/** A step and the plan while something is on its way (docs/spec-saving-state.md). */
+describe("the Board Room while it works", () => {
+  const state = (w: any) => (w.vm as any).$.setupState;
+  it("says why a decision was refused, and tells the room nothing", async () => {
+    approve.mockRejectedValueOnce({ data: { message: "Someone already decided this." } });
+    const w = mountPage();
+    planThis.mockClear();
+    await state(w).decide("x", "approve");
+    expect(toast.error).toHaveBeenCalledWith("Someone already decided this.");
+    expect(planThis).not.toHaveBeenCalled();
+    w.unmount();
+  });
+  it("holds a step until the plan is reread, so one press is one approval", async () => {
+    const w = mountPage();
+    await flushPromises();
+    approve.mockClear();
+    let go!: () => void;
+    planThis.mockImplementationOnce(() => new Promise((r) => (go = () => r({ planId: "p1" }))));
+    const done = state(w).decide("x", "approve");
+    await flushPromises();
+    const steps = w.getComponent("[data-part=steps]") as any;
+    expect(steps.vm.$attrs["is-busy"]("x")).toBe(true);
+    void state(w).decide("x", "approve");
+    go();
+    await done;
+    expect(approve).toHaveBeenCalledTimes(1);
+    expect(steps.vm.$attrs["is-busy"]("x")).toBe(false);
+    w.unmount();
+  });
+  it("answers false to a refused edit, so the card keeps its editor", async () => {
+    edit.mockRejectedValueOnce(new Error("no"));
+    const w = mountPage();
+    expect(await state(w).editStep("x", {})).toBe(false);
+    w.unmount();
+  });
+  it("keeps the plan on the table while another is drafted", async () => {
+    const w = mountPage();
+    let go!: () => void;
+    planThis.mockImplementationOnce(() => new Promise((r) => (go = () => r({ planId: "p2" }))));
+    const done = state(w).draft(true);
+    await flushPromises();
+    expect(order(w)).toContain("steps");
+    go();
+    await done;
     w.unmount();
   });
 });

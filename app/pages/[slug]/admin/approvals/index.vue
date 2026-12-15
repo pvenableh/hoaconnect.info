@@ -92,7 +92,7 @@ function approve(r: Row) {
 }
 const declining = ref<Row | null>(null);
 const reason = ref("");
-const declineBusy = ref(false);
+const declineSaving = useSaving();
 function askDecline(r: Row) {
   previewOpen.value = false;
   reason.value = "";
@@ -101,10 +101,9 @@ function askDecline(r: Row) {
 async function confirmDecline() {
   const r = declining.value;
   if (!r) return;
-  declineBusy.value = true;
-  const ok = await decider.decline(r, reason.value);
-  declineBusy.value = false;
-  if (ok) declining.value = null;
+  await declineSaving.run(async () => {
+    if (await decider.decline(r, reason.value)) declining.value = null;
+  });
 }
 
 const swipeLeading = (r: Row): SwipeAction[] => [{ label: "Approve", icon: "lucide:check", tone: "accent", run: () => approve(r) }];
@@ -140,12 +139,15 @@ const bulkActions: SelectionAction[] = [
   },
 ];
 const { confirm } = useConfirm();
+const deskSaving = useSaving();
 async function deskApproveSelected() {
   const n = selectedRows.value.length;
-  if (!n) return;
+  if (!n || deskSaving.active.value) return;
   const ask = bulkActions[0]!.confirm!(n);
   if (!(await confirm(ask))) return;
-  await bulkActions[0]!.run();
+  await deskSaving.run(async () => {
+    await bulkActions[0]!.run();
+  });
 }
 function enterSelection(r?: Row) {
   selecting.value = true;
@@ -277,9 +279,9 @@ useShortcuts([
         <!-- The desk: the table beside the change's before → after. -->
         <div v-else class="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,24rem)] gap-6 items-start">
           <div ref="tableEl" class="approvals-table space-y-3 min-w-0">
-            <div v-if="selectedRows.length" class="flex items-center gap-3 ios-card px-4 py-2" data-testid="approvals-bulk-bar">
+            <div v-if="selectedRows.length" class="flex items-center gap-3 ios-card px-4 py-2" :ref="deskSaving.root" data-testid="approvals-bulk-bar">
               <span class="type-meta t-text-muted tabular-nums" aria-live="polite">{{ selectedRows.length }} selected</span>
-              <AppButton size="sm" data-testid="approve-selected-desk" @click="deskApproveSelected">Approve selected</AppButton>
+              <AppButton size="sm" data-testid="approve-selected-desk" :saving="deskSaving.is()" saving-label="Approving…" @click="deskApproveSelected">Approve selected</AppButton>
               <AppButton size="sm" variant="ghost" @click="selectedIds = new Set()">Clear</AppButton>
             </div>
             <AppDataTable :columns="columns" :rows="requests" :row-class="(r: Row) => (shown?.id === r.id ? 'approvals-row--open' : undefined)" @row-click="(r: Row) => (openId = r.id)">
@@ -351,18 +353,17 @@ useShortcuts([
       :open="!!declining"
       :title="declining ? `Decline ${memberName(declining)}'s change?` : 'Decline'"
       :description="declining ? changeLine(declining) : undefined"
-      :persistent="declineBusy"
       @update:open="(v: boolean) => !v && (declining = null)"
     >
-      <form v-if="declining" class="space-y-4 p-1" data-testid="approval-decline-sheet" @submit.prevent="confirmDecline">
+      <form v-if="declining" :ref="declineSaving.root" class="space-y-4 p-1" data-testid="approval-decline-sheet" @submit.prevent="confirmDecline">
         <div class="space-y-1.5">
           <label for="decline-reason" class="text-sm font-medium t-text">Reason (optional)</label>
           <AppTextarea id="decline-reason" v-model="reason" rows="3" placeholder="Shown to the resident" data-testid="approval-decline-reason" />
         </div>
         <div class="flex flex-wrap justify-end gap-2">
           <AppButton type="button" variant="ghost" class="min-h-11" @click="declining = null">Cancel</AppButton>
-          <AppButton type="submit" variant="destructive" class="min-h-11" :disabled="declineBusy" data-testid="approval-decline-confirm">
-            {{ declineBusy ? "Declining…" : "Decline" }}
+          <AppButton type="submit" variant="destructive" class="min-h-11" :saving="declineSaving.is()" saving-label="Declining…" data-testid="approval-decline-confirm">
+            Decline
           </AppButton>
         </div>
       </form>

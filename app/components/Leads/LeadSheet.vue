@@ -17,14 +17,23 @@ export interface LeadView {
   handled: boolean;
 }
 
-defineProps<{ lead: LeadView | null; busy?: boolean }>();
-const emit = defineEmits<{ status: [id: string, status: "resolved" | "open"] }>();
+const props = defineProps<{
+  lead: LeadView | null;
+  /** Writes the status and answers whether it worked; the page says what went wrong. */
+  save: (id: string, status: "resolved" | "open") => Promise<unknown>;
+}>();
 const open = defineModel<boolean>("open", { default: false });
+
+const saving = useSaving();
+const setStatus = (status: "resolved" | "open") =>
+  saving.run(async () => {
+    if (props.lead && (await props.save(props.lead.id, status))) open.value = false;
+  });
 </script>
 
 <template>
   <AppBottomSheet v-model:open="open" :title="lead?.name ?? 'Lead'" :description="lead ? `${lead.source} · ${lead.received}` : ''" :detents="['medium', 'large']" :confirm-discard="false">
-    <div v-if="lead" class="space-y-4 py-2" data-testid="lead-sheet">
+    <div v-if="lead" :ref="saving.root" class="space-y-4 py-2" data-testid="lead-sheet">
       <AppContactActions :name="lead.name" :phone="lead.phone" :email="lead.email" />
       <AppGroupedList as="dl">
         <AppGroupedField label="Status" :value="lead.handled ? 'Handled' : 'New'" />
@@ -40,9 +49,9 @@ const open = defineModel<boolean>("open", { default: false });
         v-if="lead && !lead.handled"
         type="button"
         class="w-full"
-        :disabled="busy"
+        :saving="saving.is()"
         data-testid="lead-handled"
-        @click="emit('status', lead.id, 'resolved')"
+        @click="setStatus('resolved')"
       >
         <Icon name="lucide:check" class="size-4 mr-1.5" aria-hidden="true" />Mark handled
       </AppButton>
@@ -51,9 +60,9 @@ const open = defineModel<boolean>("open", { default: false });
         type="button"
         variant="outline"
         class="w-full"
-        :disabled="busy"
+        :saving="saving.is()"
         data-testid="lead-reopen"
-        @click="emit('status', lead.id, 'open')"
+        @click="setStatus('open')"
       >
         Reopen
       </AppButton>

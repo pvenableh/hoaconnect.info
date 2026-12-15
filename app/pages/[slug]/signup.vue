@@ -7,7 +7,7 @@ const route = useRoute();
 const router = useRouter();
 const { register } = useDirectusAuth();
 const config = useRuntimeConfig();
-const isLoading = ref(false);
+const saving = useSaving();
 
 // Get slug from route params
 const slug = computed(() => route.params.slug as string);
@@ -39,28 +39,26 @@ const handleSubmit = async (values: {
   lastName: string;
   email: string;
   password: string;
-}) => {
-  isLoading.value = true;
-  try {
-    await register({
-      email: values.email,
-      password: values.password,
-      first_name: values.firstName,
-      last_name: values.lastName,
-    });
-    toast.success("Account created!", {
-      description: "Please check your email to verify your account.",
-    });
-    // Redirect to login - the login page will handle org context
-    router.push("/auth/login");
-  } catch (error: any) {
-    toast.error("Registration failed", {
-      description: error.message || "Please try again.",
-    });
-  } finally {
-    isLoading.value = false;
-  }
-};
+}) =>
+  saving.run(async () => {
+    try {
+      await register({
+        email: values.email,
+        password: values.password,
+        first_name: values.firstName,
+        last_name: values.lastName,
+      });
+      toast.success("Account created!", {
+        description: "Please check your email to verify your account.",
+      });
+      // Redirect to login - the login page will handle org context
+      await router.push("/auth/login");
+    } catch (error: any) {
+      toast.error("Registration failed", {
+        description: error.message || "Please try again.",
+      });
+    }
+  });
 
 const handleLogin = () => {
   router.push("/auth/login");
@@ -108,7 +106,9 @@ useSeoMeta({
           class="h-14 mx-auto object-contain"
         />
       </div>
-      <AuthRegisterForm @submit="handleSubmit" @login="handleLogin" />
+      <div :ref="saving.root">
+        <AuthRegisterForm :saving="saving.is()" @submit="handleSubmit" @login="handleLogin" />
+      </div>
     </template>
   </AuthShell>
 </template>

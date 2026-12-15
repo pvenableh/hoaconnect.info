@@ -7,13 +7,13 @@ import { z } from "zod";
 
 const { $gsap } = useNuxtApp();
 import { cn } from "@/lib/utils";
-import { Loader2, ArrowLeft, Mail } from "lucide-vue-next";
+import { ArrowLeft, Mail } from "lucide-vue-next";
 
 const props = defineProps<{
   class?: HTMLAttributes["class"];
   /** Set by the page once the server has said yes; the form never assumes it. */
   sent?: boolean;
-  isLoading?: boolean;
+  saving?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -40,7 +40,6 @@ const isSuccess = ref(false);
 const submittedEmail = ref("");
 
 const onSubmit = handleSubmit((values) => {
-  if (props.isLoading) return;
   submittedEmail.value = values.email!;
   emit("submit", { email: values.email! });
 });
@@ -105,9 +104,8 @@ watch(
           </VeeField>
 
           <div class="flex flex-col gap-3 pt-3">
-            <AppButton type="submit" size="lg" class="w-full rounded-full" :disabled="isLoading">
-              <Loader2 v-if="isLoading" class="mr-2 h-4 w-4 animate-spin" />
-              {{ isLoading ? "Sending..." : "Send reset link" }}
+            <AppButton type="submit" size="lg" class="w-full rounded-full" :saving="saving" saving-label="Sending…">
+              Send reset link
             </AppButton>
 
             <!-- allow-raw-button: a text link -->

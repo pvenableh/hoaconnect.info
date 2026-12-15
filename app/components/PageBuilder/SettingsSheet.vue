@@ -79,7 +79,7 @@ function setNavSlot(next: PageNavSlot) {
   d.value.navSlot = next;
 }
 
-const uploading = ref(false);
+const coverSaving = useSaving();
 const coverInput = ref<HTMLInputElement | null>(null);
 /** The cover photo being redrawn to fit the 4 MB upload cap (fitForUpload). */
 const preparing = ref(false);
@@ -87,18 +87,18 @@ async function onCover(e: Event) {
   const input = e.target as HTMLInputElement;
   const picked = input.files?.[0];
   if (!picked) return;
-  uploading.value = true;
-  try {
-    const out = await fitForUpload(picked, { types: WEB_PHOTO_TYPES, preparing });
-    if (out.error) {
-      toast.error(out.error);
-      return;
+  await coverSaving.run(async () => {
+    try {
+      const out = await fitForUpload(picked, { types: WEB_PHOTO_TYPES, preparing });
+      if (out.error) {
+        toast.error(out.error);
+        return;
+      }
+      await props.uploadCover(out.file);
+    } finally {
+      input.value = "";
     }
-    await props.uploadCover(out.file);
-  } finally {
-    uploading.value = false;
-    input.value = "";
-  }
+  });
 }
 
 const address = computed(() => `/${props.slug}/p/${d.value.pageSlug || "…"}`);
@@ -154,9 +154,9 @@ const address = computed(() => `/${props.slug}/p/${d.value.pageSlug || "…"}`);
             data-testid="page-cover-input"
             @change="onCover"
           />
-          <AppButton type="button" variant="outline" size="sm" :disabled="uploading" @click="coverInput?.click()">
-            <Icon :name="uploading ? 'lucide:loader-circle' : 'lucide:upload'" class="size-3.5" :class="{ 'animate-spin': uploading }" />
-            {{ preparing ? PREPARING_PHOTO : d.cover ? "Replace" : "Upload" }}
+          <AppButton type="button" variant="outline" size="sm" :saving="coverSaving.is()" :saving-label="preparing ? PREPARING_PHOTO : 'Uploading…'" @click="coverInput?.click()">
+            <Icon name="lucide:upload" class="size-3.5" />
+            {{ d.cover ? "Replace" : "Upload" }}
           </AppButton>
           <AppButton v-if="d.cover" type="button" variant="ghost" size="sm" @click="d.cover = null">Remove</AppButton>
         </div>

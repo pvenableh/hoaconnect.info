@@ -17,7 +17,7 @@ const { loggedIn } = useUserSession();
 const slug = computed(() => route.params.slug as string);
 
 // Form state
-const isSubmitting = ref(false);
+const saving = useSaving();
 const submitted = ref(false);
 const form = reactive({
   unitNumber: "",
@@ -75,31 +75,31 @@ const memberTypeOptions = [
 ];
 
 const handleSubmit = async () => {
-  if (!organization.value?.id) return;
+  const org = organization.value;
+  if (!org?.id) return;
 
-  isSubmitting.value = true;
-  try {
-    await $fetch("/api/hoa/request-join", {
-      method: "POST",
-      body: {
-        organizationId: organization.value.id,
-        unitNumber: form.unitNumber || null,
-        memberType: form.memberType,
-        message: form.message || null,
-      },
-    });
+  await saving.run(async () => {
+    try {
+      await $fetch("/api/hoa/request-join", {
+        method: "POST",
+        body: {
+          organizationId: org.id,
+          unitNumber: form.unitNumber || null,
+          memberType: form.memberType,
+          message: form.message || null,
+        },
+      });
 
-    submitted.value = true;
-    toast.success("Request submitted!", {
-      description: "An administrator will review your request.",
-    });
-  } catch (error: any) {
-    toast.error("Failed to submit request", {
-      description: error?.data?.message || error?.message || "Please try again.",
-    });
-  } finally {
-    isSubmitting.value = false;
-  }
+      submitted.value = true;
+      toast.success("Request submitted!", {
+        description: "An administrator will review your request.",
+      });
+    } catch (error: any) {
+      toast.error("Failed to submit request", {
+        description: error?.data?.message || error?.message || "Please try again.",
+      });
+    }
+  });
 };
 
 // Set SEO meta
@@ -223,7 +223,7 @@ useSeoMeta({
               </CardDescription>
             </div>
             <CardContent>
-              <form @submit.prevent="handleSubmit" class="space-y-6">
+              <form :ref="saving.root" @submit.prevent="handleSubmit" class="space-y-6">
                 <!-- Member Type -->
                 <div class="space-y-3">
                   <Label>I am a</Label>
@@ -276,14 +276,10 @@ useSeoMeta({
                 <AppButton
                   type="submit"
                   class="w-full"
-                  :disabled="isSubmitting"
+                  :saving="saving.is()"
+                  saving-label="Submitting…"
                 >
-                  <Icon
-                    v-if="isSubmitting"
-                    name="lucide:loader-2"
-                    class="w-4 h-4 mr-2 animate-spin"
-                  />
-                  {{ isSubmitting ? "Submitting..." : "Submit Request" }}
+                  Submit Request
                 </AppButton>
               </form>
             </CardContent>

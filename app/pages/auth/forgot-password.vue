@@ -5,21 +5,20 @@ definePageMeta({ layout: "auth-blank" });
 
 const router = useRouter();
 const { requestPasswordReset } = useDirectusAuth();
-const isLoading = ref(false);
+const saving = useSaving();
 const sent = ref(false);
 
 const handleSubmit = async (values: { email: string }) => {
-  isLoading.value = true;
-  try {
-    await requestPasswordReset(values.email);
-    sent.value = true;
-  } catch (error: any) {
-    toast.error("Request failed", {
-      description: error.message || "Please try again.",
-    });
-  } finally {
-    isLoading.value = false;
-  }
+  await saving.run(async () => {
+    try {
+      await requestPasswordReset(values.email);
+      sent.value = true;
+    } catch (error: any) {
+      toast.error("Request failed", {
+        description: error.message || "Please try again.",
+      });
+    }
+  });
 };
 
 const handleBackToLogin = () => {
@@ -29,11 +28,13 @@ const handleBackToLogin = () => {
 
 <template>
   <AuthShell back-to="/auth/login" back-label="Back to login">
-    <AuthPasswordResetRequestForm
-      :sent="sent"
-      :is-loading="isLoading"
-      @submit="handleSubmit"
-      @back-to-login="handleBackToLogin"
-    />
+    <div :ref="saving.root">
+      <AuthPasswordResetRequestForm
+        :sent="sent"
+        :saving="saving.is()"
+        @submit="handleSubmit"
+        @back-to-login="handleBackToLogin"
+      />
+    </div>
   </AuthShell>
 </template>

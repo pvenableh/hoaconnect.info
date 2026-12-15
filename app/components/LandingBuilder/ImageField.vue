@@ -22,7 +22,7 @@ const props = withDefaults(
 const emit = defineEmits<{ (e: "update:modelValue", id: string | null): void }>();
 
 const { uploadImage, fileUrl, library } = useBuilderImages();
-const uploading = ref(false);
+const saving = useSaving();
 /** A photo being redrawn to fit (fitForUpload). */
 const preparing = ref(false);
 
@@ -31,22 +31,23 @@ const src = computed(() => (props.modelValue ? fileUrl(props.modelValue, "small"
 async function onUpload(e: Event) {
   const picked = (e.target as HTMLInputElement).files?.[0];
   if (!picked) return;
-  uploading.value = true;
-  try {
-    // A photo over the 4 MB upload cap is redrawn to fit first.
-    const ready = await fitForUpload(picked, { types: WEB_PHOTO_TYPES, preparing });
-    if (ready.error) {
-      toast.error(ready.error);
-      return;
+  const input = e.target as HTMLInputElement;
+  await saving.run(async () => {
+    try {
+      // A photo over the 4 MB upload cap is redrawn to fit first.
+      const ready = await fitForUpload(picked, { types: WEB_PHOTO_TYPES, preparing });
+      if (ready.error) {
+        toast.error(ready.error);
+        return;
+      }
+      const id = await uploadImage(ready.file, props.title);
+      if (id) emit("update:modelValue", id);
+    } catch {
+      toast.error("Image upload failed");
+    } finally {
+      input.value = "";
     }
-    const id = await uploadImage(ready.file, props.title);
-    if (id) emit("update:modelValue", id);
-  } catch {
-    toast.error("Image upload failed");
-  } finally {
-    uploading.value = false;
-    (e.target as HTMLInputElement).value = "";
-  }
+  });
 }
 function onPick(files: PickedFile[]) {
   const id = files?.[0]?.id;
@@ -79,10 +80,10 @@ function onPick(files: PickedFile[]) {
         <input type="file" accept="image/*" class="hidden" @change="onUpload" />
         <span
           class="inline-flex items-center gap-1.5 rounded-md border t-border px-2.5 h-8 text-xs font-medium cursor-pointer hover:t-bg-subtle transition-colors"
-          :class="{ 'opacity-60 pointer-events-none': uploading }"
+          :class="{ 'opacity-60 pointer-events-none': saving.is() }"
         >
-          <Icon :name="uploading ? 'lucide:loader-circle' : 'lucide:upload'" class="w-3.5 h-3.5" :class="{ 'animate-spin': uploading }" />
-          {{ preparing ? PREPARING_PHOTO : modelValue ? "Replace" : "Upload" }}
+          <Icon :name="saving.is() ? 'lucide:loader-circle' : 'lucide:upload'" class="w-3.5 h-3.5" :class="{ 'animate-spin': saving.is() }" />
+          {{ preparing ? PREPARING_PHOTO : saving.is() ? "Uploading…" : modelValue ? "Replace" : "Upload" }}
         </span>
       </label>
       <StorageFilePickerButton
