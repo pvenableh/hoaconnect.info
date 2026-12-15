@@ -2127,6 +2127,8 @@ export interface HoaMeeting {
 	agenda?: string | null;
 	/** @description Meeting minutes (published after the meeting) */
 	minutes?: string | null;
+	/** @description Whether a quorum was present, as recorded in the minutes. Null: not recorded */
+	quorum?: 'met' | 'not_met' | null;
 	/** @description Link to recording (YouTube, Vimeo, etc.) */
 	recording_url?: string | null;
 	/** @description Uploaded recording file */
