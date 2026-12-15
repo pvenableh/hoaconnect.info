@@ -227,6 +227,44 @@ describe("the tests FD.2 owes", () => {
   });
 });
 
+describe("names inside a title, as an owner reads it", () => {
+  const titles = (over: Partial<FinancesInput>, ...rows: Array<[string, Record<string, unknown>]>) =>
+    buildFinances(
+      base({ viewer: "owner", category: "maintenance", memberNames: new Set(["jane doe", "park"]), expenses: rows.map(([title, extra], i) => exp(`e${i}`, `2027-03-${20 - i}`, 10, "maintenance", { title, ...extra })), ...over })
+    ).lines!.map((l) => l.title);
+  const acme = { vendor_ref: { id: "v1", company: "Acme Roofing LLC", name: null, hoa_member: null }, vendor: "Acme Roofing LLC" };
+
+  it("a vendor's name anywhere in it, without its LLC, or an old name of any vendor, reads as the category", () => {
+    const rows: Array<[string, Record<string, unknown>]> = [["ACME roofing: flashing", acme], ["Sunshine Lawn visit", acme], ["New gutters", acme]];
+    expect(titles({ vendorNames: ["Sunshine Lawn, Inc."] }, ...rows)).toEqual(["Repairs and maintenance", "Repairs and maintenance", "New gutters"]);
+    // Vendors on: the titles are as typed.
+    expect(titles({ vendorNames: ["Sunshine Lawn, Inc."], ownersSeeVendors: true }, ...rows)).toEqual(["ACME roofing: flashing", "Sunshine Lawn visit", "New gutters"]);
+  });
+
+  it("a member's full name in it is a refund to an owner, vendors on or off; one common word is not a name", () => {
+    for (const ownersSeeVendors of [true, false]) {
+      expect(titles({ ownersSeeVendors }, ["Repay Doe, Jane for keys", {}], ["Park benches", {}])).toEqual(["Refund to an owner", "Park benches"]);
+    }
+  });
+});
+
+describe("edges", () => {
+  it("a community with no fund yet shows its spending", () => {
+    expect(buildFinances(base({ funds: [], expenses: [exp("e1", "2027-02-01", 12, "admin")] })).moneyOut).toBe(12);
+  });
+
+  it("one category budgeted twice at once is counted once", () => {
+    const line = { kind: "expense", category: "utilities", amount: "1200", months: null };
+    const r = buildFinances(base({ today: "2027-12-20", budgets: [{ fund: null, state: "adopted", lines: [line, { ...line }] }] }));
+    expect(r.budget!.expense).toBe(1200);
+  });
+
+  it("February beside a leap February counts its 29th", () => {
+    const r = buildFinances(base({ today: "2029-06-01", month: "2029-02", expenses: [exp("e1", "2028-02-29", 70, "admin")] }));
+    expect(r.thisYearAndLast).toEqual([{ category: "admin", label: "Administration", thisYear: 0, lastYear: 70 }]);
+  });
+});
+
 describe("the budget for the period (test 9)", () => {
   const insurance = { kind: "expense", category: "insurance", amount: "40000", months: [20000, 0, 0, 0, 0, 0, 20000, 0, 0, 0, 0, 0] };
   const utilities = { kind: "expense", category: "utilities", amount: "18000", months: null };

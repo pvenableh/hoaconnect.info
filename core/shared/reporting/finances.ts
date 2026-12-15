@@ -33,8 +33,8 @@ import { operatingFundOf } from "../funds/balances";
 import { fiscalYearOf, fiscalYearRange } from "../finance/reports";
 import { expenseCategoryLabel, INCOME_GROUPS, incomeGroupOf } from "../finance/categories";
 import { vendorLabel } from "../finance/vendors";
-import { nameKey } from "../bank/payment-names";
-import { budgetByCategory, budgetTotal, fiscalMonthIndex, type BudgetLineLike, type BudgetPeriod } from "../finance/budget";
+import { namesOne, namesPattern, peoplePattern } from "../finance/hidden-names";
+import { budgetByCategory, budgetTotal, fiscalMonthIndex, normalizeBudgetLines, type BudgetLineLike, type BudgetPeriod } from "../finance/budget";
 
 // ── Rows ───────────────────────────────────────────────────────────────────
 
@@ -120,6 +120,8 @@ export interface FinancesInput {
   ownersSeeVendors?: boolean;
   /** Lower-cased full names of the community's members: an expense whose typed vendor is one names an owner. */
   memberNames?: ReadonlySet<string>;
+  /** Every name the directory knows a vendor by: a title that holds one is not shown to owners while vendors are hidden. */
+  vendorNames?: readonly string[];
   /** Bank rows for the "no category yet" line; null when the bank feed is off. */
   bankRows?: FinBankRow[] | null;
   quickbooksLeads?: boolean;
@@ -292,12 +294,12 @@ export function bankRowsWithoutCategory(rows: readonly FinBankRow[], start: stri
   return { count, total: dollars(c) };
 }
 
-/** An expense that names a member of the community: its vendor is one, or its typed vendor is a member's name. */
-export function namesAnOwner(e: FinExpense, memberNames: ReadonlySet<string> = new Set()): boolean {
+/** An expense that names a member of the community: its vendor is one, its typed vendor is a member's name, or its title holds one (`people`). */
+export function namesAnOwner(e: FinExpense, memberNames: ReadonlySet<string> = new Set(), people: RegExp | null = null): boolean {
   const ref = e.vendor_ref && typeof e.vendor_ref === "object" ? e.vendor_ref : null;
   if (ref && idOf(ref.hoa_member)) return true;
   const typed = String(e.vendor ?? "").trim().toLowerCase().replace(/\s+/g, " ");
-  return !!typed && memberNames.has(typed);
+  return (!!typed && memberNames.has(typed)) || namesOne(e.title, people) || namesOne(e.vendor, people);
 }
 
 // ── The reader ─────────────────────────────────────────────────────────────
@@ -327,7 +329,10 @@ export function buildFinances(input: FinancesInput): FinancesAnswer {
   const funds = owner ? input.funds.filter((f) => f.owner_visible) : input.funds;
   const fundIds = new Set(funds.map((f) => f.id));
   const fund = input.fund && fundIds.has(input.fund) ? input.fund : null;
-  const visible = (e: LedgerEntry) => fundIds.has(String(e.fund ?? operating ?? ""));
+  // Before a community has any fund (they are seeded on first use) everything is Operating's.
+  const visible = (e: LedgerEntry) => !input.funds.length || fundIds.has(String(e.fund ?? operating ?? ""));
+  const memberNames = input.memberNames ?? new Set<string>();
+  const people = owner ? peoplePattern(memberNames) : null;
 
   // Every entry the viewer may see, across all years (the picker and last year read them).
   const income = incomeEntriesFromAllocations(input.allocations, input.requestTypes);
@@ -364,7 +369,8 @@ export function buildFinances(input: FinancesInput): FinancesAnswer {
     if (!f || !fundIds.has(f)) return false;
     return !fund || f === fund;
   });
-  const lines = budgets.flatMap((b) => b.lines);
+  // One line per category, as the Budget screen reads them: two people adding one at once must not budget it twice.
+  const lines = budgets.flatMap((b) => normalizeBudgetLines(b.lines));
   const hasBudget = budgets.length > 0 && !!budgetPeriod;
   const budgetOut = hasBudget ? budgetByCategory(lines, budgetPeriod!, "expense") : null;
   const budgetIn = hasBudget ? budgetByCategory(lines, budgetPeriod!, "income") : null;
@@ -425,7 +431,7 @@ export function buildFinances(input: FinancesInput): FinancesAnswer {
     for (const e of inPeriod) {
       if (e.direction !== "out" || !e.row) continue;
       const c = cents(e.amount);
-      if (owner && namesAnOwner(e.row, input.memberNames)) {
+      if (owner && namesAnOwner(e.row, memberNames, people)) {
         add("~owner_refunds", { vendorId: null, name: "Refunds to owners", kind: "owner_refunds" }, c);
         continue;
       }
@@ -470,7 +476,8 @@ export function buildFinances(input: FinancesInput): FinancesAnswer {
   // This year and last: the same span of last year (the same months, or the same month).
   const shift = (day: string) => `${Number(day.slice(0, 4)) - 1}${day.slice(4)}`;
   const lastStart = shift(period.start);
-  const lastEnd = period.end.slice(5) === "02-29" ? `${Number(period.end.slice(0, 4)) - 1}-02-28` : shift(period.end);
+  // A span that ends with its month ends with last year's too, February's 29th included.
+  const lastEnd = period.end === lastDayOf(period.end.slice(0, 7)) ? lastDayOf(shift(period.end).slice(0, 7)) : shift(period.end);
   const lastPeriod = all.filter((e) => within(e, lastStart, lastEnd));
   const lastCats = new Map(byCategory(lastPeriod, "out").map((c) => [c.category, c.total]));
   const yoyKeys = [...new Set([...cats.map((c) => c.category), ...lastCats.keys()])];
@@ -489,10 +496,10 @@ export function buildFinances(input: FinancesInput): FinancesAnswer {
   // A tapped category's lines.
   let detail: FinancesLine[] | null = null;
   if (input.category || (input.vendor && (!owner || input.ownersSeeVendors))) {
-    const memberNames = input.memberNames ?? new Set<string>();
+    const vendorNames = owner && !input.ownersSeeVendors ? namesPattern(input.vendorNames ?? []) : null;
     // The By-vendor group an expense falls in (same grouping as above); a row's key resolves to one group, so two vendors with the same label never share a list.
     const groupOf = (row: FinExpense): string => {
-      if (owner && namesAnOwner(row, memberNames)) return "~owner_refunds";
+      if (owner && namesAnOwner(row, memberNames, people)) return "~owner_refunds";
       return idOf(row.vendor_ref) ?? "~no_vendor";
     };
     const wanted = input.vendor ? rowGroup.get(input.vendor) : undefined;
@@ -504,10 +511,10 @@ export function buildFinances(input: FinancesInput): FinancesAnswer {
         const ref = row.vendor_ref && typeof row.vendor_ref === "object" ? row.vendor_ref : null;
         const vendorName = ref ? vendorLabel(ref) : row.vendor || null;
         if (!owner) return { date: dayOf(e.date), title: row.title || "Expense", amount: round2(e.amount), vendor: vendorName, expenseId: row.id };
-        const refund = namesAnOwner(row, memberNames);
-        // A title that is only the vendor's name (Record as Expense defaults to it) must not show it while vendors are hidden from owners.
+        const refund = namesAnOwner(row, memberNames, people);
+        // A title is typed, or defaults to the vendor's name: one that holds this vendor's name, or any the directory knows (a merged vendor's old one), must not show it while vendors are hidden from owners.
         const title = String(row.title || "Expense");
-        const isVendorName = !input.ownersSeeVendors && [ref ? vendorLabel(ref) : null, ref?.company, ref?.name, row.vendor].some((n) => n && nameKey(n) === nameKey(title));
+        const isVendorName = !input.ownersSeeVendors && (namesOne(title, vendorNames) || namesOne(title, namesPattern([ref?.company, ref?.name, row.vendor])));
         const line: FinancesLine = { date: dayOf(e.date), title: refund ? "Refund to an owner" : isVendorName ? expenseCategoryLabel(e.category) : title, amount: round2(e.amount) };
         if (input.ownersSeeVendors) line.vendor = refund ? null : vendorName;
         return line;

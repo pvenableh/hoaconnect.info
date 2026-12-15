@@ -137,6 +137,14 @@ describe("GET /api/org/money/finances", () => {
     await expect(call({ orgId: LENOX })).rejects.toMatchObject({ statusCode: 404 });
   });
 
+  it("late on New Year's Eve here, next year in UTC, still reads this year's budget", async () => {
+    vi.setSystemTime(new Date("2028-01-01T03:00:00Z"));
+    const r = await call({ orgId: LENOX });
+    expect(r.year).toBe(2027);
+    expect(r.budget).not.toBeNull();
+    expect(batches[0].budgets.filter.fiscal_year._in).toContain(2027);
+  });
+
   it("404 for an owner asking for a fund hidden from owners", async () => {
     await expect(call({ orgId: LENOX, fund: "f-res" })).rejects.toMatchObject({ statusCode: 404 });
     me = { role: "role-admin" };

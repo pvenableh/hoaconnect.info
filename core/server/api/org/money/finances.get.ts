@@ -41,9 +41,10 @@ export default defineEventHandler(async (event) => {
   const categoryArg = q.category ? String(q.category) : null;
   const vendorArg = q.vendor ? String(q.vendor).slice(0, 200) : null;
 
-  // The fiscal year is only known once the community is read: without `year`, read the budgets of both years `today` may fall in.
+  // The fiscal year is only known once the community is read: without `year`, read the budgets of every year `today` may fall in.
   const nowYear = new Date().getUTCFullYear();
-  const budgetYears = yearArg ? [yearArg] : [nowYear, nowYear + 1];
+  // The year before too: late on New Year's Eve it is already next year in UTC.
+  const budgetYears = yearArg ? [yearArg] : [nowYear - 1, nowYear, nowYear + 1];
   const members = orgMembersSpec(orgId);
   const read = await readItemsBatch<string>({
     members: { ...members, fields: [...members.fields!, "member_type", ...RESIDENCY_UNIT_FIELDS] },
@@ -79,6 +80,9 @@ export default defineEventHandler(async (event) => {
       fields: ["amount", "date", "pending", "removed_at", "match_kind"],
       limit: -1,
     },
+    // Every name a vendor goes by, its old ones included: an owner's copy of a title never holds one while vendors are hidden.
+    vendors: { collection: "hoa_vendors", filter: { organization: { _eq: orgId } }, fields: ["company", "name"], limit: -1 },
+    vendorNames: { collection: "payment_names", filter: { organization: { _eq: orgId }, vendor: { _nnull: true } }, fields: ["name"], limit: -1 },
     ...booksStartSpecs(orgId),
   });
 
@@ -144,6 +148,7 @@ export default defineEventHandler(async (event) => {
     budgets,
     ownersSeeVendors: org?.owners_see_vendors === true,
     memberNames,
+    vendorNames: [...(read.vendors ?? []).flatMap((v: any) => [v.company, v.name]), ...(read.vendorNames ?? []).map((n: any) => n.name)].filter(Boolean),
     bankRows: bankOn ? ((read.bank ?? []) as any[]).filter((r) => !isBeforeStart(r, bookStart)) : null,
     quickbooksLeads: org?.quickbooks_leads === true,
   });
