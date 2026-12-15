@@ -4,6 +4,7 @@
 // `quantity` = the initial active-property count on a flat per-seat price.
 // One trial per agency. Returns a SetupIntent (trial) or PaymentIntent (no trial)
 // client secret, as /api/stripe/subscribe-band does. Owner / billing_admin only.
+// Opening the form saves only the Stripe customer; see utils/platform-checkout.ts.
 //
 // The price is the agency plan's, chosen on the server: until 2026-11-12 the
 // browser's `priceId`, `quantity` and `trialDays` (up to 365) went straight to
@@ -14,9 +15,8 @@
 import { z } from "zod";
 import { opsCan } from "#core/shared/ops/permissions";
 import { appMetadata } from "#core/shared/billing/stripe-app";
-import Stripe from "stripe";
 import { updateItem } from "@directus/sdk";
-import type { AcaciaInvoice } from "#core/server/utils/stripe";
+import { checkoutSecret, openPlatformCheckout, platformCustomerOnce, type PlatformCheckout } from "#core/server/utils/platform-checkout";
 
 const schema = z.object({
   accountId: z.string().min(1),
@@ -42,9 +42,7 @@ export default defineEventHandler(async (event) => {
   await requireBillingAccountRole(event, accountId, ["owner", "billing_admin"]);
 
   const { agencyPriceIdMonthly, agencyPriceIdYearly } = useRuntimeConfig().public as Record<string, string | undefined>;
-  const billingCycle =
-    priceId && priceId === agencyPriceIdYearly ? "yearly" : priceId && priceId === agencyPriceIdMonthly ? "monthly" : null;
-  if (!billingCycle) {
+  if (priceId !== agencyPriceIdYearly && priceId !== agencyPriceIdMonthly) {
     throw createError({ statusCode: 400, message: "That is not an agency plan price." });
   }
 
@@ -57,15 +55,6 @@ export default defineEventHandler(async (event) => {
   const account = await getBillingAccount(accountId);
   const stripe = getStripe();
   const directus = getTypedDirectus();
-
-  // Reuse the existing subscription if one is already attached (idempotent-ish).
-  if (account.stripe_subscription_id) {
-    throw createError({
-      statusCode: 409,
-      message:
-        "This billing account already has a subscription. Use sync-seats to change the property count.",
-    });
-  }
 
   // 1. Get or create the single Stripe customer.
   let customerId: string | undefined = account.stripe_customer_id || undefined;
@@ -83,58 +72,35 @@ export default defineEventHandler(async (event) => {
     }
     // Scoped to HOA Connect's customers — the Stripe account is Hue's, shared.
     customerId = (
-      await findOrCreateAppCustomer(stripe, { email: ownerEmail, name: ownerName, metadata: { billing_account_id: accountId } })
+      await platformCustomerOnce(accountId, null, (key) =>
+        findOrCreateAppCustomer(stripe, { email: ownerEmail, name: ownerName, metadata: { billing_account_id: accountId } }, key)
+      )
     ).id;
+    // Before the subscription exists: the next try must look under the same customer.
+    await directus.request(updateItem("billing_accounts", accountId, { stripe_customer_id: customerId }));
   }
 
   // 2. Seat quantity = explicit override, else active property count (min 1).
   const seats = quantity ?? Math.max(1, await countActiveProperties(accountId));
 
-  // 3. Create the subscription (one item, per-seat quantity).
-  const params: Stripe.SubscriptionCreateParams = {
-    customer: customerId,
+  // 3. The subscription behind the card form (one item, per-seat quantity): an
+  // unfinished attempt again, or a new one. Refused while one is live.
+  const params: PlatformCheckout["params"] = {
     items: [{ price: priceId, quantity: seats }],
-    payment_behavior: "default_incomplete",
     payment_settings: { save_default_payment_method: "on_subscription" },
-    expand: ["latest_invoice.payment_intent", "pending_setup_intent"],
     metadata: appMetadata({ billing_account_id: accountId }),
     proration_behavior: "create_prorations",
   };
   if (trialDays && trialDays > 0) params.trial_period_days = trialDays;
 
-  const subscription = await stripe.subscriptions.create(params);
-
-  // 4. Persist onto the billing account (entitlement source for child orgs).
-  const mapped = mapStripeStatus(subscription.status);
-  const interval = subscription.items?.data?.[0]?.price?.recurring?.interval;
-  await directus.request(
-    updateItem("billing_accounts", accountId, {
-      stripe_customer_id: customerId,
-      stripe_subscription_id: subscription.id,
-      subscription_status: mapped.subscription_status,
-      status: mapped.status,
-      seats_purchased: subscription.items?.data?.[0]?.quantity ?? seats,
-      billing_cycle: interval === "year" ? "yearly" : interval === "month" ? "monthly" : billingCycle,
-      trial_ends_at: subscription.trial_end
-        ? new Date(subscription.trial_end * 1000).toISOString()
-        : null,
-    })
-  );
-
-  // 5. Return the client secret the front-end needs to confirm payment / setup.
-  let clientSecret: string | null = null;
-  let type: "setup_intent" | "payment_intent" = "payment_intent";
-  if (subscription.pending_setup_intent) {
-    clientSecret = (subscription.pending_setup_intent as Stripe.SetupIntent).client_secret;
-    type = "setup_intent";
-  } else if (subscription.latest_invoice) {
-    const invoice = subscription.latest_invoice as AcaciaInvoice;
-    const pi = invoice.payment_intent as Stripe.PaymentIntent | null;
-    if (pi) {
-      clientSecret = pi.client_secret;
-      type = "payment_intent";
-    }
-  }
+  // Nothing about the subscription is saved here: nobody has paid yet. The
+  // webhook records it once they have.
+  const subscription = await openPlatformCheckout(stripe, {
+    owner: { key: "billing_account_id", id: accountId, noun: "billing account" },
+    customerId,
+    params,
+  });
+  const { clientSecret, type } = checkoutSecret(subscription);
 
   return {
     accountId,

@@ -202,8 +202,12 @@ async function detach(orgId: string, name: string) {
   });
 }
 
+/** Paid here, and waiting for Stripe's word to reach the account (seconds, or days for a bank). */
+const paid = ref(route.query.redirect_status === "succeeded");
+
 async function onSubscribed() {
   showSubscribe.value = false;
+  paid.value = true;
   await refresh();
 }
 </script>
@@ -239,8 +243,13 @@ async function onSubscribed() {
         </template>
       </AppPageHeader>
 
-      <!-- Subscribe prompt (no subscription yet, not comped) -->
-      <div v-if="canManage && !account.hasSubscription && !account.is_free_account" class="mt-6 rounded-lg border border-amber-200 bg-amber-50 p-4">
+      <!-- Paid, but the webhook hasn't landed: no invitation to pay again. -->
+      <div v-if="paid && account.needsSubscription" class="mt-6 rounded-lg border border-blue-200 bg-blue-50 p-4 text-sm text-blue-900" role="status" data-testid="billing-paid">
+        Your payment went through to Stripe. The subscription shows here once Stripe confirms it, usually within a minute.
+        <AppButton variant="link" size="sm" class="px-1" @click="refresh()">Check again</AppButton>
+      </div>
+      <!-- Subscribe prompt (no live subscription, not comped) -->
+      <div v-else-if="canManage && account.needsSubscription && !account.is_free_account" class="mt-6 rounded-lg border border-amber-200 bg-amber-50 p-4">
         <div class="flex items-center justify-between gap-3">
           <p class="text-sm text-amber-800">No active subscription — properties under this account are not entitled until you subscribe.</p>
           <AppButton

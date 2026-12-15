@@ -1,8 +1,8 @@
 <script setup lang="ts">
 // Agency billing — initial subscribe flow (docs/plan-agency-multi-property-billing.md
-// §7). Creates the ONE subscription for the account (quantity = active property
-// count) and confirms the SetupIntent (trial) / PaymentIntent (no trial) inline
-// with a Stripe Payment Element, against /api/stripe/billing-account/subscribe.
+// §7). Opens the account's ONE subscription (quantity = active property count),
+// which counts for nothing until it is paid, and confirms the SetupIntent (trial) /
+// PaymentIntent (no trial) inline with a Stripe Payment Element, against /api/stripe/billing-account/subscribe.
 import { loadStripe } from "@stripe/stripe-js";
 import type { Stripe, StripeElements } from "@stripe/stripe-js";
 
@@ -71,12 +71,25 @@ const handleSubmit = async () => {
       }
       fail("Stripe hasn't confirmed this yet. Check the card details and try again.");
     } catch (err: any) {
+      // The attempt moved on without this form: another tab paid it, or it was
+      // replaced or expired while the form sat open.
+      const status = err?.payment_intent?.status;
+      if (status === "succeeded" || status === "processing") return emit("success");
+      if (status === "canceled") {
+        await openForm();
+        if (!error.value) error.value = "This card form had expired, so nothing was charged. Here is a new one: enter the card again.";
+        return;
+      }
       fail(err?.message || "Payment failed", err);
     }
   });
 };
 
-onMounted(async () => {
+/** Draw the card form. Opening it again gets the same unfinished attempt, or a fresh one. */
+const openForm = async () => {
+  isElementLoading.value = true;
+  isElementReady.value = false;
+  elements?.getElement("payment")?.destroy();
   try {
     const publicKey = config.public.stripePublicKey;
     if (!publicKey) throw new Error("Stripe public key not configured");
@@ -118,7 +131,9 @@ onMounted(async () => {
     isElementLoading.value = false;
     fail(err?.data?.message || err?.message || "Payment setup failed", err);
   }
-});
+};
+
+onMounted(openForm);
 
 onBeforeUnmount(() => {
   elements?.getElement("payment")?.destroy();

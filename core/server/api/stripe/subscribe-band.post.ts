@@ -6,6 +6,7 @@ import type { AcaciaInvoice } from "#core/server/utils/stripe";
 import { isCheckoutRefusal, planBandCheckout } from "#core/shared/billing/band-checkout";
 import { firstInvoiceLines } from "#core/shared/billing/promotion";
 import { getStripe } from "#core/server/utils/stripe";
+import { checkoutSecret, openPlatformCheckout, platformCustomerOnce, type PlatformCheckout } from "#core/server/utils/platform-checkout";
 import { checkPromotionCode, type PromotionCheck } from "#core/server/utils/promotion-code";
 
 // POST /api/stripe/subscribe-band — an ORGANIZATION subscribes on its band.
@@ -21,6 +22,9 @@ import { checkPromotionCode, type PromotionCheck } from "#core/server/utils/prom
 // the subscription webhook finds the org by that id, so without it a paid
 // subscription never flipped the org to `active` (the Phase 9 finding — the old
 // per-plan route never persisted it). Org admins only.
+//
+// Opening the card form again reuses the unfinished attempt, or replaces it when
+// the plan changed; a live subscription is refused (utils/platform-checkout.ts).
 //
 // An optional `promotionCode` (a Stripe promotion code tagged as HOA Connect's) is
 // checked before anything is created and applied to the subscription. The amount
@@ -50,7 +54,7 @@ export default defineEventHandler(async (event) => {
   const directus = getTypedDirectus();
   const org = (await directus.request(
     readItem("hoa_organizations", organizationId, {
-      fields: ["id", "name", "is_demo", "stripe_customer_id", "stripe_subscription_id", "subscription_status"],
+      fields: ["id", "name", "is_demo", "stripe_customer_id", "stripe_subscription_id", "subscription_status", { billing_account: ["id", "stripe_subscription_id", "subscription_status"] }],
     })
   )) as {
     id: string;
@@ -59,6 +63,7 @@ export default defineEventHandler(async (event) => {
     stripe_customer_id?: string | null;
     stripe_subscription_id?: string | null;
     subscription_status?: string | null;
+    billing_account?: { stripe_subscription_id?: string | null; subscription_status?: string | null } | null;
   } | null;
   if (!org) throw createError({ statusCode: 404, message: "Organization not found" });
   if (org.is_demo) throw createError({ statusCode: 403, message: "Billing is disabled in the demo." });
@@ -66,6 +71,14 @@ export default defineEventHandler(async (event) => {
     throw createError({
       statusCode: 409,
       message: "This community already has an active subscription — manage it from the billing portal.",
+    });
+  }
+
+  const payer = org.billing_account;
+  if (payer?.stripe_subscription_id && ["active", "trial", "past_due"].includes(payer.subscription_status ?? "")) {
+    throw createError({
+      statusCode: 409,
+      message: "This community is already paid for by its billing account, so it doesn't need its own subscription.",
     });
   }
 
@@ -100,21 +113,23 @@ export default defineEventHandler(async (event) => {
     if (existing.deleted) customerId = null;
   }
   if (!customerId) {
-    const customer = await stripe.customers.create({
-      email: (session.user as any)?.email || undefined,
-      name: org.name || undefined,
-      metadata: appMetadata({ organization_id: organizationId }),
-    });
+    const customer = await platformCustomerOnce(organizationId, org.stripe_customer_id ?? null, (idempotencyKey) =>
+      stripe.customers.create(
+        {
+          email: (session.user as any)?.email || undefined,
+          name: org.name || undefined,
+          metadata: appMetadata({ organization_id: organizationId }),
+        },
+        { idempotencyKey }
+      )
+    );
     customerId = customer.id;
     await directus.request(updateItem("hoa_organizations", organizationId, { stripe_customer_id: customerId } as any));
   }
 
-  const subscriptionParams: Stripe.SubscriptionCreateParams = {
-    customer: customerId,
+  const subscriptionParams: PlatformCheckout["params"] = {
     items: [{ price: plan.recurringPriceId }],
-    payment_behavior: "default_incomplete",
     payment_settings: { save_default_payment_method: "on_subscription" },
-    expand: ["latest_invoice.payment_intent", "pending_setup_intent"],
     metadata: appMetadata({
       organization_id: organizationId,
       band_slug: band?.slug ?? "",
@@ -129,7 +144,11 @@ export default defineEventHandler(async (event) => {
 
   let subscription: Stripe.Subscription;
   try {
-    subscription = await stripe.subscriptions.create(subscriptionParams);
+    subscription = await openPlatformCheckout(stripe, {
+      owner: { key: "organization_id", id: organizationId, noun: "community" },
+      customerId,
+      params: subscriptionParams,
+    });
   } catch (err: any) {
     // Stripe has the last word on a code (e.g. first-time-customer only).
     if (promotion && err?.type === "StripeInvalidRequestError") {
@@ -138,16 +157,8 @@ export default defineEventHandler(async (event) => {
     throw err;
   }
 
-  let clientSecret: string | null = null;
-  let type: "setup_intent" | "payment_intent" = "payment_intent";
+  const { clientSecret, type } = checkoutSecret(subscription);
   const invoice = (subscription.latest_invoice ?? null) as AcaciaInvoice | null;
-  if (subscription.pending_setup_intent) {
-    clientSecret = (subscription.pending_setup_intent as Stripe.SetupIntent).client_secret;
-    type = "setup_intent";
-  } else if (invoice) {
-    const paymentIntent = invoice.payment_intent as Stripe.PaymentIntent | undefined;
-    if (paymentIntent) clientSecret = paymentIntent.client_secret;
-  }
 
   return {
     subscriptionId: subscription.id,

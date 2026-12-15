@@ -6,6 +6,7 @@
 // manage the account (owner/billing_admin) AND be an admin of the org.
 import { z } from "zod";
 import { readItem, updateItem } from "@directus/sdk";
+import { closeUnfinishedCheckouts } from "#core/server/utils/platform-checkout";
 
 const schema = z.object({
   accountId: z.string().min(1),
@@ -34,7 +35,7 @@ export default defineEventHandler(async (event) => {
 
   const org: any = await directus.request(
     readItem("hoa_organizations", orgId, {
-      fields: ["id", "billing_account", "stripe_subscription_id"],
+      fields: ["id", "billing_account", "stripe_subscription_id", "stripe_customer_id"],
     })
   );
   const currentAccount =
@@ -53,6 +54,15 @@ export default defineEventHandler(async (event) => {
       await getStripe().subscriptions.cancel(org.stripe_subscription_id);
     } catch (e: any) {
       console.warn("[attach-org] could not cancel org subscription:", e?.message || e);
+    }
+  }
+
+  // Nor may a card form it left open still be paid.
+  if (org.stripe_customer_id) {
+    try {
+      await closeUnfinishedCheckouts(getStripe(), { key: "organization_id", id: orgId }, org.stripe_customer_id);
+    } catch (e: any) {
+      console.warn("[attach-org] could not close an unfinished checkout:", e?.message || e);
     }
   }
 

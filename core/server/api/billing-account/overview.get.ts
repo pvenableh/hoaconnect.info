@@ -66,7 +66,8 @@ export default defineEventHandler(async (event) => {
         paymentMethod: pm
           ? { brand: pm.card?.brand, last4: pm.card?.last4, exp_month: pm.card?.exp_month, exp_year: pm.card?.exp_year, type: pm.type }
           : null,
-        invoices: invoices.data.map((i) => ({
+        // The first invoice of a card form nobody finished is not a bill.
+        invoices: invoices.data.filter((i) => i.billing_reason !== "subscription_create" || !["open", "void"].includes(i.status ?? "")).map((i) => ({
           id: i.id,
           number: i.number,
           status: i.status,
@@ -98,6 +99,8 @@ export default defineEventHandler(async (event) => {
       included_properties: account.included_properties ?? 0,
       plan: account.subscription_plan || null,
       hasSubscription: !!account.stripe_subscription_id,
+      /** Nothing is being paid for: never subscribed, or the subscription ended. */
+      needsSubscription: !account.stripe_subscription_id || ["canceled", "expired"].includes(account.subscription_status),
     },
     seatsActive,
     properties,
