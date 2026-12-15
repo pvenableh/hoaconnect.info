@@ -7,8 +7,8 @@ import type { FinancesLine } from "#core/shared/reporting/finances";
 import { formatDay } from "#core/shared/ledger/entries";
 import { money } from "./money";
 
-defineProps<{ title: string; lines: FinancesLine[] | null; showVendor: boolean; board: boolean }>();
-const emit = defineEmits<{ close: [] }>();
+defineProps<{ title: string; lines: FinancesLine[] | null; showVendor: boolean; board: boolean; error?: string | null }>();
+const emit = defineEmits<{ close: []; retry: [] }>();
 const { buildOrgPath } = useOrgNavigation();
 </script>
 
@@ -18,7 +18,8 @@ const { buildOrgPath } = useOrgNavigation();
       <h3 class="type-card">{{ title }}</h3>
       <AppButton variant="link" size="sm" @click="emit('close')">Close</AppButton>
     </div>
-    <div v-if="!lines" class="river-skeleton h-16 w-full" />
+    <p v-if="error" role="alert" class="type-meta">{{ error }} <AppButton variant="link" size="sm" @click="emit('retry')">Try again</AppButton></p>
+    <div v-else-if="!lines" class="river-skeleton h-16 w-full" />
     <p v-else-if="!lines.length" class="type-meta">Nothing paid in this period.</p>
     <ul v-else class="divide-y divide-[var(--theme-divider)]">
       <li v-for="(l, i) in lines" :key="i" class="flex items-baseline justify-between gap-3 py-2">

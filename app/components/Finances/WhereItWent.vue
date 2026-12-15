@@ -45,7 +45,7 @@ const noVendor = computed(() => props.view === "vendor" && props.data.byVendor?.
     <BarRows v-else :rows="rows" :selected="picked" :label="view === 'vendor' ? 'Spending by vendor' : 'Spending by category'" @select="emit('select', $event)" />
     <p v-if="hasMarks" class="type-meta">The mark on a bar is the budget for the period{{ data.budget?.draft ? " (a draft)" : "" }}.</p>
     <p v-if="noVendor" class="type-meta">
-      Spending with no vendor yet was recorded before vendors were kept in the directory.
+      Expenses with no vendor from the directory are one line in this list.
       <NuxtLink v-if="canTidy" :to="buildOrgPath('/admin/settings/property-management')" class="underline">Tidy vendors</NuxtLink>
     </p>
     <p v-if="data.atBankNoCategory?.count" class="type-meta" data-testid="finances-no-category">

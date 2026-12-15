@@ -115,9 +115,6 @@ async function add() {
         :disabled="disabled"
         autocomplete="off"
         placeholder="Search vendors, e.g. FPL"
-        role="combobox"
-        aria-expanded="true"
-        aria-autocomplete="list"
         @focus="start"
       />
       <div v-if="open && searched" class="space-y-1" data-testid="vendor-results">

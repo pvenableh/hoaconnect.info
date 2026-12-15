@@ -37,15 +37,20 @@ const query = () => ({
   ...(month.value ? { month: month.value } : {}),
 });
 
-const { data, status, error, refresh } = await useAsyncData(
+const { data: answer, status, error, refresh } = await useAsyncData(
   () => `finances-${selectedOrgId.value}-${year.value}-${fund.value}-${month.value}`,
   () => (selectedOrgId.value ? $fetch<Answer>("/api/org/money/finances", { query: query() }) : Promise.resolve(null)),
   { server: false, watch: [selectedOrgId, year, fund, month] },
 );
 const pending = computed(() => status.value === "idle" || status.value === "pending");
+// The last answer stays up while the next year, fund or month loads: the page does not blank and the control keeps its focus.
+const data = shallowRef<Answer | null>(answer.value ?? null);
+watch(answer, (a) => {
+  if (a) data.value = a;
+});
 
 // The tapped row's expenses: the same route, asked for its lines.
-const { data: lines } = await useAsyncData(
+const { data: lines, error: linesError, refresh: refreshLines } = await useAsyncData(
   () => `finances-lines-${selectedOrgId.value}-${year.value}-${fund.value}-${month.value}-${view.value}-${picked.value}`,
   async () =>
     picked.value && selectedOrgId.value
@@ -56,6 +61,7 @@ const { data: lines } = await useAsyncData(
 watch([year, fund, month, view, selectedOrgId], () => (picked.value = null));
 watch(selectedOrgId, () => {
   year.value = fund.value = month.value = null;
+  data.value = null;
 });
 
 const board = computed(() => data.value?.viewer === "board");
@@ -70,7 +76,9 @@ const fourth = computed(() => {
     draft: b.draft,
   };
 });
-const monthName = computed(() => (month.value ? (data.value?.months.find((m) => m.month === month.value)?.label ?? month.value) : ""));
+/** The month the figures on screen are for (the one asked for may still be loading). */
+const shownMonth = computed(() => data.value?.period.month ?? null);
+const monthName = computed(() => data.value?.months.find((m) => m.month === shownMonth.value)?.label ?? "");
 // Twelve labels do not fit across a phone: initials there (the table below keeps the names).
 const narrow = useMediaQuery("(max-width: 639px)");
 const chartData = computed(() => (data.value?.months ?? []).map((m) => ({ label: narrow.value ? m.label.slice(0, 1) : m.label, month: m.month, income: m.income, expense: m.expense })));
@@ -78,13 +86,13 @@ const pickedTitle = computed(() => {
   const d = data.value;
   if (!d || !picked.value) return "";
   const what = view.value === "vendor" ? (d.byVendor?.find((v) => v.key === picked.value)?.name ?? "Vendor") : (d.byCategory.find((c) => c.category === picked.value)?.label ?? picked.value);
-  return `${what} · ${month.value ? monthName.value : d.yearLabel}`;
+  return `${what} · ${shownMonth.value ? monthName.value : d.yearLabel}`;
 });
 const cameFrom = computed(() => (data.value?.incomeByType ?? []).filter((i) => i.total));
 const period = computed(() => (data.value ? `${formatDay(data.value.period.start)} to ${formatDay(data.value.period.end)}` : ""));
 
-function pickMonth(row: Record<string, string | number>) {
-  month.value = month.value === row.month ? null : String(row.month);
+function pickMonth(key: string) {
+  month.value = month.value === key ? null : key;
 }
 function togglePicked(key: string) {
   picked.value = picked.value === key ? null : key;
@@ -117,7 +125,7 @@ const selectClass = "px-3 py-2 border rounded-md bg-background text-sm";
       <div v-if="pending && !data" class="py-16 flex justify-center">
         <span class="spinner-ios" role="status" aria-label="Loading Finances" />
       </div>
-      <div v-else-if="error || !data" class="ios-card">
+      <div v-else-if="(error && !pending) || !data" class="ios-card">
         <AppEmptyState icon="lucide:chart-column" title="Finances isn't available" :description="failureReason(error, 'Check your connection and try again.')" size="sm">
           <template #actions><AppButton variant="outline" @click="refresh()">Try again</AppButton></template>
         </AppEmptyState>
@@ -167,7 +175,7 @@ const selectClass = "px-3 py-2 border rounded-md bg-background text-sm";
               <p class="type-meta">{{ fourth.note }}</p>
             </div>
           </section>
-          <p class="type-meta">{{ month ? monthName + " only" : data.period.kind === "year_to_date" ? "Year to date" : "The whole year" }} · {{ period }}</p>
+          <p class="type-meta">{{ shownMonth ? monthName + " only" : data.period.kind === "year_to_date" ? "Year to date" : "The whole year" }} · {{ period }}</p>
 
           <section class="ios-card p-4 space-y-2" aria-labelledby="fin-months">
             <div class="flex items-center justify-between gap-3">
@@ -176,23 +184,24 @@ const selectClass = "px-3 py-2 border rounded-md bg-background text-sm";
             </div>
             <AppChartBars
               :data="chartData"
-              :series="[{ key: 'income', label: 'Money in', color: 'var(--chart-1)' }, { key: 'expense', label: 'Money out', color: 'var(--chart-4)' }]"
+              :series="[{ key: 'income', label: 'Money in', color: 'var(--finances-in)' }, { key: 'expense', label: 'Money out', color: 'var(--chart-4)' }]"
               :stacked="false"
               :height="180"
               :format="money"
-              @select="pickMonth"
+              @select="(row) => pickMonth(String(row.month))"
             />
             <p class="type-meta">Tap a month to show just that month.</p>
-            <table class="sr-only">
+            <!-- The chart for a keyboard or a screen reader: each month's figures, and a button that shows on focus and does what a tap on its bars does. -->
+            <table class="sr-only focus-within:not-sr-only finances-months">
               <caption>Money in and out by month</caption>
               <tbody>
-                <tr v-for="m in data.months" :key="m.month"><th scope="row">{{ m.label }}</th><td>in {{ money(m.income) }}</td><td>out {{ money(m.expense) }}</td></tr>
+                <tr v-for="m in data.months" :key="m.month"><th scope="row"><AppButton variant="link" size="sm" :aria-pressed="shownMonth === m.month" :aria-label="`Show only ${m.label}`" @click="pickMonth(m.month)">{{ m.label }}</AppButton></th><td>in {{ money(m.income) }}</td><td>out {{ money(m.expense) }}</td></tr>
               </tbody>
             </table>
           </section>
 
           <WhereItWent v-model:view="view" :data="data" :picked="picked" :can-tidy="isAdminOfCurrentDomain" @select="togglePicked" />
-          <ExpenseList v-if="picked" :title="pickedTitle" :lines="lines ?? null" :show-vendor="board || !!lines?.some((l) => l.vendor)" :board="board" @close="picked = null" />
+          <ExpenseList v-if="picked" :title="pickedTitle" :lines="lines ?? null" :show-vendor="board || !!lines?.some((l) => l.vendor)" :board="board" :error="linesError ? failureReason(linesError, 'Couldn\'t load these expenses.') : null" @close="picked = null" @retry="refreshLines()" />
 
           <YearCompare :data="data" />
 
@@ -209,6 +218,13 @@ const selectClass = "px-3 py-2 border rounded-md bg-background text-sm";
 </template>
 
 <style>
+/* Teal is too pale against a white card (2:1); darkened it clears 3:1. On the dark card it already does. */
+.finances-page {
+  --finances-in: color-mix(in srgb, var(--chart-1) 76%, black);
+}
+.dark .finances-page {
+  --finances-in: var(--chart-1);
+}
 @media print {
   .finances-page .finances-controls,
   .finances-page [data-testid="finances-show-year"] {
