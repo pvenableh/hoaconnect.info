@@ -56,6 +56,8 @@ export const AUDITS = [
   "hover-reveal",
   // A route that calls a model asks who may use it (docs/plan-ai-access.md P2).
   "ai-access",
+  // One saving state for the whole app (docs/spec-saving-state.md).
+  "saving-states",
 ] as const;
 
 const verbose = process.argv.includes("--list");

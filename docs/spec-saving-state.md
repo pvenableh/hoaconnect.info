@@ -17,6 +17,7 @@ try again.
 | `useSaving()` | `core/app/composables/useSaving.ts` | Runs the save: one at a time, freeze, focus, announcement, thaw |
 | `saving`, `saving-label` | `AppButton`, `ActionButton` | The pressed button's "Saving…", no narrower than its own label |
 | The hold | `AppBottomSheet` | A sheet with a save running inside it cannot be dismissed. No prop needed |
+| The hold | `AppDialogContent` | The same, for the dialogs still in use |
 | `prompt({ save })` | `useConfirm()` | A prompt that writes before it closes, so a refusal keeps the typed reason |
 | `useFirstLoad()` | `core/app/composables/useFirstLoad.ts` | A reread after a save is not a first load, so the skeleton doesn't come back |
 
@@ -70,6 +71,10 @@ covers the whole sheet, because its footer sits outside the form.
 ⌘↩ does nothing while a save runs. This is a courtesy to the person; money writes keep their
 server-side replay keys.
 
+**A save that finishes half.** When the first write worked and a later one failed (the person was
+added, their home was not), the form goes on as an edit of what was made, so pressing Save again
+never makes a second one.
+
 **Failure.** `run` always thaws, whether the work threw or not, and never swallows the error. The
 screen shows it as it did before. Nothing typed is cleared until the save has worked.
 
@@ -77,6 +82,9 @@ screen shows it as it did before. Nothing typed is cleared until the save has wo
 the approval sheet already did. `:persistent` remains for sheets that are never dismissed that way.
 A page or slide-over can still be left; the write goes on, and its toast arrives wherever the
 person is.
+
+**Stripe's fields** are Stripe's own iframe and can't be frozen from here. Everything around them is,
+and the press is guarded.
 
 **Focus.** The pressed button is `aria-disabled`, not `disabled`, because a disabled button drops
 keyboard focus. If Enter was pressed in a field, focus waits on the button and then returns to the
@@ -103,3 +111,34 @@ where the data starts as a list or an object.
   by our server used to lose them.
 - **Not a save, so not moved:** an AI draft, reading a file, a preview, a search, a first load.
   Their screens keep their own state.
+- **Not moved, because nothing waits:** a write shown as done at once with Undo or a rollback (turn
+  off autopay, a reaction, a card dragged on a board, the moderation queue).
+
+## 4. The inventory
+
+Every screen is in `docs/spec-saving-state-inventory.md`: what it saves, how it saved before, what
+went wrong, and what it does now. 276 files: 259 moved or fixed, 17 not, each with its reason.
+
+## 5. Keeping it
+
+`pnpm audit:saving-states` counts screens that keep their own saving flag or write their own
+"Saving…". It found 248 in 193 files before this work and 0 after, and the gate is 0. Work that is
+not a save is tagged `allow-saving-state: <why>`. The audit reads names, so it won't see a flag
+called something new, or a save with no state at all.
+
+## 6. Left for later
+
+Found on the way and not part of this:
+
+- Editing a comment deletes its attachments and mentions (`useComments.ts`).
+- Opening the platform subscription's card form creates the subscription, so leaving and coming
+  back is refused (`server/api/stripe/billing-account/subscribe.post.ts`).
+- Changing who attended an existing meeting says it saved but is never sent; there is no route.
+- Saving notification preferences replaces the whole list on the server, so two devices can
+  overwrite each other.
+- Approving an assistant proposal marks it decided only after it has run. The screen sends it once;
+  two people at once are not guarded on the server.
+- A single charge, and Opening's first setup, have no key to make a retry safe after a lost answer.
+- Editing a dues plan is several writes; a failure half way leaves some of them.
+- An email domain is removed, and selected files are deleted, without asking first.
+- The rich text editor can be saved while a picture in it is still uploading.
