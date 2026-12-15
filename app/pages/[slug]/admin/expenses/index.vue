@@ -38,7 +38,11 @@ const { data, status, refresh } = await useAsyncData(
 );
 // server: false, so the server renders "idle": count it as loading, or the
 // server's empty state and the client's first-render spinner disagree at hydration.
-const pending = computed(() => status.value === "idle" || status.value === "pending");
+// Only the first read: the table stays up through a reread.
+const pending = useFirstLoad(
+  computed(() => status.value === "idle" || status.value === "pending"),
+  () => selectedOrgId.value,
+);
 const expenses = computed<ExpenseRow[]>(() => data.value?.expenses ?? []);
 const canEnter = computed(() => data.value?.canEnter === true);
 
@@ -60,7 +64,7 @@ const formOpen = computed({
   set: (v: boolean) => (showForm.value = v),
 });
 const editing = ref<ExpenseRow | null>(null);
-const saving = ref(false);
+const saving = useSaving();
 const receiptFile = ref<File | null>(null);
 
 const blank = () => ({
@@ -103,77 +107,83 @@ const isDraft = computed(() => !editing.value || editing.value.status === "draft
 const preparingReceipt = ref(false);
 const canSave = computed(() => !!form.value.title.trim() && (form.value.amount || 0) > 0 && !preparingReceipt.value);
 
-const payload = async () => {
-  let receiptId = form.value.receipt;
+/** The receipt already sent, so trying again after a refusal doesn't upload it twice. */
+let sent: { file: File; id: string } | null = null;
+const payload = async (row: ExpenseRow | null) => {
+  // Read before the upload: it must be this form that is saved, whatever is open by then.
+  const f = { ...form.value };
+  const file = receiptFile.value;
+  const locked = paidLocked.value;
+  let receiptId = f.receipt;
   // A saved expense takes its receipt straight away; a new one names it on create.
-  if (receiptFile.value) {
-    receiptId = editing.value
-      ? await attachReceipt(editing.value.id, receiptFile.value, selectedOrgId.value || undefined)
-      : await uploadReceipt(receiptFile.value);
+  if (file) {
+    if (sent?.file !== file) {
+      sent = { file, id: row ? await attachReceipt(row.id, file, selectedOrgId.value || undefined) : await uploadReceipt(file) };
+    }
+    receiptId = sent.id;
   }
-  if (paidLocked.value) return { notes: form.value.notes || null, receipt: receiptId || null };
+  if (locked) return { notes: f.notes || null, receipt: receiptId || null };
   return {
-    title: form.value.title.trim(),
-    vendor: form.value.vendor || null,
-    category: form.value.category,
-    amount: form.value.amount ?? undefined,
-    expense_date: form.value.expense_date || null,
-    description: form.value.description || null,
-    notes: form.value.notes || null,
+    title: f.title.trim(),
+    vendor: f.vendor || null,
+    category: f.category,
+    amount: f.amount ?? undefined,
+    expense_date: f.expense_date || null,
+    description: f.description || null,
+    notes: f.notes || null,
     receipt: receiptId || null,
-    project: form.value.project || null,
+    project: f.project || null,
   };
 };
 
 /** Save Draft, Submit for Approval, or (once with the board) Save Changes. */
 const save = async (andSubmit: boolean) => {
   if (!canSave.value || !selectedOrgId.value) return;
-  saving.value = true;
-  try {
-    const body = await payload();
-    if (!editing.value) {
-      await create(body, { submit: andSubmit, orgId: selectedOrgId.value });
-      toast.success(andSubmit ? "Sent to the board for approval" : "Draft saved");
-    } else {
-      const was = editing.value.status;
-      const res = (await update(editing.value.id, body, selectedOrgId.value)) as { status?: string } | null;
-      if (andSubmit && res?.status !== "submitted") await submit(editing.value.id, selectedOrgId.value);
-      toast.success(
-        andSubmit
-          ? "Sent to the board for approval"
-          : res?.status === "submitted" && was !== "draft"
-            ? "Saved. It changed, so it goes back to the board."
-            : "Expense updated"
-      );
+  const row = editing.value;
+  await saving.run(andSubmit ? "submit" : "save", async () => {
+    try {
+      const body = await payload(row);
+      if (!row) {
+        await create(body, { submit: andSubmit, orgId: selectedOrgId.value });
+        toast.success(andSubmit ? "Sent to the board for approval" : "Draft saved");
+      } else {
+        const was = row.status;
+        const res = (await update(row.id, body, selectedOrgId.value)) as { status?: string } | null;
+        if (andSubmit && res?.status !== "submitted") await submit(row.id, selectedOrgId.value);
+        toast.success(
+          andSubmit
+            ? "Sent to the board for approval"
+            : res?.status === "submitted" && was !== "draft"
+              ? "Saved. It changed, so it goes back to the board."
+              : "Expense updated"
+        );
+      }
+      showForm.value = false;
+      await refresh();
+    } catch (e: any) {
+      console.error("Failed to save expense:", e);
+      toast.error(e?.data?.message || e?.message || "Failed to save expense");
     }
-    showForm.value = false;
-    await refresh();
-  } catch (e: any) {
-    console.error("Failed to save expense:", e);
-    toast.error(e?.data?.message || e?.message || "Failed to save expense");
-  } finally {
-    saving.value = false;
-  }
+  });
 };
 
 // --- Row actions (only the ones `row.actions` names) --------------------
 const can = (row: ExpenseRow, action: string) => (row.actions as string[] | undefined)?.includes(action) === true;
-const busy = ref<string | null>(null);
+const rowSaving = useSaving({ rows: true });
 
-const run = async (row: ExpenseRow, fn: () => Promise<unknown>, done: string) => {
-  busy.value = row.id;
-  try {
-    await fn();
-    toast.success(done);
-    await refresh();
-  } catch (e: any) {
-    toast.error(e?.data?.message || e?.message || "That didn't work");
-  } finally {
-    busy.value = null;
-  }
+const run = async (row: ExpenseRow, fn: () => Promise<unknown>, done: string, button?: string) => {
+  await rowSaving.run(row.id, async () => {
+    try {
+      await fn();
+      toast.success(done);
+      await refresh();
+    } catch (e: any) {
+      toast.error(e?.data?.message || e?.message || "That didn't work");
+    }
+  }, { button });
 };
 
-const submitRow = (row: ExpenseRow) => run(row, () => submit(row.id, selectedOrgId.value || undefined), "Sent to the board for approval");
+const submitRow = (row: ExpenseRow) => run(row, () => submit(row.id, selectedOrgId.value || undefined), "Sent to the board for approval", "submit");
 
 const deleteRow = async (row: ExpenseRow) => {
   const ok = await confirm({ title: `Delete the draft “${row.title}”?`, body: "Only drafts can be deleted.", destructive: true });
@@ -193,9 +203,10 @@ const voidRow = async (row: ExpenseRow) => {
     maxLength: 1000,
     confirmLabel: atOnce ? "Void" : "Ask to Void",
     destructive: true,
+    save: (text) => voidExpense(row.id, text, selectedOrgId.value || undefined),
   });
   if (reason === null) return;
-  await run(row, () => voidExpense(row.id, reason, selectedOrgId.value || undefined), atOnce ? "Expense voided" : "Void sent to the board");
+  await run(row, async () => {}, atOnce ? "Expense voided" : "Void sent to the board");
 };
 
 const paying = ref<ExpenseRow | null>(null);
@@ -381,7 +392,7 @@ const act = (verb: "submit" | "pay" | "edit" | "void" | "delete", row: ExpenseRo
               class="ml-1 align-middle"
               :row="asRow(row)"
               :receipt-url="receiptUrl(asRow(row))"
-              :busy="busy === row.id"
+              :busy="rowSaving.is(row.id)"
               @act="(v) => act(v, asRow(row))"
             />
           </template>
@@ -401,8 +412,8 @@ const act = (verb: "submit" | "pay" | "edit" | "void" | "delete", row: ExpenseRo
           </template>
           <template #cell-actions="{ row }">
             <div class="flex flex-wrap items-center justify-end gap-2">
-              <AppButton v-if="can(asRow(row), 'submit')" size="sm" variant="outline" :disabled="busy === row.id" @click="submitRow(asRow(row))">Submit</AppButton>
-              <AppButton v-if="can(asRow(row), 'pay')" size="sm" variant="outline" :disabled="busy === row.id" @click="paying = asRow(row)">Record paid</AppButton>
+              <AppButton v-if="can(asRow(row), 'submit')" size="sm" variant="outline" :saving="rowSaving.is(row.id, 'submit')" saving-label="Sending…" :disabled="rowSaving.is(row.id)" @click="submitRow(asRow(row))">Submit</AppButton>
+              <AppButton v-if="can(asRow(row), 'pay')" size="sm" variant="outline" :disabled="rowSaving.is(row.id)" @click="paying = asRow(row)">Record paid</AppButton>
               <AppButton
                 v-if="receiptUrl(asRow(row))"
                 as="a"
@@ -425,12 +436,12 @@ const act = (verb: "submit" | "pay" | "edit" | "void" | "delete", row: ExpenseRo
                 size="icon-sm"
                 :aria-label="can(asRow(row), 'void') ? 'Void expense' : 'Ask to void'"
                 :title="can(asRow(row), 'void') ? 'Void' : 'Ask to void'"
-                :disabled="busy === row.id"
+                :disabled="rowSaving.is(row.id)"
                 @click="voidRow(asRow(row))"
               >
                 <Icon name="lucide:ban" />
               </AppButton>
-              <AppButton v-if="can(asRow(row), 'delete')" variant="destructive" size="icon-sm" aria-label="Delete draft" title="Delete draft" :disabled="busy === row.id" @click="deleteRow(asRow(row))">
+              <AppButton v-if="can(asRow(row), 'delete')" variant="destructive" size="icon-sm" aria-label="Delete draft" title="Delete draft" :disabled="rowSaving.is(row.id)" @click="deleteRow(asRow(row))">
                 <Icon name="lucide:trash-2" />
               </AppButton>
             </div>
@@ -441,7 +452,7 @@ const act = (verb: "submit" | "pay" | "edit" | "void" | "delete", row: ExpenseRo
 
     <!-- New / edit: a sheet (a bottom sheet on a phone, a form sheet at the desk). -->
     <AppBottomSheet v-model:open="formOpen" :title="editing ? 'Edit expense' : 'New expense'" size="md">
-      <form id="expense-form" class="space-y-4 py-4" @submit.prevent="save(false)">
+      <form id="expense-form" :ref="saving.root" class="space-y-4 py-4" @submit.prevent="save(false)">
         <p v-if="withBoard" class="text-sm t-text-muted">
           Changing the amount, vendor or title sends it back to the board for a new round of approval, and you can't
           approve that round.
@@ -526,14 +537,12 @@ const act = (verb: "submit" | "pay" | "edit" | "void" | "delete", row: ExpenseRo
       <template #footer>
         <AppButton type="button" variant="outline" @click="formOpen = false">Cancel</AppButton>
         <template v-if="isDraft">
-          <AppButton type="submit" form="expense-form" variant="outline" :disabled="!canSave || saving">Save Draft</AppButton>
-          <AppButton type="button" :disabled="!canSave || saving" data-testid="expense-submit" @click="save(true)">
-            <Icon v-if="saving" name="lucide:loader-2" class="w-4 h-4 mr-1.5 animate-spin" />
+          <AppButton type="submit" form="expense-form" variant="outline" :saving="saving.is('save')" :disabled="!canSave">Save Draft</AppButton>
+          <AppButton type="button" :saving="saving.is('submit')" saving-label="Sending…" :disabled="!canSave" data-testid="expense-submit" @click="save(true)">
             Submit for Approval
           </AppButton>
         </template>
-        <AppButton v-else type="submit" form="expense-form" :disabled="!canSave || saving">
-          <Icon v-if="saving" name="lucide:loader-2" class="w-4 h-4 mr-1.5 animate-spin" />
+        <AppButton v-else type="submit" form="expense-form" :saving="saving.is('save')" :disabled="!canSave">
           Save Changes
         </AppButton>
       </template>
@@ -546,7 +555,7 @@ const act = (verb: "submit" | "pay" | "edit" | "void" | "delete", row: ExpenseRo
       :project-name="record ? projectName(idOf(record.project)) : null"
       :approval="record ? approvalLine(record) : null"
       :receipt-url="record ? receiptUrl(record) : null"
-      :busy="!!record && busy === record.id"
+      :busy="!!record && rowSaving.is(record.id)"
       @act="act"
     />
     <ExpensesPaySheet v-if="selectedOrgId" v-model:expense="paying" :org-id="selectedOrgId" @saved="refresh()" />

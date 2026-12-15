@@ -27,7 +27,12 @@ export function useAiActions(orgId: Ref<string | null | undefined>) {
   const pendingCount = useState<number>("aiPendingCount", () => 0);
   const actions = ref<AiActionRow[]>([]);
   const loading = ref(false);
-  const busyId = ref<string | null>(null);
+  // Every decision on its way, by proposal. One shared id let a press on card B
+  // unlock card A while A was still being approved, so A could be sent twice.
+  const busyIds = ref<string[]>([]);
+  const isBusy = (id: string) => busyIds.value.includes(id);
+  /** The latest one running; `isBusy(id)` is the one to ask about a card. */
+  const busyId = computed<string | null>(() => busyIds.value.at(-1) ?? null);
   const { can, load: loadAiAccess } = useAiAccess();
 
   async function refreshPendingCount() {
@@ -68,47 +73,25 @@ export function useAiActions(orgId: Ref<string | null | undefined>) {
     }
   }
 
-  async function decide(id: string, decision: "approve" | "reject") {
-    if (!orgId.value) return;
-    busyId.value = id;
+  /** One write per proposal at a time; a second press on the same one does nothing. */
+  async function post(id: string, verb: string, extra: Record<string, any>, reread: () => Promise<unknown>) {
+    if (!orgId.value || isBusy(id)) return;
+    busyIds.value = [...busyIds.value, id];
     try {
-      await $fetch(`/api/ai/actions/${id}/${decision}`, {
+      await $fetch(`/api/ai/actions/${id}/${verb}`, {
         method: "POST",
-        body: { orgId: orgId.value },
+        body: { orgId: orgId.value, ...extra },
       });
-      await Promise.all([fetchActions(), refreshPendingCount()]);
+      await reread();
     } finally {
-      busyId.value = null;
+      busyIds.value = busyIds.value.filter((x) => x !== id);
     }
   }
 
-  async function edit(id: string, payload: Record<string, any>) {
-    if (!orgId.value) return;
-    busyId.value = id;
-    try {
-      await $fetch(`/api/ai/actions/${id}/edit`, {
-        method: "POST",
-        body: { orgId: orgId.value, payload },
-      });
-      await fetchActions();
-    } finally {
-      busyId.value = null;
-    }
-  }
-
-  async function undo(id: string) {
-    if (!orgId.value) return;
-    busyId.value = id;
-    try {
-      await $fetch(`/api/ai/actions/${id}/undo`, {
-        method: "POST",
-        body: { orgId: orgId.value },
-      });
-      await fetchActions();
-    } finally {
-      busyId.value = null;
-    }
-  }
+  const decide = (id: string, decision: "approve" | "reject") =>
+    post(id, decision, {}, () => Promise.all([fetchActions(), refreshPendingCount()]));
+  const edit = (id: string, payload: Record<string, any>) => post(id, "edit", { payload }, () => fetchActions());
+  const undo = (id: string) => post(id, "undo", {}, () => fetchActions());
 
   const pending = computed(() => actions.value.filter((a) => a.status === "pending"));
 
@@ -118,6 +101,7 @@ export function useAiActions(orgId: Ref<string | null | undefined>) {
     pending,
     loading,
     busyId,
+    isBusy,
     refreshPendingCount,
     fetchActions,
     approve: (id: string) => decide(id, "approve"),

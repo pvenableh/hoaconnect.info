@@ -29,7 +29,10 @@ const { list: listOrgMembers } = useDirectusItems("hoa_members");
 const teams = ref<Team[]>([]);
 const members = ref<TeamMember[]>([]);
 const loading = ref(true);
-const busy = ref(false);
+/** The reread after a save keeps the teams on screen. */
+const firstLoad = useFirstLoad(loading);
+/** Holds the whole page at the desk; on a phone, the New team sheet, whose form takes the root itself. */
+const saving = useSaving();
 
 const DOMAINS = Object.keys(DOMAIN_LABELS) as TeamDomain[];
 
@@ -111,69 +114,78 @@ const availableFor = (tid: string) => {
 
 const createTeam = async () => {
   if (!newName.value.trim()) return;
-  busy.value = true;
-  try {
-    await addTeam(newName.value.trim(), newDomain.value);
-    newName.value = "";
-    newDomain.value = "none";
-    showNew.value = false;
-    await load();
-  } finally {
-    busy.value = false;
-  }
+  await saving.run("create", async () => {
+    try {
+      await addTeam(newName.value.trim(), newDomain.value);
+      newName.value = "";
+      newDomain.value = "none";
+      showNew.value = false;
+      await load();
+    } catch (e) {
+      failed(e, "Could not create the team.");
+    }
+  });
 };
 
-const onSetDomain = async (t: Team, domain: TeamDomain) => {
-  await setTeamDomain(t.id, domain);
-  await load();
-};
+const onSetDomain = (t: Team, domain: TeamDomain) =>
+  saving.run(
+    `domain:${t.id}`,
+    async () => {
+      try {
+        await setTeamDomain(t.id, domain);
+        await load();
+      } catch (e) {
+        failed(e, "Could not change the domain.");
+      }
+    },
+    { choice: domain },
+  );
 
 const onAddMember = async (t: Team) => {
   const uid = pickUser.value[t.id];
   if (!uid) return;
-  busy.value = true;
-  try {
-    const picked = orgMembers.value.find((m) => orgMemberUserId(m) === uid);
-    if (!picked) return;
-    await addTeamMember(t.id, picked.id);
-    pickUser.value[t.id] = "";
-    await load();
-  } catch (e) {
-    failed(e, "Could not add them to the team.");
-  } finally {
-    busy.value = false;
-  }
+  await saving.run(`add:${t.id}`, async () => {
+    try {
+      const picked = orgMembers.value.find((m) => orgMemberUserId(m) === uid);
+      if (!picked) return;
+      await addTeamMember(t.id, picked.id);
+      pickUser.value[t.id] = "";
+      await load();
+    } catch (e) {
+      failed(e, "Could not add them to the team.");
+    }
+  });
 };
 
 const onRemoveMember = async (r: TeamMember) => {
-  busy.value = true;
-  try {
-    await removeTeamMember(r.id);
-    await load();
-  } catch (e) {
-    failed(e, "Could not take them off the team.");
-  } finally {
-    busy.value = false;
-  }
+  await saving.run(`remove:${r.id}`, async () => {
+    try {
+      await removeTeamMember(r.id);
+      await load();
+    } catch (e) {
+      failed(e, "Could not take them off the team.");
+    }
+  });
 };
 
 const onDeleteTeam = async (t: Team) => {
   if (!(await confirm({ title: `Delete the "${t.name}" team?`, confirmLabel: "Delete", destructive: true }))) return;
-  busy.value = true;
-  try {
-    await deleteTeam(t.id);
-    await load();
-  } finally {
-    busy.value = false;
-  }
+  await saving.run(`delete:${t.id}`, async () => {
+    try {
+      await deleteTeam(t.id);
+      await load();
+    } catch (e) {
+      failed(e, "Could not delete the team.");
+    }
+  });
 };
 </script>
 
 <template>
-  <div class="space-y-6">
+  <div :ref="(el) => phone || saving.root(el)" class="space-y-6">
     <!-- Phone: the teams as rows, and New team in a sheet -->
     <template v-if="phone">
-      <div v-if="loading" class="py-12 flex justify-center"><div class="spinner-ios" /></div>
+      <div v-if="firstLoad" class="py-12 flex justify-center"><div class="spinner-ios" /></div>
       <AppGroupedList v-else as="ul" data-testid="team-rows">
         <li>
           <AppGroupedRow button accent icon="lucide:plus" title="New team" data-testid="team-new-phone" @click="showNew = true" />
@@ -183,7 +195,7 @@ const onDeleteTeam = async (t: Team) => {
         </li>
       </AppGroupedList>
       <AppBottomSheet v-model:open="showNew" title="New team" :detents="['medium']">
-        <form class="space-y-4" data-testid="team-new-sheet" @submit.prevent="createTeam">
+        <form :ref="saving.root" class="space-y-4" data-testid="team-new-sheet" @submit.prevent="createTeam">
           <div class="space-y-1.5">
             <Label for="team-new-name">Name</Label>
             <AppInput id="team-new-name" v-model="newName" placeholder="e.g. Violations Committee" />
@@ -197,7 +209,7 @@ const onDeleteTeam = async (t: Team) => {
           </div>
           <div class="flex justify-end gap-2">
             <AppButton type="button" variant="outline" @click="showNew = false">Cancel</AppButton>
-            <AppButton type="submit" :disabled="!newName.trim() || busy">Create Team</AppButton>
+            <AppButton type="submit" :saving="saving.is('create')" saving-label="Creating…" :disabled="!newName.trim()">Create Team</AppButton>
           </div>
         </form>
       </AppBottomSheet>
@@ -218,7 +230,7 @@ const onDeleteTeam = async (t: Team) => {
             <option v-for="d in DOMAINS" :key="d" :value="d">{{ DOMAIN_LABELS[d] }}</option>
           </select>
         </div>
-        <AppButton :disabled="!newName.trim() || busy" @click="createTeam">
+        <AppButton :saving="saving.is('create')" saving-label="Creating…" :disabled="!newName.trim()" @click="createTeam">
           <Icon name="lucide:plus" class="w-4 h-4 mr-1.5" /> Create
         </AppButton>
       </div>
@@ -228,7 +240,7 @@ const onDeleteTeam = async (t: Team) => {
       </p>
     </div>
 
-    <div v-if="loading" class="py-12 flex justify-center"><div class="spinner-ios" /></div>
+    <div v-if="firstLoad" class="py-12 flex justify-center"><div class="spinner-ios" /></div>
 
     <div v-else-if="!teams.length" class="py-12 text-center t-text-muted">
       No teams yet — create your first above.
@@ -249,7 +261,7 @@ const onDeleteTeam = async (t: Team) => {
             <div class="flex items-center gap-2 mt-1">
               <span class="text-xs t-text-muted">Domain:</span>
               <select
-                :value="t.domain || 'none'"
+                :value="saving.choice(`domain:${t.id}`, t.domain || 'none')"
                 class="text-xs px-2 py-1 border rounded-md bg-background"
                 @change="onSetDomain(t, ($event.target as HTMLSelectElement).value as TeamDomain)"
               >
@@ -266,7 +278,8 @@ const onDeleteTeam = async (t: Team) => {
             size="xs"
             variant="destructive"
             title="Delete team"
-            :disabled="busy"
+            :saving="saving.is(`delete:${t.id}`)"
+            saving-label="Deleting…"
             @click="onDeleteTeam(t)"
           >
             <template #icon><Icon name="lucide:trash-2" class="size-4" /></template>
@@ -284,7 +297,8 @@ const onDeleteTeam = async (t: Team) => {
               size="xs"
               variant="destructive"
               title="Remove from team"
-              :disabled="busy"
+              :saving="saving.is(`remove:${r.id}`)"
+              saving-label="Removing…"
               @click="onRemoveMember(r)"
             >
               <template #icon><Icon name="lucide:x" class="size-4" /></template>
@@ -299,7 +313,7 @@ const onDeleteTeam = async (t: Team) => {
             <option value="">Add a member…</option>
             <option v-for="m in availableFor(t.id)" :key="m.id" :value="orgMemberUserId(m)">{{ personName(m) }}</option>
           </select>
-          <AppButton variant="outline" size="sm" :disabled="!pickUser[t.id] || busy" @click="onAddMember(t)">
+          <AppButton variant="outline" size="sm" :saving="saving.is(`add:${t.id}`)" saving-label="Adding…" :disabled="!pickUser[t.id]" @click="onAddMember(t)">
             Add
           </AppButton>
         </div>

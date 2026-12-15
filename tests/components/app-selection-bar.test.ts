@@ -106,6 +106,20 @@ describe("AppSelectionBar", () => {
     expect(w.emitted("action")!.map((e) => e[0])).toEqual(["Close", "Remind"]);
   });
 
+  it("a verb with no confirm runs once, however often it is pressed", async () => {
+    let done!: () => void;
+    const close = verb("Close", { run: vi.fn(() => new Promise<void>((r) => (done = r))) } as any);
+    const w = await bar({ count: 2, actions: [close] });
+    const btn = w.get("[data-testid=selection-bar-action]");
+    await Promise.all([btn.trigger("click"), btn.trigger("click")]);
+    await btn.trigger("click");
+    expect(close.run).toHaveBeenCalledTimes(1);
+    done();
+    await flushPromises();
+    await btn.trigger("click");
+    expect(close.run).toHaveBeenCalledTimes(2);
+  });
+
   it("a fourth verb and the page's rows go in the ⋯", async () => {
     const fourth = verb("Archive");
     const selectAll = vi.fn();

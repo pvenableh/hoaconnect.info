@@ -181,6 +181,7 @@ const openLinkDialog = () => {
 
 // File upload state
 const fileInput = ref<HTMLInputElement | null>(null);
+// allow-saving-state: a file upload into the text, not a save; the form around it saves
 const isUploading = ref(false);
 /** A photo being redrawn to fit the 4 MB upload cap (fitForUpload). */
 const preparingPhoto = ref(false);

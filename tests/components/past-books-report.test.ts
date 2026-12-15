@@ -55,11 +55,17 @@ const AppInput = defineComponent({
 const AppStatusDot = defineComponent({ props: ["label"], setup: (p) => () => h("span", p.label) });
 const global = { components: { PastBooksAmount: Amount, AppButton, AppTextarea, AppBottomSheet, AppStatusDot, AppInput, AppEmptyState: pass(), Label: pass("label"), DateInput: AppInput } };
 
-beforeEach(() => sent.mockClear());
+/** The worksheet's reread, which the editors wait for before they close. */
+const reread = vi.fn(async () => {});
+
+beforeEach(() => {
+  sent.mockClear();
+  reread.mockClear();
+});
 
 describe("totals", () => {
   it("a total opens its rows, and a row opens from the list", async () => {
-    const w = mount(Summary, { props: { report: report(), orgId: "org-1" }, global });
+    const w = mount(Summary, { props: { report: report(), orgId: "org-1", reread }, global });
     expect(w.text()).toContain("Not proved");
     await w.get('[data-testid="category-line"] [data-testid="amount"]').trigger("click");
     const shown = w.emitted("open")![0]![0] as any;
@@ -80,7 +86,7 @@ describe("totals", () => {
 });
 
 describe("compare", () => {
-  const props = { orgId: "org-1", units, years: [2025, 2024], phone: false };
+  const props = { orgId: "org-1", units, years: [2025, 2024], phone: false, reread };
 
   it("previews the paste, names a home it cannot match, and saves the text and the years", async () => {
     const w = mount(Compare, { props: { ...props, report: report() }, global });
@@ -91,7 +97,7 @@ describe("compare", () => {
     await w.get('[data-testid="compare-save"]').trigger("click");
     await flushPromises();
     expect(sent).toHaveBeenCalledWith("/api/org/past-books/years/2025", { method: "PUT", body: { orgId: "org-1", oldRecords: { text: "4B,480\nLot 9,10", covers: [2024, 2025] } } });
-    expect(w.emitted("saved")).toBeTruthy();
+    expect(reread).toHaveBeenCalledTimes(1);
   });
 
   it("shows the homes that differ, and the agreeing ones on request", async () => {
@@ -149,7 +155,7 @@ describe("fund figures (PB.6a)", () => {
   const withFigures = (patch: Record<string, unknown> = {}) => report({ fundFigures, accounts: [{ ...summary.accounts[0], accountId: "a", label: "Operating checking ••6789" }], ...patch });
 
   it("says what each fund should hold and which account holds it", () => {
-    const w = mount(Summary, { props: { report: withFigures(), orgId: "org-1" }, global });
+    const w = mount(Summary, { props: { report: withFigures(), orgId: "org-1", reread }, global });
     const card = w.get('[data-testid="fund-figures"]').text();
     expect(card).toContain("Special assessment should hold $41,300.00 at the end of 2025.");
     expect(card).toContain("Operating checking ••6789 holds $41,300.00 that belongs to Special assessment.");
@@ -157,14 +163,14 @@ describe("fund figures (PB.6a)", () => {
   });
 
   it("the Treasurer types the first day's balances; a reader cannot", async () => {
-    const w = mount(Summary, { props: { report: withFigures(), orgId: "org-1" }, global });
+    const w = mount(Summary, { props: { report: withFigures(), orgId: "org-1", reread }, global });
     await w.get('[data-testid="edit-opening-funds"]').trigger("click");
     await w.get("#of-sa").setValue("12,500");
     await w.get('[data-testid="opening-funds-editor"]').trigger("submit");
     await flushPromises();
     expect(sent).toHaveBeenCalledWith("/api/org/past-books/years/2025", { method: "PUT", body: { orgId: "org-1", openingFunds: { op: 0, sa: 12500 } } });
-    expect(w.emitted("saved")).toBeTruthy();
-    const reader = mount(Summary, { props: { report: withFigures({ canEditRecords: false }), orgId: "org-1" }, global });
+    expect(reread).toHaveBeenCalledTimes(1);
+    const reader = mount(Summary, { props: { report: withFigures({ canEditRecords: false }), orgId: "org-1", reread }, global });
     expect(reader.find('[data-testid="edit-opening-funds"]').exists()).toBe(false);
   });
 });

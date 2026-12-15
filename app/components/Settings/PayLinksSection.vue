@@ -13,8 +13,8 @@
         <AppGroupedRow icon="lucide:link" title="Owners can pay from a link without signing in">
           <template #trailing>
             <AppSwitch
-              :model-value="summary.on"
-              :disabled="busy"
+              :model-value="saving.choice('switch', summary.on)"
+              :disabled="saving.active.value"
               aria-label="Owners can pay from a link without signing in"
               data-testid="pay-links-switch"
               @update:model-value="setOn"
@@ -28,7 +28,7 @@
     </AppGroupedList>
     <p class="type-meta px-4">Each email and statement carries a link that shows only what that home owes. Links work for 60 days.</p>
     <p v-if="summary.active > 0" class="px-4">
-      <AppButton type="button" variant="destructive" size="sm" :disabled="busy" data-testid="pay-links-revoke-all" @click="revokeAll">
+      <AppButton type="button" variant="destructive" size="sm" :saving="saving.is('revoke')" :disabled="saving.active.value" data-testid="pay-links-revoke-all" @click="revokeAll">
         Turn Off Every Link
       </AppButton>
     </p>
@@ -47,7 +47,7 @@ interface PayLinkSummary {
 }
 
 const { confirm } = useConfirm();
-const busy = ref(false);
+const saving = useSaving();
 
 // A non-admin gets 403 and `data` stays null: the section is not shown.
 const { data: summary, refresh } = useFetch<PayLinkSummary | null>("/api/org/money/pay-links/summary", {
@@ -62,19 +62,19 @@ const activeLabel = computed(() => `${links(summary.value?.active ?? 0)} active`
 const message = (e: unknown, fallback: string) => (e as { data?: { message?: string } })?.data?.message || fallback;
 
 async function setOn(on: boolean) {
-  if (!summary.value || busy.value) return;
-  const was = summary.value.on;
-  summary.value = { ...summary.value, on };
-  busy.value = true;
-  try {
-    await $fetch("/api/org/money/pay-links/switch", { method: "POST", body: { orgId: props.orgId, on } });
-    toast.success(on ? "Owners can pay from a link" : "Paying from a link is off");
-  } catch (e) {
-    summary.value = { ...summary.value, on: was };
-    toast.error(message(e, "Couldn't change paying from a link"));
-  } finally {
-    busy.value = false;
-  }
+  await saving.run(
+    "switch",
+    async () => {
+      try {
+        await $fetch("/api/org/money/pay-links/switch", { method: "POST", body: { orgId: props.orgId, on } });
+        if (summary.value) summary.value = { ...summary.value, on };
+        toast.success(on ? "Owners can pay from a link" : "Paying from a link is off");
+      } catch (e) {
+        toast.error(message(e, "Couldn't change paying from a link"));
+      }
+    },
+    { choice: on }
+  );
 }
 
 async function revokeAll() {
@@ -86,16 +86,15 @@ async function revokeAll() {
     destructive: true,
   });
   if (!ok) return;
-  busy.value = true;
-  try {
-    // The count includes expired links, which could still ask for a new one.
-    await $fetch("/api/org/money/pay-links/revoke", { method: "POST", body: { orgId: props.orgId, all: true } });
-    toast.success("Every pay link is turned off");
-    await refresh();
-  } catch (e) {
-    toast.error(message(e, "Couldn't turn off the links"));
-  } finally {
-    busy.value = false;
-  }
+  await saving.run("revoke", async () => {
+    try {
+      // The count includes expired links, which could still ask for a new one.
+      await $fetch("/api/org/money/pay-links/revoke", { method: "POST", body: { orgId: props.orgId, all: true } });
+      toast.success("Every pay link is turned off");
+      await refresh();
+    } catch (e) {
+      toast.error(message(e, "Couldn't turn off the links"));
+    }
+  });
 }
 </script>

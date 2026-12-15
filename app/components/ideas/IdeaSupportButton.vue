@@ -30,21 +30,20 @@ const props = withDefaults(
 const emit = defineEmits<{ changed: [state: { supported: boolean; supportCount: number }] }>();
 
 const { support, withdrawSupport } = useIdeas();
-const busy = ref(false);
+const saving = useSaving();
 const enabled = computed(() => (props.idea.supported ? props.canWithdraw : props.canSupport));
 const countWords = computed(() => `${props.idea.supportCount} ${props.idea.supportCount === 1 ? "supporter" : "supporters"}`);
 
 async function toggle() {
-  if (busy.value || !enabled.value) return;
-  busy.value = true;
-  try {
-    const answer = props.idea.supported ? await withdrawSupport(props.idea.id) : await support(props.idea.id);
-    emit("changed", answer);
-  } catch (e: any) {
-    toast.error(e?.data?.statusMessage || "Your support could not be saved. Try again.");
-  } finally {
-    busy.value = false;
-  }
+  if (!enabled.value) return;
+  await saving.run(async () => {
+    try {
+      const answer = props.idea.supported ? await withdrawSupport(props.idea.id) : await support(props.idea.id);
+      emit("changed", answer);
+    } catch (e: any) {
+      toast.error(e?.data?.statusMessage || "Your support could not be saved. Try again.");
+    }
+  });
 }
 </script>
 
@@ -55,7 +54,7 @@ async function toggle() {
     size="sm"
     :variant="idea.supported ? 'secondary' : 'ghost'"
     class="idea-support--compact shrink-0"
-    :disabled="busy"
+    :disabled="saving.active.value"
     :aria-pressed="idea.supported"
     :aria-label="idea.supported ? `You support this. ${countWords}. Tap to withdraw your support.` : `Support this idea. ${countWords}.`"
     data-testid="idea-support"
@@ -74,7 +73,7 @@ async function toggle() {
       type="button"
       :size="size === 'sm' ? 'sm' : 'default'"
       :variant="idea.supported ? 'default' : 'outline'"
-      :disabled="busy"
+      :saving="saving.is()"
       :aria-pressed="idea.supported"
       :aria-label="idea.supported ? `You support this. ${countWords}. Tap to withdraw your support.` : `Support this idea. ${countWords}.`"
       data-testid="idea-support"

@@ -14,6 +14,7 @@ const props = defineProps<{
   answer: ReviewAnswer;
   rows: PastRow[];
   names: Names;
+  /** The ticked rows are being written. */
   saving?: boolean;
   serverError?: string;
 }>();
@@ -93,8 +94,8 @@ const plural = (n: number, one: string, many: string) => `${n.toLocaleString("en
           <p v-if="s.problem" class="text-xs text-warning" data-testid="review-problem">{{ s.problem }} Edit it to accept.</p>
         </div>
         <div class="flex shrink-0 gap-1">
-          <AppButton type="button" size="sm" variant="ghost" :disabled="saving" data-testid="review-edit" @click="emit('edit', s.rowId)">Edit</AppButton>
-          <AppButton type="button" size="sm" variant="ghost" :disabled="saving" data-testid="review-reject" @click="emit('reject', s.rowId)">Reject</AppButton>
+          <AppButton type="button" size="sm" variant="ghost" data-testid="review-edit" @click="emit('edit', s.rowId)">Edit</AppButton>
+          <AppButton type="button" size="sm" variant="ghost" data-testid="review-reject" @click="emit('reject', s.rowId)">Reject</AppButton>
         </div>
       </li>
     </ul>
@@ -102,7 +103,7 @@ const plural = (n: number, one: string, many: string) => `${n.toLocaleString("en
 
     <p v-if="serverError" class="text-sm text-destructive" role="alert">{{ serverError }}</p>
     <div class="flex flex-wrap gap-2">
-      <AppButton size="sm" :disabled="saving || !ticked.length" data-testid="review-accept" @click="emit('accept', [...ticked])">
+      <AppButton size="sm" :saving="saving" :disabled="!ticked.length" data-testid="review-accept" @click="emit('accept', [...ticked])">
         Accept {{ ticked.length }} {{ ticked.length === 1 ? "Row" : "Rows" }}
       </AppButton>
       <AppButton size="sm" variant="ghost" @click="emit('close')">Put Away</AppButton>

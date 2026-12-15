@@ -10,6 +10,7 @@
  * the surface, and `close` asks the host to go away (a notification was opened
  * or the feed link followed).
  */
+import { toast } from "vue-sonner";
 import type {
   UnifiedNotification,
   NotificationType,
@@ -150,7 +151,7 @@ const togglePrefs = () => {
 
 const onTogglePref = async (key: string) => {
   const ok = await prefs.toggleBell(key as never);
-  if (!ok) console.warn("[bell] could not save the preference for", key);
+  if (!ok) toast.error("Couldn't save that. Try again.");
 };
 
 // Get type label

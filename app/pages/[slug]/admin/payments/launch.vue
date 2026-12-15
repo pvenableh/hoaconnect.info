@@ -46,40 +46,48 @@ const asOfWords = computed(() =>
 );
 
 const words = reactive({ subject: "", intro: "", signOff: "" });
+/** The server's words as last put in the fields. */
+const taken = { subject: "", intro: "", signOff: "" };
 watch(
   () => data.value?.words,
   (w) => {
-    if (w) Object.assign(words, w);
+    if (!w) return;
+    // A reread after Email Me or Send must not wipe words typed but not saved.
+    for (const k of ["subject", "intro", "signOff"] as const) if (words[k] === taken[k]) words[k] = w[k];
+    Object.assign(taken, w);
   },
   { immediate: true }
 );
+// Another community's words replace these whatever was typed.
+watch(selectedOrgId, () => Object.assign(taken, words), { flush: "sync" });
 const changedWords = computed(() => {
   const w = data.value?.words;
   return !!w && (w.subject !== words.subject || w.intro !== words.intro || w.signOff !== words.signOff);
 });
 
-const busy = ref(false);
-async function run(what: () => Promise<unknown>, done: string) {
-  if (busy.value) return;
-  busy.value = true;
-  try {
-    await what();
-    await refresh();
-    toast.success(done);
-  } catch (e: any) {
-    toast.error(e?.data?.message || "That did not work. Try again.");
-  } finally {
-    busy.value = false;
-  }
-}
+const saving = useSaving();
+const run = (key: "make" | "words" | "mail" | "send", what: () => Promise<unknown>, done: string) =>
+  saving.run(key, async () => {
+    try {
+      await what();
+      // The fields' words are the server's now, as it keeps them.
+      if (key === "make" || key === "words") Object.assign(taken, words);
+      await refresh();
+      toast.success(done);
+    } catch (e: any) {
+      toast.error(e?.data?.message || "That did not work. Try again.");
+    }
+  });
 
 const make = () =>
   run(
+    "make",
     () => $fetch("/api/org/setup/launch-kit", { method: "POST", body: { orgId: selectedOrgId.value, ...(changedWords.value ? words : {}) } }),
     "The kit is ready"
   );
 const save = () =>
   run(
+    "words",
     () => $fetch(`/api/org/setup/launch-kit/${data.value!.kit!.id}`, { method: "PATCH", body: { ...words } }),
     "Saved. Preview the letter again."
   );
@@ -111,11 +119,13 @@ async function preview() {
     toast.error(e?.data?.message || "Couldn't draw the email.");
   }
 }
-watch([picked, () => data.value?.kit?.id, () => data.value?.words], () => (shown.value = null));
+// By what the words say: a reread brings the same ones in a new object.
+watch([picked, () => data.value?.kit?.id, () => JSON.stringify(data.value?.words)], () => (shown.value = null));
 
 /** Email Me This Preview: to the asker only; the server refuses an address private mode holds. */
 const mailPreview = () =>
   run(
+    "mail",
     () => $fetch(`${base.value}/preview-email`, { method: "POST", body: { memberId: picked.value } }),
     "Preview sent to your email"
   );
@@ -148,7 +158,7 @@ async function send() {
         }
   );
   if (!ok) return;
-  await run(() => $fetch(`${base.value}/send`, { method: "POST", body: { clientKey: d.kit!.id } }), d.privateTo ? "Sent to the allowed addresses only" : "Sending");
+  await run("send", () => $fetch(`${base.value}/send`, { method: "POST", body: { clientKey: d.kit!.id } }), d.privateTo ? "Sent to the allowed addresses only" : "Sending");
 }
 const sendWords = computed(() => {
   const s = data.value?.send;
@@ -196,7 +206,7 @@ const sendWords = computed(() => {
             "
           />
           <div v-if="data.canWrite && data.households.length" class="flex justify-center">
-            <AppButton type="button" :disabled="busy" data-testid="launch-make" @click="make">Make the Letters</AppButton>
+            <AppButton type="button" :saving="saving.is('make')" saving-label="Making…" data-testid="launch-make" @click="make">Make the Letters</AppButton>
           </div>
         </div>
 
@@ -209,11 +219,11 @@ const sendWords = computed(() => {
               Figures have changed since these letters were made.
             </p>
             <p class="type-meta">A printed code works for 60 days. Make the letters again before each mailing.</p>
-            <AppButton v-if="data.canWrite" type="button" variant="outline" :disabled="busy" data-testid="launch-again" @click="make">Make It Again</AppButton>
+            <AppButton v-if="data.canWrite" type="button" variant="outline" :saving="saving.is('make')" saving-label="Making…" :disabled="saving.active.value" data-testid="launch-again" @click="make">Make It Again</AppButton>
           </div>
 
           <div class="grid gap-4 lg:grid-cols-2">
-            <form class="ios-card p-4 space-y-3 self-start" @submit.prevent="save">
+            <form :ref="saving.root" class="ios-card p-4 space-y-3 self-start" @submit.prevent="save">
               <p class="type-micro">Letter text</p>
               <label class="block space-y-1 text-sm">
                 <span>Email subject</span>
@@ -227,7 +237,7 @@ const sendWords = computed(() => {
                 <span>Sign-off</span>
                 <AppInput v-model="words.signOff" maxlength="80" :disabled="!data.canWrite" data-testid="launch-signoff" />
               </label>
-              <AppButton v-if="data.canWrite" type="submit" variant="outline" :disabled="busy || !changedWords">Save</AppButton>
+              <AppButton v-if="data.canWrite" type="submit" variant="outline" :saving="saving.is('words')" :disabled="saving.active.value || !changedWords">Save</AppButton>
             </form>
 
             <div class="ios-card p-4 space-y-3 self-start">
@@ -251,7 +261,7 @@ const sendWords = computed(() => {
                 <template v-if="shown.email">
                   <p class="type-meta">Email: {{ shown.email.subject }}</p>
                   <iframe :srcdoc="shown.email.html" sandbox="" title="Email preview" class="h-[480px] w-full rounded-md border bg-white" data-testid="launch-email-frame" />
-                  <AppButton v-if="data.canWrite" type="button" variant="outline" :disabled="busy" data-testid="launch-mail-preview" @click="mailPreview">Email Me This Preview</AppButton>
+                  <AppButton v-if="data.canWrite" type="button" variant="outline" :saving="saving.is('mail')" saving-label="Sending…" :disabled="saving.active.value" data-testid="launch-mail-preview" @click="mailPreview">Email Me This Preview</AppButton>
                 </template>
               </template>
             </div>
@@ -286,7 +296,9 @@ const sendWords = computed(() => {
               v-if="!data.kit.emailId"
               type="button"
               class="h-11 w-full sm:w-auto"
-              :disabled="busy || !!sendBlocked"
+              :saving="saving.is('send')"
+              saving-label="Sending…"
+              :disabled="saving.active.value || !!sendBlocked"
               data-testid="launch-send"
               @click="send"
             >

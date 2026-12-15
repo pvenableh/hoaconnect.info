@@ -71,6 +71,8 @@ const props = defineProps<{
 export interface PayFoot {
   label: string;
   disabled: boolean;
+  /** A payment is going through: what is being paid must hold still. */
+  paying: boolean;
 }
 
 const emit = defineEmits<{
@@ -115,6 +117,7 @@ const bills = computed(() => allBills(props.book));
 const ticked = ref(new Set<string>(props.focusBillKeys?.length ? props.focusBillKeys : props.focusBillKey ? [props.focusBillKey] : props.book.defaultTicked));
 const isTicked = (b: Bill) => b.pinned === true || ticked.value.has(b.key);
 function toggle(b: Bill) {
+  if (inFlight.value) return;
   const next = new Set(ticked.value);
   if (next.has(b.key)) next.delete(b.key);
   else next.add(b.key);
@@ -198,7 +201,7 @@ const ahead = ref<AheadAnswer | null>(null);
 let askedOffer = false;
 const aheadWords = computed(() => (ahead.value?.months ? aheadSpan(ahead.value.lines) : ""));
 function chooseAhead(m: number | null) {
-  if (aheadMonths.value === m) return;
+  if (aheadMonths.value === m || inFlight.value) return;
   aheadMonths.value = m;
   if (m) {
     amountOpen.value = false;
@@ -227,6 +230,7 @@ const intent = ref<Intent | null>(null);
 /** Link mode: the method Stripe's fields are drawn for (they need no intent). */
 const fieldsFor = ref<PayMethod | null>(null);
 const saveMethod = ref(true);
+// allow-saving-state: the price is being worked out (a read), not a payment
 const busy = ref(true);
 const error = ref<string | null>(null);
 /** The server's refusal of the typed amount, shown under the field. */
@@ -438,7 +442,16 @@ async function repriceForCard(paymentMethodId: string): Promise<number> {
 }
 
 // --- Paying with a saved method (§3.3) -------------------------------------
-const paying = ref(false);
+const saving = useSaving();
+/**
+ * A payment is going through (a saved method here, or Stripe's fields). Changing
+ * a bill, an amount or the method now would price again and empty the quote the
+ * result is drawn from: money taken, and an error or the Pay form on screen.
+ */
+const inFlight = computed(() => saving.active.value || element.value.submitting);
+function choose(key: string) {
+  if (!inFlight.value) choice.value = key;
+}
 // Part of the idempotency key: kept while an attempt's outcome is unknown, new
 // after a refusal (or the refusal would be answered again from Stripe's cache).
 let attempt = props.sheetId;
@@ -447,47 +460,46 @@ const returnUrlFull = () => (props.returnUrl ? new URL(props.returnUrl, window.l
 async function paySaved() {
   const m = chosenSaved.value;
   const q = quote.value;
-  if (!m || !q || paying.value || busy.value) return;
-  paying.value = true;
-  error.value = null;
-  try {
-    const res = await $fetch<{ id: string; status: string; clientSecret: string; livemode?: boolean; connectAccountId: string }>("/api/stripe/paymentintent", {
-      method: "POST",
-      body: {
-        ...baseBody(),
-        sheetId: attempt,
-        method: m.type,
-        savedMethodId: m.id,
-        email: props.email,
-        quoteTotalCents: q.totalCents,
-        description: description(),
-        ...(returnUrlFull() ? { returnUrl: returnUrlFull() } : {}),
-      },
-    });
-    let status = res.status;
-    if (status === "requires_action") {
-      // 3D Secure: the bank asks the owner to confirm.
-      const stripe = await loadStripe(stripePublicKeyFor(res.livemode === false), { stripeAccount: res.connectAccountId });
-      if (!stripe) throw new Error("Failed to load Stripe");
-      const next = await stripe.handleNextAction({ clientSecret: res.clientSecret });
-      if (next.error) throw next.error;
-      status = next.paymentIntent?.status ?? status;
+  if (!m || !q || busy.value) return;
+  await saving.run(async () => {
+    error.value = null;
+    try {
+      const res = await $fetch<{ id: string; status: string; clientSecret: string; livemode?: boolean; connectAccountId: string }>("/api/stripe/paymentintent", {
+        method: "POST",
+        body: {
+          ...baseBody(),
+          sheetId: attempt,
+          method: m.type,
+          savedMethodId: m.id,
+          email: props.email,
+          quoteTotalCents: q.totalCents,
+          description: description(),
+          ...(returnUrlFull() ? { returnUrl: returnUrlFull() } : {}),
+        },
+      });
+      let status = res.status;
+      if (status === "requires_action") {
+        // 3D Secure: the bank asks the owner to confirm.
+        const stripe = await loadStripe(stripePublicKeyFor(res.livemode === false), { stripeAccount: res.connectAccountId });
+        if (!stripe) throw new Error("Failed to load Stripe");
+        const next = await stripe.handleNextAction({ clientSecret: res.clientSecret });
+        if (next.error) throw next.error;
+        status = next.paymentIntent?.status ?? status;
+      }
+      if (status !== "succeeded" && status !== "processing") throw Object.assign(new Error("The payment did not go through. Nothing was charged."), { type: "not_completed" });
+      handleSuccess(res.id, status, q, m.type);
+    } catch (err: any) {
+      const data = err?.data?.data;
+      if (err?.statusCode === 409 && data?.reason === "quote_changed" && data.quote) {
+        quotes.value = { ...quotes.value, [m.id]: data.quote as Quote };
+        showChanged(data.quote as Quote);
+      } else {
+        error.value = reasonOf(err);
+        if (err?.statusCode || err?.type) attempt = crypto.randomUUID();
+        emit("error", err instanceof Error ? err : new Error(reasonOf(err)));
+      }
     }
-    if (status !== "succeeded" && status !== "processing") throw Object.assign(new Error("The payment did not go through. Nothing was charged."), { type: "not_completed" });
-    handleSuccess(res.id, status);
-  } catch (err: any) {
-    const data = err?.data?.data;
-    if (err?.statusCode === 409 && data?.reason === "quote_changed" && data.quote) {
-      quotes.value = { ...quotes.value, [m.id]: data.quote as Quote };
-      showChanged(data.quote as Quote);
-    } else {
-      error.value = reasonOf(err);
-      if (err?.statusCode || err?.type) attempt = crypto.randomUUID();
-      emit("error", err instanceof Error ? err : new Error(reasonOf(err)));
-    }
-  } finally {
-    paying.value = false;
-  }
+  });
 }
 
 // --- A wallet (§3.4) --------------------------------------------------------
@@ -603,7 +615,7 @@ function handleSuccess(paymentIntentId: string, status: string, q: Quote = quote
 const foot = computed<PayFoot | null>(() => {
   if (done.value || verifyUrl.value != null) return null;
   const q = quote.value;
-  const submitting = chosenSaved.value ? paying.value : element.value.submitting;
+  const submitting = inFlight.value;
   const notReady = chosenSaved.value
     ? false
     : isLink
@@ -612,13 +624,14 @@ const foot = computed<PayFoot | null>(() => {
   return {
     label: submitting ? "Processing Payment..." : q ? `Pay ${money(q.totalCents)}` : "Pay",
     disabled: busy.value || !q || notReady || submitting || (isLink && (!!receiptError.value || !!amountError.value)),
+    paying: submitting,
   };
 });
 watch(foot, (f) => emit("foot", f), { immediate: true });
 </script>
 
 <template>
-  <div class="w-full space-y-4">
+  <div :ref="saving.root" class="w-full space-y-4">
     <!-- Paid: shown in the sheet, not on another page. -->
     <div v-if="done" class="space-y-4 py-4" data-testid="pay-done">
       <div class="text-center">
@@ -779,7 +792,7 @@ watch(foot, (f) => emit("foot", f), { immediate: true });
             :aria-checked="choice === m.id"
             class="flex min-h-11 w-full items-center gap-3 px-4 py-3 text-left"
             data-testid="pay-method-saved"
-            @click="choice = m.id"
+            @click="choose(m.id)"
           >
             <Icon :name="choice === m.id ? 'lucide:circle-dot' : 'lucide:circle'" class="h-5 w-5 shrink-0" :class="choice === m.id ? 't-text-accent' : 't-text-muted'" />
             <span class="min-w-0 flex-1">
@@ -809,7 +822,7 @@ watch(foot, (f) => emit("foot", f), { immediate: true });
             class="flex min-h-11 w-full items-center gap-3 px-4 py-3 text-left"
             :data-testid="`pay-method-${o.method}`"
             :disabled="isLink && o.method === 'card' && link!.cardPaused"
-            @click="choice = o.method"
+            @click="choose(o.method)"
           >
             <Icon :name="choice === o.method ? 'lucide:circle-dot' : 'lucide:circle'" class="h-5 w-5 shrink-0" :class="choice === o.method ? 't-text-accent' : 't-text-muted'" />
             <span class="min-w-0 flex-1">

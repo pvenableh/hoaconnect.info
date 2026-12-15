@@ -29,7 +29,7 @@ const canAct = computed(() => isAdminOfCurrentDomain.value || can("money:enter")
 const version = ref(0);
 const changed = () => {
   version.value += 1;
-  void refreshAll();
+  return refreshAll();
 };
 
 interface Due { from: string; fromName: string | null; to: string; toName: string | null; amount: number }
@@ -51,7 +51,11 @@ const { data, status, error, refresh } = await useAsyncData<Loaded>(
   },
   { server: false, watch: [selectedOrgId], default: () => ({ off: null, accounts: [], fundVsBank: [], dues: [] }) },
 );
-const pending = computed(() => status.value === "idle" || status.value === "pending");
+// Only the first read: a reread after a match must not swap the page for a spinner.
+const pending = useFirstLoad(
+  computed(() => status.value === "idle" || status.value === "pending"),
+  () => selectedOrgId.value,
+);
 const off = computed(() => data.value?.off ?? null);
 const accounts = computed(() => (data.value?.accounts ?? []).filter((a) => a.status !== "disconnected"));
 
@@ -84,14 +88,17 @@ const page = ref(1);
 const feedLoading = ref(false);
 const feedError = ref("");
 
-async function loadFeed(reset: boolean) {
+const PAGE = 25;
+/** `keep`: read the pages already on screen again, so a row's answer doesn't drop what Show More added. */
+async function loadFeed(reset: boolean, keep = false) {
   if (!selectedOrgId.value || off.value) return;
-  if (reset) page.value = 1;
+  // The route gives 200 rows at most.
+  if (reset) page.value = keep ? Math.min(page.value, 200 / PAGE) : 1;
   feedLoading.value = true;
   feedError.value = "";
   try {
     const r = await $fetch<{ transactions: Array<BankRow & { accountName: string | null }>; hasMore: boolean }>("/api/org/bank/transactions", {
-      query: { orgId: selectedOrgId.value, page: page.value, limit: 25, ...Object.fromEntries(Object.entries(filter).filter(([, v]) => v)) },
+      query: { orgId: selectedOrgId.value, ...(reset ? { page: 1, limit: page.value * PAGE } : { page: page.value, limit: PAGE }), ...Object.fromEntries(Object.entries(filter).filter(([, v]) => v)) },
     });
     rows.value = reset ? r.transactions : [...rows.value, ...r.transactions];
     hasMore.value = r.hasMore;
@@ -107,29 +114,35 @@ const more = () => {
 };
 async function refreshAll() {
   await refresh();
-  await loadFeed(true);
+  await loadFeed(true, true);
 }
 watch(() => [filter.account, filter.match_kind, filter.from, filter.to], () => void loadFeed(true));
 watch(off, (o) => { if (o === null) void loadFeed(true); }, { immediate: true });
 
+// A row saves on its own, until the reread has landed.
+const saving = useSaving({ rows: true });
 async function setKind(r: BankRow, kind: "ignored" | "none") {
-  try {
-    await $fetch(`/api/org/bank/transactions/${encodeURIComponent(r.id)}`, { method: "PATCH", body: { orgId: selectedOrgId.value, match_kind: kind } });
-    toast.success(kind === "ignored" ? "Row ignored" : "Row put back");
-    changed();
-  } catch (e) {
-    toast.error(errorOf(e));
-  }
+  await saving.run(r.id, async () => {
+    try {
+      await $fetch(`/api/org/bank/transactions/${encodeURIComponent(r.id)}`, { method: "PATCH", body: { orgId: selectedOrgId.value, match_kind: kind } });
+      toast.success(kind === "ignored" ? "Row ignored" : "Row put back");
+      await changed();
+    } catch (e) {
+      toast.error(errorOf(e));
+    }
+  });
 }
 /** Undo a confirmed transfer pair: a transfer nobody has decided is voided with it; one on the books stays (the route says why). */
 async function unpair(r: BankRow) {
-  try {
-    const res = await $fetch<{ voided?: boolean }>("/api/org/bank/matches/transfer", { method: "DELETE", query: { orgId: selectedOrgId.value, transactionId: r.id } });
-    toast.success(res.voided ? "Pair undone and its transfer withdrawn" : "Pair undone");
-    changed();
-  } catch (e) {
-    toast.error(errorOf(e));
-  }
+  await saving.run(r.id, async () => {
+    try {
+      const res = await $fetch<{ voided?: boolean }>("/api/org/bank/matches/transfer", { method: "DELETE", query: { orgId: selectedOrgId.value, transactionId: r.id } });
+      toast.success(res.voided ? "Pair undone and its transfer withdrawn" : "Pair undone");
+      await changed();
+    } catch (e) {
+      toast.error(errorOf(e));
+    }
+  });
 }
 
 // ── Whose payment (§12) ──────────────────────────────────────────────────────
@@ -141,13 +154,15 @@ function chooseParty(r: BankRow) {
   partyOpen.value = true;
 }
 async function setParty(r: BankRow, p: { kind: "unit" | "vendor"; id: string; label: string } | null) {
-  try {
-    await $fetch(`/api/org/bank/transactions/${encodeURIComponent(r.id)}/party`, { method: "POST", body: { orgId: selectedOrgId.value, ...(p ? { [p.kind]: p.id } : {}) } });
-    toast.success(p ? `Saved as ${p.label}` : "Unit or vendor cleared");
-    changed();
-  } catch (e) {
-    toast.error(errorOf(e));
-  }
+  await saving.run(r.id, async () => {
+    try {
+      await $fetch(`/api/org/bank/transactions/${encodeURIComponent(r.id)}/party`, { method: "POST", body: { orgId: selectedOrgId.value, ...(p ? { [p.kind]: p.id } : {}) } });
+      toast.success(p ? `Saved as ${p.label}` : "Unit or vendor cleared");
+      await changed();
+    } catch (e) {
+      toast.error(errorOf(e));
+    }
+  }, { button: p?.id });
 }
 // ── Record as Payment, and payouts (spec-payments-desk §7) ───────────────────
 const recordOpen = ref(false);
@@ -179,14 +194,16 @@ function recordAsPayment(r: BankRow) {
 }
 /** Unmatch only: a payment recorded from the row stays, with its own Reverse. */
 async function undoMatch(r: BankRow) {
-  try {
-    await $fetch(`/api/org/bank/matches/${r.match_kind === "payout" ? "payout" : "deposit"}`, { method: "DELETE", query: { orgId: selectedOrgId.value, transactionId: r.id } });
-    toast.success("Match undone");
-    if (r.match_kind === "payout") payoutsVersion.value += 1;
-    else changed();
-  } catch (e) {
-    toast.error(errorOf(e));
-  }
+  await saving.run(r.id, async () => {
+    try {
+      await $fetch(`/api/org/bank/matches/${r.match_kind === "payout" ? "payout" : "deposit"}`, { method: "DELETE", query: { orgId: selectedOrgId.value, transactionId: r.id } });
+      toast.success("Match undone");
+      if (r.match_kind === "payout") payoutsVersion.value += 1;
+      else await changed();
+    } catch (e) {
+      toast.error(errorOf(e));
+    }
+  });
 }
 const { open: openPayout } = useAppSlideOver("payout");
 const payoutsVersion = usePayoutsVersion();
@@ -311,7 +328,7 @@ const amountText = (r: BankRow) => `${(r.amount ?? 0) < 0 ? "−" : "+"}${money(
                 <p v-if="r.suggestions?.length" class="flex flex-wrap items-center gap-2 text-xs t-text-muted" data-testid="bank-row-suggestions">
                   <span>{{ r.suggestions.length > 1 ? "Which one?" : "Suggested:" }}</span>
                   <template v-if="canAct">
-                    <AppButton v-for="p in r.suggestions" :key="p.id" size="xs" variant="outline" @click="setParty(r, p)"><Icon name="lucide:check" /> {{ p.label }}</AppButton>
+                    <AppButton v-for="p in r.suggestions" :key="p.id" size="xs" variant="outline" :saving="saving.is(r.id, p.id)" :disabled="saving.is(r.id)" @click="setParty(r, p)"><Icon name="lucide:check" /> {{ p.label }}</AppButton>
                   </template>
                   <span v-else>{{ r.suggestions.map((p) => p.label).join(", ") }}</span>
                 </p>
@@ -319,7 +336,7 @@ const amountText = (r: BankRow) => `${(r.amount ?? 0) < 0 ? "−" : "+"}${money(
               <p class="text-sm font-medium tabular-nums t-text" :class="(r.amount ?? 0) > 0 ? 'text-success' : ''">{{ amountText(r) }}</p>
               <DropdownMenu v-if="canAct && (hasMatchAction(r) || hasPartyAction(r))">
                 <DropdownMenuTrigger as-child>
-                  <AppButton variant="ghost" size="icon-sm" aria-label="More actions for this row"><Icon name="lucide:ellipsis" /></AppButton>
+                  <AppButton variant="ghost" size="icon-sm" aria-label="More actions for this row" :aria-busy="saving.is(r.id) || undefined" :disabled="saving.is(r.id)"><Icon name="lucide:ellipsis" /></AppButton>
                 </DropdownMenuTrigger>
                 <AppDropdownMenuContent align="end">
                   <DropdownMenuItem v-if="canRecordRow(r)" @select="recordAsPayment(r)"><Icon name="lucide:receipt" class="w-4 h-4 mr-2" /> Record as Payment</DropdownMenuItem>
@@ -344,7 +361,7 @@ const amountText = (r: BankRow) => `${(r.amount ?? 0) < 0 ? "−" : "+"}${money(
           <div v-else-if="hasMore" class="flex justify-center"><AppButton variant="outline" size="sm" @click="more">Show More</AppButton></div>
         </section>
 
-        <BankPaymentNames v-if="selectedOrgId" :org-id="selectedOrgId" :version="version" @changed="loadFeed(true)" />
+        <BankPaymentNames v-if="selectedOrgId" :org-id="selectedOrgId" :version="version" @changed="loadFeed(true, true)" />
         <BankPartySheet v-if="selectedOrgId" v-model:open="partyOpen" :org-id="selectedOrgId" :row="partyRow" @done="changed" />
       </template>
       <ReceivablesRecordPaymentSheet v-if="selectedOrgId && canAct" v-model:open="recordOpen" :org-id="selectedOrgId" :prefill="recordPrefill" @recorded="changed" />

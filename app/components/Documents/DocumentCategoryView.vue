@@ -28,6 +28,9 @@ const orgFolder = computed(() => {
 const showBatchUploadDialog = ref(false);
 const showBatchEditDialog = ref(false);
 const showDeleteConfirmDialog = ref(false);
+const deleting = useSaving();
+/** A moved document sits in its new folder while the move saves. */
+const moving = useSaving({ rows: true });
 
 // Selection state
 const selectedDocumentIds = ref<Set<string>>(new Set());
@@ -106,10 +109,12 @@ const documentsByCategory = computed(() => {
 
   // Group documents
   documents.value?.forEach((doc) => {
-    const catId =
+    const catId = moving.choice(
+      doc.id,
       typeof doc.document_category === "string"
         ? doc.document_category
-        : doc.document_category?.id;
+        : doc.document_category?.id
+    );
 
     if (catId && grouped[catId]) {
       grouped[catId].push(doc);
@@ -196,18 +201,20 @@ const moveDocumentTo = async (doc: HoaDocument, targetCategoryId: string) => {
     return;
   }
 
-  try {
-    await updateDocument(doc.id, {
-      document_category: targetCategoryId === "uncategorized" ? null : targetCategoryId,
-    });
-    toast.success("Document moved to category");
-    await refreshDocuments();
-  } catch (error) {
-    console.error("Failed to move document:", error);
-    toast.error("Failed to move document");
-  } finally {
-    onDragEnd();
-  }
+  await moving.run(doc.id, async () => {
+    try {
+      await updateDocument(doc.id, {
+        document_category: targetCategoryId === "uncategorized" ? null : targetCategoryId,
+      });
+      toast.success("Document moved to category");
+      await refreshDocuments();
+    } catch (error) {
+      console.error("Failed to move document:", error);
+      toast.error("Failed to move document");
+    } finally {
+      onDragEnd();
+    }
+  }, { choice: targetCategoryId });
 };
 
 // A folder column is an AppDropTarget: it shows the landing ring and hands over the
@@ -252,30 +259,31 @@ const confirmBatchDelete = () => {
 };
 
 const executeBatchDelete = async () => {
-  const ids = Array.from(selectedDocumentIds.value);
-  let successCount = 0;
-  let errorCount = 0;
+  await deleting.run(async () => {
+    const ids = Array.from(selectedDocumentIds.value);
+    let successCount = 0;
+    let errorCount = 0;
 
-  for (const id of ids) {
-    try {
-      await removeDocument(id);
-      successCount++;
-    } catch (error) {
-      console.error(`Failed to delete document ${id}:`, error);
-      errorCount++;
+    for (const id of ids) {
+      try {
+        await removeDocument(id);
+        successCount++;
+      } catch (error) {
+        console.error(`Failed to delete document ${id}:`, error);
+        errorCount++;
+      }
     }
-  }
 
-  showDeleteConfirmDialog.value = false;
+    if (errorCount === 0) {
+      toast.success(`Deleted ${successCount} document(s)`);
+    } else {
+      toast.warning(`Deleted ${successCount}, failed ${errorCount}`);
+    }
 
-  if (errorCount === 0) {
-    toast.success(`Deleted ${successCount} document(s)`);
-  } else {
-    toast.warning(`Deleted ${successCount}, failed ${errorCount}`);
-  }
-
-  await refreshDocuments();
-  clearSelection();
+    await refreshDocuments();
+    showDeleteConfirmDialog.value = false;
+    clearSelection();
+  });
 };
 
 // Download document
@@ -648,7 +656,7 @@ const getCategoryById = (id: string): HoaDocumentCategory | undefined => {
     />
 
     <!-- Delete Confirmation Dialog -->
-    <Dialog v-model:open="showDeleteConfirmDialog">
+    <Dialog :open="showDeleteConfirmDialog" @update:open="(v) => deleting.active.value || (showDeleteConfirmDialog = v)">
       <AppDialogContent class="sm:max-w-[425px]">
         <DialogHeader>
           <DialogTitle>Delete Documents</DialogTitle>
@@ -658,11 +666,11 @@ const getCategoryById = (id: string): HoaDocumentCategory | undefined => {
             }}? This action cannot be undone.
           </DialogDescription>
         </DialogHeader>
-        <DialogFooter>
+        <DialogFooter :ref="deleting.root">
           <AppButton variant="outline" @click="showDeleteConfirmDialog = false">
             Cancel
           </AppButton>
-          <AppButton variant="destructive" @click="executeBatchDelete">
+          <AppButton variant="destructive" :saving="deleting.is()" saving-label="Deleting…" @click="executeBatchDelete">
             Delete {{ selectedDocuments.size }} Document{{
               selectedDocuments.size !== 1 ? "s" : ""
             }}

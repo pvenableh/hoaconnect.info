@@ -50,7 +50,7 @@ const openFund = (f: FundRecord | null) => {
 };
 
 // ── Close ────────────────────────────────────────────────────────────────────
-const rowBusy = ref<string | null>(null);
+const saving = useSaving({ rows: true });
 const rowError = reactive<Record<string, string>>({});
 async function closeFund(f: FundRow) {
   const ok = await confirm({
@@ -60,17 +60,16 @@ async function closeFund(f: FundRow) {
     destructive: true,
   });
   if (!ok) return;
-  rowBusy.value = f.id;
-  delete rowError[f.id];
-  try {
-    await $fetch(`/api/org/funds/${f.id}`, { method: "PATCH", body: { orgId: selectedOrgId.value, fund: { status: "closed" } } });
-    toast.success("Fund closed");
-    await refresh();
-  } catch (e) {
-    rowError[f.id] = errorOf(e);
-  } finally {
-    rowBusy.value = null;
-  }
+  await saving.run(f.id, async () => {
+    delete rowError[f.id];
+    try {
+      await $fetch(`/api/org/funds/${f.id}`, { method: "PATCH", body: { orgId: selectedOrgId.value, fund: { status: "closed" } } });
+      toast.success("Fund closed");
+      await refresh();
+    } catch (e) {
+      rowError[f.id] = errorOf(e);
+    }
+  });
 }
 
 // ── Special assessment ───────────────────────────────────────────────────────
@@ -162,7 +161,7 @@ const fundMeta = (f: FundRow) =>
                 </div>
                 <DropdownMenu v-if="f.status !== 'closed'">
                   <DropdownMenuTrigger as-child>
-                    <AppButton variant="ghost" size="icon-sm" :aria-label="`More actions for ${f.name}`" :data-more="f.id">
+                    <AppButton variant="ghost" size="icon-sm" :saving="saving.is(f.id)" saving-label="…" :aria-label="`More actions for ${f.name}`" :data-more="f.id">
                       <Icon name="lucide:ellipsis" />
                     </AppButton>
                   </DropdownMenuTrigger>
@@ -170,7 +169,7 @@ const fundMeta = (f: FundRow) =>
                     <DropdownMenuItem @select="openFund(f)"><Icon name="lucide:pencil" class="w-4 h-4 mr-2" /> Edit</DropdownMenuItem>
                     <template v-if="f.kind !== 'operating'">
                       <DropdownMenuSeparator />
-                      <DropdownMenuItem class="text-destructive" :disabled="rowBusy === f.id" @select="closeFund(f)">
+                      <DropdownMenuItem class="text-destructive" @select="closeFund(f)">
                         <Icon name="lucide:archive" class="w-4 h-4 mr-2" /> Close fund
                       </DropdownMenuItem>
                     </template>

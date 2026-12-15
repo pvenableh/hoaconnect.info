@@ -32,7 +32,7 @@ const { loggedIn, user, fetch: refreshSession, clear: clearSession } = useUserSe
 const verifying = ref(true);
 const details = ref<InvitationDetails | null>(null);
 const invalidReason = ref("");
-const loading = ref(false);
+const saving = useSaving();
 const error = ref("");
 
 const form = reactive({ firstName: "", lastName: "", password: "", confirmPassword: "" });
@@ -62,7 +62,6 @@ const mode = computed<"signed-in" | "other-account" | "password" | "new">(() => 
 });
 
 const canSubmit = computed(() => {
-  if (loading.value) return false;
   if (mode.value === "signed-in") return true;
   if (mode.value === "password") return !!form.password;
   if (mode.value === "new") {
@@ -73,28 +72,29 @@ const canSubmit = computed(() => {
 
 const submit = async () => {
   if (!canSubmit.value) return;
-  loading.value = true;
-  error.value = "";
-  try {
-    const res = await $fetch<{ organization?: { slug?: string | null } }>("/api/hoa/accept-invitation", {
-      method: "POST",
-      body: {
-        token: props.token,
-        ...(mode.value === "signed-in" ? {} : { password: form.password }),
-        ...(mode.value === "new" ? { firstName: form.firstName.trim(), lastName: form.lastName.trim() } : {}),
-      },
-    });
-    const slug = res.organization?.slug || details.value?.organizationSlug;
-    // A full load, so the community list and the session start fresh.
-    reloadNuxtApp({ path: props.redirectTo || (slug ? `/${slug}` : "/dashboard") });
-  } catch (err: any) {
-    error.value = err?.data?.message || "Couldn't accept the invitation. Try again.";
-    loading.value = false;
-  }
+  await saving.run("join", async () => {
+    error.value = "";
+    try {
+      const res = await $fetch<{ organization?: { slug?: string | null } }>("/api/hoa/accept-invitation", {
+        method: "POST",
+        body: {
+          token: props.token,
+          ...(mode.value === "signed-in" ? {} : { password: form.password }),
+          ...(mode.value === "new" ? { firstName: form.firstName.trim(), lastName: form.lastName.trim() } : {}),
+        },
+      });
+      const slug = res.organization?.slug || details.value?.organizationSlug;
+      // A full load, so the community list and the session start fresh.
+      reloadNuxtApp({ path: props.redirectTo || (slug ? `/${slug}` : "/dashboard") });
+      // The page is on its way out: hold the form until it goes.
+      await new Promise(() => {});
+    } catch (err: any) {
+      error.value = err?.data?.message || "Couldn't accept the invitation. Try again.";
+    }
+  });
 };
 
-const signOut = async () => {
-  loading.value = true;
+const signOut = () => saving.run("sign-out", async () => {
   try {
     await $fetch("/api/auth/logout", { method: "POST" });
   } catch {
@@ -102,8 +102,7 @@ const signOut = async () => {
   }
   await clearSession();
   await refreshSession();
-  loading.value = false;
-};
+});
 </script>
 
 <template>
@@ -133,10 +132,10 @@ const signOut = async () => {
         <p class="text-sm">
           You're signed in as {{ sessionEmail || "another account" }}. This invitation is for {{ details.email }}. Sign out to accept it.
         </p>
-        <AppButton class="w-full" :disabled="loading" @click="signOut">Sign out</AppButton>
+        <AppButton class="w-full" :saving="saving.is('sign-out')" saving-label="Signing out…" @click="signOut">Sign out</AppButton>
       </div>
 
-      <form v-else class="space-y-4" @submit.prevent="submit">
+      <form v-else :ref="saving.root" class="space-y-4" @submit.prevent="submit">
         <p v-if="mode === 'signed-in'" class="text-sm">You're signed in as {{ details.email }}.</p>
 
         <template v-else-if="mode === 'password'">
@@ -175,8 +174,7 @@ const signOut = async () => {
 
         <p v-if="error" class="text-sm text-destructive" role="alert">{{ error }}</p>
 
-        <AppButton type="submit" class="w-full" :disabled="!canSubmit">
-          <Icon v-if="loading" name="lucide:loader-2" class="w-4 h-4 mr-1.5 animate-spin" />
+        <AppButton type="submit" class="w-full" :saving="saving.is('join')" saving-label="Joining…" :disabled="!canSubmit">
           {{ mode === "new" ? "Create account and join" : `Join ${community}` }}
         </AppButton>
       </form>

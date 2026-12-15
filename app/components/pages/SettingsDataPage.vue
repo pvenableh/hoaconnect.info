@@ -39,7 +39,7 @@ interface ExportRow {
 
 const tier = ref<ExportTier>("full");
 const includeFiles = ref(false);
-const requesting = ref(false);
+const saving = useSaving();
 const loading = ref(true);
 const rows = ref<ExportRow[]>([]);
 
@@ -98,20 +98,19 @@ async function load() {
 }
 
 async function requestExport() {
-  if (!orgId.value || requesting.value) return;
-  requesting.value = true;
-  try {
-    await $fetch("/api/org/export", {
-      method: "POST",
-      body: { orgId: orgId.value, tier: tier.value, includeFiles: includeFiles.value },
-    });
-    toast.success("Export queued. We'll have it ready shortly.");
-    await load();
-  } catch (e: any) {
-    toast.error(e?.statusMessage || e?.data?.statusMessage || "Could not start the export.");
-  } finally {
-    requesting.value = false;
-  }
+  if (!orgId.value) return;
+  await saving.run(async () => {
+    try {
+      await $fetch("/api/org/export", {
+        method: "POST",
+        body: { orgId: orgId.value, tier: tier.value, includeFiles: includeFiles.value },
+      });
+      toast.success("Export queued. We'll have it ready shortly.");
+      await load();
+    } catch (e: any) {
+      toast.error(e?.statusMessage || e?.data?.statusMessage || "Could not start the export.");
+    }
+  });
 }
 
 // Poll only while something is actually in flight, and only on the client.
@@ -170,7 +169,7 @@ const tierLabel = (row: ExportRow) => `${row.tier === "full" ? "Everything" : "S
         </CardDescription>
       </div>
 
-      <CardContent class="space-y-5">
+      <CardContent :ref="saving.root" class="space-y-5">
         <div class="space-y-3">
           <p class="text-sm font-medium">What to include</p>
 
@@ -220,12 +219,7 @@ const tierLabel = (row: ExportRow) => `${row.tier === "full" ? "Everything" : "S
             An export is being prepared. You can close this page — we'll keep going.
           </p>
           <span v-else />
-          <AppButton :disabled="requesting || inFlight" @click="requestExport">
-            <Icon
-              v-if="requesting"
-              name="lucide:loader-2"
-              class="mr-2 h-4 w-4 animate-spin"
-            />
+          <AppButton :saving="saving.is()" saving-label="Requesting…" :disabled="inFlight" @click="requestExport">
             Request export
           </AppButton>
         </div>

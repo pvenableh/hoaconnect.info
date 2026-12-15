@@ -103,7 +103,8 @@ describe("MembersRoster on a phone", () => {
 vi.stubGlobal("useDeskLink", useDeskLink);
   vi.stubGlobal("useOrgNavigation", () => ({ buildOrgPath: (p: string) => `/demo${p}` }));
   vi.stubGlobal("useConfirm", () => ({ confirm: vi.fn(async () => true) }));
-  vi.stubGlobal("useMemberInvites", () => ({ busy: ref(false), inviteMany: vi.fn(), resendMany: vi.fn() }));
+  const inviteMany = vi.fn();
+  vi.stubGlobal("useMemberInvites", () => ({ busy: ref(false), inviteMany, resendMany: vi.fn() }));
   const pass = (tag: string) => defineComponent({ inheritAttrs: false, setup: (_, { slots, attrs }) => () => h(tag, attrs, [slots.default?.(), slots.toolbar?.()]) });
   const AppGroupedRow = defineComponent({
     props: ["title", "meta", "status", "statusLabel", "button"],
@@ -174,6 +175,23 @@ vi.stubGlobal("useDeskLink", useDeskLink);
     await w.findAll('[data-testid="member-phone-row"]')[2]!.trigger("click");
     expect(w.get('[data-testid="bar"]').text()).toBe("2 | Invite Selected,Resend Selected");
     expect(w.emitted("open")).toHaveLength(1);
+  });
+
+  // The selection was dropped whatever came back, so a failed send meant picking everyone again.
+  it("keeps the selection when no invitation went out, and sends once for two presses", async () => {
+    inviteMany.mockClear();
+    const w = await mountRoster();
+    const vm = w.vm as any;
+    vm.enterSelection(cal);
+    await nextTick();
+    inviteMany.mockResolvedValue(0);
+    await Promise.all([vm.bulkActions[0].run(), vm.bulkActions[0].run()]);
+    expect(inviteMany).toHaveBeenCalledTimes(1);
+    expect([...vm.selectedIds]).toEqual(["2"]);
+    expect(w.emitted("invited")).toBeUndefined();
+    inviteMany.mockResolvedValue(1);
+    await vm.bulkActions[0].run();
+    expect(vm.selectedIds.size).toBe(0);
   });
 });
 

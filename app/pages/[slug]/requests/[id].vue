@@ -24,7 +24,8 @@ const { data: request, status, refresh } = await useAsyncData(
 );
 // server: false, so the server renders "idle": count it as loading, or the
 // server's empty state and the client's first-render spinner disagree at hydration.
-const pending = computed(() => status.value === "idle" || status.value === "pending");
+// Only until this one has answered: the reread after a save must not take the page down, and a half-written reply with it.
+const pending = computed(() => (status.value === "idle" || status.value === "pending") && request.value?.id !== requestId.value);
 
 // Admin or a board seat. A team's domain used to add its members here too, but
 // no route checked it: promote and "Start a channel" refused them, and the rest

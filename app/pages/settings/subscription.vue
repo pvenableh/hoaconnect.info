@@ -68,7 +68,7 @@ const annualSaving = computed(() => {
   return pct > 0 ? pct : null;
 });
 
-const isProcessing = ref(false);
+const saving = useSaving();
 const checkout = ref<{ clientSecret: string; email: string; amountCents: number; planName: string } | null>(null);
 const checkoutOpen = computed({
   get: () => !!checkout.value,
@@ -126,43 +126,45 @@ const canSubscribe = computed(
 );
 
 const handleSubscribe = async () => {
-  if (isProcessing.value || !selectedOrgId.value) return;
-  isProcessing.value = true;
-  try {
-    const res = await $fetch<{ clientSecret: string | null; firstInvoiceCents: number; band: { name: string | null } }>(
-      "/api/stripe/subscribe-band",
-      { method: "POST", body: { organizationId: selectedOrgId.value, interval: interval.value, onboarding: "standard" } }
-    );
-    if (!res?.clientSecret) {
-      toast.error("Stripe didn't return a payment form — try again, or contact support.");
-      return;
+  if (!selectedOrgId.value) return;
+  const cycle = interval.value;
+  await saving.run("subscribe", async () => {
+    try {
+      const res = await $fetch<{ clientSecret: string | null; firstInvoiceCents: number; band: { name: string | null } }>(
+        "/api/stripe/subscribe-band",
+        { method: "POST", body: { organizationId: selectedOrgId.value, interval: cycle, onboarding: "standard" } }
+      );
+      if (!res?.clientSecret) {
+        toast.error("Stripe didn't return a payment form — try again, or contact support.");
+        return;
+      }
+      checkout.value = {
+        clientSecret: res.clientSecret,
+        email: user.value?.email || "",
+        amountCents: res.firstInvoiceCents,
+        planName: `${res.band.name || "Your band"} · ${cycle}`,
+      };
+    } catch (error: any) {
+      toast.error(error?.data?.message || error?.message || "Couldn't start the subscription");
     }
-    checkout.value = {
-      clientSecret: res.clientSecret,
-      email: user.value?.email || "",
-      amountCents: res.firstInvoiceCents,
-      planName: `${res.band.name || "Your band"} · ${interval.value === "annual" ? "annual" : "monthly"}`,
-    };
-  } catch (error: any) {
-    toast.error(error?.data?.message || error?.message || "Couldn't start the subscription");
-  } finally {
-    isProcessing.value = false;
-  }
+  });
 };
 
 const onCheckoutError = (err: Error) => toast.error(err?.message || "Payment failed");
 
 // The Stripe-hosted billing portal (payment method, invoices, cancel).
 const handleManageBilling = async () => {
-  try {
-    const { url } = await $fetch<{ url: string }>("/api/stripe/portal", {
-      method: "POST",
-      body: { organizationId: selectedOrgId.value },
-    });
-    if (url && import.meta.client) window.location.href = url;
-  } catch (error: any) {
-    toast.error(error?.data?.message || "Couldn't open the billing portal");
-  }
+  await saving.run("portal", async () => {
+    try {
+      const { url } = await $fetch<{ url: string }>("/api/stripe/portal", {
+        method: "POST",
+        body: { organizationId: selectedOrgId.value },
+      });
+      if (url && import.meta.client) window.location.href = url;
+    } catch (error: any) {
+      toast.error(error?.data?.message || "Couldn't open the billing portal");
+    }
+  });
 };
 </script>
 
@@ -225,7 +227,7 @@ const handleManageBilling = async () => {
               button
               icon="lucide:credit-card"
               title="Manage billing and payment methods"
-              meta="Invoices, payment method and cancelling, on Stripe"
+              :meta="saving.is('portal') ? 'Opening Stripe…' : 'Invoices, payment method and cancelling, on Stripe'"
               data-testid="subscription-manage-billing"
               @click="handleManageBilling"
             />
@@ -267,7 +269,7 @@ const handleManageBilling = async () => {
             </AppGroupedField>
           </AppGroupedList>
 
-          <div class="space-y-3 px-4">
+          <div :ref="saving.root" class="space-y-3 px-4">
             <AppSegmentedControl
               v-if="canSubscribe && !quote.band?.contactOnly"
               v-model="interval"
@@ -281,7 +283,7 @@ const handleManageBilling = async () => {
                 Plus a one-time {{ formatPrice(activeQuote.onboardingAmount) }} onboarding fee on the first invoice —
                 {{ formatPrice((activeQuote.firstInvoiceCents ?? 0) / 100) }} today.
               </p>
-              <AppButton v-if="canSubscribe" :disabled="isProcessing" data-testid="subscription-subscribe" @click="handleSubscribe">
+              <AppButton v-if="canSubscribe" :saving="saving.is('subscribe')" saving-label="Opening…" data-testid="subscription-subscribe" @click="handleSubscribe">
                 {{ currentSubscription.status === "trial" ? "Subscribe now" : "Subscribe" }}
               </AppButton>
             </template>

@@ -182,6 +182,8 @@ watch(
 const noun = { one: "member", other: "members" };
 const plan = computed(() => invitePlan(selectedRows.value, memberOnboarding));
 const invites = useMemberInvites(() => props.organizationId);
+// The bar holds still while it sends. The selection is dropped only once something went out, so a failure can be tried again.
+const saving = useSaving();
 const bulkActions = computed<SelectionAction[]>(() => [
   {
     label: "Invite Selected",
@@ -191,8 +193,11 @@ const bulkActions = computed<SelectionAction[]>(() => [
     confirm: () => inviteConfirmText(plan.value),
     run: async () => {
       if (!plan.value.invite.length) return;
-      if (await invites.inviteMany(plan.value.invite)) emit("invited");
-      leaveSelection();
+      await saving.run("Invite Selected", async () => {
+        if (!(await invites.inviteMany(plan.value.invite))) return;
+        emit("invited");
+        leaveSelection();
+      });
     },
   },
   {
@@ -203,8 +208,11 @@ const bulkActions = computed<SelectionAction[]>(() => [
     confirm: () => resendConfirmText(plan.value),
     run: async () => {
       if (!plan.value.resend.length) return;
-      if (await invites.resendMany(plan.value.resend.map((r) => r.invitationId))) emit("invited");
-      leaveSelection();
+      await saving.run("Resend Selected", async () => {
+        if (!(await invites.resendMany(plan.value.resend.map((r) => r.invitationId)))) return;
+        emit("invited");
+        leaveSelection();
+      });
     },
   },
 ]);
@@ -235,7 +243,8 @@ watch(phone, () => leaveSelection());
 defineExpose({ enterSelection, selecting });
 
 // A bounced / unsubscribed chip beside the name, with Clear.
-const clearEmailStatus = async (memberId: string, what: "bounced" | "opt_out") => {
+const clearing = useSaving({ rows: true });
+const clearEmailStatus = (memberId: string, what: "bounced" | "opt_out") => clearing.run(memberId, async () => {
   try {
     const res = await props.emailStatus.clear(memberId, what);
     if (res.recordError) toast.warning(`Cleared, but not recorded in the ledger: ${res.recordError}`);
@@ -243,7 +252,7 @@ const clearEmailStatus = async (memberId: string, what: "bounced" | "opt_out") =
   } catch (e: any) {
     toast.error(e?.data?.message || e?.statusMessage || "Couldn't clear that");
   }
-};
+});
 </script>
 
 <template>
@@ -383,14 +392,15 @@ const clearEmailStatus = async (memberId: string, what: "bounced" | "opt_out") =
         </p>
       </div>
 
-      <div v-if="!phone && selecting && selectedRows.length" class="flex flex-wrap items-center gap-3 ios-card px-4 py-2" data-testid="members-bulk-bar">
+      <div v-if="!phone && selecting && selectedRows.length" :ref="saving.root" class="flex flex-wrap items-center gap-3 ios-card px-4 py-2" data-testid="members-bulk-bar">
         <span class="type-meta t-text-muted tabular-nums" aria-live="polite">{{ selectedRows.length }} selected</span>
         <AppButton
           v-for="a in bulkActions"
           :key="a.label"
           size="sm"
           variant="outline"
-          :disabled="invites.busy.value"
+          :saving="saving.is(a.label)"
+          saving-label="Sending…"
           :data-testid="`${a.testid}-desk`"
           @click="deskRun(a)"
         >
@@ -448,6 +458,7 @@ const clearEmailStatus = async (memberId: string, what: "bounced" | "opt_out") =
                 v-if="emailStatus.available.value"
                 :status="emailStatus.statusFor(row.id)"
                 :member-name="`${row.first_name || ''} ${row.last_name || ''}`.trim() || row.email || 'this member'"
+                :inert="clearing.is(row.id) || undefined"
                 @clear="(what) => clearEmailStatus(row.id, what)"
               />
             </span>
@@ -633,6 +644,7 @@ const clearEmailStatus = async (memberId: string, what: "bounced" | "opt_out") =
 
       <AppSelectionBar
         v-if="phone && selecting"
+        :ref="saving.root"
         :count="selectedRows.length"
         :noun="noun"
         :actions="bulkActions"

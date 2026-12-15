@@ -38,6 +38,10 @@ const {
 
 const events = ref<ProjectEventRow[]>([]);
 const loading = ref(true);
+/** A reread after a save keeps the timeline on screen. */
+const firstLoad = useFirstLoad(loading, () => props.projectId);
+/** Every write here but the confirm's (`applying`): one at a time. useProjectEvents says why when one fails. */
+const saving = useSaving();
 const selectedId = ref<string | null>(null);
 const railRef = ref<HTMLElement | null>(null);
 
@@ -162,17 +166,19 @@ const addEnd = computed(() =>
 );
 async function addEvent() {
   if (!addForm.title.trim()) return;
-  await create(props.projectId, {
-    title: addForm.title.trim(),
-    type: addForm.type,
-    event_date: addForm.event_date || null,
-    duration_days: addForm.duration_days ? Number(addForm.duration_days) : null,
-    is_milestone: addForm.is_milestone,
+  await saving.run("add", async () => {
+    await create(props.projectId, {
+      title: addForm.title.trim(),
+      type: addForm.type,
+      event_date: addForm.event_date || null,
+      duration_days: addForm.duration_days ? Number(addForm.duration_days) : null,
+      is_milestone: addForm.is_milestone,
+    });
+    Object.assign(addForm, { title: "", type: "phase", event_date: "", duration_days: "", is_milestone: false });
+    showAdd.value = false;
+    await load();
+    emit("changed");
   });
-  Object.assign(addForm, { title: "", type: "phase", event_date: "", duration_days: "", is_milestone: false });
-  showAdd.value = false;
-  await load();
-  emit("changed");
 }
 
 // ── Reschedule (dependency cascade + confirm) ────────────────────────────────
@@ -180,7 +186,7 @@ const reForm = reactive({ event_date: "", duration_days: "" });
 const pendingShifts = ref<ScheduleShift[] | null>(null);
 /** The events as they will be once the pending shifts apply (carries a resized duration). */
 const pendingEvents = ref<ProjectEventRow[] | null>(null);
-const rescheduling = ref(false);
+const applying = useSaving();
 
 function openReschedule(e: ProjectEventRow) {
   reForm.event_date = e.event_date || "";
@@ -205,17 +211,15 @@ function withDuration(list: ProjectEventRow[], id: string, duration: number | nu
 }
 
 async function confirmReschedule() {
-  if (!pendingShifts.value) return;
-  rescheduling.value = true;
-  try {
-    await applyReschedule(props.projectId, pendingShifts.value, pendingEvents.value ?? events.value);
+  const shifts = pendingShifts.value;
+  if (!shifts) return;
+  await applying.run(async () => {
+    await applyReschedule(props.projectId, shifts, pendingEvents.value ?? events.value);
     pendingShifts.value = null;
     pendingEvents.value = null;
     await load();
     emit("changed");
-  } finally {
-    rescheduling.value = false;
-  }
+  });
 }
 
 // ── Drag and keys: move a bar, drag its right edge ───────────────────────────
@@ -281,22 +285,33 @@ async function commitPlan(e: ProjectEventRow, plan: BarPlan) {
     pendingShifts.value = shifts;
     return;
   }
-  try {
-    await applyReschedule(props.projectId, shifts, next, { quiet: true });
-  } catch {
-    return;
-  }
-  await load();
-  emit("changed");
+  const saved = await saving.run("bar", async () => {
+    // The bar stays where it was dropped while it saves, and goes back if it can't.
+    events.value = next.map((x) => {
+      const s = shifts.find((y) => y.id === x.id);
+      return s ? { ...x, event_date: s.newStart, end_date: s.newEnd } : x;
+    });
+    try {
+      await applyReschedule(props.projectId, shifts, next, { quiet: true });
+    } catch {
+      events.value = before;
+      return false;
+    }
+    await load();
+    emit("changed");
+    return true;
+  });
+  if (!saved) return;
   const back = shifts.map((s) => ({ ...s, newStart: s.oldStart }));
   toast("Dates changed", {
     action: {
       label: "Undo",
-      onClick: async () => {
-        await applyReschedule(props.projectId, back, before, { quiet: true });
-        await load();
-        emit("changed");
-      },
+      onClick: () =>
+        saving.run("bar", async () => {
+          await applyReschedule(props.projectId, back, before, { quiet: true });
+          await load();
+          emit("changed");
+        }),
     },
   });
 }
@@ -305,11 +320,13 @@ async function commitPlan(e: ProjectEventRow, plan: BarPlan) {
 const approvalLink = ref<string | null>(null);
 const linkCopied = ref(false);
 async function onRequestApproval(e: ProjectEventRow) {
-  const res = await requestApproval(e.id);
-  approvalLink.value = res.link;
-  linkCopied.value = false;
-  await load();
-  emit("changed");
+  await saving.run("request", async () => {
+    const res = await requestApproval(e.id);
+    approvalLink.value = res.link;
+    linkCopied.value = false;
+    await load();
+    emit("changed");
+  });
 }
 async function copyLink() {
   if (!approvalLink.value) return;
@@ -322,21 +339,22 @@ async function copyLink() {
   }
 }
 async function onDecide(e: ProjectEventRow, decision: "approved" | "rejected") {
-  let note: string | undefined;
   if (decision === "rejected") {
     const given = await prompt({
       title: `Send "${e.title}" back?`,
       label: "Note (optional)",
       multiline: true,
       confirmLabel: "Send back",
+      save: (text) => decideApproval(e.id, decision, text || undefined),
     });
     if (given === null) return;
-    note = given || undefined;
   }
-  await decideApproval(e.id, decision, note);
-  approvalLink.value = null;
-  await load();
-  emit("changed");
+  await saving.run(decision, async () => {
+    if (decision === "approved") await decideApproval(e.id, decision);
+    approvalLink.value = null;
+    await load();
+    emit("changed");
+  });
 }
 
 // ── Spawn project ────────────────────────────────────────────────────────────
@@ -346,25 +364,29 @@ async function onSpawn(e: ProjectEventRow) {
     label: "Project title",
     defaultValue: `${e.title} — follow-up`,
     confirmLabel: "Create",
+    save: (text) => spawnProject(e.id, { title: text || undefined }),
   });
   if (title === null) return;
-  await spawnProject(e.id, { title: title || undefined });
   await load();
   emit("changed");
 }
 
 async function toggleDone(e: ProjectEventRow) {
   const next = e.status === "completed" ? "active" : "completed";
-  await update(e.id, { status: next });
-  await load();
-  emit("changed");
+  await saving.run("done", async () => {
+    await update(e.id, { status: next });
+    await load();
+    emit("changed");
+  });
 }
 async function removeEvent(e: ProjectEventRow) {
   if (!(await confirm({ title: `Remove "${e.title}"?`, confirmLabel: "Remove", destructive: true }))) return;
-  if (selectedId.value === e.id) selectedId.value = null;
-  await remove(e.id);
-  await load();
-  emit("changed");
+  await saving.run("remove", async () => {
+    await remove(e.id);
+    if (selectedId.value === e.id) selectedId.value = null;
+    await load();
+    emit("changed");
+  });
 }
 
 const fmt = (s: string | null | undefined) =>
@@ -381,8 +403,8 @@ const APPROVAL_META: Record<string, { label: string; cls: string }> = {
 </script>
 
 <template>
-  <div>
-    <div v-if="loading" class="py-10 flex justify-center"><div class="spinner-ios" /></div>
+  <div :ref="saving.root">
+    <div v-if="firstLoad" class="py-10 flex justify-center"><div class="spinner-ios" /></div>
 
     <template v-else>
       <!-- Horizontal subway-map Gantt -->
@@ -611,12 +633,13 @@ const APPROVAL_META: Record<string, { label: string; cls: string }> = {
             <AppButton
               v-if="selected.approval !== 'needs_approval'"
               size="sm" variant="outline"
+              :saving="saving.is('request')" saving-label="Requesting…"
               @click="onRequestApproval(selected!)"
             >
               <Icon name="lucide:send" class="w-3.5 h-3.5 mr-1" />Request approval
             </AppButton>
             <template v-if="selected.approval === 'needs_approval'">
-              <AppButton size="sm" @click="onDecide(selected!, 'approved')">
+              <AppButton size="sm" :saving="saving.is('approved')" @click="onDecide(selected!, 'approved')">
                 <Icon name="lucide:check" class="w-3.5 h-3.5 mr-1" />Approve
               </AppButton>
               <AppButton size="sm" variant="outline" @click="onDecide(selected!, 'rejected')">Send back</AppButton>
@@ -624,10 +647,10 @@ const APPROVAL_META: Record<string, { label: string; cls: string }> = {
             <AppButton size="sm" variant="outline" @click="onSpawn(selected!)">
               <Icon name="lucide:git-branch-plus" class="w-3.5 h-3.5 mr-1" />Spawn project
             </AppButton>
-            <AppButton size="sm" variant="ghost" @click="toggleDone(selected!)">
+            <AppButton size="sm" variant="ghost" :saving="saving.is('done')" @click="toggleDone(selected!)">
               {{ selected.status === "completed" ? "Reopen" : "Mark done" }}
             </AppButton>
-            <ActionButton size="xs" variant="destructive" class="ml-auto" title="Remove" @click="removeEvent(selected!)">
+            <ActionButton size="xs" variant="destructive" class="ml-auto" title="Remove" :saving="saving.is('remove')" saving-label="Removing…" @click="removeEvent(selected!)">
               <template #icon><Icon name="lucide:trash-2" class="w-4 h-4 text-red-600" /></template>
             </ActionButton>
           </div>
@@ -673,7 +696,7 @@ const APPROVAL_META: Record<string, { label: string; cls: string }> = {
           <p v-if="addEnd" class="text-xs t-text-muted">Ends {{ fmt(addEnd) }} (business days)</p>
           <div class="flex justify-end gap-2">
             <AppButton type="button" variant="outline" size="sm" @click="showAdd = false">Cancel</AppButton>
-            <AppButton type="button" size="sm" :disabled="!addForm.title.trim()" @click="addEvent">Add</AppButton>
+            <AppButton type="button" size="sm" :saving="saving.is('add')" saving-label="Adding…" :disabled="!addForm.title.trim()" @click="addEvent">Add</AppButton>
           </div>
         </div>
         <ActionButton v-else link variant="primary" class="text-sm px-1" icon="lucide:plus" @click="showAdd = true">Add milestone</ActionButton>
@@ -683,8 +706,8 @@ const APPROVAL_META: Record<string, { label: string; cls: string }> = {
     <!-- Reschedule confirm-diff modal -->
     <Teleport to="body">
       <div v-if="pendingShifts" class="fixed inset-0 z-[120] flex items-center justify-center p-4">
-        <div class="absolute inset-0 bg-black/40" @click="pendingShifts = null" />
-        <div class="relative ios-card p-5 w-full max-w-md max-h-[80vh] overflow-y-auto">
+        <div class="absolute inset-0 bg-black/40" @click="applying.active.value || (pendingShifts = null)" />
+        <div :ref="applying.root" class="relative ios-card p-5 w-full max-w-md max-h-[80vh] overflow-y-auto">
           <h3 class="font-semibold t-text mb-1">Confirm schedule changes</h3>
           <p class="text-sm t-text-muted mb-3">
             {{ pendingShifts.length === 1 ? "This milestone will move." : `Moving this milestone shifts ${pendingShifts.length} dependent milestones.` }}
@@ -698,9 +721,9 @@ const APPROVAL_META: Record<string, { label: string; cls: string }> = {
             </li>
           </ul>
           <div class="flex justify-end gap-2 mt-4">
-            <AppButton variant="outline" size="sm" :disabled="rescheduling" @click="pendingShifts = null">Cancel</AppButton>
-            <AppButton size="sm" :disabled="rescheduling" @click="confirmReschedule">
-              {{ rescheduling ? "Applying…" : "Apply changes" }}
+            <AppButton variant="outline" size="sm" @click="pendingShifts = null">Cancel</AppButton>
+            <AppButton size="sm" :saving="applying.is()" saving-label="Applying…" @click="confirmReschedule">
+              Apply changes
             </AppButton>
           </div>
         </div>

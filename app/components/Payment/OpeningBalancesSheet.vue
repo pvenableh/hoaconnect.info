@@ -25,7 +25,7 @@ const mode = ref<"import" | "grid">("grid");
 const text = ref("");
 const preview = ref<Preview | null>(null);
 const reading = ref(false);
-const busy = ref(false);
+const saving = useSaving();
 const error = ref("");
 const clientKey = ref("");
 let timer: ReturnType<typeof setTimeout> | null = null;
@@ -106,30 +106,30 @@ const byHome = computed(() => {
 const warningOf = (line: number) => plan.value?.warnings.find((w) => w.line === line)?.words ?? null;
 
 async function send() {
-  if (!canSend.value || busy.value || !preview.value) return;
-  busy.value = true;
-  error.value = "";
-  try {
-    const body = { orgId: props.orgId, clientKey: clientKey.value, fingerprint: preview.value.fingerprint, ...(mode.value === "import" ? { importId: props.importId } : { text: text.value }) };
-    const r = await $fetch<{ broughtForward: { homes: number; totalCents: number } | null; paidAhead: { homes: number; totalCents: number } | null }>("/api/org/money/opening/balances", { method: "POST", body });
-    const parts = [r.broughtForward ? `${centsUsd(r.broughtForward.totalCents)} owed by ${r.broughtForward.homes} ${r.broughtForward.homes === 1 ? "home" : "homes"}` : null, r.paidAhead ? `${centsUsd(r.paidAhead.totalCents)} in credits` : null].filter(Boolean);
-    toast.success(`Sent to the board: ${parts.join(" and ")}`);
-    open.value = false;
-    emit("sent");
-  } catch (e) {
-    const data = (e as { data?: { data?: { reason?: string; preview?: Preview } } })?.data?.data;
-    if (data?.reason === "plan_changed" && data.preview) preview.value = data.preview;
-    error.value = errorText(e);
-    if (((e as { statusCode?: number })?.statusCode ?? 500) < 500) clientKey.value = crypto.randomUUID();
-  } finally {
-    busy.value = false;
-  }
+  const shown = preview.value;
+  if (!canSend.value || !shown) return;
+  await saving.run(async () => {
+    error.value = "";
+    try {
+      const body = { orgId: props.orgId, clientKey: clientKey.value, fingerprint: shown.fingerprint, ...(mode.value === "import" ? { importId: props.importId } : { text: text.value }) };
+      const r = await $fetch<{ broughtForward: { homes: number; totalCents: number } | null; paidAhead: { homes: number; totalCents: number } | null }>("/api/org/money/opening/balances", { method: "POST", body });
+      const parts = [r.broughtForward ? `${centsUsd(r.broughtForward.totalCents)} owed by ${r.broughtForward.homes} ${r.broughtForward.homes === 1 ? "home" : "homes"}` : null, r.paidAhead ? `${centsUsd(r.paidAhead.totalCents)} in credits` : null].filter(Boolean);
+      toast.success(`Sent to the board: ${parts.join(" and ")}`);
+      open.value = false;
+      emit("sent");
+    } catch (e) {
+      const data = (e as { data?: { data?: { reason?: string; preview?: Preview } } })?.data?.data;
+      if (data?.reason === "plan_changed" && data.preview) preview.value = data.preview;
+      error.value = errorText(e);
+      if (((e as { statusCode?: number })?.statusCode ?? 500) < 500) clientKey.value = crypto.randomUUID();
+    }
+  });
 }
 </script>
 
 <template>
   <AppBottomSheet v-model:open="open" :title="`Balances on ${start}`" size="lg" max-height="92dvh" :detents="['large']">
-    <div class="space-y-4 py-2" data-testid="opening-balances-sheet">
+    <div :ref="saving.root" class="space-y-4 py-2" data-testid="opening-balances-sheet">
       <p class="text-sm t-text-muted">
         <template v-if="mode === 'import'">
           From {{ importName || "the import" }}<template v-if="!phone"> · </template>
@@ -228,8 +228,8 @@ async function send() {
 
     <template #footer>
       <AppButton type="button" variant="outline" @click="open = false">Cancel</AppButton>
-      <AppButton type="button" :disabled="!canSend || busy" data-testid="opening-balances-send" @click="send">
-        <Icon v-if="busy" name="lucide:loader-2" class="w-4 h-4 mr-1.5 animate-spin" />{{ sendLabel }}
+      <AppButton type="button" :saving="saving.is()" saving-label="Sending…" :disabled="!canSend" data-testid="opening-balances-send" @click="send">
+        {{ sendLabel }}
       </AppButton>
     </template>
   </AppBottomSheet>

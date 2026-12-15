@@ -52,7 +52,8 @@ const limit = ref(200);
 const selected = ref<string[]>([]);
 const openId = ref<string | null>(null);
 const bulkOpen = ref(false);
-const saving = ref(false);
+/** One write at a time here: "lines", "clear", "bulk", "split", "review", or a row's `confirm:<id>`. */
+const saving = useSaving();
 const serverError = ref("");
 const uploadOpen = ref(false);
 /** Load Earlier Records: a reference ledger from the old system (PB.7a). */
@@ -294,7 +295,7 @@ async function confirmSplit() {
   if (!answer?.rows.length) return;
   const body = { orgId: selectedOrgId.value, rows: answer.rows.map((r) => ({ rowId: r.rowId, lines: r.lines })) };
   // A refusal shows in the card (and as a toast, from `send`).
-  if (!(await send("/api/org/past-books/lines/bulk", "POST", body))) return;
+  if (!(await send("split", "/api/org/past-books/lines/bulk", "POST", body))) return;
   toast.success(`${answer.rows.length} ${answer.rows.length === 1 ? "row" : "rows"} split by fund`);
   splitShown.value = null;
   selected.value = [];
@@ -349,7 +350,7 @@ async function acceptReview(rowIds: string[]) {
   const chosenOnes = (reviewShown.value?.suggestions ?? []).filter((s) => rowIds.includes(s.rowId) && !s.problem);
   if (!chosenOnes.length) return;
   const body = { orgId: selectedOrgId.value, rows: chosenOnes.map((s) => ({ rowId: s.rowId, lines: s.lines })) };
-  if (!(await send("/api/org/past-books/lines/bulk", "POST", body))) return;
+  if (!(await send("review", "/api/org/past-books/lines/bulk", "POST", body))) return;
   toast.success(`${chosenOnes.length} ${chosenOnes.length === 1 ? "row" : "rows"} labelled`);
   dropSuggestions(chosenOnes.map((s) => s.rowId));
   selected.value = [];
@@ -384,13 +385,17 @@ const editorRow = (r: PastRow): PastRow => (editSeed.value?.rowId === r.id ? { .
 // ── Rows and keys ───────────────────────────────────────────────────────────
 
 const list = ref<HTMLElement | null>(null);
-const editor = shallowRef<{ focusField: (f: "kind" | "home" | "category") => void } | null>(null);
+const editor = shallowRef<{ focusField: (f: "kind" | "home" | "category") => void; form: HTMLElement | null } | null>(null);
+/** The whole Rows part: its filters and other rows close an open editor too. */
+const rowsPart = ref<HTMLElement | null>(null);
 const setEditor = (el: unknown) => (editor.value = el as never);
 const rowEl = (id: string) => list.value?.querySelector<HTMLElement>(`[data-row="${CSS.escape(id)}"]`);
 const openRow = computed(() => (openId.value ? (rows.value.find((r) => r.id === openId.value) ?? null) : null));
 const editorKey = (r: PastRow) => `${r.id}:${r.lines.map((l) => l.id).join()}${editSeed.value?.rowId === r.id ? ":review" : ""}`;
 
 async function open(id: string, field: "kind" | "home" | "category" = "kind") {
+  // Opening another row drops the lines being saved, and a refusal needs them.
+  if (saving.active.value) return;
   bulkOpen.value = false;
   serverError.value = "";
   openId.value = id;
@@ -399,6 +404,7 @@ async function open(id: string, field: "kind" | "home" | "category" = "kind") {
 }
 const toggleOpen = (id: string) => (openId.value === id ? close() : void open(id));
 async function close() {
+  if (saving.active.value) return;
   const id = openId.value;
   openId.value = null;
   if (editSeed.value?.rowId === id) editSeed.value = null;
@@ -463,45 +469,49 @@ function refusedText(e: unknown): string {
   return list.length ? `${errorOf(e)} ${list.join(", ")}` : errorOf(e);
 }
 
+/** What a write freezes: the phone's sheet, else the Rows part. */
+const hold = () => saving.root((phone.value && openId.value ? editor.value?.form : null) ?? rowsPart.value);
+
 /**
- * One write. A row already chosen for another home asks first. Answers the
- * rows, or null when refused (the editor shows why) or not confirmed.
+ * One write. A row already chosen for another home asks first. Answers true,
+ * or false when refused (the editor shows why) or not confirmed. `confirming`
+ * is the row whose Confirm was pressed: another row's editor may be open.
  */
-async function send(url: string, method: "PUT" | "POST", body: Record<string, unknown>): Promise<boolean> {
-  if (saving.value) return false;
-  saving.value = true;
-  serverError.value = "";
-  try {
-    let r: LabelAnswer;
-    try {
-      r = await $fetch<LabelAnswer>(url, { method, body });
-    } catch (e) {
-      if (reasonOf(e) !== "party_differs") throw e;
-      const ok = await confirm({ title: "Change the home on this row?", body: "It is already chosen for another home. Saving remembers the bank's wording for the new one.", confirmLabel: "Change Home" });
-      if (!ok) return false;
-      r = await $fetch<LabelAnswer>(url, { method, body: { ...body, replaceParty: true } });
-    }
-    apply(r.rows ?? (r.row ? [r.row] : []));
-    return true;
-  } catch (e) {
-    serverError.value = refusedText(e);
-    // A row's Confirm button has no editor to show it in.
-    if (!openId.value && !bulkOpen.value) toast.error(serverError.value);
-    return false;
-  } finally {
-    saving.value = false;
-  }
+async function send(key: string, url: string, method: "PUT" | "POST", body: Record<string, unknown>, confirming?: string): Promise<boolean> {
+  const write = (sent: Record<string, unknown>) => {
+    hold();
+    return saving.run(key, async () => {
+      serverError.value = "";
+      try {
+        const r = await $fetch<LabelAnswer>(url, { method, body: sent });
+        apply(r.rows ?? (r.row ? [r.row] : []));
+        return "saved" as const;
+      } catch (e) {
+        if (!sent.replaceParty && reasonOf(e) === "party_differs") return "ask" as const;
+        const text = refusedText(e);
+        const elsewhere = !!confirming && confirming !== openId.value;
+        if (!elsewhere || !openId.value) serverError.value = text;
+        // A row's Confirm button has no editor to show it in.
+        if (elsewhere || (!openId.value && !bulkOpen.value)) toast.error(text);
+        return "refused" as const;
+      }
+    });
+  };
+  const first = await write(body);
+  if (first !== "ask") return first === "saved";
+  const ok = await confirm({ title: "Change the home on this row?", body: "It is already chosen for another home. Saving remembers the bank's wording for the new one.", confirmLabel: "Change Home" });
+  return ok && (await write({ ...body, replaceParty: true })) === "saved";
 }
 
 async function save(row: PastRow, lines: Wire[], next: boolean) {
   const after = shown.value[shown.value.findIndex((r) => r.id === row.id) + 1]?.id;
   // A helper's lines go in as a suggestion (PB.11), confirmed as PB.11a says.
   const ok = suggestMode.value
-    ? await send(`/api/org/past-books/rows/${encodeURIComponent(row.id)}/suggest`, "POST", { orgId: selectedOrgId.value, lines })
-    : await send(`/api/org/past-books/rows/${encodeURIComponent(row.id)}/lines`, "PUT", { orgId: selectedOrgId.value, lines });
+    ? await send("lines", `/api/org/past-books/rows/${encodeURIComponent(row.id)}/suggest`, "POST", { orgId: selectedOrgId.value, lines })
+    : await send("lines", `/api/org/past-books/rows/${encodeURIComponent(row.id)}/lines`, "PUT", { orgId: selectedOrgId.value, lines });
   if (!ok) return;
   if (suggestMode.value) toast.success("Suggested. An officer or an admin confirms it.");
-  openId.value = null;
+  if (openId.value === row.id) openId.value = null;
   if (editSeed.value?.rowId === row.id) {
     editSeed.value = null;
     dropSuggestions([row.id]);
@@ -517,34 +527,36 @@ async function save(row: PastRow, lines: Wire[], next: boolean) {
 
 /** A suggestion as it stands, confirmed by the person. */
 async function confirmRow(row: PastRow) {
-  openId.value = null;
+  const key = `confirm:${row.id}`;
   const url = `/api/org/past-books/rows/${encodeURIComponent(row.id)}`;
   // A helper's suggestion has its own route: the stored lines, not the screen's.
   const ok = row.lines.some(isOpenHelperSuggestion)
-    ? await send(`${url}/confirm`, "POST", { orgId: selectedOrgId.value, lineIds: row.lines.map((l) => l.id) })
-    : await send(`${url}/lines`, "PUT", { orgId: selectedOrgId.value, lines: row.lines.map(({ id: _id, confirmed: _confirmed, ...l }) => l) });
-  if (ok) toast.success("Confirmed");
+    ? await send(key, `${url}/confirm`, "POST", { orgId: selectedOrgId.value, lineIds: row.lines.map((l) => l.id) }, row.id)
+    : await send(key, `${url}/lines`, "PUT", { orgId: selectedOrgId.value, lines: row.lines.map(({ id: _id, confirmed: _confirmed, ...l }) => l) }, row.id);
+  if (!ok) return;
+  if (openId.value === row.id) openId.value = null;
+  toast.success("Confirmed");
 }
 
 async function clear(row: PastRow) {
-  if (saving.value) return;
-  saving.value = true;
-  try {
-    await $fetch(`/api/org/past-books/rows/${encodeURIComponent(row.id)}/lines`, { method: "DELETE", query: orgQuery() });
-    row.lines = [];
-    openId.value = null;
-    toast.success("Label cleared");
-  } catch (e) {
-    serverError.value = errorOf(e);
-  } finally {
-    saving.value = false;
-  }
+  hold();
+  await saving.run("clear", async () => {
+    serverError.value = "";
+    try {
+      await $fetch(`/api/org/past-books/rows/${encodeURIComponent(row.id)}/lines`, { method: "DELETE", query: orgQuery() });
+      row.lines = [];
+      if (openId.value === row.id) openId.value = null;
+      toast.success("Label cleared");
+    } catch (e) {
+      serverError.value = errorOf(e);
+    }
+  });
 }
 
 async function saveBulk(lines: Wire[]) {
   const { amount: _whole, forMonths: _months, ...label } = lines[0]!;
   const rowIds = [...selected.value];
-  if (!(await send("/api/org/past-books/lines/bulk", "POST", { orgId: selectedOrgId.value, rowIds, label }))) return;
+  if (!(await send("bulk", "/api/org/past-books/lines/bulk", "POST", { orgId: selectedOrgId.value, rowIds, label }))) return;
   toast.success(`${rowIds.length} ${rowIds.length === 1 ? "row" : "rows"} labelled`);
   bulkOpen.value = false;
   selected.value = [];
@@ -621,7 +633,7 @@ const fileUrl = (kind: "pdf" | "csv") => `/api/org/past-books/years/${chosen.val
               :closed="closed"
               :can-close="data.canUpload"
               :is-admin="!!data.canReopen"
-              @changed="refreshYear"
+              :reread="refreshYear"
             />
           </div>
 
@@ -640,7 +652,7 @@ const fileUrl = (kind: "pdf" | "csv") => `/api/org/past-books/years/${chosen.val
                 <AppButton as-child variant="ghost" size="sm"><a :href="fileUrl('csv')" download data-testid="summary-csv">Download CSV</a></AppButton>
               </div>
               <template v-if="section === 'summary'">
-                <PastBooksSummary :report="shownReport" :org-id="selectedOrgId!" @open="figureShown = $event" @saved="loadReport" />
+                <PastBooksSummary :report="shownReport" :org-id="selectedOrgId!" :reread="loadReport" @open="figureShown = $event" />
                 <PastBooksIntoBooks v-if="!helperView" :key="`funds-${shownReport.year}`" :org-id="selectedOrgId!" :year="shownReport.year" part="funds" />
               </template>
               <template v-else-if="section === 'homes'">
@@ -655,14 +667,14 @@ const fileUrl = (kind: "pdf" | "csv") => `/api/org/past-books/years/${chosen.val
                 :units="data.units"
                 :years="years.years.map((y) => y.year)"
                 :phone="phone"
+                :reread="loadReport"
                 @open="figureShown = $event"
-                @saved="loadReport"
               />
               <PastBooksFigureSheet :shown="figureShown" :rows="shownReport.rows" @close="figureShown = null" @open="openFromFigure" />
             </template>
           </template>
 
-          <template v-else>
+          <div v-else ref="rowsPart" class="space-y-4">
             <AppTabLine v-model="view" :items="tabs" label="Rows" />
             <AppFilterSheet :chips="chips" @remove="clearFilter" @clear="clearFilters">
               <div class="space-y-1">
@@ -725,7 +737,7 @@ const fileUrl = (kind: "pdf" | "csv") => `/api/org/past-books/years/${chosen.val
               :answer="reviewShown"
               :rows="rows"
               :names="names"
-              :saving="saving"
+              :saving="saving.is('review')"
               :server-error="openId ? '' : serverError"
               @accept="acceptReview"
               @edit="editSuggestion"
@@ -750,7 +762,7 @@ const fileUrl = (kind: "pdf" | "csv") => `/api/org/past-books/years/${chosen.val
               </details>
               <p v-if="serverError" class="text-sm text-destructive" role="alert">{{ serverError }}</p>
               <div class="flex flex-wrap gap-2">
-                <AppButton size="sm" :disabled="saving || !splitShown.rows.length" data-testid="split-confirm" @click="confirmSplit">Confirm {{ splitShown.rows.length }} {{ splitShown.rows.length === 1 ? "Row" : "Rows" }}</AppButton>
+                <AppButton size="sm" :saving="saving.is('split')" :disabled="!splitShown.rows.length" data-testid="split-confirm" @click="confirmSplit">Confirm {{ splitShown.rows.length }} {{ splitShown.rows.length === 1 ? "Row" : "Rows" }}</AppButton>
                 <AppButton size="sm" variant="ghost" @click="splitShown = null">Cancel</AppButton>
               </div>
             </section>
@@ -761,7 +773,7 @@ const fileUrl = (kind: "pdf" | "csv") => `/api/org/past-books/years/${chosen.val
                 :year="data"
                 :rows="selectedRows"
                 bulk
-                :saving="saving"
+                :saving="saving.is('bulk')"
                 :server-error="serverError"
                 @save="(lines) => saveBulk(lines)"
                 @close="bulkOpen = false"
@@ -786,7 +798,7 @@ const fileUrl = (kind: "pdf" | "csv") => `/api/org/past-books/years/${chosen.val
                     :selectable="selectable"
                     :selected="selected.includes(r.id)"
                     :open="openId === r.id"
-                    :saving="saving"
+                    :saving="saving.is(`confirm:${r.id}`)"
                     @open="toggleOpen(r.id)"
                     @toggle="toggle(r.id)"
                     @confirm="confirmRow(r)"
@@ -803,7 +815,8 @@ const fileUrl = (kind: "pdf" | "csv") => `/api/org/past-books/years/${chosen.val
                       :rows="[editorRow(r)]"
                       :read-only="!editable && !suggestable(r)"
                       :suggest="suggestable(r)"
-                      :saving="saving"
+                      :saving="saving.is('lines')"
+                      :clearing="saving.is('clear')"
                       :server-error="serverError"
                       @save="(lines, o) => save(r, lines, o.next)"
                       @clear="clear(r)"
@@ -826,13 +839,14 @@ const fileUrl = (kind: "pdf" | "csv") => `/api/org/past-books/years/${chosen.val
               sheet
               :read-only="!editable && !suggestable(openRow)"
               :suggest="suggestable(openRow)"
-              :saving="saving"
+              :saving="saving.is('lines')"
+              :clearing="saving.is('clear')"
               :server-error="serverError"
               @save="(lines) => save(openRow!, lines, false)"
               @clear="clear(openRow)"
               @close="close"
             />
-          </template>
+          </div>
         </template>
       </template>
 

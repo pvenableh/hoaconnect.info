@@ -536,3 +536,43 @@ describe("who sees the upload (§11)", () => {
     expect(w.find('[data-testid="row-label"]').exists()).toBe(true);
   });
 });
+
+/**
+ * Around a save (docs/spec-saving-state.md): another row opened while one was
+ * saving was closed by the first one's answer, and a refused Confirm closed the
+ * row's editor with the message in it. Each fails on the code before useSaving.
+ */
+describe("a save that is still running", () => {
+  it("keeps its own row open, whatever row is pressed meanwhile", async () => {
+    const w = await open();
+    await openRow(w, "r4");
+    const real = globalThis.$fetch;
+    let go!: () => void;
+    const wait = new Promise<void>((r) => (go = r));
+    vi.stubGlobal("$fetch", async (url: string, o: any) => {
+      if (o?.method && o.method !== "GET") await wait;
+      return (real as any)(url, o);
+    });
+    await w.get('[data-testid="editor-save"]').trigger("click");
+    await flushPromises();
+    await w.get('[data-row="r3"] [data-testid="row-label"]').trigger("click");
+    await flushPromises();
+    vi.stubGlobal("$fetch", real);
+    const before = w.findAll('[data-testid="line-editor"]').length;
+    expect((amounts(w)[0]!.element as HTMLInputElement).value).toContain("380");
+    expect(before).toBe(1);
+    go();
+    await flushPromises();
+    expect(w.find('[data-testid="line-editor"]').exists()).toBe(false);
+  });
+
+  it("a refused Confirm leaves the row's editor open, with the reason", async () => {
+    const w = await open();
+    await openRow(w, "r6");
+    failWrite = [{ reason: "closed", message: "That year was just closed." }];
+    await w.get('[data-row="r6"] [data-testid="row-confirm"]').trigger("click");
+    await flushPromises();
+    expect(w.find('[data-testid="line-editor"]').exists()).toBe(true);
+    expect(error(w)).toContain("That year was just closed.");
+  });
+});

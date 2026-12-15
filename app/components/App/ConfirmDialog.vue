@@ -12,6 +12,9 @@
  * opened under your hands should be the safe answer. A prompt is the exception:
  * focus lands in its field, since typing is what it asks for. Enter accepts a
  * one-line field; a multi-line one takes Ctrl/⌘+Enter.
+ *
+ * A prompt with `save` writes before it closes: the text stays, frozen, while
+ * it runs, and a refusal shows here over it (docs/spec-saving-state.md).
  */
 import {
   AlertDialog,
@@ -33,6 +36,12 @@ const { current, settle } = useConfirm();
 const shown = ref<NonNullable<typeof current.value> | null>(null);
 const text = ref("");
 const fieldWrap = ref<HTMLElement | null>(null);
+const saving = useSaving();
+const error = ref("");
+function holdField(el: unknown) {
+  fieldWrap.value = el as HTMLElement | null;
+  saving.root(el as HTMLElement | null);
+}
 
 function focusField() {
   const el = fieldWrap.value?.querySelector<HTMLInputElement | HTMLTextAreaElement>("input, textarea");
@@ -48,6 +57,7 @@ watch(
     if (!next) return;
     shown.value = next;
     text.value = next.field?.defaultValue ?? "";
+    error.value = "";
     // A prompt that follows another dialog in the queue opens no new dialog,
     // so the open-focus hook below does not run for it.
     if (next.kind === "prompt" && prev) nextTick(focusField);
@@ -58,15 +68,26 @@ watch(
 const open = computed({
   get: () => !!current.value,
   set: (v: boolean) => {
-    if (!v && current.value) settle(current.value.id, false);
+    if (!v && current.value && !saving.active.value) settle(current.value.id, false);
   },
 });
 
 const canAccept = computed(() => promptTextOk(shown.value?.field, text.value));
 
 const accept = () => {
-  if (!current.value || !canAccept.value) return;
-  settle(current.value.id, true, current.value.kind === "prompt" ? text.value : undefined);
+  const dialog = current.value;
+  if (!dialog || !canAccept.value) return;
+  const write = dialog.field?.save;
+  if (!write) return settle(dialog.id, true, dialog.kind === "prompt" ? text.value : undefined);
+  void saving.run(async () => {
+    error.value = "";
+    try {
+      await write(text.value.trim());
+      settle(dialog.id, true, text.value);
+    } catch (e: any) {
+      error.value = e?.data?.message || e?.statusMessage || e?.message || "That didn't work.";
+    }
+  });
 };
 
 function onOpenFocus(e: Event) {
@@ -100,6 +121,7 @@ function onFieldKeydown(e: KeyboardEvent) {
     <AlertDialogContent
       v-if="shown"
       data-confirm-dialog
+      data-saving-scope
       class="glass-surface glass-surface--strong rounded-2xl sm:max-w-md z-[80] pointer-events-auto"
       @open-auto-focus="onOpenFocus"
     >
@@ -107,7 +129,7 @@ function onFieldKeydown(e: KeyboardEvent) {
         <AlertDialogTitle>{{ shown.title }}</AlertDialogTitle>
         <AlertDialogDescription v-if="shown.body">{{ shown.body }}</AlertDialogDescription>
       </AlertDialogHeader>
-      <div v-if="shown.field" ref="fieldWrap" class="space-y-2" data-confirm-field>
+      <div v-if="shown.field" :ref="holdField" class="space-y-2" data-confirm-field>
         <Label v-if="shown.field.label" :for="`confirm-field-${shown.id}`">{{ shown.field.label }}</Label>
         <AppTextarea
           v-if="shown.field.multiline"
@@ -128,7 +150,9 @@ function onFieldKeydown(e: KeyboardEvent) {
           :aria-label="shown.field.label ? undefined : shown.title"
           @keydown="onFieldKeydown"
         />
+        <p v-if="error" role="alert" class="text-sm text-destructive">{{ error }}</p>
       </div>
+      <p class="sr-only" role="status" data-saving-live />
       <AlertDialogFooter>
         <!-- Stock Cancel applies the stock outline itself; the pill + pane are added here. -->
         <AlertDialogCancel v-if="shown.kind !== 'alert'" :class="appButtonClasses({ variant: 'outline' })">
@@ -136,6 +160,7 @@ function onFieldKeydown(e: KeyboardEvent) {
         </AlertDialogCancel>
         <AppButton
           :variant="shown.destructive ? 'destructive' : 'default'"
+          :saving="saving.is()"
           :disabled="!canAccept"
           data-confirm-action
           @click="accept"

@@ -294,12 +294,13 @@ const rowSelected = computed(() =>
 
 // The desk's bulk bar runs the same verbs, with the same confirm.
 const { confirm } = useConfirm();
+const bulkSaving = useSaving();
 async function deskAct(action: SelectionAction) {
   const n = props.resource.selected.length;
-  if (!n) return;
+  if (!n || bulkSaving.active.value) return;
   const ask = selectionConfirm(action, n, props.noun);
   if (ask && !(await confirm(ask))) return;
-  await action.run();
+  await bulkSaving.run(action.label, () => action.run());
 }
 const cellSlots = computed(() => Object.keys(slots).filter((n) => n.startsWith("cell-")));
 
@@ -511,7 +512,7 @@ function rowClasses(row: Row) {
       </AppFilterSheet>
     </div>
 
-    <div v-if="!compact && selectable && resource.selected.length" class="resource-index__bulk">
+    <div v-if="!compact && selectable && resource.selected.length" :ref="bulkSaving.root" class="resource-index__bulk">
       <span class="type-meta t-text tabular-nums">{{ resource.selected.length }} selected</span>
       <AppButton size="sm" variant="ghost" @click="resource.selectAll()">Select All</AppButton>
       <AppButton size="sm" variant="ghost" @click="resource.clear()">Clear</AppButton>
@@ -521,6 +522,7 @@ function rowClasses(row: Row) {
           :key="a.label"
           size="sm"
           :variant="a.danger ? 'destructive' : 'outline'"
+          :saving="bulkSaving.is(a.label)"
           :data-testid="a.testid"
           @click="deskAct(a)"
         >
@@ -548,7 +550,7 @@ function rowClasses(row: Row) {
         :columns="tableColumns"
         :rows="resource.visible"
         :row-key="resource.keyOf"
-        :loading="resource.pending"
+        :loading="resource.pending && !resource.total"
         :row-class="rowClasses"
         :group="group"
         :groups="groups"

@@ -30,7 +30,7 @@ const space = ref<RunnerSpace | null>(null);
 const history = ref<SpaceAssignment[]>([]);
 const vehicles = ref<SpaceVehicle[]>([]);
 const loading = ref(false);
-const busy = ref(false);
+const saving = useSaving();
 const form = reactive({ label: "", typeId: NONE, mapId: NONE, memberNote: "", notes: "" });
 
 function fill(s: RunnerSpace) {
@@ -41,16 +41,18 @@ function fill(s: RunnerSpace) {
   form.notes = s.notes ?? "";
 }
 
-async function load() {
+/** A reread keeps what is typed and not saved, unless `refill` (it was just saved). */
+async function load(refill = false) {
   if (!props.spaceId) return;
   loading.value = true;
   try {
     const res = await spacesApi.get(props.spaceId);
     if (res.space.kind !== "full") throw new Error("Not a runner's view");
+    const unsaved = !refill && space.value?.id === res.space.id && dirty.value;
     space.value = res.space;
     history.value = res.history ?? [];
     vehicles.value = res.vehicles ?? [];
-    fill(res.space);
+    if (!unsaved) fill(res.space);
   } catch (e) {
     toast.error(spaceErrorOf(e, "Couldn't open the space.").message);
     isOpen.value = false;
@@ -66,7 +68,7 @@ watch(
   },
   { immediate: true }
 );
-defineExpose({ reload: load });
+defineExpose({ reload: () => load() });
 
 const typeChoices = computed(() => props.types.filter((t) => !t.archived || t.id === space.value?.type.id));
 const dirty = computed(() => {
@@ -81,20 +83,19 @@ const dirty = computed(() => {
   );
 });
 
-async function run(work: () => Promise<unknown>, fallback: string, done?: string) {
-  busy.value = true;
-  try {
-    await work();
-    if (done) toast.success(done);
-    emit("changed");
-    await load();
-    return true;
-  } catch (e) {
-    toast.error(spaceErrorOf(e, fallback).message);
-    return false;
-  } finally {
-    busy.value = false;
-  }
+async function run(key: string, work: () => Promise<unknown>, fallback: string, done?: string) {
+  return saving.run(key, async () => {
+    try {
+      await work();
+      if (done) toast.success(done);
+      emit("changed");
+      await load(key === "save");
+      return true;
+    } catch (e) {
+      toast.error(spaceErrorOf(e, fallback).message);
+      return false;
+    }
+  });
 }
 
 async function save() {
@@ -106,6 +107,7 @@ async function save() {
     if (!ok) return;
   }
   await run(
+    "save",
     () =>
       spacesApi.update(s.id, {
         label: form.label.trim(),
@@ -121,28 +123,28 @@ async function save() {
 
 const setStatus = (status: "available" | "out_of_service") =>
   space.value &&
-  run(() => spacesApi.update(space.value!.id, { status }), "Couldn't change the status.", status === "out_of_service" ? "Marked out of service" : "Back in service");
+  run("status", () => spacesApi.update(space.value!.id, { status }), "Couldn't change the status.", status === "out_of_service" ? "Marked out of service" : "Back in service");
 
 async function remove() {
   const s = space.value;
   if (!s) return;
   const ok = await confirm({ title: `Delete ${s.label}?`, body: "It was never assigned, so nothing of it stays on record.", confirmLabel: "Delete", destructive: true });
   if (!ok) return;
-  busy.value = true;
-  try {
-    await spacesApi.remove(s.id);
-    toast.success(`${s.label} deleted`);
-    emit("changed");
-    isOpen.value = false;
-  } catch (e) {
-    const err = spaceErrorOf(e, "Couldn't delete it.");
-    if (err.reason === "has_history" && s.status === "available") {
-      const out = await confirm({ title: `${s.label} has a history`, body: "It stays on record. Mark it out of service so no one is assigned it.", confirmLabel: "Mark out of service" });
-      if (out) await setStatus("out_of_service");
-    } else toast.error(err.message);
-  } finally {
-    busy.value = false;
-  }
+  const hasHistory = await saving.run("delete", async () => {
+    try {
+      await spacesApi.remove(s.id);
+      toast.success(`${s.label} deleted`);
+      emit("changed");
+      isOpen.value = false;
+    } catch (e) {
+      const err = spaceErrorOf(e, "Couldn't delete it.");
+      if (err.reason === "has_history" && s.status === "available") return true;
+      toast.error(err.message);
+    }
+  });
+  if (!hasHistory) return;
+  const out = await confirm({ title: `${s.label} has a history`, body: "It stays on record. Mark it out of service so no one is assigned it.", confirmLabel: "Mark out of service" });
+  if (out) await setStatus("out_of_service");
 }
 
 const actions = computed(() => spaceSheetActions(space.value?.status, history.value.length));
@@ -154,14 +156,14 @@ const carName = (v: SpaceVehicle) => vehicleName(v) || "Vehicle";
 <template>
   <AppBottomSheet v-model:open="isOpen" :title="space?.label ?? 'Space'" :description="space ? `${space.type.label}${space.map ? ` · ${space.map.title}` : ''}` : undefined" size="lg" :dirty="dirty">
     <div v-if="loading && !space" class="py-12 flex justify-center"><span class="spinner-ios" role="status" aria-label="Loading the space" /></div>
-    <div v-else-if="space" class="grid gap-6 py-4" data-testid="space-sheet">
+    <div v-else-if="space" :ref="saving.root" class="grid gap-6 py-4" data-testid="space-sheet">
       <section class="flex flex-wrap items-center gap-2" aria-label="Status">
         <SpacesSpaceStatusChip :status="space.status" />
         <span v-if="space.unit" class="text-sm t-text">Unit {{ space.unit.unit_number }}<template v-if="space.starts_on"> since {{ fmt(space.starts_on) }}</template></span>
         <span class="flex-1" />
-        <AppButton type="button" v-if="space.status === 'available'" size="sm" :disabled="busy" @click="emit('assign', space)">Assign</AppButton>
-        <AppButton type="button" v-if="space.status === 'assigned'" size="sm" variant="outline" :disabled="busy" @click="emit('assign', space)">Replace</AppButton>
-        <AppButton type="button" v-if="space.status === 'assigned'" size="sm" variant="outline" :disabled="busy" @click="emit('release', space)">Release</AppButton>
+        <AppButton type="button" v-if="space.status === 'available'" size="sm" @click="emit('assign', space)">Assign</AppButton>
+        <AppButton type="button" v-if="space.status === 'assigned'" size="sm" variant="outline" @click="emit('assign', space)">Replace</AppButton>
+        <AppButton type="button" v-if="space.status === 'assigned'" size="sm" variant="outline" @click="emit('release', space)">Release</AppButton>
       </section>
 
       <form id="space-edit-form" class="grid gap-4" @submit.prevent="save">
@@ -232,14 +234,14 @@ const carName = (v: SpaceVehicle) => vehicleName(v) || "Vehicle";
       </section>
 
       <section class="flex flex-wrap gap-2" aria-label="More">
-        <AppButton type="button" v-if="actions.outOfService" variant="outline" size="sm" :disabled="busy" @click="setStatus('out_of_service')">Mark out of service</AppButton>
-        <AppButton type="button" v-if="actions.backInService" variant="outline" size="sm" :disabled="busy" @click="setStatus('available')">Back in service</AppButton>
-        <AppButton type="button" v-if="actions.delete" variant="ghost" size="sm" class="text-destructive" :disabled="busy" @click="remove">Delete</AppButton>
+        <AppButton type="button" v-if="actions.outOfService" variant="outline" size="sm" :saving="saving.is('status')" @click="setStatus('out_of_service')">Mark out of service</AppButton>
+        <AppButton type="button" v-if="actions.backInService" variant="outline" size="sm" :saving="saving.is('status')" @click="setStatus('available')">Back in service</AppButton>
+        <AppButton type="button" v-if="actions.delete" variant="ghost" size="sm" class="text-destructive" :saving="saving.is('delete')" saving-label="Deleting…" @click="remove">Delete</AppButton>
       </section>
     </div>
     <template #footer>
       <AppButton type="button" variant="ghost" @click="isOpen = false">Close</AppButton>
-      <AppButton type="submit" form="space-edit-form" :disabled="!dirty || busy">Save</AppButton>
+      <AppButton type="submit" form="space-edit-form" :saving="saving.is('save')" :disabled="!dirty">Save</AppButton>
     </template>
   </AppBottomSheet>
 </template>

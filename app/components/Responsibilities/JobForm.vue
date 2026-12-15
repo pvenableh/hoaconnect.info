@@ -38,7 +38,7 @@ const blank = () => ({
 });
 const form = reactive(blank());
 const first = ref<HolderPick>({ kind: "none", value: "" });
-const saving = ref(false);
+const saving = useSaving();
 
 // Fill the form each time the sheet opens, from the job or empty.
 watch(
@@ -67,12 +67,11 @@ watch(
   { immediate: true },
 );
 
-const canSave = computed(() => !saving.value && form.title.trim().length >= 2);
+const canSave = computed(() => form.title.trim().length >= 2);
 
 async function save() {
   if (!canSave.value) return;
-  saving.value = true;
-  try {
+  await saving.run(async () => {
     const common = {
       title: form.title.trim(),
       category: form.category,
@@ -110,9 +109,7 @@ async function save() {
       ok = await props.createJob({ ...common, ...(target ? { holders: [{ ...target, role: "owner" }] } : {}) });
     }
     if (ok) isOpen.value = false;
-  } finally {
-    saving.value = false;
-  }
+  });
 }
 </script>
 
@@ -127,7 +124,7 @@ async function save() {
     "
     size="md"
   >
-    <form id="job-form" class="grid gap-4 py-4" @submit.prevent="save">
+    <form id="job-form" :ref="saving.root" class="grid gap-4 py-4" @submit.prevent="save">
       <div class="grid gap-2">
         <Label for="job-title">Job</Label>
         <AppInput id="job-title" v-model="form.title" placeholder="Reconciles bank statements" maxlength="255" />
@@ -196,7 +193,7 @@ async function save() {
     </form>
     <template #footer>
       <AppButton type="button" variant="outline" @click="isOpen = false">Cancel</AppButton>
-      <AppButton :disabled="!canSave" type="submit" form="job-form">{{ editing ? "Save job" : "Add job" }}</AppButton>
+      <AppButton :saving="saving.is()" :disabled="!canSave" type="submit" form="job-form">{{ editing ? "Save job" : "Add job" }}</AppButton>
     </template>
   </AppBottomSheet>
 </template>

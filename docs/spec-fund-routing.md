@@ -397,7 +397,10 @@ number go to Stripe, never to our server) → a `btok_…` → `POST /api/org/mo
 → `stripe.accounts.createExternalAccount(acct, { external_account: btok, default_for_currency:
 false })` → a `payout_accounts` row; optionally pick the feed's matching `bank_accounts` row (same
 last 4 suggested). Stripe may ask the board to confirm the account by email; the row shows
-"Waiting for Stripe" until `account.external_account.updated` says verified. Remove: only when no
+"Waiting for Stripe" until `account.external_account.updated` says verified. The typed numbers stay
+in the form, frozen, while the account is added, and are cleared once it is added or the sheet
+closes (2026-12-15, `docs/spec-saving-state.md`: they used to clear the moment Stripe answered, so
+the form emptied mid-save and a refusal lost them). Remove: only when no
 fund maps to it and nothing is owed to it; never the default.
 
 **Turning routing on** is the operator's switch (`POST /api/ops/communities/[id]/fund-routing`

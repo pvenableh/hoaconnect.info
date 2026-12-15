@@ -13,30 +13,28 @@ const props = defineProps<{ organization: HoaOrganization }>();
 const emit = defineEmits<{ updated: [organization: HoaOrganization] }>();
 
 const on = ref(managersMayAskCharges(props.organization.modules));
-const saving = ref(false);
+const saving = useSaving();
 watch(
   () => props.organization.modules,
   (m) => (on.value = managersMayAskCharges(m))
 );
 
-async function save(next: boolean) {
-  if (saving.value) return;
-  const before = on.value;
-  on.value = next;
-  saving.value = true;
-  try {
-    const r = await $fetch<{ modules: Record<string, unknown> }>("/api/org/money/charge-asks", {
-      method: "PATCH",
-      body: { orgId: props.organization.id, managers_may_ask: next },
-    });
-    emit("updated", { ...props.organization, modules: r.modules });
-  } catch (e: any) {
-    on.value = before;
-    toast.error(e?.data?.message || "Could not save that switch");
-  } finally {
-    saving.value = false;
-  }
-}
+const save = (next: boolean) =>
+  saving.run(
+    async () => {
+      try {
+        const r = await $fetch<{ modules: Record<string, unknown> }>("/api/org/money/charge-asks", {
+          method: "PATCH",
+          body: { orgId: props.organization.id, managers_may_ask: next },
+        });
+        on.value = managersMayAskCharges(r.modules);
+        emit("updated", { ...props.organization, modules: r.modules });
+      } catch (e: any) {
+        toast.error(e?.data?.message || "Could not save that switch");
+      }
+    },
+    { choice: next }
+  );
 </script>
 
 <template>
@@ -44,7 +42,7 @@ async function save(next: boolean) {
     <h2 id="payment-settings-charge-asks" class="type-meta px-4">Moving and waiving charges</h2>
     <div class="ios-card flex items-center justify-between gap-3 p-4">
       <Label for="managersMayAskCharges">Let property managers ask</Label>
-      <AppSwitch id="managersMayAskCharges" :model-value="on" :disabled="saving" data-testid="manager-charge-asks-switch" @update:model-value="save" />
+      <AppSwitch id="managersMayAskCharges" :model-value="saving.choice('save', on)" :disabled="saving.is()" data-testid="manager-charge-asks-switch" @update:model-value="save" />
     </div>
     <p class="type-meta px-4">
       When on, a property manager with Projects may ask to move or waive a charge, and one who also has Invoices and payments gets the buttons on Who Owes. The board still approves every ask. When off, only the board and admins ask.

@@ -19,11 +19,14 @@ const canManage = computed(
   () => myRole.value === "owner" || myRole.value === "billing_admin"
 );
 
-const { data, pending, error, refresh } = await useAsyncData(
+const { data, pending: reading, error, refresh } = await useAsyncData(
   `billing-overview-${accountId.value}`,
   () => $fetch("/api/billing-account/overview", { query: { accountId: accountId.value } }),
   { watch: [accountId] }
 );
+
+// Only the first read: an answer must not swap the page for "Loading…".
+const pending = useFirstLoad(reading, () => accountId.value);
 
 const account = computed(() => (data.value as any)?.account ?? null);
 const properties = computed(() => (data.value as any)?.properties ?? []);
@@ -31,7 +34,7 @@ const members = computed(() => (data.value as any)?.members ?? []);
 const stripeInfo = computed(() => (data.value as any)?.stripe ?? null);
 const seatsActive = computed(() => (data.value as any)?.seatsActive ?? 0);
 
-const busy = ref(false);
+const saving = useSaving();
 const showAdd = ref(false);
 const showSubscribe = ref(false);
 const newProp = reactive({
@@ -86,81 +89,79 @@ const propertyColumns = computed(() => [
 ]);
 
 async function syncSeats() {
-  busy.value = true;
-  try {
-    await $fetch("/api/stripe/billing-account/sync-seats", { method: "POST", body: { accountId: accountId.value } });
-    await refresh();
-  } catch (e: any) {
-    toast.error(e?.data?.message || "Failed to sync seats");
-  } finally {
-    busy.value = false;
-  }
+  await saving.run("seats", async () => {
+    try {
+      await $fetch("/api/stripe/billing-account/sync-seats", { method: "POST", body: { accountId: accountId.value } });
+      await refresh();
+    } catch (e: any) {
+      toast.error(e?.data?.message || "Failed to sync seats");
+    }
+  });
 }
 
 async function openPortal() {
-  busy.value = true;
-  try {
-    const { url } = await $fetch<{ url: string }>("/api/stripe/billing-account/portal", {
-      method: "POST",
-      body: { accountId: accountId.value },
-    });
-    window.location.href = url;
-  } catch (e: any) {
-    toast.error(e?.data?.message || "Could not open billing portal");
-    busy.value = false;
-  }
+  await saving.run("portal", async () => {
+    try {
+      const { url } = await $fetch<{ url: string }>("/api/stripe/billing-account/portal", {
+        method: "POST",
+        body: { accountId: accountId.value },
+      });
+      window.location.href = url;
+    } catch (e: any) {
+      toast.error(e?.data?.message || "Could not open billing portal");
+    }
+  });
 }
 
 async function addProperty() {
   if (!canCreateProperty.value) return;
-  busy.value = true;
-  try {
-    const { name, slug, street_address, city, state, zip } = newProp;
-    const res: any = await $fetch("/api/billing-account/add-property", {
-      method: "POST",
-      body: {
-        accountId: accountId.value,
-        name,
-        slug,
-        street_address,
-        city,
-        state,
-        zip,
-        boardAdmin: {
-          firstName: newProp.boardAdminFirstName,
-          lastName: newProp.boardAdminLastName,
-          email: newProp.boardAdminEmail,
+  await saving.run("add", async () => {
+    try {
+      const { name, slug, street_address, city, state, zip } = newProp;
+      const res: any = await $fetch("/api/billing-account/add-property", {
+        method: "POST",
+        body: {
+          accountId: accountId.value,
+          name,
+          slug,
+          street_address,
+          city,
+          state,
+          zip,
+          boardAdmin: {
+            firstName: newProp.boardAdminFirstName,
+            lastName: newProp.boardAdminLastName,
+            email: newProp.boardAdminEmail,
+          },
         },
-      },
-    });
-    showAdd.value = false;
-    // The property exists either way; a failed invitation is worth saying out
-    // loud, because the guarantee it provides is the point of the field.
-    if (res?.boardAdminInvite && res.boardAdminInvite.sent === false) {
-      await alert({
-        title: `${name} was created, but the administrator invitation to ${res.boardAdminInvite.email} could not be sent.`,
-        body:
-          `Invite them from the property's Members page — until someone from the community holds an admin seat, ` +
-          `the community cannot take its account back.`,
       });
+      showAdd.value = false;
+      // The property exists either way; a failed invitation is worth saying out
+      // loud, because the guarantee it provides is the point of the field.
+      if (res?.boardAdminInvite && res.boardAdminInvite.sent === false) {
+        await alert({
+          title: `${name} was created, but the administrator invitation to ${res.boardAdminInvite.email} could not be sent.`,
+          body:
+            `Invite them from the property's Members page — until someone from the community holds an admin seat, ` +
+            `the community cannot take its account back.`,
+        });
+      }
+      Object.assign(newProp, {
+        name: "",
+        slug: "",
+        street_address: "",
+        city: "",
+        state: "",
+        zip: "",
+        boardAdminFirstName: "",
+        boardAdminLastName: "",
+        boardAdminEmail: "",
+      });
+      await refresh();
+    } catch (e: any) {
+      toast.error(e?.data?.message || "Failed to add property");
     }
-    Object.assign(newProp, {
-      name: "",
-      slug: "",
-      street_address: "",
-      city: "",
-      state: "",
-      zip: "",
-      boardAdminFirstName: "",
-      boardAdminLastName: "",
-      boardAdminEmail: "",
-    });
-    await refresh();
-  } catch (e: any) {
-    toast.error(e?.data?.message || "Failed to add property");
-  } finally {
-    busy.value = false;
-  }
+  });
 }
 
 /**
@@ -187,19 +188,18 @@ async function detach(orgId: string, name: string) {
     }))
   )
     return;
-  busy.value = true;
-  try {
-    const res: any = await $fetch("/api/billing-account/detach-org", {
-      method: "POST",
-      body: { orgId },
-    });
-    lastDetach.value = { name, graceEndsAt: res?.graceEndsAt ?? null };
-    await refresh();
-  } catch (e: any) {
-    toast.error(e?.data?.message || "Failed to detach property");
-  } finally {
-    busy.value = false;
-  }
+  await saving.run(`detach:${orgId}`, async () => {
+    try {
+      const res: any = await $fetch("/api/billing-account/detach-org", {
+        method: "POST",
+        body: { orgId },
+      });
+      lastDetach.value = { name, graceEndsAt: res?.graceEndsAt ?? null };
+      await refresh();
+    } catch (e: any) {
+      toast.error(e?.data?.message || "Failed to detach property");
+    }
+  });
 }
 
 async function onSubscribed() {
@@ -270,13 +270,13 @@ async function onSubscribed() {
         <div class="mb-2 flex items-center justify-between">
           <h2 class="text-sm font-semibold uppercase tracking-wide t-text-muted">Properties</h2>
           <div class="flex items-center gap-2">
-            <button v-if="canManage" :disabled="busy" class="text-sm text-blue-600 disabled:opacity-50" @click="syncSeats">Sync seats</button>
-            <AppButton v-if="canManage" size="sm" :disabled="busy" @click="showAdd = !showAdd">+ Add property</AppButton>
+            <button v-if="canManage" :disabled="saving.active.value" :aria-busy="saving.is('seats') || undefined" class="text-sm text-blue-600 disabled:opacity-50" @click="syncSeats">{{ saving.is("seats") ? "Syncing…" : "Sync seats" }}</button>
+            <AppButton v-if="canManage" size="sm" :disabled="saving.active.value" @click="showAdd = !showAdd">+ Add property</AppButton>
           </div>
         </div>
 
         <!-- Add property form -->
-        <div v-if="showAdd && canManage" class="mb-3 rounded-lg border t-bg-subtle p-4">
+        <div v-if="showAdd && canManage" :ref="saving.root" class="mb-3 rounded-lg border t-bg-subtle p-4">
           <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <input v-model="newProp.name" placeholder="Property name" class="rounded-md border px-3 py-2 text-sm" />
             <input v-model="newProp.slug" placeholder="slug (lowercase-hyphenated)" class="rounded-md border px-3 py-2 text-sm" />
@@ -302,7 +302,7 @@ async function onSubscribed() {
 
           <div class="mt-3 flex justify-end gap-2">
             <button class="text-sm t-text-muted" @click="showAdd = false">Cancel</button>
-            <AppButton size="sm" :disabled="busy || !canCreateProperty" @click="addProperty">Create property</AppButton>
+            <AppButton size="sm" :saving="saving.is('add')" saving-label="Creating…" :disabled="saving.active.value || !canCreateProperty" @click="addProperty">Create property</AppButton>
           </div>
         </div>
 
@@ -332,7 +332,7 @@ async function onSubscribed() {
             </template>
             <template #cell-member_count="{ value }">{{ value ?? "—" }}</template>
             <template #cell-actions="{ row }">
-              <AppButton variant="ghost" size="sm" :disabled="busy" class="text-destructive" @click="detach(row.id, row.name)">
+              <AppButton variant="ghost" size="sm" :saving="saving.is(`detach:${row.id}`)" saving-label="Detaching…" :disabled="saving.active.value" class="text-destructive" @click="detach(row.id, row.name)">
                 Detach
               </AppButton>
             </template>
@@ -352,7 +352,7 @@ async function onSubscribed() {
             </span>
           </p>
           <p v-else class="text-sm t-text-muted">No payment method on file.</p>
-          <button v-if="canManage && account.hasSubscription" :disabled="busy" class="mt-3 rounded-md border px-3 py-1.5 text-sm hover:t-bg-subtle disabled:opacity-50" @click="openPortal">
+          <button v-if="canManage && account.hasSubscription" :disabled="saving.active.value" :aria-busy="saving.is('portal') || undefined" class="mt-3 rounded-md border px-3 py-1.5 text-sm hover:t-bg-subtle disabled:opacity-50" @click="openPortal">
             Manage payment &amp; invoices →
           </button>
         </div>

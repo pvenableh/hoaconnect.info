@@ -45,13 +45,17 @@ const listQuery = () => ({
   limit: PAGE,
   ...(needsName.value ? { needsName: "1" } : method.value ? { method: method.value } : {}),
 });
+let listed = "";
 type Listed = { payments: PaymentRow[]; hasMore: boolean; needsName?: { count: number; amount: number } | null };
 
 const { data, status, error, refresh } = useAsyncData(
   () => `receivables-payments-${props.orgId}-${needsName.value ? "needs-name" : method.value}`,
   () => {
-    extra.value = [];
-    return $fetch<Listed>("/api/org/receivables/payments", { query: listQuery() });
+    // A reread of the same list reads what Show More added too (200 at most), so a row's answer doesn't drop it.
+    const list = JSON.stringify(listQuery());
+    const shown = list === listed ? rows.value.length : 0;
+    listed = list;
+    return $fetch<Listed>("/api/org/receivables/payments", { query: { ...listQuery(), limit: Math.min(Math.max(PAGE, shown), 200) } });
   },
   { server: false, watch: [() => props.orgId, () => props.version, method, needsName], default: (): Listed => ({ payments: [], hasMore: false }) },
 );
@@ -59,7 +63,14 @@ const unnamed = computed(() => data.value?.needsName ?? null);
 const pending = computed(() => status.value === "idle" || status.value === "pending");
 const rows = computed(() => [...(data.value?.payments ?? []), ...extra.value]);
 const hasMore = ref(false);
-watch(data, (d) => (hasMore.value = d?.hasMore === true), { immediate: true });
+watch(
+  data,
+  (d) => {
+    extra.value = [];
+    hasMore.value = d?.hasMore === true;
+  },
+  { immediate: true },
+);
 
 async function more() {
   if (loadingMore.value) return;
@@ -76,16 +87,20 @@ async function more() {
 }
 
 async function editReference(p: PaymentRow) {
-  const next = await prompt({ title: "Edit the reference", label: "Check or confirmation number", defaultValue: p.reference ?? "", confirmLabel: "Save" });
+  const next = await prompt({
+    title: "Edit the reference",
+    label: "Check or confirmation number",
+    defaultValue: p.reference ?? "",
+    confirmLabel: "Save",
+    save: async (text) => {
+      if (text === (p.reference ?? "")) return;
+      await $fetch(`/api/org/payments/${encodeURIComponent(p.id)}`, { method: "PATCH", body: { orgId: props.orgId, reference: text } });
+    },
+  });
   if (next == null || next === (p.reference ?? "")) return;
-  try {
-    await $fetch(`/api/org/payments/${encodeURIComponent(p.id)}`, { method: "PATCH", body: { orgId: props.orgId, reference: next } });
-    toast.success("Reference saved");
-    await refresh();
-    emit("changed");
-  } catch (e) {
-    toast.error(errorOf(e));
-  }
+  toast.success("Reference saved");
+  await refresh();
+  emit("changed");
 }
 
 const methodOptions = [{ value: "", label: "All payments" }, { value: "online", label: METHOD_LABELS.online }, ...OFFLINE_METHODS.map((m) => ({ value: m, label: METHOD_LABELS[m] }))];

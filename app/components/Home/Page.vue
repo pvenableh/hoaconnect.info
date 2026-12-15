@@ -83,7 +83,7 @@ const proposal = ref<StackItem | null>(null);
 /** The card a sheet is open for: it leaves the stack when the sheet commits. */
 const sheetFor = ref<string | null>(null);
 const requestPanel = useAppSlideOver("request");
-const { proposeFromNotice, proposingId } = useDirectorLayer();
+const { proposeFromNotice, proposingId, proposeError } = useDirectorLayer();
 const stackApi = homeNeeds.stackApi;
 
 /** A sentence for the live region: no full stop after a title's own "?" or "!". */
@@ -191,14 +191,24 @@ function onUndo() {
 }
 
 /* Proposal review: the admin assistant's row, in a sheet. */
-async function onProposal(kind: "approve" | "reject" | "undo", id: string) {
-  if (kind === "approve") await stackApi.approve(id);
-  else if (kind === "reject") await stackApi.reject(id);
-  else await stackApi.undo(id);
-  if (kind !== "undo") {
-    proposal.value = null;
-    sheetDone();
-  }
+const saving = useSaving();
+async function onProposal(kind: "approve" | "reject" | "undo" | "edit", id: string, payload: Record<string, any> = {}) {
+  return saving.run(async () => {
+    try {
+      if (kind === "approve") await stackApi.approve(id);
+      else if (kind === "reject") await stackApi.reject(id);
+      else if (kind === "edit") await stackApi.edit(id, payload);
+      else await stackApi.undo(id);
+      if (kind === "approve" || kind === "reject") {
+        proposal.value = null;
+        sheetDone();
+      }
+      return true;
+    } catch (e: any) {
+      toast.error(e?.data?.message || "That didn't go through. Try again.");
+      return false; // a refused edit keeps its editor open
+    }
+  });
 }
 async function onDismissNotice(id: string) {
   await stackApi.dismissNotice(id);
@@ -206,10 +216,12 @@ async function onDismissNotice(id: string) {
   sheetDone();
 }
 async function onPropose(noticeId: string) {
-  if (await proposeFromNotice(noticeId)) {
-    proposal.value = null;
-    sheetDone();
-  }
+  await saving.run(async () => {
+    if (await proposeFromNotice(noticeId)) {
+      proposal.value = null;
+      sheetDone();
+    } else if (proposeError.value) toast.error(proposeError.value);
+  });
 }
 
 /* ---- Caught up --------------------------------------------------------- */
@@ -451,20 +463,21 @@ onBeforeUnmount(() => tiles.flush({ keepalive: true }));
       @update:open="(v: boolean) => !v && ((who = null), sheetClosed())"
     />
     <AppBottomSheet :open="!!proposal" title="Review" @update:open="(v: boolean) => !v && ((proposal = null), sheetClosed())">
-      <HomeStackItemRow
-        v-if="proposal"
-        :item="proposal"
-        big
-        :busy-id="stackApi.busyId.value"
-        :proposing-id="proposingId"
-        @approve="(id: string) => onProposal('approve', id)"
-        @reject="(id: string) => onProposal('reject', id)"
-        @undo="(id: string) => onProposal('undo', id)"
-        @edit="(id: string, payload: Record<string, any>) => stackApi.edit(id, payload)"
-        @dismiss="(id: string) => onDismissNotice(id)"
-        @propose="onPropose"
-        @handled="() => ((proposal = null), sheetDone())"
-      />
+      <div v-if="proposal" :ref="saving.root">
+        <HomeStackItemRow
+          :item="proposal"
+          big
+          :busy-id="stackApi.busyId.value"
+          :proposing-id="proposingId"
+          @approve="(id: string) => onProposal('approve', id)"
+          @reject="(id: string) => onProposal('reject', id)"
+          @undo="(id: string) => onProposal('undo', id)"
+          @edit="(id: string, payload: Record<string, any>) => onProposal('edit', id, payload)"
+          @dismiss="(id: string) => onDismissNotice(id)"
+          @propose="onPropose"
+          @handled="() => ((proposal = null), sheetDone())"
+        />
+      </div>
     </AppBottomSheet>
   </div>
 </template>

@@ -50,10 +50,10 @@ async function reorder(next: PageEditItem[]) {
   }
 }
 
-const creating = ref(false);
 async function newPage() {
-  if (creating.value) return;
-  const title = await prompt({
+  let slug = "";
+  let refused: ReturnType<typeof pageErrorOf> | null = null;
+  await prompt({
     title: "New page",
     body: "It starts as a draft for members. Only those who edit pages see it until you publish it.",
     label: "Title",
@@ -61,24 +61,25 @@ async function newPage() {
     confirmLabel: "Create",
     required: true,
     maxLength: MAX_PAGE_TITLE_LENGTH,
+    save: async (title) => {
+      try {
+        slug = (await pagesApi.create({ title })).page.slug;
+      } catch (e) {
+        const err = pageErrorOf(e, "Couldn't create the page.");
+        // No title fits a full community: the dialog closes and says why.
+        if (err.reason !== "page_limit") throw new Error(err.message, { cause: e });
+        refused = err;
+      }
+    },
   });
-  if (!title) return;
-  creating.value = true;
-  try {
-    const { page } = await pagesApi.create({ title });
-    await navigateTo(editorPath(page.slug));
-  } catch (e) {
-    const err = pageErrorOf(e, "Couldn't create the page.");
-    if (err.reason === "page_limit") {
-      await alert({
-        title: "This community has all its pages",
-        body: `All ${err.count ?? count.value} of ${err.limit ?? limit.value} pages are in use, drafts included. Delete a page you no longer need to make room for a new one.`,
-      });
-      await refresh();
-    } else toast.error(err.message);
-  } finally {
-    creating.value = false;
-  }
+  if (slug) return void (await navigateTo(editorPath(slug)));
+  const err = refused as ReturnType<typeof pageErrorOf> | null;
+  if (!err) return;
+  await alert({
+    title: "This community has all its pages",
+    body: `All ${err.count ?? count.value} of ${err.limit ?? limit.value} pages are in use, drafts included. Delete a page you no longer need to make room for a new one.`,
+  });
+  await refresh();
 }
 
 const updated = (p: PageEditItem) => {
@@ -95,7 +96,7 @@ useHead({ title: "Pages" });
       <AppPageHeader title="Pages" description="Your community's own pages, for members or the public, with live decisions, ideas, documents and maps.">
         <template v-if="edit" #actions>
           <span class="text-sm t-text-muted tabular-nums" data-testid="pages-count">{{ count }} of {{ limit }} pages</span>
-          <AppButton :disabled="creating || full" data-testid="pages-new" @click="newPage">
+          <AppButton :disabled="full" data-testid="pages-new" @click="newPage">
             <Icon name="lucide:plus" class="size-4 mr-1.5" />
             New page
           </AppButton>
@@ -128,7 +129,7 @@ useHead({ title: "Pages" });
           size="sm"
         >
           <template #actions>
-            <AppButton :disabled="creating" @click="newPage">New page</AppButton>
+            <AppButton @click="newPage">New page</AppButton>
           </template>
         </AppEmptyState>
       </div>

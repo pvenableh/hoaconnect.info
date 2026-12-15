@@ -9,21 +9,35 @@
   `bg-*`, `border` and `shadow-*` utilities; its radius is layered, so the
   rounded-* here replaces the stock one (tailwind-merge).
 
+  A save running inside (useSaving, docs/spec-saving-state.md) holds the dialog
+  open: Escape, a press outside and the ✕ wait for the answer, as in a sheet.
+
   Use <AppDialogContent> in the app; <DialogContent> only inside ui/. Every other prop and
   listener (align, side-offset, …) falls through to the stock component.
 -->
 <script setup lang="ts">
-import type { HTMLAttributes } from "vue";
+import { ref, type HTMLAttributes } from "vue";
 import { DialogContent } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 
 const props = defineProps<{
   class?: HTMLAttributes["class"];
 }>();
+
+const live = ref<HTMLElement | null>(null);
+function hold(e: Event) {
+  if (live.value?.closest("[data-saving-active]")) e.preventDefault();
+}
 </script>
 
 <template>
-  <DialogContent :class="cn('glass-surface glass-surface--strong rounded-2xl', props.class)">
+  <DialogContent
+    :class="cn('glass-surface glass-surface--strong rounded-2xl', props.class)"
+    data-saving-scope
+    @escape-key-down="hold"
+    @interact-outside="hold"
+  >
     <slot />
+    <p ref="live" class="sr-only" role="status" data-saving-live />
   </DialogContent>
 </template>

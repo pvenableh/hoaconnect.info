@@ -1,5 +1,7 @@
 import { vi, beforeEach } from "vitest";
 import { computed, ref, readonly, reactive, watch, watchEffect, nextTick, onScopeDispose, getCurrentScope, toRaw, toValue, unref } from "vue";
+import { useFirstLoad } from "#core/app/composables/useFirstLoad";
+import { useSaving } from "#core/app/composables/useSaving";
 
 // Provide Nuxt auto-imports as globals so composables/utils import cleanly in
 // plain vitest (no Nuxt runtime). Anything session/Directus-shaped is stubbed
@@ -28,6 +30,11 @@ vi.stubGlobal("useState", (key: string, init?: () => unknown) => {
 beforeEach(() => {
   stateStore.clear();
 });
+
+// The real ones: every form and sheet that saves runs through them
+// (docs/spec-saving-state.md). They need no session, only Vue and the DOM.
+vi.stubGlobal("useSaving", useSaving);
+vi.stubGlobal("useFirstLoad", useFirstLoad);
 
 // h3's createError — return an Error carrying statusCode like H3Error does,
 // so `throw createError({...})` is assertable in tests.

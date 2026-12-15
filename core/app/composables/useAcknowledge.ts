@@ -27,9 +27,17 @@ export function useAcknowledge(orgId: MaybeRefOrGetter<string | null | undefined
   let leaving = false;
   const queue = createDeferredQueue({ onError: (k) => console.warn("[acknowledge] deferred write failed", k) });
 
-  /** Write after the Undo window; `undo()` inside it costs no call. */
-  const acknowledgeLater = (announcementId: string, method: AckMethod): DeferredHandle =>
-    queue.defer(`ack:${announcementId}`, () => post(announcementId, method, leaving));
+  /**
+   * Write after the Undo window; `undo()` inside it costs no call. The row was
+   * shown done already, so `onFailed` is where the screen takes that back.
+   */
+  const acknowledgeLater = (announcementId: string, method: AckMethod, onFailed?: (error: unknown) => void): DeferredHandle =>
+    queue.defer(`ack:${announcementId}`, () =>
+      post(announcementId, method, leaving).catch((error: unknown) => {
+        onFailed?.(error);
+        throw error;
+      })
+    );
 
   const flush = () => {
     leaving = true;

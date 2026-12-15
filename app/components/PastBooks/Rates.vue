@@ -21,7 +21,7 @@ const { confirm } = useConfirm();
 
 const sheet = ref<RatesAnswer | null>(null);
 const failed = ref("");
-const saving = ref(false);
+const saving = useSaving();
 const suggestions = ref<RateSuggestion[] | null>(null);
 const suggesting = ref(false);
 
@@ -125,7 +125,6 @@ const problem = computed(() => (editing.value && sheet.value ? rateProblem(wireO
 const assumesToday = computed(() => editing.value?.method === "unit_rate" || editing.value?.method === "percent_interest");
 
 async function put(rates: RateWire[]): Promise<boolean> {
-  saving.value = true;
   editError.value = "";
   try {
     sheet.value = await $fetch<RatesAnswer>("/api/org/past-books/rates", { method: "PUT", body: { orgId: props.orgId, rates } });
@@ -135,8 +134,6 @@ async function put(rates: RateWire[]): Promise<boolean> {
     editError.value = errorOf(e);
     if (!editing.value) toast.error(editError.value);
     return false;
-  } finally {
-    saving.value = false;
   }
 }
 
@@ -144,10 +141,11 @@ async function save() {
   if (!editing.value || !sheet.value || problem.value) return;
   const rate = wireOf(editing.value);
   const others = sheet.value.rates.filter((r) => r.id !== rate.id || !rate.id);
-  if (await put([...others, rate])) {
+  await saving.run(async () => {
+    if (!(await put([...others, rate]))) return;
     toast.success("Rate saved");
     editing.value = null;
-  }
+  });
 }
 
 async function remove() {
@@ -155,7 +153,10 @@ async function remove() {
   const id = editing.value.id;
   const ok = await confirm({ title: "Remove this rate?", body: "What each home owed is worked out again without it. No label changes.", confirmLabel: "Remove Rate" });
   if (!ok) return;
-  if (await put(sheet.value.rates.filter((r) => r.id !== id))) editing.value = null;
+  const others = sheet.value.rates.filter((r) => r.id !== id);
+  await saving.run("remove", async () => {
+    if (await put(others)) editing.value = null;
+  });
 }
 
 async function suggest() {
@@ -239,7 +240,7 @@ const Sheet = resolveComponent("AppBottomSheet");
       description="A rate runs until a later one of its kind replaces it for the same homes."
       @update:open="(v: boolean) => !v && (editing = null)"
     >
-      <form v-if="editing && sheet" class="space-y-3" data-testid="rate-editor" @submit.prevent="save">
+      <form v-if="editing && sheet" :ref="saving.root" class="space-y-3" data-testid="rate-editor" @submit.prevent="save">
         <div class="space-y-1">
           <Label for="pr-title">Name</Label>
           <AppInput id="pr-title" v-model="editing.title" placeholder="Monthly dues" />
@@ -319,11 +320,11 @@ const Sheet = resolveComponent("AppBottomSheet");
       </form>
       <template #footer>
         <div class="flex w-full flex-wrap items-center justify-between gap-2">
-          <AppButton v-if="editing?.id" type="button" variant="ghost" :disabled="saving" @click="remove">Remove Rate</AppButton>
+          <AppButton v-if="editing?.id" type="button" variant="ghost" :saving="saving.is('remove')" saving-label="Removing…" @click="remove">Remove Rate</AppButton>
           <span v-else />
           <div class="flex gap-2">
             <AppButton type="button" variant="outline" @click="editing = null">Cancel</AppButton>
-            <AppButton type="button" :disabled="saving || !!problem" data-testid="rate-save" @click="save">Save Rate</AppButton>
+            <AppButton type="button" :saving="saving.is()" :disabled="!!problem" data-testid="rate-save" @click="save">Save Rate</AppButton>
           </div>
         </div>
       </template>

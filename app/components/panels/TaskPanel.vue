@@ -9,7 +9,7 @@ import type { TaskRow } from "#core/app/composables/useTasks";
 import { useTasks, TASK_PRIORITY_META, SCHEDULE_BUCKETS } from "#core/app/composables/useTasks";
 
 const props = defineProps<{ id: string; mode?: string; flipFrom?: FlipFromPayload | null }>();
-defineEmits<{ (e: "close"): void }>();
+const emit = defineEmits<{ (e: "close"): void }>();
 
 const { list, update, remove } = useTasks();
 
@@ -36,17 +36,30 @@ onMounted(load);
 const done = computed(() => task.value?.status === "completed");
 
 async function setField(patch: Partial<TaskRow>) {
-  if (!task.value) return;
-  Object.assign(task.value, patch);
-  await update(props.id, patch as any);
+  const t = task.value as Record<string, any> | null;
+  if (!t) return;
+  const before = Object.fromEntries(Object.keys(patch).map((k) => [k, t[k]]));
+  Object.assign(t, patch);
+  try {
+    await update(props.id, patch as any);
+  } catch {
+    // update() said why. Put back what was not saved, unless it was changed again since.
+    for (const [k, v] of Object.entries(patch)) if (t[k] === v) t[k] = before[k];
+  }
 }
-async function onToggle() {
-  if (!task.value) return;
-  // Send the status shown: toggleComplete after the flip wrote the opposite.
-  const next = done.value ? "in_progress" : "completed";
-  task.value.status = next;
-  await update(props.id, { status: next });
-}
+// Send the status shown: toggleComplete after the flip wrote the opposite.
+const onToggle = () => setField({ status: done.value ? "in_progress" : "completed" });
+
+const deletion = useSaving();
+const onDelete = () =>
+  deletion.run(async () => {
+    try {
+      await remove(props.id);
+      emit("close");
+    } catch {
+      /* remove() said why */
+    }
+  });
 </script>
 
 <template>
@@ -113,7 +126,7 @@ async function onToggle() {
 
     <template v-if="task" #footer>
       <div class="flex justify-end">
-        <AppButton variant="outline" size="sm" class="rounded-full text-red-600" @click="remove(id).then(() => $emit('close'))">
+        <AppButton variant="outline" size="sm" class="rounded-full text-red-600" :saving="deletion.is()" saving-label="Deleting…" @click="onDelete">
           <Icon name="lucide:trash-2" class="w-4 h-4 mr-1.5" />Delete task
         </AppButton>
       </div>

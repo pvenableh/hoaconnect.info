@@ -7,19 +7,27 @@
 <script setup lang="ts">
 import { GRANT_PRESETS } from "#core/shared/transition/grants";
 
-const props = defineProps<{ name: string; current: string | null; busy?: boolean }>();
-const emit = defineEmits<{ apply: [key: string] }>();
+const props = defineProps<{ name: string; current: string | null; /** Writes the preset; false when refused, and the sheet stays. */ apply: (key: string) => Promise<boolean> }>();
 const open = defineModel<boolean>("open", { default: false });
 
 const choice = ref<string | null>(null);
 watch(open, (o) => {
   if (o) choice.value = props.current;
 });
+
+const saving = useSaving();
+async function save() {
+  const key = choice.value;
+  if (!key) return;
+  await saving.run(async () => {
+    if (await props.apply(key)) open.value = false;
+  });
+}
 </script>
 
 <template>
   <AppBottomSheet v-model:open="open" title="Set all at once" :description="`What ${name} can do.`" :detents="['large']" :confirm-discard="false">
-    <form id="manager-preset-form" class="space-y-2 py-2" data-testid="manager-preset-sheet" @submit.prevent="choice && emit('apply', choice)">
+    <form id="manager-preset-form" :ref="saving.root" class="space-y-2 py-2" data-testid="manager-preset-sheet" @submit.prevent="save">
       <!-- allow-raw-button: a radio card (one of the presets), a choice rather than an action -->
         <!-- allow-shape: a radio card, not a button shape -->
       <button
@@ -43,9 +51,7 @@ watch(open, (o) => {
     </form>
     <template #footer>
       <AppButton type="button" variant="outline" @click="open = false">Cancel</AppButton>
-      <AppButton type="submit" form="manager-preset-form" :disabled="busy || !choice || choice === current" data-testid="manager-preset-apply">
-        {{ busy ? "Applying…" : "Apply" }}
-      </AppButton>
+      <AppButton type="submit" form="manager-preset-form" :saving="saving.is()" saving-label="Applying…" :disabled="!choice || choice === current" data-testid="manager-preset-apply">Apply</AppButton>
     </template>
   </AppBottomSheet>
 </template>

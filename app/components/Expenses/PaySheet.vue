@@ -23,7 +23,7 @@ const open = computed({
 /** Today in the viewer's zone, as the date a picker shows. */
 const today = () => new Date().toLocaleDateString("en-CA");
 const form = reactive({ paidDate: "", reference: "" });
-const saving = ref(false);
+const saving = useSaving();
 
 watch(
   () => props.expense?.id,
@@ -36,29 +36,29 @@ watch(
 );
 
 const early = computed(() => props.expense?.status !== "approved");
-const canSave = computed(() => !!form.paidDate && !!form.reference.trim() && !saving.value);
+const canSave = computed(() => !!form.paidDate && !!form.reference.trim());
 
 const save = async () => {
-  if (!props.expense || !canSave.value) return;
-  saving.value = true;
-  try {
-    const res = await pay(props.expense.id, { paidDate: form.paidDate, reference: form.reference.trim() }, props.orgId);
-    if (res.paidWithoutApproval) toast.warning("Recorded paid before approval. The board has been told.");
-    else toast.success("Recorded paid");
-    if (res.recordError) toast.error(res.recordError);
-    emit("saved");
-    open.value = false;
-  } catch (e: any) {
-    toast.error(e?.data?.message || e?.message || "Couldn't record the payment");
-  } finally {
-    saving.value = false;
-  }
+  const expense = props.expense;
+  if (!expense || !canSave.value) return;
+  await saving.run(async () => {
+    try {
+      const res = await pay(expense.id, { paidDate: form.paidDate, reference: form.reference.trim() }, props.orgId);
+      if (res.paidWithoutApproval) toast.warning("Recorded paid before approval. The board has been told.");
+      else toast.success("Recorded paid");
+      if (res.recordError) toast.error(res.recordError);
+      emit("saved");
+      open.value = false;
+    } catch (e: any) {
+      toast.error(e?.data?.message || e?.message || "Couldn't record the payment");
+    }
+  });
 };
 </script>
 
 <template>
   <AppBottomSheet v-model:open="open" title="Record paid" :description="expense?.title" size="sm">
-    <form id="expense-pay-form" class="grid gap-4 py-4" @submit.prevent="save">
+    <form id="expense-pay-form" :ref="saving.root" class="grid gap-4 py-4" @submit.prevent="save">
       <div class="grid gap-2">
         <Label for="pay-date">Paid on</Label>
         <DateInput id="pay-date" v-model="form.paidDate" />
@@ -74,8 +74,7 @@ const save = async () => {
     </form>
     <template #footer>
       <AppButton type="button" variant="outline" @click="open = false">Cancel</AppButton>
-      <AppButton :disabled="!canSave" type="submit" form="expense-pay-form">
-        <Icon v-if="saving" name="lucide:loader-2" class="w-4 h-4 mr-1.5 animate-spin" />
+      <AppButton :saving="saving.is()" :disabled="!canSave" type="submit" form="expense-pay-form">
         Record paid
       </AppButton>
     </template>

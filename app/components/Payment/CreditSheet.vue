@@ -11,7 +11,7 @@ const emit = defineEmits<{ "update:open": [value: boolean]; asked: [] }>();
 
 const form = ref({ amount: null as number | null, reason: "", applyNow: true });
 const clientKey = ref("");
-const saving = ref(false);
+const saving = useSaving();
 watch(
   () => props.open,
   (open) => {
@@ -24,34 +24,33 @@ watch(
 const canAsk = computed(() => (form.value.amount || 0) > 0 && !!form.value.reason.trim() && !!props.memberId);
 
 async function ask() {
-  if (!canAsk.value || saving.value || !props.orgId) return;
-  saving.value = true;
-  try {
-    await $fetch("/api/org/money/credits", {
-      method: "POST",
-      body: {
-        orgId: props.orgId,
-        memberId: props.memberId,
-        amount: form.value.amount,
-        reason: form.value.reason.trim(),
-        applyNow: form.value.applyNow,
-        clientKey: clientKey.value,
-      },
-    });
-    toast.success("Sent to the board");
-    emit("asked");
-    emit("update:open", false);
-  } catch (e: any) {
-    toast.error(e?.data?.message || e?.message || "Could not ask for the credit");
-  } finally {
-    saving.value = false;
-  }
+  if (!canAsk.value || !props.orgId) return;
+  await saving.run(async () => {
+    try {
+      await $fetch("/api/org/money/credits", {
+        method: "POST",
+        body: {
+          orgId: props.orgId,
+          memberId: props.memberId,
+          amount: form.value.amount,
+          reason: form.value.reason.trim(),
+          applyNow: form.value.applyNow,
+          clientKey: clientKey.value,
+        },
+      });
+      toast.success("Sent to the board");
+      emit("asked");
+      emit("update:open", false);
+    } catch (e: any) {
+      toast.error(e?.data?.message || e?.message || "Could not ask for the credit");
+    }
+  });
 }
 </script>
 
 <template>
-  <AppBottomSheet :open="open" title="Issue a Credit" :description="name ? `For ${name}` : undefined" size="sm" :persistent="saving" @update:open="emit('update:open', $event)">
-    <form id="credit-form" class="space-y-4 p-1" novalidate data-testid="credit-form" @submit.prevent="ask">
+  <AppBottomSheet :open="open" title="Issue a Credit" :description="name ? `For ${name}` : undefined" size="sm" @update:open="emit('update:open', $event)">
+    <form id="credit-form" :ref="saving.root" class="space-y-4 p-1" novalidate data-testid="credit-form" @submit.prevent="ask">
       <div class="space-y-1.5">
         <Label for="credit-amount">Amount</Label>
         <div class="relative">
@@ -69,9 +68,8 @@ async function ask() {
       </label>
     </form>
     <template #footer>
-      <AppButton type="button" variant="outline" :disabled="saving" @click="emit('update:open', false)">Cancel</AppButton>
-      <AppButton type="submit" form="credit-form" :disabled="!canAsk || saving" data-testid="credit-submit">
-        <Icon v-if="saving" name="lucide:loader-2" class="w-4 h-4 mr-1.5 animate-spin" />
+      <AppButton type="button" variant="outline" @click="emit('update:open', false)">Cancel</AppButton>
+      <AppButton type="submit" form="credit-form" :saving="saving.is()" :disabled="!canAsk" data-testid="credit-submit">
         Ask the Board
       </AppButton>
     </template>

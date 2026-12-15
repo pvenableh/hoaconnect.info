@@ -6,13 +6,31 @@
 import type { AiActionRow } from "#core/app/composables/useAiActions";
 import { isAutoExpired } from "#core/shared/ai/actions";
 
-const props = defineProps<{ action: AiActionRow; busy?: boolean }>();
+const props = defineProps<{
+  action: AiActionRow;
+  busy?: boolean;
+  /**
+   * The parent's `@edit` listener, taken as a prop so its answer can be waited
+   * for: false, or a throw, keeps the editor open with the text.
+   */
+  onEdit?: (id: string, payload: Record<string, any>) => unknown;
+}>();
 const emit = defineEmits<{
   (e: "approve", id: string): void;
   (e: "reject", id: string): void;
   (e: "undo", id: string): void;
-  (e: "edit", id: string, payload: Record<string, any>): void;
 }>();
+const editSaving = useSaving();
+/** Which button was pressed, so `busy` is drawn on it alone. */
+const pressed = ref<"approve" | "reject" | "undo" | null>(null);
+function press(verb: "approve" | "reject" | "undo") {
+  pressed.value = verb;
+  if (verb === "approve") emit("approve", props.action.id);
+  else if (verb === "reject") emit("reject", props.action.id);
+  else emit("undo", props.action.id);
+}
+const showsSaving = (verb: "approve" | "reject" | "undo") => !!props.busy && !editSaving.active.value && pressed.value === verb;
+watch(() => props.busy, (b) => !b && (pressed.value = null));
 
 const ACTION_ICON: Record<string, string> = {
   create_task: "lucide:check-square", add_comment: "lucide:message-square",
@@ -71,10 +89,11 @@ function startEdit() {
   draft.value = { ...(props.action.payload || {}) };
   editing.value = true;
 }
-function saveEdit() {
-  emit("edit", props.action.id, { ...draft.value });
-  editing.value = false;
-}
+const saveEdit = () =>
+  editSaving.run(async () => {
+    const kept = await Promise.resolve(props.onEdit?.(props.action.id, { ...draft.value })).catch(() => false);
+    if (kept !== false) editing.value = false;
+  });
 const editableFields = computed(() =>
   EDIT_KEYS.filter((k) => props.action.payload && k in (props.action.payload as any))
 );
@@ -83,7 +102,7 @@ const showBody = ref(false);
 </script>
 
 <template>
-  <div class="ios-card t-bg overflow-hidden">
+  <div :ref="editSaving.root" class="ios-card t-bg overflow-hidden">
     <div class="flex items-start gap-2.5 p-3">
       <span class="t-icon-chip shrink-0 mt-0.5"><Icon :name="icon" class="w-4 h-4" /></span>
       <div class="min-w-0 flex-1">
@@ -130,10 +149,10 @@ const showBody = ref(false);
     <!-- Controls -->
     <div v-if="action.status === 'pending'" class="flex items-center gap-2 px-3 py-2 border-t t-border t-bg-subtle/40">
       <template v-if="!editing">
-        <AppButton type="button" size="sm" :disabled="busy" @click="emit('approve', action.id)">
+        <AppButton type="button" size="sm" :saving="showsSaving('approve')" saving-label="Approving…" :disabled="busy" @click="press('approve')">
           <Icon name="lucide:check" class="w-3.5 h-3.5 mr-1" /> Approve
         </AppButton>
-        <AppButton type="button" size="sm" variant="ghost" :disabled="busy" @click="emit('reject', action.id)">
+        <AppButton type="button" size="sm" variant="ghost" :saving="showsSaving('reject')" saving-label="Rejecting…" :disabled="busy" @click="press('reject')">
           Reject
         </AppButton>
         <AppButton v-if="editableFields.length" type="button" size="sm" variant="ghost" class="ml-auto" :disabled="busy" @click="startEdit">
@@ -141,12 +160,12 @@ const showBody = ref(false);
         </AppButton>
       </template>
       <template v-else>
-        <AppButton type="button" size="sm" :disabled="busy" @click="saveEdit">Save changes</AppButton>
+        <AppButton type="button" size="sm" :saving="editSaving.is()" :disabled="busy" @click="saveEdit">Save changes</AppButton>
         <AppButton type="button" size="sm" variant="ghost" @click="editing = false">Cancel</AppButton>
       </template>
     </div>
     <div v-else-if="isUndoable" class="flex items-center px-3 py-2 border-t t-border t-bg-subtle/40">
-      <AppButton type="button" size="sm" variant="ghost" :disabled="busy" @click="emit('undo', action.id)">
+      <AppButton type="button" size="sm" variant="ghost" :saving="showsSaving('undo')" saving-label="Undoing…" :disabled="busy" @click="press('undo')">
         <Icon name="lucide:undo-2" class="w-3.5 h-3.5 mr-1" /> Undo
       </AppButton>
     </div>

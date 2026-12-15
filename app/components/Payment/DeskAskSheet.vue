@@ -20,7 +20,7 @@ const emit = defineEmits<{ "update:open": [value: boolean]; asked: [] }>();
 
 const form = ref({ part: "all" as "all" | "part", amount: null as number | null, member: "", reason: "" });
 const households = ref<Array<{ id: string; name: string }>>([]);
-const saving = ref(false);
+const saving = useSaving();
 
 watch(
   () => [props.open, props.charge?.id, props.mode] as const,
@@ -49,32 +49,31 @@ const canSend = computed(() => {
 
 async function send() {
   const c = props.charge;
-  if (!c || !props.orgId || !canSend.value || saving.value) return;
+  if (!c || !props.orgId || !canSend.value) return;
   const f = form.value;
-  saving.value = true;
-  try {
-    await $fetch(`/api/org/money/charges/${c.id}/${props.mode}`, {
-      method: "POST",
-      body: {
-        orgId: props.orgId,
-        reason: f.reason.trim(),
-        ...(props.mode === "move" ? { member: f.member } : f.part === "part" ? { amount: f.amount } : {}),
-      },
-    });
-    toast.success("Sent to the board for approval");
-    emit("asked");
-    emit("update:open", false);
-  } catch (e: any) {
-    toast.error(e?.data?.message || "That didn't go through. Try again.");
-  } finally {
-    saving.value = false;
-  }
+  await saving.run(async () => {
+    try {
+      await $fetch(`/api/org/money/charges/${c.id}/${props.mode}`, {
+        method: "POST",
+        body: {
+          orgId: props.orgId,
+          reason: f.reason.trim(),
+          ...(props.mode === "move" ? { member: f.member } : f.part === "part" ? { amount: f.amount } : {}),
+        },
+      });
+      toast.success("Sent to the board for approval");
+      emit("asked");
+      emit("update:open", false);
+    } catch (e: any) {
+      toast.error(e?.data?.message || "That didn't go through. Try again.");
+    }
+  });
 }
 </script>
 
 <template>
-  <AppBottomSheet :open="open" :title="mode === 'move' ? 'Move to another household' : 'Ask to waive'" size="md" :persistent="saving" @update:open="emit('update:open', $event)">
-    <form v-if="charge" id="desk-ask-form" class="space-y-4 p-1" novalidate data-testid="desk-ask-form" @submit.prevent="send">
+  <AppBottomSheet :open="open" :title="mode === 'move' ? 'Move to another household' : 'Ask to waive'" size="md" @update:open="emit('update:open', $event)">
+    <form v-if="charge" id="desk-ask-form" :ref="saving.root" class="space-y-4 p-1" novalidate data-testid="desk-ask-form" @submit.prevent="send">
       <p class="text-sm t-text-muted">{{ charge.title }} · {{ charge.who }} · {{ dollars(charge.owed) }} owed</p>
 
       <template v-if="mode === 'waive'">
@@ -118,9 +117,8 @@ async function send() {
       </div>
     </form>
     <template #footer>
-      <AppButton type="button" variant="outline" :disabled="saving" @click="emit('update:open', false)">Cancel</AppButton>
-      <AppButton type="submit" form="desk-ask-form" :disabled="!canSend || saving" data-testid="desk-ask-submit">
-        <Icon v-if="saving" name="lucide:loader-2" class="w-4 h-4 mr-1.5 animate-spin" />
+      <AppButton type="button" variant="outline" @click="emit('update:open', false)">Cancel</AppButton>
+      <AppButton type="submit" form="desk-ask-form" :saving="saving.is()" saving-label="Sending…" :disabled="!canSend" data-testid="desk-ask-submit">
         {{ mode === "move" ? "Ask to Move" : "Ask to Waive" }}
       </AppButton>
     </template>

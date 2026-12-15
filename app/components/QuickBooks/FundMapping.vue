@@ -23,7 +23,7 @@ const { data, status, error, refresh } = await useAsyncData<QboFundsAnswer | nul
   },
   { server: false, watch: [() => props.orgId], default: () => null },
 );
-const pending = computed(() => status.value === "idle" || status.value === "pending");
+const pending = computed(() => !data.value && (status.value === "idle" || status.value === "pending"));
 const canEdit = computed(() => data.value?.canEdit === true);
 
 const draft = ref<Record<string, { fundId: string; requestType: string }>>({});
@@ -56,29 +56,28 @@ const dirty = computed(() => {
   return out;
 });
 
-const saving = ref(false);
+const saving = useSaving();
 const saveError = ref("");
 const saved = ref("");
 async function save() {
-  if (saving.value || !dirty.value.length) return;
-  saving.value = true;
-  saveError.value = "";
-  saved.value = "";
-  try {
-    await $fetch("/api/org/quickbooks/funds", { method: "PUT", body: { orgId: props.orgId, mappings: dirty.value } });
-    saved.value = "Saved. New invoices from QuickBooks follow this; copies already made stay where they are.";
-    await refresh();
-    emit("changed");
-  } catch (e) {
-    saveError.value = errorOf(e);
-  } finally {
-    saving.value = false;
-  }
+  if (!dirty.value.length) return;
+  await saving.run(async () => {
+    saveError.value = "";
+    saved.value = "";
+    try {
+      await $fetch("/api/org/quickbooks/funds", { method: "PUT", body: { orgId: props.orgId, mappings: dirty.value } });
+      saved.value = "Saved. New invoices from QuickBooks follow this; copies already made stay where they are.";
+      await refresh();
+      emit("changed");
+    } catch (e) {
+      saveError.value = errorOf(e);
+    }
+  });
 }
 </script>
 
 <template>
-  <div class="space-y-4" data-testid="qbo-funds">
+  <div :ref="saving.root" class="space-y-4" data-testid="qbo-funds">
     <div v-if="pending" class="py-10 flex justify-center"><span class="spinner-ios" role="status" aria-label="Loading fund mapping" /></div>
     <div v-else-if="error" class="ios-card">
       <AppEmptyState icon="lucide:piggy-bank" title="Fund mapping isn't available" :description="errorOf(error)" size="sm">
@@ -107,12 +106,12 @@ async function save() {
             <div class="grid gap-3 sm:grid-cols-2">
               <div v-if="canEdit" class="space-y-1">
                 <Label :for="`fund-${group.kind}-${r.qboId}`">Fund</Label>
-                <QuickBooksFundPicker :id="`fund-${group.kind}-${r.qboId}`" v-model="draft[key(group.kind, r)]!.fundId" :funds="data.funds" :disabled="saving" :label="`Fund for ${r.name}`" />
+                <QuickBooksFundPicker :id="`fund-${group.kind}-${r.qboId}`" v-model="draft[key(group.kind, r)]!.fundId" :funds="data.funds" :label="`Fund for ${r.name}`" />
               </div>
               <p v-else class="text-sm t-text-muted">Fund: <span class="t-text">{{ r.fundName ?? "Operating" }}</span></p>
               <div v-if="group.kind === 'item' && canEdit" class="space-y-1">
                 <Label :for="`type-${r.qboId}`">Charge type</Label>
-                <select :id="`type-${r.qboId}`" v-model="draft[key('item', r)]!.requestType" :disabled="saving" class="w-full px-3 py-2 border rounded-md bg-background text-sm">
+                <select :id="`type-${r.qboId}`" v-model="draft[key('item', r)]!.requestType" class="w-full px-3 py-2 border rounded-md bg-background text-sm">
                   <option v-for="t in REQUEST_TYPES" :key="t.value" :value="t.value">{{ t.label }}</option>
                 </select>
               </div>
@@ -123,8 +122,7 @@ async function save() {
       </section>
 
       <div v-if="canEdit" class="flex flex-wrap items-center gap-3">
-        <AppButton :disabled="saving || !dirty.length" data-testid="qbo-funds-save" @click="save">
-          <Icon v-if="saving" name="lucide:loader-2" class="w-4 h-4 mr-1.5 animate-spin" />
+        <AppButton :saving="saving.is()" :disabled="!dirty.length" data-testid="qbo-funds-save" @click="save">
           Save{{ dirty.length ? ` (${dirty.length})` : "" }}
         </AppButton>
         <p v-if="saved" role="status" class="text-sm text-success">{{ saved }}</p>

@@ -16,7 +16,7 @@ const emit = defineEmits<{ done: [] }>();
 const depositDate = ref(todayKey());
 const bankTotal = ref("");
 const reference = ref("");
-const saving = ref(false);
+const saving = useSaving();
 const error = ref("");
 
 watch(
@@ -37,34 +37,34 @@ const bankBad = computed(() => bankTotal.value.trim() !== "" && bankCents.value 
 const difference = computed(() => (bankCents.value == null ? null : bankCents.value - totalCents.value));
 
 async function save() {
-  if (!props.deposit || saving.value || bankBad.value) return;
-  saving.value = true;
-  error.value = "";
-  try {
-    await $fetch(`/api/org/receivables/deposits/${encodeURIComponent(props.deposit.id)}`, {
-      method: "PATCH",
-      body: {
-        orgId: props.orgId,
-        action: "close",
-        depositDate: depositDate.value,
-        ...(bankCents.value != null ? { bankTotal: bankCents.value / 100 } : {}),
-        ...(reference.value.trim() ? { reference: reference.value.trim() } : {}),
-      },
-    });
-    toast.success("Deposit closed");
-    open.value = false;
-    emit("done");
-  } catch (e) {
-    error.value = errorOf(e);
-  } finally {
-    saving.value = false;
-  }
+  const deposit = props.deposit;
+  if (!deposit || bankBad.value) return;
+  await saving.run(async () => {
+    error.value = "";
+    try {
+      await $fetch(`/api/org/receivables/deposits/${encodeURIComponent(deposit.id)}`, {
+        method: "PATCH",
+        body: {
+          orgId: props.orgId,
+          action: "close",
+          depositDate: depositDate.value,
+          ...(bankCents.value != null ? { bankTotal: bankCents.value / 100 } : {}),
+          ...(reference.value.trim() ? { reference: reference.value.trim() } : {}),
+        },
+      });
+      toast.success("Deposit closed");
+      open.value = false;
+      emit("done");
+    } catch (e) {
+      error.value = errorOf(e);
+    }
+  });
 }
 </script>
 
 <template>
   <AppBottomSheet v-model:open="open" title="Close deposit" size="md">
-    <form v-if="deposit" class="space-y-4" novalidate data-testid="close-deposit-sheet" @submit.prevent="save">
+    <form v-if="deposit" :ref="saving.root" class="space-y-4" novalidate data-testid="close-deposit-sheet" @submit.prevent="save">
       <p class="text-sm t-text">
         {{ deposit.count }} {{ deposit.count === 1 ? "payment" : "payments" }} adding up to
         <strong class="tabular-nums">{{ centsMoney(totalCents) }}</strong>. A closed deposit takes no more payments.
@@ -94,8 +94,7 @@ async function save() {
       <p v-if="error" role="alert" class="text-sm text-destructive">{{ error }}</p>
       <div class="flex justify-end gap-2">
         <AppButton type="button" variant="outline" class="rounded-md" @click="open = false">Cancel</AppButton>
-        <AppButton type="submit" class="rounded-md" :disabled="saving || bankBad || !deposit.count" data-testid="cd-save">
-          <Icon v-if="saving" name="lucide:loader-2" class="w-4 h-4 mr-1.5 animate-spin" />
+        <AppButton type="submit" class="rounded-md" :saving="saving.is()" saving-label="Closing…" :disabled="bankBad || !deposit.count" data-testid="cd-save">
           Close Deposit
         </AppButton>
       </div>

@@ -13,7 +13,9 @@ const orgId = computed(() => selectedOrgId.value);
 // UI state
 const showDialog = ref(false);
 const isEditing = ref(false);
-const saving = ref(false);
+const saving = useSaving();
+// Delete and the suggested categories act on the list itself.
+const listSaving = useSaving();
 const editingCategory = ref<HoaDocumentCategory | null>(null);
 
 // Form state
@@ -103,41 +105,39 @@ async function saveCategory() {
     return;
   }
 
-  saving.value = true;
+  await saving.run(async () => {
+    try {
+      if (isEditing.value && editingCategory.value) {
+        // Update existing
+        await update(editingCategory.value.id, {
+          name: formData.value.name.trim(),
+          slug: generateSlug(formData.value.name),
+          description: formData.value.description.trim() || null,
+          icon: formData.value.icon || null,
+          sort_by_date: formData.value.sort_by_date,
+        });
+        toast.success("Category updated");
+      } else {
+        // Create new
+        await create({
+          name: formData.value.name.trim(),
+          slug: generateSlug(formData.value.name),
+          description: formData.value.description.trim() || null,
+          icon: formData.value.icon || null,
+          sort_by_date: formData.value.sort_by_date,
+          organization: orgId.value,
+          status: "published",
+        });
+        toast.success("Category created");
+      }
 
-  try {
-    if (isEditing.value && editingCategory.value) {
-      // Update existing
-      await update(editingCategory.value.id, {
-        name: formData.value.name.trim(),
-        slug: generateSlug(formData.value.name),
-        description: formData.value.description.trim() || null,
-        icon: formData.value.icon || null,
-        sort_by_date: formData.value.sort_by_date,
-      });
-      toast.success("Category updated");
-    } else {
-      // Create new
-      await create({
-        name: formData.value.name.trim(),
-        slug: generateSlug(formData.value.name),
-        description: formData.value.description.trim() || null,
-        icon: formData.value.icon || null,
-        sort_by_date: formData.value.sort_by_date,
-        organization: orgId.value,
-        status: "published",
-      });
-      toast.success("Category created");
+      await refresh();
+      showDialog.value = false;
+    } catch (error) {
+      console.error("Failed to save category:", error);
+      toast.error("Failed to save category");
     }
-
-    showDialog.value = false;
-    await refresh();
-  } catch (error) {
-    console.error("Failed to save category:", error);
-    toast.error("Failed to save category");
-  } finally {
-    saving.value = false;
-  }
+  });
 }
 
 // Delete category
@@ -153,14 +153,16 @@ async function deleteCategory(category: HoaDocumentCategory) {
     return;
   }
 
-  try {
-    await remove(category.id);
-    toast.success("Category deleted");
-    await refresh();
-  } catch (error) {
-    console.error("Failed to delete category:", error);
-    toast.error("Failed to delete category");
-  }
+  await listSaving.run(category.id, async () => {
+    try {
+      await remove(category.id);
+      toast.success("Category deleted");
+      await refresh();
+    } catch (error) {
+      console.error("Failed to delete category:", error);
+      toast.error("Failed to delete category");
+    }
+  });
 }
 
 // Predefined category templates
@@ -214,39 +216,9 @@ const availablePredefinedCategories = computed(() => {
 });
 
 // Create a single predefined category
-const creatingPredefined = ref(false);
 async function createPredefinedCategory(template: typeof predefinedCategories[0]) {
-  creatingPredefined.value = true;
-  try {
-    await create({
-      name: template.name,
-      slug: template.slug,
-      description: template.description,
-      icon: template.icon,
-      sort_by_date: template.sort_by_date,
-      organization: orgId.value,
-      status: "published",
-    });
-    toast.success(`Created "${template.name}" category`);
-    await refresh();
-  } catch (error) {
-    console.error("Failed to create category:", error);
-    toast.error("Failed to create category");
-  } finally {
-    creatingPredefined.value = false;
-  }
-}
-
-// Create all predefined categories at once
-async function createAllPredefinedCategories() {
-  if (availablePredefinedCategories.value.length === 0) {
-    toast.info("All predefined categories already exist");
-    return;
-  }
-
-  creatingPredefined.value = true;
-  try {
-    for (const template of availablePredefinedCategories.value) {
+  await listSaving.run(template.slug, async () => {
+    try {
       await create({
         name: template.name,
         slug: template.slug,
@@ -256,20 +228,49 @@ async function createAllPredefinedCategories() {
         organization: orgId.value,
         status: "published",
       });
+      toast.success(`Created "${template.name}" category`);
+      await refresh();
+    } catch (error) {
+      console.error("Failed to create category:", error);
+      toast.error("Failed to create category");
     }
-    toast.success(`Created ${availablePredefinedCategories.value.length} categories`);
-    await refresh();
-  } catch (error) {
-    console.error("Failed to create categories:", error);
-    toast.error("Failed to create categories");
-  } finally {
-    creatingPredefined.value = false;
+  });
+}
+
+// Create all predefined categories at once
+async function createAllPredefinedCategories() {
+  if (availablePredefinedCategories.value.length === 0) {
+    toast.info("All predefined categories already exist");
+    return;
   }
+
+  await listSaving.run("all", async () => {
+    try {
+      for (const template of availablePredefinedCategories.value) {
+        await create({
+          name: template.name,
+          slug: template.slug,
+          description: template.description,
+          icon: template.icon,
+          sort_by_date: template.sort_by_date,
+          organization: orgId.value,
+          status: "published",
+        });
+      }
+      toast.success(`Created ${availablePredefinedCategories.value.length} categories`);
+      await refresh();
+    } catch (error) {
+      console.error("Failed to create categories:", error);
+      // Those already made leave the list, so Add All never makes them twice.
+      await refresh();
+      toast.error("Failed to create categories");
+    }
+  });
 }
 </script>
 
 <template>
-  <div class="space-y-6">
+  <div :ref="listSaving.root" class="space-y-6">
     <section class="space-y-2">
       <div class="flex items-center justify-between gap-3 px-1">
         <div class="min-w-0">
@@ -340,10 +341,11 @@ async function createAllPredefinedCategories() {
           size="sm"
           class="shrink-0"
           @click="createAllPredefinedCategories"
-          :disabled="creatingPredefined"
+          :saving="listSaving.is('all')"
+          saving-label="Creating…"
         >
           <Icon name="heroicons:sparkles" class="h-4 w-4 mr-2" />
-          {{ creatingPredefined ? 'Creating...' : 'Add All' }}
+          Add All
         </AppButton>
       </div>
 
@@ -353,7 +355,7 @@ async function createAllPredefinedCategories() {
           v-for="template in availablePredefinedCategories"
           :key="template.slug"
           @click="createPredefinedCategory(template)"
-          :disabled="creatingPredefined"
+          :disabled="listSaving.active.value"
           class="flex w-full min-h-[44px] items-center gap-3 px-4 py-3 text-left transition-colors hover:t-bg-subtle disabled:opacity-50 disabled:cursor-not-allowed"
         >
           <div class="w-8 h-8 rounded-lg t-bg-subtle flex items-center justify-center flex-shrink-0">
@@ -376,7 +378,7 @@ async function createAllPredefinedCategories() {
     :description="isEditing ? 'Update the category details.' : 'Create a new document category.'"
     size="sm"
   >
-      <form id="category-form" class="grid gap-4 py-4" @submit.prevent="saveCategory">
+      <form id="category-form" :ref="saving.root" class="grid gap-4 py-4" @submit.prevent="saveCategory">
         <!-- Name -->
         <div class="grid gap-2">
           <Label for="cat-name">Name</Label>
@@ -439,11 +441,11 @@ async function createAllPredefinedCategories() {
       </form>
 
       <template #footer>
-        <AppButton type="button" variant="outline" @click="showDialog = false" :disabled="saving">
+        <AppButton type="button" variant="outline" @click="showDialog = false">
           Cancel
         </AppButton>
-        <AppButton type="submit" form="category-form" :disabled="saving">
-          {{ saving ? 'Saving...' : (isEditing ? 'Update' : 'Create') }}
+        <AppButton type="submit" form="category-form" :saving="saving.is()">
+          {{ isEditing ? 'Update' : 'Create' }}
         </AppButton>
       </template>
   </AppBottomSheet>

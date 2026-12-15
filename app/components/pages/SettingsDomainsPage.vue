@@ -29,9 +29,14 @@ const loading = ref(true);
 const externalMode = ref(false);
 const externalUrlInput = ref("");
 
-const load = async () => {
+/**
+ * `keep`: an unsaved landing choice stays as the person left it while the domain
+ * below it is reread. Only a first read shows the spinner.
+ */
+const load = async (keep = false) => {
   if (!orgId.value) return;
-  loading.value = true;
+  const was = org.value?.id === orgId.value ? org.value : null;
+  if (!was) loading.value = true;
   try {
     const o: any = await orgItems.get(orgId.value, {
       fields: [
@@ -44,6 +49,8 @@ const load = async () => {
       ],
     });
     org.value = o;
+    const url = was?.external_url || "";
+    if (keep && was && (externalUrlInput.value !== url || externalMode.value !== !!url)) return;
     externalUrlInput.value = o.external_url || "";
     externalMode.value = !!o.external_url;
   } catch (e: any) {
@@ -52,39 +59,42 @@ const load = async () => {
     loading.value = false;
   }
 };
-watch(orgId, load, { immediate: true });
+watch(orgId, () => load(), { immediate: true });
 
 // ── External-site vs built-in landing ──────────────────────────────────────
-const savingExternal = ref(false);
+const landing = useSaving();
 const appBase = computed(() =>
   ((config.public.appUrl as string) || `https://${mainDomain.value}`).replace(/\/$/, "")
 );
 const portalUrl = computed(() => `${appBase.value}/${slug.value}`);
 
 const saveExternalUrl = async () => {
-  if (!orgId.value) return;
+  const id = orgId.value;
+  if (!id) return;
   const url = externalMode.value ? externalUrlInput.value.trim() : "";
   if (externalMode.value && url && !/^https?:\/\//i.test(url)) {
     toast.error("Enter a full URL, e.g. https://yourbuilding.com");
     return;
   }
-  savingExternal.value = true;
-  try {
-    await orgItems.update(orgId.value, { external_url: url || null } as any);
-    toast.success(url ? "External site saved — built-in landing disabled" : "Built-in landing enabled");
-    await load();
-  } catch (e: any) {
-    toast.error(e.data?.message || e.message || "Failed to save");
-  } finally {
-    savingExternal.value = false;
-  }
+  await landing.run(async () => {
+    try {
+      await orgItems.update(id, { external_url: url || null } as any);
+      toast.success(url ? "External site saved — built-in landing disabled" : "Built-in landing enabled");
+      await load();
+    } catch (e: any) {
+      toast.error(e.data?.message || e.message || "Failed to save");
+    }
+  });
 };
 
 // ── Custom domain ───────────────────────────────────────────────────────────
 const domainInput = ref("");
-const connecting = ref(false);
-const verifying = ref(false);
-const disconnecting = ref(false);
+const domain = useSaving();
+// Its own, with the dialog as its root: the dialog's leaving must not take the form's root with it.
+const removal = useSaving();
+// The template reads them through a function: with a v-model inside nested v-ifs, vue-tsc
+// takes a bare saver for a ref and asks for `.value`.
+const savers = () => ({ landing, domain, removal });
 
 const hasDomain = computed(() => !!org.value?.custom_domain);
 const isVerified = computed(() => !!org.value?.domain_verified);
@@ -100,57 +110,54 @@ const statusTone = computed(() => (!hasDomain.value ? "neutral" : isVerified.val
 
 const connect = async () => {
   if (!orgId.value || !domainInput.value.trim()) return;
-  connecting.value = true;
-  try {
-    await $fetch("/api/domains/connect", {
-      method: "POST",
-      body: { organizationId: orgId.value, domain: domainInput.value.trim() },
-    });
-    toast.success("Domain connected — add the DNS records, then verify");
-    domainInput.value = "";
-    await load();
-  } catch (e: any) {
-    toast.error(e.data?.message || e.message || "Failed to connect domain");
-  } finally {
-    connecting.value = false;
-  }
+  await domain.run("connect", async () => {
+    try {
+      await $fetch("/api/domains/connect", {
+        method: "POST",
+        body: { organizationId: orgId.value, domain: domainInput.value.trim() },
+      });
+      toast.success("Domain connected — add the DNS records, then verify");
+      domainInput.value = "";
+      await load(true);
+    } catch (e: any) {
+      toast.error(e.data?.message || e.message || "Failed to connect domain");
+    }
+  });
 };
 
 const verify = async () => {
   if (!orgId.value) return;
-  verifying.value = true;
-  try {
-    const res: any = await $fetch("/api/domains/verify", {
-      method: "POST",
-      body: { organizationId: orgId.value },
-    });
-    if (res.verified) toast.success("Domain verified — your site is going live");
-    else toast.warning(res.message || "Verification record not found yet");
-    await load();
-  } catch (e: any) {
-    toast.error(e.data?.message || e.message || "Verification failed");
-  } finally {
-    verifying.value = false;
-  }
+  await domain.run("verify", async () => {
+    try {
+      const res: any = await $fetch("/api/domains/verify", {
+        method: "POST",
+        body: { organizationId: orgId.value },
+      });
+      if (res.verified) toast.success("Domain verified — your site is going live");
+      else toast.warning(res.message || "Verification record not found yet");
+      await load(true);
+    } catch (e: any) {
+      toast.error(e.data?.message || e.message || "Verification failed");
+    }
+  });
 };
 
 const showDisconnectConfirm = ref(false);
 const disconnect = async () => {
   if (!orgId.value) return;
-  disconnecting.value = true;
-  try {
-    await $fetch("/api/domains/disconnect", {
-      method: "POST",
-      body: { organizationId: orgId.value },
-    });
-    toast.success("Domain disconnected");
-    showDisconnectConfirm.value = false;
-    await load();
-  } catch (e: any) {
-    toast.error(e.data?.message || e.message || "Failed to disconnect");
-  } finally {
-    disconnecting.value = false;
-  }
+  await removal.run(async () => {
+    try {
+      await $fetch("/api/domains/disconnect", {
+        method: "POST",
+        body: { organizationId: orgId.value },
+      });
+      toast.success("Domain disconnected");
+      showDisconnectConfirm.value = false;
+      await load(true);
+    } catch (e: any) {
+      toast.error(e.data?.message || e.message || "Failed to disconnect");
+    }
+  });
 };
 
 const copy = async (text: string) => {
@@ -225,7 +232,7 @@ useSeoMeta({ title: "Public site" });
         </div>
 
         <!-- Public landing: built-in vs external marketing site -->
-        <div class="ios-card p-6 space-y-4">
+        <div :ref="savers().landing.root" class="ios-card p-6 space-y-4">
           <div>
             <h2 class="type-card">Landing page</h2>
             <p class="text-sm t-text-muted mt-0.5">
@@ -281,9 +288,8 @@ useSeoMeta({ title: "Public site" });
             <button type="button" class="t-link" @click="navigateToOrg('/admin/settings/site')">Design it →</button>
           </p>
 
-          <AppButton :disabled="savingExternal" @click="saveExternalUrl">
-            <Icon v-if="savingExternal" name="lucide:loader-2" class="w-4 h-4 mr-2 animate-spin" />
-            <Icon v-else name="lucide:check" class="w-4 h-4 mr-2" />
+          <AppButton :saving="savers().landing.is()" @click="saveExternalUrl">
+            <Icon name="lucide:check" class="w-4 h-4 mr-2" />
             Save landing setting
           </AppButton>
         </div>
@@ -295,7 +301,7 @@ useSeoMeta({ title: "Public site" });
         </div>
 
         <!-- Connect form -->
-        <div v-if="!hasDomain" class="ios-card p-6 space-y-4">
+        <div v-if="!hasDomain" :ref="savers().domain.root" class="ios-card p-6 space-y-4">
           <div class="space-y-1.5">
             <Label for="domain">Your domain</Label>
             <AppInput id="domain" v-model="domainInput" placeholder="yourbuilding.com" class="font-mono" />
@@ -304,9 +310,8 @@ useSeoMeta({ title: "Public site" });
               (<span class="font-mono">portal.yourbuilding.com</span>). You'll add a couple of DNS records next.
             </p>
           </div>
-          <AppButton :disabled="connecting || !domainInput.trim()" @click="connect">
-            <Icon v-if="connecting" name="lucide:loader-2" class="w-4 h-4 mr-2 animate-spin" />
-            <Icon v-else name="lucide:globe" class="w-4 h-4 mr-2" />
+          <AppButton :saving="savers().domain.is('connect')" saving-label="Connecting…" :disabled="!domainInput.trim()" @click="connect">
+            <Icon name="lucide:globe" class="w-4 h-4 mr-2" />
             Connect domain
           </AppButton>
         </div>
@@ -320,7 +325,7 @@ useSeoMeta({ title: "Public site" });
                 <span class="font-mono font-medium truncate">{{ org?.custom_domain }}</span>
                 <AppStatusDot :tone="statusTone" :label="statusLabel" />
               </div>
-              <AppButton variant="ghost" size="sm" :disabled="disconnecting" @click="showDisconnectConfirm = true">
+              <AppButton variant="ghost" size="sm" :disabled="savers().domain.active.value" @click="showDisconnectConfirm = true">
                 <Icon name="lucide:unlink" class="w-4 h-4 mr-1.5" />
                 Disconnect
               </AppButton>
@@ -374,9 +379,8 @@ useSeoMeta({ title: "Public site" });
               </div>
 
               <div class="flex items-center gap-3 pt-1">
-                <AppButton :disabled="verifying" @click="verify">
-                  <Icon v-if="verifying" name="lucide:loader-2" class="w-4 h-4 mr-2 animate-spin" />
-                  <Icon v-else name="lucide:badge-check" class="w-4 h-4 mr-2" />
+                <AppButton :saving="savers().domain.is('verify')" saving-label="Checking…" @click="verify">
+                  <Icon name="lucide:badge-check" class="w-4 h-4 mr-2" />
                   {{ isVerified ? "Re-check" : "Verify domain" }}
                 </AppButton>
                 <p class="text-xs t-text-muted">DNS changes can take a few minutes to propagate. SSL is issued automatically once verified.</p>
@@ -404,12 +408,9 @@ useSeoMeta({ title: "Public site" });
             </template>
           </DialogDescription>
         </DialogHeader>
-        <DialogFooter class="gap-2">
-          <AppButton variant="outline" :disabled="disconnecting" @click="showDisconnectConfirm = false">Cancel</AppButton>
-          <AppButton variant="destructive" :disabled="disconnecting" @click="disconnect">
-            <Icon v-if="disconnecting" name="lucide:loader-2" class="w-4 h-4 mr-1.5 animate-spin" />
-            Disconnect
-          </AppButton>
+        <DialogFooter :ref="savers().removal.root" class="gap-2">
+          <AppButton variant="outline" @click="showDisconnectConfirm = false">Cancel</AppButton>
+          <AppButton variant="destructive" :saving="savers().removal.is()" saving-label="Disconnecting…" @click="disconnect">Disconnect</AppButton>
         </DialogFooter>
       </AppDialogContent>
     </Dialog>

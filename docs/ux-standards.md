@@ -23,6 +23,7 @@ long-form source; this is what you need while writing a component._
 | **Theme classes** | Only `t-*` / `glass-*` / `ios-*` / `type-*` classes that exist in `core/app/assets/css/`. | A typo or renamed token — Tailwind ignores it and the element renders unstyled. | `dead-theme-classes` |
 | **Components** | Nuxt names a component from its path and **de-duplicates a repeated prefix**: `feed/FeedItem.vue` → `<FeedItem>`, not `<FeedFeedItem>`. | A tag that resolves to nothing — Vue renders an unknown element, silently. | `unresolved-components` |
 | **Scoped CSS** | `:global(.dark .child)` — the WHOLE selector inside. | `:global(.dark) .child` in `<style scoped>` — the compiler drops everything after `)`. | `vue-global` |
+| **Saving** | `useSaving()` around the write, `:ref="saving.root"` on the form, `:saving="saving.is()"` on the pressed `AppButton` (`docs/spec-saving-state.md`). A reread keeps the old rows: `pending && !data`, or `useFirstLoad`. | A `saving` ref of your own, a label ternary, a spinner in the button; `v-if="pending"` around a page that saves; clearing the form before the answer. | `saving-states` |
 | **Server work** | `await` it. | `void notify(…)`, a floating `.catch()`, a bare `waitUntil(` — Vercel freezes the function when the response is sent. | `detached-promises` |
 
 ## Phone-first, gestures and motion
@@ -121,6 +122,7 @@ A marker is a comment on the line or within two lines above it (six for the box 
 | `allow-detached-promise` | script | Deliberate fire-and-forget, with **why it wins its race**. |
 | `allow-ai-access` | server route | An AI route that acts for the community, not a person (a cron), or calls no model. |
 | `allow-ai-activity` | server route | A model call with no question and answer to review (OCR, flag suggestions). |
+| `allow-saving-state` | script / template | Work that shows a busy state but saves nothing (an AI draft, reading a file). |
 
 Example: `<!-- allow-raw-button: calendar day cell, 42 per month, its own material -->`.
 

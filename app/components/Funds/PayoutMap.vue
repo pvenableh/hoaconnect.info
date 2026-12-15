@@ -75,41 +75,45 @@ function destination(f: FundRow): { text: string; note: string | null; account: 
 }
 
 // ── Change a fund's account ──────────────────────────────────────────────────
-const busy = ref<string | null>(null);
+// One save per row; `choice` keeps the picker on what was chosen through the (slow) reread.
+const saving = useSaving({ rows: true });
 const rowError = reactive<Record<string, string>>({});
-// The choice shown while it saves and the (slow) reread runs, so the picker never snaps back.
-const choosing = reactive<Record<string, string>>({});
 async function mapFund(f: FundRow, value: string) {
   const payoutAccountId = value === "default" ? null : value;
   if ((f.payoutAccountId ?? null) === payoutAccountId) return;
-  busy.value = f.id;
-  choosing[f.id] = value;
-  delete rowError[f.id];
-  try {
-    await $fetch("/api/org/money/payout-accounts/map", { method: "PATCH", body: { orgId: props.orgId, fundId: f.id, payoutAccountId } });
-    toast.success(`${f.name}'s money now goes to ${payoutAccountId ? (accountOf(payoutAccountId)?.label ?? "that account") : "the default account"}`);
-    await refresh();
-  } catch (e) {
-    rowError[f.id] = errorOf(e);
-  } finally {
-    busy.value = null;
-    delete choosing[f.id];
-  }
+  await saving.run(
+    f.id,
+    async () => {
+      delete rowError[f.id];
+      try {
+        await $fetch("/api/org/money/payout-accounts/map", { method: "PATCH", body: { orgId: props.orgId, fundId: f.id, payoutAccountId } });
+        toast.success(`${f.name}'s money now goes to ${payoutAccountId ? (accountOf(payoutAccountId)?.label ?? "that account") : "the default account"}`);
+        await refresh();
+      } catch (e) {
+        rowError[f.id] = errorOf(e);
+      }
+    },
+    { choice: value },
+  );
 }
 const choices = computed(() => accounts.value.filter((a) => a.status !== "failing" && a.status !== "removed"));
 
 // ── Accounts ─────────────────────────────────────────────────────────────────
 async function makeDefault(a: Account) {
-  busy.value = a.id;
-  try {
-    await $fetch(`/api/org/money/payout-accounts/${a.id}`, { method: "PATCH", body: { orgId: props.orgId, isDefault: true } });
-    toast.success(`${a.label} is now the default`);
-    await refresh();
-  } catch (e) {
-    rowError[a.id] = errorOf(e);
-  } finally {
-    busy.value = null;
-  }
+  await saving.run(
+    a.id,
+    async () => {
+      delete rowError[a.id];
+      try {
+        await $fetch(`/api/org/money/payout-accounts/${a.id}`, { method: "PATCH", body: { orgId: props.orgId, isDefault: true } });
+        toast.success(`${a.label} is now the default`);
+        await refresh();
+      } catch (e) {
+        rowError[a.id] = errorOf(e);
+      }
+    },
+    { button: "default" },
+  );
 }
 async function remove(a: Account) {
   const ok = await confirm({
@@ -119,52 +123,50 @@ async function remove(a: Account) {
     destructive: true,
   });
   if (!ok) return;
-  busy.value = a.id;
-  delete rowError[a.id];
-  try {
-    // A plain string: the typed routes read `[id]` and `map` as one pattern.
-    const url: string = `/api/org/money/payout-accounts/${a.id}`;
-    await $fetch(url, { method: "DELETE", query: { orgId: props.orgId } });
-    toast.success("Bank account removed");
-    await refresh();
-  } catch (e) {
-    rowError[a.id] = errorOf(e);
-  } finally {
-    busy.value = null;
-  }
+  await saving.run(
+    a.id,
+    async () => {
+      delete rowError[a.id];
+      try {
+        // A plain string: the typed routes read `[id]` and `map` as one pattern.
+        const url: string = `/api/org/money/payout-accounts/${a.id}`;
+        await $fetch(url, { method: "DELETE", query: { orgId: props.orgId } });
+        toast.success("Bank account removed");
+        await refresh();
+      } catch (e) {
+        rowError[a.id] = errorOf(e);
+      }
+    },
+    { button: "remove" },
+  );
 }
 /** §4.8: send a failing account's funds with Operating's for now. */
-async function sendWithOperating(a: Account) {
-  for (const fid of a.fundIds) {
-    const f = funds.value.find((x) => x.id === fid);
-    if (f && f.status !== "closed") await mapFund(f, "default");
-  }
-}
+const sendWithOperating = (a: Account) =>
+  saving.run(
+    a.id,
+    async () => {
+      for (const fid of a.fundIds) {
+        const f = funds.value.find((x) => x.id === fid);
+        if (f && f.status !== "closed") await mapFund(f, "default");
+      }
+    },
+    { button: "operating" },
+  );
 
 // ── Add ──────────────────────────────────────────────────────────────────────
 const addOpen = ref(false);
-const adding = ref(false);
-const addError = ref("");
 const linkBank = ref<string>("");
-async function added(token: { id: string; last4: string | null }) {
-  adding.value = true;
-  addError.value = "";
-  try {
-    const r = await $fetch<{ account: { label: string } }>("/api/org/money/payout-accounts", {
-      method: "POST",
-      body: { orgId: props.orgId, token: token.id, bankAccountId: linkBank.value || null },
-    });
-    toast.success(`${r.account.label} added`);
-    addOpen.value = false;
-    await refresh();
-  } catch (e) {
-    addError.value = errorOf(e);
-  } finally {
-    adding.value = false;
-  }
+/** The form runs this inside its own save: an error shows there, over the kept values. */
+async function add(token: { id: string; last4: string | null }) {
+  const r = await $fetch<{ account: { label: string } }>("/api/org/money/payout-accounts", {
+    method: "POST",
+    body: { orgId: props.orgId, token: token.id, bankAccountId: linkBank.value || null },
+  });
+  toast.success(`${r.account.label} added`);
+  addOpen.value = false;
+  await refresh();
 }
 function openAdd(prefill?: Account) {
-  addError.value = "";
   linkBank.value = prefill?.bankAccountId ?? "";
   addOpen.value = true;
 }
@@ -210,9 +212,9 @@ const phone = usePhoneLayout();
             </p>
             <select
               v-if="canChange && !phone && f.status !== 'closed'"
-              :value="choosing[f.id] ?? f.payoutAccountId ?? 'default'"
+              :value="saving.choice(f.id, f.payoutAccountId ?? 'default')"
               :aria-label="`Bank account for ${f.name}`"
-              :disabled="busy === f.id"
+              :disabled="saving.is(f.id)"
               class="px-3 py-1.5 border rounded-md bg-background text-sm sm:w-72"
               :data-map-select="f.id"
               @change="mapFund(f, ($event.target as HTMLSelectElement).value)"
@@ -248,8 +250,8 @@ const phone = usePhoneLayout();
               </p>
               <span v-if="a.status !== 'active'" class="type-meta" :class="a.status === 'failing' ? 'text-destructive' : 'text-warning'">{{ STATUS_WORDS[a.status] }}</span>
               <template v-if="canChange && !phone">
-                <AppButton v-if="!a.isDefault && a.status === 'active'" size="sm" variant="ghost" :disabled="busy === a.id" @click="makeDefault(a)">Make Default</AppButton>
-                <AppButton v-if="!a.isDefault" size="sm" variant="ghost" class="text-destructive" :disabled="busy === a.id" :data-remove="a.id" @click="remove(a)">Remove</AppButton>
+                <AppButton v-if="!a.isDefault && a.status === 'active'" size="sm" variant="ghost" :saving="saving.is(a.id, 'default')" :disabled="saving.is(a.id)" @click="makeDefault(a)">Make Default</AppButton>
+                <AppButton v-if="!a.isDefault" size="sm" variant="ghost" class="text-destructive" :saving="saving.is(a.id, 'remove')" :disabled="saving.is(a.id)" :data-remove="a.id" @click="remove(a)">Remove</AppButton>
               </template>
             </div>
             <p v-if="a.fundIds.length" class="text-xs t-text-muted">Holds {{ a.fundIds.map(fundName).join(", ") }}</p>
@@ -258,8 +260,8 @@ const phone = usePhoneLayout();
                 The bank refused the last payout<template v-if="a.failureMessage"> ({{ a.failureMessage }})</template>. Its money stays in Stripe until you fix the account, or send these funds' money with Operating's for now.
               </p>
               <div v-if="canChange && !phone" class="flex flex-wrap gap-2">
-                <AppButton size="sm" variant="outline" @click="openAdd(a)">Fix the Account</AppButton>
-                <AppButton v-if="a.fundIds.length" size="sm" variant="outline" @click="sendWithOperating(a)">Send With Operating</AppButton>
+                <AppButton size="sm" variant="outline" :disabled="saving.is(a.id)" @click="openAdd(a)">Fix the Account</AppButton>
+                <AppButton v-if="a.fundIds.length" size="sm" variant="outline" :saving="saving.is(a.id, 'operating')" :disabled="saving.is(a.id)" @click="sendWithOperating(a)">Send With Operating</AppButton>
               </div>
             </div>
             <p v-if="rowError[a.id]" role="alert" class="text-sm text-destructive">{{ rowError[a.id] }}</p>
@@ -283,8 +285,7 @@ const phone = usePhoneLayout();
             <option v-for="b in suggestedBanks" :key="b.id" :value="b.id">{{ b.name ?? "Bank account" }}{{ b.mask ? ` ••${b.mask}` : "" }}</option>
           </select>
         </div>
-        <PayoutMapBankForm v-if="addOpen && data" :test-mode="data.testMode" :busy="adding" @token="added" @cancel="addOpen = false" />
-        <p v-if="addError" role="alert" class="text-sm text-destructive">{{ addError }}</p>
+        <PayoutMapBankForm v-if="addOpen && data" :test-mode="data.testMode" :add="add" @cancel="addOpen = false" />
       </div>
     </AppBottomSheet>
   </section>

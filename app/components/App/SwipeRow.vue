@@ -100,6 +100,7 @@ const contentEl = ref<HTMLElement | null>(null);
 /** Which side's buttons are under the row (null: none, the panels hide). */
 const showing = ref<SwipeSide | null>(null);
 const openSide = ref<SwipeSide | null>(null);
+// allow-saving-state: the gesture lock, held over the slide and the verb; the list owns the save
 const busy = ref(false);
 let offset = 0;
 let settleToken = 0;

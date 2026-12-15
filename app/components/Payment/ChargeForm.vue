@@ -40,7 +40,7 @@ const props = withDefaults(defineProps<{
 
 const emit = defineEmits<{ saved: []; recurring: [memberId: string]; cancel: [] }>();
 
-const saving = ref(false);
+const saving = useSaving();
 const blank = () => ({
   memberId: "",
   request_type: "monthly_dues" as PaymentRequest["request_type"],
@@ -142,7 +142,9 @@ const canPreview = computed(
   () => !props.quickbooksLeads && !!form.value.title.trim() && (form.value.amount || 0) > 0 && !nonePicked.value && unitsState.value !== "loading",
 );
 // The preview answers these; a change to any of them asks again.
+let asked = 0;
 watch([form, homeChoice, picked, ownerSplit, who], () => {
+  asked++;
   preview.value = null;
   previewError.value = "";
 }, { deep: true });
@@ -165,10 +167,13 @@ async function review() {
   if (!canPreview.value || previewing.value) return;
   previewing.value = true;
   previewError.value = "";
+  const mine = asked;
   try {
-    preview.value = await $fetch<Preview>("/api/org/money/charges/bulk", { method: "POST", body: bulkBody(true) });
+    const answer = await $fetch<Preview>("/api/org/money/charges/bulk", { method: "POST", body: bulkBody(true) });
+    // Changed while it was worked out: this count and total are for the old form.
+    if (mine === asked) preview.value = answer;
   } catch (e: any) {
-    previewError.value = e?.data?.message || e?.message || "Could not work out the charges.";
+    if (mine === asked) previewError.value = e?.data?.message || e?.message || "Could not work out the charges.";
   } finally {
     previewing.value = false;
   }
@@ -177,25 +182,24 @@ async function review() {
 const { confirm } = useConfirm();
 async function postSeveral() {
   const p = preview.value;
-  if (!p || saving.value) return;
+  if (!p || saving.active.value) return;
   const ok = await confirm({
     title: `Post ${charges(p.count)}?`,
     body: `${usd(p.totalCents)} in all, into ${p.fund.name}. Each owner is told.`,
     confirmLabel: postLabel.value,
   });
   if (!ok) return;
-  saving.value = true;
-  try {
-    const res = await $fetch<{ created: number }>("/api/org/money/charges/bulk", { method: "POST", body: bulkBody(false) });
-    toast.success(res.created ? `${charges(res.created)} posted` : "Those charges were already posted");
-    emit("saved");
-    reset();
-  } catch (e: any) {
-    console.error("Failed to post charges:", e);
-    toast.error(e?.data?.message || e?.message || "Failed to post the charges");
-  } finally {
-    saving.value = false;
-  }
+  await saving.run(async () => {
+    try {
+      const res = await $fetch<{ created: number }>("/api/org/money/charges/bulk", { method: "POST", body: bulkBody(false) });
+      toast.success(res.created ? `${charges(res.created)} posted` : "Those charges were already posted");
+      emit("saved");
+      reset();
+    } catch (e: any) {
+      console.error("Failed to post charges:", e);
+      toast.error(e?.data?.message || e?.message || "Failed to post the charges");
+    }
+  });
 }
 
 // ── The member's homes ───────────────────────────────────────────────────────
@@ -258,33 +262,32 @@ const startRecurring = (on: boolean) => {
 const save = async () => {
   if (several.value) return preview.value ? postSeveral() : review();
   if (!canSave.value || !props.orgId) return;
-  saving.value = true;
-  try {
-    await $fetch("/api/org/money/charges", {
-      method: "POST",
-      body: {
-        orgId: props.orgId,
-        charge: {
-          member: form.value.memberId,
-          request_type: form.value.request_type,
-          title: form.value.title.trim(),
-          amount: form.value.amount,
-          due_date: form.value.due_date || null,
-          description: form.value.description || null,
-          fund: form.value.request_type === "late_fee" ? null : form.value.fund || null,
-          unit: form.value.unit || null,
+  await saving.run(async () => {
+    try {
+      await $fetch("/api/org/money/charges", {
+        method: "POST",
+        body: {
+          orgId: props.orgId,
+          charge: {
+            member: form.value.memberId,
+            request_type: form.value.request_type,
+            title: form.value.title.trim(),
+            amount: form.value.amount,
+            due_date: form.value.due_date || null,
+            description: form.value.description || null,
+            fund: form.value.request_type === "late_fee" ? null : form.value.fund || null,
+            unit: form.value.unit || null,
+          },
         },
-      },
-    });
-    toast.success("Charge created");
-    emit("saved");
-    reset();
-  } catch (e: any) {
-    console.error("Failed to create charge:", e);
-    toast.error(e?.data?.message || e?.message || "Failed to create charge");
-  } finally {
-    saving.value = false;
-  }
+      });
+      toast.success("Charge created");
+      emit("saved");
+      reset();
+    } catch (e: any) {
+      console.error("Failed to create charge:", e);
+      toast.error(e?.data?.message || e?.message || "Failed to create charge");
+    }
+  });
 };
 
 const cancel = () => {
@@ -298,7 +301,7 @@ const memberName = (m: HoaMember) =>
 
 <template>
   <!-- A form so the sheet's ⌘↩ and Enter in a field submit it. novalidate: canSave is the check. -->
-  <form class="space-y-4" novalidate @submit.prevent="save">
+  <form :ref="saving.root" class="space-y-4" novalidate @submit.prevent="save">
     <p v-if="quickbooksLeads" role="status" class="rounded-xl border p-3 text-sm t-text-muted" data-testid="charge-form-quickbooks-leads">
       QuickBooks leads this community's invoices. Make charges and recurring charges in QuickBooks; they show here after the next sync.
     </p>
@@ -427,12 +430,11 @@ const memberName = (m: HoaMember) =>
 
     <div class="flex justify-end gap-2">
       <AppButton type="button" variant="outline" class="rounded-md" @click="cancel">Cancel</AppButton>
-      <AppButton v-if="several" type="submit" class="rounded-md" :disabled="(preview ? false : !canPreview) || saving || previewing" data-testid="charge-several-submit">
-        <Icon v-if="saving || previewing" name="lucide:loader-2" class="w-4 h-4 mr-1.5 animate-spin" />
+      <AppButton v-if="several" type="submit" class="rounded-md" :saving="saving.is()" saving-label="Posting…" :disabled="(preview ? false : !canPreview) || previewing" data-testid="charge-several-submit">
+        <Icon v-if="previewing" name="lucide:loader-2" class="w-4 h-4 mr-1.5 animate-spin" />
         {{ preview ? postLabel : "Review Charges" }}
       </AppButton>
-      <AppButton v-else type="submit" class="rounded-md" :disabled="!canSave || saving">
-        <Icon v-if="saving" name="lucide:loader-2" class="w-4 h-4 mr-1.5 animate-spin" />
+      <AppButton v-else type="submit" class="rounded-md" :saving="saving.is()" :disabled="!canSave">
         Create charge
       </AppButton>
     </div>

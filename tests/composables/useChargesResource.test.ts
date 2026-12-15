@@ -14,11 +14,21 @@ import { reactive, ref, nextTick } from "vue";
 
 const promptCalls: Array<{ title: string; body?: string; required?: boolean }> = [];
 let promptAnswer: string | null = "Storm damage";
+/** What the dialog would show over the kept text. */
+let promptRefusal: string | null = null;
 vi.mock("#core/app/composables/useConfirm", () => ({
   useConfirm: () => ({
     confirm: async () => true,
-    prompt: async (o: { title: string }) => {
+    // As the dialog does: `save` writes before it closes, and a refusal keeps it open.
+    prompt: async (o: { title: string; save?: (text: string) => Promise<unknown> }) => {
       promptCalls.push(o);
+      if (promptAnswer == null) return null;
+      try {
+        await o.save?.(promptAnswer);
+      } catch (e) {
+        promptRefusal = (e as Error).message;
+        return null;
+      }
       return promptAnswer;
     },
   }),
@@ -187,6 +197,18 @@ describe("Charges resource", () => {
       { url: "/api/org/money/charges/c1", opts: { method: "PATCH", body: { orgId: "org1", title: "October Dues 2026", amount: 320 } } },
       { url: "/api/org/money/charges/c6/withdraw", opts: { method: "POST", body: { orgId: "org1", reason: "Entered twice" } } },
     ]);
+  });
+
+  it("a refused Withdraw tells the open dialog why, so the typed reason stays", async () => {
+    canCorrect = true;
+    const { resource, withdraw } = useChargesResource(ref("org1"));
+    await flush();
+    promptRefusal = null;
+    vi.stubGlobal("$fetch", async () => {
+      throw Object.assign(new Error("409"), { data: { message: "A payment is on its way." } });
+    });
+    expect(await withdraw(resource.find("c6")!)).toBe(false);
+    expect(promptRefusal).toBe("A payment is on its way.");
   });
 
   it("without the admin's flag, Edit and Withdraw send nothing", async () => {

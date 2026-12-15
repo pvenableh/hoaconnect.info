@@ -11,6 +11,7 @@
  * ask again, and a member who dismissed isn't nagged between deploys.
  */
 const { mode, visible, dismiss, install } = useInstallPrompt();
+// allow-saving-state: the browser's own install dialog is open, nothing is saved
 const busy = ref(false);
 
 async function onInstall() {

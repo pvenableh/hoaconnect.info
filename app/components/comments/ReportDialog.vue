@@ -1,8 +1,11 @@
 <script setup lang="ts">
-const emit = defineEmits<{
-  (e: "submit", payload: { reason: string; details?: string }): void;
-  (e: "cancel"): void;
+import { toast } from "vue-sonner";
+
+const props = defineProps<{
+  /** Files the report. The dialog closes once it worked, and keeps what was typed when it did not. */
+  send: (payload: { reason: string; details?: string }) => Promise<unknown>;
 }>();
+const emit = defineEmits<{ (e: "cancel"): void }>();
 
 const REASONS = [
   { value: "vulgar", label: "Vulgar / offensive" },
@@ -14,12 +17,17 @@ const REASONS = [
 
 const reason = ref("vulgar");
 const details = ref("");
-const submitting = ref(false);
+const saving = useSaving();
 
-const submit = () => {
-  submitting.value = true;
-  emit("submit", { reason: reason.value, details: details.value || undefined });
-};
+const submit = () =>
+  saving.run(async () => {
+    try {
+      await props.send({ reason: reason.value, details: details.value || undefined });
+    } catch (e: any) {
+      console.error("Failed to report comment:", e);
+      toast.error(e?.data?.message || "The report couldn't be sent. Try again.");
+    }
+  });
 </script>
 
 <template>
@@ -27,9 +35,9 @@ const submit = () => {
     <!-- allow-glass-chrome: the modal's scrim -->
     <div
       class="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/40 mat-blur-modal"
-      @click.self="emit('cancel')"
+      @click.self="!saving.active.value && emit('cancel')"
     >
-      <div class="w-full max-w-md rounded-2xl t-bg-elevated shadow-xl ring-1 ring-[var(--theme-border-primary)] p-6 space-y-4">
+      <div :ref="saving.root" class="w-full max-w-md rounded-2xl t-bg-elevated shadow-xl ring-1 ring-[var(--theme-border-primary)] p-6 space-y-4">
         <div class="flex items-start gap-3">
           <div class="w-10 h-10 rounded-full bg-red-50 flex items-center justify-center flex-shrink-0">
             <Icon name="lucide:flag" class="w-5 h-5 text-red-600" />
@@ -69,8 +77,7 @@ const submit = () => {
 
         <div class="flex justify-end gap-2 pt-1">
           <AppButton variant="ghost" class="rounded-full" @click="emit('cancel')">Cancel</AppButton>
-          <AppButton class="rounded-full" :disabled="submitting" @click="submit">
-            <Icon v-if="submitting" name="lucide:loader-2" class="w-4 h-4 mr-1.5 animate-spin" />
+          <AppButton class="rounded-full" :saving="saving.is()" saving-label="Sending…" @click="submit">
             Submit report
           </AppButton>
         </div>

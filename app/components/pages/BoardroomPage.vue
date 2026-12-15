@@ -36,6 +36,7 @@
  *    decision records as a list, and the agenda (drafting) last. The desk's
  *    order is unchanged. Same reads either way.
  */
+import { toast } from "vue-sonner";
 import type { DirectorPlanStep } from "#core/app/composables/useDirectorLayer";
 
 const selectedOrgId = useState<string | null>("selectedOrgId", () => null);
@@ -133,24 +134,28 @@ async function syncPlan() {
   });
 }
 
-async function decide(id: string, decision: "approve" | "reject") {
-  await layer.actions[decision](id);
-  await syncPlan();
-  // Tell the room. The server reads the step back before it writes the line,
-  // so the activity cannot claim an approval that did not happen.
-  if (room.session.value) await room.reportDecision(id);
-}
+// Held until the plan is reread: the step still reads as pending before that.
+const deciding = useSaving({ rows: true });
 
-async function undo(id: string) {
-  await layer.actions.undo(id);
-  await syncPlan();
-  if (room.session.value) await room.reportDecision(id);
-}
+/** A refused decision says so and answers false; the step stays, ready to try again. */
+const act = (work: () => Promise<unknown>, id: string, report = true) =>
+  deciding.run(id, async () => {
+    try {
+      await work();
+    } catch (e: any) {
+      toast.error(e?.data?.message || "That didn't go through. Try again.");
+      return false;
+    }
+    await syncPlan();
+    // Tell the room. The server reads the step back before it writes the line,
+    // so the activity cannot claim an approval that did not happen.
+    if (report && room.session.value) await room.reportDecision(id);
+    return true;
+  });
 
-async function editStep(id: string, payload: Record<string, any>) {
-  await layer.actions.edit(id, payload);
-  await syncPlan();
-}
+const decide = (id: string, decision: "approve" | "reject") => act(() => layer.actions[decision](id), id);
+const undo = (id: string) => act(() => layer.actions.undo(id), id);
+const editStep = (id: string, payload: Record<string, any>) => act(() => layer.actions.edit(id, payload), id, false);
 
 async function convene() {
   const s = await room.convene({
@@ -268,7 +273,7 @@ watch(
         class="space-y-5 scroll-mt-4"
         data-boardroom-part="plan"
       >
-        <div v-if="drafting" class="flex items-center gap-2 text-sm t-text-muted py-8 justify-center">
+        <div v-if="drafting && !plan" class="flex items-center gap-2 text-sm t-text-muted py-8 justify-center">
           <span class="spinner-ios" />
           Reading what this association is actually carrying…
         </div>
@@ -291,7 +296,7 @@ watch(
           <BoardroomSteps
             v-if="steps.length"
             :steps="steps"
-            :busy-id="layer.actions.busyId.value"
+            :is-busy="deciding.is"
             :skipped="(plan as any).skipped"
             @approve="decide($event, 'approve')"
             @reject="decide($event, 'reject')"
@@ -309,14 +314,11 @@ watch(
             <AppButton
               type="button"
               variant="outline"
-              :disabled="minutes.saving.value || !plan.planId"
+              :saving="minutes.saving.value"
+              :disabled="!plan.planId"
               @click="recordMinutes"
             >
-              <Icon
-                :name="minutes.saving.value ? 'i-lucide-loader-2' : 'i-lucide-gavel'"
-                class="w-4 h-4"
-                :class="minutes.saving.value ? 'animate-spin' : ''"
-              />
+              <Icon name="i-lucide-gavel" class="w-4 h-4" />
               Record the minutes
             </AppButton>
             <NuxtLink

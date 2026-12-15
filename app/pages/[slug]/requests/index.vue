@@ -32,7 +32,7 @@ const { data: requests, status, refresh } = await useAsyncData(
 );
 // server: false, so the server renders "idle": count it as loading, or the
 // server's empty state and the client's first-render spinner disagree at hydration.
-const pending = computed(() => status.value === "idle" || status.value === "pending");
+const pending = computed(() => !requests.value && (status.value === "idle" || status.value === "pending"));
 
 const onCreated = async (id: string) => {
   showNew.value = false;

@@ -29,26 +29,26 @@ const active = computed(() => list.value.filter((c) => !c.archived));
 const archived = computed(() => list.value.filter((c) => c.archived));
 
 const newLabel = ref("");
-const busy = ref(false);
+const saving = useSaving();
 
-async function run(work: () => Promise<unknown>, fallback: string) {
-  busy.value = true;
-  try {
-    await work();
-    emit("changed");
-    return true;
-  } catch (e: any) {
-    toast.error(e?.data?.statusMessage || fallback);
-    return false;
-  } finally {
-    busy.value = false;
-  }
+async function run(key: string, work: () => Promise<unknown>, fallback: string) {
+  const ok = await saving.run(key, async () => {
+    try {
+      await work();
+      emit("changed");
+      return true;
+    } catch (e: any) {
+      toast.error(e?.data?.statusMessage || fallback);
+      return false;
+    }
+  });
+  return ok === true;
 }
 
 async function add() {
   const label = newLabel.value.trim();
   if (!label) return;
-  if (await run(() => ideas.addCategory(label), "Couldn't add the category.")) newLabel.value = "";
+  if (await run("add", () => ideas.addCategory(label), "Couldn't add the category.")) newLabel.value = "";
 }
 
 async function rename(c: IdeaCategory) {
@@ -59,13 +59,18 @@ async function rename(c: IdeaCategory) {
     required: true,
     maxLength: MAX_CATEGORY_LABEL_LENGTH,
     confirmLabel: "Rename",
+    save: async (text) => {
+      if (text === c.label) return;
+      await ideas.updateCategory(c.id, { label: text }).catch((e: any) => {
+        throw new Error(e?.data?.statusMessage || "Couldn't rename it.");
+      });
+    },
   });
-  if (!label || label === c.label) return;
-  await run(() => ideas.updateCategory(c.id, { label }), "Couldn't rename it.");
+  if (label && label !== c.label) emit("changed");
 }
 
 const setArchived = (c: IdeaCategory, value: boolean) =>
-  run(() => ideas.updateCategory(c.id, { archived: value }), value ? "Couldn't archive it." : "Couldn't bring it back.");
+  run(`archive:${c.id}`, () => ideas.updateCategory(c.id, { archived: value }), value ? "Couldn't archive it." : "Couldn't bring it back.");
 
 async function remove(c: IdeaCategory) {
   const ok = await confirm({
@@ -74,29 +79,31 @@ async function remove(c: IdeaCategory) {
     destructive: true,
   });
   if (!ok) return;
-  busy.value = true;
-  try {
-    await ideas.deleteCategory(c.id);
-    emit("changed");
-  } catch (e: any) {
-    if (e?.data?.data?.reason === "in_use" || e?.data?.reason === "in_use" || e?.statusCode === 409) {
-      const archive = await confirm({
-        title: `Ideas are filed under "${c.label}"`,
-        body: "Archive it instead: those ideas keep it, and new ideas can't choose it.",
-        confirmLabel: "Archive",
-      });
-      if (archive) await setArchived(c, true);
-    } else toast.error(e?.data?.statusMessage || "Couldn't delete it.");
-  } finally {
-    busy.value = false;
-  }
+  const inUse = await saving.run(`delete:${c.id}`, async () => {
+    try {
+      await ideas.deleteCategory(c.id);
+      emit("changed");
+    } catch (e: any) {
+      if (e?.data?.data?.reason === "in_use" || e?.data?.reason === "in_use" || e?.statusCode === 409) return true;
+      toast.error(e?.data?.statusMessage || "Couldn't delete it.");
+    }
+  });
+  if (!inUse) return;
+  const archive = await confirm({
+    title: `Ideas are filed under "${c.label}"`,
+    body: "Archive it instead: those ideas keep it, and new ideas can't choose it.",
+    confirmLabel: "Archive",
+  });
+  if (archive) await setArchived(c, true);
 }
 
 /** The new order names every category once, archived ones after the active. */
 async function reorder(next: IdeaCategory[]) {
   const ids = [...next, ...archived.value].map((c) => c.id);
+  const before = list.value;
   list.value = [...next, ...archived.value];
-  await run(() => ideas.reorderCategories(ids), "Couldn't save the order.");
+  // Refused: back to the order that is saved, not the one that isn't.
+  if (!(await run("order", () => ideas.reorderCategories(ids), "Couldn't save the order."))) list.value = before;
 }
 </script>
 
@@ -108,11 +115,11 @@ async function reorder(next: IdeaCategory[]) {
     size="md"
     :confirm-discard="false"
   >
-    <div class="grid gap-4 py-4" data-testid="idea-categories">
+    <div :ref="saving.root" class="grid gap-4 py-4" data-testid="idea-categories">
       <form class="flex gap-2" @submit.prevent="add">
         <Label for="idea-category-new" class="sr-only">New category</Label>
         <AppInput id="idea-category-new" v-model="newLabel" placeholder="New category" :maxlength="MAX_CATEGORY_LABEL_LENGTH" class="min-w-0 flex-1" />
-        <AppButton type="submit" class="shrink-0" :disabled="busy || !newLabel.trim()">Add</AppButton>
+        <AppButton type="submit" class="shrink-0" :saving="saving.is('add')" :disabled="!newLabel.trim()">Add</AppButton>
       </form>
 
       <AppSortable
@@ -123,7 +130,7 @@ async function reorder(next: IdeaCategory[]) {
         handle=".idea-category-grip"
         orientation="vertical"
         class="space-y-1"
-        :disabled="busy"
+        :disabled="saving.active.value"
         @update:model-value="reorder"
       >
         <template #item="{ element, index, count, moveTo }">
@@ -155,7 +162,7 @@ async function reorder(next: IdeaCategory[]) {
         <p class="text-xs t-text-muted">Ideas filed under these keep them. New ideas can't choose them.</p>
         <div v-for="c in archived" :key="c.id" class="flex items-center gap-2 rounded-lg border t-border px-2 py-1 text-sm t-text-secondary">
           <span class="min-w-0 flex-1 truncate">{{ c.label }}</span>
-          <AppButton type="button" size="sm" variant="ghost" :disabled="busy" @click="setArchived(c, false)">Bring back</AppButton>
+          <AppButton type="button" size="sm" variant="ghost" :saving="saving.is(`archive:${c.id}`)" @click="setArchived(c, false)">Bring back</AppButton>
           <AppButton type="button" size="icon" variant="ghost" class="size-7" :aria-label="`Delete ${c.label}`" @click="remove(c)">
             <Icon name="lucide:trash-2" class="size-4" />
           </AppButton>

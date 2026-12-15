@@ -12,22 +12,29 @@ const props = defineProps<{ orgId: string; payout: Payout; canMatch: boolean }>(
 
 const version = usePayoutsVersion();
 const picked = ref("");
-watch(() => props.payout.candidates, (c) => { picked.value = c[0]?.transactionId ?? ""; }, { immediate: true });
+// A reread brings new objects: keep the person's pick while it is still offered.
+watch(
+  () => props.payout.candidates,
+  (c) => {
+    if (!c.some((x) => x.transactionId === picked.value)) picked.value = c[0]?.transactionId ?? "";
+  },
+  { immediate: true },
+);
 const words = (c: Payout["candidates"][number]) => `${money(c.amount)} on ${c.accountName ?? "the account"} ${fdate(c.date)}`;
 
-const busy = ref(false);
+const saving = useSaving();
 async function confirmMatch() {
-  if (!picked.value || busy.value) return;
-  busy.value = true;
-  try {
-    await $fetch("/api/org/bank/matches/payout", { method: "POST", body: { orgId: props.orgId, transactionId: picked.value, payoutId: props.payout.id } });
-    toast.success("Payout matched");
-  } catch (e) {
-    toast.error(errorOf(e));
-  } finally {
-    busy.value = false;
-    version.value += 1;
-  }
+  if (!picked.value) return;
+  await saving.run(async () => {
+    try {
+      await $fetch("/api/org/bank/matches/payout", { method: "POST", body: { orgId: props.orgId, transactionId: picked.value, payoutId: props.payout.id } });
+      toast.success("Payout matched");
+    } catch (e) {
+      toast.error(errorOf(e));
+    } finally {
+      version.value += 1;
+    }
+  });
 }
 </script>
 
@@ -42,6 +49,6 @@ async function confirmMatch() {
     <select v-else v-model="picked" class="px-2 py-1 border rounded-md bg-background tabular-nums" aria-label="Which bank row is this payout">
       <option v-for="c in payout.candidates" :key="c.transactionId" :value="c.transactionId">{{ words(c) }}</option>
     </select>
-    <AppButton v-if="canMatch" size="sm" variant="outline" :disabled="busy" @click="confirmMatch">Confirm Match</AppButton>
+    <AppButton v-if="canMatch" size="sm" variant="outline" :saving="saving.is()" @click="confirmMatch">Confirm Match</AppButton>
   </div>
 </template>

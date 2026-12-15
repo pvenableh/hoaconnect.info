@@ -1,5 +1,5 @@
 <template>
-  <form id="payment-form" @submit.prevent="handleSubmit">
+  <form id="payment-form" :ref="saving.root" @submit.prevent="handleSubmit">
     <!-- A refusal (403: the demo, or a community not taking payments) is a
          notice, not a failure: it was red and titled "Payment Error" before
          anything had been tried. -->
@@ -44,20 +44,15 @@
           v-if="!externalSubmit"
           type="submit"
           class="w-full"
-          :disabled="!isElementReady || isSubmitting"
+          :saving="isSubmitting"
+          saving-label="Processing Payment…"
+          :disabled="!isElementReady"
         >
           <Icon
-            v-if="!isSubmitting"
             name="heroicons:lock-closed"
             class="mr-2 h-4 w-4"
           />
-          <div v-if="isSubmitting" class="flex items-center">
-            <div
-              class="animate-spin rounded-full h-4 w-4 border-b-2 border-current mr-2"
-            ></div>
-            Processing Payment...
-          </div>
-          <span v-else>{{ submitButtonText }}</span>
+          <span>{{ submitButtonText }}</span>
         </AppButton>
 
         <p
@@ -172,7 +167,8 @@ const config = useRuntimeConfig();
 // State
 const isElementLoading = ref(true);
 const isElementReady = ref(false);
-const isSubmitting = ref(false);
+const saving = useSaving();
+const isSubmitting = computed(() => saving.is());
 const error = ref<{ title: string; message: string; refused?: boolean } | null>(null);
 // The community's Stripe mode, from the intent the server made (spec-payments-exact §7).
 const testMode = ref(props.livemode === false);
@@ -188,10 +184,7 @@ watch(
 );
 
 // Computed
-const submitButtonText = computed(() => {
-  if (isSubmitting.value) return `Processing Payment...`;
-  return `Pay ${formatAmount(Number(props.amount))}`;
-});
+const submitButtonText = computed(() => `Pay ${formatAmount(Number(props.amount))}`);
 
 const defaultReturnUrl = computed(() => {
   // Always absolute: Stripe needs a full URL and `new URL` throws on a path.
@@ -226,7 +219,6 @@ const handleError = (message: string, err: any = null) => {
     message: message,
     refused: status === 403,
   };
-  isSubmitting.value = false;
   emit("error", err || new Error(message));
 };
 
@@ -288,18 +280,15 @@ const setupStripeElement = async (clientSecret: string | null) => {
   }
 };
 
-const handleSubmit = async () => {
+const handleSubmit = () => saving.run(pay);
+
+const pay = async () => {
   try {
     if (!stripe || !elements) {
       throw new Error("Stripe not initialized");
     }
 
-    if (isSubmitting.value) {
-      return;
-    }
-
     error.value = null;
-    isSubmitting.value = true;
 
     if (props.beforeConfirm) {
       await props.beforeConfirm();
@@ -356,7 +345,6 @@ const handleSubmit = async () => {
       if (paymentIntent.status === "succeeded" || paymentIntent.status === "processing") {
         if (props.inPlace) {
           // The pay sheet shows the result itself.
-          isSubmitting.value = false;
           emit("success", paymentIntent.id, paymentIntent.status);
         } else {
           // Subscription checkout: on to the return page, as before.
@@ -365,12 +353,13 @@ const handleSubmit = async () => {
           returnUrl.searchParams.set("payment_intent_client_secret", paymentIntent.client_secret || "");
           returnUrl.searchParams.set("redirect_status", "succeeded");
           window.location.href = returnUrl.toString();
+          // Paid: the form holds until the next page replaces it.
+          await new Promise(() => {});
         }
       } else if (
         paymentIntent.status === "requires_action" &&
         paymentIntent.next_action?.type === "verify_with_microdeposits"
       ) {
-        isSubmitting.value = false;
         emit("verify", (paymentIntent.next_action as any).verify_with_microdeposits?.hosted_verification_url ?? "");
       } else if (paymentIntent.status === "requires_action") {
         throw new Error("Additional verification required. Please try again.");

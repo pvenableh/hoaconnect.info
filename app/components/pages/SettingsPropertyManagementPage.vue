@@ -125,6 +125,8 @@ const vendorDot = (v: HoaVendor): { status: "warn" | "neutral"; label: string } 
 // ─────────────────────────── Vendors ───────────────────────────
 const vendors = ref<HoaVendor[]>([]);
 const loadingVendors = ref(true);
+/** The reread after a save keeps the list on screen. */
+const firstVendors = useFirstLoad(loadingVendors, () => orgId.value);
 const showArchived = ref(false);
 
 const loadVendors = async () => {
@@ -169,7 +171,9 @@ const blankVendor = () => ({
 });
 const editing = ref(blankVendor());
 const dialogOpen = ref(false);
-const savingVendor = ref(false);
+const vendorSaving = useSaving();
+/** Archive and Delete on a vendor's row (the desk). */
+const rowSaving = useSaving({ rows: true });
 const isManagement = computed(() => editing.value.category === "management");
 
 const openNew = () => {
@@ -227,7 +231,6 @@ const saveVendor = async () => {
     toast.error("An email is required when email notifications are on");
     return;
   }
-  savingVendor.value = true;
   const payload: Record<string, any> = {
     category: e.category,
     category_other: e.category === "other" ? e.category_other.trim() || null : null,
@@ -248,34 +251,38 @@ const saveVendor = async () => {
     notify_email: isManagement.value ? e.notify_email : null,
     notify_inapp: isManagement.value ? e.notify_inapp : null,
   };
-  try {
-    if (e.id) await vendorsApi.update(e.id, payload as any);
-    else await vendorsApi.create({ ...payload, organization: orgId.value } as any);
-    toast.success("Vendor saved");
-    dialogOpen.value = false;
-    await loadVendors();
-  } catch (err: any) {
-    toast.error(err.message || "Failed to save vendor");
-  } finally {
-    savingVendor.value = false;
-  }
+  await vendorSaving.run(async () => {
+    try {
+      if (e.id) await vendorsApi.update(e.id, payload as any);
+      else await vendorsApi.create({ ...payload, organization: orgId.value } as any);
+      toast.success("Vendor saved");
+      dialogOpen.value = false;
+      await loadVendors();
+    } catch (err: any) {
+      toast.error(err.message || "Failed to save vendor");
+    }
+  });
 };
 
+/** True once written; a refusal says so and answers false. */
 const archiveVendor = async (v: HoaVendor) => {
-  if (!v.id) return;
+  if (!v.id) return false;
   const next = v.status === "archived" ? "active" : "archived";
   try {
     await vendorsApi.update(v.id, { status: next } as any);
     toast.success(next === "archived" ? "Vendor archived" : "Vendor restored");
     await loadVendors();
+    return true;
   } catch (e: any) {
     toast.error(e.message || "Failed to update vendor");
+    return false;
   }
 };
 
+const askDelete = (v: HoaVendor) =>
+  confirm({ title: `Permanently delete ${vendorTitle(v)}?`, body: "Use Archive to keep history instead.", confirmLabel: "Delete", destructive: true });
 const deleteVendor = async (v: HoaVendor) => {
   if (!v.id) return false;
-  if (!(await confirm({ title: `Permanently delete ${vendorTitle(v)}?`, body: "Use Archive to keep history instead.", confirmLabel: "Delete", destructive: true }))) return false;
   try {
     await vendorsApi.remove(v.id);
     toast.success("Vendor deleted");
@@ -286,16 +293,26 @@ const deleteVendor = async (v: HoaVendor) => {
     return false;
   }
 };
+const archiveRow = (v: HoaVendor) => v.id && rowSaving.run(v.id, () => archiveVendor(v), { button: "archive" });
+const deleteRow = async (v: HoaVendor) => {
+  if (v.id && (await askDelete(v))) await rowSaving.run(v.id, () => deleteVendor(v), { button: "delete" });
+};
 
 // On a phone a vendor's Archive and Delete live in its sheet, not on the row.
 const editingVendor = computed(() => vendors.value.find((v) => v.id === editing.value.id) ?? null);
 const archiveEditing = async () => {
-  if (!editingVendor.value) return;
-  await archiveVendor(editingVendor.value);
-  dialogOpen.value = false;
+  const v = editingVendor.value;
+  if (!v) return;
+  await vendorSaving.run("archive", async () => {
+    if (await archiveVendor(v)) dialogOpen.value = false;
+  });
 };
 const deleteEditing = async () => {
-  if (editingVendor.value && (await deleteVendor(editingVendor.value))) dialogOpen.value = false;
+  const v = editingVendor.value;
+  if (!v || !(await askDelete(v))) return;
+  await vendorSaving.run("delete", async () => {
+    if (await deleteVendor(v)) dialogOpen.value = false;
+  });
 };
 
 // ─────────────────────────── Managers ───────────────────────────
@@ -309,7 +326,9 @@ interface ManagerRow {
 }
 const managers = ref<ManagerRow[]>([]);
 const loadingManagers = ref(true);
-const savingGrants = ref<Record<string, boolean>>({});
+const firstManagers = useFirstLoad(loadingManagers, () => orgId.value);
+/** One write per manager; `button` is the switch or preset pressed. */
+const grantSaving = useSaving({ rows: true });
 
 const loadManagers = async () => {
   if (!orgId.value) return;
@@ -328,7 +347,11 @@ const loadManagers = async () => {
   }
 };
 
-const grantValue = (m: ManagerRow, key: string) => m.manager_permissions?.[key] === true;
+/** The switch as set, or as pressed while that is being saved. */
+const grantValue = (m: ManagerRow, key: string) => {
+  const stored = m.manager_permissions?.[key] === true;
+  return grantSaving.is(m.id, key) ? grantSaving.choice(m.id, stored) : stored;
+};
 
 /**
  * Both grant writes go through POST /api/org/managers/grants rather than a
@@ -343,28 +366,31 @@ const saveGrants = async (
   payload: { key: string; value: boolean } | { presetKey: string }
 ) => {
   if (!orgId.value) return null;
-  savingGrants.value[m.id] = true;
-  try {
-    const res = await $fetch<{
-      manager_permissions: Record<string, boolean>;
-      recorded: boolean;
-      recordError: string | null;
-      summary: string | null;
-    }>("/api/org/managers/grants", {
-      method: "POST",
-      body: { orgId: orgId.value, memberId: m.id, ...payload },
-    });
-    m.manager_permissions = res.manager_permissions;
-    // The permission itself is saved either way. Saying so is the honest
-    // version of a green toast on a history with a hole in it.
-    if (res.recordError) toast.warning(res.recordError);
-    return res;
-  } catch (e: any) {
-    toast.error(e.data?.statusMessage || e.message || "Failed to update permission");
-    return null;
-  } finally {
-    savingGrants.value[m.id] = false;
-  }
+  return grantSaving.run(
+    m.id,
+    async () => {
+      try {
+        const res = await $fetch<{
+          manager_permissions: Record<string, boolean>;
+          recorded: boolean;
+          recordError: string | null;
+          summary: string | null;
+        }>("/api/org/managers/grants", {
+          method: "POST",
+          body: { orgId: orgId.value, memberId: m.id, ...payload },
+        });
+        m.manager_permissions = res.manager_permissions;
+        // The permission itself is saved either way. Saying so is the honest
+        // version of a green toast on a history with a hole in it.
+        if (res.recordError) toast.warning(res.recordError);
+        return res;
+      } catch (e: any) {
+        toast.error(e.data?.statusMessage || e.message || "Failed to update permission");
+        return null;
+      }
+    },
+    "key" in payload ? { button: payload.key, choice: payload.value } : { button: `preset:${payload.presetKey}` },
+  );
 };
 
 const toggleGrant = async (m: ManagerRow, key: string, value: boolean) => {
@@ -382,9 +408,10 @@ const presetLabel = (m: ManagerRow) => matchPreset(m.manager_permissions)?.label
 /** Apply a whole preset in one write, which is also how it gets revoked cleanly. */
 const applyPreset = async (m: ManagerRow, key: string) => {
   const preset = presetFor(key);
-  if (!preset) return;
+  if (!preset) return false;
   const res = await saveGrants(m, { presetKey: key });
   if (res) toast.success(`${preset.label} applied`);
+  return !!res;
 };
 
 // On a phone "Set all at once" is a sheet (the desk keeps its button row).
@@ -395,53 +422,51 @@ const openPreset = (m: ManagerRow) => {
   presetManager.value = m;
   presetOpen.value = true;
 };
-const applyPresetFromSheet = async (key: string) => {
-  if (!presetManager.value) return;
-  await applyPreset(presetManager.value, key);
-  presetOpen.value = false;
-};
+const applyPresetFromSheet = async (key: string) => !!presetManager.value && (await applyPreset(presetManager.value, key));
 const currentPresetKey = (m: ManagerRow | null) => (m ? matchPreset(m.manager_permissions)?.key ?? null : null);
 
 const inviteOpen = ref(false);
 const invite = ref({ firstName: "", lastName: "", email: "", preset: "standard" });
-const inviting = ref(false);
+const inviteSaving = useSaving();
+// The template reads them through a function: with a v-model inside nested v-ifs, vue-tsc
+// takes a bare saver for a ref and asks for `.value`.
+const savers = () => ({ vendorSaving, inviteSaving });
 const sendInvite = async () => {
   if (!orgId.value) return;
   if (!invite.value.firstName.trim() || !invite.value.lastName.trim() || !invite.value.email.trim()) {
     toast.error("First name, last name and email are required");
     return;
   }
-  inviting.value = true;
-  try {
-    await $fetch("/api/hoa/invite-member", {
-      method: "POST",
-      body: {
-        email: invite.value.email.trim(),
-        firstName: invite.value.firstName.trim(),
-        lastName: invite.value.lastName.trim(),
-        organizationId: orgId.value,
-        roleId: PM_ROLE,
-        // Parked on the invitation; copied onto the member row on acceptance.
-        // Deciding this now, while thinking about who this person is, beats
-        // deciding it days later from a row of switches.
-        grantPreset: invite.value.preset,
-      },
-    });
-    toast.success("Invitation sent");
-    inviteOpen.value = false;
-    invite.value = { firstName: "", lastName: "", email: "", preset: "standard" };
-  } catch (e: any) {
-    toast.error(e.data?.message || e.message || "Failed to send invitation");
-  } finally {
-    inviting.value = false;
-  }
+  await inviteSaving.run(async () => {
+    try {
+      await $fetch("/api/hoa/invite-member", {
+        method: "POST",
+        body: {
+          email: invite.value.email.trim(),
+          firstName: invite.value.firstName.trim(),
+          lastName: invite.value.lastName.trim(),
+          organizationId: orgId.value,
+          roleId: PM_ROLE,
+          // Parked on the invitation; copied onto the member row on acceptance.
+          // Deciding this now, while thinking about who this person is, beats
+          // deciding it days later from a row of switches.
+          grantPreset: invite.value.preset,
+        },
+      });
+      toast.success("Invitation sent");
+      inviteOpen.value = false;
+      invite.value = { firstName: "", lastName: "", email: "", preset: "standard" };
+    } catch (e: any) {
+      toast.error(e.data?.message || e.message || "Failed to send invitation");
+    }
+  });
 };
 
 // ─────────────────────────── Routing ───────────────────────────
 const ROUTING_OPTIONS = [...MANAGEMENT_ROLE_OPTIONS, { value: "none", label: "Don't notify a vendor" }] as const;
 const routing = ref<{ board_default: boolean; map: Record<string, string> }>({ board_default: true, map: {} });
 const loadingRouting = ref(true);
-const savingRouting = ref(false);
+const routingSaving = useSaving();
 
 const loadRouting = async () => {
   if (!orgId.value) return;
@@ -460,18 +485,18 @@ const loadRouting = async () => {
 };
 
 const saveRouting = async () => {
-  if (!orgId.value) return false;
-  savingRouting.value = true;
-  try {
-    await orgApi.update(orgId.value, { inquiry_routing: routing.value } as any);
-    toast.success("Routing saved");
-    return true;
-  } catch (e: any) {
-    toast.error(e.message || "Failed to save routing");
-    return false;
-  } finally {
-    savingRouting.value = false;
-  }
+  const org = orgId.value;
+  if (!org) return false;
+  return !!(await routingSaving.run(async () => {
+    try {
+      await orgApi.update(org, { inquiry_routing: routing.value } as any);
+      toast.success("Routing saved");
+      return true;
+    } catch (e: any) {
+      toast.error(e.message || "Failed to save routing");
+      return false;
+    }
+  }));
 };
 
 // Phone: the board switch saves as it flips (back if the save fails); the
@@ -485,8 +510,9 @@ const setBoardDefault = async (v: boolean) => {
 const saveRoutingMap = async (map: Record<string, string>) => {
   const before = routing.value.map;
   routing.value.map = map;
-  if (await saveRouting()) routingOpen.value = false;
-  else routing.value.map = before;
+  const ok = await saveRouting();
+  if (!ok) routing.value.map = before;
+  return ok;
 };
 
 watch(orgId, () => {
@@ -525,7 +551,7 @@ watch(orgId, () => {
               {{ showArchived ? "Active" : "Archive" }}
             </AppButton>
           </div>
-          <div v-if="loadingVendors" class="py-10 text-center t-text-muted">Loading…</div>
+          <div v-if="firstVendors" class="py-10 text-center t-text-muted">Loading…</div>
           <div v-else-if="!visibleVendors.length" class="ios-card">
             <AppEmptyState
               icon="lucide:contact"
@@ -567,7 +593,7 @@ watch(orgId, () => {
               </div>
             </div>
             <CardContent>
-              <div v-if="loadingVendors" class="py-10 text-center t-text-muted">Loading…</div>
+              <div v-if="firstVendors" class="py-10 text-center t-text-muted">Loading…</div>
               <div v-else-if="!visibleVendors.length" class="py-10 text-center t-text-muted">
                 {{ showArchived ? "No archived vendors." : "No vendors yet. Add your management company, attorney, etc." }}
               </div>
@@ -589,10 +615,10 @@ watch(orgId, () => {
                   <AppButton variant="ghost" size="icon-sm" @click="openEdit(v)" title="Edit" aria-label="Edit">
                     <Icon name="lucide:pencil" class="h-4 w-4" />
                   </AppButton>
-                  <AppButton variant="ghost" size="icon-sm" @click="archiveVendor(v)" :title="v.status === 'archived' ? 'Restore' : 'Archive'" :aria-label="v.status === 'archived' ? 'Restore' : 'Archive'">
+                  <AppButton variant="ghost" size="icon-sm" :saving="rowSaving.is(v.id!, 'archive')" saving-label="…" :disabled="rowSaving.is(v.id!)" @click="archiveRow(v)" :title="v.status === 'archived' ? 'Restore' : 'Archive'" :aria-label="v.status === 'archived' ? 'Restore' : 'Archive'">
                     <Icon :name="v.status === 'archived' ? 'lucide:archive-restore' : 'lucide:archive'" class="h-4 w-4" />
                   </AppButton>
-                  <AppButton variant="ghost" size="icon-sm" class="text-destructive" @click="deleteVendor(v)" title="Delete" aria-label="Delete">
+                  <AppButton variant="ghost" size="icon-sm" class="text-destructive" :saving="rowSaving.is(v.id!, 'delete')" saving-label="…" :disabled="rowSaving.is(v.id!)" @click="deleteRow(v)" title="Delete" aria-label="Delete">
                     <Icon name="lucide:trash-2" class="h-4 w-4" />
                   </AppButton>
                 </div>
@@ -606,7 +632,7 @@ watch(orgId, () => {
           <AppButton class="w-full" data-testid="manager-invite" @click="inviteOpen = true">
             <Icon name="lucide:user-plus" class="h-4 w-4 mr-1.5" />Invite manager
           </AppButton>
-          <div v-if="loadingManagers" class="py-10 text-center t-text-muted">Loading…</div>
+          <div v-if="firstManagers" class="py-10 text-center t-text-muted">Loading…</div>
           <AppGroupedList v-else-if="!managers.length" empty empty-icon="lucide:user-cog" empty-title="No property managers yet" empty-description="Invite one to grant scoped access." />
           <template v-else>
             <section v-for="m in managers" :key="m.id" class="space-y-2" :data-manager="m.id">
@@ -621,7 +647,7 @@ watch(orgId, () => {
                   button
                   title="Set all at once"
                   :trailing="presetLabel(m) ?? 'Custom'"
-                  :disabled="savingGrants[m.id]"
+                  :disabled="grantSaving.is(m.id)"
                   data-testid="manager-preset-open"
                   @click="openPreset(m)"
                 />
@@ -634,7 +660,7 @@ watch(orgId, () => {
                   </div>
                   <AppSwitch
                     :model-value="grantValue(m, g.key)"
-                    :disabled="savingGrants[m.id]"
+                    :disabled="grantSaving.is(m.id)"
                     :aria-label="`${g.label}, ${managerName(m)}`"
                     @update:model-value="(v) => toggleGrant(m, g.key, v)"
                   />
@@ -656,7 +682,7 @@ watch(orgId, () => {
               </AppButton>
             </div>
             <CardContent>
-              <div v-if="loadingManagers" class="py-10 text-center t-text-muted">Loading…</div>
+              <div v-if="firstManagers" class="py-10 text-center t-text-muted">Loading…</div>
               <div v-else-if="!managers.length" class="py-10 text-center t-text-muted">
                 No property managers yet. Invite one to grant scoped access.
               </div>
@@ -683,7 +709,9 @@ watch(orgId, () => {
                       variant="outline"
                       size="sm"
                       class="text-xs h-7"
-                      :disabled="savingGrants[m.id]"
+                      :saving="grantSaving.is(m.id, `preset:${p.key}`)"
+                      saving-label="Applying…"
+                      :disabled="grantSaving.is(m.id)"
                       :title="p.description"
                       @click="applyPreset(m, p.key)"
                     >
@@ -699,7 +727,7 @@ watch(orgId, () => {
                       </div>
                       <AppSwitch
                         :model-value="grantValue(m, g.key)"
-                        :disabled="savingGrants[m.id]"
+                        :disabled="grantSaving.is(m.id)"
                         @update:model-value="(v) => toggleGrant(m, g.key, v)"
                       />
                     </div>
@@ -732,7 +760,7 @@ watch(orgId, () => {
                 </div>
                 <AppSwitch
                   :model-value="routing.board_default"
-                  :disabled="savingRouting"
+                  :disabled="routingSaving.is()"
                   aria-label="Always notify the board"
                   data-testid="routing-board-default"
                   @update:model-value="setBoardDefault"
@@ -754,7 +782,7 @@ watch(orgId, () => {
               <CardTitle>Inquiry routing</CardTitle>
               <CardDescription>Decide which management vendor is notified for each kind of inquiry.</CardDescription>
             </div>
-            <CardContent>
+            <CardContent :ref="routingSaving.root">
               <div v-if="loadingRouting" class="py-10 text-center t-text-muted">Loading…</div>
               <template v-else>
                 <div class="flex items-center justify-between gap-3 p-4 rounded-lg border t-bg-subtle mb-4">
@@ -777,9 +805,7 @@ watch(orgId, () => {
                 <p class="text-xs t-text-muted mt-3">Routes to active vendors in the <strong>Management</strong> category whose role matches.</p>
 
                 <div class="flex justify-end pt-4">
-                  <AppButton :disabled="savingRouting" @click="saveRouting">
-                    {{ savingRouting ? "Saving…" : "Save routing" }}
-                  </AppButton>
+                  <AppButton :saving="routingSaving.is()" @click="saveRouting">Save routing</AppButton>
                 </div>
               </template>
             </CardContent>
@@ -795,7 +821,7 @@ watch(orgId, () => {
       description="A service provider for this community."
       size="md"
     >
-        <form id="vendor-form" class="ui-kit space-y-4" @submit.prevent="saveVendor">
+        <form id="vendor-form" :ref="savers().vendorSaving.root" class="ui-kit space-y-4" @submit.prevent="saveVendor">
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div class="space-y-1.5">
               <Label>Category</Label>
@@ -901,20 +927,18 @@ watch(orgId, () => {
 
           <!-- Phone: the row's Archive and Delete live here -->
           <div v-if="phone && editingVendor" class="flex gap-2 pt-2" data-testid="vendor-sheet-verbs">
-            <AppButton type="button" variant="outline" class="flex-1" data-testid="vendor-archive" @click="archiveEditing">
+            <AppButton type="button" variant="outline" class="flex-1" :saving="savers().vendorSaving.is('archive')" data-testid="vendor-archive" @click="archiveEditing">
               <Icon :name="editingVendor.status === 'archived' ? 'lucide:archive-restore' : 'lucide:archive'" class="h-4 w-4 mr-1.5" />
               {{ editingVendor.status === "archived" ? "Restore" : "Archive" }}
             </AppButton>
-            <AppButton type="button" variant="ghost" class="flex-1 text-destructive" data-testid="vendor-delete" @click="deleteEditing">
+            <AppButton type="button" variant="ghost" class="flex-1 text-destructive" :saving="savers().vendorSaving.is('delete')" saving-label="Deleting…" data-testid="vendor-delete" @click="deleteEditing">
               <Icon name="lucide:trash-2" class="h-4 w-4 mr-1.5" />Delete
             </AppButton>
           </div>
         </form>
         <template #footer>
           <AppButton type="button" variant="outline" @click="dialogOpen = false">Cancel</AppButton>
-          <AppButton type="submit" form="vendor-form" :disabled="savingVendor">
-            {{ savingVendor ? "Saving…" : "Save vendor" }}
-          </AppButton>
+          <AppButton type="submit" form="vendor-form" :saving="savers().vendorSaving.is()">Save vendor</AppButton>
         </template>
     </AppBottomSheet>
 
@@ -922,16 +946,14 @@ watch(orgId, () => {
       v-model:open="presetOpen"
       :name="presetManager ? managerName(presetManager) : ''"
       :current="currentPresetKey(presetManager)"
-      :busy="presetManager ? savingGrants[presetManager.id] : false"
-      @apply="applyPresetFromSheet"
+      :apply="applyPresetFromSheet"
     />
     <PropertyManagementRoutingSheet
       v-model:open="routingOpen"
       :map="routing.map"
       :types="requestTypeList"
       :options="ROUTING_OPTIONS"
-      :busy="savingRouting"
-      @save="saveRoutingMap"
+      :save="saveRoutingMap"
     />
 
     <!-- Invite dialog -->
@@ -941,7 +963,7 @@ watch(orgId, () => {
       description="Pick what they can do now — it takes effect the moment they accept."
       size="md"
     >
-        <form id="invite-property-manager-form" class="ui-kit space-y-4" @submit.prevent="sendInvite">
+        <form id="invite-property-manager-form" :ref="savers().inviteSaving.root" class="ui-kit space-y-4" @submit.prevent="sendInvite">
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div class="space-y-1.5">
               <Label>First name</Label>
@@ -986,9 +1008,7 @@ watch(orgId, () => {
         </form>
         <template #footer>
           <AppButton type="button" variant="outline" @click="inviteOpen = false">Cancel</AppButton>
-          <AppButton type="submit" form="invite-property-manager-form" :disabled="inviting">
-            {{ inviting ? "Sending…" : "Send invitation" }}
-          </AppButton>
+          <AppButton type="submit" form="invite-property-manager-form" :saving="savers().inviteSaving.is()" saving-label="Sending…">Send invitation</AppButton>
         </template>
     </AppBottomSheet>
   </div>

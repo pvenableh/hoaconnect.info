@@ -22,7 +22,9 @@ const props = defineProps<{
   chosen: boolean;
   /** Show the Vote button. */
   votable: boolean;
+  /** A vote is being saved: this one's when `saving`, else another option's. */
   busy: boolean;
+  saving?: boolean;
   /** Whether a tap adds to a set of choices (multiple-choice poll). */
   multiple: boolean;
 }>();
@@ -120,6 +122,7 @@ const voteLabel = computed(() => {
         <AppButton
           type="button"
           :variant="chosen ? 'outline' : 'default'"
+          :saving="saving"
           :disabled="busy || (chosen && kind === 'ballot')"
           :data-testid="`vote-${option.key}`"
           @click="emit('vote', option.key)"

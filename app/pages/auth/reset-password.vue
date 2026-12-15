@@ -6,7 +6,7 @@ definePageMeta({ layout: "auth-blank" });
 const router = useRouter();
 const route = useRoute();
 const { resetPassword } = useDirectusAuth();
-const isLoading = ref(false);
+const saving = useSaving();
 const done = ref(false);
 
 // Get token from query params (e.g., /auth/reset-password?token=abc123)
@@ -20,19 +20,18 @@ const handleSubmit = async (values: { password: string; token: string }) => {
     return;
   }
 
-  isLoading.value = true;
-  try {
-    await resetPassword(values.token, values.password);
-    // The form's success state carries the "Continue to login" button.
-    done.value = true;
-  } catch (error: any) {
-    toast.error("Reset failed", {
-      description:
-        error.message || "Please try again or request a new reset link.",
-    });
-  } finally {
-    isLoading.value = false;
-  }
+  await saving.run(async () => {
+    try {
+      await resetPassword(values.token, values.password);
+      // The form's success state carries the "Continue to login" button.
+      done.value = true;
+    } catch (error: any) {
+      toast.error("Reset failed", {
+        description:
+          error.message || "Please try again or request a new reset link.",
+      });
+    }
+  });
 };
 
 const handleLogin = () => {
@@ -42,12 +41,14 @@ const handleLogin = () => {
 
 <template>
   <AuthShell back-to="/auth/login" back-label="Back to login">
-    <AuthPasswordResetForm
-      :token="token"
-      :done="done"
-      :is-loading="isLoading"
-      @submit="handleSubmit"
-      @login="handleLogin"
-    />
+    <div :ref="saving.root">
+      <AuthPasswordResetForm
+        :token="token"
+        :done="done"
+        :saving="saving.is()"
+        @submit="handleSubmit"
+        @login="handleLogin"
+      />
+    </div>
   </AuthShell>
 </template>

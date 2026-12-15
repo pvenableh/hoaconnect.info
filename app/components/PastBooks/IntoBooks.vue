@@ -41,7 +41,9 @@ const sheet = ref<Sheet | null>(null);
 const sheetOpen = computed({ get: () => !!sheet.value, set: (v) => !v && (sheet.value = null) });
 const amount = ref("");
 const hold = ref(true);
-const busy = ref(false);
+const saving = useSaving();
+/** Each waiting list's Withdraw. */
+const withdrawing = useSaving({ rows: true });
 const error = ref("");
 const clientKey = ref("");
 
@@ -64,40 +66,41 @@ const sheetTitle = computed(() =>
 
 async function send() {
   const s = sheet.value;
-  if (!s || busy.value) return;
-  busy.value = true;
-  error.value = "";
-  try {
-    const base = `/api/org/past-books/years/${props.year}`;
-    if (s.kind === "fund") {
-      if (!amountCents.value) throw new Error("Enter the amount.");
-      await $fetch(`${base}/adjustments`, { method: "POST", body: { orgId: props.orgId, clientKey: clientKey.value, fundId: s.fund.fundId, amount: amountCents.value / 100 } });
-    } else if (s.kind === "brought_forward") {
-      await $fetch(`${base}/brought-forward`, { method: "POST", body: { orgId: props.orgId, clientKey: clientKey.value } });
-    } else {
-      await $fetch(`${base}/paid-ahead`, { method: "POST", body: { orgId: props.orgId, clientKey: clientKey.value, hold: hold.value } });
+  if (!s) return;
+  await saving.run(async () => {
+    error.value = "";
+    try {
+      const base = `/api/org/past-books/years/${props.year}`;
+      if (s.kind === "fund") {
+        if (!amountCents.value) throw new Error("Enter the amount.");
+        await $fetch(`${base}/adjustments`, { method: "POST", body: { orgId: props.orgId, clientKey: clientKey.value, fundId: s.fund.fundId, amount: amountCents.value / 100 } });
+      } else if (s.kind === "brought_forward") {
+        await $fetch(`${base}/brought-forward`, { method: "POST", body: { orgId: props.orgId, clientKey: clientKey.value } });
+      } else {
+        await $fetch(`${base}/paid-ahead`, { method: "POST", body: { orgId: props.orgId, clientKey: clientKey.value, hold: hold.value } });
+      }
+      toast.success("Sent to the board");
+      sheet.value = null;
+      emit("asked");
+      await load();
+    } catch (e) {
+      error.value = errorOf(e);
+      if (((e as { statusCode?: number })?.statusCode ?? 500) < 500) clientKey.value = crypto.randomUUID();
     }
-    toast.success("Sent to the board");
-    sheet.value = null;
-    emit("asked");
-    await load();
-  } catch (e) {
-    error.value = errorOf(e);
-    if (((e as { statusCode?: number })?.statusCode ?? 500) < 500) clientKey.value = crypto.randomUUID();
-  } finally {
-    busy.value = false;
-  }
+  });
 }
 
 async function withdraw(approvalId: string, words: string) {
   if (!(await confirm({ title: `Withdraw ${words}?`, body: "The board will not be asked. You can send it again.", confirmLabel: "Withdraw" }))) return;
-  try {
-    await $fetch(`/api/org/money/opening/paid-ahead/${approvalId}/withdraw`, { method: "POST", body: { orgId: props.orgId } });
-    toast.success("Withdrawn");
-    await load();
-  } catch (e) {
-    toast.error(errorOf(e));
-  }
+  await withdrawing.run(approvalId, async () => {
+    try {
+      await $fetch(`/api/org/money/opening/paid-ahead/${approvalId}/withdraw`, { method: "POST", body: { orgId: props.orgId } });
+      toast.success("Withdrawn");
+      await load();
+    } catch (e) {
+      toast.error(errorOf(e));
+    }
+  });
 }
 
 const FUND_STATE: Record<AdjustmentProposal["state"], string> = {
@@ -152,7 +155,7 @@ const listWords = (l: IntoBooksAnswer["lists"][number]) =>
         <ul v-if="waitingLists.length" class="space-y-1" data-testid="waiting-lists">
           <li v-for="l in waitingLists" :key="l.approvalId" class="flex flex-wrap items-center justify-between gap-2 text-sm">
             <span class="t-text"><AppStatusDot tone="info" label="Waiting for the board" /> {{ listWords(l) }}</span>
-            <AppButton v-if="l.mine && a.canAsk" size="sm" variant="ghost" @click="withdraw(l.approvalId, listWords(l))">Withdraw</AppButton>
+            <AppButton v-if="l.mine && a.canAsk" size="sm" variant="ghost" :saving="withdrawing.is(l.approvalId)" saving-label="Withdrawing…" @click="withdraw(l.approvalId, listWords(l))">Withdraw</AppButton>
           </li>
         </ul>
 
@@ -189,7 +192,7 @@ const listWords = (l: IntoBooksAnswer["lists"][number]) =>
     </template>
 
     <AppBottomSheet v-model:open="sheetOpen" :title="sheetTitle" size="md">
-      <form v-if="sheet" class="space-y-4" novalidate data-testid="into-books-sheet" @submit.prevent="send">
+      <form v-if="sheet" :ref="saving.root" class="space-y-4" novalidate data-testid="into-books-sheet" @submit.prevent="send">
         <template v-if="sheet.kind === 'fund'">
           <p class="text-sm t-text">{{ askWords(sheet.fund) }}, dated your start, {{ a?.startDate ? fdate(a.startDate) : "" }}.</p>
           <div class="space-y-1.5">
@@ -213,9 +216,7 @@ const listWords = (l: IntoBooksAnswer["lists"][number]) =>
         <p v-if="error" role="alert" class="text-sm text-destructive">{{ error }}</p>
         <div class="flex justify-end gap-2">
           <AppButton type="button" variant="outline" @click="sheet = null">Cancel</AppButton>
-          <AppButton type="submit" :disabled="busy" data-testid="ib-send">
-            <Icon v-if="busy" name="lucide:loader-2" class="w-4 h-4 mr-1.5 animate-spin" />Ask the Board
-          </AppButton>
+          <AppButton type="submit" :saving="saving.is()" saving-label="Sending…" data-testid="ib-send">Ask the Board</AppButton>
         </div>
       </form>
     </AppBottomSheet>

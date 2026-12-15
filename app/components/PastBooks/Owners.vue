@@ -48,7 +48,7 @@ const { confirm, prompt } = useConfirm();
 const part = ref<OwnersAnswer | null>(null);
 const unitId = ref("");
 const failed = ref("");
-const busy = ref(false);
+const saving = useSaving();
 
 async function load() {
   failed.value = "";
@@ -68,22 +68,20 @@ const canWrite = computed(() => !!part.value?.canShare && !props.readOnly);
 const open = computed(() => (part.value?.notes ?? []).filter((n) => n.state === "open").length);
 
 async function setShared(share: boolean) {
-  if (busy.value) return;
   const ok = await confirm(share
     ? { title: `Share ${props.year} with owners?`, body: "Each owner sees their own home's months on My account, only for the time they owned it, as reference beside their balance. Nothing is sent to them. Sharing before you bring balances forward lets owners check their months first.", confirmLabel: "Share With Owners" }
     : { title: `Take ${props.year} back from owners?`, body: "Owners no longer see it. Their notes stay here.", confirmLabel: "Unshare" });
   if (!ok) return;
-  busy.value = true;
-  try {
-    await $fetch(`/api/org/past-books/years/${props.year}/${share ? "share" : "unshare"}`, { method: "POST", body: { orgId: props.orgId } });
-    toast.success(share ? `${props.year} shared with owners` : `${props.year} taken back`);
-    await load();
-    emit("changed");
-  } catch (e) {
-    toast.error(errorOf(e));
-  } finally {
-    busy.value = false;
-  }
+  await saving.run("share", async () => {
+    try {
+      await $fetch(`/api/org/past-books/years/${props.year}/${share ? "share" : "unshare"}`, { method: "POST", body: { orgId: props.orgId } });
+      toast.success(share ? `${props.year} shared with owners` : `${props.year} taken back`);
+      await load();
+      emit("changed");
+    } catch (e) {
+      toast.error(errorOf(e));
+    }
+  });
 }
 
 // ── Homes waiting for a start date ──────────────────────────────────────────
@@ -94,7 +92,7 @@ const ownerRow = (unitId: string, linkId: string) => buildOrgPath(`/admin/units/
 /** One home at a time: never a blanket answer. */
 async function confirmBefore(h: NoStart["homes"][number]) {
   const n = part.value?.noStart;
-  if (!n || busy.value) return;
+  if (!n) return;
   const who = h.owners.map((o) => o.name).join(" and ");
   const ended = h.ended.map((e) => `${e.name}'s ownership ended ${fdate(e.endDate)}.`);
   const ok = await confirm({
@@ -103,17 +101,16 @@ async function confirmBefore(h: NoStart["homes"][number]) {
     confirmLabel: "Yes, Before " + n.oldestYear,
   });
   if (!ok) return;
-  busy.value = true;
-  try {
-    await $fetch(`/api/org/past-books/years/${props.year}/owned-before`, { method: "POST", body: { orgId: props.orgId, unitId: h.unitId } });
-    toast.success(`${h.label}: start date saved`);
-    await load();
-    emit("changed");
-  } catch (e) {
-    toast.error(errorOf(e));
-  } finally {
-    busy.value = false;
-  }
+  await saving.run(h.unitId, async () => {
+    try {
+      await $fetch(`/api/org/past-books/years/${props.year}/owned-before`, { method: "POST", body: { orgId: props.orgId, unitId: h.unitId } });
+      toast.success(`${h.label}: start date saved`);
+      await load();
+      emit("changed");
+    } catch (e) {
+      toast.error(errorOf(e));
+    }
+  });
 }
 
 // ── Preview as an owner ─────────────────────────────────────────────────────
@@ -144,32 +141,32 @@ async function answer(n: OwnersAnswer["notes"][number]) {
     maxLength: 2000,
     defaultValue: n.answer ?? "",
     confirmLabel: "Send Answer",
+    // Written before the dialog closes, so a refusal keeps what was typed.
+    save: async (answer) => {
+      await $fetch(`/api/org/past-books/notes/${n.id}/answer`, { method: "POST", body: { orgId: props.orgId, answer } });
+      await load();
+    },
   });
-  if (text == null) return;
-  try {
-    await $fetch(`/api/org/past-books/notes/${n.id}/answer`, { method: "POST", body: { orgId: props.orgId, answer: text } });
-    toast.success("Answer sent");
-    await load();
-  } catch (e) {
-    toast.error(errorOf(e));
-  }
+  if (text != null) toast.success("Answer sent");
 }
 
 async function removeLoad(l: OwnersAnswer["loads"][number]) {
   if (!(await confirm({ title: "Remove these earlier records?", body: `${l.rows.toLocaleString("en-US")} rows for ${l.homes} homes, ${fdate(l.first)} to ${fdate(l.last)}.`, confirmLabel: "Remove Records", destructive: true }))) return;
-  try {
-    await $fetch(`/api/org/past-books/reference/${encodeURIComponent(l.importKey)}`, { method: "DELETE", query: { orgId: props.orgId } });
-    toast.success("Earlier records removed");
-    emit("changed");
-    await load();
-  } catch (e) {
-    toast.error(errorOf(e));
-  }
+  await saving.run(l.importKey, async () => {
+    try {
+      await $fetch(`/api/org/past-books/reference/${encodeURIComponent(l.importKey)}`, { method: "DELETE", query: { orgId: props.orgId } });
+      toast.success("Earlier records removed");
+      emit("changed");
+      await load();
+    } catch (e) {
+      toast.error(errorOf(e));
+    }
+  });
 }
 </script>
 
 <template>
-  <div class="space-y-6" data-testid="past-owners">
+  <div :ref="saving.root" class="space-y-6" data-testid="past-owners">
     <p v-if="failed" class="text-sm text-destructive" role="alert">{{ failed }} <AppButton variant="link" size="sm" class="h-auto p-0" @click="load">Try Again</AppButton></p>
     <div v-else-if="!part" class="py-10 flex justify-center"><span class="spinner-ios" role="status" aria-label="Loading" /></div>
     <template v-else>
@@ -188,13 +185,13 @@ async function removeLoad(l: OwnersAnswer["loads"][number]) {
                 · <NuxtLink :to="ownerRow(h.unitId, o.linkId)" class="underline">{{ o.name }}</NuxtLink>
               </template>
             </span>
-            <AppButton v-if="canWrite" size="sm" variant="outline" :disabled="busy" data-testid="owned-before" @click="confirmBefore(h)">Owned This Home Before {{ part.noStart.oldestYear }}</AppButton>
+            <AppButton v-if="canWrite" size="sm" variant="outline" :saving="saving.is(h.unitId)" data-testid="owned-before" @click="confirmBefore(h)">Owned This Home Before {{ part.noStart.oldestYear }}</AppButton>
           </li>
         </ul>
         <p v-if="canWrite && !part.shared && part.source === 'statements'" class="type-meta t-text-muted">Share before you bring balances forward: owners can check their own months first.</p>
         <div v-if="canWrite" class="flex gap-2">
-          <AppButton v-if="!part.shared" size="sm" :disabled="busy || !!part.shareProblem" data-testid="share-year" @click="setShared(true)">Share With Owners</AppButton>
-          <AppButton v-else size="sm" variant="outline" :disabled="busy" data-testid="unshare-year" @click="setShared(false)">Unshare</AppButton>
+          <AppButton v-if="!part.shared" size="sm" :saving="saving.is('share')" :disabled="!!part.shareProblem" data-testid="share-year" @click="setShared(true)">Share With Owners</AppButton>
+          <AppButton v-else size="sm" variant="outline" :saving="saving.is('share')" data-testid="unshare-year" @click="setShared(false)">Unshare</AppButton>
         </div>
       </section>
 
@@ -236,7 +233,7 @@ async function removeLoad(l: OwnersAnswer["loads"][number]) {
         <ul class="divide-y" data-testid="reference-loads">
           <li v-for="l in part.loads" :key="l.importKey" class="py-2 flex flex-wrap items-center justify-between gap-2 text-sm">
             <span class="t-text">{{ l.rows.toLocaleString("en-US") }} rows · {{ l.homes }} homes · {{ fdate(l.first) }} to {{ fdate(l.last) }}</span>
-            <AppButton v-if="canWrite" size="sm" variant="ghost" @click="removeLoad(l)">Remove</AppButton>
+            <AppButton v-if="canWrite" size="sm" variant="ghost" :saving="saving.is(l.importKey)" saving-label="Removing…" @click="removeLoad(l)">Remove</AppButton>
           </li>
         </ul>
       </section>

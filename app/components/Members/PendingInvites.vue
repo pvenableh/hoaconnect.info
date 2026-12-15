@@ -19,33 +19,31 @@ const { confirm } = useConfirm();
 const formatDate = (date: string) => new Date(date).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" });
 const isExpired = (expiresAt: string) => new Date(expiresAt) < new Date();
 
-const cancellingInvitation = ref<string | null>(null);
+/** One per invitation, so two rows can save side by side. */
+const saving = useSaving({ rows: true });
 const handleCancelInvitation = async (invitationId: string) => {
   if (!(await confirm({ title: "Cancel this invitation?", confirmLabel: "Cancel Invitation", cancelLabel: "Keep", destructive: true }))) return;
-  cancellingInvitation.value = invitationId;
-  try {
-    await $fetch("/api/hoa/cancel-invitation", { method: "POST", body: { invitationId } });
-    toast.success("Invitation canceled");
-    emit("changed");
-  } catch (error: any) {
-    toast.error(error.data?.message || "Failed to cancel invitation");
-  } finally {
-    cancellingInvitation.value = null;
-  }
+  await saving.run(invitationId, async () => {
+    try {
+      await $fetch("/api/hoa/cancel-invitation", { method: "POST", body: { invitationId } });
+      toast.success("Invitation canceled");
+      emit("changed");
+    } catch (error: any) {
+      toast.error(error.data?.message || "Failed to cancel invitation");
+    }
+  }, { button: "cancel" });
 };
 
-const resendingInvitation = ref<string | null>(null);
 const handleResendInvitation = async (invitationId: string) => {
-  resendingInvitation.value = invitationId;
-  try {
-    await $fetch("/api/hoa/resend-invitation", { method: "POST", body: { invitationId } });
-    toast.success("Invitation resent successfully");
-    emit("changed");
-  } catch (error: any) {
-    toast.error(error.data?.message || "Failed to resend invitation");
-  } finally {
-    resendingInvitation.value = null;
-  }
+  await saving.run(invitationId, async () => {
+    try {
+      await $fetch("/api/hoa/resend-invitation", { method: "POST", body: { invitationId } });
+      toast.success("Invitation resent successfully");
+      emit("changed");
+    } catch (error: any) {
+      toast.error(error.data?.message || "Failed to resend invitation");
+    }
+  }, { button: "resend" });
 };
 </script>
 
@@ -109,28 +107,21 @@ const handleResendInvitation = async (invitationId: string) => {
                 @click="handleResendInvitation(invitation.id)"
                 variant="outline"
                 size="sm"
-                :disabled="resendingInvitation === invitation.id"
+                :saving="saving.is(invitation.id, 'resend')"
+                saving-label="Sending…"
+                :disabled="saving.is(invitation.id)"
               >
-                <Icon
-                  v-if="resendingInvitation === invitation.id"
-                  name="lucide:loader-2"
-                  class="w-4 h-4 animate-spin"
-                />
-                <Icon v-else name="lucide:send" class="w-4 h-4" />
+                <Icon name="lucide:send" class="w-4 h-4" />
                 <span class="ml-1 hidden sm:inline">Resend</span>
               </AppButton>
               <AppButton
                 @click="handleCancelInvitation(invitation.id)"
                 variant="destructive"
                 size="sm"
-                :disabled="cancellingInvitation === invitation.id"
+                :saving="saving.is(invitation.id, 'cancel')"
+                :disabled="saving.is(invitation.id)"
               >
-                <Icon
-                  v-if="cancellingInvitation === invitation.id"
-                  name="lucide:loader-2"
-                  class="w-4 h-4 animate-spin"
-                />
-                <Icon v-else name="lucide:x" class="w-4 h-4" />
+                <Icon name="lucide:x" class="w-4 h-4" />
                 <span class="ml-1 hidden sm:inline">Cancel</span>
               </AppButton>
             </div>

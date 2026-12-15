@@ -25,7 +25,16 @@ const GROUPS = MODULE_GROUPS;
 
 const modules = ref<Record<string, unknown>>({ ...(((props.organization as any).modules ?? {}) as Record<string, unknown>) });
 const locks = ref<Record<string, { reason: string }>>({});
-const busy = ref<Record<string, boolean>>({});
+const saving = useSaving({ rows: true });
+/** What the page shows: a switch still saving keeps the value pressed, whatever another switch's reply or a reread says. */
+const shown = computed(() => ({
+  ...modules.value,
+  ...Object.fromEntries(
+    GROUPS.flatMap((g) => g.modules)
+      .filter((m) => saving.is(m.key))
+      .map((m) => [m.key, saving.choice(m.key, modules.value[m.key])])
+  ),
+}));
 
 watch(
   () => (props.organization as any).modules,
@@ -45,10 +54,10 @@ async function loadLocks() {
 }
 onMounted(loadLocks);
 
-const stateOf = (key: string) => featureState({ modules: modules.value, feature_locks: locks.value }, key);
+const stateOf = (key: string) => featureState({ modules: shown.value, feature_locks: locks.value }, key);
 const isLocked = (key: string) => stateOf(key).state === "locked";
 /** The switch shows the feature's own stored choice; a lock reads as off. */
-const checked = (key: string) => !isLocked(key) && modules.value[key] !== false;
+const checked = (key: string) => !isLocked(key) && shown.value[key] !== false;
 const dimmed = (key: string) => {
   const s = stateOf(key);
   return s.state !== "on" && !!(s as { via?: string }).via;
@@ -69,32 +78,22 @@ const onLevelChanged = (next: Record<string, unknown>) => {
 const { reload: reloadAiAccess } = useAiAccess();
 
 async function toggle(key: string, enabled: boolean) {
-  if (busy.value[key] || isLocked(key)) return;
-  const before = modules.value[key];
-  busy.value = { ...busy.value, [key]: true };
-  modules.value = { ...modules.value, [key]: enabled };
-  try {
-    const r = await $fetch<{ modules: Record<string, unknown> }>(`/api/hoa/modules/${key}`, {
-      method: "PATCH",
-      body: { orgId: props.organization.id, enabled },
-    });
-    // Another switch still saving keeps the value it shows until its own reply.
-    const pending = Object.fromEntries(
-      Object.keys(busy.value)
-        .filter((k) => k !== key && busy.value[k])
-        .map((k) => [k, modules.value[k]])
-    );
-    modules.value = { ...r.modules, ...pending };
-    emit("updated", { ...props.organization, modules: r.modules } as HoaOrganization);
-    // Turning an assistant switch on changes who may use what.
-    if (key.startsWith("ai")) void reloadAiAccess();
-  } catch (e: any) {
-    modules.value = { ...modules.value, [key]: before };
-    if (e?.data?.data?.state === "locked" || e?.statusCode === 403) await loadLocks();
-    toast.error(e?.data?.data?.reason || e?.data?.message || e?.message || "Could not save that switch");
-  } finally {
-    busy.value = { ...busy.value, [key]: false };
-  }
+  if (isLocked(key)) return;
+  await saving.run(key, async () => {
+    try {
+      const r = await $fetch<{ modules: Record<string, unknown> }>(`/api/hoa/modules/${key}`, {
+        method: "PATCH",
+        body: { orgId: props.organization.id, enabled },
+      });
+      modules.value = { ...r.modules };
+      emit("updated", { ...props.organization, modules: r.modules } as HoaOrganization);
+      // Turning an assistant switch on changes who may use what.
+      if (key.startsWith("ai")) void reloadAiAccess();
+    } catch (e: any) {
+      if (e?.data?.data?.state === "locked" || e?.statusCode === 403) await loadLocks();
+      toast.error(e?.data?.data?.reason || e?.data?.message || e?.message || "Could not save that switch");
+    }
+  }, { choice: enabled });
 }
 </script>
 
@@ -138,7 +137,7 @@ async function toggle(key: string, enabled: boolean) {
             <AppSwitch
               :id="`feature-${mod.key}`"
               :model-value="checked(mod.key)"
-              :disabled="isLocked(mod.key) || busy[mod.key]"
+              :disabled="isLocked(mod.key) || saving.is(mod.key)"
               :aria-label="mod.label"
               @update:model-value="(v: boolean) => toggle(mod.key, v)"
             />
@@ -158,7 +157,7 @@ async function toggle(key: string, enabled: boolean) {
         v-if="group.label === 'Assistant'"
         class="pt-4"
         :org-id="organization.id"
-        :modules="modules"
+        :modules="shown"
         :locks="locks"
       />
     </section>

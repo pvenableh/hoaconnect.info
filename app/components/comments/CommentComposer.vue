@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { toast } from "vue-sonner";
 import { INTERNAL_NOTES_KEY } from "#core/app/composables/useComments";
 
 const props = withDefaults(
@@ -38,7 +39,7 @@ const body = ref("");
 const attachments = ref<string[]>([]);
 const mentionedUsers = ref<string[]>([]);
 const isInternal = ref(false);
-const isSubmitting = ref(false);
+const saving = useSaving();
 const editorRef = ref<{ clear: () => void; focus: () => void } | null>(null);
 const switchId = useId();
 
@@ -68,45 +69,45 @@ const isEmpty = computed(() => {
 });
 
 const submit = async () => {
-  if (isEmpty.value || isSubmitting.value) return;
-  isSubmitting.value = true;
-  try {
-    // Through the route only where the thread has one (a helper's view);
-    // staff post internal notes to Directus like any comment.
-    if (isInternal.value && internalNotes?.routed()) {
-      await internalNotes.post({
-        body: body.value,
-        parentComment: props.parentComment,
-        attachments: attachments.value,
-        mentionedUsers: mentionedUsers.value,
-      });
-    } else {
-      await createComment({
-        body: body.value,
-        parentComment: props.parentComment,
-        attachments: attachments.value,
-        isInternal: isInternal.value,
-        mentionedUsers: mentionedUsers.value,
-      });
+  if (isEmpty.value) return;
+  await saving.run(async () => {
+    try {
+      // Through the route only where the thread has one (a helper's view);
+      // staff post internal notes to Directus like any comment.
+      if (isInternal.value && internalNotes?.routed()) {
+        await internalNotes.post({
+          body: body.value,
+          parentComment: props.parentComment,
+          attachments: attachments.value,
+          mentionedUsers: mentionedUsers.value,
+        });
+      } else {
+        await createComment({
+          body: body.value,
+          parentComment: props.parentComment,
+          attachments: attachments.value,
+          isInternal: isInternal.value,
+          mentionedUsers: mentionedUsers.value,
+        });
+      }
+      body.value = "";
+      attachments.value = [];
+      mentionedUsers.value = [];
+      isInternal.value = false;
+      editorRef.value?.clear();
+      emit("posted");
+    } catch (e) {
+      console.error("Failed to post comment:", e);
+      toast.error((e as any)?.data?.message || "Your comment couldn't be posted. Try again.");
     }
-    body.value = "";
-    attachments.value = [];
-    mentionedUsers.value = [];
-    isInternal.value = false;
-    editorRef.value?.clear();
-    emit("posted");
-  } catch (e) {
-    console.error("Failed to post comment:", e);
-  } finally {
-    isSubmitting.value = false;
-  }
+  });
 };
 </script>
 
 <template>
   <!-- Posting paused (docs/spec-member-restrictions.md): one line in the composer's place. -->
   <p v-if="postingPaused" class="text-sm t-text-muted" data-comment-composer-paused>{{ postingPausedLine }}</p>
-  <div v-else class="space-y-2">
+  <div v-else :ref="saving.root" class="space-y-2">
     <ChannelsChannelEditor
       ref="editorRef"
       v-model="body"
@@ -152,15 +153,12 @@ const submit = async () => {
       <AppButton
         size="sm"
         class="rounded-full"
-        :disabled="isEmpty || isSubmitting"
+        :saving="saving.is()"
+        saving-label="Posting…"
+        :disabled="isEmpty"
         data-testid="comment-submit"
         @click="submit"
       >
-        <Icon
-          v-if="isSubmitting"
-          name="lucide:loader-2"
-          class="w-3.5 h-3.5 mr-1 animate-spin"
-        />
         {{ submitLabel }}
       </AppButton>
     </div>

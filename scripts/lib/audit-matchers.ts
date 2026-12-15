@@ -1179,3 +1179,28 @@ export function findUngatedAiRoute(src: string, file: string): { hits: { line: n
   }
   return { hits: [], allowed };
 }
+
+/* ──────────────────────────────── saving-states ────────────────────────── */
+
+/**
+ * saving-states — a screen's own "saving" flag (docs/spec-saving-state.md).
+ * `useSaving()` keeps the values, freezes the form, names the pressed button
+ * and blocks a second press; a hand-rolled flag did one of the four.
+ *
+ * Flags a ref declared with a saving word (`saving`, `isSubmitting`,
+ * `rowBusy`, `deletingId`) and a written-out "Saving…" label. A label passed
+ * as `saving-label` is the shared button's own.
+ * Work that is not a save: tag it `allow-saving-state: <why>`.
+ */
+export const SAVING_STATE_MARKER = "allow-saving-state";
+const SAVING_WORD =
+  "saving|submitting|busy|working|sending|posting|deleting|removing|creating|updating|processing|uploading|applying|importing|publishing|approving|deciding|archiving|voting|resending|retiring|inviting";
+const SAVING_REF = new RegExp(`\\bconst\\s+(?:(?:is)?(?:${SAVING_WORD})\\w*|\\w+(?:${SAVING_WORD}))\\s*=\\s*(?:shallowRef|ref|useState)\\b`, "i");
+const SAVING_LABEL = /["'`>]\s*Saving(?:…|\.\.\.)/;
+
+export function findSavingStates(src: string) {
+  return scanLines(src, "vue", SAVING_STATE_MARKER, (line) => {
+    if (SAVING_REF.test(line)) return "ref";
+    return SAVING_LABEL.test(line) && !/saving-?label/i.test(line) ? "label" : false;
+  });
+}

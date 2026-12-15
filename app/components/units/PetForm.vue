@@ -7,6 +7,8 @@ import { dateInputToTimestamp, timestampToDateInput } from "#core/shared/units/r
 const props = defineProps<{
   members: UnitRecordMember[];
   record?: PetRecord | null;
+  /** The page is writing this form. */
+  saving?: boolean;
 }>();
 const emit = defineEmits<{ (e: "submit", payload: Record<string, any>): void; (e: "cancel"): void }>();
 
@@ -21,8 +23,8 @@ const breed = ref(props.record?.breed || "");
 const weight = ref(props.record?.weight || "");
 const imageId = ref<string | null>(props.record?.image || null);
 const startDate = ref(timestampToDateInput(props.record?.start_date));
+// allow-saving-state: a file upload, not the save
 const uploading = ref(false);
-const submitting = ref(false);
 
 const imageUrl = computed(() => (imageId.value ? getUrl(imageId.value, { width: 96, height: 96, fit: "cover" }) : null));
 
@@ -50,8 +52,7 @@ const onFile = async (e: Event) => {
 const canSubmit = computed(() => name.value.trim() && memberId.value);
 
 const submit = () => {
-  if (!canSubmit.value || submitting.value) return;
-  submitting.value = true;
+  if (!canSubmit.value) return;
   emit("submit", {
     member_id: memberId.value,
     name: name.value.trim(),
@@ -124,8 +125,7 @@ const submit = () => {
 
     <div class="flex justify-end gap-2 pt-1">
       <AppButton type="button" variant="ghost" @click="emit('cancel')">Cancel</AppButton>
-      <AppButton type="submit" :disabled="!canSubmit || submitting">
-        <Icon v-if="submitting" name="lucide:loader-2" class="w-4 h-4 mr-1.5 animate-spin" />
+      <AppButton type="submit" :saving="saving" :disabled="!canSubmit">
         {{ record ? "Save" : "Add pet" }}
       </AppButton>
     </div>

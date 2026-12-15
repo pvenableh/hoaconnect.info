@@ -18,7 +18,7 @@ const emit = defineEmits<{ "update:open": [value: boolean] }>();
 
 const isOpen = computed({ get: () => props.open, set: (v) => emit("update:open", v) });
 const form = reactive({ role: "owner", start_date: "", end_date: "", notes: "" });
-const saving = ref(false);
+const saving = useSaving();
 const day = (v: string | null | undefined) => (v ? String(v).slice(0, 10) : "");
 
 watch(
@@ -36,7 +36,7 @@ const badDates = computed(() => !!form.start_date && !!form.end_date && ended.va
 
 async function save() {
   const h = props.holder;
-  if (!h || saving.value || badDates.value) return;
+  if (!h || badDates.value) return;
   const patch: Record<string, unknown> = {};
   if (form.role !== h.role) patch.role = form.role;
   if (form.start_date && form.start_date !== day(h.start_date)) patch.start_date = form.start_date;
@@ -46,12 +46,9 @@ async function save() {
     isOpen.value = false;
     return;
   }
-  saving.value = true;
-  try {
+  await saving.run(async () => {
     if (await props.correct(h.id, patch)) isOpen.value = false;
-  } finally {
-    saving.value = false;
-  }
+  });
 }
 </script>
 
@@ -62,7 +59,7 @@ async function save() {
     description="For a wrong date, role or note. To change who holds the job, hand it over: the history stays."
     size="md"
   >
-    <form id="holder-correct-form" class="grid gap-4 py-4" @submit.prevent="save">
+    <form id="holder-correct-form" :ref="saving.root" class="grid gap-4 py-4" @submit.prevent="save">
       <div class="grid grid-cols-2 gap-4">
         <div class="grid gap-2">
           <Label for="correct-holder-start">Started</Label>
@@ -87,7 +84,7 @@ async function save() {
     </form>
     <template #footer>
       <AppButton type="button" variant="outline" @click="isOpen = false">Cancel</AppButton>
-      <AppButton :disabled="saving || badDates" type="submit" form="holder-correct-form">Save correction</AppButton>
+      <AppButton :saving="saving.is()" :disabled="badDates" type="submit" form="holder-correct-form">Save correction</AppButton>
     </template>
   </AppBottomSheet>
 </template>

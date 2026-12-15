@@ -87,7 +87,8 @@ const communityFunds = computed(() => (fundsData.value?.funds ?? []).filter((f) 
 const underReview = computed(() => fundsData.value?.underReviewSentence ?? null);
 // server: false, so the server renders "idle": count it as loading, or the
 // server's empty state and the client's first-render spinner disagree at hydration.
-const pending = computed(() => status.value === "idle" || status.value === "pending");
+// The first read only: the reread after a save keeps the page (docs/spec-saving-state.md).
+const pending = useFirstLoad(() => status.value === "idle" || status.value === "pending", () => selectedOrgId.value);
 
 const { data: transactions } = await useAsyncData(
   `member-transactions-${selectedOrgId.value}`,

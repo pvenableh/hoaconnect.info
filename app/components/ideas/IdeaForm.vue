@@ -39,7 +39,7 @@ const mayImages = computed(() => !editing.value || props.canEditImages === true)
 const form = reactive<{ title: string; body: string; category: string | undefined; isAnonymous: boolean }>({ title: "", body: "", category: undefined, isAnonymous: false });
 const picked = ref<{ file: File; url: string }[]>([]);
 const removed = ref<string[]>([]);
-const saving = ref(false);
+const saving = useSaving();
 const picker = ref<HTMLInputElement | null>(null);
 
 const choices = computed(() => {
@@ -108,7 +108,7 @@ function unpick(i: number) {
 }
 
 const canSave = computed(() => {
-  if (saving.value || preparing.value) return false;
+  if (preparing.value) return false;
   if (may("title") && !form.title.trim()) return false;
   if (may("body") && !form.body.trim()) return false;
   return true;
@@ -129,34 +129,33 @@ async function uploadPhotos(id: string): Promise<number> {
 
 async function save() {
   if (!canSave.value) return;
-  saving.value = true;
-  try {
-    const category = form.category ?? null;
-    let id: string;
-    if (props.idea) {
-      const i = props.idea;
-      const patch: Record<string, unknown> = {};
-      if (may("title") && form.title.trim() !== i.title) patch.title = form.title.trim();
-      if (may("body") && form.body.trim() !== i.body) patch.body = form.body.trim();
-      if (may("category") && category !== (i.category?.id ?? null)) patch.category = category;
-      if (may("is_anonymous") && form.isAnonymous !== i.isAnonymous) patch.isAnonymous = form.isAnonymous;
-      if (Object.keys(patch).length) await ideas.update(i.id, patch);
-      for (const fileId of removed.value) await ideas.removeImage(i.id, fileId);
-      id = i.id;
-    } else {
-      const created = await ideas.create({ title: form.title.trim(), body: form.body.trim(), category, isAnonymous: form.isAnonymous });
-      id = created.idea.id;
+  await saving.run(async () => {
+    try {
+      const category = form.category ?? null;
+      let id: string;
+      if (props.idea) {
+        const i = props.idea;
+        const patch: Record<string, unknown> = {};
+        if (may("title") && form.title.trim() !== i.title) patch.title = form.title.trim();
+        if (may("body") && form.body.trim() !== i.body) patch.body = form.body.trim();
+        if (may("category") && category !== (i.category?.id ?? null)) patch.category = category;
+        if (may("is_anonymous") && form.isAnonymous !== i.isAnonymous) patch.isAnonymous = form.isAnonymous;
+        if (Object.keys(patch).length) await ideas.update(i.id, patch);
+        for (const fileId of removed.value) await ideas.removeImage(i.id, fileId);
+        id = i.id;
+      } else {
+        const created = await ideas.create({ title: form.title.trim(), body: form.body.trim(), category, isAnonymous: form.isAnonymous });
+        id = created.idea.id;
+      }
+      await uploadPhotos(id);
+      clearPicked();
+      toast.success(editing.value ? "Idea saved" : "Idea shared. Your neighbours can see it now.");
+      emit("saved", id);
+      isOpen.value = false;
+    } catch (e: any) {
+      toast.error(e?.data?.statusMessage || "Your idea could not be saved. Try again.");
     }
-    await uploadPhotos(id);
-    clearPicked();
-    toast.success(editing.value ? "Idea saved" : "Idea shared. Your neighbours can see it now.");
-    emit("saved", id);
-    isOpen.value = false;
-  } catch (e: any) {
-    toast.error(e?.data?.statusMessage || "Your idea could not be saved. Try again.");
-  } finally {
-    saving.value = false;
-  }
+  });
 }
 </script>
 
@@ -171,7 +170,7 @@ async function save() {
     "
     size="md"
   >
-    <form id="idea-form" class="grid gap-4 py-4" data-testid="idea-form" @submit.prevent="save">
+    <form id="idea-form" :ref="saving.root" class="grid gap-4 py-4" data-testid="idea-form" @submit.prevent="save">
       <div v-if="may('title')" class="grid gap-2">
         <Label for="idea-title">Your idea</Label>
         <AppInput id="idea-title" v-model="form.title" placeholder="A bike rack by the side door" :maxlength="MAX_IDEA_TITLE_LENGTH" />
@@ -238,8 +237,8 @@ async function save() {
     </form>
     <template #footer>
       <AppButton type="button" variant="outline" @click="isOpen = false">Cancel</AppButton>
-      <AppButton :disabled="!canSave" type="submit" form="idea-form" data-testid="idea-save">
-        {{ saving ? "Saving…" : editing ? "Save idea" : "Share idea" }}
+      <AppButton :saving="saving.is()" :disabled="!canSave" type="submit" form="idea-form" data-testid="idea-save">
+        {{ editing ? "Save idea" : "Share idea" }}
       </AppButton>
     </template>
   </AppBottomSheet>

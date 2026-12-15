@@ -48,21 +48,21 @@ const isOwned = (tpl: HoaEmailTemplate) => emailTemplates.isOwnedBy(tpl, orgId.v
 
 // Delete
 const toDelete = ref<HoaEmailTemplate | null>(null);
-const deleting = ref(false);
+const deleting = useSaving();
 const confirmDelete = (tpl: HoaEmailTemplate) => (toDelete.value = tpl);
 const doDelete = async () => {
-  if (!toDelete.value) return;
-  deleting.value = true;
-  try {
-    await emailTemplates.remove(toDelete.value.id);
-    templates.value = templates.value.filter((t) => t.id !== toDelete.value!.id);
-    toast.success("Template deleted");
-    toDelete.value = null;
-  } catch (e: any) {
-    toast.error(e.message || "Failed to delete template");
-  } finally {
-    deleting.value = false;
-  }
+  const tpl = toDelete.value;
+  if (!tpl) return;
+  await deleting.run(async () => {
+    try {
+      await emailTemplates.remove(tpl.id);
+      templates.value = templates.value.filter((t) => t.id !== tpl.id);
+      toast.success("Template deleted");
+      toDelete.value = null;
+    } catch (e: any) {
+      toast.error(e.message || "Failed to delete template");
+    }
+  });
 };
 
 // Phones (plan W9.5, §2.8): pick a template and use it. Delete (and any
@@ -198,7 +198,7 @@ useSeoMeta({ title: "Email Templates" });
     </AppBottomSheet>
 
     <!-- Delete confirm -->
-    <Dialog :open="!!toDelete" @update:open="(v) => { if (!v) toDelete = null }">
+    <Dialog :open="!!toDelete" @update:open="(v) => { if (!v && !deleting.active.value) toDelete = null }">
       <AppDialogContent class="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Delete template?</DialogTitle>
@@ -206,10 +206,9 @@ useSeoMeta({ title: "Email Templates" });
             "{{ toDelete?.name }}" will be permanently removed. Emails already sent are unaffected.
           </DialogDescription>
         </DialogHeader>
-        <DialogFooter>
+        <DialogFooter :ref="deleting.root">
           <AppButton variant="outline" @click="toDelete = null">Cancel</AppButton>
-          <AppButton variant="destructive" :disabled="deleting" @click="doDelete">
-            <Icon v-if="deleting" name="lucide:loader-2" class="w-4 h-4 mr-2 animate-spin" />
+          <AppButton variant="destructive" :saving="deleting.is()" saving-label="Deleting…" @click="doDelete">
             Delete
           </AppButton>
         </DialogFooter>

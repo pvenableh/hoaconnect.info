@@ -120,31 +120,33 @@ const toggleChosen = (id: string) => {
 
 // ── Attachment ─────────────────────────────────────────────────────────────
 const fileInput = ref<HTMLInputElement | null>(null);
-const uploading = ref(false);
+const uploadSaving = useSaving();
 const attach = async (event: Event) => {
   const input = event.target as HTMLInputElement;
   const file = input.files?.[0];
   if (!file) return;
-  uploading.value = true;
-  try {
-    const result = await orgStorage.upload(file, { title: file.name, source: "email" });
-    if (result && typeof result === "object" && "id" in result) {
-      const f = result as DirectusFile;
-      attachments.value.push({ id: f.id, filename: f.filename_download || file.name });
+  await uploadSaving.run(async () => {
+    try {
+      const result = await orgStorage.upload(file, { title: file.name, source: "email" });
+      if (result && typeof result === "object" && "id" in result) {
+        const f = result as DirectusFile;
+        attachments.value.push({ id: f.id, filename: f.filename_download || file.name });
+      }
+    } catch {
+      toast.error("That file didn't upload. Try again.");
+    } finally {
+      input.value = "";
     }
-  } catch {
-    toast.error("That file didn't upload. Try again.");
-  } finally {
-    uploading.value = false;
-    input.value = "";
-  }
+  });
 };
 const removeAttachment = (id: string) => {
   attachments.value = attachments.value.filter((a) => a.id !== id);
 };
 
 // ── Save, schedule, send ──────────────────────────────────────────────────
-const busy = ref<null | "send" | "schedule" | "draft">(null);
+const saving = useSaving();
+// The schedule sheet holds itself open while its notice is being written.
+const sheetSaving = useSaving();
 const problem = ref<string | null>(null);
 
 const targeting = () =>
@@ -174,51 +176,49 @@ const check = (action: "send" | "schedule" | "draft") => {
 const errorText = (error: any, fallback: string) => error?.data?.message || error?.message || fallback;
 
 async function saveDraft() {
-  if (busy.value || !check("draft")) return;
-  busy.value = "draft";
-  try {
-    const res = await emailSystem.saveDraft({ ...saveFields(), emailId: savedId.value, status: "draft" });
-    savedId.value = res.email.id;
-    toast.success("Draft saved");
-    navigateToOrg(comms.path("?tab=drafts"));
-  } catch (error: any) {
-    toast.error(errorText(error, "The draft didn't save"));
-  } finally {
-    busy.value = null;
-  }
+  if (!check("draft")) return;
+  await saving.run("draft", async () => {
+    try {
+      const res = await emailSystem.saveDraft({ ...saveFields(), emailId: savedId.value, status: "draft" });
+      savedId.value = res.email.id;
+      toast.success("Draft saved");
+      navigateToOrg(comms.path("?tab=drafts"));
+    } catch (error: any) {
+      toast.error(errorText(error, "The draft didn't save"));
+    }
+  });
 }
 
 async function send() {
-  if (busy.value || !check("send")) return;
+  if (!check("send")) return;
   const count = recipientCount.value;
   if (!(await confirm(sendConfirm(count, subject.value)))) return;
-  busy.value = "send";
-  try {
-    if (!savedId.value) {
-      const saved = await emailSystem.saveDraft({ ...saveFields(), status: "draft" });
-      savedId.value = saved.email.id;
+  await saving.run("send", async () => {
+    try {
+      if (!savedId.value) {
+        const saved = await emailSystem.saveDraft({ ...saveFields(), status: "draft" });
+        savedId.value = saved.email.id;
+      }
+      const result = await emailSystem.sendEmail({
+        ...saveFields(),
+        recipientIds: recipientIds.value,
+        visibility: "private",
+        emailId: savedId.value,
+      });
+      if (result.queued && result.phase !== "done") {
+        toast.success(`Sending to ${count} ${count === 1 ? "member" : "members"}`);
+        navigateToOrg(comms.path(`/${result.emailId}`));
+        return;
+      }
+      const sent = result.progress?.sent ?? result.stats.delivered;
+      const failed = result.progress?.failed ?? result.stats.failed;
+      if (failed > 0) toast.warning(`Sent with ${failed} failed. ${sent} of ${result.stats.total} accepted.`);
+      else toast.success(`Sent to ${sent} ${sent === 1 ? "member" : "members"}`);
+      navigateToOrg(comms.path());
+    } catch (error: any) {
+      toast.error(errorText(error, "The notice didn't send"));
     }
-    const result = await emailSystem.sendEmail({
-      ...saveFields(),
-      recipientIds: recipientIds.value,
-      visibility: "private",
-      emailId: savedId.value,
-    });
-    if (result.queued && result.phase !== "done") {
-      toast.success(`Sending to ${count} ${count === 1 ? "member" : "members"}`);
-      navigateToOrg(comms.path(`/${result.emailId}`));
-      return;
-    }
-    const sent = result.progress?.sent ?? result.stats.delivered;
-    const failed = result.progress?.failed ?? result.stats.failed;
-    if (failed > 0) toast.warning(`Sent with ${failed} failed. ${sent} of ${result.stats.total} accepted.`);
-    else toast.success(`Sent to ${sent} ${sent === 1 ? "member" : "members"}`);
-    navigateToOrg(comms.path());
-  } catch (error: any) {
-    toast.error(errorText(error, "The notice didn't send"));
-  } finally {
-    busy.value = null;
-  }
+  });
 }
 
 // The schedule sheet: a date and time, refused when it is not ahead of now.
@@ -231,7 +231,6 @@ const openSchedule = () => {
   scheduleOpen.value = true;
 };
 async function schedule() {
-  if (busy.value) return;
   const when = scheduleTime(scheduleAt.value, Date.now());
   if ("reason" in when) {
     scheduleError.value = when.reason;
@@ -240,23 +239,22 @@ async function schedule() {
   scheduleError.value = null;
   if (!check("schedule")) return;
   if (!(await confirm(scheduleConfirm(recipientCount.value, when.at)))) return;
-  busy.value = "schedule";
-  try {
-    await emailSystem.saveDraft({
-      ...saveFields(),
-      emailId: savedId.value,
-      status: "scheduled",
-      scheduledAt: when.at.toISOString(),
-      recurrenceRule: "none",
-    });
-    scheduleOpen.value = false;
-    toast.success(`Scheduled for ${when.at.toLocaleString()}`);
-    navigateToOrg(comms.path("?tab=scheduled"));
-  } catch (error: any) {
-    toast.error(errorText(error, "The notice didn't schedule"));
-  } finally {
-    busy.value = null;
-  }
+  await sheetSaving.run(async () => {
+    try {
+      await emailSystem.saveDraft({
+        ...saveFields(),
+        emailId: savedId.value,
+        status: "scheduled",
+        scheduledAt: when.at.toISOString(),
+        recurrenceRule: "none",
+      });
+      scheduleOpen.value = false;
+      toast.success(`Scheduled for ${when.at.toLocaleString()}`);
+      navigateToOrg(comms.path("?tab=scheduled"));
+    } catch (error: any) {
+      toast.error(errorText(error, "The notice didn't schedule"));
+    }
+  });
 }
 
 const cancel = () => navigateToOrg(comms.path());
@@ -265,7 +263,7 @@ defineExpose({ send, schedule, saveDraft });
 </script>
 
 <template>
-  <div class="notice-composer space-y-4" data-testid="notice-composer">
+  <div :ref="saving.root" class="notice-composer space-y-4" data-testid="notice-composer">
     <AppGroupedList>
       <AppGroupedRow
         title="To"
@@ -294,11 +292,11 @@ defineExpose({ send, schedule, saveDraft });
         </AppButton>
       </div>
       <AppGroupedRow
-        :title="uploading ? 'Uploading…' : 'Attach a file'"
+        :title="uploadSaving.is() ? 'Uploading…' : 'Attach a file'"
         icon="lucide:paperclip"
         accent
         button
-        :disabled="uploading"
+        :disabled="uploadSaving.is()"
         @click="fileInput?.click()"
       />
     </AppGroupedList>
@@ -307,17 +305,17 @@ defineExpose({ send, schedule, saveDraft });
     <p v-if="problem" class="type-meta text-destructive" role="alert" data-testid="notice-problem">{{ problem }}</p>
 
     <div class="notice-composer__actions">
-      <AppButton class="w-full" :disabled="!!busy || loading" data-testid="notice-send" @click="send">
+      <AppButton class="w-full" :saving="saving.is('send')" saving-label="Sending…" :disabled="loading" data-testid="notice-send" @click="send">
         <Icon name="lucide:send" />
-        {{ busy === "send" ? "Sending…" : "Send now" }}
+        Send now
       </AppButton>
       <div class="grid grid-cols-2 gap-2">
-        <AppButton variant="outline" :disabled="!!busy || loading" data-testid="notice-schedule" @click="openSchedule">
+        <AppButton variant="outline" :disabled="loading" data-testid="notice-schedule" @click="openSchedule">
           <Icon name="lucide:clock" />
           Schedule
         </AppButton>
-        <AppButton variant="outline" :disabled="!!busy" data-testid="notice-draft" @click="saveDraft">
-          {{ busy === "draft" ? "Saving…" : "Save draft" }}
+        <AppButton variant="outline" :saving="saving.is('draft')" data-testid="notice-draft" @click="saveDraft">
+          Save draft
         </AppButton>
       </div>
       <AppButton variant="ghost" class="w-full" @click="cancel">Cancel</AppButton>
@@ -377,7 +375,7 @@ defineExpose({ send, schedule, saveDraft });
 
     <!-- When -->
     <AppBottomSheet v-model:open="scheduleOpen" title="Schedule" :description="toSummary" :detents="['medium']">
-      <div class="space-y-1.5">
+      <div :ref="sheetSaving.root" class="space-y-1.5">
         <Label for="notice-when">Send on</Label>
         <DateTimeInput id="notice-when" v-model="scheduleAt" data-testid="notice-when" />
         <p v-if="scheduleError" class="type-meta text-destructive" role="alert" data-testid="notice-schedule-error">
@@ -386,7 +384,7 @@ defineExpose({ send, schedule, saveDraft });
       </div>
       <template #footer>
         <AppButton variant="outline" @click="scheduleOpen = false">Cancel</AppButton>
-        <AppButton :disabled="!!busy" data-testid="notice-schedule-confirm" @click="schedule">Schedule</AppButton>
+        <AppButton :saving="sheetSaving.is()" saving-label="Scheduling…" data-testid="notice-schedule-confirm" @click="schedule">Schedule</AppButton>
       </template>
     </AppBottomSheet>
   </div>

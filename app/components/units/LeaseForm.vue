@@ -9,6 +9,8 @@ const props = defineProps<{
   record?: LeaseRecord | null;
   /** Stores the signed lease and returns its id (useUnitRecords().uploadLeaseDocument). */
   upload: (file: File) => Promise<{ id: string; filename: string }>;
+  /** The page is writing this form. */
+  saving?: boolean;
 }>();
 const emit = defineEmits<{ (e: "submit", payload: Record<string, any>): void; (e: "cancel"): void }>();
 
@@ -24,8 +26,8 @@ const status = ref(props.record?.status || "active");
 const notes = ref(props.record?.notes || "");
 const documentId = ref<string | null>(props.record?.document || null);
 const documentName = ref<string>(props.record?.document ? "Current document" : "");
+// allow-saving-state: a file upload, not the save
 const uploading = ref(false);
-const submitting = ref(false);
 
 // Only the saved document opens: a new upload is a record's file that no
 // record names yet, and the app serves it once a lease does (lease-documents.ts).
@@ -62,8 +64,7 @@ const onFile = async (e: Event) => {
 const canSubmit = computed(() => !!tenant.value && !uploading.value);
 
 const submit = () => {
-  if (!canSubmit.value || submitting.value) return;
-  submitting.value = true;
+  if (!canSubmit.value) return;
   emit("submit", {
     tenant: tenant.value,
     owner: owner.value || null,
@@ -140,8 +141,7 @@ const submit = () => {
 
     <div class="flex justify-end gap-2 pt-1">
       <AppButton type="button" variant="ghost" @click="emit('cancel')">Cancel</AppButton>
-      <AppButton type="submit" :disabled="!canSubmit || submitting">
-        <Icon v-if="submitting" name="lucide:loader-2" class="w-4 h-4 mr-1.5 animate-spin" />
+      <AppButton type="submit" :saving="saving" :disabled="!canSubmit">
         {{ record ? "Save" : "Add lease" }}
       </AppButton>
     </div>

@@ -55,15 +55,31 @@ const known = computed<RunnerSpace[]>(() => {
 const byId = computed(() => new Map(known.value.map((s) => [s.id, s])));
 const onMap = computed(() => new Set((map.value?.spaces ?? []).flatMap((s) => (s.kind === "full" ? [s.id] : []))));
 
+const samePlace = (a: Placement, b: Placement) => JSON.stringify(a) === JSON.stringify(b);
 const places = ref<Record<string, Placement>>({});
 /** The space being placed or moved. */
 const selected = ref<string | null>(null);
+/** The whole page is held while it runs; the canvas is no control, so its moves ask. */
+const saving = useSaving();
 /** Labels the server named in a clash on the last save. */
 const clashes = ref<string[]>([]);
+/** The places as last read, and the map they belong to. */
+let read: { map: string | null; places: Record<string, Placement> } = { map: null, places: {} };
+/** The next read answers our own Save, so it is the whole truth. */
+let settled = false;
 function reset() {
   const next: Record<string, Placement> = {};
   for (const s of known.value) if (onMap.value.has(s.id)) next[s.id] = s.placement;
-  places.value = next;
+  const id = map.value?.id ?? null;
+  // A reread after a new plan or the settings keeps the places not saved yet.
+  const keep = !settled && id !== null && id === read.map;
+  const mine = keep
+    ? Object.fromEntries(Object.entries(places.value).filter(([s, p]) => byId.value.has(s) && (!read.places[s] || !samePlace(read.places[s]!, p))))
+    : {};
+  settled = false;
+  read = { map: id, places: next };
+  places.value = { ...next, ...mine };
+  if (keep) return;
   selected.value = null;
   clashes.value = [];
 }
@@ -71,7 +87,6 @@ watch(data, reset, { immediate: true });
 
 const placeOf = (id: string): Placement => places.value[id] ?? { kind: "none" };
 const isPlaced = (id: string) => placeOf(id).kind !== "none";
-const samePlace = (a: Placement, b: Placement) => JSON.stringify(a) === JSON.stringify(b);
 const changes = computed(() =>
   Object.entries(places.value).filter(([id, p]) => {
     const original = onMap.value.has(id) ? byId.value.get(id)?.placement ?? { kind: "none" as const } : null;
@@ -98,6 +113,7 @@ function nextUnplaced(after: string | null) {
   return list[0]?.id ?? null;
 }
 function onPlace(p: Placement) {
+  if (saving.active.value) return;
   const id = selected.value;
   if (!id) {
     toast.message("Choose a space in the list first.");
@@ -113,10 +129,12 @@ function onPlace(p: Placement) {
   if (!wasPlaced) selected.value = nextUnplaced(id);
 }
 function onMove(id: string, p: Placement) {
+  if (saving.active.value) return;
   places.value = { ...places.value, [id]: p };
   selected.value = id;
 }
 function takeOff(id: string) {
+  if (saving.active.value) return;
   places.value = { ...places.value, [id]: { kind: "none" } };
   if (selected.value === id) selected.value = null;
 }
@@ -147,24 +165,25 @@ const marks = computed<CanvasMark[]>(() =>
 );
 
 // ── Save ────────────────────────────────────────────────────────────────────
-const saving = ref(false);
 async function save() {
   const m = map.value;
   if (!m || !dirty.value) return;
-  saving.value = true;
-  clashes.value = [];
-  try {
-    const placements = Object.entries(places.value).map(([spaceId, placement]) => ({ spaceId, placement }));
-    const res = await spacesApi.savePins(m.id, placements);
-    toast.success(res.changed === 1 ? "1 place saved" : `${res.changed} places saved`);
-    await refresh();
-  } catch (e) {
-    const err = spaceErrorOf(e, "Couldn't save the map.");
-    clashes.value = err.labels;
-    toast.error(err.message);
-  } finally {
-    saving.value = false;
-  }
+  await saving.run(async () => {
+    clashes.value = [];
+    try {
+      const placements = Object.entries(places.value).map(([spaceId, placement]) => ({ spaceId, placement }));
+      const res = await spacesApi.savePins(m.id, placements);
+      toast.success(res.changed === 1 ? "1 place saved" : `${res.changed} places saved`);
+      settled = true;
+      await refresh();
+      await nextTick();
+      settled = false;
+    } catch (e) {
+      const err = spaceErrorOf(e, "Couldn't save the map.");
+      clashes.value = err.labels;
+      toast.error(err.message);
+    }
+  });
 }
 
 onBeforeRouteLeave(async () => {
@@ -174,68 +193,71 @@ onBeforeRouteLeave(async () => {
 
 // ── Floor plan upload ───────────────────────────────────────────────────────
 const fileInput = ref<HTMLInputElement | null>(null);
-const uploading = ref<string | null>(null);
+// Placing goes on while the plan uploads: the reread keeps what isn't saved.
+const planSaving = useSaving();
+const uploadStep = ref("Uploading the plan…");
 async function onFile(e: Event) {
   const input = e.target as HTMLInputElement;
   const file = input.files?.[0];
   input.value = "";
   const m = map.value;
   if (!file || !m) return;
+  uploadStep.value = "Uploading the plan…";
   if (m.image && !(await confirm({ title: "Replace the plan?", body: "Pins keep their places as shares of the image, so a plan of the same layout keeps them where they were.", confirmLabel: "Replace" }))) return;
-  try {
-    let blob: Blob = file;
-    let name = file.name;
-    if (file.type === "application/pdf" || /\.pdf$/i.test(file.name)) {
-      uploading.value = "Opening the PDF…";
-      const pdf = await openPdf(file, MAX_MAP_IMAGE_EDGE);
-      try {
-        let page = 1;
-        if (pdf.pageCount > 1) {
-          const answer = await prompt({
-            title: "Which page is the plan?",
-            label: `Page (1–${pdf.pageCount})`,
-            defaultValue: "1",
-            required: true,
-            confirmLabel: "Use this page",
-          });
-          if (!answer) return;
-          page = Math.round(Number(answer));
-          if (!Number.isFinite(page) || page < 1 || page > pdf.pageCount) {
-            toast.error(`Choose a page from 1 to ${pdf.pageCount}.`);
-            return;
+  await planSaving.run(async () => {
+    try {
+      let blob: Blob = file;
+      let name = file.name;
+      if (file.type === "application/pdf" || /\.pdf$/i.test(file.name)) {
+        uploadStep.value = "Opening the PDF…";
+        const pdf = await openPdf(file, MAX_MAP_IMAGE_EDGE);
+        try {
+          let page = 1;
+          if (pdf.pageCount > 1) {
+            const answer = await prompt({
+              title: "Which page is the plan?",
+              label: `Page (1–${pdf.pageCount})`,
+              defaultValue: "1",
+              required: true,
+              confirmLabel: "Use this page",
+            });
+            if (!answer) return;
+            page = Math.round(Number(answer));
+            if (!Number.isFinite(page) || page < 1 || page > pdf.pageCount) {
+              toast.error(`Choose a page from 1 to ${pdf.pageCount}.`);
+              return;
+            }
           }
+          uploadStep.value = `Rendering page ${page}…`;
+          blob = (await pdf.render(page)).image;
+          name = "plan.jpg";
+        } finally {
+          pdf.close();
         }
-        uploading.value = `Rendering page ${page}…`;
-        blob = (await pdf.render(page)).image;
-        name = "plan.jpg";
-      } finally {
-        pdf.close();
-      }
-    } else if (!/^image\/(jpeg|png|webp|heic|heif)$/.test(file.type)) {
-      toast.error("Choose a JPEG, PNG or WebP image, or a PDF.");
-      return;
-    } else {
-      // One upload is one Vercel request (4.5 MB): a plan over 4 MB is redrawn
-      // to fit, never below 2048 px on its longest side so labels stay legible.
-      const fit = { types: WEB_PHOTO_TYPES, minEdge: 2048 };
-      if (needsFit(file, fit)) uploading.value = PREPARING_PHOTO;
-      const out = await fitForUpload(file, fit);
-      if (out.error) {
-        toast.error(out.error);
+      } else if (!/^image\/(jpeg|png|webp|heic|heif)$/.test(file.type)) {
+        toast.error("Choose a JPEG, PNG or WebP image, or a PDF.");
         return;
+      } else {
+        // One upload is one Vercel request (4.5 MB): a plan over 4 MB is redrawn
+        // to fit, never below 2048 px on its longest side so labels stay legible.
+        const fit = { types: WEB_PHOTO_TYPES, minEdge: 2048 };
+        if (needsFit(file, fit)) uploadStep.value = PREPARING_PHOTO;
+        const out = await fitForUpload(file, fit);
+        if (out.error) {
+          toast.error(out.error);
+          return;
+        }
+        blob = out.file;
+        name = out.file.name;
       }
-      blob = out.file;
-      name = out.file.name;
+      uploadStep.value = "Uploading the plan…";
+      await spacesApi.uploadMapImage(m.id, blob, name);
+      toast.success("Plan uploaded");
+      await refresh();
+    } catch (err) {
+      toast.error(spaceErrorOf(err, (err as Error)?.message || "Couldn't upload the plan.").message);
     }
-    uploading.value = "Uploading the plan…";
-    await spacesApi.uploadMapImage(m.id, blob, name);
-    toast.success("Plan uploaded");
-    await refresh();
-  } catch (err) {
-    toast.error(spaceErrorOf(err, (err as Error)?.message || "Couldn't upload the plan.").message);
-  } finally {
-    uploading.value = null;
-  }
+  });
 }
 
 // ── Views and settings ──────────────────────────────────────────────────────
@@ -272,7 +294,7 @@ useHead({ title: () => map.value?.title ?? "Map" });
 </script>
 
 <template>
-  <div class="min-h-screen t-bg t-text t-transition">
+  <div :ref="saving.root" class="min-h-screen t-bg t-text t-transition">
     <PageContainer class="space-y-6">
       <div v-if="pending && !map" class="py-16 flex justify-center"><span class="spinner-ios" role="status" aria-label="Loading the map" /></div>
 
@@ -299,11 +321,11 @@ useHead({ title: () => map.value?.title ?? "Map" });
               <Icon name="lucide:settings-2" class="size-4 mr-1.5" />
               Settings
             </AppButton>
-            <AppButton v-if="map.kind === 'floor_plan'" variant="outline" :disabled="!!uploading" data-testid="space-map-upload" @click="fileInput?.click()">
-              <Icon :name="uploading ? 'lucide:loader-2' : 'lucide:upload'" class="size-4 mr-1.5" :class="{ 'animate-spin': uploading }" />
-              {{ uploading ?? (map.image ? "Replace plan" : "Upload plan") }}
+            <AppButton v-if="map.kind === 'floor_plan'" variant="outline" :saving="planSaving.is()" :saving-label="uploadStep" data-testid="space-map-upload" @click="fileInput?.click()">
+              <Icon name="lucide:upload" class="size-4 mr-1.5" />
+              {{ map.image ? "Replace plan" : "Upload plan" }}
             </AppButton>
-            <AppButton v-if="!phone || dirty" :disabled="!dirty || saving" data-testid="space-map-save" @click="save">{{ saving ? "Saving…" : "Save" }}</AppButton>
+            <AppButton v-if="!phone || dirty" :saving="saving.is()" :disabled="!dirty" data-testid="space-map-save" @click="save">Save</AppButton>
           </template>
         </AppPageHeader>
         <input ref="fileInput" type="file" accept="image/jpeg,image/png,image/webp,application/pdf" class="hidden" data-testid="space-map-file" @change="onFile" />
@@ -363,7 +385,7 @@ useHead({ title: () => map.value?.title ?? "Map" });
               <div v-if="map.kind === 'floor_plan' && !map.image" class="ios-card">
                 <AppEmptyState icon="lucide:image-up" title="No plan yet" description="Upload an image of the floor plan, or a PDF (you choose the page). Pins are placed on it." size="sm">
                   <template v-if="canRun" #actions>
-                    <AppButton :disabled="!!uploading" @click="fileInput?.click()">{{ uploading ?? "Upload plan" }}</AppButton>
+                    <AppButton :saving="planSaving.is()" :saving-label="uploadStep" @click="fileInput?.click()">Upload plan</AppButton>
                   </template>
                 </AppEmptyState>
               </div>

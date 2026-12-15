@@ -21,7 +21,8 @@ const { data, status, error, refresh } = useAsyncData(
   () => $fetch<UnitMoney>(`/api/org/units/${props.unitId}/money`, { query: { orgId: props.orgId } }),
   { server: false, watch: [() => props.unitId, () => props.orgId, () => props.version], default: () => null },
 );
-const pending = computed(() => status.value === "idle" || status.value === "pending");
+// Only until it has answered: a reread keeps the list, and the sheet over it, on screen.
+const pending = computed(() => (status.value === "idle" || status.value === "pending") && !data.value);
 const off = computed(() => (error.value as { statusCode?: number } | null)?.statusCode === 404);
 
 const day = (v?: string | null) => {
@@ -39,7 +40,6 @@ const sheetOpen = computed({ get: () => !!shown.value, set: (v) => { if (!v) sho
 const newOwners = computed(() => (shown.value && !shown.value.current ? (data.value?.open.filter((r) => r.current) ?? []) : []));
 
 const { prompt } = useConfirm();
-const moving = ref("");
 async function askMove(chargeId: string, title: string, to: UnitMoneyRow) {
   const reason = await prompt({
     title: `Ask to move “${title}” to ${to.name}?`,
@@ -48,18 +48,17 @@ async function askMove(chargeId: string, title: string, to: UnitMoneyRow) {
     confirmLabel: "Ask to Move",
     required: true,
     maxLength: 1000,
+    save: async (text) => {
+      try {
+        await $fetch(`/api/org/money/charges/${chargeId}/move`, { method: "POST", body: { orgId: props.orgId, member: to.memberId, reason: text.trim() } });
+      } catch (e: any) {
+        throw new Error(e?.data?.message || "That didn't go through. Try again.", { cause: e });
+      }
+    },
   });
-  if (!reason?.trim() || moving.value) return;
-  moving.value = chargeId;
-  try {
-    await $fetch(`/api/org/money/charges/${chargeId}/move`, { method: "POST", body: { orgId: props.orgId, member: to.memberId, reason: reason.trim() } });
-    toast.success("Sent to the board for approval");
-    await refresh();
-  } catch (e: any) {
-    toast.error(e?.data?.message || "That didn't go through. Try again.");
-  } finally {
-    moving.value = "";
-  }
+  if (reason === null) return;
+  toast.success("Sent to the board for approval");
+  await refresh();
 }
 </script>
 
@@ -107,7 +106,7 @@ async function askMove(chargeId: string, title: string, to: UnitMoneyRow) {
               <p class="text-sm tabular-nums t-text">{{ money(c.remainingCents) }}</p>
             </div>
             <div v-if="canEnter && c.movable && newOwners.length" class="flex flex-wrap gap-2">
-              <AppButton v-for="o in newOwners" :key="o.memberId" variant="outline" size="sm" :disabled="moving === c.id" @click="askMove(c.id, c.title, o)">
+              <AppButton v-for="o in newOwners" :key="o.memberId" variant="outline" size="sm" @click="askMove(c.id, c.title, o)">
                 Ask to Move to {{ o.name }}
               </AppButton>
             </div>

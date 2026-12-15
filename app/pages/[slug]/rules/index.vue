@@ -32,8 +32,9 @@ watch(results, (r) => { if (r.length) hadRules.value = true; });
 const showFinders = computed(() => hadRules.value || !!query.value || activeCategory.value !== null);
 const detailCache = ref<Record<string, GovernanceItem>>({});
 
-const runSearch = async () => {
-  loading.value = true;
+/** `quiet` after a save: the list stays on screen while it is read again. */
+const runSearch = async (quiet = false) => {
+  if (!quiet) loading.value = true;
   try {
     const q = debouncedQuery.value.trim();
     const opts = { category: activeCategory.value, includeAllStatuses: canManage.value };
@@ -46,7 +47,7 @@ const runSearch = async () => {
   }
 };
 
-watch([debouncedQuery, activeCategory], runSearch, { immediate: true });
+watch([debouncedQuery, activeCategory], () => runSearch(), { immediate: true });
 
 // Group results by category (preserving the canonical category order).
 const grouped = computed(() => {
@@ -126,7 +127,7 @@ const pickCategory = (value: string | null) => {
 
 // ── Admin create/edit ──────────────────────────────────────────────────────────
 const showEditor = ref(false);
-const saving = ref(false);
+const saving = useSaving();
 const blank = (): Partial<GovernanceItem> => ({
   title: "",
   category: "rule",
@@ -163,40 +164,41 @@ const save = async () => {
     toast.error("Title is required");
     return;
   }
-  saving.value = true;
-  try {
-    const payload: Partial<GovernanceItem> = {
-      ...form.value,
-      title: form.value.title.trim(),
-      tags: tagsInput.value.split(",").map((t) => t.trim()).filter(Boolean),
-    };
-    if (form.value.id) {
-      await updateRule(form.value.id, payload);
-      delete detailCache.value[form.value.id];
-      toast.success("Rule updated");
-    } else {
-      await createRule(payload);
-      toast.success("Rule published");
+  await saving.run(async () => {
+    try {
+      const payload: Partial<GovernanceItem> = {
+        ...form.value,
+        title: form.value.title.trim(),
+        tags: tagsInput.value.split(",").map((t) => t.trim()).filter(Boolean),
+      };
+      if (form.value.id) {
+        await updateRule(form.value.id, payload);
+        delete detailCache.value[form.value.id];
+        toast.success("Rule updated");
+      } else {
+        await createRule(payload);
+        toast.success("Rule published");
+      }
+      showEditor.value = false;
+      await runSearch(true);
+    } catch (e: any) {
+      toast.error(e?.data?.message || e?.message || "Failed to save rule");
     }
-    showEditor.value = false;
-    await runSearch();
-  } catch (e: any) {
-    toast.error(e?.data?.message || e?.message || "Failed to save rule");
-  } finally {
-    saving.value = false;
-  }
+  });
 };
 
 const onDelete = async (item: GovernanceItem) => {
   if (!(await confirm({ title: `Delete “${item.title}”?`, body: "This cannot be undone.", confirmLabel: "Delete", destructive: true }))) return;
-  try {
-    await removeRule(item.id);
-    delete detailCache.value[item.id];
-    toast.success("Rule deleted");
-    await runSearch();
-  } catch (e: any) {
-    toast.error(e?.data?.message || e?.message || "Failed to delete rule");
-  }
+  await saving.run("delete", async () => {
+    try {
+      await removeRule(item.id);
+      delete detailCache.value[item.id];
+      toast.success("Rule deleted");
+      await runSearch(true);
+    } catch (e: any) {
+      toast.error(e?.data?.message || e?.message || "Failed to delete rule");
+    }
+  });
 };
 
 const fmtDate = (v?: string | null) =>
@@ -331,7 +333,7 @@ const fmtDate = (v?: string | null) =>
 
     <!-- Admin editor -->
     <AppBottomSheet v-model:open="showEditor" :title="form.id ? 'Edit rule' : 'New rule'" size="lg">
-        <form id="rule-editor-form" class="space-y-4" @submit.prevent="save">
+        <form id="rule-editor-form" :ref="saving.root" class="space-y-4" @submit.prevent="save">
           <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div class="sm:col-span-2">
               <label class="block text-sm font-medium t-text-secondary mb-1.5">Title *</label>
@@ -380,8 +382,7 @@ const fmtDate = (v?: string | null) =>
         </form>
         <template #footer>
           <AppButton type="button" variant="ghost" @click="showEditor = false">Cancel</AppButton>
-          <AppButton type="submit" form="rule-editor-form" :disabled="saving">
-            <Icon v-if="saving" name="lucide:loader-2" class="w-4 h-4 mr-1.5 animate-spin" />
+          <AppButton type="submit" form="rule-editor-form" :saving="saving.is()" :saving-label="form.id ? 'Saving…' : 'Publishing…'">
             {{ form.id ? "Save" : "Publish" }}
           </AppButton>
         </template>

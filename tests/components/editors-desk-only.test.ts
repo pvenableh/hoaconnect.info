@@ -54,7 +54,7 @@ describe("Community page editor", () => {
   it("unpublish asks first and saves through save()", () => {
     const fn = script(files.page).slice(script(files.page).indexOf("async function unpublish"));
     expect(fn).toMatch(/await confirm\(/);
-    expect(fn).toMatch(/await save\(\)/);
+    expect(fn).toMatch(/await save\("unpublish"\)/);
   });
   it("desk: the canvas after the phone branch; header buttons only at the desk", () => {
     const t = template(files.page);

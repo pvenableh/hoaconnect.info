@@ -32,7 +32,7 @@ interface Subscription {
 }
 
 const orgRef = computed(() => props.orgId || null);
-const { data: sub, refresh } = useAsyncData(
+const { data: sub } = useAsyncData(
   () => `email-subscription-${orgRef.value || "none"}`,
   async (): Promise<Subscription> => {
     if (!orgRef.value) return { available: false };
@@ -50,26 +50,26 @@ onMounted(() => void prefs.load());
 
 const community = computed(() => sub.value?.available && sub.value.member ? !sub.value.communityOptOut : true);
 const communityReady = computed(() => sub.value?.available === true && sub.value.member === true);
-const savingCommunity = ref(false);
+const communitySaving = useSaving();
 
 async function setCommunity(on: boolean) {
-  if (!orgRef.value || !communityReady.value || savingCommunity.value) return;
-  savingCommunity.value = true;
-  const previous = sub.value ? { ...sub.value } : null;
-  if (sub.value) sub.value = { ...sub.value, communityOptOut: !on, communityOptOutAt: on ? null : new Date().toISOString() };
-  try {
-    await $fetch("/api/user/email-subscription", {
-      method: "PATCH",
-      body: { organizationId: orgRef.value, communityOptOut: !on },
-    });
-    toast.success(on ? "You'll receive community email again" : "Community email turned off");
-    void refresh();
-  } catch (e: any) {
-    if (previous) sub.value = previous;
-    toast.error(e?.data?.statusMessage || "Couldn't save that. Try again.");
-  } finally {
-    savingCommunity.value = false;
-  }
+  if (!orgRef.value || !communityReady.value) return;
+  await communitySaving.run(async () => {
+    const previous = sub.value ? { ...sub.value } : null;
+    if (sub.value) sub.value = { ...sub.value, communityOptOut: !on, communityOptOutAt: on ? null : new Date().toISOString() };
+    try {
+      await $fetch("/api/user/email-subscription", {
+        method: "PATCH",
+        body: { organizationId: orgRef.value, communityOptOut: !on },
+      });
+      // No reread: the switch already shows what was saved, and a failed reread
+      // turned it On and greyed it out.
+      toast.success(on ? "You'll receive community email again" : "Community email turned off");
+    } catch (e: any) {
+      if (previous) sub.value = previous;
+      toast.error(e?.data?.statusMessage || "Couldn't save that. Try again.");
+    }
+  });
 }
 
 async function setMaster(on: boolean) {
@@ -107,7 +107,7 @@ const org = computed(() => props.orgName || "your community");
       </div>
       <AppSwitch
         :model-value="community"
-        :disabled="!communityReady || savingCommunity"
+        :disabled="!communityReady || communitySaving.is()"
         aria-label="Community email"
         @update:model-value="setCommunity"
       />

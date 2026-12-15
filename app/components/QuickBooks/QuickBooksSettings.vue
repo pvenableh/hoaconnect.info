@@ -41,7 +41,11 @@ const { data, status: loadState, error, refresh } = await useAsyncData<Loaded>(
   },
   { server: false, watch: [selectedOrgId], default: () => ({ off: null, status: null }) },
 );
-const pending = computed(() => loadState.value === "idle" || loadState.value === "pending");
+// Only the first read: a reread after a match or a sync must not unmount the open tab.
+const pending = useFirstLoad(
+  computed(() => loadState.value === "idle" || loadState.value === "pending"),
+  () => selectedOrgId.value,
+);
 const off = computed(() => data.value?.off ?? null);
 const qbo = computed(() => data.value?.status ?? null);
 const link = computed(() => qbo.value?.link ?? null);
@@ -75,56 +79,53 @@ watch(tabs, (t) => {
 });
 
 // ── Connect ──────────────────────────────────────────────────────────────────
-const connecting = ref<"quickbooks" | "demo" | null>(null);
+// "quickbooks", "demo" (the two Connects), "sync" or "disconnect".
+const saving = useSaving();
 const connectError = ref("");
 const notConfigured = ref(false);
 
 async function connect(provider: "quickbooks" | "demo") {
-  if (connecting.value || !selectedOrgId.value) return;
-  connecting.value = provider;
-  connectError.value = "";
-  notConfigured.value = false;
-  try {
-    const r = await $fetch<{ url?: string }>("/api/org/quickbooks/connect", { method: "POST", body: { orgId: selectedOrgId.value, provider } });
-    if (provider === "quickbooks" && r.url) {
-      // Intuit's authorize page; the callback brings the admin back here.
-      window.location.assign(r.url);
-      return;
+  if (!selectedOrgId.value) return;
+  await saving.run(provider, async () => {
+    connectError.value = "";
+    notConfigured.value = false;
+    try {
+      const r = await $fetch<{ url?: string }>("/api/org/quickbooks/connect", { method: "POST", body: { orgId: selectedOrgId.value, provider } });
+      if (provider === "quickbooks" && r.url) {
+        // Intuit's authorize page; the callback brings the admin back here.
+        window.location.assign(r.url);
+        return;
+      }
+      toast.success("Sample company connected");
+      await refresh();
+    } catch (e) {
+      if (qboOff(e) && reasonOf(e) === "quickbooks_not_available") await refresh();
+      else if (reasonOf(e) === "not_configured") notConfigured.value = true;
+      else connectError.value = errorOf(e);
     }
-    toast.success("Sample company connected");
-    await refresh();
-  } catch (e) {
-    if (qboOff(e) && reasonOf(e) === "quickbooks_not_available") await refresh();
-    else if (reasonOf(e) === "not_configured") notConfigured.value = true;
-    else connectError.value = errorOf(e);
-  } finally {
-    connecting.value = null;
-  }
+  });
 }
 
 // ── Sync now, disconnect ─────────────────────────────────────────────────────
-const syncing = ref(false);
 const runsKey = ref(0);
 async function syncNow() {
-  if (syncing.value || !selectedOrgId.value) return;
-  syncing.value = true;
-  try {
-    const r = await $fetch<{ run: { outcome: string | null; counts: Record<string, unknown> | null; more: boolean; error: string | null } }>("/api/org/quickbooks/sync", {
-      method: "POST",
-      body: { orgId: selectedOrgId.value },
-    });
-    if (r.run.outcome === "failed") toast.error(r.run.error ?? "The sync didn't finish.");
-    else toast.success(r.run.more ? "Synced part of QuickBooks. Sync again to continue." : `Synced. ${runSummary(r.run.counts)}.`);
-    runsKey.value++;
-    await refresh();
-  } catch (e) {
-    toast.error(reasonOf(e) === "sync_running" ? "A sync is already running. Try again in a minute." : errorOf(e));
-  } finally {
-    syncing.value = false;
-  }
+  if (!selectedOrgId.value) return;
+  await saving.run("sync", async () => {
+    try {
+      const r = await $fetch<{ run: { outcome: string | null; counts: Record<string, unknown> | null; more: boolean; error: string | null } }>("/api/org/quickbooks/sync", {
+        method: "POST",
+        body: { orgId: selectedOrgId.value },
+      });
+      if (r.run.outcome === "failed") toast.error(r.run.error ?? "The sync didn't finish.");
+      else toast.success(r.run.more ? "Synced part of QuickBooks. Sync again to continue." : `Synced. ${runSummary(r.run.counts)}.`);
+      runsKey.value++;
+      await refresh();
+    } catch (e) {
+      toast.error(reasonOf(e) === "sync_running" ? "A sync is already running. Try again in a minute." : errorOf(e));
+    }
+  });
 }
 
-const disconnecting = ref(false);
 async function disconnect() {
   const ok = await confirm({
     title: `Disconnect ${link.value?.companyName ?? "QuickBooks"}?`,
@@ -133,16 +134,15 @@ async function disconnect() {
     destructive: true,
   });
   if (!ok || !selectedOrgId.value) return;
-  disconnecting.value = true;
-  try {
-    await $fetch("/api/org/quickbooks/disconnect", { method: "POST", body: { orgId: selectedOrgId.value } });
-    toast.success("QuickBooks disconnected");
-    await refresh();
-  } catch (e) {
-    toast.error(errorOf(e));
-  } finally {
-    disconnecting.value = false;
-  }
+  await saving.run("disconnect", async () => {
+    try {
+      await $fetch("/api/org/quickbooks/disconnect", { method: "POST", body: { orgId: selectedOrgId.value } });
+      toast.success("QuickBooks disconnected");
+      await refresh();
+    } catch (e) {
+      toast.error(errorOf(e));
+    }
+  });
 }
 </script>
 
@@ -192,13 +192,11 @@ async function disconnect() {
               size="sm"
             />
             <div v-if="access?.canConnect" class="flex flex-wrap items-center justify-center gap-2">
-              <AppButton :disabled="!!connecting" data-testid="qbo-connect" @click="connect('quickbooks')">
-                <Icon v-if="connecting === 'quickbooks'" name="lucide:loader-2" class="w-4 h-4 mr-1.5 animate-spin" />
-                <Icon v-else name="lucide:plug" class="w-4 h-4 mr-1.5" />
+              <AppButton :saving="saving.is('quickbooks')" saving-label="Connecting…" :disabled="saving.active.value" data-testid="qbo-connect" @click="connect('quickbooks')">
+                <Icon name="lucide:plug" class="w-4 h-4 mr-1.5" />
                 Connect to QuickBooks
               </AppButton>
-              <AppButton v-if="qbo.sampleOffered" variant="outline" :disabled="!!connecting" data-testid="qbo-connect-sample" @click="connect('demo')">
-                <Icon v-if="connecting === 'demo'" name="lucide:loader-2" class="w-4 h-4 mr-1.5 animate-spin" />
+              <AppButton v-if="qbo.sampleOffered" variant="outline" :saving="saving.is('demo')" saving-label="Connecting…" :disabled="saving.active.value" data-testid="qbo-connect-sample" @click="connect('demo')">
                 Use the sample company
               </AppButton>
             </div>
@@ -221,8 +219,8 @@ async function disconnect() {
                   <template v-if="link.connectedAt"> · Connected {{ fdate(link.connectedAt) }}</template>
                 </p>
               </div>
-              <AppButton v-if="live && access?.canSync" size="sm" :disabled="syncing" data-testid="qbo-sync" @click="syncNow">
-                <Icon name="lucide:refresh-cw" class="w-4 h-4 mr-1.5" :class="syncing && 'animate-spin'" />
+              <AppButton v-if="live && access?.canSync" size="sm" :saving="saving.is('sync')" saving-label="Syncing…" :disabled="saving.active.value" data-testid="qbo-sync" @click="syncNow">
+                <Icon name="lucide:refresh-cw" class="w-4 h-4 mr-1.5" />
                 Sync now
               </AppButton>
             </div>
@@ -248,7 +246,7 @@ async function disconnect() {
             <p v-if="link.status === 'frozen'" class="text-sm t-text-muted">The rows copied from this company are kept, read-only.</p>
 
             <div v-if="live && access?.canConnect" class="border-t pt-4">
-              <AppButton variant="outline" size="sm" class="text-destructive" :disabled="disconnecting" data-testid="qbo-disconnect" @click="disconnect">
+              <AppButton variant="outline" size="sm" class="text-destructive" :saving="saving.is('disconnect')" saving-label="Disconnecting…" :disabled="saving.active.value" data-testid="qbo-disconnect" @click="disconnect">
                 <Icon name="lucide:unplug" class="w-4 h-4 mr-1.5" /> Disconnect
               </AppButton>
             </div>

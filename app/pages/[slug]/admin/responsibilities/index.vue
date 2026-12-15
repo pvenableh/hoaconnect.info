@@ -46,6 +46,7 @@ const reg = useResponsibilitiesResource(selectedOrgId);
 const { resource: register, viewer, visibility, asOf, asOfIsToday, meta } = reg;
 const { confirm } = useConfirm();
 
+// allow-saving-state: the New Job sheet is open; its form does the saving
 const creating = ref(false);
 
 // The whole-layout branch (map, header) waits for mount, so hydration agrees;
@@ -135,13 +136,14 @@ const onAsOf = (v: string) => {
   if (/^\d{4}-\d{2}-\d{2}$/.test(v) && v !== asOf.value) void reg.setAsOf(v);
 };
 
+const adding = useSaving();
 async function applyFlorida() {
   const ok = await confirm({
     title: "Add the Florida condominium list?",
     body: `Adds up to ${FLORIDA_CONDOMINIUM.rows.length} standing jobs in five sections, with no one assigned yet. Jobs you already have are skipped, so applying it again adds nothing.`,
     confirmLabel: "Add Jobs",
   });
-  if (ok) await reg.applyTemplate(FLORIDA_CONDOMINIUM.key);
+  if (ok) await adding.run(() => reg.applyTemplate(FLORIDA_CONDOMINIUM.key));
 }
 
 // ── Grid | Map ──────────────────────────────────────────────────────────────
@@ -280,7 +282,7 @@ const emptyDescription = computed(() =>
           <span v-if="!asOfIsToday" class="type-meta text-warning">As of {{ registerDay(asOf) }}</span>
         </template>
         <template v-if="!phoneLayout" #actions>
-          <AppButton v-if="viewer.canEdit" variant="outline" class="max-sm:h-auto max-sm:whitespace-normal max-sm:py-2" @click="applyFlorida">
+          <AppButton v-if="viewer.canEdit" variant="outline" class="max-sm:h-auto max-sm:whitespace-normal max-sm:py-2" :saving="adding.is()" saving-label="Adding…" @click="applyFlorida">
             <Icon name="lucide:list-plus" class="w-4 h-4 mr-1.5" />
             <span class="max-sm:hidden">Start from the Florida condominium list</span>
             <span class="sm:hidden">Florida list</span>

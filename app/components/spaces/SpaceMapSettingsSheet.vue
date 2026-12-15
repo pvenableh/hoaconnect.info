@@ -20,7 +20,7 @@ const title = ref("");
 const kind = ref<SpaceMapKind>("floor_plan");
 const rows = ref("2");
 const columns = ref("14");
-const busy = ref(false);
+const saving = useSaving();
 const kinds = [
   { value: "floor_plan", label: "Floor plan", icon: "lucide:image" },
   { value: "grid", label: "Grid", icon: "lucide:grid-3x3" },
@@ -45,37 +45,36 @@ const size = (v: string) => {
   return Number.isInteger(n) && n >= MIN_GRID_SIZE && n <= MAX_GRID_SIZE ? n : null;
 };
 const canSave = computed(() => {
-  if (busy.value || !title.value.trim()) return false;
+  if (!title.value.trim()) return false;
   if (kindChanging.value && placed.value) return false;
   return kind.value !== "grid" || (size(rows.value) != null && size(columns.value) != null);
 });
 
 async function save() {
   if (!canSave.value) return;
-  busy.value = true;
-  const input = {
-    title: title.value.trim(),
-    kind: kind.value,
-    gridRows: kind.value === "grid" ? size(rows.value) : null,
-    gridColumns: kind.value === "grid" ? size(columns.value) : null,
-  };
-  try {
-    const { map } = props.map ? await spacesApi.updateMap(props.map.id, input) : await spacesApi.createMap(input);
-    toast.success(props.map ? "Map saved" : "Map created");
-    emit("saved", map);
-    isOpen.value = false;
-  } catch (e) {
-    const err = spaceErrorOf(e, "Couldn't save the map.");
-    toast.error(err.labels.length && !err.message.includes(err.labels[0]!) ? `${err.message} ${err.labels.join(", ")}` : err.message);
-  } finally {
-    busy.value = false;
-  }
+  await saving.run(async () => {
+    const input = {
+      title: title.value.trim(),
+      kind: kind.value,
+      gridRows: kind.value === "grid" ? size(rows.value) : null,
+      gridColumns: kind.value === "grid" ? size(columns.value) : null,
+    };
+    try {
+      const { map } = props.map ? await spacesApi.updateMap(props.map.id, input) : await spacesApi.createMap(input);
+      toast.success(props.map ? "Map saved" : "Map created");
+      emit("saved", map);
+      isOpen.value = false;
+    } catch (e) {
+      const err = spaceErrorOf(e, "Couldn't save the map.");
+      toast.error(err.labels.length && !err.message.includes(err.labels[0]!) ? `${err.message} ${err.labels.join(", ")}` : err.message);
+    }
+  });
 }
 </script>
 
 <template>
   <AppBottomSheet v-model:open="isOpen" :title="map ? 'Map settings' : 'New map'" description="A floor plan is an image with pins; a grid is rows and columns of cells." size="sm">
-    <form id="space-map-form" class="grid gap-4 py-4" @submit.prevent="save">
+    <form id="space-map-form" :ref="saving.root" class="grid gap-4 py-4" @submit.prevent="save">
       <div class="grid gap-1.5">
         <Label for="space-map-title">Title</Label>
         <AppInput id="space-map-title" v-model="title" placeholder="Garage level P1" :maxlength="MAX_SPACE_MAP_TITLE_LENGTH" />
@@ -102,7 +101,7 @@ async function save() {
     </form>
     <template #footer>
       <AppButton type="button" variant="ghost" @click="isOpen = false">Cancel</AppButton>
-      <AppButton type="submit" form="space-map-form" :disabled="!canSave">{{ busy ? "Saving…" : map ? "Save" : "Create" }}</AppButton>
+      <AppButton type="submit" form="space-map-form" :saving="saving.is()" :disabled="!canSave">{{ map ? "Save" : "Create" }}</AppButton>
     </template>
   </AppBottomSheet>
 </template>

@@ -49,7 +49,7 @@ const { data, status, refresh, error } = await useAsyncData(
 );
 // server: false, so the server renders "idle": count it as loading, or the
 // server's empty state and the client's first-render spinner disagree at hydration.
-const pending = computed(() => status.value === "idle" || status.value === "pending");
+const pending = computed(() => !data.value && (status.value === "idle" || status.value === "pending"));
 
 const records = computed<UnitRecordsResponse | null>(() => data.value || null);
 const canManage = computed(() => !!records.value?.canManage);
@@ -189,34 +189,42 @@ const modalTitle = computed(() => {
   return `${verb} ${formKind.value}`;
 });
 
+const recordSaving = useSaving();
 const onSubmit = async (payload: Record<string, any>) => {
-  try {
-    if (formKind.value === "pet") {
-      editing.value ? await updatePet(editing.value.id, payload) : await createPet(payload as any);
-    } else if (formKind.value === "vehicle") {
-      editing.value ? await updateVehicle(editing.value.id, payload) : await createVehicle(payload as any);
-    } else {
-      editing.value ? await updateLease(editing.value.id, payload) : await createLease(payload as any);
+  await recordSaving.run(async () => {
+    try {
+      if (formKind.value === "pet") {
+        editing.value ? await updatePet(editing.value.id, payload) : await createPet(payload as any);
+      } else if (formKind.value === "vehicle") {
+        editing.value ? await updateVehicle(editing.value.id, payload) : await createVehicle(payload as any);
+      } else {
+        editing.value ? await updateLease(editing.value.id, payload) : await createLease(payload as any);
+      }
+      toast.success(editing.value ? "Record updated" : "Record added");
+      showModal.value = false;
+      editing.value = null;
+      await refresh();
+    } catch (e: any) {
+      toast.error(e?.data?.message || e?.message || "Failed to save record");
     }
-    toast.success(editing.value ? "Record updated" : "Record added");
-    showModal.value = false;
-    editing.value = null;
-    await refresh();
-  } catch (e: any) {
-    toast.error(e?.data?.message || e?.message || "Failed to save record");
-  }
+  });
 };
+
+/** Ending a record, releasing a space: one write per row. */
+const rowSaving = useSaving({ rows: true });
 
 const onEnd = async (kind: FormKind, item: any) => {
   const label = kind === "lease" ? "Mark this lease ended?" : `Move out / end this ${kind}?`;
   if (!(await confirm({ title: label, body: "It will be archived (kept in history), not deleted.", confirmLabel: "End", destructive: true }))) return;
-  try {
-    await endRecord(kind, item.id);
-    toast.success("Record ended and archived");
-    await refresh();
-  } catch (e: any) {
-    toast.error(e?.data?.message || e?.message || "Failed to end record");
-  }
+  await rowSaving.run(`${kind}:${item.id}`, async () => {
+    try {
+      await endRecord(kind, item.id);
+      toast.success("Record ended and archived");
+      await refresh();
+    } catch (e: any) {
+      toast.error(e?.data?.message || e?.message || "Failed to end record");
+    }
+  });
 };
 
 // ── Formatting helpers ────────────────────────────────────────────────────────
@@ -279,13 +287,15 @@ async function releaseSpace(s: RunnerSpace) {
     confirmLabel: "Release",
   });
   if (!ok) return;
-  try {
-    await spacesApi.release(s.id);
-    toast.success(`${s.label} released`);
-    await afterSpaceChange();
-  } catch (e) {
-    toast.error(spaceErrorOf(e, "Couldn't release the space.").message);
-  }
+  await rowSaving.run(`space:${s.id}`, async () => {
+    try {
+      await spacesApi.release(s.id);
+      toast.success(`${s.label} released`);
+      await afterSpaceChange();
+    } catch (e) {
+      toast.error(spaceErrorOf(e, "Couldn't release the space.").message);
+    }
+  });
 }
 const sinceDate = (d: string | null) => fmtDate(d);
 
@@ -324,7 +334,7 @@ const endEditing = async () => {
 const unitSheet = ref(false);
 const unitForm = reactive({ unit_number: "", mailbox: "", status: "active", account_number: "", line1: "", line2: "", city: "", state: "", zip: "" });
 const addressKeys = ["line1", "line2", "city", "state", "zip"] as const;
-const savingUnit = ref(false);
+const unitSaving = useSaving();
 const openUnitEdit = () => {
   const u = records.value?.unit;
   if (!u) return;
@@ -336,38 +346,39 @@ const openUnitEdit = () => {
   unitSheet.value = true;
 };
 const saveUnit = async () => {
-  if (!unitForm.unit_number.trim() || savingUnit.value) return;
-  savingUnit.value = true;
-  try {
-    await $fetch("/api/hoa/units/update", {
-      method: "POST",
-      body: {
-        unitId: unitId.value,
-        unit_number: unitForm.unit_number.trim(),
-        mailbox: unitForm.mailbox,
-        status: unitForm.status,
-        account_number: unitForm.account_number,
-        address: Object.fromEntries(addressKeys.map((k) => [k, unitForm[k]])),
-      },
-    });
-    toast.success("Unit updated");
-    unitSheet.value = false;
-    await refresh();
-  } catch (e: any) {
-    toast.error(e?.data?.message || "Failed to save unit");
-  } finally {
-    savingUnit.value = false;
-  }
+  if (!unitForm.unit_number.trim()) return;
+  await unitSaving.run(async () => {
+    try {
+      await $fetch("/api/hoa/units/update", {
+        method: "POST",
+        body: {
+          unitId: unitId.value,
+          unit_number: unitForm.unit_number.trim(),
+          mailbox: unitForm.mailbox,
+          status: unitForm.status,
+          account_number: unitForm.account_number,
+          address: Object.fromEntries(addressKeys.map((k) => [k, unitForm[k]])),
+        },
+      });
+      toast.success("Unit updated");
+      unitSheet.value = false;
+      await refresh();
+    } catch (e: any) {
+      toast.error(e?.data?.message || "Failed to save unit");
+    }
+  });
 };
 const deleteUnit = async () => {
   if (!(await confirm({ title: "Delete this unit?", body: "This will affect any people assigned to it.", confirmLabel: "Delete", destructive: true }))) return;
-  try {
-    await $fetch("/api/hoa/units/delete", { method: "POST", body: { unitId: unitId.value } });
-    toast.success("Unit deleted");
-    await navigateTo(buildOrgPath("/admin/units"));
-  } catch (e: any) {
-    toast.error(e?.data?.message || "Failed to delete unit");
-  }
+  await unitSaving.run("delete", async () => {
+    try {
+      await $fetch("/api/hoa/units/delete", { method: "POST", body: { unitId: unitId.value } });
+      toast.success("Unit deleted");
+      await navigateTo(buildOrgPath("/admin/units"));
+    } catch (e: any) {
+      toast.error(e?.data?.message || "Failed to delete unit");
+    }
+  });
 };
 const headerMore = computed<HeaderMoreItem[]>(() =>
   canManage.value
@@ -526,7 +537,7 @@ const headerDescription = computed(() => {
                 :meta="[s.starts_on ? `Since ${sinceDate(s.starts_on)}` : null, s.map?.title, `${s.vehicle_count ?? 0} ${s.vehicle_count === 1 ? 'vehicle' : 'vehicles'}`].filter(Boolean).join(' · ')"
               >
                 <template #trailing>
-                  <AppButton size="sm" variant="ghost" @click="releaseSpace(s)">Release</AppButton>
+                  <AppButton size="sm" variant="ghost" :saving="rowSaving.is(`space:${s.id}`)" saving-label="Releasing…" @click="releaseSpace(s)">Release</AppButton>
                 </template>
               </AppGroupedRow>
             </li>
@@ -545,20 +556,22 @@ const headerDescription = computed(() => {
 
       <!-- Add/Edit sheet: one per record; ending the record is here too -->
       <AppBottomSheet v-model:open="showModal" :title="modalTitle">
-        <UnitsPetForm v-if="formKind === 'pet'" :members="members" :record="editing" @submit="onSubmit" @cancel="showModal = false" />
-        <UnitsVehicleForm v-else-if="formKind === 'vehicle'" :members="members" :record="editing" :unit-id="unitId" @submit="onSubmit" @cancel="showModal = false" />
-        <UnitsLeaseForm v-else :members="members" :record="editing" :upload="uploadLeaseDocument" @submit="onSubmit" @cancel="showModal = false" />
-        <div v-if="editing" class="pt-3 mt-3 border-t t-border">
-          <AppButton type="button" variant="ghost" class="text-destructive" data-testid="unit-record-end" @click="endEditing">
-            <Icon name="lucide:log-out" class="size-4 mr-1.5" />
-            {{ formKind === "lease" ? "Mark this lease ended" : `End this ${formKind}` }}
-          </AppButton>
+        <div :ref="recordSaving.root">
+          <UnitsPetForm v-if="formKind === 'pet'" :members="members" :record="editing" :saving="recordSaving.is()" @submit="onSubmit" @cancel="showModal = false" />
+          <UnitsVehicleForm v-else-if="formKind === 'vehicle'" :members="members" :record="editing" :unit-id="unitId" :saving="recordSaving.is()" @submit="onSubmit" @cancel="showModal = false" />
+          <UnitsLeaseForm v-else :members="members" :record="editing" :upload="uploadLeaseDocument" :saving="recordSaving.is()" @submit="onSubmit" @cancel="showModal = false" />
+          <div v-if="editing" class="pt-3 mt-3 border-t t-border">
+            <AppButton type="button" variant="ghost" class="text-destructive" data-testid="unit-record-end" @click="endEditing">
+              <Icon name="lucide:log-out" class="size-4 mr-1.5" />
+              {{ formKind === "lease" ? "Mark this lease ended" : `End this ${formKind}` }}
+            </AppButton>
+          </div>
         </div>
       </AppBottomSheet>
 
       <!-- The unit's own fields -->
       <AppBottomSheet v-model:open="unitSheet" title="Edit unit" size="sm">
-        <form id="unit-record-form" class="grid gap-4 py-2" @submit.prevent="saveUnit">
+        <form id="unit-record-form" :ref="unitSaving.root" class="grid gap-4 py-2" @submit.prevent="saveUnit">
           <div class="grid gap-2">
             <Label for="unit-record-number">Unit number</Label>
             <AppInput id="unit-record-number" v-model="unitForm.unit_number" />
@@ -591,7 +604,7 @@ const headerDescription = computed(() => {
         </form>
         <template #footer>
           <AppButton type="button" variant="outline" @click="unitSheet = false">Cancel</AppButton>
-          <AppButton type="submit" form="unit-record-form" :disabled="!unitForm.unit_number.trim() || savingUnit">Save</AppButton>
+          <AppButton type="submit" form="unit-record-form" :saving="unitSaving.is()" :disabled="!unitForm.unit_number.trim()">Save</AppButton>
         </template>
       </AppBottomSheet>
 

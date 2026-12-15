@@ -15,22 +15,23 @@ const props = defineProps<{
   seen: { accountName: string | null; date: string | null } | null;
   candidate: DepositProposal | null;
   canMatch: boolean;
+  /** Rereads the list this row sits in; Match keeps saving until it lands. */
+  reread: () => Promise<unknown>;
 }>();
-const emit = defineEmits<{ matched: [] }>();
 
-const busy = ref(false);
+const saving = useSaving();
 async function match() {
-  if (!props.candidate || busy.value) return;
-  busy.value = true;
-  try {
-    await $fetch("/api/org/bank/matches/deposit", { method: "POST", body: { orgId: props.orgId, transactionId: props.candidate.transaction.id, depositId: props.depositId } });
-    toast.success("Deposit matched");
-    emit("matched");
-  } catch (e) {
-    toast.error(errorOf(e));
-  } finally {
-    busy.value = false;
-  }
+  const candidate = props.candidate;
+  if (!candidate) return;
+  await saving.run(async () => {
+    try {
+      await $fetch("/api/org/bank/matches/deposit", { method: "POST", body: { orgId: props.orgId, transactionId: candidate.transaction.id, depositId: props.depositId } });
+      toast.success("Deposit matched");
+      await props.reread();
+    } catch (e) {
+      toast.error(errorOf(e));
+    }
+  });
 }
 </script>
 
@@ -41,6 +42,6 @@ async function match() {
   </p>
   <p v-else-if="candidate" class="flex flex-wrap items-center gap-2 text-xs t-text-muted" data-testid="deposit-candidate">
     <span class="tabular-nums">Looks like {{ money(candidate.transaction.amount) }} on {{ candidate.transaction.accountName }} {{ fdate(candidate.transaction.date) }}</span>
-    <AppButton v-if="canMatch" size="sm" variant="outline" :disabled="busy" @click="match">Match</AppButton>
+    <AppButton v-if="canMatch" size="sm" variant="outline" :saving="saving.is()" @click="match">Match</AppButton>
   </p>
 </template>

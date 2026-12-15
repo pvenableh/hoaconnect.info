@@ -22,7 +22,7 @@ const api = useBoardroomMinutes(orgId);
 const record = ref<LoadedMinutes | null>(null);
 const loading = ref(true);
 const notFound = ref(false);
-const sharing = ref(false);
+const saving = useSaving();
 
 const minutesId = computed(() => String(route.params.id || ""));
 const meetingsHref = computed(() => buildOrgPath("/admin/meetings"));
@@ -72,14 +72,12 @@ async function load() {
 }
 
 async function share() {
-  if (!record.value || sharing.value) return;
-  sharing.value = true;
-  try {
-    const res = await api.share(record.value.id);
+  const id = record.value?.id;
+  if (!id) return;
+  await saving.run(async () => {
+    const res = await api.share(id);
     if (res) record.value = res;
-  } finally {
-    sharing.value = false;
-  }
+  });
 }
 
 watch(orgId, () => void load(), { immediate: true });
@@ -131,13 +129,13 @@ watch(orgId, () => void load(), { immediate: true });
             v-if="record.status !== 'shared'"
             type="button"
             variant="outline" class="shrink-0"
-            :disabled="sharing"
+            :saving="saving.is()"
+            saving-label="Sharing…"
             @click="share"
           >
             <Icon
-              :name="sharing ? 'i-lucide-loader-2' : 'i-lucide-share-2'"
+              name="i-lucide-share-2"
               class="w-4 h-4"
-              :class="sharing ? 'animate-spin' : ''"
             />
             Share with the board
           </AppButton>

@@ -25,7 +25,7 @@ const emit = defineEmits<{
 
 const { list: listUnits } = useDirectusItems("hoa_units");
 
-const loading = ref(false);
+const saving = useSaving();
 const loadingData = ref(true);
 
 // Why the last attempt was refused, kept on screen rather than only in a toast.
@@ -99,65 +99,64 @@ const handleSubmit = async () => {
     return;
   }
 
-  loading.value = true;
-  blocked.value = null;
-
-  try {
-    const response = await $fetch("/api/hoa/invite-member", {
-      method: "POST",
-      body: {
-        firstName: form.value.firstName,
-        lastName: form.value.lastName,
-        email: form.value.email,
-        phone: form.value.phone,
-        organizationId: props.organizationId,
-        roleId: form.value.roleId,
-        unitId: form.value.unitId,
-        personType: form.value.personType,
-      },
-    });
-
-    toast.success("Invitation sent!", {
-      description: `An invitation has been sent to ${form.value.email}`,
-    });
-
-    // Reset form
+  await saving.run(async () => {
     blocked.value = null;
-    form.value = {
-      firstName: "",
-      lastName: "",
-      email: "",
-      phone: "",
-      roleId: "",
-      unitId: null,
-      personType: "owner",
-    };
 
-    emit("success", response);
-  } catch (err: any) {
-    const errorMessage =
-      err.data?.message || "Failed to send invitation. Please try again.";
+    try {
+      const response = await $fetch("/api/hoa/invite-member", {
+        method: "POST",
+        body: {
+          firstName: form.value.firstName,
+          lastName: form.value.lastName,
+          email: form.value.email,
+          phone: form.value.phone,
+          organizationId: props.organizationId,
+          roleId: form.value.roleId,
+          unitId: form.value.unitId,
+          personType: form.value.personType,
+        },
+      });
 
-    // The gate's 409 carries structured detail under `data.data`. Keying off the
-    // code rather than off the status keeps this working regardless of how the
-    // fetch layer surfaces the status — nothing else sends this shape.
-    const detail = err.data?.data;
-    if (detail?.code) {
-      blocked.value = {
-        code: detail.code,
-        message: errorMessage,
-        restore: detail.restore ?? null,
+      toast.success("Invitation sent!", {
+        description: `An invitation has been sent to ${form.value.email}`,
+      });
+
+      // Reset form
+      blocked.value = null;
+      form.value = {
+        firstName: "",
+        lastName: "",
+        email: "",
+        phone: "",
+        roleId: "",
+        unitId: null,
+        personType: "owner",
       };
+
+      emit("success", response);
+    } catch (err: any) {
+      const errorMessage =
+        err.data?.message || "Failed to send invitation. Please try again.";
+
+      // The gate's 409 carries structured detail under `data.data`. Keying off the
+      // code rather than off the status keeps this working regardless of how the
+      // fetch layer surfaces the status — nothing else sends this shape.
+      const detail = err.data?.data;
+      if (detail?.code) {
+        blocked.value = {
+          code: detail.code,
+          message: errorMessage,
+          restore: detail.restore ?? null,
+        };
+      }
+
+      toast.error("Invitation failed", {
+        description: errorMessage,
+      });
+
+      emit("error", err);
     }
-
-    toast.error("Invitation failed", {
-      description: errorMessage,
-    });
-
-    emit("error", err);
-  } finally {
-    loading.value = false;
-  }
+  });
 };
 
 // Reset form
@@ -176,7 +175,7 @@ const resetForm = () => {
 </script>
 
 <template>
-  <AppCard>
+  <AppCard :ref="saving.root">
     <div class="flex flex-col space-y-1.5 p-6">
       <CardTitle>Invite New Member</CardTitle>
       <CardDescription>
@@ -343,16 +342,18 @@ const resetForm = () => {
     </CardContent>
 
     <div class="flex items-center justify-between p-6 pt-0">
-      <AppButton variant="outline" type="button" @click="resetForm" :disabled="loading">
+      <AppButton variant="outline" type="button" @click="resetForm">
         Reset
       </AppButton>
 
       <AppButton
         type="button"
         @click="handleSubmit"
-        :disabled="loading || !isValid || loadingData"
+        :saving="saving.is()"
+        saving-label="Sending…"
+        :disabled="!isValid || loadingData"
       >
-        {{ loading ? "Sending..." : "Send Invitation" }}
+        Send Invitation
       </AppButton>
     </div>
   </AppCard>

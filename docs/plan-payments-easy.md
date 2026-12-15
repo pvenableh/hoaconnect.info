@@ -1006,7 +1006,9 @@ after it; Phase 3 depends only on Phase 2.
 
 ## 14. After the plan (Peter, 2026-12-14)
 
-- **One saving state for the whole app.** There is no shared "saving, hold on" state today: each
+- **One saving state for the whole app: done 2026-12-15.** `docs/spec-saving-state.md` has the
+  pattern and what is left, `docs/spec-saving-state-inventory.md` every screen, and
+  `pnpm audit:saving-states` keeps it. What was asked: There is no shared "saving, hold on" state today: each
   screen disables its button its own way (about 15 components carry their own `aria-busy`), and a
   form can go blank or jump while it saves. Peter saw it adding Reserve's test bank (the Add a Bank
   Account form emptied while Stripe answered; the fund picker snapped back until `f9ec1d25`). Once
@@ -1201,7 +1203,7 @@ ratifies the fund move" in spec-bank-accounts, Decided 4.
   Vercel as `STRIPE_WEBHOOK_SECRET_CONNECT_TEST`. Needed before any test-mode payment on the
   deployed site. Locally, a walk needs `stripe listen --forward-connect-to` (8.3 found that without
   it a payment shows "Payment received" but is recorded only once the event arrives).
-- **One saving state for the whole app**: start that session now that Phases 7 and 8 are done.
+- **One saving state for the whole app**: done 2026-12-15, see `docs/spec-saving-state.md`.
 - From earlier rows, to confirm or do: the Vercel Firewall rule on `/api/pay/*` and `/p/*` and
   Radar defaults (3.4); `refund.failed` / `refund.updated` on both webhook endpoints (4.4a);
   `payout.*` on the Connect endpoints (4.5a); and counsel's answer on N-1 before 1033 goes live with

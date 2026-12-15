@@ -41,12 +41,15 @@ const { confirm } = useConfirm();
 const split = computed(() => splitSelectionActions(props.actions));
 const live = computed(() => (props.count ? `${countLabel(props.count, props.noun)} selected` : "None selected"));
 
+const saving = useSaving();
 async function act(action: SelectionAction) {
-  if (!props.count) return;
+  if (!props.count || saving.active.value) return;
   const ask = selectionConfirm(action, props.count, props.noun);
   if (ask && !(await confirm(ask))) return;
-  await action.run();
-  emit("action", action.label);
+  await saving.run(action.label, async () => {
+    await action.run();
+    emit("action", action.label);
+  });
 }
 
 const menuItems = computed<HeaderMoreItem[]>(() => [
@@ -73,7 +76,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
 </script>
 
 <template>
-  <div class="app-selection-bar float-chrome" role="toolbar" :aria-label="`${noun.other} selected`" data-testid="selection-bar">
+  <div :ref="saving.root" class="app-selection-bar float-chrome" role="toolbar" :aria-label="`${noun.other} selected`" data-testid="selection-bar">
     <span class="app-selection-bar__count type-meta tabular-nums" aria-live="polite" data-testid="selection-bar-count">
       {{ live }}
     </span>
@@ -83,6 +86,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
         :key="a.label"
         size="sm"
         :variant="a.danger ? 'destructive' : 'secondary'"
+        :saving="saving.is(a.label)"
         :disabled="!count"
         :data-testid="a.testid ?? 'selection-bar-action'"
         @click="act(a)"

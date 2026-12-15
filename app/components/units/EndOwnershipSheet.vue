@@ -18,7 +18,7 @@ const today = () => new Date().toLocaleDateString("en-CA");
 const endDate = ref(today());
 const facts = ref<(UnitMoney & { state?: string | null }) | null>(null);
 const factsFailed = ref(false);
-const busy = ref(false);
+const saving = useSaving();
 const problem = ref("");
 let clientKey = "";
 
@@ -45,28 +45,28 @@ const firstName = computed(() => props.owner?.name.split(" ")[0] ?? "them");
 const florida = computed(() => stateCode(facts.value?.state) === "FL");
 
 async function end() {
-  if (busy.value || !props.owner || !endDate.value) return;
-  busy.value = true;
-  problem.value = "";
-  try {
-    await $fetch("/api/hoa/member-units/end", {
-      method: "POST",
-      body: { orgId: props.orgId, assignmentId: props.owner.assignmentId, endDate: endDate.value, clientKey },
-    });
-    toast.success(`${props.owner.name}'s ownership ended`);
-    open.value = false;
-    emit("done");
-  } catch (e: any) {
-    problem.value = e?.data?.message || "That didn't go through. Try again.";
-  } finally {
-    busy.value = false;
-  }
+  const owner = props.owner;
+  if (!owner || !endDate.value) return;
+  await saving.run(async () => {
+    problem.value = "";
+    try {
+      await $fetch("/api/hoa/member-units/end", {
+        method: "POST",
+        body: { orgId: props.orgId, assignmentId: owner.assignmentId, endDate: endDate.value, clientKey },
+      });
+      toast.success(`${owner.name}'s ownership ended`);
+      open.value = false;
+      emit("done");
+    } catch (e: any) {
+      problem.value = e?.data?.message || "That didn't go through. Try again.";
+    }
+  });
 }
 </script>
 
 <template>
   <AppBottomSheet v-model:open="open" title="End ownership" :detents="['medium', 'large']">
-    <form v-if="owner" class="space-y-4" novalidate data-testid="end-ownership-sheet" @submit.prevent="end">
+    <form v-if="owner" :ref="saving.root" class="space-y-4" novalidate data-testid="end-ownership-sheet" @submit.prevent="end">
       <div class="space-y-1.5">
         <Label for="end-ownership-day" class="type-label t-text-muted">Last day as owner</Label>
         <DateInput id="end-ownership-day" v-model="endDate" />
@@ -87,8 +87,7 @@ async function end() {
       <p v-if="problem" role="alert" class="text-sm text-destructive">{{ problem }}</p>
       <div class="flex justify-end gap-2">
         <AppButton type="button" variant="outline" @click="open = false">Cancel</AppButton>
-        <AppButton type="submit" variant="destructive" :disabled="busy || !endDate" data-testid="end-ownership-confirm">
-          <Icon v-if="busy" name="lucide:loader-2" class="w-4 h-4 mr-1.5 animate-spin" />
+        <AppButton type="submit" variant="destructive" :saving="saving.is()" :disabled="!endDate" data-testid="end-ownership-confirm">
           End Ownership
         </AppButton>
       </div>

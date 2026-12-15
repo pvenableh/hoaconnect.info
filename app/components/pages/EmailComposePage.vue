@@ -128,7 +128,7 @@ const attachmentFolderPath = ref<{ id: string | null; name: string }[]>([]);
 const isLoadingAttachments = ref(false);
 const attachmentSearchQuery = ref("");
 const attachmentFileInput = ref<HTMLInputElement | null>(null);
-const isUploadingAttachment = ref(false);
+const attachmentSaving = useSaving();
 
 // Selection mode and filter type. `audience` (from the Audience tab deep-link)
 // presets the group when not editing an existing email.
@@ -348,7 +348,7 @@ watch(
 );
 
 const showSaveTemplate = ref(false);
-const savingTemplate = ref(false);
+const savingTemplate = useSaving();
 const newTemplate = reactive({ name: "", description: "" });
 
 const openSaveTemplate = () => {
@@ -366,26 +366,26 @@ const saveAsTemplate = async () => {
     toast.error("Give the template a name");
     return;
   }
-  savingTemplate.value = true;
-  try {
-    await emailTemplates.create(orgId.value, {
-      name: newTemplate.name.trim(),
-      description: newTemplate.description.trim() || null,
-      email_type: form.emailType,
-      subject: form.subject || null,
-      content: form.content || null,
-      content_mode: apiContentMode.value,
-      greeting: form.greeting || null,
-      salutation: form.salutation || null,
-      include_board_footer: form.includeBoardFooter,
-    });
-    toast.success("Saved as template");
-    showSaveTemplate.value = false;
-  } catch (e: any) {
-    toast.error(e.message || "Failed to save template");
-  } finally {
-    savingTemplate.value = false;
-  }
+  const org = orgId.value;
+  await savingTemplate.run(async () => {
+    try {
+      await emailTemplates.create(org, {
+        name: newTemplate.name.trim(),
+        description: newTemplate.description.trim() || null,
+        email_type: form.emailType,
+        subject: form.subject || null,
+        content: form.content || null,
+        content_mode: apiContentMode.value,
+        greeting: form.greeting || null,
+        salutation: form.salutation || null,
+        include_board_footer: form.includeBoardFooter,
+      });
+      toast.success("Saved as template");
+      showSaveTemplate.value = false;
+    } catch (e: any) {
+      toast.error(e.message || "Failed to save template");
+    }
+  });
 };
 
 // ---- Merge fields ----
@@ -583,40 +583,47 @@ const handlePreview = async () => {
   }
 };
 
+// Save, send, schedule and the test send: one at a time, the page held meanwhile.
+const saving = useSaving();
+
 // Save draft
-const handleSaveDraft = async () => {
+const handleSaveDraft = async (key: "draft" | "unschedule" = "draft") => {
   if (!orgId.value || !form.subject || !form.content) {
     toast.error("Please fill in subject and content");
     return;
   }
+  const org = orgId.value;
 
-  try {
-    const result = await emailSystem.saveDraft({
-      emailId: props.emailId,
-      organizationId: orgId.value,
-      subject: form.subject,
-      content: form.content,
-      emailType: form.emailType,
-      emailClass: form.emailClass,
-      visibility: form.visibility,
-      ...targetingForSave(),
-      contentMode: apiContentMode.value,
-      greeting: form.greeting || undefined,
-      salutation: form.salutation || undefined,
-      includeBoardFooter: form.includeBoardFooter,
-      headerText: form.headerText || undefined,
-      status: "draft",
-      attachmentIds: form.attachmentIds.length > 0 ? form.attachmentIds : undefined,
-      cc: form.cc.length > 0 ? form.cc : undefined,
-      bcc: form.bcc.length > 0 ? form.bcc : undefined,
-    });
-    toast.success("Draft saved");
-    navigateToOrg(comms.path());
-    return result;
-  } catch (error: any) {
-    toast.error(error.message || "Failed to save draft");
-    throw error;
-  }
+  return saving.run(key, async () => {
+    try {
+      const result = await emailSystem.saveDraft({
+        emailId: currentEmailId.value,
+        organizationId: org,
+        subject: form.subject,
+        content: form.content,
+        emailType: form.emailType,
+        emailClass: form.emailClass,
+        visibility: form.visibility,
+        ...targetingForSave(),
+        contentMode: apiContentMode.value,
+        greeting: form.greeting || undefined,
+        salutation: form.salutation || undefined,
+        includeBoardFooter: form.includeBoardFooter,
+        headerText: form.headerText || undefined,
+        status: "draft",
+        attachmentIds: form.attachmentIds.length > 0 ? form.attachmentIds : undefined,
+        cc: form.cc.length > 0 ? form.cc : undefined,
+        bcc: form.bcc.length > 0 ? form.bcc : undefined,
+      });
+      currentEmailId.value = result.email.id;
+      toast.success("Draft saved");
+      navigateToOrg(comms.path());
+      return result;
+    } catch (error: any) {
+      toast.error(error.message || "Failed to save draft");
+      throw error;
+    }
+  });
 };
 
 // Send email
@@ -625,6 +632,7 @@ const handleSend = async () => {
     toast.error("Please fill in subject and content");
     return;
   }
+  const org = orgId.value;
   if (!(await confirmKnownTags())) return;
 
   const recipientIds =
@@ -637,88 +645,93 @@ const handleSend = async () => {
     return;
   }
 
-  try {
-    // For new emails, save first to create the record, then send
-    let emailId = props.emailId;
+  await saving.run("send", async () => {
+    try {
+      // For new emails, save first to create the record, then send
+      let emailId = currentEmailId.value;
 
-    if (!emailId) {
-      // Save as draft first to get an emailId
-      const saveResult = await emailSystem.saveDraft({
-        organizationId: orgId.value,
+      if (!emailId) {
+        // Save as draft first to get an emailId
+        const saveResult = await emailSystem.saveDraft({
+          organizationId: org,
+          subject: form.subject,
+          content: form.content,
+          emailType: form.emailType,
+          emailClass: form.emailClass,
+          visibility: form.visibility,
+          ...targetingForSave(),
+        contentMode: apiContentMode.value,
+          greeting: form.greeting || undefined,
+          salutation: form.salutation || undefined,
+          includeBoardFooter: form.includeBoardFooter,
+          headerText: form.headerText || undefined,
+          status: "draft",
+          attachmentIds: form.attachmentIds.length > 0 ? form.attachmentIds : undefined,
+          cc: form.cc.length > 0 ? form.cc : undefined,
+          bcc: form.bcc.length > 0 ? form.bcc : undefined,
+        });
+        emailId = saveResult.email.id;
+        // A send that fails from here is tried again on this same email.
+        currentEmailId.value = emailId;
+      }
+
+      const result = await emailSystem.sendEmail({
+        organizationId: org,
         subject: form.subject,
         content: form.content,
         emailType: form.emailType,
         emailClass: form.emailClass,
-        visibility: form.visibility,
-        ...targetingForSave(),
-      contentMode: apiContentMode.value,
+        contentMode: apiContentMode.value,
         greeting: form.greeting || undefined,
         salutation: form.salutation || undefined,
         includeBoardFooter: form.includeBoardFooter,
         headerText: form.headerText || undefined,
-        status: "draft",
+        recipientIds,
+        recipientFilter: targetingForSave().recipientFilter,
+        visibility: form.visibility,
+        emailId,
         attachmentIds: form.attachmentIds.length > 0 ? form.attachmentIds : undefined,
         cc: form.cc.length > 0 ? form.cc : undefined,
         bcc: form.bcc.length > 0 ? form.bcc : undefined,
       });
-      emailId = saveResult.email.id;
+
+      const held = result.stats.suppressed;
+      const heldNote = held && (held.bounced || held.optedOut)
+        ? ` · skipped ${[held.bounced ? `${held.bounced} bounced` : "", held.optedOut ? `${held.optedOut} unsubscribed` : ""].filter(Boolean).join(", ")}`
+        : "";
+
+      // The send queue: unless the inline tick already finished it, show the
+      // send's progress (it carries on in the background if the dialog closes).
+      if (result.queued && result.phase !== "done") {
+        sendingEmailId.value = result.emailId;
+        sendProgress.watchSend(result.emailId, result.progress ?? null);
+        showSendProgress.value = true;
+        sendingEmails.refresh();
+        return;
+      }
+
+      const delivered = result.progress?.sent ?? result.stats.delivered;
+      const failed = result.progress?.failed ?? result.stats.failed;
+      if (failed > 0) {
+        toast.warning(`Email sent with ${failed} failures. ${delivered}/${result.stats.total} accepted.`);
+      } else {
+        toast.success(`Email sent to ${delivered} recipients${heldNote}`);
+      }
+
+      navigateToOrg(comms.path());
+    } catch (error: any) {
+      // The server's sentence (a missing mailing address, a newsletter marked
+      // essential, everyone selected unsubscribed) beats $fetch's "[POST] …: 400".
+      toast.error(error?.data?.message || error.message || "Failed to send email");
     }
-
-    const result = await emailSystem.sendEmail({
-      organizationId: orgId.value,
-      subject: form.subject,
-      content: form.content,
-      emailType: form.emailType,
-      emailClass: form.emailClass,
-      contentMode: apiContentMode.value,
-      greeting: form.greeting || undefined,
-      salutation: form.salutation || undefined,
-      includeBoardFooter: form.includeBoardFooter,
-      headerText: form.headerText || undefined,
-      recipientIds,
-      recipientFilter: targetingForSave().recipientFilter,
-      visibility: form.visibility,
-      emailId,
-      attachmentIds: form.attachmentIds.length > 0 ? form.attachmentIds : undefined,
-      cc: form.cc.length > 0 ? form.cc : undefined,
-      bcc: form.bcc.length > 0 ? form.bcc : undefined,
-    });
-
-    const held = result.stats.suppressed;
-    const heldNote = held && (held.bounced || held.optedOut)
-      ? ` · skipped ${[held.bounced ? `${held.bounced} bounced` : "", held.optedOut ? `${held.optedOut} unsubscribed` : ""].filter(Boolean).join(", ")}`
-      : "";
-
-    // The send queue: unless the inline tick already finished it, show the
-    // send's progress (it carries on in the background if the dialog closes).
-    if (result.queued && result.phase !== "done") {
-      sendingEmailId.value = result.emailId;
-      sendProgress.watchSend(result.emailId, result.progress ?? null);
-      showSendProgress.value = true;
-      sendingEmails.refresh();
-      return;
-    }
-
-    const delivered = result.progress?.sent ?? result.stats.delivered;
-    const failed = result.progress?.failed ?? result.stats.failed;
-    if (failed > 0) {
-      toast.warning(`Email sent with ${failed} failures. ${delivered}/${result.stats.total} accepted.`);
-    } else {
-      toast.success(`Email sent to ${delivered} recipients${heldNote}`);
-    }
-
-    navigateToOrg(comms.path());
-  } catch (error: any) {
-    // The server's sentence (a missing mailing address, a newsletter marked
-    // essential, everyone selected unsubscribed) beats $fetch's "[POST] …: 400".
-    toast.error(error?.data?.message || error.message || "Failed to send email");
-  }
+  });
 };
 
 // ---- Send progress (Phase 3b: the send queue) ----
 const sendProgress = useSendProgress();
 const sendingEmails = useSendingEmails();
 const showSendProgress = ref(false);
+// allow-saving-state: the email the progress sheet follows, not a save in flight
 const sendingEmailId = ref<string | null>(null);
 const closeSendProgress = () => {
   showSendProgress.value = false;
@@ -759,6 +772,7 @@ const handleSchedule = async () => {
     toast.error("Pick a date and time to schedule");
     return;
   }
+  const org = orgId.value;
   const when = new Date(scheduledAt.value);
   if (Number.isNaN(when.getTime()) || when.getTime() <= Date.now()) {
     toast.error("Schedule time must be in the future");
@@ -770,33 +784,35 @@ const handleSchedule = async () => {
     return;
   }
 
-  try {
-    await emailSystem.saveDraft({
-      emailId: props.emailId,
-      organizationId: orgId.value,
-      subject: form.subject,
-      content: form.content,
-      emailType: form.emailType,
-      emailClass: form.emailClass,
-      visibility: form.visibility,
-      contentMode: apiContentMode.value,
-      greeting: form.greeting || undefined,
-      salutation: form.salutation || undefined,
-      includeBoardFooter: form.includeBoardFooter,
-      headerText: form.headerText || undefined,
-      status: "scheduled",
-      scheduledAt: when.toISOString(),
-      recurrenceRule: recurrenceRule.value,
-      recurrenceTimeZone: recurrenceRule.value !== "none" ? browserTimeZone : null,
-      recipientFilter: rf,
-      recipientIds: rids,
-      attachmentIds: form.attachmentIds.length > 0 ? form.attachmentIds : undefined,
-    });
-    toast.success(repeatSentence.value ? `Scheduled. ${repeatSentence.value}` : `Scheduled for ${when.toLocaleString()}`);
-    navigateToOrg(comms.path());
-  } catch (error: any) {
-    toast.error(error.message || "Failed to schedule email");
-  }
+  await saving.run("schedule", async () => {
+    try {
+      await emailSystem.saveDraft({
+        emailId: currentEmailId.value,
+        organizationId: org,
+        subject: form.subject,
+        content: form.content,
+        emailType: form.emailType,
+        emailClass: form.emailClass,
+        visibility: form.visibility,
+        contentMode: apiContentMode.value,
+        greeting: form.greeting || undefined,
+        salutation: form.salutation || undefined,
+        includeBoardFooter: form.includeBoardFooter,
+        headerText: form.headerText || undefined,
+        status: "scheduled",
+        scheduledAt: when.toISOString(),
+        recurrenceRule: recurrenceRule.value,
+        recurrenceTimeZone: recurrenceRule.value !== "none" ? browserTimeZone : null,
+        recipientFilter: rf,
+        recipientIds: rids,
+        attachmentIds: form.attachmentIds.length > 0 ? form.attachmentIds : undefined,
+      });
+      toast.success(repeatSentence.value ? `Scheduled. ${repeatSentence.value}` : `Scheduled for ${when.toLocaleString()}`);
+      navigateToOrg(comms.path());
+    } catch (error: any) {
+      toast.error(error.message || "Failed to schedule email");
+    }
+  });
 };
 
 // Cancel
@@ -897,33 +913,32 @@ const handleAttachmentUpload = async (event: Event) => {
 
   if (!file) return;
 
-  isUploadingAttachment.value = true;
-
-  try {
-    // Route new email uploads into the org's Uploads/Emails subfolder.
-    const result = await orgStorage.upload(file, {
-      title: file.name,
-      source: "email",
-    });
-
-    if (result && typeof result === "object" && "id" in result) {
-      const uploadedFile = result as DirectusFile;
-      form.attachmentIds.push(uploadedFile.id);
-      selectedAttachments.value.push({
-        id: uploadedFile.id,
-        filename: uploadedFile.filename_download || file.name,
-        type: uploadedFile.type || file.type,
-        size: uploadedFile.filesize || file.size,
+  await attachmentSaving.run(async () => {
+    try {
+      // Route new email uploads into the org's Uploads/Emails subfolder.
+      const result = await orgStorage.upload(file, {
+        title: file.name,
+        source: "email",
       });
-      toast.success("File uploaded and attached");
+
+      if (result && typeof result === "object" && "id" in result) {
+        const uploadedFile = result as DirectusFile;
+        form.attachmentIds.push(uploadedFile.id);
+        selectedAttachments.value.push({
+          id: uploadedFile.id,
+          filename: uploadedFile.filename_download || file.name,
+          type: uploadedFile.type || file.type,
+          size: uploadedFile.filesize || file.size,
+        });
+        toast.success("File uploaded and attached");
+      }
+    } catch (error) {
+      console.error("Failed to upload file:", error);
+      toast.error("Failed to upload file");
+    } finally {
+      if (input) input.value = "";
     }
-  } catch (error) {
-    console.error("Failed to upload file:", error);
-    toast.error("Failed to upload file");
-  } finally {
-    isUploadingAttachment.value = false;
-    if (input) input.value = "";
-  }
+  });
 };
 
 const filteredAttachmentFiles = computed(() => {
@@ -964,7 +979,6 @@ const defaultSalutation = computed(
 const { user } = useUserSession();
 const testEmails = ref<string[]>([]);
 const showTestEmailSection = ref(false);
-const testEmailSending = ref(false);
 const testEmailResults = ref<{ email: string; success: boolean; error?: string }[]>([]);
 
 // Initialize test emails with logged-in user's email
@@ -1020,6 +1034,8 @@ const confirmSend = async () => {
   await handleSend();
 };
 const phoneScheduleOpen = ref(false);
+// The sheet holds itself open while its schedule is being written.
+const sheetSaving = useSaving();
 const phoneScheduleError = ref<string | null>(null);
 const phoneSchedule = async () => {
   const when = scheduleTime(scheduledAt.value, Date.now());
@@ -1030,7 +1046,7 @@ const phoneSchedule = async () => {
   phoneScheduleError.value = null;
   if (!(await confirmPhone(scheduleConfirm(recipientCount.value, when.at)))) return;
   recurrenceRule.value = "none";
-  await handleSchedule();
+  await sheetSaving.run(() => handleSchedule());
 };
 const phoneUnschedule = async () => {
   const ok = await confirmPhone({
@@ -1038,7 +1054,7 @@ const phoneUnschedule = async () => {
     body: "It goes back to your drafts and nothing is sent.",
     confirmLabel: "Unschedule",
   });
-  if (ok) await handleSaveDraft();
+  if (ok) await handleSaveDraft("unschedule");
 };
 
 const handleTestEmail = async () => {
@@ -1051,66 +1067,66 @@ const handleTestEmail = async () => {
     toast.error("Please add at least one test email address");
     return;
   }
+  const org = orgId.value;
   if (!(await confirmKnownTags())) return;
 
-  testEmailSending.value = true;
-  testEmailResults.value = [];
+  await saving.run("test", async () => {
+    testEmailResults.value = [];
 
-  try {
-    // Auto-save as draft first if no email ID exists
-    // This ensures the "View in Browser" link works in test emails
-    let emailId = currentEmailId.value;
+    try {
+      // Auto-save as draft first if no email ID exists
+      // This ensures the "View in Browser" link works in test emails
+      let emailId = currentEmailId.value;
 
-    if (!emailId) {
-      const saveResult = await emailSystem.saveDraft({
-        organizationId: orgId.value,
+      if (!emailId) {
+        const saveResult = await emailSystem.saveDraft({
+          organizationId: org,
+          subject: form.subject,
+          content: form.content,
+          emailType: form.emailType,
+          emailClass: form.emailClass,
+          visibility: form.visibility,
+          ...targetingForSave(),
+        contentMode: apiContentMode.value,
+          greeting: form.greeting || undefined,
+          salutation: form.salutation || undefined,
+          includeBoardFooter: form.includeBoardFooter,
+          headerText: form.headerText || undefined,
+          status: "draft",
+          attachmentIds: form.attachmentIds.length > 0 ? form.attachmentIds : undefined,
+        });
+        emailId = saveResult.email.id;
+        currentEmailId.value = emailId;
+        toast.info("Email auto-saved as draft");
+      }
+
+      const result = await emailSystem.sendTestEmail({
+        organizationId: org,
+        emailId,
+        testEmails: testEmails.value,
         subject: form.subject,
         content: form.content,
         emailType: form.emailType,
         emailClass: form.emailClass,
-        visibility: form.visibility,
-        ...targetingForSave(),
-      contentMode: apiContentMode.value,
+        contentMode: apiContentMode.value,
         greeting: form.greeting || undefined,
         salutation: form.salutation || undefined,
         includeBoardFooter: form.includeBoardFooter,
         headerText: form.headerText || undefined,
-        status: "draft",
         attachmentIds: form.attachmentIds.length > 0 ? form.attachmentIds : undefined,
       });
-      emailId = saveResult.email.id;
-      currentEmailId.value = emailId;
-      toast.info("Email auto-saved as draft");
+
+      testEmailResults.value = result.results;
+
+      if (result.details.totalFailed === 0) {
+        toast.success(result.message);
+      } else {
+        toast.warning(result.message);
+      }
+    } catch (error: any) {
+      toast.error(error.message || "Failed to send test email");
     }
-
-    const result = await emailSystem.sendTestEmail({
-      organizationId: orgId.value,
-      emailId,
-      testEmails: testEmails.value,
-      subject: form.subject,
-      content: form.content,
-      emailType: form.emailType,
-      emailClass: form.emailClass,
-      contentMode: apiContentMode.value,
-      greeting: form.greeting || undefined,
-      salutation: form.salutation || undefined,
-      includeBoardFooter: form.includeBoardFooter,
-      headerText: form.headerText || undefined,
-      attachmentIds: form.attachmentIds.length > 0 ? form.attachmentIds : undefined,
-    });
-
-    testEmailResults.value = result.results;
-
-    if (result.details.totalFailed === 0) {
-      toast.success(result.message);
-    } else {
-      toast.warning(result.message);
-    }
-  } catch (error: any) {
-    toast.error(error.message || "Failed to send test email");
-  } finally {
-    testEmailSending.value = false;
-  }
+  });
 };
 
 useSeoMeta({
@@ -1122,7 +1138,7 @@ useSeoMeta({
 <template>
   <div class="min-h-screen t-bg-subtle">
     <div :class="phoneView ? 'px-4 pb-6 pt-2' : 'p-6'">
-      <div class="max-w-5xl mx-auto">
+      <div :ref="saving.root" class="max-w-5xl mx-auto">
         <!-- Phones and Quick notice (W9.2): the plain NoticeComposer, or a
              designed email's preview, recipients and Send / Schedule. -->
         <template v-if="phoneView">
@@ -1152,11 +1168,11 @@ useSeoMeta({
               <AppGroupedRow title="Preview" icon="lucide:eye" button :disabled="previewLoading" @click="handlePreview" />
             </AppGroupedList>
             <div class="grid gap-2">
-              <AppButton class="w-full" :disabled="emailSystem.isSending.value || !recipientCount" data-testid="designed-send" @click="confirmSend">
+              <AppButton class="w-full" :saving="saving.is('send')" saving-label="Sending…" :disabled="!recipientCount" data-testid="designed-send" @click="confirmSend">
                 <Icon name="lucide:send" />
                 Send now
               </AppButton>
-              <AppButton v-if="isScheduled" variant="outline" class="w-full" data-testid="designed-unschedule" @click="phoneUnschedule">
+              <AppButton v-if="isScheduled" variant="outline" class="w-full" :saving="saving.is('unschedule')" data-testid="designed-unschedule" @click="phoneUnschedule">
                 <Icon name="lucide:calendar-x" />
                 Unschedule
               </AppButton>
@@ -1167,14 +1183,14 @@ useSeoMeta({
             </div>
             <AppDeskOnly label="Edit this on a computer" hint="Open it on a computer to edit the email." data-testid="designed-desk-only" />
             <AppBottomSheet v-model:open="phoneScheduleOpen" title="Schedule" :description="recipientsSentence" :detents="['medium']">
-              <div class="space-y-1.5">
+              <div :ref="sheetSaving.root" class="space-y-1.5">
                 <Label for="designed-when">Send on</Label>
                 <DateTimeInput id="designed-when" v-model="scheduledAt" />
                 <p v-if="phoneScheduleError" class="type-meta text-destructive" role="alert">{{ phoneScheduleError }}</p>
               </div>
               <template #footer>
                 <AppButton variant="outline" @click="phoneScheduleOpen = false">Cancel</AppButton>
-                <AppButton data-testid="designed-schedule-confirm" @click="phoneSchedule">Schedule</AppButton>
+                <AppButton :saving="sheetSaving.is()" saving-label="Scheduling…" data-testid="designed-schedule-confirm" @click="phoneSchedule">Schedule</AppButton>
               </template>
             </AppBottomSheet>
           </div>
@@ -1511,15 +1527,11 @@ useSeoMeta({
                   <AppButton
                     variant="outline"
                     size="sm"
-                    :disabled="isUploadingAttachment"
+                    :saving="attachmentSaving.is()"
+                    saving-label="Uploading…"
                     @click="triggerAttachmentUpload"
                   >
-                    <Icon
-                      v-if="isUploadingAttachment"
-                      name="lucide:loader-2"
-                      class="w-4 h-4 mr-2 animate-spin"
-                    />
-                    <Icon v-else name="lucide:upload" class="w-4 h-4 mr-2" />
+                    <Icon name="lucide:upload" class="w-4 h-4 mr-2" />
                     Upload New
                   </AppButton>
                   <input
@@ -1828,16 +1840,11 @@ useSeoMeta({
                   size="lg"
                   data-testid="desk-send"
                   @click="confirmSend"
-                  :disabled="
-                    emailSystem.isSending.value || recipientCount === 0
-                  "
+                  :saving="saving.is('send')"
+                  saving-label="Sending…"
+                  :disabled="recipientCount === 0"
                 >
-                  <Icon
-                    v-if="emailSystem.isSending.value"
-                    name="lucide:loader-2"
-                    class="w-5 h-5 mr-2 animate-spin"
-                  />
-                  <Icon v-else name="lucide:send" class="w-5 h-5 mr-2" />
+                  <Icon name="lucide:send" class="w-5 h-5 mr-2" />
                   Send to {{ recipientCount }} member{{
                     recipientCount !== 1 ? "s" : ""
                   }}
@@ -1883,7 +1890,7 @@ useSeoMeta({
                         {{ repeatSentence }}
                       </p>
                     </div>
-                    <AppButton class="w-full" @click="handleSchedule" :disabled="emailSystem.isLoading.value">
+                    <AppButton class="w-full" data-testid="desk-schedule" @click="handleSchedule" :saving="saving.is('schedule')" saving-label="Scheduling…">
                       <Icon name="lucide:calendar-clock" class="w-4 h-4 mr-2" />
                       Schedule
                     </AppButton>
@@ -1909,8 +1916,9 @@ useSeoMeta({
                   </AppButton>
                   <AppButton
                     variant="outline"
-                    @click="handleSaveDraft"
-                    :disabled="emailSystem.isLoading.value"
+                    data-testid="desk-draft"
+                    @click="handleSaveDraft()"
+                    :saving="saving.is('draft')"
                   >
                     <Icon name="lucide:save" class="w-4 h-4 mr-2" />
                     Save Draft
@@ -1982,14 +1990,11 @@ useSeoMeta({
                   variant="outline"
                   class="w-full"
                   @click="handleTestEmail"
-                  :disabled="testEmailSending || testEmails.length === 0 || !form.subject || !form.content"
+                  :saving="saving.is('test')"
+                  saving-label="Sending…"
+                  :disabled="testEmails.length === 0 || !form.subject || !form.content"
                 >
-                  <Icon
-                    v-if="testEmailSending"
-                    name="lucide:loader-2"
-                    class="w-4 h-4 mr-2 animate-spin"
-                  />
-                  <Icon v-else name="lucide:send" class="w-4 h-4 mr-2" />
+                  <Icon name="lucide:send" class="w-4 h-4 mr-2" />
                   Send Test Email{{ testEmails.length > 1 ? 's' : '' }}
                 </AppButton>
               </CardContent>
@@ -2088,7 +2093,7 @@ useSeoMeta({
           description="Save the current subject, content, type, greeting, and salutation as a reusable template."
           size="sm"
         >
-            <form id="email-save-template" class="space-y-4" @submit.prevent="saveAsTemplate">
+            <form id="email-save-template" :ref="savingTemplate.root" class="space-y-4" @submit.prevent="saveAsTemplate">
               <div class="space-y-2">
                 <Label for="tpl-name">Template name *</Label>
                 <AppInput id="tpl-name" v-model="newTemplate.name" placeholder="e.g. Monthly Newsletter" />
@@ -2101,9 +2106,8 @@ useSeoMeta({
 
             <template #footer>
               <AppButton type="button" variant="outline" @click="showSaveTemplate = false">Cancel</AppButton>
-              <AppButton type="submit" form="email-save-template" :disabled="savingTemplate || !newTemplate.name.trim()">
-                <Icon v-if="savingTemplate" name="lucide:loader-2" class="w-4 h-4 mr-2 animate-spin" />
-                <Icon v-else name="lucide:bookmark-plus" class="w-4 h-4 mr-2" />
+              <AppButton type="submit" form="email-save-template" :saving="savingTemplate.is()" :disabled="!newTemplate.name.trim()">
+                <Icon name="lucide:bookmark-plus" class="w-4 h-4 mr-2" />
                 Save template
               </AppButton>
             </template>

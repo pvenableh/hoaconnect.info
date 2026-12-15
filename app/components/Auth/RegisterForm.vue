@@ -9,10 +9,12 @@ import type { AppliedCoupon } from "#core/app/composables/useCoupons";
 
 import { cn } from "@/lib/utils";
 import { toast } from "vue-sonner";
-import { Loader2, Check, X } from "lucide-vue-next";
+import { Check, X } from "lucide-vue-next";
 
 const props = defineProps<{
   class?: HTMLAttributes["class"];
+  /** The page's request is running: this form only emits. */
+  saving?: boolean;
 }>();
 
 type RegisterSubmitValues = {
@@ -65,7 +67,7 @@ const formSchema = toTypedSchema(
     })
 );
 
-const { handleSubmit, isSubmitting, values } = useForm({
+const { handleSubmit, values } = useForm({
   validationSchema: formSchema,
   initialValues: {
     firstName: "",
@@ -217,9 +219,8 @@ const onSubmit = handleSubmit(async (values) => {
           />
 
           <div class="flex flex-col gap-4 pt-3">
-            <AppButton type="submit" size="lg" class="w-full rounded-full" :disabled="isSubmitting">
-              <Loader2 v-if="isSubmitting" class="mr-2 h-4 w-4 animate-spin" />
-              {{ isSubmitting ? "Creating account..." : "Create account" }}
+            <AppButton type="submit" size="lg" class="w-full rounded-full" :saving="saving" saving-label="Creating account…">
+              Create account
             </AppButton>
 
             <p class="text-center type-meta">

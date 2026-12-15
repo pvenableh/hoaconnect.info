@@ -21,7 +21,7 @@
         </p>
       </template>
 
-      <form id="landing-inquiry-form" class="space-y-4" @submit.prevent="submit">
+      <form id="landing-inquiry-form" :ref="saving.root" class="space-y-4" @submit.prevent="submit">
 
         <!-- Category -->
         <div class="space-y-1.5">
@@ -81,11 +81,10 @@
       </form>
 
       <template #footer>
-        <AppButton type="button" variant="outline" :disabled="submitting" @click="emit('update:open', false)">
+        <AppButton type="button" variant="outline" @click="emit('update:open', false)">
           Cancel
         </AppButton>
-        <AppButton type="submit" form="landing-inquiry-form" :disabled="submitting">
-          <Icon v-if="submitting" name="lucide:loader-2" class="w-4 h-4 mr-2 animate-spin" />
+        <AppButton type="submit" form="landing-inquiry-form" :saving="saving.is()" saving-label="Sending…">
           Send inquiry
         </AppButton>
       </template>
@@ -119,7 +118,7 @@ const blank = () => ({
   company: "", // honeypot
 });
 const form = reactive(blank());
-const submitting = ref(false);
+const saving = useSaving();
 
 // Reset the category default whenever the dialog is (re)opened.
 watch(
@@ -130,19 +129,18 @@ watch(
 );
 
 const submit = async () => {
-  submitting.value = true;
-  try {
-    await $fetch("/api/hoa/public-inquiry", {
-      method: "POST",
-      body: { slug: props.slug, ...form },
-    });
-    toast.success("Thanks — your inquiry has been sent.");
-    Object.assign(form, blank());
-    emit("update:open", false);
-  } catch (e: any) {
-    toast.error(e?.data?.message || e?.message || "Could not send your inquiry.");
-  } finally {
-    submitting.value = false;
-  }
+  await saving.run(async () => {
+    try {
+      await $fetch("/api/hoa/public-inquiry", {
+        method: "POST",
+        body: { slug: props.slug, ...form },
+      });
+      toast.success("Thanks — your inquiry has been sent.");
+      Object.assign(form, blank());
+      emit("update:open", false);
+    } catch (e: any) {
+      toast.error(e?.data?.message || e?.message || "Could not send your inquiry.");
+    }
+  });
 };
 </script>

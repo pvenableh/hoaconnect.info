@@ -34,7 +34,7 @@ const projects = ref<ProjectRow[]>([]);
 const tasks = ref<TaskRow[]>([]);
 const requests = ref<RequestRow[]>([]);
 const loading = ref(true);
-const busy = ref(false);
+const saving = useSaving({ rows: true });
 
 type Tab = "roster" | "projects" | "requests" | "tasks";
 const tab = ref<Tab>("roster");
@@ -88,27 +88,25 @@ const load = async () => {
 onMounted(load);
 
 const onToggleLead = async (r: TeamMember) => {
-  busy.value = true;
-  try {
-    await setLead(r.id, r.role !== "lead");
-    await loadRoster();
-  } catch (e) {
-    failed(e, "Could not change their role.");
-  } finally {
-    busy.value = false;
-  }
+  await saving.run(r.id, async () => {
+    try {
+      await setLead(r.id, r.role !== "lead");
+      await loadRoster();
+    } catch (e) {
+      failed(e, "Could not change their role.");
+    }
+  }, { button: "lead" });
 };
 
 const onRemove = async (r: TeamMember) => {
-  busy.value = true;
-  try {
-    await removeTeamMember(r.id);
-    await loadRoster();
-  } catch (e) {
-    failed(e, "Could not take them off the team.");
-  } finally {
-    busy.value = false;
-  }
+  await saving.run(r.id, async () => {
+    try {
+      await removeTeamMember(r.id);
+      await loadRoster();
+    } catch (e) {
+      failed(e, "Could not take them off the team.");
+    }
+  }, { button: "remove" });
 };
 
 const openProject = (p: ProjectRow) => navigateToOrg(`/admin/projects/${p.id}`);
@@ -179,7 +177,7 @@ const projectMeta = (p: ProjectRow) => ((p.status as string) || "planning").repl
                 <template #trailing>
                   <DropdownMenu>
                     <DropdownMenuTrigger as-child>
-                      <AppButton variant="ghost" size="icon-sm" :disabled="busy" :aria-label="`More for ${rowName(r)}`">
+                      <AppButton variant="ghost" size="icon-sm" :saving="saving.is(r.id)" :aria-label="`More for ${rowName(r)}`">
                         <Icon name="lucide:ellipsis" />
                       </AppButton>
                     </DropdownMenuTrigger>
@@ -216,7 +214,8 @@ const projectMeta = (p: ProjectRow) => ((p.status as string) || "planning").repl
                   size="sm"
                   variant="outline"
                   class="text-xs"
-                  :disabled="busy"
+                  :saving="saving.is(r.id, 'lead')"
+                  :disabled="saving.is(r.id)"
                   @click="onToggleLead(r)"
                 >
                   {{ r.role === "lead" ? "Remove lead" : "Make lead" }}
@@ -225,7 +224,8 @@ const projectMeta = (p: ProjectRow) => ((p.status as string) || "planning").repl
                   size="xs"
                   variant="destructive"
                   title="Remove from team"
-                  :disabled="busy"
+                  :saving="saving.is(r.id, 'remove')"
+                  :disabled="saving.is(r.id)"
                   @click="onRemove(r)"
                 >
                   <template #icon><Icon name="lucide:x" class="size-4" /></template>

@@ -59,7 +59,7 @@ const showLines = ref(false);
 const autopay = ref(false);
 const autopaySheet = ref(false);
 const note = ref("");
-const busy = ref(false);
+const saving = useSaving();
 const error = ref<string | null>(null);
 /** Sent from here: the plan's id and the day it was asked. */
 const sent = ref<{ id: string; day: string } | null>(null);
@@ -153,62 +153,61 @@ const overCeiling = computed(() => {
 });
 const blocked = computed(() => preview.value?.refused ?? null);
 const canSend = computed(
-  () => !!preview.value?.installments && !preview.value.scheduleRefused && !blocked.value && !props.demo && !busy.value && /^\d{4}-\d{2}-\d{2}$/.test(firstDue.value),
+  () => !!preview.value?.installments && !preview.value.scheduleRefused && !blocked.value && !props.demo && /^\d{4}-\d{2}-\d{2}$/.test(firstDue.value),
 );
 
 async function send() {
   const p = preview.value;
   if (!canSend.value || !p || !props.orgId || !props.unitId) return;
-  busy.value = true;
-  error.value = null;
-  try {
-    const res = await $fetch<{ plan: { id: string } }>("/api/org/money/payment-plans", {
-      method: "POST",
-      body: {
-        orgId: props.orgId,
-        ...(props.memberId ? { memberId: props.memberId } : {}),
-        unitId: props.unitId,
-        count: count.value,
-        firstDue: firstDue.value,
-        autopay: autopay.value,
-        note: note.value.trim() || null,
-        clientKey,
-      },
-    });
-    sent.value = { id: res.plan.id, day: p.today };
-    toast.success("Sent to the board");
-    emit("asked");
-  } catch (e: any) {
-    error.value = e?.data?.message || "That didn't go through. Try again.";
-  } finally {
-    busy.value = false;
-  }
+  await saving.run("send", async () => {
+    error.value = null;
+    try {
+      const res = await $fetch<{ plan: { id: string } }>("/api/org/money/payment-plans", {
+        method: "POST",
+        body: {
+          orgId: props.orgId,
+          ...(props.memberId ? { memberId: props.memberId } : {}),
+          unitId: props.unitId,
+          count: count.value,
+          firstDue: firstDue.value,
+          autopay: autopay.value,
+          note: note.value.trim() || null,
+          clientKey,
+        },
+      });
+      sent.value = { id: res.plan.id, day: p.today };
+      toast.success("Sent to the board");
+      emit("asked");
+    } catch (e: any) {
+      error.value = e?.data?.message || "That didn't go through. Try again.";
+    }
+  });
 }
 
 async function withdraw() {
-  if (!sent.value || !props.orgId || busy.value) return;
+  const asked = sent.value;
+  if (!asked || !props.orgId || saving.active.value) return;
   const ok = await confirm({ title: "Withdraw this ask?", body: "The board stops deciding it. What is past due stays owed.", confirmLabel: "Withdraw" });
   if (!ok) return;
-  busy.value = true;
-  error.value = null;
-  try {
-    await $fetch(`/api/org/money/payment-plans/${sent.value.id}/withdraw`, { method: "POST", body: { orgId: props.orgId } });
-    toast.success("Withdrawn");
-    emit("withdrawn");
-    emit("update:open", false);
-  } catch (e: any) {
-    error.value = e?.data?.message || "That didn't go through. Try again.";
-  } finally {
-    busy.value = false;
-  }
+  await saving.run("withdraw", async () => {
+    error.value = null;
+    try {
+      await $fetch(`/api/org/money/payment-plans/${asked.id}/withdraw`, { method: "POST", body: { orgId: props.orgId } });
+      toast.success("Withdrawn");
+      emit("withdrawn");
+      emit("update:open", false);
+    } catch (e: any) {
+      error.value = e?.data?.message || "That didn't go through. Try again.";
+    }
+  });
 }
 
 const title = computed(() => (props.staff && preview.value?.household ? `Payment plan for ${preview.value.household}` : "Payment plan"));
 </script>
 
 <template>
-  <AppBottomSheet :open="open" :title="title" :description="preview?.unit" :persistent="busy" :detents="['large']" close-button @update:open="emit('update:open', $event)">
-    <div class="space-y-4" data-testid="plan-ask-sheet">
+  <AppBottomSheet :open="open" :title="title" :description="preview?.unit" :detents="['large']" close-button @update:open="emit('update:open', $event)">
+    <div :ref="saving.root" class="space-y-4" data-testid="plan-ask-sheet">
       <p v-if="failed" class="text-sm t-text-muted" data-testid="plan-ask-failed">{{ error || "The plan could not be priced. Close and try again." }}</p>
       <div v-else-if="!preview" class="space-y-2" aria-busy="true">
         <div v-for="i in 3" :key="i" class="river-skeleton h-12 w-full rounded-lg" />
@@ -284,11 +283,11 @@ const title = computed(() => (props.staff && preview.value?.household ? `Payment
 
     <template #footer>
       <template v-if="sent">
-        <AppButton type="button" variant="outline" class="h-11" :disabled="busy" data-testid="plan-withdraw" @click="withdraw">Withdraw</AppButton>
+        <AppButton type="button" variant="outline" class="h-11" :saving="saving.is('withdraw')" saving-label="Withdrawing…" data-testid="plan-withdraw" @click="withdraw">Withdraw</AppButton>
         <AppButton type="button" class="h-11" data-testid="plan-done" @click="emit('update:open', false)">Done</AppButton>
       </template>
-      <AppButton v-else-if="preview && !blocked && !failed" type="button" class="h-11 w-full" :disabled="!canSend" data-testid="plan-send" @click="send">
-        {{ busy ? "Sending…" : "Send to the board" }}
+      <AppButton v-else-if="preview && !blocked && !failed" type="button" class="h-11 w-full" :saving="saving.is('send')" saving-label="Sending…" :disabled="!canSend" data-testid="plan-send" @click="send">
+        Send to the board
       </AppButton>
       <AppButton v-else type="button" variant="outline" class="h-11 w-full" @click="emit('update:open', false)">Close</AppButton>
     </template>

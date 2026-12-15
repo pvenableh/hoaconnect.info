@@ -9,19 +9,26 @@ import { PREPARING_PHOTO, WEB_PHOTO_TYPES, fitForUpload } from "#core/app/utils/
 const { landing, builder, uploadImage, fileUrl } = useLandingBuilderContext();
 const g = computed(() => builder.ensureGallery());
 
+const saving = useSaving();
 /** A photo being redrawn to fit the 4 MB upload cap (fitForUpload). */
 const preparing = ref(false);
 async function onUpload(e: Event) {
   const picked = (e.target as HTMLInputElement).files?.[0];
   (e.target as HTMLInputElement).value = "";
   if (!picked) return;
-  const ready = await fitForUpload(picked, { types: WEB_PHOTO_TYPES, preparing });
-  if (ready.error) {
-    toast.error(ready.error);
-    return;
-  }
-  const id = await uploadImage(ready.file, "Gallery image");
-  if (id) g.value.images.push(id);
+  await saving.run(async () => {
+    try {
+      const ready = await fitForUpload(picked, { types: WEB_PHOTO_TYPES, preparing });
+      if (ready.error) {
+        toast.error(ready.error);
+        return;
+      }
+      const id = await uploadImage(ready.file, "Gallery image");
+      if (id) g.value.images.push(id);
+    } catch {
+      toast.error("Image upload failed");
+    }
+  });
 }
 function onPick(files: PickedFile[]) {
   for (const f of files) if (f?.id) g.value.images.push(f.id);
@@ -57,8 +64,8 @@ const removeImage = (i: number) => g.value.images.splice(i, 1);
         <div class="flex items-center gap-1.5">
           <label class="inline-flex">
             <input type="file" accept="image/*" class="hidden" @change="onUpload" />
-            <span class="inline-flex items-center gap-1.5 rounded-md border t-border px-2.5 h-8 text-xs font-medium cursor-pointer hover:t-bg-subtle">
-              <Icon :name="preparing ? 'lucide:loader-circle' : 'lucide:upload'" class="w-3.5 h-3.5" :class="{ 'animate-spin': preparing }" /> {{ preparing ? PREPARING_PHOTO : "Upload" }}
+            <span class="inline-flex items-center gap-1.5 rounded-md border t-border px-2.5 h-8 text-xs font-medium cursor-pointer hover:t-bg-subtle" :class="{ 'opacity-60 pointer-events-none': saving.is() }">
+              <Icon :name="saving.is() ? 'lucide:loader-circle' : 'lucide:upload'" class="w-3.5 h-3.5" :class="{ 'animate-spin': saving.is() }" /> {{ preparing ? PREPARING_PHOTO : saving.is() ? "Uploading…" : "Upload" }}
             </span>
           </label>
           <StorageFilePickerButton accept="image" source="image" label="Library" icon="lucide:folder-open" variant="outline" size="sm" :multiple="true" @select="onPick" />

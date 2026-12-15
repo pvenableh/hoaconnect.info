@@ -29,7 +29,7 @@ const { list: listPlans } = useDirectusItems<SubscriptionPlan>("subscription_pla
 
 // Form state
 const currentStep = ref(1);
-const loading = ref(false);
+const saving = useSaving();
 
 // The org is created once, on the way into payment, and subscribed separately.
 // After that a retry or a Back press only re-subscribes it, so a second org can't
@@ -387,14 +387,10 @@ const subscribeOrganization = async () => {
   }
 };
 
-const startCheckout = async () => {
-  loading.value = true;
-  try {
+const startCheckout = () =>
+  saving.run(async () => {
     if (await ensureOrganization()) await subscribeOrganization();
-  } finally {
-    loading.value = false;
-  }
-};
+  });
 
 const handlePaymentError = (error: Error) => {
   toast.error("Payment failed", {
@@ -418,7 +414,7 @@ const isLastVisibleStep = (step: number) => {
 </script>
 
 <template>
-  <AppCard class="w-full max-w-2xl mx-auto">
+  <AppCard :ref="saving.root" class="w-full max-w-2xl mx-auto">
     <div class="flex flex-col space-y-1.5 p-6">
       <CardTitle>{{ title }}</CardTitle>
       <CardDescription>{{ description }}</CardDescription>
@@ -825,7 +821,6 @@ const isLastVisibleStep = (step: number) => {
         v-if="canGoBack"
         variant="outline"
         @click="prevStep"
-        :disabled="loading"
       >
         Back
       </AppButton>
@@ -836,9 +831,11 @@ const isLastVisibleStep = (step: number) => {
       <AppButton
         v-if="currentStep !== 4"
         @click="nextStep"
-        :disabled="loading || !currentStepValid"
+        :saving="saving.is()"
+        saving-label="Setting up…"
+        :disabled="!currentStepValid"
       >
-        {{ loading ? "Setting up..." : (paymentIsNext ? "Continue to Payment" : "Continue") }}
+        {{ paymentIsNext ? "Continue to Payment" : "Continue" }}
       </AppButton>
     </div>
   </AppCard>

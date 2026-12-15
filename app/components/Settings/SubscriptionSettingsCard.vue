@@ -76,10 +76,10 @@
             </p>
           </div>
           <div class="flex items-center gap-2 shrink-0">
-            <span v-if="addonBusy === addon.key" class="spinner-ios" aria-hidden="true" />
+            <span v-if="saving.is(addon.key)" class="spinner-ios" aria-hidden="true" />
             <AppSwitch
-              :model-value="!!addonState[addon.key]"
-              :disabled="addonBusy === addon.key"
+              :model-value="saving.choice(addon.key, !!addonState[addon.key])"
+              :disabled="saving.is(addon.key)"
               :aria-label="addon.name"
               @update:model-value="(v: boolean) => toggleAddon(addon.key, v)"
             />
@@ -182,7 +182,7 @@ const storageLimitLabel = computed(() => {
 
 // ---- paid add-ons ----
 const addons = ADDON_LIST;
-const addonBusy = ref<string | null>(null);
+const saving = useSaving({ rows: true });
 const addonState = ref<Record<string, boolean>>({
   ...((props.organization as any).active_addons &&
   typeof (props.organization as any).active_addons === "object"
@@ -190,22 +190,21 @@ const addonState = ref<Record<string, boolean>>({
     : {}),
 });
 async function toggleAddon(key: string, next: boolean) {
-  addonBusy.value = key;
-  try {
-    await storage.setAddon(key, next);
-    addonState.value = { ...addonState.value, [key]: next };
-    // Refresh the meter — the storage limit just changed.
+  await saving.run(key, async () => {
     try {
-      meter.value = await storage.getMeter();
-    } catch {
-      /* ignore */
+      await storage.setAddon(key, next);
+      addonState.value = { ...addonState.value, [key]: next };
+      // Refresh the meter — the storage limit just changed.
+      try {
+        meter.value = await storage.getMeter();
+      } catch {
+        /* ignore */
+      }
+      toast.success(next ? "Add-on enabled" : "Add-on removed");
+    } catch (e: any) {
+      toast.error(e?.data?.statusMessage || e?.data?.message || "Could not update add-on");
     }
-    toast.success(next ? "Add-on enabled" : "Add-on removed");
-  } catch (e: any) {
-    toast.error(e?.data?.statusMessage || e?.data?.message || "Could not update add-on");
-  } finally {
-    addonBusy.value = null;
-  }
+  }, { choice: next });
 }
 
 // Extract subscription plan details

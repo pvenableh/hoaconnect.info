@@ -42,7 +42,7 @@ const { data, refresh } = await useAsyncData<Read | null>(
 
 const { confirm } = useConfirm();
 const formOpen = ref(false);
-const lifting = ref(false);
+const saving = useSaving();
 const open = computed(() => data.value?.rows.find((r) => r.id === data.value?.open) ?? null);
 const past = computed(() => (data.value?.rows ?? []).filter((r) => r.id !== data.value?.open).slice(0, 5));
 const name = computed(() => data.value?.member.name || "this member");
@@ -57,8 +57,9 @@ async function pause(body: { endsOn: string | null; memberNote: string; internal
   try {
     const res = await $fetch<any>("/api/org/member-restrictions", { method: "POST", body: { orgId: props.orgId, member: props.member, ...body } });
     reportResult(res, `${name.value}'s posting is paused ${res.restriction?.until ?? ""}`.trim());
-    formOpen.value = false;
+    // The form waits for the reread: closing it first showed a live "Pause posting" again.
     await refresh();
+    formOpen.value = false;
     emit("changed");
     return true;
   } catch (e: any) {
@@ -69,24 +70,23 @@ async function pause(body: { endsOn: string | null; memberNote: string; internal
 
 async function lift() {
   const row = open.value;
-  if (!row || lifting.value) return;
+  if (!row) return;
   const ok = await confirm({
     title: `Lift the pause on ${name.value}'s posting?`,
     body: "They can post again at once, and they are told. The pause stays in the history.",
     confirmLabel: "Lift pause",
   });
   if (!ok) return;
-  lifting.value = true;
-  try {
-    const res = await $fetch<any>(`/api/org/member-restrictions/${row.id}/lift`, { method: "POST", body: { orgId: props.orgId } });
-    reportResult(res, `${name.value} can post again`);
-    await refresh();
-    emit("changed");
-  } catch (e: any) {
-    toast.error(e?.data?.message || e?.message || "Could not lift the pause.");
-  } finally {
-    lifting.value = false;
-  }
+  await saving.run(async () => {
+    try {
+      const res = await $fetch<any>(`/api/org/member-restrictions/${row.id}/lift`, { method: "POST", body: { orgId: props.orgId } });
+      reportResult(res, `${name.value} can post again`);
+      await refresh();
+      emit("changed");
+    } catch (e: any) {
+      toast.error(e?.data?.message || e?.message || "Could not lift the pause.");
+    }
+  });
 }
 
 const day = (iso: string | null) =>
@@ -108,7 +108,7 @@ const day = (iso: string | null) =>
       <p v-if="open.internalNote" class="text-sm t-text-muted">Admins' note: {{ open.internalNote }}</p>
       <p class="type-meta t-text-muted">Since {{ day(open.startsAt) }}<template v-if="open.imposedBy"> by {{ open.imposedBy }}</template></p>
       <div>
-        <AppButton type="button" variant="outline" size="sm" :disabled="lifting" @click="lift">Lift pause</AppButton>
+        <AppButton type="button" variant="outline" size="sm" :saving="saving.is()" saving-label="Lifting…" @click="lift">Lift pause</AppButton>
       </div>
     </div>
     <p v-else-if="!data.canRestrict" class="text-sm t-text-muted">{{ data.reason }}</p>

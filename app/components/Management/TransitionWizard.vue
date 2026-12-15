@@ -82,7 +82,7 @@ const preview = ref<PreviewResponse | null>(null);
 const previewing = ref(false);
 const previewError = ref<string | null>(null);
 
-const executing = ref(false);
+const saving = useSaving();
 const result = ref<ExecuteResponse | null>(null);
 const executeError = ref<string | null>(null);
 
@@ -171,36 +171,35 @@ const goTo = (s: Stage) => {
 
 async function execute() {
   if (!plan.value?.canExecute) return;
-  executing.value = true;
-  executeError.value = null;
-  try {
-    result.value = await $fetch<ExecuteResponse>("/api/org/transition/execute", {
-      method: "POST",
-      body: {
-        orgId: props.orgId,
-        successorMemberId: successorId.value,
-        outgoingMemberIds: outgoingIds.value,
-        includeExportForOutgoing: includeExport.value,
-      },
-    });
-    stage.value = "done";
-    emit("completed");
-    toast.success("Transition complete");
-  } catch (e: any) {
-    // A stopped transition still wrote things. The response carries the step
-    // list; showing it is the difference between an admin who knows the manager
-    // was offboarded and one who has to guess.
-    const data = e?.data?.data as ExecuteResponse | undefined;
-    executeError.value =
-      e?.data?.statusMessage || e?.data?.message || e?.message || "The transition could not be completed.";
-    if (data?.steps) {
-      result.value = data;
+  await saving.run(async () => {
+    executeError.value = null;
+    try {
+      result.value = await $fetch<ExecuteResponse>("/api/org/transition/execute", {
+        method: "POST",
+        body: {
+          orgId: props.orgId,
+          successorMemberId: successorId.value,
+          outgoingMemberIds: outgoingIds.value,
+          includeExportForOutgoing: includeExport.value,
+        },
+      });
       stage.value = "done";
       emit("completed");
+      toast.success("Transition complete");
+    } catch (e: any) {
+      // A stopped transition still wrote things. The response carries the step
+      // list; showing it is the difference between an admin who knows the manager
+      // was offboarded and one who has to guess.
+      const data = e?.data?.data as ExecuteResponse | undefined;
+      executeError.value =
+        e?.data?.statusMessage || e?.data?.message || e?.message || "The transition could not be completed.";
+      if (data?.steps) {
+        result.value = data;
+        stage.value = "done";
+        emit("completed");
+      }
     }
-  } finally {
-    executing.value = false;
-  }
+  });
 }
 
 function restart() {
@@ -407,7 +406,7 @@ const titleCase = (s: string | null) =>
       </AppCard>
 
       <!-- ───────── 3. Review ───────── -->
-      <AppCard v-if="stage === 'review'">
+      <AppCard v-if="stage === 'review'" :ref="saving.root">
         <div class="flex flex-col space-y-1.5 p-6">
           <CardTitle>What will happen</CardTitle>
           <CardDescription>In this order. Nothing has been written yet.</CardDescription>
@@ -503,11 +502,12 @@ const titleCase = (s: string | null) =>
               </AppButton>
               <AppButton
                 class="rounded-full"
-                :disabled="!plan.canExecute || executing"
+                :saving="saving.is()"
+                saving-label="Running…"
+                :disabled="!plan.canExecute"
                 @click="execute"
               >
-                <Icon v-if="executing" name="lucide:loader-circle" class="h-4 w-4 mr-1.5 animate-spin" />
-                {{ executing ? "Running…" : "Run the transition" }}
+                Run the transition
               </AppButton>
             </div>
 

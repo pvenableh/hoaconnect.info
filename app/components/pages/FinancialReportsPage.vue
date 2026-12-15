@@ -69,21 +69,20 @@ function uploadFor(period: { start: string; end: string }) {
 watch(uploadOpen, (isOpen) => {
   if (!isOpen) prefill.value = null;
 });
-const busy = ref<string | null>(null);
+const saving = useSaving({ rows: true });
 const rowError = reactive<Record<string, string>>({});
 
 async function patch(r: ReportItem, report: Record<string, unknown>, done: string) {
-  busy.value = r.id;
-  delete rowError[r.id];
-  try {
-    await $fetch(`/api/org/financial-reports/${r.id}`, { method: "PATCH", body: { orgId: selectedOrgId.value, report } });
-    toast.success(done);
-    await refresh();
-  } catch (e) {
-    rowError[r.id] = errorOf(e);
-  } finally {
-    busy.value = null;
-  }
+  await saving.run(r.id, async () => {
+    delete rowError[r.id];
+    try {
+      await $fetch(`/api/org/financial-reports/${r.id}`, { method: "PATCH", body: { orgId: selectedOrgId.value, report } });
+      toast.success(done);
+      await refresh();
+    } catch (e) {
+      rowError[r.id] = errorOf(e);
+    }
+  });
 }
 
 const publish = async (r: ReportItem) => {
@@ -101,24 +100,26 @@ async function withdraw(r: ReportItem) {
     maxLength: 300,
     confirmLabel: "Withdraw",
     destructive: true,
+    save: (text) => $fetch(`/api/org/financial-reports/${r.id}`, { method: "PATCH", body: { orgId: selectedOrgId.value, report: { status: "withdrawn", reason: text } } }),
   });
-  if (reason) await patch(r, { status: "withdrawn", reason }, "Report withdrawn");
+  if (!reason) return;
+  toast.success("Report withdrawn");
+  await refresh();
 }
 
 async function remove(r: ReportItem) {
   const ok = await confirm({ title: `Delete ${r.title}?`, body: "Only a draft can be deleted. This can't be undone.", confirmLabel: "Delete", destructive: true });
   if (!ok) return;
-  busy.value = r.id;
-  delete rowError[r.id];
-  try {
-    await $fetch(`/api/org/financial-reports/${r.id}`, { method: "DELETE", query: { orgId: selectedOrgId.value } });
-    toast.success("Draft deleted");
-    await refresh();
-  } catch (e) {
-    rowError[r.id] = errorOf(e);
-  } finally {
-    busy.value = null;
-  }
+  await saving.run(r.id, async () => {
+    delete rowError[r.id];
+    try {
+      await $fetch(`/api/org/financial-reports/${r.id}`, { method: "DELETE", query: { orgId: selectedOrgId.value } });
+      toast.success("Draft deleted");
+      await refresh();
+    } catch (e) {
+      rowError[r.id] = errorOf(e);
+    }
+  });
 }
 </script>
 
@@ -193,13 +194,13 @@ async function remove(r: ReportItem) {
                         </AppButton>
                       </DropdownMenuTrigger>
                       <AppDropdownMenuContent align="end">
-                        <DropdownMenuItem v-if="r.status === 'draft'" :disabled="busy === r.id" @select="publish(r)">
+                        <DropdownMenuItem v-if="r.status === 'draft'" :disabled="saving.is(r.id)" @select="publish(r)">
                           <Icon name="lucide:send" class="w-4 h-4 mr-2" /> Publish
                         </DropdownMenuItem>
-                        <DropdownMenuItem v-if="r.status === 'published'" class="text-destructive" :disabled="busy === r.id" @select="withdraw(r)">
+                        <DropdownMenuItem v-if="r.status === 'published'" class="text-destructive" :disabled="saving.is(r.id)" @select="withdraw(r)">
                           <Icon name="lucide:undo-2" class="w-4 h-4 mr-2" /> Withdraw
                         </DropdownMenuItem>
-                        <DropdownMenuItem v-if="r.status === 'draft'" class="text-destructive" :disabled="busy === r.id" @select="remove(r)">
+                        <DropdownMenuItem v-if="r.status === 'draft'" class="text-destructive" :disabled="saving.is(r.id)" @select="remove(r)">
                           <Icon name="lucide:trash-2" class="w-4 h-4 mr-2" /> Delete draft
                         </DropdownMenuItem>
                       </AppDropdownMenuContent>

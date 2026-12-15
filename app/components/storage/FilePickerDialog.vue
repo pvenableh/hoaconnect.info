@@ -39,7 +39,7 @@ const access = ref<StorageAccess | null>(null);
 const rootId = ref<string | null>(null);
 const ready = ref(false);
 const loading = ref(false);
-const busy = ref(false);
+const saving = useSaving();
 
 const tab = ref<"library" | "mine" | "upload">("mine");
 const search = ref("");
@@ -181,39 +181,38 @@ async function onDrop(e: DragEvent) {
   if (list?.length) await doUpload(Array.from(list));
 }
 async function doUpload(list: File[]) {
-  busy.value = true;
-  const uploaded: PickedFile[] = [];
-  const id = toast.loading(`Uploading 0/${list.length}…`);
-  try {
-    let n = 0;
+  // A drop is not a control, so the freeze does not cover it.
+  if (saving.active.value) return void toast.info("Wait for this upload to finish, then add more.");
+  await saving.run(async () => {
+    const uploaded: PickedFile[] = [];
+    const failed: string[] = [];
+    const id = toast.loading(`Uploading 0/${list.length}…`);
     for (const f of list) {
-      const res: any = await storage.upload(f, { source: props.source, title: f.name });
-      uploaded.push(
-        toPicked({
-          id: res.id,
-          title: res.title || f.name,
-          filename_download: res.filename_download || f.name,
-          type: res.type || f.type,
-          filesize: res.filesize ?? f.size,
-        } as StorageFile)
-      );
-      n++;
-      toast.loading(`Uploading ${n}/${list.length}…`, { id });
+      try {
+        const res: any = await storage.upload(f, { source: props.source, title: f.name });
+        uploaded.push(
+          toPicked({
+            id: res.id,
+            title: res.title || f.name,
+            filename_download: res.filename_download || f.name,
+            type: res.type || f.type,
+            filesize: res.filesize ?? f.size,
+          } as StorageFile)
+        );
+        toast.loading(`Uploading ${uploaded.length}/${list.length}…`, { id });
+      } catch (e: any) {
+        failed.push(`${f.name}: ${e?.data?.statusMessage || "Upload failed"}`);
+      }
     }
-    toast.success(`Uploaded ${n} file${n === 1 ? "" : "s"}`, { id });
-    // Auto-attach freshly uploaded files.
-    if (!props.multiple) {
-      emit("select", uploaded.slice(0, 1));
-      emit("update:open", false);
-    } else {
-      emit("select", uploaded);
-      emit("update:open", false);
-    }
-  } catch (e: any) {
-    toast.error(e?.data?.statusMessage || "Upload failed", { id });
-  } finally {
-    busy.value = false;
-  }
+    const n = uploaded.length;
+    if (!failed.length) toast.success(`Uploaded ${n} file${n === 1 ? "" : "s"}`, { id });
+    else if (!n) toast.error(list.length === 1 ? failed[0]!.slice(list[0]!.name.length + 2) : failed.join("\n"), { id });
+    else toast.error(`Uploaded ${n} of ${list.length}`, { id, description: failed.join("\n") });
+    if (!n) return;
+    // Auto-attach freshly uploaded files, the ones that made it when some did not.
+    emit("select", props.multiple ? uploaded : uploaded.slice(0, 1));
+    emit("update:open", false);
+  });
 }
 
 function thumbUrl(f: StorageFile, size = 160) {
@@ -223,7 +222,7 @@ function thumbUrl(f: StorageFile, size = 160) {
 
 <template>
   <!-- allow-form-dialog: a file picker (its search box filters), not a record form -->
-  <Dialog :open="open" @update:open="(v) => emit('update:open', v)">
+  <Dialog :open="open" @update:open="(v) => saving.active.value || emit('update:open', v)">
     <AppDialogContent class="max-w-2xl">
       <DialogHeader>
         <DialogTitle>{{ title }}</DialogTitle>
@@ -231,7 +230,7 @@ function thumbUrl(f: StorageFile, size = 160) {
       </DialogHeader>
 
       <!-- tabs -->
-      <div class="flex items-center gap-1 rounded-lg bg-muted p-1 text-sm">
+      <div :ref="saving.root" class="flex items-center gap-1 rounded-lg bg-muted p-1 text-sm">
         <!-- allow-shape: a segment of the source switch -->
         <!-- allow-raw-button: a segment of the source switch -->
         <button
@@ -287,8 +286,7 @@ function thumbUrl(f: StorageFile, size = 160) {
             <Icon name="lucide:upload-cloud" class="mx-auto h-12 w-12 text-muted-foreground" />
             <p class="mt-3 text-sm font-medium">Drag & drop a file here</p>
             <p class="text-xs text-muted-foreground">or</p>
-            <AppButton size="sm" class="mt-2" :disabled="busy" @click="pickFiles">
-              <Icon v-if="busy" name="lucide:loader-2" class="mr-1.5 h-4 w-4 animate-spin" />
+            <AppButton size="sm" class="mt-2" :saving="saving.is()" saving-label="Uploading…" @click="pickFiles">
               Choose file{{ multiple ? "s" : "" }}
             </AppButton>
             <input ref="uploadInput" type="file" :multiple="multiple" :accept="acceptAttr" class="hidden" @change="onChosen" />

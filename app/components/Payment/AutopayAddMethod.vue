@@ -13,7 +13,9 @@ const emit = defineEmits<{ added: [id: string] }>();
 
 const host = ref<HTMLElement | null>(null);
 const ready = ref(false);
-const busy = ref(false);
+const saving = useSaving();
+/** Stripe has the method; only our own record of it is left. */
+let confirmed = false;
 const error = ref<string | null>(null);
 const testMode = ref(false);
 let stripe: Stripe | null = null;
@@ -44,27 +46,31 @@ onMounted(async () => {
 });
 
 async function save() {
-  if (!stripe || !elements || busy.value) return;
-  busy.value = true;
-  error.value = null;
-  try {
-    const { error: refused, setupIntent } = await stripe.confirmSetup({
-      elements,
-      confirmParams: { return_url: window.location.href },
-      redirect: "if_required",
-    });
-    if (refused) throw refused;
-    if (setupIntent?.status !== "succeeded") throw new Error("Your bank still needs to check this account. Choose another way for now.");
-    const saved = await $fetch<{ id: string }>("/api/stripe/connect/setup-intent", {
-      method: "POST",
-      body: { organizationId: props.orgId, setupIntentId },
-    });
-    emit("added", saved.id);
-  } catch (err) {
-    error.value = reasonOf(err);
-  } finally {
-    busy.value = false;
-  }
+  const s = stripe;
+  const fields = elements;
+  if (!s || !fields) return;
+  await saving.run(async () => {
+    error.value = null;
+    try {
+      if (!confirmed) {
+        const { error: refused, setupIntent } = await s.confirmSetup({
+          elements: fields,
+          confirmParams: { return_url: window.location.href },
+          redirect: "if_required",
+        });
+        if (refused) throw refused;
+        if (setupIntent?.status !== "succeeded") throw new Error("Your bank still needs to check this account. Choose another way for now.");
+        confirmed = true;
+      }
+      const saved = await $fetch<{ id: string }>("/api/stripe/connect/setup-intent", {
+        method: "POST",
+        body: { organizationId: props.orgId, setupIntentId },
+      });
+      emit("added", saved.id);
+    } catch (err) {
+      error.value = reasonOf(err);
+    }
+  });
 }
 
 onBeforeUnmount(() => {
@@ -74,13 +80,13 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="space-y-3" data-testid="autopay-add">
+  <div :ref="saving.root" class="space-y-3" data-testid="autopay-add">
     <PaymentTestFills v-if="testMode" :method="method" />
     <div v-if="!ready && !error" class="flex justify-center py-6"><div class="spinner-ios" /></div>
     <div ref="host" />
     <p v-if="error" class="text-sm text-destructive" role="alert" data-testid="autopay-add-error">{{ error }}</p>
-    <AppButton v-if="ready" type="button" variant="outline" class="w-full" :disabled="busy" data-testid="autopay-add-save" @click="save">
-      {{ busy ? "Saving..." : method === "card" ? "Save Card" : "Save Bank Account" }}
+    <AppButton v-if="ready" type="button" variant="outline" class="w-full" :saving="saving.is()" data-testid="autopay-add-save" @click="save">
+      {{ method === "card" ? "Save Card" : "Save Bank Account" }}
     </AppButton>
   </div>
 </template>

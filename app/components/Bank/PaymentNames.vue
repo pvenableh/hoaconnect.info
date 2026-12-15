@@ -16,13 +16,12 @@ const props = withDefaults(defineProps<{ orgId: string; unitId?: string | null; 
 const emit = defineEmits<{ changed: [] }>();
 
 interface Answer { canEdit: boolean; names: PaymentName[] }
-const { data, status, refresh } = await useAsyncData<Answer | null>(
+const { data, refresh } = await useAsyncData<Answer | null>(
   () => `payment-names-${props.orgId}-${props.unitId ?? "all"}`,
   // 403 (not the board) and 409 (not on this server yet) are both "nothing here".
   () => $fetch<Answer>("/api/org/payment-names", { query: { orgId: props.orgId, ...(props.unitId ? { unit: props.unitId } : {}) } }).catch(() => null),
   { server: false, watch: [() => props.orgId, () => props.unitId, () => props.version], default: () => null },
 );
-const pending = computed(() => status.value === "idle" || status.value === "pending");
 const names = computed(() => data.value?.names ?? []);
 const current = computed(() => names.value.filter((n) => !n.end_date));
 const past = computed(() => names.value.filter((n) => n.end_date).sort((a, b) => String(b.end_date).localeCompare(String(a.end_date))));
@@ -40,14 +39,17 @@ async function done() {
   await refresh();
   emit("changed");
 }
+const saving = useSaving({ rows: true });
 async function reopen(n: PaymentName) {
-  try {
-    await $fetch(`/api/org/payment-names/${encodeURIComponent(n.id)}`, { method: "PATCH", body: { orgId: props.orgId, action: "reopen" } });
-    toast.success("Name put back");
-    await done();
-  } catch (e) {
-    toast.error(errorOf(e));
-  }
+  await saving.run(n.id, async () => {
+    try {
+      await $fetch(`/api/org/payment-names/${encodeURIComponent(n.id)}`, { method: "PATCH", body: { orgId: props.orgId, action: "reopen" } });
+      toast.success("Name put back");
+      await done();
+    } catch (e) {
+      toast.error(errorOf(e));
+    }
+  });
 }
 
 /** "Unit 308 · Holds title · Since Jun 1, 2024 · added by Jane Ames". */
@@ -61,7 +63,7 @@ const details = (n: PaymentName) =>
 </script>
 
 <template>
-  <section v-if="data && !(pending && !names.length)" class="ios-card p-5 space-y-3" aria-labelledby="payment-names-title" data-testid="payment-names">
+  <section v-if="data" class="ios-card p-5 space-y-3" aria-labelledby="payment-names-title" data-testid="payment-names">
     <div class="flex items-center justify-between gap-2">
       <div class="flex items-center gap-2">
         <Icon name="lucide:badge-dollar-sign" class="size-5 t-text-secondary" aria-hidden="true" />
@@ -105,7 +107,7 @@ const details = (n: PaymentName) =>
             <p class="text-sm t-text break-words">{{ n.name }}</p>
             <p class="text-xs t-text-muted">{{ details(n) }}</p>
           </div>
-          <AppButton v-if="data.canEdit" variant="ghost" size="sm" @click="reopen(n)">Put Back</AppButton>
+          <AppButton v-if="data.canEdit" variant="ghost" size="sm" :saving="saving.is(n.id)" @click="reopen(n)">Put Back</AppButton>
         </li>
       </ul>
     </div>

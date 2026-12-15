@@ -115,6 +115,7 @@ const countsLoading = computed(() => !emailsData.value?.counts && (fetchStatus.v
 
 // Delete confirmation
 const showDeleteDialog = ref(false);
+const deleting = useSaving();
 const emailToDelete = ref<string | null>(null);
 // A failed send that reached nobody can be removed too (core/shared/email/
 // failed-sends.ts); the server decides, this only picks the wording.
@@ -123,19 +124,22 @@ const deletingFailed = computed(
 );
 
 const handleDelete = async () => {
-  if (!emailToDelete.value) return;
+  const id = emailToDelete.value;
+  if (!id) return;
 
-  try {
-    const failed = deletingFailed.value;
-    await emailSystem.deleteEmail(emailToDelete.value);
-    toast.success(failed ? "Failed email removed" : "Email draft deleted");
-    await refreshEmails();
-  } catch (error: any) {
-    toast.error(error?.data?.message || error.message || "Failed to delete email");
-  } finally {
-    showDeleteDialog.value = false;
-    emailToDelete.value = null;
-  }
+  await deleting.run(async () => {
+    try {
+      const failed = deletingFailed.value;
+      await emailSystem.deleteEmail(id);
+      toast.success(failed ? "Failed email removed" : "Email draft deleted");
+      await refreshEmails();
+    } catch (error: any) {
+      toast.error(error?.data?.message || error.message || "Failed to delete email");
+    } finally {
+      showDeleteDialog.value = false;
+      emailToDelete.value = null;
+    }
+  });
 };
 
 const confirmDelete = (id: string) => {
@@ -569,7 +573,7 @@ useSeoMeta({
         </div>
 
         <!-- Delete Confirmation Dialog -->
-        <Dialog v-model:open="showDeleteDialog">
+        <Dialog :open="showDeleteDialog" @update:open="(v) => deleting.active.value || (showDeleteDialog = v)">
           <AppDialogContent>
             <DialogHeader>
               <DialogTitle>{{ deletingFailed ? "Remove Failed Email" : "Delete Draft" }}</DialogTitle>
@@ -582,11 +586,11 @@ useSeoMeta({
                 </template>
               </DialogDescription>
             </DialogHeader>
-            <DialogFooter>
+            <DialogFooter :ref="deleting.root">
               <AppButton variant="outline" @click="showDeleteDialog = false">
                 Cancel
               </AppButton>
-              <AppButton variant="destructive" @click="handleDelete">
+              <AppButton variant="destructive" :saving="deleting.is()" :saving-label="deletingFailed ? 'Removing…' : 'Deleting…'" @click="handleDelete">
                 {{ deletingFailed ? 'Remove' : 'Delete' }}
               </AppButton>
             </DialogFooter>

@@ -265,22 +265,34 @@ export function useChargesResource(orgId: Ref<string | null | undefined>, opts: 
   const waivingId = useState<string | null>("charges:waiving", () => null);
   const { prompt } = useConfirm();
 
-  /** Run one write against a charge; toast the server's message on failure. True when it went through. */
-  async function send(r: ChargeRow, url: string, method: "POST" | "PATCH", body: Record<string, unknown>, done: string): Promise<boolean> {
-    if (waivingId.value) return false;
+  const FAILED = "That didn't go through. Try again.";
+  /** Run one write against a charge. Throws the words to show when it did not go through. */
+  async function write(r: ChargeRow, url: string, method: "POST" | "PATCH", body: Record<string, unknown>, done: string): Promise<void> {
+    if (waivingId.value) throw new Error(FAILED);
     waivingId.value = r.id;
     const { toast } = await import("vue-sonner");
     try {
       await $fetch(url, { method, body: { orgId: orgId.value, ...body } });
       toast.success(done);
       await resource.refresh();
-      return true;
     } catch (e) {
       console.error(`Failed: ${method} ${url}`, e);
-      toast.error((e as { data?: { message?: string } })?.data?.message || "That didn't go through. Try again.");
-      return false;
+      throw new Error((e as { data?: { message?: string } })?.data?.message || FAILED, { cause: e });
     } finally {
       waivingId.value = null;
+    }
+  }
+
+  /** The same, with a toast on failure. True when it went through. */
+  async function send(...args: Parameters<typeof write>): Promise<boolean> {
+    if (waivingId.value) return false;
+    try {
+      await write(...args);
+      return true;
+    } catch (e) {
+      const { toast } = await import("vue-sonner");
+      toast.error((e as Error).message);
+      return false;
     }
   }
 
@@ -324,9 +336,10 @@ export function useChargesResource(orgId: Ref<string | null | undefined>, opts: 
       required: true,
       maxLength: 1000,
       confirmLabel: "Withdraw Charge",
+      // Written before the dialog closes: a refusal shows over the typed reason.
+      save: (text) => write(r, `/api/org/money/charges/${r.id}/withdraw`, "POST", { reason: text.trim() }, "Charge withdrawn"),
     });
-    if (!reason?.trim()) return false;
-    return send(r, `/api/org/money/charges/${r.id}/withdraw`, "POST", { reason: reason.trim() }, "Charge withdrawn");
+    return reason != null;
   }
 
   return { resource, markPaid, markingId, askWaive, askMove, saveCorrection, withdraw, waivingId, canAsk, canCorrect };

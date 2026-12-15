@@ -29,7 +29,7 @@ const imports = computed(() => data.value?.imports ?? []);
 defineExpose({ refresh, count: computed(() => imports.value.length) });
 
 const { confirm } = useConfirm();
-const busy = ref("");
+const saving = useSaving();
 
 const STATUS = {
   imported: { tone: "good" as const, label: "Imported" },
@@ -44,20 +44,21 @@ const meta = (i: PastImport) =>
   ].filter(Boolean).join(" · ");
 const fileUrl = (i: PastImport) => `/api/org/setup/imports/${i.id}/file?orgId=${props.organizationId}`;
 
-async function act(i: PastImport, what: "undo" | "finish") {
-  if (busy.value) return;
-  busy.value = i.id;
-  try {
-    await $fetch(`/api/org/setup/imports/${i.id}/${what}`, { method: "POST", body: { orgId: props.organizationId } });
-    toast.success(what === "undo" ? "Import undone" : "Import finished. Nobody was invited.");
-  } catch (e: any) {
-    toast.error(e?.data?.message || (what === "undo" ? "Couldn't undo the import" : "Couldn't finish the import"));
-  } finally {
-    busy.value = "";
-    await refresh();
-    emit("changed");
-  }
-}
+const act = (i: PastImport, what: "undo" | "finish") =>
+  saving.run(
+    i.id,
+    async () => {
+      try {
+        await $fetch(`/api/org/setup/imports/${i.id}/${what}`, { method: "POST", body: { orgId: props.organizationId } });
+        toast.success(what === "undo" ? "Import undone" : "Import finished. Nobody was invited.");
+      } catch (e: any) {
+        toast.error(e?.data?.message || (what === "undo" ? "Couldn't undo the import" : "Couldn't finish the import"));
+      }
+      await refresh();
+      emit("changed");
+    },
+    { button: what },
+  );
 
 async function undo(i: PastImport) {
   const ok = await confirm({
@@ -71,7 +72,7 @@ async function undo(i: PastImport) {
 </script>
 
 <template>
-  <div data-testid="home-import-history">
+  <div :ref="saving.root" data-testid="home-import-history">
     <!-- allow-bare-empty: a one-line note under the Past imports heading, the import button sits above it -->
     <p v-if="!imports.length" class="type-meta">No imports yet.</p>
     <ul v-else class="divide-y t-border">
@@ -82,8 +83,8 @@ async function undo(i: PastImport) {
         </div>
         <AppStatusDot v-bind="STATUS[i.state]" />
         <a v-if="i.hasFile" :href="fileUrl(i)" class="type-meta underline" download>Download</a>
-        <AppButton v-if="i.state === 'unfinished'" type="button" size="sm" variant="outline" :disabled="!!busy" @click="act(i, 'finish')">Finish</AppButton>
-        <AppButton v-if="i.state !== 'undone'" type="button" size="sm" variant="ghost" :disabled="!!busy" @click="undo(i)">Undo This Import</AppButton>
+        <AppButton v-if="i.state === 'unfinished'" type="button" size="sm" variant="outline" :saving="saving.is(i.id, 'finish')" saving-label="Finishing…" @click="act(i, 'finish')">Finish</AppButton>
+        <AppButton v-if="i.state !== 'undone'" type="button" size="sm" variant="ghost" :saving="saving.is(i.id, 'undo')" saving-label="Undoing…" @click="undo(i)">Undo This Import</AppButton>
       </li>
     </ul>
   </div>

@@ -18,24 +18,21 @@ const emit = defineEmits<{ cancel: [] }>();
 const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 const inDays = (n: number) => ymd(new Date(Date.now() + n * 86_400_000));
 const form = reactive({ endsOn: inDays(DEFAULT_RESTRICTION_DAYS), untilLifted: false, memberNote: "", internalNote: "" });
-const saving = ref(false);
+const saving = useSaving();
 
 const tomorrow = computed(() => inDays(1));
 const badDate = computed(() => !form.untilLifted && (!form.endsOn || form.endsOn < tomorrow.value));
-const canSave = computed(() => !saving.value && !badDate.value && !!form.memberNote.trim());
+const canSave = computed(() => !badDate.value && !!form.memberNote.trim());
 
 async function submit() {
   if (!canSave.value) return;
-  saving.value = true;
-  try {
-    await props.save({
+  await saving.run(() =>
+    props.save({
       endsOn: form.untilLifted ? null : form.endsOn,
       memberNote: form.memberNote.trim(),
       internalNote: form.internalNote.trim() || null,
-    });
-  } finally {
-    saving.value = false;
-  }
+    }),
+  );
 }
 </script>
 
@@ -43,7 +40,7 @@ async function submit() {
   <!-- A form of its own: on the member sheet it sits outside the member's form
        (MembersPage), so Enter or ⌘↩ in a note pauses posting, never saves the
        member. Do not mount it inside another <form>. -->
-  <form class="grid gap-4" data-pause-form novalidate @submit.prevent="submit">
+  <form :ref="saving.root" class="grid gap-4" data-pause-form novalidate @submit.prevent="submit">
     <div class="grid gap-1">
       <p class="text-sm font-medium t-text">Pause {{ name }}'s posting</p>
       <p class="text-sm t-text-muted">
@@ -74,7 +71,7 @@ async function submit() {
 
     <div class="flex justify-end gap-2">
       <AppButton type="button" variant="outline" size="sm" @click="emit('cancel')">Cancel</AppButton>
-      <AppButton type="submit" size="sm" :disabled="!canSave">Pause posting</AppButton>
+      <AppButton type="submit" size="sm" :saving="saving.is()" saving-label="Pausing…" :disabled="!canSave">Pause posting</AppButton>
     </div>
   </form>
 </template>

@@ -6,6 +6,7 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
 import { computed, defineComponent, getCurrentInstance, h, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from "vue";
+import RealButton from "~/components/App/Button.vue";
 import { contactLinks, dialable } from "~/components/App/contact-actions";
 
 vi.stubGlobal("onMounted", onMounted);
@@ -38,13 +39,13 @@ afterEach(() => {
   while (wrappers.length) wrappers.pop()!.unmount();
 });
 
-async function shell(props: Record<string, unknown>) {
+async function shell(props: Record<string, unknown>, real: Record<string, unknown> = {}) {
   const Shell = (await import("~/components/App/SlideOverShell.vue")).default;
   const RecordVerbBar = (await import("~/components/App/RecordVerbBar.vue")).default;
   const w = mount(Shell as any, {
     props: { title: "Dues — December", ...props },
     slots: { default: "<p>fields</p>" },
-    global: { components: { AppButton, AppHeaderMore, AppPageHeader, AppRecordVerbBar: RecordVerbBar, Icon } },
+    global: { components: { AppButton, AppHeaderMore, AppPageHeader, AppRecordVerbBar: RecordVerbBar, Icon, ...real } as any },
   });
   wrappers.push(w);
   await flushPromises();
@@ -69,9 +70,10 @@ describe("the record's verb", () => {
   });
 
   it("busy or disabled: the verb cannot be pressed", async () => {
-    const w = await shell({ page: "/x", verb: { label: "Mark Paid", onSelect: () => {}, busy: true } });
+    const w = await shell({ page: "/x", verb: { label: "Mark Paid", onSelect: () => {}, busy: true } }, { AppButton: RealButton });
     const btn = w.get("[data-testid=record-verb-bar] [data-testid=record-verb]");
-    expect(btn.attributes("disabled")).toBeDefined();
+    expect(btn.text()).toBe("Saving…");
+    expect(btn.attributes("aria-disabled")).toBe("true");
     expect(btn.attributes("aria-busy")).toBe("true");
   });
 

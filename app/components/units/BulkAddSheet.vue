@@ -48,7 +48,7 @@ const pattern = reactive({
   votingWeight: "",
 });
 const pasted = ref("");
-const saving = ref(false);
+const saving = useSaving();
 const result = ref<{ created: number; skipped: { line: number; unit_number: string; error: string }[] } | null>(null);
 
 const built = computed<{ rows: BulkUnitRow[]; error: string | null }>(() => {
@@ -82,7 +82,6 @@ const sample = computed(() => {
 const reset = () => {
   step.value = "input";
   result.value = null;
-  saving.value = false;
 };
 watch(
   () => props.open,
@@ -94,31 +93,30 @@ watch(
 const create = async () => {
   const valid = built.value.rows.filter((r) => !r.error);
   if (!valid.length) return;
-  saving.value = true;
-  try {
-    const res = await $fetch<{ created: number; results: { line: number; unit_number: string; error: string | null }[] }>(
-      "/api/hoa/units/bulk-create",
-      {
-        method: "POST",
-        body: {
-          organizationId: props.organizationId,
-          units: valid.map((r) => ({ line: r.line, unit_number: r.unit_number, status: r.status, voting_weight: r.voting_weight })),
-        },
-      }
-    );
-    const skipped = [
-      ...built.value.rows.filter((r) => r.error),
-      ...res.results.filter((r) => r.error),
-    ].map((r) => ({ line: r.line, unit_number: r.unit_number, error: r.error! }));
-    skipped.sort((a, b) => a.line - b.line);
-    result.value = { created: res.created, skipped };
-    step.value = "done";
-    emit("created", res.created);
-  } catch (error: any) {
-    toast.error(error?.data?.message || "Failed to add units");
-  } finally {
-    saving.value = false;
-  }
+  await saving.run(async () => {
+    try {
+      const res = await $fetch<{ created: number; results: { line: number; unit_number: string; error: string | null }[] }>(
+        "/api/hoa/units/bulk-create",
+        {
+          method: "POST",
+          body: {
+            organizationId: props.organizationId,
+            units: valid.map((r) => ({ line: r.line, unit_number: r.unit_number, status: r.status, voting_weight: r.voting_weight })),
+          },
+        }
+      );
+      const skipped = [
+        ...built.value.rows.filter((r) => r.error),
+        ...res.results.filter((r) => r.error),
+      ].map((r) => ({ line: r.line, unit_number: r.unit_number, error: r.error! }));
+      skipped.sort((a, b) => a.line - b.line);
+      result.value = { created: res.created, skipped };
+      step.value = "done";
+      emit("created", res.created);
+    } catch (error: any) {
+      toast.error(error?.data?.message || "Failed to add units");
+    }
+  });
 };
 </script>
 
@@ -130,7 +128,7 @@ const create = async () => {
     size="lg"
     :confirm-discard="step === 'input'"
   >
-    <div class="grid gap-4 py-2" data-testid="bulk-units-sheet">
+    <div :ref="saving.root" class="grid gap-4 py-2" data-testid="bulk-units-sheet">
       <!-- 1. Input -->
       <template v-if="step === 'input'">
         <AppSegmentedControl v-model="mode" :items="modeItems" size="sm" fill label="How to add units" />
@@ -271,9 +269,9 @@ const create = async () => {
         <AppButton type="button" :disabled="!built.rows.length" @click="step = 'preview'">Preview</AppButton>
       </template>
       <template v-else-if="step === 'preview'">
-        <AppButton variant="outline" type="button" :disabled="saving" @click="step = 'input'">Back</AppButton>
-        <AppButton type="button" :disabled="!counts.valid || saving" @click="create">
-          {{ saving ? "Adding…" : `Add ${counts.valid} unit${counts.valid === 1 ? "" : "s"}` }}
+        <AppButton variant="outline" type="button" @click="step = 'input'">Back</AppButton>
+        <AppButton type="button" :saving="saving.is()" saving-label="Adding…" :disabled="!counts.valid" @click="create">
+          Add {{ counts.valid }} unit{{ counts.valid === 1 ? "" : "s" }}
         </AppButton>
       </template>
       <AppButton v-else type="button" @click="isOpen = false">Done</AppButton>

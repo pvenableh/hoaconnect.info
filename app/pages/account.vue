@@ -76,7 +76,7 @@
 
     <!-- Profile: photo and name -->
     <AppBottomSheet :open="sheet === 'profile'" title="Profile" description="Your photo and name on HOA Connect." size="sm" @update:open="closeSheet">
-      <form id="account-profile-form" class="space-y-5" @submit.prevent="updateProfile">
+      <form id="account-profile-form" :ref="profileSaving.root" class="space-y-5" @submit.prevent="updateProfile">
         <div class="flex items-center gap-4" data-sheet-no-dirty>
           <div class="relative">
             <Avatar class="size-20">
@@ -87,11 +87,11 @@
           <div class="min-w-0 flex-1 space-y-2">
             <input ref="avatarInput" type="file" accept="image/*" class="hidden" @change="handleAvatarUpload" />
             <div class="flex flex-wrap gap-2">
-              <AppButton type="button" variant="outline" size="sm" :disabled="isUploadingAvatar" @click="avatarInput?.click()">
-                <Icon :name="isUploadingAvatar ? 'lucide:loader-2' : 'lucide:upload'" class="size-4" :class="{ 'animate-spin': isUploadingAvatar }" />
-                {{ preparingAvatar ? PREPARING_PHOTO : isUploadingAvatar ? "Uploading..." : "Upload Photo" }}
+              <AppButton type="button" variant="outline" size="sm" :saving="profileSaving.is('photo')" :saving-label="preparingAvatar ? PREPARING_PHOTO : 'Uploading…'" @click="avatarInput?.click()">
+                <Icon name="lucide:upload" class="size-4" />
+                Upload Photo
               </AppButton>
-              <AppButton v-if="avatarUrl && !isUploadingAvatar" type="button" variant="ghost" size="sm" class="text-destructive" @click="removeAvatar">
+              <AppButton v-if="avatarUrl" type="button" variant="ghost" size="sm" class="text-destructive" :saving="profileSaving.is('remove-photo')" saving-label="Removing…" @click="removeAvatar">
                 Remove
               </AppButton>
             </div>
@@ -101,11 +101,11 @@
         <div class="grid grid-cols-2 gap-3">
           <div class="space-y-1.5">
             <Label for="firstName">First Name</Label>
-            <AppInput id="firstName" v-model="profileForm.first_name" autocomplete="given-name" :disabled="isUpdating" />
+            <AppInput id="firstName" v-model="profileForm.first_name" autocomplete="given-name" />
           </div>
           <div class="space-y-1.5">
             <Label for="lastName">Last Name</Label>
-            <AppInput id="lastName" v-model="profileForm.last_name" autocomplete="family-name" :disabled="isUpdating" />
+            <AppInput id="lastName" v-model="profileForm.last_name" autocomplete="family-name" />
           </div>
         </div>
         <div class="space-y-1.5">
@@ -120,13 +120,13 @@
       </form>
       <template #footer>
         <AppButton type="button" variant="ghost" @click="sheet = null">Cancel</AppButton>
-        <AppButton type="submit" form="account-profile-form" :disabled="isUpdating">{{ isUpdating ? "Saving..." : "Save Changes" }}</AppButton>
+        <AppButton type="submit" form="account-profile-form" :saving="profileSaving.is()">Save Changes</AppButton>
       </template>
     </AppBottomSheet>
 
     <!-- Password -->
     <AppBottomSheet :open="sheet === 'password'" title="Reset Password" size="sm" :confirm-discard="false" close-button @update:open="closeSheet">
-      <div class="space-y-3">
+      <div :ref="passwordSaving.root" class="space-y-3">
         <p class="text-sm t-text-secondary">
           We'll send a password reset link to <strong>{{ user?.email }}</strong>.
         </p>
@@ -139,9 +139,9 @@
         </Alert>
       </div>
       <template #footer>
-        <AppButton type="button" :disabled="isRequestingReset" @click="requestPasswordReset">
-          <Icon :name="isRequestingReset ? 'lucide:loader-2' : 'lucide:mail'" class="size-4" :class="{ 'animate-spin': isRequestingReset }" />
-          {{ isRequestingReset ? "Sending..." : "Send Reset Link" }}
+        <AppButton type="button" :saving="passwordSaving.is()" saving-label="Sending…" @click="requestPasswordReset">
+          <Icon name="lucide:mail" class="size-4" />
+          Send Reset Link
         </AppButton>
       </template>
     </AppBottomSheet>
@@ -162,7 +162,7 @@
 
     <!-- Notifications: master switch and the per-category matrix -->
     <AppBottomSheet :open="sheet === 'notifications'" title="Notifications" description="Manage how you receive notifications" size="md" @update:open="closeSheet">
-      <div class="space-y-4">
+      <div :ref="notificationsSaving.root" class="space-y-4">
         <div class="flex items-center justify-between gap-3">
           <div>
             <p class="font-medium">Email notifications</p>
@@ -192,7 +192,7 @@
       </div>
       <template #footer>
         <AppButton type="button" variant="ghost" @click="sheet = null">Cancel</AppButton>
-        <AppButton type="button" :disabled="isUpdating" @click="savePreferences">Save preferences</AppButton>
+        <AppButton type="button" :saving="notificationsSaving.is()" @click="savePreferences(notificationsSaving)">Save preferences</AppButton>
       </template>
     </AppBottomSheet>
 
@@ -217,7 +217,7 @@
             <span>Your browser is blocking notifications for this site. Allow them in your browser's site settings, then try again.</span>
           </p>
           <div v-if="push.subscribed.value" class="flex flex-wrap items-center gap-3">
-            <AppButton size="sm" variant="outline" :disabled="push.busy.value" @click="testPush">Send a test notification</AppButton>
+            <AppButton size="sm" variant="outline" :saving="pushSaving.is()" saving-label="Sending…" :disabled="push.busy.value" @click="testPush">Send a test notification</AppButton>
             <span v-if="pushTestMessage" class="type-meta">{{ pushTestMessage }}</span>
           </div>
         </template>
@@ -239,7 +239,7 @@
 
     <!-- Email digest -->
     <AppBottomSheet :open="sheet === 'digest'" title="Email digest" description="A periodic summary of what's new in your community." size="sm" @update:open="closeSheet">
-      <div class="space-y-4">
+      <div :ref="digestSaving.root" class="space-y-4">
         <div class="flex items-center justify-between gap-3">
           <div>
             <p class="font-medium">Send me a digest</p>
@@ -283,7 +283,7 @@
       </div>
       <template #footer>
         <AppButton type="button" variant="ghost" @click="sheet = null">Cancel</AppButton>
-        <AppButton type="button" :disabled="isUpdating" @click="savePreferences">Save preferences</AppButton>
+        <AppButton type="button" :saving="digestSaving.is()" @click="savePreferences(digestSaving)">Save preferences</AppButton>
       </template>
     </AppBottomSheet>
 
@@ -294,7 +294,7 @@
 
     <!-- Language and time zone -->
     <AppBottomSheet :open="sheet === 'locale'" :title="LOCALE_TITLE" size="sm" @update:open="closeSheet">
-      <div class="space-y-4">
+      <div :ref="localeSaving.root" class="space-y-4">
         <!-- Hidden until the app is translated (LANGUAGE_SETTING_SHOWN). -->
         <div v-if="LANGUAGE_SETTING_SHOWN" class="space-y-1.5">
           <Label for="account-locale">Language</Label>
@@ -313,7 +313,7 @@
       </div>
       <template #footer>
         <AppButton type="button" variant="ghost" @click="sheet = null">Cancel</AppButton>
-        <AppButton type="button" :disabled="isUpdating" data-testid="account-locale-save" @click="saveLocale">Save</AppButton>
+        <AppButton type="button" :saving="localeSaving.is()" data-testid="account-locale-save" @click="saveLocale">Save</AppButton>
       </template>
     </AppBottomSheet>
   </PageContainer>
@@ -400,6 +400,12 @@ const openSheet = (name: SheetName) => {
   updateError.value = null;
   sheet.value = name;
 };
+// Cancel puts the switches back: what was flipped and not saved used to wait
+// for the next Save of either sheet.
+watch(sheet, () => {
+  emailMaster.value = savedPrefs.master;
+  notifPrefs.value = { ...savedPrefs.prefs };
+});
 const closeSheet = (open: boolean) => {
   if (!open) sheet.value = null;
 };
@@ -420,11 +426,14 @@ const COMMUNITY_ZONE_LABEL = "Your community's time zone";
 const LOCALE_TITLE = LANGUAGE_SETTING_SHOWN ? "Language and time zone" : "Time zone";
 
 // Loading states
-const isUpdating = ref(false);
-const isUploadingAvatar = ref(false);
+const profileSaving = useSaving();
+const passwordSaving = useSaving();
+const notificationsSaving = useSaving();
+const digestSaving = useSaving();
+const pushSaving = useSaving();
+const localeSaving = useSaving();
 /** The photo being redrawn to fit the 4 MB upload cap (fitPhoto). */
 const preparingAvatar = ref(false);
-const isRequestingReset = ref(false);
 const updateSuccess = ref(false);
 const updateError = ref<string | null>(null);
 const resetRequestSuccess = ref(false);
@@ -479,28 +488,26 @@ watch(savedLocale, (v) => {
   if (sheet.value !== "locale") preferencesForm.value = { ...v };
 }, { immediate: true });
 
-const saveLocale = async () => {
-  isUpdating.value = true;
-  try {
-    const res = await $fetch<{ prefs?: AppPrefs; language?: string | null }>("/api/user/app-prefs", {
-      method: "PATCH",
-      // The language rides along only while it is offered; hidden, what is on file stays.
-      body: {
-        ...(LANGUAGE_SETTING_SHOWN ? { language: preferencesForm.value.locale } : {}),
-        timeZone: preferencesForm.value.timezone || null,
-      },
-    });
-    // The shared copy is what the rest of the app reads the zone from.
-    if (res?.prefs) account.prefs.value = res.prefs;
-    if (res && "language" in res) account.language.value = res.language ?? null;
-    toast.success(LANGUAGE_SETTING_SHOWN ? "Language and time zone saved" : "Time zone saved");
-    sheet.value = null;
-  } catch {
-    toast.error(LANGUAGE_SETTING_SHOWN ? "Failed to save language and time zone" : "Failed to save time zone");
-  } finally {
-    isUpdating.value = false;
-  }
-};
+const saveLocale = () =>
+  localeSaving.run(async () => {
+    try {
+      const res = await $fetch<{ prefs?: AppPrefs; language?: string | null }>("/api/user/app-prefs", {
+        method: "PATCH",
+        // The language rides along only while it is offered; hidden, what is on file stays.
+        body: {
+          ...(LANGUAGE_SETTING_SHOWN ? { language: preferencesForm.value.locale } : {}),
+          timeZone: preferencesForm.value.timezone || null,
+        },
+      });
+      // The shared copy is what the rest of the app reads the zone from.
+      if (res?.prefs) account.prefs.value = res.prefs;
+      if (res && "language" in res) account.language.value = res.language ?? null;
+      toast.success(LANGUAGE_SETTING_SHOWN ? "Language and time zone saved" : "Time zone saved");
+      sheet.value = null;
+    } catch {
+      toast.error(LANGUAGE_SETTING_SHOWN ? "Failed to save language and time zone" : "Failed to save time zone");
+    }
+  });
 
 // ── Unified notification preferences ─────────────────────────────────────────
 import {
@@ -515,6 +522,9 @@ const digestSectionDefs = DIGEST_SECTIONS;
 
 const emailMaster = ref(true);
 const notifPrefs = ref<Record<string, any>>({});
+/** What is on file, and whether it has been read yet. */
+let savedPrefs: { master: boolean; prefs: Record<string, any> } = { master: true, prefs: {} };
+let prefsLoaded = false;
 
 // Per-category channel toggles (missing key = on).
 const catEmail = (cat: string) => notifPrefs.value[cat] !== false;
@@ -546,17 +556,18 @@ const togglePush = async () => {
   }
 };
 
-const testPush = async () => {
-  pushTestMessage.value = "Sending…";
-  try {
-    const sent = await push.sendTest();
-    pushTestMessage.value = sent
-      ? "Sent — check your notifications."
-      : "Nothing to send to. Try turning notifications off and on again.";
-  } catch {
-    pushTestMessage.value = "Couldn't send a test notification.";
-  }
-};
+const testPush = () =>
+  pushSaving.run(async () => {
+    pushTestMessage.value = "";
+    try {
+      const sent = await push.sendTest();
+      pushTestMessage.value = sent
+        ? "Sent — check your notifications."
+        : "Nothing to send to. Try turning notifications off and on again.";
+    } catch {
+      pushTestMessage.value = "Couldn't send a test notification.";
+    }
+  });
 
 // Digest fields (writable computeds over the same blob).
 const digestEnabled = computed({
@@ -602,10 +613,13 @@ const loadNotificationPreferences = async () => {
       email_enabled: boolean;
       notification_preferences: Record<string, any>;
     }>("/api/user/notification-preferences");
-    emailMaster.value = r.email_enabled !== false;
-    notifPrefs.value = r.notification_preferences || {};
+    savedPrefs = { master: r.email_enabled !== false, prefs: r.notification_preferences || {} };
+    prefsLoaded = true;
+    // A switch flipped before this landed keeps its new value.
+    emailMaster.value = emailMaster.value && savedPrefs.master;
+    notifPrefs.value = { ...savedPrefs.prefs, ...notifPrefs.value };
   } catch {
-    /* keep defaults */
+    /* the switches show the defaults; nothing is saved until a read succeeds */
   }
 };
 onMounted(loadNotificationPreferences);
@@ -631,127 +645,122 @@ const handleAvatarUpload = async (event: Event) => {
 
   // The upload passes a Vercel function (4.5 MB a request): a photo over 4 MB,
   // or a HEIC, is redrawn as a JPEG that fits first.
-  isUploadingAvatar.value = true;
-  preparingAvatar.value = true;
-  let file: File;
-  try {
-    file = (await fitPhoto(picked, { maxBytes: PHOTO_UPLOAD_MAX_BYTES, types: ["image/jpeg", "image/png", "image/webp", "image/gif"] })).file;
-  } finally {
-    preparingAvatar.value = false;
-    isUploadingAvatar.value = false;
-  }
-
-  if (file.size > PHOTO_UPLOAD_MAX_BYTES) {
-    toast.error("That photo is over 4 MB. Save a smaller copy and try again.");
-    return;
-  }
-
-  // Validate file type
-  if (!file.type.startsWith("image/")) {
-    toast.error("Please upload an image file");
-    return;
-  }
-
-  isUploadingAvatar.value = true;
-
-  try {
-    // Create form data for upload
-    const formData = new FormData();
-    formData.append("file", file);
-    formData.append("title", `Avatar - ${user.value?.firstName} ${user.value?.lastName}`);
-
-    // Upload file to Directus
-    const uploadResult = await $fetch("/api/directus/files/upload", {
-      method: "POST",
-      body: formData,
-    });
-
-    if (uploadResult?.id) {
-      // Update user profile with new avatar
-      await updateUserProfile({ avatar: uploadResult.id });
-
-      // Update local state
-      currentAvatarId.value = uploadResult.id;
-
-      // Refresh user session
-      await refreshUser();
-
-      toast.success("Profile picture updated!");
+  await profileSaving.run("photo", async () => {
+    preparingAvatar.value = true;
+    let file: File;
+    try {
+      file = (await fitPhoto(picked, { maxBytes: PHOTO_UPLOAD_MAX_BYTES, types: ["image/jpeg", "image/png", "image/webp", "image/gif"] })).file;
+    } finally {
+      preparingAvatar.value = false;
     }
-  } catch (error: any) {
-    console.error("Avatar upload error:", error);
-    toast.error(error?.message || "Failed to upload avatar");
-  } finally {
-    isUploadingAvatar.value = false;
-    // Reset file input
-    target.value = "";
-  }
+
+    if (file.size > PHOTO_UPLOAD_MAX_BYTES) {
+      toast.error("That photo is over 4 MB. Save a smaller copy and try again.");
+      return;
+    }
+
+    // Validate file type
+    if (!file.type.startsWith("image/")) {
+      toast.error("Please upload an image file");
+      return;
+    }
+
+    try {
+      // Create form data for upload
+      const formData = new FormData();
+      formData.append("file", file);
+      formData.append("title", `Avatar - ${user.value?.firstName} ${user.value?.lastName}`);
+
+      // Upload file to Directus
+      const uploadResult = await $fetch("/api/directus/files/upload", {
+        method: "POST",
+        body: formData,
+      });
+
+      if (uploadResult?.id) {
+        // Update user profile with new avatar
+        await updateUserProfile({ avatar: uploadResult.id });
+
+        // Update local state
+        currentAvatarId.value = uploadResult.id;
+
+        // Refresh user session
+        await refreshUser();
+
+        toast.success("Profile picture updated!");
+      }
+    } catch (error: any) {
+      console.error("Avatar upload error:", error);
+      toast.error(error?.message || "Failed to upload avatar");
+    }
+  });
 };
 
 // Remove avatar
-const removeAvatar = async () => {
-  isUploadingAvatar.value = true;
-
-  try {
-    await updateUserProfile({ avatar: null });
-    currentAvatarId.value = null;
-    await refreshUser();
-    toast.success("Profile picture removed");
-  } catch (error: any) {
-    toast.error(error?.message || "Failed to remove avatar");
-  } finally {
-    isUploadingAvatar.value = false;
-  }
-};
+const removeAvatar = () =>
+  profileSaving.run("remove-photo", async () => {
+    try {
+      await updateUserProfile({ avatar: null });
+      currentAvatarId.value = null;
+      await refreshUser();
+      toast.success("Profile picture removed");
+    } catch (error: any) {
+      toast.error(error?.message || "Failed to remove avatar");
+    }
+  });
 
 // Update profile
-const updateProfile = async () => {
-  isUpdating.value = true;
-  updateError.value = null;
-  updateSuccess.value = false;
+const updateProfile = () =>
+  profileSaving.run(async () => {
+    updateError.value = null;
+    updateSuccess.value = false;
 
-  try {
-    await updateUserProfile({
-      first_name: profileForm.value.first_name,
-      last_name: profileForm.value.last_name,
-    });
+    try {
+      await updateUserProfile({
+        first_name: profileForm.value.first_name,
+        last_name: profileForm.value.last_name,
+      });
 
-    await refreshUser();
-    updateSuccess.value = true;
-    toast.success("Profile updated successfully!");
-    sheet.value = null;
-  } catch (error: any) {
-    updateError.value = error?.message || "Failed to update profile";
-    toast.error(updateError.value || "Failed to update profile");
-  } finally {
-    isUpdating.value = false;
-  }
-};
+      await refreshUser();
+      updateSuccess.value = true;
+      toast.success("Profile updated successfully!");
+      sheet.value = null;
+    } catch (error: any) {
+      updateError.value = error?.message || "Failed to update profile";
+      toast.error(updateError.value || "Failed to update profile");
+    }
+  });
 
 // Request password reset
 const requestPasswordReset = async () => {
-  if (!user.value?.email) return;
+  const email = user.value?.email;
+  if (!email) return;
 
-  isRequestingReset.value = true;
-  resetRequestError.value = null;
-  resetRequestSuccess.value = false;
+  await passwordSaving.run(async () => {
+    resetRequestError.value = null;
+    resetRequestSuccess.value = false;
 
-  try {
-    await requestReset(user.value.email);
-    resetRequestSuccess.value = true;
-    toast.success("Password reset link sent to your email!");
-  } catch (error: any) {
-    resetRequestError.value = error?.message || "Failed to send reset link";
-    toast.error(resetRequestError.value || "Failed to send reset link");
-  } finally {
-    isRequestingReset.value = false;
-  }
+    try {
+      await requestReset(email);
+      resetRequestSuccess.value = true;
+      toast.success("Password reset link sent to your email!");
+    } catch (error: any) {
+      resetRequestError.value = error?.message || "Failed to send reset link";
+      toast.error(resetRequestError.value || "Failed to send reset link");
+    }
+  });
 };
 
 // Update preferences — persists the unified notification prefs (master email
 // switch + per-category toggles + digest settings).
 const updatePreferences = async () => {
-  isUpdating.value = true;
+  // The server replaces the whole object: saving before the stored one was read
+  // erased every choice not on screen.
+  if (!prefsLoaded) await loadNotificationPreferences();
+  if (!prefsLoaded) {
+    toast.error("Your settings didn't load. Try again in a moment.");
+    return false;
+  }
   try {
     await $fetch("/api/user/notification-preferences", {
       method: "PATCH",
@@ -760,20 +769,20 @@ const updatePreferences = async () => {
         notification_preferences: notifPrefs.value,
       },
     });
+    savedPrefs = { master: emailMaster.value, prefs: { ...notifPrefs.value } };
     toast.success("Notification preferences saved");
     return true;
   } catch {
     toast.error("Failed to update preferences");
     return false;
-  } finally {
-    isUpdating.value = false;
   }
 };
 
 // The sheets' Save: the same write, then the sheet closes on success.
-const savePreferences = async () => {
-  if (await updatePreferences()) sheet.value = null;
-};
+const savePreferences = (saving: ReturnType<typeof useSaving>) =>
+  saving.run(async () => {
+    if (await updatePreferences()) sheet.value = null;
+  });
 
 // OAuth connections
 const connectOAuth = (provider: string) => {

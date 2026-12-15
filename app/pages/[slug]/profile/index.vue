@@ -39,7 +39,7 @@ const { data, status, refresh } = await useAsyncData(
 );
 // server: false, so the server renders "idle": count it as loading, or the
 // server's empty state and the client's first-render spinner disagree at hydration.
-const pending = computed(() => status.value === "idle" || status.value === "pending");
+const pending = computed(() => !data.value && (status.value === "idle" || status.value === "pending"));
 
 // Pending-review lookups so each section can show "awaiting review".
 const pendingKinds = computed(
@@ -68,7 +68,8 @@ interface Editor {
 }
 const editor = ref<Editor | null>(null);
 const note = ref("");
-const saving = ref(false);
+const saving = useSaving();
+const viewSaving = useSaving();
 
 // The name the community has on file (hoa_members): what other members see.
 // A change is a request an admin approves, like the phone number. The login's
@@ -187,6 +188,7 @@ const openLease = () => {
   note.value = "";
 };
 
+// allow-saving-state: the lease PDF uploading, not the request
 const uploading = ref(false);
 const leaseFileInput = ref<HTMLInputElement | null>(null);
 const onLeaseFile = async (e: Event) => {
@@ -216,7 +218,7 @@ const onLeaseFile = async (e: Event) => {
 
 const canSave = computed(() => {
   const e = editor.value;
-  if (!e || saving.value || uploading.value) return false;
+  if (!e || uploading.value) return false;
   if (e.kind === "name") return !!(e.fields.first_name?.trim() || e.fields.last_name?.trim());
   if (e.kind !== "lease") return true;
   const f = e.fields;
@@ -241,29 +243,29 @@ const payloadFor = (e: Editor): Record<string, any> => {
 };
 
 const save = async () => {
-  if (!editor.value) return;
-  saving.value = true;
-  const isLease = editor.value.kind === "lease";
-  try {
-    await submitChange({
-      kind: editor.value.kind,
-      action: editor.value.action,
-      targetId: editor.value.targetId,
-      payload: payloadFor(editor.value),
-      note: note.value || undefined,
-    });
-    editor.value = null;
-    toast.success("Submitted for review", {
-      description: isLease
-        ? "Once it's approved, the lease is on your unit and your tenant gets an invitation."
-        : "Your community manager will review this change shortly.",
-    });
-    await refresh();
-  } catch (e: any) {
-    toast.error(e?.data?.message || e?.message || "Couldn't submit your change");
-  } finally {
-    saving.value = false;
-  }
+  const e = editor.value;
+  if (!e) return;
+  const isLease = e.kind === "lease";
+  await saving.run(async () => {
+    try {
+      await submitChange({
+        kind: e.kind,
+        action: e.action,
+        targetId: e.targetId,
+        payload: payloadFor(e),
+        note: note.value || undefined,
+      });
+      editor.value = null;
+      toast.success("Submitted for review", {
+        description: isLease
+          ? "Once it's approved, the lease is on your unit and your tenant gets an invitation."
+          : "Your community manager will review this change shortly.",
+      });
+      await refresh();
+    } catch (err: any) {
+      toast.error(err?.data?.message || err?.message || "Couldn't submit your change");
+    }
+  });
 };
 
 // ── The settings shape's helpers ──────────────────────────────────────────
@@ -324,26 +326,28 @@ const openVehicleView = (v: any) => {
 const removeViewing = async () => {
   const v = viewing.value;
   if (!v) return;
-  if (await requestRemoval(v.kind, v.id, v.label)) viewing.value = null;
+  if (await requestRemoval(viewSaving, v.kind, v.id, v.label)) viewing.value = null;
 };
 const removeEditing = async () => {
   const e = editor.value;
   if (!e?.targetId) return;
   const label = vehicleName({ color: e.fields.color, make: e.fields.make, model: e.fields.model }) || "this vehicle";
-  if (await requestRemoval(e.kind, e.targetId, label)) editor.value = null;
+  if (await requestRemoval(saving, e.kind, e.targetId, label)) editor.value = null;
 };
 
-const requestRemoval = async (kind: ChangeKind, targetId: string, label: string) => {
+const requestRemoval = async (sheet: ReturnType<typeof useSaving>, kind: ChangeKind, targetId: string, label: string) => {
   if (!(await confirm({ title: `Request removal of ${label}?`, body: "An admin will review it.", confirmLabel: "Request Removal", destructive: true }))) return false;
-  try {
-    await submitChange({ kind, action: "delete", targetId });
-    toast.success("Removal submitted for review");
-    await refresh();
-    return true;
-  } catch (e: any) {
-    toast.error(e?.data?.message || "Couldn't submit removal");
-    return false;
-  }
+  return sheet.run("remove", async () => {
+    try {
+      await submitChange({ kind, action: "delete", targetId });
+      toast.success("Removal submitted for review");
+      await refresh();
+      return true;
+    } catch (e: any) {
+      toast.error(e?.data?.message || "Couldn't submit removal");
+      return false;
+    }
+  });
 };
 </script>
 
@@ -501,13 +505,13 @@ const requestRemoval = async (kind: ChangeKind, targetId: string, label: string)
       :confirm-discard="false"
       @update:open="(v) => { if (!v) viewing = null; }"
     >
-      <AppGroupedList v-if="viewing" as="dl">
+      <AppGroupedList v-if="viewing" :ref="viewSaving.root" as="dl">
         <AppGroupedField v-for="f in viewing.fields" :key="f.label" :label="f.label" :value="f.value" />
       </AppGroupedList>
       <p v-if="viewing?.pending" class="type-meta mt-3">A change to this is waiting for review.</p>
       <template #footer>
         <AppButton type="button" variant="ghost" @click="viewing = null">Close</AppButton>
-        <AppButton v-if="viewing" type="button" variant="destructive" @click="removeViewing">Request removal</AppButton>
+        <AppButton v-if="viewing" type="button" variant="destructive" :saving="viewSaving.is('remove')" saving-label="Submitting…" @click="removeViewing">Request removal</AppButton>
       </template>
     </AppBottomSheet>
 
@@ -523,7 +527,7 @@ const requestRemoval = async (kind: ChangeKind, targetId: string, label: string)
       size="sm"
       @update:open="(v) => { if (!v) editor = null; }"
     >
-        <form v-if="editor" id="profile-section-form" class="space-y-3" @submit.prevent="save">
+        <form v-if="editor" id="profile-section-form" :ref="saving.root" class="space-y-3" @submit.prevent="save">
           <!-- Name on file -->
           <template v-if="editor.kind === 'name'">
             <div class="grid grid-cols-2 gap-2">
@@ -641,12 +645,14 @@ const requestRemoval = async (kind: ChangeKind, targetId: string, label: string)
             type="button"
             variant="ghost"
             class="text-destructive mr-auto"
+            :saving="saving.is('remove')"
+            saving-label="Submitting…"
             @click="removeEditing"
           >
             Request removal
           </AppButton>
           <AppButton type="button" variant="ghost" @click="editor = null">Cancel</AppButton>
-          <AppButton type="submit" form="profile-section-form" :disabled="!canSave">{{ saving ? "Submitting…" : "Submit for review" }}</AppButton>
+          <AppButton type="submit" form="profile-section-form" :saving="saving.is()" saving-label="Submitting…" :disabled="!canSave">Submit for review</AppButton>
         </template>
     </AppBottomSheet>
   </div>

@@ -1789,3 +1789,14 @@ html.lite .material-rail {
 	from { rotate: calc(-1 * var(--jiggle-angle, 1.25deg)); }
 	to   { rotate: var(--jiggle-angle, 1.25deg); }
 }
+
+/* Frozen while a save runs (useSaving, docs/spec-saving-state.md): a field
+   keeps its value and dims like a disabled one. No transition: the change is
+   instant with or without reduced motion. Labels freeze but do not dim, and a
+   control already dimmed as disabled is left alone. */
+[data-saving-frozen]:not(label, :disabled, [aria-disabled="true"]) {
+	opacity: 0.5;
+}
+[data-saving-active] {
+	cursor: progress;
+}

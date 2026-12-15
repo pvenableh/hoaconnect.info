@@ -28,12 +28,12 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{ done: [documentId: string | null] }>();
 
-const { create: createDocument } = useDirectusItems("hoa_documents");
+const { create: createDocument, update: updateDocument } = useDirectusItems("hoa_documents");
 const { list: listCategories } = useDirectusItems("hoa_document_categories");
 const { upload: uploadFile } = useDirectusFiles();
 // Before the await: a sheet's footer reads it, and defineExpose must not follow an await.
-const loading = ref(false);
-defineExpose({ loading });
+const saving = useSaving();
+defineExpose({ loading: saving.active });
 const { selectedOrgId, currentOrg } = await useSelectedOrg();
 const folderComposable = useDirectusFolders();
 const phone = usePhoneLayout();
@@ -165,6 +165,10 @@ const triggerFileInput = () => {
   fileInputRef.value?.click();
 };
 
+// The document made by an upload whose publish was refused: pressing Upload
+// again publishes that one instead of making a second.
+const unpublished = ref<{ id: string; file: File } | null>(null);
+
 const handleSubmit = async () => {
   if (preparing.value) return;
   if (!form.file || !form.title) {
@@ -177,50 +181,62 @@ const handleSubmit = async () => {
     return;
   }
 
-  loading.value = true;
+  const file = form.file;
+  await saving.run(async () => {
+    const kept = unpublished.value?.file === file ? unpublished.value : null;
+    try {
+      const selectedFolder = form.folder || orgFolder.value;
+      let documentId = kept?.id ?? null;
+      if (documentId) {
+        await updateDocument(documentId, {
+          title: form.title,
+          document_category: form.document_category || null,
+          folder: selectedFolder || null,
+        });
+      } else {
+        const fileResult = (await uploadFile(file, {
+          title: form.title,
+          folder: selectedFolder || undefined,
+        })) as any;
 
-  try {
-    const selectedFolder = form.folder || orgFolder.value;
-    const fileResult = (await uploadFile(form.file, {
-      title: form.title,
-      folder: selectedFolder || undefined,
-    })) as any;
+        // Always created as a draft. Publishing is a decision the community's
+        // ledger records, and `/api/org/documents/publish` is the one place that
+        // makes it — see core/server/api/org/documents/publish.post.ts.
+        const created = (await createDocument({
+          title: form.title,
+          document_category: form.document_category || null,
+          status: "draft",
+          organization: orgId.value,
+          file: fileResult.id,
+          folder: selectedFolder || null,
+          date_published: null,
+          sort: 0,
+        })) as any;
+        documentId = created?.id ?? null;
+        if (documentId) unpublished.value = { id: documentId, file };
+      }
 
-    // Always created as a draft. Publishing is a decision the community's
-    // ledger records, and `/api/org/documents/publish` is the one place that
-    // makes it — see core/server/api/org/documents/publish.post.ts.
-    const created = (await createDocument({
-      title: form.title,
-      document_category: form.document_category || null,
-      status: "draft",
-      organization: orgId.value,
-      file: fileResult.id,
-      folder: selectedFolder || null,
-      date_published: null,
-      sort: 0,
-    })) as any;
+      if (form.status === "published" && documentId) {
+        await $fetch("/api/org/documents/publish", {
+          method: "POST",
+          body: { orgId: orgId.value, documentId },
+        });
+      }
+      unpublished.value = null;
 
-    if (form.status === "published" && created?.id) {
-      await $fetch("/api/org/documents/publish", {
-        method: "POST",
-        body: { orgId: orgId.value, documentId: created.id },
-      });
+      toast.success("Document uploaded successfully");
+      emit("done", documentId);
+    } catch (error) {
+      console.error(error);
+      toast.error(unpublished.value ? "Uploaded, but publishing failed. It is saved as a draft. Upload again to publish it." : "Failed to upload document");
     }
-
-    toast.success("Document uploaded successfully");
-    emit("done", created?.id ?? null);
-  } catch (error) {
-    console.error(error);
-    toast.error("Failed to upload document");
-  } finally {
-    loading.value = false;
-  }
+  });
 };
 
 </script>
 
 <template>
-  <form :id="formId" class="space-y-4" data-testid="documents-upload-one" @submit.prevent="handleSubmit">
+  <form :id="formId" :ref="saving.root" class="space-y-4" data-testid="documents-upload-one" @submit.prevent="handleSubmit">
     <!-- The file first on a phone: it names the document. -->
     <div v-if="phone">
       <label for="documents-upload-file" class="text-sm font-medium mb-2 block">File *</label>
@@ -378,8 +394,8 @@ const handleSubmit = async () => {
     </div>
 
     <p v-if="preparing && !phone" class="type-meta" role="status">{{ PREPARING_PHOTO }}</p>
-    <AppButton v-if="!hideSubmit" type="submit" :disabled="loading || preparing" class="w-full">
-      {{ loading ? "Uploading..." : "Upload Document" }}
+    <AppButton v-if="!hideSubmit" type="submit" :saving="saving.is()" saving-label="Uploading…" :disabled="preparing" class="w-full">
+      Upload Document
     </AppButton>
   </form>
 </template>

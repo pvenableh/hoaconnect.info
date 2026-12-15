@@ -426,7 +426,7 @@ const TYPE_FILTERS = [
         v-if="!phoneLayout || tab === 'reports'"
         :charges="(requests as any[])"
         :expenses="(expenses as any[]) || []"
-        :loading="charges.pending"
+        :loading="firstLoad"
         :phone-stats="false"
       />
 

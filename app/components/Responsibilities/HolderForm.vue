@@ -37,7 +37,7 @@ const handing = computed(() => props.mode === "hand-over");
 const date = ref(registerToday());
 const next = ref<HolderPick>({ kind: "none", value: "" });
 const role = ref("owner");
-const saving = ref(false);
+const saving = useSaving();
 
 watch(
   () => [props.open, props.mode, props.holder?.id, props.initialPick?.kind, props.initialPick?.value] as const,
@@ -54,7 +54,7 @@ watch(
 );
 
 const target = computed(() => targetFromPick(next.value));
-const canSave = computed(() => !saving.value && !!date.value && (handing.value ? !!props.holder : !!target.value));
+const canSave = computed(() => !!date.value && (handing.value ? !!props.holder : !!target.value));
 
 const heading = computed(() => (handing.value ? "Hand over" : "Add a holder"));
 const description = computed(() => {
@@ -66,29 +66,27 @@ const description = computed(() => {
 });
 
 async function save() {
-  if (!props.job || !canSave.value) return;
-  saving.value = true;
-  try {
+  const job = props.job;
+  if (!job || !canSave.value) return;
+  await saving.run(async () => {
     let ok: boolean;
     if (handing.value && props.holder) {
-      ok = await props.handOver(props.job.id, {
+      ok = await props.handOver(job.id, {
         assignee: props.holder.id,
         effective: date.value,
         ...(target.value ? { next: { ...target.value, role: role.value } } : {}),
       });
     } else {
-      ok = await props.addHolder(props.job.id, { ...target.value, role: role.value, start_date: date.value });
+      ok = await props.addHolder(job.id, { ...target.value, role: role.value, start_date: date.value });
     }
     if (ok) isOpen.value = false;
-  } finally {
-    saving.value = false;
-  }
+  });
 }
 </script>
 
 <template>
   <AppBottomSheet v-model:open="isOpen" :title="heading" :description="description" size="md">
-    <form id="holder-form" class="grid gap-4 py-4" @submit.prevent="save">
+    <form id="holder-form" :ref="saving.root" class="grid gap-4 py-4" @submit.prevent="save">
       <div class="grid gap-2">
         <Label for="holder-date">{{ handing ? "The next holder starts" : "Starts" }}</Label>
         <DateInput id="holder-date" v-model="date" />
@@ -107,7 +105,7 @@ async function save() {
     </form>
     <template #footer>
       <AppButton type="button" variant="outline" @click="isOpen = false">Cancel</AppButton>
-      <AppButton :disabled="!canSave" type="submit" form="holder-form">
+      <AppButton :saving="saving.is()" :disabled="!canSave" type="submit" form="holder-form">
         {{ handing ? (target ? "Hand over" : "End holder") : "Add holder" }}
       </AppButton>
     </template>

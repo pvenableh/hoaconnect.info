@@ -21,7 +21,7 @@ const config = useRuntimeConfig();
 
 const isElementLoading = ref(true);
 const isElementReady = ref(false);
-const isSubmitting = ref(false);
+const saving = useSaving();
 const error = ref<string | null>(null);
 const subData = ref<{
   clientSecret: string;
@@ -33,7 +33,6 @@ let stripe: Stripe | null = null;
 let elements: StripeElements | null = null;
 
 const submitLabel = computed(() => {
-  if (isSubmitting.value) return "Processing…";
   return props.trialDays && props.trialDays > 0
     ? `Start ${props.trialDays}-day trial`
     : "Subscribe";
@@ -42,40 +41,39 @@ const submitLabel = computed(() => {
 const fail = (message: string, err?: any) => {
   console.error("[BillingAccount/Subscribe]", err || message);
   error.value = message;
-  isSubmitting.value = false;
   emit("error", err instanceof Error ? err : new Error(message));
 };
 
 const handleSubmit = async () => {
-  if (!stripe || !elements || !subData.value || isSubmitting.value) return;
+  if (!stripe || !elements || !subData.value) return;
   error.value = null;
-  isSubmitting.value = true;
-  try {
-    const returnUrl = `${window.location.origin}/billing/${props.accountId}`;
-    if (subData.value.type === "setup_intent") {
-      const { error: e, setupIntent } = await stripe.confirmSetup({
-        elements,
-        confirmParams: { return_url: returnUrl },
-        redirect: "if_required",
-      });
-      if (e) throw e;
-      if (setupIntent && setupIntent.status === "succeeded") return emit("success");
-    } else {
-      const { error: e, paymentIntent } = await stripe.confirmPayment({
-        elements,
-        confirmParams: { return_url: returnUrl },
-        redirect: "if_required",
-      });
-      if (e) throw e;
-      if (paymentIntent && ["succeeded", "processing"].includes(paymentIntent.status)) {
-        return emit("success");
+  await saving.run(async () => {
+    try {
+      const returnUrl = `${window.location.origin}/billing/${props.accountId}`;
+      if (subData.value.type === "setup_intent") {
+        const { error: e, setupIntent } = await stripe.confirmSetup({
+          elements,
+          confirmParams: { return_url: returnUrl },
+          redirect: "if_required",
+        });
+        if (e) throw e;
+        if (setupIntent && setupIntent.status === "succeeded") return emit("success");
+      } else {
+        const { error: e, paymentIntent } = await stripe.confirmPayment({
+          elements,
+          confirmParams: { return_url: returnUrl },
+          redirect: "if_required",
+        });
+        if (e) throw e;
+        if (paymentIntent && ["succeeded", "processing"].includes(paymentIntent.status)) {
+          return emit("success");
+        }
       }
+      fail("Stripe hasn't confirmed this yet. Check the card details and try again.");
+    } catch (err: any) {
+      fail(err?.message || "Payment failed", err);
     }
-  } catch (err: any) {
-    fail(err?.message || "Payment failed", err);
-  } finally {
-    isSubmitting.value = false;
-  }
+  });
 };
 
 onMounted(async () => {
@@ -128,7 +126,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <form class="space-y-4" @submit.prevent="handleSubmit">
+  <form :ref="saving.root" class="space-y-4" @submit.prevent="handleSubmit">
     <p v-if="subData" class="text-sm t-text-secondary">
       Billing for <strong>{{ subData.seats }}</strong>
       {{ subData.seats === 1 ? "property" : "properties" }} ({{ billingCycle }}).
@@ -155,7 +153,9 @@ onBeforeUnmount(() => {
       <AppButton
         type="submit"
         class="w-full"
-        :disabled="!isElementReady || isSubmitting"
+        :saving="saving.is()"
+        saving-label="Processing…"
+        :disabled="!isElementReady"
       >
         {{ submitLabel }}
       </AppButton>

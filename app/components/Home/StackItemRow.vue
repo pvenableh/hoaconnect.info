@@ -28,6 +28,8 @@ const props = defineProps<{
   busyId?: string | null;
   /** The notice currently being turned into a proposal, if any. */
   proposingId?: string | null;
+  /** The page's `@edit`, passed on as a prop so the card waits for its answer. */
+  onEdit?: (id: string, payload: Record<string, any>) => unknown;
 }>();
 
 const emit = defineEmits<{
@@ -35,7 +37,6 @@ const emit = defineEmits<{
   (e: "approve", id: string): void;
   (e: "reject", id: string): void;
   (e: "undo", id: string): void;
-  (e: "edit", id: string, payload: Record<string, any>): void;
   (e: "dismiss", noticeId: string): void;
   (e: "propose", noticeId: string): void;
 }>();
@@ -74,7 +75,7 @@ function openRoute() {
     @approve="(id: string) => emit('approve', id)"
     @reject="(id: string) => emit('reject', id)"
     @undo="(id: string) => emit('undo', id)"
-    @edit="(id: string, payload: Record<string, any>) => emit('edit', id, payload)"
+    :on-edit="onEdit"
   />
 
   <div v-else class="ios-card" :class="big ? 'p-5' : 'p-3.5'">

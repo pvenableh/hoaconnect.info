@@ -30,7 +30,7 @@ const typeId = ref<string>(NONE);
 const mapId = ref<string>(NONE);
 const notes = ref("");
 const memberNote = ref("");
-const busy = ref(false);
+const saving = useSaving();
 const refusal = ref<{ message: string; labels: string[] } | null>(null);
 
 const activeTypes = computed(() => props.types.filter((t) => !t.archived));
@@ -48,11 +48,10 @@ watch(
 
 // A refusal is about what was sent: editing the labels or switching mode takes it away.
 watch([mode, label, pattern, pasted], () => {
-  if (!busy.value) refusal.value = null;
+  if (!saving.active.value) refusal.value = null;
 });
 
 const canSave = computed(() => {
-  if (busy.value) return false;
   if (mode.value === "one") return !!label.value.trim();
   if (mode.value === "pattern") return !!pattern.value.trim();
   return !!pasted.value.trim();
@@ -60,44 +59,43 @@ const canSave = computed(() => {
 
 async function save() {
   if (!canSave.value) return;
-  busy.value = true;
-  refusal.value = null;
-  const type = typeId.value === NONE ? null : typeId.value;
-  const map = mapId.value === NONE ? null : mapId.value;
-  try {
-    if (mode.value === "one") {
-      const { space } = await spacesApi.create({
-        label: label.value.trim(),
-        typeId: type,
-        mapId: map,
-        notes: notes.value.trim() || null,
-        memberNote: memberNote.value.trim() || null,
-      });
-      toast.success(`${space.label} added`);
-      emit("added", 1);
-    } else {
-      const res = await spacesApi.createMany({
-        pattern: mode.value === "pattern" ? pattern.value.trim() : null,
-        labels: mode.value === "paste" ? pasted.value : null,
-        typeId: type,
-        mapId: map,
-      });
-      toast.success(`${res.created} ${res.created === 1 ? "space" : "spaces"} added`);
-      emit("added", res.created);
+  await saving.run(async () => {
+    refusal.value = null;
+    const type = typeId.value === NONE ? null : typeId.value;
+    const map = mapId.value === NONE ? null : mapId.value;
+    try {
+      if (mode.value === "one") {
+        const { space } = await spacesApi.create({
+          label: label.value.trim(),
+          typeId: type,
+          mapId: map,
+          notes: notes.value.trim() || null,
+          memberNote: memberNote.value.trim() || null,
+        });
+        toast.success(`${space.label} added`);
+        emit("added", 1);
+      } else {
+        const res = await spacesApi.createMany({
+          pattern: mode.value === "pattern" ? pattern.value.trim() : null,
+          labels: mode.value === "paste" ? pasted.value : null,
+          typeId: type,
+          mapId: map,
+        });
+        toast.success(`${res.created} ${res.created === 1 ? "space" : "spaces"} added`);
+        emit("added", res.created);
+      }
+      isOpen.value = false;
+    } catch (e) {
+      const err = spaceErrorOf(e, "Couldn't add the spaces.");
+      refusal.value = { message: err.message, labels: err.labels };
     }
-    isOpen.value = false;
-  } catch (e) {
-    const err = spaceErrorOf(e, "Couldn't add the spaces.");
-    refusal.value = { message: err.message, labels: err.labels };
-  } finally {
-    busy.value = false;
-  }
+  });
 }
 </script>
 
 <template>
   <AppBottomSheet v-model:open="isOpen" title="Add spaces" description="Labels are unique in the community; case and spacing are ignored." size="md">
-    <form id="space-add-form" class="grid gap-4 py-4" @submit.prevent="save">
+    <form id="space-add-form" :ref="saving.root" class="grid gap-4 py-4" @submit.prevent="save">
       <AppSegmentedControl v-model="mode" :items="modes" size="sm" fill label="How to add" />
 
       <div v-if="mode === 'one'" class="grid gap-1.5">
@@ -158,7 +156,7 @@ async function save() {
     </form>
     <template #footer>
       <AppButton type="button" variant="ghost" @click="isOpen = false">Cancel</AppButton>
-      <AppButton type="submit" form="space-add-form" :disabled="!canSave">{{ busy ? "Adding…" : "Add" }}</AppButton>
+      <AppButton type="submit" form="space-add-form" :saving="saving.is()" saving-label="Adding…" :disabled="!canSave">Add</AppButton>
     </template>
   </AppBottomSheet>
 </template>

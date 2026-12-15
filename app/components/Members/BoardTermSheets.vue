@@ -56,7 +56,7 @@ const open = computed({
   },
 });
 
-const saving = ref(false);
+const saving = useSaving();
 const form = reactive({
   lastDay: "",
   reason: "term_ended" as string,
@@ -108,7 +108,6 @@ const description = computed(() => {
 });
 
 const canSave = computed(() => {
-  if (saving.value) return false;
   if (props.action === "end") return !!form.lastDay && !!form.reason;
   if (props.action === "change-office") return !!form.effective && !!form.office;
   return !!form.title;
@@ -119,48 +118,47 @@ const messageOf = (e: any, fallback: string) => e?.data?.message || e?.statusMes
 async function save() {
   const t = props.term;
   if (!t || !props.action || !canSave.value) return;
-  saving.value = true;
-  try {
-    if (props.action === "end") {
-      await $fetch(`/api/org/board-terms/${t.id}/end`, {
-        method: "POST",
-        body: { orgId: props.orgId, lastDay: form.lastDay, reason: form.reason },
-      });
-      toast.success(`${person.value}'s term ended`);
-    } else if (props.action === "change-office") {
-      await $fetch(`/api/org/board-terms/${t.id}/change-office`, {
-        method: "POST",
-        body: { orgId: props.orgId, effective: form.effective, office: form.office },
-      });
-      toast.success(`${person.value} is now ${officeLabel(form.office)}`);
-    } else {
-      await $fetch(`/api/org/board-terms/${t.id}`, {
-        method: "PATCH",
-        body: {
-          orgId: props.orgId,
-          title: form.title,
-          term_start: form.term_start || null,
-          term_end: form.term_end || null,
-          end_reason: form.end_reason || null,
-          message: form.message || null,
-          status: form.status,
-        },
-      });
-      toast.success("Term corrected");
+  await saving.run(async () => {
+    try {
+      if (props.action === "end") {
+        await $fetch(`/api/org/board-terms/${t.id}/end`, {
+          method: "POST",
+          body: { orgId: props.orgId, lastDay: form.lastDay, reason: form.reason },
+        });
+        toast.success(`${person.value}'s term ended`);
+      } else if (props.action === "change-office") {
+        await $fetch(`/api/org/board-terms/${t.id}/change-office`, {
+          method: "POST",
+          body: { orgId: props.orgId, effective: form.effective, office: form.office },
+        });
+        toast.success(`${person.value} is now ${officeLabel(form.office)}`);
+      } else {
+        await $fetch(`/api/org/board-terms/${t.id}`, {
+          method: "PATCH",
+          body: {
+            orgId: props.orgId,
+            title: form.title,
+            term_start: form.term_start || null,
+            term_end: form.term_end || null,
+            end_reason: form.end_reason || null,
+            message: form.message || null,
+            status: form.status,
+          },
+        });
+        toast.success("Term corrected");
+      }
+      emit("saved");
+      emit("update:action", null);
+    } catch (e) {
+      toast.error(messageOf(e, "Couldn't save that change"));
     }
-    emit("saved");
-    emit("update:action", null);
-  } catch (e) {
-    toast.error(messageOf(e, "Couldn't save that change"));
-  } finally {
-    saving.value = false;
-  }
+  });
 }
 </script>
 
 <template>
   <AppBottomSheet v-model:open="open" :title="heading" :description="description" size="md">
-    <form id="board-term-form" class="grid gap-4 py-4" @submit.prevent="save">
+    <form id="board-term-form" :ref="saving.root" class="grid gap-4 py-4" @submit.prevent="save">
       <template v-if="action === 'end'">
         <div class="grid gap-2">
           <Label for="end-last-day">Last day served</Label>
@@ -236,7 +234,7 @@ async function save() {
     </form>
     <template #footer>
       <AppButton type="button" variant="outline" @click="open = false">Cancel</AppButton>
-      <AppButton :disabled="!canSave" type="submit" form="board-term-form">
+      <AppButton :saving="saving.is()" :disabled="!canSave" type="submit" form="board-term-form">
         {{ action === "end" ? "End term" : action === "change-office" ? "Change office" : "Save correction" }}
       </AppButton>
     </template>

@@ -74,7 +74,7 @@
       :size="sheet === 'preview' ? 'lg' : 'md'"
       @update:open="(v: boolean) => { if (!v) sheet = null; }"
     >
-      <form v-if="sheet && sheet !== 'preview' && sheet !== 'dry'" id="reminders-form" class="space-y-5" @submit.prevent="save">
+      <form v-if="sheet && sheet !== 'preview' && sheet !== 'dry'" id="reminders-form" :ref="saving.root" class="space-y-5" @submit.prevent="save">
         <template v-if="sheet === 'clock'">
           <div class="space-y-1.5">
             <Label for="reminderSendHour">Send day-based reminders at</Label>
@@ -104,7 +104,6 @@
             </div>
             <AppSwitch
               v-model="form.rules[rule].enabled"
-              :disabled="saving"
               :aria-label="`${RULE_LABELS[rule]} reminders`"
               :data-testid="`reminder-toggle-${rule}`"
             />
@@ -113,7 +112,7 @@
           <fieldset class="space-y-2">
             <legend class="text-sm font-medium">Send</legend>
             <label v-for="(label, stage) in RULE_GUIDE[rule].stages" :key="stage" class="flex items-center gap-2 text-sm">
-              <Checkbox v-model="form.rules[rule].stages[stage]" :disabled="saving" />
+              <Checkbox v-model="form.rules[rule].stages[stage]" />
               {{ label }}
             </label>
           </fieldset>
@@ -124,7 +123,7 @@
           </div>
 
           <label v-if="rule === 'dues'" class="flex items-center gap-2 text-sm">
-            <Checkbox v-model="form.rules.dues.tenants" :disabled="saving" />
+            <Checkbox v-model="form.rules.dues.tenants" />
             Include tenants (the billed member and owners are always included)
           </label>
 
@@ -157,9 +156,8 @@
               <option v-for="t in TEMPLATES" :key="t.value" :value="t.value">{{ t.label }}</option>
             </select>
           </div>
-          <AppButton type="button" variant="outline" :disabled="sendingTest" data-testid="reminders-send-test" @click="sendTest">
-            <Icon v-if="sendingTest" name="lucide:loader-2" class="mr-2 h-4 w-4 animate-spin" />
-            <Icon v-else name="lucide:send" class="mr-2 h-4 w-4" />
+          <AppButton type="button" variant="outline" :saving="test.is()" saving-label="Sending…" data-testid="reminders-send-test" @click="sendTest">
+            <Icon name="lucide:send" class="mr-2 h-4 w-4" />
             Send me a test
           </AppButton>
         </div>
@@ -191,10 +189,7 @@
 
       <template v-if="sheet && sheet !== 'preview' && sheet !== 'dry'" #footer>
         <AppButton type="button" variant="ghost" @click="sheet = null">Cancel</AppButton>
-        <AppButton type="submit" form="reminders-form" :disabled="saving || !hasChanges" data-testid="reminders-save">
-          <Icon v-if="saving" name="lucide:loader-2" class="mr-2 h-4 w-4 animate-spin" />
-          {{ saving ? "Saving…" : "Save" }}
-        </AppButton>
+        <AppButton type="submit" form="reminders-form" :saving="saving.is()" :disabled="!hasChanges" data-testid="reminders-save">Save</AppButton>
       </template>
     </AppBottomSheet>
   </div>
@@ -335,7 +330,7 @@ function approvalNote(rule: ReminderRule): string {
 
 // ── Save ────────────────────────────────────────────────────────────────────
 
-const saving = ref(false);
+const saving = useSaving();
 
 const patch = () => ({
   orgId: props.organization.id,
@@ -358,8 +353,7 @@ const patch = () => ({
   ),
 });
 
-async function save() {
-  saving.value = true;
+const save = () => saving.run(async () => {
   try {
     const res = await $fetch<{ reminders: Record<string, any>; timezone: string }>("/api/org/reminders/settings", {
       method: "PUT",
@@ -369,10 +363,8 @@ async function save() {
     sheet.value = null;
   } catch (e: any) {
     toast.error(e?.data?.statusMessage || e?.statusMessage || "Couldn't save reminders");
-  } finally {
-    saving.value = false;
   }
-}
+});
 
 // ── Preview, test, dry run ──────────────────────────────────────────────────
 
@@ -381,9 +373,9 @@ const previewSrc = computed(
   () => `/api/email/preview-mjml?${new URLSearchParams({ org: props.organization.id, template: previewTemplate.value, format: "html" })}`
 );
 
-const sendingTest = ref(false);
-async function sendTest() {
-  sendingTest.value = true;
+// Its own state: the preview can be changed, or closed, while a test goes out.
+const test = useSaving();
+const sendTest = () => test.run(async () => {
   try {
     const res = await $fetch<{ to: string | null }>("/api/org/reminders/test", {
       method: "POST",
@@ -392,10 +384,8 @@ async function sendTest() {
     toast.success(res.to ? `Test sent to ${res.to}` : "Test sent to you");
   } catch (e: any) {
     toast.error(e?.data?.statusMessage || e?.statusMessage || "Couldn't send the test");
-  } finally {
-    sendingTest.value = false;
   }
-}
+});
 
 const dry = ref<(DryRunSummary & { localTime: string | null }) | null>(null);
 const dryRunning = ref(false);

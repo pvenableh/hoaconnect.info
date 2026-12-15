@@ -21,7 +21,7 @@ const props = defineProps<{
 const { list: listChannels } = useDirectusItems("hoa_channels");
 const channel = ref<{ id: string; name: string; slug: string } | null>(null);
 const loading = ref(true);
-const starting = ref(false);
+const saving = useSaving();
 
 const load = async () => {
   loading.value = true;
@@ -43,30 +43,29 @@ onMounted(load);
 watch(() => props.entityId, load);
 
 const start = async () => {
-  starting.value = true;
-  try {
-    const slug = `${props.link}-${props.entityId.slice(0, 8)}`;
-    const res = await $fetch<{ channel: { id: string; name: string; slug: string } }>(
-      "/api/hoa/channels/create",
-      {
-        method: "POST",
-        body: {
-          organization: props.organizationId,
-          name: `${props.link === "project" ? "Project" : props.link === "vendor" ? "Vendor" : "Ticket"}: ${props.entityTitle}`.slice(0, 80),
-          slug,
-          description: `Internal discussion for “${props.entityTitle}”.`,
-          is_private: false,
-          [props.link]: props.entityId,
-        },
-      }
-    );
-    channel.value = res.channel;
-    toast.success("Channel started");
-  } catch (e: any) {
-    toast.error(e?.data?.message || "Couldn't start the channel");
-  } finally {
-    starting.value = false;
-  }
+  await saving.run(async () => {
+    try {
+      const slug = `${props.link}-${props.entityId.slice(0, 8)}`;
+      const res = await $fetch<{ channel: { id: string; name: string; slug: string } }>(
+        "/api/hoa/channels/create",
+        {
+          method: "POST",
+          body: {
+            organization: props.organizationId,
+            name: `${props.link === "project" ? "Project" : props.link === "vendor" ? "Vendor" : "Ticket"}: ${props.entityTitle}`.slice(0, 80),
+            slug,
+            description: `Internal discussion for “${props.entityTitle}”.`,
+            is_private: false,
+            [props.link]: props.entityId,
+          },
+        }
+      );
+      channel.value = res.channel;
+      toast.success("Channel started");
+    } catch (e: any) {
+      toast.error(e?.data?.message || "Couldn't start the channel");
+    }
+  });
 };
 </script>
 
@@ -100,11 +99,8 @@ const start = async () => {
         size="sm"
       >
         <template v-if="canManage" #actions>
-          <AppButton :disabled="starting" data-testid="start-channel" @click="start">
-            <Icon
-              :name="starting ? 'lucide:loader-2' : 'lucide:message-square-plus'"
-              :class="['w-4 h-4 mr-1', starting ? 'animate-spin' : '']"
-            />
+          <AppButton :saving="saving.is()" saving-label="Starting…" data-testid="start-channel" @click="start">
+            <Icon name="lucide:message-square-plus" class="w-4 h-4 mr-1" />
             Start a channel
           </AppButton>
         </template>

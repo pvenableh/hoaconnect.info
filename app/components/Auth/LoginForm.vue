@@ -1,17 +1,17 @@
 <script setup lang="ts">
 import type { HTMLAttributes } from "vue";
-import { ref, computed } from "vue";
+import { ref } from "vue";
 import { useForm, Field as VeeField } from "vee-validate";
 import { toTypedSchema } from "@vee-validate/zod";
 import { z } from "zod";
 
 import { cn } from "@/lib/utils";
 import { toast } from "vue-sonner";
-import { Loader2, AlertCircle } from "lucide-vue-next";
+import { AlertCircle } from "lucide-vue-next";
 
 const props = defineProps<{
   class?: HTMLAttributes["class"];
-  isLoading?: boolean;
+  saving?: boolean;
   organizationName?: string | null;
   allowedDomain?: string | null;
 }>();
@@ -31,7 +31,7 @@ type LoginFormValues = z.infer<typeof loginSchema>;
 
 const formSchema = toTypedSchema(loginSchema);
 
-const { handleSubmit, isSubmitting, resetForm, setFieldError } = useForm<LoginFormValues>({
+const { handleSubmit, resetForm, setFieldError } = useForm<LoginFormValues>({
   validationSchema: formSchema,
   initialValues: {
     email: "",
@@ -63,9 +63,6 @@ const clearFormError = () => {
 defineExpose({ setFormError, resetForm });
 
 const cardRef = ref<HTMLElement | null>(null);
-
-// Combined loading state from form submission and external loading
-const isProcessing = computed(() => isSubmitting.value || props.isLoading);
 
 // Extract email domain from input
 const getEmailDomain = (email: string): string | null => {
@@ -148,7 +145,6 @@ const onSubmit = handleSubmit(async (values) => {
             :placeholder="allowedDomain ? `you@${allowedDomain}` : 'm@example.com'"
             v-bind="field"
             :error-message="errors[0]"
-            :disabled="isProcessing"
             @input="clearFormError"
           />
         </VeeField>
@@ -159,7 +155,6 @@ const onSubmit = handleSubmit(async (values) => {
             type="password"
             v-bind="field"
             :error-message="errors[0]"
-            :disabled="isProcessing"
             @input="clearFormError"
           >
             <template #label>
@@ -173,7 +168,6 @@ const onSubmit = handleSubmit(async (values) => {
                 type="button"
                 class="text-sm t-text-muted hover:t-text underline-offset-4 hover:underline transition-colors"
                 @click="emit('forgot-password')"
-                :disabled="isProcessing"
               >
                 Forgot password?
               </button>
@@ -186,10 +180,10 @@ const onSubmit = handleSubmit(async (values) => {
             type="submit"
             size="lg"
             class="w-full rounded-full"
-            :disabled="isProcessing"
+            :saving="saving"
+            saving-label="Verifying credentials…"
           >
-            <Loader2 v-if="isProcessing" class="mr-2 h-4 w-4 animate-spin" />
-            {{ isProcessing ? "Verifying credentials..." : "Sign in" }}
+            Sign in
           </AppButton>
 
           <p class="text-center type-meta">
@@ -199,7 +193,6 @@ const onSubmit = handleSubmit(async (values) => {
               type="button"
               class="font-medium t-text-accent underline-offset-4 hover:underline transition-colors"
               @click="emit('register')"
-              :disabled="isProcessing"
             >
               Sign up
             </button>

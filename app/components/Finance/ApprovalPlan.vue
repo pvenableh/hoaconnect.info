@@ -39,7 +39,7 @@ const emit = defineEmits<{ changed: [] }>();
 const changing = ref(false);
 const count = ref(2);
 const firstDue = ref("");
-const busy = ref(false);
+const saving = useSaving();
 const error = ref<string | null>(null);
 
 const today = localDay();
@@ -54,22 +54,21 @@ function startChange() {
 }
 
 async function change() {
-  if (busy.value || !props.orgId) return;
-  busy.value = true;
-  error.value = null;
-  try {
-    await $fetch(`/api/org/money/payment-plans/${props.subject.id}/schedule`, {
-      method: "POST",
-      body: { orgId: props.orgId, count: count.value, firstDue: firstDue.value },
-    });
-    toast.success("Changed. A new round of approval started.");
-    changing.value = false;
-    emit("changed");
-  } catch (e: any) {
-    error.value = e?.data?.message || "That didn't go through. Try again.";
-  } finally {
-    busy.value = false;
-  }
+  if (!props.orgId) return;
+  await saving.run(async () => {
+    error.value = null;
+    try {
+      await $fetch(`/api/org/money/payment-plans/${props.subject.id}/schedule`, {
+        method: "POST",
+        body: { orgId: props.orgId, count: count.value, firstDue: firstDue.value },
+      });
+      toast.success("Changed. A new round of approval started.");
+      changing.value = false;
+      emit("changed");
+    } catch (e: any) {
+      error.value = e?.data?.message || "That didn't go through. Try again.";
+    }
+  });
 }
 
 const PAST: Record<string, string> = { asked: "Asked", active: "Running", paid_off: "Paid off", ended: "Ended", rejected: "Not approved", withdrawn: "Withdrawn" };
@@ -96,7 +95,7 @@ const pastWords = (p: ApprovalPlanSubject["past"][number]) =>
 
     <template v-if="canChange && subject.action === 'ask' && subject.status === 'asked'">
       <AppButton v-if="!changing" variant="outline" class="h-11" data-testid="approval-plan-change" @click="startChange">Change Payments</AppButton>
-      <form v-else class="space-y-3" data-testid="approval-plan-form" @submit.prevent="change">
+      <form v-else :ref="saving.root" class="space-y-3" data-testid="approval-plan-form" @submit.prevent="change">
         <div class="grid gap-3 sm:grid-cols-2">
           <div class="space-y-1.5">
             <label :for="`plan-count-${subject.id}`" class="type-card block">Number of payments</label>
@@ -110,8 +109,8 @@ const pastWords = (p: ApprovalPlanSubject["past"][number]) =>
         <p class="type-meta t-text-muted">The total stays the same. The approvals start again, and you can't decide the new round.</p>
         <p v-if="error" class="text-sm text-destructive" role="alert" data-testid="approval-plan-error">{{ error }}</p>
         <div class="flex justify-end gap-2">
-          <AppButton type="button" variant="ghost" :disabled="busy" @click="changing = false">Cancel</AppButton>
-          <AppButton type="submit" :disabled="busy || !firstDue || !count" data-testid="approval-plan-save">Change</AppButton>
+          <AppButton type="button" variant="ghost" @click="changing = false">Cancel</AppButton>
+          <AppButton type="submit" :saving="saving.is()" :disabled="!firstDue || !count" data-testid="approval-plan-save">Change</AppButton>
         </div>
       </form>
     </template>

@@ -73,7 +73,9 @@ const step = ref(0);
 const setup = ref<Setup | null>(null);
 const loadError = ref("");
 const error = ref("");
-const busy = ref(false);
+const saving = useSaving();
+/** Working out the last step's charges: a read. */
+const previewing = ref(false);
 const preview = ref<DuesPreview | null>(null);
 
 const whoMode = ref<"all" | "group" | "one">("all");
@@ -242,25 +244,25 @@ async function saveRates(): Promise<boolean> {
     .map((u) => ({ unit: u, cents: centsOf(rates.value[u.id]) }))
     .filter(({ unit, cents }) => cents !== (unit.duesRate == null ? null : Math.round(unit.duesRate * 100)));
   if (!changed.length) return true;
-  busy.value = true;
-  try {
-    await $fetch("/api/org/money/unit-rates", {
-      method: "PATCH",
-      body: { orgId: props.orgId, rates: changed.map(({ unit, cents }) => ({ unitId: unit.id, dues_rate: cents == null ? null : cents / 100 })) },
-    });
-    for (const { unit, cents } of changed) unit.duesRate = cents == null ? null : cents / 100;
-    return true;
-  } catch (e) {
-    error.value = errorOf(e);
-    return false;
-  } finally {
-    busy.value = false;
-  }
+  const ok = await saving.run(async () => {
+    try {
+      await $fetch("/api/org/money/unit-rates", {
+        method: "PATCH",
+        body: { orgId: props.orgId, rates: changed.map(({ unit, cents }) => ({ unitId: unit.id, dues_rate: cents == null ? null : cents / 100 })) },
+      });
+      for (const { unit, cents } of changed) unit.duesRate = cents == null ? null : cents / 100;
+      return true;
+    } catch (e) {
+      error.value = errorOf(e);
+      return false;
+    }
+  });
+  return ok === true;
 }
 
 async function loadPreview() {
   preview.value = null;
-  busy.value = true;
+  previewing.value = true;
   try {
     preview.value = await $fetch<DuesPreview>("/api/org/money/schedules/preview", {
       method: "POST",
@@ -269,14 +271,14 @@ async function loadPreview() {
   } catch (e) {
     error.value = errorOf(e);
   } finally {
-    busy.value = false;
+    previewing.value = false;
   }
 }
 
 async function next() {
-  if (!canNext.value || busy.value) return;
+  if (!canNext.value || previewing.value || saving.active.value) return;
   error.value = "";
-  if (step.value === 4) return submit();
+  if (step.value === 4) return void (await submit());
   if (step.value === 1 && method.value === "unit_rate" && !(await saveRates())) return;
   step.value++;
   // One fund takes the whole amount; a new name follows how often.
@@ -335,26 +337,24 @@ async function saveEdit() {
   }
 }
 
-async function submit() {
-  busy.value = true;
-  error.value = "";
-  try {
-    if (props.edit) {
-      await saveEdit();
-      toast.success("Dues updated");
-    } else {
-      await $fetch("/api/org/money/schedules", { method: "POST", body: { orgId: props.orgId, clientKey, group: group.value } });
-      const p = preview.value!;
-      toast.success(startedWords(p.firstDue ?? start.value, p.postsOn, setup.value!.today));
+const submit = () =>
+  saving.run(async () => {
+    error.value = "";
+    try {
+      if (props.edit) {
+        await saveEdit();
+        toast.success("Dues updated");
+      } else {
+        await $fetch("/api/org/money/schedules", { method: "POST", body: { orgId: props.orgId, clientKey, group: group.value } });
+        const p = preview.value!;
+        toast.success(startedWords(p.firstDue ?? start.value, p.postsOn, setup.value!.today));
+      }
+      emit("saved");
+      emit("update:open", false);
+    } catch (e) {
+      error.value = errorOf(e);
     }
-    emit("saved");
-    emit("update:open", false);
-  } catch (e) {
-    error.value = errorOf(e);
-  } finally {
-    busy.value = false;
-  }
-}
+  });
 
 const rows = computed(() => (preview.value ? previewRows(preview.value) : []));
 const covered = computed(() => rows.value.reduce((t, r) => t + r.creditCents, 0));
@@ -384,7 +384,7 @@ const choice = "flex min-h-11 cursor-pointer items-start gap-3 rounded-xl border
 
 <template>
   <AppBottomSheet :open="open" :title="editing ? 'Edit dues' : 'Set up dues'" size="lg" :detents="['large']" @update:open="(v: boolean) => emit('update:open', v)">
-    <form :id="formId" class="space-y-4" novalidate @submit.prevent="next">
+    <form :id="formId" :ref="saving.root" class="space-y-4" novalidate @submit.prevent="next">
       <p class="type-meta" data-testid="dues-step">{{ step + 1 }} of {{ STEPS.length }} · {{ STEPS[step] }}</p>
       <PaymentTestModeBand :org-id="orgId" />
 
@@ -581,7 +581,7 @@ const choice = "flex min-h-11 cursor-pointer items-start gap-3 rounded-xl border
 
       <!-- 5 · Check and start -->
       <div v-else class="space-y-3">
-        <div v-if="busy && !preview" role="status" class="space-y-2">
+        <div v-if="previewing && !preview" role="status" class="space-y-2">
           <p class="text-sm t-text-muted">Working out every home's bill…</p>
           <div class="river-skeleton h-40 w-full" />
         </div>
@@ -627,9 +627,9 @@ const choice = "flex min-h-11 cursor-pointer items-start gap-3 rounded-xl border
     </form>
 
     <template #footer>
-      <AppButton v-if="step > 0" type="button" variant="outline" :disabled="busy" data-testid="dues-back" @click="back">Back</AppButton>
+      <AppButton v-if="step > 0" type="button" variant="outline" :disabled="previewing" data-testid="dues-back" @click="back">Back</AppButton>
       <AppButton v-else type="button" variant="outline" @click="emit('update:open', false)">Cancel</AppButton>
-      <AppButton type="submit" :form="formId" :disabled="!canNext || busy" data-testid="dues-next">{{ nextLabel }}</AppButton>
+      <AppButton type="submit" :form="formId" :saving="saving.is()" :disabled="!canNext || previewing" data-testid="dues-next">{{ nextLabel }}</AppButton>
     </template>
   </AppBottomSheet>
 </template>

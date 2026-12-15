@@ -37,7 +37,7 @@ const { upload: uploadFile } = useDirectusFiles();
 
 const org = ref<any>(null);
 const loading = ref(true);
-const saving = ref(false);
+const saving = useSaving();
 
 const landing = ref<LandingConfig>(defaultLandingConfig());
 const site = reactive<LandingBuilderSite>({
@@ -217,78 +217,90 @@ const save = async () => {
     toast.error("Saving is off: your admin access to this community couldn't be confirmed. Reload the page, or ask an administrator.");
     return;
   }
-  saving.value = true;
-  try {
-    // Hero (images already uploaded to ids via the image fields).
-    const heroData: any = {
-      title: site.hero.title || null,
-      subtitle: site.hero.subtitle || null,
-      background_image: site.hero.bgId,
-      foreground_image: site.hero.fgId,
-      status: "published",
-    };
-    if (org.value?.hero?.id) {
-      await heroItems.update(org.value.hero.id, heroData);
-    } else {
-      const nh: any = await heroItems.create(heroData);
-      await orgItems.update(orgId.value, { hero: nh.id } as any);
-      org.value.hero = { ...heroData, id: nh.id };
-    }
-
-    const settingsId = await ensureSettingsId();
-    await settingsItems.update(settingsId, {
-      theme: site.theme,
-      description: site.description || null,
-      landing: landing.value,
-    } as any);
-    org.value.settings = {
-      ...(org.value.settings || { id: settingsId }),
-      theme: site.theme,
-      description: site.description,
-      landing: landing.value,
-    };
-
-    await orgItems.update(orgId.value, {
-      type: site.type || null,
-      phone: site.phone || null,
-      email: site.email || null,
-      show_board: site.show_board,
-    } as any);
-
-    // Amenities: upsert + delete removed.
-    for (const a of site.amenities) {
-      if (!a.title.trim()) continue;
-      const payload = {
-        title: a.title.trim(),
-        icon: a.icon.trim() || null,
-        description: a.description.trim() || null,
+  const organizationId = orgId.value;
+  await saving.run(async () => {
+    // What is being saved. A picture that finishes uploading meanwhile lands in
+    // the draft after its words were sent: it must still count as unsaved.
+    const sent = snapshot();
+    // New amenities' ids, handed over once the writes end, well or badly, so a
+    // second try updates them instead of adding them again.
+    const added = new Map<{ id?: string | null }, string>();
+    const keepIds = () => added.forEach((id, a) => (a.id = id));
+    try {
+      // Hero (images already uploaded to ids via the image fields).
+      const heroData: any = {
+        title: site.hero.title || null,
+        subtitle: site.hero.subtitle || null,
+        background_image: site.hero.bgId,
+        foreground_image: site.hero.fgId,
+        status: "published",
       };
-      if (a.id) await amenityItems.update(a.id, payload as any);
-      else {
-        const created: any = await amenityItems.create({
-          ...payload,
-          organization: orgId.value,
-          status: "published",
-        } as any);
-        a.id = created?.id;
+      if (org.value?.hero?.id) {
+        await heroItems.update(org.value.hero.id, heroData);
+      } else {
+        const nh: any = await heroItems.create(heroData);
+        await orgItems.update(organizationId, { hero: nh.id } as any);
+        org.value.hero = { ...heroData, id: nh.id };
       }
-    }
-    for (const id of site.removedAmenityIds) {
-      try {
-        await amenityItems.remove(id);
-      } catch {
-        /* ignore */
-      }
-    }
-    site.removedAmenityIds = [];
 
-    baseline.value = snapshot();
-    toast.success("Your site is saved");
-  } catch (e: any) {
-    toast.error(e.data?.message || e.message || "Failed to save");
-  } finally {
-    saving.value = false;
-  }
+      const settingsId = await ensureSettingsId();
+      await settingsItems.update(settingsId, {
+        theme: site.theme,
+        description: site.description || null,
+        landing: landing.value,
+      } as any);
+      org.value.settings = {
+        ...(org.value.settings || { id: settingsId }),
+        theme: site.theme,
+        description: site.description,
+        landing: landing.value,
+      };
+
+      await orgItems.update(organizationId, {
+        type: site.type || null,
+        phone: site.phone || null,
+        email: site.email || null,
+        show_board: site.show_board,
+      } as any);
+
+      // Amenities: upsert + delete removed.
+      for (const a of site.amenities) {
+        if (!a.title.trim()) continue;
+        const payload = {
+          title: a.title.trim(),
+          icon: a.icon.trim() || null,
+          description: a.description.trim() || null,
+        };
+        if (a.id) await amenityItems.update(a.id, payload as any);
+        else {
+          const created: any = await amenityItems.create({
+            ...payload,
+            organization: organizationId,
+            status: "published",
+          } as any);
+          if (created?.id) added.set(a, created.id);
+        }
+      }
+      const kept: string[] = [];
+      for (const id of [...site.removedAmenityIds]) {
+        try {
+          await amenityItems.remove(id);
+        } catch {
+          kept.push(id);
+        }
+      }
+
+      const edited = snapshot() !== sent;
+      keepIds();
+      site.removedAmenityIds = kept;
+      baseline.value = edited || kept.length ? sent : snapshot();
+      if (kept.length) toast.error(`Saved, but ${kept.length === 1 ? "an amenity" : `${kept.length} amenities`} couldn't be removed. Save again to retry.`);
+      else toast.success("Your site is saved");
+    } catch (e: any) {
+      keepIds();
+      toast.error(e.data?.message || e.message || "Failed to save");
+    }
+  });
 };
 
 // ── Canvas + AI handlers ───────────────────────────────────────────────────
@@ -319,7 +331,7 @@ useSeoMeta({ title: "Design your site" });
 </script>
 
 <template>
-  <div class="min-h-screen t-bg t-text">
+  <div :ref="saving.root" class="min-h-screen t-bg t-text">
     <PageContainer class="space-y-5">
       <!-- Header -->
       <div class="flex flex-wrap items-start justify-between gap-4">
@@ -346,9 +358,8 @@ useSeoMeta({ title: "Design your site" });
           <AppButton as="a" :href="`/${slug}`" target="_blank" rel="noopener" variant="ghost" size="sm">
             <Icon name="lucide:external-link" class="w-4 h-4 mr-1.5" /> View
           </AppButton>
-          <AppButton size="sm" class="rounded-full" :disabled="saving || !dirty" @click="save">
-            <Icon v-if="saving" name="lucide:loader-2" class="w-4 h-4 mr-1.5 animate-spin" />
-            <Icon v-else name="lucide:check" class="w-4 h-4 mr-1.5" />
+          <AppButton size="sm" class="rounded-full" :saving="saving.is()" :disabled="!dirty" @click="save">
+            <Icon name="lucide:check" class="w-4 h-4 mr-1.5" />
             Save
           </AppButton>
         </div>

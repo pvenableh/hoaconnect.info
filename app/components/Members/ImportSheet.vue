@@ -29,7 +29,7 @@ const step = ref<Step>("input");
 const text = ref("");
 const fileName = ref("");
 const fileInput = ref<HTMLInputElement | null>(null);
-const saving = ref(false);
+const saving = useSaving();
 const result = ref<{ created: number; skipped: { line: number; label: string; error: string }[] } | null>(null);
 
 const blocked = computed(() => blockedEmails(props.members as any[], props.pendingEmails));
@@ -42,7 +42,6 @@ watch(
     if (!v) return;
     step.value = "input";
     result.value = null;
-    saving.value = false;
   }
 );
 
@@ -60,37 +59,36 @@ const label = (r: { firstName?: string; lastName?: string; name?: string; email?
 const send = async () => {
   const valid = rows.value.filter((r) => !r.error);
   if (!valid.length) return;
-  saving.value = true;
-  try {
-    const res = await $fetch<{ created: number; results: { line: number; email: string; name: string; error: string | null }[] }>(
-      "/api/hoa/invite-members",
-      {
-        method: "POST",
-        body: {
-          organizationId: props.organizationId,
-          rows: valid.map((r) => ({
-            line: r.line,
-            firstName: r.firstName,
-            lastName: r.lastName,
-            email: r.email,
-            unit: r.unit,
-            type: r.memberType,
-          })),
-        },
-      }
-    );
-    const skipped = [
-      ...rows.value.filter((r) => r.error).map((r) => ({ line: r.line, label: label(r), error: r.error! })),
-      ...res.results.filter((r) => r.error).map((r) => ({ line: r.line, label: label(r), error: r.error! })),
-    ].sort((a, b) => a.line - b.line);
-    result.value = { created: res.created, skipped };
-    step.value = "done";
-    emit("created", res.created);
-  } catch (error: any) {
-    toast.error(error?.data?.message || "Failed to send invitations");
-  } finally {
-    saving.value = false;
-  }
+  await saving.run(async () => {
+    try {
+      const res = await $fetch<{ created: number; results: { line: number; email: string; name: string; error: string | null }[] }>(
+        "/api/hoa/invite-members",
+        {
+          method: "POST",
+          body: {
+            organizationId: props.organizationId,
+            rows: valid.map((r) => ({
+              line: r.line,
+              firstName: r.firstName,
+              lastName: r.lastName,
+              email: r.email,
+              unit: r.unit,
+              type: r.memberType,
+            })),
+          },
+        }
+      );
+      const skipped = [
+        ...rows.value.filter((r) => r.error).map((r) => ({ line: r.line, label: label(r), error: r.error! })),
+        ...res.results.filter((r) => r.error).map((r) => ({ line: r.line, label: label(r), error: r.error! })),
+      ].sort((a, b) => a.line - b.line);
+      result.value = { created: res.created, skipped };
+      step.value = "done";
+      emit("created", res.created);
+    } catch (error: any) {
+      toast.error(error?.data?.message || "Failed to send invitations");
+    }
+  });
 };
 </script>
 
@@ -102,7 +100,7 @@ const send = async () => {
     size="lg"
     :confirm-discard="step === 'input'"
   >
-    <div class="grid gap-4 py-2" data-testid="members-import-sheet">
+    <div :ref="saving.root" class="grid gap-4 py-2" data-testid="members-import-sheet">
       <!-- 1. Input -->
       <template v-if="step === 'input'">
         <div class="grid gap-1.5">
@@ -186,9 +184,9 @@ const send = async () => {
         <AppButton type="button" :disabled="!rows.length" @click="step = 'preview'">Preview</AppButton>
       </template>
       <template v-else-if="step === 'preview'">
-        <AppButton variant="outline" type="button" :disabled="saving" @click="step = 'input'">Back</AppButton>
-        <AppButton type="button" :disabled="!counts.valid || saving" @click="send">
-          {{ saving ? "Sending…" : `Invite ${counts.valid} member${counts.valid === 1 ? "" : "s"}` }}
+        <AppButton variant="outline" type="button" @click="step = 'input'">Back</AppButton>
+        <AppButton type="button" :saving="saving.is()" saving-label="Sending…" :disabled="!counts.valid" @click="send">
+          Invite {{ counts.valid }} member{{ counts.valid === 1 ? "" : "s" }}
         </AppButton>
       </template>
       <AppButton v-else type="button" @click="isOpen = false">Done</AppButton>

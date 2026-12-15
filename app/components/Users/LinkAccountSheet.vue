@@ -21,9 +21,12 @@ const props = defineProps<{
   member: Person | null;
   /** The link write is running. */
   busy?: boolean;
+  /** The page's `@pick`, taken as a prop so the sheet holds until it answers. */
+  onPick?: (userId: string) => unknown;
 }>();
+const saving = useSaving();
+const pick = (id: string) => saving.run(id, () => props.onPick?.(id));
 const open = defineModel<boolean>("open", { default: false });
-const emit = defineEmits<{ pick: [userId: string] }>();
 
 const query = ref("");
 const searching = ref(false);
@@ -88,7 +91,7 @@ const fullName = (p: Person) => [p.first_name, p.last_name].filter(Boolean).join
     :persistent="busy"
     :detents="['large']"
   >
-    <div v-if="member" class="space-y-4 p-1" data-testid="link-account-sheet">
+    <div v-if="member" :ref="saving.root" class="space-y-4 p-1" data-testid="link-account-sheet">
       <AppGroupedList>
         <AppGroupedRow :title="fullName(member)" :meta="member.email || 'No email on record'" icon="lucide:user" />
       </AppGroupedList>
@@ -118,10 +121,10 @@ const fullName = (p: Person) => [p.first_name, p.last_name].filter(Boolean).join
           <AppGroupedRow
             button
             :title="fullName(user)"
-            :meta="user.email || undefined"
+            :meta="saving.is(user.id) ? 'Linking…' : user.email || undefined"
             :disabled="busy"
             data-testid="link-account-pick"
-            @click="emit('pick', user.id)"
+            @click="pick(user.id)"
           />
         </li>
       </AppGroupedList>

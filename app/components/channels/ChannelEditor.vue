@@ -93,6 +93,7 @@ const editor = ref<Editor | null>(null);
 const editorInstance = computed(() => editor.value as unknown as Editor);
 const mentionsPortal = ref<HTMLElement | null>(null);
 const fileInput = ref<HTMLInputElement | null>(null);
+// allow-saving-state: a file going into the text, not the save; the screen holding the editor saves
 const isUploading = ref(false);
 /** A photo being redrawn to fit the 4 MB upload cap (fitPhoto). */
 const preparingPhoto = ref(false);
@@ -413,6 +414,7 @@ const handleFiles = async (files: File[]) => {
     }
   } catch (error) {
     console.error("Upload failed:", error);
+    toast.error("The file couldn't be uploaded. Try again.");
   } finally {
     isUploading.value = false;
   }
@@ -526,7 +528,8 @@ onMounted(() => {
           if (mentionPopup) return false;
 
           event.preventDefault();
-          emit("submit");
+          // Not while a file is on its way in: it would be left out.
+          if (!isUploading.value) emit("submit");
           return true;
         }
         return false;

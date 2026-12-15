@@ -17,13 +17,12 @@ defineProps<{ verb?: RecordVerb | null; more?: HeaderMoreItem[] }>();
     <AppButton
       v-if="verb"
       class="app-record-verb-bar__verb"
-      :disabled="verb.disabled || verb.busy"
-      :aria-busy="verb.busy || undefined"
+      :saving="verb.busy"
+      :disabled="verb.disabled"
       :data-testid="verb.testid ?? 'record-verb'"
       @click="verb.onSelect()"
     >
-      <Icon v-if="verb.busy" name="lucide:loader-2" class="size-4 mr-1.5 animate-spin" aria-hidden="true" />
-      <Icon v-else-if="verb.icon" :name="verb.icon" class="size-4 mr-1.5" aria-hidden="true" />
+      <Icon v-if="verb.icon" :name="verb.icon" class="size-4 mr-1.5" aria-hidden="true" />
       {{ verb.label }}
     </AppButton>
     <AppHeaderMore v-if="more?.length" :items="more" all-widths />

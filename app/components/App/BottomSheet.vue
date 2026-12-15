@@ -47,6 +47,9 @@ const recedeState: {
  *   - Only the topmost open sheet answers keys, and a key aimed at a layer
  *     teleported above it (a Select's listbox) is left to that layer. Escape
  *     stops at the sheet, so the slide-over under it stays.
+ *   - A save running inside (useSaving, docs/spec-saving-state.md) holds the
+ *     sheet open: no Escape, backdrop, ✕ or drag until it is answered. No prop
+ *     is needed; `:persistent` is for a sheet that is never dismissed that way.
  *   - Focus is trapped and returns to the opener. With a fine pointer the first
  *     field takes focus; with touch the dialog does, so the keyboard does not
  *     rise over a sheet that is still moving.
@@ -168,13 +171,16 @@ function close() {
   emit("close");
 }
 
+/** useSaving marks the sheet while a save inside it runs. */
+const isSaving = () => !!sheetEl.value?.hasAttribute("data-saving-active");
+
 /**
  * The sheet's OWN dismissals (Escape, backdrop, ✕, a dismissing drag) come
  * through here. The consumer's Cancel / Save set `open` directly and never ask
  * — Save closing after a successful write must not prompt.
  */
 async function requestDismiss() {
-  if (props.persistent || asking) return;
+  if (props.persistent || asking || isSaving()) return;
   if (props.confirmDiscard && isDirty.value) {
     asking = true;
     haptic.detentSnap();
@@ -386,7 +392,7 @@ function naturalHeight() {
 }
 
 function onPointerDown(e: PointerEvent) {
-  if (!canDrag.value || asking) return;
+  if (!canDrag.value || asking || isSaving()) return;
   if (e.button !== 0 && e.pointerType === "mouse") return;
   if ((e.target as HTMLElement).closest(INTERACTIVE)) return;
   mediumPx = window.innerHeight * SHEET_MEDIUM_VH;
@@ -429,6 +435,8 @@ function onPointerUp(e: PointerEvent) {
 
   const next = sheetDetentRelease({ from: detent.value, offset: d, velocity, canMedium });
   if (next === "dismiss") {
+    // A save that began mid-drag.
+    if (isSaving()) return resetDrag();
     if (props.confirmDiscard && isDirty.value) {
       // Spring back to rest under the confirm.
       resetDrag();
@@ -700,6 +708,7 @@ const backdropStyle = computed(() => ({
         aria-modal="true"
         tabindex="-1"
         data-escape-home
+        data-saving-scope
         :aria-labelledby="title ? titleId : undefined"
         :aria-describedby="description ? descId : undefined"
         :data-detent="asDialog ? 'dialog' : detent"
@@ -750,6 +759,10 @@ const backdropStyle = computed(() => ({
         <footer v-if="$slots.footer" class="sheet__footer">
           <slot name="footer" />
         </footer>
+
+        <!-- useSaving announces "Saving…" here: a screen reader may not hear a
+             live region outside an aria-modal dialog. -->
+        <p class="sr-only" role="status" data-saving-live />
       </div>
       </FocusScope>
     </div>

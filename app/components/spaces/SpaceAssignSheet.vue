@@ -35,7 +35,7 @@ const spaceChoice = ref("");
 const startsOn = ref<string | null>(null);
 const note = ref("");
 const replace = ref(false);
-const busy = ref(false);
+const saving = useSaving();
 
 const today = () => {
   const d = new Date();
@@ -90,7 +90,6 @@ const spaceOptions = computed(() => freeSpaces.value.map((s) => ({ value: s.id, 
 const taken = computed(() => props.space?.status === "assigned" && !!props.space.unit);
 const title = computed(() => (props.space ? `Assign ${props.space.label}` : `Assign a space to unit ${props.unitNumber ?? ""}`.trim()));
 const canSave = computed(() => {
-  if (busy.value) return false;
   if (props.space) return !!unitChoice.value && (!taken.value || replace.value);
   return !!spaceChoice.value && !!props.unitId;
 });
@@ -99,28 +98,27 @@ async function save() {
   if (!canSave.value) return;
   const spaceId = props.space?.id ?? spaceChoice.value;
   const unitId = props.space ? unitChoice.value : props.unitId!;
-  busy.value = true;
-  try {
-    const res = await spacesApi.assign(spaceId, {
-      unitId,
-      startsOn: startsOn.value || null,
-      note: note.value.trim() || null,
-      replace: taken.value ? replace.value : undefined,
-    });
-    toast.success(`${res.space.label} assigned to unit ${res.space.unit?.unit_number ?? ""}`.trim());
-    emit("done", res.space);
-    isOpen.value = false;
-  } catch (e) {
-    toast.error(spaceErrorOf(e, "Couldn't assign the space.").message);
-  } finally {
-    busy.value = false;
-  }
+  await saving.run(async () => {
+    try {
+      const res = await spacesApi.assign(spaceId, {
+        unitId,
+        startsOn: startsOn.value || null,
+        note: note.value.trim() || null,
+        replace: taken.value ? replace.value : undefined,
+      });
+      toast.success(`${res.space.label} assigned to unit ${res.space.unit?.unit_number ?? ""}`.trim());
+      emit("done", res.space);
+      isOpen.value = false;
+    } catch (e) {
+      toast.error(spaceErrorOf(e, "Couldn't assign the space.").message);
+    }
+  });
 }
 </script>
 
 <template>
   <AppBottomSheet v-model:open="isOpen" :title="title" description="The unit's residents are told in the app." size="sm">
-    <form id="space-assign-form" class="grid gap-4 py-4" @submit.prevent="save">
+    <form id="space-assign-form" :ref="saving.root" class="grid gap-4 py-4" @submit.prevent="save">
       <div v-if="space" class="grid gap-1.5">
         <Label for="space-assign-unit">Unit</Label>
         <AppCombobox id="space-assign-unit" v-model="unitChoice" :options="units" :disabled="loading" placeholder="Choose a unit" empty-text="No unit matches." />
@@ -158,7 +156,7 @@ async function save() {
     </form>
     <template #footer>
       <AppButton type="button" variant="ghost" @click="isOpen = false">Cancel</AppButton>
-      <AppButton type="submit" form="space-assign-form" :disabled="!canSave">{{ busy ? "Assigning…" : "Assign" }}</AppButton>
+      <AppButton type="submit" form="space-assign-form" :saving="saving.is()" saving-label="Assigning…" :disabled="!canSave">Assign</AppButton>
     </template>
   </AppBottomSheet>
 </template>

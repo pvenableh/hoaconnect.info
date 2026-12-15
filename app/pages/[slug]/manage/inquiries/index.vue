@@ -36,14 +36,14 @@ const { data: requests, status, refresh } = await useAsyncData(
 );
 // "idle" is the server's render and the client's first one (server: false):
 // both show the skeleton, so hydration matches and the list can replace it.
-const pending = computed(() => status.value === "idle" || status.value === "pending");
+const pending = computed(() => !requests.value && (status.value === "idle" || status.value === "pending"));
 
 const queueRef = ref<{ selectItem: any[] } | null>(null);
 
 // ── Violation creation (gated) ──
 const canCreateViolation = computed(() => managerCan("violations"));
 const showNew = ref(false);
-const creating = ref(false);
+const saving = useSaving();
 const form = reactive({ title: "", description: "", priority: "normal", member: "" });
 const members = ref<any[]>([]);
 
@@ -66,36 +66,35 @@ const createViolation = async () => {
     toast.error("Title is required");
     return;
   }
-  creating.value = true;
-  try {
-    const wf = getWorkflow("violation");
-    const status = getStateMeta("violation", wf.initialState).status;
-    const { request } = await $fetch<{ request: { id: string } }>("/api/hoa/requests/manager-create", {
-      method: "POST",
-      body: {
-        organization: selectedOrgId.value,
-        type: "violation",
-        title: form.title.trim(),
-        description: form.description.trim() || null,
-        priority: form.priority,
-        member: form.member || null,
-        status,
-        metadata: { workflow_state: wf.initialState },
-      },
-    });
-    toast.success("Violation created");
-    showNew.value = false;
-    form.title = "";
-    form.description = "";
-    form.priority = "normal";
-    form.member = "";
-    await refresh();
-    navigateTo(`${basePath.value}/${request.id}`);
-  } catch (e: any) {
-    toast.error(e.data?.message || e.message || "Failed to create violation");
-  } finally {
-    creating.value = false;
-  }
+  await saving.run(async () => {
+    try {
+      const wf = getWorkflow("violation");
+      const status = getStateMeta("violation", wf.initialState).status;
+      const { request } = await $fetch<{ request: { id: string } }>("/api/hoa/requests/manager-create", {
+        method: "POST",
+        body: {
+          organization: selectedOrgId.value,
+          type: "violation",
+          title: form.title.trim(),
+          description: form.description.trim() || null,
+          priority: form.priority,
+          member: form.member || null,
+          status,
+          metadata: { workflow_state: wf.initialState },
+        },
+      });
+      toast.success("Violation created");
+      showNew.value = false;
+      form.title = "";
+      form.description = "";
+      form.priority = "normal";
+      form.member = "";
+      await refresh();
+      navigateTo(`${basePath.value}/${request.id}`);
+    } catch (e: any) {
+      toast.error(e.data?.message || e.message || "Failed to create violation");
+    }
+  });
 };
 </script>
 
@@ -128,7 +127,7 @@ const createViolation = async () => {
       description="Record a violation for a member."
       size="md"
     >
-        <form id="new-violation-form" class="space-y-4" @submit.prevent="createViolation">
+        <form id="new-violation-form" :ref="saving.root" class="space-y-4" @submit.prevent="createViolation">
           <div class="space-y-1.5">
             <Label>Title</Label>
             <AppInput v-model="form.title" placeholder="e.g. Unauthorized exterior modification" />
@@ -156,8 +155,8 @@ const createViolation = async () => {
         </form>
         <template #footer>
           <AppButton type="button" variant="outline" @click="showNew = false">Cancel</AppButton>
-          <AppButton type="submit" form="new-violation-form" :disabled="creating">
-            {{ creating ? "Creating…" : "Create violation" }}
+          <AppButton type="submit" form="new-violation-form" :saving="saving.is()" saving-label="Creating…">
+            Create violation
           </AppButton>
         </template>
     </AppBottomSheet>

@@ -32,7 +32,7 @@ const ticked = ref<Record<string, boolean>>({});
 const amounts = ref<Record<string, number | null>>({});
 const reason = ref("");
 const clientKey = ref("");
-const saving = ref(false);
+const saving = useSaving();
 
 async function load() {
   data.value = null;
@@ -81,34 +81,34 @@ const feeName = computed(() => (data.value?.payment.card ? "Card fee" : "Bank fe
 const canAsk = computed(() => !blocked.value && !over.value && totalCents.value > 0 && !!reason.value.trim());
 
 async function ask() {
-  if (!canAsk.value || saving.value || !data.value) return;
-  saving.value = true;
-  try {
-    await $fetch("/api/org/money/refunds", {
-      method: "POST",
-      body: {
-        orgId: props.orgId,
-        transactionId: data.value.payment.id,
-        lines: data.value.lines.filter((l) => centsOf(l) > 0).map((l) => ({ chargeId: l.chargeId, cents: centsOf(l) })),
-        feeCents: sentFee.value,
-        reason: reason.value.trim(),
-        clientKey: clientKey.value,
-      },
-    });
-    toast.success("Sent to the board");
-    emit("asked");
-    emit("update:open", false);
-  } catch (e: any) {
-    toast.error(e?.data?.message || e?.message || "Could not ask for the refund");
-  } finally {
-    saving.value = false;
-  }
+  const d = data.value;
+  if (!canAsk.value || !d) return;
+  await saving.run(async () => {
+    try {
+      await $fetch("/api/org/money/refunds", {
+        method: "POST",
+        body: {
+          orgId: props.orgId,
+          transactionId: d.payment.id,
+          lines: d.lines.filter((l) => centsOf(l) > 0).map((l) => ({ chargeId: l.chargeId, cents: centsOf(l) })),
+          feeCents: sentFee.value,
+          reason: reason.value.trim(),
+          clientKey: clientKey.value,
+        },
+      });
+      toast.success("Sent to the board");
+      emit("asked");
+      emit("update:open", false);
+    } catch (e: any) {
+      toast.error(e?.data?.message || e?.message || "Could not ask for the refund");
+    }
+  });
 }
 </script>
 
 <template>
-  <AppBottomSheet :open="open" title="Refund" size="md" :persistent="saving" @update:open="emit('update:open', $event)">
-    <form id="refund-form" class="space-y-4 p-1" novalidate data-testid="refund-form" @submit.prevent="ask">
+  <AppBottomSheet :open="open" title="Refund" size="md" @update:open="emit('update:open', $event)">
+    <form id="refund-form" :ref="saving.root" class="space-y-4 p-1" novalidate data-testid="refund-form" @submit.prevent="ask">
       <p v-if="failed" role="alert" class="text-sm text-destructive">{{ failed }}</p>
       <div v-else-if="!data" class="space-y-3" aria-busy="true"><div v-for="i in 3" :key="i" class="river-skeleton h-4 w-3/4" /></div>
       <template v-else>
@@ -160,9 +160,8 @@ async function ask() {
       </template>
     </form>
     <template #footer>
-      <AppButton type="button" variant="outline" :disabled="saving" @click="emit('update:open', false)">Cancel</AppButton>
-      <AppButton type="submit" form="refund-form" :disabled="!canAsk || saving" data-testid="refund-submit">
-        <Icon v-if="saving" name="lucide:loader-2" class="w-4 h-4 mr-1.5 animate-spin" />
+      <AppButton type="button" variant="outline" @click="emit('update:open', false)">Cancel</AppButton>
+      <AppButton type="submit" form="refund-form" :saving="saving.is()" :disabled="!canAsk" data-testid="refund-submit">
         Ask the Board
       </AppButton>
     </template>

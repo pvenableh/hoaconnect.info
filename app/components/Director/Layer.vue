@@ -34,6 +34,7 @@
  * siblings. Same reason `<DirectorTrustBar>` is wrapped in the nav.
  */
 
+import { toast } from "vue-sonner";
 import { promptNoun, type AiPrompt } from "#core/shared/ai/prompts";
 
 const props = withDefaults(
@@ -144,17 +145,25 @@ async function toggleApprovals() {
   if (approvalsExpanded.value) await loadQueue();
 }
 
+// The spinner is for the first read of this record's queue: a decision rereads
+// it, and a spinner then took every other card, and an open edit, with it.
 const pendingRows = computed(() => actions.actions.value.filter((a) => a.status === "pending"));
+const firstRead = useFirstLoad(actions.loading, () => `${resolved.value.entityType}:${resolved.value.entityId}`);
+const queueLoading = computed(() => firstRead.value || (actions.loading.value && !pendingRows.value.length));
 
 async function onDecide(id: string, decision: "approve" | "reject") {
-  await (decision === "approve" ? actions.approve(id) : actions.reject(id));
+  try {
+    await (decision === "approve" ? actions.approve(id) : actions.reject(id));
+  } catch (e: any) {
+    toast.error(e?.data?.message || (decision === "approve" ? "Couldn't approve that. Try again." : "Couldn't reject that. Try again."));
+  }
   await Promise.all([loadQueue(), afterDecision()]);
 }
 
 async function approveAll() {
   const ids = pendingRows.value.filter((a) => !a.outbound).map((a) => a.id);
   if (!ids.length) return;
-  await decideMany(ids, "approve");
+  if (!(await decideMany(ids, "approve"))) toast.error("Couldn't approve them. Try again.");
 }
 
 /**
@@ -487,7 +496,7 @@ const showAny = computed(() => showHeading.value || showApprovals.value || showN
         </button>
 
         <div v-if="approvalsExpanded" class="space-y-2">
-          <div v-if="actions.loading.value" class="py-6 flex justify-center">
+          <div v-if="queueLoading" class="py-6 flex justify-center">
             <div class="spinner-ios" />
           </div>
           <template v-else>
@@ -495,7 +504,7 @@ const showAny = computed(() => showHeading.value || showApprovals.value || showN
               v-for="a in pendingRows"
               :key="a.id"
               :action="a"
-              :busy="actions.busyId.value === a.id"
+              :busy="actions.isBusy(a.id) || bulkBusy"
               @approve="onDecide($event, 'approve')"
               @reject="onDecide($event, 'reject')"
             />
@@ -508,14 +517,11 @@ const showAny = computed(() => showHeading.value || showApprovals.value || showN
                 variant="ghost"
                 size="sm"
                 class="h-7 px-3 text-xs border t-border text-[var(--theme-text-secondary)] hover:bg-transparent hover:text-[var(--theme-text-primary)]"
-                :disabled="bulkBusy"
+                :saving="bulkBusy"
+                saving-label="Approving…"
                 @click="approveAll"
               >
-                <Icon
-                  :name="bulkBusy ? 'i-lucide-loader-2' : 'i-lucide-check-check'"
-                  class="w-3.5 h-3.5"
-                  :class="bulkBusy ? 'animate-spin' : ''"
-                />
+                <Icon name="i-lucide-check-check" class="w-3.5 h-3.5" />
                 Approve the {{ bulkEligible }} internal ones
               </AppButton>
               <span v-if="outboundHeld" class="text-[11px] t-text-muted">
