@@ -311,11 +311,12 @@ const paymentMeta = (p: DetailPayment) =>
    display) so the app's chrome keeps its box and the receipt can be lifted to
    the top of the page (fixed: no ancestor's box to land in). */
 @media print {
-  body * {
+  /* Only while a receipt is on screen: these rules stay loaded after the page is left. */
+  body:has([data-receipt]) * {
     visibility: hidden;
   }
-  [data-receipt],
-  [data-receipt] * {
+  body [data-receipt][data-receipt],
+  body [data-receipt][data-receipt] * {
     visibility: visible;
   }
   [data-receipt] {

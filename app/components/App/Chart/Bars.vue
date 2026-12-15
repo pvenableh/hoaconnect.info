@@ -72,7 +72,8 @@ const legend = computed(() =>
 );
 
 // A row's total, for the tooltip header — the thing a stacked bar is actually
-// showing and the one number the segments don't give you directly.
+// showing and the one number the segments don't give you directly. Not shown
+// for bars side by side: money in plus money out is no one's number.
 const rowTotal = (d: Row) =>
   resolved.value.reduce((sum, s) => sum + Number(d[s.key] ?? 0), 0);
 </script>
@@ -110,7 +111,7 @@ const rowTotal = (d: Row) =>
           <div v-if="d" class="chart-tooltip">
             <div class="font-medium t-text mb-1">
               {{ d.label }}
-              <span v-if="series.length > 1" class="t-text-muted font-normal">
+              <span v-if="stacked && series.length > 1" class="t-text-muted font-normal">
                 · {{ fmt(rowTotal(d)) }}
               </span>
             </div>

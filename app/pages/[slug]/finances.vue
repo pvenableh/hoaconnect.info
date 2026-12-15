@@ -190,10 +190,10 @@ const selectClass = "px-3 py-2 border rounded-md bg-background text-sm";
               :format="money"
               @select="(row) => pickMonth(String(row.month))"
             />
-            <p class="type-meta">Tap a month to show just that month.</p>
+            <p class="type-meta finances-no-print">Tap a month to show just that month.</p>
             <!-- The chart for a keyboard or a screen reader: each month's figures, and a button that shows on focus and does what a tap on its bars does. -->
-            <table class="sr-only focus-within:not-sr-only finances-months">
-              <caption>Money in and out by month</caption>
+            <table class="sr-only focus-within:not-sr-only tabular-nums [&_td]:pr-4">
+              <caption class="text-left whitespace-nowrap">Money in and out by month</caption>
               <tbody>
                 <tr v-for="m in data.months" :key="m.month"><th scope="row"><AppButton variant="link" size="sm" :aria-pressed="shownMonth === m.month" :aria-label="`Show only ${m.label}`" @click="pickMonth(m.month)">{{ m.label }}</AppButton></th><td>in {{ money(m.income) }}</td><td>out {{ money(m.expense) }}</td></tr>
               </tbody>
@@ -221,14 +221,44 @@ const selectClass = "px-3 py-2 border rounded-md bg-background text-sm";
 /* Teal is too pale against a white card (2:1); darkened it clears 3:1. On the dark card it already does. */
 .finances-page {
   --finances-in: color-mix(in srgb, var(--chart-1) 76%, black);
+  /* The chart's own grid is near white whatever the theme. */
+  --vis-axis-grid-color: var(--theme-border);
+  --vis-axis-tick-color: var(--theme-border);
 }
 .dark .finances-page {
   --finances-in: var(--chart-1);
 }
+/* On paper: the numbers and charts without the app around them, dark text whatever the theme. Keyed to this
+   page being on screen, as a page's styles stay loaded after it is left. */
 @media print {
-  .finances-page .finances-controls,
-  .finances-page [data-testid="finances-show-year"] {
+  body:has(.finances-page) {
+    --theme-text-primary: black;
+    --theme-text-secondary: black;
+    --theme-text-tertiary: dimgray;
+    --theme-text-muted: dimgray;
+    --foreground: black;
+    --theme-bg-tertiary: gainsboro;
+    --theme-border: gainsboro;
+    --warning: black;
+    color: black;
+  }
+  body:has(.finances-page),
+  body:has(.finances-page) .ui-kit {
+    background: white;
+  }
+  body:has(.finances-page) :is(.app-nav, .app-rail, .app-slide-over-stack, .page-title button),
+  .finances-page :is(.finances-controls, .finances-no-print, button:not(.bar-row), a:not(.bar-row)) {
     display: none;
+  }
+  .finances-page {
+    background: white;
+    print-color-adjust: exact;
+  }
+  .finances-page .ios-card {
+    background: white;
+    box-shadow: none;
+    border: 1px solid gainsboro;
+    break-inside: avoid;
   }
 }
 </style>
