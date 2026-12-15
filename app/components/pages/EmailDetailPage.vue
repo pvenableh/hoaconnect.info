@@ -517,7 +517,7 @@ const deliveryItems = computed(() => {
           <div class="w-full lg:w-[600px] lg:flex-shrink-0 space-y-6">
             <!-- Email Header -->
             <AppCard>
-              <div class="p-6pb-4">
+              <div class="px-6">
                 <div class="flex justify-between items-start">
                   <div class="space-y-2">
                     <div class="flex items-center gap-2 flex-wrap">
@@ -686,7 +686,7 @@ const deliveryItems = computed(() => {
 
             <!-- Email Content Preview -->
             <AppCard>
-              <div class="p-6pb-2">
+              <div class="px-6">
                 <CardTitle class="text-sm font-medium t-text-secondary">Email Preview</CardTitle>
               </div>
               <CardContent class="p-0">
@@ -710,7 +710,7 @@ const deliveryItems = computed(() => {
 
             <!-- Attachments -->
             <AppCard v-if="email.attachments && email.attachments.length > 0">
-              <div class="p-6py-3">
+              <div class="px-6">
                 <CardTitle class="text-sm font-medium flex items-center gap-2">
                   <Icon name="lucide:paperclip" class="w-4 h-4" />
                   Attachments ({{ email.attachments.length }})
@@ -749,7 +749,7 @@ const deliveryItems = computed(() => {
 
             <!-- Recipients List (the desk) -->
             <AppCard v-if="!isPhone && email.recipients && email.recipients.length > 0">
-              <div class="p-6py-3">
+              <div class="px-6">
                 <CardTitle class="text-sm font-medium">
                   Recipients ({{ email.recipients.length }})
                 </CardTitle>
@@ -795,7 +795,7 @@ const deliveryItems = computed(() => {
           <!-- Right Column - Activity Tabs -->
           <div class="flex-1 min-w-0">
             <AppCard class="h-full">
-              <div class="p-6pb-2">
+              <div class="px-6">
                 <CardTitle class="flex items-center gap-2">
                   <Icon name="lucide:activity" class="w-5 h-5" />
                   Email Activity

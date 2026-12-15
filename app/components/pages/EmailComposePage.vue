@@ -1934,7 +1934,7 @@ useSeoMeta({
 
             <!-- Test Email -->
             <AppCard>
-              <div class="p-6pb-3">
+              <div class="px-6">
                 <!-- allow-raw-button: a full-width row that expands the test-send section -->
                 <button
                   type="button"
