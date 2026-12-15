@@ -28,7 +28,7 @@ import { isRecordNotUnique } from "#core/shared/funds/dedupe";
 import { cents } from "#core/shared/money/charge-corrections";
 import { bankGate, bankOrgId, bankRefId, guardBank, refuseBank, transactionOut } from "#core/server/utils/bank";
 import { refuseRow } from "#core/server/utils/bank-row-deposit";
-import { expenseIdsFor, matchingExpenses, pickExpenseId, refuseUnexpensableRow, rowExpenseSpecs } from "#core/server/utils/bank-row-expense";
+import { expenseIdsFor, linkedElsewhere, matchingExpenses, pickExpenseId, refuseUnexpensableRow, rowExpenseSpecs } from "#core/server/utils/bank-row-expense";
 import { ledgerActorFor } from "#core/server/utils/member-names";
 import { vendorLabel } from "#core/shared/finance/vendors";
 
@@ -59,7 +59,7 @@ export default defineEventHandler(async (event) => {
   const row = read.row?.[0];
   const account = row ? (read.accounts ?? []).find((a: any) => a.id === bankRefId(row.account)) : null;
 
-  const pick = pickExpenseId(ids, read.own ?? []);
+  const pick = pickExpenseId(ids, read.own ?? [], linkedElsewhere(read, rowId));
   const matchedHere = !!pick?.existing && row?.match_kind === "expense" && bankRefId(row.expense) === pick.id;
   // A replay: the expense this row made is made and linked; answer as the first did.
   if (matchedHere) return { expense: { id: pick!.id }, transaction: transactionOut(row), replayed: true };
@@ -69,7 +69,7 @@ export default defineEventHandler(async (event) => {
   if (!pick) refuseRow(409, "too_many_voids", "This row's expense was voided several times. Link an expense to it by hand.");
 
   if (!pick!.existing) {
-    const near = matchingExpenses(read, row, ids);
+    const near = matchingExpenses(read, row);
     if (near.length && !confirmNew) {
       throw createError({ statusCode: 409, statusMessage: "A matching expense is already recorded. Link it instead, or record a new one.", data: { reason: "matching_expense", expenses: near } });
     }

@@ -8,7 +8,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { ID, ORG, OTHER, PERSONAS, ev, seed, stubGlobals, uuid, type Db, type Who } from "./__fixtures__/responsibilities-db";
 import { ROLE, stubMoney, type MoneyCapture } from "./__fixtures__/money-env";
 import { featureOn } from "#core/shared/finance/levels";
-import { expenseIdsFor } from "#core/server/utils/bank-row-expense";
+import { expenseIdsFor, pickExpenseId } from "#core/server/utils/bank-row-expense";
 
 vi.mock("@directus/sdk", async () => (await import("./__fixtures__/responsibilities-db")).sdkMock());
 
@@ -206,11 +206,18 @@ describe("Record as Expense from a bank row", () => {
     await link(ev({ params: { id: "out" }, body: { orgId: ORG, expense: null } }));
     expect(row("out").match_kind).toBe("none");
     const c = await candidates(ev({ params: { id: "out" }, query: { orgId: ORG } }));
-    // The row's own expense is the row's to relink, not a stranger's: it comes back as the replay, not as a second.
-    expect(c.candidates).toEqual([]);
+    // Offered to link, so the sheet never asks for a category it would not use.
+    expect(c.candidates.map((x: any) => x.id)).toEqual([first.expense.id]);
     const again = await call("out");
     expect(again.expense.id).toBe(first.expense.id);
     expect(expenses().filter((x) => x.paid_at_bank)).toHaveLength(1);
+  });
+
+  it("an expense since linked to another row is that row's: this row makes its own", () => {
+    const ids = expenseIdsFor(ORG, "out");
+    const own = [{ id: ids[0]!, status: "paid" }];
+    expect(pickExpenseId(ids, own)).toEqual({ id: ids[0], existing: true });
+    expect(pickExpenseId(ids, own, new Set([ids[0]!]))).toEqual({ id: ids[1], existing: false });
   });
 
   it("after a void the row is released and a new expense can be made, the voided one not counted again", async () => {

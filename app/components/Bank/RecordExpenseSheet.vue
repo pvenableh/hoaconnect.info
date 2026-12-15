@@ -70,6 +70,7 @@ const amount = computed(() => Math.abs(props.row?.amount ?? 0));
 async function link(c: Candidate) {
   const row = props.row;
   if (!row) return;
+  let justPaid = false;
   await linking.run(c.id, async () => {
     try {
       // An approved expense the bank has now paid: record it paid on the row's day (the existing route), then link it.
@@ -78,9 +79,12 @@ async function link(c: Candidate) {
           method: "POST",
           body: { orgId: props.orgId, paidDate: String(row.date ?? "").slice(0, 10), reference: `Bank: ${row.merchant ?? row.name ?? "feed row"}`.slice(0, 120) },
         });
+        // Paid now: if the link fails, pressing again links it and does not ask to pay it twice.
+        c.status = "paid";
+        justPaid = true;
       }
       await $fetch(`/api/org/bank/transactions/${encodeURIComponent(row.id)}`, { method: "PATCH", body: { orgId: props.orgId, expense: c.id } });
-      toast.success(c.status === "approved" ? `Marked paid and linked to ${c.title ?? "the expense"}` : `Linked to ${c.title ?? "the expense"}`);
+      toast.success(justPaid ? `Marked paid and linked to ${c.title ?? "the expense"}` : `Linked to ${c.title ?? "the expense"}`);
       emit("done");
       isOpen.value = false;
     } catch (e) {
@@ -94,14 +98,21 @@ async function save() {
   if (!row || !canSave.value) return;
   await saving.run(async () => {
     try {
-      await $fetch(`/api/org/bank/transactions/${encodeURIComponent(row.id)}/record-expense`, {
+      const r = await $fetch<{ created?: boolean }>(`/api/org/bank/transactions/${encodeURIComponent(row.id)}/record-expense`, {
         method: "POST",
         body: { orgId: props.orgId, category: category.value, vendor: vendorId.value, ...(candidates.value.length ? { confirmNew: true } : {}) },
       });
-      toast.success("Recorded as an expense, paid at the bank");
+      toast.success(r.created ? "Recorded as an expense, paid at the bank" : "Linked to the expense already recorded from this row");
       emit("done");
       isOpen.value = false;
     } catch (e) {
+      // Someone recorded a matching one since the sheet opened: offer it here, or every press would be refused.
+      const refused = (e as { data?: { data?: { reason?: string; expenses?: Candidate[] } } })?.data?.data;
+      if (refused?.reason === "matching_expense" && refused.expenses?.length) {
+        candidates.value = refused.expenses;
+        recordNew.value = false;
+        return;
+      }
       toast.error(failureReason(e, "Couldn't record that expense. Try again."));
     }
   });

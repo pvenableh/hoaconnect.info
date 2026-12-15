@@ -33,14 +33,16 @@ export function expenseIdsFor(orgId: string, rowId: string): string[] {
 /**
  * The id this request books under: the row's live expense when it has one
  * (`existing`: true, a replay), else the first id not used by an earlier,
- * voided attempt. Null when every attempt was voided.
+ * voided attempt. One since linked to another row (`elsewhere`) is that row's
+ * now: booking under it would count two bank rows as one expense. Null when
+ * every attempt was used.
  */
-export function pickExpenseId(ids: readonly string[], own: ReadonlyArray<{ id: string; status?: string | null }>): { id: string; existing: boolean } | null {
+export function pickExpenseId(ids: readonly string[], own: ReadonlyArray<{ id: string; status?: string | null }>, elsewhere: ReadonlySet<string> = new Set()): { id: string; existing: boolean } | null {
   const byId = new Map(own.map((e) => [String(e.id), e]));
   for (const id of ids) {
     const e = byId.get(id);
     if (!e) return { id, existing: false };
-    if (e.status !== "void") return { id, existing: true };
+    if (e.status !== "void" && !elsewhere.has(id)) return { id, existing: true };
   }
   return null;
 }
@@ -58,13 +60,17 @@ export function rowExpenseSpecs(orgId: string, rowId: string, expenseIds: readon
   };
 }
 
+/** Expenses linked to a feed row other than `rowId`. */
+export const linkedElsewhere = (read: Record<string, any[]>, rowId: string): Set<string> =>
+  new Set((read.linked ?? []).filter((r) => String(r.id) !== rowId).map((r) => bankRefId(r.expense)).filter((id): id is string => !!id));
+
 /**
- * Expenses of the same amount that no other row has taken: paid ones within ten days of the row, and approved or submitted ones (not yet paid, so
+ * Expenses of the same amount that no other row has taken (the row's own, after an Unlink, included): paid ones within ten days of the row, and approved or submitted ones (not yet paid, so
  * counted twice if a second is made) from 5 days before to 45 days after their expense date. Each carries its status.
  */
-export function matchingExpenses(read: Record<string, any[]>, row: Record<string, any>, ownIds: readonly string[]) {
+export function matchingExpenses(read: Record<string, any[]>, row: Record<string, any>) {
   const taken = new Set((read.linked ?? []).map((r) => bankRefId(r.expense)).filter(Boolean));
-  const free = (read.paid ?? []).filter((e) => !taken.has(String(e.id)) && !ownIds.includes(String(e.id)));
+  const free = (read.paid ?? []).filter((e) => !taken.has(String(e.id)));
   const byId = new Map(free.map((e) => [String(e.id), e]));
   return expenseCandidates({ ...row, match_kind: "none" } as any, free, 10, true).map((c) => {
     const e = byId.get(c.expenseId)!;
