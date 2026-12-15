@@ -7,12 +7,16 @@
  * The PDF is filed as a published Budget report of the fiscal year (Financial
  * reports), for owners when they may read this budget, else for the board; it
  * needs that module. A budget with no lines cannot be adopted (400), and an
- * adopted one is not adopted again (409).
+ * adopted one is not adopted again (409). The report's id comes from the
+ * budget, so a double press or a retry after a failure files one report, with
+ * the PDF last sent.
  */
+import { createHash } from "node:crypto";
 import { updateItem } from "@directus/sdk";
 import { z } from "zod";
 import { fiscalYearRange } from "#core/shared/finance/reports";
 import { buildFinancialReportPublishedEntry } from "#core/shared/ledger/entries";
+import { isRecordNotUnique } from "#core/shared/funds/dedupe";
 import { requireModule } from "#core/server/utils/addons";
 import { REPORT_FIELDS, recordReportEntry, storeFinancialReportFile, subjectOf } from "#core/server/utils/financial-reports";
 import { budgetById, budgetFundId, budgetOut, fundNameOf, ownersSeeFund, readBudgetContext, requireBudgetWriter, yearLabelOf } from "#core/server/utils/budgets";
@@ -20,6 +24,12 @@ import { budgetById, budgetFundId, budgetOut, fundNameOf, ownersSeeFund, readBud
 const field = (parts: Array<{ name?: string; data: Buffer }>, name: string): string | undefined => {
   const v = parts.find((p) => p.name === name)?.data.toString("utf8").trim();
   return v === "" ? undefined : v;
+};
+
+/** The id of the report a budget's PDF is filed as. */
+const reportIdFor = (budgetId: string): string => {
+  const h = createHash("sha256").update(`budget-report:${budgetId}`).digest("hex");
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-5${h.slice(13, 16)}-a${h.slice(17, 20)}-${h.slice(20, 32)}`;
 };
 
 export default defineEventHandler(async (event) => {
@@ -53,9 +63,11 @@ export default defineEventHandler(async (event) => {
     const period = fiscalYearRange(current.year, ctx.startMonth);
     const now = new Date().toISOString();
     const title = `${yearLabelOf(ctx, current.year)} ${fundNameOf(ctx, fundId)} budget`;
+    reportId = reportIdFor(id);
     const report = await createAs<any>(
       "hoa_financial_reports",
       {
+        id: reportId,
         organization: orgId,
         title,
         report_type: "budget",
@@ -71,10 +83,14 @@ export default defineEventHandler(async (event) => {
       },
       ctx.userId,
       { query: { fields: [...REPORT_FIELDS] } }
-    );
-    reportId = String(report.id);
+    ).catch(async (e) => {
+      if (!isRecordNotUnique(e)) throw e;
+      // Filed by an earlier press that did not finish: keep the one report, with this PDF. Its Ledger line is written already.
+      await getTypedDirectus().request(updateItem("hoa_financial_reports" as never, reportId as never, { file: file.id } as never, { fields: ["id"] } as never));
+      return null;
+    });
     document = { title, fileId: file.id };
-    await recordReportEntry(
+    if (report) await recordReportEntry(
       buildFinancialReportPublishedEntry({
         organizationId: orgId,
         organizationName: ctx.org?.name ?? null,

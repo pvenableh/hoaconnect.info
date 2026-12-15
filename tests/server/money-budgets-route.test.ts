@@ -186,3 +186,36 @@ describe("editing", () => {
     await expect(patch("b-elsewhere", 1, "x")).rejects.toMatchObject({ statusCode: 404 });
   });
 });
+
+describe("adopting with the PDF", () => {
+  it("a press that failed after filing, pressed again, keeps one report with the new PDF and one ledger line", async () => {
+    treasurer();
+    const reports = await import("#core/server/utils/financial-reports");
+    let n = 0;
+    vi.spyOn(reports, "storeFinancialReportFile").mockImplementation(async () => ({ id: `file-${++n}` }) as never);
+    const recorded = vi.spyOn(reports, "recordReportEntry").mockResolvedValue(undefined as never);
+    vi.stubGlobal("addOrgStorageUsage", async () => undefined);
+    vi.stubGlobal("ingestItem", async () => undefined);
+    const filed = new Set<string>();
+    vi.stubGlobal("createAs", async (_c: string, row: any) => {
+      if (filed.has(row.id)) throw { errors: [{ extensions: { code: "RECORD_NOT_UNIQUE" } }] };
+      filed.add(row.id);
+      return row;
+    });
+    const part = (name: string, data: string, filename?: string) => ({ name, data: Buffer.from(data), filename });
+    vi.stubGlobal("readMultipartFormData", async () => [part("orgId", LENOX), part("file", "%PDF-", "b.pdf")]);
+    let fail = true;
+    vi.stubGlobal("getTypedDirectus", () => ({
+      request: async (op: any) => {
+        if (fail) throw new Error("down");
+        writes.push(op);
+      },
+    }));
+    const adopt = async () => ((await import("#core/server/api/org/money/budgets/[id]/adopt.post")).default as any)({ __id: "b-draft" });
+    await expect(adopt()).rejects.toThrow("down");
+    fail = false;
+    await expect(adopt()).resolves.toMatchObject({ budget: { state: "adopted", document: { fileId: "file-2" } } });
+    expect(filed.size).toBe(1);
+    expect(recorded).toHaveBeenCalledTimes(1);
+  });
+});
