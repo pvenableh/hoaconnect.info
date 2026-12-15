@@ -21,7 +21,7 @@ export interface BarRow {
   inert?: boolean;
 }
 
-const props = defineProps<{ rows: BarRow[]; selected?: string | null; beforeLabel?: string; label: string }>();
+const props = defineProps<{ rows: BarRow[]; selected?: string | null; beforeLabel?: string; label: string; pastValue?: boolean; pastBefore?: boolean }>();
 const emit = defineEmits<{ select: [key: string] }>();
 const NuxtLink = resolveComponent("NuxtLink");
 
@@ -53,11 +53,11 @@ const over = (r: BarRow) => r.mark != null && r.value > r.mark;
           </span>
         </span>
         <span class="bar-row__track" aria-hidden="true">
-          <span class="bar-row__fill" :style="{ width: pct(r.value) }" />
+          <span class="bar-row__fill" :class="{ 'bar-row__fill--past': pastValue }" :style="{ width: pct(r.value) }" />
           <span v-if="r.mark != null" class="bar-row__mark" :style="{ left: pct(r.mark) }" />
         </span>
         <span v-if="r.before != null" class="bar-row__track bar-row__track--thin" aria-hidden="true">
-          <span class="bar-row__fill bar-row__fill--before" :style="{ width: pct(r.before) }" />
+          <span class="bar-row__fill bar-row__fill--before" :class="{ 'bar-row__fill--past': pastBefore }" :style="{ width: pct(r.before) }" />
         </span>
       </component>
     </li>
@@ -96,6 +96,13 @@ const over = (r: BarRow) => r.mark != null && r.value > r.mark;
 }
 .bar-row__fill--before {
   background: color-mix(in srgb, var(--chart-4) 40%, transparent);
+}
+/* A past year: muted and striped, so it reads without colour (print, colour blindness) as well as with it. */
+.bar-row__fill--past {
+  background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--chart-4) 45%, transparent) 0 4px, transparent 4px 7px);
+  outline: 1px solid color-mix(in srgb, var(--chart-4) 60%, transparent);
+  outline-offset: -1px;
+  print-color-adjust: exact;
 }
 .bar-row__mark {
   position: absolute;

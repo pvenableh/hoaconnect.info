@@ -25,6 +25,7 @@ export function financesCsv(a: FinancesAnswer): string {
 
   const period = a.period.kind === "month" ? (a.months.find((m) => m.month === a.period.month)?.label ?? a.period.start) : `${a.yearLabel}, ${a.period.start} to ${a.period.end}`;
   add("Period", period, null);
+  if (a.pastYears.includes(a.year)) add("Source", "From bank statements", null);
   add("Totals", "Money in", a.moneyIn);
   add("Totals", "Money out", a.moneyOut);
   add("Totals", "Net", a.net);

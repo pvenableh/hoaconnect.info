@@ -88,6 +88,11 @@ const pickedTitle = computed(() => {
   const what = view.value === "vendor" ? (d.byVendor?.find((v) => v.key === picked.value)?.name ?? "Vendor") : (d.byCategory.find((c) => c.category === picked.value)?.label ?? picked.value);
   return `${what} · ${shownMonth.value ? monthName.value : d.yearLabel}`;
 });
+const fromStatements = computed(() => !!data.value?.pastYears.includes(data.value.year));
+// A past year has no vendors: leave a vendor view that is no longer there.
+watch(data, (d) => {
+  if (d && !d.byVendor && view.value === "vendor") view.value = "category";
+});
 const cameFrom = computed(() => (data.value?.incomeByType ?? []).filter((i) => i.total));
 const period = computed(() => (data.value ? `${formatDay(data.value.period.start)} to ${formatDay(data.value.period.end)}` : ""));
 
@@ -136,7 +141,7 @@ const selectClass = "px-3 py-2 border rounded-md bg-background text-sm";
           <label class="flex items-center gap-2 text-sm t-text-muted">
             Year
             <select :value="data.year" :class="selectClass" data-testid="finances-year" @change="year = Number(($event.target as HTMLSelectElement).value)">
-              <option v-for="y in data.years" :key="y" :value="y">{{ fiscalYearLabel(y, data.startMonth) }}</option>
+              <option v-for="y in data.years" :key="y" :value="y">{{ fiscalYearLabel(y, data.startMonth) }}{{ data.pastYears.includes(y) ? " · From bank statements" : "" }}</option>
             </select>
           </label>
           <label v-if="data.funds.length > 1" class="flex items-center gap-2 text-sm t-text-muted">
@@ -175,6 +180,7 @@ const selectClass = "px-3 py-2 border rounded-md bg-background text-sm";
               <p class="type-meta">{{ fourth.note }}</p>
             </div>
           </section>
+          <p v-if="fromStatements" class="type-meta font-medium" data-testid="finances-from-statements">From bank statements. Figures only: no payers, vendors or individual expenses.</p>
           <p class="type-meta">{{ shownMonth ? monthName + " only" : data.period.kind === "year_to_date" ? "Year to date" : "The whole year" }} · {{ period }}</p>
 
           <section class="ios-card p-4 space-y-2" aria-labelledby="fin-months">
@@ -201,7 +207,7 @@ const selectClass = "px-3 py-2 border rounded-md bg-background text-sm";
           </section>
 
           <WhereItWent v-model:view="view" :data="data" :picked="picked" :can-tidy="isAdminOfCurrentDomain" @select="togglePicked" />
-          <ExpenseList v-if="picked" :title="pickedTitle" :lines="lines ?? null" :show-vendor="board || !!lines?.some((l) => l.vendor)" :board="board" :error="linesError ? failureReason(linesError, 'Couldn\'t load these expenses.') : null" @close="picked = null" @retry="refreshLines()" />
+          <ExpenseList v-if="picked" :title="pickedTitle" :lines="lines ?? null" :from-statements="fromStatements" :show-vendor="board || !!lines?.some((l) => l.vendor)" :board="board" :error="linesError ? failureReason(linesError, 'Couldn\'t load these expenses.') : null" @close="picked = null" @retry="refreshLines()" />
 
           <YearCompare :data="data" />
 

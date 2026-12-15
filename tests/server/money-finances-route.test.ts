@@ -11,6 +11,7 @@ let me: Record<string, unknown>;
 let org: Record<string, unknown>;
 let modules: Record<string, boolean>;
 let batches: any[];
+let sharedYears: Array<{ year: number }>;
 
 beforeEach(async () => {
   session = { user: { id: "u-1" } };
@@ -18,6 +19,7 @@ beforeEach(async () => {
   org = { id: LENOX, timezone: "America/New_York", fiscal_year_start_month: 1, owners_see_finances: true, owners_see_vendors: false, quickbooks_leads: false };
   modules = { expenses: true, bank_feed: true };
   batches = [];
+  sharedYears = [];
   vi.useFakeTimers();
   vi.setSystemTime(new Date("2027-03-20T15:00:00Z"));
   vi.stubGlobal("defineEventHandler", (fn: any) => fn);
@@ -41,7 +43,22 @@ beforeEach(async () => {
   vi.stubGlobal("isPropertyManagerRole", (r: unknown) => r === "role-pm");
   vi.stubGlobal("readItemsBatch", async (specs: Record<string, any>) => {
     batches.push(specs);
+    // The second read, only when a past year is shared: its bank rows and their labelled lines.
+    if (specs.lines && specs.rows) {
+      return {
+        rows: [
+          { id: "r-1", date: "2026-03-10", amount: "-500.00", account: "a-1" },
+          { id: "r-2", date: "2026-04-01", amount: "800.00", account: "a-1" },
+          { id: "r-3", date: "2026-05-01", amount: "-60.00", account: "a-1" },
+        ],
+        lines: [
+          { row: "r-1", amount: "-500.00", kind: "expense", unit: null, fund: null, category: "insurance", for_months: null, confirmed_by: "u-9" },
+          { row: "r-2", amount: "800.00", kind: "owner_payment", unit: "unit-4B", fund: "f-op", category: "dues", for_months: null, confirmed_by: "u-9" },
+        ],
+      };
+    }
     return {
+      pastYears: sharedYears,
       members: [
         { id: "m-1", user: "u-1", first_name: "Pat", last_name: "Owner", status: "active", role: null, manager_permissions: null, board_member_terms: [], ...me },
         { id: "m-2", user: "u-2", first_name: "Jane", last_name: "Doe", status: "active", role: null, member_type: "owner", board_member_terms: [] },
@@ -156,5 +173,34 @@ describe("the vendor read", () => {
   it("asks for the vendor's company, its name (hoa_vendors.company), not only the contact person", async () => {
     const { financeRowSpecs } = await import("#core/server/utils/finance-rows");
     expect(financeRowSpecs("org-1").expenses.fields).toEqual(expect.arrayContaining(["vendor_ref.company", "vendor_ref.name"]));
+  });
+});
+
+describe("shared past years (FD.5)", () => {
+  it("reads no past rows, and the owner sees no 2026, when nothing is shared", async () => {
+    const r = await call({ orgId: LENOX, year: "2026" });
+    expect(batches).toHaveLength(1);
+    expect(batches[0].pastYears.filter).toMatchObject({ shared_at: { _nnull: true }, unshared_at: { _null: true }, state: { _eq: "closed" } });
+    expect(r.pastYears).toEqual([]);
+    expect(r.moneyIn).toBe(0);
+  });
+
+  it("a shared 2026 reads beside live 2027 for an owner: figures only, unlabelled money one bar, no ids or names", async () => {
+    sharedYears = [{ year: 2026 }];
+    const r = await call({ orgId: LENOX, year: "2026" });
+    expect(batches).toHaveLength(2);
+    expect(r.pastYears).toEqual([2026]);
+    expect(r.years).toEqual(expect.arrayContaining([2027, 2026]));
+    expect(r.moneyIn).toBe(800);
+    expect(r.moneyOut).toBe(560);
+    expect(r.byCategory.map((c: any) => c.label).sort()).toEqual(["Insurance", "Not yet labelled"]);
+    expect(r.byVendor).toBeNull();
+    expect(r.beforeStart).toBe(false);
+    const json = JSON.stringify(r);
+    for (const id of ["r-1", "r-2", "a-1", "unit-4B", "u-9", "f-res"]) expect(json).not.toContain(id);
+    const live = await call({ orgId: LENOX, year: "2027" });
+    expect(live.pastYears).toEqual([2026]);
+    expect(live.thisYearAndLast.find((t: any) => t.category === "insurance")).toMatchObject({ thisYear: 0, lastYear: 500 });
+    expect(live.moneyOut).toBe(160);
   });
 });

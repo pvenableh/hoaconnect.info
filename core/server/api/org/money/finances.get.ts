@@ -11,17 +11,21 @@
  * `owners_see_finances` off. Tenants and managers without the grant: 403.
  * Then the expenses module (404 when off).
  *
+ * Shared past years (docs/plan-finance-dashboard.md §5) come in as `pastYearFigures` entries: figures only, no row, payer or vendor. Their bank rows are read, in a second request, only when a year is shared.
+ *
  * One Directus request (readItemsBatch): memberships, the community, funds,
  * allocations (with the charge's type nested), paid expenses (with the
  * directory vendor nested), the year's budgets and lines, and open money-out
  * bank rows. Read-only; the page writes nothing.
  */
-import { buildFinances, type FinancesViewer } from "#core/shared/reporting/finances";
+import { buildFinances, startMonthFrom, type FinancesViewer } from "#core/shared/reporting/finances";
 import { FEED_ONLY, booksStartFrom, booksStartSpecs, isBeforeStart } from "#core/shared/bank/past-rows";
 import { financeAllocations, financeRowSpecs } from "#core/server/utils/finance-rows";
 import { fiscalYearOf } from "#core/shared/finance/reports";
 import { localIsoDate, orgTimeZone } from "#core/shared/org-timezone";
 import { RESIDENCY_UNIT_FIELDS, standingFor } from "#core/shared/members/residency";
+import { operatingFundOf } from "#core/shared/funds/balances";
+import { pastYearFigures } from "#core/shared/bank/past-year-figures";
 import { capabilitiesFor } from "#core/shared/permissions";
 
 const idOf = (v: unknown): string | null =>
@@ -84,6 +88,13 @@ export default defineEventHandler(async (event) => {
     vendors: { collection: "hoa_vendors", filter: { organization: { _eq: orgId } }, fields: ["company", "name"], limit: -1 },
     vendorNames: { collection: "payment_names", filter: { organization: { _eq: orgId }, vendor: { _nnull: true } }, fields: ["name"], limit: -1 },
     ...booksStartSpecs(orgId),
+    // Past years the board closed and shared with owners (plan §5): the only ones Finances ever shows, to anyone.
+    pastYears: {
+      collection: "past_years",
+      filter: { organization: { _eq: orgId }, source: { _eq: "statements" }, state: { _eq: "closed" }, shared_at: { _nnull: true }, unshared_at: { _null: true } },
+      fields: ["year"],
+      limit: -1,
+    },
   });
 
   // Who is asking: the board answer, the owner answer, or nothing.
@@ -132,6 +143,10 @@ export default defineEventHandler(async (event) => {
   const bankOn = moduleOn(gate?.modules, "bank_feed");
 
   const bookStart = booksStartFrom(read);
+  const sharedYears = ((read.pastYears ?? []) as any[]).map((y) => Number(y.year)).filter(Number.isInteger);
+  const pastYears = sharedYears.length
+    ? await sharedPastYears(orgId, sharedYears, startMonthFrom(org?.fiscal_year_start_month), operatingFundOf(funds as never), bookStart)
+    : [];
   const answer = buildFinances({
     viewer,
     allocations,
@@ -151,7 +166,42 @@ export default defineEventHandler(async (event) => {
     vendorNames: [...(read.vendors ?? []).flatMap((v: any) => [v.company, v.name]), ...(read.vendorNames ?? []).map((n: any) => n.name)].filter(Boolean),
     bankRows: bankOn ? ((read.bank ?? []) as any[]).filter((r) => !isBeforeStart(r, bookStart)) : null,
     quickbooksLeads: org?.quickbooks_leads === true,
+    pastYears,
   });
   // Spec §2: a period that ends before the books start says when they start (4.11).
-  return { ...answer, booksStart: bookStart, beforeStart: !!bookStart && answer.period.end < bookStart };
+  return { ...answer, booksStart: bookStart, beforeStart: !!bookStart && !answer.pastYears.includes(answer.year) && answer.period.end < bookStart };
 });
+
+/** The labelled bank rows of the shared years, as the worksheet reads them, and each year's entries. */
+async function sharedPastYears(orgId: string, years: number[], startMonth: number, operatingFundId: string | null, bookStart: string | null) {
+  const org = { organization: { _eq: orgId } };
+  const past = bookStart ? { _or: [{ source: { _eq: "upload" } }, { date: { _lt: bookStart } }] } : { source: { _eq: "upload" } };
+  const data = (await readItemsBatch({
+    rows: {
+      collection: "bank_transactions",
+      fields: ["id", "date", "amount", "account"],
+      filter: { _and: [org, { removed_at: { _null: true } }, { pending: { _eq: false } }, past] },
+      limit: -1,
+    },
+    lines: { collection: "bank_row_lines", fields: ["row", "amount", "kind", "unit", "fund", "category", "for_months", "confirmed_by"], filter: org, limit: -1 },
+  })) as Record<string, any[]>;
+  const lines = new Map<string, any[]>();
+  for (const l of data.lines ?? []) lines.set(String(idOf(l.row)), [...(lines.get(String(idOf(l.row))) ?? []), l]);
+  const rows = (data.rows ?? []).map((r) => ({
+    id: String(r.id),
+    date: String(r.date).slice(0, 10),
+    cents: Math.round(Number(r.amount) * 100),
+    name: "",
+    accountId: idOf(r.account),
+    lines: (lines.get(String(r.id)) ?? []).map((l) => ({
+      cents: Math.round(Number(l.amount) * 100),
+      kind: String(l.kind),
+      unitId: idOf(l.unit),
+      fundId: idOf(l.fund),
+      category: l.category ?? null,
+      forMonths: Array.isArray(l.for_months) ? l.for_months : null,
+      confirmed: !!idOf(l.confirmed_by),
+    })),
+  }));
+  return years.map((year) => ({ year, entries: pastYearFigures({ year, startMonth, rows, operatingFundId }) }));
+}

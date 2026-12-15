@@ -125,6 +125,8 @@ export interface FinancesInput {
   /** Bank rows for the "no category yet" line; null when the bank feed is off. */
   bankRows?: FinBankRow[] | null;
   quickbooksLeads?: boolean;
+  /** Shared past years (docs/plan-finance-dashboard.md §5): `pastYearFigures` entries per year. A year with live entries ignores its past one. */
+  pastYears?: ReadonlyArray<{ year: number; entries: readonly LedgerEntry[] }>;
 }
 
 // ── Answer ─────────────────────────────────────────────────────────────────
@@ -191,6 +193,8 @@ export interface FinancesAnswer {
   yearLabel: string;
   /** The current year and every year with entries, newest first. */
   years: number[];
+  /** Of `years`, those built from shared bank statements, not recorded money (tagged "From bank statements"; figures only). */
+  pastYears: number[];
   startMonth: number;
   fund: string | null;
   funds: Array<{ id: string; name: string; kind: string }>;
@@ -227,6 +231,10 @@ const toNum = (v: unknown): number => {
   const n = typeof v === "number" ? v : parseFloat(String(v ?? ""));
   return Number.isFinite(n) ? n : 0;
 };
+/** A past income group's key → a charge type that falls in the same group, so both sources read through `incomeGroupOf`. */
+const PAST_GROUP_TYPE: Record<string, string> = { dues: "monthly_dues", assessments: "assessment", fees: "late_fee", past_balances: "balance_forward", paid_ahead: "credit", other: "other" };
+/** Expense categories, plus the two a past year adds. */
+const categoryLabel = (key: string): string => (key === "not_labelled" ? "Not yet labelled" : key === "owner_refund" ? "Refunds to owners" : expenseCategoryLabel(key));
 const dayOf = (d: string | null | undefined) => String(d ?? "").slice(0, 10);
 
 export const startMonthFrom = (v: unknown): number => {
@@ -337,11 +345,19 @@ export function buildFinances(input: FinancesInput): FinancesAnswer {
   // Every entry the viewer may see, across all years (the picker and last year read them).
   const income = incomeEntriesFromAllocations(input.allocations, input.requestTypes);
   const spent = expenseEntries(input.expenses);
-  const all = entriesSinceFundOpenings(
-    entriesForFund([...income, ...spent], fund, operating).filter(visible),
-    input.funds,
+  const live = [...income, ...spent];
+  const liveAll = entriesSinceFundOpenings(entriesForFund(live, fund, operating).filter(visible), input.funds, operating) as Array<LedgerEntry & { row?: FinExpense }>;
+  // A shared past year stands in for a year with no recorded money; it is read as its own year and never summed with live ones. It lies before the books start, so the fund opening dates do not cut it.
+  const liveYears = new Set(live.map((e) => fiscalYearOf(dayOf(e.date), startMonth)));
+  const pastUsed = (input.pastYears ?? []).filter((y) => !liveYears.has(y.year));
+  const pastAll = entriesForFund(
+    pastUsed.flatMap((y) => y.entries.map((e) => ({ ...e, category: e.direction === "in" ? (PAST_GROUP_TYPE[e.category] ?? e.category) : e.category }))),
+    fund,
     operating
-  ) as Array<LedgerEntry & { row?: FinExpense }>;
+  ).filter(visible) as Array<LedgerEntry & { row?: FinExpense }>;
+  const pastYearList = pastUsed.map((y) => y.year);
+  const all = [...liveAll, ...pastAll];
+  const fromStatements = pastYearList.includes(year);
 
   // The period: a past year whole, the current year to today, or one month.
   const range = fiscalYearRange(year, startMonth);
@@ -407,13 +423,13 @@ export function buildFinances(input: FinancesInput): FinancesAnswer {
   const cats = byCategory(inPeriod, "out");
   const catRows: FinancesCategoryRow[] = cats.map((c) => ({
     category: c.category,
-    label: expenseCategoryLabel(c.category),
+    label: categoryLabel(c.category),
     total: c.total,
     budget: budgetOut ? (budgetOut.get(c.category) ?? 0) : null,
   }));
   if (budgetOut) {
     for (const [category, amount] of budgetOut) {
-      if (!catRows.some((r) => r.category === category)) catRows.push({ category, label: expenseCategoryLabel(category), total: 0, budget: amount });
+      if (!catRows.some((r) => r.category === category)) catRows.push({ category, label: categoryLabel(category), total: 0, budget: amount });
     }
   }
 
@@ -421,7 +437,7 @@ export function buildFinances(input: FinancesInput): FinancesAnswer {
   let byVendor: FinancesVendorRow[] | null = null;
   /** A row's opaque `key` → the group it stands for (a vendor id, "~no_vendor", "~owner_refunds"); "everyone else" has none. */
   const rowGroup = new Map<string, string>();
-  if (!owner || input.ownersSeeVendors) {
+  if ((!owner || input.ownersSeeVendors) && !fromStatements) {
     const groups = new Map<string, { vendorId: string | null; name: string; kind: FinancesVendorRow["kind"]; c: number }>();
     const add = (key: string, row: { vendorId: string | null; name: string; kind: FinancesVendorRow["kind"] }, c: number) => {
       const g = groups.get(key) ?? { ...row, c: 0 };
@@ -461,10 +477,11 @@ export function buildFinances(input: FinancesInput): FinancesAnswer {
   const incomeCents = new Map<string, { label: string; group: string; c: number }>();
   for (const e of inPeriod) {
     if (e.direction !== "in") continue;
-    const group = incomeGroupOf(e.category);
+    const unlabelled = e.category === "not_labelled";
+    const group = unlabelled ? "other" : incomeGroupOf(e.category);
     const apart = !owner && group === "fees";
-    const key = apart ? e.category : group;
-    const label = apart ? (BOARD_TYPE_LABELS[e.category] ?? "Fees") : INCOME_GROUPS.find((g) => g.key === group)!.label;
+    const key = unlabelled ? e.category : apart ? e.category : group;
+    const label = unlabelled ? categoryLabel(e.category) : apart ? (BOARD_TYPE_LABELS[e.category] ?? "Fees") : INCOME_GROUPS.find((g) => g.key === group)!.label;
     const row = incomeCents.get(key) ?? { label, group, c: 0 };
     row.c += cents(e.amount);
     incomeCents.set(key, row);
@@ -483,11 +500,11 @@ export function buildFinances(input: FinancesInput): FinancesAnswer {
   const yoyKeys = [...new Set([...cats.map((c) => c.category), ...lastCats.keys()])];
   const thisCats = new Map(cats.map((c) => [c.category, c.total]));
   const thisYearAndLast = yoyKeys
-    .map((category) => ({ category, label: expenseCategoryLabel(category), thisYear: thisCats.get(category) ?? 0, lastYear: lastCats.get(category) ?? 0 }))
+    .map((category) => ({ category, label: categoryLabel(category), thisYear: thisCats.get(category) ?? 0, lastYear: lastCats.get(category) ?? 0 }))
     .sort((a, b) => b.thisYear - a.thisYear || b.lastYear - a.lastYear);
 
   // The years: the current one and every one with entries.
-  const years = new Set<number>([currentYear]);
+  const years = new Set<number>([currentYear, ...pastYearList]);
   for (const e of all) {
     const d = dayOf(e.date);
     if (/^\d{4}-\d{2}-\d{2}$/.test(d)) years.add(fiscalYearOf(d, startMonth));
@@ -526,6 +543,7 @@ export function buildFinances(input: FinancesInput): FinancesAnswer {
     year,
     yearLabel: fiscalYearLabel(year, startMonth),
     years: [...years].sort((a, b) => b - a),
+    pastYears: pastYearList.sort((a, b) => b - a),
     startMonth,
     fund,
     funds: funds.map((f) => ({ id: f.id, name: f.name || (f.kind === "operating" ? "Operating" : "Fund"), kind: f.kind || "other" })),
@@ -540,7 +558,7 @@ export function buildFinances(input: FinancesInput): FinancesAnswer {
     incomeByType,
     incomeBudget: budgetIn ? Object.fromEntries(budgetIn) : null,
     thisYearAndLast,
-    atBankNoCategory: !owner && input.bankRows ? bankRowsWithoutCategory(input.bankRows, period.start, period.end) : null,
+    atBankNoCategory: !owner && !fromStatements && input.bankRows ? bankRowsWithoutCategory(input.bankRows, period.start, period.end) : null,
     quickbooksLeads: !!input.quickbooksLeads,
     lines: detail,
   };
