@@ -86,6 +86,7 @@ defineSlots<{
 }>();
 
 const fanned = ref(false);
+// allow-saving-state: the gesture lock while a card flies off, not a save
 const busy = ref(false);
 const pileEl = ref<HTMLElement | null>(null);
 const els = new Map<string, HTMLElement>();

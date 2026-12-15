@@ -25,7 +25,7 @@
  * A picker or switch that saves as it changes: pass `{ choice: value }` and bind
  * `saving.choice(key, current)`, so it never snaps back while the reread runs.
  */
-import { computed, nextTick, onScopeDispose, shallowReactive, type ComponentPublicInstance } from "vue";
+import { computed, nextTick, onScopeDispose, shallowReactive, type ComponentPublicInstance, type ComputedRef } from "vue";
 import { useUnsavedWork } from "./useUnsavedWork";
 
 export type SavingKey = string | number;
@@ -35,6 +35,15 @@ interface RunOptions {
   button?: string;
   /** The value being saved, for `choice()` to show until the work ends. */
   choice?: unknown;
+}
+
+export interface Saving {
+  run<T>(work: Work<T>, opts?: RunOptions): Promise<T | undefined>;
+  run<T>(key: SavingKey, work: Work<T>, opts?: RunOptions): Promise<T | undefined>;
+  is(key?: SavingKey, button?: string): boolean;
+  choice<T>(key: SavingKey, current: T): T;
+  active: ComputedRef<boolean>;
+  root(el: Element | ComponentPublicInstance | null): void;
 }
 
 const DEFAULT_KEY = "save";
@@ -62,7 +71,7 @@ function pageLive(): HTMLElement {
   return el;
 }
 
-export function useSaving(options: { rows?: boolean } = {}) {
+export function useSaving(options: { rows?: boolean } = {}): Saving {
   const running = shallowReactive(new Map<SavingKey, RunOptions>());
   /** Anything is saving. */
   const active = computed(() => running.size > 0);

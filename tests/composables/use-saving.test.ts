@@ -278,6 +278,39 @@ describe("a sheet that is saving", () => {
   });
 });
 
+describe("a dialog that is saving", () => {
+  it("ignores Escape and freezes its ✕ until the answer", async () => {
+    const { Dialog } = await import("~/components/ui/dialog");
+    const Content = (await import("~/components/App/DialogContent.vue")).default;
+    const a = answer();
+    const Host = defineComponent({
+      components: { StockDialog: Dialog, Content },
+      setup() {
+        const saving = useSaving();
+        const isOpen = ref(true);
+        return { saving, isOpen, save: () => saving.run(() => a.promise) };
+      },
+      template: `<StockDialog v-model:open="isOpen"><Content><form id="f" :ref="saving.root" @submit.prevent="save"><input id="n" /></form></Content></StockDialog>`,
+    });
+    const w = show(Host);
+    await flushPromises();
+    const $ = (q: string) => document.querySelector<HTMLElement>(q);
+    const escape = async () => {
+      $("#n")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+      await flushPromises();
+    };
+    $("#f")!.dispatchEvent(new Event("submit", { cancelable: true }));
+    await flushPromises();
+    expect($('[data-slot="dialog-close"]')!.hasAttribute("inert")).toBe(true);
+    await escape();
+    expect((w.vm as any).isOpen).toBe(true);
+    a.ok();
+    await flushPromises();
+    await escape();
+    expect((w.vm as any).isOpen).toBe(false);
+  });
+});
+
 describe("the buttons", () => {
   it("AppButton: its own word, no click, and usable even where `disabled` turns true", async () => {
     const click = vi.fn();
