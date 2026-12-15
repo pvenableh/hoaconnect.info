@@ -32,7 +32,7 @@ vi.stubGlobal("useModules", () => ({ modules: ref({}) }));
 vi.stubGlobal("useOrgNavigation", () => ({ buildOrgPath: (p: string) => p }));
 vi.stubGlobal("useBoardroomMinutes", () => ({ refresh: vi.fn(), list: ref([]), loading: ref(false) }));
 vi.stubGlobal("useTabQuery", () => ref("meetings"));
-vi.stubGlobal("usePresentationsBase", () => ({ editor: (id: string) => id }));
+vi.stubGlobal("usePresentationsBase", () => ({ editor: (id: string) => id, meetings: () => "/admin/meetings" }));
 vi.stubGlobal("useSelectedOrg", async () => ({ currentOrg: ref({ organization: { id: "org1", name: "Elm Court" } }), selectedOrgId: ref("org1") }));
 vi.stubGlobal("useAsyncData", async (_k: string, fn: () => Promise<unknown>) => ({ data: ref(await fn()), refresh: vi.fn(async () => {}) }));
 vi.stubGlobal("useCreateIntent", () => {});
