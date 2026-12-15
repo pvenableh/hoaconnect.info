@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { askDate } from "#core/shared/ai/ask";
 import { toast } from "vue-sonner";
-import { agendaItems, agendaText, type AgendaItem } from "#core/shared/meetings/agenda-order";
 import { meetingInputsToTimestamp, meetingTimestampToInputs } from "#core/shared/meetings/date-fields";
 import { meetingDecksOf } from "#core/shared/presentations/meeting-decks";
 import { MAX_DECKS_PER_MEETING } from "#core/shared/presentations/slides";
@@ -458,7 +457,6 @@ const handleSubmit = async () => {
         meeting_date: meetingDateISO.value,
         location: form.location || null,
         virtual_url: form.virtual_url || null,
-        agenda: form.agenda || null,
         minutes: form.minutes || null,
         recording_url: form.recording_url || null,
         is_published: form.is_published,
@@ -595,14 +593,10 @@ const deleteFromSheet = async () => {
   await handleDelete(id);
 };
 
-// Agenda order (§6 Meetings): each line is an item; dragging, Alt+arrows or the
-// up/down buttons rewrite the text, and Save sends it through the form's route.
-const agendaList = computed<AgendaItem[]>({
-  get: () => agendaItems(form.agenda),
-  set: (items) => {
-    form.agenda = agendaText(items);
-  },
-});
+// The agenda is written on its own page (docs/plan-meeting-papers.md §3). The
+// meeting's `agenda` field is the posted paper's plain-text mirror, so this sheet
+// reads it (for the assistant's focus) and never writes it.
+const agendaHref = computed(() => (editingId.value ? buildOrgPath(`${presentationsBase.meetings()}/${editingId.value}/agenda`) : null));
 </script>
 
 <template>
@@ -882,26 +876,17 @@ const agendaList = computed<AgendaItem[]>({
           </div>
         </div>
 
-        <div>
-          <label class="text-sm font-medium t-text">Agenda</label>
-          <textarea v-model="form.agenda" rows="3" class="glass-field mt-1 w-full rounded-lg px-3 py-2 text-sm t-text" />
-          <div v-if="agendaList.length > 1" class="mt-2" data-testid="agenda-order">
-            <p class="mb-1 text-xs t-text-muted">One item per line. Drag to reorder, or use the arrows. Save to keep the order.</p>
-            <AppSortable v-model="agendaList" item-key="key" label="agenda" handle=".agenda-grip" orientation="vertical" class="space-y-1">
-              <template #item="{ element, index, count, moveTo }">
-                <div class="flex items-center gap-2 rounded-lg border px-2 py-1 text-sm t-text">
-                  <span class="agenda-grip cursor-grab t-text-muted" aria-hidden="true"><Icon name="lucide:grip-vertical" class="h-4 w-4" /></span>
-                  <span class="min-w-0 flex-1 truncate">{{ element.text }}</span>
-                  <AppButton type="button" size="icon" variant="ghost" class="h-7 w-7" :disabled="index === 0" :aria-label="`Move ${element.text} up`" @click="moveTo(index - 1)">
-                    <Icon name="lucide:chevron-up" class="h-4 w-4" />
-                  </AppButton>
-                  <AppButton type="button" size="icon" variant="ghost" class="h-7 w-7" :disabled="index === count - 1" :aria-label="`Move ${element.text} down`" @click="moveTo(index + 1)">
-                    <Icon name="lucide:chevron-down" class="h-4 w-4" />
-                  </AppButton>
-                </div>
-              </template>
-            </AppSortable>
-          </div>
+        <div data-testid="meeting-agenda-link">
+          <p class="text-sm font-medium t-text">Agenda</p>
+          <p v-if="!agendaHref" class="mt-1 type-meta">Save the meeting, then write its agenda.</p>
+          <template v-else>
+            <p v-if="form.agenda" class="mt-1 text-sm t-text whitespace-pre-line line-clamp-3">{{ form.agenda }}</p>
+            <AppButton as-child variant="outline" size="sm" class="mt-2">
+              <NuxtLink :to="agendaHref" data-testid="meeting-write-agenda">
+                <Icon name="lucide:list-checks" class="size-4 mr-1.5" aria-hidden="true" />{{ form.agenda ? "Edit the agenda" : "Write the agenda" }}
+              </NuxtLink>
+            </AppButton>
+          </template>
         </div>
 
         <!-- Minutes are written at a computer (2.8); a phone reads them. -->

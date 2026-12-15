@@ -3,7 +3,7 @@
  * meeting. Admin, the `meetings` grant, or a helper or committee holding it;
  * 404 for a meeting of another community. The organization never changes.
  * Unpublishing takes back its unread "scheduled" notices: members can't open it.
- * Changing its audience takes back those of the people it no longer reaches.
+ * `agenda` in the body is ignored (see below). Changing its audience takes back those of the people it no longer reaches.
  */
 import { updateItem } from "@directus/sdk";
 import { requireOrgId } from "#core/server/utils/area-reads";
@@ -20,7 +20,9 @@ export default defineEventHandler(async (event) => {
   await requireMeetingsWork(event, orgId);
   const body = parseMeetingBody(raw);
   const before = await requireOrgMeeting(orgId, id);
-  await getTypedDirectus().request(updateItem("hoa_meetings" as any, id, meetingRow(body) as any));
+  // `agenda` is the posted agenda paper's plain-text mirror: the paper's own post route writes it, never this edit.
+  const { agenda: _mirror, ...row } = meetingRow(body);
+  await getTypedDirectus().request(updateItem("hoa_meetings" as any, id, row as any));
   if (!body.is_published) await withdrawItemNotifications("hoa_meetings", id);
   else if ((before.target_audience ?? "all") !== body.target_audience) await withdrawMeetingNoticesOutside(orgId, [id], body.target_audience);
   return { meeting: { id } };

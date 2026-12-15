@@ -47,7 +47,7 @@ vi.stubGlobal("useOrgNavigation", () => ({ buildOrgPath: (p: string) => `/demo${
 vi.stubGlobal("useState", (_k: string, init: () => unknown) => ref(init()));
 vi.stubGlobal("useBoardroomMinutes", () => ({ refresh: vi.fn(), list: ref([]), loading: ref(false) }));
 vi.stubGlobal("useTabQuery", () => ref("meetings"));
-vi.stubGlobal("usePresentationsBase", () => ({ editor: (id: string) => `/admin/presentations/${id}` }));
+vi.stubGlobal("usePresentationsBase", () => ({ editor: (id: string) => `/admin/presentations/${id}`, meetings: () => "/admin/meetings" }));
 vi.stubGlobal("useSelectedOrg", async () => ({ currentOrg: ref({ organization: { id: "org1", name: "Harborview Lofts" } }), selectedOrgId: ref("org1") }));
 const answered = ref(true);
 vi.stubGlobal("useAsyncData", async (_k: string, fn: () => Promise<unknown>) => {
@@ -220,7 +220,10 @@ describe("meetings at the desk", () => {
     await w.get('[aria-label="Edit November board meeting"]').trigger("click");
     const sheet = w.get(".sheet");
     expect(sheet.find("[data-testid=meeting-minutes-phone]").exists()).toBe(false);
-    expect(sheet.findAll("textarea").length).toBeGreaterThanOrEqual(2);
+    // The agenda is its own page now: the sheet has the minutes textarea and a way in, not an agenda field.
+    expect(sheet.findAll("textarea")).toHaveLength(1);
+    expect(sheet.find("[data-testid=meeting-agenda-link]").exists()).toBe(true);
+    expect(sheet.find("[data-testid=meeting-write-agenda]").exists() || sheet.find("[data-testid=meeting-agenda-link]").text().includes("Agenda")).toBe(true);
     expect(sheet.find("[data-testid=meeting-delete-phone]").exists()).toBe(false);
     w.unmount();
   });

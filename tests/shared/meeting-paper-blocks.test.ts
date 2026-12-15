@@ -64,6 +64,17 @@ describe("normalizeBlocks", () => {
     expect(j).not.toHaveProperty("note");
   });
 
+  it("keeps an item's link to a meeting's minutes only when it is an id", () => {
+    const [i, j, k] = norm([
+      item("Review and approval of past minutes", [], { minutesMeeting: "3f2b8c1e-aaaa-4bbb-8ccc-123456789abc" }),
+      item("x", [], { minutesMeeting: "https://evil.example/<b>" }),
+      item("y", [], { minutesMeeting: 7 }),
+    ]) as any[];
+    expect(i.minutesMeeting).toBe("3f2b8c1e-aaaa-4bbb-8ccc-123456789abc");
+    expect(j).not.toHaveProperty("minutesMeeting");
+    expect(k).not.toHaveProperty("minutesMeeting");
+  });
+
   it("folds line breaks in single-line text, keeps them in paragraphs", () => {
     const [i, p] = norm([item("a\nb"), { type: "paragraph", text: "one\r\ntwo" }]) as any[];
     expect(i.text).toBe("a b");

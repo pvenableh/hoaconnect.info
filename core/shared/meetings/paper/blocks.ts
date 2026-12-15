@@ -50,6 +50,8 @@ export interface ItemBlock {
   /** Minutes allotted. */
   minutes?: number;
   note?: string;
+  /** The id of an earlier meeting whose minutes this line points to ("Review and approval of past minutes"). Offered by the editor, never forced. */
+  minutesMeeting?: string;
   children: ItemBlock[];
 }
 
@@ -164,6 +166,7 @@ function normalizeItem(raw: Record<string, any>, ctx: Ctx, depth: number): ItemB
   if (minutes) item.minutes = minutes;
   const note = str(raw.note, PAPER_LIMITS.note, "An item's note").trim();
   if (note) item.note = note;
+  if (typeof raw.minutesMeeting === "string" && ID_RE.test(raw.minutesMeeting)) item.minutesMeeting = raw.minutesMeeting;
   if (Array.isArray(raw.children)) {
     for (const c of raw.children) if (isObj(c)) item.children.push(normalizeItem(c, ctx, depth + 1));
   }
