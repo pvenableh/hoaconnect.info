@@ -634,7 +634,7 @@ const agendaList = computed<AgendaItem[]>({
           strip are the point.
         -->
         <AppPhoneFold label="The year in meetings">
-          <AdminMeetingsGlance :meetings="(meetings as any[]) || []" />
+          <AdminMeetingsGlance :meetings="(meetings as any[]) || []" :loading="!page" />
         </AppPhoneFold>
 
         <BoardroomMinutesStrip
@@ -799,8 +799,9 @@ const agendaList = computed<AgendaItem[]>({
 
         <!-- Sibling of both sections, not a child of "Past & other" — otherwise
              a board with only upcoming meetings saw that heading with nothing
-             under it. -->
-        <div v-if="!next && !upcoming.length && !past.length" class="ios-card">
+             under it. Waits for the first answer: no data yet is not "none". -->
+        <WidgetRowSkeleton v-if="!page" :rows="3" :avatar="false" />
+        <div v-else-if="!next && !upcoming.length && !past.length" class="ios-card">
           <AppEmptyState
             icon="lucide:calendar-off"
             title="Keep your meeting records here"

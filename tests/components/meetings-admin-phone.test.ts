@@ -49,9 +49,10 @@ vi.stubGlobal("useBoardroomMinutes", () => ({ refresh: vi.fn(), list: ref([]), l
 vi.stubGlobal("useTabQuery", () => ref("meetings"));
 vi.stubGlobal("usePresentationsBase", () => ({ editor: (id: string) => `/admin/presentations/${id}` }));
 vi.stubGlobal("useSelectedOrg", async () => ({ currentOrg: ref({ organization: { id: "org1", name: "Harborview Lofts" } }), selectedOrgId: ref("org1") }));
+const answered = ref(true);
 vi.stubGlobal("useAsyncData", async (_k: string, fn: () => Promise<unknown>) => {
-  const data = ref(await fn());
-  return { data, refresh: vi.fn() };
+  const data = ref(answered.value ? await fn() : undefined);
+  return { data, refresh: async () => void (data.value = await fn()) };
 });
 vi.stubGlobal("useCreateIntent", () => {});
 vi.stubGlobal("useAiContext", () => ({ setContext: vi.fn(), clearContext: vi.fn() }));
@@ -95,7 +96,7 @@ async function mountPage() {
         PageContainer: pass(), AppPageHeader: pass("header"), AppTabLine: pass(), AppTabPanels: pass(), PresentationsList: pass(),
         AppPhoneFold: pass(), AdminMeetingsGlance: pass(), BoardroomMinutesStrip: pass(),
         MeetingsNextMeeting: NextMeeting, MeetingsReminderSheet: ReminderSheet, MeetingsRsvpCount: RsvpCount,
-        AppGroupedList, AppGroupedRow, AppGroupedField, AppStatusDot, AppButton, AppBottomSheet, AppEmptyState: pass(),
+        AppGroupedList, AppGroupedRow, AppGroupedField, AppStatusDot, AppButton, AppBottomSheet, AppEmptyState: pass("aside"), WidgetRowSkeleton: pass("progress"),
         AppSortable: pass(), DateInput: field("input"), AppInput: field("input"), AppTextarea: field("textarea"), Label: pass("label"),
         Icon: pass("i"), NuxtLink: pass("a"),
       },
@@ -106,11 +107,30 @@ async function mountPage() {
 }
 
 beforeEach(() => {
+  answered.value = true;
   phone.value = true;
   mayRemind.value = true;
   confirmMock.mockClear();
   confirmMock.mockResolvedValue(false);
   fetchMock.mockClear();
+});
+
+describe("before the meetings are read", () => {
+  it("shows rows loading, never the empty state", async () => {
+    answered.value = false;
+    const waiting = await mountPage();
+    expect(waiting.find("progress").exists()).toBe(true);
+    expect(waiting.find("aside").exists()).toBe(false);
+    waiting.unmount();
+  });
+
+  it("the empty state is for a community with none", async () => {
+    fetchMock.mockImplementationOnce(async () => ({ meetings: [], members: [], boardTerms: [] }) as any);
+    const none = await mountPage();
+    expect(none.find("progress").exists()).toBe(false);
+    expect(none.find("aside").exists()).toBe(true);
+    none.unmount();
+  });
 });
 
 describe("meetings on a phone", () => {

@@ -5,7 +5,7 @@
            refresh of the memberships must not unmount the open tab (its forms
            would mount, and fetch, twice). -->
       <div
-        v-if="(isLoading && !organization) || !isHydrated"
+        v-if="((isLoading || reading) && !organization) || !isHydrated"
         class="flex flex-col items-center justify-center min-h-[400px] gap-3"
       >
         <span class="spinner-ios" />
@@ -176,6 +176,8 @@ const activeLabel = computed(() => allTabs.find((t) => t.id === activeTab.value)
 
 // Organization data
 const organization = ref<HoaOrganization | null>(null);
+// The membership answers before the community's row does: still loading, not "none".
+const reading = ref(false);
 // A ?tab=payments link followed at Records lands on General, not on a hidden tab.
 watch([activeTab, organization], () => {
   if (organization.value && activeTab.value === "payments" && !paymentsOn.value) activeTab.value = "general";
@@ -186,6 +188,7 @@ const settings = ref<BlockSetting | null>(null);
 const fetchOrganization = async () => {
   if (!selectedOrgId.value) return;
 
+  reading.value = true;
   try {
     const org = await getOrganization(selectedOrgId.value, {
       fields: ["*", "settings.*", "subscription_plan.*", "hero.*"],
@@ -206,6 +209,8 @@ const fetchOrganization = async () => {
   } catch (error: any) {
     console.error("Failed to fetch organization:", error);
     toast.error("Failed to load organization settings");
+  } finally {
+    reading.value = false;
   }
 };
 
