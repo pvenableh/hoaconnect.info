@@ -38,6 +38,8 @@ jobs:
       DIRECTUS_URL: https://admin.hoaconnect.info
       DIRECTUS_STATIC_TOKEN: ${{ secrets.DIRECTUS_STATIC_TOKEN }}
       SENDGRID_API_KEY: ${{ secrets.SENDGRID_API_KEY }}
+      # While set (repository variable), email goes only to these addresses. Remove it to go live.
+      OUTBOUND_EMAIL_ONLY_TO: ${{ vars.OUTBOUND_EMAIL_ONLY_TO }}
       FROM_EMAIL: notifications@hoaconnect.info
       FROM_NAME: HOA Connect
       APP_URL: https://app.hoaconnect.info
