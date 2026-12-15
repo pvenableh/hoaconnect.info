@@ -11,6 +11,7 @@ import { FIN_EXPENSE_FIELDS } from "#core/server/utils/finance-rows";
 import { memberNamesOf, requireFinancesViewer } from "#core/server/utils/finances-viewer";
 import { booksStartFrom, booksStartSpecs } from "#core/shared/bank/past-rows";
 import { RESIDENCY_UNIT_FIELDS } from "#core/shared/members/residency";
+import type { FinFund } from "#core/shared/reporting/finances";
 import type { OwnerVendorInput, VendorExpense } from "#core/shared/finance/vendor-page";
 
 /** Expenses tied to a directory vendor (`vendorId`, or any), and what decides who may read them. */
@@ -31,7 +32,7 @@ export function vendorExpenseSpecs(orgId: string, vendorId?: string) {
 }
 
 export type VendorExpenseViewer =
-  | { viewer: "board"; expenses: VendorExpense[]; startMonth: unknown }
+  | { viewer: "board"; expenses: VendorExpense[]; funds: FinFund[]; startMonth: unknown }
   /** `shown` is false while the community keeps vendors off Finances. */
   | { viewer: "owner"; shown: boolean; input: OwnerVendorInput };
 
@@ -43,7 +44,7 @@ export async function requireVendorExpenseViewer(event: H3Event, orgId: string, 
   const access = await moneyAccessFrom(event, members, seatsOfMembers(members, orgId));
   if (access.canRead) {
     // A draft is someone's work in progress, as on the Expenses page.
-    return { viewer: "board", expenses: access.canEnter ? expenses : expenses.filter((e) => e.status !== "draft"), startMonth: org?.fiscal_year_start_month };
+    return { viewer: "board", expenses: access.canEnter ? expenses : expenses.filter((e) => e.status !== "draft"), funds: read.funds ?? [], startMonth: org?.fiscal_year_start_month };
   }
   // Finances' "board" answer without money:read is the bookkeeper grant's: expenses are not included in it.
   if ((await requireFinancesViewer(event, orgId, members, org)) !== "owner") throw createError({ statusCode: 403, message: "Board or admin access required" });

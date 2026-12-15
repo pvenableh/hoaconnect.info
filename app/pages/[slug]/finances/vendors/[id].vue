@@ -23,7 +23,7 @@ const { data, status, error, refresh } = await useAsyncData(
   () => `vendor-expenses-${selectedOrgId.value}-${vendorId.value}`,
   () =>
     selectedOrgId.value
-      ? $fetch<{ viewer: "board" | "owner"; name: string; years: VendorPageYear[] }>(`/api/org/vendors/${vendorId.value}/expenses`, { query: { orgId: selectedOrgId.value } })
+      ? $fetch<{ viewer: "board" | "owner"; name: string; years: VendorPageYear[]; beforeOpening?: number }>(`/api/org/vendors/${vendorId.value}/expenses`, { query: { orgId: selectedOrgId.value } })
       : Promise.resolve(null),
   { server: false, watch: [selectedOrgId, vendorId] },
 );
@@ -42,7 +42,7 @@ const NuxtLink = resolveComponent("NuxtLink");
 
 <template>
   <div class="min-h-screen t-bg t-text">
-    <PageContainer class="max-w-3xl space-y-6">
+    <PageContainer class="space-y-6">
       <AppPageHeader :title="data?.name ?? 'Vendor'" description="What was paid, year by year." :back-to="buildOrgPath(back.to)" :back-label="back.label" />
 
       <div v-if="pending && !data" class="py-16 flex justify-center">
@@ -84,6 +84,7 @@ const NuxtLink = resolveComponent("NuxtLink");
           </li>
         </AppGroupedList>
       </section>
+      <p v-if="data?.beforeOpening" class="type-meta px-4" data-testid="vendor-before-opening">{{ money(data.beforeOpening) }} of this was paid before a fund's opening date. Finances leaves it out: it is in the opening balance.</p>
     </PageContainer>
   </div>
 </template>

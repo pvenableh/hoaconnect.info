@@ -16,7 +16,7 @@ report (`Payment/FinancialsReport.vue` under `PaymentBooksCheck`). The *Reports 
 PDFs as **Financials** (`financials`, `/financials`).
 
 **Finances goes in Books, as its own page, first in the group.** One page at
-`app/pages/[slug]/finances.vue` for everyone (like `/ledger` and `/approvals`), with two registry rows:
+`app/pages/[slug]/finances/index.vue` for everyone (like `/ledger` and `/approvals`), with two registry rows:
 
 | id | layout | group | needs |
 |---|---|---|---|
@@ -92,7 +92,7 @@ year `fiscalYearOf` finds in the entries. Label "2027" when start = 1, else "FY 
 5. An expense approved but unpaid is absent; paid on Apr 2 with `expense_date` Mar 28 sits in April.
 6. `fiscal_year_start_month = 7`: Jun 30 2027 is FY 2027, Jul 1 2027 is FY 2028; twelve buckets Jul–Jun.
 7. A row before its fund's `opening_balance_date` is absent.
-8. The owner answer: no member, unit, vendor or transaction id anywhere in the JSON; a fund with
+8. The owner answer: no member, unit or transaction id anywhere in the JSON, and a vendor's id only while vendors are shown (it opens the vendor's page, plan §4b); a fund with
    `owner_visible` false is absent; Fees is one figure.
 9. Budget (FD.2a): to date in March with Insurance `months` [20000,0,…,20000 in Jul] and an even line;
    no budget → no marks and no fourth number.

@@ -125,6 +125,7 @@ describe("one vendor, as the board", () => {
     expect(r).toMatchObject({ viewer: "board", name: "Acme Roofing" });
     expect(r.years.map((y: any) => [y.year, y.paid])).toEqual([[2027, 5350.5], [2026, 80], [2025, 999]]);
     expect(titles(r)).toHaveLength(8);
+    expect(r.beforeOpening).toBe(999);
     expect(r.years[0].lines[0]).toEqual({ date: "2027-05-02", title: "Roof patch", category: "Repairs and maintenance", amount: 250.5, expenseId: "e-new", status: "paid", atBank: true });
     expect(r.years[0].lines.filter((l: any) => l.atBank)).toHaveLength(1);
     expect(batches).toHaveLength(1);

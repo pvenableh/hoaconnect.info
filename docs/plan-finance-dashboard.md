@@ -93,6 +93,7 @@ The same page for everyone who may open it.
 | The three numbers and three charts | Funds marked visible to owners | All funds |
 | Tap a category | Date, title, amount | The same, plus the vendor and a link to the expense |
 | By vendor | Only if the community turns on **Show vendors on Finances** (off by default) | Yes |
+| A vendor's page (§4b) | Only with **Show vendors on Finances** on: date, title, category, amount | Every expense with its status; not the bookkeeper grant |
 | Budget marks and the fourth number | Yes, for an adopted budget | Yes; a draft budget shows to the board tagged "Draft" |
 | Income | By type, totals only; late fees, interest and fines as one "Fees" figure | The same, with fees apart |
 | Tenants, managers without a grant | Nothing | |
@@ -100,7 +101,7 @@ The same page for everyone who may open it.
 An expense that names an owner (a refund, a reimbursement) shows to owners as its category and
 amount with the title "Refund to an owner". Two switches in Setup › Payments: **Owners can see
 Finances**, on by default, and **Show vendors on Finances**, off by default, which adds the vendor view
-and the vendor's name on each expense line for owners. It covers the Finances page only: the Community
+the vendor's name on each expense line, and each vendor's page (§4b) for owners. It covers Finances and those pages only: the Community
 Ledger, search and Ask always name the vendor paid (Peter, 2026-12-15), but never another owner who was paid, nor
 the bank's own wording.
 
@@ -146,6 +147,27 @@ bank this year ($8,430) have no category yet", linking to those rows in the feed
 
 No rules engine, no automatic categorising, no "uncategorised" queue to work. The assistant may
 suggest a category on the sheet; a person saves it.
+
+## 4b. A vendor's page
+
+Peter, 2026-12-15: view a vendor with all its transactions. `/finances/vendors/<id>` lists every
+expense recorded to one directory vendor (`payment_expenses.vendor_ref`), newest first, by fiscal
+year, with what was paid each year. A list and a total; the guard in §1 holds.
+
+- **Reached from** both vendor directories (`/admin/vendors`, `/vendors`) and the list under
+  Finances › By vendor ("See every year").
+- **Admins and board seats**, the audience of `GET /api/org/expenses`: every expense whatever its
+  state, its status, whether a bank transaction is linked to it, and a link that opens it on
+  Expenses (`?expense=<id>`). The totals count paid expenses only. Finances leaves out money from
+  before a fund's opening date, so the page says how much of its total that is.
+- **Owners**, only with both switches on: the expenses Finances counts for owners under that vendor,
+  through the same code (`ownerVendorExpenses`). With a switch off the route answers 403 and no link
+  shows. A vendor who is an owner, or has nothing an owner may see, answers the same 404 as one that
+  does not exist.
+- **No contact details** for anyone: the route sends the vendor's name alone.
+
+Routes: `GET /api/org/vendors/[id]/expenses`, and `GET /api/org/vendors/with-expenses` for the
+members' directory to know which vendors to link.
 
 ## 5a. A simple budget
 

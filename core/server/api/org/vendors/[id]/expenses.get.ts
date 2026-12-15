@@ -13,6 +13,7 @@
  * answer, so it says nothing about which. Never a contact detail. One request.
  */
 import { FEED_ONLY } from "#core/shared/bank/past-rows";
+import { paidBeforeOpening } from "#core/shared/reporting/finances";
 import { vendorLabel } from "#core/shared/finance/vendors";
 import { boardVendorYears, ownerVendorYears, type VendorPageYear } from "#core/shared/finance/vendor-page";
 import { requireVendorExpenseViewer, vendorExpenseSpecs } from "#core/server/utils/vendor-expenses";
@@ -24,6 +25,8 @@ export interface VendorPageAnswer {
   viewer: "board" | "owner";
   name: string;
   years: VendorPageYear[];
+  /** Board only: how much of it Finances leaves out, being inside a fund's opening balance. */
+  beforeOpening?: number;
 }
 
 export default defineEventHandler(async (event): Promise<VendorPageAnswer> => {
@@ -54,5 +57,5 @@ export default defineEventHandler(async (event): Promise<VendorPageAnswer> => {
   }
   const bankOn = moduleOn((await orgGateOf(event, orgId))?.modules, "bank_feed");
   const atBank = new Set(bankOn ? (read.bank ?? []).map((b) => idOf(b.expense)) : []);
-  return { viewer: "board", name, years: boardVendorYears({ expenses: view.expenses, atBank, startMonth: view.startMonth }) };
+  return { viewer: "board", name, years: boardVendorYears({ expenses: view.expenses, atBank, startMonth: view.startMonth }), beforeOpening: paidBeforeOpening(view.expenses, view.funds) };
 });

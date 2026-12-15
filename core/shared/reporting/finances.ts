@@ -319,6 +319,13 @@ function inViewersFunds(funds: readonly FinFund[], owner: boolean): (e: LedgerEn
   return (e) => !funds.length || ids.has(String(e.fund ?? operating ?? ""));
 }
 
+/** Paid money dated before its fund's opening date: inside the opening balance, so Finances leaves it out. */
+export function paidBeforeOpening(expenses: readonly FinExpense[], funds: FinFund[]): number {
+  const paid = expenseEntries(expenses);
+  const counted = new Set(entriesSinceFundOpenings(paid, funds, operatingFundOf(funds as never)));
+  return dollars(paid.reduce((c, e) => (counted.has(e) ? c : c + cents(e.amount)), 0));
+}
+
 /**
  * The expenses an owner may read under a vendor's name, across all years: what
  * Finances counts for owners (paid, in a fund they see, not inside a fund's
