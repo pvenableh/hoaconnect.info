@@ -3,6 +3,8 @@ import { agendaItems, meetingPlainText } from "#core/shared/meetings/agenda-orde
 import type { MeetingAttachment } from "#core/shared/meetings/files";
 import { formatBytes } from "#core/shared/support/attachments";
 import { groupByMonth } from "#core/shared/month-groups";
+import type { MeetingPaperMemberResponse, MeetingPaperWorkResponse } from "#core/shared/meetings/paper/api";
+import { postedPaperOf, type PostedPaper } from "#core/shared/meetings/paper/member-view";
 
 type MeetingFile = Omit<MeetingAttachment, "linkId">;
 
@@ -117,10 +119,38 @@ const selectedImages = computed(() => filesOf(selected.value).filter((f) => f.is
 const selectedDocs = computed(() => filesOf(selected.value).filter((f) => !f.isImage));
 const viewerPath = (id: string, present = false) => buildOrgPath(presentationsBase.viewer(id, { present }));
 
+// The meeting's papers (docs/plan-meeting-papers.md): read when a meeting is
+// opened, not for the list. Agenda always; minutes only once the meeting is
+// not still ahead. The route answers someone with meetings work in a different
+// shape (draft and posted); postedPaperOf shows them the posted one only.
+const papers = ref<{ agenda: PostedPaper | null; minutes: PostedPaper | null }>({ agenda: null, minutes: null });
+let paperRead = 0;
+async function loadPapers(m: any) {
+  const token = ++paperRead;
+  papers.value = { agenda: null, minutes: null };
+  if (!orgId.value || !m?.id) return;
+  const read = async (kind: "agenda" | "minutes") => {
+    try {
+      const res = await $fetch<MeetingPaperMemberResponse | MeetingPaperWorkResponse>(`/api/org/meetings/${m.id}/papers/${kind}`, { query: { orgId: orgId.value } });
+      return postedPaperOf(res);
+    } catch {
+      // No paper (or the read failed): the meeting's old text still shows.
+      return null;
+    }
+  };
+  const ahead = upcoming.value.some((u: any) => u.id === m.id);
+  const [agenda, minutes] = await Promise.all([read("agenda"), ahead ? Promise.resolve(null) : read("minutes")]);
+  if (token !== paperRead) return;
+  papers.value = { agenda, minutes };
+}
+// The PDF link (MP.5): null until the meeting's paper has a stored PDF to link.
+const paperPdfHref = (_kind: "agenda" | "minutes"): string | null => null;
+
 const showDetail = ref(false);
 const openDetail = (m: any) => {
   selected.value = m;
   showDetail.value = true;
+  void loadPapers(m);
 };
 
 // A meeting has no detail PAGE — `notificationTargetPath` sends a meeting
@@ -219,17 +249,44 @@ useMarkItemRead("hoa_meetings", () =>
             </p>
           </div>
 
-          <div v-if="selectedAgenda.length" data-testid="meeting-agenda">
+          <!-- A posted paper draws from its blocks; a meeting with old text and no
+               paper keeps showing that text. -->
+          <div v-if="papers.agenda || selectedAgenda.length" data-testid="meeting-agenda">
             <h4 class="type-micro t-text-secondary mb-1">Agenda</h4>
-            <ol v-if="selectedAgenda.length > 1" class="list-decimal space-y-1 pl-5 text-sm t-text-secondary">
-              <li v-for="item in selectedAgenda" :key="item.key">{{ item.text.replace(/^\s*(\d+[.)]|[-*•])\s+/, "") }}</li>
-            </ol>
-            <p v-else class="text-sm t-text-secondary">{{ selectedAgenda[0]?.text }}</p>
+            <MeetingPaperView
+              v-if="papers.agenda"
+              kind="agenda"
+              :blocks="papers.agenda.blocks"
+              :status="papers.agenda.status"
+              :revised-at="papers.agenda.revisedAt"
+            >
+              <template v-if="paperPdfHref('agenda')" #actions>
+                <a :href="paperPdfHref('agenda')!" class="app-hit t-accent-app underline text-sm" data-testid="paper-pdf">Agenda (PDF)</a>
+              </template>
+            </MeetingPaperView>
+            <template v-else>
+              <ol v-if="selectedAgenda.length > 1" class="list-decimal space-y-1 pl-5 text-sm t-text-secondary">
+                <li v-for="item in selectedAgenda" :key="item.key">{{ item.text.replace(/^\s*(\d+[.)]|[-*•])\s+/, "") }}</li>
+              </ol>
+              <p v-else class="text-sm t-text-secondary">{{ selectedAgenda[0]?.text }}</p>
+            </template>
           </div>
 
-          <div v-if="selectedMinutes">
+          <div v-if="papers.minutes || selectedMinutes" data-testid="meeting-minutes">
             <h4 class="type-micro t-text-secondary mb-1">Minutes</h4>
-            <p class="whitespace-pre-line text-sm t-text-secondary">{{ selectedMinutes }}</p>
+            <MeetingPaperView
+              v-if="papers.minutes"
+              kind="minutes"
+              :blocks="papers.minutes.blocks"
+              :status="papers.minutes.status"
+              :revised-at="papers.minutes.revisedAt"
+              :approved-at="papers.minutes.approvedAt"
+            >
+              <template v-if="paperPdfHref('minutes')" #actions>
+                <a :href="paperPdfHref('minutes')!" class="app-hit t-accent-app underline text-sm" data-testid="paper-pdf">Minutes (PDF)</a>
+              </template>
+            </MeetingPaperView>
+            <p v-else class="whitespace-pre-line text-sm t-text-secondary">{{ selectedMinutes }}</p>
           </div>
 
           <div v-if="selected.recording_url">
