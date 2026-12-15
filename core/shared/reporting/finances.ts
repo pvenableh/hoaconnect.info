@@ -348,10 +348,11 @@ export function buildFinances(input: FinancesInput): FinancesAnswer {
   const live = [...income, ...spent];
   const liveAll = entriesSinceFundOpenings(entriesForFund(live, fund, operating).filter(visible), input.funds, operating) as Array<LedgerEntry & { row?: FinExpense }>;
   // A shared past year stands in for a year with no recorded money; it is read as its own year and never summed with live ones. It lies before the books start, so the fund opening dates do not cut it.
-  const liveYears = new Set(live.map((e) => fiscalYearOf(dayOf(e.date), startMonth)));
+  // Only money the page counts makes a year live: not a row before its fund's opening date, and whatever fund is picked.
+  const liveYears = new Set(entriesSinceFundOpenings(live, input.funds, operating).map((e) => fiscalYearOf(dayOf(e.date), startMonth)));
   const pastUsed = (input.pastYears ?? []).filter((y) => !liveYears.has(y.year));
   const pastAll = entriesForFund(
-    pastUsed.flatMap((y) => y.entries.map((e) => ({ ...e, category: e.direction === "in" ? (PAST_GROUP_TYPE[e.category] ?? e.category) : e.category }))),
+    pastUsed.flatMap((y) => y.entries.map((e) => ({ ...e, past: true, category: e.direction === "in" ? (PAST_GROUP_TYPE[e.category] ?? e.category) : e.category }))),
     fund,
     operating
   ).filter(visible) as Array<LedgerEntry & { row?: FinExpense }>;
@@ -479,7 +480,8 @@ export function buildFinances(input: FinancesInput): FinancesAnswer {
     if (e.direction !== "in") continue;
     const unlabelled = e.category === "not_labelled";
     const group = unlabelled ? "other" : incomeGroupOf(e.category);
-    const apart = !owner && group === "fees";
+    // A past year knows only the group: Fees, for the board too.
+    const apart = !owner && group === "fees" && !(e as { past?: boolean }).past;
     const key = unlabelled ? e.category : apart ? e.category : group;
     const label = unlabelled ? categoryLabel(e.category) : apart ? (BOARD_TYPE_LABELS[e.category] ?? "Fees") : INCOME_GROUPS.find((g) => g.key === group)!.label;
     const row = incomeCents.get(key) ?? { label, group, c: 0 };
