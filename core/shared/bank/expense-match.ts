@@ -18,21 +18,32 @@ export interface ExpenseFacts {
   expense_date?: string | null;
 }
 
+/**
+ * An expense not yet paid (submitted or approved) has no paid date, so its day
+ * is the expense date (the invoice's): the debit may come from 5 days before it
+ * to 45 days after it (a bill is paid after it is dated). Used by Record as
+ * Expense only (`includeUnpaid`); the matches list stays paid-only.
+ */
+export const UNPAID_WINDOW = { before: 5, after: 45 } as const;
+
 export function expenseCandidates(
   row: FeedRow,
   expenses: readonly ExpenseFacts[],
   windowDays = 10,
+  includeUnpaid = false,
 ): Array<{ expenseId: string; days: number }> {
   const c = cents(row.amount);
   if (c >= 0 || row.removed_at || (row.match_kind ?? "none") !== "none") return [];
   const out: Array<{ expenseId: string; days: number }> = [];
   for (const e of expenses) {
-    if (e.status !== "paid") continue;
+    const unpaid = includeUnpaid && (e.status === "approved" || e.status === "submitted");
+    if (e.status !== "paid" && !unpaid) continue;
     if (cents(e.amount) !== -c) continue;
-    const date = e.paid_date ?? e.expense_date;
+    const date = unpaid ? e.expense_date : (e.paid_date ?? e.expense_date);
     if (!date) continue;
-    const days = Math.abs(daysBetween(date, row.date));
-    if (days <= windowDays) out.push({ expenseId: e.id, days });
+    const diff = daysBetween(date, row.date);
+    const near = unpaid ? diff >= -UNPAID_WINDOW.before && diff <= UNPAID_WINDOW.after : Math.abs(diff) <= windowDays;
+    if (near) out.push({ expenseId: e.id, days: Math.abs(diff) });
   }
   return out.sort((x, y) => x.days - y.days || (x.expenseId < y.expenseId ? -1 : x.expenseId > y.expenseId ? 1 : 0));
 }

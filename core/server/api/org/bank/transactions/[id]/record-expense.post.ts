@@ -9,7 +9,8 @@
  * vendor (default: the one confirmed on the row); `title` defaults to the
  * vendor's name or the bank's wording. One `expense_recorded` Ledger line.
  *
- * A paid expense of the same amount near the day, not yet linked, may be the
+ * An expense of the same amount, not yet linked (paid and near the day, or
+ * approved or submitted and not yet paid: bank-row-expense.ts), may be the
  * same spending: the route answers 409 `matching_expense` with those expenses
  * until `confirmNew: true` says it is a different one (link one instead with
  * PATCH /api/org/bank/transactions/:id { expense }). A replay (double press,

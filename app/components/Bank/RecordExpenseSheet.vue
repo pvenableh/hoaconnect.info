@@ -18,7 +18,7 @@ const props = defineProps<{ open: boolean; orgId: string; row: BankRow | null }>
 const emit = defineEmits<{ "update:open": [value: boolean]; done: [] }>();
 const isOpen = computed({ get: () => props.open, set: (v) => emit("update:open", v) });
 
-interface Candidate { id: string; title: string | null; vendor: string | null; amount: number | null; date: string | null }
+interface Candidate { id: string; status: string; title: string | null; vendor: string | null; amount: number | null; date: string | null }
 const candidates = ref<Candidate[]>([]);
 const recordNew = ref(false);
 const category = ref("");
@@ -72,8 +72,15 @@ async function link(c: Candidate) {
   if (!row) return;
   await linking.run(c.id, async () => {
     try {
+      // An approved expense the bank has now paid: record it paid on the row's day (the existing route), then link it.
+      if (c.status === "approved") {
+        await $fetch(`/api/org/expenses/${encodeURIComponent(c.id)}/pay`, {
+          method: "POST",
+          body: { orgId: props.orgId, paidDate: String(row.date ?? "").slice(0, 10), reference: `Bank: ${row.merchant ?? row.name ?? "feed row"}`.slice(0, 120) },
+        });
+      }
       await $fetch(`/api/org/bank/transactions/${encodeURIComponent(row.id)}`, { method: "PATCH", body: { orgId: props.orgId, expense: c.id } });
-      toast.success(`Linked to ${c.title ?? "the expense"}`);
+      toast.success(c.status === "approved" ? `Marked paid and linked to ${c.title ?? "the expense"}` : `Linked to ${c.title ?? "the expense"}`);
       emit("done");
       isOpen.value = false;
     } catch (e) {
@@ -112,8 +119,9 @@ async function save() {
       <div v-if="showCandidates" class="space-y-2" data-testid="expense-candidates">
         <p class="text-sm t-text">This looks like an expense you already recorded. Link it instead of making a second one.</p>
         <div v-for="c in candidates" :key="c.id" class="flex items-center justify-between gap-3">
-          <span class="min-w-0 text-sm t-text break-words">{{ c.title }}<span v-if="c.vendor" class="t-text-muted"> · {{ c.vendor }}</span><span v-if="c.date" class="block type-meta t-text-muted">{{ fdate(c.date) }} · {{ money(c.amount ?? 0) }}</span></span>
-          <AppButton type="button" variant="outline" size="sm" :saving="linking.is(c.id)" :disabled="linking.is()" @click="link(c)">Link</AppButton>
+          <span class="min-w-0 text-sm t-text break-words">{{ c.title }}<span v-if="c.vendor" class="t-text-muted"> · {{ c.vendor }}</span><span v-if="c.date" class="block type-meta t-text-muted">{{ fdate(c.date) }} · {{ money(c.amount ?? 0) }}<template v-if="c.status !== 'paid'"> · {{ c.status === "approved" ? "Approved, not yet paid" : "Awaiting approval" }}</template></span></span>
+          <span v-if="c.status === 'submitted'" class="type-meta t-text-muted shrink-0" data-testid="candidate-waiting">Waiting for approval</span>
+          <AppButton v-else type="button" variant="outline" size="sm" :saving="linking.is(c.id)" :disabled="linking.is()" @click="link(c)">{{ c.status === "approved" ? "Mark paid and link" : "Link" }}</AppButton>
         </div>
         <AppButton type="button" variant="ghost" size="sm" data-testid="record-new-anyway" @click="recordNew = true">It's a different expense</AppButton>
       </div>

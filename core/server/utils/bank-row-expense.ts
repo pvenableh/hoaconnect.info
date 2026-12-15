@@ -53,19 +53,22 @@ export function rowExpenseSpecs(orgId: string, rowId: string, expenseIds: readon
     row: { collection: "bank_transactions", fields: [...TRANSACTION_FIELDS, "vendor.id", "vendor.company", "vendor.name", "vendor.default_category"], filter: { ...org, ...FEED_ONLY, id: { _eq: rowId } }, limit: 1 },
     accounts: { collection: "bank_accounts", fields: ["id", "name", "mask", "status", "fund"], filter: org, limit: -1 },
     own: { collection: "payment_expenses", fields: ["id", "status", "amount"], filter: { ...org, id: { _in: expenseIds } }, limit: -1 },
-    paid: { collection: "payment_expenses", fields: ["id", "title", "vendor", "amount", "status", "paid_date", "expense_date"], filter: { ...org, status: { _eq: "paid" } }, limit: -1 },
+    paid: { collection: "payment_expenses", fields: ["id", "title", "vendor", "amount", "status", "paid_date", "expense_date"], filter: { ...org, status: { _in: ["paid", "approved", "submitted"] } }, limit: -1 },
     linked: { collection: "bank_transactions", fields: ["id", "expense"], filter: { ...org, match_kind: { _eq: "expense" } }, limit: -1 },
   };
 }
 
-/** Paid expenses of the same amount near the row's day that no other row has taken. */
+/**
+ * Expenses of the same amount that no other row has taken: paid ones within ten days of the row, and approved or submitted ones (not yet paid, so
+ * counted twice if a second is made) from 5 days before to 45 days after their expense date. Each carries its status.
+ */
 export function matchingExpenses(read: Record<string, any[]>, row: Record<string, any>, ownIds: readonly string[]) {
   const taken = new Set((read.linked ?? []).map((r) => bankRefId(r.expense)).filter(Boolean));
   const free = (read.paid ?? []).filter((e) => !taken.has(String(e.id)) && !ownIds.includes(String(e.id)));
   const byId = new Map(free.map((e) => [String(e.id), e]));
-  return expenseCandidates({ ...row, match_kind: "none" } as any, free).map((c) => {
+  return expenseCandidates({ ...row, match_kind: "none" } as any, free, 10, true).map((c) => {
     const e = byId.get(c.expenseId)!;
-    return { id: c.expenseId, title: e.title ?? null, vendor: e.vendor ?? null, amount: bankNum(e.amount), date: String(e.paid_date ?? e.expense_date ?? "").slice(0, 10) || null, days: c.days };
+    return { id: c.expenseId, status: String(e.status), title: e.title ?? null, vendor: e.vendor ?? null, amount: bankNum(e.amount), date: String(e.paid_date ?? e.expense_date ?? "").slice(0, 10) || null, days: c.days };
   });
 }
 

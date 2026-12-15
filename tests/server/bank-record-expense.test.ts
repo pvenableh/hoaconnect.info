@@ -19,6 +19,8 @@ vi.mock("#core/server/utils/directus-graphql", async (orig) => {
 
 const V = { fpl: uuid(801), theirs: uuid(802) };
 const SAME = uuid(811);
+const APPROVED = uuid(812);
+const SUBMITTED = uuid(813);
 
 function db(): Db {
   const base = seed();
@@ -49,10 +51,15 @@ function db(): Db {
       tx("pending", { pending: true }),
       tx("deposit", { amount: "300.00" }),
       tx("removed", { removed_at: "2027-02-04T00:00:00Z" }),
+      tx("appr", { amount: "-1200.00", date: "2027-02-10" }),
+      tx("subm", { amount: "-640.00", date: "2027-02-12" }),
+      tx("late", { amount: "-1200.00", date: "2027-04-30" }),
       tx("same", { amount: "-777.00", date: "2027-02-06" }),
       tx("linked", { match_kind: "ignored" }),
     ],
     payment_expenses: [
+      { id: APPROVED, organization: ORG, title: "Elevator contract", vendor: "Otis", amount: 1200, status: "approved", expense_date: "2027-01-20", approval: null, project: null, receipt: null, entered_by: uuid(5) },
+      { id: SUBMITTED, organization: ORG, title: "Gate repair", vendor: "Gates Inc", amount: 640, status: "submitted", expense_date: "2027-02-01", approval: null, project: null, receipt: null, entered_by: uuid(5) },
       { id: SAME, organization: ORG, title: "Pool service", vendor: "Splash", amount: 777, status: "paid", paid_date: "2027-02-04", expense_date: "2027-02-04" },
     ],
     money_approvals: [],
@@ -65,9 +72,13 @@ let cap: MoneyCapture;
 let record: (e: any) => Promise<any>;
 let candidates: (e: any) => Promise<any>;
 let link: (e: any) => Promise<any>;
+let pay: (e: any) => Promise<any>;
 
 const row = (id: string) => state.db.bank_transactions!.find((r) => r.id === id)!;
 const expenses = () => state.db.payment_expenses!;
+const BASE = 3;
+const mine = () => expenses().filter((x) => x.paid_at_bank);
+const counted = () => expenses().filter((x) => ["submitted", "approved", "paid"].includes(String(x.status)));
 const call = (id: string, over: Record<string, unknown> = {}) => record(ev({ params: { id }, body: { orgId: ORG, category: "utilities", ...over } }));
 const reason = (p: Promise<any>) => p.then(() => null, (e) => e.data?.reason ?? e.statusCode ?? "error");
 
@@ -82,6 +93,7 @@ beforeAll(async () => {
   record = (await import("#core/server/api/org/bank/transactions/[id]/record-expense.post")).default;
   candidates = (await import("#core/server/api/org/bank/transactions/[id]/expense-candidates.get")).default;
   link = (await import("#core/server/api/org/bank/transactions/[id].patch")).default;
+  pay = (await import("#core/server/api/org/expenses/[id]/pay.post")).default;
 });
 
 beforeEach(() => {
@@ -95,7 +107,7 @@ afterEach(() => vi.unstubAllEnvs());
 describe("Record as Expense from a bank row", () => {
   it("books a categorised paid expense from the row, linked, paid at the bank, no approval", async () => {
     const res = await call("out");
-    const [e] = expenses().filter((x) => x.id !== SAME);
+    const [e] = mine();
     expect(e).toMatchObject({ id: res.expense.id, organization: ORG, category: "utilities", amount: 300, status: "paid", paid_at_bank: true, paid_date: "2027-02-03", expense_date: "2027-02-03", fund: null, vendor: null, vendor_ref: null });
     expect(e!.title).toBe("FPL DIRECT DEBIT");
     expect(row("out")).toMatchObject({ match_kind: "expense", expense: e!.id, matched_by: PERSONAS.admin.userId });
@@ -119,7 +131,7 @@ describe("Record as Expense from a bank row", () => {
   it("will not save a vendor outside the directory", async () => {
     expect(await reason(call("out", { vendor: V.theirs }))).toBe("vendor_not_in_directory");
     expect(await reason(call("out", { vendor: uuid(999) }))).toBe("vendor_not_in_directory");
-    expect(expenses()).toHaveLength(1);
+    expect(expenses()).toHaveLength(BASE);
     expect(row("out").match_kind).toBe("none");
   });
 
@@ -148,19 +160,19 @@ describe("Record as Expense from a bank row", () => {
     const c = await candidates(ev({ params: { id: "same" }, query: { orgId: ORG } }));
     expect(c.candidates).toEqual([expect.objectContaining({ id: SAME, title: "Pool service", amount: 777 })]);
     expect(await reason(call("same"))).toBe("matching_expense");
-    expect(expenses()).toHaveLength(1);
+    expect(expenses()).toHaveLength(BASE);
 
     // Link it instead: one expense, the row matched to it.
     await link(ev({ params: { id: "same" }, body: { orgId: ORG, expense: SAME } }));
     expect(row("same")).toMatchObject({ match_kind: "expense", expense: SAME });
-    expect(expenses()).toHaveLength(1);
+    expect(expenses()).toHaveLength(BASE);
 
     // Or say it is a different one.
     state.db = db();
     const made = await call("same", { confirmNew: true });
     expect(expenses().filter((x) => x.paid_at_bank)).toHaveLength(1);
     expect(made.created).toBe(true);
-    expect(expenses()).toHaveLength(2);
+    expect(expenses()).toHaveLength(BASE + 1);
   });
 
   it("an expense another row has already taken is not offered", async () => {
@@ -175,7 +187,7 @@ describe("Record as Expense from a bank row", () => {
     for (const [id, why] of [["old", "before_start"], ["upload", "not_found"], ["pending", "row_pending"], ["removed", "row_removed"], ["deposit", "not_an_outflow"], ["linked", "already_matched"]] as const) {
       expect(await reason(call(id)), id).toBe(why);
     }
-    expect(expenses()).toHaveLength(1);
+    expect(expenses()).toHaveLength(BASE);
   });
 
   it("asks for a category, and is for those who may match rows", async () => {
@@ -183,7 +195,7 @@ describe("Record as Expense from a bank row", () => {
     expect(await reason(call("out", { category: undefined }))).toBe("bad_body");
     state.who = PERSONAS.owner;
     expect(await reason(call("out"))).toBe(403);
-    expect(expenses()).toHaveLength(1);
+    expect(expenses()).toHaveLength(BASE);
   });
 
   it("after Unlink the expense stays, is offered back, and is not made again", async () => {
@@ -210,5 +222,39 @@ describe("Record as Expense from a bank row", () => {
     const counted = expenses().filter((x) => x.paid_at_bank && x.status !== "void");
     expect(counted).toHaveLength(1);
     expect(row("out")).toMatchObject({ match_kind: "expense", expense: second.expense.id });
+  });
+});
+
+describe("an expense not yet paid is the same spending (the debit finds it)", () => {
+  it("offers an approved match with its status, from its expense date, and will not make a second", async () => {
+    const c = await candidates(ev({ params: { id: "appr" }, query: { orgId: ORG } }));
+    expect(c.candidates).toEqual([expect.objectContaining({ id: APPROVED, status: "approved", title: "Elevator contract", date: "2027-01-20" })]);
+    expect(await reason(call("appr"))).toBe("matching_expense");
+    expect(mine()).toHaveLength(0);
+  });
+
+  it("the window: 5 days before to 45 after the expense date, not a debit months later", async () => {
+    const late = await candidates(ev({ params: { id: "late" }, query: { orgId: ORG } }));
+    expect(late.candidates).toEqual([]);
+  });
+
+  it("marking the approved one paid on the row's day, then linking, leaves one counted expense", async () => {
+    await pay(ev({ params: { id: APPROVED }, body: { orgId: ORG, paidDate: "2027-02-10", reference: "Bank: FPL DIRECT DEBIT" } }));
+    expect(expenses().find((x) => x.id === APPROVED)).toMatchObject({ status: "paid", paid_date: "2027-02-10", paid_without_approval: false });
+    await link(ev({ params: { id: "appr" }, body: { orgId: ORG, expense: APPROVED } }));
+    expect(row("appr")).toMatchObject({ match_kind: "expense", expense: APPROVED });
+    expect(counted().filter((x) => x.amount === 1200)).toHaveLength(1);
+    expect(mine()).toHaveLength(0);
+  });
+
+  it("names a submitted match and leaves its round alone; it cannot be linked until paid", async () => {
+    const c = await candidates(ev({ params: { id: "subm" }, query: { orgId: ORG } }));
+    expect(c.candidates).toEqual([expect.objectContaining({ id: SUBMITTED, status: "submitted" })]);
+    expect(await reason(link(ev({ params: { id: "subm" }, body: { orgId: ORG, expense: SUBMITTED } })))).toBe("bad_expense");
+    expect(expenses().find((x) => x.id === SUBMITTED)).toMatchObject({ status: "submitted", approval: null });
+    expect(state.db.money_approvals).toHaveLength(0);
+    // Recording a separate expense stays possible by saying so.
+    const made = await call("subm", { confirmNew: true });
+    expect(made.created).toBe(true);
   });
 });
