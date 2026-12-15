@@ -30,6 +30,15 @@ export function meetingViewerOf(context: Pick<RoleContext, "active" | "residency
   };
 }
 
+/**
+ * May this person mark minutes approved (docs/spec-meeting-papers.md)? An admin or a current board
+ * seat, whether or not they work meetings. The papers read says so to the page, and the approve
+ * route decides by it: one rule, so a button shown is a button that works.
+ */
+export function mayApproveMinutes(context: Pick<RoleContext, "hats">, viewer: MeetingViewer): boolean {
+  return context.hats?.admin === true || (viewer.active && viewer.board);
+}
+
 /** What the member meetings page, the feed and the home's Up next show. */
 export const MEMBER_MEETING_FIELDS = [
   "id", "title", "type", "status", "meeting_date", "end_date", "location", "virtual_url", "agenda", "minutes",

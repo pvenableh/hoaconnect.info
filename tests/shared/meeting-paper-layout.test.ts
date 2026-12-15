@@ -173,10 +173,13 @@ describe("minutes", () => {
         { hoa_member: { first_name: "Ann", last_name: "Lee" }, attendance: "absent", role_at_meeting: "Treasurer" },
         { hoa_member: null, attendance: "present" },
         { hoa_member: { first_name: "Bo", last_name: "" }, attendance: "odd" },
+        { hoa_member: { first_name: "Cy", last_name: "Day" }, attendance: "present", role_at_meeting: "Attendee" },
       ])
     ).toEqual([
       { name: "Ann Lee", attendance: "absent", role: "Treasurer" },
       { name: "Bo", attendance: null, role: null },
+      // "Attendee" is not a role worth printing: the page leaves it out, and so does the PDF.
+      { name: "Cy Day", attendance: "present", role: null },
     ]);
     expect(attendeesFromRows(null)).toEqual([]);
   });

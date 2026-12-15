@@ -38,6 +38,8 @@ export interface MeetingPaperWorkResponse {
   paper: MeetingPaperWork | null;
   /** Minutes only: the meeting's recorded quorum, "met" or "not_met"; null when not recorded. */
   quorum?: "met" | "not_met" | null;
+  /** Minutes only: this person may mark them approved (an admin or a board seat). Absent when they may not. */
+  may_approve?: true;
   /** With no paper yet: the old text field turned into blocks, saved only when someone saves. */
   seed: PaperBlock[];
 }
@@ -47,4 +49,6 @@ export interface MeetingPaperMemberResponse {
   paper: MeetingPaperMember | null;
   /** Minutes only, and only once they are posted: the recorded quorum; null when not recorded. */
   quorum?: "met" | "not_met" | null;
+  /** Minutes only: this person may mark them approved (an admin or a board seat). Absent when they may not. */
+  may_approve?: true;
 }

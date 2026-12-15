@@ -32,10 +32,16 @@ const nameOf = (a: AttendeeInput): string => {
   return `${m.first_name ?? ""} ${m.last_name ?? ""}`.trim() || "A member";
 };
 
+/** The role to print beside a name, or null: "Attendee" is what everyone there was, on the page and in the PDF alike. */
+export const attendeeRole = (role: string | null | undefined): string | null => {
+  const r = role?.trim();
+  return r && r !== "Attendee" ? r : null;
+};
+
 export function attendanceSummary(attendees: readonly AttendeeInput[] | null | undefined): AttendanceSummary {
   const out: AttendanceSummary = { present: [], proxy: [], excused: [], absent: [], total: 0 };
   for (const a of attendees ?? []) {
-    const role = a.role_at_meeting && a.role_at_meeting !== "Attendee" ? a.role_at_meeting : null;
+    const role = attendeeRole(a.role_at_meeting);
     const key: Attendance = a.attendance === "absent" || a.attendance === "excused" || a.attendance === "proxy" ? a.attendance : "present";
     out[key].push({ name: nameOf(a), role });
     out.total++;

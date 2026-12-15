@@ -13,6 +13,7 @@
  *
  * Pure: no Nuxt, no Directus, no jsPDF.
  */
+import { attendeeRole } from "./attendance";
 import type { CalloutBlock, ItemBlock, PaperBlock, PaperKind, PaperStatus } from "./blocks";
 import { gatherDecisions, resultText } from "./decisions";
 import { paperRows } from "./numbering";
@@ -334,7 +335,7 @@ export function attendeesFromRows(rows: unknown): PaperLayoutAttendee[] {
     const name = m && typeof m === "object" ? [m.first_name, m.last_name].filter(Boolean).join(" ") : "";
     if (!name) continue;
     const a = r.attendance;
-    out.push({ name, attendance: a === "present" || a === "absent" || a === "excused" || a === "proxy" ? a : null, role: r.role_at_meeting ?? null });
+    out.push({ name, attendance: a === "present" || a === "absent" || a === "excused" || a === "proxy" ? a : null, role: attendeeRole(r.role_at_meeting) });
   }
   return out;
 }

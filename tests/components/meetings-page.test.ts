@@ -9,6 +9,7 @@ import { defineComponent, h, ref, Suspense } from "vue";
 import MeetingsPage from "../../app/components/pages/MeetingsPage.vue";
 import MeetingPaperView from "../../app/components/MeetingPaperView.vue";
 import MeetingPaperItems from "../../app/components/MeetingPaperItems.vue";
+import MeetingPaperApproveSheet from "../../app/components/MeetingPaper/ApproveSheet.vue";
 
 const year = new Date().getFullYear();
 const meetings = [
@@ -22,6 +23,7 @@ vi.stubGlobal("usePresentationsBase", () => ({ viewer: (id: string) => `/present
 vi.stubGlobal("useSelectedOrg", async () => ({ currentOrg: ref({ organization: { name: "Demo" } }), selectedOrgId: ref("org1") }));
 vi.stubGlobal("useAsyncData", async () => ({ data: ref(meetings), status: ref("success") }));
 vi.stubGlobal("useMarkItemRead", () => {});
+vi.stubGlobal("useSaving", () => ({ run: async (_k: string, fn: () => unknown) => fn(), is: () => false, root: () => {} }));
 
 const pass = (tag = "div") => defineComponent({ inheritAttrs: false, setup: (_, { slots, attrs }) => () => h(tag, attrs, slots.default?.()) });
 const AppBottomSheet = defineComponent({
@@ -36,7 +38,7 @@ async function mountPage() {
     global: {
       components: {
         PageContainer: pass(), AppPageHeader: pass("header"), AppGroupedList: defineComponent({ props: ["as"], setup: (p, { slots }) => () => h(p.as ?? "div", slots.default?.()) }),
-        AppBottomSheet, HomeRsvp, AppButton, Icon: pass("i"), AppEmptyState: pass(), NuxtLink: pass("a"), MeetingPaperView, MeetingPaperItems,
+        AppBottomSheet, HomeRsvp, AppButton, Icon: pass("i"), AppEmptyState: pass(), NuxtLink: pass("a"), MeetingPaperView, MeetingPaperItems, MeetingPaperApproveSheet, DateInput: pass(),
       },
     },
   });
@@ -140,5 +142,37 @@ describe("MeetingsPage papers", () => {
     expect(w.get("[data-testid=meeting-detail]").exists()).toBe(true);
     expect(w.find("[data-testid=meeting-agenda]").exists()).toBe(false);
     expect(w.find("[data-testid=meeting-minutes]").exists()).toBe(false);
+  });
+
+  // A board member who is not an admin reaches no /admin or /manage page: this page is where they approve.
+  const minutesOf = (over: Record<string, unknown> = {}, rest: Record<string, unknown> = {}) => ({
+    kind: "minutes",
+    paper: { status: "posted", blocks: post, posted_at: "2027-01-01T00:00:00Z", revised_at: "2027-01-12T00:00:00Z", approved_at: null, ...over },
+    ...rest,
+  });
+
+  it("offers Mark approved only to someone the server says may, and only while the minutes are not approved", async () => {
+    const button = async (answer: unknown) => (await open(2, (url) => (url.endsWith("/minutes") ? answer : none))).w.find("[data-testid=minutes-approve]").exists();
+    expect(await button(minutesOf())).toBe(false);
+    expect(await button(minutesOf({}, { may_approve: true }))).toBe(true);
+    expect(await button(minutesOf({ status: "approved", approved_at: "2027-02-11" }, { may_approve: true }))).toBe(false);
+    expect(await button({ kind: "minutes", paper: null, may_approve: true })).toBe(false);
+  });
+
+  it("approves the version that was read, then shows the approval", async () => {
+    let approved = false;
+    const { w, fetchMock } = await open(2, (url) => {
+      if (url.endsWith("/approve")) return (approved = true), {};
+      if (!url.endsWith("/minutes")) return none;
+      return approved ? minutesOf({ status: "approved", approved_at: "2027-02-11" }, { may_approve: true }) : minutesOf({}, { may_approve: true });
+    });
+    await w.get("[data-testid=minutes-approve]").trigger("click");
+    await w.get("[data-testid=minutes-approve-form]").trigger("submit");
+    await flushPromises();
+    const call = (fetchMock.mock.calls as any[]).find((c) => c[0].endsWith("/approve"))!;
+    expect(call[0]).toBe("/api/org/meetings/m0/papers/minutes/approve");
+    expect(call[1].body).toMatchObject({ orgId: "org1", atMeeting: null, seen: "2027-01-12T00:00:00Z" });
+    expect(w.get("[data-testid=paper-approval]").text()).toBe("Approved Feb 11, 2027");
+    expect(w.find("[data-testid=minutes-approve]").exists()).toBe(false);
   });
 });

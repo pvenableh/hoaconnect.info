@@ -49,6 +49,8 @@ export function useMeetingPaper(opts: UseMeetingPaperOptions) {
   const allMeetings = ref<any[]>([]);
   const members = ref<any[]>([]);
   const paper = ref<MeetingPaperWork | null>(null);
+  /** Minutes: the server's word on whether this person may approve them. */
+  const mayApprove = ref(false);
   const blocks = ref<PaperBlock[]>([]);
   const savedJson = ref("[]");
   const stamp = ref<string | null>(null);
@@ -98,6 +100,7 @@ export function useMeetingPaper(opts: UseMeetingPaperOptions) {
       }
       const res = await $fetch<MeetingPaperWorkResponse>(papersUrl(), { query: { orgId } });
       adopt(res.paper, res.seed ?? []);
+      mayApprove.value = res.may_approve === true;
       conflict.value = null;
     } catch (e) {
       loadError.value = failureReason(e, `Couldn't open these ${word}. Try again.`);
@@ -208,6 +211,8 @@ export function useMeetingPaper(opts: UseMeetingPaperOptions) {
     else toast.warning(`${base}, but nobody was reached.`);
   }
   async function confirmPost() {
+    // Still counting: posting now would silently tell nobody, and the same version cannot be posted again to fix it.
+    if (!notice.value) return;
     await posting.run("post", async () => {
       try {
         const res = await $fetch<{ paper: MeetingPaperWork; notice?: any }>(papersUrl("/post"), {
@@ -237,7 +242,7 @@ export function useMeetingPaper(opts: UseMeetingPaperOptions) {
       try {
         const res = await $fetch<{ paper: MeetingPaperWork }>(papersUrl("/approve"), {
           method: "POST",
-          body: { orgId: opts.orgId.value, date, atMeeting },
+          body: { orgId: opts.orgId.value, date, atMeeting, seen: paper.value?.revised_at ?? paper.value?.posted_at ?? null },
         });
         paper.value = res.paper;
         stamp.value = res.paper.date_updated;
@@ -282,6 +287,7 @@ export function useMeetingPaper(opts: UseMeetingPaperOptions) {
     allMeetings,
     members,
     paper,
+    mayApprove,
     blocks,
     savedJson,
     stamp,

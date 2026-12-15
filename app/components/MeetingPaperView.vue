@@ -167,11 +167,11 @@ const noteText = (b: Extract<PaperBlock, { type: "callout" }>) => (b.kind === "n
 <style scoped>
 /* A boxed table that stands out from the text: a heavy accent edge and a tint. */
 .paper-callout {
-  border: 1px solid var(--theme-border, currentColor);
+  border: 1px solid var(--theme-border-primary);
   border-left: 4px solid var(--primary);
   border-radius: 0.5rem;
   padding: 0.75rem;
-  background: var(--theme-bg-subtle, transparent);
+  background: var(--theme-bg-tertiary);
 }
 .paper-callout__title {
   margin-bottom: 0.5rem;
@@ -193,7 +193,7 @@ const noteText = (b: Extract<PaperBlock, { type: "callout" }>) => (b.kind === "n
   white-space: nowrap;
 }
 .paper-table tbody tr + tr {
-  border-top: 1px solid var(--theme-border, currentColor);
+  border-top: 1px solid var(--theme-border-primary);
 }
 .paper-result {
   font-weight: 700;

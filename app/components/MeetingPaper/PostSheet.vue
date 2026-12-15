@@ -62,7 +62,7 @@ const why = computed(() => {
 
 <template>
   <AppBottomSheet :open="open" :title="title" description="One step, in this order." size="sm" @update:open="emit('update:open', $event)">
-    <form :ref="root" class="space-y-4 py-2" data-testid="paper-post-form" @submit.prevent="emit('confirm')">
+    <form :ref="root" class="space-y-4 py-2" data-testid="paper-post-form" @submit.prevent="notice && emit('confirm')">
       <ol class="list-decimal space-y-1 pl-5 text-sm t-text">
         <li>Freezes what you wrote as the posted {{ word }}.</li>
         <li>Shows it on the meeting page to everyone the meeting is open to.</li>
@@ -83,7 +83,8 @@ const why = computed(() => {
       </div>
       <div class="flex justify-end gap-2">
         <AppButton type="button" variant="outline" @click="emit('update:open', false)">Cancel</AppButton>
-        <AppButton type="submit" :saving="saving" saving-label="Posting…" data-testid="paper-post-confirm">{{ revising ? "Post changes" : "Post" }}</AppButton>
+        <!-- Not until the count is in: a post made while counting would tell nobody. -->
+        <AppButton type="submit" :disabled="!notice" :saving="saving" saving-label="Posting…" data-testid="paper-post-confirm">{{ revising ? "Post changes" : "Post" }}</AppButton>
       </div>
     </form>
   </AppBottomSheet>
