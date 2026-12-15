@@ -1105,8 +1105,9 @@ Status: built 2026-12-15. Field applied by Peter (3 rows, all `fund_move`; none 
 every writer and reader uses it and the sentence matching is gone. **After the next deploy, run
 `pnpm add:fund-transfer-kind` once more** (dry run, then `--apply`). Conductor, 2026-12-15: merged `a6c2682c`;
 full suite 12,625 in 830 files, typecheck clean, lint 67, audits 31, books balance on payments-test, demo and
-demo-classic with rule 27 (transition-test 1/2/13 as known). Not yet seen in a browser: confirming a pair on the
-Bank page, proposing a transfer on Funds.
+demo-classic with rule 27 (transition-test 1/2/13 as known). Seen in a browser on demo-classic (2026-12-15):
+proposing, the board's headline, a pair already recorded, and the question on an unrecorded pair (its save is
+covered by tests only). Nothing to fix.
 
 **The field.** `fund_transfers.kind`, string, not null, default `fund_move`:
 
