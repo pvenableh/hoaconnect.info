@@ -13,6 +13,7 @@ const at = (id: string) => `<span class="mention" data-type="mention" data-id="$
 beforeEach(() => {
   editComment.mockClear();
   vi.stubGlobal("inject", inject);
+  vi.stubGlobal("$fetch", async () => ({ people: [], notes: null }));
   vi.stubGlobal("useConfirm", () => ({ confirm: async () => true }));
   vi.stubGlobal("useRuntimeConfig", () => ({ public: { directus: { url: "http://d" } } }));
   vi.stubGlobal("useDirectusAuth", () => ({ user: ref({ id: "u1" }) }));

@@ -88,14 +88,22 @@ export function buildCommentTree(flat: Comment[]): CommentNode[] {
 }
 
 /**
- * The user ids @mentioned in a comment's HTML, as ChannelEditor (TipTap's
+ * The people @mentioned in a comment's HTML, as ChannelEditor (TipTap's
  * Mention) writes them, each once and in order. Browser only.
  */
-export function mentionedUserIds(html: string): string[] {
+export function mentionsIn(html: string): { id: string; label: string }[] {
+  if (!html.includes("data-id")) return [];
   const doc = new DOMParser().parseFromString(html, "text/html");
-  const ids = [...doc.querySelectorAll('[data-type="mention"][data-id]')].map((el) => el.getAttribute("data-id") ?? "");
-  return [...new Set(ids.filter(Boolean))];
+  const found = new Map<string, string>();
+  for (const el of doc.querySelectorAll('[data-type="mention"][data-id]')) {
+    const id = el.getAttribute("data-id");
+    if (id && !found.has(id)) found.set(id, (el.getAttribute("data-label") ?? "").trim());
+  }
+  return [...found].map(([id, label]) => ({ id, label }));
 }
+
+/** Their user ids. */
+export const mentionedUserIds = (html: string): string[] => mentionsIn(html).map((m) => m.id);
 
 /**
  * Internal notes read and written through a route instead of Directus, for a

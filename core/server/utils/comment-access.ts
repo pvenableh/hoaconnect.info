@@ -23,12 +23,16 @@
  *
  * An internal note or a hidden comment is for that thread's staff alone.
  * Everything is read in ONE request. Fails closed: an unreadable answer is no one.
+ *
+ * The @ list offers people by the same rule (mentionablePeople), so it never
+ * offers someone the mention would not reach.
  */
 import type { ReadSpec } from "./directus-graphql";
 import { helperAreasFrom } from "./access-snapshot";
 import { meetingByIdSpec, meetingCommentsFor, meetingViewerOf } from "./meeting-audience";
 import { decisionCommentsFor } from "./decision-comments";
 import { ideaCommentsFor } from "./idea-comments";
+import { displayName } from "#core/shared/members/display-name";
 import { pickMembership, ROLE_MEMBERSHIP_FIELDS, serverRoleIds } from "./role-context";
 import { canSeeDecision, decisionViewerOf } from "#core/shared/decisions/access";
 import { canSeeIdea, ideaViewerOf } from "#core/shared/ideas/access";
@@ -106,74 +110,172 @@ export function mayReadComment(comment: CommentAccessRow, target: any, who: { us
   }
 }
 
+interface Reader {
+  userId: string;
+  /** Their `hoa_members` row, with the login's id, role, and what `PERSON_FIELDS` adds. */
+  membership: any;
+  context: RoleContext;
+}
+
+/** What the @ list shows of a person, read only when it is asked for. */
+const PERSON_FIELDS = ["first_name", "last_name", "user.first_name", "user.last_name", "user.email", "user.avatar"];
+
+/**
+ * The thread's record and the role context of each active member here: those
+ * among `who`, or all of them. ONE request, with `extra` in it. Throws when unreadable.
+ */
+async function threadPeople(
+  orgId: string,
+  target: ReadSpec,
+  who: readonly string[] | "everyone",
+  fields: readonly string[] = [],
+  extra: Record<string, ReadSpec> = {}
+): Promise<{ target: any; people: Reader[]; extra: Record<string, any[]> }> {
+  const now = new Date();
+  const org = { _eq: orgId };
+  const them = who === "everyone" ? {} : { user: { _in: [...who] } };
+  const rows = (await readItemsBatch({
+    ...extra,
+    target,
+    members: {
+      collection: "hoa_members",
+      filter: { organization: org, ...them, status: { _eq: "active" } },
+      fields: [...ROLE_MEMBERSHIP_FIELDS, "user.id", "user.role", ...fields],
+      limit: -1,
+    },
+    terms: {
+      collection: "hoa_board_members",
+      filter: { hoa_member: { organization: org, ...them }, status: { _eq: "published" } },
+      fields: ["title", "hoa_member", "status", "term_start", "term_end"],
+      limit: -1,
+    },
+    teams: {
+      collection: "hoa_team_members",
+      filter: { organization: org, ...them },
+      fields: ["user", "team.id", "team.status", "team.organization"],
+      limit: -1,
+    },
+    restrictions: {
+      collection: "hoa_member_restrictions",
+      filter: { member: { organization: org, ...them } },
+      fields: ["member", "starts_at", "ends_at", "lifted_at"],
+      limit: -1,
+    },
+    areaGrants: {
+      collection: "hoa_area_grants",
+      filter: { organization: org, _or: [{ ends_at: { _null: true } }, { ends_at: { _gt: now.toISOString() } }] },
+      fields: ["id", "organization", "area", "member", "team", "starts_at", "ends_at"],
+      limit: -1,
+    },
+  })) as Record<string, any[]>;
+
+  const roles = serverRoleIds();
+  const today = todayUtc(now);
+  const byUser = new Map<string, any[]>();
+  for (const m of rows.members ?? []) {
+    const userId = idOf(m.user);
+    if (userId) byUser.set(userId, [...(byUser.get(userId) ?? []), m]);
+  }
+  const people = [...byUser].map(([userId, memberships]): Reader => {
+    const membership: any = pickMembership(memberships);
+    const terms = (rows.terms ?? []).filter((t) => idOf(t.hoa_member) === membership.id && isCurrentBoardTerm(t, today));
+    const helperAreas = helperAreasFrom(
+      {
+        userId,
+        orgId,
+        mine: [membership],
+        teams: (rows.teams ?? []).filter((t) => idOf(t.user) === userId),
+        restrictions: rows.restrictions ?? [],
+        areaGrants: rows.areaGrants ?? [],
+      },
+      now
+    );
+    const context = resolveRoleContext(membership, terms, null, { userId, globalRoleId: idOf(membership.user?.role), roles, orgId, helperAreas });
+    return { userId, membership, context };
+  });
+  return { target: rows.target?.[0] ?? null, people, extra: rows };
+}
+
 /** The people among `userIds` who may read `comment`, a row of `orgId`. */
 export async function commentReaders(orgId: string, comment: CommentAccessRow, userIds: readonly string[]): Promise<string[]> {
   const ids = [...new Set(userIds)];
-  const target = targetSpec(orgId, String(comment.target_collection ?? ""), String(comment.target_id ?? ""));
-  if (!ids.length || !target) return [];
-
-  const now = new Date();
-  const them = { _in: ids };
-  const org = { _eq: orgId };
+  const spec = targetSpec(orgId, String(comment.target_collection ?? ""), String(comment.target_id ?? ""));
+  if (!ids.length || !spec) return [];
   try {
-    const rows = await readItemsBatch({
-      target,
-      members: {
-        collection: "hoa_members",
-        filter: { organization: org, user: them, status: { _eq: "active" } },
-        fields: [...ROLE_MEMBERSHIP_FIELDS, "user.id", "user.role"],
-        limit: -1,
-      },
-      terms: {
-        collection: "hoa_board_members",
-        filter: { hoa_member: { organization: org, user: them }, status: { _eq: "published" } },
-        fields: ["title", "hoa_member", "status", "term_start", "term_end"],
-        limit: -1,
-      },
-      teams: {
-        collection: "hoa_team_members",
-        filter: { organization: org, user: them },
-        fields: ["user", "team.id", "team.status", "team.organization"],
-        limit: -1,
-      },
-      restrictions: {
-        collection: "hoa_member_restrictions",
-        filter: { member: { organization: org, user: them } },
-        fields: ["member", "starts_at", "ends_at", "lifted_at"],
-        limit: -1,
-      },
-      areaGrants: {
-        collection: "hoa_area_grants",
-        filter: { organization: org, _or: [{ ends_at: { _null: true } }, { ends_at: { _gt: now.toISOString() } }] },
-        fields: ["id", "organization", "area", "member", "team", "starts_at", "ends_at"],
-        limit: -1,
-      },
-    });
-    const row = rows.target?.[0];
-    if (!row) return [];
-
-    const roles = serverRoleIds();
-    const today = todayUtc(now);
-    return ids.filter((userId) => {
-      const membership: any = pickMembership((rows.members ?? []).filter((m) => idOf(m.user) === userId));
-      if (!membership) return false;
-      const terms = (rows.terms ?? []).filter((t) => idOf(t.hoa_member) === membership.id && isCurrentBoardTerm(t, today));
-      const helperAreas = helperAreasFrom(
-        {
-          userId,
-          orgId,
-          mine: [membership],
-          teams: (rows.teams ?? []).filter((t) => idOf(t.user) === userId),
-          restrictions: rows.restrictions ?? [],
-          areaGrants: rows.areaGrants ?? [],
-        },
-        now
-      );
-      const context = resolveRoleContext(membership, terms, null, { userId, globalRoleId: idOf(membership.user?.role), roles, orgId, helperAreas });
-      return mayReadComment(comment, row, { userId, context });
-    });
+    const { target, people } = await threadPeople(orgId, spec, ids);
+    const readers = new Set(people.filter((p) => mayReadComment(comment, target, p)).map((p) => p.userId));
+    return ids.filter((id) => readers.has(id));
   } catch (e) {
     console.warn("[comment-access] could not decide who may read a comment; nobody", (e as Error).message);
     return [];
   }
+}
+
+/** A person the @ list offers. */
+export interface MentionablePerson {
+  id: string;
+  name: string;
+  avatar: string | null;
+  /** For the community's admins only, who read it anyway: members never read a neighbour's. */
+  email?: string | null;
+}
+
+export interface Mentionable {
+  /** Who may read the comment being edited, or a new public one; never the caller. By name. */
+  people: MentionablePerson[];
+  /**
+   * The ids among them who may read an internal note here. Null for a caller
+   * who may not read one: a resident is never told who is left out of what.
+   */
+  notes: string[] | null;
+}
+
+/**
+ * Who a comment's @ list may offer the caller: the people an @mention in it
+ * would reach, by the rule above. `commentId`: the comment being edited, judged
+ * as it is stored (internal, hidden). Null when there is no such thread, or the
+ * caller may not read it. Throws when unreadable.
+ */
+export async function mentionablePeople(
+  orgId: string,
+  thread: { collection: string; id: string; commentId?: string | null },
+  caller: { userId: string; appAdmin: boolean }
+): Promise<Mentionable | null> {
+  const spec = targetSpec(orgId, thread.collection, thread.id);
+  if (!spec) return null;
+  const on = { target_collection: thread.collection, target_id: thread.id };
+  const edited: ReadSpec = {
+    collection: "hoa_comments",
+    filter: {
+      id: { _eq: thread.commentId },
+      organization: { _eq: orgId },
+      target_collection: { _eq: thread.collection },
+      target_id: { _eq: thread.id },
+      status: { _neq: "deleted" },
+    },
+    fields: ["id", "target_collection", "target_id", "is_internal", "is_hidden", "user_created"],
+    limit: 1,
+  };
+  const { target, people, extra } = await threadPeople(orgId, spec, "everyone", PERSON_FIELDS, thread.commentId ? { edited } : {});
+  const comment: CommentAccessRow | undefined = thread.commentId ? extra.edited?.[0] : { ...on, user_created: caller.userId };
+  if (!target || !comment) return null;
+
+  const note: CommentAccessRow = { ...on, is_internal: true, user_created: caller.userId };
+  const me = people.find((p) => p.userId === caller.userId);
+  const callerReads = (c: CommentAccessRow) => caller.appAdmin || (!!me && mayReadComment(c, target, me));
+  if (!callerReads(comment)) return null;
+
+  const offered = people.filter((p) => p.userId !== caller.userId && mayReadComment(comment, target, p));
+  const admin = caller.appAdmin || me?.context.hats.admin === true;
+  return {
+    people: offered
+      .map(({ userId, membership: m }) => ({
+        id: userId,
+        name: displayName(m, m.user),
+        avatar: idOf(m.user?.avatar),
+        ...(admin ? { email: (m.user?.email as string | null) ?? null } : {}),
+      }))
+      .sort((a, b) => a.name.localeCompare(b.name)),
+    notes: callerReads(note) ? offered.filter((p) => mayReadComment(note, target, p)).map((p) => p.userId) : null,
+  };
 }

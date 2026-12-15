@@ -203,6 +203,8 @@ describe("CommentComposer as staff Reply", () => {
   const createComment = vi.fn(async () => ({}));
   vi.stubGlobal("useComments", () => ({ createComment }));
   vi.stubGlobal("usePostingPause", () => ({ paused: ref(false), composerLine: ref("") }));
+  vi.stubGlobal("useRuntimeConfig", () => ({ public: { directus: { url: "http://d" } } }));
+  vi.stubGlobal("useDirectusAuth", () => ({ user: ref({ id: "u1" }) }));
   const AppSwitch = defineComponent({
     props: ["modelValue", "id"],
     emits: ["update:modelValue"],
