@@ -8,6 +8,7 @@ import { toast } from "vue-sonner";
 import { authorizationMethodLabel, autopayAuthorizationText } from "#core/shared/billing/autopay-authorization";
 import type { AutopayScope } from "#core/shared/billing/autopay";
 import type { AutopayView } from "#core/shared/billing/autopay-view";
+import { failureReason } from "#core/shared/failure-reason";
 
 const props = defineProps<{
   open: boolean;
@@ -106,7 +107,7 @@ async function turnOn() {
       emit("saved");
       emit("close");
     } catch (err: any) {
-      error.value = err?.data?.message || "Autopay could not be turned on. Try again.";
+      error.value = failureReason(err, "Autopay could not be turned on. Try again.");
     }
   });
 }

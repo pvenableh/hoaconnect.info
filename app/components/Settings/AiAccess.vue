@@ -24,6 +24,7 @@ import {
 } from "#core/shared/ai/access";
 import { AI_GROUP_LABELS, AI_SURFACE_LABELS, reachOf, type AiPerson } from "#core/shared/ai/people";
 import { featureState } from "#core/shared/features/feature-state";
+import { failureReason } from "#core/shared/failure-reason";
 
 const props = defineProps<{
   orgId: string;
@@ -95,7 +96,7 @@ function send(change: Change, failed: string): Promise<boolean> {
       await $fetch("/api/org/ai-access", { method: "PATCH", body: { orgId, ...change } });
       return true;
     } catch (e: any) {
-      toast.error(e?.data?.message || failed);
+      toast.error(failureReason(e, failed));
       reread = true;
       return false;
     }

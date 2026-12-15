@@ -19,6 +19,7 @@
 import { useEventListener, useMediaQuery } from "@vueuse/core";
 import type { MapSpace, OwnSpace, Space, SpaceMap } from "#core/app/composables/useSpaces";
 import type { CanvasMark } from "~/components/spaces/SpaceMapCanvas.vue";
+import { failureReason } from "#core/shared/failure-reason";
 
 definePageMeta({
   middleware: ["auth", "subscription"],
@@ -37,7 +38,7 @@ const { data, status, error, refresh } = await useAsyncData(
   { server: false, default: () => ({ spaces: [] as Space[], maps: [] as SpaceMap[] }) }
 );
 const pending = computed(() => status.value === "idle" || status.value === "pending");
-const errorText = computed(() => (error.value?.data as { statusMessage?: string } | undefined)?.statusMessage || "Your spaces could not be loaded.");
+const errorText = computed(() => failureReason(error.value, "Your spaces could not be loaded."));
 
 const own = computed(() => (data.value?.spaces ?? []).filter((s): s is OwnSpace => s.kind === "own"));
 

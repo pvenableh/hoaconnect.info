@@ -19,6 +19,7 @@
  */
 import { toast } from "vue-sonner";
 import { describeGrace } from "#core/shared/transition/grace";
+import { failureReason } from "#core/shared/failure-reason";
 
 const props = defineProps<{ orgId: string; orgName?: string }>();
 const emit = defineEmits<{ (e: "completed"): void }>();
@@ -133,7 +134,7 @@ async function runPreview() {
       },
     });
   } catch (e: any) {
-    previewError.value = e?.data?.statusMessage || e?.data?.message || e?.message || "Could not plan the transition.";
+    previewError.value = failureReason(e, "Could not plan the transition.");
   } finally {
     previewing.value = false;
   }
@@ -192,7 +193,7 @@ async function execute() {
       // was offboarded and one who has to guess.
       const data = e?.data?.data as ExecuteResponse | undefined;
       executeError.value =
-        e?.data?.statusMessage || e?.data?.message || e?.message || "The transition could not be completed.";
+        failureReason(e, "The transition could not be completed.");
       if (data?.steps) {
         result.value = data;
         stage.value = "done";

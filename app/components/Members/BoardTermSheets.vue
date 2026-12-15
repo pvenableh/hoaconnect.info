@@ -16,6 +16,7 @@
 <script setup lang="ts">
 import { toast } from "vue-sonner";
 import { END_REASONS, OFFICES, endReasonLabel, officeLabel } from "#core/shared/responsibilities/config";
+import { failureReason } from "#core/shared/failure-reason";
 
 export interface BoardTermForSheet {
   id: string;
@@ -113,7 +114,6 @@ const canSave = computed(() => {
   return !!form.title;
 });
 
-const messageOf = (e: any, fallback: string) => e?.data?.message || e?.statusMessage || e?.message || fallback;
 
 async function save() {
   const t = props.term;
@@ -150,7 +150,7 @@ async function save() {
       emit("saved");
       emit("update:action", null);
     } catch (e) {
-      toast.error(messageOf(e, "Couldn't save that change"));
+      toast.error(failureReason(e, "Couldn't save that change"));
     }
   });
 }

@@ -9,6 +9,7 @@ import { toast } from "vue-sonner";
 import { householdWords } from "#core/shared/money/who-paid";
 import type { DeskHousehold } from "#core/shared/money/desk";
 import { usePhoneLayout } from "#core/app/composables/usePhoneLayout";
+import { failureReason } from "#core/shared/failure-reason";
 
 const props = defineProps<{
   orgId: string | null;
@@ -82,7 +83,7 @@ async function send() {
       open.value = false;
       emit("sent", sent);
     } catch (e: any) {
-      problem.value = `${sent ? `${sent} sent. ` : ""}${e?.data?.message || e?.message || "The statements didn't send."}`;
+      problem.value = `${sent ? `${sent} sent. ` : ""}${failureReason(e, "The statements didn't send.")}`;
     } finally {
       progress.value = "";
     }

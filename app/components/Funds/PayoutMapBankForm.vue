@@ -11,6 +11,7 @@
 -->
 <script setup lang="ts">
 import { loadStripe, type Stripe } from "@stripe/stripe-js";
+import { failureReason } from "#core/shared/failure-reason";
 
 const props = defineProps<{
   testMode: boolean;
@@ -56,11 +57,11 @@ async function submit() {
         account_holder_name: holder.value.trim(),
         account_holder_type: holderType.value,
       });
-      if (err || !token) throw new Error(err?.message || "Stripe didn't accept that bank account.");
+      if (err || !token) throw new Error(failureReason(err, "Stripe didn't accept that bank account."));
       await props.add({ id: token.id, last4: token.bank_account?.last4 ?? null, bankName: token.bank_account?.bank_name ?? null });
       clearNumbers();
     } catch (e: any) {
-      error.value = e?.data?.message || e?.statusMessage || e?.message || "That didn't work.";
+      error.value = failureReason(e, "That didn't work.");
     }
   });
 }

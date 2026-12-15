@@ -6,7 +6,8 @@
  * browser. The PDF itself is never sent: only one image per page.
  */
 import { MAX_ALT_TEXT_LENGTH, MAX_DECK_TITLE_LENGTH, MAX_IMPORT_PAGES, MAX_SLIDES_PER_DECK } from "./slides";
-import { requestMessage, type EditorRequest, type EditorSlide } from "./editor";
+import { failureReason } from "../failure-reason";
+import { type EditorRequest, type EditorSlide } from "./editor";
 
 export const PDF_ACCEPT = "application/pdf,.pdf";
 /** Long edge of a rendered page, in pixels. */
@@ -64,7 +65,7 @@ export function isPasswordError(e: unknown): boolean {
  */
 export function importErrorMessage(e: any, page: number): string {
   if (e?.name === "FetchError" && e?.data == null && e?.statusCode == null) return "The connection dropped. Check it and retry.";
-  return requestMessage(e, `Couldn't import page ${page}.`);
+  return failureReason(e, `Couldn't import page ${page}.`);
 }
 
 export const PASSWORD_MESSAGE = "This PDF is password-protected. Save a copy without a password and import that.";

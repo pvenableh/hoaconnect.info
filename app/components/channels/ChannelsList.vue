@@ -2,6 +2,7 @@
 import type { HoaChannel } from "#core/types/directus";
 import { toast } from "vue-sonner";
 import { isDmSlug } from "#core/shared/channels/rules";
+import { failureReason } from "#core/shared/failure-reason";
 
 const props = defineProps<{
   organizationId: string;
@@ -249,7 +250,7 @@ const saveMove = async () => {
       await refresh();
       moveTarget.value = null;
     } catch (e: any) {
-      toast.error(e?.data?.message || "Couldn't move the channel");
+      toast.error(failureReason(e, "Couldn't move the channel"));
     }
   });
 };

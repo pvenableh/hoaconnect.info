@@ -10,6 +10,7 @@ import { MAX_PROMPTS, type AiPrompt } from "#core/shared/ai/prompts";
 import { guidedReply } from "#core/shared/ai/route";
 import type { Answer } from "#core/shared/search/intents";
 import type { Passage } from "#core/shared/search/passages";
+import { failureReason } from "#core/shared/failure-reason";
 
 // Slide-over AI assistant — an ambient surface over the current page (mirrors
 // the Channels panel). Read-only: it answers org-aware questions and drafts
@@ -49,7 +50,7 @@ async function attempt(work: Promise<unknown>): Promise<boolean> {
     await work;
     return true;
   } catch (e: any) {
-    toast.error(e?.data?.message || "Couldn't save that. Try again.");
+    toast.error(failureReason(e, "Couldn't save that. Try again."));
     return false;
   }
 }
@@ -210,7 +211,7 @@ async function sendTurn(text: string, opts: { route?: "reason" } = {}) {
     } else if (err?.status === 503) {
       toast.error("AI isn't configured yet");
     } else {
-      toast.error(err?.message || "Message failed");
+      toast.error(failureReason(err, "Message failed"));
     }
   }
 }
@@ -265,7 +266,7 @@ async function purchase(packId: string) {
       // Checkout is opening: the buttons stay held until this page goes.
       await new Promise(() => {});
     } catch (err: any) {
-      toast.error(err?.message || "Could not start checkout");
+      toast.error(failureReason(err, "Could not start checkout"));
     }
   });
 }

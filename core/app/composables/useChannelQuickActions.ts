@@ -16,6 +16,7 @@
 import { toast } from "vue-sonner";
 import { createDeferredQueue } from "#core/shared/undo/deferred-commit";
 import { showUndoToast } from "#core/app/utils/undo-toast";
+import { failureReason } from "#core/shared/failure-reason";
 
 export interface QuickChannel {
   id: string;
@@ -76,7 +77,7 @@ export function useChannelQuickActions() {
         });
         unread.setMuted(ch.id, muted);
       } catch (e: any) {
-        toast.error(e?.data?.message || "Couldn't change notifications");
+        toast.error(failureReason(e, "Couldn't change notifications"));
       } finally {
         releaseMute(ch.id);
       }

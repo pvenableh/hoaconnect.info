@@ -26,6 +26,7 @@ import type { ResourceDefinition } from "./useResource";
 import { useResource } from "./useResource";
 import { useConfirm } from "./useConfirm";
 import { isUpcoming } from "../../shared/home/glances";
+import { failureReason } from "#core/shared/failure-reason";
 
 export const CHARGE_TYPE_LABEL: Record<string, string> = {
   monthly_dues: "Monthly Dues",
@@ -252,10 +253,10 @@ export function useChargesResource(orgId: Ref<string | null | undefined>, opts: 
       await resource.refresh();
     } catch (e) {
       console.error("Failed to mark paid:", e);
-      const err = e as { data?: { message?: string; statusMessage?: string }; statusCode?: number; message?: string };
+      const err = e as { statusCode?: number };
       // A refusal (4xx) will not change on a retry: the next attempt is a new payment.
       if (err?.statusCode && err.statusCode < 500) delete markKeys.value[r.id];
-      toast.error(err?.data?.message || err?.data?.statusMessage || err?.message || "Failed to mark paid");
+      toast.error(failureReason(err, "Failed to mark paid"));
     } finally {
       markingId.value = null;
     }
@@ -277,7 +278,7 @@ export function useChargesResource(orgId: Ref<string | null | undefined>, opts: 
       await resource.refresh();
     } catch (e) {
       console.error(`Failed: ${method} ${url}`, e);
-      throw new Error((e as { data?: { message?: string } })?.data?.message || FAILED, { cause: e });
+      throw new Error(failureReason(e, FAILED), { cause: e });
     } finally {
       waivingId.value = null;
     }
@@ -291,7 +292,7 @@ export function useChargesResource(orgId: Ref<string | null | undefined>, opts: 
       return true;
     } catch (e) {
       const { toast } = await import("vue-sonner");
-      toast.error((e as Error).message);
+      toast.error(failureReason(e, FAILED));
       return false;
     }
   }

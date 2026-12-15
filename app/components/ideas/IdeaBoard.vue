@@ -20,6 +20,7 @@ import type { ProjectRow } from "#core/app/composables/useProjects";
 import { useProjects } from "#core/app/composables/useProjects";
 import { IDEA_STATUS_TEXT, noteRequired } from "#core/shared/ideas/status";
 import { MAX_HIDDEN_REASON_LENGTH, MAX_STATUS_NOTE_LENGTH, type IdeaStatus } from "#core/shared/ideas/records";
+import { failureReason } from "#core/shared/failure-reason";
 
 const props = defineProps<{ detail: IdeaDetail }>();
 const emit = defineEmits<{ changed: [] }>();
@@ -33,7 +34,7 @@ const idea = computed(() => props.detail.idea);
 const can = computed(() => props.detail.can);
 const saving = useSaving();
 /** The sentence a prompt shows when its write is refused; the typed note stays. */
-const refusal = (e: any, fallback: string) => new Error(e?.data?.statusMessage || fallback);
+const refusal = (e: any, fallback: string) => new Error(failureReason(e, fallback));
 
 async function run(key: string, work: () => Promise<unknown>, fallback: string): Promise<boolean> {
   const ok = await saving.run(key, async () => {
@@ -41,7 +42,7 @@ async function run(key: string, work: () => Promise<unknown>, fallback: string):
       await work();
       return true;
     } catch (e: any) {
-      toast.error(e?.data?.statusMessage || fallback);
+      toast.error(failureReason(e, fallback));
       return false;
     }
   });
@@ -174,7 +175,7 @@ async function linkOrStart(projectId: string | null) {
       toast.success(answer.created ? "Project started" : "Project linked");
       emit("changed");
     } catch (e: any) {
-      const msg = e?.data?.statusMessage || "Couldn't link the project.";
+      const msg = failureReason(e, "Couldn't link the project.");
       if (e?.statusCode === 403 || e?.data?.data?.reason === "project_write") projectError.value = msg;
       else toast.error(msg);
     }

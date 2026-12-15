@@ -226,6 +226,7 @@
 <script setup lang="ts">
 import type { BlockSetting, ExtensionSeoMetadata } from "#core/types/directus";
 import { toast } from "vue-sonner";
+import { failureReason } from "#core/shared/failure-reason";
 
 const props = defineProps<{
   /** Its library folder files the share image with the community's other files. */
@@ -421,7 +422,7 @@ const write = async () => {
     sheet.value = null;
   } catch (error: any) {
     console.error("Failed to save SEO settings:", error);
-    toast.error(error.message || "Failed to save SEO settings");
+    toast.error(failureReason(error, "Failed to save SEO settings"));
   }
 };
 </script>

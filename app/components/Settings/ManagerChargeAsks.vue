@@ -8,6 +8,7 @@
 import type { HoaOrganization } from "#core/types/directus";
 import { toast } from "vue-sonner";
 import { managersMayAskCharges } from "#core/shared/money/charge-asks";
+import { failureReason } from "#core/shared/failure-reason";
 
 const props = defineProps<{ organization: HoaOrganization }>();
 const emit = defineEmits<{ updated: [organization: HoaOrganization] }>();
@@ -30,7 +31,7 @@ const save = (next: boolean) =>
         on.value = managersMayAskCharges(r.modules);
         emit("updated", { ...props.organization, modules: r.modules });
       } catch (e: any) {
-        toast.error(e?.data?.message || "Could not save that switch");
+        toast.error(failureReason(e, "Could not save that switch"));
       }
     },
     { choice: next }

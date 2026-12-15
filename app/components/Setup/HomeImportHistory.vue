@@ -5,6 +5,7 @@
  * stopped part way, Finish.
  */
 import { toast } from "vue-sonner";
+import { failureReason } from "#core/shared/failure-reason";
 
 const props = defineProps<{ organizationId: string }>();
 const emit = defineEmits<{ changed: [] }>();
@@ -52,7 +53,7 @@ const act = (i: PastImport, what: "undo" | "finish") =>
         await $fetch(`/api/org/setup/imports/${i.id}/${what}`, { method: "POST", body: { orgId: props.organizationId } });
         toast.success(what === "undo" ? "Import undone" : "Import finished. Nobody was invited.");
       } catch (e: any) {
-        toast.error(e?.data?.message || (what === "undo" ? "Couldn't undo the import" : "Couldn't finish the import"));
+        toast.error(failureReason(e, what === "undo" ? "Couldn't undo the import" : "Couldn't finish the import"));
       }
       await refresh();
       emit("changed");

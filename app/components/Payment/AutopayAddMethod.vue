@@ -7,6 +7,7 @@
  */
 import { loadStripe, type Stripe, type StripeElements } from "@stripe/stripe-js";
 import { onThemeChange, stripeAppearance } from "../../utils/stripe-appearance";
+import { failureReason } from "#core/shared/failure-reason";
 
 const props = defineProps<{ orgId: string; method: "us_bank_account" | "card" }>();
 const emit = defineEmits<{ added: [id: string] }>();
@@ -23,7 +24,7 @@ let elements: StripeElements | null = null;
 let setupIntentId = "";
 let stopTheme: (() => void) | undefined;
 
-const reasonOf = (err: any) => err?.data?.message || err?.message || "It could not be saved. Try again.";
+const reasonOf = (err: any) => failureReason(err, "It could not be saved. Try again.");
 
 onMounted(async () => {
   try {

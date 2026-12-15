@@ -19,6 +19,7 @@ import {
 } from "#core/shared/governing/flags";
 import { formatRecordDate } from "#core/shared/governing/labels";
 import type { GovFlag } from "#core/shared/governing/types";
+import { failureReason } from "#core/shared/failure-reason";
 
 type Brief = { id: string; citation: string | null; heading: string | null };
 
@@ -96,7 +97,7 @@ const apply = async (status: SettableFlagStatus, reason?: string) => {
       counselNote.value = "";
       emit("changed");
     } catch (error: any) {
-      toast.error(error?.data?.message || "Could not update the flag.");
+      toast.error(failureReason(error, "Could not update the flag."));
     }
   });
 };
@@ -129,7 +130,7 @@ const saveEdit = async () => {
       editing.value = false;
       emit("changed");
     } catch (error: any) {
-      toast.error(error?.data?.message || "Could not save the suggestion.");
+      toast.error(failureReason(error, "Could not save the suggestion."));
     }
   });
 };

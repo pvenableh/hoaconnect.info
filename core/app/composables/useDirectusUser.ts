@@ -1,3 +1,5 @@
+import { failureReason } from "#core/shared/failure-reason";
+
 /**
  * useDirectusUser - User-specific operations composable
  * 
@@ -25,7 +27,7 @@ export const useDirectusUser = () => {
     })
     
     if (error.value) {
-      throw new Error(error.value.message || 'Failed to fetch user data')
+      throw new Error(failureReason(error.value, 'Failed to fetch user data'))
     }
     
     return data.value
@@ -45,7 +47,7 @@ export const useDirectusUser = () => {
     })
     
     if (error.value) {
-      throw new Error(error.value.message || 'Failed to update profile')
+      throw new Error(failureReason(error.value, 'Failed to update profile'))
     }
     
     return data.value
@@ -64,7 +66,7 @@ export const useDirectusUser = () => {
         body: { email }
       })
     } catch (error: any) {
-      throw new Error(error?.data?.message || 'Failed to request password reset', { cause: error })
+      throw new Error(failureReason(error, 'Failed to request password reset'), { cause: error })
     }
   }
   
@@ -78,7 +80,7 @@ export const useDirectusUser = () => {
         body: { token, password }
       })
     } catch (error: any) {
-      throw new Error(error?.data?.message || 'Failed to reset password', { cause: error })
+      throw new Error(failureReason(error, 'Failed to reset password'), { cause: error })
     }
   }
   
@@ -96,7 +98,7 @@ export const useDirectusUser = () => {
     })
     
     if (error.value) {
-      throw new Error(error.value.message || 'Failed to fetch user')
+      throw new Error(failureReason(error.value, 'Failed to fetch user'))
     }
     
     return data.value
@@ -116,7 +118,7 @@ export const useDirectusUser = () => {
     })
     
     if (error.value) {
-      throw new Error(error.value.message || 'Failed to update user')
+      throw new Error(failureReason(error.value, 'Failed to update user'))
     }
     
     return data.value
@@ -135,7 +137,7 @@ export const useDirectusUser = () => {
     })
     
     if (error.value) {
-      throw new Error(error.value.message || 'Failed to delete user')
+      throw new Error(failureReason(error.value, 'Failed to delete user'))
     }
     
     return true
@@ -160,7 +162,7 @@ export const useDirectusUser = () => {
     })
     
     if (error.value) {
-      throw new Error(error.value.message || 'Failed to fetch users')
+      throw new Error(failureReason(error.value, 'Failed to fetch users'))
     }
     
     return data.value

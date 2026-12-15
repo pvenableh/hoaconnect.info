@@ -42,6 +42,7 @@ import {
   type EditorOption,
 } from "#core/shared/decisions/editor-form";
 import type { Poll } from "#core/app/composables/usePolls";
+import { failureReason } from "#core/shared/failure-reason";
 
 const props = defineProps<{ decisionId: string }>();
 
@@ -62,7 +63,6 @@ const form = reactive<EditorForm>(formFromDecision(null));
 const options = ref<EditorOption[]>(optionsFromDecision(null));
 const saved = ref<{ form: EditorForm; snapshot: string }>({ form: formFromDecision(null), snapshot: editorSnapshot(formFromDecision(null), options.value) });
 
-const reqMessage = (e: any, fallback: string) => e?.data?.statusMessage || e?.data?.message || e?.statusMessage || fallback;
 
 function fill(d: Poll | null) {
   decision.value = d;
@@ -82,7 +82,7 @@ async function load() {
     fill((await polls.getDecision(props.decisionId)).decision);
   } catch (e: any) {
     const code = e?.statusCode ?? e?.status;
-    loadError.value = code === 404 ? "This decision no longer exists." : code === 403 ? "Only whoever runs this community's decisions edits one." : reqMessage(e, "Couldn't load this decision.");
+    loadError.value = code === 404 ? "This decision no longer exists." : code === 403 ? "Only whoever runs this community's decisions edits one." : failureReason(e, "Couldn't load this decision.");
   } finally {
     loaded.value = true;
   }
@@ -120,7 +120,7 @@ async function run(name: string, work: () => Promise<void>, fallback: string, ho
       await work();
       return true;
     } catch (e) {
-      toast.error(reqMessage(e, fallback));
+      toast.error(failureReason(e, fallback));
       return false;
     }
   });

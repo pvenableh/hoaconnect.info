@@ -6,6 +6,7 @@
  */
 import { toast } from "vue-sonner";
 import { RSVP_LABEL, RSVP_RESPONSES, type RsvpResponse } from "#core/shared/meetings/rsvp";
+import { failureReason } from "#core/shared/failure-reason";
 
 const props = defineProps<{ meetingId: string }>();
 /** The answer was recorded (the home's stack takes the RSVP card away when its sheet closes). */
@@ -33,7 +34,7 @@ async function answer(response: RsvpResponse) {
       toast.success(response === "going" ? "See you there" : response === "maybe" ? "Marked as maybe" : "Marked as not going");
       emit("answered", response);
     } catch (e: any) {
-      toast.error(e?.data?.statusMessage || e?.data?.message || "That didn't work");
+      toast.error(failureReason(e, "That didn't work"));
     }
   });
 }

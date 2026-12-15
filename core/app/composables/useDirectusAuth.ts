@@ -1,3 +1,5 @@
+import { failureReason } from "#core/shared/failure-reason";
+
 /**
  * useDirectusAuth - Authentication composable
  *
@@ -48,7 +50,7 @@ export const useDirectusAuth = () => {
     } catch (error: any) {
       // Re-throw with proper error details for the caller to handle
       // Nuxt $fetch errors have a data property with the error details
-      const errorMessage = error?.data?.message || error?.statusMessage || error?.message || "Login failed";
+      const errorMessage = failureReason(error, "Couldn't sign you in. Try again.");
       const enhancedError = new Error(errorMessage);
       // Attach additional error data if available
       (enhancedError as any).data = error?.data;
@@ -71,7 +73,7 @@ export const useDirectusAuth = () => {
     } catch (error: any) {
       // Even if the server call fails, clear local session
       await session.clear();
-      throw new Error(error.message || "Logout failed", { cause: error });
+      throw new Error(failureReason(error, "Logout failed"), { cause: error });
     }
   };
 
@@ -92,12 +94,12 @@ export const useDirectusAuth = () => {
       });
 
       if (error.value) {
-        throw new Error(error.value.message || "Registration failed");
+        throw new Error(failureReason(error.value, "Registration failed"));
       }
 
       return data.value;
     } catch (error: any) {
-      throw new Error(error.message || "Registration failed", { cause: error });
+      throw new Error(failureReason(error, "Registration failed"), { cause: error });
     }
   };
 

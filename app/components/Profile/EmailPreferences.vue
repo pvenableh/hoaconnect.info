@@ -18,6 +18,7 @@
 import { toast } from "vue-sonner";
 import { ESSENTIAL_MAIL_EXAMPLES } from "#core/shared/email/email-class";
 import type { NotificationCategory, OptionalPaymentNotice } from "#core/shared/notifications/preferences";
+import { failureReason } from "#core/shared/failure-reason";
 
 const props = defineProps<{ orgId: string | null | undefined; orgName?: string | null }>();
 
@@ -67,7 +68,7 @@ async function setCommunity(on: boolean) {
       toast.success(on ? "You'll receive community email again" : "Community email turned off");
     } catch (e: any) {
       if (previous) sub.value = previous;
-      toast.error(e?.data?.statusMessage || "Couldn't save that. Try again.");
+      toast.error(failureReason(e, "Couldn't save that. Try again."));
     }
   });
 }

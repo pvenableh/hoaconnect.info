@@ -112,4 +112,63 @@ describe("failureReason", () => {
     expect(failureReason(undefined, "Upload failed")).toBe("Upload failed");
     expect(failureReason({ message: "  " }, "Upload failed")).toBe("Upload failed");
   });
+
+  // Bodies as Nitro's production handler sends them, read off a live h3 app.
+  const refused = (statusCode: number, body: Record<string, unknown> | undefined) =>
+    Object.assign(new Error(`[POST] "/api/directus/items": ${statusCode} Server Error`), {
+      name: "FetchError",
+      statusCode,
+      statusMessage: "Server Error",
+      data: body && { error: true, url: "/api/directus/items", statusCode, statusMessage: "Server Error", ...body },
+    });
+
+  it("reads message before the stock statusMessage", () => {
+    expect(failureReason(refused(422, { message: "That name is taken." }), "x")).toBe("That name is taken.");
+  });
+
+  it("never shows a stock Server Error", () => {
+    expect(failureReason(refused(404, { message: "" }), "Couldn't save.")).toBe("Couldn't save.");
+    expect(failureReason(refused(502, undefined), "Couldn't save.")).toBe("Couldn't save.");
+  });
+
+  it("reads a body that has only a statusMessage", () => {
+    expect(failureReason({ data: { statusMessage: "Voting has closed." } }, "x")).toBe("Voting has closed.");
+  });
+
+  it("hides what a catch-all 500 passed on", () => {
+    expect(failureReason(refused(500, { message: "relation hoa_units does not exist" }), "Couldn't save.")).toBe("Couldn't save.");
+    expect(failureReason({ errors: [{ message: "An unexpected error occurred." }], response: { status: 500 } }, "x")).toBe("x");
+  });
+
+  it("shows a 500 the route wrote for people, marked by its data", () => {
+    const said = "The transition stopped at \"Remove access\". Everything before it was applied; nothing after it was.";
+    expect(failureReason(refused(500, { message: said, data: { completed: false } }), "x")).toBe(said);
+  });
+
+  it("shows a 502 or 503 sentence", () => {
+    expect(failureReason(refused(503, { message: "Sending is not set up on this server yet." }), "x")).toBe("Sending is not set up on this server yet.");
+  });
+
+  it.each(["fetch failed", "Cannot read properties of undefined (reading 'id')", "connect ECONNREFUSED 127.0.0.1:8055", "row is not defined"])(
+    "hides runtime text a 400 passed on: %s",
+    (message) => {
+      expect(failureReason(refused(400, { message }), "Couldn't save.")).toBe("Couldn't save.");
+    },
+  );
+
+  it("hides a request line wherever it sits", () => {
+    const line = '[PATCH] "/api/org/pages/1": 422 Server Error';
+    expect(failureReason(new Error(`Save failed: ${line}`), "x")).toBe("x");
+    expect(failureReason(refused(400, { message: line }), "x")).toBe("x");
+    expect(failureReason(line, "x")).toBe("x");
+  });
+
+  it("hides the browser's own errors", () => {
+    expect(failureReason(new TypeError("Failed to fetch"), "x")).toBe("x");
+    expect(failureReason(new DOMException("The operation was aborted.", "AbortError"), "x")).toBe("x");
+  });
+
+  it("keeps a Stripe.js error's sentence", () => {
+    expect(failureReason({ type: "card_error", message: "Your card was declined." }, "x")).toBe("Your card was declined.");
+  });
 });

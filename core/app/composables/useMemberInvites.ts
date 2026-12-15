@@ -11,6 +11,7 @@
 import { toast } from "vue-sonner";
 import { residencyFor } from "#core/shared/members/residency";
 import { primaryUnit } from "#core/shared/members/roster-filters";
+import { failureReason } from "#core/shared/failure-reason";
 
 const plural = (n: number, one: string, other: string) => `${n} ${n === 1 ? one : other}`;
 
@@ -46,7 +47,7 @@ export function useMemberInvites(orgId: MaybeRefOrGetter<string | null | undefin
       }
       return res.created ?? 0;
     } catch (e: any) {
-      toast.error(e?.data?.message || "Couldn't send the invitations");
+      toast.error(failureReason(e, "Couldn't send the invitations"));
       return 0;
     } finally {
       busy.value = false;
@@ -63,7 +64,7 @@ export function useMemberInvites(orgId: MaybeRefOrGetter<string | null | undefin
           await $fetch("/api/hoa/resend-invitation", { method: "POST", body: { invitationId } });
           done++;
         } catch (e: any) {
-          toast.error(e?.data?.message || "Couldn't resend an invitation");
+          toast.error(failureReason(e, "Couldn't resend an invitation"));
         }
       }
     } finally {

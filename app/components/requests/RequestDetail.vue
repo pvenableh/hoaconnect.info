@@ -11,6 +11,7 @@ import { photosInHtml } from "#core/shared/html-photos";
 import { closeTargetOf } from "#core/shared/requests/managed";
 import type { RequestAssignee } from "#core/app/composables/useRequestQueueActions";
 import { REQUEST_KEYS } from "#core/shared/shortcuts";
+import { failureReason } from "#core/shared/failure-reason";
 
 const props = withDefaults(
   defineProps<{
@@ -152,7 +153,7 @@ const doTransition = (to: string, label: string) =>
       emit("updated");
       return true;
     } catch (e: any) {
-      toast.error(e?.data?.message || "Could not change the status");
+      toast.error(failureReason(e, "Could not change the status"));
       return false;
     }
   });
@@ -206,7 +207,7 @@ const saveDetailsSheet = () =>
       detailsOpen.value = false;
       toast.success("Details saved");
     } catch (e: any) {
-      toast.error(e?.data?.message || e?.message || "Could not save the details");
+      toast.error(failureReason(e, "Could not save the details"));
     }
   });
 
@@ -302,7 +303,7 @@ const doSpawnChannel = async () => {
       showSpawnDialog.value = false;
       await navigateTo(buildOrgPath(`/admin/channels/${channel.slug}`));
     } catch (e: any) {
-      toast.error(e?.data?.message || "Failed to create channel");
+      toast.error(failureReason(e, "Failed to create channel"));
     }
   });
 };
@@ -332,7 +333,7 @@ const spawnTask = async () => {
       toast.success("Task created");
       await navigateTo(buildOrgPath(`/admin/requests/${created.id}`));
     } catch (e: any) {
-      toast.error(e?.data?.message || e?.message || "Failed to create task");
+      toast.error(failureReason(e, "Failed to create task"));
     }
   });
 };

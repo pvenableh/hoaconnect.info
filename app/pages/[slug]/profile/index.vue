@@ -4,6 +4,7 @@ import { Label } from "@/components/ui/label";
 import type { ChangeKind, ChangeAction, HouseholdLease } from "#core/app/composables/useChangeRequests";
 import { LEASE_DOCUMENT_MAX_BYTES, leaseDay, leaseRequestLine } from "#core/shared/units/lease-requests";
 import { vehicleName, vehicleSpotLabel, vehicleUnitId } from "#core/shared/spaces/vehicles";
+import { failureReason } from "#core/shared/failure-reason";
 
 const { confirm } = useConfirm();
 
@@ -210,7 +211,7 @@ const onLeaseFile = async (e: Event) => {
     editor.value.fields.document = res.id;
     editor.value.fields.document_name = res.filename;
   } catch (err: any) {
-    toast.error(err?.data?.message || "Couldn't upload the lease");
+    toast.error(failureReason(err, "Couldn't upload the lease"));
   } finally {
     uploading.value = false;
   }
@@ -263,7 +264,7 @@ const save = async () => {
       });
       await refresh();
     } catch (err: any) {
-      toast.error(err?.data?.message || err?.message || "Couldn't submit your change");
+      toast.error(failureReason(err, "Couldn't submit your change"));
     }
   });
 };
@@ -344,7 +345,7 @@ const requestRemoval = async (sheet: ReturnType<typeof useSaving>, kind: ChangeK
       await refresh();
       return true;
     } catch (e: any) {
-      toast.error(e?.data?.message || "Couldn't submit removal");
+      toast.error(failureReason(e, "Couldn't submit removal"));
       return false;
     }
   });

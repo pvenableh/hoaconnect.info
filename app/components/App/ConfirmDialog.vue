@@ -28,6 +28,7 @@ import {
 import { Label } from "@/components/ui/label";
 import { appButtonClasses } from "./button-variants";
 import { promptTextOk } from "#core/app/composables/useConfirm";
+import { failureReason } from "#core/shared/failure-reason";
 
 const { current, settle } = useConfirm();
 
@@ -85,7 +86,7 @@ const accept = () => {
       await write(text.value.trim());
       settle(dialog.id, true, text.value);
     } catch (e: any) {
-      error.value = e?.data?.message || e?.statusMessage || e?.message || "That didn't work.";
+      error.value = failureReason(e, "That didn't work.");
     }
   });
 };

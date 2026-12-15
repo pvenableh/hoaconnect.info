@@ -15,6 +15,7 @@
  */
 import { getWorkflow, getStateMeta } from "#core/app/config/requestWorkflows";
 import { toast } from "vue-sonner";
+import { failureReason } from "#core/shared/failure-reason";
 
 definePageMeta({
   middleware: ["manager", "subscription"],
@@ -92,7 +93,7 @@ const createViolation = async () => {
       await refresh();
       navigateTo(`${basePath.value}/${request.id}`);
     } catch (e: any) {
-      toast.error(e.data?.message || e.message || "Failed to create violation");
+      toast.error(failureReason(e, "Failed to create violation"));
     }
   });
 };

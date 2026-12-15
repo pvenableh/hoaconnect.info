@@ -14,6 +14,7 @@
 import { toast } from "vue-sonner";
 import { dollars, householdWords, remindConfirm } from "#core/shared/money/who-paid";
 import type { DeskHousehold } from "#core/shared/money/desk";
+import { failureReason } from "#core/shared/failure-reason";
 
 const props = defineProps<{
   orgId: string | null;
@@ -72,7 +73,7 @@ async function loadPreview() {
     preview.value = await ask(true);
   } catch (e: any) {
     preview.value = null;
-    problem.value = e?.data?.message || "Couldn't check who this reaches";
+    problem.value = failureReason(e, "Couldn't check who this reaches");
   } finally {
     loading.value = false;
   }
@@ -105,7 +106,7 @@ async function send() {
       open.value = false;
       emit("sent", res.sent);
     } catch (error: any) {
-      toast.error(error?.data?.message || error?.message || "The reminder didn't send");
+      toast.error(failureReason(error, "The reminder didn't send"));
     }
   });
 }

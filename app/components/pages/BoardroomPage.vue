@@ -38,6 +38,7 @@
  */
 import { toast } from "vue-sonner";
 import type { DirectorPlanStep } from "#core/app/composables/useDirectorLayer";
+import { failureReason } from "#core/shared/failure-reason";
 
 const selectedOrgId = useState<string | null>("selectedOrgId", () => null);
 const orgId = computed(() => selectedOrgId.value || "");
@@ -143,7 +144,7 @@ const act = (work: () => Promise<unknown>, id: string, report = true) =>
     try {
       await work();
     } catch (e: any) {
-      toast.error(e?.data?.message || "That didn't go through. Try again.");
+      toast.error(failureReason(e, "That didn't go through. Try again."));
       return false;
     }
     await syncPlan();

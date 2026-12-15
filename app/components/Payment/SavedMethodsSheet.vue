@@ -6,6 +6,7 @@
  */
 import { toast } from "vue-sonner";
 import { bankFirst, savedMethodName, type MyMethod } from "#core/shared/billing/saved-methods";
+import { failureReason } from "#core/shared/failure-reason";
 
 const props = defineProps<{ open: boolean; orgId: string | null; methods: MyMethod[] }>();
 const emit = defineEmits<{ close: []; removed: [id: string] }>();
@@ -26,7 +27,7 @@ async function remove(m: MyMethod) {
       emit("removed", m.id);
       toast.success(`${savedMethodName(m)} removed`);
     } catch (e: any) {
-      toast.error(e?.data?.message || "It could not be removed. Try again.");
+      toast.error(failureReason(e, "It could not be removed. Try again."));
     }
   });
 }

@@ -8,6 +8,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import type { HoaEmailTemplate } from "#core/types/directus";
+import { failureReason } from "#core/shared/failure-reason";
 
 const { navigateToOrg, buildOrgPath } = useOrgNavigation();
 const comms = useCommsBase();
@@ -24,7 +25,7 @@ const load = async () => {
   try {
     templates.value = await emailTemplates.listForOrg(orgId.value);
   } catch (e: any) {
-    toast.error(e.message || "Failed to load templates");
+    toast.error(failureReason(e, "Failed to load templates"));
   } finally {
     loading.value = false;
   }
@@ -60,7 +61,7 @@ const doDelete = async () => {
       toast.success("Template deleted");
       toDelete.value = null;
     } catch (e: any) {
-      toast.error(e.message || "Failed to delete template");
+      toast.error(failureReason(e, "Failed to delete template"));
     }
   });
 };

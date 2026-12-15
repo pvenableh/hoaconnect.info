@@ -67,6 +67,7 @@ const checkData = async () => {
     debugData.value.fullQueryResult = fullResult;
   } catch (err: any) {
     console.error("Error:", err);
+    // allow-raw-error: a developer's page, the raw text is the point
     debugData.value.error = err.message || err.toString();
   }
 };

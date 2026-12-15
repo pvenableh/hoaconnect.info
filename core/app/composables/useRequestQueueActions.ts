@@ -16,6 +16,7 @@
 import { toast } from "vue-sonner";
 import { createDeferredQueue } from "#core/shared/undo/deferred-commit";
 import { showUndoToast } from "#core/app/utils/undo-toast";
+import { failureReason } from "#core/shared/failure-reason";
 
 export interface RequestAssignee {
   id: string;
@@ -72,7 +73,7 @@ export function useRequestQueueActions(opts: { orgId: MaybeRefOrGetter<string | 
         await opts.onCommitted?.();
       } catch (e: any) {
         drop(gone, r.id);
-        toast.error(e?.data?.message || "Couldn't close the request");
+        toast.error(failureReason(e, "Couldn't close the request"));
       }
     });
     // Inside the window nothing was written: the row comes back as it was.
@@ -90,7 +91,7 @@ export function useRequestQueueActions(opts: { orgId: MaybeRefOrGetter<string | 
         done++;
       } catch (e: any) {
         drop(gone, r.id);
-        toast.error(`${r.title || "A request"}: ${e?.data?.message || "couldn't close"}`);
+        toast.error(`${r.title || "A request"}: ${failureReason(e, "couldn't close")}`);
       }
     }
     if (done) toast.success(`Closed ${plural(done, "request", "requests")}`);
@@ -106,7 +107,7 @@ export function useRequestQueueActions(opts: { orgId: MaybeRefOrGetter<string | 
         await postAssign(r.id, person?.id ?? null);
         done++;
       } catch (e: any) {
-        toast.error(`${r.title || "A request"}: ${e?.data?.message || "couldn't assign"}`);
+        toast.error(`${r.title || "A request"}: ${failureReason(e, "couldn't assign")}`);
       }
     }
     if (done) {

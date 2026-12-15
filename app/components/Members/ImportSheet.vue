@@ -11,6 +11,7 @@
 import { toast } from "vue-sonner";
 import { membersFromRows, blockedEmails, type BulkMemberRow } from "#core/shared/members/bulk-members";
 import { countRows } from "#core/shared/units/bulk-units";
+import { failureReason } from "#core/shared/failure-reason";
 
 const props = defineProps<{
   open: boolean;
@@ -86,7 +87,7 @@ const send = async () => {
       step.value = "done";
       emit("created", res.created);
     } catch (error: any) {
-      toast.error(error?.data?.message || "Failed to send invitations");
+      toast.error(failureReason(error, "Failed to send invitations"));
     }
   });
 };

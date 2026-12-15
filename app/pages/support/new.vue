@@ -5,6 +5,7 @@
 import { toast } from "vue-sonner";
 import { BODY_MAX, SUBJECT_MAX, SUPPORT_CATEGORIES } from "#core/shared/support/access";
 import type { SupportAttachment } from "#core/shared/support/attachments";
+import { failureReason } from "#core/shared/failure-reason";
 
 definePageMeta({ middleware: ["auth"], layout: "auth" });
 useHead({ title: "Contact HOA Connect" });
@@ -62,7 +63,7 @@ async function send() {
       toast.success("Sent to HOA Connect. We'll reply here and by email.");
       await navigateTo(`/support/${res.id}`);
     } catch (e: any) {
-      toast.error(e?.data?.message || e?.message || "That didn't send.");
+      toast.error(failureReason(e, "That didn't send."));
     }
   });
 }

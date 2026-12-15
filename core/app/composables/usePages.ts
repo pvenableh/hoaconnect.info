@@ -10,6 +10,7 @@
  * Thin by design: each function is one request and returns the route's
  * answer. The pages keep their own state.
  */
+import { failureReason } from "#core/shared/failure-reason";
 import type { PageBlock } from "#core/shared/pages/blocks";
 import type { PagePreviewAudience } from "#core/shared/pages/access";
 import type { PageNavSlot, PageStatus, PageVisibility } from "#core/shared/pages/records";
@@ -100,11 +101,11 @@ export function pageErrorOf(
   e: unknown,
   fallback: string
 ): { message: string; reason: string | null; count: number | null; limit: number | null } {
-  const body = (e as { data?: { statusMessage?: string; message?: string; data?: Record<string, unknown> } } | null)?.data;
+  const body = (e as { data?: { data?: Record<string, unknown> } } | null)?.data;
   const data = body?.data ?? {};
   const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
   return {
-    message: body?.statusMessage || body?.message || fallback,
+    message: failureReason(e, fallback),
     reason: typeof data.reason === "string" ? data.reason : null,
     count: num(data.count),
     limit: num(data.limit),

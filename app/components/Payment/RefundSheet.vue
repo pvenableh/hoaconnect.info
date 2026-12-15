@@ -9,6 +9,7 @@
 import { toast } from "vue-sonner";
 import { feeShare } from "#core/shared/billing/refund-lines";
 import { formatCalendarDay } from "#core/shared/calendar-day";
+import { failureReason } from "#core/shared/failure-reason";
 
 const props = defineProps<{ open: boolean; orgId: string | null; transactionId: string | null }>();
 const emit = defineEmits<{ "update:open": [value: boolean]; asked: [] }>();
@@ -47,7 +48,7 @@ async function load() {
     for (const l of next.lines) amounts.value[keyOf(l)] = l.heldCents / 100;
     data.value = next;
   } catch (e: any) {
-    failed.value = e?.data?.message || "This payment could not be read.";
+    failed.value = failureReason(e, "This payment could not be read.");
   }
 }
 watch(() => [props.open, props.transactionId], () => props.open && load(), { immediate: true });
@@ -100,7 +101,7 @@ async function ask() {
       emit("asked");
       emit("update:open", false);
     } catch (e: any) {
-      toast.error(e?.data?.message || e?.message || "Could not ask for the refund");
+      toast.error(failureReason(e, "Could not ask for the refund"));
     }
   });
 }

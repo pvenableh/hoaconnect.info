@@ -9,6 +9,7 @@ import { toast } from "vue-sonner";
 import { stateCode } from "#core/shared/billing/surcharge-rules";
 import type { UnitMoney } from "#core/shared/money/unit-money";
 import { formatBalance } from "#core/shared/units/unit-tiles";
+import { failureReason } from "#core/shared/failure-reason";
 
 const props = defineProps<{ orgId: string; unitId: string; unitLabel: string; owner: { assignmentId: string; memberId: string; name: string } | null }>();
 const open = defineModel<boolean>("open", { default: false });
@@ -58,7 +59,7 @@ async function end() {
       open.value = false;
       emit("done");
     } catch (e: any) {
-      problem.value = e?.data?.message || "That didn't go through. Try again.";
+      problem.value = failureReason(e, "That didn't go through. Try again.");
     }
   });
 }

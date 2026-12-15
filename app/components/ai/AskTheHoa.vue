@@ -24,6 +24,7 @@ const props = withDefaults(defineProps<{ slug: string; examples?: boolean }>(), 
 
 import type { AiPrompt } from "#core/shared/ai/prompts";
 import type { AiRoute, RecordsCitation } from "#core/shared/ai/route";
+import { failureReason } from "#core/shared/failure-reason";
 
 /** The asker's own balance, answered without the model (spec-payments-owner §5A.5). */
 interface AccountCitation {
@@ -104,7 +105,7 @@ const ask = async (text?: string, opts: { route?: "reason" } = {}) => {
     error.value =
       status === 403
           ? "This community's records are for its members."
-          : e?.data?.message || "That didn't work. Try again in a moment.";
+          : failureReason(e, "That didn't work. Try again in a moment.");
   } finally {
     asking.value = false;
   }

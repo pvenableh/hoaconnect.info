@@ -16,6 +16,7 @@ import {
   type BulkUnitRow,
   type BulkUnitStatus,
 } from "#core/shared/units/bulk-units";
+import { failureReason } from "#core/shared/failure-reason";
 
 const props = defineProps<{
   open: boolean;
@@ -114,7 +115,7 @@ const create = async () => {
       step.value = "done";
       emit("created", res.created);
     } catch (error: any) {
-      toast.error(error?.data?.message || "Failed to add units");
+      toast.error(failureReason(error, "Failed to add units"));
     }
   });
 };

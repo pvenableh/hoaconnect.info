@@ -7,6 +7,7 @@ import {
   DialogTitle,
   DialogFooter,
 } from "@/components/ui/dialog";
+import { failureReason } from "#core/shared/failure-reason";
 
 const props = defineProps<{ orgId: string | null | undefined }>();
 
@@ -64,7 +65,7 @@ async function generate() {
     } else if (err?.status === 503) {
       toast.error("AI isn't configured yet");
     } else {
-      toast.error(err?.message || "Draft failed");
+      toast.error(failureReason(err, "Draft failed"));
     }
   } finally {
     generating.value = false;
@@ -80,7 +81,7 @@ async function purchase(packId: string) {
     await buyPack(packId, route.path);
     // buyPack redirects to Stripe; if it returns we failed to get a URL.
   } catch (err: any) {
-    toast.error(err?.message || "Could not start checkout");
+    toast.error(failureReason(err, "Could not start checkout"));
     buying.value = null;
   }
 }

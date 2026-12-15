@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { toast } from "vue-sonner";
 import type { GovernanceItem } from "#core/app/composables/useGovernance";
+import { failureReason } from "#core/shared/failure-reason";
 
 const { confirm } = useConfirm();
 
@@ -182,7 +183,7 @@ const save = async () => {
       showEditor.value = false;
       await runSearch(true);
     } catch (e: any) {
-      toast.error(e?.data?.message || e?.message || "Failed to save rule");
+      toast.error(failureReason(e, "Failed to save rule"));
     }
   });
 };
@@ -196,7 +197,7 @@ const onDelete = async (item: GovernanceItem) => {
       toast.success("Rule deleted");
       await runSearch(true);
     } catch (e: any) {
-      toast.error(e?.data?.message || e?.message || "Failed to delete rule");
+      toast.error(failureReason(e, "Failed to delete rule"));
     }
   });
 };

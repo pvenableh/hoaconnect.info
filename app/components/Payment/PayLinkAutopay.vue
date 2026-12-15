@@ -5,6 +5,8 @@
   visitor never types an address.
 -->
 <script setup lang="ts">
+import { failureReason } from "#core/shared/failure-reason";
+
 const props = defineProps<{ token: string; hasAccount: boolean }>();
 
 const open = ref(true);
@@ -22,7 +24,7 @@ async function go() {
       if (res.next === "sign_in" && res.url) await navigateTo(res.url);
       else words.value = res.next === "check_email" ? "Check your email for a link to create your account." : "The association has no email for this home. Ask them to invite you.";
     } catch (e: any) {
-      failed.value = e?.data?.message || "That did not work. Try again in a few minutes.";
+      failed.value = failureReason(e, "That did not work. Try again in a few minutes.");
     }
   });
 }

@@ -8,6 +8,7 @@ import {
 import { toast } from "vue-sonner";
 import { HELPER_AREA_KEYS } from "#core/shared/roles/area-grants";
 import { HELPER_AREA_COPY } from "#core/shared/roles/helper-area-copy";
+import { failureReason } from "#core/shared/failure-reason";
 
 const { confirm } = useConfirm();
 
@@ -70,7 +71,7 @@ const committeeAreas = (tid: string) => {
   const held = new Set(helperOpen.value.filter((r) => r.team === tid).map((r) => r.area));
   return HELPER_AREA_KEYS.filter((k) => held.has(k)).map((k) => HELPER_AREA_COPY[k].label);
 };
-const failed = (e: any, fallback: string) => toast.error(e?.data?.message || e?.message || fallback);
+const failed = (e: any, fallback: string) => toast.error(failureReason(e, fallback));
 
 const load = async () => {
   loading.value = true;

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { failureReason } from "#core/shared/failure-reason";
 import { toast } from "vue-sonner";
 import { isEmailWebPath, isFileOpenPath, isMoneyDocPath } from "#core/shared/domains/redirects";
 
@@ -98,7 +99,7 @@ const signIn = async (values: { email: string; password: string }): Promise<bool
   } catch (error: any) {
     console.error('[login] Login failed:', error);
     // Extract error message - handle both Error objects and Nuxt H3 errors
-    const rawMessage = error?.data?.message || error?.statusMessage || error?.message || "";
+    const rawMessage = failureReason(error, "Couldn't sign you in. Try again.");
     console.log('[login] Error message:', rawMessage);
     const errorMessage = rawMessage.toLowerCase();
 

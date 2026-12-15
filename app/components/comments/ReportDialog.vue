@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { toast } from "vue-sonner";
+import { failureReason } from "#core/shared/failure-reason";
 
 const props = defineProps<{
   /** Files the report. The dialog closes once it worked, and keeps what was typed when it did not. */
@@ -25,7 +26,7 @@ const submit = () =>
       await props.send({ reason: reason.value, details: details.value || undefined });
     } catch (e: any) {
       console.error("Failed to report comment:", e);
-      toast.error(e?.data?.message || "The report couldn't be sent. Try again.");
+      toast.error(failureReason(e, "The report couldn't be sent. Try again."));
     }
   });
 </script>

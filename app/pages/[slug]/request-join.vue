@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { toast } from "vue-sonner";
+import { failureReason } from "#core/shared/failure-reason";
 
 definePageMeta({
   // No hard auth gate: a brand-new visitor can land here from the public site's
@@ -96,7 +97,7 @@ const handleSubmit = async () => {
       });
     } catch (error: any) {
       toast.error("Failed to submit request", {
-        description: error?.data?.message || error?.message || "Please try again.",
+        description: failureReason(error, "Please try again."),
       });
     }
   });

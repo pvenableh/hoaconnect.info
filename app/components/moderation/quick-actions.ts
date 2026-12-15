@@ -17,6 +17,7 @@ import { toast } from "vue-sonner";
 import { createDeferredQueue } from "#core/shared/undo/deferred-commit";
 import { showUndoToast } from "#core/app/utils/undo-toast";
 import type { CommentReport } from "#core/app/composables/useModeration";
+import { failureReason } from "#core/shared/failure-reason";
 
 export type ModerationVerb = "hide" | "keep";
 
@@ -61,7 +62,7 @@ export function useModerationQuickActions(opts: {
         await (verb === "hide" ? opts.hide(r) : opts.keep(r));
         await opts.onCommitted?.();
       } catch (e: any) {
-        toast.error(e?.errors?.[0]?.message || e?.message || "Couldn't save that. The report is back in the queue.");
+        toast.error(failureReason(e, "Couldn't save that. The report is back in the queue."));
       } finally {
         release(r.id);
       }

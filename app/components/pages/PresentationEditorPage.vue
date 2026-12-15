@@ -6,12 +6,13 @@
  * /manage/presentations/[id]; it navigates under the base it was opened from.
  * Every write goes through /api/org/presentations, behind the `meetings` area.
  */
+import { failureReason } from "#core/shared/failure-reason";
 import { toast } from "vue-sonner";
-import { SLIDE_IMAGE_ACCEPT, SLIDE_IMAGE_TYPES, requestMessage, type EditorSlide } from "#core/shared/presentations/editor";
+import { SLIDE_IMAGE_ACCEPT, SLIDE_IMAGE_TYPES, type EditorSlide } from "#core/shared/presentations/editor";
 import { PREPARING_PHOTO, fitPhoto } from "#core/app/utils/photo-upload";
 import { MAX_ALT_TEXT_LENGTH, MAX_DECK_TITLE_LENGTH, MAX_SLIDES_PER_DECK, MAX_SLIDE_IMAGE_BYTES, SLIDE_KINDS, isSlideKind } from "#core/shared/presentations/slides";
 import { slideImageUrl } from "#core/shared/presentations/viewer";
-import { ImportRefused, PDF_ACCEPT, isPdfFile } from "#core/shared/presentations/import";
+import { PDF_ACCEPT, isPdfFile } from "#core/shared/presentations/import";
 import type { Poll } from "#core/app/composables/usePolls";
 
 const props = defineProps<{ presentationId: string }>();
@@ -39,7 +40,7 @@ async function load() {
     details.title = state.deck?.title ?? "";
     details.description = state.deck?.description ?? "";
   } catch (e: any) {
-    loadError.value = e?.statusCode === 404 || e?.status === 404 ? "This presentation no longer exists." : requestMessage(e, "Couldn't load this presentation.");
+    loadError.value = e?.statusCode === 404 || e?.status === 404 ? "This presentation no longer exists." : failureReason(e, "Couldn't load this presentation.");
   } finally {
     loaded.value = true;
   }
@@ -65,7 +66,7 @@ async function run(name: string, work: () => Promise<void>, fallback: string, do
         if (done) toast.success(done);
         return true;
       } catch (e) {
-        toast.error(requestMessage(e, fallback));
+        toast.error(failureReason(e, fallback));
         return false;
       }
     },
@@ -114,7 +115,7 @@ async function importPdf(file: File) {
   try {
     reportImport(await pdfImport.start(file, async () => ({ deckId: props.presentationId, slidesInDeck: state.slides.length }), { onSlide: appendSlide }));
   } catch (e) {
-    toast.error(e instanceof ImportRefused ? e.message : requestMessage(e, "Couldn't import this PDF"));
+    toast.error(failureReason(e, "Couldn't import this PDF"));
   }
 }
 async function retryImport() {
@@ -162,7 +163,7 @@ function onPick(e: Event) {
 const slides = computed<EditorSlide[]>({
   get: () => state.slides,
   set: (next) => {
-    editor.reorder(next).catch((e) => toast.error(requestMessage(e, "Couldn't save the new order")));
+    editor.reorder(next).catch((e) => toast.error(failureReason(e, "Couldn't save the new order")));
   },
 });
 
@@ -188,7 +189,7 @@ async function loadPolls() {
     polls.value = (await fetchOrgPolls(["draft", "open", "closed"])).polls;
   } catch (e: any) {
     pollsError.value =
-      e?.statusCode === 403 || e?.status === 403 ? "You can't see this community's polls." : requestMessage(e, "Couldn't load the polls.");
+      e?.statusCode === 403 || e?.status === 403 ? "You can't see this community's polls." : failureReason(e, "Couldn't load the polls.");
   } finally {
     pollsLoading.value = false;
   }

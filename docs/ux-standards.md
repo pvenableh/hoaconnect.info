@@ -24,6 +24,7 @@ long-form source; this is what you need while writing a component._
 | **Components** | Nuxt names a component from its path and **de-duplicates a repeated prefix**: `feed/FeedItem.vue` → `<FeedItem>`, not `<FeedFeedItem>`. | A tag that resolves to nothing — Vue renders an unknown element, silently. | `unresolved-components` |
 | **Scoped CSS** | `:global(.dark .child)` — the WHOLE selector inside. | `:global(.dark) .child` in `<style scoped>` — the compiler drops everything after `)`. | `vue-global` |
 | **Saving** | `useSaving()` around the write, `:ref="saving.root"` on the form, `:saving="saving.is()"` on the pressed `AppButton` (`docs/spec-saving-state.md`). A reread keeps the old rows: `pending && !data`, or `useFirstLoad`. | A `saving` ref of your own, a label ternary, a spinner in the button; `v-if="pending"` around a page that saves; clearing the form before the answer. | `saving-states` |
+| **A failed request** | `toast.error(failureReason(e, "Couldn't save that. Try again."))` (`core/shared/failure-reason.ts`): the route's sentence, else yours. A route that wants its own 500 read attaches `data` to it; any other 500 shows your fallback. | `e.message`, `e.data.message`, `e.statusMessage` — ofetch's text is `[POST] "/api/…": 422`. | `raw-error-text` |
 | **Server work** | `await` it. | `void notify(…)`, a floating `.catch()`, a bare `waitUntil(` — Vercel freezes the function when the response is sent. | `detached-promises` |
 
 ## Phone-first, gestures and motion

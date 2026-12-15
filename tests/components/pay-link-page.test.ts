@@ -13,6 +13,7 @@ import AppGroupedRow from "../../app/components/App/GroupedRow.vue";
 import AppStatusDot from "../../app/components/App/StatusDot.vue";
 import BalanceLines from "../../app/components/Payment/BalanceLines.vue";
 import PayLinkAutopay from "../../app/components/Payment/PayLinkAutopay.vue";
+import { droppedRequest } from "../helpers/request-errors";
 
 const navigateTo = vi.fn();
 vi.stubGlobal("resolveComponent", resolveComponent);
@@ -437,7 +438,7 @@ describe("refusals", () => {
   it("a new link that could not be sent says so and keeps the button to try again", async () => {
     getError = refused(410, "expired", { canResend: true });
     const w = await open();
-    resendError = new Error("down");
+    resendError = droppedRequest();
     await w.get("[data-testid='paylink-resend']").trigger("click");
     await settle();
     resendError = null;

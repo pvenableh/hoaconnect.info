@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { toast } from "vue-sonner";
+import { failureReason } from "#core/shared/failure-reason";
 // Agency dashboard (docs/plan-agency-multi-property-billing.md §8): properties +
 // seat usage, payment method / invoices (Stripe Customer Portal), add-property,
 // detach, manual seat-sync, and the initial subscribe flow. Access is gated by
@@ -94,7 +95,7 @@ async function syncSeats() {
       await $fetch("/api/stripe/billing-account/sync-seats", { method: "POST", body: { accountId: accountId.value } });
       await refresh();
     } catch (e: any) {
-      toast.error(e?.data?.message || "Failed to sync seats");
+      toast.error(failureReason(e, "Failed to sync seats"));
     }
   });
 }
@@ -108,7 +109,7 @@ async function openPortal() {
       });
       window.location.href = url;
     } catch (e: any) {
-      toast.error(e?.data?.message || "Could not open billing portal");
+      toast.error(failureReason(e, "Could not open billing portal"));
     }
   });
 }
@@ -159,7 +160,7 @@ async function addProperty() {
       });
       await refresh();
     } catch (e: any) {
-      toast.error(e?.data?.message || "Failed to add property");
+      toast.error(failureReason(e, "Failed to add property"));
     }
   });
 }
@@ -197,7 +198,7 @@ async function detach(orgId: string, name: string) {
       lastDetach.value = { name, graceEndsAt: res?.graceEndsAt ?? null };
       await refresh();
     } catch (e: any) {
-      toast.error(e?.data?.message || "Failed to detach property");
+      toast.error(failureReason(e, "Failed to detach property"));
     }
   });
 }

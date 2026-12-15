@@ -7,6 +7,7 @@
 -->
 <script setup lang="ts">
 import { toast } from "vue-sonner";
+import { failureReason } from "#core/shared/failure-reason";
 
 interface Item {
   fundId: string;
@@ -68,7 +69,7 @@ async function moved(i: Item) {
       await refresh();
       emit("moved");
     } catch (e: any) {
-      failed[key] = e?.data?.message || e?.statusMessage || "That didn't work.";
+      failed[key] = failureReason(e, "That didn't work.");
       await refresh();
     }
   });

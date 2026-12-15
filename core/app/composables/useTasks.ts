@@ -3,6 +3,7 @@
  * and kanban reorder. Calls the elevated /api/org/tasks routes.
  */
 import { toast } from "vue-sonner";
+import { failureReason } from "#core/shared/failure-reason";
 
 export type TaskStatus = "new" | "approved" | "in_progress" | "completed";
 export type TaskPriority = "low" | "medium" | "high" | "urgent";
@@ -84,7 +85,7 @@ export const useTasks = () => {
       });
       return created;
     } catch (e: any) {
-      toast.error(e?.statusMessage || e?.message || "Could not create task");
+      toast.error(failureReason(e, "Could not create task"));
       throw e;
     }
   };
@@ -96,7 +97,7 @@ export const useTasks = () => {
         body: { orgId: orgId(), ...patch },
       });
     } catch (e: any) {
-      toast.error(e?.statusMessage || e?.message || "Could not update task");
+      toast.error(failureReason(e, "Could not update task"));
       throw e;
     }
   };
@@ -108,7 +109,7 @@ export const useTasks = () => {
     try {
       await $fetch(`/api/org/tasks/${id}`, { method: "DELETE", query: { orgId: orgId() } });
     } catch (e: any) {
-      toast.error(e?.statusMessage || e?.message || "Could not delete task");
+      toast.error(failureReason(e, "Could not delete task"));
       throw e;
     }
   };

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { failureReason } from "#core/shared/failure-reason";
+
 /**
  * Public milestone-approval page — reached via an unguessable, expiring link
  * (/approve/{token}). No auth: a board member can approve straight from their
@@ -23,7 +25,7 @@ interface ApprovalInfo {
 
 const { data, error, pending } = await useAsyncData(`approval-${token.value}`, () =>
   $fetch<ApprovalInfo>(`/api/public/event-approval/${token.value}`).catch((e: any) => {
-    throw createError({ statusCode: e?.statusCode || 404, statusMessage: e?.statusMessage || e?.data?.message || "This approval link is no longer valid." });
+    throw createError({ statusCode: e?.statusCode || 404, statusMessage: failureReason(e, "This approval link is no longer valid.") });
   })
 );
 
@@ -48,7 +50,7 @@ async function decide(decision: "approved" | "rejected") {
       });
       done.value = decision;
     } catch (e: any) {
-      submitError.value = e?.data?.message || e?.statusMessage || "Something went wrong. The link may have expired.";
+      submitError.value = failureReason(e, "Something went wrong. The link may have expired.");
     }
   });
 }

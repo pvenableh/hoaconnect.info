@@ -114,7 +114,7 @@ export const useDirectusFiles = () => {
     })
     
     if (error.value) {
-      throw new Error(error.value.message || 'Failed to fetch files')
+      throw new Error(failureReason(error.value, 'Failed to fetch files'))
     }
     
     return data.value
@@ -138,7 +138,7 @@ export const useDirectusFiles = () => {
     })
     
     if (error.value) {
-      throw new Error(error.value.message || 'Failed to fetch file')
+      throw new Error(failureReason(error.value, 'Failed to fetch file'))
     }
     
     return data.value
@@ -214,7 +214,7 @@ export const useDirectusFiles = () => {
     })
     
     if (error.value) {
-      throw new Error(error.value.message || 'Failed to update file')
+      throw new Error(failureReason(error.value, 'Failed to update file'))
     }
     
     return data.value
@@ -237,7 +237,7 @@ export const useDirectusFiles = () => {
     })
     
     if (error.value) {
-      throw new Error(error.value.message || 'Failed to delete file')
+      throw new Error(failureReason(error.value, 'Failed to delete file'))
     }
     
     return true
@@ -264,7 +264,7 @@ export const useDirectusFiles = () => {
     })
 
     if (error.value) {
-      throw new Error(error.value.message || 'Failed to import file')
+      throw new Error(failureReason(error.value, 'Failed to import file'))
     }
 
     return data.value

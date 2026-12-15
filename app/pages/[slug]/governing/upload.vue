@@ -5,6 +5,7 @@
 import { toast } from "vue-sonner";
 import { kindLabel, statusLabel } from "#core/shared/governing/labels";
 import { DOCUMENT_KINDS, UPLOAD_MAX_BYTES } from "#core/shared/governing/upload";
+import { failureReason } from "#core/shared/failure-reason";
 
 definePageMeta({
   middleware: ["auth", "subscription"],
@@ -55,7 +56,7 @@ const submit = async () => {
       toast.success("Draft created");
       await navigateTo(buildOrgPath(`/governing/${created.id}`));
     } catch (error: any) {
-      toast.error(error?.data?.message || "Could not upload the file.");
+      toast.error(failureReason(error, "Could not upload the file."));
     }
   });
 };

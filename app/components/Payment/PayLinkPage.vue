@@ -14,6 +14,7 @@ import { formatCalendarDay } from "#core/shared/calendar-day";
 import { localDay } from "#core/shared/billing/bills";
 import { dueCentsOf, nextUpcoming, payLinkBook, payLinkOrder, payLinkOwnerBalance, type PayLinkPaid } from "../../utils/pay-link-page";
 import type { PayFoot } from "./Methods.vue";
+import { failureReason } from "#core/shared/failure-reason";
 
 const props = defineProps<{
   token?: string;
@@ -147,7 +148,7 @@ async function resend() {
       const res = await $fetch<{ message: string }>("/api/pay/resend", { method: "POST", body: { handle: props.handle || props.token } });
       resendWords.value = res.message;
     } catch (e: any) {
-      resendFailed.value = e?.data?.message || "That did not work. Try again in a few minutes.";
+      resendFailed.value = failureReason(e, "That did not work. Try again in a few minutes.");
     }
   });
 }

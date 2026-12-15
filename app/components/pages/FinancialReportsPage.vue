@@ -18,6 +18,7 @@ import ReportRow, { type ReportItem } from "~/components/Finance/ReportRow.vue";
 import ReportUploadSheet from "~/components/Finance/ReportUploadSheet.vue";
 import MissingRecords, { type RecordsFindings } from "~/components/Finance/MissingRecords.vue";
 import BookkeeperPackCard from "~/components/Payment/BookkeeperPackCard.vue";
+import { failureReason } from "#core/shared/failure-reason";
 
 interface BooksResponse {
   shape: "books" | "owner";
@@ -56,7 +57,7 @@ const total = computed(() => (data.value?.groups ?? []).reduce((n, g) => n + g.r
 
 const { copyDeskLink } = useDeskLink();
 
-const errorOf = (e: any) => e?.data?.message || e?.statusMessage || e?.message || "That didn't work.";
+const errorOf = (e: any) => failureReason(e, "That didn't work.");
 
 const uploadOpen = ref(false);
 const prefill = ref<{ start: string; end: string } | null>(null);

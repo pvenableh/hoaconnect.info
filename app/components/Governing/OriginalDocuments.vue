@@ -6,6 +6,7 @@
 import { toast } from "vue-sonner";
 import type { GovSource } from "#core/shared/governing/types";
 import { sourceLabels } from "#core/shared/governing/labels";
+import { failureReason } from "#core/shared/failure-reason";
 
 const props = defineProps<{
   sources: GovSource[];
@@ -53,7 +54,6 @@ const reset = () => {
 const onFile = (event: Event) => {
   file.value = (event.target as HTMLInputElement).files?.[0] ?? null;
 };
-const message = (error: any, fallback: string) => error?.data?.message || error?.statusMessage || fallback;
 
 const attach = async () => {
   const { documentId } = props;
@@ -70,7 +70,7 @@ const attach = async () => {
       reset();
       emit("changed");
     } catch (error) {
-      toast.error(message(error, "Could not attach the file."));
+      toast.error(failureReason(error, "Could not attach the file."));
     }
   });
 };
@@ -91,7 +91,7 @@ const remove = async (source: GovSource) => {
       toast.success("Original document removed");
       emit("changed");
     } catch (error) {
-      toast.error(message(error, "Could not remove the file."));
+      toast.error(failureReason(error, "Could not remove the file."));
     }
   });
 };

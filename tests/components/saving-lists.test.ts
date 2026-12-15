@@ -9,6 +9,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { flushPromises } from "@vue/test-utils";
 import { defineComponent, h, onMounted, reactive, ref, resolveComponent } from "vue";
 import { gate, openScreen, pass } from "../helpers/saving-page";
+import { droppedRequest } from "../helpers/request-errors";
 
 vi.mock("vue-sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn(), info: vi.fn(), warning: vi.fn(), loading: vi.fn(() => 1) }) }));
 const { toast } = await import("vue-sonner");
@@ -215,7 +216,7 @@ describe("a batch that fails part way", () => {
   it("attaches the files that did upload and names the one that did not", async () => {
     const { w, inner, state } = await openScreen(await load("storage/FilePickerDialog"), { open: true, multiple: true, source: "x" }, dialogStubs);
     storage.upload.mockImplementation(async (f) => {
-      if (f.name === "b.pdf") throw new Error("no");
+      if (f.name === "b.pdf") throw droppedRequest();
       return { id: f.name };
     });
     await state.doUpload(["a.pdf", "b.pdf", "c.pdf"].map((n) => new File(["x"], n)));

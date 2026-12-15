@@ -13,6 +13,7 @@
 import { toast } from "vue-sonner";
 import { useStorageFormat } from "#core/app/composables/useStorageFormat";
 import type { StorageAccess, StorageFile, StorageFolder, StorageSource, PickedFile } from "#core/app/composables/useOrgStorage";
+import { failureReason } from "#core/shared/failure-reason";
 
 const props = withDefaults(
   defineProps<{
@@ -71,7 +72,7 @@ async function init() {
     ready.value = true;
     await loadTab();
   } catch (e: any) {
-    toast.error(e?.data?.statusMessage || "Could not open files");
+    toast.error(failureReason(e, "Could not open files"));
   } finally {
     loading.value = false;
   }
@@ -100,7 +101,7 @@ async function loadTab() {
       }
     }
   } catch (e: any) {
-    toast.error(e?.data?.statusMessage || "Could not load files");
+    toast.error(failureReason(e, "Could not load files"));
   } finally {
     loading.value = false;
   }
@@ -201,7 +202,7 @@ async function doUpload(list: File[]) {
         );
         toast.loading(`Uploading ${uploaded.length}/${list.length}…`, { id });
       } catch (e: any) {
-        failed.push(`${f.name}: ${e?.data?.statusMessage || "Upload failed"}`);
+        failed.push(`${f.name}: ${failureReason(e, "Upload failed")}`);
       }
     }
     const n = uploaded.length;

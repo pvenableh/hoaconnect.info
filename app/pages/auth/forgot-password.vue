@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { toast } from "vue-sonner";
+import { failureReason } from "#core/shared/failure-reason";
 
 definePageMeta({ layout: "auth-blank" });
 
@@ -15,7 +16,7 @@ const handleSubmit = async (values: { email: string }) => {
       sent.value = true;
     } catch (error: any) {
       toast.error("Request failed", {
-        description: error.message || "Please try again.",
+        description: failureReason(error, "Please try again."),
       });
     }
   });

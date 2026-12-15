@@ -303,6 +303,7 @@ import { toast } from "vue-sonner";
 import { lateFeeSentence, lateFeeSettingsOf } from "#core/shared/billing/late-fee-defaults";
 import { MAX_INTEREST_RATE, type CollectionPreset } from "#core/shared/billing/collection-rules";
 import { asApplyOrder, type ApplyOrder } from "#core/shared/funds/allocate";
+import { failureReason } from "#core/shared/failure-reason";
 
 const props = defineProps<{
   organization: HoaOrganization;
@@ -487,7 +488,7 @@ const saveChanges = async () => {
       sheet.value = null;
     } catch (error: any) {
       console.error("Failed to save payment settings:", error);
-      toast.error(error?.data?.message || error.message || "Failed to save payment settings");
+      toast.error(failureReason(error, "Failed to save payment settings"));
     }
   });
 };

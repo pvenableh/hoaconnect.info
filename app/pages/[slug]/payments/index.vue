@@ -15,6 +15,7 @@ import type { PlanView } from "#core/shared/billing/payment-plan-run";
 import type { OwnerBalance } from "#core/shared/money/owner-balance";
 import { waitForBooking } from "#core/app/composables/usePaymentBooked";
 import type { Fact, HeaderMoreItem, SplitItem } from "~/components/App/header-types";
+import { failureReason } from "#core/shared/failure-reason";
 
 definePageMeta({
   middleware: ["auth", "subscription"],
@@ -40,8 +41,7 @@ async function saveStatement() {
   try {
     await downloadStatement();
   } catch (e) {
-    const x = e as { data?: { message?: string }; message?: string };
-    toast.error(x?.data?.message || x?.message || "The statement could not be made.");
+    toast.error(failureReason(e, "The statement could not be made."));
   }
 }
 

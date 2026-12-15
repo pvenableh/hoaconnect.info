@@ -37,7 +37,7 @@ export default defineEventHandler(async (event) => {
     await d.request(
       updateItem("hoa_board_members", id, { term_end: term.term_end ?? null, end_reason: null, holder_name: term.holder_name ?? null } as any)
     );
-    throw createError({ statusCode: 500, message: "Couldn't change the office. Nothing changed." });
+    throw createError({ statusCode: 500, message: "Couldn't change the office. Nothing changed.", data: { reason: "undone" } });
   }
 
   // Seats changed: money approvals waiting on the board are asked again (docs/spec-money-approvals.md).

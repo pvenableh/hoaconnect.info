@@ -16,6 +16,7 @@ import { registerSearchText } from "#core/shared/responsibilities/register-view"
 import { rowInFocus } from "#core/shared/responsibilities/focus";
 import type { ResourceDefinition } from "./useResource";
 import { useResource } from "./useResource";
+import { failureReason } from "#core/shared/failure-reason";
 
 export interface RegisterMeta {
   asOf: string;
@@ -44,11 +45,6 @@ export function registerDay(d: string | null | undefined): string {
   if (!y || !m || !day) return "—";
   return new Date(y, m - 1, day).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" });
 }
-
-export const messageOf = (e: unknown, fallback: string): string => {
-  const x = e as { data?: { message?: string }; statusMessage?: string; message?: string } | null;
-  return x?.data?.message || x?.statusMessage || x?.message || fallback;
-};
 
 export function useResponsibilitiesResource(orgId: Ref<string | null | undefined>, opts: { reuse?: boolean } = {}) {
   // The as-of day the register is read for, shared by the index and its panel.
@@ -112,7 +108,7 @@ export function useResponsibilitiesResource(orgId: Ref<string | null | undefined
       await resource.refresh();
       return true;
     } catch (e) {
-      toast.error(messageOf(e, "Couldn't save that change"));
+      toast.error(failureReason(e, "Couldn't save that change"));
       return false;
     }
   }

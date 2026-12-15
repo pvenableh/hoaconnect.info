@@ -9,6 +9,7 @@
 <script setup lang="ts">
 import { toast } from "vue-sonner";
 import { dollars } from "#core/shared/money/who-paid";
+import { failureReason } from "#core/shared/failure-reason";
 
 const props = defineProps<{
   open: boolean;
@@ -65,7 +66,7 @@ async function send() {
       emit("asked");
       emit("update:open", false);
     } catch (e: any) {
-      toast.error(e?.data?.message || "That didn't go through. Try again.");
+      toast.error(failureReason(e, "That didn't go through. Try again."));
     }
   });
 }

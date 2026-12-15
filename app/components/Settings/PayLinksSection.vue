@@ -37,6 +37,7 @@
 
 <script setup lang="ts">
 import { toast } from "vue-sonner";
+import { failureReason } from "#core/shared/failure-reason";
 
 const props = defineProps<{ orgId: string }>();
 
@@ -59,7 +60,6 @@ const { data: summary, refresh } = useFetch<PayLinkSummary | null>("/api/org/mon
 const links = (n: number) => `${n.toLocaleString("en-US")} link${n === 1 ? "" : "s"}`;
 const activeLabel = computed(() => `${links(summary.value?.active ?? 0)} active`);
 
-const message = (e: unknown, fallback: string) => (e as { data?: { message?: string } })?.data?.message || fallback;
 
 async function setOn(on: boolean) {
   await saving.run(
@@ -70,7 +70,7 @@ async function setOn(on: boolean) {
         if (summary.value) summary.value = { ...summary.value, on };
         toast.success(on ? "Owners can pay from a link" : "Paying from a link is off");
       } catch (e) {
-        toast.error(message(e, "Couldn't change paying from a link"));
+        toast.error(failureReason(e, "Couldn't change paying from a link"));
       }
     },
     { choice: on }
@@ -93,7 +93,7 @@ async function revokeAll() {
       toast.success("Every pay link is turned off");
       await refresh();
     } catch (e) {
-      toast.error(message(e, "Couldn't turn off the links"));
+      toast.error(failureReason(e, "Couldn't turn off the links"));
     }
   });
 }

@@ -17,6 +17,7 @@ import {
 } from "@/components/ui/dialog";
 import type { HoaEmail } from "#core/types/directus";
 import type { EmailListResponse } from "#core/app/composables/useEmailSystem";
+import { failureReason } from "#core/shared/failure-reason";
 
 const { navigateToOrg, buildOrgPath } = useOrgNavigation();
 const comms = useCommsBase();
@@ -134,7 +135,7 @@ const handleDelete = async () => {
       toast.success(failed ? "Failed email removed" : "Email draft deleted");
       await refreshEmails();
     } catch (error: any) {
-      toast.error(error?.data?.message || error.message || "Failed to delete email");
+      toast.error(failureReason(error, "Failed to delete email"));
     } finally {
       showDeleteDialog.value = false;
       emailToDelete.value = null;
@@ -166,7 +167,7 @@ async function settleWrite(id: string, write: () => Promise<unknown>, failed: st
     await write();
     await refreshEmails();
   } catch (error: any) {
-    toast.error(error?.data?.message || failed);
+    toast.error(failureReason(error, failed));
   } finally {
     unhide(id);
   }

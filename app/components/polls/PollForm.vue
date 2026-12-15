@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { toast } from "vue-sonner";
 import type { PollOption } from "#core/app/composables/usePolls";
+import { failureReason } from "#core/shared/failure-reason";
 
 const emit = defineEmits<{ (e: "created", id: string): void; (e: "cancel"): void }>();
 
@@ -49,7 +50,7 @@ const submit = async () => {
       if (id) emit("created", id);
     } catch (e) {
       console.error("Failed to create poll:", e);
-      toast.error((e as any)?.data?.statusMessage || "The poll couldn't be published. Try again.");
+      toast.error(failureReason(e, "The poll couldn't be published. Try again."));
     }
   });
 };

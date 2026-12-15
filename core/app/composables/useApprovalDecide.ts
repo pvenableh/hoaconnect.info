@@ -5,6 +5,7 @@
  * sheet uses the same call. Never on a swipe: money is an explicit tap.
  */
 import { toast } from "vue-sonner";
+import { failureReason } from "#core/shared/failure-reason";
 
 export type ApprovalDecision = "approve" | "reject";
 
@@ -22,7 +23,7 @@ export function useApprovalDecide(orgId: MaybeRefOrGetter<string | null | undefi
       toast.success(decision === "approve" ? "Approved" : "Rejected");
       return true;
     } catch (e: any) {
-      toast.error(e?.data?.message || e?.message || "That didn't work");
+      toast.error(failureReason(e, "That didn't work"));
       return false;
     } finally {
       busy.value = null;

@@ -354,7 +354,7 @@ const handleCreateCategory = async () => {
       toast.success("Category created successfully");
     } catch (error: any) {
       console.error("Failed to create category:", error);
-      toast.error(error.message || "Failed to create category");
+      toast.error(failureReason(error, "Failed to create category"));
     }
   });
 };

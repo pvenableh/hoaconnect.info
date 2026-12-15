@@ -3,6 +3,7 @@ import { toast } from "vue-sonner";
 import type { LeaseRecord, UnitRecordMember } from "#core/app/composables/useUnitRecords";
 import { dateInputToTimestamp, timestampToDateInput } from "#core/shared/units/record-dates";
 import { LEASE_DOCUMENT_MAX_BYTES, LEASE_DOCUMENT_TYPE } from "#core/shared/units/lease-requests";
+import { failureReason } from "#core/shared/failure-reason";
 
 const props = defineProps<{
   members: UnitRecordMember[];
@@ -55,7 +56,7 @@ const onFile = async (e: Event) => {
     documentId.value = res.id;
     documentName.value = res.filename;
   } catch (err: any) {
-    toast.error(err?.data?.message || "Couldn't upload the lease");
+    toast.error(failureReason(err, "Couldn't upload the lease"));
   } finally {
     uploading.value = false;
   }

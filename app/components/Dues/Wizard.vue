@@ -38,6 +38,7 @@ import type { DuesGroup } from "#core/shared/billing/schedule-group";
 import type { Cadence } from "#core/shared/billing/engine";
 import type { CoOwnerSplit, SplitMethod } from "#core/shared/billing/split";
 import { longDay, usd } from "#core/shared/money/opening";
+import { failureReason } from "#core/shared/failure-reason";
 
 interface SetupUnit {
   id: string;
@@ -178,7 +179,7 @@ const group = computed(() =>
   }),
 );
 
-const errorOf = (e: any) => e?.data?.message ?? e?.statusMessage ?? e?.message ?? "Something went wrong.";
+const errorOf = (e: any) => failureReason(e, "Something went wrong.");
 
 function reset() {
   step.value = props.edit ? 2 : 0;

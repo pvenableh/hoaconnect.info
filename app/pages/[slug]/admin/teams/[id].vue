@@ -5,6 +5,7 @@ import type { ProjectRow } from "#core/app/composables/useProjects";
 import type { TaskRow } from "#core/app/composables/useTasks";
 import type { RequestRow } from "#core/app/composables/useRequests";
 import { toast } from "vue-sonner";
+import { failureReason } from "#core/shared/failure-reason";
 
 definePageMeta({
   middleware: ["admin", "subscription"],
@@ -15,7 +16,7 @@ const route = useRoute();
 const { buildOrgPath, navigateToOrg } = useOrgNavigation();
 const teamIdParam = computed(() => String(route.params.id));
 const selectedOrgId = useState<string | null>("selectedOrgId", () => null);
-const failed = (e: any, fallback: string) => toast.error(e?.data?.message || e?.message || fallback);
+const failed = (e: any, fallback: string) => toast.error(failureReason(e, fallback));
 
 const {
   getTeam,

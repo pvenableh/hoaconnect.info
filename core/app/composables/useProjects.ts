@@ -5,6 +5,7 @@
  * read scoping), NOT the Directus client directly.
  */
 import { toast } from "vue-sonner";
+import { failureReason } from "#core/shared/failure-reason";
 
 export type ProjectStatus = "planning" | "active" | "on_hold" | "completed" | "archived";
 
@@ -92,7 +93,7 @@ export const useProjects = () => {
         body: { orgId: orgId(), vendors },
       });
     } catch (e: any) {
-      toast.error(e?.statusMessage || e?.message || "Could not update vendors");
+      toast.error(failureReason(e, "Could not update vendors"));
       throw e;
     }
   };
@@ -106,7 +107,7 @@ export const useProjects = () => {
       toast.success("Project created");
       return created;
     } catch (e: any) {
-      toast.error(e?.statusMessage || e?.message || "Could not create project");
+      toast.error(failureReason(e, "Could not create project"));
       throw e;
     }
   };
@@ -118,7 +119,7 @@ export const useProjects = () => {
         body: { orgId: orgId(), ...patch },
       });
     } catch (e: any) {
-      toast.error(e?.statusMessage || e?.message || "Could not update project");
+      toast.error(failureReason(e, "Could not update project"));
       throw e;
     }
   };
@@ -132,7 +133,7 @@ export const useProjects = () => {
       await $fetch(`/api/org/projects/${id}`, { method: "DELETE", query: { orgId: orgId() } });
       toast.success("Project deleted");
     } catch (e: any) {
-      toast.error(e?.statusMessage || e?.message || "Could not delete project");
+      toast.error(failureReason(e, "Could not delete project"));
       throw e;
     }
   };
@@ -150,7 +151,7 @@ export const useProjects = () => {
       toast.success("Request promoted to project");
       return res;
     } catch (e: any) {
-      toast.error(e?.statusMessage || e?.message || "Could not promote request");
+      toast.error(failureReason(e, "Could not promote request"));
       throw e;
     }
   };

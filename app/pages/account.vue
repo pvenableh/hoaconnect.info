@@ -516,6 +516,7 @@ import {
   type DigestCadence,
   type DigestSection,
 } from "#core/shared/notifications/preferences";
+import { failureReason } from "#core/shared/failure-reason";
 
 const notifCategories = NOTIFICATION_CATEGORIES;
 const digestSectionDefs = DIGEST_SECTIONS;
@@ -691,7 +692,7 @@ const handleAvatarUpload = async (event: Event) => {
       }
     } catch (error: any) {
       console.error("Avatar upload error:", error);
-      toast.error(error?.message || "Failed to upload avatar");
+      toast.error(failureReason(error, "Failed to upload avatar"));
     }
   });
 };
@@ -705,7 +706,7 @@ const removeAvatar = () =>
       await refreshUser();
       toast.success("Profile picture removed");
     } catch (error: any) {
-      toast.error(error?.message || "Failed to remove avatar");
+      toast.error(failureReason(error, "Failed to remove avatar"));
     }
   });
 
@@ -726,7 +727,7 @@ const updateProfile = () =>
       toast.success("Profile updated successfully!");
       sheet.value = null;
     } catch (error: any) {
-      updateError.value = error?.message || "Failed to update profile";
+      updateError.value = failureReason(error, "Failed to update profile");
       toast.error(updateError.value || "Failed to update profile");
     }
   });
@@ -745,7 +746,7 @@ const requestPasswordReset = async () => {
       resetRequestSuccess.value = true;
       toast.success("Password reset link sent to your email!");
     } catch (error: any) {
-      resetRequestError.value = error?.message || "Failed to send reset link";
+      resetRequestError.value = failureReason(error, "Failed to send reset link");
       toast.error(resetRequestError.value || "Failed to send reset link");
     }
   });

@@ -8,6 +8,7 @@ import {
   progressPercent,
   type SendProgressView,
 } from "#core/shared/email/send-progress";
+import { failureReason } from "#core/shared/failure-reason";
 
 export const SEND_PROGRESS_POLL_MS = 5_000;
 
@@ -34,7 +35,7 @@ export function useSendProgress() {
       progress.value = p;
       error.value = null;
     } catch (e: any) {
-      error.value = e?.data?.message || e?.message || "Couldn't read progress";
+      error.value = failureReason(e, "Couldn't read progress");
     }
     if (current !== id) return;
     if (progress.value?.phase === "done") {
@@ -64,7 +65,7 @@ export function useSendProgress() {
       watchSend(id, p);
       refreshSending();
     } catch (e: any) {
-      resumeError.value = e?.data?.message || e?.message || "Couldn't resume";
+      resumeError.value = failureReason(e, "Couldn't resume");
     } finally {
       resuming.value = false;
     }

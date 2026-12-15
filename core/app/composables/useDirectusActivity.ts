@@ -1,3 +1,5 @@
+import { failureReason } from "#core/shared/failure-reason";
+
 /**
  * useDirectusActivity - Activity logs composable
  * 
@@ -34,7 +36,7 @@ export const useDirectusActivity = () => {
     })
     
     if (error.value) {
-      throw new Error(error.value.message || 'Failed to fetch activity logs')
+      throw new Error(failureReason(error.value, 'Failed to fetch activity logs'))
     }
     
     return data.value
@@ -58,7 +60,7 @@ export const useDirectusActivity = () => {
     })
     
     if (error.value) {
-      throw new Error(error.value.message || 'Failed to fetch activity log')
+      throw new Error(failureReason(error.value, 'Failed to fetch activity log'))
     }
     
     return data.value

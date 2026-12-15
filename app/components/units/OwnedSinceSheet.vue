@@ -6,6 +6,7 @@
 -->
 <script setup lang="ts">
 import { toast } from "vue-sonner";
+import { failureReason } from "#core/shared/failure-reason";
 
 const props = defineProps<{ orgId: string; unitLabel: string; owner: { assignmentId: string; name: string; startDate: string | null; endDate: string | null } | null }>();
 const open = defineModel<boolean>("open", { default: false });
@@ -39,7 +40,7 @@ async function save() {
       open.value = false;
       emit("done");
     } catch (e: any) {
-      problem.value = e?.data?.message || "That didn't go through. Try again.";
+      problem.value = failureReason(e, "That didn't go through. Try again.");
     }
   });
 }

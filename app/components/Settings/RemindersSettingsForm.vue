@@ -211,6 +211,7 @@ import {
   type ReminderRule,
 } from "#core/shared/reminders/settings";
 import { DEFAULT_ORG_TIMEZONE, US_TIME_ZONES, orgTimeZone } from "#core/shared/org-timezone";
+import { failureReason } from "#core/shared/failure-reason";
 
 const props = defineProps<{
   organization: HoaOrganization;
@@ -362,7 +363,7 @@ const save = () => saving.run(async () => {
     emit("updated", { reminders: res.reminders, timezone: res.timezone });
     sheet.value = null;
   } catch (e: any) {
-    toast.error(e?.data?.statusMessage || e?.statusMessage || "Couldn't save reminders");
+    toast.error(failureReason(e, "Couldn't save reminders"));
   }
 });
 
@@ -383,7 +384,7 @@ const sendTest = () => test.run(async () => {
     });
     toast.success(res.to ? `Test sent to ${res.to}` : "Test sent to you");
   } catch (e: any) {
-    toast.error(e?.data?.statusMessage || e?.statusMessage || "Couldn't send the test");
+    toast.error(failureReason(e, "Couldn't send the test"));
   }
 });
 
@@ -395,7 +396,7 @@ async function runDry() {
     dry.value = await $fetch("/api/org/reminders/dry-run", { method: "POST", body: { orgId: props.organization.id } });
     sheet.value = "dry";
   } catch (e: any) {
-    toast.error(e?.data?.statusMessage || e?.statusMessage || "Couldn't check the next 24 hours");
+    toast.error(failureReason(e, "Couldn't check the next 24 hours"));
   } finally {
     dryRunning.value = false;
   }

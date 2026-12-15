@@ -2,6 +2,7 @@
 // Operator console: assistant history (docs/plan-ai-access.md §4 P8). App Admin
 // only. Lists carry no question or answer text; opening a turn, showing the
 // unanswered questions or exporting reads it, and each is recorded.
+import { failureReason } from "#core/shared/failure-reason";
 import {
   AI_ACTIVITY_ROUTE_LABELS,
   AI_ACTIVITY_SURFACES,
@@ -98,7 +99,7 @@ watch(query, () => (unanswered.value = null));
     </div>
 
     <div v-if="error" class="py-10">
-      <AppEmptyState title="Couldn't load the history" :description="error.statusMessage || error.message" icon="lucide:triangle-alert" />
+      <AppEmptyState title="Couldn't load the history" :description="failureReason(error, 'Reload the page to try again.')" icon="lucide:triangle-alert" />
     </div>
     <p v-else-if="pending && !data" class="type-meta py-10">Loading…</p>
 

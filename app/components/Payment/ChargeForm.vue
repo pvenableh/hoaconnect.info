@@ -26,6 +26,7 @@
 import type { PaymentRequest, HoaMember } from "#core/types/directus";
 import { everOwned, linkedOn, responsibleUnit, type UnitLink } from "#core/shared/money/unit-money";
 import { toast } from "vue-sonner";
+import { failureReason } from "#core/shared/failure-reason";
 
 const props = withDefaults(defineProps<{
   orgId: string | null;
@@ -173,7 +174,7 @@ async function review() {
     // Changed while it was worked out: this count and total are for the old form.
     if (mine === asked) preview.value = answer;
   } catch (e: any) {
-    if (mine === asked) previewError.value = e?.data?.message || e?.message || "Could not work out the charges.";
+    if (mine === asked) previewError.value = failureReason(e, "Could not work out the charges.");
   } finally {
     previewing.value = false;
   }
@@ -197,7 +198,7 @@ async function postSeveral() {
       reset();
     } catch (e: any) {
       console.error("Failed to post charges:", e);
-      toast.error(e?.data?.message || e?.message || "Failed to post the charges");
+      toast.error(failureReason(e, "Failed to post the charges"));
     }
   });
 }
@@ -285,7 +286,7 @@ const save = async () => {
       reset();
     } catch (e: any) {
       console.error("Failed to create charge:", e);
-      toast.error(e?.data?.message || e?.message || "Failed to create charge");
+      toast.error(failureReason(e, "Failed to create charge"));
     }
   });
 };

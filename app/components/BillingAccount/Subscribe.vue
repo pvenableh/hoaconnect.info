@@ -5,6 +5,7 @@
 // with a Stripe Payment Element, against /api/stripe/billing-account/subscribe.
 import { loadStripe } from "@stripe/stripe-js";
 import type { Stripe, StripeElements } from "@stripe/stripe-js";
+import { failureReason } from "#core/shared/failure-reason";
 
 const props = defineProps<{
   accountId: string;
@@ -71,7 +72,7 @@ const handleSubmit = async () => {
       }
       fail("Stripe hasn't confirmed this yet. Check the card details and try again.");
     } catch (err: any) {
-      fail(err?.message || "Payment failed", err);
+      fail(failureReason(err, "Payment failed"), err);
     }
   });
 };
@@ -111,12 +112,12 @@ onMounted(async () => {
       isElementLoading.value = false;
     });
     paymentElement.on("change", (ev: any) => {
-      error.value = ev.error ? ev.error.message : null;
+      error.value = ev.error ? failureReason(ev.error, "Check the payment details.") : null;
     });
     paymentElement.mount("#billing-account-payment-element");
   } catch (err: any) {
     isElementLoading.value = false;
-    fail(err?.data?.message || err?.message || "Payment setup failed", err);
+    fail(failureReason(err, "Payment setup failed"), err);
   }
 });
 

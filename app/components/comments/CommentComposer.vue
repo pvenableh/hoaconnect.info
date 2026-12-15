@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { toast } from "vue-sonner";
 import { INTERNAL_NOTES_KEY, mentionedUserIds } from "#core/app/composables/useComments";
+import { failureReason } from "#core/shared/failure-reason";
 
 const props = withDefaults(
   defineProps<{
@@ -92,7 +93,7 @@ const submit = async () => {
       emit("posted");
     } catch (e) {
       console.error("Failed to post comment:", e);
-      toast.error((e as any)?.data?.message || "Your comment couldn't be posted. Try again.");
+      toast.error(failureReason(e, "Your comment couldn't be posted. Try again."));
     }
   });
 };

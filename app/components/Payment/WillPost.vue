@@ -9,6 +9,7 @@
 import { toast } from "vue-sonner";
 import { dollars } from "#core/shared/money/who-paid";
 import type { WillPostRow } from "#core/shared/billing/collection-rules";
+import { failureReason } from "#core/shared/failure-reason";
 
 const props = withDefaults(
   defineProps<{
@@ -76,7 +77,7 @@ async function skip(r: WillPostRow) {
       await $fetch("/api/org/money/will-post/skip", { method: "POST", body: { orgId, parentId: r.parentId, kind: r.kind, period: r.period, cents: r.cents } });
       toast.success(`${what === "late fee" ? "Late fee" : "Interest"} skipped`);
     } catch (e: any) {
-      toast.error(e?.data?.message || e?.message || "Could not skip it");
+      toast.error(failureReason(e, "Could not skip it"));
     }
     // Still held while the list reads again: until then the skipped line is in it.
     await load();

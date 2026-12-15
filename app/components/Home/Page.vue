@@ -25,6 +25,7 @@ import type { StackItem } from "#core/app/composables/useStackItems";
 import type { RoleContext } from "#core/shared/roles/role-context";
 import type { TileContext, TileKey } from "#core/shared/home/tiles";
 import type { WhoRow } from "./WhoSheet.vue";
+import { failureReason } from "#core/shared/failure-reason";
 
 const props = withDefaults(
   defineProps<{
@@ -205,7 +206,7 @@ async function onProposal(kind: "approve" | "reject" | "undo" | "edit", id: stri
       }
       return true;
     } catch (e: any) {
-      toast.error(e?.data?.message || "That didn't go through. Try again.");
+      toast.error(failureReason(e, "That didn't go through. Try again."));
       return false; // a refused edit keeps its editor open
     }
   });

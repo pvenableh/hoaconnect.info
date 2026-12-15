@@ -24,6 +24,7 @@
  */
 
 import type { Schema } from "#core/types/directus";
+import { failureReason } from "#core/shared/failure-reason";
 
 type CollectionName = keyof Schema;
 
@@ -111,7 +112,7 @@ export const useRealtimeSubscription = <T = any>(
       }
     } catch (err: any) {
       console.error(`[useRealtimeSubscription] Error fetching ${collection}:`, err);
-      error.value = err.message || "Failed to fetch data";
+      error.value = failureReason(err, "Failed to fetch data");
     } finally {
       isLoading.value = false;
     }
@@ -307,7 +308,7 @@ export const useRealtimeItem = <T = any>(
         `[useRealtimeItem] Error fetching ${collection}/${id}:`,
         err
       );
-      error.value = err.message || "Failed to fetch item";
+      error.value = failureReason(err, "Failed to fetch item");
     } finally {
       isLoading.value = false;
     }

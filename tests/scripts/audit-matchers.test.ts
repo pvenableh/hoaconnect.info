@@ -27,6 +27,7 @@ import {
   parseComponentNames,
   findUngatedAiRoute,
   findSavingStates,
+  findRawErrorText,
 } from "../../scripts/lib/audit-matchers";
 import {
   blockBodies,
@@ -693,6 +694,36 @@ describe("saving-states", () => {
   });
   it("honours allow-saving-state", () => {
     const r = findSavingStates(script("// allow-saving-state: reads the file on this device\nconst importing = ref(false);"));
+    expect(r.hits).toHaveLength(0);
+    expect(r.allowed).toBe(1);
+  });
+});
+
+describe("raw-error-text", () => {
+  const count = (code: string) => findRawErrorText(code, "ts").hits.length;
+  it.each([
+    ["the error's own message", `} catch (e: any) {\n  toast.error(e.message || "No");`, 1],
+    ["the body's message", `toast.error(e?.data?.message || "No");`, 1],
+    ["the body's status line", `toast.error(err.data?.statusMessage || "No");`, 1],
+    ["a cast error", `toast.error((e as Error).message);`, 1],
+    ["a cast body", `toast.error((e as any)?.data?.message || "No");`, 1],
+    ["a body cast to read later", `const x = e as { data?: { message?: string }; message?: string };`, 1],
+    ["a fetch's error ref", `const words = computed(() => error.value?.message);`, 1],
+    ["an oddly named caught error", `} catch (boom) {\n  problem.value = boom.message;`, 1],
+    ["the helper", `toast.error(failureReason(e, "No"));`, 0],
+    ["a success body", `toast.success(res.message);`, 0],
+    ["a property that happens to be called error", `text: props.error.message`, 0],
+    ["a developer's log", `console.error("[x]", e?.data?.message || e?.message);`, 0],
+    ["words already read", `const err = spaceErrorOf(e, "No");\ntoast.error(err.message);`, 0],
+    ["a raw error rebound after one", `const err = spaceErrorOf(e, "No");\n} catch (err) {\ntoast.error(err.message);`, 1],
+  ])("%s", (_name, code, n) => {
+    expect(count(code)).toBe(n);
+  });
+  it("reads a template", () => {
+    expect(findRawErrorText(`<template>\n<p>{{ error.statusMessage || error.message }}</p>\n</template>`, "vue").hits).toHaveLength(1);
+  });
+  it("honours allow-raw-error", () => {
+    const r = findRawErrorText(`// allow-raw-error: a developer's page\nx.value = err.message;`, "ts");
     expect(r.hits).toHaveLength(0);
     expect(r.allowed).toBe(1);
   });

@@ -13,6 +13,7 @@ import FundTransfers from "~/components/Funds/FundTransfers.vue";
 import AssessmentWizard from "~/components/Funds/AssessmentWizard.vue";
 import PayoutMap from "~/components/Funds/PayoutMap.vue";
 import SweepCard from "~/components/Funds/SweepCard.vue";
+import { failureReason } from "#core/shared/failure-reason";
 
 const { buildOrgPath } = useOrgNavigation();
 const { confirm } = useConfirm();
@@ -39,7 +40,7 @@ const KIND_LABEL: Record<string, string> = { operating: "Operating", reserve: "R
 
 const money = (v: number | null | undefined) => (v ?? 0).toLocaleString("en-US", { style: "currency", currency: "USD" });
 const fdate = (d?: string | null) => (d ? new Date(`${String(d).slice(0, 10)}T12:00:00`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "");
-const errorOf = (e: any) => e?.data?.message || e?.statusMessage || e?.message || "That didn't work.";
+const errorOf = (e: any) => failureReason(e, "That didn't work.");
 
 // ── Open / edit ──────────────────────────────────────────────────────────────
 const sheetOpen = ref(false);

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // Operator console: overview (docs/plan-operator-console.md §5, Phases 1 and 2).
 // App Admins create and deactivate discount codes on the Discount codes card.
+import { failureReason } from "#core/shared/failure-reason";
 import { toast } from "vue-sonner";
 import { CODE_PATTERN, signupLinkFor } from "#core/shared/ops/actions";
 import { money, relativeDays } from "#core/shared/ops/format";
@@ -119,7 +120,7 @@ const subStatuses = computed(() => Object.entries(o.value?.revenue?.byStatus ?? 
 <template>
   <OpsShell title="Overview" description="Who pays, what's failing or ending, and whether Stripe is keeping up." :stripe-mode="o?.stripeMode">
     <div v-if="error" class="py-10">
-      <AppEmptyState title="Couldn't load the overview" :description="error.statusMessage || error.message" icon="lucide:triangle-alert" />
+      <AppEmptyState title="Couldn't load the overview" :description="failureReason(error, 'Reload the page to try again.')" icon="lucide:triangle-alert" />
     </div>
 
     <template v-else>

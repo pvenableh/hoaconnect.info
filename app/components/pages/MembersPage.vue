@@ -15,6 +15,7 @@ import {
   onboardingIndexFor,
   type MemberOnboarding,
 } from "#core/shared/members/onboarding";
+import { failureReason } from "#core/shared/failure-reason";
 
 const { confirm } = useConfirm();
 
@@ -387,7 +388,7 @@ const setMemberStatus = async (member: any, status: string, message: string) => 
       await recomputeCount();
     } catch (error: any) {
       console.error("Status change error:", error);
-      toast.error(error.message || "Failed to update member status");
+      toast.error(failureReason(error, "Failed to update member status"));
     }
   });
 };
@@ -678,7 +679,7 @@ const handleSubmit = async () => {
       resetForm();
     } catch (error: any) {
       console.error("Save error:", error);
-      toast.error(error.message || "Failed to save member");
+      toast.error(failureReason(error, "Failed to save member"));
       // The person was added and only their home failed: go on as an edit, so
       // pressing Save again never adds them twice.
       if (createdId) {
@@ -831,7 +832,7 @@ const handleSubmitBoardTerm = async () => {
       resetBoardForm();
     } catch (error: any) {
       console.error("Save error:", error);
-      toast.error(error?.data?.message || error.message || "Failed to save board position");
+      toast.error(failureReason(error, "Failed to save board position"));
     }
   });
 };
@@ -855,7 +856,7 @@ const handleDeleteBoardTerm = async (term: any) => {
       await refreshBoardTerms();
       toast.success("Board position deleted");
     } catch (error: any) {
-      toast.error(error?.data?.message || error?.statusMessage || error?.message || "Couldn't delete that board position");
+      toast.error(failureReason(error, "Couldn't delete that board position"));
     }
   });
 };

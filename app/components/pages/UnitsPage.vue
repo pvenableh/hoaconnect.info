@@ -13,6 +13,7 @@ import {
 import { formatInterest, parseDecimal, votingWeightInput, weightsStatus } from "#core/shared/decisions/weighting";
 import type { HeaderMoreItem, SplitItem } from "~/components/App/header-types";
 import { unitGroups, unitMatches, unitResidents } from "~/components/units/unit-phone";
+import { failureReason } from "#core/shared/failure-reason";
 
 // Below 768 px the page is a lookup (docs/plan-ux-rollout.md W8.4): a sticky
 // search and the units grouped by number, each row opening the unit's page. The
@@ -298,7 +299,7 @@ const saveWeights = async () => {
       toast.success(`Voting weight saved on ${saved} unit${saved === 1 ? "" : "s"}`);
       showWeights.value = false;
     } catch (error: any) {
-      toast.error(error?.data?.message || `Saved ${saved} of ${changed.length}; the rest failed`);
+      toast.error(failureReason(error, `Saved ${saved} of ${changed.length}; the rest failed`));
     } finally {
       await refresh();
     }
@@ -358,7 +359,7 @@ const handleSubmit = async () => {
       showModal.value = false;
       resetForm();
     } catch (error: any) {
-      toast.error(error?.data?.message || "Failed to save unit");
+      toast.error(failureReason(error, "Failed to save unit"));
     }
   });
 };
@@ -381,7 +382,7 @@ const handleDelete = async (id: string) => {
       await refresh();
       toast.success("Unit deleted");
     } catch (error: any) {
-      toast.error(error?.data?.message || "Failed to delete unit");
+      toast.error(failureReason(error, "Failed to delete unit"));
     }
   });
 };
@@ -415,7 +416,7 @@ const handleDelete = async (id: string) => {
               <Icon name="lucide:alert-circle" class="w-4 h-4" />
               <AlertTitle>Error Loading Units</AlertTitle>
               <AlertDescription>
-                {{ unitsError.message || "Failed to load units" }}
+                {{ failureReason(unitsError, "Failed to load units") }}
               </AlertDescription>
             </Alert>
           </div>

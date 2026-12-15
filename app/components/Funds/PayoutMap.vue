@@ -10,6 +10,7 @@
 <script setup lang="ts">
 import { toast } from "vue-sonner";
 import PayoutMapBankForm from "~/components/Funds/PayoutMapBankForm.vue";
+import { failureReason } from "#core/shared/failure-reason";
 
 interface Account {
   id: string;
@@ -58,7 +59,7 @@ const fundName = (id: string) => funds.value.find((f) => f.id === id)?.name ?? "
 
 const money = (cents: number) => (cents / 100).toLocaleString("en-US", { style: "currency", currency: "USD" });
 const fdate = (d?: string | null) => (d ? new Date(`${String(d).slice(0, 10)}T12:00:00`).toLocaleDateString("en-US", { month: "short", day: "numeric" }) : "");
-const errorOf = (e: any) => e?.data?.message || e?.statusMessage || e?.message || "That didn't work.";
+const errorOf = (e: any) => failureReason(e, "That didn't work.");
 
 const STATUS_WORDS: Record<string, string> = { pending: "Waiting for Stripe", failing: "The bank refused the last payout" };
 

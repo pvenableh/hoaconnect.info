@@ -7,6 +7,7 @@
  */
 import { toast } from "vue-sonner";
 import { lastWords, limitWords, nextWords, SCOPE_WORDS, type AutopayView } from "#core/shared/billing/autopay-view";
+import { failureReason } from "#core/shared/failure-reason";
 
 const props = defineProps<{ orgId: string | null }>();
 const emit = defineEmits<{ changed: [] }>();
@@ -34,7 +35,7 @@ async function send() {
     // keepalive: still sent when the tab is closed within the six seconds.
     await $fetch("/api/org/money/autopay", { method: "DELETE", query: { orgId }, keepalive: true });
   } catch (err: any) {
-    toast.error(err?.data?.message || "Autopay is still on. Try turning it off again.");
+    toast.error(failureReason(err, "Autopay is still on. Try turning it off again."));
   }
   await load();
   off.value = false;

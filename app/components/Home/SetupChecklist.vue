@@ -9,6 +9,7 @@
  */
 import { toast } from "vue-sonner";
 import { goLiveHint, type SetupProgress, type SetupStep } from "#core/shared/home/setup-progress";
+import { failureReason } from "#core/shared/failure-reason";
 
 const props = defineProps<{
   progress: SetupProgress;
@@ -46,7 +47,7 @@ async function goLive() {
       toast.success(`${name.value} is live`);
       emit("launched", next);
     } catch (e: any) {
-      toast.error(e?.data?.message || e?.statusMessage || "Could not go live. Try again.");
+      toast.error(failureReason(e, "Could not go live. Try again."));
     }
   });
 }
