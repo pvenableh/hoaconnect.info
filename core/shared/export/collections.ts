@@ -297,6 +297,9 @@ export const EXPORT_MAP: readonly ExportEntry[] = [
   direct("hoa_meetings", "Meetings", BOTH),
   via("hoa_meeting_attendees", "Meeting attendance", "hoa_meetings", "meeting", BOTH),
   direct("hoa_meeting_rsvps", "Meeting RSVPs", BOTH),
+  // The working copy of an agenda or minutes is not the community's handout until it is posted
+  // (docs/plan-meeting-papers.md §8), and a row holds both, so only the full archive carries it.
+  direct("hoa_meeting_papers", "Meeting agendas and minutes", FULL_ONLY),
   via("hoa_meetings_files", "Meeting attachments", "hoa_meetings", "hoa_meetings_id", BOTH),
   direct("hoa_presentations", "Presentations", BOTH),
   direct("hoa_presentation_slides", "Presentation slides", BOTH),

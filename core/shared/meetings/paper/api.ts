@@ -1,0 +1,46 @@
+/**
+ * What the papers routes return (docs/plan-meeting-papers.md §8), shared by the
+ * editor (MP.2), the member view (MP.3) and the rest. Two shapes, by who asks:
+ *
+ *   MeetingPaperWork   — whoever works meetings: the working copy and the posted one.
+ *   MeetingPaperMember — everyone else the meeting reaches: the posted version
+ *                        only. No draft blocks, and nothing that says a draft exists.
+ */
+import type { PaperBlock, PaperKind, PaperStatus } from "./blocks";
+
+export interface MeetingPaperWork {
+  id: string;
+  status: PaperStatus;
+  /** The working copy. */
+  blocks: PaperBlock[];
+  /** What members see; null until posted. */
+  posted_blocks: PaperBlock[] | null;
+  posted_at: string | null;
+  revised_at: string | null;
+  approved_at: string | null;
+  approved_at_meeting: string | null;
+  /** The save guard: send it back with the next PUT. */
+  date_updated: string | null;
+  /** The working copy differs from the posted one. */
+  has_changes: boolean;
+}
+
+export interface MeetingPaperMember {
+  status: "posted" | "approved";
+  blocks: PaperBlock[];
+  posted_at: string | null;
+  revised_at: string | null;
+  approved_at: string | null;
+}
+
+export interface MeetingPaperWorkResponse {
+  kind: PaperKind;
+  paper: MeetingPaperWork | null;
+  /** With no paper yet: the old text field turned into blocks, saved only when someone saves. */
+  seed: PaperBlock[];
+}
+
+export interface MeetingPaperMemberResponse {
+  kind: PaperKind;
+  paper: MeetingPaperMember | null;
+}
