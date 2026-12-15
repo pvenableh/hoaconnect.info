@@ -70,15 +70,15 @@ const exportUrl = computed(() => `/api/ops/ai-activity/export?${new URLSearchPar
 
 // The unanswered questions are text: read only when asked for, and recorded.
 const unanswered = ref<any[] | null>(null);
-const unansweredBusy = ref(false);
+const unansweredLoading = ref(false);
 async function showUnanswered() {
-  unansweredBusy.value = true;
+  unansweredLoading.value = true;
   try {
     unanswered.value = (await $fetch<{ turns: any[] }>("/api/ops/ai-activity/unanswered", { query: query.value })).turns;
   } catch {
     unanswered.value = null;
   } finally {
-    unansweredBusy.value = false;
+    unansweredLoading.value = false;
   }
 }
 watch(query, () => (unanswered.value = null));
@@ -114,8 +114,8 @@ watch(query, () => (unanswered.value = null));
       <section class="ios-card mt-4 p-4" data-ai-unanswered>
         <div class="flex flex-wrap items-center justify-between gap-2">
           <h2 class="type-card t-text">Questions the records couldn't answer</h2>
-          <AppButton v-if="!unanswered" variant="outline" size="sm" :disabled="unansweredBusy || !data.totals.unanswered" @click="showUnanswered">
-            {{ unansweredBusy ? "Loading…" : "Show the questions" }}
+          <AppButton v-if="!unanswered" variant="outline" size="sm" :disabled="unansweredLoading || !data.totals.unanswered" @click="showUnanswered">
+            {{ unansweredLoading ? "Loading…" : "Show the questions" }}
           </AppButton>
         </div>
         <p v-if="unanswered && !unanswered.length" class="mt-2 type-meta">None with text kept.</p>

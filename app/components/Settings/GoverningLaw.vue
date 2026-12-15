@@ -38,7 +38,7 @@ const rowMeta = computed(() => {
 });
 
 const open = ref(false);
-const saving = ref(false);
+const saving = useSaving();
 const form = reactive({ state: "", kind: "" as LawKind | "", turnedOver: null as boolean | null });
 const initial = () => {
   const p = fieldsToPicker(fields.value);
@@ -58,26 +58,25 @@ const canSave = computed(() => picked.value.ok && (dirty.value || shown.value.de
 useUnsavedWork().guardUnsaved(dirty);
 
 async function save() {
-  if (!canSave.value || saving.value) return;
-  saving.value = true;
-  try {
-    const saved = await $fetch<LawFields>("/api/org/settings/governing-law", {
-      method: "PATCH",
-      body: {
-        orgId: props.organization.id,
-        state: form.state,
-        kind: form.kind,
-        ...(rules.value.asksTurnedOver ? { turnedOver: form.turnedOver } : {}),
-      },
-    });
-    law.value = saved;
-    open.value = false;
-    emit("updated", { ...props.organization, ...saved } as HoaOrganization);
-  } catch (e: any) {
-    toast.error(e?.data?.message || e?.message || "Could not save the law");
-  } finally {
-    saving.value = false;
-  }
+  if (!canSave.value) return;
+  await saving.run(async () => {
+    try {
+      const saved = await $fetch<LawFields>("/api/org/settings/governing-law", {
+        method: "PATCH",
+        body: {
+          orgId: props.organization.id,
+          state: form.state,
+          kind: form.kind,
+          ...(rules.value.asksTurnedOver ? { turnedOver: form.turnedOver } : {}),
+        },
+      });
+      law.value = saved;
+      open.value = false;
+      emit("updated", { ...props.organization, ...saved } as HoaOrganization);
+    } catch (e: any) {
+      toast.error(e?.data?.message || e?.message || "Could not save the law");
+    }
+  });
 }
 </script>
 
@@ -89,10 +88,10 @@ async function save() {
     </AppGroupedList>
 
     <AppBottomSheet v-model:open="open" title="The law your community follows" size="sm">
-      <form id="governing-law-form" class="space-y-4" novalidate data-testid="governing-law-form" @submit.prevent="save">
+      <form id="governing-law-form" :ref="saving.root" class="space-y-4" novalidate data-testid="governing-law-form" @submit.prevent="save">
         <div class="space-y-1.5">
           <Label for="law-state">State</Label>
-          <select id="law-state" v-model="form.state" class="governing-law__select" :disabled="saving">
+          <select id="law-state" v-model="form.state" class="governing-law__select">
             <option value="" disabled>Pick a state</option>
             <option v-for="s in US_STATES" :key="s.code" :value="s.code">{{ s.name }}</option>
           </select>
@@ -100,18 +99,18 @@ async function save() {
         <fieldset class="space-y-2">
           <legend class="text-sm font-medium">Kind</legend>
           <label v-for="k in LAW_KINDS" :key="k" class="flex items-center gap-3 text-sm cursor-pointer">
-            <input v-model="form.kind" type="radio" name="law-kind" :value="k" :disabled="saving" />
+            <input v-model="form.kind" type="radio" name="law-kind" :value="k" />
             <span>{{ KIND_LABELS[k] }}<template v-if="form.state === 'FL'">: {{ FL_CHAPTER[k] }}</template></span>
           </label>
         </fieldset>
         <fieldset v-if="rules.asksTurnedOver" class="space-y-2" data-testid="law-turned-over">
           <legend class="text-sm font-medium">Has the developer turned over control?</legend>
           <label class="flex items-center gap-3 text-sm cursor-pointer">
-            <input v-model="form.turnedOver" type="radio" name="law-turned-over" :value="true" :disabled="saving" />
+            <input v-model="form.turnedOver" type="radio" name="law-turned-over" :value="true" />
             <span>Yes</span>
           </label>
           <label class="flex items-center gap-3 text-sm cursor-pointer">
-            <input v-model="form.turnedOver" type="radio" name="law-turned-over" :value="false" :disabled="saving" />
+            <input v-model="form.turnedOver" type="radio" name="law-turned-over" :value="false" />
             <span>No</span>
           </label>
         </fieldset>
@@ -122,9 +121,7 @@ async function save() {
       </form>
       <template #footer>
         <AppButton type="button" variant="ghost" @click="open = false">Cancel</AppButton>
-        <AppButton type="submit" form="governing-law-form" :disabled="saving || !canSave" data-testid="governing-law-save">
-          {{ saving ? "Saving..." : "Save" }}
-        </AppButton>
+        <AppButton type="submit" form="governing-law-form" :saving="saving.is()" :disabled="!canSave" data-testid="governing-law-save">Save</AppButton>
       </template>
     </AppBottomSheet>
   </section>

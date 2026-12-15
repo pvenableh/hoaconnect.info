@@ -44,27 +44,19 @@
     <div class="flex justify-end">
       <AppButton
         v-if="status !== 'active'"
+        :saving="saving.is()"
+        saving-label="Opening Stripe…"
         @click="startOnboarding"
-        :disabled="isWorking"
       >
-        <Icon
-          v-if="isWorking"
-          name="lucide:loader-2"
-          class="mr-2 h-4 w-4 animate-spin"
-        />
         {{ ctaLabel }}
       </AppButton>
       <AppButton
         v-else
         variant="outline"
+        :saving="saving.is()"
+        saving-label="Opening Stripe…"
         @click="startOnboarding"
-        :disabled="isWorking"
       >
-        <Icon
-          v-if="isWorking"
-          name="lucide:loader-2"
-          class="mr-2 h-4 w-4 animate-spin"
-        />
         Manage account
       </AppButton>
     </div>
@@ -86,7 +78,19 @@ const emit = defineEmits<{
 const config = useRuntimeConfig();
 const route = useRoute();
 
-const isWorking = ref(false);
+const saving = useSaving();
+
+/**
+ * Setting the address returns at once, while the page stays up for a second or
+ * two more: the button stays pressed until the browser leaves. Back can bring
+ * this same page out of the browser's cache, and a Stripe that never answers
+ * must not hold it for good.
+ */
+const leaving = () =>
+  new Promise<void>((done) => {
+    window.addEventListener("pageshow", () => done(), { once: true });
+    setTimeout(done, 20_000);
+  });
 
 // Connect fields are added by scripts/add-connect-fields.ts; until
 // `pnpm generate:types` is run they aren't on the HoaOrganization type, so we
@@ -152,8 +156,7 @@ const ctaLabel = computed(() =>
   status.value === "none" ? "Set up payouts" : "Continue onboarding"
 );
 
-const startOnboarding = async () => {
-  isWorking.value = true;
+const startOnboarding = () => saving.run(async () => {
   try {
     // Ensure a connected account exists (idempotent on the server).
     if (!org.value.stripe_connect_account_id) {
@@ -181,16 +184,15 @@ const startOnboarding = async () => {
 
     if (url) {
       window.location.href = url;
+      await leaving();
     } else {
       throw new Error("No onboarding link returned");
     }
   } catch (error: any) {
     console.error("Connect onboarding failed:", error);
     toast.error(error?.data?.message || error?.message || "Could not start Stripe onboarding");
-  } finally {
-    isWorking.value = false;
   }
-};
+});
 
 // When Stripe redirects back, prompt a refresh of the org so the synced status
 // shows. The account.updated webhook does the actual status sync.

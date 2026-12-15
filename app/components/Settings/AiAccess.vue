@@ -46,7 +46,10 @@ const refused = ref(false);
 async function load() {
   failed.value = false;
   try {
-    view.value = await $fetch<View>("/api/org/ai-access", { query: { orgId: props.orgId } });
+    const read = await $fetch<View>("/api/org/ai-access", { query: { orgId: props.orgId } });
+    // A choice made while this was read is not in it: read again after that one.
+    if (waiting && view.value) reread = true;
+    else view.value = read;
   } catch (e: any) {
     if (e?.statusCode === 403) refused.value = true;
     else failed.value = true;
@@ -80,19 +83,40 @@ const reaches = (surface: AiSurface) => {
 // Saves go one after another: each PATCH merges onto what is stored, so two at
 // once could drop one surface's change.
 let queue: Promise<unknown> = Promise.resolve();
+let waiting = 0;
+let reread = false;
+type Change = { audiences?: Partial<Record<AiSurface, AiGroup[]>>; member_monthly_credits?: number | null; ai_improve_opt_in?: boolean };
+/** Sends one change in its turn; false when it was refused (and said so). */
+function send(change: Change, failed: string): Promise<boolean> {
+  const orgId = props.orgId;
+  waiting++;
+  const sent = queue.then(async () => {
+    try {
+      await $fetch("/api/org/ai-access", { method: "PATCH", body: { orgId, ...change } });
+      return true;
+    } catch (e: any) {
+      toast.error(e?.data?.message || failed);
+      reread = true;
+      return false;
+    }
+  });
+  // After a refusal the page shows what is stored, once nothing waits behind it:
+  // reading sooner would flip back a choice that is still to be sent.
+  queue = sent.then(async () => {
+    waiting--;
+    if (waiting || !reread) return;
+    reread = false;
+    await load();
+  });
+  return sent;
+}
 function toggle(surface: AiSurface, group: AiGroup) {
   const current = view.value;
   if (!current) return;
   const offered = groupsForSurface(surface);
   const next = offered.filter((g) => (g === group ? !chosen(surface, group) : chosen(surface, g)));
   view.value = { ...current, policy: { ...current.policy, audiences: { ...current.policy.audiences, [surface]: next } } };
-  const orgId = props.orgId;
-  queue = queue.then(() =>
-    $fetch("/api/org/ai-access", { method: "PATCH", body: { orgId, audiences: { [surface]: next } } }).catch(async (e: any) => {
-      toast.error(e?.data?.message || "Could not save who can use it");
-      await load();
-    }),
-  );
+  void send({ audiences: { [surface]: next } }, "Could not save who can use it");
 }
 
 // ── Per-person monthly limit ────────────────────────────────────────────────
@@ -105,7 +129,8 @@ watch(
 const walletLine = computed(() =>
   view.value?.walletCredits == null ? "" : `The community has ${view.value.walletCredits.toLocaleString("en-US")} credits.`,
 );
-function saveCap() {
+const saving = useSaving();
+async function saveCap() {
   const current = view.value;
   if (!current) return;
   const text = String(capInput.value ?? "").trim();
@@ -115,14 +140,11 @@ function saveCap() {
     return;
   }
   if (cap === current.policy.member_monthly_credits) return;
-  view.value = { ...current, policy: { ...current.policy, member_monthly_credits: cap } };
-  const orgId = props.orgId;
-  queue = queue.then(() =>
-    $fetch("/api/org/ai-access", { method: "PATCH", body: { orgId, member_monthly_credits: cap } }).catch(async (e: any) => {
-      toast.error(e?.data?.message || "Could not save the limit");
-      await load();
-    }),
-  );
+  await saving.run(async () => {
+    if (!(await send({ member_monthly_credits: cap }, "Could not save the limit"))) return;
+    if (view.value) view.value = { ...view.value, policy: { ...view.value.policy, member_monthly_credits: cap } };
+    toast.success("Limit saved");
+  });
 }
 
 // ── Help improve the assistant ──────────────────────────────────────────────
@@ -130,13 +152,7 @@ function setImprove(on: boolean) {
   const current = view.value;
   if (!current) return;
   view.value = { ...current, improveOptIn: on };
-  const orgId = props.orgId;
-  queue = queue.then(() =>
-    $fetch("/api/org/ai-access", { method: "PATCH", body: { orgId, ai_improve_opt_in: on } }).catch(async (e: any) => {
-      toast.error(e?.data?.message || "Could not save that");
-      await load();
-    }),
-  );
+  void send({ ai_improve_opt_in: on }, "Could not save that");
 }
 
 // ── People ─────────────────────────────────────────────────────────────────
@@ -206,9 +222,9 @@ function onSaved(person: AiPerson) {
       <div class="px-4">
         <h2 id="ai-access-limit" class="type-meta">Monthly limit per person</h2>
       </div>
-      <form class="flex items-center gap-2" data-testid="ai-access-cap" @submit.prevent="saveCap">
+      <form :ref="saving.root" class="flex items-center gap-2" data-testid="ai-access-cap" @submit.prevent="saveCap">
         <AppInput v-model="capInput" type="number" min="0" step="1" inputmode="numeric" placeholder="No limit" aria-label="Credits one person may use each month" class="max-w-48" />
-        <AppButton type="submit" variant="outline">Save</AppButton>
+        <AppButton type="submit" variant="outline" :saving="saving.is()">Save</AppButton>
       </form>
       <p class="type-meta px-4">
         Credits one person can use in a month. After that they get search instead. {{ walletLine }}

@@ -34,36 +34,37 @@ watch(categories, (c) => {
 const subject = ref("");
 const body = ref("");
 const files = ref<SupportAttachment[]>([]);
+// allow-saving-state: files upload on their own as they are chosen; Send waits for them
 const uploading = ref(false);
-const busy = ref(false);
+const saving = useSaving();
 const from = typeof route.query.from === "string" ? route.query.from.slice(0, 500) : undefined;
 
 async function send() {
-  if (!current.value || !category.value) return;
+  const about = current.value;
+  if (!about || !category.value) return;
   if (subject.value.trim().length < 3) return toast.error("Give it a short subject.");
   if (body.value.trim().length < 10) return toast.error("Say a little more, so we can help.");
-  busy.value = true;
-  try {
-    const res = await $fetch<{ id: string }>("/api/support/requests", {
-      method: "POST",
-      body: {
-        organizationId: current.value.organizationId,
-        billingAccountId: current.value.billingAccountId,
-        category: category.value,
-        subject: subject.value.trim(),
-        body: body.value.trim(),
-        page: from,
-        appVersion: String((config.public as any).buildId ?? "").slice(0, 64) || undefined,
-        attachmentIds: files.value.length ? files.value.map((f) => f.id) : undefined,
-      },
-    });
-    toast.success("Sent to HOA Connect. We'll reply here and by email.");
-    await navigateTo(`/support/${res.id}`);
-  } catch (e: any) {
-    toast.error(e?.data?.message || e?.message || "That didn't send.");
-  } finally {
-    busy.value = false;
-  }
+  await saving.run(async () => {
+    try {
+      const res = await $fetch<{ id: string }>("/api/support/requests", {
+        method: "POST",
+        body: {
+          organizationId: about.organizationId,
+          billingAccountId: about.billingAccountId,
+          category: category.value,
+          subject: subject.value.trim(),
+          body: body.value.trim(),
+          page: from,
+          appVersion: String((config.public as any).buildId ?? "").slice(0, 64) || undefined,
+          attachmentIds: files.value.length ? files.value.map((f) => f.id) : undefined,
+        },
+      });
+      toast.success("Sent to HOA Connect. We'll reply here and by email.");
+      await navigateTo(`/support/${res.id}`);
+    } catch (e: any) {
+      toast.error(e?.data?.message || e?.message || "That didn't send.");
+    }
+  });
 }
 </script>
 
@@ -78,7 +79,7 @@ async function send() {
       icon="lucide:life-buoy"
     />
 
-    <form v-else class="ios-card space-y-4 p-4" @submit.prevent="send">
+    <form v-else :ref="saving.root" class="ios-card space-y-4 p-4" @submit.prevent="send">
       <div v-if="options.length > 1" class="space-y-1.5">
         <Label for="support-context">About</Label>
         <select id="support-context" v-model="contextKey" class="w-full rounded-lg border border-[var(--theme-border-primary)] bg-transparent px-3 py-2 type-body t-text">
@@ -108,10 +109,10 @@ async function send() {
         <Label for="support-body">Message</Label>
         <AppTextarea id="support-body" v-model="body" rows="6" :maxlength="BODY_MAX" placeholder="What happened, and what you expected. Which page, if it's a problem." />
       </div>
-      <SupportAttachmentPicker v-model="files" v-model:uploading="uploading" :disabled="busy" />
+      <SupportAttachmentPicker v-model="files" v-model:uploading="uploading" />
       <div class="flex justify-end gap-2">
         <AppButton type="button" variant="ghost" as="a" href="/support">Cancel</AppButton>
-        <AppButton type="submit" :disabled="busy || uploading || !category">{{ busy ? "Sending…" : uploading ? "Uploading…" : "Send" }}</AppButton>
+        <AppButton type="submit" :saving="saving.is()" saving-label="Sending…" :disabled="uploading || !category">{{ uploading ? "Uploading…" : "Send" }}</AppButton>
       </div>
     </form>
   </PageContainer>

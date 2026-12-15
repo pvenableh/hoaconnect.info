@@ -29,7 +29,7 @@ const emit = defineEmits<{ close: []; loaded: [number[]] }>();
 const text = ref("");
 const checked = ref<LoadAnswer | null>(null);
 const error = ref("");
-const busy = ref(false);
+const saving = useSaving();
 watch(() => props.open, (v) => {
   if (!v) return;
   text.value = "";
@@ -44,22 +44,22 @@ async function readFile(event: Event) {
 }
 
 async function send(dryRun: boolean) {
-  if (busy.value || !text.value.trim()) return;
-  busy.value = true;
-  error.value = "";
-  try {
-    const a = await $fetch<LoadAnswer>("/api/org/past-books/reference", { method: "POST", body: { orgId: props.orgId, text: text.value, dryRun } });
-    if (dryRun) checked.value = a;
-    else {
-      toast.success(`${a.rows.toLocaleString("en-US")} earlier records loaded for ${a.years.join(", ")}`);
-      emit("loaded", a.years);
-      emit("close");
+  if (!text.value.trim()) return;
+  // The check freezes the text too: what is loaded next is what was checked.
+  await saving.run(dryRun ? "check" : "load", async () => {
+    error.value = "";
+    try {
+      const a = await $fetch<LoadAnswer>("/api/org/past-books/reference", { method: "POST", body: { orgId: props.orgId, text: text.value, dryRun } });
+      if (dryRun) checked.value = a;
+      else {
+        toast.success(`${a.rows.toLocaleString("en-US")} earlier records loaded for ${a.years.join(", ")}`);
+        emit("loaded", a.years);
+        emit("close");
+      }
+    } catch (e) {
+      error.value = errorOf(e);
     }
-  } catch (e) {
-    error.value = errorOf(e);
-  } finally {
-    busy.value = false;
-  }
+  });
 }
 </script>
 
@@ -71,7 +71,7 @@ async function send(dryRun: boolean) {
     @update:open="(v: boolean) => !v && emit('close')"
   >
     <p v-if="phone" class="text-sm t-text-muted">Open on a computer to load earlier records.</p>
-    <div v-else class="space-y-3" data-testid="reference-sheet">
+    <div v-else :ref="saving.root" class="space-y-3" data-testid="reference-sheet">
       <div class="space-y-1">
         <label for="py-ref" class="type-label t-text">Paste the ledger, one row per line</label>
         <AppTextarea id="py-ref" v-model="text" rows="10" class="font-mono" placeholder="Unit, Date, Description, Charged, Paid&#10;4B, 01/01/2026, Dues, 400.00," />
@@ -94,8 +94,8 @@ async function send(dryRun: boolean) {
     <template v-if="!phone" #footer>
       <div class="flex justify-end gap-2">
         <AppButton variant="ghost" @click="emit('close')">Cancel</AppButton>
-        <AppButton v-if="!checked?.ready" :disabled="busy || !text.trim()" data-testid="reference-check-button" @click="send(true)">Check</AppButton>
-        <AppButton v-else :disabled="busy" data-testid="reference-load" @click="send(false)">Load Records</AppButton>
+        <AppButton v-if="!checked?.ready" :saving="saving.is('check')" saving-label="Checking…" :disabled="!text.trim()" data-testid="reference-check-button" @click="send(true)">Check</AppButton>
+        <AppButton v-else :saving="saving.is('load')" saving-label="Loading…" data-testid="reference-load" @click="send(false)">Load Records</AppButton>
       </div>
     </template>
   </AppBottomSheet>

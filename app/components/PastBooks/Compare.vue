@@ -9,8 +9,8 @@ import { centsMoney, errorOf, fdate } from "~/components/Bank/bank";
 import { matchHomes, parseOldRecords, type CompareHome } from "#core/shared/bank/old-records";
 import type { OpenFigure, ReportAnswer } from "./past-years";
 
-const props = defineProps<{ orgId: string; report: ReportAnswer; units: ReadonlyArray<{ id: string; label: string }>; years: number[]; phone: boolean }>();
-const emit = defineEmits<{ open: [OpenFigure]; saved: [] }>();
+const props = defineProps<{ orgId: string; report: ReportAnswer; units: ReadonlyArray<{ id: string; label: string }>; years: number[]; phone: boolean; /** The report read again; the editor waits for it. */ reread: () => Promise<unknown> }>();
+const emit = defineEmits<{ open: [OpenFigure] }>();
 
 const { confirm } = useConfirm();
 const open = (v: OpenFigure) => emit("open", v);
@@ -20,7 +20,7 @@ const editable = computed(() => props.report.canEditRecords && !props.report.clo
 const editing = ref(false);
 const text = ref("");
 const also = ref<number[]>([]);
-const saving = ref(false);
+const saving = useSaving();
 const error = ref("");
 const showAgreeing = ref(false);
 
@@ -36,7 +36,6 @@ async function readFile(event: Event) {
 }
 
 async function put(year: number, oldRecords: { text: string; covers: number[] } | null) {
-  saving.value = true;
   error.value = "";
   try {
     await $fetch(`/api/org/past-books/years/${year}`, { method: "PUT", body: { orgId: props.orgId, oldRecords } });
@@ -44,24 +43,25 @@ async function put(year: number, oldRecords: { text: string; covers: number[] } 
   } catch (e) {
     error.value = errorOf(e);
     return false;
-  } finally {
-    saving.value = false;
   }
 }
 
-async function save() {
-  if (!(await put(props.report.year, { text: text.value, covers: [...also.value, props.report.year] }))) return;
-  toast.success("Old records saved");
-  editing.value = false;
-  text.value = "";
-  emit("saved");
-}
+const save = () =>
+  saving.run(async () => {
+    if (!(await put(props.report.year, { text: text.value, covers: [...also.value, props.report.year] }))) return;
+    toast.success("Old records saved");
+    await props.reread();
+    editing.value = false;
+    text.value = "";
+  });
 
 async function remove() {
   const year = compare.value!.storedOn;
   const ok = await confirm({ title: "Remove the old records?", body: "The comparison goes. No label or figure changes.", confirmLabel: "Remove" });
-  if (!ok || !(await put(year, null))) return;
-  emit("saved");
+  if (!ok) return;
+  await saving.run("remove", async () => {
+    if (await put(year, null)) await props.reread();
+  });
 }
 
 const rowsOf = (h: CompareHome): OpenFigure => ({ title: `${h.label}, labelled bank rows`, figure: h.bank });
@@ -81,7 +81,7 @@ const openClue = (h: CompareHome) => emit("open", { title: "The payment in quest
       </AppEmptyState>
     </div>
 
-    <div v-if="editing" class="ios-card p-4 space-y-3" data-testid="compare-editor">
+    <div v-if="editing" :ref="saving.root" class="ios-card p-4 space-y-3" data-testid="compare-editor">
       <div class="space-y-1">
         <Label for="py-old">One line per home: home, total paid, then dues and assessment if the sheet splits them</Label>
         <AppTextarea id="py-old" v-model="text" rows="10" class="font-mono" placeholder="4B, 9600.00" />
@@ -104,7 +104,7 @@ const openClue = (h: CompareHome) => emit("open", { title: "The payment in quest
       <p v-if="error" class="text-sm text-destructive" role="alert">{{ error }}</p>
       <div class="flex justify-end gap-2">
         <AppButton variant="ghost" @click="editing = false">Cancel</AppButton>
-        <AppButton :disabled="saving || !parsed.rows.length || !!parsed.problems.length" data-testid="compare-save" @click="save">Compare</AppButton>
+        <AppButton :saving="saving.is()" :disabled="!parsed.rows.length || !!parsed.problems.length" data-testid="compare-save" @click="save">Compare</AppButton>
       </div>
     </div>
 
@@ -147,8 +147,8 @@ const openClue = (h: CompareHome) => emit("open", { title: "The payment in quest
       <div class="flex flex-wrap gap-2">
         <AppButton as-child variant="outline" size="sm"><a :href="`/api/org/past-books/years/${report.year}/summary.csv?orgId=${encodeURIComponent(orgId)}&part=compared`" download>Download Comparison CSV</a></AppButton>
         <template v-if="editable">
-          <AppButton v-if="!editing" variant="ghost" size="sm" data-testid="compare-again" @click="editing = true">Paste Again</AppButton>
-          <AppButton variant="ghost" size="sm" data-testid="compare-remove" @click="remove">Remove Old Records</AppButton>
+          <AppButton v-if="!editing" variant="ghost" size="sm" data-testid="compare-again" :disabled="saving.is('remove')" @click="editing = true">Paste Again</AppButton>
+          <AppButton variant="ghost" size="sm" :saving="saving.is('remove')" saving-label="Removing…" data-testid="compare-remove" @click="remove">Remove Old Records</AppButton>
         </template>
       </div>
     </template>

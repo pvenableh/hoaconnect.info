@@ -10,8 +10,8 @@ import { centsMoney, errorOf } from "~/components/Bank/bank";
 import { monthName, type Figure } from "#core/shared/bank/past-summary";
 import type { OpenFigure, ReportAnswer } from "./past-years";
 
-const props = defineProps<{ report: ReportAnswer; orgId: string }>();
-const emit = defineEmits<{ open: [OpenFigure]; saved: [] }>();
+const props = defineProps<{ report: ReportAnswer; orgId: string; /** The report read again; the editor waits for it. */ reread: () => Promise<unknown> }>();
+const emit = defineEmits<{ open: [OpenFigure] }>();
 
 const open = (v: OpenFigure) => emit("open", v);
 const balance = (c: number | null) => (c == null ? "—" : centsMoney(c));
@@ -37,26 +37,26 @@ const where = (f: ReportAnswer["fundFigures"]["funds"][number]): string => {
 const canType = computed(() => props.report.canEditRecords && !props.report.closed);
 const typing = ref<Record<string, string> | null>(null);
 const typingError = ref("");
-const savingFunds = ref(false);
+const saving = useSaving();
 function startTyping() {
   typingError.value = "";
   typing.value = Object.fromEntries(figures.value.funds.map((f) => [f.fundId, props.report.openingFundsTyped?.[f.fundId] != null ? (props.report.openingFundsTyped[f.fundId]! / 100).toFixed(2) : ""]));
 }
 async function saveFunds() {
-  if (!typing.value) return;
-  savingFunds.value = true;
-  typingError.value = "";
-  try {
-    const openingFunds = Object.fromEntries(Object.entries(typing.value).map(([k, v]) => [k, Number(v.replace(/[$,\s]/g, "") || 0)]));
-    await $fetch(`/api/org/past-books/years/${props.report.year}`, { method: "PUT", body: { orgId: props.orgId, openingFunds } });
-    toast.success("First-day balances saved");
-    typing.value = null;
-    emit("saved");
-  } catch (e) {
-    typingError.value = errorOf(e);
-  } finally {
-    savingFunds.value = false;
-  }
+  const typed = typing.value;
+  if (!typed) return;
+  await saving.run(async () => {
+    typingError.value = "";
+    try {
+      const openingFunds = Object.fromEntries(Object.entries(typed).map(([k, v]) => [k, Number(v.replace(/[$,\s]/g, "") || 0)]));
+      await $fetch(`/api/org/past-books/years/${props.report.year}`, { method: "PUT", body: { orgId: props.orgId, openingFunds } });
+      toast.success("First-day balances saved");
+      await props.reread();
+      typing.value = null;
+    } catch (e) {
+      typingError.value = errorOf(e);
+    }
+  });
 }
 
 const groups = (r: ReportAnswer): Array<{ title: string; lines: ReportAnswer["in"]; total: Figure }> => [
@@ -132,7 +132,7 @@ const groups = (r: ReportAnswer): Array<{ title: string; lines: ReportAnswer["in
         <h2 class="type-card t-text">What each fund should hold</h2>
         <AppButton v-if="canType && !typing" size="sm" variant="ghost" data-testid="edit-opening-funds" @click="startTyping">Type First-Day Balances</AppButton>
       </div>
-      <form v-if="typing" class="space-y-2" data-testid="opening-funds-editor" @submit.prevent="saveFunds">
+      <form v-if="typing" :ref="saving.root" class="space-y-2" data-testid="opening-funds-editor" @submit.prevent="saveFunds">
         <p class="text-sm t-text-muted">What each fund held on the first day of {{ report.year }}, as the board knows it. It is marked typed, not from statements.</p>
         <div v-for="f in figures.funds" :key="f.fundId" class="flex items-center justify-between gap-3">
           <Label :for="`of-${f.fundId}`">{{ f.name }}</Label>
@@ -140,7 +140,7 @@ const groups = (r: ReportAnswer): Array<{ title: string; lines: ReportAnswer["in
         </div>
         <p v-if="typingError" class="text-sm text-destructive" role="alert">{{ typingError }}</p>
         <div class="flex gap-2">
-          <AppButton type="submit" size="sm" :disabled="savingFunds">Save Balances</AppButton>
+          <AppButton type="submit" size="sm" :saving="saving.is()">Save Balances</AppButton>
           <AppButton type="button" size="sm" variant="ghost" @click="typing = null">Cancel</AppButton>
         </div>
       </form>

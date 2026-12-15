@@ -25,7 +25,10 @@ const props = defineProps<{
   sheet?: boolean;
   readOnly?: boolean;
   suggest?: boolean;
+  /** These lines are being written. */
   saving?: boolean;
+  /** The label is being cleared. */
+  clearing?: boolean;
   /** What the server refused, if it did. */
   serverError?: string;
 }>();
@@ -117,7 +120,7 @@ function focusField(name: "kind" | "home" | "category") {
   const el = box?.matches("input, select") ? box : box?.querySelector("input, select");
   (el as HTMLElement | null)?.focus();
 }
-defineExpose({ focusField, submit });
+defineExpose({ focusField, submit, form: root });
 </script>
 
 <template>
@@ -221,17 +224,17 @@ defineExpose({ focusField, submit });
 
     <div v-if="!sheet && !readOnly" class="flex flex-wrap items-center justify-end gap-2 pt-3">
       <span v-if="!bulk" class="mr-auto text-sm tabular-nums" :class="left ? 'text-warning' : 't-text-muted'" data-testid="editor-left">{{ leftText }}</span>
-      <AppButton v-if="!bulk && !suggest && row.lines.length" type="button" variant="ghost" size="sm" :disabled="saving" data-testid="editor-clear" @click="emit('clear')">Clear Label</AppButton>
+      <AppButton v-if="!bulk && !suggest && row.lines.length" type="button" variant="ghost" size="sm" :saving="clearing" saving-label="Clearing…" data-testid="editor-clear" @click="emit('clear')">Clear Label</AppButton>
       <AppButton type="button" variant="outline" size="sm" @click="emit('close')">Cancel</AppButton>
-      <AppButton type="button" size="sm" :disabled="saving" data-testid="editor-save" @click="submit(false)">{{ suggest ? "Suggest Lines" : "Save Lines" }}</AppButton>
+      <AppButton type="button" size="sm" :saving="saving" data-testid="editor-save" @click="submit(false)">{{ suggest ? "Suggest Lines" : "Save Lines" }}</AppButton>
     </div>
 
     <template v-if="sheet && !readOnly" #footer>
       <div class="w-full space-y-2">
         <p v-if="!bulk" class="text-sm tabular-nums" :class="left ? 'text-warning' : 't-text-muted'" data-testid="editor-left">{{ leftText }}</p>
         <div class="flex justify-end gap-2">
-          <AppButton v-if="!bulk && !suggest && row.lines.length" type="button" variant="ghost" :disabled="saving" data-testid="editor-clear" @click="emit('clear')">Clear Label</AppButton>
-          <AppButton type="submit" :form="`pb-lines-${id}`" :disabled="saving" data-testid="editor-save">{{ suggest ? "Suggest Lines" : "Save Lines" }}</AppButton>
+          <AppButton v-if="!bulk && !suggest && row.lines.length" type="button" variant="ghost" :saving="clearing" saving-label="Clearing…" data-testid="editor-clear" @click="emit('clear')">Clear Label</AppButton>
+          <AppButton type="submit" :form="`pb-lines-${id}`" :saving="saving" data-testid="editor-save">{{ suggest ? "Suggest Lines" : "Save Lines" }}</AppButton>
         </div>
       </div>
     </template>

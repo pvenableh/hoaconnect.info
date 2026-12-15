@@ -29,6 +29,7 @@ const props = defineProps<{
   selectable?: boolean;
   selected?: boolean;
   open?: boolean;
+  /** This row's Confirm is being written. */
   saving?: boolean;
 }>();
 const emit = defineEmits<{ open: []; toggle: []; confirm: []; notes: [] }>();
@@ -83,7 +84,7 @@ const opens = computed(() => props.editable || props.suggestable);
         </div>
       </div>
       <div v-if="opens || canNote || canConfirm" class="flex shrink-0 flex-wrap justify-end gap-2">
-        <AppButton v-if="canConfirm" type="button" size="sm" :disabled="saving" data-testid="row-confirm" @click="emit('confirm')">Confirm</AppButton>
+        <AppButton v-if="canConfirm" type="button" size="sm" :saving="saving" data-testid="row-confirm" @click="emit('confirm')">Confirm</AppButton>
         <AppButton
           v-if="opens"
           type="button"

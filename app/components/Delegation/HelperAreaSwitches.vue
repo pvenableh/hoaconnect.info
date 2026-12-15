@@ -31,26 +31,28 @@ const { data, refresh } = await useAsyncData<HolderRead | null>(
   { watch: [() => props.member, () => props.team], server: false },
 );
 
-const saving = ref<HelperAreaKey | null>(null);
+const saving = useSaving();
 const isOn = (k: HelperAreaKey) => !!data.value?.open.includes(k);
 
-async function toggle(area: HelperAreaKey, value: boolean) {
-  saving.value = area;
-  try {
-    const res = await $fetch<{ changed: boolean; areas: HelperAreaKey[]; recordError: string | null; summary: string | null }>(
-      "/api/org/area-grants",
-      { method: "POST", body: { ...query.value, area, value } },
-    );
-    if (res.recordError) toast.warning(`Saved, but not recorded in the ledger: ${res.recordError}`);
-    else if (res.changed && res.summary) toast.success(res.summary);
-    await refresh();
-    emit("changed", res.areas);
-  } catch (e: any) {
-    toast.error(e?.data?.message || e?.message || "Could not change that.");
-  } finally {
-    saving.value = null;
-  }
-}
+const toggle = (area: HelperAreaKey, value: boolean) =>
+  saving.run(
+    area,
+    async () => {
+      try {
+        const res = await $fetch<{ changed: boolean; areas: HelperAreaKey[]; recordError: string | null; summary: string | null }>(
+          "/api/org/area-grants",
+          { method: "POST", body: { ...query.value, area, value } },
+        );
+        if (res.recordError) toast.warning(`Saved, but not recorded in the ledger: ${res.recordError}`);
+        else if (res.changed && res.summary) toast.success(res.summary);
+        await refresh();
+        emit("changed", res.areas);
+      } catch (e: any) {
+        toast.error(e?.data?.message || e?.message || "Could not change that.");
+      }
+    },
+    { choice: value },
+  );
 
 const day = (iso: string | null) =>
   iso ? new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "";
@@ -69,7 +71,7 @@ const subject = computed(() => (data.value?.holder.kind === "team" ? "this commi
 
     <p v-if="!data.canHold" class="text-sm t-text-muted">{{ data.reason }}</p>
 
-    <div v-else class="divide-y divide-[var(--theme-border-light)]">
+    <div v-else :ref="saving.root" class="divide-y divide-[var(--theme-border-light)]">
       <div v-for="k in HELPER_AREA_KEYS" :key="k" class="flex items-center justify-between gap-3 py-2.5">
         <div class="grid gap-0.5 pr-4">
           <Label :for="`helper-area-${k}`" class="text-sm font-medium">{{ HELPER_AREA_COPY[k].label }}</Label>
@@ -77,8 +79,7 @@ const subject = computed(() => (data.value?.holder.kind === "team" ? "this commi
         </div>
         <AppSwitch
           :id="`helper-area-${k}`"
-          :model-value="isOn(k)"
-          :disabled="saving !== null"
+          :model-value="saving.choice(k, isOn(k))"
           @update:model-value="(v: boolean) => toggle(k, v)"
         />
       </div>

@@ -21,7 +21,9 @@ const addOpen = ref(false);
 const name = ref("");
 const mask = ref("");
 const fund = ref("");
-const saving = ref(false);
+const saving = useSaving();
+/** Each statement's Remove. */
+const removing = useSaving({ rows: true });
 const addError = ref("");
 
 function openAdd() {
@@ -33,19 +35,18 @@ function openAdd() {
 }
 
 async function addAccount() {
-  if (saving.value || !name.value.trim()) return;
-  saving.value = true;
-  addError.value = "";
-  try {
-    await $fetch("/api/org/past-books/accounts", { method: "POST", body: { orgId: props.orgId, name: name.value.trim(), mask: mask.value.trim(), fund: fund.value || null } });
-    toast.success("Account added");
-    addOpen.value = false;
-    emit("changed");
-  } catch (e) {
-    addError.value = errorOf(e);
-  } finally {
-    saving.value = false;
-  }
+  if (!name.value.trim()) return;
+  await saving.run(async () => {
+    addError.value = "";
+    try {
+      await $fetch("/api/org/past-books/accounts", { method: "POST", body: { orgId: props.orgId, name: name.value.trim(), mask: mask.value.trim(), fund: fund.value || null } });
+      toast.success("Account added");
+      addOpen.value = false;
+      emit("changed");
+    } catch (e) {
+      addError.value = errorOf(e);
+    }
+  });
 }
 
 const period = (i: PastImport) => `${fdate(i.periodStart)} to ${fdate(i.periodEnd)}`;
@@ -58,13 +59,15 @@ async function remove(a: PastAccount, i: PastImport) {
     destructive: true,
   });
   if (!ok) return;
-  try {
-    await $fetch(`/api/org/past-books/imports/${encodeURIComponent(i.id)}`, { method: "DELETE", query: { orgId: props.orgId } });
-    toast.success("Statement removed");
-    emit("changed");
-  } catch (e) {
-    toast.error(errorOf(e));
-  }
+  await removing.run(i.id, async () => {
+    try {
+      await $fetch(`/api/org/past-books/imports/${encodeURIComponent(i.id)}`, { method: "DELETE", query: { orgId: props.orgId } });
+      toast.success("Statement removed");
+      emit("changed");
+    } catch (e) {
+      toast.error(errorOf(e));
+    }
+  });
 }
 </script>
 
@@ -97,7 +100,7 @@ async function remove(a: PastAccount, i: PastImport) {
               {{ period(i) }} · {{ i.rowCount }} {{ i.rowCount === 1 ? "row" : "rows" }}<template v-if="i.state === 'draft'"> · Not finished, remove it and upload again</template>
             </span>
             <a v-if="i.file" :href="`/api/directus/assets/${i.file}`" target="_blank" rel="noopener" class="t-text-accent hover:underline">View File</a>
-            <AppButton v-if="past.canUpload && !phone" size="xs" variant="ghost" @click="remove(a, i)">Remove</AppButton>
+            <AppButton v-if="past.canUpload && !phone" size="xs" variant="ghost" :saving="removing.is(i.id)" saving-label="Removing…" @click="remove(a, i)">Remove</AppButton>
           </li>
         </ul>
       </li>
@@ -106,7 +109,7 @@ async function remove(a: PastAccount, i: PastImport) {
     <PastBooksUploadSheet v-if="past.canUpload" v-model:open="uploadOpen" :org-id="orgId" :accounts="past.accounts" @done="emit('changed')" />
 
     <AppBottomSheet v-model:open="addOpen" title="Add an account" description="For an account you have statements of and no bank link.">
-      <form class="space-y-3" data-testid="past-add-form" @submit.prevent="addAccount">
+      <form :ref="saving.root" class="space-y-3" data-testid="past-add-form" @submit.prevent="addAccount">
         <div class="space-y-1">
           <Label for="pa-name">Account name</Label>
           <AppInput id="pa-name" v-model="name" maxlength="120" placeholder="Operating checking" />
@@ -122,7 +125,7 @@ async function remove(a: PastAccount, i: PastImport) {
         <p v-if="addError" role="alert" class="text-sm text-destructive">{{ addError }}</p>
         <div class="flex justify-end gap-2">
           <AppButton type="button" variant="outline" @click="addOpen = false">Cancel</AppButton>
-          <AppButton type="submit" :disabled="saving || !name.trim()">Add Account</AppButton>
+          <AppButton type="submit" :saving="saving.is()" :disabled="!name.trim()">Add Account</AppButton>
         </div>
       </form>
     </AppBottomSheet>

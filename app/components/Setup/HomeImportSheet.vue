@@ -39,7 +39,9 @@ const file = shallowRef<File | null>(null);
 const preview = ref<Preview | null>(null);
 const map = ref<ColumnMap>({});
 const ticked = ref(new Set<string>());
-const busy = ref(false);
+/** The file is being read and checked; nothing is written. */
+const checking = ref(false);
+const saving = useSaving();
 const picker = ref<HTMLInputElement | null>(null);
 const problem = ref("");
 const view = ref("all");
@@ -70,8 +72,8 @@ function form(extra: Record<string, string> = {}, withMap = false) {
 }
 
 async function check(withMap: boolean) {
-  if (!file.value || busy.value) return;
-  busy.value = true;
+  if (!file.value || checking.value) return;
+  checking.value = true;
   problem.value = "";
   try {
     const res = await $fetch<Preview>("/api/org/setup/import/preview", { method: "POST", body: form({}, withMap) });
@@ -88,7 +90,7 @@ async function check(withMap: boolean) {
   } catch (e: any) {
     problem.value = e?.data?.message || "That file could not be checked.";
   } finally {
-    busy.value = false;
+    checking.value = false;
   }
 }
 
@@ -157,7 +159,7 @@ const nothingNew = computed(() => {
   return `Nothing new in this file: ${p.homes.length} homes and ${owners} owners are already here.`;
 });
 const importLabel = computed(() =>
-  busy.value ? "Importing…" : writeCount.value ? `Import ${writeCount.value} Home${writeCount.value === 1 ? "" : "s"}` : "Import",
+  writeCount.value ? `Import ${writeCount.value} Home${writeCount.value === 1 ? "" : "s"}` : "Import",
 );
 
 const toggle = (id: string, on: boolean) => {
@@ -186,43 +188,40 @@ function downloadProblems() {
 }
 
 async function run() {
-  if (!plan.value || !canImport.value || busy.value) return;
-  busy.value = true;
-  problem.value = "";
-  try {
-    const res = await $fetch<{ id: string; counts: { homes: number; owners: number }; balances?: Array<{ unitNumber: string; cents: number; feesCents: number }> }>("/api/org/setup/import", {
-      method: "POST",
-      body: form({ clientKey: clientKey.value, fingerprint: plan.value.fingerprint, apply: JSON.stringify([...ticked.value]) }, true),
-    });
-    const { homes, owners } = res.counts;
-    const words = `${homes} home${homes === 1 ? "" : "s"} and ${owners} owner${owners === 1 ? "" : "s"} imported. Nobody was invited.`;
-    emit("imported");
-    const lines = res.balances ?? [];
-    if (lines.length && res.id) {
-      // The file had balances: they wait with the import until someone checks them and sends them to the board (5.2).
-      done.value = { id: res.id, homes: new Set(lines.map((b) => b.unitNumber)).size, cents: lines.reduce((s, b) => s + b.cents + b.feesCents, 0), words };
-      step.value = "done";
-    } else {
-      toast.success(words);
-      isOpen.value = false;
+  const planned = plan.value;
+  if (!planned || !canImport.value || checking.value) return;
+  await saving.run(async () => {
+    problem.value = "";
+    try {
+      const res = await $fetch<{ id: string; counts: { homes: number; owners: number }; balances?: Array<{ unitNumber: string; cents: number; feesCents: number }> }>("/api/org/setup/import", {
+        method: "POST",
+        body: form({ clientKey: clientKey.value, fingerprint: planned.fingerprint, apply: JSON.stringify([...ticked.value]) }, true),
+      });
+      const { homes, owners } = res.counts;
+      const words = `${homes} home${homes === 1 ? "" : "s"} and ${owners} owner${owners === 1 ? "" : "s"} imported. Nobody was invited.`;
+      emit("imported");
+      const lines = res.balances ?? [];
+      if (lines.length && res.id) {
+        // The file had balances: they wait with the import until someone checks them and sends them to the board (5.2).
+        done.value = { id: res.id, homes: new Set(lines.map((b) => b.unitNumber)).size, cents: lines.reduce((s, b) => s + b.cents + b.feesCents, 0), words };
+        step.value = "done";
+      } else {
+        toast.success(words);
+        isOpen.value = false;
+      }
+    } catch (e: any) {
+      const message = e?.data?.message || "The import stopped. Press Import again to finish it.";
+      if (e?.data?.data?.reason === "plan_changed") await check(true);
+      problem.value = message;
+      emit("imported");
     }
-  } catch (e: any) {
-    const message = e?.data?.message || "The import stopped. Press Import again to finish it.";
-    if (e?.data?.data?.reason === "plan_changed") {
-      busy.value = false;
-      await check(true);
-    }
-    problem.value = message;
-    emit("imported");
-  } finally {
-    busy.value = false;
-  }
+  });
 }
 </script>
 
 <template>
   <AppBottomSheet v-model:open="isOpen" title="Import homes and owners" size="lg" max-height="92dvh" :detents="['large']">
-    <div class="space-y-4 py-2" data-testid="home-import">
+    <div :ref="saving.root" class="space-y-4 py-2" data-testid="home-import">
       <p v-if="problem" class="text-sm text-destructive" role="alert">{{ problem }}</p>
 
       <!-- Imported, with balances to check (5.2) -->
@@ -242,16 +241,16 @@ async function run() {
         </p>
         <div class="grid gap-1.5">
           <Label for="home-import-file">File (.xlsx or .csv)</Label>
-          <input id="home-import-file" ref="picker" type="file" accept=".xlsx,.csv" class="sr-only" :disabled="busy" @change="choose" />
+          <input id="home-import-file" ref="picker" type="file" accept=".xlsx,.csv" class="sr-only" :disabled="checking" @change="choose" />
           <div class="flex items-center gap-3 min-w-0">
-            <AppButton type="button" variant="outline" class="rounded-md shrink-0" :disabled="busy" data-testid="home-import-choose" @click="picker?.click()">
+            <AppButton type="button" variant="outline" class="rounded-md shrink-0" :disabled="checking" data-testid="home-import-choose" @click="picker?.click()">
               <Icon name="lucide:paperclip" class="w-4 h-4 mr-1.5" />
               {{ file ? "Choose Another" : "Choose a File" }}
             </AppButton>
             <span v-if="file" class="text-sm t-text-muted truncate">{{ file.name }}</span>
           </div>
         </div>
-        <p v-if="busy" class="type-meta" role="status">Reading the file…</p>
+        <p v-if="checking" class="type-meta" role="status">Reading the file…</p>
         <a :href="templateUrl" class="type-meta underline" download data-testid="home-import-template">Download our template</a>
       </template>
 
@@ -356,13 +355,13 @@ async function run() {
         <AppButton type="button" variant="outline" @click="isOpen = false">Cancel</AppButton>
       </template>
       <template v-else-if="step === 'columns'">
-        <AppButton type="button" variant="outline" :disabled="busy" @click="reset">Back</AppButton>
-        <AppButton type="button" :disabled="!mapReady || busy" @click="check(true)">Next</AppButton>
+        <AppButton type="button" variant="outline" :disabled="checking" @click="reset">Back</AppButton>
+        <AppButton type="button" :disabled="!mapReady || checking" @click="check(true)">Next</AppButton>
       </template>
       <template v-else>
-        <AppButton type="button" variant="outline" :disabled="busy" @click="reset">Back</AppButton>
+        <AppButton type="button" variant="outline" :disabled="checking" @click="reset">Back</AppButton>
         <AppButton v-if="preview?.problemsCsv" type="button" variant="outline" @click="downloadProblems">Download Problems</AppButton>
-        <AppButton type="button" :disabled="!canImport || busy" data-testid="home-import-run" @click="run">{{ importLabel }}</AppButton>
+        <AppButton type="button" :saving="saving.is()" saving-label="Importing…" :disabled="!canImport || checking" data-testid="home-import-run" @click="run">{{ importLabel }}</AppButton>
       </template>
     </template>
   </AppBottomSheet>

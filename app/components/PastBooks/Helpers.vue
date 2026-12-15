@@ -41,7 +41,9 @@ const { confirm } = useConfirm();
 
 const data = ref<HelpersAnswer | null>(null);
 const failed = ref("");
-const saving = ref(false);
+const saving = useSaving();
+/** Renew, Take Back and the managers switch, each on its own. */
+const rowSaving = useSaving({ rows: true });
 const grantOpen = ref(false);
 const form = reactive({ memberId: "", level: "read_note" as HelperLevel, days: 60, acknowledged: false });
 const grantError = ref("");
@@ -75,64 +77,66 @@ function startGrant() {
 }
 
 async function grant() {
-  if (saving.value || !form.memberId || !form.acknowledged) return;
-  saving.value = true;
-  grantError.value = "";
-  try {
-    await $fetch("/api/org/past-books/helpers", { method: "POST", body: { orgId: props.orgId, memberId: form.memberId, level: form.level, days: form.days, acknowledged: true } });
-    toast.success("Access granted");
-    grantOpen.value = false;
-    await load();
-  } catch (e) {
-    grantError.value = errorOf(e);
-  } finally {
-    saving.value = false;
-  }
+  if (!form.memberId || !form.acknowledged) return;
+  await saving.run(async () => {
+    grantError.value = "";
+    try {
+      await $fetch("/api/org/past-books/helpers", { method: "POST", body: { orgId: props.orgId, memberId: form.memberId, level: form.level, days: form.days, acknowledged: true } });
+      toast.success("Access granted");
+      grantOpen.value = false;
+      await load();
+    } catch (e) {
+      grantError.value = errorOf(e);
+    }
+  });
 }
 
-async function renew(g: Grant) {
-  if (saving.value) return;
-  saving.value = true;
-  try {
-    await $fetch(`/api/org/past-books/helpers/${encodeURIComponent(g.id)}/renew`, { method: "POST", body: { orgId: props.orgId } });
-    toast.success(`${g.name}'s access renewed`);
-    await load();
-  } catch (e) {
-    toast.error(errorOf(e));
-  } finally {
-    saving.value = false;
-  }
-}
+const renew = (g: Grant) =>
+  rowSaving.run(
+    g.id,
+    async () => {
+      try {
+        await $fetch(`/api/org/past-books/helpers/${encodeURIComponent(g.id)}/renew`, { method: "POST", body: { orgId: props.orgId } });
+        toast.success(`${g.name}'s access renewed`);
+        await load();
+      } catch (e) {
+        toast.error(errorOf(e));
+      }
+    },
+    { button: "renew" },
+  );
 
 async function revoke(g: Grant) {
   const ok = await confirm({ title: `Take back ${g.name}'s access?`, body: "It ends at once. Their notes and suggestions stay.", confirmLabel: "Take Back Access", destructive: true });
-  if (!ok || saving.value) return;
-  saving.value = true;
-  try {
-    await $fetch(`/api/org/past-books/helpers/${encodeURIComponent(g.id)}/revoke`, { method: "POST", body: { orgId: props.orgId } });
-    toast.success("Access taken back");
-    await load();
-  } catch (e) {
-    toast.error(errorOf(e));
-  } finally {
-    saving.value = false;
-  }
+  if (!ok) return;
+  await rowSaving.run(
+    g.id,
+    async () => {
+      try {
+        await $fetch(`/api/org/past-books/helpers/${encodeURIComponent(g.id)}/revoke`, { method: "POST", body: { orgId: props.orgId } });
+        toast.success("Access taken back");
+        await load();
+      } catch (e) {
+        toast.error(errorOf(e));
+      }
+    },
+    { button: "revoke" },
+  );
 }
 
-async function setManagers(on: boolean) {
-  if (!data.value || saving.value) return;
-  const before = data.value.managersMayGrant;
-  data.value.managersMayGrant = on;
-  saving.value = true;
-  try {
-    await $fetch("/api/org/past-books/helpers/settings", { method: "PATCH", body: { orgId: props.orgId, managersMayGrant: on } });
-  } catch (e) {
-    data.value.managersMayGrant = before;
-    toast.error(errorOf(e));
-  } finally {
-    saving.value = false;
-  }
-}
+const setManagers = (on: boolean) =>
+  rowSaving.run(
+    "managers",
+    async () => {
+      try {
+        await $fetch("/api/org/past-books/helpers/settings", { method: "PATCH", body: { orgId: props.orgId, managersMayGrant: on } });
+        if (data.value) data.value.managersMayGrant = on;
+      } catch (e) {
+        toast.error(errorOf(e));
+      }
+    },
+    { choice: on },
+  );
 
 const selectClass = "w-full px-3 py-2 border rounded-md bg-background";
 </script>
@@ -160,8 +164,8 @@ const selectClass = "w-full px-3 py-2 border rounded-md bg-background";
             <p v-if="g.grantedBy" class="text-xs t-text-muted">Granted by {{ g.grantedBy }}<template v-if="g.grantedAt"> on {{ day(g.grantedAt) }}</template></p>
           </div>
           <div class="flex gap-2">
-            <AppButton size="sm" variant="outline" class="min-h-11 sm:min-h-0" :disabled="saving" data-testid="helper-renew" @click="renew(g)">Renew</AppButton>
-            <AppButton size="sm" variant="ghost" class="min-h-11 sm:min-h-0" :disabled="saving" data-testid="helper-revoke" @click="revoke(g)">Take Back</AppButton>
+            <AppButton size="sm" variant="outline" class="min-h-11 sm:min-h-0" :saving="rowSaving.is(g.id, 'renew')" :disabled="rowSaving.is(g.id)" data-testid="helper-renew" @click="renew(g)">Renew</AppButton>
+            <AppButton size="sm" variant="ghost" class="min-h-11 sm:min-h-0" :saving="rowSaving.is(g.id, 'revoke')" :disabled="rowSaving.is(g.id)" data-testid="helper-revoke" @click="revoke(g)">Take Back</AppButton>
           </div>
         </li>
       </ul>
@@ -176,12 +180,12 @@ const selectClass = "w-full px-3 py-2 border rounded-md bg-background";
       </details>
       <div v-if="data.canSetManagers" class="flex items-center justify-between gap-3 pt-2">
         <Label for="managersMayGrantHelpers">Let property managers add helpers</Label>
-        <AppSwitch id="managersMayGrantHelpers" :model-value="data.managersMayGrant" :disabled="saving" data-testid="helpers-managers-switch" @update:model-value="setManagers" />
+        <AppSwitch id="managersMayGrantHelpers" :model-value="rowSaving.choice('managers', data.managersMayGrant)" :disabled="rowSaving.is('managers')" data-testid="helpers-managers-switch" @update:model-value="setManagers" />
       </div>
     </template>
 
     <AppBottomSheet :open="grantOpen" title="Add a helper" :detents="['large']" @update:open="(v: boolean) => (grantOpen = v)">
-      <form class="space-y-4" data-testid="helper-grant-form" @submit.prevent="grant">
+      <form :ref="saving.root" class="space-y-4" data-testid="helper-grant-form" @submit.prevent="grant">
         <div class="space-y-1">
           <Label for="helper-member">Member</Label>
           <select id="helper-member" v-model="form.memberId" :class="selectClass" data-testid="helper-member">
@@ -211,7 +215,7 @@ const selectClass = "w-full px-3 py-2 border rounded-md bg-background";
       <template #footer>
         <div class="flex justify-end gap-2">
           <AppButton type="button" variant="ghost" @click="grantOpen = false">Cancel</AppButton>
-          <AppButton type="button" :disabled="saving || !form.memberId || !form.acknowledged" data-testid="helper-grant" @click="grant">Grant Access</AppButton>
+          <AppButton type="button" :saving="saving.is()" :disabled="!form.memberId || !form.acknowledged" data-testid="helper-grant" @click="grant">Grant Access</AppButton>
         </div>
       </template>
     </AppBottomSheet>

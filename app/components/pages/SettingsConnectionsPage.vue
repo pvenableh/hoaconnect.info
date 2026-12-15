@@ -75,7 +75,7 @@ const providers = computed(() => data.value?.providers ?? []);
 const price = (c: ConnectionCategory) => `$${ADDONS[ADDON_OF[c]].monthlyPrice}/month`;
 
 // ── Add-on toggle ────────────────────────────────────────────────────────────
-const addonBusy = ref<ConnectionCategory | null>(null);
+const addonSaving = useSaving({ rows: true });
 const addonError = reactive<Partial<Record<ConnectionCategory, string>>>({});
 
 async function toggleAddon(c: ConnectionCategory) {
@@ -92,17 +92,16 @@ async function toggleAddon(c: ConnectionCategory) {
     });
     if (!ok) return;
   }
-  addonBusy.value = c;
-  delete addonError[c];
-  try {
-    const res = await api.setAddon(ADDON_OF[c], turningOn);
-    toast.success(turningOn ? `${CARD[c].title} turned on` : res.paused ? `${CARD[c].title} turned off; ${res.paused} paused` : `${CARD[c].title} turned off`);
-    await refresh();
-  } catch (e) {
-    addonError[c] = addonToggleErrorOf(e);
-  } finally {
-    addonBusy.value = null;
-  }
+  await addonSaving.run(c, async () => {
+    delete addonError[c];
+    try {
+      const res = await api.setAddon(ADDON_OF[c], turningOn);
+      toast.success(turningOn ? `${CARD[c].title} turned on` : res.paused ? `${CARD[c].title} turned off; ${res.paused} paused` : `${CARD[c].title} turned off`);
+      await refresh();
+    } catch (e) {
+      addonError[c] = addonToggleErrorOf(e);
+    }
+  });
 }
 
 // ── Sheets ───────────────────────────────────────────────────────────────────
@@ -121,7 +120,7 @@ function replaceCredentials(x: Connection) {
 }
 
 // ── Row actions ──────────────────────────────────────────────────────────────
-const rowBusy = ref<string | null>(null);
+const rowSaving = useSaving({ rows: true });
 const outcomes = reactive<Record<string, { ok: boolean; text: string }>>({});
 const rowError = reactive<Record<string, string>>({});
 
@@ -130,22 +129,26 @@ function patchLocal(x: Connection) {
   data.value = { ...data.value, connections: data.value.connections.map((c) => (c.id === x.id ? x : c)) };
 }
 
-async function runRow<T>(x: Connection, work: () => Promise<T>, fallback: string): Promise<T | null> {
-  rowBusy.value = x.id;
-  delete rowError[x.id];
-  try {
-    return await work();
-  } catch (e) {
-    rowError[x.id] = connectionErrorOf(e, fallback).message;
-    return null;
-  } finally {
-    rowBusy.value = null;
-  }
+async function runRow<T>(x: Connection, button: "test" | "more", work: () => Promise<T>, fallback: string): Promise<T | null> {
+  const done = await rowSaving.run(
+    x.id,
+    async () => {
+      delete rowError[x.id];
+      try {
+        return await work();
+      } catch (e) {
+        rowError[x.id] = connectionErrorOf(e, fallback).message;
+        return null;
+      }
+    },
+    { button },
+  );
+  return done ?? null;
 }
 
 async function test(x: Connection) {
   delete outcomes[x.id];
-  const res = await runRow<ConnectionTestOutcome>(x, () => api.test(x.id), "The connection could not be tested.");
+  const res = await runRow<ConnectionTestOutcome>(x, "test", () => api.test(x.id), "The connection could not be tested.");
   if (!res) return;
   outcomes[x.id] = res.ok ? { ok: true, text: "Connected. It answered just now." } : { ok: false, text: res.message || "It didn't answer." };
   patchLocal(res.connection);
@@ -160,7 +163,7 @@ async function setPaused(x: Connection, paused: boolean) {
     });
     if (!ok) return;
   }
-  const res = await runRow(x, () => api.update(x.id, { status: paused ? "paused" : "active" }), paused ? "The connection could not be paused." : "The connection could not be resumed.");
+  const res = await runRow(x, "more", () => api.update(x.id, { status: paused ? "paused" : "active" }), paused ? "The connection could not be paused." : "The connection could not be resumed.");
   if (!res) return;
   delete outcomes[x.id];
   patchLocal(res.connection);
@@ -168,10 +171,21 @@ async function setPaused(x: Connection, paused: boolean) {
 }
 
 async function rename(x: Connection) {
-  const next = await prompt({ title: "Rename connection", label: "Name", defaultValue: x.label, confirmLabel: "Rename" });
-  if (next == null || !next || next === x.label) return;
-  const res = await runRow(x, () => api.update(x.id, { label: next }), "The connection could not be renamed.");
-  if (res) patchLocal(res.connection);
+  await prompt({
+    title: "Rename connection",
+    label: "Name",
+    defaultValue: x.label,
+    confirmLabel: "Rename",
+    // The name is written with the dialog still open, so a refusal keeps what was typed.
+    save: async (next) => {
+      if (!next || next === x.label) return;
+      try {
+        patchLocal((await api.update(x.id, { label: next })).connection);
+      } catch (e) {
+        throw new Error(connectionErrorOf(e, "The connection could not be renamed.").message, { cause: e });
+      }
+    },
+  });
 }
 
 async function remove(x: Connection) {
@@ -182,10 +196,16 @@ async function remove(x: Connection) {
     destructive: true,
   });
   if (!ok) return;
-  const res = await runRow(x, () => api.remove(x.id), "The connection could not be deleted.");
-  if (!res) return;
-  toast.success(`${x.label} deleted`);
-  await refresh();
+  await runRow(
+    x,
+    "more",
+    async () => {
+      await api.remove(x.id);
+      toast.success(`${x.label} deleted`);
+      await refresh();
+    },
+    "The connection could not be deleted.",
+  );
 }
 
 // ── Display ──────────────────────────────────────────────────────────────────
@@ -284,11 +304,11 @@ useHead({ title: "Connections" });
                 :variant="addonOn(c) ? 'outline' : 'default'"
                 size="sm"
                 class="self-start shrink-0"
-                :disabled="addonBusy === c"
+                :saving="addonSaving.is(c)"
                 :data-addon-toggle="c"
                 @click="toggleAddon(c)"
               >
-                {{ addonBusy === c ? "Saving…" : addonOn(c) ? "Turn off" : "Turn on" }}
+                {{ addonOn(c) ? "Turn off" : "Turn on" }}
               </AppButton>
             </header>
             <p v-if="addonError[c]" role="alert" class="text-sm text-destructive" :data-addon-error="c">{{ addonError[c] }}</p>
@@ -312,12 +332,10 @@ useHead({ title: "Connections" });
                     <p v-if="x.last_error" class="text-xs text-destructive">Last error: {{ x.last_error }}</p>
                   </div>
                   <div class="flex shrink-0 items-center gap-1">
-                    <AppButton size="sm" variant="outline" :disabled="rowBusy === x.id || !addonOn(c)" :data-test-connection="x.id" @click="test(x)">
-                      {{ rowBusy === x.id ? "…" : "Test" }}
-                    </AppButton>
+                    <AppButton size="sm" variant="outline" :saving="rowSaving.is(x.id, 'test')" saving-label="Testing…" :disabled="rowSaving.is(x.id) || !addonOn(c)" :data-test-connection="x.id" @click="test(x)">Test</AppButton>
                     <DropdownMenu>
                       <DropdownMenuTrigger as-child>
-                        <AppButton variant="ghost" size="icon-sm" :aria-label="`More actions for ${x.label}`" :data-more="x.id">
+                        <AppButton variant="ghost" size="icon-sm" :saving="rowSaving.is(x.id, 'more')" saving-label="…" :disabled="rowSaving.is(x.id)" :aria-label="`More actions for ${x.label}`" :data-more="x.id">
                           <Icon name="lucide:ellipsis" />
                         </AppButton>
                       </DropdownMenuTrigger>

@@ -35,8 +35,9 @@ const phone = usePhoneLayout();
 const accountId = ref("");
 const file = ref<File | null>(null);
 const preview = ref<StatementPreview | null>(null);
-const busy = ref(false);
-const importing = ref(false);
+/** A file is being read or checked; nothing is written. */
+const checking = ref(false);
+const saving = useSaving();
 const error = ref("");
 const opening = ref("");
 const closing = ref("");
@@ -93,7 +94,7 @@ function restart() {
   editingMap.value = false;
   clientKey = crypto.randomUUID();
   reading += 1;
-  busy.value = false;
+  checking.value = false;
   pdf.value = null;
   pdfWarnings.value = [];
   fixOpen.value = false;
@@ -186,7 +187,7 @@ async function readPdf() {
   if (!accountId.value || !file.value || readingPdf.value) return;
   const mine = ++reading;
   readingPdf.value = true;
-  busy.value = true;
+  checking.value = true;
   error.value = "";
   try {
     const f = new FormData();
@@ -203,7 +204,7 @@ async function readPdf() {
     error.value = pdfErrorOf(e);
   } finally {
     readingPdf.value = false;
-    if (mine === reading) busy.value = false;
+    if (mine === reading) checking.value = false;
   }
 }
 
@@ -232,7 +233,7 @@ async function read() {
   // A PDF is read by the assistant only when asked (it costs credits).
   if (isPdf.value && !pdf.value) return;
   const mine = ++reading;
-  busy.value = true;
+  checking.value = true;
   error.value = "";
   try {
     const r = await $fetch<StatementPreview>("/api/org/past-books/imports/preview", { method: "POST", body: form() });
@@ -244,7 +245,7 @@ async function read() {
     preview.value = null;
     error.value = errorOf(e);
   } finally {
-    if (mine === reading) busy.value = false;
+    if (mine === reading) checking.value = false;
   }
 }
 
@@ -271,30 +272,29 @@ function tick(line: number, on: boolean) {
 }
 
 async function importIt() {
-  if (importing.value || busy.value || preview.value?.state !== "ready") return;
-  importing.value = true;
-  error.value = "";
-  try {
-    const body = form();
-    body.append("clientKey", clientKey);
-    const r = await $fetch<{ written: number; already: boolean }>("/api/org/past-books/imports", { method: "POST", body });
-    if (fixing.value) {
-      settle(fixing.value, r);
-      leaveFix();
-      return emit("done");
+  if (checking.value || preview.value?.state !== "ready") return;
+  await saving.run(async () => {
+    error.value = "";
+    try {
+      const body = form();
+      body.append("clientKey", clientKey);
+      const r = await $fetch<{ written: number; already: boolean }>("/api/org/past-books/imports", { method: "POST", body });
+      if (fixing.value) {
+        settle(fixing.value, r);
+        leaveFix();
+        return emit("done");
+      }
+      toast.success(r.already ? "That statement is already uploaded" : r.written ? `${count(r.written, "row")} imported` : "Statement kept as proof. No new rows.");
+      open.value = false;
+      emit("done");
+    } catch (e) {
+      // A refusal names the preview it found; show that.
+      const data = (e as { data?: { data?: { preview?: StatementPreview }; preview?: StatementPreview } }).data;
+      const refused = data?.data?.preview ?? data?.preview;
+      if (refused) preview.value = refused;
+      error.value = errorOf(e);
     }
-    toast.success(r.already ? "That statement is already uploaded" : r.written ? `${count(r.written, "row")} imported` : "Statement kept as proof. No new rows.");
-    open.value = false;
-    emit("done");
-  } catch (e) {
-    // A refusal names the preview it found; show that.
-    const data = (e as { data?: { data?: { preview?: StatementPreview }; preview?: StatementPreview } }).data;
-    const refused = data?.data?.preview ?? data?.preview;
-    if (refused) preview.value = refused;
-    error.value = errorOf(e);
-  } finally {
-    importing.value = false;
-  }
+  });
 }
 
 const count = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
@@ -325,7 +325,7 @@ const selectClass = "w-full px-3 py-2 border rounded-md bg-background";
 
 <template>
   <AppBottomSheet v-model:open="open" title="Upload a statement" description="Only the months before your books start. Nothing here goes into your books.">
-    <div class="space-y-4" data-testid="upload-sheet">
+    <div :ref="saving.root" class="space-y-4" data-testid="upload-sheet">
       <p v-if="!accounts.length" class="text-sm t-text" data-testid="upload-no-account">Add the account first, then upload its statements.</p>
       <template v-else>
         <p v-if="fixing" class="text-sm font-medium t-text truncate" data-testid="batch-fixing">{{ fixing.name }}</p>
@@ -360,11 +360,11 @@ const selectClass = "w-full px-3 py-2 border rounded-md bg-background";
         />
         <div v-if="isPdf && !pdf" class="space-y-2 text-sm t-text" data-testid="upload-pdf">
           <p>The assistant reads the PDF's rows and balances, leaving out account and reference numbers. You check them before anything imports. Reading uses the community's AI credits.</p>
-          <AppButton type="button" size="sm" variant="outline" :disabled="!accountId || busy" data-testid="upload-read-pdf" @click="readPdf">Read the Statement</AppButton>
+          <AppButton type="button" size="sm" variant="outline" :disabled="!accountId || checking" data-testid="upload-read-pdf" @click="readPdf">Read the Statement</AppButton>
         </div>
       </template>
 
-      <div v-if="busy" class="py-4 flex justify-center"><span class="spinner-ios" role="status" :aria-label="readingPdf ? 'The assistant is reading the statement' : 'Reading the statement'" /></div>
+      <div v-if="checking" class="py-4 flex justify-center"><span class="spinner-ios" role="status" :aria-label="readingPdf ? 'The assistant is reading the statement' : 'Reading the statement'" /></div>
       <p v-if="error" role="alert" class="text-sm text-destructive" data-testid="upload-error">{{ error }}</p>
 
       <template v-if="preview && !listing">
@@ -413,7 +413,7 @@ const selectClass = "w-full px-3 py-2 border rounded-md bg-background";
               </select>
             </div>
           </div>
-          <AppButton type="submit" size="sm" variant="outline" :disabled="busy">Show What It Holds</AppButton>
+          <AppButton type="submit" size="sm" variant="outline" :disabled="checking">Show What It Holds</AppButton>
         </form>
 
         <div v-if="preview.state === 'no_start'" class="space-y-1 text-sm t-text" data-testid="upload-no-start">
@@ -447,7 +447,7 @@ const selectClass = "w-full px-3 py-2 border rounded-md bg-background";
               <AppInput id="pb-closing" v-model="closing" inputmode="decimal" />
             </div>
           </div>
-          <AppButton type="submit" size="sm" variant="outline" :disabled="busy || !opening.trim() || !closing.trim()">Check It Adds Up</AppButton>
+          <AppButton type="submit" size="sm" variant="outline" :disabled="checking || !opening.trim() || !closing.trim()">Check It Adds Up</AppButton>
         </form>
 
         <p v-if="preview.state === 'does_not_add_up' && preview.proof" role="alert" class="text-sm text-destructive tabular-nums" data-testid="upload-gap">
@@ -493,7 +493,7 @@ const selectClass = "w-full px-3 py-2 border rounded-md bg-background";
           :doubt="preview.doubt ?? []"
           :problems="preview.problems"
           :adds-up="preview.state === 'ready'"
-          :busy="busy"
+          :busy="checking"
           :file-url="pdfUrl"
           @check="checkPdf"
         />
@@ -503,10 +503,7 @@ const selectClass = "w-full px-3 py-2 border rounded-md bg-background";
       <div class="flex justify-end gap-2">
         <AppButton v-if="fixing" type="button" variant="outline" data-testid="batch-back" @click="leaveFix">Back to the List</AppButton>
         <AppButton v-else type="button" variant="outline" @click="open = false">{{ batch.active ? "Close" : "Cancel" }}</AppButton>
-        <AppButton v-if="!listing" type="button" :disabled="preview?.state !== 'ready' || busy || importing || editingMap" data-testid="upload-import" @click="importIt">
-          <Icon v-if="importing" name="lucide:loader-2" class="w-4 h-4 mr-1.5 animate-spin" />
-          Import Statement
-        </AppButton>
+        <AppButton v-if="!listing" type="button" :disabled="preview?.state !== 'ready' || checking || editingMap" :saving="saving.is()" saving-label="Importing…" data-testid="upload-import" @click="importIt">Import Statement</AppButton>
       </div>
     </template>
   </AppBottomSheet>

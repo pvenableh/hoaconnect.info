@@ -49,7 +49,7 @@
       :confirm-discard="sheet !== 'preview'"
       @update:open="(v: boolean) => { if (!v) sheet = null; }"
     >
-      <form id="branding-form" class="space-y-4" @submit.prevent="saveChanges">
+      <form id="branding-form" :ref="savers().saving.root" class="space-y-4" @submit.prevent="saveChanges">
         <p v-if="preparingImage" class="text-sm t-text-muted" role="status" data-testid="branding-preparing">{{ PREPARING_PHOTO }}</p>
         <template v-if="sheet === 'marks'">
           <p class="type-meta">A logo of any shape, and a square icon for small places.</p>
@@ -97,7 +97,6 @@
                 variant="outline"
                 size="sm"
                 @click="removeLogo"
-                :disabled="isSaving"
               >
                 <Icon name="lucide:trash-2" class="h-4 w-4 mr-1" />
                 Remove Logo
@@ -146,7 +145,6 @@
                 variant="outline"
                 size="sm"
                 @click="removeIcon"
-                :disabled="isSaving"
               >
                 <Icon name="lucide:trash-2" class="h-4 w-4 mr-1" />
                 Remove Icon
@@ -174,13 +172,11 @@
                     type="color"
                     v-model="form.primaryColor"
                     class="h-9 w-12 rounded border cursor-pointer bg-background"
-                    :disabled="isSaving"
                     @input="markPaletteDirty"
                   />
                   <AppInput
                     v-model="form.primaryColor"
                     class="font-mono"
-                    :disabled="isSaving"
                     @input="markPaletteDirty"
                   />
                 </div>
@@ -194,13 +190,11 @@
                     type="color"
                     v-model="form.secondaryColor"
                     class="h-9 w-12 rounded border cursor-pointer bg-background"
-                    :disabled="isSaving"
                     @input="markPaletteDirty"
                   />
                   <AppInput
                     v-model="form.secondaryColor"
                     class="font-mono"
-                    :disabled="isSaving"
                     @input="markPaletteDirty"
                   />
                 </div>
@@ -214,13 +208,11 @@
                     type="color"
                     v-model="form.accentColor"
                     class="h-9 w-12 rounded border cursor-pointer bg-background"
-                    :disabled="isSaving"
                     @input="markPaletteDirty"
                   />
                   <AppInput
                     v-model="form.accentColor"
                     class="font-mono"
-                    :disabled="isSaving"
                     @input="markPaletteDirty"
                   />
                 </div>
@@ -239,7 +231,6 @@
                 variant="outline"
                 size="sm"
                 @click="resetPalette"
-                :disabled="isSaving"
               >
                 Reset to defaults
               </AppButton>
@@ -255,7 +246,6 @@
               id="title"
               v-model="form.title"
               placeholder="Welcome to Our Community"
-              :disabled="isSaving"
             />
           </div>
 
@@ -267,7 +257,6 @@
               v-model="form.appName"
               :placeholder="organization?.name || 'Your community'"
               maxlength="40"
-              :disabled="isSaving"
             />
             <p class="type-meta">
               The name under the icon when someone adds your site to their Home Screen. Keep it short; about 12
@@ -284,7 +273,6 @@
               rows="3"
               class="w-full px-3 py-2 border rounded-md bg-background resize-none"
               placeholder="A brief description of your HOA community..."
-              :disabled="isSaving"
             />
           </div>
         </template>
@@ -297,7 +285,6 @@
               id="header_text"
               v-model="form.headerText"
               placeholder="Official Communication of {name}"
-              :disabled="isSaving"
             />
             <p class="text-xs text-muted-foreground">
               Shown under the logo. Use <code>{name}</code> or <code>{legal_name}</code> as placeholders.
@@ -328,7 +315,6 @@
               id="homepage_url"
               v-model="form.homepageUrl"
               placeholder="https://yourbuilding.com"
-              :disabled="isSaving"
             />
             <p class="text-xs text-muted-foreground">
               Optional. Falls back to your external site, then your resident portal.
@@ -349,7 +335,6 @@
               rows="3"
               :maxlength="FOOTER_TEXT_MAX"
               placeholder="Questions? Reply to this email or visit https://yourbuilding.com/help"
-              :disabled="isSaving"
             />
             <p class="text-xs text-muted-foreground">
               Shown in every email's footer, above the unsubscribe line. Links are clickable.
@@ -395,7 +380,6 @@
               variant="outline"
               size="sm"
               @click="removeFooterImage"
-              :disabled="isSaving"
             >
               <Icon name="lucide:trash-2" class="h-4 w-4 mr-1" />
               Remove Photo
@@ -413,7 +397,6 @@
               type="number"
               min="1"
               class="w-32"
-              :disabled="isSaving"
             />
             <p class="text-xs text-muted-foreground">
               At or below this many recipients, CC/BCC are attached to each email so everyone
@@ -491,9 +474,7 @@
         <AppButton v-if="sheet === 'preview'" type="button" @click="sheet = null">Done</AppButton>
         <template v-else>
           <AppButton type="button" variant="ghost" @click="sheet = null">Cancel</AppButton>
-          <AppButton type="submit" form="branding-form" :disabled="isSaving" data-testid="branding-save">
-            {{ isSaving ? "Saving..." : "Save" }}
-          </AppButton>
+          <AppButton type="submit" form="branding-form" :saving="savers().saving.is()" data-testid="branding-save">Save</AppButton>
         </template>
       </template>
     </AppBottomSheet>
@@ -527,7 +508,10 @@ const { upload: uploadFile } = useDirectusFiles();
 const { update: updateSettings, create: createSettings } = useDirectusItems<BlockSetting>("block_settings");
 const { update: updateOrganization } = useDirectusItems<HoaOrganization>("hoa_organizations");
 
-const isSaving = ref(false);
+const saving = useSaving();
+// The template reads them through a function: with a v-model inside nested v-ifs, vue-tsc
+// takes a bare saver for a ref and asks for `.value`.
+const savers = () => ({ saving });
 const logoInput = ref<HTMLInputElement | null>(null);
 const iconInput = ref<HTMLInputElement | null>(null);
 const footerInput = ref<HTMLInputElement | null>(null);
@@ -864,109 +848,107 @@ const removeFooterImage = () => {
 // Save changes
 const saveChanges = async () => {
   if (preparingImage.value) return;
-  isSaving.value = true;
+  await saving.run(async () => {
+    try {
+      // Get org folder ID for file uploads
+      const folderId = typeof props.organization.folder === "object"
+        ? props.organization.folder?.id
+        : props.organization.folder;
 
-  try {
-    // Get org folder ID for file uploads
-    const folderId = typeof props.organization.folder === "object"
-      ? props.organization.folder?.id
-      : props.organization.folder;
+      // Upload new logo if provided
+      let logoId = removedLogo.value ? null : getFileId(props.settings?.logo);
+      if (logoFile.value) {
+        const uploadedLogo = await uploadFile(logoFile.value, {
+          title: `${props.organization.name} Logo`,
+          folder: folderId || undefined,
+        });
+        logoId = (uploadedLogo as any)?.id || null;
+      }
 
-    // Upload new logo if provided
-    let logoId = removedLogo.value ? null : getFileId(props.settings?.logo);
-    if (logoFile.value) {
-      const uploadedLogo = await uploadFile(logoFile.value, {
-        title: `${props.organization.name} Logo`,
-        folder: folderId || undefined,
-      });
-      logoId = (uploadedLogo as any)?.id || null;
+      // Upload new icon if provided
+      let iconId = removedIcon.value ? null : getFileId(props.settings?.icon);
+      if (iconFile.value) {
+        const uploadedIcon = await uploadFile(iconFile.value, {
+          title: `${props.organization.name} Icon`,
+          folder: folderId || undefined,
+        });
+        iconId = (uploadedIcon as any)?.id || null;
+      }
+
+      // Upload new footer building photo if provided
+      let footerImageId = removedFooter.value ? null : getFileId(props.settings?.footer_image);
+      if (footerFile.value) {
+        const uploadedFooter = await uploadFile(footerFile.value, {
+          title: `${props.organization.name} Email Footer Photo`,
+          folder: folderId || undefined,
+        });
+        footerImageId = (uploadedFooter as any)?.id || null;
+      }
+
+      // Prepare settings data
+      const settingsData: Partial<BlockSetting> = {
+        title: form.value.title,
+        app_name: form.value.appName.trim() || null,
+        description: form.value.description,
+        heading_font: form.value.headingFont as "serif" | "sans-serif",
+        body_font: form.value.bodyFont as "serif" | "sans-serif",
+        logo: logoId,
+        icon: iconId,
+        header_text: form.value.headerText || null,
+        homepage_url: form.value.homepageUrl || null,
+        email_footer_text: form.value.emailFooterText.trim() || null,
+        email_layout: form.value.emailLayout === "classic" ? "classic" : null,
+        footer_image: footerImageId,
+        cc_bcc_threshold: Number(form.value.ccBccThreshold) || DEFAULT_CC_BCC_THRESHOLD,
+        status: "published",
+      };
+
+      // Only write the palette when it means something (see the note above).
+      if (effectivePalette.value !== undefined) {
+        settingsData.colors = effectivePalette.value;
+      }
+
+      let updatedSettings: BlockSetting;
+
+      if (props.settings?.id) {
+        // Update existing settings
+        updatedSettings = await updateSettings(props.settings.id, settingsData);
+      } else {
+        // Create new settings
+        const newSettings = await createSettings({
+          ...settingsData,
+          organization: props.organization.id,
+        });
+
+        // Link settings to organization
+        await updateOrganization(props.organization.id, {
+          settings: newSettings.id,
+        });
+
+        updatedSettings = newSettings;
+      }
+
+      // Clear file refs
+      logoFile.value = null;
+      iconFile.value = null;
+      footerFile.value = null;
+      logoPreview.value = null;
+      iconPreview.value = null;
+      footerPreview.value = null;
+      removedLogo.value = false;
+      removedIcon.value = false;
+      removedFooter.value = false;
+      paletteDirty.value = false;
+      paletteCleared.value = false;
+
+      emit("updated", updatedSettings);
+      sheet.value = null;
+      refreshPreviewDebounced();
+    } catch (error: any) {
+      console.error("Failed to save branding:", error);
+      toast.error(error.message || "Failed to save branding settings");
     }
-
-    // Upload new icon if provided
-    let iconId = removedIcon.value ? null : getFileId(props.settings?.icon);
-    if (iconFile.value) {
-      const uploadedIcon = await uploadFile(iconFile.value, {
-        title: `${props.organization.name} Icon`,
-        folder: folderId || undefined,
-      });
-      iconId = (uploadedIcon as any)?.id || null;
-    }
-
-    // Upload new footer building photo if provided
-    let footerImageId = removedFooter.value ? null : getFileId(props.settings?.footer_image);
-    if (footerFile.value) {
-      const uploadedFooter = await uploadFile(footerFile.value, {
-        title: `${props.organization.name} Email Footer Photo`,
-        folder: folderId || undefined,
-      });
-      footerImageId = (uploadedFooter as any)?.id || null;
-    }
-
-    // Prepare settings data
-    const settingsData: Partial<BlockSetting> = {
-      title: form.value.title,
-      app_name: form.value.appName.trim() || null,
-      description: form.value.description,
-      heading_font: form.value.headingFont as "serif" | "sans-serif",
-      body_font: form.value.bodyFont as "serif" | "sans-serif",
-      logo: logoId,
-      icon: iconId,
-      header_text: form.value.headerText || null,
-      homepage_url: form.value.homepageUrl || null,
-      email_footer_text: form.value.emailFooterText.trim() || null,
-      email_layout: form.value.emailLayout === "classic" ? "classic" : null,
-      footer_image: footerImageId,
-      cc_bcc_threshold: Number(form.value.ccBccThreshold) || DEFAULT_CC_BCC_THRESHOLD,
-      status: "published",
-    };
-
-    // Only write the palette when it means something (see the note above).
-    if (effectivePalette.value !== undefined) {
-      settingsData.colors = effectivePalette.value;
-    }
-
-    let updatedSettings: BlockSetting;
-
-    if (props.settings?.id) {
-      // Update existing settings
-      updatedSettings = await updateSettings(props.settings.id, settingsData);
-    } else {
-      // Create new settings
-      const newSettings = await createSettings({
-        ...settingsData,
-        organization: props.organization.id,
-      });
-
-      // Link settings to organization
-      await updateOrganization(props.organization.id, {
-        settings: newSettings.id,
-      });
-
-      updatedSettings = newSettings;
-    }
-
-    // Clear file refs
-    logoFile.value = null;
-    iconFile.value = null;
-    footerFile.value = null;
-    logoPreview.value = null;
-    iconPreview.value = null;
-    footerPreview.value = null;
-    removedLogo.value = false;
-    removedIcon.value = false;
-    removedFooter.value = false;
-    paletteDirty.value = false;
-    paletteCleared.value = false;
-
-    emit("updated", updatedSettings);
-    sheet.value = null;
-    refreshPreviewDebounced();
-  } catch (error: any) {
-    console.error("Failed to save branding:", error);
-    toast.error(error.message || "Failed to save branding settings");
-  } finally {
-    isSaving.value = false;
-  }
+  });
 };
 </script>
 

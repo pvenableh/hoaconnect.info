@@ -16,26 +16,26 @@ useHead({ title: () => data.value?.request?.subject ?? "Support request" });
 
 const reply = ref("");
 const files = ref<SupportAttachment[]>([]);
+// allow-saving-state: files upload on their own as they are chosen; Send waits for them
 const uploading = ref(false);
-const busy = ref(false);
-const canSend = computed(() => !busy.value && !uploading.value && (!!reply.value.trim() || files.value.length > 0));
+const saving = useSaving();
+const canSend = computed(() => !uploading.value && (!!reply.value.trim() || files.value.length > 0));
 async function send() {
   if (!canSend.value) return;
-  busy.value = true;
-  try {
-    await $fetch(`/api/support/requests/${id.value}/messages`, {
-      method: "POST",
-      body: { body: reply.value.trim(), attachmentIds: files.value.length ? files.value.map((f) => f.id) : undefined },
-    });
-    reply.value = "";
-    files.value = [];
-    toast.success("Sent to HOA Connect.");
-    await refresh();
-  } catch (e: any) {
-    toast.error(e?.data?.message || e?.message || "That didn't send.");
-  } finally {
-    busy.value = false;
-  }
+  await saving.run(async () => {
+    try {
+      await $fetch(`/api/support/requests/${id.value}/messages`, {
+        method: "POST",
+        body: { body: reply.value.trim(), attachmentIds: files.value.length ? files.value.map((f) => f.id) : undefined },
+      });
+      reply.value = "";
+      files.value = [];
+      toast.success("Sent to HOA Connect.");
+      await refresh();
+    } catch (e: any) {
+      toast.error(e?.data?.message || e?.message || "That didn't send.");
+    }
+  });
 }
 const categoryLabel = (v: string) => SUPPORT_CATEGORIES.find((c) => c.value === v)?.label ?? v;
 const headline = computed(() => {
@@ -78,12 +78,12 @@ const replyRows = computed(() => (isCompact.value ? 2 : 4));
 
       <!-- The reply: under the thread at the desk; on a phone pinned above the
            tab bar and the home indicator while the thread scrolls (W2.4). -->
-      <form class="support-reply ios-card space-y-3 p-4" data-testid="support-reply" @submit.prevent="send">
+      <form :ref="saving.root" class="support-reply ios-card space-y-3 p-4" data-testid="support-reply" @submit.prevent="send">
         <Label for="support-reply">{{ data.request.status === "closed" ? "Reply to reopen it" : "Reply" }}</Label>
         <AppTextarea id="support-reply" v-model="reply" :rows="replyRows" :maxlength="BODY_MAX" class="text-base md:text-sm" />
         <div class="flex flex-wrap items-end justify-between gap-2">
-          <SupportAttachmentPicker v-model="files" v-model:uploading="uploading" :disabled="busy" />
-          <AppButton type="submit" :disabled="!canSend">{{ busy ? "Sending…" : uploading ? "Uploading…" : "Send" }}</AppButton>
+          <SupportAttachmentPicker v-model="files" v-model:uploading="uploading" />
+          <AppButton type="submit" :saving="saving.is()" saving-label="Sending…" :disabled="!canSend">{{ uploading ? "Uploading…" : "Send" }}</AppButton>
         </div>
       </form>
     </template>

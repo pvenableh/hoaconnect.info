@@ -168,3 +168,50 @@ describe("vendors & management at the desk", () => {
     w.unmount();
   });
 });
+
+/**
+ * Around a save (docs/spec-saving-state.md): a refused Archive closed the
+ * vendor's sheet, a refused preset closed its sheet, and every reread replaced
+ * the vendors with "Loading…". Each fails on the code before useSaving.
+ */
+describe("vendors & management around a save", () => {
+  it("a refused Archive leaves the vendor's sheet open", async () => {
+    const w = await mountPage();
+    await w.findAll("[data-testid=vendors-phone] [data-vendor]")[1]!.trigger("click");
+    vendorsApi.update.mockRejectedValueOnce(new Error("No"));
+    await w.get("[data-testid=vendor-archive]").trigger("click");
+    await flushPromises();
+    expect(w.find("[data-testid=vendor-archive]").exists()).toBe(true);
+    await w.get("[data-testid=vendor-archive]").trigger("click");
+    await flushPromises();
+    expect(w.find("[data-testid=vendor-archive]").exists()).toBe(false);
+    w.unmount();
+  });
+
+  it("a refused preset leaves its sheet open with the choice", async () => {
+    tab.value = "managers";
+    const w = await mountPage();
+    await w.get("[data-testid=manager-preset-open]").trigger("click");
+    const sheet = w.get("[data-testid=manager-preset-sheet]");
+    await sheet.get("[data-preset=full_service]").trigger("click");
+    fetchMock.mockRejectedValueOnce(new Error("No"));
+    await sheet.trigger("submit");
+    await flushPromises();
+    expect(w.get("[data-testid=manager-preset-sheet] [data-preset=full_service]").attributes("aria-pressed")).toBe("true");
+    w.unmount();
+  });
+
+  it("the vendors stay on screen while they are read again", async () => {
+    phone.value = false;
+    const w = await mountPage();
+    let done!: (v: typeof vendorRows) => void;
+    vendorsApi.list.mockImplementationOnce(() => new Promise((r) => (done = r as never)) as never);
+    await w.findAll("[title=Archive]")[0]!.trigger("click");
+    await flushPromises();
+    expect(w.text()).toContain("Acme Mgmt");
+    expect(w.text()).not.toContain("Loading…");
+    done(vendorRows);
+    await flushPromises();
+    w.unmount();
+  });
+});

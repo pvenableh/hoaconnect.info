@@ -13,7 +13,7 @@
           button
           icon="lucide:at-sign"
           title="Sender name"
-          :meta="`${fromName || orgName || 'Your HOA'} <${effectiveFrom}>`"
+          :meta="`${savedName || orgName || 'Your HOA'} <${effectiveFrom}>`"
           data-testid="sender-row-name"
           @click="openSheet('name')"
         />
@@ -40,13 +40,12 @@
       :confirm-discard="sheet === 'name'"
       @update:open="(v: boolean) => { if (!v) sheet = null; }"
     >
-      <form v-if="sheet === 'name'" id="sender-name-form" class="space-y-1.5" @submit.prevent="saveName">
+      <form v-if="sheet === 'name'" id="sender-name-form" :ref="saving.root" class="space-y-1.5" @submit.prevent="saveName">
         <Label for="from_name">Display name</Label>
         <AppInput
           id="from_name"
           v-model="fromName"
           :placeholder="orgName || 'Your HOA'"
-          :disabled="savingName"
         />
         <p class="type-meta">
           The display name recipients see on your emails. Defaults to your organization name. Shown as
@@ -54,7 +53,7 @@
         </p>
       </form>
 
-      <div v-else-if="sheet === 'domain'" class="space-y-4">
+      <div v-else-if="sheet === 'domain'" :ref="saving.root" class="space-y-4">
         <p class="type-meta">
           Send from your own domain (e.g. <code>board@yourbuilding.com</code>) for full branding and
           best deliverability. Requires adding a few DNS records.
@@ -67,10 +66,8 @@
               id="email_domain"
               v-model="domainInput"
               placeholder="yourbuilding.com"
-              :disabled="authenticating"
             />
-            <AppButton type="button" @click="authenticate" :disabled="authenticating">
-              <Icon v-if="authenticating" name="lucide:loader-2" class="mr-2 h-4 w-4 animate-spin" />
+            <AppButton type="button" @click="authenticate" :saving="saving.is('authenticate')" saving-label="Adding…">
               Authenticate
             </AppButton>
           </div>
@@ -130,10 +127,9 @@
           <div v-if="verified" class="space-y-2 max-w-md">
             <Label for="from_local">From address</Label>
             <div class="flex items-center gap-2">
-              <AppInput id="from_local" v-model="fromLocal" placeholder="board" class="max-w-[180px]" :disabled="savingFrom" />
+              <AppInput id="from_local" v-model="fromLocal" placeholder="board" class="max-w-[180px]" />
               <span class="text-sm t-text-muted">@{{ domain }}</span>
-              <AppButton type="button" @click="saveFromEmail" :disabled="savingFrom">
-                <Icon v-if="savingFrom" name="lucide:loader-2" class="mr-2 h-4 w-4 animate-spin" />
+              <AppButton type="button" @click="saveFromEmail" :saving="saving.is('from')">
                 Save
               </AppButton>
             </div>
@@ -143,12 +139,10 @@
           </div>
 
           <div class="flex gap-2 pt-2">
-            <AppButton type="button" v-if="!verified" variant="outline" @click="verify" :disabled="verifying">
-              <Icon v-if="verifying" name="lucide:loader-2" class="mr-2 h-4 w-4 animate-spin" />
+            <AppButton type="button" v-if="!verified" variant="outline" @click="verify" :saving="saving.is('verify')" saving-label="Checking…">
               Verify DNS
             </AppButton>
-            <AppButton type="button" variant="ghost" class="text-destructive" @click="disconnect" :disabled="disconnecting">
-              <Icon v-if="disconnecting" name="lucide:loader-2" class="mr-2 h-4 w-4 animate-spin" />
+            <AppButton type="button" variant="ghost" class="text-destructive" @click="disconnect" :saving="saving.is('disconnect')" saving-label="Removing…">
               Remove domain
             </AppButton>
           </div>
@@ -158,9 +152,7 @@
       <template #footer>
         <template v-if="sheet === 'name'">
           <AppButton type="button" variant="ghost" @click="sheet = null">Cancel</AppButton>
-          <AppButton type="submit" form="sender-name-form" :disabled="savingName" data-testid="sender-name-save">
-            {{ savingName ? "Saving..." : "Save" }}
-          </AppButton>
+          <AppButton type="submit" form="sender-name-form" :saving="saving.is('name')" data-testid="sender-name-save">Save</AppButton>
         </template>
         <AppButton v-else type="button" @click="sheet = null">Done</AppButton>
       </template>
@@ -178,6 +170,9 @@ const config = useRuntimeConfig();
 const orgId = computed(() => props.organization.id);
 const orgName = ref<string | null>(props.organization.name || null);
 
+// What is on file (the rows read it) and the open sheet's copy of it.
+const savedName = ref("");
+const savedLocal = ref("");
 const fromName = ref("");
 const fromLocal = ref("");
 const domainInput = ref("");
@@ -185,20 +180,19 @@ const domain = ref<string | null>(null);
 const verified = ref(false);
 const dns = ref<Array<{ host: string; type: string; data: string; valid?: boolean }>>([]);
 
-const savingName = ref(false);
-const savingFrom = ref(false);
-const authenticating = ref(false);
-const verifying = ref(false);
-const disconnecting = ref(false);
+const saving = useSaving();
 
 const sheet = ref<"name" | "domain" | null>(null);
+/** A sheet opens on what is on file, so a cancelled edit never shows as saved or rides along. */
 function openSheet(which: "name" | "domain") {
+  fromName.value = savedName.value;
+  fromLocal.value = savedLocal.value;
   sheet.value = which;
 }
 
 const platformFrom = computed(() => config.public.fromEmail || "noreply@hoaconnect.info");
 const effectiveFrom = computed(() => {
-  if (verified.value && fromLocal.value && domain.value) return `${fromLocal.value}@${domain.value}`;
+  if (verified.value && savedLocal.value && domain.value) return `${savedLocal.value}@${domain.value}`;
   return platformFrom.value;
 });
 const domainSummary = computed(() =>
@@ -219,11 +213,14 @@ async function loadStatus() {
       dns: Array<{ host: string; type: string; data: string; valid?: boolean }>;
     }>("/api/email/sender/status", { query: { organizationId: orgId.value } });
     orgName.value = s.orgName || orgName.value;
-    fromName.value = s.fromName || "";
+    const typedName = fromName.value !== savedName.value;
+    savedName.value = s.fromName || "";
+    if (!typedName) fromName.value = savedName.value;
     domain.value = s.domain;
     verified.value = s.verified;
     dns.value = s.dns || [];
-    fromLocal.value = s.fromEmail ? s.fromEmail.split("@")[0] : "";
+    savedLocal.value = (s.fromEmail ? s.fromEmail.split("@")[0] : "") ?? "";
+    fromLocal.value = savedLocal.value;
   } catch (e: any) {
     console.error("Failed to load sender status:", e);
   }
@@ -231,46 +228,42 @@ async function loadStatus() {
 
 onMounted(loadStatus);
 
-async function saveName() {
-  savingName.value = true;
+const saveName = () => saving.run("name", async () => {
   try {
     await $fetch("/api/email/sender/settings", {
       method: "POST",
       body: { organizationId: orgId.value, fromName: fromName.value },
     });
+    savedName.value = fromName.value.trim();
     toast.success("Display name saved");
     sheet.value = null;
   } catch (e: any) {
     toast.error(e.data?.message || "Failed to save display name");
-  } finally {
-    savingName.value = false;
   }
-}
+});
 
 async function authenticate() {
   if (!domainInput.value.trim()) {
     toast.error("Enter a domain");
     return;
   }
-  authenticating.value = true;
-  try {
-    const r = await $fetch<{ domain: string; verified: boolean; dns: any[] }>(
-      "/api/email/sender/authenticate",
-      { method: "POST", body: { organizationId: orgId.value, domain: domainInput.value } }
-    );
-    domain.value = r.domain;
-    verified.value = r.verified;
-    dns.value = r.dns || [];
-    toast.success("Domain added — add the DNS records, then verify.");
-  } catch (e: any) {
-    toast.error(e.data?.message || "Failed to authenticate domain");
-  } finally {
-    authenticating.value = false;
-  }
+  await saving.run("authenticate", async () => {
+    try {
+      const r = await $fetch<{ domain: string; verified: boolean; dns: any[] }>(
+        "/api/email/sender/authenticate",
+        { method: "POST", body: { organizationId: orgId.value, domain: domainInput.value } }
+      );
+      domain.value = r.domain;
+      verified.value = r.verified;
+      dns.value = r.dns || [];
+      toast.success("Domain added — add the DNS records, then verify.");
+    } catch (e: any) {
+      toast.error(e.data?.message || "Failed to authenticate domain");
+    }
+  });
 }
 
-async function verify() {
-  verifying.value = true;
+const verify = () => saving.run("verify", async () => {
   try {
     const r = await $fetch<{ verified: boolean; dns: any[]; message: string }>(
       "/api/email/sender/verify",
@@ -281,32 +274,27 @@ async function verify() {
     r.verified ? toast.success(r.message) : toast.warning(r.message);
   } catch (e: any) {
     toast.error(e.data?.message || "Failed to verify domain");
-  } finally {
-    verifying.value = false;
   }
-}
+});
 
-async function saveFromEmail() {
-  savingFrom.value = true;
+const saveFromEmail = () => saving.run("from", async () => {
   try {
     await $fetch("/api/email/sender/settings", {
       method: "POST",
       body: {
         organizationId: orgId.value,
-        fromName: fromName.value,
+        fromName: savedName.value,
         fromEmail: fromLocal.value.trim() ? `${fromLocal.value.trim()}@${domain.value}` : "",
       },
     });
+    savedLocal.value = fromLocal.value.trim();
     toast.success("From address saved");
   } catch (e: any) {
     toast.error(e.data?.message || "Failed to save from address");
-  } finally {
-    savingFrom.value = false;
   }
-}
+});
 
-async function disconnect() {
-  disconnecting.value = true;
+const disconnect = () => saving.run("disconnect", async () => {
   try {
     await $fetch("/api/email/sender/disconnect", {
       method: "POST",
@@ -315,13 +303,12 @@ async function disconnect() {
     domain.value = null;
     verified.value = false;
     dns.value = [];
+    savedLocal.value = "";
     fromLocal.value = "";
     domainInput.value = "";
     toast.success("Sending domain removed");
   } catch (e: any) {
     toast.error(e.data?.message || "Failed to remove domain");
-  } finally {
-    disconnecting.value = false;
   }
-}
+});
 </script>

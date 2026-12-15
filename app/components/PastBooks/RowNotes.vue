@@ -13,25 +13,24 @@ const props = defineProps<{ orgId: string; row: PastRow }>();
 const emit = defineEmits<{ added: [note: RowNote]; close: [] }>();
 
 const text = ref("");
-const saving = ref(false);
+const saving = useSaving();
 const error = ref("");
 const id = useId();
 
 async function add() {
   const note = text.value.trim();
-  if (!note || saving.value) return;
-  saving.value = true;
-  error.value = "";
-  try {
-    const r = await $fetch<{ note: RowNote }>(`/api/org/past-books/rows/${encodeURIComponent(props.row.id)}/notes`, { method: "POST", body: { orgId: props.orgId, note } });
-    emit("added", r.note);
-    text.value = "";
-    toast.success("Note added");
-  } catch (e) {
-    error.value = errorOf(e);
-  } finally {
-    saving.value = false;
-  }
+  if (!note) return;
+  await saving.run(async () => {
+    error.value = "";
+    try {
+      const r = await $fetch<{ note: RowNote }>(`/api/org/past-books/rows/${encodeURIComponent(props.row.id)}/notes`, { method: "POST", body: { orgId: props.orgId, note } });
+      emit("added", r.note);
+      text.value = "";
+      toast.success("Note added");
+    } catch (e) {
+      error.value = errorOf(e);
+    }
+  });
 }
 </script>
 
@@ -45,13 +44,13 @@ async function add() {
     </ul>
     <!-- allow-bare-empty: a line above the note box under one row, not a page collection -->
     <p v-else class="text-sm t-text-muted">No notes yet.</p>
-    <form class="space-y-2" @submit.prevent="add">
+    <form :ref="saving.root" class="space-y-2" @submit.prevent="add">
       <Label :for="`note-${id}`">Add a note</Label>
       <AppTextarea :id="`note-${id}`" v-model="text" rows="2" :maxlength="MAX_ROW_NOTE" placeholder="What you remember about this payment" data-testid="row-note-text" />
       <p v-if="error" class="text-sm text-destructive" role="alert">{{ error }}</p>
       <div class="flex justify-end gap-2">
         <AppButton type="button" variant="ghost" size="sm" @click="emit('close')">Close</AppButton>
-        <AppButton type="submit" size="sm" class="min-h-11 sm:min-h-0" :disabled="saving || !text.trim()" data-testid="row-note-add">Add Note</AppButton>
+        <AppButton type="submit" size="sm" class="min-h-11 sm:min-h-0" :saving="saving.is()" :disabled="!text.trim()" data-testid="row-note-add">Add Note</AppButton>
       </div>
     </form>
   </div>

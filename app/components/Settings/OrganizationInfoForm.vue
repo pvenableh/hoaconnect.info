@@ -15,8 +15,8 @@
             <span class="type-meta block">Hides public content from visitors. Admins still see and manage the site.</span>
           </span>
           <AppSwitch
-            :model-value="organization.maintenance_mode ?? false"
-            :disabled="savingSwitch === 'maintenance_mode'"
+            :model-value="switches.choice('maintenance_mode', organization.maintenance_mode ?? false)"
+            :disabled="switches.is('maintenance_mode')"
             aria-label="Maintenance mode"
             data-testid="org-maintenance-switch"
             @update:model-value="(v: boolean) => saveSwitch('maintenance_mode', v)"
@@ -28,8 +28,8 @@
             <span class="type-meta block">The board section on your public site and in the navigation.</span>
           </span>
           <AppSwitch
-            :model-value="organization.show_board ?? true"
-            :disabled="savingSwitch === 'show_board'"
+            :model-value="switches.choice('show_board', organization.show_board ?? true)"
+            :disabled="switches.is('show_board')"
             aria-label="Show board members"
             data-testid="org-show-board-switch"
             @update:model-value="(v: boolean) => saveSwitch('show_board', v)"
@@ -71,20 +71,20 @@
       size="sm"
       @update:open="(v: boolean) => { if (!v) sheet = null; }"
     >
-      <form id="org-general-form" class="space-y-4" @submit.prevent="saveGroup">
+      <form id="org-general-form" :ref="saving.root" class="space-y-4" @submit.prevent="saveGroup">
         <template v-if="sheet === 'identity'">
           <div class="space-y-1.5">
             <Label for="org-name">Organization name</Label>
-            <AppInput id="org-name" v-model="form.name" placeholder="Sunset Heights HOA" :disabled="isSaving" />
+            <AppInput id="org-name" v-model="form.name" placeholder="Sunset Heights HOA" />
           </div>
           <div class="space-y-1.5">
             <Label for="org-legal-name">Legal name</Label>
-            <AppInput id="org-legal-name" v-model="form.legal_name" placeholder="Sunset Heights Homeowners Association, Inc." :disabled="isSaving" />
+            <AppInput id="org-legal-name" v-model="form.legal_name" placeholder="Sunset Heights Homeowners Association, Inc." />
             <p class="type-meta">Used for copyright notices and legal documents.</p>
           </div>
           <div class="space-y-1.5">
             <Label for="org-type">Property type</Label>
-            <select id="org-type" v-model="form.type" class="org-general__select" :disabled="isSaving">
+            <select id="org-type" v-model="form.type" class="org-general__select">
               <option value="">Not set</option>
               <option value="residential">Residential</option>
               <option value="commercial">Commercial</option>
@@ -95,27 +95,27 @@
         <template v-else-if="sheet === 'contact'">
           <div class="space-y-1.5">
             <Label for="org-email">Contact email</Label>
-            <AppInput id="org-email" v-model="form.email" type="email" inputmode="email" placeholder="contact@yourhoa.com" :disabled="isSaving" />
+            <AppInput id="org-email" v-model="form.email" type="email" inputmode="email" placeholder="contact@yourhoa.com" />
           </div>
           <div class="space-y-1.5">
             <Label for="org-phone">Phone number</Label>
-            <AppInput id="org-phone" v-model="form.phone" type="tel" placeholder="(555) 123-4567" :disabled="isSaving" />
+            <AppInput id="org-phone" v-model="form.phone" type="tel" placeholder="(555) 123-4567" />
           </div>
         </template>
 
         <template v-else-if="sheet === 'address'">
           <div class="space-y-1.5">
             <Label for="org-street">Street address</Label>
-            <AppInput id="org-street" v-model="form.street_address" placeholder="123 Main Street" autocomplete="street-address" :disabled="isSaving" />
+            <AppInput id="org-street" v-model="form.street_address" placeholder="123 Main Street" autocomplete="street-address" />
           </div>
           <div class="grid grid-cols-6 gap-3">
             <div class="col-span-6 sm:col-span-4 space-y-1.5">
               <Label for="org-city">City</Label>
-              <AppInput id="org-city" v-model="form.city" placeholder="Los Angeles" :disabled="isSaving" />
+              <AppInput id="org-city" v-model="form.city" placeholder="Los Angeles" />
             </div>
             <div class="col-span-6 sm:col-span-2 space-y-1.5">
               <Label for="org-zip">ZIP code</Label>
-              <AppInput id="org-zip" v-model="form.zip" placeholder="90001" inputmode="numeric" :disabled="isSaving" />
+              <AppInput id="org-zip" v-model="form.zip" placeholder="90001" inputmode="numeric" />
             </div>
           </div>
           <p class="type-meta">The state is set under "The law your community follows".</p>
@@ -124,7 +124,7 @@
         <template v-else-if="sheet === 'fiscal'">
           <div class="space-y-1.5">
             <Label for="org-fiscal">Fiscal year starts in</Label>
-            <select id="org-fiscal" v-model.number="form.fiscal_year_start_month" class="org-general__select" :disabled="isSaving">
+            <select id="org-fiscal" v-model.number="form.fiscal_year_start_month" class="org-general__select">
               <option v-for="(m, i) in MONTHS" :key="m" :value="i + 1">{{ m }}</option>
             </select>
             <p class="type-meta">A fiscal year is named for the year it ends in.</p>
@@ -133,9 +133,7 @@
       </form>
       <template #footer>
         <AppButton type="button" variant="ghost" @click="sheet = null">Cancel</AppButton>
-        <AppButton type="submit" form="org-general-form" :disabled="isSaving || !groupChanged" data-testid="org-general-save">
-          {{ isSaving ? "Saving..." : "Save" }}
-        </AppButton>
+        <AppButton type="submit" form="org-general-form" :saving="saving.is()" :disabled="!groupChanged" data-testid="org-general-save">Save</AppButton>
       </template>
     </AppBottomSheet>
   </div>
@@ -172,8 +170,8 @@ const SHEET_TITLE: Record<OrgGeneralGroup, string> = {
 };
 
 const sheet = ref<OrgGeneralGroup | null>(null);
-const isSaving = ref(false);
-const savingSwitch = ref<"maintenance_mode" | "show_board" | null>(null);
+const saving = useSaving();
+const switches = useSaving({ rows: true });
 
 // The sheet edits a copy; the rows read what is on file.
 const form = reactive(orgGeneralForm(props.organization as any));
@@ -205,30 +203,28 @@ async function saveGroup() {
     sheet.value = null;
     return;
   }
-  isSaving.value = true;
-  try {
-    const updated = await updateOrganization(props.organization.id, patch as Partial<HoaOrganization>);
-    emit("updated", { ...props.organization, ...updated });
-    sheet.value = null;
-  } catch (error: any) {
-    console.error("Failed to save organization:", error);
-    toast.error(error.message || "Failed to save changes");
-  } finally {
-    isSaving.value = false;
-  }
+  await saving.run(async () => {
+    try {
+      const updated = await updateOrganization(props.organization.id, patch as Partial<HoaOrganization>);
+      emit("updated", { ...props.organization, ...updated });
+      sheet.value = null;
+    } catch (error: any) {
+      console.error("Failed to save organization:", error);
+      toast.error(error.message || "Failed to save changes");
+    }
+  });
 }
 
 async function saveSwitch(field: "maintenance_mode" | "show_board", value: boolean) {
-  savingSwitch.value = field;
-  try {
-    const updated = await updateOrganization(props.organization.id, { [field]: value } as Partial<HoaOrganization>);
-    emit("updated", { ...props.organization, ...updated, [field]: value });
-  } catch (error: any) {
-    console.error("Failed to save organization:", error);
-    toast.error(error.message || "Failed to save changes");
-  } finally {
-    savingSwitch.value = null;
-  }
+  await switches.run(field, async () => {
+    try {
+      const updated = await updateOrganization(props.organization.id, { [field]: value } as Partial<HoaOrganization>);
+      emit("updated", { ...props.organization, ...updated, [field]: value });
+    } catch (error: any) {
+      console.error("Failed to save organization:", error);
+      toast.error(error.message || "Failed to save changes");
+    }
+  }, { choice: value });
 }
 </script>
 

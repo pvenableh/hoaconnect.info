@@ -24,8 +24,8 @@
             <span class="type-meta block">Prevent search engines from indexing this site</span>
           </span>
           <AppSwitch
-            :model-value="saved.noIndex"
-            :disabled="isSaving"
+            :model-value="saving.choice('noIndex', saved.noIndex)"
+            :disabled="saving.active.value"
             aria-label="Hide from search engines"
             data-testid="seo-noindex-switch"
             @update:model-value="(v: boolean) => saveSwitch('noIndex', v)"
@@ -37,8 +37,8 @@
             <span class="type-meta block">Prevent search engines from following links on this site</span>
           </span>
           <AppSwitch
-            :model-value="saved.noFollow"
-            :disabled="isSaving"
+            :model-value="saving.choice('noFollow', saved.noFollow)"
+            :disabled="saving.active.value"
             aria-label="No follow links"
             data-testid="seo-nofollow-switch"
             @update:model-value="(v: boolean) => saveSwitch('noFollow', v)"
@@ -55,7 +55,7 @@
       size="md"
       @update:open="(v: boolean) => { if (!v) sheet = null; }"
     >
-      <form id="seo-form" class="space-y-4" @submit.prevent="saveChanges">
+      <form id="seo-form" :ref="saving.root" class="space-y-4" @submit.prevent="saveChanges">
         <template v-if="sheet === 'search'">
           <!-- SEO Title -->
           <div class="space-y-2">
@@ -64,7 +64,6 @@
               id="seoTitle"
               v-model="form.title"
               placeholder="Your HOA Name | Community Management"
-              :disabled="isSaving"
               maxlength="60"
             />
             <p class="text-xs text-muted-foreground">
@@ -81,7 +80,6 @@
               rows="3"
               class="w-full px-3 py-2 border rounded-md bg-background resize-none"
               placeholder="A compelling description of your HOA community that will appear in search results..."
-              :disabled="isSaving"
               maxlength="160"
             />
             <p class="text-xs text-muted-foreground">
@@ -148,7 +146,6 @@
               variant="outline"
               size="sm"
               @click="removeOgImage"
-              :disabled="isSaving"
             >
               <Icon name="lucide:trash-2" class="h-4 w-4 mr-1" />
               Remove Image
@@ -186,7 +183,6 @@
                 id="changeFrequency"
                 v-model="form.changeFrequency"
                 class="w-full px-3 py-2 border rounded-md bg-background text-sm"
-                :disabled="isSaving"
               >
                 <option value="always">Always</option>
                 <option value="hourly">Hourly</option>
@@ -203,7 +199,6 @@
                 id="priority"
                 v-model="form.priority"
                 class="w-full px-3 py-2 border rounded-md bg-background text-sm"
-                :disabled="isSaving"
               >
                 <option value="1.0">1.0 (Highest)</option>
                 <option value="0.9">0.9</option>
@@ -222,9 +217,7 @@
       </form>
       <template #footer>
         <AppButton type="button" variant="ghost" @click="sheet = null">Cancel</AppButton>
-        <AppButton type="submit" form="seo-form" :disabled="isSaving" data-testid="seo-save">
-          {{ isSaving ? "Saving..." : "Save" }}
-        </AppButton>
+        <AppButton type="submit" form="seo-form" :saving="saving.is()" data-testid="seo-save">Save</AppButton>
       </template>
     </AppBottomSheet>
   </div>
@@ -248,7 +241,7 @@ const config = useRuntimeConfig();
 const { upload: uploadFile } = useDirectusFiles();
 const { update: updateSettings } = useDirectusItems<BlockSetting>("block_settings");
 
-const isSaving = ref(false);
+const saving = useSaving();
 const ogImageInput = ref<HTMLInputElement | null>(null);
 const ogImageFile = ref<File | null>(null);
 const ogImagePreview = ref<string | null>(null);
@@ -321,9 +314,15 @@ function open(group: SeoGroup) {
   sheet.value = group;
 }
 async function saveSwitch(field: "noIndex" | "noFollow", value: boolean) {
-  resetToSaved();
-  form.value[field] = value;
-  await saveChanges();
+  await saving.run(
+    field,
+    async () => {
+      resetToSaved();
+      form.value[field] = value;
+      await write();
+    },
+    { choice: value }
+  );
 }
 
 // Watch for prop changes
@@ -376,13 +375,12 @@ const removeOgImage = () => {
 };
 
 // Save changes
-const saveChanges = async () => {
+const saveChanges = () => saving.run(write);
+const write = async () => {
   if (!props.settings?.id) {
     toast.error("Please save branding settings first");
     return;
   }
-
-  isSaving.value = true;
 
   try {
     // Upload OG image if provided
@@ -424,8 +422,6 @@ const saveChanges = async () => {
   } catch (error: any) {
     console.error("Failed to save SEO settings:", error);
     toast.error(error.message || "Failed to save SEO settings");
-  } finally {
-    isSaving.value = false;
   }
 };
 </script>

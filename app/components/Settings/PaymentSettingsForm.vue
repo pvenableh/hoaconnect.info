@@ -96,7 +96,7 @@
       size="md"
       @update:open="(v: boolean) => { if (!v) sheet = null; }"
     >
-      <form id="payment-settings-form" class="space-y-4" @submit.prevent="saveChanges">
+      <form id="payment-settings-form" :ref="saving.root" class="space-y-4" @submit.prevent="saveChanges">
         <template v-if="sheet === 'instructions'">
           <div class="space-y-1.5">
             <Label for="paymentInstructions">Payment instructions</Label>
@@ -105,7 +105,6 @@
               v-model="form.paymentInstructions"
               rows="4"
               placeholder="Add any special instructions for members when making payments..."
-              :disabled="isSaving"
             />
             <p class="type-meta">Shown on the pay sheet, under "Pay another way".</p>
           </div>
@@ -120,14 +119,14 @@
             </p>
             <div class="space-y-3" role="radiogroup" aria-label="Who pays the processing fee">
               <label class="flex items-start gap-3 text-sm cursor-pointer">
-                <input v-model="form.feePayer" type="radio" name="fee-payer" value="owner" class="mt-1" :disabled="isSaving" />
+                <input v-model="form.feePayer" type="radio" name="fee-payer" value="owner" class="mt-1" />
                 <span>
                   <span class="font-medium">The owner</span>
                   <span class="block type-meta">The fee is added to what they pay, and they see it before they confirm.</span>
                 </span>
               </label>
               <label class="flex items-start gap-3 text-sm cursor-pointer">
-                <input v-model="form.feePayer" type="radio" name="fee-payer" value="community" class="mt-1" :disabled="isSaving" />
+                <input v-model="form.feePayer" type="radio" name="fee-payer" value="community" class="mt-1" />
                 <span>
                   <span class="font-medium">The association</span>
                   <span class="block type-meta">Owners pay exactly what they owe; the fee comes out of the association's payout.</span>
@@ -143,13 +142,13 @@
               <Label for="lateFeeEnabled">Enable late fees</Label>
               <p class="type-meta">Automatically apply late fees to overdue payments</p>
             </div>
-            <AppSwitch id="lateFeeEnabled" v-model="form.lateFeeEnabled" :disabled="isSaving" data-testid="late-fee-switch" />
+            <AppSwitch id="lateFeeEnabled" v-model="form.lateFeeEnabled" data-testid="late-fee-switch" />
           </div>
 
           <div v-if="form.lateFeeEnabled" class="space-y-4 pt-4 border-t">
             <div class="space-y-1.5">
               <Label for="lateFeeKind">How the fee is worked out</Label>
-              <select id="lateFeeKind" v-model="form.lateFeeKind" class="payment-settings__select" :disabled="isSaving">
+              <select id="lateFeeKind" v-model="form.lateFeeKind" class="payment-settings__select">
                 <option value="flat">Flat amount</option>
                 <option value="percent">Percent of what is still owed</option>
                 <option value="greater_of">The greater of</option>
@@ -171,7 +170,6 @@
                   step="0.01"
                   placeholder="0.00"
                   class="pl-7"
-                  :disabled="isSaving"
                 />
               </div>
             </div>
@@ -190,7 +188,6 @@
                   step="0.01"
                   placeholder="5"
                   class="pl-7"
-                  :disabled="isSaving"
                 />
               </div>
             </div>
@@ -205,14 +202,13 @@
                 min="0"
                 max="90"
                 placeholder="15"
-                :disabled="isSaving"
               />
               <p class="type-meta">Number of days after due date before late fees are applied</p>
             </div>
 
             <div class="space-y-1.5">
               <Label for="lateFeeRepeat">How often</Label>
-              <select id="lateFeeRepeat" v-model="form.lateFeeRepeat" class="payment-settings__select" :disabled="isSaving">
+              <select id="lateFeeRepeat" v-model="form.lateFeeRepeat" class="payment-settings__select">
                 <option value="once">Once per charge</option>
                 <option value="monthly">Each month it stays unpaid</option>
               </select>
@@ -231,7 +227,6 @@
                   step="0.01"
                   placeholder="No limit"
                   class="pl-7"
-                  :disabled="isSaving"
                 />
               </div>
             </div>
@@ -242,7 +237,7 @@
           <div class="space-y-3 pt-4 border-t">
             <div class="flex items-center justify-between gap-3">
               <Label for="interestEnabled">Interest on late assessments</Label>
-              <AppSwitch id="interestEnabled" v-model="form.interestEnabled" :disabled="isSaving" data-testid="interest-switch" />
+              <AppSwitch id="interestEnabled" v-model="form.interestEnabled" data-testid="interest-switch" />
             </div>
             <div v-if="form.interestEnabled" class="space-y-1.5">
               <Label for="interestRate">Rate a year (percent, simple)</Label>
@@ -258,7 +253,6 @@
                   step="0.01"
                   placeholder="18"
                   class="pl-7"
-                  :disabled="isSaving"
                 />
               </div>
               <p v-if="rateProblem" class="text-sm text-destructive" data-testid="interest-problem">{{ rateProblem }}</p>
@@ -270,7 +264,7 @@
 
           <div class="space-y-1.5 pt-4 border-t">
             <Label for="allocationOrder">Apply payments to</Label>
-            <select id="allocationOrder" v-model="form.applyOrder" class="payment-settings__select" :disabled="isSaving">
+            <select id="allocationOrder" v-model="form.applyOrder" class="payment-settings__select">
               <option v-for="o in ORDER_OPTIONS" :key="o.value" :value="o.value">{{ o.label }}</option>
             </select>
             <p class="type-meta">Florida requires the last order for condominiums and homeowners' associations.</p>
@@ -289,7 +283,6 @@
                 step="0.01"
                 placeholder="No fee"
                 class="pl-7"
-                :disabled="isSaving"
               />
             </div>
             <p class="type-meta">Billed once when a bank payment comes back unpaid. You can waive it.</p>
@@ -298,9 +291,7 @@
       </form>
       <template #footer>
         <AppButton type="button" variant="ghost" @click="sheet = null">Cancel</AppButton>
-        <AppButton type="submit" form="payment-settings-form" :disabled="isSaving || !hasChanges || (sheet === 'late' && !!rateProblem)" data-testid="payment-settings-save">
-          {{ isSaving ? "Saving..." : "Save" }}
-        </AppButton>
+        <AppButton type="submit" form="payment-settings-form" :saving="saving.is()" :disabled="!hasChanges || (sheet === 'late' && !!rateProblem)" data-testid="payment-settings-save">Save</AppButton>
       </template>
     </AppBottomSheet>
   </div>
@@ -325,7 +316,7 @@ const { update: updateOrganization } = useDirectusItems<HoaOrganization>("hoa_or
 
 const { buildOrgPath } = useOrgNavigation();
 
-const isSaving = ref(false);
+const saving = useSaving();
 
 type PaymentGroup = "instructions" | "fee" | "late";
 const SHEET_TITLE: Record<PaymentGroup, string> = {
@@ -441,14 +432,14 @@ const hasChanges = computed(() => {
 // backgrounded client reloads itself, and that must never eat unsaved input.
 useUnsavedWork().guardUnsaved(hasChanges);
 
-// Watch for prop changes
-watch(
-  onFile,
-  (newOrg) => {
-    form.value = formOf(newOrg);
-  },
-  { deep: true }
-);
+// What is on file changed (the rules arrived, the page reread). A field the person
+// changed in the open sheet keeps what they typed; the rest follow.
+watch(onFile, (now, before) => {
+  const next = formOf(now);
+  const was = formOf(before);
+  const typed = sheet.value ? Object.entries(form.value).filter(([k, v]) => v !== was[k as keyof typeof was]) : [];
+  form.value = { ...next, ...Object.fromEntries(typed) };
+});
 
 // The preset sheet saved through the same route: fold in what it answered.
 const applied = (r: Partial<HoaOrganization>) => {
@@ -460,47 +451,45 @@ const applied = (r: Partial<HoaOrganization>) => {
 const saveChanges = async () => {
   if (!hasChanges.value || (sheet.value === "late" && rateProblem.value)) return;
 
-  isSaving.value = true;
+  await saving.run(async () => {
+    try {
+      let next: HoaOrganization = props.organization;
+      // The collection rules are written only through their route (audited, and refused while QuickBooks leads).
+      if (sheet.value === "late") {
+        const saved = await $fetch<Partial<HoaOrganization>>("/api/org/money/collection-rules", {
+          method: "PATCH",
+          body: {
+            orgId: props.organization.id,
+            late_fee_enabled: form.value.lateFeeEnabled,
+            late_fee_amount: Number(form.value.lateFeeAmount) || 0,
+            late_fee_kind: form.value.lateFeeKind,
+            ...(form.value.lateFeeKind === "greater_of" ? { late_fee_percent: percentOf(form.value.lateFeePercent) } : {}),
+            interest_enabled: form.value.interestEnabled,
+            ...(form.value.interestEnabled ? { interest_rate: Number(form.value.interestRate) } : {}),
+            allocation_order: form.value.applyOrder,
+            late_fee_repeat: form.value.lateFeeRepeat,
+            late_fee_cap: capOf(form.value.lateFeeCap),
+            payment_grace_period_days: Number(form.value.gracePeriodDays) || 0,
+            returned_payment_fee: capOf(form.value.returnedFee),
+          },
+        });
+        keep(saved);
+        next = { ...next, ...saved };
+      } else {
+        const updated = await updateOrganization(props.organization.id, {
+          payment_instructions: form.value.paymentInstructions,
+          ...(feeFieldExists.value ? { convenience_fee_payer: form.value.feePayer } : {}),
+        });
+        next = { ...next, ...updated };
+      }
 
-  try {
-    let next: HoaOrganization = props.organization;
-    // The collection rules are written only through their route (audited, and refused while QuickBooks leads).
-    if (sheet.value === "late") {
-      const saved = await $fetch<Partial<HoaOrganization>>("/api/org/money/collection-rules", {
-        method: "PATCH",
-        body: {
-          orgId: props.organization.id,
-          late_fee_enabled: form.value.lateFeeEnabled,
-          late_fee_amount: Number(form.value.lateFeeAmount) || 0,
-          late_fee_kind: form.value.lateFeeKind,
-          ...(form.value.lateFeeKind === "greater_of" ? { late_fee_percent: percentOf(form.value.lateFeePercent) } : {}),
-          interest_enabled: form.value.interestEnabled,
-          ...(form.value.interestEnabled ? { interest_rate: Number(form.value.interestRate) } : {}),
-          allocation_order: form.value.applyOrder,
-          late_fee_repeat: form.value.lateFeeRepeat,
-          late_fee_cap: capOf(form.value.lateFeeCap),
-          payment_grace_period_days: Number(form.value.gracePeriodDays) || 0,
-          returned_payment_fee: capOf(form.value.returnedFee),
-        },
-      });
-      keep(saved);
-      next = { ...next, ...saved };
-    } else {
-      const updated = await updateOrganization(props.organization.id, {
-        payment_instructions: form.value.paymentInstructions,
-        ...(feeFieldExists.value ? { convenience_fee_payer: form.value.feePayer } : {}),
-      });
-      next = { ...next, ...updated };
+      emit("updated", next);
+      sheet.value = null;
+    } catch (error: any) {
+      console.error("Failed to save payment settings:", error);
+      toast.error(error?.data?.message || error.message || "Failed to save payment settings");
     }
-
-    emit("updated", next);
-    sheet.value = null;
-  } catch (error: any) {
-    console.error("Failed to save payment settings:", error);
-    toast.error(error?.data?.message || error.message || "Failed to save payment settings");
-  } finally {
-    isSaving.value = false;
-  }
+  });
 };
 </script>
 

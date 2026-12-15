@@ -18,37 +18,45 @@ useHead({ title: () => `${r.value?.subject ?? "Request"} · Support` });
 const body = ref("");
 const internal = ref(false);
 const files = ref<SupportAttachment[]>([]);
+// allow-saving-state: files upload on their own as they are chosen; Send waits for them
 const uploading = ref(false);
-const busy = ref(false);
-const canSend = computed(() => !busy.value && !uploading.value && (!!body.value.trim() || files.value.length > 0));
+const saving = useSaving();
+const canSend = computed(() => !uploading.value && (!!body.value.trim() || files.value.length > 0));
 async function send() {
   if (!canSend.value) return;
-  busy.value = true;
-  try {
-    await $fetch(`/api/ops/support/${id.value}/messages`, {
-      method: "POST",
-      body: { body: body.value.trim(), internal: internal.value, attachmentIds: files.value.length ? files.value.map((f) => f.id) : undefined },
-    });
-    toast.success(internal.value ? "Note added." : "Reply sent.");
-    body.value = "";
-    files.value = [];
-    await refresh();
-  } catch (e: any) {
-    toast.error(e?.data?.message || e?.message || "That didn't send.");
-  } finally {
-    busy.value = false;
-  }
+  await saving.run(async () => {
+    try {
+      await $fetch(`/api/ops/support/${id.value}/messages`, {
+        method: "POST",
+        body: { body: body.value.trim(), internal: internal.value, attachmentIds: files.value.length ? files.value.map((f) => f.id) : undefined },
+      });
+      toast.success(internal.value ? "Note added." : "Reply sent.");
+      body.value = "";
+      files.value = [];
+      await refresh();
+    } catch (e: any) {
+      toast.error(e?.data?.message || e?.message || "That didn't send.");
+    }
+  });
 }
-async function update(next: { status?: string; priority?: string }) {
-  try {
-    await $fetch(`/api/ops/support/${id.value}`, { method: "POST", body: next });
-    await refresh();
-  } catch (e: any) {
-    toast.error(e?.data?.message || e?.message || "That didn't save.");
-  }
-}
+const fields = useSaving({ rows: true });
+const update = (field: "status" | "priority", value: string) =>
+  fields.run(
+    field,
+    async () => {
+      try {
+        await $fetch(`/api/ops/support/${id.value}`, { method: "POST", body: { [field]: value } });
+        await refresh();
+      } catch (e: any) {
+        toast.error(e?.data?.message || e?.message || "That didn't save.");
+      }
+    },
+    { choice: value },
+  );
 const categoryLabel = (v: string) => SUPPORT_CATEGORIES.find((c) => c.value === v)?.label ?? v;
 const statusItems = Object.entries(SUPPORT_STATUS_LABEL_STAFF).map(([value, label]) => ({ value, label }));
+/** A control that is saving takes no second choice; it would be dropped. */
+const whileFree = <T extends object>(field: string, items: T[]) => items.map((i) => ({ ...i, disabled: fields.is(field) }));
 </script>
 
 <template>
@@ -69,15 +77,15 @@ const statusItems = Object.entries(SUPPORT_STATUS_LABEL_STAFF).map(([value, labe
           </li>
         </ol>
 
-        <form class="ios-card space-y-3 p-4" @submit.prevent="send">
+        <form :ref="saving.root" class="ios-card space-y-3 p-4" @submit.prevent="send">
           <AppTextarea v-model="body" rows="5" :maxlength="BODY_MAX" :placeholder="internal ? 'A note for HOA Connect only.' : 'Your reply. It goes to them by email too.'" />
-          <SupportAttachmentPicker v-model="files" v-model:uploading="uploading" :disabled="busy" />
+          <SupportAttachmentPicker v-model="files" v-model:uploading="uploading" />
           <div class="flex flex-wrap items-center justify-between gap-2">
             <label class="flex items-center gap-2 type-meta t-text-secondary">
               <input v-model="internal" type="checkbox" />
               Internal note
             </label>
-            <AppButton type="submit" :disabled="!canSend">{{ busy ? "Sending…" : uploading ? "Uploading…" : internal ? "Add note" : "Send reply" }}</AppButton>
+            <AppButton type="submit" :saving="saving.is()" saving-label="Sending…" :disabled="!canSend">{{ uploading ? "Uploading…" : internal ? "Add note" : "Send reply" }}</AppButton>
           </div>
         </form>
       </div>
@@ -86,16 +94,16 @@ const statusItems = Object.entries(SUPPORT_STATUS_LABEL_STAFF).map(([value, labe
         <section class="ios-card space-y-3 p-4">
           <div class="space-y-1.5">
             <p class="type-label t-text-muted">Status</p>
-            <AppSegmentedControl :items="statusItems" :model-value="r.status" size="sm" label="Status" @update:model-value="(v: string) => update({ status: v })" />
+            <AppSegmentedControl :items="whileFree('status', statusItems)" :model-value="fields.choice('status', r.status)" size="sm" label="Status" @update:model-value="(v: string) => update('status', v)" />
           </div>
           <div class="space-y-1.5">
             <p class="type-label t-text-muted">Priority</p>
             <AppSegmentedControl
-              :items="SUPPORT_PRIORITIES.map((p) => ({ value: p, label: p }))"
-              :model-value="r.priority"
+              :items="whileFree('priority', SUPPORT_PRIORITIES.map((p) => ({ value: p, label: p })))"
+              :model-value="fields.choice('priority', r.priority)"
               size="sm"
               label="Priority"
-              @update:model-value="(v: string) => update({ priority: v })"
+              @update:model-value="(v: string) => update('priority', v)"
             />
           </div>
         </section>

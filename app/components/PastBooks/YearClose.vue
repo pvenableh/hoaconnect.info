@@ -10,33 +10,32 @@ import { toast } from "vue-sonner";
 import { errorOf } from "~/components/Bank/bank";
 import type { IntoBooksAnswer } from "./past-years";
 
-const props = defineProps<{ orgId: string; year: number; closed: boolean; canClose: boolean; isAdmin: boolean }>();
-const emit = defineEmits<{ changed: [] }>();
+const props = defineProps<{ orgId: string; year: number; closed: boolean; canClose: boolean; isAdmin: boolean; /** The year read again; the button waits for it. */ reread: () => Promise<unknown> }>();
 const { confirm, alert, prompt } = useConfirm();
-const busy = ref(false);
+const saving = useSaving();
 
 async function close() {
-  if (busy.value) return;
-  busy.value = true;
-  try {
-    const a = await $fetch<IntoBooksAnswer>(`/api/org/past-books/years/${props.year}/books`, { query: { orgId: props.orgId } });
-    if (a.closeProblems.length) {
-      await alert({ title: `${props.year} is not ready to close`, body: a.closeProblems.map((p) => p.message).join(" ") });
-      return;
-    }
-    if (!(await confirm({ title: `Close ${props.year}?`, body: "Its labels, rates and figures become read only. An admin can reopen it.", confirmLabel: "Close Year" }))) return;
-    await $fetch(`/api/org/past-books/years/${props.year}/close`, { method: "POST", body: { orgId: props.orgId } });
-    toast.success(`${props.year} closed`);
-    emit("changed");
-  } catch (e) {
-    toast.error(errorOf(e));
-  } finally {
-    busy.value = false;
+  const a = await saving.run("check", () =>
+    $fetch<IntoBooksAnswer>(`/api/org/past-books/years/${props.year}/books`, { query: { orgId: props.orgId } }).catch((e) => void toast.error(errorOf(e))),
+  );
+  if (!a) return;
+  if (a.closeProblems.length) {
+    await alert({ title: `${props.year} is not ready to close`, body: a.closeProblems.map((p) => p.message).join(" ") });
+    return;
   }
+  if (!(await confirm({ title: `Close ${props.year}?`, body: "Its labels, rates and figures become read only. An admin can reopen it.", confirmLabel: "Close Year" }))) return;
+  await saving.run(async () => {
+    try {
+      await $fetch(`/api/org/past-books/years/${props.year}/close`, { method: "POST", body: { orgId: props.orgId } });
+      toast.success(`${props.year} closed`);
+      await props.reread();
+    } catch (e) {
+      toast.error(errorOf(e));
+    }
+  });
 }
 
 async function reopen() {
-  if (busy.value) return;
   const reason = await prompt({
     title: `Reopen ${props.year}?`,
     body: "Adjustments already posted from it stay as they are.",
@@ -45,22 +44,17 @@ async function reopen() {
     required: true,
     maxLength: 2000,
     confirmLabel: "Reopen Year",
+    // Written before the dialog closes, so a refusal keeps the reason.
+    save: async (why) => {
+      await $fetch(`/api/org/past-books/years/${props.year}/reopen`, { method: "POST", body: { orgId: props.orgId, reason: why } });
+      await props.reread();
+    },
   });
-  if (reason == null) return;
-  busy.value = true;
-  try {
-    await $fetch(`/api/org/past-books/years/${props.year}/reopen`, { method: "POST", body: { orgId: props.orgId, reason } });
-    toast.success(`${props.year} reopened`);
-    emit("changed");
-  } catch (e) {
-    toast.error(errorOf(e));
-  } finally {
-    busy.value = false;
-  }
+  if (reason != null) toast.success(`${props.year} reopened`);
 }
 </script>
 
 <template>
-  <AppButton v-if="!closed && canClose" size="sm" variant="ghost" :disabled="busy" data-testid="close-year" @click="close">Close Year</AppButton>
-  <AppButton v-else-if="closed && isAdmin" size="sm" variant="ghost" :disabled="busy" data-testid="reopen-year" @click="reopen">Reopen Year</AppButton>
+  <AppButton v-if="!closed && canClose" size="sm" variant="ghost" :saving="saving.is('check') || saving.is()" :saving-label="saving.is('check') ? 'Checking…' : undefined" data-testid="close-year" @click="close">Close Year</AppButton>
+  <AppButton v-else-if="closed && isAdmin" size="sm" variant="ghost" data-testid="reopen-year" @click="reopen">Reopen Year</AppButton>
 </template>
