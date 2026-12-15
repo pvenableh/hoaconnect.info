@@ -34,14 +34,17 @@ const props = withDefaults(
     pastMinutes?: { id: string; label: string } | null;
     /** The meeting's attendees, for the minutes' attendance block. */
     attendees?: AttendeeInput[];
+    /** The meeting's recorded quorum, for the minutes' attendance block. */
+    quorum?: string | null;
+    savingQuorum?: boolean;
     /** Names offered for an owner, a mover and a seconder. */
     roster?: string[];
     /** Where the meeting's attendees are changed. */
     meetingHref?: string | null;
   }>(),
-  { kind: "agenda", disabled: false, pastMinutes: null, attendees: () => [], roster: () => [], meetingHref: null }
+  { kind: "agenda", disabled: false, pastMinutes: null, attendees: () => [], quorum: null, savingQuorum: false, roster: () => [], meetingHref: null }
 );
-const emit = defineEmits<{ "update:modelValue": [blocks: PaperBlock[]] }>();
+const emit = defineEmits<{ "update:modelValue": [blocks: PaperBlock[]]; "set-quorum": [value: "met" | "not_met" | null] }>();
 
 const root = ref<HTMLElement | null>(null);
 const activeId = ref<string | null>(null);
@@ -329,7 +332,7 @@ defineExpose({ focusBlock, apply, add });
 <template>
   <div ref="root" class="space-y-3" data-testid="paper-editor" @focusout="onFocusOut" @paste="onPaste" @keydown.capture="onRootKey">
     <datalist :id="ctx.rosterListId"><option v-for="n in roster" :key="n" :value="n" /></datalist>
-    <MeetingPaperSummary v-if="kind === 'minutes'" :blocks="blocks" :attendees="attendees" :meeting-href="meetingHref" />
+    <MeetingPaperSummary v-if="kind === 'minutes'" :blocks="blocks" :attendees="attendees" :quorum="quorum" :saving-quorum="savingQuorum" :meeting-href="meetingHref" @set-quorum="emit('set-quorum', $event)" />
     <p id="paper-editor-keys" class="type-meta hidden md:block">
       Enter adds a line · Tab nests, Shift+Tab un-nests · Alt+↑ ↓ moves · Backspace on an empty line removes it · Esc, then Tab, moves on · Paste a long passage into any line and it is sorted into blocks
     </p>

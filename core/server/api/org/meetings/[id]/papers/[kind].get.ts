@@ -12,6 +12,7 @@
  * rather than an error (readPaper, lenient).
  */
 import type { MeetingPaperMemberResponse, MeetingPaperWorkResponse } from "#core/shared/meetings/paper/api";
+import { quorumOf } from "#core/shared/meetings/paper/quorum";
 import { textToBlocks } from "#core/shared/meetings/paper/from-text";
 import { meetingByIdSpec, readMeetingCaller, requireVisibleMeeting } from "#core/server/utils/meeting-audience";
 import { paperForMember, paperForWork, paperKindParam, readPaper } from "#core/server/utils/meeting-papers";
@@ -23,15 +24,21 @@ export default defineEventHandler(async (event): Promise<MeetingPaperWorkRespons
   const kind = paperKindParam(event);
 
   const { viewer, rows } = await readMeetingCaller(event, orgId, {
-    meeting: meetingByIdSpec(orgId, meetingId, ["agenda", "minutes"]),
+    meeting: meetingByIdSpec(orgId, meetingId, ["agenda", "minutes", "quorum"]),
   });
   const meeting = requireVisibleMeeting(rows.meeting?.[0], orgId, viewer);
   const row = await readPaper(orgId, meetingId, kind, true);
 
-  if (!viewer.works) return { kind, paper: paperForMember(row) };
+  const quorum = kind === "minutes" ? quorumOf(meeting.quorum) : null;
+  if (!viewer.works) {
+    // A member reads the quorum only once the minutes are posted.
+    const paper = paperForMember(row);
+    return { kind, paper, ...(kind === "minutes" ? { quorum: paper ? quorum : null } : {}) };
+  }
   return {
     kind,
     paper: row ? paperForWork(row) : null,
+    ...(kind === "minutes" ? { quorum } : {}),
     seed: row ? [] : textToBlocks(kind, meeting[kind]),
   };
 });

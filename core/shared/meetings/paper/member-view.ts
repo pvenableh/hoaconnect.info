@@ -7,6 +7,7 @@
  * Pure.
  */
 import type { MeetingPaperMemberResponse, MeetingPaperWorkResponse } from "./api";
+import { quorumText } from "./quorum";
 import { paperIsEmpty, type PaperBlock } from "./blocks";
 
 export interface PostedPaper {
@@ -15,6 +16,8 @@ export interface PostedPaper {
   postedAt: string | null;
   revisedAt: string | null;
   approvedAt: string | null;
+  /** Minutes only: "Quorum present" or "No quorum"; null when not recorded. */
+  quorum: string | null;
 }
 
 /** The posted paper to show, or null when nothing is posted (or the post is empty). */
@@ -33,5 +36,5 @@ export function postedPaperOf(res: MeetingPaperMemberResponse | MeetingPaperWork
     status = paper.status;
   }
   if (!Array.isArray(blocks) || paperIsEmpty(blocks)) return null;
-  return { status, blocks, postedAt: paper.posted_at, revisedAt: paper.revised_at, approvedAt: paper.approved_at };
+  return { status, blocks, postedAt: paper.posted_at, revisedAt: paper.revised_at, approvedAt: paper.approved_at, quorum: quorumText(res?.quorum) };
 }

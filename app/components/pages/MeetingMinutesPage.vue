@@ -14,6 +14,7 @@
 import { toast } from "vue-sonner";
 import type { MeetingPaperWorkResponse } from "#core/shared/meetings/paper/api";
 import type { PaperBlock } from "#core/shared/meetings/paper/blocks";
+import { failureReason } from "#core/shared/failure-reason";
 import { minutesFromAgenda } from "#core/shared/meetings/paper/from-agenda";
 
 const props = defineProps<{ meetingId: string }>();
@@ -115,6 +116,22 @@ const roster = computed(() =>
   members.value.map((m) => `${m.first_name ?? ""} ${m.last_name ?? ""}`.trim()).filter(Boolean)
 );
 const attendees = computed(() => (Array.isArray(meeting.value?.attendees) ? meeting.value.attendees : []));
+// The quorum is the meeting's, not the paper's: its own write, which touches only that field, leaves the
+// minutes unchanged and an approval standing. Posted PDFs are redrawn by the route; nobody is told.
+async function setQuorum(value: "met" | "not_met" | null) {
+  const before = meeting.value?.quorum ?? null;
+  meeting.value = { ...meeting.value, quorum: value };
+  const ok = await saving.run("quorum", async () => {
+    try {
+      await $fetch(`/api/org/meetings/${props.meetingId}/quorum`, { method: "PUT", body: { orgId: selectedOrgId.value, quorum: value } });
+      return true;
+    } catch (e) {
+      toast.error(failureReason(e, "Couldn't save the quorum. Try again."));
+      return false;
+    }
+  });
+  if (!ok) meeting.value = { ...meeting.value, quorum: before };
+}
 const formatDateTime = (d: string) =>
   new Date(d).toLocaleString("en-US", { weekday: "short", month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" });
 const whenWhere = computed(() => {
@@ -186,7 +203,7 @@ const meetingsHref = computed(() => buildOrgPath(base.meetings()));
           <p v-if="startedWithText" class="type-meta">Made from the minutes text this meeting had. It is saved when you save.</p>
 
           <div :ref="saving.root" class="space-y-3">
-            <MeetingPaperEditor v-model="blocks" kind="minutes" :attendees="attendees" :roster="roster" :meeting-href="meetingsHref" />
+            <MeetingPaperEditor v-model="blocks" kind="minutes" :attendees="attendees" :quorum="meeting?.quorum ?? null" :saving-quorum="saving.is('quorum')" @set-quorum="setQuorum" :roster="roster" :meeting-href="meetingsHref" />
           </div>
 
           <div class="flex flex-wrap items-center gap-2 border-t pt-4 t-border" data-testid="paper-actions">

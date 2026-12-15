@@ -25,7 +25,7 @@ export function requireMeetingsWork(event: H3Event, orgId: string) {
 
 export const MEETING_FIELDS = [
   "id", "title", "type", "status", "meeting_date", "end_date", "location", "virtual_url", "agenda", "minutes",
-  "recording_url", "is_published", "target_audience", "date_created", "organization",
+  "recording_url", "is_published", "target_audience", "date_created", "organization", "quorum",
   "attendees.id", "attendees.hoa_member.id", "attendees.hoa_member.first_name", "attendees.hoa_member.last_name",
   "attendees.role_at_meeting", "attendees.is_board_member", "attendees.attendance", "attendees.board_term.id",
   // The meeting's decks, in order (docs/spec-meeting-presentations.md): the

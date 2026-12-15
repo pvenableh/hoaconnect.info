@@ -36,6 +36,8 @@ export interface MeetingPaperMember {
 export interface MeetingPaperWorkResponse {
   kind: PaperKind;
   paper: MeetingPaperWork | null;
+  /** Minutes only: the meeting's recorded quorum, "met" or "not_met"; null when not recorded. */
+  quorum?: "met" | "not_met" | null;
   /** With no paper yet: the old text field turned into blocks, saved only when someone saves. */
   seed: PaperBlock[];
 }
@@ -43,4 +45,6 @@ export interface MeetingPaperWorkResponse {
 export interface MeetingPaperMemberResponse {
   kind: PaperKind;
   paper: MeetingPaperMember | null;
+  /** Minutes only, and only once they are posted: the recorded quorum; null when not recorded. */
+  quorum?: "met" | "not_met" | null;
 }

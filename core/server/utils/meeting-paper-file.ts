@@ -25,7 +25,7 @@ const idOf = (v: unknown): string | null => (v == null ? null : typeof v === "st
 
 /** What the drawing reads of a meeting, beyond what the audience decision reads. */
 export const PAPER_PDF_MEETING_FIELDS = [
-  "title", "meeting_date", "end_date", "location", "virtual_url",
+  "title", "meeting_date", "end_date", "location", "virtual_url", "quorum",
   "attendees.id", "attendees.hoa_member.first_name", "attendees.hoa_member.last_name", "attendees.role_at_meeting", "attendees.attendance",
 ] as const;
 
@@ -85,6 +85,7 @@ export async function drawPaperPdf(src: PaperPdfSource): Promise<Buffer> {
       virtual_url: src.meeting.virtual_url ?? null,
     },
     attendees: attendeesFromRows(src.meeting.attendees),
+    quorum: src.meeting.quorum ?? null,
     community: String(src.org?.name ?? "").trim(),
     timeZone: orgTimeZone(src.org),
     postedAt: src.postedAt ?? null,
