@@ -10,7 +10,9 @@ import { inflateSync } from "node:zlib";
 export function pageStreams(pdf: Buffer): string[] {
   const out: string[] = [];
   const raw = pdf.toString("latin1");
-  for (const m of raw.matchAll(/stream\r?\n([\s\S]*?)\r?\nendstream/g)) {
+  // jsPDF ends the data with \n alone: a \r before it is the data's own last byte
+  // (one page in 256), and without it the page doesn't inflate.
+  for (const m of raw.matchAll(/stream\r?\n([\s\S]*?)\nendstream/g)) {
     let text: string;
     try {
       text = inflateSync(Buffer.from(m[1]!, "latin1")).toString("latin1");
