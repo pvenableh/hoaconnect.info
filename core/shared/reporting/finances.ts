@@ -199,6 +199,8 @@ export interface FinancesAnswer {
   fund: string | null;
   funds: Array<{ id: string; name: string; kind: string }>;
   period: FinancesPeriod;
+  /** Viewed funds whose opening date falls after the period starts: their earlier money is in the opening balance, not in these figures. */
+  openings: Array<{ name: string; date: string }>;
   moneyIn: number;
   moneyOut: number;
   net: number;
@@ -540,6 +542,13 @@ export function buildFinances(input: FinancesInput): FinancesAnswer {
       });
   }
 
+  // Statement years are not cut by the opening dates, so there is nothing to say.
+  const openings = fromStatements
+    ? []
+    : funds
+        .filter((f) => (!fund || f.id === fund) && dayOf(f.opening_balance_date) > period.start)
+        .map((f) => ({ name: f.name || (f.kind === "operating" ? "Operating" : "Fund"), date: dayOf(f.opening_balance_date) }));
+
   return {
     viewer: input.viewer,
     year,
@@ -550,6 +559,7 @@ export function buildFinances(input: FinancesInput): FinancesAnswer {
     fund,
     funds: funds.map((f) => ({ id: f.id, name: f.name || (f.kind === "operating" ? "Operating" : "Fund"), kind: f.kind || "other" })),
     period,
+    openings,
     moneyIn: totals.totalIncome,
     moneyOut: totals.totalExpense,
     net: totals.net,

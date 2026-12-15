@@ -69,7 +69,8 @@ view does, as `transfer_in`/`transfer_out`; the two differ there by the transfer
 
 **Funds and openings.** `entriesForFund(entries, fund, operatingId)` (`operatingFundOf(funds)`), then
 `entriesSinceFundOpenings(entries, funds, operatingId)`: a row dated before its own fund's
-`opening_balance_date` is inside the opening balance and is not counted. Owners: only funds with
+`opening_balance_date` is inside the opening balance and is not counted; a period that starts before that date says so in one
+line ("Money before Oct 15, 2026 is in the opening balance."). Owners: only funds with
 `finance_funds.owner_visible`. When 4.11 lands, its start date (D-77) cuts too: a period that ends
 before it shows only "Your books in HOA Connect start …".
 
