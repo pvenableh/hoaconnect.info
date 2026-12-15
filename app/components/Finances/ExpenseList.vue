@@ -32,6 +32,6 @@ const { buildOrgPath } = useOrgNavigation();
       </li>
     </ul>
     <NuxtLink v-if="vendorId" :to="buildOrgPath(`/finances/vendors/${vendorId}`)" class="type-meta underline mr-4" data-testid="finances-vendor-page">See every year</NuxtLink>
-    <NuxtLink v-if="board" :to="buildOrgPath('/admin/expenses')" class="type-meta underline">Open Expenses</NuxtLink>
+    <NuxtLink v-if="board && !fromStatements" :to="buildOrgPath('/admin/expenses')" class="type-meta underline">Open Expenses</NuxtLink>
   </section>
 </template>
