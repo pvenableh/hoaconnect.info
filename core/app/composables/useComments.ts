@@ -263,16 +263,22 @@ export const useComments = (
     return created;
   };
 
+  /**
+   * Writes only the fields passed: a text edit keeps the comment's attachments
+   * and mentions. Passing either replaces the whole list; an empty one clears it.
+   */
   const editComment = async (
     id: string,
     input: { body: string; attachments?: string[]; mentionedUsers?: string[] }
   ) => {
-    const updated = await update(id, {
-      body: input.body,
-      attachments: input.attachments ?? null,
-      mentioned_users: input.mentionedUsers ?? null,
-      is_edited: true,
-    } as Partial<Comment>);
+    const payload: Partial<Comment> = { body: input.body, is_edited: true };
+    if (input.attachments !== undefined) {
+      payload.attachments = input.attachments.length ? input.attachments : null;
+    }
+    if (input.mentionedUsers !== undefined) {
+      payload.mentioned_users = input.mentionedUsers.length ? input.mentionedUsers : null;
+    }
+    const updated = await update(id, payload);
     await refresh();
     return updated;
   };
