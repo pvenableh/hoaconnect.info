@@ -174,3 +174,141 @@ No existing row changes. `EXPENSE_CATEGORY_VALUES` (a zod enum) must import from
 6. **Fees the community absorbs.** `absorbed_fee` (Stripe's cost over the owner's fee) is a real cost
    with no expense row, so it appears on neither side. **Recommend** leaving it out; it is the bank
    feed's and QuickBooks' business, not this page's.
+
+## 6. Monthly totals by hand (FD.6)
+
+> Plan §5b. Written 2026-12-15 from `main` at `24a249c5`, with Peter's answers of the same day. The
+> guard (plan §1) holds: typed months are shown, never checked against a feed, the books or recorded money.
+
+### 6.1 The records
+
+One new collection, `month_totals`, one row per community and month. Server token only, no Directus
+policy, full export only (its lines can name a fund owners do not see).
+
+| Field | What |
+|---|---|
+| `organization` | The community (CASCADE) |
+| `month` | `YYYY-MM` |
+| `scope_key` | `<organization>:<month>`, unique: one row per month, whoever saves first |
+| `lines` | JSON: `[{ kind: "income" \| "expense", category, fund, amount }]`. Income by group key, expense by category key (`categories.ts`); `fund` null is Operating. One column, so a month saves in one write and is never half there |
+| `closing_balance` | What the bank statement says the month ended with |
+| `statement` | The month's PDF, a `hoa_financial_reports` row |
+| `set_aside_at`, `set_aside_by`, `set_aside_reason` | Set on all of a year's months when the year is switched to recorded money (6.2) |
+| author and date fields | As `budgets` |
+
+And `hoa_organizations.month_totals_on` (boolean, default false), written only by these routes: true
+from the first typed month, false when the last is removed. It only decides whether an owner's
+Finances row shows at the Records level; the route is the gate.
+
+No field is added to `hoa_financial_reports`: its `audience` already holds a board-only report.
+
+### 6.2 One source for a year
+
+For each fiscal year, the first of these that applies supplies the whole year, income included.
+Nothing is ever merged or summed across two.
+
+1. **Typed months**, while the year has any not set aside.
+2. **Recorded money**, when the page counts any for the year (as today).
+3. **A shared worksheet year** (FD.5).
+
+- **Typing is refused (409)** for a year with a recorded expense the page counts (paid, not inside a
+  fund's opening balance), at any level, unless the year already has typed months in use; for a
+  year whose worksheet is shared; and for a month that has not ended.
+- **Sharing a worksheet year is refused (409)** while it has typed months in use.
+- **A paid expense recorded later changes nothing on the page.** The month sheet then says: "2027
+  also has recorded expenses. Finances is showing the typed months." No amount and no difference.
+- **Use Recorded Money** (Treasurer or admin, with a reason) sets the year's typed months aside.
+  It is offered only when the year has recorded expenses. The months are kept, not shown.
+- **A year that was switched takes no typing (409)**, whatever is recorded: "2027 uses recorded
+  money. To type months for it again, choose Use Typed Months." That action (same people, same
+  reason) clears the three `set_aside_*` fields and the kept months show again as they were. So a
+  mistaken switch can be undone, and typing a month can never change a year's source by itself.
+
+**Accepted:** a community that recorded expenses and then moves down to Records mid-year cannot type
+that year; its recorded months still show, and typing starts with the next fiscal year.
+
+### 6.3 What the page shows
+
+The reader takes typed months in the past-year shape, `{ year, entries }`, so the numbers, charts,
+fund control, month tap, budget and CSV are the same code. For a typed year:
+
+- Tag: **"Entered by the board"**, in the year picker, under the numbers and in chart 3, whose bar is
+  striped as a worksheet year's is. A tapped category gives the total only. No vendor view, no
+  bank line, no opening balance line and no QuickBooks line.
+- **The current year ends at its last typed month**, not today. The numbers, the budget to date and
+  last year's bars all cover the same months: "January to March 2027".
+- A month not typed is zero in the chart; under the chart the page names the months that are typed.
+- Each typed month in the period gives its closing balance and, for whoever may open it, a link to
+  the statement.
+- **Owners** see lines in owner-visible funds only.
+
+**At the Records level** the page opens on typed months. The route asks for `expenses`, or
+`financial_reports` with the board asking or `month_totals_on`; the nav rows ask the same. Board and
+admin see the page before the first month, with "Add a Month"; owners see the row after it. Budget
+opens at Records for the same people as at Collect (its routes and pill accept either module).
+With expenses off, nothing links to Expenses or to a vendor's page.
+
+### 6.4 The month sheet
+
+An admin or the Treasurer (`money:bill`). Pick a month; type income by type and spending by
+category (per fund when funds are on), the closing balance, and attach the PDF. **Publish** is the
+only save: no drafts, and no publishing without the PDF. Every amount is zero or more, except that
+the closing balance may be negative. Changing or removing a published month needs a reason; the
+old figures go to the Ledger with it. Removing withdraws the statement and deletes the month.
+
+Ledger lines, all board-only: `month_totals_published`, `_changed`, `_removed`,
+`month_source_changed` (either way, with the reason) and `month_statement_access_changed`. A month's
+statement never writes `financial_report_published`, which owners can read and which would keep
+naming the file after it was closed. Publishing sends nothing: no email, bell or notice.
+
+### 6.5 Who can open the statement
+
+Off by default, for each month. The only setting is the report's own `audience`: `board`, or
+`owners` when the board turns it on. The sheet says beside the choice: **"A bank statement can show
+who paid and who was paid."** While it is off, owners still see the charts and the closing balance.
+
+`audience: "owners"` is what Reports calls "Every member": tenants too. The choice therefore reads
+"Let every member open this statement". Finances itself stays with owners.
+
+| Way in | Rule |
+|---|---|
+| Direct file link | `mayOpenFinancialReportFile`: a `board` report opens only for the books' readers. Holds today |
+| Posted reports | `mayReadReport` filters the list. Holds today |
+| Documents, files | The PDF is filed under Records and marked `record-financial-report`, which neither serves. Holds today |
+| Finances | The answer carries the statement's file id only when the viewer may read the report; an owner of a closed one is not told there is a file |
+| Ask, search | **Never indexed, open or closed.** Today a report closed to owners is re-indexed, and if that fails (it never throws) the owners' copy stays. A report named by a `month_totals` row is treated as having no text, in `extractFinancialReport`, so the route, the direct writes and the backfill all follow |
+| Ledger | The five board-only events above |
+| Notices | None are sent |
+| Shareable export | `hoa_financial_reports` keeps `owners` rows only; `month_totals` is in the full copy only |
+
+**From Reports**, the same rule: `PATCH /api/org/financial-reports/[id]` on a month's statement lets only an admin or the
+Treasurer change `audience`, and writes the same Ledger line. It refuses (409) to withdraw it or
+change its type or dates: "This statement belongs to May 2027. Change it there." The upload sheet
+shows the sentence about names whenever the type is Bank statement and "Every member" is chosen.
+
+### 6.6 A vendor's page while a year is typed
+
+**Recommended, not yet agreed:** for owners, a typed year is left out of the vendor page, the same
+way a year before the books' start is (`ownerEntries`). A vendor with nothing left has no page (404)
+and no link. The board still sees every expense, with one line: "Finances is showing typed months
+for 2027, so these expenses are not in it." The Community Ledger still names each expense as it was
+recorded; it is a record of events and gives no year's total.
+
+### 6.7 Nothing else reads typed months
+
+Balances, statements, notices, aging, the books check, the bookkeeper's pack and Past Years never
+read `month_totals`. A budget started from last year's spending reads recorded money only.
+
+### 6.8 Routes and reads
+
+`PUT` and `DELETE /api/org/money/month-totals/[month]`, `POST /api/org/money/month-totals/source`
+(`{ orgId, year, source: "typed" | "recorded", reason }`), and `GET /api/org/money/month-totals` for
+the sheet. Role first, then the module. The Finances route gains one spec in its one batch. The
+logic is in `core/shared/finance/month-totals.ts`; the sheet is the page's fifth and last child.
+
+**Tests owed:** three typed months at Records, read by an owner; 409 for each refusal in 6.2; typed
+months plus a later paid expense still show typed, and after the switch recorded money shows with
+nothing summed; a switched year refuses typing and comes back by Use Typed Months; typed 2025 beside
+live 2027; the current year ends at its last typed month; a hidden fund's line and a closed
+statement's file id appear nowhere in an owner's answer; every row of 6.5; a typed year on a
+vendor's page; `check:books` reads the same before and after.
