@@ -46,9 +46,10 @@ useRoleDeniedNotice((message) => toast.info(message));
 // Get active HOA for public org pages (when viewing /my-org)
 const { activeHoa } = useActiveHoa();
 
-// Check if we're on the main marketing domain (not org page)
+// The marketing site's links are a visitor's. Signed in, a page outside any
+// community (settings, billing, account) is still the app.
 const isMainMarketingDomain = computed(
-  () => !isOnOrgPage.value
+  () => !isOnOrgPage.value && !user.value
 );
 
 // On a verified custom domain (an org's own domain, e.g. 605lincolnroad.com) the
@@ -287,18 +288,16 @@ const userAvatarUrl = computed(() => {
           'app-nav__grid--marketing': isMainMarketingDomain,
         }"
       >
-        <!-- Left: the community's round mark, at every width (a phone has no
-             other way to switch). Off a community page it shows on a phone
-             only: the desktop's left cell carries the marketing links there. -->
+        <!-- Left: the community's round mark, at every width and on every
+             signed-in page: it is the way to switch, and the way back. -->
         <div
           v-if="user"
           class="col-start-1 row-start-1 justify-self-start flex items-center gap-2"
-          :class="{ 'md:hidden': isMainMarketingDomain }"
         >
           <OrgSelector />
         </div>
 
-        <!-- Marketing Nav Links - Show on main marketing domain (even if logged in) -->
+        <!-- Marketing links, for a visitor only -->
         <div v-if="isMainMarketingDomain" class="col-start-1 row-start-1 justify-self-start hidden md:flex gap-6">
           <a
             v-for="item in marketingNavItems"
@@ -320,7 +319,7 @@ const userAvatarUrl = computed(() => {
           data-app-nav-centre
         >
         <NuxtLink
-          :to="isOnOrgPage ? `/${route.params.slug}` : '/'"
+          :to="isOnOrgPage ? `/${route.params.slug}` : user ? '/dashboard' : '/'"
           class="app-nav__brand flex min-w-0 max-w-full items-center justify-center hover:opacity-80 transition"
           data-app-nav-brand
         >
@@ -524,9 +523,6 @@ const userAvatarUrl = computed(() => {
 }
 /* Marketing links take the left cell from md. */
 @media (min-width: 768px) {
-  .app-nav__grid--off.app-nav__grid--marketing {
-    --nav-side: 10rem;
-  }
   .app-nav__grid--guest.app-nav__grid--marketing {
     --nav-side: 13rem;
   }
