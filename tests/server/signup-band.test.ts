@@ -150,6 +150,7 @@ beforeEach(() => {
       retrieve: vi.fn(async (id: string) => ({ id })),
     },
     subscriptions: {
+      list: vi.fn(async () => ({ data: [] })),
       create: vi.fn(async (params: any) => {
         customerOnOrgAtSubscribe = db.one("hoa_organizations", params.metadata.organization_id)?.stripe_customer_id;
         return {

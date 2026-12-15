@@ -131,8 +131,9 @@ called something new, or a save with no state at all.
 Found on the way and not part of this:
 
 - Editing a comment deletes its attachments and mentions (`useComments.ts`).
-- Opening the platform subscription's card form creates the subscription, so leaving and coming
-  back is refused (`server/api/stripe/billing-account/subscribe.post.ts`).
+- **Fixed 2026-12-15.** Opening the platform subscription's card form created the subscription, so
+  leaving and coming back was refused. An unpaid attempt is now reused or replaced, and nothing is
+  recorded until payment (`core/server/utils/platform-checkout.ts`).
 - Changing who attended an existing meeting says it saved but is never sent; there is no route.
 - Saving notification preferences replaces the whole list on the server, so two devices can
   overwrite each other.

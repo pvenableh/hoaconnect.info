@@ -936,3 +936,98 @@ describe("preview equals booking: the webhook books the quote's lines (D-60)", (
     }
   }
 });
+
+// An unpaid attempt, and a late word about an old one, never move whoever is
+// subscribing (docs/spec-saving-state.md §6).
+describe("platform subscriptions — events that must not move anyone", () => {
+  const ACCOUNT = "acc-1";
+  const account = () => db.one("billing_accounts", ACCOUNT)!;
+  const send = (type: string, object: Record<string, any>) => {
+    rawBody = JSON.stringify({ id: "evt_platform", object: "event", type, livemode: false, data: { object } });
+    return handler({} as H3Event);
+  };
+  const sub = (over: Record<string, any> = {}) => ({
+    id: "sub_new",
+    object: "subscription",
+    customer: "cus_acc",
+    status: "active",
+    metadata: { app: "hoaconnect", billing_account_id: ACCOUNT },
+    items: { data: [{ quantity: 3, price: { id: "p", recurring: { interval: "year" } } }] },
+    ...over,
+  });
+  const invoice = (over: Record<string, any> = {}) => ({
+    id: "in_new",
+    object: "invoice",
+    customer: "cus_acc",
+    subscription: "sub_new",
+    billing_reason: "subscription_create",
+    subscription_details: { metadata: { app: "hoaconnect", billing_account_id: ACCOUNT } },
+    ...over,
+  });
+
+  beforeEach(async () => {
+    vi.stubGlobal("mapStripeStatus", (await import("#core/server/utils/billing-account")).mapStripeStatus);
+    db.seed("billing_accounts", [{ id: ACCOUNT, name: "Acme", stripe_customer_id: "cus_acc", subscription_status: "trial", status: "active", billing_cycle: "monthly" }]);
+  });
+
+  it.each(["incomplete", "incomplete_expired"])("a card form that was opened (%s) leaves the account as it was", async (status) => {
+    const before = { ...account() };
+    await send("customer.subscription.updated", sub({ status }));
+    expect(account()).toEqual(before);
+  });
+
+  it("a declined first card leaves the account as it was, not past due", async () => {
+    const before = { ...account() };
+    await send("invoice.payment_failed", invoice());
+    expect(account()).toEqual(before);
+  });
+
+  it("a trial's $0 first invoice doesn't make it active", async () => {
+    await send("invoice.paid", invoice({ amount_paid: 0 }));
+    expect(account()).toMatchObject({ subscription_status: "trial" });
+  });
+
+  it("payment records the subscription, its seats and its interval", async () => {
+    await send("customer.subscription.updated", sub());
+    expect(account()).toMatchObject({ subscription_status: "active", stripe_subscription_id: "sub_new", seats_purchased: 3, billing_cycle: "yearly" });
+  });
+
+  it("a renewal that fails is still past due", async () => {
+    await send("customer.subscription.updated", sub());
+    await send("invoice.payment_failed", invoice({ billing_reason: "subscription_cycle" }));
+    expect(account()).toMatchObject({ subscription_status: "past_due" });
+  });
+
+  it("the end of an old subscription, arriving late, doesn't cancel the new one", async () => {
+    await send("customer.subscription.updated", sub());
+    const after = { ...account() };
+    await send("customer.subscription.deleted", sub({ id: "sub_old", status: "canceled" }));
+    expect(account()).toEqual(after);
+    await send("customer.subscription.deleted", sub({ status: "canceled" }));
+    expect(account()).toMatchObject({ subscription_status: "canceled" });
+  });
+
+  it("nor for a community", async () => {
+    const ours = { customer: "cus_Rorgfixture", metadata: { organization_id: ORG } };
+    await send("customer.subscription.updated", sub(ours));
+    await send("customer.subscription.deleted", sub({ ...ours, id: "sub_old", status: "canceled" }));
+    expect(org()).toMatchObject({ subscription_status: "active", stripe_subscription_id: "sub_new" });
+  });
+
+  it("a community's payment doesn't subscribe a billing account on the same Stripe customer", async () => {
+    Object.assign(account(), { stripe_customer_id: "cus_Rorgfixture" });
+    const before = { ...account() };
+    await send("customer.subscription.updated", sub({ customer: "cus_Rorgfixture", metadata: { organization_id: ORG } }));
+    await send("invoice.paid", invoice({ customer: "cus_Rorgfixture", amount_paid: 100, subscription_details: { metadata: { organization_id: ORG } } }));
+    expect(account()).toEqual(before);
+    expect(org()).toMatchObject({ subscription_status: "active" });
+  });
+
+  it("an attempt the board replaced with another plan asks nobody for a hand", async () => {
+    const left = { customer: "cus_Rorgfixture", status: "incomplete_expired" };
+    await send("customer.subscription.updated", sub({ ...left, metadata: { organization_id: ORG, replaced: "true" } }));
+    expect((globalThis as any).openAutoSupportRequest).not.toHaveBeenCalled();
+    await send("customer.subscription.updated", sub({ ...left, metadata: { organization_id: ORG } }));
+    expect((globalThis as any).openAutoSupportRequest).toHaveBeenCalledOnce();
+  });
+});

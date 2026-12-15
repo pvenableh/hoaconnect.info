@@ -1507,7 +1507,9 @@ async function handleSubscriptionEvent(directus: ReturnType<typeof getTypedDirec
 		if (org && orgStatus === null) {
 			console.log(`Subscription ${subscription.id} is ${subscription.status} — org ${org.id} left as is`);
 			// A signup whose first payment never completed (Stripe gives up after 23 h).
-			if (subscription.status === 'incomplete_expired') {
+			// Not one the board replaced with another plan, nor one left behind by a
+			// community that has since paid.
+			if (subscription.status === 'incomplete_expired' && !subscription.metadata?.replaced && org.subscription_status !== 'active') {
 				await openAutoSupportRequest({
 					autoKey: `signup_incomplete:${subscription.id}`,
 					category: 'billing',
@@ -1516,6 +1518,8 @@ async function handleSubscriptionEvent(directus: ReturnType<typeof getTypedDirec
 					organizationId: org.id,
 				});
 			}
+		} else if (org && endedAnother(org, subscription, eventType)) {
+			console.log(`Subscription ${subscription.id} ended, but org ${org.id} is on ${org.stripe_subscription_id} — left as is`);
 		} else if (org && orgStatus) {
 			const updateData: Record<string, any> = {
 				stripe_subscription_id: subscription.id,
@@ -1757,6 +1761,34 @@ async function handleConnectPayoutEvent(
 
 // --- Agency billing-account routing ---
 
+/**
+ * A late event saying a subscription ended, when the row is already on another
+ * one: it must not cancel the one being paid for.
+ */
+function endedAnother(row: { stripe_subscription_id?: string | null }, subscription: Stripe.Subscription, eventType: string): boolean {
+	const ended = eventType === 'customer.subscription.deleted' || subscription.status === 'canceled';
+	return ended && !!row.stripe_subscription_id && row.stripe_subscription_id !== subscription.id;
+}
+
+/**
+ * The billing account a subscription or its invoice is for: by the subscription on
+ * file, else by the owner its metadata names, else by customer. The customer comes
+ * last because one person's account and community can share it: a community's own
+ * subscription is never the account's.
+ */
+async function billingAccountOf(
+	directus: ReturnType<typeof getTypedDirectus>,
+	of: { subscriptionId?: string | null; customerId: string; metadata?: Record<string, string> | null }
+): Promise<any | null> {
+	const find = async (filter: Record<string, any>) =>
+		(await directus.request(readItems('billing_accounts', { filter, limit: 1 })))?.[0] ?? null;
+	const bySubscription = of.subscriptionId ? await find({ stripe_subscription_id: { _eq: of.subscriptionId } }) : null;
+	if (bySubscription) return bySubscription;
+	if (of.metadata?.billing_account_id) return find({ id: { _eq: of.metadata.billing_account_id } });
+	if (of.metadata?.organization_id) return null;
+	return find({ stripe_customer_id: { _eq: of.customerId } });
+}
+
 // If this subscription belongs to a billing_accounts row, update THAT row and
 // return true (caller skips the per-org branch). Match by subscription id
 // first, then customer id. (docs/plan-agency-multi-property-billing.md §7)
@@ -1767,22 +1799,19 @@ async function routeBillingAccountSubscription(
 ): Promise<boolean> {
 	const customerId = subscription.customer as string;
 	try {
-		let accounts = await directus.request(
-			readItems('billing_accounts', {
-				filter: { stripe_subscription_id: { _eq: subscription.id } },
-				limit: 1,
-			})
-		);
-		if (!accounts?.length) {
-			accounts = await directus.request(
-				readItems('billing_accounts', {
-					filter: { stripe_customer_id: { _eq: customerId } },
-					limit: 1,
-				})
-			);
-		}
-		const account = accounts?.[0];
+		const account = await billingAccountOf(directus, { subscriptionId: subscription.id, customerId, metadata: subscription.metadata });
 		if (!account) return false;
+
+		// Nobody has paid: the card form was opened, and maybe left. The account
+		// stays as it was (as a community does).
+		if (subscription.status === 'incomplete' || subscription.status === 'incomplete_expired') {
+			console.log(`Subscription ${subscription.id} is ${subscription.status} — billing account ${account.id} left as is`);
+			return true;
+		}
+		if (endedAnother(account, subscription, eventType)) {
+			console.log(`Subscription ${subscription.id} ended, but billing account ${account.id} is on ${account.stripe_subscription_id} — left as is`);
+			return true;
+		}
 
 		const mapped = mapStripeStatus(subscription.status);
 		const updateData: Record<string, any> = {
@@ -1817,21 +1846,22 @@ async function routeBillingAccountSubscription(
 
 async function routeBillingAccountInvoice(
 	directus: ReturnType<typeof getTypedDirectus>,
-	invoice: Stripe.Invoice,
+	invoice: AcaciaInvoice,
 	eventType: string
 ): Promise<boolean> {
 	const customerId = invoice.customer as string;
 	try {
-		const accounts = await directus.request(
-			readItems('billing_accounts', {
-				filter: { stripe_customer_id: { _eq: customerId } },
-				limit: 1,
-			})
-		);
-		const account = accounts?.[0];
+		const account = await billingAccountOf(directus, {
+			subscriptionId: invoice.subscription as string | null,
+			customerId,
+			metadata: (invoice as any).subscription_details?.metadata,
+		});
 		if (!account) return false;
 
-		if (eventType === 'invoice.paid') {
+		if (eventType === 'invoice.paid' && invoice.billing_reason === 'subscription_create' && !invoice.amount_paid) {
+			// A trial's $0 first invoice: nobody paid. The subscription event sets the trial.
+			console.log(`Invoice ${invoice.id} was for nothing — billing account ${account.id} left as is`);
+		} else if (eventType === 'invoice.paid') {
 			await directus.request(
 				updateItem('billing_accounts', account.id, {
 					subscription_status: 'active',
@@ -1840,18 +1870,23 @@ async function routeBillingAccountInvoice(
 			);
 			console.log(`Billing account ${account.id} subscription renewed`);
 		} else if (eventType === 'invoice.payment_failed') {
-			await directus.request(
-				updateItem('billing_accounts', account.id, {
-					subscription_status: 'past_due',
-					status: 'past_due',
-				})
-			);
-			console.log(`Billing account ${account.id} payment failed → past_due`);
+			// A card declined on the first invoice leaves nobody overdue: there is no
+			// subscription yet, and the form is still open to try another card.
+			const first = invoice.billing_reason === 'subscription_create';
+			if (!first) {
+				await directus.request(
+					updateItem('billing_accounts', account.id, {
+						subscription_status: 'past_due',
+						status: 'past_due',
+					})
+				);
+				console.log(`Billing account ${account.id} payment failed → past_due`);
+			}
 			await openAutoSupportRequest({
 				autoKey: `payment_failed:${invoice.id}`,
 				category: 'billing',
 				subject: `Payment failed: ${account.name || 'an agency billing account'}`,
-				body: `Invoice ${invoice.id} for ${(invoice.amount_due ?? 0) / 100} ${String(invoice.currency ?? 'usd').toUpperCase()} failed (attempt ${invoice.attempt_count ?? 1}). The account is past due.`,
+				body: `Invoice ${invoice.id} for ${(invoice.amount_due ?? 0) / 100} ${String(invoice.currency ?? 'usd').toUpperCase()} failed (attempt ${invoice.attempt_count ?? 1}). ${first ? 'It was the first payment, so the account is not subscribed yet.' : 'The account is past due.'}`,
 				billingAccountId: account.id,
 			});
 		}

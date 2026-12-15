@@ -144,13 +144,17 @@ export function getStripeWebhookSecrets(): WebhookSecret[] {
  */
 export async function findOrCreateAppCustomer(
   stripe: Stripe,
-  input: { email: string; name?: string | null; metadata?: Record<string, string | number | null | undefined> }
+  input: { email: string; name?: string | null; metadata?: Record<string, string | number | null | undefined> },
+  idempotencyKey?: string
 ): Promise<Stripe.Customer> {
   const found = await stripe.customers.search({ query: appCustomerSearchQuery(input.email), limit: 1 });
   if (found.data[0]) return found.data[0];
-  return stripe.customers.create({
-    email: input.email,
-    name: input.name || undefined,
-    metadata: appMetadata(input.metadata ?? {}),
-  });
+  return stripe.customers.create(
+    {
+      email: input.email,
+      name: input.name || undefined,
+      metadata: appMetadata(input.metadata ?? {}),
+    },
+    idempotencyKey ? { idempotencyKey } : undefined
+  );
 }

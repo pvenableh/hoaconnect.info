@@ -13,10 +13,11 @@ import AppButton from "~/components/App/Button.vue";
 
 const toast = vi.hoisted(() => Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn(), warning: vi.fn() }));
 vi.mock("vue-sonner", () => ({ toast }));
-const stripeApi = vi.hoisted(() => ({ confirmSetup: vi.fn() }));
+const stripeApi = vi.hoisted(() => ({ confirmSetup: vi.fn(), confirmPayment: vi.fn() }));
 vi.mock("@stripe/stripe-js", () => ({
   loadStripe: async () => ({
     confirmSetup: stripeApi.confirmSetup,
+    confirmPayment: stripeApi.confirmPayment,
     elements: () => ({
       create: () => ({ on: (e: string, fn: () => void) => e === "ready" && fn(), mount: () => {} }),
       getElement: () => null,
@@ -354,6 +355,30 @@ describe("Opening, billing and reports", () => {
     await w.get("form").trigger("submit");
     await flushPromises();
     expect(w.text()).toContain("Stripe hasn't confirmed this yet.");
+  });
+
+  const cardForm = () => show(() => import("~/components/BillingAccount/Subscribe.vue"), { accountId: "acc1", priceId: "p", billingCycle: "monthly", email: "a@example.com" });
+
+  it("the agency card form draws a new one when its attempt was replaced or expired", async () => {
+    answer = () => ({ clientSecret: "cs", type: "payment_intent", seats: 1 });
+    stripeApi.confirmPayment.mockResolvedValue({ error: { message: "unexpected state", payment_intent: { status: "canceled" } } });
+    const { w } = await cardForm();
+    expect(writes()).toHaveLength(1);
+    await w.get("form").trigger("submit");
+    await flushPromises();
+    expect(writes()).toHaveLength(2);
+    expect(w.text()).toContain("nothing was charged");
+    expect(w.get("button[type=submit]").attributes("disabled")).toBeUndefined();
+  });
+
+  it("the agency card form counts a payment another tab made as paid", async () => {
+    answer = () => ({ clientSecret: "cs", type: "payment_intent", seats: 1 });
+    stripeApi.confirmPayment.mockResolvedValue({ error: { message: "unexpected state", payment_intent: { status: "succeeded" } } });
+    const { w } = await cardForm();
+    await w.get("form").trigger("submit");
+    await flushPromises();
+    expect(w.findComponent({ name: "Subscribe" }).emitted("success")).toHaveLength(1);
+    expect(w.text()).not.toContain("unexpected state");
   });
 
   it("a report's withdraw reason is written from inside the prompt", async () => {

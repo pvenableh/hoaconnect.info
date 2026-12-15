@@ -145,7 +145,13 @@ const handleSubscribe = async () => {
         planName: `${res.band.name || "Your band"} · ${cycle}`,
       };
     } catch (error: any) {
-      toast.error(error?.data?.message || error?.message || "Couldn't start the subscription");
+      // Already subscribed: the billing portal is where that is put right, and the
+      // page has no other way there while the status isn't active.
+      const live = ["active", "trialing", "past_due", "paused"].includes(error?.data?.data?.code);
+      toast.error(
+        error?.data?.message || error?.message || "Couldn't start the subscription",
+        live ? { action: { label: "Manage billing", onClick: handleManageBilling } } : undefined
+      );
     }
   });
 };

@@ -49,6 +49,7 @@ beforeEach(() => {
   vi.stubGlobal("mapStripeStatus", () => ({ subscription_status: "active", status: "active" }));
   vi.stubGlobal("getStripe", () => ({
     subscriptions: {
+      list: async () => ({ data: [] }),
       create: async (params: any) => {
         h.subscriptions.push(params);
         return { id: "sub_1", status: "active", items: { data: [{ quantity: params.items[0].quantity, price: { recurring: { interval: "month" } } }] }, latest_invoice: null };
