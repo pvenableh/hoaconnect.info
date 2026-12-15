@@ -45,14 +45,14 @@ export default defineEventHandler(async (event) => {
   const row = await readPaper(orgId, meetingId, "minutes", false);
   if (!row || row.posted_blocks == null || row.status === "draft") throw createError({ statusCode: 409, message: "Post the minutes before approving them." });
 
-  const saved = await getTypedDirectus().request(
+  const saved = (await getTypedDirectus().request(
     (sdk as any).updateItem(
       PAPERS,
       row.id,
       { status: "approved", approved_at: date ?? new Date().toISOString().slice(0, 10), approved_at_meeting: atMeeting ?? null },
       { fields: [...PAPER_FIELDS] }
     )
-  );
+  )) as Record<string, unknown>;
   const after = { ...row, ...saved };
   const session = await getUserSession(event);
   const pdfId = await storePaperPdf({

@@ -88,7 +88,7 @@ export default defineEventHandler(async (event) => {
   const now = new Date().toISOString();
   const userId = (session.user as { id?: string } | undefined)?.id ?? null;
   const directus = getTypedDirectus();
-  const saved = await directus.request(
+  const saved = (await directus.request(
     (sdk as any).updateItem(
       PAPERS,
       row.id,
@@ -103,7 +103,7 @@ export default defineEventHandler(async (event) => {
       },
       { fields: [...PAPER_FIELDS] }
     )
-  );
+  )) as Record<string, unknown>;
 
   // The mirror: the paper as plain lines on the meeting.
   await directus.request((sdk as any).updateItem("hoa_meetings", meetingId, { [kind]: paperToPlainText(paper.blocks) || null }));
