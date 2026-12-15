@@ -13,7 +13,7 @@
  *   2. rewrites the plain-text mirror on hoa_meetings.agenda / .minutes, so the
  *      reminder email, the AI's grounding and anything else reading those keep working.
  *   3. draws the PDF and stores it as a meeting file marked `record-meeting`,
- *      named by `pdf_file`; a repost replaces the old file. A PDF that cannot be
+ *      named by `pdf_file`; a repost replaces the file's bytes in place (same id, so an emailed link still opens it). A PDF that cannot be
  *      drawn or stored is logged and does not undo the post (`pdf: false`; the
  *      PDF route draws from the posted blocks when no file is stored).
  *   4. when `send` is true, tells the meeting's audience (bell, push, and email
@@ -32,7 +32,7 @@ import { paperToPlainText } from "#core/shared/meetings/paper/plain-text";
 import { readBeforeGate, requireOrgId } from "#core/server/utils/area-reads";
 import { meetingByIdSpec } from "#core/server/utils/meeting-audience";
 import { requireMeetingsWork } from "#core/server/utils/meeting-access";
-import { alreadyToldCount, paperVersionKey, planPaperSend, sendPaperNotice } from "#core/server/utils/meeting-paper-send";
+import { alreadyToldUsers, paperVersionKey, planPaperSend, sendPaperNotice } from "#core/server/utils/meeting-paper-send";
 import { reminderSchema } from "#core/server/utils/reminders";
 import { PAPER_PDF_MEETING_FIELDS, paperOrgSpec, storePaperPdf } from "#core/server/utils/meeting-paper-file";
 import { PAPER_FIELDS, PAPERS, paperForWork, paperKindParam, pdfFileIdOf, readPaper, sameInstant, staleError, stampOf } from "#core/server/utils/meeting-papers";
@@ -69,15 +69,20 @@ export default defineEventHandler(async (event) => {
   if (parsed.data.dryRun) {
     const plan = await planPaperSend(orgId, meeting);
     const logged = await reminderSchema(getTypedDirectus() as never);
-    const told = logged ? await alreadyToldCount(String(row.id), paperVersionKey(kind, paper.blocks), plan.emailTo) : 0;
+    // Claims are per person for the whole audience, so a person told by any channel is not told again.
+    const told = logged ? await alreadyToldUsers(String(row.id), paperVersionKey(kind, paper.blocks), plan.audience) : new Set<string>();
+    const emailNew = plan.emailTo.filter((u) => !told.has(u)).length;
+    const bellNew = plan.bellTo.filter((u) => !told.has(u)).length;
     return {
       dryRun: true,
       kind,
       revising,
       blockCount: paper.blocks.length,
-      recipients: logged ? plan.emailTo.length - told : 0,
-      notified: plan.bellTo.length,
-      alreadyTold: told,
+      /** People an email would reach (0 in a demo community). */
+      recipients: logged ? emailNew : 0,
+      /** People who would get the bell and push (their notification choices respected); 0 when nothing can be sent. */
+      notified: logged ? bellNew : 0,
+      alreadyTold: told.size,
       demo: plan.demo,
       audience: String(meeting.target_audience || "all"),
       /** Without the reminder log nothing is emailed: a second click could not be stopped. */

@@ -189,7 +189,7 @@ const canPost = computed(() => published.value && !empty.value && !conflict.valu
 
 // The send choice (docs/plan-meeting-papers.md §5): on for a first post, off for a repost and for an agenda whose meeting has passed.
 const sendEmail = ref(false);
-const notice = ref<{ recipients: number | null; audience: string; demo: boolean; emailBlocked: string | null; alreadyTold: number } | null>(null);
+const notice = ref<{ recipients: number | null; audience: string; demo: boolean; emailBlocked: string | null; alreadyTold: number; notified: number } | null>(null);
 const meetingPassed = computed(() => !!meeting.value?.meeting_date && new Date(meeting.value.meeting_date).getTime() < Date.now());
 
 async function startPost() {
@@ -199,10 +199,10 @@ async function startPost() {
   showPost.value = true;
   try {
     const plan = await $fetch<any>(papersUrl("/post"), { method: "POST", body: { orgId: selectedOrgId.value, dryRun: true, date_updated: stamp.value } });
-    notice.value = { recipients: plan.recipients ?? 0, audience: plan.audience ?? "all", demo: plan.demo === true, emailBlocked: plan.emailBlocked ?? null, alreadyTold: plan.alreadyTold ?? 0 };
+    notice.value = { recipients: plan.recipients ?? 0, audience: plan.audience ?? "all", demo: plan.demo === true, emailBlocked: plan.emailBlocked ?? null, alreadyTold: plan.alreadyTold ?? 0, notified: plan.notified ?? 0 };
   } catch {
     // No count, no email: the post itself still works.
-    notice.value = { recipients: 0, audience: "all", demo: false, emailBlocked: "unavailable", alreadyTold: 0 };
+    notice.value = { recipients: 0, audience: "all", demo: false, emailBlocked: "unavailable", alreadyTold: 0, notified: 0 };
   }
 }
 async function confirmPost() {
@@ -210,7 +210,7 @@ async function confirmPost() {
     try {
       const res = await $fetch<{ paper: MeetingPaperWork; notice?: any }>(papersUrl("/post"), {
         method: "POST",
-        body: { orgId: selectedOrgId.value, date_updated: stamp.value, send: sendEmail.value && (notice.value?.recipients ?? 0) > 0 },
+        body: { orgId: selectedOrgId.value, date_updated: stamp.value, send: sendEmail.value && ((notice.value?.recipients ?? 0) > 0 || (notice.value?.notified ?? 0) > 0) },
       });
       const wasRevising = revising.value;
       paper.value = res.paper;
@@ -219,10 +219,12 @@ async function confirmPost() {
       const n = res.notice;
       const base = wasRevising ? "Changes posted" : "Agenda posted";
       if (!n) toast.success(base);
-      else if (n.error || n.skipped === "no-log") toast.warning(`${base}, but the email didn't go. Nobody was emailed.`);
-      else if (n.skipped === "already-sent") toast.success(`${base}. Everyone already had this version, so no email went.`);
+      else if (n.error || n.skipped === "no-log") toast.warning(`${base}, but nobody was notified.`);
+      else if (n.skipped === "already-sent") toast.success(`${base}. Everyone already had this version, so nobody was notified again.`);
       else if (n.emailFailed > 0) toast.warning(`${base}. Emailed ${n.email} of ${n.email + n.emailFailed}; ${n.emailFailed} didn't go.`);
-      else toast.success(n.email > 0 ? `${base} and emailed ${n.email}` : base);
+      else if (n.email > 0) toast.success(`${base} and emailed ${n.email}`);
+      else if (n.bell > 0) toast.success(`${base} and notified ${n.bell} ${n.bell === 1 ? "member" : "members"} in the app`);
+      else toast.warning(`${base}, but nobody was reached.`);
     } catch (e: any) {
       if ((e?.statusCode ?? e?.response?.status) === 409 && e?.data?.data) {
         showPost.value = false;

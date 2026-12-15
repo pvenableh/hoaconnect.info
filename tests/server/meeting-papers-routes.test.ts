@@ -10,12 +10,13 @@ import { areaGate } from "./__fixtures__/presentations-db";
 vi.mock("@directus/sdk", async () => (await import("./__fixtures__/responsibilities-db")).sdkMock());
 
 const send = vi.hoisted(() => ({
+  logged: true,
   plan: vi.fn(async () => ({ audience: ["u1", "u2", "u3"], emailTo: ["u1", "u2"], bellTo: ["u1", "u2", "u3"], demo: false })),
   notice: vi.fn(async () => ({ skipped: null, told: 3, bell: 3, push: 0, email: 2, emailFailed: 0, already: 0, demo: false })),
-  told: vi.fn(async () => 0),
+  told: vi.fn(async () => new Set<string>()),
 }));
-vi.mock("#core/server/utils/meeting-paper-send", () => ({ planPaperSend: send.plan, sendPaperNotice: send.notice, alreadyToldCount: send.told, paperVersionKey: () => "v" }));
-vi.mock("#core/server/utils/reminders", () => ({ reminderSchema: async () => true }));
+vi.mock("#core/server/utils/meeting-paper-send", () => ({ planPaperSend: send.plan, sendPaperNotice: send.notice, alreadyToldUsers: send.told, paperVersionKey: () => "v" }));
+vi.mock("#core/server/utils/reminders", () => ({ reminderSchema: async () => send.logged }));
 
 const M = { all: uuid(4001), owners: uuid(4002), unpublished: uuid(4003), theirs: uuid(4004), approver: uuid(4005) };
 const WHO = {
@@ -274,6 +275,30 @@ describe("POST papers/[kind]/post", () => {
     expect(send.notice).not.toHaveBeenCalled();
     expect(rows()[0]!.posted_blocks).toBeNull();
     expect(state.db.hoa_meetings!.find((m) => m.id === M.all)!.agenda).toBe("Call to order\nAdjournment");
+  });
+
+  it("a dry run counts who a send would really reach: bell without email, and not people already told", async () => {
+    await save([block("a")]);
+    send.plan.mockResolvedValueOnce({ audience: ["u1", "u2", "u3"], emailTo: ["u1"], bellTo: ["u1", "u2"], demo: false });
+    send.told.mockResolvedValueOnce(new Set(["u2"]));
+    const out = await post({ ...q(), body: { orgId: ORG, dryRun: true } });
+    expect(out).toMatchObject({ recipients: 1, notified: 1, alreadyTold: 1, emailBlocked: null });
+  });
+
+  it("without the reminder log nothing can go, so the dry run promises no email and no bell", async () => {
+    await save([block("a")]);
+    send.logged = false;
+    try {
+      expect(await post({ ...q(), body: { orgId: ORG, dryRun: true } })).toMatchObject({ recipients: 0, notified: 0, emailBlocked: "no-log" });
+    } finally {
+      send.logged = true;
+    }
+  });
+
+  it("a demo community offers the bell and push but no email", async () => {
+    await save([block("a")]);
+    send.plan.mockResolvedValueOnce({ audience: ["u1", "u2"], emailTo: [], bellTo: ["u1", "u2"], demo: true });
+    expect(await post({ ...q(), body: { orgId: ORG, dryRun: true } })).toMatchObject({ recipients: 0, notified: 2, demo: true });
   });
 
   describe("the send choice", () => {

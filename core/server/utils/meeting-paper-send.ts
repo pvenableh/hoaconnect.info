@@ -101,11 +101,17 @@ export function paperVersionKey(kind: PaperKind, blocks: readonly PaperBlock[]):
 
 const keyOf = (paperId: string, version: string, userId: string) => `meeting:${paperId}:paper@${version}:${userId}`;
 
-/** How many of the plan's people have already been told this version (so a dry run counts only who a send would reach). */
-export async function alreadyToldCount(paperId: string, version: string, userIds: readonly string[]): Promise<number> {
-  if (!userIds.length) return 0;
+/** Which of these people have already been told this version (by an earlier post of the same blocks). */
+export async function alreadyToldUsers(paperId: string, version: string, userIds: readonly string[]): Promise<Set<string>> {
+  if (!userIds.length) return new Set();
   const store = directusReminderStore(getTypedDirectus() as never, { provisioned: await reminderSchema(getTypedDirectus() as never) });
-  return (await store.existingKeys(userIds.map((u) => keyOf(paperId, version, u)))).size;
+  const keys = await store.existingKeys(userIds.map((u) => keyOf(paperId, version, u)));
+  return new Set(userIds.filter((u) => keys.has(keyOf(paperId, version, u))));
+}
+
+/** How many of those people have already been told this version. */
+export async function alreadyToldCount(paperId: string, version: string, userIds: readonly string[]): Promise<number> {
+  return (await alreadyToldUsers(paperId, version, userIds)).size;
 }
 
 export interface PaperSendInput {

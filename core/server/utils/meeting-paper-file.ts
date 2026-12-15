@@ -6,7 +6,7 @@
  * Stored the way a meeting attachment is (private-uploads `storeRecordUpload`,
  * the community's Records › Meetings folder, counted against its storage), so
  * it follows the meeting's audience through the asset proxy (`mayOpenMeetingFile`
- * also reads the papers' `pdf_file`). Posting and approving both call
+ * also reads the papers' `pdf_file`). Posting, approving and a refresh after a meeting edit all call
  * `storePaperPdf`, which never throws: a PDF that cannot be drawn or stored is
  * logged and the paper stays as it was posted; the PDF route draws from the
  * posted blocks when no file is stored.
@@ -112,15 +112,39 @@ export async function readStoredPaperPdf(fileId: string | null): Promise<Buffer 
   }
 }
 
+/** Replace a stored file's bytes and keep its id, folder, mark and title (so a link already emailed still opens it). */
+async function replaceStoredPdf(fileId: string, bytes: Uint8Array, filename: string): Promise<void> {
+  const form = new FormData();
+  form.append("file", new Blob([bytes as BlobPart], { type: "application/pdf" }), filename);
+  await getTypedDirectus().request((updateFile as any)(fileId, form));
+}
+
 /**
- * Draw the posted paper, store it as the meeting's file, point `pdf_file` at
- * it, and delete the file it replaces. Returns the new file's id, or null when
- * anything failed (logged; the old file, if any, is left as it was).
+ * Draw the posted paper and keep it as the meeting's file, named by `pdf_file`. One path for a post, a
+ * repost, an approval and a refresh after the meeting is edited: when the paper already has a file its
+ * bytes are replaced in place, so the id in an email already sent (`/files/<id>`) keeps opening the
+ * current PDF, in the same folder, with the same `record-meeting` mark. Only when there is no file, or the
+ * replace fails, is a new file stored (and the old one deleted once the paper names the new one).
+ * Returns the file's id, or null when anything failed (logged; the old file, if any, is left as it was).
  */
 export async function storePaperPdf(src: PaperPdfSource & { paperId: string; userId: string; oldFileId: string | null }): Promise<string | null> {
+  let bytes: Buffer;
+  try {
+    bytes = await drawPaperPdf(src);
+  } catch (e: any) {
+    console.error("[meeting-papers] PDF not drawn:", e?.message ?? String(e));
+    return null;
+  }
+  if (src.oldFileId) {
+    try {
+      await replaceStoredPdf(src.oldFileId, bytes, paperPdfName(src.meeting, src.kind));
+      return src.oldFileId;
+    } catch (e: any) {
+      console.warn("[meeting-papers] PDF not replaced in place; storing a new one:", e?.errors?.[0]?.message ?? e?.message ?? String(e));
+    }
+  }
   let newId: string | null = null;
   try {
-    const bytes = await drawPaperPdf(src);
     const stored = await storeRecordUpload(
       src.orgId,
       src.userId,
@@ -148,20 +172,12 @@ export async function storePaperPdf(src: PaperPdfSource & { paperId: string; use
   return newId;
 }
 
-/** Replace a stored file's bytes and keep its id (so a link already emailed still opens it). */
-async function replaceStoredPdf(fileId: string, bytes: Uint8Array, filename: string): Promise<void> {
-  const form = new FormData();
-  form.append("file", new Blob([bytes as BlobPart], { type: "application/pdf" }), filename);
-  await getTypedDirectus().request((updateFile as any)(fileId, form));
-}
-
 /**
  * Draw the posted papers of a meeting again, so the stored PDFs print what the meeting says now (its
  * title, date, place, video link and, for minutes, attendance) after any of those were edited
  * (docs/plan-meeting-papers.md §6). It is the same posted paper: `revised_at` is not touched, `sent_at`
  * is not touched, nobody is told, the posted blocks are not read from the working copy. The file keeps its
- * id (an email already sent still links to it); only when there is no file, or it cannot be replaced, is a new
- * one stored. Best-effort and never throws: a PDF that cannot be redrawn is logged and the old one stays.
+ * id (storePaperPdf replaces the bytes in place). Best-effort and never throws: a PDF that cannot be redrawn is logged and the old one stays.
  * Three reads, then a draw and a write per posted paper; none when nothing is posted.
  */
 export async function refreshPaperPdfs(orgId: string, meetingId: string, userId: string): Promise<number> {
@@ -195,17 +211,7 @@ export async function refreshPaperPdfs(orgId: string, meetingId: string, userId:
         revisedAt: p.revised_at,
         approvedAt: p.status === "approved" ? p.approved_at : null,
       };
-      const fileId = pdfFileIdOf(p);
-      try {
-        if (fileId) {
-          await replaceStoredPdf(fileId, await drawPaperPdf(src), paperPdfName(meeting, p.kind));
-          done++;
-          continue;
-        }
-      } catch (e: any) {
-        console.warn("[meeting-papers] PDF not replaced in place; storing a new one:", e?.errors?.[0]?.message ?? e?.message ?? String(e));
-      }
-      if (await storePaperPdf({ ...src, paperId: String(p.id), userId, oldFileId: fileId })) done++;
+      if (await storePaperPdf({ ...src, paperId: String(p.id), userId, oldFileId: pdfFileIdOf(p) })) done++;
     }
     return done;
   } catch (e: any) {
