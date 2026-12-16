@@ -43,6 +43,7 @@ const groups = computed<HubGroup[]>(() => [
     description: "The building systems your community already pays for.",
     items: [
       { label: "Connections", description: "Door-access and camera systems, and the log of who looked.", icon: "plug", to: buildOrgPath("/admin/settings/connections") },
+      { label: "Phone line", description: "Your community's number, its menu and voicemails.", icon: "phone", to: buildOrgPath("/admin/phone") },
     ],
   },
   {

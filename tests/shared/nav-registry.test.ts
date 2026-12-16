@@ -680,3 +680,30 @@ describe("the building feed is its own page", () => {
     expect(e.needs.some((n) => "module" in n && n.module === "feed")).toBe(true);
   });
 });
+
+describe("Phone line is for admins (docs/spec-phone-line.md §14.1)", () => {
+  const entry = NAV_ENTRIES.find((e) => e.id === "phone")!;
+
+  it("is a Setup entry at /admin/phone, after Connections, needing an admin and nothing else", () => {
+    expect(entry).toMatchObject({ app: "setup", group: "site-and-data", label: "Phone line", icon: "phone", path: "/admin/phone", description: "Your community's number, its menu and voicemails." });
+    expect(entry.needs).toEqual([{ admin: true }]);
+    const order = LAYOUT_PAGES.setup as readonly string[];
+    expect(order.indexOf("phone")).toBe(order.indexOf("connections") + 1);
+  });
+
+  it("nobody who is not an admin gets the page or the entry, whatever else they are", () => {
+    for (const [who, c] of Object.entries(PERSONAS)) {
+      const admin = c.admin === true;
+      expect(routeAllowed("/admin/phone", c), who).toBe(admin);
+      for (const layout of ["admin", "setup", "member", "manager"] as const) {
+        const ids = navEntriesFor(layout, c, { managerHat: false }).map((e) => e.id);
+        if (!admin) expect(ids, `${who} in ${layout}`).not.toContain("phone");
+      }
+    }
+  });
+
+  it("the voicemail page is no nav entry, and any signed-in person may open it", () => {
+    expect(NAV_ENTRIES.some((e) => e.path === "/voicemail")).toBe(false);
+    for (const [who, c] of Object.entries(PERSONAS)) expect(routeAllowed("/voicemail", c), who).toBe(true);
+  });
+});

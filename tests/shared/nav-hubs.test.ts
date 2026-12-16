@@ -59,7 +59,7 @@ const dockFor = (state: CommunityState | null, managerHat = false, c = admin()) 
 
 const SETUP_AREAS = [
   "organization", "unit-structure", "member-import", "board-terms", "teams", "users",
-  "features", "payment-setup", "funds", "bank", "quickbooks", "domains", "billing", "ai-spend", "connections", "data",
+  "features", "payment-setup", "funds", "bank", "quickbooks", "domains", "billing", "ai-spend", "connections", "phone", "data",
 ];
 
 describe("layoutFor reads the community's state", () => {
@@ -257,7 +257,7 @@ place("setup", "settings setup-home");
 place("setup/people-and-building", "organization unit-structure member-import board-terms teams users");
 place("setup/features-and-assistant", "features ai-spend");
 place("setup/money", "payment-setup funds bank quickbooks billing");
-place("setup/site-and-data", "domains connections data");
+place("setup/site-and-data", "domains connections phone data");
 
 const FALLBACK_TO_PUBLISH = ["board", "responsibilities", "ledger", "responsibilities-mgr"];
 
@@ -272,8 +272,8 @@ const person = (over: Partial<NavContext> = {}): NavContext => ({
 });
 
 describe("every entry has an app and a group (spec §2c)", () => {
-  it("covers the registry exactly: 105 entries, none unplaced, none extra", () => {
-    expect(NAV_ENTRIES).toHaveLength(105);
+  it("covers the registry exactly: 106 entries, none unplaced, none extra", () => {
+    expect(NAV_ENTRIES).toHaveLength(106);
     expect(Object.keys(PLACEMENT).sort()).toEqual(NAV_ENTRIES.map((e) => e.id).sort());
   });
 
@@ -294,7 +294,7 @@ describe("every entry has an app and a group (spec §2c)", () => {
 
   it("matches §2c's counts per app (105 in all), Messages' one page moved out of Community", () => {
     const count = (app: NavAppId) => NAV_ENTRIES.filter((e) => e.app === app).length;
-    expect(["today", "work", "money", "community", "messages", "homes", "setup"].map((a) => count(a as NavAppId))).toEqual([7, 13, 21, 32, 1, 13, 18]);
+    expect(["today", "work", "money", "community", "messages", "homes", "setup"].map((a) => count(a as NavAppId))).toEqual([7, 13, 21, 32, 1, 13, 19]);
   });
 
   it("puts Projects under Work in all three forms (Q9)", () => {
