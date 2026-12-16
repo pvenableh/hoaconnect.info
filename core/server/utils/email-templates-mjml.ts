@@ -9,6 +9,7 @@ import { defaultSalutations, MERGE_FIELD_BY_KEY } from "#core/shared/email/merge
 import { formatBoardTitle, boardIconGlyph, boardRows } from "#core/shared/email/board";
 import type { EmailQuickLink } from "#core/shared/email/quick-links";
 import type { EmailSocialLink } from "#core/shared/email/social-links";
+import type { EmailCallout } from "#core/shared/email/callout";
 import { applyMergeFields } from "./email-merge";
 import { applyHeaderTextTokens, renderFooterTextHtml } from "./email-branding";
 import { CLASSIC_PARTIALS, composeEmail, fillPartial, PARTIALS, type PartialVars } from "./email-partials";
@@ -79,6 +80,8 @@ interface EmailTemplateOptions {
   quickLinks?: EmailQuickLink[];
   /** The community's social pages as icons, under the contact line. Classic layout and the text part. */
   socialLinks?: EmailSocialLink[];
+  /** "We are here for you", over a photo or a colour, above the © line. Classic layout and the text part. */
+  callout?: EmailCallout | null;
   /** The inbox preview line (plain text), in place of the start of `content`. */
   preheader?: string | null;
   /** Classic layout: ask the mail app not to recolour the page in dark mode. */
@@ -896,6 +899,7 @@ type FooterOptions = Pick<
   | "signature"
   | "quickLinks"
   | "socialLinks"
+  | "callout"
 >;
 
 // ── The classic layout (block_settings.email_layout = 'classic') ───────────
@@ -913,12 +917,13 @@ function formatPhone(phone: string): string {
 
 const CLASSIC_CONTACT_LINK = "text-decoration: none; color: #333333; letter-spacing: 0.5em; font-weight: 700;";
 
-/** "Make a request", whose first words a phone hides (`.ql-long`, _layout-classic). */
-function quickLabel(l: EmailQuickLink): string {
-  const short = l.shortLabel;
-  if (!short || !l.label.toLowerCase().endsWith(short.toLowerCase())) return escapeText(l.label);
-  const cut = l.label.length - short.length;
-  return `<span class="ql-long">${escapeText(l.label.slice(0, cut))}</span>${escapeText(l.label.slice(cut))}`;
+/** The callout's two lines; the default message may carry one link. Plain text in, escaped here. */
+function calloutInner(c: EmailCallout): string {
+  let message = escapeText(c.message);
+  if (c.link) message = message.replace(escapeText(c.link.text), `<a href="${escapeHtml(c.link.href)}" style="color: #ffffff; text-decoration: underline;">${escapeText(c.link.text)}</a>`);
+  return `
+            <mj-text align="center" padding="0" font-size="22px" font-weight="500" line-height="1.3" letter-spacing="0.02em" color="#ffffff">${escapeText(c.heading)}</mj-text>
+            <mj-text align="center" padding="8px 0 0 0" font-size="13px" line-height="1.6" color="#ffffff">${message}</mj-text>`;
 }
 
 /** The classic footer (_footer-classic partial): see the partial. */
@@ -970,7 +975,7 @@ function buildClassicFooterMjml(
   const quickRow = (options.quickLinks ?? [])
     .map(
       (l) =>
-        `<td class="ql" align="center" valign="top" style="padding: 0 22px;"><a href="${escapeHtml(l.href)}" style="color: #333333; text-decoration: none;"><img src="${escapeHtml(l.iconUrl)}" alt="" width="16" height="16" style="display: block; margin: 0 auto 6px auto; border: 0; width: 16px; height: 16px;" />${quickLabel(l)}</a></td>`
+        `<td class="ql" align="center" valign="top" style="padding: 0 22px;"><a href="${escapeHtml(l.href)}" style="color: #333333; text-decoration: none;"><img src="${escapeHtml(l.iconUrl)}" alt="" width="16" height="16" style="display: block; margin: 0 auto 6px auto; border: 0; width: 16px; height: 16px;" />${escapeText(l.label)}</a></td>`
     )
     .join("");
 
@@ -986,6 +991,9 @@ function buildClassicFooterMjml(
     CLASSIC_PARTIALS.footer,
     {
       socialRow,
+      calloutInner: options.callout ? calloutInner(options.callout) : "",
+      calloutPhoto: escapeHtml(options.callout?.photoUrl ?? ""),
+      calloutColor: options.callout?.color ?? "",
       quickRow,
       orgName: v.orgName,
       // A letter runs from the board's names into the links; the rule is the newsletters'.
@@ -1418,6 +1426,7 @@ export function buildEmailText(options: EmailTemplateOptions): string {
   for (const l of options.quickLinks ?? []) text += `${l.label}: ${l.href}\n`;
   for (const l of options.socialLinks ?? []) text += `${l.label}: ${l.href}\n`;
   if (options.quickLinks?.length || options.socialLinks?.length) text += "\n";
+  if (options.callout) text += `${options.callout.heading}\n${options.callout.message}\n${options.callout.link ? `${options.callout.link.href}\n` : ""}\n`;
 
   // Footer
   const addressParts = [

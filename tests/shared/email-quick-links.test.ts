@@ -7,11 +7,11 @@ const labels = (modules: unknown) => emailQuickLinks({ slug: "oak", modules }, "
 
 describe("the letter's icon links", () => {
   it("links each member page the community has on", () => {
-    expect(labels({ requests: true, meetings: true, documents: true, payments: true })).toEqual(["Make a request", "Meetings", "Documents", "Payments"]);
+    expect(labels({ requests: true, meetings: true, documents: true, payments: true })).toEqual(["Request", "Meetings", "Documents", "Payments"]);
     expect(emailQuickLinks({ slug: "oak" }, "https://app.test/")[0]!.href).toBe("https://app.test/oak/requests?new=request");
   });
   it("leaves out what is off, and payments on a records-only community", () => {
-    expect(labels({ requests: false })).not.toContain("Make a request");
+    expect(labels({ requests: false })).not.toContain("Request");
     expect(labels({ payments: true, finance_level: "records" })).not.toContain("Payments");
   });
   it("every icon it names is drawn", () => {

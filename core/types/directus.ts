@@ -637,6 +637,10 @@ export interface BlockSetting {
 	email_layout?: 'themed' | 'classic' | null;
 	/** @description The community's pages: facebook, instagram, x, linkedin, youtube, each an https address. Edited on the app's Branding page. */
 	social_links?: Record<string, string> | null;
+	/** @description The callout at the foot of agenda and minutes emails: off, heading, message. Empty shows the default. Edited on the app's Branding page. */
+	email_callout?: Record<string, string | boolean> | null;
+	/** @description The photo behind the email callout. Empty uses the public page's photo. */
+	email_callout_image?: DirectusFile | string | null;
 }
 
 export interface BooksOpening {

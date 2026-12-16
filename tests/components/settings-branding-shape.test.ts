@@ -60,6 +60,7 @@ const stubs = {
   AppTextarea: Field("textarea"),
   AppSegmentedControl: pass(),
   AppButton: Button,
+  AppSwitch: defineComponent({ props: ["modelValue"], emits: ["update:modelValue"], setup: (p, { emit }) => () => h("button", { type: "button", "data-switch": "", onClick: () => emit("update:modelValue", !p.modelValue) }) }),
   SettingsBrandMarkPreview: pass(),
   Label: pass("label"),
   Icon: pass("i"),
@@ -80,6 +81,8 @@ const payload = (over: Record<string, unknown> = {}) => ({
   email_footer_text: null,
   email_layout: "classic",
   social_links: null,
+  email_callout: null,
+  email_callout_image: null,
   footer_image: null,
   cc_bcc_threshold: DEFAULT_CC_BCC_THRESHOLD,
   status: "published",
@@ -123,12 +126,28 @@ describe("Branding in the settings shape", () => {
     ["header", "Email header and layout"],
     ["footer", "Email footer"],
     ["social", "Social links"],
+    ["callout", "Closing callout"],
     ["cc", "CC and BCC cutoff"],
     ["preview", "Email preview"],
   ])("the %s row opens its sheet", async (row, title) => {
     const w = mountBranding();
     await w.find(`[data-testid=branding-row-${row}]`).trigger("click");
     expect(w.find(`[data-sheet='${title}']`).exists()).toBe(true);
+  });
+
+  it("Closing callout: shows the default, saves own words, and turns off", async () => {
+    const w = mountBranding();
+    expect(w.find("[data-testid=branding-row-callout]").text()).toContain("We are here for you");
+    await w.find("[data-testid=branding-row-callout]").trigger("click");
+    expect(w.find("[data-testid=branding-callout-preview]").text()).not.toContain("Reply to this email");
+    await w.find("#callout-heading").setValue("Call us any time");
+    expect(w.find("[data-testid=branding-callout-preview]").text()).toContain("Call us any time");
+    await submit(w);
+    expect(updateSettings).toHaveBeenCalledWith("s1", payload({ email_callout: { heading: "Call us any time" } }));
+    await w.find("[data-testid=branding-row-callout]").trigger("click");
+    await w.find("[data-switch]").trigger("click");
+    await submit(w);
+    expect(updateSettings).toHaveBeenLastCalledWith("s1", payload({ email_callout: { off: true } }));
   });
 
   it("Social links: an @name is stored as the page's address, and a wrong one is said, not saved", async () => {

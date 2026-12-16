@@ -4,6 +4,7 @@ import { resolveEmailBranding } from "./email-branding";
 import { loadEmailBoard } from "./email-board";
 import { emailQuickLinks } from "#core/shared/email/quick-links";
 import { emailSocialLinks } from "#core/shared/email/social-links";
+import { emailCallout } from "#core/shared/email/callout";
 import {
   buildEmailHtml,
   buildEmailText,
@@ -220,8 +221,8 @@ export async function sendBrandedTransactionalEmail(opts: BrandedTransactionalOp
       readItems("hoa_organizations", {
         filter: { id: { _eq: opts.organizationId } },
         fields: [
-          "id", "name", "legal_name", "slug", "external_url", "email", "street_address", "city", "state", "zip", ...(opts.letter ? ["phone", "modules"] : []),
-          { settings: ["id", { logo: ["id", "width", "height"] }, "title", "header_text", "homepage_url", "footer_image", "colors", "theme", "from_name", "from_email", "email_domain_verified", ...(dressed ? ["email_layout", "email_footer_text", ...(opts.letter ? ["social_links"] : [])] : [])] },
+          "id", "name", "legal_name", "slug", "external_url", "email", "street_address", "city", "state", "zip", ...(opts.letter ? ["phone", "modules", { hero: ["background_image"] }] : []),
+          { settings: ["id", { logo: ["id", "width", "height"] }, "title", "header_text", "homepage_url", "footer_image", "colors", "theme", "from_name", "from_email", "email_domain_verified", ...(dressed ? ["email_layout", "email_footer_text", ...(opts.letter ? ["social_links", "email_callout", "email_callout_image"] : [])] : [])] },
         ] as any,
         limit: 1,
       })
@@ -286,6 +287,15 @@ export async function sendBrandedTransactionalEmail(opts: BrandedTransactionalOp
   const letter = opts.letter ? await letterParts(admin, opts.organizationId, org.name || "", users.map((u) => u.id)) : null;
   const quickLinks = opts.letter ? emailQuickLinks(org as { slug?: string | null; modules?: unknown }, appUrl) : [];
   const socialLinks = opts.letter ? emailSocialLinks((orgForEmail.settings as { social_links?: unknown } | null)?.social_links, appUrl) : [];
+  const callout = opts.letter
+    ? emailCallout({
+        settings: orgForEmail.settings,
+        heroImage: (org as { hero?: { background_image?: unknown } | null }).hero?.background_image,
+        replies: !!(sender.replyTo || opts.replyToFor),
+        requestHref: quickLinks.find((l) => l.href.includes("/requests"))?.href ?? null,
+        directusUrl,
+      })
+    : null;
 
   const content = transactionalContent(opts, { appUrl, slug, settings: orgForEmail.settings });
   const contentPartial = partialWithCta(opts.contentPartial, opts.cta, { appUrl, slug });
@@ -337,7 +347,7 @@ export async function sendBrandedTransactionalEmail(opts: BrandedTransactionalOp
         homepageUrl: branding.homepageUrl,
         ...(dressed ? { footerText: branding.footerText } : {}),
         ...(opts.preheader ? { preheader: opts.preheader } : {}),
-        ...(letter ? { ...letter.sign, quickLinks, socialLinks, lightOnly: true, mergeValues: letterValues(u.id, recipientFirstName, letter.units) } : {}),
+        ...(letter ? { ...letter.sign, quickLinks, socialLinks, callout, lightOnly: true, mergeValues: letterValues(u.id, recipientFirstName, letter.units) } : {}),
         complianceFooter,
         contentPartial,
         badgeLabel: opts.badgeLabel,
@@ -350,7 +360,7 @@ export async function sendBrandedTransactionalEmail(opts: BrandedTransactionalOp
         recipientFirstName,
         directusUrl,
         complianceFooter,
-        ...(letter ? { ...letter.sign, quickLinks, socialLinks } : {}),
+        ...(letter ? { ...letter.sign, quickLinks, socialLinks, callout } : {}),
       });
       await sendOrganizationEmail({
         to: u.email,

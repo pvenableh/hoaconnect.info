@@ -36,6 +36,7 @@
         <li><AppGroupedRow button icon="lucide:panel-top" title="Header and layout" :meta="headerSummary" data-testid="branding-row-header" @click="open('header')" /></li>
         <li><AppGroupedRow button icon="lucide:panel-bottom" title="Footer" :meta="footerSummary" data-testid="branding-row-footer" @click="open('footer')" /></li>
         <li><AppGroupedRow button icon="lucide:share-2" title="Social links" :meta="socialSummary" data-testid="branding-row-social" @click="open('social')" /></li>
+        <li><AppGroupedRow button icon="lucide:message-circle-heart" title="Closing callout" :meta="calloutSummary" data-testid="branding-row-callout" @click="open('callout')" /></li>
         <li><AppGroupedRow button icon="lucide:users" title="CC and BCC cutoff" :meta="ccSummary" data-testid="branding-row-cc" @click="open('cc')" /></li>
         <li><AppGroupedRow button icon="lucide:eye" title="Preview an email" meta="Each email type, as your community gets it" data-testid="branding-row-preview" @click="open('preview')" /></li>
       </AppGroupedList>
@@ -409,6 +410,45 @@
           </div>
         </template>
 
+        <template v-else-if="sheet === 'callout'">
+          <div class="flex items-center justify-between gap-4">
+            <div>
+              <Label for="callout-on">Show the callout</Label>
+              <p class="text-xs text-muted-foreground">Near the end of your agenda and minutes emails.</p>
+            </div>
+            <AppSwitch id="callout-on" v-model="form.callout.on" />
+          </div>
+          <template v-if="form.callout.on">
+            <div class="branding__callout" :style="calloutLook" data-testid="branding-callout-preview">
+              <p class="text-lg font-medium">{{ form.callout.heading.trim() || CALLOUT_HEADING }}</p>
+              <p class="text-sm">{{ form.callout.message.trim() || calloutMessage }}</p>
+            </div>
+            <div class="space-y-2">
+              <Label for="callout-heading">Heading</Label>
+              <AppInput id="callout-heading" v-model="form.callout.heading" :maxlength="CALLOUT_HEADING_MAX" :placeholder="CALLOUT_HEADING" />
+            </div>
+            <div class="space-y-2">
+              <Label for="callout-message">Message</Label>
+              <AppTextarea id="callout-message" v-model="form.callout.message" rows="2" :maxlength="CALLOUT_MESSAGE_MAX" :placeholder="calloutMessage" />
+              <p class="text-xs text-muted-foreground">{{ calloutNote }}</p>
+            </div>
+            <div class="space-y-2">
+              <Label for="callout-photo">Photo</Label>
+              <input id="callout-photo" ref="calloutInput" type="file" accept="image/*" class="hidden" @change="handleCalloutChange" />
+              <div class="flex flex-wrap gap-2">
+                <AppButton type="button" variant="outline" size="sm" @click="calloutInput?.click()">
+                  <Icon name="lucide:image" class="h-4 w-4 mr-1" />
+                  Choose a photo
+                </AppButton>
+                <AppButton v-if="ownCalloutPhoto" type="button" variant="outline" size="sm" data-testid="branding-callout-default-photo" @click="removeCalloutPhoto">
+                  Use the default
+                </AppButton>
+              </div>
+              <p class="text-xs text-muted-foreground">Without one, it uses your public page's photo, or your primary color. Photos are darkened so the words stay readable.</p>
+            </div>
+          </template>
+        </template>
+
         <template v-else-if="sheet === 'cc'">
           <!-- CC/BCC threshold -->
           <div class="space-y-2">
@@ -508,6 +548,8 @@ import type { HoaOrganization, BlockSetting, DirectusFile } from "#core/types/di
 import { DEFAULT_CC_BCC_THRESHOLD } from "#core/shared/email/cc";
 import { FOOTER_TEXT_MAX } from "#core/shared/email/footer-text";
 import { SOCIAL_SITES, readSocialLinks, socialLinksToStore, type SocialKey } from "#core/shared/email/social-links";
+import { CALLOUT_HEADING, CALLOUT_HEADING_MAX, CALLOUT_MESSAGE_MAX, calloutColor, calloutPhotoUrl, calloutToStore, defaultCalloutMessage, readCallout } from "#core/shared/email/callout";
+import { featureOn } from "#core/shared/finance/levels";
 
 const emailLayoutItems = [
   { value: "themed", label: "Themed" },
@@ -539,6 +581,10 @@ const savers = () => ({ saving });
 const logoInput = ref<HTMLInputElement | null>(null);
 const iconInput = ref<HTMLInputElement | null>(null);
 const footerInput = ref<HTMLInputElement | null>(null);
+const calloutInput = ref<HTMLInputElement | null>(null);
+const calloutFile = ref<File | null>(null);
+const calloutPreview = ref<string | null>(null);
+const removedCallout = ref(false);
 const logoFile = ref<File | null>(null);
 const iconFile = ref<File | null>(null);
 const footerFile = ref<File | null>(null);
@@ -611,6 +657,7 @@ const form = ref({
   emailFooterText: props.settings?.email_footer_text || "",
   emailLayout: props.settings?.email_layout === "classic" ? "classic" : "themed",
   social: socialOf(props.settings),
+  callout: readCallout(props.settings?.email_callout),
   ccBccThreshold: props.settings?.cc_bcc_threshold ?? DEFAULT_CC_BCC_THRESHOLD,
 });
 
@@ -704,6 +751,7 @@ const formOf = (settings: BlockSetting | null) => {
     emailFooterText: settings?.email_footer_text || "",
     emailLayout: settings?.email_layout === "classic" ? "classic" : "themed",
     social: socialOf(settings),
+    callout: readCallout(settings?.email_callout),
     ccBccThreshold: settings?.cc_bcc_threshold ?? DEFAULT_CC_BCC_THRESHOLD,
   };
 };
@@ -722,7 +770,7 @@ watch(
 );
 
 // ---- The settings shape: a row per group, a sheet per row (W12.1) ----
-type BrandingGroup = "marks" | "palette" | "site" | "header" | "footer" | "social" | "cc" | "preview";
+type BrandingGroup = "marks" | "palette" | "site" | "header" | "footer" | "social" | "callout" | "cc" | "preview";
 const SHEET_TITLE: Record<BrandingGroup, string> = {
   marks: "Logo and icon",
   palette: "Colors",
@@ -730,6 +778,7 @@ const SHEET_TITLE: Record<BrandingGroup, string> = {
   header: "Email header and layout",
   footer: "Email footer",
   social: "Social links",
+  callout: "Closing callout",
   cc: "CC and BCC cutoff",
   preview: "Email preview",
 };
@@ -744,6 +793,7 @@ function open(group: BrandingGroup) {
   logoFile.value = iconFile.value = footerFile.value = null;
   logoPreview.value = iconPreview.value = footerPreview.value = null;
   removedLogo.value = removedIcon.value = removedFooter.value = false;
+  clearCalloutPhoto();
   sheet.value = group;
 }
 
@@ -775,6 +825,7 @@ const footerSummary = computed(() => {
   return parts.length ? parts.join(" · ") : "The default footer";
 });
 const socialSummary = computed(() => SOCIAL_SITES.filter((s) => saved.value.social[s.key]).map((s) => s.label).join(" · ") || "None yet");
+const calloutSummary = computed(() => (saved.value.callout.on ? saved.value.callout.heading || CALLOUT_HEADING : "Off"));
 const ccSummary = computed(() => {
   const n = Number(saved.value.ccBccThreshold) || DEFAULT_CC_BCC_THRESHOLD;
   return `Copies shown to everyone up to ${n} ${n === 1 ? "recipient" : "recipients"}`;
@@ -882,6 +933,42 @@ const removeFooterImage = () => {
   if (footerInput.value) footerInput.value.value = "";
 };
 
+// ---- The closing callout ----
+function clearCalloutPhoto() {
+  calloutFile.value = null;
+  calloutPreview.value = null;
+  removedCallout.value = false;
+}
+const handleCalloutChange = async (event: Event) => {
+  const input = event.target as HTMLInputElement;
+  const file = await brandImage(input.files?.[0]);
+  if (!file) return;
+  calloutFile.value = file;
+  calloutPreview.value = URL.createObjectURL(file);
+  removedCallout.value = false;
+};
+const removeCalloutPhoto = () => {
+  clearCalloutPhoto();
+  removedCallout.value = true;
+  if (calloutInput.value) calloutInput.value.value = "";
+};
+const ownCalloutPhoto = computed(() => calloutPreview.value || (!removedCallout.value && getFileId(props.settings?.email_callout_image)) || null);
+const boardGetsReplies = computed(() => !!props.organization.email?.trim());
+const calloutMessage = computed(() => defaultCalloutMessage({ replies: boardGetsReplies.value, requests: featureOn(props.organization.modules, "requests") }));
+const calloutNote = computed(() =>
+  boardGetsReplies.value
+    ? "Replies go to your community's email address."
+    : "Your community has no email address saved, so replies don't reach the board. Don't ask for one here until you add it.",
+);
+/** The callout as the email draws it: the new photo (darkened here as Directus will), the saved one, the public page's, or the colour. */
+const calloutLook = computed(() => {
+  const hero = props.organization.hero && typeof props.organization.hero === "object" ? props.organization.hero.background_image : null;
+  const url = calloutPreview.value
+    ? `linear-gradient(rgb(0 0 0 / 0.55), rgb(0 0 0 / 0.55)), url("${calloutPreview.value}")`
+    : ((u) => (u ? `url("${u}")` : "none"))(calloutPhotoUrl(config.public.directus.url, (removedCallout.value ? null : getFileId(props.settings?.email_callout_image)) ?? getFileId(hero)));
+  return { backgroundColor: calloutColor(props.settings?.colors?.[0]?.primary), backgroundImage: url };
+});
+
 // Save changes
 const saveChanges = async () => {
   if (preparingImage.value) return;
@@ -925,6 +1012,15 @@ const saveChanges = async () => {
         footerImageId = (uploadedFooter as any)?.id || null;
       }
 
+      let calloutImageId = removedCallout.value ? null : getFileId(props.settings?.email_callout_image);
+      if (calloutFile.value) {
+        const uploadedCallout = await uploadFile(calloutFile.value, {
+          title: `${props.organization.name} Email Callout Photo`,
+          folder: folderId || undefined,
+        });
+        calloutImageId = (uploadedCallout as any)?.id || null;
+      }
+
       // Prepare settings data
       const settingsData: Partial<BlockSetting> = {
         title: form.value.title,
@@ -939,6 +1035,8 @@ const saveChanges = async () => {
         email_footer_text: form.value.emailFooterText.trim() || null,
         email_layout: form.value.emailLayout === "classic" ? "classic" : null,
         social_links: social.links as Record<string, string> | null,
+        email_callout: calloutToStore(form.value.callout),
+        email_callout_image: calloutImageId,
         footer_image: footerImageId,
         cc_bcc_threshold: Number(form.value.ccBccThreshold) || DEFAULT_CC_BCC_THRESHOLD,
         status: "published",
@@ -979,6 +1077,7 @@ const saveChanges = async () => {
       removedLogo.value = false;
       removedIcon.value = false;
       removedFooter.value = false;
+      clearCalloutPhoto();
       paletteDirty.value = false;
       paletteCleared.value = false;
 
@@ -994,6 +1093,18 @@ const saveChanges = async () => {
 </script>
 
 <style scoped>
+/* The closing callout as the email draws it: white words on a darkened photo or the community's colour. */
+.branding__callout {
+  display: grid;
+  gap: 0.25rem;
+  padding: 2rem 1.25rem;
+  border-radius: 0.875rem;
+  background-position: center;
+  background-size: cover;
+  color: #fff; /* allow-css-color: the email's own white words over its photo, the same in light and dark */
+  text-align: center;
+  overflow-wrap: anywhere;
+}
 .branding__swatch {
   width: 0.875rem;
   height: 0.875rem;

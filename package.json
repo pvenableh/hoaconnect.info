@@ -71,6 +71,7 @@
     "add:email-branding": "dotenv -- tsx scripts/add-email-branding-fields.ts",
     "add:email-footer-text": "dotenv -- tsx scripts/add-email-footer-text-field.ts",
     "add:social-links": "dotenv -- tsx scripts/add-social-links-field.ts",
+    "add:email-callout": "dotenv -- tsx scripts/add-email-callout-fields.ts",
     "add:email-layout": "dotenv -- tsx scripts/add-email-layout-field.ts",
     "add:email-activity-link": "dotenv -- tsx scripts/add-email-activity-link.ts",
     "create:scheduled-flow": "dotenv -- tsx scripts/create-scheduled-email-flow.ts",

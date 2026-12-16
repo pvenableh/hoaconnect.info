@@ -46,6 +46,22 @@
       </mj-section>
       {{/if}}
 
+      {{#if calloutInner}}
+      <mj-wrapper padding="20px 10px 20px 10px">
+        {{#if calloutPhoto}}
+        <mj-section background-url="{{calloutPhoto}}" background-size="cover" background-repeat="no-repeat" background-position="center center" background-color="{{calloutColor}}" border-radius="14px" padding="52px 24px">
+          <mj-column>{{calloutInner}}
+          </mj-column>
+        </mj-section>
+        {{else}}
+        <mj-section background-color="{{calloutColor}}" border-radius="14px" padding="52px 24px">
+          <mj-column>{{calloutInner}}
+          </mj-column>
+        </mj-section>
+        {{/if}}
+      </mj-wrapper>
+      {{/if}}
+
       <mj-section padding="0">
         <mj-column>
           <mj-text align="center" padding="15px 25px 0 25px" font-size="8px" font-weight="700" line-height="1" letter-spacing="0.3em" text-transform="uppercase">© {{year}} {{legalSentence}}</mj-text>

@@ -24,7 +24,7 @@ vi.mock("#core/server/utils/org-members", () => ({ scopeRecipientsToOrg: async (
 
 const FILE = "0f8fad5b-d9cb-469f-a165-70867728950e";
 const base = {
-  id: "org-a", name: "Lenox Plaza", slug: "lenox", email: "office@lenox.test", phone: "(305) 555-0142", modules: { payments: false },
+  id: "org-a", name: "Lenox Plaza", slug: "lenox", email: "office@lenox.test", phone: "(305) 555-0142", modules: { payments: false }, hero: { background_image: "hero-id" },
   street_address: "1 Elm St", city: "Austin", state: "TX", zip: "78701", timezone: "America/New_York",
 };
 const THEMED = { ...base, settings: { from_name: "Lenox Plaza", header_text: "Your community, in one place", email_footer_text: "Questions? Ask the board.", social_links: { instagram: "https://www.instagram.com/lenox", facebook: "https://evil.test/lenox", youtube: "https://www.youtube.com/@lenox" }, colors: [{ primary: "#1e3a8a", secondary: "#1e3a8a", accent: "#f59e0b" }] } };
@@ -134,7 +134,10 @@ describe.each([
     expect(html).not.toContain("Email the board");
     expect(html).toContain('src="https://app.test/images/email/request.png"');
     expect(html).toContain('href="https://app.test/lenox/requests?new=request"');
-    expect(html).toContain('<span class="ql-long">Make a </span>request');
+    expect(html).toMatch(/requests\?new=request"[^>]*><img[^>]*>Request<\/a>/);
+    expect(html).toContain("We are here for you");
+    expect(html).toContain("/assets/hero-id?width=1160");
+    expect(text).toContain("We are here for you\nQuestions, concerns or ideas? Reply to this email");
     expect(html).toContain('href="https://www.instagram.com/lenox"');
     expect(html).toContain('alt="YouTube"');
     expect(html).not.toContain("evil.test");
@@ -142,18 +145,22 @@ describe.each([
     expect(html).toContain("305.555.0142");
     expect(html).toContain('href="tel:3055550142"');
     expect(html).not.toContain("/lenox/payments");
-    expect(text).toContain("Make a request: https://app.test/lenox/requests?new=request");
+    expect(text).toContain("Request: https://app.test/lenox/requests?new=request");
     expect(html).toContain("Below are the meeting's date, time and agenda. Thursday");
     expect(text).toContain("Sincerely,\nLenox Plaza Board of Directors");
     expect(text).toContain("Lee Park - President");
   });
 
   it("no phone, no email, no social pages: nothing stands in their place", async () => {
-    org = { ...which, phone: null, email: null, settings: { ...which.settings, social_links: null } };
+    org = { ...which, phone: null, email: null, hero: null, settings: { ...which.settings, social_links: null } };
     expect(await send("agenda")).toBe(1);
     const { html, text } = sent[0];
     for (const gone of ["tel:", "mailto:", "instagram", "youtube", "null", "undefined"]) expect(html.toLowerCase()).not.toContain(gone);
     expect(text).not.toMatch(/null|undefined|Instagram/);
+    // No address for a reply, so the callout offers a request; no photo, so the community's colour.
+    expect(html).not.toContain("Reply to this email");
+    expect(html).toContain(">Send a request</a>");
+    expect(html).not.toContain("/assets/");
   });
 
   it("still goes out, unsigned by name, when the board can't be read", async () => {
