@@ -6,6 +6,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises, type VueWrapper } from "@vue/test-utils";
+import { reactive } from "vue";
 import { api, callOf, confirmMock, entry, installGlobals, lineOf, listBoard, listMembers, refusal, resetKit, show, stateOf, toast } from "./phone-line-kit";
 import type { PhoneEntry } from "../../core/shared/phone/types";
 
@@ -190,6 +191,19 @@ describe("greeting and hours (§14.6)", () => {
     expect(api.patchLine).toHaveBeenCalledWith({ greeting: "Welcome to Elm Court.", afterHours: null, quiet: { enabled: false, start: null, end: null } });
     expect(toast.success).toHaveBeenCalledWith("Saved");
     expect(w.findComponent(Greeting).emitted("saved")).toHaveLength(1);
+  });
+
+  it("a reread after another section's save keeps what is half typed; a changed greeting still shows", async () => {
+    const props = reactive({ line: lineOf() });
+    const w = await mounted(Greeting, props);
+    const shown = () => (w.get("#phone-greeting").element as HTMLTextAreaElement).value;
+    await w.get("#phone-greeting").setValue("Half typed");
+    props.line = lineOf({ showOnSite: true });
+    await flushPromises();
+    expect(shown()).toBe("Half typed");
+    props.line = lineOf({ greeting: "Saved elsewhere" });
+    await flushPromises();
+    expect(shown()).toBe("Saved elsewhere");
   });
 
   it("a refused save shows the route's sentence", async () => {

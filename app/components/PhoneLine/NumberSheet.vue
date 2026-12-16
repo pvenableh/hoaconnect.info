@@ -9,7 +9,7 @@ import { failureReason } from "#core/shared/failure-reason";
 import type { PhoneState } from "#core/shared/phone/types";
 
 const props = defineProps<{ open: boolean; /** The community's phone, to start the area code from. */ areaCode?: string | null }>();
-const emit = defineEmits<{ "update:open": [value: boolean]; bought: [state: PhoneState, label: string] }>();
+const emit = defineEmits<{ "update:open": [value: boolean]; bought: [state: PhoneState, label: string]; unfinished: [] }>();
 const isOpen = computed({ get: () => props.open, set: (v) => emit("update:open", v) });
 
 const api = usePhoneLine();
@@ -65,9 +65,21 @@ async function buy() {
       emit("bought", state, chosen.label);
       isOpen.value = false;
     } catch (e: any) {
-      errorText.value = failureReason(e, "We couldn't get that number. Try again in a minute.");
+      const message = failureReason(e, "We couldn't get that number. Try again in a minute.");
+      const reason = e?.data?.data?.reason ?? e?.data?.reason;
+      // The number may already be theirs: picking another here would be wrong, so the page shows where it stands.
+      if (reason === "setup_unfinished" || reason === "setting_up") {
+        toast.error(message);
+        emit("unfinished");
+        isOpen.value = false;
+        return;
+      }
+      errorText.value = message;
       // Someone else took it: the list is stale, so look again.
-      if (e?.data?.data?.reason === "number_taken" || e?.data?.reason === "number_taken") await search();
+      if (reason === "number_taken") {
+        await search();
+        errorText.value ??= message;
+      }
     }
   });
 }

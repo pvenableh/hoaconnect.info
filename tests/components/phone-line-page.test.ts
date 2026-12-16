@@ -268,7 +268,11 @@ describe("turning off and releasing are different actions", () => {
 });
 
 describe("an error shows the server's own sentence", () => {
-  it("setup_unfinished on buying a number, from either status", async () => {
+  it.each([
+    ["The phone company didn't confirm your number. Give it a few minutes, then check here again.", "setup_unfinished", 502],
+    ["Your number was bought but we couldn't finish setting it up. It will finish on its own in a few minutes.", "setup_unfinished", 500],
+    ["A number is already being set up. Give it a few minutes.", "setting_up", 409],
+  ])("an unfinished purchase says so, closes the sheet and shows the number being set up: %s", async (msg, reason, status) => {
     const w = await page(stateOf({ line: null, entries: [] }));
     await button(w, "Choose a number").trigger("click");
     await flushPromises();
@@ -277,15 +281,29 @@ describe("an error shows the server's own sentence", () => {
     await w.get("[data-testid=phone-number-form]").trigger("submit");
     await flushPromises();
     await w.get("input[name=phone-number]").setValue(true);
-    for (const [msg, status] of [
-      ["The phone company didn't confirm your number. Give it a few minutes, then check here again.", 502],
-      ["Your number was bought but we couldn't finish setting it up. It will finish on its own in a few minutes.", 500],
-    ] as const) {
-      api.buy.mockRejectedValueOnce(refusal(msg, "setup_unfinished", status));
-      await w.get("[data-phone-buy]").trigger("click");
-      await flushPromises();
-      expect(w.get("[data-testid=phone-number-error]").text()).toBe(msg);
-    }
+    api.buy.mockRejectedValueOnce(refusal(msg, reason, status));
+    api.state.mockResolvedValue(stateOf({ line: lineOf({ state: "pending" }), entries: [] }));
+    await w.get("[data-phone-buy]").trigger("click");
+    await flushPromises();
+    expect(toast.error).toHaveBeenCalledWith(msg);
+    expect(w.find("[data-testid=phone-number-form]").exists()).toBe(false);
+    expect(screen(w)).toBe("pending");
+  });
+
+  it("a number someone else took: says so above a fresh list", async () => {
+    const w = await page(stateOf({ line: null, entries: [] }));
+    await button(w, "Choose a number").trigger("click");
+    await flushPromises();
+    api.numbers.mockResolvedValue({ numbers: [{ number: "+15105550143", label: "(510) 555-0143", place: "Oakland, CA" }] });
+    await w.get("#phone-area").setValue("510");
+    await w.get("[data-testid=phone-number-form]").trigger("submit");
+    await flushPromises();
+    await w.get("input[name=phone-number]").setValue(true);
+    api.buy.mockRejectedValueOnce(refusal("Someone just took that number. Pick another.", "number_taken"));
+    await w.get("[data-phone-buy]").trigger("click");
+    await flushPromises();
+    expect(api.numbers).toHaveBeenCalledTimes(2);
+    expect(w.get("[data-testid=phone-number-error]").text()).toBe("Someone just took that number. Pick another.");
   });
 
   it("a refused turn-on shows the route's sentence in a toast", async () => {

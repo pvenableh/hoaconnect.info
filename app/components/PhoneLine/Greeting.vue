@@ -34,7 +34,8 @@ function fill(l: Line) {
 fill(props.line);
 // A reread after another section's save (voice, choices) must not eat what is half typed here.
 watch(
-  () => [props.line.greeting, props.line.afterHours, props.line.quiet.enabled, props.line.quiet.start, props.line.quiet.end],
+  // One source each: a single getter that builds an array would fire on every reread.
+  [() => props.line.greeting, () => props.line.afterHours, () => props.line.quiet.enabled, () => props.line.quiet.start, () => props.line.quiet.end],
   () => {
     if (!saving.active.value) fill(props.line);
   },

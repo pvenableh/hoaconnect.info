@@ -87,6 +87,15 @@ const when = (iso: string) => new Date(iso).toLocaleString(undefined, { month: "
 const unheard = (c: PhoneCall) => canOpen(c) && !c.voicemail?.heardAt;
 
 watch(filter, () => void load());
+// Another message named while the page is already open (a notification clicked here): open that one.
+watch(
+  () => props.openId,
+  (id) => {
+    open.value = id ?? null;
+    missing.value = false;
+    if (id) void load();
+  },
+);
 onMounted(load);
 </script>
 

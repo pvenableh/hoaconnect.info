@@ -5,6 +5,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises, type VueWrapper } from "@vue/test-utils";
+import { reactive } from "vue";
 import { api, callOf, installGlobals, resetKit, route, show } from "./phone-line-kit";
 
 vi.mock("vue-sonner", () => import("./phone-line-toast"));
@@ -73,6 +74,19 @@ describe("the voicemail page", () => {
     await flushPromises();
     expect(api.voicemails).toHaveBeenLastCalledWith(2);
     expect(w.find("[data-call-detail=c9]").exists()).toBe(true);
+  });
+
+  it("a second message named while the page is open replaces the first", async () => {
+    const q = reactive({ call: "c1" }) as Record<string, string>;
+    const w = await page(q, [mine, { ...mine, id: "c3" }]);
+    expect(w.find("[data-call-detail=c1]").exists()).toBe(true);
+    q.call = "c3";
+    await flushPromises();
+    expect(w.findAll("[data-call-detail]").map((d) => d.attributes("data-call-detail"))).toEqual(["c3"]);
+    q.call = "nope";
+    await flushPromises();
+    expect(w.find("[data-call-detail]").exists()).toBe(false);
+    expect(w.get("[data-testid=phone-call-missing]").text()).toBe("That message isn't available.");
   });
 
   it("with no voicemail for them: No voicemails for you", async () => {

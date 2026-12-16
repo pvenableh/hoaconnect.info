@@ -280,7 +280,7 @@ useHead({ title: "Phone line" });
       </div>
     </PageContainer>
 
-    <PhoneLineNumberSheet v-model:open="numberOpen" :area-code="areaCode" @bought="onBought" />
+    <PhoneLineNumberSheet v-model:open="numberOpen" :area-code="areaCode" @bought="onBought" @unfinished="load" />
     <PhoneLineChoiceSheet
       v-model:open="choiceOpen"
       :entry="editing"
