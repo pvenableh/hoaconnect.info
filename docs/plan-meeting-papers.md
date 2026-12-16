@@ -1,8 +1,8 @@
 # Plan — Meeting papers: agendas and minutes, built from blocks, branded as PDF and email
 
 > Drafted 2026-12-15 against `main` at `8e6bf3ea`.
-> Status: **done** (MP.0 to MP.7, 2026-12-15), apart from one live email run on a community that is not a
-> demo (Progress, MP.7). How it works now: [spec-meeting-papers.md](spec-meeting-papers.md). Peter settled the four calls in §11 on 2026-12-15, each as recommended.
+> Status: **done** (MP.0 to MP.7, 2026-12-15). Delivery to a real inbox is the one thing not proven
+> (Progress, MP.7). How it works now: [spec-meeting-papers.md](spec-meeting-papers.md). Peter settled the four calls in §11 on 2026-12-15, each as recommended.
 > Run by its own conductor, from `main`, one package per commit.
 
 ---
@@ -288,9 +288,14 @@ MP.2 and MP.5 are the two large ones. MP.5 depends only on MP.0, so it can be bu
   field; wording from `paper/quorum.ts`; a member reads it only for a visible meeting with posted minutes.
 - **MP.7, the walk (branch `claude/mp-7-walk-781a3c`).** Walked on the demo community as admin, helper with
   the grant, board member, owner, tenant and manager without the grant, at 1280 and 375, with an
-  open and a board-only meeting. Not done: posting on a community that is not a demo. The stored
-  sign-ins for `payments-test` no longer work, so the email was rendered in both layouts and the send
-  covered by tests, not run live.
+  open and a board-only meeting. The email was looked at rendered from sample papers, in both layouts.
+- **MP.7, the send on a community that is not a demo** (`payments-test`, reseeded 2026-12-15 with Peter's
+  yes; four people with a login, all on `payments-test.example.com`). **Proven**, for the agenda and the
+  minutes: the confirm's count, the people picked, the claim rows and `sent_count` agree (4, or 3 with
+  one person's email switched off, who still gets the bell); the same version posted again tells nobody;
+  a changed version can be sent again. **Not proven:** delivery. `OUTBOUND_EMAIL_ONLY_TO` was left on and
+  held all 14 messages before SendGrid, and the app counted them as sent. Push reached nobody (0 in every
+  run), and the send was not tried with a bounced address.
 - **Found and fixed:** a board member who is not an admin could not reach Mark approved (it is now also
   on the Meetings page); an approval could land on changes the approver had not read (now a 409);
   Post could be pressed before the count was in, and then told nobody; callout colours used theme
