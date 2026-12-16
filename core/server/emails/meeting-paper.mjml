@@ -55,12 +55,12 @@
       <mj-section padding="14px 0 12px 0" text-align="left">
         {{#if ctaHref}}
         <mj-column width="{{ctaWidth}}">
-          <mj-button href="{{ctaHref}}" align="left" background-color="{{linkColor}}" color="#ffffff" border="1px solid {{linkColor}}" border-radius="9999px" font-size="14px" font-weight="500" inner-padding="11px 22px" padding="5px 0 5px 10px">{{ctaLabel}}</mj-button>
+          <mj-button href="{{ctaHref}}" align="left" background-color="{{linkColor}}" color="#ffffff" border="1px solid {{linkColor}}" border-radius="0" font-size="14px" font-weight="500" inner-padding="11px 22px" padding="5px 0 5px 10px">{{ctaLabel}}</mj-button>
         </mj-column>
         {{/if}}
         {{#if pdfHref}}
         <mj-column width="300px">
-          <mj-button href="{{pdfHref}}" align="left" background-color="#ffffff" color="#333333" border="1px solid #8a8a8a" border-radius="9999px" font-size="14px" font-weight="500" inner-padding="11px 22px" padding="5px 10px">{{pdfLabel}}</mj-button>
+          <mj-button href="{{pdfHref}}" align="left" background-color="#ffffff" color="#333333" border="1px solid #8a8a8a" border-radius="0" font-size="14px" font-weight="500" inner-padding="11px 22px" padding="5px 10px">{{pdfLabel}}</mj-button>
         </mj-column>
         {{/if}}
       </mj-section>

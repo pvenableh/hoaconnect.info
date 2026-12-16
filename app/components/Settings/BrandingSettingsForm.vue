@@ -1098,7 +1098,6 @@ const saveChanges = async () => {
   display: grid;
   gap: 0.25rem;
   padding: 2rem 1.25rem;
-  border-radius: 0.875rem;
   background-position: center;
   background-size: cover;
   color: #fff; /* allow-css-color: the email's own white words over its photo, the same in light and dark */

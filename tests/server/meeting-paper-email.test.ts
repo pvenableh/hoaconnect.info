@@ -137,6 +137,8 @@ describe.each([
     expect(html).toMatch(/requests\?new=request"[^>]*><img[^>]*>Request<\/a>/);
     expect(html).toContain("We are here for you");
     expect(html).toContain("/assets/hero-id?width=1160");
+    // Square corners: classic Outlook draws no others, so every inbox gets the same email.
+    expect(html.match(/border-radius:\s*[1-9][^;"]*/g) ?? []).toEqual([]);
     // The board's names, the links, then the callout, in both parts.
     for (const part of [html, text]) {
       const at = ["Ortiz", "/requests?new=request", "We are here for you"].map((w) => part.lastIndexOf(w));
