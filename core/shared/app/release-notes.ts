@@ -36,6 +36,38 @@ export interface ReleaseNote {
  */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "2.3",
+    date: "2026-12-16",
+    title: "A phone line for your community: a local number, a menu for your board, and voicemail you can read",
+    highlights: [
+      {
+        icon: "i-lucide-phone",
+        title: "A local number of your own",
+        body: "Add the Phone line and pick a local number. Callers hear a short menu and choose who they need: a board seat, a person, an office, or the voicemail.",
+      },
+      {
+        icon: "i-lucide-phone-forwarded",
+        title: "Calls reach your board without showing anyone's number",
+        body: "A call goes to the right person's own phone, who hears who it is for and presses 1 to take it. Nobody's number is shown, and a call nobody takes goes to your community's voicemail, never a personal one.",
+      },
+      {
+        icon: "i-lucide-voicemail",
+        title: "Voicemail you can read",
+        body: "Messages arrive as a bell, an email and a written transcript, and only the person they were left for, or your admins when no one holds the seat, can hear them.",
+      },
+      {
+        icon: "i-lucide-sliders-horizontal",
+        title: "Your words, your hours, a spending limit",
+        body: "Write the greeting and the after-hours message, set quiet hours, and choose a natural voice with the Custom voice add-on. A monthly limit stops runaway calls, and you are told at 80 percent.",
+      },
+      {
+        icon: "i-lucide-globe",
+        title: "On your site and your board page",
+        body: "Show the number in your site's footer and on the board page as \"Call the board\", or keep it private.",
+      },
+    ],
+  },
+  {
     version: "2.2",
     date: "2026-12-14",
     title: "Pay from a letter, see your whole account, and send each fund's money to its own bank",

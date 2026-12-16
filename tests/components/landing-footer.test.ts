@@ -32,4 +32,14 @@ describe("the public site's footer", () => {
     expect(draw().text()).not.toContain("Managed by");
     expect(draw({ pm: { company: "Pier Management", website: "pier.example" } }).text()).toContain("Managed by Pier Management");
   });
+  it("shows the community's phone line in place of its phone when the answer carries one", () => {
+    const w = draw({ organization: { ...org, phone_line_number: "+15105550142" } });
+    const a = w.find(".landing-footer__contact a");
+    expect(a.text()).toBe("(510) 555-0142");
+    expect(a.attributes("href")).toBe("tel:+15105550142");
+    expect(w.text()).not.toContain("555-0100");
+  });
+  it("keeps its own phone when there is no phone line", () => {
+    expect(draw({ organization: { ...org, phone_line_number: null } }).text()).toContain("555-0100");
+  });
 });

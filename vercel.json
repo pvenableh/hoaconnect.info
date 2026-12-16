@@ -47,6 +47,10 @@
     {
       "path": "/api/quickbooks/sync",
       "schedule": "*/10 * * * *"
+    },
+    {
+      "path": "/api/phone/sweep",
+      "schedule": "*/15 * * * *"
     }
   ]
 }
