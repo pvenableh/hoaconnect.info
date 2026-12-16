@@ -85,7 +85,7 @@ interface EmailTemplateOptions {
   /** The inbox preview line (plain text), in place of the start of `content`. */
   preheader?: string | null;
   /** Classic layout: ask the mail app not to recolour the page in dark mode. */
-  lightOnly?: boolean;
+  lightOnly?: boolean; // set for a letter from the board
 }
 
 // Email type configurations with colors and styling.
@@ -544,6 +544,8 @@ function isHtmlContent(content: string): boolean {
 
 /** Link colour for an org with no brand palette (the platform's default accent). */
 const DEFAULT_LINK_COLOR = "#3b82f6";
+/** A letter from the board with no readable brand colour: its own text colour, not the platform's blue. */
+const LETTER_INK = "#333333";
 
 /**
  * The org's email layout: `block_settings.email_layout`. 'classic' is a plain
@@ -562,7 +564,7 @@ const BODY_BACKGROUND = "#ffffff";
  * the body background, else the org primary if that does, else the default
  * blue (core/shared/color-contrast.ts `pickLinkColor`).
  */
-export function resolveLinkColor(emailType: EmailType, settings?: BlockSetting | null): string {
+export function resolveLinkColor(emailType: EmailType, settings?: BlockSetting | null, fallback = DEFAULT_LINK_COLOR): string {
   const palette = Array.isArray(settings?.colors) ? settings?.colors[0] : null;
   return pickLinkColor(
     {
@@ -570,7 +572,7 @@ export function resolveLinkColor(emailType: EmailType, settings?: BlockSetting |
       primary: normalizeHexColor(palette?.primary),
     },
     BODY_BACKGROUND,
-    DEFAULT_LINK_COLOR
+    fallback
   );
 }
 
@@ -1083,7 +1085,7 @@ function buildClassicEmailMjml(options: EmailTemplateOptions): string {
           greetingPadding: "0 32px 16px 32px",
           headingFont: fonts.heading,
           accentColor: brand.accentColor,
-          linkColor: resolveLinkColor(emailType, settings),
+          linkColor: resolveLinkColor(emailType, settings, options.lightOnly ? LETTER_INK : undefined),
           buttonBg: brand.accentColor,
           buttonColor: onColor(brand.accentColor),
           ...contentPartial.vars,

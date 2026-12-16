@@ -12,7 +12,7 @@ export const CALLOUT_HEADING_MAX = 60;
 export const CALLOUT_MESSAGE_MAX = 200;
 export const CALLOUT_HEADING = "We are here for you";
 /** Behind the photo while it loads, and where the community's colour is too light for white words. */
-const DARK = "#1f2a3a";
+const DARK = "#333333";
 
 export interface CalloutSettings {
   on: boolean;

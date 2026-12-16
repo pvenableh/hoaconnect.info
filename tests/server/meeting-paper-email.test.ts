@@ -159,6 +159,17 @@ describe.each([
     expect(text).toContain("Lee Park - President");
   });
 
+  it.each([
+    ["no brand colours", undefined, "#333333"],
+    ["colours too light for white words", [{ primary: "#8f8f8f", accent: "#00E1FF" }], "#333333"],
+    ["a readable primary", [{ primary: "#454545", accent: "#c9a96e" }], "#454545"],
+  ])("the button with %s", async (_what, colors, want) => {
+    org = { ...which, settings: { ...which.settings, colors } };
+    expect(await send("agenda")).toBe(1);
+    expect(sent[0].html).toContain(`bgcolor="${want}"`);
+    expect(sent[0].html).not.toContain("#3b82f6");
+  });
+
   it("no phone, no email, no social pages: nothing stands in their place", async () => {
     org = { ...which, phone: null, email: null, hero: null, settings: { ...which.settings, social_links: null } };
     expect(await send("agenda")).toBe(1);
