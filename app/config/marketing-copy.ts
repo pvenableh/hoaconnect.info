@@ -151,3 +151,62 @@ export const MARKETING_PHOTO_STRIP: MarketingPhotoCopy[] = [
   { description: "A hallway being repainted." },
   { description: "The pool or courtyard, with nobody posed in it." },
 ];
+
+// The assistant section (plan §3.6). The demo is scripted and makes no server
+// call; every name, date and place in it is a sample (plan §5.4).
+export const MARKETING_ASSISTANT = {
+  id: "assistant",
+  eyebrow: "The assistant",
+  headline: ["It proposes.", "The board decides."],
+  paragraph:
+    "The assistant already knows the building, so nobody has to explain the question. It does the legwork, and every step waits for a person to say yes.",
+  points: [
+    {
+      title: "It knows the building.",
+      text: "It reads the records, the documents and the page you're on. A ten-word request is enough.",
+    },
+    {
+      title: "You keep the last word.",
+      text: "Approve, edit or reject each step. Anything done can be undone, and all of it is on record.",
+    },
+    {
+      title: "Nothing leaves without you.",
+      text: "Emails and announcements only ever become drafts. That rule can't be switched off.",
+    },
+  ],
+} as const;
+
+export const MARKETING_ASSISTANT_DEMO = {
+  label: "Scripted demo of the assistant",
+  bar: "Meetings · March board meeting",
+  request: "Schedule the March meeting and draft the notice",
+  cards: [
+    {
+      title: "Schedule the March board meeting",
+      body: "Tuesday, March 10 at 7:00 pm, in the lobby. Owners can see it; the agenda starts from February's open items.",
+      approved: "Scheduled for March 10.",
+    },
+    {
+      title: "Draft the meeting notice",
+      body: "\"Dear neighbors, the board meets Tuesday, March 10 at 7:00 pm in the lobby. The agenda is attached.\" Saved as a draft. Nothing is sent until a person sends it.",
+      approved: "Draft saved. It's in Email, ready to send.",
+    },
+  ],
+  edited:
+    "In the real app this opens the details to change before you approve.",
+  rejected: "Rejected. Nothing changed.",
+  skipped: "Skipped. Nothing changed.",
+  approve: "Approve",
+  edit: "Edit",
+  reject: "Reject",
+  skip: "Skip",
+  undo: "Undo",
+  playAgain: "Play Again",
+  nothingWaiting: "Nothing waiting",
+  oneWaiting: "1 step waiting",
+  manyWaiting: (n: number) => `${n} steps waiting`,
+  receipt: "Remembered for the board: meetings are held in the lobby at 7:00 pm.",
+  forgotten: "Forgotten.",
+  free: "Free · from your records",
+  mark: "H",
+} as const;

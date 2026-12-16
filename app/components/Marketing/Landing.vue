@@ -58,129 +58,7 @@
     </div>
 
 
-    <!-- Intelligence / AI Section -->
-    <section ref="aiRef" class="section py-24 lg:py-32 px-6 lg:px-16 t-bg-alt">
-      <div class="max-w-6xl mx-auto">
-        <div class="grid grid-cols-1 lg:grid-cols-[200px_1fr] gap-8 lg:gap-16">
-          <div class="content-label flex flex-col gap-2 opacity-0">
-            <span
-              class="t-heading text-sm lg:text-[26px] lg:leading-6 t-text-accent"
-              >04</span
-            >
-            <span
-              class="text-xs lg:text-sm lg:leading-3 tracking-wider uppercase t-text-tertiary"
-              >Intelligence</span
-            >
-          </div>
-          <div class="content-main max-w-4xl min-w-0 overflow-hidden">
-            <span
-              class="ai-feature inline-flex items-center gap-2 px-3 py-1 mb-5 rounded-full border t-border-divider t-bg-subtle opacity-0"
-            >
-              <Icon name="i-heroicons-sparkles" class="w-3.5 h-3.5 t-text-accent" />
-              <span class="text-[11px] tracking-[0.15em] uppercase t-text-accent-tertiary"
-                >New · Rolling out in early access</span
-              >
-            </span>
-            <h2
-              class="section-title t-heading text-[clamp(2rem,5vw,3rem)] font-normal tracking-tight leading-tight mb-8 opacity-0"
-            >
-              An Assistant That Knows Your Building
-            </h2>
-            <p
-              class="section-body text-[1.0625rem] leading-relaxed t-text-secondary mb-12 opacity-0"
-            >
-              HOA Connect's AI isn't a generic chatbot bolted on. It reads your
-              association's live data and your governing documents, so the answers
-              are grounded in <em>your</em> building — not the internet's best guess.
-              Every request is metered transparently and billed from a predictable
-              monthly AI allowance.
-            </p>
-
-            <!-- Feature 1: Contextual awareness -->
-            <div
-              class="ai-feature grid grid-cols-1 lg:grid-cols-2 gap-8 items-center mb-16 opacity-0"
-            >
-              <div>
-                <div class="flex items-center gap-3 mb-3">
-                  <Icon
-                    name="i-heroicons-bolt"
-                    class="w-6 h-6 t-text-accent-tertiary"
-                  />
-                  <h3 class="t-heading text-xl font-normal t-text">
-                    Contextual awareness for management
-                  </h3>
-                </div>
-                <p class="text-[0.9375rem] leading-relaxed t-text-secondary">
-                  Ask about the next meeting, the latest announcement, an owner's
-                  balance, or an open maintenance request — and get a real answer.
-                  A bounded snapshot of your association is fed to the model on
-                  every turn, so board members and property managers get accurate,
-                  building-specific responses instead of generic advice.
-                </p>
-              </div>
-              <MarketingAiAssistantMock />
-            </div>
-
-            <!-- Feature 2: Voyage document reader -->
-            <div
-              class="ai-feature grid grid-cols-1 lg:grid-cols-2 gap-8 items-center mb-16 opacity-0"
-            >
-              <div class="lg:order-2">
-                <div class="flex items-center gap-3 mb-3">
-                  <Icon
-                    name="i-heroicons-document-magnifying-glass"
-                    class="w-6 h-6 t-text-accent-tertiary"
-                  />
-                  <h3 class="t-heading text-xl font-normal t-text">
-                    Voyage document reader
-                  </h3>
-                </div>
-                <p class="text-[0.9375rem] leading-relaxed t-text-secondary">
-                  Upload your Declaration, Bylaws, and Rules once. Powered by Voyage
-                  AI embeddings, HOA Connect reads and indexes every governing
-                  document, then answers questions with the exact passage cited —
-                  article, section, and a match score. No more digging through PDFs
-                  to settle a rules dispute.
-                </p>
-              </div>
-              <div class="lg:order-1">
-                <MarketingDocReaderMock />
-              </div>
-            </div>
-
-            <!-- Feature 3: Context-aware prompts -->
-            <div
-              class="ai-feature grid grid-cols-1 lg:grid-cols-2 gap-8 items-center mb-12 opacity-0"
-            >
-              <div>
-                <div class="flex items-center gap-3 mb-3">
-                  <Icon
-                    name="i-heroicons-pencil-square"
-                    class="w-6 h-6 t-text-accent-tertiary"
-                  />
-                  <h3 class="t-heading text-xl font-normal t-text">
-                    Context-aware drafting
-                  </h3>
-                </div>
-                <p class="text-[0.9375rem] leading-relaxed t-text-secondary">
-                  Write a one-line instruction and let the composer draft the full
-                  announcement or email — in your building's name and voice, ready to
-                  send. Because it shares the same context as the assistant, drafts
-                  reference the right dates, funds, and policies the first time.
-                </p>
-              </div>
-              <MarketingDraftMock />
-            </div>
-
-            <p
-              class="section-tagline t-heading text-lg italic t-text-accent-tertiary pt-8 border-t t-border-divider opacity-0"
-            >
-              Grounded in your building. Transparent by the credit.
-            </p>
-          </div>
-        </div>
-      </div>
-    </section>
+    <MarketingAssistantSection />
 
     <!-- Theme Showcase Section -->
     <section
@@ -916,7 +794,6 @@ const {
 gsap.registerPlugin(ScrollTrigger);
 
 // Section refs
-const aiRef = ref(null);
 const themesRef = ref(null);
 const pricingRef = ref(null);
 const caseStudyRef = ref(null);
@@ -1071,13 +948,6 @@ onMounted(() => {
     };
 
     // Animate all sections
-    animateSection(aiRef, [
-      ".content-label",
-      ".section-title",
-      ".section-body",
-      ".ai-feature",
-      ".section-tagline",
-    ]);
     animateSection(themesRef, [
       ".content-label",
       ".section-title",
