@@ -78,7 +78,7 @@ export default defineEventHandler(async (event): Promise<{ images: GalleryImage[
   const orgs = await getTypedDirectus().request(
     readItems("hoa_organizations", {
       filter: { slug: { _eq: String(slug) } },
-      fields: ["id", "settings", { folder: ["id"] }],
+      fields: ["id", { settings: ["landing"] }, { folder: ["id"] }],
       limit: 1,
     })
   );

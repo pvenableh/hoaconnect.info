@@ -32,7 +32,12 @@ const FOLDERS: Record<string, { name: string; parent: string | null }> = {
 let org: any;
 let filesAsked: any[] = [];
 const request = async (r: any) => {
-  if (r.op === "org") return org ? [org] : [];
+  if (r.op === "org") {
+    if (!org) return [];
+    // As Directus does: a relation named without its fields comes back as a bare id.
+    const expanded = r.q.fields.some((f: any) => f === "settings.landing" || f?.settings?.includes?.("landing"));
+    return [expanded ? org : { ...org, settings: "settings-id" }];
+  }
   if (r.op === "folder") {
     if (!FOLDERS[r.id]) throw new Error("403");
     return { id: r.id, ...FOLDERS[r.id] };
