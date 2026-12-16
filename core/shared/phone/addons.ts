@@ -4,12 +4,13 @@
  * core/shared/billing/addons.ts.
  */
 import { hasAddon } from "../billing/addons";
+import { HOLD_DAYS } from "./limits";
 
 export const PHONE_ADDON_KEYS = ["phone_line", "phone_voice"] as const;
 export type PhoneAddonKey = (typeof PHONE_ADDON_KEYS)[number];
 
-/** Days a switched-off line keeps its number (the spec's HOLD_DAYS, limits.ts in PH.2). */
-export const PHONE_HOLD_DAYS = 30;
+/** Days a switched-off line keeps its number (`HOLD_DAYS`, limits.ts). */
+export const PHONE_HOLD_DAYS = HOLD_DAYS;
 
 /** The two phone keys of an `active_addons` map, as booleans. */
 export function phoneAddonsOf(map: unknown): { phone_line: boolean; phone_voice: boolean } {
