@@ -35,7 +35,7 @@
             <p v-if="eyebrow" class="landing-eyebrow narr-eyebrow">{{ eyebrow }}</p>
             <h2
               v-if="title"
-              class="landing-heading narr-title text-[clamp(2rem,5vw,3.25rem)] font-normal tracking-tight leading-tight mt-3"
+              class="landing-title narr-title [--landing-title-max:3.25rem] mt-3"
             >
               {{ title }}
             </h2>
