@@ -302,6 +302,21 @@ MP.2 and MP.5 are the two large ones. MP.5 depends only on MP.0, so it can be bu
   variables that do not exist; long paragraphs were clipped in the editor; the PDF printed "Attendee"
   as a role and left single lines alone on a page; the minutes on a phone left out the quorum.
 
+### Signing the minutes (MP.8, added 2026-12-15 on Peter's word)
+
+Typed-name signing of **approved** minutes, in the way forms are signed (`forms/sign.post.ts`): name, time, IP
+and browser. No drawn signature and no outside service. Paper signing still works: unsigned minutes keep the
+blank lines. It replaces the setting to turn those lines off (§6), which is not being built.
+
+- **Who:** an admin or an active board seat, the approval rule. Their role is printed with the name.
+- **Signing is not approving.** The board approves; the signer attests that this is the true record.
+- **One standing signature, for one exact version.** It covers everything the minutes PDF prints: the blocks,
+  the meeting's title, time and place, attendance, quorum and approval. If any of that changes, the signature is withdrawn,
+  kept as a record with what it covered, and the minutes can be signed again. Nobody is notified.
+- **Plan:** gated with Forms to sign (`requireFormsPlan`). Signatures already made always show.
+- The app never says a signature meets a community's bylaws or state law.
+- Table: `hoa_minutes_signatures` (`scripts/create-minutes-signatures.ts`), applied 2026-12-15; no role may read it.
+
 ### What differs from this plan
 
 - Quorum is recorded, on the meeting (§4 expected attendance only; added as MP.6a).

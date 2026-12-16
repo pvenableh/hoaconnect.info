@@ -300,6 +300,8 @@ export const EXPORT_MAP: readonly ExportEntry[] = [
   // The working copy of an agenda or minutes is not the community's handout until it is posted
   // (docs/plan-meeting-papers.md §8), and a row holds both, so only the full archive carries it.
   direct("hoa_meeting_papers", "Meeting agendas and minutes", FULL_ONLY),
+  // Signer IP and browser, and superseded wording: the community's own record, not a handout.
+  direct("hoa_minutes_signatures", "Minutes signatures", FULL_ONLY),
   via("hoa_meetings_files", "Meeting attachments", "hoa_meetings", "hoa_meetings_id", BOTH),
   direct("hoa_presentations", "Presentations", BOTH),
   direct("hoa_presentation_slides", "Presentation slides", BOTH),

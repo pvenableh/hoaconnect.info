@@ -104,6 +104,7 @@
     "create:meeting-rsvps": "dotenv -- tsx scripts/create-meeting-rsvps.ts",
     "add:meeting-quorum": "dotenv -- tsx scripts/add-meeting-quorum.ts",
     "create:meeting-papers": "dotenv -- tsx scripts/create-meeting-papers.ts",
+    "create:minutes-signatures": "dotenv -- tsx scripts/create-minutes-signatures.ts",
     "create:forms": "dotenv -- tsx scripts/create-forms.ts",
     "create:requests": "dotenv -- tsx scripts/create-requests-collections.ts",
     "create:join-requests": "dotenv -- tsx scripts/create-join-requests-collection.ts",

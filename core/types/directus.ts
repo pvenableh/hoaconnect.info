@@ -2086,6 +2086,38 @@ export interface HoaMeetingPaper {
 	date_updated?: string | null;
 }
 
+export interface HoaMinutesSignature {
+	/** @primaryKey */
+	id: string;
+	/** @required */
+	organization: HoaOrganization | string;
+	/** @description The signed minutes. @required */
+	paper: HoaMeetingPaper | string;
+	signed_by?: DirectusUser | string | null;
+	/** @description The paper's id while the signature stands; null once withdrawn (unique) */
+	active_key?: string | null;
+	/** @description The name the person typed as their signature. @required */
+	signed_name: string;
+	/** @description Their role when they signed, for example Secretary */
+	signed_title?: string | null;
+	/** @required */
+	signed_at: string;
+	/** @description Hash of signed_record. @required */
+	content_hash: string;
+	/** @description What was signed: the posted blocks and the meeting facts the PDF prints */
+	signed_record?: Record<string, unknown> | null;
+	/** @description When the minutes changed after signing; null while it stands */
+	withdrawn_at?: string | null;
+	/** @description Audit trail, set by the server. */
+	ip?: string | null;
+	/** @description Audit trail, set by the server. */
+	user_agent?: string | null;
+	user_created?: DirectusUser | string | null;
+	date_created?: string | null;
+	user_updated?: DirectusUser | string | null;
+	date_updated?: string | null;
+}
+
 export interface HoaMeetingRsvp {
 	/** @primaryKey */
 	id: string;
@@ -5123,6 +5155,7 @@ export interface Schema {
 	hoa_mailing_lists: HoaMailingList[];
 	hoa_meeting_attendees: HoaMeetingAttendee[];
 	hoa_meeting_papers: HoaMeetingPaper[];
+	hoa_minutes_signatures: HoaMinutesSignature[];
 	hoa_meeting_rsvps: HoaMeetingRsvp[];
 	hoa_meetings: HoaMeeting[];
 	hoa_meetings_files: HoaMeetingsFile[];
@@ -5322,6 +5355,7 @@ export enum CollectionNames {
 	hoa_mailing_lists = 'hoa_mailing_lists',
 	hoa_meeting_attendees = 'hoa_meeting_attendees',
 	hoa_meeting_papers = 'hoa_meeting_papers',
+	hoa_minutes_signatures = 'hoa_minutes_signatures',
 	hoa_meeting_rsvps = 'hoa_meeting_rsvps',
 	hoa_meetings = 'hoa_meetings',
 	hoa_meetings_files = 'hoa_meetings_files',
