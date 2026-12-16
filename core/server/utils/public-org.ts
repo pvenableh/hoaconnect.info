@@ -37,6 +37,8 @@ export const PUBLIC_ORG_FIELDS = [
   "id",
   "slug",
   "name",
+  // The public footer's copyright line.
+  "legal_name",
   "type",
   "street_address",
   "city",

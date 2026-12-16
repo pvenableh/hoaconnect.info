@@ -24,6 +24,10 @@ describe("the public site's footer", () => {
   it("leaves out a module the community has off", () => {
     expect(links(draw({ organization: { ...org, modules: { projects: false } } }))).not.toHaveProperty("Projects");
   });
+  it("signs the copyright with the legal name, or the community's name without one", () => {
+    expect(draw({ organization: { ...org, legal_name: "Harborview Lofts Association, Inc." } }).text()).toContain("Harborview Lofts Association, Inc.");
+    expect(draw().find(".landing-footer__copyright").text()).toContain("Harborview");
+  });
   it("names the management company only when the admin features it", () => {
     expect(draw().text()).not.toContain("Managed by");
     expect(draw({ pm: { company: "Pier Management", website: "pier.example" } }).text()).toContain("Managed by Pier Management");

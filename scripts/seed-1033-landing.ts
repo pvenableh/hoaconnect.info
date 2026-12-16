@@ -184,7 +184,6 @@ async function main() {
   const orgData: any = {
     name: ORG_NAME,
     slug: ORG_SLUG,
-    legal_name: "1033 Lenox Condominium Association, Inc.",
     type: "residential",
     street_address: "1033 Lenox Ave",
     city: "Miami Beach",

@@ -37,7 +37,7 @@
 
     <div class="landing-footer__credit">
       <p class="landing-footer__powered">powered by <strong>HOA Connect</strong></p>
-      <p class="landing-footer__copyright">&copy; {{ currentYear }} {{ organization?.name }}</p>
+      <p class="landing-footer__copyright">&copy; {{ currentYear }} {{ organization?.legal_name?.trim() || organization?.name }}</p>
       <p class="landing-footer__legal">
         <NuxtLink to="/privacy">Privacy</NuxtLink>
         <NuxtLink to="/terms">Terms</NuxtLink>
