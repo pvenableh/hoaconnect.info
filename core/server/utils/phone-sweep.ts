@@ -26,7 +26,7 @@ import { cleanPromptFiles } from "#core/server/utils/phone-media";
 import { deliverVoicemail } from "#core/server/utils/phone-notify";
 import { isStalePending, recoverStalePurchase } from "#core/server/utils/phone-state";
 import { releaseNumber } from "#core/server/utils/twilio-master";
-import { MAX_CALL_SECONDS } from "#core/shared/phone/limits";
+import { MAX_CALL_SECONDS, NOTIFY_CLAIM_MS } from "#core/shared/phone/limits";
 import { PHONE_HOLD_DAYS, phoneAddonsOf } from "#core/shared/phone/addons";
 
 const DAY = 86_400_000;
@@ -184,7 +184,7 @@ export async function sweepPhone(opts: { dry?: boolean; now?: Date } = {}): Prom
     voicemails: {
       collection: "phone_calls",
       filter: { _and: [{ outcome: { _eq: "voicemail" } }, { notified_at: { _null: true } }, { date_created: { _lte: new Date(nowMs - VOICEMAIL_AFTER).toISOString() } }, { date_created: { _gte: new Date(nowMs - VOICEMAIL_UNTIL).toISOString() } }] },
-      fields: ["id", "outcome", "notified_at", "date_created"],
+      fields: ["id", "outcome", "notified_at", "notify_claimed_at", "date_created"],
       sort: ["date_created"],
       limit: VOICEMAILS_PER_RUN * 3,
     },
@@ -195,7 +195,9 @@ export async function sweepPhone(opts: { dry?: boolean; now?: Date } = {}): Prom
   const voicemails: string[] = (read.voicemails ?? [])
     .filter((c: any) => {
       const at = instant(c.date_created);
-      return c.outcome === "voicemail" && !c.notified_at && Number.isFinite(at) && nowMs - at >= VOICEMAIL_AFTER && nowMs - at <= VOICEMAIL_UNTIL;
+      // Claimed within ten minutes: another server is telling them now.
+      const claimed = c.notify_claimed_at ? nowMs - instant(c.notify_claimed_at) >= NOTIFY_CLAIM_MS : true;
+      return c.outcome === "voicemail" && !c.notified_at && claimed && Number.isFinite(at) && nowMs - at >= VOICEMAIL_AFTER && nowMs - at <= VOICEMAIL_UNTIL;
     })
     .map((c: any) => String(c.id));
 

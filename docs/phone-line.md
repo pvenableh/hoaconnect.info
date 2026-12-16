@@ -66,6 +66,7 @@ one failure never stops the rest.
    time in a new month.
 5. **Voicemails.** Any over 10 minutes old and under 2 days with no
    `notified_at` is delivered (at most 20 a run; the claim makes it once).
+   One whose server stopped in the middle is sent once more.
 6. **Audio.** Custom voice files over a day old that no line points to are
    deleted.
 
@@ -123,8 +124,7 @@ email looked in a real mail app.
   `[phone-sweep] release failed` line. The number stays until the next clean run.
 - **A voicemail did not arrive.** The sweep sends it within about 25 minutes. A
   voicemail nobody can hear (no admin, no holder) is logged and left.
-- **A voicemail was never sent though `notified_at` is set.** The server stopped
-  between claiming it and sending it. It is not retried; the message is still on
-  the Voicemail page for whoever may hear it.
+- **Someone was told twice about one voicemail.** The server stopped in the
+  middle of sending it, so the sweep sent it once more. There is never a third.
 - **Spend looks wrong.** The number's monthly rent counts toward the limit, so the
   meter starts a little above zero. Twilio's figures can lag a few minutes.

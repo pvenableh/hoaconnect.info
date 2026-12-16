@@ -4318,8 +4318,10 @@ export interface PhoneCall {
 	voicemail_duration?: number | null;
 	transcription?: string | null;
 	transcription_status?: 'pending' | 'completed' | 'failed' | null;
-	/** @description The delivery claim */
+	/** @description When the people who may hear it were told. */
 	notified_at?: string | null;
+	/** @description A server is telling them now. Lapses after ten minutes. */
+	notify_claimed_at?: string | null;
 	/** @description First play by anyone allowed to hear it */
 	heard_at?: string | null;
 	date_created?: string | null;

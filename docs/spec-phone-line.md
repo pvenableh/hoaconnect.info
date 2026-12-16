@@ -156,7 +156,8 @@ If two rows ever share a key, the one with the older `date_created` wins everywh
 | `voicemail_duration` | integer | `input` readonly | Seconds |
 | `transcription` | text | `input-multiline` | |
 | `transcription_status` | string | `select-dropdown` | `pending` / `completed` / `failed` |
-| `notified_at` | timestamp | `datetime` | The delivery claim |
+| `notified_at` | timestamp | `datetime` | When the people who may hear it were told |
+| `notify_claimed_at` | timestamp | `datetime` | A server is telling them now; lapses after ten minutes |
 | `heard_at` | timestamp | `datetime` | First play by anyone allowed to hear it |
 | `date_created` | timestamp | | indexed |
 
@@ -432,9 +433,11 @@ It is the **only** rule used by the call list, the recording route, "heard", the
 
 `deliverVoicemail(callId)` in `core/server/utils/phone-notify.ts` (stub by PH.3, filled by PH.7):
 
-1. Claim: update the row where `notified_at` is empty, setting it to now. No row updated → return.
-2. Recipients: the audience, as user ids (`adminUserIds(orgId)` for admins). None → log and return.
+1. Return if `notified_at` is set, or `notify_claimed_at` is under ten minutes old. Claim: set `notify_claimed_at`, wait, read it back; not ours → return.
+2. Recipients: the audience, as user ids (`adminUserIds(orgId)` for admins). None → log, set `notified_at` and return.
 3. `notifyUsers()` with `category: "phone"`, `collection: "phone_calls"`, `item: callId`, `path: "/voicemail?call=<id>"`, and the email in §14.8. It already respects each person's preferences, scopes to the community, and sends no email from demo communities.
+
+4. Set `notified_at`. When step 1 took over a lapsed claim (a server stopped in the middle), it is set before step 3 instead: one more try and never a third, so a person is told twice at worst.
 
 Callers: `transcription`, `voicemail-complete` (out of order), and the sweep for voicemails over 10 minutes old with no `notified_at`.
 
@@ -632,7 +635,7 @@ Other add-ons are not affected. A community billed through a parent billing acco
 2. **Heal.** Add-on off but line `active`, or Twilio status behind: run `onPhoneLineOff`. Add-on on but line `suspended`: run `onPhoneLineOn`.
 3. **Stale purchases.** `pending` over 5 minutes: look for the number on the sub-account. Found → `active`. Not found → delete the row, or back to `released` if it has entries.
 4. **Usage.** `ensureUsageTriggers`, then `refreshUsage` for each active line with a call that began after 75 minutes before `usage_checked_at` (Twilio bills a call when it ends), and for every active line at the start of a month.
-5. **Voicemails.** Deliver any over 10 minutes old and under 2 days with no `notified_at`.
+5. **Voicemails.** Deliver any over 10 minutes old and under 2 days with no `notified_at` and no claim under ten minutes old.
 6. **Audio.** Delete prompt files over a day old that no line points to.
 
 Summary: counts of each. Nobody is emailed before a release; the page shows the date from the day the add-on goes off.

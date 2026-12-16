@@ -437,6 +437,13 @@ describe("step 5: voicemails", () => {
     expect(delivered).toEqual(["v-late"]);
   });
 
+  it("tries again one whose server stopped mid-way, and leaves one being sent now", async () => {
+    call("v-stopped", { notify_claimed_at: ago(12 * MIN) });
+    call("v-sending", { notify_claimed_at: ago(2 * MIN) });
+    expect((await sweepPhone({ now: NOW })).voicemails).toBe(1);
+    expect(delivered).toEqual(["v-stopped"]);
+  });
+
   it("a delivery that fails does not stop the next", async () => {
     call("v-1");
     call("v-2");

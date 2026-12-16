@@ -6,6 +6,9 @@ import type { PhoneUsageRow } from "./types";
 
 export const RING_SECONDS = 25;
 export const MAX_CALL_SECONDS = 3600;
+/** A server telling people about a voicemail has this long. After it, the server is taken to have stopped, and the sweep tries once more. */
+export const NOTIFY_CLAIM_MS = 10 * 60_000;
+
 /** Forwarded calls one line carries at once. The spend limit is read between calls, so this bounds what can run past it. */
 export const MAX_FORWARDED_CALLS = 10;
 /** A forwarded call still ringing after this long has ended without telling us. */

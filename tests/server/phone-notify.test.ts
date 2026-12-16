@@ -14,6 +14,7 @@ const h = vi.hoisted(() => ({
   failBoard: false,
   notified: [] as any[],
   notifyFails: false,
+  onNotify: null as null | (() => void),
   demo: false,
   admins: ["uAd", "uAd2"] as string[],
   writes: [] as any[],
@@ -29,6 +30,7 @@ vi.mock("#core/server/utils/demo", () => ({ shouldBlockDemoEmail: async () => h.
 vi.mock("#core/server/utils/notify", () => ({
   notifyUsers: async (o: any) => {
     if (h.notifyFails) throw Object.assign(new Error(`could not send: ${o.message}`), { name: "SendError" });
+    h.onNotify?.();
     h.notified.push(o);
     return { bell: o.recipientUserIds.length, push: 0, email: 0 };
   },
@@ -63,7 +65,7 @@ const directus = {
     // Select, then (optionally) wait for the other claimer to have selected too, then write.
     const hit = (h.rows[o.collection] ?? []).filter((r) => matches(r, o.query.filter));
     const b = h.barrier;
-    if (b && o.data.notified_at) {
+    if (b && o.data.notify_claimed_at) {
       if (++b.seen >= b.need) b.go();
       await b.open;
     }
@@ -92,6 +94,7 @@ const call = (over: Record<string, any> = {}) => ({
   transcription: SECRET,
   transcription_status: "completed",
   notified_at: null,
+  notify_claimed_at: null,
   ...over,
 });
 
@@ -119,6 +122,7 @@ beforeEach(() => {
   h.barrier = null;
   h.failBoard = false;
   h.notifyFails = false;
+  h.onNotify = null;
   h.demo = false;
   h.admins = ["uAd", "uAd2"];
   h.n = 0;
@@ -229,7 +233,7 @@ describe("deliverVoicemail: once", () => {
     h.barrier = { need: 2, seen: 0, open: new Promise<void>((r) => (go = r)), go: () => go() };
     await Promise.all([deliverVoicemail("call-1"), deliverVoicemail("call-1")]);
     // Both really did write (the claim is not atomic), and one of them noticed it had lost.
-    expect(h.writes.filter((w) => w.data.notified_at).length).toBe(2);
+    expect(h.writes.filter((w) => w.data.notify_claimed_at).length).toBe(2);
     expect(h.notified).toHaveLength(1);
   });
 
@@ -251,10 +255,50 @@ describe("deliverVoicemail: once", () => {
     h.failBoard = true;
     await deliverVoicemail("call-1");
     expect(h.notified).toEqual([]);
-    expect(h.rows.phone_calls[0].notified_at).toBeNull();
+    expect(h.rows.phone_calls[0]).toMatchObject({ notified_at: null, notify_claimed_at: null });
     h.failBoard = false;
     await deliverVoicemail("call-1");
     expect(h.notified).toHaveLength(1);
+  });
+
+  const minutesAgo = (n: number) => new Date(Date.now() - n * 60_000).toISOString();
+
+  it("a claim another server made just now is left to it", async () => {
+    world({ notify_claimed_at: minutesAgo(5) });
+    await deliverVoicemail("call-1");
+    expect(h.notified).toEqual([]);
+    expect(h.writes).toEqual([]);
+  });
+
+  it("a claim whose server stopped is taken over after ten minutes, once, even by two at a time", async () => {
+    world({ notify_claimed_at: minutesAgo(11) });
+    h.rows.hoa_members = Object.values(members);
+    let go!: () => void;
+    h.barrier = { need: 2, seen: 0, open: new Promise<void>((r) => (go = r)), go: () => go() };
+    await Promise.all([deliverVoicemail("call-1"), deliverVoicemail("call-1")]);
+    expect(h.notified).toHaveLength(1);
+    expect(told()).toEqual(["u-2"]);
+    expect(h.rows.phone_calls[0].notified_at).toBeTruthy();
+  });
+
+  it("the second try is marked before it sends, so there is never a third", async () => {
+    world({ notify_claimed_at: minutesAgo(11) });
+    h.onNotify = () => expect(h.rows.phone_calls[0].notified_at).toBeTruthy();
+    await deliverVoicemail("call-1");
+    expect(h.notified).toHaveLength(1);
+  });
+
+  it("the first try is marked only after it sends, so a server that stops leaves it to be tried again", async () => {
+    h.onNotify = () => expect(h.rows.phone_calls[0]).toMatchObject({ notified_at: null, notify_claimed_at: expect.any(String) });
+    await deliverVoicemail("call-1");
+    expect(h.notified).toHaveLength(1);
+    expect(h.rows.phone_calls[0].notified_at).toBeTruthy();
+  });
+
+  it("a send that throws is not repeated: some may have been told", async () => {
+    h.notifyFails = true;
+    await deliverVoicemail("call-1");
+    expect(h.rows.phone_calls[0].notified_at).toBeTruthy();
   });
 
   it("if sending fails after the claim, it does not throw and does not log the transcript", async () => {

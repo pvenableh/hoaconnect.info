@@ -317,7 +317,8 @@ async function createCalls(): Promise<void> {
   await createField(c, "voicemail_duration", { type: "integer", schema: { is_nullable: true }, meta: readonlyInput("Seconds.") });
   await createField(c, "transcription", { type: "text", schema: { is_nullable: true }, meta: { interface: "input-multiline", width: "full", note: "What the caller said. Never exported." } });
   await createField(c, "transcription_status", { type: "string", schema: { is_nullable: true }, meta: dropdown(["pending", "completed", "failed"]) });
-  await createField(c, "notified_at", { type: "timestamp", schema: { is_nullable: true }, meta: stamp("The delivery claim.") });
+  await createField(c, "notified_at", { type: "timestamp", schema: { is_nullable: true }, meta: stamp("When the people who may hear it were told.") });
+  await createField(c, "notify_claimed_at", { type: "timestamp", schema: { is_nullable: true }, meta: stamp("A server is telling them now. Lapses after ten minutes.") });
   await createField(c, "heard_at", { type: "timestamp", schema: { is_nullable: true }, meta: stamp("First play by anyone allowed to hear it.") });
   await addDateCreated(c, true);
 }
