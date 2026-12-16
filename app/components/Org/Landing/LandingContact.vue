@@ -8,7 +8,7 @@
     <div class="container mx-auto px-6">
       <div class="reveal max-w-3xl mx-auto text-center">
         <p class="landing-eyebrow mb-5">Contact</p>
-        <h2 class="landing-heading text-4xl sm:text-5xl">Get in Touch</h2>
+        <h2 class="landing-title">Get in Touch</h2>
         <div class="landing-rule mx-auto my-8" />
         <p class="landing-lede text-lg mb-14">
           Questions or need assistance? Our community management team is here to help.

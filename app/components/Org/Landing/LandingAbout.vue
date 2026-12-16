@@ -8,7 +8,7 @@
     <div class="container mx-auto px-6">
       <div class="reveal max-w-3xl mx-auto text-center">
         <p class="landing-eyebrow mb-5">The Community</p>
-        <h2 class="landing-heading text-4xl sm:text-5xl mb-8">About {{ organization.name }}</h2>
+        <h2 class="landing-title mb-8">About {{ organization.name }}</h2>
         <div class="landing-rule mx-auto mb-9" />
         <p class="landing-dropcap landing-lede text-lg sm:text-xl leading-relaxed text-left sm:text-center">
           {{ aboutText }}

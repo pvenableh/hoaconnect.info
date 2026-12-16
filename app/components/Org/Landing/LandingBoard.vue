@@ -11,7 +11,7 @@
     <div class="container mx-auto px-6">
       <div class="reveal max-w-2xl mx-auto text-center">
         <p class="landing-eyebrow mb-5">Governance</p>
-        <h2 class="landing-heading text-4xl sm:text-5xl">Board of Directors</h2>
+        <h2 class="landing-title">Board of Directors</h2>
         <div class="landing-rule mx-auto my-8" />
         <p class="landing-lede text-lg leading-relaxed mb-10">
           A dedicated group of residents who volunteer their time to guide our community.

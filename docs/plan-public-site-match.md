@@ -74,18 +74,17 @@ italic serif taglines, numbers in the side column.
 
 **Modern** becomes:
 
-| Role | Modern |
+| Role | Modern (as built, PS.4) |
 |---|---|
-| Ground | One white for every section (`--theme-bg-secondary` equals `--theme-bg-primary` on the landing). Sections part with a hairline and space, never a tint |
-| Panels, tiles, cards, callouts | White with a hairline border, where classic uses a grey fill. White on white |
-| Title | Proxima, uppercase, tracked about 0.16em, weight 400, a step smaller than classic (`clamp(1.5rem, 3.4vw, 2.25rem)`) because tracked capitals read large |
-| Subtitle and eyebrow | Uppercase, 11px, tracked 0.28em, muted ink instead of the accent |
-| Tagline | Not italic. Small uppercase, tracked, over the same hairline |
-| Numbers | Hidden, as now; the category stays as the label |
-| Modern dark | The same rule on one dark ground |
-
-The exact tracking and sizes are set by eye in PS.4 against 1033's content, in the browser, and written
-back into this table.
+| Ground | One ground for every section: `#ffffff`, or `#121417` in dark (`--theme-bg-secondary` equals `--theme-bg-primary`). Sections part with a hairline (`#e2e5e9`; gold `#e5e0d8`; dark `#2d3239`) and space, never a tint |
+| Panels, tiles, cards, callouts | The ground itself inside a hairline, 8px corners, no shadow at rest, where classic uses a grey fill |
+| Title | Proxima, uppercase, weight 400, tracked 0.16em, `clamp(1.5rem, 3.4vw, 2.25rem)` on 1.3, lines balanced. 24px at 390, 36px at 1440 |
+| Page title (`h1`, community pages) | The same, tracked 0.14em, `clamp(1.75rem, 4.4vw, 3rem)` on 1.2 |
+| Subtitle, eyebrow, category label | Uppercase, 11px on 1.6, tracked 0.28em, muted ink instead of the accent |
+| Tagline | Not italic. Uppercase, 12px on 1.8, tracked 0.18em, secondary ink, over the same hairline |
+| Numbers | Hidden; the category stays as the label |
+| Small ink | Muted and accent-as-text are darkened to pass AA on the ground: muted `#6b6e78` (gold `#707070`, dark `#868e96`), accent text `#0079a6` (gold `#7d6849`) |
+| Filled button | Dark ink `#121417` on the accent; white on cyan or gold was about 2:1 |
 
 ## 4. The builder: what the admin is asked, and what HOA Connect decides
 
@@ -185,4 +184,6 @@ free, Modern and Luxury on a paid plan), since the builder now makes each look a
 |---|---|---|
 | PS.0 | `c722b579` | Baseline as measurements, not screenshots (the browser tools could not save files): `docs/notes/public-site-match/measurements.md`, 1440 wide only. Adds three gaps §1 lacks: body 17px grey against 16px #454545, h2 `-0.48px` tracking, and 05's text column is only ~216px beside a ~860px photo. |
 | PS.1 | `c722b579` (swept into a meetings commit) and the one after | Model in `landing.ts` and `landing/ai.ts`: `LandingList`, `lists` with legacy load and mirror, `listColumns`, listing card rule, `listings` and `faq` numbered and banded. An unlabelled intro draws and uses up no number. |
+| PS.2 | `cf8e5609` (A), `ec482c0e` (B) | A: named type classes in `landing.css`; subtitle under the title; list-only measure. B: several lists, the `ruled` panel (`.landing-ruled`), columns worked out, numbers from `narrativeSections`, FAQ (classic, luxury) and listings in the numbered shell (`PageBlocks/Section.vue`, shared with pages), compact and unit cards. Classic titles have no tracking. 05's narrow text in the reference is an accident of `1fr 1fr`: the 16:9 photo stretches to the row's height and pushes its column past the container. Ours gives the list a third, never under 17rem. Body copy stays 17px: the reference's markup sets it so, and PS.0's 16px in 03 was the list. Modern keeps its centred FAQ head until PS.4. |
 | PS.3 | this commit | 1033's config lives in `scripts/data/1033-landing.json`; the seed's `--landing` writes only that, after a backup to `logs/`. 03 and 04 hold real lists, icons are lucide, listings sit after the FAQ. Stored numbers stay until the next push, because the deployed site draws only those |
+| PS.4 | this commit | Modern as in §3, for the landing and community pages, keyed on the nearest theme class in `landing.css`. The FAQ now uses the numbered shell in every style. New `.landing-label` (category) and `.page-label` (card labels). Contrast measured on every text node over a solid ground: light and dark, gold and default, 4.5:1 or better except Mapbox's own attribution on the dark map. Community pages were checked through `/ui-kit`'s sample blocks, not a stored page. Classic and luxury filled buttons still set white on the accent |

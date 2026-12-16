@@ -23,10 +23,10 @@
         <!-- Numbered label column (1033 style) — sticks beside the long copy column
              on desktop as you scroll. Empty spacer keeps copy aligned when absent. -->
         <div v-if="!fullWidth && showsLabel" class="landing-num-label reveal flex flex-col gap-2">
-          <span v-if="block.number_label" class="t-heading text-sm lg:text-[26px] lg:leading-6 t-text-accent">
-            {{ block.number_label }}
+          <span v-if="numberText" class="page-section__number t-heading text-sm lg:text-[26px] lg:leading-6 t-text-accent">
+            {{ numberText }}
           </span>
-          <span v-if="block.category" class="text-xs lg:text-sm lg:leading-3 tracking-wider uppercase t-text-tertiary">
+          <span v-if="block.category" class="landing-label">
             {{ block.category }}
           </span>
         </div>
@@ -36,10 +36,10 @@
 
         <!-- Full-width: the label sits inline above the content instead of a side column. -->
         <div v-if="fullWidth && showsLabel" class="reveal flex items-center gap-3 mb-6">
-          <span v-if="block.number_label" class="t-heading text-[26px] leading-6 t-text-accent">
-            {{ block.number_label }}
+          <span v-if="numberText" class="page-section__number t-heading text-[26px] leading-6 t-text-accent">
+            {{ numberText }}
           </span>
-          <span v-if="block.category" class="text-xs tracking-wider uppercase t-text-tertiary">
+          <span v-if="block.category" class="landing-label">
             {{ block.category }}
           </span>
         </div>
@@ -50,17 +50,11 @@
                width instead of leaving an empty media column. -->
           <div
             v-if="layout === 'text-image' || layout === 'image-text'"
-            :class="images[0] ? 'grid grid-cols-1 lg:grid-cols-2 gap-8 lg:gap-12 items-start' : ''"
+            :class="images[0] ? ['grid grid-cols-1 gap-8 lg:gap-12 items-start', besideCols] : ''"
           >
             <div :class="images[0] && layout === 'image-text' ? 'lg:order-2' : ''">
               <component :is="CopyBlock" />
-              <OrgLandingFeatureGrid
-                v-if="features.length"
-                :features="features"
-                :feature-style="featureStyle"
-                :columns="featureColumns"
-                :roomy="listOnly"
-              />
+              <component :is="Lists" />
               <component :is="Closer" />
             </div>
             <div v-if="images[0]" :class="layout === 'image-text' ? 'lg:order-1' : ''">
@@ -108,13 +102,7 @@
                 </p>
               </div>
             </div>
-            <OrgLandingFeatureGrid
-              v-if="features.length"
-              :features="features"
-              :feature-style="featureStyle"
-              :columns="featureColumns"
-              :roomy="listOnly"
-            />
+            <component :is="Lists" />
             <component :is="Closer" />
           </template>
 
@@ -140,13 +128,7 @@
                 </div>
               </div>
             </div>
-            <OrgLandingFeatureGrid
-              v-if="features.length"
-              :features="features"
-              :feature-style="featureStyle"
-              :columns="featureColumns"
-              :roomy="listOnly"
-            />
+            <component :is="Lists" />
             <component :is="Closer" />
           </template>
 
@@ -161,13 +143,7 @@
                 <span class="text-sm t-text-tertiary block">{{ s.label }}</span>
               </div>
             </div>
-            <OrgLandingFeatureGrid
-              v-if="features.length"
-              :features="features"
-              :feature-style="featureStyle"
-              :columns="featureColumns"
-              :roomy="listOnly"
-            />
+            <component :is="Lists" />
             <component :is="Closer" />
           </template>
 
@@ -198,13 +174,7 @@
                 </div>
               </div>
             </div>
-            <OrgLandingFeatureGrid
-              v-if="features.length"
-              :features="features"
-              :feature-style="featureStyle"
-              :columns="featureColumns"
-              :roomy="listOnly"
-            />
+            <component :is="Lists" />
             <component :is="Closer" />
           </template>
         </div>
@@ -215,13 +185,19 @@
 
 <script setup>
 import { h } from "vue";
+import { resolvedListColumns } from "#core/shared/utils/landing";
 import PageLinks from "~/components/PageBlocks/Links.vue";
+import LandingFeatureGrid from "./LandingFeatureGrid.vue";
 
 const props = defineProps({
   block: { type: Object, required: true },
   alt: { type: Boolean, default: false },
   /** Render inside the section above instead of opening a new one. */
   continues: { type: Boolean, default: false },
+  /** The number to draw, worked out from the section's place on the page
+   *  (`narrativeSections`); "" draws none. Left out (a community page), the
+   *  block's own `number_label` is drawn. */
+  number: { type: String, default: undefined },
   /** The URL for an image's file id. Default: the public Directus asset. A page's
    *  images are record files, served by the asset proxy or the public page-file route. */
   imageUrl: { type: Function, default: null },
@@ -232,11 +208,14 @@ const config = useRuntimeConfig();
 const layout = computed(() => props.block?.layout || "text-image");
 const images = computed(() => (Array.isArray(props.block?.images) ? props.block.images.filter((i) => i?.file) : []));
 const stats = computed(() => (Array.isArray(props.block?.stats) ? props.block.stats : []));
-const features = computed(() =>
-  Array.isArray(props.block?.features) ? props.block.features.filter((f) => f?.text || f?.title) : []
-);
-const featureStyle = computed(() => props.block?.feature_style || "list");
-const featureColumns = computed(() => props.block?.feature_columns || 2);
+/** The section's lists. A block saved before `lists` existed carries one in its `feature*` fields. */
+const lists = computed(() => {
+  const b = props.block || {};
+  const all = Array.isArray(b.lists)
+    ? b.lists
+    : [{ look: b.feature_style || "list", items: b.features || [], columns: b.feature_columns }];
+  return all.filter((l) => l?.items?.some((f) => f?.text || f?.title));
+});
 const fullWidth = computed(() => props.block?.full_width === true);
 
 // Written out rather than interpolated: Tailwind scans source text, so
@@ -249,18 +228,28 @@ const ASPECTS = {
   "3/4": "aspect-[3/4]",
 };
 const aspectClass = (img) => ASPECTS[img?.aspect] || "aspect-[21/12]";
+const numberText = computed(() => props.number ?? props.block?.number_label ?? "");
 /** A number or category is drawn. A continuing block draws none: it belongs to the label above. */
-const showsLabel = computed(() => !props.continues && !!(props.block?.number_label || props.block?.category));
-/** A list beside a photo: the photo goes wide and starts level with the title, and
- *  the tagline drops its rule because the list already ends on one. */
-const listBeside = computed(
-  () => /^(text-image|image-text)$/.test(layout.value) && !!images.value[0] && features.value.length > 0
-);
+const showsLabel = computed(() => !props.continues && !!(numberText.value || props.block?.category));
+const besidePhoto = computed(() => /^(text-image|image-text)$/.test(layout.value) && !!images.value[0]);
+/** A list beside a photo: the photo goes wide and starts level with the title. */
+const listBeside = computed(() => besidePhoto.value && lists.value.length > 0);
+/** The list keeps a third of the width, never under 17rem, and the photo takes the
+ *  rest. (The reference's own text column ends up at 216px by accident: its photo
+ *  stretches to the row's height and pushes out the `1fr` beside it.) */
+const besideCols = computed(() => {
+  if (!listBeside.value) return "lg:grid-cols-2";
+  return layout.value === "image-text"
+    ? "lg:grid-cols-[minmax(0,2fr)_minmax(17rem,1fr)]"
+    : "lg:grid-cols-[minmax(17rem,1fr)_minmax(0,2fr)]";
+});
+/** Hairline rows beside a photo already end on a line, so the tagline drops its own. */
+const taglinePlain = computed(() => listBeside.value && lists.value.at(-1)?.look === "list");
 /** A title and a plain list, nothing else: a narrow column reads better than a full one. */
 const listOnly = computed(
   () =>
-    features.value.length > 0 &&
-    ["list", "bullets"].includes(featureStyle.value) &&
+    lists.value.length > 0 &&
+    lists.value.every((l) => ["list", "bullets"].includes(l.look)) &&
     !props.block?.body &&
     !images.value.length &&
     !(layout.value === "stats" && stats.value.length)
@@ -307,6 +296,17 @@ const CopyBlock = () => {
   ]);
 };
 
+/** Every list in the section, in order. Without a photo the copy has the whole
+ *  width, so the layout no longer holds the columns to one. */
+const Lists = () =>
+  lists.value.map((list, i) =>
+    h(LandingFeatureGrid, {
+      key: i,
+      list,
+      columns: resolvedListColumns(list, besidePhoto.value ? layout.value : null),
+    })
+  );
+
 /**
  * How a section signs off: an optional tinted callout, then the optional italic
  * tagline. Every layout branch ended with the same tagline markup copy-pasted
@@ -334,7 +334,7 @@ const Closer = () => {
     props.block.tagline
       ? h(
           "p",
-          { class: ["section-tagline landing-tagline reveal", listBeside.value ? "landing-tagline--plain" : ""] },
+          { class: ["section-tagline landing-tagline reveal", taglinePlain.value ? "landing-tagline--plain" : ""] },
           props.block.tagline
         )
       : null,

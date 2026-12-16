@@ -9,7 +9,7 @@
       <div class="max-w-3xl mx-auto">
         <div class="text-center mb-12">
           <p class="landing-eyebrow mb-5">Latest</p>
-          <h2 class="landing-heading text-4xl sm:text-5xl">Community News</h2>
+          <h2 class="landing-title">Community News</h2>
           <div class="landing-rule mx-auto mt-8" />
         </div>
         <div class="space-y-3">

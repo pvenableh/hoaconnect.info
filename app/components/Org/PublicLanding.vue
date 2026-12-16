@@ -224,7 +224,7 @@
         <div class="container mx-auto px-6">
           <div class="reveal max-w-2xl mx-auto text-center">
             <p class="landing-eyebrow mb-5">Management</p>
-            <h2 class="landing-heading text-3xl sm:text-4xl">Professionally Managed</h2>
+            <h2 class="landing-title">Professionally Managed</h2>
             <div class="landing-rule mx-auto my-7" />
             <p class="landing-lede text-lg">
               {{ organization.name }} is professionally managed by
