@@ -184,6 +184,7 @@ export function paperEmailParts(input: Pick<PaperSendInput, "kind" | "status" | 
   return {
     subject: e.subject,
     heading: e.heading,
+    preheader: [e.intro, e.when].filter(Boolean).join(" "),
     bodyHtml: text
       .split("\n")
       .filter((l, i, a) => l.trim() || (a[i - 1] ?? "").trim())
@@ -194,8 +195,9 @@ export function paperEmailParts(input: Pick<PaperSendInput, "kind" | "status" | 
       name: "meeting-paper",
       source: meetingPaperMjml,
       vars: {
-        kindWord: esc(e.kindWord),
-        heading: esc(e.heading),
+        paperHeading: input.kind === "agenda" ? "Agenda" : "",
+        title: esc(e.letterTitle),
+        subtitle: esc(e.kindWord),
         intro: esc(e.intro),
         factRows: paperFactRows(e),
         paperHtml: paperEmailBodyHtml(e.rows),
@@ -302,10 +304,10 @@ export async function sendPaperNotice(input: PaperSendInput): Promise<PaperSendR
         bodyHtml: parts.bodyHtml,
         cta: parts.cta,
         emailType: "notice",
-        badgeLabel: input.kind === "minutes" ? "Minutes" : "Agenda",
         category: CATEGORY,
         contentPartial: parts.contentPartial,
-        orgLayout: true,
+        letter: true,
+        preheader: parts.preheader,
       });
     } catch (e) {
       emailError = String((e as Error)?.message || e);

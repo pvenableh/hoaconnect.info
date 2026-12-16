@@ -1,6 +1,7 @@
 import { readItems, readUsers } from "@directus/sdk";
 import type { HoaOrganization, BlockSetting } from "#core/types/directus";
 import { resolveEmailBranding } from "./email-branding";
+import { loadEmailBoard } from "./email-board";
 import {
   buildEmailHtml,
   buildEmailText,
@@ -96,6 +97,14 @@ export interface BrandedTransactionalOptions {
    * they did; the meeting papers' email turns it on (docs/plan-meeting-papers.md §7).
    */
   orgLayout?: boolean;
+  /**
+   * Send it as a letter from the board, whatever the community's layout: the white classic page with its
+   * logo, "to the attention of" the person and their unit, "Sincerely" from the board and its members by
+   * name. Implies `orgLayout`. The agenda and minutes email uses it.
+   */
+  letter?: boolean;
+  /** The inbox preview line, in place of the start of the body. */
+  preheader?: string;
 }
 
 type OrgRow = HoaOrganization & { settings?: BlockSetting | string | null };
@@ -146,6 +155,39 @@ export function partialWithCta(
   };
 }
 
+/** The greeting's values: the name, and the unit for the "to the attention of" line. */
+function letterValues(userId: string, firstName: string | undefined, units: Map<string, string>): Record<string, string> {
+  return { ...(firstName ? { first_name: firstName } : {}), ...(units.get(userId) ? { unit: units.get(userId)! } : {}) };
+}
+
+/** A letter's sign-off (the board in office today) and each recipient's unit: two reads, however many people. Either failing leaves its line out. */
+async function letterParts(admin: ReturnType<typeof getTypedDirectus>, orgId: string, orgName: string, userIds: string[]) {
+  const boardMembers = await loadEmailBoard(admin as never, orgId).catch((e) => {
+    console.warn("[transactional-email] board read failed; signing without the names", e);
+    return [];
+  });
+  const units = new Map<string, string>();
+  try {
+    const rows = (await admin.request(
+      readItems("hoa_members", {
+        filter: { organization: { _eq: orgId }, user: { _in: userIds } } as any,
+        fields: ["id", "user", { units: ["is_primary_unit", "end_date", { unit_id: ["unit_number"] }] }] as any,
+        limit: -1,
+      })
+    )) as unknown as Array<{ user?: string | { id: string } | null; units?: Array<{ is_primary_unit?: boolean | null; end_date?: string | null; unit_id?: { unit_number?: string | null } | null }> }>;
+    const today = new Date().toISOString().slice(0, 10);
+    for (const r of rows || []) {
+      const user = typeof r.user === "string" ? r.user : r.user?.id;
+      const current = (r.units ?? []).filter((x) => x?.unit_id?.unit_number && !(x.end_date && x.end_date.slice(0, 10) < today));
+      const unit = (current.find((x) => x.is_primary_unit) ?? current[0])?.unit_id?.unit_number;
+      if (user && unit) units.set(user, String(unit));
+    }
+  } catch (e) {
+    console.warn("[transactional-email] unit read failed; addressing without it", e);
+  }
+  return { units, sign: { salutation: "Sincerely", signature: `${orgName} Board of Directors`.trim(), boardMembers } };
+}
+
 /** Returns how many emails SendGrid accepted. */
 export async function sendBrandedTransactionalEmail(opts: BrandedTransactionalOptions): Promise<number> {
   const asked = [...new Set((opts.recipientUserIds || []).filter(Boolean))].filter(
@@ -167,6 +209,7 @@ export async function sendBrandedTransactionalEmail(opts: BrandedTransactionalOp
   const appUrl = (config.public.appUrl as string) || "";
   const directusUrl = config.directus.url;
   const admin = getTypedDirectus();
+  const dressed = !!(opts.orgLayout || opts.letter);
 
   // Org (with the settings JSON that holds the branding defaults).
   let org: OrgRow | null = null;
@@ -175,8 +218,8 @@ export async function sendBrandedTransactionalEmail(opts: BrandedTransactionalOp
       readItems("hoa_organizations", {
         filter: { id: { _eq: opts.organizationId } },
         fields: [
-          "id", "name", "legal_name", "slug", "external_url", "email", "street_address", "city", "state", "zip",
-          { settings: ["id", { logo: ["id", "width", "height"] }, "title", "header_text", "homepage_url", "footer_image", "colors", "theme", "from_name", "from_email", "email_domain_verified", ...(opts.orgLayout ? ["email_layout", "email_footer_text"] : [])] },
+          "id", "name", "legal_name", "slug", "external_url", "email", "street_address", "city", "state", "zip", ...(opts.letter ? ["phone"] : []),
+          { settings: ["id", { logo: ["id", "width", "height"] }, "title", "header_text", "homepage_url", "footer_image", "colors", "theme", "from_name", "from_email", "email_domain_verified", ...(dressed ? ["email_layout", "email_footer_text"] : [])] },
         ] as any,
         limit: 1,
       })
@@ -237,6 +280,8 @@ export async function sendBrandedTransactionalEmail(opts: BrandedTransactionalOp
     ...org,
     settings: (org.settings && typeof org.settings === "object" ? org.settings : null) as BlockSetting | null,
   };
+  if (opts.letter) orgForEmail.settings = { ...(orgForEmail.settings ?? {}), email_layout: "classic" } as BlockSetting;
+  const letter = opts.letter ? await letterParts(admin, opts.organizationId, org.name || "", users.map((u) => u.id)) : null;
 
   const content = transactionalContent(opts, { appUrl, slug, settings: orgForEmail.settings });
   const contentPartial = partialWithCta(opts.contentPartial, opts.cta, { appUrl, slug });
@@ -286,7 +331,9 @@ export async function sendBrandedTransactionalEmail(opts: BrandedTransactionalOp
         headerText: branding.headerText,
         footerImage: branding.footerImage,
         homepageUrl: branding.homepageUrl,
-        ...(opts.orgLayout ? { footerText: branding.footerText } : {}),
+        ...(dressed ? { footerText: branding.footerText } : {}),
+        ...(opts.preheader ? { preheader: opts.preheader } : {}),
+        ...(letter ? { ...letter.sign, lightOnly: true, mergeValues: letterValues(u.id, recipientFirstName, letter.units) } : {}),
         complianceFooter,
         contentPartial,
         badgeLabel: opts.badgeLabel,
@@ -299,6 +346,7 @@ export async function sendBrandedTransactionalEmail(opts: BrandedTransactionalOp
         recipientFirstName,
         directusUrl,
         complianceFooter,
+        ...(letter?.sign ?? {}),
       });
       await sendOrganizationEmail({
         to: u.email,

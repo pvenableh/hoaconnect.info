@@ -71,6 +71,12 @@ interface EmailTemplateOptions {
   contentPartial?: { name: string; source: string; vars: PartialVars } | null;
   /** The header badge's text, in place of the email type's own ("Notice", "Reminder"). */
   badgeLabel?: string | null;
+  /** The name under the closing, in place of the org's ("Lenox Plaza Association Board of Directors"). Classic layout and the text part. */
+  signature?: string | null;
+  /** The inbox preview line (plain text), in place of the start of `content`. */
+  preheader?: string | null;
+  /** Classic layout: ask the mail app not to recolour the page in dark mode. */
+  lightOnly?: boolean;
 }
 
 // Email type configurations with colors and styling.
@@ -863,6 +869,12 @@ export function buildEmailHtml(
   return html;
 }
 
+/** The inbox preview line: the given one (escaped here), else the start of the content. */
+function preheaderText(options: Pick<EmailTemplateOptions, "preheader" | "content">): string {
+  if (options.preheader) return escapeHtml(options.preheader.trim());
+  return options.content.replace(/<[^>]*>/g, "").substring(0, 100).trim();
+}
+
 /** What the branded footer needs; a subset of EmailTemplateOptions. */
 type FooterOptions = Pick<
   EmailTemplateOptions,
@@ -875,6 +887,7 @@ type FooterOptions = Pick<
   | "homepageUrl"
   | "footerText"
   | "complianceFooter"
+  | "signature"
 >;
 
 // ── The classic layout (block_settings.email_layout = 'classic') ───────────
@@ -912,7 +925,7 @@ function buildClassicFooterMjml(
               })
               .join("");
             return `
-      <mj-section padding="0" text-align="left">${cols}
+      <mj-section padding="${options.signature ? "0 0 8px 0" : "0"}" text-align="left">${cols}
       </mj-section>`;
           })
           .join("")
@@ -941,6 +954,7 @@ function buildClassicFooterMjml(
     CLASSIC_PARTIALS.footer,
     {
       orgName: v.orgName,
+      signature: options.signature ? escapeHtml(options.signature) : v.orgName,
       salutation: v.closing,
       boardRows: boardRowsMjml,
       contactRow,
@@ -1025,6 +1039,7 @@ function buildClassicEmailMjml(options: EmailTemplateOptions): string {
           greetingPadding: "0 32px 16px 32px",
           headingFont: fonts.heading,
           accentColor: brand.accentColor,
+          linkColor: resolveLinkColor(emailType, settings),
           buttonBg: brand.accentColor,
           buttonColor: onColor(brand.accentColor),
           ...contentPartial.vars,
@@ -1037,10 +1052,11 @@ function buildClassicEmailMjml(options: EmailTemplateOptions): string {
   return composeEmail(
     {
       subject,
-      preheader: content.replace(/<[^>]*>/g, "").substring(0, 100).trim(),
+      preheader: preheaderText(options),
       webFonts: fonts.webFonts.map((f) => `<mj-font name="${f.name}" href="${f.href}" />`).join("\n    "),
       bodyFont: fonts.body,
       webViewHref: bannerHref || "",
+      lightOnly: options.lightOnly ?? false,
     },
     {
       header: classicHeaderMjml(organization, directusUrl, homepageUrl, fonts.heading, processHeaderText(headerText, orgName, organization.legal_name)),
@@ -1229,7 +1245,7 @@ export function buildEmailMjml(options: EmailTemplateOptions): string {
   const mjmlTemplate = composeEmail(
     {
       subject,
-      preheader: content.replace(/<[^>]*>/g, "").substring(0, 100).trim(),
+      preheader: preheaderText(options),
       webFonts: fonts.webFonts.map((f) => `<mj-font name="${f.name}" href="${f.href}" />`).join("\n    "),
       bodyFont: fonts.body,
       bodyBg: isBasic ? "#ffffff" : "#f3f4f6",
@@ -1351,7 +1367,7 @@ export function buildEmailText(options: EmailTemplateOptions): string {
   text += `${plainContent}\n\n`;
 
   // Salutation
-  const sign = signatureLines(finalSalutation, orgName);
+  const sign = signatureLines(finalSalutation, options.signature || orgName);
   text += `${sign.closing}\n${sign.signature}\n\n`;
 
   // Board members

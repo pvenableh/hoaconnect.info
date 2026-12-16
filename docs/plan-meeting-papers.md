@@ -187,6 +187,11 @@ the tests are.
 
 ## 7. The email
 
+> **Changed 2026-12-15 (Peter: "The original looks better").** The email is a letter for every community, whatever its
+> layout setting (`letter: true` in `transactional-email.ts`): the white classic page that stays white in dark mode, the
+> recipient's unit, date/time/place as bullets, the numbered agenda, two plain links instead of buttons, and "Sincerely"
+> with the board in office by name. Minutes carry no video link. Where the text below differs, this note is right.
+
 One new MJML template, `meeting-paper.mjml`, in the org's layout (themed or classic) with its
 header line, footer photo and footer text.
 

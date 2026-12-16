@@ -1,7 +1,7 @@
 /**
- * The meeting paper email through the real send path, in the themed and the
- * classic layout (docs/plan-meeting-papers.md §7): the org's header line and footer
- * text, one button into the app and one for the PDF, the PDF linked and never
+ * The meeting paper email through the real send path, for a themed and a classic
+ * community (docs/plan-meeting-papers.md §7): a letter either way, with the unit, the
+ * board's names, one link into the app and one for the PDF, the PDF linked and never
  * attached, a plain-text part, and every value escaped.
  * Set DUMP_PAPER_EMAIL=/some/dir to write each rendered email there for looking at.
  */
@@ -30,6 +30,10 @@ const base = {
 const THEMED = { ...base, settings: { from_name: "Lenox Plaza", header_text: "Your community, in one place", email_footer_text: "Questions? Ask the board.", colors: [{ primary: "#1e3a8a", secondary: "#1e3a8a", accent: "#f59e0b" }] } };
 const CLASSIC = { ...base, settings: { ...THEMED.settings, email_layout: "classic" } };
 let org: any = THEMED;
+let boardFails = false;
+const term = (id: string, first: string, last: string, title: string, icon: string | null = null) => ({ id, status: "published", sort: 1, title, icon, term_start: "2020-01-01", term_end: null, hoa_member: { id: `m-${id}`, first_name: first, last_name: last } });
+const BOARD = [term("1", "Lee", "Park", "president"), term("2", "Dana", "O'Kim", "treasurer"), term("3", "Sam", "Ortiz", "member")];
+const UNITS = [{ id: "m1", user: "u1", units: [{ is_primary_unit: true, end_date: "2021-01-01", unit_id: { unit_number: "101" } }, { is_primary_unit: false, end_date: null, unit_id: { unit_number: "314" } }] }];
 
 beforeAll(async () => {
   await import("#core/server/utils/transactional-email");
@@ -38,12 +42,18 @@ beforeAll(async () => {
 beforeEach(async () => {
   sent.length = 0;
   org = THEMED;
+  boardFails = false;
   vi.stubGlobal("useRuntimeConfig", () => ({ public: { appUrl: "https://app.test" }, directus: { url: "https://d.test", staticToken: "t" } }));
   for (const m of ["info", "warn", "log"] as const) vi.spyOn(console, m).mockImplementation(() => {});
   const directus = fakeDirectus(new MemoryStore(), { org: THEMED, members: [] });
   const request = directus.request.bind(directus);
   directus.request = async (op: any) => {
     if (op.op === "readItems" && op.collection === "hoa_organizations") return [structuredClone(org)];
+    if (op.op === "readItems" && op.collection === "hoa_board_members") {
+      if (boardFails) throw new Error("403");
+      return BOARD;
+    }
+    if (op.op === "readItems" && op.collection === "hoa_members" && op.query?.filter?.user) return UNITS;
     if (op.op === "readUsers") return [{ id: "u1", email: "pat@example.com", first_name: "Pat", notification_preferences: null }].filter((u) => (op.query?.filter?.id?._in ?? []).includes(u.id));
     return request(op);
   };
@@ -65,7 +75,7 @@ async function send(kind: "agenda" | "minutes", over: Record<string, any> = {}) 
   });
   const n = await sendBrandedTransactionalEmail({
     organizationId: "org-a", recipientUserIds: ["u1"], subject: p.subject, heading: p.heading, bodyHtml: p.bodyHtml,
-    cta: p.cta, emailType: "notice", badgeLabel: kind === "minutes" ? "Minutes" : "Agenda", category: "meeting", contentPartial: p.contentPartial, orgLayout: true,
+    cta: p.cta, emailType: "notice", category: "meeting", contentPartial: p.contentPartial, letter: true, preheader: p.preheader,
   });
   const dir = process.env.DUMP_PAPER_EMAIL;
   if (dir) {
@@ -83,7 +93,7 @@ describe.each([
     org = which;
   });
 
-  it("an agenda: the subject, the paper whole, the org's header and footer, two buttons", async () => {
+  it("an agenda: the subject, the paper whole, the org's header and footer, two links", async () => {
     expect(await send("agenda")).toBe(1);
     const { html, text, subject, attachments } = sent[0];
     expect(subject).toBe("Agenda: Board of Directors Meeting, Jan 14");
@@ -107,7 +117,30 @@ describe.each([
     expect(html).toContain('href="https://app.test/lenox/meetings"');
   });
 
-  it("no stored PDF, no PDF button", async () => {
+  it("is a letter: to the person and their unit, signed by the board, white in dark mode", async () => {
+    await send("agenda");
+    const { html, text } = sent[0];
+    expect(html).toContain("To the attention of <strong>Pat</strong> @ unit <strong>314</strong>");
+    expect(html).toContain("Board of Directors Meeting: January 14, 2027");
+    expect(html).toContain("Sincerely,");
+    expect(html).toContain("Lenox Plaza Board of Directors");
+    for (const name of ["Lee Park", "Dana O", "Sam Ortiz"]) expect(html).toContain(name);
+    expect(html).toContain('<meta name="color-scheme" content="light only"');
+    expect(html).not.toContain("📋");
+    expect(html).toContain("Below are the meeting's date, time and agenda. Thursday");
+    expect(text).toContain("Sincerely,\nLenox Plaza Board of Directors");
+    expect(text).toContain("Lee Park - President");
+  });
+
+  it("still goes out, unsigned by name, when the board can't be read", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    boardFails = true;
+    expect(await send("agenda")).toBe(1);
+    expect(sent[0].html).toContain("Lenox Plaza Board of Directors");
+    expect(sent[0].html).not.toContain("Lee Park");
+  });
+
+  it("no stored PDF, no PDF link", async () => {
     await send("agenda", { pdfFileId: null });
     expect(sent[0].html).not.toContain("Download the PDF");
     expect(sent[0].html).not.toContain("/files/");

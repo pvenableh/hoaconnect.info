@@ -41,6 +41,8 @@ describe("the body", () => {
     expect(titles).toEqual(expect.arrayContaining(["Decisions at a glance"]));
     expect(e.rows.every((r) => r.kind === "table")).toBe(true);
     expect(e.more).toBe("Read the full minutes");
+    // The meeting is over: no video link.
+    expect(paperFactRows(e)).not.toContain("zoom.us");
     expect(e.openLabel).toBe("Read the full minutes");
     // The discussion is not in the email.
     expect(e.rows.some((r) => r.kind === "paragraph" || r.kind === "section")).toBe(false);
@@ -51,18 +53,26 @@ describe("the body", () => {
     expect(e.when).toBe("Thursday, January 14, 2027 · 7:00 PM to 8:30 PM");
     expect(e.where).toBe("Clubhouse, 1033 Lenox Ave");
     expect(paperFactRows(e)).toContain('href="https://zoom.us/j/84213005512?pwd=Qm9hcmRSb29t"');
+    expect(paperFactRows(e)).toMatch(/Date:.*Thursday, January 14, 2027<[\s\S]*Time:.*7:00 PM to 8:30 PM<[\s\S]*Location:.*Clubhouse[\s\S]*Zoom link:/);
+    expect(paperFactRows({ ...e, joinUrl: "https://meet.example.com/zoom.us/j/1" })).toContain("Video link:");
     const odd = meetingPaperEmail(input({ meeting: { ...MEETING, virtual_url: "javascript:alert(1)" } }));
     expect(paperFactRows(odd)).not.toContain("href=");
     expect(safeHref("javascript:alert(1)")).toBeNull();
     expect(safeHref(' https://x.test/a"b ')).toBeNull();
   });
 
-  it("a revised paper says it was updated", () => {
-    expect(meetingPaperEmail(input({ revised: true })).intro).toContain("was updated");
-    expect(meetingPaperEmail(input()).intro).toContain("is posted");
+  it("the letter's title carries the date once", () => {
+    expect(meetingPaperEmail(input()).letterTitle).toBe("Board of Directors Meeting: January 14, 2027");
+    expect(meetingPaperEmail(input({ meeting: { ...MEETING, title: "Board Meeting: January 14, 2027" } })).letterTitle).toBe("Board Meeting: January 14, 2027");
+    expect(meetingPaperEmail(input({ meeting: { ...MEETING, meeting_date: null } })).letterTitle).toBe("Board of Directors Meeting");
   });
 
-  it("two buttons are named: open it, and the PDF", () => {
+  it("a revised paper says it was updated", () => {
+    expect(meetingPaperEmail(input({ revised: true })).intro).toContain("was updated");
+    expect(meetingPaperEmail(input()).intro).toBe("Below are the meeting's date, time and agenda.");
+  });
+
+  it("two links are named: open it, and the PDF", () => {
     const e = meetingPaperEmail(input());
     expect([e.openLabel, e.pdfLabel]).toEqual(["Open the agenda", "Download the PDF"]);
   });
