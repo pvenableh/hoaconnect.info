@@ -205,6 +205,7 @@ Nothing under `app/components/ui/` is touched.
 - M1 done 2026-12-16: result in §5.5; §3 copy reworded to match.
 - M3 done (`01f55d70`), M4 done (`9c6c2d4d`), M5 done: header, hero, first photograph, the three chapters with their screens, the photo slots, the assistant section and its demo.
 - M7 done: scroll-linked motion in `useMarketingMotion.ts`, nothing animates on entry; the hero and chapters use CSS sticky.
+- M8 done: `ResidentPortalMock.vue` removed (the other four mocks stay: `/property-managers` still uses them); the page's title, description and social tags come from `MARKETING_SEO`; `/property-managers`, `/your-data`, `/privacy` and `/terms` carry `MarketingHeader` (section links off) and `MarketingFooter`. A proper 1200x630 social image is still needed (`/images/cta-bg.webp` stands in).
 - M2 done 2026-12-16 (`e3702b03`): real Modern and Classic look classes, `useMarketingLook`, `LookSwitch.vue`. The page is reached locally with the `hoaconnect-marketing` preview server.
 
 ### What differs from this plan

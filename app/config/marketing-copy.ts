@@ -19,6 +19,15 @@ export const MARKETING_HEADER = {
   signIn: "Sign in",
 } as const;
 
+// The page's title, description and social image. The image is the existing
+// courtyard photograph; a proper 1200x630 social image is still to be made.
+export const MARKETING_SEO = {
+  title: "HOA Connect | The well-run building",
+  description:
+    "Dues that add up, decisions on the record, a phone that gets answered. HOA Connect gives your board one place to run the building well.",
+  image: "/images/cta-bg.webp",
+} as const;
+
 export const MARKETING_HERO = {
   eyebrow: "HOA Connect",
   headline: "The well-run building.",

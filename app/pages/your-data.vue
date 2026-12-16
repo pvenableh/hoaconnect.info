@@ -15,60 +15,7 @@
 -->
 <template>
   <div class="sell-sheet t-bg min-h-screen">
-    <!-- Floating Navigation -->
-    <nav
-      class="floating-nav fixed top-0 left-0 right-0 z-50 px-6 py-4 transition-all duration-500"
-      :class="[
-        showNav ? 'translate-y-0 opacity-100' : '-translate-y-full opacity-0',
-        scrolledPastHero
-          ? 'bg-[var(--theme-bg-overlay)] landing-blur-md shadow-sm'
-          : '',
-      ]"
-    >
-      <div class="max-w-6xl mx-auto flex items-center justify-between">
-        <NuxtLink
-          to="/"
-          class="t-heading text-xl font-light t-text hover:t-text-accent transition-colors"
-        >
-          HOA Connect
-        </NuxtLink>
-        <div class="flex items-center gap-6">
-          <!-- allow-raw-button: a text link -->
-          <button
-            @click="scrollTo(exportRef)"
-            class="text-sm t-text-secondary hover:t-text transition-colors hidden sm:block"
-          >
-            What's in an export
-          </button>
-          <!-- allow-raw-button: a text link -->
-          <button
-            @click="scrollTo(gapsRef)"
-            class="text-sm t-text-accent hover:opacity-80 transition-opacity hidden sm:block"
-          >
-            What we don't promise
-          </button>
-          <a
-            :href="loginUrl"
-            class="text-sm t-text-secondary hover:t-text transition-colors hidden sm:block"
-          >
-            Sign in
-          </a>
-          <NuxtLink
-            to="/"
-            class="group flex items-center gap-2 px-4 py-2 rounded-full border t-border hover:t-border-accent transition-all duration-300"
-          >
-            <Icon
-              name="i-heroicons-arrow-left"
-              class="w-4 h-4 t-text-tertiary group-hover:t-text-accent group-hover:-translate-x-1 transition-all duration-300"
-            />
-            <span
-              class="text-sm t-text-secondary group-hover:t-text-accent transition-colors"
-              >Overview</span
-            >
-          </NuxtLink>
-        </div>
-      </div>
-    </nav>
+    <MarketingHeader :section-links="false" />
 
     <!-- Hero -->
     <section
@@ -95,15 +42,15 @@
 
       <div class="hero-content text-center relative z-10 lg:-mt-32">
         <div
-          class="hero-badge inline-flex items-center gap-2 px-4 py-2 rounded-full border border-gold/30 bg-gold/10 mb-8 opacity-0"
+          class="hero-badge inline-flex items-center gap-2 px-4 py-2 rounded-full border t-border-accent t-bg-accent/10 mb-8 opacity-0"
         >
-          <Icon name="i-heroicons-lock-open" class="w-4 h-4 text-gold" />
-          <span class="text-xs tracking-[0.2em] uppercase text-gold"
+          <Icon name="i-heroicons-lock-open" class="w-4 h-4 t-text-accent" />
+          <span class="text-xs tracking-[0.2em] uppercase t-text-accent"
             >The continuity guarantee</span
           >
         </div>
         <h1
-          class="hero-title t-heading text-[clamp(2.5rem,10vw,5rem)] font-light tracking-tight leading-[0.9] mb-8 opacity-0 text-cream"
+          class="hero-title t-heading text-[clamp(2.5rem,10vw,5rem)] font-light tracking-tight leading-[0.9] mb-8 opacity-0 t-text-inverse"
         >
           It's yours.<br />
           <span class="t-text-accent">Take it anytime.</span>
@@ -112,7 +59,7 @@
           class="hero-divider w-16 h-px t-bg-accent mx-auto mb-4 lg:mb-8 opacity-0 scale-x-0"
         ></div>
         <p
-          class="hero-tagline text-[clamp(1rem,2vw,1.25rem)] font-light text-cream-alt opacity-0 max-w-2xl mx-auto"
+          class="hero-tagline text-[clamp(1rem,2vw,1.25rem)] font-light mk-on-wash-alt opacity-0 max-w-2xl mx-auto"
         >
           Every record your community creates here belongs to your community —
           exportable in one click, in a format you can actually use, without
@@ -126,7 +73,7 @@
           >Read the whole thing</span
         >
         <div
-          class="w-px h-10 bg-gradient-to-b from-gold to-transparent scroll-line"
+          class="w-px h-10 mk-scroll-line scroll-line"
         ></div>
       </div>
     </section>
@@ -619,7 +566,7 @@
     <!-- Closing -->
     <section
       ref="ctaRef"
-      class="section relative py-32 lg:py-40 px-6 lg:px-16 bg-[#111827] text-cream overflow-hidden"
+      class="section relative py-32 lg:py-40 px-6 lg:px-16 mk-wash-ground t-text-inverse overflow-hidden"
     >
       <div class="max-w-3xl mx-auto text-center relative z-10">
         <h2
@@ -628,7 +575,7 @@
           Fire us and keep everything.
         </h2>
         <p
-          class="cta-body text-[1.0625rem] leading-relaxed text-cream mb-12 opacity-0"
+          class="cta-body text-[1.0625rem] leading-relaxed t-text-inverse mb-12 opacity-0"
         >
           It's a strange thing to advertise. It's also the only version of this
           promise that means anything — and the reason a good management company
@@ -654,12 +601,14 @@
           </NuxtLink>
         </div>
         <p
-          class="cta-address text-sm tracking-wide text-cream-alt opacity-0 mt-12 uppercase"
+          class="cta-address text-sm tracking-wide mk-on-wash-alt opacity-0 mt-12 uppercase"
         >
           hoaconnect.info · Built in Miami Beach
         </p>
       </div>
     </section>
+
+    <MarketingFooter />
   </div>
 </template>
 
@@ -677,9 +626,6 @@ import {
 } from "#core/shared/export/collections";
 import { EXPORT_TTL_DAYS } from "#core/shared/export/manifest";
 
-const config = useRuntimeConfig();
-const appUrl = (config.public.appUrl || "").replace(/\/$/, "");
-const loginUrl = `${appUrl}/auth/login`;
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -879,26 +825,10 @@ const gapsRef = ref(null);
 const earlyAccessRef = ref(null);
 const ctaRef = ref(null);
 
-const showNav = ref(false);
-const scrolledPastHero = ref(false);
-
-const handleScroll = () => {
-  const scrollY = window.scrollY;
-  const heroHeight = heroRef.value?.offsetHeight || window.innerHeight;
-  showNav.value = scrollY > 100;
-  scrolledPastHero.value = scrollY > heroHeight * 0.8;
-};
-
-const scrollTo = (sectionRef) => {
-  sectionRef.value?.scrollIntoView({ behavior: "smooth" });
-};
 
 let ctx;
 
 onMounted(() => {
-  window.addEventListener("scroll", handleScroll, { passive: true });
-  handleScroll();
-
   ctx = gsap.context(() => {
     const heroTl = gsap.timeline({ delay: 0.3 });
     heroTl
@@ -1039,7 +969,6 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
-  window.removeEventListener("scroll", handleScroll);
   if (ctx) ctx.revert();
 });
 

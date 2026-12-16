@@ -9,6 +9,8 @@
  * this supplies the wordmark, the title, the date, a contents list, the
  * measure the text is set to, and a foot that links the other document.
  */
+import { isMarketingHost } from "#core/shared/domains/host";
+
 defineProps<{
   title: string;
   /** "December 3, 2026": when this version took effect. */
@@ -17,19 +19,28 @@ defineProps<{
   other: { to: string; label: string };
 }>();
 
-useWorkspaceAppearance();
+// On the marketing host these two pages are part of the public site: they wear
+// the marketing look and carry the shared header and footer. On a community's
+// own domain nothing changes (no platform chrome, the workspace appearance).
+const config = useRuntimeConfig();
+const host = import.meta.client ? window.location.host : useRequestURL({ xForwardedHost: true }).host;
+const onMarketingHost = isMarketingHost(host, config.public.mainDomain as string | undefined);
+
+if (onMarketingHost) useMarketingLook();
+else useWorkspaceAppearance();
 </script>
 
 <template>
-  <div class="legal t-bg t-text min-h-screen px-4 pb-16 pt-10 sm:pt-14">
-    <div class="mx-auto max-w-2xl">
-      <NuxtLink to="/" class="inline-block transition hover:opacity-80">
+  <div :class="onMarketingHost ? 'legal t-bg t-text min-h-screen' : 'legal t-bg t-text min-h-screen px-4 pb-16 pt-10 sm:pt-14'">
+    <MarketingHeader v-if="onMarketingHost" :section-links="false" />
+    <div :class="['mx-auto max-w-2xl', onMarketingHost ? 'px-4 pb-16 pt-10 sm:pt-14' : '']">
+      <NuxtLink v-if="!onMarketingHost" to="/" class="inline-block transition hover:opacity-80">
         <span class="text-xl font-semibold uppercase tracking-extra-wide t-text">
           <span class="font-light">HOA</span>Connect
         </span>
       </NuxtLink>
 
-      <header class="mt-10 mb-8">
+      <header :class="onMarketingHost ? 'mb-8' : 'mt-10 mb-8'">
         <h1 class="type-display t-text">{{ title }}</h1>
         <p class="type-meta t-text-muted mt-2">Effective {{ effective }}</p>
       </header>
@@ -61,6 +72,7 @@ useWorkspaceAppearance();
         <NuxtLink to="/" class="legal__foot-link hover:t-text">HOA Connect</NuxtLink>
       </footer>
     </div>
+    <MarketingFooter v-if="onMarketingHost" />
   </div>
 </template>
 

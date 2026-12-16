@@ -75,6 +75,7 @@ import {
   MARKETING_CHAPTERS,
   MARKETING_CHAPTER_PHOTOS,
   MARKETING_PHOTO_STRIP,
+  MARKETING_SEO,
 } from "~/config/marketing-copy";
 
 // This component owns the marketing theme + shell rather than a layout, because
@@ -84,16 +85,21 @@ useMarketingLook();
 // Scroll-linked motion; every ScrollTrigger lives in this composable.
 useMarketingMotion();
 
-// SEO
-useHead({
-  title: "HOA Connect | Transform Your Building Into a Brand",
-  meta: [
-    {
-      name: "description",
-      content:
-        "Design-forward HOA software with a building-aware AI assistant, a Voyage-powered document reader that cites your governing docs, and context-aware drafting. Florida-specific compliance tools, beautiful resident portals, and flat per-building pricing.",
-    },
-  ],
+// SEO: the strings live in marketing-copy.ts.
+// titleTemplate "%s": the page title is the whole title, and index.vue's useLandingSeo
+// leaves the platform template unresolved on this host.
+useHead({ title: MARKETING_SEO.title, titleTemplate: "%s" });
+useSeoMeta({
+  description: MARKETING_SEO.description,
+  ogTitle: MARKETING_SEO.title,
+  ogDescription: MARKETING_SEO.description,
+  ogImage: MARKETING_SEO.image,
+  ogImageWidth: MARKETING_HERO_PHOTO.width,
+  ogImageHeight: MARKETING_HERO_PHOTO.height,
+  twitterCard: "summary_large_image",
+  twitterTitle: MARKETING_SEO.title,
+  twitterDescription: MARKETING_SEO.description,
+  twitterImage: MARKETING_SEO.image,
 });
 </script>
 

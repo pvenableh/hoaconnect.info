@@ -1182,28 +1182,12 @@ html.theme-luxury-dark .portal-item__label {
  * The platform marketing page wears a real look (`.theme-modern-light` or
  * `.theme-classic-light`, chosen by the look switch; see useMarketingLook). The
  * few colours that are not part of a look live here, so no component hand-sets
- * one: the dark wash that sits over a photograph, and the swatches that draw
- * the three looks on the page (they show a look, so they stay fixed in both).
+ * one: the dark wash that sits over a photograph.
  */
 :root {
 	--mk-wash: #111827;
-	--mk-swatch-brass: linear-gradient(135deg, #b8956c 0%, #c9a87c 100%);
 }
-.mk-wash-photo { background: linear-gradient(to bottom, color-mix(in srgb, var(--mk-wash) 60%, transparent), color-mix(in srgb, var(--mk-wash) 40%, transparent)); }
 .mk-wash-ground { background-color: var(--mk-wash); }
-.mk-wash-close { background: linear-gradient(to bottom, color-mix(in srgb, var(--mk-wash) 85%, transparent), color-mix(in srgb, var(--mk-wash) 70%, transparent), color-mix(in srgb, var(--mk-wash) 85%, transparent)); }
+.mk-on-wash-alt { color: color-mix(in srgb, var(--theme-text-inverse) 78%, transparent); }
 .mk-scroll-line { background: linear-gradient(to bottom, var(--theme-accent-primary), transparent); }
-.mk-sw { background: var(--sw-bg); border-color: var(--sw-border); }
-.mk-sw-classic { --sw-bg: #fdfcfa; --sw-border: #e5e0d8; --sw-chip: #ede9e3; --sw-ink: #454545; --sw-muted: #6c6c6c; --sw-sub: #6c6c6c; --sw-accent: #c9a96e; --sw-rule: #e5e0d8; } /* allow-css-color: the swatch draws that look, so it stays fixed */
-.mk-sw-modern { --sw-bg: #ffffff; --sw-border: #e2e8f0; --sw-chip: #f1f5f9; --sw-ink: #1e293b; --sw-muted: #64748b; --sw-sub: #64748b; --sw-accent: #00bfd8; --sw-rule: #e2e8f0; } /* allow-css-color: the swatch draws that look, so it stays fixed */
-.mk-sw-luxury { --sw-bg: #faf9f7; --sw-border: #e8e4df; --sw-chip: #faf9f7; --sw-ink: #3d3a36; --sw-muted: #6c6c6c; --sw-sub: #6c6c6c; --sw-accent: #b8956c; --sw-rule: #e8e4df; } /* allow-css-color: the swatch draws that look, so it stays fixed */
-.mk-sw-chip { background: var(--sw-chip); }
-.mk-sw-brass { background: var(--mk-swatch-brass); color: var(--theme-text-inverse); }
-.mk-sw-on-brass { color: var(--theme-text-inverse); }
-.mk-sw-aa { color: var(--sw-muted); }
-.mk-sw-title { color: var(--sw-ink); }
-.mk-sw-sub { color: var(--sw-sub); }
-.mk-sw-serif { font-family: 'Bauer Bodoni Pro_1 W05 Roman', serif; }
-.mk-sw-sans { font-family: 'Proxima Nova W01 Regular', sans-serif; }
-.mk-sw-bar-accent { background: var(--sw-accent); }
-.mk-sw-bar-rule { background: var(--sw-rule); }
+.mk-wash-close { background: linear-gradient(to bottom, color-mix(in srgb, var(--mk-wash) 85%, transparent), color-mix(in srgb, var(--mk-wash) 70%, transparent), color-mix(in srgb, var(--mk-wash) 85%, transparent)); }
