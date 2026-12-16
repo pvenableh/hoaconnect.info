@@ -23,6 +23,7 @@ import {
   type LandingLocationConfig,
 } from "#core/shared/utils/landing";
 import { aiResultToConfigPatch, type AiLandingResult } from "#core/shared/landing/ai";
+import { applyContentKind, repeatedNumberIds, type ContentKind } from "#core/shared/landing/section-kinds";
 
 /** A fresh, fully-defaulted content block (the flexible editorial section). */
 export function makeContentBlock(layout: ContentLayout = "text-image"): LandingBlock {
@@ -44,9 +45,23 @@ export function makeContentBlock(layout: ContentLayout = "text-image"): LandingB
     feature_style: "list" as FeatureStyle,
     feature_columns: 2,
     full_width: false,
+    continues: false,
     show_in_menu: true,
     menu_icon: "",
   };
+}
+
+/** A fresh content block of a kind ("Story", "Checklist"…). */
+export function makeKindBlock(kind: ContentKind): LandingBlock {
+  // No layout yet, so the kind's own is always applied.
+  const block: LandingBlock = { ...makeContentBlock(), layout: undefined };
+  applyContentKind(block, kind);
+  return block;
+}
+
+/** A copy of `list` with `item` at `at` (the end when omitted). */
+export function insertAt<T>(list: readonly T[], item: T, at: number = list.length): T[] {
+  return [...list.slice(0, at), item, ...list.slice(at)];
 }
 
 /** The materialized default for the single-instance Location section. */
@@ -94,24 +109,53 @@ export function useLandingBuilder(landing: Ref<LandingConfig>) {
   }
 
   // ── Canvas mutations ────────────────────────────────────────────────────
-  /** Add a flexible content section; returns its id (so the host can expand it). */
-  function addContentBlock(layout: ContentLayout = "text-image"): string {
-    const block = makeContentBlock(layout);
-    landing.value.blocks = [...landing.value.blocks, block];
+  /** Add a content section of a kind, at `at` or the end; returns its id. */
+  function addKind(kind: ContentKind, at?: number): string {
+    const block = makeKindBlock(kind);
+    landing.value.blocks = insertAt(landing.value.blocks, block, at);
     return block.id;
   }
 
-  /** Add a built-in section (singleton — one instance per type). */
-  function addBuiltinBlock(type: LandingBlockType): string {
-    if (has(type)) return `b_${type}`;
+  /** Add a built-in section (singleton: one instance per type). */
+  function addBuiltinBlock(type: LandingBlockType, at?: number): string {
+    if (has(type)) return landing.value.blocks.find((b) => b.type === type)!.id;
     if (type === "location") ensureLocation();
     if (type === "gallery") ensureGallery();
-    const block: LandingBlock = { id: `b_${type}`, type, enabled: true };
-    landing.value.blocks = [...landing.value.blocks, block];
+    const block: LandingBlock = { id: `b_${type}`, type, enabled: true, category: "", title: "" };
+    if (type === "listings") Object.assign(block, { body: "", tagline: "" });
+    landing.value.blocks = insertAt(landing.value.blocks, block, at);
     return block.id;
   }
 
+  // ── Numbers follow the order ─────────────────────────────────────────────
+  // A site may hold numbers from before they were worked out. The moment the
+  // sequence changes (add, remove, reorder, hide, join, label), the ones that
+  // only repeated it are dropped; one the admin typed here is kept.
+  const pinnedNumbers = new Set<string>();
+  const sequenceOf = (blocks: LandingBlock[]) =>
+    blocks.map((b) => ({ id: b.id, type: b.type, enabled: b.enabled, continues: b.continues, category: b.category, number_label: b.number_label }));
+  const shapeOf = (blocks: LandingBlock[]) => blocks.map((b) => `${b.id}|${b.enabled}|${!!b.continues}|${!!b.category?.trim()}`).join();
+  let before = sequenceOf(landing.value.blocks);
+  watch(
+    () => [shapeOf(landing.value.blocks), landing.value.blocks.map((b) => `${b.category}|${b.number_label}`).join()] as const,
+    ([shape], [was]) => {
+      if (shape !== was) {
+        for (const id of repeatedNumberIds(before)) {
+          const block = landing.value.blocks.find((b) => b.id === id);
+          const stored = before.find((b) => b.id === id)?.number_label;
+          if (block && !pinnedNumbers.has(id) && block.number_label === stored) block.number_label = "";
+        }
+      }
+      before = sequenceOf(landing.value.blocks);
+    },
+    { flush: "sync" }
+  );
+
   function removeBlock(id: string) {
+    // What was joined to it stands on its own, not joined to whatever is above.
+    const i = indexOf(id);
+    const next = landing.value.blocks[i + 1];
+    if (i >= 0 && next?.continues && !landing.value.blocks[i]!.continues) next.continues = false;
     landing.value.blocks = landing.value.blocks.filter((b) => b.id !== id);
   }
 
@@ -179,7 +223,8 @@ export function useLandingBuilder(landing: Ref<LandingConfig>) {
     has,
     ensureLocation,
     ensureGallery,
-    addContentBlock,
+    pinnedNumbers,
+    addKind,
     addBuiltinBlock,
     removeBlock,
     duplicateBlock,
@@ -284,8 +329,8 @@ export function useOptionalLandingBuilderContext(): LandingBuilderContext | null
 /** How the palette adds a block: the landing builder, or another host's. */
 export interface PaletteAdder {
   // Method syntax on purpose: the landing builder's take LandingBlockType.
-  addContentBlock(layout: ContentLayout): string;
-  addBuiltinBlock(type: string): string;
+  addKind(kind: ContentKind, at?: number): string;
+  addBuiltinBlock(type: string, at?: number): string;
   /** A singleton already on the canvas (shown "Added"). */
   has(type: string): boolean;
 }

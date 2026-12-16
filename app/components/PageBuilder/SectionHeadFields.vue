@@ -24,21 +24,17 @@ const b = computed(() => props.block);
         <AppInput :id="`head-number-${b.id}`" v-model="b.number_label" :maxlength="MAX_NUMBER_LABEL_LENGTH" placeholder="01" />
       </div>
       <div class="grid gap-1.5">
-        <Label :for="`head-category-${b.id}`">Category</Label>
+        <Label :for="`head-category-${b.id}`">Label</Label>
         <AppInput :id="`head-category-${b.id}`" v-model="b.category" :maxlength="MAX_CATEGORY_LENGTH" placeholder="Amenities" />
       </div>
     </div>
     <div class="grid gap-1.5">
-      <Label :for="`head-title-${b.id}`">Heading</Label>
+      <Label :for="`head-title-${b.id}`">Title</Label>
       <AppInput :id="`head-title-${b.id}`" v-model="b.title" :maxlength="MAX_BLOCK_HEADING_LENGTH" :placeholder="titlePlaceholder ?? 'Laundry room'" />
     </div>
     <div class="grid gap-1.5">
-      <Label :for="`head-body-${b.id}`">Intro text</Label>
+      <Label :for="`head-body-${b.id}`">Words</Label>
       <AppTextarea :id="`head-body-${b.id}`" v-model="b.body" rows="3" :maxlength="MAX_SECTION_BODY_LENGTH" />
     </div>
-    <label class="flex items-center gap-2 text-sm t-text-secondary cursor-pointer">
-      <input v-model="b.continues" type="checkbox" />
-      Continue the section above (same background and number column)
-    </label>
   </div>
 </template>

@@ -128,10 +128,7 @@ const removeLifestyleItem = (i: number) => loc.value.lifestyle?.items.splice(i, 
         class="rounded-md border t-border p-2.5 space-y-2"
       >
         <div class="flex items-center gap-2">
-          <span class="inline-flex items-center justify-center w-8 h-8 rounded-md border t-border shrink-0">
-            <Icon :name="it.icon || 'lucide:minus'" class="w-4 h-4 t-text-muted" />
-          </span>
-          <AppInput v-model="it.icon" placeholder="lucide:sun" class="w-36" />
+          <LandingBuilderIconPicker v-model="it.icon" :text="`${it.title} ${it.desc ?? ''}`" />
           <AppInput v-model="it.title" placeholder="BEACH MORNING" class="flex-1" />
           <AppButton variant="ghost" size="sm" class="w-8 h-8 p-0" @click="removeLifestyleItem(k)">
             <Icon name="lucide:trash-2" class="w-4 h-4 text-red-500" />

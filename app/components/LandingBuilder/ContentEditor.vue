@@ -1,280 +1,190 @@
 <script setup lang="ts">
-// Inline editor for a flexible "content" section — the editorial block that
-// carries its own copy + imagery + features/stats. Binds the LandingBlock in
-// place (it lives in landing.value.blocks, so mutations are reactive and flow to
-// the live preview). Ported from the old SettingsDomainsPage content editor.
-import {
-  CONTENT_LAYOUTS,
-  FEATURE_STYLES,
-  MAX_CONTENT_LINKS,
-  type LandingBlock,
-  type FeatureStyle,
-} from "#core/shared/utils/landing";
+// Inline editor for a written section: what it says, its lists and photos. The
+// design follows the kind of section (docs/plan-public-site-match.md §4); the
+// few overrides sit in a closed Fine tune group. Binds the block in place, so
+// every change reaches the live preview. Edits `lists` only: the older
+// `features` fields are written from it when the config is normalized.
+import { MAX_CONTENT_LINKS, MAX_LISTS_PER_BLOCK, listColumns, type LandingBlock } from "#core/shared/utils/landing";
+import { CONTENT_KINDS, applyContentKind, contentKind, itemsForLook, lookHasIcons, photoLimit, type ContentKind } from "#core/shared/landing/section-kinds";
+import { pullBullets } from "#core/shared/landing/paste";
+import { iconFor } from "#core/shared/landing/icons";
+import { useOptionalLandingBuilderContext } from "#core/app/composables/useLandingBuilder";
 
 const props = withDefaults(
   defineProps<{
     block: LandingBlock;
-    /** The landing's "show as menu link" switch; a page's sections have no menu (false). */
+    /** The landing: a menu link, and numbers that follow the order. A page's sections have neither (false). */
     menuLink?: boolean;
   }>(),
   { menuLink: true }
 );
-
-const LAYOUT_LABELS: Record<string, string> = {
-  "text-image": "Text + image (image right)",
-  "image-text": "Image + text (image left)",
-  "image-grid": "Image grid",
-  stats: "Stat band",
-  gallery: "Gallery / marquee",
-};
-const FEATURE_STYLE_LABELS: Record<FeatureStyle, string> = {
-  list: "List (icon + text)",
-  bullets: "Bullets (dot + text)",
-  cards: "Cards (icon + title + text)",
-  tiles: "Icon tiles",
-};
-const MENU_ICON_SUGGESTIONS = [
-  "lucide:sparkles", "lucide:home", "lucide:building-2", "lucide:image",
-  "lucide:map-pin", "lucide:scroll-text", "lucide:heart", "lucide:star",
-  "lucide:leaf", "lucide:waves", "lucide:sun", "lucide:key-round",
-];
-
 const b = computed(() => props.block);
+const ctx = useOptionalLandingBuilderContext();
+const id = useId();
 
-function addImage() {
-  if (!Array.isArray(b.value.images)) b.value.images = [];
-  b.value.images.push({ file: null, caption_title: "", caption_body: "", fit: "cover" });
-}
-const removeImage = (i: number) => b.value.images?.splice(i, 1);
+const lists = computed({ get: () => b.value.lists ?? [], set: (v) => (b.value.lists = v) });
+const photos = computed({ get: () => b.value.images ?? [], set: (v) => (b.value.images = v) });
+const stats = computed({ get: () => b.value.stats ?? [], set: (v) => (b.value.stats = v) });
 
-function addStat() {
-  if (!Array.isArray(b.value.stats)) b.value.stats = [];
-  b.value.stats.push({ value: "", unit: "", label: "" });
+// ── Kind ────────────────────────────────────────────────────────────────────
+const kind = computed(() => contentKind(b.value));
+const kindText = computed(() => CONTENT_KINDS.find((k) => k.kind === kind.value)!);
+const choosing = ref(false);
+function setKind(next: ContentKind) {
+  applyContentKind(b.value, next);
+  choosing.value = false;
 }
-const removeStat = (i: number) => b.value.stats?.splice(i, 1);
 
-function addFeature() {
-  if (!Array.isArray(b.value.features)) b.value.features = [];
-  b.value.features.push({ icon: "", title: "", text: "", wide: false });
+// ── Lines typed as bullets ──────────────────────────────────────────────────
+const bullets = computed(() => pullBullets(b.value.body));
+/** The list they go in: an empty one already here, else a new one. */
+const emptyList = computed(() => lists.value.find((l) => l.items.every((x) => !x.text.trim() && !x.title?.trim())));
+const canTurn = computed(() => !!bullets.value && (!!emptyList.value || lists.value.length < MAX_LISTS_PER_BLOCK));
+function turnIntoList() {
+  const found = bullets.value;
+  if (!found) return;
+  const items = found.items.map((text) => ({ text }));
+  const into = emptyList.value;
+  if (into) into.items = itemsForLook(items, into.look).map((x, n) => (lookHasIcons(into.look) ? { ...x, icon: iconFor(found.items[n]!) } : x));
+  else lists.value = [...lists.value, { look: "bullets", items }];
+  b.value.body = found.body;
 }
-const removeFeature = (i: number) => b.value.features?.splice(i, 1);
-function moveFeature(i: number, dir: -1 | 1) {
-  const arr = b.value.features;
-  if (!arr) return;
-  const j = i + dir;
-  if (j < 0 || j >= arr.length) return;
-  [arr[i], arr[j]] = [arr[j]!, arr[i]!];
+
+// ── Numbers (the stat band) ─────────────────────────────────────────────────
+const addStat = () => (stats.value = [...stats.value, { value: "", unit: "", label: "" }]);
+
+// ── Fine tune ───────────────────────────────────────────────────────────────
+const beside = computed(() => b.value.layout === "text-image" || b.value.layout === "image-text");
+const photoPlace = computed(() => b.value.layout as string);
+const PLACES = [
+  ["text-image", "Right of the words"],
+  ["image-text", "Left of the words"],
+  ["image-below", "Under the words, wide"],
+] as const;
+const canPlacePhoto = computed(() => (beside.value || b.value.layout === "image-below") && !b.value.full_width);
+function setNumber(value: string | number) {
+  ctx?.builder.pinnedNumbers.add(b.value.id);
+  b.value.number_label = String(value);
 }
+const selectClass =
+  "h-9 w-full rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring";
 </script>
 
 <template>
-  <div class="space-y-3">
-    <div class="flex items-center justify-between gap-3 rounded-lg border t-border px-3 py-2">
-      <div>
-        <Label class="block">Full width</Label>
-        <p class="text-xs t-text-muted">Drop the side label column and run edge-to-edge.</p>
-      </div>
-      <AppSwitch v-model="b.full_width" />
-    </div>
-
-    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-      <div class="space-y-1.5">
-        <Label>Layout</Label>
-        <select
-          v-model="b.layout"
-          class="flex h-9 w-full rounded-md border border-input bg-background px-3 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-        >
-          <option v-for="l in CONTENT_LAYOUTS" :key="l" :value="l">{{ LAYOUT_LABELS[l] }}</option>
-        </select>
-      </div>
-      <div class="grid grid-cols-2 gap-3">
-        <div class="space-y-1.5">
-          <Label>Number</Label>
-          <AppInput v-model="b.number_label" placeholder="01" />
+  <div class="space-y-4">
+    <!-- Kind -->
+    <div class="space-y-2">
+      <div class="flex items-center gap-3">
+        <LandingBuilderSketch :kind="kind" class="w-14 shrink-0 rounded border t-border t-text" />
+        <div class="min-w-0 flex-1">
+          <p class="text-sm font-medium t-text">{{ kindText.label }}</p>
+          <p class="text-xs t-text-muted">{{ kindText.hint }}</p>
         </div>
-        <div class="space-y-1.5">
-          <Label>Category</Label>
-          <AppInput v-model="b.category" placeholder="Philosophy" />
-        </div>
+        <AppButton type="button" variant="outline" size="sm" :aria-expanded="choosing" @click="choosing = !choosing">{{ choosing ? "Close" : "Change" }}</AppButton>
+      </div>
+      <LandingBuilderKindGrid v-if="choosing" :kinds="CONTENT_KINDS" :current="kind" @pick="setKind($event as ContentKind)" />
+    </div>
+
+    <!-- Words -->
+    <p v-if="b.continues" class="text-sm t-text-muted">Joined to the section above, so it has no label of its own.</p>
+    <div v-else-if="kind !== 'intro' || b.category" class="space-y-1.5">
+      <Label :for="`${id}-label`">Label</Label>
+      <AppInput :id="`${id}-label`" v-model="b.category" placeholder="Location" />
+      <p class="text-xs t-text-muted">A word or two beside the section.{{ menuLink ? " Its number follows the order." : "" }}</p>
+    </div>
+    <div class="space-y-1.5">
+      <Label :for="`${id}-title`">Title</Label>
+      <AppInput :id="`${id}-title`" v-model="b.title" placeholder="Steps from the beach" />
+    </div>
+    <div class="space-y-1.5">
+      <Label :for="`${id}-subtitle`">Subtitle</Label>
+      <AppInput :id="`${id}-subtitle`" v-model="b.eyebrow" placeholder="Optional" />
+    </div>
+    <div class="space-y-1.5">
+      <Label :for="`${id}-body`">Words</Label>
+      <AppTextarea :id="`${id}-body`" v-model="b.body" rows="4" placeholder="Tell visitors about it." />
+      <div v-if="canTurn" class="flex flex-wrap items-center gap-2" role="status">
+        <span class="text-sm t-text-muted">{{ bullets!.items.length }} of these lines look like a list.</span>
+        <AppButton type="button" variant="outline" size="sm" data-testid="turn-into-list" @click="turnIntoList">Turn these lines into a list</AppButton>
       </div>
     </div>
 
-    <div class="space-y-1.5">
-      <Label>Eyebrow</Label>
-      <AppInput v-model="b.eyebrow" placeholder="Fully renovated — turnkey" />
-    </div>
-    <div class="space-y-1.5">
-      <Label>Title</Label>
-      <AppInput v-model="b.title" placeholder="The Anti-High-Rise" />
-    </div>
-    <div class="space-y-1.5">
-      <Label>Body</Label>
-      <textarea
-        v-model="b.body"
-        rows="4"
-        placeholder="Write the section copy…"
-        class="flex w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-      />
-    </div>
-    <div class="space-y-1.5">
-      <Label>Tagline</Label>
-      <AppInput v-model="b.tagline" placeholder="Boutique scale. Big beach lifestyle." />
+    <!-- Numbers -->
+    <div v-if="kind === 'numbers'" class="space-y-2">
+      <p class="text-sm font-medium t-text">Numbers</p>
+      <LandingBuilderRows v-model="stats" noun="number" :name-of="(s) => `${s.value} ${s.label}`">
+        <template #default="{ item, index }">
+          <LandingBuilderIconPicker v-model="item.icon" :text="`${item.unit ?? ''} ${item.label}`" />
+          <div class="grid min-w-0 flex-1 grid-cols-[4rem_5rem_minmax(0,1fr)] gap-1.5">
+            <AppInput v-model="item.value" placeholder="6" :aria-label="`Number ${index + 1}`" />
+            <AppInput v-model="item.unit" placeholder="min" :aria-label="`Unit of number ${index + 1}`" />
+            <AppInput v-model="item.label" placeholder="to the beach" :aria-label="`What number ${index + 1} means`" />
+          </div>
+        </template>
+        <template #footer>
+          <AppButton type="button" variant="outline" size="sm" data-add-row @click="addStat"><Icon name="lucide:plus" class="mr-1.5 size-4" /> Add number</AppButton>
+        </template>
+      </LandingBuilderRows>
     </div>
 
-    <label class="flex items-center gap-2 text-sm t-text-secondary cursor-pointer">
-      <input v-model="b.continues" type="checkbox" />
-      Continue the section above (same background and number column)
-    </label>
+    <LandingBuilderLists v-model="lists" />
+    <LandingBuilderPhotos v-if="kind !== 'numbers'" v-model="photos" :limit="photoLimit(b.layout)" @show-all="setKind('photos')" />
 
+    <div class="space-y-1.5">
+      <Label :for="`${id}-tagline`">Closing line</Label>
+      <AppInput :id="`${id}-tagline`" v-model="b.tagline" placeholder="Boutique scale. Big beach lifestyle." />
+    </div>
     <PageBuilderLinksField v-model="b.links" :max="MAX_CONTENT_LINKS" />
 
     <!-- Menu link -->
-    <div v-if="menuLink" class="rounded-lg border t-border p-3 space-y-3">
-      <div class="flex items-center justify-between gap-3">
-        <div>
-          <Label class="block">Show as menu link</Label>
-          <p class="text-xs t-text-muted">Add this section to the public navigation menu.</p>
-        </div>
-        <AppSwitch v-model="b.show_in_menu" />
+    <div v-if="menuLink" class="flex flex-wrap items-center gap-3">
+      <div class="min-w-0 flex-1">
+        <Label :for="`${id}-menu`">Show in the site menu</Label>
+        <p class="text-xs t-text-muted">Visitors can jump straight to this section.</p>
       </div>
-      <div v-if="b.show_in_menu" class="space-y-2">
-        <Label>Menu icon</Label>
-        <div class="flex items-center gap-2">
-          <span class="inline-flex items-center justify-center w-9 h-9 rounded-md border t-border shrink-0">
-            <Icon :name="b.menu_icon || 'lucide:minus'" class="w-4 h-4 t-text-muted" />
-          </span>
-          <AppInput v-model="b.menu_icon" placeholder="lucide:sparkles" />
-        </div>
-        <div class="flex flex-wrap gap-1.5">
-          <button
-            v-for="ic in MENU_ICON_SUGGESTIONS"
-            :key="ic"
-            type="button"
-            class="inline-flex items-center justify-center w-8 h-8 rounded-md border transition-colors"
-            :class="b.menu_icon === ic ? 't-border-accent t-text-accent' : 't-border t-text-muted hover:t-bg-subtle'"
-            :title="ic"
-            @click="b.menu_icon = ic"
-          >
-            <Icon :name="ic" class="w-4 h-4" />
-          </button>
-        </div>
-      </div>
+      <LandingBuilderIconPicker v-if="b.show_in_menu" v-model="b.menu_icon" label="Menu icon" :text="`${b.category ?? ''} ${b.title ?? ''}`" />
+      <AppSwitch :id="`${id}-menu`" v-model="b.show_in_menu" />
     </div>
 
-    <!-- Images (every layout except the stat band) -->
-    <div v-if="b.layout !== 'stats'" class="space-y-2">
-      <div class="flex items-center justify-between">
-        <Label>Images</Label>
-        <AppButton variant="outline" size="sm" @click="addImage">
-          <Icon name="lucide:plus" class="w-4 h-4 mr-1.5" /> Add image
-        </AppButton>
-      </div>
-      <div v-if="!b.images?.length" class="text-xs t-text-muted">No images yet.</div>
-      <div v-for="(img, j) in b.images" :key="j" class="rounded-lg border t-border p-3 space-y-2">
-        <div class="flex items-start justify-between gap-3">
-          <LandingBuilderImageField v-model="img.file" thumb-class="h-16 w-24" title="Section image" />
-          <AppButton variant="ghost" size="sm" class="w-8 h-8 p-0" @click="removeImage(j)">
-            <Icon name="lucide:trash-2" class="w-4 h-4 text-red-500" />
-          </AppButton>
+    <!-- Fine tune: closed, since the kind already decides all of this -->
+    <details class="group rounded-lg border t-border">
+      <summary class="flex min-h-9 cursor-pointer list-none items-center justify-between gap-2 px-3 py-2 text-sm t-text-secondary">
+        Fine tune
+        <Icon name="lucide:chevron-down" class="size-4 transition-transform group-open:rotate-180" />
+      </summary>
+      <div class="space-y-3 px-3 pb-3">
+        <p class="text-xs t-text-muted">You can leave all of this alone. The layout is worked out for you.</p>
+        <div v-if="canPlacePhoto && photos.length" class="space-y-1.5">
+          <Label :for="`${id}-place`">Where the photo sits</Label>
+          <select :id="`${id}-place`" v-model="b.layout" :class="selectClass">
+            <option v-for="[value, text] in PLACES" :key="value" :value="value">{{ text }}</option>
+          </select>
         </div>
-        <AppInput v-model="img.caption_title" placeholder="Caption title (optional)" />
-        <AppInput v-model="img.caption_body" placeholder="Caption description (optional)" />
-        <label class="text-xs t-text-muted inline-flex items-center gap-2 cursor-pointer">
+        <div v-for="(list, i) in lists" :key="i" class="space-y-1.5">
+          <Label :for="`${id}-columns-${i}`">Columns{{ lists.length > 1 ? ` in list ${i + 1}` : "" }}</Label>
+          <select
+            :id="`${id}-columns-${i}`"
+            :value="list.columns ?? ''"
+            :class="selectClass"
+            @change="list.columns = Number(($event.target as HTMLSelectElement).value) || undefined"
+          >
+            <option value="">Automatic ({{ listColumns(list.look, list.items, photoPlace) }})</option>
+            <option v-for="n in 4" :key="n" :value="n">{{ n }}</option>
+          </select>
+        </div>
+        <div v-if="!b.continues" class="space-y-1.5">
+          <Label :for="`${id}-number`">{{ menuLink ? "Fixed number" : "Number" }}</Label>
+          <AppInput :id="`${id}-number`" :model-value="b.number_label" :placeholder="menuLink ? 'Automatic' : '01'" @update:model-value="setNumber" />
+        </div>
+        <label v-for="(img, i) in kind === 'numbers' ? [] : photos" :key="i" class="flex cursor-pointer items-center gap-2 text-sm t-text-secondary">
           <input
             type="checkbox"
             :checked="img.fit === 'contain'"
             @change="img.fit = ($event.target as HTMLInputElement).checked ? 'contain' : 'cover'"
           />
-          Fit whole image (contain) instead of fill
+          Show all of photo {{ i + 1 }}, without cropping
         </label>
       </div>
-    </div>
-
-    <!-- Stats (stat-band layout only) -->
-    <div v-if="b.layout === 'stats'" class="space-y-2">
-      <div class="flex items-center justify-between">
-        <Label>Stats</Label>
-        <AppButton variant="outline" size="sm" @click="addStat">
-          <Icon name="lucide:plus" class="w-4 h-4 mr-1.5" /> Add stat
-        </AppButton>
-      </div>
-      <div v-if="!b.stats?.length" class="text-xs t-text-muted">No stats yet.</div>
-      <div v-for="(s, k) in b.stats" :key="k" class="flex items-center gap-2">
-        <span class="inline-flex items-center justify-center w-8 h-8 rounded-md border t-border shrink-0">
-          <Icon :name="s.icon || 'lucide:minus'" class="w-4 h-4 t-text-muted" />
-        </span>
-        <AppInput v-model="s.icon" placeholder="lucide: (optional)" class="w-32" />
-        <AppInput v-model="s.value" placeholder="6" class="w-16" />
-        <AppInput v-model="s.unit" placeholder="min" class="w-20" />
-        <AppInput v-model="s.label" placeholder="Beach" class="flex-1" />
-        <AppButton variant="ghost" size="sm" class="w-8 h-8 p-0" @click="removeStat(k)">
-          <Icon name="lucide:trash-2" class="w-4 h-4 text-red-500" />
-        </AppButton>
-      </div>
-    </div>
-
-    <!-- Feature list -->
-    <div class="space-y-3 rounded-lg border t-border p-3">
-      <div class="flex items-center justify-between gap-2">
-        <Label class="block">Feature list</Label>
-        <AppButton variant="outline" size="sm" @click="addFeature">
-          <Icon name="lucide:plus" class="w-4 h-4 mr-1.5" /> Add feature
-        </AppButton>
-      </div>
-      <div class="grid grid-cols-2 gap-3">
-        <div class="space-y-1.5">
-          <Label>Style</Label>
-          <select
-            v-model="b.feature_style"
-            class="flex h-9 w-full rounded-md border border-input bg-background px-3 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-          >
-            <option v-for="s in FEATURE_STYLES" :key="s" :value="s">{{ FEATURE_STYLE_LABELS[s] }}</option>
-          </select>
-        </div>
-        <div class="space-y-1.5">
-          <Label>Columns</Label>
-          <select
-            v-model.number="b.feature_columns"
-            class="flex h-9 w-full rounded-md border border-input bg-background px-3 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-          >
-            <option :value="1">1</option>
-            <option :value="2">2</option>
-            <option :value="3">3</option>
-            <option :value="4">4</option>
-          </select>
-        </div>
-      </div>
-      <div v-if="!b.features?.length" class="text-xs t-text-muted">No features yet.</div>
-      <div v-for="(f, k) in b.features" :key="k" class="rounded-md border t-border p-2.5 space-y-2">
-        <div class="flex items-center gap-2">
-          <div class="flex flex-col">
-            <button class="t-text-muted hover:t-text disabled:opacity-30" :disabled="k === 0" @click="moveFeature(k, -1)">
-              <Icon name="lucide:chevron-up" class="w-4 h-4" />
-            </button>
-            <button class="t-text-muted hover:t-text disabled:opacity-30" :disabled="k === (b.features?.length || 0) - 1" @click="moveFeature(k, 1)">
-              <Icon name="lucide:chevron-down" class="w-4 h-4" />
-            </button>
-          </div>
-          <span class="inline-flex items-center justify-center w-8 h-8 rounded-md border t-border shrink-0">
-            <Icon :name="f.icon || 'lucide:minus'" class="w-4 h-4 t-text-muted" />
-          </span>
-          <AppInput v-model="f.icon" placeholder="lucide:sparkles" class="w-40" />
-          <label class="ml-auto flex items-center gap-1.5 text-xs t-text-muted whitespace-nowrap">
-            <input type="checkbox" :checked="f.wide" @change="f.wide = ($event.target as HTMLInputElement).checked" />
-            Wide
-          </label>
-          <AppButton variant="ghost" size="sm" class="w-8 h-8 p-0" @click="removeFeature(k)">
-            <Icon name="lucide:trash-2" class="w-4 h-4 text-red-500" />
-          </AppButton>
-        </div>
-        <AppInput v-model="f.title" placeholder="Title (optional — used by cards & tiles)" />
-        <AppInput v-model="f.text" placeholder="Feature text" />
-      </div>
-      <p class="text-xs t-text-muted">
-        Icons use any
-        <a href="https://lucide.dev/icons" target="_blank" rel="noopener" class="t-link">lucide</a>
-        name. "Wide" spans all columns.
-      </p>
-    </div>
+    </details>
   </div>
 </template>

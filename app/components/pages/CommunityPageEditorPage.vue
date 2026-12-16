@@ -17,7 +17,8 @@ import { toast } from "vue-sonner";
 import { nanoid } from "nanoid";
 import {
   BuilderImagesKey,
-  makeContentBlock,
+  insertAt,
+  makeKindBlock,
   type PaletteAdder,
   type PaletteBuiltin,
 } from "#core/app/composables/useLandingBuilder";
@@ -34,7 +35,6 @@ import { pageNavSlotOf, pageStatusOf, pageVisibilityOf } from "#core/shared/page
 import { LIVE_BLOCK_TEXT, PAGE_STATUS_TEXT, PAGE_VISIBILITY_TEXT, WRITTEN_BLOCK_TEXT } from "#core/shared/pages/labels";
 import { makeWrittenBlock, pageSaveProblem, type NewWrittenBlockType } from "#core/shared/pages/editor";
 import type { PageHead, PageRead, PageSettingsDraft } from "#core/app/composables/usePages";
-import type { ContentLayout } from "#core/shared/utils/landing";
 
 const route = useRoute();
 const router = useRouter();
@@ -176,15 +176,15 @@ const showPalette = ref(false);
 const showSettings = ref(false);
 
 const adder: PaletteAdder = {
-  addContentBlock(layout: ContentLayout) {
-    const block = makeContentBlock(layout) as PageBlock;
-    blocks.value = [...blocks.value, block];
+  addKind(kind, at) {
+    const block = makeKindBlock(kind) as PageBlock;
+    blocks.value = insertAt(blocks.value, block, at);
     return block.id;
   },
-  addBuiltinBlock(type: string) {
+  addBuiltinBlock(type, at) {
     const block = makeWrittenBlock(type as NewWrittenBlockType, `b_${nanoid(8)}`);
     // The banner is the page's header, so it goes first.
-    blocks.value = type === "banner" ? [block, ...blocks.value] : [...blocks.value, block];
+    blocks.value = insertAt(blocks.value, block, type === "banner" ? 0 : at);
     return block.id;
   },
   has: (type) => type === "banner" && blocks.value.some((b) => b.type === "banner"),
@@ -205,15 +205,26 @@ function addLive(type: LivePageBlockType): string {
         : type === "documents"
           ? { id, type, enabled: true, heading: "", categoryId: null, folderId: null, limit: DEFAULT_DOCUMENTS_LIMIT }
           : { id, type, enabled: true, heading: "", mapId: null };
-  blocks.value = [...blocks.value, block];
+  blocks.value = insertAt(blocks.value, block, addAt.value);
   ensureSources();
   return id;
 }
 
+/** Where the next section goes: between two cards, or the end (undefined). */
+const addAt = ref<number>();
+function openPalette(at?: number) {
+  addAt.value = at;
+  showPalette.value = true;
+}
 function onAdded(id: string) {
   expandedId.value = id;
 }
 function removeBlock(id: string) {
+  // What was joined to it stands on its own, not joined to whatever is above.
+  const i = blocks.value.findIndex((b) => b.id === id);
+  const gone = blocks.value[i];
+  const next = blocks.value[i + 1];
+  if (next && "continues" in next && next.continues && !(gone && "continues" in gone && gone.continues)) next.continues = false;
   blocks.value = blocks.value.filter((b) => b.id !== id);
   if (expandedId.value === id) expandedId.value = null;
 }
@@ -482,7 +493,7 @@ useHead({ title: computed(() => (draft.title ? `${draft.title} · Pages` : "Page
         <div class="space-y-3">
           <div class="flex items-center justify-between">
             <h2 class="font-semibold t-text">Sections</h2>
-            <AppButton variant="outline" size="sm" data-testid="page-add-block" @click="showPalette = true">
+            <AppButton variant="outline" size="sm" data-testid="page-add-block" @click="openPalette()">
               <Icon name="lucide:plus" class="w-4 h-4 mr-1.5" /> Add section
             </AppButton>
           </div>
@@ -496,6 +507,8 @@ useHead({ title: computed(() => (draft.title ? `${draft.title} · Pages` : "Page
             empty-title="No sections yet"
             empty-hint="Add written sections, and on a members' page live decisions, ideas, documents and maps."
             @remove="removeBlock"
+            :joinable="(b: PageBlock) => !isLivePageBlock(b) && b.type !== 'banner'"
+            @insert="openPalette"
             @move="moveBlock($event.id, $event.direction)"
             @reorder="blocks = $event"
           >
@@ -550,6 +563,7 @@ useHead({ title: computed(() => (draft.title ? `${draft.title} · Pages` : "Page
 
     <LandingBuilderPalette
       v-model:open="showPalette"
+      :at="addAt"
       :adder="adder"
       :builtins="PAGE_BUILTINS"
       builtins-label="Written"

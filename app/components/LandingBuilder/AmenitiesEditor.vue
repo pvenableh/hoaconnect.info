@@ -25,13 +25,12 @@ function remove(i: number) {
     <div v-if="!site.amenities.length" class="text-xs t-text-muted">No amenities yet.</div>
     <div v-for="(a, i) in site.amenities" :key="i" class="rounded-xl border t-border p-3 space-y-2">
       <div class="flex items-center gap-2">
-        <Icon :name="a.icon || 'lucide:sparkles'" class="w-5 h-5 shrink-0 t-text-accent" />
+        <LandingBuilderIconPicker v-model="a.icon" :text="`${a.title} ${a.description ?? ''}`" />
         <AppInput v-model="a.title" placeholder="Title (e.g. Rooftop Pool)" class="flex-1" />
         <AppButton variant="ghost" size="sm" class="w-8 h-8 p-0" @click="remove(i)">
           <Icon name="lucide:trash-2" class="w-4 h-4 text-red-500" />
         </AppButton>
       </div>
-      <AppInput v-model="a.icon" placeholder="Icon name (e.g. lucide:waves)" class="font-mono text-xs" />
       <AppInput v-model="a.description" placeholder="Short description" />
     </div>
   </div>

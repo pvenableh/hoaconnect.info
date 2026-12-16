@@ -49,10 +49,11 @@ const isOpen = computed({ get: () => props.open, set: (v) => emit("update:open",
 const { confirm } = useConfirm();
 const d = computed(() => props.draft);
 
-const ICONS = [
-  "file-text", "info", "building-2", "hammer", "car", "trees", "waves", "calendar-days",
-  "megaphone", "heart", "star", "sparkles", "key-round", "map", "vote", "lightbulb",
-];
+// The page stores a bare icon name; the picker speaks `lucide:name`. None means the default.
+const navIcon = computed({
+  get: () => `lucide:${d.value.navIcon || "file-text"}`,
+  set: (v) => (d.value.navIcon = (v ?? "").replace(/^lucide:/, "") || "file-text"),
+});
 
 async function setVisibility(next: PageVisibility) {
   const draft = d.value;
@@ -233,29 +234,8 @@ const address = computed(() => `/${props.slug}/p/${d.value.pageSlug || "…"}`);
       </div>
 
       <div v-if="d.navSlot === 'pinned' || d.navSlot === 'public_menu'" class="grid gap-1.5">
-        <Label for="page-icon">Icon</Label>
-        <div class="flex items-center gap-2">
-          <span class="size-9 shrink-0 rounded-md border t-border flex items-center justify-center">
-            <Icon :name="`lucide:${d.navIcon || 'file-text'}`" class="size-4 t-text-muted" />
-          </span>
-          <AppInput id="page-icon" v-model="d.navIcon" placeholder="file-text" />
-        </div>
-        <div class="flex flex-wrap gap-1.5">
-          <!-- allow-raw-button: an icon picker swatch, already a circle -->
-          <button
-            v-for="ic in ICONS"
-            :key="ic"
-            type="button"
-            class="size-8 rounded-full border flex items-center justify-center transition-colors"
-            :class="d.navIcon === ic ? 't-border-accent t-text-accent' : 't-border t-text-muted hover:t-bg-subtle'"
-            :title="ic"
-            :aria-label="`Icon ${ic}`"
-            @click="d.navIcon = ic"
-          >
-            <Icon :name="`lucide:${ic}`" class="size-4" />
-          </button>
-        </div>
-        <p class="text-xs t-text-muted">A Lucide icon name.</p>
+        <Label>Icon</Label>
+        <LandingBuilderIconPicker v-model="navIcon" label="Page icon" :text="d.title" />
       </div>
     </div>
     <template #footer>

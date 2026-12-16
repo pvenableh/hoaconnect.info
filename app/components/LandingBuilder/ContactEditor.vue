@@ -2,6 +2,10 @@
 // Inline editor for the Contact section — the org's public phone/email (org
 // fields on site.phone/site.email). Inquiry routing lives in Site settings.
 import { useLandingBuilderContext } from "#core/app/composables/useLandingBuilder";
+import type { LandingBlock } from "#core/shared/utils/landing";
+
+/** The section itself, for what it stores of its own. */
+defineProps<{ block?: LandingBlock }>();
 
 const { site } = useLandingBuilderContext();
 </script>
