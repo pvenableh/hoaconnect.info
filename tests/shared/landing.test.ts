@@ -128,16 +128,27 @@ describe("hasLocationContent", () => {
 describe("narrativeSections — numbered editorial flow", () => {
   function cfgWith(types: string[]): LandingConfig {
     const base = defaultLandingConfig();
-    base.blocks = types.map((type, i) => ({ id: `b${i}`, type: type as any, enabled: true }));
+    base.blocks = types.map((type, i) => ({
+      id: `b${i}`,
+      type: type as any,
+      enabled: true,
+      ...(type === "content" ? { category: "Design" } : {}),
+    }));
     return base;
   }
 
+  it("gives an unlabelled content section no number, and does not use one up", () => {
+    const cfg = cfgWith(["content", "content", "faq"]);
+    cfg.blocks[0]!.category = "";
+    expect(narrativeSections(cfg).map((e) => e.number)).toEqual(["", "01", "02"]);
+  });
+
   it("numbers only narrative-capable sections, sequentially, two-digit padded", () => {
-    const cfg = cfgWith(["about", "content", "amenities", "location", "gallery", "contact"]);
+    const cfg = cfgWith(["about", "content", "amenities", "location", "gallery", "listings", "faq", "contact"]);
     const out = narrativeSections(cfg);
     const numbers = out.map((e) => e.number);
-    // about/amenities/contact carry no number; content/location/gallery do
-    expect(numbers).toEqual(["", "01", "", "02", "03", ""]);
+    // about/amenities/contact carry no number; the narrative types do
+    expect(numbers).toEqual(["", "01", "", "02", "03", "04", "05", ""]);
     NARRATIVE_BLOCK_TYPES.forEach((t) => {
       const entry = out.find((e) => e.block.type === t);
       expect(entry?.number).toMatch(/^\d\d$/);
@@ -273,9 +284,9 @@ describe("narrativeSections — a block that continues the section above", () =>
   it("takes no number of its own and does not advance the sequence", () => {
     const out = narrativeSections(
       cfg([
-        { id: "a", type: "content", title: "Location" },
-        { id: "b", type: "content", title: "Walk times", continues: true },
-        { id: "c", type: "content", title: "Design" },
+        { id: "a", type: "content", category: "Design", title: "Location" },
+        { id: "b", type: "content", category: "Design", title: "Walk times", continues: true },
+        { id: "c", type: "content", category: "Design", title: "Design" },
       ])
     );
     expect(out.map((e) => e.number)).toEqual(["01", "", "02"]);
@@ -285,17 +296,17 @@ describe("narrativeSections — a block that continues the section above", () =>
   it("inherits the band it joins, so the pair reads as one section", () => {
     const out = narrativeSections(
       cfg([
-        { id: "a", type: "content" }, // alt true (first band is tinted)
-        { id: "b", type: "content" }, // alt false
-        { id: "c", type: "content", continues: true }, // must stay with b
-        { id: "d", type: "content" }, // alt true — rhythm resumes
+        { id: "a", type: "content", category: "Design" }, // alt true (first band is tinted)
+        { id: "b", type: "content", category: "Design" }, // alt false
+        { id: "c", type: "content", category: "Design", continues: true }, // must stay with b
+        { id: "d", type: "content", category: "Design" }, // alt true — rhythm resumes
       ])
     );
     expect(out.map((e) => e.alt)).toEqual([true, false, false, true]);
   });
 
   it("ignores `continues` on the first block — nothing above it to join", () => {
-    const out = narrativeSections(cfg([{ id: "a", type: "content", continues: true }]));
+    const out = narrativeSections(cfg([{ id: "a", type: "content", category: "Design", continues: true }]));
     expect(out[0]!.continues).toBe(false);
     expect(out[0]!.number).toBe("01");
   });
@@ -538,8 +549,8 @@ describe("narrativeSections — listings and faq join the sequence and the bands
   it("numbers listings and faq in order; a stored number_label still wins", () => {
     const out = narrativeSections(
       cfg([
-        { id: "a", type: "content", full_width: true },
-        { id: "b", type: "content" },
+        { id: "a", type: "content", category: "Story", full_width: true },
+        { id: "b", type: "content", category: "Design" },
         { id: "f", type: "faq" },
         { id: "l", type: "listings" },
         { id: "c", type: "contact" },
@@ -554,7 +565,7 @@ describe("narrativeSections — listings and faq join the sequence and the bands
     const out = narrativeSections(
       cfg([
         { id: "l", type: "listings" },
-        { id: "a", type: "content" },
+        { id: "a", type: "content", category: "Story" },
       ])
     );
     expect(out.map((e) => [e.block.id, e.number])).toEqual([["l", "01"], ["a", "02"]]);

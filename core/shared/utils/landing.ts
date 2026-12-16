@@ -1029,9 +1029,10 @@ export interface LandingRenderBlock {
 /**
  * Walk the enabled blocks in order, assigning the editorial rhythm: banded
  * sections (content/listings/faq) alternate background, the first one tinted,
- * and the narrative-capable sections (content/location/gallery/listings/faq) receive a sequential two-digit number for the
- * classic/luxury numbered narrative. A content block's own `number_label`, when
- * set, wins over the sequential number. The other built-ins keep `number: ""`.
+ * and the narrative-capable sections (content/location/gallery/listings/faq)
+ * receive a sequential two-digit number for the classic/luxury numbered
+ * narrative. A block's own `number_label`, when set, wins over the sequential
+ * number. An unlabelled content section and the other built-ins keep `number: ""`.
  */
 export function narrativeSections(cfg: LandingConfig): LandingRenderBlock[] {
   let bandIdx = 0;
@@ -1047,15 +1048,18 @@ export function narrativeSections(cfg: LandingConfig): LandingRenderBlock[] {
       return { block, alt: prevAlt, number: "", continues: true };
     }
 
-    // The first banded section takes the tinted band (the intro, when there
-    // is one, is not banded, so 01 is tinted as on the reference).
+    // The first banded section (the intro, when there is one) takes the tinted
+    // band, as on the reference.
     const alt = BANDED_BLOCK_TYPES.includes(block.type) ? bandIdx++ % 2 === 0 : false;
     prevAlt = alt;
 
     let number = "";
-    if (NARRATIVE_BLOCK_TYPES.includes(block.type)) {
+    const own = block.number_label?.trim();
+    // A content section with no label (an intro) draws no number, so it must not
+    // use one up and push the labelled sections along.
+    const unlabelled = block.type === "content" && !own && !block.category?.trim();
+    if (NARRATIVE_BLOCK_TYPES.includes(block.type) && !unlabelled) {
       narrIdx += 1;
-      const own = block.number_label?.trim();
       number = own || String(narrIdx).padStart(2, "0");
     }
     return { block, alt, number, continues: false };

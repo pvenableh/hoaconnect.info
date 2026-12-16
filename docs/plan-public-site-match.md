@@ -183,5 +183,5 @@ free, Modern and Luxury on a paid plan), since the builder now makes each look a
 
 | # | Commit | Notes |
 |---|---|---|
-| PS.0 | _uncommitted_ | Baseline as measurements, not screenshots (the browser tools could not save files): `docs/notes/public-site-match/measurements.md`, 1440 wide only. Adds three gaps §1 lacks: body 17px grey against 16px #454545, h2 `-0.48px` tracking, and 05's text column is only ~216px beside a ~860px photo. |
-| PS.1 | _uncommitted_ | Model in `landing.ts` and `landing/ai.ts`: `LandingList`, `lists` with legacy load and mirror, `listColumns`, listing card rule, `listings` and `faq` numbered and banded. Written without `node_modules`; **untested** until run in the main checkout. |
+| PS.0 | `c722b579` | Baseline as measurements, not screenshots (the browser tools could not save files): `docs/notes/public-site-match/measurements.md`, 1440 wide only. Adds three gaps §1 lacks: body 17px grey against 16px #454545, h2 `-0.48px` tracking, and 05's text column is only ~216px beside a ~860px photo. |
+| PS.1 | `c722b579` (swept into a meetings commit) and the one after | Model in `landing.ts` and `landing/ai.ts`: `LandingList`, `lists` with legacy load and mirror, `listColumns`, listing card rule, `listings` and `faq` numbered and banded. An unlabelled intro draws and uses up no number. |
