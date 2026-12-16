@@ -96,6 +96,25 @@ describe("a visitor", () => {
   });
 });
 
+describe("the closing's photo strip", () => {
+  const contact = (look: string | undefined, enabled: boolean) => {
+    org.settings.landing.blocks = [{ id: "b_contact", type: "contact", enabled, look }];
+  };
+  it("lists the saved folder while the closing is shown, with no gallery section", async () => {
+    contact("closing", true);
+    expect((await get({ slug: "x", folder: "images" })).images).toHaveLength(1);
+    expect((await get({ slug: "x", folder: "pool" })).images).toEqual([]);
+  });
+  it.each([
+    ["the closing is hidden", "closing", false],
+    ["contact shows the map", undefined, true],
+  ])("lists nothing when %s", async (_why, look, enabled) => {
+    contact(look, enabled);
+    expect((await get({ slug: "x", folder: "images" })).images).toEqual([]);
+    expect(filesAsked).toEqual([]);
+  });
+});
+
 describe("an admin of the community", () => {
   beforeEach(() => { admin.is = true; });
   it("previews a folder before saving it", async () => {

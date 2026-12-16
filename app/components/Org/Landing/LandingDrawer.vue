@@ -20,7 +20,8 @@
       <span class="landing-menu-btn__lines"><span /><span /></span>
     </button>
 
-    <Teleport to="body">
+    <!-- "#teleports" is the one target Nuxt renders on the server; "body" mismatched on hydration. -->
+    <Teleport to="#teleports">
       <!-- Scrim -->
       <Transition name="landing-fade">
         <div v-if="open" class="fixed inset-0 z-[60] bg-black/40" @click="open = false" />

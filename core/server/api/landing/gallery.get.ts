@@ -5,9 +5,9 @@
 //
 // No sign-in: the landing is public. So the community's saved settings decide
 // what is listed, not the caller: the one folder saved for its gallery, while
-// that section is shown. Any other request gets an empty list. `folder` only
-// matters to an admin of that community, whose builder previews a folder
-// before saving it.
+// that section is shown, or a contact section that closes on the photo strip.
+// Any other request gets an empty list. `folder` only matters to an admin of
+// that community, whose builder previews a folder before saving it.
 //
 // Whoever asks, the folder must be inside the org's own library, and never the
 // library itself, Records or Uploads (gallery-folders.ts); private files
@@ -87,7 +87,9 @@ export default defineEventHandler(async (event): Promise<{ images: GalleryImage[
   if (!rootId) return { images: [] };
 
   const landing = normalizeLandingConfig(org.settings?.landing);
-  const shown = landing.blocks.some((b) => b.type === "gallery" && b.enabled);
+  const shown = landing.blocks.some(
+    (b) => b.enabled && (b.type === "gallery" || (b.type === "contact" && b.look === "closing"))
+  );
   const saved = shown && landing.gallery?.source === "folder" ? landing.gallery.folder || null : null;
 
   const asked = folder ? String(folder) : null;

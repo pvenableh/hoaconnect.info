@@ -15,7 +15,7 @@
             :alt="organization?.name"
             class="h-9 w-auto object-contain mb-4"
           />
-          <h3 v-else class="font-serif t-text text-2xl leading-tight mb-3">{{ organization?.name }}</h3>
+          <h3 v-else class="t-heading t-text text-2xl leading-tight mb-3">{{ organization?.name }}</h3>
           <p v-if="addressLine" class="t-text-muted text-sm leading-relaxed">{{ addressLine }}</p>
         </div>
 

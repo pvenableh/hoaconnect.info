@@ -201,7 +201,7 @@
           v-if="showScrollCue && (!organization?.maintenance_mode || isAdminOfCurrentDomain) && !isAccountExpired"
           class="absolute bottom-3 left-1/2 -translate-x-1/2 z-10 pointer-events-none"
         >
-          <Icon name="lucide:chevron-down" class="w-5 h-5 text-white/55 animate-bounce" />
+          <Icon name="lucide:chevron-down" class="w-5 h-5 text-white/55 animate-bounce motion-reduce:animate-none" />
         </div>
       </Transition>
     </section>

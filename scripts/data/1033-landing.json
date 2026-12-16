@@ -934,7 +934,15 @@
       "number_label": "",
       "category": "",
       "continues": false,
-      "title": ""
+      "title": "This Isn't Condo Living.\nIt's a Lifestyle Upgrade.",
+      "look": "closing",
+      "body": "For the discerning buyer who values character over square footage, community over anonymity, and smart design over status symbols—welcome home.",
+      "images": [
+        {
+          "file": "3b5f4340-e08e-4579-8acf-0a5986a9ec67",
+          "fit": "cover"
+        }
+      ]
     }
   ],
   "inquiry": {

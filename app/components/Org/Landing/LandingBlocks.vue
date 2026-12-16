@@ -47,6 +47,7 @@
       :slug="slug"
       :user="user"
       :cfg="effectiveCfg"
+      :block="entry.block"
       :hide-map="hasLocationSection"
       @inquire="(c) => $emit('inquire', c)"
     />

@@ -436,10 +436,18 @@ export function normalizeLinks(raw: unknown, max: number): LandingLink[] {
   return out;
 }
 
+/**
+ * How the contact block draws: "map" is the details with a map, "closing" a last
+ * word over a darkened photo. Absent reads as "map".
+ */
+export type ContactLook = "map" | "closing";
+
 export interface LandingBlock {
   id: string; // stable key for reorder
   type: LandingBlockType;
   enabled: boolean;
+  /** Contact only. "closing" also draws the block's `title`, `body` and first of `images`. */
+  look?: ContactLook;
   // content-only fields:
   layout?: ContentLayout;
   number_label?: string; // "01"
@@ -782,6 +790,20 @@ export function normalizeLandingBlock(b: unknown, index: number): LandingBlock {
   return normalizeBlock(b && typeof b === "object" ? b : {}, index);
 }
 
+function normalizeImages(raw: any): LandingImage[] {
+  return Array.isArray(raw)
+    ? raw
+        .filter((im: any) => im && (im.file || im.caption_title || im.caption_body))
+        .map((im: any) => ({
+          file: im.file || null,
+          caption_title: im.caption_title ? String(im.caption_title) : undefined,
+          caption_body: im.caption_body ? String(im.caption_body) : undefined,
+          fit: im.fit === "contain" ? "contain" : "cover",
+          aspect: LANDING_IMAGE_ASPECTS.includes(im.aspect) ? im.aspect : undefined,
+        }))
+    : [];
+}
+
 function normalizeFeatureItems(raw: any): LandingFeature[] {
   return Array.isArray(raw)
     ? raw
@@ -835,6 +857,15 @@ function normalizeBlock(b: any, index: number): LandingBlock {
     block.tagline = b.tagline ? String(b.tagline) : "";
   }
 
+  if (type === "contact") {
+    // Kept whatever the look, so trying the map and coming back loses nothing.
+    if (b.look === "closing") block.look = "closing";
+    block.body = b.body ? String(b.body) : "";
+    block.images = normalizeImages(b.images)
+      .filter((im) => im.file)
+      .slice(0, 1);
+  }
+
   if (type !== "content") return block;
 
   block.layout = CONTENT_LAYOUTS.includes(b.layout) ? b.layout : "text-image";
@@ -851,17 +882,7 @@ function normalizeBlock(b: any, index: number): LandingBlock {
   block.eyebrow = b.eyebrow ? String(b.eyebrow) : "";
   block.body = b.body ? String(b.body) : "";
   block.tagline = b.tagline ? String(b.tagline) : "";
-  block.images = Array.isArray(b.images)
-    ? b.images
-        .filter((im: any) => im && (im.file || im.caption_title || im.caption_body))
-        .map((im: any) => ({
-          file: im.file || null,
-          caption_title: im.caption_title ? String(im.caption_title) : undefined,
-          caption_body: im.caption_body ? String(im.caption_body) : undefined,
-          fit: im.fit === "contain" ? "contain" : "cover",
-          aspect: LANDING_IMAGE_ASPECTS.includes(im.aspect) ? im.aspect : undefined,
-        }))
-    : [];
+  block.images = normalizeImages(b.images);
   block.stats = Array.isArray(b.stats)
     ? b.stats
         .filter((s: any) => s && (s.value || s.label))

@@ -603,6 +603,34 @@ describe("listings block — narrative text and card fields", () => {
   });
 });
 
+describe("contact block — the closing look", () => {
+  const contact = (raw: object) => normalizeLandingConfig({ blocks: [{ id: "c", type: "contact", ...raw }] }).blocks[0]!;
+
+  it("leaves the look absent (the map) unless it is closing", () => {
+    expect(contact({}).look).toBeUndefined();
+    expect(contact({ look: "map" }).look).toBeUndefined();
+    expect(contact({ look: "banner" }).look).toBeUndefined();
+    expect(contact({ look: "closing" }).look).toBe("closing");
+  });
+
+  it("keeps its words and one photo, whichever look is chosen", () => {
+    const raw = { title: "One.\nTwo.", body: "Welcome home.", images: [{ caption_title: "no file" }, { file: "a" }, { file: "b" }] };
+    for (const look of ["closing", "map"]) {
+      const c = contact({ ...raw, look });
+      expect(c.title).toBe("One.\nTwo.");
+      expect(c.body).toBe("Welcome home.");
+      expect(c.images?.map((i) => i.file)).toEqual(["a"]);
+    }
+    expect(contact({}).images).toEqual([]);
+  });
+
+  it("survives a second normalize, and other blocks take no look", () => {
+    const once = contact({ look: "closing", title: "T", images: [{ file: "a" }] });
+    expect(contact(once)).toEqual(once);
+    expect(normalizeLandingConfig({ blocks: [{ type: "board", look: "closing" }] }).blocks[0]!.look).toBeUndefined();
+  });
+});
+
 describe("listColumns", () => {
   const n = (k: number) => Array.from({ length: k }, () => ({ text: "x" }));
   it("is one beside a photo, whatever the look", () => {

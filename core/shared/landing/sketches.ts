@@ -30,7 +30,7 @@ export const LOOK_SWATCHES = [
   { look: "ruled", label: "Ruled", hint: "A panel with a line under each", sketch: "look-ruled" },
 ] as const;
 export type ListLookKind = (typeof LOOK_SWATCHES)[number]["look"];
-export type SketchKind = SectionKind | (typeof LOOK_SWATCHES)[number]["sketch"];
+export type SketchKind = SectionKind | (typeof LOOK_SWATCHES)[number]["sketch"] | "contact-map";
 
 const four = [0, 1, 2, 3];
 const at = (n: number, make: (k: number) => SketchShape[]) => Array.from({ length: n }, (_, k) => make(k)).flat();
@@ -60,6 +60,7 @@ export const SKETCHES: Record<SketchKind, readonly SketchShape[]> = {
   listings: [["ink", 8, 8, 34, 4], ...at(3, (k) => [["fill", 8 + k * 27.5, 20, 25, 32, 2], ["ink", 17 + k * 27.5, 25, 7, 7, 3.5], ["soft", 13.5 + k * 27.5, 37, 14, 2], ["soft", 12 + k * 27.5, 42, 17, 1.5]])],
   questions: at(4, (k) => [["ink", 8, 9 + k * 12, [44, 36, 50, 40][k]!, 2.5], ["soft", 84, 8.5 + k * 12, 4, 4, 2], ["soft", 8, 16 + k * 12, 80, 0.8, 0]]),
   closing: [["fill", 0, 0, 96, 60, 0], ["ink", 24, 18, 48, 5], ["soft", 32, 28, 32, 2], ["ink", 35, 37, 26, 8, 4]],
+  "contact-map": [["ink", 34, 7, 28, 4], ["soft", 22, 17, 22, 2], ["soft", 52, 17, 22, 2], ["fill", 0, 28, 96, 32, 0], ["soft", 0, 41, 96, 1, 0], ["soft", 30, 28, 1, 32, 0], ["ink", 45, 37, 7, 7, 3.5]],
   "look-list": at(3, (k) => [["ink", 14, 10 + k * 15, 9, 9, 4.5], ["soft", 30, 13 + k * 15, [50, 40, 46][k]!, 3]]),
   "look-bullets": at(4, (k) => [["ink", 16, 10 + k * 12, 4, 4, 2], ["soft", 27, 10.5 + k * 12, [50, 42, 54, 36][k]!, 3]]),
   "look-cards": at(2, (k) => [["fill", 6 + k * 43, 10, 41, 40, 3], ["ink", 12 + k * 43, 17, 9, 9, 4.5], ["ink", 12 + k * 43, 32, 20, 3], ["soft", 12 + k * 43, 39, 28, 2.5]]),
