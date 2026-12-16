@@ -126,7 +126,8 @@ describe.each([
     expect(html).toContain("Lenox Plaza Board of Directors");
     for (const name of ["Lee Park", "Dana O", "Sam Ortiz"]) expect(html).toContain(name);
     expect(html).toContain('<meta name="color-scheme" content="light only"');
-    expect(html).not.toContain("📋");
+    expect(html).toContain("📋 ☑️ Agenda");
+    expect(html).not.toContain("Sign in to open");
     expect(html).toContain("🌴");
     expect(html).toContain('href="mailto:office@lenox.test"');
     expect(html).toContain("Email the board");
