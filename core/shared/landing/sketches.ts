@@ -6,8 +6,8 @@ export type SketchShape = readonly [tone: "ink" | "soft" | "fill" | "photo", x: 
 
 /** The kinds of section an admin adds, in the order they are offered. */
 export const SECTION_KINDS = [
-  { kind: "intro", label: "Opening words", hint: "A welcome across the full width" },
-  { kind: "story", label: "Story", hint: "Words beside a photo" },
+  { kind: "intro", label: "Opening words", hint: "Use this first: a welcome in words, no photo needed" },
+  { kind: "story", label: "Story", hint: "Use this for one topic, with a photo beside it" },
   { kind: "photos", label: "Photos", hint: "A grid of pictures with captions" },
   { kind: "highlights", label: "Highlights", hint: "A few points, each with an icon" },
   { kind: "checklist", label: "Checklist", hint: "Short lines, one after another" },
@@ -36,7 +36,7 @@ const four = [0, 1, 2, 3];
 const at = (n: number, make: (k: number) => SketchShape[]) => Array.from({ length: n }, (_, k) => make(k)).flat();
 
 export const SKETCHES: Record<SketchKind, readonly SketchShape[]> = {
-  intro: [["ink", 12, 14, 62, 5], ["soft", 12, 27, 72, 2], ["soft", 12, 33, 72, 2], ["soft", 12, 39, 46, 2]],
+  intro: [["ink", 8, 12, 80, 8], ["ink", 8, 24, 54, 8], ["soft", 8, 41, 80, 2], ["soft", 8, 47, 62, 2]],
   story: [["ink", 8, 14, 30, 4], ["soft", 8, 24, 34, 2], ["soft", 8, 30, 34, 2], ["soft", 8, 36, 34, 2], ["soft", 8, 42, 22, 2], ["photo", 50, 10, 38, 40, 2]],
   photos: four.flatMap((k): SketchShape[] => {
     const x = 8 + (k % 2) * 42;

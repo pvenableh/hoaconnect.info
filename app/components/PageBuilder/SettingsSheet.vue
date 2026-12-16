@@ -188,7 +188,7 @@ const address = computed(() => `/${props.slug}/p/${d.value.pageSlug || "…"}`);
           </button>
         </div>
         <p v-if="d.visibility === 'public' && liveBlockCount" class="text-sm text-destructive" role="alert">
-          This page holds {{ liveBlockCount }} live {{ liveBlockCount === 1 ? "block" : "blocks" }}. Live blocks show member
+          This page holds {{ liveBlockCount }} live {{ liveBlockCount === 1 ? "section" : "sections" }}. Live sections show member
           data, so a public page can't hold them: remove them, or saving will be refused.
         </p>
       </div>

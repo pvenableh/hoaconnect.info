@@ -43,7 +43,7 @@ export const PAGE_NAV_SLOT_HINT: Record<PageNavSlot, string> = {
 
 /** The written sections beyond `content` (docs/spec-page-themes.md §2). */
 export const WRITTEN_BLOCK_TEXT: Record<Exclude<WrittenPageBlockType, "content">, { label: string; icon: string; desc: string }> = {
-  faq: { label: "FAQ", icon: "lucide:circle-help", desc: "Questions and answers, as an accordion." },
+  faq: { label: "FAQ", icon: "lucide:circle-help", desc: "Questions that open to show their answers." },
   banner: { label: "Banner", icon: "lucide:image", desc: "The page's title over its cover photo, at the top. One per page." },
   info_cards: { label: "Info cards", icon: "lucide:layout-grid", desc: "Short cards: rooms, access codes, how-tos, rules." },
   option_cards: { label: "Option cards", icon: "lucide:square-check", desc: "Choices side by side with photos, and an optional email vote." },

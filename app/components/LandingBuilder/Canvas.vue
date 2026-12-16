@@ -66,6 +66,33 @@ function onDragEnd() {
   emit("reorder", [...blocks]);
 }
 
+// The same move from the keyboard: the arrow keys on a card's drag handle. A
+// section passes a whole joined run in one step, as it would when dragged.
+const moved = ref("");
+async function onHandleKey(e: KeyboardEvent, id: string) {
+  const handle = (e.target as HTMLElement).closest<HTMLElement>(".drag-handle");
+  if (!handle || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
+  e.preventDefault();
+  const before = localBlocks.value;
+  const from = before.findIndex((b) => b.id === id);
+  const step = e.key === "ArrowUp" ? -1 : 1;
+  for (let to = from + step; to >= 0 && to < before.length; to += step) {
+    const after = before.filter((b) => b.id !== id);
+    after.splice(to, 0, before[from]!);
+    const { blocks, loose } = keepJoined<CanvasBlock>(before, after, id);
+    if (blocks.every((b, i) => b.id === before[i]!.id)) continue;
+    const alone = blocks.find((b) => b.id === loose);
+    if (alone) alone.continues = false;
+    localBlocks.value = blocks;
+    emit("reorder", [...blocks]);
+    const block = blocks.find((b) => b.id === id);
+    moved.value = `${titleOf(block)} is now ${blocks.indexOf(block!) + 1} of ${blocks.length}`;
+    await nextTick();
+    handle.focus(); // moving the card in the page drops its focus
+    return;
+  }
+}
+
 // A written section can join the one above it: one ground, one label, one number.
 const canJoin = (block: CanvasBlock, index: number) => index > 0 && props.joinable(block);
 const titleOf = (block?: CanvasBlock) => block?.title || block?.category || "this section";
@@ -101,7 +128,7 @@ function setExpanded(id: string, open: boolean) {
       @end="onDragEnd"
     >
       <template #item="{ element, index }">
-        <div>
+        <div @keydown="onHandleKey($event, element.id)">
           <div class="flex items-center justify-center gap-1 py-1" :class="{ 'invisible': dragging }">
             <AppButton type="button" variant="ghost" size="sm" class="h-7 px-2 text-xs t-text-muted" :aria-label="`Add a section before ${titleOf(element)}`" data-testid="insert-section" @click="emit('insert', index)">
               <Icon name="lucide:plus" class="mr-1 size-3.5" /> Add
@@ -146,6 +173,7 @@ function setExpanded(id: string, open: boolean) {
         </div>
       </template>
     </draggable>
+    <p class="sr-only" aria-live="polite">{{ moved }}</p>
     <div v-if="localBlocks.length" class="flex justify-center py-1">
       <AppButton type="button" variant="ghost" size="sm" class="h-7 px-2 text-xs t-text-muted" aria-label="Add a section at the end" data-testid="insert-section-end" @click="emit('insert', localBlocks.length)">
         <Icon name="lucide:plus" class="mr-1 size-3.5" /> Add

@@ -114,7 +114,7 @@ describe("one send per posted version", () => {
     const r = await sendPaperNotice(await input({ plan }));
     expect(r).toMatchObject({ skipped: null, told: 4, email: 1, emailFailed: 0 });
     expect(email.mock.calls[0]![0].recipientUserIds).toEqual(["u1"]);
-    expect(email.mock.calls[0]![0]).toMatchObject({ category: "meeting", orgLayout: true });
+    expect(email.mock.calls[0]![0]).toMatchObject({ category: "meeting", letter: true });
   });
 
   it("a second click sends nothing, and the dry run now counts nobody", async () => {

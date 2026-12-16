@@ -31,6 +31,8 @@ export interface PaperEmail {
   subject: string;
   /** The meeting's title. */
   heading: string;
+  /** The letter's title line: the meeting with its date ("Board Meeting: December 17, 2026"), once. */
+  letterTitle: string;
   /** "Agenda", "Minutes", "Draft minutes". */
   kindWord: string;
   /** One sentence above the facts. */
@@ -86,6 +88,13 @@ function actionItemsRow(blocks: readonly PaperBlock[]): PdfRow | null {
   };
 }
 
+/** The title with its date, unless the title already says it. */
+function letterTitle(title: string, when: string | null): string {
+  const date = when?.split(" · ")[0]?.replace(/^\w+, /, "");
+  const monthDay = date?.replace(/, \d{4}$/, "");
+  return !date || (monthDay && title.toLowerCase().includes(monthDay.toLowerCase())) ? title : `${title}: ${date}`;
+}
+
 export function meetingPaperEmail(input: PaperEmailInput): PaperEmail {
   const minutes = input.kind === "minutes";
   const layout = meetingPaperLayout({
@@ -117,20 +126,22 @@ export function meetingPaperEmail(input: PaperEmailInput): PaperEmail {
     more = "Read the full minutes";
   }
 
-  const joinUrl = safeHref(input.meeting.virtual_url);
+  // Minutes are of a meeting that is over: no way in to offer.
+  const joinUrl = minutes ? null : safeHref(input.meeting.virtual_url);
   const intro = minutes
     ? `${draftMinutes ? "Draft minutes" : "The minutes"} of ${layout.title}${input.revised ? " were updated" : " are posted"}${draftMinutes ? " and not yet approved" : ""}.`
-    : `The agenda for ${layout.title}${input.revised ? " was updated" : " is posted"}.`;
+    : input.revised ? "The agenda was updated. Below are the meeting's date and time and the current agenda." : "Below are the meeting's date, time and agenda.";
 
   const email: PaperEmail = {
     subject,
     heading: layout.title,
+    letterTitle: letterTitle(layout.title, layout.when),
     kindWord,
     intro,
     when: layout.when,
     where: layout.where,
     joinUrl,
-    joinText: layout.join,
+    joinText: minutes ? null : layout.join,
     rows,
     more,
     openLabel: minutes ? "Read the full minutes" : "Open the agenda",
@@ -178,14 +189,14 @@ export function paperEmailText(e: Pick<PaperEmail, "intro" | "when" | "where" | 
 
 const lines = (s: string) => esc(s).replace(/\r?\n/g, "<br />");
 
-const SECTION = "margin:22px 0 6px 0;font-size:13px;font-weight:700;letter-spacing:0.04em;text-transform:uppercase;color:#4b5563;";
+const SECTION = "margin:22px 0 6px 0;font-size:12px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:#333333;";
 
 function itemHtml(r: Extract<PdfRow, { kind: "item" }>): string {
   const indent = r.depth * 20;
   return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;margin:0 0 6px 0;">
 <tr>
-<td style="width:28px;padding:0 0 0 ${indent}px;vertical-align:top;color:#6b7280;font-size:15px;line-height:1.5;">${esc(r.label)}</td>
-<td style="vertical-align:top;color:#111827;font-size:15px;line-height:1.5;">${esc(r.text)}${r.detail ? `<br /><span style="color:#6b7280;font-size:13px;">${esc(r.detail)}</span>` : ""}${r.note ? `<br /><span style="color:#4b5563;font-size:13px;font-style:italic;">${lines(r.note)}</span>` : ""}</td>
+<td style="width:24px;padding:0 0 0 ${indent}px;vertical-align:top;color:#333333;font-size:14px;line-height:1.5;white-space:nowrap;">${esc(r.label)}</td>
+<td style="vertical-align:top;color:#333333;font-size:14px;line-height:1.5;padding-left:6px;">${esc(r.text)}${r.detail ? `<br /><span style="color:#6b7280;font-size:13px;">${esc(r.detail)}</span>` : ""}${r.note ? `<br /><span style="color:#4b5563;font-size:13px;font-style:italic;">${lines(r.note)}</span>` : ""}</td>
 </tr>
 </table>`;
 }
@@ -241,7 +252,7 @@ function rowHtml(r: PdfRow): string {
     case "item":
       return itemHtml(r);
     case "paragraph":
-      return `<p style="margin:0 0 10px 0;color:#374151;font-size:15px;line-height:1.6;">${lines(r.text)}</p>`;
+      return `<p style="margin:0 0 10px 0;color:#333333;font-size:14px;line-height:1.6;">${lines(r.text)}</p>`;
     case "box":
       return `${r.title ? `<p style="${SECTION}">${esc(r.title)}</p>` : ""}<div style="border:1px solid #d1d5db;background:#f9fafb;padding:10px 12px;margin:0 0 10px 0;color:#374151;font-size:14px;line-height:1.5;">${lines(r.text)}</div>`;
     case "table":
@@ -256,17 +267,19 @@ export function paperEmailBodyHtml(rows: readonly PdfRow[]): string {
   return rows.map(rowHtml).filter(Boolean).join("\n");
 }
 
-/** When, where and the join link as the template's fact rows (escaped). */
+const FACT_LABEL = "color:#757575;font-size:12px;letter-spacing:0.06em;text-transform:uppercase;";
+
+/** Date, time, place and the video link as the letter's bullets (escaped). */
 export function paperFactRows(e: Pick<PaperEmail, "when" | "where" | "joinUrl" | "joinText">): string {
-  const row = (label: string, valueHtml: string, strong = false) =>
-    `<tr>
-              <td style="padding:6px 12px 6px 0;color:#6b7280;vertical-align:top;white-space:nowrap;">${esc(label)}</td>
-              <td style="padding:6px 0;text-align:right;${strong ? "font-weight:600;" : ""}">${valueHtml}</td>
-            </tr>`;
+  const row = (label: string, valueHtml: string) => `<li style="margin:0 0 6px 0;"><span style="${FACT_LABEL}">${esc(label)}:</span> <strong>${valueHtml}</strong></li>`;
   const out: string[] = [];
-  if (e.when) out.push(row("When", esc(e.when), true));
-  if (e.where) out.push(row("Where", esc(e.where)));
-  if (e.joinUrl) out.push(row("Video", `<a href="${esc(e.joinUrl)}" style="color:inherit;">${esc(displayUrl(e.joinUrl))}</a>`));
-  else if (e.joinText) out.push(row("Video", esc(e.joinText.replace(/^Join by video:\s*/i, ""))));
-  return out.join("\n            ");
+  const [day, time] = (e.when ?? "").split(" · ");
+  if (day) out.push(row("Date", esc(day)));
+  if (time) out.push(row("Time", esc(time)));
+  if (e.where) out.push(row("Location", esc(e.where)));
+  if (e.joinUrl) {
+    const label = /^https?:\/\/([^/]+\.)?zoom\.us\//i.test(e.joinUrl) ? "Zoom link" : "Video link";
+    out.push(row(label, `<a href="${esc(e.joinUrl)}" style="color:#333333;word-break:break-all;">${esc(displayUrl(e.joinUrl))}</a>`));
+  } else if (e.joinText) out.push(row("Video", esc(e.joinText.replace(/^Join by video:\s*/i, ""))));
+  return out.join("\n");
 }

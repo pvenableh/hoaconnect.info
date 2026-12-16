@@ -17,7 +17,7 @@ function remove(i: number) {
 <template>
   <div class="space-y-3">
     <div class="flex items-center justify-between">
-      <p class="text-sm t-text-muted">Highlights shown in a grid on the landing.</p>
+      <p class="text-sm t-text-muted">Highlights shown in a grid on your site.</p>
       <AppButton variant="outline" size="sm" @click="add">
         <Icon name="lucide:plus" class="w-4 h-4 mr-1.5" /> Add
       </AppButton>

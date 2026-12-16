@@ -11,11 +11,18 @@
       <!-- Footer -->
       <mj-section padding="0">
         <mj-column>
-          <mj-text padding="0 10px"><p style="margin: 13px 0; font-weight: 400;">{{salutation}}</p><p style="margin: 13px 0; font-weight: 500;">{{orgName}}</p></mj-text>
+          <mj-text padding="0 10px"><p style="margin: 13px 0; font-weight: 400;">{{salutation}}</p><p style="margin: 13px 0; font-weight: 500;">{{signature}}</p></mj-text>
         </mj-column>
       </mj-section>
 
       {{boardRows}}
+      {{#if boardEmail}}
+      <mj-section padding="6px 0 4px 0">
+        <mj-column>
+          <mj-text padding="0 10px" font-size="12px"><a href="mailto:{{boardEmail}}" style="color: #333333; text-decoration: underline;">✉&#xFE0E; Email the board</a></mj-text>
+        </mj-column>
+      </mj-section>
+      {{/if}}
 
       <mj-section padding="0">
         <mj-column>

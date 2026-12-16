@@ -80,8 +80,8 @@ async function generate() {
           Generate your site with AI
         </DialogTitle>
         <DialogDescription>
-          Describe your community in a sentence or two. AI drafts a full page — hero, About, sections,
-          FAQ — grounded in your real amenities, board, and location. Refine everything after.
+          Describe your community in a sentence or two. AI drafts a full page, from the welcome
+          to the common questions, using your real amenities, board and location. Change anything after.
         </DialogDescription>
       </DialogHeader>
 

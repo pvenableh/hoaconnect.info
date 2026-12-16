@@ -11,9 +11,9 @@ const open = defineModel<boolean>("open", { default: false });
 const { landing, site } = useLandingBuilderContext();
 
 const THEME_OPTIONS = [
-  { value: "classic", label: "Classic", hint: "Warm paper, serif, editorial (1033 Lenox)" },
-  { value: "modern", label: "Modern", hint: "Clean white, cyan, liquid glass" },
-  { value: "luxury", label: "Luxury", hint: "Gallery white, brass, refined" },
+  { value: "classic", label: "Classic", hint: "Warm paper and book-style letters" },
+  { value: "modern", label: "Modern", hint: "Clean white with plain, modern letters" },
+  { value: "luxury", label: "Luxury", hint: "Soft white with brass details" },
 ] as const;
 
 const MODE_OPTIONS = [
@@ -22,8 +22,8 @@ const MODE_OPTIONS = [
 ] as const;
 
 const PALETTE_OPTIONS = [
-  { value: "default", label: "Default", hint: "The style's own ink and accent" },
-  { value: "gold", label: "Warm gold", hint: "Editorial gold and warm greys (1033 Lenox)" },
+  { value: "default", label: "Default", hint: "The colors that come with the theme" },
+  { value: "gold", label: "Warm gold", hint: "Gold with warm greys" },
 ] as const;
 
 const widgetDef = (k: LandingWidgetKey) => LANDING_WIDGET_REGISTRY.find((w) => w.key === k);
@@ -58,7 +58,7 @@ watch(
   <AppBottomSheet
     v-model:open="open"
     title="Site settings"
-    description="Theme, hero widgets, inquiries, and the property-management callout."
+    description="Theme, cards at the top of the page, inquiries, and your management company."
     size="lg"
     :confirm-discard="false"
     :recede="false"
@@ -107,7 +107,7 @@ watch(
           <!-- Palette sits apart from the style because it is orthogonal: any of
                the three styles can wear it. -->
           <div class="flex items-center gap-2 pt-1">
-            <span class="text-xs t-text-muted mr-1">Palette</span>
+            <span class="text-xs t-text-muted mr-1">Colors</span>
             <button
               v-for="opt in PALETTE_OPTIONS"
               :key="opt.value"
@@ -124,11 +124,10 @@ watch(
           <label class="flex items-start gap-3 pt-2 cursor-pointer">
             <AppSwitch v-model="landing.hero_cta" />
             <span>
-              <span class="block text-sm font-medium t-text">Hero sign-in buttons</span>
+              <span class="block text-sm font-medium t-text">Sign-in buttons at the top</span>
               <span class="block text-xs t-text-muted">
-                Login, request access and inquire, under the tagline. Turn off for a
-                purely typographic hero — the account icon in the top bar still gets
-                residents in.
+                Log in, request access and inquire, under the title. With these off,
+                residents still sign in from the account icon in the top bar.
               </span>
             </span>
           </label>
@@ -153,15 +152,15 @@ watch(
         <!-- Hero widgets -->
         <section class="space-y-3">
           <div>
-            <h3 class="font-semibold t-text">Hero widgets</h3>
-            <p class="text-sm t-text-muted mt-0.5">Frosted info cards over the hero. Toggle and reorder; the row scrolls if it overflows.</p>
+            <h3 class="font-semibold t-text">Cards at the top of the page</h3>
+            <p class="text-sm t-text-muted mt-0.5">Small cards over the top photo. Switch them on or off, and use the arrows to change their order.</p>
           </div>
           <div v-for="(w, i) in landing.widgets" :key="w.key" class="flex items-center gap-3 border-b t-border py-2.5 last:border-b-0">
             <div class="flex flex-col">
-              <button class="t-text-muted hover:t-text disabled:opacity-30" :disabled="i === 0" @click="moveWidget(i, -1)">
+              <button class="t-text-muted hover:t-text disabled:opacity-30" :disabled="i === 0" :aria-label="`Move ${widgetDef(w.key)?.label || 'card'} up`" @click="moveWidget(i, -1)">
                 <Icon name="lucide:chevron-up" class="w-4 h-4" />
               </button>
-              <button class="t-text-muted hover:t-text disabled:opacity-30" :disabled="i === landing.widgets.length - 1" @click="moveWidget(i, 1)">
+              <button class="t-text-muted hover:t-text disabled:opacity-30" :disabled="i === landing.widgets.length - 1" :aria-label="`Move ${widgetDef(w.key)?.label || 'card'} down`" @click="moveWidget(i, 1)">
                 <Icon name="lucide:chevron-down" class="w-4 h-4" />
               </button>
             </div>
@@ -170,7 +169,7 @@ watch(
               <div class="font-medium t-text text-sm">{{ widgetDef(w.key)?.label || w.key }}</div>
               <div class="text-xs t-text-muted truncate">{{ widgetDef(w.key)?.description }}</div>
             </div>
-            <AppSwitch v-model="w.enabled" />
+            <AppSwitch v-model="w.enabled" :aria-label="`Show ${widgetDef(w.key)?.label || 'this card'}`" />
           </div>
         </section>
 
@@ -201,7 +200,7 @@ watch(
             <AppInput v-model="p.name" placeholder="The Beach" class="flex-1" />
             <AppInput v-model="p.walk_time" placeholder="6 min" class="w-24" />
             <AppInput v-model="p.distance" placeholder="0.5 mi" class="w-24" />
-            <AppButton variant="ghost" size="sm" class="w-8 h-8 p-0" @click="removePlace(i)">
+            <AppButton variant="ghost" size="sm" class="w-8 h-8 p-0" :aria-label="`Remove ${p.name || 'this place'}`" @click="removePlace(i)">
               <Icon name="lucide:trash-2" class="w-4 h-4 text-red-500" />
             </AppButton>
           </div>
@@ -211,7 +210,7 @@ watch(
         <section class="flex items-center justify-between gap-4">
           <div>
             <h3 class="font-semibold t-text">Community news</h3>
-            <p class="text-sm t-text-muted mt-0.5">Show your most recent sent announcements on the landing. Off by default.</p>
+            <p class="text-sm t-text-muted mt-0.5">Show your most recent sent announcements on your site. Off by default.</p>
           </div>
           <AppSwitch v-model="landing.show_announcements" />
         </section>
@@ -269,15 +268,15 @@ watch(
         <section class="space-y-3">
           <div>
             <h3 class="font-semibold t-text">Property management</h3>
-            <p class="text-sm t-text-muted mt-0.5">Surface your management company on the landing (from the primary active Management vendor).</p>
+            <p class="text-sm t-text-muted mt-0.5">Show your management company on your site. It comes from your main Management vendor.</p>
           </div>
           <p v-if="!site.hasManagementVendor" class="text-sm text-warning">
             No active management vendor found yet. Add one under Vendors to use these options.
           </p>
           <div class="flex items-center justify-between">
             <div>
-              <p class="font-medium t-text text-sm">Feature on landing</p>
-              <p class="text-xs t-text-muted">Adds a "Professionally managed by…" callout and footer line.</p>
+              <p class="font-medium t-text text-sm">Show on your site</p>
+              <p class="text-xs t-text-muted">Adds "Professionally managed by…" to the page and its footer.</p>
             </div>
             <AppSwitch v-model="landing.feature_pm" :disabled="!site.hasManagementVendor" />
           </div>
