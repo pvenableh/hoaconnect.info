@@ -130,10 +130,23 @@ PH.2 and PH.4 start as soon as PH.0 lands, so the wait for the schema apply cost
 ### Progress
 
 - [x] PH.0 Spec: [spec-phone-line.md](spec-phone-line.md) (2026-12-16). It wins where it differs from this plan; its §2 lists the differences.
+- [x] PH.1 Schema, applied to Directus and read back (2026-12-16).
+- [x] PH.2 Shared logic.
+- [x] PH.3 Twilio account, webhook signature and lifecycle.
+- [x] PH.4 Add-ons and billing.
+- [x] PH.5 Admin routes.
+- [x] PH.6 Call routes.
+- [x] PH.6v Custom voices.
+- [x] PH.7 Voicemail delivery and spend notices.
+- [x] PH.8 Screens, walked in the browser at 375 px and desktop with stand-in phone data (2026-12-16).
+- [ ] PH.9 Sweep, website number, release notes, runbook.
+- [ ] PH.10 Review, full checks, then Peter's live walk.
 
 ### What differs from this plan
 
-Nothing yet.
+- Packages after PH.0 ran as subagents of the conductor's session, each in its own worktree: over Remote Control the app refuses chained session starts.
+- A purchase Twilio doesn't confirm stays `pending` and is settled by the sweep (spec §10.4).
+- Twilio's 21452 means no numbers in the area code, not that a number was taken (spec §18).
 
 ## 7. How it is run
 
