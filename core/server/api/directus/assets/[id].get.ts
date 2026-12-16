@@ -53,6 +53,10 @@
  *     (core/shared/meetings/files.ts). An unmarked meeting PDF still reaches
  *     the same rule below.
  *
+ *   - **A project's file** (`record-project`) is decided by
+ *     `mayOpenProjectFile` (project-files.ts): whoever works on projects in its
+ *     community, never a resident. One no project names is served to no one.
+ *
  *   - **An email's attachment** opens for whoever may open the email
  *     (email-file-access.ts). An old one that no record names is found by the
  *     link in the email's text and its folder (email-attachment-files.ts).
@@ -85,6 +89,7 @@ import { mayOpenMeetingFile } from "#core/server/utils/meeting-audience";
 import { mayOpenDecisionFile } from "#core/server/utils/decision-files";
 import { mayOpenIdeaFile } from "#core/server/utils/idea-files";
 import { mayOpenSpaceMapFile } from "#core/server/utils/space-files";
+import { mayOpenProjectFile } from "#core/server/utils/project-files";
 import { mayOpenPageFile } from "#core/server/utils/page-files";
 import { mayOpenFinancialReportFile } from "#core/server/utils/financial-reports";
 import { emailAttachmentOrgId } from "#core/server/utils/email-attachment-files";
@@ -171,6 +176,15 @@ export default defineEventHandler(async (event) => {
   // no meeting names is served to no one. Transforms stay allowed.
   if (file.description === RECORD_FILE_MARKS.meeting) {
     if ((await mayOpenMeetingFile(event, id)) !== true) {
+      throw createError({ statusCode: 403, statusMessage: "Not authorized to read this file." });
+    }
+    return streamDirectusFile(event, file);
+  }
+
+  // A project's file: file → project → whoever works on projects there. A
+  // marked file no project names is served to no one.
+  if (file.description === RECORD_FILE_MARKS.project) {
+    if ((await mayOpenProjectFile(event, id)) !== true) {
       throw createError({ statusCode: 403, statusMessage: "Not authorized to read this file." });
     }
     return streamDirectusFile(event, file);

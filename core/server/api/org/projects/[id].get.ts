@@ -91,7 +91,8 @@ export default defineEventHandler(async (event) => {
   const runs = hidden ? (await getPollAccess(event, orgId)).canManage : false;
   project.idea = linkedIdeaOut(ideaRows, { runs, userId: access.userId || null });
 
-  if (!access.elevated) return stripBudgetFields(project, PROJECT_BUDGET_FIELDS);
+  // Its files are the project team's (project-files.ts): a resident is not told their names either.
+  if (!access.elevated) return stripBudgetFields(project, [...PROJECT_BUDGET_FIELDS, "files"]);
 
   // Budget rollup: Σ of expenses tagged to this project (elevated/board only).
   try {

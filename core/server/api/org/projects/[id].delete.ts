@@ -1,4 +1,5 @@
 import { readItems, deleteItem, deleteItems, updateItems } from "@directus/sdk";
+import { removeProjectFiles } from "#core/server/utils/project-files";
 
 /**
  * Delete a project. Admin / PM-projects / the team lead of its team.
@@ -11,6 +12,8 @@ import { readItems, deleteItem, deleteItems, updateItems } from "@directus/sdk";
  *                      not a detail of its parent.
  *   attached requests  SET NULL. Kept; a request outlives the project it was
  *                      folded into.
+ *   files              the links CASCADE; the files themselves are deleted HERE
+ *                      once the project is gone (project-files.ts).
  *   TASKS              handled HERE, deliberately.
  *
  * `hoa_tasks.project` and `hoa_tasks.project_event` are both SET NULL, so
@@ -81,6 +84,12 @@ export default defineEventHandler(async (event) => {
     (t.request ? spared : doomed).push(t.id);
   }
 
+  // Its files' ids, while the links still name them. A failed read leaves
+  // orphans served to no one; it does not stop the delete.
+  const fileLinks = (await directus
+    .request(readItems("hoa_projects_files" as never, { filter: { hoa_projects_id: { _eq: id } }, fields: ["directus_files_id"], limit: -1 } as never))
+    .catch(() => [])) as { directus_files_id?: string | { id: string } | null }[];
+
   // 3. The project itself — the thing actually asked for.
   await directus.request(deleteItem("hoa_projects", id));
 
@@ -105,6 +114,13 @@ export default defineEventHandler(async (event) => {
     // orphan state this handler replaced, not anything worse.
     console.error(`[projects/${id}.delete] project deleted but task cleanup failed`, err);
   }
+
+  await removeProjectFiles(
+    orgId,
+    (Array.isArray(fileLinks) ? fileLinks : [])
+      .map((l) => (typeof l.directus_files_id === "string" ? l.directus_files_id : l.directus_files_id?.id))
+      .filter((v): v is string => !!v)
+  );
 
   return { ok: true, tasksRemoved, tasksKept: spared.length };
 });

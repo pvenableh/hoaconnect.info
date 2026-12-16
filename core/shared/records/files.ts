@@ -32,6 +32,8 @@ export const RECORD_FILE_MARKS = {
   spaceMap: "record-space-map",
   page: "record-page",
   financialReport: "record-financial-report",
+  /** A project's bids, contracts, plans and photos (core/server/utils/project-files.ts). */
+  project: "record-project",
   /** Bank statements and the accountant's papers behind the opening balances (4.11). */
   opening: "record-opening",
   /** The file an import of homes and owners was made from (§2). */
@@ -50,7 +52,7 @@ export type UploadedRecordKind = RecordFileKind;
 /** The Records subfolder (STORAGE_TREE key) each uploaded kind is filed in. */
 export const RECORD_FOLDER_KEYS: Record<
   UploadedRecordKind,
-  "records/receipts" | "records/leases" | "records/presentations" | "records/decisions" | "records/ideas" | "records/spaces" | "records/pages" | "records/meetings" | "records/financial-reports" | "records/opening" | "records/imports" | "records/launch" | "records/phone"
+  "records/receipts" | "records/leases" | "records/presentations" | "records/decisions" | "records/ideas" | "records/spaces" | "records/pages" | "records/meetings" | "records/financial-reports" | "records/opening" | "records/imports" | "records/launch" | "records/phone" | "records/projects"
 > = {
   receipt: "records/receipts",
   lease: "records/leases",
@@ -65,10 +67,11 @@ export const RECORD_FOLDER_KEYS: Record<
   import: "records/imports",
   launch: "records/launch",
   phonePrompt: "records/phone",
+  project: "records/projects",
 };
 
 /** Why the file routes refuse to change or delete one. */
-export const RECORD_FILE_ELSEWHERE = "This file belongs to an expense, a lease, a presentation, a decision, an idea, a space map, a page or a meeting. Change it there.";
+export const RECORD_FILE_ELSEWHERE = "This file belongs to an expense, a lease, a presentation, a decision, an idea, a space map, a page, a project or a meeting. Change it there.";
 
 /** True when a file's description marks it as a record's file. */
 export function isRecordFileMarker(description: unknown): boolean {

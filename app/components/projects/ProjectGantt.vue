@@ -15,6 +15,7 @@ import type { ProjectEventRow } from "#core/app/composables/useProjectEvents";
 import { useProjectEvents, EVENT_TYPE_META } from "#core/app/composables/useProjectEvents";
 import type { ScheduleShift } from "#core/shared/projects/schedule";
 import { parseDateOnly } from "#core/shared/projects/schedule";
+import { formatCalendarDay } from "#core/shared/calendar-day";
 import {
   eventProgress,
   daysFromPixels,
@@ -390,7 +391,7 @@ async function removeEvent(e: ProjectEventRow) {
 }
 
 const fmt = (s: string | null | undefined) =>
-  s ? new Date(s).toLocaleDateString("en-US", { month: "short", day: "numeric" }) : "—";
+  formatCalendarDay(s, { month: "short", day: "numeric" });
 const TYPE_OPTS = Object.entries(EVENT_TYPE_META).map(([value, m]) => ({ value, label: m.label }));
 
 const APPROVAL_META: Record<string, { label: string; cls: string }> = {

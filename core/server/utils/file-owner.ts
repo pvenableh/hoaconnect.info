@@ -57,6 +57,8 @@ export const DIRECT_OWNERS: Array<{ collection: string; field: string }> = [
 export const JUNCTION_OWNERS: Array<{ collection: string; parentField: string }> = [
   { collection: "hoa_emails_files", parentField: "hoa_emails_id" },
   { collection: "hoa_meetings_files", parentField: "hoa_meetings_id" },
+  // A project's files. The asset proxy decides them by `mayOpenProjectFile`
+  // before it gets here (their `record-project` mark).
   { collection: "hoa_projects_files", parentField: "hoa_projects_id" },
   { collection: "hoa_project_events_files", parentField: "hoa_project_events_id" },
   // An idea's photos. The asset proxy decides them by `mayOpenIdeaFile` before

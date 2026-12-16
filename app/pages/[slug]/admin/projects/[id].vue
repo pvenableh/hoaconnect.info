@@ -2,6 +2,7 @@
 import { askDate } from "#core/shared/ai/ask";
 import type { ProjectRow } from "#core/app/composables/useProjects";
 import { useProjects, PROJECT_STATUS_META } from "#core/app/composables/useProjects";
+import { formatCalendarDay } from "#core/shared/calendar-day";
 import { projectOpensOnTimeline } from "#core/shared/projects/timeline";
 
 const { confirm } = useConfirm();
@@ -211,7 +212,7 @@ const TABS = computed<Array<{ key: ProjectTab; label: string; icon: string }>>((
                 </span>
                 <span v-if="project.due_date" class="inline-flex items-center gap-1">
                   <Icon name="lucide:calendar" class="w-3.5 h-3.5" />
-                  Due {{ new Date(project.due_date).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) }}
+                  Due {{ formatCalendarDay(project.due_date) }}
                 </span>
                 <span v-if="project.member_visible" class="inline-flex items-center gap-1 t-text-accent">
                   <Icon name="lucide:eye" class="w-3.5 h-3.5" />Visible to residents
@@ -349,21 +350,13 @@ const TABS = computed<Array<{ key: ProjectTab; label: string; icon: string }>>((
         </div>
 
         <!-- Files -->
-        <div v-else-if="tab === 'files'" class="ios-card p-6">
-          <p v-if="!project.files?.length" class="text-sm t-text-muted text-center py-6">No files attached yet.</p>
-          <div v-else class="grid grid-cols-2 sm:grid-cols-3 gap-3">
-            <a
-              v-for="f in project.files"
-              :key="f.id"
-              :href="`/api/directus/assets/${f.directus_files_id?.id || f.directus_files_id}`"
-              target="_blank"
-              class="ios-card p-3 hover:shadow-md transition-shadow flex items-center gap-2"
-            >
-              <Icon name="lucide:file" class="w-5 h-5 t-text-muted shrink-0" />
-              <span class="text-xs t-text truncate">{{ f.directus_files_id?.filename_download || "File" }}</span>
-            </a>
-          </div>
-        </div>
+        <ProjectsProjectFiles
+          v-else-if="tab === 'files' && selectedOrgId"
+          :project-id="projectId"
+          :org-id="selectedOrgId"
+          :files="project.files"
+          @changed="refresh"
+        />
         <!-- Discussion -->
         <ChannelsEntityChannel
           v-else-if="tab === 'discussion' && selectedOrgId"

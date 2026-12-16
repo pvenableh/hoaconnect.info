@@ -93,6 +93,7 @@ describe("deleting a project", () => {
     expect(names()).toEqual([
       "read:hoa_project_events",
       "read:hoa_tasks",
+      "read:hoa_projects_files",
       "deleteOne:hoa_projects",
       "deleteMany:hoa_tasks",
     ]);
@@ -156,6 +157,7 @@ describe("deleting a project", () => {
     expect(names()).toEqual([
       "read:hoa_project_events",
       "read:hoa_tasks",
+      "read:hoa_projects_files",
       "deleteOne:hoa_projects",
     ]);
     expect(res).toEqual({ ok: true, tasksRemoved: 0, tasksKept: 0 });

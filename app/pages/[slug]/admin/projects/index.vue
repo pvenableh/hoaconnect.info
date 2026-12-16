@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { ProjectRow } from "#core/app/composables/useProjects";
 import { useProjects, PROJECT_STATUS_META } from "#core/app/composables/useProjects";
+import { formatCalendarDay } from "#core/shared/calendar-day";
 import { listOpensOnTimeline } from "#core/shared/projects/timeline";
 
 // nav-gate: admins, and a manager with the Projects area (the server's
@@ -38,7 +39,7 @@ const statusWord = (p: ProjectRow) => PROJECT_STATUS_META[(p.status as string) |
 const rowMeta = (p: ProjectRow) =>
   [
     statusWord(p),
-    p.due_date ? `Due ${new Date(p.due_date).toLocaleDateString("en-US", { month: "short", day: "numeric" })}` : null,
+    p.due_date ? `Due ${formatCalendarDay(p.due_date, { month: "short", day: "numeric" })}` : null,
   ]
     .filter(Boolean)
     .join(" · ");
