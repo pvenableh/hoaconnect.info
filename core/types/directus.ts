@@ -635,6 +635,8 @@ export interface BlockSetting {
 	email_footer_text?: string | null;
 	/** @description themed (default): the branded bands. classic: white page, centered logo, rules between sections, like a plain letter. */
 	email_layout?: 'themed' | 'classic' | null;
+	/** @description The community's pages: facebook, instagram, x, linkedin, youtube, each an https address. Edited on the app's Branding page. */
+	social_links?: Record<string, string> | null;
 }
 
 export interface BooksOpening {

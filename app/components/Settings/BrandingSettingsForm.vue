@@ -35,6 +35,7 @@
       <AppGroupedList as="ul">
         <li><AppGroupedRow button icon="lucide:panel-top" title="Header and layout" :meta="headerSummary" data-testid="branding-row-header" @click="open('header')" /></li>
         <li><AppGroupedRow button icon="lucide:panel-bottom" title="Footer" :meta="footerSummary" data-testid="branding-row-footer" @click="open('footer')" /></li>
+        <li><AppGroupedRow button icon="lucide:share-2" title="Social links" :meta="socialSummary" data-testid="branding-row-social" @click="open('social')" /></li>
         <li><AppGroupedRow button icon="lucide:users" title="CC and BCC cutoff" :meta="ccSummary" data-testid="branding-row-cc" @click="open('cc')" /></li>
         <li><AppGroupedRow button icon="lucide:eye" title="Preview an email" meta="Each email type, as your community gets it" data-testid="branding-row-preview" @click="open('preview')" /></li>
       </AppGroupedList>
@@ -307,6 +308,27 @@
           </div>
         </template>
 
+        <template v-else-if="sheet === 'social'">
+          <p class="type-meta">Shown as icons at the foot of your agenda and minutes emails. Leave one blank to leave it out.</p>
+          <div v-for="site in SOCIAL_SITES" :key="site.key" class="space-y-2">
+            <Label :for="`social-${site.key}`">{{ site.label }}</Label>
+            <AppInput
+              :id="`social-${site.key}`"
+              v-model="form.social[site.key]"
+              :placeholder="site.placeholder"
+              maxlength="300"
+              autocapitalize="off"
+              spellcheck="false"
+              :aria-invalid="wrongSocial.includes(site.key) || undefined"
+              :aria-describedby="wrongSocial.includes(site.key) ? `social-${site.key}-error` : undefined"
+              @update:model-value="wrongSocial = wrongSocial.filter((k) => k !== site.key)"
+            />
+            <p v-if="wrongSocial.includes(site.key)" :id="`social-${site.key}-error`" class="text-xs text-destructive" role="alert">
+              Enter your {{ site.label }} page's address, like {{ site.placeholder }}.
+            </p>
+          </div>
+        </template>
+
         <template v-else-if="sheet === 'footer'">
           <!-- Homepage URL -->
           <div class="space-y-2">
@@ -485,6 +507,7 @@
 import type { HoaOrganization, BlockSetting, DirectusFile } from "#core/types/directus";
 import { DEFAULT_CC_BCC_THRESHOLD } from "#core/shared/email/cc";
 import { FOOTER_TEXT_MAX } from "#core/shared/email/footer-text";
+import { SOCIAL_SITES, readSocialLinks, socialLinksToStore, type SocialKey } from "#core/shared/email/social-links";
 
 const emailLayoutItems = [
   { value: "themed", label: "Themed" },
@@ -565,6 +588,14 @@ const getColors = () => {
   };
 };
 
+// Every site has a value, so each field is bound from the start.
+function socialOf(settings: BlockSetting | null): Record<SocialKey, string> {
+  const links = readSocialLinks(settings?.social_links);
+  return Object.fromEntries(SOCIAL_SITES.map((s) => [s.key, links[s.key] ?? ""])) as Record<SocialKey, string>;
+}
+/** The sites whose typed value is not one of their pages; each says so under its field. */
+const wrongSocial = ref<SocialKey[]>([]);
+
 // Form data
 const form = ref({
   primaryColor: getColors().primary,
@@ -579,6 +610,7 @@ const form = ref({
   homepageUrl: props.settings?.homepage_url || "",
   emailFooterText: props.settings?.email_footer_text || "",
   emailLayout: props.settings?.email_layout === "classic" ? "classic" : "themed",
+  social: socialOf(props.settings),
   ccBccThreshold: props.settings?.cc_bcc_threshold ?? DEFAULT_CC_BCC_THRESHOLD,
 });
 
@@ -671,6 +703,7 @@ const formOf = (settings: BlockSetting | null) => {
     homepageUrl: settings?.homepage_url || "",
     emailFooterText: settings?.email_footer_text || "",
     emailLayout: settings?.email_layout === "classic" ? "classic" : "themed",
+    social: socialOf(settings),
     ccBccThreshold: settings?.cc_bcc_threshold ?? DEFAULT_CC_BCC_THRESHOLD,
   };
 };
@@ -689,13 +722,14 @@ watch(
 );
 
 // ---- The settings shape: a row per group, a sheet per row (W12.1) ----
-type BrandingGroup = "marks" | "palette" | "site" | "header" | "footer" | "cc" | "preview";
+type BrandingGroup = "marks" | "palette" | "site" | "header" | "footer" | "social" | "cc" | "preview";
 const SHEET_TITLE: Record<BrandingGroup, string> = {
   marks: "Logo and icon",
   palette: "Colors",
   site: "Site content",
   header: "Email header and layout",
   footer: "Email footer",
+  social: "Social links",
   cc: "CC and BCC cutoff",
   preview: "Email preview",
 };
@@ -704,6 +738,7 @@ const sheet = ref<BrandingGroup | null>(null);
 /** A sheet opens on what is on file, so a cancelled edit never rides along with the next save. */
 function open(group: BrandingGroup) {
   form.value = formOf(props.settings);
+  wrongSocial.value = [];
   paletteDirty.value = false;
   paletteCleared.value = false;
   logoFile.value = iconFile.value = footerFile.value = null;
@@ -739,6 +774,7 @@ const footerSummary = computed(() => {
   ].filter(Boolean);
   return parts.length ? parts.join(" · ") : "The default footer";
 });
+const socialSummary = computed(() => SOCIAL_SITES.filter((s) => saved.value.social[s.key]).map((s) => s.label).join(" · ") || "None yet");
 const ccSummary = computed(() => {
   const n = Number(saved.value.ccBccThreshold) || DEFAULT_CC_BCC_THRESHOLD;
   return `Copies shown to everyone up to ${n} ${n === 1 ? "recipient" : "recipients"}`;
@@ -849,6 +885,9 @@ const removeFooterImage = () => {
 // Save changes
 const saveChanges = async () => {
   if (preparingImage.value) return;
+  const social = socialLinksToStore(form.value.social);
+  wrongSocial.value = social.wrong;
+  if (social.wrong.length) return;
   await saving.run(async () => {
     try {
       // Get org folder ID for file uploads
@@ -899,6 +938,7 @@ const saveChanges = async () => {
         homepage_url: form.value.homepageUrl || null,
         email_footer_text: form.value.emailFooterText.trim() || null,
         email_layout: form.value.emailLayout === "classic" ? "classic" : null,
+        social_links: social.links as Record<string, string> | null,
         footer_image: footerImageId,
         cc_bcc_threshold: Number(form.value.ccBccThreshold) || DEFAULT_CC_BCC_THRESHOLD,
         status: "published",

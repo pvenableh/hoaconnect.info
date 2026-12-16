@@ -8,6 +8,7 @@ import { contrastRatio, MIN_LINK_CONTRAST, onColor, pickLinkColor, prefersLightT
 import { defaultSalutations, MERGE_FIELD_BY_KEY } from "#core/shared/email/merge-fields";
 import { formatBoardTitle, boardIconGlyph, boardRows } from "#core/shared/email/board";
 import type { EmailQuickLink } from "#core/shared/email/quick-links";
+import type { EmailSocialLink } from "#core/shared/email/social-links";
 import { applyMergeFields } from "./email-merge";
 import { applyHeaderTextTokens, renderFooterTextHtml } from "./email-branding";
 import { CLASSIC_PARTIALS, composeEmail, fillPartial, PARTIALS, type PartialVars } from "./email-partials";
@@ -76,6 +77,8 @@ interface EmailTemplateOptions {
   signature?: string | null;
   /** Icon links into the app, above the contact line. Classic layout and the text part. */
   quickLinks?: EmailQuickLink[];
+  /** The community's social pages as icons, under the contact line. Classic layout and the text part. */
+  socialLinks?: EmailSocialLink[];
   /** The inbox preview line (plain text), in place of the start of `content`. */
   preheader?: string | null;
   /** Classic layout: ask the mail app not to recolour the page in dark mode. */
@@ -892,6 +895,7 @@ type FooterOptions = Pick<
   | "complianceFooter"
   | "signature"
   | "quickLinks"
+  | "socialLinks"
 >;
 
 // ── The classic layout (block_settings.email_layout = 'classic') ───────────
@@ -908,6 +912,14 @@ function formatPhone(phone: string): string {
 }
 
 const CLASSIC_CONTACT_LINK = "text-decoration: none; color: #333333; letter-spacing: 0.5em; font-weight: 700;";
+
+/** "Make a request", whose first words a phone hides (`.ql-long`, _layout-classic). */
+function quickLabel(l: EmailQuickLink): string {
+  const short = l.shortLabel;
+  if (!short || !l.label.toLowerCase().endsWith(short.toLowerCase())) return escapeText(l.label);
+  const cut = l.label.length - short.length;
+  return `<span class="ql-long">${escapeText(l.label.slice(0, cut))}</span>${escapeText(l.label.slice(cut))}`;
+}
 
 /** The classic footer (_footer-classic partial): see the partial. */
 function buildClassicFooterMjml(
@@ -958,13 +970,22 @@ function buildClassicFooterMjml(
   const quickRow = (options.quickLinks ?? [])
     .map(
       (l) =>
-        `<td align="center" valign="top" style="padding: 0 10px;"><a href="${escapeHtml(l.href)}" style="color: #333333; text-decoration: none;"><img src="${escapeHtml(l.iconUrl)}" alt="" width="16" height="16" style="display: block; margin: 0 auto 6px auto; border: 0; width: 16px; height: 16px;" />${escapeText(l.label)}</a></td>`
+        `<td class="ql" align="center" valign="top" style="padding: 0 22px;"><a href="${escapeHtml(l.href)}" style="color: #333333; text-decoration: none;"><img src="${escapeHtml(l.iconUrl)}" alt="" width="16" height="16" style="display: block; margin: 0 auto 6px auto; border: 0; width: 16px; height: 16px;" />${quickLabel(l)}</a></td>`
+    )
+    .join("");
+
+  // Icons alone, so each names its site for a screen reader and where images are off.
+  const socialRow = (options.socialLinks ?? [])
+    .map(
+      (l) =>
+        `<td align="center" style="padding: 0 9px;"><a href="${escapeHtml(l.href)}" style="color: #333333; text-decoration: none;"><img src="${escapeHtml(l.iconUrl)}" alt="${escapeHtml(l.label)}" width="16" height="16" style="display: block; border: 0; width: 16px; height: 16px;" /></a></td>`
     )
     .join("");
 
   return fillPartial(
     CLASSIC_PARTIALS.footer,
     {
+      socialRow,
       quickRow,
       orgName: v.orgName,
       // A letter runs from the board's names into the links; the rule is the newsletters'.
@@ -1395,7 +1416,8 @@ export function buildEmailText(options: EmailTemplateOptions): string {
   }
 
   for (const l of options.quickLinks ?? []) text += `${l.label}: ${l.href}\n`;
-  if (options.quickLinks?.length) text += "\n";
+  for (const l of options.socialLinks ?? []) text += `${l.label}: ${l.href}\n`;
+  if (options.quickLinks?.length || options.socialLinks?.length) text += "\n";
 
   // Footer
   const addressParts = [

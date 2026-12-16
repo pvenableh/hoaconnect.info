@@ -49,6 +49,7 @@ for (const [name, value] of Object.entries({
   useWidthClass: () => ({ isCompact: ref(false) }),
   useSharedElement: () => ({}),
   refDebounced: (r: any) => r,
+  useCreateIntent: () => {},
   useRoute: () => ({ params: { id: "x1" }, query: {}, hash: "" }),
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
   useConfirm: () => ({ confirm, prompt }),

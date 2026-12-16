@@ -79,6 +79,7 @@ const payload = (over: Record<string, unknown> = {}) => ({
   homepage_url: null,
   email_footer_text: null,
   email_layout: "classic",
+  social_links: null,
   footer_image: null,
   cc_bcc_threshold: DEFAULT_CC_BCC_THRESHOLD,
   status: "published",
@@ -121,12 +122,27 @@ describe("Branding in the settings shape", () => {
     ["site", "Site content"],
     ["header", "Email header and layout"],
     ["footer", "Email footer"],
+    ["social", "Social links"],
     ["cc", "CC and BCC cutoff"],
     ["preview", "Email preview"],
   ])("the %s row opens its sheet", async (row, title) => {
     const w = mountBranding();
     await w.find(`[data-testid=branding-row-${row}]`).trigger("click");
     expect(w.find(`[data-sheet='${title}']`).exists()).toBe(true);
+  });
+
+  it("Social links: an @name is stored as the page's address, and a wrong one is said, not saved", async () => {
+    const w = mountBranding();
+    expect(w.find("[data-testid=branding-row-social]").text()).toContain("None yet");
+    await w.find("[data-testid=branding-row-social]").trigger("click");
+    await w.find("#social-facebook").setValue("https://example.com/elm");
+    await submit(w);
+    expect(updateSettings).not.toHaveBeenCalled();
+    expect(w.find("#social-facebook-error").text()).toContain("Facebook page's address");
+    await w.find("#social-facebook").setValue("");
+    await w.find("#social-instagram").setValue("@elmcourt");
+    await submit(w);
+    expect(updateSettings).toHaveBeenCalledWith("s1", payload({ social_links: { instagram: "https://www.instagram.com/elmcourt" } }));
   });
 
   it("Site content saves the same payload as before", async () => {

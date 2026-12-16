@@ -27,7 +27,7 @@ const base = {
   id: "org-a", name: "Lenox Plaza", slug: "lenox", email: "office@lenox.test", phone: "(305) 555-0142", modules: { payments: false },
   street_address: "1 Elm St", city: "Austin", state: "TX", zip: "78701", timezone: "America/New_York",
 };
-const THEMED = { ...base, settings: { from_name: "Lenox Plaza", header_text: "Your community, in one place", email_footer_text: "Questions? Ask the board.", colors: [{ primary: "#1e3a8a", secondary: "#1e3a8a", accent: "#f59e0b" }] } };
+const THEMED = { ...base, settings: { from_name: "Lenox Plaza", header_text: "Your community, in one place", email_footer_text: "Questions? Ask the board.", social_links: { instagram: "https://www.instagram.com/lenox", facebook: "https://evil.test/lenox", youtube: "https://www.youtube.com/@lenox" }, colors: [{ primary: "#1e3a8a", secondary: "#1e3a8a", accent: "#f59e0b" }] } };
 const CLASSIC = { ...base, settings: { ...THEMED.settings, email_layout: "classic" } };
 let org: any = THEMED;
 let boardFails = false;
@@ -134,6 +134,11 @@ describe.each([
     expect(html).not.toContain("Email the board");
     expect(html).toContain('src="https://app.test/images/email/request.png"');
     expect(html).toContain('href="https://app.test/lenox/requests?new=request"');
+    expect(html).toContain('<span class="ql-long">Make a </span>request');
+    expect(html).toContain('href="https://www.instagram.com/lenox"');
+    expect(html).toContain('alt="YouTube"');
+    expect(html).not.toContain("evil.test");
+    expect(text).toContain("Instagram: https://www.instagram.com/lenox");
     expect(html).toContain("305.555.0142");
     expect(html).toContain('href="tel:3055550142"');
     expect(html).not.toContain("/lenox/payments");
@@ -141,6 +146,14 @@ describe.each([
     expect(html).toContain("Below are the meeting's date, time and agenda. Thursday");
     expect(text).toContain("Sincerely,\nLenox Plaza Board of Directors");
     expect(text).toContain("Lee Park - President");
+  });
+
+  it("no phone, no email, no social pages: nothing stands in their place", async () => {
+    org = { ...which, phone: null, email: null, settings: { ...which.settings, social_links: null } };
+    expect(await send("agenda")).toBe(1);
+    const { html, text } = sent[0];
+    for (const gone of ["tel:", "mailto:", "instagram", "youtube", "null", "undefined"]) expect(html.toLowerCase()).not.toContain(gone);
+    expect(text).not.toMatch(/null|undefined|Instagram/);
   });
 
   it("still goes out, unsigned by name, when the board can't be read", async () => {
