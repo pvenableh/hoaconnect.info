@@ -12,7 +12,7 @@
       <div class="max-w-6xl mx-auto">
         <div class="reveal text-center mb-16">
           <p class="landing-eyebrow mb-5">Amenities</p>
-          <h2 class="landing-heading text-4xl sm:text-5xl">Life at {{ organization.name }}</h2>
+          <h2 class="landing-title">Life at {{ organization.name }}</h2>
           <div class="landing-rule mx-auto mt-8" />
         </div>
         <div class="reveal grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-12 gap-y-14">

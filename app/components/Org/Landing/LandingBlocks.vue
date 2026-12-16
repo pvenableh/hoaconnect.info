@@ -1,7 +1,7 @@
 <!--
   Block dispatcher — renders the org's ordered, admin-controlled landing blocks
   (cfg.blocks) via `narrativeSections`, which also assigns the classic/luxury
-  numbered editorial sequence (01/02/03 across content/location/gallery). Each
+  numbered editorial sequence (01/02/03 in the order on the page). Each
   enabled block maps to its section component by type; content sections alternate
   t-bg / t-bg-alt. Bubbles the contact CTA's `inquire` event up to PublicLanding.
 -->
@@ -9,12 +9,20 @@
   <template v-for="entry in renderBlocks" :key="entry.block.id">
     <OrgLandingAbout v-if="entry.block.type === 'about'" :organization="organization" />
     <OrgLandingAmenities v-else-if="entry.block.type === 'amenities'" :organization="organization" />
-    <OrgLandingListings v-else-if="entry.block.type === 'listings'" :listings="effectiveCfg.listings" />
+    <OrgLandingListings
+      v-else-if="entry.block.type === 'listings'"
+      :listings="effectiveCfg.listings"
+      :block="entry.block"
+      :number="entry.number"
+      :alt="entry.alt"
+    />
     <OrgLandingFAQ
       v-else-if="entry.block.type === 'faq'"
       :items="effectiveCfg.faq"
       :block="entry.block"
+      :number="entry.number"
       :numbered="isEditorial"
+      :alt="entry.alt"
     />
     <OrgLandingBoard v-else-if="entry.block.type === 'board'" :organization="organization" :slug="slug" />
     <OrgLandingLocation
@@ -46,6 +54,7 @@
     <OrgLandingContentSection
       v-else-if="entry.block.type === 'content'"
       :block="entry.block"
+      :number="isEditorial ? entry.number : ''"
       :alt="entry.alt"
       :continues="entry.continues"
     />

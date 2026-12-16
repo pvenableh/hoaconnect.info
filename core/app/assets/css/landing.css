@@ -231,8 +231,12 @@
 	font-size: clamp(2rem, 5vw, var(--landing-title-max, 3rem));
 	font-weight: 400;
 	line-height: 1.25;
-	letter-spacing: var(--theme-tracking-tight);
+	letter-spacing: var(--landing-title-tracking, var(--theme-tracking-tight));
 	color: var(--theme-text-primary);
+}
+/* The reference sets its titles with no tracking. */
+:is(.theme-classic-light, .theme-classic-dark) {
+	--landing-title-tracking: normal;
 }
 /* The line above or under a title, and the small heading inside a panel. */
 .landing-subtitle {
@@ -241,6 +245,10 @@
 	letter-spacing: 0.15em;
 	text-transform: uppercase;
 	color: var(--theme-accent-tertiary);
+}
+.landing-subtitle--small {
+	font-size: 0.75rem;
+	line-height: calc(1 / 0.75);
 }
 /* How a section signs off, over a hairline. --plain drops the line where the
    list above already ends on one. */
@@ -261,14 +269,66 @@
 .landing-tile {
 	background: var(--theme-bg-tertiary);
 }
-/* One listing. */
+/* The ruled list's panel: white on the light bands, the raised grey on dark. */
+.landing-ruled {
+	background: color-mix(in srgb, var(--theme-bg-elevated) 80%, transparent);
+}
+:is(.theme-classic-dark, .theme-luxury-dark, .theme-modern-dark) .landing-ruled {
+	background: var(--theme-bg-tertiary);
+}
+/* One listing, compact or with a photo: a flat card that lifts on hover. */
 .landing-listing {
-	background: var(--theme-card-bg);
-	border: 1px solid var(--theme-border-primary);
-	border-radius: var(--theme-radius-lg);
-	box-shadow: var(--theme-shadow-sm);
+	display: flex;
+	flex-direction: column;
+	background: var(--theme-bg-elevated);
+	border: 1px solid var(--theme-divider);
 	overflow: hidden;
-	transition: box-shadow 0.15s cubic-bezier(0.4, 0, 0.2, 1);
+	transition: box-shadow 0.3s ease, border-color 0.3s ease;
+}
+:is(.theme-modern-light, .theme-modern-dark) .landing-listing {
+	border-radius: var(--theme-radius-lg);
+}
+.landing-listing__ring {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 3rem;
+	height: 3rem;
+	border: 1px solid var(--theme-divider);
+	border-radius: 50%;
+	color: var(--theme-text-muted);
+	transition: transform 0.3s ease, border-color 0.3s ease, color 0.3s ease;
+}
+.landing-listing__more {
+	font-size: 0.6875rem;
+	letter-spacing: 0.15em;
+	text-transform: uppercase;
+	color: var(--theme-accent-tertiary);
+	transition: opacity 0.3s ease, transform 0.3s ease;
+}
+/* Where the main input hovers, "View listings" waits for the pointer or the
+   keyboard; on touch it is always there. */
+@media (hover: hover) and (pointer: fine) {
+	.landing-listing:not(:hover, :focus-visible) .landing-listing__more {
+		opacity: 0;
+		transform: translateY(0.5rem);
+	}
+	.landing-listing:hover {
+		border-color: color-mix(in srgb, var(--theme-accent-primary) 30%, transparent);
+		box-shadow: var(--theme-shadow-lg);
+	}
+	.landing-listing:hover .landing-listing__ring {
+		border-color: var(--theme-accent-primary);
+		color: var(--theme-accent-tertiary);
+		transform: scale(1.1);
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	.landing-listing__ring,
+	.landing-listing__more {
+		transition: none;
+		transform: none !important;
+	}
 }
 
 /* Surface card for listings / grouped content. */

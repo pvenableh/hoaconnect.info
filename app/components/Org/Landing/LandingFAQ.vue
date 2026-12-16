@@ -1,76 +1,71 @@
 <!--
   Frequently-asked questions — admin-curated Q&A (settings.landing.faq).
   Editorial accordion built on native <details>/<summary> (keyboard + a11y for
-  free). Renders its own themed section; hides when empty.
+  free). On classic and luxury it is a numbered section like any other ("09 /
+  FAQ"); modern keeps a centred head. Hides when empty.
 -->
 <template>
   <component
-    :is="bare ? 'div' : 'section'"
+    :is="bare ? 'div' : numbered ? PageBlocksSection : 'section'"
     v-if="items.length"
-    :id="bare ? undefined : 'faq'"
-    :class="bare ? '' : 'landing-section py-24 sm:py-36 t-bg border-t t-border'"
+    v-bind="shell"
   >
-    <div :class="bare ? '' : 'container mx-auto px-6'">
-      <div :class="bare ? '' : 'max-w-3xl mx-auto'">
-        <div v-if="!bare" class="reveal text-center mb-14">
-          <!-- On an editorial theme the FAQ can take its place in the numbered
-               sequence ("09 / FAQ") like any content section, if the block names
-               one. Without a label it keeps the plain "Questions" eyebrow, which
-               is what every existing site shows. -->
-          <p
-            v-if="numbered && (block?.number_label || block?.category)"
-            class="mb-5 flex items-center justify-center gap-3"
-          >
-            <span v-if="block?.number_label" class="t-heading text-[26px] leading-6 t-text-accent">
-              {{ block.number_label }}
-            </span>
-            <span v-if="block?.category" class="text-sm tracking-wider uppercase t-text-tertiary">
-              {{ block.category }}
-            </span>
-          </p>
-          <p v-else class="landing-eyebrow mb-5">Questions</p>
-          <h2 class="landing-heading text-4xl sm:text-5xl">{{ block?.title || "Frequently Asked" }}</h2>
-          <div class="landing-rule mx-auto mt-8" />
-        </div>
+    <div v-if="centred" class="reveal text-center max-w-3xl mx-auto mb-14">
+      <p class="landing-eyebrow mb-5">{{ block?.category || "Questions" }}</p>
+      <h2 class="landing-title">{{ title }}</h2>
+      <div class="landing-rule mx-auto mt-8" />
+    </div>
 
-        <div class="reveal border-t t-border">
-          <details
-            v-for="(f, i) in items"
-            :key="i"
-            class="landing-faq group border-b t-border"
-          >
-            <summary
-              class="flex items-center justify-between gap-6 cursor-pointer list-none py-6 select-none"
-            >
-              <!-- Sans, not the display serif. The reference sets its questions in
-                   Proxima Nova at 15/500 — a serif here reads as another heading
-                   and makes the list harder to scan. -->
-              <span class="text-[0.9375rem] font-medium t-text pr-2">{{ f.question }}</span>
-              <Icon
-                name="lucide:plus"
-                class="shrink-0 w-5 h-5 t-text-accent transition-transform duration-300 group-open:rotate-45"
-              />
-            </summary>
-            <p class="landing-lede leading-relaxed pb-7 -mt-1 whitespace-pre-line">{{ f.answer }}</p>
-          </details>
-        </div>
-      </div>
+    <div :class="bare ? '' : centred ? 'reveal max-w-3xl mx-auto' : 'reveal'">
+      <details v-for="(f, i) in items" :key="i" class="landing-faq group border-b t-border-divider">
+        <summary class="flex items-center justify-between gap-4 cursor-pointer list-none py-5 select-none">
+          <!-- Sans, not the display serif: a serif here reads as another heading
+               and makes the list harder to scan. -->
+          <span class="text-[0.9375rem] font-medium t-text">{{ f.question }}</span>
+          <Icon
+            name="lucide:chevron-down"
+            class="shrink-0 w-5 h-5 t-text-tertiary transition-transform duration-200 group-open:rotate-180"
+          />
+        </summary>
+        <p class="text-[0.9375rem] leading-relaxed t-text-secondary pb-5 whitespace-pre-line">{{ f.answer }}</p>
+      </details>
     </div>
   </component>
 </template>
 
 <script setup lang="ts">
-import type { LandingFaqItem } from "#core/shared/utils/landing";
+import type { LandingBlock, LandingFaqItem } from "#core/shared/utils/landing";
+import PageBlocksSection from "~/components/PageBlocks/Section.vue";
 
-defineProps<{
+const props = defineProps<{
   items: LandingFaqItem[];
-  /** The block itself, so the section can carry a number/category/title. */
-  block?: Record<string, any>;
-  /** Editorial themes (classic/luxury) show the numbered chrome; modern does not. */
+  /** The block itself, so the section can carry a label and title. */
+  block?: LandingBlock;
+  /** Its place in the page's numbered sequence. */
+  number?: string;
+  /** Editorial themes (classic/luxury) draw the numbered shell; modern does not. */
   numbered?: boolean;
+  alt?: boolean;
   /** The questions only: a page draws its own section head around them. */
   bare?: boolean;
 }>();
+
+const centred = computed(() => !props.bare && !props.numbered);
+const title = computed(() => props.block?.title || "Frequently Asked");
+const shell = computed(() => {
+  if (props.bare) return {};
+  if (!props.numbered)
+    return {
+      id: "faq",
+      class: ["landing-section px-6 py-24 sm:py-36 border-t t-border", props.alt ? "t-bg-alt" : "t-bg"],
+    };
+  return {
+    id: "faq",
+    alt: props.alt,
+    reveal: true,
+    head: { number_label: props.number, category: props.block?.category || "FAQ", title: title.value },
+  };
+});
 </script>
 
 <style scoped>
