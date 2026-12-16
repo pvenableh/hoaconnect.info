@@ -3,9 +3,9 @@
   <div class="mock-frame t-bg-elevated t-border border rounded-xl overflow-hidden t-shadow-lg">
     <!-- Window chrome -->
     <div class="flex items-center gap-2 px-4 py-3 border-b t-border-divider">
-      <span class="w-2.5 h-2.5 rounded-full" style="background: #e5e0d8"></span>
-      <span class="w-2.5 h-2.5 rounded-full" style="background: #e5e0d8"></span>
-      <span class="w-2.5 h-2.5 rounded-full" style="background: #e5e0d8"></span>
+      <span class="w-2.5 h-2.5 rounded-full" style="background: var(--theme-border-primary)"></span>
+      <span class="w-2.5 h-2.5 rounded-full" style="background: var(--theme-border-primary)"></span>
+      <span class="w-2.5 h-2.5 rounded-full" style="background: var(--theme-border-primary)"></span>
       <div class="flex items-center gap-2 ml-3">
         <Icon name="i-heroicons-sparkles" class="w-4 h-4 t-text-accent" />
         <span class="text-sm font-medium t-text">Assistant</span>
@@ -50,7 +50,7 @@
             <br /><br />
             And yes — the
             <span class="font-medium">reserve study</span> is still marked
-            <span class="font-medium" style="color: #b4541f">outstanding</span>; it
+            <span class="font-medium text-warning">outstanding</span>; it
             was last referenced in the May 2 announcement.
           </div>
           <div class="flex items-center gap-2 text-[10px] t-text-tertiary pl-1">

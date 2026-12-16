@@ -134,6 +134,8 @@ const landingPaletteClass = computed(() =>
 );
 useHead({ htmlAttrs: { class: landingPaletteClass } });
 watchEffect(() => {
+  // The platform's own marketing page picks its look itself (useMarketingLook).
+  if (isMarketing.value) return;
   const style = organization.value?.settings?.theme;
   forceThemeStyle(VALID_LANDING_STYLES.includes(style) ? style : "classic", landingMode.value);
 });

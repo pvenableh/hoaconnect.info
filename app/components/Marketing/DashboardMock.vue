@@ -3,9 +3,9 @@
   <div class="mock-frame t-bg-elevated t-border border rounded-xl overflow-hidden t-shadow-lg">
     <!-- Top bar -->
     <div class="flex items-center gap-2 px-4 py-3 border-b t-border-divider">
-      <span class="w-2.5 h-2.5 rounded-full" style="background: #e5e0d8"></span>
-      <span class="w-2.5 h-2.5 rounded-full" style="background: #e5e0d8"></span>
-      <span class="w-2.5 h-2.5 rounded-full" style="background: #e5e0d8"></span>
+      <span class="w-2.5 h-2.5 rounded-full" style="background: var(--theme-border-primary)"></span>
+      <span class="w-2.5 h-2.5 rounded-full" style="background: var(--theme-border-primary)"></span>
+      <span class="w-2.5 h-2.5 rounded-full" style="background: var(--theme-border-primary)"></span>
       <span class="ml-3 t-heading text-sm t-text">Flamingo Park · Overview</span>
       <span class="ml-auto w-7 h-7 rounded-full t-bg-subtle"></span>
     </div>
@@ -49,11 +49,11 @@
           >
             <div
               class="w-full rounded-sm"
-              :style="{ height: h + '%', background: '#c9a96e' }"
+              :style="{ height: h + '%', background: 'var(--theme-accent-primary)' }"
             ></div>
             <div
               class="w-full rounded-sm"
-              :style="{ height: h * 0.7 + '%', background: '#e5e0d8' }"
+              :style="{ height: h * 0.7 + '%', background: 'var(--theme-border-primary)' }"
             ></div>
           </div>
         </div>

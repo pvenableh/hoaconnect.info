@@ -24,6 +24,7 @@
           HOA Connect
         </NuxtLink>
         <div class="flex items-center gap-6">
+          <MarketingLookSwitch />
           <button
             @click="scrollToPlans"
             class="text-sm t-text-secondary hover:t-text transition-colors hidden sm:block"
@@ -96,18 +97,18 @@
           </div>
         </div>
         <div
-          class="absolute inset-0 bg-gradient-to-b from-black/60 to-black/40"
+          class="absolute inset-0 mk-wash-photo"
         ></div>
       </div>
 
       <div class="hero-content text-center relative z-10 lg:-mt-32">
         <p
-          class="-mt-44 lg:mt-0 hero-address text-xs tracking-[0.3em] lg:tracking-[0.6em] uppercase mb-6 lg:mb-12 opacity-0 text-cream-alt"
+          class="-mt-44 lg:mt-0 hero-address text-xs tracking-[0.3em] lg:tracking-[0.6em] uppercase mb-6 lg:mb-12 opacity-0 t-text-inverse"
         >
           Miami Beach · Built by hue Creative
         </p>
         <h1
-          class="hero-title t-heading text-[clamp(2.5rem,10vw,6rem)] font-light tracking-tight leading-[0.9] mb-8 opacity-0 text-cream"
+          class="hero-title t-heading text-[clamp(2.5rem,10vw,6rem)] font-light tracking-tight leading-[0.9] mb-8 opacity-0 t-text-inverse"
         >
           HOA Connect
         </h1>
@@ -115,7 +116,7 @@
           class="hero-divider w-16 h-px t-bg-accent mx-auto mb-4 lg:mb-8 opacity-0 scale-x-0"
         ></div>
         <p
-          class="hero-tagline t-heading text-[clamp(1.125rem,2.5vw,2rem)] italic font-light text-cream-alt opacity-0"
+          class="hero-tagline t-heading text-[clamp(1.125rem,2.5vw,2rem)] italic font-light t-text-inverse opacity-0"
         >
           Transform Your Building Into a Brand
         </p>
@@ -127,7 +128,7 @@
           >Scroll to discover</span
         >
         <div
-          class="w-px h-10 bg-gradient-to-b from-gold to-transparent scroll-line"
+          class="w-px h-10 mk-scroll-line scroll-line"
         ></div>
       </div>
     </section>
@@ -550,164 +551,76 @@
             >
               <!-- Classic Theme -->
               <div
-                class="theme-preview-card p-6 border-2 transition relative opacity-0"
-                style="
-                  background: #fdfcfa;
-                  border-color: #e5e0d8;
-                "
+                class="theme-preview-card mk-sw mk-sw-classic p-6 border-2 transition relative opacity-0"
               >
                 <div class="text-center mb-4">
                   <div
-                    class="w-10 h-10 mx-auto mb-3 rounded-lg flex items-center justify-center"
-                    style="background: #ede9e3"
+                    class="mk-sw-chip w-10 h-10 mx-auto mb-3 rounded-lg flex items-center justify-center"
                   >
-                    <span
-                      style="
-                        font-family: 'Bauer Bodoni Pro_1 W05 Roman', serif;
-                        color: #6c6c6c;
-                      "
-                      >Aa</span
-                    >
+                    <span class="mk-sw-aa mk-sw-serif">Aa</span>
                   </div>
-                  <h4
-                    class="text-lg font-normal mb-1"
-                    style="
-                      font-family: 'Bauer Bodoni Pro_1 W05 Roman', serif;
-                      color: #454545;
-                    "
-                  >
+                  <h4 class="mk-sw-title mk-sw-serif text-lg font-normal mb-1">
                     Classic
                   </h4>
-                  <p class="text-xs" style="color: #9a9a9a">Cream & Serif</p>
+                  <p class="mk-sw-sub text-xs">Cream &amp; Serif</p>
                 </div>
                 <div class="space-y-2">
-                  <div
-                    class="h-2 rounded"
-                    style="background: #c9a96e; width: 60%"
-                  ></div>
-                  <div
-                    class="h-2 rounded"
-                    style="background: #e5e0d8; width: 100%"
-                  ></div>
-                  <div
-                    class="h-2 rounded"
-                    style="background: #e5e0d8; width: 80%"
-                  ></div>
+                  <div class="mk-sw-bar-accent h-2 rounded" style="width: 60%"></div>
+                  <div class="mk-sw-bar-rule h-2 rounded" style="width: 100%"></div>
+                  <div class="mk-sw-bar-rule h-2 rounded" style="width: 80%"></div>
                 </div>
               </div>
 
               <!-- Modern Theme -->
               <div
-                class="theme-preview-card p-6 border-2 transition relative opacity-0"
-                style="
-                  background: #ffffff;
-                  border-color: #e2e8f0;
-                "
+                class="theme-preview-card mk-sw mk-sw-modern p-6 border-2 transition relative opacity-0"
               >
                 <div class="text-center mb-4">
                   <div
-                    class="w-10 h-10 mx-auto mb-3 rounded-lg flex items-center justify-center"
-                    style="background: #f1f5f9"
+                    class="mk-sw-chip w-10 h-10 mx-auto mb-3 rounded-lg flex items-center justify-center"
                   >
-                    <Icon
-                      name="i-heroicons-square-3-stack-3d"
-                      class="w-4 h-4"
-                      style="color: #64748b"
-                    />
+                    <Icon name="i-heroicons-square-3-stack-3d" class="mk-sw-aa w-4 h-4" />
                   </div>
-                  <h4
-                    class="text-lg font-medium mb-1"
-                    style="
-                      font-family: 'Proxima Nova W01 Regular', sans-serif;
-                      color: #1e293b;
-                    "
-                  >
+                  <h4 class="mk-sw-title mk-sw-sans text-lg font-normal mb-1">
                     Modern
                   </h4>
-                  <p class="text-xs" style="color: #94a3b8">White & Cyan</p>
+                  <p class="mk-sw-sub text-xs">White &amp; Cyan</p>
                 </div>
                 <div class="space-y-2">
-                  <div
-                    class="h-2 rounded"
-                    style="background: #00bfd8; width: 60%"
-                  ></div>
-                  <div
-                    class="h-2 rounded"
-                    style="background: #e2e8f0; width: 100%"
-                  ></div>
-                  <div
-                    class="h-2 rounded"
-                    style="background: #e2e8f0; width: 80%"
-                  ></div>
+                  <div class="mk-sw-bar-accent h-2 rounded" style="width: 60%"></div>
+                  <div class="mk-sw-bar-rule h-2 rounded" style="width: 100%"></div>
+                  <div class="mk-sw-bar-rule h-2 rounded" style="width: 80%"></div>
                 </div>
               </div>
 
               <!-- Luxury Theme -->
               <div
-                class="theme-preview-card p-6 border-2 transition relative opacity-0"
-                style="
-                  background: #faf9f7;
-                  border-color: #e8e4df;
-                "
+                class="theme-preview-card mk-sw mk-sw-luxury p-6 border-2 transition relative opacity-0"
               >
                 <!-- Premium Badge -->
                 <div
                   class="absolute top-0 left-1/2 transform -translate-x-1/2 -translate-y-1/2"
                 >
                   <span
-                    class="px-3 py-1 text-xs font-semibold tracking-wider uppercase"
-                    style="
-                      background: linear-gradient(
-                        135deg,
-                        #b8956c 0%,
-                        #c9a87c 100%
-                      );
-                      color: white;
-                    "
+                    class="mk-sw-brass px-3 py-1 text-xs font-semibold tracking-wider uppercase"
                     >Premium</span
                   >
                 </div>
                 <div class="text-center mb-4">
                   <div
-                    class="w-10 h-10 mx-auto mb-3 rounded-lg flex items-center justify-center"
-                    style="
-                      background: linear-gradient(
-                        135deg,
-                        #b8956c 0%,
-                        #c9a87c 100%
-                      );
-                    "
+                    class="mk-sw-brass w-10 h-10 mx-auto mb-3 rounded-lg flex items-center justify-center"
                   >
-                    <Icon
-                      name="i-heroicons-sparkles"
-                      class="w-4 h-4"
-                      style="color: white"
-                    />
+                    <Icon name="i-heroicons-sparkles" class="w-4 h-4 mk-sw-on-brass" />
                   </div>
-                  <h4
-                    class="text-lg font-normal mb-1"
-                    style="
-                      font-family: 'Bauer Bodoni Pro_1 W05 Roman', serif;
-                      color: #3d3a36;
-                    "
-                  >
+                  <h4 class="mk-sw-title mk-sw-serif text-lg font-normal mb-1">
                     Luxury
                   </h4>
-                  <p class="text-xs" style="color: #9a958e">Gallery & Brass</p>
+                  <p class="mk-sw-sub text-xs">Gallery &amp; Brass</p>
                 </div>
                 <div class="space-y-2">
-                  <div
-                    class="h-2 rounded"
-                    style="background: #b8956c; width: 60%"
-                  ></div>
-                  <div
-                    class="h-2 rounded"
-                    style="background: #e8e4df; width: 100%"
-                  ></div>
-                  <div
-                    class="h-2 rounded"
-                    style="background: #e8e4df; width: 80%"
-                  ></div>
+                  <div class="mk-sw-bar-accent h-2 rounded" style="width: 60%"></div>
+                  <div class="mk-sw-bar-rule h-2 rounded" style="width: 100%"></div>
+                  <div class="mk-sw-bar-rule h-2 rounded" style="width: 80%"></div>
                 </div>
               </div>
             </div>
@@ -1228,7 +1141,7 @@
     <!-- CTA Section -->
     <section
       ref="ctaRef"
-      class="section relative py-32 lg:py-40 px-6 lg:px-16 bg-[#111827] text-cream overflow-hidden"
+      class="section relative py-32 lg:py-40 px-6 lg:px-16 mk-wash-ground t-text-inverse overflow-hidden"
     >
       <!-- CTA Background image -->
       <div
@@ -1241,7 +1154,7 @@
       ></div>
       <!-- Dark overlay keeps the cream headline + buttons legible over the photo -->
       <div
-        class="absolute inset-0 z-0 bg-gradient-to-b from-[#111827]/85 via-[#111827]/70 to-[#111827]/85"
+        class="absolute inset-0 z-0 mk-wash-close"
       ></div>
 
       <div class="max-w-3xl mx-auto text-center relative z-10">
@@ -1253,7 +1166,7 @@
           Your Building Into a Brand?
         </h2>
         <p
-          class="cta-body text-[1.0625rem] leading-relaxed text-cream mb-12 opacity-0"
+          class="cta-body text-[1.0625rem] leading-relaxed t-text-inverse mb-12 opacity-0"
         >
           Join boutique condominiums across South Florida who've discovered that
           HOA management can be beautiful, compliant, and actually enjoyable.
@@ -1279,7 +1192,7 @@
           </a>
         </div>
         <p
-          class="cta-address text-sm tracking-wide text-cream-alt opacity-0 mt-12 uppercase"
+          class="cta-address text-sm tracking-wide t-text-inverse opacity-0 mt-12 uppercase"
         >
           hoaconnect.info · Built in Miami Beach
         </p>
@@ -1294,7 +1207,8 @@ import { ref, computed, onMounted, onUnmounted } from "vue";
 // This component owns the marketing theme + shell rather than a layout, because
 // index.vue routes by Host and a runtime layout swap would remount it — which
 // reverts the GSAP intro below and leaves the hero at opacity 0.
-useHead({ htmlAttrs: { class: "theme-marketing" } });
+// The page renders in a real look (Modern or Classic), chosen by the LookSwitch.
+useMarketingLook();
 import { PRICING, SIGNATURE } from "~/config/marketing-pricing";
 import { gsap } from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
@@ -1852,12 +1766,12 @@ useHead({
 </style>
 
 <style>
-/* marketing-shell-styles — the cream page ground the marketing layout provides
+/* marketing-shell-styles — the page ground the marketing layout provides
  * for the standalone marketing pages. Unscoped so it reaches <body>, which the
  * app otherwise paints with its own theme background. */
-html.theme-marketing,
-html.theme-marketing body {
-  background: var(--color-cream, #f6f1e7);
+html.marketing-page,
+html.marketing-page body {
+  background: var(--theme-bg-primary);
   color: var(--theme-text-primary);
   font-family: var(--theme-body-font);
 }
