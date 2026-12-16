@@ -80,7 +80,7 @@ interface EmailTemplateOptions {
   quickLinks?: EmailQuickLink[];
   /** The community's social pages as icons, under the contact line. Classic layout and the text part. */
   socialLinks?: EmailSocialLink[];
-  /** "We are here for you", over a photo or a colour, right below the board's names. Classic layout and the text part. */
+  /** "We are here for you", over a photo or a colour, below the board's names and the icon links. Classic layout and the text part. */
   callout?: EmailCallout | null;
   /** The inbox preview line (plain text), in place of the start of `content`. */
   preheader?: string | null;
@@ -1423,10 +1423,10 @@ export function buildEmailText(options: EmailTemplateOptions): string {
     text += "\n";
   }
 
-  if (options.callout) text += `${options.callout.heading}\n${options.callout.message}\n${options.callout.link ? `${options.callout.link.href}\n` : ""}\n`;
   for (const l of options.quickLinks ?? []) text += `${l.label}: ${l.href}\n`;
   for (const l of options.socialLinks ?? []) text += `${l.label}: ${l.href}\n`;
   if (options.quickLinks?.length || options.socialLinks?.length) text += "\n";
+  if (options.callout) text += `${options.callout.heading}\n${options.callout.message}\n${options.callout.link ? `${options.callout.link.href}\n` : ""}\n`;
 
   // Footer
   const addressParts = [

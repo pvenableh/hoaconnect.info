@@ -137,9 +137,9 @@ describe.each([
     expect(html).toMatch(/requests\?new=request"[^>]*><img[^>]*>Request<\/a>/);
     expect(html).toContain("We are here for you");
     expect(html).toContain("/assets/hero-id?width=1160");
-    // Right below the board's names, before the links, in both parts.
+    // The board's names, the links, then the callout, in both parts.
     for (const part of [html, text]) {
-      const at = ["Ortiz", "We are here for you", "/requests?new=request"].map((w) => part.lastIndexOf(w));
+      const at = ["Ortiz", "/requests?new=request", "We are here for you"].map((w) => part.lastIndexOf(w));
       expect(at).toEqual([...at].sort((a, b) => a - b));
       expect(at[0]).toBeGreaterThan(-1);
     }
