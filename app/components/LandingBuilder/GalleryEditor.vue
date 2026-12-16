@@ -39,7 +39,7 @@ const SOURCES = [
   { value: "folder", label: "From a folder" },
 ];
 // A folder takes over only once one is chosen: until then the site keeps the
-// photos picked by hand (with no folder the public page reads the whole library).
+// photos picked by hand (with no folder the public page shows none).
 const from = ref<string>(g.value.source);
 watch(from, (v) => {
   if (v === "manual") g.value.source = "manual";
@@ -104,7 +104,7 @@ const removeImage = (i: number) => g.value.images.splice(i, 1);
 
     <template v-else>
       <p v-if="landing.gallery.source === 'folder' && !landing.gallery.folder" class="text-sm text-warning" role="alert">
-        No folder is chosen, so every photo in your files shows on your site, including receipts and photos sent in messages. Choose a folder below.
+        No folder is chosen, so this section has no photos to show. Choose a folder below.
       </p>
       <LandingBuilderFolderPicker :model-value="landing.gallery.folder || null" @update:model-value="onFolder" />
     </template>

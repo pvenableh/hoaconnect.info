@@ -280,7 +280,7 @@ describe("the folder chooser", () => {
   const listing = async ({ folderId }: { folderId?: string | null }) => {
     if (folderId === "gone-id") throw new Error("403");
     const inside = folderId === IMAGES.id;
-    return { isRoot: !inside, breadcrumb: inside ? [ROOT, IMAGES] : [ROOT], folders: inside ? [] : [IMAGES], files: inside ? [{ id: "f", type: "image/jpeg" }, { id: "g", type: "application/pdf" }] : [] };
+    return { isRoot: !inside, breadcrumb: inside ? [ROOT, IMAGES] : [ROOT], folders: inside ? [] : [IMAGES, { id: "records-id", name: "Records" }, { id: "uploads-id", name: "Uploads" }], files: inside ? [{ id: "f", type: "image/jpeg" }, { id: "g", type: "application/pdf" }] : [] };
   };
   const open = async (modelValue: string | null, list: any = listing) => {
     vi.stubGlobal("useOrgStorage", () => ({ list }));
@@ -293,6 +293,7 @@ describe("the folder chooser", () => {
   it("is browsed and chosen by name, and never offers the whole library", async () => {
     await open(null);
     expect(w!.find('[data-testid="use-folder"]').exists()).toBe(false);
+    expect(w!.text()).not.toMatch(/Records|Uploads/);
     await button("Images").trigger("click");
     await flushPromises();
     expect(w!.text()).toContain("1 photo here");

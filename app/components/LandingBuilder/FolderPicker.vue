@@ -1,7 +1,9 @@
 <script setup lang="ts">
 // Chooses a folder of the community's file library by name. The model is the
-// folder's id, which is never shown; null means none was chosen, which the
-// public gallery reads as the whole library, so this says so and never offers it.
+// folder's id, which is never shown; null means none was chosen.
+// The library itself and its private folders (records, what people attached to
+// messages) are not offered: the public gallery never shows them.
+import { isPrivateLibraryFolder } from "#core/shared/landing/gallery-folders";
 import type { StorageFolder } from "#core/app/composables/useOrgStorage";
 
 const model = defineModel<string | null>({ default: null });
@@ -43,7 +45,7 @@ async function open(folderId: string | null) {
     if (mine !== asked) return;
     atRoot.value = res.isRoot ?? !folderId;
     crumbs.value = res.breadcrumb ?? [];
-    folders.value = res.folders ?? [];
+    folders.value = (res.folders ?? []).filter((f) => !atRoot.value || !isPrivateLibraryFolder(f.name));
     photos.value = res.files.filter((f) => f.type?.startsWith("image/")).length;
   } catch {
     if (mine === asked) failed.value = true;
