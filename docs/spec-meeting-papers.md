@@ -127,10 +127,12 @@ sign at once. Withdrawing sets `withdrawn_at` and clears `active_key`; the row s
   same person again changes nothing and answers `already`. A signature left over from an earlier version is
   withdrawn first. Afterwards the stored PDF is drawn again in place, keeping its file id.
 
-**What is signed** is what the PDF prints from this meeting, less the logo and colours: `signedRecord` takes the
-same layout the PDF is drawn from (`paperLayoutInput` builds the input for both), minus the signature rows, with
-the attendance names in a fixed order. `hashRecord` (`minutes-signature.ts`) is the one place it is hashed.
-Because the record is the layout, the community's name and the revised and approved dates are covered too.
+**What is signed** is the facts the minutes PDF prints from this meeting: blocks, title, time, place, video link,
+attendance, quorum, and the posted, revised and approved dates. `signedRecord` keeps the facts, **never the app's wording
+or date formats**, so a new label or a Node update cannot withdraw a signature. Editor ids and empty fields are left out,
+and attendees are in a fixed order. `hashRecord` (`minutes-signature.ts`) is the one place `facts` is hashed. The
+community's name and time zone are stored beside them as `context` and not hashed. When the PDF starts printing a new
+fact, add it to `signedRecord`; changing the shape of `facts` withdraws every standing signature.
 
 **Withdrawal.** Every write that changes a printed fact ends in a hash comparison, and a signature whose hash
 moved is withdrawn; one whose hash did not, stays (a working copy edit, or a meeting saved with the same values).
@@ -149,7 +151,7 @@ Nobody is told. The paths:
 writers:** the minutes read, the PDF route and every redraw ask `reconcileSignature`, which returns only a signature
 whose hash equals the hash of what the minutes print now. A read alone never writes; the PDF route also withdraws a
 stale one and redraws the stored file, and the next sign clears one first. **Left open:** a change made straight to
-Directus (a member renamed, the community renamed or its time zone changed) is caught on the next read, so no page,
+Directus (a member renamed there) is caught on the next read, so no page,
 PDF route or redraw shows it, but the stored file behind an already emailed `/files/<id>` link keeps its old bytes until
 the next redraw.
 
@@ -159,7 +161,8 @@ the plan lacks it (shown as a line, no button, as Forms to sign shows its upgrad
 the line, in the community's time zone, for the member's page, the minutes page and the PDF. IP and browser are never
 returned or printed. **Sign minutes** is beside **Mark approved** on the minutes page and the member's Meetings page; the
 sheet (`SignSheet.vue`) asks for the full name, never filled in, and says "You are signing that these minutes are the
-true record of the meeting." The post confirm and the quorum box say beforehand that a signature will be withdrawn.
+true record of the meeting." The minutes page shows the working copy, so it offers signing only when
+nothing is unposted. The post confirm and the quorum box say beforehand that a signature will be withdrawn.
 
 ## The notice (`meeting-paper-send.ts`)
 

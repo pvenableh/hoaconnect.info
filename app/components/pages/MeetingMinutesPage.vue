@@ -28,7 +28,7 @@ const phone = usePhoneLayout();
 
 const {
   saving, posting, approving, signature, maySign, signPlanMessage, signing, sign, reloadSigning, loaded, loadError, meeting, members, allMeetings, paper, mayApprove, blocks, origin, conflict, dirty, save, keepMine, useTheirs,
-  copyMine, showPost, sendNotice, notice, revising, published, empty, canPost, startPost, confirmPost, approve, statusLine,
+  copyMine, showPost, sendNotice, notice, revising, published, hasUnposted, empty, canPost, startPost, confirmPost, approve, statusLine,
 } = useMeetingPaper({
   meetingId: props.meetingId,
   kind: "minutes",
@@ -127,8 +127,8 @@ async function setQuorum(value: "met" | "not_met" | null) {
     }
   });
   if (!ok) meeting.value = { ...meeting.value, quorum: before };
-  // A signature on these minutes is withdrawn by the change: read it again so the page does not keep showing it.
-  else if (signature.value) await reloadSigning();
+  // The change withdraws a signature, or makes what an approver was about to sign out of date: read it again.
+  else if (approved.value) await reloadSigning();
 }
 const formatDateTime = (d: string) =>
   new Date(d).toLocaleString("en-US", { weekday: "short", month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" });
@@ -159,11 +159,13 @@ const meetingsHref = computed(() => buildOrgPath(base.meetings()));
           <AppButton v-if="mayApprove && posted && !approved" type="button" variant="outline" size="sm" class="ml-auto" data-testid="minutes-approve" @click="showApprove = true">
             <Icon name="lucide:badge-check" class="size-4" aria-hidden="true" />Mark approved
           </AppButton>
-          <AppButton v-if="maySign && approved && !signature" type="button" variant="outline" size="sm" class="ml-auto" data-testid="minutes-sign" @click="showSign = true">
+          <AppButton v-if="maySign && approved && !signature && !hasUnposted" type="button" variant="outline" size="sm" class="ml-auto" data-testid="minutes-sign" @click="showSign = true">
             <Icon name="lucide:pen-line" class="size-4" aria-hidden="true" />Sign minutes
           </AppButton>
         </div>
         <p v-if="signature" class="text-sm font-semibold t-text [overflow-wrap:anywhere]" data-testid="minutes-signature">{{ signature.line }}</p>
+        <!-- This page shows the working copy, and a signature covers the posted one: they must be the same to sign here. -->
+        <p v-else-if="maySign && approved && hasUnposted" class="type-meta" data-testid="minutes-sign-unposted">These minutes have changes that aren't posted. To sign the approved version, open it from Meetings.</p>
         <p v-else-if="signPlanMessage && approved" class="type-meta" data-testid="minutes-sign-plan">{{ signPlanMessage }}</p>
 
         <!-- A phone reads the minutes; writing them is a desk job. -->

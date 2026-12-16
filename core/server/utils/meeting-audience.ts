@@ -59,11 +59,15 @@ export function publishedMeetingsSpec(orgId: string): ReadSpec {
 }
 
 /** One meeting of `orgId` by id, with the fields the audience decision reads and `fields`. */
+/** Directus returns 100 nested rows unless told otherwise: an annual meeting's attendance must be whole. */
+export const ALL_ATTENDEES = { attendees: { _limit: -1 } } as const;
+
 export function meetingByIdSpec(orgId: string, id: string, fields: readonly string[] = []): ReadSpec {
   return {
     collection: "hoa_meetings",
     filter: { id: { _eq: id }, organization: { _eq: orgId } },
     fields: [...new Set(["id", "organization", "is_published", "target_audience", ...fields])],
+    ...(fields.some((f) => f.startsWith("attendees.")) ? { deep: ALL_ATTENDEES } : {}),
     limit: 1,
   };
 }

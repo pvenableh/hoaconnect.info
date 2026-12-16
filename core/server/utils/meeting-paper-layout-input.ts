@@ -1,6 +1,6 @@
 /**
  * The layout input for a meeting paper, built in one place: the PDF is drawn from it, and a signed
- * set of minutes is recorded and hashed from it (core/server/utils/minutes-signature.ts), so what was
+ * set of minutes takes its facts from it (core/server/utils/minutes-signature.ts), so what was
  * signed is what the PDF prints from the meeting and the two cannot disagree.
  */
 import type { PaperBlock, PaperKind, PaperStatus } from "#core/shared/meetings/paper/blocks";

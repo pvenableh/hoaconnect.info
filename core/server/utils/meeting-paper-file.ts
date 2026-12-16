@@ -15,6 +15,7 @@ import { readAssetArrayBuffer, readItems, updateFile, updateItem } from "@direct
 import type { PaperKind } from "#core/shared/meetings/paper/blocks";
 import { meetingPaperLayout } from "#core/shared/meetings/paper/layout";
 import type { ReadSpec } from "./directus-graphql";
+import { ALL_ATTENDEES } from "./meeting-audience";
 import { paperLayoutInput, type PaperLayoutSource } from "./meeting-paper-layout-input";
 import { reconcileSignature } from "./minutes-signature";
 import { renderMeetingPaperPdf } from "./meeting-paper-pdf";
@@ -166,7 +167,7 @@ export async function refreshPaperPdfs(orgId: string, meetingId: string, userId:
     const posted = (papers ?? []).filter((p) => p.posted_blocks != null);
     if (!posted.length) return 0;
     const [meetings, orgs] = await Promise.all([
-      directus.request((readItems as any)("hoa_meetings", { filter: { id: { _eq: meetingId }, organization: { _eq: orgId } }, fields: [...PAPER_PDF_MEETING_FIELDS], limit: 1 })),
+      directus.request((readItems as any)("hoa_meetings", { filter: { id: { _eq: meetingId }, organization: { _eq: orgId } }, fields: [...PAPER_PDF_MEETING_FIELDS], deep: ALL_ATTENDEES, limit: 1 })),
       directus.request((readItems as any)("hoa_organizations", { filter: { id: { _eq: orgId } }, fields: paperOrgSpec(orgId).fields, limit: 1 })),
     ]);
     const meeting = (meetings as any[])?.[0];

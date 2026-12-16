@@ -16,8 +16,11 @@
 import {
   CONTENT_LAYOUTS,
   FEATURE_STYLES,
+  LIST_LOOKS,
+  legacyFeatureStyle,
   type ContentLayout,
-  type FeatureStyle,
+  type LandingList,
+  type ListLook,
   type LandingBlock,
   type LandingBlockType,
   type LandingFaqItem,
@@ -44,6 +47,12 @@ export interface AiLandingFeature {
   wide?: boolean;
 }
 
+export interface AiLandingList {
+  look: string;
+  heading?: string;
+  items: AiLandingFeature[];
+}
+
 export interface AiLandingStat {
   value: string;
   unit?: string;
@@ -61,9 +70,8 @@ export interface AiLandingSection {
   tagline?: string;
   category?: string;
   number_label?: string;
-  features?: AiLandingFeature[];
-  feature_style?: string;
-  feature_columns?: number;
+  /** Lists, as lists — never "•" lines in a body. Columns are worked out, not asked. */
+  lists?: AiLandingList[];
   stats?: AiLandingStat[];
 }
 
@@ -93,8 +101,8 @@ export const AI_LANDING_JSON_SHAPE =
   '"sections":[{"type":"content|about|amenities|board|contact|listings|faq|location|gallery",' +
   '"layout":"text-image|image-text|image-grid|stats|gallery","eyebrow":string,"title":string,' +
   '"body":string,"tagline":string,"category":string,' +
-  '"features":[{"icon":"lucide:name","title":string,"text":string,"wide":boolean}],' +
-  '"feature_style":"list|bullets|cards|tiles","feature_columns":1-4,' +
+  '"lists":[{"look":"list|bullets|cards|tiles|ruled","heading":string,' +
+  '"items":[{"icon":"lucide:name","title":string,"text":string,"wide":boolean}]}],' +
   '"stats":[{"value":string,"unit":string,"label":string,"icon":"lucide:name"}]}],' +
   '"faq":[{"question":string,"answer":string}],' +
   '"location":{"heading":string,"intro":string,"walk_score":number,"bike_score":number,' +
@@ -125,6 +133,38 @@ function genId(): string {
 }
 
 /**
+ * Lists of a raw section. Reads `lists`; a model that still answers with the
+ * old `features` + `feature_style` gets them folded into one list.
+ */
+function sanitizeLists(s: Record<string, any>): AiLandingList[] {
+  const items = (raw: unknown): AiLandingFeature[] =>
+    arr(raw)
+      .filter((f) => f && (f.text || f.title))
+      .slice(0, 12)
+      .map((f) => ({
+        icon: str(f.icon, 60),
+        title: str(f.title, 80),
+        text: str(f.text, 240),
+        wide: f.wide === true,
+      }));
+  if (Array.isArray(s.lists)) {
+    return arr(s.lists)
+      .filter((l) => l && typeof l === "object")
+      .map((l) => ({
+        look: LIST_LOOKS.includes(l.look) ? String(l.look) : "list",
+        heading: str(l.heading, 80),
+        items: items(l.items),
+      }))
+      .filter((l) => l.items.length)
+      .slice(0, 4);
+  }
+  const legacy = items(s.features);
+  return legacy.length
+    ? [{ look: FEATURE_STYLES.includes(s.feature_style) ? String(s.feature_style) : "list", heading: "", items: legacy }]
+    : [];
+}
+
+/**
  * Sanitize the model's (untrusted) JSON into a well-typed AiLandingResult:
  * clamp strings, drop unknown section types, coerce enums/numbers. Never throws.
  */
@@ -146,19 +186,7 @@ export function sanitizeAiLandingResult(raw: unknown): AiLandingResult {
       tagline: str(s.tagline, 200),
       category: str(s.category, 60),
       number_label: str(s.number_label, 6),
-      feature_style: FEATURE_STYLES.includes(s.feature_style) ? s.feature_style : undefined,
-      feature_columns: [1, 2, 3, 4].includes(Number(s.feature_columns))
-        ? Number(s.feature_columns)
-        : undefined,
-      features: arr(s.features)
-        .filter((f) => f && (f.text || f.title))
-        .slice(0, 12)
-        .map((f) => ({
-          icon: str(f.icon, 60),
-          title: str(f.title, 80),
-          text: str(f.text, 240),
-          wide: f.wide === true,
-        })),
+      lists: sanitizeLists(s),
       stats: arr(s.stats)
         .filter((st) => st && (st.value || st.label))
         .slice(0, 8)
@@ -203,6 +231,16 @@ export function sanitizeAiLandingResult(raw: unknown): AiLandingResult {
 
 /** Map one sanitized content section to a full content LandingBlock. */
 function contentBlock(s: AiLandingSection): LandingBlock {
+  const lists: LandingList[] = (s.lists || []).map((l) => ({
+    look: (LIST_LOOKS.includes(l.look as ListLook) ? l.look : "list") as ListLook,
+    ...(l.heading ? { heading: l.heading } : {}),
+    items: l.items.map((f) => ({
+      icon: f.icon || undefined,
+      title: f.title || undefined,
+      text: f.text,
+      wide: f.wide === true,
+    })),
+  }));
   return {
     id: genId(),
     type: "content",
@@ -223,16 +261,10 @@ function contentBlock(s: AiLandingSection): LandingBlock {
       label: st.label,
       icon: st.icon || undefined,
     })),
-    features: (s.features || []).map((f) => ({
-      icon: f.icon || undefined,
-      title: f.title || undefined,
-      text: f.text,
-      wide: f.wide === true,
-    })),
-    feature_style: (FEATURE_STYLES.includes(s.feature_style as FeatureStyle)
-      ? (s.feature_style as FeatureStyle)
-      : "list") as FeatureStyle,
-    feature_columns: s.feature_columns || 2,
+    lists,
+    features: lists[0]?.items ?? [],
+    feature_style: lists[0] ? legacyFeatureStyle(lists[0].look) : "list",
+    feature_columns: 2,
     full_width: false,
     show_in_menu: true,
     menu_icon: "",

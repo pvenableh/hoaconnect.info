@@ -11,6 +11,9 @@ import MeetingPaperItems from "../../app/components/MeetingPaperItems.vue";
 
 const meeting = ref<Record<string, unknown>>({ id: "m1", title: "Board meeting", quorum: "met" });
 const blocks = [{ id: "p", type: "paragraph", text: "The meeting opened at 7." }];
+const paper = ref<Record<string, unknown>>({ status: "posted", posted_blocks: blocks, posted_at: "2026-12-11T00:00:00Z" });
+const maySign = ref(false);
+const hasUnposted = ref(false);
 const idle = { run: async (_k: string, fn: () => unknown) => fn(), is: () => false, root: () => {} };
 
 vi.stubGlobal("onMounted", onMounted);
@@ -21,8 +24,8 @@ vi.stubGlobal("useSelectedOrg", async () => ({ selectedOrgId: ref("org1") }));
 vi.stubGlobal("usePhoneLayout", () => ref(true));
 vi.stubGlobal("$fetch", async () => ({ paper: null, seed: [] }));
 vi.stubGlobal("useMeetingPaper", () => ({
-  saving: idle, posting: idle, approving: idle, signing: idle, sign: async () => true, reloadSigning: async () => {}, signature: ref(null), maySign: ref(false), signPlanMessage: ref(null), loaded: ref(true), loadError: ref(""), meeting, members: ref([]), allMeetings: ref([]),
-  paper: ref({ status: "posted", posted_blocks: blocks, posted_at: "2026-12-11T00:00:00Z" }), mayApprove: ref(true), blocks: ref(blocks), origin: ref("blank"),
+  saving: idle, posting: idle, approving: idle, signing: idle, sign: async () => true, reloadSigning: async () => {}, signature: ref(null), maySign, signPlanMessage: ref(null), loaded: ref(true), loadError: ref(""), meeting, members: ref([]), allMeetings: ref([]),
+  paper, hasUnposted, mayApprove: ref(true), blocks: ref(blocks), origin: ref("blank"),
   conflict: ref(null), dirty: ref(false), showPost: ref(false), sendNotice: ref(false), notice: ref(null), revising: computed(() => true),
   published: computed(() => true), empty: computed(() => false), canPost: computed(() => true), statusLine: computed(() => "Posted Dec 11"),
 }));
@@ -53,5 +56,19 @@ describe("the minutes page on a phone", () => {
     const w = await mountPage();
     expect(w.get("[data-testid=meeting-paper]").text()).toContain("The meeting opened at 7.");
     expect(w.find("[data-testid=paper-quorum]").exists()).toBe(false);
+  });
+});
+
+describe("signing from the minutes page", () => {
+  it("offers Sign only while the page shows the approved version, not changes nobody has posted", async () => {
+    paper.value = { ...paper.value, status: "approved", approved_at: "2026-12-12" };
+    maySign.value = true;
+    let w = await mountPage();
+    expect(w.find("[data-testid=minutes-sign]").exists()).toBe(true);
+    expect(w.find("[data-testid=minutes-sign-unposted]").exists()).toBe(false);
+    hasUnposted.value = true;
+    w = await mountPage();
+    expect(w.find("[data-testid=minutes-sign]").exists()).toBe(false);
+    expect(w.get("[data-testid=minutes-sign-unposted]").text()).toContain("aren't posted");
   });
 });

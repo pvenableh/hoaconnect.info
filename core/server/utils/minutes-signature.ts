@@ -28,12 +28,12 @@ export const SIGNATURE_FIELDS = ["id", "organization", "paper", "signed_by", "ac
 
 export type SignatureRow = Record<string, any>;
 
-/** The one place a record is hashed. */
+/** The one place a record is hashed: its facts, not the context beside them. */
 export function hashRecord(record: SignedRecord): string {
-  return createHash("sha256").update(canonicalJson(record)).digest("hex");
+  return createHash("sha256").update(canonicalJson(record.facts)).digest("hex");
 }
 
-/** The record of the minutes as they print now, and its hash. `signature` is never part of it. */
+/** The record of the facts the minutes print now, and its hash. `signature` is never part of it. */
 export function minutesRecord(src: PaperLayoutSource): { record: SignedRecord; hash: string } {
   const record = signedRecord(paperLayoutInput({ ...src, kind: "minutes", signature: null }));
   return { record, hash: hashRecord(record) };

@@ -1,11 +1,11 @@
 /**
  * Signing approved minutes (docs/spec-meeting-papers.md, "Signing the minutes"): the pure parts.
  *
- * A signature is for one exact version, and the version is what the minutes PDF prints from this
- * meeting: the blocks, the meeting's title, time and place, the attendance, the quorum and the
- * approval. `signedRecord` builds that from the same layout the PDF is drawn from, so the record and
- * the page cannot drift apart. It leaves out the community's logo and colours, and the signature
- * itself. The server hashes the record in one place (`core/server/utils/minutes-signature.ts`).
+ * A signature is for one exact version of the facts the minutes PDF prints from this meeting: the blocks,
+ * the meeting's title, time and place, the attendance, the quorum and the approval. `signedRecord` keeps the
+ * facts themselves, never the wording or date formats the layout makes of them, so a change to the app's own
+ * labels cannot withdraw a signature. The server hashes `facts` in one place
+ * (`core/server/utils/minutes-signature.ts`). Add a fact here when the PDF starts printing a new one.
  *
  * The role printed beside a name is chosen here (`signerRole`), and the line shown on the member's
  * page, the minutes page and the PDF is `signatureLine`. Nothing here says a signature meets a
@@ -13,7 +13,8 @@
  * Pure: no Nuxt, no Directus.
  */
 import { formatBoardTitle } from "../../email/board";
-import { meetingPaperLayout, type PaperLayoutInput } from "./layout";
+import type { PaperLayoutInput } from "./layout";
+import { quorumOf } from "./quorum";
 
 /** The signature as a browser may see it: who, in what role, and when. Never an IP or a browser. */
 export interface MinutesSignatureView {
@@ -26,24 +27,62 @@ export interface MinutesSignatureView {
   line: string;
 }
 
-/** What was signed. Bump `v` if the shape ever changes, so an old signature reads as a different version. */
+/**
+ * What was signed. Only `facts` is hashed. `context` is kept to read the record by: the community's name and
+ * time zone are the community's, not the meeting's, and changing them does not touch what was signed.
+ * Changing the shape of `facts` withdraws every standing signature, so add a field only when it has a value.
+ */
 export interface SignedRecord {
-  v: 1;
-  layout: Record<string, unknown>;
+  facts: Record<string, unknown>;
+  context: { community: string; timeZone: string };
+}
+
+/** One spelling for one instant, whichever API it was read through. A plain date stays a plain date. */
+const instant = (v: string | null | undefined): string | null => {
+  if (!v) return null;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(v)) return v;
+  const t = Date.parse(/(?:z|[+-]\d{2}:?\d{2})$/i.test(v) ? v : `${v}Z`);
+  return Number.isFinite(t) ? new Date(t).toISOString() : v;
+};
+
+/** A block without its editor id and its empty fields, so a field added to blocks later does not read as a change. */
+function contentOf(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(contentOf);
+  if (value === null || typeof value !== "object") return value;
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(value)) {
+    if (k === "id" || v === null || v === undefined || v === "" || (Array.isArray(v) && !v.length)) continue;
+    out[k] = contentOf(v);
+  }
+  return out;
 }
 
 /**
- * Everything the PDF prints for these minutes from this meeting, as plain data. The names in the
- * attendance lists are put in a fixed order, so the order Directus happens to return rows in never
- * decides whether a signature stands (who was there is what is signed; the PDF keeps the order it was given).
+ * The facts these minutes print, as plain data. Attendees are put in a fixed order, so the order Directus
+ * happens to return rows in never decides whether a signature stands.
  */
 export function signedRecord(input: PaperLayoutInput): SignedRecord {
-  const { signatures: _lines, signedLine: _signed, ...printed } = meetingPaperLayout({ ...input, signature: null, signatures: true, preview: false });
-  const groups = printed.groups.map((g) => ({
-    ...g,
-    rows: g.rows.map((r) => (r.kind === "attendance" ? { ...r, present: [...r.present].sort(), absent: [...r.absent].sort() } : r)),
-  }));
-  return { v: 1, layout: { ...printed, groups } as unknown as Record<string, unknown> };
+  const m = input.meeting;
+  const attendees = input.attendees.map((a) => ({ name: a.name, attendance: a.attendance ?? "present", role: a.role ?? null }));
+  const key = (a: (typeof attendees)[number]) => JSON.stringify([a.name, a.attendance, a.role]);
+  return {
+    facts: {
+      kind: input.kind,
+      status: input.status,
+      title: m.title?.trim() || null,
+      start: instant(m.meeting_date),
+      end: instant(m.end_date),
+      location: m.location?.trim() || null,
+      link: m.virtual_url?.trim() || null,
+      attendees: attendees.sort((a, b) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0)),
+      quorum: quorumOf(input.quorum),
+      blocks: contentOf(input.blocks),
+      posted: instant(input.postedAt),
+      revised: instant(input.revisedAt),
+      approved: instant(input.approvedAt),
+    },
+    context: { community: input.community, timeZone: input.timeZone },
+  };
 }
 
 /** JSON with object keys in a fixed order, so the same record always hashes the same. */
@@ -96,7 +135,7 @@ export function signatureView(row: { signed_name: string; signed_title?: string 
 
 /**
  * Does this signature still stand? Only when it has not been withdrawn, still holds its key, and what it
- * covered is exactly what the minutes print now. Everything that shows or draws a signature asks this,
+ * covered is exactly the facts the minutes print now. Everything that shows or draws a signature asks this,
  * so a stale one is never shown whatever failed to withdraw it.
  */
 export function signatureStands(row: { content_hash?: string | null; withdrawn_at?: string | null; active_key?: string | null } | null | undefined, currentHash: string): boolean {

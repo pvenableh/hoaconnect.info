@@ -55,7 +55,7 @@ describe("signatureLine", () => {
 });
 
 describe("signedRecord", () => {
-  const record = (over: Partial<PaperLayoutInput> = {}) => canonicalJson(signedRecord(input(over)));
+  const record = (over: Partial<PaperLayoutInput> = {}) => canonicalJson(signedRecord(input(over)).facts);
 
   it("is the same for the same minutes, in any key or attendee order", () => {
     expect(record()).toBe(record());
@@ -77,7 +77,6 @@ describe("signedRecord", () => {
       { approvedAt: "2027-02-01" },
       { status: "posted" as const },
       { revisedAt: "2027-01-12T10:00:00Z" },
-      { community: "Lenox Plaza HOA" },
     ] as Array<Partial<PaperLayoutInput>>) {
       expect(record(over), JSON.stringify(over)).not.toBe(base);
     }
@@ -85,13 +84,20 @@ describe("signedRecord", () => {
   it("does not change with the signature itself, the draw mode, or blank lines", () => {
     expect(record({ signature: { line: "Signed by A" }, preview: true, signatures: false })).toBe(record());
   });
-  it("is what the layout prints, less the signature rows", () => {
-    const layout = meetingPaperLayout(input());
-    const { layout: stored } = signedRecord(input()) as { layout: Record<string, unknown> };
-    expect(stored.title).toBe(layout.title);
-    expect(stored.footer).toBe(layout.footer);
-    expect(stored).not.toHaveProperty("signatures");
-    expect(stored).not.toHaveProperty("signedLine");
+  it("holds facts, not the app's wording or date formats, so a new label cannot withdraw a signature", () => {
+    const { facts } = signedRecord(input());
+    expect(facts).toMatchObject({ title: "Board meeting", start: "2027-01-14T00:30:00.000Z", approved: "2027-01-14", quorum: "met" });
+    const json = canonicalJson(facts);
+    for (const word of ["Minutes", "Quorum present", "Approved", "Attendance", "7:30"]) expect(json).not.toContain(word);
+  });
+  it("is the same however an instant is spelled, and whatever the editor's ids and empty fields are", () => {
+    expect(record({ meeting: { ...input().meeting, meeting_date: "2027-01-14T00:30:00" } })).toBe(record());
+    expect(record({ meeting: { ...input().meeting, meeting_date: "2027-01-13T19:30:00.000-05:00" } })).toBe(record());
+    expect(record({ blocks: [{ type: "paragraph", id: "other", text: "We met.", later: null } as never] })).toBe(record());
+  });
+  it("keeps the community's name and zone beside the facts: changing them does not withdraw a signature", () => {
+    expect(record({ community: "Lenox Plaza HOA", timeZone: "UTC" })).toBe(record());
+    expect(signedRecord(input()).context).toEqual({ community: "Lenox Plaza", timeZone: "America/New_York" });
   });
 });
 

@@ -8,6 +8,12 @@ import {
   resolveLocationConfig,
   hasLocationContent,
   NARRATIVE_BLOCK_TYPES,
+  listColumns,
+  resolvedListColumns,
+  lastItemSpans,
+  listingCardKind,
+  listingShowsIcon,
+  legacyFeatureStyle,
   BUILTIN_BLOCK_TYPES,
   type LandingConfig,
 } from "#core/shared/utils/landing";
@@ -158,7 +164,7 @@ describe("narrativeSections — numbered editorial flow", () => {
     const cfg = cfgWith(["content", "amenities", "content", "content"]);
     const out = narrativeSections(cfg);
     const contentAlts = out.filter((e) => e.block.type === "content").map((e) => e.alt);
-    expect(contentAlts).toEqual([false, true, false]);
+    expect(contentAlts).toEqual([true, false, true]);
   });
 });
 
@@ -279,13 +285,13 @@ describe("narrativeSections — a block that continues the section above", () =>
   it("inherits the band it joins, so the pair reads as one section", () => {
     const out = narrativeSections(
       cfg([
-        { id: "a", type: "content" }, // alt false
-        { id: "b", type: "content" }, // alt true
+        { id: "a", type: "content" }, // alt true (first band is tinted)
+        { id: "b", type: "content" }, // alt false
         { id: "c", type: "content", continues: true }, // must stay with b
-        { id: "d", type: "content" }, // alt false — rhythm resumes
+        { id: "d", type: "content" }, // alt true — rhythm resumes
       ])
     );
-    expect(out.map((e) => e.alt)).toEqual([false, true, true, false]);
+    expect(out.map((e) => e.alt)).toEqual([true, false, false, true]);
   });
 
   it("ignores `continues` on the first block — nothing above it to join", () => {
@@ -447,5 +453,194 @@ describe("normalizeLandingConfig — section callout", () => {
       blocks: [{ id: "a", type: "content", callout: { body: "Just the note." } }],
     });
     expect(cfg.blocks[0]!.callout).toEqual({ eyebrow: "", body: "Just the note." });
+  });
+});
+
+describe("lists — legacy shape loads into lists[0]", () => {
+  const block = (raw: any) =>
+    normalizeLandingConfig({ blocks: [{ id: "c", type: "content", ...raw }] }).blocks[0]!;
+
+  it("loads features / feature_style / feature_columns as one list", () => {
+    const b = block({
+      features: [{ text: "One", icon: "lucide:a" }, { text: "Two" }],
+      feature_style: "tiles",
+      feature_columns: 3,
+    });
+    expect(b.lists).toHaveLength(1);
+    expect(b.lists![0]).toMatchObject({ look: "tiles", columns: 3 });
+    expect(b.lists![0]!.items.map((i) => i.text)).toEqual(["One", "Two"]);
+  });
+
+  it("yields no lists when there are no features", () => {
+    expect(block({ feature_style: "cards" }).lists).toEqual([]);
+  });
+
+  it("leaves columns unset when none was stored", () => {
+    expect(block({ features: [{ text: "x" }] }).lists![0]!.columns).toBeUndefined();
+  });
+});
+
+describe("lists — new shape", () => {
+  const block = (raw: any) =>
+    normalizeLandingConfig({ blocks: [{ id: "c", type: "content", ...raw }] }).blocks[0]!;
+  const lists = [
+    { look: "tiles", items: [{ title: "A", text: "a" }, { title: "B", text: "b" }] },
+    { look: "ruled", heading: "Recent Capital Improvements", columns: 2, items: [{ text: "Roof" }] },
+  ];
+
+  it("round-trips through normalize twice unchanged", () => {
+    const once = block({ lists });
+    const twice = block(JSON.parse(JSON.stringify(once)));
+    expect(twice.lists).toEqual(once.lists);
+    expect(once.lists![1]).toMatchObject({ look: "ruled", heading: "Recent Capital Improvements", columns: 2 });
+    expect(once.lists![0]!.heading).toBeUndefined();
+  });
+
+  it("mirrors lists[0] into the legacy fields", () => {
+    const b = block({ lists });
+    expect(b.features!.map((f) => f.title)).toEqual(["A", "B"]);
+    expect(b.feature_style).toBe("tiles");
+    expect(b.feature_columns).toBe(2);
+  });
+
+  it("maps a ruled first list to bullets in the mirror", () => {
+    const b = block({ lists: [lists[1]] });
+    expect(b.feature_style).toBe("bullets");
+    expect(b.feature_columns).toBe(2);
+    expect(legacyFeatureStyle("ruled")).toBe("bullets");
+    expect(legacyFeatureStyle("cards")).toBe("cards");
+  });
+
+  it("lets lists win over legacy fields when both are stored", () => {
+    const b = block({ lists, features: [{ text: "old" }], feature_style: "cards" });
+    expect(b.lists).toHaveLength(2);
+    expect(b.features![0]!.title).toBe("A");
+    expect(b.feature_style).toBe("tiles");
+  });
+
+  it("coerces a bad look and a bad column count", () => {
+    const b = block({ lists: [{ look: "nope", columns: 9, items: [{ text: "x" }] }] });
+    expect(b.lists![0]).toEqual({ look: "list", items: [{ icon: undefined, title: undefined, text: "x", wide: false }] });
+  });
+
+  it("an emptied lists array clears the mirror too", () => {
+    const b = block({ lists: [], features: [{ text: "old" }] });
+    expect(b.lists).toEqual([]);
+    expect(b.features).toEqual([]);
+    expect(b.feature_style).toBe("list");
+    expect(b.feature_columns).toBe(2);
+  });
+});
+
+describe("narrativeSections — listings and faq join the sequence and the bands", () => {
+  const cfg = (blocks: any[]) => normalizeLandingConfig({ blocks });
+
+  it("numbers listings and faq in order; a stored number_label still wins", () => {
+    const out = narrativeSections(
+      cfg([
+        { id: "a", type: "content", full_width: true },
+        { id: "b", type: "content" },
+        { id: "f", type: "faq" },
+        { id: "l", type: "listings" },
+        { id: "c", type: "contact" },
+        { id: "z", type: "faq", number_label: "99" },
+      ])
+    );
+    expect(out.map((e) => e.number)).toEqual(["01", "02", "03", "04", "", "99"]);
+    expect(NARRATIVE_BLOCK_TYPES).toEqual(expect.arrayContaining(["listings", "faq"]));
+  });
+
+  it("renumbers when a section moves", () => {
+    const out = narrativeSections(
+      cfg([
+        { id: "l", type: "listings" },
+        { id: "a", type: "content" },
+      ])
+    );
+    expect(out.map((e) => [e.block.id, e.number])).toEqual([["l", "01"], ["a", "02"]]);
+  });
+
+  it("the first banded section is tinted and listings and faq alternate with content", () => {
+    const out = narrativeSections(
+      cfg([
+        { id: "a", type: "content" },
+        { id: "b", type: "content" },
+        { id: "f", type: "faq" },
+        { id: "l", type: "listings" },
+        { id: "g", type: "gallery" },
+        { id: "m", type: "contact" },
+      ])
+    );
+    expect(out.map((e) => e.alt)).toEqual([true, false, true, false, false, false]);
+  });
+});
+
+describe("listings block — narrative text and card fields", () => {
+  it("keeps category, title, body and tagline on a listings block", () => {
+    const b = normalizeLandingConfig({
+      blocks: [{ id: "l", type: "listings", category: "Availability", title: "Available Units", body: "Look.", tagline: "Next." }],
+    }).blocks[0]!;
+    expect(b).toMatchObject({ category: "Availability", title: "Available Units", body: "Look.", tagline: "Next." });
+  });
+
+  it("keeps a listing's description and icon", () => {
+    const cfg = normalizeLandingConfig({
+      listings: [{ type: "sale", title: "Zillow", url: "https://z.com", description: "Browse", icon: "lucide:home" }, { title: "x", url: "u" }],
+    });
+    expect(cfg.listings[0]).toMatchObject({ description: "Browse", icon: "lucide:home" });
+    expect(cfg.listings[1]!.description).toBeUndefined();
+  });
+});
+
+describe("listColumns", () => {
+  const n = (k: number) => Array.from({ length: k }, () => ({ text: "x" }));
+  it("is one beside a photo, whatever the look", () => {
+    for (const look of ["list", "bullets", "cards", "tiles", "ruled"] as const) {
+      expect(listColumns(look, n(8), "text-image")).toBe(1);
+      expect(listColumns(look, n(8), "image-text")).toBe(1);
+    }
+  });
+  it("tiles: as many as there are, up to four", () => {
+    expect([1, 2, 3, 4, 5, 9].map((k) => listColumns("tiles", n(k), "stats"))).toEqual([1, 2, 3, 4, 4, 4]);
+  });
+  it("cards and icon rows: two", () => {
+    expect(listColumns("cards", n(5))).toBe(2);
+    expect(listColumns("list", 5)).toBe(2);
+  });
+  it("dots and ruled: one up to six items, two above", () => {
+    for (const look of ["bullets", "ruled"] as const) {
+      expect(listColumns(look, n(6))).toBe(1);
+      expect(listColumns(look, n(7))).toBe(2);
+      expect(listColumns(look, n(11), "image-below")).toBe(2);
+    }
+  });
+  it("resolvedListColumns honours a stored count", () => {
+    const list = { look: "bullets" as const, items: n(11), columns: 1 };
+    expect(resolvedListColumns(list)).toBe(1);
+    expect(resolvedListColumns({ ...list, columns: undefined })).toBe(2);
+  });
+  it("lastItemSpans: only an odd, longest last item in a two-column icon list", () => {
+    const items = [{ text: "aa" }, { text: "bb" }, { text: "a much longer last point" }];
+    expect(lastItemSpans("list", items, 2)).toBe(true);
+    expect(lastItemSpans("list", [...items.slice(0, 2), { text: "c" }], 2)).toBe(false);
+    expect(lastItemSpans("list", items.slice(0, 2), 2)).toBe(false);
+    expect(lastItemSpans("cards", items, 2)).toBe(false);
+    expect(lastItemSpans("list", items, 1)).toBe(false);
+  });
+});
+
+describe("listing card rule", () => {
+  it("draws compact cards when no listing has a photo or a price", () => {
+    expect(listingCardKind([{ image: null }, { image: null, price: " " }])).toBe("compact");
+    expect(listingCardKind([])).toBe("compact");
+  });
+  it("draws unit cards when any listing has a photo or a price", () => {
+    expect(listingCardKind([{ image: "f1" }, {}])).toBe("unit");
+    expect(listingCardKind([{ price: "$1M" }])).toBe("unit");
+  });
+  it("a unit card without a photo shows the ringed icon; a photo card does not", () => {
+    expect(listingShowsIcon("unit", { image: null })).toBe(true);
+    expect(listingShowsIcon("unit", { image: "f1" })).toBe(false);
+    expect(listingShowsIcon("compact", { image: "f1" })).toBe(true);
   });
 });
