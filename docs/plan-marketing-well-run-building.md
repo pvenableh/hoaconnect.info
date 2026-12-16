@@ -48,7 +48,7 @@ The current page sells "Transform Your Building Into a Brand": design, the agenc
 Copy below is the copy to build. Proof points marked **(check)** must pass §5 before they go on the page.
 
 ### 3.1 Header
-- Left: HOA Connect.
+- Left: the wordmark, HOA CONNECT, in capitals with wide tracking (about 0.32em) in the body face. The name is always set this way where it stands as the brand mark: header, footer, sign-in. In running prose it stays "HOA Connect".
 - Middle: Money · Board · Building · Assistant · Pricing. Set in capitals at 11px with 0.2em tracking, in the secondary text color. They scroll to their sections.
 - Right: the look switch, then **Sign in**, in the same small capitals with a hairline under it. It links to `${appUrl}/auth/login`.
 - The switch is two icon buttons: a flat-roofed block for Modern and a pediment on columns for Classic. Each has an `aria-label` ("Modern look", "Classic look") and a tooltip, and the pressed one is filled.
@@ -203,6 +203,7 @@ Nothing under `app/components/ui/` is touched.
 ### Progress
 
 - M1 done 2026-12-16: result in §5.5; §3 copy reworded to match.
+- M3 done (`01f55d70`), M4 done (`9c6c2d4d`), M5 done: header, hero, first photograph, the three chapters with their screens, the photo slots, the assistant section and its demo.
 - M2 done 2026-12-16 (`e3702b03`): real Modern and Classic look classes, `useMarketingLook`, `LookSwitch.vue`. The page is reached locally with the `hoaconnect-marketing` preview server.
 
 ### What differs from this plan
