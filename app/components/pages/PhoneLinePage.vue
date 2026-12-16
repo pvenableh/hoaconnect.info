@@ -250,7 +250,7 @@ useHead({ title: "Phone line" });
           <div class="flex items-start justify-between gap-4">
             <div class="min-w-0">
               <Label for="phone-show-site" class="type-card">Show this number on your website and board page</Label>
-              <p class="type-meta t-text-muted">It replaces the phone number in the footer.</p>
+              <p class="type-meta t-text-muted">It replaces the phone number shown there now.</p>
             </div>
             <AppSwitch
               id="phone-show-site"

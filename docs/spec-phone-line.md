@@ -734,7 +734,7 @@ In order:
 5. **Voice** (§14.7)
 6. **Calls** (§14.9)
 7. **This month**: a bar and "About 32% of this month's calls used" / "About 600 minutes are included each month. The count starts over on the 1st."
-8. **Number**: switch "Show this number on your website and board page" / "It replaces the phone number in the footer." Then **Release this number** and **Turn off phone line**.
+8. **Number**: switch "Show this number on your website and board page" / "It replaces the phone number shown there now." Then **Release this number** and **Turn off phone line**.
 
 Confirms:
 
@@ -835,7 +835,7 @@ Empty: "No calls yet" / "Calls to your number show up here." Voicemail filter: "
 
 ### 14.10 Website and board page (PH.9)
 
-When the line is `active`, the add-on is on and `show_on_site` is on, the public organization answer gets `phone_line_number` (E.164), read on the server in the existing batch. `LandingFooter.vue` shows it in place of `phone`. The board page shows "Call the board: (555) 123-4567". Any other state: both as today. Nothing else about the line is public.
+When the line is `active`, the add-on is on and `show_on_site` is on, the public organization answer gets `phone_line_number` (E.164), read on the server in the existing batch. `LandingFooter.vue` and the contact section (`LandingContact.vue`) show it in place of `phone`; a property manager featured as the contact keeps their own number. The board page shows "Call the board: (555) 123-4567". Any other state: both as today. Nothing else about the line is public.
 
 ## 15. File ownership
 

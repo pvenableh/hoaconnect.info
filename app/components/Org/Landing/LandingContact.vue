@@ -74,6 +74,7 @@
 </template>
 
 <script setup>
+import { formatPhone } from "#core/shared/phone/numbers";
 import { orgMemberNoun } from "#core/shared/utils/terminology";
 import LandingMap from "./LandingMap.vue";
 import OrgLandingClosing from "./LandingClosing.vue";
@@ -100,9 +101,11 @@ const inquiryEnabled = computed(() => props.cfg?.inquiry?.enabled);
 const pm = computed(() => props.organization?.property_manager || null);
 const usingPmContact = computed(() => props.cfg?.pm_contact === true && !!pm.value);
 const pmName = computed(() => pm.value?.company || pm.value?.name || "");
-const contactPhone = computed(() =>
-  usingPmContact.value ? pm.value?.phone || props.organization?.phone : props.organization?.phone
+// The community's phone line, when it is on and shown, takes the place of `phone`, as in the footer.
+const orgPhone = computed(() =>
+  props.organization?.phone_line_number ? formatPhone(props.organization.phone_line_number) : props.organization?.phone
 );
+const contactPhone = computed(() => (usingPmContact.value ? pm.value?.phone || orgPhone.value : orgPhone.value));
 const contactEmail = computed(() =>
   usingPmContact.value ? pm.value?.email || props.organization?.email : props.organization?.email
 );
