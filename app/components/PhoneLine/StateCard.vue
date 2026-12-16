@@ -100,7 +100,7 @@ const demoBlocked = computed(() => props.screen === "off_demo");
         :disabled="demoBlocked"
         :saving="saving"
         :data-phone-action="card.action.event"
-        @click="emit(card.action.event)"
+        @click="card.action.event === 'turnOn' ? emit('turnOn') : emit('chooseNumber')"
       >
         {{ card.action.label }}
       </AppButton>

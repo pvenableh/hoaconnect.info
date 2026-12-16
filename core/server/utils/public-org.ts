@@ -32,7 +32,7 @@
 // logo, colours and email sender setup.
 import type { QueryFields } from "@directus/sdk";
 import type { Schema, HoaOrganization } from "#core/types/directus";
-import type { BatchSpec } from "#core/server/utils/directus-graphql";
+import type { ReadSpec } from "#core/server/utils/directus-graphql";
 import { phoneAddonsOf } from "#core/shared/phone/addons";
 
 export const PUBLIC_ORG_FIELDS = [
@@ -88,7 +88,7 @@ export const PUBLIC_ORG_FIELDS = [
  * carries the number alone, so neither the add-on map, the SID nor any other
  * field of the line can reach a visitor.
  */
-export const phoneLineSpec = (community: unknown): BatchSpec => ({
+export const phoneLineSpec = (community: unknown): ReadSpec => ({
   collection: "phone_lines",
   filter: { _and: [{ organization: community }, { state: { _eq: "active" } }, { show_on_site: { _eq: true } }] } as any,
   fields: ["state", "show_on_site", "phone_number", "organization.active_addons"],

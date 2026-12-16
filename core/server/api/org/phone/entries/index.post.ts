@@ -24,7 +24,7 @@ export default defineEventHandler(async (event) => {
   } as any);
   await requireAddon(event, orgId, "phone_line");
 
-  const line = rows.line[0] as { id: string; state: string; phone_number?: string | null } | undefined;
+  const line = rows.line?.[0] as { id: string; state: string; phone_number?: string | null } | undefined;
   if (!line || line.state === "released") throw phoneError(409, "Choose a number first.", "no_line");
 
   const label = cleanLabel(body.label);

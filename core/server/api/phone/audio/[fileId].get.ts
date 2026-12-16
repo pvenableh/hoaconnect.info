@@ -16,7 +16,7 @@ export default defineEventHandler(async (event) => {
   const bytes = await readPromptFile(fileId);
   if (!bytes) throw notFound();
   setHeader(event, "Content-Type", "audio/mpeg");
-  setHeader(event, "Content-Length", String(bytes.length));
+  setHeader(event, "Content-Length", bytes.length);
   setHeader(event, "Cache-Control", "public, max-age=86400");
   setHeader(event, "ETag", `"${fileId}"`);
   return bytes;

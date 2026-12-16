@@ -27,7 +27,7 @@ export default defineEventHandler(async (event) => {
   } as any);
   await requireAddon(event, orgId, "phone_line");
 
-  const line = rows.line[0] as { id: string; state: string; phone_number?: string | null } | undefined;
+  const line = rows.line?.[0] as { id: string; state: string; phone_number?: string | null } | undefined;
   const all = rows.entries as Array<{ id: string; menu_key: number }>;
   const entry = all.find((e) => e.id === id);
   if (!entry) throw phoneError(404, "Not found");

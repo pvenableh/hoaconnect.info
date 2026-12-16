@@ -130,7 +130,7 @@ export async function twilioRoute(event: H3Event, handler: TwilioHandler, opts: 
     console.error(`[twilio-webhook] ${pathOf(event)}: check failed (${e?.name ?? "error"})`);
     verified = { ok: false, reason: "no_token" };
   }
-  if (!verified.ok) {
+  if (verified.ok === false) {
     console.warn(`[twilio-webhook] refused ${pathOf(event)}: ${verified.reason}`);
     setResponseStatus(event, 403);
     xml(event);
@@ -142,7 +142,7 @@ export async function twilioRoute(event: H3Event, handler: TwilioHandler, opts: 
   const callSid = verified.params.CallSid ?? null;
   try {
     const out = await handler({ event, params: verified.params, query, accountSid: verified.accountSid, account: verified.account, callSid });
-    if (out === null || out === undefined || out === "") {
+    if (typeof out !== "string" || !out) {
       setResponseStatus(event, 204);
       return "";
     }
