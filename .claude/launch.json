@@ -20,6 +20,16 @@
       ],
       "port": 3000,
       "autoPort": true
+    },
+    {
+      "name": "hoaconnect-marketing",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": [
+        "-c",
+        "export NUXT_PUBLIC_MAIN_DOMAIN=localhost; export PATH=\"$HOME/.local/share/fnm/aliases/default/bin:$PATH\"; NUXT_PORT=${PORT:-3000} PORT=24678 pnpm dev"
+      ],
+      "port": 3000,
+      "autoPort": true
     }
   ]
 }

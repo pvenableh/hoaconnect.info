@@ -66,14 +66,14 @@ Copy below is the copy to build. Proof points marked **(check)** must pass §5 b
 ### 3.3 Chapter 01 · Money — "Every dollar accounted for."
 Owners pay one bill with one button. The board sees who has paid, where each fund is kept, and whether the books agree.
 - One bill, one Pay button. Autopay, pay ahead, or pay from a link with no account.
-- Funds kept apart: operating, reserve and special assessments, each with its own bank. **(check)**
-- The old box of statements, read in from PDF bank statements. **(check)**
-- A books check the board can run. Bank feeds and QuickBooks stay in step. **(check)**
+- Funds kept apart: operating, reserve and special assessments, each with its own balance and report.
+- The old box of statements, read in: past years come in from bank statement files, PDFs too, each checked to add up.
+- A books check the board can run.
 - Screen: an owner's bill with autopay on.
 
 ### 3.4 Chapter 02 · Board — "Decisions on the record."
 From an owner's idea to a vote to a finished project, every step is written down where the next board will find it.
-- Agendas and minutes: written, posted as a PDF, signed by name, quorum recorded. **(check: quorum)**
+- Agendas and minutes: written, posted as a PDF, quorum recorded, and signed by name on Mid and up.
 - Ballots that count themselves: weighted by unit, closed on time, results kept.
 - Ideas become projects.
 - The board's letter: one email that reads like it came from neighbors.
@@ -81,10 +81,10 @@ From an owner's idea to a vote to a finished project, every step is written down
 
 ### 3.5 Chapter 03 · Building — "Someone always answers."
 The building gets its own number, its own website and its own look. The copy points at the switch in the header: it is the same change a community makes to its site.
-- A phone line: a menu, voicemail to the right people, a voice the community chose. **(check)**
+- A phone line: a local number with a menu and voicemail to the right people. **Held until the phone line's live walk (PH.10) passes; see §5.5.**
 - A website that designs itself.
-- Doors and cameras, every view logged. **(check)**
-- Parking and storage maps. **(check)**
+- Door activity from Swiftlane, with every view logged.
+- Parking and storage maps.
 - Screen: the building's line with its menu and a new voicemail.
 
 ### 3.6 The assistant — "It proposes. The board decides."
@@ -100,7 +100,7 @@ Owners ask in their own words and get an answer from the community's own records
 ### 3.8 Pricing — "One flat price per building."
 - The four priced bands and Enterprise, read as today from Directus with `marketing-pricing.ts` as the fallback.
 - Tier feature lists rewritten around the three chapters.
-- A line of add-ons: the phone line, door access, cameras. Names and prices come from the add-on registry, never typed into the page.
+- A line of add-ons: the phone line and building access. Names and prices come from the add-on registry (`core/shared/billing/addons.ts`), never typed into the page. Cameras is registered but not shown (§5.5).
 - Assistant credits and top-up packs are stated here and nowhere else.
 - Signature onboarding stays, as one line with Contact Us.
 
@@ -150,6 +150,27 @@ The Problem and The Solution sections, the six pillars, the eight-item feature l
 
 5.3 **1033 Lenox.** The current page says "Live at 1033 Lenox" with four figures. Nothing about a real building goes on the new page until Peter confirms the wording and that the building agrees. No package emails or contacts anyone there.
 
+5.5 **M1's result (2026-12-16).** Checked from the code, the hand-written types and the plans' progress notes; the live Directus was not queried.
+
+| Claim | On the page | Why |
+|---|---|---|
+| Funds, each with its own bank | Reworded: each with its own balance and report | Routed payouts per fund are an operator switch and test mode only (`api/ops/communities/[id]/fund-routing.post.ts`). Funds themselves need the Track finance level, which an admin picks in Setup. |
+| Past years from PDF statements | Yes, reworded | Schema applied 2026-12-13. PDF reads use assistant credits. |
+| A books check the board can run | Yes | `Payment/BooksCheck.vue`; admins and board seats. |
+| Bank feeds | **No** | No Plaid production access yet (`spec-bank-accounts.md`). |
+| QuickBooks | **No** | No production Intuit keys (`spec-quickbooks.md` step 15). |
+| Quorum recorded | Yes | Applied 2026-12-15. |
+| Minutes signed by name | Yes, "on Mid and up" | Boutique is refused by the forms gate. |
+| Phone line | Built in, **held** | Every package is built, but Peter's live walk (PH.10) is open. The page does not go public with this claim until it passes. |
+| A voice the community chose | **No**, dropped from the line | It is a second paid add-on; simpler to leave out. |
+| Doors, every view logged | Yes, naming Swiftlane | Swiftlane was read live on 2026-12-05. |
+| Cameras | **No** | The Verkada adapter has never run against a real key. Not on the page and not in Pricing. |
+| Parking and storage maps | Yes | Applied 2026-12-04, on by default. |
+
+§5.2's five doubts are all cleared: quorum and monthly totals are applied, the feature-locks restriction is done, the parking-spot migration only concerns 1033's old data, and the funds dedupe keys are applied and default on.
+
+No chapter lost more than one proof point, so the run did not stop.
+
 5.4 **Sample data.** Every screen uses made-up names, figures and numbers, and none resembles 1033 Lenox.
 
 ## 6. Files
@@ -181,11 +202,13 @@ Nothing under `app/components/ui/` is touched.
 
 ### Progress
 
-Nothing started.
+- M1 done 2026-12-16: result in §5.5; §3 copy reworded to match.
+- M2 done 2026-12-16 (`e3702b03`): real Modern and Classic look classes, `useMarketingLook`, `LookSwitch.vue`. The page is reached locally with the `hoaconnect-marketing` preview server.
 
 ### What differs from this plan
 
-(The conductor fills this in as packages land.)
+- M2: the other pages on the marketing layout (`/property-managers`, `/your-data`, `/privacy`, `/terms`) now wear Modern instead of the old gold theme. M8 checks them.
+- Run by sub-agents inside the conductor's session, each on its own branch in the main checkout, not by separate app sessions in worktrees: chained session starts can be refused while Peter is away.
 
 ## 8. How it is run
 
