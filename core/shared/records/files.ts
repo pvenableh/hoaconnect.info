@@ -38,6 +38,8 @@ export const RECORD_FILE_MARKS = {
   import: "record-import",
   /** The launch letters as they were downloaded (5.3a). */
   launch: "record-launch",
+  /** A phone line's spoken prompt in the custom voice (docs/spec-phone-line.md §13.3). */
+  phonePrompt: "record-phone-prompt",
 } as const;
 
 export type RecordFileKind = keyof typeof RECORD_FILE_MARKS;
@@ -48,7 +50,7 @@ export type UploadedRecordKind = RecordFileKind;
 /** The Records subfolder (STORAGE_TREE key) each uploaded kind is filed in. */
 export const RECORD_FOLDER_KEYS: Record<
   UploadedRecordKind,
-  "records/receipts" | "records/leases" | "records/presentations" | "records/decisions" | "records/ideas" | "records/spaces" | "records/pages" | "records/meetings" | "records/financial-reports" | "records/opening" | "records/imports" | "records/launch"
+  "records/receipts" | "records/leases" | "records/presentations" | "records/decisions" | "records/ideas" | "records/spaces" | "records/pages" | "records/meetings" | "records/financial-reports" | "records/opening" | "records/imports" | "records/launch" | "records/phone"
 > = {
   receipt: "records/receipts",
   lease: "records/leases",
@@ -62,6 +64,7 @@ export const RECORD_FOLDER_KEYS: Record<
   opening: "records/opening",
   import: "records/imports",
   launch: "records/launch",
+  phonePrompt: "records/phone",
 };
 
 /** Why the file routes refuse to change or delete one. */
