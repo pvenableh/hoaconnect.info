@@ -312,6 +312,20 @@ describe("tiers", () => {
     expect(entryFor("hoa_connection_views")!.tiers).toEqual(["full"]);
   });
 
+  it("exports the phone line to the full tier, without provider ids, audio or what callers said", () => {
+    expect(entryFor("phone_lines")!.tiers).toEqual(["full"]);
+    expect([...(entryFor("phone_lines")!.omit ?? [])].sort()).toEqual(["audio", "twilio_number_sid"]);
+    expect(entryFor("phone_directory_entries")!.tiers).toEqual(["full"]);
+    const calls = entryFor("phone_calls")!;
+    expect(calls.tiers).toEqual(["full"]);
+    expect([...(calls.omit ?? [])].sort()).toEqual(["call_sid", "recording_sid", "transcription"]);
+  });
+
+  it("keeps the phone provider account out of every export, with a reason", () => {
+    expect(entryFor("phone_accounts")).toBeUndefined();
+    expect(PLATFORM_COLLECTIONS.phone_accounts).toMatch(/sealed credentials/);
+  });
+
   it("never puts an omitted column in a CSV", () => {
     for (const entry of EXPORT_MAP) {
       if (!entry.omit?.length || !entry.csv) continue;

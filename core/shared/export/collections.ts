@@ -155,6 +155,7 @@ export const PLATFORM_COLLECTIONS: Readonly<Record<string, string>> = {
   stripe_webhook_events:
     "The Stripe webhook's event ledger (docs/spec-pay-link.md §7.1): platform machinery that also holds the platform's own events. Every booked payment is already in payment_transactions.",
   coupons: "Platform-wide discount catalog.",
+  phone_accounts: "HOA Connect's own phone-provider account details and sealed credentials.",
   coupons_subscription_plans: "Junction on the platform discount catalog.",
   subscription_plans: "Platform pricing catalog — the same rows for every customer.",
   waitlist_signups: "Platform signup funnel, predates any organization.",
@@ -344,6 +345,13 @@ export const EXPORT_MAP: readonly ExportEntry[] = [
     omit: ["secret", "secret_hint", "key_version", "sync_cursor"],
   }),
   direct("hoa_connection_views", "Building access and camera view log", FULL_ONLY),
+  // Phone line (docs/spec-phone-line.md, 4.5): the board's own copy keeps the
+  // line, its menu and the call log. Never the provider ids, the stored audio
+  // or what a caller said: an export by an admin must not open a message left
+  // for someone else.
+  direct("phone_lines", "Phone line", FULL_ONLY, { omit: ["twilio_number_sid", "audio"] }),
+  direct("phone_directory_entries", "Phone menu entries", FULL_ONLY),
+  direct("phone_calls", "Phone calls", FULL_ONLY, { omit: ["call_sid", "recording_sid", "transcription"] }),
   direct("hoa_announcements", "Announcements", BOTH),
   direct("hoa_acknowledgments", "Notice acknowledgments", BOTH),
   direct("hoa_forms", "Forms to sign", BOTH),
