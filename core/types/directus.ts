@@ -4210,6 +4210,121 @@ export interface PaymentTransaction {
 	available_on?: string | null;
 }
 
+export interface PhoneAccount {
+	/** @primaryKey */
+	id: string;
+	/** @required */
+	organization: HoaOrganization | string;
+	twilio_subaccount_sid?: string | null;
+	/** @description Sealed string from sealSecret, never the raw token. */
+	twilio_subaccount_token?: string | null;
+	key_version?: number | null;
+	twilio_subaccount_status?: 'active' | 'suspended' | null;
+	suspended_at?: string | null;
+	/** @description Null = the default. USD (decimal) */
+	monthly_limit_usd?: number | null;
+	/** @description The limit the two triggers were made for. USD (decimal) */
+	triggers_limit_usd?: number | null;
+	alert_trigger_sid?: string | null;
+	limit_trigger_sid?: string | null;
+	/** @description UTC YYYY-MM */
+	usage_month?: string | null;
+	/** @description USD (decimal) */
+	usage_usd?: number | null;
+	usage_checked_at?: string | null;
+	/** @description Equal to the current month = sent */
+	alert_sent_month?: string | null;
+	/** @description Equal to the current month = blocked */
+	blocked_month?: string | null;
+	date_created?: string | null;
+	date_updated?: string | null;
+}
+
+export interface PhoneLine {
+	/** @primaryKey */
+	id: string;
+	/** @required */
+	organization: HoaOrganization | string;
+	/** @required */
+	state: 'pending' | 'active' | 'suspended' | 'released';
+	state_changed_at?: string | null;
+	/** @description E.164. Null when released; the wanted number while pending. */
+	phone_number?: string | null;
+	twilio_number_sid?: string | null;
+	greeting_text?: string | null;
+	after_hours_text?: string | null;
+	quiet_hours_enabled?: boolean | null;
+	/** @description HH:mm, the community's time zone */
+	quiet_start?: string | null;
+	quiet_end?: string | null;
+	show_on_site?: boolean | null;
+	/** @description standard or a key from the voice list @required */
+	voice: string;
+	audio?: Record<string, any> | null;
+	purchased_by?: DirectusUser | string | null;
+	purchased_at?: string | null;
+	date_created?: string | null;
+	date_updated?: string | null;
+}
+
+export interface PhoneDirectoryEntry {
+	/** @primaryKey */
+	id: string;
+	/** @required */
+	organization: HoaOrganization | string;
+	/** @required */
+	line: PhoneLine | string;
+	/** @description 1 to 9. Unique per line is enforced in the routes. @required */
+	menu_key: number;
+	/** @description Spoken @required */
+	label: string;
+	/** @required */
+	target_kind: 'board_seat' | 'member' | 'number' | 'voicemail';
+	/** @description Set only for board_seat */
+	board_title?: 'president' | 'vice_president' | 'secretary' | 'treasurer' | null;
+	/** @description Set only for member */
+	member?: HoaMember | string | null;
+	/** @description E.164; set only for number */
+	number?: string | null;
+	active?: boolean | null;
+	date_created?: string | null;
+	date_updated?: string | null;
+}
+
+export interface PhoneCall {
+	/** @primaryKey */
+	id: string;
+	/** @required */
+	organization: HoaOrganization | string;
+	line?: PhoneLine | string | null;
+	/** @description The caller's leg @required */
+	call_sid: string;
+	/** @description As Twilio sent it */
+	from_number?: string | null;
+	/** @required */
+	outcome: 'missed' | 'answered' | 'voicemail' | 'blocked';
+	entry?: PhoneDirectoryEntry | string | null;
+	/** @description Label at the time, so the list still reads after an edit */
+	entry_label?: string | null;
+	board_title?: string | null;
+	/** @description Who was rung, or would have been */
+	routed_member?: HoaMember | string | null;
+	accepted_at?: string | null;
+	/** @description Seconds connected */
+	duration?: number | null;
+	voicemail_for?: 'person' | 'admins' | null;
+	recording_sid?: string | null;
+	/** @description Seconds */
+	voicemail_duration?: number | null;
+	transcription?: string | null;
+	transcription_status?: 'pending' | 'completed' | 'failed' | null;
+	/** @description The delivery claim */
+	notified_at?: string | null;
+	/** @description First play by anyone allowed to hear it */
+	heard_at?: string | null;
+	date_created?: string | null;
+}
+
 export interface PayoutAccount {
 	/** @primaryKey */
 	id: string;
@@ -5235,6 +5350,10 @@ export interface Schema {
 	payment_requests: PaymentRequest[];
 	payment_schedules: PaymentSchedule[];
 	payment_transactions: PaymentTransaction[];
+	phone_accounts: PhoneAccount[];
+	phone_calls: PhoneCall[];
+	phone_directory_entries: PhoneDirectoryEntry[];
+	phone_lines: PhoneLine[];
 	payout_accounts: PayoutAccount[];
 	push_subscriptions: PushSubscription[];
 	quickbooks_customer_map: QuickbooksCustomerMap[];
@@ -5435,6 +5554,10 @@ export enum CollectionNames {
 	payment_requests = 'payment_requests',
 	payment_schedules = 'payment_schedules',
 	payment_transactions = 'payment_transactions',
+	phone_accounts = 'phone_accounts',
+	phone_calls = 'phone_calls',
+	phone_directory_entries = 'phone_directory_entries',
+	phone_lines = 'phone_lines',
 	payout_accounts = 'payout_accounts',
 	push_subscriptions = 'push_subscriptions',
 	quickbooks_customer_map = 'quickbooks_customer_map',
