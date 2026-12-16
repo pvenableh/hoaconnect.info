@@ -26,8 +26,8 @@ const tab = ref<"overview" | "tasks" | "timeline" | "files" | "discussion">("ove
 const tabPicked = ref(false);
 const editing = ref(false);
 // Phones (docs/plan-ux-rollout.md W11.2): the record reads as a page with its
-// verbs in the header's ⋯; tasks swipe done (TaskList); the timeline (drag to
-// reschedule, dependencies) stays at the desk with a Copy link line.
+// verbs in the header's ⋯; tasks swipe done (TaskList); the timeline is its
+// list of steps, and the chart beside it (drag to move) stays at the desk.
 const phone = usePhoneLayout();
 
 const { data: project, status, refresh } = await useAsyncData(
@@ -42,11 +42,10 @@ const pending = computed(
 );
 
 /**
- * A project with a real schedule opens ON the schedule. The Gantt has always
- * been the best thing on this page — dependency connectors, drag-to-reschedule,
- * approvals — and it was the third of four tabs, so most people never saw it.
+ * A project with a real schedule opens ON the schedule: what is done, late and
+ * next is what people come for, and as the third tab most never saw it.
  *
- * Two dated milestones is the bar: one bar on a date axis is a fact, not a
+ * Two dated steps is the bar: one bar on a date axis is a fact, not a
  * timeline, and Overview says it better. Everything else still lands on
  * Overview, and the tab is one click away either way.
  */
@@ -54,13 +53,11 @@ watch(
   [project, phone],
   ([p, onPhone]) => {
     if (!p) return;
-    if (onPhone && tab.value === "timeline") tab.value = "overview";
     if (tabPicked.value || onPhone) return;
     tab.value = projectOpensOnTimeline(p as any) ? "timeline" : "overview";
   },
   { immediate: true }
 );
-const hasSchedule = computed(() => !!project.value && projectOpensOnTimeline(project.value as any));
 
 // Anchor the AI assistant to this project while the page is open, so it answers
 // about THIS project and keeps its own thread for it.
@@ -146,7 +143,7 @@ const deleteWarning = computed(() => {
   const subs = kids
     ? ` Its ${kids === 1 ? "sub-project is" : `${kids} sub-projects are`} kept, and ${kids === 1 ? "becomes a" : "become"} top-level project${kids === 1 ? "" : "s"}.`
     : "";
-  return { title: `Delete ${name}?`, body: `Its milestones and tasks are deleted with it.${subs}`.trim() };
+  return { title: `Delete ${name}?`, body: `Its steps and tasks are deleted with it.${subs}`.trim() };
 });
 
 async function onDelete() {
@@ -173,7 +170,7 @@ type ProjectTab = "overview" | "tasks" | "timeline" | "files" | "discussion";
 const TABS = computed<Array<{ key: ProjectTab; label: string; icon: string }>>(() => [
   { key: "overview", label: "Overview", icon: "lucide:layout-panel-left" },
   { key: "tasks", label: "Tasks", icon: "lucide:check-circle" },
-  ...(phone.value ? [] : [{ key: "timeline" as const, label: "Timeline", icon: "lucide:milestone" }]),
+  { key: "timeline", label: "Timeline", icon: "lucide:milestone" },
   { key: "files", label: "Files", icon: "lucide:paperclip" },
   ...(isEnabled("channels")
     ? [{ key: "discussion" as const, label: "Discussion", icon: "lucide:messages-square" }]
@@ -265,13 +262,6 @@ const TABS = computed<Array<{ key: ProjectTab; label: string; icon: string }>>((
 
         <!-- Overview -->
         <div v-if="tab === 'overview'" class="grid grid-cols-1 lg:grid-cols-3 gap-4">
-          <AppDeskOnly
-            v-if="phone && hasSchedule"
-            class="lg:col-span-3"
-            label="Work the timeline on a computer"
-            hint="Open it on a computer to work the timeline."
-            data-testid="project-timeline-desk-only"
-          />
           <div class="ios-card p-5">
             <p class="text-xs uppercase tracking-wide t-text-tertiary mb-1">Budget</p>
             <p class="text-2xl font-semibold t-text">{{ money(project.budget_amount) }}</p>
@@ -293,7 +283,7 @@ const TABS = computed<Array<{ key: ProjectTab; label: string; icon: string }>>((
             </div>
           </div>
           <div class="ios-card p-5">
-            <p class="text-xs uppercase tracking-wide t-text-tertiary mb-1">Milestones</p>
+            <p class="text-xs uppercase tracking-wide t-text-tertiary mb-1">Steps</p>
             <p class="text-2xl font-semibold t-text">{{ project.events?.length || 0 }}</p>
           </div>
           <div class="ios-card p-5">
@@ -344,10 +334,8 @@ const TABS = computed<Array<{ key: ProjectTab; label: string; icon: string }>>((
           <ProjectsTaskList :project="projectId" />
         </div>
 
-        <!-- Timeline — subway-map Gantt with dependency scheduling + approvals -->
-        <div v-else-if="tab === 'timeline' && !phone">
-          <ProjectsProjectGantt :project-id="projectId" :can-write="true" @changed="refresh" />
-        </div>
+        <!-- Timeline: the steps as a list, with the chart beside it at the desk -->
+        <ProjectsProjectTimeline v-else-if="tab === 'timeline'" :project-id="projectId" :can-write="true" :compact="phone" @changed="refresh" />
 
         <!-- Files -->
         <ProjectsProjectFiles

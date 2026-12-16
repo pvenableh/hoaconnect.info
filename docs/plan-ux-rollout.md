@@ -1360,8 +1360,8 @@ and W11.2, then reviewed and committed here in order.
 - W11.2: a project's tasks (`ProjectsTaskList`) and a team's tasks are `TasksTaskRow` swipe rows on a phone
   with `useTaskQuickDone` (Done at once, written after the 6 s Undo window); subtasks indent (`depth`).
   Projects are grouped rows; the board and org timeline render at the desk only; New and Edit project are
-  sheets at every width. A project's Timeline tab is desk-only on phones ("Work the timeline on a
-  computer · Copy link"). Teams are grouped rows with New team in a sheet; a team's roster has Make lead
+  sheets at every width. A project's Timeline tab on a phone is its list of steps; the chart beside
+  the list, and dragging, are for the desk. Teams are grouped rows with New team in a sheet; a team's roster has Make lead
   and Remove in each row's ⋯. Both record pages moved onto `AppPageHeader`.
 - W11.3: Responsibilities on a phone is the list only (W5.3 phone row; a row's ⋯ assigns, hands over or
   adds a holder through the holder sheet a drop opens; "Use the map on a computer · Copy link"). A job's

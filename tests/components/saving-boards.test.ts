@@ -50,7 +50,8 @@ const prompt = vi.fn(async (o: any) => {
     return null;
   }
 });
-vi.stubGlobal("useConfirm", () => ({ confirm: vi.fn(async () => true), prompt }));
+const confirm = vi.fn(async (_o: any) => true);
+vi.stubGlobal("useConfirm", () => ({ confirm, prompt }));
 
 const ideas = { setStatus: vi.fn(), hide: vi.fn(), supporters: vi.fn(async () => ({ supporters: [] })), reports: vi.fn(), dismissReport: vi.fn(), reorderCategories: vi.fn() };
 vi.stubGlobal("useIdeas", () => ideas);
@@ -101,27 +102,14 @@ describe("the project timeline", () => {
       spawnProject: vi.fn(),
     });
   });
-  const open = async () => openScreen(await load("projects/ProjectGantt"), { projectId: "p1", canWrite: true });
+  const open = async () => openScreen(await load("projects/ProjectTimeline"), { projectId: "p1", canWrite: true });
+  const later = { id: "e2", title: "Paint", oldStart: "2026-12-16", newStart: "2026-12-18", oldEnd: "2026-12-16", newEnd: "2026-12-18" };
 
-  it("adds one milestone for two presses, and stays on screen through the reread", async () => {
-    const { w, state } = await open();
-    expect(w.text()).toContain("Roof");
-    const g = gate([phase]);
-    state.addForm.title = "Paint";
-    events.list.mockImplementationOnce(() => g.wait);
-    const adds = [state.addEvent(), state.addEvent()];
-    await flushPromises();
-    expect(events.create).toHaveBeenCalledTimes(1);
-    expect(w.text()).toContain("Roof");
-    g.go();
-    await Promise.all(adds);
-  });
-
-  it("leaves a dragged bar where it was dropped while it saves, and puts it back if refused", async () => {
+  it("leaves a moved step where it was dropped while it saves, and puts it back if refused", async () => {
     const { state } = await open();
     const g = gate(undefined);
     events.applyReschedule.mockImplementation(() => g.wait);
-    const saving = state.commitPlan(phase, { start: "2026-12-12", duration: 5 });
+    const saving = state.commitPlan("e1", { start: "2026-12-12", duration: 5 });
     await flushPromises();
     expect(state.events[0].event_date).toBe("2026-12-12");
     g.fail(new Error("no"));
@@ -129,19 +117,34 @@ describe("the project timeline", () => {
     expect(state.events[0].event_date).toBe("2026-12-10");
   });
 
-  it("asks for approval once for two presses", async () => {
+  it("asks before it moves the steps after this one, and moves nothing when told no", async () => {
+    const [own] = events.previewShifts();
+    events.previewShifts = () => [own, later];
     const { state } = await open();
-    await Promise.all([state.onRequestApproval(phase), state.onRequestApproval(phase)]);
-    expect(events.requestApproval).toHaveBeenCalledTimes(1);
-    expect(state.approvalLink).toBe("https://x/approve");
+    confirm.mockResolvedValueOnce(false);
+    await state.commitPlan("e1", { start: "2026-12-12", duration: 5 });
+    expect(confirm.mock.calls[0]![0].body).toContain("Paint to Dec 18");
+    expect(events.applyReschedule).not.toHaveBeenCalled();
+    await state.commitPlan("e1", { start: "2026-12-12", duration: 5 });
+    expect(events.applyReschedule).toHaveBeenCalledTimes(1);
   });
 
-  it("keeps the note of a milestone sent back when it is refused", async () => {
+  it("works from what the sheet just saved when its date change follows", async () => {
+    const seen = vi.fn(() => []);
+    events.previewShifts = seen;
     const { state } = await open();
-    events.decideApproval.mockRejectedValue(new Error("Already decided"));
-    typed = "Too dear";
-    await quietly(state.onDecide(phase, "rejected"));
-    expect(refused).toBe("Already decided");
+    events.list.mockImplementationOnce(async () => [{ ...phase, title: "New roof", depends_on: "e0" }]);
+    state.onSheetChanged();
+    await state.onSheetReschedule("e1", { start: "2026-12-12", duration: 5 });
+    expect((seen.mock.calls as any)[0][0][0]).toMatchObject({ title: "New roof", depends_on: "e0" });
+  });
+
+  it("keeps the steps on screen when a reread fails", async () => {
+    const { state } = await open();
+    events.list.mockRejectedValueOnce(new Error("offline"));
+    await state.load();
+    expect(state.events).toHaveLength(1);
+    expect(state.failed).toBe(false);
   });
 });
 

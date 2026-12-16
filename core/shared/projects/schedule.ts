@@ -46,7 +46,8 @@ export function computeEndDate(
   const start = parseDateOnly(startDate);
   if (!start) return null;
   const days = Number(businessDays);
-  if (!Number.isFinite(days) || days < 1) return toDateOnly(start);
+  // One day is that day, a Saturday included: a weekend meeting does not end on Monday.
+  if (!Number.isFinite(days) || days < 2) return toDateOnly(start);
 
   // If the start lands on a weekend, roll forward to the next working day
   // before counting — the phase can't begin on a Saturday.

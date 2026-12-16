@@ -55,8 +55,12 @@ describe("computeEndDate (business days)", () => {
   });
 
   it("rolls a weekend start forward to Monday before counting", () => {
-    // Sat 2026-06-13 → start Monday 15th; 1 business day ends same day
-    expect(computeEndDate("2026-06-13", 1)).toBe("2026-06-15");
+    // Sat 2026-06-13 → counted from Monday 15th; 2 business days end Tuesday
+    expect(computeEndDate("2026-06-13", 2)).toBe("2026-06-16");
+  });
+
+  it("keeps a one-day step on its own day, a weekend included", () => {
+    expect(computeEndDate("2026-06-13", 1)).toBe("2026-06-13");
   });
 
   it("treats a 5-day phase as a full work week", () => {

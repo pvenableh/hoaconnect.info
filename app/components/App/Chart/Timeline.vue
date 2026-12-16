@@ -4,7 +4,7 @@
  * into rows. For "when does this happen relative to that" — a year of meetings,
  * a dues schedule, a set of requests and how long each has been open.
  *
- * This is the GENERIC one. Projects/ProjectGantt.vue stays where it is: it does
+ * This is the GENERIC one. projects/ProjectSteps.vue stays where it is: it does
  * dependency connectors, drag-to-reschedule with a shift cascade, approvals and
  * project spawning, none of which generalise to "show me the year". Two
  * components, because they answer two different questions.

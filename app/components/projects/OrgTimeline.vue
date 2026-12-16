@@ -147,7 +147,7 @@ watch([lanes, pending], async () => {
         <Icon name="lucide:gantt-chart" class="w-7 h-7 t-text-muted" />
       </div>
       <p class="t-text-secondary font-medium">Nothing scheduled yet</p>
-      <p class="t-text-muted text-sm mt-1">Add start/due dates or milestones to see projects on the timeline.</p>
+      <p class="t-text-muted text-sm mt-1">Add start/due dates or steps to see projects on the timeline.</p>
     </div>
 
     <div v-else class="ios-card overflow-hidden">
