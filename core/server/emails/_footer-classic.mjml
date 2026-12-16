@@ -16,6 +16,13 @@
       </mj-section>
 
       {{boardRows}}
+      {{#if boardEmail}}
+      <mj-section padding="6px 0 4px 0">
+        <mj-column>
+          <mj-text padding="0 10px" font-size="12px"><a href="mailto:{{boardEmail}}" style="color: #333333; text-decoration: underline;">✉&#xFE0E; Email the board</a></mj-text>
+        </mj-column>
+      </mj-section>
+      {{/if}}
 
       <mj-section padding="0">
         <mj-column>

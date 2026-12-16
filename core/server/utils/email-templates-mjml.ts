@@ -920,12 +920,12 @@ function buildClassicFooterMjml(
                 const glyph = boardIconGlyph(member.icon);
                 return `
           <mj-column width="50%" padding="0">
-            <mj-text align="left" padding="0 10px" font-size="10px" line-height="1" color="#333333">${boardMemberInner(glyph, member.name, formatTitle(member.title))}</mj-text>
+            <mj-text align="left" padding="${options.signature ? "0 10px 8px 10px" : "0 10px"}" font-size="10px" line-height="1" color="#333333">${boardMemberInner(glyph, member.name, formatTitle(member.title))}</mj-text>
           </mj-column>`;
               })
               .join("");
             return `
-      <mj-section padding="${options.signature ? "0 0 8px 0" : "0"}" text-align="left">${cols}
+      <mj-section padding="0" text-align="left">${cols}
       </mj-section>`;
           })
           .join("")
@@ -954,6 +954,8 @@ function buildClassicFooterMjml(
     CLASSIC_PARTIALS.footer,
     {
       orgName: v.orgName,
+      // A letter from the board: one way to write back, at the community's address. Members' own addresses stay out of it.
+      boardEmail: options.signature && /^[^\s@<>"'?&]+@[^\s@<>"'?&]+$/.test(organization.email ?? "") ? organization.email : "",
       signature: options.signature ? escapeHtml(options.signature) : v.orgName,
       salutation: v.closing,
       boardRows: boardRowsMjml,

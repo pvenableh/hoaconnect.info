@@ -48,11 +48,19 @@
           {{#if moreText}}
           <mj-text padding="8px 10px 0 10px" font-size="14px" line-height="1.6">{{moreText}}</mj-text>
           {{/if}}
-          {{#if ctaHref}}
-          <mj-text padding="16px 10px 0 10px" font-size="14px" line-height="2"><a href="{{ctaHref}}" style="color: {{linkColor}}; text-decoration: underline;">{{ctaLabel}}</a></mj-text>
-          {{/if}}
-          {{#if pdfHref}}
-          <mj-text padding="0 10px" font-size="14px" line-height="2"><a href="{{pdfHref}}" style="color: {{linkColor}}; text-decoration: underline;">{{pdfLabel}}</a> <span style="color: #757575; font-size: 12px;">(sign in to open it)</span></mj-text>
-          {{/if}}
         </mj-column>
+      </mj-section>
+      <!-- Buttons: side by side, stacked on a phone -->
+      <mj-section padding="14px 0 12px 0" text-align="left">
+        {{#if ctaHref}}
+        <mj-column width="220px">
+          <mj-button href="{{ctaHref}}" align="left" background-color="{{linkColor}}" color="#ffffff" border="1px solid {{linkColor}}" border-radius="9999px" font-size="14px" font-weight="500" inner-padding="11px 22px" padding="5px 10px">{{ctaLabel}}</mj-button>
+        </mj-column>
+        {{/if}}
+        {{#if pdfHref}}
+        <mj-column width="300px">
+          <mj-button href="{{pdfHref}}" align="left" background-color="#ffffff" color="#333333" border="1px solid #8a8a8a" border-radius="9999px" font-size="14px" font-weight="500" inner-padding="11px 22px" padding="5px 10px">{{pdfLabel}}</mj-button>
+          <mj-text padding="2px 10px 0 10px" font-size="12px" color="#757575">Sign in to open the PDF.</mj-text>
+        </mj-column>
+        {{/if}}
       </mj-section>

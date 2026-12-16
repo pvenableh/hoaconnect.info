@@ -1,7 +1,7 @@
 /**
  * The meeting paper email through the real send path, for a themed and a classic
  * community (docs/plan-meeting-papers.md §7): a letter either way, with the unit, the
- * board's names, one link into the app and one for the PDF, the PDF linked and never
+ * board's names, one button into the app and one for the PDF, the PDF linked and never
  * attached, a plain-text part, and every value escaped.
  * Set DUMP_PAPER_EMAIL=/some/dir to write each rendered email there for looking at.
  */
@@ -32,7 +32,7 @@ const CLASSIC = { ...base, settings: { ...THEMED.settings, email_layout: "classi
 let org: any = THEMED;
 let boardFails = false;
 const term = (id: string, first: string, last: string, title: string, icon: string | null = null) => ({ id, status: "published", sort: 1, title, icon, term_start: "2020-01-01", term_end: null, hoa_member: { id: `m-${id}`, first_name: first, last_name: last } });
-const BOARD = [term("1", "Lee", "Park", "president"), term("2", "Dana", "O'Kim", "treasurer"), term("3", "Sam", "Ortiz", "member")];
+const BOARD = [term("1", "Lee", "Park", "president", "🌴"), term("2", "Dana", "O'Kim", "treasurer"), term("3", "Sam", "Ortiz", "member")];
 const UNITS = [{ id: "m1", user: "u1", units: [{ is_primary_unit: true, end_date: "2021-01-01", unit_id: { unit_number: "101" } }, { is_primary_unit: false, end_date: null, unit_id: { unit_number: "314" } }] }];
 
 beforeAll(async () => {
@@ -93,7 +93,7 @@ describe.each([
     org = which;
   });
 
-  it("an agenda: the subject, the paper whole, the org's header and footer, two links", async () => {
+  it("an agenda: the subject, the paper whole, the org's header and footer, two buttons", async () => {
     expect(await send("agenda")).toBe(1);
     const { html, text, subject, attachments } = sent[0];
     expect(subject).toBe("Agenda: Board of Directors Meeting, Jan 14");
@@ -127,6 +127,9 @@ describe.each([
     for (const name of ["Lee Park", "Dana O", "Sam Ortiz"]) expect(html).toContain(name);
     expect(html).toContain('<meta name="color-scheme" content="light only"');
     expect(html).not.toContain("📋");
+    expect(html).toContain("🌴");
+    expect(html).toContain('href="mailto:office@lenox.test"');
+    expect(html).toContain("Email the board");
     expect(html).toContain("Below are the meeting's date, time and agenda. Thursday");
     expect(text).toContain("Sincerely,\nLenox Plaza Board of Directors");
     expect(text).toContain("Lee Park - President");
@@ -140,7 +143,7 @@ describe.each([
     expect(sent[0].html).not.toContain("Lee Park");
   });
 
-  it("no stored PDF, no PDF link", async () => {
+  it("no stored PDF, no PDF button", async () => {
     await send("agenda", { pdfFileId: null });
     expect(sent[0].html).not.toContain("Download the PDF");
     expect(sent[0].html).not.toContain("/files/");
