@@ -526,6 +526,7 @@ interface PhoneCall {
 |---|---|---|
 | `addon` | 400 `unknown_addon` | Unknown add-on |
 | | 409 `phone_line_required` | Turn on the phone line first. |
+| | 503 `not_configured` (turning on only, before Stripe) | Phone service isn't set up on this server yet. / Custom voices aren't set up on this server yet. |
 | | 403 / 409 / 503 from `toggleAddon` | As today |
 | `numbers` | 400 `area_code` | Enter a three-digit area code. |
 | | 429 (20 a minute per community) | Too many searches. Wait a minute and try again. |

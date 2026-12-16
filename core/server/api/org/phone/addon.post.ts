@@ -7,6 +7,9 @@
  *
  * - Admins only; everyone else, signed in or not, gets 404 "Not found".
  * - `phone_voice` on while the line is off: 409 `phone_line_required`, nothing charged.
+ * - Turning either on while its service isn't set up on this server (Twilio for
+ *   the line, ElevenLabs for the voice): 503 `not_configured`, nothing charged.
+ *   Turning off always works.
  * - `phone_line` off removes the voice item first, then the line item. If the
  *   line item fails the error is answered and the voice stays off; trying again finishes.
  * - Afterwards `applyPhoneAddonChange` (phone-lifecycle.ts) suspends or
@@ -20,6 +23,8 @@ import { resolveOrgId } from "#core/server/utils/org-id";
 import { toggleAddon } from "#core/server/utils/addon-toggle";
 import { applyPhoneAddonChange } from "#core/server/utils/phone-lifecycle";
 import { requirePhoneAdmin } from "#core/server/utils/phone-line";
+import { voiceConfigured } from "#core/server/utils/phone-voice";
+import { isPhoneConfigured } from "#core/server/utils/twilio-master";
 import { isPhoneAddon } from "#core/shared/billing/addons";
 import { PHONE_HOLD_DAYS, phoneAddonsOf } from "#core/shared/phone/addons";
 
@@ -44,6 +49,13 @@ export default defineEventHandler(async (event) => {
   // Demo communities are refused by toggleAddon (403), so the line check waits for them.
   if (addon === "phone_voice" && enabled && !org?.is_demo && !phoneAddonsOf(org?.active_addons).phone_line) {
     throw refuse(409, "Turn on the phone line first.", "phone_line_required");
+  }
+  // Nobody is billed for a service this server can't give them.
+  if (enabled && !org?.is_demo) {
+    if (!isPhoneConfigured()) throw refuse(503, "Phone service isn't set up on this server yet.", "not_configured");
+    if (addon === "phone_voice" && !voiceConfigured()) {
+      throw refuse(503, "Custom voices aren't set up on this server yet.", "not_configured");
+    }
   }
 
   let before: Record<string, boolean>;

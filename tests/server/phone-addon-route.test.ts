@@ -17,6 +17,9 @@ const stripe = {
 vi.mock("#core/server/utils/stripe", () => ({ getStripe: () => stripe }));
 const applyPhoneAddonChange = vi.fn(async () => {});
 vi.mock("#core/server/utils/phone-lifecycle", () => ({ applyPhoneAddonChange }));
+const service = { phone: true, voice: true };
+vi.mock("#core/server/utils/twilio-master", () => ({ isPhoneConfigured: () => service.phone }));
+vi.mock("#core/server/utils/phone-voice", () => ({ voiceConfigured: () => service.voice }));
 vi.mock("#core/server/utils/org-id", () => ({ resolveOrgId: async (i: any) => i.orgId ?? (i.slug === "oak" ? "org-1" : "") }));
 
 vi.stubGlobal("defineEventHandler", (fn: unknown) => fn);
@@ -40,6 +43,7 @@ beforeEach(() => {
   org = { id: "org-1", is_demo: false, is_free_account: false, stripe_subscription_id: "sub_1", active_addons: {} };
   writes = [];
   admin = true;
+  service.phone = service.voice = true;
   suspendedAt = null;
   stripe.subscriptions.retrieve.mockReset();
   stripe.subscriptions.retrieve.mockResolvedValue(subscription([["band_month", "month"]]));
@@ -114,6 +118,26 @@ describe.each([
     expect(stripe.subscriptions.retrieve).not.toHaveBeenCalled();
   });
 
+  it("can't be turned on before phone service is set up: 503, nothing charged or written", async () => {
+    service.phone = false;
+    for (const free of [false, true]) {
+      org.is_free_account = free;
+      await expect(route(event)).rejects.toMatchObject({ statusCode: 503, data: { reason: "not_configured" } });
+    }
+    expect(stripe.subscriptions.retrieve).not.toHaveBeenCalled();
+    expect(stripe.subscriptionItems.create).not.toHaveBeenCalled();
+    expect(writes).toEqual([]);
+    expect(applyPhoneAddonChange).not.toHaveBeenCalled();
+  });
+
+  it("can still be turned off when phone service is not set up", async () => {
+    service.phone = service.voice = false;
+    org.active_addons = { phone_line: true, phone_voice: true };
+    body = { ...body, enabled: false };
+    const r = await route(event);
+    expect(r.addons[addon]).toBe(false);
+  });
+
   it("turns off with no subscription, without asking Stripe", async () => {
     org.stripe_subscription_id = null;
     org.active_addons = { phone_line: true };
@@ -156,6 +180,15 @@ describe("the two keys together", () => {
     expect(stripe.subscriptions.retrieve).not.toHaveBeenCalled();
     expect(stripe.subscriptionItems.create).not.toHaveBeenCalled();
     expect(applyPhoneAddonChange).not.toHaveBeenCalled();
+  });
+
+  it("the voice needs its own service: 503 for the voice, while the line still turns on", async () => {
+    service.voice = false;
+    await expect(route(event)).resolves.toMatchObject({ addons: { phone_line: true } });
+    stripe.subscriptionItems.create.mockClear();
+    body.addon = "phone_voice";
+    await expect(route(event)).rejects.toMatchObject({ statusCode: 503, data: { reason: "not_configured" } });
+    expect(stripe.subscriptionItems.create).not.toHaveBeenCalled();
   });
 
   it("the line off with the voice on removes the voice item first, then the line item", async () => {
