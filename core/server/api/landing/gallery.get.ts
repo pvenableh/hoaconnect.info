@@ -1,15 +1,28 @@
 // server/api/landing/gallery.get.ts
 //
-// Public image list for an org's landing Gallery section (source: "folder").
-// Resolves the org by slug, then returns the image files living in the chosen
-// storage folder (and its descendants), scoped strictly to that org's subtree.
-// No auth — the landing is public — but it only ever exposes image file ids,
-// the same kind already public via the hero/listing imagery, and never escapes
-// the org's own folder tree.
+// GET /api/landing/gallery?slug=&folder= — the photos of an org's landing
+// Gallery section when it shows a storage folder.
 //
-// Cached ~10 min per (slug, folder) to keep Directus reads cheap.
-import { readItems, readFiles } from "@directus/sdk";
+// No sign-in: the landing is public. So the community's saved settings decide
+// what is listed, not the caller: the one folder saved for its gallery, while
+// that section is shown. Any other request gets an empty list. `folder` only
+// matters to an admin of that community, whose builder previews a folder
+// before saving it.
+//
+// Whoever asks, the folder must be inside the org's own library, and never the
+// library itself, Records or Uploads (gallery-folders.ts); private files
+// (governing, support and record marks) are left out wherever they are filed.
+//
+// The photo list is cached ~10 min per folder; the saved settings are read each
+// time, so a gallery that is hidden or changed stops listing at once.
+import { readItems, readFiles, readFolder } from "@directus/sdk";
+import { checkAdminAccess } from "#core/server/utils/admin-auth";
 import { getDescendantFolderIds } from "#core/server/utils/org-storage";
+import { GOVERNING_FILE_PREFIX } from "#core/shared/governing/files";
+import { isPrivateLibraryFolder } from "#core/shared/landing/gallery-folders";
+import { RECORD_FILE_PREFIX } from "#core/shared/records/files";
+import { SUPPORT_FILE_PREFIX } from "#core/shared/support/attachments";
+import { normalizeLandingConfig } from "#core/shared/utils/landing";
 
 interface GalleryImage {
   id: string;
@@ -18,56 +31,69 @@ interface GalleryImage {
   height: number | null;
 }
 
-export default defineCachedEventHandler(
-  async (event): Promise<{ images: GalleryImage[] }> => {
-    const { slug, folder } = getQuery(event);
-    if (!slug) return { images: [] };
+const PRIVATE_PREFIXES = [GOVERNING_FILE_PREFIX, SUPPORT_FILE_PREFIX, RECORD_FILE_PREFIX];
+const idOf = (v: any): string | null => (v && typeof v === "object" ? v.id : v) || null;
 
-    const directus = getTypedDirectus();
-    const orgs = await directus.request(
-      readItems("hoa_organizations", {
-        filter: { slug: { _eq: String(slug) } },
-        fields: ["id", { folder: ["id"] }],
-        limit: 1,
-      })
-    );
-    const org = orgs?.[0] as any;
-    if (!org) return { images: [] };
+/** True when a folder sits inside the library, outside its private folders. */
+async function mayShow(rootId: string, folderId: string): Promise<boolean> {
+  const directus = getTypedDirectus();
+  let cursor: string | null = folderId;
+  for (let i = 0; i < 64 && cursor && cursor !== rootId; i++) {
+    const folder: any = await directus.request(readFolder(cursor, { fields: ["id", "name", "parent"] })).catch(() => null);
+    if (!folder) return false;
+    const parent = idOf(folder.parent);
+    if (parent === rootId) return !isPrivateLibraryFolder(folder.name);
+    cursor = parent;
+  }
+  return false; // the library itself, another community's folder, or none
+}
 
-    const orgFolderId: string | null =
-      (typeof org.folder === "object" ? org.folder?.id : org.folder) || null;
-    if (!orgFolderId) return { images: [] };
-
-    // The org subtree of allowed folder ids (tenant isolation boundary).
-    const orgTree = await getDescendantFolderIds(orgFolderId);
-
-    // A requested folder must live inside the org's own tree, else fall back to
-    // the org root (never read another tenant's folder).
-    const requested = folder ? String(folder) : "";
-    const rootId = requested && orgTree.includes(requested) ? requested : orgFolderId;
-    const folderIds =
-      rootId === orgFolderId ? orgTree : await getDescendantFolderIds(rootId);
-
-    const files = (await directus.request(
+const folderImages = defineCachedFunction(
+  async (rootId: string, folderId: string): Promise<GalleryImage[]> => {
+    if (!(await mayShow(rootId, folderId))) return [];
+    const files = (await getTypedDirectus().request(
       readFiles({
         filter: {
-          folder: { _in: folderIds },
+          folder: { _in: await getDescendantFolderIds(folderId) },
           type: { _starts_with: "image/" },
-        },
+          _or: [
+            { description: { _null: true } },
+            { _and: PRIVATE_PREFIXES.map((prefix) => ({ description: { _nstarts_with: prefix } })) },
+          ],
+        } as any,
         fields: ["id", "title", "width", "height"],
         sort: ["-uploaded_on"],
         limit: 60,
       })
     )) as any[];
-
-    return {
-      images: files.map((f) => ({
-        id: f.id,
-        title: f.title ?? null,
-        width: f.width ?? null,
-        height: f.height ?? null,
-      })),
-    };
+    return files.map((f) => ({ id: f.id, title: f.title ?? null, width: f.width ?? null, height: f.height ?? null }));
   },
-  { maxAge: 600, getKey: (event) => `landing-gallery:${getQuery(event).slug}:${getQuery(event).folder || "root"}` }
+  { name: "landing-gallery", maxAge: 600, getKey: (rootId: string, folderId: string) => `${rootId}:${folderId}` }
 );
+
+export default defineEventHandler(async (event): Promise<{ images: GalleryImage[] }> => {
+  const { slug, folder } = getQuery(event);
+  if (!slug) return { images: [] };
+
+  const orgs = await getTypedDirectus().request(
+    readItems("hoa_organizations", {
+      filter: { slug: { _eq: String(slug) } },
+      fields: ["id", "settings", { folder: ["id"] }],
+      limit: 1,
+    })
+  );
+  const org = orgs?.[0] as any;
+  const rootId = idOf(org?.folder);
+  if (!rootId) return { images: [] };
+
+  const landing = normalizeLandingConfig(org.settings?.landing);
+  const shown = landing.blocks.some((b) => b.type === "gallery" && b.enabled);
+  const saved = shown && landing.gallery?.source === "folder" ? landing.gallery.folder || null : null;
+
+  const asked = folder ? String(folder) : null;
+  let wanted = saved;
+  if (asked && asked !== saved) {
+    wanted = (await checkAdminAccess(event, org.id)).isAdmin ? asked : null;
+  }
+  return { images: wanted ? await folderImages(rootId, wanted) : [] };
+});

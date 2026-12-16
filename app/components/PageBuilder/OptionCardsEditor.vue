@@ -58,7 +58,7 @@ const setChips = (o: PageOption, value: string | number) => (o.chips = String(va
         <AppInput v-model="img.alt" maxlength="120" placeholder="Describe the image" :aria-label="`Option ${i + 1} image ${n + 1} description`" />
         <label class="text-xs t-text-muted inline-flex items-center gap-2 cursor-pointer">
           <input type="checkbox" :checked="img.fit === 'contain'" @change="img.fit = ($event.target as HTMLInputElement).checked ? 'contain' : 'cover'" />
-          Fit whole image (contain) instead of fill
+          Show the whole photo, without trimming it
         </label>
       </div>
       <LandingBuilderImageField v-if="o.images.length < 2" :model-value="null" title="Option image" @update:model-value="addImage(o, $event)" />
@@ -89,7 +89,7 @@ const setChips = (o: PageOption, value: string | number) => (o.chips = String(va
         </div>
         <div class="grid gap-1.5">
           <Label :for="`vote-subject-${b.id}`">Email subject</Label>
-          <AppInput :id="`vote-subject-${b.id}`" v-model="b.vote.subject" maxlength="120" placeholder="Paint colour vote" />
+          <AppInput :id="`vote-subject-${b.id}`" v-model="b.vote.subject" maxlength="120" placeholder="Paint color vote" />
         </div>
         <div class="grid gap-1.5">
           <Label :for="`vote-deadline-${b.id}`">Voting closes (optional)</Label>
