@@ -173,6 +173,22 @@ describe("GET /api/email/preview-mjml", () => {
     expect(await (await route())({})).not.toMatch(/@CONTENT|\{\{/);
   });
 
+  it("voicemail (phone line): the partial in the org's brand, the transcript escaped, the Listen button and the notification footer", async () => {
+    h.query = { org: "demo", template: "voicemail" };
+    const html = await (await route())({});
+    expect(html).toMatch(/^<!doctype html>/i);
+    expect(html).toContain("You have a voicemail");
+    expect(html).toContain("What they said");
+    expect(html).toContain("Written out by a computer, so some words may be wrong.");
+    expect(html).toContain("(555) 555-0123");
+    expect(html).toContain("https://app.test/demo/voicemail?call=sample");
+    expect(html).toContain("background-color:#1e3a8a");
+    h.query = { org: "demo", template: "voicemail", format: "mjml" };
+    expect(await (await route())({})).not.toMatch(/@CONTENT|\{\{/);
+    h.query = { org: "demo", template: "notification", category: "phone" };
+    expect(await (await route())({})).toContain("Voicemail from (555) 555-0123");
+  });
+
   it("rejects an unknown template, format or category", async () => {
     for (const q of [{ template: "invoice" }, { format: "pdf" }, { template: "notification", category: "gossip" }]) {
       h.query = { org: "demo", ...q };

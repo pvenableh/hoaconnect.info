@@ -88,6 +88,10 @@ const COLLECTION_TYPES: Record<string, string> = {
   // Ideas"). A report row (`reported:<orgId>`) opens the Moderation page.
   hoa_ideas: "idea",
   hoa_idea_reports: "idea",
+  // The phone line (docs/spec-phone-line.md §9.2). A voicemail row names the
+  // call; an account row is the 80% / 100% spend notice.
+  phone_calls: "phone",
+  phone_accounts: "phone",
 };
 
 /**
@@ -108,6 +112,7 @@ const TYPE_CATEGORIES: Record<string, NotificationCategory> = {
   task: "task",
   mention: "mention",
   insight: "ai_insight",
+  phone: "phone",
 };
 
 export function categoryForType(type: string): NotificationCategory | null {
@@ -207,6 +212,8 @@ function metadataForRow(row: BellRow, type: string): Record<string, unknown> {
       return { announcementId: item };
     case "insight":
       return { path: item };
+    case "phone":
+      return { path: phonePathFor(row.collection, item) };
     case "idea":
       // A report opens the board's "Reported ideas" strip; an admin's opens
       // Moderation instead (notificationTargetPath picks, it knows the viewer).
@@ -216,6 +223,17 @@ function metadataForRow(row: BellRow, type: string): Record<string, unknown> {
     default:
       return {};
   }
+}
+
+/**
+ * Where a phone-line row opens: a voicemail, in the voicemail page with the
+ * message open; the spend notices, the admin phone page. The id is encoded, so
+ * a stray value can never add a second query parameter or leave the page.
+ */
+export function phonePathFor(collection: string | null | undefined, item: string | undefined): string {
+  if (collection === "phone_calls" && item) return `/voicemail?call=${encodeURIComponent(item)}`;
+  if (collection === "phone_calls") return "/voicemail";
+  return "/admin/phone";
 }
 
 /** Where an admin's reported-idea notice opens (Decided 12: everyone else's opens the board). */

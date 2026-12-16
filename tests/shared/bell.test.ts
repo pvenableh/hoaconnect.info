@@ -91,6 +91,20 @@ describe("what kind of notification this is", () => {
     expect(unreadByType([insight]).payment ?? 0).toBe(0);
   });
 
+  it("a voicemail row is the phone type: it opens that message; the spend notices open the admin phone page", () => {
+    const vm = row({ collection: "phone_calls", item: "call-1", subject: "Voicemail from (555) 555-0123" });
+    expect(typeForRow(vm)).toBe("phone");
+    expect(categoryForType("phone")).toBe("phone");
+    expect(toBellNotification(vm).metadata).toEqual({ path: "/voicemail?call=call-1" });
+    // An id cannot add a parameter or leave the page.
+    expect(toBellNotification(row({ collection: "phone_calls", item: "a&b=c/../x" })).metadata).toEqual({ path: "/voicemail?call=a%26b%3Dc%2F..%2Fx" });
+    const usage = row({ collection: "phone_accounts", item: "org-1", subject: "Your phone line is voicemail only until January 1" });
+    expect(typeForRow(usage)).toBe("phone");
+    expect(toBellNotification(usage).metadata).toEqual({ path: "/admin/phone" });
+    // A phone row does not count against another type's badge.
+    expect(unreadByType([vm, usage])).toEqual({ phone: 2 });
+  });
+
   it("an idea row opens the idea; the board's folded row opens the board; a report opens the board, or Moderation for an admin", () => {
     const own = row({ collection: "hoa_ideas", item: "idea-1", subject: "Your idea is approved" });
     expect(typeForRow(own)).toBe("idea");

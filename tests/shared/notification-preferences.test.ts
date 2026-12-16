@@ -13,6 +13,7 @@ import {
   DIGEST_DEFAULTS,
   PAYMENT_NOTICES,
   paymentNoticeAllowed,
+  NOTIFICATION_CATEGORIES,
 } from "#core/shared/notifications/preferences";
 
 describe("notification preferences — immediate gating (opt-in defaults)", () => {
@@ -39,6 +40,17 @@ describe("notification preferences — immediate gating (opt-in defaults)", () =
     expect(emailAllowed({ announcement: false }, "meeting")).toBe(true);
     expect(bellAllowed({ meeting_bell: false }, "meeting")).toBe(false);
     expect(bellAllowed({ meeting_bell: false }, "announcement")).toBe(true);
+  });
+
+  it("the phone line is a category, on by default with no backfill, and each channel can be muted on its own", () => {
+    expect(NOTIFICATION_CATEGORIES).toContainEqual({ key: "phone", label: "Phone line" });
+    expect(emailAllowed(null, "phone")).toBe(true);
+    expect(bellAllowed({}, "phone")).toBe(true);
+    expect(bellAllowed({ phone_bell: false }, "phone")).toBe(false);
+    expect(emailAllowed({ phone_bell: false }, "phone")).toBe(true);
+    expect(emailAllowed({ phone: false }, "phone")).toBe(false);
+    expect(emailAllowed({ phone: false }, "meeting")).toBe(true);
+    expect(sanitizePreferences({ phone: false, phone_bell: false })).toMatchObject({ phone: false, phone_bell: false });
   });
 
   it("keeps `_email` through sanitizing and drops a non-boolean", () => {

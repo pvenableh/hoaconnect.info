@@ -1,0 +1,34 @@
+{{!--
+  A voicemail on the community's phone line (docs/spec-phone-line.md §14.8).
+  The content slot of _layout, on the model of reminder-meeting.
+
+  Variables (core/server/utils/phone-voicemail-email.ts, all escaped there;
+  the template inserts them as they are): bodyPadding, greeting,
+  greetingPadding, headingFont, heading, intro, factRows, transcript (the
+  message with <br /> for line breaks; empty when none was written out),
+  transcriptHeading, transcriptNote, noTranscript, ctaHref, ctaLabel,
+  buttonBg, buttonColor.
+--}}
+      <!-- Voicemail -->
+      <mj-section background-color="#ffffff" padding="{{bodyPadding}}">
+        <mj-column>
+          {{#if greeting}}
+          <mj-text padding="{{greetingPadding}}" color="#374151" font-size="16px" line-height="1.6">{{greeting}}</mj-text>
+          {{/if}}
+          <mj-text padding="0 32px 8px 32px" color="#111827" font-family="{{headingFont}}" font-size="20px" font-weight="600" line-height="1.3">{{heading}}</mj-text>
+          <mj-text padding="0 32px 16px 32px" color="#374151" font-size="16px" line-height="1.6">{{intro}}</mj-text>
+          <mj-table padding="0 32px 8px 32px" color="#374151" font-size="15px" line-height="1.5">
+            {{factRows}}
+          </mj-table>
+          {{#if transcript}}
+          <mj-text padding="8px 32px 0 32px" color="#6b7280" font-size="13px" font-weight="600" letter-spacing="0.04em" text-transform="uppercase">{{transcriptHeading}}</mj-text>
+          <mj-text padding="4px 32px 0 32px" color="#374151" font-size="16px" line-height="1.6">{{transcript}}</mj-text>
+          <mj-text padding="4px 32px 0 32px" color="#6b7280" font-size="13px" line-height="1.5">{{transcriptNote}}</mj-text>
+          {{else}}
+          <mj-text padding="8px 32px 0 32px" color="#374151" font-size="16px" line-height="1.6">{{noTranscript}}</mj-text>
+          {{/if}}
+          {{#if ctaHref}}
+          <mj-button href="{{ctaHref}}" align="left" background-color="{{buttonBg}}" color="{{buttonColor}}" border-radius="9999px" font-size="15px" font-weight="600" inner-padding="12px 24px" padding="16px 32px 8px 32px">{{ctaLabel}}</mj-button>
+          {{/if}}
+        </mj-column>
+      </mj-section>
