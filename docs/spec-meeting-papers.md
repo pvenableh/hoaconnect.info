@@ -179,3 +179,19 @@ nothing is unposted. The post confirm and the quorum box say beforehand that a s
 
 `tests/shared/meeting-paper-*`, `tests/server/meeting-paper*`, `tests/server/minutes-signing.test.ts`, `tests/components/meeting*`. To look at the
 emails: `DUMP_PAPER_EMAIL=/some/dir npx vitest run tests/server/meeting-paper-email.test.ts`.
+
+## The email to members with no account (2026-12-16)
+
+A community can have members who never made a HOA Connect account. The agenda and minutes email reaches them too.
+
+- **Who.** An active member with an email address and no account, when the meeting's audience reaches them
+  (`orgAudienceWithoutAccounts`). Left out: a bounced address, anyone who unsubscribed, and an address an account
+  holder already has. They are in the confirm's count, are claimed once per posted version like everyone else, and
+  get no bell or push. Their footer carries their own unsubscribe link.
+- **The buttons** open the posted PDF without signing in, for everyone: `/files/paper/<token>`
+  (`meeting-paper-link.ts`), a signed token naming one paper, good for 180 days. "Open the agenda" takes a signed-in
+  member to the meetings page instead. Anyone the email is forwarded to can open it, as with an attachment.
+- **Checked on every click:** the paper is posted, the meeting is published and is not board-only. Otherwise, and
+  once the link runs out, it goes to the file's own address, which asks for sign-in.
+- **A board-only meeting** is emailed to account holders only, and its links always ask for sign-in.
+- Needs `PAY_LINK_SECRET`. Without it the buttons ask for sign-in, as before.

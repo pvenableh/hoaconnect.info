@@ -437,6 +437,40 @@ export async function orgAudienceUserIds(orgId: string, audience: string): Promi
   return [...new Set(audienceRows.map((r) => idOf(r.user)).filter(Boolean) as string[])];
 }
 
+export interface MemberWithoutAccount {
+  /** The `hoa_members` id. */
+  id: string;
+  email: string;
+  first_name: string | null;
+  unsubscribe_token: string | null;
+}
+
+/**
+ * The same audience's members who have no account and do have an email address: they can be emailed and
+ * nothing else. Left out: a bounced address, and anyone who unsubscribed (with no account, that is the only
+ * way they have to say no). One per address. A board-only audience has none: the board works in the app.
+ */
+export async function orgAudienceWithoutAccounts(orgId: string, audience: string): Promise<MemberWithoutAccount[]> {
+  const tag = String(audience || "all").replace(/\s+/g, "_").toLowerCase();
+  if (tag === "board_members") return [];
+  const rows = (await getTypedDirectus().request(
+    readItems("hoa_members", {
+      filter: { organization: { _eq: orgId }, status: { _eq: "active" }, user: { _null: true }, email: { _nnull: true } } as never,
+      fields: ["id", "email", "first_name", "email_bounced", "email_community_opt_out", "unsubscribe_token", "member_type", ...RESIDENCY_UNIT_FIELDS] as never,
+      limit: -1,
+    })
+  )) as unknown as Array<MemberResidency & MemberWithoutAccount & { email_bounced?: boolean | null; email_community_opt_out?: boolean | null }>;
+  const want = tag === "owners" ? "owner" : tag === "tenants" ? "tenant" : null;
+  const byAddress = new Map<string, MemberWithoutAccount>();
+  for (const r of rows || []) {
+    const address = r.email?.trim().toLowerCase();
+    if (!address?.includes("@") || r.email_bounced === true || r.email_community_opt_out === true) continue;
+    if ((want && standingFor(r) !== want) || byAddress.has(address)) continue;
+    byAddress.set(address, { id: String(r.id), email: r.email.trim(), first_name: r.first_name ?? null, unsubscribe_token: r.unsubscribe_token ?? null });
+  }
+  return [...byAddress.values()];
+}
+
 /**
  * The people already in a conversation: everyone who has commented on the same
  * target, plus whoever the target itself points at (a request's submitter and

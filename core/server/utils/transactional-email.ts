@@ -10,6 +10,7 @@ import {
   buildEmailText,
   resolveEmailFonts,
   type EmailType,
+  type EmailEnclosure,
 } from "./email-templates-mjml";
 import { resolveSender, sendOrganizationEmail, type EmailAttachment } from "./sendgrid";
 import { emailComplianceSchema } from "./email-compliance";
@@ -65,7 +66,16 @@ export interface BrandedTransactionalOptions {
   /** The header badge's text, in place of the type's own ("Notice"). */
   badgeLabel?: string;
   /** People with no account, by address (a member who only has an email). */
-  recipientAddresses?: Array<{ email: string; first_name?: string | null }>;
+  recipientAddresses?: Array<{
+    email: string;
+    first_name?: string | null;
+    /** Their member record: a letter names their unit from it. */
+    memberId?: string | null;
+    /** Given: the footer carries their own unsubscribe link, since they have no notification settings to open. */
+    unsubscribeToken?: string | null;
+  }>;
+  /** A letter's buttons, under the board's names (the agenda, its PDF). */
+  enclosures?: EmailEnclosure[];
   /** Files sent with every copy. */
   attachments?: EmailAttachment[];
   /** A user id to skip (e.g. the actor who triggered the event). */
@@ -164,7 +174,7 @@ function letterValues(userId: string, firstName: string | undefined, units: Map<
 }
 
 /** A letter's sign-off (the board in office today) and each recipient's unit: two reads, however many people. Either failing leaves its line out. */
-async function letterParts(admin: ReturnType<typeof getTypedDirectus>, orgId: string, orgName: string, userIds: string[]) {
+async function letterParts(admin: ReturnType<typeof getTypedDirectus>, orgId: string, orgName: string, userIds: string[], addressOf: Map<string, string> = new Map()) {
   const boardMembers = await loadEmailBoard(admin as never, orgId).catch((e) => {
     console.warn("[transactional-email] board read failed; signing without the names", e);
     return [];
@@ -173,14 +183,15 @@ async function letterParts(admin: ReturnType<typeof getTypedDirectus>, orgId: st
   try {
     const rows = (await admin.request(
       readItems("hoa_members", {
-        filter: { organization: { _eq: orgId }, user: { _in: userIds } } as any,
+        filter: { organization: { _eq: orgId }, ...(addressOf.size ? { _or: [{ user: { _in: userIds } }, { id: { _in: [...addressOf.keys()] } }] } : { user: { _in: userIds } }) } as any,
         fields: ["id", "user", { units: ["is_primary_unit", "end_date", { unit_id: ["unit_number"] }] }] as any,
         limit: -1,
       })
-    )) as unknown as Array<{ user?: string | { id: string } | null; units?: Array<{ is_primary_unit?: boolean | null; end_date?: string | null; unit_id?: { unit_number?: string | null } | null }> }>;
+    )) as unknown as Array<{ id: string; user?: string | { id: string } | null; units?: Array<{ is_primary_unit?: boolean | null; end_date?: string | null; unit_id?: { unit_number?: string | null } | null }> }>;
     const today = new Date().toISOString().slice(0, 10);
     for (const r of rows || []) {
-      const user = typeof r.user === "string" ? r.user : r.user?.id;
+      // Someone with no account is known by their address, as the send loop knows them.
+      const user = addressOf.get(r.id) ?? (typeof r.user === "string" ? r.user : r.user?.id);
       const current = (r.units ?? []).filter((x) => x?.unit_id?.unit_number && !(x.end_date && x.end_date.slice(0, 10) < today));
       const unit = (current.find((x) => x.is_primary_unit) ?? current[0])?.unit_id?.unit_number;
       if (user && unit) units.set(user, String(unit));
@@ -284,15 +295,13 @@ export async function sendBrandedTransactionalEmail(opts: BrandedTransactionalOp
     settings: (org.settings && typeof org.settings === "object" ? org.settings : null) as BlockSetting | null,
   };
   if (opts.letter) orgForEmail.settings = { ...(orgForEmail.settings ?? {}), email_layout: "classic" } as BlockSetting;
-  const letter = opts.letter ? await letterParts(admin, opts.organizationId, org.name || "", users.map((u) => u.id)) : null;
+  const letter = opts.letter ? await letterParts(admin, opts.organizationId, org.name || "", recipients, new Map(addresses.flatMap((a) => (a.memberId ? [[a.memberId, a.email] as const] : [])))) : null;
   const quickLinks = opts.letter ? emailQuickLinks(org as { slug?: string | null; modules?: unknown }, appUrl) : [];
   const socialLinks = opts.letter ? emailSocialLinks((orgForEmail.settings as { social_links?: unknown } | null)?.social_links, appUrl) : [];
   const callout = opts.letter
     ? emailCallout({
         settings: orgForEmail.settings,
         heroImage: (org as { hero?: { background_image?: unknown } | null }).hero?.background_image,
-        replies: !!(sender.replyTo || opts.replyToFor),
-        requestHref: quickLinks.find((l) => l.href.includes("/requests"))?.href ?? null,
         directusUrl,
       })
     : null;
@@ -311,6 +320,13 @@ export async function sendBrandedTransactionalEmail(opts: BrandedTransactionalOp
     appUrl,
     reason: opts.essential ? "reminders" : "notifications",
   });
+
+  // A member with no account has no notification settings to open: theirs is the newsletter's footer, with their own unsubscribe link.
+  const unsubscribe = new Map(
+    addresses.flatMap((a) =>
+      a.unsubscribeToken ? [[a.email, recipientCompliance({ emailClass: "community", org, mailingAddress: orgMailingAddress(org), appUrl, token: a.unsubscribeToken })] as const] : []
+    )
+  );
 
   let sent = 0;
   for (const u of users) {
@@ -331,6 +347,8 @@ export async function sendBrandedTransactionalEmail(opts: BrandedTransactionalOp
             ? emailAllowed(prefs, opts.category)
             : emailMasterOn(prefs) && !allMuted(prefs));
     if (!allowed) continue;
+    const own = unsubscribe.get(u.id);
+    const footer = own?.footer ?? complianceFooter;
     try {
       const recipientFirstName = u.first_name || undefined;
       const html = buildEmailHtml({
@@ -347,8 +365,8 @@ export async function sendBrandedTransactionalEmail(opts: BrandedTransactionalOp
         homepageUrl: branding.homepageUrl,
         ...(dressed ? { footerText: branding.footerText } : {}),
         ...(opts.preheader ? { preheader: opts.preheader } : {}),
-        ...(letter ? { ...letter.sign, quickLinks, socialLinks, callout, lightOnly: true, mergeValues: letterValues(u.id, recipientFirstName, letter.units) } : {}),
-        complianceFooter,
+        ...(letter ? { ...letter.sign, enclosures: opts.enclosures, quickLinks, socialLinks, callout, lightOnly: true, mergeValues: letterValues(u.id, recipientFirstName, letter.units) } : {}),
+        complianceFooter: footer,
         contentPartial,
         badgeLabel: opts.badgeLabel,
       });
@@ -359,8 +377,8 @@ export async function sendBrandedTransactionalEmail(opts: BrandedTransactionalOp
         emailType,
         recipientFirstName,
         directusUrl,
-        complianceFooter,
-        ...(letter ? { ...letter.sign, quickLinks, socialLinks, callout } : {}),
+        complianceFooter: footer,
+        ...(letter ? { ...letter.sign, enclosures: opts.enclosures, quickLinks, socialLinks, callout } : {}),
       });
       await sendOrganizationEmail({
         to: u.email,
@@ -369,6 +387,7 @@ export async function sendBrandedTransactionalEmail(opts: BrandedTransactionalOp
         html,
         text,
         ...sender,
+        ...(own ? { headers: own.headers } : {}),
         ...withReplyTo(opts.replyToFor?.(u.id)),
         ...(opts.attachments?.length ? { attachments: opts.attachments } : {}),
         organizationId: opts.organizationId,

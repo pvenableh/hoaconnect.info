@@ -15,7 +15,7 @@ describe("the letter's icon links", () => {
     expect(labels({ payments: true, finance_level: "records" })).not.toContain("Payments");
   });
   it("every icon it names is drawn", () => {
-    for (const l of emailQuickLinks({ slug: "oak" }, "https://app.test")) expect(existsSync(`public${new URL(l.iconUrl).pathname}`)).toBe(true);
+    for (const l of emailQuickLinks({ slug: "oak" }, "https://app.test")) for (const icon of [l.iconUrl, l.iconUrlOnDark]) expect(existsSync(`public${new URL(icon).pathname}`)).toBe(true);
   });
   it("no address, no links", () => {
     expect(emailQuickLinks({ slug: null }, "https://app.test")).toEqual([]);

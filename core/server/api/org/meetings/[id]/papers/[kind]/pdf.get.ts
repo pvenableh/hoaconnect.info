@@ -15,10 +15,9 @@
  * anyone else the parameter is ignored: they get what they would have got
  * without it, byte for byte, and no hint that a draft exists.
  */
-import { drawPaperPdf, PAPER_PDF_MEETING_FIELDS, paperOrgSpec, paperPdfName, readStoredPaperPdf, storePaperPdf } from "#core/server/utils/meeting-paper-file";
+import { drawPaperPdf, PAPER_PDF_MEETING_FIELDS, paperOrgSpec, paperPdfName, postedPaperPdf } from "#core/server/utils/meeting-paper-file";
 import { meetingByIdSpec, readMeetingCaller, requireVisibleMeeting } from "#core/server/utils/meeting-audience";
-import { paperKindParam, pdfFileIdOf, readPaper, storedBlocks } from "#core/server/utils/meeting-papers";
-import { reconcileSignature } from "#core/server/utils/minutes-signature";
+import { paperKindParam, readPaper, storedBlocks } from "#core/server/utils/meeting-papers";
 import { sendPdf } from "#core/server/utils/money-pdf";
 
 export default defineEventHandler(async (event) => {
@@ -57,26 +56,6 @@ export default defineEventHandler(async (event) => {
   if (!row || row.posted_blocks == null || (row.status !== "posted" && row.status !== "approved")) {
     throw createError({ statusCode: 404, message: "Nothing has been posted yet." });
   }
-  const src = {
-    orgId,
-    meeting,
-    org,
-    kind,
-    status: row.status,
-    blocks: storedBlocks(row.posted_blocks),
-    postedAt: row.posted_at,
-    revisedAt: row.revised_at,
-    approvedAt: row.status === "approved" ? row.approved_at : null,
-  };
-  // Signed minutes: only a signature that matches what they print now is drawn. A stale one is withdrawn here
-  // and the stored file is drawn again without it, so a link to the file stops carrying it too.
-  const signed = kind === "minutes" ? await reconcileSignature({ ...src, paperId: String(row.id) }, { withdraw: true }) : null;
-  const signature = signed?.view ? { line: signed.view.line } : null;
-  if (signed?.withdrew) {
-    const session = await getUserSession(event);
-    await storePaperPdf({ ...src, signature, paperId: String(row.id), userId: String((session?.user as { id?: unknown } | undefined)?.id ?? ""), oldFileId: pdfFileIdOf(row) });
-  }
-  const stored = await readStoredPaperPdf(pdfFileIdOf(row));
-  if (stored) return sendPdf(event, stored, filename);
-  return sendPdf(event, await drawPaperPdf({ ...src, signature }), filename);
+  const session = await getUserSession(event);
+  return sendPdf(event, await postedPaperPdf({ orgId, meeting, org, row, kind, userId: String((session?.user as { id?: unknown } | undefined)?.id ?? "") }), filename);
 });

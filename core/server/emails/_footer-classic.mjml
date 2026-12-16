@@ -1,7 +1,8 @@
 {{!--
   The classic footer, after the legacy template: the sign-off, the board in two
-  columns (one on a phone), a 1px rule, the site link and phone side by side
-  (stacked on a phone), the © line, the building photo linked to the site, and
+  columns (one on a phone), a letter's enclosures (buttons), a 1px rule, the page
+  links (inside the callout when there is one), the site link and phone side by
+  side (stacked on a phone, or when the address is long), the © line, the building photo linked to the site, and
   the compliance footer, quiet, last.
 
   `complianceFooter` must reach the HTML untouched: the send queue renders with
@@ -16,6 +17,12 @@
       </mj-section>
 
       {{boardRows}}
+
+      {{#if enclosures}}
+      <!-- Enclosures: side by side, stacked on a phone -->
+      <mj-section padding="22px 0 4px 0" text-align="left">{{enclosures}}
+      </mj-section>
+      {{/if}}
 
       {{#if rule}}
       <mj-section padding="0">

@@ -63,3 +63,32 @@ describe("orgAudienceUserIds resolves owners and tenants from the unit link", ()
     expect(reads.find((r) => r.collection === "hoa_members")!.query.fields).toEqual(["user"]);
   });
 });
+
+describe("orgAudienceWithoutAccounts: the same audience's members who can only be emailed", () => {
+  const unit = (t: string) => [{ member_type: t, is_primary_unit: true, end_date: null }];
+  const ROWS = [
+    { id: "m1", email: "Owner@x.test ", first_name: "Ola", member_type: "owner", units: [] },
+    { id: "m2", email: "owner@x.test", member_type: "owner", units: [] }, // the same inbox again
+    { id: "m3", email: "tenant@x.test", member_type: "owner", units: unit("tenant") },
+    { id: "m4", email: "bounced@x.test", email_bounced: true, member_type: "owner", units: [] },
+    { id: "m5", email: "left@x.test", email_community_opt_out: true, member_type: "owner", units: [] },
+    { id: "m6", email: " ", member_type: "owner", units: [] },
+  ];
+  const ids = async (tag: string) => {
+    vi.stubGlobal("getTypedDirectus", () => ({ request: async (d: { collection: string; query: any }) => (reads.push(d), ROWS) }));
+    const { orgAudienceWithoutAccounts } = await import("#core/server/utils/notification-events");
+    return (await orgAudienceWithoutAccounts(ORG, tag)).map((m) => m.id);
+  };
+
+  it("one per inbox, by residency, without bounced or unsubscribed addresses", async () => {
+    expect(await ids("all")).toEqual(["m1", "m3"]);
+    expect(await ids("owners")).toEqual(["m1"]);
+    expect(await ids("tenants")).toEqual(["m3"]);
+    expect(reads[0]!.query.filter).toEqual({ organization: { _eq: ORG }, status: { _eq: "active" }, user: { _null: true }, email: { _nnull: true } });
+  });
+
+  it("a board-only audience reads nobody", async () => {
+    expect(await ids("board_members")).toEqual([]);
+    expect(reads).toEqual([]);
+  });
+});

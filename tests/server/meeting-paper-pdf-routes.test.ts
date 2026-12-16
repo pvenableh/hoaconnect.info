@@ -16,7 +16,8 @@ vi.mock("@directus/sdk", async () => ({
 }));
 
 vi.mock("#core/server/utils/meeting-paper-send", () => ({
-  planPaperSend: async () => ({ audience: [], emailTo: [], bellTo: [], demo: false }),
+  memberClaim: (id: string) => `member-${id}`,
+  planPaperSend: async () => ({ audience: [], emailTo: [], addresses: [], bellTo: [], demo: false }),
   sendPaperNotice: async () => ({ skipped: "nobody", told: 0, bell: 0, push: 0, email: 0, emailFailed: 0, already: 0, demo: false }),
   alreadyToldUsers: async () => new Set<string>(),
   paperVersionKey: () => "v",
@@ -508,5 +509,72 @@ describe("deleting a meeting removes its papers' PDFs", () => {
     await post(q(M.owners));
     await removeMeeting({ params: { id: M.all }, query: { orgId: ORG } });
     expect(files().map((f) => f.id)).toEqual([papers().find((r) => r.meeting === M.owners)!.pdf_file]);
+  });
+});
+
+describe("GET /files/paper/[token]: the emailed link, with no account", () => {
+  let open: Call;
+  const redirects: string[] = [];
+  beforeAll(async () => {
+    vi.stubGlobal("useRuntimeConfig", () => ({ public: { appUrl: "https://app.test" }, payLinkSecret: Buffer.alloc(32, 7).toString("base64") }));
+    vi.stubGlobal("sendRedirect", (_e: unknown, to: string) => (redirects.push(to), { to }));
+    vi.stubGlobal("getUserSession", async () => (state.who === WHO.nobody ? {} : { user: { id: state.who.userId } }));
+    open = await route("#core/server/routes/files/paper/[token].get");
+  });
+  beforeEach(() => void (redirects.length = 0));
+
+  const linkTo = async (now?: Date, audience = "all") => {
+    const { paperLinkUrl } = await import("#core/server/utils/meeting-paper-link");
+    return paperLinkUrl(papers()[0]!.id, { target_audience: audience }, now);
+  };
+  const click = async (url: string | null, query: Record<string, unknown> = {}) => {
+    state.who = WHO.nobody;
+    return open({ params: { token: url!.split("/").pop() }, query });
+  };
+  const posted = async () => {
+    await save([block("Posted wording")]);
+    await post(q());
+  };
+  const theMeeting = () => state.db.hoa_meetings!.find((m) => m.id === M.all)!;
+
+  it("opens the posted PDF signed out, not cached or indexed, and never the draft", async () => {
+    await posted();
+    touch("2026-12-05T10:00:00.000Z");
+    await save([block(DRAFT)], { date_updated: "2026-12-05T10:00:00.000Z" });
+    const stored = bytes.get(papers()[0]!.pdf_file)!;
+    const url = await linkTo();
+    const out = await click(url);
+    expect(Buffer.compare(out, stored)).toBe(0);
+    expect(out.headers).toMatchObject({ "Cache-Control": "private, no-store", "X-Robots-Tag": "noindex", "Referrer-Policy": "no-referrer", "Content-Disposition": 'attachment; filename="Board-of-Directors-Meeting-agenda.pdf"' });
+    expect((await click(url, { open: "1" })).headers["Content-Disposition"]).toMatch(/^inline/);
+    expect(redirects).toEqual([]);
+  });
+
+  it("a changed token, or a pay link's, is a 404", async () => {
+    await posted();
+    const token = (await linkTo())!.split("/").pop()!;
+    const { signPayToken } = await import("#core/shared/billing/pay-link-token");
+    const pay = signPayToken({ linkId: papers()[0]!.id, exp: 4_000_000_000 }, Buffer.alloc(32, 7));
+    for (const bad of [`${token[0] === "A" ? "B" : "A"}${token.slice(1)}`, `${token.slice(0, 30)}${token[30] === "x" ? "y" : "x"}${token.slice(31)}`, pay, "nope"]) await expect(click(bad)).rejects.toMatchObject({ statusCode: 404 });
+  });
+
+  it("a link that ran out, an unpublished meeting, or one narrowed to the board: sign-in decides", async () => {
+    await posted();
+    const url = await linkTo();
+    const file = `/files/${papers()[0]!.pdf_file}`;
+    await click(await linkTo(new Date("2020-01-01")));
+    theMeeting().is_published = false;
+    await click(url);
+    theMeeting().is_published = true;
+    theMeeting().target_audience = "board_members";
+    await click(url);
+    expect(redirects).toEqual([file, file, file]);
+  });
+
+  it("a paper that was never posted does not open, and a board-only meeting gets no link", async () => {
+    await save([block(DRAFT)]);
+    await click(await linkTo());
+    expect(redirects).toEqual(["/auth/login"]);
+    expect(await linkTo(undefined, "board_members")).toBeNull();
   });
 });

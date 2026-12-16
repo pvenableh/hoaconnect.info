@@ -85,7 +85,8 @@ export interface ReminderLogRow {
   rule: ReminderRule;
   stage: string;
   reminder_key: string;
-  recipient: string;
+  /** Null for a member with no account, who is emailed at their address. */
+  recipient: string | null;
   entity_collection: string;
   entity_id: string;
   channels: string;

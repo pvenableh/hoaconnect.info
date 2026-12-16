@@ -9,6 +9,8 @@
  * the "Meetings" category for the bell, push and email, the master email switch,
  * a bounced address. `planPaperSend` is that count; the dry run returns it and the
  * send acts on the same function, so the number in the confirm is the number sent.
+ * Members with no account are emailed too, at the address on their member record
+ * (`orgAudienceWithoutAccounts`); the buttons open without signing in (meeting-paper-link.ts).
  *
  * **Once.** A claim row per person per posted version in `hoa_reminder_log`
  * (rule `meeting`, stage `paper`, the UNIQUE `reminder_key`, written before the
@@ -32,8 +34,9 @@ import { meetingPaperEmail, paperEmailBodyHtml, paperFactRows } from "#core/shar
 import { bellAllowed, emailAllowed } from "#core/shared/notifications/preferences";
 import { orgTimeZone } from "#core/shared/org-timezone";
 import { shouldBlockDemoEmail } from "./demo";
-import { emailComplianceSchema } from "./email-compliance";
-import { orgAudienceUserIds } from "./notification-events";
+import { emailComplianceSchema, ensureUnsubscribeTokens } from "./email-compliance";
+import { paperLinkUrl } from "./meeting-paper-link";
+import { orgAudienceUserIds, orgAudienceWithoutAccounts, type MemberWithoutAccount } from "./notification-events";
 import { scopeRecipientsToOrg } from "./org-members";
 import { directusReminderStore, reminderSchema, type ReminderLogRow } from "./reminders";
 import { isNotUnique } from "./email-send-queue";
@@ -48,6 +51,8 @@ export interface PaperSendPlan {
   audience: string[];
   /** Who an email would reach: an address, email on for meetings, not bounced. Empty in a demo community. */
   emailTo: string[];
+  /** Members with no account, emailed at their own address. Empty in a demo community. */
+  addresses: MemberWithoutAccount[];
   /** Who gets a bell row. */
   bellTo: string[];
   demo: boolean;
@@ -58,7 +63,13 @@ export async function planPaperSend(orgId: string, meeting: { target_audience?: 
   const audienceTag = String(meeting.target_audience || "all");
   const audience = await scopeRecipientsToOrg(orgId, await orgAudienceUserIds(orgId, audienceTag), "meeting-paper");
   const demo = await shouldBlockDemoEmail(orgId);
-  if (!audience.length) return { audience, emailTo: [], bellTo: [], demo };
+  const withoutAccount = demo
+    ? []
+    : await orgAudienceWithoutAccounts(orgId, audienceTag).catch((e) => {
+        console.error("[meeting-papers] members without an account not read; they are left out:", (e as Error)?.message);
+        return [] as MemberWithoutAccount[];
+      });
+  if (!audience.length) return { audience, emailTo: [], addresses: withoutAccount, bellTo: [], demo };
 
   const admin = getTypedDirectus();
   type U = { id: string; email?: string | null; notification_preferences?: Record<string, unknown> | null };
@@ -91,7 +102,10 @@ export async function planPaperSend(orgId: string, meeting: { target_audience?: 
     ? []
     : users.filter((u) => u.email && !bounced.has(u.email.trim().toLowerCase()) && emailAllowed(prefs(u), CATEGORY)).map((u) => u.id);
   const bellTo = users.filter((u) => bellAllowed(prefs(u), CATEGORY)).map((u) => u.id);
-  return { audience: users.map((u) => u.id), emailTo, bellTo, demo };
+  // An address that also belongs to an account is that person's, whose own choices already decided.
+  const taken = new Set(users.map((u) => u.email?.trim().toLowerCase()).filter(Boolean));
+  const addresses = withoutAccount.filter((a) => !taken.has(a.email.toLowerCase()));
+  return { audience: users.map((u) => u.id), emailTo, addresses, bellTo, demo };
 }
 
 /** The posted version: the same blocks are the same version, whoever posts them and however often. */
@@ -100,6 +114,9 @@ export function paperVersionKey(kind: PaperKind, blocks: readonly PaperBlock[]):
 }
 
 const keyOf = (paperId: string, version: string, userId: string) => `meeting:${paperId}:paper@${version}:${userId}`;
+
+/** A member with no account, as the claim keys name them. */
+export const memberClaim = (memberId: string) => `member-${memberId}`;
 
 /** Which of these people have already been told this version (by an earlier post of the same blocks). */
 export async function alreadyToldUsers(paperId: string, version: string, userIds: readonly string[]): Promise<Set<string>> {
@@ -157,7 +174,7 @@ const none = (skipped: PaperSendResult["skipped"], plan: PaperSendPlan, already 
 });
 
 /** The email: its content partial, text part and links. */
-export function paperEmailParts(input: Pick<PaperSendInput, "kind" | "status" | "blocks" | "meeting" | "org" | "pdfFileId" | "revised">) {
+export function paperEmailParts(input: Pick<PaperSendInput, "kind" | "status" | "blocks" | "meeting" | "org" | "pdfFileId" | "revised"> & { paperId?: string }) {
   const config = useRuntimeConfig();
   const appUrl = ((config.public.appUrl as string) || "").replace(/\/+$/, "");
   const e = meetingPaperEmail({
@@ -176,10 +193,14 @@ export function paperEmailParts(input: Pick<PaperSendInput, "kind" | "status" | 
     timeZone: orgTimeZone(input.org),
     revised: input.revised,
   });
-  // The PDF by its file link: signed out it goes to sign-in and comes back, signed in it goes through the
-  // asset proxy, which decides by the meeting's audience. Linked, never attached.
-  const pdfHref = input.pdfFileId && appUrl ? `${appUrl}/files/${input.pdfFileId}` : "";
-  const text = [e.text, "", ...(pdfHref ? [`${e.pdfLabel}: ${pdfHref}`] : [])].join("\n");
+  // Both buttons open for a reader with no account (meeting-paper-link.ts). Where that link isn't given (a
+  // board-only meeting, or links off) they are the meetings page and the file's own address, which ask for
+  // sign-in. Linked, never attached.
+  const link = input.paperId ? paperLinkUrl(input.paperId, input.meeting) : null;
+  const slug = input.org?.slug ? String(input.org.slug) : "";
+  const openHref = link ? `${link}?open=1` : appUrl && slug ? `${appUrl}/${slug}/meetings` : "";
+  const pdfHref = link ?? (input.pdfFileId && appUrl ? `${appUrl}/files/${input.pdfFileId}` : "");
+  const text = e.text;
   const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   return {
     subject: e.subject,
@@ -190,7 +211,10 @@ export function paperEmailParts(input: Pick<PaperSendInput, "kind" | "status" | 
       .filter((l, i, a) => l.trim() || (a[i - 1] ?? "").trim())
       .map((l) => (l.trim() ? `<p>${esc(l)}</p>` : ""))
       .join(""),
-    cta: { label: e.openLabel, path: "/meetings" },
+    enclosures: [
+      ...(openHref ? [{ label: e.openLabel, href: openHref }] : []),
+      ...(pdfHref && input.pdfFileId ? [{ label: e.pdfLabel, href: pdfHref }] : []),
+    ],
     contentPartial: {
       name: "meeting-paper",
       source: meetingPaperMjml,
@@ -201,10 +225,7 @@ export function paperEmailParts(input: Pick<PaperSendInput, "kind" | "status" | 
         intro: esc(e.intro),
         factRows: paperFactRows(e),
         paperHtml: paperEmailBodyHtml(e.rows),
-        moreText: e.more ? esc("The full minutes, with everything discussed, are in the app.") : "",
-        ctaWidth: input.kind === "minutes" ? "200px" : "174px",
-        pdfHref: pdfHref ? esc(pdfHref) : "",
-        pdfLabel: esc(e.pdfLabel),
+        moreText: e.more ? esc("The full minutes, with everything discussed, open from the button below.") : "",
       },
     },
     message: `${e.kindWord} posted for ${e.heading}`,
@@ -217,22 +238,23 @@ export function paperEmailParts(input: Pick<PaperSendInput, "kind" | "status" | 
  */
 export async function sendPaperNotice(input: PaperSendInput): Promise<PaperSendResult> {
   const { plan, orgId } = input;
-  if (!plan.audience.length) return none("nobody", plan);
+  if (!plan.audience.length && !plan.addresses.length) return none("nobody", plan);
   const directus = getTypedDirectus() as never;
   if (!(await reminderSchema(directus))) return none("no-log", plan);
   const store = directusReminderStore(directus, { provisioned: true });
   const version = paperVersionKey(input.kind, input.blocks);
 
-  const wanted = plan.audience;
+  const byClaim = new Map(plan.addresses.map((a) => [memberClaim(a.id), a]));
+  const wanted = [...plan.audience, ...byClaim.keys()];
   const rows: ReminderLogRow[] = wanted.map((u) => ({
     organization: orgId,
     rule: "meeting",
     stage: "paper",
     reminder_key: keyOf(input.paperId, version, u),
-    recipient: u,
+    recipient: byClaim.has(u) ? null : u,
     entity_collection: "hoa_meeting_papers",
     entity_id: input.paperId,
-    channels: ["bell", "push", ...(plan.emailTo.includes(u) ? ["email"] : [])].join(","),
+    channels: byClaim.has(u) ? "email" : ["bell", "push", ...(plan.emailTo.includes(u) ? ["email"] : [])].join(","),
     result: "claimed",
   }));
   const claimed: Array<{ user: string; id: string }> = [];
@@ -256,7 +278,9 @@ export async function sendPaperNotice(input: PaperSendInput): Promise<PaperSendR
   const already = wanted.length - claimed.length;
   if (!claimed.length) return none("already-sent", plan, already);
 
-  const users = claimed.map((c) => c.user);
+  const users = claimed.map((c) => c.user).filter((u) => !byClaim.has(u));
+  const unreached = claimed.flatMap((c) => byClaim.get(c.user) ?? []);
+  const addresses = unreached.length ? await ensureUnsubscribeTokens(directus, unreached) : [];
   const ids = claimed.map((c) => c.id);
   const parts = paperEmailParts(input);
   const settle = async (result: "sent" | "failed", detail: string) => {
@@ -270,7 +294,7 @@ export async function sendPaperNotice(input: PaperSendInput): Promise<PaperSendR
   let bell = 0;
   let push = 0;
   let notifyError: string | null = null;
-  try {
+  if (users.length) try {
     const counts = await notifyUsers({
       organizationId: orgId,
       recipientUserIds: users,
@@ -295,15 +319,17 @@ export async function sendPaperNotice(input: PaperSendInput): Promise<PaperSendR
   const toEmail = users.filter((u) => plan.emailTo.includes(u));
   let email = 0;
   let emailError: string | null = null;
-  if (toEmail.length && !plan.demo) {
+  const asked = toEmail.length + addresses.length;
+  if (asked && !plan.demo) {
     try {
       email = await sendBrandedTransactionalEmail({
         organizationId: orgId,
         recipientUserIds: toEmail,
+        recipientAddresses: addresses.map((a) => ({ email: a.email, first_name: a.first_name, memberId: a.id, unsubscribeToken: a.unsubscribe_token })),
         subject: parts.subject,
         heading: parts.heading,
         bodyHtml: parts.bodyHtml,
-        cta: parts.cta,
+        enclosures: parts.enclosures,
         emailType: "notice",
         category: CATEGORY,
         contentPartial: parts.contentPartial,
@@ -315,8 +341,8 @@ export async function sendPaperNotice(input: PaperSendInput): Promise<PaperSendR
       console.error("[meeting-papers] email failed:", emailError);
     }
   }
-  const emailFailed = Math.max(0, toEmail.length - email);
-  const everythingFailed = notifyError != null && (toEmail.length === 0 || email === 0);
-  await settle(everythingFailed ? "failed" : "sent", `paper · bell ${bell} · push ${push} · email ${email}/${toEmail.length}${emailError ? ` · ${emailError}` : ""}${notifyError ? ` · ${notifyError}` : ""}`);
-  return { skipped: null, told: users.length, bell, push, email, emailFailed, already, demo: plan.demo };
+  const emailFailed = Math.max(0, asked - email);
+  const everythingFailed = (notifyError != null || !users.length) && (asked === 0 || email === 0);
+  await settle(everythingFailed ? "failed" : "sent", `paper · bell ${bell} · push ${push} · email ${email}/${asked}${emailError ? ` · ${emailError}` : ""}${notifyError ? ` · ${notifyError}` : ""}`);
+  return { skipped: null, told: claimed.length, bell, push, email, emailFailed, already, demo: plan.demo };
 }

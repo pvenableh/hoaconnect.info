@@ -14,7 +14,8 @@ vi.mock("@directus/sdk", async () => ({
   readAssetArrayBuffer: (id: string) => ({ op: "asset", id }),
 }));
 vi.mock("#core/server/utils/meeting-paper-send", () => ({
-  planPaperSend: async () => ({ audience: [], emailTo: [], bellTo: [], demo: false }),
+  memberClaim: (id: string) => `member-${id}`,
+  planPaperSend: async () => ({ audience: [], emailTo: [], addresses: [], bellTo: [], demo: false }),
   sendPaperNotice: vi.fn(async () => ({ skipped: "nobody", told: 0, bell: 0, push: 0, email: 0, emailFailed: 0, already: 0, demo: false })),
   alreadyToldUsers: async () => new Set<string>(),
   paperVersionKey: () => "v",

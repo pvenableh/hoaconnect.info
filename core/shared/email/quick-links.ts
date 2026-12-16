@@ -8,6 +8,8 @@ import { featureOn } from "../finance/levels";
 export interface EmailQuickLink {
   /** The icon's address: a PNG drawn by scripts/build-email-icons.ts (mail apps do not draw SVG). */
   iconUrl: string;
+  /** The same icon in white, for the closing callout. */
+  iconUrlOnDark: string;
   label: string;
   href: string;
 }
@@ -22,5 +24,5 @@ const LINKS = [
 export function emailQuickLinks(org: { slug?: string | null; modules?: unknown }, appUrl: string): EmailQuickLink[] {
   const base = appUrl.replace(/\/+$/, "");
   if (!base || !org.slug) return [];
-  return LINKS.filter((l) => featureOn(org.modules, l.feature)).map((l) => ({ iconUrl: `${base}/images/email/${l.icon}.png`, label: l.label, href: `${base}/${org.slug}${l.path}` }));
+  return LINKS.filter((l) => featureOn(org.modules, l.feature)).map((l) => ({ iconUrl: `${base}/images/email/${l.icon}.png`, iconUrlOnDark: `${base}/images/email/${l.icon}-white.png`, label: l.label, href: `${base}/${org.slug}${l.path}` }));
 }

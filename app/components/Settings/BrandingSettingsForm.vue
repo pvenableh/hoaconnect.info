@@ -421,15 +421,18 @@
           <template v-if="form.callout.on">
             <div class="branding__callout" :style="calloutLook" data-testid="branding-callout-preview">
               <p class="text-lg font-medium">{{ form.callout.heading.trim() || CALLOUT_HEADING }}</p>
-              <p class="text-sm">{{ form.callout.message.trim() || calloutMessage }}</p>
+              <ul v-if="calloutLinks.length" class="flex flex-wrap justify-center gap-5" aria-label="Links in the callout">
+                <li v-for="l in calloutLinks" :key="l.label" class="grid justify-items-center gap-1 text-xs"><img :src="l.icon" alt="" class="size-4" />{{ l.label }}</li>
+              </ul>
+              <p v-if="form.callout.message.trim()" class="text-sm">{{ form.callout.message.trim() }}</p>
             </div>
             <div class="space-y-2">
               <Label for="callout-heading">Heading</Label>
               <AppInput id="callout-heading" v-model="form.callout.heading" :maxlength="CALLOUT_HEADING_MAX" :placeholder="CALLOUT_HEADING" />
             </div>
             <div class="space-y-2">
-              <Label for="callout-message">Message</Label>
-              <AppTextarea id="callout-message" v-model="form.callout.message" rows="2" :maxlength="CALLOUT_MESSAGE_MAX" :placeholder="calloutMessage" />
+              <Label for="callout-message">Message (optional)</Label>
+              <AppTextarea id="callout-message" v-model="form.callout.message" rows="2" :maxlength="CALLOUT_MESSAGE_MAX" />
               <p class="text-xs text-muted-foreground">{{ calloutNote }}</p>
             </div>
             <div class="space-y-2">
@@ -548,8 +551,8 @@ import type { HoaOrganization, BlockSetting, DirectusFile } from "#core/types/di
 import { DEFAULT_CC_BCC_THRESHOLD } from "#core/shared/email/cc";
 import { FOOTER_TEXT_MAX } from "#core/shared/email/footer-text";
 import { SOCIAL_SITES, readSocialLinks, socialLinksToStore, type SocialKey } from "#core/shared/email/social-links";
-import { CALLOUT_HEADING, CALLOUT_HEADING_MAX, CALLOUT_MESSAGE_MAX, calloutColor, calloutPhotoUrl, calloutToStore, defaultCalloutMessage, readCallout } from "#core/shared/email/callout";
-import { featureOn } from "#core/shared/finance/levels";
+import { CALLOUT_HEADING, CALLOUT_HEADING_MAX, CALLOUT_MESSAGE_MAX, calloutColor, calloutPhotoUrl, calloutToStore, readCallout } from "#core/shared/email/callout";
+import { emailQuickLinks } from "#core/shared/email/quick-links";
 
 const emailLayoutItems = [
   { value: "themed", label: "Themed" },
@@ -954,7 +957,8 @@ const removeCalloutPhoto = () => {
 };
 const ownCalloutPhoto = computed(() => calloutPreview.value || (!removedCallout.value && getFileId(props.settings?.email_callout_image)) || null);
 const boardGetsReplies = computed(() => !!props.organization.email?.trim());
-const calloutMessage = computed(() => defaultCalloutMessage({ replies: boardGetsReplies.value, requests: featureOn(props.organization.modules, "requests") }));
+/** The member page links the email draws in the callout: the parts of the app this community has on. */
+const calloutLinks = computed(() => emailQuickLinks(props.organization, "https://email").map((l) => ({ label: l.label, icon: new URL(l.iconUrlOnDark).pathname })));
 const calloutNote = computed(() =>
   boardGetsReplies.value
     ? "Replies go to your community's email address."
@@ -1096,7 +1100,7 @@ const saveChanges = async () => {
 /* The closing callout as the email draws it: white words on a darkened photo or the community's colour. */
 .branding__callout {
   display: grid;
-  gap: 0.25rem;
+  gap: 0.75rem;
   padding: 2rem 1.25rem;
   background-position: center;
   background-size: cover;

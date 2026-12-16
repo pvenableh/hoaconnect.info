@@ -29,6 +29,12 @@ interface BoardMemberInfo {
   icon?: string;
 }
 
+/** A button under the board's names in a letter. */
+export interface EmailEnclosure {
+  label: string;
+  href: string;
+}
+
 interface EmailTemplateOptions {
   organization: HoaOrganization & {
     settings?: BlockSetting | null;
@@ -78,6 +84,8 @@ interface EmailTemplateOptions {
   signature?: string | null;
   /** Icon links into the app, above the contact line. Classic layout and the text part. */
   quickLinks?: EmailQuickLink[];
+  /** A letter's buttons under the board's names: the papers it carries. The first is the main one. */
+  enclosures?: EmailEnclosure[];
   /** The community's social pages as icons, under the contact line. Classic layout and the text part. */
   socialLinks?: EmailSocialLink[];
   /** "We are here for you", over a photo or a colour, below the board's names and the icon links. Classic layout and the text part. */
@@ -900,6 +908,7 @@ type FooterOptions = Pick<
   | "complianceFooter"
   | "signature"
   | "quickLinks"
+  | "enclosures"
   | "socialLinks"
   | "callout"
 >;
@@ -919,13 +928,54 @@ function formatPhone(phone: string): string {
 
 const CLASSIC_CONTACT_LINK = "text-decoration: none; color: #333333; letter-spacing: 0.5em; font-weight: 700;";
 
-/** The callout's two lines; the default message may carry one link. Plain text in, escaped here. */
-function calloutInner(c: EmailCallout): string {
-  let message = escapeText(c.message);
-  if (c.link) message = message.replace(escapeText(c.link.text), `<a href="${escapeHtml(c.link.href)}" style="color: #ffffff; text-decoration: underline;">${escapeText(c.link.text)}</a>`);
+/** The member page links as one centred table, so they sit together at any width; the icon over its label. */
+function quickLinkCells(links: readonly EmailQuickLink[], onDark: boolean): string {
+  return links
+    .map(
+      (l) =>
+        `<td class="ql" align="center" valign="top" style="padding: 0 22px;"><a href="${escapeHtml(l.href)}" style="color: ${onDark ? "#ffffff" : "#333333"}; text-decoration: none;"><img src="${escapeHtml(onDark ? l.iconUrlOnDark : l.iconUrl)}" alt="" width="16" height="16" style="display: block; margin: 0 auto 6px auto; border: 0; width: 16px; height: 16px;" />${escapeText(l.label)}</a></td>`
+    )
+    .join("");
+}
+
+/** The callout: its heading, the page links, then the admin's own line if they wrote one. Plain text in, escaped here. */
+function calloutInner(c: EmailCallout, links: readonly EmailQuickLink[]): string {
   return `
-            <mj-text align="center" padding="0" font-size="22px" font-weight="500" line-height="1.3" letter-spacing="0.02em" color="#ffffff">${escapeText(c.heading)}</mj-text>
-            <mj-text align="center" padding="8px 0 0 0" font-size="13px" line-height="1.6" color="#ffffff">${message}</mj-text>`;
+            <mj-text align="center" padding="0" font-size="22px" font-weight="500" line-height="1.3" letter-spacing="0.02em" color="#ffffff">${escapeText(c.heading)}</mj-text>${
+              links.length
+                ? `
+            <mj-text align="center" padding="24px 0 0 0" font-size="8px" font-weight="700" line-height="1.5" letter-spacing="0.2em" text-transform="uppercase" color="#ffffff"><table role="presentation" align="center" cellpadding="0" cellspacing="0" border="0" style="margin: 0 auto;"><tr>${quickLinkCells(links, true)}</tr></table></mj-text>`
+                : ""
+            }${
+              c.message
+                ? `
+            <mj-text align="center" padding="${links.length ? "22px" : "8px"} 0 0 0" font-size="13px" line-height="1.6" color="#ffffff">${escapeText(c.message)}</mj-text>`
+                : ""
+            }`;
+}
+
+/** A letter's enclosures: the first button filled, the rest outlined. Columns as wide as their labels, so they sit side by side. */
+function enclosureButtons(enclosures: readonly EmailEnclosure[], color: string): string {
+  return enclosures
+    .map((e, i) => {
+      const look = i === 0 ? `background-color="${color}" color="#ffffff" border="1px solid ${color}"` : `background-color="#ffffff" color="#333333" border="1px solid #8a8a8a"`;
+      return `
+        <mj-column width="${Math.round(e.label.length * 7.2) + 66}px">
+          <mj-button href="${escapeHtml(e.href)}" align="left" ${look} border-radius="0" font-size="14px" font-weight="500" inner-padding="11px 22px" padding="5px 0 5px 10px">${escapeText(e.label)}</mj-button>
+        </mj-column>`;
+    })
+    .join("");
+}
+
+/** Characters of a site address that fit beside the phone, and on one phone line at the widest spacing. */
+const CONTACT_BESIDE_MAX = 16;
+const CONTACT_WIDE_MAX = 22;
+
+/** A site address or phone on one line at any width: a longer one is set tighter and smaller, never broken. */
+function contactLink(href: string, label: string): string {
+  const n = label.length;
+  const fit = n <= CONTACT_WIDE_MAX ? "" : n <= 32 ? " letter-spacing: 0.15em;" : " letter-spacing: 0; font-size: 9px;";
+  return `<a href="${escapeHtml(href)}" style="${CLASSIC_CONTACT_LINK}${fit}${n <= 44 ? " white-space: nowrap;" : ""}">${escapeText(label)}</a>`;
 }
 
 /** The classic footer (_footer-classic partial): see the partial. */
@@ -954,32 +1004,23 @@ function buildClassicFooterMjml(
           .join("")
       : "";
 
+  // Side by side when the address is short enough for it; a longer one has its own line above the phone.
+  const site = homepageUrl ? homepageUrl.replace(/^https?:\/\//i, "").replace(/^www\./i, "").replace(/\/$/, "").toUpperCase() : "";
   const links: string[] = [];
-  if (homepageUrl) {
-    const label = homepageUrl.replace(/^https?:\/\//, "").replace(/\/$/, "").toUpperCase();
-    links.push(`<a href="${escapeHtml(homepageUrl)}" style="${CLASSIC_CONTACT_LINK}">${escapeText(label)}</a>`);
-  }
+  if (homepageUrl) links.push(contactLink(homepageUrl, site));
   const phone = (organization as { phone?: string | null }).phone?.trim();
-  if (phone) {
-    links.push(`<a href="tel:${escapeHtml(phone.replace(/[^\d+]/g, ""))}" style="${CLASSIC_CONTACT_LINK}">${escapeText(formatPhone(phone))}</a>`);
-  }
-  const colWidth = links.length > 1 ? "40%" : "100%";
+  if (phone) links.push(contactLink(`tel:${phone.replace(/[^\d+]/g, "")}`, formatPhone(phone)));
+  const beside = links.length > 1 && site.length <= CONTACT_BESIDE_MAX;
   const contactRow = links
     .map(
       (a) => `
-        <mj-column width="${colWidth}" padding="0">
-          <mj-text align="center" padding="10px 25px 10px 25px" font-size="10px" line-height="1">${a}</mj-text>
+        <mj-column width="${beside ? "40%" : "100%"}" padding="0">
+          <mj-text align="center" padding="10px 8px" font-size="10px" line-height="1">${a}</mj-text>
         </mj-column>`
     )
     .join("");
 
-  // One centred table as wide as its links, so they sit together at any width; the icon over its label.
-  const quickRow = (options.quickLinks ?? [])
-    .map(
-      (l) =>
-        `<td class="ql" align="center" valign="top" style="padding: 0 22px;"><a href="${escapeHtml(l.href)}" style="color: #333333; text-decoration: none;"><img src="${escapeHtml(l.iconUrl)}" alt="" width="16" height="16" style="display: block; margin: 0 auto 6px auto; border: 0; width: 16px; height: 16px;" />${escapeText(l.label)}</a></td>`
-    )
-    .join("");
+  const quickLinks = options.quickLinks ?? [];
 
   // Icons alone, so each names its site for a screen reader and where images are off.
   const socialRow = (options.socialLinks ?? [])
@@ -993,10 +1034,12 @@ function buildClassicFooterMjml(
     CLASSIC_PARTIALS.footer,
     {
       socialRow,
-      calloutInner: options.callout ? calloutInner(options.callout) : "",
+      enclosures: options.enclosures?.length ? enclosureButtons(options.enclosures, resolveLinkColor(options.emailType, organization.settings as BlockSetting | undefined, LETTER_INK)) : "",
+      calloutInner: options.callout ? calloutInner(options.callout, quickLinks) : "",
       calloutPhoto: escapeHtml(options.callout?.photoUrl ?? ""),
       calloutColor: options.callout?.color ?? "",
-      quickRow,
+      // The callout holds the links; without one they stand on their own.
+      quickRow: options.callout ? "" : quickLinkCells(quickLinks, false),
       orgName: v.orgName,
       // A letter runs from the board's names into the links; the rule is the newsletters'.
       rule: !options.signature,
@@ -1425,10 +1468,13 @@ export function buildEmailText(options: EmailTemplateOptions): string {
     text += "\n";
   }
 
+  if (options.enclosures?.length) text += `${options.enclosures.map((e) => `${e.label}: ${e.href}`).join("\n")}\n\n`;
+  if (options.callout) text += `${options.callout.heading}\n`;
   for (const l of options.quickLinks ?? []) text += `${l.label}: ${l.href}\n`;
+  if (options.callout?.message) text += `${options.callout.message}\n`;
+  if (options.callout) text += "\n";
   for (const l of options.socialLinks ?? []) text += `${l.label}: ${l.href}\n`;
-  if (options.quickLinks?.length || options.socialLinks?.length) text += "\n";
-  if (options.callout) text += `${options.callout.heading}\n${options.callout.message}\n${options.callout.link ? `${options.callout.link.href}\n` : ""}\n`;
+  if ((!options.callout && options.quickLinks?.length) || options.socialLinks?.length) text += "\n";
 
   // Footer
   const addressParts = [

@@ -23,7 +23,7 @@
  *      keys and send nothing. `sent_at` and `sent_count` (the emails sent) are
  *      stamped. A failed send is reported in `notice` and never undoes the post.
  * `dryRun` writes nothing and says what posting would do, with `recipients`: the
- * people an email would really reach (their own choices applied, those already
+ * people an email would really reach, with or without an account (their own choices applied, those already
  * told this version left out; none in a demo community), and `notified` for the bell.
  */
 import * as sdk from "@directus/sdk";
@@ -33,7 +33,7 @@ import { paperToPlainText } from "#core/shared/meetings/paper/plain-text";
 import { readBeforeGate, requireOrgId } from "#core/server/utils/area-reads";
 import { meetingByIdSpec } from "#core/server/utils/meeting-audience";
 import { requireMeetingsWork } from "#core/server/utils/meeting-access";
-import { alreadyToldUsers, paperVersionKey, planPaperSend, sendPaperNotice } from "#core/server/utils/meeting-paper-send";
+import { alreadyToldUsers, memberClaim, paperVersionKey, planPaperSend, sendPaperNotice } from "#core/server/utils/meeting-paper-send";
 import { reconcileSignature } from "#core/server/utils/minutes-signature";
 import { reminderSchema } from "#core/server/utils/reminders";
 import { PAPER_PDF_MEETING_FIELDS, paperOrgSpec, storePaperPdf } from "#core/server/utils/meeting-paper-file";
@@ -72,8 +72,8 @@ export default defineEventHandler(async (event) => {
     const plan = await planPaperSend(orgId, meeting);
     const logged = await reminderSchema(getTypedDirectus() as never);
     // Claims are per person for the whole audience, so a person told by any channel is not told again.
-    const told = logged ? await alreadyToldUsers(String(row.id), paperVersionKey(kind, paper.blocks), plan.audience) : new Set<string>();
-    const emailNew = plan.emailTo.filter((u) => !told.has(u)).length;
+    const told = logged ? await alreadyToldUsers(String(row.id), paperVersionKey(kind, paper.blocks), [...plan.audience, ...plan.addresses.map((a) => memberClaim(a.id))]) : new Set<string>();
+    const emailNew = plan.emailTo.filter((u) => !told.has(u)).length + plan.addresses.filter((a) => !told.has(memberClaim(a.id))).length;
     const bellNew = plan.bellTo.filter((u) => !told.has(u)).length;
     return {
       dryRun: true,

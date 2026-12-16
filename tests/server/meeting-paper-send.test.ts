@@ -23,14 +23,16 @@ const state = {
   demo: false,
   logged: true,
   emailSent: undefined as number | undefined,
+  /** Members with no account. */
+  addresses: [] as any[],
 };
 const notify = vi.fn(async (o: any) => ({ bell: o.recipientUserIds.length, push: 0, email: 0 }));
-const email = vi.fn(async (o: any) => state.emailSent ?? o.recipientUserIds.length);
+const email = vi.fn(async (o: any) => state.emailSent ?? o.recipientUserIds.length + o.recipientAddresses.length);
 
-vi.mock("#core/server/utils/notification-events", () => ({ orgAudienceUserIds: async () => state.audience }));
+vi.mock("#core/server/utils/notification-events", () => ({ orgAudienceUserIds: async () => state.audience, orgAudienceWithoutAccounts: async () => state.addresses }));
 vi.mock("#core/server/utils/org-members", () => ({ scopeRecipientsToOrg: async (_o: string, ids: string[]) => ids }));
 vi.mock("#core/server/utils/demo", () => ({ shouldBlockDemoEmail: async () => state.demo }));
-vi.mock("#core/server/utils/email-compliance", () => ({ emailComplianceSchema: async () => ({ members: true }) }));
+vi.mock("#core/server/utils/email-compliance", () => ({ emailComplianceSchema: async () => ({ members: true }), ensureUnsubscribeTokens: async (_d: unknown, m: any[]) => m }));
 vi.mock("#core/server/utils/notify", () => ({ notifyUsers: (o: any) => notify(o) }));
 vi.mock("#core/server/utils/transactional-email", () => ({ sendBrandedTransactionalEmail: (o: any) => email(o) }));
 vi.mock("#core/server/utils/reminders", () => ({
@@ -61,6 +63,7 @@ beforeEach(() => {
   state.demo = false;
   state.logged = true;
   state.emailSent = undefined;
+  state.addresses = [];
   notify.mockClear();
   email.mockClear();
   vi.stubGlobal("useRuntimeConfig", () => ({ public: { appUrl: "https://app.test" } }));
@@ -105,6 +108,35 @@ describe("who it reaches", () => {
     expect(email).not.toHaveBeenCalled();
     expect(notify).toHaveBeenCalledOnce();
     expect(r).toMatchObject({ email: 0, told: 4, demo: true, skipped: null });
+  });
+});
+
+describe("members with no account", () => {
+  const LOU = { id: "m9", email: "lou@x.test", first_name: "Lou", unsubscribe_token: "t" };
+
+  it("are emailed once per version, never belled, and counted", async () => {
+    state.addresses = [LOU];
+    const r = await sendPaperNotice(await input());
+    expect(r).toMatchObject({ told: 5, email: 2, emailFailed: 0 });
+    expect(email.mock.calls[0]![0].recipientAddresses).toEqual([{ email: "lou@x.test", first_name: "Lou", memberId: "m9", unsubscribeToken: "t" }]);
+    expect(notify.mock.calls[0]![0].recipientUserIds).toEqual(["u1", "u2", "u3", "u4"]);
+    expect(await sendPaperNotice(await input())).toMatchObject({ skipped: "already-sent", already: 5 });
+    expect(email).toHaveBeenCalledOnce();
+  });
+
+  it("a community where nobody has an account still gets it", async () => {
+    state.audience = [];
+    state.addresses = [LOU];
+    expect(await sendPaperNotice(await input())).toMatchObject({ skipped: null, told: 1, email: 1, bell: 0 });
+    expect(notify).not.toHaveBeenCalled();
+  });
+
+  it("an address an account holder already has follows that person's choices; a demo community emails nobody", async () => {
+    state.addresses = [{ ...LOU, email: "C@x.test" }]; // u3's, who has email off
+    expect((await planPaperSend("org-a", { target_audience: "all" })).addresses).toEqual([]);
+    state.addresses = [LOU];
+    state.demo = true;
+    expect((await planPaperSend("org-a", { target_audience: "all" })).addresses).toEqual([]);
   });
 });
 

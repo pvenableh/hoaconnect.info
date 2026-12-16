@@ -7,9 +7,8 @@
 
   Variables (core/shared/meetings/paper/email.ts, all escaped): title, subtitle,
   intro, factRows (bullets), paperHeading, paperHtml (the agenda, or the minutes'
-  decisions and action items), moreText, ctaHref, ctaLabel (open it in the app),
-  ctaWidth (the first button's column: its label plus a small gap),
-  pdfHref, pdfLabel (the PDF, linked, never attached; empty when none is stored).
+  decisions and action items), moreText. The buttons (open it, the PDF) are the
+  letter's enclosures: _footer-classic draws them under the board's names.
   From the layout: attention, greeting, titleFont, linkColor.
 --}}
       <!-- Meeting paper -->
@@ -50,17 +49,4 @@
           <mj-text padding="8px 10px 0 10px" font-size="14px" line-height="1.6">{{moreText}}</mj-text>
           {{/if}}
         </mj-column>
-      </mj-section>
-      <!-- Buttons: side by side, stacked on a phone -->
-      <mj-section padding="14px 0 12px 0" text-align="left">
-        {{#if ctaHref}}
-        <mj-column width="{{ctaWidth}}">
-          <mj-button href="{{ctaHref}}" align="left" background-color="{{linkColor}}" color="#ffffff" border="1px solid {{linkColor}}" border-radius="0" font-size="14px" font-weight="500" inner-padding="11px 22px" padding="5px 0 5px 10px">{{ctaLabel}}</mj-button>
-        </mj-column>
-        {{/if}}
-        {{#if pdfHref}}
-        <mj-column width="300px">
-          <mj-button href="{{pdfHref}}" align="left" background-color="#ffffff" color="#333333" border="1px solid #8a8a8a" border-radius="0" font-size="14px" font-weight="500" inner-padding="11px 22px" padding="5px 10px">{{pdfLabel}}</mj-button>
-        </mj-column>
-        {{/if}}
       </mj-section>

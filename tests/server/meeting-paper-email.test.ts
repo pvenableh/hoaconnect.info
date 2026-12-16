@@ -31,9 +31,11 @@ const THEMED = { ...base, settings: { from_name: "Lenox Plaza", header_text: "Yo
 const CLASSIC = { ...base, settings: { ...THEMED.settings, email_layout: "classic" } };
 let org: any = THEMED;
 let boardFails = false;
+let secret = "";
+const PAPER = "1f8fad5b-d9cb-469f-a165-70867728950e";
 const term = (id: string, first: string, last: string, title: string, icon: string | null = null) => ({ id, status: "published", sort: 1, title, icon, term_start: "2020-01-01", term_end: null, hoa_member: { id: `m-${id}`, first_name: first, last_name: last } });
 const BOARD = [term("1", "Lee", "Park", "president", "🌴"), term("2", "Dana", "O'Kim", "treasurer"), term("3", "Sam", "Ortiz", "member")];
-const UNITS = [{ id: "m1", user: "u1", units: [{ is_primary_unit: true, end_date: "2021-01-01", unit_id: { unit_number: "101" } }, { is_primary_unit: false, end_date: null, unit_id: { unit_number: "314" } }] }];
+const UNITS = [{ id: "m1", user: "u1", units: [{ is_primary_unit: true, end_date: "2021-01-01", unit_id: { unit_number: "101" } }, { is_primary_unit: false, end_date: null, unit_id: { unit_number: "314" } }] }, { id: "m9", user: null, units: [{ is_primary_unit: true, end_date: null, unit_id: { unit_number: "207" } }] }];
 
 beforeAll(async () => {
   await import("#core/server/utils/transactional-email");
@@ -43,7 +45,8 @@ beforeEach(async () => {
   sent.length = 0;
   org = THEMED;
   boardFails = false;
-  vi.stubGlobal("useRuntimeConfig", () => ({ public: { appUrl: "https://app.test" }, directus: { url: "https://d.test", staticToken: "t" } }));
+  secret = "";
+  vi.stubGlobal("useRuntimeConfig", () => ({ public: { appUrl: "https://app.test" }, payLinkSecret: secret, directus: { url: "https://d.test", staticToken: "t" } }));
   for (const m of ["info", "warn", "log"] as const) vi.spyOn(console, m).mockImplementation(() => {});
   const directus = fakeDirectus(new MemoryStore(), { org: THEMED, members: [] });
   const request = directus.request.bind(directus);
@@ -53,7 +56,7 @@ beforeEach(async () => {
       if (boardFails) throw new Error("403");
       return BOARD;
     }
-    if (op.op === "readItems" && op.collection === "hoa_members" && op.query?.filter?.user) return UNITS;
+    if (op.op === "readItems" && op.collection === "hoa_members" && (op.query?.filter?.user || op.query?.filter?._or)) return UNITS;
     if (op.op === "readUsers") return [{ id: "u1", email: "pat@example.com", first_name: "Pat", notification_preferences: null }].filter((u) => (op.query?.filter?.id?._in ?? []).includes(u.id));
     return request(op);
   };
@@ -75,7 +78,7 @@ async function send(kind: "agenda" | "minutes", over: Record<string, any> = {}) 
   });
   const n = await sendBrandedTransactionalEmail({
     organizationId: "org-a", recipientUserIds: ["u1"], subject: p.subject, heading: p.heading, bodyHtml: p.bodyHtml,
-    cta: p.cta, emailType: "notice", category: "meeting", contentPartial: p.contentPartial, letter: true, preheader: p.preheader,
+    enclosures: p.enclosures, emailType: "notice", category: "meeting", contentPartial: p.contentPartial, letter: true, preheader: p.preheader,
   });
   const dir = process.env.DUMP_PAPER_EMAIL;
   if (dir) {
@@ -132,20 +135,21 @@ describe.each([
     // People reply to the email: it goes to the community's address.
     expect(sent[0].replyTo).toEqual({ email: "office@lenox.test", name: "Lenox Plaza" });
     expect(html).not.toContain("Email the board");
-    expect(html).toContain('src="https://app.test/images/email/request.png"');
+    expect(html).toContain('src="https://app.test/images/email/request-white.png"');
     expect(html).toContain('href="https://app.test/lenox/requests?new=request"');
     expect(html).toMatch(/requests\?new=request"[^>]*><img[^>]*>Request<\/a>/);
     expect(html).toContain("We are here for you");
     expect(html).toContain("/assets/hero-id?width=1160");
     // Square corners: classic Outlook draws no others, so every inbox gets the same email.
     expect(html.match(/border-radius:\s*[1-9][^;"]*/g) ?? []).toEqual([]);
-    // The board's names, the links, then the callout, in both parts.
+    // The board's names, the buttons, the callout, then the links inside it, in both parts.
     for (const part of [html, text]) {
-      const at = ["Ortiz", "/requests?new=request", "We are here for you"].map((w) => part.lastIndexOf(w));
+      const at = ["Ortiz", "Open the agenda", "Download the PDF", "We are here for you", "/requests?new=request"].map((w) => part.lastIndexOf(w));
       expect(at).toEqual([...at].sort((a, b) => a - b));
       expect(at[0]).toBeGreaterThan(-1);
     }
-    expect(text).toContain("We are here for you\nQuestions, concerns or ideas? Reply to this email");
+    for (const part of [html, text]) expect(part).not.toContain("Questions, concerns or ideas");
+    expect(text).toContain("We are here for you\nRequest: ");
     expect(html).toContain('href="https://www.instagram.com/lenox"');
     expect(html).toContain('alt="YouTube"');
     expect(html).not.toContain("evil.test");
@@ -176,10 +180,66 @@ describe.each([
     const { html, text } = sent[0];
     for (const gone of ["tel:", "mailto:", "instagram", "youtube", "null", "undefined"]) expect(html.toLowerCase()).not.toContain(gone);
     expect(text).not.toMatch(/null|undefined|Instagram/);
-    // No address for a reply, so the callout offers a request; no photo, so the community's colour.
-    expect(html).not.toContain("Reply to this email");
-    expect(html).toContain(">Send a request</a>");
+    // No photo, so the community's colour.
+    expect(html).toContain("We are here for you");
     expect(html).not.toContain("/assets/");
+  });
+
+  it("the links stand on their own when the callout is off, and an admin's own line shows under them", async () => {
+    org = { ...which, settings: { ...which.settings, email_callout: { off: true } } };
+    await send("agenda");
+    expect(sent[0].html).not.toContain("We are here for you");
+    expect(sent[0].html).toContain("/images/email/request.png");
+    org = { ...which, settings: { ...which.settings, email_callout: { message: "Office hours are 9 to 5." } } };
+    await send("agenda");
+    expect(sent[1].html.indexOf("Office hours")).toBeGreaterThan(sent[1].html.indexOf("request-white.png"));
+  });
+
+  it.each([
+    ["https://www.1033lenox.com/", "1033LENOX.COM", true],
+    ["https://www.hoaconnect.info/payments-test", "HOACONNECT.INFO/PAYMENTS-TEST", false],
+  ])("the site %s and the phone stay on one line each", async (homepage_url, label, beside) => {
+    org = { ...which, settings: { ...which.settings, homepage_url } };
+    await send("agenda");
+    const { html } = sent[0];
+    expect(html).toMatch(new RegExp(`white-space: nowrap;">${label.replace(/[./]/g, "\\$&")}</a>`));
+    const between = html.slice(html.indexOf(`>${label}<`), html.indexOf("305.555.0142"));
+    expect(between.includes("mj-column-per-100")).toBe(!beside);
+  });
+
+  it("the building graphic closes the email", async () => {
+    org = { ...which, settings: { ...which.settings, footer_image: "building-id", homepage_url: "https://lenox.test" } };
+    await send("agenda");
+    const { html } = sent[0];
+    expect(html).toContain("/assets/building-id?width=1200&format=png");
+    expect(html.indexOf("building-id")).toBeGreaterThan(html.indexOf("305.555.0142"));
+  });
+
+  it("both buttons open without an account, except a board-only meeting's", async () => {
+    secret = Buffer.alloc(32, 7).toString("base64");
+    await send("agenda", { paperId: PAPER });
+    const { html } = sent[0];
+    expect(html).toMatch(/href="https:\/\/app\.test\/files\/paper\/[\w-]{50}\?open=1"/);
+    expect(html).toMatch(/href="https:\/\/app\.test\/files\/paper\/[\w-]{50}"/);
+    expect(html).not.toContain(`/files/${FILE}`);
+    await send("agenda", { paperId: PAPER, meeting: { ...MEETING, target_audience: "board_members" } });
+    expect(sent[1].html).not.toContain("/files/paper/");
+    expect(sent[1].html).toContain(`/files/${FILE}`);
+  });
+
+  it("a member with no account gets the same letter, with their unit and their own unsubscribe link", async () => {
+    const { sendBrandedTransactionalEmail } = await import("#core/server/utils/transactional-email");
+    const p = paperEmailParts({ kind: "agenda", status: "posted", blocks: sampleAgenda(), meeting: MEETING, org, pdfFileId: FILE, revised: false });
+    const token = "a".repeat(32);
+    const n = await sendBrandedTransactionalEmail({
+      organizationId: "org-a", recipientUserIds: [], recipientAddresses: [{ email: "lou@example.com", first_name: "Lou", memberId: "m9", unsubscribeToken: token }],
+      subject: p.subject, bodyHtml: p.bodyHtml, enclosures: p.enclosures, emailType: "notice", category: "meeting", contentPartial: p.contentPartial, letter: true,
+    });
+    expect(n).toBe(1);
+    expect(sent[0].to).toBe("lou@example.com");
+    expect(sent[0].html).toContain("To the attention of <strong>Lou</strong> @ unit <strong>207</strong>");
+    expect(sent[0].html).toContain(`/unsubscribe?token=${token}`);
+    expect(sent[0].headers["List-Unsubscribe"]).toContain(token);
   });
 
   it("still goes out, unsigned by name, when the board can't be read", async () => {

@@ -31,12 +31,12 @@ export const PAPER_PDF_MEETING_FIELDS = [
   "attendees.id", "attendees.hoa_member.first_name", "attendees.hoa_member.last_name", "attendees.role_at_meeting", "attendees.attendance",
 ] as const;
 
-/** The community: its name, zone, logo and accent. */
+/** The community: its name, address in the app, zone, logo and accent. */
 export function paperOrgSpec(orgId: string): ReadSpec {
   return {
     collection: "hoa_organizations",
     filter: { id: { _eq: orgId } },
-    fields: ["id", "name", "timezone", "settings.logo", "settings.colors"],
+    fields: ["id", "name", "slug", "timezone", "settings.logo", "settings.colors"],
     limit: 1,
   };
 }
@@ -197,4 +197,30 @@ export async function refreshPaperPdfs(orgId: string, meetingId: string, userId:
     console.warn("[meeting-papers] PDFs not refreshed:", e?.message ?? String(e));
     return 0;
   }
+}
+
+/**
+ * The posted paper's PDF: the stored file, or one drawn now from the posted blocks when none is stored.
+ * The PDF route and the emailed link (meeting-paper-link.ts) both answer with this; each has already
+ * decided that the caller may have it.
+ */
+export async function postedPaperPdf(o: { orgId: string; meeting: Record<string, any>; org: Record<string, any> | null | undefined; row: Record<string, any>; kind: PaperKind; userId: string }): Promise<Buffer> {
+  const { row } = o;
+  const src: PaperPdfSource = {
+    orgId: o.orgId,
+    meeting: o.meeting,
+    org: o.org,
+    kind: o.kind,
+    status: row.status,
+    blocks: storedBlocks(row.posted_blocks),
+    postedAt: row.posted_at,
+    revisedAt: row.revised_at,
+    approvedAt: row.status === "approved" ? row.approved_at : null,
+  };
+  // Signed minutes: only a signature that matches what they print now is drawn. A stale one is withdrawn here
+  // and the stored file is drawn again without it, so a link to the file stops carrying it too.
+  const signed = o.kind === "minutes" ? await reconcileSignature({ ...src, paperId: String(row.id) }, { withdraw: true }) : null;
+  const signature = signed?.view ? { line: signed.view.line } : null;
+  if (signed?.withdrew) await storePaperPdf({ ...src, signature, paperId: String(row.id), userId: o.userId, oldFileId: pdfFileIdOf(row) });
+  return (await readStoredPaperPdf(pdfFileIdOf(row))) ?? (await drawPaperPdf({ ...src, signature }));
 }
