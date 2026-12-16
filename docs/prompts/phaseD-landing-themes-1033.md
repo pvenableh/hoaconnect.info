@@ -1,6 +1,7 @@
 # Track D — per-tenant landing themes + 1033 migration
 
-Status: **landing theming done; 1033 migration scaffolded, not run.**
+Status: **done.** Landing theming shipped; 1033 Lenox was migrated 2026-08-22 and published 2026-11-17
+(`docs/ROADMAP.md`, Phase 4). The steps below are kept as written before the run.
 
 ## 1. Per-tenant landing themes — DONE
 

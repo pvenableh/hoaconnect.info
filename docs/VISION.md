@@ -244,6 +244,9 @@ literally says *"HOA-Connect-style apex + slug"*). Port them back, hardened:
 
 ## Roadmap (solo-builder; every phase ships and sells alone)
 
+**Where each stands (2026-12-15):** 1 is code-complete and waits on Stripe Connect activation; 2 to 5 shipped in
+August 2026; 6 is partly shipped; 7 is ongoing. Detail: [ROADMAP.md](ROADMAP.md).
+
 | Phase | Scope | What ships | Sellable as | Depends on |
 |---|---|---|---|---|
 | **1. Harden & activate payments** | M | Connect security fix (first, regardless), tests, runbook, pilot org, opening balances | "Dues into your own Stripe account" | — |

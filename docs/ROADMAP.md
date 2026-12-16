@@ -36,14 +36,14 @@ and waits on Stripe dashboard steps.
 6. 👤 **Demos and pilots** — look over the re-seeded `/demo` and `/demo-classic`, delete the
    transition fixture after its AI check, turn reminders on per pilot community.
 7. **Code gaps** (no operator needed):
-   - Tests for the landing builder's UI. (Its Save has no server route: it writes to
-     Directus from the client, gated by `/api/hoa/find`'s `admin_view`, which is tested.)
+   - ~~Tests for the landing builder's UI~~ — closed 2026-12-15: the page's load, Save, Undo and
+     AI draft are in `tests/components/landing-builder-page.test.ts`, beside the controls and walk tests.
    - Delegation covers every area but activity and contact_platform: inquiries,
      violations, directory, communications and meetings got their routes on 2026-11-26
      ([spec-delegation.md](spec-delegation.md) lists what stays with admins).
-   - Directus-side enforcement of comment/reaction rules lives in `scripts/lib/*` and
-     `setup-directus-permissions.ts`; `core/app/config/commentCapabilities.ts` only shapes
-     the UI. Worth one written map of which rule lives where.
+   - ~~One written map of the comment and reaction rules~~ — closed 2026-12-15:
+     [comment-rules.md](comment-rules.md).
+   - **Phone line add-on** — planned, not started: [plan-phone-line.md](plan-phone-line.md).
 8. **Later, by decision:** marketing split to `app.hoaconnect.info`
    ([plan-marketing-split.md](plan-marketing-split.md)); caching the public `hoa/find`
    and more Directus instances ([prompts/perf-batch-next-routes.md](prompts/perf-batch-next-routes.md)).
@@ -235,7 +235,7 @@ Port Earnest's design system into HOA Connect, additively.
 - [x] Per-tenant landing theme (`settings.theme` → `forceThemeStyle` on `[slug]/index.vue`; cc1ea0ce)
 - [x] 1033 Lenox migrated as a tenant (`scripts/migrate-1033.ts`; 7ca26a5c and ed8775ee, 2026-08-22;
       published e050f0d3, 2026-11-17). [prompts/phaseD-landing-themes-1033.md](prompts/phaseD-landing-themes-1033.md)
-      still says "scaffolded, not run"; it predates the run.
+      has the steps.
 
 ### Phase 5 — Universal comments/reactions + Requests system (one-stop-shop) — SHIPPED (2026-06-04)
 Prompt: `docs/prompts/phase5-comments-reactions-requests.md`. The channels feature
@@ -252,7 +252,7 @@ HOA requests/tickets workflow on top.
       offers; Directus enforcement lives in `create-comments-collections.ts`,
       `scripts/lib/admin-scope-perms.ts` (writes through posts_in) and
       `scripts/lib/shared-write-validations.ts` (members can't write `is_internal`), applied by
-      `setup-directus-permissions.ts`. Enforced, but split across files rather than one map.
+      `setup-directus-permissions.ts`. Which rule lives where: [comment-rules.md](comment-rules.md).
 - [x] **Requests/Tickets** (dead5ee2; `scripts/create-requests-collections.ts`,
       `core/app/config/requestWorkflows.ts` with 6 types, a drag work board 2026-11-22) — single `hoa_requests` collection (Tier 1) with a `type`
       discriminator (maintenance / ARC / violation / complaint / task), shared
@@ -284,14 +284,12 @@ Re-checked 2026-11-26.
   `stripe-webhook-replay`, `stripe-mode`, `billing-band-route`, `signup-band`, `band-prices`,
   `reband`, `billing-engine`, …), as are channels, requests and projects, and now the AI
   chat route (`ai-chat-route`), ledger retrieval and indexing (`ledger-retrieval`) and the
-  landing builder's AI wizard (`landing-ai-generate`), 2026-11-26. **Still untested:** the
-  landing builder's UI. Its Save writes to Directus from the client (no server route); the
-  `admin_view` gate it relies on is covered in `public-org-fields`.
+  landing builder's AI wizard (`landing-ai-generate`), 2026-11-26, and the landing builder's
+  page (`landing-builder-page`), 2026-12-15. Its Save writes to Directus from the client (no server
+  route); the `admin_view` gate it relies on is covered in `public-org-fields`.
 - ~~`settings/subscription.vue` predates band pricing~~ — reconciled: the page reads
   `/api/org/billing/band` and subscribes through `/api/stripe/subscribe-band`, which saves
   `stripe_customer_id` before creating the subscription (2a6e2027, 2026-11-05). Only the app's
   own Manage billing button is unverified (GTM checklist §3).
-- Stale docs: [prompts/phaseD-landing-themes-1033.md](prompts/phaseD-landing-themes-1033.md) ("scaffolded,
-  not run") and [VISION.md](VISION.md)'s phase table, which records no status (by the commit log:
-  Phase 1 code-complete, not activated; Phases 2–5 shipped Aug 2026; Phase 6 partly shipped;
-  Phase 7 ongoing).
+- ~~Stale docs~~ — the 1033 migration prompt and [VISION.md](VISION.md)'s phase table now say where
+  each stands (2026-12-15).
