@@ -27,7 +27,7 @@ const { selectedOrgId } = await useSelectedOrg();
 const phone = usePhoneLayout();
 
 const {
-  saving, posting, approving, signature, maySign, signPlanMessage, signing, sign, loaded, loadError, meeting, members, allMeetings, paper, mayApprove, blocks, origin, conflict, dirty, save, keepMine, useTheirs,
+  saving, posting, approving, signature, maySign, signPlanMessage, signing, sign, reloadSigning, loaded, loadError, meeting, members, allMeetings, paper, mayApprove, blocks, origin, conflict, dirty, save, keepMine, useTheirs,
   copyMine, showPost, sendNotice, notice, revising, published, empty, canPost, startPost, confirmPost, approve, statusLine,
 } = useMeetingPaper({
   meetingId: props.meetingId,
@@ -92,8 +92,8 @@ const approvingAt = computed(() => {
 
 const showSign = ref(false);
 async function confirmSign(name: string) {
-  if (await sign(name)) showSign.value = false;
-  else showSign.value = false;
+  await sign(name);
+  showSign.value = false;
 }
 
 async function confirmApprove(date: string, atMeeting: string | null) {
@@ -127,6 +127,8 @@ async function setQuorum(value: "met" | "not_met" | null) {
     }
   });
   if (!ok) meeting.value = { ...meeting.value, quorum: before };
+  // A signature on these minutes is withdrawn by the change: read it again so the page does not keep showing it.
+  else if (signature.value) await reloadSigning();
 }
 const formatDateTime = (d: string) =>
   new Date(d).toLocaleString("en-US", { weekday: "short", month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" });

@@ -296,6 +296,12 @@ MP.2 and MP.5 are the two large ones. MP.5 depends only on MP.0, so it can be bu
   a changed version can be sent again. **Not proven:** delivery. `OUTBOUND_EMAIL_ONLY_TO` was left on and
   held all 14 messages before SendGrid, and the app counted them as sent. Push reached nobody (0 in every
   run), and the send was not tried with a bounced address.
+- **MP.8, signing (branch `claude/mp-8-signing-7722cf`).** Walked on Harborview Lofts at 1280 and 375: approved as the
+  demo admin; the board member (a director, not an admin) signed from the member's Meetings page and was printed as
+  "Director"; the owner saw the name, role and date and no button; the PDF page was read as an image, signed and then with
+  the blank Secretary and Date lines back after the quorum changed (same file id); signed again as admin ("Administrator").
+  Everything made was removed afterwards, signature rows included. Not walked: the plan refusal (the demo is a free account)
+  and a signature withdrawn by a change made straight to Directus (covered by the tests).
 - **Found and fixed:** a board member who is not an admin could not reach Mark approved (it is now also
   on the Meetings page); an approval could land on changes the approver had not read (now a 409);
   Post could be pressed before the count was in, and then told nobody; callout colours used theme
