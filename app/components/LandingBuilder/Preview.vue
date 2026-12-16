@@ -18,9 +18,15 @@ const props = defineProps<{
   mode?: string;
   /** Ink + accent ramp ("default" | "gold"). */
   palette?: string;
+  /** The section being edited, by its id on the page: the preview goes to it. */
+  focus?: string | null;
 }>();
 
-const emit = defineEmits<{ (e: "reload"): void }>();
+const emit = defineEmits<{
+  (e: "reload"): void;
+  /** A section clicked in the preview, by its id on the page ("top" for the hero). */
+  (e: "pick", id: string): void;
+}>();
 const slots = useSlots();
 const own = computed(() => !!slots.default);
 
@@ -59,7 +65,7 @@ function post() {
   if (!win) return;
   // A plain copy: the draft's nested blocks are reactive proxies, which
   // postMessage can't clone (DataCloneError, and the preview never updates).
-  const payload = JSON.parse(JSON.stringify({ ...props.draft, theme: props.theme, mode: props.mode }));
+  const payload = JSON.parse(JSON.stringify({ ...props.draft, theme: props.theme, mode: props.mode, focus: props.focus ?? null }));
   win.postMessage({ type: "landing-preview", payload }, window.location.origin);
 }
 
@@ -69,6 +75,7 @@ function onMessage(e: MessageEvent) {
     ready.value = true;
     post();
   }
+  if (e.data?.type === "landing-preview-pick" && e.source === iframe.value?.contentWindow) emit("pick", String(e.data.id));
 }
 
 // Push on every draft / theme / device change. Debounced with setTimeout (NOT
@@ -78,7 +85,7 @@ function onMessage(e: MessageEvent) {
 // fallback cover the initial state, so user-driven toggles always land.
 let postTimer: ReturnType<typeof setTimeout> | null = null;
 watch(
-  () => [props.draft, props.theme, device.value],
+  () => [props.draft, props.theme, props.focus, device.value],
   () => {
     if (postTimer) return;
     postTimer = setTimeout(() => {

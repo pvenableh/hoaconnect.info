@@ -5,7 +5,7 @@
 import { useLandingBuilderContext } from "#core/app/composables/useLandingBuilder";
 
 const { site, org, fileUrl } = useLandingBuilderContext();
-const open = ref(false);
+const open = defineModel<boolean>("open", { default: false });
 
 const bgSrc = computed(() => (site.hero.bgId ? fileUrl(site.hero.bgId, "small") : ""));
 const eyebrow = computed(() =>
@@ -14,14 +14,14 @@ const eyebrow = computed(() =>
 </script>
 
 <template>
-  <div class="rounded-xl border t-border t-bg overflow-hidden">
+  <div class="scroll-mt-[calc(var(--app-chrome-h,4rem)+4.5rem)] rounded-xl border t-border t-bg overflow-hidden">
     <!-- Header row (mirrors a block card, but pinned) -->
     <div class="flex items-center gap-2 px-2.5 py-2">
       <span class="w-6 h-6 rounded-md flex items-center justify-center t-bg-subtle t-text-muted shrink-0" title="Always first">
         <Icon name="lucide:pin" class="w-3.5 h-3.5" />
       </span>
       <Icon name="lucide:panel-top" class="w-4 h-4 t-text-accent shrink-0" />
-      <div class="min-w-0 flex-1">
+      <div class="min-w-0 flex-1 cursor-pointer" @click="open = !open">
         <div class="text-sm font-medium t-text truncate">Top of the page</div>
         <div class="text-xs t-text-muted truncate">{{ site.hero.title || org?.name }}</div>
       </div>

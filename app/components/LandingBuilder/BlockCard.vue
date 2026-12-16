@@ -10,6 +10,7 @@
 import type { LandingBlock, LandingBlockType } from "#core/shared/utils/landing";
 import { SECTION_KINDS, type SectionKind, type SketchKind } from "#core/shared/landing/sketches";
 import { contentKind, photoLimit } from "#core/shared/landing/section-kinds";
+import { useOptionalLandingBuilderContext } from "#core/app/composables/useLandingBuilder";
 import { usePhotoDrop } from "#core/app/composables/usePhotoDrop";
 import { toast } from "vue-sonner";
 
@@ -54,14 +55,30 @@ const subtitle = computed(() => props.subtitle ?? (title.value === meta.value.la
 const sketch = computed(() => (props.icon ? undefined : meta.value.sketch));
 const iconName = computed(() => props.icon ?? meta.value.icon);
 
-// Photos dropped anywhere on a written section's card, open or closed, join it.
+// Photos dropped anywhere on a written section's card, open or closed, join it;
+// on the Gallery's, its hand-picked photos (a Closing without a Gallery section
+// edits those as its strip).
+const ctx = useOptionalLandingBuilderContext();
+const intoGallery = computed(
+  () =>
+    !!ctx &&
+    (props.block.type === "gallery" ||
+      (props.block.type === "contact" && props.block.look === "closing" && !!ctx.landing.value.gallery && !ctx.builder.has("gallery")))
+);
+const takesPhotos = computed(() => props.block.type === "content" || intoGallery.value);
 const { addFiles, status: dropStatus } = usePhotoDrop((ids) => {
+  if (intoGallery.value) {
+    ctx?.builder.ensureGallery().images.push(...ids);
+    return;
+  }
   const block = props.block as LandingBlock;
   block.images = [...(block.images ?? []), ...ids.map((file) => ({ file, caption_title: "", caption_body: "", fit: "cover" as const }))];
 });
 function onFiles(files: File[]) {
-  if (props.block.type !== "content") return void toast.error("This section doesn't take photos here. Drop them on a written section.");
-  if (!photoLimit(props.block.layout)) return void toast.error("A Numbers section doesn't show photos. Drop them on another section.");
+  if (!takesPhotos.value) return void toast.error("This section doesn't take photos here. Drop them on a written section or the Gallery.");
+  if (intoGallery.value && ctx?.landing.value.gallery?.source === "folder")
+    return void toast.error("These photos come from a folder. Add the photos to that folder, or switch to Picked by hand.");
+  if (props.block.type === "content" && !photoLimit(props.block.layout)) return void toast.error("A Numbers section doesn't show photos. Drop them on another section.");
   emit("update:expanded", true);
   void addFiles(files);
 }
@@ -75,7 +92,7 @@ function onFiles(files: File[]) {
     :class="{ 'opacity-60': !block.enabled }"
     @files="onFiles"
   >
-    <p v-if="over && block.type === 'content'" class="px-3 py-2 text-sm t-text-accent">Drop to add your photos</p>
+    <p v-if="over && takesPhotos" class="px-3 py-2 text-sm t-text-accent">Drop to add your photos</p>
     <div class="flex items-center gap-2 px-2.5 py-2">
       <!-- A span, not a button: Firefox won't start a drag on a button. Canvas moves the section on the arrow keys. -->
       <span
@@ -87,14 +104,17 @@ function onFiles(files: File[]) {
       >
         <Icon name="lucide:grip-vertical" class="w-4 h-4" />
       </span>
-      <LandingBuilderSketch v-if="sketch" :kind="sketch" class="w-12 shrink-0 rounded border t-border t-text" />
-      <Icon v-else :name="iconName" class="w-4 h-4 t-text-accent shrink-0" />
-      <div class="min-w-0 flex-1">
-        <div class="text-sm font-medium t-text truncate">{{ title }}</div>
-        <div class="text-xs t-text-muted truncate">{{ dropStatus || subtitle }}</div>
-        <div v-if="warning" class="text-xs text-destructive flex items-center gap-1 mt-0.5">
-          <Icon name="lucide:triangle-alert" class="w-3.5 h-3.5 shrink-0" />
-          <span class="truncate">{{ warning }}</span>
+      <!-- The whole name opens the section; the pencil does the same from the keyboard. -->
+      <div class="flex min-w-0 flex-1 cursor-pointer items-center gap-2" data-testid="section-name" @click="emit('update:expanded', !expanded)">
+        <LandingBuilderSketch v-if="sketch" :kind="sketch" class="w-12 shrink-0 rounded border t-border t-text" />
+        <Icon v-else :name="iconName" class="w-4 h-4 t-text-accent shrink-0" />
+        <div class="min-w-0 flex-1">
+          <div class="text-sm font-medium t-text truncate">{{ title }}</div>
+          <div class="text-xs t-text-muted truncate">{{ dropStatus || subtitle }}</div>
+          <div v-if="warning" class="text-xs text-destructive flex items-center gap-1 mt-0.5">
+            <Icon name="lucide:triangle-alert" class="w-3.5 h-3.5 shrink-0" />
+            <span class="truncate">{{ warning }}</span>
+          </div>
         </div>
       </div>
 

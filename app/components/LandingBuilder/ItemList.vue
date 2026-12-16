@@ -29,6 +29,20 @@ function make(line = ""): LandingFeature {
   return { icon: props.icons ? iconFor(line) : "", wide: false, ...words };
 }
 
+// Words typed into an empty row get their icon when the admin leaves it, as a
+// pasted line does. A row that already had words, or whose icon was chosen
+// (even "No icon"), is left alone.
+const fresh = new WeakSet<object>();
+function onRowFocus(item: LandingFeature) {
+  if (props.icons && !item.icon && !wordsOf(item)) fresh.add(toRaw(item));
+}
+const onIconChosen = (item: LandingFeature) => void fresh.delete(toRaw(item));
+function onRowLeave(item: LandingFeature) {
+  if (item.icon || !wordsOf(item) || !fresh.has(toRaw(item))) return;
+  const icon = iconFor(wordsOf(item));
+  if (icon) item.icon = icon;
+}
+
 type RowsApi = { insert: (at: number, items: LandingFeature[]) => void; remove: (index: number) => void; focusRow: (index: number) => Promise<void> };
 const rows = ref<RowsApi | null>(null);
 
@@ -61,8 +75,8 @@ function onPaste(e: ClipboardEvent, index: number) {
 <template>
   <LandingBuilderRows ref="rows" v-model="model" :noun="noun" :name-of="nameOf">
     <template #default="{ item, index }">
-      <LandingBuilderIconPicker v-if="icons" v-model="item.icon" :text="wordsOf(item)" :label="`Icon for ${nameOf(item)}`" />
-      <div class="min-w-0 flex-1 space-y-1">
+      <LandingBuilderIconPicker v-if="icons" v-model="item.icon" :text="wordsOf(item)" :label="`Icon for ${nameOf(item)}`" @update:model-value="onIconChosen(item)" />
+      <div class="min-w-0 flex-1 space-y-1" @focusin="onRowFocus(item)" @focusout="onRowLeave(item)">
         <AppInput
           v-if="showTitle(item)"
           v-model="item.title"

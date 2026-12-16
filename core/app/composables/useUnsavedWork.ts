@@ -44,3 +44,15 @@ export function useUnsavedWork() {
 
   return { guardUnsaved, hasUnsavedWork, count };
 }
+
+/**
+ * The browser's own "Leave site?" on refresh, close or a typed address while
+ * `isDirty`. Route changes inside the app are the page's to ask about.
+ */
+export function useLeaveWarning(isDirty: Ref<boolean> | ComputedRef<boolean>) {
+  const warn = (e: BeforeUnloadEvent) => {
+    if (isDirty.value) e.preventDefault();
+  };
+  onMounted(() => window.addEventListener("beforeunload", warn));
+  onBeforeUnmount(() => window.removeEventListener("beforeunload", warn));
+}

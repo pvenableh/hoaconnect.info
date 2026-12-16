@@ -6,6 +6,7 @@
 <template>
   <section
     v-if="organization?.show_board !== false"
+    id="board"
     class="landing-section py-24 sm:py-36 t-bg border-t t-border"
   >
     <div class="container mx-auto px-6">

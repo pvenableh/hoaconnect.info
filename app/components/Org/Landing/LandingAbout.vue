@@ -4,7 +4,7 @@
   ordered/toggled in the unified block list.
 -->
 <template>
-  <section v-if="aboutText" class="landing-section py-24 sm:py-36 t-bg">
+  <section v-if="aboutText" id="about" class="landing-section py-24 sm:py-36 t-bg">
     <div class="container mx-auto px-6">
       <div class="reveal max-w-3xl mx-auto text-center">
         <p class="landing-eyebrow mb-5">The Community</p>

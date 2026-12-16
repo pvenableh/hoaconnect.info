@@ -36,6 +36,7 @@ vi.stubGlobal("useOrgNavigation", () => ({ buildOrgPath: (p: string) => p, navig
 vi.stubGlobal("useRuntimeConfig", () => ({ public: { directus: { url: "" } } }));
 vi.stubGlobal("useSelectedOrg", async () => ({ selectedOrgId: ref("org1"), currentOrg: ref({ organization: { id: "org1" } }) }));
 vi.stubGlobal("useUnsavedWork", () => ({ guardUnsaved: () => {} }));
+vi.stubGlobal("useLeaveWarning", () => {});
 vi.stubGlobal("useAiAccess", () => ({ can: () => false }));
 vi.stubGlobal("useDirectusItems", (c: string) => (items[c] ??= { create: vi.fn(), update: vi.fn(async () => ({})), remove: vi.fn(), list: vi.fn(async () => []) }));
 vi.stubGlobal("useDirectusFiles", () => ({ upload: vi.fn() }));
@@ -243,6 +244,6 @@ describe("a gallery picture", () => {
     Object.defineProperty(input.element, "files", { value: [new File(["x"], "a.png", { type: "image/png" })] });
     await input.trigger("change");
     await flushPromises();
-    expect(toast.error).toHaveBeenCalledWith("Image upload failed");
+    expect(toast.error).toHaveBeenCalledWith("a.png couldn't be added. Try it again.");
   });
 });

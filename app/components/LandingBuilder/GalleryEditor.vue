@@ -1,38 +1,29 @@
 <script setup lang="ts">
 // Inline editor for the Gallery section (single instance; lives on
 // landing.gallery). Hand-picked images (upload/library) or a live storage folder.
+// The Closing shows the same photos as a strip and edits them here too (`strip`).
 import { useLandingBuilderContext } from "#core/app/composables/useLandingBuilder";
 import type { PickedFile } from "#core/app/composables/useOrgStorage";
-import { toast } from "vue-sonner";
-import { PREPARING_PHOTO, WEB_PHOTO_TYPES, fitForUpload } from "#core/app/utils/photo-upload";
+import { usePhotoDrop } from "#core/app/composables/usePhotoDrop";
 
-const { landing, builder, uploadImage, fileUrl } = useLandingBuilderContext();
+defineProps<{ strip?: boolean }>();
+const { landing, builder, fileUrl } = useLandingBuilderContext();
 const g = computed(() => builder.ensureGallery());
 
-const saving = useSaving();
-/** A photo being redrawn to fit the 4 MB upload cap (fitForUpload). */
-const preparing = ref(false);
-async function onUpload(e: Event) {
-  const picked = (e.target as HTMLInputElement).files?.[0];
-  (e.target as HTMLInputElement).value = "";
-  if (!picked) return;
-  await saving.run(async () => {
-    try {
-      const ready = await fitForUpload(picked, { types: WEB_PHOTO_TYPES, preparing });
-      if (ready.error) {
-        toast.error(ready.error);
-        return;
-      }
-      const id = await uploadImage(ready.file, "Gallery image");
-      if (id) g.value.images.push(id);
-    } catch {
-      toast.error("Image upload failed");
-    }
-  });
+/** A photo already in the strip isn't added twice. */
+const add = (ids: string[]) => (g.value.images = [...new Set([...g.value.images, ...ids])]);
+const { addFiles, busy, status } = usePhotoDrop(add);
+function onChoose(e: Event) {
+  const input = e.target as HTMLInputElement;
+  const files = [...(input.files ?? [])];
+  input.value = "";
+  void addFiles(files);
 }
-function onPick(files: PickedFile[]) {
-  for (const f of files) if (f?.id) g.value.images.push(f.id);
-}
+const onPick = (files: PickedFile[]) => add(files.map((f) => f?.id).filter((id): id is string => !!id));
+const photos = computed({
+  get: () => g.value.images.map((id) => ({ id })),
+  set: (next) => (g.value.images = next.map((p) => p.id)),
+});
 
 const SOURCES = [
   { value: "manual", label: "Picked by hand" },
@@ -55,51 +46,45 @@ const removeImage = (i: number) => g.value.images.splice(i, 1);
 
 <template>
   <div v-if="landing.gallery" class="space-y-4">
-    <div class="space-y-1.5">
+    <div v-if="!strip" class="space-y-1.5">
       <Label>Title</Label>
       <AppInput v-model="landing.gallery.caption" placeholder="A Closer Look" />
     </div>
     <div class="space-y-1.5">
-      <Label>Photos</Label>
+      <Label>{{ strip ? "Photo strip above it" : "Photos" }}</Label>
       <AppSegmentedControl v-model="from" :items="SOURCES" size="sm" label="Where the photos come from" />
     </div>
 
     <template v-if="from === 'manual'">
-      <div class="flex items-center justify-between">
-        <Label>Images</Label>
-        <div class="flex items-center gap-1.5">
-          <label class="inline-flex">
-            <input type="file" accept="image/*" class="hidden" @change="onUpload" />
-            <span class="inline-flex items-center gap-1.5 rounded-md border t-border px-2.5 h-8 text-xs font-medium cursor-pointer hover:t-bg-subtle" :class="{ 'opacity-60 pointer-events-none': saving.is() }">
-              <Icon :name="saving.is() ? 'lucide:loader-circle' : 'lucide:upload'" class="w-3.5 h-3.5" :class="{ 'animate-spin': saving.is() }" /> {{ preparing ? PREPARING_PHOTO : saving.is() ? "Uploading…" : "Upload" }}
-            </span>
-          </label>
-          <StorageFilePickerButton accept="image" source="image" label="Library" icon="lucide:folder-open" variant="outline" size="sm" :multiple="true" @select="onPick" />
-        </div>
+      <div class="flex flex-wrap items-center gap-1.5">
+        <AppButton as="label" variant="outline" size="sm" class="cursor-pointer has-focus-visible:ring-2 has-focus-visible:ring-ring" :class="{ 'pointer-events-none opacity-60': busy }">
+          <input type="file" accept="image/*" multiple class="sr-only" :disabled="busy" @change="onChoose" />
+          <Icon name="lucide:upload" class="mr-1.5 size-4" /> {{ status || "Add photos" }}
+        </AppButton>
+        <StorageFilePickerButton accept="image" source="image" label="Library" icon="lucide:folder-open" variant="outline" size="sm" :multiple="true" @select="onPick" />
       </div>
-      <AppEmptyState
-        v-if="!landing.gallery.images.length"
-        size="sm"
-        icon="lucide:images"
-        title="No images yet"
-        description="Upload photos, or pick them from your library."
-      />
-      <div v-else class="flex flex-wrap gap-3">
-        <div v-for="(id, j) in landing.gallery.images" :key="id" class="relative">
-          <img :src="fileUrl(id, 'small')" class="h-20 w-28 object-cover rounded border t-border" />
-          <AppButton
-            type="button"
-            variant="destructive"
-            size="icon"
-            class="absolute -top-2 -right-2 size-6 shadow"
-            title="Remove image"
-            aria-label="Remove image"
-            @click="removeImage(j)"
-          >
-            <Icon name="lucide:x" class="w-3.5 h-3.5" />
-          </AppButton>
-        </div>
-      </div>
+      <p v-if="!photos.length" class="rounded-lg border border-dashed t-border px-3 py-5 text-center text-sm t-text-muted">Drop photos anywhere on this section.</p>
+      <template v-else>
+        <AppSortable v-model="photos" item-key="id" label="photo" :undo="false" class="flex flex-wrap gap-3">
+          <template #item="{ element, index }">
+            <div class="relative cursor-grab active:cursor-grabbing" title="Drag to reorder">
+              <img :src="fileUrl(element.id, 'small')" :alt="`Photo ${index + 1}`" class="h-20 w-28 rounded border t-border object-cover" draggable="false" />
+              <AppButton
+                type="button"
+                variant="destructive"
+                size="icon"
+                class="absolute -top-2 -right-2 size-6 shadow"
+                title="Remove photo. Alt and an arrow key moves it."
+                :aria-label="`Remove photo ${index + 1}`"
+                @click="removeImage(index)"
+              >
+                <Icon name="lucide:x" class="w-3.5 h-3.5" />
+              </AppButton>
+            </div>
+          </template>
+        </AppSortable>
+        <p class="text-xs t-text-muted">Drag to reorder, or drop more photos here.</p>
+      </template>
     </template>
 
     <template v-else>

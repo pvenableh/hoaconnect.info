@@ -82,6 +82,30 @@ const showWizard = ref(false);
 const { can } = useAiAccess();
 const aiDraftOn = computed(() => can("draft"));
 const previewTheme = ref<string>("classic");
+const STYLES = ["classic", "modern", "luxury"] as const;
+// The preview follows a style chosen in Site settings.
+watch(() => site.theme, (theme) => (previewTheme.value = theme));
+
+// The section open on the left is the one the preview shows, and a click on a
+// section in the preview opens it here. A written section's id on the page is
+// its own; the rest have one fixed id each.
+const PAGE_IDS: Record<string, string> = { about: "about", amenities: "amenities", listings: "listings", faq: "faq", board: "board", contact: "contact", location: "location", gallery: "gallery" };
+const heroOpen = ref(false);
+const pageIdOf = (b: { id: string; type: string }) => PAGE_IDS[b.type] ?? b.id;
+const previewFocus = computed(() => {
+  const open = landing.value.blocks.find((b) => b.id === expandedId.value);
+  return open ? pageIdOf(open) : null;
+});
+function onPreviewPick(pageId: string) {
+  if (pageId === "top") {
+    expandedId.value = null;
+    heroOpen.value = true;
+    window.scrollTo({ top: 0 });
+    return;
+  }
+  const block = landing.value.blocks.find((b) => pageIdOf(b) === pageId);
+  if (block) expandedId.value = block.id;
+}
 
 // The serializable draft handed to the preview iframe.
 const draft = computed(() => ({
@@ -117,11 +141,12 @@ function snapshot() {
   });
 }
 const baseline = ref("");
-const dirty = computed(() => snapshot() !== baseline.value);
+const dirty = computed(() => !loading.value && snapshot() !== baseline.value);
 
 // Hold off the silent background update while this form is dirty — a
 // backgrounded client reloads itself, and that must never eat unsaved input.
 useUnsavedWork().guardUnsaved(dirty);
+useLeaveWarning(dirty);
 
 // ── Load ──────────────────────────────────────────────────────────────────
 const load = async () => {
@@ -159,7 +184,7 @@ const load = async () => {
     if (landing.value.blocks.some((b) => b.type === "location")) builder.ensureLocation();
     if (landing.value.blocks.some((b) => b.type === "gallery")) builder.ensureGallery();
 
-    previewTheme.value = ["classic", "modern", "luxury"].includes(site.theme) ? site.theme : "classic";
+    previewTheme.value = STYLES.includes(site.theme) ? site.theme : "classic";
 
     // Active management vendor? Gates the PM landing options.
     try {
@@ -362,20 +387,19 @@ useSeoMeta({ title: "Design your site" });
   <div :ref="saving.root" class="min-h-screen t-bg t-text">
     <PageContainer class="space-y-5">
       <!-- Header -->
-      <div class="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <AppButton variant="ghost" size="sm" class="mb-2 -ml-2" @click="navigateToOrg('/admin/settings/organization')">
-            <Icon name="lucide:arrow-left" class="w-4 h-4 mr-1.5" /> Settings
-          </AppButton>
-          <h1 class="text-2xl font-semibold t-text flex items-center gap-2">
-            Design your site
-            <span v-if="dirty" class="w-2 h-2 rounded-full bg-warning" title="Unsaved changes" />
-          </h1>
-          <p class="text-sm t-text-muted mt-0.5">
-            Build your community's public site: add sections, drag to reorder, and watch it
-            update live.
-          </p>
-        </div>
+      <div>
+        <AppButton variant="ghost" size="sm" class="-ml-2" @click="navigateToOrg('/admin/settings/organization')">
+          <Icon name="lucide:arrow-left" class="w-4 h-4 mr-1.5" /> Settings
+        </AppButton>
+      </div>
+      <!-- Stays on screen: Save must be in reach from the last section. -->
+      <div class="sticky top-[var(--app-chrome-h,4rem)] z-20 !mt-1 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 t-bg py-3" data-testid="builder-bar">
+        <h1 class="text-2xl font-semibold t-text flex flex-wrap items-center gap-x-3">
+          Design your site
+          <span v-if="dirty" class="inline-flex items-center gap-1.5 text-sm font-normal t-text-secondary" role="status">
+            <span class="size-2 rounded-full bg-warning" aria-hidden="true" /> Unsaved changes
+          </span>
+        </h1>
         <div v-if="!phone" class="flex w-full flex-wrap items-center gap-2 sm:w-auto">
           <AppButton v-if="aiDraftOn" variant="outline" size="sm" @click="showWizard = true">
             <Icon name="lucide:sparkles" class="w-4 h-4 mr-1.5" /> Generate with AI
@@ -392,6 +416,9 @@ useSeoMeta({ title: "Design your site" });
           </AppButton>
         </div>
       </div>
+      <p v-if="!phone" class="!mt-0 text-sm t-text-muted">
+        Click a section to change it, here or in the preview. Drag to reorder.
+      </p>
 
       <div v-if="loading" class="flex justify-center py-16"><div class="spinner-ios" /></div>
 
@@ -435,7 +462,7 @@ useSeoMeta({ title: "Design your site" });
               </AppButton>
             </div>
           </div>
-          <LandingBuilderHeroCard />
+          <LandingBuilderHeroCard v-model:open="heroOpen" />
           <LandingBuilderCanvas
             :blocks="landing.blocks"
             v-model:expanded-id="expandedId"
@@ -448,14 +475,14 @@ useSeoMeta({ title: "Design your site" });
         </div>
 
         <!-- Preview -->
-        <div class="xl:sticky xl:top-[calc(var(--app-chrome-h,4rem)+1rem)] space-y-2">
+        <div class="xl:sticky xl:top-[calc(var(--app-chrome-h,4rem)+4rem)] space-y-2">
           <div class="flex items-center justify-between gap-2">
             <span class="text-xs t-text-muted">Preview as</span>
             <div class="inline-flex rounded-lg border t-border p-0.5">
               <!-- allow-raw-button: a segment of the preview-theme control -->
               <!-- allow-shape: a segment of the preview-theme control -->
               <button
-                v-for="t in (['classic', 'modern'] as const)"
+                v-for="t in STYLES"
                 :key="t"
                 type="button"
                 class="px-3 py-1 rounded-md text-xs font-medium capitalize transition-colors"
@@ -466,13 +493,21 @@ useSeoMeta({ title: "Design your site" });
               </button>
             </div>
           </div>
+          <div v-if="previewTheme !== site.theme" class="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm t-text-secondary" role="status">
+            <span>Only a preview. Your site is <span class="capitalize">{{ site.theme }}</span>.</span>
+            <AppButton type="button" variant="outline" size="sm" data-testid="use-style" @click="site.theme = previewTheme as typeof site.theme">
+              Use <span class="ml-1 capitalize">{{ previewTheme }}</span>
+            </AppButton>
+          </div>
           <LandingBuilderPreview
             :slug="slug"
             :draft="draft"
             :theme="previewTheme"
             :mode="landing.mode"
             :palette="landing.palette"
-            style="height: calc(100vh - var(--app-chrome-h, 4rem) - 4.5rem)"
+            :focus="previewFocus"
+            style="height: calc(100vh - var(--app-chrome-h, 4rem) - 8rem)"
+            @pick="onPreviewPick"
           />
         </div>
       </div>

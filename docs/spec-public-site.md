@@ -59,3 +59,12 @@ community page with its own theme gets the same drawing.
   `body` and caused a hydration mismatch on every load.
 - Older fields (`features`, `feature_style`, `feature_columns`) are still written beside `lists`, because the
   deployed site reads them.
+
+## Editing it: the builder and its preview
+
+- Adding from **Add section** puts the section above a last Closing; a + between two cards puts it exactly there. The new card opens and comes into view.
+- The preview (`/{slug}/admin/site-preview`, in a frame) goes to the open section, and a click on a section in it opens that section's card. Written sections are found by their block id, the built-in ones by a fixed id (`about`, `faq`, `contact`…). It scrolls with `window.scrollTo`, never `scrollIntoView`, which would scroll the builder around it.
+- The preview stands still (`landing-still`): no scroll-in and no count-up, or a section added after load would stay invisible.
+- A typed list item takes an icon from its own words when the admin leaves the row. One saved without an icon, or set to No icon, is left alone.
+- The strip above a Closing draws the gallery's photos. With no Gallery section on the page, the Closing's editor is where they are changed.
+- Save stays on screen, and refresh or close asks first while something is unsaved. "Preview as" never changes the site; **Use …** beside it does.

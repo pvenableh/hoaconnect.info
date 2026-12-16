@@ -73,6 +73,48 @@ function applyDraft(p: any) {
   }
   // Reassign so downstream computeds (cfg) definitely re-run.
   previewOrg.value = { ...org };
+  void goTo(p.focus ?? null);
+}
+
+// ── The section being edited ────────────────────────────────────────────────
+// Go to it once, when it is opened or, for an empty new one, when it is first
+// drawn; later keystrokes leave the admin's own scrolling alone.
+let wentTo: string | null = null;
+// Not scrollIntoView: from inside a frame it scrolls the builder around it too.
+const scrollToSection = (el: Element) => window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY, behavior: "instant" });
+async function goTo(id: string | null) {
+  if (!id) {
+    wentTo = null;
+    return;
+  }
+  if (id === wentTo) return;
+  await nextTick();
+  const section = document.getElementById(id);
+  if (!section) return;
+  wentTo = id;
+  scrollToSection(section);
+}
+
+// A click on a section opens it in the builder. Links never leave the preview;
+// one to a section on this page goes there.
+function onClick(e: MouseEvent) {
+  const target = e.target as Element;
+  const link = target.closest("a[href]");
+  let section = target.closest("section");
+  if (link) {
+    e.preventDefault();
+    const hash = link.getAttribute("href")?.split("#")[1];
+    const to = hash ? document.getElementById(hash) : null;
+    if (to) {
+      scrollToSection(to);
+      section = to.closest("section");
+    }
+  }
+  if (!section) return;
+  const id = section.id || (section.matches("#top > section") ? "top" : "");
+  if (!id) return;
+  wentTo = id;
+  window.parent?.postMessage({ type: "landing-preview-pick", id }, window.location.origin);
 }
 
 function onMessage(e: MessageEvent) {
@@ -82,10 +124,14 @@ function onMessage(e: MessageEvent) {
 
 onMounted(() => {
   window.addEventListener("message", onMessage);
+  document.addEventListener("click", onClick, true);
   // Tell the builder we're ready to receive the initial draft.
   window.parent?.postMessage({ type: "landing-preview-ready" }, window.location.origin);
 });
-onBeforeUnmount(() => window.removeEventListener("message", onMessage));
+onBeforeUnmount(() => {
+  window.removeEventListener("message", onMessage);
+  document.removeEventListener("click", onClick, true);
+});
 
 useSeoMeta({ title: "Site preview", robots: "noindex" });
 </script>

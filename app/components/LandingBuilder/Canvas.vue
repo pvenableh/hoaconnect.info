@@ -99,11 +99,30 @@ const titleOf = (block?: CanvasBlock) => block?.title || block?.category || "thi
 function setExpanded(id: string, open: boolean) {
   expandedId.value = open ? id : null;
 }
+
+// The open section is brought into view: one just added, picked in the preview,
+// or pushed off screen when the one above it closed.
+const root = ref<HTMLElement | null>(null);
+watch(expandedId, async (id) => {
+  if (!id) return;
+  await nextTick();
+  await nextTick(); // a new section reaches the list a tick later
+  // After a closing dialog has handed focus back, which scrolls to its button.
+  setTimeout(() => {
+    const card = [...(root.value?.querySelectorAll<HTMLElement>("[data-section]") ?? [])].find((el) => el.dataset.section === id);
+    if (!card) return;
+    const { top } = card.getBoundingClientRect();
+    const margin = parseFloat(getComputedStyle(card).scrollMarginTop) || 0;
+    if (top >= margin && top < window.innerHeight * 0.5) return;
+    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    card.scrollIntoView({ block: "start", behavior: still ? "instant" : "smooth" });
+  }, 60);
+});
 </script>
 
 <template>
   <!-- A photo dropped between cards must not open in place of the builder. -->
-  <div class="min-h-full" @dragover="onStrayDrag" @drop="onStrayDrag">
+  <div ref="root" class="min-h-full" @dragover="onStrayDrag" @drop="onStrayDrag">
     <div
       v-if="!localBlocks.length"
       class="rounded-xl border border-dashed t-border flex flex-col items-center justify-center text-center gap-2 py-14 px-6"
@@ -128,7 +147,7 @@ function setExpanded(id: string, open: boolean) {
       @end="onDragEnd"
     >
       <template #item="{ element, index }">
-        <div @keydown="onHandleKey($event, element.id)">
+        <div class="scroll-mt-[calc(var(--app-chrome-h,4rem)+4.5rem)]" :data-section="element.id" @keydown="onHandleKey($event, element.id)">
           <div class="flex items-center justify-center gap-1 py-1" :class="{ 'invisible': dragging }">
             <AppButton type="button" variant="ghost" size="sm" class="h-7 px-2 text-xs t-text-muted" :aria-label="`Add a section before ${titleOf(element)}`" data-testid="insert-section" @click="emit('insert', index)">
               <Icon name="lucide:plus" class="mr-1 size-3.5" /> Add

@@ -137,7 +137,8 @@
 	opacity: 0;
 	will-change: opacity, transform;
 }
-.reveal.is-in {
+.reveal.is-in,
+.landing-still .reveal {
 	opacity: 1;
 	transform: none;
 }

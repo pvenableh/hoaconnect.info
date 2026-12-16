@@ -6,13 +6,15 @@ import { useLandingBuilderContext } from "#core/app/composables/useLandingBuilde
 import type { ContactLook, LandingBlock } from "#core/shared/utils/landing";
 
 const props = defineProps<{ block?: LandingBlock }>();
-const { site } = useLandingBuilderContext();
+const { site, landing, builder } = useLandingBuilderContext();
 const id = useId();
 
 const LOOKS = [
   { look: "map", sketch: "contact-map", label: "Map and details" },
   { look: "closing", sketch: "closing", label: "Closing photo" },
 ] as const;
+
+const hasGallery = computed(() => builder.has("gallery"));
 
 // Edited in place, through a local handle.
 const b = computed(() => props.block);
@@ -60,8 +62,14 @@ const photo = computed<string | null>({
       <div class="space-y-1.5">
         <p class="text-sm font-medium t-text">Photo</p>
         <LandingBuilderImageField v-model="photo" title="Closing photo" />
-        <p class="text-xs t-text-muted">We darken it so the words stay easy to read. Your gallery's photos run in a strip above.</p>
+        <p class="text-xs t-text-muted">We darken it so the words stay easy to read.</p>
       </div>
+      <!-- The strip draws the gallery's photos. With a Gallery section on the page they are edited there. -->
+      <p v-if="hasGallery" class="text-sm t-text-muted">The photos from your Gallery section run in a strip above it.</p>
+      <LandingBuilderGalleryEditor v-else-if="landing.gallery" strip />
+      <AppButton v-else type="button" variant="outline" size="sm" @click="builder.ensureGallery()">
+        <Icon name="lucide:plus" class="mr-1.5 size-4" /> Add a photo strip above it
+      </AppButton>
     </template>
 
     <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">

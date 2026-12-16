@@ -109,15 +109,21 @@ export function useLandingBuilder(landing: Ref<LandingConfig>) {
   }
 
   // ── Canvas mutations ────────────────────────────────────────────────────
+  /** Where a section goes when no place was chosen: the end, but above a last Closing. */
+  function endOfPage(): number {
+    const n = landing.value.blocks.length;
+    return landing.value.blocks[n - 1]?.type === "contact" ? n - 1 : n;
+  }
+
   /** Add a content section of a kind, at `at` or the end; returns its id. */
-  function addKind(kind: ContentKind, at?: number): string {
+  function addKind(kind: ContentKind, at: number = endOfPage()): string {
     const block = makeKindBlock(kind);
     landing.value.blocks = insertAt(landing.value.blocks, block, at);
     return block.id;
   }
 
   /** Add a built-in section (singleton: one instance per type). */
-  function addBuiltinBlock(type: LandingBlockType, at?: number): string {
+  function addBuiltinBlock(type: LandingBlockType, at: number = endOfPage()): string {
     if (has(type)) return landing.value.blocks.find((b) => b.type === type)!.id;
     if (type === "location") ensureLocation();
     if (type === "gallery") ensureGallery();

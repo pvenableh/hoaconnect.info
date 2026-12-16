@@ -11,7 +11,7 @@
    - app/pages/index.vue         (a verified custom domain's clean root)
 -->
 <template>
-  <div id="top" ref="rootEl">
+  <div id="top" ref="rootEl" :class="{ 'landing-still': preview }">
     <!-- Theme-aware navigation (editorial sidebar+drawer, or modern dock) -->
     <OrgLandingNav
       :organization="organization"
@@ -387,6 +387,10 @@ onMounted(() => {
   }
 
   window.addEventListener("scroll", onScroll, { passive: true });
+
+  // The builder's preview stands still: sections added after this point would
+  // never be revealed, and a count-up would write over a number being edited.
+  if (props.preview) return;
 
   // GSAP ScrollTrigger reveal — a smooth fade + rise + settle, BATCHED so items
   // that enter together stagger in sequence (à la the Earnest sell sheet). Falls

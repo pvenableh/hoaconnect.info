@@ -91,6 +91,7 @@ const snapshot = () => JSON.stringify({ draft, blocks: blocks.value });
 const baseline = ref("");
 const dirty = computed(() => !loading.value && snapshot() !== baseline.value);
 useUnsavedWork().guardUnsaved(dirty);
+useLeaveWarning(dirty);
 
 // ── Pickers ─────────────────────────────────────────────────────────────────
 const { sources, loading: sourcesLoading, loaded: sourcesLoaded, load: loadSources } = usePageBlockSources();
