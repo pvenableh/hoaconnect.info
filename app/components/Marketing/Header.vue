@@ -35,7 +35,7 @@
         <MarketingLookSwitch />
         <a
           :href="loginUrl"
-          class="mk-cap t-text border-b t-border-accent pb-0.5"
+          class="mk-cap t-text border-b border-current pb-0.5"
         >
           {{ MARKETING_HEADER.signIn }}
         </a>

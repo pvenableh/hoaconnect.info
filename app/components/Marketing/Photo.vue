@@ -3,9 +3,16 @@
   Shown as it is: no tint. Width and height are required so the page does not
   jump while it loads. (NuxtImg is installed but not used anywhere in the
   project yet, so this is a plain img; the file is already webp.)
+  Slot state: with no `src` the frame is an empty panel in the page's secondary
+  ground that says "Photo to come" and describes the shot, so a real file goes
+  in later by adding its src in marketing-copy.ts.
 -->
 <template>
-  <figure class="relative m-0 overflow-hidden t-bg-alt" :style="{ height }">
+  <figure
+    v-if="src"
+    class="relative m-0 overflow-hidden t-bg-alt"
+    :style="{ height }"
+  >
     <img
       :src="src"
       :alt="alt"
@@ -22,24 +29,63 @@
       {{ caption }}
     </figcaption>
   </figure>
+  <figure
+    v-else
+    class="photo-slot m-0 flex items-center justify-center text-center p-6 t-bg-alt border t-border-secondary"
+  >
+    <div>
+      <figcaption
+        class="mb-2 text-xs uppercase tracking-[0.2em] t-text-tertiary"
+      >
+        Photo to come
+      </figcaption>
+      <p class="mx-auto max-w-[220px] text-sm t-text-secondary">
+        {{ description }}
+      </p>
+    </div>
+  </figure>
 </template>
 
 <script setup lang="ts">
 const props = withDefaults(
   defineProps<{
-    src: string;
-    width: number;
-    height: number;
-    alt: string;
+    /** Leave out to show the empty "Photo to come" panel. */
+    src?: string;
+    width?: number;
+    height?: number;
+    alt?: string;
     caption?: string;
+    /** For the empty panel: what the shot will be. */
+    description?: string;
     /** First screen: load at once instead of lazily. */
     eager?: boolean;
     /** The frame's height; the image fills it and is cropped, not stretched. */
     frameHeight?: string;
   }>(),
-  { caption: undefined, eager: false, frameHeight: "clamp(280px, 56vh, 620px)" }
+  {
+    src: undefined,
+    width: undefined,
+    height: undefined,
+    alt: "",
+    caption: undefined,
+    description: "",
+    eager: false,
+    frameHeight: "clamp(280px, 56vh, 620px)",
+  }
 );
 
 const height_ = computed(() => props.height);
 const height = computed(() => props.frameHeight);
 </script>
+
+<style scoped>
+.photo-slot {
+  border-radius: var(--theme-radius-lg);
+  aspect-ratio: 16 / 9;
+}
+@media (min-width: 640px) {
+  .photo-slot {
+    aspect-ratio: 4 / 5;
+  }
+}
+</style>

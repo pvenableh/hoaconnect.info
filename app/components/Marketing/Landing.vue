@@ -17,230 +17,46 @@
       eager
     />
 
-    <!-- The Problem Section -->
-    <section ref="problemRef" class="section py-24 lg:py-32 px-6 lg:px-16 t-bg">
-      <div class="max-w-6xl mx-auto">
-        <div class="grid grid-cols-1 lg:grid-cols-[200px_1fr] gap-8 lg:gap-16">
-          <div class="content-label flex flex-col gap-2 opacity-0">
-            <span
-              class="t-heading text-sm lg:text-[26px] lg:leading-6 t-text-accent"
-              >01</span
-            >
-            <span
-              class="text-xs lg:text-sm lg:leading-3 tracking-wider uppercase t-text-tertiary"
-              >The Problem</span
-            >
-          </div>
-          <div class="content-main min-w-0 overflow-hidden">
-            <div
-              class="grid grid-cols-1 lg:grid-cols-[1fr_1fr] gap-8 lg:gap-12"
-            >
-              <div class="max-w-xl">
-                <h2
-                  class="section-title t-heading text-[clamp(2rem,5vw,3rem)] font-normal tracking-tight leading-tight mb-8 opacity-0"
-                >
-                  Generic Software for Unique Buildings
-                </h2>
-                <p
-                  class="section-body text-[1.0625rem] leading-relaxed t-text-secondary mb-8 opacity-0"
-                >
-                  Current HOA software treats every building the same—ugly
-                  interfaces, zero personality, and no understanding of what
-                  makes your community special. They're built for property
-                  managers, not residents.
-                </p>
-                <p
-                  class="section-tagline t-heading text-lg italic t-text-accent-tertiary pt-8 border-t t-border-divider opacity-0"
-                >
-                  Your building deserves better than a spreadsheet with a login
-                  page.
-                </p>
-              </div>
-              <div
-                class="aspect-[3/4] t-bg-subtle flex items-end justify-end opacity-0 section-image"
-              >
-                <div class="w-full text-left p-6">
-                  <div
-                    class="w-12 h-12 mx-auto mb-3 border-2 t-border-secondary rounded-full flex items-center justify-center"
-                  >
-                    <Icon
-                      name="i-heroicons-photo"
-                      class="w-6 h-6 t-text-muted"
-                    />
-                  </div>
-                  <p class="text-sm t-text-tertiary font-medium mb-2 uppercase">
-                    Competitor Comparison
-                  </p>
-                  <p class="text-xs t-text-muted leading-relaxed">
-                    Side-by-side showing generic competitor interface vs. HOA
-                    Connect's elegant design.
-                  </p>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- The Solution Section -->
-    <section
-      ref="solutionRef"
-      class="section py-24 lg:py-32 px-6 lg:px-16 t-bg-alt"
+    <MarketingChapter
+      :copy="MARKETING_CHAPTERS[0]"
+      :photo="MARKETING_CHAPTER_PHOTOS.money"
     >
-      <div class="max-w-6xl mx-auto">
-        <div class="grid grid-cols-1 lg:grid-cols-[200px_1fr] gap-8 lg:gap-16">
-          <div class="content-label flex flex-col gap-2 opacity-0">
-            <span
-              class="t-heading text-sm lg:text-[26px] lg:leading-6 t-text-accent"
-              >02</span
-            >
-            <span
-              class="text-xs lg:text-sm lg:leading-3 tracking-wider uppercase t-text-tertiary"
-              >The Solution</span
-            >
-          </div>
-          <div class="content-main max-w-4xl min-w-0 overflow-hidden">
-            <h2
-              class="section-title t-heading text-[clamp(2rem,5vw,3rem)] font-normal tracking-tight leading-tight mb-8 opacity-0"
-            >
-              Agency DNA, Software Precision
-            </h2>
-            <p
-              class="section-body text-[1.0625rem] leading-relaxed t-text-secondary mb-8 opacity-0"
-            >
-              We're not a software company that hired designers. We're a
-              creative agency that built software—with 18+ years of brand
-              positioning experience and firsthand board experience in Florida
-              condominiums.
-            </p>
-
-            <div
-              class="advantages-grid grid grid-cols-1 sm:grid-cols-2 gap-6 my-8"
-            >
-              <div
-                v-for="(advantage, index) in advantages"
-                :key="index"
-                class="advantage-item flex gap-4 items-start opacity-0"
-              >
-                <div
-                  class="advantage-icon w-6 h-6 flex-shrink-0 t-text-accent-tertiary"
-                >
-                  <Icon :name="advantage.icon" class="w-6 h-6" />
-                </div>
-                <div>
-                  <p class="text-sm font-medium t-text mb-1">
-                    {{ advantage.title }}
-                  </p>
-                  <p class="text-[0.875rem] leading-relaxed t-text-secondary">
-                    {{ advantage.text }}
-                  </p>
-                </div>
-              </div>
-            </div>
-
-            <p
-              class="section-tagline t-heading text-lg italic t-text-accent-tertiary pt-8 border-t t-border-divider opacity-0"
-            >
-              Built in Miami Beach. Built for Transparency.
-            </p>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- Features Section -->
-    <section
-      ref="featuresRef"
-      class="section py-24 lg:py-32 px-6 lg:px-16 t-bg"
+      <MarketingBillScreen />
+    </MarketingChapter>
+    <MarketingChapter
+      :copy="MARKETING_CHAPTERS[1]"
+      :photo="MARKETING_CHAPTER_PHOTOS.board"
+      flip
     >
-      <div class="max-w-6xl mx-auto">
-        <div class="grid grid-cols-1 lg:grid-cols-[200px_1fr] gap-8 lg:gap-16">
-          <div class="content-label flex flex-col gap-2 opacity-0">
-            <span
-              class="t-heading text-sm lg:text-[26px] lg:leading-6 t-text-accent"
-              >03</span
-            >
-            <span
-              class="text-xs lg:text-sm lg:leading-3 tracking-wider uppercase t-text-tertiary"
-              >Features</span
-            >
-          </div>
-          <div class="content-main max-w-4xl min-w-0 overflow-hidden">
-            <h2
-              class="section-title t-heading text-[clamp(2rem,5vw,3rem)] font-normal tracking-tight leading-tight mb-8 opacity-0"
-            >
-              Everything Your HOA Needs
-            </h2>
+      <MarketingMinutesScreen />
+    </MarketingChapter>
+    <MarketingChapter
+      :copy="MARKETING_CHAPTERS[2]"
+      :photo="MARKETING_CHAPTER_PHOTOS.building"
+    >
+      <MarketingPhoneLineScreen />
+    </MarketingChapter>
 
-            <!-- Feature Image Grid -->
-            <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-8">
-              <div
-                class="aspect-[4/5] t-bg-subtle flex items-center justify-center opacity-0 section-image"
-              >
-                <div class="text-center p-4">
-                  <Icon
-                    name="i-heroicons-document-text"
-                    class="w-8 h-8 t-text-muted mx-auto mb-2"
-                  />
-                  <p class="text-xs t-text-tertiary font-medium mb-1">
-                    DOCUMENT LIBRARY
-                  </p>
-                  <p class="text-[10px] t-text-muted">
-                    Version history, categorization, and secure access controls.
-                  </p>
-                </div>
-              </div>
-              <div
-                class="aspect-[10/6.1] t-bg-subtle flex items-center justify-center opacity-0 section-image md:col-span-2"
-              >
-                <div class="text-center p-4">
-                  <Icon
-                    name="i-heroicons-chart-bar"
-                    class="w-8 h-8 t-text-muted mx-auto mb-2"
-                  />
-                  <p class="text-xs t-text-tertiary font-medium mb-1">
-                    FINANCIAL DASHBOARD
-                  </p>
-                  <p class="text-[10px] t-text-muted">
-                    Fund tracking, budget vs. actual reporting, and transaction
-                    categorization.
-                  </p>
-                </div>
-              </div>
-            </div>
-
-            <div
-              class="feature-grid grid grid-cols-1 sm:grid-cols-2 gap-6 my-8"
-            >
-              <div
-                v-for="(feature, index) in features"
-                :key="index"
-                :class="[
-                  'feature-item flex gap-4 items-start opacity-0',
-                  feature.wide ? 'sm:col-span-2' : '',
-                ]"
-              >
-                <div
-                  class="feature-icon w-6 h-6 flex-shrink-0 t-text-accent-tertiary"
-                >
-                  <Icon :name="feature.icon" class="w-6 h-6" />
-                </div>
-                <p class="text-[0.9375rem] leading-relaxed t-text-secondary">
-                  {{ feature.text }}
-                </p>
-              </div>
-            </div>
-
-            <p
-              class="section-tagline t-heading text-lg italic t-text-accent-tertiary pt-8 border-t t-border-divider opacity-0"
-            >
-              Modern tech stack. Beautiful by default.
-            </p>
-          </div>
-        </div>
+    <!-- Three photographs still to be taken; a src in marketing-copy.ts fills a slot. -->
+    <div
+      class="t-bg px-4 sm:px-6 pb-24 pt-2"
+      aria-label="Photographs of the building"
+    >
+      <div class="mk-strip max-w-6xl mx-auto grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+        <MarketingPhoto
+          v-for="shot in MARKETING_PHOTO_STRIP"
+          :key="shot.description"
+          :src="shot.src"
+          :width="shot.width"
+          :height="shot.height"
+          :alt="shot.alt"
+          :caption="shot.caption"
+          :description="shot.description"
+          frame-height="clamp(240px, 40vh, 420px)"
+        />
       </div>
-    </section>
+    </div>
+
 
     <!-- Intelligence / AI Section -->
     <section ref="aiRef" class="section py-24 lg:py-32 px-6 lg:px-16 t-bg-alt">
@@ -1062,7 +878,12 @@ import { ref, computed, onMounted, onUnmounted } from "vue";
 // The page renders in a real look (Modern or Classic), chosen by the LookSwitch.
 useMarketingLook();
 import { PRICING, SIGNATURE } from "~/config/marketing-pricing";
-import { MARKETING_HERO_PHOTO } from "~/config/marketing-copy";
+import {
+  MARKETING_HERO_PHOTO,
+  MARKETING_CHAPTERS,
+  MARKETING_CHAPTER_PHOTOS,
+  MARKETING_PHOTO_STRIP,
+} from "~/config/marketing-copy";
 import { gsap } from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 
@@ -1095,9 +916,6 @@ const {
 gsap.registerPlugin(ScrollTrigger);
 
 // Section refs
-const problemRef = ref(null);
-const solutionRef = ref(null);
-const featuresRef = ref(null);
 const aiRef = ref(null);
 const themesRef = ref(null);
 const pricingRef = ref(null);
@@ -1106,76 +924,6 @@ const floridaRef = ref(null);
 const targetRef = ref(null);
 const earlyAccessRef = ref(null);
 const ctaRef = ref(null);
-
-// Data
-const advantages = [
-  {
-    icon: "i-heroicons-paint-brush",
-    title: "Design Excellence",
-    text: "Transforms buildings into brands, not just managed properties",
-  },
-  {
-    icon: "i-heroicons-map-pin",
-    title: "Florida-Specific",
-    text: "Fund segregation tracking and 40-year recertification project management",
-  },
-  {
-    icon: "i-heroicons-shield-check",
-    title: "Compliance Tools",
-    text: "Comprehensive financial transparency addressing post-Surfside requirements",
-  },
-  {
-    icon: "i-heroicons-sparkles",
-    title: "Agency DNA",
-    text: "White-glove onboarding services competitors cannot offer",
-  },
-  {
-    icon: "i-heroicons-cpu-chip",
-    title: "Modern Stack",
-    text: "Nuxt 4, Directus, Vercel—enabling rapid iteration and scalability",
-  },
-  {
-    icon: "i-heroicons-user-group",
-    title: "Board Experience",
-    text: "Built by condo board members who understand the real challenges",
-  },
-];
-
-const features = [
-  {
-    icon: "i-heroicons-globe-alt",
-    text: "Public building website with custom subdomain or domain",
-  },
-  {
-    icon: "i-heroicons-document-duplicate",
-    text: "Document library with categories, version history, and access controls",
-  },
-  {
-    icon: "i-heroicons-megaphone",
-    text: "Announcements with email delivery via SendGrid",
-  },
-  {
-    icon: "i-heroicons-users",
-    text: "Resident directory with privacy controls and role-based access",
-  },
-  {
-    icon: "i-heroicons-calendar",
-    text: "Meeting management with agendas, minutes, and voting",
-  },
-  {
-    icon: "i-heroicons-banknotes",
-    text: "Financial dashboard with fund tracking (operating, reserve, special)",
-    wide: true,
-  },
-  {
-    icon: "i-heroicons-chat-bubble-left-right",
-    text: "Channels and messaging system (Slack-style communications)",
-  },
-  {
-    icon: "i-heroicons-wrench-screwdriver",
-    text: "Maintenance request system with status tracking",
-  },
-];
 
 // Flat per-building pricing. Live plans come from Directus; ~/config/marketing-pricing is
 // the structurally-identical fallback + static-copy source.
@@ -1323,27 +1071,6 @@ onMounted(() => {
     };
 
     // Animate all sections
-    animateSection(problemRef, [
-      ".content-label",
-      ".section-title",
-      ".section-body",
-      ".section-tagline",
-      ".section-image",
-    ]);
-    animateSection(solutionRef, [
-      ".content-label",
-      ".section-title",
-      ".section-body",
-      ".advantage-item",
-      ".section-tagline",
-    ]);
-    animateSection(featuresRef, [
-      ".content-label",
-      ".section-title",
-      ".section-image",
-      ".feature-item",
-      ".section-tagline",
-    ]);
     animateSection(aiRef, [
       ".content-label",
       ".section-title",

@@ -34,3 +34,120 @@ export const MARKETING_HERO_PHOTO = {
   alt: "A sunlit courtyard with palm trees between low stucco buildings in Miami Beach.",
   caption: "Miami Beach, Florida",
 } as const;
+
+// A photograph for a chapter or a slot. Leave `src` out and the page shows the
+// "Photo to come" panel; to use a real file, add its `src`, `width`, `height`
+// and `alt` (one line each) and nothing else changes. See plan §3.10.
+export interface MarketingPhotoCopy {
+  src?: string;
+  width?: number;
+  height?: number;
+  alt?: string;
+  caption?: string;
+  /** What the shot will be; shown in the empty panel. */
+  description: string;
+}
+
+export interface MarketingChapterCopy {
+  id: "money" | "board" | "building";
+  number: string;
+  eyebrow: string;
+  headline: string;
+  paragraph: string;
+  proof: { title: string; text: string }[];
+}
+
+// Wording follows plan §3.3 to §3.5 as reworded after the claims check (§5.5):
+// no bank feeds, no QuickBooks, no cameras, no chosen voice.
+export const MARKETING_CHAPTERS: MarketingChapterCopy[] = [
+  {
+    id: "money",
+    number: "01",
+    eyebrow: "01 · Money",
+    headline: "Every dollar accounted for.",
+    paragraph:
+      "Owners pay one bill with one button. The board sees who has paid, where each fund is kept, and whether the books agree.",
+    proof: [
+      {
+        title: "One bill, one Pay button.",
+        text: "Autopay, pay ahead, or pay from a link with no account.",
+      },
+      {
+        title: "Funds kept apart.",
+        text: "Operating, reserve and special assessments, each with its own balance and report.",
+      },
+      {
+        title: "The old box of statements, read in.",
+        text: "Past years come in from bank statement files, PDFs too, each checked to add up.",
+      },
+      {
+        title: "A books check the board can run.",
+        text: "One click shows whether the numbers agree.",
+      },
+    ],
+  },
+  {
+    id: "board",
+    number: "02",
+    eyebrow: "02 · Board",
+    headline: "Decisions on the record.",
+    paragraph:
+      "From an owner's idea to a vote to a finished project, every step is written down where the next board will find it.",
+    proof: [
+      {
+        title: "Agendas and minutes.",
+        text: "Written, posted as a PDF, quorum recorded, and signed by name on Mid and up.",
+      },
+      {
+        title: "Ballots that count themselves.",
+        text: "Weighted by unit, closed on time, results kept.",
+      },
+      {
+        title: "Ideas become projects.",
+        text: "An owner's idea moves to a vote, then to a timeline.",
+      },
+      {
+        title: "The board's letter.",
+        text: "One email that reads like it came from neighbors.",
+      },
+    ],
+  },
+  {
+    id: "building",
+    number: "03",
+    eyebrow: "03 · Building",
+    headline: "Someone always answers.",
+    paragraph:
+      "The building gets its own number, its own website and its own look. Try the switch at the top of this page: it is the same change a community makes to its site.",
+    proof: [
+      {
+        title: "A phone line.",
+        text: "A local number with a menu, and voicemail to the right people.",
+      },
+      {
+        title: "A website that designs itself.",
+        text: "Pick a look; the builder lays out the rest.",
+      },
+      {
+        title: "Doors, with every view logged.",
+        text: "Door activity from Swiftlane, with every view logged.",
+      },
+      {
+        title: "Parking and storage maps.",
+        text: "Who has which space, on the floor plan.",
+      },
+    ],
+  },
+];
+
+// Optional photograph per chapter. Unused for now (plan §3.10 point 3).
+export const MARKETING_CHAPTER_PHOTOS: Partial<
+  Record<MarketingChapterCopy["id"], MarketingPhotoCopy>
+> = {};
+
+// The strip of three after the Building chapter.
+export const MARKETING_PHOTO_STRIP: MarketingPhotoCopy[] = [
+  { description: "The mailboxes and the notice board beside them." },
+  { description: "A hallway being repainted." },
+  { description: "The pool or courtyard, with nobody posed in it." },
+];
