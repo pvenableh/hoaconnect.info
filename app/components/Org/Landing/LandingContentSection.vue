@@ -22,7 +22,7 @@
       <div :class="fullWidth ? '' : 'grid grid-cols-1 lg:grid-cols-[200px_1fr] gap-8 lg:gap-16'">
         <!-- Numbered label column (1033 style) — sticks beside the long copy column
              on desktop as you scroll. Empty spacer keeps copy aligned when absent. -->
-        <div v-if="!fullWidth && hasLabel && !continues" class="landing-num-label reveal flex flex-col gap-2">
+        <div v-if="!fullWidth && showsLabel" class="landing-num-label reveal flex flex-col gap-2">
           <span v-if="block.number_label" class="t-heading text-sm lg:text-[26px] lg:leading-6 t-text-accent">
             {{ block.number_label }}
           </span>
@@ -35,7 +35,7 @@
         <div v-else-if="!fullWidth" class="hidden lg:block" />
 
         <!-- Full-width: the label sits inline above the content instead of a side column. -->
-        <div v-if="fullWidth && hasLabel && !continues" class="reveal flex items-center gap-3 mb-6">
+        <div v-if="fullWidth && showsLabel" class="reveal flex items-center gap-3 mb-6">
           <span v-if="block.number_label" class="t-heading text-[26px] leading-6 t-text-accent">
             {{ block.number_label }}
           </span>
@@ -44,13 +44,13 @@
           </span>
         </div>
 
-        <div class="content-main min-w-0 overflow-x-clip">
+        <div class="content-main min-w-0 overflow-x-clip" :class="listOnly ? 'max-w-2xl' : ''">
           <!-- ============ TEXT + IMAGE (side by side, order flips) ============
                When the section has no image, the copy + features span the full
                width instead of leaving an empty media column. -->
           <div
             v-if="layout === 'text-image' || layout === 'image-text'"
-            :class="images[0] ? 'grid grid-cols-1 lg:grid-cols-2 gap-8 lg:gap-12 items-center' : ''"
+            :class="images[0] ? 'grid grid-cols-1 lg:grid-cols-2 gap-8 lg:gap-12 items-start' : ''"
           >
             <div :class="images[0] && layout === 'image-text' ? 'lg:order-2' : ''">
               <component :is="CopyBlock" />
@@ -59,13 +59,17 @@
                 :features="features"
                 :feature-style="featureStyle"
                 :columns="featureColumns"
+                :roomy="listOnly"
               />
               <component :is="Closer" />
             </div>
             <div v-if="images[0]" :class="layout === 'image-text' ? 'lg:order-1' : ''">
               <div
-                class="reveal aspect-[3/4] sm:aspect-[4/3] lg:aspect-[3/4] flex items-end justify-start rounded-sm bg-black/30 bg-blend-darken bg-no-repeat"
-                :class="images[0].fit === 'contain' ? 'bg-contain bg-center' : 'bg-cover bg-center'"
+                class="reveal aspect-[3/4] sm:aspect-[4/3] flex items-end justify-start rounded-sm bg-black/30 bg-blend-darken bg-no-repeat"
+                :class="[
+                  listBeside ? 'lg:aspect-video' : 'lg:aspect-[3/4]',
+                  images[0].fit === 'contain' ? 'bg-contain bg-center' : 'bg-cover bg-center',
+                ]"
                 :style="bgStyle(images[0])"
               >
                 <div v-if="images[0].caption_title || images[0].caption_body" class="w-full text-left p-6">
@@ -109,6 +113,7 @@
               :features="features"
               :feature-style="featureStyle"
               :columns="featureColumns"
+              :roomy="listOnly"
             />
             <component :is="Closer" />
           </template>
@@ -116,7 +121,7 @@
           <!-- ===================== IMAGE GRID ===================== -->
           <template v-else-if="layout === 'image-grid'">
             <component :is="CopyBlock" />
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-6 my-8">
+            <div v-if="images.length" class="grid grid-cols-1 md:grid-cols-2 gap-6 my-8">
               <div
                 v-for="(img, i) in images"
                 :key="i"
@@ -140,6 +145,7 @@
               :features="features"
               :feature-style="featureStyle"
               :columns="featureColumns"
+              :roomy="listOnly"
             />
             <component :is="Closer" />
           </template>
@@ -160,6 +166,7 @@
               :features="features"
               :feature-style="featureStyle"
               :columns="featureColumns"
+              :roomy="listOnly"
             />
             <component :is="Closer" />
           </template>
@@ -196,6 +203,7 @@
               :features="features"
               :feature-style="featureStyle"
               :columns="featureColumns"
+              :roomy="listOnly"
             />
             <component :is="Closer" />
           </template>
@@ -241,7 +249,22 @@ const ASPECTS = {
   "3/4": "aspect-[3/4]",
 };
 const aspectClass = (img) => ASPECTS[img?.aspect] || "aspect-[21/12]";
-const hasLabel = computed(() => !!(props.block?.number_label || props.block?.category));
+/** A number or category is drawn. A continuing block draws none: it belongs to the label above. */
+const showsLabel = computed(() => !props.continues && !!(props.block?.number_label || props.block?.category));
+/** A list beside a photo: the photo goes wide and starts level with the title, and
+ *  the tagline drops its rule because the list already ends on one. */
+const listBeside = computed(
+  () => /^(text-image|image-text)$/.test(layout.value) && !!images.value[0] && features.value.length > 0
+);
+/** A title and a plain list, nothing else: a narrow column reads better than a full one. */
+const listOnly = computed(
+  () =>
+    features.value.length > 0 &&
+    ["list", "bullets"].includes(featureStyle.value) &&
+    !props.block?.body &&
+    !images.value.length &&
+    !(layout.value === "stats" && stats.value.length)
+);
 
 // Loop the gallery images so the marquee scrolls seamlessly (duplicate once).
 const galleryLoop = computed(() => [...images.value, ...images.value]);
@@ -257,28 +280,23 @@ const imgUrl = (id) =>
   props.imageUrl ? props.imageUrl(id) : `${config.public.directus.url}/assets/${id}?width=1400&quality=80&format=webp`;
 const bgStyle = (img) => (img?.file ? { backgroundImage: `url('${imgUrl(img.file)}')` } : {});
 
-// Shared copy sub-block (eyebrow / title / body). Render-function so the same
-// markup is reused across layouts. The tagline is rendered separately by each
-// layout (in the copy column for text/image, after the media otherwise).
-const CopyBlock = () =>
-  h("div", [
-    props.block.eyebrow
-      ? h(
-          "p",
-          { class: "section-subtitle text-sm tracking-[0.15em] uppercase t-text-accent-tertiary mb-4 reveal" },
-          props.block.eyebrow
-        )
+// Shared copy sub-block (title, eyebrow, body). Render-function so the same
+// markup is reused across layouts. Under a number or category the eyebrow reads
+// as the title's subtitle and sits below it; with neither it sits above. The
+// tagline is rendered separately by each layout (in the copy column for
+// text/image, after the media otherwise).
+const CopyBlock = () => {
+  const { eyebrow, title } = props.block;
+  const below = showsLabel.value && !!title;
+  const subtitle = eyebrow
+    ? h("p", { class: ["section-subtitle landing-subtitle reveal", below ? "mb-8" : "mb-4"] }, eyebrow)
+    : null;
+  return h("div", [
+    below ? null : subtitle,
+    title
+      ? h("h2", { class: ["section-title landing-title reveal", below && subtitle ? "mb-4" : "mb-8"] }, title)
       : null,
-    props.block.title
-      ? h(
-          "h2",
-          {
-            class:
-              "section-title landing-heading t-heading text-[clamp(2rem,5vw,3rem)] font-normal tracking-tight leading-tight mb-8 reveal",
-          },
-          props.block.title
-        )
-      : null,
+    below ? subtitle : null,
     props.block.body
       ? h(
           "p",
@@ -287,6 +305,7 @@ const CopyBlock = () =>
         )
       : null,
   ]);
+};
 
 /**
  * How a section signs off: an optional tinted callout, then the optional italic
@@ -298,13 +317,9 @@ const Closer = () => {
   const hasCallout = !!(co && (co.eyebrow || co.body));
   return h("div", { class: "contents" }, [
     hasCallout
-      ? h("div", { class: "reveal t-bg-subtle p-6 my-8" }, [
+      ? h("div", { class: "reveal landing-panel p-6 my-8" }, [
           co.eyebrow
-            ? h(
-                "p",
-                { class: "text-sm tracking-[0.15em] uppercase t-text-accent-tertiary mb-4" },
-                co.eyebrow
-              )
+            ? h("p", { class: "landing-subtitle mb-4" }, co.eyebrow)
             : null,
           co.body
             ? h(
@@ -319,10 +334,7 @@ const Closer = () => {
     props.block.tagline
       ? h(
           "p",
-          {
-            class:
-              "section-tagline t-heading italic text-lg t-text-accent-tertiary pt-8 border-t t-border-divider reveal",
-          },
+          { class: ["section-tagline landing-tagline reveal", listBeside.value ? "landing-tagline--plain" : ""] },
           props.block.tagline
         )
       : null,
