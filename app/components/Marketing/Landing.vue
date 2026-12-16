@@ -6,164 +6,16 @@
 -->
 <template>
   <div class="sell-sheet t-bg min-h-screen">
-    <!-- Floating Navigation -->
-    <nav
-      class="floating-nav fixed top-0 left-0 right-0 z-50 px-6 py-4 transition-all duration-500"
-      :class="[
-        showNav ? 'translate-y-0 opacity-100' : '-translate-y-full opacity-0',
-        scrolledPastHero
-          ? 'bg-[var(--theme-bg-overlay)] landing-blur-md shadow-sm'
-          : '',
-      ]"
-    >
-      <div class="max-w-6xl mx-auto flex items-center justify-between">
-        <NuxtLink
-          to="/"
-          class="t-heading text-xl font-light t-text hover:t-text-accent transition-colors"
-        >
-          HOA Connect
-        </NuxtLink>
-        <div class="flex items-center gap-6">
-          <MarketingLookSwitch />
-          <button
-            @click="scrollToPlans"
-            class="text-sm t-text-secondary hover:t-text transition-colors hidden sm:block"
-          >
-            Pricing
-          </button>
-          <button
-            @click="scrollToEarlyAccess"
-            class="text-sm t-text-accent hover:opacity-80 transition-opacity hidden sm:block"
-          >
-            Early access
-          </button>
-          <NuxtLink
-            to="/your-data"
-            class="text-sm t-text-secondary hover:t-text transition-colors hidden sm:block"
-          >
-            Your data
-          </NuxtLink>
-          <a
-            :href="loginUrl"
-            class="text-sm t-text-secondary hover:t-text transition-colors hidden sm:block"
-          >
-            Sign in
-          </a>
-          <NuxtLink
-            to="/property-managers"
-            class="group flex items-center gap-2 px-4 py-2 rounded-full border t-border hover:t-border-accent transition-all duration-300"
-          >
-            <span
-              class="text-sm t-text-secondary group-hover:t-text-accent transition-colors"
-              >For Property Managers</span
-            >
-            <Icon
-              name="i-heroicons-arrow-right"
-              class="w-4 h-4 t-text-tertiary group-hover:t-text-accent group-hover:translate-x-1 transition-all duration-300"
-            />
-          </NuxtLink>
-        </div>
-      </div>
-    </nav>
-
-    <!-- Hero Section -->
-    <section
-      ref="heroRef"
-      class="hero min-h-screen flex flex-col justify-center items-center relative px-6"
-    >
-      <!-- Hero Background Image -->
-      <div class="fixed inset-0 z-0 hero-bg-container">
-        <div
-          class="hero-image w-full h-full flex items-center justify-center opacity-0"
-          :style="{
-            backgroundImage: `url(${heroImageUrl})`,
-            backgroundSize: 'cover',
-            backgroundPosition: 'center 35%',
-          }"
-        >
-          <!-- Placeholder for hero image -->
-          <div v-if="!heroImageLoaded" class="text-center p-8 max-w-lg">
-            <div
-              class="w-16 h-16 mx-auto mb-4 border-2 t-border-secondary rounded-full flex items-center justify-center"
-            >
-              <Icon name="i-heroicons-photo" class="w-8 h-8 t-text-muted" />
-            </div>
-            <p class="text-sm t-text-tertiary font-medium mb-2">HERO IMAGE</p>
-            <p class="text-xs t-text-muted leading-relaxed">
-              Suggested: Twilight exterior of a boutique Miami condo with warm
-              interior lights. Or aerial view of South Beach neighborhood
-              showing the lifestyle.
-            </p>
-          </div>
-        </div>
-        <div
-          class="absolute inset-0 mk-wash-photo"
-        ></div>
-      </div>
-
-      <div class="hero-content text-center relative z-10 lg:-mt-32">
-        <p
-          class="-mt-44 lg:mt-0 hero-address text-xs tracking-[0.3em] lg:tracking-[0.6em] uppercase mb-6 lg:mb-12 opacity-0 t-text-inverse"
-        >
-          Miami Beach · Built by hue Creative
-        </p>
-        <h1
-          class="hero-title t-heading text-[clamp(2.5rem,10vw,6rem)] font-light tracking-tight leading-[0.9] mb-8 opacity-0 t-text-inverse"
-        >
-          HOA Connect
-        </h1>
-        <div
-          class="hero-divider w-16 h-px t-bg-accent mx-auto mb-4 lg:mb-8 opacity-0 scale-x-0"
-        ></div>
-        <p
-          class="hero-tagline t-heading text-[clamp(1.125rem,2.5vw,2rem)] italic font-light t-text-inverse opacity-0"
-        >
-          Transform Your Building Into a Brand
-        </p>
-      </div>
-      <div
-        class="absolute bottom-16 left-1/2 -translate-x-1/2 flex flex-col items-center gap-2 opacity-0 scroll-indicator z-10"
-      >
-        <span class="text-[0.625rem] tracking-[0.2em] uppercase t-text-tertiary"
-          >Scroll to discover</span
-        >
-        <div
-          class="w-px h-10 mk-scroll-line scroll-line"
-        ></div>
-      </div>
-    </section>
-
-    <!-- Intro Section -->
-    <section
-      ref="introRef"
-      class="section py-24 lg:py-32 px-6 lg:px-16 t-section-alt"
-    >
-      <div class="max-w-6xl mx-auto text-left">
-        <h2
-          class="intro-title t-heading text-[clamp(2rem,5vw,3rem)] font-normal tracking-tight leading-tight mb-8 opacity-0"
-        >
-          Design-Forward HOA Software
-        </h2>
-        <p
-          class="intro-text t-body text-[clamp(1.0625rem,3vw,1.35rem)] leading-relaxed font-light t-text text-left t-text-secondary mb-16 opacity-0"
-        >
-          HOA Connect is a SaaS platform for condominium and HOA management,
-          built by a Miami Beach creative agency with 18+ years of experience in
-          brand positioning and communications design. We transform buildings
-          into brands—not just managed properties.
-        </p>
-
-        <!-- Intro Image Grid -->
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-6 items-start intro-images">
-          <div class="opacity-0 intro-image">
-            <MarketingDashboardMock />
-          </div>
-          <div class="opacity-0 intro-image">
-            <MarketingResidentPortalMock />
-          </div>
-        </div>
-      </div>
-    </section>
+    <MarketingHeader />
+    <MarketingHero />
+    <MarketingPhoto
+      :src="MARKETING_HERO_PHOTO.src"
+      :width="MARKETING_HERO_PHOTO.width"
+      :height="MARKETING_HERO_PHOTO.height"
+      :alt="MARKETING_HERO_PHOTO.alt"
+      :caption="MARKETING_HERO_PHOTO.caption"
+      eager
+    />
 
     <!-- The Problem Section -->
     <section ref="problemRef" class="section py-24 lg:py-32 px-6 lg:px-16 t-bg">
@@ -638,7 +490,7 @@
     <!-- Pricing Section -->
     <section
       ref="pricingRef"
-      id="plans"
+      id="pricing"
       class="section py-24 lg:py-32 px-6 lg:px-16 t-bg"
     >
       <div class="max-w-6xl mx-auto">
@@ -1210,19 +1062,15 @@ import { ref, computed, onMounted, onUnmounted } from "vue";
 // The page renders in a real look (Modern or Classic), chosen by the LookSwitch.
 useMarketingLook();
 import { PRICING, SIGNATURE } from "~/config/marketing-pricing";
+import { MARKETING_HERO_PHOTO } from "~/config/marketing-copy";
 import { gsap } from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 
 // Marketing site: no auth/org context here — CTAs link into the application.
 // The classic theme is forced statically via the html class in nuxt.config.
 const config = useRuntimeConfig();
-const appUrl = (config.public.appUrl || "").replace(/\/$/, "");
 const directusUrl = (config.public.directusUrl || "").replace(/\/$/, "");
 
-const loginUrl = `${appUrl}/auth/login`;
-
-// Hero background — the 1033 Lenox building photo (served locally from public/).
-const heroImageUrl = "/images/hero-1033.webp";
 // Closing CTA background photo (served locally from public/).
 const ctaImageUrl = "/images/cta-bg.webp";
 
@@ -1247,8 +1095,6 @@ const {
 gsap.registerPlugin(ScrollTrigger);
 
 // Section refs
-const heroRef = ref(null);
-const introRef = ref(null);
 const problemRef = ref(null);
 const solutionRef = ref(null);
 const featuresRef = ref(null);
@@ -1260,23 +1106,6 @@ const floridaRef = ref(null);
 const targetRef = ref(null);
 const earlyAccessRef = ref(null);
 const ctaRef = ref(null);
-
-// Real hero photo is supplied, so the labelled placeholder never renders.
-const heroImageLoaded = ref(true);
-
-// Navigation scroll state
-const showNav = ref(false);
-const scrolledPastHero = ref(false);
-
-const handleScroll = () => {
-  const scrollY = window.scrollY;
-  const heroHeight = heroRef.value?.offsetHeight || window.innerHeight;
-
-  // Show nav after scrolling 100px
-  showNav.value = scrollY > 100;
-  // Change nav background after scrolling past hero
-  scrolledPastHero.value = scrollY > heroHeight * 0.8;
-};
 
 // Data
 const advantages = [
@@ -1442,7 +1271,7 @@ const unitRangeLabel = (min, max) => {
 
 const scrollToPlans = () => {
   if (import.meta.client) {
-    const plansSection = document.getElementById("plans");
+    const plansSection = document.getElementById("pricing");
     plansSection?.scrollIntoView({ behavior: "smooth" });
   }
 };
@@ -1465,80 +1294,7 @@ const selectPlan = () => {
 let ctx;
 
 onMounted(() => {
-  // Add scroll listener for floating nav
-  window.addEventListener("scroll", handleScroll, { passive: true });
-  handleScroll(); // Check initial scroll position
-
   ctx = gsap.context(() => {
-    // Hero animations
-    const heroTl = gsap.timeline({ delay: 0.3 });
-    heroTl
-      .to(".hero-image", { opacity: 1, duration: 1.2, ease: "power2.out" })
-      .to(
-        ".hero-address",
-        { opacity: 1, y: 0, duration: 0.8, ease: "power3.out" },
-        "-=0.6"
-      )
-      .to(
-        ".hero-title",
-        { opacity: 1, y: 0, duration: 1, ease: "power3.out" },
-        "-=0.4"
-      )
-      .to(
-        ".hero-divider",
-        { opacity: 1, scaleX: 1, duration: 0.6, ease: "power3.out" },
-        "-=0.4"
-      )
-      .to(
-        ".hero-tagline",
-        { opacity: 1, y: 0, duration: 0.8, ease: "power3.out" },
-        "-=0.3"
-      )
-      .to(
-        ".scroll-indicator",
-        { opacity: 1, duration: 0.6, ease: "power3.out" },
-        "-=0.2"
-      );
-
-    // Scroll line animation
-    gsap.to(".scroll-line", {
-      scaleY: 0.7,
-      opacity: 0.5,
-      duration: 1.5,
-      repeat: -1,
-      yoyo: true,
-      ease: "power2.inOut",
-    });
-
-    // Hero content parallax
-    gsap.to(".hero-content", {
-      y: 350,
-      ease: "none",
-      scrollTrigger: {
-        trigger: heroRef.value,
-        start: "top top",
-        end: "bottom top",
-        scrub: true,
-      },
-    });
-
-    // Fade out scroll indicator
-    gsap.fromTo(
-      ".scroll-indicator",
-      { opacity: 1, y: 0 },
-      {
-        opacity: 0,
-        y: 30,
-        ease: "none",
-        scrollTrigger: {
-          trigger: heroRef.value,
-          start: "top top",
-          end: "20% top",
-          scrub: true,
-        },
-      }
-    );
-
     // Section animations helper
     const animateSection = (sectionRef, selectors) => {
       if (!sectionRef.value) return;
@@ -1567,7 +1323,6 @@ onMounted(() => {
     };
 
     // Animate all sections
-    animateSection(introRef, [".intro-title", ".intro-text", ".intro-image"]);
     animateSection(problemRef, [
       ".content-label",
       ".section-title",
@@ -1700,7 +1455,6 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
-  window.removeEventListener("scroll", handleScroll);
   if (ctx) ctx.revert();
 });
 
@@ -1721,17 +1475,6 @@ useHead({
 .sell-sheet {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-}
-
-/* Hero section clips the fixed background */
-.hero {
-  clip-path: inset(0);
-}
-
-/* Fixed background contained within hero via clip-path */
-.hero-bg-container {
-  position: fixed;
-  inset: 0;
 }
 
 /* All sections after hero need proper stacking context */
