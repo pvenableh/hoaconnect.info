@@ -247,6 +247,8 @@ describe("voice (§14.7)", () => {
     await flushPromises();
     expect(confirmMock).toHaveBeenCalledWith({ title: "Go back to the standard voice?", body: "Your recordings are kept in case you turn it back on.", confirmLabel: "Turn off", destructive: true });
     expect(api.setAddon).toHaveBeenCalledWith("phone_voice", false);
+    // The chosen voice stays saved for when it is turned back on.
+    expect(api.patchLine).not.toHaveBeenCalledWith({ voice: "standard" });
   });
 
   it("prompts that fell back to the standard voice: a notice and Try again", async () => {

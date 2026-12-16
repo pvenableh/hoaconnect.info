@@ -102,7 +102,7 @@ async function turnOff() {
   if (!ok) return;
   await saving.run("off", async () => {
     try {
-      await api.patchLine({ voice: "standard" });
+      // The chosen voice stays saved (spec §11.3): calls use the standard one while the add-on is off.
       await api.setAddon("phone_voice", false);
       toast.success("Custom voice is off");
     } catch (e) {
