@@ -33,32 +33,38 @@ async function onUpload(e: Event) {
 function onPick(files: PickedFile[]) {
   for (const f of files) if (f?.id) g.value.images.push(f.id);
 }
+
+const SOURCES = [
+  { value: "manual", label: "Picked by hand" },
+  { value: "folder", label: "From a folder" },
+];
+// A folder takes over only once one is chosen: until then the site keeps the
+// photos picked by hand (with no folder the public page reads the whole library).
+const from = ref<string>(g.value.source);
+watch(from, (v) => {
+  if (v === "manual") g.value.source = "manual";
+  else if (g.value.folder) g.value.source = "folder";
+});
+function onFolder(id: string | null) {
+  if (!id) return;
+  g.value.folder = id;
+  g.value.source = "folder";
+}
 const removeImage = (i: number) => g.value.images.splice(i, 1);
 </script>
 
 <template>
   <div v-if="landing.gallery" class="space-y-4">
     <div class="space-y-1.5">
-      <Label>Caption</Label>
+      <Label>Title</Label>
       <AppInput v-model="landing.gallery.caption" placeholder="A Closer Look" />
     </div>
     <div class="space-y-1.5">
-      <Label>Image source</Label>
-      <div class="inline-flex rounded-lg border t-border p-0.5">
-        <button
-          v-for="src in (['manual', 'folder'] as const)"
-          :key="src"
-          type="button"
-          class="px-3 py-1 rounded-md text-xs font-medium transition-colors"
-          :class="landing.gallery.source === src ? 'bg-primary text-primary-foreground' : 't-text-muted hover:t-text'"
-          @click="landing.gallery.source = src"
-        >
-          {{ src === "manual" ? "Hand-picked" : "From a folder" }}
-        </button>
-      </div>
+      <Label>Photos</Label>
+      <AppSegmentedControl v-model="from" :items="SOURCES" size="sm" label="Where the photos come from" />
     </div>
 
-    <template v-if="landing.gallery.source === 'manual'">
+    <template v-if="from === 'manual'">
       <div class="flex items-center justify-between">
         <Label>Images</Label>
         <div class="flex items-center gap-1.5">
@@ -97,14 +103,10 @@ const removeImage = (i: number) => g.value.images.splice(i, 1);
     </template>
 
     <template v-else>
-      <div class="space-y-1.5">
-        <Label>Folder ID (optional)</Label>
-        <AppInput v-model="landing.gallery.folder" placeholder="Leave blank for your main folder" class="font-mono text-xs" />
-        <p class="text-xs t-text-muted">
-          Pulls images live from this folder in your file library (and its subfolders). Leave blank
-          to use your organization's main folder. Find a folder's ID under Settings → Files.
-        </p>
-      </div>
+      <p v-if="landing.gallery.source === 'folder' && !landing.gallery.folder" class="text-sm text-warning" role="alert">
+        No folder is chosen, so every photo in your files shows on your site, including receipts and photos sent in messages. Choose a folder below.
+      </p>
+      <LandingBuilderFolderPicker :model-value="landing.gallery.folder || null" @update:model-value="onFolder" />
     </template>
   </div>
 </template>

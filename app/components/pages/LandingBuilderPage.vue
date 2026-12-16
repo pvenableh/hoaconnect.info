@@ -372,7 +372,7 @@ useSeoMeta({ title: "Design your site" });
             <span v-if="dirty" class="w-2 h-2 rounded-full bg-warning" title="Unsaved changes" />
           </h1>
           <p class="text-sm t-text-muted mt-0.5">
-            Build your community's public landing page — add sections, drag to reorder, and watch it
+            Build your community's public site: add sections, drag to reorder, and watch it
             update live.
           </p>
         </div>

@@ -5,7 +5,7 @@
  */
 import { describe, it, expect, afterEach, vi } from "vitest";
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
-import { defineComponent, h, inject, nextTick, ref, useId } from "vue";
+import { defineComponent, h, inject, nextTick, onMounted, ref, useId } from "vue";
 import AppButton from "~/components/App/Button.vue";
 import AppInput from "~/components/App/Input.vue";
 import AppSortable from "~/components/App/Sortable.vue";
@@ -15,6 +15,7 @@ import LookSwatches from "~/components/LandingBuilder/LookSwatches.vue";
 import AppTextarea from "~/components/App/Textarea.vue";
 import Rows from "~/components/LandingBuilder/Rows.vue";
 import ContentEditor from "~/components/LandingBuilder/ContentEditor.vue";
+import FolderPicker from "~/components/LandingBuilder/FolderPicker.vue";
 import ListingsEditor from "~/components/LandingBuilder/ListingsEditor.vue";
 import Canvas from "~/components/LandingBuilder/Canvas.vue";
 import { LandingBuilderKey, makeKindBlock } from "#core/app/composables/useLandingBuilder";
@@ -24,6 +25,8 @@ import { LOOK_SWATCHES, SECTION_KINDS, SKETCHES } from "#core/shared/landing/ske
 
 vi.stubGlobal("useId", useId); // Nuxt auto-imports
 vi.stubGlobal("inject", inject);
+vi.stubGlobal("onMounted", onMounted);
+vi.stubGlobal("nextTick", nextTick);
 
 const Icon = defineComponent({ props: ["name"], setup: (p) => () => h("i", { "data-icon": p.name }) });
 const IconPicker = defineComponent({ props: ["modelValue", "text", "label"], setup: (p) => () => h("button", { "data-picker": p.text }) });
@@ -248,5 +251,66 @@ describe("the canvas", () => {
     expect(join).toHaveLength(1); // not the first card, not the built-in
     await join[0]!.trigger("click");
     expect((blocks.value[1] as any).continues).toBe(true);
+  });
+
+  it("moves a card with the arrow keys on its handle, past a joined run in one step", async () => {
+    const [a, b, c] = [makeKindBlock("story"), makeKindBlock("photos"), makeKindBlock("numbers")] as any[];
+    b.continues = true;
+    const Card = { props: ["block"], template: '<span class="drag-handle" tabindex="0" :data-id="block.id" />' };
+    w = mount(Canvas as any, { props: { blocks: [a, b, c] }, global: { ...global, stubs: { LandingBuilderBlockCard: Card } }, attachTo: document.body });
+    await nextTick();
+    const press = (id: string, key: string) => w!.find(`[data-id="${id}"]`).trigger("keydown", { key });
+    const order = () => (w!.emitted("reorder")?.at(-1)?.[0] as any[]).map((x) => x.id);
+    await press(c.id, "ArrowUp");
+    expect(order()).toEqual([c.id, a.id, b.id]);
+    expect(b.continues).toBe(true);
+    await press(a.id, "ArrowUp"); // a brings b
+    expect(order()).toEqual([a.id, b.id, c.id]);
+    await flushPromises();
+    expect((document.activeElement as HTMLElement).dataset.id).toBe(a.id);
+    expect(w!.find('[aria-live]').text()).toContain("1 of 3");
+    await press(a.id, "ArrowUp"); // already first
+    expect(w!.emitted("reorder")).toHaveLength(2);
+  });
+});
+
+describe("the folder chooser", () => {
+  const ROOT = { id: "root-id", name: "Root 1033" };
+  const IMAGES = { id: "images-id", name: "Images" };
+  const listing = async ({ folderId }: { folderId?: string | null }) => {
+    if (folderId === "gone-id") throw new Error("403");
+    const inside = folderId === IMAGES.id;
+    return { isRoot: !inside, breadcrumb: inside ? [ROOT, IMAGES] : [ROOT], folders: inside ? [] : [IMAGES], files: inside ? [{ id: "f", type: "image/jpeg" }, { id: "g", type: "application/pdf" }] : [] };
+  };
+  const open = async (modelValue: string | null, list: any = listing) => {
+    vi.stubGlobal("useOrgStorage", () => ({ list }));
+    w = mount(FolderPicker as any, { props: { modelValue }, global });
+    await flushPromises();
+    return w;
+  };
+  const button = (text: string) => w!.findAll("button").find((b) => b.text() === text)!;
+
+  it("is browsed and chosen by name, and never offers the whole library", async () => {
+    await open(null);
+    expect(w!.find('[data-testid="use-folder"]').exists()).toBe(false);
+    await button("Images").trigger("click");
+    await flushPromises();
+    expect(w!.text()).toContain("1 photo here");
+    await button("Use Images").trigger("click");
+    expect(w!.emitted("update:modelValue")).toEqual([[IMAGES.id]]);
+    expect(w!.text()).not.toMatch(/-id|Root 1033/);
+  });
+  it("names a stored folder", async () => {
+    await open(IMAGES.id);
+    expect(w!.find('[data-testid="chosen-folder"]').text()).toBe("Images");
+  });
+  it("says when a stored folder is gone, and not when the files just can't be opened", async () => {
+    await open("gone-id");
+    expect(w!.text()).toContain("no longer there");
+    expect(w!.text()).not.toContain("gone-id");
+    w!.unmount();
+    await open("gone-id", async () => { throw new Error("offline"); });
+    expect(w!.text()).toContain("could not be opened");
+    expect(w!.text()).not.toContain("no longer there");
   });
 });

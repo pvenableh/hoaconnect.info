@@ -22,15 +22,17 @@ const eyebrow = computed(() =>
       </span>
       <Icon name="lucide:panel-top" class="w-4 h-4 t-text-accent shrink-0" />
       <div class="min-w-0 flex-1">
-        <div class="text-sm font-medium t-text truncate">Hero</div>
+        <div class="text-sm font-medium t-text truncate">Top of the page</div>
         <div class="text-xs t-text-muted truncate">{{ site.hero.title || org?.name }}</div>
       </div>
-      <span class="text-[10px] uppercase tracking-wide t-text-muted px-1.5 py-0.5 rounded t-bg-subtle">Header</span>
+      <span class="text-[10px] uppercase tracking-wide t-text-muted px-1.5 py-0.5 rounded t-bg-subtle">Always first</span>
       <button
         type="button"
         class="p-1.5 rounded-md hover:t-bg-subtle"
         :class="open ? 'text-primary' : 't-text-secondary'"
-        title="Edit hero"
+        title="Edit"
+        aria-label="Edit the top of the page"
+        :aria-expanded="open"
         @click="open = !open"
       >
         <Icon name="lucide:pencil" class="w-4 h-4" />
@@ -57,27 +59,27 @@ const eyebrow = computed(() =>
 
     <div v-if="open" class="border-t t-border px-3 py-3 t-bg-subtle/50 space-y-3">
       <div class="space-y-1.5">
-        <Label>Title <span class="t-text-muted">(optional — defaults to community name)</span></Label>
+        <Label>Title <span class="t-text-muted">(optional, your community's name if left blank)</span></Label>
         <AppInput v-model="site.hero.title" placeholder="Welcome to…" />
       </div>
       <div class="space-y-1.5">
-        <Label>Subtitle <span class="t-text-muted">(optional — a short tagline)</span></Label>
+        <Label>Subtitle <span class="t-text-muted">(optional)</span></Label>
         <AppInput v-model="site.hero.subtitle" placeholder="A boutique community in…" />
         <p v-if="!site.hero.subtitle && eyebrow" class="text-xs t-text-muted">
-          Defaults to your address eyebrow: <span class="t-text">{{ eyebrow }}</span>
+          If left blank, your address shows: <span class="t-text">{{ eyebrow }}</span>
         </p>
       </div>
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div class="space-y-1.5">
           <Label>Background photo</Label>
-          <LandingBuilderImageField v-model="site.hero.bgId" thumb-class="h-16 w-28" title="Hero background" />
+          <LandingBuilderImageField v-model="site.hero.bgId" thumb-class="h-16 w-28" title="Background photo" />
         </div>
         <div class="space-y-1.5">
-          <Label>Hero logo <span class="t-text-accent font-medium">— transparent PNG</span></Label>
-          <LandingBuilderImageField v-model="site.hero.fgId" thumb-class="h-16 w-28" title="Hero logo" />
+          <Label>Logo</Label>
+          <LandingBuilderImageField v-model="site.hero.fgId" thumb-class="h-16 w-28" title="Logo" />
           <p class="text-xs t-text-muted leading-relaxed">
-            Your wordmark/logo over the hero photo. A transparent PNG reads cleanly on any
-            background. Aim for ~1200px wide.
+            Shows over the photo in place of the title. Best with no background of its own (a
+            see-through PNG file), in a large size.
           </p>
         </div>
       </div>

@@ -26,8 +26,8 @@ const removeLifestyleItem = (i: number) => loc.value.lifestyle?.items.splice(i, 
 <template>
   <div v-if="landing.location" class="space-y-4">
     <p class="text-xs t-text-muted">
-      Map, walk/bike/transit scores, and curated nearby places. Scores and places left blank fall
-      back to your Neighborhood settings. The map appears once your address has been geocoded.
+      A map, walk, bike and transit scores, and places nearby. Scores and places you leave blank
+      come from Neighborhood in Site settings. The map appears once we've found your address on it.
     </p>
     <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
       <div class="space-y-1.5">
@@ -50,11 +50,11 @@ const removeLifestyleItem = (i: number) => loc.value.lifestyle?.items.splice(i, 
       </div>
     </div>
     <div class="space-y-1.5">
-      <Label>Intro</Label>
+      <Label>Text</Label>
       <textarea
         v-model="landing.location.intro"
         rows="2"
-        placeholder="A short editorial line about the location…"
+        placeholder="A sentence or two about the area"
         class="flex w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
       />
     </div>
@@ -69,22 +69,22 @@ const removeLifestyleItem = (i: number) => loc.value.lifestyle?.items.splice(i, 
       <AppInput v-model="p.name" placeholder="The Beach" class="flex-1" />
       <AppInput v-model="p.walk_time" placeholder="6 min" class="w-24" />
       <AppInput v-model="p.distance" placeholder="0.5 mi" class="w-24" />
-      <AppButton variant="ghost" size="sm" class="w-8 h-8 p-0" @click="removeHighlight(j)">
+      <AppButton variant="ghost" size="sm" class="w-8 h-8 p-0" :aria-label="`Remove ${p.name || 'this place'}`" @click="removeHighlight(j)">
         <Icon name="lucide:trash-2" class="w-4 h-4 text-red-500" />
       </AppButton>
     </div>
 
     <div class="flex items-center justify-between">
-      <Label>Editorial stats</Label>
+      <Label>Facts about the area</Label>
       <AppButton variant="outline" size="sm" @click="addStat">
-        <Icon name="lucide:plus" class="w-4 h-4 mr-1.5" /> Add stat
+        <Icon name="lucide:plus" class="w-4 h-4 mr-1.5" /> Add fact
       </AppButton>
     </div>
     <div v-for="(s, k) in landing.location.stats" :key="k" class="flex items-center gap-2">
       <AppInput v-model="s.value" placeholder="12" class="w-20" />
       <AppInput v-model="s.unit" placeholder="min" class="w-24" />
       <AppInput v-model="s.label" placeholder="to the beach" class="flex-1" />
-      <AppButton variant="ghost" size="sm" class="w-8 h-8 p-0" @click="removeStat(k)">
+      <AppButton variant="ghost" size="sm" class="w-8 h-8 p-0" :aria-label="`Remove fact ${k + 1}`" @click="removeStat(k)">
         <Icon name="lucide:trash-2" class="w-4 h-4 text-red-500" />
       </AppButton>
     </div>
@@ -92,17 +92,17 @@ const removeLifestyleItem = (i: number) => loc.value.lifestyle?.items.splice(i, 
     <!-- Walk-time number band -->
     <div class="flex items-center justify-between pt-2 border-t t-border">
       <div>
-        <Label>Walk-time band</Label>
-        <p class="text-xs t-text-muted">Big "N min — to X" tiles (e.g. 6 / to the Ocean).</p>
+        <Label>Minutes on foot</Label>
+        <p class="text-xs t-text-muted">A row of big numbers, like 6 min to the ocean.</p>
       </div>
       <AppButton variant="outline" size="sm" @click="addWalkTime">
-        <Icon name="lucide:plus" class="w-4 h-4 mr-1.5" /> Add
+        <Icon name="lucide:plus" class="w-4 h-4 mr-1.5" /> Add walk
       </AppButton>
     </div>
     <div v-for="(w, k) in landing.location.walk_times" :key="`wt-${k}`" class="flex items-center gap-2">
       <AppInput v-model="w.minutes" placeholder="6" class="w-20" />
       <AppInput v-model="w.label" placeholder="to the Ocean" class="flex-1" />
-      <AppButton variant="ghost" size="sm" class="w-8 h-8 p-0" @click="removeWalkTime(k)">
+      <AppButton variant="ghost" size="sm" class="w-8 h-8 p-0" :aria-label="`Remove walk ${k + 1}`" @click="removeWalkTime(k)">
         <Icon name="lucide:trash-2" class="w-4 h-4 text-red-500" />
       </AppButton>
     </div>
@@ -111,16 +111,16 @@ const removeLifestyleItem = (i: number) => loc.value.lifestyle?.items.splice(i, 
     <div class="pt-2 border-t t-border space-y-2">
       <div class="flex items-center justify-between">
         <div>
-          <Label>Lifestyle gallery</Label>
-          <p class="text-xs t-text-muted">"Active Living, Steps Away" cards (icon · title · note · image).</p>
+          <Label>Things to do nearby</Label>
+          <p class="text-xs t-text-muted">Cards with a photo, an icon and a few words.</p>
         </div>
         <AppButton variant="outline" size="sm" @click="addLifestyleItem">
           <Icon name="lucide:plus" class="w-4 h-4 mr-1.5" /> Add card
         </AppButton>
       </div>
       <div v-if="landing.location.lifestyle" class="grid grid-cols-2 gap-2">
-        <AppInput v-model="landing.location.lifestyle.eyebrow" placeholder="Eyebrow — The Flamingo Park Lifestyle" />
-        <AppInput v-model="landing.location.lifestyle.heading" placeholder="Heading — Active Living, Steps Away" />
+        <AppInput v-model="landing.location.lifestyle.eyebrow" placeholder="Small label (Life in Flamingo Park)" aria-label="Small label above the cards" />
+        <AppInput v-model="landing.location.lifestyle.heading" placeholder="Title (Steps from the beach)" aria-label="Title above the cards" />
       </div>
       <div
         v-for="(it, k) in landing.location.lifestyle?.items || []"
@@ -129,13 +129,13 @@ const removeLifestyleItem = (i: number) => loc.value.lifestyle?.items.splice(i, 
       >
         <div class="flex items-center gap-2">
           <LandingBuilderIconPicker v-model="it.icon" :text="`${it.title} ${it.desc ?? ''}`" />
-          <AppInput v-model="it.title" placeholder="BEACH MORNING" class="flex-1" />
-          <AppButton variant="ghost" size="sm" class="w-8 h-8 p-0" @click="removeLifestyleItem(k)">
+          <AppInput v-model="it.title" placeholder="Beach mornings" :aria-label="`Title of card ${k + 1}`" class="flex-1" />
+          <AppButton variant="ghost" size="sm" class="w-8 h-8 p-0" :aria-label="`Remove ${it.title || 'this card'}`" @click="removeLifestyleItem(k)">
             <Icon name="lucide:trash-2" class="w-4 h-4 text-red-500" />
           </AppButton>
         </div>
-        <AppInput v-model="it.desc" placeholder="Sunrise run on the sand" />
-        <LandingBuilderImageField v-model="it.image" thumb-class="h-12 w-12" title="Lifestyle image" />
+        <AppInput v-model="it.desc" placeholder="Sunrise run on the sand" :aria-label="`Text of card ${k + 1}`" />
+        <LandingBuilderImageField v-model="it.image" thumb-class="h-12 w-12" title="Card photo" />
       </div>
     </div>
   </div>

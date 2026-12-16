@@ -164,7 +164,7 @@ onUpdated(reveal);
               <p class="t-text font-medium">{{ b.heading || recordName(b) || LIVE_BLOCK_TEXT[b.type].label }}</p>
               <p class="text-sm t-text-muted">{{ sampleLine(b) }}</p>
               <p v-if="liveState(b) === 'hidden'" class="text-sm t-text-secondary">
-                Hidden from {{ who }}: they don't see this record, so the block isn't drawn for them.
+                Hidden from {{ who }}: they don't see this record, so this section isn't shown to them.
               </p>
               <p v-else-if="liveState(b) === 'unsaved'" class="text-sm t-text-secondary">
                 Save to see whether {{ who }} see this block.

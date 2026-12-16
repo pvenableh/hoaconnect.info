@@ -220,13 +220,25 @@ function onAdded(id: string) {
   expandedId.value = id;
 }
 function removeBlock(id: string) {
-  // What was joined to it stands on its own, not joined to whatever is above.
   const i = blocks.value.findIndex((b) => b.id === id);
   const gone = blocks.value[i];
+  if (!gone) return;
+  // What was joined to it stands on its own, not joined to whatever is above.
   const next = blocks.value[i + 1];
-  if (next && "continues" in next && next.continues && !(gone && "continues" in gone && gone.continues)) next.continues = false;
+  const parted = next && "continues" in next && next.continues && !("continues" in gone && gone.continues) ? next : null;
+  if (parted) parted.continues = false;
   blocks.value = blocks.value.filter((b) => b.id !== id);
   if (expandedId.value === id) expandedId.value = null;
+  toast("Section removed", {
+    action: {
+      label: "Undo",
+      onClick: () => {
+        if (blocks.value.some((b) => b.id === id)) return;
+        blocks.value = insertAt(blocks.value, gone, i);
+        if (parted) parted.continues = true;
+      },
+    },
+  });
 }
 function moveBlock(id: string, direction: "up" | "down") {
   const i = blocks.value.findIndex((b) => b.id === id);
@@ -498,7 +510,7 @@ useHead({ title: computed(() => (draft.title ? `${draft.title} · Pages` : "Page
             </AppButton>
           </div>
           <p v-if="isPublic && liveCount" class="text-sm text-destructive" role="alert">
-            A public page can't hold live blocks: they show member data. Remove {{ liveCount === 1 ? "it" : "them" }}, or make
+            A public page can't hold live sections: they show member data. Remove {{ liveCount === 1 ? "it" : "them" }}, or make
             the page for members, before you save.
           </p>
           <LandingBuilderCanvas

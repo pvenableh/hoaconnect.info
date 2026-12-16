@@ -77,7 +77,14 @@ function onFiles(files: File[]) {
   >
     <p v-if="over && block.type === 'content'" class="px-3 py-2 text-sm t-text-accent">Drop to add your photos</p>
     <div class="flex items-center gap-2 px-2.5 py-2">
-      <span class="drag-handle cursor-grab active:cursor-grabbing t-text-muted shrink-0" title="Drag to reorder">
+      <!-- A span, not a button: Firefox won't start a drag on a button. Canvas moves the section on the arrow keys. -->
+      <span
+        class="drag-handle cursor-grab active:cursor-grabbing t-text-muted shrink-0 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        role="button"
+        tabindex="0"
+        title="Drag to reorder, or press the up and down arrow keys"
+        :aria-label="`Move ${title}: press the up or down arrow key`"
+      >
         <Icon name="lucide:grip-vertical" class="w-4 h-4" />
       </span>
       <LandingBuilderSketch v-if="sketch" :kind="sketch" class="w-12 shrink-0 rounded border t-border t-text" />
