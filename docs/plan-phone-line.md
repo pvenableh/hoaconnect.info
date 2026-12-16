@@ -38,7 +38,7 @@ Three things are done differently from Earnest, on purpose:
 ## 2. Where HOA Connect is today
 
 - No Twilio code, no Twilio env vars. `docs/plan-payhoa-parity.md` Phase 7 plans SMS as its own add-on; this plan builds the sub-account that phase will reuse.
-- Add-ons: registry in `core/shared/billing/addons.ts`, gate `requireAddon` in `core/server/utils/addons.ts`, toggle in `core/server/utils/addon-toggle.ts`, prices in `core/server/utils/addon-prices.ts`, reconcile in `core/server/api/stripe/webhook.post.ts`. The route template is `core/server/api/org/connections/addon.post.ts`. A new entry in `ADDONS` appears in `SubscriptionSettingsCard.vue` by itself.
+- Add-ons: registry in `core/shared/billing/addons.ts`, gate `requireAddon` in `core/server/utils/addons.ts`, toggle in `core/server/utils/addon-toggle.ts`, prices in `core/server/utils/addon-prices.ts`, reconcile in `core/server/api/stripe/webhook.post.ts`. The route template is `core/server/api/org/connections/addon.post.ts`. A new entry in `ADDONS` is listed in `SubscriptionSettingsCard.vue` by itself, but its switch does not work there: the card posts every add-on to `/api/org/storage/addon`, which refuses anything but storage. PH.4 routes the switch by add-on (spec §2).
 - Add-ons are flat monthly items on the platform subscription. There is no usage billing for add-ons, and this plan adds none.
 - People: `hoa_members.phone` (one number each), `hoa_board_members` (terms with `title`), managers are members with `is_manager`. Phone is admin-only in Directus permissions.
 - Public webhooks are verified by signature and have no session: see `core/server/api/stripe/webhook.post.ts` and `core/server/utils/sendgrid-webhook.ts`.
@@ -129,7 +129,7 @@ PH.2 and PH.4 start as soon as PH.0 lands, so the wait for the schema apply cost
 
 ### Progress
 
-Nothing started.
+- [x] PH.0 Spec: [spec-phone-line.md](spec-phone-line.md) (2026-12-16). It wins where it differs from this plan; its §2 lists the differences.
 
 ### What differs from this plan
 
