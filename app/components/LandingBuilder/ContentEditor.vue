@@ -33,11 +33,6 @@ const FEATURE_STYLE_LABELS: Record<FeatureStyle, string> = {
   cards: "Cards (icon + title + text)",
   tiles: "Icon tiles",
 };
-const MENU_ICON_SUGGESTIONS = [
-  "lucide:sparkles", "lucide:home", "lucide:building-2", "lucide:image",
-  "lucide:map-pin", "lucide:scroll-text", "lucide:heart", "lucide:star",
-  "lucide:leaf", "lucide:waves", "lucide:sun", "lucide:key-round",
-];
 
 const b = computed(() => props.block);
 
@@ -139,25 +134,7 @@ function moveFeature(i: number, dir: -1 | 1) {
       </div>
       <div v-if="b.show_in_menu" class="space-y-2">
         <Label>Menu icon</Label>
-        <div class="flex items-center gap-2">
-          <span class="inline-flex items-center justify-center w-9 h-9 rounded-md border t-border shrink-0">
-            <Icon :name="b.menu_icon || 'lucide:minus'" class="w-4 h-4 t-text-muted" />
-          </span>
-          <AppInput v-model="b.menu_icon" placeholder="lucide:sparkles" />
-        </div>
-        <div class="flex flex-wrap gap-1.5">
-          <button
-            v-for="ic in MENU_ICON_SUGGESTIONS"
-            :key="ic"
-            type="button"
-            class="inline-flex items-center justify-center w-8 h-8 rounded-md border transition-colors"
-            :class="b.menu_icon === ic ? 't-border-accent t-text-accent' : 't-border t-text-muted hover:t-bg-subtle'"
-            :title="ic"
-            @click="b.menu_icon = ic"
-          >
-            <Icon :name="ic" class="w-4 h-4" />
-          </button>
-        </div>
+        <LandingBuilderIconPicker v-model="b.menu_icon" label="Menu icon" :text="`${b.category ?? ''} ${b.title ?? ''}`" />
       </div>
     </div>
 
@@ -200,10 +177,7 @@ function moveFeature(i: number, dir: -1 | 1) {
       </div>
       <div v-if="!b.stats?.length" class="text-xs t-text-muted">No stats yet.</div>
       <div v-for="(s, k) in b.stats" :key="k" class="flex items-center gap-2">
-        <span class="inline-flex items-center justify-center w-8 h-8 rounded-md border t-border shrink-0">
-          <Icon :name="s.icon || 'lucide:minus'" class="w-4 h-4 t-text-muted" />
-        </span>
-        <AppInput v-model="s.icon" placeholder="lucide: (optional)" class="w-32" />
+        <LandingBuilderIconPicker v-model="s.icon" :text="`${s.unit ?? ''} ${s.label}`" />
         <AppInput v-model="s.value" placeholder="6" class="w-16" />
         <AppInput v-model="s.unit" placeholder="min" class="w-20" />
         <AppInput v-model="s.label" placeholder="Beach" class="flex-1" />
@@ -255,10 +229,7 @@ function moveFeature(i: number, dir: -1 | 1) {
               <Icon name="lucide:chevron-down" class="w-4 h-4" />
             </button>
           </div>
-          <span class="inline-flex items-center justify-center w-8 h-8 rounded-md border t-border shrink-0">
-            <Icon :name="f.icon || 'lucide:minus'" class="w-4 h-4 t-text-muted" />
-          </span>
-          <AppInput v-model="f.icon" placeholder="lucide:sparkles" class="w-40" />
+          <LandingBuilderIconPicker v-model="f.icon" :text="`${f.title ?? ''} ${f.text}`" />
           <label class="ml-auto flex items-center gap-1.5 text-xs t-text-muted whitespace-nowrap">
             <input type="checkbox" :checked="f.wide" @change="f.wide = ($event.target as HTMLInputElement).checked" />
             Wide
@@ -270,11 +241,7 @@ function moveFeature(i: number, dir: -1 | 1) {
         <AppInput v-model="f.title" placeholder="Title (optional — used by cards & tiles)" />
         <AppInput v-model="f.text" placeholder="Feature text" />
       </div>
-      <p class="text-xs t-text-muted">
-        Icons use any
-        <a href="https://lucide.dev/icons" target="_blank" rel="noopener" class="t-link">lucide</a>
-        name. "Wide" spans all columns.
-      </p>
+      <p class="text-xs t-text-muted">"Wide" spans all columns.</p>
     </div>
   </div>
 </template>
