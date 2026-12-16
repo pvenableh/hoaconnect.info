@@ -90,6 +90,8 @@ const RELATIONS: Record<string, Record<string, string>> = {
   hoa_meetings_files: { hoa_meetings_id: "hoa_meetings", directus_files_id: "directus_files" },
   // tests/server/meeting-files-asset.test.ts: a paper's PDF is named by the paper (docs/plan-meeting-papers.md §8).
   hoa_meeting_papers: { meeting: "hoa_meetings", pdf_file: "directus_files", organization: "hoa_organizations" },
+  // tests/server/minutes-signing.test.ts: a signature names its paper, community and signer (docs/spec-meeting-papers.md).
+  hoa_minutes_signatures: { paper: "hoa_meeting_papers", organization: "hoa_organizations", signed_by: "directus_users" },
   // tests/server/member-restrictions-routes.test.ts, can-post.test.ts (docs/spec-member-restrictions.md)
   hoa_member_restrictions: { member: "hoa_members", imposed_by: "directus_users", lifted_by: "directus_users", organization: "hoa_organizations" },
   // tests/server/past-books-imports.test.ts (docs/spec-past-books.md §2.6)
@@ -236,6 +238,7 @@ export const UNIQUE_FIELDS: Record<string, readonly string[]> = {
   past_years: ["scope_key"],
   statement_sends: ["send_key"],
   payment_plans: ["open_key"],
+  hoa_minutes_signatures: ["active_key"],
 };
 
 const notUnique = (collection: string, field: string) =>

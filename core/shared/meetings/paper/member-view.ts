@@ -9,6 +9,7 @@
 import type { MeetingPaperMemberResponse, MeetingPaperWorkResponse } from "./api";
 import { quorumText } from "./quorum";
 import { paperIsEmpty, type PaperBlock } from "./blocks";
+import type { MinutesSignatureView } from "./signature";
 
 export interface PostedPaper {
   status: "posted" | "approved";
@@ -18,6 +19,8 @@ export interface PostedPaper {
   approvedAt: string | null;
   /** Minutes only: "Quorum present" or "No quorum"; null when not recorded. */
   quorum: string | null;
+  /** Minutes only: who signed them, while the signature stands. */
+  signature: MinutesSignatureView | null;
 }
 
 /** The posted paper to show, or null when nothing is posted (or the post is empty). */
@@ -36,5 +39,5 @@ export function postedPaperOf(res: MeetingPaperMemberResponse | MeetingPaperWork
     status = paper.status;
   }
   if (!Array.isArray(blocks) || paperIsEmpty(blocks)) return null;
-  return { status, blocks, postedAt: paper.posted_at, revisedAt: paper.revised_at, approvedAt: paper.approved_at, quorum: quorumText(res?.quorum) };
+  return { status, blocks, postedAt: paper.posted_at, revisedAt: paper.revised_at, approvedAt: paper.approved_at, quorum: quorumText(res?.quorum), signature: res?.signature ?? null };
 }

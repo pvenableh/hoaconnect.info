@@ -27,7 +27,7 @@ const { selectedOrgId } = await useSelectedOrg();
 const phone = usePhoneLayout();
 
 const {
-  saving, posting, approving, loaded, loadError, meeting, members, allMeetings, paper, mayApprove, blocks, origin, conflict, dirty, save, keepMine, useTheirs,
+  saving, posting, approving, signature, maySign, signPlanMessage, signing, sign, loaded, loadError, meeting, members, allMeetings, paper, mayApprove, blocks, origin, conflict, dirty, save, keepMine, useTheirs,
   copyMine, showPost, sendNotice, notice, revising, published, empty, canPost, startPost, confirmPost, approve, statusLine,
 } = useMeetingPaper({
   meetingId: props.meetingId,
@@ -38,8 +38,10 @@ const {
   beforePost: async () => {
     if (paper.value?.status !== "approved") return true;
     return await confirm({
-      title: "Posting withdraws the approval",
-      body: "These minutes are approved. Posting changes puts them back to Draft minutes until they are approved again.",
+      title: signature.value ? "Posting withdraws the approval and the signature" : "Posting withdraws the approval",
+      body: signature.value
+        ? `These minutes are approved and signed. Posting changes puts them back to Draft minutes and withdraws the signature of ${signature.value.name}. Nobody is told.`
+        : "These minutes are approved. Posting changes puts them back to Draft minutes until they are approved again.",
       confirmLabel: "Continue",
     });
   },
@@ -87,6 +89,12 @@ const approvingAt = computed(() => {
   const id = paper.value?.approved_at_meeting;
   return id ? otherMeetings.value.find((m) => m.id === id)?.label ?? "" : "";
 });
+
+const showSign = ref(false);
+async function confirmSign(name: string) {
+  if (await sign(name)) showSign.value = false;
+  else showSign.value = false;
+}
 
 async function confirmApprove(date: string, atMeeting: string | null) {
   if (await approve(date, atMeeting)) showApprove.value = false;
@@ -149,7 +157,12 @@ const meetingsHref = computed(() => buildOrgPath(base.meetings()));
           <AppButton v-if="mayApprove && posted && !approved" type="button" variant="outline" size="sm" class="ml-auto" data-testid="minutes-approve" @click="showApprove = true">
             <Icon name="lucide:badge-check" class="size-4" aria-hidden="true" />Mark approved
           </AppButton>
+          <AppButton v-if="maySign && approved && !signature" type="button" variant="outline" size="sm" class="ml-auto" data-testid="minutes-sign" @click="showSign = true">
+            <Icon name="lucide:pen-line" class="size-4" aria-hidden="true" />Sign minutes
+          </AppButton>
         </div>
+        <p v-if="signature" class="text-sm font-semibold t-text [overflow-wrap:anywhere]" data-testid="minutes-signature">{{ signature.line }}</p>
+        <p v-else-if="signPlanMessage && approved" class="type-meta" data-testid="minutes-sign-plan">{{ signPlanMessage }}</p>
 
         <!-- A phone reads the minutes; writing them is a desk job. -->
         <AppDeskOnly v-if="phone" label="Write the minutes on a computer" hint="Open it on a computer to write the minutes.">
@@ -163,6 +176,7 @@ const meetingsHref = computed(() => buildOrgPath(base.meetings()));
             :revised-at="paper?.revised_at"
             :approved-at="paper?.approved_at"
             :quorum="quorumText(meeting?.quorum)"
+            :signed-line="signature?.line"
           />
         </AppDeskOnly>
 
@@ -192,7 +206,7 @@ const meetingsHref = computed(() => buildOrgPath(base.meetings()));
           <p v-if="startedWithText" class="type-meta">Made from the minutes text this meeting had. It is saved when you save.</p>
 
           <div :ref="saving.root" class="space-y-3">
-            <MeetingPaperEditor v-model="blocks" kind="minutes" :attendees="attendees" :quorum="meeting?.quorum ?? null" :saving-quorum="saving.is('quorum')" @set-quorum="setQuorum" :roster="roster" :meeting-href="meetingsHref" />
+            <MeetingPaperEditor v-model="blocks" kind="minutes" :attendees="attendees" :quorum="meeting?.quorum ?? null" :saving-quorum="saving.is('quorum')" :signed="!!signature" @set-quorum="setQuorum" :roster="roster" :meeting-href="meetingsHref" />
           </div>
 
           <div class="flex flex-wrap items-center gap-2 border-t pt-4 t-border" data-testid="paper-actions">
@@ -223,5 +237,6 @@ const meetingsHref = computed(() => buildOrgPath(base.meetings()));
     <MeetingPaperPostSheet v-model:open="showPost" v-model:send="sendNotice" :notice="notice" :revising="revising" word="minutes" :saving="posting.is('post')" :root="posting.root" @confirm="confirmPost" />
 
     <MeetingPaperApproveSheet v-model:open="showApprove" :meetings="otherMeetings" :saving="approving.is('approve')" :root="approving.root" @confirm="confirmApprove" />
+    <MeetingPaperSignSheet v-model:open="showSign" :saving="signing.is('sign')" :root="signing.root" @confirm="confirmSign" />
   </div>
 </template>

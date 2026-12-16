@@ -24,6 +24,8 @@ const props = defineProps<{
   approvedAt?: string | null;
   /** "Quorum present" or "No quorum" (core/shared/meetings/paper/quorum); minutes only, null when not recorded. */
   quorum?: string | null;
+  /** "Signed by Jane Smith, Secretary, January 14, 2027" (core/shared/meetings/paper/signature); minutes only, null when unsigned. */
+  signedLine?: string | null;
   /** Meeting id → the link's words, for agenda items that point to earlier minutes the viewer may open. */
   minutesLinks?: Readonly<Record<string, string>>;
 }>();
@@ -159,6 +161,8 @@ const noteText = (b: Extract<PaperBlock, { type: "callout" }>) => (b.kind === "n
         </table>
       </section>
     </template>
+
+    <p v-if="kind === 'minutes' && approved && signedLine" class="border-t pt-3 text-sm font-semibold t-text t-border [overflow-wrap:anywhere]" data-testid="paper-signature">{{ signedLine }}</p>
 
     <div v-if="$slots.actions" class="pt-1" data-testid="paper-actions"><slot name="actions" /></div>
   </article>
