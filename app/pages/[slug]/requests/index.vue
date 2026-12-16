@@ -14,6 +14,8 @@ const basePath = computed(() => buildOrgPath("/requests"));
 const route = useRoute();
 const askOnly = computed(() => route.query.ask === "1");
 const showNew = ref(askOnly.value);
+// The icon link in the board's emails lands here with ?new=request.
+useCreateIntent("request", () => (showNew.value = true));
 
 // Members see only their own requests (the API enforces this too).
 const { data: requests, status, refresh } = await useAsyncData(

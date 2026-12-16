@@ -190,7 +190,8 @@ the tests are.
 > **Changed 2026-12-15 (Peter: "The original looks better").** The email is a letter for every community, whatever its
 > layout setting (`letter: true` in `transactional-email.ts`): the white classic page that stays white in dark mode, the
 > recipient's unit, date/time/place as bullets, the numbered agenda, two buttons (the app, the PDF), and "Sincerely"
-> with the board in office by name and icon, then one "Email the board" at the community's address (never a member's own). Minutes carry no video link. Where the text below differs, this note is right.
+> with the board in office by name and icon. Replies go to the community's address. The foot has icon links to the
+> member pages the community has on (`core/shared/email/quick-links.ts`) and its phone when set; sign-in comes back to them. Minutes carry no video link. Where the text below differs, this note is right.
 
 One new MJML template, `meeting-paper.mjml`, in the org's layout (themed or classic) with its
 header line, footer photo and footer text.

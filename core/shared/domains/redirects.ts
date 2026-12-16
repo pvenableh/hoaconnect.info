@@ -137,6 +137,15 @@ export function isEmailWebPath(path: unknown): path is string {
 }
 
 /**
+ * The member pages a letter from the board links (core/shared/email/quick-links.ts)
+ * and nothing else: `/<community>/requests?new=request`, `/meetings`, `/documents`,
+ * `/payments`. Another `?redirect=` target sign-in follows; each page has its own gate.
+ */
+export function isLetterPagePath(path: unknown): path is string {
+  return typeof path === "string" && /^\/[A-Za-z0-9][\w-]*\/(?:requests(?:\?new=request)?|meetings|documents|payments)$/.test(path);
+}
+
+/**
  * The path on the community's own domain for a document an asset host was asked
  * for, or null when the request isn't a listed document.
  */

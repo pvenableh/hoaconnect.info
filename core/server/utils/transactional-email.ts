@@ -2,6 +2,7 @@ import { readItems, readUsers } from "@directus/sdk";
 import type { HoaOrganization, BlockSetting } from "#core/types/directus";
 import { resolveEmailBranding } from "./email-branding";
 import { loadEmailBoard } from "./email-board";
+import { emailQuickLinks } from "#core/shared/email/quick-links";
 import {
   buildEmailHtml,
   buildEmailText,
@@ -100,7 +101,7 @@ export interface BrandedTransactionalOptions {
   /**
    * Send it as a letter from the board, whatever the community's layout: the white classic page with its
    * logo, "to the attention of" the person and their unit, "Sincerely" from the board and its members by
-   * name. Implies `orgLayout`. The agenda and minutes email uses it.
+   * name, icon links to the member pages it has on, and its phone when set. Implies `orgLayout`. The agenda and minutes email uses it.
    */
   letter?: boolean;
   /** The inbox preview line, in place of the start of the body. */
@@ -218,7 +219,7 @@ export async function sendBrandedTransactionalEmail(opts: BrandedTransactionalOp
       readItems("hoa_organizations", {
         filter: { id: { _eq: opts.organizationId } },
         fields: [
-          "id", "name", "legal_name", "slug", "external_url", "email", "street_address", "city", "state", "zip", ...(opts.letter ? ["phone"] : []),
+          "id", "name", "legal_name", "slug", "external_url", "email", "street_address", "city", "state", "zip", ...(opts.letter ? ["phone", "modules"] : []),
           { settings: ["id", { logo: ["id", "width", "height"] }, "title", "header_text", "homepage_url", "footer_image", "colors", "theme", "from_name", "from_email", "email_domain_verified", ...(dressed ? ["email_layout", "email_footer_text"] : [])] },
         ] as any,
         limit: 1,
@@ -282,6 +283,7 @@ export async function sendBrandedTransactionalEmail(opts: BrandedTransactionalOp
   };
   if (opts.letter) orgForEmail.settings = { ...(orgForEmail.settings ?? {}), email_layout: "classic" } as BlockSetting;
   const letter = opts.letter ? await letterParts(admin, opts.organizationId, org.name || "", users.map((u) => u.id)) : null;
+  const quickLinks = opts.letter ? emailQuickLinks(org as { slug?: string | null; modules?: unknown }, appUrl) : [];
 
   const content = transactionalContent(opts, { appUrl, slug, settings: orgForEmail.settings });
   const contentPartial = partialWithCta(opts.contentPartial, opts.cta, { appUrl, slug });
@@ -333,7 +335,7 @@ export async function sendBrandedTransactionalEmail(opts: BrandedTransactionalOp
         homepageUrl: branding.homepageUrl,
         ...(dressed ? { footerText: branding.footerText } : {}),
         ...(opts.preheader ? { preheader: opts.preheader } : {}),
-        ...(letter ? { ...letter.sign, lightOnly: true, mergeValues: letterValues(u.id, recipientFirstName, letter.units) } : {}),
+        ...(letter ? { ...letter.sign, quickLinks, lightOnly: true, mergeValues: letterValues(u.id, recipientFirstName, letter.units) } : {}),
         complianceFooter,
         contentPartial,
         badgeLabel: opts.badgeLabel,
@@ -346,7 +348,7 @@ export async function sendBrandedTransactionalEmail(opts: BrandedTransactionalOp
         recipientFirstName,
         directusUrl,
         complianceFooter,
-        ...(letter?.sign ?? {}),
+        ...(letter ? { ...letter.sign, quickLinks } : {}),
       });
       await sendOrganizationEmail({
         to: u.email,

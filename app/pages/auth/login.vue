@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { failureReason } from "#core/shared/failure-reason";
 import { toast } from "vue-sonner";
-import { isEmailWebPath, isFileOpenPath, isMoneyDocPath } from "#core/shared/domains/redirects";
+import { isEmailWebPath, isFileOpenPath, isLetterPagePath, isMoneyDocPath } from "#core/shared/domains/redirects";
 
 definePageMeta({ layout: "auth-blank" });
 
@@ -41,8 +41,8 @@ const signIn = async (values: { email: string; password: string }): Promise<bool
       window.location.assign(route.query.redirect);
       return true;
     }
-    // A private email's link: back to the email, which checks who may open it.
-    if (isEmailWebPath(route.query.redirect)) {
+    // A private email's link, or a member page the board's letter links: back to it, which checks who may open it.
+    if (isEmailWebPath(route.query.redirect) || isLetterPagePath(route.query.redirect)) {
       await navigateTo(route.query.redirect, { replace: true });
       return true;
     }

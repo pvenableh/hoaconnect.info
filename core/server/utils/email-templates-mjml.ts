@@ -7,6 +7,7 @@ import type {
 import { contrastRatio, MIN_LINK_CONTRAST, onColor, pickLinkColor, prefersLightText } from "#core/shared/color-contrast";
 import { defaultSalutations, MERGE_FIELD_BY_KEY } from "#core/shared/email/merge-fields";
 import { formatBoardTitle, boardIconGlyph, boardRows } from "#core/shared/email/board";
+import type { EmailQuickLink } from "#core/shared/email/quick-links";
 import { applyMergeFields } from "./email-merge";
 import { applyHeaderTextTokens, renderFooterTextHtml } from "./email-branding";
 import { CLASSIC_PARTIALS, composeEmail, fillPartial, PARTIALS, type PartialVars } from "./email-partials";
@@ -73,6 +74,8 @@ interface EmailTemplateOptions {
   badgeLabel?: string | null;
   /** The name under the closing, in place of the org's ("Lenox Plaza Association Board of Directors"). Classic layout and the text part. */
   signature?: string | null;
+  /** Icon links into the app, above the contact line. Classic layout and the text part. */
+  quickLinks?: EmailQuickLink[];
   /** The inbox preview line (plain text), in place of the start of `content`. */
   preheader?: string | null;
   /** Classic layout: ask the mail app not to recolour the page in dark mode. */
@@ -888,6 +891,7 @@ type FooterOptions = Pick<
   | "footerText"
   | "complianceFooter"
   | "signature"
+  | "quickLinks"
 >;
 
 // ── The classic layout (block_settings.email_layout = 'classic') ───────────
@@ -950,12 +954,23 @@ function buildClassicFooterMjml(
     )
     .join("");
 
+  // Side by side on a phone too (mj-group); the icon button over its label.
+  const quick = options.quickLinks ?? [];
+  const quickRow = quick
+    .map(
+      (l) => `
+          <mj-column width="${Math.floor(100 / quick.length)}%" padding="0">
+            <mj-image src="${escapeHtml(l.iconUrl)}" alt="" href="${escapeHtml(l.href)}" width="44px" height="44px" align="center" padding="0 0 6px 0" />
+            <mj-text align="center" padding="0 4px" font-size="11px" line-height="1.4" color="#333333"><a href="${escapeHtml(l.href)}" style="color: #333333; text-decoration: none;">${escapeText(l.label)}</a></mj-text>
+          </mj-column>`
+    )
+    .join("");
+
   return fillPartial(
     CLASSIC_PARTIALS.footer,
     {
+      quickRow,
       orgName: v.orgName,
-      // A letter from the board: one way to write back, at the community's address. Members' own addresses stay out of it.
-      boardEmail: options.signature && /^[^\s@<>"'?&]+@[^\s@<>"'?&]+$/.test(organization.email ?? "") ? organization.email : "",
       signature: options.signature ? escapeHtml(options.signature) : v.orgName,
       salutation: v.closing,
       boardRows: boardRowsMjml,
@@ -1380,6 +1395,9 @@ export function buildEmailText(options: EmailTemplateOptions): string {
     });
     text += "\n";
   }
+
+  for (const l of options.quickLinks ?? []) text += `${l.label}: ${l.href}\n`;
+  if (options.quickLinks?.length) text += "\n";
 
   // Footer
   const addressParts = [

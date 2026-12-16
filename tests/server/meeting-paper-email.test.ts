@@ -24,7 +24,7 @@ vi.mock("#core/server/utils/org-members", () => ({ scopeRecipientsToOrg: async (
 
 const FILE = "0f8fad5b-d9cb-469f-a165-70867728950e";
 const base = {
-  id: "org-a", name: "Lenox Plaza", slug: "lenox", email: "office@lenox.test",
+  id: "org-a", name: "Lenox Plaza", slug: "lenox", email: "office@lenox.test", phone: "(305) 555-0142", modules: { payments: false },
   street_address: "1 Elm St", city: "Austin", state: "TX", zip: "78701", timezone: "America/New_York",
 };
 const THEMED = { ...base, settings: { from_name: "Lenox Plaza", header_text: "Your community, in one place", email_footer_text: "Questions? Ask the board.", colors: [{ primary: "#1e3a8a", secondary: "#1e3a8a", accent: "#f59e0b" }] } };
@@ -129,8 +129,15 @@ describe.each([
     expect(html).toContain("📋 ☑️ Agenda");
     expect(html).not.toContain("Sign in to open");
     expect(html).toContain("🌴");
-    expect(html).toContain('href="mailto:office@lenox.test"');
-    expect(html).toContain("Email the board");
+    // People reply to the email: it goes to the community's address.
+    expect(sent[0].replyTo).toEqual({ email: "office@lenox.test", name: "Lenox Plaza" });
+    expect(html).not.toContain("Email the board");
+    expect(html).toContain('src="https://app.test/images/email/request.png"');
+    expect(html).toContain('href="https://app.test/lenox/requests?new=request"');
+    expect(html).toContain("305.555.0142");
+    expect(html).toContain('href="tel:3055550142"');
+    expect(html).not.toContain("/lenox/payments");
+    expect(text).toContain("Make a request: https://app.test/lenox/requests?new=request");
     expect(html).toContain("Below are the meeting's date, time and agenda. Thursday");
     expect(text).toContain("Sincerely,\nLenox Plaza Board of Directors");
     expect(text).toContain("Lee Park - President");
