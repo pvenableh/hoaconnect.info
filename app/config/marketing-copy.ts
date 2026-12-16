@@ -138,7 +138,7 @@ export const MARKETING_CHAPTERS: MarketingChapterCopy[] = [
         text: "Pick a look; the builder lays out the rest.",
       },
       {
-        title: "Doors, with every view logged.",
+        title: "Doors.",
         text: "Door activity from Swiftlane, with every view logged.",
       },
       {

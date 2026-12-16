@@ -638,7 +638,7 @@
           <div class="ea-form opacity-0">
             <MarketingWaitlistForm
               source-page="property-managers"
-              :default-interests="['Property-manager portal', 'Contextual AI assistant']"
+              :default-interests="['Property-manager portal', 'The assistant']"
             />
           </div>
         </div>

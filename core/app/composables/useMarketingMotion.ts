@@ -22,6 +22,13 @@
 //
 // Reduced motion: none of it runs (the progress line is hidden in CSS).
 // Phones (under 821px): the progress line and the hero stay; screens do not drift.
+
+/** Scroll to a section of the marketing page: smooth, or at once with reduced motion. */
+export function scrollToMarketingSection(id: string) {
+  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  document.getElementById(id)?.scrollIntoView({ behavior: reduced ? "auto" : "smooth" });
+}
+
 export function useMarketingMotion() {
   const { look } = useMarketingLook();
 

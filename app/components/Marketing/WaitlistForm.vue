@@ -3,14 +3,14 @@
     <!-- Success state -->
     <div v-if="submitted" class="text-center py-8">
       <div
-        class="w-14 h-14 mx-auto mb-5 rounded-full t-bg-accent flex items-center justify-center"
+        class="w-14 h-14 mx-auto mb-5 rounded-full mk-ink flex items-center justify-center"
       >
-        <Icon name="i-heroicons-check" class="w-7 h-7 t-text-inverse" />
+        <Icon name="i-heroicons-check" class="w-7 h-7" />
       </div>
       <h3 class="t-heading text-2xl font-normal t-text mb-2">You're on the list</h3>
       <p class="text-[0.9375rem] leading-relaxed t-text-secondary max-w-md mx-auto">
         Thanks{{ form.name ? `, ${form.name.split(" ")[0]}` : "" }}. We'll reach out
-        to <span class="t-text-accent">{{ form.email }}</span> as early access opens
+        to <span class="t-text">{{ form.email }}</span> as early access opens
         up for your building.
       </p>
     </div>
@@ -19,10 +19,11 @@
     <form v-else :ref="saving.root" @submit.prevent="submit" novalidate>
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div>
-          <label class="block text-xs tracking-wider uppercase t-text-tertiary mb-2"
+          <label :for="`${uid}-name`" class="block text-xs tracking-wider uppercase t-text-tertiary mb-2"
             >Name</label
           >
           <input
+            :id="`${uid}-name`"
             v-model.trim="form.name"
             type="text"
             class="t-input w-full"
@@ -31,10 +32,11 @@
           />
         </div>
         <div>
-          <label class="block text-xs tracking-wider uppercase t-text-tertiary mb-2"
-            >Email <span class="t-text-accent">*</span></label
+          <label :for="`${uid}-email`" class="block text-xs tracking-wider uppercase t-text-tertiary mb-2"
+            >Email <span class="t-text" aria-hidden="true">*</span></label
           >
           <input
+            :id="`${uid}-email`"
             v-model.trim="form.email"
             type="email"
             required
@@ -45,10 +47,10 @@
         </div>
 
         <div>
-          <label class="block text-xs tracking-wider uppercase t-text-tertiary mb-2"
+          <label :for="`${uid}-role`" class="block text-xs tracking-wider uppercase t-text-tertiary mb-2"
             >I'm a…</label
           >
-          <select v-model="form.role" class="t-input w-full">
+          <select :id="`${uid}-role`" v-model="form.role" class="t-input w-full">
             <option value="" disabled>Select your role</option>
             <option value="board_member">Board member</option>
             <option value="property_manager">Property manager</option>
@@ -58,10 +60,11 @@
           </select>
         </div>
         <div>
-          <label class="block text-xs tracking-wider uppercase t-text-tertiary mb-2"
+          <label :for="`${uid}-association`" class="block text-xs tracking-wider uppercase t-text-tertiary mb-2"
             >Building / association</label
           >
           <input
+            :id="`${uid}-association`"
             v-model.trim="form.association_name"
             type="text"
             class="t-input w-full"
@@ -71,10 +74,10 @@
         </div>
 
         <div>
-          <label class="block text-xs tracking-wider uppercase t-text-tertiary mb-2"
+          <label :for="`${uid}-units`" class="block text-xs tracking-wider uppercase t-text-tertiary mb-2"
             >Building size</label
           >
-          <select v-model="form.unit_count" class="t-input w-full">
+          <select :id="`${uid}-units`" v-model="form.unit_count" class="t-input w-full">
             <option value="" disabled>Number of units</option>
             <option value="0-30">Up to 30 units</option>
             <option value="31-60">31–60 units</option>
@@ -86,10 +89,12 @@
         <div class="grid grid-cols-[1fr_5rem] gap-3">
           <div>
             <label
+              :for="`${uid}-city`"
               class="block text-xs tracking-wider uppercase t-text-tertiary mb-2"
               >City</label
             >
             <input
+              :id="`${uid}-city`"
               v-model.trim="form.city"
               type="text"
               class="t-input w-full"
@@ -99,10 +104,12 @@
           </div>
           <div>
             <label
+              :for="`${uid}-state`"
               class="block text-xs tracking-wider uppercase t-text-tertiary mb-2"
               >State</label
             >
             <input
+              :id="`${uid}-state`"
               v-model.trim="form.state"
               type="text"
               maxlength="2"
@@ -116,19 +123,20 @@
 
       <!-- Interests -->
       <div class="mt-5">
-        <label class="block text-xs tracking-wider uppercase t-text-tertiary mb-3"
-          >What are you most interested in?</label
-        >
-        <div class="flex flex-wrap gap-2">
+        <p :id="`${uid}-interests`" class="block text-xs tracking-wider uppercase t-text-tertiary mb-3">
+          What are you most interested in?
+        </p>
+        <div class="flex flex-wrap gap-2" role="group" :aria-labelledby="`${uid}-interests`">
           <button
             v-for="opt in interestOptions"
             :key="opt"
             type="button"
+            :aria-pressed="form.interests.includes(opt)"
             @click="toggleInterest(opt)"
             class="px-3 py-1.5 text-sm rounded-full border transition"
             :class="
               form.interests.includes(opt)
-                ? 't-bg-accent t-text-inverse border-transparent'
+                ? 'mk-ink border-transparent'
                 : 't-border t-text-secondary hover:t-border-accent'
             "
           >
@@ -139,10 +147,11 @@
 
       <!-- Goals -->
       <div class="mt-5">
-        <label class="block text-xs tracking-wider uppercase t-text-tertiary mb-2"
+        <label :for="`${uid}-goals`" class="block text-xs tracking-wider uppercase t-text-tertiary mb-2"
           >Your goals <span class="t-text-tertiary normal-case">(optional)</span></label
         >
         <textarea
+          :id="`${uid}-goals`"
           v-model.trim="form.goals"
           rows="3"
           class="t-input w-full resize-none"
@@ -162,7 +171,7 @@
         type="submit"
         :data-saving="saving.is() ? '' : undefined"
         :aria-disabled="saving.is() || undefined"
-        class="t-btn w-full mt-6 py-3.5 text-sm font-semibold transition aria-disabled:opacity-60"
+        class="t-btn mk-ink w-full mt-6 py-3.5 text-sm font-semibold transition aria-disabled:opacity-60"
       >
         <span v-if="saving.is()" class="inline-flex items-center gap-2">
           <span
@@ -184,17 +193,18 @@ import { reactive, ref } from "vue";
 
 const props = defineProps({
   sourcePage: { type: String, default: "home" },
-  // Interests pre-checked when the form mounts (e.g. ["Contextual AI assistant"]).
+  // Interests pre-checked when the form mounts (e.g. ["The assistant"]).
   defaultInterests: { type: Array, default: () => [] },
 });
 
 const config = useRuntimeConfig();
 const directusUrl = (config.public.directusUrl || "").replace(/\/$/, "");
 
+// Plain words: no product or model names (plan §3.6).
 const interestOptions = [
-  "Contextual AI assistant",
-  "Voyage document reader",
-  "Context-aware drafting",
+  "The assistant",
+  "Reading in old records",
+  "Drafting letters and notices",
   "Branded resident portal",
   "Financial & compliance tools",
   "Property-manager portal",
@@ -213,6 +223,7 @@ const form = reactive({
   goals: "",
 });
 
+const uid = useId();
 const honeypot = ref("");
 const saving = useSaving();
 const submitted = ref(false);
@@ -265,3 +276,13 @@ const submit = async () => {
   });
 };
 </script>
+
+<style scoped>
+/* Filled controls use the ink in both looks (plan §9): white on the Modern
+   accent cyan was 2.1:1. */
+.mk-ink,
+.mk-ink:hover {
+  background-color: var(--theme-text-primary);
+  color: var(--theme-bg-primary);
+}
+</style>

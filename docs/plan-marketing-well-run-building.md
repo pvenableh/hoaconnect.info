@@ -1,6 +1,6 @@
 # Plan — Marketing page: "The well-run building"
 
-> Drafted 2026-12-16 on `main` at `96080f94`. Status: **not started**.
+> Drafted 2026-12-16 on `main` at `96080f94`. Status: **done 2026-12-16** (M9 review). Not public yet: see "Before this goes public" under §7.
 > Mockup: `docs/marketing-mockup-well-run-building.html`. Open it first; it is the reference for layout, copy and motion.
 > Depends on `docs/plan-ai-companion.md` for three items in the assistant demo (§3.5). The page ships without them and gains them when they land.
 > Run by its own conductor, from `main`, one package per commit, one nested session per package.
@@ -207,11 +207,31 @@ Nothing under `app/components/ui/` is touched.
 - M7 done: scroll-linked motion in `useMarketingMotion.ts`, nothing animates on entry; the hero and chapters use CSS sticky.
 - M8 done: `ResidentPortalMock.vue` removed (the other four mocks stay: `/property-managers` still uses them); the page's title, description and social tags come from `MARKETING_SEO`; `/property-managers`, `/your-data`, `/privacy` and `/terms` carry `MarketingHeader` (section links off) and `MarketingFooter`. A proper 1200x630 social image is still needed (`/images/cta-bg.webp` stands in).
 - M2 done 2026-12-16 (`e3702b03`): real Modern and Classic look classes, `useMarketingLook`, `LookSwitch.vue`. The page is reached locally with the `hoaconnect-marketing` preview server.
+- M6 done (`0d5a66a0`): owners, pricing with the add-ons from the registry, and the close.
+- M9 done 2026-12-16: review and final checks. Fixed: typecheck (`useMarketingPricing` now `useAsyncData` + `$fetch`, same request); the pressed look switch, the waitlist's chosen interests and its submit button were white on the Modern cyan (2.1:1) and now use the ink, as the mockup does; "Popular" in pricing is ink, not cyan; the waitlist's labels are tied to their fields and its interest chips say whether they are pressed; three interest options were jargon ("Voyage document reader" and two more) and are now plain words; "Doors" no longer repeats "with every view logged"; section links scroll at once under reduced motion. Checks: lint 0 errors (66 warnings, cap 67), `audit:all` 33 of 33, `check:phone` 19 of 19 (app routes only; it does not cover this page), typecheck clean, tests 941 files / 14,519 passed. Walk: home in both looks at 375, 834 and 1440 with no horizontal overflow; demo plays, replays and answers Approve, Edit, Reject and Undo; header links land with the section text below the header; the four other pages carry the header and footer in both looks at 375 and 1440. Reduced motion was read from the code, not emulated (the pane cannot set it).
 
 ### What differs from this plan
 
 - M2: the other pages on the marketing layout (`/property-managers`, `/your-data`, `/privacy`, `/terms`) now wear Modern instead of the old gold theme. M8 checks them.
 - Run by sub-agents inside the conductor's session, each on its own branch in the main checkout, not by separate app sessions in worktrees: chained session starts can be refused while Peter is away.
+- §3.10.7: photographs are plain `<img>` with width and height, not `NuxtImg`. The hero photograph is one 443 KB, 2400px file loaded eagerly on phones too; no `srcset`.
+- §4.5: the chapters' copy column is sticky, but each chapter's right column is only 80 to 160px taller than it at 1440px, so the headline and numeral hold for a short distance. It matches the mockup; a longer hold needs a design call.
+- §3.1: the sticky header does not offset section anchors (no `scroll-margin-top`). Each section's padding keeps its text 40px or more below the header; only the section's top rule lands under it.
+- `/property-managers` and `/your-data` (header only, §9) still run their old entrance animations (hero text and image start at opacity 0 and fade and rise in with GSAP), still name "Voyage AI embeddings", and `/property-managers` links to 1033lenox.com. §4 rule 2 and §5.3 apply to them once their content is redone.
+- The waitlist form's interest strings changed ("The assistant", "Reading in old records", "Drafting letters and notices" replace the three jargon ones). Signups stored before carry the old strings.
+
+### Before this goes public
+
+1. **Photo slots still empty** (§3.10): the strip of three (mailboxes and notice board; a hallway being repainted; the pool or courtyard with nobody in it). The three chapter photographs (Money, Board, Building) have no slot on the page at all until a `src` is added in `MARKETING_CHAPTER_PHOTOS`.
+2. **The phone line claim** stays held until the phone line's live walk (PH.10) passes (§5.5). It is on the page now: the Building chapter's first proof point and its screen.
+3. **1033 Lenox** (§5.3): Peter confirms the wording and that the building agrees, and that the two existing photographs (`cta-bg.webp` under the hero, captioned "Miami Beach, Florida"; `hero-1033.webp` behind the Close) may be used. `SIGNATURE.description` in `marketing-pricing.ts` still says "in the spirit of 1033 Lenox" (not shown on the home page).
+4. **A proper 1200x630 social image.** `/images/cta-bg.webp` (2400x1844) stands in.
+5. **The waitlist form's submit** was not exercised against the live backend in this run (no real signup was made).
+6. **Directus `subscription_plans` rows** still hold the autumn feature lists. The page prefers the config lists for the known slugs; update the rows or an unknown slug shows the old list.
+7. **Signed-in visitors on the marketing host** run `core/app/plugins/org-slug-sync.client.ts`, which loads memberships on every page. With a dead session token this returns 401s on each page and the dev tools show "Unauthorized"; a production visitor sees nothing, but the requests are wasted. A guard on `isMarketingHost` in that plugin would stop them (outside marketing code, so not changed here).
+8. **The Modern look's button token** (`--theme-button-bg` #00BFFF with white text, `core/app/assets/css/theme.css` modern-light) is 2.1:1. The marketing page no longer uses it for filled controls, but `t-btn` and `t-bg-accent t-text-inverse` elsewhere in Modern (community sites) still do. A design call.
+9. **Photo caption contrast**: the white caption on the hero photograph sits on bright stucco and sky with only a text shadow; check it with the final photographs.
+10. **`/property-managers` and `/your-data`** content (see above): entrance animations, "Voyage AI embeddings", the 1033lenox.com link.
 
 ## 8. How it is run
 

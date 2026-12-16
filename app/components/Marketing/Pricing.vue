@@ -48,7 +48,7 @@
           >
             <p class="text-xs uppercase tracking-[0.22em] t-text-tertiary">
               {{ tier.name }}
-              <span v-if="tier.featured" class="t-text-accent"> · {{ copy.popular }}</span>
+              <span v-if="tier.featured" class="t-text"> · {{ copy.popular }}</span>
             </p>
             <template v-if="tier.contactOnly">
               <p class="t-heading text-3xl mt-1.5 mb-0.5">{{ copy.contactPrice }}</p>
@@ -127,7 +127,7 @@ const creditsLine = `Every plan includes assistant credits each month. Top-up pa
   .join(", ")} or ${packPrices[packPrices.length - 1]}.`;
 
 function toClose() {
-  document.getElementById("close")?.scrollIntoView({ behavior: "smooth" });
+  scrollToMarketingSection("close");
 }
 </script>
 

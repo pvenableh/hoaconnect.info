@@ -36,19 +36,21 @@ export async function useMarketingPricing() {
   const config = useRuntimeConfig();
   const directusUrl = (config.public.directusUrl || "").replace(/\/$/, "");
 
-  const { data: plans, pending, error } = await useFetch<PlanRow[]>(
-    `${directusUrl}/items/subscription_plans`,
-    {
-      query: {
-        "filter[status][_eq]": "published",
-        "filter[is_active][_eq]": true,
-        sort: "sort",
-        fields:
-          "id,name,slug,description,price_monthly,price_yearly,min_units,max_units,onboarding_fee,included_credits,is_contact_only,billing_unit,is_featured,features,sort",
-      },
-      transform: (res: { data?: PlanRow[] }) => res?.data ?? [],
-      default: () => [],
-    }
+  // useAsyncData + $fetch (what useFetch is) so the Directus envelope can be
+  // typed and unwrapped to the rows; useFetch's generics refused the transform.
+  const { data: plans, pending, error } = await useAsyncData(
+    "marketing-subscription-plans",
+    () =>
+      $fetch<{ data?: PlanRow[] }>(`${directusUrl}/items/subscription_plans`, {
+        query: {
+          "filter[status][_eq]": "published",
+          "filter[is_active][_eq]": true,
+          sort: "sort",
+          fields:
+            "id,name,slug,description,price_monthly,price_yearly,min_units,max_units,onboarding_fee,included_credits,is_contact_only,billing_unit,is_featured,features,sort",
+        },
+      }).then((res) => res?.data ?? []),
+    { default: (): PlanRow[] => [] }
   );
 
   // Normalize whichever source is available into ONE card shape.

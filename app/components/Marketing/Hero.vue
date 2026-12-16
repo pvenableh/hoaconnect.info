@@ -38,9 +38,7 @@
 <script setup lang="ts">
 import { MARKETING_HERO } from "~/config/marketing-copy";
 
-function scrollToId(id: string) {
-  document.getElementById(id)?.scrollIntoView({ behavior: "smooth" });
-}
+const scrollToId = scrollToMarketingSection;
 </script>
 
 <style scoped>

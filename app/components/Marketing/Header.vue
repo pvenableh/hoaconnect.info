@@ -55,9 +55,7 @@ const config = useRuntimeConfig();
 const appUrl = (config.public.appUrl || "").replace(/\/$/, "");
 const loginUrl = `${appUrl}/auth/login`;
 
-function scrollToId(id: string) {
-  document.getElementById(id)?.scrollIntoView({ behavior: "smooth" });
-}
+const scrollToId = scrollToMarketingSection;
 </script>
 
 <style scoped>

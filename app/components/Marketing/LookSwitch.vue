@@ -16,9 +16,7 @@
       type="button"
       class="hit-target inline-flex items-center justify-center w-9 h-8 transition-colors"
       :class="
-        look === option.value
-          ? 't-bg-accent t-text-inverse'
-          : 't-text-secondary hover:t-text'
+        look === option.value ? 'mk-on' : 't-text-secondary hover:t-text'
       "
       :aria-label="option.label"
       :title="option.title"
@@ -57,3 +55,12 @@ const OPTIONS = [
   { value: "classic", label: "Classic look", title: "Classic" },
 ] as const;
 </script>
+
+<style scoped>
+/* The pressed look is filled with the ink, as in the mockup: white on the
+   accent cyan was 2.1:1, under the 3:1 an icon needs. */
+.mk-on {
+  background: var(--theme-text-primary);
+  color: var(--theme-bg-primary);
+}
+</style>
