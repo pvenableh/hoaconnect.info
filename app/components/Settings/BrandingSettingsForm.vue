@@ -414,7 +414,7 @@
           <div class="flex items-center justify-between gap-4">
             <div>
               <Label for="callout-on">Show the callout</Label>
-              <p class="text-xs text-muted-foreground">Near the end of your agenda and minutes emails.</p>
+              <p class="text-xs text-muted-foreground">Below the board's names in your agenda and minutes emails.</p>
             </div>
             <AppSwitch id="callout-on" v-model="form.callout.on" />
           </div>

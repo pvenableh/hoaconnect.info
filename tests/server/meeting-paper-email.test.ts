@@ -137,6 +137,12 @@ describe.each([
     expect(html).toMatch(/requests\?new=request"[^>]*><img[^>]*>Request<\/a>/);
     expect(html).toContain("We are here for you");
     expect(html).toContain("/assets/hero-id?width=1160");
+    // Right below the board's names, before the links, in both parts.
+    for (const part of [html, text]) {
+      const at = ["Ortiz", "We are here for you", "/requests?new=request"].map((w) => part.lastIndexOf(w));
+      expect(at).toEqual([...at].sort((a, b) => a - b));
+      expect(at[0]).toBeGreaterThan(-1);
+    }
     expect(text).toContain("We are here for you\nQuestions, concerns or ideas? Reply to this email");
     expect(html).toContain('href="https://www.instagram.com/lenox"');
     expect(html).toContain('alt="YouTube"');
