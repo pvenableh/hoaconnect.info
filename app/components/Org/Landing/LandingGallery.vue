@@ -80,25 +80,10 @@ const props = defineProps({
 const config = useRuntimeConfig();
 const modules = [Autoplay, Keyboard, Pagination, A11y];
 
-const isFolder = computed(() => props.gallery?.source === "folder");
-
-// Folder-sourced galleries fetch their image ids; manual galleries use the
-// hand-picked list. Keyed by slug + folder so it caches/SSRs cleanly.
-const { data: folderData } = await useAsyncData(
-  () => `landing-gallery-${props.slug}-${props.gallery?.folder || "root"}`,
-  () =>
-    isFolder.value
-      ? $fetch("/api/landing/gallery", {
-          query: { slug: props.slug, folder: props.gallery?.folder || undefined },
-        })
-      : Promise.resolve({ images: [] }),
-  { watch: [isFolder], default: () => ({ images: [] }) }
+const images = await useLandingGalleryImages(
+  () => props.slug,
+  () => props.gallery
 );
-
-const images = computed(() => {
-  if (isFolder.value) return folderData.value?.images || [];
-  return (props.gallery?.images || []).map((id) => ({ id, title: null }));
-});
 
 const imgUrl = (id) =>
   `${config.public.directus.url}/assets/${id}?width=1400&height=1000&fit=cover&quality=80`;

@@ -1,10 +1,21 @@
 <!--
-  Contact block — phone/email, inquiry CTA, and an OpenStreetMap embed (shown
-  once the weather route has cached coordinates). Emits `inquire` so the host
+  Contact block — phone/email, inquiry CTA, and a map (shown once the weather
+  route has cached coordinates); or, with `look: "closing"`, LandingClosing. Emits `inquire` so the host
   (PublicLanding) opens the shared inquiry dialog. Extracted from PublicLanding.
 -->
 <template>
-  <section id="contact" class="landing-section py-24 sm:py-36 t-bg-elevated border-t t-border">
+  <OrgLandingClosing
+    v-if="block?.look === 'closing'"
+    :block="block"
+    :organization="organization"
+    :slug="slug"
+    :strip="strip"
+    :inquiry="!!inquiryEnabled"
+    :phone="contactPhone"
+    :email="contactEmail"
+    @inquire="(c) => $emit('inquire', c)"
+  />
+  <section v-else id="contact" class="landing-section py-24 sm:py-36 t-bg-elevated border-t t-border">
     <div class="container mx-auto px-6">
       <div class="reveal max-w-3xl mx-auto text-center">
         <p class="landing-eyebrow mb-5">Contact</p>
@@ -65,12 +76,15 @@
 <script setup>
 import { orgMemberNoun } from "#core/shared/utils/terminology";
 import LandingMap from "./LandingMap.vue";
+import OrgLandingClosing from "./LandingClosing.vue";
 
 const props = defineProps({
   organization: { type: Object, required: true },
   slug: { type: String, required: true },
   user: { type: Object, default: null },
   cfg: { type: Object, required: true },
+  // The block itself: its look, and the closing's words and photo.
+  block: { type: Object, default: null },
   // Hide the embedded map when a dedicated Location section already renders one.
   hideMap: { type: Boolean, default: false },
 });
@@ -91,6 +105,12 @@ const contactPhone = computed(() =>
 );
 const contactEmail = computed(() =>
   usingPmContact.value ? pm.value?.email || props.organization?.email : props.organization?.email
+);
+
+// The closing runs the gallery's photos above it, unless the page already shows
+// them in a gallery section of its own.
+const strip = computed(() =>
+  props.cfg?.blocks?.some((b) => b.enabled && b.type === "gallery") ? null : props.cfg?.gallery || null
 );
 
 // Cached {lat, lon} resolved by the weather route on first landing render.

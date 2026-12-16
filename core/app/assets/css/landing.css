@@ -238,13 +238,16 @@
 :is(.theme-classic-light, .theme-classic-dark) {
 	--landing-title-tracking: normal;
 }
+/* The accent as small text; cyan and bronze are too light for it on the light grounds. */
+.theme-classic-light { --landing-accent-ink: #00739e; }
+.theme-luxury-light { --landing-accent-ink: #755f45; }
 /* The line above or under a title, and the small heading inside a panel. */
 .landing-subtitle {
 	font-size: 0.875rem;
 	line-height: calc(1.25 / 0.875);
 	letter-spacing: 0.15em;
 	text-transform: uppercase;
-	color: var(--theme-accent-tertiary);
+	color: var(--landing-accent-ink, var(--theme-accent-tertiary));
 }
 .landing-subtitle--small {
 	font-size: 0.75rem;
@@ -273,7 +276,7 @@
 	font-size: 1.125rem;
 	font-style: italic;
 	line-height: calc(1.75 / 1.125);
-	color: var(--theme-accent-tertiary);
+	color: var(--landing-accent-ink, var(--theme-accent-tertiary));
 }
 .landing-tagline--plain {
 	border-top: 0;
@@ -340,6 +343,35 @@
 		transition: none;
 		transform: none !important;
 	}
+}
+
+/* The contact section's closing look: light words on a darkened photo, or on the
+   plain ground. It re-declares the ink tokens, so every role inside reads light. */
+.landing-closing {
+	--theme-text-primary: #fdfcfa;
+	--theme-text-secondary: #e8e4dc;
+	background: var(--landing-solid-ground);
+	color: var(--theme-text-primary);
+}
+.landing-closing__photo {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+	/* At this strength even a white photo leaves the words at 5:1. */
+	opacity: 0.3;
+}
+.landing-closing__link {
+	display: inline-flex;
+	align-items: center;
+	min-height: 2.75rem;
+	color: var(--theme-text-secondary);
+	text-underline-offset: 4px;
+}
+.landing-closing__link:hover {
+	color: var(--theme-text-primary);
+	text-decoration: underline;
 }
 
 /* Surface card for listings / grouped content. */
@@ -640,13 +672,15 @@ html.theme-modern-dark .landing-dock {
 ============================================================================= */
 html.landing-palette-gold {
 	--theme-text-primary: #454545;
-	--theme-text-secondary: #6c6c6c;
-	--theme-text-tertiary: #8b7355;
-	--theme-text-muted: #9a9a9a;
+	--theme-text-secondary: #666666;
+	/* The reference's #8b7355 and #9a9a9a, darkened: small labels are set in these, and
+	   each now reads at 4.5:1 or better on the bands and the tiles. */
+	--theme-text-tertiary: #755f45;
+	--theme-text-muted: #686868;
 
 	--theme-accent-primary: #c9a96e;
 	--theme-accent-secondary: #d4ba8a;
-	--theme-accent-tertiary: #8b7355;
+	--theme-accent-tertiary: #755f45;
 	--theme-accent-hover: #b89a5f;
 	--theme-accent-active: #1e3d67;
 
@@ -655,7 +689,8 @@ html.landing-palette-gold {
 	--theme-border-light: #f0ebe3;
 	--theme-divider: #e5e0d8;
 
-	--theme-link-color: #8b7355;
+	--theme-link-color: #755f45;
+	--landing-accent-ink: #755f45;
 	--theme-link-hover: #c9a96e;
 	--theme-button-bg: #c9a96e;
 	--theme-button-hover-bg: #b89a5f;
@@ -680,7 +715,8 @@ html.landing-palette-gold.theme-luxury-dark {
 	--theme-text-primary: #f5f3ef;
 	--theme-text-secondary: #c9c4ba;
 	--theme-text-tertiary: #d4ba8a;
-	--theme-text-muted: #8a857a;
+	--theme-text-muted: #9c978c;
+	--landing-accent-ink: initial;
 
 	--theme-accent-primary: #d4ba8a;
 	--theme-accent-secondary: #c9a96e;
