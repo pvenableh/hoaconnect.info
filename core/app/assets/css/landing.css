@@ -250,6 +250,20 @@
 	font-size: 0.75rem;
 	line-height: calc(1 / 0.75);
 }
+/* A section's category, beside or above its title. */
+.landing-label {
+	font-size: 0.75rem;
+	line-height: calc(1 / 0.75);
+	letter-spacing: 0.05em;
+	text-transform: uppercase;
+	color: var(--theme-text-tertiary);
+}
+@media (min-width: 1024px) {
+	.landing-num-label .landing-label {
+		font-size: 0.875rem;
+		line-height: 0.75rem;
+	}
+}
 /* How a section signs off, over a hairline. --plain drops the line where the
    list above already ends on one. */
 .landing-tagline {
@@ -284,9 +298,6 @@
 	border: 1px solid var(--theme-divider);
 	overflow: hidden;
 	transition: box-shadow 0.3s ease, border-color 0.3s ease;
-}
-:is(.theme-modern-light, .theme-modern-dark) .landing-listing {
-	border-radius: var(--theme-radius-lg);
 }
 .landing-listing__ring {
 	display: flex;
@@ -406,12 +417,6 @@ html.theme-luxury-dark .landing-dropcap::first-letter {
 /* =============================================================================
    MODERN — iOS
 ============================================================================= */
-html.theme-modern-light .landing-eyebrow,
-html.theme-modern-dark .landing-eyebrow {
-	letter-spacing: 0.2em;
-	color: var(--theme-accent-primary);
-}
-
 /* Pill buttons, spring press. */
 html.theme-modern-light .landing-cta,
 html.theme-modern-dark .landing-cta,
@@ -801,12 +806,6 @@ html[class*="theme-luxury-"] {
 :is(.theme-modern-light, .theme-modern-dark) :is(.page-card, .page-chip, .page-chip--tone) {
 	border-radius: var(--radius, 0.75rem);
 }
-:is(.theme-modern-light, .theme-modern-dark) .page-card {
-	box-shadow: var(--theme-shadow-md);
-}
-:is(.theme-modern-light, .theme-modern-dark) .page-card--selected {
-	box-shadow: 0 0 0 1px var(--theme-accent-primary), var(--theme-shadow-md);
-}
 :is(.theme-modern-light, .theme-modern-dark) .page-btn {
 	border-radius: 9999px;
 	text-transform: none;
@@ -815,8 +814,8 @@ html[class*="theme-luxury-"] {
 :is(.theme-modern-light, .theme-modern-dark) .page-banner__inner {
 	text-align: left;
 }
-:is(.theme-modern-light, .theme-modern-dark) .page-banner__title {
-	text-transform: none;
+:is(.theme-modern-light, .theme-modern-dark) .page-banner__tagline {
+	font-style: normal;
 }
 :is(.theme-modern-light, .theme-modern-dark) .page-banner__rule {
 	display: none;
@@ -824,4 +823,104 @@ html[class*="theme-luxury-"] {
 :is(.theme-modern-light, .theme-modern-dark) .page-section__number,
 :is(.theme-modern-light, .theme-modern-dark) .page-body .landing-num-label > span.t-text-accent {
 	display: none;
+}
+
+/* =============================================================================
+   MODERN: ONE GROUND, TRACKED CAPITALS (docs/plan-public-site-match.md §3)
+   -----------------------------------------------------------------------------
+   Every section sits on the same ground and parts from the next with a hairline
+   and space, never a tint. Where classic fills a panel with grey, modern draws a
+   hairline round the same ground. Titles and labels are Proxima capitals, tracked.
+
+   Keyed on the nearest theme class, so a framed preview draws as the site does.
+   The `html` twin is what outranks `html.landing-palette-gold` above.
+============================================================================= */
+:is(.theme-modern-light, .theme-modern-dark) {
+	--landing-btn-ink: #121417;
+}
+.theme-modern-light,
+html.theme-modern-light.landing-palette-gold {
+	--theme-bg-primary: #ffffff;
+	--theme-bg-secondary: var(--theme-bg-primary);
+	--theme-bg-overlay: rgba(255, 255, 255, 0.95);
+	/* Hairlines carry the structure here, so they are a step firmer than a tint's edge. */
+	--theme-border-primary: #e2e5e9;
+	--theme-border-light: #e2e5e9;
+	--theme-divider: #e2e5e9;
+	/* Small labels are set in these, so each reads at 4.5:1 or better on white. */
+	--theme-text-muted: #6b6e78;
+	--theme-accent-tertiary: #0079a6;
+	--theme-link-color: #0079a6;
+}
+html.theme-modern-light.landing-palette-gold {
+	--theme-border-primary: #e5e0d8;
+	--theme-border-light: #e5e0d8;
+	--theme-divider: #e5e0d8;
+	--theme-text-tertiary: #7d6849;
+	--theme-text-muted: #707070;
+	--theme-accent-tertiary: #7d6849;
+	--theme-link-color: #7d6849;
+}
+.theme-modern-dark {
+	--theme-bg-secondary: var(--theme-bg-primary);
+	--theme-border-light: #2d3239;
+	--theme-text-muted: #868e96;
+}
+:is(.theme-modern-light, .theme-modern-dark) .landing-section.t-bg-elevated {
+	background: var(--theme-bg-primary);
+}
+
+/* Panels, tiles and cards: the ground itself, inside a hairline. */
+:is(.theme-modern-light, .theme-modern-dark)
+	:is(.landing-panel, .landing-tile, .landing-ruled, .landing-listing, .page-card) {
+	background: var(--theme-bg-primary);
+	border: 1px solid var(--theme-border-primary);
+	border-radius: var(--theme-radius-lg);
+}
+:is(.theme-modern-light, .theme-modern-dark) .page-card.page-card--selected {
+	border-color: var(--theme-accent-primary);
+}
+
+/* Tracked capitals read large, so a title runs a step smaller than classic. */
+:is(.theme-modern-light, .theme-modern-dark) .landing-title {
+	font-size: clamp(1.5rem, 3.4vw, 2.25rem);
+	line-height: 1.3;
+	letter-spacing: 0.16em;
+	text-transform: uppercase;
+	text-wrap: balance;
+	overflow-wrap: break-word;
+}
+/* The small label beside a title centres on the title's first line. */
+@media (min-width: 1024px) {
+	:is(.theme-modern-light, .theme-modern-dark) .landing-num-label {
+		padding-top: 0.9rem;
+	}
+}
+/* A page's own title, above its sections' titles. */
+:is(.theme-modern-light, .theme-modern-dark) h1.landing-heading {
+	font-size: clamp(1.75rem, 4.4vw, 3rem);
+	font-weight: 400;
+	line-height: 1.2;
+	letter-spacing: 0.14em;
+	text-transform: uppercase;
+	text-wrap: balance;
+}
+/* White on cyan or gold is about 2:1, so the filled button takes dark ink. */
+:is(.theme-modern-light, .theme-modern-dark) .landing-btn {
+	color: var(--landing-btn-ink);
+}
+:is(.theme-modern-light, .theme-modern-dark)
+	:is(.landing-subtitle, .landing-eyebrow, .landing-label, .page-label) {
+	font-size: 0.6875rem;
+	line-height: 1.6;
+	letter-spacing: 0.28em;
+	color: var(--theme-text-muted);
+}
+:is(.theme-modern-light, .theme-modern-dark) .landing-tagline {
+	font-size: 0.75rem;
+	font-style: normal;
+	line-height: 1.8;
+	letter-spacing: 0.18em;
+	text-transform: uppercase;
+	color: var(--theme-text-secondary);
 }

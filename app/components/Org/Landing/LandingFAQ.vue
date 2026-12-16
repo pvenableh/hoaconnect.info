@@ -1,22 +1,11 @@
 <!--
   Frequently-asked questions — admin-curated Q&A (settings.landing.faq).
   Editorial accordion built on native <details>/<summary> (keyboard + a11y for
-  free). On classic and luxury it is a numbered section like any other ("09 /
-  FAQ"); modern keeps a centred head. Hides when empty.
+  free), in the numbered shell like any other section. Hides when empty.
 -->
 <template>
-  <component
-    :is="bare ? 'div' : numbered ? PageBlocksSection : 'section'"
-    v-if="items.length"
-    v-bind="shell"
-  >
-    <div v-if="centred" class="reveal text-center max-w-3xl mx-auto mb-14">
-      <p class="landing-eyebrow mb-5">{{ block?.category || "Questions" }}</p>
-      <h2 class="landing-title">{{ title }}</h2>
-      <div class="landing-rule mx-auto mt-8" />
-    </div>
-
-    <div :class="bare ? '' : centred ? 'reveal max-w-3xl mx-auto' : 'reveal'">
+  <component :is="bare ? 'div' : PageBlocksSection" v-if="items.length" v-bind="shell">
+    <div class="reveal">
       <details v-for="(f, i) in items" :key="i" class="landing-faq group border-b t-border-divider">
         <summary class="flex items-center justify-between gap-4 cursor-pointer list-none py-5 select-none">
           <!-- Sans, not the display serif: a serif here reads as another heading
@@ -43,29 +32,25 @@ const props = defineProps<{
   block?: LandingBlock;
   /** Its place in the page's numbered sequence. */
   number?: string;
-  /** Editorial themes (classic/luxury) draw the numbered shell; modern does not. */
-  numbered?: boolean;
   alt?: boolean;
   /** The questions only: a page draws its own section head around them. */
   bare?: boolean;
 }>();
 
-const centred = computed(() => !props.bare && !props.numbered);
-const title = computed(() => props.block?.title || "Frequently Asked");
-const shell = computed(() => {
-  if (props.bare) return {};
-  if (!props.numbered)
-    return {
-      id: "faq",
-      class: ["landing-section px-6 py-24 sm:py-36 border-t t-border", props.alt ? "t-bg-alt" : "t-bg"],
-    };
-  return {
-    id: "faq",
-    alt: props.alt,
-    reveal: true,
-    head: { number_label: props.number, category: props.block?.category || "FAQ", title: title.value },
-  };
-});
+const shell = computed(() =>
+  props.bare
+    ? {}
+    : {
+        id: "faq",
+        alt: props.alt,
+        reveal: true,
+        head: {
+          number_label: props.number,
+          category: props.block?.category || "FAQ",
+          title: props.block?.title || "Frequently Asked",
+        },
+      }
+);
 </script>
 
 <style scoped>

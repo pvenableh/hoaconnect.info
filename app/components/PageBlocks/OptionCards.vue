@@ -45,7 +45,7 @@ const wide = computed(() => props.block.columns === 1);
         </div>
         <div class="flex flex-1 flex-col p-6 min-w-0">
           <div class="flex items-center justify-between gap-3 mb-2">
-            <p v-if="o.eyebrow" class="text-xs tracking-[0.15em] uppercase t-text-accent">{{ o.eyebrow }}</p>
+            <p v-if="o.eyebrow" class="page-label text-xs tracking-[0.15em] uppercase t-text-accent">{{ o.eyebrow }}</p>
             <AppBadge v-if="o.selected" variant="secondary" class="ml-auto">Chosen</AppBadge>
           </div>
           <h3 class="landing-heading text-2xl leading-snug">{{ o.title }}</h3>

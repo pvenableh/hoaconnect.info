@@ -23,10 +23,10 @@
         <!-- Numbered label column (1033 style) — sticks beside the long copy column
              on desktop as you scroll. Empty spacer keeps copy aligned when absent. -->
         <div v-if="!fullWidth && showsLabel" class="landing-num-label reveal flex flex-col gap-2">
-          <span v-if="numberText" class="t-heading text-sm lg:text-[26px] lg:leading-6 t-text-accent">
+          <span v-if="numberText" class="page-section__number t-heading text-sm lg:text-[26px] lg:leading-6 t-text-accent">
             {{ numberText }}
           </span>
-          <span v-if="block.category" class="text-xs lg:text-sm lg:leading-3 tracking-wider uppercase t-text-tertiary">
+          <span v-if="block.category" class="landing-label">
             {{ block.category }}
           </span>
         </div>
@@ -36,10 +36,10 @@
 
         <!-- Full-width: the label sits inline above the content instead of a side column. -->
         <div v-if="fullWidth && showsLabel" class="reveal flex items-center gap-3 mb-6">
-          <span v-if="numberText" class="t-heading text-[26px] leading-6 t-text-accent">
+          <span v-if="numberText" class="page-section__number t-heading text-[26px] leading-6 t-text-accent">
             {{ numberText }}
           </span>
-          <span v-if="block.category" class="text-xs tracking-wider uppercase t-text-tertiary">
+          <span v-if="block.category" class="landing-label">
             {{ block.category }}
           </span>
         </div>

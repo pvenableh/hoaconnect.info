@@ -28,7 +28,7 @@ const hasLabel = computed(() => !props.continues && !!(props.head?.number_label 
         <span v-if="head?.number_label" class="page-section__number t-heading text-sm lg:text-[26px] lg:leading-6 t-text-accent">
           {{ head.number_label }}
         </span>
-        <span v-if="head?.category" class="text-xs lg:text-sm lg:leading-3 tracking-wider uppercase t-text-tertiary">
+        <span v-if="head?.category" class="landing-label">
           {{ head.category }}
         </span>
       </div>

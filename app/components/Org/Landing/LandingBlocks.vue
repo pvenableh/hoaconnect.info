@@ -21,7 +21,6 @@
       :items="effectiveCfg.faq"
       :block="entry.block"
       :number="entry.number"
-      :numbered="isEditorial"
       :alt="entry.alt"
     />
     <OrgLandingBoard v-else-if="entry.block.type === 'board'" :organization="organization" :slug="slug" />
