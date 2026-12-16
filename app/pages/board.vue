@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { formatPhone } from "#core/shared/phone/numbers";
 // Custom-domain Board of Directors — a WORKSPACE page (auth chrome), matching
 // the slug route [slug]/board.vue. Renders inside the sidebar/dock so it's not a
 // chromeless public dump when reached from the People section.
@@ -15,6 +16,8 @@ definePageMeta({
 });
 
 const { activeHoa } = useActiveHoa();
+// E.164, present only while the community's phone line is on and shown on the site.
+const linePhone = computed(() => ((activeHoa.value as Record<string, unknown> | null)?.phone_line_number as string | undefined) || "");
 
 interface BoardMemberTerm {
   id: string;
@@ -64,6 +67,10 @@ useSeoMeta({
           Meet the dedicated volunteers who serve on our board and help guide our community.
         </p>
       </header>
+
+      <p v-if="linePhone" class="t-text-secondary -mt-4" data-testid="board-phone-line">
+        Call the board: <a :href="`tel:${linePhone}`" class="font-medium t-text underline">{{ formatPhone(linePhone) }}</a>
+      </p>
 
       <div v-if="boardPending" class="flex items-center justify-center min-h-[300px]">
         <span class="spinner-ios spinner-ios--lg" role="status">

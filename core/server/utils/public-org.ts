@@ -32,6 +32,8 @@
 // logo, colours and email sender setup.
 import type { QueryFields } from "@directus/sdk";
 import type { Schema, HoaOrganization } from "#core/types/directus";
+import type { BatchSpec } from "#core/server/utils/directus-graphql";
+import { phoneAddonsOf } from "#core/shared/phone/addons";
 
 export const PUBLIC_ORG_FIELDS = [
   "id",
@@ -78,6 +80,29 @@ export const PUBLIC_ORG_FIELDS = [
     ],
   },
 ] as QueryFields<Schema, HoaOrganization>;
+
+/**
+ * The phone line's one public fact (docs/spec-phone-line.md §14.10): the number,
+ * and only while the line is `active`, the add-on is on and the community chose
+ * to show it. The read names the line's number and the add-on map; the answer
+ * carries the number alone, so neither the add-on map, the SID nor any other
+ * field of the line can reach a visitor.
+ */
+export const phoneLineSpec = (community: unknown): BatchSpec => ({
+  collection: "phone_lines",
+  filter: { _and: [{ organization: community }, { state: { _eq: "active" } }, { show_on_site: { _eq: true } }] } as any,
+  fields: ["state", "show_on_site", "phone_number", "organization.active_addons"],
+  limit: 1,
+});
+
+/** The number to show, from a row read with `phoneLineSpec`; null in every other case. The conditions are checked again here. */
+export function publicPhoneNumber(rows: unknown): string | null {
+  const row = Array.isArray(rows) ? (rows[0] as Record<string, any> | undefined) : undefined;
+  if (!row || row.state !== "active" || row.show_on_site !== true) return null;
+  const number = typeof row.phone_number === "string" ? row.phone_number : "";
+  if (!/^\+[1-9]\d{7,14}$/.test(number)) return null;
+  return phoneAddonsOf(row.organization?.active_addons).phone_line ? number : null;
+}
 
 /** SDK-style fields (strings and `{ relation: [...] }`) as REST's dotted paths, in order. */
 export function fieldPaths(fields: readonly unknown[], prefix = ""): string[] {

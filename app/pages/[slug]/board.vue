@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { formatPhone } from "#core/shared/phone/numbers";
 // Board of Directors — a WORKSPACE page (like /rules): renders inside the auth
 // layout chrome (sidebar/dock) so members and admins reach it from the People
 // section without being dumped onto a chromeless public page. Logged-in only.
@@ -10,6 +11,8 @@ const slug = computed(() => route.params.slug as string);
 
 interface BoardPageOrganization {
   name: string;
+  /** E.164, present only while the community's phone line is on and shown on the site. */
+  phone_line_number?: string | null;
 }
 
 interface BoardMemberTerm {
@@ -41,6 +44,7 @@ const { data: boardData, pending } = await useAsyncData(
 );
 
 const boardMembers = computed(() => boardData.value?.boardMembers || []);
+const linePhone = computed(() => organization.value?.phone_line_number || "");
 
 useSeoMeta({
   title: () =>
@@ -54,6 +58,10 @@ useSeoMeta({
   <div class="min-h-screen t-bg">
     <PageContainer class="space-y-8">
       <AppPageHeader title="Board roster" description="Meet the dedicated volunteers who serve on our board and help guide our community." />
+
+      <p v-if="linePhone" class="t-text-secondary -mt-4" data-testid="board-phone-line">
+        Call the board: <a :href="`tel:${linePhone}`" class="font-medium t-text underline">{{ formatPhone(linePhone) }}</a>
+      </p>
 
       <div v-if="pending" class="flex items-center justify-center min-h-[300px]">
         <span class="spinner-ios spinner-ios--lg" role="status">

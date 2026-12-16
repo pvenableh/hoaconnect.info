@@ -14,10 +14,12 @@ import {
   applyOrgAdminExtras,
   unitStatsFrom,
   announcementStatsFrom,
+  phoneLineSpec,
+  publicPhoneNumber,
 } from "../../utils/public-org";
 import { publicMenuOut, publicMenuSpec } from "../../utils/page-reads";
 
-type FindKey = "org" | "vendors" | "units" | "emails" | "menu" | "mine" | "extras";
+type FindKey = "org" | "vendors" | "units" | "emails" | "menu" | "phone" | "mine" | "extras";
 
 /** The reads, keyed: `extras` only for a signed-in caller, `mine` only for one who is not an App Administrator. */
 function findSpecs(slug: string, userId: string, appAdmin: boolean): Partial<Record<FindKey, BatchSpec>> {
@@ -64,6 +66,8 @@ function findSpecs(slug: string, userId: string, appAdmin: boolean): Partial<Rec
     // The site menu's pages (docs/spec-pages.md, "Nav" › public_menu):
     // published, public, on the menu. Slug, title and icon only.
     menu: publicMenuSpec(community),
+    // The community's phone number, when its line is on and shown (spec §14.10). Nothing else of the line.
+    phone: phoneLineSpec(community),
   };
   if (userId) {
     // checkAdminAccess's read: the caller's memberships here (adminFrom picks the first active or pending).
@@ -154,6 +158,8 @@ export default defineEventHandler(async (event) => {
     org.announcement_stats = rows.emails ? announcementStatsFrom(rows.emails) : null;
     // Nothing while the `pages` module is off.
     org.page_menu = publicMenuOut(rows.menu, org);
+    // Best-effort too: a failed read means no number, as today.
+    org.phone_line_number = publicPhoneNumber(rows.phone);
 
     return org;
   } catch (error: any) {

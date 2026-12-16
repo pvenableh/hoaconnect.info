@@ -48,6 +48,7 @@
 
 <script setup>
 import { featureIsOn, orgWithLockedKeys } from "#core/shared/features/feature-state";
+import { formatPhone } from "#core/shared/phone/numbers";
 
 const props = defineProps({
   organization: { type: Object, required: true },
@@ -88,11 +89,13 @@ const columns = computed(() => {
 
 const contact = computed(() => {
   const o = props.organization || {};
+  // The community's phone line, when it is on and shown, takes the place of `phone` (spec §14.10).
+  const line = typeof o.phone_line_number === "string" && o.phone_line_number ? o.phone_line_number : "";
   return [
     { text: o.street_address },
     { text: [o.city, o.state].filter(Boolean).join(", ") },
     { text: o.zip },
-    { text: o.phone, href: `tel:${o.phone}` },
+    line ? { text: formatPhone(line), href: `tel:${line}` } : { text: o.phone, href: `tel:${o.phone}` },
     { text: o.email, href: `mailto:${o.email}` },
   ].filter((c) => c.text);
 });

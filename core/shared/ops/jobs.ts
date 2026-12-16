@@ -21,7 +21,8 @@ export type OpsJobKey =
   | "connections-sweep"
   | "bank-sync"
   | "quickbooks-sync"
-  | "route-payouts";
+  | "route-payouts"
+  | "phone-sweep";
 
 export interface OpsJob {
   key: OpsJobKey;
@@ -46,6 +47,7 @@ export const OPS_JOBS: readonly OpsJob[] = [
   { key: "bank-sync", label: "Bank feed sync", runner: "vercel", schedule: "15 11 * * *", everyMinutes: 1440, source: "/api/bank/sync" },
   { key: "route-payouts", label: "Routed payouts (each fund to its bank)", runner: "vercel", schedule: "0 14 * * *", everyMinutes: 1440, source: "/api/money/route-payouts/run" },
   { key: "quickbooks-sync", label: "QuickBooks sync", runner: "vercel", schedule: "*/10 * * * *", everyMinutes: 10, source: "/api/quickbooks/sync" },
+  { key: "phone-sweep", label: "Phone line sweep", runner: "vercel", schedule: "*/15 * * * *", everyMinutes: 15, source: "/api/phone/sweep" },
   { key: "ai-actions-expire", label: "Stale AI proposals", runner: "vercel", schedule: "40 7 * * 0", everyMinutes: 10080, source: "/api/ai/actions/expire-stale" },
   { key: "ai-activity-expire", label: "AI history text (12 months)", runner: "vercel", schedule: "55 3 * * *", everyMinutes: 1440, source: "/api/ai/activity/expire" },
   { key: "notification-digest", label: "Notification digests", runner: "github", schedule: "7 * * * *", everyMinutes: 60, source: ".github/workflows/notification-digest.yml" },
