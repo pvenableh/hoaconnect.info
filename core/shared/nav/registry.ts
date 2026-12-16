@@ -252,6 +252,8 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
   { id: "ai-spend", app: "setup", group: "features-and-assistant", kind: "setup", section: "settings", label: "AI spend", icon: "sparkles", path: "/admin/ai-spend", needs: [A, mod("ai")], description: "How the assistant and AI features use the credit wallet." },
   // Door-access and camera systems (docs/spec-connections.md, "Pages"): admins only.
   { id: "connections", app: "setup", group: "site-and-data", kind: "setup", section: "settings", label: "Connections", icon: "plug", path: "/admin/settings/connections", needs: [A], description: "Your door-access and camera systems, and who looked at what." },
+  // The community's phone number, its menu and voicemails (docs/spec-phone-line.md §14.1). The add-on is the server's check.
+  { id: "phone", app: "setup", group: "site-and-data", kind: "setup", section: "settings", label: "Phone line", icon: "phone", path: "/admin/phone", needs: [A], description: "Your community's number, its menu and voicemails." },
   { id: "data", app: "setup", group: "site-and-data", kind: "setup", section: "settings", label: "Data", icon: "database", path: "/admin/settings/data", needs: [A], description: "Export your community's records." },
 
   // ── Member apps ────────────────────────────────────────────────────────────
@@ -445,6 +447,7 @@ export const ROUTE_ONLY_PAGES: readonly { path: string; why: string }[] = [
   { path: "/signup", why: "a visitor creating an account" },
   { path: "/profile", why: "the signed-in person's own profile, from the avatar menu" },
   { path: "/support", why: "redirects a support link to /support/:id" },
+  { path: "/voicemail", why: "a voicemail for the signed-in person, opened from the bell and the email (docs/spec-phone-line.md §14.1)" },
 ];
 
 /**
@@ -457,7 +460,7 @@ export const LAYOUT_PAGES = {
   // `channels` is no hub: it is Messages' one page, listed as itself.
   admin: ["dashboard", "requests", "payments", "community", "channels", "people", "board-hub", "settings"],
   /** While setting up: the checklist, then Setup's areas, in the order of its pills. */
-  setup: ["setup-home", "organization", "unit-structure", "member-import", "board-terms", "teams", "users", "features", "payment-setup", "funds", "bank", "quickbooks", "domains", "billing", "ai-spend", "connections", "data"],
+  setup: ["setup-home", "organization", "unit-structure", "member-import", "board-terms", "teams", "users", "features", "payment-setup", "funds", "bank", "quickbooks", "domains", "billing", "ai-spend", "connections", "phone", "data"],
   manager: ["queue", "inquiries", "approvals", "projects-mgr", "communications", "documents-mgr", "financial-reports-mgr", "past-years-mgr", "bookkeeping", "receivables", "quickbooks-mgr", "meetings-mgr", "feedback", "ideas-mgr", "pages-mgr", "directory", "spaces-mgr", "security-mgr", "responsibilities-mgr", "activity-mgr", "tasks", "channels"],
   // A board seat's register stands in for the published page (SHADOWED_BY).
   member: ["home", "my-requests", "projects", "pay", "finances", "financials", "payments", "money-approvals", "ledger", "meetings", "documents", "polls", "ideas", "pages", "rules", "governing", "spaces", "spaces-board", "vendors", "boardroom", "board", "responsibilities-register", "responsibilities", "channels"],
