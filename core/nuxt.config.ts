@@ -323,6 +323,24 @@ export default defineNuxtConfig({
     stripeAddonConnectionCamerasPriceLive: process.env.STRIPE_PRICE_ADDON_CONNECTION_CAMERAS_LIVE,
     stripeAddonConnectionCamerasPriceYearlyTest: process.env.STRIPE_PRICE_ADDON_CONNECTION_CAMERAS_YEARLY_TEST,
     stripeAddonConnectionCamerasPriceYearlyLive: process.env.STRIPE_PRICE_ADDON_CONNECTION_CAMERAS_YEARLY_LIVE,
+    // The phone add-ons (docs/spec-phone-line.md §11.1): the Phone line ($19/$190)
+    // and the Custom voice ($6/$60), monthly and yearly, per mode. The toggle
+    // answers 503 until the prices exist.
+    stripeAddonPhoneLinePriceTest: process.env.STRIPE_PRICE_ADDON_PHONE_LINE_TEST,
+    stripeAddonPhoneLinePriceLive: process.env.STRIPE_PRICE_ADDON_PHONE_LINE_LIVE,
+    stripeAddonPhoneLinePriceYearlyTest: process.env.STRIPE_PRICE_ADDON_PHONE_LINE_YEARLY_TEST,
+    stripeAddonPhoneLinePriceYearlyLive: process.env.STRIPE_PRICE_ADDON_PHONE_LINE_YEARLY_LIVE,
+    stripeAddonPhoneVoicePriceTest: process.env.STRIPE_PRICE_ADDON_PHONE_VOICE_TEST,
+    stripeAddonPhoneVoicePriceLive: process.env.STRIPE_PRICE_ADDON_PHONE_VOICE_LIVE,
+    stripeAddonPhoneVoicePriceYearlyTest: process.env.STRIPE_PRICE_ADDON_PHONE_VOICE_YEARLY_TEST,
+    stripeAddonPhoneVoicePriceYearlyLive: process.env.STRIPE_PRICE_ADDON_PHONE_VOICE_YEARLY_LIVE,
+    // The phone line's platform credentials (server only; one Twilio account
+    // holds a sub-account per community) and the ElevenLabs key for custom
+    // voices. PHONE_MONTHLY_LIMIT_USD overrides the $15 default spend limit.
+    twilioAccountSid: process.env.TWILIO_ACCOUNT_SID,
+    twilioAuthToken: process.env.TWILIO_AUTH_TOKEN,
+    elevenlabsApiKey: process.env.ELEVENLABS_API_KEY,
+    phoneMonthlyLimitUsd: process.env.PHONE_MONTHLY_LIMIT_USD,
     // Stripe Connect: platform fee taken on resident dues routed through a
     // connected (Express) account, as a percentage of the charge. Default 2%.
     // Confirm the final rate with the business before going live.

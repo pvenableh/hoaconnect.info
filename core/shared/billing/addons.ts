@@ -69,6 +69,27 @@ export const ADDONS = {
     storageBytes: 0,
     connectionCategory: "cameras",
   },
+  phone_line: {
+    key: "phone_line",
+    name: "Phone line",
+    blurb: "A local number with a menu for your board",
+    description:
+      "Your community gets its own local number. Callers pick who they need, and the call goes to that person's phone without showing their number. Unanswered calls leave a voicemail you can read.",
+    monthlyPrice: 19,
+    yearlyPrice: 190,
+    storageBytes: 0,
+    connectionCategory: null,
+  },
+  phone_voice: {
+    key: "phone_voice",
+    name: "Custom voice",
+    blurb: "A natural voice for your phone line",
+    description: "Your greeting and menu in a natural recorded voice you choose. Needs the Phone line.",
+    monthlyPrice: 6,
+    yearlyPrice: 60,
+    storageBytes: 0,
+    connectionCategory: null,
+  },
 } as const satisfies Record<string, AddonDef>;
 
 export type AddonKey = keyof typeof ADDONS;
@@ -149,6 +170,11 @@ export const CONNECTION_ADDON_BY_CATEGORY: Readonly<Partial<Record<ConnectionCat
 /** True for an add-on that is a connection category's. */
 export function isConnectionAddon(key: unknown): key is "connection_access" | "connection_cameras" {
   return typeof key === "string" && key in ADDONS && ADDONS[key as AddonKey].connectionCategory !== null;
+}
+
+/** True for one of the two phone add-ons (docs/spec-phone-line.md §11.1). */
+export function isPhoneAddon(key: unknown): key is "phone_line" | "phone_voice" {
+  return key === "phone_line" || key === "phone_voice";
 }
 
 /** True for an add-on that grants storage. */

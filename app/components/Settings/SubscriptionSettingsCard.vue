@@ -79,7 +79,7 @@
             <span v-if="saving.is(addon.key)" class="spinner-ios" aria-hidden="true" />
             <AppSwitch
               :model-value="saving.choice(addon.key, !!addonState[addon.key])"
-              :disabled="saving.is(addon.key)"
+              :disabled="saving.is(addon.key) || (addon.key === 'phone_voice' && !addonState.phone_line && !addonState.phone_voice)"
               :aria-label="addon.name"
               @update:model-value="(v: boolean) => toggleAddon(addon.key, v)"
             />
@@ -151,6 +151,7 @@ import { toast } from "vue-sonner";
 import type { HoaOrganization, SubscriptionPlan } from "#core/types/directus";
 import type { StorageMeter } from "#core/app/composables/useOrgStorage";
 import { ADDON_LIST } from "#core/shared/billing/addons";
+import { useConfirm } from "#core/app/composables/useConfirm";
 import { describeGrace } from "#core/shared/transition/grace";
 import { resolveEntitlement } from "#core/shared/utils/entitlement";
 import { useStorageFormat } from "#core/app/composables/useStorageFormat";
@@ -190,11 +191,22 @@ const addonState = ref<Record<string, boolean>>({
     ? (props.organization as any).active_addons
     : {}),
 });
+const { confirm } = useConfirm();
 async function toggleAddon(key: string, next: boolean) {
+  if (key === "phone_line" && !next) {
+    const ok = await confirm({
+      title: "Turn off the phone line?",
+      body: "Callers stop reaching your number right away. The number is held for 30 days, and your menu and settings are kept. The Custom voice turns off with it.",
+      confirmLabel: "Turn Off Phone Line",
+      destructive: true,
+    });
+    if (!ok) return;
+  }
   await saving.run(key, async () => {
     try {
       await storage.setAddon(key, next);
-      addonState.value = { ...addonState.value, [key]: next };
+      // The voice goes with the line.
+      addonState.value = { ...addonState.value, [key]: next, ...(key === "phone_line" && !next ? { phone_voice: false } : {}) };
       // Refresh the meter — the storage limit just changed.
       try {
         meter.value = await storage.getMeter();
