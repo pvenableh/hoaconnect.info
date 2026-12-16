@@ -1,0 +1,185 @@
+# Plan — Public site: match 1033lenox.com, a cleaner Modern, and a builder that designs for the admin
+
+> Drafted 2026-12-15 against `main` at `568c36b2`.
+> Status: **running**. Peter settled the six calls in §9 on 2026-12-15, each as recommended.
+> Run by a conductor, from `main`, one package per commit, each in a nested session.
+> Reference: `~/Sites/1033/1033/pages/index.vue` and `components/AvailableListings.vue`, live at 1033lenox.com.
+> Ours: `/1033-lenox` (classic, light, gold palette), drawn by `app/components/Org/Landing/`.
+
+---
+
+## 0. What it is
+
+Three things, in this order:
+
+1. **Match.** The 1033 Lenox public site in HOA Connect follows the reference section for section, but
+   the lists in 04, 05 and 06 and the for-sale section are drawn differently. Close those gaps, style for style.
+2. **A cleaner Modern.** The same sections in the Modern look: one white ground instead of alternating
+   bands, and titles and subtitles set uppercase and tracked out.
+3. **Design by default.** HOA admins are not designers. The builder stops asking them design questions
+   (layout, list style, columns, numbers, bands) and asks what they want to say. HOA Connect picks the
+   layout. Everything they arrange, they drag.
+
+Nothing here needs a Directus schema change: the whole landing config is one JSON value on
+`block_settings.landing`.
+
+## 1. What was measured
+
+Both sites were opened side by side on 2026-12-15 and the live config read from `/api/hoa/find?slug=1033-lenox`.
+
+| Section | Reference | Ours today | Cause |
+|---|---|---|---|
+| Band rhythm | Intro sits on the tinted band, so 01 is plain, 02 tinted, and so on | Intro is plain, so every numbered section is on the opposite band | `narrativeSections` starts the alternation on plain |
+| 03 Design | Five icon points in two columns, the last one spanning both | Five lines typed into the body with a "•" character; no icons | Data: `features` is empty, bullets live in `body` |
+| 04 All New | Title, then the subtitle under it, the body, four icon tiles, then a white panel headed "Recent Capital Improvements" holding eleven items in two columns with a hairline under each | Subtitle above the title; the eleven items typed into the body as "•" lines; tiles after them; no panel | No "ruled panel" list style; a section holds one list; the eyebrow always sits above the title |
+| 05 Secure | Icon rows with hairlines beside a wide photo, top-aligned with the title; tagline has no rule above it | Rows match. The photo is cropped tall (3/4) and centred against the list; tagline carries a top rule | `text-image` fixes `lg:aspect-[3/4]` and `items-center` |
+| 06 Smart Investment | Dot bullets in a narrow column (`max-w-2xl`), 16px, the rule under them the same width | Bullets match in kind; the column and rule run full width, rows are tighter (15px) | No measure on a list-only section |
+| For sale | Numbered section "10 Availability": title "Available Units", a line of body, three compact white cards (ringed icon, name, one-line description, "View listings →" on hover), an italic tagline. Sits after the FAQ | Centred "For Sale & Rent" with large photo cards showing an empty grey placeholder and a "For Sale" pill. Sits after Contact | `LandingListings` has one card and its own centred header; a listing has no description or icon; the block takes no number, title, body or tagline |
+| Ending | A full-width photo strip, then a dark photographic closing ("This Isn't Condo Living…", address, Submit Inquiry) | "Get in Touch" with a map | No closing look for the contact block (call 1, §9) |
+| Icons | n/a | 1033's icons are stored as `i-heroicons-*`; the editor only knows lucide names | Data |
+
+Two more things found on the way:
+
+- **The seed is behind the site.** `scripts/seed-1033-landing.ts` still writes bullets into bodies, no
+  feature lists, no gold palette and no listings. Run today it would undo work already on the site. It
+  is brought up to date in PS.3 before anything runs it.
+- **The same components draw community pages.** `LandingContentSection` and `LandingBuilderContentEditor`
+  are shared with Pages (`docs/spec-pages.md`), so every change below reaches pages too. That is wanted,
+  and PS.6 walks one page.
+
+## 2. The model changes
+
+All in `core/shared/utils/landing.ts`, all read through `normalizeLandingConfig` so an older config still loads.
+
+| Change | Shape | Why |
+|---|---|---|
+| A section holds several lists | `lists: LandingList[]`, each `{ look, heading?, items, columns? }`. The old `features`, `feature_style`, `feature_columns` are read into `lists[0]` when `lists` is absent; on save they mirror `lists[0]`, because the deployed site reads the same Directus until the next push. `lists` wins when both are there | 04 needs tiles and a panel under one heading |
+| A fifth list look, **ruled** | `look: "ruled"`: a white panel, an optional tracked heading, items in columns with a hairline under each | 04's "Recent Capital Improvements" |
+| Columns are worked out | `columns` becomes optional. Absent, `listColumns(look, items, layout)` decides (rules in §4) | The admin never picks a column count |
+| Subtitle placement is a rule | A section with a label (number or category) draws its eyebrow under the title as a subtitle; one without draws it above | 04 against the gallery heading; no new field |
+| Listings join the narrative | The `listings` block may carry `category`, `title`, `body`, `tagline`, as `faq` already carries a title. `listings` and `faq` are added to the numbered sequence | "10 Availability" |
+| A listing can be a link | `LandingListing` gains `description?` and `icon?` | Zillow, Redfin, Trulia cards |
+| Numbers come from order | `number_label` stops being written; the sequence is the order on the canvas. A stored value is still honoured | Dragging a section renumbers the page |
+| Bands start tinted | The first banded section takes the tinted band | Matches the reference; no live orgs, so no site to protect |
+
+## 3. The looks
+
+Type roles move out of per-component utility strings and into named classes in
+`core/app/assets/css/landing.css`, so a look is decided in one place:
+`.landing-title`, `.landing-subtitle`, `.landing-tagline`, `.landing-panel`, `.landing-tile`,
+`.landing-listing`. Components keep layout utilities only.
+
+**Classic and Luxury** stay as the reference draws them: Bodoni titles in sentence case, tinted bands,
+italic serif taglines, numbers in the side column.
+
+**Modern** becomes:
+
+| Role | Modern |
+|---|---|
+| Ground | One white for every section (`--theme-bg-secondary` equals `--theme-bg-primary` on the landing). Sections part with a hairline and space, never a tint |
+| Panels, tiles, cards, callouts | White with a hairline border, where classic uses a grey fill. White on white |
+| Title | Proxima, uppercase, tracked about 0.16em, weight 400, a step smaller than classic (`clamp(1.5rem, 3.4vw, 2.25rem)`) because tracked capitals read large |
+| Subtitle and eyebrow | Uppercase, 11px, tracked 0.28em, muted ink instead of the accent |
+| Tagline | Not italic. Small uppercase, tracked, over the same hairline |
+| Numbers | Hidden, as now; the category stays as the label |
+| Modern dark | The same rule on one dark ground |
+
+The exact tracking and sizes are set by eye in PS.4 against 1033's content, in the browser, and written
+back into this table.
+
+## 4. The builder: what the admin is asked, and what HOA Connect decides
+
+| Today the admin picks | After |
+|---|---|
+| Layout from a select of five names | A **kind of section** from a palette of drawn thumbnails: Story (words beside a photo), Photos, Highlights, Checklist, Facts panel, Spaces, Numbers, Photo strip, For sale, Questions, Closing |
+| List style from a select | A row of five small drawn swatches under the list; the kind of section presets it |
+| Columns 1 to 4 | Nothing. Worked out (below) |
+| Number and Category fields | A single **Label** field. The number follows the order |
+| "Full width", "Continue the section above" checkboxes | Full width goes; the intro kind implies it. Continuing becomes a link control between two cards on the canvas |
+| Icon typed as `lucide:name` | A searchable icon grid, with three suggestions read from the item's words ("camera", "roof", "parking") |
+| Features added one at a time, moved with up and down arrows | Drag to reorder. Paste several lines and each becomes an item |
+| Bullets typed into the body | The editor notices lines starting with "•", "-" or "*" and offers **Turn these lines into a list** |
+| Images added one at a time, caption and "contain" checkbox | Drop files on the section; drag to reorder; the frame shape follows the kind of section |
+| Listings: type, title, URL, price, image | Paste a URL. A known portal (Zillow, Redfin, Trulia, Realtor.com, Apartments.com, StreetEasy) fills the name, description and icon. A photo or price turns that card into a unit card |
+| Palette opens as a dialog and appends at the end | Add from a **+** between any two cards, so a section lands where it is wanted |
+
+**Column rules** (`listColumns`), tested as a pure function:
+
+- Beside a photo: one column.
+- Tiles: as many as there are, up to four.
+- Cards: two.
+- Icon rows: two, and an odd last item spans both when it is the longest.
+- Dots and ruled: one column up to six items, two above.
+
+**Card rule for listings:** if no listing has a photo or a price, draw the compact link cards of the
+reference; otherwise draw unit cards, and a listing without a photo gets the compact card's ringed icon
+instead of an empty grey frame.
+
+A collapsed **Fine tune** group keeps the overrides (columns, a fixed number, image fit) for the rare
+case. It is closed by default (call 5, §9).
+
+The AI draft (`AiWizard.vue`, `landing-ai`) writes the new shape: lists as lists, never "•" lines in a body.
+
+## 5. 1033's own content
+
+After PS.2, in `scripts/seed-1033-landing.ts` (brought level with the live site first, then run with `--dry` and read before it writes):
+
+- 03: the five points move from the body to an icon list, last one wide.
+- 04: subtitle and body as the reference; tiles; a ruled panel "Recent Capital Improvements" with the eleven items.
+- 05, 06, 07: unchanged in content; they pick up the new drawing.
+- Icons renamed to lucide.
+- Listings: label "Availability", title "Available Units", the body line and tagline from the reference; the three portals with their descriptions; moved above Contact.
+- The seed never emails anyone and this plan adds no send.
+
+## 6. Packages
+
+One commit each, on a branch cut from `main`, merged to local `main` when its checks pass. No push.
+
+| # | Package | Done when |
+|---|---|---|
+| PS.0 | **Baseline.** Screenshots of every section of both sites at 1440 and 390 wide, saved under `docs/notes/public-site-match/`; the table in §1 corrected against them | Both sets exist and §1 agrees with them |
+| PS.1 | **Model.** §2 in `landing.ts`, with `listColumns` and the listing card rule as pure functions. `tests/shared/landing.test.ts` and `landing-ai.test.ts` cover the old shape loading, the new shape round-tripping, numbering, bands and columns | Tests pass; an untouched org's site draws as before apart from the band flip |
+| PS.2 | **Classic drawing.** Named type classes; several lists in a section; the ruled panel; subtitle rule; `text-image` photo wide and top-aligned; narrow measure for a list-only section; listings in the narrative shell with both cards | Sections 03 to 06 and listings overlay the PS.0 reference shots at 1440 and 390 |
+| PS.3 | **1033 content.** §5 | `/1033-lenox` matches the reference from the intro to the listings, section for section |
+| PS.4 | **Modern.** §3, set against 1033's content with the look switched to Modern in the preview only; light and dark | Peter has looked at it; §3's table holds the final values |
+| PS.5 | **Builder.** §4. Splits naturally in two commits: the editor (kinds, swatches, label, paste, drag, icon grid, drop images, listings by URL) and the canvas (+ between cards, link control, thumbnails) | A new section of each kind can be added, filled and reordered without touching a select, and 04 can be rebuilt from an empty section in the builder |
+| PS.6 | **Closing and the walk.** The closing look if call 1 says yes. Then a full walk: classic, luxury, modern; light and dark; 1440 and 390; reduced motion; one community page. Full test suite and typecheck once, here. `docs/spec-public-site.md` written from what was built | The walk is clean and the spec is in |
+
+Per package: the checks for the routes it touches only. The full suite runs once, in PS.6.
+
+## 7. What it does not do
+
+- No new block types for the hero, the widget row or the nav.
+- No per-section colour, font or spacing controls. That is the point.
+- No change to how themes are chosen for the workspace.
+- No copy of 1033's bespoke GSAP timings beyond the shared reveal already in place.
+
+## 8. Risks
+
+| Risk | Answer |
+|---|---|
+| The band flip changes every classic site | No live orgs. It is the reference's rhythm, so it is the right default |
+| Moving type into named classes shifts something unnoticed | PS.0's screenshots are the check, for classic and luxury both |
+| Unlayered rules in `landing.css` beat Tailwind utilities (it has happened twice) | New classes own their property outright; no utility is asked to override one |
+| Pages share the section component | Walked in PS.6; modern pages currently set banner titles to sentence case, which call 6 settles |
+| Auto columns pick badly for unusual content | Fine tune override; rules are one tested function, easy to adjust |
+
+## 9. Calls (settled 2026-12-15, each as recommended)
+
+| # | Call | Recommendation |
+|---|---|---|
+| 1 | Is the reference's ending (photo strip, dark photographic closing with Submit Inquiry) in scope? | Yes, as a second look for the Contact block, "Closing". The map version stays the default |
+| 2 | In Modern, do section numbers stay hidden? | Yes. The label alone is cleaner on white |
+| 3 | In Modern, how far does uppercase go? | Titles, subtitles, labels and taglines. Body copy, list items and FAQ questions stay sentence case. The hero tagline goes uppercase too |
+| 4 | Does white on white mean one ground in Modern dark as well? | Yes |
+| 5 | Keep the manual overrides at all? | Yes, in a closed Fine tune group, for every admin |
+| 6 | Do Modern community pages take the uppercase titles too? | Yes, so a site and its pages read as one |
+
+Worth weighing for income, not built here: the designed looks are a natural thing to tier later (Classic
+free, Modern and Luxury on a paid plan), since the builder now makes each look a one-click change.
+
+
+## 10. Progress
+
+| # | Commit | Notes |
+|---|---|---|
