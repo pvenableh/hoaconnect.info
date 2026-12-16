@@ -113,6 +113,8 @@ async function releaseOne(candidate: LineRow, now: number): Promise<boolean> {
   if (phoneAddonsOf(line.organization.active_addons).phone_line) return false;
   if (line.state !== "suspended") return false;
   if (!account || !holdIsOver(account.suspended_at, now)) return false;
+  // The line's own date too: a hold date left over from an earlier off period must not end this one early.
+  if (!holdIsOver(line.state_changed_at, now)) return false;
   const sid = String(line.twilio_number_sid ?? "");
   if (!line.phone_number || !/^PN[0-9a-f]{32}$/.test(sid)) return false;
 

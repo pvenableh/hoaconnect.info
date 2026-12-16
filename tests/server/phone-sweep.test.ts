@@ -123,6 +123,14 @@ describe("step 1: release", () => {
     expect(account(OTHER).twilio_subaccount_status).toBe("suspended");
   });
 
+  it("keeps a number when the line itself went off under 30 days ago, whatever the hold date says", async () => {
+    held(ORG, 40, { line: { state_changed_at: ago(2 * DAY) } });
+    const out = await sweepPhone({ now: NOW });
+    expect(out.released).toBe(0);
+    expect(twilio.numbersRemove).not.toHaveBeenCalled();
+    expect(line(ORG)).toMatchObject({ state: "suspended", phone_number: "+15105550142" });
+  });
+
   it("does not release while the add-on is on, and brings the line back instead", async () => {
     held(ORG, 40, { org: { active_addons: { phone_line: true } } });
     const out = await sweepPhone({ now: NOW });
@@ -308,6 +316,13 @@ describe("step 3: stale purchases", () => {
     expect(out.recoveredDeleted).toBe(1);
     expect(db.rows("phone_lines")).toHaveLength(0);
     expect(twilio.triggersCreate).not.toHaveBeenCalled();
+  });
+
+  it("a reused row with no menu is put back too, so its greeting is kept", async () => {
+    pending(ORG, 6, { greeting_text: "Welcome to Elm Court." });
+    const out = await sweepPhone({ now: NOW });
+    expect(out).toMatchObject({ recoveredReleased: 1, recoveredDeleted: 0 });
+    expect(line()).toMatchObject({ state: "released", phone_number: null, twilio_number_sid: null, greeting_text: "Welcome to Elm Court." });
   });
 
   it("a number not found puts a reused row back to released, with no claim mark left", async () => {

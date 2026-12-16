@@ -405,7 +405,7 @@ export async function recoverStalePurchase(orgId: string, lineId: string): Promi
   const { updateItem, deleteItem } = await import("@directus/sdk");
   const { findOwnedNumber, logTwilioFailure } = await import("#core/server/utils/twilio-master");
   const read = await readItemsBatch({
-    line: { collection: "phone_lines", filter: { _and: [{ id: { _eq: lineId } }, { organization: { _eq: orgId } }] }, fields: ["id", "phone_number"], limit: 1 },
+    line: { collection: "phone_lines", filter: { _and: [{ id: { _eq: lineId } }, { organization: { _eq: orgId } }] }, fields: ["id", "phone_number", "twilio_number_sid"], limit: 1 },
     entries: { collection: "phone_directory_entries", filter: { line: { _eq: lineId } }, fields: ["id"], limit: 1 },
   });
   const line = read.line?.[0];
@@ -423,7 +423,9 @@ export async function recoverStalePurchase(orgId: string, lineId: string): Promi
     await directus.request((updateItem as any)("phone_lines", lineId, { state: "active", state_changed_at: now, phone_number: owned.phoneNumber, twilio_number_sid: owned.sid }));
     return "active";
   }
-  if (read.entries?.length) {
+  // A claim mark means the row was a released line being reused: its greeting and settings are kept, menu or not.
+  const reused = String(line.twilio_number_sid ?? "").startsWith("claim-");
+  if (reused || read.entries?.length) {
     await directus.request((updateItem as any)("phone_lines", lineId, { state: "released", state_changed_at: now, phone_number: null, twilio_number_sid: null }));
     return "released";
   }
