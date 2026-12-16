@@ -954,15 +954,11 @@ function buildClassicFooterMjml(
     )
     .join("");
 
-  // Side by side on a phone too (mj-group); the icon over its label.
-  const quick = options.quickLinks ?? [];
-  const quickRow = quick
+  // One centred table as wide as its links, so they sit together at any width; the icon over its label.
+  const quickRow = (options.quickLinks ?? [])
     .map(
-      (l) => `
-          <mj-column width="${Math.floor(100 / quick.length)}%" padding="0">
-            <mj-image src="${escapeHtml(l.iconUrl)}" alt="" href="${escapeHtml(l.href)}" width="22px" height="22px" align="center" padding="0 0 8px 0" />
-            <mj-text align="center" padding="0 2px" font-size="8px" font-weight="700" line-height="1.5" letter-spacing="0.2em" text-transform="uppercase" color="#333333"><a href="${escapeHtml(l.href)}" style="color: #333333; text-decoration: none;">${escapeText(l.label)}</a></mj-text>
-          </mj-column>`
+      (l) =>
+        `<td align="center" valign="top" style="padding: 0 10px;"><a href="${escapeHtml(l.href)}" style="color: #333333; text-decoration: none;"><img src="${escapeHtml(l.iconUrl)}" alt="" width="16" height="16" style="display: block; margin: 0 auto 6px auto; border: 0; width: 16px; height: 16px;" />${escapeText(l.label)}</a></td>`
     )
     .join("");
 
@@ -971,7 +967,8 @@ function buildClassicFooterMjml(
     {
       quickRow,
       orgName: v.orgName,
-      boardGap: options.signature ? "18px" : "10px",
+      // A letter runs from the board's names into the links; the rule is the newsletters'.
+      rule: !options.signature,
       signature: options.signature ? escapeHtml(options.signature) : v.orgName,
       salutation: v.closing,
       boardRows: boardRowsMjml,

@@ -1,6 +1,6 @@
 /**
  * Draws the icons at the foot of the board's emails from Iconify's Lucide set:
- * `npx tsx scripts/build-email-icons.ts`. PNG because Gmail and Outlook do not draw SVG. 66px, shown at 22,
+ * `npx tsx scripts/build-email-icons.ts`. PNG because Gmail and Outlook do not draw SVG. 66px, shown at 16,
  * on no background: the grey reads on white and on a page a mail app has darkened.
  * Add an icon here and in core/shared/email/quick-links.ts. Output: public/images/email/<name>.png
  */
