@@ -6,10 +6,10 @@
 <template>
   <a
     href="/dashboard"
-    class="landing-glass-btn w-10 h-10 overflow-hidden p-0"
+    class="landing-glass-btn landing-round w-10 h-10 overflow-hidden p-0"
     :title="`${displayName} — Resident portal`"
   >
-    <img :src="src" :alt="displayName" class="w-full h-full object-cover rounded-full" />
+    <img :src="src" :alt="displayName" class="w-full h-full landing-round object-cover rounded-full" />
   </a>
 </template>
 

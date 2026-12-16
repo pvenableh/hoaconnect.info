@@ -46,7 +46,7 @@
           <a
             v-else
             href="/auth/login"
-            class="landing-glass-btn w-10 h-10"
+            class="landing-glass-btn landing-round w-10 h-10"
             aria-label="Log in"
             title="Log in"
           >

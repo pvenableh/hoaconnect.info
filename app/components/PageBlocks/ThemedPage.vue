@@ -105,6 +105,6 @@ const imageOf = (id: string) => props.imageUrl(id, 1600);
 
     <PageBlocksBody :blocks="blocks" :image-url="imageOf" />
 
-    <OrgLandingFooter :organization="organization" :pm="pm" />
+    <OrgLandingFooter :organization="organization" :slug="slug" :user="user" :member="member" :pm="pm" />
   </div>
 </template>

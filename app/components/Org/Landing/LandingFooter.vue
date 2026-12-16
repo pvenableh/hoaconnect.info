@@ -1,101 +1,100 @@
 <!--
-  Public-landing footer — themed with the landing's t-* tokens so it reads as
-  part of the editorial page. Shows org brand + contact, an optional property-management
-  block (when the admin features it), and a quiet copyright line.
+  Public-landing footer, drawn as 1033lenox.com's: short centered columns of
+  small capital links, one line of address and phone, then the credit and the
+  copyright. The links are the modules the community has on; a visitor's go to
+  login, as the menu's locked ones do. With an optional property-management
+  line (when the admin features it).
 -->
 <template>
-  <footer class="landing-section t-bg-elevated border-t t-border">
-    <div class="container mx-auto px-6 py-16 sm:py-20">
-      <div class="max-w-5xl mx-auto grid gap-10 sm:gap-12 sm:grid-cols-2 lg:grid-cols-3">
-        <!-- Brand / org -->
-        <div>
-          <img
-            v-if="logoUrl"
-            :src="logoUrl"
-            :alt="organization?.name"
-            class="h-9 w-auto object-contain mb-4"
-          />
-          <h3 v-else class="t-heading t-text text-2xl leading-tight mb-3">{{ organization?.name }}</h3>
-          <p v-if="addressLine" class="t-text-muted text-sm leading-relaxed">{{ addressLine }}</p>
-        </div>
-
-        <!-- Contact -->
-        <div v-if="organization?.phone || organization?.email">
-          <p class="landing-eyebrow mb-3">Contact</p>
-          <ul class="space-y-1.5 text-sm">
-            <li v-if="organization?.phone">
-              <a :href="`tel:${organization.phone}`" class="t-text-muted hover:t-text-accent transition-colors">
-                {{ organization.phone }}
-              </a>
-            </li>
-            <li v-if="organization?.email">
-              <a :href="`mailto:${organization.email}`" class="t-text-muted hover:t-text-accent transition-colors break-all">
-                {{ organization.email }}
-              </a>
-            </li>
-          </ul>
-        </div>
-
-        <!-- Property management (opt-in) -->
-        <div v-if="pm">
-          <p class="landing-eyebrow mb-3">Management</p>
-          <p class="t-text text-sm font-medium">{{ pmName }}</p>
-          <ul class="mt-1.5 space-y-1.5 text-sm">
-            <li v-if="pm.phone">
-              <a :href="`tel:${pm.phone}`" class="t-text-muted hover:t-text-accent transition-colors">{{ pm.phone }}</a>
-            </li>
-            <li v-if="pm.email">
-              <a :href="`mailto:${pm.email}`" class="t-text-muted hover:t-text-accent transition-colors break-all">{{ pm.email }}</a>
-            </li>
-            <li v-if="pmWebsite">
-              <a :href="pmWebsite" target="_blank" rel="noopener" class="t-text-muted hover:t-text-accent transition-colors">
-                Visit website
-              </a>
-            </li>
-          </ul>
-        </div>
+  <footer class="landing-section landing-footer t-bg border-t t-border" data-testid="landing-footer">
+    <nav class="landing-footer__links" aria-label="Footer">
+      <div v-for="(column, i) in columns" :key="i" class="landing-footer__col">
+        <NuxtLink
+          v-for="link in column"
+          :key="link.label"
+          :to="link.to"
+          exact-active-class="landing-footer__here"
+        >
+          {{ link.label }}
+        </NuxtLink>
       </div>
+    </nav>
 
-      <div class="landing-rule my-10" />
+    <address v-if="contact.length" class="landing-footer__contact">
+      <template v-for="c in contact" :key="c.text">
+        <a v-if="c.href" :href="c.href">{{ c.text }}</a>
+        <span v-else>{{ c.text }}</span>
+      </template>
+    </address>
 
-      <div class="max-w-5xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-3">
-        <p class="t-text-muted text-xs">
-          &copy; {{ currentYear }} {{ organization?.name }}. All rights reserved.
-        </p>
-        <p class="t-text-muted text-xs flex items-center gap-2">
-          <NuxtLink to="/privacy" class="inline-flex items-center max-md:min-h-11 hover:t-text">Privacy</NuxtLink>
-          <span aria-hidden="true">·</span>
-          <NuxtLink to="/terms" class="inline-flex items-center max-md:min-h-11 hover:t-text">Terms</NuxtLink>
-        </p>
-        <p class="t-text-muted text-[11px] uppercase tracking-[0.18em]">Powered by HOA Connect</p>
-      </div>
+    <!-- Property management (opt-in) -->
+    <address v-if="pm" class="landing-footer__contact" data-testid="landing-footer-pm">
+      <span v-if="pmName">Managed by {{ pmName }}</span>
+      <a v-if="pm.phone" :href="`tel:${pm.phone}`">{{ pm.phone }}</a>
+      <a v-if="pm.email" :href="`mailto:${pm.email}`">{{ pm.email }}</a>
+      <a v-if="pmWebsite" :href="pmWebsite" target="_blank" rel="noopener">Website</a>
+    </address>
+
+    <div class="landing-footer__credit">
+      <p class="landing-footer__powered">powered by <strong>HOA Connect</strong></p>
+      <p class="landing-footer__copyright">&copy; {{ currentYear }} {{ organization?.name }}</p>
+      <p class="landing-footer__legal">
+        <NuxtLink to="/privacy">Privacy</NuxtLink>
+        <NuxtLink to="/terms">Terms</NuxtLink>
+      </p>
     </div>
   </footer>
 </template>
 
 <script setup>
+import { featureIsOn, orgWithLockedKeys } from "#core/shared/features/feature-state";
+
 const props = defineProps({
   organization: { type: Object, required: true },
+  slug: { type: String, required: true },
+  user: { type: Object, default: null },
+  /** Signed in and a member here: the links open the pages themselves. */
+  member: { type: Boolean, default: false },
   // Primary management vendor (public fields) when the admin features it; null otherwise.
   pm: { type: Object, default: null },
 });
 
-const config = useRuntimeConfig();
 const currentYear = new Date().getFullYear();
 
-const logoUrl = computed(() => {
-  const logo = props.organization?.logo;
-  if (!logo) return "";
-  const id = typeof logo === "object" ? logo.id : logo;
-  return `${config.public.directus.url}/assets/${id}`;
+const PORTAL = [
+  { label: "Meetings", key: "meetings" },
+  { label: "Announcements", key: "announcements" },
+  { label: "Projects", key: "projects" },
+  { label: "Rules / Regulations", key: "rules" },
+  { label: "Documents", key: "documents" },
+];
+
+// Two links to a column, then the way in on its own.
+const columns = computed(() => {
+  const org = orgWithLockedKeys(props.organization);
+  const locked = props.user ? `/${props.slug}/request-join` : "/auth/login";
+  const links = [
+    { label: "Home", to: `/${props.slug}` },
+    ...PORTAL.filter((p) => featureIsOn(org, p.key)).map((p) => ({
+      label: p.label,
+      to: props.member ? `/${props.slug}/${p.key}` : locked,
+    })),
+  ];
+  const out = [];
+  for (let i = 0; i < links.length; i += 2) out.push(links.slice(i, i + 2));
+  out.push([props.user ? { label: "My portal", to: "/dashboard" } : { label: "Login", to: "/auth/login" }]);
+  return out;
 });
 
-const addressLine = computed(() => {
-  const o = props.organization;
-  if (!o?.street_address && !o?.city) return "";
-  return [o.street_address, [o.city, o.state].filter(Boolean).join(", "), o.zip]
-    .filter(Boolean)
-    .join("  ·  ");
+const contact = computed(() => {
+  const o = props.organization || {};
+  return [
+    { text: o.street_address },
+    { text: [o.city, o.state].filter(Boolean).join(", ") },
+    { text: o.zip },
+    { text: o.phone, href: `tel:${o.phone}` },
+    { text: o.email, href: `mailto:${o.email}` },
+  ].filter((c) => c.text);
 });
 
 const pmName = computed(() => props.pm?.company || props.pm?.name || "");

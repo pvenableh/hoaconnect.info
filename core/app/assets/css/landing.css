@@ -915,15 +915,6 @@ html.theme-modern-light.landing-palette-gold {
 	border-radius: 0;
 }
 
-/* Square corners everywhere on a public page: photos, buttons, fields, the dock
-   and the inquiry dialog too, whatever radius their own classes ask for. Only a
-   whole circle stays round (an icon's ring, a bullet, the map's pin). */
-:is(.theme-modern-light, .theme-modern-dark)
-	:is(.landing-site, .page-body, .landing-drawer, [role="dialog"]:has(#landing-inquiry-form))
-	:not(.landing-listing__ring, .glass-widget__icon, .landing-round),
-:is(.theme-modern-light, .theme-modern-dark) [role="dialog"]:has(#landing-inquiry-form) {
-	border-radius: 0;
-}
 :is(.theme-modern-light, .theme-modern-dark) .page-card.page-card--selected {
 	border-color: var(--theme-accent-primary);
 }
@@ -970,4 +961,125 @@ html.theme-modern-light.landing-palette-gold {
 	letter-spacing: 0.18em;
 	text-transform: uppercase;
 	color: var(--theme-text-secondary);
+}
+
+/* =============================================================================
+   SQUARE CORNERS — every look, every public page: photos, buttons, fields, the
+   dock and the inquiry dialog, whatever radius their own classes ask for. Only a
+   whole circle stays round (.landing-round, an icon's ring, a bullet, a pin).
+============================================================================= */
+:is(.theme-classic-light, .theme-classic-dark, .theme-luxury-light, .theme-luxury-dark, .theme-modern-light, .theme-modern-dark)
+	:is(.landing-site, .page-body, .landing-drawer, [role="dialog"]:has(#landing-inquiry-form))
+	:not(.landing-listing__ring, .glass-widget__icon, .landing-round),
+:is(.theme-classic-light, .theme-classic-dark, .theme-luxury-light, .theme-luxury-dark, .theme-modern-light, .theme-modern-dark) [role="dialog"]:has(#landing-inquiry-form) {
+	border-radius: 0;
+}
+
+/* =============================================================================
+   FOOTER — 1033lenox.com's: centered columns of small capitals, one line of
+   contact, the credit and the copyright. Sizes are the reference's.
+============================================================================= */
+.landing-footer {
+	padding: 5rem 1.5rem 5.5rem;
+	font-family: var(--theme-body-font);
+	color: var(--theme-text-secondary);
+	text-align: center;
+}
+.landing-footer a {
+	transition: color 0.2s ease;
+}
+.landing-footer a:hover,
+.landing-footer__here {
+	color: var(--theme-link-color, var(--theme-text-primary));
+}
+.landing-footer__links {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: center;
+}
+.landing-footer__col {
+	display: flex;
+	flex-direction: column;
+	width: 250px;
+	max-width: 25%;
+}
+.landing-footer__col a {
+	padding-block: 0.25rem;
+	margin-bottom: 0.25rem;
+	font-size: 0.625rem;
+	line-height: 1.5;
+	letter-spacing: 0.1em;
+	text-transform: uppercase;
+}
+.landing-footer__contact {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: center;
+	gap: 0.25rem 1rem;
+	margin-top: 3rem;
+	font-size: 0.5625rem;
+	font-style: normal;
+	font-weight: 700;
+	letter-spacing: 0.05em;
+	text-transform: uppercase;
+}
+.landing-footer__contact + .landing-footer__contact {
+	margin-top: 0.75rem;
+}
+.landing-footer__credit {
+	margin-top: 3rem;
+	font-size: 0.5625rem;
+	line-height: 1.5;
+}
+.landing-footer__powered {
+	font-size: 0.625rem;
+	letter-spacing: 0.2em;
+}
+.landing-footer__powered strong {
+	margin-left: 0.25rem;
+	font-size: 0.9375rem;
+	font-weight: 600;
+	letter-spacing: 0;
+}
+.landing-footer__copyright {
+	margin-top: 0.25rem;
+	letter-spacing: 0.3em;
+	text-transform: uppercase;
+}
+.landing-footer__legal {
+	display: flex;
+	justify-content: center;
+	gap: 1.5rem;
+	margin-top: 1rem;
+	letter-spacing: 0.1em;
+	text-transform: uppercase;
+}
+/* Clear of modern's floating dock. */
+:is(.theme-modern-light, .theme-modern-dark) .landing-footer {
+	padding-bottom: 8.5rem;
+}
+@media (max-width: 767px) {
+	.landing-footer__links {
+		display: grid;
+		grid-template-columns: 1fr 1fr;
+		align-items: start;
+	}
+	.landing-footer__col {
+		width: auto;
+		max-width: none;
+	}
+	.landing-footer a {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		min-height: 2.75rem;
+	}
+	.landing-footer__col a {
+		margin-bottom: 0;
+	}
+	.landing-footer__contact {
+		margin-top: 1.5rem;
+	}
 }

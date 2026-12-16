@@ -1353,6 +1353,9 @@ a[role='button']:not([data-no-press]):active,
 	-webkit-backdrop-filter: blur(20px) saturate(150%);
 	backdrop-filter: blur(20px) saturate(150%);
 	border-left: 1px solid var(--theme-border-light, rgba(0, 0, 0, 0.08));
+}
+/* Only while open: closed, it waits just off the right edge and its shadow fell on the page. */
+.landing-drawer.is-open {
 	box-shadow: -16px 0 48px rgba(0, 0, 0, 0.18);
 }
 .landing-glass-btn {

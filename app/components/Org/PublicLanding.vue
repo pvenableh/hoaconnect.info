@@ -260,7 +260,7 @@
       </section>
 
       <!-- Themed page footer (org + optional management info) -->
-      <OrgLandingFooter :organization="organization" :pm="featurePm ? propertyManager : null" />
+      <OrgLandingFooter :organization="organization" :slug="slug" :user="user" :pm="featurePm ? propertyManager : null" />
     </template>
 
     <!-- Inquiry dialog -->
