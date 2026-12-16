@@ -23,8 +23,11 @@ export default defineEventHandler((event) =>
     const row = (outcome: "missed" | "blocked", voicemailFor?: "admins") =>
       ensureCall({ organization: org.id, line: line.id, callSid: ctx.callSid, from: ctx.params.From, outcome, voicemailFor });
 
-    // 4. Twice the limit: a busy signal, free to us, nothing logged.
-    if (isHardStopped(ctx.account, now, phoneEnvLimit())) return busyDoc();
+    // 4. Twice the limit: a busy signal, free to us. Still in the call list.
+    if (isHardStopped(ctx.account, now, phoneEnvLimit())) {
+      await row("blocked");
+      return busyDoc();
+    }
 
     // 5. The month is blocked: greeting, then the voicemail that says why.
     if (isBlocked(ctx.account, now)) {

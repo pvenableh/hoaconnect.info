@@ -74,12 +74,14 @@ describe("voice (§6.2)", () => {
     expect(calls()).toHaveLength(0);
   });
 
-  it("4. at twice the limit the caller gets a busy signal, with no row", async () => {
+  it("4. at twice the limit the caller gets a busy signal; the row is `blocked`", async () => {
     const month = new Date().toISOString().slice(0, 7);
     Object.assign(db.rows("phone_accounts")[0], { usage_month: month, usage_usd: 30 });
     const a = await post(voice, "voice", { line: LINE }, ring());
     expect(a.body).toContain('<Reject reason="busy"/>');
-    expect(calls()).toHaveLength(0);
+    expect(calls()).toHaveLength(1);
+    expect(theCall()).toMatchObject({ outcome: "blocked", organization: ORG, line: LINE, from_number: CALLER });
+    expect(theCall().voicemail_for ?? null).toBeNull();
   });
 
   it("4. the platform's limit from the environment counts when the community has none", async () => {
