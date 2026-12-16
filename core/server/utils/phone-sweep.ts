@@ -8,6 +8,7 @@
  *   3. Stale    a purchase Twilio never confirmed is settled
  *   4. Usage    the month's spend is read where it may have moved
  *   5. Voicemail  one nobody was told about is delivered
+ *   6. Audio    prompt files no line points to are deleted after a day
  *
  * A release is for good, so it is checked twice and any doubt keeps the number:
  * the first read only picks candidates; `releaseOne` reads the line, the account
@@ -21,9 +22,11 @@ import { updateItem } from "@directus/sdk";
 import { readItemsBatch, type BatchSpec } from "#core/server/utils/directus-graphql";
 import { PHONE_ACCOUNT_FIELDS, ensureUsageTriggers, refreshUsage, type PhoneAccountRow } from "#core/server/utils/phone-account";
 import { onPhoneLineOff, onPhoneLineOn } from "#core/server/utils/phone-lifecycle";
+import { cleanPromptFiles } from "#core/server/utils/phone-media";
 import { deliverVoicemail } from "#core/server/utils/phone-notify";
 import { isStalePending, recoverStalePurchase } from "#core/server/utils/phone-state";
 import { releaseNumber } from "#core/server/utils/twilio-master";
+import { MAX_CALL_SECONDS } from "#core/shared/phone/limits";
 import { PHONE_HOLD_DAYS, phoneAddonsOf } from "#core/shared/phone/addons";
 
 const DAY = 86_400_000;
@@ -31,6 +34,8 @@ const MINUTE = 60_000;
 /** A voicemail is delivered by the sweep once it is this old with no `notified_at`, and given up on after two days. */
 const VOICEMAIL_AFTER = 10 * MINUTE;
 const VOICEMAIL_UNTIL = 2 * DAY;
+/** Twilio bills a call when it ends, so one that began this long before the last check may not be in those figures. */
+const BILLED_WITHIN = MAX_CALL_SECONDS * 1000 + 15 * MINUTE;
 /** Each delivery waits out the claim (phone-notify), so one run does a few; the rest wait for the next. */
 export const VOICEMAILS_PER_RUN = 20;
 
@@ -46,6 +51,8 @@ export interface PhoneSweep {
   recoveredDeleted: number;
   usageRefreshed: number;
   voicemails: number;
+  /** Prompt audio files deleted (or, in a dry run, that would be). */
+  promptFiles: number;
   failed: number;
 }
 
@@ -162,6 +169,7 @@ export async function sweepPhone(opts: { dry?: boolean; now?: Date } = {}): Prom
     recoveredDeleted: 0,
     usageRefreshed: 0,
     voicemails: 0,
+    promptFiles: 0,
     failed: 0,
   };
   const fail = (step: string, e: unknown) => {
@@ -261,7 +269,7 @@ export async function sweepPhone(opts: { dry?: boolean; now?: Date } = {}): Prom
   if (active.length) {
     const checked = active.map((l) => instant(accounts.get(l.organization.id)?.usage_checked_at));
     // A line never checked needs every call of the month; otherwise only those since the oldest check.
-    const lower = checked.some((c) => !Number.isFinite(c)) ? monthStart(now) : Math.max(monthStart(now), Math.min(...checked, nowMs));
+    const lower = checked.some((c) => !Number.isFinite(c)) ? monthStart(now) : Math.max(monthStart(now), Math.min(...checked, nowMs)) - BILLED_WITHIN;
     let called = new Map<string, number>();
     try {
       const calls = (await readItemsBatch({
@@ -280,8 +288,10 @@ export async function sweepPhone(opts: { dry?: boolean; now?: Date } = {}): Prom
       const orgId = line.organization.id;
       const account = accounts.get(orgId)!;
       const since = instant(account.usage_checked_at);
+      // Made again if the first try failed or the limit changed; nothing to do otherwise. Never throws.
+      if (!dry) await ensureUsageTriggers(orgId, { account });
       const newMonth = account.usage_month !== thisMonth;
-      const newCall = (called.get(orgId) ?? 0) > (Number.isFinite(since) ? since : 0);
+      const newCall = (called.get(orgId) ?? 0) > (Number.isFinite(since) ? since - BILLED_WITHIN : 0);
       if (!newMonth && !newCall) continue;
       if (dry) {
         out.usageRefreshed++;
@@ -308,6 +318,13 @@ export async function sweepPhone(opts: { dry?: boolean; now?: Date } = {}): Prom
     } catch (e) {
       fail("voicemail", e);
     }
+  }
+
+  // 6. Prompt audio no line points to any more.
+  try {
+    out.promptFiles = await cleanPromptFiles({ now, dry });
+  } catch (e) {
+    fail("prompt files", e);
   }
 
   return out;

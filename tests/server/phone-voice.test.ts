@@ -10,7 +10,7 @@ import { LINE, ORG, config, db, seedOrg, stubPhoneGlobals, fakeBatch } from "./_
 type Row = Record<string, any>;
 
 /** Files the fake Directus holds, by id. */
-const files = new Map<string, { description: string; bytes: Buffer; folder: string }>();
+const files = new Map<string, { description: string; bytes: Buffer; folder: string; uploaded?: string }>();
 const log: string[] = [];
 let fileSeq = 0;
 let failUpload = false;
@@ -19,6 +19,8 @@ const sdk = {
   updateItem: (collection: string, id: string, data: any) => ({ op: "updateItem", collection, id, data }),
   uploadFiles: (form: FormData) => ({ op: "uploadFiles", form }),
   deleteFiles: (ids: string[]) => ({ op: "deleteFiles", ids }),
+  readFiles: (query: any) => ({ op: "readFiles", query }),
+  readItems: (collection: string, query: any) => ({ op: "readItems", collection, query }),
   readFile: (id: string) => ({ op: "readFile", id }),
   readAssetArrayBuffer: (id: string) => ({ op: "asset", id }),
 };
@@ -51,6 +53,9 @@ const directus = {
       log.push(`delete:${o.ids.join(",")}`);
       return null;
     }
+    // Filters are not applied: the code must check the mark and the date itself.
+    if (o.op === "readFiles") return [...files].map(([id, f]) => ({ id, description: f.description, uploaded_on: f.uploaded ?? null }));
+    if (o.op === "readItems") return db.rows(o.collection).map((r) => ({ ...r }));
     if (o.op === "readFile") {
       const f = files.get(o.id);
       if (!f) throw new Error("no file");
@@ -149,7 +154,7 @@ describe("renderLineVoice", () => {
     expect(files.size).toBe(ALL); // choice and audio are kept
   });
 
-  it("renders one prompt for one changed label and deletes the file it replaced", async () => {
+  it("renders one prompt for one changed label and leaves the old file for the sweep", async () => {
     seedLine();
     await voice.renderLineVoice(ORG);
     const before = audioOf().items["entry:e1"].file;
@@ -157,12 +162,12 @@ describe("renderLineVoice", () => {
     db.rows("phone_directory_entries")[0]!.label = "the office";
     await voice.renderLineVoice(ORG);
     expect(eleven.calls.map((c) => c.text)).toEqual(["For the office, press 1."]);
-    expect(files.has(before)).toBe(false);
-    expect(files.size).toBe(ALL);
+    expect(files.has(before)).toBe(true);
+    expect(files.size).toBe(ALL + 1);
     expect(audioOf().items["entry:e1"].file).not.toBe(before);
   });
 
-  it("renders everything for a new voice and deletes every old file", async () => {
+  it("renders everything for a new voice and points at none of the old files", async () => {
     seedLine();
     await voice.renderLineVoice(ORG);
     const old = [...files.keys()];
@@ -171,8 +176,8 @@ describe("renderLineVoice", () => {
     await voice.renderLineVoice(ORG);
     expect(eleven.calls).toHaveLength(ALL);
     expect(eleven.calls[0]!.url).toContain("YiiXyWkBRocVZ3HPQKXo");
-    for (const id of old) expect(files.has(id)).toBe(false);
-    expect(files.size).toBe(ALL);
+    const used = Object.values(audioOf().items).map((i: any) => i.file);
+    for (const id of old) expect(used).not.toContain(id);
     // and back again renders again
     eleven.calls.length = 0;
     lineRow().voice = "us-woman";
@@ -187,7 +192,7 @@ describe("renderLineVoice", () => {
     eleven.calls.length = 0;
     await voice.renderLineVoice(ORG);
     expect(eleven.calls).toHaveLength(ALL);
-    expect(files.size).toBe(ALL);
+    expect(files.size).toBe(ALL * 2); // the old ones wait for the sweep
   });
 
   it("retries a 429, waiting longer each time, and gives up after four", async () => {
@@ -247,7 +252,7 @@ describe("renderLineVoice", () => {
     expect(audioOf().failed).toHaveLength(ALL);
   });
 
-  it("two renders at once lose and orphan no file", async () => {
+  it("two renders at once lose no file", async () => {
     seedLine();
     const a = voice.renderLineVoice(ORG);
     const b = voice.renderLineVoice(ORG);
@@ -265,7 +270,36 @@ describe("renderLineVoice", () => {
     await Promise.all([c, d]);
     expect(audioOf().items.greeting.text).toBe("Hello from Elm Court.");
     expect(audioOf().items["entry:e1"].text).toBe("For the office, press 1.");
-    expect([...files.keys()].sort()).toEqual(Object.values(audioOf().items).map((i) => i.file).sort());
+    for (const i of Object.values(audioOf().items)) expect(files.has(i.file)).toBe(true);
+  });
+
+  it("the sweep deletes only marked files that are a day old and that no line points to", async () => {
+    seedLine();
+    await voice.renderLineVoice(ORG);
+    const used = [...files.keys()];
+    const old = "2026-12-01T00:00:00.000Z";
+    const now = new Date("2026-12-16T12:00:00.000Z");
+    for (const f of files.values()) f.uploaded = old;
+    const bytes = Buffer.from("x");
+    files.set("orphan", { description: RECORD_FILE_MARKS.phonePrompt, bytes, folder: "f", uploaded: old });
+    files.set("fresh", { description: RECORD_FILE_MARKS.phonePrompt, bytes, folder: "f", uploaded: "2026-12-16T11:00:00.000Z" });
+    files.set("undated", { description: RECORD_FILE_MARKS.phonePrompt, bytes, folder: "f" });
+    files.set("not-ours", { description: "", bytes, folder: "f", uploaded: old });
+    expect(await media.cleanPromptFiles({ now, dry: true })).toBe(1);
+    expect(files.has("orphan")).toBe(true);
+    expect(await media.cleanPromptFiles({ now })).toBe(1);
+    expect([...files.keys()].sort()).toEqual([...used, "fresh", "undated", "not-ours"].sort());
+
+    // The lines cannot be read: nothing is deleted on a doubt.
+    files.set("orphan", { description: RECORD_FILE_MARKS.phonePrompt, bytes, folder: "f", uploaded: old });
+    const real = directus.request;
+    directus.request = async (o: any) => {
+      if (o.op === "readItems") throw new Error("down");
+      return real(o);
+    };
+    await expect(media.cleanPromptFiles({ now })).rejects.toThrow("down");
+    directus.request = real;
+    expect(files.has("orphan")).toBe(true);
   });
 
   it("a failed write deletes what it just made and says so", async () => {

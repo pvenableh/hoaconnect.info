@@ -25,8 +25,8 @@ import { createItem, deleteItem, readItems, updateItem } from "@directus/sdk";
 import { requireAddon } from "#core/server/utils/addons";
 import { ensureUsageTriggers } from "#core/server/utils/phone-account";
 import { requirePhoneAdmin } from "#core/server/utils/phone-line";
-import { isStalePending, loadPhoneState, phoneError, phoneOrgId, recoverStalePurchase } from "#core/server/utils/phone-state";
-import { buyNumber, getOrCreateSubAccount, isPhoneConfigured, logTwilioFailure } from "#core/server/utils/twilio-master";
+import { isStalePending, loadPhoneState, phoneError, phoneOrgId, purchaseTuning, recoverStalePurchase } from "#core/server/utils/phone-state";
+import { buyNumber, getOrCreateSubAccount, isPhoneConfigured, logTwilioFailure, releaseNumber } from "#core/server/utils/twilio-master";
 import { isDialableNumber, toE164 } from "#core/shared/phone/numbers";
 
 const uniqueField = (e: any): string | null => {
@@ -61,15 +61,22 @@ export default defineEventHandler(async (event) => {
   // Claim.
   const now = new Date().toISOString();
   const isNew = !line;
-  let lineId: string;
+  let lineId = "";
+  let mark: string | null = null;
+  /** The row still carries this request's mark. A new row has none: one line per community is a unique field. */
+  const stillOurs = async (): Promise<boolean> => !mark || (await heldSid()) === mark;
+  const heldSid = async (): Promise<string | null> => {
+    const held = ((await directus.request((readItems as any)("phone_lines", { filter: { id: { _eq: lineId } }, fields: ["twilio_number_sid"], limit: 1 }))) as any[])?.[0];
+    return held?.twilio_number_sid ?? null;
+  };
   try {
     if (line) {
-      const mark = `claim-${randomBytes(12).toString("hex")}`;
-      await directus.request((updateItem as any)("phone_lines", line.id, { state: "pending", state_changed_at: now, phone_number: number, twilio_number_sid: mark }));
-      const held = ((await directus.request((readItems as any)("phone_lines", { filter: { id: { _eq: line.id } }, fields: ["twilio_number_sid"], limit: 1 }))) as any[])?.[0];
-      // Another request claimed it after us: that one buys, and the row is its to put back.
-      if (held?.twilio_number_sid !== mark) throw phoneError(409, "A number is already being set up. Give it a few minutes.", "setting_up");
       lineId = line.id;
+      mark = `claim-${randomBytes(12).toString("hex")}`;
+      await directus.request((updateItem as any)("phone_lines", line.id, { state: "pending", state_changed_at: now, phone_number: number, twilio_number_sid: mark }));
+      // Anyone who read `released` before that write has written by now; the last mark wins and buys.
+      await new Promise((r) => setTimeout(r, purchaseTuning.settleMs));
+      if (!(await stillOurs())) throw phoneError(409, "A number is already being set up. Give it a few minutes.", "setting_up");
     } else {
       const made = (await directus.request((createItem as any)("phone_lines", { organization: orgId, state: "pending", state_changed_at: now, phone_number: number }))) as { id: string };
       lineId = made.id;
@@ -84,6 +91,7 @@ export default defineEventHandler(async (event) => {
 
   const rollback = async () => {
     try {
+      if (!(await stillOurs())) return; // the row is another purchase's now
       if (isNew) await directus.request((deleteItem as any)("phone_lines", lineId));
       else await directus.request((updateItem as any)("phone_lines", lineId, { state: "released", state_changed_at: new Date().toISOString(), phone_number: null, twilio_number_sid: null }));
     } catch (e: any) {
@@ -101,6 +109,9 @@ export default defineEventHandler(async (event) => {
     throw phoneError(502, "We couldn't reach the phone company. Try again in a minute.", "provider");
   }
 
+  // Asked again right before money is spent.
+  if (!(await stillOurs())) throw phoneError(409, "A number is already being set up. Give it a few minutes.", "setting_up");
+
   let bought: { sid: string; phoneNumber: string };
   try {
     bought = await buyNumber(orgId, { phoneNumber: number, lineId });
@@ -114,6 +125,15 @@ export default defineEventHandler(async (event) => {
   }
 
   await ensureUsageTriggers(orgId);
+
+  // Taken over while Twilio was answering (it took over five minutes): give back the number nobody would track.
+  // Unless the sweep already wrote this very number on the row; and if the row cannot be read, nothing is given back.
+  const sidNow = mark ? await heldSid().catch(() => mark) : null;
+  if (mark && sidNow === bought.sid) return loadPhoneState(orgId);
+  if (mark && sidNow !== mark) {
+    await releaseNumber(orgId, bought.sid).catch((e) => logTwilioFailure("give back a second number", e));
+    throw phoneError(409, "A number is already being set up. Give it a few minutes.", "setting_up");
+  }
 
   try {
     await directus.request(

@@ -139,8 +139,8 @@ PH.2 and PH.4 start as soon as PH.0 lands, so the wait for the schema apply cost
 - [x] PH.6v Custom voices.
 - [x] PH.7 Voicemail delivery and spend notices.
 - [x] PH.8 Screens, walked in the browser at 375 px and desktop with stand-in phone data (2026-12-16).
-- [ ] PH.9 Sweep, website number, release notes, runbook.
-- [ ] PH.10 Review, full checks, then Peter's live walk.
+- [x] PH.9 Sweep, website number, release notes, runbook.
+- [ ] PH.10 Review and full checks done (2026-12-16); Peter's live walk is left ([phone-line.md](phone-line.md) §4).
 
 ### What differs from this plan
 

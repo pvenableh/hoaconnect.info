@@ -114,6 +114,13 @@ describe.each([
     expect(stripe.subscriptions.retrieve).not.toHaveBeenCalled();
   });
 
+  it("turns off with no subscription, without asking Stripe", async () => {
+    org.stripe_subscription_id = null;
+    org.active_addons = { phone_line: true };
+    body = { ...body, enabled: false };
+    await expect(route(event)).resolves.toBeTruthy();
+  });
+
   it("answers 409 with no subscription", async () => {
     org.stripe_subscription_id = null;
     await refused(409);

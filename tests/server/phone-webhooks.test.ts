@@ -230,6 +230,23 @@ describe("handle-key (§6.3)", () => {
     expect(a.body).toContain(`callerId="${NUMBER}"`);
   });
 
+  it("a hidden-caller placeholder that looks like a number does too", async () => {
+    const a = await post(handleKey, "handle-key", { line: LINE, try: "1" }, { CallSid: CALL_SID, From: "+266696687", Digits: "2" });
+    expect(a.body).toContain(`callerId="${NUMBER}"`);
+  });
+
+  it("with ten calls already forwarded, the next leaves a message; nine let it through", async () => {
+    const busy = (n: number) =>
+      db.rows("phone_calls").push({ id: `b-${n}`, organization: ORG, line: LINE, call_sid: `CAb${n}`, entry: "Office", entry_label: "Office", outcome: "answered", voicemail_for: null, duration: null, date_created: new Date(Date.now() - 60_000).toISOString() });
+    for (let n = 1; n <= 9; n++) busy(n);
+    expect((await key("2")).body).toMatch(dial);
+    busy(10);
+    const a = await key("2");
+    expect(a.body).not.toMatch(dial);
+    expect(a.body).toContain("<Record ");
+    expect(theCall().voicemail_for).toBe("admins");
+  });
+
   it("a vacant seat goes straight to 'no one is available', with no hold, for admins", async () => {
     db.rows("hoa_board_members")[0].term_end = "2025-06-01";
     const a = await key("1");

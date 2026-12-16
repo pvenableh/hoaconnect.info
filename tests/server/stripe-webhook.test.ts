@@ -20,6 +20,8 @@ vi.mock("stripe", () => {
   function MockStripe(this: any, key: string) {
     stripeKeys.push(key);
     this.webhooks = { constructEvent };
+    // The subscription as Stripe has it now: the event's own.
+    this.subscriptions = { retrieve: async () => constructEvent.mock.results.at(-1)!.value.data.object };
   }
   (MockStripe as any).errors = { StripeError };
   (MockStripe as any).webhooks = { constructEvent };

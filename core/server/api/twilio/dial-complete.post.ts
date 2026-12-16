@@ -4,6 +4,8 @@
  * the spec: a screened call (a person or a seat) is answered only when they
  * pressed 1 (`accepted_at`); DialCallStatus is not trusted for those, because
  * a carrier voicemail that picked up and was dropped may report `completed`.
+ * `DialBridged` covers an `accepted_at` that could not be written: the two legs
+ * are joined only after the 1.
  *
  * Reads: the line, the call row, and (only to send a screened call to
  * voicemail) the member's sign-in. One awaited write.
@@ -38,7 +40,7 @@ export default defineEventHandler((event) =>
     const status = String(ctx.params.DialCallStatus ?? "");
     // No row because the read failed: we cannot tell whether it was screened, so only what Twilio says was bridged counts.
     // No row because none was written: a screened choice is never dialed without one, so this was an office.
-    const answered = unreadable ? ctx.params.DialBridged === "true" : screened ? Boolean(row?.accepted_at) : status === "completed" || status === "answered";
+    const answered = unreadable ? ctx.params.DialBridged === "true" : screened ? Boolean(row?.accepted_at) || ctx.params.DialBridged === "true" : status === "completed" || status === "answered";
 
     if (answered) {
       const seconds = Math.trunc(Number(ctx.params.DialCallDuration));
@@ -54,6 +56,8 @@ export default defineEventHandler((event) =>
           const m = ((await readItemsBatch({ member: { collection: "hoa_members", filter: { id: { _eq: row.routed_member }, organization: { _eq: org.id } }, fields: ["id", "user", "status"], limit: 1 } } as Record<string, BatchSpec>)).member?.[0] ?? null) as MemberRow | null;
           hasAccount = m?.status === "active" && Boolean(m.user);
         } catch {
+          // Not known: keep it private. The audience rule falls back to the admins if there is no sign-in.
+          hasAccount = true;
           console.warn("[twilio-dial-complete] member not read");
         }
       }

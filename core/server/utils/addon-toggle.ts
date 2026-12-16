@@ -18,7 +18,7 @@
  * next event; the ops comp answer already warns that it is still billed.)
  *
  * Refused: a demo community (403), no price configured (503, before Stripe is
- * read), no paid subscription (409).
+ * read), turning one on with no paid subscription (409).
  */
 import { readItem, updateItem } from "@directus/sdk";
 import { ADDONS, addonPriceForInterval, subscriptionInterval, type AddonKey } from "#core/shared/billing/addons";
@@ -48,6 +48,8 @@ export async function toggleAddon(orgId: string, addon: AddonKey, enabled: boole
   }
 
   if (org?.is_free_account === true) return writeAddon(admin, orgId, org, addon, enabled);
+  // Nothing is billed without a subscription, so there is nothing to ask Stripe to stop.
+  if (!enabled && !org?.stripe_subscription_id) return writeAddon(admin, orgId, org, addon, enabled);
 
   const allPrices = addonPriceIds();
   const prices = allPrices[addon];

@@ -31,6 +31,8 @@ vi.mock("stripe", () => {
   class StripeError extends Error {}
   function MockStripe(this: any) {
     this.webhooks = { constructEvent };
+    // The subscription as Stripe has it now: the event's own.
+    this.subscriptions = { retrieve: async () => constructEvent.mock.results.at(-1)!.value.data.object };
     this.charges = { retrieve: chargesRetrieve };
     this.paymentMethods = { retrieve: paymentMethodsRetrieve };
   }

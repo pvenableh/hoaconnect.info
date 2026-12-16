@@ -6,7 +6,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CALLER, CALL_SID, LINE, ORG, RECORDING_SID, SUB_SID, calls, db, faults, post, seedPhoneWorld, stubEventGlobals, theCall, writes } from "./__fixtures__/phone-calls-db";
 
 vi.mock("@directus/sdk", async () => (await import("./__fixtures__/phone-calls-db")).sdkMock);
-vi.mock("#core/server/utils/directus-graphql", async () => ({ readItemsBatch: (await import("./__fixtures__/phone-calls-db")).fakeBatch }));
+const h = vi.hoisted(() => ({ failMember: false, beforeTranscript: null as null | (() => void) }));
+vi.mock("#core/server/utils/directus-graphql", async () => ({
+  readItemsBatch: async (specs: any) => {
+    if (h.failMember && specs.member) throw new Error("member read failed");
+    if (specs.call?.fields?.includes("transcription")) h.beforeTranscript?.();
+    return (await import("./__fixtures__/phone-calls-db")).fakeBatch(specs);
+  },
+}));
 const deliverVoicemail = vi.fn(async (_id: string) => {});
 vi.mock("#core/server/utils/phone-notify", () => ({ deliverVoicemail: (id: string) => deliverVoicemail(id), notifyPhoneUsage: async () => {} }));
 const refreshUsage = vi.fn(async (..._a: unknown[]) => null);
@@ -32,6 +39,8 @@ const seat = { entry: "President", entry_label: "President", board_title: "presi
 const office = { entry: "Office", entry_label: "Office" };
 
 beforeEach(() => {
+  h.failMember = false;
+  h.beforeTranscript = null;
   seedPhoneWorld();
   stubEventGlobals();
   deliverVoicemail.mockClear();
@@ -160,6 +169,20 @@ describe("dial-complete (§6.6)", () => {
     expect(theCall()).toMatchObject({ outcome: "missed", voicemail_for: "admins" });
   });
 
+  it("a seat's person who pressed 1 but whose acceptance was not written is still answered: the legs were bridged", async () => {
+    seedCall(seat);
+    const a = await dc({ DialCallStatus: "completed", DialCallDuration: "61", DialBridged: "true" });
+    expect(a.body).not.toContain("<Record");
+    expect(theCall()).toMatchObject({ outcome: "answered", duration: 61 });
+  });
+
+  it("when the person's sign-in cannot be read the voicemail stays private, not for every admin", async () => {
+    seedCall(seat);
+    h.failMember = true;
+    await dc({ DialCallStatus: "no-answer" });
+    expect(theCall().voicemail_for).toBe("person");
+  });
+
   it("when the row cannot be read, only what Twilio says was bridged counts", async () => {
     faults.failCallReads = true;
     expect((await dc({ DialCallStatus: "completed", DialBridged: "true" })).body).not.toContain("<Record");
@@ -266,6 +289,20 @@ describe("voicemail-complete (§6.8)", () => {
     seedCall({ ...seat, voicemail_for: "person" });
     await done({ RecordingSid: RECORDING_SID, RecordingDuration: "10" });
     expect(theCall().voicemail_for).toBe("person");
+  });
+
+  it("a person's or seat's message with no audience written is the person's, not every admin's", async () => {
+    seedCall(seat);
+    await post(voicemailComplete, "voicemail-complete", { line: LINE }, { CallSid: CALL_SID, RecordingSid: RECORDING_SID, RecordingDuration: "9" });
+    expect(theCall().voicemail_for).toBe("person");
+  });
+
+  it("a transcript that lands between the read and the write is not put back to pending", async () => {
+    seedCall(office);
+    h.beforeTranscript = () => Object.assign(theCall()!, { transcription: "Please call me." });
+    await post(voicemailComplete, "voicemail-complete", { line: LINE }, { CallSid: CALL_SID, RecordingSid: RECORDING_SID, RecordingDuration: "9" });
+    expect(theCall()).toMatchObject({ transcription_status: "completed", outcome: "voicemail" });
+    expect(deliverVoicemail).toHaveBeenCalledTimes(1);
   });
 
   it("a transcript that came first is kept, and the voicemail is delivered now", async () => {

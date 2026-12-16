@@ -61,14 +61,17 @@ one failure never stops the rest.
    sub-account the line becomes `active` (and its usage triggers are made);
    otherwise the row is deleted, or put back to `released` if it has menu
    entries. No `claim-...` mark is left in `twilio_number_sid`.
-4. **Usage.** Spend is read for lines with a call since their last check, and
-   for every line the first time in a new month.
+4. **Usage.** Missing usage triggers are made. Spend is read for lines with a
+   call that may have ended since their last check, and for every line the first
+   time in a new month.
 5. **Voicemails.** Any over 10 minutes old and under 2 days with no
    `notified_at` is delivered (at most 20 a run; the claim makes it once).
+6. **Audio.** Custom voice files over a day old that no line points to are
+   deleted.
 
 The summary holds counts only: `released`, `healedOff`, `healedOn`, `stale`,
 `recoveredActive`, `recoveredReleased`, `recoveredDeleted`, `usageRefreshed`,
-`voicemails`, `failed`. A `failed` above zero means read the server log for
+`voicemails`, `promptFiles`, `failed`. A `failed` above zero means read the server log for
 `[phone-sweep]`; lines name the step and an error class, never a number or SID.
 
 ## 4. The live walk (Peter, on a test community, Stripe in test mode)
@@ -87,7 +90,9 @@ redirect; test prices exist; section 2 is done.
    the right person and by an admin who is not that person. **Open the voicemail
    email in a real mail app** (Apple Mail on a phone, and one other), not the
    preview: check the layout, the button and that the transcript reads well.
-5. Call with caller ID hidden.
+5. Call with caller ID hidden. The call list must say "Unknown caller", and the
+   person rung must see the community's number. If a number shows instead, note
+   it: it belongs in `HIDDEN_CALLERS` (`core/shared/phone/numbers.ts`).
 6. Wrong keys, silence, quiet hours.
 7. Set `monthly_limit_usd` very low, wait for the sweep, and call: voicemail
    only. **Note whether the usage trigger callback was accepted or refused
@@ -118,5 +123,8 @@ email looked in a real mail app.
   `[phone-sweep] release failed` line. The number stays until the next clean run.
 - **A voicemail did not arrive.** The sweep sends it within about 25 minutes. A
   voicemail nobody can hear (no admin, no holder) is logged and left.
+- **A voicemail was never sent though `notified_at` is set.** The server stopped
+  between claiming it and sending it. It is not retried; the message is still on
+  the Voicemail page for whoever may hear it.
 - **Spend looks wrong.** The number's monthly rent counts toward the limit, so the
   meter starts a little above zero. Twilio's figures can lag a few minutes.

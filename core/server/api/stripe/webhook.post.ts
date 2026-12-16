@@ -279,7 +279,7 @@ export default defineEventHandler(async (event) => {
 			case 'customer.subscription.updated':
 			case 'customer.subscription.deleted': {
 				const subscription = stripeEvent.data.object as Stripe.Subscription;
-				await handleSubscriptionEvent(directus, subscription, stripeEvent.type);
+				await handleSubscriptionEvent(directus, stripe, subscription, stripeEvent.type);
 				break;
 			}
 
@@ -1481,7 +1481,8 @@ function reconcileActiveAddons(subscription: Stripe.Subscription): Record<string
 	);
 }
 
-async function handleSubscriptionEvent(directus: ReturnType<typeof getTypedDirectus>, subscription: Stripe.Subscription, eventType: string) {
+async function handleSubscriptionEvent(directus: ReturnType<typeof getTypedDirectus>, stripe: Stripe, snapshot: Stripe.Subscription, eventType: string) {
+	let subscription = snapshot;
 	console.log('Subscription Event:', eventType, subscription.id);
 
 	const customerId = subscription.customer as string;
@@ -1505,6 +1506,12 @@ async function handleSubscriptionEvent(directus: ReturnType<typeof getTypedDirec
 		);
 
 		const org = organizations?.[0];
+		// The event holds the subscription as it was when it was sent, and Stripe does
+		// not keep events in order: a late one would turn an add-on back on unbilled,
+		// or off while billed. Use the subscription as it is now. `deleted` is final.
+		if (org && eventType !== 'customer.subscription.deleted') {
+			subscription = await stripe.subscriptions.retrieve(snapshot.id);
+		}
 		// An unpaid checkout (incomplete / incomplete_expired) never moves the org.
 		const orgStatus = orgStatusForStripeSubscription(subscription.status, eventType);
 		if (org && orgStatus === null) {
@@ -1574,7 +1581,10 @@ async function handleSubscriptionEvent(directus: ReturnType<typeof getTypedDirec
 			console.log(`No organization found for customer ${customerId}`);
 		}
 	} catch (err) {
+		// Thrown on, so the ledger says `failed` and Stripe sends the event again:
+		// swallowed, a cancellation could leave a paid add-on on for good.
 		console.error('Error updating organization subscription:', err);
+		throw err;
 	}
 }
 

@@ -10,12 +10,12 @@
 import { callBySidSpec, callFrom, ensureCall, gateLine, lineSpeech, patchCall, twilioApiBase, type CallPatch, type CallRecord } from "#core/server/utils/phone-calls";
 import { readItemsBatch, type BatchSpec } from "#core/server/utils/directus-graphql";
 import { twilioRoute } from "#core/server/utils/twilio-webhook";
-import { isBlocked, MAX_MENU_TRIES } from "#core/shared/phone/limits";
+import { forwardedNow, isBlocked, MAX_CALL_SECONDS, MAX_FORWARDED_CALLS, MAX_MENU_TRIES } from "#core/shared/phone/limits";
 import { entryForDigits, resolveTarget, rings, voicemailFor } from "#core/shared/phone/menu";
+import { callerIdFrom } from "#core/shared/phone/numbers";
 import { dialDoc, entryPromptKey, menuDoc, voicemailDoc } from "#core/shared/phone/twiml";
 import type { BoardTermRow, MemberRow, PhoneEntryRow } from "#core/shared/phone/types";
 
-const E164 = /^\+[1-9]\d{7,14}$/;
 const MEMBER_FIELDS = ["id", "user", "status", "phone"];
 
 const memberSpec = (id: string, orgId: string): BatchSpec => ({
@@ -24,6 +24,27 @@ const memberSpec = (id: string, orgId: string): BatchSpec => ({
   fields: MEMBER_FIELDS,
   limit: 1,
 });
+
+/** Over the calls one line may forward at once. Unreadable: no, the call goes on. */
+async function tooManyAtOnce(lineId: string): Promise<boolean> {
+  try {
+    const now = new Date();
+    const since = new Date(now.getTime() - (MAX_CALL_SECONDS + 600) * 1000).toISOString();
+    const { calls } = await readItemsBatch({
+      calls: {
+        collection: "phone_calls",
+        filter: { _and: [{ line: { _eq: lineId } }, { date_created: { _gte: since } }, { entry: { _nnull: true } }, { voicemail_for: { _null: true } }, { duration: { _null: true } }] },
+        fields: ["date_created", "outcome", "entry", "voicemail_for", "accepted_at", "duration"],
+        limit: 200,
+        sort: ["-date_created"],
+      },
+    } as Record<string, BatchSpec>);
+    return forwardedNow((calls ?? []) as any[], now) > MAX_FORWARDED_CALLS;
+  } catch {
+    console.warn("[twilio-handle-key] calls at once not read");
+    return false;
+  }
+}
 
 export default defineEventHandler((event) =>
   twilioRoute(event, async (ctx) => {
@@ -113,7 +134,13 @@ export default defineEventHandler((event) =>
       call = row ? await patchCall(row, who) : null;
     }
     if (target.screened && !call) return vm("no_answer");
-    const callerId = E164.test(String(ctx.params.From ?? "")) ? String(ctx.params.From) : (line.phone_number ?? "");
+    // Counted after this call's own row says it is ringing, so calls arriving together see each other.
+    if (call && (await tooManyAtOnce(line.id))) {
+      console.warn("[twilio-handle-key] too many forwarded calls at once; taking a message");
+      await patchCall(call, { voicemail_for: voicemailFor(target) });
+      return vm("no_answer");
+    }
+    const callerId = callerIdFrom(ctx.params.From) ?? line.phone_number ?? "";
     return dialDoc({
       base,
       lineId: line.id,

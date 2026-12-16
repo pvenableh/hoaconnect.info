@@ -8,10 +8,43 @@
 // community that still has a running subscription keeps being charged until
 // it's canceled; the answer says so (`stillBilled`). An agency-billed
 // community's access comes from its billing account, so it isn't changed here.
-import { updateItem } from "@directus/sdk";
+import { readItem, updateItem } from "@directus/sdk";
 import { z } from "zod";
 import { beginOpsAction, loadOpsCommunityBilling, runOpsAction } from "#core/server/utils/ops-actions";
+import { addonPriceIds } from "#core/server/utils/addon-prices";
+import { applyPhoneAddonChange } from "#core/server/utils/phone-lifecycle";
 import { getStripe } from "#core/server/utils/stripe";
+import { activeAddonsFromPrices } from "#core/shared/billing/addons";
+import { phoneAddonsAfterReconcile, phoneAddonsOf } from "#core/shared/phone/addons";
+
+/**
+ * A community that stops being free keeps its phone line only if it pays for
+ * it: no Stripe event would come to say otherwise. The line is held as when an
+ * admin turns it off, so the number is safe for 30 days. Throws when Stripe
+ * cannot be read, before anything is written. Null when the phone line is off.
+ */
+async function phoneAfterFree(orgId: string, subscriptionId: string | null | undefined): Promise<{ before: unknown; after: Record<string, boolean> } | null> {
+  const org = (await getTypedDirectus().request(readItem("hoa_organizations", orgId, { fields: ["active_addons"] as any }))) as any;
+  const before = org?.active_addons ?? {};
+  if (!phoneAddonsOf(before).phone_line && !phoneAddonsOf(before).phone_voice) return null;
+  let paid: Record<string, boolean> = {};
+  if (subscriptionId) {
+    const sub = (await getStripe()
+      .subscriptions.retrieve(subscriptionId)
+      .catch((e: any) => {
+        if (e?.code === "resource_missing") return null; // no such subscription: nothing is paid
+        throw e;
+      })) as any;
+    if (CHARGING.has(sub?.status ?? "")) paid = activeAddonsFromPrices((sub.items?.data ?? []).map((i: any) => i.price?.id), addonPriceIds());
+  }
+  const phone = phoneAddonsAfterReconcile({ is_free_account: false }, "active", paid);
+  const after = { ...(before as Record<string, boolean>) };
+  for (const key of ["phone_line", "phone_voice"] as const) {
+    if (phone[key]) after[key] = true;
+    else delete after[key];
+  }
+  return { before, after };
+}
 
 const schema = z.object({ free: z.boolean({ message: "Say whether it should be free." }) });
 
@@ -48,7 +81,11 @@ export default defineEventHandler(async (event) => {
         return { result: { free: body.free, stillBilled }, unchanged: true as const };
       }
 
-      await getTypedDirectus().request(updateItem("hoa_organizations", c.org.id, { is_free_account: body.free } as any));
+      const phone = body.free ? null : await phoneAfterFree(c.org.id, c.subscriptionId);
+      await getTypedDirectus().request(
+        updateItem("hoa_organizations", c.org.id, { is_free_account: body.free, ...(phone ? { active_addons: phone.after } : {}) } as any)
+      );
+      if (phone) await applyPhoneAddonChange(c.org.id, phone.before, phone.after);
       return {
         result: { free: body.free, stillBilled },
         audit: {

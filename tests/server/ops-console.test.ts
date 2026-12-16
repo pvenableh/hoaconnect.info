@@ -28,6 +28,8 @@ const h = vi.hoisted(() => ({
   sendWelcome: null as any,
 }));
 
+const { applyPhoneAddonChange } = vi.hoisted(() => ({ applyPhoneAddonChange: vi.fn(async () => {}) }));
+vi.mock("#core/server/utils/phone-lifecycle", () => ({ applyPhoneAddonChange }));
 vi.mock("@directus/sdk", async () => (await import("./support/email-queue-memory")).sdkDescriptors);
 vi.mock("#core/server/utils/stripe", () => ({
   getStripe: () => h.stripe,
@@ -1048,6 +1050,21 @@ describe("POST /api/ops/communities/:id/comp", () => {
     h.stripe.subscriptions.retrieve.mockRejectedValueOnce(stripeError("resource_missing", LIVE_MISSING));
     expect((await call(actions.comp, { id: "pastdue" }, submit({ free: true }))).result).toEqual({ free: true, stillBilled: null });
     expect(db.one("hoa_organizations", "pastdue")!.is_free_account).toBe(true);
+  });
+
+  it("ending free turns off a phone line nobody pays for, and holds the number", async () => {
+    Object.assign(org("gone"), { is_free_account: true, active_addons: { storage: true, phone_line: true, phone_voice: true } });
+    await call(actions.comp, { id: "gone" }, submit({ free: false }));
+    expect(org("gone")).toMatchObject({ is_free_account: false, active_addons: { storage: true } });
+    expect(applyPhoneAddonChange).toHaveBeenCalledWith("gone", { storage: true, phone_line: true, phone_voice: true }, { storage: true });
+  });
+
+  it("ending free changes nothing when Stripe cannot be read", async () => {
+    Object.assign(org("harbor"), { is_free_account: true, active_addons: { phone_line: true } });
+    h.stripe.subscriptions.retrieve.mockRejectedValue(new Error("stripe down"));
+    await expect(call(actions.comp, { id: "harbor" }, submit({ free: false }))).rejects.toBeTruthy();
+    expect(org("harbor")).toMatchObject({ is_free_account: true, active_addons: { phone_line: true } });
+    expect(applyPhoneAddonChange).not.toHaveBeenCalled();
   });
 
   it("leaves an agency-billed community to its billing account", async () => {

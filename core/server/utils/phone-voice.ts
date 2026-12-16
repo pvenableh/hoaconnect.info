@@ -99,7 +99,7 @@ const PASSES = 3;
 
 /**
  * Bring the community's prompt audio up to date: render what changed since the
- * last render, write `audio` once, delete files nothing points to. Does
+ * last render and write `audio` once. Does
  * nothing unless `phone_voice` is on and the voice is not `standard`. One at a
  * time per community: a second call waits for the first, then finds little or
  * nothing to do. Throws only when Directus cannot be read or written; a
@@ -147,7 +147,6 @@ async function snapshot(orgId: string): Promise<Snapshot | null> {
 }
 
 const itemsOf = (audio: PhoneAudio | null | undefined) => audio?.items ?? {};
-const filesOf = (audio: PhoneAudio | null | undefined) => Object.values(itemsOf(audio)).map((i) => i?.file).filter((f): f is string => typeof f === "string" && !!f);
 
 /** Run `fn` over `list`, two at a time. */
 async function twoAtATime<T>(list: readonly T[], fn: (item: T) => Promise<void>): Promise<void> {
@@ -203,23 +202,12 @@ async function renderOnce(orgId: string): Promise<boolean> {
     throw e;
   }
 
-  // Files nothing points to now: the ones this pass replaced, and any it made that another save has since outdone.
-  const after = await snapshotAudio(snap.lineId);
-  const keep = new Set(filesOf(after ?? next));
-  await deletePromptFiles([...filesOf(snap.audio), ...made].filter((f) => !keep.has(f)));
+  // The files this pass replaced are left: another server may be about to point at them, and a caller may be
+  // sent one. The sweep deletes what no line points to after a day (`cleanPromptFiles`).
 
   // The texts or the voice changed while this pass ran: go round again.
   const again = await snapshot(orgId);
   return !!again && (again.voice !== voice || JSON.stringify(again.texts) !== JSON.stringify(texts));
-}
-
-async function snapshotAudio(lineId: string): Promise<PhoneAudio | null> {
-  try {
-    const out = await readItemsBatch({ line: { collection: "phone_lines", filter: { id: { _eq: lineId } }, fields: ["id", "audio"], limit: 1 } } as never);
-    return (out.line?.[0]?.audio ?? null) as PhoneAudio | null;
-  } catch {
-    return null;
-  }
 }
 
 // ---- Preview ----------------------------------------------------------------------

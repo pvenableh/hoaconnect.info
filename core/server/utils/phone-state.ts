@@ -246,7 +246,9 @@ export function toPhoneCall(call: CallRead, ctx: AudienceContext, names: Readonl
   if (!hasVoicemail(call)) return base;
   const audience = voicemailAudience(call, ctx);
   const may = canHearVoicemail(call, ctx, userId);
-  const status: TranscriptionStatus = call.transcription_status ?? "pending";
+  // Twilio answers in minutes: one still pending after an hour is not coming.
+  const waited = Date.now() - Date.parse(String(call.date_created ?? ""));
+  const status: TranscriptionStatus = (call.transcription_status ?? "pending") === "pending" && waited > 3_600_000 ? "failed" : (call.transcription_status ?? "pending");
   const text = typeof call.transcription === "string" && call.transcription.trim() ? call.transcription.slice(0, TRANSCRIPT_MAX_CHARS) : null;
   return {
     ...base,
@@ -393,6 +395,9 @@ export function isStalePending(line: { state: string; state_changed_at?: string 
   const at = line.state_changed_at ? Date.parse(line.state_changed_at) : NaN;
   return Number.isNaN(at) || now - at >= FIVE_MINUTES;
 }
+
+/** How long a purchase waits after claiming a released line before it trusts the claim. Exported so a test can shorten it. */
+export const purchaseTuning = { settleMs: 1200 };
 
 /**
  * Settle a `pending` purchase older than 5 minutes (spec §10.4, §11.5 step 3):

@@ -70,7 +70,7 @@ All in `core/shared/phone/` (PH.2):
 | Greeting / after-hours length | 1–300 characters | `limits.ts` |
 | Label length | 1–40 characters | `limits.ts` |
 
-**Numbers** (`numbers.ts`). `toE164(input)`: strip everything but digits and a leading `+`; ten digits become `+1…`; eleven starting with 1 become `+…`; otherwise null. `isDialableNumber(e164)`: matches `^\+1([2-9]\d{2})[2-9]\d{6}$` and the area code is not one of these, which look domestic but bill as international or premium: 242 246 264 268 284 345 441 473 649 658 664 721 758 767 784 809 829 849 868 869 876 900 976. (787, 939 and 340 stay allowed.) `formatPhone(e164)`: `(555) 123-4567` for +1 numbers, the value as it is for others, "Unknown caller" when it does not match `^\+[1-9]\d{7,14}$`.
+**Numbers** (`numbers.ts`). `toE164(input)`: strip everything but digits and a leading `+`; ten digits become `+1…`; eleven starting with 1 become `+…`; otherwise null. `isDialableNumber(e164)`: matches `^\+1([2-9]\d{2})[2-9]\d{6}$` and the area code is not one of these, which look domestic but bill as international or premium: 242 246 264 268 284 345 441 473 649 658 664 721 758 767 784 809 829 849 868 869 876 900 976; the Pacific territories 670 671 684; and the service codes 500 521 522 533 544 566 577 588 600 700 710. The exchange 976 is refused in every area code. (787, 939 and 340 stay allowed.) `formatPhone(e164)`: `(555) 123-4567` for +1 numbers, the value as it is for others, "Unknown caller" when it does not match `^\+[1-9]\d{7,14}$` or is one of the keypad words Twilio may send for a hidden number (`+266696687`, `+7378742833`, `+2562533`, `+8656696`, `+86282452253`).
 
 ## 4. Data
 
@@ -264,6 +264,7 @@ Uses: `Digits`, `CallSid`, `From`; query `try`, `none`. Repeats checks 2, 3 and 
 | Not a choice, `try` ≥ 3 | `VM(leave_message)` | `voicemail_for: admins` |
 | Entry is `voicemail` | `VM(leave_message)` | `entry`, `entry_label`, `voicemail_for: admins` |
 | Entry's number is not usable (§6.10) | `VM(no_answer)` | `entry`, `entry_label`, `board_title`, `routed_member`; `voicemail_for` by §9.1 |
+| 10 other calls on this line are being forwarded now | `VM(no_answer)` | The same fields, `voicemail_for` by §9.1 |
 | Entry has a usable number | Dial, below | The same fields, `voicemail_for` not yet set |
 
 ```xml
@@ -278,7 +279,7 @@ Uses: `Digits`, `CallSid`, `From`; query `try`, `none`. Repeats checks 2, 3 and 
 </Response>
 ```
 
-`callerId` is the caller's `From` when it matches `^\+[1-9]\d{7,14}$`, otherwise the line's own number. For a `number` entry leave out `url` and its `method` (not screened). If the call row could not be written, leave out `url` and the status callback for a `number` entry; for a screened entry answer `VM(no_answer)`, because acceptance could not be recorded. While it rings, the caller hears ordinary ringing.
+`callerId` is the caller's `From` when it is a real number (`callerIdFrom`, §3), otherwise the line's own number. For a `number` entry leave out `url` and its `method` (not screened). If the call row could not be written, leave out `url` and the status callback for a `number` entry; for a screened entry answer `VM(no_answer)`, because acceptance could not be recorded. While it rings, the caller hears ordinary ringing.
 
 ### 6.4 `screen` — the person answers
 
@@ -310,13 +311,13 @@ Uses: `CallSid`, `DialCallStatus`, `DialCallDuration`, `DialBridged`. Reads the 
 
 | | Answered when |
 |---|---|
-| Screened (row has `board_title` or the entry is `member`) | `accepted_at` is set. If the row cannot be read: `DialBridged === "true"` |
+| Screened (row has `board_title` or the entry is `member`) | `accepted_at` is set, or `DialBridged === "true"` (the acceptance could not be written; the legs are joined only after the 1) |
 | Not screened | `DialCallStatus` is `completed` or `answered` |
 
 Do not use `DialCallStatus` for a screened call: a carrier voicemail that answered and was dropped may report `completed` (Twilio does not document it).
 
 - Answered: `<Response><Hangup/></Response>`; log `answered`, `duration`.
-- Not answered (`no-answer`, `busy`, `failed`, `canceled`, or not accepted): `VM(no_answer)`; log `voicemail_for` by §9.1.
+- Not answered (`no-answer`, `busy`, `failed`, `canceled`, or not accepted): `VM(no_answer)`; log `voicemail_for` by §9.1. If the person's sign-in cannot be read, log `person`: the audience rule still falls back to admins, and a doubt never shows every admin a private message.
 
 ### 6.7 `leg-status` — the same facts from the person's leg
 
@@ -333,7 +334,9 @@ Uses: `CallSid`, `RecordingSid`, `RecordingDuration`. Runs after the caller pres
 - 3 s or more: log `outcome: voicemail`, `recording_sid`, `voicemail_duration`, `transcription_status: pending`. Answer `<Response>` P(saved) `<Hangup/></Response>`. If `transcription_status` was already `completed` or `failed` (callbacks arrived out of order), keep it and call `deliverVoicemail()`.
 - Shorter, or no recording: outcome unchanged, `recording_sid` stays empty. Answer `<Response>` P(no_message) `<Hangup/></Response>`.
 
-A caller who hung up hears neither line. If `voicemail_for` is empty, write `admins`.
+A caller who hung up hears neither line. If `voicemail_for` is empty, write `person` when the row names a person or a seat, else `admins`. After the write, read the transcript once more: if it landed in between, set `completed` and deliver.
+
+A transcript still `pending` an hour after the call is shown as failed.
 
 ### 6.9 `transcription` and `usage-trigger`
 
@@ -550,7 +553,7 @@ interface PhoneCall {
 
 ### 10.4 How the writes work
 
-**Buy.** (1) Check `configured`. (2) Claim the row: create `phone_lines` as `pending` with the wanted number, or move a `released` row to `pending`. A unique violation is `has_line`. An existing `pending` row younger than 5 minutes is `setting_up`; an older one is recovered first (§11.5). (3) `getOrCreateSubAccount(orgId)`. (4) `incomingPhoneNumbers.create({ phoneNumber, friendlyName, voiceUrl, voiceMethod: "POST" })`. (5) `ensureUsageTriggers`; a failure is logged, not fatal. (6) Write `active`, the number's SID, `purchased_by`, `purchased_at`. If 3 or 4 fails: delete the row if it was new, or put it back to `released`. If 6 fails: leave it `pending`; the sweep finishes it. If Twilio's answer to 4 is unknown (no reply, or a 5xx), the number may be ours: leave the row `pending` for the sweep and answer 502 `setup_unfinished`, as when 6 fails. Twilio error 21422 is `number_taken`; others are `provider`, with Twilio's code in the server log.
+**Buy.** (1) Check `configured`. (2) Claim the row: create `phone_lines` as `pending` with the wanted number, or move a `released` row to `pending` with a `claim-…` mark, wait 1.2 s and read it back; the last mark wins, the other answers `setting_up`. The mark is checked again before buying, before an undo and before step 6; a number bought after the row was lost is given back. A unique violation is `has_line`. An existing `pending` row younger than 5 minutes is `setting_up`; an older one is recovered first (§11.5). (3) `getOrCreateSubAccount(orgId)`. (4) `incomingPhoneNumbers.create({ phoneNumber, friendlyName, voiceUrl, voiceMethod: "POST" })`. (5) `ensureUsageTriggers`; a failure is logged, not fatal. (6) Write `active`, the number's SID, `purchased_by`, `purchased_at`. If 3 or 4 fails: delete the row if it was new, or put it back to `released`. If 6 fails: leave it `pending`; the sweep finishes it. If Twilio's answer to 4 is unknown (no reply, or a 5xx), the number may be ours: leave the row `pending` for the sweep and answer 502 `setup_unfinished`, as when 6 fails. Twilio error 21422 is `number_taken`; others are `provider`, with Twilio's code in the server log.
 
 **Sub-account.** `getOrCreateSubAccount`: use the row's SID if there is one. If the *read* fails, throw; never treat a failed read as "none". Otherwise look for an existing account named `HOA Connect {org id}` (left by a failed save), else create it. Seal the token, then write the row.
 
@@ -599,6 +602,10 @@ If removing the voice item succeeds and the line item fails, the route answers t
 
 ### 11.4 Stripe webhook
 
+The handler reads the subscription from Stripe as it is now (`deleted` events excepted): events can arrive out of order, and an old one would leave the line on unbilled, or off while billed. A failure is thrown on, so Stripe sends the event again.
+
+Ending a free account (`comp.post.ts`) works out the phone keys the same way from the live subscription, and holds the line if it is not paid for. Turning an add-on off needs no subscription.
+
 In `handleSubscriptionEvent`, after `reconcileActiveAddons(subscription)`:
 
 ```ts
@@ -624,8 +631,9 @@ Other add-ons are not affected. A community billed through a parent billing acco
 1. **Release.** Line `suspended` and `suspended_at` over 30 days ago: remove the number with the platform's credentials. If Twilio refuses because the account is suspended, reactivate, remove, suspend again. Then write as in §10.4. The sub-account stays suspended.
 2. **Heal.** Add-on off but line `active`, or Twilio status behind: run `onPhoneLineOff`. Add-on on but line `suspended`: run `onPhoneLineOn`.
 3. **Stale purchases.** `pending` over 5 minutes: look for the number on the sub-account. Found → `active`. Not found → delete the row, or back to `released` if it has entries.
-4. **Usage.** `refreshUsage` for each active line with a call since `usage_checked_at`, and for every active line at the start of a month.
+4. **Usage.** `ensureUsageTriggers`, then `refreshUsage` for each active line with a call that began after 75 minutes before `usage_checked_at` (Twilio bills a call when it ends), and for every active line at the start of a month.
 5. **Voicemails.** Deliver any over 10 minutes old and under 2 days with no `notified_at`.
+6. **Audio.** Delete prompt files over a day old that no line points to.
 
 Summary: counts of each. Nobody is emailed before a release; the page shows the date from the day the add-on goes off.
 
@@ -640,6 +648,8 @@ Summary: counts of each. Nobody is emailed before a release; the page shows the 
 - `isBlocked(account)`: `blocked_month` is this month. If it cannot be read: not blocked.
 
 Twilio checks triggers about once a minute on figures that can lag, and does not say whether it signs the trigger callback. If it does not, the callback is refused and the sweep does the same work within 15 minutes.
+
+The limit is not a hard cap. A call already connected is not cut, and can run an hour; at most 10 are forwarded at once on a line, which bounds the overrun.
 
 The number's monthly rent counts towards the limit, so the meter starts a little above zero.
 
@@ -665,7 +675,7 @@ Only by `renderLineVoice(orgId)`, awaited: after a save (§10.4), when `phone_vo
 
 For each prompt key in §5's first table: if `audio.items[key]` has the same text, voice and model, keep it. Otherwise render: `POST https://api.elevenlabs.io/v1/text-to-speech/{id}?output_format=mp3_44100_128`, header `xi-api-key`, body `{ text, model_id: "eleven_multilingual_v2", voice_settings: { stability: 0.65, similarity_boost: 0.75, style: 0, use_speaker_boost: true, speed: 0.9 } }`. Two at a time; a 429 is retried up to four times, waiting 600 ms longer each time. Nine choices and nine fixed lines are 18 short renders, so the first save with a voice takes several seconds; the button shows its saving state.
 
-Then write `audio` once, and delete files nothing points to. Changing the voice re-renders everything and replaces the files; going back to an earlier voice renders again. Two saves at once: after writing, re-read the texts, and run once more if they changed.
+Then write `audio` once, and leave the replaced files for the sweep: another server may be about to point at one, and a caller may be sent one. Changing the voice re-renders everything; going back to an earlier voice renders again. Two saves at once: after writing, re-read the texts, and run once more if they changed.
 
 ### 13.3 What is kept
 

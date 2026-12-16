@@ -4,11 +4,12 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import type { H3Event } from "h3";
 import { stubStripeModeGlobals, testSecrets } from "./support/stripe-mode-globals";
 
-const { constructEvent } = vi.hoisted(() => ({ constructEvent: vi.fn() }));
+const { constructEvent, subRetrieve } = vi.hoisted(() => ({ constructEvent: vi.fn(), subRetrieve: vi.fn() }));
 vi.mock("stripe", () => {
   class StripeError extends Error {}
   function MockStripe(this: any) {
     this.webhooks = { constructEvent };
+    this.subscriptions = { retrieve: subRetrieve };
   }
   (MockStripe as any).errors = { StripeError };
   (MockStripe as any).webhooks = { constructEvent };
@@ -40,7 +41,9 @@ const sub = (items: Array<[string, string]>, status = "active") => ({
   metadata: { app: "hoaconnect", organization_id: ORG },
   items: { data: items.map(([id, interval]) => ({ price: { id, recurring: { interval } } })) },
 });
-const fire = async (type: string, object: unknown) => {
+/** `now` is the subscription as Stripe has it when asked; the event's own by default. */
+const fire = async (type: string, object: unknown, now: unknown = object) => {
+  subRetrieve.mockResolvedValue(now);
   constructEvent.mockReturnValue({ id: "evt_1", type, data: { object } });
   return handler({} as H3Event);
 };
@@ -88,6 +91,28 @@ describe("phone add-ons on a subscription event (§11.4)", () => {
     await fire("customer.subscription.updated", sub([BAND, LINE, VOICE]));
     expect(written()).toMatchObject({ active_addons: { phone_line: true, phone_voice: true } });
     expect(applyPhoneAddonChange).toHaveBeenCalledWith(ORG, {}, { phone_line: true, phone_voice: true });
+  });
+
+  it("a late event does not turn the line back on: the subscription is read as it is now", async () => {
+    reads.hoa_organizations = [org({ active_addons: {} })];
+    await fire("customer.subscription.updated", sub([BAND, LINE]), sub([BAND]));
+    expect(subRetrieve).toHaveBeenCalledWith("sub_1");
+    expect(written().active_addons).toEqual({});
+    // Nor turn off one that has been paid for since.
+    await fire("customer.subscription.updated", sub([BAND, LINE]), sub([BAND, LINE, VOICE]));
+    expect(written().active_addons).toEqual({ phone_line: true, phone_voice: true });
+    // Nor revive a subscription that has ended.
+    await fire("customer.subscription.updated", sub([BAND, LINE]), sub([BAND, LINE], "canceled"));
+    expect(written()).toMatchObject({ subscription_status: "canceled", active_addons: {} });
+  });
+
+  it("a failed write fails the event, so Stripe sends it again", async () => {
+    const base = directusRequest.getMockImplementation()!;
+    directusRequest.mockImplementation(async (cmd: Cmd) => {
+      if (cmd.cmd === "updateItem" && cmd.collection === "hoa_organizations") throw new Error("directus down");
+      return base(cmd);
+    });
+    await expect(fire("customer.subscription.deleted", sub([BAND, LINE], "canceled"))).rejects.toBeTruthy();
   });
 
   it("a free community keeps its phone keys; a leftover subscription must not cut the line", async () => {

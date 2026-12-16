@@ -30,6 +30,8 @@ vi.mock("#core/server/utils/directus-graphql", async () => ({
 }));
 const renderLineVoice = vi.fn(async (_org: string) => {});
 vi.mock("#core/server/utils/phone-voice", () => ({ renderLineVoice: (o: string) => renderLineVoice(o), speak: vi.fn() }));
+const cleanPromptFiles = vi.fn(async (_o: unknown) => 0);
+vi.mock("#core/server/utils/phone-media", () => ({ cleanPromptFiles: (o: unknown) => cleanPromptFiles(o) }));
 const delivered: string[] = [];
 const deliverVoicemail = vi.fn(async (id: string) => {
   delivered.push(id);
@@ -375,10 +377,23 @@ describe("step 4: usage", () => {
     expect(twilio.usageList).toHaveBeenCalledTimes(1);
     expect(Date.parse(account().usage_checked_at)).toBeGreaterThanOrEqual(NOW.getTime() - 1000);
     twilio.usageList.mockClear();
+    // A call that began up to an hour and a quarter before the last check may have ended, and been billed, since.
     db.rows("phone_calls")[0].date_created = ago(90 * MIN);
+    account().usage_checked_at = ago(60 * MIN);
+    expect((await sweepPhone({ now: NOW })).usageRefreshed).toBe(1);
+    twilio.usageList.mockClear();
+    db.rows("phone_calls")[0].date_created = ago(180 * MIN);
     account().usage_checked_at = ago(60 * MIN);
     expect((await sweepPhone({ now: NOW })).usageRefreshed).toBe(0);
     expect(twilio.usageList).not.toHaveBeenCalled();
+  });
+
+  it("makes missing triggers again for an active line, and none in a dry run", async () => {
+    active();
+    await sweepPhone({ now: NOW, dry: true });
+    expect(twilio.triggersCreate).not.toHaveBeenCalled();
+    await sweepPhone({ now: NOW });
+    expect(twilio.triggersCreate).toHaveBeenCalled();
   });
 
   it("refreshes every active line whose figures are from an earlier month", async () => {
@@ -394,6 +409,16 @@ describe("step 4: usage", () => {
     account().twilio_subaccount_sid = null;
     account().usage_month = "2026-11";
     expect((await sweepPhone({ now: NOW })).usageRefreshed).toBe(0);
+  });
+});
+
+describe("step 6: prompt files", () => {
+  it("says how many went, passes the dry run on, and a failure is only counted", async () => {
+    cleanPromptFiles.mockResolvedValueOnce(3);
+    expect(await sweepPhone({ now: NOW, dry: true })).toMatchObject({ promptFiles: 3, failed: 0 });
+    expect(cleanPromptFiles).toHaveBeenLastCalledWith({ now: NOW, dry: true });
+    cleanPromptFiles.mockRejectedValueOnce(new Error("down"));
+    expect(await sweepPhone({ now: NOW })).toMatchObject({ promptFiles: 0, failed: 1 });
   });
 });
 

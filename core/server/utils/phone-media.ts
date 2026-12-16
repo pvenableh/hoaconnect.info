@@ -9,7 +9,7 @@
  * serves only files carrying the mark, and only with a valid signature.
  */
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
-import { deleteFiles, readAssetArrayBuffer, readFile, uploadFiles } from "@directus/sdk";
+import { deleteFiles, readAssetArrayBuffer, readFile, readFiles, readItems, uploadFiles } from "@directus/sdk";
 import { appOrigin } from "#core/server/utils/twilio-master";
 import { RECORD_FILE_MARKS, RECORD_FOLDER_KEYS } from "#core/shared/records/files";
 
@@ -82,6 +82,31 @@ export async function deletePromptFiles(ids: readonly string[]): Promise<void> {
   } catch (e: any) {
     console.warn("[phone-media] prompt files not deleted:", e?.message ?? String(e));
   }
+}
+
+/**
+ * Delete prompt files no line points to. Only files carrying the mark and over
+ * a day old go: a render on another server may be about to point at a newer
+ * one, and a caller on the line may still be sent one just replaced. A failed
+ * read throws, so nothing is deleted on a doubt. Returns how many.
+ */
+export async function cleanPromptFiles(opts: { now?: Date; dry?: boolean } = {}): Promise<number> {
+  const before = (opts.now ?? new Date()).getTime() - DAY_SECONDS * 1000;
+  const directus = getTypedDirectus();
+  const files = (await directus.request(
+    (readFiles as any)({
+      filter: { _and: [{ description: { _eq: RECORD_FILE_MARKS.phonePrompt } }, { uploaded_on: { _lt: new Date(before).toISOString() } }] },
+      fields: ["id", "description", "uploaded_on"],
+      limit: 500,
+    })
+  )) as Array<{ id: string; description?: unknown; uploaded_on?: string | null }>;
+  const old = files.filter((f) => isPhonePromptFile(f) && Date.parse(String(f.uploaded_on ?? "")) < before).map((f) => f.id);
+  if (!old.length) return 0;
+  const lines = (await directus.request((readItems as any)("phone_lines", { fields: ["id", "audio"], limit: -1 }))) as Array<{ audio?: { items?: Record<string, { file?: string }> } | null }>;
+  const used = new Set(lines.flatMap((l) => Object.values(l.audio?.items ?? {}).map((i) => i?.file)));
+  const orphans = old.filter((id) => !used.has(id));
+  if (!opts.dry) await deletePromptFiles(orphans);
+  return orphans.length;
 }
 
 /** The file's bytes, or null when it is not a phone prompt or cannot be read. */

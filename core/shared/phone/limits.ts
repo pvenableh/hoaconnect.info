@@ -6,6 +6,10 @@ import type { PhoneUsageRow } from "./types";
 
 export const RING_SECONDS = 25;
 export const MAX_CALL_SECONDS = 3600;
+/** Forwarded calls one line carries at once. The spend limit is read between calls, so this bounds what can run past it. */
+export const MAX_FORWARDED_CALLS = 10;
+/** A forwarded call still ringing after this long has ended without telling us. */
+const RINGING_SECONDS = 120;
 export const MENU_WAIT_SECONDS = 6;
 export const MAX_MENU_TRIES = 3;
 /** Twilio transcribes only recordings under 120 s. */
@@ -36,6 +40,28 @@ export function cleanLabel(value: unknown): string | null {
   if (typeof value !== "string") return null;
   const text = value.trim();
   return text.length >= LABEL_MIN && text.length <= LABEL_MAX ? text : null;
+}
+
+// ---- Calls at once ----------------------------------------------------------
+
+export interface ForwardedCallRow {
+  date_created?: string | null;
+  outcome?: string | null;
+  entry?: unknown;
+  voicemail_for?: string | null;
+  accepted_at?: string | null;
+  duration?: number | null;
+}
+
+/** How many of these calls are ringing someone or connected to them now. A finished call has a duration or went to voicemail. */
+export function forwardedNow(rows: readonly ForwardedCallRow[], now: Date): number {
+  return rows.filter((r) => {
+    if (!r.entry || r.voicemail_for || r.duration != null) return false;
+    const raw = String(r.date_created ?? "");
+    const age = (now.getTime() - Date.parse(/(?:Z|[+-]\d\d:?\d\d)$/.test(raw) ? raw : `${raw}Z`)) / 1000;
+    if (!(age <= MAX_CALL_SECONDS + 600)) return false;
+    return r.outcome === "answered" || Boolean(r.accepted_at) || (r.outcome === "missed" && age <= RINGING_SECONDS);
+  }).length;
 }
 
 // ---- Spend -----------------------------------------------------------------

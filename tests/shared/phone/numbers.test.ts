@@ -27,8 +27,18 @@ describe("isDialableNumber", () => {
     expect(isDialableNumber(null)).toBe(false);
   });
   it("refuses each area code that bills as international or premium", () => {
-    expect(BLOCKED_AREA_CODES.size).toBe(23);
+    expect(BLOCKED_AREA_CODES.size).toBe(37);
     for (const code of BLOCKED_AREA_CODES) expect(isDialableNumber(`+1${code}5550142`), code).toBe(false);
+  });
+  it("refuses the premium 976 exchange in any area code", () => {
+    expect(isDialableNumber("+12129760142")).toBe(false);
+    expect(isDialableNumber("+12129750142")).toBe(true);
+  });
+  it("a hidden caller's placeholder is no number", () => {
+    for (const from of ["+266696687", "+7378742833", "+86282452253"]) {
+      expect(callerIdFrom(from), from).toBeNull();
+      expect(formatPhone(from), from).toBe("Unknown caller");
+    }
   });
   it("allows 787, 939 and 340", () => {
     for (const code of ["787", "939", "340"]) expect(isDialableNumber(`+1${code}5550142`), code).toBe(true);

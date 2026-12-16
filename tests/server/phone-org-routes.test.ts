@@ -318,6 +318,42 @@ describe("POST /line", () => {
     expect(tw.buyNumber).toHaveBeenCalledTimes(1);
     expect(line()).toMatchObject({ state: "active", twilio_number_sid: NUMBER_SID });
   });
+  it("a claim another server took during the wait buys nothing and leaves their row alone", async () => {
+    Object.assign(line()!, { state: "released", phone_number: null, twilio_number_sid: null });
+    setTimeout(() => Object.assign(line()!, { twilio_number_sid: "claim-theirs", phone_number: "+15105550151" }), 5);
+    expect((await fail(buy())).data.reason).toBe("setting_up");
+    expect(tw.buyNumber).not.toHaveBeenCalled();
+    expect(line()).toMatchObject({ state: "pending", twilio_number_sid: "claim-theirs", phone_number: "+15105550151" });
+  });
+  it("a row taken over while Twilio answered: the extra number goes back and their row is not touched", async () => {
+    const theirs = { state: "active", twilio_number_sid: `PN${"7".repeat(32)}`, phone_number: "+15105550151" };
+    Object.assign(line()!, { state: "released", phone_number: null, twilio_number_sid: null });
+    tw.ensureUsageTriggers.mockImplementationOnce(async () => {
+      Object.assign(line()!, theirs);
+      return true;
+    });
+    expect((await fail(buy())).data.reason).toBe("setting_up");
+    expect(tw.releaseNumber).toHaveBeenCalledWith(ORG, NUMBER_SID);
+    expect(line()).toMatchObject(theirs);
+  });
+  it("a refused purchase does not undo a row that is another purchase's by then", async () => {
+    Object.assign(line()!, { state: "released", phone_number: null, twilio_number_sid: null });
+    tw.buyNumber.mockImplementationOnce(async () => {
+      Object.assign(line()!, { state: "active", twilio_number_sid: "PNtheirs" });
+      throw { status: 400, code: 21422 };
+    });
+    await fail(buy());
+    expect(line()).toMatchObject({ state: "active", twilio_number_sid: "PNtheirs" });
+  });
+  it("a row the sweep finished with this very number is kept", async () => {
+    Object.assign(line()!, { state: "released", phone_number: null, twilio_number_sid: null });
+    tw.ensureUsageTriggers.mockImplementationOnce(async () => {
+      Object.assign(line()!, { state: "active", twilio_number_sid: NUMBER_SID });
+      return true;
+    });
+    await expect(buy()).resolves.toBeTruthy();
+    expect(tw.releaseNumber).not.toHaveBeenCalled();
+  });
   it("a failed final write leaves it pending and says so", async () => {
     noLine();
     // The claim has been written; fail the write that finishes the purchase.
@@ -548,6 +584,8 @@ describe("calls", () => {
     const mine = (await R.voicemails!(ev({ query: { orgId: ORG } }))).calls;
     expect(mine).toEqual([]);
     as(WHO.member);
+    expect((await R.voicemails!(ev({ query: { orgId: ORG } }))).calls[0].voicemail.message).toEqual({ transcript: null, status: "failed" }); // over an hour old: no transcript is coming
+    world.db.phone_calls!.find((c) => c.id === "c-person")!.date_created = new Date(Date.now()).toISOString(); // this file moves the clock
     expect((await R.voicemails!(ev({ query: { orgId: ORG } }))).calls[0].voicemail.message).toEqual({ transcript: null, status: "pending" });
   });
 });
