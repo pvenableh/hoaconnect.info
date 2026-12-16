@@ -6,7 +6,7 @@
 import { featureOn } from "../finance/levels";
 
 export interface EmailQuickLink {
-  /** The round icon button's address: a PNG drawn by scripts/build-email-icons.ts (mail apps do not draw SVG). */
+  /** The icon's address: a PNG drawn by scripts/build-email-icons.ts (mail apps do not draw SVG). */
   iconUrl: string;
   label: string;
   href: string;

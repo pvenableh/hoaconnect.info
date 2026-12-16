@@ -202,6 +202,7 @@ export function paperEmailParts(input: Pick<PaperSendInput, "kind" | "status" | 
         factRows: paperFactRows(e),
         paperHtml: paperEmailBodyHtml(e.rows),
         moreText: e.more ? esc("The full minutes, with everything discussed, are in the app.") : "",
+        ctaWidth: input.kind === "minutes" ? "200px" : "174px",
         pdfHref: pdfHref ? esc(pdfHref) : "",
         pdfLabel: esc(e.pdfLabel),
       },

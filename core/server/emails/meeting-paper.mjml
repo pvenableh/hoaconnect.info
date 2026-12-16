@@ -8,6 +8,7 @@
   Variables (core/shared/meetings/paper/email.ts, all escaped): title, subtitle,
   intro, factRows (bullets), paperHeading, paperHtml (the agenda, or the minutes'
   decisions and action items), moreText, ctaHref, ctaLabel (open it in the app),
+  ctaWidth (the first button's column: its label plus a small gap),
   pdfHref, pdfLabel (the PDF, linked, never attached; empty when none is stored).
   From the layout: attention, greeting, titleFont, linkColor.
 --}}
@@ -53,8 +54,8 @@
       <!-- Buttons: side by side, stacked on a phone -->
       <mj-section padding="14px 0 12px 0" text-align="left">
         {{#if ctaHref}}
-        <mj-column width="220px">
-          <mj-button href="{{ctaHref}}" align="left" background-color="{{linkColor}}" color="#ffffff" border="1px solid {{linkColor}}" border-radius="9999px" font-size="14px" font-weight="500" inner-padding="11px 22px" padding="5px 10px">{{ctaLabel}}</mj-button>
+        <mj-column width="{{ctaWidth}}">
+          <mj-button href="{{ctaHref}}" align="left" background-color="{{linkColor}}" color="#ffffff" border="1px solid {{linkColor}}" border-radius="9999px" font-size="14px" font-weight="500" inner-padding="11px 22px" padding="5px 0 5px 10px">{{ctaLabel}}</mj-button>
         </mj-column>
         {{/if}}
         {{#if pdfHref}}

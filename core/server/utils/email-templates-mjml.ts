@@ -924,7 +924,7 @@ function buildClassicFooterMjml(
                 const glyph = boardIconGlyph(member.icon);
                 return `
           <mj-column width="50%" padding="0">
-            <mj-text align="left" padding="${options.signature ? "0 10px 8px 10px" : "0 10px"}" font-size="10px" line-height="1" color="#333333">${boardMemberInner(glyph, member.name, formatTitle(member.title))}</mj-text>
+            <mj-text align="left" padding="${options.signature ? "8px 10px" : "0 10px"}" font-size="10px" line-height="1" color="#333333">${boardMemberInner(glyph, member.name, formatTitle(member.title))}</mj-text>
           </mj-column>`;
               })
               .join("");
@@ -954,14 +954,14 @@ function buildClassicFooterMjml(
     )
     .join("");
 
-  // Side by side on a phone too (mj-group); the icon button over its label.
+  // Side by side on a phone too (mj-group); the icon over its label.
   const quick = options.quickLinks ?? [];
   const quickRow = quick
     .map(
       (l) => `
           <mj-column width="${Math.floor(100 / quick.length)}%" padding="0">
-            <mj-image src="${escapeHtml(l.iconUrl)}" alt="" href="${escapeHtml(l.href)}" width="44px" height="44px" align="center" padding="0 0 6px 0" />
-            <mj-text align="center" padding="0 4px" font-size="11px" line-height="1.4" color="#333333"><a href="${escapeHtml(l.href)}" style="color: #333333; text-decoration: none;">${escapeText(l.label)}</a></mj-text>
+            <mj-image src="${escapeHtml(l.iconUrl)}" alt="" href="${escapeHtml(l.href)}" width="22px" height="22px" align="center" padding="0 0 8px 0" />
+            <mj-text align="center" padding="0 2px" font-size="8px" font-weight="700" line-height="1.5" letter-spacing="0.2em" text-transform="uppercase" color="#333333"><a href="${escapeHtml(l.href)}" style="color: #333333; text-decoration: none;">${escapeText(l.label)}</a></mj-text>
           </mj-column>`
     )
     .join("");
@@ -971,6 +971,7 @@ function buildClassicFooterMjml(
     {
       quickRow,
       orgName: v.orgName,
+      boardGap: options.signature ? "18px" : "10px",
       signature: options.signature ? escapeHtml(options.signature) : v.orgName,
       salutation: v.closing,
       boardRows: boardRowsMjml,

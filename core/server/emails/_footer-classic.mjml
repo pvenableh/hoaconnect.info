@@ -19,7 +19,7 @@
 
       <mj-section padding="0">
         <mj-column>
-          <mj-divider border-width="1px" border-color="lightgrey" padding="10px 10px 0 10px" />
+          <mj-divider border-width="1px" border-color="lightgrey" padding="{{boardGap}} 10px 0 10px" />
         </mj-column>
       </mj-section>
 
