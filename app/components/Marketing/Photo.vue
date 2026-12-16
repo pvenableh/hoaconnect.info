@@ -1,6 +1,6 @@
 <!--
   A photograph in a fixed frame, with the place named in small tracked capitals.
-  Shown as it is: no tint. Width and height are required so the page does not
+  Shown as it is: no tint. The image drifts inside the frame with the scroll (useMarketingMotion). Width and height are required so the page does not
   jump while it loads. (NuxtImg is installed but not used anywhere in the
   project yet, so this is a plain img; the file is already webp.)
   Slot state: with no `src` the frame is an empty panel in the page's secondary
@@ -11,6 +11,7 @@
   <figure
     v-if="src"
     class="relative m-0 overflow-hidden t-bg-alt"
+    data-mk-photo
     :style="{ height }"
   >
     <img
@@ -20,7 +21,7 @@
       :height="height_"
       :loading="eager ? 'eager' : 'lazy'"
       decoding="async"
-      class="absolute inset-0 w-full h-full object-cover"
+      class="mk-img absolute left-0 w-full object-cover"
     />
     <figcaption
       v-if="caption"
@@ -79,6 +80,11 @@ const height = computed(() => props.frameHeight);
 </script>
 
 <style scoped>
+/* Oversized by the drift (28px each way) so no edge shows as it moves. */
+.mk-img {
+  top: -28px;
+  height: calc(100% + 56px);
+}
 .photo-slot {
   border-radius: var(--theme-radius-lg);
   aspect-ratio: 16 / 9;

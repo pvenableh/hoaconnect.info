@@ -2,7 +2,7 @@
   One chapter of the page: a left column (eyebrow, headline, paragraph and a
   large quiet numeral) that stays put on desktop while the right column, the
   screen and then the proof list, scrolls past. Under 821px nothing is sticky
-  and the numeral is hidden. No motion here (package M7). `flip` puts the copy
+  and the numeral is hidden. The screen drifts a few pixels with the scroll (useMarketingMotion). `flip` puts the copy
   on the right. The screen goes in the default slot.
 -->
 <template>
@@ -34,7 +34,7 @@
           :caption="photo.caption"
           frame-height="clamp(220px, 36vh, 380px)"
         />
-        <slot />
+        <div data-mk-drift="14"><slot /></div>
         <ul class="border-t t-border list-none p-0 m-0">
           <li
             v-for="item in copy.proof"

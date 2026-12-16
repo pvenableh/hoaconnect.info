@@ -6,8 +6,11 @@
 -->
 <template>
   <div class="sell-sheet t-bg min-h-screen">
+    <div class="mk-progress t-bg-accent" aria-hidden="true" />
     <MarketingHeader />
     <MarketingHero />
+    <!-- The page slides up over the sticky hero. -->
+    <div class="mk-over t-bg">
     <MarketingPhoto
       :src="MARKETING_HERO_PHOTO.src"
       :width="MARKETING_HERO_PHOTO.width"
@@ -62,6 +65,7 @@
     <MarketingPricing />
     <MarketingClose />
     <MarketingFooter />
+    </div>
   </div>
 </template>
 
@@ -77,6 +81,8 @@ import {
 // index.vue routes by Host and a runtime layout swap would remount it.
 // The page renders in a real look (Modern or Classic), chosen by the LookSwitch.
 useMarketingLook();
+// Scroll-linked motion; every ScrollTrigger lives in this composable.
+useMarketingMotion();
 
 // SEO
 useHead({
@@ -95,6 +101,30 @@ useHead({
 .sell-sheet {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+/* The hero is sticky (Hero.vue); everything after it slides up over it. */
+.mk-over {
+  position: relative;
+  z-index: 1;
+}
+
+/* Two-pixel page progress line, scaled by useMarketingMotion. */
+.mk-progress {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 60;
+  width: 100%;
+  height: 2px;
+  transform: scaleX(0);
+  transform-origin: 0 50%;
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .mk-progress {
+    display: none;
+  }
 }
 
 /* Smooth scroll behavior */
