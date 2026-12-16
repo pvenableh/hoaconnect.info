@@ -19,6 +19,7 @@ import { readItem, readItems } from "@directus/sdk";
 import { resolveOrgId } from "#core/server/utils/org-id";
 import { toggleAddon } from "#core/server/utils/addon-toggle";
 import { applyPhoneAddonChange } from "#core/server/utils/phone-lifecycle";
+import { requirePhoneAdmin } from "#core/server/utils/phone-line";
 import { isPhoneAddon } from "#core/shared/billing/addons";
 import { PHONE_HOLD_DAYS, phoneAddonsOf } from "#core/shared/phone/addons";
 
@@ -31,8 +32,7 @@ export default defineEventHandler(async (event) => {
   if (!orgId) throw refuse(404, "Not found");
 
   // The role first: nobody who is not an active admin learns the feature exists.
-  const { context } = await getRoleContextWith(event, String(orgId), {});
-  if (!(context.hats.admin && context.active)) throw refuse(404, "Not found");
+  await requirePhoneAdmin(event, String(orgId));
 
   const addon = raw?.addon;
   if (!isPhoneAddon(addon)) throw refuse(400, "Unknown add-on", "unknown_addon");
@@ -71,7 +71,7 @@ export default defineEventHandler(async (event) => {
 async function releaseOn(admin: ReturnType<typeof getTypedDirectus>, orgId: string): Promise<string | null> {
   try {
     const rows = (await admin.request(
-      (readItems as any)("phone_lines", { filter: { organization: { _eq: orgId }, state: { _eq: "suspended" } }, fields: ["suspended_at"], limit: 1 })
+      (readItems as any)("phone_accounts", { filter: { organization: { _eq: orgId } }, fields: ["suspended_at"], limit: 1 })
     )) as Array<{ suspended_at?: string | null }>;
     const at = rows?.[0]?.suspended_at ? Date.parse(rows[0].suspended_at) : NaN;
     return Number.isNaN(at) ? null : new Date(at + PHONE_HOLD_DAYS * 86_400_000).toISOString();
