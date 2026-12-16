@@ -4,6 +4,7 @@ import {
   aiResultToConfigPatch,
   aiSectionsToBlocks,
   AI_SECTION_TYPES,
+  AI_LANDING_JSON_SHAPE,
 } from "#core/shared/landing/ai";
 
 describe("sanitizeAiLandingResult", () => {
@@ -19,7 +20,7 @@ describe("sanitizeAiLandingResult", () => {
       hero: { title: "Casa Verde", subtitle: "  Boutique living  " },
       about: "  A calm place.  ",
       sections: [
-        { type: "content", layout: "bogus-layout", title: "Intro", body: "Hi", feature_style: "nope", feature_columns: 9 },
+        { type: "content", layout: "bogus-layout", title: "Intro", body: "Hi", lists: [{ look: "nope", items: [{ text: "x" }] }] },
         { type: "wat" }, // dropped — unknown type
         { type: "amenities" },
       ],
@@ -29,8 +30,8 @@ describe("sanitizeAiLandingResult", () => {
     expect(r.sections.map((s) => s.type)).toEqual(["content", "amenities"]);
     // invalid enums → undefined (mapper falls back to defaults later)
     expect(r.sections[0]!.layout).toBeUndefined();
-    expect(r.sections[0]!.feature_style).toBeUndefined();
-    expect(r.sections[0]!.feature_columns).toBeUndefined();
+    // an unknown list look falls back to "list"
+    expect(r.sections[0]!.lists?.[0]?.look).toBe("list");
   });
 
   it("keeps only known section types", () => {
@@ -58,6 +59,30 @@ describe("sanitizeAiLandingResult", () => {
   });
 });
 
+describe("lists in the AI result", () => {
+  it("folds an old-style features answer into one list", () => {
+    const r = sanitizeAiLandingResult({
+      sections: [{ type: "content", features: [{ text: "Roof" }], feature_style: "tiles" }],
+    });
+    expect(r.sections[0]!.lists).toEqual([
+      { look: "tiles", heading: "", items: [{ icon: "", title: "", text: "Roof", wide: false }] },
+    ]);
+    expect((r.sections[0] as any).features).toBeUndefined();
+  });
+
+  it("drops empty lists and caps the count", () => {
+    const r = sanitizeAiLandingResult({
+      sections: [{ type: "content", lists: [{ look: "cards", items: [] }, ...Array.from({ length: 8 }, () => ({ look: "list", items: [{ text: "x" }] }))] }],
+    });
+    expect(r.sections[0]!.lists).toHaveLength(4);
+  });
+
+  it("states lists in the JSON shape hint", () => {
+    expect(AI_LANDING_JSON_SHAPE).toContain('"lists"');
+    expect(AI_LANDING_JSON_SHAPE).not.toContain("feature_columns");
+  });
+});
+
 describe("aiResultToConfigPatch", () => {
   it("maps a content section to a full content block", () => {
     const { blocks } = aiResultToConfigPatch(
@@ -68,7 +93,7 @@ describe("aiResultToConfigPatch", () => {
             layout: "stats",
             title: "By the numbers",
             eyebrow: "Facts",
-            features: [{ text: "Pet friendly", icon: "lucide:dog" }],
+            lists: [{ look: "ruled", heading: "Perks", items: [{ text: "Pet friendly", icon: "lucide:dog" }] }],
             stats: [{ value: "28", label: "Homes" }],
           },
         ],
@@ -79,7 +104,11 @@ describe("aiResultToConfigPatch", () => {
     expect(b.type).toBe("content");
     expect(b.layout).toBe("stats");
     expect(b.title).toBe("By the numbers");
+    expect(b.lists?.[0]).toMatchObject({ look: "ruled", heading: "Perks" });
+    expect(b.lists?.[0]?.items[0]?.text).toBe("Pet friendly");
+    // mirrored into the legacy fields (ruled → bullets)
     expect(b.features?.[0]?.text).toBe("Pet friendly");
+    expect(b.feature_style).toBe("bullets");
     expect(b.stats?.[0]?.value).toBe("28");
     expect(b.enabled).toBe(true);
     expect(b.id).toBeTruthy();

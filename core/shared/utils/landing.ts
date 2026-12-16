@@ -46,6 +46,10 @@ export interface LandingListing {
   url: string;
   price?: string;
   image?: string | null; // Directus file id
+  /** One line under the name on a compact link card ("Browse homes for sale"). */
+  description?: string;
+  /** Icon in the ringed circle on a compact card (lucide name). */
+  icon?: string;
 }
 
 export interface LandingFaqItem {
@@ -211,7 +215,19 @@ export const BUILTIN_BLOCK_TYPES: LandingBlockType[] = [
  * board/contact/listings) already carry their own editorial chrome, so they
  * interleave without a number. See `narrativeSections`.
  */
-export const NARRATIVE_BLOCK_TYPES: LandingBlockType[] = ["content", "location", "gallery"];
+export const NARRATIVE_BLOCK_TYPES: LandingBlockType[] = [
+  "content",
+  "location",
+  "gallery",
+  "listings",
+  "faq",
+];
+
+/**
+ * Section types that sit on a banded (tinted / plain alternating) ground. A
+ * subset of the numbered ones: location and gallery draw their own surface.
+ */
+export const BANDED_BLOCK_TYPES: LandingBlockType[] = ["content", "listings", "faq"];
 
 export type ContentLayout =
   | "text-image"
@@ -291,6 +307,90 @@ export type FeatureStyle = "list" | "bullets" | "cards" | "tiles";
 export const FEATURE_STYLES: FeatureStyle[] = ["list", "bullets", "cards", "tiles"];
 
 /**
+ * How one list inside a section looks. The first four are the old
+ * `feature_style` values; `ruled` is a white panel with an optional tracked
+ * heading and items in columns, a hairline under each.
+ */
+export type ListLook = "list" | "bullets" | "cards" | "tiles" | "ruled";
+export const LIST_LOOKS: ListLook[] = ["list", "bullets", "cards", "tiles", "ruled"];
+export const MAX_LISTS_PER_BLOCK = 6;
+
+/** One list in a section: a look, an optional heading, items, optional column count. */
+export interface LandingList {
+  look: ListLook;
+  heading?: string;
+  items: LandingFeature[];
+  /** 1–4. Absent = worked out by `listColumns`. */
+  columns?: number;
+}
+
+/** The nearest legacy `feature_style` for a list look (the deployed site reads only those). */
+export function legacyFeatureStyle(look: ListLook): FeatureStyle {
+  return look === "ruled" ? "bullets" : look;
+}
+
+/**
+ * Columns for a list when the admin has not chosen. Pure.
+ *
+ * - beside a photo (`text-image` / `image-text`): one;
+ * - tiles: as many as there are, up to four;
+ * - cards: two;
+ * - icon rows (`list`): two;
+ * - dots and ruled: one up to six items, two above.
+ *
+ * `items` is the item array or just its count.
+ */
+export function listColumns(
+  look: ListLook,
+  items: readonly unknown[] | number,
+  layout?: ContentLayout | string | null
+): number {
+  const n = Math.max(0, typeof items === "number" ? items : items.length);
+  if (layout === "text-image" || layout === "image-text") return 1;
+  switch (look) {
+    case "tiles":
+      return Math.min(4, Math.max(1, n));
+    case "cards":
+    case "list":
+      return 2;
+    case "bullets":
+    case "ruled":
+    default:
+      return n > 6 ? 2 : 1;
+  }
+}
+
+/** The columns a list draws: its own when set, else `listColumns`. */
+export function resolvedListColumns(list: LandingList, layout?: ContentLayout | string | null): number {
+  return list.columns && list.columns >= 1 && list.columns <= 4
+    ? list.columns
+    : listColumns(list.look, list.items, layout);
+}
+
+/** In a two-column icon-row list, an odd last item spans both columns when it is the longest. */
+export function lastItemSpans(look: ListLook, items: readonly LandingFeature[], columns: number): boolean {
+  if (look !== "list" || columns !== 2 || items.length < 3 || items.length % 2 === 0) return false;
+  const len = (f: LandingFeature) => `${f.title ?? ""}${f.text ?? ""}`.length;
+  const last = len(items[items.length - 1]!);
+  return items.slice(0, -1).every((f) => len(f) <= last);
+}
+
+export type ListingCardKind = "compact" | "unit";
+
+/**
+ * Which card the listings section draws. With no photo and no price on any
+ * listing, the compact link cards of the reference; otherwise unit cards.
+ */
+export function listingCardKind(listings: readonly Pick<LandingListing, "image" | "price">[]): ListingCardKind {
+  return listings.some((l) => l.image || (l.price && l.price.trim())) ? "unit" : "compact";
+}
+
+/** A unit card shows the ringed icon in place of a missing photo; a compact card always does. */
+export function listingShowsIcon(kind: ListingCardKind, listing: Pick<LandingListing, "image">): boolean {
+  return kind === "compact" || !listing.image;
+}
+
+/**
  * A soft highlighted note at the end of a section — an eyebrow and a paragraph
  * on a tinted card, sitting after the content and before the tagline.
  *
@@ -350,11 +450,13 @@ export interface LandingBlock {
   tagline?: string;
   images?: LandingImage[];
   stats?: LandingStat[];
-  /** Icon-able feature items that break into columns (1033-style sections). */
+  /** The section's lists, in order. Wins over the legacy `features` fields. */
+  lists?: LandingList[];
+  /** LEGACY mirror of `lists[0].items` (the deployed site reads it). Written on normalize. */
   features?: LandingFeature[];
-  /** How `features` render. */
+  /** LEGACY mirror of `lists[0].look` (`ruled` → `bullets`). */
   feature_style?: FeatureStyle;
-  /** Column count for the feature grid (1–4). */
+  /** LEGACY mirror of `lists[0].columns` (2 when unset). */
   feature_columns?: number;
   /** Render edge-to-edge (drop the numbered side-label column) like 1033's intro. */
   full_width?: boolean;
@@ -606,6 +708,8 @@ export function normalizeLandingConfig(raw: unknown): LandingConfig {
           url: String(l.url),
           price: l.price ? String(l.price) : undefined,
           image: l.image || null,
+          description: l.description ? String(l.description) : undefined,
+          icon: l.icon ? String(l.icon) : undefined,
         }))
     : [];
 
@@ -678,6 +782,30 @@ export function normalizeLandingBlock(b: unknown, index: number): LandingBlock {
   return normalizeBlock(b && typeof b === "object" ? b : {}, index);
 }
 
+function normalizeFeatureItems(raw: any): LandingFeature[] {
+  return Array.isArray(raw)
+    ? raw
+        .filter((f: any) => f && (f.text || f.title))
+        .map((f: any) => ({
+          icon: f.icon ? String(f.icon) : undefined,
+          title: f.title ? String(f.title) : undefined,
+          text: String(f.text ?? ""),
+          wide: f.wide === true,
+        }))
+    : [];
+}
+
+function normalizeList(raw: any): LandingList {
+  const r = raw && typeof raw === "object" ? raw : {};
+  const list: LandingList = {
+    look: LIST_LOOKS.includes(r.look) ? r.look : "list",
+    items: normalizeFeatureItems(r.items),
+  };
+  if (r.heading && String(r.heading).trim()) list.heading = String(r.heading);
+  if ([1, 2, 3, 4].includes(Number(r.columns))) list.columns = Number(r.columns);
+  return list;
+}
+
 /** Coerce one stored block into a complete LandingBlock. */
 function normalizeBlock(b: any, index: number): LandingBlock {
   const type: LandingBlockType = ALL_BLOCK_TYPES.includes(b.type) ? b.type : "content";
@@ -701,6 +829,11 @@ function normalizeBlock(b: any, index: number): LandingBlock {
   // change. Same reason as number_label — these describe the SECTION, not the
   // content-block layout, and stripping them here is invisible from the outside.
   block.title = b.title ? String(b.title) : "";
+
+  if (type === "listings") {
+    block.body = b.body ? String(b.body) : "";
+    block.tagline = b.tagline ? String(b.tagline) : "";
+  }
 
   if (type !== "content") return block;
 
@@ -739,20 +872,26 @@ function normalizeBlock(b: any, index: number): LandingBlock {
           icon: s.icon ? String(s.icon) : undefined,
         }))
     : [];
-  block.features = Array.isArray(b.features)
-    ? b.features
-        .filter((f: any) => f && (f.text || f.title))
-        .map((f: any) => ({
-          icon: f.icon ? String(f.icon) : undefined,
-          title: f.title ? String(f.title) : undefined,
-          text: String(f.text ?? ""),
-          wide: f.wide === true,
-        }))
-    : [];
-  block.feature_style = FEATURE_STYLES.includes(b.feature_style) ? b.feature_style : "list";
-  block.feature_columns = [1, 2, 3, 4].includes(Number(b.feature_columns))
-    ? Number(b.feature_columns)
-    : 2;
+  // `lists` wins when present; otherwise the legacy fields load into lists[0].
+  // Either way the legacy fields are then rewritten to mirror lists[0].
+  const lists: LandingList[] = Array.isArray(b.lists)
+    ? b.lists.slice(0, MAX_LISTS_PER_BLOCK).map(normalizeList)
+    : (() => {
+        const items = normalizeFeatureItems(b.features);
+        if (!items.length) return [];
+        return [
+          normalizeList({
+            look: b.feature_style,
+            items,
+            columns: b.feature_columns,
+          }),
+        ];
+      })();
+  block.lists = lists;
+  const first = lists[0];
+  block.features = first ? first.items : [];
+  block.feature_style = first ? legacyFeatureStyle(first.look) : "list";
+  block.feature_columns = first?.columns ?? 2;
   block.full_width = b.full_width === true;
   block.links = normalizeLinks(b.links, MAX_CONTENT_LINKS);
   return block;
@@ -888,14 +1027,15 @@ export interface LandingRenderBlock {
 }
 
 /**
- * Walk the enabled blocks in order, assigning the editorial rhythm: content
- * sections alternate background, and the narrative-capable sections
- * (content/location/gallery) receive a sequential two-digit number for the
- * classic/luxury numbered narrative. A content block's own `number_label`, when
- * set, wins over the sequential number. The other built-ins keep `number: ""`.
+ * Walk the enabled blocks in order, assigning the editorial rhythm: banded
+ * sections (content/listings/faq) alternate background, the first one tinted,
+ * and the narrative-capable sections (content/location/gallery/listings/faq)
+ * receive a sequential two-digit number for the classic/luxury numbered
+ * narrative. A block's own `number_label`, when set, wins over the sequential
+ * number. An unlabelled content section and the other built-ins keep `number: ""`.
  */
 export function narrativeSections(cfg: LandingConfig): LandingRenderBlock[] {
-  let contentIdx = 0;
+  let bandIdx = 0;
   let narrIdx = 0;
   // A continuing block inherits the band it is joining, so the pair reads as one
   // section rather than two stripes.
@@ -908,13 +1048,18 @@ export function narrativeSections(cfg: LandingConfig): LandingRenderBlock[] {
       return { block, alt: prevAlt, number: "", continues: true };
     }
 
-    const alt = block.type === "content" ? contentIdx++ % 2 === 1 : false;
+    // The first banded section (the intro, when there is one) takes the tinted
+    // band, as on the reference.
+    const alt = BANDED_BLOCK_TYPES.includes(block.type) ? bandIdx++ % 2 === 0 : false;
     prevAlt = alt;
 
     let number = "";
-    if (NARRATIVE_BLOCK_TYPES.includes(block.type)) {
+    const own = block.number_label?.trim();
+    // A content section with no label (an intro) draws no number, so it must not
+    // use one up and push the labelled sections along.
+    const unlabelled = block.type === "content" && !own && !block.category?.trim();
+    if (NARRATIVE_BLOCK_TYPES.includes(block.type) && !unlabelled) {
       narrIdx += 1;
-      const own = block.number_label?.trim();
       number = own || String(narrIdx).padStart(2, "0");
     }
     return { block, alt, number, continues: false };

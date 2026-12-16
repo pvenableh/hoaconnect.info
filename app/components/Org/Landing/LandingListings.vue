@@ -39,7 +39,7 @@
             :href="l.url"
             target="_blank"
             rel="noopener noreferrer"
-            class="group block t-card overflow-hidden hover:t-shadow-lg transition-shadow"
+            class="landing-listing group block hover:t-shadow-lg"
           >
             <div class="aspect-[4/3] t-bg-subtle overflow-hidden">
               <img

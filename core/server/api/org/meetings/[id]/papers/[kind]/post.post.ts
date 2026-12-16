@@ -10,6 +10,7 @@
  *   1. freezes the working blocks as `posted_blocks` (status posted; the first
  *      post stamps posted_at, a repost stamps revised_at and, for minutes,
  *      withdraws an earlier approval, since what was approved changed);
+ *      A signature on the minutes is withdrawn when what they print changed (docs/spec-meeting-papers.md).
  *   2. rewrites the plain-text mirror on hoa_meetings.agenda / .minutes, so the
  *      reminder email, the AI's grounding and anything else reading those keep working.
  *   3. draws the PDF and stores it as a meeting file marked `record-meeting`,
@@ -33,6 +34,7 @@ import { readBeforeGate, requireOrgId } from "#core/server/utils/area-reads";
 import { meetingByIdSpec } from "#core/server/utils/meeting-audience";
 import { requireMeetingsWork } from "#core/server/utils/meeting-access";
 import { alreadyToldUsers, paperVersionKey, planPaperSend, sendPaperNotice } from "#core/server/utils/meeting-paper-send";
+import { reconcileSignature } from "#core/server/utils/minutes-signature";
 import { reminderSchema } from "#core/server/utils/reminders";
 import { PAPER_PDF_MEETING_FIELDS, paperOrgSpec, storePaperPdf } from "#core/server/utils/meeting-paper-file";
 import { PAPER_FIELDS, PAPERS, paperForWork, paperKindParam, pdfFileIdOf, readPaper, sameInstant, staleError, stampOf } from "#core/server/utils/meeting-papers";
@@ -115,6 +117,14 @@ export default defineEventHandler(async (event) => {
 
   // The PDF, drawn from what was just posted. Its failure is logged inside and never undoes the post.
   const after = { ...row, ...saved };
+  // Reposting changes what the minutes print (the revised date at least, and the approval is gone): a signature
+  // for the earlier version is withdrawn, compared by hash. Nobody is told.
+  if (kind === "minutes" && revising) {
+    await reconcileSignature(
+      { orgId, paperId: String(row.id), meeting, org: rows.org?.[0], kind, status: "posted", blocks: paper.blocks, postedAt: after.posted_at, revisedAt: after.revised_at, approvedAt: null },
+      { withdraw: true }
+    );
+  }
   const pdfId = await storePaperPdf({
     orgId,
     userId: userId ?? "",

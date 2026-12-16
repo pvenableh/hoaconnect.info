@@ -19,6 +19,7 @@ import { chooseRecordUnit } from "#core/shared/units/record-writes";
 import { memberUnitsInOrg } from "#core/server/utils/unit-record-writes";
 import { applyLeaseRequest, type LeaseApproval } from "#core/server/utils/lease-requests";
 import { assertVehicleSpace } from "#core/server/utils/vehicle-space";
+import { recheckSignedMinutes } from "#core/server/utils/minutes-signature";
 
 export const CHANGE_KINDS = ["name", "contact", "mailing_address", "vehicle", "pet", "lease"] as const;
 export const CHANGE_ACTIONS = ["create", "update", "delete"] as const;
@@ -145,6 +146,8 @@ export async function applyChangeRequest(
     await admin.request(
       updateItem("hoa_members", memberId, { first_name: nameField(payload.first_name), last_name: nameField(payload.last_name) })
     );
+    // Minutes print attendees' names: a signature that covered the old name is withdrawn (best-effort, nobody told).
+    if (orgId) await recheckSignedMinutes(orgId, ctx.reviewerUserId ?? "");
     return;
   }
   if (kind === "contact") {

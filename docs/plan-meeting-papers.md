@@ -1,7 +1,7 @@
 # Plan — Meeting papers: agendas and minutes, built from blocks, branded as PDF and email
 
 > Drafted 2026-12-15 against `main` at `8e6bf3ea`.
-> Status: **done** (MP.0 to MP.7, 2026-12-15). Delivery to a real inbox is the one thing not proven
+> Status: **done** (MP.0 to MP.8, 2026-12-15). Delivery to a real inbox is the one thing not proven
 > (Progress, MP.7). How it works now: [spec-meeting-papers.md](spec-meeting-papers.md). Peter settled the four calls in §11 on 2026-12-15, each as recommended.
 > Run by its own conductor, from `main`, one package per commit.
 
@@ -296,13 +296,19 @@ MP.2 and MP.5 are the two large ones. MP.5 depends only on MP.0, so it can be bu
   a changed version can be sent again. **Not proven:** delivery. `OUTBOUND_EMAIL_ONLY_TO` was left on and
   held all 14 messages before SendGrid, and the app counted them as sent. Push reached nobody (0 in every
   run), and the send was not tried with a bounced address.
+- **MP.8, signing (branch `claude/mp-8-signing-7722cf`).** Walked on Harborview Lofts at 1280 and 375: approved as the
+  demo admin; the board member (a director, not an admin) signed from the member's Meetings page and was printed as
+  "Director"; the owner saw the name, role and date and no button; the PDF page was read as an image, signed and then with
+  the blank Secretary and Date lines back after the quorum changed (same file id); signed again as admin ("Administrator").
+  Everything made was removed afterwards, signature rows included. Not walked: the plan refusal (the demo is a free account)
+  and a signature withdrawn by a change made straight to Directus (covered by the tests).
 - **Found and fixed:** a board member who is not an admin could not reach Mark approved (it is now also
   on the Meetings page); an approval could land on changes the approver had not read (now a 409);
   Post could be pressed before the count was in, and then told nobody; callout colours used theme
   variables that do not exist; long paragraphs were clipped in the editor; the PDF printed "Attendee"
   as a role and left single lines alone on a page; the minutes on a phone left out the quorum.
 
-### Signing the minutes (MP.8, added 2026-12-15 on Peter's word)
+### Signing the minutes (MP.8, added 2026-12-15 on Peter's word; **done** 2026-12-15, how it works: spec "Signing the minutes")
 
 Typed-name signing of **approved** minutes, in the way forms are signed (`forms/sign.post.ts`): name, time, IP
 and browser. No drawn signature and no outside service. Paper signing still works: unsigned minutes keep the
@@ -326,7 +332,7 @@ blank lines. It replaces the setting to turn those lines off (§6), which is not
 - The send is logged per person per version, so someone already told is left out of the next count.
 - A demo community is told by bell and push only, so MP.6's "reaches the dry-run count" was checked there
   for those and not for email.
-- The signature lines are always drawn; the setting to turn them off (§6) was not built.
+- The signature lines are always drawn while the minutes are unsigned; the setting to turn them off (§6) was not built. Once signed, the typed signature replaces them.
 
 ### How it is run
 
@@ -355,7 +361,7 @@ posting drafts with the meetings grant, approving by an admin or a board seat on
   blocks are a good target for it and it is a natural paid add-on. Its own plan, after this ships.
 - **Saved templates per community** beyond "the last meeting of this type".
 - **Live meeting mode** (tick items off, time them, vote in the room).
-- **E-signature** on approved minutes. The PDF has signature lines; signing is on paper.
+- **Drawn signatures and outside e-signature services.** Typed-name signing of approved minutes was built as MP.8; paper signing still works.
 - **Comments on a draft** between board members before posting.
 - **Motions as records** that link to polls or votes elsewhere in the app.
 

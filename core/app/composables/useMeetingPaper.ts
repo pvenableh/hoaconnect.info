@@ -8,6 +8,7 @@
  *   keepMine / useTheirs / copyMine   the ways through a conflict, nothing lost
  *   startPost / confirmPost           save first, then the post sheet's confirm, with who it would tell (dry run)
  *   approve                           minutes only: mark the posted minutes approved
+ *   sign                              minutes only: sign approved minutes with a typed name (the server decides who may)
  *   leave guard                       a confirm on route change and the browser's own on unload
  *
  * A page calls it from `<script setup>` (after its own awaits, with the selected
@@ -15,6 +16,7 @@
  */
 import { toast } from "vue-sonner";
 import type { MeetingPaperWork, MeetingPaperWorkResponse } from "#core/shared/meetings/paper/api";
+import type { MinutesSignatureView } from "#core/shared/meetings/paper/signature";
 import { paperIsEmpty, type PaperBlock, type PaperKind } from "#core/shared/meetings/paper/blocks";
 import { paperToPlainText } from "#core/shared/meetings/paper/plain-text";
 import { failureReason } from "#core/shared/failure-reason";
@@ -51,6 +53,11 @@ export function useMeetingPaper(opts: UseMeetingPaperOptions) {
   const paper = ref<MeetingPaperWork | null>(null);
   /** Minutes: the server's word on whether this person may approve them. */
   const mayApprove = ref(false);
+  /** Minutes: who signed them (only while the signature stands), and whether this person may sign now. */
+  const signature = ref<MinutesSignatureView | null>(null);
+  const maySign = ref(false);
+  const signSeen = ref<string | null>(null);
+  const signPlanMessage = ref<string | null>(null);
   const blocks = ref<PaperBlock[]>([]);
   const savedJson = ref("[]");
   const stamp = ref<string | null>(null);
@@ -86,6 +93,24 @@ export function useMeetingPaper(opts: UseMeetingPaperOptions) {
     savedJson.value = JSON.stringify(blocks.value);
   }
 
+  function adoptSigning(res: Pick<MeetingPaperWorkResponse, "signature" | "may_sign" | "sign_seen" | "sign_plan_message">) {
+    signature.value = res.signature ?? null;
+    maySign.value = res.may_sign === true;
+    signSeen.value = res.sign_seen ?? null;
+    signPlanMessage.value = res.sign_plan_message ?? null;
+  }
+
+  /** Read the paper's signing state again (after approving, signing, or a 409). */
+  async function reloadSigning() {
+    try {
+      const res = await $fetch<MeetingPaperWorkResponse>(papersUrl(), { query: { orgId: opts.orgId.value } });
+      adoptSigning(res);
+      mayApprove.value = res.may_approve === true;
+    } catch {
+      /* The page keeps what it had. */
+    }
+  }
+
   async function load() {
     loadError.value = "";
     try {
@@ -101,6 +126,7 @@ export function useMeetingPaper(opts: UseMeetingPaperOptions) {
       const res = await $fetch<MeetingPaperWorkResponse>(papersUrl(), { query: { orgId } });
       adopt(res.paper, res.seed ?? []);
       mayApprove.value = res.may_approve === true;
+      adoptSigning(res);
       conflict.value = null;
     } catch (e) {
       loadError.value = failureReason(e, `Couldn't open these ${word}. Try again.`);
@@ -252,7 +278,27 @@ export function useMeetingPaper(opts: UseMeetingPaperOptions) {
         return false;
       }
     });
-    if (done) toast.success("Minutes marked approved");
+    if (done) {
+      toast.success("Minutes marked approved");
+      await reloadSigning();
+    }
+    return !!done;
+  }
+
+  // ---- Sign (minutes) ----
+  const signing = useSaving();
+  async function sign(signedName: string): Promise<boolean> {
+    const done = await signing.run("sign", async () => {
+      try {
+        await $fetch(papersUrl("/sign"), { method: "POST", body: { orgId: opts.orgId.value, signedName, seen: signSeen.value } });
+        return true;
+      } catch (e) {
+        toast.error(failureReason(e, "Couldn't sign the minutes. Try again."));
+        return false;
+      }
+    });
+    await reloadSigning();
+    if (done) toast.success("Minutes signed");
     return !!done;
   }
 
@@ -288,6 +334,12 @@ export function useMeetingPaper(opts: UseMeetingPaperOptions) {
     members,
     paper,
     mayApprove,
+    signature,
+    maySign,
+    signPlanMessage,
+    signing,
+    sign,
+    reloadSigning,
     blocks,
     savedJson,
     stamp,

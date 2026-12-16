@@ -353,7 +353,16 @@ export function drawMeetingPaper(pdf: jsPDF, ctx: PaperPdfContext, layout: Paper
     flow = false;
   }
 
-  if (layout.signatures.length) {
+  if (layout.signedLine) {
+    // Signed minutes: the typed signature takes the place of the blank Secretary and Date lines.
+    const lines = pdf.splitTextToSize(pdfText(layout.signedLine), WIDTH) as string[];
+    const h = 20 + lines.length * 14;
+    if (y + 24 + h > BOTTOM) newPage();
+    y += 30;
+    stroke(MARGIN, y, RIGHT, y, INK, 0.75);
+    lines.forEach((l, i) => text(l, MARGIN, y + 16 + i * 14, 11, INK, { bold: true }));
+    y += h;
+  } else if (layout.signatures.length) {
     const h = 64;
     if (y + 24 + h > BOTTOM) newPage();
     y += 30;

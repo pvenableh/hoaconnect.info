@@ -26,7 +26,7 @@
         <span v-if="f.icon" class="shrink-0 t-text-accent-tertiary"><Icon :name="f.icon" class="w-5 h-5" /></span>
         <div class="min-w-0">
           <p v-if="f.title" class="text-[0.95rem] font-medium t-text mb-0.5">{{ f.title }}</p>
-          <p class="text-[0.9375rem] leading-relaxed t-text-secondary">{{ f.text }}</p>
+          <p class="leading-relaxed t-text-secondary" :class="roomy ? 'text-base' : 'text-[0.9375rem]'">{{ f.text }}</p>
         </div>
       </div>
     </template>
@@ -36,11 +36,11 @@
       <div
         v-for="(f, i) in features"
         :key="i"
-        class="reveal flex items-center gap-4 py-2.5"
-        :class="f.wide ? 'sm:col-span-full' : ''"
+        class="reveal flex"
+        :class="[f.wide ? 'sm:col-span-full' : '', roomy ? 'items-start gap-6.5' : 'items-center gap-4 py-2.5']"
       >
-        <span class="w-1.5 h-1.5 rounded-full t-bg-accent shrink-0" />
-        <span class="text-[0.9375rem] t-text-secondary">{{ f.text }}</span>
+        <span class="w-1.5 h-1.5 rounded-full t-bg-accent shrink-0" :class="roomy ? 'mt-2' : ''" />
+        <span class="t-text-secondary" :class="roomy ? 'text-base' : 'text-[0.9375rem]'">{{ f.text }}</span>
       </div>
     </template>
 
@@ -49,7 +49,7 @@
       <div
         v-for="(f, i) in features"
         :key="i"
-        class="reveal p-6 t-bg-subtle"
+        class="reveal landing-panel p-6"
         :class="f.wide ? 'sm:col-span-full' : ''"
       >
         <div class="flex items-start gap-4">
@@ -67,7 +67,7 @@
       <div
         v-for="(f, i) in features"
         :key="i"
-        class="reveal aspect-square t-bg-subtle flex flex-col items-center justify-center text-center p-3"
+        class="reveal landing-tile aspect-square flex flex-col items-center justify-center text-center p-3"
         :class="f.wide ? 'sm:col-span-full aspect-auto py-8' : ''"
       >
         <Icon v-if="f.icon" :name="f.icon" class="w-6 h-6 t-text-muted mb-2" />
@@ -85,6 +85,8 @@ const props = defineProps<{
   features: LandingFeature[];
   featureStyle: FeatureStyle;
   columns: number;
+  /** The list is the whole section: 16px items with more air between them. */
+  roomy?: boolean;
 }>();
 
 // Static column classes so Tailwind keeps them; gap varies by style.
@@ -101,7 +103,9 @@ const GAP: Record<FeatureStyle, string> = {
   tiles: "gap-4",
 };
 const wrapClass = computed(() => {
-  const cols = props.featureStyle === "list" && props.columns === 1 ? "grid-cols-1" : COLS[props.columns] || COLS[2];
-  return `grid ${cols} ${GAP[props.featureStyle] || "gap-6"}`;
+  // One column of list rows carries its own padding and hairlines, so no gap.
+  if (props.featureStyle === "list" && props.columns === 1) return "grid grid-cols-1";
+  const gap = props.roomy && props.featureStyle === "bullets" ? "gap-x-8 gap-y-4" : GAP[props.featureStyle] || "gap-6";
+  return `grid ${COLS[props.columns] || COLS[2]} ${gap}`;
 });
 </script>

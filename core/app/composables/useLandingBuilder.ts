@@ -39,6 +39,7 @@ export function makeContentBlock(layout: ContentLayout = "text-image"): LandingB
     tagline: "",
     images: [],
     stats: [],
+    lists: [],
     features: [],
     feature_style: "list" as FeatureStyle,
     feature_columns: 2,

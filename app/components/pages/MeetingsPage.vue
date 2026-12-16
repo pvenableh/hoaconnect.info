@@ -128,16 +128,22 @@ const viewerPath = (id: string, present = false) => buildOrgPath(presentationsBa
 const papers = ref<{ agenda: PostedPaper | null; minutes: PostedPaper | null }>({ agenda: null, minutes: null });
 /** The server says this person may approve minutes (an admin or a board seat). */
 const mayApprove = ref(false);
+/** Signing, from the minutes read: the server says whether this person may sign now, with the token for what they are shown. */
+const sign = ref<{ may: boolean; seen: string | null; planMessage: string | null }>({ may: false, seen: null, planMessage: null });
 let paperRead = 0;
 async function loadPapers(m: any) {
   const token = ++paperRead;
   papers.value = { agenda: null, minutes: null };
   mayApprove.value = false;
+  sign.value = { may: false, seen: null, planMessage: null };
   if (!orgId.value || !m?.id) return;
   const read = async (kind: "agenda" | "minutes") => {
     try {
       const res = await $fetch<MeetingPaperMemberResponse | MeetingPaperWorkResponse>(`/api/org/meetings/${m.id}/papers/${kind}`, { query: { orgId: orgId.value } });
-      if (kind === "minutes" && token === paperRead) mayApprove.value = res.may_approve === true;
+      if (kind === "minutes" && token === paperRead) {
+        mayApprove.value = res.may_approve === true;
+        sign.value = { may: res.may_sign === true, seen: res.sign_seen ?? null, planMessage: res.sign_plan_message ?? null };
+      }
       return postedPaperOf(res);
     } catch {
       // No paper (or the read failed): the meeting's old text still shows.
@@ -204,6 +210,28 @@ async function approveMinutes(date: string, atMeeting: string | null) {
   if (!ok) return;
   showApprove.value = false;
   toast.success("Minutes marked approved");
+  if (selected.value?.id === meeting.id) await loadPapers(meeting);
+}
+
+// Signing approved minutes with a typed name, in the same two places as approving.
+const signing = useSaving();
+const showSign = ref(false);
+const canSign = computed(() => sign.value.may && papers.value.minutes?.status === "approved" && !papers.value.minutes?.signature);
+async function signMinutes(signedName: string) {
+  const meeting = selected.value;
+  if (!meeting) return;
+  const ok = await signing.run("sign", async () => {
+    try {
+      await $fetch(`/api/org/meetings/${meeting.id}/papers/minutes/sign`, { method: "POST", body: { orgId: orgId.value, signedName, seen: sign.value.seen } });
+      return true;
+    } catch (e) {
+      toast.error(failureReason(e, "Couldn't sign the minutes. Try again."));
+      return false;
+    }
+  });
+  showSign.value = false;
+  if (ok) toast.success("Minutes signed");
+  // Whatever happened, read the minutes again: a refused signature has a new version to read first.
   if (selected.value?.id === meeting.id) await loadPapers(meeting);
 }
 
@@ -345,12 +373,17 @@ useMarkItemRead("hoa_meetings", () =>
               :revised-at="papers.minutes.revisedAt"
               :approved-at="papers.minutes.approvedAt"
               :quorum="papers.minutes.quorum"
+              :signed-line="papers.minutes.signature?.line"
             >
               <template v-if="paperPdfHref('minutes')" #actions>
                 <a :href="paperPdfHref('minutes')!" class="app-hit t-accent-app underline text-sm" data-testid="paper-pdf">Minutes (PDF)</a>
                 <AppButton v-if="canApprove" type="button" variant="outline" size="sm" class="ml-4" data-testid="minutes-approve" @click="showApprove = true">
                   <Icon name="lucide:badge-check" class="size-4" aria-hidden="true" />Mark approved
                 </AppButton>
+                <AppButton v-if="canSign" type="button" variant="outline" size="sm" class="ml-4" data-testid="minutes-sign" @click="showSign = true">
+                  <Icon name="lucide:pen-line" class="size-4" aria-hidden="true" />Sign minutes
+                </AppButton>
+                <p v-if="sign.planMessage && papers.minutes.status === 'approved' && !papers.minutes.signature" class="type-meta mt-2" data-testid="minutes-sign-plan">{{ sign.planMessage }}</p>
               </template>
             </MeetingPaperView>
             <p v-else class="whitespace-pre-line text-sm t-text-secondary">{{ selectedMinutes }}</p>
@@ -424,6 +457,7 @@ useMarkItemRead("hoa_meetings", () =>
     </AppBottomSheet>
 
     <MeetingPaperApproveSheet v-model:open="showApprove" :meetings="approveChoices" :saving="approving.is('approve')" :root="approving.root" @confirm="approveMinutes" />
+    <MeetingPaperSignSheet v-model:open="showSign" :saving="signing.is('sign')" :root="signing.root" @confirm="signMinutes" />
 
     <AppBottomSheet :open="!!rsvpId" title="Are you coming?" :confirm-discard="false" @update:open="(v: boolean) => !v && (rsvpId = null)">
       <HomeRsvp v-if="rsvpId" :meeting-id="rsvpId" />
