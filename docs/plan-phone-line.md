@@ -23,7 +23,7 @@ Earnest's phone feature is much larger than this. HOA Connect takes the provisio
 | Monthly spend limit with Twilio usage triggers at 80% and 100%; blocked means voicemail only | `server/utils/phone-account.ts`, `server/api/twilio/usage-trigger.post.ts` |
 | Voice menu, forward, fall back to voicemail, transcription, call log | `server/api/twilio/voice.post.ts`, `handle-key`, `dial-complete`, `voicemail-complete`, `transcription`, `status-callback` |
 | Recording playback through an ownership-checked proxy | `server/utils/phone-recordings.ts` |
-| Spoken prompts in an ElevenLabs voice, rendered to MP3 once when the text is saved and played to the caller; Twilio's built-in voice is the fallback | `server/utils/phone-voice.ts`, `server/api/org/[id]/phone/voice-preview.post.ts` |
+| Spoken prompts: Twilio's built-in voice as the standard, and an ElevenLabs voice as a paid extra, rendered to MP3 once when the text is saved and played to the caller | `server/utils/phone-voice.ts`, `server/api/org/[id]/phone/voice-preview.post.ts` |
 | Number helpers (`toE164`, `isDialableNumber`) | `shared/phone.ts` |
 | Tests as a model | `tests/server/phone-lines`, `twilio-webhook`, `phone-voice-webhook`, `phone-guardrails` |
 
@@ -61,7 +61,10 @@ Three things are done differently from Earnest, on purpose:
 9. Turning the add-on off suspends the sub-account at once. The number is kept for 30 days, then released by a daily cron. Turning it back on within 30 days restores it.
 10. Demo orgs cannot buy a number (the toggle already refuses demo orgs). 1033 Lenox is never emailed, so no walk or seed puts it on a line.
 11. Calls are not recorded. Only voicemails are.
-12. The admin picks one voice for the line from a short list of ElevenLabs voices and can hear a preview. The greeting, each menu label and the after-hours message are rendered to audio when saved, never during a call. If a prompt has no audio (a render failed, or no ElevenLabs key is set), the caller hears the same text in Twilio's built-in voice, so a call never fails on a voice.
+12. **Standard voice** comes with the phone line: every prompt is spoken in Twilio's built-in voice, at no extra charge.
+13. **Custom voice** is a second add-on, key `phone_voice`, and can only be turned on while `phone_line` is on. With it the admin picks one voice for the line from a short list of ElevenLabs voices. The greeting, each menu label and the after-hours message are rendered to audio when saved, never during a call.
+14. Anyone with the phone line can hear a preview of the custom voices, with a fixed sample sentence, before paying. Rendering the community's own text needs the add-on.
+15. A prompt with no audio (a failed render, no ElevenLabs key, or the custom voice turned off) is spoken in the standard voice, so a call never fails on a voice. Turning `phone_voice` off switches the line to the standard voice at once and keeps the rendered audio and the voice choice, so turning it back on costs no new render. Turning `phone_line` off turns `phone_voice` off with it.
 
 ## 4. Data
 
@@ -90,7 +93,7 @@ New code lives in the `core` layer.
 - `core/server/api/cron/phone-release.ts` with a `vercel.json` entry, behind `CRON_SECRET`.
 - `core/server/emails/voicemail.mjml`.
 - `app/pages/[slug]/admin/phone/index.vue` and `app/components/PhoneLine/`.
-- Env (names only): `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `ELEVENLABS_API_KEY`, `PHONE_MONTHLY_LIMIT_USD`, `STRIPE_PRICE_ADDON_PHONE_LINE_{TEST,LIVE}` and `…_YEARLY_{TEST,LIVE}`. Added to `.env.example` and `core/nuxt.config.ts` runtime config.
+- Env (names only): `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `ELEVENLABS_API_KEY`, `PHONE_MONTHLY_LIMIT_USD`, `STRIPE_PRICE_ADDON_PHONE_LINE_{TEST,LIVE}` and `STRIPE_PRICE_ADDON_PHONE_VOICE_{TEST,LIVE}`, each with its `…_YEARLY_{TEST,LIVE}` pair. Added to `.env.example` and `core/nuxt.config.ts` runtime config.
 - Dependency: `twilio` (server SDK, same major as Earnest's `^5.13`).
 
 The buy webhook URL carries the line id (`/api/twilio/voice?line=<id>`), as in Earnest, so the row is created before the Twilio call.
@@ -105,12 +108,12 @@ Each is one commit to local `main` with its own route-specific checks. The full 
 | PH.1 | **Schema script.** `scripts/create-phone-line.ts` and a `pnpm create:phone-line` entry. Show the dry run. **Stops for Peter to apply.** Then types, layout snapshot, export registry. | Sonnet, then Haiku for the regeneration | 60k | Dry run is clean; after the apply, `generate:types` and `snapshot:layout` are committed and the export test passes. |
 | PH.2 | **Shared core.** `core/shared/phone/` with tests in `tests/shared/phone/`. | Sonnet | 100k | Menu resolution (seat follows the current term, missing number falls to voicemail), TwiML builders, quiet hours and limits are all tested. |
 | PH.3 | **Twilio plumbing.** `twilio-master.ts`, `twilio-webhook.ts`, `phone-account.ts`, env and runtime config, the `twilio` dependency. | Sonnet | 150k | Tests cover sub-account create and reuse, signature accept and reject (including a wrong-account token), usage trigger set-up, and the blocked state. |
-| PH.4 | **Add-on.** `phone_line` in `ADDONS`, prices, `addon.post.ts`, suspend on off and resume on on, the same side effect in the Stripe webhook reconcile. | Sonnet | 100k | Toggle tests pass for on, off, demo org, free org and missing price; the add-on shows in the subscription card. |
+| PH.4 | **Add-ons.** `phone_line` and `phone_voice` in `ADDONS`, prices, `addon.post.ts` for both, suspend on off and resume on on, `phone_voice` refused without `phone_line` and dropped with it, the same side effects in the Stripe webhook reconcile. | Sonnet | 120k | Toggle tests pass for on, off, demo org, free org and missing price, for both keys; voice without line is refused; line off removes both subscription items; both show in the subscription card. |
 | PH.5 | **Org API.** Search, buy, edit, release, directory entries, call list, heard, recording proxy. | Sonnet | 150k | Route tests cover role-then-add-on order, buy rollback on Twilio failure, one-line limit, and that no response to a non-admin holds a phone number. |
 | PH.6 | **Voice webhooks.** The six `api/twilio` routes and `phone_calls` logging, once per CallSid. | Sonnet | 150k | Route tests walk: menu, key to a seat, no answer to voicemail, quiet hours, blocked month, unknown line, bad signature (403, empty TwiML). |
-| PH.6v | **Voices.** `phone-voice.ts` (render on save, re-render only when the text or voice changes), the preview route, the signed audio route, and the webhooks play audio where it exists and speak the text where it does not. | Sonnet | 100k | Tests cover render on save, no re-render for unchanged text, fallback to spoken text on a failed render or missing key, and a rejected unsigned audio request. |
+| PH.6v | **Voices.** `phone-voice.ts` (render on save, re-render only when the text or voice changes), the preview route (fixed sample, open to any phone line), the signed audio route, and the webhooks play audio only while `phone_voice` is on and speak the text otherwise. Rendering is gated by `requireAddon(phone_voice)`. | Sonnet | 110k | Tests cover render on save, no re-render for unchanged text, a 402 on render without the add-on, the standard voice on a failed render, a missing key or the add-on off, and a rejected unsigned audio request. |
 | PH.7 | **Voicemail delivery.** `notify()` event, `voicemail.mjml`, notification preference entry. | Sonnet | 80k | The target gets a bell row and an email with the transcript; a voicemail-only entry reaches all admins; the demo community sends nothing. |
-| PH.8 | **Admin page.** Get-a-number sheet, greeting and quiet hours, voice picker with preview, directory editor, call list with voicemail playback, usage meter. Follows `docs/ux-standards.md`. | Sonnet | 180k | Component tests pass, `pnpm audit:all` passes, the page is walked in the browser against stubbed routes at phone and desktop widths. |
+| PH.8 | **Admin page.** Get-a-number sheet, greeting and quiet hours, the standard or custom voice choice (with previews, and the custom voice offered as an upgrade when it is off), directory editor, call list with voicemail playback, usage meter. Follows `docs/ux-standards.md`. | Sonnet | 180k | Component tests pass, `pnpm audit:all` passes, the page is walked in the browser against stubbed routes at phone and desktop widths. |
 | PH.9 | **Finish.** The number on the board page and public site when `show_on_site` is on, the release cron, release notes entry, `docs/phone-line.md` runbook (Twilio set-up, env, the live walk). | Sonnet; Haiku for the runbook | 80k | Cron test passes; runbook lists every step Peter does by hand. |
 | PH.10 | **Review.** Read every diff as a whole, security pass over the public webhooks and the token's storage, full `pnpm test`, then `pnpm typecheck` alone with `NODE_OPTIONS=--max-old-space-size=8192`, `pnpm lint`, `pnpm build`. Fix or send back. **Stops for Peter: the live walk.** | Opus | 150k | All gates pass and the live-walk checklist is ready. |
 
@@ -145,7 +148,7 @@ The rules are `docs/plan-payments-easy.md` §7, with these points for this plan:
 7. **Start next-package sessions while Peter is at the machine.** Over Remote Control a chained start is refused, so at each stop the conductor names every session it will need next.
 8. Per package: its own tests, lint on touched files, `pnpm audit:all`. Commit to local `main`, never push.
 
-No package talks to Twilio or Stripe for real. Tests stub the Twilio client. Tests stub ElevenLabs too. The live walk is Peter's, on a test org, and it costs real money (about $1.15 for the number), so it needs: Twilio credentials and an ElevenLabs key in the env, test-mode Stripe prices for the add-on, and a deployed URL Twilio can reach.
+No package talks to Twilio or Stripe for real. Tests stub the Twilio client. Tests stub ElevenLabs too. The live walk is Peter's, on a test org, and it costs real money (about $1.15 for the number), so it needs: Twilio credentials and an ElevenLabs key in the env, test-mode Stripe prices for both add-ons, and a deployed URL Twilio can reach.
 
 ## 8. Calls, settled unless Peter changes them
 
@@ -156,7 +159,7 @@ No package talks to Twilio or Stripe for real. Tests stub the Twilio client. Tes
 | Texting | Out of v1 | A2P 10DLC registration is the largest and slowest part of Earnest's feature, and `plan-payhoa-parity.md` Phase 7 already owns SMS. It will reuse this plan's sub-account. |
 | Lines per org | One | Simpler to sell and to explain. `phone_lines` is a collection, so more can come later. |
 | Who can be in the directory | Anyone an admin adds; no member-side consent switch | The person's number is never revealed, and an admin can already see it. |
-| Voices | ElevenLabs for every prompt, rendered on save; one voice per line | Rendering on save costs a few cents per community, not per call, and a call never waits on ElevenLabs. |
+| Voices | Standard voice included; custom ElevenLabs voice is its own add-on at $6 a month, $60 a year; one voice per line | Rendering on save costs a few cents per community, not per call, so the extra is nearly all margin, and a call never waits on ElevenLabs. |
 | Number kept after turning off | 30 days | A lapsed card should not lose a community its published number. |
 
 ## 9. Left out, on purpose
