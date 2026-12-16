@@ -99,7 +99,7 @@ export function getSubClient(subAccountSid: string): Client {
 // ---- Errors ------------------------------------------------------------------
 
 export interface TwilioFailure {
-  /** What the route answers: `number_taken` for 21422 or 21452, else `provider`. */
+  /** What the route answers: `number_taken` for 21422, else `provider`. */
   reason: "number_taken" | "provider";
   /** Twilio's own code, for the server log. */
   code: number | null;
@@ -107,12 +107,12 @@ export interface TwilioFailure {
   status: number | null;
 }
 
-/** Sort a Twilio error. Any code not recognised is `provider` (spec §18: 21422 and 21452 are from memory). */
+/** Sort a Twilio error. Any code not recognised is `provider` (21452 is "no numbers in that area code", not a taken number). */
 export function classifyTwilioError(e: unknown): TwilioFailure {
   const err = e as { code?: unknown; status?: unknown };
   const code = typeof err?.code === "number" ? err.code : Number.isFinite(Number(err?.code)) && err?.code !== "" && err?.code != null ? Number(err.code) : null;
   const status = typeof err?.status === "number" ? err.status : null;
-  return { reason: code === 21422 || code === 21452 ? "number_taken" : "provider", code, status };
+  return { reason: code === 21422 ? "number_taken" : "provider", code, status };
 }
 
 /** Log a Twilio failure as its code and status only: never a message, field or credential. */
@@ -248,8 +248,8 @@ export async function searchNumbers(areaCode: string): Promise<NumberOffer[]> {
  * Buy `phoneNumber` on the community's sub-account and point its voice URL at
  * the line (`{u}/voice?line=L`, POST). Returns the `PN…` SID.
  *
- * Throws what Twilio throws: sort it with `classifyTwilioError` (21422 and
- * 21452 are `number_taken`, anything else `provider`) and log it with
+ * Throws what Twilio throws: sort it with `classifyTwilioError` (21422 is
+ * `number_taken`, anything else `provider`) and log it with
  * `logTwilioFailure`. Make the sub-account first with `getOrCreateSubAccount`;
  * this does it too, so a caller needs no separate step, but it is a separate
  * failure point (spec §10.4 steps 3 and 4 roll back the same way).

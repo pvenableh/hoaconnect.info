@@ -529,6 +529,8 @@ interface PhoneCall {
 | | 409 `has_line` | Your community already has a number. |
 | | 409 `setting_up` | A number is already being set up. Give it a few minutes. |
 | | 409 `number_taken` | Someone just took that number. Pick another. |
+| | 502 `setup_unfinished` (Twilio didn't answer) | The phone company didn't confirm your number. Give it a few minutes, then check here again. |
+| | 500 `setup_unfinished` (bought, not saved) | Your number was bought but we couldn't finish setting it up. It will finish on its own in a few minutes. |
 | `line` PATCH, `entries` writes, `voice-render` | 409 `no_line` | Choose a number first. |
 | `line` PATCH | 400 `greeting` / `after_hours` | Keep the greeting under 300 characters. / Keep the message under 300 characters. |
 | | 400 `quiet_hours` | Choose a start and an end. / The start and end can't be the same. |
@@ -548,7 +550,7 @@ interface PhoneCall {
 
 ### 10.4 How the writes work
 
-**Buy.** (1) Check `configured`. (2) Claim the row: create `phone_lines` as `pending` with the wanted number, or move a `released` row to `pending`. A unique violation is `has_line`. An existing `pending` row younger than 5 minutes is `setting_up`; an older one is recovered first (§11.5). (3) `getOrCreateSubAccount(orgId)`. (4) `incomingPhoneNumbers.create({ phoneNumber, friendlyName, voiceUrl, voiceMethod: "POST" })`. (5) `ensureUsageTriggers`; a failure is logged, not fatal. (6) Write `active`, the number's SID, `purchased_by`, `purchased_at`. If 3 or 4 fails: delete the row if it was new, or put it back to `released`. If 6 fails: leave it `pending`; the sweep finishes it. Twilio error 21422 or 21452 is `number_taken`; others are `provider`, with Twilio's code in the server log.
+**Buy.** (1) Check `configured`. (2) Claim the row: create `phone_lines` as `pending` with the wanted number, or move a `released` row to `pending`. A unique violation is `has_line`. An existing `pending` row younger than 5 minutes is `setting_up`; an older one is recovered first (§11.5). (3) `getOrCreateSubAccount(orgId)`. (4) `incomingPhoneNumbers.create({ phoneNumber, friendlyName, voiceUrl, voiceMethod: "POST" })`. (5) `ensureUsageTriggers`; a failure is logged, not fatal. (6) Write `active`, the number's SID, `purchased_by`, `purchased_at`. If 3 or 4 fails: delete the row if it was new, or put it back to `released`. If 6 fails: leave it `pending`; the sweep finishes it. If Twilio's answer to 4 is unknown (no reply, or a 5xx), the number may be ours: leave the row `pending` for the sweep and answer 502 `setup_unfinished`, as when 6 fails. Twilio error 21422 is `number_taken`; others are `provider`, with Twilio's code in the server log.
 
 **Sub-account.** `getOrCreateSubAccount`: use the row's SID if there is one. If the *read* fails, throw; never treat a failed read as "none". Otherwise look for an existing account named `HOA Connect {org id}` (left by a failed save), else create it. Seal the token, then write the row.
 
@@ -960,4 +962,4 @@ Not stated in the docs, and how this spec stays safe:
 | What a caller hears from a suspended account | Our own line covers the gap until Twilio suspends (§8) |
 | Whether a new Twilio account needs a customer profile to buy numbers | `provider` error with the code logged; runbook item |
 
-Error codes 21422 and 21452 (§10.4) come from memory, not from these pages. PH.5 checks them; any unrecognised code falls back to `provider`.
+PH.5 checked the error codes of §10.4: 21422 is a number that is no longer available; 21452 is an area code with no numbers, so it is `provider`, like any unrecognised code.

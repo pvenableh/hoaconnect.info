@@ -23,7 +23,7 @@ export default defineEventHandler(async (event) => {
   const line = rows.line[0] as { id: string; state: string; phone_number?: string | null; twilio_number_sid?: string | null } | undefined;
   if (!line || line.state === "released" || !line.phone_number) throw phoneError(409, "Choose a number first.", "no_line");
   if (String(query.confirm ?? "") !== line.phone_number) throw phoneError(400, "That isn't this community's number.", "confirm");
-  if (!line.twilio_number_sid) throw phoneError(409, "A number is already being set up. Give it a few minutes.", "setting_up");
+  if (line.state === "pending" || !line.twilio_number_sid) throw phoneError(409, "A number is already being set up. Give it a few minutes.", "setting_up");
 
   try {
     await releaseNumber(orgId, line.twilio_number_sid);

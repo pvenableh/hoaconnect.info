@@ -11,6 +11,7 @@ const tw = vi.hoisted(() => ({
   configured: true,
   searchNumbers: vi.fn(),
   buyNumber: vi.fn(),
+  getOrCreateSubAccount: vi.fn(),
   releaseNumber: vi.fn(),
   findOwnedNumber: vi.fn(),
   ensureUsageTriggers: vi.fn(async () => true),
@@ -24,9 +25,10 @@ vi.mock("#core/server/utils/twilio-master", () => ({
   isPhoneConfigured: () => tw.configured,
   searchNumbers: (...a: unknown[]) => tw.searchNumbers(...a),
   buyNumber: (...a: unknown[]) => tw.buyNumber(...a),
+  getOrCreateSubAccount: (...a: unknown[]) => tw.getOrCreateSubAccount(...a),
   releaseNumber: (...a: unknown[]) => tw.releaseNumber(...a),
   findOwnedNumber: (...a: unknown[]) => tw.findOwnedNumber(...a),
-  logTwilioFailure: (_w: string, e: any) => ({ code: e?.code ?? null, status: e?.status ?? null, reason: "provider" }),
+  logTwilioFailure: (_w: string, e: any) => ({ code: typeof e?.code === "number" ? e.code : null, status: e?.status ?? null, reason: "provider" }),
 }));
 vi.mock("#core/server/utils/phone-account", () => ({
   PHONE_ACCOUNT_FIELDS: ["id", "organization", "twilio_subaccount_sid", "twilio_subaccount_status", "suspended_at", "monthly_limit_usd", "usage_month", "usage_usd", "blocked_month"],
@@ -67,12 +69,13 @@ beforeEach(() => {
   stubPhoneGlobals();
   reset();
   tw.configured = true;
-  for (const f of [tw.searchNumbers, tw.buyNumber, tw.releaseNumber, tw.findOwnedNumber, tw.ensureUsageTriggers, tw.refreshUsage, tw.renderLineVoice]) f.mockClear();
+  for (const f of [tw.searchNumbers, tw.buyNumber, tw.getOrCreateSubAccount, tw.releaseNumber, tw.findOwnedNumber, tw.ensureUsageTriggers, tw.refreshUsage, tw.renderLineVoice]) f.mockClear();
   tw.searchNumbers.mockResolvedValue([
     { number: "+15105550150", label: "(510) 555-0150", place: "Oakland, CA" },
     { number: "+18765550100", label: "(876) 555-0100", place: "Kingston" },
   ]);
   tw.buyNumber.mockImplementation(async (_o: string, i: any) => ({ sid: NUMBER_SID, phoneNumber: i.phoneNumber }));
+  tw.getOrCreateSubAccount.mockResolvedValue({ accountSid: SUB_SID });
   tw.releaseNumber.mockResolvedValue(undefined);
   tw.findOwnedNumber.mockResolvedValue(null);
   fetchMock.mockReset();
@@ -289,6 +292,31 @@ describe("POST /line", () => {
     for (const n of ["+1510555", "+18765550100", "nope"]) expect((await fail(buy(n))).data.reason).toBe("bad_number");
     tw.configured = false;
     expect((await fail(buy())).data.reason).toBe("not_configured");
+  });
+  it("no answer to the purchase keeps the row for the sweep: the number may be ours", async () => {
+    noLine();
+    for (const e of [{ code: "ECONNABORTED" }, { status: 503 }]) {
+      tw.buyNumber.mockRejectedValue(e);
+      const f = await fail(buy());
+      expect([f.statusCode, f.data.reason]).toEqual([502, "setup_unfinished"]);
+      expect(line()).toMatchObject({ state: "pending", phone_number: "+15105550150" });
+      noLine();
+    }
+  });
+  it("a failure before the purchase puts the row back, whatever it was", async () => {
+    noLine();
+    tw.getOrCreateSubAccount.mockRejectedValue({ code: "ECONNABORTED" });
+    expect((await fail(buy())).data.reason).toBe("provider");
+    expect(line()).toBeUndefined();
+    expect(tw.buyNumber).not.toHaveBeenCalled();
+  });
+  it("two purchases at once on a released line buy one number", async () => {
+    Object.assign(line()!, { state: "released", phone_number: null, twilio_number_sid: null });
+    const done = await Promise.allSettled([buy("+15105550150"), buy("+15105550151")]);
+    expect(done.map((d) => d.status).sort()).toEqual(["fulfilled", "rejected"]);
+    expect((done.find((d) => d.status === "rejected") as any).reason.data.reason).toBe("setting_up");
+    expect(tw.buyNumber).toHaveBeenCalledTimes(1);
+    expect(line()).toMatchObject({ state: "active", twilio_number_sid: NUMBER_SID });
   });
   it("a failed final write leaves it pending and says so", async () => {
     noLine();

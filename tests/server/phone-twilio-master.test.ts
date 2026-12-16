@@ -143,9 +143,9 @@ describe("numbers", () => {
     expect(twilio.ctorArgs.at(-1)!.opts).toEqual({ accountSid: SUB_SID });
   });
 
-  it("sorts Twilio's failures: 21422 and 21452 are number_taken, the rest provider", () => {
+  it("sorts Twilio's failures: 21422 is number_taken, the rest provider", () => {
     expect(m.classifyTwilioError({ code: 21422, status: 400 })).toEqual({ reason: "number_taken", code: 21422, status: 400 });
-    expect(m.classifyTwilioError({ code: 21452 }).reason).toBe("number_taken");
+    expect(m.classifyTwilioError({ code: 21452 }).reason).toBe("provider");
     expect(m.classifyTwilioError({ code: 20003, status: 401 }).reason).toBe("provider");
     expect(m.classifyTwilioError(new Error("boom"))).toEqual({ reason: "provider", code: null, status: null });
   });

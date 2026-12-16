@@ -6,8 +6,13 @@
  * 1. Claim the line row as `pending` (new, or a `released` one reused). A
  *    pending row under 5 minutes old is `setting_up`; an older one is
  *    recovered first (the number may already be ours).
- * 2. `buyNumber` (sub-account, then the number). A failure puts the row back:
- *    deleted if it was new, `released` if reused.
+ *    A reused row has no unique index to stop two requests at once, so each
+ *    writes its own claim mark in `twilio_number_sid` and only the one whose
+ *    mark is still there goes on to buy.
+ * 2. The sub-account, then `buyNumber`. A refusal puts the row back: deleted if
+ *    it was new, `released` if reused. No answer from Twilio to the purchase (a
+ *    timeout, a 5xx) is not a refusal: the number may be ours and costing
+ *    money, so the row stays `pending` and the sweep settles it.
  * 3. Usage triggers (a failure is logged only), then `active`.
  *    If that last write fails the row stays `pending` and the sweep finishes it.
  *
@@ -15,12 +20,13 @@
  * "no numbers in that area code", not a taken number, so it is `provider`
  * (spec §10.4 had it as `number_taken` from memory).
  */
+import { randomBytes } from "node:crypto";
 import { createItem, deleteItem, readItems, updateItem } from "@directus/sdk";
 import { requireAddon } from "#core/server/utils/addons";
 import { ensureUsageTriggers } from "#core/server/utils/phone-account";
 import { requirePhoneAdmin } from "#core/server/utils/phone-line";
 import { isStalePending, loadPhoneState, phoneError, phoneOrgId, recoverStalePurchase } from "#core/server/utils/phone-state";
-import { buyNumber, isPhoneConfigured, logTwilioFailure } from "#core/server/utils/twilio-master";
+import { buyNumber, getOrCreateSubAccount, isPhoneConfigured, logTwilioFailure } from "#core/server/utils/twilio-master";
 import { isDialableNumber, toE164 } from "#core/shared/phone/numbers";
 
 const uniqueField = (e: any): string | null => {
@@ -58,13 +64,18 @@ export default defineEventHandler(async (event) => {
   let lineId: string;
   try {
     if (line) {
-      await directus.request((updateItem as any)("phone_lines", line.id, { state: "pending", state_changed_at: now, phone_number: number }));
+      const mark = `claim-${randomBytes(12).toString("hex")}`;
+      await directus.request((updateItem as any)("phone_lines", line.id, { state: "pending", state_changed_at: now, phone_number: number, twilio_number_sid: mark }));
+      const held = ((await directus.request((readItems as any)("phone_lines", { filter: { id: { _eq: line.id } }, fields: ["twilio_number_sid"], limit: 1 }))) as any[])?.[0];
+      // Another request claimed it after us: that one buys, and the row is its to put back.
+      if (held?.twilio_number_sid !== mark) throw phoneError(409, "A number is already being set up. Give it a few minutes.", "setting_up");
       lineId = line.id;
     } else {
       const made = (await directus.request((createItem as any)("phone_lines", { organization: orgId, state: "pending", state_changed_at: now, phone_number: number }))) as { id: string };
       lineId = made.id;
     }
   } catch (e: any) {
+    if (e?.data?.reason) throw e;
     const field = uniqueField(e);
     if (field === "phone_number") throw phoneError(409, "Someone just took that number. Pick another.", "number_taken");
     if (field) throw phoneError(409, "Your community already has a number.", "has_line");
@@ -74,19 +85,30 @@ export default defineEventHandler(async (event) => {
   const rollback = async () => {
     try {
       if (isNew) await directus.request((deleteItem as any)("phone_lines", lineId));
-      else await directus.request((updateItem as any)("phone_lines", lineId, { state: "released", state_changed_at: new Date().toISOString(), phone_number: null }));
+      else await directus.request((updateItem as any)("phone_lines", lineId, { state: "released", state_changed_at: new Date().toISOString(), phone_number: null, twilio_number_sid: null }));
     } catch (e: any) {
       console.error("[phone] could not undo a failed purchase:", e?.message ?? e);
     }
   };
 
+  // On its own, so a failure here is known to have bought nothing.
+  try {
+    await getOrCreateSubAccount(orgId);
+  } catch (e: any) {
+    await rollback();
+    if (e?.statusCode) throw e;
+    logTwilioFailure("prepare the account", e);
+    throw phoneError(502, "We couldn't reach the phone company. Try again in a minute.", "provider");
+  }
+
   let bought: { sid: string; phoneNumber: string };
   try {
     bought = await buyNumber(orgId, { phoneNumber: number, lineId });
   } catch (e: any) {
-    await rollback();
-    if (e?.statusCode) throw e;
     const failure = logTwilioFailure("buy number", e);
+    const refused = failure.status !== null ? failure.status < 500 : failure.code !== null;
+    if (!refused) throw phoneError(502, "The phone company didn't confirm your number. Give it a few minutes, then check here again.", "setup_unfinished");
+    await rollback();
     if (failure.code === 21422) throw phoneError(409, "Someone just took that number. Pick another.", "number_taken");
     throw phoneError(502, "We couldn't reach the phone company. Try again in a minute.", "provider");
   }
