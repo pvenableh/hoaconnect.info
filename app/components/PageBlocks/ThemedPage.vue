@@ -48,7 +48,7 @@ const imageOf = (id: string) => props.imageUrl(id, 1600);
 </script>
 
 <template>
-  <div id="top" class="t-bg t-text min-h-screen" data-testid="themed-page">
+  <div id="top" class="landing-site t-bg t-text min-h-screen" data-testid="themed-page">
     <OrgLandingNav
       :organization="organization"
       :slug="slug"

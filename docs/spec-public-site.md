@@ -33,7 +33,7 @@ What a visitor sees at `/<slug>` or on the community's own domain. Why it looks 
 
 Three styles, each light and dark, with an optional gold palette. Classic and Luxury use serif titles, tinted
 bands and numbers in the side column. Modern is one white (or near-black) ground, hairlines instead of tints,
-tracked capitals, and no numbers. Every value is in `landing.css`, keyed on the nearest theme class, so a
+tracked capitals, square corners on everything but a whole circle, and no numbers. Every value is in `landing.css`, keyed on the nearest theme class, so a
 community page with its own theme gets the same drawing.
 
 ## What the code decides, not the admin

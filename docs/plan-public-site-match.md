@@ -77,7 +77,7 @@ italic serif taglines, numbers in the side column.
 | Role | Modern (as built, PS.4) |
 |---|---|
 | Ground | One ground for every section: `#ffffff`, or `#121417` in dark (`--theme-bg-secondary` equals `--theme-bg-primary`). Sections part with a hairline (`#e2e5e9`; gold `#e5e0d8`; dark `#2d3239`) and space, never a tint |
-| Panels, tiles, cards, callouts | The ground itself inside a hairline, 8px corners, no shadow at rest, where classic uses a grey fill |
+| Panels, tiles, cards, callouts | The ground itself inside a hairline, square corners (Peter, 2026-12-15), no shadow at rest, where classic uses a grey fill |
 | Title | Proxima, uppercase, weight 400, tracked 0.16em, `clamp(1.5rem, 3.4vw, 2.25rem)` on 1.3, lines balanced. 24px at 390, 36px at 1440 |
 | Page title (`h1`, community pages) | The same, tracked 0.14em, `clamp(1.75rem, 4.4vw, 3rem)` on 1.2 |
 | Subtitle, eyebrow, category label | Uppercase, 11px on 1.6, tracked 0.28em, muted ink instead of the accent |

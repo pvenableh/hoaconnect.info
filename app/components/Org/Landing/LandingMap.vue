@@ -25,7 +25,7 @@
       aria-hidden="true"
     >
       <span
-        class="block w-3.5 h-3.5 rounded-full ring-4 ring-white/80 shadow-md"
+        class="landing-round block w-3.5 h-3.5 rounded-full ring-4 ring-white/80 shadow-md"
         style="background: var(--theme-accent-primary, #8b7355)"
       />
       <span

@@ -109,7 +109,7 @@ Why: the welcome page's rooms, access code, app instructions, rules and WiFi car
 Fields: section head; `columns` 1–3 (default 1); `items` ≤ 16 of
 `{ label? ≤ 40, title? ≤ 80, text? ≤ 1000, value? ≤ 24, links ≤ 4 }`. An item needs a title, text or value.
 `value` draws large in the heading face with an accent left rule ("2501#"). `label` is a small tracked
-accent eyebrow. One column on phones. classic/luxury: flat hairline card; modern: rounded card.
+accent eyebrow. One column on phones. Every look: flat hairline card, square corners.
 
 ### 2.5 `option_cards`
 
@@ -129,7 +129,7 @@ Fields: section head; `columns` 1–3 (default 2); `options` ≤ 9 of
 - `selected` shows a "Chosen" badge and an accent border.
 - Two images sit side by side (`aspect-[3/4]`), one spans (`aspect-[4/3]`). `columns: 1` lays image left
   and details right from `lg`. Chips: outlined, tracked uppercase. Buttons align at the card foot.
-  classic/luxury: square, `landing-btn`; modern: rounded.
+  Square in every look (`landing-btn`).
 
 ### 2.6 `compare`
 

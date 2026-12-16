@@ -53,7 +53,7 @@
           class="reveal flex"
           :class="[spanClass(f, i), columns === 1 ? 'items-start gap-6.5' : 'items-center gap-4 py-3']"
         >
-          <span class="w-1.5 h-1.5 rounded-full t-bg-accent shrink-0" :class="columns === 1 ? 'mt-2' : ''" />
+          <span class="landing-round w-1.5 h-1.5 rounded-full t-bg-accent shrink-0" :class="columns === 1 ? 'mt-2' : ''" />
           <span class="min-w-0 t-text-secondary" :class="columns === 1 ? 'text-base' : 'text-[0.9375rem]'">{{ line(f) }}</span>
         </div>
       </template>

@@ -11,7 +11,7 @@
    - app/pages/index.vue         (a verified custom domain's clean root)
 -->
 <template>
-  <div id="top" ref="rootEl" :class="{ 'landing-still': preview }">
+  <div id="top" ref="rootEl" class="landing-site" :class="{ 'landing-still': preview }">
     <!-- Theme-aware navigation (editorial sidebar+drawer, or modern dock) -->
     <OrgLandingNav
       :organization="organization"
