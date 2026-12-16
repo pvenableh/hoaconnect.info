@@ -1,5 +1,5 @@
 /**
- * Create the Stripe catalog for the connection add-ons (docs/spec-connections.md,
+ * Create the Stripe catalog for the connection and phone add-ons (docs/spec-connections.md,
  * Decided 5) and print the env lines the app reads them from
  * (STRIPE_PRICE_ADDON_CONNECTION_{ACCESS,CAMERAS}[_YEARLY]_{TEST,LIVE}).
  *
@@ -27,7 +27,7 @@
 
 import { readFileSync, writeFileSync } from "node:fs";
 import Stripe from "stripe";
-import { ADDON_LIST } from "../core/shared/billing/addons";
+import { ADDON_LIST, isPhoneAddon } from "../core/shared/billing/addons";
 
 const MODE = process.argv.includes("--mode=live") ? "live" : "test";
 const WRITE_ENV = process.argv.includes("--write-env");
@@ -94,7 +94,7 @@ async function main() {
   }
 
   const lines: Record<string, string> = {};
-  for (const addon of ADDON_LIST.filter((a) => a.connectionCategory)) {
+  for (const addon of ADDON_LIST.filter((a) => a.connectionCategory || isPhoneAddon(a.key))) {
     console.log(`\n${addon.key}`);
     const product = await ensureProduct(addon.key, addon.name, addon.description);
     const monthly = await ensurePrice(product, addon.key, "month", addon.monthlyPrice);

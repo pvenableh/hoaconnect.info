@@ -20,6 +20,8 @@ vi.mock("@/components/ui/dialog", () => {
   return { Dialog: pass, DialogDescription: pass, DialogHeader: pass, DialogTitle: pass };
 });
 
+const confirmMock = vi.fn(async (_o?: unknown) => true);
+vi.mock("#core/app/composables/useConfirm", () => ({ useConfirm: () => ({ confirm: confirmMock }) }));
 const setAddon = vi.fn(async () => {});
 vi.stubGlobal("useOrgStorage", () => ({ getMeter: vi.fn(async () => ({ usedBytes: 0, limitBytes: null })), setAddon }));
 vi.mock("#core/app/composables/useStorageFormat", () => ({ useStorageFormat: () => ({ formatFileSize: (n: number) => `${n} B` }) }));
@@ -139,6 +141,50 @@ describe("Organization › Subscription tab", () => {
     await flushPromises();
     expect(setAddon).toHaveBeenCalledWith(key, true);
     expect(w.find("[data-addon-row] [role=switch]").attributes("aria-checked")).toBe("true");
+  });
+});
+
+describe("phone add-ons on the card", () => {
+  const PHONE_ORG = { id: "o1", subscription_status: "active", billing_cycle: "month", member_count: 12, subscription_plan: { name: "Standard" }, active_addons: { phone_line: true, phone_voice: true } };
+  const row = (w: any, key: string) => w.find(`[data-addon-row=${key}] [role=switch]`);
+
+  it("lists both phone add-ons with their prices", async () => {
+    const w = mount(SubscriptionSettingsCard, { props: { organization: { ...PHONE_ORG, active_addons: {} } as any }, global: { stubs } });
+    await flushPromises();
+    expect(w.find("[data-addon-row=phone_line]").text()).toContain("$19/mo");
+    expect(w.find("[data-addon-row=phone_voice]").text()).toContain("$6/mo");
+  });
+
+  it("turning the line on goes straight through setAddon, with no question", async () => {
+    confirmMock.mockClear();
+    const w = mount(SubscriptionSettingsCard, { props: { organization: { ...PHONE_ORG, active_addons: {} } as any }, global: { stubs } });
+    await flushPromises();
+    await row(w, "phone_line").trigger("click");
+    await flushPromises();
+    expect(confirmMock).not.toHaveBeenCalled();
+    expect(setAddon).toHaveBeenCalledWith("phone_line", true);
+  });
+
+  it("asks before turning the line off, and does nothing on Cancel", async () => {
+    confirmMock.mockClear();
+    confirmMock.mockResolvedValueOnce(false);
+    const w = mount(SubscriptionSettingsCard, { props: { organization: PHONE_ORG as any }, global: { stubs } });
+    await flushPromises();
+    await row(w, "phone_line").trigger("click");
+    await flushPromises();
+    expect(confirmMock).toHaveBeenCalledTimes(1);
+    expect(setAddon).not.toHaveBeenCalled();
+    expect(row(w, "phone_line").attributes("aria-checked")).toBe("true");
+  });
+
+  it("turns the line off on a yes, and the voice shows off with it", async () => {
+    const w = mount(SubscriptionSettingsCard, { props: { organization: PHONE_ORG as any }, global: { stubs } });
+    await flushPromises();
+    await row(w, "phone_line").trigger("click");
+    await flushPromises();
+    expect(setAddon).toHaveBeenCalledWith("phone_line", false);
+    expect(row(w, "phone_line").attributes("aria-checked")).toBe("false");
+    expect(row(w, "phone_voice").attributes("aria-checked")).toBe("false");
   });
 });
 

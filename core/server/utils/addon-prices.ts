@@ -18,5 +18,7 @@ export function addonPriceIds(): Record<AddonKey, AddonPriceIds> {
     extra_storage_100: pair("Storage"),
     connection_access: pair("ConnectionAccess"),
     connection_cameras: pair("ConnectionCameras"),
+    phone_line: pair("PhoneLine"),
+    phone_voice: pair("PhoneVoice"),
   };
 }

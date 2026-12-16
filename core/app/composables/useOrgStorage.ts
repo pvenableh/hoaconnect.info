@@ -7,6 +7,8 @@
  * routes, which are global and not tenant-scoped.
  */
 
+import { isConnectionAddon, isPhoneAddon } from "#core/shared/billing/addons";
+
 export interface StorageFile {
   id: string;
   title?: string | null;
@@ -214,8 +216,17 @@ export const useOrgStorage = () => {
     });
 
   // ---- paid add-ons (admin) ----
+  // Each kind of add-on has its own route: storage here, connections (which
+  // also pauses their connections) and the phone line (which also suspends
+  // the line) beside their features.
+  const addonRoute = (addon: string) =>
+    isPhoneAddon(addon)
+      ? "/api/org/phone/addon"
+      : isConnectionAddon(addon)
+        ? "/api/org/connections/addon"
+        : "/api/org/storage/addon";
   const setAddon = (addon: string, enabled: boolean) =>
-    $fetch<{ addon: string; enabled: boolean }>("/api/org/storage/addon", {
+    $fetch<{ addon: string; enabled: boolean }>(addonRoute(addon), {
       method: "POST",
       body: { orgId: orgId(), addon, enabled },
     });
