@@ -1,0 +1,988 @@
+{
+  "mode": "light",
+  "palette": "gold",
+  "hero_cta": false,
+  "widgets": [
+    {
+      "key": "greeting",
+      "enabled": true
+    },
+    {
+      "key": "weather",
+      "enabled": true
+    },
+    {
+      "key": "location",
+      "enabled": true
+    },
+    {
+      "key": "announcements",
+      "enabled": true
+    },
+    {
+      "key": "building",
+      "enabled": true
+    },
+    {
+      "key": "board",
+      "enabled": false
+    },
+    {
+      "key": "amenities",
+      "enabled": false
+    }
+  ],
+  "places": {
+    "neighborhood": "Flamingo Park",
+    "walk_score": 95,
+    "bike_score": 90,
+    "items": [
+      {
+        "name": "The Ocean",
+        "walk_time": "6 min"
+      },
+      {
+        "name": "The Bay",
+        "walk_time": "2 min"
+      },
+      {
+        "name": "Whole Foods",
+        "walk_time": "1 min"
+      },
+      {
+        "name": "Flamingo Park",
+        "walk_time": "1 min"
+      },
+      {
+        "name": "Lincoln Road",
+        "walk_time": "7 min"
+      },
+      {
+        "name": "Ocean Drive",
+        "walk_time": "5 min"
+      }
+    ]
+  },
+  "listings": [
+    {
+      "type": "sale",
+      "title": "Zillow",
+      "url": "https://www.zillow.com/b/lenox-plaza-condominium-miami-beach-fl-5XmvqP/",
+      "image": null,
+      "description": "Zestimates & details",
+      "icon": "lucide:house"
+    },
+    {
+      "type": "sale",
+      "title": "Redfin",
+      "url": "https://www.redfin.com/FL/Miami-Beach/1033-Lenox-Ave-Miami-Beach-FL-33139/building/50543",
+      "image": null,
+      "description": "Market insights",
+      "icon": "lucide:chart-column"
+    },
+    {
+      "type": "sale",
+      "title": "Trulia",
+      "url": "https://www.trulia.com/home/1033-lenox-ave-miami-beach-fl-33139-2099072457",
+      "image": null,
+      "description": "Neighborhood data",
+      "icon": "lucide:map-pin"
+    }
+  ],
+  "faq": [
+    {
+      "question": "How many units are in the building?",
+      "answer": "1033 Lenox is a boutique 28-unit condominium. All residences are one-bedroom apartments with oversized balconies."
+    },
+    {
+      "question": "Is parking included?",
+      "answer": "Yes. Every residence comes with one deeded garage parking space in the secured parking garage."
+    },
+    {
+      "question": "Are pets allowed at 1033 Lenox?",
+      "answer": "Yes, 1033 Lenox is pet-friendly. One approved pet is allowed per residence."
+    },
+    {
+      "question": "Has the building passed its 40-year recertification?",
+      "answer": "Almost — the 40-year recertification is nearly complete with no pending assessments or deferred maintenance. The building is turnkey-ready."
+    },
+    {
+      "question": "What security features does the building have?",
+      "answer": "Facial-recognition entry via Swiftlane, building-wide camera coverage including the elevator, secured and well-lit walkways, and doorbell cameras on 98% of residences."
+    },
+    {
+      "question": "How far is 1033 Lenox from the beach?",
+      "answer": "A 6-minute walk to the ocean and a 2-minute walk to the bay. Whole Foods is one block away, and Flamingo Park is one block in the other direction."
+    },
+    {
+      "question": "Is the building hurricane certified?",
+      "answer": "Yes. 1033 Lenox is fully hurricane-certified with impact windows and doors throughout every unit and in all common areas."
+    },
+    {
+      "question": "What renovations have been completed?",
+      "answer": "Complete concrete restoration, full electrical infrastructure upgrade, hurricane-impact windows and doors, new roof, new elevator cab, modern railings, new garage and asphalt, new security systems, new access control, and new laundry facilities."
+    }
+  ],
+  "blocks": [
+    {
+      "id": "c_intro",
+      "type": "content",
+      "enabled": true,
+      "number_label": "",
+      "category": "",
+      "continues": false,
+      "title": "Boutique Living",
+      "layout": "image-grid",
+      "callout": null,
+      "show_in_menu": true,
+      "menu_icon": "",
+      "eyebrow": "",
+      "body": "1033 Lenox is a 28-unit boutique residence in the heart of Miami Beach's Flamingo Park neighborhood. One-bedrooms only. Oversized balconies. No crowded hallways, no lobby lines — just smart, private living for those who know the difference.",
+      "tagline": "",
+      "images": [
+        {
+          "file": "c9bd3c69-c3d1-4e18-9c36-c38cca4b146b",
+          "caption_title": "Courtyard View",
+          "caption_body": "Central courtyard with mature palm trees, dappled sunlight, and open-air breezeways. Intimate community feel.",
+          "fit": "cover"
+        },
+        {
+          "file": "1e14a52b-abfd-4621-bc0d-59f14ac8fb61",
+          "caption_title": "Balcony Lifestyle",
+          "caption_body": "5' x 20' balcony for outdoor furniture, plants, and morning coffee. Generous depth and livable outdoor space.",
+          "fit": "contain"
+        }
+      ],
+      "stats": [],
+      "lists": [],
+      "features": [],
+      "feature_style": "list",
+      "feature_columns": 2,
+      "full_width": false,
+      "links": []
+    },
+    {
+      "id": "c_philosophy",
+      "type": "content",
+      "enabled": true,
+      "number_label": "01",
+      "category": "Philosophy",
+      "continues": false,
+      "title": "The Anti-High-Rise",
+      "layout": "text-image",
+      "callout": null,
+      "show_in_menu": true,
+      "menu_icon": "",
+      "eyebrow": "",
+      "body": "Skip the elevator lines, the endless hallways, and the anonymous lobby. 1033 Lenox offers what the towers can't — an intimate, design-forward residence in the heart of South Beach where you actually know your neighbors.",
+      "tagline": "Boutique scale. Big beach lifestyle.",
+      "images": [
+        {
+          "file": "30822b0f-bb8c-4424-bec7-ce8a8ff54f31",
+          "caption_title": "Immediate Access to Air",
+          "caption_body": "Open-air breezeway, bright white against clear blue sky. Light, air, and simplicity.",
+          "fit": "contain"
+        }
+      ],
+      "stats": [],
+      "lists": [],
+      "features": [],
+      "feature_style": "list",
+      "feature_columns": 2,
+      "full_width": false,
+      "links": []
+    },
+    {
+      "id": "c_location",
+      "type": "content",
+      "enabled": true,
+      "number_label": "02",
+      "category": "Location",
+      "continues": false,
+      "title": "Coveted Location",
+      "layout": "image-below",
+      "callout": null,
+      "show_in_menu": true,
+      "menu_icon": "",
+      "eyebrow": "",
+      "body": "Nestled on a tree-lined street in one of South Beach's most desirable residential pockets — walkable to everything, removed from nothing.",
+      "tagline": "",
+      "images": [
+        {
+          "file": "6369e7fd-f44b-48e5-b4e2-ac4d4e0e84fb",
+          "caption_title": "Neighborhood Meets Beach",
+          "caption_body": "Historic neighborhood charm meets coastal living. Tree-lined residential streets just blocks from the beach, bay, Lincoln Road and Ocean Drive.",
+          "fit": "cover",
+          "aspect": "21/12"
+        }
+      ],
+      "stats": [],
+      "lists": [],
+      "features": [],
+      "feature_style": "list",
+      "feature_columns": 2,
+      "full_width": false,
+      "links": []
+    },
+    {
+      "id": "c_walk",
+      "type": "content",
+      "enabled": true,
+      "number_label": "",
+      "category": "",
+      "continues": true,
+      "title": "Everything, Minutes Away",
+      "layout": "stats",
+      "callout": null,
+      "show_in_menu": false,
+      "menu_icon": "",
+      "eyebrow": "",
+      "body": "",
+      "tagline": "",
+      "images": [],
+      "stats": [
+        {
+          "value": "6",
+          "unit": "min",
+          "label": "to the Ocean"
+        },
+        {
+          "value": "2",
+          "unit": "min",
+          "label": "to the Bay"
+        },
+        {
+          "value": "1",
+          "unit": "min",
+          "label": "to Whole Foods"
+        },
+        {
+          "value": "1",
+          "unit": "min",
+          "label": "to Flamingo Park"
+        },
+        {
+          "value": "7",
+          "unit": "min",
+          "label": "to Lincoln Road"
+        },
+        {
+          "value": "5",
+          "unit": "min",
+          "label": "to Ocean Drive"
+        }
+      ],
+      "lists": [],
+      "features": [],
+      "feature_style": "list",
+      "feature_columns": 2,
+      "full_width": false,
+      "links": []
+    },
+    {
+      "id": "c_gallery",
+      "type": "content",
+      "enabled": true,
+      "number_label": "",
+      "category": "",
+      "continues": true,
+      "title": "Active Living, Steps Away",
+      "layout": "gallery",
+      "callout": null,
+      "show_in_menu": false,
+      "menu_icon": "",
+      "eyebrow": "The Flamingo Park Lifestyle",
+      "body": "",
+      "tagline": "Leave the car. Live the neighborhood.",
+      "images": [
+        {
+          "file": "3e6a24fe-5cbd-4b5b-8601-0c5bd2d41d9d",
+          "caption_title": "Beach Morning",
+          "caption_body": "Sunrise run on the sand",
+          "fit": "cover"
+        },
+        {
+          "file": "1258b9fe-0618-4c7a-a951-badd878fea1f",
+          "caption_title": "Flamingo Park",
+          "caption_body": "Tennis, track, outdoor gyms",
+          "fit": "cover"
+        },
+        {
+          "file": "5a78da68-5229-4cd7-8556-0d282fb52861",
+          "caption_title": "Lincoln Road",
+          "caption_body": "Weekend brunch & shopping",
+          "fit": "cover"
+        },
+        {
+          "file": "78a7527a-4bb9-466b-b18e-1c3e408b48c1",
+          "caption_title": "Bay Sunset",
+          "caption_body": "Evening walks on the bay",
+          "fit": "cover"
+        },
+        {
+          "file": "dec3a9c0-2ad3-4d4c-a4bf-60c65e4ec82e",
+          "caption_title": "Whole Foods",
+          "caption_body": "Daily groceries, 1 block",
+          "fit": "cover"
+        },
+        {
+          "file": "2899b58a-8904-4c49-ad91-67f7c8faba7f",
+          "caption_title": "Ocean Drive",
+          "caption_body": "Restaurants & nightlife",
+          "fit": "cover"
+        }
+      ],
+      "stats": [],
+      "lists": [],
+      "features": [],
+      "feature_style": "list",
+      "feature_columns": 2,
+      "full_width": false,
+      "links": []
+    },
+    {
+      "id": "c_design",
+      "type": "content",
+      "enabled": true,
+      "number_label": "03",
+      "category": "Design",
+      "continues": false,
+      "title": "Thoughtfully Designed",
+      "layout": "image-grid",
+      "callout": null,
+      "show_in_menu": true,
+      "menu_icon": "",
+      "eyebrow": "",
+      "body": "",
+      "tagline": "Boutique scale. Architectural edge.",
+      "images": [
+        {
+          "file": "a22ce37d-9902-4d65-b8e1-e761ab8542a8",
+          "fit": "cover"
+        },
+        {
+          "file": "1c78dbfd-0bca-49bd-b070-2d0521f7eba5",
+          "fit": "cover"
+        }
+      ],
+      "stats": [],
+      "lists": [
+        {
+          "look": "list",
+          "items": [
+            {
+              "icon": "lucide:building-2",
+              "text": "28 residences — an exclusive, owner-focused community",
+              "wide": false
+            },
+            {
+              "icon": "lucide:house",
+              "text": "Spacious 1BR / 1–2 BA floorplans",
+              "wide": false
+            },
+            {
+              "icon": "lucide:columns-3",
+              "text": "Expansive private balconies with modern black steel railings",
+              "wide": false
+            },
+            {
+              "icon": "lucide:sun",
+              "text": "Open-air breezeways framed by crisp white stucco and blue sky",
+              "wide": false
+            },
+            {
+              "icon": "lucide:layout-grid",
+              "text": "Subtropical modernist design with a Mediterranean sensibility — clean lines, courtyard-centered layout, light, air, and community",
+              "wide": true
+            }
+          ]
+        }
+      ],
+      "features": [
+        {
+          "icon": "lucide:building-2",
+          "text": "28 residences — an exclusive, owner-focused community",
+          "wide": false
+        },
+        {
+          "icon": "lucide:house",
+          "text": "Spacious 1BR / 1–2 BA floorplans",
+          "wide": false
+        },
+        {
+          "icon": "lucide:columns-3",
+          "text": "Expansive private balconies with modern black steel railings",
+          "wide": false
+        },
+        {
+          "icon": "lucide:sun",
+          "text": "Open-air breezeways framed by crisp white stucco and blue sky",
+          "wide": false
+        },
+        {
+          "icon": "lucide:layout-grid",
+          "text": "Subtropical modernist design with a Mediterranean sensibility — clean lines, courtyard-centered layout, light, air, and community",
+          "wide": true
+        }
+      ],
+      "feature_style": "list",
+      "feature_columns": 2,
+      "full_width": false,
+      "links": []
+    },
+    {
+      "id": "c_turnkey",
+      "type": "content",
+      "enabled": true,
+      "number_label": "04",
+      "category": "Investment",
+      "continues": false,
+      "title": "All New",
+      "layout": "image-grid",
+      "callout": null,
+      "show_in_menu": true,
+      "menu_icon": "",
+      "eyebrow": "Fully Renovated — Turnkey",
+      "body": "40-year recertification complete. No looming assessments. No deferred maintenance. Just move in.",
+      "tagline": "This is rare: a boutique SoBe building with the hard work behind it.",
+      "images": [],
+      "stats": [],
+      "lists": [
+        {
+          "look": "tiles",
+          "items": [
+            {
+              "icon": "lucide:app-window",
+              "title": "IMPACT WINDOWS",
+              "text": "Hurricane-rated",
+              "wide": false
+            },
+            {
+              "icon": "lucide:zap",
+              "title": "ELECTRICAL",
+              "text": "Complete upgrade",
+              "wide": false
+            },
+            {
+              "icon": "lucide:house",
+              "title": "NEW ROOF",
+              "text": "2024 installation",
+              "wide": false
+            },
+            {
+              "icon": "lucide:arrow-up-down",
+              "title": "ELEVATOR",
+              "text": "New cab interior",
+              "wide": false
+            }
+          ]
+        },
+        {
+          "look": "ruled",
+          "items": [
+            {
+              "text": "Complete concrete restoration",
+              "wide": false
+            },
+            {
+              "text": "Complete electrical infrastructure",
+              "wide": false
+            },
+            {
+              "text": "Hurricane-impact windows & doors",
+              "wide": false
+            },
+            {
+              "text": "New roof",
+              "wide": false
+            },
+            {
+              "text": "New elevator cab",
+              "wide": false
+            },
+            {
+              "text": "Modern railings & exterior finishes",
+              "wide": false
+            },
+            {
+              "text": "New garage and asphalt",
+              "wide": false
+            },
+            {
+              "text": "New security systems",
+              "wide": false
+            },
+            {
+              "text": "New access control",
+              "wide": false
+            },
+            {
+              "text": "New laundry facilities",
+              "wide": false
+            },
+            {
+              "text": "New gates (early 2026)",
+              "wide": false
+            }
+          ],
+          "heading": "Recent Capital Improvements"
+        }
+      ],
+      "features": [
+        {
+          "icon": "lucide:app-window",
+          "title": "IMPACT WINDOWS",
+          "text": "Hurricane-rated",
+          "wide": false
+        },
+        {
+          "icon": "lucide:zap",
+          "title": "ELECTRICAL",
+          "text": "Complete upgrade",
+          "wide": false
+        },
+        {
+          "icon": "lucide:house",
+          "title": "NEW ROOF",
+          "text": "2024 installation",
+          "wide": false
+        },
+        {
+          "icon": "lucide:arrow-up-down",
+          "title": "ELEVATOR",
+          "text": "New cab interior",
+          "wide": false
+        }
+      ],
+      "feature_style": "tiles",
+      "feature_columns": 2,
+      "full_width": false,
+      "links": []
+    },
+    {
+      "id": "c_security",
+      "type": "content",
+      "enabled": true,
+      "number_label": "05",
+      "category": "Security",
+      "continues": false,
+      "title": "Secure & Connected",
+      "layout": "text-image",
+      "callout": null,
+      "show_in_menu": true,
+      "menu_icon": "",
+      "eyebrow": "",
+      "body": "",
+      "tagline": "Peace of mind, built in.",
+      "images": [
+        {
+          "file": "27241e86-9de2-4198-a7b9-e1cd918eef73",
+          "caption_title": "Entry System",
+          "caption_body": "Sleek Swiftlane facial-recognition entry panel at the main gate. Modern, unobtrusive, and secure.",
+          "fit": "cover"
+        }
+      ],
+      "stats": [],
+      "lists": [
+        {
+          "look": "list",
+          "items": [
+            {
+              "icon": "lucide:smile",
+              "text": "Facial recognition entry system",
+              "wide": false
+            },
+            {
+              "icon": "lucide:video",
+              "text": "Building-wide camera coverage including elevator",
+              "wide": false
+            },
+            {
+              "icon": "lucide:lightbulb",
+              "text": "Well-lit walkways and secured garage",
+              "wide": false
+            },
+            {
+              "icon": "lucide:bell-ring",
+              "text": "Doorbell cameras on 98% of residences",
+              "wide": false
+            },
+            {
+              "icon": "lucide:tablet",
+              "text": "Owner/resident portal for real-time documents, financials, and communications",
+              "wide": false
+            }
+          ],
+          "columns": 1
+        }
+      ],
+      "features": [
+        {
+          "icon": "lucide:smile",
+          "text": "Facial recognition entry system",
+          "wide": false
+        },
+        {
+          "icon": "lucide:video",
+          "text": "Building-wide camera coverage including elevator",
+          "wide": false
+        },
+        {
+          "icon": "lucide:lightbulb",
+          "text": "Well-lit walkways and secured garage",
+          "wide": false
+        },
+        {
+          "icon": "lucide:bell-ring",
+          "text": "Doorbell cameras on 98% of residences",
+          "wide": false
+        },
+        {
+          "icon": "lucide:tablet",
+          "text": "Owner/resident portal for real-time documents, financials, and communications",
+          "wide": false
+        }
+      ],
+      "feature_style": "list",
+      "feature_columns": 1,
+      "full_width": false,
+      "links": []
+    },
+    {
+      "id": "c_value",
+      "type": "content",
+      "enabled": true,
+      "number_label": "06",
+      "category": "Value",
+      "continues": false,
+      "title": "Smart Investment",
+      "layout": "image-grid",
+      "callout": null,
+      "show_in_menu": true,
+      "menu_icon": "",
+      "eyebrow": "",
+      "body": "",
+      "tagline": "The numbers make sense. So does the lifestyle.",
+      "images": [],
+      "stats": [],
+      "lists": [
+        {
+          "look": "bullets",
+          "items": [
+            {
+              "text": "Competitively priced insurance",
+              "wide": false
+            },
+            {
+              "text": "Flood Insurance coverage",
+              "wide": false
+            },
+            {
+              "text": "Fully hurricane-certified",
+              "wide": false
+            },
+            {
+              "text": "Reasonably priced HOA for Miami Beach",
+              "wide": false
+            },
+            {
+              "text": "Transparent financials via owner portal",
+              "wide": false
+            }
+          ],
+          "columns": 1
+        }
+      ],
+      "features": [
+        {
+          "text": "Competitively priced insurance",
+          "wide": false
+        },
+        {
+          "text": "Flood Insurance coverage",
+          "wide": false
+        },
+        {
+          "text": "Fully hurricane-certified",
+          "wide": false
+        },
+        {
+          "text": "Reasonably priced HOA for Miami Beach",
+          "wide": false
+        },
+        {
+          "text": "Transparent financials via owner portal",
+          "wide": false
+        }
+      ],
+      "feature_style": "bullets",
+      "feature_columns": 1,
+      "full_width": false,
+      "links": []
+    },
+    {
+      "id": "c_amenities",
+      "type": "content",
+      "enabled": true,
+      "number_label": "07",
+      "category": "Amenities",
+      "continues": false,
+      "title": "Amenities With Intention",
+      "layout": "image-below",
+      "callout": null,
+      "show_in_menu": true,
+      "menu_icon": "",
+      "eyebrow": "",
+      "body": "",
+      "tagline": "Everything you need. Nothing you don't.",
+      "images": [
+        {
+          "file": "98b56cc8-026b-405d-87f5-f89f1f6bdfb6",
+          "caption_title": "Courtyard & Grounds",
+          "caption_body": "Sunlit central courtyard with palm trees, an upgraded elevator, and plenty of outdoor space.",
+          "fit": "cover",
+          "aspect": "16/9"
+        }
+      ],
+      "stats": [],
+      "lists": [
+        {
+          "look": "bullets",
+          "items": [
+            {
+              "text": "Sunlit central courtyard with palm trees",
+              "wide": false
+            },
+            {
+              "text": "Upgraded elevator",
+              "wide": false
+            },
+            {
+              "text": "Clubhouse",
+              "wide": false
+            },
+            {
+              "text": "On-site laundry",
+              "wide": false
+            },
+            {
+              "text": "Storage room",
+              "wide": false
+            },
+            {
+              "text": "Bike rack",
+              "wide": false
+            },
+            {
+              "text": "Deeded garage parking (1 space per residence)",
+              "wide": false
+            },
+            {
+              "text": "Beautiful front yards",
+              "wide": false
+            }
+          ],
+          "columns": 2
+        }
+      ],
+      "features": [
+        {
+          "text": "Sunlit central courtyard with palm trees",
+          "wide": false
+        },
+        {
+          "text": "Upgraded elevator",
+          "wide": false
+        },
+        {
+          "text": "Clubhouse",
+          "wide": false
+        },
+        {
+          "text": "On-site laundry",
+          "wide": false
+        },
+        {
+          "text": "Storage room",
+          "wide": false
+        },
+        {
+          "text": "Bike rack",
+          "wide": false
+        },
+        {
+          "text": "Deeded garage parking (1 space per residence)",
+          "wide": false
+        },
+        {
+          "text": "Beautiful front yards",
+          "wide": false
+        }
+      ],
+      "feature_style": "bullets",
+      "feature_columns": 2,
+      "full_width": false,
+      "links": []
+    },
+    {
+      "id": "c_community",
+      "type": "content",
+      "enabled": true,
+      "number_label": "08",
+      "category": "Community",
+      "continues": false,
+      "title": "Shape What's Next",
+      "layout": "image-grid",
+      "callout": {
+        "eyebrow": "Get Involved",
+        "body": "We welcome professionals who value a local, active lifestyle and want to contribute to building a more thoughtful community. Your energy and vision could help shape spaces that serve residents for decades to come."
+      },
+      "show_in_menu": true,
+      "menu_icon": "",
+      "eyebrow": "",
+      "body": "Our shared spaces are ready for reimagining. For the right residents — those with vision, expertise, and the desire to leave their mark — this is an opportunity to help craft something exceptional.",
+      "tagline": "The canvas is ready. The community awaits.",
+      "images": [],
+      "stats": [],
+      "lists": [
+        {
+          "look": "cards",
+          "items": [
+            {
+              "icon": "lucide:landmark",
+              "title": "The Clubhouse",
+              "text": "A blank canvas awaiting transformation—envision a modern fitness studio paired with a focused co-working space.",
+              "wide": false
+            },
+            {
+              "icon": "lucide:archive",
+              "title": "Storage Evolution",
+              "text": "Climate-controlled personal storage with premium lockers—secure space for what matters.",
+              "wide": false
+            },
+            {
+              "icon": "lucide:sparkles",
+              "title": "Adventure Room",
+              "text": "Dedicated secure storage for bikes, paddle boards, and beach gear—supporting the active lifestyle.",
+              "wide": false
+            },
+            {
+              "icon": "lucide:sun",
+              "title": "Courtyard Revival",
+              "text": "Curated seating areas, lush vegetation, and perhaps a fountain—an urban oasis refined.",
+              "wide": false
+            }
+          ],
+          "columns": 2
+        }
+      ],
+      "features": [
+        {
+          "icon": "lucide:landmark",
+          "title": "The Clubhouse",
+          "text": "A blank canvas awaiting transformation—envision a modern fitness studio paired with a focused co-working space.",
+          "wide": false
+        },
+        {
+          "icon": "lucide:archive",
+          "title": "Storage Evolution",
+          "text": "Climate-controlled personal storage with premium lockers—secure space for what matters.",
+          "wide": false
+        },
+        {
+          "icon": "lucide:sparkles",
+          "title": "Adventure Room",
+          "text": "Dedicated secure storage for bikes, paddle boards, and beach gear—supporting the active lifestyle.",
+          "wide": false
+        },
+        {
+          "icon": "lucide:sun",
+          "title": "Courtyard Revival",
+          "text": "Curated seating areas, lush vegetation, and perhaps a fountain—an urban oasis refined.",
+          "wide": false
+        }
+      ],
+      "feature_style": "cards",
+      "feature_columns": 2,
+      "full_width": false,
+      "links": []
+    },
+    {
+      "id": "b_faq",
+      "type": "faq",
+      "enabled": true,
+      "number_label": "09",
+      "category": "FAQ",
+      "continues": false,
+      "title": "Common Questions"
+    },
+    {
+      "id": "b_listings",
+      "type": "listings",
+      "enabled": true,
+      "number_label": "",
+      "category": "Availability",
+      "continues": false,
+      "title": "Available Units",
+      "body": "View current listings at 1033 Lenox. Updated in real-time from major listing platforms.",
+      "tagline": "Your next chapter starts here."
+    },
+    {
+      "id": "b_contact",
+      "type": "contact",
+      "enabled": true,
+      "number_label": "",
+      "category": "",
+      "continues": false,
+      "title": ""
+    }
+  ],
+  "inquiry": {
+    "enabled": true,
+    "recipient_type": "email",
+    "email": null,
+    "user": null
+  },
+  "geo": {
+    "lat": 25.7826,
+    "lon": -80.1341
+  },
+  "location": null,
+  "gallery": {
+    "source": "manual",
+    "folder": null,
+    "images": [
+      "dad5f8ba-f053-4a50-8b30-461c48492afe",
+      "96694a83-b515-429c-83f5-98ed197f79de",
+      "4e613954-83fd-4356-9d5d-3c3c30b07291",
+      "e85d53f1-c383-41df-8a28-22fca39ef35d",
+      "2b0f11f1-107b-42c6-9913-431676536482",
+      "dcfcd233-b7b3-4f74-bbf4-15d603ab4eeb",
+      "bc0f52ef-523f-40e9-a4fb-84e7d67662d4",
+      "f0a17ab1-5d73-4363-9585-149f6206e777",
+      "3b5f4340-e08e-4579-8acf-0a5986a9ec67",
+      "d4c23c5a-f15f-4d76-9afc-4cddd20eecca",
+      "f9ec4300-625c-4d44-983d-6df9fb2c6777",
+      "7440b8b7-5855-4945-bf79-d1d2a09e44b4",
+      "e5733a3c-3572-40f3-8142-5bc0bc1d11f2",
+      "42b3290e-063e-4412-bf1c-a083498d1887",
+      "758ba6b2-b957-4260-a16d-18f87ed19d78",
+      "62f1d606-8976-4b72-bd5f-7a502d420317",
+      "86f1cd5c-2190-43d6-aa41-4e892f497cca",
+      "471aabfc-7893-4584-88a8-4fb40264cf61",
+      "7496237a-959a-477d-8543-34f44c0c2f89",
+      "7a3aea95-b2d9-4b01-ab1f-fe08ac000c70",
+      "1c46ec48-38bc-4e67-879f-da64445272cc",
+      "a77f4e2e-83aa-4ac8-a203-18ad030d3d0a",
+      "af8ead62-e051-4289-b87f-2a4725917992",
+      "104fa00f-c122-49ee-984d-5fed71a9c56f",
+      "5788ea11-2473-4a24-88f5-f9f200046e6d",
+      "a2e384e3-6323-4fa9-913c-366208230a01",
+      "c64644bb-a9f9-4649-929c-06091634751f",
+      "6485d8a2-dabc-4a5a-9142-aa06a8694959"
+    ]
+  },
+  "show_announcements": false,
+  "feature_pm": false,
+  "pm_contact": false
+}
