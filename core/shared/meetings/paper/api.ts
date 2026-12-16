@@ -7,6 +7,7 @@
  *                        only. No draft blocks, and nothing that says a draft exists.
  */
 import type { PaperBlock, PaperKind, PaperStatus } from "./blocks";
+import type { MinutesSignatureView } from "./signature";
 
 export interface MeetingPaperWork {
   id: string;
@@ -40,6 +41,14 @@ export interface MeetingPaperWorkResponse {
   quorum?: "met" | "not_met" | null;
   /** Minutes only: this person may mark them approved (an admin or a board seat). Absent when they may not. */
   may_approve?: true;
+  /** Minutes only: who signed them, in what role and when. Present only while the signature stands for exactly these minutes. */
+  signature?: MinutesSignatureView;
+  /** Minutes only: this person may sign them now (approved, unsigned, and the plan includes it). Absent otherwise. */
+  may_sign?: true;
+  /** Minutes only: they could sign, but the plan does not include signing; the upgrade sentence. */
+  sign_plan_message?: string;
+  /** With `may_sign`: what the signer is shown, as a token. Send it back with the signature. */
+  sign_seen?: string;
   /** With no paper yet: the old text field turned into blocks, saved only when someone saves. */
   seed: PaperBlock[];
 }
@@ -51,4 +60,12 @@ export interface MeetingPaperMemberResponse {
   quorum?: "met" | "not_met" | null;
   /** Minutes only: this person may mark them approved (an admin or a board seat). Absent when they may not. */
   may_approve?: true;
+  /** Minutes only: who signed them, in what role and when. Present only while the signature stands for exactly these minutes. */
+  signature?: MinutesSignatureView;
+  /** Minutes only: this person may sign them now (approved, unsigned, and the plan includes it). Absent otherwise. */
+  may_sign?: true;
+  /** Minutes only: they could sign, but the plan does not include signing; the upgrade sentence. */
+  sign_plan_message?: string;
+  /** With `may_sign`: what the signer is shown, as a token. Send it back with the signature. */
+  sign_seen?: string;
 }

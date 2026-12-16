@@ -54,6 +54,7 @@ it (400 blocks, 20,000 characters a paragraph, 50 rows a callout). Nothing is cu
 |---|---|
 | Write, save, post, record the quorum | Anyone who works meetings: an admin, or the `meetings` grant |
 | Mark minutes approved | An admin or an active board seat (`mayApproveMinutes`). The grant alone is not enough |
+| Sign approved minutes | The same people as approve, on a plan that includes Forms to sign |
 | Read a posted paper and its PDF | Anyone the meeting reaches ([spec-meeting-audience.md](spec-meeting-audience.md)); 404 for everyone else |
 
 A minutes read carries `may_approve: true` for someone who may approve, and the pages show the button
@@ -94,12 +95,71 @@ PDF and tells nobody.
 
 `layout.ts` (pure) decides the rows and `meeting-paper-pdf.ts` draws them: Helvetica, Letter, the
 community's logo or name, its accent darkened when too pale. Minutes add attendance, the quorum, decisions
-at a glance, "DRAFT — NOT YET APPROVED" until approved, and signature lines.
+at a glance, "DRAFT — NOT YET APPROVED" until approved, and Secretary and Date lines to sign on paper. Once the
+minutes are signed, "Signed by Jane Smith, Secretary, January 14, 2027" takes the place of those lines.
 
 It is stored as a meeting file, so it opens for whoever the meeting reaches. A repost, an approval, a
 quorum change or an edit to the meeting **replaces the bytes and keeps the id**, so an emailed
 `/files/<id>` link always opens the current version. `GET …/papers/[kind]/pdf` serves it, or draws it when
 none is stored; `?draft=1` draws the working copy, for whoever works meetings.
+
+## Signing the minutes
+
+Approved minutes can be signed with a typed name, the way a form is signed (`org/forms/sign.post.ts`).
+No drawn signature and no outside service. Signing is not approving: the board approves, the signer says the
+minutes are the true record. The app never says a signature meets a community's bylaws or state law.
+
+**Data:** `hoa_minutes_signatures` (`scripts/create-minutes-signatures.ts`), no role may read it. One row per
+signature, kept for good: `signed_name`, `signed_title`, `signed_at`, `signed_by`, `ip`, `user_agent`,
+`signed_record` (what was signed) and `content_hash`. `active_key` is the paper's id while the signature stands,
+null once withdrawn, and unique, so one set of minutes has at most one standing signature even when two people
+sign at once. Withdrawing sets `withdrawn_at` and clears `active_key`; the row stays with what it covered.
+
+**Route:** `POST …/papers/minutes/sign { orgId, signedName, seen }` (`papers/[kind]/sign.post.ts`).
+- Who: whoever `mayApproveMinutes` allows, for a meeting visible to them (403 / 404). 402 when the plan lacks
+  Forms to sign (`formsGate`). 409 unless the minutes are approved. The name goes through `cleanSignedName`.
+- The server sets the time, IP, browser, community and signer. The role is the current board position as
+  labelled elsewhere (`formatBoardTitle`: "Secretary"), "Board member" for a seat with no position,
+  "Administrator" for someone with no seat (`signerRole`). It is never read from the request.
+- `seen` is `sign_seen` from the minutes read: the hash of everything the signer was shown. If anything
+  printed changed since (blocks, title, time, place, attendance, quorum, approval) it is a 409 and nothing is signed.
+- A second signer is told "Ada Min signed these minutes on January 14, 2027." (the unique index decides). The
+  same person again changes nothing and answers `already`. A signature left over from an earlier version is
+  withdrawn first. Afterwards the stored PDF is drawn again in place, keeping its file id.
+
+**What is signed** is what the PDF prints from this meeting, less the logo and colours: `signedRecord` takes the
+same layout the PDF is drawn from (`paperLayoutInput` builds the input for both), minus the signature rows, with
+the attendance names in a fixed order. `hashRecord` (`minutes-signature.ts`) is the one place it is hashed.
+Because the record is the layout, the community's name and the revised and approved dates are covered too.
+
+**Withdrawal.** Every write that changes a printed fact ends in a hash comparison, and a signature whose hash
+moved is withdrawn; one whose hash did not, stays (a working copy edit, or a meeting saved with the same values).
+Nobody is told. The paths:
+
+| Write | Where it is checked |
+|---|---|
+| Repost of posted or approved minutes | `post.post.ts` (`reconcileSignature`) |
+| Approving again | `approve.post.ts` |
+| Quorum | `quorum.put.ts` → `refreshPaperPdfs` |
+| Meeting edit (title, time, place, video link) | `[id].patch.ts` → `refreshPaperPdfs` |
+| Attendees added, changed, removed | `attendees.post/patch`, `attendees/[attendeeId].delete` → `refreshPaperPdfs` |
+| A member's name changed by an approved change request | `change-requests.ts` → `recheckSignedMinutes` |
+
+`refreshPaperPdfs` reads the signature and withdraws a stale one before it redraws. **Readers do not trust
+writers:** the minutes read, the PDF route and every redraw ask `reconcileSignature`, which returns only a signature
+whose hash equals the hash of what the minutes print now. A read alone never writes; the PDF route also withdraws a
+stale one and redraws the stored file, and the next sign clears one first. **Left open:** a change made straight to
+Directus (a member renamed, the community renamed or its time zone changed) is caught on the next read, so no page,
+PDF route or redraw shows it, but the stored file behind an already emailed `/files/<id>` link keeps its old bytes until
+the next redraw.
+
+**Showing it.** The minutes read carries `signature { name, title, at, line }` while it stands, for everyone who may
+read the minutes; `may_sign` and `sign_seen` for an approver of approved, unsigned minutes; `sign_plan_message` when
+the plan lacks it (shown as a line, no button, as Forms to sign shows its upgrade sentence). `signatureLine` makes
+the line, in the community's time zone, for the member's page, the minutes page and the PDF. IP and browser are never
+returned or printed. **Sign minutes** is beside **Mark approved** on the minutes page and the member's Meetings page; the
+sheet (`SignSheet.vue`) asks for the full name, never filled in, and says "You are signing that these minutes are the
+true record of the meeting." The post confirm and the quorum box say beforehand that a signature will be withdrawn.
 
 ## The notice (`meeting-paper-send.ts`)
 
@@ -114,5 +174,5 @@ none is stored; `?draft=1` draws the working copy, for whoever works meetings.
 
 ## Tests
 
-`tests/shared/meeting-paper-*`, `tests/server/meeting-paper*`, `tests/components/meeting*`. To look at the
+`tests/shared/meeting-paper-*`, `tests/server/meeting-paper*`, `tests/server/minutes-signing.test.ts`, `tests/components/meeting*`. To look at the
 emails: `DUMP_PAPER_EMAIL=/some/dir npx vitest run tests/server/meeting-paper-email.test.ts`.

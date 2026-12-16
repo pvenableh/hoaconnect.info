@@ -52,8 +52,10 @@ export interface PaperLayoutInput {
   approvedAt?: string | null;
   /** A fresh draw of the working copy for someone who works meetings, not what members see. */
   preview?: boolean;
-  /** Signature lines at the end of minutes. On for now; the setting comes later. */
+  /** Blank signature lines at the end of minutes, for signing on paper. On unless turned off. */
   signatures?: boolean;
+  /** Signed minutes: the line that replaces the blank ones ("Signed by Jane Smith, Secretary, January 14, 2027"). */
+  signature?: { line: string } | null;
 }
 
 export interface TableColumn {
@@ -96,7 +98,10 @@ export interface PaperLayout {
   /** Running head on pages after the first. */
   running: string;
   groups: PdfGroup[];
+  /** The blank lines to sign on paper; none once the minutes are signed. */
   signatures: string[];
+  /** The signed line, when the minutes are signed. It replaces `signatures`. */
+  signedLine: string | null;
 }
 
 // ── Dates ───────────────────────────────────────────────────────────────────
@@ -309,6 +314,7 @@ export function meetingPaperLayout(input: PaperLayoutInput): PaperLayout {
   const stamp = input.preview || status === "draft" ? "Draft preview, not posted" : [posted && `Posted ${posted}`, revised && `Revised ${revised}`, minutes && status === "approved" && approved && `Approved ${approved}`].filter(Boolean).join(" · ");
 
   const joinUrl = meeting.virtual_url?.trim() || null;
+  const signedLine = minutes && status === "approved" && input.signature?.line ? input.signature.line : null;
   return {
     kind,
     kindLabel,
@@ -322,7 +328,8 @@ export function meetingPaperLayout(input: PaperLayoutInput): PaperLayout {
     footer: [input.community, stamp].filter(Boolean).join(" · "),
     running: `${title} · ${minutes ? "Minutes" : "Agenda"}`,
     groups,
-    signatures: minutes && input.signatures !== false ? ["Secretary", "Date"] : [],
+    signatures: minutes && !signedLine && input.signatures !== false ? ["Secretary", "Date"] : [],
+    signedLine,
   };
 }
 

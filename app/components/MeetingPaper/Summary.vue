@@ -18,6 +18,8 @@ const props = defineProps<{
   quorum?: string | null;
   /** Saving it is a write of its own: the page decides. */
   savingQuorum?: boolean;
+  /** The minutes are signed: changing the quorum or who attended withdraws the signature, and says so first. */
+  signed?: boolean;
 }>();
 defineEmits<{ "set-quorum": [value: "met" | "not_met" | null] }>();
 
@@ -59,6 +61,7 @@ const groups = computed(() => [
       <p v-if="quorumLine" class="text-sm font-semibold t-text" data-testid="summary-quorum">{{ quorumLine }}</p>
       <div role="group" aria-labelledby="summary-quorum-label" class="space-y-1.5 pt-1" data-testid="quorum-choice">
         <p id="summary-quorum-label" class="type-meta">Quorum, as you record it. Your bylaws say what makes one; nothing is worked out from who attended.</p>
+        <p v-if="signed" class="type-meta font-medium" data-testid="quorum-signed-note">These minutes are signed. Changing the quorum, or who attended, withdraws the signature. Nobody is told.</p>
         <div class="flex flex-wrap gap-2">
           <AppButton
             v-for="c in QUORUM_CHOICES"

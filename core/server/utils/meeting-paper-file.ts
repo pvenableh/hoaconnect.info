@@ -12,10 +12,11 @@
  * posted blocks when no file is stored.
  */
 import { readAssetArrayBuffer, readItems, updateFile, updateItem } from "@directus/sdk";
-import type { PaperBlock, PaperKind, PaperStatus } from "#core/shared/meetings/paper/blocks";
-import { attendeesFromRows, meetingPaperLayout } from "#core/shared/meetings/paper/layout";
-import { orgTimeZone } from "#core/shared/org-timezone";
+import type { PaperKind } from "#core/shared/meetings/paper/blocks";
+import { meetingPaperLayout } from "#core/shared/meetings/paper/layout";
 import type { ReadSpec } from "./directus-graphql";
+import { paperLayoutInput, type PaperLayoutSource } from "./meeting-paper-layout-input";
+import { reconcileSignature } from "./minutes-signature";
 import { renderMeetingPaperPdf } from "./meeting-paper-pdf";
 import { removeMeetingFiles } from "./meeting-files";
 import { PAPER_FIELDS, PAPERS, pdfFileIdOf, storedBlocks } from "./meeting-papers";
@@ -39,18 +40,8 @@ export function paperOrgSpec(orgId: string): ReadSpec {
   };
 }
 
-export interface PaperPdfSource {
+export interface PaperPdfSource extends PaperLayoutSource {
   orgId: string;
-  meeting: Record<string, any>;
-  org: Record<string, any> | null | undefined;
-  kind: PaperKind;
-  status: PaperStatus;
-  blocks: readonly PaperBlock[];
-  postedAt?: string | null;
-  revisedAt?: string | null;
-  approvedAt?: string | null;
-  /** The working copy for someone who works meetings, not what members see. */
-  preview?: boolean;
 }
 
 const accentOf = (org: Record<string, any> | null | undefined): string | null => {
@@ -73,26 +64,7 @@ async function logoBytes(org: Record<string, any> | null | undefined, orgId: str
 
 /** Draw the paper. */
 export async function drawPaperPdf(src: PaperPdfSource): Promise<Buffer> {
-  const layout = meetingPaperLayout({
-    kind: src.kind,
-    status: src.status,
-    blocks: src.blocks,
-    meeting: {
-      title: src.meeting.title ?? null,
-      meeting_date: src.meeting.meeting_date ?? null,
-      end_date: src.meeting.end_date ?? null,
-      location: src.meeting.location ?? null,
-      virtual_url: src.meeting.virtual_url ?? null,
-    },
-    attendees: attendeesFromRows(src.meeting.attendees),
-    quorum: src.meeting.quorum ?? null,
-    community: String(src.org?.name ?? "").trim(),
-    timeZone: orgTimeZone(src.org),
-    postedAt: src.postedAt ?? null,
-    revisedAt: src.revisedAt ?? null,
-    approvedAt: src.approvedAt ?? null,
-    preview: src.preview === true,
-  });
+  const layout = meetingPaperLayout(paperLayoutInput(src));
   return renderMeetingPaperPdf({ logo: await logoBytes(src.org, src.orgId), accent: accentOf(src.org) }, layout);
 }
 
@@ -212,6 +184,11 @@ export async function refreshPaperPdfs(orgId: string, meetingId: string, userId:
         revisedAt: p.revised_at,
         approvedAt: p.status === "approved" ? p.approved_at : null,
       };
+      // Signed minutes: a signature for what they used to print is withdrawn here; one that still holds is drawn.
+      if (p.kind === "minutes") {
+        const signed = await reconcileSignature({ ...src, paperId: String(p.id) }, { withdraw: true });
+        src.signature = signed.view ? { line: signed.view.line } : null;
+      }
       if (await storePaperPdf({ ...src, paperId: String(p.id), userId, oldFileId: pdfFileIdOf(p) })) done++;
     }
     return done;

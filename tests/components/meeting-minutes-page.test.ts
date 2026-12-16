@@ -21,7 +21,7 @@ vi.stubGlobal("useSelectedOrg", async () => ({ selectedOrgId: ref("org1") }));
 vi.stubGlobal("usePhoneLayout", () => ref(true));
 vi.stubGlobal("$fetch", async () => ({ paper: null, seed: [] }));
 vi.stubGlobal("useMeetingPaper", () => ({
-  saving: idle, posting: idle, approving: idle, loaded: ref(true), loadError: ref(""), meeting, members: ref([]), allMeetings: ref([]),
+  saving: idle, posting: idle, approving: idle, signing: idle, sign: async () => true, reloadSigning: async () => {}, signature: ref(null), maySign: ref(false), signPlanMessage: ref(null), loaded: ref(true), loadError: ref(""), meeting, members: ref([]), allMeetings: ref([]),
   paper: ref({ status: "posted", posted_blocks: blocks, posted_at: "2026-12-11T00:00:00Z" }), mayApprove: ref(true), blocks: ref(blocks), origin: ref("blank"),
   conflict: ref(null), dirty: ref(false), showPost: ref(false), sendNotice: ref(false), notice: ref(null), revising: computed(() => true),
   published: computed(() => true), empty: computed(() => false), canPost: computed(() => true), statusLine: computed(() => "Posted Dec 11"),
@@ -33,7 +33,7 @@ async function mountPage() {
   const w = mount(defineComponent({ setup: () => () => h(Suspense, null, { default: () => h(MeetingMinutesPage, { meetingId: "m1" }) }) }), {
     global: {
       components: { PageContainer: pass(), AppPageHeader: pass("header"), AppEmptyState: pass(), AppStatusDot: pass("i"), AppButton: pass("button"), Icon: pass("i"), AppDeskOnly: pass(), MeetingPaperView, MeetingPaperItems },
-      stubs: { MeetingPaperApproveSheet: true, MeetingPaperPostSheet: true },
+      stubs: { MeetingPaperApproveSheet: true, MeetingPaperSignSheet: true, MeetingPaperPostSheet: true },
     },
   });
   await flushPromises();

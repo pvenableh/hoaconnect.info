@@ -17,6 +17,7 @@ import * as sdk from "@directus/sdk";
 import { z } from "zod";
 import { mayApproveMinutes, meetingByIdSpec, readMeetingCaller, requireVisibleMeeting } from "#core/server/utils/meeting-audience";
 import { PAPER_PDF_MEETING_FIELDS, paperOrgSpec, storePaperPdf } from "#core/server/utils/meeting-paper-file";
+import { reconcileSignature } from "#core/server/utils/minutes-signature";
 import { PAPER_FIELDS, PAPERS, paperForWork, paperKindParam, pdfFileIdOf, readPaper, sameInstant, storedBlocks } from "#core/server/utils/meeting-papers";
 
 const body = z.object({
@@ -62,7 +63,13 @@ export default defineEventHandler(async (event) => {
   )) as Record<string, unknown>;
   const after = { ...row, ...saved };
   const session = await getUserSession(event);
+  // Approving changes what the minutes print: a signature for any other version is withdrawn (there can be none standing after a repost).
+  const signed = await reconcileSignature(
+    { orgId, paperId: String(row.id), meeting: rows.meeting[0]!, org: rows.org?.[0], kind: "minutes", status: "approved", blocks: storedBlocks(row.posted_blocks), postedAt: row.posted_at, revisedAt: row.revised_at, approvedAt: after.approved_at },
+    { withdraw: true }
+  );
   const pdfId = await storePaperPdf({
+    signature: signed.view ? { line: signed.view.line } : null,
     orgId,
     userId: String((session?.user as { id?: unknown } | undefined)?.id ?? ""),
     paperId: String(row.id),

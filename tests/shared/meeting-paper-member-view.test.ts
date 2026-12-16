@@ -8,7 +8,7 @@ const draft: PaperBlock[] = [{ id: "i1", type: "item", text: "Draft edit", child
 describe("postedPaperOf", () => {
   it("passes a member's posted paper through", () => {
     const p = postedPaperOf({ kind: "agenda", paper: { status: "posted", blocks: posted, posted_at: "a", revised_at: "b", approved_at: null } });
-    expect(p).toEqual({ status: "posted", blocks: posted, postedAt: "a", revisedAt: "b", approvedAt: null, quorum: null });
+    expect(p).toEqual({ status: "posted", blocks: posted, postedAt: "a", revisedAt: "b", approvedAt: null, quorum: null, signature: null });
   });
 
   it("shows someone with meetings work the posted blocks, never the draft", () => {
