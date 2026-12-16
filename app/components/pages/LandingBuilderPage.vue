@@ -11,6 +11,7 @@ import {
   type LandingConfig,
 } from "#core/shared/utils/landing";
 import {
+  insertAt,
   useLandingBuilder,
   LandingBuilderKey,
   type LandingBuilderSite,
@@ -84,7 +85,8 @@ const previewTheme = ref<string>("classic");
 
 // The serializable draft handed to the preview iframe.
 const draft = computed(() => ({
-  landing: landing.value,
+  // Normalized, as it will be saved: no empty rows, older fields in step.
+  landing: normalizeLandingConfig(landing.value),
   description: site.description,
   hero: { ...site.hero },
   phone: site.phone,
@@ -223,6 +225,7 @@ const save = async () => {
     // What is being saved. A picture that finishes uploading meanwhile lands in
     // the draft after its words were sent: it must still count as unsaved.
     const sent = snapshot();
+    const landingToSave = normalizeLandingConfig(landing.value);
     // New amenities' ids, handed over once the writes end, well or badly, so a
     // second try updates them instead of adding them again.
     const added = new Map<{ id?: string | null }, string>();
@@ -248,13 +251,13 @@ const save = async () => {
       await settingsItems.update(settingsId, {
         theme: site.theme,
         description: site.description || null,
-        landing: landing.value,
+        landing: landingToSave,
       } as any);
       org.value.settings = {
         ...(org.value.settings || { id: settingsId }),
         theme: site.theme,
         description: site.description,
-        landing: landing.value,
+        landing: landingToSave,
       };
 
       await orgItems.update(organizationId, {
@@ -305,8 +308,32 @@ const save = async () => {
 };
 
 // ── Canvas + AI handlers ───────────────────────────────────────────────────
+/** Where the next section goes: between two cards, or the end (undefined). */
+const addAt = ref<number>();
+function openPalette(at?: number) {
+  addAt.value = at;
+  showPalette.value = true;
+}
 function onAdded(id: string) {
   expandedId.value = id;
+}
+function onRemove(id: string) {
+  const at = landing.value.blocks.findIndex((b) => b.id === id);
+  const removed = landing.value.blocks[at];
+  if (!removed) return;
+  const next = landing.value.blocks[at + 1];
+  const joined = next?.continues === true;
+  builder.removeBlock(id);
+  toast("Section removed", {
+    action: {
+      label: "Undo",
+      onClick: () => {
+        if (landing.value.blocks.some((b) => b.id === id)) return;
+        landing.value.blocks = insertAt(landing.value.blocks, removed, at);
+        if (next && joined) next.continues = true;
+      },
+    },
+  });
 }
 async function onReset() {
   if (!(await confirm({ title: "Reset to the default section layout?", body: "This replaces your current sections. Your saved page isn't changed until you press Save.", confirmLabel: "Reset", destructive: true }))) return;
@@ -403,7 +430,7 @@ useSeoMeta({ title: "Design your site" });
               >
                 <Icon name="lucide:rotate-ccw" class="w-4 h-4 mr-1.5" /> Reset
               </AppButton>
-              <AppButton variant="outline" size="sm" @click="showPalette = true">
+              <AppButton variant="outline" size="sm" @click="openPalette()">
                 <Icon name="lucide:plus" class="w-4 h-4 mr-1.5" /> Add section
               </AppButton>
             </div>
@@ -412,7 +439,8 @@ useSeoMeta({ title: "Design your site" });
           <LandingBuilderCanvas
             :blocks="landing.blocks"
             v-model:expanded-id="expandedId"
-            @remove="builder.removeBlock($event)"
+            @remove="onRemove"
+            @insert="openPalette"
             @move="builder.moveBlock($event.id, $event.direction)"
             @duplicate="builder.duplicateBlock($event)"
             @reorder="builder.setOrder($event)"
@@ -451,7 +479,7 @@ useSeoMeta({ title: "Design your site" });
     </PageContainer>
 
     <!-- Dialogs -->
-    <LandingBuilderPalette v-model:open="showPalette" @added="onAdded" />
+    <LandingBuilderPalette v-model:open="showPalette" :at="addAt" @added="onAdded" />
     <LandingBuilderSiteSettingsPanel v-model:open="showSettings" />
     <LandingBuilderAiWizard
       v-if="aiDraftOn"

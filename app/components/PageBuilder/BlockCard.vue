@@ -31,14 +31,6 @@ const emit = defineEmits<{
   (e: "update:expanded", value: boolean): void;
 }>();
 
-const LAYOUT_LABELS: Record<string, string> = {
-  "text-image": "Text + image",
-  "image-text": "Image + text",
-  "image-grid": "Image grid",
-  stats: "Stat band",
-  gallery: "Gallery / marquee",
-};
-
 /** The picked record's name, from the picker lists. */
 const recordName = computed<string | null>(() => {
   const b = props.block;
@@ -62,21 +54,21 @@ const unpicked = computed(() => {
 
 const label = computed(() => {
   const b = props.block;
-  if (b.type === "content") return b.title || "Custom section";
+  if (b.type === "content") return b.title || undefined;
   if (b.type === "faq") return b.title || "Questions and answers";
   if (!isLivePageBlock(b)) return ("title" in b && b.title) || WRITTEN_BLOCK_TEXT[b.type].label;
   return b.heading || recordName.value || LIVE_BLOCK_TEXT[b.type].label;
 });
 const icon = computed(() => {
   const b = props.block;
-  if (b.type === "content") return "lucide:layout-template";
+  if (b.type === "content") return undefined; // drawn from its kind
   if (b.type === "faq") return "lucide:circle-help";
   if (!isLivePageBlock(b)) return WRITTEN_BLOCK_TEXT[b.type].icon;
   return LIVE_BLOCK_TEXT[b.type].icon;
 });
 const subtitle = computed(() => {
   const b = props.block;
-  if (b.type === "content") return LAYOUT_LABELS[b.layout || "text-image"] ?? "Custom section";
+  if (b.type === "content") return undefined; // the card names its kind
   if (b.type === "faq") return `FAQ · ${b.items.length} ${b.items.length === 1 ? "question" : "questions"}`;
   const count = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
   if (b.type === "banner") return b.tagline || "The page's title over its cover";

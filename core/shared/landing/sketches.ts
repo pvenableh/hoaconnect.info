@@ -6,6 +6,7 @@ export type SketchShape = readonly [tone: "ink" | "soft" | "fill" | "photo", x: 
 
 /** The kinds of section an admin adds, in the order they are offered. */
 export const SECTION_KINDS = [
+  { kind: "intro", label: "Opening words", hint: "A welcome across the full width" },
   { kind: "story", label: "Story", hint: "Words beside a photo" },
   { kind: "photos", label: "Photos", hint: "A grid of pictures with captions" },
   { kind: "highlights", label: "Highlights", hint: "A few points, each with an icon" },
@@ -21,20 +22,21 @@ export const SECTION_KINDS = [
 export type SectionKind = (typeof SECTION_KINDS)[number]["kind"];
 
 /** The looks of a list, in the order of the swatches. `look` is the stored value. */
-export const LIST_LOOKS = [
+export const LOOK_SWATCHES = [
   { look: "list", label: "Icons", hint: "An icon beside each line", sketch: "look-list" },
   { look: "bullets", label: "Dots", hint: "A dot before each line", sketch: "look-bullets" },
   { look: "cards", label: "Cards", hint: "A box for each, with a title and text", sketch: "look-cards" },
   { look: "tiles", label: "Tiles", hint: "Small squares with an icon", sketch: "look-tiles" },
   { look: "ruled", label: "Ruled", hint: "A panel with a line under each", sketch: "look-ruled" },
 ] as const;
-export type ListLookKind = (typeof LIST_LOOKS)[number]["look"];
-export type SketchKind = SectionKind | (typeof LIST_LOOKS)[number]["sketch"];
+export type ListLookKind = (typeof LOOK_SWATCHES)[number]["look"];
+export type SketchKind = SectionKind | (typeof LOOK_SWATCHES)[number]["sketch"];
 
 const four = [0, 1, 2, 3];
 const at = (n: number, make: (k: number) => SketchShape[]) => Array.from({ length: n }, (_, k) => make(k)).flat();
 
 export const SKETCHES: Record<SketchKind, readonly SketchShape[]> = {
+  intro: [["ink", 12, 14, 62, 5], ["soft", 12, 27, 72, 2], ["soft", 12, 33, 72, 2], ["soft", 12, 39, 46, 2]],
   story: [["ink", 8, 14, 30, 4], ["soft", 8, 24, 34, 2], ["soft", 8, 30, 34, 2], ["soft", 8, 36, 34, 2], ["soft", 8, 42, 22, 2], ["photo", 50, 10, 38, 40, 2]],
   photos: four.flatMap((k): SketchShape[] => {
     const x = 8 + (k % 2) * 42;

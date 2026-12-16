@@ -183,7 +183,7 @@ export function iconLabel(value: string | null | undefined): string {
 }
 
 const STOP = new Set(
-  "a an and are at by for from has have in into is it its of on only or our over per that the this to with within you your all no not new fully".split(" ")
+  "a an and are at by for from has have in into is it its of on only or our over per that the this to with within you your all no not new fully hour welcome".split(" ")
 );
 const singular = (w: string) =>
   w.length > 4 && w.endsWith("ies") ? `${w.slice(0, -3)}y` : w.length > 3 && w.endsWith("s") && !w.endsWith("ss") ? w.slice(0, -1) : w;
@@ -223,6 +223,12 @@ function ranked(words: string[], prefix: boolean, every: boolean): LandingIcon[]
     .map((r) => r.icon);
 }
 
+/** The stored value of the best icon for some words, or "" when none fits. */
+export function iconFor(text: string): string {
+  const best = suggestIcons(text, 1)[0];
+  return best ? `lucide:${best.name}` : "";
+}
+
 /** Icons for what the admin typed: every word if any icon has them all, else any word. */
 export function searchIcons(query: string): LandingIcon[] {
   const all = wordsOf(query);
@@ -235,6 +241,6 @@ export function searchIcons(query: string): LandingIcon[] {
 
 /** Up to `max` icons read from an item's own words. Whole words only, so nothing odd is offered. */
 export function suggestIcons(text: string, max = 3): LandingIcon[] {
-  const words = [...new Set(wordsOf(text).filter((w) => w.length > 1 && !STOP.has(w)))];
+  const words = [...new Set(wordsOf(text).filter((w) => w.length > 1 && !STOP.has(w) && !/^\d+$/.test(w)))];
   return words.length ? ranked(words, false, false).slice(0, max) : [];
 }

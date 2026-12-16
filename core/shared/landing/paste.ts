@@ -1,6 +1,8 @@
 // What an admin pastes, turned into what the builder stores: lines into list
 // items, and a listing's address into a named card.
 
+import type { ListingType } from "../utils/landing";
+
 const MARKER = /^\s*(?:[•●▪◦‣·]\s*|[-*–]\s+)/;
 
 /** Is this a line someone typed as a bullet? A "-" or "*" needs a space after it ("-5°" and "**bold**" are words). */
@@ -43,7 +45,7 @@ export interface PastedListing {
   title: string;
   description: string;
   icon: string;
-  type: "sale" | "rent";
+  type: ListingType;
   /** False when the site is not one we know: the name is only its address. */
   known: boolean;
 }
@@ -77,7 +79,7 @@ export function listingFromUrl(input: string): PastedListing | null {
     title: portal?.title ?? host,
     description: portal?.description ?? "",
     icon: `lucide:${portal?.icon ?? "house"}`,
-    type: rent ? "rent" : "sale",
+    type: rent ? "rental" : "sale",
     known: !!portal,
   };
 }

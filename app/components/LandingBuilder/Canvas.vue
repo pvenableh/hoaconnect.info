@@ -12,6 +12,7 @@
 // `data-draggable`, and a bare <slot> (a fragment) can't carry the mark.
 import draggable from "vuedraggable";
 import type { LandingBlock } from "#core/shared/utils/landing";
+import { keepJoined } from "#core/shared/landing/section-kinds";
 
 type CanvasBlock = LandingBlock | { id: string; type: string; enabled: boolean; [k: string]: any };
 
@@ -21,14 +22,18 @@ const props = withDefaults(
     emptyTitle?: string;
     /** Replaces the landing's empty-state hint (which mentions Generate with AI). */
     emptyHint?: string;
+    /** Which blocks can join the one above. Default: written sections. */
+    joinable?: (block: any) => boolean;
   }>(),
-  { emptyTitle: "No sections yet", emptyHint: undefined }
+  { emptyTitle: "No sections yet", emptyHint: undefined, joinable: (block: any) => block.type === "content" }
 );
 const emit = defineEmits<{
   (e: "remove", id: string): void;
   (e: "move", payload: { id: string; direction: "up" | "down" }): void;
   (e: "duplicate", id: string): void;
   (e: "reorder", blocks: any[]): void;
+  /** The + between two cards: add a section at this place. */
+  (e: "insert", at: number): void;
 }>();
 
 const expandedId = defineModel<string | null>("expandedId", { default: null });
@@ -44,17 +49,34 @@ watch(
   { deep: false }
 );
 
+function onStrayDrag(e: DragEvent) {
+  if (e.dataTransfer?.types.includes("Files")) e.preventDefault();
+}
+let movedId = "";
+function onDragStart(e: { oldIndex?: number }) {
+  dragging.value = true;
+  movedId = props.blocks[e.oldIndex ?? -1]?.id ?? "";
+}
 function onDragEnd() {
   dragging.value = false;
-  emit("reorder", [...localBlocks.value]);
+  const { blocks, loose } = keepJoined<CanvasBlock>(props.blocks, localBlocks.value, movedId);
+  const alone = blocks.find((b) => b.id === loose);
+  if (alone) alone.continues = false;
+  localBlocks.value = blocks;
+  emit("reorder", [...blocks]);
 }
+
+// A written section can join the one above it: one ground, one label, one number.
+const canJoin = (block: CanvasBlock, index: number) => index > 0 && props.joinable(block);
+const titleOf = (block?: CanvasBlock) => block?.title || block?.category || "this section";
 function setExpanded(id: string, open: boolean) {
   expandedId.value = open ? id : null;
 }
 </script>
 
 <template>
-  <div class="min-h-full">
+  <!-- A photo dropped between cards must not open in place of the builder. -->
+  <div class="min-h-full" @dragover="onStrayDrag" @drop="onStrayDrag">
     <div
       v-if="!localBlocks.length"
       class="rounded-xl border border-dashed t-border flex flex-col items-center justify-center text-center gap-2 py-14 px-6"
@@ -63,8 +85,8 @@ function setExpanded(id: string, open: boolean) {
       <p class="t-text font-medium">{{ emptyTitle }}</p>
       <p v-if="emptyHint" class="text-sm t-text-muted max-w-xs">{{ emptyHint }}</p>
       <p v-else class="text-sm t-text-muted max-w-xs">
-        Add sections from the palette, or use <strong>Generate with AI</strong> to draft a full site
-        you can refine.
+        Add your first section, or use <strong>Generate with AI</strong> to draft a full site you can
+        refine.
       </p>
     </div>
 
@@ -75,13 +97,33 @@ function setExpanded(id: string, open: boolean) {
       handle=".drag-handle"
       ghost-class="builder-ghost"
       animation="200"
-      class="space-y-2"
-      @start="dragging = true"
+      @start="onDragStart"
       @end="onDragEnd"
     >
       <template #item="{ element, index }">
-        <div v-if="$slots.card">
+        <div>
+          <div class="flex items-center justify-center gap-1 py-1" :class="{ 'invisible': dragging }">
+            <AppButton type="button" variant="ghost" size="sm" class="h-7 px-2 text-xs t-text-muted" :aria-label="`Add a section before ${titleOf(element)}`" data-testid="insert-section" @click="emit('insert', index)">
+              <Icon name="lucide:plus" class="mr-1 size-3.5" /> Add
+            </AppButton>
+            <AppButton
+              v-if="canJoin(element, index)"
+              type="button"
+              variant="ghost"
+              size="sm"
+              class="h-7 px-2 text-xs"
+              :class="element.continues ? 't-text-accent' : 't-text-muted'"
+              :aria-pressed="!!element.continues"
+              :aria-label="`Join ${titleOf(element)} to ${titleOf(localBlocks[index - 1])}`"
+              :title="element.continues ? 'These read as one section. Press to separate them.' : 'Make these two read as one section'"
+              data-testid="join-sections"
+              @click="element.continues = !element.continues"
+            >
+              <Icon :name="element.continues ? 'lucide:link' : 'lucide:unlink'" class="mr-1 size-3.5" /> {{ element.continues ? "Joined" : "Join" }}
+            </AppButton>
+          </div>
           <slot
+            v-if="$slots.card"
             name="card"
             :block="element"
             :index="index"
@@ -90,20 +132,25 @@ function setExpanded(id: string, open: boolean) {
             :expanded="expandedId === element.id"
             :set-expanded="(open: boolean) => setExpanded(element.id, open)"
           />
+          <LandingBuilderBlockCard
+            v-else
+            :block="element"
+            :is-first="index === 0"
+            :is-last="index === localBlocks.length - 1"
+            :expanded="expandedId === element.id"
+            @update:expanded="setExpanded(element.id, $event)"
+            @remove="emit('remove', $event)"
+            @move="emit('move', $event)"
+            @duplicate="emit('duplicate', $event)"
+          />
         </div>
-        <LandingBuilderBlockCard
-          v-else
-          :block="element"
-          :is-first="index === 0"
-          :is-last="index === localBlocks.length - 1"
-          :expanded="expandedId === element.id"
-          @update:expanded="setExpanded(element.id, $event)"
-          @remove="emit('remove', $event)"
-          @move="emit('move', $event)"
-          @duplicate="emit('duplicate', $event)"
-        />
       </template>
     </draggable>
+    <div v-if="localBlocks.length" class="flex justify-center py-1">
+      <AppButton type="button" variant="ghost" size="sm" class="h-7 px-2 text-xs t-text-muted" aria-label="Add a section at the end" data-testid="insert-section-end" @click="emit('insert', localBlocks.length)">
+        <Icon name="lucide:plus" class="mr-1 size-3.5" /> Add
+      </AppButton>
+    </div>
   </div>
 </template>
 
