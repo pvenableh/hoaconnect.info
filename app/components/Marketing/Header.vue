@@ -14,7 +14,7 @@
     >
       <NuxtLink
         to="/"
-        class="t-heading text-lg tracking-[0.04em] whitespace-nowrap t-text"
+        class="mk-wordmark text-sm whitespace-nowrap t-text"
       >
         {{ MARKETING_HEADER.brand }}
       </NuxtLink>
@@ -63,6 +63,10 @@ function scrollToId(id: string) {
 <style scoped>
 .mk-header {
   background: color-mix(in srgb, var(--theme-bg-primary) 88%, transparent);
+}
+.mk-wordmark {
+  text-transform: uppercase;
+  letter-spacing: 0.32em;
 }
 .mk-cap {
   font-size: 11px;

@@ -47,11 +47,11 @@ export const PRICING: PricingTier[] = [
     featured: false,
     contactOnly: false,
     features: [
-      "Branded resident portal",
-      "Document library",
-      "Announcements with email",
-      "Resident directory",
-      "Meeting management",
+      "One bill, autopay and pay-by-link",
+      "Funds kept apart, with a books check",
+      "Agendas, minutes and ballots",
+      "A website that designs itself",
+      "Parking and storage maps",
     ],
   },
   {
@@ -67,10 +67,8 @@ export const PRICING: PricingTier[] = [
     contactOnly: false,
     features: [
       "Everything in Boutique",
-      "Financial dashboard",
-      "Budget vs actual reporting",
-      "Channels & messaging",
-      "Project management",
+      "Minutes signed by name",
+      "Forms to sign, kept on record",
     ],
   },
   {
@@ -86,10 +84,7 @@ export const PRICING: PricingTier[] = [
     contactOnly: false,
     features: [
       "Everything in Mid",
-      "Advanced reporting",
-      "Custom branding",
       "Priority onboarding",
-      "Larger AI allowance",
     ],
   },
   {
@@ -105,9 +100,7 @@ export const PRICING: PricingTier[] = [
     contactOnly: false,
     features: [
       "Everything in Larger",
-      "Multi-board support",
       "Dedicated onboarding",
-      "Generous AI allowance",
       "Priority support",
     ],
   },
@@ -125,8 +118,6 @@ export const PRICING: PricingTier[] = [
     features: [
       "Everything in Grand",
       "Custom integrations",
-      "SLA guarantee",
-      "Custom AI allowance",
       "White-glove onboarding",
     ],
   },

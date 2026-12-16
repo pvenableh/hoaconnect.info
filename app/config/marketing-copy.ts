@@ -24,7 +24,7 @@ export const MARKETING_HERO = {
   headline: "The well-run building.",
   line: "Dues that add up. Decisions on the record. A phone that gets answered. Everything a good board does, in one place.",
   primary: { label: "See How It Runs", target: "money" },
-  secondary: { label: "Join the Waitlist", target: "early-access" },
+  secondary: { label: "Join the Waitlist", target: "close" },
 } as const;
 
 export const MARKETING_HERO_PHOTO = {
@@ -209,4 +209,62 @@ export const MARKETING_ASSISTANT_DEMO = {
   forgotten: "Forgotten.",
   free: "Free · from your records",
   mark: "H",
+} as const;
+
+// For owners (plan §3.7). The question, the answer and both sources are samples (plan §5.4).
+export const MARKETING_OWNERS = {
+  id: "owners",
+  eyebrow: "For owners",
+  headline: "Ask the HOA.",
+  paragraph:
+    "Owners ask in their own words and get an answer from the community's own records, with the source shown. With the assistant switched off, the same box is a plain search.",
+  screen: {
+    label:
+      "Sample owner question: can I rent my unit for less than six months. The answer, with two sources, the declaration and the house rules.",
+    asks: "An owner asks",
+    question: "Can I rent my unit for less than six months?",
+    answer:
+      "No. Leases must run at least six months, and the board must approve the tenant before move-in.",
+    sources: ["Declaration · Article 12.3", "House Rules · Leasing"],
+  },
+} as const;
+
+// Pricing (plan §3.8). Prices and add-on names are read from the data, never typed here.
+export const MARKETING_PRICING = {
+  id: "pricing",
+  eyebrow: "Pricing",
+  headline: "One flat price per building.",
+  loading: "Loading plans...",
+  failed: "Plans could not be loaded. Please try again later.",
+  monthly: "Monthly",
+  annual: "Annual",
+  annualNote: "2 months free",
+  perBuilding: "per building",
+  contact: "Contact Us",
+  getStarted: "Get Started",
+  contactPrice: "Contact us",
+  customPricing: "Custom pricing",
+  popular: "Popular",
+  addonsLead: "Add when you need them:",
+  signatureLead: "Signature onboarding, a bespoke hand-designed site, from",
+} as const;
+
+// Close (plan §3.9).
+export const MARKETING_CLOSE = {
+  id: "close",
+  headline: "Run it well.",
+  photo: "/images/hero-1033.webp",
+} as const;
+
+// Footer: the links the header no longer carries.
+export const MARKETING_FOOTER = {
+  brand: "HOA Connect",
+  tagline: "Built in Miami Beach",
+  links: [
+    { label: "Your Data", to: "/your-data" },
+    { label: "For Property Managers", to: "/property-managers" },
+    { label: "Privacy", to: "/privacy" },
+    { label: "Terms", to: "/terms" },
+  ],
+  signIn: "Sign in",
 } as const;
