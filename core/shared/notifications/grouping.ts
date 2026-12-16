@@ -133,8 +133,10 @@ export function notificationTargetPath(n: NotificationLike, viewer: { readonly a
     // dumping the reader somewhere the message isn't. See shared/app/destinations.
     case "email":
       return emailWebViewPath(m.emailId as string | undefined);
-    // An insight carries its page; only an org-relative path is followed.
+    // An insight carries its page, and so does a phone notice (a voicemail, or
+    // the admin phone page); only an org-relative path is followed.
     case "insight":
+    case "phone":
       return orgPath(m.path) ? m.path : null;
     // A reported idea carries the admin's page too: Moderation is admin-only.
     case "idea":

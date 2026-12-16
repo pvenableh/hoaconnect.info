@@ -84,6 +84,8 @@ const ctaLabel = computed(() => {
       return "Read this email";
     case "insight":
       return "Open";
+    case "phone":
+      return targetPath.value?.startsWith("/voicemail") ? "Listen" : "See your phone line";
     case "idea":
       // An admin's report row opens Moderation, not the board.
       return targetPath.value === IDEA_REPORTS_ADMIN_PATH ? "Open Moderation" : "Open in Ideas";

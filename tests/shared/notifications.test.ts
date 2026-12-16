@@ -99,6 +99,8 @@ describe("notificationTargetPath", () => {
     expect(notificationTargetPath(n({ type: "insight", metadata: { path: "https://evil.example" } }))).toBeNull();
     expect(notificationTargetPath(n({ type: "insight", metadata: { path: "//evil.example" } }))).toBeNull();
     expect(notificationTargetPath(n({ type: "insight", metadata: {} }))).toBeNull();
+    expect(notificationTargetPath(n({ type: "phone", metadata: { path: "/voicemail?call=c1" } }))).toBe("/voicemail?call=c1");
+    expect(notificationTargetPath(n({ type: "phone", metadata: { path: "//evil.example" } }))).toBeNull();
   });
   it("routes requests to their detail or list", () => {
     expect(notificationTargetPath(n({ type: "request", metadata: { requestId: "r1" } }))).toBe("/requests/r1");
