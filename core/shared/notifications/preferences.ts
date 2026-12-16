@@ -38,6 +38,10 @@ export const NOTIFICATION_CATEGORIES = [
   // cron only ever escalates `urgent`/`high`, so defaulting in is a handful of
   // messages a month, not a feed.
   { key: "ai_insight", label: "Assistant insights" },
+  // The phone line (docs/spec-phone-line.md §9.2): voicemails left for you, and
+  // the 80% / 100% spend notices to admins. A missing key is ON, so nobody
+  // needs a backfill.
+  { key: "phone", label: "Phone line" },
 ] as const;
 
 export type NotificationCategory = (typeof NOTIFICATION_CATEGORIES)[number]["key"];

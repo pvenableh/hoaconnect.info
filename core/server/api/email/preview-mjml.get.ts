@@ -29,6 +29,9 @@
  *             `welcome` — the welcome to a new HOA Admin, or
  *             `invitation-accepted` — the note that tells an inviter their
  *             invitation was accepted
+ *
+ *             or `voicemail` — the phone line's voicemail email
+ *             (docs/spec-phone-line.md §14.8), a sample message with a transcript
  */
 import { readItems } from "@directus/sdk";
 import type { BlockSetting, HoaOrganization } from "#core/types/directus";
@@ -42,6 +45,7 @@ import { ACCOUNT_EMAIL_TYPE, type AccountEmailParts, type AccountEmailReason } f
 import { invitationEmailParts } from "../../utils/invitation-email";
 import { welcomeEmailParts } from "../../utils/welcome-email";
 import { invitationAcceptedEmailParts } from "../../utils/invitation-accepted-email";
+import { sampleVoicemail, voicemailEmail } from "../../utils/phone-voicemail-email";
 
 export const PREVIEW_TEMPLATES = [
   "basic",
@@ -54,6 +58,7 @@ export const PREVIEW_TEMPLATES = [
   "invitation",
   "welcome",
   "invitation-accepted",
+  "voicemail",
   ...REMINDER_EMAIL_TEMPLATES,
 ] as const;
 export type PreviewTemplate = (typeof PREVIEW_TEMPLATES)[number];
@@ -79,6 +84,7 @@ const NOTIFICATION_SAMPLES: Record<NotificationCategory, { subject: string; body
   comment: { subject: "New comment on your post", body: "Someone replied to your post.", cta: "View comment", path: "/channels" },
   membership: { subject: "Welcome to the community", body: "Your membership was approved.", cta: "Open the portal", path: "/" },
   ai_insight: { subject: "Two invoices are past due", body: "The assistant noticed two vendor invoices past their due date.", cta: "Review", path: "/admin" },
+  phone: { subject: "Voicemail from (555) 555-0123", body: "Someone left a message on the phone line.", cta: "Listen", path: "/voicemail" },
 };
 
 const HEX = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
@@ -167,14 +173,20 @@ export default defineEventHandler(async (event) => {
               parts: invitationAcceptedEmailParts({ organizationName: orgName, memberName: "Jordan Lee", memberEmail: "jordan@example.com" }),
             }
           : null;
-  const emailType: EmailType = reminderParts
+  // The phone line's voicemail, built by the same function the delivery uses.
+  const voicemail = template === "voicemail" ? voicemailEmail(sampleVoicemail(organization.name || undefined)) : null;
+  const emailType: EmailType = voicemail
+    ? "notice"
+    : reminderParts
     ? reminderParts.emailType
     : isNotification
       ? "notice"
       : account
         ? ACCOUNT_EMAIL_TYPE
         : (template as EmailType);
-  const subject = reminder
+  const subject = voicemail
+    ? voicemail.subject!
+    : reminder
     ? reminder.subject
     : isNotification
       ? sample.subject
@@ -183,6 +195,8 @@ export default defineEventHandler(async (event) => {
         : "A sample message from your community";
   const content = account
     ? account.parts.bodyHtml
+    : voicemail
+    ? transactionalContent({ heading: voicemail.heading, bodyHtml: voicemail.bodyHtml, cta: voicemail.cta }, { appUrl, slug, settings: organization.settings })
     : reminderParts
     ? transactionalContent(reminderParts, { appUrl, slug, settings: organization.settings })
     : isNotification
@@ -195,13 +209,13 @@ export default defineEventHandler(async (event) => {
   // (switched off in preferences); dues and violation reminders are essential
   // and can't be unsubscribed; organization emails preview as community mail.
   const { footer: complianceFooter } = recipientCompliance({
-    emailClass: isNotification || reminder || account ? "essential" : "community",
+    emailClass: isNotification || voicemail || reminder || account ? "essential" : "community",
     org: organization,
     mailingAddress: orgMailingAddress(organization),
     appUrl,
     ...(reminder
       ? { reason: reminder.essential ? ("reminders" as const) : ("notifications" as const) }
-      : isNotification
+      : isNotification || voicemail
         ? { reason: "notifications" as const }
         : account
           ? { reason: account.reason }
@@ -222,6 +236,8 @@ export default defineEventHandler(async (event) => {
     complianceFooter,
     contentPartial: account
       ? account.parts.contentPartial
+      : voicemail
+      ? partialWithCta(voicemail.contentPartial, voicemail.cta, { appUrl, slug })
       : reminderParts
         ? partialWithCta(reminderParts.contentPartial, reminderParts.cta, { appUrl, slug })
         : null,
