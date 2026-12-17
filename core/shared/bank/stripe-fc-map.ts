@@ -37,6 +37,8 @@ export interface FcAccount {
   status_details?: { active?: { expected_deactivation_date?: number | null } | null } | null;
   balance?: {
     type?: "cash" | "credit" | string | null;
+    /** When Stripe last read the balance (Unix seconds). */
+    as_of?: number | null;
     current?: { usd?: number | null } | null;
     cash?: { available?: { usd?: number | null } | null } | null;
     credit?: { used?: { usd?: number | null } | null } | null;
@@ -95,6 +97,7 @@ export function fcToPlaidAccount(a: FcAccount): PlaidAccount {
     type: a.category ?? null,
     subtype: a.subcategory ?? null,
     balances: { current, available },
+    balance_as_of: b && typeof b.as_of === "number" && Number.isFinite(b.as_of) ? new Date(b.as_of * 1000).toISOString() : null,
   };
 }
 

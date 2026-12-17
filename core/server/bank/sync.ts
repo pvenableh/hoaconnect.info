@@ -20,6 +20,20 @@
  *      before that re-reads the same pages next time; the stored-row lookup
  *      (and the unique `external_id`) makes the rerun write no duplicate.
  *
+ * `runSync(row)` wraps it for the cron and "Sync now" (docs/spec-bank-feed-
+ * stripe.md §6), for every provider:
+ *   - `syncing_since` is the lock: a run under SYNC_LOCK_STALE_MS old is left
+ *     alone, an older one (a crashed run) is taken over. Released with the
+ *     cursor write, or in `finally` when the run fails.
+ *   - `last_attempt_at` is set when the run starts, so "Sync now"'s ten-minute
+ *     floor holds after a failed run too.
+ *   - "Sync now" asks a provider with `refresh` for transactions and balances
+ *     first, then syncs what is there; the webhook brings the rest.
+ * Balances (plan Q4): a provider with `refresh` (Stripe, 10 cents a call) is
+ * asked for balances only when the newest `balance_at` of the accounts it
+ * named is over a week old, and on "Sync now". Its `balance_at` is the
+ * provider's own read time, never the sync's.
+ *
  * Before `pnpm create:bank` is applied, Directus answers FORBIDDEN for the
  * new collection and fields (even to the app token): `syncAll` logs once and
  * returns `schemaMissing`, writing nothing.
@@ -28,7 +42,7 @@
  * withConnection.
  */
 import * as sdk from "@directus/sdk";
-import type { BankAccountInfo, BankFeedAdapter, BankSyncPage, ConnectionAdapter } from "#core/shared/connections/categories";
+import type { BankAccountInfo, BankFeedAdapter, BankRefreshFeature, BankSyncPage, ConnectionAdapter } from "#core/shared/connections/categories";
 import { applySyncPage, toAccountDraft, type StoredTransaction, type TransactionDraft } from "#core/shared/bank/plaid-map";
 import { featureOn } from "#core/shared/finance/levels";
 import { CONNECTION_SECRET_FIELDS, withConnection, type SealedConnectionRow } from "#core/server/connections/call";
@@ -45,11 +59,20 @@ export const SYNC_MIN_AGE_MS = 6 * 60 * 60 * 1000;
 /** Ids per `_in` read: keeps the REST query string short. */
 export const LOOKUP_CHUNK = 150;
 
-export const SYNC_ROW_FIELDS = [...CONNECTION_SECRET_FIELDS, "sync_cursor", "last_synced_at"] as const;
+/** A `syncing_since` younger than this is a run in progress; an older one crashed and is taken over. */
+export const SYNC_LOCK_STALE_MS = 10 * 60 * 1000;
+/** "Sync now" at most once per this, counted from the last attempt (a failed one too). */
+export const SYNC_NOW_MIN_MS = 10 * 60 * 1000;
+/** A provider with `refresh` is asked for balances when the newest is older than this (plan Q4: weekly). */
+export const BALANCE_REFRESH_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+
+export const SYNC_ROW_FIELDS = [...CONNECTION_SECRET_FIELDS, "sync_cursor", "last_synced_at", "syncing_since", "last_attempt_at"] as const;
 
 export interface SyncRow extends SealedConnectionRow {
   readonly sync_cursor?: string | null;
   readonly last_synced_at?: string | null;
+  readonly syncing_since?: string | null;
+  readonly last_attempt_at?: string | null;
 }
 
 export interface SyncOptions {
@@ -57,6 +80,13 @@ export interface SyncOptions {
   /** Connections keys; the runtime's by default. */
   readonly keys?: ConnectionKeys;
   readonly timeoutMs?: number;
+}
+
+interface ConnectionSyncOptions extends SyncOptions {
+  /** Ask the provider for these before reading (a provider without `refresh` skips this). */
+  readonly refresh?: readonly BankRefreshFeature[];
+  /** Clear `syncing_since` in the cursor write (runSync holds the lock). */
+  readonly releaseLock?: boolean;
 }
 
 export interface SyncResult {
@@ -70,6 +100,8 @@ export interface SyncResult {
   readonly restarted: boolean;
   /** SYNC_MAX_PAGES was reached: the next run continues from the saved cursor. */
   readonly more: boolean;
+  /** Balances were asked of the provider (on request, or a week old); they arrive by webhook or the next run. */
+  readonly balanceAsked?: boolean;
 }
 
 const MATCH_FIELDS = ["deposit", "expense"] as const;
@@ -201,7 +233,7 @@ function scopedDemoPage(page: BankSyncPage, orgId: string): BankSyncPage {
 }
 
 /** Sync one bank connection. Throws withConnection's 502/503/409 for a provider failure; writes nothing then. */
-export async function syncConnection(row: SyncRow, opts: SyncOptions = {}): Promise<SyncResult> {
+export async function syncConnection(row: SyncRow, opts: ConnectionSyncOptions = {}): Promise<SyncResult> {
   const now = opts.now ?? (() => new Date());
   const orgId = orgIdOf(row);
   const saved = row.sync_cursor || null;
@@ -211,16 +243,18 @@ export async function syncConnection(row: SyncRow, opts: SyncOptions = {}): Prom
     row,
     async (a: ConnectionAdapter) => {
       if (a.category !== "bank_feed") throw new Error("not a bank feed");
+      const refreshable = typeof a.refresh === "function";
+      if (refreshable) for (const f of opts.refresh ?? []) await a.refresh!(f);
       const read = await readPages(a, saved);
       const named = new Set(read.pages.flatMap((p) => p.accounts.map((x) => x.account_id)));
       const used = read.pages.flatMap((p) => [...p.added, ...p.modified].map((t) => t.account_id));
       // A transaction on an account no page described: ask for the list once.
       const listed = used.some((id) => !named.has(id)) ? await a.listAccounts() : [];
-      return { ...read, listed };
+      return { ...read, listed, refreshable };
     },
     { timeoutMs: opts.timeoutMs ?? SYNC_TIMEOUT_MS, now, keys: opts.keys }
   );
-  const { restarted, more } = read;
+  const { restarted, more, refreshable } = read;
   const demo = row.provider === "demo";
   const pages = demo ? read.pages.map((p) => scopedDemoPage(p, orgId)) : read.pages;
   const listed = demo ? read.listed.map((a) => ({ ...a, account_id: demoBankExternalId(orgId, a.account_id) })) : read.listed;
@@ -237,10 +271,10 @@ export async function syncConnection(row: SyncRow, opts: SyncOptions = {}): Prom
     ? ((await directus().request(
         sdk.readItems("bank_accounts" as any, {
           filter: { _and: [{ organization: { _eq: orgId } }, { external_id: { _in: [...bankAccounts.keys()] } }] },
-          fields: ["id", "external_id", "connection", "status"] as any,
+          fields: ["id", "external_id", "connection", "status", "balance_at"] as any,
           limit: -1,
         } as any)
-      )) as unknown as Array<{ id: string; external_id: string; connection?: unknown; status?: string | null }>)
+      )) as unknown as Array<{ id: string; external_id: string; connection?: unknown; status?: string | null; balance_at?: string | null }>)
     : [];
   for (const s of stored ?? []) accountIds.set(s.external_id, s.id);
   const toCreate = [...bankAccounts.values()].filter((a) => !accountIds.has(a.account_id));
@@ -249,7 +283,7 @@ export async function syncConnection(row: SyncRow, opts: SyncOptions = {}): Prom
       sdk.createItems(
         "bank_accounts" as any,
         // A new account holds no fund yet, which reads as Operating: owners see its balance (Decided 2).
-        toCreate.map((a) => ({ ...toAccountDraft(a), organization: orgId, connection: row.id, owner_visible: true, balance_at: at })) as any,
+        toCreate.map((a) => ({ ...toAccountDraft(a), organization: orgId, connection: row.id, owner_visible: true, balance_at: balanceAtOf(a, at, refreshable) })) as any,
         { fields: ["id", "external_id"] } as any
       )
     )) as unknown as Array<{ id: string; external_id: string }>;
@@ -281,27 +315,129 @@ export async function syncConnection(row: SyncRow, opts: SyncOptions = {}): Prom
   }
 
   // 4. Balances of the accounts that were already stored (new ones were created with theirs).
+  // A provider that reads balances on request only (`refresh`) and gave no read time has none to store.
+  const balanceAts: Array<string | null> = toCreate.map((a) => balanceAtOf(a, at, refreshable));
   const balances = (stored ?? []).flatMap((s) => {
     const a = bankAccounts.get(s.external_id);
     if (!a) return [];
     const d = toAccountDraft(a);
-    return [{
-      id: s.id,
-      balance_current: d.balance_current,
-      balance_available: d.balance_available,
-      balance_at: at,
+    const balanceAt = balanceAtOf(a, at, refreshable);
+    balanceAts.push(balanceAt ?? s.balance_at ?? null);
+    const relink = {
       // A re-linked account comes back under this connection.
       ...(idOf(s.connection) !== row.id ? { connection: row.id } : {}),
       ...(s.status === "disconnected" ? { status: "active" } : {}),
-    }];
+    };
+    if (!balanceAt) return Object.keys(relink).length ? [{ id: s.id, ...relink }] : [];
+    return [{ id: s.id, balance_current: d.balance_current, balance_available: d.balance_available, balance_at: balanceAt, ...relink }];
   });
   if (balances.length) await directus().request(updateItemsBatch("bank_accounts", balances));
 
   // 5. The cursor, only after every page is written.
   const next = pages.length ? pages[pages.length - 1]!.nextCursor : saved;
-  await directus().request(sdk.updateItem("hoa_connections" as any, row.id, { sync_cursor: next, last_synced_at: at } as any, { fields: ["id"] } as any));
+  await directus().request(
+    sdk.updateItem(
+      "hoa_connections" as any,
+      row.id,
+      { sync_cursor: next, last_synced_at: at, ...(opts.releaseLock ? { syncing_since: null } : {}) } as any,
+      { fields: ["id"] } as any
+    )
+  );
 
-  return { connectionId: row.id, pages: pages.length, created, updated, removed, accountsCreated: toCreate.length, restarted, more };
+  // 6. The weekly balance ask (plan Q4), when this run did not already ask.
+  let balanceAsked = refreshable && (opts.refresh ?? []).includes("balance");
+  if (refreshable && !balanceAsked && balanceAts.length && balancesStale(balanceAts, now())) {
+    balanceAsked = await askBalances(row, at, opts);
+  }
+
+  return { connectionId: row.id, pages: pages.length, created, updated, removed, accountsCreated: toCreate.length, restarted, more, ...(refreshable ? { balanceAsked } : {}) };
+}
+
+/**
+ * The `balance_at` to store for an account: the provider's read time when it
+ * gives one; else the sync's time, except for a provider that reads balances
+ * on request only (`refresh`), whose balance is as old as its last refresh.
+ */
+function balanceAtOf(a: BankAccountInfo, at: string, refreshable: boolean): string | null {
+  if (a.balance_as_of) return a.balance_as_of;
+  return refreshable ? null : at;
+}
+
+/** Whether the newest balance is over a week old (or there is none). */
+export function balancesStale(balanceAts: ReadonlyArray<string | null | undefined>, now: Date): boolean {
+  const times = balanceAts.map((b) => (b ? Date.parse(b) : Number.NaN)).filter((t) => !Number.isNaN(t));
+  return !times.length || now.getTime() - Math.max(...times) > BALANCE_REFRESH_AGE_MS;
+}
+
+/** Ask for balances after a sync. A failure is logged with our reason only and leaves the sync's writes standing; the next run asks again. */
+async function askBalances(row: SyncRow, at: string, opts: SyncOptions): Promise<boolean> {
+  try {
+    // The row as the sync left it, so a success writes no second `last_ok_at`.
+    const fresh = { ...row, last_ok_at: at, last_error: null, status: row.status === "failing" ? "active" : row.status };
+    await withConnection(
+      fresh,
+      async (a: ConnectionAdapter) => {
+        if (a.category === "bank_feed" && a.refresh) await a.refresh("balance");
+      },
+      { timeoutMs: opts.timeoutMs ?? SYNC_TIMEOUT_MS, now: opts.now, keys: opts.keys }
+    );
+    return true;
+  } catch (e) {
+    console.warn(`[bank-sync] ${row.id}: balance refresh not asked (${String((e as { data?: { reason?: unknown } })?.data?.reason ?? "error")})`);
+    return false;
+  }
+}
+
+const timeOf = (v: string | null | undefined): number => (v ? Date.parse(v) : Number.NaN);
+
+/** Whether another run holds the connection: `syncing_since` set and under SYNC_LOCK_STALE_MS old. */
+export function syncLockHeld(row: { syncing_since?: string | null }, now: Date): boolean {
+  const since = timeOf(row.syncing_since);
+  return !Number.isNaN(since) && now.getTime() - since < SYNC_LOCK_STALE_MS;
+}
+
+/** Milliseconds until "Sync now" may run: from the last attempt (failed or not), else the last sync. */
+export function syncNowWaitMs(row: { last_attempt_at?: string | null; last_synced_at?: string | null }, now: Date): number {
+  const last = Math.max(...[timeOf(row.last_attempt_at), timeOf(row.last_synced_at)].filter((t) => !Number.isNaN(t)), Number.NEGATIVE_INFINITY);
+  return Number.isFinite(last) ? Math.max(0, SYNC_NOW_MIN_MS - (now.getTime() - last)) : 0;
+}
+
+export type RunSyncOutcome =
+  | { readonly ran: true; readonly result: SyncResult }
+  | { readonly ran: false; readonly reason: "locked" | "too_soon"; readonly retryAfterSeconds: number };
+
+/**
+ * One connection under the lock (module doc). `manual` is "Sync now": the
+ * floor applies, and a provider with `refresh` is asked for transactions and
+ * balances first. Throws what syncConnection throws, after releasing the lock.
+ */
+export async function runSync(row: SyncRow, opts: SyncOptions & { manual?: boolean } = {}): Promise<RunSyncOutcome> {
+  const now = opts.now ?? (() => new Date());
+  const t = now();
+  if (opts.manual) {
+    const wait = syncNowWaitMs(row, t);
+    if (wait > 0) return { ran: false, reason: "too_soon", retryAfterSeconds: Math.ceil(wait / 1000) };
+  }
+  if (syncLockHeld(row, t)) {
+    const left = SYNC_LOCK_STALE_MS - (t.getTime() - timeOf(row.syncing_since));
+    return { ran: false, reason: "locked", retryAfterSeconds: Math.max(1, Math.ceil(left / 1000)) };
+  }
+
+  const at = t.toISOString();
+  const lock = (data: Record<string, unknown>) =>
+    directus().request(sdk.updateItem("hoa_connections" as any, row.id, data as any, { fields: ["id"] } as any));
+  await lock({ syncing_since: at, last_attempt_at: at });
+  try {
+    const result = await syncConnection(
+      { ...row, syncing_since: at, last_attempt_at: at },
+      { ...opts, releaseLock: true, ...(opts.manual ? { refresh: ["transactions", "balance"] as const } : {}) }
+    );
+    return { ran: true, result };
+  } catch (e) {
+    // Released here; a release that fails too leaves a lock the next run takes over once stale.
+    await lock({ syncing_since: null }).catch(() => console.warn(`[bank-sync] ${row.id}: lock not released`));
+    throw e;
+  }
 }
 
 export interface SyncAllResult {
@@ -327,7 +463,8 @@ export function dueForSync(row: { last_synced_at?: string | null; organization?:
 
 /**
  * The cron: every active `bank_feed` connection of an org with the feature
- * on (Track and its toggle), last synced over six hours ago. One read for the
+ * on (Track and its toggle), last synced over six hours ago, through
+ * `runSync` (a held lock skips). One read for the
  * connections and their orgs. One connection failing does not stop the rest.
  * A dry run counts and calls nothing.
  */
@@ -354,7 +491,8 @@ export async function syncAll(opts: SyncOptions & { dry?: boolean } = {}): Promi
     throw e;
   }
 
-  const due = (rows ?? []).filter((r) => dueForSync(r, now()));
+  // A connection another run holds is skipped; a stale lock is taken over.
+  const due = (rows ?? []).filter((r) => dueForSync(r, now()) && !syncLockHeld(r, now()));
   const skipped = (rows ?? []).length - due.length;
   if (dry) return { ...empty, schemaMissing: false, eligible: due.length, skipped };
 
@@ -363,7 +501,9 @@ export async function syncAll(opts: SyncOptions & { dry?: boolean } = {}): Promi
   let failed = 0;
   for (const row of due) {
     try {
-      results.push(await syncConnection(row, opts));
+      const run = await runSync(row, opts);
+      if (!run.ran) continue; // taken by another run since the read
+      results.push(run.result);
       synced++;
     } catch (e) {
       if (isSchemaMissing(e)) {

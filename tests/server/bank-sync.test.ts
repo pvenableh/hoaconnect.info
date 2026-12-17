@@ -28,6 +28,7 @@ const { connectionKeysFrom, sealCredentials } = await import("#core/server/utils
 const { registerAdapter } = await import("#core/server/connections/index");
 const { plaidAdapter } = await import("#core/server/connections/plaid");
 const { syncAll, syncConnection, SYNC_ROW_FIELDS, dueForSync } = await import("#core/server/bank/sync");
+const { runSync, syncLockHeld, syncNowWaitMs, balancesStale, SYNC_LOCK_STALE_MS, SYNC_NOW_MIN_MS, BALANCE_REFRESH_AGE_MS } = await import("#core/server/bank/sync");
 
 const fixture = (name: string): any => JSON.parse(readFileSync(resolve(__dirname, "../fixtures/plaid", `${name}.json`), "utf8"));
 
@@ -510,5 +511,199 @@ describe("GET /api/bank/sync", () => {
     const job = OPS_JOBS.find((j) => j.key === "bank-sync");
     expect(job).toMatchObject({ runner: "vercel", everyMinutes: 1440, source: "/api/bank/sync", schedule: "15 11 * * *" });
     expect(crons).toContainEqual({ path: "/api/bank/sync", schedule: job!.schedule });
+  });
+});
+
+// ---- 2.2: the lock, the attempt floor, the weekly balance rule ---------------
+// (docs/spec-bank-feed-stripe.md §6; plan Q4)
+
+const ago = (ms: number) => new Date(NOW.getTime() - ms).toISOString();
+const MIN = 60_000;
+const DAY = 24 * 60 * MIN;
+const run = (id = "c-plaid", manual = false) => runSync(conn(id), { now, keys: KEYS, manual });
+const row = (id = "c-plaid") => db.hoa_connections!.find((c) => c.id === id)!;
+
+describe("the sync lock (syncing_since)", () => {
+  it("a held lock skips: no provider call, no write", async () => {
+    row().syncing_since = ago(3 * MIN);
+    log = [];
+    await expect(run()).resolves.toMatchObject({ ran: false, reason: "locked", retryAfterSeconds: 7 * 60 });
+    expect(syncCalls).toEqual([]);
+    expect(log.filter((l) => !l.startsWith("read:"))).toEqual([]);
+    expect(row()).toMatchObject({ syncing_since: ago(3 * MIN), last_synced_at: null });
+  });
+
+  it("a stale lock (a crashed run) is taken, and released with the cursor", async () => {
+    row().syncing_since = ago(SYNC_LOCK_STALE_MS + MIN);
+    const r = await run();
+    expect(r).toMatchObject({ ran: true, result: { pages: 3, accountsCreated: 2 } });
+    expect(row()).toMatchObject({ syncing_since: null, last_attempt_at: NOW.toISOString(), last_synced_at: NOW.toISOString(), sync_cursor: "cursor-fixture-3" });
+    const writes = log.filter((l) => !l.startsWith("read:"));
+    // Lock first, released in the cursor write: no extra write.
+    expect(writes[0]).toBe("update:hoa_connections");
+    expect(writes.at(-1)).toBe("update:hoa_connections");
+    expect(writes.filter((l) => l === "update:hoa_connections")).toHaveLength(3); // lock, withConnection's last_ok_at, cursor + release
+  });
+
+  it("a failed run releases the lock and keeps the cursor", async () => {
+    answer = () => ({ status: 500, body: {} });
+    await expect(run()).rejects.toMatchObject({ statusCode: 502, data: { reason: "provider_down" } });
+    expect(row()).toMatchObject({ syncing_since: null, last_attempt_at: NOW.toISOString(), sync_cursor: null, last_synced_at: null });
+  });
+
+  it("the cron skips a connection another run holds and takes a stale one", async () => {
+    db.hoa_connections = [
+      connection("c-held", ORG, "demo", { syncing_since: ago(MIN) }),
+      connection("c-crashed", ORG, "demo", { syncing_since: ago(SYNC_LOCK_STALE_MS) }),
+    ];
+    const r = await syncAll({ now, keys: KEYS });
+    expect(r).toMatchObject({ eligible: 1, skipped: 1, synced: 1, failed: 0 });
+    expect(r.results).toEqual([expect.objectContaining({ connectionId: "c-crashed" })]);
+    expect(row("c-held")).toMatchObject({ syncing_since: ago(MIN), last_synced_at: null });
+    expect(row("c-crashed")).toMatchObject({ syncing_since: null, last_synced_at: NOW.toISOString() });
+  });
+
+  it("syncLockHeld: none, fresh, stale", () => {
+    expect(syncLockHeld({ syncing_since: null }, NOW)).toBe(false);
+    expect(syncLockHeld({ syncing_since: ago(SYNC_LOCK_STALE_MS - 1) }, NOW)).toBe(true);
+    expect(syncLockHeld({ syncing_since: ago(SYNC_LOCK_STALE_MS) }, NOW)).toBe(false);
+  });
+});
+
+describe("the Sync now floor (last_attempt_at)", () => {
+  it("a failed sync holds the floor: the next Sync now within ten minutes is refused and calls nothing", async () => {
+    answer = () => ({ status: 500, body: {} });
+    await expect(run("c-plaid", true)).rejects.toMatchObject({ statusCode: 502 });
+    expect(row().last_synced_at).toBeNull();
+    syncCalls = [];
+    answer = fixturePages;
+    await expect(run("c-plaid", true)).resolves.toEqual({ ran: false, reason: "too_soon", retryAfterSeconds: 600 });
+    expect(syncCalls).toEqual([]);
+  });
+
+  it("past the floor Sync now runs; the cron does not use the floor", async () => {
+    row().last_attempt_at = ago(SYNC_NOW_MIN_MS);
+    await expect(run("c-plaid", true)).resolves.toMatchObject({ ran: true });
+    row().last_attempt_at = ago(MIN);
+    row().last_synced_at = null;
+    row().sync_cursor = null; // read the fixture pages again
+    await expect(run("c-plaid", false)).resolves.toMatchObject({ ran: true });
+  });
+
+  it("syncNowWaitMs: from the latest of the last attempt and the last sync; none waits nothing", () => {
+    expect(syncNowWaitMs({}, NOW)).toBe(0);
+    expect(syncNowWaitMs({ last_attempt_at: ago(4 * MIN), last_synced_at: ago(DAY) }, NOW)).toBe(6 * MIN);
+    expect(syncNowWaitMs({ last_attempt_at: null, last_synced_at: ago(9 * MIN) }, NOW)).toBe(MIN);
+    expect(syncNowWaitMs({ last_attempt_at: ago(11 * MIN) }, NOW)).toBe(0);
+  });
+});
+
+describe("balances: weekly and on Sync now, for a provider with refresh (plan Q4)", () => {
+  let fc: string[] = [];
+  let account: any;
+  let undo: () => void = () => {};
+  const A = "fca_fixture_1";
+
+  beforeEach(() => {
+    fc = [];
+    account = { account_id: A, name: "Checking", mask: "6789", subtype: "checking", balances: { current: null, available: null }, balance_as_of: null };
+    db.hoa_connections = [connection("c-fc", ORG, "demo", { provider: "stripe_fc" })];
+    undo = registerAdapter({
+      provider: "stripe_fc",
+      credentialFields: [],
+      addable: false,
+      create: () =>
+        ({
+          provider: "stripe_fc",
+          category: "bank_feed",
+          test: async () => ({ ok: true }),
+          listAccounts: async () => [account],
+          removeItem: async () => {},
+          syncTransactions: async (cursor: string | null) => {
+            fc.push(`sync:${cursor}`);
+            return { added: [], modified: [], removed: [], accounts: [account], nextCursor: "fc-cursor", hasMore: false };
+          },
+          refresh: async (f: string) => {
+            fc.push(`refresh:${f}`);
+            return { asked: [A] };
+          },
+        }) as any,
+    });
+  });
+  afterEach(() => undo());
+
+  const stored = (balance_at: string | null) =>
+    db.bank_accounts!.push({ id: "a-fc", organization: ORG, external_id: A, connection: "c-fc", status: "active", balance_current: 50, balance_available: 50, balance_at });
+
+  it("over a week old: the sync asks for balances once, after the cursor is saved", async () => {
+    stored(ago(BALANCE_REFRESH_AGE_MS + MIN));
+    const r = await run("c-fc");
+    expect(r).toMatchObject({ ran: true, result: { balanceAsked: true } });
+    expect(fc).toEqual(["sync:null", "refresh:balance"]);
+    // No read time from the provider: the stored balance and its date stay.
+    expect(db.bank_accounts![0]).toMatchObject({ balance_current: 50, balance_at: ago(BALANCE_REFRESH_AGE_MS + MIN) });
+    expect(row("c-fc")).toMatchObject({ sync_cursor: "fc-cursor", syncing_since: null });
+  });
+
+  it("under a week old: nothing asked (a daily sync costs no balance call)", async () => {
+    stored(ago(6 * DAY));
+    const r = await run("c-fc");
+    expect(r).toMatchObject({ ran: true, result: { balanceAsked: false } });
+    expect(fc).toEqual(["sync:null"]);
+  });
+
+  it("balance_at is the provider's read time, never the sync's; a fresh read stops the weekly ask", async () => {
+    stored(ago(30 * DAY));
+    account.balances = { current: 870, available: 880 };
+    account.balance_as_of = ago(DAY);
+    const r = await run("c-fc");
+    expect(r).toMatchObject({ ran: true, result: { balanceAsked: false } });
+    expect(db.bank_accounts![0]).toMatchObject({ balance_current: 870, balance_available: 880, balance_at: ago(DAY) });
+    expect(fc).toEqual(["sync:null"]);
+  });
+
+  it("a new account with no balance yet is stored without a date, and balances are asked", async () => {
+    const r = await run("c-fc");
+    expect(db.bank_accounts).toEqual([expect.objectContaining({ external_id: A, balance_at: null })]);
+    expect(r).toMatchObject({ ran: true, result: { accountsCreated: 1, balanceAsked: true } });
+    expect(fc).toEqual(["sync:null", "refresh:balance"]);
+  });
+
+  it("Sync now asks for transactions and balances first, then syncs, and asks nothing after", async () => {
+    stored(ago(BALANCE_REFRESH_AGE_MS + MIN));
+    const r = await run("c-fc", true);
+    expect(r).toMatchObject({ ran: true, result: { balanceAsked: true } });
+    expect(fc).toEqual(["refresh:transactions", "refresh:balance", "sync:null"]);
+  });
+
+  it("a failed balance ask leaves the sync standing and says only our reason", async () => {
+    stored(null);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const adapterEntry = (await import("#core/server/connections/index")).adapterEntryOf("stripe_fc")!;
+    const undoFail = registerAdapter({
+      ...adapterEntry,
+      create: (...a: any[]) => ({ ...(adapterEntry.create as any)(...a), refresh: async () => { throw Object.assign(new Error("Stripe said: secret text"), { status: 500 }); } }) as any,
+    });
+    try {
+      const r = await run("c-fc");
+      expect(r).toMatchObject({ ran: true, result: { balanceAsked: false } });
+      expect(row("c-fc")).toMatchObject({ sync_cursor: "fc-cursor", last_synced_at: NOW.toISOString(), syncing_since: null });
+      expect(warn.mock.calls.flat().join(" ")).not.toMatch(/Stripe said|secret/);
+    } finally {
+      undoFail();
+    }
+  });
+
+  it("Plaid (no refresh) is untouched: no ask, balance_at is the sync's time", async () => {
+    db.hoa_connections = [connection("c-plaid", ORG, "plaid")];
+    const r = await run("c-plaid", true);
+    expect(r.ran && "balanceAsked" in r.result).toBe(false);
+    expect(db.bank_accounts!.every((a) => a.balance_at === NOW.toISOString())).toBe(true);
+  });
+
+  it("balancesStale: none, newest under and over a week", () => {
+    expect(balancesStale([null], NOW)).toBe(true);
+    expect(balancesStale([ago(30 * DAY), ago(DAY)], NOW)).toBe(false);
+    expect(balancesStale([ago(BALANCE_REFRESH_AGE_MS + 1)], NOW)).toBe(true);
   });
 });

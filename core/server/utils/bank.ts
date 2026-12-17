@@ -31,8 +31,8 @@ import { orgGateSpecs, rememberOrgGate, requireModule, type OrgGateRow } from "#
 import { readItemsBatch, type ReadSpec } from "#core/server/utils/directus-graphql";
 import { isBeforeStart } from "#core/shared/bank/past-rows";
 
-/** Between two "Sync now" runs of one connection. */
-export const SYNC_NOW_MIN_MS = 10 * 60 * 1000;
+/** Between two "Sync now" runs of one connection (from the last attempt; core/server/bank/sync.ts). */
+export { SYNC_NOW_MIN_MS } from "#core/server/bank/sync";
 
 // ── Refusals ────────────────────────────────────────────────────────────────
 

@@ -26,6 +26,12 @@ export interface PlaidAccount {
   type?: string | null;
   subtype?: string | null;
   balances?: { current?: number | null; available?: number | null } | null;
+  /**
+   * When the provider read the balance (ISO). Stripe gives it and refreshes on
+   * request only, so the sync stores it as `balance_at`; Plaid leaves it out
+   * and the sync's own time is used.
+   */
+  balance_as_of?: string | null;
 }
 
 /** The fields of a Plaid transaction this module reads. */
