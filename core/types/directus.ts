@@ -48,6 +48,8 @@ export interface AiAction {
 	title?: string | null;
 	/** @description Board Room plan id — every step of one plan shares it (plan_id). */
 	session_id?: string | null;
+	/** @description { edits[], reason, note }: why a card was skipped, or which fields were changed before approving. Written only by the app. */
+	feedback?: Record<string, any> | null;
 }
 
 export interface AiActivity {
@@ -205,6 +207,47 @@ export interface AiLedgerChunk {
 	date_created?: string | null;
 }
 
+export interface AiMemory {
+	/** @primaryKey */
+	id: string;
+	/** @description Whose memory this is. @required */
+	organization: HoaOrganization | string;
+	/** @description Empty = the board's memory, read by everyone the community lets use the staff assistant. Set = this person's alone. */
+	user?: DirectusUser | string | null;
+	/** @description What sort of memory this is. @required */
+	kind: 'fact' | 'preference' | 'instruction' | 'decision' | 'recap';
+	/** @description The memory itself, 400 characters at most. @required */
+	fact: string;
+	/** @description What it is about. No value for a member, household or unit: a memory is never about a resident. */
+	about_type?: 'community' | 'vendor' | 'project' | 'meeting' | 'space' | 'document' | null;
+	/** @description The id of the record it is about. */
+	about_id?: string | null;
+	/** @description The record's name when the memory was saved. */
+	about_label?: string | null;
+	/** @description About money: only roles that see money read it. */
+	money?: boolean;
+	/** @description Who said it. */
+	taught_by?: DirectusUser | string | null;
+	/** @description Who wrote these words. */
+	written_by?: 'person' | 'assistant' | null;
+	/** @description How the assistant came to know it. */
+	learned_via?: 'chat' | 'recap' | 'nightly' | 'review' | null;
+	/** @description The conversation it came from. */
+	source_conversation?: AiConversation | string | null;
+	/** @description The message it came from. */
+	source_message?: AiMessage | string | null;
+	/** @description Forgetting keeps the row with status forgotten. @required */
+	status: 'active' | 'forgotten' | 'superseded';
+	/** @description The memory that replaced this one. */
+	superseded_by?: AiMemory | string | null;
+	/** @description Who forgot it. */
+	forgotten_by?: DirectusUser | string | null;
+	/** @description Empty until someone has seen a memory learned out of sight. */
+	reviewed_at?: string | null;
+	date_created?: string | null;
+	date_updated?: string | null;
+}
+
 export interface AiMessage {
 	/** @primaryKey */
 	id: string;
@@ -244,6 +287,23 @@ export interface AiNoticeHistory {
 	/** @description How many people the bell row reached. */
 	recipients?: number | null;
 	date_created?: string | null;
+}
+
+export interface AiPersonProfile {
+	/** @primaryKey */
+	id: string;
+	/** @required */
+	user: DirectusUser | string;
+	/** @required */
+	organization: HoaOrganization | string;
+	/** @description The person's own switch. Off: nothing is read from or written to memory in their conversations. */
+	memory_enabled?: boolean;
+	/** @description At most 8 lessons computed by rule from the person's skips and edits. Rebuilt by the app. */
+	lessons?: Record<string, any> | null;
+	/** @description High-water marks: how far through their decisions the lesson pass has read. */
+	sources?: Record<string, any> | null;
+	/** @description When the lessons were last built. */
+	date_built?: string | null;
 }
 
 export interface AiSettingsChange {
@@ -2442,6 +2502,12 @@ export interface HoaOrganization {
 	connect_payouts_enabled?: boolean | null;
 	/** @description AI assistant trust dial: 0 ask everything · 1 low-risk internal · 2 up to medium · 3 all non-outbound. Outbound always asks. */
 	ai_autonomy_tier?: 0 | 1 | 2 | 3 | null;
+	/** @description The community's switch for the assistant's memory. Off: nothing is read and nothing is written. */
+	ai_memory_enabled?: boolean;
+	/** @description Background learning: a recap after a quiet conversation and a nightly pass. Off stops both. */
+	ai_background_enabled?: boolean;
+	/** @description Credits per UTC day the assistant may spend on background learning for this community (1,000 credits = $1). Empty = the default of 40 credits for each active staff member; 0 stops it. The platform pays this, not the community. */
+	ai_background_daily_cap?: number | null;
 	/** @description Public try-the-app demo org. Drives email/payment/AI guardrails. */
 	is_demo?: boolean | null;
 	/** @description Cached total file-storage usage (bytes). Maintained by the app; recomputed to self-heal. */
@@ -5205,8 +5271,10 @@ export interface Schema {
 	ai_conversations: AiConversation[];
 	ai_doc_chunks: AiDocChunk[];
 	ai_ledger_chunks: AiLedgerChunk[];
+	ai_memories: AiMemory[];
 	ai_messages: AiMessage[];
 	ai_notice_history: AiNoticeHistory[];
+	ai_person_profiles: AiPersonProfile[];
 	ai_settings_changes: AiSettingsChange[];
 	ai_transactions: AiTransaction[];
 	ai_wallets: AiWallet[];
@@ -5409,8 +5477,10 @@ export enum CollectionNames {
 	ai_conversations = 'ai_conversations',
 	ai_doc_chunks = 'ai_doc_chunks',
 	ai_ledger_chunks = 'ai_ledger_chunks',
+	ai_memories = 'ai_memories',
 	ai_messages = 'ai_messages',
 	ai_notice_history = 'ai_notice_history',
+	ai_person_profiles = 'ai_person_profiles',
 	ai_settings_changes = 'ai_settings_changes',
 	ai_transactions = 'ai_transactions',
 	ai_wallets = 'ai_wallets',

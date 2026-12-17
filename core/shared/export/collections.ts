@@ -584,6 +584,14 @@ export const EXPORT_MAP: readonly ExportEntry[] = [
   // "member-balance, urgent" names one household's standing to anyone holding
   // the archive.
   direct("ai_notice_history", "AI notice history", FULL_ONLY),
+  // What the assistant remembers. A board memory is the community's own data
+  // (docs/plan-ai-companion.md §3.2.10), so it travels in the full export; a
+  // person's private ones are the same collection and travel with it. Never
+  // shareable: it holds the board's standing instructions and decisions.
+  direct("ai_memories", "AI memories", FULL_ONLY),
+  // Per person and community: the memory switch and the lessons computed from
+  // their skips and edits. Org-scoped, so it follows the ai_* family into full.
+  direct("ai_person_profiles", "AI person profiles", FULL_ONLY),
   // The Board Room. A briefing is the assistant's advice to THIS board about
   // this community's own affairs, and minutes are the record of what the board
   // then decided — both squarely the community's property, and both naming
