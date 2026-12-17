@@ -68,7 +68,8 @@ export type IntentId =
   | "find_documents"
   | "past_due"
   | "open_requests"
-  | "fund_balance";
+  | "fund_balance"
+  | "needs_attention";
 
 interface AnswerContext {
   facts: SearchFacts;
@@ -509,6 +510,33 @@ export const INTENTS: QuickIntent[] = [
         return { title: "Funds", text: `No ${what} fund is set up. ${balances.map(line).join("; ")}.`, to };
       }
       return { title: named.length === 1 ? label(named[0]!) : "Fund balances", text: `${named.map(line).join("; ")}.`, to };
+    },
+  },
+  {
+    // "What needs the board's attention?": the open requests and the past due
+    // accounts together, each only for a caller its own intent allows.
+    id: "needs_attention",
+    example: "What needs the board's attention?",
+    patterns: [
+      /\b(needs?|requires?|deserves?)\b.*\battention\b/i,
+      /\bon (the board'?s|our|my) (plate|desk|list)\b/i,
+      /\bwhat should (i|we|the board) (work on|look at|handle|deal with)\b/i,
+    ],
+    reads: ["openRequests", "pastDue"],
+    answer: (ctx) => {
+      const { viewer, facts } = ctx;
+      const part = (id: IntentId, may: boolean, module: string) => {
+        if (!may || !featureIsOn(facts.org, module)) return null;
+        return INTENTS.find((i) => i.id === id)!.answer(ctx);
+      };
+      const requests = part("open_requests", viewer.requests !== null, "requests");
+      const late = part("past_due", viewer.money, "payments");
+      if (!requests && !late) return null;
+      // "No request is open." and "No account is past due." are left out of the list.
+      const some = (a: typeof requests) => !!a && !a.text.startsWith("No ");
+      const parts = [some(requests) && `Requests: ${requests!.text}`, some(late) && `Past due: ${late!.text}`].filter(Boolean);
+      const to = (some(requests) ? requests : some(late) ? late : requests ?? late)!.to;
+      return { title: "Needs attention", text: parts.length ? parts.join(" ") : "Nothing is waiting: no open request and no past due account.", to };
     },
   },
 ];

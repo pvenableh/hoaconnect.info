@@ -116,3 +116,38 @@ describe("fund_balance", () => {
     expect(answer("What is in the reserve fund?", { ...facts, org: { modules: { finance_level: "collect" } } }, admin)).toEqual([]);
   });
 });
+
+describe("needs_attention", () => {
+  const admin = searchViewerFrom({ userId: "u9", actors: ["admin"], residency: "none" });
+  const facts: SearchFacts = {
+    org: {},
+    openRequests: [
+      { id: "r1", title: "Roof leak", status: "open", type: "maintenance" },
+      { id: "r2", title: "Gate code", status: "waiting", type: "question" },
+    ],
+    pastDue: [{ id: "c1", status: "overdue", due_date: "2026-11-01", amount_remaining: "250", unit: { id: "u", unit_number: "4B" } }],
+  };
+
+  it("gives a board member the open requests and the past due accounts together", () => {
+    const [a] = answer("Give me a short list of what needs the board's attention", facts, admin);
+    expect(a).toMatchObject({ intent: "needs_attention", title: "Needs attention", to: "/admin/requests" });
+    expect(a!.text).toBe(
+      "Requests: 2 open: Roof leak (open); Gate code (waiting). Past due: 1 account is past due, $250.00 in all. Unit 4B $250.00.",
+    );
+  });
+
+  it("leaves out what the caller may not see, and says nothing to an owner", () => {
+    expect(answer("what needs attention?", facts, owner)).toEqual([]);
+    const noMoney = { ...facts, org: { modules: { payments: false } } };
+    expect(answer("what needs attention?", noMoney, admin)[0]!.text).toMatch(/^Requests: 2 open/);
+  });
+
+  it("leaves out an empty part, and says so when nothing is waiting", () => {
+    expect(answer("what needs attention?", { ...facts, pastDue: [] }, admin)[0]!.text).toBe(
+      "Requests: 2 open: Roof leak (open); Gate code (waiting).",
+    );
+    expect(answer("what needs attention?", { ...facts, pastDue: [], openRequests: [] }, admin)[0]!.text).toBe(
+      "Nothing is waiting: no open request and no past due account.",
+    );
+  });
+});
