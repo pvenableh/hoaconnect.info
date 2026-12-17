@@ -32,6 +32,7 @@ import {
   type AutonomyTier,
 } from "#core/shared/ai/actions";
 import { isKnownAction } from "./llm/tools";
+import { rebuildLessons } from "./ai-lessons";
 import { buildAiActionEntry, buildAiActionUndoneEntry } from "#core/shared/ledger/entries";
 
 export interface ProposeContext {
@@ -657,6 +658,7 @@ export async function decideAiAction(input: DecideInput): Promise<DecideResult> 
 
   if (decision === "reject") {
     await directus().request(updateItem("ai_actions", id, { status: "rejected", ...nowStamp } as any));
+    if (!input.autoApproved) await rebuildLessons(userId, orgId);
     return { id, status: "rejected" };
   }
 
@@ -684,11 +686,13 @@ export async function decideAiAction(input: DecideInput): Promise<DecideResult> 
       userId,
     });
 
+    if (!input.autoApproved) await rebuildLessons(userId, orgId);
     return { id, status: "executed", result: stored };
   } catch (err: any) {
     await directus().request(
       updateItem("ai_actions", id, { status: "failed", error_message: err?.message || "Execution failed", ...nowStamp } as any)
     );
+    if (!input.autoApproved) await rebuildLessons(userId, orgId);
     // Mark it failed, then surface the reason. proposeAction's auto-run wraps
     // this in a try/catch, so a failed auto-run simply leaves the row failed.
     throw createError({ statusCode: 422, message: err?.message || "Execution failed" });

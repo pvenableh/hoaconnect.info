@@ -177,3 +177,21 @@ export function computeLessons(rows: LessonRow[]): Lesson[] {
     .sort((a, b) => b.count / b.of - a.count / a.of || b.count - a.count || a.id.localeCompare(b.id))
     .slice(0, MAX_LESSONS);
 }
+
+/**
+ * The block a staff-assistant turn carries (docs/plan-ai-companion.md §3.6 rule 1).
+ * Placed after the cached org block, so the cached prefix never changes. Empty
+ * when there is nothing to say. At most MAX_LESSONS lines; the heading says a
+ * record or the person's own words in the conversation still win.
+ */
+export function renderLessonsBlock(lessons: Pick<Lesson, "text">[] | null | undefined): string | null {
+  const lines = (lessons ?? [])
+    .map((l) => String(l?.text ?? "").trim())
+    .filter(Boolean)
+    .slice(0, MAX_LESSONS);
+  if (!lines.length) return null;
+  return [
+    "LESSONS FROM THIS PERSON'S DECISIONS — what they skipped or changed on your past proposals. Propose it their way the first time; a record or the person's own words in this conversation still win over a lesson.",
+    ...lines.map((l) => `- ${l}`),
+  ].join("\n");
+}

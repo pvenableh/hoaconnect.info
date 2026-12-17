@@ -10,6 +10,7 @@
 
 import { readItem, updateItem } from "@directus/sdk";
 import { isAutoExpired } from "#core/shared/ai/actions";
+import { rebuildLessons } from "#core/server/utils/ai-lessons";
 import { readFeedback, readSkipNote, readSkipReason } from "#core/shared/ai/feedback";
 
 export default defineEventHandler(async (event) => {
@@ -57,5 +58,7 @@ export default defineEventHandler(async (event) => {
     ...(note ? { note } : {}),
   };
   await directus.request(updateItem("ai_actions", id, { feedback } as any));
+  // A reason can complete a lesson ("3 of the last 4 as not needed").
+  await rebuildLessons(userId, orgId);
   return { id, feedback };
 });

@@ -45,6 +45,7 @@ import { getActionTools } from "#core/server/utils/llm/tools";
 import { proposeAction } from "#core/server/utils/ai-actions";
 import { getOrgAutonomyTier } from "#core/server/utils/ai-autonomy";
 import { readMannerBlock } from "#core/server/utils/assistant-manner";
+import { lessonsBlockFromRows, lessonsReadSpec as LESSONS_READ } from "#core/server/utils/ai-lessons";
 import { recordAiActivity, type AiActivityInput } from "#core/server/utils/ai-activity";
 import { runGuidedSearch } from "#core/server/utils/guided-search";
 import {
@@ -102,6 +103,9 @@ export default defineEventHandler(async (event) => {
     limits: AI_PASSAGE_LIMITS,
     extra: {
       org_name: { collection: "hoa_organizations", filter: { id: { _eq: orgId } }, fields: ["name"], limit: 1 },
+      // The person's stored lessons (core/server/utils/ai-lessons.ts): the turn's
+      // one added read, folded into this same request.
+      ...(userId ? { lessons: LESSONS_READ(userId, orgId) } : {}),
       // An unknown, foreign or someone else's id finds nothing, and the turn
       // starts a fresh conversation rather than leaking across tenants or
       // between colleagues (a conversation is its author's alone).
@@ -376,6 +380,12 @@ export default defineEventHandler(async (event) => {
       /* dossier unavailable — continue without it */
     }
   }
+
+  // Lessons are per person, so they sit after the cached breakpoint with the
+  // records and manner blocks. This is the staff assistant only; owners' Ask the
+  // HOA never reads them.
+  const lessonsBlock = lessonsBlockFromRows(found.extra.lessons);
+  if (lessonsBlock) systemInput.push({ text: lessonsBlock });
 
   // Manner goes last, after the cached breakpoint, so the cached prefix is the
   // same bytes whatever the person chose. A default adds no block at all.

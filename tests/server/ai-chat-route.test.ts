@@ -527,6 +527,43 @@ describe("POST /api/ai/chat — grounding", () => {
     expect(systemTexts()).toEqual(["SYSTEM for Sunrise Commons as an administrator"]);
   });
 
+  it("carries the person's stored lessons after the cached block, with one added read", async () => {
+    rows.ai_person_profiles = [
+      { id: "p1", user: ME, organization: HOME, lessons: [{ id: "skip:notify_board:not_needed", text: "You skipped 3 of the last 4 'Notify the board' proposals as not needed." }], sources: {} },
+      { id: "p2", user: "user-other", organization: HOME, lessons: [{ id: "x", text: "SOMEONE ELSE'S LESSON" }], sources: {} },
+    ];
+    turns = [{ text: "ok" }];
+    await chat({});
+    const system = llmCalls[0].system;
+    const at = system.findIndex((b: any) => b.text.includes("LESSONS FROM THIS PERSON"));
+    expect(at).toBeGreaterThan(system.findIndex((b: any) => b.cache));
+    expect(system[at].cache).toBeUndefined();
+    expect(system[at].text).toContain("a record or the person's own words in this conversation still win over a lesson");
+    expect(system[at].text).toContain("skipped 3 of the last 4");
+    expect(systemTexts().join("\n")).not.toContain("SOMEONE ELSE");
+    // The one added read rides in the guided-search request, not a read of its own.
+    expect(ops.filter((o) => o.collection === "ai_person_profiles")).toHaveLength(1);
+    expect(ops.filter((o) => o.collection === "ai_person_profiles")[0]!.batched).toBe(true);
+  });
+
+  it("carries a lesson no longer once it is forgotten, and none at all when there are none", async () => {
+    rows.ai_person_profiles = [
+      { id: "p1", user: ME, organization: HOME, lessons: [{ id: "skip:a:any", text: "Forgotten lesson text." }], sources: { forgotten: ["skip:a:any"] } },
+    ];
+    turns = [{ text: "ok" }, { text: "ok" }];
+    await chat({});
+    expect(systemTexts().join("\n")).not.toContain("Forgotten lesson text.");
+    expect(systemTexts().join("\n")).not.toContain("LESSONS FROM");
+  });
+
+  it("goes on without lessons when the stored list is unreadable", async () => {
+    rows.ai_person_profiles = [{ id: "p1", user: ME, organization: HOME, lessons: "garbage" }];
+    turns = [{ text: "ok" }];
+    const { events } = await chat({});
+    expect(events.at(-1).type).toBe("done");
+    expect(systemTexts().join("\n")).not.toContain("LESSONS FROM");
+  });
+
   it("adds the entity's dossier and a page hint to the user turn", async () => {
     turns = [{ text: "ok" }];
     await chat({ context: { entityType: "vendor", entityId: "v-9", label: "Acme Pools", summary: "Pool contractor" } });
@@ -783,7 +820,7 @@ describe("POST /api/ai/chat — algorithm first", () => {
   it("reads the conversation and its history in the guided search request", async () => {
     turns = [{ text: "ok" }];
     await chat({ conversationId: "c-1" });
-    expect(Object.keys(searchCalls[0].opts.extra)).toEqual(["org_name", "conversation", "history"]);
+    expect(Object.keys(searchCalls[0].opts.extra)).toEqual(["org_name", "lessons", "conversation", "history"]);
     expect(ops.filter((o) => o.op === "read" && !o.batched)).toEqual([]);
   });
 });
