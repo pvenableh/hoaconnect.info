@@ -1239,3 +1239,199 @@ export function findRawErrorText(src: string, kind: "vue" | "ts") {
     return false;
   });
 }
+
+/* ──────────────────────────────── ai-marks ─────────────────────────────────── */
+
+/**
+ * ai-marks — a component that calls a model route carries the cost mark
+ * (docs/plan-ai-companion.md §3.4, rule 3): `<AiSpendMark>` on the control whose
+ * press spends credits. Or an `allow-ai-mark: <reason>` comment.
+ *
+ * WHAT IT SEES. A `.vue` file calls a model route when it
+ *   1. names the route's URL in a string or template ("/api/ai/chat",
+ *      `/api/governing/pages/${id}/ocr`), the routes being every server route
+ *      that calls a model (the same names `audit:ai-access` keys on); or
+ *   2. names the one fixed tail of a route with a dynamic segment ("/ocr",
+ *      "/suggest-flags") as a quoted string, which is how a composable builds it; or
+ *   3. calls a WRAPPER: a function in a composable or helper module whose body
+ *      reaches 1 or 2 (or another wrapper), found by following the call chain
+ *      to a fixed point. A file counts as calling it when it calls the
+ *      composable that exposes it (`useAiChat(`) and the function by name.
+ *      A wrapper its module does not return stands for the whole composable.
+ *   4. calls the assistant's own front door, `openWith(...)` from
+ *      `useAiAssistant`, which seeds a prompt the panel sends to the model.
+ *
+ * WHAT IT CANNOT SEE (it says so here rather than pass quietly):
+ *   - Per control. It checks the file, not each button in it; a file with one
+ *     mark and two paid controls passes. The placement sweep did the controls.
+ *   - Whether a mark is stray. A mark on a free control is for review, not the gate.
+ *   - Paid work with no model route in its path: embeddings written when a
+ *     document is published (`ingestItem`) are background indexing, not a
+ *     control that asks for AI.
+ *   - A URL assembled from pieces beyond a fixed tail, an aliased import, a
+ *     route reached through `provide`/`inject` or an event bus, and a paid
+ *     call made by a child component that is handed the function as a prop.
+ * A component that owns no paid button, or whose mark sits in the child that
+ * does: tag it `allow-ai-mark: <why>`.
+ */
+export const AI_MARK_MARKER = "allow-ai-mark";
+
+/** A wrapper a composable or helper exposes: calling `name` (after `use`) reaches a model route. */
+export interface AiWrapper {
+  /** The composable that exposes it (`useAiChat`), or null for a bare module. */
+  use: string | null;
+  /** The function's name, or null when the whole composable stands for it. */
+  name: string | null;
+}
+
+export interface AiMarkContext {
+  /** One regex per model route: its URL in a string or template literal. */
+  routes: RegExp[];
+  /** The fixed tails of routes that end in something after a dynamic segment. */
+  tails: RegExp[];
+  wrappers: AiWrapper[];
+}
+
+/** The seed wrapper: the assistant's front door auto-sends a prompt to the model. */
+export const AI_SEED_WRAPPERS: AiWrapper[] = [{ use: "useAiAssistant", name: "openWith" }];
+
+const regexEscape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** A server route file's URL (`/api/ai/chat`, `/api/x/[id]/ocr`), or null when it is not under `server/api`. */
+export function serverRouteUrl(file: string): string | null {
+  const at = file.indexOf("server/api/");
+  if (at === -1) return null;
+  const rest = file
+    .slice(at + "server/api/".length)
+    .replace(/\.(?:get|post|put|patch|delete)\.ts$/, "")
+    .replace(/\.ts$/, "")
+    .replace(/(?:^|\/)index$/, "");
+  return `/api/${rest}`.replace(/\/$/, "");
+}
+
+/** The route calls a model (any of the names `audit:ai-access` keys on), in code rather than in a comment. */
+export function callsModel(src: string): boolean {
+  return new RegExp(`\\b(${AI_MODEL_CALLS.join("|")})\\b`).test(blankComments(src, "ts"));
+}
+
+/** Matchers for one route URL: the whole URL, and the fixed tail after its last dynamic segment. */
+export function aiRouteMatchers(url: string): { route: RegExp; tail: RegExp | null } {
+  const segments = url.split("/").filter(Boolean);
+  const dynamic = (s: string) => /^\[.+\]$/.test(s);
+  const body = segments.map((s) => (dynamic(s) ? "(?:\\$\\{[^}]*\\}|[^/\"'`\\s?]+)" : regexEscape(s))).join("/");
+  const route = new RegExp(`/${body}(?![\\w/-])`);
+  const last = segments.map(dynamic).lastIndexOf(true);
+  const tail = last >= 0 && last < segments.length - 1 ? segments.slice(last + 1).join("/") : "";
+  return { route, tail: tail ? new RegExp(`["'\`]/${regexEscape(tail)}["'\`]`) : null };
+}
+
+export function aiMarkContext(modelRouteUrls: string[], wrappers: AiWrapper[] = AI_SEED_WRAPPERS): AiMarkContext {
+  const m = modelRouteUrls.map(aiRouteMatchers);
+  return { routes: m.map((x) => x.route), tails: m.flatMap((x) => (x.tail ? [x.tail] : [])), wrappers };
+}
+
+const FUNCTION_DECL =
+  /(?:\basync\s+function\s+(\w+)|\bfunction\s+(\w+)|\b(?:const|let)\s+(\w+)\s*(?::[^=\n]+)?=\s*(?:async\s*)?(?:<[^>\n]*>\s*)?(?:\([^)\n]*\)|[\w$]+)\s*(?::\s*[^=\n]+?)?\s*=>)/g;
+
+/** The nearest function declared above `index`, by name. */
+function enclosingFunction(code: string, index: number): string | null {
+  let name: string | null = null;
+  for (const m of code.matchAll(FUNCTION_DECL)) {
+    if (m.index! >= index) break;
+    name = m[1] ?? m[2] ?? m[3] ?? name;
+  }
+  return name;
+}
+
+/** The first composable a module exports (`export function useX`, `export const useX`). */
+function exportedComposable(code: string): string | null {
+  return /\bexport\s+(?:async\s+)?(?:function|const)\s+(use[A-Z]\w*)/.exec(code)?.[1] ?? null;
+}
+
+/** A name a module hands back: in a returned object, or exported on its own. */
+function exposes(code: string, name: string): boolean {
+  return (
+    new RegExp(`\\breturn\\s*\\{[\\s\\S]*?(?<![\\w$.])${name}(?![\\w$])`).test(code) ||
+    new RegExp(`\\bexport\\s+(?:async\\s+)?(?:function|const)\\s+${name}\\b`).test(code)
+  );
+}
+
+/** A line that only declares or destructures the wrapper, which is not a call to it. */
+function declaresWrapper(line: string, w: AiWrapper): boolean {
+  if (/^\s*import\b/.test(line)) return true;
+  if (w.use && new RegExp(`\\b${w.use}\\s*\\(`).test(line)) return true;
+  return !!w.name && new RegExp(`\\b(?:const|let|function)\\s+${w.name}\\b`).test(line);
+}
+
+export interface AiCallHit {
+  line: number;
+  text: string;
+  /** The wrapper this hit is a call to, or null for a route named outright. */
+  wrapper: AiWrapper | null;
+}
+
+/** Every place a source reaches a model route: named outright, or through a wrapper. */
+export function aiCallHits(src: string, kind: "vue" | "ts", ctx: AiMarkContext): AiCallHit[] {
+  // Strings are the point here, so blank comments only.
+  const code = blankComments(src, kind);
+  const lines = code.split("\n");
+  const hits: AiCallHit[] = [];
+  lines.forEach((line, i) => {
+    if (/^\s*import\b/.test(line)) return;
+    const named = ctx.routes.some((r) => r.test(line)) || ctx.tails.some((t) => t.test(line));
+    if (named) hits.push({ line: i + 1, text: line.trim().slice(0, 110), wrapper: null });
+  });
+  for (const w of ctx.wrappers) {
+    if (w.use && !new RegExp(`\\b${w.use}\\s*\\(`).test(code)) continue;
+    const reach = w.name ? new RegExp(`(?<![\\w$])${w.name}(?![\\w$])`) : new RegExp(`\\b${w.use}\\s*\\(`);
+    lines.forEach((line, i) => {
+      if (!reach.test(line) || (w.name && declaresWrapper(line, w))) return;
+      // A bare list of names (`return { send, reset }`) hands a function back; it does not call it.
+      if (w.name && (/^\s*(?:[\w$]+\s*,\s*)*[\w$]+\s*,?\s*$/.test(line) || /\breturn\s*\{[^()]*\}?;?\s*$/.test(line))) return;
+      hits.push({ line: i + 1, text: line.trim().slice(0, 110), wrapper: w });
+    });
+  }
+  return hits.sort((a, b) => a.line - b.line);
+}
+
+/**
+ * The wrappers a non-component module defines: each function whose body reaches
+ * a model route (or a wrapper already known). The caller runs it to a fixed point.
+ */
+export function aiWrappersIn(src: string, ctx: AiMarkContext): AiWrapper[] {
+  const code = blankComments(src, "ts");
+  const codeLines = code.split("\n");
+  const use = exportedComposable(code);
+  const found: AiWrapper[] = [];
+  const add = (w: AiWrapper) => {
+    if (!found.some((f) => f.use === w.use && f.name === w.name)) found.push(w);
+  };
+  for (const hit of aiCallHits(src, "ts", ctx)) {
+    const lineText = codeLines[hit.line - 1] ?? "";
+    const seedName = hit.wrapper?.name;
+    // `ask: openWith,` in a returned object: the property is the new name.
+    const alias = seedName ? new RegExp(`^\\s*(\\w+)\\s*:\\s*${seedName}\\s*,?\\s*$`).exec(lineText)?.[1] : undefined;
+    if (alias) {
+      add({ use, name: alias });
+      continue;
+    }
+    // To the end of the hit's line, so a one-line `const run = (q) => ask(q)` names itself.
+    const offset = codeLines.slice(0, hit.line).join("\n").length;
+    const fn = enclosingFunction(code, offset);
+    if (fn && exposes(code, fn)) add({ use, name: fn });
+    else if (use) add({ use, name: null });
+  }
+  return found;
+}
+
+/** A component (or page) that reaches a model route without the mark or a reason. */
+export function findUnmarkedAiCall(src: string, file: string, ctx: AiMarkContext) {
+  const kind = file.endsWith(".vue") ? "vue" : "ts";
+  const hits = aiCallHits(src, kind, ctx);
+  if (!hits.length) return { hits: [], allowed: 0 };
+  if (/<AiSpendMark\b/.test(blankComments(src, kind))) return { hits: [], allowed: 0 };
+  if (new RegExp(`(//|/\\*|\\*|<!--)[^\\n]*${AI_MARK_MARKER}:[ \\t]*(?!\\*/|-->)\\S`).test(src)) return { hits: [], allowed: 1 };
+  const first = hits[0]!;
+  const via = first.wrapper ? ` (calls ${first.wrapper.name ?? first.wrapper.use})` : "";
+  return { hits: [{ line: first.line, text: `reaches a model route without <AiSpendMark>${via}: ${first.text}` }], allowed: 0 };
+}

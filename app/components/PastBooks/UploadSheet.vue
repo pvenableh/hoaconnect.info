@@ -360,7 +360,10 @@ const selectClass = "w-full px-3 py-2 border rounded-md bg-background";
         />
         <div v-if="isPdf && !pdf" class="space-y-2 text-sm t-text" data-testid="upload-pdf">
           <p>The assistant reads the PDF's rows and balances, leaving out account and reference numbers. You check them before anything imports. Reading uses the community's AI credits.</p>
-          <AppButton type="button" size="sm" variant="outline" :disabled="!accountId || checking" data-testid="upload-read-pdf" @click="readPdf">Read the Statement</AppButton>
+          <div class="flex items-center gap-2">
+            <AppButton type="button" size="sm" variant="outline" :disabled="!accountId || checking" data-testid="upload-read-pdf" @click="readPdf">Read the Statement</AppButton>
+            <AiSpendMark />
+          </div>
         </div>
       </template>
 

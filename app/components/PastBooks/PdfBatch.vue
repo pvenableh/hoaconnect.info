@@ -50,9 +50,13 @@ const title = (i: PdfBatchItem) => (i.span?.periodStart && i.span.periodEnd ? `$
         ({{ credits(PDF_READ_CREDITS) }} each; longer statements cost more).
         <template v-if="!started">The assistant leaves out account and reference numbers, and each month that adds up is imported.</template>
       </p>
-      <AppButton type="button" size="sm" variant="outline" data-testid="batch-run" @click="emit('run')">
-        {{ !unread ? `Import the ${left} Left` : started ? `Read the ${unread} Left` : `Read ${count(unread, "Statement")}` }}
-      </AppButton>
+      <div class="flex items-center gap-2">
+        <AppButton type="button" size="sm" variant="outline" data-testid="batch-run" @click="emit('run')">
+          {{ !unread ? `Import the ${left} Left` : started ? `Read the ${unread} Left` : `Read ${count(unread, "Statement")}` }}
+        </AppButton>
+        <!-- Importing months already read is free; only a read spends. -->
+        <AiSpendMark v-if="unread" />
+      </div>
     </div>
     <p v-if="stopped" role="alert" class="text-destructive" data-testid="batch-stopped">{{ stopped }}</p>
     <p v-if="spent" class="t-text-muted tabular-nums" data-testid="batch-spent">{{ credits(spent) }} AI credits used.</p>

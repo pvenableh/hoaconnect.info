@@ -6,7 +6,19 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { MAX_PROMPTS, type AiPrompt } from "#core/shared/ai/prompts";
+import { MAX_PROMPTS, promptSpends, type AiPrompt } from "#core/shared/ai/prompts";
+import {
+  EMPTY_THREAD_SPEND,
+  LONG_CONVERSATION_TEXT,
+  START_FRESH_TEXT,
+  addThreadTurn,
+  allowanceNotice,
+  allowanceNoticeKey,
+  carryOver,
+  longConversationNotice,
+  type CarriedNote,
+  type ThreadSpend,
+} from "#core/shared/ai/thread-spend";
 import { guidedReply } from "#core/shared/ai/route";
 import type { Answer } from "#core/shared/search/intents";
 import type { Passage } from "#core/shared/search/passages";
@@ -167,6 +179,71 @@ watch(
   }
 );
 
+// ── What the conversation has cost (docs/plan-ai-companion.md §3.4) ─────────
+// Charges are kept per conversation as turns settle; one opened from history
+// has none on it and is judged by its length. The long-conversation line is
+// said once per conversation, and "Start fresh" carries the last few things
+// asked into the new one (core/shared/ai/thread-spend.ts), without a model.
+const spendByConversation = reactive<Record<string, ThreadSpend>>({});
+const SAID_LONG_KEY = "ai-long-said";
+const saidLong = new Set<string>();
+const shownLong = ref<string | null>(null);
+const carried = ref<CarriedNote | null>(null);
+const longNotice = computed(() => {
+  const id = chat.conversationId.value;
+  if (!id || chat.isStreaming.value) return null;
+  return longConversationNotice({
+    spend: spendByConversation[id] ?? EMPTY_THREAD_SPEND,
+    messageCount: chat.messages.value.length,
+    said: saidLong.has(id) && shownLong.value !== id,
+  });
+});
+// Showing it is saying it: remember the conversation, keep the line up for now.
+watch(longNotice, (n) => {
+  const id = chat.conversationId.value;
+  if (!n || !id) return;
+  shownLong.value = id;
+  saidLong.add(id);
+  try {
+    localStorage.setItem(SAID_LONG_KEY, JSON.stringify([...saidLong].slice(-200)));
+  } catch {
+    /* storage is off: the line may come back after a reload, which is harmless */
+  }
+});
+const showLong = computed(() => !!shownLong.value && shownLong.value === chat.conversationId.value && !chat.isStreaming.value);
+
+function startFresh() {
+  const note = carryOver(chat.messages.value);
+  newChat();
+  carried.value = note;
+}
+
+// ── The month's allowance: one notice at 80%, once per community per month ──
+const monthNotice = ref<string | null>(null);
+watch(
+  summary,
+  (s) => {
+    const n = s ? allowanceNotice(s) : null;
+    const key = allowanceNoticeKey(orgId.value, s?.periodResetsAt);
+    if (!n || !key) return;
+    try {
+      if (localStorage.getItem(key)) return;
+      localStorage.setItem(key, "1");
+    } catch {
+      /* storage is off: the notice shows, and may show again after a reload */
+    }
+    monthNotice.value = n.text;
+  },
+  { immediate: false },
+);
+onMounted(() => {
+  try {
+    for (const id of JSON.parse(localStorage.getItem(SAID_LONG_KEY) || "[]")) saidLong.add(String(id));
+  } catch {
+    /* nothing remembered */
+  }
+});
+
 async function onSend() {
   const text = input.value.trim();
   if (!text || chat.isStreaming.value || !orgId.value) return;
@@ -187,9 +264,15 @@ async function askAnyway(index: number) {
 
 async function sendTurn(text: string, opts: { route?: "reason" } = {}) {
   try {
-    const res = await chat.send(text, opts);
+    const brought = carried.value?.note;
+    carried.value = null;
+    const res = await chat.send(text, { ...opts, carry: brought });
     // A records answer costs nothing: the balance has not moved.
-    if (res.credits > 0) await refreshCredits();
+    if (res.credits > 0) {
+      const id = chat.conversationId.value;
+      if (id) spendByConversation[id] = addThreadTurn(spendByConversation[id] ?? EMPTY_THREAD_SPEND, res.credits);
+      await refreshCredits();
+    }
     // The assistant may have proposed HITL actions this turn — surface them.
     if (res?.actions?.length) {
       await aiActions.refreshPendingCount();
@@ -240,6 +323,7 @@ function ask(suggestion: string) {
 }
 
 function newChat() {
+  carried.value = null;
   chat.reset();
   setConversation(null);
   view.value = "chat";
@@ -470,15 +554,17 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
                   </div>
                   <div class="flex flex-col gap-2 w-full max-w-xs">
                     <!-- allow-raw-button: a suggested prompt chip, already a capsule -->
-                    <button
-                      v-for="s in suggestions"
-                      :key="s.id"
-                      class="glass-btn-soft rounded-full px-3 py-1.5 text-sm t-text-secondary"
-                      data-assistant-prompt
-                      @click="pickSuggestion(s)"
-                    >
-                      {{ s.text }}
-                    </button>
+                    <div v-for="s in suggestions" :key="s.id" class="flex items-center justify-center gap-1.5">
+                      <button
+                        class="glass-btn-soft rounded-full px-3 py-1.5 text-sm t-text-secondary"
+                        data-assistant-prompt
+                        @click="pickSuggestion(s)"
+                      >
+                        {{ s.text }}
+                      </button>
+                      <!-- Only a chip that asks the model spends; a page, a fact or a search is free. -->
+                      <AiSpendMark v-if="promptSpends(s, 'assistant')" />
+                    </div>
                   </div>
                 </div>
                 </Transition>
@@ -524,9 +610,8 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
                       class="mt-2 pt-2 border-t t-border space-y-1.5 whitespace-normal"
                       data-records-answer
                     >
-                      <p class="text-xs t-text-muted inline-flex items-center gap-1">
-                        <Icon name="lucide:database" class="w-3 h-3 shrink-0" />
-                        From your records · no credits used
+                      <p class="text-xs t-text-muted">
+                        <AiFreeMark />
                       </p>
                       <ul v-if="m.citations?.length" class="space-y-0.5">
                         <li v-for="(c, ci) in m.citations" :key="ci">
@@ -541,16 +626,18 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
                           </NuxtLink>
                         </li>
                       </ul>
-                      <!-- allow-raw-button: a text link under a records answer -->
-                      <button
-                        v-if="!m.offline"
-                        type="button"
-                        class="text-xs underline t-text-muted hover:t-text disabled:opacity-50"
-                        :disabled="chat.isStreaming.value"
-                        @click="askAnyway(i)"
-                      >
-                        Ask the assistant anyway
-                      </button>
+                      <div v-if="!m.offline" class="flex items-center gap-1.5">
+                        <!-- allow-raw-button: a text link under a records answer -->
+                        <button
+                          type="button"
+                          class="text-xs underline t-text-muted hover:t-text disabled:opacity-50"
+                          :disabled="chat.isStreaming.value"
+                          @click="askAnyway(i)"
+                        >
+                          Ask the assistant anyway
+                        </button>
+                        <AiSpendMark />
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -559,6 +646,24 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
 
               <!-- Composer -->
               <div class="border-t t-border p-3 pb-4 shrink-0 space-y-2 w-full max-w-3xl mx-auto">
+                <!-- The month's allowance: one notice at 80%, once a month. -->
+                <div v-if="monthNotice" class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs t-text-secondary" role="status" data-ai-month-notice>
+                  <span class="min-w-0 flex-1">{{ monthNotice }}</span>
+                  <AppButton type="button" size="sm" variant="outline" @click="showBuy = true">Buy credits</AppButton>
+                  <AppButton type="button" size="sm" variant="ghost" @click="monthNotice = null">Dismiss</AppButton>
+                </div>
+                <!-- A long conversation costs more per reply: said once, never a block. -->
+                <div v-if="showLong" class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs t-text-secondary" role="status" data-ai-long-notice>
+                  <span class="min-w-0 flex-1">{{ LONG_CONVERSATION_TEXT }} {{ START_FRESH_TEXT }}</span>
+                  <AppButton type="button" size="sm" variant="outline" @click="startFresh">Start fresh</AppButton>
+                  <AppButton type="button" size="sm" variant="ghost" @click="shownLong = null">Keep going</AppButton>
+                </div>
+                <!-- What "Start fresh" brought along, until the first message goes. -->
+                <div v-if="carried && !chat.messages.value.length" class="flex items-center gap-2 text-xs t-text-secondary" data-ai-carried>
+                  <Icon name="lucide:corner-down-right" class="w-3 h-3 shrink-0" aria-hidden="true" />
+                  <span class="min-w-0 flex-1">Brought over from the last chat: {{ carried.label }}.</span>
+                  <AppButton type="button" size="sm" variant="ghost" @click="carried = null">Leave out</AppButton>
+                </div>
                 <div class="flex items-center gap-1 rounded-full t-bg-subtle p-1 w-fit">
                   <!-- allow-raw-button: a model tier switch segment -->
                   <button
@@ -582,10 +687,12 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
                     :disabled="chat.isStreaming.value"
                     @keydown.enter.exact.prevent="onSend"
                   />
+                  <div class="mb-3 shrink-0"><AiSpendMark /></div>
                   <AppButton
                     type="button"
                     size="icon"
                     class="rounded-full shrink-0"
+                    aria-label="Send"
                     :disabled="chat.isStreaming.value || !input.trim()"
                     @click="onSend"
                   >

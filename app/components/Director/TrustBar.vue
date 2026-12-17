@@ -29,7 +29,7 @@ const orgId = computed(() => selectedOrgId.value);
 const { tier, tiers, refresh: refreshTier } = useAiAutonomy(orgId);
 const pendingCount = useAiPendingCount();
 const { isAdminOfCurrentDomain } = useCurrentDomainAccess();
-const { openWith } = useAiAssistant();
+const { openReview } = useAiAssistant();
 
 const current = computed(() => tiers.find((t) => t.tier === tier.value) || tiers[0]);
 
@@ -144,7 +144,8 @@ function timeAgo(ts?: string | null) {
 
 function reviewPending() {
   open.value = false;
-  openWith("Show me what's waiting for my approval.");
+  // The review queue itself: what waits is already known, so this asks no model and spends no credits.
+  openReview();
 }
 </script>
 

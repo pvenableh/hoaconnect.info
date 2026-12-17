@@ -10,6 +10,7 @@ import {
   promptReads,
   promptsFor,
   resolvePrompt,
+  promptSpends,
   type PromptFacts,
   type PromptRole,
 } from "#core/shared/ai/prompts";
@@ -131,6 +132,16 @@ describe("every prompt resolves with AI off", () => {
     expect(resolvePrompt(byId.past_due!, "assistant")).toEqual({ ask: "Who is past due? (3 units)" });
     expect(resolvePrompt(byId.past_due!, null)).toEqual({ search: "Who is past due? (3 units)" });
     expect(resolvePrompt(byId.reserve_fund!, "assistant")).toEqual({ to: "/admin/payments?tab=reports" });
+  });
+
+  it("spends credits exactly when picking it asks the model (the cost mark's rule)", () => {
+    const [role, caps] = treasurer;
+    const byId = Object.fromEntries(promptsFor(role, caps, FACTS).map((p) => [p.id, p]));
+    expect(promptSpends(byId.next_meeting!, "assistant")).toBe(true);
+    expect(promptSpends(byId.next_meeting!, "ask")).toBe(false);
+    expect(promptSpends(byId.next_meeting!, null)).toBe(false);
+    // A page, not an answer: never a spend.
+    expect(promptSpends(byId.reserve_fund!, "assistant")).toBe(false);
   });
 });
 

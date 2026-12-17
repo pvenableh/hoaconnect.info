@@ -71,6 +71,8 @@ const href = (to: string) => `/${props.slug}${to === "/" ? "" : to}`;
         <div class="min-w-0 flex-1">
           <p class="t-text font-medium">Search your community's records</p>
           <p class="text-xs t-text-muted mt-0.5">Rules, documents, announcements and the ledger, quoted as written.</p>
+          <!-- Someone may take an "AI" box to cost credits: this one reads the records and never does. -->
+          <p class="mt-1"><AiFreeMark /></p>
         </div>
       </div>
 

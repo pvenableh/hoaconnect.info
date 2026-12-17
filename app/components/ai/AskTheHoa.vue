@@ -22,7 +22,7 @@ import type { OwnerBalance } from "#core/shared/money/owner-balance";
 
 const props = withDefaults(defineProps<{ slug: string; examples?: boolean }>(), { examples: true });
 
-import type { AiPrompt } from "#core/shared/ai/prompts";
+import { promptSpends, type AiPrompt } from "#core/shared/ai/prompts";
 import type { AiRoute, RecordsCitation } from "#core/shared/ai/route";
 import { failureReason } from "#core/shared/failure-reason";
 
@@ -145,6 +145,7 @@ const reset = () => {
           :placeholder="placeholder"
           class="flex-1"
         />
+        <AiSpendMark />
         <AppButton type="submit" class="rounded-full shrink-0" :disabled="!canAsk">
           <Icon v-if="asking" name="i-lucide-loader-2" class="w-4 h-4 animate-spin" />
           <span v-else>Ask</span>
@@ -152,28 +153,31 @@ const reset = () => {
       </form>
 
       <div v-if="!answer && !asking && !error && (prompts.length || props.examples)" class="mt-2.5 flex flex-wrap gap-1.5">
-        <!-- allow-raw-button: a suggested prompt chip, already a capsule -->
-        <!-- allow-pill: a suggested question to run -->
-        <button
-          v-for="p in prompts"
-          :key="p.id"
-          type="button"
-          class="px-2.5 py-1 text-[11px] rounded-full t-bg-subtle t-text-secondary hover:t-bg transition-colors"
-          data-ask-prompt
-          @click="pickPrompt(p)"
-        >
-          {{ p.text }}
-        </button>
-        <!-- allow-raw-button: an example prompt chip, already a capsule -->
-        <button
-          v-for="ex in props.examples ? EXAMPLES : []"
-          :key="ex"
-          type="button"
-          class="px-2.5 py-1 text-[11px] rounded-full t-bg-subtle t-text-secondary hover:t-bg transition-colors"
-          @click="ask(ex)"
-        >
-          {{ ex }}
-        </button>
+        <span v-for="p in prompts" :key="p.id" class="inline-flex items-center gap-1">
+          <!-- allow-raw-button: a suggested prompt chip, already a capsule -->
+          <!-- allow-pill: a suggested question to run -->
+          <button
+            type="button"
+            class="px-2.5 py-1 text-[11px] rounded-full t-bg-subtle t-text-secondary hover:t-bg transition-colors"
+            data-ask-prompt
+            @click="pickPrompt(p)"
+          >
+            {{ p.text }}
+          </button>
+          <!-- Only a prompt that asks the model spends; a page, a fact or a search is free. -->
+          <AiSpendMark v-if="promptSpends(p, 'ask')" />
+        </span>
+        <span v-for="ex in props.examples ? EXAMPLES : []" :key="ex" class="inline-flex items-center gap-1">
+          <!-- allow-raw-button: an example prompt chip, already a capsule -->
+          <button
+            type="button"
+            class="px-2.5 py-1 text-[11px] rounded-full t-bg-subtle t-text-secondary hover:t-bg transition-colors"
+            @click="ask(ex)"
+          >
+            {{ ex }}
+          </button>
+          <AiSpendMark />
+        </span>
       </div>
     </div>
 
@@ -182,9 +186,8 @@ const reset = () => {
     </div>
 
     <div v-else-if="answer" class="border-t t-border px-4 sm:px-5 py-4 space-y-3">
-      <p v-if="fromRecords" class="text-xs t-text-muted inline-flex items-center gap-1" data-records-answer>
-        <Icon name="i-lucide-database" class="w-3 h-3 shrink-0" />
-        From your records · no credits used
+      <p v-if="fromRecords" class="text-xs t-text-muted" data-records-answer>
+        <AiFreeMark />
       </p>
       <p class="text-sm t-text whitespace-pre-line">{{ answer.answer }}</p>
 
@@ -218,9 +221,12 @@ const reset = () => {
 
       <div class="flex flex-wrap gap-x-4 gap-y-1">
         <!-- allow-raw-button: a text link under a records answer -->
-        <button v-if="fromRecords" type="button" class="text-xs underline t-text-muted" @click="ask(question, { route: 'reason' })">
-          Ask the assistant anyway
-        </button>
+        <span v-if="fromRecords" class="inline-flex items-center gap-1.5">
+          <button type="button" class="text-xs underline t-text-muted" @click="ask(question, { route: 'reason' })">
+            Ask the assistant anyway
+          </button>
+          <AiSpendMark />
+        </span>
         <!-- allow-raw-button: a text link under the answer -->
         <button type="button" class="text-xs underline t-text-muted" @click="reset">
           Ask something else

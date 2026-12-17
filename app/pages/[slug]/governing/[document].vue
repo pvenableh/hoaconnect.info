@@ -207,6 +207,7 @@ onMounted(scrollToHash);
               Have software look for provisions that touch a statute in the library. It uses the community's AI credits. Suggestions wait on the
               overview for someone to confirm or dismiss; members do not see them.
             </p>
+            <AiSpendMark />
             <AppButton size="sm" variant="outline" :disabled="suggesting" @click="suggest">
               <Icon :name="suggesting ? 'lucide:loader-2' : 'lucide:sparkles'" class="w-4 h-4 mr-1.5" :class="suggesting ? 'animate-spin' : ''" />
               Suggest Flags

@@ -718,6 +718,7 @@ const fileUrl = (kind: "pdf" | "csv") => `/api/org/past-books/years/${chosen.val
                 <AppButton size="sm" variant="outline" :disabled="splitting" data-testid="split-by-fund" @click="splitSelected">Split by Fund</AppButton>
                 <AppButton size="sm" variant="ghost" @click="selected = []">Clear Selection</AppButton>
               </template>
+              <AiSpendMark v-if="canReview" />
               <AppButton
                 v-if="canReview"
                 size="sm"

@@ -162,6 +162,7 @@ const propose = async () => {
             <AppButton v-if="row.missing > 0" variant="outline" size="sm" :disabled="!!job" @click="prepare(row)">
               <Icon name="lucide:images" class="w-4 h-4 mr-1.5" /> {{ row.stored ? "Continue Preparing" : "Prepare Pages" }}
             </AppButton>
+            <AiSpendMark v-if="canUseAi('draft') && row.unread.length" />
             <AppButton v-if="canUseAi('draft') && row.unread.length" variant="outline" size="sm" :disabled="!!job" @click="read(row)">
               <Icon name="lucide:scan-text" class="w-4 h-4 mr-1.5" /> Read {{ row.unread.length }} Scanned {{ row.unread.length === 1 ? "Page" : "Pages" }}
             </AppButton>

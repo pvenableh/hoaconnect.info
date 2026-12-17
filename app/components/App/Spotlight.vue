@@ -45,7 +45,7 @@ import { Dialog, DialogDescription, DialogHeader, DialogTitle } from "@/componen
 import type { SearchGroupResult } from "#core/shared/search";
 import type { Answer } from "#core/shared/search/intents";
 import type { Passage } from "#core/shared/search/passages";
-import type { AiPrompt } from "#core/shared/ai/prompts";
+import { promptSpends, type AiPrompt } from "#core/shared/ai/prompts";
 import { MIN_QUERY, looksLikeQuestion, rankDestinations } from "#core/shared/search";
 import type { VerbId } from "#core/shared/create-verbs";
 
@@ -372,7 +372,7 @@ const placeholder = computed(() =>
             >
               <Icon name="lucide:sparkles" class="size-4 shrink-0 text-primary" />
               <span class="min-w-0 flex-1">
-                <span class="block truncate text-sm font-medium">Ask the assistant</span>
+                <span class="block truncate text-sm font-medium">Ask the assistant <AiSpendMark inert /></span>
                 <span class="block truncate text-xs text-muted-foreground">“{{ askText }}”</span>
               </span>
               <kbd v-if="askFirst" class="type-micro rounded-md px-1.5 py-0.5 glass-field">↵</kbd>
@@ -397,6 +397,8 @@ const placeholder = computed(() =>
             >
               <Icon name="lucide:message-circle-question" class="size-4 shrink-0 text-muted-foreground" />
               <span class="min-w-0 flex-1 truncate text-sm">{{ p.text }}</span>
+              <!-- Only a prompt that goes to the assistant spends; a page, a fact or a search is free. -->
+              <AiSpendMark v-if="canAsk && promptSpends(p, 'assistant')" inert />
             </CommandItem>
           </CommandGroup>
 
@@ -472,7 +474,7 @@ const placeholder = computed(() =>
             >
               <Icon name="lucide:sparkles" class="size-4 shrink-0 text-primary" />
               <span class="min-w-0 flex-1">
-                <span class="block truncate text-sm font-medium">Ask the assistant</span>
+                <span class="block truncate text-sm font-medium">Ask the assistant <AiSpendMark inert /></span>
                 <span class="block truncate text-xs text-muted-foreground">“{{ askText }}”</span>
               </span>
               <kbd v-if="nothingFound" class="type-micro rounded-md px-1.5 py-0.5 glass-field">↵</kbd>

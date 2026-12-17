@@ -35,7 +35,7 @@
  */
 
 import { toast } from "vue-sonner";
-import { promptNoun, type AiPrompt } from "#core/shared/ai/prompts";
+import { promptNoun, promptSpends, type AiPrompt } from "#core/shared/ai/prompts";
 import { failureReason } from "#core/shared/failure-reason";
 
 const props = withDefaults(
@@ -94,6 +94,7 @@ const {
   proposeError,
   decideMany,
   bulkBusy,
+  assistantOn,
   planThis,
   planning,
   planError,
@@ -286,6 +287,7 @@ const showAny = computed(() => showHeading.value || showApprovals.value || showN
 
             <!-- Drafting is a real model call now (P6), so the button says so
                  while it runs. Its steps land in the approvals chip beside it. -->
+            <AiSpendMark />
             <AppButton
               variant="outline"
               size="sm"
@@ -344,6 +346,8 @@ const showAny = computed(() => showHeading.value || showApprovals.value || showN
             <Icon name="i-lucide-radar" class="w-4 h-4 t-text-secondary shrink-0" aria-hidden="true" />
             <span class="text-sm font-semibold t-text shrink-0">Worth a look</span>
             <span class="director-line__count text-xs tabular-nums" :class="countTone">{{ notices.length }}</span>
+            <!-- Notices come from the records with no model: say so where a cost might be assumed. -->
+            <AiFreeMark class="max-sm:hidden shrink-0" />
             <span
               v-if="!open && firstNotice"
               class="director-line__peek text-sm t-text-secondary"
@@ -365,6 +369,7 @@ const showAny = computed(() => showHeading.value || showApprovals.value || showN
             >
               {{ approvalsLabel }}
             </ActionButton>
+            <AiSpendMark v-if="showHeading" />
             <ActionButton
               v-if="showHeading"
               :icon="planning ? 'lucide:loader-2' : 'lucide:list-checks'"
@@ -388,6 +393,7 @@ const showAny = computed(() => showHeading.value || showApprovals.value || showN
         </div>
 
         <div v-if="open" :id="listId" class="director-line__body">
+          <p class="sm:hidden pb-1"><AiFreeMark /></p>
           <ul class="director-line__list">
             <li v-for="n in visibleNotices" :key="n.id" class="director-line__row">
               <span class="director-line__dot mt-1.5" :class="NOTICE_DOT[n.priority]" aria-hidden="true" />
@@ -457,15 +463,13 @@ const showAny = computed(() => showHeading.value || showApprovals.value || showN
         </div>
         <div v-if="promptsOpen" :id="promptsId" class="director-line__body space-y-2 pb-1">
           <div class="flex flex-wrap gap-1.5">
-            <ActionButton
-              v-for="p in prompts"
-              :key="p.id"
-              :pressed="answered?.id === p.id"
-              data-director-prompt
-              @click="pickPrompt(p)"
-            >
-              {{ p.text }}
-            </ActionButton>
+            <span v-for="p in prompts" :key="p.id" class="inline-flex items-center gap-1">
+              <ActionButton :pressed="answered?.id === p.id" data-director-prompt @click="pickPrompt(p)">
+                {{ p.text }}
+              </ActionButton>
+              <!-- Only a question that goes to the assistant spends; a page, a fact or a search is free. -->
+              <AiSpendMark v-if="assistantOn && promptSpends(p, 'assistant')" />
+            </span>
           </div>
           <p v-if="answered" class="text-sm t-text-secondary" aria-live="polite" data-prompt-answer>
             <span class="sr-only">{{ answered.question }} </span>{{ answered.answer }}

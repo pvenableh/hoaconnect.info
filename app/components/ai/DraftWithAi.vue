@@ -139,6 +139,8 @@ async function purchase(packId: string) {
           <AppButton type="button" variant="ghost" :disabled="generating" @click="showPrompt = false">
             Cancel
           </AppButton>
+          <!-- Opening this dialog is free; Generate is the press that spends. -->
+          <AiSpendMark />
           <AppButton type="button" :disabled="generating" @click="generate">
             <Icon
               :name="generating ? 'i-lucide-loader-circle' : 'i-lucide-sparkles'"

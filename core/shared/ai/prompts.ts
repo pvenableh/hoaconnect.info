@@ -374,3 +374,11 @@ export function resolvePrompt(prompt: AiPrompt, model: PromptModel | null): Prom
   if ("fact" in engine) return { fact: engine.fact };
   return { search: "intent" in engine ? prompt.text : engine.search };
 }
+
+/**
+ * Picking this prompt asks the model, so it spends credits; a page, a fact or
+ * guided search does not. The cost mark goes on exactly these.
+ */
+export function promptSpends(prompt: AiPrompt, model: PromptModel | null): boolean {
+  return "ask" in resolvePrompt(prompt, model);
+}

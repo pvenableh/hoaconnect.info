@@ -56,6 +56,8 @@ export const AUDITS = [
   "hover-reveal",
   // A route that calls a model asks who may use it (docs/plan-ai-access.md P2).
   "ai-access",
+  // A control that spends AI credits wears the cost mark (docs/plan-ai-companion.md §3.4).
+  "ai-marks",
   // One saving state for the whole app (docs/spec-saving-state.md).
   "saving-states",
   // A failed request says why in plain words (core/shared/failure-reason.ts).

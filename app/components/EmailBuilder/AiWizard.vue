@@ -102,6 +102,7 @@ async function generate() {
           {{ formatCredits(summary.balanceCredits) }} credits available
         </span>
         <AppButton type="button" variant="ghost" :disabled="generating" @click="open = false">Cancel</AppButton>
+        <AiSpendMark />
         <AppButton type="button" :disabled="generating" @click="generate">
           <Icon
             :name="generating ? 'lucide:loader-circle' : 'lucide:sparkles'"

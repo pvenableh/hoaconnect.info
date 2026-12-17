@@ -26,6 +26,12 @@ import {
   overlayRegion,
   parseComponentNames,
   findUngatedAiRoute,
+  aiMarkContext,
+  aiRouteMatchers,
+  aiWrappersIn,
+  callsModel,
+  findUnmarkedAiCall,
+  serverRouteUrl,
   findSavingStates,
   findRawErrorText,
 } from "../../scripts/lib/audit-matchers";
@@ -726,5 +732,114 @@ describe("raw-error-text", () => {
     const r = findRawErrorText(`// allow-raw-error: a developer's page\nx.value = err.message;`, "ts");
     expect(r.hits).toHaveLength(0);
     expect(r.allowed).toBe(1);
+  });
+});
+
+describe("ai-marks", () => {
+  const urls = ["/api/ai/chat", "/api/governing/pages/[id]/ocr", "/api/governing/documents/[id]/suggest-flags"];
+  const ctx = aiMarkContext(urls);
+  const comp = "app/components/X.vue";
+
+  it("reads a route's URL off its file, and whether it calls a model", () => {
+    expect(serverRouteUrl("core/server/api/ai/chat.post.ts")).toBe("/api/ai/chat");
+    expect(serverRouteUrl("core/server/api/org/items/index.get.ts")).toBe("/api/org/items");
+    expect(serverRouteUrl("core/server/api/governing/pages/[id]/ocr.post.ts")).toBe("/api/governing/pages/[id]/ocr");
+    expect(serverRouteUrl("app/components/X.vue")).toBeNull();
+    expect(callsModel("const llm = getLlmProvider();")).toBe(true);
+    expect(callsModel("// getLlmProvider()")).toBe(false);
+  });
+
+  it("matches a route's URL whole, with a template hole for a dynamic part, and its fixed tail", () => {
+    const { route, tail } = aiRouteMatchers("/api/governing/pages/[id]/ocr");
+    expect(route.test("`/api/governing/pages/${encodeURIComponent(pageId)}/ocr`")).toBe(true);
+    expect(route.test('"/api/governing/pages/abc/ocr"')).toBe(true);
+    expect(route.test('"/api/governing/pages/abc/ocr-text"')).toBe(false);
+    expect(tail?.test('documentUrl(id, "/ocr")')).toBe(true);
+    expect(tail?.test('"/ocr-text"')).toBe(false);
+    expect(aiRouteMatchers("/api/ai/chat").tail).toBeNull();
+    expect(aiRouteMatchers("/api/ai/chat").route.test('fetch("/api/ai/chat", {')).toBe(true);
+    expect(aiRouteMatchers("/api/ai/chat").route.test('"/api/ai/chat-history"')).toBe(false);
+  });
+
+  it("flags a component that names a model route without the mark", () => {
+    const src = '<script setup>\nconst r = await fetch("/api/ai/chat", { method: "POST" });\n</script>\n<template><AppButton /></template>';
+    const found = findUnmarkedAiCall(src, comp, ctx);
+    expect(found.hits).toHaveLength(1);
+    expect(found.hits[0]?.line).toBe(2);
+  });
+
+  it("passes the mark, a reasoned marker, and a route named only in a comment", () => {
+    const call = '<script setup>\nawait $fetch("/api/ai/chat");\n</script>';
+    expect(findUnmarkedAiCall(`${call}\n<template><AiSpendMark /></template>`, comp, ctx).hits).toHaveLength(0);
+    expect(findUnmarkedAiCall(`<!-- allow-ai-mark: the button is in the child -->\n${call}`, comp, ctx)).toEqual({ hits: [], allowed: 1 });
+    expect(findUnmarkedAiCall(`<!-- allow-ai-mark: -->\n${call}`, comp, ctx).hits).toHaveLength(1);
+    expect(findUnmarkedAiCall('<script setup>\n// "/api/ai/chat"\n</script>', comp, ctx).hits).toHaveLength(0);
+    // The free mark does not stand in for the paid one.
+    expect(findUnmarkedAiCall(`${call}\n<template><AiFreeMark /></template>`, comp, ctx).hits).toHaveLength(1);
+  });
+
+  it("follows a call through a composable, to a fixed point", () => {
+    const composable = [
+      "export function useThing() {",
+      "  async function ask(q) {",
+      '    return fetch("/api/ai/chat", { body: q });',
+      "  }",
+      "  const other = () => 1;",
+      "  return { ask, other };",
+      "}",
+    ].join("\n");
+    const wrappers = aiWrappersIn(composable, ctx);
+    expect(wrappers).toEqual([{ use: "useThing", name: "ask" }]);
+
+    const deeper = aiMarkContext(urls, [...ctx.wrappers, ...wrappers]);
+    const second = [
+      "export function useOuter() {",
+      "  const { ask } = useThing();",
+      "  const run = (q) => ask(q);",
+      "  return { run };",
+      "}",
+    ].join("\n");
+    expect(aiWrappersIn(second, deeper)).toEqual([{ use: "useOuter", name: "run" }]);
+
+    const view = (body: string) => `<script setup>\nconst { ask, other } = useThing();\n${body}\n</script>`;
+    expect(findUnmarkedAiCall(view("await ask('hi');"), comp, deeper).hits).toHaveLength(1);
+    expect(findUnmarkedAiCall(view("other();"), comp, deeper).hits).toHaveLength(0);
+    // Calling `ask` from some other composable is not this one.
+    expect(findUnmarkedAiCall("<script setup>\nawait ask('hi');\n</script>", comp, deeper).hits).toHaveLength(0);
+  });
+
+  it("follows an arrow function that builds a route's fixed tail", () => {
+    const docs = [
+      "export function useDocs() {",
+      "  const suggestFlags = (id) =>",
+      '    post(documentUrl(id, "/suggest-flags"));',
+      "  return { suggestFlags };",
+      "}",
+    ].join("\n");
+    expect(aiWrappersIn(docs, ctx)).toEqual([{ use: "useDocs", name: "suggestFlags" }]);
+  });
+
+  it("reads the assistant's front door as a call, by name and by alias", () => {
+    expect(findUnmarkedAiCall("<script setup>\nconst { openWith } = useAiAssistant();\nopenWith('hi');\n</script>", comp, ctx).hits).toHaveLength(1);
+    // Opening it without a prompt sends nothing.
+    expect(findUnmarkedAiCall("<script setup>\nconst { open } = useAiAssistant();\nopen();\n</script>", comp, ctx).hits).toHaveLength(0);
+    // Another composable's openWith is not the assistant's.
+    expect(findUnmarkedAiCall("<script setup>\nconst s = useSpotlight();\ns.openWith('new ');\n</script>", comp, ctx).hits).toHaveLength(0);
+    const layer = ["export function useLayer() {", "  const { openWith } = useAiAssistant();", "  return {", "    ask: openWith,", "  };", "}"].join("\n");
+    expect(aiWrappersIn(layer, ctx)).toEqual([{ use: "useLayer", name: "ask" }]);
+  });
+
+  it("stands a wrapper its module does not return for the whole composable", () => {
+    const batch = [
+      "export function useBatch() {",
+      "  async function one() {",
+      '    await $fetch("/api/ai/chat");',
+      "  }",
+      "  const go = () => one();",
+      "  return { go };",
+      "}",
+    ].join("\n");
+    // `one` is not handed back as itself, so any `useBatch(` counts.
+    expect(aiWrappersIn(batch, ctx)).toEqual([{ use: "useBatch", name: null }]);
   });
 });

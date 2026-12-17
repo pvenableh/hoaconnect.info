@@ -48,17 +48,19 @@ const pills = computed(() =>
       </button>
     </div>
     <div class="flex flex-wrap gap-2">
-      <!-- allow-raw-button: a suggested prompt chip -->
-      <!-- allow-pill: a prompt chip is a button, not a status pill -->
-      <button
-        v-for="p in pills"
-        :key="p"
-        type="button"
-        class="rounded-full border t-border px-3 py-1.5 text-xs t-text-secondary hover:t-bg transition-colors"
-        @click="openWith(p)"
-      >
-        {{ p }}
-      </button>
+      <span v-for="p in pills" :key="p" class="inline-flex items-center gap-1">
+        <!-- allow-raw-button: a suggested prompt chip -->
+        <!-- allow-pill: a prompt chip is a button, not a status pill -->
+        <button
+          type="button"
+          class="rounded-full border t-border px-3 py-1.5 text-xs t-text-secondary hover:t-bg transition-colors"
+          @click="openWith(p)"
+        >
+          {{ p }}
+        </button>
+        <!-- Each pill is sent to the assistant as a question the moment it is pressed. -->
+        <AiSpendMark />
+      </span>
     </div>
   </div>
 </template>

@@ -505,6 +505,8 @@ export function useDirectorLayer(scope?: MaybeRefOrGetter<DirectorLayerScope | u
     plan,
     planError,
     // asking
+    /** The person may put a prompt to the assistant (so a prompt chip can spend). */
+    assistantOn: computed(() => can("assistant")),
     ask: openWith,
     openAssistant,
   };

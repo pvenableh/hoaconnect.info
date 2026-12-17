@@ -36,6 +36,7 @@
  *    decision records as a list, and the agenda (drafting) last. The desk's
  *    order is unchanged. Same reads either way.
  */
+// allow-ai-mark: the Draft and Redraft buttons are in Boardroom/Agenda.vue, which wears the mark; what this page calls after a decision is the saved copy, which costs nothing.
 import { toast } from "vue-sonner";
 import type { DirectorPlanStep } from "#core/app/composables/useDirectorLayer";
 import { failureReason } from "#core/shared/failure-reason";

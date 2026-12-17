@@ -79,6 +79,8 @@ const topicModel = computed({
         class="flex-1 rounded-md glass-field px-4 py-2 text-sm focus:outline-none t-focus-ring"
         @keydown.enter="!busy && emit('draft')"
       />
+      <!-- Opening a briefing already written is free (the route serves its six-hour copy). -->
+      <AiSpendMark v-if="!hasPlan || cached !== true" />
       <AppButton class="shrink-0" :disabled="busy" @click="emit('draft')">
         <Icon
           :name="busy ? 'i-lucide-loader-2' : 'i-lucide-list-checks'"
@@ -103,6 +105,7 @@ const topicModel = computed({
         <Icon name="i-lucide-refresh-cw" class="w-3 h-3" />
         Draft it again against today's facts — this one uses credits
       </button>
+      <AiSpendMark />
     </p>
   </section>
 </template>
