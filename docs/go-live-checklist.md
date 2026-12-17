@@ -547,7 +547,7 @@ Plan: `docs/plan-bank-feed-live.md`. Spec: `docs/spec-bank-feed-stripe.md`.
 
 ### 0.3 — Stripe setup (Peter)
 - [ ] Finish Financial Connections registration in Stripe.
-- [ ] On `app.hoaconnect.info/api/stripe/webhook`, enable these **seven** `financial_connections.account.*` events, in test and live: `refreshed_transactions`, `refreshed_balance`, `upcoming_deactivation`, `expected_deactivation_date_updated`, `deactivated`, `reactivated`, `disconnected`. Do not enable `created`.
+- [ ] On `app.hoaconnect.info/api/stripe/webhook`, on the two **Your account** destinations only (test: dynamic-excellence, live: HOA Connect; not the Connected accounts ones), enable these **seven** `financial_connections.account.*` events, in test and live: `refreshed_transactions`, `refreshed_balance`, `upcoming_deactivation`, `expected_deactivation_date_updated`, `deactivated`, `reactivated`, `disconnected`. Do not enable `created`.
 - Stripe's window says "Hue uses Link": correct, Hue owns the Stripe account HOA Connect and Earnest share. Leave the business name as Hue.
 
 ### 5.3 — First live bank (Peter, after 0.3; live data, 30¢ a month)
