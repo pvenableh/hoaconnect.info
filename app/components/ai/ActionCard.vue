@@ -75,8 +75,19 @@ const previewLines = computed(() => {
   const p = props.action.preview || {};
   return Object.entries(p)
     .filter(([k, v]) => !["kind", "label", "note"].includes(k) && !BODY_KEYS.has(k) && v != null && v !== "")
-    .map(([k, v]) => ({ label: k.replace(/([A-Z])/g, " $1").replace(/^./, (c) => c.toUpperCase()), value: String(v) }));
+    .map(([k, v]) => ({ label: k.replace(/([A-Z])/g, " $1").replace(/^./, (c) => c.toUpperCase()), value: previewValue(v) }));
 });
+/** A date with a time reads as one ("January 7, 2027 at 1:00 PM"), in the viewer's own zone; anything else as it is. */
+const ISO_DATETIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;
+function previewValue(v: unknown): string {
+  const s = String(v);
+  if (!ISO_DATETIME.test(s)) return s;
+  const d = new Date(s);
+  if (Number.isNaN(d.getTime())) return s;
+  const date = d.toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" });
+  const time = d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+  return `${date} at ${time}`;
+}
 const bodyText = computed(() => {
   const p = props.action.preview || {};
   return sanitizeRichText(p.bodyHtml || p.body || p.content || p.description || p.agenda);

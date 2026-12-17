@@ -6,6 +6,7 @@ definePageMeta({
   layout: "auth",
 });
 
+const nuxtApp = useNuxtApp();
 const { currentOrg, isLoading } = await useSelectedOrg();
 
 // Track if we've already initiated a redirect to prevent multiple navigations
@@ -25,7 +26,9 @@ watch(
     if (slug) {
       hasRedirected.value = true;
       const home = await resolveHomePath(currentOrg.value?.organization?.id);
-      navigateTo(orgHomeUrl(slug as string, home), { replace: true });
+      // After an await the Nuxt instance is no longer current (NUXT_E1001 in a
+      // server render), so the navigation runs inside the one captured at setup.
+      await nuxtApp.runWithContext(() => navigateTo(orgHomeUrl(slug as string, home), { replace: true }));
     }
   },
   { immediate: true }

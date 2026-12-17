@@ -172,8 +172,9 @@ const summary = computed(() => {
 
 <template>
   <div class="space-y-2">
+    <!-- Not while the skipped card is still here: it carries the same line itself. -->
     <AiFollowLine
-      v-if="decidedLine"
+      v-if="decidedLine && decidedId !== skippedRow?.id"
       :follow="decidedLine"
       dismissible
       class="rounded-lg border t-border px-3 py-2"

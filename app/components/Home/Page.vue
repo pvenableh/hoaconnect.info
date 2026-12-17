@@ -356,6 +356,9 @@ onBeforeUnmount(() => tiles.flush({ keepalive: true }));
     <AppPageHeader :eyebrow="headerKicker" :title="title" :description="headerLine">
       <template #actions><slot name="actions" /></template>
     </AppPageHeader>
+    <!-- A phone hides the header's description, so the greeting gets its own line
+         there. It is built on the device after mount, so it can't jump the first paint. -->
+    <p v-if="greeting" class="type-body t-text-muted home-greeting-phone" data-home-greeting-phone>{{ greeting }}</p>
 
     <slot name="before" />
 
@@ -527,6 +530,16 @@ onBeforeUnmount(() => tiles.flush({ keepalive: true }));
 }
 .home-page--ambient :deep(:is([data-testid="card-stack-fan"], .tile-row__edit)) {
   color: var(--theme-text-primary);
+}
+
+/* The phone's greeting line: the header's own description shows from 640px up. */
+.home-greeting-phone {
+  margin-top: -0.25rem;
+}
+@media (min-width: 640px) {
+  .home-greeting-phone {
+    display: none;
+  }
 }
 
 .home-page__bars {
