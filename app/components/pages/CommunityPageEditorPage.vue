@@ -190,7 +190,8 @@ const adder: PaletteAdder = {
   },
   has: (type) => type === "banner" && blocks.value.some((b) => b.type === "banner"),
 };
-const PAGE_BUILTINS: PaletteBuiltin[] = (Object.keys(WRITTEN_BLOCK_TEXT) as NewWrittenBlockType[]).map((type) => ({
+// A custom section is placed by HOA Connect: never in the list of sections to add.
+const PAGE_BUILTINS: PaletteBuiltin[] = (Object.keys(WRITTEN_BLOCK_TEXT).filter((t) => t !== "custom") as NewWrittenBlockType[]).map((type) => ({
   type,
   ...WRITTEN_BLOCK_TEXT[type],
 }));

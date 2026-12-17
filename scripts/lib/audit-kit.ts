@@ -56,6 +56,16 @@ export const VENDORED_UI = "app/components/ui/";
 export const isVendoredUi = (file: string) => file.startsWith(VENDORED_UI);
 
 /**
+ * Custom sections (core/shared/pages/custom.ts): a page section built for one
+ * community that keeps its own look on purpose (1033 Lenox's access control
+ * comparison is its old page, colours and all). The audits of the workspace's
+ * LOOK (colours, pills, button shapes, raw buttons) skip them; the audits of
+ * behaviour do not.
+ */
+export const CUSTOM_SECTIONS_DIR = "app/custom/";
+export const isCustomSection = (file: string) => file.startsWith(CUSTOM_SECTIONS_DIR);
+
+/**
  * Each community's public site and the marketing site, drawn in their own
  * theme (`core/app/assets/css/landing.css`), not the workspace's glass tiers.
  * docs/plan-glass-shapes.md §7 puts them outside that plan, so the button

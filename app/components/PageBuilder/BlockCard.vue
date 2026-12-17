@@ -14,6 +14,7 @@
 -->
 <script setup lang="ts">
 import { isLivePageBlock, type PageBlock } from "#core/shared/pages/blocks";
+import { customSectionOf } from "#core/shared/pages/custom";
 import { LIVE_BLOCK_TEXT, WRITTEN_BLOCK_TEXT } from "#core/shared/pages/labels";
 import type { PageBlockSources } from "#core/app/composables/usePages";
 
@@ -56,6 +57,7 @@ const label = computed(() => {
   const b = props.block;
   if (b.type === "content") return b.title || undefined;
   if (b.type === "faq") return b.title || "Questions and answers";
+  if (b.type === "custom") return customSectionOf(b.key)?.label ?? WRITTEN_BLOCK_TEXT.custom.label;
   if (!isLivePageBlock(b)) return ("title" in b && b.title) || WRITTEN_BLOCK_TEXT[b.type].label;
   return b.heading || recordName.value || LIVE_BLOCK_TEXT[b.type].label;
 });
@@ -75,6 +77,7 @@ const subtitle = computed(() => {
   if (b.type === "info_cards") return `${WRITTEN_BLOCK_TEXT[b.type].label} · ${count(b.items.length, "card")}`;
   if (b.type === "option_cards") return `${WRITTEN_BLOCK_TEXT[b.type].label} · ${count(b.options.length, "option")}`;
   if (b.type === "compare") return `${WRITTEN_BLOCK_TEXT[b.type].label} · ${count(b.rows.length, "row")}`;
+  if (b.type === "custom") return "Built for this community by HOA Connect";
   const kind = LIVE_BLOCK_TEXT[b.type].label;
   if (unpicked.value) return `${kind} · nothing picked yet`;
   return recordName.value && recordName.value !== label.value ? `${kind} · ${recordName.value}` : `Live · ${kind}`;
@@ -111,6 +114,10 @@ const warning = computed(() => {
       <PageBuilderInfoCardsEditor v-else-if="block.type === 'info_cards'" :block="block" />
       <PageBuilderOptionCardsEditor v-else-if="block.type === 'option_cards'" :block="block" />
       <PageBuilderCompareEditor v-else-if="block.type === 'compare'" :block="block" />
+      <p v-else-if="block.type === 'custom'" class="text-sm t-text-muted" data-testid="custom-section-note">
+        HOA Connect built this section for your community, so it has nothing to fill in here. You can move it, switch it off or remove
+        it. To change what it shows, contact HOA Connect.
+      </p>
       <PageBuilderLiveBlockEditor v-else-if="isLivePageBlock(block)" :block="block" :sources="sources" :loading="sourcesLoading" />
     </template>
   </LandingBuilderBlockCard>

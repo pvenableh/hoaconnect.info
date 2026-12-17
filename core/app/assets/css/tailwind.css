@@ -1,6 +1,9 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 
+/* Custom sections (core/shared/pages/custom.ts) keep their own classes: name the folder so they are always scanned. */
+@source "../../../../app/custom";
+
 @custom-variant dark (&:is(.dark *));
 
 /* CSS Variables - must be outside @layer base for Tailwind v4 */

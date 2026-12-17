@@ -20,7 +20,8 @@ import {
 } from "./blocks";
 import { WRITTEN_BLOCK_TEXT } from "./labels";
 
-export type NewWrittenBlockType = Exclude<PageWrittenBlock["type"], "content">;
+/** What the editor can add. A custom section is placed by HOA Connect, so it is not one. */
+export type NewWrittenBlockType = Exclude<PageWrittenBlock["type"], "content" | "custom">;
 
 export const newInfoItem = (): PageInfoItem => ({ label: "", title: "", text: "", value: "", links: [] });
 export const newOption = (): PageOption => ({ eyebrow: "", title: "", text: "", chips: [], images: [], links: [], selected: false });
@@ -133,7 +134,7 @@ export function pageSaveProblem(blocks: readonly PageBlock[]): { id: string; mes
   for (const b of blocks) {
     const why = blockProblem(b);
     if (!why) continue;
-    const name = ("title" in b && b.title) || (b.type === "content" ? "Custom section" : WRITTEN_BLOCK_TEXT[b.type as NewWrittenBlockType].label);
+    const name = ("title" in b && b.title) || (b.type === "content" ? "Custom section" : WRITTEN_BLOCK_TEXT[b.type as Exclude<PageWrittenBlock["type"], "content">].label);
     return { id: b.id, message: `${name}: ${why}` };
   }
   return null;

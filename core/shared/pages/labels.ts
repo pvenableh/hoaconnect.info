@@ -48,6 +48,8 @@ export const WRITTEN_BLOCK_TEXT: Record<Exclude<WrittenPageBlockType, "content">
   info_cards: { label: "Info cards", icon: "lucide:layout-grid", desc: "Short cards: rooms, access codes, how-tos, rules." },
   option_cards: { label: "Option cards", icon: "lucide:square-check", desc: "Choices side by side with photos, and an optional email vote." },
   compare: { label: "Comparison", icon: "lucide:table", desc: "A table comparing up to four things." },
+  // Placed by HOA Connect, never offered in the editor's list of sections.
+  custom: { label: "Custom section", icon: "lucide:sparkles", desc: "A section HOA Connect built for this community." },
 };
 
 export const COMPARE_TONE_TEXT: Record<CompareTone, string> = {

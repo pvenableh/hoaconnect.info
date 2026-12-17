@@ -10,6 +10,8 @@
  *                       landing keeps its FAQ on the config; a page's is here)
  *            `banner`, `info_cards`, `option_cards`, `compare`
  *                       (docs/spec-page-themes.md §2)
+ *            `custom`   a section built in code for one community, named by
+ *                       key (./custom.ts); nothing of it is stored but the key
  *   live     `decision`   pollId
  *            `ideas`      categoryId?, limit 3–12, sort new · supported
  *            `documents`  categoryId or folderId, limit
@@ -27,9 +29,10 @@
  * Pure: no Directus, no H3.
  */
 import { normalizeLandingBlock, normalizeLinks, type LandingBlock, type LandingFaqItem, type LandingLink } from "../utils/landing";
+import { customSectionOf } from "./custom";
 import { MAX_PAGE_BLOCKS, MAX_PAGE_JSON_BYTES, pageVisibilityOf } from "./records";
 
-export const WRITTEN_PAGE_BLOCK_TYPES = ["content", "faq", "banner", "info_cards", "option_cards", "compare"] as const;
+export const WRITTEN_PAGE_BLOCK_TYPES = ["content", "faq", "banner", "info_cards", "option_cards", "compare", "custom"] as const;
 export const LIVE_PAGE_BLOCK_TYPES = ["decision", "ideas", "documents", "space_map"] as const;
 /** Reserved: block 4 (Connections) builds it. Dropped until then. */
 export const RESERVED_PAGE_BLOCK_TYPES = ["connection_feed"] as const;
@@ -150,6 +153,15 @@ export interface PageCompareBlock extends PageSectionHead {
   footnote: string;
 }
 
+/** A section built in code for one community (./custom.ts). */
+export interface PageCustomBlock {
+  id: string;
+  type: "custom";
+  enabled: boolean;
+  /** A key of CUSTOM_SECTIONS. */
+  key: string;
+}
+
 export interface PageFaqBlock extends PageSectionHead {
   id: string;
   type: "faq";
@@ -197,7 +209,8 @@ export type PageWrittenBlock =
   | PageBannerBlock
   | PageInfoCardsBlock
   | PageOptionCardsBlock
-  | PageCompareBlock;
+  | PageCompareBlock
+  | PageCustomBlock;
 export type PageBlock = PageWrittenBlock | PageLiveBlock;
 
 const LIVE = new Set<string>(LIVE_PAGE_BLOCK_TYPES);
@@ -344,6 +357,8 @@ function normalizeWritten(b: Record<string, any>, id: string, index: number): Pa
       return normalizeOptionCards(b, id);
     case "compare":
       return normalizeCompare(b, id);
+    case "custom":
+      return { id, type: "custom", enabled: b.enabled !== false, key: text(b.key) };
   }
 }
 
@@ -420,6 +435,12 @@ export function normalizePageBlocksWithReport(
     if ((RESERVED_PAGE_BLOCK_TYPES as readonly string[]).includes(type)) return void dropped.reserved++;
     if (!KNOWN.has(type)) return void dropped.unknown++;
     if (isPublic && LIVE.has(type)) return void dropped.liveOnPublic++;
+    if (type === "custom") {
+      // Only a section that exists; one that reads member data is live to a public page.
+      const section = customSectionOf(text(b.key));
+      if (!section) return void dropped.unknown++;
+      if (isPublic && section.memberData) return void dropped.liveOnPublic++;
+    }
     if (type === "banner" && hasBanner) return void dropped.extraBanner++;
     if (blocks.length >= MAX_PAGE_BLOCKS) return void dropped.overLimit++;
     if (type === "banner") hasBanner = true;
@@ -464,7 +485,11 @@ export function voteHref(vote: Pick<PageOptionVote, "email" | "subject">, title:
  */
 export function liveBlockOnPublic(raw: unknown, visibility: unknown): boolean {
   if (pageVisibilityOf(visibility) !== "public" || !Array.isArray(raw)) return false;
-  return raw.some((b) => b && typeof b === "object" && isLivePageBlockType((b as { type?: unknown }).type));
+  return raw.some((b) => {
+    if (!b || typeof b !== "object") return false;
+    const { type, key } = b as { type?: unknown; key?: unknown };
+    return isLivePageBlockType(type) || (type === "custom" && customSectionOf(key)?.memberData === true);
+  });
 }
 
 /** The body's JSON size in UTF-8 bytes. */
@@ -536,7 +561,8 @@ export function writtenBlocksOnly(blocks: readonly PageBlock[]): PageWrittenBloc
 }
 
 /**
- * Every file the body names (content block and option card images), for the
+ * Every file the body names (content block and option card images, and a
+ * custom section's own files), for the
  * files rule (`mayOpenPageFile`: a file no page names is served to no one) and
  * the storage counter on delete. The cover is the page's own column.
  */
@@ -547,6 +573,12 @@ export function pageBlockFileIds(blocks: readonly PageBlock[]): string[] {
       b.type === "content" ? (b.images ?? []) : b.type === "option_cards" ? b.options.flatMap((o) => o.images) : [];
     for (const im of images) {
       if (im.file && !out.includes(im.file)) out.push(im.file);
+    }
+    // A custom section's files are its list's, not the stored block's.
+    if (b.type === "custom") {
+      for (const file of customSectionOf(b.key)?.files ?? []) {
+        if (!out.includes(file)) out.push(file);
+      }
     }
   }
   return out;

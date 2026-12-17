@@ -23,7 +23,7 @@ const props = defineProps<{
 // Only what the route resolved: a live block arrives with its record's data.
 // A banner is not part of the body: ThemedPage draws it as the page's header.
 type Drawn = { continues: boolean; alt: boolean } & (
-  | { kind: "content" | "faq" | "info_cards" | "option_cards" | "compare"; block: any }
+  | { kind: "content" | "faq" | "info_cards" | "option_cards" | "compare" | "custom"; block: any }
   | { kind: "decision"; block: ResolvedDecisionBlock }
   | { kind: "ideas"; block: ResolvedIdeasBlock }
   | { kind: "documents"; block: ResolvedDocumentsBlock }
@@ -39,6 +39,7 @@ function drawable(x: any): boolean {
   if (x.type === "info_cards") return head || !!x.items?.length;
   if (x.type === "option_cards") return head || !!x.options?.length;
   if (x.type === "compare") return head || (x.columns?.length >= 2 && !!x.rows?.length);
+  if (x.type === "custom") return !!x.key;
   if (x.type === "decision") return !!x.decision;
   if (x.type === "ideas") return Array.isArray(x.ideas);
   if (x.type === "documents") return Array.isArray(x.documents);
@@ -82,6 +83,7 @@ onUpdated(reveal);
         <PageBlocksOptionCards v-else-if="d.kind === 'option_cards'" :block="d.block" :image-url="imageUrl" />
         <PageBlocksCompare v-else :block="d.block" />
       </PageBlocksSection>
+      <PageBlocksCustom v-else-if="d.kind === 'custom'" :block="d.block" :image-url="imageUrl" />
       <div v-else class="page-body__live px-4 sm:px-6 lg:px-16 py-10 border-t t-border" :class="d.alt ? 't-bg-alt' : 't-bg'">
         <div class="max-w-6xl mx-auto">
           <PageBlocksDecision v-if="d.kind === 'decision'" :block="d.block" />

@@ -1,17 +1,27 @@
 <!--
   ConnectionsAccessActivity — the Activity tab of Building access
-  (docs/spec-connections.md, "Pages"): door events, newest first.
+  (docs/spec-connections.md, "Pages"): door events as a feed, newest first.
 
-  Each page is one request and one logged view (`event_list`). Filters (door,
-  result) start over from the newest; "Load more" follows `next`. The routes
-  filter after the provider answers, so a filtered page can be short or empty
-  with more still to come: the page says so and keeps "Load more".
+  The feed: one card with a header (how many entries are shown, when it was
+  last read, Refresh, a search field and the door and result filters) over the
+  entries. Each entry leads with its photo tile, then how long ago, who, and
+  chips for the door, the result and how they came in.
+
+  Each page is one request and one logged view (`event_list`). Scrolling to
+  the end reads the next page; nothing reads on a timer, so "Updated" says how
+  old the feed is and Refresh reads it again. Filters (door, result) start
+  over from the newest. The routes filter after the provider answers, so a
+  filtered page can be short or empty with more still to come: the page says
+  so and reads on only when asked ("Load more").
+
+  Search looks through the entries already loaded (name, unit, door, result,
+  method). It never reads further by itself: "Load more" does.
 
   The door filter's list (GET doors, logged as `door_list`) is read only when
   the filter is opened, never with the tab. An entry's photo is fetched only
-  when its button is pressed (logged as `event_photo`), with where its page
+  when its tile is pressed (logged as `event_photo`), with where its page
   started in the feed (`near`), so a provider without a single-event read can
-  find it again.
+  find it again. A photo opened once stays on its tile until the page is left.
 
   Each entry with a person shows their unit, matched to the community's
   (docs/spec-connections.md, "Units and members").
@@ -39,6 +49,7 @@ const loading = ref(false);
 const error = ref<ConnectionError | null>(null);
 const loadedOnce = ref(false);
 const lastPageEmpty = ref(false);
+const updatedAt = ref<Date | null>(null);
 /** Each event's page start in the feed, for the photo route's `near`. */
 const nearOf = new Map<string, number>();
 
@@ -56,7 +67,10 @@ async function load(more = false) {
     });
     if (mine !== seq) return;
     const page = more ? Number(next.value) || 1 : 1;
-    if (!more) nearOf.clear();
+    if (!more) {
+      nearOf.clear();
+      updatedAt.value = new Date();
+    }
     for (const e of res.events) nearOf.set(e.id, (page - 1) * PER_PAGE);
     events.value = more ? [...events.value, ...res.events] : res.events;
     next.value = res.next;
@@ -69,13 +83,40 @@ async function load(more = false) {
     if (err.hidden) return emit("hidden");
     error.value = err;
   } finally {
-    if (mine === seq) loading.value = false;
+    if (mine === seq) {
+      loading.value = false;
+      // A short page can leave the end of the feed on screen: read on.
+      void nextTick(readOnIfInView);
+    }
   }
 }
 onMounted(() => load());
 watch([door, result], () => load());
 
 const filtered = computed(() => door.value !== ALL || result.value !== ALL);
+
+// ── Search: through what is loaded ──────────────────────────────────────────
+const query = ref("");
+const needle = computed(() => query.value.trim().toLowerCase());
+const shown = computed(() => {
+  const q = needle.value;
+  if (!q) return events.value;
+  return events.value.filter((e) =>
+    [e.person?.name, e.unit ? `unit ${e.unit.number}` : "", e.door, resultOf(e.result).text, methodText(e.method)].some((s) => s?.toLowerCase().includes(q)),
+  );
+});
+
+// ── Reading on at the end of the feed ───────────────────────────────────────
+// Only the plain feed reads on by itself. With a filter or a search a page can
+// match nothing, and reading on unasked could run through the whole history.
+const sentinel = ref<HTMLElement | null>(null);
+const readsOn = computed(() => !!next.value && !filtered.value && !needle.value && !error.value);
+function readOnIfInView() {
+  const el = sentinel.value;
+  if (!el || !readsOn.value || loading.value) return;
+  if (el.getBoundingClientRect().top < window.innerHeight + 300) void load(true);
+}
+useIntersectionObserver(sentinel, ([entry]) => entry?.isIntersecting && readOnIfInView(), { rootMargin: "300px" });
 
 // ── Door filter: the list is read the first time the filter opens ───────────
 const doors = ref<AccessDoor[] | null>(null);
@@ -98,43 +139,59 @@ async function onDoorOpen(open: boolean) {
 }
 
 // ── The photo, on click only ────────────────────────────────────────────────
+// A photo opened once is kept (as an object URL) for its tile and for opening
+// it again without a second logged read; all are dropped when the page is left.
+const photos = reactive(new Map<string, string>());
 const photoFor = ref<AccessEvent | null>(null);
 const photoOpen = ref(false);
-const photoUrl = ref<string | null>(null);
 const photoError = ref<string | null>(null);
 const photoLoading = ref(false);
+const photoUrl = computed(() => (photoFor.value ? (photos.get(photoFor.value.id) ?? null) : null));
 
-function dropPhoto() {
-  if (photoUrl.value) URL.revokeObjectURL(photoUrl.value);
-  photoUrl.value = null;
-}
 async function fetchPhoto() {
-  if (!photoFor.value) return;
-  dropPhoto();
+  const e = photoFor.value;
+  if (!e || photos.has(e.id)) return;
   photoError.value = null;
   photoLoading.value = true;
   try {
-    const blob = await api.eventPhoto(photoFor.value.id, nearOf.get(photoFor.value.id) ?? null);
-    photoUrl.value = URL.createObjectURL(blob);
-  } catch (e) {
-    const err = connectionErrorOf(e, "The photo could not be opened.");
-    if (err.hidden) return emit("hidden");
-    photoError.value = err.reason === "no_photo" ? "This entry has no photo." : err.message;
+    const blob = await api.eventPhoto(e.id, nearOf.get(e.id) ?? null);
+    photos.set(e.id, URL.createObjectURL(blob));
+  } catch (err) {
+    const said = connectionErrorOf(err, "The photo could not be opened.");
+    if (said.hidden) return emit("hidden");
+    photoError.value = said.reason === "no_photo" ? "This entry has no photo." : said.message;
   } finally {
     photoLoading.value = false;
   }
 }
 function openPhoto(e: AccessEvent) {
   photoFor.value = e;
+  photoError.value = null;
   photoOpen.value = true;
   void fetchPhoto();
 }
-watch(photoOpen, (open) => {
-  if (!open) dropPhoto();
+onBeforeUnmount(() => {
+  for (const url of photos.values()) URL.revokeObjectURL(url);
+  photos.clear();
 });
-onBeforeUnmount(dropPhoto);
 
+// ── Words ───────────────────────────────────────────────────────────────────
+/** The clock, in milliseconds, ticking every 15 seconds. */
+const now = ref(Date.now());
+useIntervalFn(() => (now.value = Date.now()), 15_000);
 const when = (iso: string) => new Date(iso).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+/** "5 min ago": how long since, against a clock that ticks. */
+function ago(at: string | Date): string {
+  const then = typeof at === "string" ? new Date(at) : at;
+  const mins = Math.floor((now.value - then.getTime()) / 60_000);
+  if (mins < 1) return "Just now";
+  if (mins < 60) return `${mins} min ago`;
+  const hours = Math.floor(mins / 60);
+  if (hours < 24) return `${hours} ${hours === 1 ? "hour" : "hours"} ago`;
+  const days = Math.floor(hours / 24);
+  if (days < 7) return `${days} ${days === 1 ? "day" : "days"} ago`;
+  return then.toLocaleDateString(undefined, { month: "short", day: "numeric", year: then.getFullYear() === new Date(now.value).getFullYear() ? undefined : "numeric" });
+}
 const METHOD: Record<string, string> = {
   face: "Face",
   pin: "PIN",
@@ -153,85 +210,143 @@ const RESULT: Record<AccessResult, { text: string; icon: string; tone: string }>
 };
 const resultOf = (r: AccessResult) => RESULT[r] ?? RESULT.denied;
 const methodText = (m: string) => METHOD[m] ?? (m ? m.charAt(0).toUpperCase() + m.slice(1) : "—");
+const nameOf = (e: AccessEvent) => e.person?.name ?? (e.result === "motion" ? "Someone at the door" : "Unknown person");
 </script>
 
 <template>
   <section class="space-y-4" aria-label="Door activity" data-testid="access-activity">
-    <div class="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
-      <Select v-model="door" @update:open="onDoorOpen">
-        <AppSelectTrigger class="w-full sm:w-52 rounded-full" aria-label="Door" data-testid="access-door-filter"><SelectValue /></AppSelectTrigger>
-        <AppSelectContent>
-          <SelectItem :value="ALL">Every door</SelectItem>
-          <SelectItem v-for="d in doorOptions" :key="d.id" :value="d.id">{{ d.name }}</SelectItem>
-        </AppSelectContent>
-      </Select>
-      <Select v-model="result">
-        <AppSelectTrigger class="w-full sm:w-44 rounded-full" aria-label="Result" data-testid="access-result-filter"><SelectValue /></AppSelectTrigger>
-        <AppSelectContent>
-          <SelectItem :value="ALL">Any result</SelectItem>
-          <SelectItem value="granted">Let in</SelectItem>
-          <SelectItem value="denied">Refused</SelectItem>
-          <SelectItem value="motion">Motion</SelectItem>
-        </AppSelectContent>
-      </Select>
-      <p class="col-span-2 text-xs t-text-muted sm:ml-auto">
-        <Icon name="lucide:scroll-text" class="size-3.5 inline -mt-0.5 mr-1" aria-hidden="true" />Opening a photo is logged.
-      </p>
-    </div>
-    <p v-if="doorsError" class="text-sm text-destructive" role="alert">{{ doorsError }}</p>
-
-    <ConnectionsAccessRefusal v-if="error" :error="error" :admin="admin" @retry="load()" />
-
-    <div v-else-if="!loadedOnce" class="py-16 flex justify-center"><span class="spinner-ios" role="status" aria-label="Loading door activity" /></div>
-
-    <template v-else>
-      <ul v-if="events.length" class="ios-card divide-y" :aria-busy="loading" data-testid="access-events">
-        <li v-for="e in events" :key="e.id" class="px-4 py-3 flex items-center gap-3" :data-event="e.id" :data-result="e.result">
-          <span
-            class="size-9 shrink-0 rounded-full flex items-center justify-center"
-            :class="resultOf(e.result).tone"
-            :aria-label="resultOf(e.result).text"
-            role="img"
+    <div class="ios-card overflow-hidden">
+      <header class="px-4 py-3 space-y-3 border-b t-border">
+        <div class="flex items-center gap-2">
+          <h2 class="type-section t-text">Activity feed</h2>
+          <p v-if="loadedOnce" class="ml-auto text-right type-meta t-text-muted leading-tight" data-testid="access-feed-count">
+            {{ shown.length }} of {{ events.length }} loaded
+            <span v-if="updatedAt" class="block">Updated {{ ago(updatedAt).toLowerCase() }}</span>
+          </p>
+          <AppButton
+            size="icon"
+            variant="ghost"
+            :class="loadedOnce ? '' : 'ml-auto'"
+            :disabled="loading"
+            aria-label="Read the feed again"
+            data-testid="access-refresh"
+            @click="load()"
           >
-            <Icon :name="resultOf(e.result).icon" class="size-4" />
-          </span>
-          <div class="min-w-0 flex-1">
-            <p class="text-sm t-text truncate">
-              <span class="font-medium">{{ e.person?.name ?? (e.result === "motion" ? "Someone at the door" : "Unknown person") }}</span>
-              <span v-if="e.unit" class="t-text-muted" data-testid="access-event-unit"> · Unit {{ e.unit.number }}</span>
-              <span class="t-text-muted"> · {{ e.door }}</span>
-            </p>
-            <p class="text-xs t-text-muted">
-              {{ when(e.at) }} · {{ methodText(e.method) }} · {{ resultOf(e.result).text }}
-            </p>
-          </div>
-          <AppButton v-if="e.hasPhoto" size="sm" variant="ghost" :aria-label="`Open the photo of this entry at ${e.door}`" :data-photo="e.id" @click="openPhoto(e)">
-            <Icon name="lucide:image" class="size-4 mr-1" />
-            Photo
+            <Icon name="lucide:refresh-cw" class="size-4" :class="loading ? 'animate-spin' : ''" />
           </AppButton>
-        </li>
-      </ul>
-      <div v-else-if="!next" class="ios-card">
+        </div>
+        <div class="grid grid-cols-2 gap-2 sm:flex sm:items-center">
+          <div class="relative col-span-2 sm:flex-1 sm:min-w-0">
+            <label class="sr-only" for="access-feed-search">Search the feed</label>
+            <Icon name="lucide:search" class="size-4 t-text-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
+            <AppInput
+              id="access-feed-search"
+              v-model="query"
+              type="search"
+              enterkeyhint="search"
+              placeholder="Search by name, unit, door or result"
+              class="pl-9 rounded-full"
+              data-testid="access-search"
+            />
+          </div>
+          <Select v-model="door" @update:open="onDoorOpen">
+            <AppSelectTrigger class="w-full sm:w-44 rounded-full" aria-label="Door" data-testid="access-door-filter"><SelectValue /></AppSelectTrigger>
+            <AppSelectContent>
+              <SelectItem :value="ALL">Every door</SelectItem>
+              <SelectItem v-for="d in doorOptions" :key="d.id" :value="d.id">{{ d.name }}</SelectItem>
+            </AppSelectContent>
+          </Select>
+          <Select v-model="result">
+            <AppSelectTrigger class="w-full sm:w-36 rounded-full" aria-label="Result" data-testid="access-result-filter"><SelectValue /></AppSelectTrigger>
+            <AppSelectContent>
+              <SelectItem :value="ALL">Any result</SelectItem>
+              <SelectItem value="granted">Let in</SelectItem>
+              <SelectItem value="denied">Refused</SelectItem>
+              <SelectItem value="motion">Motion</SelectItem>
+            </AppSelectContent>
+          </Select>
+        </div>
+        <p v-if="doorsError" class="text-sm text-destructive" role="alert">{{ doorsError }}</p>
+      </header>
+
+      <div v-if="error" class="p-4"><ConnectionsAccessRefusal :error="error" :admin="admin" @retry="load()" /></div>
+
+      <div v-else-if="!loadedOnce" class="py-16 flex justify-center"><span class="spinner-ios" role="status" aria-label="Loading door activity" /></div>
+
+      <template v-else>
+        <ul v-if="shown.length" class="divide-y" :aria-busy="loading" data-testid="access-events">
+          <li v-for="e in shown" :key="e.id" class="p-4 flex gap-4" :data-event="e.id" :data-result="e.result">
+            <!-- allow-raw-button: the entry's photo tile, a square that becomes the photo -->
+            <button
+              v-if="e.hasPhoto"
+              type="button"
+              class="access-tile access-tile--photo"
+              :aria-label="`Open the photo of ${nameOf(e)} at ${e.door}`"
+              :data-photo="e.id"
+              @click="openPhoto(e)"
+            >
+              <img v-if="photos.get(e.id)" :src="photos.get(e.id)" alt="" class="size-full object-cover" />
+              <template v-else>
+                <Icon name="lucide:image" class="size-5" aria-hidden="true" />
+                <span>View photo</span>
+              </template>
+            </button>
+            <span v-else class="access-tile" aria-hidden="true"><Icon :name="resultOf(e.result).icon" class="size-6 opacity-40" /></span>
+
+            <div class="min-w-0 flex-1 space-y-2">
+              <p class="text-xs t-text-muted">
+                <span class="font-medium t-text">{{ ago(e.at) }}</span>
+                <span> · {{ when(e.at) }}</span>
+              </p>
+              <p class="text-sm font-semibold t-text truncate">
+                {{ nameOf(e) }}
+                <span v-if="e.unit" class="font-normal t-text-muted" data-testid="access-event-unit"> · Unit {{ e.unit.number }}</span>
+              </p>
+              <div class="flex flex-wrap gap-1.5">
+                <span class="access-chip bg-muted text-muted-foreground">{{ e.door }}</span>
+                <span class="access-chip" :class="resultOf(e.result).tone">
+                  <Icon :name="resultOf(e.result).icon" class="size-3.5" aria-hidden="true" />{{ resultOf(e.result).text }}
+                </span>
+                <span class="access-chip bg-muted text-muted-foreground">{{ methodText(e.method) }}</span>
+              </div>
+            </div>
+          </li>
+        </ul>
         <AppEmptyState
+          v-else-if="needle && events.length"
+          variant="search"
+          icon="lucide:search"
+          title="Nothing matches"
+          :description="next ? 'No loaded entry matches. Load more to look further back.' : 'No entry matches this search.'"
+          size="sm"
+        />
+        <AppEmptyState
+          v-else-if="!next"
           icon="lucide:door-open"
           :title="filtered ? 'Nothing matches' : 'No door activity yet'"
           :description="filtered ? 'No entry matches these filters.' : 'Entries show here as people come and go.'"
           size="sm"
         />
-      </div>
 
-      <div v-if="next" class="flex flex-col items-center gap-2">
-        <p v-if="filtered && lastPageEmpty" class="text-sm t-text-muted text-center">
-          Nothing matched in the last stretch of activity. Load more to look further back.
-        </p>
-        <AppButton variant="outline" :disabled="loading" data-testid="access-load-more" @click="load(true)">
-          {{ loading ? "Loading…" : "Load more" }}
-        </AppButton>
-      </div>
-      <p v-if="source?.label" class="text-xs t-text-muted text-center">From {{ source.label }}</p>
-    </template>
+        <div v-if="next" ref="sentinel" class="p-4 flex flex-col items-center gap-2 border-t t-border">
+          <p v-if="filtered && lastPageEmpty" class="text-sm t-text-muted text-center">
+            Nothing matched in the last stretch of activity. Load more to look further back.
+          </p>
+          <span v-if="readsOn && loading" class="spinner-ios" role="status" aria-label="Loading more activity" />
+          <AppButton v-else variant="outline" :disabled="loading" data-testid="access-load-more" @click="load(true)">
+            {{ loading ? "Loading…" : "Load more" }}
+          </AppButton>
+        </div>
+        <p v-else-if="events.length && !needle" class="p-4 text-center text-xs t-text-muted border-t t-border">End of the activity feed</p>
+      </template>
+    </div>
 
-    <AppBottomSheet v-model:open="photoOpen" title="Entry photo" :description="photoFor ? `${photoFor.person?.name ?? 'Unknown person'} · ${photoFor.door} · ${when(photoFor.at)}` : ''" size="sm">
+    <p class="text-xs t-text-muted text-center">
+      <Icon name="lucide:scroll-text" class="size-3.5 inline -mt-0.5 mr-1" aria-hidden="true" />Opening a photo is logged.
+      <template v-if="source?.label"> From {{ source.label }}.</template>
+    </p>
+
+    <AppBottomSheet v-model:open="photoOpen" title="Entry photo" :description="photoFor ? `${nameOf(photoFor)} · ${photoFor.door} · ${when(photoFor.at)}` : ''" size="sm">
       <div class="py-4 space-y-3" data-testid="access-photo">
         <div v-if="photoLoading" class="py-12 flex justify-center"><span class="spinner-ios" role="status" aria-label="Opening the photo" /></div>
         <div v-else-if="photoError" class="space-y-3" role="alert">
@@ -247,3 +362,46 @@ const methodText = (m: string) => METHOD[m] ?? (m ? m.charAt(0).toUpperCase() + 
     </AppBottomSheet>
   </section>
 </template>
+
+<style scoped>
+/* The entry's leading tile: its photo once opened, else a way to open it. */
+.access-tile {
+  flex-shrink: 0;
+  width: 5rem;
+  height: 5rem;
+  /* allow-shape: a photo tile, square like the photo it shows */
+  border-radius: 0.75rem;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  font-size: 0.6875rem;
+  font-weight: 500;
+  background: var(--muted);
+  color: var(--muted-foreground);
+}
+.access-tile--photo {
+  cursor: pointer;
+  transition: color 0.15s ease, background-color 0.15s ease;
+}
+.access-tile--photo:hover {
+  color: var(--foreground);
+}
+@media (min-width: 640px) {
+  .access-tile {
+    width: 6rem;
+    height: 6rem;
+  }
+}
+.access-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  border-radius: 9999px;
+  padding: 0.125rem 0.5rem;
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+</style>

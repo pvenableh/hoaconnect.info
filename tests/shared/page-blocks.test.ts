@@ -19,6 +19,7 @@ import {
   writtenBlocksOnly,
   type PageBlock,
 } from "#core/shared/pages/blocks";
+import { CUSTOM_SECTIONS, customSectionFor } from "#core/shared/pages/custom";
 import { MAX_PAGE_BLOCKS, MAX_PAGE_JSON_BYTES } from "#core/shared/pages/records";
 import { normalizeLandingConfig, normalizeLinks } from "#core/shared/utils/landing";
 
@@ -294,5 +295,31 @@ describe("voteState and voteHref", () => {
   });
   it("encodes the subject", () => {
     expect(voteHref({ email: "a@oak.org", subject: "Doors & halls" }, "Option A?")).toBe("mailto:a@oak.org?subject=Doors%20%26%20halls%3A%20Option%20A%3F");
+  });
+});
+
+describe("custom sections", () => {
+  const KEY = "1033-lenox/access-control-comparison";
+
+  it("keeps a listed section as its key only, and drops an unlisted one", () => {
+    const { blocks, dropped } = normalizePageBlocksWithReport([
+      { id: "c", type: "custom", key: KEY, html: "<script>", title: "ignored" },
+      { id: "x", type: "custom", key: "nobody/nothing" },
+      { id: "y", type: "custom" },
+    ]);
+    expect(blocks).toEqual([{ id: "c", type: "custom", enabled: true, key: KEY }]);
+    expect(dropped.unknown).toBe(2);
+  });
+
+  it("names the section's own files for the files rule", () => {
+    const blocks = normalizePageBlocks([{ id: "c", type: "custom", key: KEY }]);
+    expect(pageBlockFileIds(blocks)).toEqual([...CUSTOM_SECTIONS[KEY].files]);
+  });
+
+  it("is drawn only for a community it lists", () => {
+    expect(customSectionFor(KEY, "1033-lenox")?.label).toBe("Access control comparison");
+    expect(customSectionFor(KEY, "another-community")).toBeNull();
+    expect(customSectionFor(KEY, "")).toBeNull();
+    expect(customSectionFor("toString", "1033-lenox")).toBeNull();
   });
 });

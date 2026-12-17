@@ -37,7 +37,7 @@
  * documentation, not a gate.
  */
 import { readFileSync } from "node:fs";
-import { ROOT, finish, isVendoredUi, trackedFiles } from "./lib/audit-kit";
+import { ROOT, finish, isVendoredUi, isCustomSection, trackedFiles } from "./lib/audit-kit";
 import { LOOP_WEIGHT, PAGE_BUDGET, createResolver } from "./lib/pill-budget";
 
 /**
@@ -105,7 +105,7 @@ if (calibrate) {
     );
   }
 } else {
-  const files = trackedFiles(["app/**/*.vue", "core/app/**/*.vue"]).filter((f) => !isVendoredUi(f));
+  const files = trackedFiles(["app/**/*.vue", "core/app/**/*.vue"]).filter((f) => !isVendoredUi(f) && !isCustomSection(f));
   const sites = resolver.gateSites(files);
   finish({
     name: "pill-budget",

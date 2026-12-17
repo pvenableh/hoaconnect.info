@@ -12,7 +12,7 @@
  *   pnpm audit:color-literals --list    # every finding
  *   pnpm audit:color-literals --check   # the gate — exits 1 above the baseline
  */
-import { runFileAudit, isVendoredUi } from "./lib/audit-kit";
+import { runFileAudit, isVendoredUi, isCustomSection } from "./lib/audit-kit";
 import { findColorLiterals } from "./lib/audit-matchers";
 
 /**
@@ -63,7 +63,7 @@ runFileAudit({
   baseline: BASELINE,
   globs: ["app/**/*.vue", "app/**/*.ts", "core/app/**/*.vue", "core/app/**/*.ts"],
   scan: (src, file) => findColorLiterals(src, file.endsWith(".vue") ? "vue" : "ts"),
-  exclude: (f) => isVendoredUi(f) || PUBLIC_SURFACE.test(f),
+  exclude: (f) => isVendoredUi(f) || isCustomSection(f) || PUBLIC_SURFACE.test(f),
   fix: [
     "Use a theme token: `t-text-primary|secondary|muted`, `t-bg-subtle`, `text-destructive`, `bg-success/15`,",
     "or tag a colour that IS the content `allow-color-literal: <why>`.",

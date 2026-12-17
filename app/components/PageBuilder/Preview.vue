@@ -145,6 +145,7 @@ onUpdated(reveal);
           <PageBlocksOptionCards v-else-if="b.type === 'option_cards'" :block="stored(b)" :image-url="imageUrl" />
           <PageBlocksCompare v-else :block="stored(b)" />
         </PageBlocksSection>
+        <PageBlocksCustom v-else-if="b.type === 'custom'" :block="b" :image-url="imageUrl" />
         <section
           v-else-if="isLivePageBlock(b)"
           class="px-6 lg:px-16 py-6 border-t t-border"
