@@ -93,7 +93,9 @@ export function useAiMemory(orgId: Ref<string | null | undefined>) {
   /** Forget one. The row stays on the server, marked forgotten. Throws when the route refuses. */
   async function forget(id: string) {
     if (!orgId.value) return;
-    await $fetch(`/api/ai/memories/${encodeURIComponent(id)}`, { method: "DELETE", query: { orgId: orgId.value } });
+    // A plain string: the typed routes read this template as /memories/settings, which is PATCH only.
+    const url: string = `/api/ai/memories/${encodeURIComponent(id)}`;
+    await $fetch(url, { method: "DELETE", query: { orgId: orgId.value } });
     drop(id);
   }
 
