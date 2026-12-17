@@ -40,6 +40,8 @@ export interface MemoryRow {
   forgotten_by?: string | null;
   date_created?: string | null;
   date_updated?: string | null;
+  /** Set once someone has looked at a memory the assistant learned on its own. */
+  reviewed_at?: string | null;
 }
 
 /** The block that rides each turn, after the cached org block. About 750 tokens. */

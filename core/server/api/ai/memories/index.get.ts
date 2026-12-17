@@ -4,6 +4,8 @@
 // staff assistant; a money memory only by roles that see money. The lists show
 // either way: the switches govern conversations, not this page. No model is called.
 
+import { readItems } from "@directus/sdk";
+import { normalizePolicy } from "#core/shared/ai/access";
 import { callerFrom, listMemories, memoryView } from "#core/server/utils/ai-memory";
 
 export default defineEventHandler(async (event) => {
@@ -15,7 +17,13 @@ export default defineEventHandler(async (event) => {
 
   const caller = callerFrom(session, orgId, actors);
   const { switches, board, mine } = await listMemories(caller);
+  // Whether the board's memories also reach management: the audience of the staff assistant.
+  const [org] = (await getTypedDirectus().request(
+    readItems("hoa_organizations" as any, { filter: { id: { _eq: orgId } }, fields: ["id", "ai_access"], limit: 1 } as any),
+  )) as any[];
+  const managementReads = normalizePolicy(org?.ai_access).audiences.assistant.includes("management");
   return {
+    managementReads,
     switches: { community: switches.community, person: switches.person },
     canSwitchCommunity: actors.includes("admin"),
     board: board.map((m) => memoryView(m, caller)),

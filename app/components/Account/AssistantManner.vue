@@ -80,8 +80,7 @@ const save = () =>
       <li>
         <AppGroupedRow button icon="lucide:message-circle" title="How it talks" :meta="summary" data-testid="account-row-manner" @click="openSheet" />
       </li>
-      <!-- Memory and lessons add their rows here. -->
-    </AppGroupedList>
+          </AppGroupedList>
 
     <AppBottomSheet :open="open" title="How it talks" description="Tone and length for the assistant's replies. It never changes what it has to tell you." size="sm" @update:open="(v: boolean) => !v && (open = false)">
       <div :ref="saving.root" class="space-y-6">

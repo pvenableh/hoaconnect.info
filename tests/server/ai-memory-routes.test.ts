@@ -118,6 +118,14 @@ describe("GET /api/ai/memories", () => {
     expect(again.mine).toHaveLength(1);
   });
 
+  it("says whether the staff assistant's audience includes management, and marks what was learned overnight", async () => {
+    expect((await get()).managementReads).toBe(true);
+    db.hoa_organizations[0]!.ai_access = { v: 1, audiences: { assistant: ["board"] } };
+    expect((await get()).managementReads).toBe(false);
+    db.ai_memories[0]!.learned_via = "nightly";
+    expect((await get()).board.find((m: any) => m.id === "1")).toMatchObject({ learnedVia: "nightly", reviewedAt: null });
+  });
+
   it("needs an orgId and refuses another community", async () => {
     await expect((await load("index.get"))(ev({ __query: {} }))).rejects.toMatchObject({ statusCode: 400 });
     await expect((await load("index.get"))(ev({ __query: { orgId: "other" } }))).rejects.toMatchObject({ statusCode: 403 });

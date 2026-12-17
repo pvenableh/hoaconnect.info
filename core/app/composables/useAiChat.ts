@@ -6,6 +6,17 @@
 import type { ModelTier } from "#core/shared/ai/credits";
 import { isRecordsModel, type AiRoute, type RecordsCitation } from "#core/shared/ai/route";
 
+/** A memory the assistant saved or forgot this reply (the `memory` event of /api/ai/chat). */
+export interface MemoryReceiptData {
+  op: "remembered" | "forgotten";
+  id: string;
+  scope: "board" | "me";
+  text: string;
+  kind: string;
+  aboutLabel: string | null;
+  replacedId?: string | null;
+}
+
 export interface ChatMessage {
   id?: string;
   role: "user" | "assistant";
@@ -18,6 +29,8 @@ export interface ChatMessage {
   citations?: RecordsCitation[];
   /** Answered from the records because no model could be called (402): no "Ask anyway". */
   offline?: boolean;
+  /** What the assistant remembered or forgot in this reply, each with its own Undo. */
+  memories?: MemoryReceiptData[];
 }
 
 export interface ConversationSummary {
@@ -190,6 +203,8 @@ export function useAiChat(orgId: Ref<string | null | undefined>) {
           } else if (msg.type === "action") {
             // The assistant proposed a HITL action mid-turn (a pending row).
             if (msg.action) proposedActions.push(msg.action);
+          } else if (msg.type === "memory") {
+            if (msg.memory?.id) assistant.memories = [...(assistant.memories ?? []), msg.memory];
           } else if (msg.type === "done") {
             result = { credits: msg.credits, balanceCredits: msg.balanceCredits ?? null, actions: proposedActions };
             if (msg.source === "records") assistant.source = "records";

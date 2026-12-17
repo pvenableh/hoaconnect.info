@@ -46,7 +46,13 @@ const Sheet = defineComponent({
   props: { open: Boolean, title: String },
   setup: (p, { slots }) => () => (p.open ? h("div", { "data-sheet": p.title }, [slots.default?.(), slots.footer?.()]) : null),
 });
+const Switch = defineComponent({
+  props: { modelValue: Boolean },
+  emits: ["update:modelValue"],
+  setup: (p, { emit, attrs }) => () => h("button", { ...attrs, type: "button", "aria-checked": String(p.modelValue), onClick: () => emit("update:modelValue", !p.modelValue) }),
+});
 const stubs = {
+  AppSwitch: Switch,
   AppGroupedList: box("ul"),
   AppButton: button,
   ActionButton: button,
@@ -146,6 +152,26 @@ describe("Who can use the assistant", () => {
     expect(fetchMock).toHaveBeenLastCalledWith("/api/org/members/owner/ai-access", { method: "PATCH", body: { orgId: "o1", override: { ask: "deny" } } });
     expect(row(w, "owner").find("[data-ai-cannot]").text()).toContain("Ask the HOA (blocked for them)");
     expect(row(w, "owner").text()).toContain("Has an override");
+  });
+
+  it("an admin turns the community's memory off, and a non-admin is not offered the switch", async () => {
+    const memories = (canSwitchCommunity: boolean, community = true) => ({ managementReads: true, switches: { community, person: true }, canSwitchCommunity, board: [], mine: [] });
+    fetchMock.mockImplementation(async (url: string, opts?: any) => {
+      if (url === "/api/ai/memories") return memories(true);
+      if (url === "/api/ai/memories/settings") return { switches: { community: opts.body.community, person: true } };
+      return opts?.method !== "PATCH" ? view() : { policy: view().policy };
+    });
+    const w = await mountIt();
+    const toggle = w.find("[data-memory-community]");
+    expect(toggle.attributes("aria-checked")).toBe("true");
+    await toggle.trigger("click");
+    await flushPromises();
+    expect(fetchMock).toHaveBeenCalledWith("/api/ai/memories/settings", { method: "PATCH", body: { orgId: "o1", community: false } });
+    expect(w.find("[data-memory-community]").attributes("aria-checked")).toBe("false");
+
+    fetchMock.mockImplementation(async (url: string) => (url === "/api/ai/memories" ? memories(false) : view()));
+    const other = await mountIt();
+    expect(other.find("[data-testid=ai-access-memory]").exists()).toBe(false);
   });
 
   it("renders nothing for someone the route refuses", async () => {

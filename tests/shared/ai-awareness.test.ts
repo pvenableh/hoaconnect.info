@@ -33,6 +33,16 @@ describe("buildAwareness", () => {
     expect(viaSet.find((i) => i.key === "organization")!.included).toBe(false);
   });
 
+  it("offers 'What it remembers' only where memory would be read, and it can be switched off", () => {
+    expect(buildAwareness({}).some((i) => i.key === "memory")).toBe(false);
+    const items = buildAwareness({ memoryAvailable: true, excluded: ["memory"] });
+    const mem = items.find((i) => i.key === "memory")!;
+    expect(mem.label).toContain("What it remembers");
+    expect(mem.included).toBe(false);
+    expect(excludedKeysOf(items)).toEqual(["memory"]);
+    expect(buildAwareness({ memoryAvailable: true }).find((i) => i.key === "memory")!.included).toBe(true);
+  });
+
   it("excludedKeysOf returns exactly the toggled-off keys", () => {
     const items = buildAwareness({ ragAvailable: true, entityType: "project", excluded: ["documents"] });
     expect(excludedKeysOf(items)).toEqual(["documents"]);

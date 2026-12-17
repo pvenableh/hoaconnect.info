@@ -5,11 +5,12 @@
 //   organization → org profile + announcements + rules + brand/amenities/board
 //   documents    → governing documents & bylaws (RAG, searched on demand)
 //   entity       → the focused record's dossier (member/vendor/project/…)
+//   memory       → what the assistant remembers (the board's and the person's own)
 //
 // Framework-free so it's unit-testable. The composable (useAiAwareness) wires it
 // to the live context; the chat route enforces the toggles server-side.
 
-export type AwarenessKey = "organization" | "documents" | "entity";
+export type AwarenessKey = "organization" | "documents" | "entity" | "memory";
 
 export interface AwareItem {
   key: AwarenessKey;
@@ -46,6 +47,8 @@ export function entityKnowledgeLabel(entityType: string): string {
 export function buildAwareness(opts: {
   entityType?: string | null;
   ragAvailable?: boolean;
+  /** The staff assistant's memory source: shown unless the community or the person has memory off. */
+  memoryAvailable?: boolean;
   excluded?: Set<string> | string[];
 }): AwareItem[] {
   const excluded = opts.excluded instanceof Set ? opts.excluded : new Set(opts.excluded || []);
@@ -71,6 +74,14 @@ export function buildAwareness(opts: {
       icon: "lucide:crosshair",
       label: entityKnowledgeLabel(opts.entityType),
       included: !excluded.has("entity"),
+    });
+  }
+  if (opts.memoryAvailable) {
+    items.push({
+      key: "memory",
+      icon: "lucide:brain",
+      label: "What it remembers — notes from earlier conversations",
+      included: !excluded.has("memory"),
     });
   }
   return items;

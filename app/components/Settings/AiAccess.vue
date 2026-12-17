@@ -23,6 +23,7 @@ import {
   type AiSurface,
 } from "#core/shared/ai/access";
 import { AI_GROUP_LABELS, AI_SURFACE_LABELS, reachOf, type AiPerson } from "#core/shared/ai/people";
+import { useAiMemory } from "#core/app/composables/useAiMemory";
 import { featureState } from "#core/shared/features/feature-state";
 import { failureReason } from "#core/shared/failure-reason";
 
@@ -156,6 +157,22 @@ function setImprove(on: boolean) {
   void send({ ai_improve_opt_in: on }, "Could not save that");
 }
 
+// ── What it remembers (the community's switch) ─────────────────────────────
+// Off means the assistant neither reads nor saves memories for anyone here. What
+// is already saved stays, and people can still forget it from their account.
+const memory = useAiMemory(computed(() => props.orgId));
+onMounted(memory.load);
+watch(() => props.orgId, memory.load);
+const memorySaving = useSaving();
+const setMemory = (on: boolean) =>
+  memorySaving.run(async () => {
+    try {
+      await memory.setSwitch({ community: on });
+    } catch (e) {
+      toast.error(failureReason(e, "Could not save that"));
+    }
+  });
+
 // ── People ─────────────────────────────────────────────────────────────────
 const PAGE = 8;
 const search = ref("");
@@ -238,6 +255,26 @@ function onSaved(person: AiPerson) {
         <h2 id="ai-access-dial" class="type-meta">What it does on its own</h2>
       </div>
       <AiTrustDial :org-id="orgId" can-edit />
+    </section>
+
+    <section v-if="view && memory.canSwitchCommunity.value" class="space-y-2" aria-labelledby="ai-access-memory" data-testid="ai-access-memory">
+      <AppGroupedList>
+        <div class="ai-access__row flex items-center justify-between gap-3">
+          <div class="min-w-0 space-y-0.5">
+            <p id="ai-access-memory" class="type-card">What the assistant remembers</p>
+            <p class="type-meta">
+              Lets the assistant keep notes for the board and for each person, and use them in later conversations. Off, it neither reads nor saves any. Notes already kept stay until someone forgets them.
+            </p>
+          </div>
+          <AppSwitch
+            :model-value="memory.switches.value.community"
+            :disabled="memorySaving.is()"
+            aria-labelledby="ai-access-memory"
+            data-memory-community
+            @update:model-value="setMemory"
+          />
+        </div>
+      </AppGroupedList>
     </section>
 
     <section v-if="view" class="space-y-2" aria-labelledby="ai-access-improve">

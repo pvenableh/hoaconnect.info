@@ -10,6 +10,7 @@ import { buildAwareness, excludedKeysOf, type AwareItem } from "#core/shared/ai/
 
 // Module-level shared state (mirrors useAiContext / useAiAssistant).
 const ragAvailable = ref(false);
+const memoryAvailable = ref(false);
 const excludedState = ref<{ key: string; set: Set<string> }>({ key: "", set: new Set() });
 
 export const useAiAwareness = () => {
@@ -30,6 +31,7 @@ export const useAiAwareness = () => {
     buildAwareness({
       entityType: currentContext.value.entityType,
       ragAvailable: ragAvailable.value,
+      memoryAvailable: memoryAvailable.value,
       excluded: excludedSet.value,
     })
   );
@@ -49,5 +51,10 @@ export const useAiAwareness = () => {
     ragAvailable.value = v;
   }
 
-  return { knowledge, excludedKeys, toggle, setRagAvailable, ragAvailable };
+  /** Whether memory is on for this person here, so the chip only offers "What it remembers" when it would be read. */
+  function setMemoryAvailable(v: boolean) {
+    memoryAvailable.value = v;
+  }
+
+  return { knowledge, excludedKeys, toggle, setRagAvailable, ragAvailable, setMemoryAvailable, memoryAvailable };
 };

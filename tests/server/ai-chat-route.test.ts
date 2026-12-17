@@ -968,6 +968,21 @@ describe("POST /api/ai/chat — memory", () => {
     expect(llmCalls[1].system.at(-1).text).toContain("The pool opens on May 1.");
   });
 
+  it("leaves the memory block, the record lines and the tools out when 'What it remembers' is switched off for the turn, prefix unchanged", async () => {
+    rows.ai_memories = [mem({ id: "1", fact: "The pool opens on May 1." }), mem({ id: "2", fact: "Mine.", user: ME })];
+    turns = [{ text: "ok" }, { text: "ok" }];
+    await chat({ message: "Remember the pool opens May 1" });
+    expect(systemTexts().join("\n")).toContain("WHAT YOU REMEMBER");
+    await chat({ message: "Remember the pool opens May 1", excludedContext: ["memory"] });
+    const off = llmCalls[1].system.map((b: any) => b.text).join("\n");
+    expect(off).not.toContain("WHAT YOU REMEMBER");
+    expect(off).not.toContain("The pool opens on May 1.");
+    expect(llmCalls[1].tools).toBeUndefined();
+    expect(created("ai_memories")).toEqual([]);
+    const cut = (c: any) => c.system.slice(0, c.system.findIndex((b: any) => b.cache) + 1);
+    expect(cut(llmCalls[1])).toEqual(cut(llmCalls[0]));
+  });
+
   it("keeps a money memory from a role that does not see money", async () => {
     rows.ai_memories = [mem({ id: "1", fact: "The pool contractor quote is 24k.", money: true }), mem({ id: "2", fact: "The pool opens May 1." })];
     viewerActors = ["member"];

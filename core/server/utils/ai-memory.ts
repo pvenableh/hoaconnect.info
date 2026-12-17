@@ -42,7 +42,7 @@ export const MEMORY_READ_LIMIT = 300;
 const FIELDS = [
   "id", "organization", "user", "kind", "fact", "about_type", "about_id", "about_label", "money", "taught_by.id",
   "taught_by.first_name", "taught_by.last_name", "written_by", "learned_via", "status", "superseded_by", "forgotten_by",
-  "date_created", "date_updated",
+  "date_created", "date_updated", "reviewed_at",
 ];
 
 const idOf = (v: any): string | null => (v == null ? null : typeof v === "object" ? (v.id != null ? String(v.id) : null) : String(v));
@@ -70,6 +70,7 @@ export function normalizeMemory(raw: any): MemoryRow {
     forgotten_by: idOf(raw.forgotten_by),
     date_created: raw.date_created ?? null,
     date_updated: raw.date_updated ?? null,
+    reviewed_at: raw.reviewed_at ?? null,
   } as MemoryRow;
 }
 
@@ -344,6 +345,7 @@ export function memoryView(m: MemoryRow, c: MemoryCaller) {
     money: !!m.money,
     taughtBy: m.taught_by_name ?? null,
     learnedVia: m.learned_via ?? null,
+    reviewedAt: m.reviewed_at ?? null,
     date: m.date_created ?? null,
     canForget: canForget(m, actor),
     canKeep: canRescope(m, "me", actor),

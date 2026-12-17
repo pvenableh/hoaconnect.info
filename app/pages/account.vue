@@ -60,8 +60,9 @@
       </AppGroupedList>
     </section>
 
-    <!-- Assistant: how it talks (for people who may use it); memory and lessons join this list later. -->
+    <!-- Assistant: how it talks, what it remembers and what it has learned (for people who may use it). -->
     <AccountAssistantManner />
+    <AccountAssistantMemory />
     <AccountAssistantLessons />
 
     <!-- About: which build you are running is not a preference, and iOS puts

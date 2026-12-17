@@ -57,6 +57,20 @@ describe("send, with a carried note", () => {
     expect("carry" in bodies[1]).toBe(false);
   });
 
+  it("hangs a memory receipt on the reply it came in, and the awareness sources ride the body", async () => {
+    const receipt = { op: "remembered", id: "9", scope: "board", text: "Cc the manager.", kind: "instruction", aboutLabel: null, replacedId: null };
+    vi.stubGlobal("useAiAwareness", () => ({ excludedKeys: ref(["memory"]) }));
+    vi.stubGlobal("fetch", async (_url: string, init: { body: string }) => {
+      bodies.push(JSON.parse(init.body));
+      const frames = [{ type: "meta", conversationId: "c1" }, { type: "delta", text: "Noted." }, { type: "memory", memory: receipt }, { type: "done", credits: 1, balanceCredits: 9 }];
+      return { ok: true, body: new Response(frames.map((f) => `data: ${JSON.stringify(f)}\n\n`).join("")).body };
+    });
+    const chat = (await load())(ref("org-1"));
+    await chat.send("Remember to cc the manager");
+    expect(bodies[0].excludedContext).toEqual(["memory"]);
+    expect(chat.messages.value.at(-1)!.memories).toEqual([receipt]);
+  });
+
   it("reports what the turn charged, so the panel can add it up", async () => {
     const chat = (await load())(ref("org-1"));
     const res = await chat.send("Hi");

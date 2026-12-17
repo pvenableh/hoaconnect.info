@@ -104,7 +104,7 @@ export default defineEventHandler(async (event) => {
 
   // Awareness gate: sources the user switched OFF in the "what the AI can see"
   // chip. Empty (the default) grounds normally; a listed key is never fetched or
-  // sent. Keys: "organization" | "documents" | "entity".
+  // sent. Keys: "organization" | "documents" | "entity" | "memory".
   const excludedContext: string[] = Array.isArray(body?.excludedContext)
     ? body.excludedContext.map((k: unknown) => String(k))
     : [];
@@ -152,7 +152,10 @@ export default defineEventHandler(async (event) => {
   const orgName: string | null = found.extra.org_name?.[0]?.name ?? null;
   // Off means off: nothing is read into the turn and nothing is written.
   const memorySwitches = switchesFrom(found.extra.org_name?.[0], found.extra.lessons?.[0]);
-  const memoryOn = !!userId && memorySwitches.on;
+  // "What it remembers" switched off in the awareness chip leaves the block, the
+  // record lines and the remember tools out of this turn (the read still runs, so
+  // the request and the cached prefix are the same).
+  const memoryOn = !!userId && memorySwitches.on && allow("memory");
   const memoryViewer = { userId: String(userId ?? ""), money: found.viewer.money };
   const memories = memoriesFromRows(found.extra.memories, memoryOn);
   let conversationId: string | null = found.extra.conversation?.[0]?.id ?? null;

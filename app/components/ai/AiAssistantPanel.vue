@@ -26,8 +26,8 @@ import { failureReason } from "#core/shared/failure-reason";
 import { appendDictated, dictationMessage } from "#core/shared/ai/speech-text";
 
 // Slide-over AI assistant — an ambient surface over the current page (mirrors
-// the Channels panel). Read-only: it answers org-aware questions and drafts
-// communications; it never takes actions. Mounted once in auth.vue.
+// the Channels panel). It answers org-aware questions and drafts
+// communications and proposes actions, which a person approves. Mounted once in auth.vue.
 const { available, askOn, reviewOn, isOpen, activeConversationId, close, setConversation, consumePendingPrompt, requestedView, consumeRequestedView } = useAiAssistant();
 
 // Synchronous selected-org state (same source the dashboard/composer use).
@@ -37,7 +37,8 @@ const orgId = computed(() => selectedOrgId.value);
 const chat = useAiChat(orgId);
 const { summary, refresh: refreshCredits, buyPack } = useAiCredits(orgId);
 const { currentContext, currentRecord } = useAiContext();
-const { setRagAvailable } = useAiAwareness();
+const { setRagAvailable, setMemoryAvailable } = useAiAwareness();
+const memory = useAiMemory(orgId);
 const aiActions = useAiActions(orgId);
 const skipWhy = useSkipWhy();
 const { isAdminOfCurrentDomain } = useCurrentDomainAccess();
@@ -46,6 +47,19 @@ const route = useRoute();
 // Tell the awareness chip whether document search (RAG) is available here, so it
 // only offers the "Documents" source when the env actually has it.
 watch(summary, (s) => setRagAvailable(!!(s as any)?.ragConfigured), { immediate: true });
+
+// The awareness chip offers "What it remembers" only where memory would be read:
+// it needs the community's and the person's own switches, read when the panel opens.
+watch(
+  () => [isOpen.value, orgId.value] as const,
+  async ([open, id]) => {
+    if (!open || !id || !askOn.value) return;
+    await memory.load();
+    setMemoryAvailable(memory.on.value);
+  },
+  { immediate: true },
+);
+watch(() => memory.on.value, (on) => setMemoryAvailable(memory.loaded.value && on));
 
 const view = ref<"chat" | "list" | "actions">("chat");
 
@@ -689,6 +703,13 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
                         <Icon :name="speech.speakingKey.value === replyKey(i) ? 'lucide:square' : 'lucide:volume-2'" class="w-4 h-4" aria-hidden="true" />
                       </AppButton>
                     </div>
+                    <!-- What it remembered or forgot in this reply, each with Undo. -->
+                    <AiMemoryReceipt
+                      v-for="r in m.memories ?? []"
+                      :key="`${r.op}:${r.id}`"
+                      :receipt="r"
+                      :org-id="orgId"
+                    />
                     <div
                       v-if="m.role === 'assistant' && m.source === 'records' && !m.pending"
                       class="mt-2 pt-2 border-t t-border space-y-1.5 whitespace-normal"
@@ -810,7 +831,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
                   <p v-else-if="dictationNote">{{ dictationNote }}</p>
                 </div>
                 <p class="text-[11px] t-text-muted text-center">
-                  The assistant can be wrong — review drafts before sending. It can't take actions.
+                  The assistant can be wrong. Review drafts before sending. It proposes actions, and you approve them.
                 </p>
               </div>
             </div>
