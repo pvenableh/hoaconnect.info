@@ -176,8 +176,7 @@ Built end-to-end on `core/server/api/stripe/`. See `docs/prompts/phaseB-stripe-c
         double-crediting `payment_requests.amount_paid`).
   - [ ] 🔒👤 Operator activation (still open 2026-11-26; see the GTM checklist's row) — follow **[connect-activation-runbook.md](connect-activation-runbook.md)**:
         `pnpm add:connect-fields` + `generate:types`, permissions audit, enable
-        `account.updated`/`payout.*` on the webhook endpoint, set
-        `STRIPE_CONNECT_FEE_PERCENT`, then the test-mode pilot smoke test.
+        `account.updated`/`payout.*` on the webhook endpoint, then the test-mode pilot smoke test.
 
 ### Phase 2 — Simple reporting ledger — SHIPPED
 Data lives in `payment_requests` (money in), `payment_transactions` (Stripe/manual),

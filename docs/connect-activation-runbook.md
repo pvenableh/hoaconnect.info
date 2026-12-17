@@ -142,8 +142,8 @@ billing screen; if it isn't, you're in live mode — stop.
    / CVC). Repeat once with the ACH test account if you sell ACH.
 4. **Verify the destination charge** — Stripe → Payments → the PaymentIntent:
    - ✅ `transfer_data.destination` = the org's `acct_…` (**not** the platform).
-   - ✅ `application_fee_amount` = `STRIPE_CONNECT_FEE_PERCENT`% of the amount,
-     in cents (e.g. $250.00 at 2% → `500`).
+   - ✅ `application_fee_amount` = the owner's fee less Stripe's cost, in cents
+     (no percent of the amount; the platform fee percent setting was removed 2026-12-17).
    - ✅ metadata carries `organization_id`, `member_id`, `payment_request_id`,
      `connect_account_id`, `platform_fee_percent`.
    - ✅ Connect → the connected account's balance shows the net; the platform

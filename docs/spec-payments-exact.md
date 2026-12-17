@@ -10,7 +10,7 @@
 | Area | Fact | Where |
 |---|---|---|
 | Pricing | Route takes `amount` (cents) from the body and charges it. Never compares it to what the charges owe. Writes `payment_request_id`, never `charge_ids` | `core/server/api/stripe/paymentintent.post.ts:16,164-178` |
-| Platform fee | `application_fee_amount = amount × STRIPE_CONNECT_FEE_PERCENT (default 2)` on destination charges (owner pay) | `paymentintent.post.ts:201-206` |
+| Platform fee | `application_fee_amount` = the owner's fee less Stripe's cost on destination charges (owner pay). The percent setting was removed 2026-12-17 | `paymentintent.post.ts:201-206` |
 | Autopay fee | Same 2% on autopay, but autopay is a **direct charge** on the connected account (`stripeAccount` header), not a destination charge | `scripts/billing-worker.ts:547-570` |
 | Card fee | Browser adds 2.9% + $0.30 for card, $0 for bank; sends the grossed-up total as `amount` | `app/components/Payment/Methods.vue:127-144` |
 | Booking | Webhook allocates the whole `paymentIntent.amount`; the excess over the charges becomes a `credit` line in Operating | `webhook.post.ts:332-341`, `core/shared/funds/allocate.ts:123-132` |
@@ -151,8 +151,8 @@ fields. Returns the `Quote` in cents.
   `stripe.createPaymentMethod`), the route reads `card.funding` from Stripe
   and, if debit/prepaid, updates the intent amount down (`paymentIntents.update`)
   before confirm. **Decision needed D-A** below.
-- Application fee: §10 removes the 2% platform fee (`STRIPE_CONNECT_FEE_PERCENT`
-  is no longer read for dues). `application_fee_amount` = the quote's
+- Application fee: §10 removed the 2% platform fee (the percent setting was
+  removed 2026-12-17). `application_fee_amount` = the quote's
   `applicationFeeCents` (rule 7), never a percent of dues.
 - The pay sheet discloses the fee before the owner pays, as its own line
   ("Card fee 3%" / "Bank fee $3.00"), and shows the no-fee way (check,

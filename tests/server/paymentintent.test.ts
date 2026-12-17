@@ -160,7 +160,6 @@ beforeEach(() => {
   vi.stubGlobal("useRuntimeConfig", () => ({
     stripeSecretKeyTest: "sk_test_x",
     stripeSecretKeyLive: "sk_live_x",
-    stripeConnectFeePercent: "50",
     public: { companyName: "HOA Connect" },
   }));
   vi.stubGlobal("isStripeLiveMode", () => false);
@@ -275,7 +274,7 @@ describe("a direct charge on the community's connected account (D-1)", () => {
     expect(res.connectAccountId).toBe("acct_org");
   });
 
-  it("bank: the application fee is the owner's $3.00 less Stripe's cost; STRIPE_CONNECT_FEE_PERCENT is not read", async () => {
+  it("bank: the application fee is the owner's $3.00 less Stripe's cost", async () => {
     await handler(event);
     // 0.8% of $253.00 = $2.02 is Stripe's, billed to the community's account.
     expect(created().application_fee_amount).toBe(300 - 202);

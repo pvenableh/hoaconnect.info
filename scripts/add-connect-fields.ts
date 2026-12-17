@@ -132,8 +132,7 @@ async function main(): Promise<void> {
     console.log("\n✅ Stripe Connect fields added to hoa_organizations!");
     console.log("\n📌 Next steps:");
     console.log("   1. Run `pnpm generate:types` to refresh types/directus.ts");
-    console.log("   2. Set STRIPE_CONNECT_FEE_PERCENT in .env (platform fee %)");
-    console.log("   3. Onboard an org via the Connect payouts card in org settings");
+    console.log("   2. Onboard an org via the Connect payouts card in org settings");
   } catch (error: any) {
     console.error("\n❌ Error:", error.message);
     console.error(error);
