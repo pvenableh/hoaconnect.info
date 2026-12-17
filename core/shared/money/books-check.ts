@@ -1644,7 +1644,7 @@ export function booksReadSpecs(
         "id", "status", "method", "member", "amount", "net_amount", "stripe_payment_intent_id",
         "convenience_fee", "absorbed_fee", "platform_fee", "stripe_fee", "fee_refunded", "livemode", "metadata", "date_created", "payment_request", "pending_since", "unit", "qbo_id",
         "unidentified", "assigned_at", "payout", "stripe_charge_id",
-        "deposit", "received_on", "reference", "disputed", "stripe_payment_method", "dedupe_key", "available_on",
+        "deposit", "received_on", "reference", "disputed", "stripe_payment_method", "dedupe_key", "available_on", "balance_transaction",
       ],
       filter: org,
       limit: -1,

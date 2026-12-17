@@ -4,7 +4,9 @@
  * used to store the balance transaction's whole `fee`, which on a direct
  * charge includes the platform's application fee. Now it stores the
  * `fee_details` of type `stripe_fee` and `tax` (fee-booking.ts
- * `stripeCostOf`); this rewrites the rows written before.
+ * `stripeCostOf`); this rewrites the rows written before. From the same read it
+ * fills `balance_transaction` and `available_on` where empty
+ * (docs/spec-payout-clarity.md §4).
  *
  *   pnpm exec dotenv -- tsx scripts/restate-stripe-fee.ts            # dry run: prints each change
  *   pnpm exec dotenv -- tsx scripts/restate-stripe-fee.ts --apply    # writes them
@@ -20,7 +22,7 @@
 import Stripe from "stripe";
 import { createDirectus, readItems, rest, staticToken, updateItem } from "@directus/sdk";
 // Relative imports: the `#core` alias is Nuxt-only.
-import { stripeCostOf } from "../core/shared/billing/fee-booking";
+import { stripeCostOf, utcDayOfUnix } from "../core/shared/billing/fee-booking";
 import { testModeKeyOrRefuse } from "../core/server/utils/wallet-domains";
 
 const args = process.argv.slice(2);
@@ -52,6 +54,8 @@ type Row = {
   stripe_payment_intent_id?: string | null;
   stripe_fee?: string | number | null;
   platform_fee?: string | number | null;
+  balance_transaction?: string | null;
+  available_on?: string | null;
   organization?: { id?: string; slug?: string | null; stripe_connect_account_id?: string | null } | null;
 };
 
@@ -86,7 +90,7 @@ async function main() {
           ...(ONLY ? [UUID.test(ONLY) ? { organization: { _eq: ONLY } } : { organization: { slug: { _eq: ONLY } } }] : []),
         ],
       },
-      fields: ["id", "stripe_charge_id", "stripe_payment_intent_id", "stripe_fee", "platform_fee", "organization.id", "organization.slug", "organization.stripe_connect_account_id"],
+      fields: ["id", "stripe_charge_id", "stripe_payment_intent_id", "stripe_fee", "platform_fee", "balance_transaction", "available_on", "organization.id", "organization.slug", "organization.stripe_connect_account_id"],
       limit: -1,
     } as never),
   )) as Row[];
@@ -112,17 +116,28 @@ async function main() {
     const bt = found.bt;
     const was = r.stripe_fee == null || r.stripe_fee === "" ? null : Math.round(Number(r.stripe_fee) * 100);
     const now = stripeCostOf(bt);
-    if (was === now) {
+    const day = utcDayOfUnix(bt.available_on);
+    const patch: Record<string, unknown> = {
+      ...(was === now ? {} : { stripe_fee: now / 100 }),
+      ...(!r.balance_transaction && bt.id ? { balance_transaction: bt.id } : {}),
+      ...(!r.available_on && day ? { available_on: day } : {}),
+    };
+    if (!Object.keys(patch).length) {
       same++;
       continue;
     }
     changed++;
     const fmt = (c: number | null) => (c == null ? "—" : `$${(c / 100).toFixed(2)}`);
     const parts = (bt.fee_details ?? []).map((d) => `${d.type} ${fmt(d.amount)}`).join(", ");
-    console.log(`  ${where} ${found.chargeId}: stripe_fee ${fmt(was)} → ${fmt(now)}  (fee ${fmt(bt.fee)}: ${parts})`);
-    if (APPLY) await directus.request(updateItem("payment_transactions" as never, r.id as never, { stripe_fee: now / 100 } as never));
+    const says = [
+      ...("stripe_fee" in patch ? [`stripe_fee ${fmt(was)} → ${fmt(now)}  (fee ${fmt(bt.fee)}: ${parts})`] : []),
+      ...("balance_transaction" in patch ? [`balance_transaction → ${bt.id}`] : []),
+      ...("available_on" in patch ? [`available_on → ${day}`] : []),
+    ];
+    console.log(`  ${where} ${found.chargeId}: ${says.join("; ")}`);
+    if (APPLY) await directus.request(updateItem("payment_transactions" as never, r.id as never, patch as never));
   }
-  console.log(`${APPLY ? "Restated" : "Would restate"} ${changed}; already right ${same}; unread ${unread}.`);
+  console.log(`${APPLY ? "Changed" : "Would change"} ${changed}; already right ${same}; unread ${unread}.`);
 }
 
 main().catch((e) => {

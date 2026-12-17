@@ -561,6 +561,7 @@ describe("6.5 review: never pay a fund money it is not owed", () => {
     ];
     const r = await run(DAY1);
     expect(db.one("payment_transactions", "tx-1")!.stripe_fee).toBe(4.29);
+    expect(db.one("payment_transactions", "tx-1")!.balance_transaction).toBe("txn_1");
     expect(r.sends.map((x) => x.cents).sort((a, b) => a - b)).toEqual([10667, 42439]);
     expect(rule(DAY1, 25).failures).toEqual([]);
   });

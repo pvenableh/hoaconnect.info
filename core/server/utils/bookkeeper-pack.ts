@@ -15,7 +15,7 @@ import { comparedCsv, linesCsv } from "./past-report-files";
 export const PACK_TX_FIELDS = [
   "id", "status", "method", "member", "unit", "amount", "convenience_fee", "platform_fee", "stripe_fee",
   "stripe_payment_intent_id", "stripe_charge_id", "stripe_payment_method", "reference", "received_on", "date_created",
-  "deposit", "payout", "disputed", "unidentified", "assigned_at", "qbo_id", "available_on",
+  "deposit", "payout", "disputed", "unidentified", "assigned_at", "qbo_id", "available_on", "balance_transaction",
 ] as const;
 
 export function packSpecs(orgId: string): Record<string, any> {

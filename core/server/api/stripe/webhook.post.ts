@@ -18,7 +18,7 @@ import { markPayoutAccountRemoved, upsertPayoutAccount } from '#core/server/util
 import { isUsdBankAccount } from '#core/shared/funds/payout-accounts';
 import { payAheadFromMetadata } from '#core/shared/billing/pay-ahead';
 import { registerWalletDomains, walletHostsFor } from '#core/server/utils/wallet-domains';
-import { stripeCostOf } from '#core/shared/billing/fee-booking';
+import { stripeCostOf, utcDayOfUnix } from '#core/shared/billing/fee-booking';
 import { ALLOCATION_MARK, BACKFILL_TX_FIELDS, isAllocationBooking } from '#core/shared/funds/backfill';
 import { fundsDedupeKeysOn, isRecordNotUnique } from '#core/shared/funds/dedupe';
 import { operatingFundId } from '#core/server/utils/funds';
@@ -1072,22 +1072,23 @@ async function handlePaymentIntentCanceled(directus: ReturnType<typeof getTypedD
 }
 
 /**
- * Stripe's actual cost of a charge, in dollars, from its balance transaction
+ * A charge's balance transaction: its id, its `available_on`, and Stripe's
+ * actual cost of the charge
  * (spec-payments-exact §1.4): on the platform account for a destination
  * charge, on the connected account for a direct charge (every owner payment
  * since D-1; `account` is the event's). Stripe's cost alone: the
  * `fee_details` of type `stripe_fee` and `tax`, never the whole `fee`, which
  * on a direct charge includes the platform's application fee
- * (fee-booking.ts `stripeCostOf`). Null when it cannot be read: the fee is a
+ * (fee-booking.ts `stripeCostOf`). Null when it cannot be read: these are a
  * record, not a reason to fail the webhook.
  */
-async function stripeFeeOf(stripe: Stripe, charge: Stripe.Charge, account?: string | null): Promise<number | null> {
+async function stripeFeeOf(stripe: Stripe, charge: Stripe.Charge, account?: string | null): Promise<Stripe.BalanceTransaction | null> {
 	try {
 		const bt = charge.balance_transaction;
-		if (bt && typeof bt === 'object') return stripeCostOf(bt) / 100;
+		if (bt && typeof bt === 'object') return bt;
 		const full = await stripe.charges.retrieve(charge.id, { expand: ['balance_transaction'] }, account ? { stripeAccount: account } : undefined);
 		const got = full.balance_transaction;
-		return got && typeof got === 'object' ? stripeCostOf(got) / 100 : null;
+		return got && typeof got === 'object' ? got : null;
 	} catch (err) {
 		console.warn(`Could not read Stripe's fee for charge ${charge.id}:`, (err as Error).message);
 		return null;
@@ -1128,7 +1129,8 @@ async function handleChargeSucceeded(directus: ReturnType<typeof getTypedDirectu
 			// net the transaction still holds — never put the gross back over it,
 			// or a redelivered refund would reverse the money a second time.
 			const netAlreadySet = transaction.net_amount != null;
-			const stripeFee = stripe ? await stripeFeeOf(stripe, charge, account) : null;
+			const bt = stripe ? await stripeFeeOf(stripe, charge, account) : null;
+			const availableOn = utcDayOfUnix(bt?.available_on);
 			// A card fee on a debit or prepaid card (D-A: the funding is known only
 			// at confirm): marked, and the treasurer told. Nothing is refunded
 			// without a person (plan §3 rule 8); books rule 9 watches it.
@@ -1151,7 +1153,9 @@ async function handleChargeSucceeded(directus: ReturnType<typeof getTypedDirectu
 						null,
 					// `processing_fee` is retired; the fee fields say what each part was.
 					platform_fee: (charge.application_fee_amount ?? 0) / 100,
-					...(stripeFee != null ? { stripe_fee: stripeFee } : {}),
+					...(bt ? { stripe_fee: stripeCostOf(bt) / 100 } : {}),
+					...(bt?.id ? { balance_transaction: bt.id } : {}),
+					...(availableOn ? { available_on: availableOn } : {}),
 					...(netAlreadySet ? {} : { net_amount: charge.amount_captured / 100 }),
 					...(feeOnDebit || newBrand ? { metadata: nextMd as unknown as PaymentTransaction['metadata'] } : {}),
 				})

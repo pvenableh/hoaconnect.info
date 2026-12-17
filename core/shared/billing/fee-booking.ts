@@ -83,3 +83,6 @@ export function stripeCostOf(bt: { fee?: number | null; fee_details?: ReadonlyAr
     .filter((d) => d.type === "stripe_fee" || d.type === "tax")
     .reduce((s, d) => s + Math.round(Number(d.amount) || 0), 0);
 }
+
+/** Stripe's `available_on` is a UTC midnight: its calendar day, not the community's clock. */
+export const utcDayOfUnix = (seconds: number | null | undefined): string | null => (seconds ? new Date(seconds * 1000).toISOString().slice(0, 10) : null);

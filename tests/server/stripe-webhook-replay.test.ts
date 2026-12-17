@@ -657,6 +657,22 @@ describe("direct charges: every event with `account` set (D-1)", () => {
     expect(tx()).toMatchObject({ stripe_charge_id: "ch_3QfixtureDues", stripe_fee: 9.55, platform_fee: 0.98 });
   });
 
+  it.each([
+    ["card", "payment_intent.succeeded.json", "charge.succeeded.json"],
+    ["bank", "payment_intent.succeeded.bank.json", "charge.succeeded.bank.json"],
+  ])("%s: charge.succeeded stores the balance transaction id and its UTC day; a replay writes nothing new", async (_kind, booked, charged) => {
+    await send(direct(booked));
+    chargesRetrieve.mockImplementation(async (id: string) => ({
+      id,
+      balance_transaction: { id: "txn_1", available_on: Date.parse("2026-11-09T00:00:00Z") / 1000, fee: 755, fee_details: [{ type: "stripe_fee", amount: 755 }] },
+    }));
+    await send(direct(charged), 1);
+    expect(tx()).toMatchObject({ stripe_fee: 7.55, balance_transaction: "txn_1", available_on: "2026-11-09" });
+    const before = structuredClone({ txns: txns(), allocs: allocs() });
+    await send(direct(charged));
+    expect({ txns: txns(), allocs: allocs() }).toEqual(before);
+  });
+
   it("card: charge.succeeded before the booking — payment_intent.succeeded still writes the charge and Stripe's cost", async () => {
     const charge = JSON.parse(direct("charge.succeeded.json", (c) => (c.application_fee_amount = 98))).data.object;
     await send(direct("charge.succeeded.json", (c) => (c.application_fee_amount = 98)));

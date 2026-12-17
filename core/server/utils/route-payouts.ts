@@ -49,7 +49,7 @@ import {
 } from "../../shared/funds/route-read";
 import { localIsoDate, orgTimeZone } from "../../shared/org-timezone";
 import { payoutFieldsOf, type PayoutLike } from "../../shared/billing/payout-items";
-import { stripeCostOf } from "../../shared/billing/fee-booking";
+import { stripeCostOf, utcDayOfUnix } from "../../shared/billing/fee-booking";
 import type { StripeMode } from "../../shared/billing/stripe-mode";
 
 type Client = { request: (op: any) => Promise<any> };
@@ -74,7 +74,7 @@ export const ROUTE_ORG_FIELDS = [
 
 export const ROUTE_PAYMENT_FIELDS = [
   "id", "status", "amount", "net_amount", "convenience_fee", "fee_refunded", "stripe_fee", "platform_fee", "available_on",
-  "stripe_charge_id", "disputed", "date_created",
+  "balance_transaction", "stripe_charge_id", "disputed", "date_created",
 ] as const;
 
 /** The payments §4.2 counts, as a Directus filter (the read keeps a `failed` one only if it had booked money). */
@@ -183,15 +183,13 @@ export function routeKeyRefusal(input: { mode: StripeMode; key: string | null | 
 
 const dayOfUnix = (tz: string, seconds: number | null | undefined): string | null =>
   seconds ? localIsoDate(tz, new Date(seconds * 1000)) : null;
-/** Stripe's `available_on` is a UTC midnight: its calendar day, not the community's clock. */
-const utcDayOfUnix = (seconds: number | null | undefined): string | null => (seconds ? new Date(seconds * 1000).toISOString().slice(0, 10) : null);
-
 /**
  * `available_on` for counted payments that have none: one paged list of the
  * connected account's balance transactions since the oldest gap. Returns
- * payment id → day.
+ * payment id → day, and
+ * puts each one's balance transaction id in `ids`.
  */
-export async function readAvailableOn(stripe: Stripe, account: string, payments: readonly RoutePaymentRow[], fees?: Map<string, number>): Promise<Map<string, string>> {
+export async function readAvailableOn(stripe: Stripe, account: string, payments: readonly RoutePaymentRow[], fees?: Map<string, number>, ids?: Map<string, string>): Promise<Map<string, string>> {
   // A payment whose Stripe fee is unread is a gap too: the same balance transaction carries the fee.
   const gaps = payments.filter((p) => (!p.available_on || !feeKnown(p)) && p.stripe_charge_id);
   const out = new Map<string, string>();
@@ -212,6 +210,7 @@ export async function readAvailableOn(stripe: Stripe, account: string, payments:
       const d = utcDayOfUnix(bt.available_on);
       if (id && d && (bt.type === "charge" || bt.type === "payment")) {
         out.set(id, d);
+        ids?.set(id, bt.id);
         if (fees && feeGaps.has(id)) fees.set(id, stripeCostOf(bt));
       }
     }
@@ -464,7 +463,8 @@ export async function runRoutePayouts(opts: {
   // 3. available_on.
   const payments = (rows.routePayments ?? []) as RoutePaymentRow[];
   const fees = new Map<string, number>();
-  const found = await readAvailableOn(stripe, account, payments, fees);
+  const ids = new Map<string, string>();
+  const found = await readAvailableOn(stripe, account, payments, fees, ids);
   for (const p of payments) {
     if (found.has(String(p.id))) p.available_on = found.get(String(p.id))!;
     if (fees.has(String(p.id))) p.stripe_fee = fees.get(String(p.id))! / 100;
@@ -472,7 +472,8 @@ export async function runRoutePayouts(opts: {
   if (opts.apply) {
     for (const [id, d] of found) {
       const fee = fees.get(id);
-      await directus.request(updateItem("payment_transactions" as never, id as never, { available_on: d, ...(fee != null ? { stripe_fee: fee / 100 } : {}) } as never));
+      const bt = ids.get(id);
+      await directus.request(updateItem("payment_transactions" as never, id as never, { available_on: d, ...(bt ? { balance_transaction: bt } : {}), ...(fee != null ? { stripe_fee: fee / 100 } : {}) } as never));
     }
   }
 

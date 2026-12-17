@@ -199,7 +199,7 @@ describe("checkBooks", () => {
 
 describe("booksReadSpecs", () => {
   it("reads the fee and mode fields", () => {
-    expect(booksReadSpecs("o").transactions.fields).toEqual(expect.arrayContaining(["convenience_fee", "platform_fee", "stripe_fee", "livemode"]));
+    expect(booksReadSpecs("o").transactions.fields).toEqual(expect.arrayContaining(["convenience_fee", "platform_fee", "stripe_fee", "livemode", "balance_transaction"]));
     expect(booksReadSpecs("o").org.fields).toContain("payments_test_mode");
     // Rule 20(a) dates a fund opened later than the books from when they were opened (4.6).
     expect(booksReadSpecs("o").opening!.fields).toContain("opened_at");
