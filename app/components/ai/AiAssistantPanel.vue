@@ -24,6 +24,7 @@ import type { Passage } from "#core/shared/search/passages";
 import type { FollowNext } from "#core/shared/ai/follow-through";
 import { failureReason } from "#core/shared/failure-reason";
 import { appendDictated, dictationMessage } from "#core/shared/ai/speech-text";
+import { replyBlocks } from "#core/shared/ai/reply-format";
 
 // Slide-over AI assistant — an ambient surface over the current page (mirrors
 // the Channels panel). It answers org-aware questions and drafts
@@ -175,25 +176,6 @@ const pickSuggestion = (p: AiPrompt) => {
 async function loadSuggestions() {
   await loadRole();
   await loadPrompts();
-}
-
-// Split assistant text into plain + citation segments so [Title §section] tokens
-// (the model is told to cite that way) render as visible source chips inline.
-type Segment = { type: "text" | "cite"; value: string };
-function citationSegments(content: string): Segment[] {
-  const re = /\[([^\]\n]{2,90})\]/g;
-  const out: Segment[] = [];
-  let last = 0;
-  let m: RegExpExecArray | null;
-  while ((m = re.exec(content))) {
-    // Only treat a bracketed token as a citation if it contains a letter.
-    if (!/[A-Za-z]/.test(m[1]!)) continue;
-    if (m.index > last) out.push({ type: "text", value: content.slice(last, m.index) });
-    out.push({ type: "cite", value: m[1]!.trim() });
-    last = m.index + m[0].length;
-  }
-  if (last < content.length) out.push({ type: "text", value: content.slice(last) });
-  return out;
 }
 
 function scrollToBottom() {
@@ -667,20 +649,50 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
                       : 't-bg-subtle t-text'"
                   >
                     <template v-if="m.content">
-                      <!-- User text stays plain; assistant text renders [Title §section]
-                           citations as inline source chips so it visibly reads from docs. -->
-                      <template v-if="m.role === 'assistant'">
-                        <template v-for="(seg, si) in citationSegments(m.content)" :key="si">
-                          <span
-                            v-if="seg.type === 'cite'"
-                            class="inline-flex items-center gap-1 rounded px-1.5 py-0.5 mx-0.5 text-[11px] font-medium align-baseline t-bg-accent/15 t-text-accent"
-                            :title="`Source: ${seg.value}`"
+                      <!-- User text stays plain. Assistant text is read into paragraphs,
+                           lists, bold and [Title §section] citation chips
+                           (core/shared/ai/reply-format.ts) and every part is drawn as
+                           text, never as HTML. -->
+                      <div v-if="m.role === 'assistant'" class="ai-reply space-y-2" data-ai-reply>
+                        <template v-for="(block, bi) in replyBlocks(m.content)" :key="bi">
+                          <p v-if="block.type === 'p'">
+                            <template v-for="(seg, si) in block.parts" :key="si">
+                              <strong v-if="seg.type === 'bold'" class="font-semibold">{{ seg.value }}</strong>
+                              <em v-else-if="seg.type === 'em'">{{ seg.value }}</em>
+                              <span
+                                v-else-if="seg.type === 'cite'"
+                                class="inline-flex items-center gap-1 rounded px-1.5 py-0.5 mx-0.5 text-[11px] font-medium align-baseline t-bg-accent/15 t-text-accent"
+                                :title="`Source: ${seg.value}`"
+                              >
+                                <Icon name="lucide:file-text" class="w-3 h-3 shrink-0" />{{ seg.value }}
+                              </span>
+                              <template v-else>{{ seg.value }}</template>
+                            </template>
+                          </p>
+                          <component
+                            :is="block.type"
+                            v-else
+                            :start="block.type === 'ol' && block.start !== 1 ? block.start : undefined"
+                            class="space-y-1 pl-5 whitespace-normal"
+                            :class="block.type === 'ol' ? 'list-decimal' : 'list-disc'"
                           >
-                            <Icon name="lucide:file-text" class="w-3 h-3 shrink-0" />{{ seg.value }}
-                          </span>
-                          <template v-else>{{ seg.value }}</template>
+                            <li v-for="(item, ii) in block.items" :key="ii">
+                              <template v-for="(seg, si) in item" :key="si">
+                                <strong v-if="seg.type === 'bold'" class="font-semibold">{{ seg.value }}</strong>
+                                <em v-else-if="seg.type === 'em'">{{ seg.value }}</em>
+                                <span
+                                  v-else-if="seg.type === 'cite'"
+                                  class="inline-flex items-center gap-1 rounded px-1.5 py-0.5 mx-0.5 text-[11px] font-medium align-baseline t-bg-accent/15 t-text-accent"
+                                  :title="`Source: ${seg.value}`"
+                                >
+                                  <Icon name="lucide:file-text" class="w-3 h-3 shrink-0" />{{ seg.value }}
+                                </span>
+                                <template v-else>{{ seg.value }}</template>
+                              </template>
+                            </li>
+                          </component>
                         </template>
-                      </template>
+                      </div>
                       <template v-else>{{ m.content }}</template>
                     </template>
                     <span v-else-if="m.pending" class="inline-flex gap-1 items-center t-text-muted">
