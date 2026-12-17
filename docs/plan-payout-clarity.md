@@ -231,7 +231,22 @@ Skipped packages follow Peter's §4 answers.
 
 ## 6. Decided
 
-(The conductor records Peter's §4 answers here, dated.)
+Peter accepted all six §4 recommendations on 2026-12-17. Package 0.2 is done;
+no Phase 2 package is skipped.
+
+1. **Q1: derive.** No clearing ledger table; the balance comes from the
+   records we have.
+2. **Q2: no register screen.** One line on the Payouts tab; the running
+   balance goes in the bookkeeper's CSV.
+3. **Q3: yes.** Covered fees show as spending under "Bank and processing fees"
+   automatically.
+4. **Q4: yes to both.** The budget pre-fills the line, and the "community
+   covers fees" switch shows its yearly price.
+5. **Q5: yes.** The owner's bank fee is $3.00 or Stripe's cost, whichever is
+   more. Build it as "Stripe's cost plus a setting" with the setting at zero,
+   so a platform amount on bank payments can be added later without a rebuild.
+   Whether to add one is a pricing decision still open, outside this plan.
+6. **Q6: not now.** No disputes collection.
 
 ---
 
