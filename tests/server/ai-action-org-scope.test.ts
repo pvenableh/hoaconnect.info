@@ -38,6 +38,7 @@ type Op = { op: string; collection: string; [k: string]: any };
 let ops: Op[];
 let rows: Record<string, any[]>;
 let seq: number;
+let ledgerWrites: any[];
 
 /** M2O fields the mock expands, so a relational filter (`user.email`) can match. */
 const RELATIONS: Record<string, Record<string, string>> = {
@@ -97,8 +98,8 @@ beforeEach(() => {
       { id: "req-other", organization: OTHER, status: "open", assigned_to: null },
     ],
     hoa_announcements: [
-      { id: "ann-home", organization: HOME },
-      { id: "ann-other", organization: OTHER },
+      { id: "ann-home", organization: HOME, status: "draft" },
+      { id: "ann-other", organization: OTHER, status: "draft" },
     ],
     hoa_emails: [],
     hoa_board_members: [
@@ -137,7 +138,8 @@ beforeEach(() => {
     return ["admin"];
   });
   vi.stubGlobal("announceEvent", async () => {});
-  vi.stubGlobal("writeAuditEntry", async () => {});
+  ledgerWrites = [];
+  vi.stubGlobal("writeAuditEntry", async (e: any) => void ledgerWrites.push(e));
   vi.stubGlobal("getTypedDirectus", () => ({
     request: async (desc: Op) => {
       ops.push(desc);
@@ -471,5 +473,68 @@ describe("post_announcement and notify_board draft a Communications email", () =
     await undoAiAction({ id: row.id, userId: ME, verifyOrg: () => {} } as any);
     expect(rows.hoa_announcements.map((a) => a.id)).toEqual(["ann-other"]);
     expect(row.result._undone).toBe(true);
+  });
+});
+
+// ── Undo never deletes an email that has gone out ────────────────────────────
+
+describe("undo of a drafted email", () => {
+  async function undoDraft(emailRow: any | null, collection = "hoa_emails") {
+    if (emailRow) rows[collection]!.push(emailRow);
+    const row = pending("send_email", { subject: "S", body_html: "<p>x</p>" });
+    row.status = "executed";
+    row.result = { emailId: "em-1", _undo: { kind: "delete", collection, id: "em-1" } };
+    ledgerWrites.length = 0;
+    const { undoAiAction } = await import("#core/server/utils/ai-actions");
+    try {
+      return { row, res: await undoAiAction({ id: row.id, userId: ME, verifyOrg: () => {} } as any), err: null as any };
+    } catch (err: any) {
+      return { row, res: null, err };
+    }
+  }
+
+  it("removes a draft", async () => {
+    const out = await undoDraft({ id: "em-1", organization: HOME, status: "draft" });
+    expect(out.err).toBeNull();
+    expect(rows.hoa_emails).toHaveLength(0);
+    expect(out.row.result._undone).toBe(true);
+  });
+
+  it.each([
+    ["sent", /already been sent/],
+    ["scheduled", /Cancel it in Communications/],
+    ["sending", /being sent/],
+    ["failed", /moved past a draft/],
+    ["paused", /moved past a draft/],
+  ])("refuses a %s email, keeps it, stamps nothing and writes no ledger entry", async (status, message) => {
+    const out = await undoDraft({ id: "em-1", organization: HOME, status });
+    expect(out.err.statusCode).toBe(409);
+    expect(out.err.message).toMatch(message);
+    expect(rows.hoa_emails).toHaveLength(1);
+    expect(out.row.result._undone).toBeUndefined();
+    expect(ledgerWrites).toEqual([]);
+  });
+
+  it("refuses another community's row", async () => {
+    const out = await undoDraft({ id: "em-1", organization: OTHER, status: "draft" });
+    expect(out.err.statusCode).toBe(409);
+    expect(rows.hoa_emails).toHaveLength(1);
+    expect(out.row.result._undone).toBeUndefined();
+    expect(ledgerWrites).toEqual([]);
+  });
+
+  it("treats a draft that is already gone as undone, and deletes nothing", async () => {
+    const out = await undoDraft(null);
+    expect(out.err).toBeNull();
+    expect(out.row.result._undone).toBe(true);
+    expect(ops.some((o) => o.op === "delete")).toBe(false);
+  });
+
+  it("checks an older announcement draft the same way: a published one stays", async () => {
+    rows.hoa_announcements.push({ id: "em-1", organization: HOME, status: "published" });
+    const out = await undoDraft(null, "hoa_announcements");
+    expect(out.err.statusCode).toBe(409);
+    expect(out.err.message).toMatch(/already been published|already published/);
+    expect(rows.hoa_announcements.some((a) => a.id === "em-1")).toBe(true);
   });
 });

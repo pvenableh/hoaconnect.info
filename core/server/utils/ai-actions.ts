@@ -697,6 +697,41 @@ export async function decideAiAction(input: DecideInput): Promise<DecideResult> 
 
 // ── undo ────────────────────────────────────────────────────────────────────────
 
+const NOT_UNDOABLE: Record<string, string> = {
+  scheduled: "This email is scheduled, so it can't be undone here. Cancel it in Communications.",
+  sending: "This email is being sent, so it can't be undone.",
+  sent: "This email has already been sent, so it can't be undone.",
+  published: "This has already been published, so it can't be undone.",
+};
+
+/**
+ * Throws a 409 unless the created email or announcement is still a draft in this
+ * community. Returns true when the row is already gone.
+ */
+async function assertStillDraft(collection: string, rowId: string, orgId: string | null): Promise<boolean> {
+  let target: any;
+  try {
+    target = await directus().request(readItem(collection as any, rowId, { fields: ["id", "organization", "status"] } as any));
+  } catch (err: any) {
+    // Directus answers 403 for a row that does not exist.
+    const status = err?.response?.status ?? err?.status ?? err?.statusCode;
+    if (status === 403 || status === 404) return true;
+    throw createError({ statusCode: 500, message: "Couldn't check the draft, so nothing was undone. Try again." });
+  }
+  if (!target) return true;
+  const targetOrg = typeof target.organization === "string" ? target.organization : target.organization?.id;
+  if (orgId && targetOrg && targetOrg !== orgId) {
+    throw createError({ statusCode: 409, message: "That draft isn't in this community, so it can't be undone." });
+  }
+  if (target.status !== "draft") {
+    throw createError({
+      statusCode: 409,
+      message: NOT_UNDOABLE[String(target.status)] ?? "This has already moved past a draft, so it can't be undone.",
+    });
+  }
+  return false;
+}
+
 /**
  * Revert an executed action using the undo info its executor captured. Deletes a
  * created row, or restores prior field values. Idempotent-ish: re-running after
@@ -734,8 +769,19 @@ export async function undoAiAction(input: {
   if (row.result?._undone) return { id, undone: true };
   if (!undo) throw createError({ statusCode: 400, message: "This action can't be undone." });
 
+  // An email or announcement draft may have been sent, scheduled or published
+  // since. Deleting it then would erase the record of something that went out.
+  // A row that is already gone has nothing to delete: the undo is stamped, since
+  // the draft is not there, and no delete is sent.
+  let alreadyGone = false;
+  if (undo.kind === "delete" && (undo.collection === "hoa_emails" || undo.collection === "hoa_announcements")) {
+    alreadyGone = await assertStillDraft(undo.collection, undo.id, orgId);
+  }
+
   try {
-    if (undo.kind === "delete") {
+    if (alreadyGone) {
+      /* nothing to remove */
+    } else if (undo.kind === "delete") {
       await directus().request(deleteItem(undo.collection as any, undo.id));
     } else {
       await directus().request(updateItem(undo.collection as any, undo.id, undo.values as any));
