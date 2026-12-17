@@ -9,6 +9,10 @@
   marked so here (viewers see nothing at all). A live block added or changed
   since the last save says to save first. When the audience can't open the
   page at all, the preview says that instead.
+
+  The look follows the page's visibility, as the page itself does: a public
+  page at the site theme's scale with its banner; a members-only page as the
+  workspace draws it (a plain header, no banner, `.page-workspace-scale`).
 -->
 <script setup lang="ts">
 import { isLivePageBlock, normalizePageBlocks, type PageBlock, type PageLiveBlock } from "#core/shared/pages/blocks";
@@ -45,10 +49,15 @@ const shownIds = computed(() => new Set((props.preview?.blocks ?? []).map((b) =>
 const savedById = computed(() => new Map(props.savedBody.map((b) => [b.id, JSON.stringify(b)])));
 
 const visible = computed(() => props.blocks.filter((b) => b.enabled));
+/** A members-only page is drawn in the workspace, a public one in the site theme. */
+const workspace = computed(() => props.visibility !== "public");
 
 // The new written sections draw as a save would store them (empty rows left out).
 const stored = (b: PageBlock) => normalizePageBlocks([b])[0] as any;
-const banner = computed(() => visible.value.find((b) => b.type === "banner") as { eyebrow: string; tagline: string } | undefined);
+// The workspace draws no banner: its own header carries the title.
+const banner = computed(() =>
+  workspace.value ? undefined : (visible.value.find((b) => b.type === "banner") as { eyebrow: string; tagline: string } | undefined)
+);
 // Backgrounds alternate per section; a continuing block stays in the band above (PageBlocksBody).
 const drawn = computed(() => {
   let alt = true;
@@ -102,7 +111,7 @@ onUpdated(reveal);
 </script>
 
 <template>
-  <div ref="root" class="page-preview" data-testid="page-preview">
+  <div ref="root" class="page-preview" :class="workspace ? 'page-workspace-scale' : ''" :data-look="workspace ? 'workspace' : 'site'" data-testid="page-preview">
     <div v-if="previewError" class="m-4 rounded-lg bg-destructive/10 text-destructive text-sm px-3 py-2" role="alert">
       {{ previewError }}
     </div>
@@ -118,7 +127,23 @@ onUpdated(reveal);
     <template v-else>
       <PageBlocksBanner v-if="banner" :title="title || 'Untitled page'" :eyebrow="banner.eyebrow" :tagline="banner.tagline" :image="coverUrl" />
       <p v-if="banner && intro" class="landing-lede px-6 lg:px-16 py-8 text-center whitespace-pre-line">{{ intro }}</p>
-      <header v-if="!banner" class="px-6 lg:px-16 pt-12 pb-8">
+      <header v-if="workspace" class="px-4 sm:px-6 py-6 space-y-5">
+        <div>
+          <h1 class="text-2xl font-semibold t-text">{{ title || "Untitled page" }}</h1>
+          <p v-if="intro" class="mt-1 text-sm t-text-secondary whitespace-pre-line">{{ intro }}</p>
+          <p class="mt-3 inline-flex items-center gap-1.5 text-sm t-text-tertiary">
+            <Icon name="lucide:lock" class="size-3.5" aria-hidden="true" />{{ PAGE_VISIBILITY_TEXT[visibility] ?? visibility }} only
+          </p>
+        </div>
+        <div
+          v-if="coverUrl"
+          class="aspect-[21/9] rounded-xl bg-cover bg-center"
+          :style="{ backgroundImage: `url('${coverUrl}')` }"
+          role="img"
+          aria-label="Cover image"
+        />
+      </header>
+      <header v-else-if="!banner" class="px-6 lg:px-16 pt-12 pb-8">
         <div
           v-if="coverUrl"
           class="mb-8 aspect-[21/9] rounded-xl bg-cover bg-center"
@@ -130,7 +155,7 @@ onUpdated(reveal);
         <p v-if="intro" class="landing-lede mt-4 max-w-2xl whitespace-pre-line">{{ intro }}</p>
       </header>
 
-      <p v-if="!visible.length" class="px-6 lg:px-16 pb-12 text-sm t-text-muted">Add a section to see it here.</p>
+      <p v-if="!visible.length" class="pb-12 text-sm t-text-muted" :class="workspace ? 'px-4 sm:px-6' : 'px-6 lg:px-16'">Add a section to see it here.</p>
 
       <template v-for="{ b, alt, continues } in drawn" :key="b.id">
         <OrgLandingContentSection v-if="b.type === 'content'" :block="b" :alt="alt" :continues="continues" :image-url="imageUrl" />
@@ -148,7 +173,8 @@ onUpdated(reveal);
         <PageBlocksCustom v-else-if="b.type === 'custom'" :block="b" :image-url="imageUrl" :alt="alt" :continues="continues" />
         <section
           v-else-if="isLivePageBlock(b)"
-          class="px-6 lg:px-16 py-6 border-t t-border"
+          class="py-6 border-t t-border"
+          :class="workspace ? 'px-4 sm:px-6' : 'px-6 lg:px-16'"
           :data-preview-block="b.id"
           :data-preview-state="liveState(b)"
         >
