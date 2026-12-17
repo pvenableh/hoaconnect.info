@@ -1,6 +1,6 @@
 # Plan — Assistant companion: the assistant remembers, learns and follows through, as Earnest's does
 
-> Drafted 2026-12-16 on `main` at `96080f94`. Status: **in progress; C1 applied 2026-12-17, C2 and C3 merged, C4 next**.
+> Drafted 2026-12-16 on `main` at `96080f94`. Status: **in progress; C1 applied 2026-12-17, C2 to C4 merged, C5 next**.
 > Ported from Earnest (`~/Sites/earnest/earnest`), cut down to what an HOA board needs.
 > Run by its own conductor, from `main`, one package per commit, one nested session per package.
 > Models: Sonnet builds; Opus conducts and reviews; Haiku for doc and mechanical work. **No Fable.**
@@ -185,6 +185,7 @@ Nothing under `app/components/ui/` is touched. New parts are built from the `App
 
 - C1: merged (`e6c1a001`). Applied 2026-12-17 (40 changes; a second dry run finds 0). `pnpm generate:types` was run and its output not kept: the hand-written C1 types already match the live schema (only descriptions differ), and the generated file reorders and loosens types across the whole file. Layout snapshot refreshed.
 - C2: merged (`787a9620`). Not looked at in a browser.
+- C4: merged (`980769e6`, `9c4f32cf`). `measure:ai-tokens` not run (needs keys); a chat test pins the cached prefix with and without memories.
 - C3: merged (`a409daac`, `5da81fad`). Not looked at in a browser; `measure:ai-tokens` not run (the block sits after the breakpoint).
 - C6: merged (`70fbaa9e`, `a92e0c55`). 24 spend marks, 5 free marks, `audit:ai-marks` at zero. The panel has not been looked at in a browser; C12 walks it.
 - C7: merged (`2a9f5b6d`, `45e4e8b3`). Not looked at in a browser; C12 walks the mark's fit at 375px.
@@ -205,6 +206,7 @@ Nothing under `app/components/ui/` is touched. New parts are built from the `App
 - C10: some browsers send dictation to their own speech service, so the copy says "your browser's speech recognition" and never that audio stays on the device.
 - C2: the edit diff is written when an edit is saved (`edit.post.ts`), not at approval, because that is the only place the first proposal is still in hand; later edits merge, and a field put back drops out. The "Why?" state is shared (`useSkipWhy`): the Waiting list keeps a just-skipped card on screen while it asks, and hosts that drop the card at once (Home, Director, Boardroom) don't ask. Lessons: 3 of the last 4 skipped, or the same field edited on 3 of the last 5; ids like `skip:notify_board:not_needed`. `computeLessons` takes one person's rows; C3 reads and filters them.
 - C3: lessons are stored on `ai_person_profiles.lessons` and rebuilt when a person approves, skips or gives a reason (not on edit: the card is still pending). Bulk rebuilds once per run. Forgotten ids sit in `sources.forgotten`. The turn reads the profile inside its existing guided-search request, so a failure of that read fails the turn, as the conversation read already does.
+- C4: the SSE receipt is `{type:"memory", memory:{op, id, scope:"board"|"me", text, kind, aboutLabel, replacedId}}`; Undo is `DELETE /api/ai/memories/:id?orgId=`. Remember and forget tools stay attached for the rest of a conversation once asked, as the action tools do. A money memory is refused when the writer can't see money. The switches govern conversations only: with memory off, the review list, forget and the scope switch still work, so people can always clear what is stored. Card numbers are 13 to 19 digits, so phone numbers pass.
 - The panel's footer still says "It can't take actions", which is not true of proposals a person approves. C5 fixes it.
 
 ## 7. How it is run
