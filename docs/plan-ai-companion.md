@@ -1,6 +1,6 @@
 # Plan — Assistant companion: the assistant remembers, learns and follows through, as Earnest's does
 
-> Drafted 2026-12-16 on `main` at `96080f94`. Status: **in progress; C1 applied 2026-12-17, C2 to C4 merged, C5 next**.
+> Drafted 2026-12-16 on `main` at `96080f94`. Status: **in progress; C1 applied 2026-12-17, C2 to C10 merged, C11 next**.
 > Ported from Earnest (`~/Sites/earnest/earnest`), cut down to what an HOA board needs.
 > Run by its own conductor, from `main`, one package per commit, one nested session per package.
 > Models: Sonnet builds; Opus conducts and reviews; Haiku for doc and mechanical work. **No Fable.**
@@ -191,7 +191,7 @@ Nothing under `app/components/ui/` is touched. New parts are built from the `App
 - C7: merged (`2a9f5b6d`, `45e4e8b3`). Not looked at in a browser; C12 walks the mark's fit at 375px.
 - C8: merged (`91b07385`, `ece3083d`, `ad0d9a6d`, `d021c475`). Not looked at in a browser; C12 opens a board-note draft in Communications and checks who it is addressed to.
 - C9: merged (`9b61d8d1`, `67c5f285`, `1917a260`). Not looked at in a browser.
-- C5: built on `companion/c5`. Not looked at in a browser; C12 walks remember, undo, share, forget and switch-off at 375px and desktop.
+- C5: merged (`cd4b03f0`). Not looked at in a browser; C12 walks remember, undo, share, forget and switch-off at 375px and desktop.
 - C10: merged (`8a1de472`, `cf0b8117`, `1ed7be9f`, `b23c88cc`). Not tried in Safari or Chrome.
 
 ### What differs from this plan
