@@ -378,8 +378,8 @@ describe("the outbound cap survives every path, at the top of the dial", () => {
     expect(JSON.stringify(ledger)).toMatch(/automatic/);
   });
 
-  it("still lets a PERSON approve the outbound one through bulk — that is a decision, not a bypass", async () => {
-    const { proposeAction } = await import("#core/server/utils/ai-actions");
+  it("holds an outbound proposal back from a bulk approve, and a person still approves it on its own card", async () => {
+    const { proposeAction, decideAiAction } = await import("#core/server/utils/ai-actions");
     await proposeAction(
       "send_email",
       { subject: "Pool closure", body_html: "<p>Closed Friday.</p>", audience: "all" },
@@ -388,13 +388,62 @@ describe("the outbound cap survives every path, at the top of the dial", () => {
     const id = rows.ai_actions[0].id;
     const handler = await loadBulk();
     const res = await handler({ __body: { orgId: HOME, ids: [id], decision: "approve" } });
-    expect(res.approved).toBe(1);
+    expect(res.approved).toBe(0);
+    expect(res.held).toBe(1);
+    expect(res.failed).toBe(0);
+    expect(res.results[0].status).toBe("held");
+    expect(rows.ai_actions[0].status).toBe("pending");
+    expect(rows.hoa_emails).toHaveLength(0);
+
+    // The card's own approval is the decision, and even then it only makes a draft.
+    await decideAiAction({ id, decision: "approve", userId: ME, orgId: HOME, verifyOrg: () => {} });
     expect(rows.ai_actions[0].approved_by).toBe(ME);
-    // …and even then the executor writes a DRAFT. Nothing leaves the building
-    // without a further, separate human act.
     expect(rows.hoa_emails).toHaveLength(1);
     expect(rows.hoa_emails[0].status).toBe("draft");
     expect(rows.hoa_emails[0].visibility).toBe("private");
+  });
+
+  it("holds every outbound kind back, approves the internal rows beside it, and says which is which", async () => {
+    const { ACTION_CATALOG } = await import("#core/shared/ai/actions");
+    const outbound = ACTION_CATALOG.filter((a) => a.outbound).map((a) => a.key);
+    const held = outbound.map((key) => ({ ...pendingAction(), action_type: key, category: "comms", outbound: true, payload: {} }));
+    // A row whose own flag was never set still counts by its kind.
+    held[0].outbound = false;
+    const internal = pendingAction();
+    rows.ai_actions = [internal, ...held];
+    const handler = await loadBulk();
+    const res = await handler({ __body: { orgId: HOME, ids: [internal.id, ...held.map((h) => h.id)], decision: "approve" } });
+    expect(res.approved).toBe(1);
+    expect(res.held).toBe(outbound.length);
+    expect(res.failed).toBe(0);
+    expect(rows.ai_actions.filter((r) => r.status === "pending")).toHaveLength(outbound.length);
+    expect(rows.hoa_tasks).toHaveLength(1);
+  });
+
+  it("reports a partial failure per card: the one that failed, the one held, the one that went through", async () => {
+    const ok = pendingAction();
+    const broken = { ...pendingAction(), action_type: "no_such_action" };
+    const mail = { ...pendingAction(), action_type: "send_email", outbound: true };
+    rows.ai_actions = [ok, broken, mail];
+    const handler = await loadBulk();
+    const res = await handler({ __body: { orgId: HOME, ids: [ok.id, broken.id, mail.id], decision: "approve" } });
+    expect(res).toMatchObject({ approved: 1, failed: 1, held: 1 });
+    const by = (id: string) => res.results.find((r: any) => r.id === id);
+    expect(by(ok.id).status).toBe("executed");
+    expect(by(broken.id).status).toBe("failed");
+    expect(by(broken.id).error).toBeTruthy();
+    expect(by(mail.id).status).toBe("held");
+    expect(rows.ai_actions.find((r) => r.id === mail.id).status).toBe("pending");
+  });
+
+  it("lets a batch reject an outbound proposal: saying no is not held back", async () => {
+    const mail = { ...pendingAction(), action_type: "send_email", outbound: true };
+    rows.ai_actions = [mail];
+    const handler = await loadBulk();
+    const res = await handler({ __body: { orgId: HOME, ids: [mail.id], decision: "reject" } });
+    expect(res.rejected).toBe(1);
+    expect(res.held).toBe(0);
+    expect(rows.ai_actions[0].status).toBe("rejected");
   });
 
   it("refuses to auto-run outbound at tier 3 no matter which outbound action it is", async () => {
@@ -837,5 +886,100 @@ describe("GET /api/ai/conversations", () => {
     const err = await handler({ __query: { orgId: OTHER } }).catch((e: any) => e);
     expect(err).toMatchObject({ statusCode: 403 });
     expect(JSON.stringify(err)).not.toContain("Secret thread");
+  });
+});
+
+// ── GET /api/ai/actions/pending-count, scoped (docs/plan-ai-companion.md §3.5) ──
+
+const loadCount = async () => (await import("#core/server/api/ai/actions/pending-count.get")).default as any;
+
+describe("GET /api/ai/actions/pending-count — scoped", () => {
+  const card = (over: Record<string, any>) => ({ ...pendingAction(), ...over });
+
+  beforeEach(() => {
+    rows.ai_actions = [
+      card({ entity_type: "request", entity_id: "r1" }),
+      card({ entity_type: "request", entity_id: "r1" }),
+      card({ entity_type: "request", entity_id: "r2" }),
+      card({ entity_type: "project", entity_id: "p1" }),
+      card({ action_type: "send_email", outbound: true }),
+      card({ status: "executed", entity_type: "request", entity_id: "r1" }),
+      card({ organization: OTHER, entity_type: "request", entity_id: "r1" }),
+    ];
+  });
+
+  it("counts the whole community with no scope, and only its own pending rows", async () => {
+    const res = await (await loadCount())({ __query: { orgId: HOME } });
+    expect(res.count).toBe(5);
+  });
+
+  it("counts within one record", async () => {
+    const handler = await loadCount();
+    expect((await handler({ __query: { orgId: HOME, entityType: "request", entityId: "r1" } })).count).toBe(2);
+    expect((await handler({ __query: { orgId: HOME, entityType: "project", entityId: "nope" } })).count).toBe(0);
+  });
+
+  it("reads a violation or ticket page's record as the request it is", async () => {
+    const res = await (await loadCount())({ __query: { orgId: HOME, entityType: "violation", entityId: "r2" } });
+    expect(res.count).toBe(1);
+  });
+
+  it("counts within an area by its route, and the community's outbound for communications", async () => {
+    const handler = await loadCount();
+    expect((await handler({ __query: { orgId: HOME, route: "/admin/requests" } })).count).toBe(3);
+    expect((await handler({ __query: { orgId: HOME, route: "/admin/projects/p1?tab=files" } })).count).toBe(1);
+    expect((await handler({ __query: { orgId: HOME, route: "/admin/communications" } })).count).toBe(1);
+    // A hub with no area of its own is the whole community.
+    expect((await handler({ __query: { orgId: HOME, route: "/admin" } })).count).toBe(5);
+  });
+
+  it("answers an area no proposal belongs to with zero, and reads nothing", async () => {
+    ops.length = 0;
+    const res = await (await loadCount())({ __query: { orgId: HOME, route: "/admin/settings" } });
+    expect(res.count).toBe(0);
+    expect(ops).toEqual([]);
+  });
+
+  it("refuses a scope that is not valid rather than guessing one", async () => {
+    const handler = await loadCount();
+    for (const q of [
+      { entityType: "request" },
+      { entityId: "r1" },
+      { entityType: "Request; drop", entityId: "r1" },
+      { entityType: "request", entityId: "r1 or 1=1" },
+      { route: "https://evil.example/admin" },
+      { route: "//evil.example" },
+      { route: "/" + "a".repeat(400) },
+    ]) {
+      await expect(handler({ __query: { orgId: HOME, ...q } })).rejects.toMatchObject({ statusCode: 400 });
+    }
+  });
+
+  it("never tells someone without standing in the community, scoped or not", async () => {
+    const handler = await loadCount();
+    ops.length = 0;
+    await expect(handler({ __query: { orgId: OTHER, entityType: "request", entityId: "r1" } })).rejects.toMatchObject({ statusCode: 403 });
+    await expect(handler({ __query: { orgId: OTHER, route: "/admin/settings" } })).rejects.toMatchObject({ statusCode: 403 });
+  });
+
+  it("refuses someone the review queue is off for, even for a page with nothing to count", async () => {
+    vi.stubGlobal("requireAiAccess", async () => {
+      throw Object.assign(new Error("Forbidden"), { statusCode: 403 });
+    });
+    const handler = await loadCount();
+    await expect(handler({ __query: { orgId: HOME } })).rejects.toMatchObject({ statusCode: 403 });
+    await expect(handler({ __query: { orgId: HOME, entityType: "request", entityId: "r1" } })).rejects.toMatchObject({ statusCode: 403 });
+    await expect(handler({ __query: { orgId: HOME, route: "/admin/settings" } })).rejects.toMatchObject({ statusCode: 403 });
+  });
+
+  it("costs one request, with the caller's standing in it, whatever the scope", async () => {
+    const batches: any[] = [];
+    vi.stubGlobal("batchWithAccessSnapshot", async (_e: any, _o: string, specs: any) => {
+      batches.push(specs);
+      return (await import("#core/server/utils/directus-graphql")).readItemsBatchRest(specs);
+    });
+    await (await loadCount())({ __query: { orgId: HOME, entityType: "request", entityId: "r1" } });
+    expect(batches).toHaveLength(1);
+    expect(Object.keys(batches[0])).toEqual(["pc_count"]);
   });
 });

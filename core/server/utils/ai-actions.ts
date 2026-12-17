@@ -545,6 +545,12 @@ export interface DecideInput {
    * allows it to" is a different sentence from "because Nina said yes".
    */
   autoApproved?: boolean;
+  /**
+   * Refuse to APPROVE an outbound proposal here, leaving it pending: it is
+   * approved on its own card, one at a time. A batch sets this; rejecting is
+   * unaffected. The refusal is a 409 carrying `data.held`.
+   */
+  holdOutbound?: boolean;
 }
 
 export interface DecideResult {
@@ -588,6 +594,14 @@ export async function decideAiAction(input: DecideInput): Promise<DecideResult> 
 
   if (row.status !== "pending") {
     throw createError({ statusCode: 409, message: `Action already ${row.status}` });
+  }
+
+  if (input.holdOutbound && decision === "approve" && (row.outbound === true || actionByKey(row.action_type)?.outbound)) {
+    throw createError({
+      statusCode: 409,
+      message: "This one reaches people, so it is approved on its own card.",
+      data: { held: true },
+    });
   }
 
   // `approved_by` means "the person who decided", and on an auto-run there

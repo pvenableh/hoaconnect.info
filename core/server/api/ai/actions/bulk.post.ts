@@ -9,18 +9,21 @@
  * community ledger entry are all the *same code*. Nothing about "several at
  * once" changes what an approval means or what it is allowed to do.
  *
- * That matters most for outbound actions. Approving a `send_email` here is a
- * human saying yes, exactly as it is on the card, and it is attributed to them.
- * What bulk cannot do — because it does not implement approval, it delegates it
- * — is auto-approve. `shouldAutoApprove()` lives in `proposeAction()` and is
- * never consulted on this path; there is no tier, no trust dial, and no batch
- * size at which an unreviewed outbound proposal executes from here.
+ * That matters most for outbound actions. A batch never approves one: a
+ * `send_email`, `post_announcement` or `notify_board` in an approve batch is
+ * held back, left pending and reported as `held`, and is approved on its own
+ * card, one at a time (docs/plan-ai-companion.md §3.5). The hold is made here,
+ * on the server, whatever the client sent. Rejecting a batch is unaffected.
+ * Nor can bulk auto-approve. `shouldAutoApprove()` lives in `proposeAction()`
+ * and is never consulted on this path; there is no tier, no trust dial, and no
+ * batch size at which an unreviewed outbound proposal executes from here.
  *
  * Body: { orgId, ids: string[], decision: 'approve' | 'reject' }
  *
  * Per-row results, never a whole-batch failure: one row that is already
  * resolved, belongs to another community, or whose executor throws is reported
- * as that row's outcome while the rest proceed. A batch that half-worked must
+ * as that row's outcome while the rest proceed. `held` counts the outbound ones
+ * an approve batch left for their own card. A batch that half-worked must
  * say so precisely — reporting a 500 for twelve rows when one failed is how
  * people re-run things and double-execute them.
  */
@@ -70,6 +73,7 @@ export default defineEventHandler(async (event) => {
   let approved = 0;
   let rejected = 0;
   let failed = 0;
+  let held = 0;
 
   // Sequential on purpose: the executors write to Directus, and a predictable
   // order makes a partially-applied batch readable afterwards.
@@ -80,6 +84,7 @@ export default defineEventHandler(async (event) => {
         decision,
         userId,
         orgId,
+        holdOutbound: true,
         // Identical to the single-row routes: a row from another community is a
         // 404, not a 403 — the caller learns nothing about what exists elsewhere.
         verifyOrg: (rowOrg: string) => {
@@ -90,10 +95,15 @@ export default defineEventHandler(async (event) => {
       if (res.status === "executed") approved++;
       else rejected++;
     } catch (err: any) {
+      if (err?.data?.held === true) {
+        held++;
+        results.push({ id, status: "held", error: err?.message });
+        continue;
+      }
       failed++;
       results.push({ id, status: "failed", error: err?.message || "Failed" });
     }
   }
 
-  return { results, approved, rejected, failed };
+  return { results, approved, rejected, failed, held };
 });

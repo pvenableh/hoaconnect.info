@@ -22,6 +22,16 @@ export interface AiActionRow {
   approved_by?: { first_name?: string; last_name?: string } | null;
 }
 
+/** What a batch approval answered, one entry per card, so a partial result can be told as it was. */
+export interface AiBulkResult {
+  approved: number;
+  rejected: number;
+  failed: number;
+  /** Outbound cards an approve batch left for their own card. */
+  held: number;
+  results: { id: string; status: string; error?: string }[];
+}
+
 export function useAiActions(orgId: Ref<string | null | undefined>) {
   // Shared across the badge + the panel so a decision updates both.
   const pendingCount = useState<number>("aiPendingCount", () => 0);
@@ -53,7 +63,7 @@ export function useAiActions(orgId: Ref<string | null | undefined>) {
     }
   }
 
-  async function fetchActions(opts: { status?: string; entityType?: string; entityId?: string } = {}) {
+  async function fetchActions(opts: { status?: string; entityType?: string; entityId?: string; limit?: number } = {}) {
     await loadAiAccess();
     if (!can("notices")) {
       actions.value = [];
@@ -63,7 +73,7 @@ export function useAiActions(orgId: Ref<string | null | undefined>) {
     loading.value = true;
     try {
       const res = await $fetch<{ actions: AiActionRow[] }>("/api/ai/actions", {
-        query: { orgId: orgId.value, ...opts },
+        query: { orgId: orgId.value, limit: 200, ...opts },
       });
       actions.value = res.actions || [];
     } catch {
@@ -93,6 +103,29 @@ export function useAiActions(orgId: Ref<string | null | undefined>) {
   const edit = (id: string, payload: Record<string, any>) => post(id, "edit", { payload }, () => fetchActions());
   const undo = (id: string) => post(id, "undo", {}, () => fetchActions());
 
+  /**
+   * Approve several cards in one request. The server holds outbound ones back
+   * whatever is sent; the answer says, card by card, what happened. A request
+   * that fails as a whole throws and changes nothing here.
+   */
+  const bulkBusy = ref(false);
+  async function approveMany(ids: string[]): Promise<AiBulkResult | null> {
+    if (!orgId.value || !ids.length || bulkBusy.value) return null;
+    bulkBusy.value = true;
+    busyIds.value = [...busyIds.value, ...ids];
+    try {
+      const res = await $fetch<AiBulkResult>("/api/ai/actions/bulk", {
+        method: "POST",
+        body: { orgId: orgId.value, ids, decision: "approve" },
+      });
+      return { held: 0, ...res };
+    } finally {
+      busyIds.value = busyIds.value.filter((x) => !ids.includes(x));
+      bulkBusy.value = false;
+      await Promise.all([fetchActions(), refreshPendingCount()]).catch(() => {});
+    }
+  }
+
   const pending = computed(() => actions.value.filter((a) => a.status === "pending"));
 
   return {
@@ -102,6 +135,8 @@ export function useAiActions(orgId: Ref<string | null | undefined>) {
     loading,
     busyId,
     isBusy,
+    bulkBusy,
+    approveMany,
     refreshPendingCount,
     fetchActions,
     approve: (id: string) => decide(id, "approve"),

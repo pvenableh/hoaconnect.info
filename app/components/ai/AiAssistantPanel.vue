@@ -46,6 +46,10 @@ watch(summary, (s) => setRagAvailable(!!(s as any)?.ragConfigured), { immediate:
 
 const view = ref<"chat" | "list" | "actions">("chat");
 
+// What the person was looking at when the panel opened: its waiting cards come
+// first (the Summon mark counts the same set, core/shared/ai/waiting.ts).
+const { scope: waitingScope } = useWaitingScope();
+
 // Open the Review queue (loads the org's queued actions on demand).
 async function openActions() {
   view.value = "actions";
@@ -523,19 +527,8 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
                 <p class="text-sm t-text-muted">Ask the assistant to do something — draft an email, open a request, add a task — and it'll appear here for you to review before it runs.</p>
               </div>
               <template v-else>
-                <div v-if="aiActions.pending.value.length" class="space-y-2">
-                  <p class="text-[11px] uppercase tracking-wide font-semibold t-text-muted">Waiting for you</p>
-                  <AiActionCard
-                    v-for="a in aiActions.pending.value"
-                    :key="a.id"
-                    :action="a"
-                    :busy="aiActions.isBusy(a.id)"
-                    @approve="(id) => attempt(aiActions.approve(id))"
-                    @reject="(id) => attempt(aiActions.reject(id))"
-                    @undo="(id) => attempt(aiActions.undo(id))"
-                    @edit="(id, payload) => attempt(aiActions.edit(id, payload))"
-                  />
-                </div>
+                <AiWaitingList v-if="aiActions.pending.value.length" :actions="aiActions" :scope="waitingScope" />
+                <p v-else class="type-meta px-1" data-nothing-waiting>Nothing is waiting for you.</p>
                 <div v-if="aiActions.actions.value.some((a) => a.status !== 'pending')" class="space-y-2">
                   <p class="text-[11px] uppercase tracking-wide font-semibold t-text-muted pt-1">History</p>
                   <AiActionCard

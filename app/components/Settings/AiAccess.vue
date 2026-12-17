@@ -232,6 +232,14 @@ function onSaved(person: AiPerson) {
       </p>
     </section>
 
+    <!-- How much the assistant does on its own: the same dial the panel's review queue carries. -->
+    <section v-if="view" class="space-y-2" aria-labelledby="ai-access-dial" data-testid="ai-access-dial">
+      <div class="px-4">
+        <h2 id="ai-access-dial" class="type-meta">What it does on its own</h2>
+      </div>
+      <AiTrustDial :org-id="orgId" can-edit />
+    </section>
+
     <section v-if="view" class="space-y-2" aria-labelledby="ai-access-improve">
       <AppGroupedList>
         <div class="ai-access__row flex items-center justify-between gap-3" data-testid="ai-access-improve">

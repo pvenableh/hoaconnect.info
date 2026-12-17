@@ -22,6 +22,9 @@
  *   hidden     no page registered a title: `display: none`, but the teleport
  *              targets stay in the DOM so a page can still reach them.
  *
+ * The assistant's mark (ai/SummonMark.vue) rides on the title's line, one per
+ * page and only for staff who can use it, so it is on every page that has a title.
+ *
  * Everything state-dependent waits for mount — see the SSR note in
  * usePageTitle. The DOM structure does not: `#app-header-actions` and
  * `#app-header-meta` must exist when a page's Teleport reaches for them.
@@ -131,6 +134,8 @@ const phaseClass = computed(() => `is-${phase.value}`);
         <p v-if="mounted && shownKicker" class="type-micro page-title__kicker" :class="phaseClass">
           {{ shownKicker }}
         </p>
+        <!-- The assistant's mark sits on the title's line, so it never takes a place among the page's own actions. -->
+        <div class="page-title__headline">
         <h1 class="type-display" :class="phaseClass" data-page-title-heading>
           <!-- allow-raw-button: the page title itself, in the heading's own type -->
           <button
@@ -146,6 +151,8 @@ const phaseClass = computed(() => `is-${phase.value}`);
           </button>
           <template v-else>{{ mounted ? shownTitle : "" }}</template>
         </h1>
+        <AiSummonMark v-if="mounted && shownTitle" :page="shownTitle" />
+        </div>
         <p v-if="mounted && shownBlurb" class="type-body page-title__blurb" :class="phaseClass">
           {{ shownBlurb }}
         </p>
@@ -212,6 +219,14 @@ const phaseClass = computed(() => `is-${phase.value}`);
   gap: 1rem;
 }
 .page-title__text {
+  min-width: 0;
+}
+.page-title__headline {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.page-title__headline > h1 {
   min-width: 0;
 }
 .page-title__menu {

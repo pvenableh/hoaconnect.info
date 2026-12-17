@@ -8,7 +8,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises } from "@vue/test-utils";
 import { onMounted, reactive, ref, toRef, useId } from "vue";
 import { gate, openScreen } from "../helpers/saving-page";
-import { droppedRequest } from "../helpers/request-errors";
 
 vi.mock("vue-sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }));
 const { toast } = await import("vue-sonner");
@@ -44,7 +43,6 @@ vi.stubGlobal("useCurrentDomainAccess", () => ({ isAdminOfCurrentDomain: ref(tru
 vi.stubGlobal("useAiAssistant", () => ({ openWith: vi.fn() }));
 
 const { default: Layer } = await import("../../app/components/Director/Layer.vue");
-const { default: TrustBar } = await import("../../app/components/Director/TrustBar.vue");
 const { default: ActionCard } = await import("../../app/components/ai/ActionCard.vue");
 const { default: Header } = await import("../../app/components/Boardroom/Header.vue");
 const { default: LiveSessions } = await import("../../app/components/Boardroom/LiveSessions.vue");
@@ -124,26 +122,6 @@ describe("the Director's queue", () => {
     rows.value = [];
     await flushPromises();
     expect(w.find(".spinner-ios").exists()).toBe(true);
-  });
-
-  it("an undo that fails says so", async () => {
-    const { state } = await openScreen(TrustBar);
-    $fetch.mockRejectedValueOnce(droppedRequest());
-    const a = { id: "a9", result: { _undo: {} } };
-    await state.undo(a);
-    expect(a.result).toEqual({ _undo: {} });
-    expect(toast.error).toHaveBeenCalledWith("Couldn't undo that. Try again.");
-  });
-
-  it("sends a recent action's Undo once", async () => {
-    const { w, state } = await openScreen(TrustBar);
-    state.recent = [{ id: "a9", title: "Email", result: { _undo: {} } }];
-    state.open = true;
-    await flushPromises();
-    $fetch.mockClear();
-    const undo = w.findAll("button").find((b: any) => b.text() === "Undo")!;
-    await Promise.all([undo.trigger("click"), undo.trigger("click")]);
-    expect($fetch.mock.calls.filter(([u]) => u === "/api/ai/actions/a9/undo")).toHaveLength(1);
   });
 });
 

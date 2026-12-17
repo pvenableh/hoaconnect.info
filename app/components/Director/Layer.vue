@@ -31,7 +31,7 @@
  * `<ClientOnly>` is not decoration: everything here is client state (the org id
  * from `useState`, notices, the pending count), and rendering it during SSR
  * produces a hydration divergence that on SSR-heavy pages cascades into blanked
- * siblings. Same reason `<DirectorTrustBar>` is wrapped in the nav.
+ * siblings.
  */
 
 import { toast } from "vue-sonner";
@@ -171,9 +171,8 @@ async function approveAll() {
 /**
  * Outbound proposals are excluded from "Approve all" on purpose. Approving an
  * email one at a time is a decision; approving nine at once, sight unseen,
- * is a different act with the same name. The server does not care — bulk goes
- * through the same approval path either way and would happily send them — so
- * this is a UI judgement, stated here so nobody later "fixes" it.
+ * is a different act with the same name. The bulk route holds them back too,
+ * so this only keeps the button honest about what it will do.
  */
 const bulkEligible = computed(() => pendingRows.value.filter((a) => !a.outbound).length);
 const outboundHeld = computed(() => pendingRows.value.filter((a) => a.outbound).length);

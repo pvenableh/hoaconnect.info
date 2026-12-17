@@ -1,0 +1,192 @@
+<!--
+  WaitingList — "Waiting for you": every pending proposal in the community that
+  this person may decide (docs/plan-ai-companion.md §3.5).
+
+  The cards for the page the person came from (`scope`) come first, under their
+  own line, and the rest follow. Several cards that stay inside the community
+  can be approved in one press; the ones that reach people (an email, an
+  announcement, a board note) have no checkbox and are approved on their own
+  card. The server holds them back too, so a batch cannot carry one through.
+  Nothing here sends anything: approving an outbound card still only makes a
+  draft.
+
+  The answer to a batch is told card by card. A card that could not be approved
+  is named with its reason and left where it is.
+-->
+<script setup lang="ts">
+import { toast } from "vue-sonner";
+import type { AiActionRow, AiBulkResult } from "#core/app/composables/useAiActions";
+import { inWaitingScope, isOutboundType, waitingFirst, type WaitingScope } from "#core/shared/ai/waiting";
+import { failureReason } from "#core/shared/failure-reason";
+
+const props = defineProps<{
+  /** The shared state of `useAiActions`, already loaded. */
+  actions: ReturnType<typeof useAiActions>;
+  /** What the person was looking at; its cards come first. */
+  scope?: WaitingScope;
+}>();
+
+const scope = computed<WaitingScope>(() => props.scope ?? { kind: "all" });
+const rows = computed(() => waitingFirst(props.actions.pending.value, scope.value));
+const hereCount = computed(() =>
+  scope.value.kind === "all" ? 0 : rows.value.filter((a) => inWaitingScope(a, scope.value)).length,
+);
+const splitHere = computed(() => hereCount.value > 0 && hereCount.value < rows.value.length);
+const isHere = (a: AiActionRow, i: number) => splitHere.value && i < hereCount.value;
+
+/** Outbound by the card's own flag or by its kind, whichever the row carries. */
+const reachesPeople = (a: AiActionRow) => a.outbound === true || isOutboundType(a.action_type);
+const eligible = computed(() => rows.value.filter((a) => !reachesPeople(a)));
+const heldCount = computed(() => rows.value.length - eligible.value.length);
+
+const picked = ref<string[]>([]);
+// A card that was decided or has gone is no longer picked.
+watch(rows, (now) => {
+  const ids = new Set(now.map((a) => a.id));
+  const kept = picked.value.filter((id) => ids.has(id));
+  if (kept.length !== picked.value.length) picked.value = kept;
+});
+const isPicked = (id: string) => picked.value.includes(id);
+const toggle = (id: string, on: boolean) => {
+  picked.value = on ? [...new Set([...picked.value, id])] : picked.value.filter((x) => x !== id);
+};
+const allPicked = computed(() => eligible.value.length > 0 && picked.value.length === eligible.value.length);
+const pickAll = (on: boolean) => (picked.value = on ? eligible.value.map((a) => a.id) : []);
+
+/** Run one card's decision; say so if it failed. A 403 or 402 changes the list quietly. */
+async function attempt(work: Promise<unknown>): Promise<boolean> {
+  try {
+    await work;
+    return true;
+  } catch (e: any) {
+    if (e?.status === 403 || e?.status === 402) {
+      await props.actions.fetchActions().catch(() => {});
+      return false;
+    }
+    toast.error(failureReason(e, "Couldn't save that. Try again."));
+    return false;
+  }
+}
+
+// ── Approve Selected ─────────────────────────────────────────────────────────
+const approving = useSaving();
+interface Outcome {
+  approved: number;
+  held: { id: string; title: string; reason: string }[];
+  failed: { id: string; title: string; reason: string }[];
+}
+const outcome = ref<Outcome | null>(null);
+const titleOf = (id: string) => props.actions.actions.value.find((a) => a.id === id)?.title || "A card";
+
+function describe(res: AiBulkResult, titles: Record<string, string>): Outcome {
+  const named = (r: { id: string; error?: string }, fallback: string) => ({
+    id: r.id,
+    title: titles[r.id] || "A card",
+    reason: r.error || fallback,
+  });
+  return {
+    approved: res.results.filter((r) => r.status === "executed").length,
+    held: res.results.filter((r) => r.status === "held").map((r) => named(r, "Approve this one on its own card.")),
+    failed: res.results.filter((r) => r.status === "failed").map((r) => named(r, "It couldn't be approved.")),
+  };
+}
+
+const approveSelected = () =>
+  approving.run("selected", async () => {
+    // Only cards that stay inside the community are ever sent; the server checks again.
+    const ids = picked.value.filter((id) => eligible.value.some((a) => a.id === id));
+    if (!ids.length) return;
+    const titles = Object.fromEntries(ids.map((id) => [id, titleOf(id)]));
+    outcome.value = null;
+    try {
+      const res = await props.actions.approveMany(ids);
+      if (!res) return;
+      picked.value = [];
+      outcome.value = describe(res, titles);
+      if (!outcome.value.failed.length && !outcome.value.held.length) {
+        toast.success(outcome.value.approved === 1 ? "Approved 1 card" : `Approved ${outcome.value.approved} cards`);
+        outcome.value = null;
+      }
+    } catch (e: any) {
+      // Refused for this person: the list changes, with nothing said.
+      if (e?.status === 403 || e?.status === 402) return;
+      toast.error(failureReason(e, "Couldn't approve them. Try again."));
+    }
+  });
+
+const summary = computed(() => {
+  const o = outcome.value;
+  if (!o) return "";
+  const parts = [`Approved ${o.approved} of ${o.approved + o.failed.length + o.held.length}.`];
+  if (o.failed.length) parts.push(`${o.failed.length} couldn't be approved.`);
+  if (o.held.length) parts.push(`${o.held.length} to approve one by one.`);
+  return parts.join(" ");
+});
+</script>
+
+<template>
+  <section v-if="rows.length" :ref="approving.root" class="space-y-2" aria-labelledby="waiting-for-you" data-waiting-list>
+    <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+      <p id="waiting-for-you" class="type-micro">Waiting for you</p>
+      <span class="type-meta" data-waiting-total>{{ rows.length }}</span>
+      <div v-if="eligible.length > 1" class="ml-auto flex flex-wrap items-center gap-2">
+        <label class="type-meta inline-flex min-h-11 items-center gap-2 sm:min-h-0">
+          <Checkbox
+            :model-value="allPicked"
+            aria-label="Select every card that stays in the community"
+            @update:model-value="pickAll(!!$event)"
+          />
+          Select all
+        </label>
+        <AppButton
+          type="button"
+          size="sm"
+          :disabled="!picked.length || actions.bulkBusy.value"
+          :saving="approving.is('selected')"
+          saving-label="Approving…"
+          data-approve-selected
+          @click="approveSelected"
+        >
+          Approve Selected{{ picked.length ? ` (${picked.length})` : "" }}
+        </AppButton>
+      </div>
+    </div>
+    <p v-if="heldCount" class="type-meta" data-waiting-outbound-note>
+      {{ heldCount === 1 ? "1 card reaches" : `${heldCount} cards reach` }} people, so
+      {{ heldCount === 1 ? "it is" : "they are" }} approved one by one. Approving one only makes a draft.
+    </p>
+
+    <div v-if="outcome" class="rounded-lg border t-border p-3 space-y-1" role="status" data-waiting-outcome>
+      <p class="type-body">{{ summary }}</p>
+      <ul v-if="outcome.failed.length || outcome.held.length" class="space-y-0.5">
+        <li v-for="f in outcome.failed" :key="f.id" class="type-meta" data-outcome-failed>{{ f.title }}: {{ f.reason }}</li>
+        <li v-for="h in outcome.held" :key="h.id" class="type-meta" data-outcome-held>{{ h.title }}: {{ h.reason }}</li>
+      </ul>
+      <AppButton type="button" size="sm" variant="ghost" @click="outcome = null">Dismiss</AppButton>
+    </div>
+
+    <template v-for="(a, i) in rows" :key="a.id">
+      <p v-if="splitHere && i === 0" class="type-meta pt-1" data-waiting-here>On this page</p>
+      <p v-if="splitHere && i === hereCount" class="type-meta pt-2" data-waiting-elsewhere>Elsewhere in the community</p>
+      <div class="flex items-start gap-2" :data-waiting-card="a.id" :data-here="isHere(a, i) || undefined">
+        <label v-if="eligible.length > 1" class="flex min-h-11 w-6 shrink-0 items-start pt-3 sm:min-h-0">
+          <Checkbox
+            v-if="!reachesPeople(a)"
+            :model-value="isPicked(a.id)"
+            :aria-label="`Select ${a.title || a.action_type}`"
+            @update:model-value="toggle(a.id, !!$event)"
+          />
+        </label>
+        <AiActionCard
+          class="min-w-0 flex-1"
+          :action="a"
+          :busy="actions.isBusy(a.id)"
+          @approve="(id) => attempt(actions.approve(id))"
+          @reject="(id) => attempt(actions.reject(id))"
+          @undo="(id) => attempt(actions.undo(id))"
+          @edit="(id, payload) => attempt(actions.edit(id, payload))"
+        />
+      </div>
+    </template>
+  </section>
+</template>

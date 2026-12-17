@@ -7,6 +7,7 @@
  * snapshot as ONE request (batchWithAccessSnapshot); each route still
  * refuses before it returns any of the rows.
  */
+import { waitingScopeFilter, type WaitingScope } from "#core/shared/ai/waiting";
 import type { CountSpec, ReadSpec } from "./directus-graphql";
 
 /** The query GET /api/ai/actions takes: the community, and optional status, entity and limit. */
@@ -48,12 +49,20 @@ export function actionListSpec(orgId: string, q: ActionListQuery): ReadSpec {
   };
 }
 
-/** How many of the community's proposals await approval (the launcher badge). */
-export function pendingCountSpec(orgId: string): CountSpec {
+/**
+ * How many of the community's proposals await approval (the launcher badge),
+ * or, given a scope, how many of those belong to one record or area. The
+ * community and the status always apply; the scope only narrows.
+ */
+export function pendingCountSpec(orgId: string, scope?: WaitingScope): CountSpec {
   return {
     collection: "ai_actions",
     count: "*",
-    filter: { organization: { _eq: orgId }, status: { _eq: "pending" } },
+    filter: {
+      organization: { _eq: orgId },
+      status: { _eq: "pending" },
+      ...(scope ? waitingScopeFilter(scope) : {}),
+    },
   };
 }
 
