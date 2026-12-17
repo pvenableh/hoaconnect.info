@@ -1,8 +1,8 @@
 # Spec — Payout clarity: what Stripe holds, and the fees a community covers
 
 > Package 0.3 of [plan-payout-clarity.md](plan-payout-clarity.md). Written
-> 2026-12-17 on `main` at `c83accc0`, from the code. Status: **spec, nothing
-> built.** Peter's decisions are the plan's §6 (Q1 to Q6, all accepted). §10
+> 2026-12-17 on `main` at `c83accc0`, from the code. Status: **shipped 2026-12-17**
+> (packages 1.1 to 3.2; see the plan's §11). Peter's decisions are the plan's §6 (Q1 to Q6, all accepted). §10
 > of this spec is the build order; it replaces the plan's §5 tables for
 > Phases 1 to 3.
 >

@@ -117,3 +117,19 @@ Set `billing_accounts.is_free_account = true` (comped) or set
 4. Confirm the webhook flips `subscription_status` to `trial`/`active`.
 5. For agency: add/detach a property and verify the subscription `quantity`
    changes (Stripe Dashboard → the subscription) and `seats_purchased` updates.
+
+---
+
+## 7. Fees an owner pays on online payments
+
+Nothing here is set in Stripe. The owner's fee is calculated by the app
+(`core/shared/billing/fee-settings.ts`, `core/shared/billing/quote.ts`) and shown
+on the pay screen and receipt before the owner pays.
+
+- **Bank (ACH):** the owner's fee is **$3.00 or Stripe's bank cost, whichever is
+  more**. Stripe's bank cost is 0.8%, capped at $5.00, so the fee rises above
+  $3.00 from about $372.63 and never passes **$5.00**. The association receives
+  the full dues on every bank payment.
+- **Credit card:** the owner's fee is 3% of the payment.
+- The community can choose instead to cover these fees itself (Setup › Payments).
+  Covered fees appear as "Bank and processing fees" in Finances.

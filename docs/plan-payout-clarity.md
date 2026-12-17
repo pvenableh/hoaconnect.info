@@ -1,6 +1,6 @@
 # Plan — Payouts a treasurer can follow, and fees a budget can count on
 
-> Drafted 2026-12-17 on `main` at `6c3c1414`. Status: **proposed, nothing built.**
+> Drafted 2026-12-17 on `main` at `6c3c1414`. Status: **shipped 2026-12-17** (packages 0.1 to 3.2; §5 status lines and §11).
 > Written to be run by a **conductor session** that hands each package to a
 > nested session on a non-Fable model (§7). Kickoff prompt in §9.
 >
@@ -198,6 +198,8 @@ waits for Peter.
 | 0.2 | — | Conductor puts Q1 to Q6 to Peter in one message. **Stop** | Answers recorded in §6 |
 | 0.3 | O | Write `docs/spec-payout-clarity.md` from the code: the "held by Stripe" formula with payouts in flight, the new books rule, the covered-fee formula, the budget estimate, screens in plain words. Its build order replaces the tables below | Spec committed |
 
+**Status:** 0.1 done `c83accc0` (Haiku), §2 checked, findings in §10. 0.2 done (Peter, §6). 0.3 done `063c29df` (Opus), the spec.
+
 ### Phase 1 — clear
 
 | Id | Model | What | Done when |
@@ -208,6 +210,8 @@ waits for Peter.
 | 1.4 | S | Payouts tab: one line above the list, "With Stripe now: $X. $Y arrives by Dec 19, $Z is on its way to Operating ••1234." Each deposit row reads as a sum: "14 payments $4,300.00, fees $87.60, deposited $4,212.40". Fill only what the walk shows is missing; the panel exists | Walked as test treasurer after a test card and a test bank payment |
 | 1.5 | S | Bookkeeper's pack: a "Stripe account" sheet, one row per movement with a running balance that ends at the "With Stripe now" figure | Sheet total equals rule 28's figure in a test |
 | 1.6 | H | Remove `STRIPE_CONNECT_FEE_PERCENT` from config and docs | grep finds none |
+
+**Status:** 1.1 done `ec1708a9`, `ca9ba666` (Sonnet), field applied by Peter. 1.2 done `d6df2a35` (Sonnet), fill seen only by a mocked test. 1.3 done `45aaacb2`, `d4359371` (Opus), rule 28 on the seeds. 1.4 done `8d486c70` (Sonnet), walked. 1.5 done `cff2a8c0` (Sonnet), sheet added. 1.6 done `0b13e64e`, `a65305e4` (Haiku), setting words removed.
 
 ### Phase 2 — countable
 
@@ -220,12 +224,16 @@ Skipped packages follow Peter's §4 answers.
 | 2.3 | S | Setup › Payments: the yearly price beside the "community covers fees" switch (Q4) | Walked |
 | 2.4 | O | Bank fee follows Stripe's cost above $375: quote, pay screen, receipt, autopay notice, books check (Q5). A setting, on by default | Quote tests at $375, $376, $625, $2,000; the association's net equals the dues in each |
 
+**Status:** 2.1 done `54f1b14f` (Opus), covered fees as spending. 2.2 done `a47a8f8d` (Sonnet), budget pre-fill. 2.3 done `9eea88b0` (Sonnet), price beside the switch. 2.4 done `22bfecaf` (Opus), bank fee follows Stripe's cost.
+
 ### Phase 3 — close
 
 | Id | Model | What | Done when |
 |---|---|---|---|
 | 3.1 | O | Review: full suite, typecheck, lint, audits, books check on all three seeds; walk Payouts, a payout, Finances, Budget, Setup › Payments as treasurer and the pay screen as owner | Report in ten lines; fixes committed |
 | 3.2 | H | Docs agree with the code; release note; this plan's status and §11 "Shipped" | Committed |
+
+**Status:** 3.1 done `7407d6c8`, `a7d83547`, `1d701b5d`, `ea2f7afb` (Opus), review fixes committed. 3.2 done in this commit (Haiku), docs and release note.
 
 ---
 
@@ -411,3 +419,50 @@ No call uses a literal `/v1/balance` URL; the SDK makes them. None of them reads
 
 - The spec should name `readAvailableCents` (`route-payouts.ts:309`) as the one existing balance read to reuse or replace.
 - `books-check.ts:566-575` is the only place that uses `absorbed_fee` as a column; the covered-fee formula must keep that cap.
+
+## 11. Shipped (2026-12-17)
+
+Packages 0.1 to 3.2 are on local `main`. What people now see, in plain words:
+
+**Treasurers**
+
+- **Payouts tab:** one line at the top, "With Stripe now": the money from online
+  payments that has not reached the bank yet, with the day the waiting part is
+  released and where the rest is going. Each deposit reads as a sum: payments,
+  fees, and what was deposited.
+- **Bookkeeper's pack:** a "Stripe account" sheet, one row per movement, with a
+  running balance that ends at the "With Stripe now" figure. Books rule 28
+  checks that figure against Stripe's own balance and names any difference.
+- **Finances:** "Bank and processing fees" includes what the association covered
+  on online payments, dated by the payment's day, without anyone typing it in.
+- **Budget:** when a budget starts, "Bank and processing fees" is filled in from
+  the last twelve months, or from the dues schedule when there is no history,
+  with one sentence saying why. The board can change it.
+- **Setup › Payments:** the "community covers fees" choice shows its yearly price
+  and its share of the dues.
+
+**Owners**
+
+- **Bank payments:** the owner's fee is $3.00 or Stripe's cost, whichever is
+  more. Above about $372.63 it rises, to $5.00 at most. The pay screen shows the
+  fee before the owner pays.
+
+### 3.1 review report (ten lines)
+
+1. Full suite 973 files and 15,104 tests pass; `nuxt typecheck` 0 errors (after `ea2f7afb`); lint 0 errors, 66 warnings (cap 67); `audit:all` 34/34, no baseline raised.
+2. Books: demo and demo-classic pass every rule (rule 28 "Not checked": no Stripe account). payments-test is red only on rule 28, by +$4,177.31, which is Stripe's pre-reseed history (spec §3.4).
+3. Treasurer walk: Payouts, one payout, Finances, Budget at 375 px and 1280 px, no sideways scroll; budget pre-fill "About $55 a year".
+4. Admin walk: Setup › Payments shows $55 and $79 a year; nothing saved. Owner pay screen: bank fee $3.00 on $300, $3.23 on $400.
+5. Settings shape test mock fixed (`7407d6c8`).
+6. "Unauthorized" toast is a Nuxt DevTools chip, dev only; no 4xx; not app code.
+7. Finances "Online payment fees" line now reads the month, "Dec 2026" (`a7d83547`).
+8. Setup › Payments walked as admin at both widths.
+9. `stripe-account.csv`: an unread-Stripe-side refund now dates from its last refund record (`1d701b5d`, with a test).
+10. Two typecheck errors in `fee-estimate.get.ts` from 2.2 fixed (`ea2f7afb`). Nothing pushed.
+
+### Known limits
+
+- **Books rule 28 is red on payments-test** by $4,177.31. That is Stripe history from before the test data was reseeded (spec §3.4). Demo and demo-classic pass.
+- **1.2's fill** of the balance transaction id was seen only through a mocked test, not against live Stripe data.
+- **No real automatic payout row** has been seen yet. The Payouts walk covered manual payouts only.
+- **Covered fees do not lower fund balances** (spec D-4). They are spending in Finances; a fund's balance is unchanged.

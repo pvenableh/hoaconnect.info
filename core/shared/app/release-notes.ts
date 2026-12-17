@@ -36,6 +36,43 @@ export interface ReleaseNote {
  */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "2.4",
+    date: "2026-12-17",
+    title: "Payouts you can follow, and fees a budget can count on",
+    highlights: [
+      {
+        icon: "i-lucide-landmark",
+        title: "Bank payments deliver the full dues",
+        body: "An owner's bank fee is $3.00 or Stripe's cost, whichever is more. Above about $372.63 it rises with Stripe's cost, to $5.00 at most, so the association receives every dollar of the dues.",
+      },
+      {
+        icon: "i-lucide-wallet",
+        title: "With Stripe now, on one line",
+        body: "The Payouts tab shows the money from online payments that has not reached your bank yet: what is waiting, when it is released, and what is on its way. Each deposit reads as a sum of its payments, fees and the amount that arrived.",
+      },
+      {
+        icon: "i-lucide-file-spreadsheet",
+        title: "A Stripe account sheet for your bookkeeper",
+        body: "The bookkeeper's pack has a sheet of every movement in the Stripe account, with a running balance that ends at the same figure as the Payouts tab. Books check confirms the two agree with Stripe.",
+      },
+      {
+        icon: "i-lucide-receipt",
+        title: "Fees the community covers show as spending",
+        body: "What Stripe and the platform keep beyond what an owner paid appears under Bank and processing fees in Finances, dated by the day of the payment. Nobody has to type it in.",
+      },
+      {
+        icon: "i-lucide-calculator",
+        title: "A budget that starts with the fee line",
+        body: "When a budget starts, Bank and processing fees is filled in from the last twelve months, or from the dues schedule when there is no history, with one sentence saying why. The board can change it.",
+      },
+      {
+        icon: "i-lucide-sliders-horizontal",
+        title: "The price beside the switch",
+        body: "In Setup › Payments, the choice for who pays online fees shows what it costs a year and what share of the dues that is, based on how owners pay now.",
+      },
+    ],
+  },
+  {
     version: "2.3",
     date: "2026-12-16",
     title: "A phone line for your community: a local number, a menu for your board, and voicemail you can read",
