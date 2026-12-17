@@ -108,6 +108,12 @@ describe("stripeHeld (§2.4)", () => {
     expect(h.waitingCents).toBe(25300 - (Math.round(25300 * 0.029) + 30));
   });
 
+  it("a seeded payout (`po_seed_…`) is not counted, as a `seed_pi_…` payment is not", () => {
+    const seeded = held({ po: [payout({ stripe_payout_id: "po_seed_b175f161", status: "paid" })] });
+    expect(seeded).toMatchObject({ waitingCents: 24536, onItsWayCents: 0, withStripeNowCents: 24536 });
+    expect(seeded.rows.some((r) => r.kind === "payout")).toBe(false);
+  });
+
   it("leaves out offline money, QuickBooks mirrors and rows dated after asOf", () => {
     const t = [pay(), pay({ id: "x", method: "check" }), pay({ id: "y", qbo_id: "9" }), pay({ id: "z", date_created: "2026-12-11T15:00:00Z" })];
     expect(held({ t }).waitingCents).toBe(24536);

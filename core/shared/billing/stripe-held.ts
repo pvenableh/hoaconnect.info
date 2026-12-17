@@ -123,6 +123,12 @@ const addDays = (iso: string, n: number): string => {
 /** A payout that left Stripe's balance (made), and one the bank has (arrived). */
 export const PAYOUT_MADE = new Set(["pending", "in_transit", "paid"]);
 
+/** A payout Stripe made: a real `po_…` id, not a seed's `po_seed_…` (as §2.2 counts only real PaymentIntents). */
+export const isRealPayout = (po: Pick<HeldPayout, "stripe_payout_id">): boolean => {
+  const id = String(po.stripe_payout_id ?? "");
+  return id.startsWith("po_") && !id.startsWith("po_seed_");
+};
+
 /** Stripe put money in the community's account for it (§2.2). */
 export function countsAsHeld(t: HeldTransaction): boolean {
   if (t.method && t.method !== "online") return false;
@@ -230,7 +236,7 @@ export function stripeHeld(rows: StripeHeldRows, opts: { asOf: string; timeZone:
   let arrived = 0;
   const onItsWay: StripeHeld["onItsWay"] = [];
   for (const po of rows.payouts) {
-    if (!PAYOUT_MADE.has(String(po.status ?? ""))) continue;
+    if (!PAYOUT_MADE.has(String(po.status ?? "")) || !isRealPayout(po)) continue;
     if (!by(dayOf(po.date_created))) continue;
     const cents = centsOf(po.amount);
     made += cents;

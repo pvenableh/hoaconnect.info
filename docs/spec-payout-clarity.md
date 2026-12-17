@@ -234,6 +234,8 @@ Green on demo, demo-classic and payments-test (`pnpm check:books`); a seeded
 bad row (a payout row deleted) fails with the difference named. Demo
 communities without a connected account show "Not checked".
 
+payments-test's Stripe test account carries history from before its reseed (2026-12-16), so rule 28 reads red there until the seed and the account are in step.
+
 ---
 
 ## 4. The balance transaction id (packages 1.1, 1.2)
