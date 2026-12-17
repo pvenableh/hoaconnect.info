@@ -109,7 +109,6 @@ These fire on the **connected account**, so the endpoint must be listening to
 
 | Var | Value | Notes |
 |---|---|---|
-| `STRIPE_CONNECT_FEE_PERCENT` | e.g. `2` | Our cut of each dues payment, in percent. Server recomputes the authoritative fee; the public copy is display-only (the card's "a 2% platform fee applies" line). Unset → `2`. |
 | `STRIPE_MODE` | `test` during the pilot | Overrides `NODE_ENV`, so the production deploy can run test mode. |
 | `STRIPE_SECRET_KEY_TEST` / `_LIVE`, `STRIPE_PUBLIC_KEY_TEST` / `_LIVE` | from Stripe | both pairs set. |
 | `STRIPE_WEBHOOK_SECRET_TEST` / `_LIVE` | from Stripe | so both endpoints coexist and flipping mode is the only change. |

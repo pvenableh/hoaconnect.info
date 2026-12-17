@@ -55,7 +55,6 @@ From **Connect → Get started** (or **Settings → Connect**):
 - [ ] Enable **Connect** and enable **Express** accounts.
 - [ ] Set the Connect **branding** (name, icon, brand color) shown on onboarding.
 - [ ] Enable capabilities: **card payments**, **transfers**, and **ACH / US bank** (the app requests card + ACH + transfers).
-- [ ] Set the platform fee taken on dues → `STRIPE_CONNECT_FEE_PERCENT` (default `2`, meaning 2%). Server recomputes the authoritative fee; the public var is display-only.
 
 ## 6. Connect activation — operator steps (one-time, in this repo)
 Full step-by-step + pilot smoke test: **[connect-activation-runbook.md](./connect-activation-runbook.md)**. In short:
@@ -96,7 +95,6 @@ Goal: exercise real Connect onboarding + payment/subscription flows on
 | `STRIPE_SECRET_KEY_TEST` / `_LIVE` | Developers → API keys | server-only |
 | `STRIPE_PUBLIC_KEY_TEST` / `_LIVE` | Developers → API keys | client |
 | `STRIPE_WEBHOOK_SECRET` | Developers → Webhooks | `whsec_…` |
-| `STRIPE_CONNECT_FEE_PERCENT` | you choose | default `2` |
 | `STRIPE_AGENCY_PRICE_ID_MONTHLY` / `_YEARLY` | Products (agency Price) | agency billing |
 | per-plan `stripe_price_id_*` | `pnpm stripe:subscription-prices` | stored in Directus, not env |
 

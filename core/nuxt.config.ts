@@ -341,10 +341,6 @@ export default defineNuxtConfig({
     twilioAuthToken: process.env.TWILIO_AUTH_TOKEN,
     elevenlabsApiKey: process.env.ELEVENLABS_API_KEY,
     phoneMonthlyLimitUsd: process.env.PHONE_MONTHLY_LIMIT_USD,
-    // Stripe Connect: platform fee taken on resident dues routed through a
-    // connected (Express) account, as a percentage of the charge. Default 2%.
-    // Confirm the final rate with the business before going live.
-    stripeConnectFeePercent: process.env.STRIPE_CONNECT_FEE_PERCENT || "2",
 
     public: {
       directus: {
@@ -400,9 +396,6 @@ export default defineNuxtConfig({
       agencyPriceIdMonthly: process.env.STRIPE_AGENCY_PRICE_ID_MONTHLY || "",
       agencyPriceIdYearly: process.env.STRIPE_AGENCY_PRICE_ID_YEARLY || "",
       companyName: "HOA Connect",
-      // Stripe Connect platform fee % (display only; the server recomputes the
-      // authoritative fee from the private stripeConnectFeePercent).
-      stripeConnectFeePercent: process.env.STRIPE_CONNECT_FEE_PERCENT || "2",
       // Default branding assets (Directus file IDs)
       // These are used when no organization is active or org has no custom branding
       defaultIconId: process.env.NUXT_PUBLIC_DEFAULT_ICON_ID || "",

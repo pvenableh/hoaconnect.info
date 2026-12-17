@@ -7,9 +7,8 @@
         <PaymentStripeModeBadge class="ml-auto" :test-mode="paymentsTestMode" />
       </h2>
       <p class="type-meta">
-        Connect a Stripe account so resident dues are deposited directly into
-        your association's bank. A {{ feePercentLabel }} platform fee applies to
-        each dues payment.
+        Connect a Stripe account so owners' online payments go straight to your
+        association's bank.
       </p>
     </div>
 
@@ -76,7 +75,6 @@ const emit = defineEmits<{
   refresh: [];
 }>();
 
-const config = useRuntimeConfig();
 const route = useRoute();
 
 const saving = useSaving();
@@ -108,11 +106,6 @@ const org = computed(() => props.organization as HoaOrganization & {
 const status = computed(
   () => org.value.connect_onboarding_status || "none"
 );
-
-const feePercentLabel = computed(() => {
-  const pct = parseFloat((config.public as any).stripeConnectFeePercent ?? "2");
-  return `${Number.isFinite(pct) ? pct : 2}%`;
-});
 
 const statusVisual = computed(() => {
   switch (status.value) {

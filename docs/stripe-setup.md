@@ -29,7 +29,6 @@ the env vars you need. Covers both the existing **per-org** billing and the new
 | `STRIPE_PUBLIC_KEY_TEST` | client | Stripe.js / Elements (non-prod) |
 | `STRIPE_PUBLIC_KEY_LIVE` | client | Stripe.js / Elements (prod) |
 | `STRIPE_WEBHOOK_SECRET` | server | verify webhook signatures |
-| `STRIPE_CONNECT_FEE_PERCENT` | both | resident-dues payout fee % (Connect only; default `2`) — **not** SaaS billing |
 | `STRIPE_AGENCY_PRICE_ID_MONTHLY` | client | agency flat per-seat Price (monthly) — P2+ |
 | `STRIPE_AGENCY_PRICE_ID_YEARLY` | client | agency flat per-seat Price (yearly) — P2+ |
 

@@ -46,7 +46,6 @@ jobs:
       STRIPE_SECRET_KEY_LIVE: ${{ secrets.STRIPE_SECRET_KEY_LIVE }}
       # Flip to `live` only after the Connect activation runbook is complete.
       BILLING_STRIPE_MODE: test
-      STRIPE_CONNECT_FEE_PERCENT: "2"
       SENDGRID_API_KEY: ${{ secrets.SENDGRID_API_KEY }}
       # While set (repository variable), email goes only to these addresses. Remove it to go live.
       OUTBOUND_EMAIL_ONLY_TO: ${{ vars.OUTBOUND_EMAIL_ONLY_TO }}
