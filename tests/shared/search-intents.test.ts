@@ -73,3 +73,46 @@ describe("quick answers", () => {
     expect(answer("where do I pay?", { org: {} }, stranger)).toEqual([]);
   });
 });
+
+describe("fund_balance", () => {
+  const admin = searchViewerFrom({ userId: "u9", actors: ["admin"], residency: "none" });
+  const facts: SearchFacts = {
+    org: { modules: { finance_level: "track" } },
+    funds: [
+      { id: "op", name: "Operating", kind: "operating", status: "active", opening_balance: "1000" },
+      { id: "res", name: "Reserve", kind: "reserve", status: "active", opening_balance: "50000", target_amount: "200000" },
+      { id: "old", name: "Old roof", kind: "special_assessment", status: "closed", opening_balance: "5" },
+    ],
+    fundAllocations: [
+      { id: "a1", fund: "res", amount: "2500", date: "2026-11-01" },
+      { id: "a2", fund: null, amount: "300", date: "2026-11-02" },
+    ],
+    fundExpenses: [{ id: "e1", fund: "res", status: "paid", amount: "500", paid_date: "2026-11-05" }],
+    fundTransfers: [{ id: "t1", from_fund: "op", to_fund: "res", amount: "1000", status: "done", date: "2026-11-10" }],
+  };
+
+  it("answers the reserve fund from its rows, with its target", () => {
+    expect(answer("What is in the reserve fund?", facts, admin)).toEqual([
+      expect.objectContaining({
+        intent: "fund_balance",
+        title: "Reserve",
+        text: "Reserve holds $53,000.00 (27% of its $200,000.00 target).",
+      }),
+    ]);
+  });
+
+  it("lists every open fund for a general question; a closed fund is left out", () => {
+    const [a] = answer("what are our fund balances", facts, admin);
+    expect(a!.text).toBe("Operating holds $300.00; Reserve holds $53,000.00 (27% of its $200,000.00 target).");
+  });
+
+  it("says so when the community has no reserve fund", () => {
+    const only = { ...facts, funds: facts.funds!.filter((f) => f.kind !== "reserve") };
+    expect(answer("How much is in the reserve?", only, admin)[0]!.text).toMatch(/^No reserve fund is set up\. Operating holds/);
+  });
+
+  it("is staff money only, and needs the funds module", () => {
+    expect(answer("What is in the reserve fund?", facts, owner)).toEqual([]);
+    expect(answer("What is in the reserve fund?", { ...facts, org: { modules: { finance_level: "collect" } } }, admin)).toEqual([]);
+  });
+});

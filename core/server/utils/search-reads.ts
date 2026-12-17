@@ -173,6 +173,32 @@ export function searchSpecs(orgId: string, userId: string, q: string, now = new 
       sort: ["-date_created"],
       limit: 200,
     },
+    // The fund balance rows (as readFundRows reads them), for the money staff only.
+    funds: {
+      collection: "finance_funds",
+      filter: scoped(),
+      fields: ["id", "name", "kind", "status", "opening_balance", "opening_balance_date", "target_amount", "date_created"],
+      sort: ["sort", "name"],
+      limit: -1,
+    },
+    fundAllocations: {
+      collection: "payment_allocations",
+      filter: scoped(),
+      fields: ["id", "fund", "amount", "date", "transaction.method"],
+      limit: -1,
+    },
+    fundExpenses: {
+      collection: "payment_expenses",
+      filter: scoped({ status: { _eq: "paid" } }),
+      fields: ["id", "fund", "status", "amount", "paid_date", "expense_date"],
+      limit: -1,
+    },
+    fundTransfers: {
+      collection: "fund_transfers",
+      filter: scoped({ status: { _eq: "done" } }),
+      fields: ["id", "from_fund", "to_fund", "amount", "status", "date", "kind"],
+      limit: -1,
+    },
   };
   for (const intent of matchIntents(q)) for (const key of intent.reads) specs[`f_${key}`] = facts[key];
   // What counts in a balance while QuickBooks leads rides along with the charges.

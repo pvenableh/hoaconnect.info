@@ -131,7 +131,9 @@ describe("every prompt resolves with AI off", () => {
     // P7: the assistant's router answers past due from the records, free.
     expect(resolvePrompt(byId.past_due!, "assistant")).toEqual({ ask: "Who is past due? (3 units)" });
     expect(resolvePrompt(byId.past_due!, null)).toEqual({ search: "Who is past due? (3 units)" });
-    expect(resolvePrompt(byId.reserve_fund!, "assistant")).toEqual({ to: "/admin/payments?tab=reports" });
+    // The fund balances come from the fund rows too (intent fund_balance), free.
+    expect(resolvePrompt(byId.reserve_fund!, "assistant")).toEqual({ ask: "What is in the reserve fund?" });
+    expect(resolvePrompt(byId.reserve_fund!, null)).toEqual({ search: "What is in the reserve fund?" });
   });
 
   it("spends credits exactly when picking it asks the model (the cost mark's rule)", () => {
@@ -140,8 +142,9 @@ describe("every prompt resolves with AI off", () => {
     expect(promptSpends(byId.next_meeting!, "assistant")).toBe(true);
     expect(promptSpends(byId.next_meeting!, "ask")).toBe(false);
     expect(promptSpends(byId.next_meeting!, null)).toBe(false);
-    // A page, not an answer: never a spend.
-    expect(promptSpends(byId.reserve_fund!, "assistant")).toBe(false);
+    // A quick answer the router gives from the records: never a spend.
+    expect(promptSpends(byId.reserve_fund!, "assistant")).toBe(promptSpends(byId.past_due!, "assistant"));
+    expect(promptSpends(byId.reserve_fund!, null)).toBe(false);
   });
 });
 

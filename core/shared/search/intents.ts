@@ -18,6 +18,7 @@ import { meetingVisibleTo } from "../meetings/audience";
 import { featureIsOn } from "../features/feature-state";
 import type { SearchViewer } from "./viewer";
 import { plainText } from "./terms";
+import { fundBalances } from "../funds/balances";
 
 type Row = Record<string, any>;
 
@@ -30,7 +31,11 @@ export type FactKey =
   | "requests"
   | "announcements"
   | "pastDue"
-  | "openRequests";
+  | "openRequests"
+  | "funds"
+  | "fundAllocations"
+  | "fundExpenses"
+  | "fundTransfers";
 
 /** The rows an answer may be built from. A read that did not run is absent. */
 export type SearchFacts = Partial<Record<FactKey, Row[]>> & { org?: Row | null };
@@ -62,7 +67,8 @@ export type IntentId =
   | "update_profile"
   | "find_documents"
   | "past_due"
-  | "open_requests";
+  | "open_requests"
+  | "fund_balance";
 
 interface AnswerContext {
   facts: SearchFacts;
@@ -471,6 +477,38 @@ export const INTENTS: QuickIntent[] = [
             .join("; ")}${open.length > 4 ? `; and ${open.length - 4} more` : ""}.`
         : "No request is open.";
       return { title: "Open requests", text, to: viewer.admin ? "/admin/requests" : "/manage/inquiries" };
+    },
+  },
+  {
+    id: "fund_balance",
+    example: "What is in the reserve fund?",
+    patterns: [
+      /\b(reserves?|operating|special assessment)\b.*\bfunds?\b/i,
+      /\bfund balances?\b/i,
+      /\bhow much\b.*\b(in|is) (the |our )?(reserves?|operating|funds?)\b/i,
+    ],
+    module: "funds",
+    requires: "money",
+    reads: ["funds", "fundAllocations", "fundExpenses", "fundTransfers"],
+    answer: ({ facts, q }) => {
+      const balances = fundBalances({
+        funds: (facts.funds ?? []) as any,
+        allocations: (facts.fundAllocations ?? []) as any,
+        expenses: (facts.fundExpenses ?? []) as any,
+        transfers: (facts.fundTransfers ?? []) as any,
+      }).filter((b) => b.status === "active");
+      const kind = /\breserves?\b/i.test(q) ? "reserve" : /\boperating\b/i.test(q) ? "operating" : /special assessment/i.test(q) ? "special_assessment" : null;
+      const named = kind ? balances.filter((b) => b.kind === kind) : balances;
+      const label = (b: (typeof balances)[number]) => b.name || "A fund";
+      const line = (b: (typeof balances)[number]) =>
+        `${label(b)} holds ${money(b.balance)}${b.target != null ? ` (${Math.round((b.progress ?? 0) * 100)}% of its ${money(b.target)} target)` : ""}`;
+      const to = "/admin/payments?tab=reports";
+      if (!balances.length) return null;
+      if (kind && !named.length) {
+        const what = kind === "reserve" ? "reserve" : kind === "operating" ? "operating" : "special assessment";
+        return { title: "Funds", text: `No ${what} fund is set up. ${balances.map(line).join("; ")}.`, to };
+      }
+      return { title: named.length === 1 ? label(named[0]!) : "Fund balances", text: `${named.map(line).join("; ")}.`, to };
     },
   },
 ];

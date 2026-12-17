@@ -163,7 +163,8 @@ const TABLE: Entry[] = [
     scopes: ["money"],
     build: ({ role, caps, on }) =>
       readsMoney(role, caps) && on("payments") && on("funds")
-        ? records("What is in the reserve fund?", { to: "/admin/payments?tab=reports" })
+        ? // A quick answer (intent fund_balance): the balances from the fund rows, no model call.
+          { text: "What is in the reserve fund?", engine: { intent: "fund_balance" }, models: ["assistant"] }
         : null,
   },
   {
