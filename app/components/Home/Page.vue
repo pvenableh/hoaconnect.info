@@ -26,7 +26,7 @@ import type { RoleContext } from "#core/shared/roles/role-context";
 import type { TileContext, TileKey } from "#core/shared/home/tiles";
 import type { WhoRow } from "./WhoSheet.vue";
 import { failureReason } from "#core/shared/failure-reason";
-import { greetingCounts, greetingText, homeGreeting, type Greeting } from "#core/shared/ai/greeting";
+import { headerText, stackGreeting } from "#core/shared/ai/greeting";
 
 const props = withDefaults(
   defineProps<{
@@ -75,29 +75,33 @@ const fanned = ref(false);
 const hatsText = computed(() => hatsLine(roles.value, { unit: props.unit, managerTitle: props.roleContext?.managerTitle }) ?? props.description);
 
 /* ---- The greeting (docs/plan-ai-companion.md §3.8 rule 1) ----------------
- * For staff who may use the assistant: a sentence built from the counts the
- * stack has already read, so it costs no read and no model. It is made once per
- * visit, when every source has answered and none failed (a count that could not
- * be read is never guessed), so it holds still while cards are done or put off.
- * It is built in the browser after the stack loads, so the server's page and
- * the first paint never disagree. Anyone else's Home keeps its hats line. */
+ * For staff who may use the assistant: a sentence built from the stack's own
+ * cards, so it costs no read and no model, and it follows the stack: done,
+ * put off, undone or newly arrived cards change its numbers. The template is
+ * chosen from the person, the day and the kind of day (none, one, many), so it
+ * changes only when the kind does. It counts exactly what the stack shows
+ * (`needs.cards`, which is what the caught-up line is read from), and says
+ * nothing while any source has failed: Home then shows its usual line. The day
+ * is fixed when the page mounts. Not a live region: the stack has its own.
+ * Anyone else's Home keeps its roles line, as before. */
 const { can: canUseAi } = useAiAccess();
-const greeting = ref<{ key: string; value: Greeting } | null>(null);
-watch(
-  () => [needs.settled.value, needs.failures.value.length, canUseAi("assistant"), orgId.value, props.userId] as const,
-  ([settled, failed, allowed, org, user]) => {
-    if (!settled || failed > 0 || !allowed || !org || !user) return;
-    const key = `${org}:${user}`;
-    if (greeting.value?.key === key) return;
-    const now = new Date();
-    const pad = (n: number) => String(n).padStart(2, "0");
-    const today = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
-    const value = homeGreeting(greetingCounts(needs.all.value, today, now.getTime()), user, today);
-    if (value) greeting.value = { key, value };
-  },
-  { immediate: true },
-);
-const headerLine = computed(() => (greeting.value ? greetingText(greeting.value.value) : hatsText.value));
+const visitDay = ref<string | null>(null);
+const visitStart = ref(0);
+onMounted(() => {
+  const now = new Date();
+  const pad = (n: number) => String(n).padStart(2, "0");
+  visitDay.value = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+  visitStart.value = now.getTime();
+});
+const greeting = computed(() => {
+  if (!visitDay.value || !props.userId || !orgId.value || !canUseAi("assistant")) return null;
+  if (!needs.settled.value) return null;
+  return stackGreeting(needs.cards.value, { seed: props.userId, today: visitDay.value, nowMs: Math.max(visitStart.value, Date.now()) });
+});
+/** With a greeting the description is the greeting, and the roles line moves up to the kicker. */
+const header = computed(() => headerText(greeting.value, hatsText.value));
+const headerLine = computed(() => header.value.description);
+const headerKicker = computed(() => header.value.kicker);
 
 /* ---- Sheets the cards open ---------------------------------------------- */
 const payId = ref<string | null>(null);
@@ -349,7 +353,7 @@ onBeforeUnmount(() => tiles.flush({ keepalive: true }));
       <HomeAmbientBackground v-if="showAmbient" :variant="ambientVariant" :intensity="0.5" :pace="1.5" />
     </ClientOnly>
     <!-- allow-page-eyebrow: none; the community's name is the nav's first line. -->
-    <AppPageHeader eyebrow="" :title="title" :description="headerLine">
+    <AppPageHeader :eyebrow="headerKicker" :title="title" :description="headerLine">
       <template #actions><slot name="actions" /></template>
     </AppPageHeader>
 

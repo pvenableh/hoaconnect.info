@@ -126,3 +126,29 @@ export function greetingCounts(items: readonly GreetingItem[], today: string, no
   }
   return { waiting: items.length, late, proposals };
 }
+
+/** The source Home gives a card that stands for a source that failed to load. */
+export const FAILED_SOURCE = "failed";
+
+/**
+ * Home's sentence for the stack as it is now, or null: while any source has
+ * failed (its Retry card is in the stack, and a count that could not be read
+ * is never guessed), or when the counts cannot be trusted. `cards` is exactly
+ * what the stack shows, so the sentence cannot disagree with the caught-up line.
+ */
+export function stackGreeting(cards: readonly GreetingItem[], who: { seed: string; today: string; nowMs: number }): string | null {
+  if (cards.some((c) => c.source === FAILED_SOURCE)) return null;
+  const g = homeGreeting(greetingCounts(cards, who.today, who.nowMs), who.seed, who.today);
+  return g ? greetingText(g) : null;
+}
+
+/**
+ * Home's header text. With a greeting it is the description and the roles line
+ * ("Owner, unit 214 · Manager") moves up to the kicker, so neither is lost;
+ * without one the header is exactly what it was: the roles line (or the page's
+ * description) and no kicker.
+ */
+export function headerText(greeting: string | null, rolesLine: string | null | undefined): { kicker: string; description: string | undefined } {
+  if (greeting) return { kicker: rolesLine ?? "", description: greeting };
+  return { kicker: "", description: rolesLine ?? undefined };
+}

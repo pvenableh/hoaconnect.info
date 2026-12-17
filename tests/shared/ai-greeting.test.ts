@@ -3,7 +3,7 @@
  * zero, one and many, and still when it is drawn twice.
  */
 import { describe, it, expect } from "vitest";
-import { greetingCounts, greetingText, homeGreeting } from "#core/shared/ai/greeting";
+import { greetingCounts, greetingText, headerText, homeGreeting, stackGreeting } from "#core/shared/ai/greeting";
 
 const DAY = "2026-12-16";
 const text = (waiting: number, extra: { late?: number; proposals?: number } = {}, seed = "u1", day = DAY) => {
@@ -111,5 +111,59 @@ describe("greetingCounts", () => {
   });
   it("ignores a due value it cannot read", () => {
     expect(greetingCounts([{ source: "x", due: "soon" }], "2026-12-16", NOW).late).toBe(0);
+  });
+});
+
+describe("stackGreeting: it follows the stack", () => {
+  const who = { seed: "u1", today: DAY, nowMs: Date.parse("2026-12-16T15:00:00Z") };
+  const card = (i: number) => ({ source: "dues", due: null as string | null, key: `k${i}` });
+  const stack = (n: number) => Array.from({ length: n }, (_, i) => card(i));
+
+  it("counts down as cards are done, to the calm line at none", () => {
+    const said = [5, 4, 3, 2, 1, 0].map((n) => stackGreeting(stack(n), who)!);
+    expect(said[0]).toMatch(/\b5\b/);
+    expect(said[1]).toMatch(/\b4\b/);
+    expect(said[4]).toMatch(/\bone\b/i);
+    expect(said[5]).toMatch(/Nothing|quiet|clear/i);
+    for (const s of said) expect(s).not.toMatch(/\b5\b.*\b4\b/);
+  });
+
+  it("keeps its template within a kind and changes the number only", () => {
+    for (let n = 2; n < 12; n += 1) {
+      const a = stackGreeting(stack(n), who)!;
+      const b = stackGreeting(stack(n + 1), who)!;
+      expect(a.replace(String(n), "#")).toBe(b.replace(String(n + 1), "#"));
+    }
+    expect(stackGreeting(stack(0), who)).toBe(stackGreeting(stack(0), who));
+  });
+
+  it("comes back when a card is undone or arrives", () => {
+    expect(stackGreeting(stack(1), who)).toMatch(/one/i);
+    expect(stackGreeting(stack(3), who)).toMatch(/\b3\b/);
+  });
+
+  it("says nothing once a source has failed, so Home shows its usual line", () => {
+    expect(stackGreeting([...stack(3), { source: "failed" }], who)).toBeNull();
+    expect(stackGreeting([{ source: "failed" }], who)).toBeNull();
+  });
+
+  it("counts a card put off to the bottom, as the stack does, and ignores nothing it shows", () => {
+    // Later moves a card down the stack but it stays in it; a snoozed one is out of `cards`.
+    expect(stackGreeting(stack(4), who)).toMatch(/\b4\b/);
+    expect(stackGreeting(stack(3), who)).toMatch(/\b3\b/);
+  });
+});
+
+describe("headerText: the roles line stays", () => {
+  it("keeps the roles line beside the greeting", () => {
+    expect(headerText("One thing is waiting on you.", "Owner, unit 214 · Manager")).toEqual({
+      kicker: "Owner, unit 214 · Manager",
+      description: "One thing is waiting on you.",
+    });
+  });
+  it("is exactly today's header without a greeting", () => {
+    expect(headerText(null, "Owner, unit 214 · Manager")).toEqual({ kicker: "", description: "Owner, unit 214 · Manager" });
+    expect(headerText(null, undefined)).toEqual({ kicker: "", description: undefined });
+    expect(headerText("All quiet.", null)).toEqual({ kicker: "", description: "All quiet." });
   });
 });
