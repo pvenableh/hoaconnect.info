@@ -16,8 +16,8 @@
  * What is written, and what is not:
  *   - Every fact goes through the chat tools' rules (`screenLearned`: never
  *     about a member, a household or a unit; never a password, code, card or
- *     account number), is kept with `money` as the model flagged it (a role that
- *     cannot see money cannot read it back), `written_by` assistant,
+ *     account number), is never a money fact (a pass nobody watches can't check the
+ *     owner may read it back, so it is dropped), `written_by` assistant,
  *     `learned_via` recap or nightly, and `reviewed_at` empty, so it shows on
  *     the review page as "Learned overnight" until someone has seen it.
  *   - Every memory is the conversation owner's own (scope "me"). A private chat
@@ -66,7 +66,7 @@ const MESSAGE_ROWS_READ = 3000;
 export interface OrgLearnReport {
   organization: string;
   /** Why nothing was sent for this community, when nothing was. */
-  skipped?: "ai_off" | "memory_off" | "background_off" | "ceiling" | "none_quiet";
+  skipped?: "demo" | "ai_off" | "memory_off" | "background_off" | "ceiling" | "none_quiet";
   considered: number;
   queued: number;
   /** Conversations left out: person's switch off, already handled, tried too often, or no room today. */

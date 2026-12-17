@@ -186,6 +186,13 @@ describe("what learned facts may keep (pure)", () => {
     expect(r.refused).toBe(3);
   });
 
+  it("drops a fact the model flagged as money", async () => {
+    const { screenLearned } = await import("#core/shared/ai/background");
+    const r = screenLearned({ recap: "r", facts: [{ fact: "Dues rise 5 percent.", kind: "decision", about_type: "community", about_label: null, money: true }] });
+    expect(r.facts).toEqual([]);
+    expect(r.refused).toBe(1);
+  });
+
   it("refuses a secret, in a fact or in the recap", async () => {
     const { screenLearned } = await import("#core/shared/ai/background");
     const r = screenLearned({
@@ -245,6 +252,7 @@ describe("the guard", () => {
     ["the assistant off", { modules: { ai_ask: false } }, "ai_off"],
     ["memory off", { ai_memory_enabled: false }, "memory_off"],
     ["background off", { ai_background_enabled: false }, "background_off"],
+    ["a demo community", { is_demo: true }, "demo"],
   ])("%s: not allowed, and nothing is read", async (_n, over, why) => {
     const { backgroundVerdictFor } = await import("#core/server/utils/ai-background-guard");
     expect(await backgroundVerdictFor(org(over as any), NOW)).toMatchObject({ allowed: false, why });
@@ -295,6 +303,7 @@ describe("sending a batch", () => {
     ["memory off", { ai_memory_enabled: false }, "memory_off"],
     ["background off", { ai_background_enabled: false }, "background_off"],
     ["a ceiling of 0", { ai_background_daily_cap: 0 }, "ceiling"],
+    ["a demo community", { is_demo: true }, "demo"],
   ])("%s: no batch, no reads of conversations, no rows", async (_n, over, why) => {
     conversation("c1", "u1", 50);
     log = [];
@@ -390,11 +399,14 @@ describe("collecting a batch", () => {
     expect(wasWalletTouched()).toBe(false);
   });
 
-  it("the nightly pass writes learned_via nightly, and keeps the money flag", async () => {
+  it("the nightly pass writes learned_via nightly, and never a money fact", async () => {
     queue("c1", "u1", "nightly");
-    batchResults.b1 = [ok("c1", { recap: "r", facts: [{ fact: "The reserve study is due in March.", kind: "decision", about_type: "document", about_label: null, money: true }] })];
+    batchResults.b1 = [ok("c1", { recap: "r", facts: [
+      { fact: "The reserve study is due in March.", kind: "decision", about_type: "document", about_label: null, money: false },
+      { fact: "The roof fund holds 40k.", kind: "fact", about_type: "community", about_label: null, money: true },
+    ] })];
     await run();
-    expect(tables.ai_memories.map((m) => [m.kind, m.learned_via, m.money])).toEqual([["recap", "nightly", false], ["decision", "nightly", true]]);
+    expect(tables.ai_memories.map((m) => [m.kind, m.learned_via, m.money])).toEqual([["recap", "nightly", false], ["decision", "nightly", false]]);
   });
 
   it("the resident and secret refusals hold on what a batch brings back", async () => {
@@ -488,6 +500,7 @@ describe("collecting a batch", () => {
     ["AI off", { modules: { ai: false } }],
     ["memory off", { ai_memory_enabled: false }],
     ["background off", { ai_background_enabled: false }],
+    ["marked as a demo", { is_demo: true }],
   ])("a community that turned %s while it ran gets nothing written", async (_n, over) => {
     queue("c1");
     batchResults.b1 = [ok("c1", GOOD)];

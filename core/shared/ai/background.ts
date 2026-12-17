@@ -29,7 +29,7 @@ export const BATCH_GIVE_UP_MS = 26 * 60 * 60 * 1000;
 export const MAX_FAILED_TRIES = 2;
 
 /** The org fields a verdict reads (plus the feature fields `readOrgsWithFeatures` adds). */
-export const BACKGROUND_ORG_FIELDS = ["ai_memory_enabled", "ai_background_enabled", "ai_background_daily_cap"] as const;
+export const BACKGROUND_ORG_FIELDS = ["ai_memory_enabled", "ai_background_enabled", "ai_background_daily_cap", "is_demo"] as const;
 
 /**
  * The org's ceiling today: its own number when set (0 or more), else the default
@@ -48,7 +48,7 @@ export const capIsDefault = (field: unknown): boolean => {
   return !Number.isFinite(n) || n < 0;
 };
 
-export type BackgroundWhy = "ai_off" | "memory_off" | "background_off" | "ceiling";
+export type BackgroundWhy = "demo" | "ai_off" | "memory_off" | "background_off" | "ceiling";
 
 export interface BackgroundVerdict {
   allowed: boolean;
@@ -66,6 +66,8 @@ export interface BackgroundVerdict {
  */
 export function switchOff(org: Record<string, any> | null | undefined): Exclude<BackgroundWhy, "ceiling"> | null {
   if (!org) return "ai_off";
+  // The platform pays, and a demo community would cost money every night.
+  if (org.is_demo === true) return "demo";
   if (!featureIsOn(org as any, "ai_ask")) return "ai_off";
   if (org.ai_memory_enabled === false) return "memory_off";
   if (org.ai_background_enabled === false) return "background_off";
@@ -180,8 +182,13 @@ export function screenLearned(raw: unknown, max = LEARN_MAX_FACTS): { recap: str
       refused += 1;
       continue;
     }
+    // Never a money fact: a pass nobody watches cannot check the owner may read it back (C4 refuses it too).
+    if (f?.money === true) {
+      refused += 1;
+      continue;
+    }
     const kind = (["fact", "preference", "instruction", "decision"] as const).includes(f?.kind) ? f.kind : "fact";
-    facts.push({ fact, kind, about_type, about_label: about_type ? about_label : null, money: f?.money === true });
+    facts.push({ fact, kind, about_type, about_label: about_type ? about_label : null, money: false });
   }
   return { recap, facts, refused };
 }
