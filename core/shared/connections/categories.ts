@@ -176,7 +176,14 @@ export interface BankFeedAdapter extends AdapterBase {
   syncTransactions(cursor: string | null): Promise<BankSyncPage>;
   /** Stop the provider's billing for this connection and drop its access. */
   removeItem(): Promise<void>;
+  /**
+   * Ask the provider for an on-demand refresh (Stripe only; Plaid leaves it
+   * out). Answers the account ids it asked for.
+   */
+  refresh?(feature: BankRefreshFeature): Promise<{ readonly asked: readonly string[] }>;
 }
+
+export type BankRefreshFeature = "transactions" | "balance";
 
 // ── Accounting ──────────────────────────────────────────────────────────────
 

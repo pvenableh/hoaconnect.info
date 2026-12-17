@@ -4,7 +4,7 @@
  * its adapter for one category.
  *
  * Registered: the demo adapter, Swiftlane (step 3), Verkada (step 5), Plaid
- * (bank feed) and QuickBooks (accounting, OAuth only). A provider that is not registered cannot be
+ * and Stripe Financial Connections (bank feed) and QuickBooks (accounting, OAuth only). A provider that is not registered cannot be
  * added (the create route answers 400 `provider_unavailable`), so no token is
  * ever stored for something HOA Connect cannot read.
  *
@@ -18,6 +18,9 @@ import type { ConnectionCredentials } from "#core/server/utils/connection-secret
 import { demoAccessAdapter, demoAccountingAdapter, demoBankAdapter, demoCameraAdapter } from "./demo";
 import { plaidAdapter, plaidConfigFromRuntime } from "./plaid";
 import { quickbooksAdapter } from "./quickbooks";
+import { fcSealedOf, stripeFcAdapter } from "./stripe-fc";
+import { fcStripeForMode } from "./stripe-fc-platform";
+import { ProviderFailure } from "./call";
 import { quickbooksConfigFromRuntime } from "#core/server/quickbooks/oauth";
 import { swiftlaneAdapter } from "./swiftlane";
 import { verkadaAdapter } from "./verkada";
@@ -108,6 +111,19 @@ const plaid: AdapterEntry = {
   },
 };
 
+const stripeFc: AdapterEntry = {
+  provider: "stripe_fc",
+  // Sealed by the connect route as `{ mode, customer, accounts }` from a
+  // Session read from Stripe; never typed in.
+  credentialFields: [],
+  addable: false,
+  create: (_category, { credentials, signal }) => {
+    const sealed = fcSealedOf(credentials);
+    if (!sealed) throw new ProviderFailure("provider_auth");
+    return stripeFcAdapter(sealed, { stripe: fcStripeForMode(sealed.mode), signal });
+  },
+};
+
 const quickbooks: AdapterEntry = {
   provider: "quickbooks",
   // Tokens come only from Intuit's sign-in, sealed as
@@ -128,6 +144,7 @@ const registry = new Map<ConnectionProvider, AdapterEntry>([
   [swiftlane.provider, swiftlane],
   [verkada.provider, verkada],
   [plaid.provider, plaid],
+  [stripeFc.provider, stripeFc],
   [quickbooks.provider, quickbooks],
 ]);
 
