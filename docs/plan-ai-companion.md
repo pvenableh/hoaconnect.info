@@ -185,6 +185,7 @@ Nothing under `app/components/ui/` is touched. New parts are built from the `App
 
 - C1: merged (`e6c1a001`). Dry run: 40 changes (2 collections, 29 fields, 9 relations). **Not applied.** After the apply: `pnpm generate:types`, diff against the hand-written types, then `pnpm snapshot:layout`.
 - C6: merged (`70fbaa9e`, `a92e0c55`). 24 spend marks, 5 free marks, `audit:ai-marks` at zero. The panel has not been looked at in a browser; C12 walks it.
+- C7: merged (`2a9f5b6d`, `45e4e8b3`). Not looked at in a browser; C12 walks the mark's fit at 375px.
 
 ### What differs from this plan
 
@@ -193,6 +194,7 @@ Nothing under `app/components/ui/` is touched. New parts are built from the `App
 - `ai_background_daily_cap` is in credits per UTC day. Empty means 40 credits ($0.04) for each active staff member; 0 stops it. C11's guard must read it that way.
 - `written_by` is `person` or `assistant`; §4 gave no values.
 - C6: "Start fresh" carries the person's last three questions, not a summary, so no paid call hides behind it. Publishing a document or report spends about a credit on search indexing and is left unmarked: nobody asked for AI there.
+- C7: a page counts cards about its records, and cards with no record whose action belongs to it (`core/shared/ai/waiting.ts`). Money, documents and settings have no cards. Pages with no title (Messages) have no mark. The trust dial was not in Settings, so it was added to Setup > Features. `GET /api/ai/actions/trust` has no caller left.
 
 ## 7. How it is run
 
