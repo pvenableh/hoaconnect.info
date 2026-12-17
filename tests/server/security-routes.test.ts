@@ -419,6 +419,16 @@ describe("GET events/:id/photo", () => {
     expect(views()).toEqual([expect.objectContaining({ kind: "event_photo", subject: PHOTO_ID })]);
   });
 
+  it("feed=1: the photo as the feed shows it writes no row (the feed page's own row covers it)", async () => {
+    const { body, headers } = await call("photo", { feed: "1" }, PHOTO_ID);
+    expect(body.subarray(1, 4).toString("ascii")).toBe("PNG");
+    expect(headers).toMatchObject({ "Cache-Control": "private, no-store" });
+    expect(views()).toEqual([]);
+    // Anything but 1 is a photo read on its own, and logged.
+    await call("photo", { feed: "0" }, PHOTO_ID);
+    expect(views()).toEqual([expect.objectContaining({ kind: "event_photo", subject: PHOTO_ID })]);
+  });
+
   it("an event without a photo: 404 no_photo, nothing logged", async () => {
     // The demo's evt ids without a photo: find one from the feed.
     const { body } = await call("events", { perPage: "100" });

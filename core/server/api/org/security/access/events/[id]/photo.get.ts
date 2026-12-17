@@ -1,5 +1,5 @@
 /**
- * GET /api/org/security/access/events/:id/photo?orgId|slug&near
+ * GET /api/org/security/access/events/:id/photo?orgId|slug&near&feed
  * (docs/spec-connections.md, "Routes"): the entry photo's bytes, straight from
  * the provider, `Cache-Control: private, no-store`. Never cached here either.
  *
@@ -7,6 +7,13 @@
  * module; the `connection_access` add-on (402). Logs `event_photo` with the
  * event id as the subject before answering. An event without a photo answers
  * 404 `no_photo` and logs nothing (nothing was shown).
+ *
+ * `feed=1`: the photo as the Activity feed shows it, beside its entry. The
+ * feed page that listed the entry was logged once (`event_list`), and that row
+ * covers the photos on it, so this read writes no row of its own (Peter,
+ * 2026-12-17: the feed shows its photos up front; one row per page, not one
+ * per face). Who may ask is unchanged. Without `feed`, a photo read on its own
+ * is still logged.
  *
  * `near` (optional): where the event's page started in the feed
  * ((page - 1) × perPage), for a provider that must look the event up again
@@ -33,7 +40,8 @@ export default defineEventHandler(async (event) => {
   const photo = await withConnection(caller.row, (a) => (a as AccessControlAdapter).eventPhoto(id, { near }));
   if (!photo) throw createError({ statusCode: 404, statusMessage: "This entry has no photo.", data: { reason: "no_photo" } });
 
-  await logAccessView(caller, "event_photo", id);
+  const q = getQuery(event).feed;
+  if (q !== "1" && q !== 1) await logAccessView(caller, "event_photo", id);
   setResponseHeader(event, "Content-Type", photo.contentType);
   setResponseHeader(event, "Cache-Control", "private, no-store");
   setResponseHeader(event, "X-Content-Type-Options", "nosniff");

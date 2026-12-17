@@ -18,10 +18,15 @@
   method). It never reads further by itself: "Load more" does.
 
   The door filter's list (GET doors, logged as `door_list`) is read only when
-  the filter is opened, never with the tab. An entry's photo is fetched only
-  when its tile is pressed (logged as `event_photo`), with where its page
-  started in the feed (`near`), so a provider without a single-event read can
-  find it again. A photo opened once stays on its tile until the page is left.
+  the filter is opened, never with the tab.
+
+  Photos show with the feed: each entry that has one fetches it as its page
+  arrives, a few at a time. The page's own logged view covers them (`feed=1`
+  on the photo route), so there is one row per page of the feed and none per
+  photo. Each read carries where its page started in the feed (`near`), so a
+  provider without a single-event read can find it again. Pressing a photo
+  opens it larger from what was already fetched. Photos are dropped when the
+  page is left.
 
   Each entry with a person shows their unit, matched to the community's
   (docs/spec-connections.md, "Units and members").
@@ -77,6 +82,7 @@ async function load(more = false) {
     source.value = res.connection;
     lastPageEmpty.value = res.events.length === 0;
     loadedOnce.value = true;
+    showPhotos(res.events);
   } catch (e) {
     if (mine !== seq) return;
     const err = connectionErrorOf(e, "Door activity could not be loaded.");
@@ -138,39 +144,65 @@ async function onDoorOpen(open: boolean) {
   }
 }
 
-// ── The photo, on click only ────────────────────────────────────────────────
-// A photo opened once is kept (as an object URL) for its tile and for opening
-// it again without a second logged read; all are dropped when the page is left.
+// ── Photos, shown with the feed ─────────────────────────────────────────────
+// Fetched as each page arrives, four at a time, and kept as object URLs until
+// the page is left. The feed page's own view row covers them.
+const PHOTOS_AT_ONCE = 4;
 const photos = reactive(new Map<string, string>());
-const photoFor = ref<AccessEvent | null>(null);
-const photoOpen = ref(false);
-const photoError = ref<string | null>(null);
-const photoLoading = ref(false);
-const photoUrl = computed(() => (photoFor.value ? (photos.get(photoFor.value.id) ?? null) : null));
+const photoFailed = reactive(new Map<string, string>());
+const waiting: AccessEvent[] = [];
+const asked = new Set<string>();
+let fetching = 0;
+let left = false;
 
-async function fetchPhoto() {
-  const e = photoFor.value;
-  if (!e || photos.has(e.id)) return;
-  photoError.value = null;
-  photoLoading.value = true;
-  try {
-    const blob = await api.eventPhoto(e.id, nearOf.get(e.id) ?? null);
-    photos.set(e.id, URL.createObjectURL(blob));
-  } catch (err) {
-    const said = connectionErrorOf(err, "The photo could not be opened.");
-    if (said.hidden) return emit("hidden");
-    photoError.value = said.reason === "no_photo" ? "This entry has no photo." : said.message;
-  } finally {
-    photoLoading.value = false;
+function showPhotos(list: readonly AccessEvent[]) {
+  for (const e of list) {
+    if (!e.hasPhoto || asked.has(e.id)) continue;
+    asked.add(e.id);
+    waiting.push(e);
+  }
+  pump();
+}
+function pump() {
+  while (!left && fetching < PHOTOS_AT_ONCE && waiting.length) {
+    const e = waiting.shift()!;
+    fetching++;
+    void fetchPhoto(e).finally(() => {
+      fetching--;
+      pump();
+    });
   }
 }
+async function fetchPhoto(e: AccessEvent) {
+  photoFailed.delete(e.id);
+  try {
+    const blob = await api.eventPhoto(e.id, nearOf.get(e.id) ?? null);
+    if (left) return;
+    photos.set(e.id, URL.createObjectURL(blob));
+  } catch (err) {
+    const said = connectionErrorOf(err, "The photo could not be loaded.");
+    if (said.hidden) {
+      left = true;
+      waiting.length = 0;
+      return emit("hidden");
+    }
+    photoFailed.set(e.id, said.reason === "no_photo" ? "This entry has no photo." : said.message);
+  }
+}
+
+// Pressing a photo opens it larger, from what the feed already fetched.
+const photoFor = ref<AccessEvent | null>(null);
+const photoOpen = ref(false);
+const photoUrl = computed(() => (photoFor.value ? (photos.get(photoFor.value.id) ?? null) : null));
+const photoError = computed(() => (photoFor.value ? (photoFailed.get(photoFor.value.id) ?? null) : null));
 function openPhoto(e: AccessEvent) {
   photoFor.value = e;
-  photoError.value = null;
   photoOpen.value = true;
-  void fetchPhoto();
+  if (photoFailed.has(e.id)) void fetchPhoto(e);
 }
 onBeforeUnmount(() => {
+  left = true;
+  waiting.length = 0;
   for (const url of photos.values()) URL.revokeObjectURL(url);
   photos.clear();
 });
@@ -276,7 +308,7 @@ const nameOf = (e: AccessEvent) => e.person?.name ?? (e.result === "motion" ? "S
       <template v-else>
         <ul v-if="shown.length" class="divide-y" :aria-busy="loading" data-testid="access-events">
           <li v-for="e in shown" :key="e.id" class="p-4 flex gap-4" :data-event="e.id" :data-result="e.result">
-            <!-- allow-raw-button: the entry's photo tile, a square that becomes the photo -->
+            <!-- allow-raw-button: the entry's photo tile, a square that is the photo -->
             <button
               v-if="e.hasPhoto"
               type="button"
@@ -286,10 +318,11 @@ const nameOf = (e: AccessEvent) => e.person?.name ?? (e.result === "motion" ? "S
               @click="openPhoto(e)"
             >
               <img v-if="photos.get(e.id)" :src="photos.get(e.id)" alt="" class="size-full object-cover" />
-              <template v-else>
-                <Icon name="lucide:image" class="size-5" aria-hidden="true" />
-                <span>View photo</span>
+              <template v-else-if="photoFailed.has(e.id)">
+                <Icon name="lucide:image-off" class="size-5" aria-hidden="true" />
+                <span>Try again</span>
               </template>
+              <span v-else class="size-full animate-pulse t-bg-subtle" role="status" aria-label="Loading the photo" />
             </button>
             <span v-else class="access-tile" aria-hidden="true"><Icon :name="resultOf(e.result).icon" class="size-6 opacity-40" /></span>
 
@@ -342,29 +375,25 @@ const nameOf = (e: AccessEvent) => e.person?.name ?? (e.result === "motion" ? "S
     </div>
 
     <p class="text-xs t-text-muted text-center">
-      <Icon name="lucide:scroll-text" class="size-3.5 inline -mt-0.5 mr-1" aria-hidden="true" />Opening a photo is logged.
+      <Icon name="lucide:scroll-text" class="size-3.5 inline -mt-0.5 mr-1" aria-hidden="true" />Each page of the feed you read is logged, with its photos.
       <template v-if="source?.label"> From {{ source.label }}.</template>
     </p>
 
     <AppBottomSheet v-model:open="photoOpen" title="Entry photo" :description="photoFor ? `${nameOf(photoFor)} · ${photoFor.door} · ${when(photoFor.at)}` : ''" size="sm">
       <div class="py-4 space-y-3" data-testid="access-photo">
-        <div v-if="photoLoading" class="py-12 flex justify-center"><span class="spinner-ios" role="status" aria-label="Opening the photo" /></div>
+        <img v-if="photoUrl" :src="photoUrl" alt="The photo taken at this entry" class="w-full rounded-xl t-bg-subtle object-contain max-h-[60dvh]" />
         <div v-else-if="photoError" class="space-y-3" role="alert">
           <p class="text-sm text-destructive">{{ photoError }}</p>
-          <AppButton v-if="photoError !== 'This entry has no photo.'" variant="outline" size="sm" @click="fetchPhoto">Try again</AppButton>
+          <AppButton v-if="photoFor && photoError !== 'This entry has no photo.'" variant="outline" size="sm" @click="fetchPhoto(photoFor)">Try again</AppButton>
         </div>
-        <img v-else-if="photoUrl" :src="photoUrl" alt="The photo taken at this entry" class="w-full rounded-xl t-bg-subtle object-contain max-h-[60dvh]" />
-        <p class="text-xs t-text-muted flex items-center gap-1">
-          <Icon name="lucide:scroll-text" class="size-3.5" aria-hidden="true" />
-          Opening a photo is logged, with your name and the time.
-        </p>
+        <div v-else class="py-12 flex justify-center"><span class="spinner-ios" role="status" aria-label="Loading the photo" /></div>
       </div>
     </AppBottomSheet>
   </section>
 </template>
 
 <style scoped>
-/* The entry's leading tile: its photo once opened, else a way to open it. */
+/* The entry's leading tile: its photo, or the result's mark when it has none. */
 .access-tile {
   flex-shrink: 0;
   width: 5rem;

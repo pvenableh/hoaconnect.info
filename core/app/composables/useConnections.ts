@@ -225,14 +225,15 @@ export const useConnections = () => {
   const doors = () => call<AccessDoors>(`${access}/doors`, { query: orgParam() });
 
   /**
-   * An entry's photo as a Blob (logged as `event_photo`). Fetched rather than
-   * put in an <img src> so a refusal (503 view_not_logged, 502 provider_*)
-   * reaches the page as a sentence instead of a broken image. The caller
-   * makes an object URL and revokes it when the photo closes.
+   * An entry's photo as a Blob, as the Activity feed shows it beside the
+   * entry (`feed=1`: covered by the feed page's own `event_list` row, so no
+   * row per photo). Fetched rather than put in an <img src> so the session
+   * and a refusal are handled here. The caller makes an object URL and
+   * revokes it when the feed is left.
    */
   const eventPhoto = (id: string, near?: number | null) =>
     call<Blob>(`${access}/events/${encodeURIComponent(id)}/photo`, {
-      query: { ...orgParam(), ...(near ? { near } : {}) },
+      query: { ...orgParam(), feed: 1, ...(near ? { near } : {}) },
       responseType: "blob",
     });
 

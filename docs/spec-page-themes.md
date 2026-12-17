@@ -22,6 +22,15 @@ This replaces `spec-pages.md` "Pages › Viewer", where a members' page renders 
 
 ## 1. Themed rendering
 
+> **Changed 2026-12-17 (operator).** The look follows who the page is for. A **public** page wears the
+> community's site theme, as below. A **members-only** page (members, owners, tenants, board) is drawn in
+> the workspace: the `auth` layout, `AppPageHeader`, the app's own tokens
+> (`app/components/pages/CommunityPageViewPage.vue`), with the same block components at the workspace's
+> scale. The route picks by the page's visibility; a signed-in member's "not available" is the workspace's,
+> a visitor's the site's. Custom sections (`core/shared/pages/custom.ts`) follow the same rule, since they
+> are built from the page blocks' pieces. Where the text below says "every page" or "whatever its
+> visibility", read "every public page".
+
 **Every page renders in the community's site theme** (`classic`, `modern`, `luxury`; its `mode` and
 `palette`), with the landing's header, type, colours and footer, whatever its visibility.
 

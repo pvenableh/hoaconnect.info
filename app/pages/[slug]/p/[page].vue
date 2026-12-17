@@ -1,8 +1,10 @@
 <script setup lang="ts">
 /**
  * A community's page, /[slug]/p/<page> (docs/spec-pages.md, "Pages" › Viewer;
- * Decided 6, 7; docs/spec-page-themes.md §1). One address, one look: every page
- * renders in the community's public site theme. Two reads:
+ * Decided 6, 7; docs/spec-page-themes.md §1). One address, and the look
+ * follows who the page is for: a public page wears the community's public
+ * site theme; a members-only page is drawn in the workspace, as one of the
+ * signed-in pages. Two reads:
  *
  *  - Signed out: GET /api/public/pages/:orgSlug/:pageSlug, rendered on the
  *    server with SEO. Anything but a published public
@@ -70,13 +72,22 @@ const { data: organization } = await useAsyncData(
   () => requestFetch<any>("/api/hoa/find", { query: { slug: slug.value } }).catch(() => null)
 );
 
-// "Not available" wears the theme too, when the community was found.
-useCommunitySiteTheme(() => organization.value);
-
 const read = computed(() => (loaded.value?.kind === "missing" ? null : loaded.value?.read ?? null));
 const visibility = computed(() => (read.value?.page as { visibility?: string } | undefined)?.visibility ?? (loaded.value?.kind === "public" ? "public" : null));
 const isPublic = computed(() => visibility.value === "public");
 const isWorkspaceUser = computed(() => !!user.value && (isMemberOfCurrentDomain.value || isAdminOfCurrentDomain.value));
+
+/**
+ * site: a public page in the community's site theme, and a visitor's "not
+ * available". workspace: a members-only page, and a member's "not available".
+ */
+const shell = computed<"site" | "workspace">(() => {
+  if (read.value) return isPublic.value ? "site" : "workspace";
+  return isWorkspaceUser.value ? "workspace" : "site";
+});
+const layoutName = computed(() => (shell.value === "workspace" ? "auth" : "auth-blank"));
+// The site theme is worn only in the site shell ("not available" too, when the community was found).
+useCommunitySiteTheme(() => (shell.value === "site" ? organization.value : null));
 
 const imageUrl = (id: string, width?: number) => pagesApi.imageUrl(id, visibility.value, width);
 const canEdit = computed(() => loaded.value?.kind === "member" && loaded.value.read.canEdit === true);
@@ -126,20 +137,26 @@ const homeLabel = computed(() => (organization.value?.name ? `Back to ${organiza
 
 <template>
   <div>
-    <NuxtLayout name="auth-blank">
-      <PageBlocksThemedPage
-        v-if="read && organization"
-        :organization="organization"
-        :slug="slug"
-        :page="read.page"
-        :blocks="read.blocks"
-        :image-url="imageUrl"
-        :edit-href="editHref"
-        :member="isWorkspaceUser"
-      />
-      <div v-else class="t-bg t-text min-h-screen">
-        <PageBlocksUnavailable :home-href="homeHref" :home-label="homeLabel" />
-      </div>
+    <NuxtLayout :name="layoutName">
+      <template v-if="shell === 'workspace'">
+        <PagesCommunityPageViewPage v-if="loaded?.kind === 'member'" :read="loaded.read" :image-url="imageUrl" :edit-href="editHref" />
+        <PageBlocksUnavailable v-else :home-href="homeHref" :home-label="homeLabel" />
+      </template>
+      <template v-else>
+        <PageBlocksThemedPage
+          v-if="read && organization"
+          :organization="organization"
+          :slug="slug"
+          :page="read.page"
+          :blocks="read.blocks"
+          :image-url="imageUrl"
+          :edit-href="editHref"
+          :member="isWorkspaceUser"
+        />
+        <div v-else class="t-bg t-text min-h-screen">
+          <PageBlocksUnavailable :home-href="homeHref" :home-label="homeLabel" />
+        </div>
+      </template>
     </NuxtLayout>
   </div>
 </template>

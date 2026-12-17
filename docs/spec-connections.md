@@ -120,7 +120,7 @@ All under `/api/org`, session required, `orgId` or `slug`, reads batched with th
 | `POST /connections/:id/test` | admin | Calls `test()`, sets `last_ok_at` or `last_error` |
 | `GET /connections/audit` | admin | The view log, paged, filters `user`, `kind`, `from`, `to`; `?format=csv` |
 | `GET /security/access/events` | see | Paged events, door and result filters; logs `event_list` |
-| `GET /security/access/events/:id/photo` | see | The photo bytes, `Cache-Control: private, no-store`; logs `event_photo` |
+| `GET /security/access/events/:id/photo` | see | The photo bytes, `Cache-Control: private, no-store`; logs `event_photo`. With `feed=1` (the Activity feed showing the photo beside its entry) it logs nothing: the feed page's `event_list` row covers its photos (operator, 2026-12-17) |
 | `GET /security/access/people` · `GET /security/access/doors` | see | Logged |
 | `GET /security/cameras` | see | Camera list; logged |
 | `GET /security/cameras/:id/snapshot` | see | JPEG, `private, no-store`; logged |
@@ -133,7 +133,7 @@ Provider failures answer 502 with `data.reason` (`provider_auth`, `provider_down
 No file under `app/components/ui` changes.
 
 - **Setup › Connections** (`/[slug]/admin/settings/connections`, admin): a card per category. Add a connection (provider, label, the provider's credential fields as password inputs, a link to where the provider issues them), Test, Pause, Replace credentials, Delete behind a confirm. The add-on state and a button to turn it on (as storage's). An **Audit** tab with the log.
-- **Building access** (`/[slug]/security` for the area's helpers and admins, and `/manage/security`): tabs **Activity** (events newest first, door and result filters, a photo opened on click with "Opening a photo is logged" beside it), **People**, **Doors**, **Cameras** (a grid of snapshots fetched when the tab opens and on Refresh, never on a timer; Live opens the vendor's player in a new tab).
+- **Building access** (`/[slug]/security` for the area's helpers and admins, and `/manage/security`): tabs **Activity** (events newest first, door and result filters, each entry's photo shown with the feed, covered by the feed page's one logged view, since 2026-12-17), **People**, **Doors**, **Cameras** (a grid of snapshots fetched when the tab opens and on Refresh, never on a timer; Live opens the vendor's player in a new tab).
 - **Nav:** admin entry `connections` in Setup; area entry `security` for helpers and admins, needing the `security` module and the area. **Module toggle** `security` in the Records group ("Building access: door activity and camera snapshots from your access and camera systems. Paid add-on").
 
 ## Ledger
