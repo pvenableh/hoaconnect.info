@@ -328,3 +328,86 @@ Open a new session in this repo, set its model to **Opus**, then paste:
 ```text
 Run docs/plan-payout-clarity.md as conductor. Read §4 to §7 only and follow the conductor rules exactly. Start 0.1 on Haiku in a fresh nested session and put the §4 questions to me in one message. When I have answered, record the answers in §6, run 0.3 on Opus, then run Phase 1 to Phase 3 to the end in fresh nested sessions on the model each package names, one writer at a time, skipping any Phase 2 package my answers rule out. Do not use Fable unless the escalation rule is met, and tell me first. Commit locally, never push, keep Stripe in test mode, and stop only for what §7 rule 2 lists.
 ```
+
+## 10. Findings from 0.1 (2026-12-17)
+
+Read-only survey, package 0.1. No feature code changed. The §5 table has no
+status column, so "done" is recorded here.
+
+### 10.1 §2 rows checked against the code
+
+| §2 row | Result | Where (file:line) |
+|---|---|---|
+| Gross credit to the member | Confirmed. The gross stays in `amount`; the owner's fee goes to `convenience_fee`, not allocated. The absorbed fee *is* allocated (the whole payment is, per test). | `core/server/api/stripe/webhook.post.ts:530` (also 682); allocations split at `webhook.post.ts:567`; `tests/server/payment-fee-booking.test.ts:145,161` |
+| Exact fee from Stripe | Confirmed. `stripe_fee` = `stripe_fee` + `tax` entries of `fee_details`, not `fee`. Also backfilled from balance transactions. | `core/shared/billing/fee-booking.ts:83` (`stripeCostOf`); written `webhook.post.ts:1154`; backfill `core/server/utils/route-payouts.ts:470-475` |
+| Refunds and disputes tracked | Confirmed, as worded. Refunds are `refund` allocations. Disputes: a flag plus payout items; the dispute fee is read at payout time only, with no stored row. | Refund rows `webhook.post.ts:825`; dispute balance txns `core/server/utils/route-payouts.ts:282-287` |
+| Each payout itemised | Confirmed, automatic payouts only. | `core/server/utils/payouts.ts:299` (`itemisePayout`), called `payouts.ts:168` and `core/server/api/org/money/payouts/[id].get.ts:43` |
+| Each payout clears to $0.00 | Confirmed. | `core/shared/billing/payout-clearing.ts:72` (`clearPayout`); called `core/shared/money/books-check.ts:821`; rule 17 at `books-check.ts:812`; rule 25 at `books-check.ts:952` |
+| Payout drill-down | Confirmed. Paths are under `app/`, and the page is under `[slug]`. | `app/pages/[slug]/admin/payouts/[id].vue`; `app/components/panels/PayoutPanel.vue` |
+| Bank deposit matched to payout | Confirmed. | `core/shared/bank/payout-match.ts`; `app/components/Bank/PayoutMatch.vue` |
+| Webhook idempotency, account guard | Confirmed. The file is `core/server/utils/stripe-event-ledger.ts` (not `core/shared/...`). | `core/server/utils/stripe-event-ledger.ts`; `core/server/api/stripe/webhook.post.ts` |
+| ACH processing, failed, returned | Confirmed. | `webhook.post.ts:431` (returned); `webhook.post.ts:639` (ACH clearing) |
+| Export for a bookkeeper | Confirmed. Also `core/server/utils/bookkeeper-pack.ts` holds the field list. | `core/shared/money/bookkeeper-pack.ts:406` |
+| **Balance transaction id stored** (Missing) | Confirmed missing. No `balance_transaction_id` field exists in `core/`, `app/` or `scripts/`. `charge.balance_transaction` is read transiently only. | `webhook.post.ts:1086-1089` |
+| **"What Stripe holds" number** (Missing) | Confirmed missing. Rule 17 checks each payout. The one `available` read is for a routed payout, not the held figure. | `core/server/utils/route-payouts.ts:309` (`readAvailableCents`), used at `route-payouts.ts:491` |
+| **Fees as an expense** (Missing) | Confirmed. `bank_fees` exists as a category; nothing writes a `bank_fee` line from Stripe. | `core/shared/finance/categories.ts:23`; `core/shared/bank/row-lines.ts:75` |
+
+**Row that is slightly wrong.** Line 90 of §2 says `STRIPE_CONNECT_FEE_PERCENT`
+has "nothing" reading it. It is still read in two places: the public runtime
+config (`core/nuxt.config.ts:347,405`) feeds the display-only percentage in
+`app/components/Settings/ConnectPayoutsCard.vue:113`. No server fee calculation
+reads it; `tests/server/paymentintent.test.ts:278` asserts that. The §1.6 removal
+should therefore also touch `ConnectPayoutsCard.vue` and the public config key.
+The config and docs locations listed in §5 1.6 are confirmed: `.env.example:103`,
+`docs/stripe-setup.md:32`, `docs/connect-activation-runbook.md:112`,
+`docs/stripe-account-checklist.md:58,99`, `.github/workflows/billing-worker.yml:49`.
+
+### 10.2 Reads of the three fee columns (production code)
+
+Counts are read sites in `core/`, `app/` (no hits), excluding writes, types,
+select lists kept for a read, tests and fixtures. A select list counts as one read.
+
+**`stripe_fee`: 11 read sites in 9 files**
+- `core/server/utils/payout-view.ts:114`: payout total fee (stripe + platform).
+- `core/server/utils/route-payouts.ts:76`: select list, routed payouts.
+- `core/server/utils/bookkeeper-pack.ts:16`: select list, bookkeeper pack.
+- `core/server/api/org/money/refunds/index.get.ts:27,65`: select list and `stripeFeeCents` on refunds.
+- `core/server/api/org/money/payouts/[id].get.ts:55`: select list, payout drill-down.
+- `core/shared/money/bookkeeper-pack.ts:406`: fee in the pack (skipped when the destination is direct).
+- `core/shared/funds/route-read.ts:146,248`: `feeKnown` and `stripeFeeCents`.
+- `core/shared/billing/payout-clearing.ts:88`: amount less fees, the clearing sum.
+- `core/shared/money/books-check.ts:566-575,1645`: rule 8 cap, and select list.
+- Also read by `scripts/restate-stripe-fee.ts:89,113` (one-off script).
+
+**`platform_fee`: 9 read sites in 8 files**
+- `core/server/utils/payout-view.ts:114`: payout total fee.
+- `core/server/utils/route-payouts.ts:76`: select list.
+- `core/server/utils/bookkeeper-pack.ts:16`: select list.
+- `core/server/api/org/money/payouts/[id].get.ts:55`: select list.
+- `core/shared/money/bookkeeper-pack.ts:406`: fee in the pack.
+- `core/shared/funds/route-read.ts:249`: `platformFeeCents`.
+- `core/shared/billing/payout-clearing.ts:88`: clearing sum.
+- `core/shared/money/books-check.ts:572-574,1645`: rule 8 ("no dues money in platform_fee"), and select list.
+
+**`absorbed_fee`: 2 read sites in 1 file**
+- `core/shared/money/books-check.ts:575`: rule cap, `convenience_fee + absorbed_fee`.
+- `core/shared/money/books-check.ts:1645`: select list.
+- Not counted: writes to the column (`webhook.post.ts:530,682`) and the `absorbed_fee_cents` *metadata* key read in `core/shared/billing/fee-booking.ts:33`, which is a different field.
+
+Nothing in `app/` reads these columns. Only the server, books-check and the
+funds read model use them.
+
+### 10.3 Stripe Balance API
+
+**Yes, it is called, in server code only.** Three call sites:
+- `stripe.balance.retrieve`: `core/server/utils/route-payouts.ts:309` (`readAvailableCents`, the connected account's `available` USD balance). Called from `route-payouts.ts:491`.
+- `stripe.balanceTransactions.list`: `core/server/utils/route-payouts.ts:205` (paged, since the oldest gap, to fill fees and `available_on` for routed payments).
+- `stripe.balanceTransactions.list`: `core/server/utils/payouts.ts:254` (items of an automatic payout, `payout=po_…`).
+
+No call uses a literal `/v1/balance` URL; the SDK makes them. None of them reads the
+"held by Stripe" figure (pending plus in-flight balance), which is what §2 says is missing.
+
+### 10.4 Notes for 0.3
+
+- The spec should name `readAvailableCents` (`route-payouts.ts:309`) as the one existing balance read to reuse or replace.
+- `books-check.ts:566-575` is the only place that uses `absorbed_fee` as a column; the covered-fee formula must keep that cap.
