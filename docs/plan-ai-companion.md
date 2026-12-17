@@ -1,6 +1,6 @@
 # Plan — Assistant companion: the assistant remembers, learns and follows through, as Earnest's does
 
-> Drafted 2026-12-16 on `main` at `96080f94`. Status: **in progress; the C1 schema is waiting for Peter to apply it**.
+> Drafted 2026-12-16 on `main` at `96080f94`. Status: **in progress; C1 applied 2026-12-17, C2 next**.
 > Ported from Earnest (`~/Sites/earnest/earnest`), cut down to what an HOA board needs.
 > Run by its own conductor, from `main`, one package per commit, one nested session per package.
 > Models: Sonnet builds; Opus conducts and reviews; Haiku for doc and mechanical work. **No Fable.**
@@ -183,7 +183,7 @@ Nothing under `app/components/ui/` is touched. New parts are built from the `App
 
 ### Progress
 
-- C1: merged (`e6c1a001`). Dry run: 40 changes (2 collections, 29 fields, 9 relations). **Not applied.** After the apply: `pnpm generate:types`, diff against the hand-written types, then `pnpm snapshot:layout`.
+- C1: merged (`e6c1a001`). Applied 2026-12-17 (40 changes; a second dry run finds 0). `pnpm generate:types` was run and thrown away: the hand-written C1 types already match the live schema (only descriptions differ), and the generated file drops hand-written types from other work whose schema is not live (`HoaMinutesSignature`, `PhoneLine` and others). Layout snapshot refreshed.
 - C6: merged (`70fbaa9e`, `a92e0c55`). 24 spend marks, 5 free marks, `audit:ai-marks` at zero. The panel has not been looked at in a browser; C12 walks it.
 - C7: merged (`2a9f5b6d`, `45e4e8b3`). Not looked at in a browser; C12 walks the mark's fit at 375px.
 - C8: merged (`91b07385`, `ece3083d`, `ad0d9a6d`, `d021c475`). Not looked at in a browser; C12 opens a board-note draft in Communications and checks who it is addressed to.
