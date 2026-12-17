@@ -10,9 +10,11 @@
  *
  *   - any account `disconnected`: its row is marked, and it leaves the sealed
  *     list so the others keep syncing;
- *   - every account `disconnected`, or one `inactive`: the connection is
- *     `failing` (the card offers Reconnect; a connection has no
- *     `disconnected` status, and its rows are kept);
+ *   - no account left `active` (every one `disconnected`, `inactive` or
+ *     gone): the connection is `failing` (the card offers Reconnect; a
+ *     connection has no `disconnected` status, and its rows are kept). One
+ *     inactive account among active ones leaves the row `active`, as the
+ *     sync does (spec §5.2): it gives no rows and the others sync;
  *   - `deactivates_on` is the earliest date Stripe expects over the accounts.
  *
  * Nothing of Stripe's text, the cursor or a secret is logged or answered. A
@@ -171,7 +173,7 @@ async function applyState(row: ConnectionRow, orgId: string, sealed: FcSealed, f
     if (mark.length) await directus.request(updateItems("bank_accounts" as any, mark, { status: "disconnected" } as any, { fields: ["id"] } as any));
   }
 
-  const broken = !kept.length || states.some((s) => s.state === "needs_relink");
+  const broken = !states.some((s) => s.state === "active" && kept.includes(s.id));
   const deactivatesOn = states.map((s) => s.deactivatesOn).filter((d): d is string => !!d).sort()[0] ?? null;
   const patch: Record<string, unknown> = {};
   if ((row.deactivates_on ?? null) !== deactivatesOn) patch.deactivates_on = deactivatesOn;

@@ -319,16 +319,33 @@ describe("the adapter", () => {
     expect(parseCursor(page.nextCursor).refs).toEqual({ [A]: "fctxnref_Old" });
   });
 
-  it("an inactive or disconnected account gives provider_auth, read before any list", async () => {
+  it("an inactive or disconnected account gives no rows and the others sync; none active gives provider_auth", async () => {
     for (const name of ["account.inactive", "account.disconnected"]) {
-      const a = fixture(name);
-      const fake = fakeStripe({ [a.id]: a }, () => stripeError(400, { type: "invalid_request_error" }));
-      const adapter = stripeFcAdapter(sealed([a.id]), { stripe: fake.stripe });
-      const e = await adapter.syncTransactions(null).catch((x) => x);
+      const dead = { ...fixture(name), id: "fca_TestDeadAcct0001" };
+      // Dead first, then A: the dead one is skipped unlisted and undescribed, A's rows come through.
+      const fake = fakeStripe({ [dead.id]: dead, [A]: fixture("account.active") }, (p) =>
+        p.account === A ? { ...fixture("transactions.list"), has_more: false } : stripeError(400, { type: "invalid_request_error" }),
+      );
+      const adapter = stripeFcAdapter(sealed([dead.id, A]), { stripe: fake.stripe });
+      const first = await adapter.syncTransactions(null);
+      expect(first.modified).toEqual([]);
+      expect(first.accounts).toEqual([]);
+      expect(first.hasMore).toBe(true);
+      const second = await adapter.syncTransactions(first.nextCursor);
+      expect(second.modified).toHaveLength(fixture("transactions.list").data.length);
+      expect(second.hasMore).toBe(false);
+      expect(parseCursor(second.nextCursor).refs[dead.id]).toBeUndefined();
+      expect(fake.lists.map((l) => l.account)).toEqual([A]);
+      expect(await adapter.test()).toEqual({ ok: true });
+
+      // Alone (or with a gone one), nothing is active: the row needs re-linking.
+      const lone = fakeStripe({ [dead.id]: dead }, () => stripeError(400, { type: "invalid_request_error" }));
+      const only = stripeFcAdapter(sealed([dead.id, "fca_TestMissing00001"]), { stripe: lone.stripe });
+      const e = await only.syncTransactions(null).catch((x) => x);
       expect(e).toBeInstanceOf(ProviderFailure);
       expect(failureReasonOf(e)).toBe("provider_auth");
-      expect(fake.lists).toEqual([]);
-      expect(await adapter.test()).toMatchObject({ ok: false, reason: "provider_auth" });
+      expect(lone.lists).toEqual([]);
+      expect(await only.test()).toMatchObject({ ok: false, reason: "provider_auth" });
     }
   });
 

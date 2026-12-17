@@ -41,6 +41,10 @@ async function dropFcAccounts(mode: StripeMode, ids: readonly string[]): Promise
   }
 }
 
+/** The ids worth subscribing: not those Stripe already reports `inactive` or `disconnected`. */
+export const subscribable = (accounts: readonly FcAccount[]): string[] =>
+  accounts.filter((a) => a.status !== "inactive" && a.status !== "disconnected").map((a) => a.id);
+
 export async function subscribeFc(mode: StripeMode, ids: readonly string[]): Promise<void> {
   for (const account of ids) await subscribe({ account, mode });
 }
@@ -101,7 +105,7 @@ export async function reconnectFc(orgId: string, connectionId: string, sessionId
     if (match) taken.set(a.id, match);
   }
 
-  await subscribeFc(old.mode, ids);
+  await subscribeFc(old.mode, subscribable(accounts));
 
   const specs: Record<string, ReadSpec> = {};
   [...taken.values()].forEach((m, i) => {

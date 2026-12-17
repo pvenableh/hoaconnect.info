@@ -22,7 +22,7 @@ export default defineEventHandler(async (event) => {
   if (!row) refuseBank(404, "not_found");
 
   const run = await runSync(row, { manual: true });
-  if (!run.ran) {
+  if (!run.ran && "retryAfterSeconds" in run) {
     setResponseHeader(event, "Retry-After", run.retryAfterSeconds);
     refuseBank(429, "sync_too_soon", { retryAfterSeconds: run.retryAfterSeconds });
   }

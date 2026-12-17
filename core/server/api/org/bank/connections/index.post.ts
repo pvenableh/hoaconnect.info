@@ -29,7 +29,7 @@ import { exchangePublicToken } from "#core/server/connections/plaid-platform";
 import { plaidAdapter, plaidConfigFromRuntime } from "#core/server/connections/plaid";
 import { deleteItem } from "@directus/sdk";
 import { runSync } from "#core/server/bank/sync";
-import { fcDuplicateOrDrop, readFcConnect, reconnectFc, subscribeFc, type FcConnect } from "#core/server/bank/stripe-connect";
+import { fcDuplicateOrDrop, readFcConnect, reconnectFc, subscribable, subscribeFc, type FcConnect } from "#core/server/bank/stripe-connect";
 import { fcCredentials } from "#core/server/connections/stripe-fc";
 import { sealedColumnsOf } from "#core/server/connections/admin";
 import {
@@ -121,7 +121,8 @@ export default defineEventHandler(async (event) => {
     undo = fc.undo;
     try {
       secret = sealedColumnsOf(orgId, fcCredentials({ mode: fc.mode, customer: fc.customer, accounts: fc.accounts.map((a) => a.id) }), []);
-      await subscribeFc(fc.mode, fc.accounts.map((a) => a.id));
+      // An account Stripe already reports closed is sealed (it may come back) but not subscribed.
+      await subscribeFc(fc.mode, subscribable(fc.accounts));
     } catch (e) {
       await undo();
       throw e;

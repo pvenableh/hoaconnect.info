@@ -172,11 +172,17 @@ describe("financial_connections.account.*", () => {
     expect(connection().deactivates_on).toBeNull();
   });
 
-  it("deactivated fails the row; a late copy of it after the bank came back changes nothing; reactivated clears the date and syncs", async () => {
+  it("deactivated fails the row once no account is active; a late copy after the bank came back changes nothing; reactivated clears the date and syncs", async () => {
     fc.accounts[A] = fixture("account.inactive");
     fc.accounts[A].id = A;
     await deliver("deactivated", A);
+    // B still active: the row stays active and keeps syncing B (spec §5.2).
+    expect(connection()).toMatchObject({ status: "active" });
+    expect(sealedAccounts()).toEqual([A, B]);
+    fc.accounts[B] = { ...fixture("account.inactive"), id: B };
+    await deliver("deactivated", B);
     expect(connection()).toMatchObject({ status: "failing", last_error: expect.any(String) });
+    fc.accounts[B] = account(B);
 
     fc.accounts[A] = account(A);
     connection().deactivates_on = "2027-01-12";

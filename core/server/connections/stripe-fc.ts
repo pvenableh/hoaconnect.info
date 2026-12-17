@@ -9,10 +9,13 @@
  * Every call races the withConnection signal (an abort rejects with an
  * AbortError, `provider_timeout` in call.ts). Stripe's errors are read only
  * for their status and code; nothing of their text is kept, logged or passed
- * on. Failures:
- *   - an account `inactive` or `disconnected` (read before listing: the list
- *     error on such an account has no code), or `resource_missing`:
+ * on. An account that is not `active` (read before listing: the list error
+ * on such an account has no code) contributes no rows and the others sync
+ * (spec §5.2); the 3.2 webhook drops a disconnected one from the sealed list.
+ * Failures:
+ *   - no sealed account active (each `inactive`, `disconnected` or gone):
  *     `provider_auth` (the row needs re-linking);
+ *   - `resource_missing` on a call: `provider_auth`;
  *   - 401 / 403 (our key): `provider_down`, logged as configuration;
  *   - 429, 5xx, network, an answer not shaped as expected: `provider_down`.
  */
@@ -146,11 +149,25 @@ export function stripeFcAdapter(sealed: FcSealed, opts: FcAdapterOptions): BankF
   const retrieve = async (id: string) => accountOf(await call(() => fc.accounts.retrieve(id)));
   const ids = sealed.accounts;
 
-  /** The account, refused as `provider_auth` when it is not active. */
-  const activeAccount = async (id: string) => {
-    const a = await retrieve(id);
-    if (a.status !== "active") throw new ProviderFailure("provider_auth");
-    return a;
+  /** The account as Stripe has it, or null when it is gone (`resource_missing`). */
+  const readOrGone = async (id: string): Promise<FcAccount | null> => {
+    try {
+      return await retrieve(id);
+    } catch (e) {
+      if (e instanceof ProviderFailure && e.reason === "provider_auth") return null;
+      throw e;
+    }
+  };
+  let anyActive: Promise<boolean> | null = null;
+  /** Some sealed account is active; asked once per adapter (one sync run), only when one is not. */
+  const someActive = () =>
+    (anyActive ??= (async () => {
+      for (const id of ids) if ((await readOrGone(id))?.status === "active") return true;
+      return false;
+    })());
+  /** Refused as `provider_auth` when no sealed account is active (spec §5.2). */
+  const needSomeActive = async () => {
+    if (!(await someActive())) throw new ProviderFailure("provider_auth");
   };
 
   return {
@@ -160,7 +177,7 @@ export function stripeFcAdapter(sealed: FcSealed, opts: FcAdapterOptions): BankF
     async test(): Promise<ConnectionTestResult> {
       try {
         if (!ids.length) throw new ProviderFailure("provider_auth");
-        await activeAccount(ids[0]!);
+        await needSomeActive();
         return { ok: true };
       } catch (e) {
         const f = fcFailure(e);
@@ -184,7 +201,7 @@ export function stripeFcAdapter(sealed: FcSealed, opts: FcAdapterOptions): BankF
       const empty: BankSyncPage = { added: [], modified: [], removed: [], accounts: [], nextCursor: cursorText({ ...c, run: null }), hasMore: false };
       if (!ids.length) return empty;
       const run = c.run && ids.includes(c.run.a) ? { ...c.run } : { a: ids[0]! };
-      const account = await activeAccount(run.a);
+      const read = await readOrGone(run.a);
       const next = (): BankSyncPage["nextCursor"] => cursorText(c);
       /** This account is read: on to the next one, or the pass ends. */
       const finish = (t: string | undefined) => {
@@ -192,6 +209,13 @@ export function stripeFcAdapter(sealed: FcSealed, opts: FcAdapterOptions): BankF
         const at = ids.indexOf(run.a);
         c.run = at + 1 < ids.length ? { a: ids[at + 1]! } : null;
       };
+      if (!read || read.status !== "active") {
+        // No rows, the ref kept, and not described (the sync would mark a disconnected row active again).
+        await needSomeActive();
+        finish(undefined);
+        return { ...empty, nextCursor: next(), hasMore: c.run !== null };
+      }
+      const account = read;
       const page = (rows: FcTransaction[]): BankSyncPage => ({
         ...fcPage(rows),
         accounts: [fcToPlaidAccount(account)],
@@ -244,8 +268,8 @@ export function stripeFcAdapter(sealed: FcSealed, opts: FcAdapterOptions): BankF
       const asked: string[] = [];
       const at = now();
       for (const id of ids) {
-        const a = await retrieve(id);
-        if (a.status !== "active") continue;
+        const a = await readOrGone(id);
+        if (a?.status !== "active") continue;
         const r = feature === "balance" ? a.balance_refresh : a.transaction_refresh;
         if (r?.status === "pending") continue;
         const ready = r?.next_refresh_available_at;
