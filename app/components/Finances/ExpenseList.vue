@@ -5,6 +5,7 @@
 <script setup lang="ts">
 import type { FinancesLine } from "#core/shared/reporting/finances";
 import { formatDay } from "#core/shared/ledger/entries";
+import { monthName } from "#core/shared/bank/past-summary";
 import { money } from "./money";
 
 defineProps<{ title: string; lines: FinancesLine[] | null; showVendor: boolean; board: boolean; /** A tapped vendor: the link to its page. */ vendorId?: string | null; error?: string | null; totalsOnly?: boolean }>();
@@ -26,7 +27,7 @@ const { buildOrgPath } = useOrgNavigation();
       <li v-for="(l, i) in lines" :key="i" class="flex items-baseline justify-between gap-3 py-2">
         <span class="min-w-0">
           <span class="type-body block truncate">{{ l.title }}</span>
-          <span class="type-meta">{{ formatDay(l.date) }}<template v-if="showVendor && l.vendor"> · {{ l.vendor }}</template></span>
+          <span class="type-meta">{{ l.payments != null ? monthName(l.date.slice(0, 7)) : formatDay(l.date) }}<template v-if="showVendor && l.vendor"> · {{ l.vendor }}</template></span>
         </span>
         <span class="type-body tabular-nums shrink-0">{{ money(l.amount) }}</span>
       </li>
