@@ -1,6 +1,6 @@
 # Plan — Assistant companion: the assistant remembers, learns and follows through, as Earnest's does
 
-> Drafted 2026-12-16 on `main` at `96080f94`. Status: **not started**.
+> Drafted 2026-12-16 on `main` at `96080f94`. Status: **in progress; the C1 schema is waiting for Peter to apply it**.
 > Ported from Earnest (`~/Sites/earnest/earnest`), cut down to what an HOA board needs.
 > Run by its own conductor, from `main`, one package per commit, one nested session per package.
 > Models: Sonnet builds; Opus conducts and reviews; Haiku for doc and mechanical work. **No Fable.**
@@ -183,11 +183,14 @@ Nothing under `app/components/ui/` is touched. New parts are built from the `App
 
 ### Progress
 
-Nothing started.
+- C1: merged (`e6c1a001`). Dry run: 40 changes (2 collections, 29 fields, 9 relations). **Not applied.** After the apply: `pnpm generate:types`, diff against the hand-written types, then `pnpm snapshot:layout`.
 
 ### What differs from this plan
 
-(The conductor fills this in as packages land.)
+- Packages run as sub-agents of the conducting session, each in its own worktree, not as separate app sessions.
+- C6 to C10 need no new schema, so they go ahead while C1 waits for its apply. C2 to C5 and C11 follow it.
+- `ai_background_daily_cap` is in credits per UTC day. Empty means 40 credits ($0.04) for each active staff member; 0 stops it. C11's guard must read it that way.
+- `written_by` is `person` or `assistant`; §4 gave no values.
 
 ## 7. How it is run
 
