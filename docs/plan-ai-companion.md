@@ -183,7 +183,7 @@ Nothing under `app/components/ui/` is touched. New parts are built from the `App
 
 ### Progress
 
-- C1: merged (`e6c1a001`). Applied 2026-12-17 (40 changes; a second dry run finds 0). `pnpm generate:types` was run and thrown away: the hand-written C1 types already match the live schema (only descriptions differ), and the generated file drops hand-written types from other work whose schema is not live (`HoaMinutesSignature`, `PhoneLine` and others). Layout snapshot refreshed.
+- C1: merged (`e6c1a001`). Applied 2026-12-17 (40 changes; a second dry run finds 0). `pnpm generate:types` was run and its output not kept: the hand-written C1 types already match the live schema (only descriptions differ), and the generated file reorders and loosens types across the whole file. Layout snapshot refreshed.
 - C6: merged (`70fbaa9e`, `a92e0c55`). 24 spend marks, 5 free marks, `audit:ai-marks` at zero. The panel has not been looked at in a browser; C12 walks it.
 - C7: merged (`2a9f5b6d`, `45e4e8b3`). Not looked at in a browser; C12 walks the mark's fit at 375px.
 - C8: merged (`91b07385`, `ece3083d`, `ad0d9a6d`, `d021c475`). Not looked at in a browser; C12 opens a board-note draft in Communications and checks who it is addressed to.
