@@ -21,6 +21,7 @@ import {
 import { guidedReply } from "#core/shared/ai/route";
 import type { Answer } from "#core/shared/search/intents";
 import type { Passage } from "#core/shared/search/passages";
+import type { FollowNext } from "#core/shared/ai/follow-through";
 import { failureReason } from "#core/shared/failure-reason";
 
 // Slide-over AI assistant — an ambient surface over the current page (mirrors
@@ -83,6 +84,16 @@ const input = ref("");
 const scroller = ref<HTMLElement | null>(null);
 const formatCredits = (n: number) => n.toLocaleString();
 const { buildOrgPath } = useOrgNavigation();
+// Cards one Approve Selected ran: they got one calm line together, so none gets its own.
+const quietIds = ref<string[]>([]);
+/** The person pressed a next step that asks the assistant (it carries the spend mark on the card). */
+async function onFollow(next: FollowNext) {
+  // A page was opened by the card: step aside so it can be seen.
+  if (next.kind === "open") return close();
+  if (!orgId.value || chat.isStreaming.value) return;
+  view.value = "chat";
+  await sendTurn(next.prompt, { route: "reason" });
+}
 
 const TIERS = [
   { value: "fast", label: "Quick", hint: "Fast answers" },
@@ -527,7 +538,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
                 <p class="text-sm t-text-muted">Ask the assistant to do something — draft an email, open a request, add a task — and it'll appear here for you to review before it runs.</p>
               </div>
               <template v-else>
-                <AiWaitingList v-if="aiActions.pending.value.length" :actions="aiActions" :scope="waitingScope" />
+                <AiWaitingList v-if="aiActions.pending.value.length" :actions="aiActions" :scope="waitingScope" @batch-approved="(ids) => (quietIds = [...quietIds, ...ids])" />
                 <p v-else class="type-meta px-1" data-nothing-waiting>Nothing is waiting for you.</p>
                 <div v-if="aiActions.actions.value.some((a) => a.status !== 'pending')" class="space-y-2">
                   <p class="text-[11px] uppercase tracking-wide font-semibold t-text-muted pt-1">History</p>
@@ -536,10 +547,14 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
                     :key="a.id"
                     :action="a"
                     :busy="aiActions.isBusy(a.id)"
+                    :siblings="aiActions.actions.value"
+                    :quiet="quietIds.includes(a.id)"
+                    can-ask
                     @approve="(id) => attempt(aiActions.approve(id))"
                     @reject="(id) => attempt(aiActions.reject(id))"
                     @undo="(id) => attempt(aiActions.undo(id))"
                     @edit="(id, payload) => attempt(aiActions.edit(id, payload))"
+                    @follow="onFollow"
                   />
                 </div>
               </template>

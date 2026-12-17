@@ -18,6 +18,8 @@ export interface AiActionRow {
   entity_type?: string | null;
   entity_id?: string | null;
   date_created?: string | null;
+  date_updated?: string | null;
+  conversation?: string | null;
   requested_by?: { first_name?: string; last_name?: string } | null;
   approved_by?: { first_name?: string; last_name?: string } | null;
 }

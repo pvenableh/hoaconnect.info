@@ -91,6 +91,33 @@ describe("Waiting for you", () => {
     expect(toast.success).toHaveBeenCalledWith("Approved 2 cards");
   });
 
+  it("says one calm line for the whole batch, tells the panel which cards ran, and runs nothing more", async () => {
+    pendingRows.value = [row("a"), row("b"), row("c")];
+    approveMany.mockImplementationOnce(async () => {
+      // The queue is reread after the batch: the cards now carry what they did.
+      pendingRows.value = pendingRows.value.map((r) => ({
+        ...r,
+        status: "executed",
+        action_type: r.id === "c" ? "create_request" : "create_task",
+        result: r.id === "c" ? { requestId: "r9" } : {},
+      }));
+      return { approved: 3, rejected: 0, failed: 0, held: 0, results: ["a", "b", "c"].map((id) => ({ id, status: "executed" })) };
+    });
+    const { w, inner } = await mount();
+    await boxes(w)[0].setValue(true);
+    pendingRows.value = [row("a"), row("b"), row("c")];
+    await boxes(w)[0].setValue(true);
+    await w.find("[data-approve-selected]").trigger("click");
+    await flushPromises();
+    expect(toast.success).toHaveBeenCalledTimes(1);
+    const [head, extra] = vi.mocked(toast.success).mock.calls[0] as any[];
+    expect(head).toBe("Approved 3 cards");
+    expect(extra.description).toMatch(/^One thing could come next: open the request/);
+    expect(extra.description).toMatch(/I chose it because it costs nothing/);
+    expect(inner.emitted("batch-approved")?.[0]).toEqual([["a", "b", "c"]]);
+    expect(actions.approve).not.toHaveBeenCalled();
+  });
+
   it("tells a partial result card by card and keeps the reasons on screen", async () => {
     pendingRows.value = [row("a"), row("b"), row("c")];
     approveMany.mockResolvedValueOnce({

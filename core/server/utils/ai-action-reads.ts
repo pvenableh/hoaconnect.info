@@ -40,7 +40,7 @@ export function actionListSpec(orgId: string, q: ActionListQuery): ReadSpec {
     fields: [
       "id", "action_type", "status", "category", "risk", "outbound",
       "payload", "preview", "result", "error_message", "title",
-      "entity_type", "entity_id", "date_created", "date_updated",
+      "entity_type", "entity_id", "date_created", "date_updated", "conversation",
       "requested_by.first_name", "requested_by.last_name",
       "approved_by.first_name", "approved_by.last_name",
     ],

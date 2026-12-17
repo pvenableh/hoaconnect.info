@@ -17,6 +17,7 @@
 import { toast } from "vue-sonner";
 import type { AiActionRow, AiBulkResult } from "#core/app/composables/useAiActions";
 import { inWaitingScope, isOutboundType, waitingFirst, type WaitingScope } from "#core/shared/ai/waiting";
+import { batchFollowLine } from "#core/shared/ai/follow-through";
 import { failureReason } from "#core/shared/failure-reason";
 
 const props = defineProps<{
@@ -24,6 +25,11 @@ const props = defineProps<{
   actions: ReturnType<typeof useAiActions>;
   /** What the person was looking at; its cards come first. */
   scope?: WaitingScope;
+}>();
+
+const emit = defineEmits<{
+  /** The cards one Approve Selected ran, so the host does not give each its own next-step line. */
+  (e: "batch-approved", ids: string[]): void;
 }>();
 
 const scope = computed<WaitingScope>(() => props.scope ?? { kind: "all" });
@@ -74,11 +80,13 @@ interface Outcome {
   approved: number;
   held: { id: string; title: string; reason: string }[];
   failed: { id: string; title: string; reason: string }[];
+  /** One calm sentence for the whole batch, in place of a line per card. */
+  calm: string;
 }
 const outcome = ref<Outcome | null>(null);
 const titleOf = (id: string) => props.actions.actions.value.find((a) => a.id === id)?.title || "A card";
 
-function describe(res: AiBulkResult, titles: Record<string, string>): Outcome {
+function describe(res: AiBulkResult, titles: Record<string, string>, calm: string): Outcome {
   const named = (r: { id: string; error?: string }, fallback: string) => ({
     id: r.id,
     title: titles[r.id] || "A card",
@@ -88,6 +96,7 @@ function describe(res: AiBulkResult, titles: Record<string, string>): Outcome {
     approved: res.results.filter((r) => r.status === "executed").length,
     held: res.results.filter((r) => r.status === "held").map((r) => named(r, "Approve this one on its own card.")),
     failed: res.results.filter((r) => r.status === "failed").map((r) => named(r, "It couldn't be approved.")),
+    calm,
   };
 }
 
@@ -102,9 +111,16 @@ const approveSelected = () =>
       const res = await props.actions.approveMany(ids);
       if (!res) return;
       picked.value = [];
-      outcome.value = describe(res, titles);
+      // The queue was reread, so the cards that ran carry what they did. One calm line, not one per card.
+      const ranIds = res.results.filter((r) => r.status === "executed").map((r) => r.id);
+      const calm = batchFollowLine(ranIds.map((id) => props.actions.actions.value.find((a) => a.id === id)));
+      if (ranIds.length) emit("batch-approved", ranIds);
+      outcome.value = describe(res, titles, calm);
       if (!outcome.value.failed.length && !outcome.value.held.length) {
-        toast.success(outcome.value.approved === 1 ? "Approved 1 card" : `Approved ${outcome.value.approved} cards`);
+        const said = calm.replace(/^Approved \d+\.\s*/, "");
+        const head = outcome.value.approved === 1 ? "Approved 1 card" : `Approved ${outcome.value.approved} cards`;
+        if (said) toast.success(head, { description: said });
+        else toast.success(head);
         outcome.value = null;
       }
     } catch (e: any) {
@@ -158,6 +174,7 @@ const summary = computed(() => {
 
     <div v-if="outcome" class="rounded-lg border t-border p-3 space-y-1" role="status" data-waiting-outcome>
       <p class="type-body">{{ summary }}</p>
+      <p v-if="outcome.calm" class="type-meta" data-outcome-calm>{{ outcome.calm.replace(/^Approved \d+\.\s*/, "") }}</p>
       <ul v-if="outcome.failed.length || outcome.held.length" class="space-y-0.5">
         <li v-for="f in outcome.failed" :key="f.id" class="type-meta" data-outcome-failed>{{ f.title }}: {{ f.reason }}</li>
         <li v-for="h in outcome.held" :key="h.id" class="type-meta" data-outcome-held>{{ h.title }}: {{ h.reason }}</li>

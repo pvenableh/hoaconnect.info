@@ -5,6 +5,8 @@
 // covered without a per-type template. (Phase 4.)
 import type { AiActionRow } from "#core/app/composables/useAiActions";
 import { isAutoExpired } from "#core/shared/ai/actions";
+import { followThrough, type FollowNext } from "#core/shared/ai/follow-through";
+import { isLetterType } from "#core/shared/ai/letter";
 import { sanitizeRichText } from "#core/shared/rich-text";
 
 const props = defineProps<{
@@ -15,11 +17,19 @@ const props = defineProps<{
    * for: false, or a throw, keeps the editor open with the text.
    */
   onEdit?: (id: string, payload: Record<string, any>) => unknown;
+  /** The other cards the host holds, so a follow-up already made is not offered twice. */
+  siblings?: AiActionRow[];
+  /** The host can send the assistant a request: only then is an "ask" next step offered. */
+  canAsk?: boolean;
+  /** Say nothing after the decision (a batch was approved and said one thing for all). */
+  quiet?: boolean;
 }>();
 const emit = defineEmits<{
   (e: "approve", id: string): void;
   (e: "reject", id: string): void;
   (e: "undo", id: string): void;
+  /** The person pressed the next step. A page opens on its own; the host runs a request to the assistant. */
+  (e: "follow", next: FollowNext): void;
 }>();
 const editSaving = useSaving();
 /** Which button was pressed, so `busy` is drawn on it alone. */
@@ -29,6 +39,16 @@ function press(verb: "approve" | "reject" | "undo") {
   if (verb === "approve") emit("approve", props.action.id);
   else if (verb === "reject") emit("reject", props.action.id);
   else emit("undo", props.action.id);
+}
+const isLetter = computed(() => isLetterType(props.action.action_type));
+// What comes after the decision: one sentence, read from what really ran.
+const follow = computed(() =>
+  props.quiet ? null : followThrough(props.action, { siblings: props.siblings, canAsk: props.canAsk, now: Date.now() })
+);
+const { buildOrgPath } = useOrgNavigation();
+function followNext(next: FollowNext) {
+  if (next.kind === "open") navigateTo(buildOrgPath(next.to));
+  emit("follow", next);
 }
 const showsSaving = (verb: "approve" | "reject" | "undo") => !!props.busy && !editSaving.active.value && pressed.value === verb;
 watch(() => props.busy, (b) => !b && (pressed.value = null));
@@ -119,20 +139,21 @@ const showBody = ref(false);
 
         <!-- Read view -->
         <template v-if="!editing">
-          <dl v-if="previewLines.length" class="mt-1.5 space-y-0.5">
+          <AiLetterCard v-if="isLetter" :action="action" />
+          <dl v-else-if="previewLines.length" class="mt-1.5 space-y-0.5">
             <div v-for="l in previewLines" :key="l.label" class="flex gap-1.5 text-xs">
               <dt class="t-text-muted shrink-0">{{ l.label }}:</dt>
               <dd class="t-text truncate">{{ l.value }}</dd>
             </div>
           </dl>
-          <div v-if="bodyText" class="mt-1.5">
+          <div v-if="bodyText && !isLetter" class="mt-1.5">
             <!-- allow-raw-button: a text link under the action summary -->
             <button type="button" class="text-xs text-primary hover:underline" @click="showBody = !showBody">
               {{ showBody ? "Hide" : "Show" }} content
             </button>
             <div v-if="showBody" class="mt-1 rounded-lg t-bg-subtle p-2 text-xs t-text max-h-48 overflow-y-auto whitespace-pre-wrap break-words" v-html="bodyText" />
           </div>
-          <p v-if="note" class="mt-1.5 text-[11px] t-text-muted italic">{{ note }}</p>
+          <p v-if="note && !isLetter" class="mt-1.5 text-[11px] t-text-muted italic">{{ note }}</p>
           <p v-if="action.error_message" class="mt-1.5 text-[11px] text-red-600">{{ action.error_message }}</p>
         </template>
 
@@ -145,6 +166,17 @@ const showBody = ref(false);
           </div>
         </div>
       </div>
+    </div>
+
+    <!-- After the decision: the one next step, or that it is finished. -->
+    <div v-if="follow && !editing" class="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 border-t t-border" data-follow-through :data-tone="follow.tone">
+      <p class="type-meta t-text flex-1 min-w-0" role="status">{{ follow.text }}</p>
+      <span v-if="follow.next" class="inline-flex items-center gap-1.5">
+        <AppButton type="button" size="sm" variant="ghost" :disabled="busy" data-follow-next @click="followNext(follow.next)">
+          {{ follow.next.label }}
+        </AppButton>
+        <AiSpendMark v-if="follow.next.kind === 'ask'" />
+      </span>
     </div>
 
     <!-- Controls -->

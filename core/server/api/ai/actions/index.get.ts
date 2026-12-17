@@ -31,7 +31,7 @@ export default defineEventHandler(async (event) => {
   const fields = [
     "id", "action_type", "status", "category", "risk", "outbound",
     "payload", "preview", "result", "error_message", "title",
-    "entity_type", "entity_id", "date_created", "date_updated",
+    "entity_type", "entity_id", "date_created", "date_updated", "conversation",
     { requested_by: ["first_name", "last_name"] },
     { approved_by: ["first_name", "last_name"] },
   ] as any;
