@@ -22,6 +22,7 @@ export default defineEventHandler(async (event) => {
   if (!parsed.success) throw fundsBodyError(parsed);
   const { orgId, fund } = parsed.data;
   const read = await readFundRows(orgId, {
+    fees: false,
     extra: {
       members: orgMembersSpec(orgId),
       ...orgGateSpecs(orgId),

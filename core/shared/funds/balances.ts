@@ -13,6 +13,12 @@
  *   balance and skipped; rows after `asOf` are skipped.
  * - Allocations under a credit memo are not money in (`isCreditMemo`, D-28):
  *   a reader that asks for `transaction.method` gets them left out.
+ * - Online payment fees the community covered (`coveredFeeEntries`,
+ *   docs/spec-payout-clarity.md §6, D-4) are Operating's money out, dated the
+ *   payment's day: Stripe took them before Operating's money was paid out.
+ *   Required, so no reader of fund balances can leave them out by accident;
+ *   pass `[]` only where there are none. They are derived, never an expense
+ *   row, so a typed `bank_fees` expense beside them is a different cost.
  */
 import { cents, fromCents } from "../money/charge-corrections";
 import { dueBetweenFunds } from "../bank/holdings";
@@ -110,11 +116,19 @@ export function operatingFundOf(funds: readonly Pick<FundRow, "id" | "kind" | "s
   return sorted[0]?.id ?? null;
 }
 
+/** A covered fee as `fundBalances` takes it (a `CoveredFeeEntry` fits): always Operating's. */
+export interface CoveredFeeRow {
+  date?: string | null;
+  amount: unknown;
+}
+
 export function fundBalances(input: {
   funds: FundRow[];
   allocations: AllocRow[];
   expenses: ExpenseRow[];
   transfers: TransferRow[];
+  /** Online payment fees the community covered (D-4): Operating's money out. */
+  coveredFees: readonly CoveredFeeRow[];
   asOf?: string;
 }): FundBalance[] {
   const asOf = day(input.asOf ?? null);
@@ -144,6 +158,10 @@ export function fundBalances(input: {
     if (e.status !== "paid") continue;
     const id = counts(e.fund, e.paid_date ?? e.expense_date);
     if (id) acc.get(id)!.out += cents(e.amount);
+  }
+  for (const c of input.coveredFees ?? []) {
+    const id = counts(null, c.date);
+    if (id) acc.get(id)!.out += cents(c.amount);
   }
   for (const t of input.transfers) {
     if (t.status !== "done" || isBankMove(t)) continue;

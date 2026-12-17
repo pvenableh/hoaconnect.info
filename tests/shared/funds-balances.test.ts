@@ -11,7 +11,7 @@ const byId = (rows: ReturnType<typeof fundBalances>) => Object.fromEntries(rows.
 describe("fundBalances", () => {
   it("opens on the books' start: a Jan 1 opening holds December inside it (4.11)", () => {
     const r = byId(
-      fundBalances({
+      fundBalances({ coveredFees: [],
         funds: [{ id: "op", name: "Operating", kind: "operating", opening_balance: "15000.00", opening_balance_date: "2026-01-01" }],
         allocations: [
           { fund: "op", kind: "payment", amount: "250.00", date: "2025-12-15" },
@@ -29,7 +29,7 @@ describe("fundBalances", () => {
     expect(isCreditMemo({ method: "card" })).toBe(false);
     expect(isCreditMemo("t1")).toBe(false);
     const r = byId(
-      fundBalances({
+      fundBalances({ coveredFees: [],
         funds,
         allocations: [
           { fund: "op", kind: "credit", amount: "300.00", date: "2026-02-03", transaction: { id: "t", method: "credit_memo" } },
@@ -44,7 +44,7 @@ describe("fundBalances", () => {
 
   it("opening balance and its date: rows before the date are inside the opening", () => {
     const r = byId(
-      fundBalances({
+      fundBalances({ coveredFees: [],
         funds,
         allocations: [
           { fund: "op", kind: "payment", amount: "200.00", date: "2025-12-31" },
@@ -59,7 +59,7 @@ describe("fundBalances", () => {
 
   it("counts only paid expenses (Q6)", () => {
     const r = byId(
-      fundBalances({
+      fundBalances({ coveredFees: [],
         funds,
         allocations: [],
         expenses: [
@@ -76,7 +76,7 @@ describe("fundBalances", () => {
 
   it("done transfers both ways; proposed and approved ones do not move money", () => {
     const r = byId(
-      fundBalances({
+      fundBalances({ coveredFees: [],
         funds,
         allocations: [],
         expenses: [],
@@ -92,13 +92,13 @@ describe("fundBalances", () => {
   });
 
   it("closed funds still report their balance", () => {
-    const r = byId(fundBalances({ funds, allocations: [{ fund: "pool", kind: "payment", amount: 40, date: "2026-02-01" }], expenses: [], transfers: [] }));
+    const r = byId(fundBalances({ coveredFees: [], funds, allocations: [{ fund: "pool", kind: "payment", amount: 40, date: "2026-02-01" }], expenses: [], transfers: [] }));
     expect(r.pool).toMatchObject({ status: "closed", balance: 40, target: null, progress: null });
   });
 
   it("a null fund reads as operating", () => {
     const r = byId(
-      fundBalances({
+      fundBalances({ coveredFees: [],
         funds,
         allocations: [{ fund: null, kind: "payment", amount: 25, date: "2026-02-01" }],
         expenses: [{ fund: null, status: "paid", amount: 10, paid_date: "2026-02-02" }],
@@ -111,7 +111,7 @@ describe("fundBalances", () => {
 
   it("refunds reduce money in; asOf leaves out later rows; sums stay to the cent", () => {
     const r = byId(
-      fundBalances({
+      fundBalances({ coveredFees: [],
         funds,
         allocations: [
           { fund: "res", kind: "payment", amount: 0.1, date: "2026-02-01" },

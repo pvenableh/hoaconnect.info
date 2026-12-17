@@ -49,6 +49,7 @@ import { lateFeeHistoryOf, lateFeeSettingsOn } from "../billing/late-fee-history
 import { buildPack, packProblems, settledMonths, type PackRows } from "./bookkeeper-pack";
 import { routePayoutsRule, routedPayoutClearing, type RouteCheckRows, type RouteRunRow } from "../funds/route-check";
 import { parsePlanChargeKey } from "../billing/payment-plan";
+import { coveredFeeEntries } from "../reporting/covered-fees";
 
 /** Two plan lines of one installment: the same payment number, else (no key) the same due date. */
 const sameInstallment = (a: { dedupe_key?: unknown; due_date?: unknown }, b: { dedupe_key?: unknown; due_date?: unknown }): boolean => {
@@ -498,11 +499,12 @@ export function checkBooks(
     push(3, households.size, failures);
   }
 
-  // 4. Σ fundBalances = the Reports tab's all-funds balance.
+  // 4. Σ fundBalances = the Reports tab's all-funds balance (covered fees in both, D-4).
   {
     const failures: BooksFailure[] = [];
     const paid = rows.expenses.filter((e) => e.status === "paid");
-    const perFund = fundBalances({ funds: rows.funds, allocations: rows.allocations as never, expenses: paid as never, transfers: rows.transfers as never })
+    const coveredFees = coveredFeesOfBooks(rows);
+    const perFund = fundBalances({ funds: rows.funds, allocations: rows.allocations as never, expenses: paid as never, transfers: rows.transfers as never, coveredFees })
       .reduce((s, b) => s + cents(b.balance), 0);
     const operating = operatingFundOf(rows.funds);
     const opening = openingBalanceFromFunds(rows.funds);
@@ -510,6 +512,7 @@ export function checkBooks(
       [
         ...incomeEntriesFromAllocations(rows.allocations as never),
         ...expenseEntriesFromExpenses(paid.map((e) => ({ amount: e.amount as number, fund: idOf(e.fund), expense_date: e.paid_date ?? e.expense_date ?? null }))),
+        ...coveredFees,
       ],
       rows.funds,
       operating,
@@ -1096,6 +1099,16 @@ function stripeHeldRule(
 }
 
 /**
+ * The online payment fees the community covered (docs/spec-payout-clarity.md
+ * §6, D-4), from the transactions the check already reads: Operating's money
+ * out in fund balances and in the report, so rules 4 and 27 see both sides
+ * the same.
+ */
+function coveredFeesOfBooks(rows: BooksRows) {
+  return coveredFeeEntries(rows.transactions as never, { operatingFundId: null, timeZone: orgTimeZone(rows.community ?? null) });
+}
+
+/**
  * Rule 27. Every done transfer says what it is; each fund's balance is the one
  * its fund moves alone give; and the one-fund report closes on it. So a bank
  * move can settle who holds whose money and never change a fund.
@@ -1109,14 +1122,16 @@ function transferKindRule(rows: BooksRows): { checked: number; failures: BooksFa
     .map((t) => ({ message: `Transfer of ${usd(cents(t.amount))}${t.date ? ` on ${String(t.date).slice(0, 10)}` : ""} does not say whether it moved between funds or banks`, rows: [ref(t)] }));
 
   const paid = rows.expenses.filter((e) => e.status === "paid");
+  const coveredFees = coveredFeesOfBooks(rows);
   const balancesWith = (transfers: readonly BooksTransfer[]) =>
-    fundBalances({ funds: rows.funds, allocations: rows.allocations as never, expenses: paid as never, transfers: transfers as never });
+    fundBalances({ funds: rows.funds, allocations: rows.allocations as never, expenses: paid as never, transfers: transfers as never, coveredFees });
   const read = balancesWith(rows.transfers);
   const want = new Map(balancesWith(done.filter((t) => t.kind !== "bank_move")).map((b) => [b.fundId, cents(b.balance)]));
   const operating = operatingFundOf(rows.funds);
   const entries = [
     ...incomeEntriesFromAllocations(rows.allocations as never),
     ...expenseEntriesFromExpenses(paid.map((e) => ({ amount: e.amount as number, fund: idOf(e.fund), expense_date: e.paid_date ?? e.expense_date ?? null }))),
+    ...coveredFees,
   ];
   for (const b of read) {
     const mine = entriesForFund([...entries, ...transferEntriesForFund(rows.transfers as never, b.fundId, operating)], b.fundId, operating);

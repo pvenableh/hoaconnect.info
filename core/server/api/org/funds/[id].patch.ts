@@ -78,6 +78,8 @@ export default defineEventHandler(async (event) => {
       allocations: read.allocations.filter((a) => (a.fund?.id ?? a.fund) === id),
       expenses: read.expenses.filter((e) => (e.fund?.id ?? e.fund) === id),
       transfers: read.transfers.filter((t) => (t.from_fund?.id ?? t.from_fund) === id || (t.to_fund?.id ?? t.to_fund) === id),
+      // Operating's only (fundBalances books them there).
+      coveredFees: read.coveredFees,
     };
     const held = fundBalances({ funds: funds as FundRow[], ...mine }).find((b) => b.fundId === id)?.balance ?? 0;
     const entry = buildFundClosedEntry({

@@ -51,6 +51,8 @@ export default defineEventHandler(async (event) => {
     expenses: [...read.expenses, ...(read.committed ?? [])].map((e: any) => ({
       id: e.id, fund: e.fund, status: e.status, amount: fundMoney(e.amount) ?? 0, paid_date: e.paid_date ?? null, expense_date: e.expense_date ?? null,
     })),
+    // Online payment fees the community covered (D-4): Operating's money out, in the balance and the report alike.
+    coveredFees: read.coveredFees.map((c) => ({ date: c.date, direction: c.direction, amount: c.amount, category: c.category, label: c.label, fund: null })),
     unidentified: needsNameOf(read.unnamed),
     opening: line ? { ...line, adjustedSince: line.adjustedSince.map((a) => ({ ...a, fund: a.fundId ? (fundName.get(a.fundId) ?? null) : null })) } : null,
   };

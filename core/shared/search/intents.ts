@@ -19,6 +19,7 @@ import { featureIsOn } from "../features/feature-state";
 import type { SearchViewer } from "./viewer";
 import { plainText } from "./terms";
 import { fundBalances } from "../funds/balances";
+import { coveredFeesFromRows } from "../reporting/covered-fees";
 import { monthName } from "../finance/month-totals";
 import { summariseMoney } from "../money/summary";
 import { localIsoDate, orgTimeZone } from "../org-timezone";
@@ -40,6 +41,7 @@ export type FactKey =
   | "fundAllocations"
   | "fundExpenses"
   | "fundTransfers"
+  | "fundFeeTransactions"
   | "monthAllocations"
   | "monthCharges"
   | "decisions"
@@ -515,13 +517,15 @@ export const INTENTS: QuickIntent[] = [
     ],
     module: "funds",
     requires: "money",
-    reads: ["funds", "fundAllocations", "fundExpenses", "fundTransfers"],
+    reads: ["funds", "fundAllocations", "fundExpenses", "fundTransfers", "fundFeeTransactions"],
     answer: ({ facts, q }) => {
       const balances = fundBalances({
         funds: (facts.funds ?? []) as any,
         allocations: (facts.fundAllocations ?? []) as any,
         expenses: (facts.fundExpenses ?? []) as any,
         transfers: (facts.fundTransfers ?? []) as any,
+        // Online payment fees the community covered (D-4): Operating's money out.
+        coveredFees: coveredFeesFromRows(facts.fundFeeTransactions),
       }).filter((b) => b.status === "active");
       const kind = /\breserves?\b/i.test(q) ? "reserve" : /\boperating\b/i.test(q) ? "operating" : /special assessment/i.test(q) ? "special_assessment" : null;
       const named = kind ? balances.filter((b) => b.kind === kind) : balances;

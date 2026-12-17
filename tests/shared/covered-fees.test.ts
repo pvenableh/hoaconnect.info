@@ -5,7 +5,9 @@
  * derived line is Σ covered, and a typed month shows only its own figure.
  */
 import { describe, expect, it } from "vitest";
-import { coveredFeeCents, coveredFeeEntries, type CoveredFeeTransaction } from "#core/shared/reporting/covered-fees";
+import { coveredFeeCents, coveredFeeEntries, coveredFeesFromRows, type CoveredFeeTransaction } from "#core/shared/reporting/covered-fees";
+import { fundBalances } from "#core/shared/funds/balances";
+import { entriesSinceFundOpenings, expenseEntriesFromExpenses, openingBalanceFromFunds, summarize } from "#core/shared/reporting/ledger";
 import { buildFinances, type FinancesInput } from "#core/shared/reporting/finances";
 
 const OP = "f-op";
@@ -108,5 +110,74 @@ describe("§6.3: no double count", () => {
 
   it("they are Operating's: picking another fund drops them", () => {
     expect(build({ fund: "f-res" }).moneyOut).toBe(0);
+  });
+});
+
+describe("D-4: covered fees lower Operating's fund balance, once", () => {
+  // The §6.3 month again: five covered payments and a typed $15.00 bank fee under bank_fees.
+  const payments = [
+    tx(103, 3.29, { convenience_fee: "3.00" }),
+    tx(300, 9),
+    tx(200, 6.1, { date_created: "2027-03-20T15:00:00Z" }),
+    tx(253, 7.64),
+    tx(503, 4.02, { convenience_fee: "3.00" }),
+    tx(203, 1.62, { platform_fee: "1.38", convenience_fee: "3.00" }),
+    tx(400, null),
+  ];
+  const sumCovered = 29 + 900 + 610 + 764 + 102;
+  const funds = [
+    { id: OP, name: "Operating", kind: "operating", status: "active", opening_balance: "1000.00", opening_balance_date: null, date_created: "2026-01-01" },
+    { id: "f-res", name: "Reserve", kind: "reserve", status: "active", opening_balance: "500.00", opening_balance_date: null, date_created: "2026-01-01" },
+  ];
+  const allocations = [
+    { fund: OP, kind: "payment", amount: "1559.00", date: "2027-03-10" },
+    { fund: "f-res", kind: "payment", amount: "200.00", date: "2027-03-10" },
+  ];
+  const bankFee = { id: "e-bank", status: "paid", title: "Monthly service fee", amount: "15.00", category: "bank_fees", fund: null, paid_date: "2027-03-31", expense_date: "2027-03-31", vendor: "First Bank", vendor_ref: null };
+  const coveredFees = coveredFeeEntries(payments, { operatingFundId: null, timeZone: TZ });
+  const balances = (over: Partial<Parameters<typeof fundBalances>[0]> = {}) =>
+    Object.fromEntries(fundBalances({ funds, allocations, expenses: [bankFee], transfers: [], coveredFees, ...over }).map((b) => [b.fundId, b]));
+
+  it("Operating's money out is the typed bank fee plus Σ covered, each counted once", () => {
+    const b = balances();
+    expect(b[OP]!.moneyOut).toBe((1500 + sumCovered) / 100);
+    expect(b[OP]!.balance).toBe((100000 + 155900 - 1500 - sumCovered) / 100);
+    // Only Operating moves: the reserve is what it was without them.
+    expect(b["f-res"]).toEqual(balances({ coveredFees: [] })["f-res"]);
+  });
+
+  it("matches the Finances figure for the month: fund money out = Bank and processing fees", () => {
+    const fin = buildFinances({ viewer: "board", today: "2027-06-15", startMonth: 1, funds: FUNDS, allocations: [], expenses: [bankFee] as any[], requestTypes: new Map(), coveredFees, month: "2027-03" } as FinancesInput);
+    expect(balances()[OP]!.moneyOut).toBe(fin.byCategory.find((r) => r.category === "bank_fees")?.total);
+  });
+
+  it("the report closes on the sum of the fund balances (books rule 4) with the fees on both sides", () => {
+    const entries = entriesSinceFundOpenings(
+      [
+        { date: "2027-03-10", direction: "in", amount: 1559, category: "dues", fund: OP },
+        { date: "2027-03-10", direction: "in", amount: 200, category: "dues", fund: "f-res" },
+        ...expenseEntriesFromExpenses([{ amount: 15, fund: null, expense_date: "2027-03-31" }]),
+        ...coveredFees,
+      ],
+      funds as never,
+      OP,
+    );
+    const all = summarize(entries, openingBalanceFromFunds(funds as never)).closingBalance;
+    const perFund = Object.values(balances()).reduce((s, b) => s + Math.round(b.balance * 100), 0);
+    expect(Math.round(all * 100)).toBe(perFund);
+  });
+
+  it("respects the opening balance date and asOf like any other row", () => {
+    // Opening dated after the payments: the fees are inside it.
+    const later = balances({ funds: funds.map((f) => (f.id === OP ? { ...f, opening_balance_date: "2027-03-15" } : f)) });
+    expect(later[OP]!.moneyOut).toBe((1500 + 610) / 100); // only the Mar 20 fee and the Mar 31 bank fee
+    // As of Mar 15: the Mar 20 fee and the Mar 31 typed fee are not yet out.
+    expect(balances({ asOf: "2027-03-15" })[OP]!.moneyOut).toBe((sumCovered - 610) / 100);
+  });
+
+  it("reads the community's time zone from the shared read's rows", () => {
+    const [e] = coveredFeesFromRows([{ ...tx(300, 9, { date_created: "2027-03-01T06:00:00Z" }), organization: { timezone: "America/Los_Angeles" } }]);
+    expect(e).toMatchObject({ date: "2027-02-28", amount: 9, fund: null, category: "bank_fees" });
+    expect(coveredFeesFromRows(undefined)).toEqual([]);
   });
 });

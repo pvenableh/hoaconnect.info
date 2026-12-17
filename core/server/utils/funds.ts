@@ -12,6 +12,7 @@ import { z } from "zod";
 import { orgGateOf } from "./addons";
 import { featureOn } from "#core/shared/finance/levels";
 import { operatingFundOf, type FundRow } from "#core/shared/funds/balances";
+import { coveredFeeTxSpec, coveredFeesFromRows, type CoveredFeeEntry } from "#core/shared/reporting/covered-fees";
 
 export const FUND_KINDS = ["operating", "reserve", "special_assessment", "other"] as const;
 export type FundKind = (typeof FUND_KINDS)[number];
@@ -45,6 +46,8 @@ export interface FundRows {
   allocations: any[];
   expenses: any[];
   transfers: any[];
+  /** Online payment fees the community covered (D-4): pass to `fundBalances`. Empty when narrowed to a fund other than Operating. */
+  coveredFees: CoveredFeeEntry[];
   [extra: string]: any[];
 }
 
@@ -54,10 +57,16 @@ export interface FundRows {
  * trip), and any `extra` specs riding along (the memberships, an open-charge
  * probe). With `fundId` the three row sets narrow to that fund (a null expense
  * fund reads as Operating, so Operating's expenses include those).
+ *
+ * It also reads the counted online payments (`coveredFeeTxSpec`, the read
+ * Finances takes) and returns their covered fees as `coveredFees`, Operating's
+ * money out (docs/spec-payout-clarity.md D-4): one place, so every reader of
+ * fund balances gets them. `fees: false` skips that read for a caller that
+ * computes no balance.
  */
 export async function readFundRows(
   orgId: string,
-  opts: { fundId?: string; operating?: boolean; extra?: Record<string, any> } = {}
+  opts: { fundId?: string; operating?: boolean; fees?: boolean; extra?: Record<string, any> } = {}
 ): Promise<FundRows> {
   const org = { organization: { _eq: orgId } };
   const f = opts.fundId;
@@ -90,9 +99,12 @@ export async function readFundRows(
       sort: ["-date"],
       limit: -1,
     },
+    ...(opts.fees !== false && (!f || opts.operating) ? { coveredFeeTx: coveredFeeTxSpec(orgId) } : {}),
     ...(opts.extra ?? {}),
   };
-  return (await readItemsBatch(specs as any)) as FundRows;
+  const read = (await readItemsBatch(specs as any)) as FundRows;
+  read.coveredFees = coveredFeesFromRows(read.coveredFeeTx);
+  return read;
 }
 
 type FundsClient = { request: (cmd: any) => Promise<any> };

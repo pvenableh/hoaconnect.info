@@ -5,7 +5,7 @@
  * `transactions` are the online payments whose fees the community covered
  * (docs/spec-payout-clarity.md §6.2): `coveredFeesOf` turns them into spending.
  */
-import { COVERED_FEE_TX_FIELDS, coveredFeeEntries, type CoveredFeeEntry } from "#core/shared/reporting/covered-fees";
+import { coveredFeeTxSpec, coveredFeeEntries, type CoveredFeeEntry } from "#core/shared/reporting/covered-fees";
 
 const idOf = (v: unknown): string | null =>
   v && typeof v === "object" ? (((v as { id?: unknown }).id as string | undefined) ?? null) : v ? String(v) : null;
@@ -27,19 +27,8 @@ export function financeRowSpecs(orgId: string) {
       fields: FIN_EXPENSE_FIELDS,
       limit: -1,
     },
-    // Counted online payments with Stripe's fee known (§2.2); `countsAsHeld` makes the last cut.
-    transactions: {
-      collection: "payment_transactions",
-      filter: {
-        organization: { _eq: orgId },
-        _or: [{ method: { _null: true } }, { method: { _eq: "online" } }],
-        status: { _in: ["succeeded", "refunded", "failed"] },
-        stripe_payment_intent_id: { _starts_with: "pi_" },
-        stripe_fee: { _nnull: true },
-      },
-      fields: [...COVERED_FEE_TX_FIELDS],
-      limit: -1,
-    },
+    // Counted online payments with Stripe's fee known (§2.2): the same read fund balances take.
+    transactions: coveredFeeTxSpec(orgId),
   };
 }
 

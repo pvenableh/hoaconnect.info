@@ -23,7 +23,7 @@ const allocations = [
   { id: "a2", fund: "res", kind: "payment", amount: 106.67, date: "2026-12-01", account: "chk", transaction: paidOut },
 ];
 const balanceOf = (transfers: any[]) =>
-  Object.fromEntries(fundBalances({ funds, allocations, expenses: [], transfers }).map((b) => [b.fundId, b.balance]));
+  Object.fromEntries(fundBalances({ coveredFees: [], funds, allocations, expenses: [], transfers }).map((b) => [b.fundId, b.balance]));
 
 describe("a done sweep does not move fund balances", () => {
   it("the sweep owes Reserve its share, and once moved the balances are what was allocated", () => {

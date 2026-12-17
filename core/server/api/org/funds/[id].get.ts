@@ -15,6 +15,7 @@
  */
 import { fundBalances, operatingFundOf, type FundRow } from "#core/shared/funds/balances";
 import { isBankMove } from "#core/shared/funds/bank-move";
+import { COVERED_FEE_TITLE } from "#core/shared/reporting/covered-fees";
 
 const day = (v: unknown) => (v ? String(v).slice(0, 10) : null);
 const num = (v: unknown) => fundMoney(v) ?? 0;
@@ -41,6 +42,8 @@ export default defineEventHandler(async (event) => {
     expenses: read.expenses.filter((e) => (refId(e.fund) ?? (isOperating ? id : null)) === id),
     // A bank move is not in the balance, so it is not a row either.
     transfers: read.transfers.filter((t) => (refId(t.from_fund) === id || refId(t.to_fund) === id) && !isBankMove(t)),
+    // Online payment fees the community covered (D-4): Operating's money out.
+    coveredFees: isOperating ? read.coveredFees : [],
   };
   const b = fundBalances({ funds: funds as FundRow[], ...mine }).find((x) => x.fundId === id)!;
 
@@ -77,6 +80,15 @@ export default defineEventHandler(async (event) => {
     const d = day(e.paid_date ?? e.expense_date);
     if (inside(d)) rows.push({ type: "expense", id: e.id, date: d, amount: num(e.amount), title: e.title, vendor: e.vendor ?? null });
   }
+  // Covered fees, one row a month as Finances shows them, so the list still adds up to the balance.
+  const feesByMonth = new Map<string, number>();
+  for (const c of mine.coveredFees) {
+    const d = day(c.date);
+    if (!d || !inside(d)) continue;
+    const m = `${d.slice(0, 7)}-01`;
+    feesByMonth.set(m, Math.round(((feesByMonth.get(m) ?? 0) + num(c.amount)) * 100) / 100);
+  }
+  for (const [date, amount] of feesByMonth) rows.push({ type: "expense", id: null, date, amount, title: COVERED_FEE_TITLE, vendor: null });
   for (const t of mine.transfers) {
     const out = refId(t.from_fund) === id;
     const other = nameOf.get(refId(out ? t.to_fund : t.from_fund));

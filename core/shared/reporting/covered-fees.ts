@@ -13,7 +13,7 @@
  *
  * Pure, integer cents inside; the entries carry dollars as the ledger does.
  */
-import { localIsoDate } from "../org-timezone";
+import { localIsoDate, orgTimeZone } from "../org-timezone";
 import { countsAsHeld, type HeldTransaction } from "../billing/stripe-held";
 import { heldByPayment } from "../money/books-check";
 import type { LedgerEntry } from "./ledger";
@@ -37,6 +37,28 @@ export const COVERED_FEE_TX_FIELDS = [
   "id", "status", "method", "amount", "net_amount", "convenience_fee", "fee_refunded", "stripe_fee", "platform_fee",
   "stripe_payment_intent_id", "stripe_charge_id", "qbo_id", "date_created",
 ] as const;
+
+/**
+ * The one read of counted online payments with Stripe's fee known (§2.2):
+ * Finances (`financeRowSpecs`), fund balances (`readFundRows`) and the search
+ * answer all take it, so every reader derives the same covered fees.
+ * `countsAsHeld` makes the last cut. `organization.timezone` rides along so a
+ * reader without the community row still dates each fee on the payment's day.
+ */
+export function coveredFeeTxSpec(orgId: string) {
+  return {
+    collection: "payment_transactions",
+    filter: {
+      organization: { _eq: orgId },
+      _or: [{ method: { _null: true } }, { method: { _eq: "online" } }],
+      status: { _in: ["succeeded", "refunded", "failed"] },
+      stripe_payment_intent_id: { _starts_with: "pi_" },
+      stripe_fee: { _nnull: true },
+    },
+    fields: [...COVERED_FEE_TX_FIELDS, "organization.timezone"],
+    limit: -1,
+  };
+}
 
 const centsOf = (v: unknown): number => {
   const n = typeof v === "number" ? v : typeof v === "string" && v !== "" ? Number(v) : 0;
@@ -77,4 +99,16 @@ export function coveredFeeEntries(
     });
   }
   return out;
+}
+
+
+/**
+ * Covered fees from rows read by `coveredFeeTxSpec`, dated in the community's
+ * time zone (from the row's `organization.timezone`). The fund is left null:
+ * a null fund reads as Operating everywhere (`fundBalances`, `entriesForFund`).
+ */
+export function coveredFeesFromRows(rows: readonly any[] | null | undefined): CoveredFeeEntry[] {
+  const list = (rows ?? []) as Array<CoveredFeeTransaction & { organization?: { timezone?: string | null } | string | null }>;
+  const tz = list.find((r) => r.organization && typeof r.organization === "object")?.organization as { timezone?: string | null } | undefined;
+  return coveredFeeEntries(list, { operatingFundId: null, timeZone: orgTimeZone(tz) });
 }

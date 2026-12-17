@@ -145,7 +145,7 @@ export default defineEventHandler(async (event) => {
   }
 
   const balances = new Map(
-    fundBalances({ funds: all as FundRow[], allocations: read.allocations, expenses: read.expenses, transfers: read.transfers }).map((b) => [b.fundId, b])
+    fundBalances({ funds: all as FundRow[], allocations: read.allocations, expenses: read.expenses, transfers: read.transfers, coveredFees: read.coveredFees }).map((b) => [b.fundId, b])
   );
 
   if (viewer.view === "owner") {

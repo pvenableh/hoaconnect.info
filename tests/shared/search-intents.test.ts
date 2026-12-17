@@ -89,6 +89,13 @@ describe("fund_balance", () => {
     ],
     fundExpenses: [{ id: "e1", fund: "res", status: "paid", amount: "500", paid_date: "2026-11-05" }],
     fundTransfers: [{ id: "t1", from_fund: "op", to_fund: "res", amount: "1000", status: "done", date: "2026-11-10" }],
+    // A $300 card payment the community covered: Stripe's $9.00 is Operating's money out (D-4).
+    fundFeeTransactions: [
+      {
+        id: "p1", status: "succeeded", method: null, amount: "300.00", net_amount: null, convenience_fee: "0.00", platform_fee: "0.00", stripe_fee: "9.00",
+        stripe_payment_intent_id: "pi_1", stripe_charge_id: "ch_1", date_created: "2026-11-03T15:00:00Z", organization: { timezone: "America/New_York" },
+      },
+    ],
   };
 
   it("answers the reserve fund from its rows, with its target", () => {
@@ -103,7 +110,7 @@ describe("fund_balance", () => {
 
   it("lists every open fund for a general question; a closed fund is left out", () => {
     const [a] = answer("what are our fund balances", facts, admin);
-    expect(a!.text).toBe("Operating holds $300.00; Reserve holds $53,000.00 (27% of its $200,000.00 target).");
+    expect(a!.text).toBe("Operating holds $291.00; Reserve holds $53,000.00 (27% of its $200,000.00 target).");
   });
 
   it("says so when the community has no reserve fund", () => {

@@ -75,7 +75,7 @@ export default defineEventHandler(async (event) => {
   const from = financeLevelOf(modules);
 
   const operating = operatingFundOf(read.funds as FundRow[]);
-  const fundsWithBalance = fundBalances({ funds: read.funds as FundRow[], allocations: read.allocations, expenses: read.expenses, transfers: read.transfers })
+  const fundsWithBalance = fundBalances({ funds: read.funds as FundRow[], allocations: read.allocations, expenses: read.expenses, transfers: read.transfers, coveredFees: read.coveredFees })
     .filter((b) => b.fundId !== operating)
     .map((b) => ({ name: String(read.funds.find((f) => f.id === b.fundId)?.name ?? "Fund"), cents: Math.round(b.balance * 100) }))
     .filter((f) => f.cents !== 0);

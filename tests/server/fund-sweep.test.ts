@@ -221,7 +221,7 @@ describe("the whole flow", () => {
     expect((await sweep()).items).toEqual([]);
     // 8.3: the done move is a bank move, so no fund balance counts it a second time.
     expect(isBankMove(transfers()[0]!)).toBe(true);
-    const moves = fundBalances({ funds: state.db.finance_funds as never, allocations: state.db.payment_allocations as never, expenses: [], transfers: transfers() as never });
+    const moves = fundBalances({ coveredFees: [], funds: state.db.finance_funds as never, allocations: state.db.payment_allocations as never, expenses: [], transfers: transfers() as never });
     expect(moves.map((b) => [b.fundId, b.transfersIn, b.transfersOut])).toEqual(expect.arrayContaining([[F.op, 0, 0], [F.res, 0, 0]]));
   });
 

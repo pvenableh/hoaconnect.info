@@ -18,6 +18,7 @@ import {
   delinquencyAging,
   openingBalanceFromFunds,
   toCsv,
+  type LedgerEntry,
 } from "#core/shared/reporting/ledger";
 import { fundBalances, fundCommitted, operatingFundOf, type FundRow } from "#core/shared/funds/balances";
 import { buildFinancialReportDoc } from "#core/shared/reporting/report-pdf";
@@ -36,6 +37,8 @@ const props = defineProps<{
     expenses: any[];
     /** Each charge's fund, so aging can follow the filter. */
     charges?: Array<{ id: string; fund: string | { id: string } | null }>;
+    /** Online payment fees the community covered (D-4): Operating's money out, as ledger entries. */
+    coveredFees?: LedgerEntry[];
   } | null;
 }>();
 
@@ -67,9 +70,11 @@ const entries = computed(() => {
   const income = props.fundData
     ? incomeEntriesFromAllocations(props.fundData.allocations, requestTypes.value)
     : incomeEntriesFromRequests(props.requests || []);
-  const out = expenseEntriesFromExpenses(
-    (props.expenses || []).map((e) => ({ ...e, fund: expenseFund.value.get(String(e.id)) ?? null }))
-  );
+  const out = [
+    ...expenseEntriesFromExpenses((props.expenses || []).map((e) => ({ ...e, fund: expenseFund.value.get(String(e.id)) ?? null }))),
+    // Covered fees are Operating's money out in the balance, so in the report too (D-4).
+    ...(props.fundData?.coveredFees || []),
+  ];
   // One fund's report counts its done transfers in and out (all funds: they net to zero).
   const moved = transferEntriesForFund(props.fundData?.transfers || [], activeFund.value, operatingId.value);
   // Each entry dated before its own fund's opening balance is inside it.
@@ -86,7 +91,7 @@ const fundRows = computed(() => {
   if (!props.fundData || !showFunds.value) return [];
   const d = props.fundData;
   const committed = fundCommitted({ funds: d.funds, expenses: d.expenses });
-  return fundBalances({ funds: d.funds, allocations: d.allocations, expenses: d.expenses, transfers: d.transfers })
+  return fundBalances({ funds: d.funds, allocations: d.allocations, expenses: d.expenses, transfers: d.transfers, coveredFees: d.coveredFees || [] })
     .filter((b) => !activeFund.value || b.fundId === activeFund.value)
     .map((b) => ({ ...b, committed: committed.get(b.fundId) ?? 0 }));
 });

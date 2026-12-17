@@ -420,8 +420,21 @@ the payment's `date_created` in the community's time zone, amount
 - `buildFinances` takes `coveredFees` and adds them to `spent` **before** the
   typed-year and fund filters (`reporting/finances.ts`, the `live` list), so a
   typed year or a shared past year drops them like any recorded row.
-- Fund balances (`fundBalances`), Reports and the books rules do **not** get
-  them in this plan (§9, D-4).
+- Fund balances get them too (D-4, built 2026-12-17). `coveredFeeTxSpec`
+  (`covered-fees.ts`) is the one read of counted payments: `financeRowSpecs`,
+  `readFundRows` and the search reads all take it, and `readFundRows` rides
+  it in its existing batch and returns `coveredFees`. `fundBalances` takes
+  `coveredFees` as a required input and adds each to **Operating's** money out
+  on the payment's day, skipped before Operating's `opening_balance_date` and
+  after `asOf` as any row is. Required, so a reader that forgets them fails
+  typecheck. Every reader passes them: the funds list, one fund (one row a
+  month, "Online payment fees", so its rows still add up), closing a fund,
+  the finance level, bank accounts (fund against bank), the search answer,
+  the books check (from the transactions it already reads) and the Reports
+  tab (`funds/report` returns them; the report's money out and its fund rows
+  both count them). Books rules 4 and 27 add them to both sides. Other funds
+  never change. No screen gained an element; Operating's figure is lower by
+  the fees.
 
 ### 6.3 No double count
 
@@ -615,7 +628,7 @@ Peter says otherwise.
 | D-1 | Count payouts as "with Stripe" until created or until paid? | **Both, as two parts.** Waiting ends at creation (Stripe's balance); "with Stripe now" ends at `paid` | Rule 28 can only match Stripe's balance on creation; a treasurer only sees money at the bank on arrival |
 | D-2 | Stripe-only debits (dispute fees, ACH return fees, application fee refunds): store them? | **No new storage.** Screen and pack use the routed job's stored debits; rule 28 reads Stripe fresh | Q1 and Q6 rule out new records; the read exists (`readStripeDebits`) |
 | D-3 | A one-cent difference in rule 28 | **A failure**, with causes named | The books never add a balancing line (bookkeeper pack, rule 17) |
-| D-4 | Do covered fees lower Operating's fund balance (`fundBalances`, Reports, rule 4)? | **Not in this plan.** Finances and the budget only | Nine callers would need transaction reads; plan §5 scopes 2.1 to Finances. Routing already charges the fees to Operating's payouts, so the bank is right; only the book balance of Operating stays gross. A later plan can add them to the ledger in one place. **Changed 2026-12-17: Peter said yes** (plan §6 item 7): they lower Operating's balance, built in one place |
+| D-4 | Do covered fees lower Operating's fund balance (`fundBalances`, Reports, rule 4)? | **Not in this plan.** Finances and the budget only | Nine callers would need transaction reads; plan §5 scopes 2.1 to Finances. Routing already charges the fees to Operating's payouts, so the bank is right; only the book balance of Operating stays gross. A later plan can add them to the ledger in one place. **Changed 2026-12-17: Peter said yes** (plan §6 item 7): they lower Operating's balance, built in one place. **Built 2026-12-17** (§6.2): `fundBalances` takes `coveredFees` (required) and books them to Operating; the one read is `coveredFeeTxSpec`, riding `readFundRows`' batch. Books rules 4 and 27 and the Reports tab count them on both sides |
 | D-5 | Finances date for a fee | **The payment's day** in the community's time zone | The plan says "dated by payment"; allocations carry the same day |
 | D-6 | Estimate with no payment history | **An assumed mix, said in the sentence** (bank 50%, credit card 20%, debit 10%, check 20%) | An estimate of $0 would mislead; the board can change the line |
 | D-7 | Where "Stripe's cost plus a setting" lives | **A platform default in `fee-settings.ts`, read through `FeeSettings`**; no schema field now | The same pattern as the other fee defaults: a null field means the default, so adding a per-community field later needs no data change |

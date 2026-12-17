@@ -70,7 +70,7 @@ export default defineEventHandler(async (event) => {
   if (!books) return { view: "owner", accounts: shown.map((a) => ownerAccountOut(a, trendOf(a))) };
 
   const funds = (read.funds ?? []) as FundRow[];
-  const balances = fundBalances({ funds, allocations: read.allocations ?? [], expenses: read.expenses ?? [], transfers: read.transfers ?? [] } as any);
+  const balances = fundBalances({ funds, allocations: read.allocations ?? [], expenses: read.expenses ?? [], transfers: read.transfers ?? [], coveredFees: read.coveredFees ?? [] } as any);
   const operating = operatingFundOf(funds);
   const nameOf = new Map(funds.map((f) => [f.id, (f as { name?: string | null }).name ?? null]));
   const connections = read.bankConnections ?? [];
