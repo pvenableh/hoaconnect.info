@@ -20,7 +20,10 @@ const rules = vi.fn(async (_url: string, opts: { body: Record<string, unknown> }
 vi.stubGlobal("$fetch", rules);
 // The late-fee rules come from the collection-rules route (4.6); the test answers with what ORG holds.
 const onFile = ref<Record<string, unknown> | null>(null);
-vi.stubGlobal("useFetch", () => ({ data: onFile }));
+// The fee estimate (2.3) is read when the sheet opens; the test leaves it unread, so no price shows.
+vi.stubGlobal("useFetch", (url: string) =>
+  url === "/api/org/money/fee-estimate" ? { data: ref(null), execute: vi.fn(async () => {}) } : { data: onFile, execute: vi.fn(async () => {}) },
+);
 vi.stubGlobal("useOrgNavigation", () => ({ buildOrgPath: (p: string) => `/demo${p}` }));
 vi.stubGlobal("useUnsavedWork", () => ({ guardUnsaved: () => {} }));
 
