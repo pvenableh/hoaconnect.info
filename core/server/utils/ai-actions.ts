@@ -579,6 +579,8 @@ export interface DecideInput {
   id: string;
   decision: "approve" | "reject";
   userId: string | null;
+  /** A batch rebuilds the person's lessons once after its loop, not once per card. */
+  skipLessons?: boolean;
   /** Confirms the row's org belongs to the caller (throws to deny). */
   verifyOrg: (orgId: string) => Promise<unknown> | unknown;
   /** When the caller already knows the org (the proposer), skip re-verify. */
@@ -658,7 +660,7 @@ export async function decideAiAction(input: DecideInput): Promise<DecideResult> 
 
   if (decision === "reject") {
     await directus().request(updateItem("ai_actions", id, { status: "rejected", ...nowStamp } as any));
-    if (!input.autoApproved) await rebuildLessons(userId, orgId);
+    if (!input.autoApproved && !input.skipLessons) await rebuildLessons(userId, orgId);
     return { id, status: "rejected" };
   }
 
@@ -686,13 +688,13 @@ export async function decideAiAction(input: DecideInput): Promise<DecideResult> 
       userId,
     });
 
-    if (!input.autoApproved) await rebuildLessons(userId, orgId);
+    if (!input.autoApproved && !input.skipLessons) await rebuildLessons(userId, orgId);
     return { id, status: "executed", result: stored };
   } catch (err: any) {
     await directus().request(
       updateItem("ai_actions", id, { status: "failed", error_message: err?.message || "Execution failed", ...nowStamp } as any)
     );
-    if (!input.autoApproved) await rebuildLessons(userId, orgId);
+    if (!input.autoApproved && !input.skipLessons) await rebuildLessons(userId, orgId);
     // Mark it failed, then surface the reason. proposeAction's auto-run wraps
     // this in a try/catch, so a failed auto-run simply leaves the row failed.
     throw createError({ statusCode: 422, message: err?.message || "Execution failed" });

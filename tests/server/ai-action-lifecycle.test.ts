@@ -327,6 +327,13 @@ describe("POST /api/ai/actions/bulk — it delegates approval, it does not imple
     expect(JSON.stringify(ledger)).not.toMatch(/automatic/);
   });
 
+  it("rebuilds the person's lessons once for a batch of three, not once per card", async () => {
+    rows.ai_actions = [pendingAction(), pendingAction(), pendingAction()];
+    const handler = await loadBulk();
+    await handler({ __body: { orgId: HOME, ids: rows.ai_actions.map((r) => r.id), decision: "reject" } });
+    expect(ops.filter((o) => o.op === "read" && o.collection === "ai_person_profiles")).toHaveLength(1);
+  });
+
   it("rejects without running anything", async () => {
     const a = pendingAction();
     rows.ai_actions = [a];

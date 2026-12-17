@@ -29,6 +29,7 @@
  */
 
 import { decideAiAction } from "#core/server/utils/ai-actions";
+import { rebuildLessons } from "#core/server/utils/ai-lessons";
 
 /** Enough for a full review queue, small enough that the request stays bounded. */
 const MAX_BATCH = 200;
@@ -85,6 +86,8 @@ export default defineEventHandler(async (event) => {
         userId,
         orgId,
         holdOutbound: true,
+        // Lessons are rebuilt once, after the loop.
+        skipLessons: true,
         // Identical to the single-row routes: a row from another community is a
         // 404, not a 403 — the caller learns nothing about what exists elsewhere.
         verifyOrg: (rowOrg: string) => {
@@ -104,6 +107,10 @@ export default defineEventHandler(async (event) => {
       results.push({ id, status: "failed", error: err?.message || "Failed" });
     }
   }
+
+  // One rebuild for the whole batch, when the person decided at least one card.
+  // rebuildLessons never throws.
+  if (approved + rejected + failed > 0) await rebuildLessons(userId, orgId);
 
   return { results, approved, rejected, failed, held };
 });
