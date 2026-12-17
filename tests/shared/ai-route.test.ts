@@ -224,3 +224,13 @@ describe("chat turns", () => {
     expect(toolsForTurn("Thanks. Who is the president?", ["When is the next meeting?", "Draft a notice about it"])).toBe(true);
   });
 });
+
+describe("memory verbs", () => {
+  it("asks to remember on remember, from now on, always, never, forget", async () => {
+    const { asksToRemember, memoryToolsForTurn } = await import("#core/shared/ai/route");
+    for (const t of ["Remember the gate is blue", "From now on cc the manager", "Always sign as the board", "Never email on Sunday", "Forget the pool date"]) expect(asksToRemember(t)).toBe(true);
+    expect(asksToRemember("When is the pool open?")).toBe(false);
+    expect(memoryToolsForTurn("thanks", ["Remember this"])).toBe(true);
+    expect(memoryToolsForTurn("thanks", ["hello"])).toBe(false);
+  });
+});

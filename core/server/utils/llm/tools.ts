@@ -158,3 +158,59 @@ export function getActionTools(): ToolDefinition[] {
 export function isKnownAction(name: string): boolean {
   return !!actionByKey(name) && !!ACTION_INPUTS[name];
 }
+
+// ── Remember and forget (docs/plan-ai-companion.md §3.2, §3.6) ──────────────
+// Not proposals: a memory is not a business record, so each call saves at once
+// and the person sees a receipt with Undo. They ride a turn only when the message
+// asks (asksToRemember in core/shared/ai/route.ts). Handlers: ai-memory.ts.
+
+export const REMEMBER_TOOL: ToolDefinition = {
+  name: "remember",
+  description:
+    "Saves something the person has just told you that should outlive this conversation: a fact about the community, a vendor, a project, a meeting, a space or a document; how they like something done; a standing instruction (\"always cc the manager on vendor invoices\"); or a decision. It saves at once and the person sees a receipt with Undo. Call it when the person states something durable in their own words or asks you to remember. Not for what a record already holds, small talk, or what only matters in this conversation. NEVER about a member, a resident, a household or a unit: those are refused, so do not try. NEVER for a password, code, card or account number: those are refused too. One fact per call, written to stand on its own a week from now: full names, the vendor or project, the date when it matters. When it corrects a memory you were shown, pass that memory's id as `replaces`.",
+  input_schema: {
+    type: "object",
+    properties: {
+      fact: { type: "string", description: "One or two sentences in the third person that stand on their own, 400 characters at most." },
+      kind: {
+        type: "string",
+        enum: ["fact", "preference", "instruction", "decision"],
+        description: "`instruction`: how the board wants something done from now on. `preference`: how someone likes things. `decision`: something settled. `fact`: anything else.",
+      },
+      scope: {
+        type: "string",
+        enum: ["board", "me"],
+        description: "`board` (the default): everyone who uses the staff assistant here reads it. `me`: this person only, for what is about themself or what they asked to keep private.",
+      },
+      money: { type: "boolean", description: "true when it is about prices, rates, quotes, invoices, payments or what someone owes: only roles that see money read it." },
+      about_type: {
+        type: ["string", "null"],
+        enum: ["community", "vendor", "project", "meeting", "space", "document", "resident", null],
+        description: "What it is about. `resident` means a member, owner, tenant, household or unit, and is refused. null when it is about nothing in particular.",
+      },
+      about_id: { type: ["string", "null"], description: "That record's id from the context, or null." },
+      about_label: { type: ["string", "null"], description: "That record's name as the person would say it, or null." },
+      replaces: { type: ["string", "null"], description: "The id of the memory this one corrects, like \"m12\", or null." },
+    },
+    required: ["fact", "kind", "scope", "money", "about_type", "about_id", "about_label", "replaces"],
+  },
+};
+
+export const FORGET_TOOL: ToolDefinition = {
+  name: "forget",
+  description:
+    "Marks a memory as no longer true: when the person says it is wrong or out of date, or asks you to forget it. Takes the id shown beside it in WHAT YOU REMEMBER. A person may forget their own memories; a board memory only an admin or an officer, or, for a day, the person who taught it, and the result says so when this person may not. To correct a memory rather than drop it, call remember with `replaces`.",
+  input_schema: {
+    type: "object",
+    properties: { id: { type: "string", description: "The memory's id, like \"m12\"." } },
+    required: ["id"],
+  },
+};
+
+export const MEMORY_TOOL_NAMES = ["remember", "forget"] as const;
+export const isMemoryTool = (name: string) => (MEMORY_TOOL_NAMES as readonly string[]).includes(name);
+
+/** The two memory tools. */
+export function getMemoryTools(): ToolDefinition[] {
+  return [REMEMBER_TOOL, FORGET_TOOL];
+}

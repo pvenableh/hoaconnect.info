@@ -7,6 +7,10 @@
 //   { type: "meta", conversationId, route }  — sent first so the client can resume
 //   { type: "delta", text }                  — incremental model output
 //   { type: "action", action }               — a proposal card
+//   { type: "memory", memory }               — a receipt for a remember / forget call:
+//     memory = { op: "remembered" | "forgotten", id, scope: "board" | "me", text,
+//                kind, aboutLabel, replacedId }. Sent once per successful call;
+//     the client shows "Remembered for the board: …" with Undo (a DELETE of the id).
 //   { type: "done", credits, balanceCredits, route, source, citations? }
 //   { type: "error", message }
 //
@@ -34,6 +38,7 @@ import {
   clipHistory,
   overrideFrom,
   recordsAnswer,
+  memoryToolsForTurn,
   routeQuestion,
   toolsForTurn,
   type RecordsCitation,
@@ -41,7 +46,16 @@ import {
 } from "#core/shared/ai/route";
 import { AI_PASSAGE_LIMITS } from "#core/shared/search/passages";
 import { getLlmProvider } from "#core/server/utils/llm/provider";
-import { getActionTools } from "#core/server/utils/llm/tools";
+import { getActionTools, getMemoryTools, isMemoryTool } from "#core/server/utils/llm/tools";
+import { recordMemoryLines, renderMemoryBlock } from "#core/shared/ai/memory";
+import {
+  forgetMemory,
+  memoriesFromRows,
+  memoryReadSpec as MEMORY_READ,
+  rememberMemory,
+  switchesFrom,
+  toolResultFor,
+} from "#core/server/utils/ai-memory";
 import { proposeAction } from "#core/server/utils/ai-actions";
 import { getOrgAutonomyTier } from "#core/server/utils/ai-autonomy";
 import { readMannerBlock } from "#core/server/utils/assistant-manner";
@@ -64,6 +78,9 @@ import type { SystemBlock } from "#core/server/utils/llm/types";
 const HISTORY_LIMIT = 30;
 /** Wording found records is short work. */
 const COMPOSE_MAX_TOKENS = 600;
+
+/** The record types a memory can be about, by the page's entity type. */
+const MEMORY_ABOUT_OF: Record<string, "vendor" | "project" | "meeting" | undefined> = { vendor: "vendor", project: "project", meeting: "meeting" };
 
 /** A human label for the system prompt, derived from the caller's actor hats. */
 function actorLabelFor(actors: string[]): string {
@@ -102,10 +119,14 @@ export default defineEventHandler(async (event) => {
     groups: false,
     limits: AI_PASSAGE_LIMITS,
     extra: {
-      org_name: { collection: "hoa_organizations", filter: { id: { _eq: orgId } }, fields: ["name"], limit: 1 },
+      org_name: { collection: "hoa_organizations", filter: { id: { _eq: orgId } }, fields: ["name", "ai_memory_enabled"], limit: 1 },
       // The person's stored lessons (core/server/utils/ai-lessons.ts): the turn's
       // one added read, folded into this same request.
       ...(userId ? { lessons: LESSONS_READ(userId, orgId) } : {}),
+      // What the assistant remembers (core/server/utils/ai-memory.ts): the board's
+      // and this person's own, in the same request. The person's switch rides on the
+      // lessons read (their profile row), the community's on the org read above.
+      ...(userId ? { memories: MEMORY_READ(orgId, userId) } : {}),
       // An unknown, foreign or someone else's id finds nothing, and the turn
       // starts a fresh conversation rather than leaking across tenants or
       // between colleagues (a conversation is its author's alone).
@@ -129,6 +150,11 @@ export default defineEventHandler(async (event) => {
     },
   });
   const orgName: string | null = found.extra.org_name?.[0]?.name ?? null;
+  // Off means off: nothing is read into the turn and nothing is written.
+  const memorySwitches = switchesFrom(found.extra.org_name?.[0], found.extra.lessons?.[0]);
+  const memoryOn = !!userId && memorySwitches.on;
+  const memoryViewer = { userId: String(userId ?? ""), money: found.viewer.money };
+  const memories = memoriesFromRows(found.extra.memories, memoryOn);
   let conversationId: string | null = found.extra.conversation?.[0]?.id ?? null;
   const stored: StoredTurn[] = conversationId
     ? (found.extra.history ?? [])
@@ -195,6 +221,10 @@ export default defineEventHandler(async (event) => {
   const actionsEnabled = !free && body?.allowActions !== false && toolsForTurn(message, earlierAsks);
   const autonomyTier = actionsEnabled ? await getOrgAutonomyTier(orgId) : 0;
   const actionTools = actionsEnabled ? getActionTools() : [];
+  // Remember and forget ride only when the message asks (and then for the rest
+  // of the conversation, like the action tools), and never with memory off.
+  const memoryTools = !free && memoryOn && memoryToolsForTurn(message, earlierAsks) ? getMemoryTools() : [];
+  const allTools = [...actionTools, ...memoryTools];
 
   const directus = getTypedDirectus();
 
@@ -225,14 +255,14 @@ export default defineEventHandler(async (event) => {
   }
 
   // Persist the user turn up front so it survives a mid-stream failure.
-  await directus.request(
+  const userMessage = (await directus.request(
     createItem("ai_messages", {
       organization: orgId,
       conversation: conversationId,
       role: "user",
       content: message,
     } as any)
-  );
+  )) as { id?: string } | null;
 
   // Every push runs in the background: h3 holds the first write until send()
   // has handed the stream to the response.
@@ -381,11 +411,21 @@ export default defineEventHandler(async (event) => {
     }
   }
 
+  // What the assistant remembers is per person too, so it sits here as well, after
+  // the cached org block. A memory about the record in focus rides with its dossier.
+  const memoryBlock = memories.length ? renderMemoryBlock(memories, memoryViewer) : null;
+  const focusType = allow("entity") ? MEMORY_ABOUT_OF[String(context?.entityType ?? "")] : undefined;
+  if (focusType && context?.entityId) {
+    const lines = recordMemoryLines(memories, { type: focusType, id: String(context.entityId) }, memoryViewer, memoryBlock?.ids ?? []);
+    if (lines) systemInput.push({ text: lines });
+  }
+
   // Lessons are per person, so they sit after the cached breakpoint with the
   // records and manner blocks. This is the staff assistant only; owners' Ask the
   // HOA never reads them.
   const lessonsBlock = lessonsBlockFromRows(found.extra.lessons);
   if (lessonsBlock) systemInput.push({ text: lessonsBlock });
+  if (memoryBlock) systemInput.push({ text: memoryBlock.text });
 
   // Manner goes last, after the cached breakpoint, so the cached prefix is the
   // same bytes whatever the person chose. A default adds no block at all.
@@ -416,7 +456,7 @@ export default defineEventHandler(async (event) => {
         messages: turnMessages,
         thinking: !isFast,
         effort: isFast ? undefined : "medium",
-        tools: actionTools.length ? actionTools : undefined,
+        tools: allTools.length ? allTools : undefined,
       });
       for await (const ev of stream) {
         if (ev.type === "content_block_delta" && ev.delta.type === "text_delta") {
@@ -437,10 +477,26 @@ export default defineEventHandler(async (event) => {
       // Tool round: turn each tool_use into a PROPOSAL (a pending ai_actions row),
       // emit it to the client, feed the results back, and stream the model's
       // closing prose. Capped at one tool round to keep turns bounded + cheap.
-      if (actionsEnabled && final1.stop_reason === "tool_use") {
+      if (allTools.length && final1.stop_reason === "tool_use") {
         const toolUses = (final1.content as any[]).filter((b) => b.type === "tool_use");
         const toolResults: any[] = [];
         for (const tu of toolUses) {
+          // Remember and forget are saved at once, with a receipt for the client.
+          if (isMemoryTool(tu.name)) {
+            const mctx = { orgId, userId: String(userId), actors, on: memoryOn, known: memories, conversationId, messageId: userMessage?.id ?? null };
+            const mres = memoryTools.length
+              ? tu.name === "remember"
+                ? await rememberMemory(mctx, tu.input as any)
+                : await forgetMemory(mctx, (tu.input as any)?.id)
+              : { success: false, error: "Memory is not available in this conversation." };
+            if (mres.success && (mres as any).receipt) await sse.push(JSON.stringify({ type: "memory", memory: (mres as any).receipt }));
+            toolResults.push({ type: "tool_result", tool_use_id: tu.id, ...toolResultFor(mres as any) });
+            continue;
+          }
+          if (!actionsEnabled) {
+            toolResults.push({ type: "tool_result", tool_use_id: tu.id, content: JSON.stringify({ success: false, error: "That action is not available in this conversation." }), is_error: true });
+            continue;
+          }
           const res = await proposeAction(tu.name, tu.input as any, {
             orgId,
             userId,

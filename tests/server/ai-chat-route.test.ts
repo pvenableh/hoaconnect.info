@@ -69,7 +69,12 @@ vi.mock("#core/server/utils/llm/provider", () => ({
 }));
 
 const TOOLS = [{ name: "create_task" }];
-vi.mock("#core/server/utils/llm/tools", () => ({ getActionTools: () => TOOLS }));
+const MEMORY_TOOLS = [{ name: "remember" }, { name: "forget" }];
+vi.mock("#core/server/utils/llm/tools", () => ({
+  getActionTools: () => TOOLS,
+  getMemoryTools: () => MEMORY_TOOLS,
+  isMemoryTool: (n: string) => n === "remember" || n === "forget",
+}));
 
 let proposals: any[];
 vi.mock("#core/server/utils/ai-actions", () => ({
@@ -92,6 +97,7 @@ vi.mock("#core/server/utils/ai-autonomy", () => ({
 // its history) are served from `rows` like any other read, in one request.
 let searchFound: { answers: any[]; passages: any[] };
 let searchCalls: any[];
+let viewerActors: string[];
 vi.mock("#core/server/utils/guided-search", async () => {
   const { searchViewerFrom } = await import("#core/shared/search/viewer");
   return {
@@ -105,8 +111,8 @@ vi.mock("#core/server/utils/guided-search", async () => {
       }
       return {
         q,
-        viewer: searchViewerFrom({ userId, actors: ["admin", "member"] }),
-        actors: ["admin", "member"],
+        viewer: searchViewerFrom({ userId, actors: viewerActors as any }),
+        actors: viewerActors,
         org: null,
         answers: searchFound.answers,
         passages: searchFound.passages,
@@ -158,6 +164,8 @@ const RELATIONS: Record<string, string> = { conversation: "ai_conversations" };
 function matches(row: any, filter: any): boolean {
   if (!filter) return true;
   return Object.entries(filter).every(([field, cond]: [string, any]) => {
+    if (field === "_or") return (cond as any[]).some((c) => matches(row, c));
+    if (cond?._null !== undefined) return (row[field] == null) === cond._null;
     if (cond?._eq !== undefined) return String(row[field]) === String(cond._eq);
     if (cond && typeof cond === "object" && RELATIONS[field]) {
       const related = (rows[RELATIONS[field]!] ?? []).find((r) => String(r.id) === String(row[field]));
@@ -186,6 +194,7 @@ beforeEach(() => {
   freeTurns = [];
   searchFound = { answers: [], passages: [] };
   searchCalls = [];
+  viewerActors = ["admin", "member"];
   rows = {
     hoa_organizations: [{ id: HOME, name: "Sunrise Commons" }],
     ai_conversations: [],
@@ -820,7 +829,7 @@ describe("POST /api/ai/chat — algorithm first", () => {
   it("reads the conversation and its history in the guided search request", async () => {
     turns = [{ text: "ok" }];
     await chat({ conversationId: "c-1" });
-    expect(Object.keys(searchCalls[0].opts.extra)).toEqual(["org_name", "lessons", "conversation", "history"]);
+    expect(Object.keys(searchCalls[0].opts.extra)).toEqual(["org_name", "lessons", "memories", "conversation", "history"]);
     expect(ops.filter((o) => o.op === "read" && !o.batched)).toEqual([]);
   });
 });
@@ -914,5 +923,143 @@ describe("POST /api/ai/chat — manner", () => {
     turns = [{ text: "ok" }];
     await chat({});
     expect(ops.filter((o) => o.op === "readUser")).toHaveLength(1);
+  });
+});
+
+
+// ── What it remembers (C4): the block, the tools, the receipts ───────────────
+
+describe("POST /api/ai/chat — memory", () => {
+  const systemTexts = () => llmCalls[0].system.map((b: any) => b.text);
+  const mem = (o: Record<string, any>) => ({ id: `mem-${++seq}`, organization: HOME, user: null, kind: "fact", status: "active", money: false, date_created: "2026-12-01T00:00:00Z", ...o });
+
+  it("carries the board's memories and the person's own after the cached block, never someone else's", async () => {
+    rows.ai_memories = [
+      mem({ id: "1", fact: "The pool opens on May 1.", kind: "fact" }),
+      mem({ id: "2", fact: "Always cc the manager on vendor invoices.", kind: "instruction" }),
+      mem({ id: "3", fact: "Call me Pete.", user: ME }),
+      mem({ id: "4", fact: "SOMEONE ELSE'S NOTE", user: "user-other" }),
+      mem({ id: "5", fact: "A forgotten one.", status: "forgotten" }),
+      mem({ id: "6", fact: "Recap of last week.", kind: "recap" }),
+    ];
+    turns = [{ text: "ok" }];
+    await chat({});
+    const system = llmCalls[0].system;
+    const at = system.findIndex((b: any) => b.text.includes("WHAT YOU REMEMBER"));
+    expect(at).toBeGreaterThan(system.findIndex((b: any) => b.cache));
+    expect(system[at].cache).toBeUndefined();
+    const text = system[at].text;
+    expect(text.indexOf("[m2]")).toBeLessThan(text.indexOf("[m1]")); // standing first
+    expect(text).toContain("[m3] Call me Pete.");
+    for (const gone of ["SOMEONE ELSE", "forgotten one", "Recap of last week"]) expect(text).not.toContain(gone);
+    // One added read, inside the guided-search request.
+    expect(ops.filter((o) => o.collection === "ai_memories")).toHaveLength(1);
+    expect(ops.filter((o) => o.collection === "ai_memories")[0]!.batched).toBe(true);
+  });
+
+  it("keeps the cached prefix byte-stable whatever is remembered", async () => {
+    turns = [{ text: "ok" }, { text: "ok" }];
+    await chat({});
+    const bare = llmCalls[0].system.slice(0, llmCalls[0].system.findIndex((b: any) => b.cache) + 1);
+    rows.ai_memories = [mem({ id: "1", fact: "The pool opens on May 1." })];
+    await chat({});
+    const withMemory = llmCalls[1].system.slice(0, llmCalls[1].system.findIndex((b: any) => b.cache) + 1);
+    expect(withMemory).toEqual(bare);
+    expect(llmCalls[1].system.at(-1).text).toContain("The pool opens on May 1.");
+  });
+
+  it("keeps a money memory from a role that does not see money", async () => {
+    rows.ai_memories = [mem({ id: "1", fact: "The pool contractor quote is 24k.", money: true }), mem({ id: "2", fact: "The pool opens May 1." })];
+    viewerActors = ["member"];
+    turns = [{ text: "ok" }];
+    await chat({});
+    const text = systemTexts().join("\n");
+    expect(text).toContain("The pool opens May 1.");
+    expect(text).not.toContain("contractor quote");
+  });
+
+  it("reads and writes nothing while the community's switch is off", async () => {
+    rows.hoa_organizations[0]!.ai_memory_enabled = false;
+    rows.ai_memories = [mem({ id: "1", fact: "The pool opens on May 1." })];
+    turns = [{ toolUses: [{ id: "t1", name: "remember", input: { fact: "x", kind: "fact", scope: "board" } }] }, { text: "ok" }];
+    await chat({ message: "Remember the gate is blue" });
+    expect(systemTexts().join("\n")).not.toContain("WHAT YOU REMEMBER");
+    expect(llmCalls[0].tools).toBeUndefined();
+    expect(created("ai_memories")).toEqual([]);
+  });
+
+  it("reads and writes nothing while the person's switch is off", async () => {
+    rows.ai_person_profiles = [{ id: "p1", user: ME, organization: HOME, memory_enabled: false }];
+    rows.ai_memories = [mem({ id: "1", fact: "The pool opens on May 1." })];
+    turns = [{ text: "ok" }];
+    await chat({ message: "Remember the pool opens May 1" });
+    expect(systemTexts().join("\n")).not.toContain("WHAT YOU REMEMBER");
+    expect(llmCalls[0].tools).toBeUndefined();
+  });
+
+  it("attaches remember and forget only when the message asks, and not on a records answer", async () => {
+    turns = [{ text: "ok" }, { text: "ok" }, { text: "ok" }];
+    await chat({ message: "When is the pool open?" });
+    expect(llmCalls[0].tools).toBeUndefined();
+    await chat({ message: "From now on, sign notices as the board" });
+    expect(llmCalls[1].tools).toEqual(MEMORY_TOOLS);
+    await chat({ message: "Never mention fines in a notice" });
+    expect(llmCalls[2].tools).toEqual(MEMORY_TOOLS);
+  });
+
+  it("saves a memory at once and streams a receipt", async () => {
+    turns = [
+      { toolUses: [{ id: "t1", name: "remember", input: { fact: "Always cc the manager on vendor invoices.", kind: "instruction", scope: "board", money: false, about_type: "community", about_id: null, about_label: null, replaces: null } }] },
+      { text: "Noted." },
+    ];
+    const { events } = await chat({ message: "Always cc the manager on vendor invoices" });
+    const [row] = created("ai_memories");
+    expect(row!.payload).toMatchObject({ organization: HOME, user: null, kind: "instruction", taught_by: ME, written_by: "assistant", learned_via: "chat", status: "active" });
+    const receipt = events.find((e) => e.type === "memory");
+    expect(receipt).toEqual({
+      type: "memory",
+      memory: { op: "remembered", id: "new-3", scope: "board", text: "Always cc the manager on vendor invoices.", kind: "instruction", aboutLabel: null, replacedId: null },
+    });
+    expect(created("ai_messages")[0]!.payload).toMatchObject({ role: "user" });
+    expect(row!.payload.source_message).toBeTruthy();
+  });
+
+  it("refuses a resident and a secret with a reason the model can relay, and saves nothing", async () => {
+    turns = [
+      {
+        toolUses: [
+          { id: "t1", name: "remember", input: { fact: "Dana in unit 12 pays late.", kind: "fact", scope: "board", money: false, about_type: "resident", about_id: null, about_label: null, replaces: null } },
+          { id: "t2", name: "remember", input: { fact: "The alarm password is hunter2.", kind: "fact", scope: "board", money: false, about_type: "community", about_id: null, about_label: null, replaces: null } },
+        ],
+      },
+      { text: "I can't keep those." },
+    ];
+    const { events } = await chat({ message: "Remember these two things" });
+    expect(created("ai_memories")).toEqual([]);
+    expect(events.some((e) => e.type === "memory")).toBe(false);
+    const results = llmCalls[1].messages.at(-1).content;
+    expect(results.map((r: any) => r.is_error)).toEqual([true, true]);
+    expect(results[0].content).toContain("member, a household or a unit");
+    expect(results[1].content).toContain("password");
+  });
+
+  it("forgets one memory, keeping the row, and streams the receipt", async () => {
+    rows.ai_memories = [mem({ id: "7", fact: "The pool opens on May 1." })];
+    turns = [{ toolUses: [{ id: "t1", name: "forget", input: { id: "m7" } }] }, { text: "Forgotten." }];
+    const { events } = await chat({ message: "Forget the pool date" });
+    expect(rows.ai_memories[0]).toMatchObject({ status: "forgotten", forgotten_by: ME });
+    expect(events.find((e) => e.type === "memory")!.memory).toMatchObject({ op: "forgotten", id: "7", scope: "board" });
+  });
+
+  it("rides a memory about the record in focus with its context, at most 8", async () => {
+    rows.ai_memories = Array.from({ length: 10 }, (_, i) =>
+      mem({ id: String(100 + i), fact: `Acme note ${i}.`, kind: "recap", about_type: "vendor", about_id: "v-9", date_created: `2026-12-0${(i % 9) + 1}T00:00:00Z` }),
+    );
+    rows.ai_memories.push(mem({ id: "200", fact: "About another vendor.", about_type: "vendor", about_id: "v-1" }));
+    turns = [{ text: "ok" }];
+    await chat({ context: { entityType: "vendor", entityId: "v-9", label: "Acme Pools" } });
+    const block = systemTexts().find((t: string) => t.includes("WHAT YOU REMEMBER ABOUT THIS"));
+    expect((block.match(/Earlier conversation/g) ?? []).length).toBe(8);
+    expect(block).not.toContain("another vendor");
   });
 });

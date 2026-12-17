@@ -301,3 +301,20 @@ export const isRecordsModel = (model: unknown) => model === RECORDS_MODEL || mod
 export function toolsForTurn(message: string, earlierUserTurns: readonly string[]): boolean {
   return isActionRequest(message) || earlierUserTurns.some(isActionRequest);
 }
+
+/**
+ * The message asks the assistant to remember or forget something: "remember",
+ * "from now on", "always", "never", "forget" (docs/plan-ai-companion.md §3.6.3).
+ */
+export function asksToRemember(text: string): boolean {
+  return /\b(remember|from now on|always|never|forget)\b/i.test(clean(text));
+}
+
+/**
+ * Whether this turn carries the remember and forget tools: on when the message
+ * asks, and then for the rest of the conversation, since tools sit ahead of the
+ * cached prefix and dropping them again would throw the cache away.
+ */
+export function memoryToolsForTurn(message: string, earlierUserTurns: readonly string[]): boolean {
+  return asksToRemember(message) || earlierUserTurns.some(asksToRemember);
+}

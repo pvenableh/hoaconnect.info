@@ -24,7 +24,8 @@ interface ProfileRow {
   sources?: unknown;
 }
 
-const PROFILE_FIELDS = ["id", "lessons", "sources"];
+// `memory_enabled` rides along: the turn reads the person's memory switch from this same row.
+const PROFILE_FIELDS = ["id", "lessons", "sources", "memory_enabled"];
 
 function forgottenOf(sources: unknown): string[] {
   const list = (sources as { forgotten?: unknown } | null)?.forgotten;
