@@ -25,6 +25,6 @@ export default cronJobHandler(
     const dryRun = await dryRunInBody(event);
     const body = (await readBody(event).catch(() => null)) as { orgId?: string } | null;
     const orgId = body?.orgId ?? (getQuery(event).orgId as string | undefined) ?? null;
-    return { ok: true, dryRun, via: "nightly", ...(await sweep("nightly", { api: getBatchApi(), now: new Date(), dryRun, orgId })) };
+    return { ok: true, dryRun, via: "nightly", ...(await sweep("nightly", { api: getBatchApi(), now: new Date(), dryRun, orgId, deadline: Date.now() + 45_000 })) };
   },
 );

@@ -193,6 +193,15 @@ export function screenLearned(raw: unknown, max = LEARN_MAX_FACTS): { recap: str
   return { recap, facts, refused };
 }
 
+/**
+ * Conversations opened on a record about a resident (a member, a household, a unit,
+ * or a violation or request, which are about a household) are not recapped or
+ * learned from at all: a recap of them would be about a resident.
+ */
+const RESIDENT_CONTEXT_TYPES = new Set(["member", "members", "household", "households", "unit", "units", "violation", "violations", "request", "requests", "ticket", "resident", "residents"]);
+export const residentContext = (ctx: unknown): boolean =>
+  RESIDENT_CONTEXT_TYPES.has(String((ctx as any)?.entityType ?? "").trim().toLowerCase());
+
 /** The custom id of one request in a batch: the conversation it is about. */
 export const batchCustomId = (conversationId: string): string => `bg-${conversationId}`.slice(0, 64);
 export const conversationOfCustomId = (customId: string): string | null => (customId.startsWith("bg-") ? customId.slice(3) : null);

@@ -38,8 +38,16 @@ const matches = (row: Row, filter: any): boolean => {
   });
 };
 
+let failOrgRead = false;
+let failMemoryCreateOn = 0; // the nth memory create throws (1-based), once
+let failBatchIdPatch = false;
+let memoryCreates = 0;
+
 const fakeDirectus = {
   request: async (op: any) => {
+    if (failOrgRead && op.kind === "read" && op.collection === "hoa_organizations") throw new Error("org read down");
+    if (op.kind === "create" && op.collection === "ai_memories" && ++memoryCreates === failMemoryCreateOn) throw new Error("memory write down");
+    if (failBatchIdPatch && op.kind === "update" && op.collection === "ai_activity" && op.data?.why) throw new Error("patch down");
     log.push({ op: op.kind, collection: op.collection });
     const rows = (tables[op.collection] ??= []);
     if (op.kind === "read") {
@@ -120,6 +128,10 @@ beforeEach(() => {
   batchResults = {};
   canceled = [];
   createFails = false;
+  failOrgRead = false;
+  failMemoryCreateOn = 0;
+  failBatchIdPatch = false;
+  memoryCreates = 0;
   vi.doMock("@directus/sdk", () => {
     const op = (kind: string) => (collection: string, a: any, b?: any) =>
       kind === "read" ? { kind, collection, query: a } : kind === "create" ? { kind, collection, data: a } : { kind, collection, id: a, data: b };
@@ -348,7 +360,53 @@ describe("sending a batch", () => {
     conversation("c1", "u1", 50);
     createFails = true;
     await expect(send()).rejects.toThrow("batch API down");
-    expect(tables.ai_activity).toHaveLength(0);
+    // the reservation was written first; with no batch behind it, it is failed at 0
+    expect(tables.ai_activity).toHaveLength(1);
+    expect(tables.ai_activity[0]).toMatchObject({ route: "failed", credits: 0 });
+  });
+
+  it("the spend is recorded before the batch is created", async () => {
+    conversation("c1", "u1", 50);
+    let seenAtCreate = -1;
+    const a = api();
+    const create = a.create;
+    a.create = async (r: any[]) => {
+      seenAtCreate = tables.ai_activity.filter((x) => x.route === "queued").length;
+      return create(r);
+    };
+    const { sendForOrg } = await import("#core/server/utils/ai-memory-learn");
+    await sendForOrg(org(), "recap", { api: a as any, now: NOW });
+    expect(seenAtCreate).toBe(1);
+    expect(tables.ai_activity[0]).toMatchObject({ route: "queued", why: "batch_1" });
+  });
+
+  it("a batch whose id cannot be recorded is canceled and its rows failed", async () => {
+    conversation("c1", "u1", 50);
+    failBatchIdPatch = true;
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    await expect(send()).rejects.toThrow("patch down");
+    expect(canceled).toEqual(["batch_1"]);
+    expect(tables.ai_activity[0]).toMatchObject({ route: "failed", credits: 0 });
+  });
+
+  it("leaves out a conversation about a resident's record, and money memories stay out of the prompt", async () => {
+    conversation("c1", "u1", 50, { entityType: "violation", entityId: "v1", label: "Fence" });
+    conversation("c2", "u1", 50);
+    tables.ai_memories.push(
+      { id: "m1", organization: "o1", user: "u1", status: "active", fact: "Reserve target is 90k.", money: true, date_created: ago(5) },
+      { id: "m2", organization: "o1", user: "u1", status: "active", fact: "Board meets Tuesdays.", money: false, date_created: ago(6) },
+    );
+    await send();
+    expect(batches[0].requests.map((x) => x.customId)).toEqual(["bg-c2"]);
+    expect(batches[0].requests[0].prompt).toContain("Board meets Tuesdays.");
+    expect(batches[0].requests[0].prompt).not.toContain("Reserve target");
+  });
+
+  it("the sweep stops starting communities once its deadline has passed", async () => {
+    tables.hoa_organizations = [org({ id: "o1" }), org({ id: "o2" })];
+    const { sweep } = await import("#core/server/utils/ai-memory-learn");
+    const r = await sweep("recap", { api: api() as any, now: NOW, deadline: Date.now() - 1 });
+    expect(r.results).toHaveLength(0);
   });
 
   it("the sweep skips an org whose AI is off before it reads anything of it", async () => {
@@ -507,6 +565,44 @@ describe("collecting a batch", () => {
     tables.hoa_organizations = [org(over as any)];
     expect(await run()).toMatchObject({ dropped: 1, memories: 0 });
     expect(tables.ai_memories).toHaveLength(0);
+  });
+
+  it.each(["member", "household", "unit", "violation", "request"])("writes nothing for a conversation opened on a %s", async (entityType) => {
+    queue("c1");
+    tables.ai_conversations.find((c) => c.id === "c1")!.context = { entityType, entityId: "x1", label: "Someone" };
+    batchResults.b1 = [ok("c1", GOOD)];
+    expect(await run()).toMatchObject({ memories: 0 });
+    expect(tables.ai_memories).toHaveLength(0);
+  });
+
+  it("a recap about a unit named in the context label is not kept", async () => {
+    queue("c1");
+    tables.ai_conversations.find((c) => c.id === "c1")!.context = { entityType: "vendor", entityId: "v1", label: "Unit 4B plumber" };
+    batchResults.b1 = [ok("c1", { recap: "Talked it over.", facts: [] })];
+    expect(await run()).toMatchObject({ memories: 0 });
+  });
+
+  it("one failed community read leaves every row queued, nothing dropped", async () => {
+    queue("c1");
+    batchResults.b1 = [ok("c1", GOOD)];
+    failOrgRead = true;
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    expect(await run()).toMatchObject({ waiting: 1, dropped: 0, applied: 0 });
+    expect(tables.ai_activity[0].route).toBe("queued");
+    failOrgRead = false;
+    expect(await run()).toMatchObject({ applied: 1, memories: 2 });
+  });
+
+  it("a write that fails part way leaves the row queued, and the retry writes only the rest", async () => {
+    queue("c1");
+    batchResults.b1 = [ok("c1", GOOD)];
+    failMemoryCreateOn = 2; // the recap lands, the fact does not
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    expect(await run()).toMatchObject({ applied: 0, left: 1 });
+    expect(tables.ai_activity[0].route).toBe("queued");
+    expect(tables.ai_memories).toHaveLength(1);
+    expect(await run()).toMatchObject({ applied: 1, memories: 1 });
+    expect(tables.ai_memories).toHaveLength(2);
   });
 
   it("a second poll does not write it twice", async () => {

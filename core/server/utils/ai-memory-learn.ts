@@ -43,6 +43,7 @@ import {
   MAX_PER_ORG_PER_RUN,
   QUIET_AFTER_MS,
   QUIET_WITHIN_MS,
+  residentContext,
   batchCustomId,
   buildRecapPrompt,
   estimateInputTokens,
@@ -51,13 +52,15 @@ import {
   switchOff,
   type LearnVia,
 } from "#core/shared/ai/background";
-import { ABOUT_TYPES } from "#core/shared/ai/memory";
+import { ABOUT_TYPES, aboutResident } from "#core/shared/ai/memory";
 import { BACKGROUND_SURFACE, backgroundVerdictFor } from "./ai-background-guard";
 import { BATCH_MODEL, type BatchApi, type BatchOutcome } from "./llm/batch";
 import { readOrgsWithFeatures } from "./features";
 
 /** A batch is half price; the ceiling counts the platform's cost with no margin. */
 const BATCH_AT_COST = { marginMultiplier: 0.5 } as const;
+/** The batch id of a row whose batch is not created yet. */
+const PENDING_BATCH = "pending";
 const MESSAGES_PER_CONVERSATION = 40;
 const KNOWN_MEMORIES_READ = 300;
 /** Conversations read for messages in one run, so the first read is bounded. */
@@ -159,7 +162,7 @@ export async function sendForOrg(
     directus.request(
       readItems("ai_memories" as any, {
         filter: { organization: { _eq: orgId }, status: { _eq: "active" } },
-        fields: ["fact", "user"],
+        fields: ["fact", "user", "money"],
         sort: ["-date_created"],
         limit: KNOWN_MEMORIES_READ,
       } as any),
@@ -176,7 +179,7 @@ export async function sendForOrg(
     if (requests.length >= MAX_PER_ORG_PER_RUN) { report.left += 1; continue; }
     const conv = convById.get(convId);
     const owner = idOf(conv?.user);
-    if (!conv || !owner || personOff.has(owner) || handled.has(convId) || (via === "recap" && (failed.get(convId) ?? 0) >= MAX_FAILED_TRIES)) {
+    if (!conv || !owner || residentContext(conv.context) || personOff.has(owner) || handled.has(convId) || (via === "recap" && (failed.get(convId) ?? 0) >= MAX_FAILED_TRIES)) {
       report.left += 1;
       continue;
     }
@@ -189,7 +192,7 @@ export async function sendForOrg(
       } as any),
     )) as any[];
     if (!thread?.some((m) => m.role === "user")) { report.left += 1; continue; }
-    const known = (memories ?? []).filter((m) => !m.user || idOf(m.user) === owner).map((m) => String(m.fact));
+    const known = (memories ?? []).filter((m) => !m.money && (!m.user || idOf(m.user) === owner)).map((m) => String(m.fact));
     const prompt = buildRecapPrompt({ today, person: "the staff member", rows: [...thread].reverse(), known });
     const tokens = estimateInputTokens(prompt);
     const credits = reservationCredits(tokens);
@@ -203,38 +206,68 @@ export async function sendForOrg(
   report.reserved = rows.reduce((s, r) => s + r.credits, 0);
   if (deps.dryRun) return { ...report, queued: requests.length };
 
-  const batch = await deps.api.create(requests);
+  // The spend is recorded before the batch exists, so a batch that is sent can never be unrecorded:
+  // `queued` rows first (placeholder batch id), then the batch, then its id patched in.
+  const made: string[] = [];
+  const failAll = async (why: string) => {
+    for (const id of made) await markFailed(id, why).catch(() => {});
+  };
+  try {
+    for (const r of rows) {
+      const row = (await directus.request(
+        createItem("ai_activity" as any, {
+          organization: orgId,
+          user: r.user,
+          surface: BACKGROUND_SURFACE,
+          route: "queued",
+          why: PENDING_BATCH,
+          entity_type: via,
+          conversation: r.conversation,
+          transaction: null,
+          credits: r.credits,
+          input_tokens: r.tokens,
+          output_tokens: 0,
+          model: BATCH_MODEL,
+        } as any),
+      )) as any;
+      made.push(String(row.id));
+    }
+  } catch (e) {
+    await failAll("could not record the reservation");
+    throw e;
+  }
+  let batch: { id: string };
+  try {
+    batch = await deps.api.create(requests);
+  } catch (e) {
+    await failAll("batch could not be created");
+    throw e;
+  }
   report.batchId = batch.id;
-  for (const r of rows) {
-    await directus.request(
-      createItem("ai_activity" as any, {
-        organization: orgId,
-        user: r.user,
-        surface: BACKGROUND_SURFACE,
-        route: "queued",
-        why: batch.id,
-        entity_type: via,
-        conversation: r.conversation,
-        transaction: null,
-        credits: r.credits,
-        input_tokens: r.tokens,
-        output_tokens: 0,
-        model: BATCH_MODEL,
-      } as any),
-    );
-    report.queued += 1;
+  try {
+    for (const id of made) {
+      await directus.request(updateItem("ai_activity" as any, id, { why: batch.id } as any));
+      report.queued += 1;
+    }
+  } catch (e) {
+    await deps.api.cancel(batch.id).catch(() => {});
+    await failAll("batch id could not be recorded");
+    report.queued = 0;
+    throw e;
   }
   return report;
 }
 
 /** The sweep both passes run: every community with its switches on and room today. */
-export async function sweep(via: LearnVia, deps: { api: BatchApi; now: Date; dryRun?: boolean; orgId?: string | null }) {
+export async function sweep(via: LearnVia, deps: { api: BatchApi; now: Date; dryRun?: boolean; orgId?: string | null; deadline?: number }) {
   const orgs = await readOrgsWithFeatures(
     deps.orgId ? { id: { _eq: deps.orgId } } : { status: { _neq: "archived" } },
     ["id", "name", ...BACKGROUND_ORG_FIELDS],
   ).catch(() => [] as any[]);
   const results: OrgLearnReport[] = [];
   for (const org of orgs) {
+    // Out of time: the rest wait for the next run (a conversation still quiet is found again).
+    if (deps.deadline && Date.now() >= deps.deadline) break;
     try {
       results.push(await sendForOrg(org, via, deps));
     } catch (e: any) {
@@ -285,9 +318,16 @@ export async function collect(deps: { api: BatchApi; now: Date; dryRun?: boolean
   if (!rows?.length) return report;
 
   const orgIds = [...new Set(rows.map((r) => idOf(r.organization)!))];
-  const orgs = new Map(
-    (await readOrgsWithFeatures({ id: { _in: orgIds } }, ["id", ...BACKGROUND_ORG_FIELDS]).catch(() => [] as any[])).map((o) => [String(o.id), o]),
-  );
+  let orgList: any[];
+  try {
+    orgList = await readOrgsWithFeatures({ id: { _in: orgIds } }, ["id", ...BACKGROUND_ORG_FIELDS]);
+  } catch (e: any) {
+    // Could not read the switches: nothing is dropped or written; every row stays queued for the next poll.
+    console.warn("[ai-batches] communities not read:", e?.message ?? e);
+    report.waiting = rows.length;
+    return report;
+  }
+  const orgs = new Map(orgList.map((o) => [String(o.id), o]));
 
   const byBatch = new Map<string, any[]>();
   for (const r of rows) byBatch.set(String(r.why), [...(byBatch.get(String(r.why)) ?? []), r]);
@@ -306,6 +346,7 @@ export async function collect(deps: { api: BatchApi; now: Date; dryRun?: boolean
 
     let status: string;
     try {
+      if (batchId === PENDING_BATCH) throw new Error("its batch is not recorded");
       status = (await deps.api.get(batchId)).status;
     } catch (e: any) {
       if (age >= BATCH_GIVE_UP_MS) await giveUp(`batch unreachable: ${e?.message ?? e}`);
@@ -345,24 +386,34 @@ export async function collect(deps: { api: BatchApi; now: Date; dryRun?: boolean
       const org = orgs.get(orgId);
       const owner = idOf(row.user);
 
-      // Billed but nothing to keep: closed so it is not tried again, and counted against the day.
-      let dropWhy: string | null = !screened ? (outcome.error ?? "no usable answer") : null;
-      if (!dropWhy && (!org || switchOff(org))) dropWhy = "a switch was turned off while it ran";
-      if (!dropWhy && owner && (await personIsOff(orgId, owner))) dropWhy = "the person turned memory off while it ran";
-      if (!dropWhy && !owner) dropWhy = "no owner";
-      if (dropWhy) {
-        await directus.request(updateItem("ai_activity" as any, row.id, claim as any));
-        report.dropped += 1;
-        continue;
-      }
+      try {
+        // Billed but nothing to keep: closed so it is not tried again, and counted against the day.
+        let dropWhy: string | null = !screened ? (outcome.error ?? "no usable answer") : null;
+        if (!dropWhy && (!org || switchOff(org))) dropWhy = "a switch was turned off while it ran";
+        if (!dropWhy && owner && (await personIsOff(orgId, owner))) dropWhy = "the person turned memory off while it ran";
+        if (!dropWhy && !owner) dropWhy = "no owner";
+        if (dropWhy) {
+          await directus.request(updateItem("ai_activity" as any, row.id, claim as any));
+          report.dropped += 1;
+          continue;
+        }
 
-      // Claim first, then write: a second poll cannot write the same answer twice.
-      await directus.request(updateItem("ai_activity" as any, row.id, claim as any));
-      if (!known.has(orgId)) known.set(orgId, await readKnown(orgId));
-      const list = known.get(orgId)!;
-      const written = await writeLearned({ orgId, owner: owner!, conversationId: convId, via: row.entity_type === "nightly" ? "nightly" : "recap", screened: screened!, known: list });
-      report.memories += written;
-      report.applied += 1;
+        // Write, then close the row: a failure part way leaves it queued, and the next poll
+        // writes only what is not there yet (what is already remembered is skipped).
+        if (!known.has(orgId)) known.set(orgId, await readKnown(orgId));
+        const list = known.get(orgId)!;
+        const written = await writeLearned({ orgId, owner: owner!, conversationId: convId, via: row.entity_type === "nightly" ? "nightly" : "recap", screened: screened!, known: list });
+        await directus.request(updateItem("ai_activity" as any, row.id, claim as any));
+        report.memories += written;
+        report.applied += 1;
+      } catch (e: any) {
+        console.warn(`[ai-batches] request ${row.id} not written, left for the next poll:`, e?.message ?? e);
+        known.delete(orgId);
+        if (age >= BATCH_GIVE_UP_MS) {
+          await markFailed(row.id, "could not be written").catch(() => {});
+          report.failed += 1;
+        } else report.left += 1;
+      }
       if (deps.deadline && Date.now() >= deps.deadline) break;
     }
   }
@@ -397,6 +448,8 @@ async function writeLearned(a: {
     readItems("ai_conversations" as any, { filter: { id: { _eq: a.conversationId } }, fields: ["context"], limit: 1 } as any),
   )) as any[];
   const ctx = convRows?.[0]?.context ?? {};
+  // A conversation about a resident's record is never recapped or learned from.
+  if (residentContext(ctx)) return 0;
   const ctxType = (ABOUT_TYPES as readonly string[]).includes(String(ctx?.entityType)) ? String(ctx.entityType) : null;
 
   const base = {
@@ -412,7 +465,8 @@ async function writeLearned(a: {
   const has = (fact: string) => a.known.some((k) => k.fact.toLowerCase() === fact.toLowerCase() && (!k.user || k.user === a.owner));
   let made = 0;
 
-  if (a.screened.recap && !has(a.screened.recap)) {
+  const recapAboutResident = !!a.screened.recap && aboutResident({ about_label: ctx?.label, fact: a.screened.recap });
+  if (a.screened.recap && !recapAboutResident && !has(a.screened.recap)) {
     await directus.request(
       createItem("ai_memories" as any, {
         ...base,
