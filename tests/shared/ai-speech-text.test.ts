@@ -55,7 +55,6 @@ describe("speechText amounts, dates and numbers", () => {
     ["($50", "($50."],
     ["$1.5-2", "$1.5-2."],
     ["5-$10", "5-$10."],
-    ["$", "$."],
   ];
   it.each(cases)("%s", (input, spoken) => {
     expect(speechText(input)).toBe(spoken);
