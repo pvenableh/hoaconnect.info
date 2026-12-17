@@ -23,6 +23,7 @@ import type { Answer } from "#core/shared/search/intents";
 import type { Passage } from "#core/shared/search/passages";
 import type { FollowNext } from "#core/shared/ai/follow-through";
 import { failureReason } from "#core/shared/failure-reason";
+import { appendDictated, dictationMessage } from "#core/shared/ai/speech-text";
 
 // Slide-over AI assistant — an ambient surface over the current page (mirrors
 // the Channels panel). Read-only: it answers org-aware questions and drafts
@@ -81,6 +82,45 @@ watch(requestedView, async (v) => {
   void openActions();
 });
 const input = ref("");
+
+// Read aloud and dictation (plan §3.8): the device's own voice and the browser's
+// own speech recognition. Neither calls a model, so neither spends credits and
+// neither carries the spend mark. Dictation only fills the input: it never sends.
+const speech = useSpeechOutput();
+const dictation = useSpeechInput({
+  onText: (heard) => {
+    input.value = appendDictated(input.value, heard);
+  },
+});
+const dictationNote = computed(() => dictationMessage(dictation.error.value));
+const replyKey = (i: number) => `${chat.conversationId.value ?? "new"}:${i}`;
+function toggleReply(content: string, i: number) {
+  dictation.abort();
+  speech.toggle(content, replyKey(i));
+}
+function toggleDictation() {
+  if (dictation.listening.value) return dictation.stop();
+  // The mic must not hear the reply being read aloud.
+  speech.stop();
+  dictation.start();
+}
+// Closing, a new or other conversation, another page: stop talking and listening.
+function hush() {
+  speech.stop();
+  dictation.abort();
+}
+watch(isOpen, (open) => {
+  if (!open) hush();
+});
+watch(() => chat.conversationId.value, () => speech.stop());
+watch(() => route.fullPath, () => speech.stop());
+watch(view, (v) => {
+  if (v !== "chat") hush();
+});
+// A reply streaming has the composer: no listening meanwhile.
+watch(() => chat.isStreaming.value, (on) => {
+  if (on) dictation.abort();
+});
 const scroller = ref<HTMLElement | null>(null);
 const formatCredits = (n: number) => n.toLocaleString();
 const { buildOrgPath } = useOrgNavigation();
@@ -274,6 +314,7 @@ onMounted(() => {
 async function onSend() {
   const text = input.value.trim();
   if (!text || chat.isStreaming.value || !orgId.value) return;
+  hush();
   input.value = "";
   view.value = "chat";
   await sendTurn(text);
@@ -351,6 +392,7 @@ function ask(suggestion: string) {
 }
 
 function newChat() {
+  hush();
   dropNote();
   chat.reset();
   setConversation(null);
@@ -631,6 +673,21 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
                     </span>
                     <!-- Answered from the records with no model call (plan §2.14):
                          labelled as such, never dressed as model prose. -->
+                    <!-- Read this reply aloud: the device's own voice, no model, no credits. -->
+                    <div v-if="speech.supported.value && m.role === 'assistant' && m.content && !m.pending" class="-mb-2 -ml-3 -mt-1 whitespace-normal md:-mb-1 md:-mt-0 md:-ml-2">
+                      <AppButton
+                        type="button"
+                        size="icon"
+                        variant="ghost"
+                        class="size-11 rounded-full md:size-8"
+                        :aria-label="speech.speakingKey.value === replyKey(i) ? 'Stop reading this reply' : 'Read this reply aloud'"
+                        :aria-pressed="speech.speakingKey.value === replyKey(i)"
+                        data-speak-reply
+                        @click="toggleReply(m.content, i)"
+                      >
+                        <Icon :name="speech.speakingKey.value === replyKey(i) ? 'lucide:square' : 'lucide:volume-2'" class="w-4 h-4" aria-hidden="true" />
+                      </AppButton>
+                    </div>
                     <div
                       v-if="m.role === 'assistant' && m.source === 'records' && !m.pending"
                       class="mt-2 pt-2 border-t t-border space-y-1.5 whitespace-normal"
@@ -713,6 +770,21 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
                     :disabled="chat.isStreaming.value"
                     @keydown.enter.exact.prevent="onSend"
                   />
+                  <!-- Dictate: absent, not disabled, where the browser has no speech recognition. -->
+                  <AppButton
+                    v-if="dictation.supported.value"
+                    type="button"
+                    size="icon"
+                    variant="ghost"
+                    class="size-11 rounded-full shrink-0 md:size-9"
+                    :aria-label="dictation.listening.value ? 'Stop dictating' : 'Dictate your question'"
+                    :aria-pressed="dictation.listening.value"
+                    :disabled="chat.isStreaming.value"
+                    data-dictate
+                    @click="toggleDictation"
+                  >
+                    <Icon :name="dictation.listening.value ? 'lucide:square' : 'lucide:mic'" class="w-4 h-4" :class="{ 'text-red-600 animate-pulse': dictation.listening.value }" aria-hidden="true" />
+                  </AppButton>
                   <div class="mb-3 shrink-0"><AiSpendMark /></div>
                   <AppButton
                     type="button"
@@ -728,6 +800,13 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
                       :class="{ 'animate-spin': chat.isStreaming.value }"
                     />
                   </AppButton>
+                </div>
+                <div role="status" class="empty:hidden text-xs t-text-secondary" data-dictation-status>
+                  <p v-if="dictation.listening.value">
+                    Listening… <span v-if="dictation.interim.value" class="t-text">{{ dictation.interim.value }}</span>
+                    <span class="t-text-muted">Dictation uses your browser's speech recognition. It fills the box and never sends.</span>
+                  </p>
+                  <p v-else-if="dictationNote">{{ dictationNote }}</p>
                 </div>
                 <p class="text-[11px] t-text-muted text-center">
                   The assistant can be wrong — review drafts before sending. It can't take actions.
