@@ -30,6 +30,7 @@ import { purgeDemoSpaces, seedDemoSpaces } from "./spaces";
 import { seedDemoPages } from "./pages";
 import { seedDemoFinanceLevel, seedDemoFinancialReports } from "./financial-reports";
 import { seedDemoConnections } from "./connections";
+import { seedDemoCompanion } from "./companion";
 import { seedDemoBank } from "./bank";
 import { planPaymentStates, writePaymentStates } from "../test-community/payment-states";
 import type { ConnectionKeys } from "../../server/utils/connection-secrets";
@@ -293,6 +294,8 @@ export async function seedDemos(io: SeedIO, user: DemoUser): Promise<void> {
     if (def.slug === "demo") await runSpaces(ctx, { orgId: org.id, adminUserId: demoUserId });
         if (def.slug === "demo") await runPages(ctx, io, { orgId: org.id, adminUserId: demoUserId, heroImageId: def.hero.imageId ?? null });
         if (def.slug === "demo") await runConnections(ctx, { orgId: org.id, adminUserId: demoUserId, keys: io.connectionKeys ?? null });
+        // After the scenario, whose project and meetings its cards are tied to.
+        await runCompanion(ctx, { orgId: org.id, orgName: def.name, adminUserId: demoUserId });
         await settlePastDue(ctx, org.id);
         await seedDemoPayments(ctx, org.id);
         await seedDemoStates(ctx, def, org.id, demoUserId);
@@ -368,6 +371,8 @@ export async function seedDemos(io: SeedIO, user: DemoUser): Promise<void> {
     if (def.slug === "demo") await runPages(ctx, io, { orgId: org.id, adminUserId: demoUserId, heroImageId: def.hero.imageId ?? null });
     // Building access and cameras, from the demo adapter: no network, no real credentials.
     if (def.slug === "demo") await runConnections(ctx, { orgId: org.id, adminUserId: demoUserId, keys: io.connectionKeys ?? null });
+    // After the scenario, whose project and meetings its cards are tied to (the purge recreated them under new ids).
+    await runCompanion(ctx, { orgId: org.id, orgName: def.name, adminUserId: demoUserId });
     // Last: whatever the runs above left behind that the calendar has since passed.
     await settlePastDue(ctx, org.id);
     // After every step that writes paid charges (the ledger and the scenario).
@@ -735,6 +740,15 @@ async function runConnections(ctx: Round3Ctx, t: { orgId: string; adminUserId: s
     await seedDemoConnections(ctx, t);
   } catch (e) {
     ctx.log(`  Connections skipped: ${(e as Error).message}`);
+  }
+}
+
+/** The assistant's memories, waiting cards and lessons (./companion.ts), best-effort in the same way. Demo orgs only; nothing is sent or run. */
+async function runCompanion(ctx: Round3Ctx, t: { orgId: string; orgName: string; adminUserId: string }): Promise<void> {
+  try {
+    await seedDemoCompanion(ctx, t);
+  } catch (e) {
+    ctx.log(`  Assistant companion skipped: ${(e as Error).message}`);
   }
 }
 
