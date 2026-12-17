@@ -57,6 +57,16 @@ describe("stripeHeld (§2.4)", () => {
     expect(fresh.rows.filter((r) => r.kind === "refund").map((r) => r.netCents)).toEqual([-24500, -800]);
   });
 
+  it("Stripe's side not read: a later refund stays in its own month", () => {
+    const t = pay({ status: "refunded", net_amount: "0.00" });
+    const a: HeldAllocation[] = [{ transaction: "p1", kind: "refund", amount: "-253.00", date: "2027-01-12", refund_ref: "refund:re_1" }];
+    const dec = held({ t: [t], a }, "2026-12-31");
+    expect(dec.rows.some((r) => r.kind === "refund")).toBe(false);
+    expect(dec.waitingCents).toBe(24536);
+    const jan = held({ t: [t], a }, "2027-01-31");
+    expect(jan.rows.find((r) => r.kind === "refund")).toMatchObject({ date: "2027-01-12", netCents: -25300 });
+  });
+
   it("a dispute: open takes amount + fee; lost, its rows are dues back; won, the reversal brings it back", () => {
     const t = pay({ disputed: "needs_response" });
     // Open: Stripe withdrew $253 and the $15 fee; no ledger rows yet.

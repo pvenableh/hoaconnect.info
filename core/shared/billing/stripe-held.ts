@@ -213,10 +213,13 @@ export function stripeHeld(rows: StripeHeldRows, opts: { asOf: string; timeZone:
         movements.push({ date: ymd(d.date) ?? created ?? asOf, kind: d.kind === "dispute_fee" ? "dispute" : "refund", paymentId: id, memberId: member, reference: null, netCents: -d.cents });
       }
     } else {
-      out = ledgerRefundedCents(t);
+      // Stripe's side not read: the ledger's figure, dated by its last refund or return
+      // allocation (any day, so a later refund is not pulled back into an earlier month).
+      const backAll = (allocsByPayment.get(id) ?? []).filter((a) => a.kind === "refund" || a.kind === "return");
+      const last = backAll.map((a) => ymd(a.date)).filter((d): d is string => !!d).sort().at(-1);
+      out = by(last ?? null) ? ledgerRefundedCents(t) : 0;
       if (out) {
-        const last = back.map((a) => ymd(a.date)).filter((d): d is string => !!d).sort().at(-1);
-        const ref = back.find((a) => a.refund_ref)?.refund_ref;
+        const ref = backAll.find((a) => a.refund_ref)?.refund_ref;
         movements.push({ date: last ?? created ?? asOf, kind: t.status === "failed" ? "return" : outKind(ref), paymentId: id, memberId: member, reference: outRef(ref), netCents: -out });
       }
     }
