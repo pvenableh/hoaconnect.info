@@ -451,7 +451,7 @@ Packages 0.1 to 3.2 are on local `main`. What people now see, in plain words:
 ### 3.1 review report (ten lines)
 
 1. Full suite 973 files and 15,104 tests pass; `nuxt typecheck` 0 errors (after `ea2f7afb`); lint 0 errors, 66 warnings (cap 67); `audit:all` 34/34, no baseline raised.
-2. Books: demo and demo-classic pass every rule (rule 28 "Not checked": no Stripe account). payments-test is red only on rule 28, by +$4,177.31, which is Stripe's pre-reseed history (spec §3.4).
+2. Books: demo and demo-classic pass every rule (rule 28 "Not checked": no Stripe account). payments-test is red only on rule 28, by +$4,177.31, which is Stripe's pre-reseed history (spec §3.4). Fixed after the close (2026-12-17): see the last note below.
 3. Treasurer walk: Payouts, one payout, Finances, Budget at 375 px and 1280 px, no sideways scroll; budget pre-fill "About $55 a year".
 4. Admin walk: Setup › Payments shows $55 and $79 a year; nothing saved. Owner pay screen: bank fee $3.00 on $300, $3.23 on $400.
 5. Settings shape test mock fixed (`7407d6c8`).
@@ -463,7 +463,7 @@ Packages 0.1 to 3.2 are on local `main`. What people now see, in plain words:
 
 ### Known limits
 
-- **Books rule 28 is red on payments-test** by $4,177.31. That is Stripe history from before the test data was reseeded (spec §3.4). Demo and demo-classic pass.
+- **Books rule 28 is green on payments-test** (fixed 2026-12-17, after the close). It was red by $4,177.31: 33 Stripe movements from before the Dec 16 reseed, which a reset cannot clear from Stripe. A test-data reset now stamps `hoa_organizations.stripe_books_from`, and the rule leaves out Stripe movements from before it (spec §3.5). Field applied on Peter's word; payments-test stamped at the start of Dec 16, Eastern. Demo and demo-classic pass.
 - **1.2's fill** of the balance transaction id was seen only through a mocked test, not against live Stripe data.
 - **No real automatic payout row** has been seen yet. The Payouts walk covered manual payouts only.
 - **Covered fees do not lower fund balances** (spec D-4). They are spending in Finances; a fund's balance is unchanged.

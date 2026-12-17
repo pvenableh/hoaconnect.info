@@ -31,7 +31,7 @@ export default defineEventHandler(async (event) => {
   await requireModule(event, orgId, "payments");
 
   const rows = booksRowsFrom(read);
-  const org = (read.org?.[0] ?? null) as { payments_test_mode?: boolean | null; stripe_connect_account_id?: string | null; timezone?: string | null } | null;
+  const org = (read.org?.[0] ?? null) as { payments_test_mode?: boolean | null; stripe_connect_account_id?: string | null; timezone?: string | null; stripe_books_from?: string | null } | null;
   const mode = modeOfOrg(org, isStripeLiveMode());
   // Rule 28: Stripe's balance and debits, read after Directus (spec-payout-clarity §3.2).
   if (org?.stripe_connect_account_id) {

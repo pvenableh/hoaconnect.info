@@ -225,17 +225,23 @@ export interface ResetResult {
 export async function resetTestData(ctx: SeedCtx, org: { id: string; slug: string }, today: string, extras: ResetExtras = {}): Promise<ResetResult> {
   const { read, write } = makeDx(ctx);
   const seeded = org.slug === TEST_COMMUNITY.slug;
+  // Stripe keeps its test history; rule 28 counts the account only from here (spec-payout-clarity §3.5).
+  const stripeBooksFrom = new Date().toISOString();
   const cleared: Record<string, number> = {};
   for (const c of seeded ? SEEDED_RESET_COLLECTIONS : RESET_COLLECTIONS) cleared[c] = await clearCollection(ctx, c, org.id);
 
-  if (!seeded) return { cleared, charges: 0, reseeded: false, states: 0 };
+  if (!seeded) {
+    await write("rule 28 counts Stripe from this reset", "PATCH", `/items/hoa_organizations/${org.id}`, { stripe_books_from: stripeBooksFrom });
+    return { cleared, charges: 0, reseeded: false, states: 0 };
+  }
 
   const row = (await read("hoa_organizations", { filter: { id: { _eq: org.id } }, fields: "id,name,stripe_connect_account_id,fund_routing", limit: 1 }))[0] ?? {};
   const account: string | null = row.stripe_connect_account_id ?? null;
   const routed = row.fund_routing === "routed";
-  await write("restore the seeded late-fee settings; no opening balances; routing counts from today", "PATCH", `/items/hoa_organizations/${org.id}`, {
+  await write("restore the seeded late-fee settings; no opening balances; routing counts from today; rule 28 counts Stripe from this reset", "PATCH", `/items/hoa_organizations/${org.id}`, {
     ...SEEDED_SETTINGS,
     books_start_date: null,
+    stripe_books_from: stripeBooksFrom,
     ...(routed ? { fund_routing_from: `${today}T00:00:00.000Z` } : {}),
   });
 

@@ -1,6 +1,6 @@
 /** What Stripe holds and books rule 28 (docs/spec-payout-clarity.md §2.4, §3). */
 import { describe, expect, it } from "vitest";
-import { stripeHeld, type HeldAllocation, type HeldPayout, type HeldTransaction } from "#core/shared/billing/stripe-held";
+import { stripeBefore, stripeHeld, type HeldAllocation, type HeldPayout, type HeldTransaction } from "#core/shared/billing/stripe-held";
 import { wasTaken } from "#core/shared/billing/payout-clearing";
 import { checkBooks, type BooksRows } from "#core/shared/money/books-check";
 import type { PaymentDebit } from "#core/shared/funds/route-read";
@@ -163,8 +163,43 @@ describe("books rule 28 (§3)", () => {
     expect(words).toContain("A test top-up adds money our books never had.");
   });
 
+  it("leaves out Stripe's movements from before a test-data reset (§3.5)", () => {
+    const before = { from: "2026-12-04T17:00:00Z", count: 33, cents: 417731 };
+    // Stripe holds the pre-reset history on top of what our books have: green once it is left out.
+    expect(rule28(rows({ balanceCents: 417731, debits: [], read: [], readAt, before }))).toMatchObject({ ok: true, checked: 1 });
+    // A movement after the reset that our books never had still fails, and says what was left out.
+    const r = rule28(rows({ balanceCents: 417731 + 500, debits: [], read: [], readAt, before }));
+    expect(r.ok).toBe(false);
+    expect(r.failures[0].message).toBe(
+      "Stripe holds $5.00 after leaving out 33 movements ($4,177.31) from before 2026-12-04, when these books started counting Stripe; our books say $0.00 (+$5.00).",
+    );
+    // Nothing before the stamp: the plain sentence.
+    expect(rule28(rows({ balanceCents: 500, debits: [], read: [], readAt, before: { ...before, count: 0, cents: 0 } })).failures[0].message).toBe(
+      "Stripe holds $5.00; our books say $0.00 (+$5.00).",
+    );
+  });
+
   it("is not checked without a connected account, or when Stripe cannot be asked", () => {
     expect(rule28(rows(null, { community: { timezone: TZ } }))).toMatchObject({ ok: true, checked: 0, skipped: "Not checked: the community has no Stripe account." });
     expect(rule28(rows({ failed: "timeout" }))).toMatchObject({ ok: true, checked: 0, skipped: "Not checked: Stripe could not be asked (timeout)." });
+  });
+});
+
+describe("stripeBefore (§3.5)", () => {
+  const at = (iso: string) => Math.floor(Date.parse(iso) / 1000);
+  it("sums only what Stripe made before the stamp, in dollars", () => {
+    const from = "2026-12-16T12:00:00.000Z";
+    const r = stripeBefore(
+      [
+        { created: at("2026-12-12T20:15:00Z"), net: 374800, currency: "usd" },
+        { created: at("2026-12-14T00:27:00Z"), net: -510300, currency: "usd" },
+        { created: at("2026-12-16T11:59:59Z"), net: 100, currency: "usd" },
+        { created: at("2026-12-16T12:00:00Z"), net: 999, currency: "usd" },
+        { created: at("2026-12-17T17:27:00Z"), net: 24245, currency: "usd" },
+        { created: at("2026-12-13T00:00:00Z"), net: 7000, currency: "cad" },
+      ],
+      from,
+    );
+    expect(r).toEqual({ from, count: 3, cents: 374800 - 510300 + 100 });
   });
 });

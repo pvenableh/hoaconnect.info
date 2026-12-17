@@ -18,6 +18,9 @@ const COLLECTION_RULES_AND_START_DATE = [
 /** The law and fund routing: routes and the operator's switch (spec-fund-routing §9). */
 const LAW_AND_ROUTING = ["governing_law", "governing_law_detail", "fund_routing", "fund_routing_from"] as const;
 
+/** Where rule 28 starts counting Stripe: the test-data reset (spec-payout-clarity §3.5). */
+const STRIPE_BOOKS_FROM = ["stripe_books_from"] as const;
+
 /** Payment plan rules: the collection rules' route (spec-payment-plans §3.2, §9). */
 const PLAN_RULES = ["payment_plan_rules"] as const;
 
@@ -46,8 +49,8 @@ export const ADMIN_SHUT_FIELDS: Readonly<
   // routing: routes (spec-fund-routing §9). Payment plan rules: a route
   // (spec-payment-plans §9).
   hoa_organizations: {
-    create: { shut: [...COLLECTION_RULES_AND_START_DATE, "payments_launch", ...LAW_AND_ROUTING, ...PLAN_RULES] },
-    update: { add: ["returned_payment_fee"], shut: [...COLLECTION_RULES_AND_START_DATE, "payments_launch", ...LAW_AND_ROUTING, ...PLAN_RULES] },
+    create: { shut: [...COLLECTION_RULES_AND_START_DATE, "payments_launch", ...LAW_AND_ROUTING, ...PLAN_RULES, ...STRIPE_BOOKS_FROM] },
+    update: { add: ["returned_payment_fee"], shut: [...COLLECTION_RULES_AND_START_DATE, "payments_launch", ...LAW_AND_ROUTING, ...PLAN_RULES, ...STRIPE_BOOKS_FROM] },
   },
   // Opening balances and the accounting class: routes (D-50, D-72). The payout
   // account: the fund map's route.

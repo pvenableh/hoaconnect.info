@@ -39,7 +39,7 @@ import { isCreditMemo } from "../funds/balances";
 import { everOwned, heldCreditByUnit, oneUnit, type UnitLink } from "./unit-money";
 import { payoutListingProblems, storedItemsOf, type StoredPayout } from "../billing/payout-items";
 import { clearPayout, clearingWords } from "../billing/payout-clearing";
-import { countsAsHeld, stripeHeld } from "../billing/stripe-held";
+import { countsAsHeld, stripeHeld, type StripeBefore } from "../billing/stripe-held";
 import type { PaymentDebit } from "../funds/route-read";
 import { isUnidentified } from "./unidentified";
 import { isOfflinePayment } from "../receivables/record";
@@ -209,6 +209,8 @@ export interface BooksRows {
     interest_rate_history?: unknown;
     /** Rule 22: the connected account its online payments must come through. */
     stripe_connect_account_id?: string | null;
+    /** Rule 28: Stripe movements before this moment are outside the books (a test-data reset). */
+    stripe_books_from?: string | null;
   } | null;
   charges: BooksCharge[];
   transactions: BooksTransaction[];
@@ -249,7 +251,7 @@ export interface BooksRows {
    * Stripe side was read, debit or not. Null or absent: no connected account;
    * `failed`: Stripe could not be asked. Either way the rule is not checked.
    */
-  stripe?: { balanceCents: number; debits: PaymentDebit[]; read?: string[]; readAt: string } | { failed: string } | null;
+  stripe?: { balanceCents: number; debits: PaymentDebit[]; read?: string[]; readAt: string; before?: StripeBefore | null } | { failed: string } | null;
 }
 
 export interface BooksOpeningRows {
@@ -1043,7 +1045,10 @@ function stripeHeldRule(
     { transactions: rows.transactions, allocations: rows.allocations, payouts: rows.payouts ?? [], debits: s.debits, stripeRead: s.read ?? [] },
     { asOf: localIsoDate(timeZone, readAt), timeZone },
   );
-  const diff = s.balanceCents - held.waitingCents;
+  // A test-data reset cleared the books, not Stripe's history: leave out what came before it (§3.5).
+  const before = s.before && s.before.count ? s.before : null;
+  const counted = s.balanceCents - (before?.cents ?? 0);
+  const diff = counted - held.waitingCents;
   if (diff === 0) return { checked: 1, failures: [] };
 
   const byId = new Map(rows.transactions.map((t) => [t.id, t]));
@@ -1052,7 +1057,12 @@ function stripeHeldRule(
     return m ? ctx.who(m) : `Payment ${t.stripe_payment_intent_id || t.id.slice(0, 8)}`;
   };
   const failures: BooksFailure[] = [
-    { message: `Stripe holds ${usdWide(s.balanceCents)}; our books say ${usdWide(held.waitingCents)} (${diff > 0 ? "+" : ""}${usdWide(diff)}).`, rows: [] },
+    {
+      message: before
+        ? `Stripe holds ${usdWide(counted)} after leaving out ${before.count} movement${before.count === 1 ? "" : "s"} (${usdWide(before.cents)}) from before ${localIsoDate(timeZone, new Date(before.from))}, when these books started counting Stripe; our books say ${usdWide(held.waitingCents)} (${diff > 0 ? "+" : ""}${usdWide(diff)}).`
+        : `Stripe holds ${usdWide(s.balanceCents)}; our books say ${usdWide(held.waitingCents)} (${diff > 0 ? "+" : ""}${usdWide(diff)}).`,
+      rows: [],
+    },
   ];
   if (held.unknownFees.length) {
     const list = held.unknownFees.map((id) => byId.get(id)!).filter(Boolean);
@@ -1726,7 +1736,7 @@ export function booksReadSpecs(
   return {
     org: {
       collection: "hoa_organizations",
-      fields: ["id", "name", "slug", "payments_test_mode", "stripe_connect_account_id", "fund_routing", "fund_routing_from", "books_start_date", "timezone", "payment_grace_period_days", "late_fee_kind", "late_fee_amount", "late_fee_percent", "late_fee_cap", "late_fee_enabled", "late_fee_repeat", "late_fee_history", "interest_rate_history"],
+      fields: ["id", "name", "slug", "payments_test_mode", "stripe_connect_account_id", "fund_routing", "fund_routing_from", "stripe_books_from", "books_start_date", "timezone", "payment_grace_period_days", "late_fee_kind", "late_fee_amount", "late_fee_percent", "late_fee_cap", "late_fee_enabled", "late_fee_repeat", "late_fee_history", "interest_rate_history"],
       filter: { id: { _eq: orgId } },
       limit: 1,
     },

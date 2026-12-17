@@ -234,7 +234,26 @@ Green on demo, demo-classic and payments-test (`pnpm check:books`); a seeded
 bad row (a payout row deleted) fails with the difference named. Demo
 communities without a connected account show "Not checked".
 
-payments-test's Stripe test account carries history from before its reseed (2026-12-16), so rule 28 reads red there until the seed and the account are in step.
+### 3.5 Counting from a test-data reset (added 2026-12-17)
+
+A test-data reset clears a community's payments, payouts and allocations, but
+Stripe keeps a test account's history: it cannot be deleted. Before this, rule
+28 on payments-test read red by $4,177.31, which was exactly 33 Stripe
+movements from Dec 11–15 that the Dec 16 reseed had removed from the books.
+The movements the books did know added up to the books' figure to the cent.
+
+- **Field:** `hoa_organizations.stripe_books_from`, a nullable timestamp, shut
+  to admins like `fund_routing_from`. Script: `pnpm add:stripe-books-from-field`.
+- **Who sets it:** only the reset (`resetTestData`), to the moment it starts
+  clearing, in both the seeded and the plain test-community paths. Every real
+  community leaves it empty, and rule 28 then counts everything as before.
+- **What the rule does:** when it is set, `readStripeForBooks` lists the
+  balance transactions created before it (`readStripeBefore`, at most 20 pages
+  of 100) and the rule compares the books with the balance less their net sum.
+  A failure says how many movements were left out and from before which day.
+  More history than that reads "Not checked".
+- **Not hidden:** a movement after the stamp that the books never had still
+  fails the rule. Only what predates the reset is left out.
 
 ---
 

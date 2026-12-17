@@ -2591,6 +2591,8 @@ export interface HoaOrganization {
 	fund_routing?: 'sweep' | 'routed';
 	/** @description When routed payouts were switched on. Set by the operator's switch. */
 	fund_routing_from?: string | null;
+	/** @description Rule 28 leaves out Stripe movements before this moment. Set by a test-data reset only. */
+	stripe_books_from?: string | null;
 	/** @description { owners_may_ask, max_installments, min_installment_cents, min_total_cents }. Empty: the defaults. Written only by the app's server routes. */
 	payment_plan_rules?: Record<string, any> | null;
 	/** @description The board has typed monthly totals, so owners see Finances at the Records level. Written only by the app's server routes. */

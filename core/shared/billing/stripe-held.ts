@@ -123,6 +123,37 @@ const addDays = (iso: string, n: number): string => {
 /** A payout that left Stripe's balance (made), and one the bank has (arrived). */
 export const PAYOUT_MADE = new Set(["pending", "in_transit", "paid"]);
 
+/**
+ * Stripe movements from before the community's books start counting Stripe
+ * (`hoa_organizations.stripe_books_from`, stamped by a test-data reset, §3.5).
+ * Stripe keeps test history a reset cannot clear, so rule 28 compares our
+ * books with the balance less these.
+ */
+export interface StripeBefore {
+  /** The stamp, as stored. */
+  from: string;
+  count: number;
+  /** Their net sum, in (+) or out (−) of the balance. */
+  cents: number;
+}
+
+/** Sum balance transactions created before `from` (Stripe's `created` is unix seconds). */
+export function stripeBefore(
+  balanceTransactions: ReadonlyArray<{ created: number; net: number; currency?: string | null }>,
+  from: string,
+): StripeBefore {
+  const cutoff = Math.floor(Date.parse(from) / 1000);
+  let count = 0;
+  let cents = 0;
+  for (const bt of balanceTransactions) {
+    if (bt.currency && bt.currency !== "usd") continue;
+    if (!(bt.created < cutoff)) continue;
+    count++;
+    cents += bt.net;
+  }
+  return { from, count, cents };
+}
+
 /** A payout Stripe made: a real `po_…` id, not a seed's `po_seed_…` (as §2.2 counts only real PaymentIntents). */
 export const isRealPayout = (po: Pick<HeldPayout, "stripe_payout_id">): boolean => {
   const id = String(po.stripe_payout_id ?? "");

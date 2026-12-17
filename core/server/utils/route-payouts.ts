@@ -50,7 +50,7 @@ import {
 import { localIsoDate, orgTimeZone } from "../../shared/org-timezone";
 import { payoutFieldsOf, type PayoutLike } from "../../shared/billing/payout-items";
 import { stripeCostOf, utcDayOfUnix } from "../../shared/billing/fee-booking";
-import { countsAsHeld, type HeldTransaction } from "../../shared/billing/stripe-held";
+import { countsAsHeld, stripeBefore, type HeldTransaction, type StripeBefore } from "../../shared/billing/stripe-held";
 import type { StripeMode } from "../../shared/billing/stripe-mode";
 
 type Client = { request: (op: any) => Promise<any> };
@@ -319,13 +319,35 @@ export async function readBalanceCents(stripe: Stripe, account: string): Promise
  * shows as Stripe holding more, never less. Null with no connected account;
  * `{ failed }` when Stripe could not be asked.
  */
+/** At most this many pages of 100 before the stamp; past it rule 28 says "Not checked". */
+const BEFORE_PAGES = 20;
+
+/**
+ * Stripe movements made before `from` (`stripe_books_from`, §3.5): only the
+ * ones created before the stamp, newest first, so a test community's history
+ * is read once per check. Null when there are more than BEFORE_PAGES pages.
+ */
+export async function readStripeBefore(stripe: Stripe, account: string, from: string): Promise<StripeBefore | null> {
+  const lt = Math.floor(Date.parse(from) / 1000);
+  if (!Number.isFinite(lt)) return { from, count: 0, cents: 0 };
+  const rows: Array<{ created: number; net: number; currency: string }> = [];
+  let after: string | undefined;
+  for (let page = 0; page < BEFORE_PAGES; page++) {
+    const res = await stripe.balanceTransactions.list({ created: { lt }, limit: 100, ...(after ? { starting_after: after } : {}) }, { stripeAccount: account });
+    for (const bt of res.data) rows.push({ created: bt.created, net: bt.net, currency: bt.currency });
+    if (!res.has_more || !res.data.length) return stripeBefore(rows, from);
+    after = res.data[res.data.length - 1]!.id;
+  }
+  return null;
+}
+
 export async function readStripeForBooks(
   stripe: Stripe,
-  org: { stripe_connect_account_id?: string | null; timezone?: string | null },
+  org: { stripe_connect_account_id?: string | null; timezone?: string | null; stripe_books_from?: string | null },
   transactions: ReadonlyArray<HeldTransaction>,
   allocations: ReadonlyArray<RouteAllocRow>,
   now: Date = new Date()
-): Promise<{ balanceCents: number; debits: PaymentDebit[]; read: string[]; readAt: string } | { failed: string } | null> {
+): Promise<{ balanceCents: number; debits: PaymentDebit[]; read: string[]; readAt: string; before: StripeBefore | null } | { failed: string } | null> {
   const account = org.stripe_connect_account_id;
   if (!account) return null;
   const counted = transactions.filter(countsAsHeld) as RoutePaymentRow[];
@@ -339,7 +361,9 @@ export async function readStripeForBooks(
     const side = await readStripeDebits(stripe, account, counted, allocsByPayment, orgTimeZone(org));
     if (side.failed.length) return { failed: `${side.failed.length} payment${side.failed.length === 1 ? "" : "s"} could not be read` };
     const { availableCents, pendingCents } = await readBalanceCents(stripe, account);
-    return { balanceCents: availableCents + pendingCents, debits: side.debits, read: [...side.read], readAt: now.toISOString() };
+    const before = org.stripe_books_from ? await readStripeBefore(stripe, account, String(org.stripe_books_from)) : null;
+    if (org.stripe_books_from && !before) return { failed: "too much Stripe history from before these books started to read" };
+    return { balanceCents: availableCents + pendingCents, debits: side.debits, read: [...side.read], readAt: now.toISOString(), before };
   } catch (e) {
     return { failed: (e as Error).message || "no answer" };
   }
