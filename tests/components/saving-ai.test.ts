@@ -44,6 +44,7 @@ vi.stubGlobal("useAiAssistant", () => ({ openWith: vi.fn() }));
 
 const { default: Layer } = await import("../../app/components/Director/Layer.vue");
 const { default: ActionCard } = await import("../../app/components/ai/ActionCard.vue");
+const { default: LetterCard } = await import("../../app/components/ai/LetterCard.vue");
 const { default: Header } = await import("../../app/components/Boardroom/Header.vue");
 const { default: LiveSessions } = await import("../../app/components/Boardroom/LiveSessions.vue");
 
@@ -79,12 +80,26 @@ describe("a proposal's card", () => {
     expect(state.editing).toBe(false);
   });
 
+  // Outbound cards (email, announcement, board note) draw as a letter (C8) and have no
+  // "Show content" button; every other kind still draws its body as sanitized HTML.
+  const hostile = '<p onclick="x()">Pool <strong>closed</strong></p><img src="x" onerror="x()"><script>x()</script>';
+
   it("shows what it would write with nothing in it that runs", async () => {
-    const body = '<p onclick="x()">Pool <strong>closed</strong></p><img src="x" onerror="x()"><script>x()</script>';
-    const { w } = await openScreen(ActionCard, { action: { ...card, preview: { content: body } } });
+    const task = { ...card, action_type: "create_task", preview: { description: hostile } };
+    const { w } = await openScreen(ActionCard, { action: task });
     await press(w, "Show content");
     expect(w.html()).toContain("<p>Pool <strong>closed</strong></p>");
     expect(w.element.querySelector("script, [onclick], [onerror]")).toBeNull();
+  });
+
+  it("draws an outbound letter with nothing in it that runs either", async () => {
+    const letter = { ...card, payload: { subject: "Pool", body_html: hostile, audience: "owners" }, preview: { content: hostile } };
+    const { w } = await openScreen(ActionCard, { action: letter }, { AiLetterCard: LetterCard, Icon: { template: "<i />" } });
+    expect(w.findAll("button").some((b: any) => b.text() === "Show content")).toBe(false);
+    expect(w.find("[data-letter-body]").exists()).toBe(true);
+    expect(w.text()).toContain("Pool closed");
+    expect(w.element.querySelector("script, img, [onclick], [onerror]")).toBeNull();
+    expect(w.html()).not.toMatch(/<script|onerror|onclick/i);
   });
 
   it("names the pressed button alone while it is busy", async () => {
