@@ -12,6 +12,7 @@
  * the old row too (status superseded, superseded_by).
  */
 import { createItem, readItems, updateItem } from "@directus/sdk";
+import { OFFICER_ACTORS } from "#core/shared/ai/access";
 import { searchViewerFrom } from "#core/shared/search/viewer";
 import {
   ABOUT_TYPES,
@@ -86,7 +87,7 @@ export interface MemoryCaller {
 export const actorOf = (c: MemoryCaller): MemoryActor => ({
   userId: String(c.userId),
   admin: c.actors.includes("admin"),
-  officer: c.actors.some((a) => a.startsWith("board_")),
+  officer: c.actors.some((a) => (OFFICER_ACTORS as readonly string[]).includes(a)),
 });
 
 /** Whether this caller sees money: the app's own check (SearchViewer.money). */
@@ -135,6 +136,42 @@ export async function setPersonSwitch(userId: string, orgId: string, enabled: bo
 /** The community's switch. */
 export async function setCommunitySwitch(orgId: string, enabled: boolean): Promise<void> {
   await getTypedDirectus().request(updateItem("hoa_organizations" as any, orgId, { ai_memory_enabled: enabled } as any));
+}
+
+/** The community's background learning: the switch and the daily ceiling in credits (empty: 40 per active staff member). */
+export interface BackgroundSettings {
+  enabled: boolean;
+  cap: number | null;
+}
+
+export const backgroundFrom = (org: { ai_background_enabled?: unknown; ai_background_daily_cap?: unknown } | null | undefined): BackgroundSettings => {
+  const raw = org?.ai_background_daily_cap;
+  const n = raw == null || raw === "" ? null : Number(raw);
+  return { enabled: org?.ai_background_enabled !== false, cap: n != null && Number.isFinite(n) ? n : null };
+};
+
+/** The most credits a day the ceiling can be set to. */
+export const BACKGROUND_CAP_MAX = 100000;
+
+/** A cap from the admin's field: empty is the default, else a whole number from 0 to 100,000. Null when it isn't one. */
+export function parseBackgroundCap(v: unknown): { ok: true; cap: number | null } | { ok: false } {
+  if (v == null || (typeof v === "string" && !v.trim())) return { ok: true, cap: null };
+  const n = typeof v === "number" ? v : typeof v === "string" && /^\d+$/.test(v.trim()) ? Number(v.trim()) : NaN;
+  return Number.isInteger(n) && n >= 0 && n <= BACKGROUND_CAP_MAX ? { ok: true, cap: n } : { ok: false };
+}
+
+export async function readBackground(orgId: string): Promise<BackgroundSettings> {
+  const [org] = (await getTypedDirectus().request(
+    readItems("hoa_organizations" as any, { filter: { id: { _eq: orgId } }, fields: ["id", "ai_background_enabled", "ai_background_daily_cap"], limit: 1 } as any),
+  )) as any[];
+  return backgroundFrom(org);
+}
+
+export async function setBackground(orgId: string, patch: { enabled?: boolean; cap?: number | null }): Promise<void> {
+  const data: Record<string, unknown> = {};
+  if (patch.enabled !== undefined) data.ai_background_enabled = patch.enabled;
+  if (patch.cap !== undefined) data.ai_background_daily_cap = patch.cap;
+  await getTypedDirectus().request(updateItem("hoa_organizations" as any, orgId, data as any));
 }
 
 // ─── Read ────────────────────────────────────────────────────────────────────
@@ -218,6 +255,8 @@ export interface MemoryReceipt {
   aboutLabel?: string | null;
   /** The memory a correction replaced. */
   replacedId?: string | null;
+  /** The same words were already remembered: nothing new was saved, so there is nothing to undo. */
+  existing?: boolean;
 }
 
 const off = (): MemoryResult => ({ success: false, error: "Memory is turned off here, so nothing was saved." });
@@ -242,7 +281,7 @@ export async function rememberMemory(ctx: MemoryContext, input: RememberInput): 
   const userId = String(ctx.userId);
   const sameWords = (m: MemoryRow) => m.status === "active" && m.fact.toLowerCase() === fact.toLowerCase() && scopeOf(m) === scope && (scope === "board" || m.user === userId);
   const twin = ctx.known?.find(sameWords);
-  if (twin) return { success: true, receipt: { op: "remembered", id: twin.id, scope, text: twin.fact, kind: twin.kind, aboutLabel: twin.about_label ?? null } };
+  if (twin) return { success: true, receipt: { op: "remembered", id: twin.id, scope, text: twin.fact, kind: twin.kind, aboutLabel: twin.about_label ?? null, existing: true } };
 
   const directus = getTypedDirectus();
   const created = (await directus.request(
@@ -292,7 +331,13 @@ export async function forgetMemory(ctx: MemoryContext, rawId: unknown): Promise<
   if (!canForget(row, actorOf(ctx))) {
     return { success: false, error: "Only an admin or a board officer can forget one of the board's memories, or the person who taught it within a day.", status: 403 };
   }
-  await getTypedDirectus().request(updateItem(C as any, id, { status: "forgotten", forgotten_by: String(ctx.userId) } as any));
+  const directus = getTypedDirectus();
+  await directus.request(updateItem(C as any, id, { status: "forgotten", forgotten_by: String(ctx.userId) } as any));
+  // A correction that is taken back brings the memory it replaced back with it.
+  const replaced = (await directus
+    .request(readItems(C as any, { filter: { superseded_by: { _eq: id }, organization: { _eq: ctx.orgId }, status: { _eq: "superseded" } }, fields: ["id"], limit: 5 } as any))
+    .catch(() => [])) as any[];
+  for (const r of replaced ?? []) await directus.request(updateItem(C as any, r.id, { status: "active", superseded_by: null } as any));
   return { success: true, receipt: { op: "forgotten", id, scope: scopeOf(row), text: row.fact, kind: row.kind, aboutLabel: row.about_label ?? null } };
 }
 
@@ -308,7 +353,7 @@ export async function rescopeMemory(ctx: MemoryContext, rawId: unknown, to: Memo
     return {
       success: false,
       status: 403,
-      error: to === "me" ? "Only the person who taught it can keep a board memory to themselves." : "Only the person it belongs to can share it with the board.",
+      error: to === "me" ? "Only an admin or a board officer can keep one of the board's memories to themselves, or the person who taught it within a day." : "Only the person it belongs to can share it with the board.",
     };
   }
   await getTypedDirectus().request(updateItem(C as any, row.id, { user: to === "me" ? String(ctx.userId) : null } as any));

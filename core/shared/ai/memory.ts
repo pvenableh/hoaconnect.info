@@ -99,11 +99,13 @@ export function canForget(m: MemoryRow, actor: MemoryActor, now = Date.now()): b
 }
 
 /**
- * Change the scope. "Keep This to Me": the person who taught a board memory.
+ * Change the scope. "Keep This to Me": whoever may forget the board memory (canForget).
  * "Share With the Board": the person whose own memory it is.
  */
-export function canRescope(m: MemoryRow, to: MemoryScope, actor: MemoryActor): boolean {
-  if (to === "me") return !m.user && !!m.taught_by && String(m.taught_by) === actor.userId;
+export function canRescope(m: MemoryRow, to: MemoryScope, actor: MemoryActor, now = Date.now()): boolean {
+  // Moving a board memory out of the board's reach is a forget in all but name,
+  // so it follows canForget: an admin or officer, or the teacher within the window.
+  if (to === "me") return !m.user && canForget(m, actor, now);
   return !!m.user && String(m.user) === actor.userId;
 }
 

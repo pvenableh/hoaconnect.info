@@ -15,6 +15,7 @@ export interface MemoryReceiptData {
   kind: string;
   aboutLabel: string | null;
   replacedId?: string | null;
+  existing?: boolean;
 }
 
 export interface ChatMessage {

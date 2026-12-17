@@ -34,6 +34,13 @@ describe("MemoryReceipt", () => {
     expect(w.find("[data-memory-undo]").text()).toBe("Undo");
   });
 
+  it("says 'Already remembered' for a repeat, with no Undo and no switch", async () => {
+    const { w } = await mount({ ...BOARD, existing: true });
+    expect(w.find("[data-receipt-lead]").text()).toBe("Already remembered");
+    expect(w.find("[data-memory-undo]").exists()).toBe(false);
+    expect(w.find("[data-memory-scope]").exists()).toBe(false);
+  });
+
   it("reads 'for you' with 'Share With the Board' for a personal one", async () => {
     const { w } = await mount({ ...BOARD, scope: "me" });
     expect(w.find("[data-receipt-lead]").text()).toBe("Remembered for you");

@@ -67,7 +67,11 @@ describe("canRescope", () => {
   it("keeps to me only for the teacher of a board memory, and shares only the owner's own", () => {
     const actor = { userId: "ann", admin: true, officer: true };
     expect(canRescope(row({ id: "1", taught_by: "ann" }), "me", actor)).toBe(true);
-    expect(canRescope(row({ id: "1", taught_by: "bob" }), "me", actor)).toBe(false);
+    expect(canRescope(row({ id: "1", taught_by: "bob" }), "me", actor)).toBe(true);
+    const plain = { userId: "ann", admin: false, officer: false };
+    expect(canRescope(row({ id: "1", taught_by: "ann", date_created: "2026-12-09T12:00:00Z" }), "me", plain, Date.parse("2026-12-09T13:00:00Z"))).toBe(true);
+    expect(canRescope(row({ id: "1", taught_by: "ann", date_created: "2026-12-09T12:00:00Z" }), "me", plain, Date.parse("2026-12-11T13:00:00Z"))).toBe(false);
+    expect(canRescope(row({ id: "1", taught_by: "bob" }), "me", plain)).toBe(false);
     expect(canRescope(row({ id: "2", user: "ann" }), "board", actor)).toBe(true);
     expect(canRescope(row({ id: "2", user: "bob" }), "board", actor)).toBe(false);
   });

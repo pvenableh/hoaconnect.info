@@ -175,13 +175,28 @@ export default defineEventHandler(async (event) => {
     passages: found.passages,
     override: overrideFrom(body?.route),
     focused,
+    // "Remember…" and "forget…" always reach the model, so a stored answer or a
+    // records answer can't swallow them and leave nothing saved.
+    memory: memoryOn,
   };
   let decision = routeQuestion(routeInput);
   // A stored answer stands alone, so only a conversation's first turn, with
   // nothing but passages behind it, reads or writes the cache. Not with a
   // record in focus: its dossier rides the prompt, and the next colleague to
   // ask may not be able to open that record.
-  const cacheable = !stored.length && !found.answers.length && found.passages.length > 0 && !context?.entityType;
+  // Nothing per-person may shape a stored answer: not memories, lessons, manner
+  // or the memory tools (the key has no person in it).
+  const earlierAsksForCache = stored.filter((t) => t.role === "user").map((t) => t.content);
+  const personShaped =
+    memories.length > 0 ||
+    !!lessonsBlockFromRows(found.extra.lessons) ||
+    (memoryOn && memoryToolsForTurn(message, earlierAsksForCache));
+  let cacheable =
+    !stored.length && !found.answers.length && found.passages.length > 0 && !context?.entityType && !personShaped;
+  // The manner read starts here only when it decides the cache; otherwise later.
+  let mannerRead: Promise<string | null> | null = null;
+  const readManner = () => (mannerRead ??= readMannerBlock(userId));
+  if (cacheable && decision.route === "compose" && (await readManner())) cacheable = false;
   const tiers = viewerTiers(found.viewer);
   const hash = answerCacheHash(orgId, "assistant", tiers, message);
   const cachedRow = decision.route === "compose" && cacheable ? await readAnswerCache(orgId, hash) : null;
@@ -339,7 +354,7 @@ export default defineEventHandler(async (event) => {
   // The person's own manner settings (core/shared/ai/manner.ts): one read of
   // their app_prefs, started now so it overlaps the reads below, awaited when
   // the prompt is assembled. It never rejects (a failed read is the defaults).
-  const mannerRead = readMannerBlock(userId);
+  readManner();
   // Lexical first: a strong term match is the passage block as it is; only a
   // weak one pays for an embedding search (Voyage), and only on reason.
   const lexicalTop = found.passages.reduce((m, p) => Math.max(m, p.score), 0);
@@ -432,7 +447,7 @@ export default defineEventHandler(async (event) => {
 
   // Manner goes last, after the cached breakpoint, so the cached prefix is the
   // same bytes whatever the person chose. A default adds no block at all.
-  const manner = await mannerRead;
+  const manner = await readManner();
   if (manner) systemInput.push({ text: manner });
 
   const messages = [...history, { role: "user" as const, content: userText }];
@@ -480,7 +495,9 @@ export default defineEventHandler(async (event) => {
       // Tool round: turn each tool_use into a PROPOSAL (a pending ai_actions row),
       // emit it to the client, feed the results back, and stream the model's
       // closing prose. Capped at one tool round to keep turns bounded + cheap.
+      let toolRound = false;
       if (allTools.length && final1.stop_reason === "tool_use") {
+        toolRound = true;
         const toolUses = (final1.content as any[]).filter((b) => b.type === "tool_use");
         const toolResults: any[] = [];
         for (const tu of toolUses) {
@@ -566,7 +583,7 @@ export default defineEventHandler(async (event) => {
         feature: "chat",
         route: decision.route,
       });
-      if (decision.route === "compose" && cacheable && full.trim()) {
+      if (decision.route === "compose" && cacheable && !toolRound && full.trim()) {
         await storeAnswerCache({
           orgId,
           surface: "assistant",

@@ -15,7 +15,7 @@ import { rememberedLabel } from "#core/shared/ai/memory";
 
 const props = withDefaults(
   defineProps<{
-    receipt: { op: "remembered" | "forgotten"; id: string; scope: "board" | "me"; text: string; replacedId?: string | null };
+    receipt: { op: "remembered" | "forgotten"; id: string; scope: "board" | "me"; text: string; replacedId?: string | null; existing?: boolean };
     orgId: string | null | undefined;
     canSwitch?: boolean;
   }>(),
@@ -30,7 +30,11 @@ const scope = ref<"board" | "me">(props.receipt.scope);
 const undone = ref(false);
 
 const forgotten = computed(() => props.receipt.op === "forgotten");
+// The same words were already saved: nothing new was written, so there is
+// nothing here to undo or move (the review page has the row).
+const existing = computed(() => !!props.receipt.existing);
 const lead = computed(() => {
+  if (existing.value) return "Already remembered";
   if (undone.value) return "Forgotten";
   if (forgotten.value) return `Forgotten for ${scope.value === "me" ? "you" : "the board"}`;
   return rememberedLabel(scope.value);
@@ -73,7 +77,7 @@ const move = () =>
         <template v-if="!undone && receipt.replacedId"> It replaces an earlier note.</template>
       </span>
     </p>
-    <div v-if="!undone && !forgotten" class="flex flex-wrap items-center gap-1">
+    <div v-if="!undone && !forgotten && !existing" class="flex flex-wrap items-center gap-1">
       <AppButton
         v-if="canSwitch"
         type="button"

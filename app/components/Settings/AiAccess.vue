@@ -173,6 +173,46 @@ const setMemory = (on: boolean) =>
     }
   });
 
+// Background learning: a recap of a quiet conversation and a nightly pass. The
+// platform pays for it, under a daily ceiling in credits (1,000 credits = $1).
+const backgroundSaving = useSaving();
+const bgCapInput = ref("");
+const syncBgCap = () => (bgCapInput.value = memory.background.value.cap == null ? "" : String(memory.background.value.cap));
+watch(() => memory.background.value.cap, syncBgCap, { immediate: true });
+const bgCapDollars = computed(() => {
+  const n = bgCapInput.value.trim() === "" ? null : Number(bgCapInput.value);
+  if (n == null || !Number.isFinite(n) || n < 0) return null;
+  return `$${(n / 1000).toFixed(n % 10 === 0 ? 2 : 3)}`;
+});
+const bgCapLine = computed(() =>
+  bgCapInput.value.trim() === ""
+    ? "Empty means 40 credits a day for each active staff member."
+    : Number(bgCapInput.value) === 0
+      ? "0 stops it."
+      : bgCapDollars.value
+        ? `That is ${bgCapDollars.value} a day at most.`
+        : "Use a whole number of credits.",
+);
+const setBackground = (on: boolean) =>
+  backgroundSaving.run("switch", async () => {
+    try {
+      await memory.setSwitch({ background: on });
+    } catch (e) {
+      toast.error(failureReason(e, "Could not save that"));
+    }
+  });
+const saveBgCap = () =>
+  backgroundSaving.run("cap", async () => {
+    const text = bgCapInput.value.trim();
+    if (text !== "" && !/^\d+$/.test(text)) return void toast.error("Use a whole number of credits, or leave it empty.");
+    try {
+      await memory.setSwitch({ backgroundCap: text === "" ? null : Number(text) });
+      toast.success("Saved");
+    } catch (e) {
+      toast.error(failureReason(e, "Could not save that"));
+    }
+  });
+
 // ── People ─────────────────────────────────────────────────────────────────
 const PAGE = 8;
 const search = ref("");
@@ -273,6 +313,30 @@ function onSaved(person: AiPerson) {
             data-memory-community
             @update:model-value="setMemory"
           />
+        </div>
+        <div class="ai-access__row space-y-2" data-testid="ai-access-background">
+          <div class="flex items-center justify-between gap-3">
+            <div class="min-w-0 space-y-0.5">
+              <p id="ai-access-background" class="type-card">Learning in the background</p>
+              <p class="type-meta">
+                After a conversation goes quiet, and once a night, the assistant may keep a short recap and a few lasting facts. HOA Connect pays for it, not your credits. The same rules apply: nothing about a resident, nothing secret.
+              </p>
+            </div>
+            <AppSwitch
+              :model-value="memory.background.value.enabled"
+              :disabled="backgroundSaving.is()"
+              aria-labelledby="ai-access-background"
+              data-memory-background
+              @update:model-value="setBackground"
+            />
+          </div>
+          <form :ref="backgroundSaving.root" class="space-y-1" data-testid="ai-access-background-cap" @submit.prevent="saveBgCap">
+            <div class="flex items-center gap-2">
+              <AppInput v-model="bgCapInput" type="number" min="0" max="100000" step="1" inputmode="numeric" placeholder="Default" aria-label="Credits the assistant may use each day for background learning" class="max-w-48" />
+              <AppButton type="submit" variant="outline" :saving="backgroundSaving.is('cap')">Save Limit</AppButton>
+            </div>
+            <p class="type-meta" data-bg-cap-line>Credits a day, 1,000 credits = $1. {{ bgCapLine }}</p>
+          </form>
         </div>
       </AppGroupedList>
     </section>

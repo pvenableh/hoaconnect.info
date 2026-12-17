@@ -957,6 +957,35 @@ describe("POST /api/ai/chat — memory", () => {
     expect(ops.filter((o) => o.collection === "ai_memories")[0]!.batched).toBe(true);
   });
 
+  it("never stores a shared answer when the turn carries a person's memories, and never serves one to them", async () => {
+    searchFound = { answers: [], passages: [passage("e1", 11.3), passage("e2", 11.2)] };
+    rows.ai_memories = [mem({ id: "3", fact: "Call me Pete.", user: ME })];
+    rows.ai_answer_cache.push({
+      id: "cache-1",
+      organization: HOME,
+      question_hash: "ignored-by-this-stub",
+      sources: [{ collection: "org_audit_log", id: "e1", updated: "2026-12-01T00:00:00Z" }, { collection: "org_audit_log", id: "e2", updated: "2026-12-01T00:00:00Z" }],
+      answer: "Composed for someone else.",
+      citations: [],
+    });
+    turns = [{ text: "Two payments, Pete." }];
+    const { events } = await chat({ message: "Summarize the utility payments" });
+    expect(events.at(-1)).not.toMatchObject({ route: "cached" });
+    expect(llmCalls).toHaveLength(1);
+    expect(created("ai_answer_cache")).toEqual([]);
+  });
+
+  it("sends a 'remember' message to the model even when a records answer or a stored answer would serve it", async () => {
+    searchFound = { answers: [FACT], passages: [passage("e1", 14)] };
+    turns = [{ text: "Noted." }];
+    const { events } = await chat({ message: "Remember the next meeting is on the 24th" });
+    expect(events[0]).toMatchObject({ route: "reason" });
+    expect(llmCalls).toHaveLength(1);
+    expect(llmCalls[0].tools).toEqual(MEMORY_TOOLS);
+    // With memory off for the turn, it is an ordinary question again.
+    sse.pushes.length = 0;
+  });
+
   it("keeps the cached prefix byte-stable whatever is remembered", async () => {
     turns = [{ text: "ok" }, { text: "ok" }];
     await chat({});

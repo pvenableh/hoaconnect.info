@@ -9,6 +9,7 @@ vi.mock("@directus/sdk", () => ({
   readItems: (collection: string, query?: unknown) => ({ op: "read", collection, query }),
   createItem: (collection: string, payload: unknown) => ({ op: "create", collection, payload }),
   updateItem: (collection: string, id: string, payload: unknown) => ({ op: "updateOne", collection, id, payload }),
+  updateItems: (collection: string, ids: string[], payload: unknown) => ({ op: "updateMany", collection, ids, payload }),
 }));
 
 const HOME = "org-home";
@@ -16,6 +17,7 @@ const ME = "user-me";
 let db: Record<string, any[]>;
 let actorsOf: Record<string, string[]>;
 let gated: string[];
+let failUpdateMany = false;
 
 const mem = (o: Record<string, any>) => ({ organization: HOME, user: null, kind: "fact", status: "active", money: false, taught_by: "user-other", date_created: "2026-12-01T00:00:00Z", ...o });
 
@@ -31,6 +33,7 @@ function matches(r: any, filter: any): boolean {
 beforeEach(() => {
   vi.resetModules();
   gated = [];
+  failUpdateMany = false;
   actorsOf = { [ME]: ["member"] };
   db = {
     hoa_organizations: [{ id: HOME }],
@@ -67,6 +70,11 @@ beforeEach(() => {
         const row = { id: `new-${++seq}`, ...d.payload };
         all.push(row);
         return row;
+      }
+      if (d.op === "updateMany") {
+        if (failUpdateMany) throw new Error("boom");
+        for (const r of all) if (d.ids.map(String).includes(String(r.id))) Object.assign(r, d.payload);
+        return;
       }
       const row = all.find((r) => String(r.id) === String(d.id));
       if (row) Object.assign(row, d.payload);
@@ -126,6 +134,30 @@ describe("GET /api/ai/memories", () => {
     expect((await get()).board.find((m: any) => m.id === "1")).toMatchObject({ learnedVia: "nightly", reviewedAt: null });
   });
 
+  it("stamps the person's own learned notes as seen after answering, and still shows them as new", async () => {
+    db.ai_memories.push(mem({ id: "7", fact: "Learned.", user: ME, learned_via: "nightly", reviewed_at: null }));
+    db.ai_memories.push(mem({ id: "8", fact: "Seen.", user: ME, learned_via: "recap", reviewed_at: "2026-12-02T00:00:00Z" }));
+    const out = await get();
+    expect(out.mine.find((m: any) => m.id === "7")).toMatchObject({ learnedVia: "nightly", reviewedAt: null });
+    expect(db.ai_memories.find((r) => r.id === "7")!.reviewed_at).toBeTruthy();
+    expect(db.ai_memories.find((r) => r.id === "8")!.reviewed_at).toBe("2026-12-02T00:00:00Z");
+    expect(db.ai_memories.find((r) => r.id === "3")!.reviewed_at).toBeUndefined();
+    expect((await get()).mine.find((m: any) => m.id === "7")!.reviewedAt).toBeTruthy();
+  });
+
+  it("answers even when stamping the learned notes fails", async () => {
+    db.ai_memories.push(mem({ id: "7", fact: "Learned.", user: ME, learned_via: "recap", reviewed_at: null }));
+    failUpdateMany = true;
+    const out = await get();
+    expect(out.mine.map((m: any) => m.id)).toContain("7");
+  });
+
+  it("shows the background settings to an admin only", async () => {
+    expect((await get()).background).toBeUndefined();
+    actorsOf[ME] = ["admin", "member"];
+    expect((await get()).background).toEqual({ enabled: true, cap: null });
+  });
+
   it("needs an orgId and refuses another community", async () => {
     await expect((await load("index.get"))(ev({ __query: {} }))).rejects.toMatchObject({ statusCode: 400 });
     await expect((await load("index.get"))(ev({ __query: { orgId: "other" } }))).rejects.toMatchObject({ statusCode: 403 });
@@ -146,7 +178,7 @@ describe("DELETE /api/ai/memories/:id (forget)", () => {
   });
 
   it("lets an officer, an admin, or the teacher within a day forget a board memory", async () => {
-    actorsOf[ME] = ["member", "board_member"];
+    actorsOf[ME] = ["member", "board_president"];
     await del("1");
     expect(db.ai_memories.find((r) => r.id === "1")!.status).toBe("forgotten");
     actorsOf[ME] = ["admin", "member"];
@@ -197,6 +229,37 @@ describe("PATCH /api/ai/memories/:id (scope)", () => {
   });
 });
 
+describe("Undo", () => {
+  const del = async (id: string) => (await load("[id].delete"))(ev({ __params: { id }, __query: { orgId: HOME } }));
+
+  it("brings back the memory a forgotten correction replaced", async () => {
+    db.ai_memories.push(mem({ id: "20", fact: "Pool opens May 1.", status: "superseded", superseded_by: "21", taught_by: ME }));
+    db.ai_memories.push(mem({ id: "21", fact: "Pool opens May 15.", taught_by: ME, date_created: new Date().toISOString() }));
+    await del("21");
+    expect(db.ai_memories.find((r) => r.id === "21")!.status).toBe("forgotten");
+    expect(db.ai_memories.find((r) => r.id === "20")).toMatchObject({ status: "active", superseded_by: null });
+  });
+
+  it("marks a repeat as already remembered, so its receipt has no Undo to misfire", async () => {
+    const { rememberMemory } = await import("#core/server/utils/ai-memory");
+    const known = db.ai_memories.filter((r) => r.id === "1").map((r) => ({ ...r, id: "1" }));
+    const res = await rememberMemory({ orgId: HOME, userId: ME, actors: ["admin"], on: true, known: known as any }, { fact: "The pool opens May 1.", scope: "board" });
+    expect(res.receipt).toMatchObject({ id: "1", existing: true });
+    expect(db.ai_memories.filter((r) => r.fact === "The pool opens May 1.")).toHaveLength(1);
+  });
+});
+
+describe("Keep This to Me follows the forget window", () => {
+  const patch = async (id: string, scope: string) => (await load("[id].patch"))(ev({ __params: { id }, __body: { orgId: HOME, scope } }));
+  it("refuses the teacher after 24 hours, allows them inside it, and allows an officer", async () => {
+    db.ai_memories.push(mem({ id: "9", fact: "Old lesson.", taught_by: ME, date_created: "2026-01-01T00:00:00Z" }));
+    await expect(patch("9", "me")).rejects.toMatchObject({ statusCode: 403 });
+    expect((await patch("5", "me")).memory.scope).toBe("me");
+    actorsOf[ME] = ["member", "board_secretary"];
+    expect((await patch("9", "me")).memory.scope).toBe("me");
+  });
+});
+
 describe("PATCH /api/ai/memories/settings", () => {
   const set = async (body: Record<string, any>, user = ME) => (await load("settings.patch"))(ev({ __user: user, __body: { orgId: HOME, ...body } }));
 
@@ -210,8 +273,20 @@ describe("PATCH /api/ai/memories/settings", () => {
   it("lets only an admin turn the community's switch", async () => {
     await expect(set({ community: false })).rejects.toMatchObject({ statusCode: 403 });
     actorsOf[ME] = ["admin", "member"];
-    expect(await set({ community: false })).toEqual({ switches: { community: false, person: true } });
+    expect(await set({ community: false })).toMatchObject({ switches: { community: false, person: true } });
     expect(db.hoa_organizations[0]!.ai_memory_enabled).toBe(false);
+  });
+
+  it("saves the background switch and daily ceiling for an admin only, and checks the ceiling", async () => {
+    await expect(set({ background: false })).rejects.toMatchObject({ statusCode: 403 });
+    await expect(set({ backgroundCap: 50 })).rejects.toMatchObject({ statusCode: 403 });
+    actorsOf[ME] = ["admin", "member"];
+    expect(await set({ background: false, backgroundCap: "120" })).toMatchObject({ background: { enabled: false, cap: 120 } });
+    expect(db.hoa_organizations[0]).toMatchObject({ ai_background_enabled: false, ai_background_daily_cap: 120 });
+    expect(await set({ backgroundCap: "" })).toMatchObject({ background: { cap: null } });
+    expect(await set({ backgroundCap: 0 })).toMatchObject({ background: { cap: 0 } });
+    for (const bad of [-1, 100001, 1.5, "abc"]) await expect(set({ backgroundCap: bad })).rejects.toMatchObject({ statusCode: 400 });
+    expect(db.hoa_organizations[0]!.ai_background_daily_cap).toBe(0);
   });
 
   it("needs one of the two", async () => {

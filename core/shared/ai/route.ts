@@ -30,6 +30,7 @@ export type RouteWhy =
   | "action"
   | "this_record"
   | "judgment"
+  | "remember"
   | "fact"
   | "passage"
   | "cache"
@@ -54,6 +55,8 @@ export interface RouteInput {
   override?: AiRoute | null;
   /** The person is looking at a record (a project, a request, a member…). */
   focused?: boolean;
+  /** Memory is on for this turn: a "remember…" or "forget…" always goes to the model. */
+  memory?: boolean;
 }
 
 // ── Reading the question ─────────────────────────────────────────────────────
@@ -126,6 +129,7 @@ export function routeQuestion(input: RouteInput): RouteDecision {
   const q = input.question;
   if (input.override === "reason") return { route: "reason", why: "anyway" };
   if (isActionRequest(q)) return { route: "reason", why: "action" };
+  if (input.memory && asksToRemember(q)) return { route: "reason", why: "remember" };
   if (input.focused && pointsAtRecord(q)) return { route: "reason", why: "this_record" };
   if (asksForJudgment(q)) return { route: "reason", why: "judgment" };
 

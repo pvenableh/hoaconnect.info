@@ -23,7 +23,14 @@ export interface MemoryItem {
   canShare: boolean;
 }
 
+/** Background learning, as an admin sees it: the switch and the daily ceiling in credits (null: the default). */
+export interface BackgroundView {
+  enabled: boolean;
+  cap: number | null;
+}
+
 export interface MemoryList {
+  background?: BackgroundView;
   managementReads: boolean;
   switches: { community: boolean; person: boolean };
   canSwitchCommunity: boolean;
@@ -37,6 +44,7 @@ export function useAiMemory(orgId: Ref<string | null | undefined>) {
   const switches = ref<{ community: boolean; person: boolean }>({ community: true, person: true });
   const canSwitchCommunity = ref(false);
   const managementReads = ref(false);
+  const background = ref<BackgroundView>({ enabled: true, cap: null });
   const loaded = ref(false);
 
   watch(
@@ -47,6 +55,7 @@ export function useAiMemory(orgId: Ref<string | null | undefined>) {
       switches.value = { community: true, person: true };
       canSwitchCommunity.value = false;
       managementReads.value = false;
+      background.value = { enabled: true, cap: null };
       loaded.value = false;
     },
   );
@@ -66,6 +75,7 @@ export function useAiMemory(orgId: Ref<string | null | undefined>) {
       switches.value = res.switches ?? { community: true, person: true };
       canSwitchCommunity.value = !!res.canSwitchCommunity;
       managementReads.value = !!res.managementReads;
+      if (res.background) background.value = res.background;
     } catch {
       if (orgId.value !== asked) return;
       board.value = [];
@@ -104,15 +114,16 @@ export function useAiMemory(orgId: Ref<string | null | undefined>) {
   }
 
   /** The person's own switch, or the community's (admins). Throws when refused. */
-  async function setSwitch(which: Partial<{ person: boolean; community: boolean }>) {
+  async function setSwitch(which: Partial<{ person: boolean; community: boolean; background: boolean; backgroundCap: number | null }>) {
     if (!orgId.value) return;
     const asked = orgId.value;
-    const res = await $fetch<{ switches: { community: boolean; person: boolean } }>("/api/ai/memories/settings", {
+    const res = await $fetch<{ switches: { community: boolean; person: boolean }; background?: BackgroundView }>("/api/ai/memories/settings", {
       method: "PATCH",
       body: { orgId: asked, ...which },
     });
     if (res?.switches && orgId.value === asked) switches.value = res.switches;
+    if (res?.background && orgId.value === asked) background.value = res.background;
   }
 
-  return { board, mine, switches, on, canSwitchCommunity, managementReads, loaded, load, forget, setScope, setSwitch };
+  return { board, mine, switches, on, canSwitchCommunity, managementReads, background, loaded, load, forget, setScope, setSwitch };
 }

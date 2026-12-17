@@ -60,7 +60,7 @@ export const COMPOSE_ACTORS: ReadonlySet<Actor> = new Set<Actor>([
   "property_manager",
 ]);
 
-const OFFICER_ACTORS: readonly Actor[] = ["board_president", "board_vp", "board_treasurer", "board_secretary"];
+export const OFFICER_ACTORS: readonly Actor[] = ["board_president", "board_vp", "board_treasurer", "board_secretary"];
 
 /** The caller, as the server already resolves them: role context and actor hats. */
 export interface AiCaller {
