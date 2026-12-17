@@ -105,11 +105,11 @@ describe("a proposal's card", () => {
   it("names the pressed button alone while it is busy", async () => {
     const props = reactive({ action: card, busy: false });
     const { w, inner } = await openScreen(ActionCard, props);
-    await press(w, "Reject");
+    await press(w, "Skip");
     expect(inner.emitted("reject")).toEqual([["a1"]]);
     props.busy = true;
     await flushPromises();
-    expect(w.findAll("button").map((b: any) => b.text())).toEqual(["Approve", "Rejecting…", "Edit"]);
+    expect(w.findAll("button").map((b: any) => b.text())).toEqual(["Approve", "Skipping…", "Edit"]);
     expect(w.findAll("button")[0]!.attributes("disabled")).toBeDefined();
   });
 });

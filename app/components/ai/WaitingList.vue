@@ -36,8 +36,16 @@ const emit = defineEmits<{
   (e: "follow", next: FollowNext): void;
 }>();
 
+const skipWhy = useSkipWhy();
 const scope = computed<WaitingScope>(() => props.scope ?? { kind: "all" });
 const rows = computed(() => waitingFirst(props.actions.pending.value, scope.value));
+/** The card skipped a moment ago, kept on screen while "Why?" is open. */
+const skippedRow = computed(() => {
+  const id = skipWhy.state.value?.id;
+  if (!id || rows.value.some((a) => a.id === id)) return null;
+  const row = props.actions.actions.value.find((a) => a.id === id);
+  return row && row.status === "rejected" ? row : null;
+});
 const hereCount = computed(() =>
   scope.value.kind === "all" ? 0 : rows.value.filter((a) => inWaitingScope(a, scope.value)).length,
 );
@@ -173,7 +181,15 @@ const summary = computed(() => {
       @follow="(n) => emit('follow', n)"
       @dismiss="decidedId = null"
     />
-    <p v-if="!rows.length" class="type-meta px-1" data-nothing-waiting>Nothing is waiting for you.</p>
+    <!-- The card just skipped stays here while "Why?" is open, then goes. -->
+    <AiActionCard
+      v-if="skippedRow"
+      :key="skippedRow.id"
+      class="min-w-0"
+      :action="skippedRow"
+      data-waiting-skipped
+    />
+    <p v-if="!rows.length && !skippedRow" class="type-meta px-1" data-nothing-waiting>Nothing is waiting for you.</p>
   <section v-if="rows.length" :ref="approving.root" class="space-y-2" aria-labelledby="waiting-for-you" data-waiting-list>
     <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
       <p id="waiting-for-you" class="type-micro">Waiting for you</p>

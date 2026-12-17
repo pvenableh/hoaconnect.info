@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // One HITL proposal card: what the assistant wants to do, and the human's
-// controls. Pending → Approve / Reject / Edit; executed → Undo (when reversible).
+// controls. Pending → Approve / Skip / Edit; executed → Undo (when reversible).
 // Renders generically from the proposal's preview so every action type is
 // covered without a per-type template. (Phase 4.)
 import type { AiActionRow } from "#core/app/composables/useAiActions";
@@ -8,6 +8,7 @@ import { isAutoExpired } from "#core/shared/ai/actions";
 import { followThrough, type FollowNext } from "#core/shared/ai/follow-through";
 import { isLetterType } from "#core/shared/ai/letter";
 import { sanitizeRichText } from "#core/shared/rich-text";
+import { SKIP_REASONS, SKIP_REASON_LABELS, type SkipReason } from "#core/shared/ai/feedback";
 
 const props = defineProps<{
   action: AiActionRow;
@@ -34,8 +35,10 @@ const emit = defineEmits<{
 const editSaving = useSaving();
 /** Which button was pressed, so `busy` is drawn on it alone. */
 const pressed = ref<"approve" | "reject" | "undo" | null>(null);
+const skipWhy = useSkipWhy();
 function press(verb: "approve" | "reject" | "undo") {
   pressed.value = verb;
+  if (verb === "reject") skipWhy.begin(props.action.id);
   if (verb === "approve") emit("approve", props.action.id);
   else if (verb === "reject") emit("reject", props.action.id);
   else emit("undo", props.action.id);
@@ -94,8 +97,32 @@ const wasExpired = computed(() => isAutoExpired(props.action));
 const statusLabel = computed(() => {
   if (wasUndone.value) return "undone";
   if (wasExpired.value) return "expired";
+  // The stored status stays `rejected`; people read "skipped".
+  if (props.action.status === "rejected") return "skipped";
   return props.action.status;
 });
+
+// ── Why it was skipped: one optional tap, for ten seconds ───────────────────
+const whyPhase = computed(() => skipWhy.phaseOf(props.action.id));
+watch(
+  () => props.action.status,
+  (s) => {
+    if (s === "rejected" && !wasExpired.value) skipWhy.ask(props.action.id);
+  },
+  { immediate: true }
+);
+const asking = computed(() => props.action.status === "rejected" && whyPhase.value === "asking");
+const noted = computed(() => props.action.status === "rejected" && whyPhase.value === "noted");
+const whyOrg = useState<string | null>("selectedOrgId", () => null);
+async function sayWhy(reason: SkipReason) {
+  const id = props.action.id;
+  skipWhy.noted(id);
+  try {
+    await $fetch(`/api/ai/actions/${id}/feedback`, { method: "POST", body: { orgId: whyOrg.value, reason } });
+  } catch {
+    /* a reason is a nicety: the skip already landed */
+  }
+}
 
 // ── inline edit (pending only) ──────────────────────────────────────────────
 const EDIT_KEYS = ["title", "subject", "body_html", "body", "content", "description", "value", "due_date", "meeting_date", "agenda", "priority", "status"];
@@ -178,8 +205,8 @@ const showBody = ref(false);
         <AppButton type="button" size="sm" :saving="showsSaving('approve')" saving-label="Approving…" :disabled="busy" @click="press('approve')">
           <Icon name="lucide:check" class="w-3.5 h-3.5 mr-1" /> Approve
         </AppButton>
-        <AppButton type="button" size="sm" variant="ghost" :saving="showsSaving('reject')" saving-label="Rejecting…" :disabled="busy" @click="press('reject')">
-          Reject
+        <AppButton type="button" size="sm" variant="ghost" :saving="showsSaving('reject')" saving-label="Skipping…" :disabled="busy" @click="press('reject')">
+          Skip
         </AppButton>
         <AppButton v-if="editableFields.length" type="button" size="sm" variant="ghost" class="ml-auto" :disabled="busy" @click="startEdit">
           <Icon name="lucide:pencil" class="w-3.5 h-3.5 mr-1" /> Edit
@@ -190,6 +217,23 @@ const showBody = ref(false);
         <AppButton type="button" size="sm" variant="ghost" @click="editing = false">Cancel</AppButton>
       </template>
     </div>
+    <div v-else-if="asking" class="flex flex-wrap items-center gap-2 px-3 py-2 border-t t-border t-bg-subtle/40" data-testid="skip-why">
+      <span class="type-meta">Why?</span>
+      <AppButton
+        v-for="r in SKIP_REASONS"
+        :key="r"
+        type="button"
+        size="sm"
+        variant="outline"
+        :data-testid="`skip-why-${r}`"
+        @click="sayWhy(r)"
+      >
+        {{ SKIP_REASON_LABELS[r] }}
+      </AppButton>
+    </div>
+    <p v-else-if="noted" class="px-3 py-2 border-t t-border type-meta" role="status" data-testid="skip-why-noted">
+      Noted. The assistant will learn from it.
+    </p>
     <div v-else-if="isUndoable" class="flex items-center px-3 py-2 border-t t-border t-bg-subtle/40">
       <AppButton type="button" size="sm" variant="ghost" :saving="showsSaving('undo')" saving-label="Undoing…" :disabled="busy" @click="press('undo')">
         <Icon name="lucide:undo-2" class="w-3.5 h-3.5 mr-1" /> Undo

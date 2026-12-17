@@ -157,7 +157,7 @@ async function onDecide(id: string, decision: "approve" | "reject") {
   try {
     await (decision === "approve" ? actions.approve(id) : actions.reject(id));
   } catch (e: any) {
-    toast.error(failureReason(e, decision === "approve" ? "Couldn't approve that. Try again." : "Couldn't reject that. Try again."));
+    toast.error(failureReason(e, decision === "approve" ? "Couldn't approve that. Try again." : "Couldn't skip that. Try again."));
   }
   await Promise.all([loadQueue(), afterDecision()]);
 }

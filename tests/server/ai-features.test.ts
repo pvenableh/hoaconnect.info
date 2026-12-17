@@ -37,7 +37,7 @@ const PLATFORM = ["activity/expire.ts"];
 const ROLE_GATES = ["requireOrgComposeAccess(", "if (!allowed)", "canViewLedger(viewer)"];
 
 describe("routes under /api/ai", () => {
-  it("covers all 36 files", () => expect(FILES).toHaveLength(36));
+  it("covers all 37 files", () => expect(FILES).toHaveLength(37));
 
   for (const rel of FILES.filter((f) => !CRONS.includes(f) && !OPEN.includes(f) && !PLATFORM.includes(f))) {
     it(`${rel} calls ${expectedCall(rel)} after its role gate`, () => {

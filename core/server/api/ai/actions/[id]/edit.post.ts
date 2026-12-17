@@ -5,6 +5,7 @@
 
 import { readItem, updateItem } from "@directus/sdk";
 import { buildProposalDisplay } from "#core/server/utils/ai-actions";
+import { diffPayload, mergeEdits, readFeedback } from "#core/shared/ai/feedback";
 
 export default defineEventHandler(async (event) => {
   await requireUserSession(event);
@@ -20,7 +21,7 @@ export default defineEventHandler(async (event) => {
 
   const directus = getTypedDirectus();
   const row = (await directus.request(
-    readItem("ai_actions", id, { fields: ["id", "organization", "status", "action_type"] })
+    readItem("ai_actions", id, { fields: ["id", "organization", "status", "action_type", "payload", "feedback"] })
   )) as any;
   if (!row) throw createError({ statusCode: 404, message: "Action not found" });
   const rowOrg = typeof row.organization === "string" ? row.organization : row.organization?.id;
@@ -28,9 +29,16 @@ export default defineEventHandler(async (event) => {
   if (row.status !== "pending") throw createError({ statusCode: 409, message: `Action already ${row.status}` });
 
   const display = buildProposalDisplay(row.action_type, payload);
+  // What the person changed is kept beside the card, against what the assistant
+  // first proposed, so a later edit of the same field does not lose the original.
+  // Written here because this is the only place the old payload is still in hand.
+  const prior = readFeedback(row.feedback);
+  const edits = mergeEdits(prior.edits, diffPayload(row.payload, payload));
+  const feedback = { ...(row.feedback && typeof row.feedback === "object" ? row.feedback : {}), edits };
   await directus.request(
     updateItem("ai_actions", id, {
       payload,
+      feedback,
       ...(display ? { preview: display.preview, title: display.title } : {}),
     } as any)
   );

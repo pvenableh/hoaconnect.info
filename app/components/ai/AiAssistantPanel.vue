@@ -39,6 +39,7 @@ const { summary, refresh: refreshCredits, buyPack } = useAiCredits(orgId);
 const { currentContext, currentRecord } = useAiContext();
 const { setRagAvailable } = useAiAwareness();
 const aiActions = useAiActions(orgId);
+const skipWhy = useSkipWhy();
 const { isAdminOfCurrentDomain } = useCurrentDomainAccess();
 const route = useRoute();
 
@@ -589,10 +590,10 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
                   @line-shown="(id) => (shownLineId = id)"
                   @follow="onFollow"
                 />
-                <div v-if="aiActions.actions.value.some((a) => a.status !== 'pending')" class="space-y-2">
+                <div v-if="aiActions.actions.value.some((a) => a.status !== 'pending' && a.id !== skipWhy.state.value?.id)" class="space-y-2">
                   <p class="text-[11px] uppercase tracking-wide font-semibold t-text-muted pt-1">History</p>
                   <AiActionCard
-                    v-for="a in aiActions.actions.value.filter((x) => x.status !== 'pending')"
+                    v-for="a in aiActions.actions.value.filter((x) => x.status !== 'pending' && x.id !== skipWhy.state.value?.id)"
                     :key="a.id"
                     :action="a"
                     :busy="aiActions.isBusy(a.id)"
