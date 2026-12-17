@@ -19,7 +19,8 @@ export default defineEventHandler(async (event) => {
     ...orgGateSpecs(orgId),
     ...feeEstimateSpecs(orgId, today),
   } as any)) as Record<string, any[]>;
-  await requireMoneyReadFrom(event, read.members, seatsOfMembers(read.members, orgId));
+  const members = read.members ?? [];
+  await requireMoneyReadFrom(event, members, seatsOfMembers(members, orgId));
   rememberOrgGate(event, orgId, read);
   await requireModule(event, orgId, "payments");
   const { estimate, fee } = feeEstimateFrom(read, today);
