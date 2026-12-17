@@ -168,15 +168,15 @@ the rows. The card says "Getting your transactions…" until `last_synced_at` ha
 | `refreshed_transactions` | `succeeded` → `syncConnection` (25 s; the cron catches up on a timeout). `failed` → nothing written; the cron's next sync meets the same state and records it as any sync failure does |
 | `refreshed_balance` | store the account's balance and `balance_at` |
 | `upcoming_deactivation`, `expected_deactivation_date_updated` | `deactivates_on` = the earliest date over the connection's accounts. The row stays `active` (E§7: it still syncs). The card shows "Reconnect by Jan 12" |
-| `deactivated` | the row goes `failing` with reason `provider_auth`, as a Plaid `ITEM_LOGIN_REQUIRED` does; the card offers Reconnect |
-| `reactivated` | the row back to `active`, `deactivates_on` cleared, sync |
-| `disconnected` | the account `disconnected`; the row `disconnected` when all its accounts are; rows kept |
+| `deactivated` | the account goes into `settings.stopped` and gives no rows; the other accounts keep syncing and the row stays `active`. The card says "Savings ••1234 stopped updating." with Reconnect. When no account is left `active`, the row goes `failing` with reason `provider_auth`, as a Plaid `ITEM_LOGIN_REQUIRED` does |
+| `reactivated` | the account leaves `settings.stopped`, `deactivates_on` is recomputed, a `failing` row goes back to `active`, then a sync |
+| `disconnected` | the account's `bank_accounts` row goes `disconnected`, leaves the sealed list and goes into `settings.stopped`; the others keep syncing. When none is left `active`, the connection goes `failing` (a connection has no `disconnected` status); history is kept |
 | `created` | not enabled on the endpoint |
 
 So 0.3's list is **seven** events, not five: add `expected_deactivation_date_updated` and `reactivated` (both in
 Stripe's docs, neither raised in test).
 
-One account `deactivated` or `disconnected` among active ones leaves the row `active`; its id is kept in `settings.stopped` and the card says "Savings ••1234 stopped updating" with Reconnect, which clears it.
+A successful Reconnect clears `settings.stopped`. A `paused` connection ignores every status event (5.1, 5.1b).
 
 ## 7. Routes (3.1)
 
