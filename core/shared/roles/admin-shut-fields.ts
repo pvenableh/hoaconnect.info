@@ -56,10 +56,10 @@ export const ADMIN_SHUT_FIELDS: Readonly<
     update: { shut: ["opening_balance", "opening_balance_date", "accounting_class", "payout_account"] },
   },
   // Naming a payer, the home, the payout, a refunded fee: routes. When Stripe's
-  // balance has the money: the server.
+  // balance has the money, and its balance transaction: the server.
   payment_transactions: {
-    create: { shut: ["unit", "unidentified", "assigned_at", "assigned_by", "fee_refunded", "payout", "available_on"] },
-    update: { shut: ["unit", "unidentified", "assigned_at", "assigned_by", "fee_refunded", "payout", "available_on"] },
+    create: { shut: ["unit", "unidentified", "assigned_at", "assigned_by", "fee_refunded", "payout", "available_on", "balance_transaction"] },
+    update: { shut: ["unit", "unidentified", "assigned_at", "assigned_by", "fee_refunded", "payout", "available_on", "balance_transaction"] },
   },
   // Uploaded statement rows: the past-books routes (spec-past-books §3).
   bank_transactions: {

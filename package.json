@@ -102,6 +102,7 @@
     "add:connect-fields": "dotenv -- tsx scripts/add-connect-fields.ts",
     "add:autopay-authorizations": "dotenv -- tsx scripts/add-autopay-authorizations.ts",
     "add:payment-fee-fields": "dotenv -- tsx scripts/add-payment-fee-fields.ts",
+    "add:balance-transaction-field": "dotenv -- tsx scripts/add-balance-transaction-field.ts",
     "create:comments": "dotenv -- tsx scripts/create-comments-collections.ts",
     "create:acknowledgments": "dotenv -- tsx scripts/create-acknowledgments.ts",
     "create:meeting-rsvps": "dotenv -- tsx scripts/create-meeting-rsvps.ts",
