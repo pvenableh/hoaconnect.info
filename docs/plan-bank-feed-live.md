@@ -127,6 +127,8 @@ five `financial_connections.account.*` events to the platform webhook endpoints,
 
 Model: H = Haiku, S = Sonnet, O = Opus. "Stop" waits for Peter. No package runs on Fable.
 
+**Status (2026-12-17):** done: 0.1 `fa09e532`, 0.2 `b784d213`, 1.1 `cb7e35ea`, 2.1 `22a69162`, 2.2 `fd4f8561`, 3.1 `de32cd1c`, 3.2 `4b0e8562`, 4.1 `7ae00b47`, 5.1 `0959537a`. Waiting for Peter: 0.3 (Stripe registration and events) and 5.3 (first live bank). Phase P not run.
+
 ### Phase 0 — decisions and spec
 
 | Id | Model | What | Read first | Done when |

@@ -541,6 +541,24 @@ fails silently at send time with a 401 from the push service.
 
 ---
 
+## 9. Live bank feed (Stripe Financial Connections)
+
+Plan: `docs/plan-bank-feed-live.md`. Spec: `docs/spec-bank-feed-stripe.md`.
+
+### 0.3 — Stripe setup (Peter)
+- [ ] Finish Financial Connections registration in Stripe.
+- [ ] On `app.hoaconnect.info/api/stripe/webhook`, enable these **seven** `financial_connections.account.*` events, in test and live: `refreshed_transactions`, `refreshed_balance`, `upcoming_deactivation`, `expected_deactivation_date_updated`, `deactivated`, `reactivated`, `disconnected`. Do not enable `created`.
+- [ ] Set Stripe's public business name to HOA Connect, so the bank window says HOA Connect, not "Hue".
+
+### 5.3 — First live bank (Peter, after 0.3; live data, 30¢ a month)
+- [ ] Connect one real bank in live mode on a test community.
+- [ ] One sync, one re-sync, then a clean disconnect.
+- [ ] A pending row keeps its id when it posts.
+- [ ] A card's sign and balance match the bank.
+- [ ] A row's date matches the statement.
+
+---
+
 ## Quick env reference
 
 | Variable | Where | Test | Prod | Notes |

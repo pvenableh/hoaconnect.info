@@ -2,6 +2,8 @@
 
 Plan: `docs/plan-funds-and-ar.md` §1, §5, §8, §9 Phase 4, §12 R1. Builds on `docs/spec-connections.md` (sealed secrets, adapters, demo adapter), `docs/spec-funds.md` (Q9) and `docs/spec-receivables.md` (deposits); the bank-feed parts of `docs/plan-payhoa-parity.md` §2 and §4. Written 2026-12-04 from branch `claude/funds-ar-b51a1f` at `7e43bcee`. Every organization on the instance is test data: no migration or backfill.
 
+**Status (2026-12-17):** Stripe Financial Connections is the first provider (spec `docs/spec-bank-feed-stripe.md`). Plaid is the backup and is not run (plan-bank-feed-live Phase P). Pricing is closed: HOA Connect pays the 30¢ per bank as part of Track, no add-on (plan-bank-feed-live Q2).
+
 > Fund tagging, not fund accounting. The bank feed is what the bank says. HOA Connect maps accounts to funds, proposes matches, and lets a person confirm them. Nothing is reconciled, and no match is forced.
 
 This spec's build order replaces the Phase 4 outline in plan §9. **The operator has no Plaid account yet.** Everything up to step 8 is built and tested against the no-network demo adapter and fixtures written by hand from Plaid's documented samples. The Sandbox check (step 9) and Production (step 11) wait for the operator's keys (§9).
@@ -269,7 +271,7 @@ Each step: merge `main` first, one writer, commit locally, report in ten lines. 
 12. **The Plaid client.** Recommend plain `fetch` as Swiftlane and Verkada do, with no `plaid` npm dependency. Changes: `plaid.ts` owns its types.
 
 **Open, not decided:**
-- **Pricing:** whether bank feeds are part of a tier or a paid add-on, and who carries Plaid's per-Item monthly cost (plan §10.3; R1 says the prices are unpublished).
+- ~~**Pricing:**~~ closed 2026-12-17: HOA Connect pays the 30¢ per bank as part of Track (plan-bank-feed-live Q2).
 - **The operator's own accounts:** opening the Plaid account, the Production application, the compliance registration and OAuth registration (§9).
 
 ## Decided
