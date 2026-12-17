@@ -182,3 +182,9 @@ export function accountState(a: FcAccount): { state: FcAccountState; deactivates
   const d = a.status_details?.active?.expected_deactivation_date;
   return { state, deactivatesOn: typeof d === "number" && Number.isFinite(d) ? utcDate(d) : null };
 }
+
+/** The `fca_` ids of a connection's accounts that stopped updating (`hoa_connections.settings.stopped`). */
+export function stoppedOf(settings: unknown): string[] {
+  const list = (settings as { stopped?: unknown } | null | undefined)?.stopped;
+  return Array.isArray(list) ? list.filter((id): id is string => typeof id === "string") : [];
+}

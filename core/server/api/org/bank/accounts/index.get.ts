@@ -76,7 +76,7 @@ export default defineEventHandler(async (event) => {
   return {
     view: "books",
     sampleBank: viewer.org?.is_demo === true || !realBankFeedConfigured(),
-    connections: connections.map(bankConnectionOut),
+    connections: connections.map((c) => bankConnectionOut(c, all)),
     accounts: shown.map((a) => ({ ...accountOut(a), fundName: nameOf.get(bankRefId(a.fund) ?? operating ?? "") ?? null, trend: trendOf(a).map((t) => ({ date: t.date, balance: t.cents / 100 })) })),
     // Bank now − (Σ fund balances + the line): the line is not missing money (§21.2).
     openingUnderReview: (() => {

@@ -15,6 +15,8 @@
  *     connection has no `disconnected` status, and its rows are kept). One
  *     inactive account among active ones leaves the row `active`, as the
  *     sync does (spec §5.2): it gives no rows and the others sync;
+ *   - the accounts that are not `active` are kept in `settings.stopped` (their
+ *     `fca_` ids), so the card can name them; one that is active again leaves it;
  *   - `deactivates_on` is the earliest date Stripe expects over the accounts.
  *
  * Nothing of Stripe's text, the cursor or a secret is logged or answered. A
@@ -23,7 +25,7 @@
  */
 import { readItems, updateItem, updateItems } from "@directus/sdk";
 import { toAccountDraft } from "#core/shared/bank/plaid-map";
-import { accountState, fcToPlaidAccount, type FcAccount } from "#core/shared/bank/stripe-fc-map";
+import { accountState, fcToPlaidAccount, stoppedOf, type FcAccount } from "#core/shared/bank/stripe-fc-map";
 import { lastErrorOf } from "#core/shared/connections/records";
 import { modeOfLivemode } from "#core/shared/billing/stripe-mode";
 import { isSchemaMissing, runSync, SYNC_ROW_FIELDS, type SyncRow } from "#core/server/bank/sync";
@@ -177,6 +179,12 @@ async function applyState(row: ConnectionRow, orgId: string, sealed: FcSealed, f
   const deactivatesOn = states.map((s) => s.deactivatesOn).filter((d): d is string => !!d).sort()[0] ?? null;
   const patch: Record<string, unknown> = {};
   if ((row.deactivates_on ?? null) !== deactivatesOn) patch.deactivates_on = deactivatesOn;
+  // An account dropped from the sealed list earlier is not read again: it stays stopped.
+  const before = stoppedOf(row.settings);
+  const stopped = [...before.filter((id) => !ids.includes(id)), ...states.filter((s) => s.state !== "active").map((s) => s.id)];
+  if (stopped.length !== before.length || stopped.some((id) => !before.includes(id))) {
+    patch.settings = { ...((row.settings as Record<string, unknown> | null) ?? {}), stopped };
+  }
   if (broken && row.status !== "failing") {
     Object.assign(patch, { status: "failing", last_error: lastErrorOf(providerFailureText("provider_auth", "stripe_fc")) });
   } else if (!broken && row.status === "failing") {

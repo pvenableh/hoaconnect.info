@@ -943,6 +943,27 @@ describe("Stripe: reconnect", () => {
     expect(state.writes).toEqual([]);
   });
 
+  it("names a stopped account by our id (not a hidden one), and a reconnect clears it", async () => {
+    const c = await connected();
+    const id = c.connection.id;
+    const sav = c.accounts.find((a: any) => a.mask === "2222")!.id;
+    const row = () => rowOf("hoa_connections", id)!;
+    row().settings = { ...row().settings, stopped: ["fca_B"] };
+    const stopped = async () => (await accounts()).connections.find((x: any) => x.id === id).stopped;
+    const answer = await accounts();
+    expect(await stopped()).toEqual([sav]);
+    expect(leaks(answer)).toEqual([]);
+    expect(JSON.stringify(answer)).not.toContain("fca_");
+    rowOf("bank_accounts", sav)!.status = "hidden";
+    expect(await stopped()).toEqual([]);
+
+    rowOf("bank_accounts", sav)!.status = "active";
+    fcSession([fcAccount("fca_C", "1111"), fcAccount("fca_D", "2222")], "fcsess_re");
+    const r = await connectFc({ connectionId: id, sessionId: "fcsess_re", clientKey: "key-re-00004" });
+    expect(r.connection.stopped).toEqual([]);
+    expect(row().settings.stopped).toEqual([]);
+  });
+
   it("refuses another bank, a held lock and a row that is not Stripe's", async () => {
     const c = await connected();
     fcSession([fcAccount("fca_Z", "1111", { institution_name: "Other Bank" })], "fcsess_re");

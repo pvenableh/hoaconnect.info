@@ -193,6 +193,17 @@ describe("Bank", () => {
     expect(toast.success).toHaveBeenCalledWith("Bank removed");
   });
 
+  it("BankSettings: an account that stopped is named beside Reconnect", async () => {
+    const savings = { ...account, id: "a2", name: "Savings", mask: "1234" };
+    answer = (c) =>
+      c.url.includes("past-books") ? null : { connections: [{ id: "c1", label: "First Bank", provider: "stripe_fc", status: "active", stopped: ["a2"] }], accounts: [account, savings] };
+    const { w } = await show(() => import("~/components/Bank/BankSettings.vue"));
+    const notice = w.get("[data-testid=bank-relink]").text();
+    expect(notice).toContain("Savings ••1234 stopped updating.");
+    expect(notice).toContain("Reconnect");
+    expect(notice).not.toContain("Checking");
+  });
+
   it("BankSettings: Connect says so, once, while the bank is saved after its window closes", async () => {
     let onSuccess!: (t: string, m: unknown) => void;
     vi.stubGlobal("Plaid", { create: (cfg: any) => ((onSuccess = cfg.onSuccess), { open() {} }) });

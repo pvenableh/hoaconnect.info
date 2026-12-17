@@ -56,6 +56,10 @@ const offersSampleBank = computed(() => data.value?.sampleBank === true);
 const off = computed(() => data.value?.off ?? null);
 const connections = computed(() => data.value?.connections ?? []);
 const accountsOf = (c: BankConnection) => (data.value?.accounts ?? []).filter((a) => a.connection === c.id);
+/** "Savings ••1234" for each account that stopped, when the rest of the bank still syncs. */
+const stoppedNames = (c: BankConnection) =>
+  c.status === "active" ? accountsOf(c).filter((a) => c.stopped?.includes(a.id)).map(accountLabel) : [];
+const andList = new Intl.ListFormat("en-US");
 const orphans = computed(() => (data.value?.accounts ?? []).filter((a) => !a.connection || !connections.value.some((c) => c.id === a.connection)));
 
 const STATUS: Record<string, { label: string; cls: string }> = {
@@ -322,7 +326,7 @@ const setFund = (a: BankAccount, fund: string) => patchAccount(a, { fund: fund |
               v-for="a in accountsOf(c)"
               :key="a.id"
               :label="accountLabel(a)"
-              :value="a.status === 'hidden' ? 'Hidden' : a.status === 'disconnected' ? 'Disconnected' : (a.fundName ?? 'Operating')"
+              :value="stoppedNames(c).length && c.stopped?.includes(a.id) ? 'Stopped updating' : a.status === 'hidden' ? 'Hidden' : a.status === 'disconnected' ? 'Disconnected' : (a.fundName ?? 'Operating')"
               :data-account="a.id"
             />
           </AppGroupedList>
@@ -368,10 +372,13 @@ const setFund = (a: BankAccount, fund: string) => patchAccount(a, { fund: fund |
             </DropdownMenu>
           </div>
 
-          <div v-if="c.status === 'failing' || (c.status === 'active' && c.deactivates_on)" class="flex flex-wrap items-center justify-between gap-2 rounded-xl border p-3" data-testid="bank-relink">
+          <div v-if="c.status === 'failing' || (c.status === 'active' && (c.deactivates_on || stoppedNames(c).length))" class="flex flex-wrap items-center justify-between gap-2 rounded-xl border p-3" data-testid="bank-relink">
             <p class="text-sm t-text">
               <template v-if="c.status === 'failing'">The bank asked you to sign in again before it sends more rows.</template>
-              <template v-else>Reconnect by {{ fdate(c.deactivates_on) }}, or the bank stops sending rows.</template>
+              <template v-else>
+                <template v-if="stoppedNames(c).length">{{ andList.format(stoppedNames(c)) }} stopped updating. </template>
+                <template v-if="c.deactivates_on">Reconnect by {{ fdate(c.deactivates_on) }}, or the bank stops sending rows.</template>
+              </template>
             </p>
             <AppButton size="sm" variant="outline" :saving="saving.is(c.id, 'relink')" :disabled="saving.is(c.id)" @click="relink(c)">Reconnect</AppButton>
           </div>

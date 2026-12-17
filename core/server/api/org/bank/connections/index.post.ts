@@ -64,7 +64,7 @@ export default defineEventHandler(async (event) => {
   const answerFor = async (connectionId: string, extra: Record<string, unknown> = {}) => {
     const connection = (await readBankConnections(orgId)).find((c) => c.id === connectionId)!;
     const accounts = (await readBankAccounts(orgId)).filter((a) => bankRefId(a.connection) === connectionId);
-    return { connection: bankConnectionOut(connection), accounts: accounts.map(accountOut), ...extra };
+    return { connection: bankConnectionOut(connection, accounts), accounts: accounts.map(accountOut), ...extra };
   };
 
   // A replayed key: the first answer, with nothing exchanged or written.

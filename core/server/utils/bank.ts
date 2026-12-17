@@ -32,7 +32,7 @@ import { orgMembersSpec, seatsOfMembers } from "#core/server/utils/money-approva
 import { orgGateSpecs, rememberOrgGate, requireModule, type OrgGateRow } from "#core/server/utils/addons";
 import { readItemsBatch, type ReadSpec } from "#core/server/utils/directus-graphql";
 import { isBeforeStart } from "#core/shared/bank/past-rows";
-import { parseCursor } from "#core/shared/bank/stripe-fc-map";
+import { parseCursor, stoppedOf } from "#core/shared/bank/stripe-fc-map";
 import { plaidConfigFromRuntime } from "#core/server/connections/plaid";
 import { fcSealedOf, type FcSealed } from "#core/server/connections/stripe-fc";
 import type { StripeMode } from "#core/shared/billing/stripe-mode";
@@ -252,7 +252,9 @@ export const BANK_CONNECTION_FIELDS = [
   "id", "provider", "label", "status", "institution", "external_id", "last_ok_at", "last_error", "last_synced_at", "date_created", "settings", "deactivates_on", "sync_cursor",
 ] as const;
 
-export function bankConnectionOut(c: Record<string, any>) {
+/** `accounts` are the community's bank account rows, to name the stopped ones by our ids. */
+export function bankConnectionOut(c: Record<string, any>, accounts: ReadonlyArray<Record<string, any>>) {
+  const stopped = stoppedOf(c.settings);
   return {
     id: c.id,
     provider: c.provider ?? null,
@@ -264,6 +266,8 @@ export function bankConnectionOut(c: Record<string, any>) {
     last_synced_at: c.last_synced_at ?? null,
     date_created: c.date_created ?? null,
     deactivates_on: c.deactivates_on ?? null,
+    // Accounts that stopped updating while the others sync; a hidden one is not worth a notice.
+    stopped: accounts.filter((a) => bankRefId(a.connection) === c.id && a.status !== "hidden" && stopped.includes(a.external_id)).map((a) => a.id as string),
     // A new Stripe link has no rows until the bank's first refresh lands (spec-bank-feed-stripe §9, 4.1).
     awaiting_rows: c.provider === "stripe_fc" && Object.keys(parseCursor(c.sync_cursor).refs).length === 0,
   };

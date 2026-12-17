@@ -145,7 +145,7 @@ export async function reconnectFc(orgId: string, connectionId: string, sessionId
       {
         secret, key_version, secret_hint,
         status: "active",
-        settings: { ...(row.settings ?? {}), clientKey },
+        settings: { ...(row.settings ?? {}), clientKey, stopped: [] },
         external_id: sessionId,
         institution: institution ?? row.institution ?? null,
         sync_cursor: cursorText(next),

@@ -192,6 +192,28 @@ describe("financial_connections.account.*", () => {
     expect(connection().status).toBe("active");
   });
 
+  it("one stopped account among active ones is kept in settings.stopped, and leaves it once active again", async () => {
+    connection().settings = { clientKey: "k" };
+    fc.accounts[A] = { ...fixture("account.inactive"), id: A };
+    await deliver("deactivated", A);
+    expect(connection()).toMatchObject({ status: "active", settings: { clientKey: "k", stopped: [A] } });
+    expect(bankAccount(A).status).toBe("active");
+
+    // Dropped from the sealed list, so a later event about B does not read it: it stays stopped.
+    fc.accounts[A] = account(A, { status: "disconnected" });
+    await deliver("disconnected", A);
+    await deliver("upcoming_deactivation", B);
+    expect(connection().settings.stopped).toEqual([A]);
+    expect(sealedAccounts()).toEqual([B]);
+
+    fc.accounts[B] = { ...fixture("account.inactive"), id: B };
+    await deliver("deactivated", B);
+    expect(connection().settings.stopped).toEqual([A, B]);
+    fc.accounts[B] = account(B);
+    await deliver("reactivated", B);
+    expect(connection().settings.stopped).toEqual([A]);
+  });
+
   it("disconnected: that account is marked and leaves the sealed list; the last one fails the row, which is kept", async () => {
     fc.accounts[A] = account(A, { status: "disconnected" });
     await deliver("disconnected", A);

@@ -176,6 +176,8 @@ the rows. The card says "Getting your transactions…" until `last_synced_at` ha
 So 0.3's list is **seven** events, not five: add `expected_deactivation_date_updated` and `reactivated` (both in
 Stripe's docs, neither raised in test).
 
+One account `deactivated` or `disconnected` among active ones leaves the row `active`; its id is kept in `settings.stopped` and the card says "Savings ••1234 stopped updating" with Reconnect, which clears it.
+
 ## 7. Routes (3.1)
 
 - `POST bank/link-token` answers `{ provider: "stripe_fc", clientSecret, testMode }` for Stripe (after `ensureHolder` and

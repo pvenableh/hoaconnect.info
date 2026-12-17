@@ -22,6 +22,8 @@ export interface BankConnection {
   last_synced_at: string | null;
   /** The day the bank's consent ends (Stripe), when it is ending. */
   deactivates_on?: string | null;
+  /** Ids of accounts that stopped updating while the bank's others still sync. */
+  stopped?: string[];
   /** Connected, with no rows in from the bank yet. */
   awaiting_rows?: boolean;
 }
