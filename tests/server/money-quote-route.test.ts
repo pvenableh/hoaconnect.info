@@ -82,7 +82,7 @@ describe("pay ahead (spec-payments-owner §2.9.3)", () => {
   it("prices 12 months with the ticked charge at one fee, and answers the choices", async () => {
     body = { organizationId: ORG, chargeIds: [DUES], method: "us_bank_account", aheadMonths: 12 };
     const res = await handler(event);
-    expect(res.quote).toMatchObject({ subtotalCents: 25000 + 12 * 25000, feeCents: 300, totalCents: 325300 });
+    expect(res.quote).toMatchObject({ subtotalCents: 25000 + 12 * 25000, feeCents: 500, totalCents: 325500 });
     expect(res.quote.lines.filter((l: any) => l.chargeId.startsWith("ahead:"))).toHaveLength(12);
     expect(res.payAhead).toMatchObject({ offered: [3, 6, 12], months: 12, cents: 300000 });
   });

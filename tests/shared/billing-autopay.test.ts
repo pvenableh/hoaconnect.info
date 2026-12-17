@@ -29,13 +29,13 @@ const schedule: AutopaySchedule = { id: "s1", member: "m1", title: "Dues", amoun
 
 describe("nextAutopayRun", () => {
   it("takes the charges due on the earliest day ahead, priced with the fee", () => {
-    const next = nextAutopayRun([method()], [charge(), charge({ id: "c2", due_date: "2026-06-20" })], { attempts: [prior(40300)] }, "2026-05-02", price);
-    expect(next).toMatchObject({ runOn: "2026-05-20", subtotalCents: 40000, feeCents: 300, totalCents: 40300, chargeIds: ["c1"], estimate: false, held: null });
+    const next = nextAutopayRun([method()], [charge(), charge({ id: "c2", due_date: "2026-06-20" })], { attempts: [prior(40323)] }, "2026-05-02", price);
+    expect(next).toMatchObject({ runOn: "2026-05-20", subtotalCents: 40000, feeCents: 323, totalCents: 40323, chargeIds: ["c1"], estimate: false, held: null });
   });
 
   it("with nothing posted, the next scheduled dues, as an estimate", () => {
     const next = nextAutopayRun([method()], [], {}, "2026-05-21", price, [schedule]);
-    expect(next).toMatchObject({ runOn: "2026-06-01", totalCents: 40300, chargeIds: [], estimate: true, held: null });
+    expect(next).toMatchObject({ runOn: "2026-06-01", totalCents: 40323, chargeIds: [], estimate: true, held: null });
   });
 
   it("dues only skips an assessment; everything takes it", () => {
@@ -66,13 +66,13 @@ describe("totals, not subtotals (§4.6)", () => {
 
   it("a fee change alone is a changed amount: 10 days' notice with the new total", () => {
     const plan = planAutopay("2026-05-02", [method()], [charge()], history, { price });
-    expect(plan.notices).toEqual([expect.objectContaining({ kind: "ten_day", amountCents: 40300 })]);
+    expect(plan.notices).toEqual([expect.objectContaining({ kind: "ten_day", amountCents: 40323 })]);
   });
 
   it("the same total as last time needs no 10-day notice and runs on the due day", () => {
-    const plan = planAutopay("2026-05-20", [method()], [charge()], { attempts: [prior(40300)] }, { price });
+    const plan = planAutopay("2026-05-20", [method()], [charge()], { attempts: [prior(40323)] }, { price });
     expect(plan.notices).toEqual([]);
-    expect(plan.runs).toEqual([expect.objectContaining({ totalCents: 40300, subtotalCents: 40000, total: 403 })]);
+    expect(plan.runs).toEqual([expect.objectContaining({ totalCents: 40323, subtotalCents: 40000, total: 403.23 })]);
   });
 
   it("the month's ceiling counts what ran under an earlier authorization", () => {

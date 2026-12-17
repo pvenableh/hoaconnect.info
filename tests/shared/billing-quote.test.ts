@@ -3,6 +3,7 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { ORDER_RULES } from "#core/shared/funds/allocate";
 import {
   QuoteError,
+  bankFeeRise,
   cardCostOnTotalCents,
   directChargeApplicationFeeCents,
   estimateStripeCostCents,
@@ -82,7 +83,7 @@ describe("what is paid", () => {
       ["late", "op", 2500],
     ]);
     expect(q.subtotalCents).toBe(67500);
-    expect(q.totalCents).toBe(67800);
+    expect(q.totalCents).toBe(68000); // the bank fee follows Stripe's cost to its $5.00 cap
   });
 
   it("a partial amount fills oldest due first", () => {
@@ -179,11 +180,45 @@ describe("the fee", () => {
     expect(q.associationNetCents).toBe(25000 - 27);
   });
 
-  it("bank: the platform keeps the fee less Stripe's cost; over $375 the association covers the gap", () => {
+  it("bank: the platform keeps the fee less Stripe's cost; over $372.63 the owner's fee follows Stripe's cost", () => {
     const small = quote(base());
     expect(small).toMatchObject({ stripeCostEstimateCents: 202, applicationFeeCents: 98, absorbedFeeCents: 0, associationNetCents: 25000 });
     const big = quote(base({ charges: [charge("big", 100_000)], chargeIds: ["big"] }));
-    expect(big).toMatchObject({ feeCents: 300, stripeCostEstimateCents: 500, applicationFeeCents: 0, absorbedFeeCents: 200, associationNetCents: 99_800 });
+    expect(big).toMatchObject({ feeCents: 500, stripeCostEstimateCents: 500, applicationFeeCents: 0, absorbedFeeCents: 0, associationNetCents: 100_000 });
+  });
+
+  describe("the owner's bank fee is $3.00 or Stripe's cost, whichever is more (spec-payout-clarity §8.2)", () => {
+    const bankAt = (dues: number, fee = DEFAULT_FEE_SETTINGS) => quote(base({ charges: [charge("d", dues)], chargeIds: ["d"], fee }));
+    it.each([
+      [37_262, 300, 37_562],
+      [37_263, 301, 37_564],
+      [37_500, 302, 37_802],
+      [37_600, 303, 37_903],
+      [62_500, 500, 63_000],
+      [200_000, 500, 200_500],
+    ])("dues %i¢: fee %i¢, total %i¢, Stripe's cost the fee, the association the dues", (dues, fee, total) => {
+      const q = bankAt(dues);
+      expect(q).toMatchObject({ feeCents: fee, totalCents: total, stripeCostEstimateCents: fee, absorbedFeeCents: 0, applicationFeeCents: 0, associationNetCents: dues });
+    });
+    it("with 50¢ over cost, $625 pays $5.50 and the platform keeps 50¢", () => {
+      const q = bankAt(62_500, { ...DEFAULT_FEE_SETTINGS, bankOverCostCents: 50 });
+      expect(q).toMatchObject({ feeCents: 550, totalCents: 63_050, stripeCostEstimateCents: 500, applicationFeeCents: 50, absorbedFeeCents: 0, associationNetCents: 62_500 });
+    });
+    it("below the break the platform keeps $3.00 less Stripe's cost", () => {
+      expect(bankAt(37_262)).toMatchObject({ applicationFeeCents: 0 });
+      expect(bankAt(10_000)).toMatchObject({ feeCents: 300, stripeCostEstimateCents: 82, applicationFeeCents: 218 });
+    });
+    it("the rule waits on the owner paying: the community, a ban and a zero fee are unchanged", () => {
+      expect(bankAt(62_500, { ...DEFAULT_FEE_SETTINGS, payer: "community" })).toMatchObject({ feeCents: 0, absorbedFeeCents: 500 });
+      expect(quote(base({ charges: [charge("d", 62_500)], chargeIds: ["d"], communityState: "CT" }))).toMatchObject({ feeCents: 0, feeReason: "state_disallows" });
+      expect(bankAt(62_500, { ...DEFAULT_FEE_SETTINGS, bankFlatCents: 0 })).toMatchObject({ feeCents: 0, feeReason: "none" });
+    });
+    it("bankFeeRise names where it starts and how high it goes", () => {
+      expect(bankFeeRise(DEFAULT_FEE_SETTINGS)).toEqual({ fromCents: 37_263, upToCents: 500 });
+      expect(bankFeeRise({ ...DEFAULT_FEE_SETTINGS, bankOverCostCents: 50 })?.upToCents).toBe(550);
+      expect(bankFeeRise({ ...DEFAULT_FEE_SETTINGS, bankFlatCents: 0 })).toBeNull();
+      expect(bankFeeRise({ ...DEFAULT_FEE_SETTINGS, bankFlatCents: 500 })).toBeNull();
+    });
   });
 
   it("community absorbs: no fee; the association bears Stripe's cost", () => {
@@ -249,6 +284,7 @@ describe("fee settings", () => {
       payer: "community",
       bankFlatCents: 250,
       cardPercentBps: 300,
+      bankOverCostCents: 0,
     });
   });
 });

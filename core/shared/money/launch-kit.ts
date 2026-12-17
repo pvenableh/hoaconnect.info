@@ -16,7 +16,7 @@ import { creditCoverage, chargeKindOf, chargePartOf, ORDER_RULES, type ApplyOrde
 import { chargesOnTheirWay } from "../billing/pending-payments";
 import { billableLinksOf, firstRunDay, planDuesRun, shiftDay, unitFactsOf, type DuesPlan } from "../billing/dues-plan";
 import { cadenceOf, existingScheduleKeys, installmentPart, splitsByOwner } from "../billing/engine";
-import { feeWaived } from "../billing/quote";
+import { bankFeeRise, feeWaived } from "../billing/quote";
 import type { FeeSettings } from "../billing/fee-settings";
 import { featureOn } from "../finance/levels";
 import { formatCalendarDay } from "../calendar-day";
@@ -49,9 +49,11 @@ export function defaultIntro(firstDue: string | null): string {
   return `${from} collects dues and assessments through HOA Connect. You can pay from this letter in about a minute: scan the code or type the short link, and pay by bank transfer or card. Each payment shows exactly where your money goes: operating costs, reserves and assessments.`;
 }
 
-/** "pay by bank ($3.00) or card (3%)"; a community paying the fee says so. */
+/** "pay by bank ($3.00, up to $5.00 on payments over $372) or card (3%)"; a community paying the fee says so. */
 export function feeWords(fee: FeeSettings, state: string | null): string {
-  const bank = feeWaived(fee, state, "us_bank_account") ? null : usd(fee.bankFlatCents);
+  const rise = bankFeeRise(fee);
+  const upTo = rise ? `, up to ${usd(rise.upToCents)} on payments over $${Math.floor(rise.fromCents / 100)}` : "";
+  const bank = feeWaived(fee, state, "us_bank_account") ? null : `${usd(fee.bankFlatCents)}${upTo}`;
   const card = feeWaived(fee, state, "card") ? null : `${fee.cardPercentBps / 100}%`;
   if (!bank && !card) return "pay by bank transfer or card. No fee";
   return `pay by bank (${bank ?? "no fee"}) or card (${card ?? "no fee"})`;

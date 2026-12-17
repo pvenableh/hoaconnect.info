@@ -14,12 +14,19 @@ export interface FeeSettings {
   bankFlatCents: number;
   /** Percent fee on a credit card, in basis points (300 = 3.00%). */
   cardPercentBps: number;
+  /**
+   * Cents over Stripe's cost on an owner-paid bank payment (docs/spec-payout-clarity.md
+   * §8.1): the fee is the flat fee or Stripe's cost plus this, whichever is more.
+   */
+  bankOverCostCents: number;
 }
 
 /** Bank (ACH): $3.00 flat, whatever the amount. */
 export const DEFAULT_BANK_FLAT_CENTS = 300;
 /** Credit card: 3%, the card networks' US surcharge cap. Test mode; live surcharging waits on the 30-day notice (rule 8). */
 export const DEFAULT_CARD_PERCENT_BPS = 300;
+/** Bank (ACH) over Stripe's cost: none. A later pricing decision adds a community field (spec-payout-clarity §9, D-7). */
+export const DEFAULT_BANK_OVER_COST_CENTS = 0;
 
 /** Stripe's US price for an ACH debit: 0.8%, capped at $5.00. */
 export const STRIPE_BANK_BPS = 80;
@@ -35,6 +42,7 @@ export const DEFAULT_FEE_SETTINGS: FeeSettings = {
   payer: "owner",
   bankFlatCents: DEFAULT_BANK_FLAT_CENTS,
   cardPercentBps: DEFAULT_CARD_PERCENT_BPS,
+  bankOverCostCents: DEFAULT_BANK_OVER_COST_CENTS,
 };
 
 const wholeOr = (v: unknown, fallback: number): number => {
@@ -52,10 +60,13 @@ export function feeSettingsOf(org: {
   convenience_fee_payer?: unknown;
   convenience_fee_bank_cents?: unknown;
   convenience_fee_card_bps?: unknown;
+  /** No such field yet (D-7); read here when one is added. */
+  convenience_fee_bank_over_cents?: unknown;
 } | null | undefined): FeeSettings {
   return {
     payer: org?.convenience_fee_payer === "community" ? "community" : "owner",
     bankFlatCents: wholeOr(org?.convenience_fee_bank_cents, DEFAULT_BANK_FLAT_CENTS),
     cardPercentBps: wholeOr(org?.convenience_fee_card_bps, DEFAULT_CARD_PERCENT_BPS),
+    bankOverCostCents: wholeOr(org?.convenience_fee_bank_over_cents, DEFAULT_BANK_OVER_COST_CENTS),
   };
 }

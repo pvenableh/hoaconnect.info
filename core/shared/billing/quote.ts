@@ -22,7 +22,8 @@ export type PayMethod = "us_bank_account" | "card";
 export type CardFunding = "credit" | "debit" | "prepaid" | "unknown";
 
 /** The version written to intent metadata as `quote_version`. */
-export const QUOTE_VERSION = "1";
+/** "2": the owner's bank fee follows Stripe's cost above the flat fee (spec-payout-clarity §8). */
+export const QUOTE_VERSION = "2";
 
 /** An open charge of the paying member's, as the route reads it. */
 export interface QuoteCharge {
@@ -108,6 +109,8 @@ export class QuoteError extends Error {
   }
 }
 
+const whole = (n: unknown): number => (typeof n === "number" && Number.isFinite(n) ? Math.max(0, Math.round(n)) : 0);
+
 /** Half-up rounding of `cents × bps / 10000`, exact in integers. */
 const bpsOf = (cents: number, bps: number): number => Math.floor((cents * bps + 5000) / 10000);
 
@@ -135,6 +138,51 @@ export function cardCostOnTotalCents(subtotalCents: number): number {
 }
 
 /**
+ * Stripe's bank cost on the whole payment, the fee included: the c with
+ * c = cost(subtotal + c + over) (docs/spec-payout-clarity.md §8.1). The owner's
+ * bank fee is the flat fee or `c + over`, whichever is more, so the
+ * association's net is the dues at any amount.
+ */
+export function bankCostOnTotalCents(subtotalCents: number, overCents = 0): number {
+  const over = whole(overCents);
+  let c = estimateStripeCostCents("us_bank_account", subtotalCents + over);
+  for (let i = 0; i < 8; i++) {
+    const next = estimateStripeCostCents("us_bank_account", subtotalCents + c + over);
+    if (next === c) break;
+    c = next;
+  }
+  return c;
+}
+
+/** The owner's bank fee on `subtotalCents` when the owner pays it (§8.1); 0 when the flat fee is zero. */
+export function ownerBankFeeCents(fee: Pick<FeeSettings, "bankFlatCents" | "bankOverCostCents">, subtotalCents: number): number {
+  const flat = whole(fee.bankFlatCents);
+  if (flat === 0) return 0;
+  const over = whole(fee.bankOverCostCents);
+  return Math.max(flat, bankCostOnTotalCents(subtotalCents, over) + over);
+}
+
+/**
+ * Where the owner's bank fee leaves the flat fee, for the words that name it:
+ * the least dues it rises on, and the most it reaches (Stripe's cap plus the
+ * setting). Null when it never rises (a zero fee, or a flat fee at the cap).
+ */
+export function bankFeeRise(fee: Pick<FeeSettings, "bankFlatCents" | "bankOverCostCents">): { fromCents: number; upToCents: number } | null {
+  const flat = whole(fee.bankFlatCents);
+  const upToCents = STRIPE_BANK_CAP_CENTS + whole(fee.bankOverCostCents);
+  if (flat === 0 || upToCents <= flat) return null;
+  // The fee only grows with the dues: the first dues over the flat fee.
+  let lo = 0;
+  let hi = 10_000_000;
+  while (lo < hi) {
+    const mid = Math.floor((lo + hi) / 2);
+    if (ownerBankFeeCents(fee, mid) > flat) hi = mid;
+    else lo = mid + 1;
+  }
+  return { fromCents: lo, upToCents };
+}
+
+/**
  * `application_fee_amount` on an autopay **direct** charge (§1.4), where
  * Stripe bills the connected account: the platform keeps only what is left of
  * the owner's fee after Stripe's cost, so the association's net matches a
@@ -143,8 +191,6 @@ export function cardCostOnTotalCents(subtotalCents: number): number {
 export function directChargeApplicationFeeCents(q: Pick<Quote, "feeCents" | "stripeCostEstimateCents">): number {
   return Math.max(0, q.feeCents - q.stripeCostEstimateCents);
 }
-
-const whole = (n: unknown): number => (typeof n === "number" && Number.isFinite(n) ? Math.max(0, Math.round(n)) : 0);
 
 /** Rule 5 at any amount: this way to pay costs the owner no fee (the community pays, the state bans it, or no fee is set). */
 export function feeWaived(fee: FeeSettings, communityState: string | null | undefined, method: PayMethod): boolean {
@@ -212,7 +258,7 @@ export function quote(input: QuoteInput): Quote {
   else {
     feeCents =
       input.method === "us_bank_account"
-        ? whole(input.fee.bankFlatCents)
+        ? ownerBankFeeCents(input.fee, subtotalCents)
         : Math.min(bpsOf(subtotalCents, whole(input.fee.cardPercentBps)), cardCostOnTotalCents(subtotalCents));
     feeReason = feeCents > 0 ? "owner_pays" : "none";
   }

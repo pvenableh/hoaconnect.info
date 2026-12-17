@@ -179,13 +179,13 @@ describe("ticks drive the total", () => {
     expect(w.findAll("[data-testid=pay-bill]").map((b) => b.attributes("aria-checked"))).toEqual(["true", "true", "false"]);
     // The community's name first, then what is due.
     expect(w.find(".desc").text()).toBe("Maple Court HOA · 2 bills · $650.00 due");
-    expect(payButton(w).text()).toBe("Pay $653.00");
+    expect(payButton(w).text()).toBe("Pay $655.00");
     expect(payButton(w).attributes("disabled")).toBeUndefined();
-    expect(w.text()).toContain("$3.00 fee · Lowest fee");
+    expect(w.text()).toContain("$5.00 fee · Lowest fee");
 
     await bill(w, 1).trigger("click");
     await settle();
-    expect(payButton(w).text()).toBe("Pay $403.00");
+    expect(payButton(w).text()).toBe("Pay $403.23");
     await w.find("[data-testid=pay-method-card]").trigger("click");
     await settle();
     expect(payButton(w).text()).toBe("Pay $412.00");
@@ -235,7 +235,7 @@ describe("pay a different amount", () => {
   it("says what the quote's lines pay", async () => {
     const w = await type("450");
     expect(w.find("[data-testid=pay-covers]").text()).toBe("This pays Monthly dues in full and $50.00 of the roof assessment.".replace("Monthly dues", `${new Date(`${charges[0].due_date}T12:00`).toLocaleDateString("en-US", { month: "long" })} dues`));
-    expect(payButton(w).text()).toBe("Pay $453.00");
+    expect(payButton(w).text()).toBe("Pay $453.63");
   });
 
   it("refuses over and under without asking the server", async () => {
@@ -312,7 +312,7 @@ describe("saved methods", () => {
   it("lists bank first, a fee on each row, the last used chosen, no Stripe fields", async () => {
     const w = await open();
     const rows = w.findAll("[data-testid=pay-method-saved]");
-    expect(rows.map((r) => r.text())).toEqual(["Chase ••6789Bank · $3.00 fee · Lowest fee", "Visa ••4242Card · 3% fee ($19.50)"]);
+    expect(rows.map((r) => r.text())).toEqual(["Chase ••6789Bank · $5.00 fee · Lowest fee", "Visa ••4242Card · 3% fee ($19.50)"]);
     expect(rows[1]!.attributes("aria-checked")).toBe("true");
     expect(w.text()).toContain("Add a bank account");
     expect(w.findComponent(PaymentStripeCard).exists()).toBe(false);
@@ -327,7 +327,7 @@ describe("saved methods", () => {
     await w.findAll("[data-testid=pay-method-saved]")[0]!.trigger("click");
     await settle();
     await pressPay(w);
-    expect(intentCalls()).toEqual([expect.objectContaining({ savedMethodId: "chase", method: "us_bank_account", quoteTotalCents: 65300 })]);
+    expect(intentCalls()).toEqual([expect.objectContaining({ savedMethodId: "chase", method: "us_bank_account", quoteTotalCents: 65500 })]);
     expect(w.find("[data-testid=pay-done]").exists()).toBe(true);
     // The page reads again once the webhook has booked it (2.6), and the
     // done step links the receipt.
@@ -483,26 +483,26 @@ describe("pay ahead (§2.9.3)", () => {
     const w = await open();
     expect(quoteBodies()[0]).toMatchObject({ aheadOffer: true });
     expect(w.findAll("[data-testid^=pay-ahead-]").map((b) => b.text())).toEqual(["Off", "3 months", "6 months", "12 months"]);
-    expect(payButton(w).text()).toBe("Pay $653.00");
+    expect(payButton(w).text()).toBe("Pay $655.00");
 
     await w.find("[data-testid=pay-ahead-12]").trigger("click");
     await settle();
     expect(quoteBodies().at(-1)).toMatchObject({ aheadMonths: 12 });
-    // $650.00 due + 12 × $250.00 ahead + one $3.00 bank fee.
-    expect(payButton(w).text()).toBe("Pay $3,653.00");
+    // $650.00 due + 12 × $250.00 ahead + one $5.00 bank fee (Stripe's cost, capped).
+    expect(payButton(w).text()).toBe("Pay $3,655.00");
     expect(w.find("[data-testid=pay-ahead-line]").text()).toContain("$3,000.00");
     expect(w.find("[data-testid=pay-ahead-line]").text()).toContain("January–December 2027");
     expect(w.findAll("[data-testid=pay-fee-line]")).toHaveLength(1);
-    expect(w.find("[data-testid=pay-fee-line]").text()).toContain("$3.00");
+    expect(w.find("[data-testid=pay-fee-line]").text()).toContain("$5.00");
     // Paying ahead pays in full: no different amount.
     expect(w.find("[data-testid=pay-amount-open]").exists()).toBe(false);
     // The intent carries the months.
     const intent = fetchMock.mock.calls.filter((c) => c[0] === "/api/stripe/paymentintent").at(-1)![1] as any;
-    expect(intent.body).toMatchObject({ aheadMonths: 12, quoteTotalCents: 365300 });
+    expect(intent.body).toMatchObject({ aheadMonths: 12, quoteTotalCents: 365500 });
 
     await w.find("[data-testid=pay-ahead-off]").trigger("click");
     await settle();
-    expect(payButton(w).text()).toBe("Pay $653.00");
+    expect(payButton(w).text()).toBe("Pay $655.00");
     expect(w.find("[data-testid=pay-amount-open]").exists()).toBe(true);
   });
 
@@ -514,7 +514,7 @@ describe("pay ahead (§2.9.3)", () => {
     expect(w.find("[data-testid=pay-nothing-ticked]").text()).toBe("Choose how many months to pay ahead.");
     await w.find("[data-testid=pay-ahead-3]").trigger("click");
     await settle();
-    expect(payButton(w).text()).toBe("Pay $753.00");
+    expect(payButton(w).text()).toBe("Pay $755.00");
   });
 
   it("nothing to pay ahead: no row, and all caught up stays", async () => {

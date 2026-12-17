@@ -184,6 +184,35 @@ describe("checkBooks", () => {
     expect(failing(rows)).not.toContain(8);
   });
 
+  describe("rule 8: a version-2 bank payment's fee covers Stripe's cost (spec-payout-clarity §8.4)", () => {
+    const bank = (stripeFee: string, version = "2") => {
+      const rows = clean();
+      Object.assign(rows.transactions[1], {
+        amount: "73.03",
+        convenience_fee: "3.03",
+        platform_fee: "0.00",
+        stripe_fee: stripeFee,
+        stripe_payment_method: "us_bank_account",
+        stripe_payment_intent_id: "pi_bank",
+        metadata: { quote_version: version },
+      });
+      return rows;
+    };
+    it("Stripe took what the owner paid: clean", () => {
+      expect(failing(bank("3.03"))).not.toContain(8);
+    });
+    it("Stripe took more: names the payment and both figures", () => {
+      const f = failureOf(bank("3.04"), 8);
+      expect(f.map((x) => x.message)).toEqual([
+        "Payment pi_bank: Stripe took $3.04 for the bank transfer, the owner paid $3.03. Stripe's bank price may have changed.",
+      ]);
+      expect(ids(f)).toEqual(["t2"]);
+    });
+    it("a version-1 quote made no such promise", () => {
+      expect(failing(bank("3.04", "1"))).not.toContain(8);
+    });
+  });
+
   it("rule 8: dues money in the platform fee (the old 2%)", () => {
     const rows = clean();
     rows.transactions[1].platform_fee = "1.40"; // 2% of a $70 check-sized payment with no fee at all

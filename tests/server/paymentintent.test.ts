@@ -203,14 +203,14 @@ describe("the server prices dues", () => {
       convenience_fee_cents: "300",
       absorbed_fee_cents: "0",
       fee_payer: "owner",
-      quote_version: "1",
+      quote_version: "2",
     });
   });
 
   it("several charges across funds: one intent for all, charge_ids listed", async () => {
     body.chargeIds = [DUES, ROOF];
     const res = await handler(event);
-    expect(created().amount).toBe(25000 + 30000 + 300);
+    expect(created().amount).toBe(25000 + 30000 + 444); // Stripe's cost on $554.44
     expect(created().metadata.charge_ids).toBe(`${DUES},${ROOF}`);
     expect(created().metadata.payment_request_id).toBe("");
     expect(res.quote.lines.map((l: any) => [l.chargeId, l.fundId, l.cents])).toEqual([
@@ -223,7 +223,7 @@ describe("the server prices dues", () => {
     body.chargeIds = [DUES, ROOF];
     body.amountCents = 40000;
     await handler(event);
-    expect(created().amount).toBe(40300);
+    expect(created().amount).toBe(40323); // Stripe's cost on $403.23
     expect(created().metadata.subtotal_cents).toBe("40000");
   });
 

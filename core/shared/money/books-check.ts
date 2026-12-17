@@ -582,7 +582,21 @@ export function checkBooks(
     const failures: BooksFailure[] = [];
     let checked = 0;
     for (const t of rows.transactions) {
-      if (t.platform_fee == null || t.platform_fee === "") continue;
+      // A bank payment quoted at version 2 promised the owner's fee covers
+      // Stripe's cost (docs/spec-payout-clarity.md §8.4): only a change in
+      // Stripe's price breaks it.
+      const ownerFee = cents(t.convenience_fee);
+      const bankV2 = t.stripe_payment_method === "us_bank_account" && metadataOf(t.metadata).quote_version === "2" && ownerFee > 0 && t.stripe_fee != null && t.stripe_fee !== "";
+      if (bankV2 && cents(t.stripe_fee) > ownerFee) {
+        failures.push({
+          message: `${txLabel(t)}: Stripe took ${usd(cents(t.stripe_fee))} for the bank transfer, the owner paid ${usd(ownerFee)}. Stripe's bank price may have changed.`,
+          rows: [tx(t.id)],
+        });
+      }
+      if (t.platform_fee == null || t.platform_fee === "") {
+        if (bankV2) checked++;
+        continue;
+      }
       checked++;
       const platform = cents(t.platform_fee);
       const cap = Math.max(cents(t.convenience_fee) + cents(t.absorbed_fee), cents(t.stripe_fee));

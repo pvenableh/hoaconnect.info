@@ -161,9 +161,11 @@ describe("codes and checks", () => {
 
 describe("the words", () => {
   it("says the community's fees, or none", () => {
-    expect(feeWords(DEFAULT_FEE_SETTINGS, "GA")).toBe("pay by bank ($3.00) or card (3%)");
+    expect(feeWords(DEFAULT_FEE_SETTINGS, "GA")).toBe("pay by bank ($3.00, up to $5.00 on payments over $372) or card (3%)");
     // Florida bans a fee on a credit card, and card rules ban one on a debit card.
-    expect(feeWords(DEFAULT_FEE_SETTINGS, "FL")).toBe("pay by bank ($3.00) or card (no fee)");
+    expect(feeWords(DEFAULT_FEE_SETTINGS, "FL")).toBe("pay by bank ($3.00, up to $5.00 on payments over $372) or card (no fee)");
+    // Connecticut bans a bank fee too.
+    expect(feeWords(DEFAULT_FEE_SETTINGS, "CT")).toBe("pay by bank transfer or card. No fee");
     expect(feeWords({ ...DEFAULT_FEE_SETTINGS, payer: "community" }, "FL")).toBe("pay by bank transfer or card. No fee");
   });
 

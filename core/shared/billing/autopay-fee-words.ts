@@ -1,5 +1,5 @@
 /** The fee of one way to pay by autopay, in the pay sheet's words (spec-payments-owner §3.5). */
-import { quote, type CardFunding, type FeeSettings } from "./quote";
+import { bankFeeRise, quote, type CardFunding, type FeeSettings } from "./quote";
 
 export function autopayFeeWords(
   type: "card" | "us_bank_account",
@@ -20,5 +20,8 @@ export function autopayFeeWords(
   });
   if (q.feeCents <= 0) return (funding === "debit" || funding === "prepaid") && q.feeReason !== "community_pays" ? "No fee on this card" : "No fee";
   const money = `$${(q.feeCents / 100).toFixed(2)}`;
-  return type === "card" ? `${q.feeCents / 100}% fee` : `${money} fee`;
+  if (type === "card") return `${q.feeCents / 100}% fee`;
+  // On larger payments the bank fee follows Stripe's cost (spec-payout-clarity §8.3).
+  const rise = bankFeeRise(ctx.fee);
+  return rise ? `${money} fee, up to $${(rise.upToCents / 100).toFixed(2)} on larger payments` : `${money} fee`;
 }

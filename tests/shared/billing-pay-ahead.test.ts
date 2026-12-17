@@ -206,7 +206,7 @@ describe("metadata", () => {
 });
 
 describe("the quote: one fee on the whole payment", () => {
-  it("a 12-month bank payment of two funds carries one $3.00 fee", () => {
+  it("a 12-month bank payment of two funds carries one fee (Stripe's cost, at its $5.00 cap)", () => {
     const made = planPayAhead(input());
     const virtual = aheadQuoteCharges(made);
     const q = quote({
@@ -219,8 +219,8 @@ describe("the quote: one fee on the whole payment", () => {
       operatingFundId: OPS,
     });
     expect(q.subtotalCents).toBe(12 * 30000);
-    expect(q.feeCents).toBe(300);
-    expect(q.totalCents).toBe(12 * 30000 + 300);
+    expect(q.feeCents).toBe(500);
+    expect(q.totalCents).toBe(12 * 30000 + 500);
     expect(q.lines).toHaveLength(24);
     expect(q.lines.filter((l) => l.fundId === RES).reduce((s, l) => s + l.cents, 0)).toBe(12 * 5000);
   });

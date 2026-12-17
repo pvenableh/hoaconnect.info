@@ -85,7 +85,7 @@ beforeEach(() => {
 describe("GET autopay", () => {
   it("is off and offered to a member billed this year, with their methods", async () => {
     const res = await get(event);
-    expect(res).toMatchObject({ eligible: true, on: false, memberId: ME, methods: [{ id: MINE, label: "Chase ••6789", fee: "$3.00 fee" }] });
+    expect(res).toMatchObject({ eligible: true, on: false, memberId: ME, methods: [{ id: MINE, label: "Chase ••6789", fee: "$3.00 fee, up to $5.00 on larger payments" }] });
     expect(batches).toBe(1);
   });
   it("is not offered with no charge in a year and no schedule, in the demo, or while QuickBooks leads", async () => {
@@ -102,7 +102,7 @@ describe("GET autopay", () => {
   it("on: what it charges next, with the fee", async () => {
     Object.assign(methods[0]!, { is_autopay: true, autopay_authorized_at: "2026-01-01T00:00:00Z", autopay_scope: "dues" });
     const res = await get(event);
-    expect(res).toMatchObject({ on: true, scope: "dues", method: { label: "Chase ••6789" }, next: { totalCents: 40300, chargeIds: ["c1"] }, held: "waiting_notice", lastRun: null });
+    expect(res).toMatchObject({ on: true, scope: "dues", method: { label: "Chase ••6789" }, next: { totalCents: 40323, chargeIds: ["c1"] }, held: "waiting_notice", lastRun: null });
   });
   it("never names a run dated after today as the last payment (8.3)", async () => {
     Object.assign(methods[0]!, { is_autopay: true, autopay_authorized_at: "2026-01-01T00:00:00Z", autopay_scope: "dues" });
