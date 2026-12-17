@@ -119,3 +119,22 @@ describe("payout matches", () => {
     expect(await status(match("r1"))).toBe(200);
   });
 });
+
+describe("what Stripe holds on the list (spec-payout-clarity §5.1)", () => {
+  const paid = (id: string, extra: Record<string, unknown>) => ({
+    id, organization: ORG, status: "succeeded", method: null, amount: "100.00", net_amount: null, stripe_fee: "3.00", platform_fee: null,
+    stripe_payment_intent_id: `pi_${id}`, stripe_charge_id: `ch_${id}`, available_on: "2020-01-01", date_created: "2020-01-01T12:00:00Z", payout: null, ...extra,
+  });
+
+  it("sums the payments less payouts, and reads an itemised payout as a sum", async () => {
+    state.db.payment_transactions = [paid("t1", { payout: "po2" }), paid("t2", {})];
+    state.db.stripe_payouts!.push({
+      id: "po2", organization: ORG, stripe_payout_id: "po_2", amount: "97.00", status: "in_transit", arrival_date: "2020-01-05", automatic: true,
+      destination_last4: "6789", bank_account: null, gross: "100.00", fees: "3.00", items_read_at: "2020-01-02T00:00:00Z", date_created: "2020-01-02T00:00:00Z",
+    });
+    const res = await h.list!(ev({ query: { orgId: ORG, held: "1" } }));
+    expect(res.held).toMatchObject({ readyToSend: -1187.5, onItsWay: [{ amount: 97, accountName: "Account ••6789", arrivalDate: "2020-01-05" }] });
+    expect(res.payouts.find((p: any) => p.id === "po2").sum).toMatchObject({ payments: 1, gross: 100, fees: 3 });
+    expect((await list()).held).toBeUndefined();
+  });
+});

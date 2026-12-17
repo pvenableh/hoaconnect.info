@@ -8,9 +8,12 @@
  */
 import { payoutCandidates } from "#core/shared/bank/payout-match";
 import { weightedShares } from "#core/shared/billing/split";
+import { stripeHeld } from "#core/shared/billing/stripe-held";
+import { localIsoDate, orgTimeZone } from "#core/shared/org-timezone";
+import { ORG_GATE_KEY } from "#core/server/utils/addons";
 import { FEED_ONLY, bankNum, bankRefId, booksStartFrom, booksStartSpecs, isBeforeStart, isStatementsAccount } from "#core/server/utils/bank";
 import { bankAccountPhrase } from "#core/shared/ledger/entries";
-import { refId, routeLinesOf } from "#core/shared/funds/route-read";
+import { refId, routeLinesOf, storedDebitsOf } from "#core/shared/funds/route-read";
 import { distinctPayoutLabels, payoutAccountLabel } from "#core/shared/funds/payout-accounts";
 
 export const PAYOUT_FIELDS = [
@@ -44,6 +47,73 @@ export function payoutBankSpecs(orgId: string): Record<string, any> {
     },
     matched: { collection: "bank_transactions", fields: ["id", "account", "date", "payout"], filter: { ...org, match_kind: { _eq: "payout" } }, limit: -1 },
   };
+}
+
+/**
+ * The reads "With Stripe now" adds to the list's batch (spec-payout-clarity §5.1):
+ * the online payments Stripe took money for, their refunds and returns, and the
+ * last routed run's stored Stripe debits.
+ */
+export function heldSpecs(orgId: string): Record<string, any> {
+  const org = { organization: { _eq: orgId } };
+  return {
+    heldTransactions: {
+      collection: "payment_transactions",
+      fields: [
+        "id", "status", "method", "amount", "net_amount", "stripe_fee", "platform_fee", "available_on",
+        "stripe_payment_intent_id", "stripe_charge_id", "stripe_payment_method", "qbo_id", "date_created", "payout",
+      ],
+      filter: { ...org, stripe_charge_id: { _nnull: true } },
+      limit: -1,
+    },
+    heldAllocations: {
+      collection: "payment_allocations",
+      fields: ["id", "transaction", "kind", "amount", "date", "refund_ref"],
+      filter: { ...org, kind: { _in: ["refund", "return"] } },
+      limit: -1,
+    },
+    heldRun: { collection: "route_runs", fields: ["id", "plan", "date_created"], filter: { ...org, status: { _neq: "dry" } }, sort: ["-date_created"], limit: 1 },
+  };
+}
+
+/** What Stripe holds today, in dollars, each payout on its way named as its row is. */
+export function heldOut(read: Record<string, any[]>, now = new Date()) {
+  const timeZone = orgTimeZone((read[ORG_GATE_KEY]?.[0] ?? null) as { timezone?: string | null } | null);
+  const stored = storedDebitsOf(read.heldRun?.[0]?.plan);
+  const held = stripeHeld(
+    {
+      transactions: (read.heldTransactions ?? []) as never,
+      allocations: (read.heldAllocations ?? []) as never,
+      payouts: (read.payouts ?? []) as never,
+      debits: stored.debits,
+      stripeRead: stored.read,
+    },
+    { asOf: localIsoDate(timeZone, now), timeZone },
+  );
+  const rows = new Map((read.payouts ?? []).map((p) => [String(p.id), p]));
+  return {
+    withStripeNow: held.withStripeNowCents / 100,
+    readyToSend: held.readyToSendCents / 100,
+    notYetReleased: held.notYetReleasedCents / 100,
+    readyBy: held.readyBy,
+    onItsWay: held.onItsWay.map((w) => ({
+      amount: w.cents / 100,
+      accountName: rows.has(w.payoutId) ? payoutOut(rows.get(w.payoutId)!, read).accountName : null,
+      arrivalDate: w.arrivalDate,
+    })),
+  };
+}
+
+/**
+ * An itemised automatic payout as a sum: how many payments, what they came to,
+ * the fees, and anything else in it. Null without the payments read, for a
+ * routed payout, or before the items are listed.
+ */
+function payoutSum(p: Record<string, any>, read: Record<string, any[]>) {
+  if (!read.heldTransactions || p.route_key || p.automatic === false || !p.items_read_at) return null;
+  const payments = read.heldTransactions.filter((t) => bankRefId(t.payout) === String(p.id)).length;
+  if (!payments) return null;
+  return { payments, gross: bankNum(p.gross) ?? 0, fees: bankNum(p.fees) ?? 0, refunds: bankNum(p.refunds) ?? 0, other: bankNum(p.other) ?? 0 };
 }
 
 /** The payout accounts' labels, alike ones told apart as on the fund map (6.5). */
@@ -81,6 +151,7 @@ export function payoutOut(p: Record<string, any>, read: Record<string, any[]>) {
     itemsRead: !!p.items_read_at,
     /** Made by the routed-payouts job: what it carried per fund (6.2b). */
     routed: !!p.route_key,
+    sum: payoutSum(p, read),
     lines: routedLinesOf(p, read),
     matched: row ? { transactionId: String(row.id), date: String(row.date).slice(0, 10) } : null,
     candidates: row
