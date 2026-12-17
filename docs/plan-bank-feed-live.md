@@ -179,7 +179,18 @@ Model: H = Haiku, S = Sonnet, O = Opus. "Stop" waits for Peter. No package runs 
 
 ## 6. Decided
 
-Empty until 0.1.
+Answered by Peter 2026-12-17: all eight as recommended.
+
+- Q1: Stripe Financial Connections is the provider. Plaid only through Phase P.
+- Q2: HOA Connect pays the 30¢ per bank per month as part of Track. No add-on.
+- Q3: History is what Stripe gives (up to 180 days). Older months come from statement upload in Past Books.
+- Q4: Balances refresh weekly and on "Sync now", with the date shown beside the balance. Not daily.
+- Q5: Stripe uses the webhook as well as the cron. Plaid stays cron-only.
+- Q6: All four review items (§1) are fixed in this plan (2.2 and 3.1).
+- Q7: Earnest's spec is committed (`ddd70894`), so 0.2 builds on its results.
+- Q8: Plaid is not switched on in this plan. Phase P runs only on Peter's word.
+
+0.3 (registration and webhook events) is Peter's and does not hold up Phases 1 to 4.
 
 ## 7. How to run this plan: conductor and nested sessions
 
