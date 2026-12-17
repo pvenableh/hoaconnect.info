@@ -21,6 +21,45 @@ vi.mock("#core/server/utils/directus-graphql", async (orig) => {
   return { ...m, readItemsBatch: m.readItemsBatchRest };
 });
 
+// Stripe: a fake client (below), and the community's mode as `stripeModeFor` answers it.
+const fc = vi.hoisted(() => ({
+  calls: [] as string[],
+  accounts: {} as Record<string, any>,
+  sessions: {} as Record<string, any>,
+  fail: new Set<string>(),
+  mode: "test" as "test" | "live",
+}));
+vi.mock("#core/server/utils/stripe", () => {
+  const run = <T>(name: string, value: () => T) => {
+    fc.calls.push(name);
+    if (fc.fail.has(name.split(" ")[0]!)) throw Object.assign(new Error("secret-ish text must not leak"), { statusCode: 500 });
+    return value();
+  };
+  const account = (id: string) => {
+    if (!fc.accounts[id]) throw Object.assign(new Error("secret-ish text"), { statusCode: 404, code: "resource_missing" });
+    return fc.accounts[id];
+  };
+  const client = (mode: string) => ({
+    customers: { create: async () => run("customer", () => ({ id: "cus_TestHolder0001" })) },
+    financialConnections: {
+      sessions: {
+        create: async (p: any) => run(`session ${mode} ${p.account_holder.customer}`, () => ({ id: "fcsess_new", client_secret: "fcsess_client_secret_FAKE" })),
+        retrieve: async (id: string) => run("sessionRead", () => fc.sessions[id]),
+      },
+      accounts: {
+        retrieve: async (id: string) => run(`retrieve ${id}`, () => account(id)),
+        subscribe: async (id: string) => run(`subscribe ${id}`, () => account(id)),
+        refresh: async (id: string) => run(`refresh ${id}`, () => account(id)),
+        disconnect: async (id: string) => run(`disconnect ${id}`, () => Object.assign(account(id), { status: "disconnected" })),
+      },
+      transactions: {
+        list: async (p: any) => run(`list ${p.account}`, () => ({ data: fc.accounts[p.account].rows, has_more: false })),
+      },
+    },
+  });
+  return { getStripeForMode: client, stripeModeFor: async () => fc.mode };
+});
+
 const fixture = (name: string): any => JSON.parse(readFileSync(resolve(__dirname, "../fixtures/plaid", `${name}.json`), "utf8"));
 
 const ORG = "org-1";
@@ -142,6 +181,7 @@ function request(op: any): any {
         if (c === "bank_accounts") Object.assign(row, { status: "active", owner_visible: true, receives_payments: false, ...d });
         table.push(row);
         state.writes.push(`create:${c}`);
+        if (c === "hoa_connections" && state.failAfterCreate) throw new Error("read back failed");
         return row;
       });
       return op.cmd === "create" ? made[0] : made.map((r: Row) => ({ id: r.id, external_id: r.external_id }));
@@ -244,6 +284,12 @@ beforeEach(() => {
   state.writes = [];
   state.schemaMissing = false;
   state.failLedger = false;
+  state.failAfterCreate = false;
+  fc.calls = [];
+  fc.accounts = {};
+  fc.sessions = {};
+  fc.fail.clear();
+  fc.mode = "test";
   counter = 100;
   plaid.calls = [];
   plaid.fail = {};
@@ -393,7 +439,7 @@ describe("before the bank schema is applied", () => {
 describe("POST bank/link-token", () => {
   it("a token for transactions, 730 days, tied to the org; update mode passes the access token and no products", async () => {
     const r = await linkToken();
-    expect(r).toEqual({ demo: false, linkToken: "link-sandbox-0000000000000000", expiration: "2026-12-05T16:00:00Z" });
+    expect(r).toEqual({ demo: false, provider: "plaid", linkToken: "link-sandbox-0000000000000000", expiration: "2026-12-05T16:00:00Z" });
     expect(plaid.calls[0]).toMatchObject({ path: "/link/token/create", body: { products: ["transactions"], transactions: { days_requested: 730 }, user: { client_user_id: `org:${ORG}` } } });
 
     const { sealCredentials, connectionKeysFrom } = await import("#core/server/utils/connection-secrets");
@@ -577,7 +623,8 @@ describe("POST bank/connections/:id/sync", () => {
     expect(Number((e as any).__headers["Retry-After"])).toBeGreaterThan(0);
     expect(Number((e as any).__headers["Retry-After"])).toBeLessThanOrEqual(600);
 
-    rowOf("hoa_connections", c.connection.id)!.last_synced_at = new Date(Date.now() - 11 * 60_000).toISOString();
+    const old = new Date(Date.now() - 11 * 60_000).toISOString();
+    Object.assign(rowOf("hoa_connections", c.connection.id)!, { last_synced_at: old, last_attempt_at: old });
     plaid.calls = [];
     const r = await syncNow(c.connection.id);
     expect(r.synced).toMatchObject({ created: 0, updated: 0, removed: 0 });
@@ -587,7 +634,7 @@ describe("POST bank/connections/:id/sync", () => {
   it("a never-synced connection syncs at once; a Plaid failure is 502 with our reason", async () => {
     await expect(syncNow("c-demo")).resolves.toHaveProperty("synced");
     const c = await connect({ clientKey: "key-new-0009" });
-    rowOf("hoa_connections", c.connection.id)!.last_synced_at = null;
+    Object.assign(rowOf("hoa_connections", c.connection.id)!, { last_synced_at: null, last_attempt_at: null });
     plaid.fail["/transactions/sync"] = 500;
     expect(await reason(syncNow(c.connection.id))).toBe("provider_down");
   });
@@ -732,5 +779,262 @@ describe("PATCH bank/transactions/:id", () => {
     expect(await reason(patchTx("t3", { expense: "e-100" }))).toBe("expense_taken");
     expect(await reason(patchTx("t7", { expense: "e-100b" }))).toBe("already_matched");
     expect(rowOf("bank_transactions", "t7")).toMatchObject({ match_kind: "transfer", transfer: "tr1" });
+  });
+});
+
+// ── Stripe Financial Connections (spec-bank-feed-stripe §7) ──────────────────
+
+const SESSION = "fcsess_TestSession0001";
+const HOLDER = "cus_TestHolder0001";
+
+function fcAccount(id: string, last4: string, extra: Row = {}): Row {
+  const row = (n: number, at: number) => ({ id: `fctxn_${id}_${n}`, account: id, amount: -1000 * n, description: `Row ${n}`, status: "posted", transacted_at: at });
+  return (fc.accounts[id] = {
+    id, status: "active", display_name: `Stripe ${last4}`, last4, subcategory: "checking", institution_name: "StripeBank",
+    balance: { as_of: 1797537986, type: "cash", current: { usd: 87000 }, cash: { available: { usd: 88000 } } },
+    transaction_refresh: { id: `fctxnref_${id}`, status: "succeeded" },
+    rows: [row(1, Date.parse("2026-11-10T12:00:00Z") / 1000)],
+    ...extra,
+  });
+}
+
+function fcSession(accounts: Row[], id = SESSION, customer = HOLDER) {
+  fc.sessions[id] = { id, account_holder: { type: "customer", customer }, accounts: { data: accounts, has_more: false } };
+}
+
+const useStripe = () => (runtime = { ...runtime, stripeSecretKeyTest: "sk_test_fixture", plaidClientId: "", plaidSecret: "" });
+const connectFc = (body: any = {}) => connect({ publicToken: undefined, institutionName: undefined, sessionId: SESSION, ...body });
+const forget = (id: string) => call("disconnect", { query: { orgId: ORG, forget: "true" }, params: { id } });
+const opened = async (row: Row) => {
+  const { openCredentials, connectionKeysFrom } = await import("#core/server/utils/connection-secrets");
+  return openCredentials(row.secret, ORG, connectionKeysFrom(KEY));
+};
+const fcRows = () => table("hoa_connections").filter((c) => c.provider === "stripe_fc");
+
+/** A connected Stripe bank with two accounts. */
+async function connected() {
+  useStripe();
+  fcSession([fcAccount("fca_A", "1111"), fcAccount("fca_B", "2222")]);
+  const r = await connectFc();
+  fc.calls = [];
+  state.writes = [];
+  return r;
+}
+
+describe("Stripe: link-token", () => {
+  it("answers a client secret for the community's holder in its mode, and stores it nowhere", async () => {
+    useStripe();
+    expect(await linkToken()).toEqual({ demo: false, provider: "stripe_fc", clientSecret: "fcsess_client_secret_FAKE" });
+    expect(fc.calls).toEqual(["customer", `session test ${HOLDER}`]);
+    expect(JSON.stringify(state.db)).not.toContain("client_secret_FAKE");
+  });
+
+  it("a reconnect is a new Session for the row's own holder and mode", async () => {
+    const c = await connected();
+    fc.mode = "live";
+    await linkToken({ connectionId: c.connection.id });
+    expect(fc.calls).toEqual([`session test ${HOLDER}`]);
+  });
+
+  it("a mode without a key, and no Plaid, offers the sample bank", async () => {
+    useStripe();
+    fc.mode = "live";
+    expect(await linkToken()).toEqual({ demo: true });
+    expect(await reason(connect({ demo: true, publicToken: undefined }))).toBe("demo_unavailable");
+    expect((await accounts()).sampleBank).toBe(false);
+  });
+});
+
+describe("Stripe: connect", () => {
+  it("reads the accounts from Stripe, seals them with the mode, subscribes, syncs under the lock and leaks nothing", async () => {
+    useStripe();
+    fcSession([fcAccount("fca_A", "1111"), fcAccount("fca_B", "2222")]);
+    const r = await connectFc();
+    expect(leaks(r)).toEqual([]);
+    expect(r.connection).toMatchObject({ provider: "stripe_fc", label: "StripeBank", institution: "StripeBank", status: "active" });
+    expect(r).not.toHaveProperty("syncError");
+    const row = rowOf("hoa_connections", r.connection.id)!;
+    expect(await opened(row)).toEqual({ mode: "test", customer: HOLDER, accounts: "fca_A,fca_B" });
+    expect(row).toMatchObject({ external_id: SESSION, user_created: "uA", syncing_since: null });
+    expect(row.last_attempt_at).toBeTruthy();
+    expect(row.last_synced_at).toBeTruthy();
+    expect(fc.calls).toEqual(expect.arrayContaining(["subscribe fca_A", "subscribe fca_B", "list fca_A", "list fca_B"]));
+    expect(r.accounts.map((a: any) => a.mask)).toEqual(["1111", "2222"]);
+    expect(state.ledger[0]).toMatchObject({ event_type: "bank_connected" });
+  });
+
+  it("refuses a Session held by another community's Customer, a made-up id and an empty pick", async () => {
+    useStripe();
+    fcSession([fcAccount("fca_A", "1111")], SESSION, "cus_Someone");
+    expect(await reason(connectFc())).toBe("session_not_ours");
+    expect(await reason(connectFc({ sessionId: "not-a-session" }))).toBe("invalid_session");
+    fcSession([]);
+    expect(await reason(connectFc())).toBe("no_accounts");
+    expect(fcRows()).toEqual([]);
+    expect(fc.calls.filter((c) => c.startsWith("subscribe"))).toEqual([]);
+  });
+
+  it("a duplicate bank is refused and only the new accounts are disconnected", async () => {
+    await connected();
+    fcSession([fcAccount("fca_C", "1111")], "fcsess_again");
+    expect(await reason(connectFc({ clientKey: "key-new-0002", sessionId: "fcsess_again" }))).toBe("duplicate_item");
+    expect(fc.calls).toContain("disconnect fca_C");
+    // The same Session again under a new key: nothing already read is disconnected.
+    fc.calls = [];
+    expect(await reason(connectFc({ clientKey: "key-new-0003" }))).toBe("duplicate_item");
+    expect(fc.calls.filter((c) => c.startsWith("disconnect"))).toEqual([]);
+    expect(fcRows()).toHaveLength(1);
+  });
+
+  it("a subscribe failure, or a create that fails after the row was made, leaves no row and no live account", async () => {
+    useStripe();
+    fcSession([fcAccount("fca_A", "1111")]);
+    fc.fail.add("subscribe");
+    const e = await connectFc().catch((x) => x);
+    expect(e).toMatchObject({ statusCode: 502 });
+    expect(JSON.stringify(e.data)).not.toContain("secret-ish");
+    expect(fc.calls.at(-1)).toBe("disconnect fca_A");
+
+    fc.fail.clear();
+    fc.calls = [];
+    fcSession([fcAccount("fca_A", "1111")]);
+    state.failAfterCreate = true;
+    await expect(connectFc()).rejects.toThrow("read back failed");
+    expect(fcRows()).toEqual([]);
+    expect(fc.calls.at(-1)).toBe("disconnect fca_A");
+  });
+
+  it("503 when the mode has no key", async () => {
+    useStripe();
+    fc.mode = "live";
+    fcSession([fcAccount("fca_A", "1111")]);
+    expect(await reason(connectFc())).toBe("stripe_fc_not_configured");
+  });
+});
+
+describe("Stripe: reconnect", () => {
+  it("re-points by last four and kind, cuts over after the newest posted row, and disconnects the old link", async () => {
+    const c = await connected();
+    const id = c.connection.id;
+    const chk = c.accounts.find((a: any) => a.mask === "1111")!.id;
+    const sav = c.accounts.find((a: any) => a.mask === "2222")!.id;
+    table("bank_transactions").push({ id: "p1", organization: ORG, account: chk, external_id: "fctxn_pending", date: "2026-11-09", pending: true, removed_at: null, match_kind: "none" });
+    rowOf("hoa_connections", id)!.status = "failing";
+    const row = (n: number, day: string) => ({ id: `fctxn_new_${n}`, account: "fca_C", amount: -500, description: "New", status: "posted", transacted_at: Date.parse(`${day}T12:00:00Z`) / 1000 });
+    fcSession([fcAccount("fca_C", "1111", { rows: [row(1, "2026-11-10"), row(2, "2026-11-11")] })], "fcsess_re");
+
+    const r = await connectFc({ connectionId: id, sessionId: "fcsess_re", clientKey: "key-re-00001" });
+    expect(leaks(r)).toEqual([]);
+    expect(r.connection).toMatchObject({ id, status: "active" });
+    expect(fcRows()).toHaveLength(1);
+    expect(rowOf("bank_accounts", chk)).toMatchObject({ external_id: "fca_C", status: "active" });
+    expect(rowOf("bank_accounts", sav)).toMatchObject({ status: "disconnected", connection: null });
+    expect(await opened(rowOf("hoa_connections", id)!)).toMatchObject({ mode: "test", accounts: "fca_C" });
+    expect(JSON.parse(rowOf("hoa_connections", id)!.sync_cursor).from).toEqual({ fca_C: "2026-11-11" });
+    const external = table("bank_transactions").map((t) => t.external_id);
+    expect(external).toContain("fctxn_new_2");
+    expect(external).not.toContain("fctxn_new_1");
+    expect(rowOf("bank_transactions", "p1")!.removed_at).toBeTruthy();
+    expect(fc.calls).toEqual(expect.arrayContaining(["disconnect fca_A", "disconnect fca_B"]));
+    expect(fc.calls).not.toContain("disconnect fca_C");
+    // A replayed key writes nothing.
+    state.writes = [];
+    await expect(connectFc({ connectionId: id, sessionId: "fcsess_re", clientKey: "key-re-00001" })).resolves.toMatchObject({ replayed: true });
+    expect(state.writes).toEqual([]);
+  });
+
+  it("refuses another bank, a held lock and a row that is not Stripe's", async () => {
+    const c = await connected();
+    fcSession([fcAccount("fca_Z", "1111", { institution_name: "Other Bank" })], "fcsess_re");
+    const re = (connectionId: string) => connectFc({ connectionId, sessionId: "fcsess_re", clientKey: "key-re-00002" });
+    expect(await reason(re(c.connection.id))).toBe("wrong_bank");
+    expect(fc.calls).toContain("disconnect fca_Z");
+    rowOf("hoa_connections", c.connection.id)!.syncing_since = new Date().toISOString();
+    expect(await reason(re(c.connection.id))).toBe("sync_too_soon");
+    expect(await status(re("c-demo"))).toBe(404);
+    expect(await reason(connect({ connectionId: c.connection.id, clientKey: "key-re-00003" }))).toBe("session_required");
+  });
+});
+
+describe("Stripe: disconnect, forget, pause and sweep", () => {
+  it("disconnect removes each account before the row; a failed removal keeps it", async () => {
+    const c = await connected();
+    fc.fail.add("disconnect");
+    expect(await status(disconnect(c.connection.id))).toBe(502);
+    expect(fcRows()).toHaveLength(1);
+    fc.fail.clear();
+    await expect(disconnect(c.connection.id)).resolves.toMatchObject({ deleted: c.connection.id });
+    expect(fc.calls).toEqual(expect.arrayContaining(["disconnect fca_A", "disconnect fca_B"]));
+    expect(fcRows()).toEqual([]);
+  });
+
+  it("forget removes a row whose secret won't open, disconnecting by id, and refuses one that opens", async () => {
+    const c = await connected();
+    expect(await reason(forget(c.connection.id))).toBe("can_disconnect");
+    rowOf("hoa_connections", c.connection.id)!.secret = "cs1.broken";
+    expect(await reason(disconnect(c.connection.id))).toBe("provider_auth");
+    const r = await forget(c.connection.id);
+    expect(r).toMatchObject({ deleted: c.connection.id, forgotten: true, mayStillBill: true });
+    expect(fc.calls).toEqual(expect.arrayContaining(["disconnect fca_A", "disconnect fca_B"]));
+    expect(fcRows()).toEqual([]);
+    expect(c.accounts.every((a: any) => rowOf("bank_accounts", a.id)!.status === "disconnected")).toBe(true);
+    expect(state.ledger.at(-1)).toMatchObject({ event_type: "bank_disconnected" });
+  });
+
+  it("forget is not a way round a missing server key", async () => {
+    const c = await connected();
+    runtime = { ...runtime, connectionsSecretKey: "" };
+    expect(await status(forget(c.connection.id))).toBe(503);
+    expect(fcRows()).toHaveLength(1);
+  });
+
+  it("pause and the sweep disconnect at Stripe", async () => {
+    const c = await connected();
+    const { pauseConnections } = await import("#core/server/connections/pause");
+    await pauseConnections(ORG, ["bank_feed"]);
+    expect(fc.calls).toEqual(["disconnect fca_A", "disconnect fca_B"]);
+    expect(rowOf("hoa_connections", c.connection.id)!.status).toBe("paused");
+
+    fc.calls = [];
+    rowOf("hoa_connections", c.connection.id)!.date_updated = "2020-01-01T00:00:00.000Z";
+    const { sweepConnections } = await import("#core/server/connections/sweep");
+    fc.fail.add("disconnect");
+    expect((await sweepConnections()).connectionsDeleted).toBe(0);
+    fc.fail.clear();
+    expect((await sweepConnections()).connectionsDeleted).toBe(1);
+    expect(fc.calls).toContain("disconnect fca_A");
+  });
+});
+
+describe("Stripe: every gate of spec-bank-accounts §3", () => {
+  const stripeRoutes = (id: string) => [
+    () => linkToken(),
+    () => linkToken({ connectionId: id }),
+    () => connectFc({ clientKey: "key-gate-0001" }),
+    () => connectFc({ clientKey: "key-gate-0002", connectionId: id }),
+    () => syncNow(id),
+    () => disconnect(id),
+    () => forget(id),
+  ];
+
+  it("admins only (403), then the Track module (404), with no Stripe call and no write", async () => {
+    const id = (await connected()).connection.id;
+    for (const who of ["board", "billing", "manager", "owner", "pending", "outsider", "nobody"]) {
+      as(who);
+      for (const c of stripeRoutes(id)) expect(await status(c()), who).toBe(who === "nobody" ? 401 : 403);
+    }
+    as("admin");
+    table("hoa_organizations")[0]!.modules = { finance_level: "collect" };
+    for (const c of stripeRoutes(id)) expect(await status(c())).toBe(404);
+    expect(fc.calls).toEqual([]);
+    expect(state.writes).toEqual([]);
+  });
+
+  it("another community and the demo are refused", async () => {
+    const id = (await connected()).connection.id;
+    expect(await status(disconnect(id, OTHER))).toBe(403);
+    expect(await reason(connect({ publicToken: undefined, sessionId: SESSION }, DEMO))).toBe("demo_sample_only");
+    expect(await linkToken({}, DEMO)).toEqual({ demo: true });
+    expect(fc.calls).toEqual([]);
   });
 });

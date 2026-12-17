@@ -5,7 +5,7 @@
  *   books   an admin or a board seat (`money:read`): every account with its
  *           mapping, balances and 30-day trend, the connections, and fund vs
  *           bank per fund, and `sampleBank` (Connect adds the sample bank:
- *           the demo community, or a server with no Plaid keys)
+ *           the demo community, or a server with no bank provider keys)
  *   owner   any other active member: `owner_visible` accounts that are active,
  *           with the balance and trend only (never the feed, the mapping or a
  *           connection)
@@ -23,9 +23,8 @@ import { readFundRows } from "#core/server/utils/funds";
 import { openingLineFrom, openingLineSpecs } from "#core/server/utils/opening";
 import { needsNameOf, unidentifiedSpec } from "#core/server/utils/unidentified-read";
 import { readItemsBatch } from "#core/server/utils/directus-graphql";
-import { plaidConfigFromRuntime } from "#core/server/connections/plaid";
 import {
-  ACCOUNT_FIELDS, BANK_CONNECTION_FIELDS, FEED_ONLY, accountOut, isStatementsAccount, bankConnectionOut, bankGate, bankOrgId, bankNum, guardBank, ownerAccountOut, bankRefId,
+  ACCOUNT_FIELDS, BANK_CONNECTION_FIELDS, FEED_ONLY, accountOut, isStatementsAccount, bankConnectionOut, bankGate, bankOrgId, bankNum, guardBank, ownerAccountOut, bankRefId, realBankFeedConfigured,
 } from "#core/server/utils/bank";
 
 /** Days of balance trend. */
@@ -76,7 +75,7 @@ export default defineEventHandler(async (event) => {
   const connections = read.bankConnections ?? [];
   return {
     view: "books",
-    sampleBank: viewer.org?.is_demo === true || !plaidConfigFromRuntime(),
+    sampleBank: viewer.org?.is_demo === true || !realBankFeedConfigured(),
     connections: connections.map(bankConnectionOut),
     accounts: shown.map((a) => ({ ...accountOut(a), fundName: nameOf.get(bankRefId(a.fund) ?? operating ?? "") ?? null, trend: trendOf(a).map((t) => ({ date: t.date, balance: t.cents / 100 })) })),
     // Bank now − (Σ fund balances + the line): the line is not missing money (§21.2).

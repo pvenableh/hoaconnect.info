@@ -49,7 +49,7 @@ export default defineEventHandler(async (event) => {
   const row = rows.connection?.[0];
   if (!row) refuseConnection(404, "not_found");
   const category = connectionCategoryOf(row.category);
-  if (row.provider === "plaid") {
+  if (row.provider === "plaid" || row.provider === "stripe_fc") {
     if (raw?.status === "paused") refuseConnection(400, "bad_status");
     if (raw?.credentials !== undefined) refuseConnection(400, "provider_unavailable");
   }

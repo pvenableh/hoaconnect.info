@@ -1,7 +1,7 @@
 /**
  * What the bank routes share (docs/spec-bank-accounts.md §3, §4): the caller's
  * rights, the gates, the answer shapes, the duplicate-Item check, the Community
- * Ledger entries and the one way a Plaid Item is dropped.
+ * Ledger entries and the one way a bank link is dropped at the provider.
  *
  *   - Who is asking comes from rows the route's batch read (members and the
  *     org gate), through `bankAccessFrom`. The role is decided first, then
@@ -10,12 +10,14 @@
  *   - Before `pnpm create:bank` is applied Directus answers FORBIDDEN for the
  *     bank collections and the new connection fields: `guardBank` turns that
  *     into 409 `bank_not_available`, never a 500.
- *   - `dropPlaidItem` is the one place a Plaid Item is removed at the bank
- *     (R1: Plaid bills per Item while the token is valid). Disconnect, delete,
- *     pause and the 90-day sweep all call it before they drop or park a secret.
- *   - Secrets are never answered or logged. The only place besides
- *     withConnection that opens one is `accessTokenOf`, for a Link update-mode
- *     token; its value goes to Plaid and nowhere else.
+ *   - `dropBankItem` is the one place a bank link is removed at the provider
+ *     (Plaid's `/item/remove`, Stripe's disconnects): both bill while it lives.
+ *     Disconnect, delete, pause and the 90-day sweep all call it before they
+ *     drop or park a secret.
+ *   - Secrets are never answered or logged. Besides withConnection, they are
+ *     opened only by `accessTokenOf` (a Link update-mode token; its value goes
+ *     to Plaid and nowhere else), `fcSealedOfRow` (a Stripe reconnect) and
+ *     `secretOpens` (a yes or no).
  */
 import type { H3Event } from "h3";
 import { readItems, updateItems } from "@directus/sdk";
@@ -30,6 +32,9 @@ import { orgMembersSpec, seatsOfMembers } from "#core/server/utils/money-approva
 import { orgGateSpecs, rememberOrgGate, requireModule, type OrgGateRow } from "#core/server/utils/addons";
 import { readItemsBatch, type ReadSpec } from "#core/server/utils/directus-graphql";
 import { isBeforeStart } from "#core/shared/bank/past-rows";
+import { plaidConfigFromRuntime } from "#core/server/connections/plaid";
+import { fcSealedOf, type FcSealed } from "#core/server/connections/stripe-fc";
+import type { StripeMode } from "#core/shared/billing/stripe-mode";
 
 /** Between two "Sync now" runs of one connection (from the last attempt; core/server/bank/sync.ts). */
 export { SYNC_NOW_MIN_MS } from "#core/server/bank/sync";
@@ -45,6 +50,10 @@ export type BankRefusal =
   | "demo_unavailable"
   | "duplicate_item"
   | "duplicate_demo"
+  | "session_required"
+  | "no_accounts"
+  | "wrong_bank"
+  | "can_disconnect"
   | "sync_too_soon"
   | "nothing_to_change"
   | "bad_fund"
@@ -77,6 +86,10 @@ const REFUSAL_TEXT: Readonly<Record<BankRefusal, string>> = Object.freeze({
   demo_unavailable: "The sample bank is not offered here: real bank feeds are configured.",
   duplicate_item: "That bank is already connected to this community.",
   duplicate_demo: "The sample bank is already connected.",
+  session_required: "Finish connecting in the bank's window first.",
+  no_accounts: "No account was chosen. Try again and pick at least one.",
+  wrong_bank: "That is a different bank. To add it, use Connect a Bank.",
+  can_disconnect: "This connection can still be disconnected. Use Disconnect instead.",
   sync_too_soon: "This bank was synced a moment ago. Try again in a few minutes.",
   nothing_to_change: "Nothing to change.",
   bad_fund: "Choose one of this community's open funds.",
@@ -355,16 +368,32 @@ export function isDuplicateItem(
   });
 }
 
-// ── Plaid Items ─────────────────────────────────────────────────────────────
+// ── Provider links ──────────────────────────────────────────────────────────
+
+/** Whether this server has Stripe's platform key for `mode` (either mode when not said). */
+export function stripeBankConfigured(mode?: StripeMode): boolean {
+  const config = useRuntimeConfig() as Record<string, unknown>;
+  if (mode) return !!(mode === "live" ? config.stripeSecretKeyLive : config.stripeSecretKeyTest);
+  return !!(config.stripeSecretKeyLive || config.stripeSecretKeyTest);
+}
+
+/** Whether a real bank can be connected here; when not, Connect adds the sample bank. */
+export function realBankFeedConfigured(): boolean {
+  return stripeBankConfigured() || !!plaidConfigFromRuntime();
+}
+
+/** The providers that bill while a link is alive. */
+export const BANK_ITEM_PROVIDERS: readonly string[] = ["plaid", "stripe_fc"];
 
 /**
- * Remove a Plaid Item at the bank before its secret is dropped or parked
- * (Decided 5). A no-op for any other provider. A failure throws
- * withConnection's 502 (and marks the row's outcome): the caller keeps the row.
- * Plaid answering ITEM_NOT_FOUND (already gone) counts as removed. A paused row is still called: the secret exists, so the bill does.
+ * Remove the link at the provider before its secret is dropped or parked
+ * (Decided 5). A no-op for the sample bank. A failure throws withConnection's
+ * 502 (and marks the row's outcome): the caller keeps the row. A link already
+ * gone (Plaid's ITEM_NOT_FOUND, a disconnected Stripe account) counts as
+ * removed. A paused row is still called: the secret exists, so the bill does.
  */
-export async function dropPlaidItem(row: SealedConnectionRow): Promise<boolean> {
-  if (row.provider !== "plaid") return false;
+export async function dropBankItem(row: SealedConnectionRow): Promise<boolean> {
+  if (!BANK_ITEM_PROVIDERS.includes(row.provider ?? "")) return false;
   await withConnection(
     row,
     async (a) => {
@@ -382,26 +411,52 @@ export async function dropPlaidItem(row: SealedConnectionRow): Promise<boolean> 
   return true;
 }
 
-/** Rows of `ids` that are Plaid connections, with their secrets, for `dropPlaidItem`. */
-export async function readPlaidRows(ids: readonly string[]): Promise<SealedConnectionRow[]> {
+/** Rows of `ids` that are Plaid or Stripe connections, with their secrets, for `dropBankItem`. */
+export async function readBankItemRows(ids: readonly string[]): Promise<SealedConnectionRow[]> {
   if (!ids.length) return [];
   return (await getTypedDirectus().request(
-    readItems("hoa_connections" as any, { filter: { id: { _in: [...ids] }, provider: { _eq: "plaid" } }, fields: [...CONNECTION_SECRET_FIELDS], limit: -1 } as any)
+    readItems("hoa_connections" as any, { filter: { id: { _in: [...ids] }, provider: { _in: [...BANK_ITEM_PROVIDERS] } }, fields: [...CONNECTION_SECRET_FIELDS], limit: -1 } as any)
   )) as unknown as SealedConnectionRow[];
 }
 
-/** The access token of a sealed Plaid row, for a Link update-mode token only. Never returned or logged. */
-export function accessTokenOf(row: SealedConnectionRow): string | null {
-  const orgId = (typeof row.organization === "string" ? row.organization : row.organization?.id) ?? "";
+const rowOrgId = (row: SealedConnectionRow): string => (typeof row.organization === "string" ? row.organization : row.organization?.id) ?? "";
+
+/** The opened secret; null when it no longer opens. A server with no usable key answers 503. */
+function openRow(row: SealedConnectionRow): ReturnType<typeof openCredentials> | null {
   try {
-    const credentials = openCredentials(String(row.secret ?? ""), orgId, connectionKeysFromRuntime());
-    return typeof credentials.accessToken === "string" && credentials.accessToken ? credentials.accessToken : null;
+    return openCredentials(String(row.secret ?? ""), rowOrgId(row), connectionKeysFromRuntime());
   } catch (e) {
     if (e instanceof ConnectionSecretsError && (e.reason === "key_missing" || e.reason === "key_invalid")) {
       throw createError({ statusCode: 503, statusMessage: "Connections are not configured on this server yet.", data: { reason: "not_configured" } });
     }
-    throw createError({ statusCode: 502, statusMessage: "The saved credentials no longer open. Disconnect the bank and connect it again.", data: { reason: "provider_auth" } });
+    return null;
   }
+}
+
+const unreadable = () =>
+  createError({ statusCode: 502, statusMessage: "The saved credentials no longer open. Forget this connection and connect the bank again.", data: { reason: "provider_auth" } });
+
+/** Whether the provider can still be asked to remove this row's link. */
+export function secretOpens(row: SealedConnectionRow): boolean {
+  const c = openRow(row);
+  if (!c) return false;
+  if (row.provider === "stripe_fc") return !!fcSealedOf(c);
+  if (row.provider === "plaid") return !!c.accessToken;
+  return true;
+}
+
+/** A `stripe_fc` row's sealed values, for a reconnect. Never returned or logged. */
+export function fcSealedOfRow(row: SealedConnectionRow): FcSealed {
+  const sealed = fcSealedOf(openRow(row));
+  if (!sealed) throw unreadable();
+  return sealed;
+}
+
+/** The access token of a sealed Plaid row, for a Link update-mode token only. Never returned or logged. */
+export function accessTokenOf(row: SealedConnectionRow): string | null {
+  const credentials = openRow(row);
+  if (!credentials) throw unreadable();
+  return typeof credentials.accessToken === "string" && credentials.accessToken ? credentials.accessToken : null;
 }
 
 /** Mark every account of a connection `disconnected` (history stays). */

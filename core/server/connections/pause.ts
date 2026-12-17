@@ -9,15 +9,15 @@
  * back on does not resume anything: an admin resumes each connection (PATCH
  * status `active`), so nothing starts reading again unseen.
  *
- * A Plaid connection is the exception that cannot simply wait (Decided 5):
- * Plaid bills each Item while its token is valid, so pausing one removes the
- * Item at Plaid first. A row whose removal fails is left as it was (logged),
+ * A live bank connection (Plaid, Stripe) is the exception that cannot simply
+ * wait (Decided 5): the provider bills while the link is alive, so pausing one
+ * removes it there first. A row whose removal fails is left as it was (logged),
  * not paused: it would keep billing unseen.
  */
 import { readItems, updateItems } from "@directus/sdk";
 import { connectionCategoriesTurnedOff } from "#core/shared/billing/addons";
 import type { ConnectionCategory } from "#core/shared/connections/records";
-import { dropPlaidItem, readPlaidRows } from "#core/server/utils/bank";
+import { BANK_ITEM_PROVIDERS, dropBankItem, readBankItemRows } from "#core/server/utils/bank";
 import { clearConnectionCache } from "./list-cache";
 
 /** Pause every connection of `categories` in `orgId` that is not paused yet. Returns how many. */
@@ -32,12 +32,12 @@ export async function pauseConnections(orgId: string, categories: readonly Conne
     } as any)
   )) ?? []) as Array<{ id: string; provider?: string | null }>;
   const failed = new Set<string>();
-  for (const sealed of await readPlaidRows(rows.filter((r) => r.provider === "plaid").map((r) => r.id))) {
+  for (const sealed of await readBankItemRows(rows.filter((r) => BANK_ITEM_PROVIDERS.includes(r.provider ?? "")).map((r) => r.id))) {
     try {
-      await dropPlaidItem(sealed);
+      await dropBankItem(sealed);
     } catch (e) {
       failed.add(sealed.id);
-      console.error(`[connections] ${sealed.id}: Plaid Item not removed; left as it was:`, (e as { data?: { reason?: string } })?.data?.reason ?? "error");
+      console.error(`[connections] ${sealed.id}: bank link not removed; left as it was:`, (e as { data?: { reason?: string } })?.data?.reason ?? "error");
     }
   }
   const ids = rows.map((r) => r.id).filter((id) => id && !failed.has(id));

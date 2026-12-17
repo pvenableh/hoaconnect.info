@@ -1,19 +1,23 @@
 /**
- * DELETE /api/org/bank/connections/:id?orgId — disconnect a bank
- * (docs/spec-bank-accounts.md §4, Decided 5).
+ * DELETE /api/org/bank/connections/:id?orgId[&forget=true] — disconnect a
+ * bank (docs/spec-bank-accounts.md §4, Decided 5; spec-bank-feed-stripe §7).
  *
- * Plaid's `/item/remove` first: Plaid bills each Item while its token is
- * valid, so a failed removal answers 502 and keeps the row (and its secret).
- * Then the row goes, its accounts become `disconnected` (their feed history
+ * The provider first (`dropBankItem`): it bills while the link is alive, so a
+ * failed removal answers 502 and keeps the row (and its secret). With
+ * `forget`, for a row whose secret no longer opens (409 `can_disconnect`
+ * otherwise), there is nothing to call with: Stripe's accounts are still
+ * disconnected by id where a platform key reaches them, and the answer says
+ * the bank may keep billing. Then the row goes, its accounts become `disconnected` (their feed history
  * stays), and `bank_disconnected` is written.
  *
  * Who: admins (`canConnect`), then the Track `bank_feed` module.
  */
 import { deleteItem } from "@directus/sdk";
 import { clearConnectionCache } from "#core/server/connections/list-cache";
+import { forgetFcAccounts } from "#core/server/bank/stripe-connect";
 import {
-  bankGate, bankOrgId, buildBankDisconnectedEntry, disconnectAccounts, dropPlaidItem, guardBank, readBankAccounts, readSealedBankConnection,
-  recordBankEntry, refuseBank, bankRefId,
+  bankGate, bankOrgId, buildBankDisconnectedEntry, disconnectAccounts, dropBankItem, guardBank, readBankAccounts, readSealedBankConnection,
+  recordBankEntry, refuseBank, bankRefId, secretOpens,
 } from "#core/server/utils/bank";
 
 export default defineEventHandler(async (event) => {
@@ -25,7 +29,10 @@ export default defineEventHandler(async (event) => {
   if (!row) refuseBank(404, "not_found");
 
   const accounts = (await readBankAccounts(orgId)).filter((a) => bankRefId(a.connection) === id);
-  await dropPlaidItem(row);
+  const forget = String(getQuery(event).forget ?? "") === "true";
+  if (!forget) await dropBankItem(row);
+  else if (secretOpens(row)) refuseBank(409, "can_disconnect");
+  else if (row.provider === "stripe_fc") await forgetFcAccounts(accounts.map((a) => a.external_id));
   await guardBank(() => getTypedDirectus().request(deleteItem("hoa_connections" as any, id)));
   clearConnectionCache([id]);
   try {
@@ -42,5 +49,5 @@ export default defineEventHandler(async (event) => {
       occurredAt: new Date().toISOString(),
     })
   );
-  return { deleted: id, recorded };
+  return { deleted: id, recorded, ...(forget ? { forgotten: true, mayStillBill: true } : {}) };
 });
