@@ -94,7 +94,7 @@ export function planDemoCompanion(t: CompanionTarget): CompanionPlan {
     }),
     memory("board-voice", {
       kind: "preference",
-      fact: `Keep notices short and in plain words, and sign them from the ${t.orgName} board.`,
+      fact: `Keep notices short and in plain words, and sign them from the ${t.orgName.replace(/^the /i, "")} board.`,
       about_type: "community",
       about_label: t.orgName,
     }),
