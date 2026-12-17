@@ -3,6 +3,7 @@
  * budget of one fiscal year and fund (docs/plan-finance-dashboard.md §5a).
  * `from` fills its lines: last year's actual figures (the finances reader's,
  * `buildFinances`), last year's budget, or nothing. An admin or the Treasurer.
+ * Operating's "Bank and processing fees" starts from the fee estimate (docs/spec-payout-clarity.md §7.2).
  * One budget per year and fund (`scope_key`, 409); Operating is stored with no
  * fund.
  */
@@ -15,6 +16,10 @@ import { coveredFeesOf, financeAllocations, financeRowSpecs } from "#core/server
 import { budgetFundId, budgetOut, fundsOnIn, linesOf, readBudgetContext, requireBudgetWriter, yearLabelOf } from "#core/server/utils/budgets";
 import { requireAnyModule } from "#core/server/utils/addons";
 import { ensureFunds, resolveFund } from "#core/server/utils/funds";
+import { feeEstimateFrom, feeEstimateSpecs } from "#core/server/utils/fee-estimate";
+import { currentPayerCents } from "#core/shared/billing/fee-estimate";
+import { moduleOn } from "#core/shared/home/setup-progress";
+import { localIsoDate } from "#core/shared/org-timezone";
 import { orgTimeZone } from "#core/shared/org-timezone";
 
 const body = z
@@ -32,7 +37,8 @@ export default defineEventHandler(async (event) => {
   if (!parsed.success) throw createError({ statusCode: 400, message: parsed.error.issues[0]?.message ?? "Check the form." });
   const { orgId, year, from } = parsed.data;
 
-  const ctx = await readBudgetContext(event, orgId);
+  // Today in UTC: the estimate's twelve months do not turn on the community's zone.
+  const ctx = await readBudgetContext(event, orgId, feeEstimateSpecs(orgId, localIsoDate("UTC", new Date())));
   requireBudgetWriter(ctx);
   await requireAnyModule(event, orgId, ["expenses", "financial_reports"]);
   ctx.funds = await ensureFunds(orgId, ctx.funds);
@@ -47,6 +53,12 @@ export default defineEventHandler(async (event) => {
   if (from === "budget" && !previous) {
     throw createError({ statusCode: 400, message: `There is no ${yearLabelOf(ctx, year - 1)} budget for ${fund.name}.` });
   }
+  // The estimate is Operating's, where online payment fees are spent; a community not taking payments has none.
+  let bankFeesCents: number | null = null;
+  if (from !== "budget" && fund.id === ctx.operatingId && moduleOn(ctx.org?.modules, "payments")) {
+    const { estimate, fee } = feeEstimateFrom(ctx.read, ctx.today);
+    bankFeesCents = currentPayerCents(estimate, fee);
+  }
   let actuals = null;
   if (from === "actuals") {
     // A second read, only for this: every other budget route needs no money rows.
@@ -60,11 +72,13 @@ export default defineEventHandler(async (event) => {
       today: ctx.today,
       year: year - 1,
       fund: String(fund.id),
-      // Online payment fees the community covered are last year's spending too (docs/spec-payout-clarity.md §6.2).
-      coveredFees: coveredFeesOf(rows.transactions, { operatingFundId: ctx.operatingId ?? null, timeZone: orgTimeZone(ctx.org as never) }),
+      // Online payment fees the community covered are last year's spending too (docs/spec-payout-clarity.md §6.2);
+      // with an estimate they are left out, and the estimate stands in for them (§7.2).
+      coveredFees: bankFeesCents == null ? coveredFeesOf(rows.transactions, { operatingFundId: ctx.operatingId ?? null, timeZone: orgTimeZone(ctx.org as never) }) : [],
     });
   }
-  const lines = startFromLines(from, { actuals, previous: previous ? linesOf(ctx, String(previous.id)) : null });
+  const lines = startFromLines(from, { actuals, previous: previous ? linesOf(ctx, String(previous.id)) : null, bankFeesCents });
+  const nothingRecorded = from === "actuals" && !startFromLines(from, { actuals }).length;
 
   let row: any;
   try {
@@ -95,5 +109,5 @@ export default defineEventHandler(async (event) => {
       throw e;
     }
   }
-  return { budget: { ...budgetOut(ctx, row), lines } };
+  return { budget: { ...budgetOut(ctx, row), lines }, nothingRecorded };
 });

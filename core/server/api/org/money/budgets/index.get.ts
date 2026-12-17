@@ -33,6 +33,8 @@ export default defineEventHandler(async (event) => {
     startMonth: ctx.startMonth,
     today: ctx.today,
     canWrite: ctx.viewer === "writer",
+    /** Operating's budget carries the fee estimate under its bank fees line. */
+    operatingFundId: operating,
     /** The PDF is filed under Financial reports, so adopting offers it only there. */
     reportsOn: featureOn(ctx.org?.modules, "financial_reports"),
     funds: funds.length

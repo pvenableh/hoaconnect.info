@@ -7,6 +7,8 @@
  */
 import { toast } from "vue-sonner";
 import type { BudgetLine, BudgetSource } from "#core/shared/finance/budget";
+import { currentPayerCents, feeEstimateSentence, wholeDollarsUp, type FeeEstimate } from "#core/shared/billing/fee-estimate";
+import type { FeePayer } from "#core/shared/billing/fee-settings";
 import { formatDay } from "#core/shared/ledger/entries";
 import { failureReason } from "#core/shared/failure-reason";
 import BudgetTable from "~/components/Finance/BudgetTable.vue";
@@ -29,6 +31,7 @@ interface Answer {
   today: string;
   canWrite: boolean;
   reportsOn: boolean;
+  operatingFundId: string | null;
   funds: Array<{ id: string | null; name: string; closed: boolean }>;
   budgets: Budget[];
   previous: Array<string | null>;
@@ -64,6 +67,32 @@ const adopted = computed(() => budget.value?.state === "adopted");
 const lastYear = computed(() => (data.value ? data.value.year - 1 : 0));
 const hasPrevious = computed(() => !!data.value?.previous.includes(fund.value?.id ?? null));
 
+/** The fee estimate under Operating's bank fees line; absent when the read fails or payments are off. */
+const { data: estimate } = await useAsyncData(
+  () => `fee-estimate-${selectedOrgId.value}`,
+  () =>
+    selectedOrgId.value && canWrite.value
+      ? $fetch<FeeEstimate & { payer: FeePayer }>("/api/org/money/fee-estimate", { query: { orgId: selectedOrgId.value } })
+      : Promise.resolve(null),
+  { server: false, watch: [selectedOrgId, canWrite] }
+);
+const feeNote = computed(() => {
+  const e = estimate.value;
+  if (!e || !canWrite.value || !budget.value || budget.value.fundId !== data.value?.operatingFundId) return null;
+  const dollars = wholeDollarsUp(currentPayerCents(e, e));
+  if (dollars <= 0) return null;
+  // Offered only where last year's line was kept.
+  return { sentence: feeEstimateSentence(dollars, e.basis), use: budget.value.startedFrom === "budget" ? dollars : null };
+});
+
+/** "Use $X" outside editing: the bank fees line becomes the estimate. */
+function useEstimate(amount: number) {
+  const b = budget.value;
+  if (!b) return;
+  const rest = b.lines.filter((l) => !(l.kind === "expense" && l.category === "bank_fees"));
+  return save([...rest, { kind: "expense", category: "bank_fees", amount, months: null }]);
+}
+
 const editing = ref(false);
 const saving = useSaving();
 watch(budget, (b, was) => {
@@ -74,16 +103,16 @@ const start = (from: BudgetSource) =>
   saving.run(from, async () => {
     if (!data.value) return;
     try {
-      const res = await $fetch<{ budget: Budget }>("/api/org/money/budgets", {
+      const res = await $fetch<{ budget: Budget; nothingRecorded: boolean }>("/api/org/money/budgets", {
         method: "POST",
         body: { orgId: selectedOrgId.value, year: data.value.year, fund: fund.value?.id ?? null, from },
       });
       // The first budget of a community with no funds yet creates them.
       pickedFund.value = res.budget.fundId;
       await refresh();
-      if (!res.budget.lines.length) {
+      if (from === "blank" || res.nothingRecorded || !res.budget.lines.length) {
         editing.value = true;
-        if (from === "actuals") toast.info(`Nothing was recorded in ${lastYear.value}. Type the figures in.`);
+        if (res.nothingRecorded) toast.info(`Nothing was recorded in ${lastYear.value}. Type the figures in.`);
       }
     } catch (e) {
       toast.error(failureReason(e, "The budget wasn't started. Try again."));
@@ -208,7 +237,7 @@ const selectClass = "px-3 py-2 border rounded-md bg-background text-sm";
               <Icon name="lucide:pencil" class="w-4 h-4 mr-1.5" /> Edit
             </AppButton>
           </div>
-          <BudgetTable :lines="budget.lines" :start-month="data.startMonth" :editing="editing" :saving="saving.is()" @save="save" @cancel="editing = false" />
+          <BudgetTable :lines="budget.lines" :start-month="data.startMonth" :editing="editing" :saving="saving.is()" :fee-note="feeNote" @save="save" @use="useEstimate" @cancel="editing = false" />
         </div>
 
         <BudgetAdoptSheet

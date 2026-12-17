@@ -145,14 +145,24 @@ export function linesFromActuals(actuals: ActualsForBudget): BudgetLine[] {
   ]);
 }
 
-/** A new budget's first lines. `actuals` and `previous` are last year's. */
+/**
+ * A new budget's first lines. `actuals` and `previous` are last year's.
+ * `bankFeesCents` is the fee estimate (docs/spec-payout-clarity.md §7.2): a
+ * blank budget gets it as its "Bank and processing fees" line, last year's
+ * actuals (read without the covered fees) get it added to the typed bank fees,
+ * both in whole dollars rounded up. Last year's budget keeps the board's line.
+ */
 export function startFromLines(
   source: BudgetSource,
-  from: { actuals?: ActualsForBudget | null; previous?: ReadonlyArray<BudgetLineLike> | null } = {}
+  from: { actuals?: ActualsForBudget | null; previous?: ReadonlyArray<BudgetLineLike> | null; bankFeesCents?: number | null } = {}
 ): BudgetLine[] {
-  if (source === "actuals") return from.actuals ? linesFromActuals(from.actuals) : [];
   if (source === "budget") return normalizeBudgetLines(from.previous ?? []);
-  return [];
+  const lines = source === "actuals" && from.actuals ? linesFromActuals(from.actuals) : [];
+  if (from.bankFeesCents == null) return lines;
+  const isFees = (l: BudgetLine) => l.kind === "expense" && l.category === "bank_fees";
+  const typed = toCents(lines.find(isFees)?.amount);
+  const amount = Math.ceil((typed + from.bankFeesCents) / 100);
+  return normalizeBudgetLines([...lines.filter((l) => !isFees(l)), { kind: "expense", category: "bank_fees", amount }]);
 }
 
 export interface BudgetChange {

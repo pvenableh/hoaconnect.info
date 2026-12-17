@@ -14,8 +14,10 @@ const props = defineProps<{
   startMonth: number;
   editing: boolean;
   saving?: boolean;
+  /** Under "Bank and processing fees": the estimate's sentence; `use` is the figure it offers to set (§7.2). */
+  feeNote?: { sentence: string; use: number | null } | null;
 }>();
-const emit = defineEmits<{ save: [lines: BudgetLine[]]; cancel: [] }>();
+const emit = defineEmits<{ save: [lines: BudgetLine[]]; cancel: []; use: [amount: number] }>();
 
 const SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const months = computed(() => Array.from({ length: 12 }, (_, i) => SHORT[(props.startMonth - 1 + i) % 12]!));
@@ -27,6 +29,22 @@ const SECTIONS: Array<{ kind: BudgetKind; title: string; total: string; rows: Re
   { kind: "income", title: "Money in", total: "Total in", rows: INCOME_GROUPS },
   { kind: "expense", title: "Money out", total: "Total out", rows: EXPENSE_CATEGORIES },
 ];
+
+const isFeeLine = (kind: BudgetKind, category: string) => kind === "expense" && category === "bank_fees";
+/** The offer, while the line (typed or saved) says something else. */
+function offered(): number | null {
+  const use = props.feeNote?.use;
+  if (use == null) return null;
+  const f = props.editing ? form.value["expense:bank_fees"] : null;
+  const now = f ? (f.months ? sum(f.months) : parse(f.amount)) : (lineOf("expense", "bank_fees")?.amount ?? 0);
+  return now === use ? null : use;
+}
+function useEstimate(amount: number) {
+  const f = form.value["expense:bank_fees"];
+  if (!props.editing || !f) return emit("use", amount);
+  f.months = null;
+  f.amount = String(amount);
+}
 
 const lineOf = (kind: BudgetKind, category: string) => props.lines.find((l) => l.kind === kind && l.category === category) ?? null;
 
@@ -122,10 +140,16 @@ function save() {
 
       <ul class="divide-y">
         <template v-for="r in s.rows" :key="r.key">
-          <li v-if="!editing && lineOf(s.kind, r.key)" class="flex items-baseline gap-3 py-2 text-sm" :data-line="`${s.kind}:${r.key}`">
+          <li v-if="!editing && lineOf(s.kind, r.key)" class="flex flex-wrap items-baseline gap-x-3 py-2 text-sm" :data-line="`${s.kind}:${r.key}`">
             <span class="t-text flex-1 min-w-0">{{ r.label }}</span>
             <span class="t-text w-28 text-right tabular-nums">{{ money(lineOf(s.kind, r.key)!.amount) }}</span>
             <span class="t-text-muted w-24 sm:w-64 text-right tabular-nums">{{ perMonth(lineOf(s.kind, r.key)!) }}</span>
+            <p v-if="isFeeLine(s.kind, r.key) && feeNote" class="type-meta t-text-muted w-full pt-1" data-testid="budget-fee-note">
+              {{ feeNote.sentence }}
+              <AppButton v-if="offered() != null" type="button" variant="link" size="sm" class="h-auto p-0 align-baseline underline" :disabled="saving" data-testid="budget-fee-use" @click="useEstimate(offered()!)">
+                Use {{ money(offered()!) }}
+              </AppButton>
+            </p>
           </li>
 
           <li v-else-if="editing && form[`${s.kind}:${r.key}`]" class="py-2" :data-line="`${s.kind}:${r.key}`">
@@ -166,6 +190,12 @@ function save() {
                 />
               </label>
             </div>
+            <p v-if="isFeeLine(s.kind, r.key) && feeNote" class="type-meta t-text-muted w-full pt-1" data-testid="budget-fee-note">
+              {{ feeNote.sentence }}
+              <AppButton v-if="offered() != null" type="button" variant="link" size="sm" class="h-auto p-0 align-baseline underline" :disabled="saving" data-testid="budget-fee-use" @click="useEstimate(offered()!)">
+                Use {{ money(offered()!) }}
+              </AppButton>
+            </p>
           </li>
         </template>
         <li v-if="!editing && !lines.some((l) => l.kind === s.kind)" class="py-2 text-sm t-text-muted">Nothing budgeted.</li>
