@@ -1,6 +1,6 @@
 # Plan — Assistant companion: the assistant remembers, learns and follows through, as Earnest's does
 
-> Drafted 2026-12-16 on `main` at `96080f94`. Status: **in progress; C1 applied 2026-12-17, C2 next**.
+> Drafted 2026-12-16 on `main` at `96080f94`. Status: **in progress; C1 applied 2026-12-17, C2 merged, C3 next**.
 > Ported from Earnest (`~/Sites/earnest/earnest`), cut down to what an HOA board needs.
 > Run by its own conductor, from `main`, one package per commit, one nested session per package.
 > Models: Sonnet builds; Opus conducts and reviews; Haiku for doc and mechanical work. **No Fable.**
@@ -184,6 +184,7 @@ Nothing under `app/components/ui/` is touched. New parts are built from the `App
 ### Progress
 
 - C1: merged (`e6c1a001`). Applied 2026-12-17 (40 changes; a second dry run finds 0). `pnpm generate:types` was run and its output not kept: the hand-written C1 types already match the live schema (only descriptions differ), and the generated file reorders and loosens types across the whole file. Layout snapshot refreshed.
+- C2: merged (`787a9620`). Not looked at in a browser.
 - C6: merged (`70fbaa9e`, `a92e0c55`). 24 spend marks, 5 free marks, `audit:ai-marks` at zero. The panel has not been looked at in a browser; C12 walks it.
 - C7: merged (`2a9f5b6d`, `45e4e8b3`). Not looked at in a browser; C12 walks the mark's fit at 375px.
 - C8: merged (`91b07385`, `ece3083d`, `ad0d9a6d`, `d021c475`). Not looked at in a browser; C12 opens a board-note draft in Communications and checks who it is addressed to.
@@ -201,6 +202,7 @@ Nothing under `app/components/ui/` is touched. New parts are built from the `App
 - C8: announcement and board-note drafts used to go into the retired `hoa_announcements`, where no screen could open them. Both now save as Communications drafts: an announcement to all members, a board note to the active members in published board seats (a custom list fixed at approval; none means no draft). Undo refuses once an email is no longer a draft.
 - C9: no `greeting.get.ts`; the greeting uses the stack Home already loads. Home's title still says "Good morning, {name}" to everyone, with the greeting under it: Peter's call. The app_prefs save is queued per person on one server instance only.
 - C10: some browsers send dictation to their own speech service, so the copy says "your browser's speech recognition" and never that audio stays on the device.
+- C2: the edit diff is written when an edit is saved (`edit.post.ts`), not at approval, because that is the only place the first proposal is still in hand; later edits merge, and a field put back drops out. The "Why?" state is shared (`useSkipWhy`): the Waiting list keeps a just-skipped card on screen while it asks, and hosts that drop the card at once (Home, Director, Boardroom) don't ask. Lessons: 3 of the last 4 skipped, or the same field edited on 3 of the last 5; ids like `skip:notify_board:not_needed`. `computeLessons` takes one person's rows; C3 reads and filters them.
 - The panel's footer still says "It can't take actions", which is not true of proposals a person approves. C5 fixes it.
 
 ## 7. How it is run
