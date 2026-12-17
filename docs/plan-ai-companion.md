@@ -187,6 +187,8 @@ Nothing under `app/components/ui/` is touched. New parts are built from the `App
 - C6: merged (`70fbaa9e`, `a92e0c55`). 24 spend marks, 5 free marks, `audit:ai-marks` at zero. The panel has not been looked at in a browser; C12 walks it.
 - C7: merged (`2a9f5b6d`, `45e4e8b3`). Not looked at in a browser; C12 walks the mark's fit at 375px.
 - C8: merged (`91b07385`, `ece3083d`, `ad0d9a6d`, `d021c475`). Not looked at in a browser; C12 opens a board-note draft in Communications and checks who it is addressed to.
+- C9: merged (`9b61d8d1`, `67c5f285`, `1917a260`). Not looked at in a browser.
+- C10: merged (`8a1de472`, `cf0b8117`, `1ed7be9f`, `b23c88cc`). Not tried in Safari or Chrome.
 
 ### What differs from this plan
 
@@ -197,6 +199,9 @@ Nothing under `app/components/ui/` is touched. New parts are built from the `App
 - C6: "Start fresh" carries the person's last three questions, not a summary, so no paid call hides behind it. Publishing a document or report spends about a credit on search indexing and is left unmarked: nobody asked for AI there.
 - C7: a page counts cards about its records, and cards with no record whose action belongs to it (`core/shared/ai/waiting.ts`). Money, documents and settings have no cards. Pages with no title (Messages) have no mark. The trust dial was not in Settings, so it was added to Setup > Features. `GET /api/ai/actions/trust` has no caller left.
 - C8: announcement and board-note drafts used to go into the retired `hoa_announcements`, where no screen could open them. Both now save as Communications drafts: an announcement to all members, a board note to the active members in published board seats (a custom list fixed at approval; none means no draft). Undo refuses once an email is no longer a draft.
+- C9: no `greeting.get.ts`; the greeting uses the stack Home already loads. Home's title still says "Good morning, {name}" to everyone, with the greeting under it: Peter's call. The app_prefs save is queued per person on one server instance only.
+- C10: some browsers send dictation to their own speech service, so the copy says "your browser's speech recognition" and never that audio stays on the device.
+- The panel's footer still says "It can't take actions", which is not true of proposals a person approves. C5 fixes it.
 
 ## 7. How it is run
 
