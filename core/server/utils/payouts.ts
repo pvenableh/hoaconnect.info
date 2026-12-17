@@ -12,8 +12,12 @@
  *   when the event arrived before the job stored the row. When one fails, its
  *   payout account becomes `failing` with Stripe's reason (§4.8): nothing is
  *   routed to it until it is fixed, and its lines no longer count as sent.
- * - On `paid`, an automatic payout is itemised once (`itemisePayout`): its
- *   balance transactions are listed on the connected account; each payment
+ * - Once paid and reconciled, an automatic payout is itemised once
+ *   (`itemisePayout`). Stripe can list its balance transactions only after
+ *   `reconciliation_status` is `completed`, which can come after `payout.paid`;
+ *   a paid payout still `in_progress` waits for `payout.reconciliation_completed`
+ *   (or the next `sync-stripe-payouts` run). Its balance transactions are
+ *   listed on the connected account; each payment
  *   is named by its PaymentIntent and gets `payout` set (one batched update);
  *   everything else is stored in `items`. Manual payouts (Phase 6) are refused
  *   that listing by Stripe and are left for the ledger (spec-fund-routing).
@@ -26,6 +30,7 @@ import {
   nextPayoutStatus,
   payoutFieldsOf,
   payoutMakeup,
+  readyToItemise,
   splitPayoutListing,
   type BalanceTxnLike,
   type PayoutItem,
@@ -164,7 +169,7 @@ export async function bookPayout(opts: {
   }
 
   let itemised: ItemiseResult | null = null;
-  if (opts.itemise !== false && fields.status === "paid" && fields.automatic && !row?.items_read_at) {
+  if (opts.itemise !== false && fields.status === "paid" && fields.automatic && !row?.items_read_at && readyToItemise(payout)) {
     itemised = await itemisePayout({ directus, stripe, orgId, rowId: rowId ?? null, payoutId: payout.id, account, write });
   }
   return { orgId, rowId, created, changed, status: fields.status, failedNow, itemised };

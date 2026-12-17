@@ -30,7 +30,16 @@ export interface PayoutLike {
   destination?: string | { id?: string; last4?: string | null } | null;
   /** A routed payout's `{ org, route_key, run, payout_account }` (spec-fund-routing §4.7). */
   metadata?: Record<string, string> | null;
+  /**
+   * Stripe's `reconciliation_status`: `in_progress` until an automatic
+   * payout's balance transactions can be listed, then `completed` (and
+   * `payout.reconciliation_completed` fires). `not_applicable` for manual ones.
+   */
+  reconciliation_status?: string | null;
 }
+
+/** An automatic payout whose contents Stripe can list now: never while it is still reconciling. */
+export const readyToItemise = (payout: Pick<PayoutLike, "reconciliation_status">): boolean => payout.reconciliation_status !== "in_progress";
 
 /** The `stripe_payouts` fields a payout event sets (not the community, the bank or the items). */
 export interface PayoutFields {

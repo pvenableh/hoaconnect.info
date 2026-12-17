@@ -190,6 +190,27 @@ describe("payout.paid — itemised", () => {
     expect(db.one("payment_transactions", "tx-ach")!.payout).toBe(rows()[0]!.id);
   });
 
+  it("a paid payout Stripe is still reconciling waits, then payout.reconciliation_completed itemises it once", async () => {
+    await deliver("payout.paid", payout({ status: "paid", reconciliation_status: "in_progress" }));
+    expect(rows()[0]).toMatchObject({ status: "paid" });
+    expect(rows()[0]!.items_read_at ?? null).toBeNull();
+    expect(btList).not.toHaveBeenCalled();
+    expect(txns().map((t) => t.payout)).toEqual([null, null, null]);
+
+    await deliver("payout.reconciliation_completed", payout({ status: "paid", reconciliation_status: "completed" }));
+    await deliver("payout.reconciliation_completed", payout({ status: "paid", reconciliation_status: "completed" }));
+    expect(btList).toHaveBeenCalledTimes(1);
+    expect(rows()).toHaveLength(1);
+    expect(rows()[0]!.items_read_at).toBeTruthy();
+    expect(txns().map((t) => t.payout)).toEqual([rows()[0]!.id, rows()[0]!.id, rows()[0]!.id]);
+  });
+
+  it("a paid payout already reconciled is itemised on payout.paid, as before", async () => {
+    await deliver("payout.paid", payout({ status: "paid", reconciliation_status: "completed" }));
+    expect(btList).toHaveBeenCalledTimes(1);
+    expect(rows()[0]!.items_read_at).toBeTruthy();
+  });
+
   it("a manual payout is stored but not itemised", async () => {
     await deliver("payout.paid", payout({ status: "paid", automatic: false }));
     expect(rows()[0]).toMatchObject({ status: "paid", automatic: false });

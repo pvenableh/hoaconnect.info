@@ -308,12 +308,14 @@ export default defineEventHandler(async (event) => {
 			}
 
 			// Payouts to a community's bank (spec-payments-desk §7.2): stored by
-			// id; on paid, an automatic one is itemised (4.5a).
+			// id; an automatic one is itemised once paid and reconciled (4.5a),
+			// which Stripe can signal after payout.paid with reconciliation_completed.
 			case 'payout.created':
 			case 'payout.updated':
 			case 'payout.paid':
 			case 'payout.failed':
-			case 'payout.canceled': {
+			case 'payout.canceled':
+			case 'payout.reconciliation_completed': {
 				const payout = stripeEvent.data.object as Stripe.Payout;
 				await handleConnectPayoutEvent(directus, stripe, payout, stripeEvent.type, stripeEvent.account);
 				break;

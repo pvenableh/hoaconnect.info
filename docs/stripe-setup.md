@@ -102,7 +102,7 @@ Set `billing_accounts.is_free_account = true` (comped) or set
   secret into `STRIPE_WEBHOOK_SECRET`.
 - **Events consumed:** `customer.subscription.created|updated|deleted`,
   `invoice.paid`, `invoice.payment_failed`, `payment_intent.succeeded|payment_failed|canceled`,
-  `charge.succeeded|refunded`, and (Connect) `account.updated`, `payout.paid|failed|canceled`.
+  `charge.succeeded|refunded`, and (Connect) `account.updated`, `payout.created|updated|paid|failed|canceled|reconciliation_completed`.
 
 > After the marketing split the app host is `app.hoaconnect.info`, so the webhook
 > URL becomes `https://app.hoaconnect.info/api/stripe/webhook`. Update it at cutover.
