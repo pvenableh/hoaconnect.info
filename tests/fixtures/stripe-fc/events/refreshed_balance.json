@@ -1,0 +1,75 @@
+{
+  "api_version": "2024-10-28.acacia",
+  "created": 1797538143,
+  "data": {
+    "object": {
+      "account_holder": {
+        "customer": "cus_TestHolder0001",
+        "type": "customer"
+      },
+      "account_numbers": [
+        {
+          "expected_expiry_date": null,
+          "identifier_type": "account_number",
+          "status": "transactable",
+          "supported_networks": [
+            "ach"
+          ]
+        }
+      ],
+      "balance": {
+        "as_of": 1797537986,
+        "cash": {
+          "available": {
+            "usd": 88000
+          }
+        },
+        "current": {
+          "usd": 87000
+        },
+        "type": "cash"
+      },
+      "balance_refresh": {
+        "last_attempted_at": 1797538141,
+        "next_refresh_available_at": 1797538143,
+        "status": "succeeded"
+      },
+      "category": "cash",
+      "created": 1797537996,
+      "display_name": "Success",
+      "id": "fca_1UnkwiTestPlatfmpSNRQFp0",
+      "institution_name": "StripeBank",
+      "last4": "6789",
+      "livemode": false,
+      "object": "financial_connections.account",
+      "ownership": null,
+      "ownership_refresh": null,
+      "permissions": [
+        "balances",
+        "transactions"
+      ],
+      "status": "active",
+      "status_details": {},
+      "subcategory": "checking",
+      "subscriptions": [
+        "transactions"
+      ],
+      "supported_payment_method_types": [],
+      "transaction_refresh": {
+        "id": "fctxnref_1Unkz3TestPlatfmnr8VEFoA",
+        "last_attempted_at": 1797538141,
+        "next_refresh_available_at": 1797538143,
+        "status": "succeeded"
+      }
+    }
+  },
+  "id": "evt_1Unkz5TestPlatfm0j9Q02Rt",
+  "livemode": false,
+  "object": "event",
+  "pending_webhooks": 2,
+  "request": {
+    "id": null,
+    "idempotency_key": null
+  },
+  "type": "financial_connections.account.refreshed_balance"
+}

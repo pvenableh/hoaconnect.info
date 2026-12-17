@@ -1,0 +1,109 @@
+{
+  "object": "list",
+  "data": [
+    {
+      "id": "fctxn_1UnkxsTestPlatfmx8us9CM0",
+      "object": "financial_connections.transaction",
+      "account": "fca_1UnkwiTestPlatfmpSNRQFp0",
+      "amount": 10000,
+      "currency": "usd",
+      "description": "Typographic",
+      "livemode": false,
+      "status": "posted",
+      "status_transitions": {
+        "posted_at": 1797449912,
+        "void_at": null
+      },
+      "transacted_at": 1797449912,
+      "transaction_refresh": "fctxnref_1UnkxqTestPlatfmIz3vGNNl",
+      "updated": 1797538068
+    },
+    {
+      "id": "fctxn_1UnkxsTestPlatfmwNttvK2m",
+      "object": "financial_connections.transaction",
+      "account": "fca_1UnkwiTestPlatfmpSNRQFp0",
+      "amount": -10000,
+      "currency": "usd",
+      "description": "Rocket Deliveries",
+      "livemode": false,
+      "status": "posted",
+      "status_transitions": {
+        "posted_at": 1797363512,
+        "void_at": null
+      },
+      "transacted_at": 1797363512,
+      "transaction_refresh": "fctxnref_1UnkxqTestPlatfmIz3vGNNl",
+      "updated": 1797538068
+    },
+    {
+      "id": "fctxn_1UnkxsTestPlatfmalG9UTvQ",
+      "object": "financial_connections.transaction",
+      "account": "fca_1UnkwiTestPlatfmpSNRQFp0",
+      "amount": -1000,
+      "currency": "usd",
+      "description": "Rocket Rides",
+      "livemode": false,
+      "status": "posted",
+      "status_transitions": {
+        "posted_at": 1797277112,
+        "void_at": null
+      },
+      "transacted_at": 1797277112,
+      "transaction_refresh": "fctxnref_1UnkxqTestPlatfmIz3vGNNl",
+      "updated": 1797538068
+    },
+    {
+      "id": "fctxn_1UnkxsTestPlatfmqLmDdDAU",
+      "object": "financial_connections.transaction",
+      "account": "fca_1UnkwiTestPlatfmpSNRQFp0",
+      "amount": 10000,
+      "currency": "usd",
+      "description": "Typographic",
+      "livemode": false,
+      "status": "posted",
+      "status_transitions": {
+        "posted_at": 1797190712,
+        "void_at": null
+      },
+      "transacted_at": 1797190712,
+      "transaction_refresh": "fctxnref_1UnkxqTestPlatfmIz3vGNNl",
+      "updated": 1797538068
+    },
+    {
+      "id": "fctxn_1UnkxsTestPlatfmt1OiOgt8",
+      "object": "financial_connections.transaction",
+      "account": "fca_1UnkwiTestPlatfmpSNRQFp0",
+      "amount": -10000,
+      "currency": "usd",
+      "description": "Rocket Deliveries",
+      "livemode": false,
+      "status": "posted",
+      "status_transitions": {
+        "posted_at": 1797104312,
+        "void_at": null
+      },
+      "transacted_at": 1797104312,
+      "transaction_refresh": "fctxnref_1UnkxqTestPlatfmIz3vGNNl",
+      "updated": 1797538068
+    },
+    {
+      "id": "fctxn_1UnkxsTestPlatfmhcUGj4PJ",
+      "object": "financial_connections.transaction",
+      "account": "fca_1UnkwiTestPlatfmpSNRQFp0",
+      "amount": -1000,
+      "currency": "usd",
+      "description": "Rocket Rides",
+      "livemode": false,
+      "status": "posted",
+      "status_transitions": {
+        "posted_at": 1797017912,
+        "void_at": null
+      },
+      "transacted_at": 1797017912,
+      "transaction_refresh": "fctxnref_1UnkxqTestPlatfmIz3vGNNl",
+      "updated": 1797538068
+    }
+  ],
+  "has_more": true,
+  "url": "/v1/financial_connections/transactions"
+}

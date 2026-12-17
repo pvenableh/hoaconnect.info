@@ -1,0 +1,29 @@
+{
+  "id": "fcsess_TestSession0001",
+  "object": "financial_connections.session",
+  "account_holder": {
+    "customer": "cus_TestHolder0001",
+    "type": "customer"
+  },
+  "accounts": {
+    "object": "list",
+    "data": [],
+    "has_more": false,
+    "total_count": 0,
+    "url": "/v1/financial_connections/accounts?session=fcsess_TestSession0001"
+  },
+  "client_secret": "fcsess_client_secret_REDACTED",
+  "filters": {
+    "account_subcategories": null,
+    "countries": [
+      "US"
+    ],
+    "require_payment_method_support": "none"
+  },
+  "livemode": false,
+  "permissions": [
+    "balances",
+    "transactions"
+  ],
+  "prefetch": []
+}

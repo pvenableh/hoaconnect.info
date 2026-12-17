@@ -1,0 +1,39 @@
+{
+  "_note": "HOA 0.2 spike, test mode, account_holder[type]=account on a connected account. No Express account exists in test mode, so a Custom and a Standard account stood in. Without filters[require_payment_method_support]=none Stripe refuses the session (first error, captured before the filter was added); with it, both are accepted.",
+  "without_filter": {
+    "error": {
+      "type": "invalid_request_error",
+      "code": null,
+      "param": "permissions",
+      "message": "A session that requires payment-eligible accounts must include `payment_method` in `permissions[]`. If you do not require payment-eligible accounts in this session, pass `filters[require_payment_method_support]=none`"
+    }
+  },
+  "with_filter": {
+    "custom": {
+      "charges_enabled": true,
+      "status": 200,
+      "error": null,
+      "holder": {
+        "type": "account",
+        "has_account": true
+      },
+      "permissions": [
+        "balances",
+        "transactions"
+      ]
+    },
+    "standard": {
+      "charges_enabled": true,
+      "status": 200,
+      "error": null,
+      "holder": {
+        "type": "account",
+        "has_account": true
+      },
+      "permissions": [
+        "balances",
+        "transactions"
+      ]
+    }
+  }
+}

@@ -1,0 +1,83 @@
+{
+  "_note": "SYNTHETIC, hand-written from the transaction object docs: Stripe test mode returned no pending rows (docs/bank-feed-spec.md 2.2). Same fctxn id moves pending to posted (tip changes the amount); a second pending row is voided.",
+  "refreshA": {
+    "object": "list",
+    "data": [
+      {
+        "object": "financial_connections.transaction",
+        "account": "fca_1UnkwiTestPlatfmpSNRQFp0",
+        "currency": "usd",
+        "livemode": false,
+        "id": "fctxn_SyntheticPending01",
+        "amount": -4250,
+        "description": "COFFEE ROASTERS",
+        "status": "pending",
+        "status_transitions": {
+          "posted_at": null,
+          "void_at": null
+        },
+        "transacted_at": 1797800000,
+        "transaction_refresh": "fctxnref_SyntheticA",
+        "updated": 1797800000
+      },
+      {
+        "object": "financial_connections.transaction",
+        "account": "fca_1UnkwiTestPlatfmpSNRQFp0",
+        "currency": "usd",
+        "livemode": false,
+        "id": "fctxn_SyntheticPending02",
+        "amount": -1999,
+        "description": "HOLD HOTEL",
+        "status": "pending",
+        "status_transitions": {
+          "posted_at": null,
+          "void_at": null
+        },
+        "transacted_at": 1797800000,
+        "transaction_refresh": "fctxnref_SyntheticA",
+        "updated": 1797800000
+      }
+    ],
+    "has_more": false
+  },
+  "refreshB": {
+    "object": "list",
+    "data": [
+      {
+        "object": "financial_connections.transaction",
+        "account": "fca_1UnkwiTestPlatfmpSNRQFp0",
+        "currency": "usd",
+        "livemode": false,
+        "id": "fctxn_SyntheticPending01",
+        "amount": -4500,
+        "description": "COFFEE ROASTERS",
+        "status": "posted",
+        "status_transitions": {
+          "posted_at": 1797900000,
+          "void_at": null
+        },
+        "transacted_at": 1797800000,
+        "transaction_refresh": "fctxnref_SyntheticB",
+        "updated": 1797900000
+      },
+      {
+        "object": "financial_connections.transaction",
+        "account": "fca_1UnkwiTestPlatfmpSNRQFp0",
+        "currency": "usd",
+        "livemode": false,
+        "id": "fctxn_SyntheticPending02",
+        "amount": -1999,
+        "description": "HOLD HOTEL",
+        "status": "void",
+        "status_transitions": {
+          "posted_at": null,
+          "void_at": 1797900000
+        },
+        "transacted_at": 1797800000,
+        "transaction_refresh": "fctxnref_SyntheticB",
+        "updated": 1797900000
+      }
+    ],
+    "has_more": false
+  }
+}
