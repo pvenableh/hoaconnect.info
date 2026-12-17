@@ -315,29 +315,72 @@ const EXECUTORS: Record<string, (ctx: ExecContext) => Promise<ExecResult>> = {
     return { result: { emailId: created.id }, undo: { kind: "delete", collection: "hoa_emails", id: created.id } };
   },
 
+  // An announcement and a board note are drafted where a person can open and send
+  // them: Communications (hoa_emails), as an email is. The old hoa_announcements
+  // draft had no screen that listed, opened or published it.
   async post_announcement({ payload, orgId, userId }) {
-    const created = (await createAs("hoa_announcements", {
+    const created = (await createAs("hoa_emails", {
       organization: orgId,
-      title: payload.title,
-      content: sanitizeRichText(payload.content),
-      announcement_type: payload.announcement_type ?? "general",
+      subject: payload.title,
+      content: sanitizeRichText(asHtml(payload.content)),
+      email_type: "announcement",
+      content_mode: "visual",
       status: "draft",
+      visibility: "private",
+      recipient_filter: "all",
     }, userId)) as { id: string };
-    return { result: { announcementId: created.id }, undo: { kind: "delete", collection: "hoa_announcements", id: created.id } };
+    return { result: { emailId: created.id }, undo: { kind: "delete", collection: "hoa_emails", id: created.id } };
   },
 
   async notify_board({ payload, orgId, userId }) {
-    const created = (await createAs("hoa_announcements", {
+    // The board is addressed the way Communications' own "@board" is read: the
+    // published board seats held by active members here. The ids go in as a
+    // custom list, so the draft can only ever reach those people. With nobody
+    // in a seat there is nobody to address, and no draft is made: an empty or
+    // approximate list must never turn into "all members".
+    const ids = await boardMemberIds(orgId);
+    if (!ids.length) throw new Error("No active board members are listed for this community, so there is no one to address this to.");
+    const created = (await createAs("hoa_emails", {
       organization: orgId,
-      title: payload.subject,
-      content: sanitizeRichText(payload.body),
-      announcement_type: "general",
-      target_audience: "board members",
+      subject: payload.subject,
+      content: sanitizeRichText(asHtml(payload.body)),
+      email_type: "basic",
+      content_mode: "visual",
       status: "draft",
+      visibility: "private",
+      recipient_filter: "custom",
+      recipient_ids: ids,
     }, userId)) as { id: string };
-    return { result: { announcementId: created.id }, undo: { kind: "delete", collection: "hoa_announcements", id: created.id } };
+    return { result: { emailId: created.id }, undo: { kind: "delete", collection: "hoa_emails", id: created.id } };
   },
 };
+
+/** Plain text from the model as paragraphs; anything with tags is left for the sanitizer. */
+function asHtml(text: unknown): string {
+  const t = typeof text === "string" ? text : "";
+  if (/<[a-z][^>]*>/i.test(t)) return t;
+  return t
+    .split(/\n\s*\n/)
+    .map((p) => p.trim())
+    .filter(Boolean)
+    .map((p) => `<p>${p.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\n/g, "<br>")}</p>`)
+    .join("");
+}
+
+/** The members in a published board seat here: the people Communications' "@board" means. */
+async function boardMemberIds(orgId: string): Promise<string[]> {
+  const rows = (await directus().request(
+    (readItems as any)("hoa_board_members", {
+      filter: {
+        hoa_member: { organization: { _eq: orgId }, status: { _eq: "active" } },
+        status: { _eq: "published" },
+      },
+      fields: [{ hoa_member: ["id"] }],
+      limit: -1,
+    })
+  )) as Array<{ hoa_member?: { id?: string | number | null } | null }>;
+  return [...new Set(rows.map((r) => r.hoa_member?.id).filter((id): id is string | number => id != null && id !== "").map(String))];
+}
 
 // ── proposal building (resolve ids, build payload + preview + title) ────────────
 
@@ -400,8 +443,8 @@ function previewFor(def: ActionDef, p: Record<string, any>): Record<string, any>
     case "schedule_meeting": return { ...base, title: p.title, meetingDate: p.meeting_date, type: p.type, location: p.location, agenda: clip(p.agenda) };
     case "set_due_date": return { ...base, dueDate: p.due_date };
     case "send_email": return { ...base, subject: p.subject, audience: p.audience || "all", bodyHtml: clip(p.body_html, 1200), note: "Creates a reviewable draft — you send it." };
-    case "post_announcement": return { ...base, title: p.title, announcementType: p.announcement_type || "general", content: clip(p.content, 1200), note: "Creates a draft — you publish it." };
-    case "notify_board": return { ...base, subject: p.subject, body: clip(p.body, 1200), note: "Creates a board-targeted draft — you publish it." };
+    case "post_announcement": return { ...base, title: p.title, announcementType: p.announcement_type || "general", content: clip(p.content, 1200), note: "Creates a draft email to all members — you send it." };
+    case "notify_board": return { ...base, subject: p.subject, body: clip(p.body, 1200), note: "Creates a draft email to the board members only — you send it." };
     default: return base;
   }
 }

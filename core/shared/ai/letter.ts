@@ -24,11 +24,9 @@ export const isLetterType = (t: string | null | undefined): t is LetterActionTyp
 
 export interface Letter {
   kind: LetterActionType;
-  /** "To" for an email or a board note, "For" for an announcement. */
-  toLabel: "To" | "For";
+  toLabel: "To";
   to: string;
-  /** "Subject" for an email or a board note, "Title" for an announcement. */
-  subjectLabel: "Subject" | "Title";
+  subjectLabel: "Subject";
   subject: string;
   /** The body, one entry per paragraph; line breaks inside a paragraph are kept. */
   paragraphs: string[];
@@ -107,8 +105,6 @@ export function letterFor(action: LetterSource | null | undefined): Letter | nul
   let subject: string;
   let body: string;
   let draftNote: string;
-  let toLabel: Letter["toLabel"] = "To";
-  let subjectLabel: Letter["subjectLabel"] = "Subject";
 
   if (kind === "send_email") {
     // The executor writes the audience as given when it is one of three, else "all".
@@ -116,23 +112,22 @@ export function letterFor(action: LetterSource | null | undefined): Letter | nul
     to = AUDIENCE[raw] ?? AUDIENCE.all!;
     subject = str(p ? p.subject : v.subject);
     body = p ? p.body_html : v.bodyHtml;
-    draftNote = "Approving only saves this as a draft email. Nothing is sent until a person sends it.";
+    draftNote = "Approving only saves this as a draft email. It goes out only when a person sends it.";
   } else if (kind === "post_announcement") {
-    toLabel = "For";
-    subjectLabel = "Title";
-    to = "A community announcement";
+    // The executor drafts it as an email to all members, from `title` and `content`.
+    to = AUDIENCE.all!;
     subject = str(p ? p.title : v.title);
     body = p ? p.content : v.content;
-    draftNote = "Approving only saves this as a draft announcement. Nothing is published until a person publishes it.";
+    draftNote = "Approving only saves this as a draft email to all members. It goes out only when a person sends it.";
   } else {
     to = "Board members";
     subject = str(p ? p.subject : v.subject);
     body = p ? p.body : v.body;
-    draftNote = "Approving only saves this as a draft for the board. Nothing goes out until a person publishes it.";
+    draftNote = "Approving only saves this as a draft email to the board members. It goes out only when a person sends it.";
   }
 
   const paragraphs = bodyParagraphs(body);
-  const head = subject ? `${subjectLabel}: ${subject}` : "";
+  const head = subject ? `Subject: ${subject}` : "";
   const text = [head, ...paragraphs].filter(Boolean).join("\n\n");
-  return { kind, toLabel, to, subjectLabel, subject, paragraphs, text, draftNote };
+  return { kind, toLabel: "To", to, subjectLabel: "Subject", subject, paragraphs, text, draftNote };
 }

@@ -42,6 +42,7 @@ let seq: number;
 /** M2O fields the mock expands, so a relational filter (`user.email`) can match. */
 const RELATIONS: Record<string, Record<string, string>> = {
   hoa_members: { user: "directus_users" },
+  hoa_board_members: { hoa_member: "hoa_members" },
 };
 
 function expand(collection: string, row: any): any {
@@ -99,6 +100,13 @@ beforeEach(() => {
       { id: "ann-home", organization: HOME },
       { id: "ann-other", organization: OTHER },
     ],
+    hoa_emails: [],
+    hoa_board_members: [
+      { id: "bm-1", hoa_member: "mem-home", status: "published" },
+      { id: "bm-2", hoa_member: "mem-home-former", status: "published" }, // no longer active
+      { id: "bm-3", hoa_member: "mem-other", status: "published" }, // another community
+      { id: "bm-4", hoa_member: "mem-home-2", status: "draft" }, // not a published seat
+    ],
     hoa_meetings: [
       { id: "meet-home", organization: HOME },
       { id: "meet-other", organization: OTHER },
@@ -106,6 +114,8 @@ beforeEach(() => {
     hoa_members: [
       { id: "mem-home", organization: HOME, status: "active", user: ME },
       { id: "mem-home-former", organization: HOME, status: "archived", user: "user-former" },
+      { id: "mem-home-2", organization: HOME, status: "active", user: null },
+      { id: "mem-home-3", organization: HOME, status: "active", user: null },
       { id: "mem-other", organization: OTHER, status: "active", user: OUTSIDER },
     ],
     directus_users: [
@@ -296,8 +306,8 @@ describe("rich text an action writes", () => {
     ["add_comment", "hoa_comments", "body", { body: html, target_collection: "hoa_requests", target_id: "req-home" }],
     ["create_request", "hoa_requests", "description", { title: "T", type: "maintenance", description: html }],
     ["log_violation", "hoa_requests", "description", { title: "T", description: html }],
-    ["post_announcement", "hoa_announcements", "content", { title: "T", content: html }],
-    ["notify_board", "hoa_announcements", "content", { subject: "T", body: html }],
+    ["post_announcement", "hoa_emails", "content", { title: "T", content: html }],
+    ["notify_board", "hoa_emails", "content", { subject: "T", body: html }],
   ])("%s stores it clean", async (action, collection, field, payload) => {
     expect((await approve(action, payload)).err).toBeNull();
     expect(rows[collection]!.at(-1)![field]).toBe("<p>Hi</p>");
@@ -411,5 +421,55 @@ describe("edit, then approve", () => {
     // …and the executor is where it stops.
     expect(rows.hoa_tasks).toHaveLength(0);
     expect(row.status).toBe("failed");
+  });
+});
+
+// ── post_announcement / notify_board: drafted where a person can open and send them ──
+
+describe("post_announcement and notify_board draft a Communications email", () => {
+  it("post_announcement saves a private draft to all members, and undo removes it", async () => {
+    const out = await approve("post_announcement", { title: "Paving", content: "Roads closed.\n\nSee you." });
+    expect(out.err).toBeNull();
+    const draft = rows.hoa_emails.at(-1)!;
+    expect(draft).toMatchObject({
+      organization: HOME, subject: "Paving", email_type: "announcement", status: "draft", visibility: "private", recipient_filter: "all",
+      content: "<p>Roads closed.</p><p>See you.</p>",
+    });
+    expect(out.res.result.emailId).toBe(draft.id);
+    expect(rows.hoa_announcements.map((a) => a.id)).toEqual(["ann-home", "ann-other"]);
+    const { undoAiAction } = await import("#core/server/utils/ai-actions");
+    await undoAiAction({ id: out.row.id, userId: ME, verifyOrg: () => {} } as any);
+    expect(rows.hoa_emails).toHaveLength(0);
+  });
+
+  it("notify_board saves a draft addressed to the board's active members only, never to all", async () => {
+    const out = await approve("notify_board", { subject: "Vote", body: "Please review." });
+    expect(out.err).toBeNull();
+    const draft = rows.hoa_emails.at(-1)!;
+    expect(draft).toMatchObject({ organization: HOME, status: "draft", visibility: "private", recipient_filter: "custom", recipient_ids: ["mem-home"] });
+    expect(draft.recipient_filter).not.toBe("all");
+
+    // Proven the way the send does it: the saved list resolves to the board and nobody else.
+    const { resolveScheduledAudience } = await import("#core/server/utils/email-send-enqueue");
+    const { getTypedDirectus } = globalThis as any;
+    const audience = await resolveScheduledAudience(getTypedDirectus(), HOME, draft.recipient_filter, draft.recipient_ids, false);
+    expect(audience.map((m: any) => m.id)).toEqual(["mem-home"]);
+  });
+
+  it("notify_board makes no draft at all when nobody holds a board seat", async () => {
+    rows.hoa_board_members = [];
+    const out = await approve("notify_board", { subject: "Vote", body: "Please review." });
+    expectRefused(out);
+    expect(rows.hoa_emails).toHaveLength(0);
+  });
+
+  it("undo still works for an older row whose stored undo points at an announcement", async () => {
+    const row = pending("post_announcement", { title: "Old", content: "x" });
+    row.status = "executed";
+    row.result = { announcementId: "ann-home", _undo: { kind: "delete", collection: "hoa_announcements", id: "ann-home" } };
+    const { undoAiAction } = await import("#core/server/utils/ai-actions");
+    await undoAiAction({ id: row.id, userId: ME, verifyOrg: () => {} } as any);
+    expect(rows.hoa_announcements.map((a) => a.id)).toEqual(["ann-other"]);
+    expect(row.result._undone).toBe(true);
   });
 });

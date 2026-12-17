@@ -51,8 +51,8 @@ export const ACTION_CATALOG: readonly ActionDef[] = [
 
   // ── comms (OUTBOUND — always require approval) ─────────────────────────────
   { key: "send_email", label: "Send an email", category: "comms", risk: "high", outbound: true, description: "Send an email to residents/members (drafted for review first)." },
-  { key: "post_announcement", label: "Post an announcement", category: "comms", risk: "high", outbound: true, description: "Publish an announcement to the community feed." },
-  { key: "notify_board", label: "Notify the board", category: "comms", risk: "high", outbound: true, description: "Send a notification to the board members." },
+  { key: "post_announcement", label: "Post an announcement", category: "comms", risk: "high", outbound: true, description: "Draft an announcement as a Communications email to all members (a person reviews and sends it)." },
+  { key: "notify_board", label: "Notify the board", category: "comms", risk: "high", outbound: true, description: "Draft a Communications email addressed to the board members only (a person reviews and sends it)." },
 ] as const;
 
 /**

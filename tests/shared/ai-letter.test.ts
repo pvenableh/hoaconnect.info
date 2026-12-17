@@ -19,8 +19,7 @@ describe("letterFor", () => {
     expect(l.to).toBe("Owners");
     expect(l.subject).toBe("Pool opens");
     expect(l.paragraphs).toEqual(["Hello all,", "The pool opens May 1."]);
-    expect(l.draftNote).toMatch(/only saves this as a draft/i);
-    expect(l.draftNote).toMatch(/until a person sends it/i);
+    expect(l.draftNote).toBe("Approving only saves this as a draft email. It goes out only when a person sends it.");
   });
 
   it("falls back to all members, as the executor does, for an audience it does not know", () => {
@@ -39,15 +38,16 @@ describe("letterFor", () => {
     expect(l.paragraphs).toEqual(["Text.", "Warmly,\nThe Board"]);
   });
 
-  it("reads an announcement and a board note by their own fields", () => {
+  it("reads an announcement and a board note as the draft emails they now make", () => {
     const a = letterFor({ action_type: "post_announcement", payload: { title: "Paving", content: "Roads closed Monday." } })!;
-    expect(a.subjectLabel).toBe("Title");
-    expect(a.toLabel).toBe("For");
+    expect(a.subjectLabel).toBe("Subject");
+    expect(a.to).toBe("All members");
     expect(a.paragraphs).toEqual(["Roads closed Monday."]);
-    expect(a.draftNote).toMatch(/until a person publishes it/i);
+    expect(a.draftNote).toBe("Approving only saves this as a draft email to all members. It goes out only when a person sends it.");
     const b = letterFor({ action_type: "notify_board", payload: { subject: "Vote", body: "Please review.\n\nThanks." } })!;
     expect(b.to).toBe("Board members");
     expect(b.paragraphs).toEqual(["Please review.", "Thanks."]);
+    expect(b.draftNote).toMatch(/draft email to the board members/);
   });
 
   it("uses the preview only when a row has no payload", () => {
