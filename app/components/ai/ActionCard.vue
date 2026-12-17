@@ -77,10 +77,20 @@ const previewLines = computed(() => {
     .filter(([k, v]) => !["kind", "label", "note"].includes(k) && !BODY_KEYS.has(k) && v != null && v !== "")
     .map(([k, v]) => ({ label: k.replace(/([A-Z])/g, " $1").replace(/^./, (c) => c.toUpperCase()), value: previewValue(v) }));
 });
-/** A date with a time reads as one ("January 7, 2027 at 1:00 PM"), in the viewer's own zone; anything else as it is. */
+/**
+ * A date reads as one: "December 24, 2026" for a plain date (a calendar day, so
+ * no zone moves it), "January 7, 2027 at 1:00 PM" for a date with a time, in the
+ * viewer's own zone. Anything else shows as it is.
+ */
+const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const ISO_DATETIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;
 function previewValue(v: unknown): string {
   const s = String(v);
+  const day = ISO_DATE.exec(s);
+  if (day) {
+    const d = new Date(Number(day[1]), Number(day[2]) - 1, Number(day[3]));
+    return Number.isNaN(d.getTime()) ? s : d.toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" });
+  }
   if (!ISO_DATETIME.test(s)) return s;
   const d = new Date(s);
   if (Number.isNaN(d.getTime())) return s;
