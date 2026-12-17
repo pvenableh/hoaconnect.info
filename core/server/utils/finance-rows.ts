@@ -2,7 +2,11 @@
  * The money rows the finances reader is built from (`buildFinances`): the
  * specs and the shaping, shared by the Finances route and by a budget started
  * from last year's spending, so both read income and expenses the same way.
+ * `transactions` are the online payments whose fees the community covered
+ * (docs/spec-payout-clarity.md §6.2): `coveredFeesOf` turns them into spending.
  */
+import { COVERED_FEE_TX_FIELDS, coveredFeeEntries, type CoveredFeeEntry } from "#core/shared/reporting/covered-fees";
+
 const idOf = (v: unknown): string | null =>
   v && typeof v === "object" ? (((v as { id?: unknown }).id as string | undefined) ?? null) : v ? String(v) : null;
 
@@ -23,7 +27,25 @@ export function financeRowSpecs(orgId: string) {
       fields: FIN_EXPENSE_FIELDS,
       limit: -1,
     },
+    // Counted online payments with Stripe's fee known (§2.2); `countsAsHeld` makes the last cut.
+    transactions: {
+      collection: "payment_transactions",
+      filter: {
+        organization: { _eq: orgId },
+        _or: [{ method: { _null: true } }, { method: { _eq: "online" } }],
+        status: { _in: ["succeeded", "refunded", "failed"] },
+        stripe_payment_intent_id: { _starts_with: "pi_" },
+        stripe_fee: { _nnull: true },
+      },
+      fields: [...COVERED_FEE_TX_FIELDS],
+      limit: -1,
+    },
   };
+}
+
+/** The fees the community covered, as Finances' spending (Operating's, `bank_fees`, the payment's day). */
+export function coveredFeesOf(rows: readonly any[] | null | undefined, opts: { operatingFundId: string | null; timeZone: string }): CoveredFeeEntry[] {
+  return coveredFeeEntries((rows ?? []) as any[], opts);
 }
 
 /** The allocation rows as the reader takes them, with each charge's type. */

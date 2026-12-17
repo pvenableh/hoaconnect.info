@@ -132,6 +132,8 @@ export interface FinancesInput {
   typedMonths?: ReadonlyArray<{ month: string; lines: readonly MonthLine[]; closingBalance: number; statement: string | null }>;
   /** The community does not record expenses (the Records level): figures only, no vendors and no expense lines. */
   totalsOnly?: boolean;
+  /** Online payment fees the community covered (`coveredFeeEntries`, docs/spec-payout-clarity.md §6): derived money out under `bank_fees`, never stored. */
+  coveredFees?: ReadonlyArray<LedgerEntry & { coveredFee: { paymentId: string } }>;
 }
 
 // ── Answer ─────────────────────────────────────────────────────────────────
@@ -189,6 +191,8 @@ export interface FinancesLine {
   vendor?: string | null;
   /** Board only. */
   expenseId?: string;
+  /** A month's online payment fees (§6.4 of docs/spec-payout-clarity.md): how many payments it sums. Board only; no expense behind it. */
+  payments?: number;
 }
 
 export interface FinancesAnswer {
@@ -396,7 +400,8 @@ export function buildFinances(input: FinancesInput): FinancesAnswer {
 
   // Every entry the viewer may see, across all years (the picker and last year read them).
   const income = incomeEntriesFromAllocations(input.allocations, input.requestTypes);
-  const spent = expenseEntries(input.expenses);
+  // Covered online payment fees join recorded spending before the typed-year and fund cuts, so a typed or shared year drops them like any row.
+  const spent = [...expenseEntries(input.expenses), ...(input.coveredFees ?? [])];
   // A typed year is the typed months and nothing else: its recorded rows are left out before anything reads them.
   const typed = [...(input.typedMonths ?? [])].sort((a, b) => a.month.localeCompare(b.month));
   const typedYears = new Set(typed.map((m) => monthYear(m.month, startMonth)));
@@ -584,7 +589,7 @@ export function buildFinances(input: FinancesInput): FinancesAnswer {
       return idOf(row.vendor_ref) ?? "~no_vendor";
     };
     const wanted = input.vendor ? rowGroup.get(input.vendor) : undefined;
-    detail = (totalsOnly ? [] : inPeriod)
+    const recorded = (totalsOnly ? [] : inPeriod)
       .filter((e) => e.direction === "out" && e.row && (!input.category || (e.category || "other") === input.category) && (!input.vendor || (wanted !== undefined && groupOf(e.row) === wanted)))
       .sort((a, b) => (dayOf(b.date) < dayOf(a.date) ? -1 : dayOf(b.date) > dayOf(a.date) ? 1 : 0))
       .map((e) => {
@@ -600,6 +605,24 @@ export function buildFinances(input: FinancesInput): FinancesAnswer {
         if (input.ownersSeeVendors) line.vendor = refund ? null : vendorName;
         return line;
       });
+    // The board's derived part first: one line per month, newest first (docs/spec-payout-clarity.md §6.4). An owner sees the category total only.
+    const derived: FinancesLine[] = [];
+    if (!owner && !totalsOnly && input.category) {
+      const byMonth = new Map<string, { date: string; c: number; n: number }>();
+      for (const e of inPeriod) {
+        if (!("coveredFee" in e) || (e.category || "other") !== input.category) continue;
+        const day = dayOf(e.date);
+        const m = byMonth.get(monthKey(day)) ?? { date: day, c: 0, n: 0 };
+        m.c += cents(e.amount);
+        m.n += 1;
+        if (day > m.date) m.date = day;
+        byMonth.set(monthKey(day), m);
+      }
+      for (const [, m] of [...byMonth].sort(([a], [b]) => (a < b ? 1 : -1))) {
+        derived.push({ date: m.date, title: `Online payment fees · ${m.n} ${m.n === 1 ? "payment" : "payments"}`, amount: dollars(m.c), payments: m.n });
+      }
+    }
+    detail = [...derived, ...recorded];
   }
 
   const spanOf = (start: string, end: string) => typed.filter((m) => `${m.month}-01` >= start && `${m.month}-01` <= end);

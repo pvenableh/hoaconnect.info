@@ -11,10 +11,11 @@ import { z } from "zod";
 import { operatingFundOf, type FundRow } from "#core/shared/funds/balances";
 import { startFromLines } from "#core/shared/finance/budget";
 import { buildFinances } from "#core/shared/reporting/finances";
-import { financeAllocations, financeRowSpecs } from "#core/server/utils/finance-rows";
+import { coveredFeesOf, financeAllocations, financeRowSpecs } from "#core/server/utils/finance-rows";
 import { budgetFundId, budgetOut, fundsOnIn, linesOf, readBudgetContext, requireBudgetWriter, yearLabelOf } from "#core/server/utils/budgets";
 import { requireAnyModule } from "#core/server/utils/addons";
 import { ensureFunds, resolveFund } from "#core/server/utils/funds";
+import { orgTimeZone } from "#core/shared/org-timezone";
 
 const body = z
   .object({
@@ -59,6 +60,8 @@ export default defineEventHandler(async (event) => {
       today: ctx.today,
       year: year - 1,
       fund: String(fund.id),
+      // Online payment fees the community covered are last year's spending too (docs/spec-payout-clarity.md §6.2).
+      coveredFees: coveredFeesOf(rows.transactions, { operatingFundId: ctx.operatingId ?? null, timeZone: orgTimeZone(ctx.org as never) }),
     });
   }
   const lines = startFromLines(from, { actuals, previous: previous ? linesOf(ctx, String(previous.id)) : null });

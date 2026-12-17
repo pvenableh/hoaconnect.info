@@ -15,12 +15,13 @@
  *
  * One Directus request (readItemsBatch): memberships, the community, funds,
  * allocations (with the charge's type nested), paid expenses (with the
- * directory vendor nested), the year's budgets and lines, and open money-out
+ * directory vendor nested), counted online payments (their covered fees are
+ * spending, docs/spec-payout-clarity.md §6), the year's budgets and lines, and open money-out
  * bank rows. Read-only; the page writes nothing.
  */
 import { buildFinances, startMonthFrom } from "#core/shared/reporting/finances";
 import { FEED_ONLY, booksStartFrom, booksStartSpecs, isBeforeStart } from "#core/shared/bank/past-rows";
-import { financeAllocations, financeRowSpecs } from "#core/server/utils/finance-rows";
+import { coveredFeesOf, financeAllocations, financeRowSpecs } from "#core/server/utils/finance-rows";
 import { mayTypeMonths, memberNamesOf, requireFinancesModule, requireFinancesViewer } from "#core/server/utils/finances-viewer";
 import { MONTH_TOTAL_FIELDS, typedMonthsFor } from "#core/server/utils/month-totals";
 import { fiscalYearOf } from "#core/shared/finance/reports";
@@ -158,6 +159,7 @@ export default defineEventHandler(async (event) => {
     pastYears,
     typedMonths: typedMonthsFor(read.typedMonths ?? [], viewer),
     totalsOnly: !recordsExpenses,
+    coveredFees: coveredFeesOf(read.transactions as any[], { operatingFundId: operatingFundOf(funds as never), timeZone: orgTimeZone(org as never) }),
   });
   // Spec §2: a period that ends before the books start says when they start (4.11).
   return { ...answer, canTypeMonths: await mayTypeMonths(event, orgId, memberRows), booksStart: bookStart, beforeStart: !!bookStart && !answer.pastYears.includes(answer.year) && !answer.typedMonths && answer.period.end < bookStart };
