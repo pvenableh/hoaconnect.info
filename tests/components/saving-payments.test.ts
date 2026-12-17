@@ -295,6 +295,7 @@ describe("the home's proposals", () => {
     vi.stubGlobal("useHomeTiles", () => ({ tiles: ref([]), editing: ref(false), atCap: ref(false), offer: ref({ catalog: [] }), flush: vi.fn() }));
     vi.stubGlobal("useHomeTileValues", () => ({ tiles: ref([]), caughtUpFacts: vi.fn() }));
     vi.stubGlobal("useAccountAppPrefs", () => ({ settled: ref(true), prefs: ref(null), load: vi.fn() }));
+    vi.stubGlobal("useAiAccess", () => ({ can: () => false }));
     vi.stubGlobal("useHomeAmbient", () => ({ on: ref(false), style: ref("off") }));
     const { default: Page } = await import("../../app/components/Home/Page.vue");
     const { state } = await openScreen(Page, { roleContext: null, organizationId: "org1", title: "Home" });
