@@ -4,6 +4,7 @@ import type { HoaMember, HoaOrganization, PaymentRequest } from "#core/types/dir
 import type { DuesGroup, ScheduleListRow } from "#core/shared/billing/schedule-group";
 import { isCountedExpense } from "#core/shared/expenses/expense-writes";
 import { calendarDayOf, formatCalendarDay } from "#core/shared/calendar-day";
+import { yearExpenseTotal } from "#core/shared/reporting/year-expenses";
 import { activityAmount, type ActivityTone } from "#core/shared/money/activity-amount";
 import type { ChargeRow } from "#core/app/composables/useMoneyReads";
 import type { ChargeSheetMode } from "#core/app/composables/useChargesResource";
@@ -164,7 +165,7 @@ const figureRows = computed(() => {
 
 // --- Reports: income vs expenses for a fiscal year (spec-payments-desk §5.6) ----
 // Income is the server's, from allocations; expenses are the ones the page
-// already has, cut to the same days.
+// already has plus the derived covered fees, cut to the same days.
 const yearAsked = ref("current");
 const { data: yearMoney } = await useAsyncData(
   `admin-payments-year-${selectedOrgId.value}`,
@@ -186,10 +187,8 @@ const yearIncome = computed(() => (yearMoney.value?.income as number | undefined
 const yearExpenses = computed(() => {
   const y = yearMoney.value;
   if (!y || y.beforeStart) return 0;
-  return (expenses.value || []).reduce((s, e) => {
-    const day = calendarDayOf(e.expense_date) || String(e.date_created ?? "").slice(0, 10);
-    return day >= y.start && day <= y.end ? s + (e.amount || 0) : s;
-  }, 0);
+  // Plus the online payment fees the community covered (D-4), as the figure above counts them.
+  return yearExpenseTotal(expenses.value || [], fundData.value?.coveredFees || [], { start: y.start, end: y.end });
 });
 const net = computed(() => yearIncome.value - yearExpenses.value);
 const netWords = computed(() => (net.value > 0 ? "more in than out" : net.value < 0 ? "more out than in" : "between in and out"));
