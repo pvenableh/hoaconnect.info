@@ -10,7 +10,7 @@ import {
   carryOver,
   isLongConversation,
   longConversationNotice,
-  summaryWithCarry,
+  cleanCarry,
 } from "#core/shared/ai/thread-spend";
 
 const turns = (...credits: number[]) => credits.reduce(addThreadTurn, EMPTY_THREAD_SPEND);
@@ -92,12 +92,14 @@ describe("carryOver", () => {
   });
 });
 
-describe("summaryWithCarry", () => {
-  it("puts the carried note ahead of the page's own summary", () => {
-    expect(summaryWithCarry("Open requests: 3", "Carried.")).toBe("Carried. Open requests: 3");
-    expect(summaryWithCarry(undefined, "Carried.")).toBe("Carried.");
-    expect(summaryWithCarry("Open requests: 3", null)).toBe("Open requests: 3");
-    expect(summaryWithCarry("", "")).toBeUndefined();
+describe("cleanCarry", () => {
+  it("keeps one bounded line of text and nothing that could close the bracket it sits in", () => {
+    expect(cleanCarry("  The person asked:\n\"a [b]\"  ")).toBe('The person asked: "a (b)"');
+    expect(cleanCarry("x".repeat(900))!.length).toBeLessThanOrEqual(CARRY_MAX);
+  });
+
+  it("is null for anything that is not usable text", () => {
+    for (const v of [undefined, null, 5, {}, ["x"], "", "  \n "]) expect(cleanCarry(v)).toBeNull();
   });
 });
 

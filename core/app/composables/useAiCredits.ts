@@ -31,6 +31,15 @@ export function useAiCredits(orgId: Ref<string | null | undefined>) {
   const loading = ref(false);
   const { isEnabled } = useModules();
 
+  // A wallet belongs to one community: switching drops the old one at once, and a
+  // read that was still in flight for the old community lands nowhere.
+  watch(
+    () => orgId.value,
+    () => {
+      summary.value = null;
+    },
+  );
+
   async function refresh() {
     // Assistant off or locked: no wallet read, no meter (spec 6b: credits are `ai`).
     if (!orgId.value || !isEnabled("ai")) {
@@ -38,10 +47,12 @@ export function useAiCredits(orgId: Ref<string | null | undefined>) {
       return;
     }
     loading.value = true;
+    const asked = orgId.value;
     try {
-      summary.value = await $fetch<AiWalletSummary>("/api/ai/credits", {
-        query: { orgId: orgId.value },
+      const fresh = await $fetch<AiWalletSummary>("/api/ai/credits", {
+        query: { orgId: asked },
       });
+      if (orgId.value === asked) summary.value = fresh;
     } catch {
       // 403 (not a comms actor) / 503 (unconfigured) → hide the UI gracefully.
       summary.value = null;

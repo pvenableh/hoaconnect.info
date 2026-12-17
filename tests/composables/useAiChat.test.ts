@@ -34,18 +34,27 @@ beforeEach(() => {
 const load = async () => (await import("#core/app/composables/useAiChat")).useAiChat;
 
 describe("send, with a carried note", () => {
-  it("puts the note ahead of the page's summary and leaves the question alone", async () => {
+  const NOTE = 'Carried from an earlier chat; the person asked: "Who is the treasurer?".';
+
+  it("sends the note as its own field and leaves the question and the page's context alone", async () => {
     const chat = (await load())(ref("org-1"));
-    await chat.send("What is the dues date?", { carry: 'Carried from an earlier chat; the person asked: "Who is the treasurer?".' });
+    await chat.send("What is the dues date?", { carry: NOTE });
     expect(bodies[0].message).toBe("What is the dues date?");
-    expect(bodies[0].context.summary).toBe('Carried from an earlier chat; the person asked: "Who is the treasurer?". Three requests are open.');
-    expect(bodies[0].context.route).toBe("/acme/home");
+    expect(bodies[0].carry).toBe(NOTE);
+    expect(bodies[0].context.summary).toBe("Three requests are open.");
   });
 
-  it("sends the page's own context when nothing is carried", async () => {
+  it("sends no note field when nothing is carried", async () => {
     const chat = (await load())(ref("org-1"));
     await chat.send("What is the dues date?");
-    expect(bodies[0].context.summary).toBe("Three requests are open.");
+    expect("carry" in bodies[0]).toBe(false);
+  });
+
+  it("sends no note once the conversation has an id (it is not a fresh one)", async () => {
+    const chat = (await load())(ref("org-1"));
+    await chat.send("First");
+    await chat.send("Second", { carry: NOTE });
+    expect("carry" in bodies[1]).toBe(false);
   });
 
   it("reports what the turn charged, so the panel can add it up", async () => {

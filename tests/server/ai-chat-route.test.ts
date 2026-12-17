@@ -544,6 +544,42 @@ describe("POST /api/ai/chat — grounding", () => {
     expect(created("ai_messages")[0].payload.content).toBe("When is the pool open?");
   });
 
+  it("brings a carried note in the user turn, even with entity switched off, and never in the system prompt", async () => {
+    turns = [{ text: "ok" }];
+    await chat({
+      excludedContext: ["entity"],
+      context: { entityType: "vendor", entityId: "v-9", label: "Acme Pools" },
+      carry: 'Carried from an earlier chat; the person asked: "Who is the treasurer?".',
+    });
+    expect(llmCalls[0].messages.at(-1).content).toBe(
+      'When is the pool open?\n\n[From the person\'s earlier chat, in their own words: Carried from an earlier chat; the person asked: "Who is the treasurer?".]'
+    );
+    expect(systemTexts().join("\n")).not.toContain("treasurer");
+    expect(created("ai_messages")[0].payload.content).toBe("When is the pool open?");
+  });
+
+  it("bounds and cleans the carried note, and ignores it on an existing conversation", async () => {
+    turns = [{ text: "ok" }];
+    await chat({ carry: `x[y]\n${"z".repeat(900)}` });
+    const sent = llmCalls[0].messages.at(-1).content as string;
+    expect(sent).toContain("x(y) zzz");
+    expect(sent.length).toBeLessThan(400);
+    expect(sent).not.toContain("[y]");
+
+    rows.ai_conversations.push({ id: "c-9", organization: HOME, user: ME });
+    rows.ai_messages.push({ id: "m9", organization: HOME, conversation: "c-9", role: "user", content: "Earlier?", date_created: "2026-11-01T00:00:00Z" });
+    turns = [{ text: "ok" }];
+    llmCalls = [];
+    await chat({ conversationId: "c-9", message: "Next?", carry: "Should not go." });
+    expect(llmCalls[0].messages.at(-1).content).toBe("Next?");
+  });
+
+  it("ignores a carried note that is not text", async () => {
+    turns = [{ text: "ok" }];
+    await chat({ carry: { note: "x" } });
+    expect(llmCalls[0].messages.at(-1).content).toBe("When is the pool open?");
+  });
+
   it("keeps a plain route hint with entity switched off, since it names no record", async () => {
     turns = [{ text: "ok" }];
     await chat({ excludedContext: ["entity"], context: { route: "/home/calendar" } });

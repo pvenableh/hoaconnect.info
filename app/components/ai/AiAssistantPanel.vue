@@ -16,7 +16,6 @@ import {
   allowanceNoticeKey,
   carryOver,
   longConversationNotice,
-  type CarriedNote,
   type ThreadSpend,
 } from "#core/shared/ai/thread-spend";
 import { guidedReply } from "#core/shared/ai/route";
@@ -188,7 +187,7 @@ const spendByConversation = reactive<Record<string, ThreadSpend>>({});
 const SAID_LONG_KEY = "ai-long-said";
 const saidLong = new Set<string>();
 const shownLong = ref<string | null>(null);
-const carried = ref<CarriedNote | null>(null);
+const { carried, noteFor, bring: bringNote, drop: dropNote } = useCarriedNote();
 const longNotice = computed(() => {
   const id = chat.conversationId.value;
   if (!id || chat.isStreaming.value) return null;
@@ -215,11 +214,22 @@ const showLong = computed(() => !!shownLong.value && shownLong.value === chat.co
 function startFresh() {
   const note = carryOver(chat.messages.value);
   newChat();
-  carried.value = note;
+  bringNote(note);
 }
 
 // ── The month's allowance: one notice at 80%, once per community per month ──
 const monthNotice = ref<string | null>(null);
+// A notice is about one community's month: switching communities drops it.
+watch(orgId, () => {
+  monthNotice.value = null;
+});
+// A conversation that is not the fresh one now in view takes no carried note.
+watch(
+  () => chat.conversationId.value,
+  (id) => {
+    if (id && !chat.isStreaming.value) dropNote();
+  },
+);
 watch(
   summary,
   (s) => {
@@ -264,9 +274,10 @@ async function askAnyway(index: number) {
 
 async function sendTurn(text: string, opts: { route?: "reason" } = {}) {
   try {
-    const brought = carried.value?.note;
-    carried.value = null;
+    // Only a fresh conversation takes the note, and only a turn that succeeds lets it go.
+    const brought = noteFor(chat.conversationId.value);
     const res = await chat.send(text, { ...opts, carry: brought });
+    if (brought) dropNote();
     // A records answer costs nothing: the balance has not moved.
     if (res.credits > 0) {
       const id = chat.conversationId.value;
@@ -323,7 +334,7 @@ function ask(suggestion: string) {
 }
 
 function newChat() {
-  carried.value = null;
+  dropNote();
   chat.reset();
   setConversation(null);
   view.value = "chat";
@@ -659,10 +670,10 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
                   <AppButton type="button" size="sm" variant="ghost" @click="shownLong = null">Keep going</AppButton>
                 </div>
                 <!-- What "Start fresh" brought along, until the first message goes. -->
-                <div v-if="carried && !chat.messages.value.length" class="flex items-center gap-2 text-xs t-text-secondary" data-ai-carried>
+                <div v-if="carried && !chat.conversationId.value" class="flex items-center gap-2 text-xs t-text-secondary" data-ai-carried>
                   <Icon name="lucide:corner-down-right" class="w-3 h-3 shrink-0" aria-hidden="true" />
                   <span class="min-w-0 flex-1">Brought over from the last chat: {{ carried.label }}.</span>
-                  <AppButton type="button" size="sm" variant="ghost" @click="carried = null">Leave out</AppButton>
+                  <AppButton type="button" size="sm" variant="ghost" @click="dropNote">Leave out</AppButton>
                 </div>
                 <div class="flex items-center gap-1 rounded-full t-bg-subtle p-1 w-fit">
                   <!-- allow-raw-button: a model tier switch segment -->

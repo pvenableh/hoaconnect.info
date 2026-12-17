@@ -5,7 +5,6 @@
 
 import type { ModelTier } from "#core/shared/ai/credits";
 import { isRecordsModel, type AiRoute, type RecordsCitation } from "#core/shared/ai/route";
-import { summaryWithCarry } from "#core/shared/ai/thread-spend";
 
 export interface ChatMessage {
   id?: string;
@@ -139,11 +138,9 @@ export function useAiChat(orgId: Ref<string | null | undefined>) {
           conversationId: conversationId.value,
           message: trimmed,
           tier: tier.value,
-          // "Start fresh" brings its note on the first turn only: the route reads the
-          // page's summary into the turn, so the note rides there, ahead of the page's own.
-          context: opts.carry
-            ? { ...currentContext.value, summary: summaryWithCarry(currentContext.value.summary, opts.carry) }
-            : currentContext.value,
+          context: currentContext.value,
+          // "Start fresh": the person's own earlier questions, for a new conversation's first turn.
+          ...(opts.carry && !conversationId.value ? { carry: opts.carry } : {}),
           // Sources the user toggled OFF in the awareness chip (default none).
           excludedContext: excludedKeys.value,
           ...(opts.route ? { route: opts.route } : {}),

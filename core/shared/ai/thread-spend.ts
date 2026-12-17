@@ -133,10 +133,17 @@ export function carryOver(messages: ReadonlyArray<{ role: string; content?: stri
   };
 }
 
-/** The page summary the chat route reads, with the carried note first so it is never the part cut off. */
-export function summaryWithCarry(pageSummary: string | null | undefined, carried: string | null | undefined): string | undefined {
-  const parts = [carried, pageSummary].map((s) => String(s ?? "").trim()).filter(Boolean);
-  return parts.length ? parts.join(" ") : undefined;
+/**
+ * The note as the chat route accepts it: one bounded line of plain text. The
+ * route puts it in the user turn, never the cached system prefix. Null when
+ * there is nothing usable. Brackets become parentheses so the note cannot
+ * close the bracketed line it is placed in.
+ */
+export function cleanCarry(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
+  // eslint-disable-next-line no-control-regex
+  const t = raw.replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\[/g, "(").replace(/\]/g, ")").replace(/\s+/g, " ").trim();
+  return t ? squeeze(t, CARRY_MAX) : null;
 }
 
 // ── The month's allowance ─────────────────────────────────────────────────────

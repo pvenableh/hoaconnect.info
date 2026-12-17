@@ -23,6 +23,7 @@
 //                    lexical match is weak.
 // `route: "reason"` in the body is "Ask the assistant anyway".
 
+import { cleanCarry } from "#core/shared/ai/thread-spend";
 import { createItem, updateItem } from "@directus/sdk";
 import { ROUTE_LEXICAL_FLOOR } from "#core/shared/ai/ask";
 import { MODEL_TIERS, type ModelTier } from "#core/shared/ai/credits";
@@ -334,6 +335,11 @@ export default defineEventHandler(async (event) => {
     const sum = context.summary ? ` — ${String(context.summary).slice(0, 240)}` : "";
     userText += `\n\n[The user is currently viewing: ${where}${ent}${sum}]`;
   }
+  // "Start fresh": the person's own earlier questions, for a new conversation's
+  // first turn. Their words, not record context, so it needs no entity switch;
+  // bounded and cleaned here, and in the user turn so the cached prefix stays put.
+  const carry = stored.length ? null : cleanCarry(body?.carry);
+  if (carry) userText += `\n\n[From the person's earlier chat, in their own words: ${carry}]`;
 
   // System = stable chat prompt + the community's profile, cached (the
   // breakpoint on the profile caches both across the conversation's turns).
