@@ -39,6 +39,8 @@ import { isCreditMemo } from "../funds/balances";
 import { everOwned, heldCreditByUnit, oneUnit, type UnitLink } from "./unit-money";
 import { payoutListingProblems, storedItemsOf, type StoredPayout } from "../billing/payout-items";
 import { clearPayout, clearingWords } from "../billing/payout-clearing";
+import { countsAsHeld, stripeHeld } from "../billing/stripe-held";
+import type { PaymentDebit } from "../funds/route-read";
 import { isUnidentified } from "./unidentified";
 import { isOfflinePayment } from "../receivables/record";
 import { addDays, earnsInterest, interestFor, rateHistoryOf } from "../billing/interest";
@@ -240,6 +242,14 @@ export interface BooksRows {
   routing?: { accounts: RouteCheckRows["accounts"]; runs: readonly RouteRunRow[] } | null;
   /** Rule 26 (7.1a): the community's payment plans. Absent (before the Phase 7 apply): not checked. */
   plans?: BooksPlan[] | null;
+  /**
+   * Rule 28 (docs/spec-payout-clarity.md §3): the connected account's balance
+   * (available plus pending, USD) and Stripe's debits per payment, read after
+   * the Directus read (`readStripeForBooks`). `read` lists the payments whose
+   * Stripe side was read, debit or not. Null or absent: no connected account;
+   * `failed`: Stripe could not be asked. Either way the rule is not checked.
+   */
+  stripe?: { balanceCents: number; debits: PaymentDebit[]; read?: string[]; readAt: string } | { failed: string } | null;
 }
 
 export interface BooksOpeningRows {
@@ -272,6 +282,8 @@ export interface BooksRuleResult {
   /** How many things the rule looked at (transactions, charges, households…). */
   checked: number;
   failures: BooksFailure[];
+  /** Why the rule did not run ("Not checked: …"); it passes. */
+  skipped?: string;
 }
 
 export interface BooksCheck {
@@ -307,6 +319,7 @@ export const RULES: ReadonlyArray<{ rule: number; title: string }> = [
   { rule: 25, title: "Routed payouts per account equal what its funds were owed" },
   { rule: 26, title: "Each payment plan bills exactly the money it moved" },
   { rule: 27, title: "A move between banks changes no fund's balance" },
+  { rule: 28, title: "What Stripe holds matches our books" },
 ];
 
 const BOOKED = new Set(["succeeded", "refunded"]);
@@ -377,8 +390,8 @@ export function checkBooks(
   const txLabel = (t: BooksTransaction) => `Payment ${t.stripe_payment_intent_id || t.id.slice(0, 8)}`;
 
   const results: BooksRuleResult[] = [];
-  const push = (rule: number, checked: number, failures: BooksFailure[]) =>
-    results.push({ rule, title: RULES.find((r) => r.rule === rule)!.title, ok: failures.length === 0, checked, failures });
+  const push = (rule: number, checked: number, failures: BooksFailure[], skipped?: string) =>
+    results.push({ rule, title: RULES.find((r) => r.rule === rule)!.title, ok: failures.length === 0, checked, failures, ...(skipped ? { skipped } : {}) });
 
   // 1. Σ allocations + the fee kept = amount − refunded. Failed and canceled rows hold nothing.
   {
@@ -984,7 +997,78 @@ export function checkBooks(
     push(27, checked, failures);
   }
 
+  // 28. What Stripe holds (docs/spec-payout-clarity.md §3).
+  {
+    const r = stripeHeldRule(rows, { mode: opts.mode, who });
+    push(28, r.checked, r.failures, r.skipped);
+  }
+
   return { ok: results.every((r) => r.ok), rules: results };
+}
+
+/** A US dispute's fee (Stripe's price), for rule 28's sentence about a dispute not read. */
+const DISPUTE_FEE_CENTS = 1500;
+const usdWide = (c: number) => `${c < 0 ? "−" : ""}$${(Math.abs(c) / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+/**
+ * Rule 28. `waiting` (stripe-held.ts, today, fresh debits) equals the
+ * connected account's balance to the cent. The failure names both figures and
+ * the difference, then every cause it can see (§3.3).
+ */
+function stripeHeldRule(
+  rows: BooksRows,
+  ctx: { mode: "live" | "test"; who: (memberId: string) => string },
+): { checked: number; failures: BooksFailure[]; skipped?: string } {
+  const s = rows.stripe;
+  if (!s || !rows.community?.stripe_connect_account_id) return { checked: 0, failures: [], skipped: "Not checked: the community has no Stripe account." };
+  if ("failed" in s) return { checked: 0, failures: [], skipped: `Not checked: Stripe could not be asked (${s.failed}).` };
+
+  const timeZone = orgTimeZone(rows.community);
+  const readAt = new Date(s.readAt);
+  const held = stripeHeld(
+    { transactions: rows.transactions, allocations: rows.allocations, payouts: rows.payouts ?? [], debits: s.debits, stripeRead: s.read ?? [] },
+    { asOf: localIsoDate(timeZone, readAt), timeZone },
+  );
+  const diff = s.balanceCents - held.waitingCents;
+  if (diff === 0) return { checked: 1, failures: [] };
+
+  const byId = new Map(rows.transactions.map((t) => [t.id, t]));
+  const payer = (t: BooksTransaction) => {
+    const m = idOf(t.member);
+    return m ? ctx.who(m) : `Payment ${t.stripe_payment_intent_id || t.id.slice(0, 8)}`;
+  };
+  const failures: BooksFailure[] = [
+    { message: `Stripe holds ${usdWide(s.balanceCents)}; our books say ${usdWide(held.waitingCents)} (${diff > 0 ? "+" : ""}${usdWide(diff)}).`, rows: [] },
+  ];
+  if (held.unknownFees.length) {
+    const list = held.unknownFees.map((id) => byId.get(id)!).filter(Boolean);
+    failures.push({
+      message: `Stripe's fee on ${list.length} payment${list.length === 1 ? "" : "s"} is not read yet: ${list.map((t) => `${payer(t)} ${usdWide(cents(t.amount))}`).join(", ")}.`,
+      rows: list.map((t) => tx(t.id)),
+    });
+  }
+  const read = new Set([...(s.read ?? []), ...s.debits.map((d) => d.paymentId)]);
+  for (const t of rows.transactions) {
+    if (!countsAsHeld(t) || !t.disputed || t.disputed === "none" || read.has(t.id)) continue;
+    failures.push({
+      message: `${payer(t)}'s payment of ${usdWide(cents(t.amount))} is disputed; its ${usdWide(DISPUTE_FEE_CENTS)} fee may not be in our books.`,
+      rows: [tx(t.id)],
+    });
+  }
+  const hourAgo = readAt.getTime() - 60 * 60 * 1000;
+  const recent = (d: unknown) => {
+    const t = Date.parse(String(d ?? ""));
+    return Number.isFinite(t) && t >= hourAgo;
+  };
+  const fresh = [
+    ...rows.transactions.filter((t) => countsAsHeld(t) && recent(t.date_created)).map((t) => tx(t.id)),
+    ...(rows.payouts ?? []).filter((p) => recent((p as { date_created?: string | null }).date_created)).map((p) => ({ collection: "stripe_payouts" as const, id: String(p.id) })),
+  ];
+  if (fresh.length) {
+    failures.push({ message: "A payment or payout in the last hour may not have reached our books yet. Run the check again in a few minutes.", rows: fresh });
+  }
+  if (ctx.mode === "test") failures.push({ message: "A test top-up adds money our books never had.", rows: [] });
+  return { checked: 1, failures };
 }
 
 /**

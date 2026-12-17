@@ -50,6 +50,7 @@ import {
 import { localIsoDate, orgTimeZone } from "../../shared/org-timezone";
 import { payoutFieldsOf, type PayoutLike } from "../../shared/billing/payout-items";
 import { stripeCostOf, utcDayOfUnix } from "../../shared/billing/fee-booking";
+import { countsAsHeld, type HeldTransaction } from "../../shared/billing/stripe-held";
 import type { StripeMode } from "../../shared/billing/stripe-mode";
 
 type Client = { request: (op: any) => Promise<any> };
@@ -303,11 +304,45 @@ export async function readStripeDebits(
   return { debits, read, failed };
 }
 
-/** The connected account's `available` USD balance, in cents (never below 0). */
-export async function readAvailableCents(stripe: Stripe, account: string): Promise<number> {
+/** The connected account's USD balance, in cents: `available` and `pending`, each summed (either may be negative). */
+export async function readBalanceCents(stripe: Stripe, account: string): Promise<{ availableCents: number; pendingCents: number }> {
   const bal = await stripe.balance.retrieve({}, { stripeAccount: account });
-  const usd = (bal.available ?? []).filter((b) => b.currency === "usd").reduce((s, b) => s + b.amount, 0);
-  return Math.max(0, usd);
+  const usd = (list: ReadonlyArray<{ currency: string; amount: number }> | undefined) =>
+    (list ?? []).filter((b) => b.currency === "usd").reduce((s, b) => s + b.amount, 0);
+  return { availableCents: usd(bal.available), pendingCents: usd(bal.pending) };
+}
+
+/**
+ * Books rule 28's Stripe side (docs/spec-payout-clarity.md §3.2): the balance
+ * and the debits of every refunded, returned or disputed counted payment, read
+ * fresh. Call it AFTER the Directus read, so a payment booked between the two
+ * shows as Stripe holding more, never less. Null with no connected account;
+ * `{ failed }` when Stripe could not be asked.
+ */
+export async function readStripeForBooks(
+  stripe: Stripe,
+  org: { stripe_connect_account_id?: string | null; timezone?: string | null },
+  transactions: ReadonlyArray<HeldTransaction>,
+  allocations: ReadonlyArray<RouteAllocRow>,
+  now: Date = new Date()
+): Promise<{ balanceCents: number; debits: PaymentDebit[]; read: string[]; readAt: string } | { failed: string } | null> {
+  const account = org.stripe_connect_account_id;
+  if (!account) return null;
+  const counted = transactions.filter(countsAsHeld) as RoutePaymentRow[];
+  const ids = new Set(counted.map((t) => String(t.id)));
+  const allocsByPayment = new Map<string, RouteAllocRow[]>();
+  for (const a of allocations) {
+    const t = refId(a.transaction);
+    if (t && ids.has(t)) allocsByPayment.set(t, [...(allocsByPayment.get(t) ?? []), a]);
+  }
+  try {
+    const side = await readStripeDebits(stripe, account, counted, allocsByPayment, orgTimeZone(org));
+    if (side.failed.length) return { failed: `${side.failed.length} payment${side.failed.length === 1 ? "" : "s"} could not be read` };
+    const { availableCents, pendingCents } = await readBalanceCents(stripe, account);
+    return { balanceCents: availableCents + pendingCents, debits: side.debits, read: [...side.read], readAt: now.toISOString() };
+  } catch (e) {
+    return { failed: (e as Error).message || "no answer" };
+  }
 }
 
 // ── Storing a routed payout ────────────────────────────────────────────────
@@ -489,7 +524,7 @@ export async function runRoutePayouts(opts: {
   const read = routeReadFrom({ org, funds: rows.funds ?? [], accounts: rows.accounts ?? [], read: rows, now, stripe: { debits, read: stripeRead } })!;
 
   // 5. Balance and plan.
-  const availableCents = await readAvailableCents(stripe, account);
+  const availableCents = Math.max(0, (await readBalanceCents(stripe, account)).availableCents);
   const plan = planRoutes({ ...read.input, availableCents });
   const problems: RouteRunResult["problems"] = [...plan.problems, ...stripeSide.failed.map((paymentId) => ({ code: "stripe_read_failed", paymentId }))];
 

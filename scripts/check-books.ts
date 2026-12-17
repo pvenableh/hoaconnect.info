@@ -8,12 +8,16 @@
  * Runs `checkBooks` (core/shared/money/books-check.ts) on each community's
  * rows and prints each rule green or the rows that break it. Exits 1 when any
  * rule fails, 2 when it cannot read. Needs DIRECTUS_URL and
- * DIRECTUS_STATIC_TOKEN; reads the fee and mode fields.
+ * DIRECTUS_STATIC_TOKEN; reads the fee and mode fields. Rule 28 reads the
+ * connected account's balance with STRIPE_SECRET_KEY_TEST (or _LIVE for a live
+ * community); without the key it says "Not checked".
  */
+import Stripe from "stripe";
 import { createDirectus, readItems, rest, staticToken } from "@directus/sdk";
 // Relative imports: the `#core` alias is Nuxt-only.
 import { booksReadSpecs, booksRowsFrom, checkBooks, type BooksCheck } from "../core/shared/money/books-check";
 import { modeOfOrg } from "../core/shared/billing/stripe-mode";
+import { readStripeForBooks } from "../core/server/utils/route-payouts";
 
 const { DIRECTUS_URL, DIRECTUS_STATIC_TOKEN } = process.env;
 if (!DIRECTUS_URL || !DIRECTUS_STATIC_TOKEN) {
@@ -51,7 +55,15 @@ async function checkOrg(orgId: string): Promise<{ org: any; result: BooksCheck }
   }
   const org = got.org?.[0];
   const rows = booksRowsFrom(got);
-  return { org, result: checkBooks(rows, { mode: modeOfOrg(org, PLATFORM_LIVE) }) };
+  const mode = modeOfOrg(org, PLATFORM_LIVE);
+  // Rule 28: Stripe's balance and debits, after the Directus read (spec-payout-clarity §3.2).
+  if (org?.stripe_connect_account_id) {
+    const key = mode === "live" ? process.env.STRIPE_SECRET_KEY_LIVE : process.env.STRIPE_SECRET_KEY_TEST;
+    rows.stripe = key
+      ? await readStripeForBooks(new Stripe(key, { apiVersion: "2024-11-20.acacia" as unknown as Stripe.LatestApiVersion }), org, rows.transactions, rows.allocations as never)
+      : { failed: `no ${mode} Stripe key` };
+  }
+  return { org, result: checkBooks(rows, { mode }) };
 }
 
 async function main() {
@@ -79,7 +91,7 @@ async function main() {
     }
     console.log(`\n${result.ok ? "✅" : "❌"} ${o.name} (${o.slug})`);
     for (const r of result.rules) {
-      console.log(`  ${r.ok ? "✓" : "✗"} ${r.rule}. ${r.title} — ${r.checked} checked${r.ok ? "" : `, ${r.failures.length} failing`}`);
+      console.log(`  ${r.ok ? "✓" : "✗"} ${r.rule}. ${r.title} — ${r.skipped ?? `${r.checked} checked`}${r.ok ? "" : `, ${r.failures.length} failing`}`);
       for (const f of r.failures.slice(0, 20)) {
         console.log(`      · ${f.message}`);
         console.log(`        ${f.rows.map((x) => `${x.collection}/${x.id}`).join(", ")}`);

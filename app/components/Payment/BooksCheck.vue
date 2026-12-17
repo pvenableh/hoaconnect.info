@@ -8,7 +8,7 @@
 const props = defineProps<{ orgId: string | null | undefined }>();
 
 interface Failure { message: string; rows: Array<{ collection: string; id: string }> }
-interface Rule { rule: number; title: string; ok: boolean; checked: number; failures: Failure[] }
+interface Rule { rule: number; title: string; ok: boolean; checked: number; failures: Failure[]; skipped?: string }
 interface Result { ok: boolean; checkedAt: string; rules: Rule[] }
 
 const { data, status, refresh } = await useAsyncData(
@@ -22,6 +22,8 @@ const { data, status, refresh } = await useAsyncData(
 
 const pending = computed(() => status.value === "idle" || status.value === "pending");
 const failing = computed(() => (data.value?.rules ?? []).filter((r) => !r.ok));
+// A rule that could not run passes, with its reason as a grey line (rule 28 without Stripe).
+const skipped = computed(() => (data.value?.rules ?? []).filter((r) => r.ok && r.skipped));
 const rowLabel = (r: { collection: string; id: string }) =>
   `${({ payment_transactions: "payment", payment_requests: "charge", payment_allocations: "allocation", hoa_members: "member", finance_funds: "fund" } as Record<string, string>)[r.collection] ?? r.collection} ${r.id.slice(0, 8)}`;
 const checkedAt = computed(() =>
@@ -45,6 +47,12 @@ const checkedAt = computed(() =>
       <Icon name="lucide:circle-check" class="w-4 h-4 text-emerald-600 shrink-0" />
       <span class="t-text">All {{ data.rules.length }} checks pass.</span>
     </div>
+
+    <ul v-if="skipped.length" class="px-4 pb-2.5 space-y-0.5" :class="data.ok ? '' : 'pt-2.5 border-b border-black/[0.04] dark:border-white/[0.05]'">
+      <li v-for="r in skipped" :key="r.rule" class="text-xs t-text-muted" data-testid="books-check-skipped">
+        {{ r.rule }}. {{ r.title }} — {{ r.skipped }}
+      </li>
+    </ul>
 
     <ul v-else class="divide-y divide-black/[0.04] dark:divide-white/[0.05]">
       <li v-for="r in failing" :key="r.rule" class="px-4 py-3 text-sm" data-testid="books-check-failure">

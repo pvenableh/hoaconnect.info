@@ -59,15 +59,21 @@ const usd = (c: number) => `${c < 0 ? "−" : ""}$${(Math.abs(c) / 100).toLocale
 const REFUND_ITEMS = new Set(["refund", "payment_refund", "payment_failure_refund"]);
 
 /** What a transaction gave back to the payer so far. */
-function refundedCentsOf(t: ClearingTx): number {
+function refundedCentsOf(t: Pick<ClearingTx, "status" | "amount" | "net_amount">): number {
   const gross = toCents(t.amount);
   if (t.net_amount != null && t.net_amount !== "") return Math.max(0, gross - toCents(t.net_amount));
   return t.status === "refunded" || t.status === "failed" ? gross : 0;
 }
 
-/** Money that was taken: succeeded, or succeeded and later given back. */
-const wasTaken = (t: ClearingTx) =>
-  t.status === "succeeded" || t.status === "refunded" || (t.status === "failed" && refundedCentsOf(t) === toCents(t.amount));
+/**
+ * Money that was taken: succeeded, or succeeded and later given back. A
+ * payment that failed after it had succeeded has `net_amount` 0 (the webhook's
+ * `returnPayment`); one that failed while clearing never had one written.
+ */
+export const wasTaken = (t: Pick<ClearingTx, "status" | "amount" | "net_amount">) =>
+  t.status === "succeeded" ||
+  t.status === "refunded" ||
+  (t.status === "failed" && t.net_amount != null && t.net_amount !== "" && refundedCentsOf(t) === toCents(t.amount));
 
 export function clearPayout(
   payout: Pick<StoredPayout, "id" | "amount" | "items">,
