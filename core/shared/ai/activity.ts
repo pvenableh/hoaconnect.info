@@ -9,7 +9,7 @@ import { toCsv } from "../export/csv";
 import { AI_SUBJECT_LABELS, type AiSubject } from "./subject";
 
 /** Where a turn happened. */
-export const AI_ACTIVITY_SURFACES = ["ask", "assistant", "draft", "email", "landing", "director"] as const;
+export const AI_ACTIVITY_SURFACES = ["ask", "assistant", "draft", "email", "landing", "director", "background"] as const;
 export type AiActivitySurface = (typeof AI_ACTIVITY_SURFACES)[number];
 
 export const AI_ACTIVITY_SURFACE_LABELS: Record<AiActivitySurface, string> = {
@@ -19,6 +19,7 @@ export const AI_ACTIVITY_SURFACE_LABELS: Record<AiActivitySurface, string> = {
   email: "Email builder",
   landing: "Landing builder",
   director: "Board Room plan",
+  background: "Background learning (platform-paid)",
 };
 
 export const AI_ACTIVITY_ROUTE_LABELS: Record<string, string> = {
@@ -26,6 +27,9 @@ export const AI_ACTIVITY_ROUTE_LABELS: Record<string, string> = {
   cached: "Stored answer",
   compose: "Worded from records",
   reason: "Full assistant turn",
+  queued: "Waiting for its batch",
+  done: "Learned in the background",
+  failed: "Batch failed",
 };
 
 /** A question the records could not answer: nothing found, refused, or the person asked the assistant anyway. */

@@ -51,6 +51,18 @@
     {
       "path": "/api/phone/sweep",
       "schedule": "*/15 * * * *"
+    },
+    {
+      "path": "/api/cron/ai-memory-quiet",
+      "schedule": "*/20 * * * *"
+    },
+    {
+      "path": "/api/cron/ai-memory-nightly",
+      "schedule": "30 3 * * *"
+    },
+    {
+      "path": "/api/cron/ai-batches",
+      "schedule": "*/15 * * * *"
     }
   ]
 }

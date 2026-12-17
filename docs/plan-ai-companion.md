@@ -193,6 +193,7 @@ Nothing under `app/components/ui/` is touched. New parts are built from the `App
 - C9: merged (`9b61d8d1`, `67c5f285`, `1917a260`). Not looked at in a browser.
 - C5: merged (`cd4b03f0`). Not looked at in a browser; C12 walks remember, undo, share, forget and switch-off at 375px and desktop.
 - C10: merged (`8a1de472`, `cf0b8117`, `1ed7be9f`, `b23c88cc`). Not tried in Safari or Chrome.
+- C11: built on `companion/c11`; no real batch has been sent (needs a key).
 
 ### What differs from this plan
 
@@ -209,6 +210,7 @@ Nothing under `app/components/ui/` is touched. New parts are built from the `App
 - C3: lessons are stored on `ai_person_profiles.lessons` and rebuilt when a person approves, skips or gives a reason (not on edit: the card is still pending). Bulk rebuilds once per run. Forgotten ids sit in `sources.forgotten`. The turn reads the profile inside its existing guided-search request, so a failure of that read fails the turn, as the conversation read already does.
 - C4: the SSE receipt is `{type:"memory", memory:{op, id, scope:"board"|"me", text, kind, aboutLabel, replacedId}}`; Undo is `DELETE /api/ai/memories/:id?orgId=`. Remember and forget tools stay attached for the rest of a conversation once asked, as the action tools do. A money memory is refused when the writer can't see money. The switches govern conversations only: with memory off, the review list, forget and the scope switch still work, so people can always clear what is stored. Card numbers are 13 to 19 digits, so phone numbers pass.
 - C5: the footer now reads "It proposes actions, and you approve them." `GET /api/ai/memories` also returns `managementReads` (the staff assistant's audience includes management) and each row `reviewedAt`. A receipt always offers both scope switches, since it only shows a memory this person just taught; a refusal toasts. The awareness chip's "What it remembers" appears only while memory is on for the person; like the other sources its switch resets when the page's focus changes, and when off the turn still makes its one memory read but uses none of it. The community switch sits in Setup > Features under the trust dial.
+- C11: the crons live at `core/server/api/cron/ai-memory-quiet`, `ai-memory-nightly` (03:30 UTC) and `ai-batches` (every 15 min), quiet every 20 min. Spend is `ai_activity` rows (surface `background`, route queued then done or failed, no `transaction`) at the batch's half price with no margin; the wallet is not touched. The guard fails closed. Learned memories are the conversation owner's own (scope me), unreviewed. The nightly pass is the catch-up for conversations the quiet pass has not finished, and the only one that retries after two failures.
 
 ## 7. How it is run
 

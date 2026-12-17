@@ -10,6 +10,9 @@ export type OpsJobKey =
   | "ai-notices"
   | "ai-actions-expire"
   | "ai-activity-expire"
+  | "ai-memory-quiet"
+  | "ai-memory-nightly"
+  | "ai-batches"
   | "email-continue-sends"
   | "reminders"
   | "notification-digest"
@@ -50,6 +53,9 @@ export const OPS_JOBS: readonly OpsJob[] = [
   { key: "phone-sweep", label: "Phone line sweep", runner: "vercel", schedule: "*/15 * * * *", everyMinutes: 15, source: "/api/phone/sweep" },
   { key: "ai-actions-expire", label: "Stale AI proposals", runner: "vercel", schedule: "40 7 * * 0", everyMinutes: 10080, source: "/api/ai/actions/expire-stale" },
   { key: "ai-activity-expire", label: "AI history text (12 months)", runner: "vercel", schedule: "55 3 * * *", everyMinutes: 1440, source: "/api/ai/activity/expire" },
+  { key: "ai-memory-quiet", label: "Assistant recaps of quiet conversations", runner: "vercel", schedule: "*/20 * * * *", everyMinutes: 20, source: "/api/cron/ai-memory-quiet" },
+  { key: "ai-memory-nightly", label: "Assistant nightly learning", runner: "vercel", schedule: "30 3 * * *", everyMinutes: 1440, source: "/api/cron/ai-memory-nightly" },
+  { key: "ai-batches", label: "Assistant learning batches collected", runner: "vercel", schedule: "*/15 * * * *", everyMinutes: 15, source: "/api/cron/ai-batches" },
   { key: "notification-digest", label: "Notification digests", runner: "github", schedule: "7 * * * *", everyMinutes: 60, source: ".github/workflows/notification-digest.yml" },
   { key: "data-export", label: "Data exports", runner: "github", schedule: "23 * * * *", everyMinutes: 60, source: ".github/workflows/data-export.yml" },
   { key: "billing-worker", label: "Dues billing", runner: "github", schedule: "15 10 * * *", everyMinutes: 1440, source: ".github/workflows/billing-worker.yml" },
