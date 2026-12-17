@@ -178,7 +178,7 @@ describe("GET /api/org/money/bookkeeper-pack", () => {
 
   it("plan 4.10: two income rows and one fee row; the payout's settlement ends at $0.00", async () => {
     await download({ orgId: ORG, month: "2026-11" });
-    expect(Object.keys(files).sort()).toEqual(["not-settled.csv", "postings.csv", "read-me.txt", "settlements.csv"]);
+    expect(Object.keys(files).sort()).toEqual(["not-settled.csv", "postings.csv", "read-me.txt", "settlements.csv", "stripe-account.csv"]);
     const [head, ...body] = csvRows(files["postings.csv"]!);
     const col = (r: string[], name: string) => r[head!.indexOf(name)];
     expect(body.filter((r) => col(r, "kind") === "income").map((r) => [col(r, "fund"), col(r, "class"), col(r, "gross")])).toEqual([

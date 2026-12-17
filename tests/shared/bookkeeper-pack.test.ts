@@ -10,8 +10,10 @@ import {
   readMe,
   settledMonths,
   settlementsCsv,
+  stripeAccountCsv,
   type PackRows,
 } from "#core/shared/money/bookkeeper-pack";
+import { stripeHeld } from "#core/shared/billing/stripe-held";
 
 const OP = "fund-op";
 const ROOF = "fund-roof";
@@ -266,5 +268,55 @@ describe("pack files", () => {
     expect(packMonthOf("2026-11")).toBe("2026-11");
     expect(packMonthOf("2026-13")).toBeNull();
     expect(packMonthOf("2026-1")).toBeNull();
+  });
+});
+
+describe("stripe-account.csv (payout clarity 1.5)", () => {
+  /** An October payment waiting, then November: a payment, a refund, a paid payout, a failed one, and one still on its way. */
+  function monthRows(): PackRows {
+    const base = planRows();
+    const pay = { ...base.transactions[0]!, member: "m-1", convenience_fee: 0, platform_fee: 0, payout: null };
+    const po = { status: "paid", items: [] };
+    return planRows({
+      transactions: [
+        { ...pay, id: "tx-0", amount: 100, stripe_fee: 3.2, stripe_payment_intent_id: "pi_0", stripe_charge_id: "ch_0", date_created: "2026-10-10T15:00:00Z" },
+        { ...pay, amount: 253, net_amount: 233, stripe_fee: 7.64, balance_transaction: "txn_1" },
+        // The next month's: in neither the rows nor the balance.
+        { ...pay, id: "tx-2", amount: 50, stripe_fee: 1.75, stripe_payment_intent_id: "pi_2", stripe_charge_id: "ch_2", date_created: "2026-12-04T15:00:00Z" },
+      ],
+      allocations: [{ id: "r-1", kind: "refund", amount: -20, date: "2026-11-20", transaction: "tx-1", fund: OP, refund_ref: "refund:re_1" }],
+      payouts: [
+        { ...po, id: "p-1", stripe_payout_id: "po_1", amount: 200, arrival_date: "2026-11-05", date_created: "2026-11-04T10:00:00Z" },
+        { ...po, id: "p-f", stripe_payout_id: "po_failed", amount: 75, status: "failed", arrival_date: "2026-11-12", date_created: "2026-11-10T10:00:00Z" },
+        { ...po, id: "p-2", stripe_payout_id: "po_2", amount: 40, arrival_date: "2026-12-02", date_created: "2026-11-30T10:00:00Z" },
+      ],
+    });
+  }
+  const lines = (csv: string) => csv.replace(/^\uFEFF/, "").trim().split("\r\n");
+
+  it("opens with what was with Stripe, then every movement with a running balance", () => {
+    expect(lines(stripeAccountCsv(monthRows(), "2026-11"))).toEqual([
+      "date,kind,payer,reference,gross,fees,net,balance",
+      "2026-11-01,opening,,,,,96.80,96.80",
+      "2026-11-03,payment,Ann Lee,txn_1,253.00,7.64,245.36,342.16",
+      "2026-11-05,payout,,po_1,,,-200.00,142.16",
+      "2026-11-20,refund,Ann Lee,re_1,,,-20.00,122.16",
+    ]);
+  });
+
+  it("ends on with Stripe now at month end, the payout on its way included; a failed payout makes no row", () => {
+    const rows = monthRows();
+    const csv = stripeAccountCsv(rows, "2026-11");
+    const held = stripeHeld(rows, { asOf: "2026-11-30", timeZone: "America/New_York" });
+    expect(held.onItsWayCents).toBe(4000);
+    expect(lines(csv).at(-1)!.split(",").at(-1)).toBe((held.withStripeNowCents / 100).toFixed(2));
+    expect(csv).not.toContain("po_failed");
+    expect(readMe(buildPack(rows, "2026-11"), { community: "Test", madeAt: "now", madeBy: "Pat" })).toContain("stripe-account.csv");
+  });
+
+  it("a stored debit is its own row, by its date", () => {
+    const rows = monthRows();
+    rows.stripeDebits = [{ paymentId: "tx-1", kind: "dispute_fee", cents: 1500, date: "2026-11-25" }];
+    expect(lines(stripeAccountCsv(rows, "2026-11")).at(-1)).toBe("2026-11-25,dispute,Ann Lee,,,,-15.00,107.16");
   });
 });

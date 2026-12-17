@@ -5,6 +5,7 @@
  * module gate row. The routes gate (role → module → lead) and build.
  */
 import type { H3Event } from "h3";
+import { storedDebitsOf } from "#core/shared/funds/route-read";
 import { buildPack, packMonthOf, type Pack, type PackRows } from "#core/shared/money/bookkeeper-pack";
 import { orgMembersSpec } from "./money-approvals";
 import { readBatchWithLead, refuseWhileQuickbooksLeads } from "./quickbooks";
@@ -15,7 +16,7 @@ import { comparedCsv, linesCsv } from "./past-report-files";
 export const PACK_TX_FIELDS = [
   "id", "status", "method", "member", "unit", "amount", "convenience_fee", "platform_fee", "stripe_fee",
   "stripe_payment_intent_id", "stripe_charge_id", "stripe_payment_method", "reference", "received_on", "date_created",
-  "deposit", "payout", "disputed", "unidentified", "assigned_at", "qbo_id", "available_on", "balance_transaction",
+  "deposit", "payout", "disputed", "unidentified", "assigned_at", "qbo_id", "available_on", "balance_transaction", "net_amount",
 ] as const;
 
 export function packSpecs(orgId: string): Record<string, any> {
@@ -23,7 +24,7 @@ export function packSpecs(orgId: string): Record<string, any> {
   return {
     members: orgMembersSpec(orgId),
     ...orgGateSpecs(orgId),
-    org: { collection: "hoa_organizations", filter: { id: { _eq: orgId } }, fields: ["id", "name", "slug", "fund_routing_from"], limit: 1 },
+    org: { collection: "hoa_organizations", filter: { id: { _eq: orgId } }, fields: ["id", "name", "slug", "fund_routing_from", "timezone"], limit: 1 },
     payouts: {
       collection: "stripe_payouts",
       filter: org,
@@ -42,22 +43,30 @@ export function packSpecs(orgId: string): Record<string, any> {
     funds: { collection: "finance_funds", filter: org, fields: ["id", "name", "kind", "accounting_class"], limit: -1 },
     units: { collection: "hoa_units", filter: org, fields: ["id", "unit_number"], limit: -1 },
     bankAccounts: { collection: "bank_accounts", filter: org, fields: ["id", "name", "mask"], limit: -1 },
+    // Stripe's side of refunded and disputed payments, as the last route run read it (the Stripe account sheet).
+    routeRun: { collection: "route_runs", fields: ["id", "plan"], filter: { ...org, status: { _neq: "dry" } }, sort: ["-date_created"], limit: 1 },
     pastYears: { collection: "past_years", filter: org, fields: ["id", "year"], limit: -1 },
   };
 }
 
-export const packRowsFrom = (read: Record<string, any[] | undefined>): PackRows => ({
-  transactions: read.transactions ?? [],
-  allocations: read.allocations ?? [],
-  charges: read.charges ?? [],
-  funds: read.funds ?? [],
-  payouts: read.payouts ?? [],
-  deposits: read.deposits ?? [],
-  members: read.members ?? [],
-  units: read.units ?? [],
-  bankAccounts: read.bankAccounts ?? [],
-  routedFrom: (read.org?.[0]?.fund_routing_from as string | null | undefined) ?? null,
-});
+export const packRowsFrom = (read: Record<string, any[] | undefined>): PackRows => {
+  const stored = storedDebitsOf(read.routeRun?.[0]?.plan);
+  return {
+    transactions: read.transactions ?? [],
+    allocations: read.allocations ?? [],
+    charges: read.charges ?? [],
+    funds: read.funds ?? [],
+    payouts: read.payouts ?? [],
+    deposits: read.deposits ?? [],
+    members: read.members ?? [],
+    units: read.units ?? [],
+    bankAccounts: read.bankAccounts ?? [],
+    routedFrom: (read.org?.[0]?.fund_routing_from as string | null | undefined) ?? null,
+    timeZone: (read.org?.[0]?.timezone as string | null | undefined) ?? null,
+    stripeDebits: stored.debits,
+    stripeRead: stored.read,
+  };
+};
 
 export interface PackRead {
   orgId: string;

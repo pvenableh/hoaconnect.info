@@ -1,16 +1,16 @@
 /**
  * GET /api/org/money/bookkeeper-pack?orgId=&month=YYYY-MM — the bookkeeper's
  * pack (docs/spec-payments-desk.md §20, D-49): `hoa-<slug>-<YYYY-MM>-bookkeeper.zip`
- * with postings.csv, settlements.csv, not-settled.csv and read-me.txt, and
- * the past-books worksheet's `past-<year>.csv` (and `-compared.csv`) files.
+ * with postings.csv, settlements.csv, not-settled.csv, stripe-account.csv
+ * (docs/spec-payout-clarity.md §5.3) and read-me.txt, and the past-books worksheet's `past-<year>.csv` (and `-compared.csv`) files.
  *
  * Who: an admin, a board seat (money:read) or a manager with the `bookkeeper`
  * grant (D-51). Then the module (payments or receivables). Off while
  * QuickBooks leads (409, D-52). One batched read; nothing is written.
  */
 import archiver from "archiver";
-import { packFileName, postingsCsv, settlementsCsv, notSettledCsv, readMe } from "#core/shared/money/bookkeeper-pack";
-import { packOf, packReaderOf, pastPackFiles, readPack } from "#core/server/utils/bookkeeper-pack";
+import { packFileName, postingsCsv, settlementsCsv, notSettledCsv, stripeAccountCsv, readMe } from "#core/shared/money/bookkeeper-pack";
+import { packOf, packReaderOf, packRowsFrom, pastPackFiles, readPack } from "#core/server/utils/bookkeeper-pack";
 import { householdName } from "#core/server/utils/opening";
 
 export default defineEventHandler(async (event) => {
@@ -34,6 +34,7 @@ export default defineEventHandler(async (event) => {
   archive.append(postingsCsv(pack), { name: "postings.csv" });
   archive.append(settlementsCsv(pack), { name: "settlements.csv" });
   archive.append(notSettledCsv(pack), { name: "not-settled.csv" });
+  archive.append(stripeAccountCsv(packRowsFrom(r.read), r.month), { name: "stripe-account.csv" });
   for (const f of past) archive.append(f.text, { name: f.name });
   archive.append(readMe(pack, { community: org.name || "Community", madeAt: new Date().toISOString(), madeBy, pastFiles: past.map((f) => f.name) }), { name: "read-me.txt" });
   await archive.finalize();

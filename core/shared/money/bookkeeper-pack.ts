@@ -28,7 +28,14 @@
  *
  * Credit memos are not money and QuickBooks' mirrored rows are QuickBooks'
  * (D-52): neither enters a pack.
+ *
+ * `stripe-account.csv` (spec-payout-clarity §5.3) is the one file not built
+ * from the settlements: it is `stripeHeld`'s movements to month end, with a
+ * running balance.
  */
+import type { PaymentDebit } from "../funds/route-read";
+import { stripeHeld } from "../billing/stripe-held";
+import { orgTimeZone } from "../org-timezone";
 
 type Ref = string | { id?: unknown } | null | undefined;
 
@@ -56,6 +63,8 @@ export interface PackTransaction {
   qbo_id?: string | null;
   /** When Stripe made its money available (6.2b): a routed payout after it carried it. */
   available_on?: string | null;
+  net_amount?: unknown;
+  balance_transaction?: string | null;
 }
 
 export interface PackAllocation {
@@ -120,6 +129,11 @@ export interface PackRows {
   bankAccounts?: ReadonlyArray<{ id: string; name?: string | null; mask?: string | null }>;
   /** `fund_routing_from` (6.2b): online money from then on settles by routed payouts. */
   routedFrom?: string | null;
+  /** The community's time zone: the Stripe account sheet's days. */
+  timeZone?: string | null;
+  /** Stripe's debits and the payments read, as the last route run stored them. */
+  stripeDebits?: readonly PaymentDebit[];
+  stripeRead?: ReadonlySet<string>;
 }
 
 export const POSTING_KINDS = ["income", "fee", "refund", "return", "dispute", "adjustment", "unidentified", "reclass", "route"] as const;
@@ -285,6 +299,11 @@ function storedItems(raw: unknown): Array<{ type: string; cents: number; ref: st
     }));
 }
 
+const memberNames = (rows: Pick<PackRows, "members">) =>
+  new Map((rows.members ?? []).map((m) => [String(m.id), [m.first_name, m.last_name].filter(Boolean).join(" ") || m.email || "A household"]));
+/** A payer as `postings.csv` names them. */
+const householdOf = (names: ReadonlyMap<string, string>, id: string | null) => (id ? (names.get(id) ?? "A household") : "");
+
 // ── Build ──────────────────────────────────────────────────────────────────
 
 export function buildPack(rows: PackRows, month: string): Pack {
@@ -302,11 +321,9 @@ export function buildPack(rows: PackRows, month: string): Pack {
   const opName = opId ? fundName(opId) : "Operating";
   const charges = new Map(rows.charges.map((c) => [String(c.id), c]));
   const units = new Map((rows.units ?? []).map((u) => [String(u.id), u.unit_number ?? ""]));
-  const members = new Map(
-    (rows.members ?? []).map((m) => [String(m.id), [m.first_name, m.last_name].filter(Boolean).join(" ") || m.email || "A household"]),
-  );
+  const members = memberNames(rows);
   const banks = new Map((rows.bankAccounts ?? []).map((b) => [String(b.id), b]));
-  const household = (t: PackTransaction) => (idOf(t.member) ? (members.get(idOf(t.member)!) ?? "A household") : "");
+  const household = (t: PackTransaction) => householdOf(members, idOf(t.member));
   const unitLabel = (id: string | null) => (id ? (units.get(id) ?? "") : "");
 
   const allocsOf = new Map<string, PackAllocation[]>();
@@ -744,6 +761,35 @@ export function settlementsCsv(pack: Pick<Pack, "settlements">): string {
   );
 }
 
+export const STRIPE_ACCOUNT_COLUMNS = ["date", "kind", "payer", "reference", "gross", "fees", "net", "balance"] as const;
+
+/**
+ * The Stripe account for one month (spec-payout-clarity §5.3): what was with
+ * Stripe when it began, then every movement. Read to the month's last day, so
+ * the last balance is `stripeHeld`'s `withStripeNow` then. A payout leaves on
+ * the day it arrived; one that failed makes no row.
+ */
+export function stripeAccountCsv(rows: PackRows, month: string): string {
+  const [y, m] = month.split("-").map(Number) as [number, number];
+  const start = `${month}-01`;
+  const held = stripeHeld(
+    { transactions: rows.transactions, allocations: rows.allocations, payouts: rows.payouts, debits: rows.stripeDebits, stripeRead: rows.stripeRead },
+    { asOf: new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10), timeZone: orgTimeZone({ timezone: rows.timeZone }) },
+  );
+  const names = memberNames(rows);
+  let balance = held.rows.filter((r) => r.date < start).reduce((s, r) => s + r.netCents, 0);
+  const body: Cell[][] = [[start, "opening", "", "", "", "", n(balance), n(balance)]];
+  for (const r of held.rows) {
+    if (r.date < start) continue;
+    balance += r.netCents;
+    body.push([
+      r.date, r.kind, householdOf(names, r.memberId ?? null), r.reference,
+      r.grossCents == null ? "" : n(r.grossCents), r.feesCents == null ? "" : n(r.feesCents), n(r.netCents), n(balance),
+    ]);
+  }
+  return csvOf(STRIPE_ACCOUNT_COLUMNS, body);
+}
+
 const WHY_WORDS: Record<NotSettledWhy, string> = { on_its_way: "on its way", failed: "failed", disputed: "disputed", unidentified: "unidentified" };
 
 export function notSettledCsv(pack: Pick<Pack, "notSettled">): string {
@@ -782,6 +828,8 @@ export function readMe(pack: Pack, info: { community: string; madeAt: string; ma
       : []),
     "",
     "not-settled.csv: money received by month end that had not reached the bank: on its way (a payment received this month or last, not yet in an arrived payout or a closed deposit), failed, disputed, and unidentified receipts (listed here and, once deposited, in postings too).",
+    "",
+    "stripe-account.csv: every movement in the Stripe account this month, with a running balance. A payout leaves on the day it reached the bank. The last balance is what was with Stripe at month end: waiting, plus payouts on their way.",
     "",
     ...(info.pastFiles?.length
       ? [
