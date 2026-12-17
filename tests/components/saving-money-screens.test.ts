@@ -181,6 +181,18 @@ describe("Bank", () => {
     expect(sw().attributes("disabled")).toBeUndefined();
   });
 
+  it("BankSettings: a consent that is ending says by when, and a bank we can no longer reach can be removed", async () => {
+    const list = { connections: [{ id: "c1", label: "First Bank", provider: "stripe_fc", status: "active", deactivates_on: "2027-01-12" }], accounts: [account] };
+    answer = (c) => (c.url.includes("past-books") ? null : list);
+    const { w } = await show(() => import("~/components/Bank/BankSettings.vue"));
+    expect(w.get("[data-testid=bank-relink]").text()).toContain("Reconnect by Jan 12, 2027");
+    answer = (c) => (c.method === "DELETE" && !c.query.forget ? Promise.reject({ data: { reason: "provider_auth" } }) : list);
+    await button(w, "Disconnect").trigger("click");
+    await flushPromises();
+    expect(writes().map((c) => c.query.forget ?? false)).toEqual([false, true]);
+    expect(toast.success).toHaveBeenCalledWith("Bank removed");
+  });
+
   it("BankSettings: Connect says so, once, while the bank is saved after its window closes", async () => {
     let onSuccess!: (t: string, m: unknown) => void;
     vi.stubGlobal("Plaid", { create: (cfg: any) => ((onSuccess = cfg.onSuccess), { open() {} }) });

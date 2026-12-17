@@ -824,7 +824,7 @@ async function connected() {
 describe("Stripe: link-token", () => {
   it("answers a client secret for the community's holder in its mode, and stores it nowhere", async () => {
     useStripe();
-    expect(await linkToken()).toEqual({ demo: false, provider: "stripe_fc", clientSecret: "fcsess_client_secret_FAKE" });
+    expect(await linkToken()).toEqual({ demo: false, provider: "stripe_fc", testMode: true, clientSecret: "fcsess_client_secret_FAKE" });
     expect(fc.calls).toEqual(["customer", `session test ${HOLDER}`]);
     expect(JSON.stringify(state.db)).not.toContain("client_secret_FAKE");
   });

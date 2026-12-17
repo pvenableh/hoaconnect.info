@@ -3,8 +3,8 @@
  * docs/spec-bank-feed-stripe.md §7).
  *
  * What the page opens the bank's window with: `{ provider: "stripe_fc",
- * clientSecret }` (a Financial Connections Session for the community's holder
- * in its own Stripe mode), else `{ provider: "plaid", linkToken }` where only
+ * clientSecret, testMode }` (a Financial Connections Session for the
+ * community's holder in its own Stripe mode), else `{ provider: "plaid", linkToken }` where only
  * Plaid's keys are set. With `connectionId` the row's provider decides: a new
  * Session for the same holder and mode, or a Link token in update mode. On the
  * demo community, or a server with neither: `{ demo: true }`, and the page
@@ -36,6 +36,8 @@ export default defineEventHandler(async (event) => {
   const session = async (customer: string, mode: "test" | "live") => ({
     demo: false,
     provider: "stripe_fc",
+    // Which publishable key the page loads Stripe.js with.
+    testMode: mode === "test",
     clientSecret: (await createSession({ customer, mode })).clientSecret,
   });
   if (row?.provider === "stripe_fc") {

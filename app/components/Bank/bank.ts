@@ -7,6 +7,8 @@
  * (and 404 below the Track level): `bankOff` names that state so every page says
  * it calmly instead of showing an error.
  */
+import { failureReason } from "#core/shared/failure-reason";
+
 export { centsMoney, errorOf, fdate, money } from "~/components/Receivables/receivables";
 
 export interface BankConnection {
@@ -18,6 +20,10 @@ export interface BankConnection {
   last_ok_at: string | null;
   last_error: string | null;
   last_synced_at: string | null;
+  /** The day the bank's consent ends (Stripe), when it is ending. */
+  deactivates_on?: string | null;
+  /** Connected, with no rows in from the bank yet. */
+  awaiting_rows?: boolean;
 }
 
 export interface BankAccount {
@@ -190,6 +196,31 @@ export const OFF_TEXT: Readonly<Record<"schema" | "level", { title: string; body
     body: "Switch your finance level to Track under Setup, then Features, to connect a bank.",
   },
 });
+
+/** "Updated 2 hours ago", from the last sync. */
+export function updatedAgo(at: string, now: number = Date.now()): string {
+  const minutes = Math.floor((now - Date.parse(at)) / 60_000);
+  if (!(minutes >= 1)) return "Updated just now";
+  const [n, unit]: [number, Intl.RelativeTimeFormatUnit] =
+    minutes < 60 ? [minutes, "minute"] : minutes < 1440 ? [Math.floor(minutes / 60), "hour"] : [Math.floor(minutes / 1440), "day"];
+  return `Updated ${new Intl.RelativeTimeFormat("en-US").format(-n, unit)}`;
+}
+
+// ── Stripe's bank window ─────────────────────────────────────────────────────
+
+/**
+ * Opens Stripe's own window for a Financial Connections Session and answers the
+ * Session's id, or null when it was closed with no account chosen. Stripe.js is
+ * imported here, on the click: importing it loads Stripe's script.
+ */
+export async function openStripeBankWindow(publishableKey: string, clientSecret: string): Promise<string | null> {
+  const { loadStripe } = await import("@stripe/stripe-js");
+  const stripe = await loadStripe(publishableKey);
+  if (!stripe) throw new Error("Stripe didn't load. Check your connection and try again.");
+  const { financialConnectionsSession: session, error } = await stripe.collectFinancialConnectionsAccounts({ clientSecret });
+  if (error) throw new Error(failureReason(error, "Stripe couldn't open the bank window. Try again."));
+  return session?.accounts?.length ? session.id : null;
+}
 
 // ── Plaid Link ───────────────────────────────────────────────────────────────
 

@@ -2,9 +2,11 @@
   BankSettings — Setup › Bank accounts (docs/spec-bank-accounts.md §6): admins only.
 
   A card per connection, with its accounts: which fund each holds, whether
-  owners see its balance, whether online payments land in it, and hide.   Link script is fetched from Plaid's own CDN only when someone connects a real
-  bank, and only when the server has Plaid keys; the demo community and a
-  server without keys connect the sample bank, which reads no network.
+  owners see its balance, whether online payments land in it, and hide.
+  Connect opens the provider's own window: Stripe's (spec-bank-feed-stripe §7),
+  else Plaid's Link. Either script is fetched only when someone connects a real
+  bank; the demo community and a server without keys connect the sample bank,
+  which reads no network.
 
   Before the bank schema is applied (or below the Track level) the routes say
   so, and the page says it calmly: no error wall, nothing to click.
@@ -17,7 +19,8 @@
 <script setup lang="ts">
 import { toast } from "vue-sonner";
 import {
-  LINK_STORE_KEY, OFF_TEXT, accountLabel, bankOff, errorOf, fdate, loadPlaidLink, newClientKey, reasonOf,
+  LINK_STORE_KEY, OFF_TEXT, accountLabel, bankOff, errorOf, fdate, loadPlaidLink, money, newClientKey, openStripeBankWindow, reasonOf,
+  updatedAgo,
   type AccountsAnswer, type BankAccount, type BankConnection, type PlaidLinkConfig, type StoredLink,
 } from "./bank";
 import type { PastAccount, PastAccountsAnswer } from "~/components/PastBooks/past-books";
@@ -57,9 +60,35 @@ const orphans = computed(() => (data.value?.accounts ?? []).filter((a) => !a.con
 
 const STATUS: Record<string, { label: string; cls: string }> = {
   active: { label: "Connected", cls: "bg-success/15 text-success" },
-  failing: { label: "Needs sign-in again", cls: "bg-warning/15 text-warning" },
+  failing: { label: "Needs reconnecting", cls: "bg-warning/15 text-warning" },
   paused: { label: "Paused", cls: "t-bg-subtle t-text-muted" },
 };
+
+/** While a new link has no rows yet, reread now and then; the webhook brings them. */
+const POLL_MS = 5_000;
+const POLL_TIMES = 24;
+let poll: ReturnType<typeof setInterval> | null = null;
+const stopPoll = () => {
+  if (poll) clearInterval(poll);
+  poll = null;
+};
+watch(
+  () => connections.value.some((c) => c.awaiting_rows && c.status === "active"),
+  (waiting) => {
+    stopPoll();
+    if (!waiting || !import.meta.client) return;
+    let left = POLL_TIMES;
+    poll = setInterval(() => {
+      if (--left <= 0) stopPoll();
+      void refresh();
+    }, POLL_MS);
+  },
+  { immediate: true },
+);
+onBeforeUnmount(stopPoll);
+
+const updatedText = (c: BankConnection) =>
+  c.awaiting_rows && c.status === "active" ? "Getting your transactions…" : c.last_synced_at ? updatedAgo(c.last_synced_at) : "Not synced yet";
 
 // ── Connect ──────────────────────────────────────────────────────────────────
 // "connect", a connection's id or an account's id. Account ids carry the change as the choice.
@@ -72,13 +101,23 @@ async function addConnection(body: Record<string, unknown>): Promise<void> {
   await refresh();
 }
 
+interface LinkAnswer { demo: boolean; provider?: "stripe_fc" | "plaid"; linkToken?: string; clientSecret?: string; testMode?: boolean }
+const linkAnswer = (connectionId?: string) =>
+  $fetch<LinkAnswer>("/api/org/bank/link-token", { method: "POST", body: { orgId: selectedOrgId.value, ...(connectionId ? { connectionId } : {}) } });
+const stripeSession = (t: LinkAnswer) => openStripeBankWindow(stripePublicKeyFor(t.testMode === true), t.clientSecret!);
+
 async function connect() {
   if (!selectedOrgId.value) return;
   await saving.run("connect", async () => {
     connectError.value = "";
     try {
-      const t = await $fetch<{ demo: boolean; linkToken?: string }>("/api/org/bank/link-token", { method: "POST", body: { orgId: selectedOrgId.value } });
+      const t = await linkAnswer();
       const clientKey = newClientKey();
+      if (t.provider === "stripe_fc" && t.clientSecret) {
+        const sessionId = await stripeSession(t);
+        if (sessionId) await addConnection({ sessionId, clientKey });
+        return;
+      }
       if (t.demo || !t.linkToken) {
         await addConnection({ demo: true, clientKey });
         return;
@@ -109,13 +148,19 @@ async function connect() {
   });
 }
 
-// ── Re-link, sync, disconnect ────────────────────────────────────────────────
+// ── Reconnect, sync, disconnect ────────────────────────────────────────────────
 
 async function relink(c: BankConnection) {
   if (!selectedOrgId.value) return;
   await saving.run(c.id, async () => {
     try {
-      const t = await $fetch<{ demo: boolean; linkToken?: string }>("/api/org/bank/link-token", { method: "POST", body: { orgId: selectedOrgId.value, connectionId: c.id } });
+      const t = await linkAnswer(c.id);
+      if (t.provider === "stripe_fc" && t.clientSecret) {
+        const sessionId = await stripeSession(t);
+        if (!sessionId) return;
+        await addConnection({ sessionId, connectionId: c.id, clientKey: newClientKey() });
+        return;
+      }
       if (t.demo || !t.linkToken) {
         await sync(c);
         return;
@@ -158,9 +203,28 @@ async function disconnect(c: BankConnection) {
       toast.success("Bank disconnected");
       await refresh();
     } catch (e) {
-      toast.error(errorOf(e));
+      // The saved sign-in no longer opens, so there is nothing to disconnect with.
+      if (reasonOf(e) === "provider_auth") await forget(c);
+      else toast.error(errorOf(e));
     }
   });
+}
+
+async function forget(c: BankConnection) {
+  const ok = await confirm({
+    title: `Remove ${c.label ?? "this bank"} anyway?`,
+    body: "We can no longer reach the bank to disconnect it. Removing it here keeps your history, but the bank may keep billing until its own access ends.",
+    confirmLabel: "Remove",
+    destructive: true,
+  });
+  if (!ok) return;
+  try {
+    await $fetch(`/api/org/bank/connections/${encodeURIComponent(c.id)}`, { method: "DELETE", query: { orgId: selectedOrgId.value, forget: true } });
+    toast.success("Bank removed");
+    await refresh();
+  } catch (e) {
+    toast.error(errorOf(e));
+  }
 }
 
 // ── Past statements (spec-past-books §2) ─────────────────────────────────────
@@ -253,7 +317,7 @@ const setFund = (a: BankAccount, fund: string) => patchAccount(a, { fund: fund |
           <h2 class="type-card t-text px-1">{{ c.label ?? "Bank" }}</h2>
           <AppGroupedList as="dl">
             <AppGroupedField label="Status" :value="STATUS[c.status ?? 'active']?.label ?? c.status" />
-            <AppGroupedField label="Last synced" :value="c.last_synced_at ? fdate(c.last_synced_at) : 'Not synced yet'" />
+            <AppGroupedField label="Transactions" :value="updatedText(c)" />
             <AppGroupedField
               v-for="a in accountsOf(c)"
               :key="a.id"
@@ -288,8 +352,7 @@ const setFund = (a: BankAccount, fund: string) => patchAccount(a, { fund: fund |
                 </span>
               </h2>
               <p class="text-xs t-text-muted">
-                <template v-if="c.last_synced_at">Last synced {{ fdate(c.last_synced_at) }}</template>
-                <template v-else>Not synced yet</template>
+                <span :role="c.awaiting_rows && c.status === 'active' ? 'status' : undefined" data-testid="bank-updated">{{ updatedText(c) }}</span>
                 <template v-if="c.provider === 'demo'"> · Sample data</template>
               </p>
             </div>
@@ -305,12 +368,15 @@ const setFund = (a: BankAccount, fund: string) => patchAccount(a, { fund: fund |
             </DropdownMenu>
           </div>
 
-          <div v-if="c.status === 'failing'" class="flex flex-wrap items-center justify-between gap-2 rounded-xl border p-3" data-testid="bank-relink">
-            <p class="text-sm t-text">The bank asked you to sign in again before it sends more rows.</p>
-            <AppButton size="sm" variant="outline" :saving="saving.is(c.id, 'relink')" :disabled="saving.is(c.id)" @click="relink(c)">Re-link</AppButton>
+          <div v-if="c.status === 'failing' || (c.status === 'active' && c.deactivates_on)" class="flex flex-wrap items-center justify-between gap-2 rounded-xl border p-3" data-testid="bank-relink">
+            <p class="text-sm t-text">
+              <template v-if="c.status === 'failing'">The bank asked you to sign in again before it sends more rows.</template>
+              <template v-else>Reconnect by {{ fdate(c.deactivates_on) }}, or the bank stops sending rows.</template>
+            </p>
+            <AppButton size="sm" variant="outline" :saving="saving.is(c.id, 'relink')" :disabled="saving.is(c.id)" @click="relink(c)">Reconnect</AppButton>
           </div>
 
-          <ul class="divide-y rounded-xl border" data-testid="bank-accounts">
+          <ul v-if="accountsOf(c).length" class="divide-y rounded-xl border" data-testid="bank-accounts">
             <li v-for="a in accountsOf(c)" :key="a.id" class="p-3 sm:p-4 space-y-3" :data-account="a.id">
               <div class="flex items-start gap-3">
                 <div class="min-w-0 flex-1">
@@ -320,6 +386,9 @@ const setFund = (a: BankAccount, fund: string) => patchAccount(a, { fund: fund |
                     <span v-else-if="a.status === 'disconnected'" class="rounded-md px-2 py-0.5 text-xs font-medium t-bg-subtle t-text-muted">Disconnected</span>
                   </p>
                   <p v-if="a.subtype" class="text-xs t-text-muted capitalize">{{ a.subtype }}</p>
+                  <p v-if="a.balance_current != null && a.status !== 'disconnected'" class="text-sm t-text" data-testid="bank-balance">
+                    {{ money(a.balance_current) }}<span v-if="a.balance_at" class="t-text-muted"> as of {{ fdate(a.balance_at) }}</span>
+                  </p>
                 </div>
                 <AppButton v-if="a.status === 'active' && uploadedTwin(a)" size="sm" variant="outline" :saving="saving.is(a.id, 'statements')" :disabled="saving.is(a.id)" data-testid="past-same-as" @click="linkUploaded(a, uploadedTwin(a)!)">
                   This Is the Account I Uploaded

@@ -178,7 +178,7 @@ Stripe's docs, neither raised in test).
 
 ## 7. Routes (3.1)
 
-- `POST bank/link-token` answers `{ provider: "stripe_fc", clientSecret }` for Stripe (after `ensureHolder` and
+- `POST bank/link-token` answers `{ provider: "stripe_fc", clientSecret, testMode }` for Stripe (after `ensureHolder` and
   `createSession`), `{ provider: "plaid", linkToken }` for Plaid, `{ demo: true }` on the demo. Which one: Stripe unless
   Phase P has switched Plaid on. With `connectionId` (Reconnect): a new Session for the same holder.
 - `POST bank/connections` takes `{ orgId, sessionId, clientKey }` as well as Plaid's body. Reads the Session's accounts
