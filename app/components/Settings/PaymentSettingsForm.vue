@@ -125,6 +125,7 @@
                 <span>
                   <span class="font-medium">The owner</span>
                   <span class="block type-meta">The fee is added to what they pay, and they see it before they confirm.</span>
+                  <span v-if="ownerPrice" class="block type-meta" data-testid="fee-price-owner">{{ ownerPrice }}</span>
                 </span>
               </label>
               <label class="flex items-start gap-3 text-sm cursor-pointer">
@@ -132,6 +133,7 @@
                 <span>
                   <span class="font-medium">The association</span>
                   <span class="block type-meta">Owners pay exactly what they owe; the fee comes out of the association's payout.</span>
+                  <span v-if="communityPrice" class="block type-meta" data-testid="fee-price-community">{{ communityPrice }}</span>
                 </span>
               </label>
             </div>
@@ -306,6 +308,7 @@ import { lateFeeSentence, lateFeeSettingsOf } from "#core/shared/billing/late-fe
 import { MAX_INTEREST_RATE, type CollectionPreset } from "#core/shared/billing/collection-rules";
 import { asApplyOrder, type ApplyOrder } from "#core/shared/funds/allocate";
 import { failureReason } from "#core/shared/failure-reason";
+import { wholeDollarsUp, type FeeEstimate } from "#core/shared/billing/fee-estimate";
 
 const props = defineProps<{
   organization: HoaOrganization;
@@ -360,6 +363,26 @@ const keep = (r: Partial<HoaOrganization>) => {
 // The fee field is added by scripts/add-payment-fee-fields.ts: until then the row has no such key and the card stays hidden.
 const feeFieldExists = computed(() => props.organization.convenience_fee_payer !== undefined);
 const feePayerOf = (org: HoaOrganization): "owner" | "community" => (org.convenience_fee_payer === "community" ? "community" : "owner");
+
+// What each choice costs the association in a year (docs/spec-payout-clarity.md §7.3): the
+// budget's estimator, read when the sheet opens. Loading or failed, the choices show no price.
+const { data: estimate, execute: readEstimate } = useFetch<FeeEstimate>("/api/org/money/fee-estimate", {
+  query: computed(() => ({ orgId: props.organization.id })),
+  server: false,
+  immediate: false,
+  watch: false,
+});
+// With no dues and no year of payments there is nothing to price, and "$0" would mislead.
+const priced = computed(() => (estimate.value && (estimate.value.duesYear > 0 || estimate.value.basis === "history") ? estimate.value : null));
+const aYear = (cents: number) => `$${wholeDollarsUp(cents).toLocaleString("en-US")} a year`;
+const ownerPrice = computed(() => (priced.value ? `The association still covers about ${aYear(priced.value.ownerPays)}: debit cards and small card payments.` : ""));
+const communityPrice = computed(() => {
+  const e = priced.value;
+  if (!e) return "";
+  const share = e.duesYear > 0 ? `, ${((e.communityPays / e.duesYear) * 100).toFixed(1)}% of dues` : "";
+  const how = e.basis === "assumed" ? "if most owners pay by bank" : "at how your owners pay now";
+  return `About ${aYear(e.communityPays)}${share}, ${how}.`;
+});
 
 // Form data. A saved 0 stays 0: the default fills only what was never saved.
 const formOf = (org: HoaOrganization) => {
@@ -420,6 +443,7 @@ const lateFeeSummary = computed(() => {
 function open(group: PaymentGroup) {
   form.value = formOf(onFile.value);
   sheet.value = group;
+  if (group === "fee") void readEstimate();
 }
 
 // Check if form has changes
