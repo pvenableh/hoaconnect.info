@@ -19,6 +19,10 @@ import { featureIsOn } from "../features/feature-state";
 import type { SearchViewer } from "./viewer";
 import { plainText } from "./terms";
 import { fundBalances } from "../funds/balances";
+import { monthName } from "../finance/month-totals";
+import { summariseMoney } from "../money/summary";
+import { localIsoDate, orgTimeZone } from "../org-timezone";
+import { canSeeDecision, pastDeadline } from "../decisions/access";
 
 type Row = Record<string, any>;
 
@@ -35,7 +39,12 @@ export type FactKey =
   | "funds"
   | "fundAllocations"
   | "fundExpenses"
-  | "fundTransfers";
+  | "fundTransfers"
+  | "monthAllocations"
+  | "monthCharges"
+  | "decisions"
+  | "leases"
+  | "bills";
 
 /** The rows an answer may be built from. A read that did not run is absent. */
 export type SearchFacts = Partial<Record<FactKey, Row[]>> & { org?: Row | null };
@@ -69,7 +78,11 @@ export type IntentId =
   | "past_due"
   | "open_requests"
   | "fund_balance"
-  | "needs_attention";
+  | "needs_attention"
+  | "dues_collected"
+  | "next_vote"
+  | "leases_expiring"
+  | "bills_due";
 
 interface AnswerContext {
   facts: SearchFacts;
@@ -89,8 +102,9 @@ export interface QuickIntent {
    * "member": only an active member has this fact (their own rows).
    * "money": every member's charges (admin or `money:read`).
    * "requests": the requests this person works (admin or a request grant).
+   * "board": every unit's records (admin or a board seat, as GET /api/hoa/units/records).
    */
-  requires?: "member" | "money" | "requests";
+  requires?: "member" | "money" | "requests" | "board";
   reads: FactKey[];
   answer: (ctx: AnswerContext) => Omit<Answer, "intent"> | null;
 }
@@ -253,7 +267,10 @@ export const INTENTS: QuickIntent[] = [
   {
     id: "monthly_dues",
     example: "How much are the monthly dues?",
-    patterns: [/\bhow much\b.*\b(dues|assessments?|monthly fees?|hoa fees?)\b/i, /\bwhat (are|is) (the |our )?(monthly )?(dues|hoa fee)\b/i],
+    patterns: [
+      /\bhow much\b(?!.*\b(collected|received|came in|brought in|taken in|paid in)\b).*\b(dues|assessments?|monthly fees?|hoa fees?)\b/i,
+      /\bwhat (are|is) (the |our )?(monthly )?(dues|hoa fee)\b/i,
+    ],
     module: "payments",
     reads: [],
     answer: ({ facts }) => {
@@ -467,17 +484,25 @@ export const INTENTS: QuickIntent[] = [
     module: "requests",
     requires: "requests",
     reads: ["openRequests"],
-    answer: ({ facts, viewer }) => {
+    answer: ({ facts, viewer, q }) => {
+      // "Which violations are open?" is the violations alone.
+      const violations = /\bviolations?\b/i.test(q) && !/\b(requests?|tickets?|work orders?)\b/i.test(q);
       const open = (facts.openRequests ?? []).filter(
-        (r) => OPEN_REQUEST_STATUSES.includes(String(r.status)) && (viewer.requests === "all" || r.type === "violation"),
+        (r) =>
+          OPEN_REQUEST_STATUSES.includes(String(r.status)) &&
+          (viewer.requests === "all" || r.type === "violation") &&
+          (!violations || r.type === "violation"),
       );
       const text = open.length
         ? `${open.length} open: ${open
             .slice(0, 4)
             .map((r) => `${r.title || "Request"} (${String(r.status ?? "").replace(/_/g, " ")})`)
             .join("; ")}${open.length > 4 ? `; and ${open.length - 4} more` : ""}.`
-        : "No request is open.";
-      return { title: "Open requests", text, to: viewer.admin ? "/admin/requests" : "/manage/inquiries" };
+        : violations
+          ? "No violation is open."
+          : "No request is open.";
+      const to = viewer.admin ? "/admin/requests" : "/manage/inquiries";
+      return { title: violations ? "Open violations" : "Open requests", text, to };
     },
   },
   {
@@ -539,6 +564,127 @@ export const INTENTS: QuickIntent[] = [
       return { title: "Needs attention", text: parts.length ? parts.join(" ") : "Nothing is waiting: no open request and no past due account.", to };
     },
   },
+  {
+    // Money in this month, as the Money hub counts it (summariseMoney).
+    id: "dues_collected",
+    example: "How much in dues was collected this month?",
+    patterns: [
+      /\b(collected|received|came in|brought in|taken in)\b.*\b(this|the) month\b/i,
+      /\bhow much\b.*\b(dues|payments?|money|assessments?)\b.*\b(collected|received|came in|brought in|paid in)\b/i,
+      /\b(dues|payments?) (collected|received)\b/i,
+      /\bcollection rate\b/i,
+    ],
+    module: "payments",
+    requires: "money",
+    reads: ["monthAllocations", "monthCharges"],
+    answer: ({ facts, now, q }) => {
+      // This month only: a question about another period is not answered with this one's figure.
+      const months = "january|february|march|april|june|july|august|september|october|november|december";
+      if (new RegExp(`\\b(last|previous|past|year|annual|ytd|quarter|${months})\\b`, "i").test(q) && !/\bthis month\b/i.test(q)) return null;
+      const org = orgOf(facts);
+      const mode = org.stripe_mode === "live" || org.stripe_mode === "test" ? org.stripe_mode : null;
+      const money$ = (rows: Row[] | undefined, keys: string[]) =>
+        (rows ?? []).map((r) => ({ ...r, ...Object.fromEntries(keys.map((k) => [k, Number(r[k] ?? 0)])) }));
+      const idOf = (v: unknown) => (v && typeof v === "object" ? String((v as Row).id ?? "") || null : v ? String(v) : null);
+      const s = summariseMoney({
+        today: localIsoDate(orgTimeZone(org), now),
+        allocations: money$(facts.monthAllocations, ["amount"]).map((a) => ({ ...a, payment_request: idOf(a.payment_request) })) as any,
+        charges: money$(facts.monthCharges, ["amount", "amount_remaining"]) as any,
+        mode,
+      });
+      const month = monthName(s.month.key);
+      const rate =
+        s.rate.percent != null
+          ? ` Of the ${money(s.rate.billed)} billed due in ${month.split(" ")[0]}, ${money(s.rate.collected)} is in (${s.rate.percent}%).`
+          : "";
+      return { title: `Collected in ${month}`, text: `${money(s.collected.amount)} collected so far in ${month}.${rate}`, to: "/admin/payments" };
+    },
+  },
+  {
+    // An open poll or ballot the caller may see (the Decisions page's rule).
+    id: "next_vote",
+    example: "When is the next vote?",
+    patterns: [
+      /\b(next|upcoming|open|current|any)\b.*\b(votes?|ballots?|polls?|elections?)\b/i,
+      /\bwhen\b.*\b(vote|voting|ballot|election)\b/i,
+      /\bwhat (are|is) (we|the community|owners) voting on\b/i,
+    ],
+    module: "polls",
+    reads: ["decisions"],
+    answer: ({ facts, viewer, now }) => {
+      const who = { runs: viewer.admin || viewer.meeting.board, active: viewer.active, residency: viewer.meeting.residency, board: viewer.meeting.board };
+      const open = (facts.decisions ?? [])
+        .filter((d) => d.status === "open" && !pastDeadline(d as any, now) && canSeeDecision(d as any, who))
+        .sort((a, b) => String(a.closes_at ?? "9999").localeCompare(String(b.closes_at ?? "9999")));
+      const tz = orgOf(facts).timezone;
+      const line = (d: Row) =>
+        `${d.title || "A vote"} (${d.kind === "ballot" ? "ballot" : "poll"}), ${d.closes_at ? `closes ${meetingWhen(d.closes_at, tz)}` : "no closing date"}`;
+      const text = open.length
+        ? `${open.length} open: ${open.slice(0, 3).map(line).join("; ")}${open.length > 3 ? `; and ${open.length - 3} more` : ""}.`
+        : "No vote is open right now.";
+      return { title: open.length === 1 ? open[0]!.title || "Open vote" : "Open votes", text, to: "/polls", ...(open[0]?.closes_at ? { date: open[0].closes_at } : {}) };
+    },
+  },
+  {
+    // Active leases ending in the next 90 days, or past their end and still marked active.
+    id: "leases_expiring",
+    example: "Which leases are expiring soon?",
+    patterns: [
+      /\bleases?\b.*\b(expir\w*|end(s|ing)?|renew\w*|up|due)\b/i,
+      /\b(expiring|ending|upcoming|renewing)\b.*\bleases?\b/i,
+    ],
+    module: "leases",
+    requires: "board",
+    reads: ["leases"],
+    answer: ({ facts, now }) => {
+      const today = localIsoDate(orgTimeZone(orgOf(facts)), now);
+      const until = new Date(Date.parse(`${today}T00:00:00Z`) + 90 * 86_400_000).toISOString().slice(0, 10);
+      const ending = (facts.leases ?? [])
+        .filter((l) => l.status === "active" && l.end_date && String(l.end_date).slice(0, 10) <= until)
+        .sort((a, b) => String(a.end_date).localeCompare(String(b.end_date)));
+      const line = (l: Row) => {
+        const unit = typeof l.unit === "object" && l.unit?.unit_number ? `Unit ${l.unit.unit_number}` : "A unit";
+        const tenant = fullName(typeof l.tenant === "object" ? l.tenant : null);
+        const day = String(l.end_date).slice(0, 10);
+        return `${unit}${tenant ? ` (${tenant})` : ""} ${day < today ? "ended" : "ends"} ${askDate(day)}`;
+      };
+      const text = ending.length
+        ? `${ending.length} ${ending.length === 1 ? "lease ends" : "leases end"} within 90 days: ${ending.slice(0, 4).map(line).join("; ")}${
+            ending.length > 4 ? `; and ${ending.length - 4} more` : ""
+          }.`
+        : "No active lease ends in the next 90 days.";
+      return { title: "Leases ending soon", text, to: "/admin/units" };
+    },
+  },
+  {
+    // Bills entered and not yet paid: approved ones are ready to pay, submitted ones wait on approval.
+    id: "bills_due",
+    example: "Which vendor bills are due?",
+    patterns: [
+      /\b(vendor|contractor|supplier)s?\b.*\b(bills?|invoices?)\b/i,
+      /\b(bills|invoices|payables)\b.*\b(due|owed|unpaid|outstanding|open|to pay|waiting)\b/i,
+      /\b(unpaid|outstanding|open)\s+(vendor )?(bills|invoices|expenses)\b/i,
+      /\bwho do we owe\b/i,
+    ],
+    module: "expenses",
+    requires: "money",
+    reads: ["bills"],
+    answer: ({ facts }) => {
+      const unpaid = (facts.bills ?? [])
+        .filter((b) => b.status === "approved" || b.status === "submitted")
+        .sort((a, b) => (a.status === b.status ? String(a.expense_date ?? "9999").localeCompare(String(b.expense_date ?? "9999")) : a.status === "approved" ? -1 : 1));
+      const total = unpaid.reduce((n, b) => n + Number(b.amount ?? 0), 0);
+      const ready = unpaid.filter((b) => b.status === "approved").length;
+      const line = (b: Row) =>
+        `${b.vendor || b.title || "A bill"} ${money(Number(b.amount ?? 0))} (${b.status === "approved" ? "approved, to pay" : "waiting on approval"})`;
+      const text = unpaid.length
+        ? `${unpaid.length} unpaid, ${money(total)} in all; ${ready ? `${ready} approved to pay` : "none approved yet"}. ${unpaid.slice(0, 4).map(line).join("; ")}${
+            unpaid.length > 4 ? `; and ${unpaid.length - 4} more` : ""
+          }.`
+        : "No bill is waiting to be paid.";
+      return { title: "Unpaid bills", text, to: "/admin/expenses" };
+    },
+  },
 ];
 
 
@@ -556,6 +702,7 @@ export function allowedIntents(matched: readonly QuickIntent[], viewer: SearchVi
     if (i.requires === "member") return viewer.active;
     if (i.requires === "money") return viewer.money;
     if (i.requires === "requests") return viewer.requests !== null;
+    if (i.requires === "board") return viewer.admin || viewer.ledger.isBoard;
     return true;
   });
 }

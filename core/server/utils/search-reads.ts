@@ -32,6 +32,14 @@ export function searchSpecs(orgId: string, userId: string, q: string, now = new 
   const terms = searchTerms(q);
   const today = now.toISOString().slice(0, 10);
   const scoped = (...more: Record<string, unknown>[]) => ({ _and: [org, ...more] });
+  // This month, a day wider each side: the community's zone is read in the same batch (as GET /api/org/money/summary).
+  const monthWindow = {
+    _between: [
+      new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1 - 2)).toISOString().slice(0, 10),
+      new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 2)).toISOString().slice(0, 10),
+    ],
+  };
+  const in90 = new Date(now.getTime() + 92 * 86_400_000).toISOString().slice(0, 10);
 
   const specs: Record<string, ReadSpec> = {
     org: {
@@ -40,7 +48,7 @@ export function searchSpecs(orgId: string, userId: string, q: string, now = new 
       fields: [
         "modules", "feature_locks", "phone", "email", "street_address", "city", "state", "zip", "timezone",
         "payment_instructions", "default_monthly_dues", "late_fee_enabled", "late_fee_amount", "late_fee_kind",
-        "payment_grace_period_days",
+        "payment_grace_period_days", "payments_test_mode",
       ],
       limit: 1,
     },
@@ -198,6 +206,43 @@ export function searchSpecs(orgId: string, userId: string, q: string, now = new 
       filter: scoped({ status: { _eq: "done" } }),
       fields: ["id", "from_fund", "to_fund", "amount", "status", "date", "kind"],
       limit: -1,
+    },
+    // Money in this month: the Money hub's allocation rows and the charges due this month.
+    monthAllocations: {
+      collection: "payment_allocations",
+      filter: scoped({ kind: { _in: ["payment", "credit_applied", "refund"] } }, { _or: [{ date: monthWindow }, { payment_request: { due_date: monthWindow } }] }),
+      fields: ["id", "kind", "amount", "date", "payment_request", "transaction.status", "transaction.livemode", "transaction.method"],
+      limit: -1,
+    },
+    monthCharges: {
+      collection: "payment_requests",
+      filter: scoped({ due_date: monthWindow }, { status: { _neq: "draft" } }),
+      fields: ["id", "status", "due_date", "amount", "amount_remaining"],
+      limit: -1,
+    },
+    // Open polls and ballots; who may see each is the Decisions rule (canSeeDecision).
+    decisions: {
+      collection: "hoa_polls",
+      filter: scoped({ status: { _eq: "open" } }),
+      fields: ["id", "title", "kind", "status", "closes_at", "target_audience"],
+      sort: ["closes_at"],
+      limit: 40,
+    },
+    // Active leases ending within about 90 days (or already past their end).
+    leases: {
+      collection: "hoa_leases",
+      filter: scoped({ status: { _eq: "active" } }, { end_date: { _lte: in90 } }),
+      fields: ["id", "status", "end_date", "unit.unit_number", "tenant.first_name", "tenant.last_name"],
+      sort: ["end_date"],
+      limit: 100,
+    },
+    // Entered and not yet paid.
+    bills: {
+      collection: "payment_expenses",
+      filter: scoped({ status: { _in: ["submitted", "approved"] } }),
+      fields: ["id", "title", "vendor", "amount", "status", "expense_date"],
+      sort: ["expense_date"],
+      limit: 200,
     },
   };
   for (const intent of matchIntents(q)) for (const key of intent.reads) specs[`f_${key}`] = facts[key];

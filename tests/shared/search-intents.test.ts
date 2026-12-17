@@ -151,3 +151,114 @@ describe("needs_attention", () => {
     );
   });
 });
+
+describe("the everyday board questions", () => {
+  const admin = searchViewerFrom({ userId: "u9", actors: ["admin"], residency: "none" });
+  const board = searchViewerFrom({ userId: "u8", actors: ["member", "board_president"], residency: "owner" });
+  const tenant = searchViewerFrom({ userId: "u7", actors: ["member"], residency: "tenant" });
+  const org = { timezone: "America/New_York", stripe_mode: "test" };
+
+  it("each question names its own answer, and the monthly dues only when asked what they are", () => {
+    const ids = (q: string) => matchIntents(q).map((i) => i.id);
+    expect(ids("How much in dues was collected this month?")).toEqual(["dues_collected"]);
+    expect(ids("How much are the monthly dues?")).toEqual(["monthly_dues"]);
+    expect(ids("When is the next vote?")).toEqual(["next_vote"]);
+    expect(ids("Which leases are expiring soon?")).toEqual(["leases_expiring"]);
+    expect(ids("Which vendor bills are due?")).toEqual(["bills_due"]);
+    expect(ids("Which violations are open?")).toEqual(["open_requests"]);
+    // An owner's own bill is their balance, not the community's bills.
+    expect(ids("When is my bill due?")).not.toContain("bills_due");
+  });
+
+  it("dues collected: this month's money in and the share of this month's billing, as the Money hub counts it", () => {
+    const facts: SearchFacts = {
+      org,
+      monthAllocations: [
+        { id: "a1", kind: "payment", amount: "250", date: "2026-12-02", payment_request: "c1", transaction: { status: "succeeded" } },
+        { id: "a2", kind: "payment", amount: "100", date: "2026-11-28", payment_request: "c2", transaction: { status: "succeeded" } },
+        { id: "a3", kind: "payment", amount: "75", date: "2026-12-05", payment_request: null, transaction: { status: "pending" } },
+        { id: "a4", kind: "refund", amount: "-50", date: "2026-12-06", payment_request: "c1", transaction: { status: "refunded" } },
+      ],
+      monthCharges: [
+        { id: "c1", status: "paid", due_date: "2026-12-01", amount: "250", amount_remaining: "0" },
+        { id: "c2", status: "active", due_date: "2026-12-01", amount: "250", amount_remaining: "150" },
+      ],
+    };
+    const [a] = answer("How much in dues was collected this month?", facts, admin);
+    expect(a).toMatchObject({ intent: "dues_collected", title: "Collected in December 2026", to: "/admin/payments" });
+    // Pending money and the November-dated payment are not December's; the refund takes itself back out.
+    expect(a!.text).toBe("$200.00 collected so far in December 2026. Of the $500.00 billed due in December, $300.00 is in (60%).");
+  });
+
+  it("dues collected: money staff only, payments on, and never another period's question", () => {
+    const facts: SearchFacts = { org, monthAllocations: [], monthCharges: [] };
+    expect(answer("How much in dues was collected this month?", facts, owner)).toEqual([]);
+    expect(answer("How much in dues was collected this month?", { ...facts, org: { ...org, modules: { payments: false } } }, admin)).toEqual([]);
+    expect(answer("How much was collected in November?", facts, admin)).toEqual([]);
+    expect(answer("How much in dues was collected this month?", facts, admin)[0]!.text).toBe("$0.00 collected so far in December 2026.");
+  });
+
+  const decisions = [
+    { id: "p1", title: "Gutter repair", kind: "ballot", status: "open", closes_at: "2026-12-20T17:00:00Z", target_audience: "owners" },
+    { id: "p2", title: "Lobby paint color", kind: "poll", status: "open", closes_at: null, target_audience: "all" },
+    { id: "p3", title: "Board only", kind: "poll", status: "open", closes_at: "2026-12-18T17:00:00Z", target_audience: "board_members" },
+    { id: "p4", title: "Past its deadline", kind: "poll", status: "open", closes_at: "2026-12-01T17:00:00Z", target_audience: "all" },
+  ];
+
+  it("next vote: the open votes this person may see, soonest closing first", () => {
+    const [a] = answer("When is the next vote?", { org, decisions }, board);
+    expect(a).toMatchObject({ intent: "next_vote", title: "Open votes", to: "/polls", date: "2026-12-18T17:00:00Z" });
+    expect(a!.text).toBe(
+      "3 open: Board only (poll), closes Fri, Dec 18, 2026, 12:00 PM; Gutter repair (ballot), closes Sun, Dec 20, 2026, 12:00 PM; Lobby paint color (poll), no closing date.",
+    );
+    // A tenant is not asked on an owners' ballot or a board poll.
+    expect(answer("When is the next vote?", { org, decisions }, tenant)[0]!.text).toBe("1 open: Lobby paint color (poll), no closing date.");
+    expect(answer("When is the next vote?", { org, decisions: [] }, owner)[0]!.text).toBe("No vote is open right now.");
+    expect(answer("When is the next vote?", { org: { modules: { polls: false } }, decisions }, admin)).toEqual([]);
+  });
+
+  const leases = [
+    { id: "l1", status: "active", end_date: "2027-01-31", unit: { unit_number: "4B" }, tenant: { first_name: "Ana", last_name: "Ruiz" } },
+    { id: "l2", status: "active", end_date: "2026-12-01", unit: { unit_number: "2A" }, tenant: null },
+    { id: "l3", status: "active", end_date: "2027-08-01", unit: { unit_number: "5C" }, tenant: null },
+  ];
+
+  it("leases expiring: the next 90 days, and one already past its end, for the board", () => {
+    const [a] = answer("Which leases are expiring soon?", { org, leases }, board);
+    expect(a).toMatchObject({ intent: "leases_expiring", to: "/admin/units" });
+    expect(a!.text).toBe("2 leases end within 90 days: Unit 2A ended 1 Dec 2026; Unit 4B (Ana Ruiz) ends 31 Jan 2027.");
+    expect(answer("Which leases are expiring soon?", { org, leases: [] }, admin)[0]!.text).toBe("No active lease ends in the next 90 days.");
+  });
+
+  it("leases expiring: never an owner without a seat, and needs the leases module", () => {
+    expect(answer("Which leases are expiring soon?", { org, leases }, owner)).toEqual([]);
+    expect(answer("Which leases are expiring soon?", { org: { modules: { leases: false } }, leases }, admin)).toEqual([]);
+  });
+
+  const bills = [
+    { id: "e1", title: "December mowing", vendor: "Harbor Landscaping", amount: "1200", status: "submitted", expense_date: "2026-12-01" },
+    { id: "e2", title: "Elevator service", vendor: "Lift Co", amount: "800", status: "approved", expense_date: "2026-12-05" },
+    { id: "e3", title: "Paid already", vendor: "Water", amount: "300", status: "paid", expense_date: "2026-11-20" },
+  ];
+
+  it("bills due: unpaid bills, approved ones first, for money staff", () => {
+    const [a] = answer("Which vendor bills are due?", { org, bills }, admin);
+    expect(a).toMatchObject({ intent: "bills_due", title: "Unpaid bills", to: "/admin/expenses" });
+    expect(a!.text).toBe(
+      "2 unpaid, $2,000.00 in all; 1 approved to pay. Lift Co $800.00 (approved, to pay); Harbor Landscaping $1,200.00 (waiting on approval).",
+    );
+    expect(answer("Which vendor bills are due?", { org, bills }, owner)).toEqual([]);
+    expect(answer("Which vendor bills are due?", { org, bills: [] }, board)[0]!.text).toBe("No bill is waiting to be paid.");
+  });
+
+  it("open violations: the violations alone, not every open request", () => {
+    const openRequests = [
+      { id: "r1", title: "Roof leak", status: "open", type: "maintenance" },
+      { id: "r2", title: "Trash bins left out", status: "open", type: "violation" },
+    ];
+    const [a] = answer("Which violations are open?", { org, openRequests }, admin);
+    expect(a).toMatchObject({ title: "Open violations", text: "1 open: Trash bins left out (open)." });
+    expect(answer("Which requests are open?", { org, openRequests }, admin)[0]!.text).toBe("2 open: Roof leak (open); Trash bins left out (open).");
+    expect(answer("Which violations are open?", { org, openRequests: [openRequests[0]!] }, admin)[0]!.text).toBe("No violation is open.");
+  });
+});

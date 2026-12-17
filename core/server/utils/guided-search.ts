@@ -17,6 +17,8 @@ import type { PassageLimits, ScoredPassage } from "#core/shared/search/passages"
 import { searchResults } from "#core/shared/search/results";
 import { searchViewerFrom, type SearchViewer } from "#core/shared/search/viewer";
 import { featureIsOn } from "#core/shared/features/feature-state";
+import { modeOfOrg } from "#core/shared/billing/stripe-mode";
+import { isStripeLiveMode } from "./stripe";
 import { standingFor } from "#core/shared/members/residency";
 import type { Actor } from "#core/shared/permissions";
 import { accessSnapshot, batchWithAccessSnapshot } from "./access-snapshot";
@@ -57,6 +59,8 @@ export async function runGuidedSearch(
   if (opts.groups === false) for (const def of SEARCH_GROUPS) delete specs[groupKey(def.key)];
   for (const key of extraKeys) specs[`x_${key}`] = opts.extra![key]!;
   const read = Object.keys(specs).length ? await readRows(event, orgId, specs) : {};
+  // Which Stripe rows are this community's money (the Money hub's rule), for the collected answer.
+  if (read.org?.[0]) read.org[0] = { ...read.org[0], stripe_mode: modeOfOrg(read.org[0], isStripeLiveMode()) };
 
   // Answered from the snapshot the batch brought along.
   const actors = await resolveActors(event, orgId);
