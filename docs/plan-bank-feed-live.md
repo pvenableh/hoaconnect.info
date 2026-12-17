@@ -127,7 +127,7 @@ five `financial_connections.account.*` events to the platform webhook endpoints,
 
 Model: H = Haiku, S = Sonnet, O = Opus. "Stop" waits for Peter. No package runs on Fable.
 
-**Status (2026-12-17):** done: 0.1 `fa09e532`, 0.2 `b784d213`, 1.1 `cb7e35ea`, 2.1 `22a69162`, 2.2 `fd4f8561`, 3.1 `de32cd1c`, 3.2 `4b0e8562`, 4.1 `7ae00b47`, 5.1 `0959537a`, 5.1b `ec2dee20` (Peter: one stopped account shows Reconnect naming it), 5.2 `f0f4f7f2`. Waiting for Peter: 0.3 (Stripe registration and events) and 5.3 (first live bank). Phase P not run.
+**Status (2026-12-17):** done: 0.1 `fa09e532`, 0.2 `b784d213`, 1.1 `cb7e35ea`, 2.1 `22a69162`, 2.2 `fd4f8561`, 3.1 `de32cd1c`, 3.2 `4b0e8562`, 4.1 `7ae00b47`, 5.1 `0959537a`, 5.1b `ec2dee20` (Peter: one stopped account shows Reconnect naming it), 5.2 `f0f4f7f2`. 0.3 done by Peter. 5.3 waits for Peter: it runs on 1033 Lenox (real members; nothing may email them) once he has the bank sign-in; 1033 must move from `records` to Track first. Deployed as `2.4.29c5bd8`. Phase P not run.
 
 ### Phase 0 — decisions and spec
 
