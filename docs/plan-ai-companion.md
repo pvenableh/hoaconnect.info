@@ -184,6 +184,7 @@ Nothing under `app/components/ui/` is touched. New parts are built from the `App
 ### Progress
 
 - C1: merged (`e6c1a001`). Dry run: 40 changes (2 collections, 29 fields, 9 relations). **Not applied.** After the apply: `pnpm generate:types`, diff against the hand-written types, then `pnpm snapshot:layout`.
+- C6: merged (`70fbaa9e`, `a92e0c55`). 24 spend marks, 5 free marks, `audit:ai-marks` at zero. The panel has not been looked at in a browser; C12 walks it.
 
 ### What differs from this plan
 
@@ -191,6 +192,7 @@ Nothing under `app/components/ui/` is touched. New parts are built from the `App
 - C6 to C10 need no new schema, so they go ahead while C1 waits for its apply. C2 to C5 and C11 follow it.
 - `ai_background_daily_cap` is in credits per UTC day. Empty means 40 credits ($0.04) for each active staff member; 0 stops it. C11's guard must read it that way.
 - `written_by` is `person` or `assistant`; §4 gave no values.
+- C6: "Start fresh" carries the person's last three questions, not a summary, so no paid call hides behind it. Publishing a document or report spends about a credit on search indexing and is left unmarked: nobody asked for AI there.
 
 ## 7. How it is run
 
