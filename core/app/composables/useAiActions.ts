@@ -73,7 +73,7 @@ export function useAiActions(orgId: Ref<string | null | undefined>) {
     loading.value = true;
     try {
       const res = await $fetch<{ actions: AiActionRow[] }>("/api/ai/actions", {
-        query: { orgId: orgId.value, limit: 200, ...opts },
+        query: { orgId: orgId.value, ...opts },
       });
       actions.value = res.actions || [];
     } catch {

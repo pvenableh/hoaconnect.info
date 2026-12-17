@@ -33,7 +33,7 @@ describe("parseWaitingScope", () => {
     expect(parseWaitingScope({ entityType: "project", entityId: "p1", route: "/admin/requests" })).toMatchObject({ kind: "entity" });
   });
   it("is an area from the route", () => {
-    expect(parseWaitingScope({ route: "/admin/requests/123" })).toMatchObject({ kind: "area", entityTypes: ["request"] });
+    expect(parseWaitingScope({ route: "/admin/requests/123" })).toMatchObject({ kind: "area", entityTypes: expect.arrayContaining(["request"]) });
     expect(parseWaitingScope({ route: "/admin/communications" })).toMatchObject({ kind: "area", actionTypes: expect.arrayContaining(["send_email"]) });
     expect(parseWaitingScope({ route: "/admin/settings" })).toEqual({ kind: "none" });
     expect(parseWaitingScope({ route: "/admin" })).toEqual({ kind: "all" });
@@ -50,6 +50,54 @@ describe("parseWaitingScope", () => {
     ]) {
       expect(parseWaitingScope(input)).toBeNull();
     }
+  });
+});
+
+/** A small reading of the Directus filter forms the scope uses, over a card. */
+function passes(row: Record<string, any>, filter: any): boolean {
+  return Object.entries(filter).every(([k, c]: [string, any]) => {
+    if (k === "_and") return c.every((f: any) => passes(row, f));
+    if (k === "_or") return c.some((f: any) => passes(row, f));
+    const v = row[k];
+    if (c._null !== undefined) return (v === null || v === undefined) === c._null;
+    if (c._eq !== undefined) return String(v) === String(c._eq);
+    if (c._in !== undefined) return c._in.includes(v);
+    throw new Error(`unread filter ${k}`);
+  });
+}
+
+describe("an area's filter and its test agree, null-entity cards included", () => {
+  const types = ["create_task", "assign_vendor", "set_due_date", "schedule_meeting", "create_request", "log_violation", "update_request_status", "assign_request", "update_member_field", "add_comment", "send_email", "post_announcement", "notify_board"];
+  const entities = [null, "request", "violation", "project", "task", "meeting", "member", "vendor", "channel"];
+  const routes = ["/admin/requests", "/admin/projects", "/admin/meetings", "/admin/members", "/admin/vendors", "/admin/communications"];
+  it.each(routes)("%s", (route) => {
+    const scope = parseWaitingScope({ route })!;
+    const base = { organization: "o", status: "pending" };
+    for (const action_type of types) {
+      for (const entity_type of entities) {
+        const card = { ...base, action_type, entity_type };
+        expect(passes(card, { organization: { _eq: "o" }, status: { _eq: "pending" }, ...waitingScopeFilter(scope) }), `${action_type}/${entity_type}`).toBe(
+          inWaitingScope(card, scope),
+        );
+      }
+    }
+  });
+  it("puts a card made from general chat on the page it belongs to", () => {
+    const here = (route: string, action_type: string) => inWaitingScope({ action_type, entity_type: null }, parseWaitingScope({ route })!);
+    expect(here("/admin/projects", "create_task")).toBe(true);
+    expect(here("/admin/tasks", "create_task")).toBe(true);
+    expect(here("/admin/meetings", "schedule_meeting")).toBe(true);
+    expect(here("/admin/requests", "create_request")).toBe(true);
+    expect(here("/admin/requests", "log_violation")).toBe(true);
+    expect(here("/admin/members", "update_member_field")).toBe(true);
+    expect(here("/admin/meetings", "create_task")).toBe(false);
+  });
+  it("keeps a card about a record on that record's area, whatever its action", () => {
+    expect(inWaitingScope({ action_type: "create_task", entity_type: "request" }, parseWaitingScope({ route: "/admin/requests" })!)).toBe(true);
+    expect(inWaitingScope({ action_type: "create_task", entity_type: "request" }, parseWaitingScope({ route: "/admin/projects" })!)).toBe(false);
+  });
+  it("has no cards for money, documents or settings", () => {
+    for (const route of ["/admin/payments", "/admin/documents", "/admin/settings"]) expect(parseWaitingScope({ route })).toEqual({ kind: "none" });
   });
 });
 

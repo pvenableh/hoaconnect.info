@@ -28,19 +28,35 @@ export type WaitingScope =
   /** One record. */
   | { kind: "entity"; entityType: string; entityId: string }
   /** An area of the app: proposals about these kinds of record, or of these kinds of action. */
-  | { kind: "area"; area: string; entityTypes?: string[]; actionTypes?: string[] }
+  | { kind: "area"; area: string; entityTypes?: string[]; actionTypes: string[] }
   /** An area no proposal belongs to: nothing to count, nothing to read. */
   | { kind: "none" };
 
-/** Route scope (`deriveRouteFocus`) → what proposals belong to it. Absent scopes cover the whole community. */
-const AREAS: Record<string, { entityTypes?: string[]; actionTypes?: string[] } | "none"> = {
-  requests: { entityTypes: ["request"] },
-  work: { entityTypes: ["project", "task"] },
-  governance: { entityTypes: ["meeting"] },
-  people: { entityTypes: ["member", "vendor"] },
-  money: { entityTypes: ["payment_request"] },
-  documents: { entityTypes: ["document"] },
+/**
+ * Route scope (`deriveRouteFocus`) → what proposals belong to it. A proposal is
+ * in an area when its record is of one of the area's kinds, OR when it carries
+ * no record at all (made from general chat, about something new) and its action
+ * is one of the area's kinds. `communications` goes by action alone, whatever
+ * the record. Scopes absent here cover the whole community; "none" has no cards.
+ * Record kinds are the ones proposals carry: `entityRefFor` writes request,
+ * member, project and task, and a page's own word (meeting, vendor, channel,
+ * violation, ticket) otherwise. Money and documents have no proposal of their own.
+ */
+interface AreaDef {
+  entityTypes?: string[];
+  actionTypes: string[];
+}
+const AREAS: Record<string, AreaDef | "none"> = {
+  requests: {
+    entityTypes: ["request", "violation", "ticket"],
+    actionTypes: ["create_request", "log_violation", "update_request_status", "assign_request"],
+  },
+  work: { entityTypes: ["project", "task"], actionTypes: ["create_task", "assign_vendor", "set_due_date"] },
+  governance: { entityTypes: ["meeting"], actionTypes: ["schedule_meeting"] },
+  people: { entityTypes: ["member", "vendor"], actionTypes: ["update_member_field"] },
   communications: { actionTypes: [...OUTBOUND_ACTION_TYPES] },
+  money: "none",
+  documents: "none",
   settings: "none",
 };
 
@@ -88,9 +104,14 @@ export function waitingScopeFilter(scope: WaitingScope): Record<string, unknown>
     case "entity":
       return { entity_type: { _eq: scope.entityType }, entity_id: { _eq: scope.entityId } };
     case "area":
-      return scope.entityTypes
-        ? { entity_type: { _in: scope.entityTypes } }
-        : { action_type: { _in: scope.actionTypes ?? [] } };
+      // Keys beside `organization` and `status` are ANDed with them: this only narrows.
+      if (!scope.entityTypes) return { action_type: { _in: scope.actionTypes } };
+      return {
+        _or: [
+          { entity_type: { _in: scope.entityTypes } },
+          { _and: [{ entity_type: { _null: true } }, { action_type: { _in: scope.actionTypes } }] },
+        ],
+      };
     default:
       return {};
   }
@@ -113,9 +134,10 @@ export function inWaitingScope(card: WaitingCard, scope: WaitingScope): boolean 
     case "entity":
       return card.entity_type === scope.entityType && String(card.entity_id ?? "") === scope.entityId;
     case "area":
-      return scope.entityTypes
-        ? !!card.entity_type && scope.entityTypes.includes(card.entity_type)
-        : (scope.actionTypes ?? []).includes(card.action_type);
+      if (!scope.entityTypes) return scope.actionTypes.includes(card.action_type);
+      return card.entity_type
+        ? scope.entityTypes.includes(card.entity_type)
+        : scope.actionTypes.includes(card.action_type);
   }
 }
 

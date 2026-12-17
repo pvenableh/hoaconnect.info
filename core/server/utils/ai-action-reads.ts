@@ -49,6 +49,20 @@ export function actionListSpec(orgId: string, q: ActionListQuery): ReadSpec {
   };
 }
 
+/** Most pending proposals one read returns: every one a community has waiting, in practice. */
+export const PENDING_LIST_LIMIT = 500;
+
+/**
+ * The feed with no status asked for: EVERY pending proposal, plus the latest
+ * of the rest, so a long history never hides a card that is counted as waiting.
+ * Two specs in one batch, so still one request.
+ */
+export function actionFeedSpecs(orgId: string, q: ActionListQuery): { rows: ReadSpec; pending: ReadSpec } {
+  const rows = actionListSpec(orgId, q);
+  rows.filter = { ...actionListFilter(orgId, q), status: { _neq: "pending" } };
+  return { rows, pending: { ...actionListSpec(orgId, { ...q, status: "pending" }), limit: PENDING_LIST_LIMIT } };
+}
+
 /**
  * How many of the community's proposals await approval (the launcher badge),
  * or, given a scope, how many of those belong to one record or area. The

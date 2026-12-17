@@ -5,7 +5,7 @@
 
 import { readItems } from "@directus/sdk";
 import { parseActionPreview } from "#core/shared/ai/actions";
-import { actionListFilter, actionListLimit, actionListSpec } from "#core/server/utils/ai-action-reads";
+import { PENDING_LIST_LIMIT, actionFeedSpecs, actionListFilter, actionListLimit, actionListSpec } from "#core/server/utils/ai-action-reads";
 
 export default defineEventHandler(async (event) => {
   await requireUserSession(event);
@@ -15,26 +15,41 @@ export default defineEventHandler(async (event) => {
   // The feed and the caller's standing as ONE request (ai-action-reads.ts);
   // the gate then answers from the cached standing and refuses before any of
   // these rows is used. A failed batch reads on its own below, as before.
-  const batched = await batchWithAccessSnapshot(event, orgId, { al_rows: actionListSpec(orgId, q) }).catch(() => null);
+  // With no status asked for, every pending card is listed and the latest of
+  // the rest after it: a long history cannot hide a card the count includes.
+  const feed = !q.status;
+  const specs = feed
+    ? (() => {
+        const f = actionFeedSpecs(orgId, q);
+        return { al_rows: f.rows, al_pending: f.pending };
+      })()
+    : { al_rows: actionListSpec(orgId, q) };
+  const batched = await batchWithAccessSnapshot(event, orgId, specs).catch(() => null);
   await requireOrgComposeAccess(event, orgId);
   await requireAiAccess(event, "notices", orgId);
 
-  const rows = batched
-    ? batched.al_rows
-    : ((await getTypedDirectus().request(
-        readItems("ai_actions", {
-          filter: actionListFilter(orgId, q) as any,
-          fields: [
-            "id", "action_type", "status", "category", "risk", "outbound",
-            "payload", "preview", "result", "error_message", "title",
-            "entity_type", "entity_id", "date_created", "date_updated",
-            { requested_by: ["first_name", "last_name"] },
-            { approved_by: ["first_name", "last_name"] },
-          ],
-          sort: ["-date_created"],
-          limit: actionListLimit(q),
-        })
-      )) as any[]);
+  const fields = [
+    "id", "action_type", "status", "category", "risk", "outbound",
+    "payload", "preview", "result", "error_message", "title",
+    "entity_type", "entity_id", "date_created", "date_updated",
+    { requested_by: ["first_name", "last_name"] },
+    { approved_by: ["first_name", "last_name"] },
+  ] as any;
+  const read = async (filter: Record<string, unknown>, limit: number) =>
+    (await getTypedDirectus().request(
+      readItems("ai_actions", { filter: filter as any, fields, sort: ["-date_created"], limit })
+    )) as any[];
+
+  let rows: any[];
+  if (batched) {
+    rows = feed ? [...(batched as any).al_pending, ...batched.al_rows] : batched.al_rows;
+  } else if (feed) {
+    const pending = await read(actionListFilter(orgId, { ...q, status: "pending" }), PENDING_LIST_LIMIT);
+    const rest = await read({ ...actionListFilter(orgId, q), status: { _neq: "pending" } }, actionListLimit(q));
+    rows = [...pending, ...rest];
+  } else {
+    rows = await read(actionListFilter(orgId, q), actionListLimit(q));
+  }
 
   // `preview` is a `text` column, so Directus hands it back as a JSON STRING
   // while `payload` and `result` (real json columns) come back as objects —

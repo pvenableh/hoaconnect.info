@@ -70,10 +70,11 @@ const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString
 
 function matches(row: any, filter: any): boolean {
   if (!filter) return true;
-  if (Array.isArray(filter._and)) return filter._and.every((f: any) => matches(row, f));
   return Object.entries(filter).every(([field, cond]: [string, any]) => {
-    if (field === "_and") return true;
+    if (field === "_and") return (cond as any[]).every((f: any) => matches(row, f));
+    if (field === "_or") return (cond as any[]).some((f: any) => matches(row, f));
     const v = row[field];
+    if (cond?._null !== undefined) return (v === null || v === undefined) === cond._null;
     if (cond?._eq !== undefined) return String(v) === String(cond._eq);
     if (cond?._neq !== undefined) return String(v) !== String(cond._neq);
     if (cond?._in !== undefined) return (cond._in as any[]).map(String).includes(String(v));
@@ -713,7 +714,23 @@ describe("GET /api/ai/actions", () => {
     });
     const handler = await loadFeed();
     await handler({ __query: { orgId: HOME } });
-    expect(seen).toEqual([["al_rows"]]);
+    expect(seen).toEqual([["al_rows", "al_pending"]]);
+  });
+
+  it("lists every pending card however long the history is", async () => {
+    const old = { ...pendingAction(), date_created: daysAgo(100) };
+    const history = Array.from({ length: 80 }, () => ({ ...pendingAction(), status: "executed", date_created: daysAgo(1) }));
+    rows.ai_actions = [...history, old];
+    const handler = await loadFeed();
+    const res = await handler({ __query: { orgId: HOME } });
+    expect(res.actions[0].id).toBe(old.id);
+    expect(res.actions).toHaveLength(51);
+    // And the same when the batch is down and each part is read on its own.
+    vi.stubGlobal("batchWithAccessSnapshot", async () => {
+      throw new Error("graphql down");
+    });
+    const alone = await (await loadFeed())({ __query: { orgId: HOME } });
+    expect(alone.actions.map((a: any) => a.id)).toEqual(res.actions.map((a: any) => a.id));
   });
 
   it("answers the same, read on its own, when the batch fails", async () => {
@@ -905,12 +922,17 @@ describe("GET /api/ai/actions/pending-count — scoped", () => {
       card({ action_type: "send_email", outbound: true }),
       card({ status: "executed", entity_type: "request", entity_id: "r1" }),
       card({ organization: OTHER, entity_type: "request", entity_id: "r1" }),
+      // Made from general chat, about something new: no record, so the action says where it belongs.
+      card({ action_type: "create_request" }),
+      card({ action_type: "create_task" }),
+      card({ organization: OTHER, action_type: "create_task" }),
+      card({ status: "executed", action_type: "create_task" }),
     ];
   });
 
   it("counts the whole community with no scope, and only its own pending rows", async () => {
     const res = await (await loadCount())({ __query: { orgId: HOME } });
-    expect(res.count).toBe(5);
+    expect(res.count).toBe(7);
   });
 
   it("counts within one record", async () => {
@@ -926,11 +948,18 @@ describe("GET /api/ai/actions/pending-count — scoped", () => {
 
   it("counts within an area by its route, and the community's outbound for communications", async () => {
     const handler = await loadCount();
-    expect((await handler({ __query: { orgId: HOME, route: "/admin/requests" } })).count).toBe(3);
-    expect((await handler({ __query: { orgId: HOME, route: "/admin/projects/p1?tab=files" } })).count).toBe(1);
+    expect((await handler({ __query: { orgId: HOME, route: "/admin/requests" } })).count).toBe(4);
+    expect((await handler({ __query: { orgId: HOME, route: "/admin/projects/p1?tab=files" } })).count).toBe(2);
     expect((await handler({ __query: { orgId: HOME, route: "/admin/communications" } })).count).toBe(1);
     // A hub with no area of its own is the whole community.
-    expect((await handler({ __query: { orgId: HOME, route: "/admin" } })).count).toBe(5);
+    expect((await handler({ __query: { orgId: HOME, route: "/admin" } })).count).toBe(7);
+  });
+
+  it("never lets an area widen the count past this community's pending rows", async () => {
+    const handler = await loadCount();
+    // The other community's null-entity create_task and the executed one match the area's own test, and are not counted.
+    expect((await handler({ __query: { orgId: HOME, route: "/admin/tasks" } })).count).toBe(2);
+    expect((await handler({ __query: { orgId: OTHER, route: "/admin/tasks" } }).catch(() => ({ count: -1 }))).count).toBe(-1);
   });
 
   it("answers an area no proposal belongs to with zero, and reads nothing", async () => {
