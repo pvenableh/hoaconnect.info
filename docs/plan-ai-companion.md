@@ -1,6 +1,6 @@
 # Plan — Assistant companion: the assistant remembers, learns and follows through, as Earnest's does
 
-> Drafted 2026-12-16 on `main` at `96080f94`. Status: **in progress; C1 applied 2026-12-17, C2 to C10 merged, C11 next**.
+> Drafted 2026-12-16 on `main` at `96080f94`. Status: **done 2026-12-17 on local main, not pushed; walk notes and open items under Progress**.
 > Ported from Earnest (`~/Sites/earnest/earnest`), cut down to what an HOA board needs.
 > Run by its own conductor, from `main`, one package per commit, one nested session per package.
 > Models: Sonnet builds; Opus conducts and reviews; Haiku for doc and mechanical work. **No Fable.**
@@ -194,6 +194,11 @@ Nothing under `app/components/ui/` is touched. New parts are built from the `App
 - C5: merged (`cd4b03f0`). Not looked at in a browser; C12 walks remember, undo, share, forget and switch-off at 375px and desktop.
 - C10: merged (`8a1de472`, `cf0b8117`, `1ed7be9f`, `b23c88cc`). Not tried in Safari or Chrome.
 - C11: built on `companion/c11`; no real batch has been sent (needs a key).
+
+- C11: merged (`c88d2e32`, `2da55231`).
+- C12: an independent Opus review found 11 defects, all fixed (`8dd699a5` and the background fix commit): the shared answer cache no longer stores person-shaped answers (so a community with memories rarely uses it), "remember" always reaches the model, officers are the four offices, Undo is safe on repeats and corrections, Learned overnight clears once seen, Keep This to Me follows the forget window, the background switch and cap are in Setup › Modules, resident-page conversations are never learned from, batch spend is recorded before sending, a failed read no longer drops paid answers, money memories stay out of the background prompt. Demo seed round added and run on both demo communities. Full suite 968 files / 15,012 tests, typecheck clean, lint 0 errors (66 warnings), 34/34 audits.
+- C12 walk (2026-12-17, demo admin, Harborview Lofts): Account › Assistant (How it talks, What the assistant remembers with both lists and the management line, Lessons with the two seeded lessons) right on desktop and at 375px with no sideways scroll. Home greeting shows on desktop ("There are 14 things that need you. 4 are from your assistant."). Summon mark reads "4 waiting. Review" and opens the Waiting list: letter card with Copy, the outbound note, Skip keeps the card with the four Why? chips, a reason shows "Noted. The assistant will learn from it." Setup › Modules shows the memory switch, the background switch and the cap with its copy.
+- C12 walk, open: (1) at 375px the page header hides its description, so phones never see the greeting; (2) a schedule card shows its meeting date raw (`2027-01-07T18:00:00.000Z`); (3) after Skip, "Not done. Nothing was changed." shows twice (banner and card); (4) `/dashboard` returns a 500 in server render (`app/pages/dashboard.vue:28`, `navigateTo` after an `await` in a watcher), not companion work. Not walked: a memory receipt, the speaker and microphone, and the awareness source, all of which need a real model reply; Safari and Chrome dictation.
 
 ### What differs from this plan
 
