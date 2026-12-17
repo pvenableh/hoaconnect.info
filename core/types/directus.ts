@@ -4274,6 +4274,8 @@ export interface PaymentTransaction {
 	dedupe_key?: string | null;
 	/** @description When the money is in the Stripe balance, from the balance transaction. */
 	available_on?: string | null;
+	/** @description Stripe's balance transaction (txn_…) for this payment. */
+	balance_transaction?: string | null;
 }
 
 export interface PhoneAccount {
