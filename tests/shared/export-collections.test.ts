@@ -307,7 +307,7 @@ describe("tiers", () => {
   it("exports connections to the full tier only, never their sealed credentials", () => {
     const connections = entryFor("hoa_connections")!;
     expect(connections.tiers).toEqual(["full"]);
-    expect([...(connections.omit ?? [])].sort()).toEqual(["key_version", "secret", "secret_hint", "sync_cursor"]);
+    expect([...(connections.omit ?? [])].sort()).toEqual(["deactivates_on", "key_version", "last_attempt_at", "secret", "secret_hint", "sync_cursor", "syncing_since"]);
     // Who looked at which photo stays with the board's own copy.
     expect(entryFor("hoa_connection_views")!.tiers).toEqual(["full"]);
   });

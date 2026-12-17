@@ -26,12 +26,14 @@ export type ConnectionCategory = (typeof CONNECTION_CATEGORIES)[number];
  *   swiftlane  door access (https://admin.swiftlane.com/api/v1/), step 3
  *   verkada    cameras (Decided 1), step 5
  *   plaid      bank feeds (docs/spec-bank-accounts.md), bank_feed only
+ *   stripe_fc  bank feeds through Stripe Financial Connections
+ *              (docs/spec-bank-feed-stripe.md), bank_feed only
  *   quickbooks QuickBooks Online (docs/spec-quickbooks.md), accounting only;
  *              its credentials come only from Intuit's sign-in
  *   demo       fixed sample data, no network (core/server/connections/demo.ts);
  *              it serves every category
  */
-export const CONNECTION_PROVIDERS = ["swiftlane", "verkada", "plaid", "quickbooks", "demo"] as const;
+export const CONNECTION_PROVIDERS = ["swiftlane", "verkada", "plaid", "stripe_fc", "quickbooks", "demo"] as const;
 export type ConnectionProvider = (typeof CONNECTION_PROVIDERS)[number];
 
 /** The categories each provider serves. */
@@ -39,6 +41,7 @@ export const PROVIDER_CATEGORIES: Readonly<Record<ConnectionProvider, readonly C
   swiftlane: Object.freeze(["access_control"] as const),
   verkada: Object.freeze(["cameras"] as const),
   plaid: Object.freeze(["bank_feed"] as const),
+  stripe_fc: Object.freeze(["bank_feed"] as const),
   quickbooks: Object.freeze(["accounting"] as const),
   demo: Object.freeze(["access_control", "cameras", "bank_feed", "accounting"] as const),
 });
@@ -48,6 +51,7 @@ export const PROVIDER_LABELS: Readonly<Record<ConnectionProvider, string>> = Obj
   swiftlane: "Swiftlane",
   verkada: "Verkada",
   plaid: "Plaid (bank feed)",
+  stripe_fc: "Stripe (bank feed)",
   quickbooks: "QuickBooks Online",
   demo: "Demo (sample data)",
 });

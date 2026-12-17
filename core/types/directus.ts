@@ -1210,7 +1210,7 @@ export interface HoaConnection {
 	/** @description What the Building access page reads it as. One monthly add-on per category. @required */
 	category: 'access_control' | 'cameras' | 'bank_feed' | 'accounting';
 	/** @description The adapter (core/server/connections/). One per community and provider (checked by the route). @required */
-	provider: 'swiftlane' | 'verkada' | 'demo' | 'plaid' | 'quickbooks';
+	provider: 'swiftlane' | 'verkada' | 'demo' | 'plaid' | 'quickbooks' | 'stripe_fc';
 	/** @description "Front entrance", shown to admins. At most 80 characters. @required */
 	label: string;
 	/** @description Failing: a read failed for an auth reason; an admin replaces the credentials. Paused: by an admin or because the add-on was turned off. @required */
@@ -1238,6 +1238,12 @@ export interface HoaConnection {
 	/** @description Plaid transactions sync cursor. Never exported. */
 	sync_cursor?: string | null;
 	last_synced_at?: string | null;
+	/** @description Set while a sync runs, so a second one waits. */
+	syncing_since?: string | null;
+	/** @description The last sync attempt, whether or not it worked. */
+	last_attempt_at?: string | null;
+	/** @description When the bank connection expires unless an admin reconnects it. */
+	deactivates_on?: string | null;
 }
 
 export interface HoaConnectionView {

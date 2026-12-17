@@ -150,6 +150,7 @@
     "create:funds-dedupe": "dotenv -- tsx scripts/create-funds-dedupe-keys.ts",
     "create:receivables": "dotenv -- tsx scripts/create-receivables.ts",
     "create:bank": "dotenv -- tsx scripts/create-bank-feed.ts",
+    "add:bank-stripe": "dotenv -- tsx scripts/add-bank-stripe.ts",
     "add:payment-names": "dotenv -- tsx scripts/add-payment-names.ts",
     "add:desk-fields": "dotenv -- tsx scripts/add-desk-fields.ts",
     "add:pay-link-fields": "dotenv -- tsx scripts/add-pay-link-fields.ts",

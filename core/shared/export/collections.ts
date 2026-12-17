@@ -342,7 +342,7 @@ export const EXPORT_MAP: readonly ExportEntry[] = [
   // keeps each connection's settings, never a usable token. The view log is
   // full only: the shareable copy does not carry who looked at which photo.
   direct("hoa_connections", "Building access and camera connections", FULL_ONLY, {
-    omit: ["secret", "secret_hint", "key_version", "sync_cursor"],
+    omit: ["secret", "secret_hint", "key_version", "sync_cursor", "syncing_since", "last_attempt_at", "deactivates_on"],
   }),
   direct("hoa_connection_views", "Building access and camera view log", FULL_ONLY),
   // Phone line (docs/spec-phone-line.md, 4.5): the board's own copy keeps the
