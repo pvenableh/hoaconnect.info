@@ -28,12 +28,35 @@ function sayDate(year: string, month: string, day: string): string | null {
   return `${MONTHS[m - 1]} ${d}, ${year}`;
 }
 
-function sayMoney(whole: string, cents?: string): string {
+const NUM = String.raw`(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?`;
+// An amount only when ALL of it is understood: "$1.2 million", "$250K", "-$50", "($50)",
+// "$500-$750", "$1.5-2 million". Anything else is left as written, never half rewritten.
+const MONEY = new RegExp(
+  String.raw`(?<![\w$.\-–])(\()?(-)?\$(${NUM})(?:\s*[-–]\s*\$?(${NUM}))?(?:(\s?(?:thousand|million|billion))|(bn|mm|[kmb]))?(\))?(?![\w$]|[.,]\d)`,
+  "gi",
+);
+const SCALE_WORD: Record<string, string> = { k: "thousand", thousand: "thousand", m: "million", mm: "million", million: "million", b: "billion", bn: "billion", billion: "billion" };
+
+const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
+
+function sayMoney(all: string, open: string | undefined, neg: string | undefined, a: string, b: string | undefined, word: string | undefined, short: string | undefined, close: string | undefined): string {
+  if (!!open !== !!close) return all;
+  const sign = neg || open ? "negative " : "";
+  const scale = (word?.trim() || short || "").toLowerCase();
+  if (scale) return `${sign}${a}${b ? ` to ${b}` : ""} ${SCALE_WORD[scale]} dollars`;
+  if (b) {
+    // A range without a scale: whole dollars only.
+    return a.includes(".") || b.includes(".") ? all : `${sign}${a} to ${b} dollars`;
+  }
+  const [whole, dec] = a.split(".") as [string, string | undefined];
   const dollars = Number(whole.replace(/,/g, ""));
-  const unit = dollars === 1 ? "dollar" : "dollars";
-  const c = cents ? Number(cents) : 0;
-  if (!c) return `${whole} ${unit}`;
-  return `${whole} ${unit} and ${c} ${c === 1 ? "cent" : "cents"}`;
+  if (dec === undefined) return `${sign}${whole} ${plural(dollars, "dollar", "dollars")}`;
+  // One decimal or three are not cents: left as written.
+  if (dec.length !== 2) return all;
+  const cents = Number(dec);
+  if (!cents) return `${sign}${whole} ${plural(dollars, "dollar", "dollars")}`;
+  if (!dollars) return `${sign}${cents} ${plural(cents, "cent", "cents")}`;
+  return `${sign}${whole} ${plural(dollars, "dollar", "dollars")} and ${cents} ${plural(cents, "cent", "cents")}`;
 }
 
 /** The reply as words: no markdown, no citation tokens, no links; money and dates spelled out. */
@@ -55,7 +78,7 @@ export function speechText(markdown: string): string {
   // Line markers: headings, quotes, list bullets and numbers, rules, table pipes.
   s = s.replace(/^\s{0,3}#{1,6}\s+/gm, "");
   s = s.replace(/^\s{0,3}>\s?/gm, "");
-  s = s.replace(/^\s*([-*+•]|\d+[.)])\s+/gm, "");
+  s = s.replace(/^\s*([-*+•]|\d{1,3}[.)])\s+/gm, "");
   s = s.replace(/^\s*([-*_]\s*){3,}$/gm, "");
   s = s.replace(/^[ \t]*\|?[ \t:|-]+\|[ \t:|-]*$/gm, "");
   s = s.replace(/[ \t]*\|[ \t]*/g, ", ").replace(/^, |, $/gm, "");
@@ -69,11 +92,11 @@ export function speechText(markdown: string): string {
 
   s = s.replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">");
 
-  // Money: $1,250.50 → "1,250 dollars and 50 cents".
-  s = s.replace(/\$\s?(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{2}))?(?!\d)/g, (_all, whole: string, cents?: string) => sayMoney(whole, cents));
+  // Money, only when the whole amount is understood.
+  s = s.replace(MONEY, sayMoney);
   // Dates: 2026-12-15 and 12/15/2026 → "December 15, 2026".
-  s = s.replace(/\b(\d{4})-(\d{2})-(\d{2})\b/g, (all, y: string, m: string, d: string) => sayDate(y, m, d) ?? all);
-  s = s.replace(/\b(\d{1,2})\/(\d{1,2})\/(\d{4})\b/g, (all, m: string, d: string, y: string) => sayDate(y, m, d) ?? all);
+  s = s.replace(/(?<![\w.\-/])(\d{4})-(\d{2})-(\d{2})(?![\w\-/]|[.:]\d)/g, (all, y: string, m: string, d: string) => sayDate(y, m, d) ?? all);
+  s = s.replace(/(?<![\w.\-/])(\d{1,2})\/(\d{1,2})\/(\d{4})(?![\w\-/]|[.:]\d)/g, (all, m: string, d: string, y: string) => sayDate(y, m, d) ?? all);
   s = s.replace(/§\s*/g, "section ").replace(/(\d)\s*%/g, "$1 percent").replace(/\s&\s/g, " and ");
   // Emoji are read as their names, which is never wanted.
   s = s.replace(/[\p{Extended_Pictographic}️]/gu, "");
