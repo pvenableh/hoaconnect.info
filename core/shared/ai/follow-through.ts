@@ -127,10 +127,10 @@ export function followThrough(row: FollowRow | null | undefined, opts: FollowOpt
   if (wasUndone(row)) {
     const kind = row.result?._undo?.kind;
     const text = outbound
-      ? "Undone. The draft is removed, and nothing was sent."
+      ? "Undone. The draft was removed, and nothing was sent."
       : kind === "restore"
-        ? "Undone. It is back as it was."
-        : "Undone. What it made is removed.";
+        ? "Undone. It was put back as it was."
+        : "Undone. What it made was removed.";
     return { tone: "stopped", text, next: null };
   }
 
@@ -139,12 +139,12 @@ export function followThrough(row: FollowRow | null | undefined, opts: FollowOpt
 
   switch (type) {
     case "create_task":
-      return done("Done. The task is added.");
+      return done("Done. The task was added.");
     case "add_comment":
-      return done("Done. The note is added.");
+      return done("Done. The note was added.");
     case "create_request": {
       const id = idOf(r.requestId);
-      if (!id) return done("Done. The request is opened.");
+      if (!id) return done("Done. The request was opened.");
       return {
         tone: "next",
         text: "Opened. Next: assign it?",
@@ -152,19 +152,19 @@ export function followThrough(row: FollowRow | null | undefined, opts: FollowOpt
       };
     }
     case "update_request_status":
-      return done(str(r.status) ? `Done. The request is now ${str(r.status).replace(/_/g, " ")}.` : "Done. The request's status is changed.");
+      return done(str(r.status) ? `Done. The request was changed to ${str(r.status).replace(/_/g, " ")}.` : "Done. The request's status was changed.");
     case "assign_request":
-      return done(str(r.assignedTo) ? `Done. It is assigned to ${str(r.assignedTo)}.` : "Done. The request is assigned.");
+      return done(str(r.assignedTo) ? `Done. It was assigned to ${str(r.assignedTo)}.` : "Done. The request was assigned.");
     case "update_member_field":
-      return done(str(r.field) ? `Done. The member's ${str(r.field)} is updated.` : "Done. The member is updated.");
+      return done(str(r.field) ? `Done. The member's ${str(r.field)} was updated.` : "Done. The member was updated.");
     case "log_violation":
-      return done("Logged as an open violation. Nothing has been sent to the member.");
+      return done("Logged as an open violation. Nothing was sent to the member.");
     case "assign_vendor":
-      return done("Done. The vendor is on the project.");
+      return done("Done. The vendor was added to the project.");
     case "set_due_date":
-      return done(str(r.dueDate) ? `Done. The due date is ${str(r.dueDate)}.` : "Done. The due date is set.");
+      return done(str(r.dueDate) ? `Done. The due date was set to ${str(r.dueDate)}.` : "Done. The due date was set.");
     case "schedule_meeting": {
-      const base = "Scheduled, and not published yet.";
+      const base = "Scheduled. It was saved unpublished.";
       if (hasNoticeAlready(row, opts.siblings ?? [])) return done(`${base} The notice is already in this conversation.`);
       if (!opts.canAsk) return done(base);
       return {
@@ -173,49 +173,49 @@ export function followThrough(row: FollowRow | null | undefined, opts: FollowOpt
         next: { kind: "ask", label: "Draft the notice", prompt: noticePrompt(p) },
       };
     }
-    case "send_email": {
+    case "send_email":
+    case "post_announcement":
+    case "notify_board": {
       const id = idOf(r.emailId);
+      const who = type === "send_email" ? "" : type === "post_announcement" ? " to all members" : " to the board members";
+      if (!id) {
+        // An older draft was saved as an announcement, where nothing opens or sends it.
+        return {
+          tone: "waiting",
+          text: "Saved as a draft announcement in the old place. It can't be opened from here.",
+          next: null,
+        };
+      }
       return {
         tone: "waiting",
-        text: "Saved as a draft email. Nothing has been sent. It waits for you to open it and send it.",
-        next: id ? { kind: "open", label: "Open the draft", to: `/admin/communications/${id}` } : null,
+        text: `Saved as a draft email${who}. It goes out only when a person sends it.`,
+        next: { kind: "open", label: "Open the draft", to: `/admin/communications/${id}` },
       };
     }
-    case "post_announcement":
-      return {
-        tone: "waiting",
-        text: "Saved as a draft announcement. Nothing has gone out. It waits for a person to publish it.",
-        next: null,
-      };
-    case "notify_board":
-      return {
-        tone: "waiting",
-        text: "Saved as a draft for the board. Nothing has gone out. It waits for a person to publish it.",
-        next: null,
-      };
     default:
       return null;
   }
 }
 
 /**
- * After Approve Selected: ONE calm line for the whole batch instead of a line
- * per card. It says how many were approved and, if any card has a free next
- * step, names the first one and says why that one. Nothing that spends credits
- * is ever chosen, and nothing is run.
+ * After Approve Selected: the count, and at most one short fact. A free next step
+ * (a page to open) comes first; failing that, a meeting that was left unpublished.
+ * Nothing that spends credits is ever named, and nothing is run.
  */
 export function batchFollowLine(rows: readonly (FollowRow | null | undefined)[]): string {
   const ran = rows.filter((r): r is FollowRow => !!r && r.status === "executed" && !wasUndone(r));
   if (!ran.length) return "";
-  const head = ran.length === 1 ? "Approved 1." : `Approved ${ran.length}.`;
-  const lines = ran.map((r) => ({ row: r, line: followThrough(r, { canAsk: false }) }));
-  if (ran.length === 1) return `${head} ${lines[0]!.line?.text ?? ""}`.trim();
+  const head = `Approved ${ran.length}.`;
+  if (ran.length === 1) return `${head} ${followThrough(ran[0]!, { canAsk: false })?.text ?? ""}`.trim();
 
-  const withNext = lines.filter((l) => l.line?.next?.kind === "open");
-  if (!withNext.length) return `${head} None of them needs anything more.`;
-  const chosen = withNext[0]!;
-  const label = chosen.line!.next!.label.charAt(0).toLowerCase() + chosen.line!.next!.label.slice(1);
-  const name = str(chosen.row.title);
-  const rest = withNext.length > 1 ? "I left the others out so this stays short." : "The others need nothing more.";
-  return `${head} One thing could come next: ${label}${name ? ` (${name})` : ""}. I chose it because it costs nothing and only opens a page. ${rest}`;
+  const open = ran.map((r) => ({ row: r, next: followThrough(r, { canAsk: false })?.next })).find((x) => x.next?.kind === "open");
+  if (open?.next) {
+    const label = open.next.label.charAt(0).toLowerCase() + open.next.label.slice(1);
+    const name = str(open.row.title);
+    return `${head} Next: ${label}${name ? ` (${name})` : ""}.`;
+  }
+  if (ran.some((r) => r.action_type === "schedule_meeting")) {
+    return `${head} ${ran.filter((r) => r.action_type === "schedule_meeting").length > 1 ? "The meetings were" : "The meeting was"} saved unpublished.`;
+  }
+  return head;
 }

@@ -17,7 +17,7 @@
 import { toast } from "vue-sonner";
 import type { AiActionRow, AiBulkResult } from "#core/app/composables/useAiActions";
 import { inWaitingScope, isOutboundType, waitingFirst, type WaitingScope } from "#core/shared/ai/waiting";
-import { batchFollowLine } from "#core/shared/ai/follow-through";
+import { batchFollowLine, followThrough, type FollowNext } from "#core/shared/ai/follow-through";
 import { failureReason } from "#core/shared/failure-reason";
 
 const props = defineProps<{
@@ -30,6 +30,10 @@ const props = defineProps<{
 const emit = defineEmits<{
   /** The cards one Approve Selected ran, so the host does not give each its own next-step line. */
   (e: "batch-approved", ids: string[]): void;
+  /** The card whose line is showing here, or null: the host does not repeat it in History. */
+  (e: "line-shown", id: string | null): void;
+  /** The person pressed a next step. A page opens on its own; a request to the assistant is the host's to run. */
+  (e: "follow", next: FollowNext): void;
 }>();
 
 const scope = computed<WaitingScope>(() => props.scope ?? { kind: "all" });
@@ -44,6 +48,23 @@ const isHere = (a: AiActionRow, i: number) => splitHere.value && i < hereCount.v
 const reachesPeople = (a: AiActionRow) => a.outbound === true || isOutboundType(a.action_type);
 const eligible = computed(() => rows.value.filter((a) => !reachesPeople(a)));
 const heldCount = computed(() => rows.value.length - eligible.value.length);
+
+// The card just decided on this list: its line shows here, where the person pressed,
+// one at a time, until the next decision replaces it or they dismiss it.
+const decidedId = ref<string | null>(null);
+const decidedLine = computed(() => {
+  const row = props.actions.actions.value.find((a) => a.id === decidedId.value);
+  return row ? followThrough(row, { siblings: props.actions.actions.value, canAsk: true, now: Date.now() }) : null;
+});
+watch(
+  () => (decidedLine.value ? decidedId.value : null),
+  (id) => emit("line-shown", id),
+  { immediate: true },
+);
+/** A decision on one card: on success its line is shown here. */
+async function decide(id: string, work: Promise<unknown>) {
+  if (await attempt(work)) decidedId.value = id;
+}
 
 const picked = ref<string[]>([]);
 // A card that was decided or has gone is no longer picked.
@@ -107,6 +128,7 @@ const approveSelected = () =>
     if (!ids.length) return;
     const titles = Object.fromEntries(ids.map((id) => [id, titleOf(id)]));
     outcome.value = null;
+    decidedId.value = null;
     try {
       const res = await props.actions.approveMany(ids);
       if (!res) return;
@@ -141,6 +163,17 @@ const summary = computed(() => {
 </script>
 
 <template>
+  <div class="space-y-2">
+    <AiFollowLine
+      v-if="decidedLine"
+      :follow="decidedLine"
+      dismissible
+      class="rounded-lg border t-border px-3 py-2"
+      data-waiting-decided
+      @follow="(n) => emit('follow', n)"
+      @dismiss="decidedId = null"
+    />
+    <p v-if="!rows.length" class="type-meta px-1" data-nothing-waiting>Nothing is waiting for you.</p>
   <section v-if="rows.length" :ref="approving.root" class="space-y-2" aria-labelledby="waiting-for-you" data-waiting-list>
     <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
       <p id="waiting-for-you" class="type-micro">Waiting for you</p>
@@ -198,12 +231,13 @@ const summary = computed(() => {
           class="min-w-0 flex-1"
           :action="a"
           :busy="actions.isBusy(a.id)"
-          @approve="(id) => attempt(actions.approve(id))"
-          @reject="(id) => attempt(actions.reject(id))"
+          @approve="(id) => decide(id, actions.approve(id))"
+          @reject="(id) => decide(id, actions.reject(id))"
           @undo="(id) => attempt(actions.undo(id))"
           @edit="(id, payload) => attempt(actions.edit(id, payload))"
         />
       </div>
     </template>
   </section>
+  </div>
 </template>

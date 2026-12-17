@@ -17,7 +17,7 @@ const { toast } = await import("vue-sonner");
 const pendingRows = ref<any[]>([]);
 const approveMany = vi.fn(async (_ids: string[]): Promise<any> => null);
 const actions = {
-  pending: pendingRows,
+  pending: computed(() => pendingRows.value.filter((r: any) => r.status === "pending")),
   actions: pendingRows,
   bulkBusy: ref(false),
   isBusy: () => false,
@@ -35,7 +35,17 @@ const Checkbox = defineComponent({
   setup: (p, { emit, attrs }) => () =>
     h("input", { type: "checkbox", checked: !!p.modelValue, "aria-label": attrs["aria-label"], onChange: () => emit("update:modelValue", !p.modelValue) }),
 });
-const AiActionCard = defineComponent({ props: ["action"], setup: (p) => () => h("article", { "data-card": p.action.id }, p.action.title) });
+const AiActionCard = defineComponent({
+  props: ["action"],
+  emits: ["approve", "reject", "undo", "edit"],
+  setup: (p, { emit }) => () =>
+    h("article", { "data-card": p.action.id }, [p.action.title, h("button", { "data-approve": p.action.id, onClick: () => emit("approve", p.action.id) }, "Approve")]),
+});
+const AiFollowLine = defineComponent({
+  props: ["follow", "dismissible"],
+  emits: ["dismiss", "follow"],
+  setup: (p, { emit }) => () => h("div", { "data-line": "" }, [p.follow.text, h("button", { "data-dismiss": "", onClick: () => emit("dismiss") }, "Dismiss")]),
+});
 
 const { default: WaitingList } = await import("../../app/components/ai/WaitingList.vue");
 
@@ -51,7 +61,7 @@ const row = (id: string, over: Record<string, any> = {}) => ({
 });
 const mail = (id: string) => row(id, { action_type: "send_email", outbound: true, title: `Email ${id}` });
 
-const mount = (scope?: any) => openScreen(WaitingList, { actions, scope }, { Checkbox, AiActionCard });
+const mount = (scope?: any) => openScreen(WaitingList, { actions, scope }, { Checkbox, AiActionCard, AiFollowLine });
 const boxes = (w: any) => w.findAll("input[type=checkbox]");
 
 beforeEach(() => {
@@ -91,7 +101,7 @@ describe("Waiting for you", () => {
     expect(toast.success).toHaveBeenCalledWith("Approved 2 cards");
   });
 
-  it("says one calm line for the whole batch, tells the panel which cards ran, and runs nothing more", async () => {
+  it("says one short line for the whole batch, tells the panel which cards ran, and runs nothing more", async () => {
     pendingRows.value = [row("a"), row("b"), row("c")];
     approveMany.mockImplementationOnce(async () => {
       // The queue is reread after the batch: the cards now carry what they did.
@@ -112,10 +122,40 @@ describe("Waiting for you", () => {
     expect(toast.success).toHaveBeenCalledTimes(1);
     const [head, extra] = vi.mocked(toast.success).mock.calls[0] as any[];
     expect(head).toBe("Approved 3 cards");
-    expect(extra.description).toMatch(/^One thing could come next: open the request/);
-    expect(extra.description).toMatch(/I chose it because it costs nothing/);
+    expect(extra.description).toBe("Next: open the request (Task c).");
     expect(inner.emitted("batch-approved")?.[0]).toEqual([["a", "b", "c"]]);
     expect(actions.approve).not.toHaveBeenCalled();
+  });
+
+  it("shows a single decision's line where it was pressed, even when it was the last card, and not twice", async () => {
+    pendingRows.value = [row("a", { action_type: "create_task" })];
+    actions.approve.mockImplementationOnce(async () => {
+      pendingRows.value = [row("a", { action_type: "create_task", status: "executed", result: {} })];
+    });
+    const { w, inner } = await mount();
+    await w.find("[data-approve=a]").trigger("click");
+    await flushPromises();
+    expect(w.find("[data-waiting-list]").exists()).toBe(false);
+    expect(w.find("[data-waiting-decided]").text()).toContain("Done. The task was added.");
+    expect(w.find("[data-nothing-waiting]").exists()).toBe(true);
+    expect(inner.emitted("line-shown")?.at(-1)).toEqual(["a"]);
+    await w.find("[data-dismiss]").trigger("click");
+    expect(w.find("[data-waiting-decided]").exists()).toBe(false);
+    expect(inner.emitted("line-shown")?.at(-1)).toEqual([null]);
+  });
+
+  it("shows one line at a time: the next decision replaces it", async () => {
+    pendingRows.value = [row("a"), row("b")];
+    actions.approve.mockImplementation(async (id: string) => {
+      pendingRows.value = pendingRows.value.map((r) => (r.id === id ? { ...r, status: "executed", result: {} } : r));
+    });
+    const { w } = await mount();
+    await w.find("[data-approve=a]").trigger("click");
+    await flushPromises();
+    await w.find("[data-approve=b]").trigger("click");
+    await flushPromises();
+    expect(w.findAll("[data-waiting-decided]")).toHaveLength(1);
+    actions.approve.mockReset();
   });
 
   it("tells a partial result card by card and keeps the reasons on screen", async () => {

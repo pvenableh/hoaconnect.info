@@ -45,11 +45,6 @@ const isLetter = computed(() => isLetterType(props.action.action_type));
 const follow = computed(() =>
   props.quiet ? null : followThrough(props.action, { siblings: props.siblings, canAsk: props.canAsk, now: Date.now() })
 );
-const { buildOrgPath } = useOrgNavigation();
-function followNext(next: FollowNext) {
-  if (next.kind === "open") navigateTo(buildOrgPath(next.to));
-  emit("follow", next);
-}
 const showsSaving = (verb: "approve" | "reject" | "undo") => !!props.busy && !editSaving.active.value && pressed.value === verb;
 watch(() => props.busy, (b) => !b && (pressed.value = null));
 
@@ -169,15 +164,13 @@ const showBody = ref(false);
     </div>
 
     <!-- After the decision: the one next step, or that it is finished. -->
-    <div v-if="follow && !editing" class="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 border-t t-border" data-follow-through :data-tone="follow.tone">
-      <p class="type-meta t-text flex-1 min-w-0" role="status">{{ follow.text }}</p>
-      <span v-if="follow.next" class="inline-flex items-center gap-1.5">
-        <AppButton type="button" size="sm" variant="ghost" :disabled="busy" data-follow-next @click="followNext(follow.next)">
-          {{ follow.next.label }}
-        </AppButton>
-        <AiSpendMark v-if="follow.next.kind === 'ask'" />
-      </span>
-    </div>
+    <AiFollowLine
+      v-if="follow && !editing"
+      class="px-3 py-2 border-t t-border"
+      :follow="follow"
+      :busy="busy"
+      @follow="(n) => emit('follow', n)"
+    />
 
     <!-- Controls -->
     <div v-if="action.status === 'pending'" class="flex items-center gap-2 px-3 py-2 border-t t-border t-bg-subtle/40">

@@ -37,7 +37,7 @@ describe("an approved card that ran", () => {
       { ...opts, canAsk: true }
     )!;
     expect(f.tone).toBe("next");
-    expect(f.text).toBe("Scheduled, and not published yet. Next: draft the notice?");
+    expect(f.text).toBe("Scheduled. It was saved unpublished. Next: draft the notice?");
     expect(f.next?.kind).toBe("ask");
     expect((f.next as any).prompt).toBe("Draft a notice for the meeting “Budget” on 2027-01-12 at Clubhouse. Make it a draft email for me to review.");
   });
@@ -45,7 +45,7 @@ describe("an approved card that ran", () => {
   it("does not offer the notice where the host cannot ask the assistant, and does not claim it", () => {
     const f = followThrough(ran("schedule_meeting", {}, { title: "Budget" }), opts)!;
     expect(f.next).toBeNull();
-    expect(f.text).toBe("Scheduled, and not published yet.");
+    expect(f.text).toBe("Scheduled. It was saved unpublished.");
   });
 
   it("does not offer the notice again when the same conversation already holds one", () => {
@@ -69,31 +69,34 @@ describe("an approved card that ran", () => {
     expect(followThrough(meeting, { ...opts, canAsk: true, siblings: others })!.next?.kind).toBe("ask");
   });
 
-  it("reads an email as a draft waiting for a person, never as sent, and opens it for free", () => {
-    const f = followThrough(ran("send_email", { emailId: "e-9" }), opts)!;
-    expect(f.tone).toBe("waiting");
-    expect(f.text).toMatch(/draft/);
-    expect(f.text).toMatch(/Nothing has been sent/);
-    expect(f.text).toMatch(/waits for you/);
-    expect(f.next).toEqual({ kind: "open", label: "Open the draft", to: "/admin/communications/e-9" });
+  it("reads each outbound action as a draft email that goes out only when a person sends it, and opens it for free", () => {
+    const want: Record<string, string> = {
+      send_email: "Saved as a draft email. It goes out only when a person sends it.",
+      post_announcement: "Saved as a draft email to all members. It goes out only when a person sends it.",
+      notify_board: "Saved as a draft email to the board members. It goes out only when a person sends it.",
+    };
+    for (const [t, text] of Object.entries(want)) {
+      const f = followThrough(ran(t, { emailId: "e-9" }), opts)!;
+      expect(f.tone, t).toBe("waiting");
+      expect(f.text, t).toBe(text);
+      expect(f.next, t).toEqual({ kind: "open", label: "Open the draft", to: "/admin/communications/e-9" });
+    }
   });
 
-  it("offers no page for an announcement or board draft, since none opens it, and says who it waits on", () => {
+  it("claims no page for an older announcement draft: it only has an announcement id", () => {
     for (const t of ["post_announcement", "notify_board"]) {
       const f = followThrough(ran(t, { announcementId: "a1" }), opts)!;
       expect(f.tone).toBe("waiting");
       expect(f.next).toBeNull();
-      expect(f.text).toMatch(/Nothing has gone out/);
-      expect(f.text).toMatch(/waits for a person to publish it/);
+      expect(f.text).toBe("Saved as a draft announcement in the old place. It can't be opened from here.");
     }
+    expect(followThrough(ran("send_email", { emailId: "../x" }), opts)!.next).toBeNull();
   });
 
-  it("never says an outbound draft was sent or published", () => {
-    for (const t of ["send_email", "post_announcement", "notify_board"]) {
-      const text = followThrough(ran(t, { emailId: "e1" }), opts)!.text;
-      expect(text).toMatch(/^Saved as a draft/);
-      expect(text).toMatch(/Nothing has (been sent|gone out)/);
-      expect(text).not.toMatch(/^(Sent|Published|Posted)|\b(is|was|were) (sent|published|posted)\b/i);
+  it("uses wording that stays true after the draft is sent: no 'nothing has been sent', no 'not published'", () => {
+    for (const t of ["send_email", "post_announcement", "notify_board", "schedule_meeting", "update_request_status", "set_due_date", "assign_request"]) {
+      const text = followThrough(ran(t, { emailId: "e1", status: "closed", dueDate: "2027-01-01", assignedTo: "Dana" }), { ...opts, canAsk: true })!.text;
+      expect(text, t).not.toMatch(/Nothing has been sent|not published|\bis now\b|\bis (set|assigned|updated)\b/i);
     }
   });
 
@@ -105,10 +108,10 @@ describe("an approved card that ran", () => {
   });
 
   it("says plainly that internal work is finished, using what the executor returned", () => {
-    expect(followThrough(ran("update_request_status", { status: "in_progress" }), opts)!.text).toBe("Done. The request is now in progress.");
-    expect(followThrough(ran("assign_request", { assignedTo: "Dana Reed" }), opts)!.text).toBe("Done. It is assigned to Dana Reed.");
-    expect(followThrough(ran("update_member_field", { field: "phone" }), opts)!.text).toBe("Done. The member's phone is updated.");
-    expect(followThrough(ran("log_violation", { requestId: "r" }), opts)!.text).toMatch(/Nothing has been sent to the member/);
+    expect(followThrough(ran("update_request_status", { status: "in_progress" }), opts)!.text).toBe("Done. The request was changed to in progress.");
+    expect(followThrough(ran("assign_request", { assignedTo: "Dana Reed" }), opts)!.text).toBe("Done. It was assigned to Dana Reed.");
+    expect(followThrough(ran("update_member_field", { field: "phone" }), opts)!.text).toBe("Done. The member's phone was updated.");
+    expect(followThrough(ran("log_violation", { requestId: "r" }), opts)!.text).toMatch(/Nothing was sent to the member/);
     for (const t of ["create_task", "add_comment", "assign_vendor", "set_due_date", "update_request_status", "assign_request", "update_member_field", "log_violation"]) {
       const f = followThrough(ran(t), opts)!;
       expect(f.tone, t).toBe("finished");
@@ -134,9 +137,9 @@ describe("a card that did not run", () => {
 
   it("reads an undone card as undone: a removed draft, a restored record, a removed row", () => {
     const draft = followThrough(ran("send_email", { emailId: "e", _undone: true, _undo: { kind: "delete" } }), opts)!;
-    expect(draft.text).toBe("Undone. The draft is removed, and nothing was sent.");
-    expect(followThrough(ran("set_due_date", { _undone: true, _undo: { kind: "restore" } }), opts)!.text).toBe("Undone. It is back as it was.");
-    expect(followThrough(ran("create_task", { _undone: true, _undo: { kind: "delete" } }), opts)!.text).toBe("Undone. What it made is removed.");
+    expect(draft.text).toBe("Undone. The draft was removed, and nothing was sent.");
+    expect(followThrough(ran("set_due_date", { _undone: true, _undo: { kind: "restore" } }), opts)!.text).toBe("Undone. It was put back as it was.");
+    expect(followThrough(ran("create_task", { _undone: true, _undo: { kind: "delete" } }), opts)!.text).toBe("Undone. What it made was removed.");
     for (const f of [draft, followThrough(ran("schedule_meeting", { _undone: true }), { ...opts, canAsk: true })!]) expect(f.next).toBeNull();
   });
 
@@ -155,32 +158,27 @@ describe("a card that did not run", () => {
 });
 
 describe("after Approve Selected", () => {
-  it("says one calm line, not one per card, and says what it chose and why", () => {
+  it("says the count and one short fact: the first free next step", () => {
     const rows = [
       ran("create_task", {}, {}, { title: "Task A" }),
-      ran("create_request", { requestId: "r1" }, {}, { title: "Leaky gutter" }),
+      ran("create_request", { requestId: "r1" }, {}, { title: "Leak in 4B" }),
       ran("create_request", { requestId: "r2" }, {}, { title: "Loose step" }),
     ];
-    const line = batchFollowLine(rows);
-    expect(line.split(/(?<=\.)\s/).filter((s) => /Next:/.test(s))).toHaveLength(0);
-    expect(line).toBe(
-      "Approved 3. One thing could come next: open the request (Leaky gutter). I chose it because it costs nothing and only opens a page. I left the others out so this stays short."
-    );
+    expect(batchFollowLine(rows)).toBe("Approved 3. Next: open the request (Leak in 4B).");
   });
 
-  it("never picks a step that spends credits", () => {
+  it("never names a step that spends credits, and says a scheduled meeting was left unpublished", () => {
     const meeting = ran("schedule_meeting", {}, { title: "Budget" });
-    const line = batchFollowLine([meeting, ran("create_task")]);
-    expect(line).toBe("Approved 2. None of them needs anything more.");
+    expect(batchFollowLine([meeting, ran("create_task")])).toBe("Approved 2. The meeting was saved unpublished.");
   });
 
-  it("says that nothing more is needed when no card has a step", () => {
-    expect(batchFollowLine([ran("create_task"), ran("add_comment")])).toBe("Approved 2. None of them needs anything more.");
+  it("says only the count when there is nothing to add", () => {
+    expect(batchFollowLine([ran("create_task"), ran("add_comment")])).toBe("Approved 2.");
   });
 
   it("counts only what ran: a failed or undone card is not approved", () => {
     expect(batchFollowLine([ran("create_task"), { action_type: "create_task", status: "failed" }, ran("create_task", { _undone: true })])).toBe(
-      "Approved 1. Done. The task is added."
+      "Approved 1. Done. The task was added."
     );
     expect(batchFollowLine([{ action_type: "create_task", status: "failed" }, undefined])).toBe("");
   });

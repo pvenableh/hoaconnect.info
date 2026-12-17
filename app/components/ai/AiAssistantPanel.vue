@@ -86,6 +86,8 @@ const formatCredits = (n: number) => n.toLocaleString();
 const { buildOrgPath } = useOrgNavigation();
 // Cards one Approve Selected ran: they got one calm line together, so none gets its own.
 const quietIds = ref<string[]>([]);
+// The card whose line the waiting list is showing: History does not say it twice.
+const shownLineId = ref<string | null>(null);
 /** The person pressed a next step that asks the assistant (it carries the spend mark on the card). */
 async function onFollow(next: FollowNext) {
   // A page was opened by the card: step aside so it can be seen.
@@ -538,8 +540,13 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
                 <p class="text-sm t-text-muted">Ask the assistant to do something — draft an email, open a request, add a task — and it'll appear here for you to review before it runs.</p>
               </div>
               <template v-else>
-                <AiWaitingList v-if="aiActions.pending.value.length" :actions="aiActions" :scope="waitingScope" @batch-approved="(ids) => (quietIds = [...quietIds, ...ids])" />
-                <p v-else class="type-meta px-1" data-nothing-waiting>Nothing is waiting for you.</p>
+                <AiWaitingList
+                  :actions="aiActions"
+                  :scope="waitingScope"
+                  @batch-approved="(ids) => (quietIds = [...quietIds, ...ids])"
+                  @line-shown="(id) => (shownLineId = id)"
+                  @follow="onFollow"
+                />
                 <div v-if="aiActions.actions.value.some((a) => a.status !== 'pending')" class="space-y-2">
                   <p class="text-[11px] uppercase tracking-wide font-semibold t-text-muted pt-1">History</p>
                   <AiActionCard
@@ -548,7 +555,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
                     :action="a"
                     :busy="aiActions.isBusy(a.id)"
                     :siblings="aiActions.actions.value"
-                    :quiet="quietIds.includes(a.id)"
+                    :quiet="quietIds.includes(a.id) || shownLineId === a.id"
                     can-ask
                     @approve="(id) => attempt(aiActions.approve(id))"
                     @reject="(id) => attempt(aiActions.reject(id))"
