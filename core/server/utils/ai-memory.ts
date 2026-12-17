@@ -162,7 +162,7 @@ export function memoriesFromRows(rows: unknown, on: boolean): MemoryRow[] {
 /** The memories this caller may read, grouped by scope. Empty when memory is off. */
 export async function listMemories(c: MemoryCaller): Promise<{ switches: MemorySwitches; board: MemoryRow[]; mine: MemoryRow[] }> {
   const switches = await readSwitches(c.orgId, c.userId);
-  if (!switches.on) return { switches, board: [], mine: [] };
+  // The switches govern conversations, not the review page: the lists show either way.
   const rows = (await getTypedDirectus().request(readItems(C as any, memoryReadSpec(c.orgId, c.userId) as any))) as any[];
   const viewer = { userId: String(c.userId), money: seesMoney(c) };
   const all = memoriesFromRows(rows, true).filter((m) => visibleTo(m, viewer));

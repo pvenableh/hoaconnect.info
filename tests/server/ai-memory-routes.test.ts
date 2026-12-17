@@ -105,13 +105,17 @@ describe("GET /api/ai/memories", () => {
     expect(out.board.map((m: any) => m.id)).not.toContain("2");
   });
 
-  it("is empty while a switch is off", async () => {
+  it("still lists while a switch is off, and says which is off", async () => {
     db.hoa_organizations[0]!.ai_memory_enabled = false;
     const out = await get();
-    expect(out).toMatchObject({ switches: { community: false, person: true }, board: [], mine: [] });
+    expect(out.switches).toEqual({ community: false, person: true });
+    expect(out.board.map((m: any) => m.id).sort()).toEqual(["1", "5"]);
+    expect(out.mine.map((m: any) => m.id)).toEqual(["3"]);
     db.hoa_organizations[0]!.ai_memory_enabled = true;
     db.ai_person_profiles = [{ id: "p", user: ME, organization: HOME, memory_enabled: false }];
-    expect(await get()).toMatchObject({ switches: { community: true, person: false }, board: [], mine: [] });
+    const again = await get();
+    expect(again.switches).toEqual({ community: true, person: false });
+    expect(again.mine).toHaveLength(1);
   });
 
   it("needs an orgId and refuses another community", async () => {
@@ -151,10 +155,10 @@ describe("DELETE /api/ai/memories/:id (forget)", () => {
     await expect(del("999")).rejects.toMatchObject({ statusCode: 404 });
   });
 
-  it("changes nothing while memory is off", async () => {
+  it("still forgets while memory is off", async () => {
     db.hoa_organizations[0]!.ai_memory_enabled = false;
-    await expect(del("3")).rejects.toMatchObject({ statusCode: 409 });
-    expect(db.ai_memories.find((r) => r.id === "3")!.status).toBe("active");
+    await del("3");
+    expect(db.ai_memories.find((r) => r.id === "3")!.status).toBe("forgotten");
   });
 });
 
@@ -177,10 +181,11 @@ describe("PATCH /api/ai/memories/:id (scope)", () => {
     await expect(patch("4", "board")).rejects.toMatchObject({ statusCode: 404 }); // not theirs to see
   });
 
-  it("needs a scope and changes nothing while memory is off", async () => {
+  it("needs a scope, and still switches scope while memory is off", async () => {
     await expect(patch("3", "everyone")).rejects.toMatchObject({ statusCode: 400 });
     db.ai_person_profiles = [{ id: "p", user: ME, organization: HOME, memory_enabled: false }];
-    await expect(patch("3", "board")).rejects.toMatchObject({ statusCode: 409 });
+    await patch("3", "board");
+    expect(db.ai_memories.find((r) => r.id === "3")!.user).toBeNull();
   });
 });
 
