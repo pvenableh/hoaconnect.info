@@ -8,6 +8,7 @@ import { splitIntentFee, splitRefundForFee } from '#core/shared/billing/fee-book
 import { feeRefundedOf, refundFromMetadata, splitDelta } from '#core/shared/billing/refund-lines';
 import { eventModeRefusal, modeOfLivemode, modeOfOrg, type StripeMode } from '#core/shared/billing/stripe-mode';
 import { accountRefusal, isDuesObject, type EventVia } from '#core/shared/billing/webhook-guards';
+import { BANK_FEED_EVENT_PREFIX, handleBankFeedEvent } from '#core/server/bank/stripe-events';
 import { claimEvent, settleEvent, type Claim } from '#core/server/utils/stripe-event-ledger';
 import { countPayLinkCardFailure, isPayLinkPayment, sendPayLinkOnItsWay, sendPayLinkReceipt } from '#core/server/utils/pay-link-receipt';
 import { bookedMetadata, chargeIdsFromMetadata, withChargeIds } from '#core/shared/billing/charge-detail';
@@ -129,6 +130,20 @@ export default defineEventHandler(async (event) => {
 			throw createError({ statusCode: 409, message: 'This event is being handled by another delivery' });
 		}
 		ledgerClaim = claim;
+
+		// Bank-feed events are the platform's own, on an account shared with other
+		// products: they name no community, so they are routed before the resolver
+		// and the account guard and found through the connection row
+		// (spec-bank-feed-stripe §6).
+		if (stripeEvent.type.startsWith(BANK_FEED_EVENT_PREFIX)) {
+			const outcome = await handleBankFeedEvent(stripeEvent);
+			await settleEvent(directus, claim, {
+				status: outcome.status,
+				...(outcome.status === 'ignored' ? { reason: outcome.reason } : {}),
+				organization: outcome.organization ?? null,
+			});
+			return outcome.status === 'ignored' ? { received: true, ignored: outcome.reason } : { received: true };
+		}
 
 		// The community the event is about (§7.1 step 4): one read for the org.
 		const community = await resolveEventCommunity(directus, stripeEvent);

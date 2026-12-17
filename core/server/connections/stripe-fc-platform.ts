@@ -163,6 +163,23 @@ export async function subscribe(input: { account: string; mode: StripeMode }, op
   await platformCall(() => stripe.financialConnections.accounts.subscribe(input.account, { features: ["transactions"] }), opts);
 }
 
+/** The account as Stripe has it now (no balance refresh: reading is free); null when it is gone. */
+export async function readAccount(input: { account: string; mode: StripeMode }, opts: FcPlatformOptions = {}): Promise<FcAccount | null> {
+  const stripe = clientOf(input.mode, opts);
+  let a: unknown;
+  try {
+    a = await fcCall(
+      () => stripe.financialConnections.accounts.retrieve(input.account),
+      opts.signal ?? AbortSignal.timeout(STRIPE_FC_PLATFORM_TIMEOUT_MS),
+    );
+  } catch (e) {
+    if (e instanceof ProviderFailure && e.reason === "provider_auth") return null;
+    throw createError({ statusCode: 502, statusMessage: DOWN, data: { reason: failureReasonOf(e) } });
+  }
+  if (!isObj(a) || typeof a.id !== "string" || !a.id.startsWith("fca_")) throw malformed();
+  return a as unknown as FcAccount;
+}
+
 /** Disconnect the account. Idempotent: an account already disconnected or gone is fine. */
 export async function disconnect(input: { account: string; mode: StripeMode }, opts: FcPlatformOptions = {}): Promise<void> {
   const stripe = clientOf(input.mode, opts);
