@@ -83,7 +83,7 @@ onUpdated(reveal);
         <PageBlocksOptionCards v-else-if="d.kind === 'option_cards'" :block="d.block" :image-url="imageUrl" />
         <PageBlocksCompare v-else :block="d.block" />
       </PageBlocksSection>
-      <PageBlocksCustom v-else-if="d.kind === 'custom'" :block="d.block" :image-url="imageUrl" />
+      <PageBlocksCustom v-else-if="d.kind === 'custom'" :block="d.block" :image-url="imageUrl" :alt="d.alt" :continues="d.continues" />
       <div v-else class="page-body__live px-4 sm:px-6 lg:px-16 py-10 border-t t-border" :class="d.alt ? 't-bg-alt' : 't-bg'">
         <div class="max-w-6xl mx-auto">
           <PageBlocksDecision v-if="d.kind === 'decision'" :block="d.block" />

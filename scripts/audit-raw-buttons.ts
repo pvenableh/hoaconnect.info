@@ -11,7 +11,7 @@
  *   pnpm audit:raw-buttons --list    # every finding
  *   pnpm audit:raw-buttons --check   # the gate — exits 1 above the baseline
  */
-import { runFileAudit, isVendoredUi, isPublicTheme, isCustomSection, trackedFiles } from "./lib/audit-kit";
+import { runFileAudit, isVendoredUi, isPublicTheme, trackedFiles } from "./lib/audit-kit";
 import { findRawButtons } from "./lib/audit-matchers";
 
 /**
@@ -83,7 +83,7 @@ runFileAudit({
   globs: ["app/**/*.vue", "core/app/**/*.vue"],
   scan: (src) => findRawButtons(src),
   // Public sites keep their own theme: plan-glass-shapes §7 (P6).
-  exclude: (f) => isVendoredUi(f) || isPublicTheme(f) || isCustomSection(f) || PRIMITIVES.includes(f),
+  exclude: (f) => isVendoredUi(f) || isPublicTheme(f) || PRIMITIVES.includes(f),
   fix: [
     "Use `<AppButton>` (primary / outline / ghost) `<ActionButton>` (inline T3/T4) — docs/button-type-case-system.md.",
     "Tag a deliberate raw button `allow-raw-button: <why>` (a calendar cell, a drag handle).",

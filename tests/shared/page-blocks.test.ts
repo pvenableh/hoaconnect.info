@@ -299,7 +299,7 @@ describe("voteState and voteHref", () => {
 });
 
 describe("custom sections", () => {
-  const KEY = "1033-lenox/access-control-comparison";
+  const KEY = "1033-lenox/access-control-costs";
 
   it("keeps a listed section as its key only, and drops an unlisted one", () => {
     const { blocks, dropped } = normalizePageBlocksWithReport([
@@ -316,8 +316,14 @@ describe("custom sections", () => {
     expect(pageBlockFileIds(blocks)).toEqual([...CUSTOM_SECTIONS[KEY].files]);
   });
 
+  it("is a written block: kept on a public page, since it reads no member data", () => {
+    const { blocks, dropped } = normalizePageBlocksWithReport([{ id: "c", type: "custom", key: KEY }], { visibility: "public" });
+    expect(blocks).toHaveLength(1);
+    expect(dropped.liveOnPublic).toBe(0);
+  });
+
   it("is drawn only for a community it lists", () => {
-    expect(customSectionFor(KEY, "1033-lenox")?.label).toBe("Access control comparison");
+    expect(customSectionFor(KEY, "1033-lenox")?.label).toBe("Access control cost calculator");
     expect(customSectionFor(KEY, "another-community")).toBeNull();
     expect(customSectionFor(KEY, "")).toBeNull();
     expect(customSectionFor("toString", "1033-lenox")).toBeNull();

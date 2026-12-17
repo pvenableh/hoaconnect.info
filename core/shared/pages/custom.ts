@@ -1,9 +1,17 @@
 /**
  * Custom sections: page sections HOA Connect builds for one community, in
- * code, that the block editor cannot express (an interactive comparison with a
- * chart, a hand-drawn map). A page holds one as a `custom` block that names a
- * key here; the page record still decides who sees it, where it is listed and
- * whether it is published.
+ * code, for the part of a page the block editor cannot express (a calculator
+ * with a chart, a hand-drawn map). A page holds one as a `custom` block that
+ * names a key here, among its ordinary blocks; the page record still decides
+ * who sees it, where it is listed and whether it is published.
+ *
+ * A custom section is the community's content like any other, on its members'
+ * pages and its public site alike, so it is drawn in the community's site
+ * theme: the page blocks' own pieces (PageBlocksSection, `page-card`,
+ * `page-btn`, the `t-*` tokens, the chart colours), never colours of its own.
+ * The look audits hold app/custom to the same rules as the page blocks. A
+ * colour that IS the content is tagged where it is used (`allow-color-literal`),
+ * as anywhere else.
  *
  *   - This file is the list: what exists, for which communities, and which
  *     files it shows (so the files rule serves them, as for a written block).
@@ -30,17 +38,10 @@ export interface CustomSection {
 }
 
 export const CUSTOM_SECTIONS = {
-  "1033-lenox/access-control-comparison": {
-    label: "Access control comparison",
+  "1033-lenox/access-control-costs": {
+    label: "Access control cost calculator",
     orgs: ["1033-lenox"],
-    files: [
-      "0fc7187b-6e83-48e0-b3e3-45fdcf1bfca6",
-      "ef8d28d1-7ad6-47ec-9e7a-4373ad9cb9d7",
-      "aefbb2a4-cc01-460d-a79b-2a627e80df38",
-      "9e63d591-d814-439a-b68f-a9de7945c979",
-      "f2db37c1-82cb-48c7-b3cd-162fcfbc120b",
-      "dcb739e1-93bd-4fea-b187-9e9d3263f987",
-    ],
+    files: [],
     memberData: false,
   },
 } as const satisfies Record<string, CustomSection>;

@@ -14,7 +14,7 @@
  *   pnpm audit:button-shape --top     # worst files
  *   pnpm audit:button-shape --check   # the gate — exits 1 above the baseline
  */
-import { runFileAudit, isVendoredUi, isPublicTheme, isCustomSection } from "./lib/audit-kit";
+import { runFileAudit, isVendoredUi, isPublicTheme } from "./lib/audit-kit";
 import { findButtonShapes } from "./lib/audit-matchers";
 
 /**
@@ -39,7 +39,7 @@ runFileAudit({
   globs: ["app/**/*.vue", "app/**/*.ts", "core/app/**/*.vue", "core/app/**/*.ts"],
   scan: (src, file) => findButtonShapes(src, file.endsWith(".ts") ? "ts" : "vue"),
   // Public sites keep their own theme: plan-glass-shapes §7 (P6).
-  exclude: (f) => isVendoredUi(f) || isPublicTheme(f) || isCustomSection(f),
+  exclude: (f) => isVendoredUi(f) || isPublicTheme(f),
   fix: [
     "Drop the override: `<AppButton>` is already a capsule, `size=\"icon*\"` a circle (docs/plan-glass-shapes.md §3).",
     "A raw button takes `rounded-full`. Tag a deliberate rectangle `allow-shape: <why>` (a full-width row, a calendar cell).",
