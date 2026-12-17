@@ -30,6 +30,11 @@ This replaces `spec-pages.md` "Pages › Viewer", where a members' page renders 
 > a visitor's the site's. Custom sections (`core/shared/pages/custom.ts`) follow the same rule, since they
 > are built from the page blocks' pieces. Where the text below says "every page" or "whatever its
 > visibility", read "every public page".
+>
+> The workspace scale (`.page-workspace-scale`, `core/app/assets/css/landing.css`): block content takes the
+> page header's width and gutters; copy at 15px; the numbered label column is 8.5rem, gone when no block on
+> the page has a label, and one line above the title on a phone; a stat band's figures at a heading's size
+> in as many columns as fit.
 
 **Every page renders in the community's site theme** (`classic`, `modern`, `luxury`; its `mode` and
 `palette`), with the landing's header, type, colours and footer, whatever its visibility.

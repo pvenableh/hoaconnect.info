@@ -37,7 +37,7 @@ const hasLabel = computed(() => !props.continues && !!(props.head?.number_label 
         <h2 v-if="head?.title" class="landing-title mb-8" :class="reveal ? 'reveal' : ''">
           {{ head.title }}
         </h2>
-        <p v-if="head?.body" class="text-[1.0625rem] leading-relaxed t-text-secondary mb-8 whitespace-pre-line" :class="reveal ? 'reveal' : ''">{{ head.body }}</p>
+        <p v-if="head?.body" class="page-section__body text-[1.0625rem] leading-relaxed t-text-secondary mb-8 whitespace-pre-line" :class="reveal ? 'reveal' : ''">{{ head.body }}</p>
         <slot />
       </div>
     </div>

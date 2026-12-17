@@ -1092,15 +1092,83 @@ html.theme-modern-light.landing-palette-gold {
    gutters, compact bands, the app's heading size, rounded cards, plain
    buttons. Colours and type are the workspace's own tokens already.
    Used by the members' page view and the page editor's preview of one. */
+/* The band runs edge to edge; its content takes the container's width and
+   gutters (PageContainer: max-w-6xl, px-4 sm:px-6), so a block's left edge is
+   the page title's, however wide the window. */
 .page-workspace-scale .landing-section {
-	padding: 0 1rem 2.5rem;
+	padding: 0 0 2.5rem;
 }
 .page-workspace-scale .landing-section.border-t {
 	padding-top: 2.5rem;
 }
+.page-workspace-scale .page-body__live {
+	padding-inline: 0;
+}
+.page-workspace-scale :is(.landing-section, .page-body__live) > .max-w-6xl {
+	padding-inline: 1rem;
+}
 @media (min-width: 640px) {
-	.page-workspace-scale .landing-section {
+	.page-workspace-scale :is(.landing-section, .page-body__live) > .max-w-6xl {
 		padding-inline: 1.5rem;
+	}
+}
+/* On a phone the label is one line above the title: "01 · Before". */
+@media (max-width: 1023.98px) {
+	.page-workspace-scale .landing-num-label {
+		flex-direction: row;
+		align-items: baseline;
+		gap: 0.625rem;
+		margin-bottom: -1rem;
+	}
+}
+/* The numbered label column: narrower than the site's 200px, its number no
+   bigger than the title beside it. A page with no labels at all has no
+   column, so its blocks start under the title. */
+@media (min-width: 1024px) {
+	.page-workspace-scale .landing-section .lg\:grid-cols-\[200px_1fr\] {
+		grid-template-columns: 8.5rem minmax(0, 1fr);
+		column-gap: 2rem;
+	}
+	.page-workspace-scale:not(:has(.landing-num-label)) .landing-section .lg\:grid-cols-\[200px_1fr\] {
+		grid-template-columns: minmax(0, 1fr);
+	}
+	.page-workspace-scale:not(:has(.landing-num-label)) .landing-section .lg\:grid-cols-\[200px_1fr\] > .hidden:empty {
+		display: none;
+	}
+	.page-workspace-scale .landing-num-label {
+		top: 5rem;
+	}
+	.page-workspace-scale .landing-num-label .page-section__number {
+		font-size: 1.125rem;
+		line-height: 1.5rem;
+	}
+	.page-workspace-scale .landing-num-label .landing-label {
+		font-size: 0.75rem;
+		line-height: 1rem;
+	}
+}
+/* Copy at the app's reading size, not the site's 17px lede. */
+.page-workspace-scale :is(.section-body, .page-section__body) {
+	font-size: 0.9375rem;
+	margin-bottom: 1.5rem;
+}
+/* A stat band: figures at a heading's size that wrap as whole figures, in as
+   many columns as fit, on a tighter rule. */
+.page-workspace-scale .page-stats {
+	grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr));
+	gap: 1.5rem;
+	padding-block: 1.5rem;
+	margin-block: 1.5rem;
+}
+.page-workspace-scale .page-stat__value {
+	font-size: 1.75rem;
+	font-weight: 500;
+	line-height: 1.15;
+	margin-bottom: 0.25rem;
+}
+@media (max-width: 639.98px) {
+	.page-workspace-scale .page-stat__value {
+		font-size: 1.375rem;
 	}
 }
 .page-workspace-scale .landing-title {
