@@ -5,6 +5,7 @@
 
 import { readItems } from "@directus/sdk";
 import { parseActionPreview } from "#core/shared/ai/actions";
+import type { ReadSpec } from "#core/server/utils/directus-graphql";
 import { PENDING_LIST_LIMIT, actionFeedSpecs, actionListFilter, actionListLimit, actionListSpec } from "#core/server/utils/ai-action-reads";
 
 export default defineEventHandler(async (event) => {
@@ -18,12 +19,12 @@ export default defineEventHandler(async (event) => {
   // With no status asked for, every pending card is listed and the latest of
   // the rest after it: a long history cannot hide a card the count includes.
   const feed = !q.status;
-  const specs = feed
-    ? (() => {
-        const f = actionFeedSpecs(orgId, q);
-        return { al_rows: f.rows, al_pending: f.pending };
-      })()
-    : { al_rows: actionListSpec(orgId, q) };
+  const specs: Record<string, ReadSpec> = { al_rows: actionListSpec(orgId, q) };
+  if (feed) {
+    const f = actionFeedSpecs(orgId, q);
+    specs.al_rows = f.rows;
+    specs.al_pending = f.pending;
+  }
   const batched = await batchWithAccessSnapshot(event, orgId, specs).catch(() => null);
   await requireOrgComposeAccess(event, orgId);
   await requireAiAccess(event, "notices", orgId);
@@ -42,7 +43,7 @@ export default defineEventHandler(async (event) => {
 
   let rows: any[];
   if (batched) {
-    rows = feed ? [...(batched as any).al_pending, ...batched.al_rows] : batched.al_rows;
+    rows = [...(batched.al_pending ?? []), ...(batched.al_rows ?? [])];
   } else if (feed) {
     const pending = await read(actionListFilter(orgId, { ...q, status: "pending" }), PENDING_LIST_LIMIT);
     const rest = await read({ ...actionListFilter(orgId, q), status: { _neq: "pending" } }, actionListLimit(q));
