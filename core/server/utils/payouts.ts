@@ -16,7 +16,7 @@
  *   (`itemisePayout`). Stripe can list its balance transactions only after
  *   `reconciliation_status` is `completed`, which can come after `payout.paid`;
  *   a paid payout still `in_progress` waits for `payout.reconciliation_completed`
- *   (or the next `sync-stripe-payouts` run). Its balance transactions are
+ *   (or, in test mode, the next `sync-stripe-payouts` run). Its balance transactions are
  *   listed on the connected account; each payment
  *   is named by its PaymentIntent and gets `payout` set (one batched update);
  *   everything else is stored in `items`. Manual payouts (Phase 6) are refused

@@ -89,7 +89,7 @@ already handles subscriptions. Add:
 |---|---|
 | `account.updated` | syncs `connect_onboarding_status` / `connect_charges_enabled` / `connect_payouts_enabled` |
 | `payout.created`, `payout.updated`, `payout.paid`, `payout.failed`, `payout.canceled` | stored in `stripe_payouts`; an automatic payout that is paid and reconciled is itemised and its payments get `payout` (spec-payments-desk §7.2) |
-| `payout.reconciliation_completed` | Stripe can list an automatic payout's contents only once it is reconciled, which can be after `payout.paid`. A paid payout still reconciling waits for this event to be itemised. Without it, such a payout stays un-itemised (books rule 17 shows it) until `scripts/sync-stripe-payouts.ts` runs |
+| `payout.reconciliation_completed` | Stripe can list an automatic payout's contents only once it is reconciled, which can be after `payout.paid`. A paid payout still reconciling waits for this event to be itemised. Without it, such a payout stays un-itemised (books rule 17 shows it). In test mode `scripts/sync-stripe-payouts.ts` fills it in; it refuses live keys, so in live mode resend the event from Stripe Workbench |
 
 These fire on the **connected account**, so the endpoint must be listening to
 *events on connected accounts*, not only *events on your account*.

@@ -450,6 +450,40 @@ removes the billing account and its roster. Never point the script at a real slu
 
 ---
 
+## 3f. Stripe webhooks and payouts — confirm before the first real payment
+
+Set up 2026-12-17: four destinations at `https://app.hoaconnect.info/api/stripe/webhook`,
+one for **your account** and one for **connected accounts** in each mode, with their
+secrets in Vercel (see [connect-activation-runbook.md](connect-activation-runbook.md) §3).
+
+| Mode | Events from | Stripe name | Vercel secret | Proven |
+|---|---|---|---|---|
+| Test | Connected accounts | creative-serenity | `STRIPE_WEBHOOK_SECRET_CONNECT_TEST` | Yes, 2026-12-17 (two `account.updated` recorded as done) |
+| Test | Your account | dynamic-excellence | `STRIPE_WEBHOOK_SECRET_TEST` | Not yet |
+| Live | Your account | HOA Connect | `STRIPE_WEBHOOK_SECRET_LIVE` | Not yet |
+| Live | Connected accounts | fascinating-euphoria | `STRIPE_WEBHOOK_SECRET_CONNECT_LIVE` | Not yet |
+
+- [ ] **Each unproven destination shows a 200** on its first real delivery (Stripe
+      Workbench → the destination → its deliveries), or the event appears as `done`
+      in `stripe_webhook_events`. A 400 with "signature verification failed" means the
+      wrong secret is in Vercel. They prove themselves on: the next test subscription
+      checkout on the deployed site (test, your account); the next platform
+      subscription or invoice (live, your account); the first real community
+      onboarding or paying (live, connected accounts). Live, connected accounts must be
+      proven before a real owner pays.
+- [ ] **The first real automatic payout is itemised.** Never walked: payments-test
+      runs routed payouts, which keep Stripe's schedule manual. Every new community
+      starts on the default sweep, which is automatic. When a real one gets its first
+      payout, check the Payouts tab: the payout row reads as payments minus fees,
+      its drill-down lists the payments, and books rules 17 and 28 are green. The app
+      itemises it on `payout.reconciliation_completed` (or on `payout.paid` when Stripe
+      has already reconciled it). If it stays un-itemised, check that
+      `payout.reconciliation_completed` reached live "fascinating-euphoria" in Workbench and
+      resend it from there. `scripts/sync-stripe-payouts.ts` is test mode only, so a live
+      payout has no backfill script.
+
+---
+
 ## 4. Deploy & verify
 
 - [ ] The code is on `main` — deploy it to Vercel (auto-deploy from `main`, or
