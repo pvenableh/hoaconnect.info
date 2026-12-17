@@ -445,7 +445,8 @@ Packages 0.1 to 3.2 are on local `main`. What people now see, in plain words:
 
 - **Bank payments:** the owner's fee is $3.00 or Stripe's cost, whichever is
   more. Above about $372.63 it rises, to $5.00 at most. The pay screen shows the
-  fee before the owner pays.
+  fee before the owner pays, and the receipt shows it after (walked in 2.4:
+  $3.02 on $375 on both).
 
 ### 3.1 review report (ten lines)
 
