@@ -139,4 +139,13 @@ describe("parseMemoryTag", () => {
     expect(parseMemoryTag("12")).toBe("12");
     expect(parseMemoryTag("abc")).toBeNull();
   });
+
+  it("reads the UUIDs ai_memories really uses, bare or tagged", () => {
+    const id = "60926505-0c72-489b-b934-3790ebfd989d";
+    expect(parseMemoryTag(id)).toBe(id);
+    expect(parseMemoryTag(`m${id}`)).toBe(id);
+    expect(parseMemoryTag(`[m${id}]`)).toBe(id);
+    expect(parseMemoryTag(id.toUpperCase())).toBe(id);
+    expect(parseMemoryTag("m60926505-0c72")).toBeNull();
+  });
 });

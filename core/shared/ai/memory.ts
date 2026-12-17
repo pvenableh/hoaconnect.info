@@ -55,12 +55,19 @@ export const UNDO_WINDOW_MS = 24 * 60 * 60 * 1000;
 
 export const memoryTag = (id: string | number) => `m${id}`;
 
-/** `m12` / `[m12]` / `12` becomes `12`; null when it is none of those. */
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * The id inside a memory tag, or null. `ai_memories` ids are UUIDs, so
+ * `m60926505-…` / `[m60926505-…]` / the bare UUID give the UUID (lowercased);
+ * a numeric id (`m12`, `12`) is still read for older tags and tests.
+ */
 export function parseMemoryTag(v: unknown): string | null {
   const s = String(v ?? "")
     .trim()
-    .replace(/^\[?m/i, "")
+    .replace(/^\[?m(?=[0-9a-f])/i, "")
     .replace(/\]$/, "");
+  if (UUID.test(s)) return s.toLowerCase();
   return /^\d+$/.test(s) ? s : null;
 }
 
