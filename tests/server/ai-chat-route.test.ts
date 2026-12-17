@@ -18,6 +18,7 @@ import { MODEL_TIERS } from "#core/shared/ai/credits";
 vi.mock("@directus/sdk", () => ({
   readItem: (collection: string, id: string, query?: unknown) => ({ op: "readOne", collection, id, query }),
   readItems: (collection: string, query?: unknown) => ({ op: "read", collection, query }),
+  readUser: (id: string, query?: unknown) => ({ op: "readUser", collection: "directus_users", id, query }),
   createItem: (collection: string, payload: unknown) => ({ op: "create", collection, payload }),
   updateItem: (collection: string, id: string, payload: unknown) => ({ op: "updateOne", collection, id, payload }),
 }));
@@ -257,6 +258,10 @@ beforeEach(() => {
             out = [...out].sort((a, b) => String(b.date_created).localeCompare(String(a.date_created)));
           }
           return desc.query?.limit ? out.slice(0, desc.query.limit) : out;
+        }
+        case "readUser": {
+          if (rows.__readUserFails) throw new Error("directus down");
+          return all.find((r) => String(r.id) === String(desc.id)) ?? null;
         }
         case "create": {
           const created = { id: `new-${++seq}`, date_created: `2026-11-26T00:00:${String(seq).padStart(2, "0")}Z`, ...(desc.payload as any) };
@@ -780,5 +785,97 @@ describe("POST /api/ai/chat — algorithm first", () => {
     await chat({ conversationId: "c-1" });
     expect(Object.keys(searchCalls[0].opts.extra)).toEqual(["org_name", "conversation", "history"]);
     expect(ops.filter((o) => o.op === "read" && !o.batched)).toEqual([]);
+  });
+});
+
+
+// ── How it talks (C9): the person's own dials, after the cached block ────────
+
+describe("POST /api/ai/chat — manner", () => {
+  const systemOf = () => llmCalls[0].system as Array<{ text: string; cache?: boolean }>;
+  const settings = (assistant: Record<string, string> | undefined) => {
+    rows.directus_users = [{ id: ME, app_prefs: assistant ? { assistant } : {} }];
+  };
+  /** Every setting of both dials, the stored default included. */
+  const EVERY = [
+    undefined,
+    { warmth: "plain", depth: "full" },
+    { warmth: "direct" },
+    { warmth: "warm" },
+    { depth: "short" },
+    { warmth: "direct", depth: "short" },
+    { warmth: "warm", depth: "short" },
+  ];
+
+  it("adds nothing for the defaults, and the prompt is today's", async () => {
+    settings(undefined);
+    turns = [{ text: "ok" }];
+    await chat({});
+    expect(systemOf()).toEqual([
+      { text: "SYSTEM for Sunrise Commons as an administrator" },
+      { text: `ORG CONTEXT ${HOME}`, cache: true },
+    ]);
+  });
+
+  it("adds nothing when the settings cannot be read", async () => {
+    rows.__readUserFails = [{}];
+    turns = [{ text: "ok" }];
+    const { events } = await chat({});
+    expect(events.at(-1).type).toBe("done");
+    expect(systemOf()).toHaveLength(2);
+  });
+
+  it("keeps the cached prefix byte-identical across every setting, and puts the manner after it", async () => {
+    const prefixes: string[] = [];
+    for (const setting of EVERY) {
+      llmCalls = [];
+      settings(setting as any);
+      turns = [{ text: "ok" }];
+      await chat({});
+      const blocks = systemOf();
+      const breakpoint = blocks.findIndex((b) => b.cache);
+      prefixes.push(JSON.stringify(blocks.slice(0, breakpoint + 1)));
+      // Nothing about the dials sits at or before the breakpoint.
+      expect(blocks.slice(0, breakpoint + 1).map((b) => b.text).join("\n")).not.toMatch(/talk|Warmth|Length:/);
+      expect(blocks.slice(breakpoint + 1).every((b) => !b.cache)).toBe(true);
+      // A fresh stream for the next turn.
+      let done!: () => void;
+      sse = { pushes: [], closed: new Promise<void>((r) => (done = r)) };
+      vi.stubGlobal("createEventStream", () => ({
+        push: async (d: string) => void sse.pushes.push(JSON.parse(d)),
+        close: async () => done(),
+        send: () => "SSE-RESPONSE",
+      }));
+    }
+    expect(new Set(prefixes).size).toBe(1);
+  });
+
+  it("states each dial's exact words once, last, and never lets them override the rules", async () => {
+    settings({ warmth: "warm", depth: "short" });
+    turns = [{ text: "ok" }];
+    await chat({});
+    const last = systemOf().at(-1)!;
+    expect(last.cache).toBeUndefined();
+    expect(last.text).toContain("Warmth: warm. Be kind and encouraging in tone");
+    expect(last.text).toContain("Length: short. Straight to the answer");
+    expect(last.text).toContain("changes tone and length only");
+    expect(last.text).toContain("never changes the accuracy rules, the safety rules");
+  });
+
+  it("reads the person's own row, never anything the request says", async () => {
+    settings({ depth: "short" });
+    rows.directus_users!.push({ id: "someone-else", app_prefs: { assistant: { warmth: "direct" } } });
+    turns = [{ text: "ok" }];
+    await chat({ assistant: { warmth: "warm", depth: "full" }, manner: "warm" });
+    expect(systemOf().at(-1)!.text).toContain("Length: short");
+    expect(systemOf().at(-1)!.text).not.toContain("Warmth");
+    expect(ops.filter((o) => o.op === "readUser").map((o) => o.id)).toEqual([ME]);
+  });
+
+  it("costs one read of the person's row on a model turn", async () => {
+    settings({ depth: "short" });
+    turns = [{ text: "ok" }];
+    await chat({});
+    expect(ops.filter((o) => o.op === "readUser")).toHaveLength(1);
   });
 });

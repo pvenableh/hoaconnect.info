@@ -8,7 +8,7 @@
  * default). Per person rather than per device: a board member who keeps it
  * shut on the laptop keeps it shut on the phone.
  *
- * Shape: `{ tint: { on, swatch }, dock: { names }, attention: { home, hubs }, shell: { rail, list },
+ * Shape: `{ tint: { on, swatch }, dock: { names }, attention: { home, hubs }, shell: { rail, list }, assistant: { warmth, depth },
  *   home: { hinted, ambient, orgs: { [orgId]: { tiles, roles, at } } } }`. Every key optional, and
  * a default is never stored: Tint on, the community's swatch and names on are
  * what an absent key means, so a person who never changed them stores nothing
@@ -48,6 +48,7 @@ import {
 import { validTimeZone } from "#core/shared/email/recurrence";
 import { isTileKey, TILE_CAP, type TileKey } from "#core/shared/home/tiles";
 import { HOME_ROLE_ORDER, type HomeRole } from "#core/shared/home/roles";
+import { sanitizeAssistantPrefs, withoutDefaultManner, type AssistantPrefs } from "#core/shared/ai/manner";
 
 export type { TintSwatchId };
 
@@ -110,6 +111,8 @@ export interface HomePrefs {
 export const HOME_ORGS_MAX = 50;
 
 export interface AppPrefs {
+  /** How the assistant talks (core/shared/ai/manner.ts): warmth and depth. */
+  assistant?: AssistantPrefs;
   home?: HomePrefs;
   shell?: ShellPrefs;
   tint?: TintPrefs;
@@ -135,6 +138,7 @@ function compact(prefs: AppPrefs): AppPrefs {
   if (prefs.dock && Object.keys(prefs.dock).length) out.dock = prefs.dock;
   if (prefs.attention && Object.keys(prefs.attention).length) out.attention = prefs.attention;
   if (prefs.shell && Object.keys(prefs.shell).length) out.shell = prefs.shell;
+  if (prefs.assistant && Object.keys(prefs.assistant).length) out.assistant = prefs.assistant;
   if (prefs.home) {
     const home: HomePrefs = {};
     if (prefs.home.hinted === true) home.hinted = true;
@@ -209,7 +213,7 @@ export function sanitizeAppPrefs(input: unknown): AppPrefs {
     if (typeof input.shell.rail === "boolean") shell.rail = input.shell.rail;
     if (typeof input.shell.list === "boolean") shell.list = input.shell.list;
   }
-  const out = compact({ tint, dock, attention, shell, home: sanitizeHome(input.home), timeZone: validTimeZone(input.timeZone) });
+  const out = compact({ tint, dock, attention, shell, assistant: sanitizeAssistantPrefs(input.assistant), home: sanitizeHome(input.home), timeZone: validTimeZone(input.timeZone) });
   // A write may clear the zone; `compact` drops a null, so it is put back here
   // for the merge to see (it never reaches the row: the merge compacts again).
   if (input.timeZone === null) out.timeZone = null;
@@ -232,7 +236,7 @@ function withoutDefaults(prefs: AppPrefs): AppPrefs {
   if (shell.list === DEFAULT_SHELL.list) delete shell.list;
   // `home.ambient` is kept even at the default: a stored value is a choice made on
   // some device and wins everywhere; no value means none was made (useHomeAmbient).
-  return compact({ tint, dock, attention, shell, home: prefs.home, timeZone: prefs.timeZone });
+  return compact({ tint, dock, attention, shell, assistant: withoutDefaultManner({ ...prefs.assistant }), home: prefs.home, timeZone: prefs.timeZone });
 }
 
 /**
@@ -247,6 +251,7 @@ export function mergeAppPrefs(base: unknown, patch: unknown): AppPrefs {
     dock: { ...a.dock, ...b.dock },
     attention: { ...a.attention, ...b.attention },
     shell: { ...a.shell, ...b.shell },
+    assistant: { ...a.assistant, ...b.assistant },
     // Per community: a patch's entry replaces only that community's.
     home: {
       hinted: a.home?.hinted || b.home?.hinted,

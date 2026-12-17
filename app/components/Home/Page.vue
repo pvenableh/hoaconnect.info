@@ -26,6 +26,7 @@ import type { RoleContext } from "#core/shared/roles/role-context";
 import type { TileContext, TileKey } from "#core/shared/home/tiles";
 import type { WhoRow } from "./WhoSheet.vue";
 import { failureReason } from "#core/shared/failure-reason";
+import { greetingCounts, greetingText, homeGreeting, type Greeting } from "#core/shared/ai/greeting";
 
 const props = withDefaults(
   defineProps<{
@@ -71,7 +72,32 @@ const leaves = (i: NeedItem) => i.verb.kind === "instant" && i.source !== "faile
 const live = ref("");
 const fanned = ref(false);
 
-const headerLine = computed(() => hatsLine(roles.value, { unit: props.unit, managerTitle: props.roleContext?.managerTitle }) ?? props.description);
+const hatsText = computed(() => hatsLine(roles.value, { unit: props.unit, managerTitle: props.roleContext?.managerTitle }) ?? props.description);
+
+/* ---- The greeting (docs/plan-ai-companion.md §3.8 rule 1) ----------------
+ * For staff who may use the assistant: a sentence built from the counts the
+ * stack has already read, so it costs no read and no model. It is made once per
+ * visit, when every source has answered and none failed (a count that could not
+ * be read is never guessed), so it holds still while cards are done or put off.
+ * It is built in the browser after the stack loads, so the server's page and
+ * the first paint never disagree. Anyone else's Home keeps its hats line. */
+const { can: canUseAi } = useAiAccess();
+const greeting = ref<{ key: string; value: Greeting } | null>(null);
+watch(
+  () => [needs.settled.value, needs.failures.value.length, canUseAi("assistant"), orgId.value, props.userId] as const,
+  ([settled, failed, allowed, org, user]) => {
+    if (!settled || failed > 0 || !allowed || !org || !user) return;
+    const key = `${org}:${user}`;
+    if (greeting.value?.key === key) return;
+    const now = new Date();
+    const pad = (n: number) => String(n).padStart(2, "0");
+    const today = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+    const value = homeGreeting(greetingCounts(needs.all.value, today, now.getTime()), user, today);
+    if (value) greeting.value = { key, value };
+  },
+  { immediate: true },
+);
+const headerLine = computed(() => (greeting.value ? greetingText(greeting.value.value) : hatsText.value));
 
 /* ---- Sheets the cards open ---------------------------------------------- */
 const payId = ref<string | null>(null);

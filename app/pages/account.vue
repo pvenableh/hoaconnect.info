@@ -60,6 +60,9 @@
       </AppGroupedList>
     </section>
 
+    <!-- Assistant: how it talks (for people who may use it); memory and lessons join this list later. -->
+    <AccountAssistantManner />
+
     <!-- About: which build you are running is not a preference, and iOS puts
          About at the bottom of Settings for the same reason. -->
     <section class="space-y-2" aria-labelledby="account-about">

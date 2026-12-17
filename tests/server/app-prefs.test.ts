@@ -311,3 +311,70 @@ describe("language and time zone (the account page's sheet)", () => {
     expect(mergeAppPrefs({ timeZone: "Asia/Tokyo" }, { timeZone: "Europe/London" })).toEqual({ timeZone: "Europe/London" });
   });
 });
+
+describe("how the assistant talks (assistant.warmth, assistant.depth)", () => {
+  const patch = async (b: unknown) => {
+    body = b;
+    return (await loadPatch())({});
+  };
+  const written = () => ops.filter((o) => o.op === "updateUser").map((o) => o.data.app_prefs);
+
+  it("stores a valid choice and leaves the other keys as they were", async () => {
+    stored = { tint: { on: false, swatch: "teal" }, timeZone: "America/Chicago", home: { hinted: true } };
+    await patch({ assistant: { warmth: "warm", depth: "short" } });
+    expect(written()[0]).toEqual({
+      tint: { on: false, swatch: "teal" },
+      timeZone: "America/Chicago",
+      home: { hinted: true },
+      assistant: { warmth: "warm", depth: "short" },
+    });
+  });
+
+  it("drops a value it does not know, and a body of only such values is refused", async () => {
+    await expect(patch({ assistant: { warmth: "shouting", depth: "huge", extra: 1 } })).rejects.toMatchObject({ statusCode: 400 });
+    expect(written()).toEqual([]);
+    await patch({ assistant: { warmth: "direct", depth: "huge", extra: 1 } });
+    expect(written()[0].assistant).toEqual({ warmth: "direct" });
+  });
+
+  it("does not let another person's prefs or a stored key be written through it", async () => {
+    await patch({ assistant: { warmth: "warm" }, id: SOMEONE_ELSE, role: "admin", app_prefs: { assistant: { warmth: "direct" } } });
+    expect(ops.filter((o) => o.op === "updateUser").every((o) => o.id === ME)).toBe(true);
+    expect(Object.keys(ops.find((o) => o.op === "updateUser")!.data)).toEqual(["app_prefs"]);
+  });
+
+  it("choosing a default again stores nothing for it", async () => {
+    stored = { assistant: { warmth: "warm", depth: "short" } };
+    await patch({ assistant: { warmth: "plain" } });
+    expect(written()[0]).toEqual({ assistant: { depth: "short" } });
+  });
+
+  it("two saves that overlap each keep the other's key", async () => {
+    // A Directus whose read and write each take a turn, so an unguarded
+    // read-merge-write would let both read the same row.
+    let row: unknown = { tint: { on: false } };
+    const tick = () => new Promise((r) => setTimeout(r, 5));
+    vi.stubGlobal("getTypedDirectus", () => ({
+      request: async (op: Op) => {
+        await tick();
+        if (op.op === "readUser") return { app_prefs: structuredClone(row), language: null };
+        await tick();
+        row = structuredClone(op.data.app_prefs);
+        return {};
+      },
+    }));
+    vi.stubGlobal("readBody", async (e: any) => e.__body);
+    const handler = await loadPatch();
+    await Promise.all([
+      handler({ __body: { assistant: { warmth: "warm" } } }),
+      handler({ __body: { assistant: { depth: "short" } } }),
+      handler({ __body: { timeZone: "America/Denver" } }),
+      handler({ __body: { dock: { names: false } } }),
+    ]);
+    const final = row as any;
+    expect(final.tint).toEqual({ on: false });
+    expect(final.timeZone).toBe("America/Denver");
+    expect(final.dock).toEqual({ names: false });
+    expect(final.assistant).toEqual({ warmth: "warm", depth: "short" });
+  });
+});

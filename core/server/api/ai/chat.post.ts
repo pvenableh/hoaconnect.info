@@ -44,6 +44,7 @@ import { getLlmProvider } from "#core/server/utils/llm/provider";
 import { getActionTools } from "#core/server/utils/llm/tools";
 import { proposeAction } from "#core/server/utils/ai-actions";
 import { getOrgAutonomyTier } from "#core/server/utils/ai-autonomy";
+import { readMannerBlock } from "#core/server/utils/assistant-manner";
 import { recordAiActivity, type AiActivityInput } from "#core/server/utils/ai-activity";
 import { runGuidedSearch } from "#core/server/utils/guided-search";
 import {
@@ -298,6 +299,10 @@ export default defineEventHandler(async (event) => {
   }
 
   // ── compose / reason: the model ──────────────────────────────────────────
+  // The person's own manner settings (core/shared/ai/manner.ts): one read of
+  // their app_prefs, started now so it overlaps the reads below, awaited when
+  // the prompt is assembled. It never rejects (a failed read is the defaults).
+  const mannerRead = readMannerBlock(userId);
   // Lexical first: a strong term match is the passage block as it is; only a
   // weak one pays for an embedding search (Voyage), and only on reason.
   const lexicalTop = found.passages.reduce((m, p) => Math.max(m, p.score), 0);
@@ -371,6 +376,11 @@ export default defineEventHandler(async (event) => {
       /* dossier unavailable — continue without it */
     }
   }
+
+  // Manner goes last, after the cached breakpoint, so the cached prefix is the
+  // same bytes whatever the person chose. A default adds no block at all.
+  const manner = await mannerRead;
+  if (manner) systemInput.push({ text: manner });
 
   const messages = [...history, { role: "user" as const, content: userText }];
   const maxTokens = decision.route === "compose" ? COMPOSE_MAX_TOKENS : 1500;

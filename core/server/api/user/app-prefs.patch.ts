@@ -2,7 +2,7 @@
  * PATCH /api/user/app-prefs
  *
  * Merge a change into the signed-in user's workspace preferences
- * (`directus_users.app_prefs`). Body: `{ tint?: { on?, swatch? }, dock?: { names? }, attention?: { home?, hubs?, prompts? }, shell?: { rail?, list? },
+ * (`directus_users.app_prefs`). Body: `{ assistant?: { warmth?: "direct" | "plain" | "warm", depth?: "short" | "full" }, tint?: { on?, swatch? }, dock?: { names? }, attention?: { home?, hubs?, prompts? }, shell?: { rail?, list? },
  * home?: { hinted?: true, ambient?: "waves" | "orbs" | "off", orgId?, tiles? },
  * timeZone?: string | null, language?: "en" | "es" | "fr" | "de" | null }`.
  *
@@ -29,6 +29,7 @@ import { isHomeAmbient, mergeAppPrefs, sanitizeAppPrefs, type AppPrefs } from "#
 import { homeRoles } from "#core/shared/home/roles";
 import { cleanTiles, tilesFor } from "#core/shared/home/tiles";
 import { fromDirectusLanguage, isUserLanguage, toDirectusLanguage } from "#core/shared/user-locale";
+import { withKeyedLock } from "#core/server/utils/keyed-lock";
 
 const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 
@@ -62,29 +63,33 @@ export default defineEventHandler(async (event) => {
   const rawLanguage = isRecord(body) ? body.language : undefined;
   const language = rawLanguage === null ? null : isUserLanguage(rawLanguage) ? toDirectusLanguage(rawLanguage) : undefined;
 
-  if (!patch.tint && !patch.dock && !patch.attention && !patch.shell && !(patch as AppPrefs).home && patch.timeZone === undefined && language === undefined) {
+  if (!patch.tint && !patch.dock && !patch.attention && !patch.shell && !patch.assistant && !(patch as AppPrefs).home && patch.timeZone === undefined && language === undefined) {
     throw createError({ statusCode: 400, statusMessage: "Nothing to update" });
   }
 
   const admin = getTypedDirectus();
-  let current: unknown;
-  let storedLanguage: unknown;
-  try {
-    const row = (await admin.request(readUser(userId, { fields: ["app_prefs", "language"] } as any))) as {
-      app_prefs?: unknown;
-      language?: unknown;
-    } | null;
-    current = row?.app_prefs;
-    storedLanguage = row?.language;
-  } catch {
-    // The field is not provisioned yet: say so, rather than writing a field
-    // Directus would reject. The client keeps its local copy.
-    throw createError({ statusCode: 503, statusMessage: "App preferences are not available yet" });
-  }
+  // One save at a time per person: two overlapping saves each read the row
+  // before the other wrote it, and the later write dropped the earlier key.
+  return withKeyedLock(`app-prefs:${userId}`, async () => {
+    let current: unknown;
+    let storedLanguage: unknown;
+    try {
+      const row = (await admin.request(readUser(userId, { fields: ["app_prefs", "language"] } as any))) as {
+        app_prefs?: unknown;
+        language?: unknown;
+      } | null;
+      current = row?.app_prefs;
+      storedLanguage = row?.language;
+    } catch {
+      // The field is not provisioned yet: say so, rather than writing a field
+      // Directus would reject. The client keeps its local copy.
+      throw createError({ statusCode: 503, statusMessage: "App preferences are not available yet" });
+    }
 
-  const prefs = mergeAppPrefs(current, patch);
-  const update: Record<string, any> = { app_prefs: prefs };
-  if (language !== undefined) update.language = language;
-  await admin.request(updateUser(userId, update));
-  return { ok: true, prefs, language: fromDirectusLanguage(language !== undefined ? language : storedLanguage) };
+    const prefs = mergeAppPrefs(current, patch);
+    const update: Record<string, any> = { app_prefs: prefs };
+    if (language !== undefined) update.language = language;
+    await admin.request(updateUser(userId, update));
+    return { ok: true, prefs, language: fromDirectusLanguage(language !== undefined ? language : storedLanguage) };
+  });
 });
