@@ -33,34 +33,36 @@ async function main() {
     process.exit(1);
   }
   const counts = { light: 0, dark: 0, unreadable: 0, failed: 0 };
-  let lastId = "";
+  // Rows still matching the filter after this pass (all of them in a dry run), so the next page starts past them.
+  let kept = 0;
   for (;;) {
     const q = new URLSearchParams({
       fields: "id,type",
       limit: String(PAGE),
       sort: "id",
+      offset: String(kept),
       "filter[_and][0][tone][_null]": "true",
       "filter[_and][1][type][_in]": TYPES.join(","),
     });
-    if (lastId) q.set("filter[_and][2][id][_gt]", lastId);
     const res = await fetch(`${URL_}/files?${q}`, { headers });
     if (!res.ok) throw new Error(`${res.status} listing files`);
     const rows = ((await res.json()).data ?? []) as { id: string }[];
     if (!rows.length) break;
     for (const row of rows) {
-      lastId = row.id;
       try {
         const asset = await fetch(`${URL_}/assets/${row.id}`, { headers });
-        if (!asset.ok) { counts.failed++; continue; }
+        if (!asset.ok) { counts.failed++; kept++; continue; }
         const tone = await imageTone(Buffer.from(await asset.arrayBuffer()));
-        if (!tone) { counts.unreadable++; continue; }
+        if (!tone) { counts.unreadable++; kept++; continue; }
         counts[tone]++;
-        if (WRITE) {
+        if (!WRITE) kept++;
+        else {
           const patch = await fetch(`${URL_}/files/${row.id}`, { method: "PATCH", headers, body: JSON.stringify({ tone }) });
-          if (!patch.ok) { counts[tone]--; counts.failed++; }
+          if (!patch.ok) { counts[tone]--; counts.failed++; kept++; }
         }
       } catch {
         counts.failed++;
+        kept++;
       }
     }
     if (rows.length < PAGE) break;

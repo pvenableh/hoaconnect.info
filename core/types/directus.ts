@@ -4990,6 +4990,8 @@ export interface DirectusFile {
 	tus_id?: string | null;
 	tus_data?: 'json' | null;
 	uploaded_on?: string | null;
+	/** @description How bright the photo is where floating controls sit (top and bottom thirds). Measured at upload; null = unknown. Written only by the app's server routes. */
+	tone?: 'light' | 'dark' | null;
 }
 
 export interface DirectusFolder {
