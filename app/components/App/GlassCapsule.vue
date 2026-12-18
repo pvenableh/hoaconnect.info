@@ -6,9 +6,11 @@
 -->
 <script setup lang="ts">
 import { useGlassTone } from "#core/app/composables/useGlassTone";
+import { useGlassLens } from "#core/app/composables/useGlassLens";
 
 const el = ref<HTMLElement | null>(null);
 useGlassTone(el);
+useGlassLens(el);
 </script>
 
 <template>
