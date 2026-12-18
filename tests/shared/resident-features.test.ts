@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { RESIDENT_FEATURES, residentFeatures, residentsCopy, residentsAction, residentsSectionDraws } from "#core/shared/landing/resident-features";
+import { RESIDENT_FEATURES, RESIDENT_ASSISTANT, residentAssistant, residentFeatures, residentsCopy, residentsAction, residentsSectionDraws } from "#core/shared/landing/resident-features";
 import { ALL_MODULE_KEYS } from "#core/shared/features/module-keys";
 
 const keys = (org: Parameters<typeof residentFeatures>[0]) => residentFeatures(org).map((f) => f.key);
@@ -11,15 +11,19 @@ describe("the residents section's features", () => {
   it("keeps the plan's order", () => {
     expect(keys({ modules: {} })).toEqual(["payments", "financial_reports", "documents", "meetings", "requests", "rules", "polls", "directory"]);
   });
-  it("puts Ask the HOA last, under ai_ask", () => {
-    expect(RESIDENT_FEATURES.at(-1)).toMatchObject({ key: "ai_ask", name: "Ask the HOA" });
-    expect(keys({ modules: { payments: false, projects: false } }).at(-1)).toBe("ai_ask");
+  it("keeps Ask the HOA out of the grid, so the cap never cuts it", () => {
+    expect(RESIDENT_FEATURES.map((f) => f.key)).not.toContain("ai_ask");
+    expect(ALL_MODULE_KEYS).toContain(RESIDENT_ASSISTANT.key);
   });
-  it("leaves Ask the HOA out when it, or the assistant above it, is off or locked", () => {
-    expect(keys({ modules: { payments: false, ai_ask: false } })).not.toContain("ai_ask");
-    expect(keys({ modules: { payments: false, ai: false } })).not.toContain("ai_ask");
-    expect(keys({ modules: { payments: false }, locked_keys: ["ai"] })).not.toContain("ai_ask");
-    expect(keys({ modules: { payments: false }, locked_keys: ["ai_ask"] })).not.toContain("ai_ask");
+  it("draws the Ask the HOA callout when the assistant is on, even with all eight tiles drawn", () => {
+    expect(residentFeatures({ modules: {} })).toHaveLength(8);
+    expect(residentAssistant({ modules: {} })).toMatchObject({ key: "ai_ask", name: "Ask the HOA" });
+  });
+  it("leaves the callout out when ai_ask, or the assistant above it, is off or locked", () => {
+    expect(residentAssistant({ modules: { ai_ask: false } })).toBeNull();
+    expect(residentAssistant({ modules: { ai: false } })).toBeNull();
+    expect(residentAssistant({ modules: {}, locked_keys: ["ai"] })).toBeNull();
+    expect(residentAssistant({ modules: {}, locked_keys: ["ai_ask"] })).toBeNull();
   });
   it("draws at most eight", () => {
     expect(residentFeatures({ modules: {} }).length).toBeLessThanOrEqual(8);

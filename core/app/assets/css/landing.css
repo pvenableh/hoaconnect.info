@@ -1256,6 +1256,53 @@ html.landing-palette-gold:is(
 	line-height: 1.55;
 	color: var(--theme-text-secondary);
 }
+/* The Assistant: one wide tile under the grid, the icon, the words and a question
+   a resident might ask. Stacks at phone width; a row from tablet up. */
+.landing-residents__ask {
+	margin-top: 0.75rem;
+}
+.landing-residents__ask-icon {
+	width: 1.75rem;
+	height: 1.75rem;
+}
+.landing-residents__ask-body {
+	display: flex;
+	flex-direction: column;
+	gap: 0.5rem;
+	min-width: 0;
+}
+.landing-residents__ask-example {
+	font-family: var(--theme-heading-font);
+	font-size: 1.125rem;
+	font-style: italic;
+	line-height: 1.4;
+	color: var(--theme-text-primary);
+}
+@media (min-width: 768px) {
+	.landing-residents__ask {
+		display: grid;
+		grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr);
+		align-items: center;
+		gap: 2rem;
+	}
+	.landing-residents__ask-example {
+		padding-left: 2rem;
+		border-left: 1px solid var(--theme-border-primary);
+	}
+}
+@media (min-width: 1024px) {
+	.landing-residents__ask {
+		margin-top: 1rem;
+	}
+}
+:is(.theme-classic-light, .theme-classic-dark, .theme-luxury-light, .theme-luxury-dark) .landing-residents__ask-name {
+	font-size: 1.375rem;
+}
+:is(.theme-modern-light, .theme-modern-dark) .landing-residents__ask-example {
+	font-family: var(--theme-body-font);
+	font-style: normal;
+	font-size: 1rem;
+}
 .landing-residents__foot {
 	display: flex;
 	flex-wrap: wrap;

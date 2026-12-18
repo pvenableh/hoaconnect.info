@@ -14,8 +14,8 @@ export interface ResidentFeature {
 
 /**
  * In the order they are drawn. Every key is a feature key in
- * core/shared/features/. The plan's "assistant" is `ai_ask` (off when `ai` is
- * off or locked); its "announcements" has no key there, so it is not listed.
+ * core/shared/features/. The plan's "announcements" has no key there, so it is
+ * not listed; its "assistant" is the callout below (RESIDENT_ASSISTANT).
  * Finances is `financial_reports`, which every finance level includes, so it
  * shows unless HOA Connect has locked it.
  */
@@ -29,8 +29,29 @@ export const RESIDENT_FEATURES: readonly ResidentFeature[] = [
   { key: "polls", icon: "lucide:vote", name: "Decisions", line: "Vote on what the community is deciding, from your phone." },
   { key: "directory", icon: "lucide:users", name: "Directory", line: "Find a neighbour or the board, with what each has chosen to share." },
   { key: "projects", icon: "lucide:hammer", name: "Projects", line: "What is being worked on in the building, and where it stands." },
-  { key: "ai_ask", icon: "lucide:message-circle-question", name: "Ask the HOA", line: "Ask in your own words and get the answer from the community's own records." },
 ];
+
+/**
+ * The Assistant is not a tile: it is the section's callout under the grid, so the
+ * cap of eight never cuts it. Shown only where `ai_ask` is on (off when `ai` is
+ * off or locked), like every tile.
+ */
+export interface ResidentCallout extends ResidentFeature {
+  /** A question a resident might ask, shown in quotes. */
+  example: string;
+}
+export const RESIDENT_ASSISTANT: ResidentCallout = {
+  key: "ai_ask",
+  icon: "lucide:message-circle-question",
+  name: "Ask the HOA",
+  line: "Ask in your own words and get the answer from the community's own records, with where it came from.",
+  example: "Can I put a grill on my balcony?",
+};
+
+/** The Assistant callout for a community, or null when its Assistant is off or locked. */
+export function residentAssistant(org: { modules?: unknown; locked_keys?: unknown } | null | undefined): ResidentCallout | null {
+  return featureIsOn(orgWithLockedKeys(org), RESIDENT_ASSISTANT.key) ? RESIDENT_ASSISTANT : null;
+}
 
 /** At most this many tiles are drawn. */
 export const RESIDENT_TILES_MAX = 8;

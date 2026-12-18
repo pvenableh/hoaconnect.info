@@ -70,9 +70,12 @@ as a paid option). The builder's preview draws it, so the admin sees the real pa
   styled by `.landing-residents*` in `landing.css`.
 - **Tiles**: an icon, a two or three word name and one plain line, not links, one for each feature the
   community has on, in this order: payments, Finances (`financial_reports`, on at every finance level, so it shows
-  unless locked), documents, meetings, requests, rules, polls, directory, projects, `ai_ask`. Read through `orgWithLockedKeys` and `featureIsOn`, so a locked feature never shows. At most eight;
-  **fewer than three on and the section is not drawn.** (The plan's "announcements" has no feature key and is
-  not listed; its "Ask the HOA" is `ai_ask`.)
+  unless locked), documents, meetings, requests, rules, polls, directory, projects. Read through
+  `orgWithLockedKeys` and `featureIsOn`, so a locked feature never shows. At most eight; **fewer than three on
+  and the section is not drawn.** (The plan's "announcements" has no feature key and is not listed.)
+- **Assistant callout**: "Ask the HOA" (`ai_ask`, off when `ai` is off or locked) is not a tile but one wide
+  tile under the grid: the icon, the name, its line and a question a resident might ask in quotes. Outside the
+  cap of eight, so it is never cut; shown only where the Assistant is on (2026-12-18).
 - **Words**: the label ("For every resident", or the community's own noun), title and line are the same on
   every site, with the name and noun filled in (`residentsCopy`).
 - **One button**: Resident login (signed out), Request access (signed in, not a member). A member never sees
