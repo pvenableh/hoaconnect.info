@@ -1,11 +1,11 @@
 # Plan: Liquid Glass v2. One material, three thicknesses, across the workspace
 
-> Drafted 2026-12-18 on `claude/liquid-glass-upgrade-2c9575` at `4aab8d1e`. Status: **not started.**
+> Drafted 2026-12-18 on `claude/liquid-glass-upgrade-2c9575`, merged into local `main` the same day with the study and the rail prototype. Status: **not started.**
 > Study: `docs/liquid-glass-study.html` (artifact https://claude.ai/artifact/YBByYCaekCxwgVDYhfiChq). Prototype: `.lg` in `earnest-ui.css`, `useGlassLight.ts`, on `App/Rail.vue` only.
 > Run by a **conductor session** that hands each package to a nested session, one at a time, on local `main`, never pushing. It stops for the P3 schema apply, for any Directus permission change, and before P11 to confirm the main session's public-site work in `landing.css` has landed.
 > Models: conductor on **Sonnet 5.5**. P7, P8, P11 and P12 on **Opus 5.5** (design, motion and the public brand). Every other package on **Sonnet 5.5**. Read-only sweeps inside a package go to a **Haiku 5.5** subagent. **No Fable anywhere**, subagents included: name the model on every start.
 
-**Start with:** `You are the conductor for docs/plan-liquid-glass-v2.md. First merge refs/heads/claude/liquid-glass-upgrade-2c9575 into local main (it holds the plan, the study and the rail prototype). Then read §0 to §3 of the plan and run P1 to P12 in order, each in its own nested session, on local main, never pushing.`
+**Start with:** `You are the conductor for docs/plan-liquid-glass-v2.md. Read §0 to §3 of the plan and run P1 to P12 in order, each in its own nested session, on local main, never pushing.`
 
 ---
 
