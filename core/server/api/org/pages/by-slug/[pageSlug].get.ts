@@ -64,7 +64,7 @@ export default defineEventHandler(async (event) => {
 
   // An editor's read covers switched-off blocks too, to flag a gone record.
   const refs = pageBlockRefs(shown, !viewer.edits);
-  const live = hasLiveRefs(refs) ? await readItemsBatch(liveBlockSpecs(orgId, userId, refs)) : {};
+  const live = hasLiveRefs(refs) ? await readItemsBatch(liveBlockSpecs(orgId, userId, refs, { drafts: viewer.edits && !audience })) : {};
 
   let blocks: ResolvedPageBlock[];
   if (!opens) blocks = [];

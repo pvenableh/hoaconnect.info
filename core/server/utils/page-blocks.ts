@@ -18,7 +18,9 @@
  *   documents  the community's PUBLISHED documents in the folder or category,
  *              as the members' Documents page lists them, newest first. Each
  *              opens through `/documents/<id>` (its file through the asset
- *              proxy, as there).
+ *              proxy, as there). For whoever edits the page, also how many
+ *              drafts wait in it (`draftCount`), so an empty list explains
+ *              itself; a member's answer has no such field.
  *   space_map  `canSeeMap`, `mapSpacesOut` and `mapOut`, as GET
  *              /api/org/spaces/maps/:id: a member sees a map holding one of
  *              their spaces, their own pins in full and every other space a
@@ -88,6 +90,8 @@ export type ResolvedDocumentsBlock = PageDocumentsBlock & {
    * folder is a library folder, a system row the batch does not read).
    */
   readonly sourceName: string | null;
+  /** Editors only: the drafts in the folder or category, which the list leaves out. */
+  readonly draftCount?: number;
 };
 export type ResolvedSpaceMapBlock = PageSpaceMapBlock & { readonly map: SpaceMapOut };
 /** "Preview as": the block as a sample, with no record content. */
@@ -126,7 +130,12 @@ export const hasLiveRefs = (refs: PageBlockRefs): boolean =>
  * the maps with every space and the caller's unit links), for several records
  * at once. Empty when the page has no live block.
  */
-export function liveBlockSpecs(orgId: string, userId: string, refs: PageBlockRefs): Record<string, BatchSpec> {
+export function liveBlockSpecs(
+  orgId: string,
+  userId: string,
+  refs: PageBlockRefs,
+  opts: { /** The caller edits pages: count the documents blocks' drafts too. */ drafts?: boolean } = {}
+): Record<string, BatchSpec> {
   const org = { _eq: orgId };
   const specs: Record<string, BatchSpec> = {};
   if (refs.polls.length) {
@@ -161,6 +170,14 @@ export function liveBlockSpecs(orgId: string, userId: string, refs: PageBlockRef
       sort: ["-date_published", "-date_created"],
       limit: -1,
     };
+    if (opts.drafts) {
+      specs.pd_drafts = {
+        collection: "hoa_documents",
+        filter: { organization: org, status: { _eq: "draft" }, _or: sources },
+        fields: ["id", "folder", "document_category"],
+        limit: -1,
+      };
+    }
     if (refs.documentCategories.length) {
       specs.pd_cats = { collection: "hoa_document_categories", filter: { id: { _in: [...refs.documentCategories] }, organization: org }, fields: ["id", "name"], limit: -1 };
     }
@@ -303,11 +320,12 @@ export function resolveDocuments(
   // filters documents of this community only, so a foreign folder lists none.
   const source = block.folderId ? null : (rows.pd_cats ?? []).find((c) => String(c?.id) === block.categoryId);
   if (block.categoryId && !source) return null;
-  const docs = (rows.pd_docs ?? []).filter((d) =>
-    d?.status === "published" &&
-    (block.folderId ? String(d?.folder && typeof d.folder === "object" ? d.folder.id : d?.folder) === block.folderId : ideaRefId(d?.document_category) === block.categoryId)
-  );
-  return { documents: docs.slice(0, block.limit).map(documentOut), sourceName: source?.name ?? null };
+  const inSource = (d: any) =>
+    block.folderId ? String(d?.folder && typeof d.folder === "object" ? d.folder.id : d?.folder) === block.folderId : ideaRefId(d?.document_category) === block.categoryId;
+  const docs = (rows.pd_docs ?? []).filter((d) => d?.status === "published" && inSource(d));
+  const out = { documents: docs.slice(0, block.limit).map(documentOut), sourceName: source?.name ?? null };
+  // Read only for an editor (liveBlockSpecs' `drafts`), so only an editor's answer carries it.
+  return rows.pd_drafts ? { ...out, draftCount: rows.pd_drafts.filter(inSource).length } : out;
 }
 
 /** The space map block as GET /api/org/spaces/maps/:id answers `map`, or null (absent). */

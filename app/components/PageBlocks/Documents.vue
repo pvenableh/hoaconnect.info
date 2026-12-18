@@ -3,7 +3,8 @@
  * A page's documents block (docs/spec-pages.md, "The records" › documents):
  * the published documents of a category or folder, newest first, as the
  * Documents page lists them to this viewer. Each opens through the documents
- * page (`path`, given by the route).
+ * page (`path`, given by the route). An editor also reads how many drafts the
+ * list leaves out, so an empty list doesn't look like a broken one.
  */
 import type { ResolvedDocumentsBlock } from "#core/server/utils/page-blocks";
 
@@ -18,6 +19,11 @@ const kindOf = (type: string | null | undefined, name: string | null | undefined
   if (ext && ext !== name) return ext.toUpperCase();
   return type?.split("/").pop()?.toUpperCase() ?? "";
 };
+// Editors only (the route counts drafts for them alone): why the list is short.
+const drafts = computed(() => props.block.draftCount ?? 0);
+const draftsText = computed(() =>
+  drafts.value === 1 ? "1 draft here isn't listed until it's published." : `${drafts.value} drafts here aren't listed until they're published.`
+);
 const iconOf = (type: string | null | undefined) =>
   type?.startsWith("image/") ? "lucide:image" : type === "application/pdf" ? "lucide:file-text" : "lucide:file";
 </script>
@@ -51,5 +57,9 @@ const iconOf = (type: string | null | undefined) =>
       </li>
     </ul>
     <AppEmptyState v-else size="sm" icon="lucide:file-text" title="Nothing published here yet" description="Documents the board publishes here will show in this list." />
+    <p v-if="drafts" class="flex items-start gap-1.5 text-sm t-text-tertiary" data-testid="page-documents-drafts">
+      <Icon name="lucide:eye-off" class="size-3.5 mt-0.5 shrink-0" aria-hidden="true" />
+      <span>{{ draftsText }} Only editors see this note.</span>
+    </p>
   </section>
 </template>

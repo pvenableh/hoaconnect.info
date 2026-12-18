@@ -158,6 +158,28 @@ describe("what each block shows", () => {
     expect(rules.documents.map((d: any) => d.id)).not.toContain("d-rules-draft");
   });
 
+  it("documents: an editor reads how many drafts the list leaves out; nobody else does", async () => {
+    for (const who of ["admin", "editor"] as const) {
+      state.who = WHO[who];
+      state.requests = [];
+      const blocks = await garage();
+      // Still one batch for the records: the count rides in it.
+      expect(state.requests, who).toEqual(["batch+context", "batch"]);
+      const rules = block(blocks, "b-docs-rules");
+      if (who === "editor" && !rules) continue; // works pages, not a member: documents are a member's read
+      expect(rules, who).toBeDefined();
+      expect(rules.draftCount, who).toBe(1);
+      expect(rules.documents.map((d: any) => d.id), who).not.toContain("d-rules-draft");
+      expect(block(blocks, "b-docs-minutes").draftCount, who).toBe(0);
+    }
+    for (const who of VIEWERS.filter((w) => w !== "admin" && w !== "editor")) {
+      state.who = WHO[who];
+      for (const b of (await garage()).filter((x: any) => x.type === "documents")) {
+        expect(b, who).not.toHaveProperty("draftCount");
+      }
+    }
+  });
+
   it("a map: the viewer's own pin in full, every other space a blank shape; absent for a member with no space on it", async () => {
     state.who = WHO.owner;
     const map = block(await garage(), "b-map").map;

@@ -47,7 +47,7 @@ Not in this spec (each is a later spec if wanted): the connection feed block (bl
 - **Live blocks** (Decided 1 says which ship): `{ id, type, enabled, heading?, ...ref }` where the ref names a record, never copies it:
   - `decision` — `pollId`. Shows the question, the options with their images, the status and closing date, and a button to the decision's page to vote. Results only as the decision's own results rule allows (`docs/spec-decisions.md`, "Results visibility").
   - `ideas` — `categoryId?`, `limit` (3–12), `sort` (newest · most supported). The ideas the viewer would see on the board, with support counts, and a link to the board and to "Share an idea".
-  - `documents` — `categoryId` or `folderId`, `limit`. The published documents in it, each opening through the documents page.
+  - `documents` — `categoryId` or `folderId`, `limit`. The published documents in it, each opening through the documents page. Whoever edits the page also reads `draftCount`, the drafts the list leaves out, shown as a note under it ("4 drafts here aren't listed until they're published"); a member's answer has no such field.
   - `space_map` — `mapId`. The map as the viewer would see it on `/[slug]/spaces`: their own pins highlighted, every other space a blank shape (Spaces, Decided 2). A viewer with no space on that map sees the block's empty line.
   - `connection_feed` — reserved for block 4; the normalizer drops it until then.
 
