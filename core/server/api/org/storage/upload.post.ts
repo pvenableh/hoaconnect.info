@@ -21,6 +21,7 @@ import {
   UPLOAD_SOURCE_KEYS,
   type UploadSource,
 } from "#core/server/utils/org-storage";
+import { writeFileTone } from "#core/server/utils/file-tone";
 import { optimizeImageBuffer } from "#core/server/utils/image-optimize";
 import {
   enforceStorageLimit,
@@ -81,6 +82,9 @@ export default defineEventHandler(async (event) => {
   uploadForm.append("file", blob, optimized.filename);
 
   const result = await storeAsCaller(event, { form: uploadForm });
+
+  // Photo tone (light or dark) for floating controls; best-effort metadata.
+  await writeFileTone(typeof result?.id === "string" ? result.id : null, optimized.bytes, optimized.type);
 
   // Increment the cached usage counter by the stored size (best-effort).
   await addOrgStorageUsage(ctx.orgId, optimized.bytes.length);

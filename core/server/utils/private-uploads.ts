@@ -20,6 +20,7 @@
  * receipt and a slide image are never served publicly by their id.
  */
 import { updateFile, uploadFiles } from "@directus/sdk";
+import { writeFileTone } from "./file-tone";
 import { RECORD_FILE_MARKS, RECORD_FOLDER_KEYS, type UploadedRecordKind } from "#core/shared/records/files";
 
 /** One part of a multipart body (h3's readMultipartFormData). */
@@ -129,5 +130,6 @@ export async function storeRecordUpload(
   if (!uploaded?.id) throw createError({ statusCode: 502, message: "Couldn't store the file. Try again." });
   // Directus stamps the app's account on create; the person who sent it uploaded it.
   await directus.request(updateFile(uploaded.id, { uploaded_by: userId } as never));
+  await writeFileTone(uploaded.id, Buffer.from(data), type);
   return { id: uploaded.id, filename, type };
 }

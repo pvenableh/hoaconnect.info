@@ -172,6 +172,8 @@
     "add:org-modules": "dotenv -- tsx scripts/add-org-modules-field.ts",
     "add:org-feature-locks": "dotenv -- tsx scripts/add-org-feature-locks-field.ts",
     "add:ai-access-fields": "dotenv -- tsx scripts/add-ai-access-fields.ts",
+    "add:file-tone-field": "dotenv -- tsx scripts/add-file-tone-field.ts",
+    "backfill:file-tone": "dotenv -- tsx scripts/backfill-file-tone.ts",
     "add:ai-answer-cache": "dotenv -- tsx scripts/add-ai-answer-cache.ts",
     "create:ai-companion": "dotenv -- tsx scripts/create-ai-companion.ts",
     "add:ai-activity": "dotenv -- tsx scripts/add-ai-activity.ts",

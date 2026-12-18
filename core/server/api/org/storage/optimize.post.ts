@@ -20,6 +20,7 @@ import {
   optimizeImageBuffer,
   type OptimizeFormat,
 } from "#core/server/utils/image-optimize";
+import { writeFileTone } from "#core/server/utils/file-tone";
 import { addOrgStorageUsage } from "#core/server/utils/storage-enforcement";
 import { GOVERNING_FILE_ELSEWHERE, isGoverningFileMarker } from "#core/shared/governing/files";
 
@@ -104,6 +105,7 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 502, statusMessage: "Could not save the optimized file." });
   }
 
+  await writeFileTone(fileId, result.bytes, result.type);
   const after = result.bytes.length;
   await addOrgStorageUsage(ctx.orgId, after - before); // negative delta frees space
   return { optimized: true, before, after, type: result.type, format };
