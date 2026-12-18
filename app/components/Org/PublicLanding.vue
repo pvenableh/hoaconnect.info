@@ -259,8 +259,17 @@
         </div>
       </section>
 
+      <!-- What HOA Connect gives every resident (not a block; never for a member) -->
+      <OrgLandingResidents v-if="residentsDraw" :organization="organization" :slug="slug" :signed-in="!preview && !!user" />
+
       <!-- Themed page footer (org + optional management info) -->
-      <OrgLandingFooter :organization="organization" :slug="slug" :user="user" :pm="featurePm ? propertyManager : null" />
+      <OrgLandingFooter
+        :organization="organization"
+        :slug="slug"
+        :user="user"
+        :pm="featurePm ? propertyManager : null"
+        :credit="!residentsDraw"
+      />
     </template>
 
     <!-- Inquiry dialog -->
@@ -283,6 +292,8 @@ import OrgLandingBlocks from "./Landing/LandingBlocks.vue";
 import OrgLandingInquiryForm from "./Landing/LandingInquiryForm.vue";
 import OrgLandingAnnouncements from "./Landing/LandingAnnouncements.vue";
 import OrgLandingFooter from "./Landing/LandingFooter.vue";
+import OrgLandingResidents from "./Landing/LandingResidents.vue";
+import { residentsSectionDraws } from "#core/shared/landing/resident-features";
 
 const props = defineProps({
   organization: { type: Object, required: true },
@@ -293,9 +304,16 @@ const props = defineProps({
 });
 
 const { user } = useDirectusAuth();
-const { isAdminOfCurrentDomain: isAdminRaw } = useCurrentDomainAccess();
+const { isAdminOfCurrentDomain: isAdminRaw, isMemberOfCurrentDomain } = useCurrentDomainAccess();
 // In preview mode, never show the admin edit buttons/nudges (this IS the editor).
 const isAdminOfCurrentDomain = computed(() => !props.preview && isAdminRaw.value);
+// The residents section is for visitors and signed-in non-members. The builder's
+// preview draws the page a visitor sees, so it shows there too.
+const residentsDraw = computed(() =>
+  residentsSectionDraws(props.organization, {
+    member: !props.preview && !!user.value && (isMemberOfCurrentDomain.value || isAdminRaw.value),
+  })
+);
 const { navigateToOrg } = useOrgNavigation();
 const config = useRuntimeConfig();
 

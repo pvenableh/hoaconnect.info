@@ -41,3 +41,10 @@ describe("the public site's footer", () => {
     expect(draw({ organization: { ...org, phone_line_number: null } }).text()).toContain("555-0100");
   });
 });
+
+describe("the footer's credit", () => {
+  it("says powered by HOA Connect unless the residents section above already does", () => {
+    expect(draw().find(".landing-footer__powered").exists()).toBe(true);
+    expect(draw({ credit: false }).find(".landing-footer__powered").exists()).toBe(false);
+  });
+});

@@ -1,7 +1,7 @@
 <!--
   Public-landing footer, drawn as 1033lenox.com's: short centered columns of
-  small capital links, one line of address and phone, then the credit and the
-  copyright. The links are public ones only (publicSiteLinks): Home, the board,
+  small capital links, one line of address and phone, then the credit (unless
+  the residents section above already gives it) and the copyright. The links are public ones only (publicSiteLinks): Home, the board,
   the community's public pages, then Login. With an optional property-management
   line (when the admin features it).
 -->
@@ -36,7 +36,7 @@
     </address>
 
     <div class="landing-footer__credit">
-      <p class="landing-footer__powered">powered by <strong>HOA Connect</strong></p>
+      <p v-if="credit" class="landing-footer__powered">powered by <strong>HOA Connect</strong></p>
       <p class="landing-footer__copyright">&copy; {{ currentYear }} {{ organization?.legal_name?.trim() || organization?.name }}</p>
       <p class="landing-footer__legal">
         <NuxtLink to="/privacy">Privacy</NuxtLink>
@@ -56,6 +56,8 @@ const props = defineProps({
   user: { type: Object, default: null },
   // Primary management vendor (public fields) when the admin features it; null otherwise.
   pm: { type: Object, default: null },
+  /** "powered by HOA Connect": off where the residents section above says it. */
+  credit: { type: Boolean, default: true },
 });
 
 const currentYear = new Date().getFullYear();

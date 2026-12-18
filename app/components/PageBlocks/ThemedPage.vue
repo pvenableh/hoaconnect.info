@@ -11,6 +11,8 @@ import { PAGE_VISIBILITY_TEXT } from "#core/shared/pages/labels";
 import type { ResolvedBlock } from "#core/app/composables/usePages";
 import OrgLandingNav from "~/components/Org/Landing/LandingNav.vue";
 import OrgLandingFooter from "~/components/Org/Landing/LandingFooter.vue";
+import OrgLandingResidents from "~/components/Org/Landing/LandingResidents.vue";
+import { residentsSectionDraws } from "#core/shared/landing/resident-features";
 
 const props = defineProps<{
   organization: any;
@@ -30,6 +32,10 @@ const cfg = computed(() => normalizeLandingConfig(props.organization?.settings?.
 const hasAmenities = computed(() => Array.isArray(props.organization?.amenities) && props.organization.amenities.length > 0);
 const hasListings = computed(() => cfg.value.listings.length > 0);
 const hasFaq = computed(() => cfg.value.faq.length > 0);
+// HOA Connect's residents section, on a public page only, and never for a member.
+const residentsDraw = computed(
+  () => (props.page.visibility ?? "public") === "public" && residentsSectionDraws(props.organization, { member: !!props.member })
+);
 const pm = computed(() => (cfg.value.feature_pm === true ? props.organization?.property_manager || null : null));
 
 useCommunitySiteTheme(() => props.organization);
@@ -105,6 +111,8 @@ const imageOf = (id: string) => props.imageUrl(id, 1600);
 
     <PageBlocksBody :blocks="blocks" :image-url="imageOf" />
 
-    <OrgLandingFooter :organization="organization" :slug="slug" :user="user" :pm="pm" />
+    <OrgLandingResidents v-if="residentsDraw" :organization="organization" :slug="slug" :signed-in="!!user" />
+
+    <OrgLandingFooter :organization="organization" :slug="slug" :user="user" :pm="pm" :credit="!residentsDraw" />
   </div>
 </template>
