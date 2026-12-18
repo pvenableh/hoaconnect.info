@@ -19,7 +19,7 @@ import { money } from "~/components/Finances/money";
 
 definePageMeta({ middleware: ["nav-gate", "subscription"], layout: "auth" });
 
-type Answer = FinancesAnswer & { booksStart: string | null; beforeStart: boolean; canTypeMonths: boolean };
+type Answer = FinancesAnswer & { position: { cash: number; duesOwed: number; billsToPay: number; leaves: number } | null; booksStart: string | null; beforeStart: boolean; canTypeMonths: boolean };
 
 const { selectedOrgId } = await useSelectedOrg();
 const { isAdminOfCurrentDomain } = useCurrentDomainAccess();
@@ -133,6 +133,7 @@ const more = computed(() => [
   { label: "Download CSV", icon: "lucide:download", testid: "finances-csv", onSelect: download },
   { label: "Print", icon: "lucide:printer", testid: "finances-print", onSelect: () => window.print() },
 ]);
+const signed = (n: number) => `${n < 0 ? "−" : ""}${money(Math.abs(n))}`;
 const selectClass = "px-3 py-2 border rounded-md bg-background text-sm";
 </script>
 
@@ -167,6 +168,26 @@ const selectClass = "px-3 py-2 border rounded-md bg-background text-sm";
           </label>
           <AppButton v-if="data.canTypeMonths && data.totalsOnly && !data.pastYears.includes(data.year)" variant="outline" @click="typing = true">Type Monthly Totals</AppButton>
         </div>
+
+        <section v-if="data.position" class="ios-card p-4 grid grid-cols-2 lg:grid-cols-4 gap-4" aria-label="Where things stand today" data-testid="finances-position">
+          <div>
+            <p class="type-micro">Cash at the bank</p>
+            <p class="text-xl font-semibold tabular-nums" data-testid="finances-position-cash">{{ signed(data.position.cash) }}</p>
+          </div>
+          <div>
+            <p class="type-micro">Dues owed</p>
+            <p class="text-xl font-semibold tabular-nums" data-testid="finances-position-dues">{{ signed(data.position.duesOwed) }}</p>
+          </div>
+          <div>
+            <p class="type-micro">Bills to pay</p>
+            <p class="text-xl font-semibold tabular-nums" data-testid="finances-position-bills">{{ signed(data.position.billsToPay) }}</p>
+          </div>
+          <div>
+            <p class="type-micro">What that leaves</p>
+            <p class="text-xl font-semibold tabular-nums" data-testid="finances-position-leaves">{{ signed(data.position.leaves) }}</p>
+            <p class="type-meta">Cash, plus dues owed, less bills to pay. As of today.</p>
+          </div>
+        </section>
 
         <p v-if="data.beforeStart" class="ios-card p-4 type-body" data-testid="finances-before-start">
           Your books in HOA Connect start {{ formatDay(data.booksStart) }}. Nothing from before then is shown.

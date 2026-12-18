@@ -40,6 +40,7 @@ beforeEach(async () => {
   const access = await import("#core/server/utils/money-access");
   vi.stubGlobal("orgHatsFrom", access.orgHatsFrom);
   const approvalsMod = await import("#core/server/utils/money-approvals");
+  vi.stubGlobal("numericMoney", access.numericMoney);
   for (const k of ["orgMembersSpec", "seatsOfMembers"]) vi.stubGlobal(k, (approvalsMod as any)[k]);
   vi.stubGlobal("isAppAdminSession", () => false);
   vi.stubGlobal("isHoaAdminRole", (r: unknown) => r === "role-admin");
@@ -84,6 +85,16 @@ beforeEach(async () => {
       budgets: [{ id: "b-1", fiscal_year: 2027, fund: null, state: "adopted" }],
       budgetLines: [{ budget: "b-1", kind: "expense", category: "landscaping", amount: "1200.00", months: null }],
       bank: [{ amount: "-50.00", date: "2027-03-05", match_kind: "none" }],
+      bills: [
+        { id: "e-3", status: "approved", amount: "200.00", fund: null },
+        { id: "e-4", status: "submitted", amount: "50.00", fund: "f-res" },
+      ],
+      transfers: [],
+      openCharges: [
+        { id: "c-9", status: "pending", source: null, amount: "100.00", amount_remaining: "100.00", fund: null },
+        { id: "c-10", status: "overdue", source: null, amount: "40.00", amount_remaining: null, fund: "f-res" },
+        { id: "c-11", status: "draft", source: null, amount: "999.00", amount_remaining: null, fund: null },
+      ],
     };
   });
 });
@@ -107,6 +118,16 @@ describe("GET /api/org/money/finances", () => {
     for (const k of ["funds", "allocations", "expenses", "budgets", "budgetLines", "bank"]) expect(batches[0][k].filter.organization).toEqual({ _eq: LENOX });
     expect(batches[0].expenses.filter.status).toEqual({ _eq: "paid" });
     expect(batches[0].allocations.fields).toContain("transaction.method");
+  });
+
+  it("gives the board the four-number line from each owner's function, and an owner none", async () => {
+    me = { role: "role-admin" };
+    const board = await call({ orgId: LENOX });
+    // Cash: 325 - 160 in Operating + 900 in Reserve; dues: the open charges, not the draft; bills: approved + submitted.
+    expect(board.position).toEqual({ cash: 1065, duesOwed: 140, billsToPay: 250, leaves: 955 });
+    expect(batches[0].bills.filter.status).toEqual({ _in: ["submitted", "approved"] });
+    me = { member_type: "owner", units: [] };
+    expect((await call({ orgId: LENOX })).position).toBeNull();
   });
 
   it("gives an owner the owner answer: visible funds, Fees one figure, no ids", async () => {

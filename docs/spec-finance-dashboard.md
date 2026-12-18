@@ -312,3 +312,12 @@ nothing summed; a switched year refuses typing and comes back by Use Typed Month
 live 2027; the current year ends at its last typed month; a hidden fund's line and a closed
 statement's file id appear nowhere in an owner's answer; every row of 6.5; a typed year on a
 vendor's page; `check:books` reads the same before and after.
+
+## 7. Where things stand (B.3, 2026-12-17)
+
+Board only, above Money in and out, whatever year, fund or month is picked: cash at the bank, dues owed, bills to
+pay, and what that leaves (cash, plus dues owed, less bills to pay). Each is its owner's answer
+(`core/shared/reporting/position.ts`): `fundBalances` summed (the Funds page), `summariseMoney().outstanding`, gross
+(the Money hub and the aging report), `fundCommitted` summed (submitted and approved expenses). No projection.
+Owners get no line. Cash is the funds' books, not a bank balance: the bank accounts' own balances are a separate
+screen, reconciled by `fundVsBank`.

@@ -30,6 +30,7 @@ import { RESIDENCY_UNIT_FIELDS } from "#core/shared/members/residency";
 import { operatingFundOf } from "#core/shared/funds/balances";
 import { modeOfOrg } from "#core/shared/billing/stripe-mode";
 import { pastYearFigures } from "#core/shared/bank/past-year-figures";
+import { moneyPosition } from "#core/shared/reporting/position";
 
 const idOf = (v: unknown): string | null =>
   v && typeof v === "object" ? (((v as { id?: unknown }).id as string | undefined) ?? null) : v ? String(v) : null;
@@ -64,10 +65,20 @@ export default defineEventHandler(async (event) => {
     funds: {
       collection: "finance_funds",
       filter: { organization: { _eq: orgId } },
-      fields: ["id", "name", "kind", "status", "owner_visible", "opening_balance_date", "date_created"],
+      fields: ["id", "name", "kind", "status", "owner_visible", "opening_balance", "opening_balance_date", "date_created"],
       limit: -1,
     },
     ...financeRowSpecs(orgId),
+    // The four-number line (B.3), board only: every allocation kind (the Funds page's read, so cash matches it), the unpaid bills, done transfers and the open charges.
+    allocations: { ...financeRowSpecs(orgId).allocations, filter: { organization: { _eq: orgId } } },
+    bills: { collection: "payment_expenses", filter: { organization: { _eq: orgId }, status: { _in: ["submitted", "approved"] } }, fields: ["id", "status", "amount", "fund"], limit: -1 },
+    transfers: { collection: "fund_transfers", filter: { organization: { _eq: orgId }, status: { _eq: "done" } }, fields: ["from_fund", "to_fund", "amount", "status", "date", "kind"], limit: -1 },
+    openCharges: {
+      collection: "payment_requests",
+      filter: { organization: { _eq: orgId }, status: { _nin: ["paid", "canceled"] } },
+      fields: ["id", "status", "source", "amount", "amount_remaining", "fund"],
+      limit: -1,
+    },
     budgets: {
       collection: "budgets",
       filter: { organization: { _eq: orgId }, fiscal_year: { _in: budgetYears } },
@@ -116,7 +127,8 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 404, message: "No such fund." });
   }
 
-  const { allocations, requestTypes } = financeAllocations((read.allocations ?? []) as any[]);
+  // The row set cash needs is wider than the report's (it also holds credit applied); the report keeps its three kinds.
+  const { allocations, requestTypes } = financeAllocations(((read.allocations ?? []) as any[]).filter((a) => ["payment", "credit", "refund"].includes(a.kind)));
 
   const linesByBudget = new Map<string, any[]>();
   for (const l of (read.budgetLines ?? []) as any[]) {
@@ -138,10 +150,12 @@ export default defineEventHandler(async (event) => {
   const pastYears = sharedYears.length
     ? await sharedPastYears(orgId, sharedYears, startMonthFrom(org?.fiscal_year_start_month), operatingFundOf(funds as never), bookStart)
     : [];
+  const mode = modeOfOrg(org as never, isStripeLiveMode());
+  const coveredFees = coveredFeesOf(read.transactions as any[], { operatingFundId: operatingFundOf(funds as never), timeZone: orgTimeZone(org as never) });
   const answer = buildFinances({
     viewer,
     allocations,
-    mode: modeOfOrg(org as never, isStripeLiveMode()),
+    mode,
     requestTypes,
     expenses: (read.expenses ?? []) as any[],
     funds,
@@ -161,10 +175,25 @@ export default defineEventHandler(async (event) => {
     pastYears,
     typedMonths: typedMonthsFor(read.typedMonths ?? [], viewer),
     totalsOnly: !recordsExpenses,
-    coveredFees: coveredFeesOf(read.transactions as any[], { operatingFundId: operatingFundOf(funds as never), timeZone: orgTimeZone(org as never) }),
+    coveredFees,
   });
   // Spec §2: a period that ends before the books start says when they start (4.11).
-  return { ...answer, canTypeMonths: await mayTypeMonths(event, orgId, memberRows), booksStart: bookStart, beforeStart: !!bookStart && !answer.pastYears.includes(answer.year) && !answer.typedMonths && answer.period.end < bookStart };
+  // Where things stand today, whatever year, fund or month is picked: the board's alone (owners see no cash or bills).
+  const position =
+    viewer === "board"
+      ? moneyPosition({
+          today,
+          funds,
+          allocations: (read.allocations ?? []) as any[],
+          expenses: [...((read.expenses ?? []) as any[]), ...((read.bills ?? []) as any[])],
+          transfers: (read.transfers ?? []) as any[],
+          coveredFees,
+          charges: numericMoney((read.openCharges ?? []) as any[], ["amount", "amount_remaining"]).map((c: any) => ({ ...c, fund: idOf(c.fund) })),
+          mode,
+          leads: org?.quickbooks_leads === true,
+        })
+      : null;
+  return { ...answer, position, canTypeMonths: await mayTypeMonths(event, orgId, memberRows), booksStart: bookStart, beforeStart: !!bookStart && !answer.pastYears.includes(answer.year) && !answer.typedMonths && answer.period.end < bookStart };
 });
 
 /** The labelled bank rows of the shared years, as the worksheet reads them, and each year's entries. */
