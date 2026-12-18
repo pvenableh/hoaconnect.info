@@ -111,8 +111,26 @@
 .app-rail__item:focus-visible {
   outline-offset: 3px;
 }
+/* While the pointer is on the pill the pill, the links and the chips follow it
+   frame for frame: an ease on each move trailed the pointer and the pill grew
+   late. The 80ms eases above only settle them back when the pointer leaves. */
+.app-rail--magnify:hover {
+  will-change: padding;
+  transition:
+    left 400ms var(--spring),
+    transform 420ms var(--spring),
+    opacity 300ms ease,
+    visibility 0s;
+}
 .app-rail--magnify:hover .app-rail__item {
   will-change: transform;
+  transition: color 200ms var(--ease-out-expo);
+}
+.app-rail--magnify:hover .app-rail__chip {
+  will-change: transform;
+  transition:
+    background 200ms var(--ease-out-expo),
+    box-shadow 200ms var(--ease-out-expo);
 }
 /* Liquid Glass: the glyphs sit bare on the pane, as on iOS's tab bar. The chip
    is a capsule that only shows as a faint wash on hover, and as the lens (a
