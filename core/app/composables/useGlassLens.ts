@@ -6,7 +6,8 @@
  * shared hidden <svg>; the pane's `backdrop-filter` is set inline to
  * `url(#id) blur() saturate() brightness()` from the same tokens `.lg` uses.
  *
- * Only when Glass is Full. Off, and the inline filter removed, under Reduce
+ * Only on mouse devices (`(hover: hover) and (pointer: fine)`); touch keeps the
+ * plain blur. Only when Glass is Full. Off, and the inline filter removed, under Reduce
  * Transparency, Increase Contrast, Solid glass, `html.lite` and Simple glass
  * (inline style would otherwise beat the CSS fallbacks). `paused` (the rail
  * while it magnifies, its width changes every frame) also falls back to the
@@ -19,6 +20,11 @@ const SVG_NS = "http://www.w3.org/2000/svg";
 /** Pure: Chromium family, by user agent (Safari and Firefox do not apply SVG filters to backdrops). */
 export function isChromiumUA(ua: string): boolean {
   return /Chrome\/|Chromium\//.test(ua);
+}
+
+/** Pure: a mouse-like device (hover and a fine pointer). Touch keeps the plain blur. */
+export function hasFinePointer(media: (q: string) => boolean): boolean {
+  return media("(hover: hover) and (pointer: fine)");
 }
 
 /** Pure: may this document bend the backdrop? */
@@ -141,6 +147,7 @@ export function useGlassLens(el: Ref<HTMLElement | null>, options: { paused?: ()
     if (!pane) return;
     if (
       !isChromiumUA(navigator.userAgent) ||
+      !hasFinePointer(matches) ||
       pane.classList.contains("lg--thick") ||
       lensOff(document.documentElement, matches) ||
       options.paused?.()

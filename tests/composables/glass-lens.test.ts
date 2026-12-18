@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from "vitest";
-import { isChromiumUA, lensGeometry, lensOff, onGlassQueryChange } from "#core/app/composables/useGlassLens";
+import { hasFinePointer, isChromiumUA, lensGeometry, lensOff, onGlassQueryChange } from "#core/app/composables/useGlassLens";
 
 const none = () => false;
 const full = () => {
@@ -14,6 +14,10 @@ describe("useGlassLens helpers", () => {
     expect(isChromiumUA("Mozilla/5.0 AppleWebKit/537.36 Chrome/131.0 Safari/537.36")).toBe(true);
     expect(isChromiumUA("Mozilla/5.0 (Macintosh) AppleWebKit/605.1.15 Version/18 Safari/605.1.15")).toBe(false);
     expect(isChromiumUA("Mozilla/5.0 Gecko/20100101 Firefox/130.0")).toBe(false);
+  });
+  it("bends only on a mouse device (hover and a fine pointer)", () => {
+    expect(hasFinePointer((q) => q === "(hover: hover) and (pointer: fine)")).toBe(true);
+    expect(hasFinePointer(none)).toBe(false);
   });
   it("is on for Full and off for Simple, Solid and each fallback", () => {
     expect(lensOff(full(), none)).toBe(false);
