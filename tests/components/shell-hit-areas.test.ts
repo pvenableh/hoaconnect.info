@@ -48,8 +48,9 @@ describe("shell hit areas", () => {
   });
 
   it("each rail chip's link reaches the target minimum, and magnification only scales the chip", () => {
-    const src = readFileSync("app/components/App/Rail.vue", "utf8");
-    const item = src.match(/^\.app-rail__item\s*\{[^}]*\}/m)?.[0] ?? "";
+    const css = readFileSync("core/app/assets/css/rail.css", "utf8");
+    const src = readFileSync("core/app/composables/useRailMagnify.ts", "utf8");
+    const item = css.match(/^\.app-rail__item\s*\{[^}]*\}/m)?.[0] ?? "";
     expect(item).toMatch(/min-width:\s*var\(--target-min/);
     expect(item).toMatch(/min-height:\s*var\(--target-min/);
     // Off for a finger and under reduced motion; the link only slides (translate).

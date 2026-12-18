@@ -25,9 +25,7 @@
 	--landing-blur-md: 12px;
 	--landing-blur-cta: 10px;
 	--landing-blur-glass: 16px;
-	--landing-blur-dock: 22px;
 	--landing-saturate: 150%;
-	--landing-saturate-dock: 170%;
 }
 .landing-blur-sm {
 	-webkit-backdrop-filter: blur(var(--landing-blur-sm));
@@ -39,10 +37,10 @@
 }
 /* Reduce Transparency / Increase Contrast (and the Solid surfaces switch): the
    blur goes from every landing surface. The frosted header's own fill
-   (--theme-bg-overlay) stays; the dock and the photo CTAs get solid grounds
-   in their own sections below. */
+   (--theme-bg-overlay) stays; the photo CTAs get solid grounds in their own
+   section below, and the dock is the rail's Liquid Glass (earnest-ui.css). */
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
-	.landing-blur-sm, .landing-blur-md, .landing-cta, .landing-dock,
+	.landing-blur-sm, .landing-blur-md, .landing-cta,
 	html.theme-modern-light .glass-widget, html.theme-modern-dark .glass-widget {
 		-webkit-backdrop-filter: none;
 		backdrop-filter: none;
@@ -493,164 +491,6 @@ html.theme-modern-dark .glass-widget {
 }
 
 /* =============================================================================
-   MODERN DOCK — floating frosted macOS-style dock, icons magnify on hover
-============================================================================= */
-.landing-dock {
-	display: flex;
-	align-items: flex-end;
-	max-width: 100%;
-	padding: 0.5rem 0.8rem;
-	border-radius: 9999px;
-	background: rgba(255, 255, 255, 0.55);
-	border: 1px solid rgba(255, 255, 255, 0.6);
-	-webkit-backdrop-filter: blur(var(--landing-blur-dock)) saturate(var(--landing-saturate-dock));
-	backdrop-filter: blur(var(--landing-blur-dock)) saturate(var(--landing-saturate-dock));
-	box-shadow: 0 16px 40px -12px rgba(0, 0, 0, 0.35),
-		0 0 0 1px color-mix(in srgb, var(--theme-accent-primary) 22%, transparent),
-		0 8px 28px -10px color-mix(in srgb, var(--theme-accent-primary) 45%, transparent);
-}
-html.theme-modern-dark .landing-dock {
-	background: rgba(26, 30, 35, 0.6);
-	border-color: rgba(255, 255, 255, 0.12);
-}
-@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
-	.landing-dock, html.theme-modern-dark .landing-dock { background: var(--theme-bg-elevated); }
-}
-.landing-dock__list {
-	display: flex;
-	align-items: flex-end;
-	gap: 0.25rem;
-	/* Visible overflow so magnified chips rise above the pill (macOS dock) and
-	   the flex row grows with the chips' spread margins. */
-	overflow: visible;
-	-ms-overflow-style: none;
-	scrollbar-width: none;
-}
-.landing-dock__list::-webkit-scrollbar {
-	display: none;
-}
-.landing-dock__item {
-	flex: none;
-	transform-origin: bottom center;
-	transition: transform 90ms ease-out, margin 90ms ease-out;
-}
-.landing-dock__divider {
-	flex: none;
-	align-self: center;
-	width: 1px;
-	height: 1.5rem;
-	margin: 0 0.25rem;
-	background: color-mix(in srgb, var(--theme-text-primary) 14%, transparent);
-}
-.landing-dock__icon {
-	position: relative;
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	width: 2.75rem;
-	height: 2.75rem;
-	border-radius: 50%;
-	/* Frosted-glass circular chip with an accent-tinted border + shadow, matching
-	   the admin/member App/Dock. The accent hue is supplied per-chip via --c-*
-	   (sampled from the same palette as the app dock); a sensible cyan fallback
-	   keeps it correct if a chip is ever rendered without one. */
-	color: hsl(var(--c-h, 190) var(--c-s, 82%) calc(var(--c-l, 52%) - 6%));
-	background: color-mix(in srgb, var(--theme-bg-elevated, #fff) 60%, transparent);
-	border: 1px solid hsl(var(--c-h, 190) var(--c-s, 82%) 60% / 0.25);
-	box-shadow: inset 0 1px 0 hsl(0 0% 100% / 0.3),
-		0 2px 6px -2px hsl(var(--c-h, 190) var(--c-s, 82%) 30% / 0.25);
-	transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1),
-		box-shadow 0.25s ease, border-color 0.2s ease;
-	transform-origin: bottom center;
-}
-.landing-dock__icon:hover {
-	border-color: hsl(var(--c-h, 190) var(--c-s, 82%) 55% / 0.5);
-	box-shadow: inset 0 1px 0 hsl(0 0% 100% / 0.3),
-		0 12px 24px -8px hsl(var(--c-h, 190) var(--c-s, 82%) 42% / 0.55);
-}
-/* Solid mode (glass chrome off) — colored gradient chip, white icon. */
-.landing-dock__icon--solid {
-	background: linear-gradient(
-		160deg,
-		hsl(var(--c-h, 190) var(--c-s, 82%) calc(var(--c-l, 52%) + 12%)) 0%,
-		hsl(var(--c-h, 190) var(--c-s, 82%) var(--c-l, 52%)) 55%,
-		hsl(var(--c-h, 190) var(--c-s, 82%) calc(var(--c-l, 52%) - 8%)) 100%
-	);
-	border-color: transparent;
-	color: #fff;
-}
-/* End-cap CTA (sign in) — solid accent chip, like the app dock's active app. */
-.landing-dock__icon--accent {
-	background: linear-gradient(
-		160deg,
-		hsl(var(--c-h, 190) var(--c-s, 82%) calc(var(--c-l, 52%) + 12%)) 0%,
-		hsl(var(--c-h, 190) var(--c-s, 82%) var(--c-l, 52%)) 55%,
-		hsl(var(--c-h, 190) var(--c-s, 82%) calc(var(--c-l, 52%) - 8%)) 100%
-	);
-	border-color: transparent;
-	color: #fff;
-}
-.landing-dock__icon--avatar {
-	overflow: hidden;
-	background: transparent;
-	border-color: transparent;
-	padding: 0;
-}
-.landing-dock__glyph {
-	width: 1.4rem;
-	height: 1.4rem;
-}
-.landing-dock__label {
-	position: absolute;
-	bottom: calc(100% + 0.5rem);
-	left: 50%;
-	transform: translateX(-50%) translateY(4px);
-	padding: 0.25rem 0.6rem;
-	white-space: nowrap;
-	font-family: var(--theme-body-font);
-	font-size: 0.6875rem;
-	color: #fff;
-	background: rgba(20, 20, 24, 0.9);
-	border-radius: 0.5rem;
-	opacity: 0;
-	pointer-events: none;
-	transition: opacity 0.2s ease, transform 0.2s ease;
-}
-/* Only where the main input hovers: on iOS a tap that reveals hover content is spent showing it. */
-@media (hover: hover) and (pointer: fine) {
-	.landing-dock__icon:hover .landing-dock__label {
-		opacity: 1;
-		transform: translateX(-50%) translateY(0);
-	}
-}
-
-/* Condensed dock on small screens — smaller icons; no magnification on touch, so
-   allow horizontal scroll if the chips overflow. */
-@media (max-width: 640px) {
-	.landing-dock__list {
-		overflow-x: auto;
-	}
-	.landing-dock__icon {
-		width: 2.25rem;
-		height: 2.25rem;
-		border-radius: 50%;
-	}
-	.landing-dock__glyph {
-		width: 1.15rem;
-		height: 1.15rem;
-	}
-}
-
-@media (prefers-reduced-motion: reduce) {
-	/* Override the inline magnification transform for motion-sensitive users. */
-	.landing-dock__item {
-		transform: none !important;
-		margin: 0 !important;
-		transition: none;
-	}
-}
-
-/* =============================================================================
    PALETTE: GOLD — the original warm editorial ramp
    -----------------------------------------------------------------------------
    `classic` started as 1033lenox.com's theme and was warm: gold `#c9a96e`,
@@ -982,7 +822,7 @@ html.landing-palette-gold:is(
 ============================================================================= */
 :is(.theme-classic-light, .theme-classic-dark, .theme-luxury-light, .theme-luxury-dark, .theme-modern-light, .theme-modern-dark)
 	:is(.landing-site, .page-body, [role="dialog"]:has(#landing-inquiry-form))
-	:not(.landing-listing__ring, .glass-widget__icon, .landing-round),
+	:not(.landing-listing__ring, .glass-widget__icon, .landing-round, .app-rail, .app-rail *),
 :is(.theme-classic-light, .theme-classic-dark, .theme-luxury-light, .theme-luxury-dark, .theme-modern-light, .theme-modern-dark) [role="dialog"]:has(#landing-inquiry-form) {
 	border-radius: 0;
 }

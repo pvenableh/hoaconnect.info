@@ -55,7 +55,10 @@ The footer is 1033lenox.com's drawing in every look: centered columns of two sma
 line, the property-management line, Privacy and Terms, the copyright. It holds no link to a member page. Classic
 and Luxury have no menu (2026-12-18): their header is the centered logo with the avatar on the right (the
 portal when signed in, the login otherwise), and no notifications bell. The dock (Modern) holds sections, public
-pages and one login action. No surface lists a locked member page (`portalLinks`, `lockHref` and the footer's `member` prop are gone). The footer's
+pages and one login action, drawn as the app rail (2026-12-18): the same Liquid Glass pill, bare glyphs, names
+in a tooltip, the lens under the public page you are on, and the same magnification. It shares the rail's
+classes (`core/app/assets/css/rail.css`) and `useRailMagnify`, and keeps its capsule on a square-cornered
+site. No surface lists a locked member page (`portalLinks`, `lockHref` and the footer's `member` prop are gone). The footer's
 "powered by HOA Connect" credit shows only where the residents section below does not.
 
 ## For every resident

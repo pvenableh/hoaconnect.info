@@ -1,71 +1,85 @@
 <!--
-  Floating macOS-style dock for the public landing (MODERN / iOS theme).
-  Bottom-centered, frosted glass, rounded; app icons magnify on hover and lift.
-  Cyan color story via --theme-accent-primary. Condensed on mobile (smaller
-  icons, horizontal scroll, no labels). Its nav model is useLandingNav.
+  The public site's dock (the MODERN look): the app rail's own drawing, so the
+  two read as one product. The same Liquid Glass pill, bare glyphs, names in a
+  tooltip, the lens under the page you are on, and the same magnification
+  (useRailMagnify). Its classes are App/Rail.vue's, styled in
+  core/app/assets/css/rail.css; only the links are its own: the page's sections
+  and public pages (useLandingNav), then after a hairline the avatar (the
+  portal) or the login. Left, Right, Home and End move along it.
 -->
 <template>
-  <div class="landing-dock-wrap fixed inset-x-0 bottom-4 sm:bottom-6 z-40 flex justify-center px-3 pointer-events-none">
-    <nav class="landing-dock pointer-events-auto" aria-label="Site navigation">
-      <ul class="landing-dock__list" @pointermove="onPointerMove" @pointerleave="reset">
-        <!-- Explore -->
-        <li
-          v-for="(link, i) in exploreLinks"
-          :key="`e-${link.label}`"
-          :ref="(el) => setChipRef(el, i)"
-          class="landing-dock__item"
-          :style="chipStyle(i)"
-        >
-          <component
-            :is="link.to ? NuxtLink : 'a'"
-            v-bind="link.to ? { to: link.to } : { href: link.href }"
-            class="landing-dock__icon"
-            :style="accentVars(accents[i])"
-            :title="link.label"
-            :aria-label="link.label"
-          >
-            <Icon :name="link.icon || 'lucide:circle-dot'" class="landing-dock__glyph" />
-            <span class="landing-dock__label">{{ link.label }}</span>
-          </component>
+  <TooltipProvider :delay-duration="120">
+    <nav
+      ref="railEl"
+      class="app-rail app-rail--site chrome-float material-rail liquid-glass"
+      :class="{ 'app-rail--magnify': magnify, 'app-rail--compact': compact }"
+      :style="pillStyle"
+      aria-label="Site navigation"
+      @keydown="onRowKeydown"
+      @pointermove="onPointerMove"
+      @pointerleave="reset"
+    >
+      <ul class="app-rail__list">
+        <li v-for="(link, i) in exploreLinks" :key="`e-${i}-${link.label}`">
+          <Tooltip>
+            <TooltipTrigger as-child>
+              <component
+                :is="link.to ? NuxtLink : 'a'"
+                v-bind="link.to ? { to: link.to } : { href: link.href }"
+                class="app-rail__item"
+                :class="{ 'app-rail__item--on': isHere(link) }"
+                :style="linkStyle(`e${i}`)"
+                :aria-current="isHere(link) ? 'page' : undefined"
+                :data-rail-app="`e${i}`"
+              >
+                <span class="app-rail__chip" :style="chipStyle(`e${i}`)">
+                  <Icon :name="link.icon || 'lucide:circle-dot'" class="app-rail__icon" aria-hidden="true" />
+                </span>
+                <span class="sr-only">{{ link.label }}</span>
+              </component>
+            </TooltipTrigger>
+            <AppTooltipContent side="top" :side-offset="magnify ? 22 : 10" class="z-[70]">
+              {{ link.label }}
+            </AppTooltipContent>
+          </Tooltip>
         </li>
+      </ul>
 
-        <li class="landing-dock__divider" aria-hidden="true" />
+      <span class="app-rail__divider" aria-hidden="true" />
 
-        <!-- Account / sign-in end cap -->
-        <li
-          :ref="(el) => setChipRef(el, endCapIndex)"
-          class="landing-dock__item"
-          :style="chipStyle(endCapIndex)"
-        >
-          <a
-            v-if="user"
-            href="/dashboard"
-            class="landing-dock__icon landing-dock__icon--avatar"
-            :title="`${memberNoun.singular} portal`"
-            :aria-label="`${memberNoun.singular} portal`"
-          >
-            <img :src="avatarSrc" :alt="displayName" class="w-full h-full object-cover rounded-full" />
-            <span class="landing-dock__label">{{ memberNoun.singular }} portal</span>
-          </a>
-          <a
-            v-else
-            :href="primaryAction.href"
-            class="landing-dock__icon landing-dock__icon--accent"
-            :style="accentVars(accents[endCapIndex])"
-            :title="primaryAction.label"
-            :aria-label="primaryAction.label"
-          >
-            <Icon :name="primaryAction.icon" class="landing-dock__glyph" />
-            <span class="landing-dock__label">{{ primaryAction.label }}</span>
-          </a>
+      <ul class="app-rail__list app-rail__list--foot">
+        <li>
+          <Tooltip>
+            <TooltipTrigger as-child>
+              <a
+                :href="user ? '/dashboard' : primaryAction.href"
+                class="app-rail__item"
+                :style="linkStyle('end')"
+                data-rail-app="end"
+              >
+                <span class="app-rail__chip" :class="{ 'app-rail__chip--avatar': user }" :style="chipStyle('end')">
+                  <img v-if="user" :src="avatarSrc" alt="" class="app-rail__avatar" />
+                  <Icon v-else :name="primaryAction.icon" class="app-rail__icon" aria-hidden="true" />
+                </span>
+                <span class="sr-only">{{ endLabel }}</span>
+              </a>
+            </TooltipTrigger>
+            <AppTooltipContent side="top" :side-offset="magnify ? 22 : 10" class="z-[70]">
+              {{ endLabel }}
+            </AppTooltipContent>
+          </Tooltip>
         </li>
       </ul>
     </nav>
-  </div>
+  </TooltipProvider>
 </template>
 
 <script setup lang="ts">
 import { assetImageUrl } from "#core/shared/asset-url";
+import { onRowKeydown } from "#core/app/utils/list-keys";
+import { useRailMagnify } from "#core/app/composables/useRailMagnify";
+import type { LandingNavLink } from "#core/app/composables/useLandingNav";
+import { Tooltip, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { NuxtLink } from "#components";
 
 const props = defineProps<{
@@ -78,6 +92,7 @@ const props = defineProps<{
 }>();
 
 const config = useRuntimeConfig();
+const route = useRoute();
 
 const { user, memberNoun, exploreLinks, primaryAction } = useLandingNav({
   organization: () => props.organization,
@@ -88,57 +103,25 @@ const { user, memberNoun, exploreLinks, primaryAction } = useLandingNav({
   hasFaq: () => props.hasFaq,
 });
 
-// Match the admin/member App/Dock: per-chip accent hues sampled from the same
-// palette (gappy so neighbors contrast), and the same frosted-vs-solid chip
-// treatment. The public dock intentionally shows only the Explore links + a
-// single portal/sign-in end-cap — the locked member-portal apps are omitted as
-// they're not usable (or useful) to a public visitor. Accent index runs
-// explore → end-cap.
-const { accentsForApps } = useAppNav();
-const chipCount = computed(() => exploreLinks.value.length + 1);
-const accents = computed(() =>
-  accentsForApps(Array.from({ length: chipCount.value }, (_, i) => ({ key: String(i) })))
-);
-const endCapIndex = computed(() => exploreLinks.value.length);
-const accentVars = (a: { h: number; s: number; l: number } | undefined) =>
-  a ? { "--c-h": String(a.h), "--c-s": `${a.s}%`, "--c-l": `${a.l}%` } : {};
+const endLabel = computed(() => (user.value ? `${memberNoun.value.singular} portal` : primaryAction.value.label));
 
-// ---- macOS-style magnification (ported from App/Dock so the two match) ----
-const REACH = 170; // px of influence on each side of the cursor
-const MAX = 0.5; // peak extra scale (1.5x at the cursor)
-const SPREAD = 18; // px of layout margin per unit of growth (expands the pill)
-const chipEls = ref<HTMLElement[]>([]);
-const magnify = ref<{ scale: number }[]>([]);
-const setChipRef = (el: any, i: number) => {
-  const dom = (el && (el.$el ?? el)) as HTMLElement | null;
-  if (dom) chipEls.value[i] = dom;
-};
-const canMagnify = () =>
-  import.meta.client &&
-  window.matchMedia("(min-width: 768px) and (hover: hover) and (pointer: fine)").matches;
-const smoothstep = (t: number) => t * t * (3 - 2 * t);
-const onPointerMove = (e: PointerEvent) => {
-  if (!canMagnify()) return reset();
-  const cursorX = e.clientX;
-  magnify.value = Array.from({ length: chipCount.value }, (_, i) => {
-    const el = chipEls.value[i];
-    if (!el) return { scale: 1 };
-    const r = el.getBoundingClientRect();
-    const center = r.left + r.width / 2;
-    const dx = Math.abs(cursorX - center);
-    const t = dx >= REACH ? 0 : 1 - dx / REACH;
-    return { scale: 1 + smoothstep(t) * MAX };
-  });
-};
-const reset = () => {
-  magnify.value = Array.from({ length: chipCount.value }, () => ({ scale: 1 }));
-};
-const chipStyle = (i: number) => {
-  const m = magnify.value[i] || { scale: 1 };
-  const mx = Math.max(0, m.scale - 1) * SPREAD;
-  return { transform: `scale(${m.scale})`, marginLeft: `${mx}px`, marginRight: `${mx}px` };
-};
-watch(chipCount, reset, { immediate: true });
+/** The lens sits under a public page's link while you are on that page. */
+const isHere = (link: LandingNavLink) => !!link.to && link.to === route.path;
+
+// The rail's compact width: no magnification, 44px cells, the row scrolls.
+const compact = ref(false);
+let query: MediaQueryList | null = null;
+const syncCompact = () => (compact.value = !!query?.matches);
+onMounted(() => {
+  if (typeof window.matchMedia !== "function") return;
+  query = window.matchMedia("(max-width: 1023px)");
+  syncCompact();
+  query.addEventListener("change", syncCompact);
+});
+onBeforeUnmount(() => query?.removeEventListener("change", syncCompact));
+
+const railEl = ref<HTMLElement | null>(null);
+const { magnify, reset, onPointerMove, pillStyle, linkStyle, chipStyle } = useRailMagnify(railEl, compact);
 
 const displayName = computed(() =>
   [props.user?.first_name, props.user?.last_name].filter(Boolean).join(" ") || "Resident"

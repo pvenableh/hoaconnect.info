@@ -65,7 +65,7 @@ describe("AppRail", () => {
 
   // Vitest drops scoped CSS, so the shape contract is read from the source.
   it("draws the chip and its ring as Liquid Glass capsules, the badge from the circle tokens", () => {
-    const rail = readFileSync("app/components/App/Rail.vue", "utf8");
+    const rail = readFileSync("core/app/assets/css/rail.css", "utf8");
     const tokens = readFileSync("core/app/assets/css/variables.css", "utf8");
     const rule = (selector: string) => rail.split(`\n${selector} {`)[1]!.split("\n}")[0]!;
     expect(rule(".app-rail__item")).toContain("border-radius: var(--r-capsule);");
@@ -271,17 +271,18 @@ describe("AppRail below 1024px", () => {
     expect(focused()).toBe("/demo");
   });
 
-  // Vitest drops scoped CSS, so the size contract is read from the source: six
+  // The size contract is read from the stylesheet: six
   // 44px cells, 2px apart, 6px at the ends: 286px, inside a 320px window's 288.
   it("keeps six 44px targets inside a 320px window, without magnification", () => {
-    const rail = readFileSync("app/components/App/Rail.vue", "utf8");
+    const rail = readFileSync("core/app/assets/css/rail.css", "utf8");
     const rule = (selector: string) => rail.split(`\n${selector} {`)[1]!.split("\n}")[0]!;
     expect(rule(".app-rail--compact .app-rail__item")).toContain("min-width: 44px;");
     expect(rule(".app-rail--compact .app-rail__item")).toContain("min-height: 44px;");
     expect(rule(".app-rail--compact")).toContain("max-width: calc(100vw - 2rem);");
     expect(rule(".app-rail--compact")).toContain("padding: 0.25rem 6px;");
     expect(rule(".app-rail--compact")).toContain("gap: 2px;");
-    expect(rail).toContain("const magnify = computed(() => magnifyMatches.value && !props.compact);");
+    const magnifier = readFileSync("core/app/composables/useRailMagnify.ts", "utf8");
+    expect(magnifier).toContain("const magnify = computed(() => magnifyMatches.value && !toValue(compact));");
   });
 
   it("gives each role its apps, the rest behind More", () => {
