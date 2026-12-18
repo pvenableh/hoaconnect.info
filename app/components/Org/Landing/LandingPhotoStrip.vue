@@ -11,7 +11,7 @@
   <div v-if="set.length" ref="root" class="landing-strip" role="group" :aria-label="`Photos of ${name || 'the community'}`" tabindex="0">
     <div class="landing-strip__track" :style="{ '--count': set.length }">
       <div v-for="copy in 2" :key="copy" class="landing-strip__set" :aria-hidden="copy === 2 || undefined">
-        <div v-for="(img, i) in set" :key="i" class="landing-strip__frame" :class="i >= photos.length ? 'landing-strip__frame--repeat' : ''">
+        <div v-for="(img, i) in set" :key="i" :data-tone="img.tone || undefined" class="landing-strip__frame" :class="i >= photos.length ? 'landing-strip__frame--repeat' : ''">
           <img
             v-if="loaded.has(img.id)"
             :src="src(img.id)"

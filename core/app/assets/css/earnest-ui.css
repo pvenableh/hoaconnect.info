@@ -153,7 +153,6 @@ html[data-tint='on'] {
 .glass-active-thumb,
 [data-slot='toggle-group-item'][data-state='on'],
 [data-sonner-toast],
-.material-rail,
 .float-chrome,
 .chrome-back,
 .glass-btn-soft,
@@ -198,9 +197,9 @@ select,
 				hsl(var(--glass-rim-mid)) 45%,
 				hsl(var(--glass-rim-bottom)) 100%
 			);
-			-webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+			-webkit-mask: var(--lg-ring-mask);
 			-webkit-mask-composite: xor;
-			mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+			mask: var(--lg-ring-mask);
 			mask-composite: exclude;
 			pointer-events: none;
 		}
@@ -1247,8 +1246,7 @@ a[role='button']:not([data-no-press]):active,
 /* =============================================================================
    MATERIAL V2 leftovers (plan-liquid-glass-v2 P10). The glass itself is now
    `.lg` / `.lg--clear` / `.lg--thick` (see "Liquid Glass v2"). What remains
-   here is the shadow and radius scale, the toast's recipe and `.material-rail`
-   (the public dock). `.material-bar/-menu/-sheet/-solid` and `.glass-surface`
+   here is the shadow and radius scale and the toast's recipe. `.material-bar/-menu/-sheet/-solid` and `.glass-surface`
    are gone.
 ============================================================================= */
 :root {
@@ -1288,34 +1286,6 @@ html.theme-app [data-sonner-toast][data-styled='true']:not([data-rich-colors='tr
 	box-shadow: var(--mat-hairline), var(--mat-shadow-2);
 }
 
-/* The desktop app rail (App/Rail.vue): Earnest's floating dock pill. A heavier
-   blur than the bar (24px, saturate 160%) so the chips read as sitting on glass
-   whatever scrolls under them; the fill is the `.chrome-float` ground the pill
-   also wears, a shade more opaque in dark where less light comes through. */
-.material-rail {
-	background-color: color-mix(in srgb, var(--chrome-float, var(--theme-bg-elevated)) 88%, transparent);
-	-webkit-backdrop-filter: blur(24px) saturate(160%);
-	backdrop-filter: blur(24px) saturate(160%);
-	box-shadow: var(--mat-hairline), var(--mat-shadow-2);
-}
-.dark .material-rail {
-	background-color: color-mix(in srgb, var(--chrome-float, var(--theme-bg-elevated)) 90%, transparent);
-}
-@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
-	.material-rail,
-	.dark .material-rail {
-		-webkit-backdrop-filter: none;
-		backdrop-filter: none;
-		background-color: var(--chrome-float, var(--theme-bg-elevated));
-	}
-}
-@media (prefers-contrast: more) {
-	.material-rail {
-		outline: 1px solid var(--theme-text-muted);
-		outline-offset: -1px;
-	}
-}
-
 /* ---- Floating chrome edge (docs/plan-glass-shapes.md decision 5, P6) ------
    Everything that floats over the page (the app pill, the selection bars,
    Storage's drop pill, toasts) wears ONE edge: the lit rim the buttons and
@@ -1323,8 +1293,7 @@ html.theme-app [data-sonner-toast][data-styled='true']:not([data-rich-colors='tr
    over the float shadow. Shape and edge only: no blur is added here, so
    Reduce Transparency, Increase Contrast and html.lite keep their answers
    (the outline below is the Increase Contrast edge, as on the rail). Placed
-   after .material-rail and the toast material so it wins at equal weight. */
-.material-rail,
+   after the toast material so it wins at equal weight. */
 .float-chrome,
 .dark .float-chrome,
 html.theme-app [data-sonner-toast][data-styled='true']:not([data-rich-colors='true']) {
@@ -1340,77 +1309,22 @@ html.theme-app [data-sonner-toast][data-styled='true']:not([data-rich-colors='tr
 	}
 }
 
-/* ---- Liquid Glass: the app rail and the public site's dock ----------------
-   iOS 26's floating tab bar, for the one bar that floats over every page: a
-   clearer pane than the other materials (more of the page comes through, lifted
-   by saturation rather than hidden by fill), a lit rim brightest along the top,
-   a soft glow inside the edge, and a diagonal sheen across the glass. The open
-   item sits in a lens, a brighter capsule of the same glass. App/Rail.vue and
-   Org/Landing/LandingDock.vue both wear it, so the two cannot drift apart.
-
-   Reduce Transparency, Increase Contrast, Solid surfaces and html.lite: the
-   pane is solid, the sheen goes, the rim stays as an edge. */
+/* ---- The open item's lens (rail.css): a capsule of the same glass, a shade
+   darker in light and lighter in dark, lit along its top, as iOS draws the
+   selected tab. App/Rail.vue and Org/Landing/LandingDock.vue both wear it. */
 :root {
-	--liquid-fill: 62%;
-	--liquid-blur: 14px;
-	--liquid-saturate: 190%;
-	--liquid-rim: inset 0 1px 0.5px hsl(0 0% 100% / 0.8), inset 0 -0.5px 0.5px hsl(0 0% 100% / 0.35), inset 0 0 0 0.5px hsl(0 0% 100% / 0.55), inset 0 0 16px hsl(0 0% 100% / 0.28);
-	--liquid-shadow: 0 0 0 0.5px hsl(0 0% 0% / 0.06), 0 2px 8px -2px hsl(0 0% 0% / 0.1), 0 12px 32px -12px hsl(0 0% 0% / 0.28);
-	--liquid-sheen: linear-gradient(135deg, hsl(0 0% 100% / 0.45) 0%, hsl(0 0% 100% / 0) 38%, hsl(0 0% 100% / 0) 68%, hsl(0 0% 100% / 0.18) 100%);
-	/* Light: a pane a shade darker than the pill, lit along its top, as iOS
-	   draws the selected tab; dark below draws it a shade lighter. */
-	--liquid-lens: linear-gradient(180deg, hsl(0 0% 0% / 0.09), hsl(0 0% 0% / 0.05));
-	--liquid-lens-rim: inset 0 1px 0.5px hsl(0 0% 100% / 0.7), inset 0 -0.5px 0.5px hsl(0 0% 0% / 0.06), inset 0 0 0 0.5px hsl(0 0% 0% / 0.05);
-	--liquid-hover: hsl(0 0% 0% / 0.05);
+	--lg-lens: linear-gradient(180deg, hsl(0 0% 0% / 0.09), hsl(0 0% 0% / 0.05));
+	--lg-lens-rim: inset 0 1px 0.5px hsl(0 0% 100% / 0.7), inset 0 -0.5px 0.5px hsl(0 0% 0% / 0.06), inset 0 0 0 0.5px hsl(0 0% 0% / 0.05);
+	--lg-hover: hsl(0 0% 0% / 0.05);
 }
 .dark {
-	--liquid-fill: 55%;
-	--liquid-rim: inset 0 1px 0.5px hsl(0 0% 100% / 0.28), inset 0 -0.5px 0.5px hsl(0 0% 100% / 0.08), inset 0 0 0 0.5px hsl(0 0% 100% / 0.16), inset 0 0 16px hsl(0 0% 100% / 0.06);
-	--liquid-shadow: 0 0 0 0.5px hsl(0 0% 0% / 0.4), 0 2px 8px -2px hsl(0 0% 0% / 0.4), 0 12px 32px -12px hsl(0 0% 0% / 0.65);
-	--liquid-sheen: linear-gradient(135deg, hsl(0 0% 100% / 0.14) 0%, hsl(0 0% 100% / 0) 38%, hsl(0 0% 100% / 0) 68%, hsl(0 0% 100% / 0.06) 100%);
-	--liquid-lens: linear-gradient(180deg, hsl(0 0% 100% / 0.2), hsl(0 0% 100% / 0.08));
-	--liquid-lens-rim: inset 0 1px 0.5px hsl(0 0% 100% / 0.32), inset 0 0 0 0.5px hsl(0 0% 100% / 0.1), 0 3px 10px -3px hsl(0 0% 0% / 0.5);
-	--liquid-hover: hsl(0 0% 100% / 0.07);
-}
-.liquid-glass,
-.dark .liquid-glass {
-	isolation: isolate;
-	border-radius: var(--r-capsule);
-	background-color: color-mix(in srgb, var(--chrome-float, var(--theme-bg-elevated)) var(--liquid-fill), transparent);
-	-webkit-backdrop-filter: blur(var(--liquid-blur)) saturate(var(--liquid-saturate));
-	backdrop-filter: blur(var(--liquid-blur)) saturate(var(--liquid-saturate));
-	box-shadow: var(--liquid-rim), var(--liquid-shadow);
-}
-.liquid-glass::before {
-	content: "";
-	position: absolute;
-	inset: 0;
-	z-index: -1;
-	border-radius: inherit;
-	background: var(--liquid-sheen);
-	pointer-events: none;
-}
-@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
-	.liquid-glass,
-	.dark .liquid-glass {
-		-webkit-backdrop-filter: none;
-		backdrop-filter: none;
-		background-color: var(--chrome-float, var(--theme-bg-elevated));
-	}
-	.liquid-glass::before {
-		display: none;
-	}
-}
-@media (prefers-contrast: more) {
-	.liquid-glass {
-		outline: 1px solid var(--theme-text-muted);
-		outline-offset: -1px;
-	}
+	--lg-lens: linear-gradient(180deg, hsl(0 0% 100% / 0.2), hsl(0 0% 100% / 0.08));
+	--lg-lens-rim: inset 0 1px 0.5px hsl(0 0% 100% / 0.32), inset 0 0 0 0.5px hsl(0 0% 100% / 0.1), 0 3px 10px -3px hsl(0 0% 0% / 0.5);
+	--lg-hover: hsl(0 0% 100% / 0.07);
 }
 
 /* ---- Liquid Glass v2: one material, three thicknesses (PROTOTYPE) ----------
-   docs/liquid-glass-study.html. On the app rail only (App/Rail.vue) until a
-   direction is picked; the public dock keeps `.liquid-glass`.
+   docs/liquid-glass-study.html. On the app rail and the public site's dock.
 
    `.lg` is the pane; a thickness sets fill and blur, everything else is shared:
      .lg--clear   glyph-only controls over photos (needs the adaptive switch)
@@ -1449,6 +1363,8 @@ html.theme-app [data-sonner-toast][data-styled='true']:not([data-rich-colors='tr
 	--lg-blur-regular: 10px;
 	--lg-blur-thick: 24px;
 	--lg-saturate: 180%;
+	/* The rim's mask: keeps only the 1.5px ring of the pane's border box. */
+	--lg-ring-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
 	--lg-brightness: 1.04;
 	--lg-spec: 1;
 	--lg-spec-rgb: 255 255 255;
@@ -1515,9 +1431,9 @@ html.theme-app [data-sonner-toast][data-styled='true']:not([data-rich-colors='tr
 	padding: 1.5px;
 	border-radius: inherit;
 	background: var(--lg-rim);
-	-webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+	-webkit-mask: var(--lg-ring-mask);
 	-webkit-mask-composite: xor;
-	mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+	mask: var(--lg-ring-mask);
 	mask-composite: exclude;
 	pointer-events: none;
 }
@@ -1895,7 +1811,6 @@ html.lite .dark {
 	--mat-menu-fill: 100%;
 }
 html.lite :is(
-	.material-rail, .liquid-glass,
 	.mat-blur-chrome, .mat-blur-soft, .mat-blur-scrim, .mat-blur-modal, .t-scrim,
 	.dialog-overlay-glass, [data-slot='dialog-overlay'], [data-slot='alert-dialog-overlay'],
 	[data-slot='sheet-overlay'], [data-sonner-toast]
@@ -1903,14 +1818,6 @@ html.lite :is(
 	-webkit-backdrop-filter: none;
 	backdrop-filter: none;
 }
-html.lite .material-rail,
-html.lite .liquid-glass {
-	background-color: var(--chrome-float, var(--theme-bg-elevated));
-}
-html.lite .liquid-glass::before {
-	display: none;
-}
-
 /* ---- Receding page scrim ---------------------------------------------------
    While AppBottomSheet recedes the page behind it (scale 0.94, rounded top),
    its scrim is a plain dim: blurring a layer that is already scaling would pay

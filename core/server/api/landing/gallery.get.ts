@@ -29,6 +29,8 @@ interface GalleryImage {
   title: string | null;
   width: number | null;
   height: number | null;
+  /** Measured at upload (P3): the dock adapts over the photo. */
+  tone: "light" | "dark" | null;
 }
 
 const PRIVATE_PREFIXES = [GOVERNING_FILE_PREFIX, SUPPORT_FILE_PREFIX, RECORD_FILE_PREFIX];
@@ -61,12 +63,12 @@ const folderImages = defineCachedFunction(
             { _and: PRIVATE_PREFIXES.map((prefix) => ({ description: { _nstarts_with: prefix } })) },
           ],
         } as any,
-        fields: ["id", "title", "width", "height"],
+        fields: ["id", "title", "width", "height", "tone"],
         sort: ["-uploaded_on"],
         limit: 60,
       })
     )) as any[];
-    return files.map((f) => ({ id: f.id, title: f.title ?? null, width: f.width ?? null, height: f.height ?? null }));
+    return files.map((f) => ({ id: f.id, title: f.title ?? null, width: f.width ?? null, height: f.height ?? null, tone: f.tone === "light" || f.tone === "dark" ? f.tone : null }));
   },
   { name: "landing-gallery", maxAge: 600, getKey: (rootId: string, folderId: string) => `${rootId}:${folderId}` }
 );

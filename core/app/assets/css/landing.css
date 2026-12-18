@@ -1035,45 +1035,74 @@ html.theme-modern-light.landing-palette-gold {
 }
 
 /* =============================================================================
-   MODERN: LIQUID GLASS CONTROLS (2026-12-18)
+   MODERN: LIQUID GLASS CONTROLS (plan-liquid-glass-v2 P11)
    -----------------------------------------------------------------------------
    Page elements stay square; what you press, type into or read as an icon is
-   iOS 26 glass, the app rail's recipe (--liquid-*, earnest-ui.css). The filled
-   button is tinted glass: the accent with a lit rim and a sheen across its top.
-   The quiet buttons and the fields are clear glass over the page. Icons sit in
-   a glass disc. Reduce Transparency, Increase Contrast and Solid surfaces draw
-   them on solid grounds.
+   the app's glass (`.lg`, earnest-ui.css), regular thickness, from the same
+   tokens: the fill, the blur, the thickness shadows, the shaded 1.5px rim with
+   its catch on the light's side, and the glint inside the pane. The light rests
+   top left here; it moves only on the dock and the hero's primary button
+   (useGlassLight), so a page of buttons does not repaint as it scrolls. The
+   filled button is the accent (dark ink where the accent is light) under the
+   same rim. The dock itself is `.lg` (Org/Landing/LandingDock.vue). Classic and
+   Luxury stay flat.
+
+   Reduce Transparency, Increase Contrast, Solid surfaces and html.lite draw
+   them on solid grounds; Glass: Simple keeps the blur and drops the glint.
 ============================================================================= */
-:is(.theme-modern-light, .theme-modern-dark) {
-	--liquid-btn-sheen: linear-gradient(180deg, hsl(0 0% 100% / 0.34), hsl(0 0% 100% / 0) 60%);
-	--liquid-btn-shadow: 0 0 0 0.5px hsl(0 0% 0% / 0.08), 0 4px 14px -6px hsl(0 0% 0% / 0.22);
-	--liquid-field-ring: inset 0 0 0 1px hsl(0 0% 0% / 0.1), inset 0 1px 2px hsl(0 0% 0% / 0.06);
+html:is(.theme-modern-light, .theme-modern-dark) :is(.landing-btn, .landing-btn-outline, .page-btn, .landing-cta, .landing-icon-disc) {
+	--lg-rim: conic-gradient(from var(--lg-light), rgb(var(--lg-spec-rgb) / var(--lg-spec)) 0deg, transparent 50deg, rgb(var(--lg-shade)) 105deg, rgb(var(--lg-spec-rgb) / calc(var(--lg-spec) * 0.5)) 180deg, rgb(var(--lg-shade)) 255deg, transparent 310deg, rgb(var(--lg-spec-rgb) / var(--lg-spec)) 360deg);
+	--lg-glint-paint: radial-gradient(140px circle at var(--lg-lx) var(--lg-ly), rgb(var(--lg-spec-rgb) / var(--lg-glint)), transparent 70%);
+	position: relative;
+	isolation: isolate;
 }
-.theme-modern-dark {
-	--liquid-btn-sheen: linear-gradient(180deg, hsl(0 0% 100% / 0.22), hsl(0 0% 100% / 0) 60%);
-	--liquid-btn-shadow: 0 0 0 0.5px hsl(0 0% 0% / 0.5), 0 4px 14px -6px hsl(0 0% 0% / 0.6);
-	--liquid-field-ring: inset 0 0 0 1px hsl(0 0% 100% / 0.14), inset 0 1px 2px hsl(0 0% 0% / 0.3);
+html:is(.theme-modern-light, .theme-modern-dark) :is(.landing-btn, .landing-btn-outline, .page-btn, .landing-cta, .landing-icon-disc)::before {
+	content: "";
+	position: absolute;
+	inset: 0;
+	z-index: -1;
+	border-radius: inherit;
+	background: var(--lg-glint-paint);
+	pointer-events: none;
 }
+html:is(.theme-modern-light, .theme-modern-dark) :is(.landing-btn, .landing-btn-outline, .page-btn, .landing-cta, .landing-icon-disc)::after {
+	content: "";
+	position: absolute;
+	inset: 0;
+	z-index: 2;
+	padding: 1.5px;
+	border-radius: inherit;
+	background: var(--lg-rim);
+	-webkit-mask: var(--lg-ring-mask);
+	-webkit-mask-composite: xor;
+	mask: var(--lg-ring-mask);
+	mask-composite: exclude;
+	pointer-events: none;
+}
+/* The filled button: the accent, not a pane; the glint stays the sheen. */
 html:is(.theme-modern-light, .theme-modern-dark) .landing-btn {
 	background-color: var(--landing-btn-fill);
-	background-image: var(--liquid-btn-sheen);
-	box-shadow: var(--liquid-rim), 0 8px 24px -10px color-mix(in srgb, var(--landing-btn-fill) 55%, transparent);
+	box-shadow: var(--lg-body-edge), var(--lg-body-top), 0 8px 24px -10px color-mix(in srgb, var(--landing-btn-fill) 55%, transparent);
 }
 html:is(.theme-modern-light, .theme-modern-dark) .landing-btn:hover {
 	background-color: color-mix(in oklab, var(--landing-btn-fill) 84%, var(--theme-bg-primary));
 }
+/* Quiet buttons and icon discs: regular glass over the page. */
 html:is(.theme-modern-light, .theme-modern-dark) :is(.landing-btn-outline, .page-btn) {
 	border: 0;
-	background-color: color-mix(in srgb, var(--theme-bg-elevated) var(--liquid-fill), transparent);
-	-webkit-backdrop-filter: blur(var(--liquid-blur)) saturate(var(--liquid-saturate));
-	backdrop-filter: blur(var(--liquid-blur)) saturate(var(--liquid-saturate));
-	box-shadow: var(--liquid-rim), var(--liquid-btn-shadow);
+	background-color: color-mix(in srgb, var(--theme-bg-elevated) var(--lg-fill-regular), transparent);
+	-webkit-backdrop-filter: blur(var(--lg-blur-regular)) saturate(var(--lg-saturate)) brightness(var(--lg-brightness));
+	backdrop-filter: blur(var(--lg-blur-regular)) saturate(var(--lg-saturate)) brightness(var(--lg-brightness));
+	box-shadow: var(--lg-body-edge), var(--lg-body-top), var(--lg-body-foot), var(--lg-lift);
 }
 html:is(.theme-modern-light, .theme-modern-dark) :is(.landing-btn-outline, .page-btn):hover {
 	background-color: color-mix(in srgb, var(--theme-bg-elevated) 85%, transparent);
 }
+/* The hero's buttons sit on a photo: white glass, white ink, the same rim. */
 html:is(.theme-modern-light, .theme-modern-dark) .landing-cta {
-	box-shadow: var(--liquid-rim), var(--liquid-btn-shadow);
+	-webkit-backdrop-filter: blur(var(--lg-blur-regular)) saturate(var(--lg-saturate)) brightness(var(--lg-brightness));
+	backdrop-filter: blur(var(--lg-blur-regular)) saturate(var(--lg-saturate)) brightness(var(--lg-brightness));
+	box-shadow: var(--lg-body-edge), var(--lg-body-top), var(--lg-lift);
 }
 @media (prefers-reduced-motion: no-preference) {
 	html:is(.theme-modern-light, .theme-modern-dark) :is(.landing-btn, .landing-btn-outline, .page-btn):active {
@@ -1085,8 +1114,8 @@ html:is(.theme-modern-light, .theme-modern-dark) .landing-cta {
    category switch and the footer's buttons as capsules. */
 html:is(.theme-modern-light, .theme-modern-dark) [role="dialog"]:has(#landing-inquiry-form) :is(input:not([type="hidden"]), textarea) {
 	border: 0;
-	background-color: color-mix(in srgb, var(--theme-bg-elevated) var(--liquid-fill), transparent);
-	box-shadow: var(--liquid-field-ring);
+	background-color: color-mix(in srgb, var(--theme-bg-elevated) var(--lg-fill-regular), transparent);
+	box-shadow: var(--lg-body-edge), var(--lg-body-top);
 	border-radius: var(--r-capsule);
 	padding-inline: 1rem;
 }
@@ -1118,10 +1147,10 @@ html:is(.theme-modern-light, .theme-modern-dark) .landing-icon-disc {
 	width: 2.75rem;
 	height: 2.75rem;
 	border-radius: 50%;
-	background-color: color-mix(in srgb, var(--theme-bg-elevated) var(--liquid-fill), transparent);
-	-webkit-backdrop-filter: blur(var(--liquid-blur)) saturate(var(--liquid-saturate));
-	backdrop-filter: blur(var(--liquid-blur)) saturate(var(--liquid-saturate));
-	box-shadow: var(--liquid-rim), var(--liquid-btn-shadow);
+	background-color: color-mix(in srgb, var(--theme-bg-elevated) var(--lg-fill-regular), transparent);
+	-webkit-backdrop-filter: blur(var(--lg-blur-regular)) saturate(var(--lg-saturate)) brightness(var(--lg-brightness));
+	backdrop-filter: blur(var(--lg-blur-regular)) saturate(var(--lg-saturate)) brightness(var(--lg-brightness));
+	box-shadow: var(--lg-body-edge), var(--lg-body-top), var(--lg-body-foot), var(--lg-lift);
 }
 html:is(.theme-modern-light, .theme-modern-dark) .landing-icon-disc--lg {
 	width: 3.5rem;
@@ -1133,7 +1162,7 @@ html:is(.theme-modern-light, .theme-modern-dark) .landing-icon-disc :is(.w-6, .w
 }
 /* The glass the round icons over a photo already wear, lit like the rest. */
 html:is(.theme-modern-light, .theme-modern-dark) :is(.glass-widget__icon, .landing-listing__ring) {
-	box-shadow: var(--liquid-rim);
+	box-shadow: var(--lg-body-edge), var(--lg-body-top);
 }
 
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
@@ -1144,9 +1173,34 @@ html:is(.theme-modern-light, .theme-modern-dark) :is(.glass-widget__icon, .landi
 		backdrop-filter: none;
 		background-color: var(--theme-bg-elevated);
 	}
-	html:is(.theme-modern-light, .theme-modern-dark) .landing-btn {
-		background-image: none;
+	/* The hero's buttons keep their own solid ground (--landing-solid-ground, above). */
+	html:is(.theme-modern-light, .theme-modern-dark) .landing-cta {
+		-webkit-backdrop-filter: none;
+		backdrop-filter: none;
 	}
+	html:is(.theme-modern-light, .theme-modern-dark) :is(.landing-btn, .landing-btn-outline, .page-btn, .landing-cta, .landing-icon-disc)::before {
+		display: none;
+	}
+}
+@media (prefers-contrast: more) {
+	html:is(.theme-modern-light, .theme-modern-dark) :is(.landing-btn, .landing-btn-outline, .page-btn, .landing-cta, .landing-icon-disc)::after {
+		display: none;
+	}
+}
+/* html.lite (a weak device) goes solid too; Glass: Simple keeps the blur. */
+html.lite:is(.theme-modern-light, .theme-modern-dark) :is(.landing-btn-outline, .page-btn, .landing-icon-disc, .landing-cta) {
+	-webkit-backdrop-filter: none;
+	backdrop-filter: none;
+}
+html.lite:is(.theme-modern-light, .theme-modern-dark) :is(.landing-btn-outline, .page-btn, .landing-icon-disc) {
+	background-color: var(--theme-bg-elevated);
+}
+html.lite .landing-cta {
+	background: var(--landing-solid-ground);
+}
+html.lite:is(.theme-modern-light, .theme-modern-dark) :is(.landing-btn, .landing-btn-outline, .page-btn, .landing-cta, .landing-icon-disc)::before,
+html[data-glass="simple"]:is(.theme-modern-light, .theme-modern-dark) :is(.landing-btn, .landing-btn-outline, .page-btn, .landing-cta, .landing-icon-disc)::before {
+	display: none;
 }
 
 /* =============================================================================

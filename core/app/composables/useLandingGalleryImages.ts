@@ -1,6 +1,6 @@
 import type { LandingGalleryConfig } from "#core/shared/utils/landing";
 
-type GalleryImage = { id: string; title?: string | null };
+type GalleryImage = { id: string; title?: string | null; tone?: "light" | "dark" | null };
 
 /**
  * The photos of a landing's gallery: the hand-picked list, or the ones in the

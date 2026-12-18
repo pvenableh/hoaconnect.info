@@ -1,6 +1,6 @@
 <!--
   The public site's dock (the MODERN look): the app rail's own drawing, so the
-  two read as one product. The same Liquid Glass pill, bare glyphs, names in a
+  two read as one product. The same `.lg` pill (moving light, refraction, adaptive ink), bare glyphs, names in a
   tooltip, the lens under the page you are on, and the same magnification
   (useRailMagnify). Its classes are App/Rail.vue's, styled in
   core/app/assets/css/rail.css; only the links are its own: the page's sections
@@ -11,13 +11,13 @@
   <TooltipProvider :delay-duration="120">
     <nav
       ref="railEl"
-      class="app-rail app-rail--site chrome-float material-rail liquid-glass"
+      class="app-rail app-rail--site chrome-float lg"
       :class="{ 'app-rail--magnify': magnify, 'app-rail--compact': compact }"
       :style="pillStyle"
       aria-label="Site navigation"
       @keydown="onRowKeydown"
-      @pointermove="onPointerMove"
-      @pointerleave="reset"
+      @pointermove="onDockMove"
+      @pointerleave="onDockLeave"
     >
       <ul class="app-rail__list">
         <li v-for="(link, i) in exploreLinks" :key="`e-${i}-${link.label}`">
@@ -78,6 +78,9 @@
 import { assetImageUrl } from "#core/shared/asset-url";
 import { onRowKeydown } from "#core/app/utils/list-keys";
 import { useRailMagnify } from "#core/app/composables/useRailMagnify";
+import { useGlassLight } from "#core/app/composables/useGlassLight";
+import { useGlassTone } from "#core/app/composables/useGlassTone";
+import { useGlassLens } from "#core/app/composables/useGlassLens";
 import type { LandingNavLink } from "#core/app/composables/useLandingNav";
 import { Tooltip, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { NuxtLink } from "#components";
@@ -122,6 +125,21 @@ onBeforeUnmount(() => query?.removeEventListener("change", syncCompact));
 
 const railEl = ref<HTMLElement | null>(null);
 const { magnify, reset, onPointerMove, pillStyle, linkStyle, chipStyle } = useRailMagnify(railEl, compact);
+
+// The app rail's own glass: the light on the rim follows the mouse or turns as
+// the page scrolls, the pill wears the opposite ink over a `data-tone` photo,
+// and Chromium bends the edge (plain blur while the chips magnify).
+const { onLightMove, onLightLeave } = useGlassLight(railEl);
+useGlassTone(railEl);
+useGlassLens(railEl, { paused: () => !!pillStyle.value });
+function onDockMove(e: PointerEvent) {
+  onPointerMove(e);
+  onLightMove(e);
+}
+function onDockLeave() {
+  reset();
+  onLightLeave();
+}
 
 const displayName = computed(() =>
   [props.user?.first_name, props.user?.last_name].filter(Boolean).join(" ") || "Resident"
