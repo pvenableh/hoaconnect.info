@@ -16,9 +16,12 @@ export interface ResidentFeature {
  * In the order they are drawn. Every key is a feature key in
  * core/shared/features/. The plan's "assistant" is `ai_ask` (off when `ai` is
  * off or locked); its "announcements" has no key there, so it is not listed.
+ * Finances is `financial_reports`, which every finance level includes, so it
+ * shows unless HOA Connect has locked it.
  */
 export const RESIDENT_FEATURES: readonly ResidentFeature[] = [
   { key: "payments", icon: "lucide:credit-card", name: "Pay dues online", line: "See what you owe and pay by card or bank, with a receipt every time." },
+  { key: "financial_reports", icon: "lucide:chart-pie", name: "Finances", line: "The budget and where the money goes, in plain charts, posted for everyone to see." },
   { key: "documents", icon: "lucide:folder-open", name: "Documents", line: "The declaration, rules, minutes and budgets, always the current copy." },
   { key: "meetings", icon: "lucide:calendar-days", name: "Meetings", line: "Dates, agendas and minutes, with a reminder before each one." },
   { key: "requests", icon: "lucide:wrench", name: "Requests", line: "Ask for a repair or an approval and follow it to the answer." },

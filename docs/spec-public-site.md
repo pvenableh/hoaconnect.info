@@ -69,8 +69,8 @@ as a paid option). The builder's preview draws it, so the admin sees the real pa
   `tests/shared/resident-features.test.ts`); it is drawn by `app/components/Org/Landing/LandingResidents.vue`,
   styled by `.landing-residents*` in `landing.css`.
 - **Tiles**: an icon, a two or three word name and one plain line, not links, one for each feature the
-  community has on, in this order: payments, documents, meetings, requests, rules, polls, directory, projects,
-  `ai_ask`. Read through `orgWithLockedKeys` and `featureIsOn`, so a locked feature never shows. At most eight;
+  community has on, in this order: payments, Finances (`financial_reports`, on at every finance level, so it shows
+  unless locked), documents, meetings, requests, rules, polls, directory, projects, `ai_ask`. Read through `orgWithLockedKeys` and `featureIsOn`, so a locked feature never shows. At most eight;
   **fewer than three on and the section is not drawn.** (The plan's "announcements" has no feature key and is
   not listed; its "Ask the HOA" is `ai_ask`.)
 - **Words**: the label ("For every resident", or the community's own noun), title and line are the same on
