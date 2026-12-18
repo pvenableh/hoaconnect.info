@@ -27,7 +27,7 @@ export const DECISION_FIELDS = [
   "date_created",
 ] as const;
 
-const COVER_FIELDS = ["cover_image.id", "cover_image.type", "cover_image.title", "cover_image.filename_download", "cover_image.width", "cover_image.height"] as const;
+const COVER_FIELDS = ["cover_image.id", "cover_image.type", "cover_image.title", "cover_image.filename_download", "cover_image.width", "cover_image.height", "cover_image.tone"] as const;
 
 export const OPTION_FIELDS = ["id", "poll", "key", "sort", "label", "summary", "tags", "cost", "cost_note"] as const;
 const VOTE_FIELDS = [

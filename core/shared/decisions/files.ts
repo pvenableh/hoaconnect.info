@@ -18,6 +18,8 @@ export interface DecisionFileOut {
   readonly height: number | null;
   readonly sort: number | null;
   readonly url: string;
+  /** "light" or "dark", measured at upload; null before the backfill or for a non-image. */
+  readonly tone: "light" | "dark" | null;
 }
 
 const num = (v: unknown): number | null => (v == null || v === "" || !Number.isFinite(Number(v)) ? null : Number(v));
@@ -37,6 +39,7 @@ export function decisionFileOut(file: any, sort: number | null = null): Decision
     height: num(obj.height),
     sort: num(file?.sort) ?? sort,
     url: `/api/directus/assets/${id}`,
+    tone: obj.tone === "light" || obj.tone === "dark" ? obj.tone : null,
   };
 }
 

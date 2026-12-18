@@ -27,7 +27,7 @@ const votable = computed(() => awaitsYourVote(props.decision));
 
 <template>
   <article class="ios-card ios-press relative flex gap-4 p-4 sm:p-5" :data-decision="decision.id">
-    <div class="decision-card__cover t-bg-subtle rounded-xl overflow-hidden shrink-0 flex items-center justify-center">
+    <div class="decision-card__cover t-bg-subtle rounded-xl overflow-hidden shrink-0 flex items-center justify-center" :data-tone="decision.cover?.tone ?? undefined">
       <img v-if="decision.cover" :src="`${decision.cover.url}?width=240&height=240&fit=cover`" alt="" class="size-full object-cover" loading="lazy" decoding="async" />
       <Icon v-else :name="isBallot ? 'lucide:vote' : 'lucide:bar-chart-3'" class="size-6 t-text-muted" aria-hidden="true" />
     </div>

@@ -43,7 +43,7 @@ export const IDEA_CATEGORY_FIELDS = ["id", "organization", "label", "sort", "arc
 export const IDEA_IMAGE_FIELDS = [
   "id", "hoa_ideas_id", "sort",
   "directus_files_id.id", "directus_files_id.type", "directus_files_id.filesize",
-  "directus_files_id.width", "directus_files_id.height",
+  "directus_files_id.width", "directus_files_id.height", "directus_files_id.tone",
 ] as const;
 
 export const IDEA_EVENT_FIELDS = ["id", "idea", "from_status", "to_status", "note", "at", "actor.id", "actor.first_name", "actor.last_name"] as const;
