@@ -181,3 +181,4 @@ Read: `core/app/assets/css/landing.css` (the Modern glass block near "iOS 26 gla
 (The conductor appends two to four lines per package.)
 
 - **P1** (`14aa9f72`): text mapping, 84 glass contrast pairs, rail lens slide and press, `.lg--over-*` classes. Departures: pane tint wash is capped at 8% by the gate (P2 must respect it); clear glass graded only in its adaptive pairing; tertiary text also maps to primary in regular and clear. Not seen: the rail on a real org page (no login showed it; use Harborview Lofts from `.env.test-users`).
+- **P2** (`76696dae`): Glass Full/Simple/Solid per device (`useGlass.ts` replaces `useSolidSurfaces.ts`, `data-glass` stamped before paint), Tint now washes panes (default off, wash capped at 8%), Adapt to photos pref (`data-adapt="off"`). Departures: `--glass-tint` defaults 0 and `data-tint='on'` sets 1; three older tests flipped for the new Tint default. Not walked in a browser; typecheck not run.
