@@ -11,8 +11,11 @@ describe("publicSiteLinks", () => {
       { label: "Login", to: "/auth/login" },
     ]);
   });
-  it("puts My portal in Login's place when signed in", () => {
-    expect(publicSiteLinks(bare, "demo", { signedIn: true }).at(-1)).toEqual({ label: "My portal", to: "/dashboard" });
+  it("puts My portal in Login's place for a member", () => {
+    expect(publicSiteLinks(bare, "demo", { signedIn: true, member: true }).at(-1)).toEqual({ label: "My portal", to: "/dashboard" });
+  });
+  it("offers Request access to someone signed in who is not a member", () => {
+    expect(publicSiteLinks(bare, "demo", { signedIn: true }).at(-1)).toEqual({ label: "Request access", to: "/demo/request-join" });
   });
   it("lists the site-menu pages in order, by title, between Home and the way in", () => {
     const org = { ...bare, page_menu: [{ slug: "b", title: "Bee" }, { slug: "a" }, { title: "no slug" }] };

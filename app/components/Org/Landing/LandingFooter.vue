@@ -54,6 +54,8 @@ const props = defineProps({
   organization: { type: Object, required: true },
   slug: { type: String, required: true },
   user: { type: Object, default: null },
+  /** Signed in and a member here: the way in is My portal; otherwise Request access. */
+  member: { type: Boolean, default: false },
   // Primary management vendor (public fields) when the admin features it; null otherwise.
   pm: { type: Object, default: null },
   /** "powered by HOA Connect": off where the residents section above says it. */
@@ -64,7 +66,7 @@ const currentYear = new Date().getFullYear();
 
 // Two links to a column, then the way in on its own.
 const columns = computed(() => {
-  const all = publicSiteLinks(props.organization, props.slug, { signedIn: !!props.user });
+  const all = publicSiteLinks(props.organization, props.slug, { signedIn: !!props.user, member: props.member });
   const way = all.pop();
   const out = [];
   for (let i = 0; i < all.length; i += 2) out.push(all.slice(i, i + 2));

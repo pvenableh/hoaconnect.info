@@ -113,6 +113,6 @@ const imageOf = (id: string) => props.imageUrl(id, 1600);
 
     <OrgLandingResidents v-if="residentsDraw" :organization="organization" :slug="slug" :signed-in="!!user" />
 
-    <OrgLandingFooter :organization="organization" :slug="slug" :user="user" :pm="pm" :credit="!residentsDraw" />
+    <OrgLandingFooter :organization="organization" :slug="slug" :user="user" :member="member" :pm="pm" :credit="!residentsDraw" />
   </div>
 </template>

@@ -11,7 +11,7 @@ export interface PublicSiteLink {
 export function publicSiteLinks(
   org: any,
   slug: string,
-  viewer: { signedIn?: boolean } | null = null
+  viewer: { signedIn?: boolean; member?: boolean } | null = null
 ): PublicSiteLink[] {
   const out: PublicSiteLink[] = [{ label: "Home", to: `/${slug}` }];
 
@@ -28,6 +28,8 @@ export function publicSiteLinks(
     }
   }
 
-  out.push(viewer?.signedIn ? { label: "My portal", to: "/dashboard" } : { label: "Login", to: "/auth/login" });
+  if (!viewer?.signedIn) out.push({ label: "Login", to: "/auth/login" });
+  else if (viewer.member) out.push({ label: "My portal", to: "/dashboard" });
+  else out.push({ label: "Request access", to: `/${slug}/request-join` });
   return out;
 }

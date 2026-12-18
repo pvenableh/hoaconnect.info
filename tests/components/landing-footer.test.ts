@@ -15,8 +15,11 @@ describe("the public site's footer", () => {
   it("offers a visitor Home and Login, and no member page", () => {
     expect(links(draw())).toEqual({ Home: "/demo", Login: "/auth/login" });
   });
-  it("offers someone signed in My portal in Login's place", () => {
-    expect(links(draw({ user: { id: "u" } }))).toEqual({ Home: "/demo", "My portal": "/dashboard" });
+  it("offers a member My portal in Login's place", () => {
+    expect(links(draw({ user: { id: "u" }, member: true }))).toEqual({ Home: "/demo", "My portal": "/dashboard" });
+  });
+  it("offers someone signed in who is not a member Request access", () => {
+    expect(links(draw({ user: { id: "u" } }))).toEqual({ Home: "/demo", "Request access": "/demo/request-join" });
   });
   it("lists the public pages on the site menu", () => {
     const w = draw({ organization: { ...org, page_menu: [{ slug: "pool", title: "Pool rules" }] } });
