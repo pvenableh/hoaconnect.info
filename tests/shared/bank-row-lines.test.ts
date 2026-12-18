@@ -2,7 +2,8 @@
  * Lines of a past bank row (docs/spec-past-books.md §4.2–4.4, §5). Pure.
  */
 import { describe, expect, it } from "vitest";
-import { homesOf, isPastRow, lineRefusal, normaliseLine, rowState, singleHomeOf, suggestLines, type LineContext, type LineDraft } from "#core/shared/bank/row-lines";
+import { homesOf, isPastRow, lineRefusal, memoryReason, normaliseLine, rowState, singleHomeOf, suggestLines, type LineContext, type LineDraft } from "#core/shared/bank/row-lines";
+import type { MemoryFact } from "#core/shared/bank/payee-memory";
 import { INCOME_GROUPS, PAST_INCOME, PAST_INCOME_KEYS, pastIncomeGroupOf } from "#core/shared/finance/categories";
 
 const ctx = (over: Partial<LineContext> = {}): LineContext => ({
@@ -131,6 +132,19 @@ describe("one home or several (§4.1)", () => {
   });
 });
 
+const mem = (o: Partial<MemoryFact & { label: string }> = {}): MemoryFact & { label?: string } => ({
+  direction: "out",
+  kind: "expense",
+  category: "landscaping",
+  vendorId: "v1",
+  fundId: null,
+  count: 1,
+  total: 1,
+  strength: "suggest",
+  correctedOn: null,
+  ...o,
+});
+
 describe("suggestLines", () => {
   it("the row's home, the same payee, a home's dues, a pairing; never the wrong sign", () => {
     expect(suggestLines({ amountCents: 38000 }, { rowUnitId: "u1" })).toEqual([expect.objectContaining({ kind: "owner_payment", unitId: "u1", suggestedFrom: "same_payee" })]);
@@ -138,8 +152,34 @@ describe("suggestLines", () => {
       expect.objectContaining({ kind: "owner_payment", unitId: "u1", category: "dues", suggestedFrom: "dues_amount" }),
     ]);
     expect(suggestLines({ amountCents: 38000 }, { dues: [{ unitId: "u1", cents: 38000 }, { unitId: "u2", cents: 38000 }] })).toEqual([]);
-    expect(suggestLines({ amountCents: -9000 }, { samePayee: { kind: "expense", category: "landscaping", vendorId: "v1" }, pairRowId: "r9" }).map((s) => s.kind)).toEqual(["expense", "transfer"]);
-    expect(suggestLines({ amountCents: 9000 }, { samePayee: { kind: "expense", category: "landscaping" } })).toEqual([]);
+    expect(suggestLines({ amountCents: -9000 }, { memory: mem(), pairRowId: "r9" }).map((s) => s.kind)).toEqual(["transfer", "expense"]);
+    expect(suggestLines({ amountCents: 9000 }, { memory: mem({ direction: "in" }) })).toEqual([]);
+  });
+
+  it("memory, then the pack, then the assistant (spec §4); only memory is strong", () => {
+    const got = suggestLines(
+      { amountCents: -9000 },
+      { memory: mem({ strength: "strong", count: 4, total: 4, label: "Landscaping · Greenleaf Lawn" }), pack: { category: "utilities" }, assistant: { kind: "expense", category: "insurance" } },
+    );
+    expect(got.map((s) => [s.suggestedFrom, s.category, s.strength])).toEqual([
+      ["same_payee", "landscaping", "strong"],
+      ["pack", "utilities", "suggest"],
+      ["assistant", "insurance", "suggest"],
+    ]);
+    expect(got[0]!.suggestedReason).toBe("Labelled Landscaping · Greenleaf Lawn 4 of 4 times");
+    expect(got[1]!.suggestedReason).toBe("Usually Utilities for communities");
+    expect(got[2]!.suggestedReason).toBe("The assistant's guess for a payee not seen before");
+  });
+
+  it("memory of the other direction, and a pack on money in, are left out", () => {
+    expect(suggestLines({ amountCents: -9000 }, { memory: mem({ direction: "in", kind: "not_ours", category: null }) })).toEqual([]);
+    expect(suggestLines({ amountCents: 9000 }, { pack: { category: "utilities" } })).toEqual([]);
+    expect(suggestLines({ amountCents: 9000 }, { memory: mem({ direction: "in", kind: "bank_interest", category: "bank_interest" }) }).map((s) => s.kind)).toEqual(["bank_interest"]);
+  });
+
+  it("reads memory's reason as a person would", () => {
+    expect(memoryReason({ count: 1, total: 1, correctedOn: null })).toBe("Labelled this way once before");
+    expect(memoryReason({ count: 3, total: 5, correctedOn: "2026-12-02" })).toBe("Labelled this way 3 of 5 times, changed on 2 Dec");
   });
 
   it("a paired transfer comes before a dues match", () => {

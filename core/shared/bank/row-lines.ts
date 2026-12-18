@@ -13,7 +13,8 @@
  *     total reads it as unlabelled. A row is labelled when its confirmed lines
  *     add to it and none is `unexplained`.
  */
-import { EXPENSE_CATEGORY_KEYS, OWNER_PAYMENT_KEYS } from "../finance/categories";
+import { EXPENSE_CATEGORY_KEYS, OWNER_PAYMENT_KEYS, expenseCategoryLabel } from "../finance/categories";
+import type { LearnKind, MemoryFact } from "./payee-memory";
 
 export const LINE_KINDS = [
   "owner_payment",
@@ -30,8 +31,11 @@ export const LINE_KINDS = [
 
 export type LineKind = (typeof LINE_KINDS)[number];
 
-/** `helper`: a past books helper's suggestion (PB.11), the helper named in `suggested_by`. */
-export const SUGGESTED_FROM = ["assistant", "same_payee", "dues_amount", "pairing", "split_rule", "helper"] as const;
+/**
+ * `helper`: a past books helper's suggestion (PB.11), the helper named in `suggested_by`.
+ * `pack`: the vendor pack (bank learner §4); a payee memory hit keeps `same_payee`.
+ */
+export const SUGGESTED_FROM = ["assistant", "same_payee", "dues_amount", "pairing", "split_rule", "helper", "pack"] as const;
 export type SuggestedFrom = (typeof SUGGESTED_FROM)[number];
 
 export interface LineDraft {
@@ -247,42 +251,71 @@ export const homesOf = (lines: readonly LineDraft[]): string[] => [...new Set(li
 export interface SuggestFacts {
   /** The home a person already confirmed on the row. */
   rowUnitId?: string | null;
-  /** The last confirmed single-line label of a row with the same payee. */
-  samePayee?: Pick<LineDraft, "kind" | "unitId" | "fundId" | "category" | "vendorId"> | null;
   /** Each home's dues for one period, in cents. */
   dues?: ReadonlyArray<{ unitId: string; cents: number }>;
   /** A row on another account of the opposite amount near the date. */
   pairRowId?: string | null;
+  /** The payee's leading answer in memory (`memoryFact`), with what a person reads it as ("Landscaping · Greenleaf Lawn"). */
+  memory?: (MemoryFact & { label?: string | null }) | null;
+  /** The vendor pack's category for the payee (3.1): money out, a key, not a person rail. */
+  pack?: { category: string } | null;
+  /** The assistant's stored answer for a payee no person has answered (`assistantFact`). */
+  assistant?: { kind: LearnKind; category: string | null } | null;
+}
+
+/** A suggestion and how sure it is: only memory is ever strong. */
+export type SuggestedLine = LineDraft & { strength: "strong" | "suggest" };
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+/** "2026-12-02" → "2 Dec". */
+const dayMonth = (day: string) => `${Number(day.slice(8, 10))} ${MONTHS[Number(day.slice(5, 7)) - 1] ?? ""}`.trim();
+
+/** What a person reads beside a memory suggestion (spec §4, source 4). */
+export function memoryReason(m: Pick<MemoryFact, "count" | "total" | "correctedOn"> & { label?: string | null }): string {
+  if (m.count === 1 && m.total === 1) return m.label ? `Labelled ${m.label} once before` : "Labelled this way once before";
+  const base = `Labelled ${m.label || "this way"} ${m.count} of ${m.total} times`;
+  return m.correctedOn ? `${base}, changed on ${dayMonth(m.correctedOn)}` : base;
 }
 
 /**
- * One-line suggestions for an unlabelled row, best first: the home already
- * confirmed on it; the label of the same payee last time; a transfer to the
- * paired row; the one home whose dues equal it. Each is a suggestion until a
- * person confirms it.
+ * One-line suggestions for an unlabelled row, best first (spec §4): the home
+ * already chosen on it; a transfer to the paired row; the one home whose dues
+ * equal it; the payee's memory; the vendor pack; the assistant's stored
+ * answer. Each is a suggestion until a person confirms it.
  */
-export function suggestLines(row: { amountCents: number }, facts: SuggestFacts): LineDraft[] {
+export function suggestLines(row: { amountCents: number }, facts: SuggestFacts): SuggestedLine[] {
   const amountCents = row.amountCents;
-  const out: LineDraft[] = [];
+  const out: SuggestedLine[] = [];
   if (!amountCents) return out;
   const seen = new Set<string>();
-  const push = (l: LineDraft) => {
+  const push = (l: LineDraft, strength: SuggestedLine["strength"] = "suggest") => {
     const key = `${l.kind}:${l.unitId ?? ""}:${l.vendorId ?? ""}:${l.category ?? ""}:${l.otherRowId ?? ""}`;
     if (seen.has(key) || (DIRECTION[l.kind] !== 0 && DIRECTION[l.kind] !== sign(amountCents))) return;
     seen.add(key);
-    out.push(l);
+    out.push({ ...l, strength });
   };
+  const direction = amountCents < 0 ? "out" : "in";
   if (facts.rowUnitId && amountCents > 0) {
     push({ amountCents, kind: "owner_payment", unitId: facts.rowUnitId, suggestedFrom: "same_payee", suggestedReason: "The home already chosen for this row" });
-  }
-  if (facts.samePayee) {
-    const p = facts.samePayee;
-    push({ amountCents, kind: p.kind, unitId: p.unitId ?? null, fundId: p.fundId ?? null, category: p.category ?? null, vendorId: p.vendorId ?? null, suggestedFrom: "same_payee", suggestedReason: "Labelled this way last time" });
   }
   if (facts.pairRowId) push({ amountCents, kind: "transfer", otherRowId: facts.pairRowId, suggestedFrom: "pairing", suggestedReason: "The same amount moved between your accounts" });
   if (amountCents > 0 && facts.dues?.length) {
     const hits = facts.dues.filter((d) => d.cents === amountCents);
     if (hits.length === 1) push({ amountCents, kind: "owner_payment", unitId: hits[0]!.unitId, category: "dues", suggestedFrom: "dues_amount", suggestedReason: "Equal to this home's dues" });
+  }
+  const m = facts.memory;
+  if (m && m.direction === direction) {
+    push(
+      { amountCents, kind: m.kind, fundId: m.fundId ?? null, category: m.category ?? null, vendorId: m.vendorId ?? null, suggestedFrom: "same_payee", suggestedReason: memoryReason(m) },
+      m.strength,
+    );
+  }
+  if (facts.pack && amountCents < 0) {
+    push({ amountCents, kind: "expense", category: facts.pack.category, suggestedFrom: "pack", suggestedReason: `Usually ${expenseCategoryLabel(facts.pack.category)} for communities` });
+  }
+  if (facts.assistant) {
+    const a = facts.assistant;
+    push({ amountCents, kind: a.kind, category: a.category ?? null, suggestedFrom: "assistant", suggestedReason: "The assistant's guess for a payee not seen before" });
   }
   return out;
 }
