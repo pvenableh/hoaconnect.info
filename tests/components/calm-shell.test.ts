@@ -64,12 +64,13 @@ describe("AppRail", () => {
   });
 
   // Vitest drops scoped CSS, so the shape contract is read from the source.
-  it("draws the chip, its ring and its badge from the circle tokens", () => {
+  it("draws the chip and its ring as Liquid Glass capsules, the badge from the circle tokens", () => {
     const rail = readFileSync("app/components/App/Rail.vue", "utf8");
     const tokens = readFileSync("core/app/assets/css/variables.css", "utf8");
     const rule = (selector: string) => rail.split(`\n${selector} {`)[1]!.split("\n}")[0]!;
-    expect(rule(".app-rail__item")).toContain("border-radius: var(--app-icon-radius);");
-    expect(rule(".app-rail__chip")).toContain("border-radius: var(--app-icon-radius);");
+    expect(rule(".app-rail__item")).toContain("border-radius: var(--r-capsule);");
+    expect(rule(".app-rail__chip")).toContain("border-radius: var(--r-capsule);");
+    expect(rail).toContain("liquid-glass");
     expect(rule(".app-rail__badge")).toContain("top: var(--app-badge-inset);");
     expect(rule(".app-rail__badge")).toContain("right: var(--app-badge-inset);");
     expect(tokens).toContain("--app-icon-radius: var(--shape-circle);");

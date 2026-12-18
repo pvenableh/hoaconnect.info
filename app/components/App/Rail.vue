@@ -62,7 +62,7 @@ const MAGNIFY_QUERY =
   "(min-width: 980px) and (any-hover: hover) and (any-pointer: fine) and (prefers-reduced-motion: no-preference)";
 const REACH = 160;
 const PEAK = 0.65;
-const CHIP = 32;
+const CHIP = 44;
 
 const magnifyMatches = ref(false);
 const magnify = computed(() => magnifyMatches.value && !props.compact);
@@ -142,7 +142,7 @@ const chipStyle = (id: string) => {
   <TooltipProvider :delay-duration="120">
     <nav
       ref="railEl"
-      class="app-rail chrome-float material-rail"
+      class="app-rail chrome-float material-rail liquid-glass"
       :class="{ 'app-rail--magnify': magnify, 'app-rail--away': away, 'app-rail--compact': compact }"
       :style="pillStyle"
       aria-label="Apps"
@@ -219,8 +219,8 @@ const chipStyle = (id: string) => {
   transform: translateX(-50%);
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 0.5rem calc(1rem + var(--rail-grow-r, 0px)) 0.5rem calc(1rem + var(--rail-grow-l, 0px));
+  gap: 2px;
+  padding: 0.375rem calc(0.5rem + var(--rail-grow-r, 0px)) 0.375rem calc(0.5rem + var(--rail-grow-l, 0px));
   overflow: visible;
   border-radius: 9999px;
   user-select: none;
@@ -281,12 +281,13 @@ const chipStyle = (id: string) => {
 .app-rail__list {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 2px;
 }
 .app-rail__divider {
   align-self: center;
   width: 1px;
-  height: 1.5rem;
+  height: 1.25rem;
+  margin: 0 0.25rem;
   background: var(--border);
 }
 /* The hit target: at least --target-min (28px for a mouse, 44px for a finger),
@@ -299,8 +300,8 @@ const chipStyle = (id: string) => {
   min-width: var(--target-min, 44px);
   min-height: var(--target-min, 44px);
   padding: 2px;
-  /* The item is square, so its focus ring follows the chip's circle. */
-  border-radius: var(--app-icon-radius);
+  /* The focus ring follows the chip's capsule. */
+  border-radius: var(--r-capsule);
   color: var(--theme-text-secondary);
   transition:
     color 200ms var(--ease-out-expo),
@@ -312,64 +313,59 @@ const chipStyle = (id: string) => {
 .app-rail--magnify:hover .app-rail__item {
   will-change: transform;
 }
+/* Liquid Glass: the glyphs sit bare on the pane, as on iOS's tab bar. The chip
+   is a capsule that only shows as a faint wash on hover, and as the lens (a
+   brighter capsule of the same glass, tinted with the person's accent) under
+   the open app. */
 .app-rail__chip {
   position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 32px;
-  height: 32px;
-  border-radius: var(--app-icon-radius);
+  width: 44px;
+  height: 34px;
+  border-radius: var(--r-capsule);
   transform-origin: center bottom;
-  background: linear-gradient(
-    160deg,
-    color-mix(in srgb, var(--theme-text-primary) 4%, var(--chrome-float)) 0%,
-    color-mix(in srgb, var(--theme-text-primary) 10%, var(--chrome-float)) 100%
-  );
-  box-shadow: var(--mat-hairline);
+  background: transparent;
   transition:
     background 200ms var(--ease-out-expo),
     box-shadow 200ms var(--ease-out-expo),
     transform 80ms ease-out;
 }
 .app-rail__icon {
-  width: 19px;
-  height: 19px;
+  width: 20px;
+  height: 20px;
 }
 .app-rail__item:hover {
   color: var(--theme-text-primary);
 }
 .app-rail__item:hover .app-rail__chip {
-  background: linear-gradient(
-    160deg,
-    color-mix(in srgb, var(--theme-text-primary) 7%, var(--chrome-float)) 0%,
-    color-mix(in srgb, var(--theme-text-primary) 14%, var(--chrome-float)) 100%
-  );
-  box-shadow: var(--mat-hairline), var(--mat-shadow-1);
+  background: var(--liquid-hover);
 }
-/* The open app: the person's accent, deeper, lifted, and ringed. */
+/* The open app: the lens, and the glyph takes the accent, deepened toward the
+   text colour so it holds 3:1 on the glass whatever the accent. */
 .app-rail__item--on {
-  color: var(--theme-text-primary);
+  color: color-mix(in oklab, var(--_accent) 62%, var(--theme-text-primary));
 }
 .app-rail__item--on .app-rail__chip,
 .app-rail__item--on:hover .app-rail__chip {
-  background: linear-gradient(
-    160deg,
-    color-mix(in srgb, var(--_accent) calc(16% * var(--glass-tint, 1)), var(--chrome-float)) 0%,
-    color-mix(in srgb, var(--_accent) calc(34% * var(--glass-tint, 1)), var(--chrome-float)) 100%
-  );
-  box-shadow:
-    var(--mat-hairline),
-    0 4px 12px -3px color-mix(in srgb, var(--_accent) 50%, transparent);
-  outline: 1.25px solid var(--_accent);
-  outline-offset: 2px;
+  background:
+    linear-gradient(
+      color-mix(in srgb, var(--_accent) calc(16% * var(--glass-tint, 1)), transparent),
+      color-mix(in srgb, var(--_accent) calc(16% * var(--glass-tint, 1)), transparent)
+    ),
+    var(--liquid-lens);
+  box-shadow: var(--liquid-lens-rim);
 }
 @media (prefers-reduced-motion: no-preference) {
-  .app-rail__item:hover .app-rail__chip {
-    transform: translateY(-2px);
+  .app-rail__item:active .app-rail__chip {
+    transform: scale(0.94);
   }
-  .app-rail__item--on .app-rail__chip {
-    transform: translateY(-1px);
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .app-rail__item--on .app-rail__chip,
+  .app-rail__item--on:hover .app-rail__chip {
+    background: color-mix(in srgb, var(--_accent) 18%, var(--chrome-float));
   }
 }
 .app-rail__badge {

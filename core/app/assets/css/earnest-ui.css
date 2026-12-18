@@ -1516,6 +1516,74 @@ html.theme-app [data-sonner-toast][data-styled='true']:not([data-rich-colors='tr
 	}
 }
 
+/* ---- Liquid Glass: the app rail and the public site's dock ----------------
+   iOS 26's floating tab bar, for the one bar that floats over every page: a
+   clearer pane than the other materials (more of the page comes through, lifted
+   by saturation rather than hidden by fill), a lit rim brightest along the top,
+   a soft glow inside the edge, and a diagonal sheen across the glass. The open
+   item sits in a lens, a brighter capsule of the same glass. App/Rail.vue and
+   Org/Landing/LandingDock.vue both wear it, so the two cannot drift apart.
+
+   Reduce Transparency, Increase Contrast, Solid surfaces and html.lite: the
+   pane is solid, the sheen goes, the rim stays as an edge. */
+:root {
+	--liquid-fill: 62%;
+	--liquid-blur: 14px;
+	--liquid-saturate: 190%;
+	--liquid-rim: inset 0 1px 0.5px hsl(0 0% 100% / 0.8), inset 0 -0.5px 0.5px hsl(0 0% 100% / 0.35), inset 0 0 0 0.5px hsl(0 0% 100% / 0.55), inset 0 0 16px hsl(0 0% 100% / 0.28);
+	--liquid-shadow: 0 0 0 0.5px hsl(0 0% 0% / 0.06), 0 2px 8px -2px hsl(0 0% 0% / 0.1), 0 12px 32px -12px hsl(0 0% 0% / 0.28);
+	--liquid-sheen: linear-gradient(135deg, hsl(0 0% 100% / 0.45) 0%, hsl(0 0% 100% / 0) 38%, hsl(0 0% 100% / 0) 68%, hsl(0 0% 100% / 0.18) 100%);
+	/* Light: a pane a shade darker than the pill, lit along its top, as iOS
+	   draws the selected tab; dark below draws it a shade lighter. */
+	--liquid-lens: linear-gradient(180deg, hsl(0 0% 0% / 0.09), hsl(0 0% 0% / 0.05));
+	--liquid-lens-rim: inset 0 1px 0.5px hsl(0 0% 100% / 0.7), inset 0 -0.5px 0.5px hsl(0 0% 0% / 0.06), inset 0 0 0 0.5px hsl(0 0% 0% / 0.05);
+	--liquid-hover: hsl(0 0% 0% / 0.05);
+}
+.dark {
+	--liquid-fill: 55%;
+	--liquid-rim: inset 0 1px 0.5px hsl(0 0% 100% / 0.28), inset 0 -0.5px 0.5px hsl(0 0% 100% / 0.08), inset 0 0 0 0.5px hsl(0 0% 100% / 0.16), inset 0 0 16px hsl(0 0% 100% / 0.06);
+	--liquid-shadow: 0 0 0 0.5px hsl(0 0% 0% / 0.4), 0 2px 8px -2px hsl(0 0% 0% / 0.4), 0 12px 32px -12px hsl(0 0% 0% / 0.65);
+	--liquid-sheen: linear-gradient(135deg, hsl(0 0% 100% / 0.14) 0%, hsl(0 0% 100% / 0) 38%, hsl(0 0% 100% / 0) 68%, hsl(0 0% 100% / 0.06) 100%);
+	--liquid-lens: linear-gradient(180deg, hsl(0 0% 100% / 0.2), hsl(0 0% 100% / 0.08));
+	--liquid-lens-rim: inset 0 1px 0.5px hsl(0 0% 100% / 0.32), inset 0 0 0 0.5px hsl(0 0% 100% / 0.1), 0 3px 10px -3px hsl(0 0% 0% / 0.5);
+	--liquid-hover: hsl(0 0% 100% / 0.07);
+}
+.liquid-glass,
+.dark .liquid-glass {
+	isolation: isolate;
+	border-radius: var(--r-capsule);
+	background-color: color-mix(in srgb, var(--chrome-float, var(--theme-bg-elevated)) var(--liquid-fill), transparent);
+	-webkit-backdrop-filter: blur(var(--liquid-blur)) saturate(var(--liquid-saturate));
+	backdrop-filter: blur(var(--liquid-blur)) saturate(var(--liquid-saturate));
+	box-shadow: var(--liquid-rim), var(--liquid-shadow);
+}
+.liquid-glass::before {
+	content: "";
+	position: absolute;
+	inset: 0;
+	z-index: -1;
+	border-radius: inherit;
+	background: var(--liquid-sheen);
+	pointer-events: none;
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+	.liquid-glass,
+	.dark .liquid-glass {
+		-webkit-backdrop-filter: none;
+		backdrop-filter: none;
+		background-color: var(--chrome-float, var(--theme-bg-elevated));
+	}
+	.liquid-glass::before {
+		display: none;
+	}
+}
+@media (prefers-contrast: more) {
+	.liquid-glass {
+		outline: 1px solid var(--theme-text-muted);
+		outline-offset: -1px;
+	}
+}
+
 /* ---- The way back out of Messages (roster "‹ Members", thread "‹ Messages") --
    An outline AppButton dressed as header chrome: the header circles' tint,
    rim and accent halo on hover and focus (theme.css .header-pill), primary
@@ -1663,7 +1731,7 @@ html.lite .dark {
 	--mat-sheet-fill: 100%;
 }
 html.lite :is(
-	.material-bar, .glass-bar, .material-menu, .material-sheet, .material-rail,
+	.material-bar, .glass-bar, .material-menu, .material-sheet, .material-rail, .liquid-glass,
 	.glass-surface, .glass-surface--strong,
 	.mat-blur-chrome, .mat-blur-soft, .mat-blur-scrim, .mat-blur-modal, .t-scrim,
 	.dialog-overlay-glass, [data-slot='dialog-overlay'], [data-slot='alert-dialog-overlay'],
@@ -1675,8 +1743,12 @@ html.lite :is(
 html.lite .glass-bar {
 	background: var(--theme-bg-elevated);
 }
-html.lite .material-rail {
+html.lite .material-rail,
+html.lite .liquid-glass {
 	background-color: var(--chrome-float, var(--theme-bg-elevated));
+}
+html.lite .liquid-glass::before {
+	display: none;
 }
 
 /* ---- Receding page scrim ---------------------------------------------------
