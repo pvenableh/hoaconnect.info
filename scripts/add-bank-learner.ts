@@ -6,6 +6,7 @@
  *   payee_memory                           new collection (§3.1)
  *   hoa_organizations.bank_learner_ai      off | ask | auto, default off
  *   hoa_organizations.bank_learner_ai_cap  credits a month, default 300
+ *   bank_row_lines.suggested_from          gains the choice "pack" (§4)
  *
  * Additive: no row, rule or existing field changes. No permissions: no Directus
  * policy names any of these; all access is by route with the app's token.
@@ -26,6 +27,8 @@ const at = process.argv.indexOf("--backup");
 const BACKUP = at === -1 ? undefined : process.argv[at + 1];
 const MEMORY = "payee_memory";
 const BANK = "bank_transactions";
+const LINES = "bank_row_lines";
+const PACK_CHOICE = { value: "pack", text: "Vendor pack" };
 const ORGS = "hoa_organizations";
 
 if (!URL_ || !TOKEN) {
@@ -119,6 +122,9 @@ async function main() {
   const bankNow: any[] = await call(`/fields/${BANK}`);
   const orgsNow: any[] = await call(`/fields/${ORGS}`);
   const memoryNow: any[] = collections.has(MEMORY) ? await call(`/fields/${MEMORY}`) : [];
+  const suggestedFrom: any = await call(`/fields/${LINES}/suggested_from`);
+  const choicesNow: Array<{ value: string; text: string }> = suggestedFrom?.meta?.options?.choices ?? [];
+  const needPack = !choicesNow.some((c) => c.value === PACK_CHOICE.value);
   const gaps = (fields: Field[], now: any[], collection: string) => {
     const have = new Set(now.map((f) => f.field));
     const related = new Set(relationsOf(relations, collection).map((r) => r.field));
@@ -134,12 +140,13 @@ async function main() {
   report(MEMORY, memory.todo);
   report(BANK, bank.todo);
   report(ORGS, orgs.todo);
-  if (collections.has(MEMORY) && !memory.todo.length && !bank.todo.length && !orgs.todo.length) return console.log("\nNothing to do.");
+  console.log(needPack ? `${LINES}.suggested_from: add the choice pack (was ${choicesNow.map((c) => c.value).join(", ") || "none"})` : `${LINES}.suggested_from: skip, pack is there`);
+  if (collections.has(MEMORY) && !memory.todo.length && !bank.todo.length && !orgs.todo.length && !needPack) return console.log("\nNothing to do.");
   if (!APPLY) return console.log("\nDry run: nothing written. Add --apply --backup <new file.json> to write.");
 
   writeFileSync(
     BACKUP!,
-    JSON.stringify({ fields: { [BANK]: bankNow, [ORGS]: orgsNow, [MEMORY]: memoryNow }, relations: [...relationsOf(relations, BANK), ...relationsOf(relations, ORGS)] }, null, 2),
+    JSON.stringify({ fields: { [BANK]: bankNow, [ORGS]: orgsNow, [MEMORY]: memoryNow, [`${LINES}.suggested_from`]: suggestedFrom }, relations: [...relationsOf(relations, BANK), ...relationsOf(relations, ORGS)] }, null, 2),
     { flag: "wx" }
   );
   console.log(`Saved the fields and relations as they are to ${BACKUP}`);
@@ -155,13 +162,20 @@ async function main() {
   await addFields(MEMORY, MEMORY_FIELDS, memory.have, memory.related);
   await addFields(BANK, BANK_FIELDS, bank.have, bank.related);
   await addFields(ORGS, ORG_FIELDS, orgs.have, orgs.related);
+  if (needPack) {
+    await call(`/fields/${LINES}/suggested_from`, {
+      method: "PATCH",
+      body: JSON.stringify({ meta: { options: { ...(suggestedFrom.meta?.options ?? {}), choices: [...choicesNow, PACK_CHOICE] } } }),
+    });
+    console.log(`✅ ${LINES}.suggested_from + pack`);
+  }
 
   const rel: any[] = await call("/relations");
   const problems: string[] = [];
   for (const [collection, before, wanted] of [[BANK, bankNow, BANK_FIELDS], [ORGS, orgsNow, ORG_FIELDS], [MEMORY, memoryNow, MEMORY_FIELDS]] as const) {
     const after: any[] = await call(`/fields/${collection}`);
     for (const f of [...before.map((b) => b.field), ...wanted.map((w) => w.field)]) if (!after.some((a) => a.field === f)) problems.push(`${collection}.${f}`);
-    const linked = [...relationsOf(relations, collection).map((r) => r.field), ...wanted.filter((f) => f.to).map((f) => f.field)];
+    const linked = [...relationsOf(relations, collection).filter((r) => r.schema).map((r) => r.field), ...wanted.filter((f) => f.to).map((f) => f.field)];
     for (const f of linked) if (!relationsOf(rel, collection).some((r) => r.field === f && r.schema)) problems.push(`${collection}.${f} link`);
   }
   if (problems.length) throw new Error(`Not as expected; check Directus (${problems.join(", ")})`);

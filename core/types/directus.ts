@@ -469,7 +469,7 @@ export interface BankRowLine {
 	/** @description A person's note. */
 	note?: string | null;
 	/** @description Where a suggestion came from. */
-	suggested_from?: 'assistant' | 'same_payee' | 'dues_amount' | 'pairing' | 'split_rule' | 'helper' | null;
+	suggested_from?: 'assistant' | 'same_payee' | 'dues_amount' | 'pairing' | 'split_rule' | 'helper' | 'pack' | null;
 	/** @description Why it was suggested. */
 	suggested_reason?: string | null;
 	/** @description Who confirmed it. Empty: a suggestion, counted nowhere. */
