@@ -5,8 +5,7 @@
  *   • LandingDock   — modern iOS dock (all viewports)
  *   • LandingDrawer — classic/luxury dark-glass slide-in side menu (all viewports)
  *
- * The model: public "explore" anchors, the LOCKED member-portal sections (so a
- * logged-out visitor senses a full portal behind the page), Resident/Member
+ * The model: public "explore" anchors, Resident/Member
  * wording from shared/utils/terminology, and the login/request-access/create-account
  * actions. Inputs accept refs OR getters (toValue), so callers can pass either.
  *
@@ -43,19 +42,6 @@ export interface UseLandingNavOptions {
   hasFaq?: MaybeRefOrGetter<boolean | undefined>;
 }
 
-// Resident-portal sections, shown LOCKED. Filtered to the modules the org has
-// enabled (missing/null = enabled, mirroring useModules). Home is always shown.
-const PORTAL: Array<{ label: string; icon: string; key: string }> = [
-  { label: "Dashboard", icon: "lucide:layout-dashboard", key: "home" },
-  { label: "Documents", icon: "lucide:file-text", key: "documents" },
-  { label: "Meetings", icon: "lucide:calendar-days", key: "meetings" },
-  { label: "Payments", icon: "lucide:credit-card", key: "payments" },
-  { label: "Requests", icon: "lucide:clipboard-list", key: "requests" },
-  { label: "Rules", icon: "lucide:scale", key: "rules" },
-  { label: "Polls", icon: "lucide:bar-chart-3", key: "polls" },
-  { label: "Directory", icon: "lucide:users-round", key: "directory" },
-];
-
 export function useLandingNav(opts: UseLandingNavOptions) {
   const route = useRoute();
   const organization = computed(() => toValue(opts.organization));
@@ -63,10 +49,6 @@ export function useLandingNav(opts: UseLandingNavOptions) {
   const user = computed(() => toValue(opts.user));
   const isSignedIn = computed(() => !!user.value);
   const memberNoun = computed(() => orgMemberNoun(organization.value?.type));
-
-  // Locked portal links send logged-out visitors to login, logged-in non-members
-  // to request access.
-  const lockHref = computed(() => (isSignedIn.value ? `/${slug.value}/request-join` : "/auth/login"));
 
   // Public landing anchors — built FROM the admin's ordered block list so the
   // nav mirrors the page (including custom content sections). Each built-in
@@ -116,23 +98,6 @@ export function useLandingNav(opts: UseLandingNavOptions) {
     return out;
   });
 
-  const moduleOn = (key: string): boolean => {
-    if (key === "home" || key === "dashboard") return true;
-    const m = organization.value?.modules;
-    if (!m || typeof m !== "object") return true;
-    const v = m[key];
-    return v === undefined || v === null ? true : v !== false;
-  };
-  const portalLinks = computed(() => PORTAL.filter((p) => moduleOn(p.key)));
-
-  // The sentence under the locked portal group.
-  const portalIntro = computed(() => {
-    const plural = memberNoun.value.plural.toLowerCase();
-    return isSignedIn.value
-      ? `Request access to unlock the full ${plural} portal — documents, payments, meetings and more.`
-      : `Sign in to unlock the full ${plural} portal — documents, payments, meetings and more.`;
-  });
-
   // Primary CTA: signed-in → portal/dashboard; else → login.
   const primaryAction = computed<LandingNavAction>(() =>
     isSignedIn.value
@@ -156,10 +121,7 @@ export function useLandingNav(opts: UseLandingNavOptions) {
     user,
     isSignedIn,
     memberNoun,
-    lockHref,
     exploreLinks,
-    portalLinks,
-    portalIntro,
     primaryAction,
     accessActions,
   };

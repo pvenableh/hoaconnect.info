@@ -64,32 +64,6 @@
               </component>
             </li>
           </ul>
-
-          <!-- The member portal — locked, hinting the full site behind the landing.
-               (PublicLanding only renders for non-members, so a logged-in viewer
-               here isn't a member yet — point them at "request access".) -->
-          <template v-if="portalLinks.length">
-            <p class="px-3 mt-7 mb-2 text-[10px] uppercase tracking-[0.22em] t-text-muted">
-              {{ memberNoun.singular }} portal
-            </p>
-            <ul class="landing-drawer__list space-y-0.5">
-              <li v-for="(p, i) in portalLinks" :key="p.key" :style="{ '--i': links.length + i }">
-                <a
-                  :href="lockHref"
-                  class="landing-drawer__link flex items-center gap-3 px-3 py-3 rounded-lg text-[11px] uppercase tracking-[0.3em] t-text-muted hover:t-text-secondary hover:t-bg-subtle transition-colors"
-                  @click="open = false"
-                >
-                  <Icon :name="p.icon" class="w-4 h-4 opacity-60" />
-                  {{ p.label }}
-                  <Icon name="lucide:lock" class="w-3.5 h-3.5 ml-auto opacity-50" />
-                </a>
-              </li>
-            </ul>
-            <p class="px-3 mt-3 text-[11px] normal-case tracking-normal t-text-muted leading-relaxed">
-              <template v-if="user">Request access to unlock the full {{ memberNoun.plural.toLowerCase() }} portal — documents, payments, meetings and more.</template>
-              <template v-else>Sign in to unlock the full {{ memberNoun.plural.toLowerCase() }} portal — documents, payments, meetings and more.</template>
-            </p>
-          </template>
         </nav>
 
         <!-- Footer actions -->
@@ -150,8 +124,8 @@ const props = defineProps<{
 
 const open = ref(false);
 
-// Shared nav model (explore anchors, locked portal links, terminology, lockHref).
-const { memberNoun, lockHref, exploreLinks: links, portalLinks } = useLandingNav({
+// Shared nav model (explore anchors, terminology).
+const { memberNoun, exploreLinks: links } = useLandingNav({
   organization: () => props.organization,
   slug: () => props.slug,
   user: () => props.user,
@@ -161,7 +135,7 @@ const { memberNoun, lockHref, exploreLinks: links, portalLinks } = useLandingNav
 });
 
 // Total menu item count drives a count-scaled stagger (quick regardless of size).
-const navCount = computed(() => links.value.length + portalLinks.value.length);
+const navCount = computed(() => links.value.length);
 
 // Close on Escape.
 const onKey = (e: KeyboardEvent) => {

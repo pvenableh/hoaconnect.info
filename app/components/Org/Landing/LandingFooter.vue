@@ -1,8 +1,8 @@
 <!--
   Public-landing footer, drawn as 1033lenox.com's: short centered columns of
   small capital links, one line of address and phone, then the credit and the
-  copyright. The links are the modules the community has on; a visitor's go to
-  login, as the menu's locked ones do. With an optional property-management
+  copyright. The links are public ones only (publicSiteLinks): Home, the board,
+  the community's public pages, then Login. With an optional property-management
   line (when the admin features it).
 -->
 <template>
@@ -47,43 +47,26 @@
 </template>
 
 <script setup>
-import { featureIsOn, orgWithLockedKeys } from "#core/shared/features/feature-state";
+import { publicSiteLinks } from "#core/shared/landing/public-links";
 import { formatPhone } from "#core/shared/phone/numbers";
 
 const props = defineProps({
   organization: { type: Object, required: true },
   slug: { type: String, required: true },
   user: { type: Object, default: null },
-  /** Signed in and a member here: the links open the pages themselves. */
-  member: { type: Boolean, default: false },
   // Primary management vendor (public fields) when the admin features it; null otherwise.
   pm: { type: Object, default: null },
 });
 
 const currentYear = new Date().getFullYear();
 
-const PORTAL = [
-  { label: "Meetings", key: "meetings" },
-  { label: "Announcements", key: "announcements" },
-  { label: "Projects", key: "projects" },
-  { label: "Rules / Regulations", key: "rules" },
-  { label: "Documents", key: "documents" },
-];
-
 // Two links to a column, then the way in on its own.
 const columns = computed(() => {
-  const org = orgWithLockedKeys(props.organization);
-  const locked = props.user ? `/${props.slug}/request-join` : "/auth/login";
-  const links = [
-    { label: "Home", to: `/${props.slug}` },
-    ...PORTAL.filter((p) => featureIsOn(org, p.key)).map((p) => ({
-      label: p.label,
-      to: props.member ? `/${props.slug}/${p.key}` : locked,
-    })),
-  ];
+  const all = publicSiteLinks(props.organization, props.slug, { signedIn: !!props.user });
+  const way = all.pop();
   const out = [];
-  for (let i = 0; i < links.length; i += 2) out.push(links.slice(i, i + 2));
-  out.push([props.user ? { label: "My portal", to: "/dashboard" } : { label: "Login", to: "/auth/login" }]);
+  for (let i = 0; i < all.length; i += 2) out.push(all.slice(i, i + 2));
+  out.push([way]);
   return out;
 });
 

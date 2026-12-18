@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { mount } from "@vue/test-utils";
 import LandingFooter from "~/components/Org/Landing/LandingFooter.vue";
 
-const org = { name: "Harborview", street_address: "1 Pier Rd", city: "Miami", state: "FL", zip: "33139", phone: "555-0100", modules: {} };
+const org = { name: "Harborview", street_address: "1 Pier Rd", city: "Miami", state: "FL", zip: "33139", phone: "555-0100", modules: {}, show_board: false };
 const draw = (props: Record<string, unknown> = {}) =>
   mount(LandingFooter as any, {
     props: { organization: org, slug: "demo", ...props },
@@ -12,17 +12,15 @@ const links = (w: ReturnType<typeof draw>) =>
   Object.fromEntries(w.findAll("nav a").map((a) => [a.text(), a.attributes("href")]));
 
 describe("the public site's footer", () => {
-  it("sends a visitor's links to login", () => {
-    expect(links(draw())).toMatchObject({ Home: "/demo", Meetings: "/auth/login", Documents: "/auth/login", Login: "/auth/login" });
+  it("offers a visitor Home and Login, and no member page", () => {
+    expect(links(draw())).toEqual({ Home: "/demo", Login: "/auth/login" });
   });
-  it("sends someone signed in from elsewhere to request access", () => {
-    expect(links(draw({ user: { id: "u" } }))).toMatchObject({ Meetings: "/demo/request-join", "My portal": "/dashboard" });
+  it("offers someone signed in My portal in Login's place", () => {
+    expect(links(draw({ user: { id: "u" } }))).toEqual({ Home: "/demo", "My portal": "/dashboard" });
   });
-  it("opens the pages themselves for a member", () => {
-    expect(links(draw({ user: { id: "u" }, member: true }))).toMatchObject({ Meetings: "/demo/meetings", Projects: "/demo/projects" });
-  });
-  it("leaves out a module the community has off", () => {
-    expect(links(draw({ organization: { ...org, modules: { projects: false } } }))).not.toHaveProperty("Projects");
+  it("lists the public pages on the site menu", () => {
+    const w = draw({ organization: { ...org, page_menu: [{ slug: "pool", title: "Pool rules" }] } });
+    expect(links(w)).toMatchObject({ "Pool rules": "/demo/p/pool", Login: "/auth/login" });
   });
   it("signs the copyright with the legal name, or the community's name without one", () => {
     expect(draw({ organization: { ...org, legal_name: "Harborview Lofts Association, Inc." } }).text()).toContain("Harborview Lofts Association, Inc.");
