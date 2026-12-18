@@ -29,6 +29,7 @@ import { cents } from "#core/shared/money/charge-corrections";
 import { bankGate, bankOrgId, bankRefId, guardBank, refuseBank, transactionOut } from "#core/server/utils/bank";
 import { refuseRow } from "#core/server/utils/bank-row-deposit";
 import { expenseIdsFor, linkedElsewhere, matchingExpenses, pickExpenseId, refuseUnexpensableRow, rowExpenseSpecs } from "#core/server/utils/bank-row-expense";
+import { learnFromRows } from "#core/server/utils/bank-learner";
 import { ledgerActorFor } from "#core/server/utils/member-names";
 import { vendorLabel } from "#core/shared/finance/vendors";
 
@@ -114,6 +115,9 @@ export default defineEventHandler(async (event) => {
   const now = new Date().toISOString();
   const patch = { match_kind: "expense", expense: pick!.id, matched_by: viewer.userId, matched_at: now };
   await guardBank(() => getTypedDirectus().request(updateItem("bank_transactions" as never, rowId as never, patch as never)));
+
+  // What a person just said about this payee (spec §6.2): never fails the save.
+  await learnFromRows(orgId, [{ ...row, answer: { kind: "expense", category, vendor: chosen?.id ?? null, fund: null } }]);
 
   let recorded = false;
   if (created) {

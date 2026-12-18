@@ -39,6 +39,7 @@ import { isRecordNotUnique } from "#core/shared/funds/dedupe";
 import { uploadExternalId } from "#core/shared/bank/statement-import";
 import { createAs } from "#core/server/utils/create-as";
 import { guardBank } from "#core/server/utils/bank";
+import { payeeKey } from "#core/shared/bank/payee-key";
 import {
   IMPORT_FIELDS, fileStatement, importClientKey, importOut, pastBooksGate, preparedOut, prepareStatement, readStatementUpload, refusePast, statementSpecs, storedRowsOf,
 } from "#core/server/utils/past-books";
@@ -144,6 +145,7 @@ export default defineEventHandler(async (event) => {
       date: r.date,
       amount: r.cents / 100,
       name: r.name || null,
+      payee_key: payeeKey({ name: r.name }),
       merchant: null,
       category_hint: null,
       running_balance: r.balanceCents == null ? null : r.balanceCents / 100,

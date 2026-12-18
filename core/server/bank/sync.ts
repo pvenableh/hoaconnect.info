@@ -47,6 +47,7 @@ import { applySyncPage, toAccountDraft, type StoredTransaction, type Transaction
 import { featureOn } from "#core/shared/finance/levels";
 import { CONNECTION_SECRET_FIELDS, withConnection, type SealedConnectionRow } from "#core/server/connections/call";
 import { isMutationDuringPagination } from "#core/server/connections/plaid";
+import { payeeKey } from "#core/shared/bank/payee-key";
 import { demoBankExternalId } from "#core/shared/bank/demo-ids";
 import type { ConnectionKeys } from "#core/server/utils/connection-secrets";
 
@@ -299,13 +300,17 @@ export async function syncConnection(row: SyncRow, opts: ConnectionSyncOptions =
     const writes = applySyncPage(existing as ReadonlyMap<string, StoredTransaction>, { added: [...page.added], modified: [...page.modified], removed: [...page.removed] }, accountIds);
     if (writes.creates.length) {
       await directus().request(
-        sdk.createItems("bank_transactions" as any, writes.creates.map((d: TransactionDraft) => ({ ...d, organization: orgId })) as any, { fields: ["id"] } as any)
+        sdk.createItems("bank_transactions" as any, writes.creates.map((d: TransactionDraft) => ({ ...d, organization: orgId, payee_key: payeeKey(d) })) as any, { fields: ["id"] } as any)
       );
       created += writes.creates.length;
     }
     const byId = new Map<string, StoredRow>([...existing.values()].map((r) => [r.id, r]));
     const batch = new Map<string, Record<string, unknown>>();
-    for (const u of writes.updates) batch.set(u.id, { ...(batch.get(u.id) ?? {}), ...u.data });
+    for (const u of writes.updates) {
+      // The key follows the bank's wording (spec §2.3): refreshed when name or merchant is rewritten.
+      const rekey = "name" in u.data || "merchant" in u.data ? { payee_key: payeeKey({ ...byId.get(u.id), ...u.data } as { name?: string | null; merchant?: string | null }) } : {};
+      batch.set(u.id, { ...(batch.get(u.id) ?? {}), ...u.data, ...rekey });
+    }
     for (const id of writes.removedIds) batch.set(id, { ...(batch.get(id) ?? {}), ...removedData(byId.get(id), at) });
     if (batch.size) {
       await directus().request(updateItemsBatch("bank_transactions", [...batch].map(([id, data]) => ({ id, ...data }))));

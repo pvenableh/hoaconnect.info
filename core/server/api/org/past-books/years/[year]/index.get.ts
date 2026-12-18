@@ -20,6 +20,8 @@ import { memberNameByUser, rowNoteOut, ROW_NOTE_FIELDS } from "#core/server/util
 import { LINE_FIELDS, lineOut, rowYearOf, suggestionsFor, yearSpecs } from "#core/server/utils/past-lines";
 import { RATE_FIELDS, UNIT_FACT_FIELDS } from "#core/server/utils/past-rate-routes";
 import { unitFactsOf } from "#core/shared/billing/dues-plan";
+import { memoryFactsFor, memoryIndex, memorySpec } from "#core/server/utils/bank-learner";
+import { payeeKey } from "#core/shared/bank/payee-key";
 import { duesPerBill, pastRateOf } from "#core/shared/bank/past-rates";
 import { partyUnitLabel, partyVendorLabel } from "#core/server/utils/payment-names";
 
@@ -42,12 +44,14 @@ export default defineEventHandler(async (event) => {
     readItemsBatch({
       rows: {
         collection: "bank_transactions",
-        fields: ["id", "date", "amount", "name", "merchant", "account", "unit", "vendor", "match_kind"],
+        fields: ["id", "date", "amount", "name", "merchant", "account", "unit", "vendor", "match_kind", "payee_key"],
         filter: { _and: [org, { removed_at: { _null: true } }, { pending: { _eq: false } }, past] },
         sort: ["date", "id"],
         limit: -1,
       },
       lines: { collection: "bank_row_lines", fields: [...LINE_FIELDS, ...suggestedByFields()], filter: org, sort: ["position"], limit: -1 },
+      // The payee memory rides in this batch: one more spec, no more requests (spec §6.3).
+      memory: memorySpec(orgId),
       ...(helpersReady() ? { notes: { collection: "past_row_notes", fields: [...ROW_NOTE_FIELDS], filter: org, sort: ["date_created"], limit: -1 } } : {}),
       units: { collection: "hoa_units", fields: [...UNIT_FACT_FIELDS], filter: org, sort: ["unit_number"], limit: -1 },
       rates: { collection: "past_rates", fields: [...RATE_FIELDS], filter: org, sort: ["from_month", "id"], limit: -1 },
@@ -74,7 +78,15 @@ export default defineEventHandler(async (event) => {
   const rates = (data.rates ?? []).map(pastRateOf);
   const facts = unitFactsOf(data.units ?? []);
   // Every past row, not only this year's: a transfer may straddle the year end.
-  const suggestions = made?.state === "closed" ? null : suggestionsFor(data.rows ?? [], (id) => linesOf.has(id), (month) => duesPerBill(rates, facts, month));
+  const memory = memoryIndex(data.memory);
+  const now = new Date();
+  const vendorNames = new Map((data.vendors ?? []).map((v) => [String(v.id), partyVendorLabel(v)]));
+  const suggestions =
+    made?.state === "closed"
+      ? null
+      : suggestionsFor(data.rows ?? [], (id) => linesOf.has(id), (month) => duesPerBill(rates, facts, month), (r) =>
+          memoryFactsFor(memory, { amount: r.amount, payeeKey: r.payee_key || payeeKey(r) }, now, (id) => vendorNames.get(id) ?? null),
+        );
   return {
     year,
     state: (made?.state ?? null) as string | null,
@@ -106,6 +118,7 @@ export default defineEventHandler(async (event) => {
           return { ...lineOut(l), suggestedBy: by ? (nameOf(by) ?? "A helper") : null };
         }),
         notes: (notesOf.get(String(r.id)) ?? []).map((n) => rowNoteOut(n, nameOf)),
+        payeeKey: (r.payee_key || payeeKey(r)) as string,
         suggestion: suggestions?.get(String(r.id)) ?? null,
       })),
     units: (data.units ?? []).map((u) => ({ id: String(u.id), label: partyUnitLabel(u) })),

@@ -25,11 +25,13 @@ import { startMonthOf } from "#core/server/utils/financial-reports";
 import { pastBooksGate, refusePast, suggestedByFields, type PastBooksViewer } from "#core/server/utils/past-books";
 import { writeRowParties, type PartyWrite } from "#core/server/utils/bank-party";
 import { proposeTransferPairs, type FeedRow } from "#core/shared/bank/pairing";
+import { learnFromRows } from "#core/server/utils/bank-learner";
+import { answerFromLines } from "#core/shared/bank/payee-memory";
 import { HELPER_CONFIRM_TEXT } from "#core/shared/bank/past-helpers";
 import { monthYear } from "#core/shared/finance/month-totals";
 import {
   homesOf, isPastRow, LINE_KINDS, lineRefusal, normaliseLine, REFUSAL_TEXT, rowState, singleHomeOf, SUGGESTED_FROM, suggestLines,
-  type LineDraft, type LineKind, type LineRefusalReason,
+  type LineDraft, type LineKind, type LineRefusalReason, type SuggestedLine, type SuggestFacts,
 } from "#core/shared/bank/row-lines";
 
 const deleteItems = (...a: unknown[]) => (sdk as any).deleteItems(...a);
@@ -63,7 +65,7 @@ export const LINE_FIELDS = [
   "suggested_from", "suggested_reason", "confirmed_by", "confirmed_at",
 ] as const;
 
-const ROW_FIELDS = ["id", "date", "amount", "name", "merchant", "source", "account", "unit", "vendor", "pending", "removed_at"] as const;
+const ROW_FIELDS = ["id", "date", "amount", "name", "merchant", "source", "account", "unit", "vendor", "pending", "removed_at", "payee_key", "learned"] as const;
 export const YEAR_FIELDS = ["id", "year", "scope_key", "source", "state", "closed_at"] as const;
 
 /** What a past-books write reads beside the gate's: the start, the fiscal year, the years, FD.6's typed months. */
@@ -163,6 +165,8 @@ export function suggestionsFor(
   rows: ReadonlyArray<Record<string, any>>,
   hasLines: (rowId: string) => boolean,
   dues: (month: string) => Array<{ unitId: string; cents: number }>,
+  /** The payee's memory and the assistant's stored answer for a row (bank-learner.ts `memoryFactsFor`). */
+  memoryOf?: (row: Record<string, any>) => Pick<SuggestFacts, "memory" | "assistant">,
 ) {
   const open = rows.filter((r) => !hasLines(String(r.id)));
   const pairOf = new Map<string, string>();
@@ -177,7 +181,7 @@ export function suggestionsFor(
       const id = String(r.id);
       const [best] = suggestLines(
         { amountCents: cents(r.amount) },
-        { rowUnitId: bankRefId(r.unit), pairRowId: pairOf.get(id), dues: duesOf(String(r.date).slice(0, 7)) },
+        { rowUnitId: bankRefId(r.unit), pairRowId: pairOf.get(id), dues: duesOf(String(r.date).slice(0, 7)), ...memoryOf?.(r) },
       );
       return best ? [[id, draftOut(best)] as const] : [];
     }),
@@ -185,7 +189,7 @@ export function suggestionsFor(
 }
 
 /** A suggestion in a line's wire shape; nothing is stored, so it has no id. */
-const draftOut = (l: LineDraft) => ({
+export const draftOut = (l: SuggestedLine) => ({
   id: "",
   amount: l.amountCents / 100,
   kind: l.kind,
@@ -201,8 +205,8 @@ const draftOut = (l: LineDraft) => ({
   suggestedFrom: l.suggestedFrom ?? null,
   suggestedReason: l.suggestedReason ?? null,
   confirmed: false,
-  /** Memory's strength comes with memory (spec §3.3); these are never strong. */
-  strength: "suggest" as const,
+  /** Only memory is ever strong (spec §3.3). */
+  strength: l.strength,
 });
 
 const stateOf = (lines: readonly Record<string, any>[], rowCents: number) =>
@@ -466,6 +470,8 @@ export async function labelRows(event: H3Event, orgId: string, items: readonly L
   if (old.length) await guardBank(() => getTypedDirectus().request(deleteItems("bank_row_lines", old)));
   const made = await guardBank(() => createManyAs<Record<string, any>>("bank_row_lines", rows, viewer.userId, { query: { fields: [...LINE_FIELDS, ...suggestedByFields()] } }));
   const { remembered } = suggest ? { remembered: [] as string[] } : await writeRowParties(orgId, viewer.userId, partyWrites);
+  // A person's labels teach the payee's memory; a helper's suggestions do not (spec §6.2).
+  if (!suggest) await learnFromRows(orgId, ready.map(({ row, lines }) => ({ ...(row as any), answer: answerFromLines(lines) })));
 
   const byRow = new Map<string, Record<string, any>[]>();
   for (const l of made) byRow.set(String(bankRefId(l.row)), [...(byRow.get(String(bankRefId(l.row))) ?? []), l]);
@@ -511,5 +517,6 @@ export async function clearRows(event: H3Event, orgId: string, rowIds: readonly 
   if (problems.length) refuseRows(problems);
   const old = (read.lines ?? []).map((l) => String(l.id));
   if (old.length) await guardBank(() => getTypedDirectus().request(deleteItems("bank_row_lines", old)));
+  await learnFromRows(orgId, (read.rows ?? []).map((row) => ({ ...(row as any), answer: null })));
   return { cleared: old.length, viewer };
 }

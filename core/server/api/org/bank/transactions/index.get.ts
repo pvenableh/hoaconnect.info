@@ -25,6 +25,11 @@ import { isSchemaMissing } from "#core/server/bank/sync";
 import { PARTY_FIELDS, PAYMENT_NAME_FIELDS, paymentNameFacts, partyOf, type Party } from "#core/server/utils/payment-names";
 import { payeeOf, suggestParties } from "#core/shared/bank/payment-names";
 import { readItemsBatch } from "#core/server/utils/directus-graphql";
+import { memoryFactsFor, memoryIndex, memorySpec } from "#core/server/utils/bank-learner";
+import { draftOut } from "#core/server/utils/past-lines";
+import { payeeOfRow } from "#core/shared/bank/payee-key";
+import { suggestLines } from "#core/shared/bank/row-lines";
+import { cents } from "#core/shared/money/charge-corrections";
 import {
   ACCOUNT_FIELDS, FEED_ONLY, TRANSACTION_FIELDS, bankGate, bankOrgId, booksStartFrom, booksStartSpecs, guardBank, isBeforeStart, isStatementsAccount, readBankRows, refuseBank, bankRefId, transactionOut,
 } from "#core/server/utils/bank";
@@ -42,6 +47,8 @@ export default defineEventHandler(async (event) => {
     readItemsBatch({
       accounts: { collection: "bank_accounts", fields: [...ACCOUNT_FIELDS], filter: { organization: { _eq: orgId } }, sort: ["sort", "name"], limit: -1 },
       ...booksStartSpecs(orgId),
+      // The payee memory rides in this batch: one more spec, no more requests (spec §6.3).
+      memory: memorySpec(orgId),
     } as any),
   )) as Record<string, any[]>;
   const start = booksStartFrom(first);
@@ -119,8 +126,17 @@ export default defineEventHandler(async (event) => {
     return name ? { recorded: { name, unit: p.unit?.unit_number ? `Unit ${p.unit.unit_number}` : null } } : {};
   };
   const names = new Map(accounts.map((a) => [a.id, a.name ?? null]));
+  // A waiting row (not matched, not pending, in the feed's books) carries its payee and what memory suggests.
+  const memory = memoryIndex(first.memory);
+  const now = new Date();
+  const learnerOut = (t: Record<string, any>) => {
+    if ((t.match_kind ?? "none") !== "none" || t.pending === true || t.removed_at || isBeforeStart(t, start)) return {};
+    const payee = t.payee_key ? { key: String(t.payee_key), label: payeeOfRow(t).label } : payeeOfRow(t);
+    const [best] = suggestLines({ amountCents: cents(t.amount) }, memoryFactsFor(memory, { amount: t.amount, payeeKey: payee.key }, now));
+    return { payeeKey: payee.key, payeeLabel: payee.label, suggestion: best ? draftOut(best) : null };
+  };
   return {
-    transactions: rows.slice(0, limit).map((t) => ({ ...transactionOut(t), accountName: names.get(bankRefId(t.account) ?? "") ?? null, beforeStart: isBeforeStart(t, start), ...partyOut(t), ...recordedOut(t) })),
+    transactions: rows.slice(0, limit).map((t) => ({ ...transactionOut(t), accountName: names.get(bankRefId(t.account) ?? "") ?? null, beforeStart: isBeforeStart(t, start), ...partyOut(t), ...recordedOut(t), ...learnerOut(t) })),
     names: !!withNames,
     page,
     limit,

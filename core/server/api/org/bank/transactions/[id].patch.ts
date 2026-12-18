@@ -17,7 +17,9 @@
  */
 import { updateItem } from "@directus/sdk";
 import { cents } from "#core/shared/money/charge-corrections";
-import { TRANSACTION_FIELDS, bankGate, bankOrgId, guardBank, isUploadedRow, readBankRows, refuseBank, refuseBeforeStart, transactionOut } from "#core/server/utils/bank";
+import { learnFromRows } from "#core/server/utils/bank-learner";
+import type { Answer } from "#core/shared/bank/payee-memory";
+import { TRANSACTION_FIELDS, bankGate, bankOrgId, guardBank, bankRefId, isUploadedRow, readBankRows, refuseBank, refuseBeforeStart, transactionOut } from "#core/server/utils/bank";
 
 export default defineEventHandler(async (event) => {
   const id = String(getRouterParam(event, "id") ?? "").trim();
@@ -31,6 +33,7 @@ export default defineEventHandler(async (event) => {
   if (isUploadedRow(row) && (raw?.expense !== undefined || raw?.match_kind !== undefined)) refuseBeforeStart(null, [id]);
 
   const patch: Record<string, unknown> = {};
+  let linked: Record<string, any> | null = null;
   const clearMatch = { match_kind: "none", expense: null, matched_by: null, matched_at: null };
 
   if (raw?.note !== undefined) {
@@ -46,7 +49,7 @@ export default defineEventHandler(async (event) => {
       if (row.removed_at) refuseBank(409, "row_removed");
       const expenseId = typeof raw.expense === "string" ? raw.expense.trim() : "";
       const [expense] = expenseId
-        ? await readBankRows("payment_expenses", { filter: { id: { _eq: expenseId }, organization: { _eq: orgId } }, fields: ["id", "status", "amount"], limit: 1 })
+        ? await readBankRows("payment_expenses", { filter: { id: { _eq: expenseId }, organization: { _eq: orgId } }, fields: ["id", "status", "amount", "category", "vendor_ref"], limit: 1 })
         : [];
       const amount = cents(row.amount);
       if (!expense || expense.status !== "paid" || amount >= 0 || cents(expense.amount) !== -amount) refuseBank(400, "bad_expense");
@@ -56,6 +59,7 @@ export default defineEventHandler(async (event) => {
         limit: 1,
       });
       if (taken.length) refuseBank(409, "expense_taken");
+      linked = expense;
       Object.assign(patch, { match_kind: "expense", expense: expense.id, matched_by: viewer.userId, matched_at: new Date().toISOString() });
     }
   }
@@ -76,5 +80,13 @@ export default defineEventHandler(async (event) => {
 
   if (!Object.keys(patch).length) refuseBank(400, "nothing_to_change");
   await guardBank(() => getTypedDirectus().request(updateItem("bank_transactions" as any, id, patch as any, { fields: ["id"] } as any)));
+  // Ignored, linked or put back is a person's answer about the payee (spec §6.2); a note is not.
+  if (typeof patch.match_kind === "string") {
+    const answer: Answer | null =
+      patch.match_kind === "ignored" ? { kind: "not_ours", category: null, vendor: null, fund: null }
+      : patch.match_kind === "expense" ? { kind: "expense", category: linked?.category ?? null, vendor: bankRefId(linked?.vendor_ref), fund: null }
+      : null;
+    await learnFromRows(orgId, [{ ...row, answer }]);
+  }
   return { transaction: transactionOut({ ...row, ...patch }) };
 });

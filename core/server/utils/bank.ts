@@ -222,7 +222,7 @@ export const ACCOUNT_FIELDS = [
 
 export const TRANSACTION_FIELDS = [
   "id", "account", "date", "amount", "name", "merchant", "category_hint", "pending", "removed_at", "match_kind",
-  "deposit", "transfer", "expense", "payout", "pair", "matched_by", "matched_at", "note", "source",
+  "deposit", "transfer", "expense", "payout", "pair", "matched_by", "matched_at", "note", "source", "payee_key", "learned",
 ] as const;
 
 // ── Past rows (docs/spec-past-books.md §1, §3) ──────────────────────────────

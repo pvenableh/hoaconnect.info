@@ -66,7 +66,7 @@ function db(): Db {
   };
 }
 
-const state: { who: Who; db: Db } = { who: PERSONAS.admin, db: db() };
+const state: { who: Who; db: Db; fail?: any } = { who: PERSONAS.admin, db: db() };
 let fake: ReturnType<typeof stubGlobals>;
 let cap: MoneyCapture;
 let record: (e: any) => Promise<any>;
@@ -266,5 +266,57 @@ describe("an expense not yet paid is the same spending (the debit finds it)", ()
     // Recording a separate expense stays possible by saying so.
     const made = await call("subm", { confirmNew: true });
     expect(made.created).toBe(true);
+  });
+});
+
+describe("the learner on the feed (docs/spec-bank-learner.md §6.2)", () => {
+  const memory = () => state.db.payee_memory ?? [];
+
+  it("recording an expense teaches the payee; a replay counts once", async () => {
+    await call("out");
+    await call("out");
+    expect(memory()).toEqual([expect.objectContaining({ direction: "out", total: 1, answers: [expect.objectContaining({ kind: "expense", category: "utilities", count: 1 })] })]);
+    expect(row("out").learned).toBe("expense|utilities||");
+    expect(row("out").payee_key).toBeTruthy();
+  });
+
+  it("a failing learner leaves the recorded expense in place", async () => {
+    (state as any).fail = { failUpdateBatch: "bank_transactions" };
+    const res = await call("out");
+    (state as any).fail = undefined;
+    expect(res.created).toBe(true);
+    expect(row("out").match_kind).toBe("expense");
+    expect(memory()).toEqual([]);
+  });
+
+  it("Not ours teaches not_ours and putting the row back takes it out", async () => {
+    await link(ev({ params: { id: "out" }, body: { orgId: ORG, match_kind: "ignored" } }));
+    expect(memory()[0]).toMatchObject({ total: 1, answers: [expect.objectContaining({ kind: "not_ours" })] });
+    await link(ev({ params: { id: "out" }, body: { orgId: ORG, match_kind: "none" } }));
+    expect(memory()[0]).toMatchObject({ total: 0, answers: [] });
+    expect(row("out").learned).toBeNull();
+  });
+
+  it("a note teaches nothing", async () => {
+    await link(ev({ params: { id: "out" }, body: { orgId: ORG, note: "checked" } }));
+    expect(memory()).toEqual([]);
+  });
+
+  it("the feed's waiting rows carry the payee and memory's suggestion with its strength", async () => {
+    const list = (await import("#core/server/api/org/bank/transactions/index.get")).default;
+    const at = "2027-01-01T00:00:00Z";
+    state.db.payee_memory = [{
+      id: "m1", organization: ORG, direction: "out", payee_key: row("out").payee_key ?? "", key: "k", total: 3, last_tagged_at: at, last_corrected_at: null, assistant: null,
+      answers: [{ kind: "expense", category: "utilities", vendor: null, fund: null, count: 3, first_at: at, last_at: at }],
+    }];
+    const first = await list(ev({ query: { orgId: ORG } }));
+    const key = first.transactions.find((t: any) => t.id === "out").payeeKey;
+    expect(key).toBeTruthy();
+    state.db.payee_memory![0]!.payee_key = key;
+    const res = await list(ev({ query: { orgId: ORG } }));
+    const out = res.transactions.find((t: any) => t.id === "out");
+    expect(out.suggestion).toMatchObject({ kind: "expense", category: "utilities", strength: "strong" });
+    expect(res.transactions.find((t: any) => t.id === "pending").suggestion).toBeUndefined();
+    expect(res.transactions.find((t: any) => t.id === "linked").payeeKey).toBeUndefined();
   });
 });
