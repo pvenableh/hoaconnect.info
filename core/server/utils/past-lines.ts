@@ -166,7 +166,7 @@ export function suggestionsFor(
   hasLines: (rowId: string) => boolean,
   dues: (month: string) => Array<{ unitId: string; cents: number }>,
   /** The payee's memory and the assistant's stored answer for a row (bank-learner.ts `memoryFactsFor`). */
-  memoryOf?: (row: Record<string, any>) => Pick<SuggestFacts, "memory" | "assistant">,
+  memoryOf?: (row: Record<string, any>) => Pick<SuggestFacts, "memory" | "assistant" | "pack">,
 ) {
   const open = rows.filter((r) => !hasLines(String(r.id)));
   const pairOf = new Map<string, string>();

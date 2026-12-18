@@ -19,6 +19,7 @@ import { payeeOfRow } from "#core/shared/bank/payee-key";
 import {
   assistantFact, directionOf, emptyMemory, learn, memoryFact, type Answer, type Direction, type Memory, type MemoryFact,
 } from "#core/shared/bank/payee-memory";
+import { packFact } from "#core/shared/bank/vendor-pack";
 import { readItemsBatch } from "#core/server/utils/directus-graphql";
 
 export const MEMORY_COLLECTION = "payee_memory";
@@ -132,17 +133,20 @@ const answerLabel = (m: MemoryFact, vendorName?: string | null): string => {
  */
 export function memoryFactsFor(
   index: ReadonlyMap<string, Record<string, any>>,
-  row: { amount: unknown; payeeKey: string },
+  row: { amount: unknown; payeeKey: string; name?: string | null; merchant?: string | null },
   now: Date,
   vendorName?: (id: string) => string | null,
-): { memory: (MemoryFact & { label?: string | null }) | null; assistant: ReturnType<typeof assistantFact> } {
+): { memory: (MemoryFact & { label?: string | null }) | null; assistant: ReturnType<typeof assistantFact>; pack: ReturnType<typeof packFact> } {
   const direction = directionOf(cents(row.amount));
+  // The pack: money out, a key, not a person rail (spec §4). Never strong, never counted until a person confirms.
+  const pack = direction === "out" && row.payeeKey ? packFact({ amount: -1, name: row.name, merchant: row.merchant, payeeKey: row.payeeKey }) : null;
   const record = direction && row.payeeKey ? index.get(`${direction}:${row.payeeKey}`) : undefined;
-  if (!record || !direction) return { memory: null, assistant: null };
+  if (!record || !direction) return { memory: null, assistant: null, pack };
   const memory = asMemory(record);
   const fact = memoryFact(memory, direction, now);
   return {
     memory: fact ? { ...fact, label: answerLabel(fact, fact.vendorId ? (vendorName?.(fact.vendorId) ?? null) : null) } : null,
     assistant: assistantFact(memory),
+    pack,
   };
 }

@@ -85,7 +85,7 @@ export default defineEventHandler(async (event) => {
     made?.state === "closed"
       ? null
       : suggestionsFor(data.rows ?? [], (id) => linesOf.has(id), (month) => duesPerBill(rates, facts, month), (r) =>
-          memoryFactsFor(memory, { amount: r.amount, payeeKey: r.payee_key || payeeKey(r) }, now, (id) => vendorNames.get(id) ?? null),
+          memoryFactsFor(memory, { amount: r.amount, payeeKey: r.payee_key || payeeKey(r), name: r.name, merchant: r.merchant }, now, (id) => vendorNames.get(id) ?? null),
         );
   return {
     year,

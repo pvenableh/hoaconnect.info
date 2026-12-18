@@ -132,7 +132,7 @@ export default defineEventHandler(async (event) => {
   const learnerOut = (t: Record<string, any>) => {
     if ((t.match_kind ?? "none") !== "none" || t.pending === true || t.removed_at || isBeforeStart(t, start)) return {};
     const payee = t.payee_key ? { key: String(t.payee_key), label: payeeOfRow(t).label } : payeeOfRow(t);
-    const [best] = suggestLines({ amountCents: cents(t.amount) }, memoryFactsFor(memory, { amount: t.amount, payeeKey: payee.key }, now));
+    const [best] = suggestLines({ amountCents: cents(t.amount) }, memoryFactsFor(memory, { amount: t.amount, payeeKey: payee.key, name: t.name, merchant: t.merchant }, now));
     return { payeeKey: payee.key, payeeLabel: payee.label, suggestion: best ? draftOut(best) : null };
   };
   return {
