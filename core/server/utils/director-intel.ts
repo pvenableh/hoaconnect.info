@@ -36,7 +36,6 @@ import {
 import { localIsoDate, orgTimeZone } from "#core/shared/org-timezone";
 import { modeOfOrg } from "#core/shared/billing/stripe-mode";
 import { isStripeLiveMode } from "./stripe";
-import { accountingLead } from "./quickbooks";
 import { operatingFundOf } from "#core/shared/funds/balances";
 import { fundsMissingOpening, missingStatementMonths, statementGapLabel } from "#core/shared/finance/reports";
 
@@ -153,7 +152,7 @@ export async function buildMoneyIntel(
         )
         .catch(() => []),
       directus
-        .request(ri("hoa_organizations", { filter: { id: { _eq: organizationId } }, fields: ["id", "payments_test_mode", "timezone"], limit: 1 }))
+        .request(ri("hoa_organizations", { filter: { id: { _eq: organizationId } }, fields: ["id", "payments_test_mode", "timezone", "quickbooks_leads"], limit: 1 }))
         .catch(() => []),
     ]);
 
@@ -181,7 +180,8 @@ export async function buildMoneyIntel(
     for (const m of members as any[]) byId.set(String(m.id), m);
 
     // The open filter is the Money hub's (`openCharges` inside), by the community's day, QuickBooks rule applied.
-    const orgRow = ((orgRows as any[])[0] ?? null) as { timezone?: string | null } | null;
+    // `quickbooks_leads` is the flag syncQuickbooksLeadFlag keeps equal to accountingLead: no extra read.
+    const orgRow = ((orgRows as any[])[0] ?? null) as { timezone?: string | null; quickbooks_leads?: boolean | null } | null;
     const aging = delinquencyAging(
       requests as any[],
       localIsoDate(orgTimeZone(orgRow), now),
@@ -189,7 +189,7 @@ export async function buildMoneyIntel(
         const id = member && typeof member === "object" ? String((member as any).id) : String(member ?? "");
         return { id, name: memberName(byId.get(id) ?? member) };
       },
-      { leads: await accountingLead(organizationId).catch(() => false) },
+      { leads: orgRow?.quickbooks_leads === true },
     );
 
     const topDebtors = aging.rows.slice(0, 5).map((r) => ({

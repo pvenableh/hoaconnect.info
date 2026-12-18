@@ -76,7 +76,7 @@ export default defineEventHandler(async (event) => {
     openCharges: {
       collection: "payment_requests",
       filter: { organization: { _eq: orgId }, status: { _nin: ["paid", "canceled"] } },
-      fields: ["id", "status", "source", "amount", "amount_remaining", "fund"],
+      fields: ["id", "status", "source", "amount", "amount_paid", "amount_remaining", "fund"],
       limit: -1,
     },
     budgets: {
@@ -188,7 +188,7 @@ export default defineEventHandler(async (event) => {
           expenses: [...((read.expenses ?? []) as any[]), ...((read.bills ?? []) as any[])],
           transfers: (read.transfers ?? []) as any[],
           coveredFees,
-          charges: numericMoney((read.openCharges ?? []) as any[], ["amount", "amount_remaining"]).map((c: any) => ({ ...c, fund: idOf(c.fund) })),
+          charges: numericMoney((read.openCharges ?? []) as any[], ["amount", "amount_paid", "amount_remaining"]).map((c: any) => ({ ...c, fund: idOf(c.fund) })),
           mode,
           leads: org?.quickbooks_leads === true,
         })

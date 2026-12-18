@@ -48,6 +48,8 @@ export interface AllocRow {
   kind: "payment" | "credit" | "credit_applied" | "refund" | string;
   amount: unknown;
   date?: string | null;
+  /** QuickBooks' payment id on a mirrored row (`isMirroredAllocation`). */
+  refund_ref?: unknown;
 }
 
 export interface ExpenseRow {

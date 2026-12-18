@@ -16,7 +16,6 @@ import { readBeforeGate, requireOrgId } from "#core/server/utils/area-reads";
 import { RESIDENCY_LABEL_FIELDS, residencyLabel } from "#core/shared/members/residency";
 import { OPEN_CHARGE_STATUSES } from "#core/shared/money/member-balance";
 import { memberRecordFrom } from "#core/shared/members/record";
-import { accountingLead } from "#core/server/utils/quickbooks";
 
 export default defineEventHandler(async (event) => {
   const orgId = requireOrgId(getQuery(event).orgId);
@@ -54,6 +53,8 @@ export default defineEventHandler(async (event) => {
       fields: ["member", "payment_request", "kind", "amount", "refund_ref"],
       limit: -1,
     },
+    // QuickBooks leads? The flag syncQuickbooksLeadFlag keeps equal to accountingLead, in the same batch.
+    org: { collection: "hoa_organizations", filter: { id: { _eq: orgId } }, fields: ["id", "quickbooks_leads"], limit: 1 },
   });
   await requireAdminAccess(event, orgId);
   const rows = await read.rows();
@@ -77,6 +78,6 @@ export default defineEventHandler(async (event) => {
       ).requests ?? [])
     : [];
 
-  const leads = await accountingLead(orgId).catch(() => false);
+  const leads = (rows.org ?? [])[0]?.quickbooks_leads === true;
   return memberRecordFrom({ member, terms: rows.terms ?? [], charges: rows.charges ?? [], allocations: rows.credit ?? [], requests, leads }, residencyLabel(member));
 });

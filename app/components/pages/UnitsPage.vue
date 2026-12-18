@@ -71,6 +71,7 @@ const organization = computed(() => currentOrg.value?.organization || null);
 // Fetch units
 const occupancy = ref<TileLink[]>([]);
 const openCharges = ref<TileCharge[]>([]);
+const quickbooksLeads = ref(false);
 const {
   data: units,
   refresh,
@@ -111,7 +112,9 @@ const {
           limit: -1,
         } as any).catch(() => []),
         listCharges({
-          fields: ["member", "unit", "status", "source", "amount", "amount_paid", "amount_remaining"],
+          // The community's QuickBooks flag rides on the charge rows (no extra read): it only
+          // matters when there are charges, and it is the hub's rule (app charges out while it leads).
+          fields: ["member", "unit", "status", "source", "amount", "amount_paid", "amount_remaining", "organization.quickbooks_leads"],
           filter: {
             organization: { _eq: orgId.value },
             status: { _in: ["active", "partially_paid", "overdue"] },
@@ -121,6 +124,7 @@ const {
       ]);
       occupancy.value = (links || []) as unknown as TileLink[];
       openCharges.value = (charges || []) as unknown as TileCharge[];
+      quickbooksLeads.value = ((charges || []) as any[]).some((c) => c?.organization?.quickbooks_leads === true);
 
       return result || [];
     } catch (error) {
@@ -196,9 +200,9 @@ const handleBulkCreated = async () => {
 };
 
 const tiles = computed(() =>
-  unitTiles((units.value || []) as any[], occupancy.value, new Date().toISOString().slice(0, 10), openCharges.value),
+  unitTiles((units.value || []) as any[], occupancy.value, new Date().toISOString().slice(0, 10), openCharges.value, { leads: quickbooksLeads.value }),
 );
-const noHome = computed(() => noHomeOwed((units.value || []) as any[], occupancy.value, new Date().toISOString().slice(0, 10), openCharges.value));
+const noHome = computed(() => noHomeOwed((units.value || []) as any[], occupancy.value, new Date().toISOString().slice(0, 10), openCharges.value, { leads: quickbooksLeads.value }));
 const summary = computed(() => {
   const t = unitsSummary(tiles.value, noHome.value);
   return [

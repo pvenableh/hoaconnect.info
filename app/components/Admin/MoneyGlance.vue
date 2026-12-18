@@ -22,6 +22,7 @@
 import { calendarDayOf } from "#core/shared/calendar-day";
 interface ExpenseRow {
   id: string;
+  status?: string | null;
   amount?: number | string | null;
   expense_date?: string | null;
   paid_date?: string | null;
@@ -34,7 +35,7 @@ const props = withDefaults(
     /** The Money hub's summary: collected this month and by month (B.2 C2). */
     summary?: {
       collected?: { amount?: number } | null;
-      months?: Array<{ key: string; amount: number }>;
+      months?: Array<{ key: string; label: string; amount: number }>;
       aging?: Record<"current" | "d1_30" | "d31_60" | "d61_90" | "d90_plus" | "outstanding" | "pastDue" | "pastDueCount", number>;
     } | null;
     /** A phone shows the figures strip; a page that already has one passes false. */
@@ -61,6 +62,11 @@ const currency = (v: number) =>
 const MONTHS_BACK = 12;
 
 const monthKeys = computed(() => {
+  // The hub's months are the community's; the browser's calendar is only the fallback.
+  const hub = props.summary?.months;
+  if (hub?.length) {
+    return hub.map((m) => ({ key: m.key, label: m.label }));
+  }
   const out: { key: string; label: string }[] = [];
   for (let i = MONTHS_BACK - 1; i >= 0; i--) {
     const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
@@ -84,8 +90,10 @@ const cashflow = computed(() => {
     if (bucket) bucket.collected = m.amount;
   }
   for (const e of props.expenses) {
-    // paid_date when it exists — an approved-but-unpaid bill hasn't left the
-    // account yet, and this chart is about cash, not accruals.
+    // Paid expenses only, dated paid_date ?? expense_date: Finances' money out
+    // (books rule 4). An approved-but-unpaid bill hasn't left the account yet,
+    // and this chart is about cash, not accruals.
+    if (e.status != null && e.status !== "paid") continue;
     // Days, not moments: one dated the 1st is that month's, wherever the viewer is.
     const k = calendarDayOf(e.paid_date || e.expense_date)?.slice(0, 7) ?? null;
     const bucket = k ? byMonth.get(k) : null;

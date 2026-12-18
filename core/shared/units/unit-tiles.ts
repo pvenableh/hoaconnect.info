@@ -82,9 +82,11 @@ function balanceOwner(links: TileLink[], today: string) {
  * to a member alone counts on the member's primary unit (once, however many units
  * they hold), and one whose member has no current unit counts on no tile: its
  * dollars come back as `noHome`, so the page's total is still the hub's
- * outstanding. The rows are the hub's open charges (`openCharges`).
+ * outstanding. The rows are the hub's open charges (`openCharges`), with the
+ * hub's QuickBooks rule: while QuickBooks leads (`leads`), the app's own charges
+ * stay out.
  */
-function owedByUnit(units: TileUnit[], links: TileLink[], charges: TileCharge[], today: string) {
+function owedByUnit(units: TileUnit[], links: TileLink[], charges: TileCharge[], today: string, leads = false) {
   const unitIds = new Set(units.map((u) => u.id));
   const home = new Map<string, string>();
   for (const [memberId, l] of balanceOwner(links, today)) {
@@ -93,7 +95,7 @@ function owedByUnit(units: TileUnit[], links: TileLink[], charges: TileCharge[],
   }
   const owed = new Map<string, number>();
   let noHome = 0;
-  for (const c of openCharges(charges)) {
+  for (const c of openCharges(charges, { leads })) {
     const amount = owedCents(c) / 100;
     const billed = refId(c.unit);
     const memberId = refId(c.member);
@@ -105,12 +107,12 @@ function owedByUnit(units: TileUnit[], links: TileLink[], charges: TileCharge[],
 }
 
 /** What is owed on charges no tile carries (an owner with no current home): Aging's "No home". */
-export function noHomeOwed(units: TileUnit[], links: TileLink[], today: string, charges: TileCharge[] = []): number {
-  return owedByUnit(units, links, charges, today).noHome;
+export function noHomeOwed(units: TileUnit[], links: TileLink[], today: string, charges: TileCharge[] = [], opts: { leads?: boolean } = {}): number {
+  return owedByUnit(units, links, charges, today, opts.leads === true).noHome;
 }
 
-export function unitTiles(units: TileUnit[], links: TileLink[], today: string, charges: TileCharge[] = []): UnitTile[] {
-  const { owed } = owedByUnit(units, links, charges, today);
+export function unitTiles(units: TileUnit[], links: TileLink[], today: string, charges: TileCharge[] = [], opts: { leads?: boolean } = {}): UnitTile[] {
+  const { owed } = owedByUnit(units, links, charges, today, opts.leads === true);
   const byUnit = new Map<string, TileLink[]>();
   for (const l of links) {
     const uid = linkUnitId(l);

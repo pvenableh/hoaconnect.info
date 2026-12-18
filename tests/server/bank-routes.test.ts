@@ -57,7 +57,8 @@ vi.mock("#core/server/utils/stripe", () => {
       },
     },
   });
-  return { getStripeForMode: client, stripeModeFor: async () => fc.mode };
+  // readFundRows asks the platform mode (B.2 I3: settled, this-mode money only).
+  return { getStripeForMode: client, stripeModeFor: async () => fc.mode, isStripeLiveMode: () => fc.mode === "live" };
 });
 
 const fixture = (name: string): any => JSON.parse(readFileSync(resolve(__dirname, "../fixtures/plaid", `${name}.json`), "utf8"));

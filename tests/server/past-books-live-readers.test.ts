@@ -102,6 +102,8 @@ beforeAll(async () => {
   vi.stubGlobal("createAs", (await import("#core/server/utils/create-as")).createAs);
   vi.stubGlobal("notifyPaymentReceived", async () => true);
   vi.stubGlobal("useRuntimeConfig", () => ({ public: {} }));
+  // Finances reads the community's Stripe mode (B.2 I2, B.3).
+  vi.stubGlobal("isStripeLiveMode", () => false);
   for (const [k, v] of Object.entries(await import("#core/server/utils/addons"))) vi.stubGlobal(k, v);
   const gate = async (_e: unknown, orgId: string, keys: string | string[]) => {
     const org = state.db.hoa_organizations!.find((o) => o.id === orgId);

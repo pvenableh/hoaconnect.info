@@ -77,7 +77,7 @@ export default defineEventHandler(async (event) => {
         organization: { _eq: orgId },
         _or: [{ due_date: window }, { status: { _nin: ["paid", "canceled"] } }],
       },
-      fields: ["id", "title", "status", "source", "due_date", "amount", "amount_remaining", "fund", "member.id", "member.first_name", "member.last_name", "unit.unit_number"],
+      fields: ["id", "title", "status", "source", "due_date", "amount", "amount_paid", "amount_remaining", "fund", "member.id", "member.first_name", "member.last_name", "unit.unit_number"],
       limit: -1,
     },
   }, orgId);
@@ -88,7 +88,7 @@ export default defineEventHandler(async (event) => {
   const today = localIsoDate(orgTimeZone(org), new Date());
   const allocations = numericMoney(read.allocations, ["amount"]).map((a: any) => ({ ...a, payment_request: idOf(a.payment_request) }));
   const mode = modeOfOrg(org, isStripeLiveMode());
-  const charges = numericMoney(read.charges, ["amount", "amount_remaining"]).map((c: any) => ({ ...c, fund: idOf(c.fund) }));
+  const charges = numericMoney(read.charges, ["amount", "amount_paid", "amount_remaining"]).map((c: any) => ({ ...c, fund: idOf(c.fund) }));
   const summary = summariseMoney({
     today,
     allocations,

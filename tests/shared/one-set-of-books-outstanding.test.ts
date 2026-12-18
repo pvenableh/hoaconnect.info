@@ -97,5 +97,7 @@ describe("outstanding: one answer from every former caller", () => {
     expect(agingByUnit(charges, TODAY, leads).totals.outstanding).toBe(60);
     expect(pastDueOf(charges, TODAY, undefined, leads).total).toBe(60);
     expect(memberStanding(charges, 0, { leads: true }).balance).toBe(60);
+    const tiles = unitTiles(units, links, TODAY, charges, leads);
+    expect(unitsSummary(tiles, noHomeOwed(units, links, TODAY, charges, leads)).owed).toBe(60);
   });
 });

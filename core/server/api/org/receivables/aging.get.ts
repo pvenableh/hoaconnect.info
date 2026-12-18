@@ -21,7 +21,7 @@ export default defineEventHandler(async (event) => {
   const asOf = queryDay(q.asOf, "asOf") ?? todayDay();
   const csv = queryText(q.format) === "csv";
 
-  const { read, lead } = await readBatchWithLead(readItemsBatch<string>, {
+  const { read, lead } = await readBatchWithLead<string>(readItemsBatch<string>, {
     ...receivablesSpecs(orgId),
     charges: {
       collection: "payment_requests",
