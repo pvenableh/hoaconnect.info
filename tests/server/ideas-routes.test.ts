@@ -325,7 +325,7 @@ describe("GET /:id: what the caller may do", () => {
     as(WHO.board);
     const res = await getOne(ev({ params: { id: "i-anon" }, query: { orgId: ORG } }));
     expect(res.images.map((i: any) => i.id)).toEqual([FILE.loose, FILE.anonImg]);
-    expect(res.images[0]).toEqual({ id: FILE.loose, type: "image/jpeg", width: 640, height: 480, sort: 0 });
+    expect(res.images[0]).toEqual({ id: FILE.loose, type: "image/jpeg", width: 640, height: 480, sort: 0, tone: null });
     expect(res.history.map((h: any) => [h.from, h.to, h.note])).toEqual([[null, "submitted", null], ["submitted", "under_review", "Looking"]]);
     expect(res.idea.decision).toMatchObject({ status: "draft" });
     expect(res.idea.project).toMatchObject({ status: "planning" });

@@ -167,7 +167,7 @@ export async function imageTone(bytes: Buffer): Promise<ImageTone | null> {
     const { width, height } = info;
     if (!width || !height) return null;
     const band = Math.max(1, Math.floor(height / 3));
-    const sum = [0, 0, 0];
+    const sum: [number, number, number] = [0, 0, 0];
     let n = 0;
     const rows = [
       ...Array.from({ length: band }, (_, i) => i),
@@ -176,13 +176,13 @@ export async function imageTone(bytes: Buffer): Promise<ImageTone | null> {
     for (const y of rows) {
       for (let x = 0; x < width; x++) {
         const o = (y * width + x) * 3;
-        sum[0] += data[o];
-        sum[1] += data[o + 1];
-        sum[2] += data[o + 2];
+        sum[0] += data[o] ?? 0;
+        sum[1] += data[o + 1] ?? 0;
+        sum[2] += data[o + 2] ?? 0;
         n++;
       }
     }
-    const [r, g, b] = sum.map((v) => v / n);
+    const [r = 0, g = 0, b = 0] = sum.map((v) => v / n);
     const lum = 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b);
     return lum < DARK_BELOW ? "dark" : "light";
   } catch {

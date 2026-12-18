@@ -164,7 +164,7 @@ function authorOf(ref: UserRef): IdeaAuthorOut | null {
 export function ideaImagesOut(rows: readonly any[] | undefined, ideaId?: string): IdeaImageOut[] {
   return (rows ?? [])
     .filter((j) => !ideaId || refId(j?.hoa_ideas_id) === ideaId)
-    .map((j) => {
+    .map((j): IdeaImageOut | null => {
       const f = j?.directus_files_id;
       const id = refId(f);
       if (!id) return null;

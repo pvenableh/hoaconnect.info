@@ -259,7 +259,7 @@ describe("GET /api/org/polls/:id", () => {
     const a = decision.options.find((o: any) => o.key === "a");
     expect(a.images.map((f: any) => f.id)).toEqual([F.loose, F.pollImg]);
     expect(a.attachments).toEqual([
-      { id: F.pollPdf, type: "application/pdf", title: null, filename: "pollPdf.jpg", width: null, height: null, sort: 1, url: `/api/directus/assets/${F.pollPdf}` },
+      { id: F.pollPdf, type: "application/pdf", title: null, filename: "pollPdf.jpg", width: null, height: null, tone: null, sort: 1, url: `/api/directus/assets/${F.pollPdf}` },
     ]);
     expect(decision.options.find((o: any) => o.key === "b")).toMatchObject({ images: [], attachments: [] });
 
