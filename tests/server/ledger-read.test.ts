@@ -157,10 +157,10 @@ describe("who reads which tiers", () => {
     expect((await read({ orgId: ORG })).entries).toEqual(ledger);
   });
 
-  it("404s a resident once every money surface is off; the board and admins keep the record", async () => {
+  it("a stored false on reports still serves a resident: reports are every level's floor", async () => {
     orgModules = { finance_level: "records", financial_reports: false };
     members = [membership({})];
-    await expect(read({ orgId: ORG })).rejects.toMatchObject({ statusCode: 404 });
+    expect((await read({ orgId: ORG })).total).toBe(3);
     members = [membership({ role: "role-admin" })];
     expect((await read({ orgId: ORG })).total).toBe(5);
   });

@@ -2,6 +2,7 @@
  * featureState: the two layers (org admin's toggle, operator's lock) and the
  * "off means off" sweep (docs/spec-calm-shell.md section 6a, 6e, Q1, Q4).
  */
+import { isFloorFeature } from "#core/shared/finance/levels";
 import { describe, it, expect } from "vitest";
 import {
   featureState,
@@ -91,7 +92,8 @@ describe("AI keys in MODULE_GROUPS", () => {
 describe("off means off", () => {
   it("every key in ALL_MODULE_KEYS reads off when switched off and locked when locked", () => {
     for (const key of ALL_MODULE_KEYS) {
-      expect(featureIsOn({ modules: { [key]: false } }, key), `${key} off`).toBe(false);
+      // Records' own feature is every level's floor and has no switch (spec-finance-levels §4).
+      expect(featureIsOn({ modules: { [key]: false } }, key), `${key} off`).toBe(isFloorFeature(key));
       expect(featureState({ feature_locks: { [key]: LOCK } }, key).state, `${key} locked`).toBe("locked");
       expect(featureIsOn({}, key), `${key} default`).toBe(true);
     }

@@ -1,10 +1,12 @@
 import { linesToPause } from "#core/shared/billing/schedule-fund";
+import { featureState } from "#core/shared/features/feature-state";
 import { describe, expect, it } from "vitest";
 import {
   FINANCE_FEATURES,
   FINANCE_LEVELS,
   featureOn,
   financeLevelOf,
+  isFloorFeature,
   levelChange,
   levelIncludes,
   orgsToBill,
@@ -60,6 +62,18 @@ describe("featureOn", () => {
     expect(featureOn({ finance_level: "track", funds: false }, "funds")).toBe(false);
     expect(featureOn({ finance_level: "collect", payments: false }, "payments")).toBe(false);
     expect(featureOn({ finance_level: "collect", payments: false }, "expenses")).toBe(true);
+  });
+  it("reports are the floor: a stored false never turns them off", () => {
+    expect(featureOn({ finance_level: "records", financial_reports: false }, "financial_reports")).toBe(true);
+    expect(featureOn({ finance_level: "collect", financial_reports: false }, "financial_reports")).toBe(true);
+    expect(featureOn({ finance_level: "track", financial_reports: false }, "financial_reports")).toBe(true);
+    expect(isFloorFeature("financial_reports")).toBe(true);
+    expect(isFloorFeature("payments")).toBe(false);
+  });
+  it("an operator lock still turns the floor off", () => {
+    const modules = { finance_level: "records", financial_reports: false };
+    expect(featureState({ modules }, "financial_reports").state).toBe("on");
+    expect(featureState({ modules, feature_locks: { financial_reports: { reason: "x", locked_at: "" } } }, "financial_reports").state).toBe("locked");
   });
   it("a toggle set to true cannot lift a feature above the level", () => {
     expect(featureOn({ finance_level: "collect", funds: true }, "funds")).toBe(false);

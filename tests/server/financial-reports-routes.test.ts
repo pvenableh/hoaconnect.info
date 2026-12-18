@@ -213,9 +213,9 @@ describe("GET: who sees which reports (spec §3)", () => {
     expect(await status(list({}))).toBe(400);
   });
 
-  it("module off is a 404 after the role is decided", async () => {
+  it("reports are every level's floor: a stored false still answers, after the role is decided", async () => {
     state.db.hoa_organizations[0].modules = { finance_level: "track", financial_reports: false };
-    expect(await status(list())).toBe(404);
+    expect(await status(list())).toBe(200);
     as("outsider");
     expect(await status(list())).toBe(403);
   });
@@ -273,9 +273,9 @@ describe("POST: upload", () => {
     expect(r.report.status).toBe("published");
   });
 
-  it("module off is a 404", async () => {
+  it("a stored false does not turn reports off at Records", async () => {
     state.db.hoa_organizations[0].modules = { finance_level: "records", financial_reports: false };
-    expect(await status(upload({}))).toBe(404);
+    expect(await status(upload({}))).toBe(200);
   });
 });
 
@@ -344,9 +344,9 @@ describe("PATCH: edit, publish, withdraw", () => {
     expect(await status(patch("withdrawn", { title: "x" }))).toBe(409);
   });
 
-  it("module off is a 404", async () => {
+  it("a stored false does not turn reports off", async () => {
     state.db.hoa_organizations[0].modules = { financial_reports: false };
-    expect(await status(patch("draft", { title: "x" }))).toBe(404);
+    expect(await status(patch("draft", { title: "x" }))).toBe(200);
   });
 });
 

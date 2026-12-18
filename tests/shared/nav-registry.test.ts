@@ -444,6 +444,14 @@ describe("finance levels in the nav (docs/spec-finance-levels.md §6)", () => {
     expect(navEntriesFor("admin", c).find((e) => e.id === "payments")?.path).toBe("/finances");
   });
 
+  it("Records with reports stored off still has Money in the dock (1033 Lenox, 2026-12-18)", () => {
+    const stored = { finance_level: "records", financial_reports: false, payments: true, expenses: true };
+    const c = ctx({ admin: true, actors: ["admin"], isEnabled: (k) => featureOn(stored, k) });
+    expect(dock(c)).toContain("payments");
+    expect(appPagesFor("admin", c).map((a) => a.app.id)).toContain("money");
+    expect(visiblePills("payments", c).map((p) => p.id)).toEqual(["finances-admin", "budget-admin", "financial-reports-admin"]);
+  });
+
   it("Collect and Track keep every Money pill; Funds and Bank are Track pills", () => {
     const money = ["payments-admin", "receivables-admin", "finances-admin", "budget-admin", "past-years-admin", "expenses", "money-approvals-admin", "financial-reports-admin"];
     expect(visiblePills("payments", atLevel("collect")).map((p) => p.id)).toEqual(money);

@@ -73,7 +73,7 @@ Confirmed: `modules` is the per-org JSON map the plan names (`core/app/composabl
 | Funds, transfers, assessments wizard, per-fund report (`funds`) | — | — | yes |
 | Bank feed, receivables workspace, QuickBooks (`bank_feed`, `receivables`, `quickbooks`) | — | — | yes (later phases) |
 
-A feature is on when the level includes it **and** its own module toggle is not `false`; the level is a ceiling, the toggle still turns a surface off inside it. Unset level reads as `collect` (Q3).
+A feature is on when the level includes it **and** its own module toggle is not `false`; the level is a ceiling, the toggle still turns a surface off inside it. Records' own feature (reports) is the floor of every level and has no switch: a stored `false` is ignored, so Money never disappears for a community on Records (decided by Peter, 2026-12-18; 1033 Lenox had reports off and no way to reach its financials). An operator lock still turns it off. Unset level reads as `collect` (Q3).
 
 | Record / action | Owner (member) | Board seat | Manager | Admin |
 |---|---|---|---|---|

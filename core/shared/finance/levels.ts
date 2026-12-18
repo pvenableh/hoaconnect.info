@@ -120,7 +120,16 @@ export function anyFinanceOn(modules: unknown): boolean {
  */
 export function featureOn(modules: unknown, key: string): boolean {
   if (!isFinanceFeature(key)) return toggleOn(modules, key);
-  return levelIncludes(financeLevelOf(modules), key) && toggleOn(modules, key);
+  if (!levelIncludes(financeLevelOf(modules), key)) return false;
+  // The Records level's own features are the floor of every level: the level is
+  // their switch, so a stored `false` never turns them off (a Records community
+  // with reports off had no Money at all). An operator lock still does.
+  return isFloorFeature(key) || toggleOn(modules, key);
+}
+
+/** On at every level, whatever its own toggle says: what Records itself gives. */
+export function isFloorFeature(key: string): boolean {
+  return (ADDED_AT.records as readonly string[]).includes(key);
 }
 
 /**

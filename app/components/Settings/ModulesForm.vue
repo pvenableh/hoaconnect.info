@@ -15,7 +15,7 @@ import { toast } from "vue-sonner";
 import FinanceLevelPicker from "~/components/Finance/LevelPicker.vue";
 import SettingsAiAccess from "~/components/Settings/AiAccess.vue";
 import { featureState } from "#core/shared/features/feature-state";
-import { financeLevelOf, isFinanceFeature, levelIncludes, levelLabel } from "#core/shared/finance/levels";
+import { financeLevelOf, isFinanceFeature, isFloorFeature, levelIncludes, levelLabel } from "#core/shared/finance/levels";
 
 const props = defineProps<{ organization: HoaOrganization }>();
 const emit = defineEmits<{ updated: [organization: HoaOrganization] }>();
@@ -71,6 +71,8 @@ const lockReason = (key: string) => {
 // The finance level is a ceiling: a toggle above it stays as set but does nothing.
 const level = computed(() => financeLevelOf(modules.value));
 const aboveLevel = (key: string) => isFinanceFeature(key) && !levelIncludes(level.value, key);
+/** Every level includes it, so it has no switch of its own (the level is its switch). */
+const alwaysIncluded = (key: string) => isFloorFeature(key) && !isLocked(key);
 const onLevelChanged = (next: Record<string, unknown>) => {
   modules.value = { ...next };
   emit("updated", { ...props.organization, modules: next } as HoaOrganization);
@@ -127,7 +129,7 @@ async function toggle(key: string, enabled: boolean) {
             :class="[mod.parent ? 'pl-6' : '', dimmed(mod.key) ? 'opacity-60' : '']"
           >
             <div class="min-w-0 space-y-0.5">
-              <Label :for="`feature-${mod.key}`" class="type-card">{{ mod.label }}</Label>
+              <Label :for="alwaysIncluded(mod.key) ? undefined : `feature-${mod.key}`" class="type-card">{{ mod.label }}</Label>
               <p class="type-meta">{{ mod.description }}</p>
               <p v-if="isLocked(mod.key)" class="text-xs text-warning" data-feature-locked>
                 Locked by HOA Connect: {{ lockReason(mod.key) }}
@@ -135,7 +137,9 @@ async function toggle(key: string, enabled: boolean) {
               <p v-else-if="dimmed(mod.key)" class="type-meta">Off while {{ GROUPS.flatMap((g) => g.modules).find((m) => m.key === mod.parent)?.label ?? "its parent" }} is off.</p>
               <p v-if="aboveLevel(mod.key)" class="text-xs text-warning">Not part of the {{ levelLabel(level) }} level.</p>
             </div>
+            <span v-if="alwaysIncluded(mod.key)" class="type-meta shrink-0" data-feature-included>Included in every level</span>
             <AppSwitch
+              v-else
               :id="`feature-${mod.key}`"
               :model-value="checked(mod.key)"
               :disabled="isLocked(mod.key) || saving.is(mod.key)"
