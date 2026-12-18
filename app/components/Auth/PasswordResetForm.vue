@@ -108,7 +108,7 @@ watch(
 <template>
   <div :class="cn('flex flex-col gap-6', props.class)">
     <!-- allow-glass-chrome: the card floats over the auth backdrop, nothing else on the page -->
-    <div ref="cardRef" class="glass-surface glass-surface--strong enter-rise p-8 sm:p-10">
+    <div ref="cardRef" class="lg lg--thick relative rounded-[32px] enter-rise p-8 sm:p-10">
       <div class="mb-7 space-y-1.5">
         <h1 class="type-section">
           {{ isSuccess ? "Password reset" : token ? "Set new password" : "Link incomplete" }}

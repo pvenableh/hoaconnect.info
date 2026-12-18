@@ -631,49 +631,25 @@ html.theme-app [data-sonner-toast][data-styled='true']:not([data-rich-colors='tr
    wear `.lg .lg--thick`, 88% and see-through. `.chrome-float` keeps only the
    hover-fill tokens above. */
 
-/* ---- Dialog overlay glass — accent-tinted blurred modal backdrop ---- */
+/* ---- Dialog overlay: a plain dim (Liquid Glass v2 P6) ---- */
 /* The stock shadcn-vue overlays (app/components/ui/, kept as shipped) are
    matched by their own data-slot: each Content component renders its overlay
    inside itself, so a wrapper cannot hand it a class. Unlayered, so it beats
-   the stock `bg-black/80` utility. (docs/shadcn-census.md, step 2.) */
+   the stock `bg-black/80` utility. No blur and no accent wash: the thick pane
+   above it is the glass. Light 30%, dark 55%. */
 .dialog-overlay-glass,
 [data-slot='dialog-overlay'],
 [data-slot='alert-dialog-overlay'],
 [data-slot='sheet-overlay'] {
-	background:
-		radial-gradient(
-			ellipse 70% 60% at 50% 40%,
-			hsl(var(--app-accent-h) 50% 30% / 0.32) 0%,
-			transparent 80%
-		),
-		hsl(0 0% 0% / 0.45);
-	-webkit-backdrop-filter: blur(8px) saturate(140%);
-	backdrop-filter: blur(8px) saturate(140%);
+	background: hsl(0 0% 0% / 0.3);
+	-webkit-backdrop-filter: none;
+	backdrop-filter: none;
 }
 .dark .dialog-overlay-glass,
 .dark [data-slot='dialog-overlay'],
 .dark [data-slot='alert-dialog-overlay'],
 .dark [data-slot='sheet-overlay'] {
-	background:
-		radial-gradient(
-			ellipse 70% 60% at 50% 40%,
-			hsl(var(--app-accent-h) 50% 50% / 0.22) 0%,
-			transparent 80%
-		),
-		hsl(0 0% 0% / 0.62);
-}
-/* Reduced transparency: no blur, and a scrim dark enough to read as "the page
-   is behind glass" without the frost. Without this the overlay kept its blur
-   while every surface above it had already dropped theirs. */
-@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
-	.dialog-overlay-glass,
-	[data-slot='dialog-overlay'],
-	[data-slot='alert-dialog-overlay'],
-	[data-slot='sheet-overlay'] {
-		-webkit-backdrop-filter: none;
-		backdrop-filter: none;
-		background: hsl(0 0% 0% / 0.6);
-	}
+	background: hsl(0 0% 0% / 0.55);
 }
 
 /* tw-animate-css's enter/exit (every Reka portal: dialog, alert dialog, sheet,
@@ -1098,11 +1074,6 @@ a[role='button']:not([data-no-press]):active,
    the data-slot hooks the components already emit; unlayered → wins over the
    layered utility timing without touching every call site.
 ============================================================================= */
-[data-slot="dialog-overlay"],
-[data-slot="sheet-overlay"] {
-	-webkit-backdrop-filter: blur(6px) saturate(140%);
-	backdrop-filter: blur(6px) saturate(140%);
-}
 [data-slot="dialog-content"],
 [data-slot="dialog-overlay"],
 [data-slot="sheet-content"],
@@ -1114,14 +1085,6 @@ a[role='button']:not([data-no-press]):active,
 }
 [data-slot="sheet-content"] {
 	animation-duration: var(--motion-panel, 460ms);
-}
-/* Honor reduced transparency the same way the slide-over does. */
-@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
-	[data-slot="dialog-overlay"],
-	[data-slot="sheet-overlay"] {
-		-webkit-backdrop-filter: none;
-		backdrop-filter: none;
-	}
 }
 
 /* =============================================================================

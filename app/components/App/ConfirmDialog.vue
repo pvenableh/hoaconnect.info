@@ -123,7 +123,7 @@ function onFieldKeydown(e: KeyboardEvent) {
       v-if="shown"
       data-confirm-dialog
       data-saving-scope
-      class="glass-surface glass-surface--strong rounded-2xl sm:max-w-md z-[80] pointer-events-auto"
+      class="lg lg--thick relative rounded-[32px] border-0 p-[20px] sm:max-w-md z-[80] pointer-events-auto"
       @open-auto-focus="onOpenFocus"
     >
       <AlertDialogHeader>
