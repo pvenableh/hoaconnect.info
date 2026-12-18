@@ -1048,6 +1048,13 @@ html.landing-palette-gold:is(
 	text-transform: none;
 }
 
+/* A section that ends on the full-width map: the map's own edge closes it, so
+   the section after it opens without its hairline (a line under a map read as
+   a stray border). */
+.landing-section:has(> .landing-map:last-child) + .landing-section {
+	border-top-color: transparent;
+}
+
 /* ---- "For every resident" (LandingResidents) ---------------------------------
    HOA Connect's own section above the footer (docs/plan-public-site-residents.md
    §3). Classic and Luxury: a tinted band, serif names. Modern: the ground with a
