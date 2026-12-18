@@ -286,6 +286,52 @@ async function patchAccount(a: BankAccount, patch: Record<string, unknown>) {
 /** The account as it will be: the change on its way shows until the reread lands. */
 const shown = (a: BankAccount): BankAccount => ({ ...a, ...saving.choice<Partial<BankAccount>>(a.id, {}) });
 const setFund = (a: BankAccount, fund: string) => patchAccount(a, { fund: fund || null });
+
+// ── Payee assistant (docs/spec-bank-learner.md §8) ───────────────────────────
+// Off unless the community turns it on. Only payee names are sent, never amounts or people.
+type Assist = "off" | "ask" | "auto";
+const ASSIST_ITEMS = [
+  { value: "off", label: "Off" },
+  { value: "ask", label: "Ask first" },
+  { value: "auto", label: "Automatic" },
+];
+const ASSIST_HELP: Record<Assist, string> = {
+  off: "The assistant never looks at your payees.",
+  ask: "A button in the bank feed, \"Ask about these payees\", lets the assistant suggest a category for payees you haven't recorded before. You confirm every one.",
+  auto: "After a sync or import brings payees you haven't recorded before, the assistant suggests a category for them on its own. You still confirm every one.",
+};
+const { data: assist, refresh: refreshAssist } = await useAsyncData<{ setting: Assist; cap: number } | null>(
+  () => `bank-settings-assist-${selectedOrgId.value}`,
+  async () => {
+    if (!selectedOrgId.value) return null;
+    return await $fetch<{ setting: Assist; cap: number }>("/api/org/bank/learner-ai", { query: { orgId: selectedOrgId.value } }).catch(() => null);
+  },
+  { server: false, watch: [selectedOrgId], default: () => null },
+);
+const assistChoice = computed(() => saving.choice<{ setting?: Assist }>("assist", {}).setting ?? assist.value?.setting ?? "off");
+const capInput = ref<string>("");
+watch(() => assist.value?.cap, (c) => { capInput.value = c == null ? "" : String(c); }, { immediate: true });
+const assistError = ref("");
+async function saveAssist(patch: { setting?: Assist; cap?: number }) {
+  await saving.run("assist", async () => {
+    assistError.value = "";
+    try {
+      await $fetch("/api/org/bank/learner-ai", { method: "PATCH", body: { orgId: selectedOrgId.value, ...patch } });
+      if (patch.cap !== undefined) toast.success("Saved");
+    } catch (e) {
+      assistError.value = errorOf(e);
+    }
+    await refreshAssist();
+  }, { choice: patch });
+}
+const saveCap = () => {
+  const n = Number(capInput.value);
+  if (capInput.value.trim() === "" || !Number.isInteger(n) || n < 0) {
+    assistError.value = "Use a whole number of credits, zero or more.";
+    return;
+  }
+  return saveAssist({ cap: n });
+};
 </script>
 
 <template>
@@ -434,6 +480,28 @@ const setFund = (a: BankAccount, fund: string) => patchAccount(a, { fund: fund |
           </ul>
         </section>
       </template>
+
+      <section v-if="!pending && !off && !error && !phone && selectedOrgId && assist" class="ios-card p-4 sm:p-6 space-y-3" aria-labelledby="bank-assist" data-testid="bank-assist">
+        <h2 id="bank-assist" class="type-card t-text flex flex-wrap items-center gap-2">Payee Assistant <AiSpendMark label="Uses credits" /></h2>
+        <AppSegmentedControl
+          :model-value="assistChoice"
+          :items="ASSIST_ITEMS"
+          size="sm"
+          fill
+          label="Payee assistant"
+          @update:model-value="saveAssist({ setting: $event as Assist })"
+        />
+        <p class="text-sm t-text-muted" data-testid="bank-assist-help">{{ ASSIST_HELP[assistChoice] }} It only reads the payee's name, never amounts, dates or people.</p>
+        <form v-if="assistChoice !== 'off'" class="space-y-1" data-testid="bank-assist-cap" @submit.prevent="saveCap">
+          <Label for="assist-cap">Most credits a month</Label>
+          <div class="flex items-center gap-2">
+            <AppInput id="assist-cap" v-model="capInput" type="number" min="0" step="1" inputmode="numeric" class="max-w-48" />
+            <AppButton type="submit" variant="outline" size="sm" :saving="saving.is('assist')" :disabled="saving.is('assist')">Save</AppButton>
+          </div>
+          <p class="text-xs t-text-muted">When the assistant has used this many credits in a month it stops until the next month.</p>
+        </form>
+        <p v-if="assistError" role="alert" class="text-sm text-destructive">{{ assistError }}</p>
+      </section>
 
       <PastBooksStatementAccounts v-if="!pending && past && selectedOrgId" :org-id="selectedOrgId" :past="past" @changed="pastChanged" />
     </PageContainer>

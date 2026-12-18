@@ -148,6 +148,34 @@ const queueGroups = computed<QueueGroup[]>(() =>
     rowIds: g.rowIds,
   })),
 );
+// ── Ask about these payees (spec §8): only when the community chose "ask first" ──
+const { data: learnerAi, refresh: refreshLearnerAi } = await useAsyncData<{ setting: string } | null>(
+  () => `bank-learner-ai-${selectedOrgId.value}`,
+  async () => {
+    if (!selectedOrgId.value || !canAct.value) return null;
+    return await $fetch<{ setting: string }>("/api/org/bank/learner-ai", { query: { orgId: selectedOrgId.value } }).catch(() => null);
+  },
+  { server: false, watch: [selectedOrgId], default: () => null },
+);
+const canAsk = computed(() => canAct.value && learnerAi.value?.setting === "ask");
+const askError = ref("");
+async function askAboutPayees() {
+  await saving.run("ask-payees", async () => {
+    askError.value = "";
+    try {
+      const r = await $fetch<{ asked: number; answered: number; more: number }>("/api/org/bank/transactions/classify-payees", { method: "POST", body: { orgId: selectedOrgId.value } });
+      if (!r.asked) toast.success("No new payees to ask about");
+      else {
+        const more = r.more ? ` ${r.more} more are left; ask again to continue.` : "";
+        toast.success(r.answered ? `The assistant has suggestions for ${r.answered} of ${r.asked} ${r.asked === 1 ? "payee" : "payees"}. Nothing is recorded until you confirm.${more}` : `The assistant couldn't tell from the names of ${r.asked === 1 ? "that payee" : "those payees"}.${more}`);
+      }
+      await changed();
+    } catch (e) {
+      askError.value = errorOf(e);
+      await refreshLearnerAi();
+    }
+  });
+}
 /** One confirm per group, each sending the rows the person saw; the server writes only rows still waiting. */
 async function confirmGroups(list: QueueGroup[]) {
   await saving.run(list.length === 1 ? list[0]!.id : "ticked", () => writeGroups(list));
@@ -375,6 +403,14 @@ const amountText = (r: BankRow) => `${(r.amount ?? 0) < 0 ? "−" : "+"}${money(
             <div class="space-y-1"><Label for="bank-f-to">To</Label><DateInput id="bank-f-to" v-model="filter.to" /></div>
           </div>
 
+          <div v-if="canAsk && !feedError" class="flex flex-wrap items-center gap-2" data-testid="ask-payees">
+            <AppButton size="sm" variant="outline" :saving="saving.is('ask-payees')" saving-label="Asking…" :disabled="saving.is('ask-payees')" data-testid="ask-payees-button" @click="askAboutPayees">
+              <Icon name="lucide:sparkles" class="w-4 h-4 mr-1.5" /> Ask About These Payees
+            </AppButton>
+            <AiSpendMark />
+            <span class="text-xs t-text-muted">Suggests a category for payees you haven't recorded before, from their names alone.</span>
+          </div>
+          <p v-if="askError" role="alert" class="text-sm text-destructive" data-testid="ask-payees-error">{{ askError }}</p>
           <BankPayeeGroups v-if="!feedError && queueGroups.length" :groups="queueGroups" :saving="saving" :can-act="canAct" @confirm="confirmGroups" />
           <p v-if="feedError" role="alert" class="text-sm text-destructive">{{ feedError }}</p>
           <AppEmptyState v-else-if="!rows.length && !feedLoading" icon="lucide:list" title="No rows" description="Nothing in the feed matches these filters yet." size="sm" />
