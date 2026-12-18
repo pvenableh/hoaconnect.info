@@ -42,6 +42,8 @@ const props = withDefaults(
     charges: ChargeRow[];
     expenses: ExpenseRow[];
     loading?: boolean;
+    /** The Money hub's summary: collected this month and by month (B.2 C2). */
+    summary?: { collected?: { amount?: number } | null; months?: Array<{ key: string; amount: number }> } | null;
     /** A phone shows the figures strip; a page that already has one passes false. */
     phoneStats?: boolean;
   }>(),
@@ -78,13 +80,6 @@ const monthKeys = computed(() => {
   return out;
 });
 
-const monthOf = (iso: string | null | undefined): string | null => {
-  if (!iso) return null;
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return null;
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
-};
-
 const CASHFLOW_SERIES = [
   { key: "collected", label: "Collected", color: "var(--chart-1)" },
   { key: "spent", label: "Spent", color: "var(--chart-5)" },
@@ -92,10 +87,9 @@ const CASHFLOW_SERIES = [
 
 const cashflow = computed(() => {
   const byMonth = new Map(monthKeys.value.map((m) => [m.key, { collected: 0, spent: 0 }]));
-  for (const c of props.charges) {
-    const k = monthOf(c.paid_at);
-    const bucket = k ? byMonth.get(k) : null;
-    if (bucket) bucket.collected += num(c.amount_paid);
+  for (const m of props.summary?.months ?? []) {
+    const bucket = byMonth.get(m.key);
+    if (bucket) bucket.collected = m.amount;
   }
   for (const e of props.expenses) {
     // paid_date when it exists — an approved-but-unpaid bill hasn't left the
@@ -171,13 +165,7 @@ const pastDueCount = computed(
 
 const hasOutstanding = computed(() => outstandingRows.value.length > 0);
 
-const collectedLast30 = computed(() =>
-  props.charges
-    .filter(
-      (c) => c.paid_at && now.getTime() - new Date(c.paid_at).getTime() < 30 * MS_DAY,
-    )
-    .reduce((sum, c) => sum + num(c.amount_paid), 0),
-);
+const collectedThisMonth = computed(() => num(props.summary?.collected?.amount));
 </script>
 
 <template>
@@ -186,9 +174,9 @@ const collectedLast30 = computed(() =>
       <AppStatCard
         label="Collected"
         icon="lucide:trending-up"
-        :value="currency(collectedLast30)"
+        :value="currency(collectedThisMonth)"
         :loading="loading"
-        description="In the last 30 days"
+        description="This month"
       />
       <!-- No count while loading: "0 charges overdue" under a skeleton is a claim. -->
       <AppStatCard

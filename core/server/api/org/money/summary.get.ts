@@ -12,7 +12,7 @@
  * side, because the zone is only known once the community has been read;
  * summariseMoney (core/shared/money/summary.ts) cuts the exact month.
  */
-import { activityOf, figureRows, summariseMoney } from "#core/shared/money/summary";
+import { activityOf, collectedWindowStart, figureRows, summariseMoney } from "#core/shared/money/summary";
 import { localIsoDate, orgTimeZone } from "#core/shared/org-timezone";
 import { modeOfOrg } from "#core/shared/billing/stripe-mode";
 import { entriesSinceFundOpenings, incomeEntriesFromAllocations } from "#core/shared/reporting/ledger";
@@ -38,6 +38,8 @@ export default defineEventHandler(async (event) => {
   const nowUtc = new Date();
   const first = new Date(Date.UTC(nowUtc.getUTCFullYear(), nowUtc.getUTCMonth(), 1 - 2));
   const last = new Date(Date.UTC(nowUtc.getUTCFullYear(), nowUtc.getUTCMonth() + 1, 2));
+  // Twelve months of arrivals feed `months` (Home's Collected tile); the zone is a day off at most, summariseMoney cuts exactly.
+  const windowFrom = collectedWindowStart(nowUtc.toISOString().slice(0, 10), 13) /* one month spare for the zone */;
   const window = { _between: [first.toISOString().slice(0, 10), last.toISOString().slice(0, 10)] };
 
   const { read, lead } = await readBatchWithLead(readItemsBatch, {
@@ -56,7 +58,7 @@ export default defineEventHandler(async (event) => {
       filter: {
         organization: { _eq: orgId },
         kind: { _in: ["payment", "credit_applied", "refund"] },
-        _or: [{ date: window }, { payment_request: { due_date: window } }],
+        _or: [{ date: { _between: [windowFrom, window._between[1]] } }, { payment_request: { due_date: window } }],
       },
       fields: ["id", "kind", "amount", "date", "payment_request", "transaction.status", "transaction.livemode", "transaction.method"],
       limit: -1,

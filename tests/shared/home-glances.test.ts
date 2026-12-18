@@ -8,7 +8,6 @@ import {
   daysOverdue,
   ageingBuckets,
   pastDue,
-  collectionMonths,
   requestBuckets,
   requestAgeDays,
   staleRequests,
@@ -125,33 +124,6 @@ describe("pastDue", () => {
 
   it("is zero and empty for a community that owes nothing", () => {
     expect(pastDue([], nowMs)).toEqual({ total: 0, count: 0 });
-  });
-});
-
-describe("collectionMonths", () => {
-  it("always returns the full window, zero-filled, so the sparkline keeps its width", () => {
-    const months = collectionMonths([], 12, NOW);
-    expect(months).toHaveLength(12);
-    expect(months.every((m) => m.collected === 0)).toBe(true);
-  });
-
-  it("lands a payment in the month it was paid, and the last bucket is this month", () => {
-    const months = collectionMonths(
-      [{ amount_paid: "600.75", paid_at: NOW.toISOString() }],
-      12,
-      NOW,
-    );
-    expect(months.at(-1)!.collected).toBeCloseTo(600.75, 5);
-  });
-
-  it("ignores an unpaid charge even if it carries an amount", () => {
-    const months = collectionMonths([{ amount: "500", amount_paid: "0", paid_at: null }], 12, NOW);
-    expect(months.every((m) => m.collected === 0)).toBe(true);
-  });
-
-  it("ignores a payment older than the window", () => {
-    const months = collectionMonths([{ amount_paid: "500", paid_at: daysAgo(800) }], 12, NOW);
-    expect(months.every((m) => m.collected === 0)).toBe(true);
   });
 });
 

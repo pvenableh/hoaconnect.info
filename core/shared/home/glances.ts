@@ -56,40 +56,6 @@ export const moneyShort = (v: number): string =>
     ? `$${Math.round(v / 1000).toLocaleString()}k`
     : money(v);
 
-const monthKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
-
-// ── Money in, by month ───────────────────────────────────────────────────────
-
-export interface MonthPoint {
-  label: string;
-  collected: number;
-  /** The chart kit indexes a row by series key; this is what lets it. */
-  [key: string]: string | number;
-}
-
-export function collectionMonths(
-  charges: ChargeRow[],
-  monthsBack = 12,
-  now: Date = new Date(),
-): MonthPoint[] {
-  const byKey = new Map<string, MonthPoint>();
-  for (let i = monthsBack - 1; i >= 0; i--) {
-    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-    byKey.set(monthKey(d), {
-      label: d.toLocaleDateString("en-US", { month: "short" }),
-      collected: 0,
-    });
-  }
-  for (const c of charges || []) {
-    if (!c.paid_at) continue;
-    const d = new Date(c.paid_at);
-    if (Number.isNaN(d.getTime())) continue;
-    const bucket = byKey.get(monthKey(d));
-    if (bucket) bucket.collected += num(c.amount_paid);
-  }
-  return [...byKey.values()];
-}
-
 // ── What is still owed, and for how long ─────────────────────────────────────
 
 /**

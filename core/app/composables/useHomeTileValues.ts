@@ -10,7 +10,7 @@
  * the matching tile is shown.
  */
 import { TILE_CATALOG, type TileKey } from "#core/shared/home/tiles";
-import { ageingBuckets, collectionMonths, money, pastDue, requestBuckets, staleRequests, summariseOccupancy, type ChargeRow } from "#core/shared/home/glances";
+import { ageingBuckets, money, pastDue, requestBuckets, staleRequests, summariseOccupancy, type ChargeRow } from "#core/shared/home/glances";
 import { paidThisYear, openRequests, type HomeCharge, type HomeRequest } from "#core/shared/home/member-home";
 import { teamProgress, weekStrip, type HomeTask } from "#core/shared/home/board-team-home";
 import { delegatedQueue, isOpenStatus, responseHoursSeries, type ManagerRequest } from "#core/shared/home/manager-home";
@@ -79,6 +79,13 @@ export function useHomeTileValues(keys: MaybeRefOrGetter<readonly TileKey[]>, wh
 
   const charges = () =>
     once("charges", async () => (isEnabled("payments") ? ((await moneyReads.listCharges(orgId(), { limit: 1000, view: "glance" })) as ChargeRow[]) : []));
+  // Collected by month: the Money hub's own figures (B.2 C1), not the charges' paid_at.
+  const collectedMonths = () =>
+    once("collected-months", async () =>
+      isEnabled("payments")
+        ? (((await $fetch<{ months?: Array<{ amount: number }> }>("/api/org/money/summary", { query: q() }).catch(() => null))?.months ?? []) as Array<{ amount: number }>)
+        : [],
+    );
   const openReqs = () =>
     once("open-requests", async () =>
       (await requestItems.list({
@@ -130,9 +137,8 @@ export function useHomeTileValues(keys: MaybeRefOrGetter<readonly TileKey[]>, wh
       return { value: money(pd.total), sub: pd.count ? `${plural(pd.count, "charge")} · of ${money(owed)} owed` : "Every account is current", tone: pd.total > 0 ? "bad" : "good", mark: owed > 0 ? { kind: "meter", value: pd.total, limit: owed } : null };
     },
     collected: async () => {
-      const months = collectionMonths(await charges());
-      const last = months.at(-1)?.collected ?? 0;
-      return { value: money(last), sub: "This month", mark: { kind: "sparkline", values: months.map((m) => m.collected) } };
+      const months = await collectedMonths();
+      return { value: money(months.at(-1)?.amount ?? 0), sub: "This month", mark: { kind: "sparkline", values: months.map((m) => m.amount) } };
     },
     "open-requests": async () => {
       const rows = await openReqs();
@@ -172,8 +178,8 @@ export function useHomeTileValues(keys: MaybeRefOrGetter<readonly TileKey[]>, wh
       return { value: n ? plural(n, "point") : "None yet", sub: res?.briefing?.savedAt ? `Saved ${short(res.briefing.savedAt)}` : "No saved briefing" };
     },
     payments: async () => {
-      const months = collectionMonths(await charges());
-      return { value: money(months.at(-1)?.collected ?? 0), sub: "Paid this month", mark: { kind: "sparkline", values: months.map((m) => m.collected) } };
+      const months = await collectedMonths();
+      return { value: money(months.at(-1)?.amount ?? 0), sub: "Paid this month", mark: { kind: "sparkline", values: months.map((m) => m.amount) } };
     },
     unread: async () => {
       await unread.refresh();

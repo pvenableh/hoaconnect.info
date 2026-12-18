@@ -58,6 +58,8 @@ export interface MoneySummary {
   /** "2026-12" and its first and last day, in the community's calendar. */
   month: { key: string; start: string; end: string };
   collected: Figure & { /** Allocation rows. */ rows: "allocations" };
+  /** Collected by community month, oldest first, ending with this month (B.2 C1: Home's tile and sparkline). */
+  months: Array<{ key: string; label: string; amount: number }>;
   billed: Figure & { rows: "charges" };
   rate: {
     /** Whole percent, or null when nothing is billed. */
@@ -131,6 +133,37 @@ export function collectedCents(
   }, 0);
 }
 
+/** "2026-12" shifted by `back` months. */
+function monthKeyBack(key: string, back: number): string {
+  const [y, m] = key.split("-").map(Number) as [number, number];
+  const d = new Date(Date.UTC(y, m - 1 - back, 1));
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
+}
+
+/** First day of the oldest month `collectedMonths` reports; the read's lower bound. */
+export const collectedWindowStart = (today: string, count = 12) => `${monthKeyBack(monthBounds(today).key, count - 1)}-01`;
+
+/** Collected per calendar month in the community's days, zero-filled, oldest first. Same rows as `collected`. */
+export function collectedMonths(
+  allocations: readonly SummaryAllocation[],
+  mode: "test" | "live" | null,
+  today: string,
+  count = 12,
+): MoneySummary["months"] {
+  const thisKey = monthBounds(today).key;
+  const keys = Array.from({ length: count }, (_, i) => monthKeyBack(thisKey, count - 1 - i));
+  const byKey = new Map(keys.map((k) => [k, 0]));
+  for (const a of countedAllocations(allocations, mode)) {
+    const k = calendarDayOf(a.date)?.slice(0, 7);
+    if (k && byKey.has(k)) byKey.set(k, byKey.get(k)! + cents(a.amount));
+  }
+  return keys.map((key) => ({
+    key,
+    label: new Date(Date.UTC(Number(key.slice(0, 4)), Number(key.slice(5)) - 1, 1)).toLocaleDateString("en-US", { month: "short", timeZone: "UTC" }),
+    amount: fromCents(byKey.get(key)!),
+  }));
+}
+
 export function summariseMoney(input: {
   /** The community's wall-clock day, YYYY-MM-DD (localIsoDate). */
   today: string;
@@ -166,6 +199,7 @@ export function summariseMoney(input: {
 
   return {
     month,
+    months: collectedMonths(input.allocations, mode, input.today),
     collected: { amount: fromCents(sum(collectedRows)), ids: collectedRows.map((a) => String(a.id)), rows: "allocations" },
     billed: { amount: fromCents(billedCents), ids: billedCharges.map((c) => String(c.id)), rows: "charges" },
     rate: {
