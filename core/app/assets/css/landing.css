@@ -988,9 +988,12 @@ html.theme-modern-light.landing-palette-gold {
 .landing-footer a {
 	transition: color 0.2s ease;
 }
-.landing-footer a:hover,
-.landing-footer__here {
+.landing-footer a:hover {
 	color: var(--theme-link-color, var(--theme-text-primary));
+}
+/* The page you are on: plain ink, so it holds 4.5:1 on every ground and palette. */
+.landing-footer__here {
+	color: var(--theme-text-primary);
 }
 .landing-footer__links {
 	display: flex;
@@ -1197,6 +1200,9 @@ html.theme-modern-light.landing-palette-gold {
    HOA Connect's own section above the footer (docs/plan-public-site-residents.md
    §3). Classic and Luxury: a tinted band, serif names. Modern: the ground with a
    hairline above, names in tracked capitals, tiles as the ground in a hairline. */
+.landing-residents .landing-label {
+	color: var(--theme-text-secondary);
+}
 .landing-residents__grid {
 	display: grid;
 	grid-template-columns: repeat(2, minmax(0, 1fr));

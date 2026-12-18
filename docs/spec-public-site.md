@@ -34,9 +34,58 @@ What a visitor sees at `/<slug>` or on the community's own domain. Why it looks 
 Three styles, each light and dark, with an optional gold palette. Classic and Luxury use serif titles, tinted
 bands and numbers in the side column. Modern is one white (or near-black) ground, hairlines instead of tints,
 tracked capitals, and no numbers. Every look has square corners on everything but a whole circle (an icon's
-ring, a bullet, the avatar), the inquiry dialog included. The footer is 1033lenox.com's in every look: columns of
-two small capital links (Home and the modules the community has on), one contact line, credit, copyright. Every value is in `landing.css`, keyed on the nearest theme class, so a
-community page with its own theme gets the same drawing.
+ring, a bullet, the avatar), the inquiry dialog included. Every value is in `landing.css`, keyed on the nearest
+theme class, so a community page with its own theme gets the same drawing.
+
+## Links and the footer
+
+The public site links only to public things. `publicSiteLinks(org, slug, viewer)` in
+`core/shared/landing/public-links.ts` (pure, `tests/shared/public-site-links.test.ts`) decides them:
+
+| Link | When |
+|---|---|
+| Home | Always |
+| Board | The landing shows the board (`show_board` not false and the board block on) |
+| Each public page | Every entry of `page_menu` (visibility public, nav slot `public_menu`), in order, by title |
+| Login | Signed out, last and alone |
+| My portal | Signed in and a member, in Login's place |
+| Request access | Signed in but not a member, in Login's place, to `/{slug}/request-join` |
+
+The footer is 1033lenox.com's drawing in every look: centered columns of two small capital links, one contact
+line, the property-management line, Privacy and Terms, the copyright. It holds no link to a member page. The
+menu drawer (Classic, Luxury) holds the page's sections and public pages plus the sign-in, request-access and
+create-account actions; the dock (Modern) holds sections, public pages and one login action. Neither lists a
+locked member page (`portalLinks`, `lockHref` and the footer's `member` prop are gone). The footer's
+"powered by HOA Connect" credit shows only where the residents section below does not.
+
+## For every resident
+
+HOA Connect's own section above the footer on every public site: the landing (after the last block, a Closing
+too) and every public community page. It is not a block: not in the builder's list, not movable, not
+removable, no section number, and no admin control over it (an open income idea: hiding it, with the credit,
+as a paid option). The builder's preview draws it, so the admin sees the real page.
+
+- **Copy and rules** are in `core/shared/landing/resident-features.ts` (pure,
+  `tests/shared/resident-features.test.ts`); it is drawn by `app/components/Org/Landing/LandingResidents.vue`,
+  styled by `.landing-residents*` in `landing.css`.
+- **Tiles**: an icon, a two or three word name and one plain line, not links, one for each feature the
+  community has on, in this order: payments, documents, meetings, requests, rules, polls, directory, projects,
+  `ai_ask`. Read through `orgWithLockedKeys` and `featureIsOn`, so a locked feature never shows. At most eight;
+  **fewer than three on and the section is not drawn.** (The plan's "announcements" has no feature key and is
+  not listed; its "Ask the HOA" is `ai_ask`.)
+- **Words**: the label ("For every resident", or the community's own noun), title and line are the same on
+  every site, with the name and noun filled in (`residentsCopy`).
+- **One button**: Resident login (signed out), Request access (signed in, not a member). A member never sees
+  the section (`residentsSectionDraws`). Under the tiles, small: "powered by HOA Connect".
+- **Looks**: Classic and Luxury, a tinted band with tiles on the page's ground; Modern, one ground with
+  tracked-capital tile names. Square corners; four columns wide, two at phone width. After a Closing (dark in
+  every look) it follows on the look's own ground.
+- **Contrast**: checked on every text node of the section and the footer in all six looks, with and without
+  the gold palette, at 1440 and 390 wide (2026-12-18): all at least 4.5:1 except white on the filled button
+  with the gold palette (about 2.2:1), the same button used across the site; whether to darken it is Peter's
+  open call. The label inside the section and the footer's current-page link use plain text colors so they
+  hold on every ground.
+- **Motion**: only the shared scroll-in, which `prefers-reduced-motion` and the still preview switch off.
 
 ## What the code decides, not the admin
 
