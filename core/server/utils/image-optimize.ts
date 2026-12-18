@@ -137,3 +137,55 @@ export async function imageDimensions(bytes: Buffer): Promise<{ width: number; h
     return null;
   }
 }
+
+export type ImageTone = "light" | "dark";
+
+/** Relative luminance below this reads as a dark photo (floating controls go light). */
+const DARK_BELOW = 0.4;
+
+function linear(c: number): number {
+  const s = c / 255;
+  return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+}
+
+/**
+ * Whether a photo is `light` or `dark` where floating controls sit: the top and
+ * bottom thirds of the picture. Measured on a 64px thumbnail as the relative
+ * luminance of those bands' mean colour; dark is below 0.4. Transparency is
+ * flattened onto white. Null when the bytes can't be read.
+ */
+export async function imageTone(bytes: Buffer): Promise<ImageTone | null> {
+  try {
+    const { data, info } = await sharp(bytes, { failOn: "none" })
+      .rotate()
+      .resize({ width: 64, height: 64, fit: "inside" })
+      .flatten({ background: "#ffffff" })
+      .removeAlpha()
+      .toColourspace("srgb")
+      .raw()
+      .toBuffer({ resolveWithObject: true });
+    const { width, height } = info;
+    if (!width || !height) return null;
+    const band = Math.max(1, Math.floor(height / 3));
+    const sum: [number, number, number] = [0, 0, 0];
+    let n = 0;
+    const rows = [
+      ...Array.from({ length: band }, (_, i) => i),
+      ...Array.from({ length: band }, (_, i) => height - 1 - i),
+    ];
+    for (const y of rows) {
+      for (let x = 0; x < width; x++) {
+        const o = (y * width + x) * 3;
+        sum[0] += data[o] ?? 0;
+        sum[1] += data[o + 1] ?? 0;
+        sum[2] += data[o + 2] ?? 0;
+        n++;
+      }
+    }
+    const [r = 0, g = 0, b = 0] = sum.map((v) => v / n);
+    const lum = 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b);
+    return lum < DARK_BELOW ? "dark" : "light";
+  } catch {
+    return null;
+  }
+}

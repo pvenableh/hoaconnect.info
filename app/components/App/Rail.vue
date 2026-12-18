@@ -18,6 +18,8 @@ import type { NavAppId } from "#core/shared/nav/registry";
 import { onRowKeydown } from "#core/app/utils/list-keys";
 import { useRailMagnify } from "#core/app/composables/useRailMagnify";
 import { useGlassLight } from "#core/app/composables/useGlassLight";
+import { useGlassTone } from "#core/app/composables/useGlassTone";
+import { useGlassLens } from "#core/app/composables/useGlassLens";
 import { useSlidingThumb } from "#core/app/composables/useSlidingThumb";
 import { Tooltip, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 
@@ -96,6 +98,11 @@ const { magnify, reset, onPointerMove, pillStyle, linkStyle, chipStyle } = useRa
 );
 // ── The light on the glass's rim follows the mouse (useGlassLight) ──────────
 const { onLightMove, onLightLeave } = useGlassLight(railEl);
+// Over a photo the pill wears the opposite ink (useGlassTone, P4).
+useGlassTone(railEl);
+// Edge refraction (Chromium, Full glass); plain blur while the chips magnify,
+// since the pill resizes every frame (P9).
+useGlassLens(railEl, { paused: () => !!pillStyle.value });
 function onRailMove(e: PointerEvent) {
   onPointerMove(e);
   onLightMove(e);

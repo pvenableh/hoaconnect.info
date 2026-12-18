@@ -1,7 +1,7 @@
 import { readItems, readItem } from "@directus/sdk";
 import { withInvitedTenants } from "#core/server/utils/lease-requests";
 import { normalizeUnitLinkType } from "#core/shared/members/residency";
-import { withVehicleSpace } from "#core/shared/spaces/vehicles";
+import { withImageTone, withVehicleSpace } from "#core/shared/spaces/vehicles";
 import { VEHICLE_SPACE_FIELDS } from "#core/server/utils/vehicle-space";
 
 /**
@@ -142,7 +142,7 @@ export default defineEventHandler(async (event) => {
     directus.request(
       readItems("hoa_pets", {
         filter: { unit_id: { _eq: unitId }, organization: { _eq: orgId } },
-        fields: ["id", "name", "type", "breed", "weight", "image", "status", "start_date", "end_date", { member_id: ["id", "first_name", "last_name"] }],
+        fields: ["id", "name", "type", "breed", "weight", "image.id" as "image", "image.tone" as "image", "status", "start_date", "end_date", { member_id: ["id", "first_name", "last_name"] }],
         sort: ["end_date", "name"],
         limit: -1,
       })
@@ -150,7 +150,7 @@ export default defineEventHandler(async (event) => {
     directus.request(
       readItems("hoa_vehicles", {
         filter: { unit_id: { _eq: unitId }, organization: { _eq: orgId } },
-        fields: ["id", "make", "model", "color", "year", "license_plate", "image", "status", "start_date", "end_date", "unit_id",
+        fields: ["id", "make", "model", "color", "year", "license_plate", "image.id" as "image", "image.tone" as "image", "status", "start_date", "end_date", "unit_id",
           // Dotted, as the other space reads name them; the SDK's field type has no dotted paths.
           ...(VEHICLE_SPACE_FIELDS as unknown as "space"[]),
           { member_id: ["id", "first_name", "last_name"] }],
@@ -189,7 +189,7 @@ export default defineEventHandler(async (event) => {
       ...(admin.isAdmin ? { account_number: unit.account_number ?? null } : {}),
     },
     occupants: visible(occupants as any),
-    pets: visible(pets as any),
+    pets: visible(pets as any).map((p: any) => withImageTone(p)),
     vehicles: visible(vehicles as any).map((v: any) => withVehicleSpace(v, occupiesNow ? [unitId] : [])),
     // A tenant an owner's report invited shows by name until they join.
     leases: await withInvitedTenants(orgId, visible(leases as any) as Array<{ id: string; tenant?: unknown }>, { withEmail: admin.isAdmin }),

@@ -127,7 +127,6 @@ const hubCrumb = computed(() => {
   return hub && pageLabel.value && hub !== pageLabel.value ? hub : null;
 });
 const showChromeTitle = computed(() => hasOutlet.value && titleCollapsed.value && !!pageLabel.value);
-const earnedRule = computed(() => hasOutlet.value);
 const scrollToTop = () => {
   const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   window.scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" });
@@ -271,8 +270,7 @@ const userAvatarUrl = computed(() => {
 <template>
   <nav
     ref="navEl"
-    class="app-nav glass-bar sticky top-0 z-40 border-b"
-    :class="earnedRule ? ['app-nav--earned', { 'app-nav--ruled': titleCollapsed }] : 't-border'"
+    class="app-nav lg-edge sticky top-0 z-40"
     aria-label="Header"
     data-app-nav
   >
@@ -384,6 +382,7 @@ const userAvatarUrl = computed(() => {
                shortcut is in its tooltip where there is a pointer to show it. -->
           <TooltipProvider v-if="isOnOrgPage" :delay-duration="300">
             <Tooltip>
+              <AppGlassCapsule>
               <TooltipTrigger as-child>
                 <button
                   type="button"
@@ -396,6 +395,7 @@ const userAvatarUrl = computed(() => {
                   <Icon name="i-lucide-search" class="size-5" />
                 </button>
               </TooltipTrigger>
+              </AppGlassCapsule>
               <AppTooltipContent side="bottom" :side-offset="6" class="app-nav__search-tip z-[70]">
                 {{ showAsk ? "Search or ask" : "Search" }}
                 <kbd class="app-nav__kbd text-xs [@media(pointer:coarse)]:hidden">{{ spotlightShortcut }}</kbd>
@@ -460,11 +460,11 @@ const userAvatarUrl = computed(() => {
    edge to edge under a side notch, its content inside a 0.75 / 1 / 1.5rem
    gutter (useChromeHeight measures it into --app-nav-h).
    `--chrome-btn` / `--chrome-face` are the chrome contract: the org switcher,
-   "+", search and the avatar share a 34px box with a 28px face
+   "+", search and the avatar share a 40px glass capsule (36 on a phone) with a 32px face
    inside it (OrgSelector, App/CreateMenu, App/AccountMenu read them). */
 .app-nav {
-  --chrome-btn: 34px;
-  --chrome-face: 28px;
+  --chrome-btn: 40px;
+  --chrome-face: 32px;
   min-height: calc(56px + var(--safe-top));
   display: flex;
   flex-direction: column;
@@ -540,16 +540,10 @@ const userAvatarUrl = computed(() => {
   }
 }
 
-/* The earned rule: in the workspace the hairline appears only once content is
-   scrolling under the bar. `border-b` stays on so the box never changes size —
-   only the colour moves. */
-.app-nav--earned {
-  border-bottom-color: transparent;
-  transition: border-bottom-color var(--motion-base, 240ms) ease;
-}
-.app-nav--earned.app-nav--ruled {
-  border-bottom-color: var(--theme-border-primary);
-}
+/* The floating bar (plan P8): no full-width pane. The wordmark sits on the
+   scroll-edge fade (`.lg-edge`, earnest-ui.css); search, "+" and the avatar are
+   regular-glass capsules (App/GlassCapsule.vue). The nav keeps its height in
+   the flow, so --app-nav-h still clears sticky headers. */
 
 /* The centre: the name over the page line, one column that truncates inside
    its cap, so neither line can run under the controls. */
@@ -607,6 +601,12 @@ const userAvatarUrl = computed(() => {
    for a moment (8.3). Each rule's transition is the one used on the way INTO
    that state. */
 @media (max-width: 639.98px) {
+  /* A phone keeps the capsules a touch smaller, so the name between them keeps
+     its room (--nav-side is three of them); the hit area stays --target-min. */
+  .app-nav {
+    --chrome-btn: 36px;
+    --chrome-face: 30px;
+  }
   .app-nav__centre {
     display: grid;
     grid-template-columns: minmax(0, 1fr);

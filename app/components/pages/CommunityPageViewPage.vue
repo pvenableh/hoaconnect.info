@@ -47,7 +47,7 @@ const imageOf = (id: string) => props.imageUrl(id, 1600);
         </span>
         <span v-if="editHref && page.status === 'draft'" data-testid="page-draft">Draft: only editors see this</span>
       </p>
-      <img v-if="page.cover" :src="imageUrl(page.cover.id, 1600)" alt="" class="w-full aspect-[21/9] object-cover rounded-xl" />
+      <img v-if="page.cover" :src="imageUrl(page.cover.id, 1600)" :data-tone="page.cover.tone ?? undefined" alt="" class="w-full aspect-[21/9] object-cover rounded-xl" />
     </PageContainer>
     <div class="page-workspace-scale">
       <PageBlocksBody :blocks="read.blocks" :image-url="imageOf" />

@@ -62,10 +62,16 @@ describe("shell hit areas", () => {
     expect(linkStyle).not.toMatch(/scale\(/);
   });
 
-  it("the header's controls share Earnest's 34px box at every width and keep the target minimum", () => {
+  it("the header's controls share one glass capsule box (40px, 36 on a phone) and keep the target minimum", () => {
     const nav = readFileSync("app/components/App/Nav.vue", "utf8");
-    expect(nav).toMatch(/--chrome-btn:\s*34px/);
-    expect(nav).toMatch(/--chrome-face:\s*28px/);
+    expect(nav).toMatch(/--chrome-btn:\s*40px/);
+    expect(nav).toMatch(/--chrome-face:\s*32px/);
+    expect(nav).toMatch(/--chrome-btn:\s*36px/);
+    // P8: search, "+" and the avatar each sit in a regular-glass capsule that adapts over photos.
+    expect(nav).toMatch(/<AppGlassCapsule>/);
+    const capsule = readFileSync("app/components/App/GlassCapsule.vue", "utf8");
+    expect(capsule).toMatch(/class="app-glass-capsule lg lg-press"/);
+    expect(capsule).toMatch(/useGlassTone\(el\)/);
     expect(nav).toMatch(/min-height:\s*calc\(56px \+ var\(--safe-top\)\)/);
     // Centred at every width: equal side tracks, the centre capped between them.
     expect(nav).toMatch(/grid-template-columns:\s*1fr auto 1fr/);

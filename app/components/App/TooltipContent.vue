@@ -26,7 +26,7 @@ const props = defineProps<{
 
 <template>
   <TooltipContent
-    :class="cn('glass-surface glass-surface--strong text-foreground rounded-lg [&>span:has(>svg)]:hidden', props.class)"
+    :class="cn('lg lg--thick chrome-float relative text-foreground rounded-[16px] border-0 [&>span:has(>svg)]:hidden', props.class)"
   >
     <slot />
   </TooltipContent>

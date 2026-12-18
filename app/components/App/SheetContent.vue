@@ -42,7 +42,7 @@ const flatEdge: Record<SheetSide, string> = {
 <template>
   <SheetContent
     :side="props.side"
-    :class="cn('glass-surface glass-surface--strong block p-6', flatEdge[props.side], props.class)"
+    :class="cn('lg lg--thick relative block rounded-[32px] border-0 p-[20px]', flatEdge[props.side], props.class)"
   >
     <slot />
   </SheetContent>

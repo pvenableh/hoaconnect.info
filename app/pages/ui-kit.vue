@@ -444,12 +444,12 @@ const kitSearch = async (q: string) => {
 
 // allow-glass-chrome: the kit's swatches of each material, glass ones included
 const materials = [
-  { cls: "glass-surface", label: "glass-surface" },
-  { cls: "glass-surface glass-surface--strong", label: "--strong" },
+  { cls: "lg lg--clear", label: "lg--clear (glyphs only)" },
+  { cls: "lg", label: "lg (regular)" },
+  { cls: "lg lg--thick", label: "lg--thick (text)" },
   { cls: "ios-card", label: "ios-card (solid)" },
   { cls: "ios-card card-attention", label: "card-attention" },
   { cls: "glass-edge", label: "glass-edge" },
-  { cls: "glass glass-edge", label: "glass" }, // allow-glass-chrome: a swatch
   { cls: "glass-active-thumb", label: "active-thumb" },
 ];
 </script>
@@ -569,8 +569,9 @@ const materials = [
       <section data-kit="materials">
         <h2 class="type-section">Materials</h2>
         <p class="type-body">
-          Four materials, neutral by default. Bar, menu and sheet are glass;
-          solid is every content card. Shown in light and dark over the same ground.
+          One glass in three thicknesses, neutral by default: clear carries glyphs
+          only, regular carries glyphs and primary text, thick carries every line of
+          text. Solid is every content card. Shown in light and dark over the same ground.
         </p>
         <div class="grid gap-4 sm:grid-cols-2 mt-3">
           <div
@@ -582,14 +583,14 @@ const materials = [
             style="background: linear-gradient(135deg, var(--theme-bg), var(--theme-bg-elevated) 60%, var(--theme-bg));"
           >
             <div
-              v-for="m in ['bar', 'menu', 'sheet', 'solid']"
+              v-for="m in ['lg lg--clear', 'lg', 'lg--thick', 'ios-card']"
               :key="m"
-              :class="`material-${m}`"
+              :class="m === 'lg--thick' ? 'lg lg--thick' : m"
               :data-material="m"
               class="p-3 text-sm"
               style="border-radius: var(--r-3); color: var(--theme-text-primary);"
             >
-              material-{{ m }}
+              {{ m }}
             </div>
           </div>
         </div>
@@ -838,7 +839,7 @@ const materials = [
               page's own form via <code>?new=</code>.
             </p>
             <!-- allow-glass-chrome: the kit draws the "+ New" menu as it appears -->
-            <ul class="glass-surface glass-surface--strong rounded-2xl p-2 grid grid-cols-2 gap-0.5" data-kit="create-verbs">
+            <ul class="lg lg--thick rounded-2xl p-2 grid grid-cols-2 gap-0.5" data-kit="create-verbs">
               <li v-for="v in kitVerbs" :key="v.id" class="flex items-center gap-2.5 rounded-lg px-2.5 py-2">
                 <Icon :name="v.icon" class="size-4 text-muted-foreground" />
                 <span class="text-sm">{{ v.label }}</span>

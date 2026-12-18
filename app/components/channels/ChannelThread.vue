@@ -712,7 +712,7 @@ onBeforeUnmount(() => {
           <!-- allow-glass-chrome: a popover over the thread -->
           <div
             v-if="showSearch"
-            class="glass-surface glass-surface--strong absolute right-0 top-11 z-20 w-80 max-w-[calc(100vw-1.5rem)] p-3"
+            class="lg lg--thick rounded-2xl absolute right-0 top-11 z-20 w-80 max-w-[calc(100vw-1.5rem)] p-3"
           >
             <AppInput v-model="searchQuery" placeholder="Search messages…" autofocus />
             <div class="mt-2 max-h-72 overflow-y-auto">

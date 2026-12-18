@@ -1,7 +1,5 @@
 <!--
-  AppPopoverContent — a popover pane: floating chrome, the opaque
-  elevation step (`chrome-float`) on the strong glass, so it reads over whatever
-  it opens above.
+  AppPopoverContent — a popover pane: floating chrome, thick Liquid Glass (`.lg .lg--thick`), see-through at 88%.
 
   The stock shadcn-vue <PopoverContent> (left as shipped in app/components/ui/, so it can
   be updated by re-pulling it) wearing the workspace material. `.glass-surface`
@@ -23,7 +21,7 @@ const props = defineProps<{
 </script>
 
 <template>
-  <PopoverContent :class="cn('glass-surface glass-surface--strong chrome-float rounded-xl', props.class)">
+  <PopoverContent :class="cn('lg lg--thick chrome-float relative rounded-[24px] border-0 p-[8px]', props.class)">
     <slot />
   </PopoverContent>
 </template>

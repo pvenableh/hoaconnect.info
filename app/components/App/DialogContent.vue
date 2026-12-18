@@ -1,5 +1,5 @@
 <!--
-  AppDialogContent — a dialog pane: the strong glass. The overlay
+  AppDialogContent — a dialog pane: thick Liquid Glass (`.lg .lg--thick`), radius 32, padding 20. The overlay
   behind it gets its glass from the stock data-slot (earnest-ui.css), since the
   stock DialogContent renders it inside itself.
 
@@ -32,7 +32,7 @@ function hold(e: Event) {
 
 <template>
   <DialogContent
-    :class="cn('glass-surface glass-surface--strong rounded-2xl', props.class)"
+    :class="cn('lg lg--thick relative rounded-[32px] border-0 p-[20px]', props.class)"
     data-saving-scope
     @escape-key-down="hold"
     @interact-outside="hold"

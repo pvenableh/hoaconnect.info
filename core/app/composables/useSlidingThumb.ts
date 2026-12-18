@@ -24,6 +24,12 @@ export interface SlidingThumbOptions {
    * Default on; a no-op under reduced motion, where the thumb just moves.
    */
   liquid?: boolean;
+  /**
+   * Size the thumb with `scaleX` on a 1px element instead of `width`, so the
+   * slide is transform-only. For a thumb with square ends (the tab line's 2px
+   * bar); a capsule would stretch its rounded ends.
+   */
+  scaleWidth?: boolean;
 }
 
 export function useSlidingThumb(
@@ -96,11 +102,20 @@ export function useSlidingThumb(
   }
 
   /** Bind to the thumb element. Transform-only, so it animates on the compositor. */
-  const thumbStyle = computed<CSSProperties>(() => ({
-    transform: `translate3d(${offset.value}px, 0, 0)`,
-    width: `${width.value}px`,
-    opacity: measured.value ? 1 : 0,
-  }));
+  const thumbStyle = computed<CSSProperties>(() =>
+    options.scaleWidth
+      ? {
+          transform: `translate3d(${offset.value}px, 0, 0) scaleX(${width.value})`,
+          transformOrigin: "0 0",
+          width: "1px",
+          opacity: measured.value ? 1 : 0,
+        }
+      : {
+          transform: `translate3d(${offset.value}px, 0, 0)`,
+          width: `${width.value}px`,
+          opacity: measured.value ? 1 : 0,
+        },
+  );
 
   let ro: ResizeObserver | null = null;
 

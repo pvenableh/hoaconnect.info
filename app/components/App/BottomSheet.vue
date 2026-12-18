@@ -701,7 +701,7 @@ const backdropStyle = computed(() => ({
       <FocusScope as-child trapped loop @mount-auto-focus="onMountAutoFocus">
       <div
         ref="sheetEl"
-        class="sheet__panel glass-surface glass-surface--strong"
+        class="sheet__panel lg lg--thick"
         :class="{ 'sheet__panel--dragging': dragging }"
         :style="sheetStyle"
         role="dialog"
@@ -794,7 +794,7 @@ const backdropStyle = computed(() => ({
   display: flex;
   flex-direction: column;
   /* Rounded at the top only — the sheet is attached to the bottom edge. */
-  border-radius: 1rem 1rem 0 0;
+  border-radius: 32px 32px 0 0;
   /* `backwards`, not `both`: a filled animation outranks the inline transform,
      so once the rise ends the drag must own `transform`. */
   animation: sheet-rise 400ms var(--spring-out) backwards;
@@ -864,11 +864,10 @@ const backdropStyle = computed(() => ({
   padding-bottom: 0;
   max-width: 32rem;
   /* Concentric all the way round, since it is no longer attached to an edge. */
-  border-radius: 1rem;
-  /* Scale-and-fade from the center reads as "this belongs to the page you are
-     on", where a rise from the bottom edge would imply a direction it did not
-     come from. */
-  animation: dialog-pop 240ms var(--spring-out) backwards;
+  border-radius: 32px;
+  /* Liquid Glass v2 (P7): every dialog rises 40px and grows from 0.9 on the
+     spring, the same as the Reka dialogs (earnest-ui.css, "P7: dialogs rise"). */
+  animation: dialog-pop var(--spring-lift-ms, 540ms) var(--spring-lift, var(--spring-out)) backwards;
 }
 .sheet--dialog .sheet__header {
   padding-top: 1.25rem;
@@ -899,7 +898,7 @@ const backdropStyle = computed(() => ({
 }
 
 @keyframes dialog-pop {
-  from { opacity: 0; transform: translate3d(0, 8px, 0) scale(0.97); }
+  from { opacity: 0; transform: translate3d(0, 40px, 0) scale(0.9); }
   to   { opacity: 1; transform: none; }
 }
 
@@ -929,7 +928,7 @@ const backdropStyle = computed(() => ({
 }
 @keyframes dialog-pop-out {
   from { opacity: 1; transform: none; }
-  to   { opacity: 0; transform: translate3d(0, 6px, 0) scale(0.97); }
+  to   { opacity: 0; transform: translate3d(0, 40px, 0) scale(0.9); }
 }
 /* Thrown out by hand: the inline transform is already carrying it off-screen on
    the spring, so a keyframe here would fight it and snap. */

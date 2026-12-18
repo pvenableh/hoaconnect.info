@@ -31,9 +31,11 @@
       Maintenance Mode - This content is hidden from public visitors
     </div>
 
-    <!-- Hero Section -->
+    <!-- Hero Section. data-tone="dark": the cinematic scrim below makes the
+         hero dark whatever the photo, so the dock wears the light-on-dark ink here. -->
     <section
       ref="heroSection"
+      data-tone="dark"
       class="relative min-h-screen flex items-center justify-center flex-col bg-cover bg-center bg-no-repeat overflow-hidden"
       :style="
         organization?.hero?.background_image
@@ -152,7 +154,7 @@
           class="hero-fade flex flex-col items-center gap-4 mt-9"
         >
           <!-- Signed-in resident -->
-          <a v-if="user" href="/dashboard" class="landing-cta">
+          <a v-if="user" ref="heroCta" href="/dashboard" class="landing-cta" @pointermove="onCtaMove" @pointerleave="onCtaLeave">
             <Icon name="lucide:layout-dashboard" class="w-4 h-4" />
             {{ memberNoun.singular }} Portal
           </a>
@@ -160,7 +162,7 @@
           <!-- Public visitor: one primary CTA (login), the rest as quiet,
                tracked-out text links to cut button clutter. -->
           <template v-else>
-            <a href="/auth/login" class="landing-cta">
+            <a ref="heroCta" href="/auth/login" class="landing-cta" @pointermove="onCtaMove" @pointerleave="onCtaLeave">
               <Icon name="lucide:log-in" class="w-4 h-4" />
               {{ memberNoun.singular }} Login
             </a>
@@ -284,6 +286,7 @@
 </template>
 
 <script setup>
+import { useGlassLight } from "#core/app/composables/useGlassLight";
 import { normalizeLandingConfig } from "#core/shared/utils/landing";
 import { orgMemberNoun } from "#core/shared/utils/terminology";
 import OrgLandingNav from "./Landing/LandingNav.vue";
@@ -387,6 +390,10 @@ const onScroll = () => {
 // ---- Scroll reveal (hero entrance is pure CSS; see .hero-fade in landing.css) ----
 const rootEl = ref(null);
 const heroSection = ref(null);
+// Modern's glass: the hero's primary button is the one page control whose rim
+// light moves (the dock is the other); the rest rest top left.
+const heroCta = ref(null);
+const { onLightMove: onCtaMove, onLightLeave: onCtaLeave } = useGlassLight(heroCta);
 let revealCtx = null; // GSAP context, reverted on unmount
 onMounted(() => {
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;

@@ -40,6 +40,8 @@ export interface IdeaImageOut {
   readonly width: number | null;
   readonly height: number | null;
   readonly sort: number;
+  /** "light" or "dark", measured at upload; null when not measured. */
+  readonly tone?: "light" | "dark" | null;
 }
 
 export interface IdeaLinkOut {
@@ -162,7 +164,7 @@ function authorOf(ref: UserRef): IdeaAuthorOut | null {
 export function ideaImagesOut(rows: readonly any[] | undefined, ideaId?: string): IdeaImageOut[] {
   return (rows ?? [])
     .filter((j) => !ideaId || refId(j?.hoa_ideas_id) === ideaId)
-    .map((j) => {
+    .map((j): IdeaImageOut | null => {
       const f = j?.directus_files_id;
       const id = refId(f);
       if (!id) return null;
@@ -173,6 +175,7 @@ export function ideaImagesOut(rows: readonly any[] | undefined, ideaId?: string)
         width: (file as any).width == null ? null : num((file as any).width),
         height: (file as any).height == null ? null : num((file as any).height),
         sort: num(j?.sort),
+        tone: (file as any).tone === "light" || (file as any).tone === "dark" ? (file as any).tone : null,
       };
     })
     .filter((x): x is IdeaImageOut => !!x)

@@ -32,7 +32,7 @@
           :breakpoints="{ 768: { slidesPerView: 1.6, spaceBetween: 24 } }"
           class="landing-gallery"
         >
-          <SwiperSlide v-for="(img, i) in images" :key="i" class="landing-gallery__slide">
+          <SwiperSlide v-for="(img, i) in images" :key="i" class="landing-gallery__slide" :data-tone="img.tone || undefined">
             <img
               :src="imgUrl(img.id)"
               :alt="img.title || `${organizationName} — image ${i + 1}`"

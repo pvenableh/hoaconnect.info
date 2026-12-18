@@ -459,7 +459,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
           <!-- allow-glass-chrome: the assistant is a panel over the page -->
           <aside
             v-if="isOpen"
-            class="absolute inset-0 flex flex-col glass-ultra"
+            class="absolute inset-0 flex flex-col lg lg--thick"
           >
             <!-- Header -->
             <div class="flex items-center justify-between px-4 h-14 border-b t-border shrink-0">

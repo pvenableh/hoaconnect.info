@@ -29,7 +29,7 @@ import { findCssColors, styleBlocks } from "./lib/audit-matchers";
  * the bell, the App Library and the header's chat and assistant buttons are
  * gone; the avatar's menu and the phone's dock are on type and colour tokens.
  */
-const BASELINE = 163;
+const BASELINE = 126;
 
 const findings: Finding[] = [];
 let allowed = 0;

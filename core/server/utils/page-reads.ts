@@ -31,7 +31,7 @@ import {
 
 export const PAGE_FIELDS = [
   "id", "organization", "title", "slug", "intro",
-  "cover.id", "cover.type", "cover.width", "cover.height", "cover.filesize",
+  "cover.id", "cover.type", "cover.width", "cover.height", "cover.filesize", "cover.tone",
   "visibility", "status", "nav_slot", "nav_icon", "blocks", "sort", "published_at",
   "date_created", "date_updated",
   "user_created.id", "user_created.first_name", "user_created.last_name",
@@ -113,6 +113,7 @@ export interface PageCoverOut {
   readonly id: string;
   readonly width: number | null;
   readonly height: number | null;
+  readonly tone?: "light" | "dark" | null;
 }
 
 /** What a pages list and the pinned entries show: no body, no status, no author. */
@@ -143,7 +144,7 @@ export function coverOut(cover: unknown): PageCoverOut | null {
   if (!id) return null;
   const c = cover && typeof cover === "object" ? (cover as Record<string, unknown>) : {};
   const n = (v: unknown) => (v == null || v === "" || !Number.isFinite(Number(v)) ? null : Number(v));
-  return { id, width: n(c.width), height: n(c.height) };
+  return { id, width: n(c.width), height: n(c.height), tone: c.tone === "light" || c.tone === "dark" ? c.tone : null };
 }
 
 export function pageListItemOut(row: any): PageListItemOut {

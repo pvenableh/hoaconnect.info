@@ -118,7 +118,7 @@ const VOTE_FIELDS = [
   "date_created", "date_updated",
 ] as const;
 const LOG_FIELDS = ["poll", "unit", "member.id", "member.first_name", "member.last_name", "action", "option_ids", "at"] as const;
-const COVER_FIELDS = ["cover_image.id", "cover_image.type", "cover_image.title", "cover_image.filename_download", "cover_image.width", "cover_image.height"] as const;
+const COVER_FIELDS = ["cover_image.id", "cover_image.type", "cover_image.title", "cover_image.filename_download", "cover_image.width", "cover_image.height", "cover_image.tone"] as const;
 
 export const hasLiveRefs = (refs: PageBlockRefs): boolean =>
   refs.polls.length + refs.ideaCategories.length + refs.documentCategories.length + refs.documentFolders.length + refs.maps.length > 0 ||

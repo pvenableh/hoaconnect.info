@@ -40,7 +40,7 @@ describe("GET /api/public/pages/:orgSlug/:pageSlug", () => {
       slug: "about",
       title: "About the building",
       intro: "Who we are.",
-      cover: { id: FILE.cover, width: 1200, height: 800 },
+      cover: { id: FILE.cover, width: 1200, height: 800, tone: null },
       nav_slot: "public_menu",
       nav_icon: null,
       published_at: "2026-11-01T00:00:00.000Z",

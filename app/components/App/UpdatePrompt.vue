@@ -34,7 +34,7 @@ const show = computed(() => updateAvailable.value && !dismissed.value);
     <Transition name="update-prompt">
       <div
         v-if="show"
-        class="app-update-prompt glass-surface glass-surface--strong"
+        class="app-update-prompt lg lg--thick"
         role="status"
         aria-live="polite"
       >

@@ -18,6 +18,7 @@ import {
   assertAdmin,
   getDescendantFolderIds,
 } from "#core/server/utils/org-storage";
+import { writeFileTone } from "#core/server/utils/file-tone";
 import { optimizeImageBuffer } from "#core/server/utils/image-optimize";
 import { addOrgStorageUsage } from "#core/server/utils/storage-enforcement";
 import { NOT_GOVERNING_FILE } from "#core/shared/governing/files";
@@ -85,7 +86,10 @@ export default defineEventHandler(async (event) => {
         headers: { Authorization: `Bearer ${token}` },
         body: form,
       });
-      if (patch.ok) reclaimedBytes += before - result.bytes.length;
+      if (patch.ok) {
+        reclaimedBytes += before - result.bytes.length;
+        await writeFileTone(file.id, result.bytes, result.type);
+      }
     } catch (err) {
       console.error("[storage/optimize-sweep] failed for", file.id, (err as Error).message);
     }

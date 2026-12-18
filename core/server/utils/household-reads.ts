@@ -25,7 +25,7 @@ import { currentUnitsInOrg, type UnitLink } from "#core/shared/units/record-writ
 import { ownedUnitsInOrg, type OwnerUnitLink } from "#core/shared/units/lease-requests";
 import { currentUnitIds } from "#core/shared/spaces/access";
 import { refId } from "#core/shared/spaces/records";
-import { withVehicleSpace } from "#core/shared/spaces/vehicles";
+import { withImageTone, withVehicleSpace } from "#core/shared/spaces/vehicles";
 import type { BatchSpec } from "./directus-graphql";
 import { VEHICLE_SPACE_FIELDS } from "./vehicle-space";
 
@@ -55,14 +55,14 @@ export function householdSpecs(orgId: string, who: HouseholdMember) {
     hh_vehicles: {
       collection: "hoa_vehicles",
       filter: { member_id: member, status: { _neq: "archived" } },
-      fields: ["id", "make", "model", "color", "year", "license_plate", "image", "unit_id", ...VEHICLE_SPACE_FIELDS],
+      fields: ["id", "make", "model", "color", "year", "license_plate", "image.id", "image.tone", "unit_id", ...VEHICLE_SPACE_FIELDS],
       sort: ["make"],
       limit: 100,
     },
     hh_pets: {
       collection: "hoa_pets",
       filter: { member_id: member, status: { _neq: "archived" } },
-      fields: ["id", "name", "type", "breed", "weight", "image"],
+      fields: ["id", "name", "type", "breed", "weight", "image.id", "image.tone"],
       sort: ["name"],
       limit: 100,
     },
@@ -111,7 +111,7 @@ export function householdFrom(rows: HouseholdRows, orgId: string, today: string,
   return {
     member,
     vehicles: (rows.hh_vehicles ?? []).map((v: any) => withVehicleSpace(v, spaceUnits)),
-    pets: rows.hh_pets,
+    pets: (rows.hh_pets ?? []).map((p: any) => withImageTone(p)),
     pendingRequests: rows.hh_pending,
     units: currentUnitsInOrg(links, orgId, today),
     ownedUnits: ownedUnitsInOrg(links, memberRow?.member_type ?? null, orgId, today),

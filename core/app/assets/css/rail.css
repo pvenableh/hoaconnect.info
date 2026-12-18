@@ -1,10 +1,8 @@
 /* =============================================================================
    THE RAIL — the floating Liquid Glass bar (App/Rail.vue), and the public
    site's dock (Org/Landing/LandingDock.vue), which wears the same classes so
-   the two are one drawing. The pane is `.liquid-glass` (earnest-ui.css); the
-   magnification is useRailMagnify. PROTOTYPE: the app rail alone wears
-   Liquid Glass v2 (`.lg`, docs/liquid-glass-study.html) until a direction is
-   picked; the dock keeps `.liquid-glass`.
+   the two are one drawing. The pane is `.lg` (earnest-ui.css, Liquid Glass v2); the
+   magnification is useRailMagnify.
 ============================================================================= */
 /* Fixed at the bottom, centred on the room the page has: a docked inspector
    (≥1280px, --inspector-pad) takes the right of the window, so the pill centres
@@ -161,7 +159,7 @@
   color: var(--theme-text-primary);
 }
 .app-rail__item:hover .app-rail__chip {
-  background: var(--liquid-hover);
+  background: var(--lg-hover);
 }
 /* The open app: the lens, and the glyph takes the accent, deepened toward the
    text colour so it holds 3:1 on the glass whatever the accent. */
@@ -175,8 +173,8 @@
       color-mix(in srgb, var(--_accent) calc(16% * var(--glass-tint, 1)), transparent),
       color-mix(in srgb, var(--_accent) calc(16% * var(--glass-tint, 1)), transparent)
     ),
-    var(--liquid-lens);
-  box-shadow: var(--liquid-lens-rim);
+    var(--lg-lens);
+  box-shadow: var(--lg-lens-rim);
 }
 /* The App rail (`.app-rail--lens`): the lens is one capsule that slides to the
    open app (.app-rail__lens, useSlidingThumb), so the chip drops its own wash
@@ -207,8 +205,8 @@
       color-mix(in srgb, var(--_accent) calc(16% * var(--glass-tint, 1)), transparent),
       color-mix(in srgb, var(--_accent) calc(16% * var(--glass-tint, 1)), transparent)
     ),
-    var(--liquid-lens);
-  box-shadow: var(--liquid-lens-rim);
+    var(--lg-lens);
+  box-shadow: var(--lg-lens-rim);
 }
 .app-rail--lens .app-rail__item--on .app-rail__chip,
 .app-rail--lens .app-rail__item--on:hover .app-rail__chip {
@@ -224,8 +222,8 @@
       color-mix(in srgb, var(--_accent) calc(16% * var(--glass-tint, 1)), transparent),
       color-mix(in srgb, var(--_accent) calc(16% * var(--glass-tint, 1)), transparent)
     ),
-    var(--liquid-lens);
-  box-shadow: var(--liquid-lens-rim);
+    var(--lg-lens);
+  box-shadow: var(--lg-lens-rim);
 }
 /* The press (every `.lg` control): up 8% and brighter, on the house spring.
    `scale` is its own property, so it adds to the magnified chip's inline
@@ -292,7 +290,7 @@
   width: 34px;
   padding: 0;
   overflow: hidden;
-  box-shadow: var(--liquid-lens-rim);
+  box-shadow: var(--lg-lens-rim);
 }
 .app-rail__avatar {
   width: 100%;

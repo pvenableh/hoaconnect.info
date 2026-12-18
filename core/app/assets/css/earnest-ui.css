@@ -34,26 +34,6 @@
 .t-accent-app   { color: hsl(var(--app-accent-h) var(--app-accent-s) var(--app-accent-l)); }
 .t-bg-accent-app { background-color: hsl(var(--app-accent-h) var(--app-accent-s) var(--app-accent-l)); }
 
-/* =============================================================================
-   GLASS MATERIALS
-   Frosted surfaces composited over the active theme's elevated background.
-============================================================================= */
-.glass {
-	background: color-mix(in srgb, var(--theme-bg-elevated, #fff) 72%, transparent);
-	-webkit-backdrop-filter: saturate(180%) blur(20px);
-	backdrop-filter: saturate(180%) blur(20px);
-}
-/* 20px, not the 30px this used to carry. The glass budget caps blur at 20px, and
-   this tier is the one that most needs the cap: its only call site is the AI
-   panel's `absolute inset-0` surface, so it is a full-panel blur. It also loses
-   the least by obeying — the tiers differ in background opacity as much as in
-   blur, and at 85% you can barely see through this one anyway, so most of that
-   30px radius was being paid for and not seen. */
-.glass-ultra {
-	background: color-mix(in srgb, var(--theme-bg-elevated, #fff) 85%, transparent);
-	-webkit-backdrop-filter: saturate(200%) blur(20px);
-	backdrop-filter: saturate(200%) blur(20px);
-}
 
 /* =============================================================================
    LIQUID-GLASS EDGE SYSTEM — the refracted-rim material (ported from Earnest's
@@ -92,8 +72,6 @@
 	   script, so the first frame is right). The colour itself is
 	   --app-accent-*, resolved in core/shared/branding/accent.ts. */
 	--glass-tint: 0;
-	--glass-fill: 65%;        /* the card ground under glass-surface */
-	--glass-fill-strong: 78%; /* …and under glass-surface--strong */
 
 	/* THE SOLID CONTENT CARD (`.ios-card`). Not glass, and not accent-hued:
 	   content sits in the page, so it is opaque with the finish glass has — a
@@ -112,8 +90,6 @@
 }
 html[data-tint='on'] {
 	--glass-tint: 1;
-	--glass-fill: 72%;
-	--glass-fill-strong: 84%;
 }
 .dark {
 	--glass-rim-top: 0 0% 100% / 0.26;
@@ -174,11 +150,9 @@ html[data-tint='on'] {
  */
 .glass-edge,
 .glass-field,
-.glass-surface,
 .glass-active-thumb,
 [data-slot='toggle-group-item'][data-state='on'],
 [data-sonner-toast],
-.material-rail,
 .float-chrome,
 .chrome-back,
 .glass-btn-soft,
@@ -223,9 +197,9 @@ select,
 				hsl(var(--glass-rim-mid)) 45%,
 				hsl(var(--glass-rim-bottom)) 100%
 			);
-			-webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+			-webkit-mask: var(--lg-ring-mask);
 			-webkit-mask-composite: xor;
-			mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+			mask: var(--lg-ring-mask);
 			mask-composite: exclude;
 			pointer-events: none;
 		}
@@ -465,93 +439,19 @@ select,
    (`absolute right-0 top-11`) were laying out in the flow. The overlays (Dialog,
    Sheet, Popover, Dropdown, Select, Tooltip) wear this material too and are all
    `fixed`/portalled, so the default has to be overridable from a call site. */
-@layer components {
-	.glass-surface {
-		position: relative;
-		border-radius: 1rem;
-	}
-}
-.glass-surface {
-	--_h: var(--app-accent-h);
-	--_s: var(--app-accent-s);
-	/* Tint on: the person's colour across the pane. Tint off: --glass-tint is
-	   0, every stop's alpha with it, and the pane is clear. */
-	background:
-		linear-gradient(
-			135deg,
-			hsl(var(--_h) var(--_s) 60% / calc(0.10 * var(--glass-tint))) 0%,
-			hsl(var(--_h) var(--_s) 50% / calc(0.04 * var(--glass-tint))) 50%,
-			hsl(calc(var(--_h) + 35) var(--_s) 55% / calc(0.08 * var(--glass-tint))) 100%
-		),
-		color-mix(in srgb, var(--theme-card-bg, #fff) var(--glass-fill), transparent);
-	-webkit-backdrop-filter: blur(18px) saturate(140%);
-	backdrop-filter: blur(18px) saturate(140%);
-	border: 0;
-	box-shadow:
-		var(--glass-rim-shadow),
-		0 12px 32px -16px hsl(var(--_h) 40% 25% / 0.30),
-		0 2px 6px -2px hsl(var(--_h) 30% 20% / 0.10);
-	transition:
-		box-shadow var(--motion-base, 240ms) var(--spring),
-		transform var(--motion-base, 240ms) var(--spring);
-}
-.dark .glass-surface {
-	background:
-		linear-gradient(
-			135deg,
-			hsl(var(--_h) var(--_s) 65% / calc(0.14 * var(--glass-tint))) 0%,
-			hsl(var(--_h) var(--_s) 45% / calc(0.05 * var(--glass-tint))) 50%,
-			hsl(calc(var(--_h) + 35) var(--_s) 50% / calc(0.10 * var(--glass-tint))) 100%
-		),
-		color-mix(in srgb, var(--theme-card-bg, #1e2227) calc(var(--glass-fill) - 10%), transparent);
-	box-shadow:
-		var(--glass-rim-shadow),
-		0 16px 40px -16px hsl(0 0% 0% / 0.50),
-		0 2px 6px -2px hsl(0 0% 0% / 0.30);
-}
-.glass-surface--hoverable { cursor: pointer; }
-.glass-surface--hoverable:hover {
-	transform: translateY(-1px);
-	box-shadow:
-		0 1px 0 0 hsl(0 0% 100% / 0.14) inset,
-		0 18px 40px -16px hsl(var(--_h) 40% 25% / 0.40),
-		0 3px 8px -2px hsl(var(--_h) 30% 20% / 0.14);
-}
-/* 20px, down from 24px, to sit inside the glass budget. This is the material
-   under the dock, the bottom sheet, the update prompt and every auth card — the
-   biggest surfaces in the app and the ones on screen most often. */
-.glass-surface--strong {
-	-webkit-backdrop-filter: blur(20px) saturate(160%);
-	backdrop-filter: blur(20px) saturate(160%);
-	background:
-		linear-gradient(
-			135deg,
-			hsl(var(--_h) var(--_s) 60% / calc(0.14 * var(--glass-tint))) 0%,
-			hsl(var(--_h) var(--_s) 50% / calc(0.06 * var(--glass-tint))) 50%,
-			hsl(calc(var(--_h) + 35) var(--_s) 55% / calc(0.10 * var(--glass-tint))) 100%
-		),
-		color-mix(in srgb, var(--theme-card-bg, #fff) var(--glass-fill-strong), transparent);
-}
 
-/* Graceful fallback when backdrop-filter / transparency is unavailable */
-@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-	.glass, .glass-ultra, .glass-surface { background: var(--theme-card-bg, #fff); }
-}
 /* THE OS DECIDES (Phase 4: there is no "glass chrome" switch any more).
    Reduce transparency: every glass surface turns solid — the tinted ground
    when Tint is on (`--glass-solid`, the same colour audit:contrast-pairs grades
    as `--tint-*-glass`, written by useAppearance), the card when it is off.
    The top bar is the exception: neutral chrome, so its solid fallback is the
-   neutral elevated ground (with `.glass-bar`, further down).
+   neutral elevated ground (`.lg` and the top bar's fade).
    Increase contrast: every glass surface gets an edge you can see, drawn as an
    outline so it follows the radius and leaves the rim's box-shadow alone. */
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
-	.glass, .glass-ultra, .glass-surface, .glass-body, .glass-field {
+	.glass-body, .glass-field {
 		-webkit-backdrop-filter: none;
 		backdrop-filter: none;
-	}
-	.glass, .glass-ultra, .glass-surface, .glass-surface--strong, .dark .glass-surface {
-		background: var(--glass-solid, var(--theme-card-bg, #fff));
 	}
 	.glass-field { background: var(--theme-bg-elevated, #fff); }
 }
@@ -559,8 +459,7 @@ select,
    popper (menu, popover, select, combobox), which beat this rule, so those
    surfaces never got their edge (found 2026-11-27, plan session 2). */
 @media (prefers-contrast: more) {
-	.glass, .glass-ultra, .glass-surface, .glass-bar,
-	.material-bar, .material-menu, .material-sheet, .material-solid,
+	.lg,
 	html.theme-app [data-sonner-toast][data-styled='true'] {
 		outline: 1px solid var(--theme-text-muted) !important;
 		outline-offset: -1px !important;
@@ -627,58 +526,29 @@ html.theme-app [data-sonner-toast][data-styled='true']:not([data-rich-colors='tr
 	--chrome-float-accent: color-mix(in srgb, var(--theme-text-primary, #fff) 9%, var(--chrome-float));
 	--border: color-mix(in srgb, var(--theme-text-primary, #fff) 14%, transparent);
 }
-/* Opaque, not the 78% the strong surface ships: the whole point of an elevation
-   step is that you can see it, and a translucent pane re-mixes with whatever it
-   floats over. Only `background-color` is touched, so the accent gradient laid
-   down by the shorthand above survives. (0,2,0) ties `.dark .glass-surface` and
-   sits after it, so it wins in both modes. */
-.glass-surface--strong.chrome-float {
-	background-color: var(--chrome-float);
-}
+/* The opaque elevation step is gone (Liquid Glass v2 P5): menus and popovers
+   wear `.lg .lg--thick`, 88% and see-through. `.chrome-float` keeps only the
+   hover-fill tokens above. */
 
-/* ---- Dialog overlay glass — accent-tinted blurred modal backdrop ---- */
+/* ---- Dialog overlay: a plain dim (Liquid Glass v2 P6) ---- */
 /* The stock shadcn-vue overlays (app/components/ui/, kept as shipped) are
    matched by their own data-slot: each Content component renders its overlay
    inside itself, so a wrapper cannot hand it a class. Unlayered, so it beats
-   the stock `bg-black/80` utility. (docs/shadcn-census.md, step 2.) */
+   the stock `bg-black/80` utility. No blur and no accent wash: the thick pane
+   above it is the glass. Light 30%, dark 55%. */
 .dialog-overlay-glass,
 [data-slot='dialog-overlay'],
 [data-slot='alert-dialog-overlay'],
 [data-slot='sheet-overlay'] {
-	background:
-		radial-gradient(
-			ellipse 70% 60% at 50% 40%,
-			hsl(var(--app-accent-h) 50% 30% / 0.32) 0%,
-			transparent 80%
-		),
-		hsl(0 0% 0% / 0.45);
-	-webkit-backdrop-filter: blur(8px) saturate(140%);
-	backdrop-filter: blur(8px) saturate(140%);
+	background: hsl(0 0% 0% / 0.3);
+	-webkit-backdrop-filter: none;
+	backdrop-filter: none;
 }
 .dark .dialog-overlay-glass,
 .dark [data-slot='dialog-overlay'],
 .dark [data-slot='alert-dialog-overlay'],
 .dark [data-slot='sheet-overlay'] {
-	background:
-		radial-gradient(
-			ellipse 70% 60% at 50% 40%,
-			hsl(var(--app-accent-h) 50% 50% / 0.22) 0%,
-			transparent 80%
-		),
-		hsl(0 0% 0% / 0.62);
-}
-/* Reduced transparency: no blur, and a scrim dark enough to read as "the page
-   is behind glass" without the frost. Without this the overlay kept its blur
-   while every surface above it had already dropped theirs. */
-@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
-	.dialog-overlay-glass,
-	[data-slot='dialog-overlay'],
-	[data-slot='alert-dialog-overlay'],
-	[data-slot='sheet-overlay'] {
-		-webkit-backdrop-filter: none;
-		backdrop-filter: none;
-		background: hsl(0 0% 0% / 0.6);
-	}
+	background: hsl(0 0% 0% / 0.55);
 }
 
 /* tw-animate-css's enter/exit (every Reka portal: dialog, alert dialog, sheet,
@@ -1103,11 +973,6 @@ a[role='button']:not([data-no-press]):active,
    the data-slot hooks the components already emit; unlayered → wins over the
    layered utility timing without touching every call site.
 ============================================================================= */
-[data-slot="dialog-overlay"],
-[data-slot="sheet-overlay"] {
-	-webkit-backdrop-filter: blur(6px) saturate(140%);
-	backdrop-filter: blur(6px) saturate(140%);
-}
 [data-slot="dialog-content"],
 [data-slot="dialog-overlay"],
 [data-slot="sheet-content"],
@@ -1117,16 +982,32 @@ a[role='button']:not([data-no-press]):active,
 [data-slot="dialog-content"] {
 	animation-duration: var(--motion-base, 240ms);
 }
+
+/* P7: dialogs rise. A dialog rises 40px and grows from 0.9 on the spring
+   (docs/liquid-glass-study.html), and leaves the way it came, quicker. It
+   replaces tw-animate's fade + zoom-95; `transform` composes with the
+   `translate` the stock content centres itself with. Transform and opacity
+   only. Under reduced motion tw-animate's instant swap (above) stays. */
+@media (prefers-reduced-motion: no-preference) {
+	[data-slot="dialog-content"][data-state="open"],
+	[data-slot="alert-dialog-content"][data-state="open"] {
+		animation: lg-dialog-rise var(--spring-lift-ms, 540ms) var(--spring-lift, var(--spring-out)) both;
+	}
+	[data-slot="dialog-content"][data-state="closed"],
+	[data-slot="alert-dialog-content"][data-state="closed"] {
+		animation: lg-dialog-fall var(--motion-base, 240ms) var(--ease-exit) both;
+	}
+}
+@keyframes lg-dialog-rise {
+	from { opacity: 0; transform: translate3d(0, 40px, 0) scale(0.9); }
+	to { opacity: 1; transform: none; }
+}
+@keyframes lg-dialog-fall {
+	from { opacity: 1; transform: none; }
+	to { opacity: 0; transform: translate3d(0, 40px, 0) scale(0.9); }
+}
 [data-slot="sheet-content"] {
 	animation-duration: var(--motion-panel, 460ms);
-}
-/* Honor reduced transparency the same way the slide-over does. */
-@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
-	[data-slot="dialog-overlay"],
-	[data-slot="sheet-overlay"] {
-		-webkit-backdrop-filter: none;
-		backdrop-filter: none;
-	}
 }
 
 /* =============================================================================
@@ -1139,21 +1020,6 @@ a[role='button']:not([data-no-press]):active,
    person prefers reduced transparency (neutral there too, not `--glass-solid`,
    which is the tinted ground).
 ============================================================================= */
-.glass-bar {
-	background: var(--theme-nav-bg, color-mix(in srgb, var(--theme-bg-elevated, #fff) 82%, transparent));
-	-webkit-backdrop-filter: blur(18px) saturate(170%);
-	backdrop-filter: blur(18px) saturate(170%);
-}
-@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-	.glass-bar { background: var(--theme-bg-elevated); }
-}
-@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
-	.glass-bar {
-		-webkit-backdrop-filter: none;
-		backdrop-filter: none;
-		background: var(--theme-bg-elevated);
-	}
-}
 
 /* =============================================================================
    PRESS FEEDBACK — universal iOS tap "spring-back"
@@ -1378,25 +1244,14 @@ a[role='button']:not([data-no-press]):active,
 }
 
 /* =============================================================================
-   MATERIAL V2 (plan-unified-experience §3). Four named materials, neutral by
-   default: blur and saturation take colour from what is behind the pane, and the
-   person's colour appears only as a highlight (selected capsule, focus ring,
-   unread dot, links). Declared last so it outranks the older recipes above; the
-   old class names (.glass-surface, --strong, .glass-bar, toast) are ALIASES of
-   these four until Session 2 deletes them.
-
-     material-bar    top bar
-     material-menu   dropdown, popover, select, tooltip, toast
-     material-sheet  dialog, bottom sheet, slide-over, Spotlight
-     material-solid  every content card, table, field, chart
+   MATERIAL V2 leftovers (plan-liquid-glass-v2 P10). The glass itself is now
+   `.lg` / `.lg--clear` / `.lg--thick` (see "Liquid Glass v2"). What remains
+   here is the shadow and radius scale and the toast's recipe. `.material-bar/-menu/-sheet/-solid` and `.glass-surface`
+   are gone.
 ============================================================================= */
 :root {
-	--mat-bar-fill: 70%;
 	--mat-menu-fill: 82%;
-	--mat-sheet-fill: 92%;
-	--mat-bar-saturate: 180%;
 	--mat-menu-saturate: 180%;
-	--mat-sheet-saturate: 160%;
 	--mat-blur: 20px;
 	--mat-hairline: inset 0 0 0 1px hsl(0 0% 0% / 0.08);
 	--mat-shadow-1: 0 1px 2px hsl(0 0% 0% / 0.06), 0 4px 12px -4px hsl(0 0% 0% / 0.10);
@@ -1414,82 +1269,21 @@ a[role='button']:not([data-no-press]):active,
 	--r-inset: calc(var(--r-card) - var(--r-pad));
 }
 .dark {
-	--mat-bar-fill: 60%;
 	--mat-menu-fill: 78%;
-	--mat-sheet-fill: 88%;
 	--mat-hairline: inset 0 1px 0 0 hsl(0 0% 100% / 0.14), inset 0 0 0 1px hsl(0 0% 100% / 0.06);
 	--mat-shadow-1: 0 1px 2px hsl(0 0% 0% / 0.30), 0 4px 12px -4px hsl(0 0% 0% / 0.40);
 	--mat-shadow-2: 0 1px 3px hsl(0 0% 0% / 0.40), 0 12px 32px -12px hsl(0 0% 0% / 0.55);
 	--mat-shadow-3: 0 2px 6px hsl(0 0% 0% / 0.45), 0 24px 48px -16px hsl(0 0% 0% / 0.65);
 }
 
-.material-bar,
-.glass-bar,
-.material-menu,
-.material-sheet,
-.glass-surface,
-.glass-surface--strong,
 html.theme-app [data-sonner-toast][data-styled='true']:not([data-rich-colors='true']) {
 	--_ground: var(--theme-card-bg);
 	background-image: none;
 	border: 0;
-}
-.material-bar,
-.glass-bar {
-	background-color: color-mix(in srgb, var(--theme-bg-elevated) var(--mat-bar-fill), transparent);
-	-webkit-backdrop-filter: blur(var(--mat-blur)) saturate(var(--mat-bar-saturate));
-	backdrop-filter: blur(var(--mat-blur)) saturate(var(--mat-bar-saturate));
-	box-shadow: var(--mat-hairline), var(--mat-shadow-1);
-}
-.material-menu,
-.glass-surface,
-html.theme-app [data-sonner-toast][data-styled='true']:not([data-rich-colors='true']) {
 	background-color: color-mix(in srgb, var(--_ground) var(--mat-menu-fill), transparent);
 	-webkit-backdrop-filter: blur(var(--mat-blur)) saturate(var(--mat-menu-saturate));
 	backdrop-filter: blur(var(--mat-blur)) saturate(var(--mat-menu-saturate));
 	box-shadow: var(--mat-hairline), var(--mat-shadow-2);
-}
-.material-sheet,
-.glass-surface--strong,
-.dark .glass-surface--strong {
-	background-color: color-mix(in srgb, var(--_ground) var(--mat-sheet-fill), transparent);
-	-webkit-backdrop-filter: blur(var(--mat-blur)) saturate(var(--mat-sheet-saturate));
-	backdrop-filter: blur(var(--mat-blur)) saturate(var(--mat-sheet-saturate));
-	box-shadow: var(--mat-hairline), var(--mat-shadow-3);
-}
-.dark .glass-surface { background-image: none; }
-.dark .glass-surface:not(.glass-surface--strong) {
-	background-color: color-mix(in srgb, var(--_ground) var(--mat-menu-fill), transparent);
-	box-shadow: var(--mat-hairline), var(--mat-shadow-2);
-}
-.glass-surface--hoverable:hover { box-shadow: var(--mat-hairline), var(--mat-shadow-3); }
-
-/* The desktop app rail (App/Rail.vue): Earnest's floating dock pill. A heavier
-   blur than the bar (24px, saturate 160%) so the chips read as sitting on glass
-   whatever scrolls under them; the fill is the `.chrome-float` ground the pill
-   also wears, a shade more opaque in dark where less light comes through. */
-.material-rail {
-	background-color: color-mix(in srgb, var(--chrome-float, var(--theme-bg-elevated)) 88%, transparent);
-	-webkit-backdrop-filter: blur(24px) saturate(160%);
-	backdrop-filter: blur(24px) saturate(160%);
-	box-shadow: var(--mat-hairline), var(--mat-shadow-2);
-}
-.dark .material-rail {
-	background-color: color-mix(in srgb, var(--chrome-float, var(--theme-bg-elevated)) 90%, transparent);
-}
-@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
-	.material-rail,
-	.dark .material-rail {
-		-webkit-backdrop-filter: none;
-		backdrop-filter: none;
-		background-color: var(--chrome-float, var(--theme-bg-elevated));
-	}
-}
-@media (prefers-contrast: more) {
-	.material-rail {
-		outline: 1px solid var(--theme-text-muted);
-		outline-offset: -1px;
-	}
 }
 
 /* ---- Floating chrome edge (docs/plan-glass-shapes.md decision 5, P6) ------
@@ -1499,8 +1293,7 @@ html.theme-app [data-sonner-toast][data-styled='true']:not([data-rich-colors='tr
    over the float shadow. Shape and edge only: no blur is added here, so
    Reduce Transparency, Increase Contrast and html.lite keep their answers
    (the outline below is the Increase Contrast edge, as on the rail). Placed
-   after .material-rail and the toast material so it wins at equal weight. */
-.material-rail,
+   after the toast material so it wins at equal weight. */
 .float-chrome,
 .dark .float-chrome,
 html.theme-app [data-sonner-toast][data-styled='true']:not([data-rich-colors='true']) {
@@ -1516,77 +1309,22 @@ html.theme-app [data-sonner-toast][data-styled='true']:not([data-rich-colors='tr
 	}
 }
 
-/* ---- Liquid Glass: the app rail and the public site's dock ----------------
-   iOS 26's floating tab bar, for the one bar that floats over every page: a
-   clearer pane than the other materials (more of the page comes through, lifted
-   by saturation rather than hidden by fill), a lit rim brightest along the top,
-   a soft glow inside the edge, and a diagonal sheen across the glass. The open
-   item sits in a lens, a brighter capsule of the same glass. App/Rail.vue and
-   Org/Landing/LandingDock.vue both wear it, so the two cannot drift apart.
-
-   Reduce Transparency, Increase Contrast, Solid surfaces and html.lite: the
-   pane is solid, the sheen goes, the rim stays as an edge. */
+/* ---- The open item's lens (rail.css): a capsule of the same glass, a shade
+   darker in light and lighter in dark, lit along its top, as iOS draws the
+   selected tab. App/Rail.vue and Org/Landing/LandingDock.vue both wear it. */
 :root {
-	--liquid-fill: 62%;
-	--liquid-blur: 14px;
-	--liquid-saturate: 190%;
-	--liquid-rim: inset 0 1px 0.5px hsl(0 0% 100% / 0.8), inset 0 -0.5px 0.5px hsl(0 0% 100% / 0.35), inset 0 0 0 0.5px hsl(0 0% 100% / 0.55), inset 0 0 16px hsl(0 0% 100% / 0.28);
-	--liquid-shadow: 0 0 0 0.5px hsl(0 0% 0% / 0.06), 0 2px 8px -2px hsl(0 0% 0% / 0.1), 0 12px 32px -12px hsl(0 0% 0% / 0.28);
-	--liquid-sheen: linear-gradient(135deg, hsl(0 0% 100% / 0.45) 0%, hsl(0 0% 100% / 0) 38%, hsl(0 0% 100% / 0) 68%, hsl(0 0% 100% / 0.18) 100%);
-	/* Light: a pane a shade darker than the pill, lit along its top, as iOS
-	   draws the selected tab; dark below draws it a shade lighter. */
-	--liquid-lens: linear-gradient(180deg, hsl(0 0% 0% / 0.09), hsl(0 0% 0% / 0.05));
-	--liquid-lens-rim: inset 0 1px 0.5px hsl(0 0% 100% / 0.7), inset 0 -0.5px 0.5px hsl(0 0% 0% / 0.06), inset 0 0 0 0.5px hsl(0 0% 0% / 0.05);
-	--liquid-hover: hsl(0 0% 0% / 0.05);
+	--lg-lens: linear-gradient(180deg, hsl(0 0% 0% / 0.09), hsl(0 0% 0% / 0.05));
+	--lg-lens-rim: inset 0 1px 0.5px hsl(0 0% 100% / 0.7), inset 0 -0.5px 0.5px hsl(0 0% 0% / 0.06), inset 0 0 0 0.5px hsl(0 0% 0% / 0.05);
+	--lg-hover: hsl(0 0% 0% / 0.05);
 }
 .dark {
-	--liquid-fill: 55%;
-	--liquid-rim: inset 0 1px 0.5px hsl(0 0% 100% / 0.28), inset 0 -0.5px 0.5px hsl(0 0% 100% / 0.08), inset 0 0 0 0.5px hsl(0 0% 100% / 0.16), inset 0 0 16px hsl(0 0% 100% / 0.06);
-	--liquid-shadow: 0 0 0 0.5px hsl(0 0% 0% / 0.4), 0 2px 8px -2px hsl(0 0% 0% / 0.4), 0 12px 32px -12px hsl(0 0% 0% / 0.65);
-	--liquid-sheen: linear-gradient(135deg, hsl(0 0% 100% / 0.14) 0%, hsl(0 0% 100% / 0) 38%, hsl(0 0% 100% / 0) 68%, hsl(0 0% 100% / 0.06) 100%);
-	--liquid-lens: linear-gradient(180deg, hsl(0 0% 100% / 0.2), hsl(0 0% 100% / 0.08));
-	--liquid-lens-rim: inset 0 1px 0.5px hsl(0 0% 100% / 0.32), inset 0 0 0 0.5px hsl(0 0% 100% / 0.1), 0 3px 10px -3px hsl(0 0% 0% / 0.5);
-	--liquid-hover: hsl(0 0% 100% / 0.07);
-}
-.liquid-glass,
-.dark .liquid-glass {
-	isolation: isolate;
-	border-radius: var(--r-capsule);
-	background-color: color-mix(in srgb, var(--chrome-float, var(--theme-bg-elevated)) var(--liquid-fill), transparent);
-	-webkit-backdrop-filter: blur(var(--liquid-blur)) saturate(var(--liquid-saturate));
-	backdrop-filter: blur(var(--liquid-blur)) saturate(var(--liquid-saturate));
-	box-shadow: var(--liquid-rim), var(--liquid-shadow);
-}
-.liquid-glass::before {
-	content: "";
-	position: absolute;
-	inset: 0;
-	z-index: -1;
-	border-radius: inherit;
-	background: var(--liquid-sheen);
-	pointer-events: none;
-}
-@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
-	.liquid-glass,
-	.dark .liquid-glass {
-		-webkit-backdrop-filter: none;
-		backdrop-filter: none;
-		background-color: var(--chrome-float, var(--theme-bg-elevated));
-	}
-	.liquid-glass::before {
-		display: none;
-	}
-}
-@media (prefers-contrast: more) {
-	.liquid-glass {
-		outline: 1px solid var(--theme-text-muted);
-		outline-offset: -1px;
-	}
+	--lg-lens: linear-gradient(180deg, hsl(0 0% 100% / 0.2), hsl(0 0% 100% / 0.08));
+	--lg-lens-rim: inset 0 1px 0.5px hsl(0 0% 100% / 0.32), inset 0 0 0 0.5px hsl(0 0% 100% / 0.1), 0 3px 10px -3px hsl(0 0% 0% / 0.5);
+	--lg-hover: hsl(0 0% 100% / 0.07);
 }
 
 /* ---- Liquid Glass v2: one material, three thicknesses (PROTOTYPE) ----------
-   docs/liquid-glass-study.html. On the app rail only (App/Rail.vue) until a
-   direction is picked; the public dock keeps `.liquid-glass`.
+   docs/liquid-glass-study.html. On the app rail and the public site's dock.
 
    `.lg` is the pane; a thickness sets fill and blur, everything else is shared:
      .lg--clear   glyph-only controls over photos (needs the adaptive switch)
@@ -1625,6 +1363,8 @@ html.theme-app [data-sonner-toast][data-styled='true']:not([data-rich-colors='tr
 	--lg-blur-regular: 10px;
 	--lg-blur-thick: 24px;
 	--lg-saturate: 180%;
+	/* The rim's mask: keeps only the 1.5px ring of the pane's border box. */
+	--lg-ring-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
 	--lg-brightness: 1.04;
 	--lg-spec: 1;
 	--lg-spec-rgb: 255 255 255;
@@ -1691,9 +1431,9 @@ html.theme-app [data-sonner-toast][data-styled='true']:not([data-rich-colors='tr
 	padding: 1.5px;
 	border-radius: inherit;
 	background: var(--lg-rim);
-	-webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+	-webkit-mask: var(--lg-ring-mask);
 	-webkit-mask-composite: xor;
-	mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+	mask: var(--lg-ring-mask);
 	mask-composite: exclude;
 	pointer-events: none;
 }
@@ -1811,6 +1551,134 @@ html.lite .lg::before {
 	display: none;
 }
 
+/* P8: the scroll-edge fade under the floating top bar (App/Nav.vue): no pane,
+   a gradient of the page ground (::before) over a 6px blur that fades out with
+   it (::after, masked), reaching a little below the bar so content slides
+   under it softly. The element must be positioned and a stacking context. */
+.lg-edge::before,
+.lg-edge::after {
+	content: "";
+	position: absolute;
+	z-index: -1;
+	inset: 0 0 -1.25rem;
+	pointer-events: none;
+}
+.lg-edge::before {
+	background: linear-gradient(
+		to bottom,
+		var(--background) 0,
+		color-mix(in srgb, var(--background) 92%, transparent) 55%,
+		transparent 100%
+	);
+}
+.lg-edge::after {
+	-webkit-backdrop-filter: blur(6px);
+	backdrop-filter: blur(6px);
+	-webkit-mask-image: linear-gradient(to bottom, #000 45%, transparent 100%);
+	mask-image: linear-gradient(to bottom, #000 45%, transparent 100%);
+}
+/* With the floor strip stuck under the bar, the strip's own gradient carries
+   the fade (App/FloorStrip.vue, solid at its top): the bar's ground runs solid
+   to its edge and meets it, so nothing shows through between the two. */
+body:has(.app-strip) .lg-edge::before,
+body:has(.app-strip) .lg-edge::after {
+	bottom: 0;
+}
+body:has(.app-strip) .lg-edge::before {
+	background: var(--background);
+}
+/* The four fallbacks: no blur, a solid ground, and a hairline for the edge the
+   fade no longer draws. */
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+	.lg-edge::after {
+		display: none;
+		-webkit-backdrop-filter: none;
+		backdrop-filter: none;
+	}
+	.lg-edge::before {
+		inset: 0;
+		background: var(--background);
+		border-bottom: 1px solid var(--theme-border-primary);
+	}
+}
+html.lite .lg-edge::after,
+html[data-a11y-solid] .lg-edge::after {
+	display: none;
+	-webkit-backdrop-filter: none;
+	backdrop-filter: none;
+}
+html.lite .lg-edge::before,
+html[data-a11y-solid] .lg-edge::before {
+	inset: 0;
+	background: var(--background);
+	border-bottom: 1px solid var(--theme-border-primary);
+}
+
+/* P5: menus, popovers, selects, tooltips. Concentric on one scale: the pane is
+   24 with 8 padding, so its items are 16 (inner = outer - padding). Reached by
+   the stock data-slots, since app/components/ui stays as shipped. */
+.lg--thick [data-slot$='-item'],
+.lg--thick [data-slot='dropdown-menu-sub-trigger'] {
+	border-radius: 16px;
+}
+
+/* P7: the morph. A thick-glass popper (menu, submenu, popover, select,
+   combobox, tooltip: `.lg--thick[data-side]`, Reka's placed content) grows out
+   of its trigger and shrinks back into it, on the spring. useGlassMorph
+   (core/app/composables) measures the trigger and writes the start pose as
+   --lg-morph-*; until it has (or with no trigger found) the pane grows a
+   little from Reka's own transform origin. The trigger hides for the length of
+   the morph ([data-lg-morph-source]), as in the study. Transform and opacity
+   only; unlayered, so it replaces tw-animate's fade + zoom-95 + slide. Under
+   reduced motion none of this applies and tw-animate's instant swap stays. */
+@media (prefers-reduced-motion: no-preference) {
+	.lg--thick[data-side]:is([data-state='open'], [data-state='delayed-open'], [data-state='instant-open']) {
+		animation: lg-morph-in var(--spring-snappy-ms, 420ms) var(--spring-out) both;
+	}
+	.lg--thick[data-side][data-state='closed'] {
+		animation: lg-morph-out 320ms var(--spring-out) both;
+	}
+	.lg--thick[data-side][data-lg-morph] {
+		transform-origin: 0 0;
+	}
+	[data-lg-morph-source] {
+		opacity: 0 !important;
+		transition: opacity 120ms var(--ease-out-expo) !important;
+	}
+}
+@keyframes lg-morph-in {
+	from {
+		opacity: 0.4;
+		transform: translate(var(--lg-morph-x, 0px), var(--lg-morph-y, 0px)) scale(var(--lg-morph-sx, 0.9), var(--lg-morph-sy, 0.9));
+	}
+	to { opacity: 1; transform: none; }
+}
+@keyframes lg-morph-out {
+	from { opacity: 1; transform: none; }
+	to {
+		opacity: 0;
+		transform: translate(var(--lg-morph-x, 0px), var(--lg-morph-y, 0px)) scale(var(--lg-morph-sx, 0.9), var(--lg-morph-sy, 0.9));
+	}
+}
+/* Toasts: thick glass (sonner paints its own box, so the thick recipe is
+   written onto its attribute selector). A capsule when it is one line, 24 when
+   it wraps to two. Fallbacks as .lg's. */
+html.theme-app [data-sonner-toast][data-styled='true']:not([data-rich-colors='true']) {
+	background-color: color-mix(in srgb, var(--theme-bg-elevated) var(--lg-fill-thick), transparent);
+	-webkit-backdrop-filter: blur(var(--lg-blur-thick)) saturate(var(--lg-saturate));
+	backdrop-filter: blur(var(--lg-blur-thick)) saturate(var(--lg-saturate));
+	box-shadow: var(--lg-body-edge), var(--lg-body-top), var(--lg-lift);
+	border-radius: 24px;
+	--theme-text-muted: var(--theme-text-secondary);
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+	html.theme-app [data-sonner-toast][data-styled='true']:not([data-rich-colors='true']) {
+		-webkit-backdrop-filter: none;
+		backdrop-filter: none;
+		background-color: var(--theme-bg-elevated);
+	}
+}
+
 /* ---- The way back out of Messages (roster "‹ Members", thread "‹ Messages") --
    An outline AppButton dressed as header chrome: the header circles' tint,
    rim and accent halo on hover and focus (theme.css .header-pill), primary
@@ -1838,15 +1706,8 @@ html.lite .lg::before {
 		0 0 0 3px var(--theme-accent-primary);
 }
 
-.material-solid {
-	background-color: var(--theme-card-bg);
-	border: 0;
-	box-shadow: var(--mat-hairline), var(--mat-shadow-1);
-}
-
 /* The highlight: the person's colour as a faint wash on the selected capsule and
    the open dock app. Tint Off sets --glass-tint to 0 and the wash disappears. */
-.material-highlight,
 .glass-active-thumb {
 	background-image: linear-gradient(
 		hsl(var(--app-accent-h, 220) var(--app-accent-s, 70%) 50% / calc(var(--mat-wash) * var(--glass-tint, 1))),
@@ -1865,19 +1726,13 @@ html.lite .lg::before {
    way of core/build/postcss-solid-surfaces.ts). The fills go to 100%, so each
    material keeps its own ground — the bar's elevated neutral, the menu and
    sheet's card — and simply stops showing through; the blur goes.
-   It names the aliases the templates actually wear: `.glass-surface` and
-   `.glass-surface--strong` re-add their blur in the rules above, after the
-   older block near the top of this file, so that block alone lost to them
-   (plan-apple-platform-direction §7, session 1). */
+   The toast keeps its blur in the Material V2 block above, so it is named
+   here; `.lg` has its own fallbacks (plan-liquid-glass-v2 P1). */
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
 	:root,
 	.dark {
-		--mat-bar-fill: 100%;
 		--mat-menu-fill: 100%;
-		--mat-sheet-fill: 100%;
 	}
-	.material-bar, .glass-bar, .material-menu, .material-sheet,
-	.glass-surface, .glass-surface--strong, .dark .glass-surface--strong,
 	html.theme-app [data-sonner-toast][data-styled='true']:not([data-rich-colors='true']) {
 		-webkit-backdrop-filter: none;
 		backdrop-filter: none;
@@ -1953,13 +1808,9 @@ html.lite .lg::before {
 html.lite,
 html.lite.dark,
 html.lite .dark {
-	--mat-bar-fill: 100%;
 	--mat-menu-fill: 100%;
-	--mat-sheet-fill: 100%;
 }
 html.lite :is(
-	.material-bar, .glass-bar, .material-menu, .material-sheet, .material-rail, .liquid-glass,
-	.glass-surface, .glass-surface--strong,
 	.mat-blur-chrome, .mat-blur-soft, .mat-blur-scrim, .mat-blur-modal, .t-scrim,
 	.dialog-overlay-glass, [data-slot='dialog-overlay'], [data-slot='alert-dialog-overlay'],
 	[data-slot='sheet-overlay'], [data-sonner-toast]
@@ -1967,17 +1818,6 @@ html.lite :is(
 	-webkit-backdrop-filter: none;
 	backdrop-filter: none;
 }
-html.lite .glass-bar {
-	background: var(--theme-bg-elevated);
-}
-html.lite .material-rail,
-html.lite .liquid-glass {
-	background-color: var(--chrome-float, var(--theme-bg-elevated));
-}
-html.lite .liquid-glass::before {
-	display: none;
-}
-
 /* ---- Receding page scrim ---------------------------------------------------
    While AppBottomSheet recedes the page behind it (scale 0.94, rounded top),
    its scrim is a plain dim: blurring a layer that is already scaling would pay

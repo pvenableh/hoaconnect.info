@@ -27,7 +27,7 @@ const when = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString("en
 <template>
   <article class="ios-card overflow-hidden flex flex-col" :data-idea="idea.id">
     <NuxtLink :to="to" class="idea-card__link flex flex-col flex-1 min-w-0">
-      <div v-if="idea.cover" class="idea-card__photo t-bg-subtle">
+      <div v-if="idea.cover" class="idea-card__photo t-bg-subtle" :data-tone="idea.cover.tone ?? undefined">
         <img :src="imageUrl(idea.cover.id, { width: 640, height: 360, fit: 'cover' })" alt="" class="size-full object-cover" loading="lazy" decoding="async" />
       </div>
       <div class="p-4 space-y-2 flex-1">
