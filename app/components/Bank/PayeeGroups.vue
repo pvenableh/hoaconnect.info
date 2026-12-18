@@ -48,16 +48,18 @@ const rowsWord = (n: number) => (n === 1 ? "1 payment" : `${n} payments`);
     </div>
     <ul class="divide-y rounded-xl border">
       <li v-for="g in groups" :key="g.id" class="flex items-start gap-3 p-3" :data-group="g.id">
-        <input
-          v-if="canAct"
-          :id="`group-${g.id}`"
-          type="checkbox"
-          class="mt-1 size-4 accent-primary"
-          :checked="isTicked(g)"
-          :disabled="saving.is(g.id) || saving.is('ticked')"
-          :aria-label="`Include ${g.label}`"
-          @change="ticks[g.id] = ($event.target as HTMLInputElement).checked"
-        />
+        <!-- A 44 px touch target around the 16 px box, for a phone. -->
+        <label v-if="canAct" :for="`group-${g.id}`" class="-m-2.5 flex size-11 shrink-0 cursor-pointer items-center justify-center">
+          <input
+            :id="`group-${g.id}`"
+            type="checkbox"
+            class="size-4 accent-primary"
+            :checked="isTicked(g)"
+            :disabled="saving.is(g.id) || saving.is('ticked')"
+            :aria-label="`Include ${g.label}`"
+            @change="ticks[g.id] = ($event.target as HTMLInputElement).checked"
+          />
+        </label>
         <div class="min-w-0 flex-1 space-y-0.5">
           <p class="text-sm font-medium t-text truncate">{{ g.label }}</p>
           <p class="text-xs t-text-muted tabular-nums">{{ rowsWord(g.count) }} · {{ money(Math.abs(g.total)) }} · {{ expenseCategoryLabel(g.category) }}</p>
