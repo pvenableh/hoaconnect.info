@@ -34,26 +34,6 @@
 .t-accent-app   { color: hsl(var(--app-accent-h) var(--app-accent-s) var(--app-accent-l)); }
 .t-bg-accent-app { background-color: hsl(var(--app-accent-h) var(--app-accent-s) var(--app-accent-l)); }
 
-/* =============================================================================
-   GLASS MATERIALS
-   Frosted surfaces composited over the active theme's elevated background.
-============================================================================= */
-.glass {
-	background: color-mix(in srgb, var(--theme-bg-elevated, #fff) 72%, transparent);
-	-webkit-backdrop-filter: saturate(180%) blur(20px);
-	backdrop-filter: saturate(180%) blur(20px);
-}
-/* 20px, not the 30px this used to carry. The glass budget caps blur at 20px, and
-   this tier is the one that most needs the cap: its only call site is the AI
-   panel's `absolute inset-0` surface, so it is a full-panel blur. It also loses
-   the least by obeying — the tiers differ in background opacity as much as in
-   blur, and at 85% you can barely see through this one anyway, so most of that
-   30px radius was being paid for and not seen. */
-.glass-ultra {
-	background: color-mix(in srgb, var(--theme-bg-elevated, #fff) 85%, transparent);
-	-webkit-backdrop-filter: saturate(200%) blur(20px);
-	backdrop-filter: saturate(200%) blur(20px);
-}
 
 /* =============================================================================
    LIQUID-GLASS EDGE SYSTEM — the refracted-rim material (ported from Earnest's
@@ -92,8 +72,6 @@
 	   script, so the first frame is right). The colour itself is
 	   --app-accent-*, resolved in core/shared/branding/accent.ts. */
 	--glass-tint: 0;
-	--glass-fill: 65%;        /* the card ground under glass-surface */
-	--glass-fill-strong: 78%; /* …and under glass-surface--strong */
 
 	/* THE SOLID CONTENT CARD (`.ios-card`). Not glass, and not accent-hued:
 	   content sits in the page, so it is opaque with the finish glass has — a
@@ -112,8 +90,6 @@
 }
 html[data-tint='on'] {
 	--glass-tint: 1;
-	--glass-fill: 72%;
-	--glass-fill-strong: 84%;
 }
 .dark {
 	--glass-rim-top: 0 0% 100% / 0.26;
@@ -174,7 +150,6 @@ html[data-tint='on'] {
  */
 .glass-edge,
 .glass-field,
-.glass-surface,
 .glass-active-thumb,
 [data-slot='toggle-group-item'][data-state='on'],
 [data-sonner-toast],
@@ -465,93 +440,19 @@ select,
    (`absolute right-0 top-11`) were laying out in the flow. The overlays (Dialog,
    Sheet, Popover, Dropdown, Select, Tooltip) wear this material too and are all
    `fixed`/portalled, so the default has to be overridable from a call site. */
-@layer components {
-	.glass-surface {
-		position: relative;
-		border-radius: 1rem;
-	}
-}
-.glass-surface {
-	--_h: var(--app-accent-h);
-	--_s: var(--app-accent-s);
-	/* Tint on: the person's colour across the pane. Tint off: --glass-tint is
-	   0, every stop's alpha with it, and the pane is clear. */
-	background:
-		linear-gradient(
-			135deg,
-			hsl(var(--_h) var(--_s) 60% / calc(0.10 * var(--glass-tint))) 0%,
-			hsl(var(--_h) var(--_s) 50% / calc(0.04 * var(--glass-tint))) 50%,
-			hsl(calc(var(--_h) + 35) var(--_s) 55% / calc(0.08 * var(--glass-tint))) 100%
-		),
-		color-mix(in srgb, var(--theme-card-bg, #fff) var(--glass-fill), transparent);
-	-webkit-backdrop-filter: blur(18px) saturate(140%);
-	backdrop-filter: blur(18px) saturate(140%);
-	border: 0;
-	box-shadow:
-		var(--glass-rim-shadow),
-		0 12px 32px -16px hsl(var(--_h) 40% 25% / 0.30),
-		0 2px 6px -2px hsl(var(--_h) 30% 20% / 0.10);
-	transition:
-		box-shadow var(--motion-base, 240ms) var(--spring),
-		transform var(--motion-base, 240ms) var(--spring);
-}
-.dark .glass-surface {
-	background:
-		linear-gradient(
-			135deg,
-			hsl(var(--_h) var(--_s) 65% / calc(0.14 * var(--glass-tint))) 0%,
-			hsl(var(--_h) var(--_s) 45% / calc(0.05 * var(--glass-tint))) 50%,
-			hsl(calc(var(--_h) + 35) var(--_s) 50% / calc(0.10 * var(--glass-tint))) 100%
-		),
-		color-mix(in srgb, var(--theme-card-bg, #1e2227) calc(var(--glass-fill) - 10%), transparent);
-	box-shadow:
-		var(--glass-rim-shadow),
-		0 16px 40px -16px hsl(0 0% 0% / 0.50),
-		0 2px 6px -2px hsl(0 0% 0% / 0.30);
-}
-.glass-surface--hoverable { cursor: pointer; }
-.glass-surface--hoverable:hover {
-	transform: translateY(-1px);
-	box-shadow:
-		0 1px 0 0 hsl(0 0% 100% / 0.14) inset,
-		0 18px 40px -16px hsl(var(--_h) 40% 25% / 0.40),
-		0 3px 8px -2px hsl(var(--_h) 30% 20% / 0.14);
-}
-/* 20px, down from 24px, to sit inside the glass budget. This is the material
-   under the dock, the bottom sheet, the update prompt and every auth card — the
-   biggest surfaces in the app and the ones on screen most often. */
-.glass-surface--strong {
-	-webkit-backdrop-filter: blur(20px) saturate(160%);
-	backdrop-filter: blur(20px) saturate(160%);
-	background:
-		linear-gradient(
-			135deg,
-			hsl(var(--_h) var(--_s) 60% / calc(0.14 * var(--glass-tint))) 0%,
-			hsl(var(--_h) var(--_s) 50% / calc(0.06 * var(--glass-tint))) 50%,
-			hsl(calc(var(--_h) + 35) var(--_s) 55% / calc(0.10 * var(--glass-tint))) 100%
-		),
-		color-mix(in srgb, var(--theme-card-bg, #fff) var(--glass-fill-strong), transparent);
-}
 
-/* Graceful fallback when backdrop-filter / transparency is unavailable */
-@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-	.glass, .glass-ultra, .glass-surface { background: var(--theme-card-bg, #fff); }
-}
 /* THE OS DECIDES (Phase 4: there is no "glass chrome" switch any more).
    Reduce transparency: every glass surface turns solid — the tinted ground
    when Tint is on (`--glass-solid`, the same colour audit:contrast-pairs grades
    as `--tint-*-glass`, written by useAppearance), the card when it is off.
    The top bar is the exception: neutral chrome, so its solid fallback is the
-   neutral elevated ground (with `.glass-bar`, further down).
+   neutral elevated ground (`.lg` and the top bar's fade).
    Increase contrast: every glass surface gets an edge you can see, drawn as an
    outline so it follows the radius and leaves the rim's box-shadow alone. */
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
-	.glass, .glass-ultra, .glass-surface, .glass-body, .glass-field {
+	.glass-body, .glass-field {
 		-webkit-backdrop-filter: none;
 		backdrop-filter: none;
-	}
-	.glass, .glass-ultra, .glass-surface, .glass-surface--strong, .dark .glass-surface {
-		background: var(--glass-solid, var(--theme-card-bg, #fff));
 	}
 	.glass-field { background: var(--theme-bg-elevated, #fff); }
 }
@@ -559,8 +460,7 @@ select,
    popper (menu, popover, select, combobox), which beat this rule, so those
    surfaces never got their edge (found 2026-11-27, plan session 2). */
 @media (prefers-contrast: more) {
-	.glass, .glass-ultra, .glass-surface, .glass-bar, .lg,
-	.material-bar, .material-menu, .material-sheet, .material-solid,
+	.lg,
 	html.theme-app [data-sonner-toast][data-styled='true'] {
 		outline: 1px solid var(--theme-text-muted) !important;
 		outline-offset: -1px !important;
@@ -1121,21 +1021,6 @@ a[role='button']:not([data-no-press]):active,
    person prefers reduced transparency (neutral there too, not `--glass-solid`,
    which is the tinted ground).
 ============================================================================= */
-.glass-bar {
-	background: var(--theme-nav-bg, color-mix(in srgb, var(--theme-bg-elevated, #fff) 82%, transparent));
-	-webkit-backdrop-filter: blur(18px) saturate(170%);
-	backdrop-filter: blur(18px) saturate(170%);
-}
-@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-	.glass-bar { background: var(--theme-bg-elevated); }
-}
-@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
-	.glass-bar {
-		-webkit-backdrop-filter: none;
-		backdrop-filter: none;
-		background: var(--theme-bg-elevated);
-	}
-}
 
 /* =============================================================================
    PRESS FEEDBACK — universal iOS tap "spring-back"
@@ -1360,25 +1245,15 @@ a[role='button']:not([data-no-press]):active,
 }
 
 /* =============================================================================
-   MATERIAL V2 (plan-unified-experience §3). Four named materials, neutral by
-   default: blur and saturation take colour from what is behind the pane, and the
-   person's colour appears only as a highlight (selected capsule, focus ring,
-   unread dot, links). Declared last so it outranks the older recipes above; the
-   old class names (.glass-surface, --strong, .glass-bar, toast) are ALIASES of
-   these four until Session 2 deletes them.
-
-     material-bar    top bar
-     material-menu   dropdown, popover, select, tooltip, toast
-     material-sheet  dialog, bottom sheet, slide-over, Spotlight
-     material-solid  every content card, table, field, chart
+   MATERIAL V2 leftovers (plan-liquid-glass-v2 P10). The glass itself is now
+   `.lg` / `.lg--clear` / `.lg--thick` (see "Liquid Glass v2"). What remains
+   here is the shadow and radius scale, the toast's recipe and `.material-rail`
+   (the public dock). `.material-bar/-menu/-sheet/-solid` and `.glass-surface`
+   are gone.
 ============================================================================= */
 :root {
-	--mat-bar-fill: 70%;
 	--mat-menu-fill: 82%;
-	--mat-sheet-fill: 92%;
-	--mat-bar-saturate: 180%;
 	--mat-menu-saturate: 180%;
-	--mat-sheet-saturate: 160%;
 	--mat-blur: 20px;
 	--mat-hairline: inset 0 0 0 1px hsl(0 0% 0% / 0.08);
 	--mat-shadow-1: 0 1px 2px hsl(0 0% 0% / 0.06), 0 4px 12px -4px hsl(0 0% 0% / 0.10);
@@ -1396,55 +1271,22 @@ a[role='button']:not([data-no-press]):active,
 	--r-inset: calc(var(--r-card) - var(--r-pad));
 }
 .dark {
-	--mat-bar-fill: 60%;
 	--mat-menu-fill: 78%;
-	--mat-sheet-fill: 88%;
 	--mat-hairline: inset 0 1px 0 0 hsl(0 0% 100% / 0.14), inset 0 0 0 1px hsl(0 0% 100% / 0.06);
 	--mat-shadow-1: 0 1px 2px hsl(0 0% 0% / 0.30), 0 4px 12px -4px hsl(0 0% 0% / 0.40);
 	--mat-shadow-2: 0 1px 3px hsl(0 0% 0% / 0.40), 0 12px 32px -12px hsl(0 0% 0% / 0.55);
 	--mat-shadow-3: 0 2px 6px hsl(0 0% 0% / 0.45), 0 24px 48px -16px hsl(0 0% 0% / 0.65);
 }
 
-.material-bar,
-.glass-bar,
-.material-menu,
-.material-sheet,
-.glass-surface,
-.glass-surface--strong,
 html.theme-app [data-sonner-toast][data-styled='true']:not([data-rich-colors='true']) {
 	--_ground: var(--theme-card-bg);
 	background-image: none;
 	border: 0;
-}
-.material-bar,
-.glass-bar {
-	background-color: color-mix(in srgb, var(--theme-bg-elevated) var(--mat-bar-fill), transparent);
-	-webkit-backdrop-filter: blur(var(--mat-blur)) saturate(var(--mat-bar-saturate));
-	backdrop-filter: blur(var(--mat-blur)) saturate(var(--mat-bar-saturate));
-	box-shadow: var(--mat-hairline), var(--mat-shadow-1);
-}
-.material-menu,
-.glass-surface,
-html.theme-app [data-sonner-toast][data-styled='true']:not([data-rich-colors='true']) {
 	background-color: color-mix(in srgb, var(--_ground) var(--mat-menu-fill), transparent);
 	-webkit-backdrop-filter: blur(var(--mat-blur)) saturate(var(--mat-menu-saturate));
 	backdrop-filter: blur(var(--mat-blur)) saturate(var(--mat-menu-saturate));
 	box-shadow: var(--mat-hairline), var(--mat-shadow-2);
 }
-.material-sheet,
-.glass-surface--strong,
-.dark .glass-surface--strong {
-	background-color: color-mix(in srgb, var(--_ground) var(--mat-sheet-fill), transparent);
-	-webkit-backdrop-filter: blur(var(--mat-blur)) saturate(var(--mat-sheet-saturate));
-	backdrop-filter: blur(var(--mat-blur)) saturate(var(--mat-sheet-saturate));
-	box-shadow: var(--mat-hairline), var(--mat-shadow-3);
-}
-.dark .glass-surface { background-image: none; }
-.dark .glass-surface:not(.glass-surface--strong) {
-	background-color: color-mix(in srgb, var(--_ground) var(--mat-menu-fill), transparent);
-	box-shadow: var(--mat-hairline), var(--mat-shadow-2);
-}
-.glass-surface--hoverable:hover { box-shadow: var(--mat-hairline), var(--mat-shadow-3); }
 
 /* The desktop app rail (App/Rail.vue): Earnest's floating dock pill. A heavier
    blur than the bar (24px, saturate 160%) so the chips read as sitting on glass
@@ -1834,6 +1676,8 @@ body:has(.app-strip) .lg-edge::before {
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
 	.lg-edge::after {
 		display: none;
+		-webkit-backdrop-filter: none;
+		backdrop-filter: none;
 	}
 	.lg-edge::before {
 		inset: 0;
@@ -1844,6 +1688,8 @@ body:has(.app-strip) .lg-edge::before {
 html.lite .lg-edge::after,
 html[data-a11y-solid] .lg-edge::after {
 	display: none;
+	-webkit-backdrop-filter: none;
+	backdrop-filter: none;
 }
 html.lite .lg-edge::before,
 html[data-a11y-solid] .lg-edge::before {
@@ -1944,15 +1790,8 @@ html.theme-app [data-sonner-toast][data-styled='true']:not([data-rich-colors='tr
 		0 0 0 3px var(--theme-accent-primary);
 }
 
-.material-solid {
-	background-color: var(--theme-card-bg);
-	border: 0;
-	box-shadow: var(--mat-hairline), var(--mat-shadow-1);
-}
-
 /* The highlight: the person's colour as a faint wash on the selected capsule and
    the open dock app. Tint Off sets --glass-tint to 0 and the wash disappears. */
-.material-highlight,
 .glass-active-thumb {
 	background-image: linear-gradient(
 		hsl(var(--app-accent-h, 220) var(--app-accent-s, 70%) 50% / calc(var(--mat-wash) * var(--glass-tint, 1))),
@@ -1971,19 +1810,13 @@ html.theme-app [data-sonner-toast][data-styled='true']:not([data-rich-colors='tr
    way of core/build/postcss-solid-surfaces.ts). The fills go to 100%, so each
    material keeps its own ground — the bar's elevated neutral, the menu and
    sheet's card — and simply stops showing through; the blur goes.
-   It names the aliases the templates actually wear: `.glass-surface` and
-   `.glass-surface--strong` re-add their blur in the rules above, after the
-   older block near the top of this file, so that block alone lost to them
-   (plan-apple-platform-direction §7, session 1). */
+   The toast keeps its blur in the Material V2 block above, so it is named
+   here; `.lg` has its own fallbacks (plan-liquid-glass-v2 P1). */
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
 	:root,
 	.dark {
-		--mat-bar-fill: 100%;
 		--mat-menu-fill: 100%;
-		--mat-sheet-fill: 100%;
 	}
-	.material-bar, .glass-bar, .material-menu, .material-sheet,
-	.glass-surface, .glass-surface--strong, .dark .glass-surface--strong,
 	html.theme-app [data-sonner-toast][data-styled='true']:not([data-rich-colors='true']) {
 		-webkit-backdrop-filter: none;
 		backdrop-filter: none;
@@ -2059,22 +1892,16 @@ html.theme-app [data-sonner-toast][data-styled='true']:not([data-rich-colors='tr
 html.lite,
 html.lite.dark,
 html.lite .dark {
-	--mat-bar-fill: 100%;
 	--mat-menu-fill: 100%;
-	--mat-sheet-fill: 100%;
 }
 html.lite :is(
-	.material-bar, .glass-bar, .material-menu, .material-sheet, .material-rail, .liquid-glass,
-	.glass-surface, .glass-surface--strong,
+	.material-rail, .liquid-glass,
 	.mat-blur-chrome, .mat-blur-soft, .mat-blur-scrim, .mat-blur-modal, .t-scrim,
 	.dialog-overlay-glass, [data-slot='dialog-overlay'], [data-slot='alert-dialog-overlay'],
 	[data-slot='sheet-overlay'], [data-sonner-toast]
 ) {
 	-webkit-backdrop-filter: none;
 	backdrop-filter: none;
-}
-html.lite .glass-bar {
-	background: var(--theme-bg-elevated);
 }
 html.lite .material-rail,
 html.lite .liquid-glass {

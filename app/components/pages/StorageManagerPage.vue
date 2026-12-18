@@ -905,7 +905,7 @@ async function loadFolderSize(id: string) {
       <div
         v-if="selected.size && !phone"
         :ref="bulkDeleting.root"
-        class="glass-surface glass-surface--strong float-chrome fixed bottom-[calc(var(--app-dock-h,5.5rem)+var(--float-gap)+var(--safe-bottom,0px))] left-1/2 z-30 flex -translate-x-1/2 items-center gap-3 rounded-[var(--shape-pill)] py-1.5 pl-5 pr-1.5"
+        class="lg lg--thick float-chrome fixed bottom-[calc(var(--app-dock-h,5.5rem)+var(--float-gap)+var(--safe-bottom,0px))] left-1/2 z-30 flex -translate-x-1/2 items-center gap-3 rounded-[var(--shape-pill)] py-1.5 pl-5 pr-1.5"
       >
         <span class="text-sm font-medium">{{ selected.size }} selected</span>
         <AppButton v-if="canManage" variant="destructive" size="sm" class="h-8" :saving="bulkDeleting.is()" saving-label="Deleting…" @click="bulkDelete">
