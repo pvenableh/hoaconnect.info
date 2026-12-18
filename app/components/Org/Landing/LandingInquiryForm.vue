@@ -26,7 +26,7 @@
         <!-- Category -->
         <div class="space-y-1.5">
           <Label>I'm interested in</Label>
-          <div class="inline-flex rounded-lg border t-border p-0.5 w-full">
+          <div class="landing-segmented inline-flex rounded-lg border t-border p-0.5 w-full">
             <!-- allow-raw-button: public landing site: carries the community's theme -->
             <!-- allow-shape: public landing site: carries the community's theme -->
             <button

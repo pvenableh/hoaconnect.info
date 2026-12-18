@@ -35,7 +35,7 @@ const action = computed(() => residentsAction(props.organization, props.slug, { 
   >
     <ul class="landing-residents__grid" role="list">
       <li v-for="f in tiles" :key="f.key" class="reveal landing-tile landing-residents__tile" :data-feature="f.key">
-        <Icon :name="f.icon" class="landing-residents__icon" aria-hidden="true" />
+        <span class="landing-icon-disc"><Icon :name="f.icon" class="landing-residents__icon" aria-hidden="true" /></span>
         <p class="landing-residents__name">{{ f.name }}</p>
         <p class="landing-residents__line">{{ f.line }}</p>
       </li>
@@ -46,7 +46,7 @@ const action = computed(() => residentsAction(props.organization, props.slug, { 
       :data-feature="assistant.key"
       data-testid="landing-residents-assistant"
     >
-      <Icon :name="assistant.icon" class="landing-residents__icon landing-residents__ask-icon" aria-hidden="true" />
+      <span class="landing-icon-disc landing-icon-disc--lg"><Icon :name="assistant.icon" class="landing-residents__icon landing-residents__ask-icon" aria-hidden="true" /></span>
       <div class="landing-residents__ask-body">
         <p class="landing-residents__name landing-residents__ask-name">{{ assistant.name }}</p>
         <p class="landing-residents__line">{{ assistant.line }}</p>

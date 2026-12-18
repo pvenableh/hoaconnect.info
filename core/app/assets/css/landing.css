@@ -448,17 +448,18 @@ html.theme-luxury-dark .landing-dropcap::first-letter {
 /* =============================================================================
    MODERN — iOS
 ============================================================================= */
-/* Pill buttons, spring press. */
+/* Capsule buttons in small tracked capitals, spring press. Their glass is in
+   MODERN: LIQUID GLASS CONTROLS below. */
 html.theme-modern-light .landing-cta,
 html.theme-modern-dark .landing-cta,
 html.theme-modern-light .landing-btn,
 html.theme-modern-dark .landing-btn,
 html.theme-modern-light .landing-btn-outline,
 html.theme-modern-dark .landing-btn-outline {
-	border-radius: 0;
-	letter-spacing: 0.08em;
-	text-transform: none;
-	font-size: 0.875rem;
+	border-radius: var(--r-capsule);
+	letter-spacing: 0.2em;
+	text-transform: uppercase;
+	font-size: 0.75rem;
 }
 html.theme-modern-light .landing-btn,
 html.theme-modern-dark .landing-btn {
@@ -684,9 +685,8 @@ html[class*="theme-luxury-"] {
 	border-radius: 0;
 }
 :is(.theme-modern-light, .theme-modern-dark) .page-btn {
-	border-radius: 0;
-	text-transform: none;
-	letter-spacing: 0.02em;
+	border-radius: var(--r-capsule);
+	padding-inline: 1.5rem;
 }
 :is(.theme-modern-light, .theme-modern-dark) .page-banner__inner {
 	text-align: left;
@@ -816,13 +816,133 @@ html.landing-palette-gold:is(
 }
 
 /* =============================================================================
-   SQUARE CORNERS — every look, every public page: photos, buttons, fields, the
-   dock and the inquiry dialog, whatever radius their own classes ask for. Only a
-   whole circle stays round (.landing-round, an icon's ring, a bullet, a pin).
+   MODERN: LIQUID GLASS CONTROLS (2026-12-18)
+   -----------------------------------------------------------------------------
+   Page elements stay square; what you press, type into or read as an icon is
+   iOS 26 glass, the app rail's recipe (--liquid-*, earnest-ui.css). The filled
+   button is tinted glass: the accent with a lit rim and a sheen across its top.
+   The quiet buttons and the fields are clear glass over the page. Icons sit in
+   a glass disc. Reduce Transparency, Increase Contrast and Solid surfaces draw
+   them on solid grounds.
+============================================================================= */
+:is(.theme-modern-light, .theme-modern-dark) {
+	--liquid-btn-sheen: linear-gradient(180deg, hsl(0 0% 100% / 0.34), hsl(0 0% 100% / 0) 60%);
+	--liquid-btn-shadow: 0 0 0 0.5px hsl(0 0% 0% / 0.08), 0 4px 14px -6px hsl(0 0% 0% / 0.22);
+	--liquid-field-ring: inset 0 0 0 1px hsl(0 0% 0% / 0.1), inset 0 1px 2px hsl(0 0% 0% / 0.06);
+}
+.theme-modern-dark {
+	--liquid-btn-sheen: linear-gradient(180deg, hsl(0 0% 100% / 0.22), hsl(0 0% 100% / 0) 60%);
+	--liquid-btn-shadow: 0 0 0 0.5px hsl(0 0% 0% / 0.5), 0 4px 14px -6px hsl(0 0% 0% / 0.6);
+	--liquid-field-ring: inset 0 0 0 1px hsl(0 0% 100% / 0.14), inset 0 1px 2px hsl(0 0% 0% / 0.3);
+}
+html:is(.theme-modern-light, .theme-modern-dark) .landing-btn {
+	background-color: var(--theme-accent-primary);
+	background-image: var(--liquid-btn-sheen);
+	box-shadow: var(--liquid-rim), 0 8px 24px -10px var(--theme-accent-primary);
+}
+html:is(.theme-modern-light, .theme-modern-dark) .landing-btn:hover {
+	background-color: var(--theme-accent-hover, var(--theme-accent-primary));
+}
+html:is(.theme-modern-light, .theme-modern-dark) :is(.landing-btn-outline, .page-btn) {
+	border: 0;
+	background-color: color-mix(in srgb, var(--theme-bg-elevated) var(--liquid-fill), transparent);
+	-webkit-backdrop-filter: blur(var(--liquid-blur)) saturate(var(--liquid-saturate));
+	backdrop-filter: blur(var(--liquid-blur)) saturate(var(--liquid-saturate));
+	box-shadow: var(--liquid-rim), var(--liquid-btn-shadow);
+}
+html:is(.theme-modern-light, .theme-modern-dark) :is(.landing-btn-outline, .page-btn):hover {
+	background-color: color-mix(in srgb, var(--theme-bg-elevated) 85%, transparent);
+}
+html:is(.theme-modern-light, .theme-modern-dark) .landing-cta {
+	box-shadow: var(--liquid-rim), var(--liquid-btn-shadow);
+}
+@media (prefers-reduced-motion: no-preference) {
+	html:is(.theme-modern-light, .theme-modern-dark) :is(.landing-btn, .landing-btn-outline, .page-btn):active {
+		transform: scale(0.97);
+	}
+}
+
+/* The inquiry dialog: capsule fields of clear glass, a rounded message box, the
+   category switch and the footer's buttons as capsules. */
+html:is(.theme-modern-light, .theme-modern-dark) [role="dialog"]:has(#landing-inquiry-form) :is(input:not([type="hidden"]), textarea) {
+	border: 0;
+	background-color: color-mix(in srgb, var(--theme-bg-elevated) var(--liquid-fill), transparent);
+	box-shadow: var(--liquid-field-ring);
+	border-radius: var(--r-capsule);
+	padding-inline: 1rem;
+}
+html:is(.theme-modern-light, .theme-modern-dark) [role="dialog"]:has(#landing-inquiry-form) textarea {
+	border-radius: var(--r-4);
+	padding-block: 0.75rem;
+}
+html:is(.theme-modern-light, .theme-modern-dark) [role="dialog"]:has(#landing-inquiry-form) :is(button, [data-slot="button"], .landing-segmented) {
+	border-radius: var(--r-capsule);
+}
+
+
+/* Every look: the dialog's buttons in the site's small tracked capitals, like
+   every other button on a public site. */
+[role="dialog"]:has(#landing-inquiry-form) [data-slot="button"] {
+	text-transform: uppercase;
+	letter-spacing: 0.2em;
+	font-size: 0.75rem;
+}
+
+/* Icons in a glass disc. Every look wears the wrapper; only Modern draws it. */
+.landing-icon-disc {
+	display: flex;
+	width: fit-content;
+	align-items: center;
+	justify-content: center;
+}
+html:is(.theme-modern-light, .theme-modern-dark) .landing-icon-disc {
+	width: 2.75rem;
+	height: 2.75rem;
+	border-radius: 50%;
+	background-color: color-mix(in srgb, var(--theme-bg-elevated) var(--liquid-fill), transparent);
+	-webkit-backdrop-filter: blur(var(--liquid-blur)) saturate(var(--liquid-saturate));
+	backdrop-filter: blur(var(--liquid-blur)) saturate(var(--liquid-saturate));
+	box-shadow: var(--liquid-rim), var(--liquid-btn-shadow);
+}
+html:is(.theme-modern-light, .theme-modern-dark) .landing-icon-disc--lg {
+	width: 3.5rem;
+	height: 3.5rem;
+}
+html:is(.theme-modern-light, .theme-modern-dark) .landing-icon-disc :is(.w-6, .w-7, .landing-residents__icon) {
+	width: 1.25rem;
+	height: 1.25rem;
+}
+/* The glass the round icons over a photo already wear, lit like the rest. */
+html:is(.theme-modern-light, .theme-modern-dark) :is(.glass-widget__icon, .landing-listing__ring) {
+	box-shadow: var(--liquid-rim);
+}
+
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+	html:is(.theme-modern-light, .theme-modern-dark) :is(.landing-btn-outline, .page-btn, .landing-icon-disc),
+	html:is(.theme-modern-light, .theme-modern-dark) [role="dialog"]:has(#landing-inquiry-form) :is(input:not([type="hidden"]), textarea) {
+		-webkit-backdrop-filter: none;
+		backdrop-filter: none;
+		background-color: var(--theme-bg-elevated);
+	}
+	html:is(.theme-modern-light, .theme-modern-dark) .landing-btn {
+		background-image: none;
+	}
+}
+
+/* =============================================================================
+   SQUARE CORNERS — every look, every public page: photos, cards, panels, the
+   inquiry dialog, whatever radius their own classes ask for. Only a whole circle
+   stays round (.landing-round, an icon's ring, a bullet, a pin), and the dock.
+   Modern's controls are Liquid Glass instead (2026-12-18): its buttons, the
+   dialog's fields and buttons, and its icon discs keep their own shape.
 ============================================================================= */
 :is(.theme-classic-light, .theme-classic-dark, .theme-luxury-light, .theme-luxury-dark, .theme-modern-light, .theme-modern-dark)
 	:is(.landing-site, .page-body, [role="dialog"]:has(#landing-inquiry-form))
-	:not(.landing-listing__ring, .glass-widget__icon, .landing-round, .app-rail, .app-rail *),
+	:not(
+		.landing-listing__ring, .glass-widget__icon, .landing-round, .app-rail, .app-rail *,
+		:is(.theme-modern-light, .theme-modern-dark) :is(.landing-btn, .landing-btn-outline, .landing-cta, .page-btn, .landing-icon-disc),
+		:is(.theme-modern-light, .theme-modern-dark) [role="dialog"] :is(input, textarea, button, [data-slot="button"], .landing-segmented)
+	),
 :is(.theme-classic-light, .theme-classic-dark, .theme-luxury-light, .theme-luxury-dark, .theme-modern-light, .theme-modern-dark) [role="dialog"]:has(#landing-inquiry-form) {
 	border-radius: 0;
 }

@@ -35,7 +35,7 @@
             f.title || columns > 1 ? 'items-start' : 'items-center',
           ]"
         >
-          <span v-if="f.icon" class="shrink-0 flex t-text-accent-tertiary">
+          <span v-if="f.icon" class="landing-icon-disc shrink-0 flex t-text-accent-tertiary">
             <Icon :name="f.icon" :class="columns === 1 ? 'w-5 h-5' : 'w-6 h-6'" />
           </span>
           <div class="min-w-0">
@@ -89,7 +89,7 @@
           class="reveal landing-tile flex flex-col items-center justify-center text-center p-3"
           :class="f.wide ? 'col-span-full py-8' : 'aspect-square'"
         >
-          <Icon v-if="f.icon" :name="f.icon" class="w-6 h-6 t-text-muted mb-2" />
+          <span v-if="f.icon" class="landing-icon-disc mb-2 t-text-muted"><Icon :name="f.icon" class="w-6 h-6" /></span>
           <p v-if="f.title" class="text-[10px] tracking-wide uppercase t-text-tertiary font-medium">{{ f.title }}</p>
           <p class="text-[9px] t-text-muted leading-snug">{{ f.text }}</p>
         </div>

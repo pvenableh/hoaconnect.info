@@ -21,11 +21,9 @@
             :key="amenity.id"
             class="text-center"
           >
-            <Icon
-              :name="iconName(amenity.icon)"
-              class="w-7 h-7 mx-auto mb-5"
-              style="color: var(--theme-accent-primary)"
-            />
+            <span class="landing-icon-disc landing-icon-disc--lg mx-auto mb-5" style="color: var(--theme-accent-primary)">
+              <Icon :name="iconName(amenity.icon)" class="w-7 h-7" />
+            </span>
             <h3 class="landing-heading text-2xl mb-2">{{ amenity.title }}</h3>
             <p class="landing-lede leading-relaxed">{{ amenity.description }}</p>
           </div>
