@@ -11,6 +11,16 @@ describe("the residents section's features", () => {
   it("keeps the plan's order", () => {
     expect(keys({ modules: {} })).toEqual(["payments", "documents", "meetings", "requests", "rules", "polls", "directory", "projects"]);
   });
+  it("puts Ask the HOA last, under ai_ask", () => {
+    expect(RESIDENT_FEATURES.at(-1)).toMatchObject({ key: "ai_ask", name: "Ask the HOA" });
+    expect(keys({ modules: { payments: false } }).at(-1)).toBe("ai_ask");
+  });
+  it("leaves Ask the HOA out when it, or the assistant above it, is off or locked", () => {
+    expect(keys({ modules: { payments: false, ai_ask: false } })).not.toContain("ai_ask");
+    expect(keys({ modules: { payments: false, ai: false } })).not.toContain("ai_ask");
+    expect(keys({ modules: { payments: false }, locked_keys: ["ai"] })).not.toContain("ai_ask");
+    expect(keys({ modules: { payments: false }, locked_keys: ["ai_ask"] })).not.toContain("ai_ask");
+  });
   it("draws at most eight", () => {
     expect(residentFeatures({ modules: {} }).length).toBeLessThanOrEqual(8);
   });

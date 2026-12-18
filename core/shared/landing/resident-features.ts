@@ -14,8 +14,8 @@ export interface ResidentFeature {
 
 /**
  * In the order they are drawn. Every key is a feature key in
- * core/shared/features/. The plan's "announcements" and "assistant" have no key
- * of their own there, so they are not listed.
+ * core/shared/features/. The plan's "assistant" is `ai_ask` (off when `ai` is
+ * off or locked); its "announcements" has no key there, so it is not listed.
  */
 export const RESIDENT_FEATURES: readonly ResidentFeature[] = [
   { key: "payments", icon: "lucide:credit-card", name: "Pay dues online", line: "See what you owe and pay by card or bank, with a receipt every time." },
@@ -26,6 +26,7 @@ export const RESIDENT_FEATURES: readonly ResidentFeature[] = [
   { key: "polls", icon: "lucide:vote", name: "Decisions", line: "Vote on what the community is deciding, from your phone." },
   { key: "directory", icon: "lucide:users", name: "Directory", line: "Find a neighbour or the board, with what each has chosen to share." },
   { key: "projects", icon: "lucide:hammer", name: "Projects", line: "What is being worked on in the building, and where it stands." },
+  { key: "ai_ask", icon: "lucide:message-circle-question", name: "Ask the HOA", line: "Ask in your own words and get the answer from the community's own records." },
 ];
 
 /** At most this many tiles are drawn. */
