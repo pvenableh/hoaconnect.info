@@ -19,6 +19,7 @@ const tx = (id: string, extra: Record<string, unknown> = {}) => ({
   match_kind: "none", deposit: null, payout: null, expense: null, vendor: null, source: "plaid", payee_key: null, learned: null, ...extra,
 });
 const KEY = "made up lawn";
+const CALL_CAP = 20; // 36 before the batch writer
 
 function db(): Db {
   const base = seed();
@@ -99,6 +100,16 @@ describe("POST bank/transactions/confirm-group", () => {
     expect(cap.ledger.map((l) => l.event_type)).toEqual(["expense_recorded", "expense_recorded", "expense_recorded"]);
     expect(state.db.payee_memory).toHaveLength(1);
     expect(state.db.payee_memory![0]!.total).toBe(6);
+  });
+
+  it("a six-row confirm makes few requests", async () => {
+    state.db.bank_transactions!.push(...["r4", "r5", "r6"].map((id, i) => tx(id, { date: `2027-0${5 + i}-03`, amount: `-${340 + i * 10}.00` })));
+    fake.reset();
+    const res = await go({ rowIds: ["r1", "r2", "r3", "r4", "r5", "r6"] });
+    expect(res.recorded).toBe(6);
+    const n = fake.calls.length;
+    console.log("CONFIRM6 requests:", n);
+    expect(n).toBeLessThanOrEqual(CALL_CAP);
   });
 
   it("a repeat confirm writes nothing", async () => {

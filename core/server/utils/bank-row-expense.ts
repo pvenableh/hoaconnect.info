@@ -14,7 +14,8 @@
  * statement, belongs to Past Years (core/shared/bank/past-rows.ts).
  */
 import { createHash } from "node:crypto";
-import { createItem, updateItem } from "@directus/sdk";
+import * as sdk from "@directus/sdk";
+import { createItem, createItems, updateItem } from "@directus/sdk";
 import { isRecordNotUnique } from "#core/shared/funds/dedupe";
 import { EXPENSE_CATEGORY_KEYS, expenseCategoryLabel } from "#core/shared/finance/categories";
 import { buildExpenseRecordedEntry } from "#core/shared/ledger/entries";
@@ -92,29 +93,22 @@ export function refuseUnexpensableRow(row: Record<string, any> | undefined, acco
   if (cents(row!.amount) >= 0) refuseRow(400, "not_an_outflow", "Only money that went out can be recorded as an expense.");
 }
 
-/**
- * Books one feed row as a paid expense (the writer behind record-expense and
- * the payee group's confirm). The caller has already refused what cannot be
- * booked and picked the expense id. Writes the expense (unless `pick.existing`),
- * links the row, and writes the Ledger line; the ledger line never fails the save.
- */
-export async function bookRowExpense(input: {
-  orgId: string;
-  session: { user?: unknown };
-  viewer: { userId: string };
+type BookInput = {
   row: Record<string, any>;
   account: Record<string, any>;
   pick: { id: string; existing: boolean };
   category: (typeof EXPENSE_CATEGORY_KEYS)[number];
   title?: string;
   chosen: { id: string; label: string } | null;
-}): Promise<{ made: Record<string, any>; patch: Record<string, any>; created: boolean; recorded: boolean }> {
-  const { orgId, session, viewer, row, account, pick, category, title, chosen } = input;
-  const rowId = String(row.id);
-  const amount = Math.abs(cents(row.amount)) / 100;
+};
+type BookResult = { made: Record<string, any>; patch: Record<string, any>; created: boolean; recorded: boolean };
+
+/** The expense a row becomes. */
+function expenseOf(orgId: string, viewer: { userId: string }, i: BookInput) {
+  const { row, account, pick, category, title, chosen } = i;
   const day = String(row.date).slice(0, 10);
   const name = String(row.merchant ?? row.name ?? "").replace(/\s+/g, " ").trim();
-  const made = {
+  return {
     id: pick.id,
     organization: orgId,
     // The bank's wording can name a person (a Zelle payment): it stays in paid_reference, never the title.
@@ -122,7 +116,7 @@ export async function bookRowExpense(input: {
     vendor: chosen?.label ?? null,
     vendor_ref: chosen?.id ?? null,
     category,
-    amount,
+    amount: Math.abs(cents(row.amount)) / 100,
     status: "paid",
     paid_at_bank: true,
     paid_date: day,
@@ -132,43 +126,97 @@ export async function bookRowExpense(input: {
     paid_reference: `Bank: ${name || "feed row"}`.slice(0, 120),
     fund: bankRefId(account.fund),
   };
+}
 
-  let created = false;
-  if (!pick.existing) {
-    try {
-      await getTypedDirectus().request(createItem("payment_expenses" as never, made as never));
-      created = true;
-    } catch (e) {
-      // Two people recording the row at once: the other's expense is this row's.
-      if (!isRecordNotUnique(e)) throw e;
+/**
+ * Books feed rows as paid expenses (the writer behind record-expense and the
+ * payee group's confirm). The caller has already refused what cannot be booked
+ * and picked each expense id. Round-trips, not rows: one create for the new
+ * expenses (row by row only if the batch is refused, as when another person
+ * booked one a moment ago), one update linking every row, the org name and the
+ * actor read once, and the Ledger lines written together. A ledger line never
+ * fails the save.
+ */
+export async function bookRowExpenses(input: {
+  orgId: string;
+  session: { user?: unknown };
+  viewer: { userId: string };
+  items: BookInput[];
+}): Promise<BookResult[]> {
+  const { orgId, session, viewer, items } = input;
+  const made = items.map((i) => expenseOf(orgId, viewer, i));
+  const created = items.map(() => false);
+
+  const fresh = items.map((_, n) => n).filter((n) => !items[n]!.pick.existing);
+  if (fresh.length) {
+    const d = getTypedDirectus();
+    let all = false;
+    if (fresh.length > 1) {
+      try {
+        await d.request(createItems("payment_expenses" as never, fresh.map((n) => made[n]) as never));
+        all = true;
+      } catch (e) {
+        if (!isRecordNotUnique(e)) throw e;
+      }
+    }
+    if (all) fresh.forEach((n) => (created[n] = true));
+    else {
+      for (const n of fresh) {
+        try {
+          await d.request(createItem("payment_expenses" as never, made[n] as never));
+          created[n] = true;
+        } catch (e) {
+          // Two people recording the row at once: the other's expense is this row's.
+          if (!isRecordNotUnique(e)) throw e;
+        }
+      }
     }
   }
 
   const now = new Date().toISOString();
-  const patch = { match_kind: "expense", expense: pick.id, matched_by: viewer.userId, matched_at: now };
-  await guardBank(() => getTypedDirectus().request(updateItem("bank_transactions" as never, rowId as never, patch as never)));
+  const patch = { match_kind: "expense", matched_by: viewer.userId, matched_at: now };
+  // One call links every row, each to its own expense.
+  await guardBank(() => {
+    const d = getTypedDirectus();
+    if (items.length === 1) return d.request(updateItem("bank_transactions" as never, String(items[0]!.row.id) as never, { ...patch, expense: items[0]!.pick.id } as never));
+    return d.request((sdk as any).updateItemsBatch("bank_transactions", items.map((i) => ({ id: String(i.row.id), ...patch, expense: i.pick.id }))));
+  });
 
-  let recorded = false;
-  if (created) {
-    const entry = buildExpenseRecordedEntry({
-      organizationId: orgId,
-      organizationName: await orgName(orgId),
-      expense: { expenseId: pick.id, title: made.title, vendor: made.vendor, categoryLabel: expenseCategoryLabel(category), amount, paidDate: day },
-      previousStatus: null,
-      actor: await ledgerActorFor(orgId, (session.user ?? {}) as Record<string, any>),
-      occurredAt: now,
-      paidBy: null,
-      paidReference: made.paid_reference,
-      paidWithoutApproval: false,
-    });
-    if (entry) {
-      try {
-        await writeAuditEntry({ ...entry, payload: { ...entry.payload, paid_at_bank: true, bank_transaction: rowId } } as any);
-        recorded = true;
-      } catch (e) {
-        console.error("[bank/record-expense] ledger write failed:", e);
-      }
+  const results: BookResult[] = items.map((_, n) => ({ made: made[n]!, patch: { ...patch, expense: items[n]!.pick.id }, created: created[n]!, recorded: false }));
+  const todo = items.map((_, n) => n).filter((n) => created[n]);
+  if (todo.length) {
+    try {
+      const [name, actor] = await Promise.all([orgName(orgId), ledgerActorFor(orgId, (session.user ?? {}) as Record<string, any>)]);
+      await Promise.all(todo.map(async (n) => {
+        const m = made[n]!;
+        const entry = buildExpenseRecordedEntry({
+          organizationId: orgId,
+          organizationName: name,
+          expense: { expenseId: m.id, title: m.title, vendor: m.vendor, categoryLabel: expenseCategoryLabel(items[n]!.category), amount: m.amount, paidDate: m.paid_date },
+          previousStatus: null,
+          actor,
+          occurredAt: now,
+          paidBy: null,
+          paidReference: m.paid_reference,
+          paidWithoutApproval: false,
+        });
+        if (!entry) return;
+        try {
+          await writeAuditEntry({ ...entry, payload: { ...entry.payload, paid_at_bank: true, bank_transaction: String(items[n]!.row.id) } } as any);
+          results[n]!.recorded = true;
+        } catch (e) {
+          console.error("[bank/record-expense] ledger write failed:", e);
+        }
+      }));
+    } catch (e) {
+      console.error("[bank/record-expense] ledger write failed:", e);
     }
   }
-  return { made, patch, created, recorded };
+  return results;
+}
+
+/** Books one feed row (record-expense). */
+export async function bookRowExpense(input: { orgId: string; session: { user?: unknown }; viewer: { userId: string } } & BookInput): Promise<BookResult> {
+  const { orgId, session, viewer, ...item } = input;
+  return (await bookRowExpenses({ orgId, session, viewer, items: [item] }))[0]!;
 }

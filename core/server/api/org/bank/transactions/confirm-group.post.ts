@@ -22,7 +22,7 @@ import { cents } from "#core/shared/money/charge-corrections";
 import { vendorLabel } from "#core/shared/finance/vendors";
 import { FEED_ONLY, TRANSACTION_FIELDS, bankGate, bankOrgId, bankRefId, booksStartFrom, booksStartSpecs, guardBank, isBeforeStart } from "#core/server/utils/bank";
 import { refuseRow } from "#core/server/utils/bank-row-deposit";
-import { bookRowExpense, expenseIdsFor, linkedElsewhere, matchingExpenses, pickExpenseId } from "#core/server/utils/bank-row-expense";
+import { bookRowExpenses, expenseIdsFor, linkedElsewhere, matchingExpenses, pickExpenseId } from "#core/server/utils/bank-row-expense";
 import { learnFromRows } from "#core/server/utils/bank-learner";
 
 const MAX_ROWS = 200;
@@ -73,6 +73,7 @@ export default defineEventHandler(async (event) => {
 
   const out = { recorded: 0, handled: 0, notGroupable: 0, held: [] as Array<{ id: string; expenses: unknown[] }>, expenses: [] as string[] };
   const taught: Array<Record<string, any>> = [];
+  const items: Array<Parameters<typeof bookRowExpenses>[0]["items"][number]> = [];
   for (const id of rowIds) {
     const row = byId.get(id);
     const account = row ? accounts.get(bankRefId(row.account) ?? "") : null;
@@ -90,11 +91,13 @@ export default defineEventHandler(async (event) => {
       if (near.length) { out.held.push({ id, expenses: near }); continue; }
     }
     const chosen = chosenVendor ?? (row.vendor && typeof row.vendor === "object" ? { id: String(row.vendor.id), label: vendorLabel(row.vendor) } : null);
-    await bookRowExpense({ orgId, session, viewer, row, account, pick, category, chosen });
-    out.recorded++;
+    items.push({ row, account, pick, category, chosen });
     out.expenses.push(pick.id);
     taught.push({ ...row, answer: { kind: "expense", category, vendor: chosen?.id ?? null, fund: null } });
   }
+  // Every row in two writes (the expenses, then the links), not two per row.
+  if (items.length) await bookRowExpenses({ orgId, session, viewer, items });
+  out.recorded = items.length;
   // What a person just said about this payee (spec §6.2): one write, never fails the save.
   if (taught.length) await learnFromRows(orgId, taught as any);
   return out;
