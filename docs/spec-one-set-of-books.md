@@ -4,7 +4,13 @@ Package B.1 of `docs/plan-bank-learner.md` §5 Phase B. Audit only: no code was 
 B.2 starts. Q9 (plan §6) fixes B.3: four numbers on the existing Finances page (cash at the bank, dues owed, bills to
 pay, what that leaves), no projection. "Dues owed" is the outstanding figure below.
 
-## Open questions (Peter)
+## Decided (Peter, 2026-12-17)
+
+Both leanings and the QuickBooks rule are taken: (1) dues owed on Finances is gross, one owner's balance is net of
+their credit; (2) a year cuts at each fund's opening date, and books check flags a fund whose opening is not the
+books start; (3) when QuickBooks leads, board totals leave out the app's own charges.
+
+## Open questions (Peter) — answered above
 
 1. **Dues owed: gross, or less the credit owners hold?** The Money hub, the desk and the aging report show the
    open charges gross. An owner's own balance (`my_balance`), the statement and books check rule 3 take unapplied
