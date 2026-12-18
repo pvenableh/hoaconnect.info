@@ -181,11 +181,12 @@ function setButtonRef(index: number) {
   left: 0;
   bottom: 3px;
   border-radius: 999px;
-  /* The house iOS spring. Transform + width only — no layout, no paint. */
+  /* The rail lens's motion (rail.css .app-rail__lens): it stretches toward the
+     next segment and settles (useSlidingThumb's liquid span). */
   transition:
-    transform 320ms var(--spring-out),
-    width 320ms var(--spring-out),
-    opacity 200ms ease;
+    transform 520ms var(--spring),
+    width 520ms var(--spring),
+    opacity 200ms var(--ease-out-expo);
   pointer-events: none;
 }
 

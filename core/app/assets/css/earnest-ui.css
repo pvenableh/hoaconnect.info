@@ -1083,6 +1083,30 @@ a[role='button']:not([data-no-press]):active,
 [data-slot="dialog-content"] {
 	animation-duration: var(--motion-base, 240ms);
 }
+
+/* P7: dialogs rise. A dialog rises 40px and grows from 0.9 on the spring
+   (docs/liquid-glass-study.html), and leaves the way it came, quicker. It
+   replaces tw-animate's fade + zoom-95; `transform` composes with the
+   `translate` the stock content centres itself with. Transform and opacity
+   only. Under reduced motion tw-animate's instant swap (above) stays. */
+@media (prefers-reduced-motion: no-preference) {
+	[data-slot="dialog-content"][data-state="open"],
+	[data-slot="alert-dialog-content"][data-state="open"] {
+		animation: lg-dialog-rise var(--spring-lift-ms, 540ms) var(--spring-lift, var(--spring-out)) both;
+	}
+	[data-slot="dialog-content"][data-state="closed"],
+	[data-slot="alert-dialog-content"][data-state="closed"] {
+		animation: lg-dialog-fall var(--motion-base, 240ms) var(--ease-exit) both;
+	}
+}
+@keyframes lg-dialog-rise {
+	from { opacity: 0; transform: translate3d(0, 40px, 0) scale(0.9); }
+	to { opacity: 1; transform: none; }
+}
+@keyframes lg-dialog-fall {
+	from { opacity: 1; transform: none; }
+	to { opacity: 0; transform: translate3d(0, 40px, 0) scale(0.9); }
+}
 [data-slot="sheet-content"] {
 	animation-duration: var(--motion-panel, 460ms);
 }
@@ -1775,6 +1799,45 @@ html.lite .lg::before {
 .lg--thick [data-slot$='-item'],
 .lg--thick [data-slot='dropdown-menu-sub-trigger'] {
 	border-radius: 16px;
+}
+
+/* P7: the morph. A thick-glass popper (menu, submenu, popover, select,
+   combobox, tooltip: `.lg--thick[data-side]`, Reka's placed content) grows out
+   of its trigger and shrinks back into it, on the spring. useGlassMorph
+   (core/app/composables) measures the trigger and writes the start pose as
+   --lg-morph-*; until it has (or with no trigger found) the pane grows a
+   little from Reka's own transform origin. The trigger hides for the length of
+   the morph ([data-lg-morph-source]), as in the study. Transform and opacity
+   only; unlayered, so it replaces tw-animate's fade + zoom-95 + slide. Under
+   reduced motion none of this applies and tw-animate's instant swap stays. */
+@media (prefers-reduced-motion: no-preference) {
+	.lg--thick[data-side]:is([data-state='open'], [data-state='delayed-open'], [data-state='instant-open']) {
+		animation: lg-morph-in var(--spring-snappy-ms, 420ms) var(--spring-out) both;
+	}
+	.lg--thick[data-side][data-state='closed'] {
+		animation: lg-morph-out 320ms var(--spring-out) both;
+	}
+	.lg--thick[data-side][data-lg-morph] {
+		transform-origin: 0 0;
+	}
+	[data-lg-morph-source] {
+		opacity: 0 !important;
+		transition: opacity 120ms var(--ease-out-expo) !important;
+	}
+}
+@keyframes lg-morph-in {
+	from {
+		opacity: 0.4;
+		transform: translate(var(--lg-morph-x, 0px), var(--lg-morph-y, 0px)) scale(var(--lg-morph-sx, 0.9), var(--lg-morph-sy, 0.9));
+	}
+	to { opacity: 1; transform: none; }
+}
+@keyframes lg-morph-out {
+	from { opacity: 1; transform: none; }
+	to {
+		opacity: 0;
+		transform: translate(var(--lg-morph-x, 0px), var(--lg-morph-y, 0px)) scale(var(--lg-morph-sx, 0.9), var(--lg-morph-sy, 0.9));
+	}
 }
 /* Toasts: thick glass (sonner paints its own box, so the thick recipe is
    written onto its attribute selector). A capsule when it is one line, 24 when

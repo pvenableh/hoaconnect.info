@@ -4,7 +4,7 @@
  *
  * Built on ui/tabs, so roles, roving tabindex and keys come from reka-ui:
  * Left/Right move and select (automatic activation), Home/End jump. The
- * underline slides with useSlidingThumb. Counts are plain muted numbers.
+ * underline slides and stretches with useSlidingThumb (the rail's lens). Counts are plain muted numbers.
  * Below 640px the line scrolls sideways with an edge fade. A tab is a view,
  * never an action.
  */
@@ -18,8 +18,10 @@ const props = withDefaults(
 const emit = defineEmits<{ "update:modelValue": [value: string] }>();
 
 const activeIndex = computed(() => props.items.findIndex((i) => i.value === props.modelValue));
+// The rail's sliding lens (Liquid Glass v2, P1 and P7): it stretches toward the
+// next tab and settles, sized by scaleX so the slide is transform-only.
 const { trackEl, setItemRef, thumbStyle } = useSlidingThumb(activeIndex, {
-  liquid: false,
+  scaleWidth: true,
   watchSource: () => props.items.map((i) => i.label + (i.count ?? "")).join("|"),
 });
 
@@ -123,10 +125,10 @@ function onChange(value: string | number) {
   bottom: 0;
   height: 2px;
   background: var(--theme-text-primary);
+  /* The rail lens's motion (rail.css .app-rail__lens). */
   transition:
-    transform 320ms var(--spring-out),
-    width 320ms var(--spring-out),
-    opacity 200ms ease;
+    transform 520ms var(--spring),
+    opacity 200ms var(--ease-out-expo);
   pointer-events: none;
 }
 @media (prefers-reduced-motion: reduce) {
