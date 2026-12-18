@@ -55,6 +55,7 @@ const bodyProps = computed(() => ({ ...props }));
 
 <template>
   <Popover :open="open && !isPhone" @update:open="(v: boolean) => (open = v)">
+    <AppGlassCapsule>
     <PopoverTrigger as-child>
       <button
         type="button"
@@ -74,6 +75,7 @@ const bodyProps = computed(() => ({ ...props }));
         <span v-if="waiting > 0" class="account-trigger__badge text-[0.625rem]" aria-hidden="true">{{ badgeText }}</span>
       </button>
     </PopoverTrigger>
+    </AppGlassCapsule>
     <AppPopoverContent
       align="end"
       :side-offset="6"
@@ -124,14 +126,15 @@ const bodyProps = computed(() => ({ ...props }));
   transform: translate(-50%, -50%);
 }
 
-/* The header pill's ring: faint at rest, the accent on hover, focus and open. */
+/* The ring: none at rest (the glass capsule round it is the edge, App/GlassCapsule.vue),
+   the accent on hover, focus and open. */
 .account-trigger__ring {
   display: grid;
   place-items: center;
   width: 100%;
   height: 100%;
   border-radius: 999px;
-  box-shadow: var(--glass-rim-shadow);
+  box-shadow: none;
   transition: box-shadow 180ms ease;
 }
 .account-trigger:hover .account-trigger__ring,

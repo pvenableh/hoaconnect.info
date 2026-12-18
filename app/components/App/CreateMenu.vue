@@ -20,6 +20,7 @@ const { verbs, run } = useCreateVerbs();
 
 <template>
   <DropdownMenu v-if="verbs.length">
+    <AppGlassCapsule>
     <DropdownMenuTrigger
       class="header-pill create-menu inline-grid place-items-center"
       title="Create"
@@ -28,6 +29,7 @@ const { verbs, run } = useCreateVerbs();
     >
       <Icon name="lucide:plus" class="size-5" />
     </DropdownMenuTrigger>
+    </AppGlassCapsule>
     <AppDropdownMenuContent align="end" class="w-56">
       <DropdownMenuLabel class="type-micro">Create</DropdownMenuLabel>
       <DropdownMenuItem

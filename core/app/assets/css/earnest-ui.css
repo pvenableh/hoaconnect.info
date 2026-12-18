@@ -1793,6 +1793,65 @@ html.lite .lg::before {
 	display: none;
 }
 
+/* P8: the scroll-edge fade under the floating top bar (App/Nav.vue): no pane,
+   a gradient of the page ground (::before) over a 6px blur that fades out with
+   it (::after, masked), reaching a little below the bar so content slides
+   under it softly. The element must be positioned and a stacking context. */
+.lg-edge::before,
+.lg-edge::after {
+	content: "";
+	position: absolute;
+	z-index: -1;
+	inset: 0 0 -1.25rem;
+	pointer-events: none;
+}
+.lg-edge::before {
+	background: linear-gradient(
+		to bottom,
+		var(--background) 0,
+		color-mix(in srgb, var(--background) 92%, transparent) 55%,
+		transparent 100%
+	);
+}
+.lg-edge::after {
+	-webkit-backdrop-filter: blur(6px);
+	backdrop-filter: blur(6px);
+	-webkit-mask-image: linear-gradient(to bottom, #000 45%, transparent 100%);
+	mask-image: linear-gradient(to bottom, #000 45%, transparent 100%);
+}
+/* With the floor strip stuck under the bar, the strip's own gradient carries
+   the fade (App/FloorStrip.vue, solid at its top): the bar's ground runs solid
+   to its edge and meets it, so nothing shows through between the two. */
+body:has(.app-strip) .lg-edge::before,
+body:has(.app-strip) .lg-edge::after {
+	bottom: 0;
+}
+body:has(.app-strip) .lg-edge::before {
+	background: var(--background);
+}
+/* The four fallbacks: no blur, a solid ground, and a hairline for the edge the
+   fade no longer draws. */
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+	.lg-edge::after {
+		display: none;
+	}
+	.lg-edge::before {
+		inset: 0;
+		background: var(--background);
+		border-bottom: 1px solid var(--theme-border-primary);
+	}
+}
+html.lite .lg-edge::after,
+html[data-a11y-solid] .lg-edge::after {
+	display: none;
+}
+html.lite .lg-edge::before,
+html[data-a11y-solid] .lg-edge::before {
+	inset: 0;
+	background: var(--background);
+	border-bottom: 1px solid var(--theme-border-primary);
+}
+
 /* P5: menus, popovers, selects, tooltips. Concentric on one scale: the pane is
    24 with 8 padding, so its items are 16 (inner = outer - padding). Reached by
    the stock data-slots, since app/components/ui stays as shipped. */
