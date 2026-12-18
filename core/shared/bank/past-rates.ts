@@ -206,6 +206,24 @@ function homeAmounts(rate: PastRate, units: readonly UnitFacts[]): Map<string, n
 }
 
 /**
+ * Each home's dues for one bill in `month`: the dues rate in force then,
+ * whether or not it bills that month (assessments and once-only rates aside).
+ * Homes with none are left out.
+ */
+export function duesPerBill(rates: readonly PastRate[], units: readonly UnitFacts[], month: string): Array<{ unitId: string; cents: number }> {
+  const amounts = new Map(rates.map((r) => [r.id, homeAmounts(r, units)]));
+  const list = rates.map((r, at) => ({ r, at }));
+  return units.flatMap((u) => {
+    const rate = duesInForce(list, u.unitId, month)?.r;
+    let cents = rate && amounts.get(rate.id)!.get(u.unitId);
+    if (!rate || cents == null || cents <= 0) return [];
+    const of = installmentsPer(rate.frequency);
+    if (of > 1) cents = installmentSlices([cents], of, installmentIndex(rate, month))[0]!;
+    return [{ unitId: u.unitId, cents }];
+  });
+}
+
+/**
  * A home's amount across the rate's funds; no fund lines → one line with no
  * fund. With `installment` (PB.9a), `cents` is the period's amount and the
  * lines are that installment's: each fund's installments add up to its

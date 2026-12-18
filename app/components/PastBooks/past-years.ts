@@ -62,6 +62,8 @@ export interface PastRow {
   lines: RowLine[];
   /** Notes on the row (PB.11), oldest first; absent before the schema is there. */
   notes?: RowNote[];
+  /** Computed by the read for a row with no lines; never stored. */
+  suggestion?: RowLine | null;
 }
 
 export interface PastYearSummary {
@@ -272,8 +274,9 @@ export const amountText = (cents: number) => (cents / 100).toFixed(2);
 /** The row's lines as drafts, or a first line: the home already on the row, else the usual kind for its sign (§4.1). */
 export function draftsFor(row: PastRow, year: Pick<YearAnswer, "accounts" | "fundsOn">): DraftLine[] {
   const sign = Math.sign(row.amount) || 1;
-  if (row.lines.length) {
-    return row.lines.map((l) =>
+  const from = row.lines.length ? row.lines : row.suggestion ? [row.suggestion] : [];
+  if (from.length) {
+    return from.map((l) =>
       blankLine(l.kind, {
         unit: l.unit ?? "",
         member: l.member,

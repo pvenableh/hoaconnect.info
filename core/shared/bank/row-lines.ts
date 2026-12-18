@@ -257,8 +257,8 @@ export interface SuggestFacts {
 
 /**
  * One-line suggestions for an unlabelled row, best first: the home already
- * confirmed on it; the label of the same payee last time; the one home whose
- * dues equal it; a transfer to the paired row. Each is a suggestion until a
+ * confirmed on it; the label of the same payee last time; a transfer to the
+ * paired row; the one home whose dues equal it. Each is a suggestion until a
  * person confirms it.
  */
 export function suggestLines(row: { amountCents: number }, facts: SuggestFacts): LineDraft[] {
@@ -279,10 +279,10 @@ export function suggestLines(row: { amountCents: number }, facts: SuggestFacts):
     const p = facts.samePayee;
     push({ amountCents, kind: p.kind, unitId: p.unitId ?? null, fundId: p.fundId ?? null, category: p.category ?? null, vendorId: p.vendorId ?? null, suggestedFrom: "same_payee", suggestedReason: "Labelled this way last time" });
   }
+  if (facts.pairRowId) push({ amountCents, kind: "transfer", otherRowId: facts.pairRowId, suggestedFrom: "pairing", suggestedReason: "The same amount moved between your accounts" });
   if (amountCents > 0 && facts.dues?.length) {
     const hits = facts.dues.filter((d) => d.cents === amountCents);
     if (hits.length === 1) push({ amountCents, kind: "owner_payment", unitId: hits[0]!.unitId, category: "dues", suggestedFrom: "dues_amount", suggestedReason: "Equal to this home's dues" });
   }
-  if (facts.pairRowId) push({ amountCents, kind: "transfer", otherRowId: facts.pairRowId, suggestedFrom: "pairing", suggestedReason: "The same amount moved between your accounts" });
   return out;
 }

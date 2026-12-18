@@ -141,6 +141,10 @@ describe("suggestLines", () => {
     expect(suggestLines({ amountCents: -9000 }, { samePayee: { kind: "expense", category: "landscaping", vendorId: "v1" }, pairRowId: "r9" }).map((s) => s.kind)).toEqual(["expense", "transfer"]);
     expect(suggestLines({ amountCents: 9000 }, { samePayee: { kind: "expense", category: "landscaping" } })).toEqual([]);
   });
+
+  it("a paired transfer comes before a dues match", () => {
+    expect(suggestLines({ amountCents: 38000 }, { pairRowId: "r9", dues: [{ unitId: "u1", cents: 38000 }] }).map((s) => s.suggestedFrom)).toEqual(["pairing", "dues_amount"]);
+  });
 });
 
 describe("§5's income keys", () => {

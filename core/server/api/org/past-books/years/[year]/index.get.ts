@@ -8,13 +8,19 @@
  * Who: admins, `money:read`, the bookkeeper, a past books helper (PB.11);
  * then payments or funds. Once PB.11's schema is there, each row also carries
  * its notes, and a helper's suggested line names the helper.
+ *
+ * A row with no lines, in an open year, carries `suggestion`, computed on each
+ * read and never stored (docs/spec-bank-learner.md §5).
  */
 import { bankOrgId, bankRefId, booksStartFrom, guardBank } from "#core/server/utils/bank";
 import { readItemsBatch } from "#core/server/utils/directus-graphql";
 import { ORG_GATE_KEY, moduleOn } from "#core/server/utils/addons";
 import { helpersReady, pastBooksGate, refusePast, suggestedByFields } from "#core/server/utils/past-books";
 import { memberNameByUser, rowNoteOut, ROW_NOTE_FIELDS } from "#core/server/utils/past-helpers";
-import { LINE_FIELDS, lineOut, rowYearOf, yearSpecs } from "#core/server/utils/past-lines";
+import { LINE_FIELDS, lineOut, rowYearOf, suggestionsFor, yearSpecs } from "#core/server/utils/past-lines";
+import { RATE_FIELDS, UNIT_FACT_FIELDS } from "#core/server/utils/past-rate-routes";
+import { unitFactsOf } from "#core/shared/billing/dues-plan";
+import { duesPerBill, pastRateOf } from "#core/shared/bank/past-rates";
 import { partyUnitLabel, partyVendorLabel } from "#core/server/utils/payment-names";
 
 export default defineEventHandler(async (event) => {
@@ -36,14 +42,15 @@ export default defineEventHandler(async (event) => {
     readItemsBatch({
       rows: {
         collection: "bank_transactions",
-        fields: ["id", "date", "amount", "name", "merchant", "account", "unit", "vendor"],
+        fields: ["id", "date", "amount", "name", "merchant", "account", "unit", "vendor", "match_kind"],
         filter: { _and: [org, { removed_at: { _null: true } }, { pending: { _eq: false } }, past] },
         sort: ["date", "id"],
         limit: -1,
       },
       lines: { collection: "bank_row_lines", fields: [...LINE_FIELDS, ...suggestedByFields()], filter: org, sort: ["position"], limit: -1 },
       ...(helpersReady() ? { notes: { collection: "past_row_notes", fields: [...ROW_NOTE_FIELDS], filter: org, sort: ["date_created"], limit: -1 } } : {}),
-      units: { collection: "hoa_units", fields: ["id", "unit_number"], filter: org, sort: ["unit_number"], limit: -1 },
+      units: { collection: "hoa_units", fields: [...UNIT_FACT_FIELDS], filter: org, sort: ["unit_number"], limit: -1 },
+      rates: { collection: "past_rates", fields: [...RATE_FIELDS], filter: org, sort: ["from_month", "id"], limit: -1 },
       funds: { collection: "finance_funds", fields: ["id", "name"], filter: org, limit: -1 },
       vendors: { collection: "hoa_vendors", fields: ["id", "name", "company"], filter: org, limit: -1 },
       accounts: { collection: "bank_accounts", fields: ["id", "name", "mask", "fund"], filter: org, limit: -1 },
@@ -64,6 +71,10 @@ export default defineEventHandler(async (event) => {
   const made = (read.years ?? []).find((y) => Number(y.year) === year);
   const closer = read.closed?.[0]?.closed_by;
   const modules = read[ORG_GATE_KEY]?.[0]?.modules;
+  const rates = (data.rates ?? []).map(pastRateOf);
+  const facts = unitFactsOf(data.units ?? []);
+  // Every past row, not only this year's: a transfer may straddle the year end.
+  const suggestions = made?.state === "closed" ? null : suggestionsFor(data.rows ?? [], (id) => linesOf.has(id), (month) => duesPerBill(rates, facts, month));
   return {
     year,
     state: (made?.state ?? null) as string | null,
@@ -95,6 +106,7 @@ export default defineEventHandler(async (event) => {
           return { ...lineOut(l), suggestedBy: by ? (nameOf(by) ?? "A helper") : null };
         }),
         notes: (notesOf.get(String(r.id)) ?? []).map((n) => rowNoteOut(n, nameOf)),
+        suggestion: suggestions?.get(String(r.id)) ?? null,
       })),
     units: (data.units ?? []).map((u) => ({ id: String(u.id), label: partyUnitLabel(u) })),
     funds: (data.funds ?? []).map((f) => ({ id: String(f.id), name: String(f.name ?? "Fund") })),

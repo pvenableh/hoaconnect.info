@@ -108,7 +108,7 @@ Model: H = Haiku, S = Sonnet, O = Opus. "Stop" waits for Peter. No package runs 
 ceiling: a worker that passes it stops and reports what is left.
 
 **Status (2026-12-17):** 0.1 done (answers in §6). 0.2 done: `docs/spec-bank-learner.md`; rows 1.1, 2.1, 2.2, 2.3
-and 6.1 below follow its §10. Next: 1.1.
+and 6.1 below follow its §10. 1.1 done: rows with no lines carry a suggestion computed on read. Next: 2.1.
 
 ### Phase 0 — decisions and spec
 

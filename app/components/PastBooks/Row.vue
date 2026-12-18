@@ -38,11 +38,19 @@ const state = computed(() => stateOf(props.row));
 const amount = computed(() => `${props.row.amount < 0 ? "−" : "+"}${money(Math.abs(props.row.amount))}`);
 /** "Suggested: Unit 7 · Owner payment", and who suggested it when a helper did. */
 const summary = computed(() => {
-  if (!props.row.lines.length) return props.row.unit ? `Home already chosen: ${props.names.unit(props.row.unit)}` : "";
+  if (!props.row.lines.length) {
+    if (props.row.suggestion) return `Suggested: ${lineSummary(props.row.suggestion, props.names)}`;
+    return props.row.unit ? `Home already chosen: ${props.names.unit(props.row.unit)}` : "";
+  }
   const shown = props.row.lines.slice(0, 3).map((l) => lineSummary(l, props.names));
   if (props.row.lines.length > 3) shown.push(`${props.row.lines.length - 3} more`);
   const by = state.value === "suggested" ? props.row.lines.find((l) => l.suggestedBy)?.suggestedBy : null;
   return `${state.value === "suggested" ? "Suggested: " : ""}${shown.join(" · ")}${by ? ` · by ${by}` : ""}`;
+});
+/** Why it was suggested, while the suggestion is not yet counted. */
+const reason = computed(() => {
+  if (!props.row.lines.length) return props.row.suggestion?.suggestedReason ?? null;
+  return state.value === "suggested" ? (props.row.lines.find((l) => l.suggestedReason)?.suggestedReason ?? null) : null;
 });
 const actionLabel = computed(() => (props.editable ? (props.row.lines.length ? "Change" : "Label") : props.row.lines.length ? "Change Suggestion" : "Suggest"));
 const fromHelper = computed(() => state.value === "suggested" && props.row.lines.some(isOpenHelperSuggestion));
@@ -77,6 +85,7 @@ const opens = computed(() => props.editable || props.suggestable);
           <span class="tabular-nums font-medium">{{ amount }}</span>
         </p>
         <p v-if="summary" class="text-xs t-text-muted" data-testid="row-summary">{{ summary }}</p>
+        <p v-if="reason" class="text-xs t-text-muted" data-testid="row-reason">{{ reason }}</p>
         <p v-if="waiting" class="text-xs t-text-muted" data-testid="row-who-confirms">{{ HELPER_CONFIRM_TEXT }}</p>
         <div class="flex flex-wrap items-center gap-x-3">
           <AppStatusDot :tone="STATE_DOTS[state].tone" :label="STATE_DOTS[state].label" />

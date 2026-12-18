@@ -45,7 +45,7 @@ const unitOptions = computed(() => props.year.units.map((u) => ({ value: u.id, l
 
 function firstDrafts(): DraftLine[] {
   if (!props.bulk) return draftsFor(row.value, props.year);
-  const [first] = draftsFor({ ...row.value, lines: [], unit: null, vendor: null }, props.year);
+  const [first] = draftsFor({ ...row.value, lines: [], suggestion: null, unit: null, vendor: null }, props.year);
   return [kinds.value.includes(first!.kind) ? first! : blankLine(kinds.value[0]!)];
 }
 const lines = ref<DraftLine[]>(firstDrafts());

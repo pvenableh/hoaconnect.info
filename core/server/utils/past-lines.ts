@@ -24,10 +24,11 @@ import { createManyAs } from "#core/server/utils/create-as";
 import { startMonthOf } from "#core/server/utils/financial-reports";
 import { pastBooksGate, refusePast, suggestedByFields, type PastBooksViewer } from "#core/server/utils/past-books";
 import { writeRowParties, type PartyWrite } from "#core/server/utils/bank-party";
+import { proposeTransferPairs, type FeedRow } from "#core/shared/bank/pairing";
 import { HELPER_CONFIRM_TEXT } from "#core/shared/bank/past-helpers";
 import { monthYear } from "#core/shared/finance/month-totals";
 import {
-  homesOf, isPastRow, LINE_KINDS, lineRefusal, normaliseLine, REFUSAL_TEXT, rowState, singleHomeOf, SUGGESTED_FROM,
+  homesOf, isPastRow, LINE_KINDS, lineRefusal, normaliseLine, REFUSAL_TEXT, rowState, singleHomeOf, SUGGESTED_FROM, suggestLines,
   type LineDraft, type LineKind, type LineRefusalReason,
 } from "#core/shared/bank/row-lines";
 
@@ -150,6 +151,59 @@ export function lineOut(l: Record<string, any>) {
     confirmed: !!bankRefId(l.confirmed_by),
   };
 }
+
+// ── Suggestions computed on read (docs/spec-bank-learner.md §5) ─────────────
+
+/**
+ * The best suggestion for each row that has no lines, by row id, as the screen
+ * reads a line. Computed from the row's home, a transfer pair among those rows
+ * and the dues of the row's month; never stored, so a read writes nothing.
+ */
+export function suggestionsFor(
+  rows: ReadonlyArray<Record<string, any>>,
+  hasLines: (rowId: string) => boolean,
+  dues: (month: string) => Array<{ unitId: string; cents: number }>,
+) {
+  const open = rows.filter((r) => !hasLines(String(r.id)));
+  const pairOf = new Map<string, string>();
+  for (const p of proposeTransferPairs(open as unknown as FeedRow[])) {
+    pairOf.set(p.outId, p.inId);
+    pairOf.set(p.inId, p.outId);
+  }
+  const byMonth = new Map<string, Array<{ unitId: string; cents: number }>>();
+  const duesOf = (month: string) => byMonth.get(month) ?? byMonth.set(month, dues(month)).get(month)!;
+  return new Map(
+    open.flatMap((r) => {
+      const id = String(r.id);
+      const [best] = suggestLines(
+        { amountCents: cents(r.amount) },
+        { rowUnitId: bankRefId(r.unit), pairRowId: pairOf.get(id), dues: duesOf(String(r.date).slice(0, 7)) },
+      );
+      return best ? [[id, draftOut(best)] as const] : [];
+    }),
+  );
+}
+
+/** A suggestion in a line's wire shape; nothing is stored, so it has no id. */
+const draftOut = (l: LineDraft) => ({
+  id: "",
+  amount: l.amountCents / 100,
+  kind: l.kind,
+  unit: l.unitId ?? null,
+  member: null,
+  fund: l.fundId ?? null,
+  category: l.category ?? null,
+  forMonths: null,
+  monthsBy: null,
+  vendor: l.vendorId ?? null,
+  otherRow: l.otherRowId ?? null,
+  note: null,
+  suggestedFrom: l.suggestedFrom ?? null,
+  suggestedReason: l.suggestedReason ?? null,
+  confirmed: false,
+  /** Memory's strength comes with memory (spec §3.3); these are never strong. */
+  strength: "suggest" as const,
+});
 
 const stateOf = (lines: readonly Record<string, any>[], rowCents: number) =>
   rowState(lines.map((l) => ({ amountCents: cents(l.amount), kind: l.kind, confirmed: !!bankRefId(l.confirmed_by) })), rowCents);
