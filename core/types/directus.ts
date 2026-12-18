@@ -218,7 +218,7 @@ export interface AiMemory {
 	kind: 'fact' | 'preference' | 'instruction' | 'decision' | 'recap';
 	/** @description The memory itself, 400 characters at most. @required */
 	fact: string;
-	/** @description What it is about. No value for a member, household or unit: a memory is never about a resident. */
+	/** @description What it is about. There is no value for a member, household or unit: a memory is never about a resident. */
 	about_type?: 'community' | 'vendor' | 'project' | 'meeting' | 'space' | 'document' | null;
 	/** @description The id of the record it is about. */
 	about_id?: string | null;
@@ -230,7 +230,7 @@ export interface AiMemory {
 	taught_by?: DirectusUser | string | null;
 	/** @description Who wrote these words. */
 	written_by?: 'person' | 'assistant' | null;
-	/** @description How the assistant came to know it. */
+	/** @description How the assistant came to know it. Recap and nightly show as Learned overnight until seen. */
 	learned_via?: 'chat' | 'recap' | 'nightly' | 'review' | null;
 	/** @description The conversation it came from. */
 	source_conversation?: AiConversation | string | null;
@@ -244,7 +244,9 @@ export interface AiMemory {
 	forgotten_by?: DirectusUser | string | null;
 	/** @description Empty until someone has seen a memory learned out of sight. */
 	reviewed_at?: string | null;
+	/** @description When it was written. */
 	date_created?: string | null;
+	/** @description When it last changed. */
 	date_updated?: string | null;
 }
 
@@ -292,9 +294,9 @@ export interface AiNoticeHistory {
 export interface AiPersonProfile {
 	/** @primaryKey */
 	id: string;
-	/** @required */
+	/** @description The person. @required */
 	user: DirectusUser | string;
-	/** @required */
+	/** @description The community. @required */
 	organization: HoaOrganization | string;
 	/** @description The person's own switch. Off: nothing is read from or written to memory in their conversations. */
 	memory_enabled?: boolean;
@@ -700,9 +702,9 @@ export interface BlockSetting {
 	/** @description themed (default): the branded bands. classic: white page, centered logo, rules between sections, like a plain letter. */
 	email_layout?: 'themed' | 'classic' | null;
 	/** @description The community's pages: facebook, instagram, x, linkedin, youtube, each an https address. Edited on the app's Branding page. */
-	social_links?: Record<string, string> | null;
+	social_links?: Record<string, any> | null;
 	/** @description The callout at the foot of agenda and minutes emails: off, heading, message. Empty shows the default. Edited on the app's Branding page. */
-	email_callout?: Record<string, string | boolean> | null;
+	email_callout?: Record<string, any> | null;
 	/** @description The photo behind the email callout. Empty uses the public page's photo. */
 	email_callout_image?: DirectusFile | string | null;
 }
@@ -2135,59 +2137,34 @@ export interface HoaMeetingPaper {
 	/** @primaryKey */
 	id: string;
 	/** @required */
+	organization: HoaOrganization | string;
+	/** @required */
 	meeting: HoaMeeting | string;
 	/** @required */
-	organization: HoaOrganization | string;
-	/** @required */
 	kind: 'agenda' | 'minutes';
-	/** @required @description draft until first posted; approved is minutes only */
+	/** @description <meeting>:<kind>, one agenda and one set of minutes per meeting */
+	paper_key?: string;
+	/** @description approved is minutes only @required */
 	status: 'draft' | 'posted' | 'approved';
-	/** @description <meeting>:<kind>, one paper of each kind per meeting (unique) */
-	paper_key: string;
-	/** @description The working copy: PaperBlock[] (core/shared/meetings/paper/blocks.ts) */
-	blocks?: unknown[] | null;
-	/** @description What members see: PaperBlock[]; null until posted */
-	posted_blocks?: unknown[] | null;
+	/** @description The working copy: an array of blocks (core/shared/meetings/paper/blocks.ts) */
+	blocks?: Record<string, any> | null;
+	/** @description What members see; null until posted */
+	posted_blocks?: Record<string, any> | null;
+	/** @description First posted */
 	posted_at?: string | null;
+	/** @description Whoever posted the latest version */
 	posted_by?: DirectusUser | string | null;
+	/** @description Latest repost; null until reposted */
 	revised_at?: string | null;
+	/** @description Minutes only */
 	approved_at?: string | null;
+	/** @description The meeting that approved the minutes */
 	approved_at_meeting?: HoaMeeting | string | null;
+	/** @description The stored PDF (a later package) */
 	pdf_file?: DirectusFile | string | null;
+	/** @description The last notification (a later package) */
 	sent_at?: string | null;
 	sent_count?: number | null;
-	user_created?: DirectusUser | string | null;
-	date_created?: string | null;
-	user_updated?: DirectusUser | string | null;
-	date_updated?: string | null;
-}
-
-export interface HoaMinutesSignature {
-	/** @primaryKey */
-	id: string;
-	/** @required */
-	organization: HoaOrganization | string;
-	/** @description The signed minutes. @required */
-	paper: HoaMeetingPaper | string;
-	signed_by?: DirectusUser | string | null;
-	/** @description The paper's id while the signature stands; null once withdrawn (unique) */
-	active_key?: string | null;
-	/** @description The name the person typed as their signature. @required */
-	signed_name: string;
-	/** @description Their role when they signed, for example Secretary */
-	signed_title?: string | null;
-	/** @required */
-	signed_at: string;
-	/** @description Hash of signed_record. @required */
-	content_hash: string;
-	/** @description What was signed: the posted blocks and the meeting facts the PDF prints */
-	signed_record?: Record<string, unknown> | null;
-	/** @description When the minutes changed after signing; null while it stands */
-	withdrawn_at?: string | null;
-	/** @description Audit trail, set by the server. */
-	ip?: string | null;
-	/** @description Audit trail, set by the server. */
-	user_agent?: string | null;
 	user_created?: DirectusUser | string | null;
 	date_created?: string | null;
 	user_updated?: DirectusUser | string | null;
@@ -2235,8 +2212,6 @@ export interface HoaMeeting {
 	agenda?: string | null;
 	/** @description Meeting minutes (published after the meeting) */
 	minutes?: string | null;
-	/** @description Whether a quorum was present, as recorded in the minutes. Null: not recorded */
-	quorum?: 'met' | 'not_met' | null;
 	/** @description Link to recording (YouTube, Vimeo, etc.) */
 	recording_url?: string | null;
 	/** @description Uploaded recording file */
@@ -2250,6 +2225,8 @@ export interface HoaMeeting {
 	date_created?: string | null;
 	user_updated?: DirectusUser | string | null;
 	date_updated?: string | null;
+	/** @description Whether a quorum was present, as recorded in the minutes. Empty: not recorded. */
+	quorum?: 'met' | 'not_met' | null;
 	presentations?: HoaMeetingsPresentation[] | string[];
 	attendees?: HoaMeetingAttendee[] | string[];
 	attachments?: HoaMeetingsFile[] | string[];
@@ -2427,6 +2404,38 @@ export interface HoaMemberUnit {
 	acts_as?: 'property_manager' | 'family' | 'attorney' | null;
 }
 
+export interface HoaMinutesSignature {
+	/** @primaryKey */
+	id: string;
+	/** @required */
+	organization: HoaOrganization | string;
+	/** @description The signed minutes @required */
+	paper: HoaMeetingPaper | string;
+	signed_by?: DirectusUser | string | null;
+	/** @description The paper's id while the signature stands; null once withdrawn */
+	active_key?: string | null;
+	/** @description The name the person typed as their signature @required */
+	signed_name: string;
+	/** @description Their role when they signed, for example Secretary */
+	signed_title?: string | null;
+	/** @description Set by the server @required */
+	signed_at: string;
+	/** @description Hash of signed_record @required */
+	content_hash: string;
+	/** @description What was signed: the posted blocks and the meeting facts the PDF prints */
+	signed_record?: Record<string, any> | null;
+	/** @description When the minutes changed after signing; null while it stands */
+	withdrawn_at?: string | null;
+	/** @description Audit trail, set by the server */
+	ip?: string | null;
+	/** @description Audit trail, set by the server */
+	user_agent?: string | null;
+	user_created?: DirectusUser | string | null;
+	date_created?: string | null;
+	user_updated?: DirectusUser | string | null;
+	date_updated?: string | null;
+}
+
 export interface HoaNewsletterBlock {
 	/** @primaryKey */
 	id: string;
@@ -2512,12 +2521,6 @@ export interface HoaOrganization {
 	connect_payouts_enabled?: boolean | null;
 	/** @description AI assistant trust dial: 0 ask everything · 1 low-risk internal · 2 up to medium · 3 all non-outbound. Outbound always asks. */
 	ai_autonomy_tier?: 0 | 1 | 2 | 3 | null;
-	/** @description The community's switch for the assistant's memory. Off: nothing is read and nothing is written. */
-	ai_memory_enabled?: boolean;
-	/** @description Background learning: a recap after a quiet conversation and a nightly pass. Off stops both. */
-	ai_background_enabled?: boolean;
-	/** @description Credits per UTC day the assistant may spend on background learning for this community (1,000 credits = $1). Empty = the default of 40 credits for each active staff member; 0 stops it. The platform pays this, not the community. */
-	ai_background_daily_cap?: number | null;
 	/** @description Public try-the-app demo org. Drives email/payment/AI guardrails. */
 	is_demo?: boolean | null;
 	/** @description Cached total file-storage usage (bytes). Maintained by the app; recomputed to self-heal. */
@@ -2601,19 +2604,25 @@ export interface HoaOrganization {
 	fund_routing?: 'sweep' | 'routed';
 	/** @description When routed payouts were switched on. Set by the operator's switch. */
 	fund_routing_from?: string | null;
-	/** @description Rule 28 leaves out Stripe movements before this moment. Set by a test-data reset only. */
-	stripe_books_from?: string | null;
 	/** @description { owners_may_ask, max_installments, min_installment_cents, min_total_cents }. Empty: the defaults. Written only by the app's server routes. */
 	payment_plan_rules?: Record<string, any> | null;
 	/** @description The board has typed monthly totals, so owners see Finances at the Records level. Written only by the app's server routes. */
 	month_totals_on?: boolean;
-	amenities?: HoaAmenity[] | string[];
-	/** @description QuickBooks links of this community. Used by the payment_schedules permission rule. */
-	quickbooks_links?: QuickbooksLink[] | string[];
+	/** @description The community's switch for the assistant's memory. Off: nothing is read and nothing is written. */
+	ai_memory_enabled?: boolean;
+	/** @description Background learning: a recap after a quiet conversation and a nightly pass. Off stops both. */
+	ai_background_enabled?: boolean;
+	/** @description Credits per UTC day the assistant may spend on background learning for this community (1,000 credits = $1). Empty = the default of 40 credits for each active staff member; 0 stops it. The platform pays this, not the community. */
+	ai_background_daily_cap?: number | null;
+	/** @description Rule 28 leaves out Stripe movements before this moment. Set by a test-data reset only. */
+	stripe_books_from?: string | null;
 	/** @description Whether the assistant looks at payees not seen before. */
 	bank_learner_ai?: 'off' | 'ask' | 'auto';
 	/** @description Most AI credits a month the bank learner may use. */
 	bank_learner_ai_cap?: number;
+	amenities?: HoaAmenity[] | string[];
+	/** @description QuickBooks links of this community. Used by the payment_schedules permission rule. */
+	quickbooks_links?: QuickbooksLink[] | string[];
 }
 
 export interface HoaPage {
@@ -3878,6 +3887,34 @@ export interface PastYear {
 	date_updated?: string | null;
 }
 
+export interface PayeeMemory {
+	/** @primaryKey */
+	id: string;
+	/** @required */
+	organization: HoaOrganization | string;
+	/** @description The payee, in its comparable form. @required */
+	payee_key: string;
+	/** @description Money out or in. @required */
+	direction: 'out' | 'in';
+	/** @description organization:direction:payee_key. Set by the app. @required */
+	key: string;
+	/** @description The payee as last seen. */
+	label?: string | null;
+	/** @description What people answered, with counts. */
+	answers?: Record<string, any> | null;
+	/** @description Rows a person tagged. */
+	total?: number;
+	last_tagged_at?: string | null;
+	/** @description When a person last changed the leading answer. */
+	last_corrected_at?: string | null;
+	/** @description The assistant's guess. Not evidence. */
+	assistant?: Record<string, any> | null;
+	/** @description The assistant has looked at this payee. */
+	ai_checked_at?: string | null;
+	date_created?: string | null;
+	date_updated?: string | null;
+}
+
 export interface PayLink {
 	/** @primaryKey */
 	id: string;
@@ -4037,42 +4074,6 @@ export interface PaymentMethod {
 	autopay_authorized_at?: string | null;
 	/** @description The exact words the owner agreed to; emailed as their copy. */
 	autopay_authorization_text?: string | null;
-}
-
-export interface PayeeMemory {
-	/** @primaryKey */
-	id: string;
-	/** @required */
-	organization: HoaOrganization | string;
-	/** @description The payee, in its comparable form. @required */
-	payee_key: string;
-	/** @description Money out or in. @required */
-	direction: 'out' | 'in';
-	/** @description organization:direction:payee_key. Unique. Set by the app. @required */
-	key: string;
-	/** @description The payee as last seen. */
-	label?: string | null;
-	/** @description What people answered, with counts. */
-	answers?: Array<{
-		kind: string;
-		category: string | null;
-		vendor: string | null;
-		fund: string | null;
-		count: number;
-		first_at: string;
-		last_at: string;
-	}> | null;
-	/** @description Rows a person tagged. */
-	total?: number;
-	last_tagged_at?: string | null;
-	/** @description When a person last changed the leading answer. */
-	last_corrected_at?: string | null;
-	/** @description The assistant's guess. Not evidence. */
-	assistant?: { kind: string; category: string | null; at: string } | null;
-	/** @description The assistant has looked at this payee. */
-	ai_checked_at?: string | null;
-	date_created?: string | null;
-	date_updated?: string | null;
 }
 
 export interface PaymentName {
@@ -4330,123 +4331,6 @@ export interface PaymentTransaction {
 	balance_transaction?: string | null;
 }
 
-export interface PhoneAccount {
-	/** @primaryKey */
-	id: string;
-	/** @required */
-	organization: HoaOrganization | string;
-	twilio_subaccount_sid?: string | null;
-	/** @description Sealed string from sealSecret, never the raw token. */
-	twilio_subaccount_token?: string | null;
-	key_version?: number | null;
-	twilio_subaccount_status?: 'active' | 'suspended' | null;
-	suspended_at?: string | null;
-	/** @description Null = the default. USD (decimal) */
-	monthly_limit_usd?: number | null;
-	/** @description The limit the two triggers were made for. USD (decimal) */
-	triggers_limit_usd?: number | null;
-	alert_trigger_sid?: string | null;
-	limit_trigger_sid?: string | null;
-	/** @description UTC YYYY-MM */
-	usage_month?: string | null;
-	/** @description USD (decimal) */
-	usage_usd?: number | null;
-	usage_checked_at?: string | null;
-	/** @description Equal to the current month = sent */
-	alert_sent_month?: string | null;
-	/** @description Equal to the current month = blocked */
-	blocked_month?: string | null;
-	date_created?: string | null;
-	date_updated?: string | null;
-}
-
-export interface PhoneLine {
-	/** @primaryKey */
-	id: string;
-	/** @required */
-	organization: HoaOrganization | string;
-	/** @required */
-	state: 'pending' | 'active' | 'suspended' | 'released';
-	state_changed_at?: string | null;
-	/** @description E.164. Null when released; the wanted number while pending. */
-	phone_number?: string | null;
-	twilio_number_sid?: string | null;
-	greeting_text?: string | null;
-	after_hours_text?: string | null;
-	quiet_hours_enabled?: boolean | null;
-	/** @description HH:mm, the community's time zone */
-	quiet_start?: string | null;
-	quiet_end?: string | null;
-	show_on_site?: boolean | null;
-	/** @description standard or a key from the voice list @required */
-	voice: string;
-	audio?: Record<string, any> | null;
-	purchased_by?: DirectusUser | string | null;
-	purchased_at?: string | null;
-	date_created?: string | null;
-	date_updated?: string | null;
-}
-
-export interface PhoneDirectoryEntry {
-	/** @primaryKey */
-	id: string;
-	/** @required */
-	organization: HoaOrganization | string;
-	/** @required */
-	line: PhoneLine | string;
-	/** @description 1 to 9. Unique per line is enforced in the routes. @required */
-	menu_key: number;
-	/** @description Spoken @required */
-	label: string;
-	/** @required */
-	target_kind: 'board_seat' | 'member' | 'number' | 'voicemail';
-	/** @description Set only for board_seat */
-	board_title?: 'president' | 'vice_president' | 'secretary' | 'treasurer' | null;
-	/** @description Set only for member */
-	member?: HoaMember | string | null;
-	/** @description E.164; set only for number */
-	number?: string | null;
-	active?: boolean | null;
-	date_created?: string | null;
-	date_updated?: string | null;
-}
-
-export interface PhoneCall {
-	/** @primaryKey */
-	id: string;
-	/** @required */
-	organization: HoaOrganization | string;
-	line?: PhoneLine | string | null;
-	/** @description The caller's leg @required */
-	call_sid: string;
-	/** @description As Twilio sent it */
-	from_number?: string | null;
-	/** @required */
-	outcome: 'missed' | 'answered' | 'voicemail' | 'blocked';
-	entry?: PhoneDirectoryEntry | string | null;
-	/** @description Label at the time, so the list still reads after an edit */
-	entry_label?: string | null;
-	board_title?: string | null;
-	/** @description Who was rung, or would have been */
-	routed_member?: HoaMember | string | null;
-	accepted_at?: string | null;
-	/** @description Seconds connected */
-	duration?: number | null;
-	voicemail_for?: 'person' | 'admins' | null;
-	recording_sid?: string | null;
-	/** @description Seconds */
-	voicemail_duration?: number | null;
-	transcription?: string | null;
-	transcription_status?: 'pending' | 'completed' | 'failed' | null;
-	/** @description When the people who may hear it were told. */
-	notified_at?: string | null;
-	/** @description A server is telling them now. Lapses after ten minutes. */
-	notify_claimed_at?: string | null;
-	/** @description First play by anyone allowed to hear it */
-	heard_at?: string | null;
-	date_created?: string | null;
-}
-
 export interface PayoutAccount {
 	/** @primaryKey */
 	id: string;
@@ -4473,6 +4357,144 @@ export interface PayoutAccount {
 	date_created?: string | null;
 	/** @description When it was removed. */
 	removed_at?: string | null;
+}
+
+export interface PhoneAccount {
+	/** @primaryKey */
+	id: string;
+	/** @description One per community. @required */
+	organization: HoaOrganization | string;
+	/** @description AC… */
+	twilio_subaccount_sid?: string | null;
+	/** @description Sealed string from sealSecret, never the raw token. Not a conceal/hash field: those mask reads and break signature checks. */
+	twilio_subaccount_token?: string | null;
+	/** @description Which encryption key sealed the token. */
+	key_version?: number | null;
+	/** @description Suspended with the line; a 30-day hold. */
+	twilio_subaccount_status?: 'active' | 'suspended' | null;
+	/** @description Start of the 30-day hold. */
+	suspended_at?: string | null;
+	/** @description Null = the default limit, USD. */
+	monthly_limit_usd?: number | null;
+	/** @description The limit the two usage triggers were made for. */
+	triggers_limit_usd?: number | null;
+	/** @description UT… */
+	alert_trigger_sid?: string | null;
+	/** @description UT… */
+	limit_trigger_sid?: string | null;
+	/** @description UTC YYYY-MM. */
+	usage_month?: string | null;
+	/** @description Spend so far this month, USD. */
+	usage_usd?: number | null;
+	/** @description When the usage figures were last read. */
+	usage_checked_at?: string | null;
+	/** @description Equal to the current month: the 80% alert was sent. */
+	alert_sent_month?: string | null;
+	/** @description Equal to the current month: the line is blocked at the limit. */
+	blocked_month?: string | null;
+	date_created?: string | null;
+	date_updated?: string | null;
+}
+
+export interface PhoneCall {
+	/** @primaryKey */
+	id: string;
+	/** @required */
+	organization: HoaOrganization | string;
+	line?: PhoneLine | string | null;
+	/** @description The caller's leg. @required */
+	call_sid: string;
+	/** @description As Twilio sent it. */
+	from_number?: string | null;
+	/** @required */
+	outcome: 'missed' | 'answered' | 'voicemail' | 'blocked';
+	entry?: PhoneDirectoryEntry | string | null;
+	/** @description Label at the time, so the list still reads after an edit. */
+	entry_label?: string | null;
+	/** @description Set when the entry was a board seat. */
+	board_title?: string | null;
+	/** @description Who was rung, or would have been. */
+	routed_member?: HoaMember | string | null;
+	/** @description The person pressed 1. */
+	accepted_at?: string | null;
+	/** @description Seconds connected. */
+	duration?: number | null;
+	/** @description Set when the caller is sent to voicemail. */
+	voicemail_for?: 'person' | 'admins' | null;
+	/** @description RE… */
+	recording_sid?: string | null;
+	/** @description Seconds. */
+	voicemail_duration?: number | null;
+	/** @description What the caller said. Never exported. */
+	transcription?: string | null;
+	transcription_status?: 'pending' | 'completed' | 'failed' | null;
+	/** @description The delivery claim. */
+	notified_at?: string | null;
+	/** @description First play by anyone allowed to hear it. */
+	heard_at?: string | null;
+	date_created?: string | null;
+	/** @description A server is telling them now. Lapses after ten minutes. */
+	notify_claimed_at?: string | null;
+}
+
+export interface PhoneDirectoryEntry {
+	/** @primaryKey */
+	id: string;
+	/** @required */
+	organization: HoaOrganization | string;
+	/** @required */
+	line: PhoneLine | string;
+	/** @description 1 to 9. If two rows share a key, the older date_created wins. @required */
+	menu_key: number;
+	/** @description Spoken to the caller. @required */
+	label: string;
+	/** @required */
+	target_kind: 'board_seat' | 'member' | 'number' | 'voicemail';
+	/** @description Set only for a board seat. */
+	board_title?: 'president' | 'vice_president' | 'secretary' | 'treasurer' | null;
+	/** @description Set only for a member. */
+	member?: HoaMember | string | null;
+	/** @description E.164. Set only for a number. */
+	number?: string | null;
+	/** @description Off: not spoken, key not accepted. */
+	active?: boolean;
+	date_created?: string | null;
+	date_updated?: string | null;
+}
+
+export interface PhoneLine {
+	/** @primaryKey */
+	id: string;
+	/** @description The unique index is what enforces one line per community. @required */
+	organization: HoaOrganization | string;
+	/** @required */
+	state: 'pending' | 'active' | 'suspended' | 'released';
+	/** @description A pending older than 5 minutes is stale. */
+	state_changed_at?: string | null;
+	/** @description E.164. Null when released; the wanted number while pending. */
+	phone_number?: string | null;
+	/** @description PN…. Null when released. */
+	twilio_number_sid?: string | null;
+	/** @description Null = the default greeting. */
+	greeting_text?: string | null;
+	/** @description Null = the default. */
+	after_hours_text?: string | null;
+	quiet_hours_enabled?: boolean;
+	/** @description HH:mm, the community's time zone. */
+	quiet_start?: string | null;
+	/** @description HH:mm, the community's time zone. */
+	quiet_end?: string | null;
+	show_on_site?: boolean;
+	/** @description standard, or a voice key from the spec's voice list. @required */
+	voice: 'standard';
+	/** @description Rendered prompt files. Never exported. */
+	audio?: Record<string, any> | null;
+	/** @description Who bought the line. A plain field: no second author write. */
+	purchased_by?: DirectusUser | string | null;
+	/** @description When the line was bought. */
+	purchased_at?: string | null;
+	date_created?: string | null;
+	date_updated?: string | null;
 }
 
 export interface PushSubscription {
@@ -5400,7 +5422,6 @@ export interface Schema {
 	hoa_mailing_lists: HoaMailingList[];
 	hoa_meeting_attendees: HoaMeetingAttendee[];
 	hoa_meeting_papers: HoaMeetingPaper[];
-	hoa_minutes_signatures: HoaMinutesSignature[];
 	hoa_meeting_rsvps: HoaMeetingRsvp[];
 	hoa_meetings: HoaMeeting[];
 	hoa_meetings_files: HoaMeetingsFile[];
@@ -5409,6 +5430,7 @@ export interface Schema {
 	hoa_member_restrictions: HoaMemberRestriction[];
 	hoa_members: HoaMember[];
 	hoa_member_units: HoaMemberUnit[];
+	hoa_minutes_signatures: HoaMinutesSignature[];
 	hoa_newsletter_blocks: HoaNewsletterBlock[];
 	hoa_organizations: HoaOrganization[];
 	hoa_pages: HoaPage[];
@@ -5464,22 +5486,22 @@ export interface Schema {
 	past_row_notes: PastRowNote[];
 	past_year_notes: PastYearNote[];
 	past_years: PastYear[];
+	payee_memory: PayeeMemory[];
 	pay_links: PayLink[];
 	payment_allocations: PaymentAllocation[];
 	payment_deposits: PaymentDeposit[];
 	payment_expenses: PaymentExpense[];
 	payment_methods: PaymentMethod[];
-	payee_memory: PayeeMemory[];
 	payment_names: PaymentName[];
 	payment_plans: PaymentPlan[];
 	payment_requests: PaymentRequest[];
 	payment_schedules: PaymentSchedule[];
 	payment_transactions: PaymentTransaction[];
+	payout_accounts: PayoutAccount[];
 	phone_accounts: PhoneAccount[];
 	phone_calls: PhoneCall[];
 	phone_directory_entries: PhoneDirectoryEntry[];
 	phone_lines: PhoneLine[];
-	payout_accounts: PayoutAccount[];
 	push_subscriptions: PushSubscription[];
 	quickbooks_customer_map: QuickbooksCustomerMap[];
 	quickbooks_fund_map: QuickbooksFundMap[];
@@ -5607,7 +5629,6 @@ export enum CollectionNames {
 	hoa_mailing_lists = 'hoa_mailing_lists',
 	hoa_meeting_attendees = 'hoa_meeting_attendees',
 	hoa_meeting_papers = 'hoa_meeting_papers',
-	hoa_minutes_signatures = 'hoa_minutes_signatures',
 	hoa_meeting_rsvps = 'hoa_meeting_rsvps',
 	hoa_meetings = 'hoa_meetings',
 	hoa_meetings_files = 'hoa_meetings_files',
@@ -5616,6 +5637,7 @@ export enum CollectionNames {
 	hoa_member_restrictions = 'hoa_member_restrictions',
 	hoa_members = 'hoa_members',
 	hoa_member_units = 'hoa_member_units',
+	hoa_minutes_signatures = 'hoa_minutes_signatures',
 	hoa_newsletter_blocks = 'hoa_newsletter_blocks',
 	hoa_organizations = 'hoa_organizations',
 	hoa_pages = 'hoa_pages',
@@ -5671,22 +5693,22 @@ export enum CollectionNames {
 	past_row_notes = 'past_row_notes',
 	past_year_notes = 'past_year_notes',
 	past_years = 'past_years',
+	payee_memory = 'payee_memory',
 	pay_links = 'pay_links',
 	payment_allocations = 'payment_allocations',
 	payment_deposits = 'payment_deposits',
 	payment_expenses = 'payment_expenses',
 	payment_methods = 'payment_methods',
-	payee_memory = 'payee_memory',
 	payment_names = 'payment_names',
 	payment_plans = 'payment_plans',
 	payment_requests = 'payment_requests',
 	payment_schedules = 'payment_schedules',
 	payment_transactions = 'payment_transactions',
+	payout_accounts = 'payout_accounts',
 	phone_accounts = 'phone_accounts',
 	phone_calls = 'phone_calls',
 	phone_directory_entries = 'phone_directory_entries',
 	phone_lines = 'phone_lines',
-	payout_accounts = 'payout_accounts',
 	push_subscriptions = 'push_subscriptions',
 	quickbooks_customer_map = 'quickbooks_customer_map',
 	quickbooks_fund_map = 'quickbooks_fund_map',
