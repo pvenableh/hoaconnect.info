@@ -1,22 +1,32 @@
 <script setup lang="ts">
-// Appearance, in two settings (Phase 4; plan §2.4, decisions 4 and 8):
-//   Appearance — Light, Dark or Auto (follows the device). Stored on the
-//     account (`directus_users.appearance`), as it always was.
-//   Tint — On or Off. Off: clear, neutral glass, and buttons in the
-//     community's colour. On: the glass carries a colour and is a little more
-//     opaque, and the row of swatches appears; the first is the community's
-//     own colour and is the default. Stored with the person's app prefs, so it
-//     follows them to another device.
-//   Solid surfaces — no blur, opaque surfaces, drawn edges: what Reduce
-//     Transparency and Increase Contrast give where the device reports them.
-//     iOS does not report either to a page, so this is the only way to get
-//     them there (plan-apple-platform-direction §7, session 2). Per device.
+// Appearance (Liquid Glass v2, P2; plan decisions 6 and 9):
+//   Appearance — Light, Dark or Auto (follows the device). On the account.
+//   Tint — On washes every glass pane in the person's colour and shows the
+//     swatches (the first is the community's own colour). Off, the default, is
+//     neutral glass. On the account, with the app prefs.
+//   Adapt to photos — floating controls change to stay readable over a photo.
+//     On the account (default on).
+//   Glass — Full, Simple or Solid, per device. Solid is what Reduce
+//     Transparency and Increase Contrast give where the device reports them;
+//     iOS reports neither to a page, so this is the way to get them there.
 import { TINT_SWATCHES, swatchAccent, type TintSwatchId } from "#core/shared/branding/accent";
 import type { AppearanceMode } from "#core/app/composables/useAppearance";
 
-const { mode, isDark, setMode, tintOn, tintSwatch, communityColor, setTintOn, setTintSwatch } =
+const { mode, isDark, setMode, tintOn, tintSwatch, communityColor, setTintOn, setTintSwatch, adapt, setAdapt } =
   useAppearance();
-const { solidSurfaces, setSolidSurfaces } = useSolidSurfaces();
+const { glass, setGlass } = useGlass();
+import type { GlassMode } from "#core/shared/a11y/solid-surfaces";
+
+const GLASS = [
+  { value: "full", label: "Full" },
+  { value: "simple", label: "Simple" },
+  { value: "solid", label: "Solid" },
+];
+const GLASS_NOTE: Record<GlassMode, string> = {
+  full: "Blur, a light that moves, and bent edges. This device only.",
+  simple: "Blur only: the light stays still and edges are not bent. This device only.",
+  solid: "No glass: opaque, with clear edges. This device only.",
+};
 
 const MODES = [
   { value: "light", label: "Light", icon: "lucide:sun" },
@@ -61,7 +71,7 @@ function onSwatchKey(e: KeyboardEvent, i: number) {
       <Icon name="lucide:droplet" class="appearance__toggle-icon" />
       <span class="appearance__toggle-body">
         <span class="type-body t-text">Tint</span>
-        <span class="type-meta t-text-muted">{{ tintOn ? "Glass carries a colour." : "Clear glass." }}</span>
+        <span class="type-meta t-text-muted">{{ tintOn ? "Glass carries your colour." : "Neutral glass." }}</span>
       </span>
       <AppSwitch :model-value="tintOn" aria-label="Tint" @update:model-value="setTintOn" @click.stop />
     </div>
@@ -90,21 +100,27 @@ function onSwatchKey(e: KeyboardEvent, i: number) {
       </button>
     </div>
 
-    <div class="appearance__toggle" data-appearance-solid @click="setSolidSurfaces(!solidSurfaces)">
-      <Icon name="lucide:square" class="appearance__toggle-icon" />
+    <div class="appearance__toggle" @click="setAdapt(!adapt)">
+      <Icon name="lucide:image" class="appearance__toggle-icon" />
       <span class="appearance__toggle-body">
-        <span class="type-body t-text">Solid surfaces</span>
+        <span class="type-body t-text">Adapt to photos</span>
         <span class="type-meta t-text-muted">{{
-          solidSurfaces ? "No glass: opaque, with clear edges. This device only." : "Glass, unless the device asks otherwise."
+          adapt ? "Controls over a photo change to stay readable." : "Controls keep one look over photos."
         }}</span>
       </span>
-      <AppSwitch
-        :model-value="solidSurfaces"
-        aria-label="Solid surfaces"
-        @update:model-value="setSolidSurfaces"
-        @click.stop
-      />
+      <AppSwitch :model-value="adapt" aria-label="Adapt to photos" @update:model-value="setAdapt" @click.stop />
     </div>
+
+    <p class="type-micro appearance__heading" data-appearance-glass>Glass</p>
+    <AppSegmentedControl
+      :model-value="glass"
+      :items="GLASS"
+      size="sm"
+      fill
+      label="Glass"
+      @update:model-value="(v) => setGlass(v as GlassMode)"
+    />
+    <p class="type-meta t-text-muted" aria-live="polite">{{ GLASS_NOTE[glass] }}</p>
   </div>
 </template>
 

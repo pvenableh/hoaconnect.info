@@ -10,7 +10,7 @@ import { resolve } from "node:path";
 import { readFileSync } from "node:fs";
 import { execSync } from "node:child_process";
 import tailwindcss from "@tailwindcss/vite";
-import { SOLID_SURFACES_PREPAINT_SCRIPT } from "./shared/a11y/solid-surfaces";
+import { GLASS_PREPAINT_SCRIPT } from "./shared/a11y/solid-surfaces";
 
 // Absolute path to this layer's root, so `#core/...` resolves to core regardless of
 // which app is consuming the layer (the consumer's `~`/`@`/`~~` point at the consumer).
@@ -517,7 +517,7 @@ export default defineNuxtConfig({
       ],
       // Solid surfaces (Appearance): stamped before first paint on every page,
       // so a person who turned it on never sees the glass flash in.
-      script: [{ innerHTML: SOLID_SURFACES_PREPAINT_SCRIPT, tagPosition: "head" }],
+      script: [{ innerHTML: GLASS_PREPAINT_SCRIPT, tagPosition: "head" }],
     },
     pageTransition: { name: "page", mode: "out-in" },
     layoutTransition: { name: "layout", mode: "out-in" },

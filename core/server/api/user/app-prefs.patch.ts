@@ -2,7 +2,7 @@
  * PATCH /api/user/app-prefs
  *
  * Merge a change into the signed-in user's workspace preferences
- * (`directus_users.app_prefs`). Body: `{ assistant?: { warmth?: "direct" | "plain" | "warm", depth?: "short" | "full" }, tint?: { on?, swatch? }, dock?: { names? }, attention?: { home?, hubs?, prompts? }, shell?: { rail?, list? },
+ * (`directus_users.app_prefs`). Body: `{ assistant?: { warmth?: "direct" | "plain" | "warm", depth?: "short" | "full" }, tint?: { on?, swatch? }, adapt?, dock?: { names? }, attention?: { home?, hubs?, prompts? }, shell?: { rail?, list? },
  * home?: { hinted?: true, ambient?: "waves" | "orbs" | "off", orgId?, tiles? },
  * timeZone?: string | null, language?: "en" | "es" | "fr" | "de" | null }`.
  *
@@ -63,7 +63,7 @@ export default defineEventHandler(async (event) => {
   const rawLanguage = isRecord(body) ? body.language : undefined;
   const language = rawLanguage === null ? null : isUserLanguage(rawLanguage) ? toDirectusLanguage(rawLanguage) : undefined;
 
-  if (!patch.tint && !patch.dock && !patch.attention && !patch.shell && !patch.assistant && !(patch as AppPrefs).home && patch.timeZone === undefined && language === undefined) {
+  if (!patch.tint && patch.adapt === undefined && !patch.dock && !patch.attention && !patch.shell && !patch.assistant && !(patch as AppPrefs).home && patch.timeZone === undefined && language === undefined) {
     throw createError({ statusCode: 400, statusMessage: "Nothing to update" });
   }
 

@@ -8,9 +8,9 @@
  * default). Per person rather than per device: a board member who keeps it
  * shut on the laptop keeps it shut on the phone.
  *
- * Shape: `{ tint: { on, swatch }, dock: { names }, attention: { home, hubs }, shell: { rail, list }, assistant: { warmth, depth },
+ * Shape: `{ tint: { on, swatch }, adapt, dock: { names }, attention: { home, hubs }, shell: { rail, list }, assistant: { warmth, depth },
  *   home: { hinted, ambient, orgs: { [orgId]: { tiles, roles, at } } } }`. Every key optional, and
- * a default is never stored: Tint on, the community's swatch and names on are
+ * a default is never stored: Tint off, adapt on, the community's swatch and names on are
  * what an absent key means, so a person who never changed them stores nothing
  * (`dock.names: false` is the only dock value ever written), and the
  * community's colour itself is never copied in (it is read from the community
@@ -56,6 +56,9 @@ export interface TintPrefs {
   on?: boolean;
   swatch?: TintSwatchId;
 }
+
+/** Adapt floating controls to the photo behind them (P4). On unless turned off. */
+export const DEFAULT_ADAPT = true;
 
 export interface DockPrefs {
   /** Show each app's name under its icon. On (absent) by default. */
@@ -116,6 +119,8 @@ export interface AppPrefs {
   home?: HomePrefs;
   shell?: ShellPrefs;
   tint?: TintPrefs;
+  /** Adapt to photos. Absent means on (DEFAULT_ADAPT). */
+  adapt?: boolean;
   dock?: DockPrefs;
   attention?: AttentionPrefs;
   /** The person's time zone (IANA). Absent: the community's. `null` only in a write, to clear it. */
@@ -135,6 +140,7 @@ const isRecord = (v: unknown): v is Record<string, unknown> =>
 function compact(prefs: AppPrefs): AppPrefs {
   const out: AppPrefs = {};
   if (prefs.tint && Object.keys(prefs.tint).length) out.tint = prefs.tint;
+  if (typeof prefs.adapt === "boolean") out.adapt = prefs.adapt;
   if (prefs.dock && Object.keys(prefs.dock).length) out.dock = prefs.dock;
   if (prefs.attention && Object.keys(prefs.attention).length) out.attention = prefs.attention;
   if (prefs.shell && Object.keys(prefs.shell).length) out.shell = prefs.shell;
@@ -200,6 +206,7 @@ export function sanitizeAppPrefs(input: unknown): AppPrefs {
     if (typeof t.on === "boolean") tint.on = t.on;
     if (isTintSwatchId(t.swatch)) tint.swatch = t.swatch;
   }
+  const adapt = typeof input.adapt === "boolean" ? input.adapt : undefined;
   const dock: DockPrefs = {};
   if (isRecord(input.dock) && typeof input.dock.names === "boolean") dock.names = input.dock.names;
   const attention: AttentionPrefs = {};
@@ -213,7 +220,7 @@ export function sanitizeAppPrefs(input: unknown): AppPrefs {
     if (typeof input.shell.rail === "boolean") shell.rail = input.shell.rail;
     if (typeof input.shell.list === "boolean") shell.list = input.shell.list;
   }
-  const out = compact({ tint, dock, attention, shell, assistant: sanitizeAssistantPrefs(input.assistant), home: sanitizeHome(input.home), timeZone: validTimeZone(input.timeZone) });
+  const out = compact({ tint, adapt, dock, attention, shell, assistant: sanitizeAssistantPrefs(input.assistant), home: sanitizeHome(input.home), timeZone: validTimeZone(input.timeZone) });
   // A write may clear the zone; `compact` drops a null, so it is put back here
   // for the merge to see (it never reaches the row: the merge compacts again).
   if (input.timeZone === null) out.timeZone = null;
@@ -236,7 +243,8 @@ function withoutDefaults(prefs: AppPrefs): AppPrefs {
   if (shell.list === DEFAULT_SHELL.list) delete shell.list;
   // `home.ambient` is kept even at the default: a stored value is a choice made on
   // some device and wins everywhere; no value means none was made (useHomeAmbient).
-  return compact({ tint, dock, attention, shell, assistant: withoutDefaultManner({ ...prefs.assistant }), home: prefs.home, timeZone: prefs.timeZone });
+  const adapt = prefs.adapt === DEFAULT_ADAPT ? undefined : prefs.adapt;
+  return compact({ tint, adapt, dock, attention, shell, assistant: withoutDefaultManner({ ...prefs.assistant }), home: prefs.home, timeZone: prefs.timeZone });
 }
 
 /**
@@ -248,6 +256,7 @@ export function mergeAppPrefs(base: unknown, patch: unknown): AppPrefs {
   const b = sanitizeAppPrefs(patch);
   return withoutDefaults({
     tint: { ...a.tint, ...b.tint },
+    adapt: b.adapt ?? a.adapt,
     dock: { ...a.dock, ...b.dock },
     attention: { ...a.attention, ...b.attention },
     shell: { ...a.shell, ...b.shell },

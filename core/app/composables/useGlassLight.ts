@@ -34,6 +34,8 @@ export function useGlassLight(el: Ref<HTMLElement | null>) {
     frame = 0;
     const pane = el.value;
     if (!pane || still()) return;
+    // Glass: Simple keeps the light at rest.
+    if (document.documentElement.dataset.glass === "simple") return setLight(pane, REST);
     if (hovering && pointer) {
       const b = pane.getBoundingClientRect();
       setLight(pane, (Math.atan2(pointer.clientY - (b.top + b.height / 2), pointer.clientX - (b.left + b.width / 2)) * 180) / Math.PI + 90);

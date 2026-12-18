@@ -303,8 +303,8 @@ export function accentCssVars(
 export const TINT_SWATCH_IDS = ["community", "blue", "teal", "violet", "rose", "slate"] as const;
 export type TintSwatchId = (typeof TINT_SWATCH_IDS)[number];
 export const DEFAULT_TINT_SWATCH: TintSwatchId = "community";
-/** Tint is on for someone who never touched the switch (decided 2026-11-18). */
-export const DEFAULT_TINT_ON = true;
+/** Tint is off for someone who never touched the switch (Liquid Glass v2, decision 6, 2026-12-18; was on). */
+export const DEFAULT_TINT_ON = false;
 
 export interface TintSwatch {
   id: TintSwatchId;

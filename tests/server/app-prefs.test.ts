@@ -32,7 +32,7 @@ let storedLanguage: string | null;
 
 beforeEach(() => {
   ops = [];
-  stored = { tint: { on: false, swatch: "teal" } };
+  stored = { tint: { on: true, swatch: "teal" } };
   fieldExists = true;
   session = { user: { id: ME } };
   body = {};
@@ -55,14 +55,14 @@ const loadPatch = async () => (await import("#core/server/api/user/app-prefs.pat
 
 describe("sanitizeAppPrefs / mergeAppPrefs", () => {
   it.each([
-    ["keeps the tint keys with valid values", { tint: { on: false, swatch: "rose", extra: 1 }, role: "admin" }, { tint: { on: false, swatch: "rose" } }],
+    ["keeps the tint keys with valid values", { tint: { on: true, swatch: "rose", extra: 1 }, role: "admin" }, { tint: { on: true, swatch: "rose" } }],
     ["drops an unknown swatch and a non-boolean switch", { tint: { on: "yes", swatch: "neon" } }, {}],
     ["keeps the community swatch when it is sent (a write may choose it)", { tint: { swatch: "community" } }, { tint: { swatch: "community" } }],
     ["drops the old dock keys entirely", { dock: { palette: "vivid", position: "top", labels: true, glass: false } }, {}],
     ["drops the dock beside a tint", { dock: { palette: "aurora" }, tint: { swatch: "blue" } }, { tint: { swatch: "blue" } }],
     ["is empty for null", null, {}],
     ["is empty for a string", "x", {}],
-    ["is empty for an array", [{ tint: { on: false } }], {}],
+    ["is empty for an array", [{ tint: { on: true } }], {}],
     ["keeps the dock's names switch", { dock: { names: true } }, { dock: { names: true } }],
     ["keeps names off when it is sent (a write may choose it, to clear the key)", { dock: { names: false } }, { dock: { names: false } }],
     ["drops a non-boolean names", { dock: { names: "yes" } }, {}],
@@ -75,15 +75,15 @@ describe("sanitizeAppPrefs / mergeAppPrefs", () => {
   });
 
   it.each([
-    ["merges key by key", { tint: { on: false, swatch: "teal" } }, { tint: { swatch: "rose" } }, { tint: { on: false, swatch: "rose" } }],
-    ["never stores Tint on: it is the default", { tint: { on: false, swatch: "teal" } }, { tint: { on: true } }, { tint: { swatch: "teal" } }],
+    ["merges key by key", { tint: { on: true, swatch: "teal" } }, { tint: { swatch: "rose" } }, { tint: { on: true, swatch: "rose" } }],
+    ["never stores Tint off: it is the default", { tint: { on: true, swatch: "teal" } }, { tint: { on: false } }, { tint: { swatch: "teal" } }],
     ["never stores the community swatch: it is the default", { tint: { swatch: "teal" } }, { tint: { swatch: "community" } }, {}],
     ["drops the old dock keys from what was stored", { dock: { palette: "aurora", labels: true } }, { tint: { swatch: "violet" } }, { tint: { swatch: "violet" } }],
-    ["keeps a swatch while Tint is off, so it comes back", { tint: { swatch: "slate" } }, { tint: { on: false } }, { tint: { on: false, swatch: "slate" } }],
+    ["keeps a swatch when Tint is turned on", { tint: { swatch: "slate" } }, { tint: { on: true } }, { tint: { on: true, swatch: "slate" } }],
     ["stores names off: the only dock value ever written", {}, { dock: { names: false } }, { dock: { names: false } }],
     ["never stores names on: it is the default", { dock: { names: false }, tint: { swatch: "rose" } }, { dock: { names: true } }, { tint: { swatch: "rose" } }],
     ["a tint change keeps names", { dock: { names: false } }, { tint: { swatch: "blue" } }, { tint: { swatch: "blue" }, dock: { names: false } }],
-    ["a names change keeps the tint", { tint: { on: false } }, { dock: { names: false } }, { tint: { on: false }, dock: { names: false } }],
+    ["a names change keeps the tint", { tint: { on: true } }, { dock: { names: false } }, { tint: { on: true }, dock: { names: false } }],
     ["never stores the dashboard open or the hubs shut: the defaults", {}, { attention: { home: true, hubs: false } }, {}],
     ["stores the dashboard shut and the hubs open", { dock: { names: false } }, { attention: { home: false, hubs: true } }, { dock: { names: false }, attention: { home: false, hubs: true } }],
     ["choosing the default again clears that surface only", { attention: { home: false, hubs: true } }, { attention: { hubs: false } }, { attention: { home: false } }],
@@ -104,7 +104,7 @@ describe("GET /api/user/app-prefs", () => {
     const handler = await loadGet();
     const res = await handler({ query: { userId: SOMEONE_ELSE } });
     expect(ops.map((o) => o.id)).toEqual([ME]);
-    expect(res).toEqual({ available: true, prefs: { tint: { on: false, swatch: "teal" } }, language: null });
+    expect(res).toEqual({ available: true, prefs: { tint: { on: true, swatch: "teal" } }, language: null });
   });
 
   it("sanitizes what it returns", async () => {
@@ -123,7 +123,7 @@ describe("GET /api/user/app-prefs", () => {
 describe("PATCH /api/user/app-prefs", () => {
   it("401s without a session and writes nothing", async () => {
     session = null;
-    body = { tint: { on: false } };
+    body = { tint: { on: true } };
     await expect((await loadPatch())({})).rejects.toMatchObject({ statusCode: 401 });
     expect(ops).toEqual([]);
   });
@@ -141,20 +141,20 @@ describe("PATCH /api/user/app-prefs", () => {
     await (await loadPatch())({});
     const write = ops.find((o) => o.op === "updateUser")!;
     expect(Object.keys(write.data)).toEqual(["app_prefs"]);
-    expect(write.data.app_prefs).toEqual({ tint: { on: false, swatch: "violet" } });
+    expect(write.data.app_prefs).toEqual({ tint: { on: true, swatch: "violet" } });
   });
 
   it("writes the dock's names switch, and nothing else of the dock", async () => {
     body = { dock: { names: false, position: "top" } };
     await (await loadPatch())({});
-    expect(ops.find((o) => o.op === "updateUser")!.data.app_prefs).toEqual({ tint: { on: false, swatch: "teal" }, dock: { names: false } });
+    expect(ops.find((o) => o.op === "updateUser")!.data.app_prefs).toEqual({ tint: { on: true, swatch: "teal" }, dock: { names: false } });
   });
 
   it("rewrites a row that still holds the old dock keys without them", async () => {
     stored = { dock: { palette: "aurora", position: "top", labels: true, glass: false } };
-    body = { tint: { on: false } };
+    body = { tint: { on: true } };
     await (await loadPatch())({});
-    expect(ops.find((o) => o.op === "updateUser")!.data.app_prefs).toEqual({ tint: { on: false } });
+    expect(ops.find((o) => o.op === "updateUser")!.data.app_prefs).toEqual({ tint: { on: true } });
   });
 
   it("400s on a body with nothing it may write (the old dock keys included)", async () => {
@@ -165,7 +165,7 @@ describe("PATCH /api/user/app-prefs", () => {
 
   it("503s, without writing, when the field is not provisioned", async () => {
     fieldExists = false;
-    body = { tint: { on: false } };
+    body = { tint: { on: true } };
     await expect((await loadPatch())({})).rejects.toMatchObject({ statusCode: 503 });
     expect(ops.filter((o) => o.op === "updateUser")).toEqual([]);
   });
@@ -268,13 +268,13 @@ describe("language and time zone (the account page's sheet)", () => {
 
   it("PATCH merges the zone into app_prefs without clobbering the home layout or the tint", async () => {
     const layout = { tiles: ["balance"], roles: ["owner"], at: "2026-12-01T00:00:00.000Z" };
-    stored = { tint: { on: false }, home: { hinted: true, ambient: "orbs", orgs: { "org-a": layout } } };
+    stored = { tint: { on: true }, home: { hinted: true, ambient: "orbs", orgs: { "org-a": layout } } };
     body = { timeZone: "Europe/Paris" };
     const res = await (await loadPatch())({});
     const write = ops.find((o) => o.op === "updateUser")!;
     expect(write.id).toBe(ME);
     expect(Object.keys(write.data)).toEqual(["app_prefs"]);
-    expect(write.data.app_prefs).toEqual({ tint: { on: false }, home: { hinted: true, ambient: "orbs", orgs: { "org-a": layout } }, timeZone: "Europe/Paris" });
+    expect(write.data.app_prefs).toEqual({ tint: { on: true }, home: { hinted: true, ambient: "orbs", orgs: { "org-a": layout } }, timeZone: "Europe/Paris" });
     expect(res.prefs.timeZone).toBe("Europe/Paris");
   });
 
@@ -283,14 +283,14 @@ describe("language and time zone (the account page's sheet)", () => {
     const res = await (await loadPatch())({});
     const writes = ops.filter((o) => o.op === "updateUser");
     expect(writes).toHaveLength(1);
-    expect(writes[0]!.data).toEqual({ app_prefs: { tint: { on: false, swatch: "teal" }, timeZone: "Asia/Tokyo" }, language: "fr-FR" });
+    expect(writes[0]!.data).toEqual({ app_prefs: { tint: { on: true, swatch: "teal" }, timeZone: "Asia/Tokyo" }, language: "fr-FR" });
     expect(res.language).toBe("fr");
   });
 
   it("a language alone is enough to write, and the prefs are kept as stored", async () => {
     body = { language: "de" };
     await (await loadPatch())({});
-    expect(ops.find((o) => o.op === "updateUser")!.data).toEqual({ app_prefs: { tint: { on: false, swatch: "teal" } }, language: "de-DE" });
+    expect(ops.find((o) => o.op === "updateUser")!.data).toEqual({ app_prefs: { tint: { on: true, swatch: "teal" } }, language: "de-DE" });
   });
 
   it("a null zone clears it: the community's zone again", async () => {
@@ -320,10 +320,10 @@ describe("how the assistant talks (assistant.warmth, assistant.depth)", () => {
   const written = () => ops.filter((o) => o.op === "updateUser").map((o) => o.data.app_prefs);
 
   it("stores a valid choice and leaves the other keys as they were", async () => {
-    stored = { tint: { on: false, swatch: "teal" }, timeZone: "America/Chicago", home: { hinted: true } };
+    stored = { tint: { on: true, swatch: "teal" }, timeZone: "America/Chicago", home: { hinted: true } };
     await patch({ assistant: { warmth: "warm", depth: "short" } });
     expect(written()[0]).toEqual({
-      tint: { on: false, swatch: "teal" },
+      tint: { on: true, swatch: "teal" },
       timeZone: "America/Chicago",
       home: { hinted: true },
       assistant: { warmth: "warm", depth: "short" },
@@ -352,7 +352,7 @@ describe("how the assistant talks (assistant.warmth, assistant.depth)", () => {
   it("two saves that overlap each keep the other's key", async () => {
     // A Directus whose read and write each take a turn, so an unguarded
     // read-merge-write would let both read the same row.
-    let row: unknown = { tint: { on: false } };
+    let row: unknown = { tint: { on: true } };
     const tick = () => new Promise((r) => setTimeout(r, 5));
     vi.stubGlobal("getTypedDirectus", () => ({
       request: async (op: Op) => {
@@ -372,7 +372,7 @@ describe("how the assistant talks (assistant.warmth, assistant.depth)", () => {
       handler({ __body: { dock: { names: false } } }),
     ]);
     const final = row as any;
-    expect(final.tint).toEqual({ on: false });
+    expect(final.tint).toEqual({ on: true });
     expect(final.timeZone).toBe("America/Denver");
     expect(final.dock).toEqual({ names: false });
     expect(final.assistant).toEqual({ warmth: "warm", depth: "short" });

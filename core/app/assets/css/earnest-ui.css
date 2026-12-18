@@ -86,14 +86,14 @@
 	--glass-focus-halo: 0.16;
 
 	/* THE TINT (Phase 4, plan §2.4). 1 = Tint on: the glass carries the
-	   person's colour and is a little more opaque. 0 = Tint off: clear, neutral
-	   glass that takes its colour from what is behind it. Set by
-	   `html[data-tint='off']`, which useAppearance writes (and the prepaint
+	   person's colour and is a little more opaque. 0 = Tint off (the default since
+	   Liquid Glass v2): neutral glass that takes its colour from what is behind
+	   it. Set by `html[data-tint='on']`, which useAppearance writes (and the prepaint
 	   script, so the first frame is right). The colour itself is
 	   --app-accent-*, resolved in core/shared/branding/accent.ts. */
-	--glass-tint: 1;
-	--glass-fill: 72%;        /* the card ground under glass-surface */
-	--glass-fill-strong: 84%; /* …and under glass-surface--strong */
+	--glass-tint: 0;
+	--glass-fill: 65%;        /* the card ground under glass-surface */
+	--glass-fill-strong: 78%; /* …and under glass-surface--strong */
 
 	/* THE SOLID CONTENT CARD (`.ios-card`). Not glass, and not accent-hued:
 	   content sits in the page, so it is opaque with the finish glass has — a
@@ -110,10 +110,10 @@
 	--card-shadow-near: 0.08;
 	--card-shadow-far: 0.35;
 }
-html[data-tint='off'] {
-	--glass-tint: 0;
-	--glass-fill: 65%;
-	--glass-fill-strong: 78%;
+html[data-tint='on'] {
+	--glass-tint: 1;
+	--glass-fill: 72%;
+	--glass-fill-strong: 84%;
 }
 .dark {
 	--glass-rim-top: 0 0% 100% / 0.26;
@@ -1654,6 +1654,14 @@ html.theme-app [data-sonner-toast][data-styled='true']:not([data-rich-colors='tr
 	--lg-glint-paint: radial-gradient(140px circle at var(--lg-lx) var(--lg-ly), rgb(var(--lg-spec-rgb) / var(--lg-glint)), transparent 70%);
 	isolation: isolate;
 	background-color: color-mix(in srgb, var(--chrome-float, var(--theme-bg-elevated)) var(--lg-fill), transparent);
+	/* Tint: the person's colour washes the pane, at most 8% (the audit gate's
+	   ceiling, scripts/audit-contrast-pairs.ts GLASS_TINT_MAX). --glass-tint is 0
+	   unless Tint is on, so neutral glass is the default. */
+	background-image: linear-gradient(
+		135deg,
+		hsl(var(--app-accent-h, 220) var(--app-accent-s, 70%) 50% / calc(0.08 * var(--glass-tint, 0))),
+		hsl(var(--app-accent-h, 220) var(--app-accent-s, 70%) 50% / calc(0.04 * var(--glass-tint, 0)))
+	);
 	-webkit-backdrop-filter: blur(var(--lg-blur)) saturate(var(--lg-saturate)) brightness(var(--lg-brightness));
 	backdrop-filter: blur(var(--lg-blur)) saturate(var(--lg-saturate)) brightness(var(--lg-brightness));
 	box-shadow: var(--lg-body-edge), var(--lg-body-top), var(--lg-body-foot), var(--lg-lift);
@@ -1773,6 +1781,7 @@ html.theme-app [data-sonner-toast][data-styled='true']:not([data-rich-colors='tr
 		-webkit-backdrop-filter: none;
 		backdrop-filter: none;
 		background-color: var(--chrome-float, var(--theme-bg-elevated));
+		background-image: none;
 	}
 	.lg::before {
 		display: none;
@@ -1791,6 +1800,12 @@ html.lite .lg {
 	-webkit-backdrop-filter: none;
 	backdrop-filter: none;
 	background-color: var(--chrome-float, var(--theme-bg-elevated));
+	background-image: none;
+}
+/* Glass: Simple (Appearance). The blur stays; the glint goes, and so does the
+   moving light (useGlassLight rests) and, from P9, refraction. */
+html[data-glass='simple'] .lg::before {
+	display: none;
 }
 html.lite .lg::before {
 	display: none;

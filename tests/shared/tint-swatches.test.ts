@@ -84,11 +84,11 @@ describe("resolveTint", () => {
   const community = getAdminAccent(COMMUNITY);
 
   it.each([
-    ["nothing stored: Tint on, the community's colour", undefined, "light", { on: true, swatch: "community" }],
-    ["an empty object: the same", {}, "dark", { on: true, swatch: "community" }],
-    ["a swatch", { swatch: "violet" }, "light", { on: true, swatch: "violet" }],
+    ["nothing stored: Tint off (the default), the community's colour", undefined, "light", { on: false, swatch: "community" }],
+    ["an empty object: the same", {}, "dark", { on: false, swatch: "community" }],
+    ["a swatch, Tint on", { on: true, swatch: "violet" }, "light", { on: true, swatch: "violet" }],
     ["Tint off keeps the swatch out of the paint", { on: false, swatch: "violet" }, "light", { on: false, swatch: "community" }],
-    ["an unknown swatch is the community's", { swatch: "vivid" }, "dark", { on: true, swatch: "community" }],
+    ["an unknown swatch is the community's", { on: true, swatch: "vivid" }, "dark", { on: true, swatch: "community" }],
   ] as const)("%s", (_name, stored, mode, out) => {
     expect(resolveTint(stored as any, mode, COMMUNITY)).toMatchObject(out);
   });
@@ -101,7 +101,7 @@ describe("resolveTint", () => {
   });
 
   it("paints the chosen swatch's ink, hover and tinted ground when Tint is on", () => {
-    const r = resolveTint({ swatch: "teal" }, "dark", COMMUNITY);
+    const r = resolveTint({ on: true, swatch: "teal" }, "dark", COMMUNITY);
     const teal = swatchAccent("teal");
     expect(r.ink).toEqual(teal.ink.dark);
     expect(r.inkHover).toEqual(inkHover(teal.ink.dark, "dark"));

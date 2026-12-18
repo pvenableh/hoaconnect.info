@@ -7,7 +7,7 @@
  * iPhone that iOS exposes neither setting to a page (`prefers-contrast` reads
  * no-preference with Increase Contrast on; `prefers-reduced-transparency`
  * never matches). HOA Connect's own probe (`public/media-probe.html`) checks
- * the same here. So the app carries its own switch (`useSolidSurfaces`), which
+ * the same here. So the app carries its own switch (`useGlass`), which
  * sets `data-a11y-solid` on <html>.
  *
  * What it does: for every `@media` whose query list has a query using

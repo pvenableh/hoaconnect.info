@@ -44,9 +44,9 @@ describe("assistant prefs in app_prefs", () => {
   });
 
   it("merges key by key and leaves every other key alone", () => {
-    const base = { tint: { on: false }, timeZone: "America/Chicago", assistant: { warmth: "warm" }, home: { hinted: true } };
+    const base = { tint: { on: true }, timeZone: "America/Chicago", assistant: { warmth: "warm" }, home: { hinted: true } };
     expect(mergeAppPrefs(base, { assistant: { depth: "short" } })).toEqual({
-      tint: { on: false },
+      tint: { on: true },
       timeZone: "America/Chicago",
       assistant: { warmth: "warm", depth: "short" },
       home: { hinted: true },
@@ -54,7 +54,7 @@ describe("assistant prefs in app_prefs", () => {
   });
 
   it("a patch without the assistant leaves it as it was", () => {
-    expect(mergeAppPrefs({ assistant: { depth: "short" } }, { tint: { on: false } })).toEqual({ tint: { on: false }, assistant: { depth: "short" } });
+    expect(mergeAppPrefs({ assistant: { depth: "short" } }, { tint: { on: true } })).toEqual({ tint: { on: true }, assistant: { depth: "short" } });
   });
 
   it("choosing a default again clears the key, so a default is never stored", () => {

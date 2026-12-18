@@ -24,9 +24,11 @@ vi.stubGlobal("useAppearance", () => ({
   tintSwatch: ref("community"),
   communityColor: ref("#2563eb"),
   setTintOn: vi.fn(),
+  adapt: ref(true),
+  setAdapt: vi.fn(),
   setTintSwatch,
 }));
-vi.stubGlobal("useSolidSurfaces", () => ({ solidSurfaces: ref(false), setSolidSurfaces: vi.fn() }));
+vi.stubGlobal("useGlass", () => ({ glass: ref("full"), setGlass: vi.fn() }));
 
 describe("shell hit areas", () => {
   it('the "+" trigger is a header pill, which reaches the target minimum', () => {

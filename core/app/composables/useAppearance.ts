@@ -31,6 +31,7 @@
 // `attentionOpen(surface)`.
 
 import {
+  DEFAULT_TINT_ON,
   accentCssVars,
   resolveTint,
   type ResolvedTint,
@@ -56,6 +57,8 @@ const LEGACY_STORAGE_KEY = "design-theme";
 const TINT_STORAGE_KEY = "app-tint";
 /** This device's cache of where the attention line is open ({ home?, hubs? }). */
 const ATTENTION_STORAGE_KEY = "app-attention";
+/** This device's cache of "Adapt to photos" ("off" only; on is the default). */
+const ADAPT_STORAGE_KEY = "app-adapt";
 /**
  * Retired cache keys, removed on first load: the six dock knobs (Phase 4) and
  * the page list's open state (`app-shell`, retired with the list in the Earnest
@@ -100,6 +103,7 @@ const state = reactive({
   systemDark: false,
   hydrated: false,
   tint: {} as TintPrefs,
+  adapt: true,
   attention: {} as AttentionPrefs,
 });
 
@@ -138,6 +142,25 @@ function cacheAttention() {
   }
 }
 
+function readStoredAdapt(): boolean {
+  if (!import.meta.client) return true;
+  try {
+    return localStorage.getItem(ADAPT_STORAGE_KEY) !== "off";
+  } catch {
+    return true;
+  }
+}
+
+function cacheAdapt() {
+  if (!import.meta.client) return;
+  try {
+    if (state.adapt) localStorage.removeItem(ADAPT_STORAGE_KEY);
+    else localStorage.setItem(ADAPT_STORAGE_KEY, "off");
+  } catch {
+    // Storage full or blocked: the account copy still holds it.
+  }
+}
+
 function cacheTint() {
   if (!import.meta.client) return;
   try {
@@ -161,12 +184,14 @@ async function pullTint(userId: string, onArrive: () => void) {
   pulledFor = userId;
   const editsBefore = localEdits;
   try {
-    const res = await $fetch<{ available: boolean; prefs: { tint?: TintPrefs; attention?: AttentionPrefs } }>(
+    const res = await $fetch<{ available: boolean; prefs: { tint?: TintPrefs; adapt?: boolean; attention?: AttentionPrefs } }>(
       "/api/user/app-prefs",
     );
     if (!res?.available || localEdits !== editsBefore) return;
     state.tint = { ...(res.prefs?.tint ?? {}) };
     state.attention = { ...(res.prefs?.attention ?? {}) };
+    state.adapt = res.prefs?.adapt ?? true;
+    cacheAdapt();
     cacheTint();
     cacheAttention();
     onArrive();
@@ -183,8 +208,20 @@ function pushTint() {
   pushTimer = setTimeout(() => {
     pushTimer = null;
     // The whole choice, defaults included: the route drops what is a default.
-    const tint = { on: state.tint.on ?? true, swatch: state.tint.swatch ?? "community" };
+    const tint = { on: state.tint.on ?? DEFAULT_TINT_ON, swatch: state.tint.swatch ?? "community" };
     $fetch("/api/user/app-prefs", { method: "PATCH", body: { tint } }).catch(() => {});
+  }, 400);
+}
+
+let adaptTimer: ReturnType<typeof setTimeout> | null = null;
+function pushAdapt() {
+  localEdits++;
+  cacheAdapt();
+  if (!import.meta.client || !pulledFor) return;
+  if (adaptTimer) clearTimeout(adaptTimer);
+  adaptTimer = setTimeout(() => {
+    adaptTimer = null;
+    $fetch("/api/user/app-prefs", { method: "PATCH", body: { adapt: state.adapt } }).catch(() => {});
   }, 400);
 }
 
@@ -252,6 +289,8 @@ export function useAppearance() {
     const vars = accentCssVars(t.glass, t.ink, t.inkHover);
     for (const [k, v] of Object.entries(vars)) html.style.setProperty(k, v);
     html.dataset.tint = t.on ? "on" : "off";
+    if (state.adapt) delete html.dataset.adapt;
+    else html.dataset.adapt = "off";
     if (t.ground) html.style.setProperty("--glass-solid", t.ground);
     else html.style.removeProperty("--glass-solid");
   }
@@ -277,6 +316,7 @@ export function useAppearance() {
     if (!state.hydrated) {
       state.tint = readStoredTint();
       state.attention = readStoredAttention();
+      state.adapt = readStoredAdapt();
     }
     state.hydrated = true;
     apply();
@@ -289,6 +329,12 @@ export function useAppearance() {
     state.tint = { ...state.tint, on };
     apply();
     pushTint();
+  }
+
+  function setAdapt(adapt: boolean) {
+    state.adapt = adapt;
+    apply();
+    pushAdapt();
   }
 
   function setAttentionOpen(surface: keyof AttentionPrefs, open: boolean) {
@@ -343,6 +389,9 @@ export function useAppearance() {
     tint,
     tintOn,
     tintSwatch,
+    /** Adapt floating controls to photos (P4 reads `data-adapt`). */
+    adapt: computed(() => state.adapt),
+    setAdapt,
     communityColor,
     setTintOn,
     setTintSwatch,
@@ -376,7 +425,7 @@ if(m!=='light'&&m!=='dark'&&m!=='system'){
 }
 var d=m==='dark'||(m==='system'&&window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches);
 document.documentElement.classList.toggle('dark',d);
-try{var t=JSON.parse(localStorage.getItem('${TINT_STORAGE_KEY}')||'null');document.documentElement.dataset.tint=(t&&t.on===false)?'off':'on';}catch(e){}
+try{var t=JSON.parse(localStorage.getItem('${TINT_STORAGE_KEY}')||'null');document.documentElement.dataset.tint=(t&&t.on===true)?'on':'off';}catch(e){}
 }catch(e){}})();`;
 
 /**
