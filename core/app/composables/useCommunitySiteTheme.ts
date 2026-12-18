@@ -8,13 +8,18 @@
  * workspace's `theme-app` does not remove: on leaving for a workspace surface
  * they are taken off and the person's own appearance is put back.
  */
+import { landingPaletteClass } from "#core/shared/landing/palettes";
+
 const STYLES = ["classic", "modern", "luxury"] as const;
 
 export function useCommunitySiteTheme(organization: () => any) {
   const { forceThemeStyle } = useTheme();
   const appearance = useAppearance();
 
-  const paletteClass = computed(() => (organization()?.settings?.landing?.palette === "gold" ? "landing-palette-gold" : ""));
+  const paletteClass = computed(() => {
+    const org = organization();
+    return org ? landingPaletteClass(org.settings?.theme, org.settings?.landing?.palette) : "";
+  });
   useHead({ htmlAttrs: { class: paletteClass } });
   watchEffect(() => {
     const org = organization();

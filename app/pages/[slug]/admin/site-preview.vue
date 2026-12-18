@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { landingPaletteClass } from "#core/shared/landing/palettes";
 // Admin-only live-preview host for the landing builder. Renders the REAL public
 // landing (OrgPublicLanding) from an in-progress draft pushed over postMessage by
 // the builder's Preview iframe. Because theming is global on <html>, running the
@@ -19,7 +20,7 @@ const previewMode = computed<"light" | "dark">(() =>
   route.query.mode === "dark" ? "dark" : "light"
 );
 // Palette is a plain html class, so the preview can just carry it in useHead.
-const previewPalette = ref<string>(route.query.palette === "gold" ? "landing-palette-gold" : "");
+const previewPalette = ref<string>(landingPaletteClass(route.query.theme, route.query.palette));
 useHead({ htmlAttrs: { class: previewPalette } });
 if (route.query.theme) {
   forceThemeStyle(String(route.query.theme) as any, previewMode.value);
@@ -42,8 +43,8 @@ function applyDraft(p: any) {
     org.settings.theme = p.theme;
     forceThemeStyle(p.theme, p.mode === "dark" ? "dark" : "light");
   }
-  if (p.landing?.palette !== undefined) {
-    previewPalette.value = p.landing.palette === "gold" ? "landing-palette-gold" : "";
+  if (p.landing?.palette !== undefined || p.theme) {
+    previewPalette.value = landingPaletteClass(p.theme ?? org.settings.theme ?? route.query.theme, p.landing?.palette ?? org.settings.landing?.palette);
   }
   if (typeof p.description === "string") org.settings.description = p.description;
   if (p.landing) org.settings.landing = p.landing;

@@ -6,6 +6,7 @@
 // from the builder context. Ported from the old Widgets/Inquiries tabs.
 import { LANDING_WIDGET_REGISTRY, type LandingWidgetKey } from "#core/shared/utils/landing";
 import { useLandingBuilderContext } from "#core/app/composables/useLandingBuilder";
+import { LANDING_SWATCHES, LOOK_DEFAULT_PALETTE, landingSwatch } from "#core/shared/landing/palettes";
 
 const open = defineModel<boolean>("open", { default: false });
 const { landing, site } = useLandingBuilderContext();
@@ -21,10 +22,14 @@ const MODE_OPTIONS = [
   { value: "dark", label: "Dark", icon: "lucide:moon" },
 ] as const;
 
-const PALETTE_OPTIONS = [
-  { value: "default", label: "Default", hint: "The colors that come with the theme" },
-  { value: "gold", label: "Warm gold", hint: "Gold with warm greys" },
-] as const;
+// Colors are swatches, never a colour picker (docs/spec-public-site.md,
+// "Palettes"): each one passes contrast in light and dark. The first is the
+// theme's own, drawn as the swatch it stands for.
+const ownSwatch = computed(() => landingSwatch(LOOK_DEFAULT_PALETTE[(site.theme as keyof typeof LOOK_DEFAULT_PALETTE)] ?? "harbour"));
+const PALETTE_OPTIONS = computed(() => [
+  { value: "default" as const, label: "Theme's own", hint: ownSwatch.value.label, light: ownSwatch.value.light, dark: ownSwatch.value.dark },
+  ...LANDING_SWATCHES.map((sw) => ({ value: sw.id, label: sw.label, hint: sw.hint, light: sw.light, dark: sw.dark })),
+]);
 
 const widgetDef = (k: LandingWidgetKey) => LANDING_WIDGET_REGISTRY.find((w) => w.key === k);
 function moveWidget(i: number, dir: -1 | 1) {
@@ -106,19 +111,30 @@ watch(
 
           <!-- Palette sits apart from the style because it is orthogonal: any of
                the three styles can wear it. -->
-          <div class="flex items-center gap-2 pt-1">
-            <span class="text-xs t-text-muted mr-1">Colors</span>
-            <button
-              v-for="opt in PALETTE_OPTIONS"
-              :key="opt.value"
-              type="button"
-              class="text-left rounded-lg border px-3 py-1.5 transition-colors"
-              :class="landing.palette === opt.value ? 'border-primary ring-1 ring-primary t-text' : 't-border t-text-muted hover:t-bg-subtle'"
-              @click="landing.palette = opt.value"
-            >
-              <span class="block text-xs font-medium">{{ opt.label }}</span>
-              <span class="block text-[11px] t-text-muted">{{ opt.hint }}</span>
-            </button>
+          <div class="space-y-2 pt-1" role="group" aria-labelledby="site-colors-label">
+            <span id="site-colors-label" class="block text-xs t-text-muted">Colors</span>
+            <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+              <button
+                v-for="opt in PALETTE_OPTIONS"
+                :key="opt.value"
+                type="button"
+                class="flex items-center gap-2.5 min-h-11 text-left rounded-lg border px-3 py-2 transition-colors"
+                :class="landing.palette === opt.value ? 'border-primary ring-1 ring-primary t-text' : 't-border t-text-muted hover:t-bg-subtle'"
+                :aria-pressed="landing.palette === opt.value"
+                :data-palette="opt.value"
+                @click="landing.palette = opt.value"
+              >
+                <!-- The swatch: its light-page and dark-page colour, overlapped. -->
+                <span class="flex shrink-0" aria-hidden="true">
+                  <span class="size-4 rounded-full ring-1 ring-black/10" :style="{ background: opt.light }" />
+                  <span class="size-4 rounded-full -ml-1.5 ring-2 ring-[var(--theme-bg-elevated)]" :style="{ background: opt.dark }" />
+                </span>
+                <span class="min-w-0">
+                  <span class="block text-xs font-medium t-text">{{ opt.label }}</span>
+                  <span class="block text-[11px] t-text-muted truncate">{{ opt.hint }}</span>
+                </span>
+              </button>
+            </div>
           </div>
 
           <label class="flex items-start gap-3 pt-2 cursor-pointer">

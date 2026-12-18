@@ -161,8 +161,11 @@ export const LANDING_MODES: LandingMode[] = ["light", "dark"];
  * warm-tinted shadows), and picking one colour would not derive the other
  * nineteen. A custom entry can join this union later without changing shape.
  */
-export type LandingPalette = "default" | "gold";
-export const LANDING_PALETTES: LandingPalette[] = ["default", "gold"];
+// The palettes themselves (eight swatches and the look's own) live in
+// core/shared/landing/palettes.ts (2026-12-18).
+import { LANDING_PALETTE_IDS, isLandingPalette, type LandingPalette } from "../landing/palettes";
+export type { LandingPalette };
+export const LANDING_PALETTES: readonly LandingPalette[] = LANDING_PALETTE_IDS;
 
 export type LandingGallerySource = "manual" | "folder";
 
@@ -659,7 +662,7 @@ export function normalizeLandingConfig(raw: unknown): LandingConfig {
   const mode: LandingMode = r.mode === "dark" ? "dark" : "light";
   // Same rule as `mode`: anything unrecognised falls back to the style's own
   // ramp, so no stored site shifts colour because of a typo or a stale value.
-  const palette: LandingPalette = r.palette === "gold" ? "gold" : "default";
+  const palette: LandingPalette = isLandingPalette(r.palette) ? r.palette : "default";
   // Opt-OUT, unlike mode and palette: absent means show it, so no existing site
   // loses the only route it offers a visitor into the portal.
   const heroCta = r.hero_cta !== false;

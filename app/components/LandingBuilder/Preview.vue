@@ -16,7 +16,7 @@ const props = defineProps<{
   theme?: string;
   /** Light or dark, from the org's landing config. */
   mode?: string;
-  /** Ink + accent ramp ("default" | "gold"). */
+  /** The site palette (core/shared/landing/palettes.ts): "default" or a swatch id. */
   palette?: string;
   /** The section being edited, by its id on the page: the preview goes to it. */
   focus?: string | null;

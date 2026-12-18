@@ -163,7 +163,7 @@
         <!-- The public site's theme (Classic / Modern / Luxury) is chosen in ONE
              place: the landing builder's Site settings. -->
         <template v-else-if="sheet === 'palette'">
-          <p class="type-meta">Your community's colors, used on your site and to brand outgoing emails.</p>
+          <p class="type-meta">Your community's colors, used in the app and to brand outgoing emails. Your public site's colors are picked in the site builder; until you pick colors here, the app uses the site's.</p>
           <div class="space-y-4">
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div class="space-y-2">

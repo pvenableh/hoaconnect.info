@@ -189,14 +189,14 @@
 	font-size: 0.6875rem;
 	text-transform: uppercase;
 	letter-spacing: 0.2em;
-	background: var(--theme-accent-primary);
-	color: var(--theme-text-inverse);
+	background: var(--landing-btn-fill, var(--theme-accent-primary));
+	color: var(--landing-btn-ink, var(--theme-text-inverse));
 	cursor: pointer;
 	transition: background 0.25s ease, transform 0.25s cubic-bezier(0.22, 1, 0.36, 1),
 		box-shadow 0.25s ease;
 }
 .landing-btn:hover {
-	background: var(--theme-accent-hover);
+	background: color-mix(in oklab, var(--landing-btn-fill, var(--theme-accent-primary)) 84%, var(--theme-bg-primary));
 }
 .landing-btn-outline {
 	display: inline-flex;
@@ -464,7 +464,7 @@ html.theme-modern-dark .landing-btn-outline {
 html.theme-modern-light .landing-btn,
 html.theme-modern-dark .landing-btn {
 	font-weight: 600;
-	box-shadow: 0 8px 24px -8px var(--theme-accent-primary);
+	box-shadow: 0 8px 24px -8px color-mix(in srgb, var(--landing-btn-fill) 45%, transparent);
 }
 html.theme-modern-light .landing-btn:hover,
 html.theme-modern-dark .landing-btn:hover {
@@ -585,6 +585,204 @@ html.landing-palette-gold.theme-luxury-dark {
 	--app-accent-h: 37;
 	--app-accent-s: 45%;
 	--app-accent-l: 69%;
+}
+
+/* =============================================================================
+   PALETTES (2026-12-18; core/shared/landing/palettes.ts)
+   -----------------------------------------------------------------------------
+   Seven quiet accents, one hue each with a light-page and a dark-page value,
+   every one 4.5:1 or more as words on every look's page, band and cards. The
+   accent touches small things (numbers, labels, rules, link underlines); the
+   filled button is set in ink (BUTTONS IN INK, below). A site with no palette
+   of its own wears its look's: Classic Harbour, Modern Graphite, Luxury Brass.
+
+   Cyan is the looks' former shared accent, 1033lenox.com's, kept by name so
+   1033 Lenox matches its reference; it and Gold keep accent-filled buttons.
+   Anchored on `html`, as Gold is, so the tokens resolve where they are read.
+============================================================================= */
+html.landing-palette-harbour:is(.theme-classic-light, .theme-modern-light, .theme-luxury-light) {
+	--theme-accent-primary: #1e5468;
+	--theme-accent-secondary: #1e5468;
+	--theme-accent-tertiary: #1e5468;
+	--theme-accent-hover: #163e4c;
+	--app-accent-h: 196;
+	--app-accent-s: 55%;
+	--app-accent-l: 26%;
+	--theme-link-color: #1e5468;
+	--landing-accent-ink: #1e5468;
+}
+html.landing-palette-harbour:is(.theme-classic-dark, .theme-modern-dark, .theme-luxury-dark) {
+	--theme-accent-primary: #8dbfce;
+	--theme-accent-secondary: #8dbfce;
+	--theme-accent-tertiary: #8dbfce;
+	--theme-accent-hover: #aacfda;
+	--app-accent-h: 194;
+	--app-accent-s: 40%;
+	--app-accent-l: 68%;
+	--theme-link-color: #8dbfce;
+}
+html.landing-palette-ink:is(.theme-classic-light, .theme-modern-light, .theme-luxury-light) {
+	--theme-accent-primary: #2b4163;
+	--theme-accent-secondary: #2b4163;
+	--theme-accent-tertiary: #2b4163;
+	--theme-accent-hover: #20314a;
+	--app-accent-h: 216;
+	--app-accent-s: 39%;
+	--app-accent-l: 28%;
+	--theme-link-color: #2b4163;
+	--landing-accent-ink: #2b4163;
+}
+html.landing-palette-ink:is(.theme-classic-dark, .theme-modern-dark, .theme-luxury-dark) {
+	--theme-accent-primary: #a9bbd6;
+	--theme-accent-secondary: #a9bbd6;
+	--theme-accent-tertiary: #a9bbd6;
+	--theme-accent-hover: #c5d1e3;
+	--app-accent-h: 216;
+	--app-accent-s: 35%;
+	--app-accent-l: 75%;
+	--theme-link-color: #a9bbd6;
+}
+html.landing-palette-brass:is(.theme-classic-light, .theme-modern-light, .theme-luxury-light) {
+	--theme-accent-primary: #7f6136;
+	--theme-accent-secondary: #7f6136;
+	--theme-accent-tertiary: #7f6136;
+	--theme-accent-hover: #664e2b;
+	--app-accent-h: 35;
+	--app-accent-s: 40%;
+	--app-accent-l: 35%;
+	--theme-link-color: #7f6136;
+	--landing-accent-ink: #7f6136;
+}
+html.landing-palette-brass:is(.theme-classic-dark, .theme-modern-dark, .theme-luxury-dark) {
+	--theme-accent-primary: #cdae7a;
+	--theme-accent-secondary: #cdae7a;
+	--theme-accent-tertiary: #cdae7a;
+	--theme-accent-hover: #d8c098;
+	--app-accent-h: 38;
+	--app-accent-s: 45%;
+	--app-accent-l: 64%;
+	--theme-link-color: #cdae7a;
+}
+html.landing-palette-sage:is(.theme-classic-light, .theme-modern-light, .theme-luxury-light) {
+	--theme-accent-primary: #4d5f45;
+	--theme-accent-secondary: #4d5f45;
+	--theme-accent-tertiary: #4d5f45;
+	--theme-accent-hover: #3c4a36;
+	--app-accent-h: 102;
+	--app-accent-s: 16%;
+	--app-accent-l: 32%;
+	--theme-link-color: #4d5f45;
+	--landing-accent-ink: #4d5f45;
+}
+html.landing-palette-sage:is(.theme-classic-dark, .theme-modern-dark, .theme-luxury-dark) {
+	--theme-accent-primary: #a9ba9c;
+	--theme-accent-secondary: #a9ba9c;
+	--theme-accent-tertiary: #a9ba9c;
+	--theme-accent-hover: #becbb4;
+	--app-accent-h: 94;
+	--app-accent-s: 18%;
+	--app-accent-l: 67%;
+	--theme-link-color: #a9ba9c;
+}
+html.landing-palette-bordeaux:is(.theme-classic-light, .theme-modern-light, .theme-luxury-light) {
+	--theme-accent-primary: #74303a;
+	--theme-accent-secondary: #74303a;
+	--theme-accent-tertiary: #74303a;
+	--theme-accent-hover: #5b262d;
+	--app-accent-h: 351;
+	--app-accent-s: 41%;
+	--app-accent-l: 32%;
+	--theme-link-color: #74303a;
+	--landing-accent-ink: #74303a;
+}
+html.landing-palette-bordeaux:is(.theme-classic-dark, .theme-modern-dark, .theme-luxury-dark) {
+	--theme-accent-primary: #d69ca2;
+	--theme-accent-secondary: #d69ca2;
+	--theme-accent-tertiary: #d69ca2;
+	--theme-accent-hover: #e2b9bd;
+	--app-accent-h: 354;
+	--app-accent-s: 41%;
+	--app-accent-l: 73%;
+	--theme-link-color: #d69ca2;
+}
+html.landing-palette-clay:is(.theme-classic-light, .theme-modern-light, .theme-luxury-light) {
+	--theme-accent-primary: #93472f;
+	--theme-accent-secondary: #93472f;
+	--theme-accent-tertiary: #93472f;
+	--theme-accent-hover: #783a26;
+	--app-accent-h: 14;
+	--app-accent-s: 52%;
+	--app-accent-l: 38%;
+	--theme-link-color: #93472f;
+	--landing-accent-ink: #93472f;
+}
+html.landing-palette-clay:is(.theme-classic-dark, .theme-modern-dark, .theme-luxury-dark) {
+	--theme-accent-primary: #dfa286;
+	--theme-accent-secondary: #dfa286;
+	--theme-accent-tertiary: #dfa286;
+	--theme-accent-hover: #e8bba6;
+	--app-accent-h: 19;
+	--app-accent-s: 58%;
+	--app-accent-l: 70%;
+	--theme-link-color: #dfa286;
+}
+html.landing-palette-graphite:is(.theme-classic-light, .theme-modern-light, .theme-luxury-light) {
+	--theme-accent-primary: #2e2e2e;
+	--theme-accent-secondary: #2e2e2e;
+	--theme-accent-tertiary: #2e2e2e;
+	--theme-accent-hover: #1c1c1c;
+	--app-accent-h: 0;
+	--app-accent-s: 0%;
+	--app-accent-l: 18%;
+	--theme-link-color: #2e2e2e;
+	--landing-accent-ink: #2e2e2e;
+}
+html.landing-palette-graphite:is(.theme-classic-dark, .theme-modern-dark, .theme-luxury-dark) {
+	--theme-accent-primary: #dad6ce;
+	--theme-accent-secondary: #dad6ce;
+	--theme-accent-tertiary: #dad6ce;
+	--theme-accent-hover: #ece9e5;
+	--app-accent-h: 40;
+	--app-accent-s: 14%;
+	--app-accent-l: 83%;
+	--theme-link-color: #dad6ce;
+}
+html.landing-palette-cyan:is(.theme-classic-light, .theme-modern-light, .theme-luxury-light) {
+	--theme-accent-primary: #00bfff;
+	--theme-accent-secondary: #00efd1;
+	--theme-accent-hover: #00a3d9;
+	--app-accent-h: 195;
+	--app-accent-s: 100%;
+	--app-accent-l: 45%;
+	--theme-link-color: #00739e;
+	--landing-accent-ink: #00739e;
+}
+html.landing-palette-cyan:is(.theme-classic-dark, .theme-modern-dark, .theme-luxury-dark) {
+	--theme-accent-primary: #35cdff;
+	--theme-accent-secondary: #00efd1;
+	--theme-accent-tertiary: #7fe3ff;
+	--theme-accent-hover: #7fe3ff;
+	--app-accent-h: 195;
+	--app-accent-s: 100%;
+	--app-accent-l: 60%;
+	--theme-link-color: #35cdff;
+}
+
+/* =============================================================================
+   BUTTONS IN INK
+   -----------------------------------------------------------------------------
+   The filled button is the page's ink with the page's ground as its words:
+   near-black on a light page, near-white on a dark one, about 15:1 either way.
+   The heritage palettes (Cyan, Gold) fill it with their accent and dark ink,
+   as their reference sites do (8.7:1 on #00bfff, 8:1 on #c9a96e).
+============================================================================= */
+html:is(.theme-classic-light, .theme-classic-dark, .theme-modern-light, .theme-modern-dark, .theme-luxury-light, .theme-luxury-dark) {
+	--landing-btn-fill: var(--theme-text-primary);
+	--landing-btn-ink: var(--theme-bg-primary);
+}
+html:is(.landing-palette-cyan, .landing-palette-gold):is(.theme-classic-light, .theme-classic-dark, .theme-modern-light, .theme-modern-dark, .theme-luxury-light, .theme-luxury-dark) {
+	--landing-btn-fill: var(--theme-accent-primary);
+	--landing-btn-ink: #121417;
 }
 
 /* =============================================================================
@@ -742,9 +940,6 @@ html[class*="theme-luxury-"] {
    Keyed on the nearest theme class, so a framed preview draws as the site does.
    The `html` twin is what outranks `html.landing-palette-gold` above.
 ============================================================================= */
-:is(.theme-modern-light, .theme-modern-dark) {
-	--landing-btn-ink: #121417;
-}
 .theme-modern-light,
 html.theme-modern-light.landing-palette-gold {
 	--theme-bg-primary: #ffffff;
@@ -813,34 +1008,12 @@ html.theme-modern-light.landing-palette-gold {
 	text-transform: uppercase;
 	text-wrap: balance;
 }
-/* White on cyan or gold is about 2:1, so the filled button takes dark ink. */
-:is(.theme-modern-light, .theme-modern-dark) .landing-btn {
-	color: var(--landing-btn-ink);
-}
-/* Classic and Luxury with the gold palette: white on gold is 2.2:1 too, so their filled
-   button takes the same dark ink, about 8:1 on #c9a96e and more on dark's #d4ba8a. */
-/* A community's own accent can be light (the demo's is #00bfff): white words
-   on it, or the accent as words on a light page, then fall to about 2:1.
-   Classic and Luxury take the button's ink from the accent's lightness (white
-   on a dark accent, black on a light one) and, on a light page, set accent
-   words no lighter than oklch L 0.5, which keeps them at 4.5:1 or more on the
-   page and its tinted bands. A dark accent is unchanged. Gold keeps its own ink
-   below. */
-html:is(.theme-classic-light, .theme-classic-dark, .theme-luxury-light, .theme-luxury-dark) .landing-btn {
-	color: oklch(from var(--theme-accent-primary) round(1.1 - l) 0 0);
-}
-:is(.theme-classic-light, .theme-luxury-light) :is(.landing-site, .page-body) .t-text-accent {
+/* A light accent (Cyan's #00bfff, Gold's #c9a96e) as words on a light page
+   falls to about 2:1, so Classic and Luxury set accent words no lighter than
+   oklch L 0.5: 4.5:1 or more on the page and its tinted bands. The quiet
+   palettes are darker than that already and pass unchanged. */
+:is(.theme-classic-light, .theme-luxury-light) :is(.landing-site, .page-body) :is(.t-text-accent, .landing-eyebrow) {
 	color: oklch(from var(--theme-accent-primary) min(l, 0.5) c h);
-}
-html.landing-palette-gold:is(
-		.theme-classic-light,
-		.theme-classic-dark,
-		.theme-luxury-light,
-		.theme-luxury-dark
-	)
-	.landing-btn {
-	--landing-btn-ink: #121417;
-	color: var(--landing-btn-ink);
 }
 :is(.theme-modern-light, .theme-modern-dark)
 	:is(.landing-subtitle, .landing-eyebrow, .landing-label, .page-label) {
@@ -879,12 +1052,12 @@ html.landing-palette-gold:is(
 	--liquid-field-ring: inset 0 0 0 1px hsl(0 0% 100% / 0.14), inset 0 1px 2px hsl(0 0% 0% / 0.3);
 }
 html:is(.theme-modern-light, .theme-modern-dark) .landing-btn {
-	background-color: var(--theme-accent-primary);
+	background-color: var(--landing-btn-fill);
 	background-image: var(--liquid-btn-sheen);
-	box-shadow: var(--liquid-rim), 0 8px 24px -10px var(--theme-accent-primary);
+	box-shadow: var(--liquid-rim), 0 8px 24px -10px color-mix(in srgb, var(--landing-btn-fill) 55%, transparent);
 }
 html:is(.theme-modern-light, .theme-modern-dark) .landing-btn:hover {
-	background-color: var(--theme-accent-hover, var(--theme-accent-primary));
+	background-color: color-mix(in oklab, var(--landing-btn-fill) 84%, var(--theme-bg-primary));
 }
 html:is(.theme-modern-light, .theme-modern-dark) :is(.landing-btn-outline, .page-btn) {
 	border: 0;

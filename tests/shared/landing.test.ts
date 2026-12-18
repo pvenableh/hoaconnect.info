@@ -221,8 +221,10 @@ describe("normalizeLandingConfig — palette", () => {
     expect(normalizeLandingConfig({ widgets: [], blocks: [] }).palette).toBe("default");
   });
 
-  it("only the literal string 'gold' opts in", () => {
+  it("keeps a known palette and nothing else", () => {
     expect(normalizeLandingConfig({ palette: "gold" }).palette).toBe("gold");
+    expect(normalizeLandingConfig({ palette: "harbour" }).palette).toBe("harbour");
+    expect(normalizeLandingConfig({ palette: "cyan" }).palette).toBe("cyan");
     for (const junk of ["Gold", "GOLD", "warm", true, 1, null, undefined, {}]) {
       expect(normalizeLandingConfig({ palette: junk }).palette).toBe("default");
     }

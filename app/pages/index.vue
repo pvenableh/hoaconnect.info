@@ -42,6 +42,7 @@
 </template>
 
 <script setup>
+import { landingPaletteClass } from "#core/shared/landing/palettes";
 import { isMarketingHost } from "#core/shared/domains/host";
 import { customDomainRootDeepLink } from "#core/shared/domains/org-routes";
 
@@ -129,10 +130,12 @@ const VALID_LANDING_STYLES = ["classic", "modern", "luxury"];
 const landingMode = computed<"light" | "dark">(() =>
   organization.value?.settings?.landing?.mode === "dark" ? "dark" : "light"
 );
-const landingPaletteClass = computed(() =>
-  organization.value?.settings?.landing?.palette === "gold" ? "landing-palette-gold" : ""
+const sitePaletteClass = computed(() =>
+  organization.value && !isMarketing.value
+    ? landingPaletteClass(organization.value.settings?.theme, organization.value.settings?.landing?.palette)
+    : ""
 );
-useHead({ htmlAttrs: { class: landingPaletteClass } });
+useHead({ htmlAttrs: { class: sitePaletteClass } });
 watchEffect(() => {
   // The platform's own marketing page picks its look itself (useMarketingLook).
   if (isMarketing.value) return;

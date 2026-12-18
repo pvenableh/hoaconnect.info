@@ -36,6 +36,7 @@ import {
   type ResolvedTint,
   type TintSwatchId,
 } from "#core/shared/branding/accent";
+import { communitySiteColor } from "#core/shared/landing/palettes";
 import {
   DEFAULT_ATTENTION_OPEN,
   type AttentionPrefs,
@@ -212,11 +213,19 @@ export function useAppearance() {
   );
   const isDark = computed(() => resolved.value === "dark");
 
-  /** The community's own colour: the first swatch, and the ink when Tint is off. */
+  /**
+   * The community's own colour: the first swatch, and the ink when Tint is off.
+   * Its Branding colour when it has set one; otherwise its public site's
+   * palette, so the app and the site start the same (decided 2026-12-18: two
+   * settings, one starting colour). A community with neither is the site's
+   * default look's swatch.
+   */
   const communityColor = computed<string | null>(() => {
-    const colors = (activeHoa.value as { settings?: { colors?: { primary?: string }[] | null } } | null)?.settings
-      ?.colors;
-    return (Array.isArray(colors) && colors[0]?.primary) || null;
+    const settings = (activeHoa.value as { settings?: { colors?: { primary?: string }[] | null; theme?: unknown; landing?: { palette?: unknown } | null } } | null)
+      ?.settings;
+    const colors = settings?.colors;
+    if (Array.isArray(colors) && colors[0]?.primary) return colors[0].primary;
+    return activeHoa.value ? communitySiteColor(settings) : null;
   });
 
   /** What this person's tint paints in the mode on screen. */

@@ -31,7 +31,7 @@ What a visitor sees at `/<slug>` or on the community's own domain. Why it looks 
 
 ## The looks
 
-Three styles, each light and dark, with an optional gold palette. Classic and Luxury use serif titles, tinted
+Three styles, each light and dark, each wearing one of nine palettes (below). Classic and Luxury use serif titles, tinted
 bands and numbers in the side column. Modern is one white (or near-black) ground, hairlines instead of tints,
 tracked capitals, and no numbers. Every look has square corners on everything but a whole circle (an icon's
 ring, a bullet, the avatar), the inquiry dialog included. Modern's controls are the exception (2026-12-18):
@@ -41,6 +41,26 @@ rest are clear glass over the page. Reduce Transparency, Increase Contrast and S
 solid. Cards, photos and panels stay square. Every button on a public site, in every look, is set in small
 tracked capitals (0.2em). Every value is in `landing.css`, keyed on the nearest theme class, so a community
 page with its own theme gets the same drawing.
+
+### Palettes
+
+Decided 2026-12-18 (study: https://claude.ai/artifact/2u11t3YJSANSeKEmvex2ZN). A site's accent is one of
+nine palettes, picked in Site settings as drawn swatches with plain names, never a colour picker. Seven are
+quiet: Harbour, Ink blue, Brass, Sage, Bordeaux, Clay and Graphite. Each is one hue with a light-page and a
+dark-page value, and each passes 4.5:1 as words on every look's page, band and cards, so the accent carries
+the small things (eyebrows, numbers, rules, link underlines). Their filled buttons are set in ink: the
+page's text colour, with the page's ground as the words. Two are heritage: Cyan (1033lenox.com's blue) and
+Warm gold (the reference gold with warm greys). They keep accent-filled buttons with dark ink (`#121417`),
+and in Classic and Luxury light their eyebrows and accent words are drawn no lighter than oklch L 0.5.
+
+A site that has not picked one wears its look's: Classic Harbour, Modern Graphite, Luxury Brass. A stored
+`"default"` follows the look when the look changes. `core/shared/landing/palettes.ts` holds the swatches and
+`landingPaletteClass(style, palette)`, which every public surface uses to put `landing-palette-<id>` on
+`html`. The values are in `landing.css` (PALETTES, BUTTONS IN INK), tested in
+`tests/shared/landing-palettes.test.ts`. 1033 Lenox stays on Warm gold.
+
+The app's community colour is a separate setting (Settings, Branding) but starts on the same swatch: until
+a community sets its own Branding colour, `useAppearance` uses its site palette's light value.
 
 ## Links and the footer
 

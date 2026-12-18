@@ -76,6 +76,7 @@
 </template>
 
 <script setup>
+import { landingPaletteClass } from "#core/shared/landing/palettes";
 import { workspaceHome } from "#core/shared/home/setup-progress";
 // The layout is data-dependent (workspace user → `auth`; visitor → `auth-blank`),
 // and that decision needs awaited membership data. Calling `setPageLayout` after
@@ -230,12 +231,12 @@ const landingMode = computed<"light" | "dark">(() =>
 // The palette rides on `html` as its own class rather than through
 // forceThemeStyle, because it is orthogonal to the style: any of the three can
 // wear it. useHead merges the two class sources on the same element.
-const landingPaletteClass = computed(() =>
-  !isWorkspaceUser.value && organization.value?.settings?.landing?.palette === "gold"
-    ? "landing-palette-gold"
+const sitePaletteClass = computed(() =>
+  !isWorkspaceUser.value && organization.value
+    ? landingPaletteClass(organization.value.settings?.theme, organization.value.settings?.landing?.palette)
     : ""
 );
-useHead({ htmlAttrs: { class: landingPaletteClass } });
+useHead({ htmlAttrs: { class: sitePaletteClass } });
 watchEffect(() => {
   // Only force the theme for the PUBLIC LANDING. When a workspace user renders
   // here (the clean-root dashboard / member preview, in the `auth` layout), that
