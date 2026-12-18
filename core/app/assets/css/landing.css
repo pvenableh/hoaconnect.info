@@ -947,6 +947,18 @@ html.theme-modern-light.landing-palette-gold {
 :is(.theme-modern-light, .theme-modern-dark) .landing-btn {
 	color: var(--landing-btn-ink);
 }
+/* Classic and Luxury with the gold palette: white on gold is 2.2:1 too, so their filled
+   button takes the same dark ink, about 8:1 on #c9a96e and more on dark's #d4ba8a. */
+html.landing-palette-gold:is(
+		.theme-classic-light,
+		.theme-classic-dark,
+		.theme-luxury-light,
+		.theme-luxury-dark
+	)
+	.landing-btn {
+	--landing-btn-ink: #121417;
+	color: var(--landing-btn-ink);
+}
 :is(.theme-modern-light, .theme-modern-dark)
 	:is(.landing-subtitle, .landing-eyebrow, .landing-label, .page-label) {
 	font-size: 0.6875rem;

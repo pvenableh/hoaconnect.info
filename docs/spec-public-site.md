@@ -81,9 +81,9 @@ as a paid option). The builder's preview draws it, so the admin sees the real pa
   tracked-capital tile names. Square corners; four columns wide, two at phone width. After a Closing (dark in
   every look) it follows on the look's own ground.
 - **Contrast**: checked on every text node of the section and the footer in all six looks, with and without
-  the gold palette, at 1440 and 390 wide (2026-12-18): all at least 4.5:1 except white on the filled button
-  with the gold palette (about 2.2:1), the same button used across the site; whether to darken it is Peter's
-  open call. The label inside the section and the footer's current-page link use plain text colors so they
+  the gold palette, at 1440 and 390 wide (2026-12-18): all at least 4.5:1. The filled button on gold takes
+  dark ink (`#121417`, about 8:1) in every look, as Modern's always has: white on gold was 2.2:1, and Peter
+  chose dark ink over a darker gold (2026-12-18), so the gold itself still matches 1033lenox.com. The label inside the section and the footer's current-page link use plain text colors so they
   hold on every ground.
 - **Motion**: only the shared scroll-in, which `prefers-reduced-motion` and the still preview switch off.
 
