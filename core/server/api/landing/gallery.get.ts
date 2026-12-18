@@ -73,8 +73,24 @@ const folderImages = defineCachedFunction(
   { name: "landing-gallery", maxAge: 600, getKey: (rootId: string, folderId: string) => `${rootId}:${folderId}` }
 );
 
+/** Tone of the hand-picked photos, in the order the admin chose; only ids the saved config lists. */
+const pickedImages = defineCachedFunction(
+  async (ids: string[]): Promise<GalleryImage[]> => {
+    if (!ids.length) return [];
+    const files = (await getTypedDirectus().request(
+      readFiles({ filter: { id: { _in: ids }, type: { _starts_with: "image/" } } as any, fields: ["id", "title", "width", "height", "tone"], limit: ids.length })
+    )) as any[];
+    const byId = new Map(files.map((f) => [f.id, f]));
+    return ids.flatMap((id) => {
+      const f = byId.get(id);
+      return f ? [{ id, title: f.title ?? null, width: f.width ?? null, height: f.height ?? null, tone: f.tone === "light" || f.tone === "dark" ? f.tone : null }] : [];
+    });
+  },
+  { name: "landing-gallery-picked", maxAge: 600, getKey: (ids: string[]) => ids.join(",") }
+);
+
 export default defineEventHandler(async (event): Promise<{ images: GalleryImage[] }> => {
-  const { slug, folder } = getQuery(event);
+  const { slug, folder, picked } = getQuery(event);
   if (!slug) return { images: [] };
 
   const orgs = await getTypedDirectus().request(
@@ -92,6 +108,9 @@ export default defineEventHandler(async (event): Promise<{ images: GalleryImage[
   const shown = landing.blocks.some(
     (b) => b.enabled && (b.type === "gallery" || (b.type === "contact" && b.look === "closing"))
   );
+  if (picked && shown && landing.gallery?.source !== "folder") {
+    return { images: await pickedImages((landing.gallery?.images ?? []).slice(0, 60)) };
+  }
   const saved = shown && landing.gallery?.source === "folder" ? landing.gallery.folder || null : null;
 
   const asked = folder ? String(folder) : null;

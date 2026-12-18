@@ -117,7 +117,7 @@ describe("a member's spaces", () => {
         starts_on: "2026-01-15",
         member_note: "Left gate",
         // Their Honda; never 102's Saab, whose stale link still names P-1.
-        vehicles: [{ id: "v-o1", make: "Honda", model: "Fit", color: "Black", year: "2019", license_plate: "OWN-101", image: null }],
+        vehicles: [{ id: "v-o1", make: "Honda", model: "Fit", color: "Black", year: "2019", license_plate: "OWN-101", image: null, image_tone: null }],
       },
     ]);
     expect(answer).not.toHaveProperty("query");
@@ -221,7 +221,7 @@ describe("a runner's spaces", () => {
 
   it("one space's vehicles, for a runner", async () => {
     const { vehicles } = await one("s-p1");
-    expect(vehicles).toEqual([{ id: "v-o1", make: "Honda", model: "Fit", color: "Black", year: "2019", license_plate: "OWN-101", image: null }]);
+    expect(vehicles).toEqual([{ id: "v-o1", make: "Honda", model: "Fit", color: "Black", year: "2019", license_plate: "OWN-101", image: null, image_tone: null }]);
     expect((await one("s-p9")).vehicles).toEqual([]);
   });
 

@@ -26,6 +26,8 @@ export interface SpaceVehicleOut {
   readonly license_plate: string | null;
   /** The photo's file id, served by the asset proxy. */
   readonly image: string | null;
+  /** The photo's measured tone (P3), so floating controls adapt over it. */
+  readonly image_tone: "light" | "dark" | null;
 }
 
 /** The space a vehicle shows: its id and label. */
@@ -66,7 +68,17 @@ export function vehicleSpaceOf(
  * place of the expanded relation. Every other field is passed through as read.
  */
 export function withVehicleSpace<T extends Record<string, any>>(v: T, units?: readonly string[]): Omit<T, "space"> & { space: VehicleSpaceRef | null } {
-  return { ...v, space: vehicleSpaceOf(v, units) };
+  return { ...withImageTone(v), space: vehicleSpaceOf(v, units) };
+}
+
+/**
+ * A row read with `image.id` and `image.tone` sent on as `image` (the file id,
+ * as before) and `image_tone` (P3). A row whose image is already an id passes through.
+ */
+export function withImageTone<T extends Record<string, any>>(row: T): T {
+  const f = row?.image;
+  if (!f || typeof f !== "object") return row;
+  return { ...row, image: refId(f), image_tone: f.tone === "light" || f.tone === "dark" ? f.tone : null };
 }
 
 /** The spot a vehicle shows: its space's label, else null. */
@@ -88,6 +100,7 @@ export function spaceVehicleOut(v: any): SpaceVehicleOut {
     year: text(v?.year),
     license_plate: text(v?.license_plate),
     image: refId(v?.image),
+    image_tone: v?.image && typeof v.image === "object" && (v.image.tone === "light" || v.image.tone === "dark") ? v.image.tone : null,
   };
 }
 

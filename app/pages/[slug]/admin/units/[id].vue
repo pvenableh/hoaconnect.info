@@ -498,7 +498,7 @@ const headerDescription = computed(() => {
           @add="openAdd('vehicle')" @edit="(i) => openEdit('vehicle', i)"
         >
           <template #trailing="{ item }">
-            <img v-if="item.image" :src="getUrl(item.image, { width: 72, height: 72, fit: 'cover' }) || ''" alt="" class="unit-record__thumb" />
+            <img v-if="item.image" :data-tone="item.image_tone ?? undefined" :src="getUrl(item.image, { width: 72, height: 72, fit: 'cover' }) || ''" alt="" class="unit-record__thumb" />
           </template>
         </UnitsUnitRecordList>
 
@@ -510,7 +510,7 @@ const headerDescription = computed(() => {
           @add="openAdd('pet')" @edit="(i) => openEdit('pet', i)"
         >
           <template #trailing="{ item }">
-            <img v-if="item.image" :src="getUrl(item.image, { width: 72, height: 72, fit: 'cover' }) || ''" alt="" class="unit-record__thumb" />
+            <img v-if="item.image" :data-tone="item.image_tone ?? undefined" :src="getUrl(item.image, { width: 72, height: 72, fit: 'cover' }) || ''" alt="" class="unit-record__thumb" />
           </template>
         </UnitsUnitRecordList>
 

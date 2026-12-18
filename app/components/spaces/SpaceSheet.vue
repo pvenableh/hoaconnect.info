@@ -208,7 +208,7 @@ const carName = (v: SpaceVehicle) => vehicleName(v) || "Vehicle";
         <ul v-if="vehicles.length" class="divide-y t-border-divider">
           <li v-for="v in vehicles" :key="v.id" class="flex items-center gap-2 py-2 text-sm">
             <span class="size-8 shrink-0 rounded-lg overflow-hidden t-bg-subtle flex items-center justify-center">
-              <img v-if="v.image" :src="getUrl(v.image, { width: 64, height: 64, fit: 'cover' }) || ''" alt="" class="size-full object-cover" />
+              <img v-if="v.image" :data-tone="v.image_tone ?? undefined" :src="getUrl(v.image, { width: 64, height: 64, fit: 'cover' }) || ''" alt="" class="size-full object-cover" />
               <Icon v-else name="lucide:car" class="size-4 t-text-muted" />
             </span>
             <span class="min-w-0 truncate t-text">{{ carName(v) }}</span>

@@ -219,7 +219,7 @@ useHead(() => ({ title: idea.value?.title ? `${idea.value.title} · Ideas` : "Id
               :aria-label="`Open photo ${i + 1} of ${images.length}`"
               @click="openPhoto(i)"
             >
-              <img :src="ideasApi.imageUrl(img.id, { width: 1200, height: 675, fit: 'cover' })" alt="" class="size-full object-cover" />
+              <img :data-tone="img.tone ?? undefined" :src="ideasApi.imageUrl(img.id, { width: 1200, height: 675, fit: 'cover' })" alt="" class="size-full object-cover" />
             </AppButton>
           </div>
 

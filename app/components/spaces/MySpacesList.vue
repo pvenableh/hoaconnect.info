@@ -75,7 +75,7 @@ const carName = (v: { year: string | null; color: string | null; make: string | 
             <ul v-if="s.vehicles?.length" class="space-y-1.5 pt-1" :aria-label="`Vehicles on ${s.label}`">
               <li v-for="v in s.vehicles" :key="v.id" class="flex items-center gap-2">
                 <span class="size-7 shrink-0 rounded-lg overflow-hidden t-bg-subtle flex items-center justify-center">
-                  <img v-if="v.image" :src="getUrl(v.image, { width: 56, height: 56, fit: 'cover' }) || ''" alt="" class="size-full object-cover" />
+                  <img v-if="v.image" :data-tone="v.image_tone ?? undefined" :src="getUrl(v.image, { width: 56, height: 56, fit: 'cover' }) || ''" alt="" class="size-full object-cover" />
                   <Icon v-else name="lucide:car" class="size-4 t-text-muted" />
                 </span>
                 <span class="type-meta t-text min-w-0 truncate">{{ carName(v) }}</span>
