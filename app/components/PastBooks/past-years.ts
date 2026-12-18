@@ -63,7 +63,9 @@ export interface PastRow {
   /** Notes on the row (PB.11), oldest first; absent before the schema is there. */
   notes?: RowNote[];
   /** Computed by the read for a row with no lines; never stored. */
-  suggestion?: RowLine | null;
+  suggestion?: (RowLine & { strength?: "strong" | "suggest" }) | null;
+  /** The payee's key (bank learner §2). */
+  payeeKey?: string;
 }
 
 export interface PastYearSummary {

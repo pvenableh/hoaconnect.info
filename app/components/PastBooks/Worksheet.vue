@@ -23,6 +23,8 @@
 <script setup lang="ts">
 import { toast } from "vue-sonner";
 import { accountLabel, errorOf, fdate, money, reasonOf } from "~/components/Bank/bank";
+import { payeeOfRow } from "#core/shared/bank/payee-key";
+import type { QueueGroup } from "~/components/Bank/PayeeGroups.vue";
 import { isOpenHelperSuggestion } from "#core/shared/bank/past-helpers";
 import { HOME_KINDS, singleHomeOf } from "#core/shared/bank/row-lines";
 import type { PastAccountsAnswer } from "./past-books";
@@ -562,6 +564,40 @@ async function saveBulk(lines: Wire[]) {
   selected.value = [];
 }
 
+// ── Payee groups (docs/spec-bank-learner.md §7) ──
+// Unlabelled money-out rows with one payee and one expense suggestion; never owner deposits (Q2) or a person's name.
+// Confirming is `lines/bulk` with the suggestion as the label. Nothing says where it came from, so a vendor-pack
+// suggestion stores no `suggested_from` yet (its choice is pending): it is confirmed as the person's own answer.
+const groupSet = computed(() => {
+  const by = new Map<string, QueueGroup & { fund: string | null }>();
+  for (const r of rows.value) {
+    const s = r.suggestion;
+    if (r.lines.length || !s || s.kind !== "expense" || !s.category || r.amount >= 0 || !r.payeeKey) continue;
+    if (payeeOfRow({ name: r.name }).rail === "person") continue;
+    const id = `${r.payeeKey}|${s.category}|${s.vendor ?? ""}|${s.fund ?? ""}`;
+    const g = by.get(id) ?? { id, key: r.payeeKey, label: payeeOfRow({ name: r.name }).label || r.name, category: s.category, vendor: s.vendor, fund: s.fund, count: 0, total: 0, reason: s.suggestedReason ?? null, strong: true, rowIds: [] };
+    if (s.strength !== "strong") g.strong = false;
+    g.count += 1;
+    g.total += r.amount;
+    g.rowIds.push(r.id);
+    by.set(id, g);
+  }
+  return [...by.values()];
+});
+/** The group's own write is `send("bulk")`; this says which button was pressed. */
+const pressed = ref("");
+const groupSaving = { is: (key?: string) => saving.is("bulk") && (!key || pressed.value === key) };
+async function confirmGroups(list: Array<QueueGroup & { fund?: string | null }>) {
+  let done = 0;
+  pressed.value = list.length === 1 ? list[0]!.id : "ticked";
+  for (const g of list) {
+    const label = { kind: "expense", category: g.category, vendor: g.vendor ?? null, fund: g.fund ?? null };
+    if (!(await send("bulk", "/api/org/past-books/lines/bulk", "POST", { orgId: selectedOrgId.value, rowIds: g.rowIds, label }))) break;
+    done += g.rowIds.length;
+  }
+  if (done) toast.success(`${done} ${done === 1 ? "row" : "rows"} labelled`);
+}
+
 const selectClass = "w-full px-3 py-2 border rounded-md bg-background";
 const fileUrl = (kind: "pdf" | "csv") => `/api/org/past-books/years/${chosen.value}/summary.${kind}?orgId=${encodeURIComponent(selectedOrgId.value ?? "")}`;
 </script>
@@ -779,6 +815,10 @@ const fileUrl = (kind: "pdf" | "csv") => `/api/org/past-books/years/${chosen.val
                 @save="(lines) => saveBulk(lines)"
                 @close="bulkOpen = false"
               />
+            </div>
+
+            <div v-if="editable && groupSet.length" class="ios-card p-4">
+              <BankPayeeGroups :groups="groupSet" :saving="groupSaving" :can-act="editable" @confirm="confirmGroups" />
             </div>
 
             <div v-if="!visible.length" class="ios-card">

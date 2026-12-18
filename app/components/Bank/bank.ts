@@ -99,6 +99,11 @@ export interface BankRow {
   /** Who the bank's wording names, without the references. */
   payee?: string | null;
   suggestions?: Array<BankParty & { name: string }>;
+  /** A waiting money-out row (bank learner §7): its payee, what memory or the pack suggests, and the group it is in. */
+  payeeKey?: string;
+  payeeLabel?: string;
+  suggestion?: { kind: string; category?: string | null; suggestedReason?: string | null; strength?: string | null } | null;
+  groupKey?: string;
 }
 
 export interface BankParty {

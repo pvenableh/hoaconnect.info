@@ -16,6 +16,8 @@ import {
 import { usePayoutsVersion } from "./payouts";
 import { checkNumberFromRow, methodFromRow } from "#core/shared/bank/record-from-row";
 import type { RecordPrefill } from "~/components/Receivables/RecordPaymentSheet.vue";
+import type { QueueGroup } from "./PayeeGroups.vue";
+import { expenseCategoryLabel } from "#core/shared/finance/categories";
 import SweepCard from "~/components/Funds/SweepCard.vue";
 
 const { selectedOrgId } = await useSelectedOrg();
@@ -84,6 +86,7 @@ const filter = reactive({ account: "", match_kind: "", from: "", to: "" });
 const MATCH_LABEL: Record<string, string> = { none: "Not matched", deposit: "Deposit", transfer: "Transfer", expense: "Expense", ignored: "Ignored", payout: "Payout" };
 const rows = ref<Array<BankRow & { accountName: string | null }>>([]);
 const hasMore = ref(false);
+const serverGroups = ref<Array<{ key: string; label: string; category: string; vendor: string | null; strength: string; reason: string | null; rowIds: string[]; count: number }>>([]);
 const page = ref(1);
 const feedLoading = ref(false);
 const feedError = ref("");
@@ -97,16 +100,27 @@ async function loadFeed(reset: boolean, keep = false) {
   feedLoading.value = true;
   feedError.value = "";
   try {
-    const r = await $fetch<{ transactions: Array<BankRow & { accountName: string | null }>; hasMore: boolean }>("/api/org/bank/transactions", {
+    const r = await $fetch<{ transactions: Array<BankRow & { accountName: string | null }>; hasMore: boolean; groups?: typeof serverGroups.value }>("/api/org/bank/transactions", {
       query: { orgId: selectedOrgId.value, ...(reset ? { page: 1, limit: page.value * PAGE } : { page: page.value, limit: PAGE }), ...Object.fromEntries(Object.entries(filter).filter(([, v]) => v)) },
     });
     rows.value = reset ? r.transactions : [...rows.value, ...r.transactions];
     hasMore.value = r.hasMore;
+    // Groups are read over the pages on screen: a Show More page adds its own, so they are joined by key.
+    serverGroups.value = reset ? (r.groups ?? []) : mergeGroups(serverGroups.value, r.groups ?? []);
   } catch (e) {
     feedError.value = errorOf(e);
   } finally {
     feedLoading.value = false;
   }
+}
+function mergeGroups(a: typeof serverGroups.value, b: typeof serverGroups.value) {
+  const out = [...a];
+  for (const g of b) {
+    const at = out.findIndex((x) => x.key === g.key && x.category === g.category && x.vendor === g.vendor);
+    if (at < 0) out.push(g);
+    else out[at] = { ...out[at]!, rowIds: [...out[at]!.rowIds, ...g.rowIds], count: out[at]!.count + g.count, strength: out[at]!.strength === "strong" && g.strength === "strong" ? "strong" : "suggest" };
+  }
+  return out;
 }
 const more = () => {
   page.value += 1;
@@ -118,6 +132,48 @@ async function refreshAll() {
 }
 watch(() => [filter.account, filter.match_kind, filter.from, filter.to], () => void loadFeed(true));
 watch(off, (o) => { if (o === null) void loadFeed(true); }, { immediate: true });
+
+// ── Payee groups (docs/spec-bank-learner.md §7) ──
+const queueGroups = computed<QueueGroup[]>(() =>
+  serverGroups.value.map((g) => ({
+    id: `${g.key}|${g.category}|${g.vendor ?? ""}`,
+    key: g.key,
+    label: g.label,
+    category: g.category,
+    vendor: g.vendor,
+    count: g.count,
+    total: g.rowIds.reduce((n, id) => n + (rows.value.find((r) => r.id === id)?.amount ?? 0), 0),
+    reason: g.reason,
+    strong: g.strength === "strong",
+    rowIds: g.rowIds,
+  })),
+);
+/** One confirm per group, each sending the rows the person saw; the server writes only rows still waiting. */
+async function confirmGroups(list: QueueGroup[]) {
+  await saving.run(list.length === 1 ? list[0]!.id : "ticked", () => writeGroups(list));
+  await changed();
+}
+async function writeGroups(list: QueueGroup[]) {
+  let recorded = 0, left = 0, held = 0;
+  try {
+    for (const g of list) {
+      const r = await $fetch<{ recorded: number; handled: number; notGroupable: number; held: unknown[] }>("/api/org/bank/transactions/confirm-group", {
+        method: "POST",
+        body: { orgId: selectedOrgId.value, key: g.key, rowIds: g.rowIds, category: g.category, vendor: g.vendor ?? null },
+      });
+      recorded += r.recorded;
+      left += r.handled + r.notGroupable;
+      held += r.held.length;
+    }
+    const tail = [held ? `${held} look${held === 1 ? "s" : ""} already recorded and ${held === 1 ? "was" : "were"} left for you` : "", left ? `${left} already handled` : ""].filter(Boolean).join("; ");
+    toast.success(`${recorded} ${recorded === 1 ? "payment" : "payments"} recorded${tail ? ` (${tail})` : ""}`);
+  } catch (e) {
+    toast.error(errorOf(e));
+  }
+}
+/** The row's own line when it has a suggestion, grouped or not. */
+const suggestionText = (r: BankRow) =>
+  r.suggestion?.kind === "expense" && r.suggestion.category ? `Suggested: ${expenseCategoryLabel(r.suggestion.category)}${r.suggestion.suggestedReason ? ` · ${r.suggestion.suggestedReason}` : ""}` : "";
 
 // A row saves on its own, until the reread has landed.
 const saving = useSaving({ rows: true });
@@ -319,6 +375,7 @@ const amountText = (r: BankRow) => `${(r.amount ?? 0) < 0 ? "−" : "+"}${money(
             <div class="space-y-1"><Label for="bank-f-to">To</Label><DateInput id="bank-f-to" v-model="filter.to" /></div>
           </div>
 
+          <BankPayeeGroups v-if="!feedError && queueGroups.length" :groups="queueGroups" :saving="saving" :can-act="canAct" @confirm="confirmGroups" />
           <p v-if="feedError" role="alert" class="text-sm text-destructive">{{ feedError }}</p>
           <AppEmptyState v-else-if="!rows.length && !feedLoading" icon="lucide:list" title="No rows" description="Nothing in the feed matches these filters yet." size="sm" />
           <ul v-else class="divide-y rounded-xl border" data-testid="bank-feed-rows">
@@ -334,6 +391,7 @@ const amountText = (r: BankRow) => `${(r.amount ?? 0) < 0 ? "−" : "+"}${money(
                   <template v-else-if="r.match_kind && r.match_kind !== 'none'"> · {{ MATCH_LABEL[r.match_kind] }}</template>
                   <template v-if="r.party"> · <span class="t-text" data-testid="bank-row-party">{{ r.party.label }}</span></template>
                 </p>
+                <p v-if="suggestionText(r)" class="text-xs t-text-muted" data-testid="bank-row-learned">{{ suggestionText(r) }}</p>
                 <p v-if="r.suggestions?.length" class="flex flex-wrap items-center gap-2 text-xs t-text-muted" data-testid="bank-row-suggestions">
                   <span>{{ r.suggestions.length > 1 ? "Which one?" : "Suggested:" }}</span>
                   <template v-if="canAct">

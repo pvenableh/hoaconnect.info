@@ -36,6 +36,23 @@ export interface ReleaseNote {
  */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "2.5",
+    date: "2026-12-17",
+    title: "The bank learns how you record each payee",
+    highlights: [
+      {
+        icon: "i-lucide-sparkles",
+        title: "Same payee, same answer, one confirm",
+        body: "Payments to one payee that you recorded the same way before now sit together on Money, then Bank, and on the Past Years worksheet, with the reason. Confirm the group and every payment in it is recorded.",
+      },
+      {
+        icon: "i-lucide-pencil",
+        title: "Change one, and the group asks again",
+        body: "Record one payment differently and only that one changes. The group goes back to a suggestion until it has been right again.",
+      },
+    ],
+  },
+  {
     version: "2.4",
     date: "2026-12-17",
     title: "Payouts you can follow, and fees a budget can count on",
