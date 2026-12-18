@@ -85,7 +85,7 @@ const labelOf = (value: unknown) =>
     <ComboboxList
       align="start"
       :side-offset="6"
-      class="glass-surface glass-surface--strong chrome-float w-(--reka-combobox-trigger-width) min-w-[8rem] rounded-xl p-1 z-[80]"
+      class="lg lg--thick chrome-float relative w-(--reka-combobox-trigger-width) min-w-[8rem] rounded-[24px] border-0 p-[8px] z-[80]"
     >
       <ComboboxViewport class="max-h-72">
         <ComboboxEmpty class="helper-text text-xs">{{ emptyText }}</ComboboxEmpty>
@@ -94,7 +94,7 @@ const labelOf = (value: unknown) =>
             v-for="option in items"
             :key="option.value"
             :value="option.value"
-            class="relative w-full rounded-lg pr-8"
+            class="relative w-full rounded-[16px] pr-8"
           >
             <slot :option="option">{{ option.label }}</slot>
             <ComboboxItemIndicator class="absolute right-2 flex size-3.5 items-center justify-center">

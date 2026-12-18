@@ -559,7 +559,7 @@ select,
    popper (menu, popover, select, combobox), which beat this rule, so those
    surfaces never got their edge (found 2026-11-27, plan session 2). */
 @media (prefers-contrast: more) {
-	.glass, .glass-ultra, .glass-surface, .glass-bar,
+	.glass, .glass-ultra, .glass-surface, .glass-bar, .lg,
 	.material-bar, .material-menu, .material-sheet, .material-solid,
 	html.theme-app [data-sonner-toast][data-styled='true'] {
 		outline: 1px solid var(--theme-text-muted) !important;
@@ -627,14 +627,9 @@ html.theme-app [data-sonner-toast][data-styled='true']:not([data-rich-colors='tr
 	--chrome-float-accent: color-mix(in srgb, var(--theme-text-primary, #fff) 9%, var(--chrome-float));
 	--border: color-mix(in srgb, var(--theme-text-primary, #fff) 14%, transparent);
 }
-/* Opaque, not the 78% the strong surface ships: the whole point of an elevation
-   step is that you can see it, and a translucent pane re-mixes with whatever it
-   floats over. Only `background-color` is touched, so the accent gradient laid
-   down by the shorthand above survives. (0,2,0) ties `.dark .glass-surface` and
-   sits after it, so it wins in both modes. */
-.glass-surface--strong.chrome-float {
-	background-color: var(--chrome-float);
-}
+/* The opaque elevation step is gone (Liquid Glass v2 P5): menus and popovers
+   wear `.lg .lg--thick`, 88% and see-through. `.chrome-float` keeps only the
+   hover-fill tokens above. */
 
 /* ---- Dialog overlay glass — accent-tinted blurred modal backdrop ---- */
 /* The stock shadcn-vue overlays (app/components/ui/, kept as shipped) are
@@ -1809,6 +1804,32 @@ html[data-glass='simple'] .lg::before {
 }
 html.lite .lg::before {
 	display: none;
+}
+
+/* P5: menus, popovers, selects, tooltips. Concentric on one scale: the pane is
+   24 with 8 padding, so its items are 16 (inner = outer - padding). Reached by
+   the stock data-slots, since app/components/ui stays as shipped. */
+.lg--thick [data-slot$='-item'],
+.lg--thick [data-slot='dropdown-menu-sub-trigger'] {
+	border-radius: 16px;
+}
+/* Toasts: thick glass (sonner paints its own box, so the thick recipe is
+   written onto its attribute selector). A capsule when it is one line, 24 when
+   it wraps to two. Fallbacks as .lg's. */
+html.theme-app [data-sonner-toast][data-styled='true']:not([data-rich-colors='true']) {
+	background-color: color-mix(in srgb, var(--theme-bg-elevated) var(--lg-fill-thick), transparent);
+	-webkit-backdrop-filter: blur(var(--lg-blur-thick)) saturate(var(--lg-saturate));
+	backdrop-filter: blur(var(--lg-blur-thick)) saturate(var(--lg-saturate));
+	box-shadow: var(--lg-body-edge), var(--lg-body-top), var(--lg-lift);
+	border-radius: 24px;
+	--theme-text-muted: var(--theme-text-secondary);
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+	html.theme-app [data-sonner-toast][data-styled='true']:not([data-rich-colors='true']) {
+		-webkit-backdrop-filter: none;
+		backdrop-filter: none;
+		background-color: var(--theme-bg-elevated);
+	}
 }
 
 /* ---- The way back out of Messages (roster "‹ Members", thread "‹ Messages") --

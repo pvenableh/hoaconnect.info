@@ -1,5 +1,5 @@
 <!--
-  AppSelectContent — a select's option list: strong glass.
+  AppSelectContent — a select's option list: thick Liquid Glass.
   Pair it with <AppSelectTrigger>.
 
   The stock shadcn-vue <SelectContent> (left as shipped in app/components/ui/, so it can
@@ -26,7 +26,7 @@ const props = defineProps<{
 </script>
 
 <template>
-  <SelectContent :class="cn('glass-surface glass-surface--strong rounded-xl z-[80]', props.class)">
+  <SelectContent :class="cn('lg lg--thick chrome-float relative rounded-[24px] border-0 p-[8px] z-[80]', props.class)">
     <slot />
   </SelectContent>
 </template>

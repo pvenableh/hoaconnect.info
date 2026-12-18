@@ -25,7 +25,7 @@ const props = defineProps<{
 </script>
 
 <template>
-  <DropdownMenuSubContent :class="cn('glass-surface glass-surface--strong chrome-float rounded-xl', props.class)">
+  <DropdownMenuSubContent :class="cn('lg lg--thick chrome-float relative rounded-[24px] border-0 p-[8px]', props.class)">
     <slot />
   </DropdownMenuSubContent>
 </template>
