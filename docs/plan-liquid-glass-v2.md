@@ -2,10 +2,10 @@
 
 > Drafted 2026-12-18 on `claude/liquid-glass-upgrade-2c9575` at `4aab8d1e`. Status: **not started.**
 > Study: `docs/liquid-glass-study.html` (artifact https://claude.ai/artifact/YBByYCaekCxwgVDYhfiChq). Prototype: `.lg` in `earnest-ui.css`, `useGlassLight.ts`, on `App/Rail.vue` only.
-> Run by a **conductor session** that hands each package to a nested session, one at a time, on local `main`, never pushing. It stops for the P3 schema apply, for any Directus permission change, and for the P10 dock question.
-> Models: conductor on **Sonnet 5.5**. P7, P8 and P11 on **Opus 5.5** (design and motion judgement). Every other package on **Sonnet 5.5**. Read-only sweeps inside a package go to a **Haiku 5.5** subagent. **No Fable anywhere**, subagents included: name the model on every start.
+> Run by a **conductor session** that hands each package to a nested session, one at a time, on local `main`, never pushing. It stops for the P3 schema apply, for any Directus permission change, and before P11 to confirm the main session's public-site work in `landing.css` has landed.
+> Models: conductor on **Sonnet 5.5**. P7, P8, P11 and P12 on **Opus 5.5** (design, motion and the public brand). Every other package on **Sonnet 5.5**. Read-only sweeps inside a package go to a **Haiku 5.5** subagent. **No Fable anywhere**, subagents included: name the model on every start.
 
-**Start with:** `You are the conductor for docs/plan-liquid-glass-v2.md. First merge refs/heads/claude/liquid-glass-upgrade-2c9575 into local main (it holds the plan, the study and the rail prototype). Then read §0 to §3 of the plan and run P1 to P11 in order, each in its own nested session, on local main, never pushing.`
+**Start with:** `You are the conductor for docs/plan-liquid-glass-v2.md. First merge refs/heads/claude/liquid-glass-upgrade-2c9575 into local main (it holds the plan, the study and the rail prototype). Then read §0 to §3 of the plan and run P1 to P12 in order, each in its own nested session, on local main, never pushing.`
 
 ---
 
@@ -13,7 +13,7 @@
 
 1. **Fresh context per package.** Each nested session starts `fresh`, never `fork`. Its brief is three lines: the package id, "read §1, §2 and §P<n> of docs/plan-liquid-glass-v2.md and nothing else of the plan", and the model. The package section lists the files to read; reading beyond them needs a reason.
 2. **The conductor reads reports, not code.** It reads each package's final report (at most 15 lines: commit, what changed, departures, what is not verified) and appends two to four lines to §4. It opens a diff only when a report names a departure or a failed check.
-3. **Checks sized to the change.** Per package: the tests that cover the touched files, plus `pnpm audit:all` (the commit hook runs it). `pnpm typecheck` and the full suite run once, in P11.
+3. **Checks sized to the change.** Per package: the tests that cover the touched files, plus `pnpm audit:all` (the commit hook runs it). `pnpm typecheck` and the full suite run once, in P12.
 4. **Look with text first.** In the browser pane use `read_page`, `get_page_text` and `javascript_tool` for computed styles. One screenshot per surface per mode, at the end of a package, as proof; none while iterating.
 5. **Sweeps go to Haiku.** "List every file that wears `glass-surface`" or "find every `data-tone` consumer" is a Haiku 5.5 `Explore` subagent with a narrow brief, not the package's own reading.
 6. **Do not re-derive.** §2 settles the design; §1 holds the numbers. A package that disagrees writes the departure in its report and carries on with the plan's answer, unless it would break a hard rule (§3).
@@ -55,7 +55,8 @@ Worst-case contrast (pure black or white behind, no credit for the blur): primar
 
 **Not in this plan.**
 - **Buttons and inputs in the page.** They keep today's look: soft buttons their quiet pane and top-lit rim (`--glass-rim-shadow`), primary buttons their ink, fields their recessed material and focus ring. No blur on them (clusters of blurred buttons scroll badly) and no moving light. Only controls that float over content (rail, top capsules, toolbars that float) wear `.lg`. If Peter later wants the new edge on soft buttons, it is the static rim only, a follow-up.
-- **The public site's themes** (Classic, Modern, Luxury in `landing.css`). They belong to the public-site work in the main session. Modern's Liquid Glass capsules were done there on 2026-12-18; bringing the moving light to them is a separate request. The one shared piece is the public dock (P10's question).
+- **Buttons stay as they are** (Peter, 2026-12-18): no new edge on soft buttons either.
+- **The public site** waits until P11, after the workspace is done and after the main session's public-site work has landed.
 
 ## 3. Hard rules (every package)
 
@@ -64,7 +65,7 @@ Worst-case contrast (pure black or white behind, no credit for the blur): primar
 - Never edit `app/components/ui`; wrap shadcn in an `App/` component or reach it by its stock `data-slot`.
 - `audit:all` green; the css-colors ratchet only goes down. A colour lives in a one-line token.
 - Local `main` only, never push or deploy. Never email the 1033 Lenox community; nothing here sends mail, and the P3 backfill must write metadata only.
-- Leave `landing.css` to the main session's public-site work. The public dock (`LandingDock.vue`) is P10's question.
+- Leave `landing.css` alone until P11; the main session owns it until then.
 
 ---
 
@@ -150,14 +151,28 @@ Read: the `lensMap` and `applyLens` functions in `docs/liquid-glass-study.html`,
 
 Read: `earnest-ui.css`, `tests/shared/glass-accent-tokens.test.ts`, `app/pages/ui-kit.vue` (Materials section).
 
-- **Conductor asks Peter first:** does the public dock (`LandingDock.vue`) move to `.lg` now, or after the main session's public-site work? If now, `.liquid-glass` and `--liquid-*` go too; if later, they stay.
+- `.liquid-glass` and `--liquid-*` stay: the public site still wears them until P11.
 - Delete `.glass`, `.glass-ultra`, the dead `.glass-surface` tint gradients, the Material V2 aliases no template wears, `--mat-hairline` where unused. Keep `--glass-rim-shadow` while buttons and fields use it.
 - Update the glass-accent consumer list and the ui-kit Materials section to show the three thicknesses. Lower the css-colors baseline to the new count.
 
-## P11. Review and walk (Opus 5.5)
+## P11. The public site (Opus 5.5, needs P1, P2, P3, P10)
+
+**Before it starts** the conductor checks that the main session's public-site work (the accent colours) has landed and that nobody else has uncommitted changes in `landing.css`; if not, it asks Peter and waits.
+
+Read: `core/app/assets/css/landing.css` (the Modern glass block near "iOS 26 glass", the blur tokens at the top, the fallback block), `core/app/assets/css/rail.css`, `app/components/Org/Landing/LandingDock.vue`, the memory notes on the public looks (Classic matches 1033lenox.com; Modern is white on white with tracked capitals; the gold button takes dark ink).
+
+- **The dock, every look:** `LandingDock.vue` wears `.lg` like the app rail, with the moving light and refraction (Full glass only). It already shares the rail's classes, so the two are one drawing again.
+- **Modern:** its glass capsules (the filled and quiet buttons, the fields, the icon discs, the glass widgets, the CTA) move from `--liquid-*` onto the `.lg` tokens and thicknesses: the shaded 1.5px rim and the glint on every glass surface; the moving light on the dock and the hero's primary button only, so a page of buttons does not repaint as it scrolls. The filled button keeps the accent with dark ink where the accent is light.
+- **Classic and Luxury** stay flat and square: only the dock changes there. Note it in the report if a section looks out of place beside the new dock.
+- **Adapting:** the dock and floating controls adapt over hero and gallery photos by their `tone` (P3), with the same composable as the app (P4).
+- **Visitors have no Appearance panel.** The public site follows the device: Reduce Transparency and Increase Contrast go Solid, `html.lite` goes Solid, reduced motion holds the light; a signed-in person's Glass setting (per device, P2) applies here too because it is on `<html>`.
+- Delete `.liquid-glass`, `--liquid-*` and the Modern `--liquid-btn-*` tokens once nothing wears them; lower the css-colors baseline.
+- Walk the demo org (Harborview Lofts) in Classic, Modern and Luxury, light and dark, 1440 and 375, the four fallbacks. **Never submit the inquiry form or any form on the 1033 Lenox site**; on the demo, open the inquiry dialog but do not send it.
+
+## P12. Review and walk (Opus 5.5)
 
 - `pnpm typecheck`, the full suite, `pnpm lint`, `pnpm audit:all`.
-- Walk at 1440 and 375, light and dark: rail, top bar, every menu type, a dialog, a bottom sheet, a toast, the auth card; under Reduce Transparency, Increase Contrast, Solid surfaces and `html.lite`; with a mouse (the light) and with touch emulation (no light, no refraction).
+- Walk at 1440 and 375, light and dark: the public dock and Modern's glass, the rail, top bar, every menu type, a dialog, a bottom sheet, a toast, the auth card; under Reduce Transparency, Increase Contrast, Solid surfaces and `html.lite`; with a mouse (the light) and with touch emulation (no light, no refraction).
 - Note what could not be seen: Safari (no refraction, blur only) is not available in the pane.
 - Write §4's "As built" and the open questions for Peter.
 
