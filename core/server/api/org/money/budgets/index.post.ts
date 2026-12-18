@@ -12,6 +12,7 @@ import { z } from "zod";
 import { operatingFundOf, type FundRow } from "#core/shared/funds/balances";
 import { startFromLines } from "#core/shared/finance/budget";
 import { buildFinances } from "#core/shared/reporting/finances";
+import { modeOfOrg } from "#core/shared/billing/stripe-mode";
 import { coveredFeesOf, financeAllocations, financeRowSpecs } from "#core/server/utils/finance-rows";
 import { budgetFundId, budgetOut, fundsOnIn, linesOf, readBudgetContext, requireBudgetWriter, yearLabelOf } from "#core/server/utils/budgets";
 import { requireAnyModule } from "#core/server/utils/addons";
@@ -65,6 +66,7 @@ export default defineEventHandler(async (event) => {
     const rows = (await readItemsBatch(financeRowSpecs(orgId) as any)) as Record<string, any[]>;
     actuals = buildFinances({
       viewer: "board",
+      mode: modeOfOrg(ctx.org as never, isStripeLiveMode()),
       ...financeAllocations(rows.allocations ?? []),
       expenses: (rows.expenses ?? []) as any[],
       funds: ctx.funds,

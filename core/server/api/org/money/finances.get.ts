@@ -28,6 +28,7 @@ import { fiscalYearOf } from "#core/shared/finance/reports";
 import { localIsoDate, orgTimeZone } from "#core/shared/org-timezone";
 import { RESIDENCY_UNIT_FIELDS } from "#core/shared/members/residency";
 import { operatingFundOf } from "#core/shared/funds/balances";
+import { modeOfOrg } from "#core/shared/billing/stripe-mode";
 import { pastYearFigures } from "#core/shared/bank/past-year-figures";
 
 const idOf = (v: unknown): string | null =>
@@ -57,7 +58,7 @@ export default defineEventHandler(async (event) => {
     org: {
       collection: "hoa_organizations",
       filter: { id: { _eq: orgId } },
-      fields: ["id", "timezone", "fiscal_year_start_month", "owners_see_finances", "owners_see_vendors", "quickbooks_leads", "month_totals_on"],
+      fields: ["id", "timezone", "payments_test_mode", "fiscal_year_start_month", "owners_see_finances", "owners_see_vendors", "quickbooks_leads", "month_totals_on"],
       limit: 1,
     },
     funds: {
@@ -140,6 +141,7 @@ export default defineEventHandler(async (event) => {
   const answer = buildFinances({
     viewer,
     allocations,
+    mode: modeOfOrg(org as never, isStripeLiveMode()),
     requestTypes,
     expenses: (read.expenses ?? []) as any[],
     funds,

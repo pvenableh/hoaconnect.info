@@ -17,7 +17,7 @@ import {
 import { DEMO_DEFS } from "../../core/shared/demo/seed";
 import { anyReminderEnabled, REMINDER_RULES, resolveReminderSettings } from "../../core/shared/reminders/settings";
 import { computeNextRun } from "../../core/shared/email/recurrence";
-import { byCategory, expenseEntriesFromExpenses, incomeEntriesFromRequests, monthlySeries, summarize } from "../../core/shared/reporting/ledger";
+import { byCategory, expenseEntriesFromExpenses, incomeEntriesFromAllocations, monthlySeries, summarize } from "../../core/shared/reporting/ledger";
 
 const NOW = new Date("2026-11-12T15:00:00Z");
 
@@ -147,7 +147,11 @@ describe("buildDemoLedger", () => {
   it.each(orgs)("$slug: reads as a healthy small association — a year in the black, every month drawn", ({ cfg }) => {
     const members = ids(4);
     const { requests, expenses } = buildDemoLedger(cfg, "org-1", members, new Date("2026-11-30T12:00:00Z"));
-    const entries = [...incomeEntriesFromRequests(requests), ...expenseEntriesFromExpenses(expenses)];
+    // Each paid charge is one payment allocation, the day it was paid.
+    const paid = requests.filter((r) => Number(r.amount_paid) > 0 && r.paid_at);
+    const received = paid.map((r, i) => ({ kind: "payment", amount: r.amount_paid, date: r.paid_at, payment_request: `c${i}` }));
+    const types = new Map(paid.map((r, i) => [`c${i}`, r.request_type]));
+    const entries = [...incomeEntriesFromAllocations(received as never, types), ...expenseEntriesFromExpenses(expenses)];
     const summary = summarize(entries, { openingBalance: cfg.openingBalance, openingBalanceAsOf: ledgerWindowStart(new Date("2026-11-30T12:00:00Z")) });
     expect(summary.totalIncome).toBeGreaterThan(0);
     expect(summary.totalExpense).toBeGreaterThan(0);

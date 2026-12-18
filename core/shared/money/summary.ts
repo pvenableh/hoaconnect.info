@@ -90,20 +90,31 @@ export function monthBounds(today: string): { key: string; start: string; end: s
 
 const inMonth = (day: string | null, key: string) => !!day && day.slice(0, 7) === key;
 
+/**
+ * Is this allocation row real money in this community? The one rule collected
+ * and income share (spec-one-set-of-books I1): its transaction settled (pending
+ * and failed book nothing), it is not a credit memo (D-28), and a Stripe row is
+ * this community's mode. A row that never said (a check, a mirror, a read with
+ * no `transaction`) follows the community. Says nothing about the row's kind.
+ */
+export function isCountedMoney(
+  a: { transaction?: SummaryAllocation["transaction"] | unknown },
+  mode: "test" | "live" | null | undefined,
+): boolean {
+  const tx = a.transaction as SummaryAllocation["transaction"];
+  if (tx?.status && !SETTLED.has(tx.status)) return false;
+  if (isCreditMemo(tx)) return false;
+  if (mode && tx && modeOfRow(tx, mode) !== mode) return false;
+  return true;
+}
+
 /** The allocation rows that are real money in this community (see the header). */
 export function countedAllocations(allocations: readonly SummaryAllocation[], mode: "test" | "live" | null): SummaryAllocation[] {
   return allocations.filter((a) => {
     if (!MOVES_MONEY.has(a.kind)) return false;
     // credit_applied's negative line takes credit off; its positive line, on a charge, is money toward it.
     if (a.kind === "credit_applied" && !a.payment_request) return false;
-    const tx = a.transaction;
-    if (tx?.status && !SETTLED.has(tx.status)) return false;
-    // A credit memo is not money collected (D-28).
-    if (isCreditMemo(tx)) return false;
-    // A Stripe row of the other mode is not this community's money; a row that
-    // never said (a check, a mirror) follows the community.
-    if (mode && tx && modeOfRow(tx, mode) !== mode) return false;
-    return true;
+    return isCountedMoney(a, mode);
   });
 }
 

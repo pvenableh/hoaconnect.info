@@ -33,6 +33,8 @@ import {
   type LedgerSummary,
   type MonthlyBucket,
 } from "#core/shared/reporting/ledger";
+import { modeOfOrg } from "#core/shared/billing/stripe-mode";
+import { isStripeLiveMode } from "./stripe";
 import { operatingFundOf } from "#core/shared/funds/balances";
 import { fundsMissingOpening, missingStatementMonths, statementGapLabel } from "#core/shared/finance/reports";
 
@@ -76,7 +78,7 @@ export async function buildMoneyIntel(
   now: Date
 ): Promise<MoneyIntel | null> {
   try {
-    const [funds, allocations, requests, expenses, members, statements] = await Promise.all([
+    const [funds, allocations, requests, expenses, members, statements, orgRows] = await Promise.all([
       // Opening balance lives on the funds; income is what was allocated.
       directus
         .request(
@@ -91,7 +93,7 @@ export async function buildMoneyIntel(
         .request(
           ri("payment_allocations", {
             filter: { organization: { _eq: organizationId } },
-            fields: ["fund", "payment_request", "kind", "amount", "date"],
+            fields: ["fund", "payment_request", "kind", "amount", "date", "transaction.status", "transaction.livemode", "transaction.method"],
             limit: -1,
           })
         )
@@ -120,10 +122,11 @@ export async function buildMoneyIntel(
       directus
         .request(
           ri("payment_expenses", {
-            filter: { organization: { _eq: organizationId } },
-            fields: ["id", "title", "category", "amount", "expense_date", "date_created", "fund"],
-            limit: 500,
-            sort: ["-expense_date"],
+            // The paid expenses Finances reads (finance-rows), so "Spent" matches it.
+            filter: { organization: { _eq: organizationId }, status: { _eq: "paid" } },
+            fields: ["id", "title", "category", "amount", "paid_date", "expense_date", "date_created", "fund"],
+            limit: -1,
+            sort: ["-paid_date"],
           })
         )
         .catch(() => []),
@@ -146,13 +149,17 @@ export async function buildMoneyIntel(
           })
         )
         .catch(() => []),
+      directus
+        .request(ri("hoa_organizations", { filter: { id: { _eq: organizationId } }, fields: ["id", "payments_test_mode"], limit: 1 }))
+        .catch(() => []),
     ]);
 
+    const mode = modeOfOrg((orgRows as any[])[0] ?? null, isStripeLiveMode());
     const opening = openingBalanceFromFunds(funds as any[]);
     const requestTypes = new Map<string, string | null>((requests as any[]).map((r) => [String(r.id), r.request_type ?? null]));
     // Every fund's opening balance summed; each entry before its own fund's date is inside it.
     const entries = entriesSinceFundOpenings(
-      [...incomeEntriesFromAllocations(allocations as any[], requestTypes), ...expenseEntriesFromExpenses(expenses as any[])],
+      [...incomeEntriesFromAllocations(allocations as any[], requestTypes, mode), ...expenseEntriesFromExpenses((expenses as any[]).map((e) => ({ ...e, expense_date: e.paid_date ?? e.expense_date })))],
       funds as any[],
       operatingFundOf(funds as any[])
     );
@@ -206,7 +213,7 @@ export async function buildMoneyIntel(
     const text = [
       "FINANCIAL POSITION ON RECORD (every figure below is real; nothing else is):",
       `  Opening balance: ${usd(summary.openingBalance)}${opening.openingBalanceAsOf ? ` (struck ${String(opening.openingBalanceAsOf).slice(0, 10)})` : ""}`,
-      `  Collected to date: ${usd(summary.totalIncome)} · Spent: ${usd(summary.totalExpense)} · Net: ${usd(summary.net)}`,
+      `  Money in to date: ${usd(summary.totalIncome)} · Spent: ${usd(summary.totalExpense)} · Net: ${usd(summary.net)}`,
       `  Balance now: ${usd(summary.closingBalance)}`,
       `  Last ${months.length} month(s):`,
       `  ${trendLine}`,

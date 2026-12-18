@@ -10,6 +10,9 @@ import type { H3Event } from "h3";
 import { createItems, deleteItem, readItems } from "@directus/sdk";
 import { z } from "zod";
 import { orgGateOf } from "./addons";
+import { isStripeLiveMode } from "./stripe";
+import { modeOfOrg } from "#core/shared/billing/stripe-mode";
+import { isCountedMoney } from "#core/shared/money/summary";
 import { featureOn } from "#core/shared/finance/levels";
 import { operatingFundOf, type FundRow } from "#core/shared/funds/balances";
 import { coveredFeeTxSpec, coveredFeesFromRows, type CoveredFeeEntry } from "#core/shared/reporting/covered-fees";
@@ -80,7 +83,7 @@ export async function readFundRows(
     allocations: {
       collection: "payment_allocations",
       // `transaction.method`: credit memos are not money in (isCreditMemo, D-28).
-      fields: ["id", "fund", "member.id", "member.first_name", "member.last_name", "payment_request", "kind", "amount", "date", "transaction.method"],
+      fields: ["id", "fund", "member.id", "member.first_name", "member.last_name", "payment_request", "kind", "amount", "date", "transaction.method", "transaction.status", "transaction.livemode"],
       filter: { ...org, ...(f ? { fund: { _eq: f } } : {}) },
       sort: ["-date"],
       limit: -1,
@@ -99,11 +102,16 @@ export async function readFundRows(
       sort: ["-date"],
       limit: -1,
     },
+    // The community's Stripe mode: allocations pass `isCountedMoney` below (spec-one-set-of-books I3).
+    modeOrg: { collection: "hoa_organizations", fields: ["id", "payments_test_mode"], filter: { id: { _eq: orgId } }, limit: 1 },
     ...(opts.fees !== false && (!f || opts.operating) ? { coveredFeeTx: coveredFeeTxSpec(orgId) } : {}),
     ...(opts.extra ?? {}),
   };
   const read = (await readItemsBatch(specs as any)) as FundRows;
   read.coveredFees = coveredFeesFromRows(read.coveredFeeTx);
+  // Pending, failed and other-mode rows book nothing: the rule collected and income share.
+  const mode = modeOfOrg(((read as any).modeOrg ?? [])[0] ?? null, isStripeLiveMode());
+  read.allocations = (read.allocations ?? []).filter((a: any) => isCountedMoney(a, mode));
   return read;
 }
 

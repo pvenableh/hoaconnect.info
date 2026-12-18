@@ -98,6 +98,8 @@ export interface FinBankRow {
 export interface FinancesInput {
   viewer: FinancesViewer;
   allocations: AllocationLike[];
+  /** The community's Stripe mode; with the rows' `transaction` it leaves out pending, failed and other-mode money. */
+  mode?: "test" | "live" | null;
   /** Charge id → `request_type`. */
   requestTypes: ReadonlyMap<string, string | null | undefined>;
   expenses: FinExpense[];
@@ -399,7 +401,7 @@ export function buildFinances(input: FinancesInput): FinancesAnswer {
   const people = owner ? peoplePattern(memberNames) : null;
 
   // Every entry the viewer may see, across all years (the picker and last year read them).
-  const income = incomeEntriesFromAllocations(input.allocations, input.requestTypes);
+  const income = incomeEntriesFromAllocations(input.allocations, input.requestTypes, input.mode ?? null);
   // Covered online payment fees join recorded spending before the typed-year and fund cuts, so a typed or shared year drops them like any row.
   const spent = [...expenseEntries(input.expenses), ...(input.coveredFees ?? [])];
   // A typed year is the typed months and nothing else: its recorded rows are left out before anything reads them.

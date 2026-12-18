@@ -18,7 +18,7 @@ export function financeRowSpecs(orgId: string) {
     allocations: {
       collection: "payment_allocations",
       filter: { organization: { _eq: orgId }, kind: { _in: ["payment", "credit", "refund"] } },
-      fields: ["kind", "amount", "date", "fund", "payment_request.id", "payment_request.request_type", "transaction.method"],
+      fields: ["kind", "amount", "date", "fund", "payment_request.id", "payment_request.request_type", "transaction.method", "transaction.status", "transaction.livemode"],
       limit: -1,
     },
     expenses: {

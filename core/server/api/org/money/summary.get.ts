@@ -12,9 +12,12 @@
  * side, because the zone is only known once the community has been read;
  * summariseMoney (core/shared/money/summary.ts) cuts the exact month.
  */
-import { activityOf, collectedCents, figureRows, summariseMoney } from "#core/shared/money/summary";
+import { activityOf, figureRows, summariseMoney } from "#core/shared/money/summary";
 import { localIsoDate, orgTimeZone } from "#core/shared/org-timezone";
 import { modeOfOrg } from "#core/shared/billing/stripe-mode";
+import { entriesSinceFundOpenings, incomeEntriesFromAllocations } from "#core/shared/reporting/ledger";
+import { operatingFundOf } from "#core/shared/funds/balances";
+import { cents } from "#core/shared/money/charge-corrections";
 import { fiscalYearOf, fiscalYearRange } from "#core/shared/finance/reports";
 import { openingLineFrom, openingLineSpecs } from "#core/server/utils/opening";
 import { readBatchWithLead } from "#core/server/utils/quickbooks";
@@ -102,7 +105,8 @@ export default defineEventHandler(async (event) => {
 });
 
 /**
- * A fiscal year's income from allocations: the same rows Collected counts.
+ * A fiscal year's income: `incomeEntriesFromAllocations`, the same entries Finances and the
+ * Financials report read, cut at each fund's opening date (B.1 Q2).
  * `booksStart` cuts a year that spans the community's start date; a year that
  * ends before it has no figures (D-77).
  */
@@ -132,20 +136,23 @@ async function yearIncome(event: any, orgId: string, asked: string) {
 
   let income = 0;
   if (!beforeStart) {
-    const { allocations } = await readItemsBatch({
+    const { allocations, funds: funds0 } = await readItemsBatch({
       allocations: {
         collection: "payment_allocations",
         filter: {
           organization: { _eq: orgId },
-          kind: { _in: ["payment", "credit_applied", "refund"] },
+          kind: { _in: ["payment", "credit", "refund"] },
           date: { _between: [from, range.end] },
         },
-        fields: ["id", "kind", "amount", "date", "payment_request", "transaction.status", "transaction.livemode", "transaction.method"],
+        fields: ["id", "kind", "amount", "date", "fund", "payment_request", "transaction.status", "transaction.livemode", "transaction.method"],
         limit: -1,
       },
+      funds: { collection: "finance_funds", filter: { organization: { _eq: orgId } }, fields: ["id", "kind", "opening_balance_date"], limit: -1 },
     });
-    const rows = numericMoney(allocations, ["amount"]).map((a: any) => ({ ...a, payment_request: idOf(a.payment_request) }));
-    income = collectedCents(rows as any, modeOfOrg(org, isStripeLiveMode()), from, range.end) / 100;
+    const rows = numericMoney(allocations, ["amount"]).map((a: any) => ({ ...a, payment_request: idOf(a.payment_request), fund: idOf(a.fund) }));
+    const funds = (funds0 ?? []) as any[];
+    const entries = entriesSinceFundOpenings(incomeEntriesFromAllocations(rows as any, new Map(), modeOfOrg(org, isStripeLiveMode())), funds as any, operatingFundOf(funds as never));
+    income = entries.reduce((sum, e) => (e.date.slice(0, 10) >= from && e.date.slice(0, 10) <= range.end ? sum + cents(e.amount) : sum), 0) / 100;
   }
   return { year, current, start: from, end: range.end, booksStart, beforeStart, income };
 }

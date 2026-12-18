@@ -78,11 +78,11 @@ import {
   entriesSinceFundOpenings,
   expenseEntriesFromExpenses,
   incomeEntriesFromAllocations,
-  incomeEntriesFromRequests,
   openingBalanceFromFunds,
   type LedgerEntry,
 } from "../core/shared/reporting/ledger";
 import { operatingFundOf } from "../core/shared/funds/balances";
+import { modeOfOrg } from "../core/shared/billing/stripe-mode";
 
 const DIRECTUS_URL = process.env.DIRECTUS_URL;
 const DIRECTUS_STATIC_TOKEN = process.env.DIRECTUS_STATIC_TOKEN;
@@ -406,16 +406,16 @@ async function stageLedgerCsv(org: OrgRow, workDir: string): Promise<string | nu
   // Finances tab: every fund's summed, and each entry dated before its own
   // fund's opening date is inside it. Income is what was allocated.
   const funds = await collect("finance_funds", ["id", "kind", "status", "opening_balance", "opening_balance_date", "date_created"]);
-  const allocations = funds.length
-    ? await collect("payment_allocations", ["fund", "payment_request", "kind", "amount", "date"])
-    : [];
+  const allocations = await collect("payment_allocations", ["fund", "payment_request", "kind", "amount", "date", "transaction.status", "transaction.livemode", "transaction.method"]);
+  // The community's Stripe mode, as the app reads it (STRIPE_MODE, else NODE_ENV).
+  const [orgMode] = await items("hoa_organizations", { filter: { id: { _eq: org.id } }, fields: ["id", "payments_test_mode"], limit: 1 });
+  const platformEnv = (process.env.STRIPE_MODE || "").toLowerCase();
+  const platformLive = platformEnv === "test" ? false : platformEnv === "live" ? true : process.env.NODE_ENV === "production";
 
   const opts = openingBalanceFromFunds(funds as never);
   const requestTypes = new Map(requests.map((r) => [String(r.id), (r.request_type as string | null) ?? null]));
   const raw: LedgerEntry[] = [
-    ...(funds.length
-      ? incomeEntriesFromAllocations(allocations as never, requestTypes)
-      : incomeEntriesFromRequests(requests as never)),
+    ...incomeEntriesFromAllocations(allocations as never, requestTypes, modeOfOrg(orgMode as never, platformLive)),
     ...expenseEntriesFromExpenses(expenses as never),
   ];
   const entries: LedgerEntry[] = entriesSinceFundOpenings(raw, funds as never, operatingFundOf(funds as never)).sort(

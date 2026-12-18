@@ -405,7 +405,7 @@ describe("POST /api/ai/director/plan — grounded before the model runs", () => 
     expect(userMessage).toContain("FINANCIAL POSITION ON RECORD");
     // Directus hands decimals back as strings; a concatenation bug here shows up
     // as NaN or "0400.00", not as a wrong-but-plausible number.
-    expect(userMessage).toContain("Collected to date: $400");
+    expect(userMessage).toContain("Money in to date: $400");
     expect(userMessage).toContain("Outstanding from members: $400");
     expect(userMessage).toContain("Ada Chen");
     expect(userMessage).toContain("no expenses have been recorded");

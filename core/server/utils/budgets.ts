@@ -32,7 +32,7 @@ import { orgMembersSpec, seatsOfMembers } from "./money-approvals";
 const idOf = (v: unknown): string | null =>
   v && typeof v === "object" ? (((v as { id?: unknown }).id as string | undefined) ?? null) : v ? String(v) : null;
 
-export const BUDGET_ORG_FIELDS = ["id", "name", "modules", "active_addons", "is_demo", "timezone", "fiscal_year_start_month", "owners_see_finances"] as const;
+export const BUDGET_ORG_FIELDS = ["id", "name", "modules", "active_addons", "is_demo", "timezone", "payments_test_mode", "fiscal_year_start_month", "owners_see_finances"] as const;
 
 export type BudgetViewer = "writer" | "board" | "owner";
 

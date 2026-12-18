@@ -5,7 +5,6 @@
 import type { PaymentRequest, PaymentExpense, HoaMember, HoaOrganization } from "#core/types/directus";
 import { EXPENSE_CATEGORY_KEYS, expenseCategoryLabel } from "#core/shared/finance/categories";
 import {
-  incomeEntriesFromRequests,
   incomeEntriesFromAllocations,
   entriesForFund,
   entriesSinceFundOpenings,
@@ -63,13 +62,11 @@ const activeFund = computed(() => (showFunds.value ? fundFilter.value : ""));
 const fundLabel = computed(() => funds.value.find((f) => f.id === activeFund.value)?.name || null);
 
 // Income is what was allocated, when it landed (partial payments count, a
-// refund nets). Without fund data the old paid-charge reading stands in.
+// refund nets); the fund report has already left out pending, failed and other-mode rows.
 const requestTypes = computed(() => new Map((props.requests || []).map((r) => [String(r.id), r.request_type as string | null])));
 const expenseFund = computed(() => new Map((props.fundData?.expenses || []).map((e: any) => [String(e.id), e.fund ?? null])));
 const entries = computed(() => {
-  const income = props.fundData
-    ? incomeEntriesFromAllocations(props.fundData.allocations, requestTypes.value)
-    : incomeEntriesFromRequests(props.requests || []);
+  const income = incomeEntriesFromAllocations(props.fundData?.allocations || [], requestTypes.value);
   const out = [
     ...expenseEntriesFromExpenses((props.expenses || []).map((e) => ({ ...e, fund: expenseFund.value.get(String(e.id)) ?? null }))),
     // Covered fees are Operating's money out in the balance, so in the report too (D-4).

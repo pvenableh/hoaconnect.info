@@ -5,7 +5,7 @@
 // trivially unit-testable. The Finances admin page feeds real rows through the
 // adapters below and renders the results.
 
-import { underCreditMemo } from "../funds/balances";
+import { isCountedMoney } from "../money/summary";
 import { isBankMove } from "../funds/bank-move";
 
 export type FlowDirection = "in" | "out";
@@ -288,14 +288,6 @@ export function entriesSinceFundOpenings(
 /** Money fields are `number | string` because Directus decimals arrive as strings. */
 export type Money = number | string | null | undefined;
 
-export interface RequestLike {
-  request_type?: string | null;
-  title?: string | null;
-  amount_paid?: Money;
-  paid_at?: string | null;
-  status?: string | null;
-}
-
 export interface ExpenseLike {
   category?: string | null;
   title?: string | null;
@@ -330,13 +322,15 @@ const idOf = (r: string | { id: string } | null | undefined): string | null =>
  */
 export function incomeEntriesFromAllocations(
   allocations: AllocationLike[],
-  requestTypes: ReadonlyMap<string, string | null | undefined> = new Map()
+  requestTypes: ReadonlyMap<string, string | null | undefined> = new Map(),
+  /** The community's Stripe mode; null/absent keeps every mode (no mode known). */
+  mode: "test" | "live" | null = null
 ): LedgerEntry[] {
   const out: LedgerEntry[] = [];
   for (const a of allocations) {
     if (a.kind === "credit_applied") continue;
-    // A credit memo is not income (D-28): its cash is already in the books.
-    if (underCreditMemo(a)) continue;
+    // Settled, not a credit memo (D-28), this community's mode: the rule collected shares.
+    if (!isCountedMoney(a, mode)) continue;
     const amount = toAmount(a.amount);
     if (!amount || !a.date) continue;
     const charge = idOf(a.payment_request);
@@ -398,23 +392,6 @@ export function transferEntriesForFund(
     if (from === to) continue;
     if (to === fundId) out.push({ date: t.date, direction: "in", amount, category: "transfer_in", fund: fundId });
     else if (from === fundId) out.push({ date: t.date, direction: "out", amount, category: "transfer_out", fund: fundId });
-  }
-  return out;
-}
-
-/** Income entries from paid/partially-paid requests (money actually collected). */
-export function incomeEntriesFromRequests(requests: RequestLike[]): LedgerEntry[] {
-  const out: LedgerEntry[] = [];
-  for (const r of requests) {
-    const amount = toAmount(r.amount_paid);
-    if (amount <= 0 || !r.paid_at) continue;
-    out.push({
-      date: r.paid_at,
-      direction: "in",
-      amount,
-      category: r.request_type || "other",
-      label: r.title || undefined,
-    });
   }
   return out;
 }

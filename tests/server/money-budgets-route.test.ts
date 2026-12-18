@@ -40,6 +40,7 @@ beforeEach(async () => {
   vi.useFakeTimers();
   vi.setSystemTime(new Date("2026-12-12T15:00:00Z"));
   vi.stubGlobal("defineEventHandler", (fn: any) => fn);
+  vi.stubGlobal("isStripeLiveMode", () => true);
   vi.stubGlobal("getQuery", (e: any) => e?.__query ?? {});
   vi.stubGlobal("getRouterParam", (e: any) => e?.__id);
   vi.stubGlobal("readBody", async () => body);

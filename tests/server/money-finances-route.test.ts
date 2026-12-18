@@ -25,6 +25,7 @@ beforeEach(async () => {
   vi.useFakeTimers();
   vi.setSystemTime(new Date("2027-03-20T15:00:00Z"));
   vi.stubGlobal("defineEventHandler", (fn: any) => fn);
+  vi.stubGlobal("isStripeLiveMode", () => true);
   vi.stubGlobal("getQuery", (e: any) => e?.__query ?? {});
   vi.stubGlobal("createError", (o: any) => Object.assign(new Error(o.message ?? o.statusMessage), o));
   vi.stubGlobal("requireUserSession", async () => {

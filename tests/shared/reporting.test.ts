@@ -5,7 +5,6 @@ import {
   summarize,
   monthlySeries,
   byCategory,
-  incomeEntriesFromRequests,
   expenseEntriesFromExpenses,
   delinquencyAging,
   agingByFund,
@@ -118,9 +117,9 @@ describe("entriesSinceOpening", () => {
 // reaching this module is "600.75", not 600.75. Left uncoerced, `total += amount`
 // concatenates and round2 yields NaN, which the Reports tab rendered as $0.00.
 describe("Directus string amounts", () => {
-  it("incomeEntriesFromRequests coerces amount_paid", () => {
-    const [entry] = incomeEntriesFromRequests([
-      { request_type: "monthly_dues", amount_paid: "250.50" as any, paid_at: "2026-01-31" },
+  it("incomeEntriesFromAllocations coerces amount", () => {
+    const [entry] = incomeEntriesFromAllocations([
+      { kind: "payment", amount: "250.50" as any, date: "2026-01-31" },
     ]);
     expect(entry!.amount).toBe(250.5);
   });
@@ -134,8 +133,8 @@ describe("Directus string amounts", () => {
   });
   it("totals and the running balance stay numbers end to end", () => {
     const entries = [
-      ...incomeEntriesFromRequests([
-        { request_type: "monthly_dues", amount_paid: "1000.00" as any, paid_at: "2026-02-01" },
+      ...incomeEntriesFromAllocations([
+        { kind: "payment", amount: "1000.00" as any, date: "2026-02-01" },
       ]),
       ...expenseEntriesFromExpenses([
         { category: "utilities", amount: "600.75" as any, expense_date: "2026-02-10" },
@@ -258,12 +257,15 @@ describe("byCategory", () => {
 });
 
 describe("adapters", () => {
-  it("incomeEntriesFromRequests keeps only collected, dated rows", () => {
-    const entries = incomeEntriesFromRequests([
-      { request_type: "monthly_dues", title: "Jan Dues", amount_paid: 100, paid_at: "2026-01-31", status: "paid" },
-      { request_type: "assessment", title: "Unpaid", amount_paid: 0, paid_at: null, status: "active" },
-      { request_type: "other", title: "No date", amount_paid: 50, paid_at: null, status: "paid" },
-    ]);
+  it("incomeEntriesFromAllocations keeps only dated, non-zero rows", () => {
+    const entries = incomeEntriesFromAllocations(
+      [
+        { kind: "payment", payment_request: "c1", amount: 100, date: "2026-01-31" },
+        { kind: "payment", payment_request: "c2", amount: 0, date: "2026-01-31" },
+        { kind: "payment", payment_request: "c3", amount: 50, date: null },
+      ],
+      new Map([["c1", "monthly_dues"]]),
+    );
     expect(entries).toHaveLength(1);
     expect(entries[0]).toMatchObject({ direction: "in", amount: 100, category: "monthly_dues", date: "2026-01-31" });
   });
