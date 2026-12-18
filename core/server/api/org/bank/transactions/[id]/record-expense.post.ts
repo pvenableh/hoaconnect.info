@@ -21,16 +21,11 @@
  * Expenses. Feed rows only: a row before the books start belongs to Past Years.
  */
 import { z } from "zod";
-import { createItem, updateItem } from "@directus/sdk";
-import { EXPENSE_CATEGORY_KEYS, expenseCategoryLabel } from "#core/shared/finance/categories";
-import { buildExpenseRecordedEntry } from "#core/shared/ledger/entries";
-import { isRecordNotUnique } from "#core/shared/funds/dedupe";
-import { cents } from "#core/shared/money/charge-corrections";
+import { EXPENSE_CATEGORY_KEYS } from "#core/shared/finance/categories";
 import { bankGate, bankOrgId, bankRefId, guardBank, refuseBank, transactionOut } from "#core/server/utils/bank";
 import { refuseRow } from "#core/server/utils/bank-row-deposit";
-import { expenseIdsFor, linkedElsewhere, matchingExpenses, pickExpenseId, refuseUnexpensableRow, rowExpenseSpecs } from "#core/server/utils/bank-row-expense";
+import { bookRowExpense, expenseIdsFor, linkedElsewhere, matchingExpenses, pickExpenseId, refuseUnexpensableRow, rowExpenseSpecs } from "#core/server/utils/bank-row-expense";
 import { learnFromRows } from "#core/server/utils/bank-learner";
-import { ledgerActorFor } from "#core/server/utils/member-names";
 import { vendorLabel } from "#core/shared/finance/vendors";
 
 const body = z
@@ -79,67 +74,10 @@ export default defineEventHandler(async (event) => {
   // The vendor: the one asked for, else the one confirmed on the row. Always a directory vendor.
   const confirmed = row.vendor && typeof row.vendor === "object" ? { id: String(row.vendor.id), label: vendorLabel(row.vendor) } : null;
   const chosen = vendorId ? await requireDirectoryVendor(orgId, vendorId) : confirmed;
-  const amount = Math.abs(cents(row.amount)) / 100;
-  const day = String(row.date).slice(0, 10);
-  const name = String(row.merchant ?? row.name ?? "").replace(/\s+/g, " ").trim();
-  const made = {
-    id: pick!.id,
-    organization: orgId,
-    // The bank's wording can name a person (a Zelle payment): it stays in paid_reference, never the title.
-    title: title ?? (chosen?.label || expenseCategoryLabel(category)),
-    vendor: chosen?.label ?? null,
-    vendor_ref: chosen?.id ?? null,
-    category,
-    amount,
-    status: "paid",
-    paid_at_bank: true,
-    paid_date: day,
-    expense_date: day,
-    paid_by: viewer.userId,
-    entered_by: viewer.userId,
-    paid_reference: `Bank: ${name || "feed row"}`.slice(0, 120),
-    fund: bankRefId(account!.fund),
-  };
-
-  let created = false;
-  if (!pick!.existing) {
-    try {
-      await getTypedDirectus().request(createItem("payment_expenses" as never, made as never));
-      created = true;
-    } catch (e) {
-      // Two people recording the row at once: the other's expense is this row's.
-      if (!isRecordNotUnique(e)) throw e;
-    }
-  }
-
-  const now = new Date().toISOString();
-  const patch = { match_kind: "expense", expense: pick!.id, matched_by: viewer.userId, matched_at: now };
-  await guardBank(() => getTypedDirectus().request(updateItem("bank_transactions" as never, rowId as never, patch as never)));
+  const { patch, created, recorded } = await bookRowExpense({ orgId, session, viewer, row, account: account!, pick: pick!, category, title, chosen });
 
   // What a person just said about this payee (spec §6.2): never fails the save.
   await learnFromRows(orgId, [{ ...row, answer: { kind: "expense", category, vendor: chosen?.id ?? null, fund: null } }]);
 
-  let recorded = false;
-  if (created) {
-    const entry = buildExpenseRecordedEntry({
-      organizationId: orgId,
-      organizationName: await orgName(orgId),
-      expense: { expenseId: pick!.id, title: made.title, vendor: made.vendor, categoryLabel: expenseCategoryLabel(category), amount, paidDate: day },
-      previousStatus: null,
-      actor: await ledgerActorFor(orgId, (session.user ?? {}) as Record<string, any>),
-      occurredAt: now,
-      paidBy: null,
-      paidReference: made.paid_reference,
-      paidWithoutApproval: false,
-    });
-    if (entry) {
-      try {
-        await writeAuditEntry({ ...entry, payload: { ...entry.payload, paid_at_bank: true, bank_transaction: rowId } } as any);
-        recorded = true;
-      } catch (e) {
-        console.error("[bank/record-expense] ledger write failed:", e);
-      }
-    }
-  }
   return { expense: { id: pick!.id }, transaction: transactionOut({ ...row, ...patch }), created, recorded };
 });

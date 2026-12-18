@@ -14,8 +14,13 @@
  * statement, belongs to Past Years (core/shared/bank/past-rows.ts).
  */
 import { createHash } from "node:crypto";
+import { createItem, updateItem } from "@directus/sdk";
+import { isRecordNotUnique } from "#core/shared/funds/dedupe";
+import { EXPENSE_CATEGORY_KEYS, expenseCategoryLabel } from "#core/shared/finance/categories";
+import { buildExpenseRecordedEntry } from "#core/shared/ledger/entries";
+import { ledgerActorFor } from "#core/server/utils/member-names";
 import { expenseCandidates } from "#core/shared/bank/expense-match";
-import { FEED_ONLY, TRANSACTION_FIELDS, bankNum, bankRefId, booksStartFrom, booksStartSpecs, refuseBank, requireAfterStart } from "#core/server/utils/bank";
+import { FEED_ONLY, TRANSACTION_FIELDS, bankNum, bankRefId, booksStartFrom, booksStartSpecs, guardBank, refuseBank, requireAfterStart } from "#core/server/utils/bank";
 import { refuseRow } from "#core/server/utils/bank-row-deposit";
 import { cents } from "#core/shared/money/charge-corrections";
 
@@ -85,4 +90,85 @@ export function refuseUnexpensableRow(row: Record<string, any> | undefined, acco
   if (row!.removed_at) refuseRow(409, "row_removed", "The bank no longer reports that row.");
   if (row!.pending) refuseRow(409, "row_pending", "That row is still pending at the bank. Record it once it posts.");
   if (cents(row!.amount) >= 0) refuseRow(400, "not_an_outflow", "Only money that went out can be recorded as an expense.");
+}
+
+/**
+ * Books one feed row as a paid expense (the writer behind record-expense and
+ * the payee group's confirm). The caller has already refused what cannot be
+ * booked and picked the expense id. Writes the expense (unless `pick.existing`),
+ * links the row, and writes the Ledger line; the ledger line never fails the save.
+ */
+export async function bookRowExpense(input: {
+  orgId: string;
+  session: { user?: unknown };
+  viewer: { userId: string };
+  row: Record<string, any>;
+  account: Record<string, any>;
+  pick: { id: string; existing: boolean };
+  category: (typeof EXPENSE_CATEGORY_KEYS)[number];
+  title?: string;
+  chosen: { id: string; label: string } | null;
+}): Promise<{ made: Record<string, any>; patch: Record<string, any>; created: boolean; recorded: boolean }> {
+  const { orgId, session, viewer, row, account, pick, category, title, chosen } = input;
+  const rowId = String(row.id);
+  const amount = Math.abs(cents(row.amount)) / 100;
+  const day = String(row.date).slice(0, 10);
+  const name = String(row.merchant ?? row.name ?? "").replace(/\s+/g, " ").trim();
+  const made = {
+    id: pick.id,
+    organization: orgId,
+    // The bank's wording can name a person (a Zelle payment): it stays in paid_reference, never the title.
+    title: title ?? (chosen?.label || expenseCategoryLabel(category)),
+    vendor: chosen?.label ?? null,
+    vendor_ref: chosen?.id ?? null,
+    category,
+    amount,
+    status: "paid",
+    paid_at_bank: true,
+    paid_date: day,
+    expense_date: day,
+    paid_by: viewer.userId,
+    entered_by: viewer.userId,
+    paid_reference: `Bank: ${name || "feed row"}`.slice(0, 120),
+    fund: bankRefId(account.fund),
+  };
+
+  let created = false;
+  if (!pick.existing) {
+    try {
+      await getTypedDirectus().request(createItem("payment_expenses" as never, made as never));
+      created = true;
+    } catch (e) {
+      // Two people recording the row at once: the other's expense is this row's.
+      if (!isRecordNotUnique(e)) throw e;
+    }
+  }
+
+  const now = new Date().toISOString();
+  const patch = { match_kind: "expense", expense: pick.id, matched_by: viewer.userId, matched_at: now };
+  await guardBank(() => getTypedDirectus().request(updateItem("bank_transactions" as never, rowId as never, patch as never)));
+
+  let recorded = false;
+  if (created) {
+    const entry = buildExpenseRecordedEntry({
+      organizationId: orgId,
+      organizationName: await orgName(orgId),
+      expense: { expenseId: pick.id, title: made.title, vendor: made.vendor, categoryLabel: expenseCategoryLabel(category), amount, paidDate: day },
+      previousStatus: null,
+      actor: await ledgerActorFor(orgId, (session.user ?? {}) as Record<string, any>),
+      occurredAt: now,
+      paidBy: null,
+      paidReference: made.paid_reference,
+      paidWithoutApproval: false,
+    });
+    if (entry) {
+      try {
+        await writeAuditEntry({ ...entry, payload: { ...entry.payload, paid_at_bank: true, bank_transaction: rowId } } as any);
+        recorded = true;
+      } catch (e) {
+        console.error("[bank/record-expense] ledger write failed:", e);
+      }
+    }
+  }
+  return { made, patch, created, recorded };
 }

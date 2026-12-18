@@ -150,3 +150,34 @@ export function memoryFactsFor(
     pack,
   };
 }
+
+// ── The queue's payee groups (spec §7) ──────────────────────────────────────
+
+export interface GroupRow {
+  id: string;
+  amount: unknown;
+  payeeKey: string;
+  payeeLabel: string;
+  rail: "person" | null;
+  suggestion: { kind: string; category?: string | null; vendor?: string | null; strength?: string | null; suggestedReason?: string | null } | null;
+}
+
+/**
+ * Waiting money-out rows with one non-empty key and one leading expense
+ * suggestion form a group. Money in, a person rail and a row with no
+ * suggestion are never grouped (Q2, §7). `strong` ticks the group by default.
+ */
+export function payeeGroups(rows: readonly GroupRow[]) {
+  const groups = new Map<string, { key: string; label: string; category: string; vendor: string | null; strength: "strong" | "suggest"; reason: string | null; rowIds: string[] }>();
+  for (const r of rows) {
+    const s = r.suggestion;
+    if (!r.payeeKey || r.rail === "person" || directionOf(cents(r.amount)) !== "out") continue;
+    if (!s || s.kind !== "expense" || !s.category) continue;
+    const id = `${r.payeeKey}|${s.category}|${s.vendor ?? ""}`;
+    const g = groups.get(id) ?? { key: r.payeeKey, label: r.payeeLabel, category: s.category, vendor: s.vendor ?? null, strength: "strong" as const, reason: s.suggestedReason ?? null, rowIds: [] };
+    if (s.strength !== "strong") g.strength = "suggest";
+    g.rowIds.push(r.id);
+    groups.set(id, g);
+  }
+  return [...groups.values()].map((g) => ({ ...g, count: g.rowIds.length }));
+}

@@ -17,6 +17,11 @@
  * payments (§12) and the bank's own wording (`payee`). Before those records are
  * applied `names` is false and the feed reads as it did.
  *
+ * A waiting money-out row also carries `payeeKey`, `payeeLabel` and `suggestion`
+ * (with its strength and reason). Rows with one key and one expense suggestion form
+ * `groups` (spec §7): label, count, reason, strength, `rowIds`; each row says its `groupKey`.
+ * Money in, person rails and rows without a suggestion are never grouped.
+ *
  * Who: admins and board seats with `money:read` (`canReadFeed`); an owner and
  * a `billing` manager get 403. 404 below Track; 409 before the schema.
  */
@@ -25,7 +30,7 @@ import { isSchemaMissing } from "#core/server/bank/sync";
 import { PARTY_FIELDS, PAYMENT_NAME_FIELDS, paymentNameFacts, partyOf, type Party } from "#core/server/utils/payment-names";
 import { payeeOf, suggestParties } from "#core/shared/bank/payment-names";
 import { readItemsBatch } from "#core/server/utils/directus-graphql";
-import { memoryFactsFor, memoryIndex, memorySpec } from "#core/server/utils/bank-learner";
+import { memoryFactsFor, memoryIndex, memorySpec, payeeGroups, type GroupRow } from "#core/server/utils/bank-learner";
 import { draftOut } from "#core/server/utils/past-lines";
 import { payeeOfRow } from "#core/shared/bank/payee-key";
 import { suggestLines } from "#core/shared/bank/row-lines";
@@ -129,14 +134,21 @@ export default defineEventHandler(async (event) => {
   // A waiting row (not matched, not pending, in the feed's books) carries its payee and what memory suggests.
   const memory = memoryIndex(first.memory);
   const now = new Date();
+  const groupRows: GroupRow[] = [];
   const learnerOut = (t: Record<string, any>) => {
     if ((t.match_kind ?? "none") !== "none" || t.pending === true || t.removed_at || isBeforeStart(t, start)) return {};
     const payee = t.payee_key ? { key: String(t.payee_key), label: payeeOfRow(t).label } : payeeOfRow(t);
     const [best] = suggestLines({ amountCents: cents(t.amount) }, memoryFactsFor(memory, { amount: t.amount, payeeKey: payee.key, name: t.name, merchant: t.merchant }, now));
-    return { payeeKey: payee.key, payeeLabel: payee.label, suggestion: best ? draftOut(best) : null };
+    const suggestion = best ? draftOut(best) : null;
+    groupRows.push({ id: String(t.id), amount: t.amount, payeeKey: payee.key, payeeLabel: payee.label, rail: payeeOfRow(t).rail, suggestion });
+    return { payeeKey: payee.key, payeeLabel: payee.label, suggestion };
   };
+  const out = rows.slice(0, limit).map((t) => ({ ...transactionOut(t), accountName: names.get(bankRefId(t.account) ?? "") ?? null, beforeStart: isBeforeStart(t, start), ...partyOut(t), ...recordedOut(t), ...learnerOut(t) }));
+  const groups = payeeGroups(groupRows);
+  const grouped = new Map(groups.flatMap((g) => g.rowIds.map((id) => [id, g.key] as const)));
   return {
-    transactions: rows.slice(0, limit).map((t) => ({ ...transactionOut(t), accountName: names.get(bankRefId(t.account) ?? "") ?? null, beforeStart: isBeforeStart(t, start), ...partyOut(t), ...recordedOut(t), ...learnerOut(t) })),
+    transactions: out.map((t: any) => (grouped.has(t.id) ? { ...t, groupKey: grouped.get(t.id) } : t)),
+    groups,
     names: !!withNames,
     page,
     limit,
