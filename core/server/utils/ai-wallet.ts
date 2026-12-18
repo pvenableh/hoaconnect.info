@@ -181,7 +181,8 @@ export type AiFeature =
   | "embed"
   | "plan"
   | "ocr"
-  | "flags";
+  | "flags"
+  | "bank_learner";
 
 /**
  * Meter a completion's real token usage: compute credits (cost × margin),

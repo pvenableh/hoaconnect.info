@@ -578,6 +578,10 @@ export interface BankTransaction {
 	statement_import?: BankStatementImport | string | null;
 	/** @description The statement's balance after the row. */
 	running_balance?: number | null;
+	/** @description The payee, in its comparable form. Set by the app. */
+	payee_key?: string | null;
+	/** @description The answer this row last taught the payee memory. Set by the app. */
+	learned?: string | null;
 }
 
 export interface BillingAccountMember {
@@ -2606,6 +2610,10 @@ export interface HoaOrganization {
 	amenities?: HoaAmenity[] | string[];
 	/** @description QuickBooks links of this community. Used by the payment_schedules permission rule. */
 	quickbooks_links?: QuickbooksLink[] | string[];
+	/** @description Whether the assistant looks at payees not seen before. */
+	bank_learner_ai?: 'off' | 'ask' | 'auto';
+	/** @description Most AI credits a month the bank learner may use. */
+	bank_learner_ai_cap?: number;
 }
 
 export interface HoaPage {
@@ -4031,6 +4039,42 @@ export interface PaymentMethod {
 	autopay_authorization_text?: string | null;
 }
 
+export interface PayeeMemory {
+	/** @primaryKey */
+	id: string;
+	/** @required */
+	organization: HoaOrganization | string;
+	/** @description The payee, in its comparable form. @required */
+	payee_key: string;
+	/** @description Money out or in. @required */
+	direction: 'out' | 'in';
+	/** @description organization:direction:payee_key. Unique. Set by the app. @required */
+	key: string;
+	/** @description The payee as last seen. */
+	label?: string | null;
+	/** @description What people answered, with counts. */
+	answers?: Array<{
+		kind: string;
+		category: string | null;
+		vendor: string | null;
+		fund: string | null;
+		count: number;
+		first_at: string;
+		last_at: string;
+	}> | null;
+	/** @description Rows a person tagged. */
+	total?: number;
+	last_tagged_at?: string | null;
+	/** @description When a person last changed the leading answer. */
+	last_corrected_at?: string | null;
+	/** @description The assistant's guess. Not evidence. */
+	assistant?: { kind: string; category: string | null; at: string } | null;
+	/** @description The assistant has looked at this payee. */
+	ai_checked_at?: string | null;
+	date_created?: string | null;
+	date_updated?: string | null;
+}
+
 export interface PaymentName {
 	/** @primaryKey */
 	id: string;
@@ -5425,6 +5469,7 @@ export interface Schema {
 	payment_deposits: PaymentDeposit[];
 	payment_expenses: PaymentExpense[];
 	payment_methods: PaymentMethod[];
+	payee_memory: PayeeMemory[];
 	payment_names: PaymentName[];
 	payment_plans: PaymentPlan[];
 	payment_requests: PaymentRequest[];
@@ -5631,6 +5676,7 @@ export enum CollectionNames {
 	payment_deposits = 'payment_deposits',
 	payment_expenses = 'payment_expenses',
 	payment_methods = 'payment_methods',
+	payee_memory = 'payee_memory',
 	payment_names = 'payment_names',
 	payment_plans = 'payment_plans',
 	payment_requests = 'payment_requests',

@@ -152,6 +152,7 @@
     "create:bank": "dotenv -- tsx scripts/create-bank-feed.ts",
     "add:bank-stripe": "dotenv -- tsx scripts/add-bank-stripe.ts",
     "add:payment-names": "dotenv -- tsx scripts/add-payment-names.ts",
+    "add:bank-learner": "dotenv -- tsx scripts/add-bank-learner.ts",
     "add:desk-fields": "dotenv -- tsx scripts/add-desk-fields.ts",
     "add:pay-link-fields": "dotenv -- tsx scripts/add-pay-link-fields.ts",
     "add:past-books": "dotenv -- tsx scripts/add-past-books.ts",

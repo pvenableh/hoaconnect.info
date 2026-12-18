@@ -155,6 +155,8 @@ export const PLATFORM_COLLECTIONS: Readonly<Record<string, string>> = {
   stripe_webhook_events:
     "The Stripe webhook's event ledger (docs/spec-pay-link.md §7.1): platform machinery that also holds the platform's own events. Every booked payment is already in payment_transactions.",
   coupons: "Platform-wide discount catalog.",
+  payee_memory:
+    "The bank learner's counted answers per payee (docs/spec-bank-learner.md §9): derived working data. The confirmed matches it was counted from travel on bank_transactions and bank_row_lines.",
   phone_accounts: "HOA Connect's own phone-provider account details and sealed credentials.",
   coupons_subscription_plans: "Junction on the platform discount catalog.",
   subscription_plans: "Platform pricing catalog — the same rows for every customer.",
@@ -432,7 +434,8 @@ export const EXPORT_MAP: readonly ExportEntry[] = [
   // matches a person confirmed. No sealed token lives here (that is on the
   // connection row, full only); the feed names no household.
   direct("bank_accounts", "Bank accounts", BOTH),
-  direct("bank_transactions", "Bank transactions", BOTH),
+  // The learner's working columns (docs/spec-bank-learner.md §9) stay behind.
+  direct("bank_transactions", "Bank transactions", BOTH, { omit: ["payee_key", "learned"] }),
   // Past books (docs/spec-past-books.md §11, P14): the worksheet is the
   // community's own copy only. Its lines and notes name owners.
   direct("bank_statement_imports", "Uploaded bank statements", FULL_ONLY),
