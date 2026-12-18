@@ -10,7 +10,8 @@
  * the matching tile is shown.
  */
 import { TILE_CATALOG, type TileKey } from "#core/shared/home/tiles";
-import { ageingBuckets, money, pastDue, requestBuckets, staleRequests, summariseOccupancy, type ChargeRow } from "#core/shared/home/glances";
+import { memberStanding } from "#core/shared/money/member-balance";
+import { money, requestBuckets, staleRequests, summariseOccupancy } from "#core/shared/home/glances";
 import { paidThisYear, openRequests, type HomeCharge, type HomeRequest } from "#core/shared/home/member-home";
 import { teamProgress, weekStrip, type HomeTask } from "#core/shared/home/board-team-home";
 import { delegatedQueue, isOpenStatus, responseHoursSeries, type ManagerRequest } from "#core/shared/home/manager-home";
@@ -58,7 +59,6 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 export function useHomeTileValues(keys: MaybeRefOrGetter<readonly TileKey[]>, who: MaybeRefOrGetter<TileWho>) {
   const w = computed(() => toValue(who));
   const { isEnabled } = useModules();
-  const moneyReads = useMoneyReads();
   const requestItems = useDirectusItems("hoa_requests");
   const memberItems = useDirectusItems("hoa_members");
   const unitItems = useDirectusItems("hoa_units");
@@ -77,15 +77,13 @@ export function useHomeTileValues(keys: MaybeRefOrGetter<readonly TileKey[]>, wh
   const orgId = () => w.value.orgId!;
   const q = () => ({ orgId: orgId() });
 
-  const charges = () =>
-    once("charges", async () => (isEnabled("payments") ? ((await moneyReads.listCharges(orgId(), { limit: 1000, view: "glance" })) as ChargeRow[]) : []));
-  // Collected by month: the Money hub's own figures (B.2 C1), not the charges' paid_at.
-  const collectedMonths = () =>
-    once("collected-months", async () =>
-      isEnabled("payments")
-        ? (((await $fetch<{ months?: Array<{ amount: number }> }>("/api/org/money/summary", { query: q() }).catch(() => null))?.months ?? []) as Array<{ amount: number }>)
-        : [],
+  // The Money hub's own summary (B.2): collected by month and the aging, over every open charge, not a page of them.
+  type HubSummary = { months?: Array<{ amount: number }>; outstanding?: { amount?: number }; aging?: { pastDue?: number; pastDueCount?: number; outstanding?: number } };
+  const hub = () =>
+    once("money-summary", async () =>
+      isEnabled("payments") ? (await $fetch<HubSummary>("/api/org/money/summary", { query: q() }).catch(() => null)) ?? {} : ({} as HubSummary),
     );
+  const collectedMonths = async () => (await hub()).months ?? [];
   const openReqs = () =>
     once("open-requests", async () =>
       (await requestItems.list({
@@ -112,7 +110,10 @@ export function useHomeTileValues(keys: MaybeRefOrGetter<readonly TileKey[]>, wh
         limit: -1,
       })) as any[],
     );
-  const myCharges = () => once("my-charges", async () => (await $fetch<{ charges: HomeCharge[] }>("/api/org/money/my-charges", { query: q() })).charges ?? []);
+  const myRead = () => once("my-charges", async () => await $fetch<{ charges: HomeCharge[]; credit?: number }>("/api/org/money/my-charges", { query: q() }));
+  const myCharges = async () => (await myRead()).charges ?? [];
+  // The owner's held credit comes from the same read as their charges (the route works it out).
+  const myCredit = async () => (await myRead()).credit ?? 0;
   const myTasks = () => once("my-tasks", async () => (await listTasks({ assignee: "me", parent: "none" })) as HomeTask[]);
   const meetings = () =>
     once("meetings", async () =>
@@ -131,9 +132,9 @@ export function useHomeTileValues(keys: MaybeRefOrGetter<readonly TileKey[]>, wh
 
   const READ: Record<TileKey, () => Promise<TileValue>> = {
     "past-due": async () => {
-      const rows = await charges();
-      const pd = pastDue(rows);
-      const owed = ageingBuckets(rows).reduce((s, b) => s + b.value, 0);
+      const h = await hub();
+      const pd = { total: h.aging?.pastDue ?? 0, count: h.aging?.pastDueCount ?? 0 };
+      const owed = h.aging?.outstanding ?? 0;
       return { value: money(pd.total), sub: pd.count ? `${plural(pd.count, "charge")} · of ${money(owed)} owed` : "Every account is current", tone: pd.total > 0 ? "bad" : "good", mark: owed > 0 ? { kind: "meter", value: pd.total, limit: owed } : null };
     },
     collected: async () => {
@@ -246,12 +247,11 @@ export function useHomeTileValues(keys: MaybeRefOrGetter<readonly TileKey[]>, wh
       return { value: String(n), sub: n ? "Waiting in your areas" : "Nothing waiting" };
     },
     balance: async () => {
-      const rows = (await myCharges()).filter((c) => c.counted !== false && !["paid", "draft", "canceled"].includes(String(c.status)) && Number(c.amount_remaining) > 0);
-      const now = Date.now();
-      const due = rows.filter((c) => !c.due_date || Date.parse(c.due_date) <= now);
-      const owed = due.reduce((s, c) => s + Number(c.amount_remaining), 0);
+      const mine = await myCharges();
+      // One owner's standing: due now, net of the credit they hold (`memberStanding`).
+      const { open: rows, owedNow: owed } = memberStanding(mine as any[], await myCredit());
       if (owed > 0) return { value: money(owed), sub: "Due now", tone: "bad" };
-      const next = rows.sort((a, b) => String(a.due_date).localeCompare(String(b.due_date)))[0];
+      const next = rows[0];
       return { value: "Paid up", sub: next ? `Next ${money(Number(next.amount_remaining))} ${short(next.due_date!)}` : "Nothing due", tone: "good" };
     },
     "my-requests": async () => {
@@ -345,8 +345,8 @@ export function useHomeTileValues(keys: MaybeRefOrGetter<readonly TileKey[]>, wh
     if (roles.includes("admin")) facts.openRequests = (await quiet(openReqs()))?.length ?? null;
     else if (roles.includes("manager")) facts.medianHours = (await quiet(managerReqs())) ? responseHoursSeries(await managerReqs(), new Date()).at(-1) ?? null : null;
     else if (roles.includes("board")) {
-      const rows = await quiet(charges());
-      facts.pastDue = rows ? pastDue(rows).total : null;
+      const h = await quiet(hub());
+      facts.pastDue = h?.aging ? (h.aging.pastDue ?? 0) : null;
     } else if (roles.includes("team")) {
       const tasks = await quiet(myTasks());
       if (tasks) {

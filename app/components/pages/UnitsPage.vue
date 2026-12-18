@@ -6,6 +6,7 @@ import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import {
   formatBalance,
   unitsSummary,
+  noHomeOwed,
   unitTiles,
   type TileCharge,
   type TileLink,
@@ -110,7 +111,7 @@ const {
           limit: -1,
         } as any).catch(() => []),
         listCharges({
-          fields: ["member", "unit", "amount_remaining"],
+          fields: ["member", "unit", "status", "source", "amount", "amount_paid", "amount_remaining"],
           filter: {
             organization: { _eq: orgId.value },
             status: { _in: ["active", "partially_paid", "overdue"] },
@@ -197,8 +198,9 @@ const handleBulkCreated = async () => {
 const tiles = computed(() =>
   unitTiles((units.value || []) as any[], occupancy.value, new Date().toISOString().slice(0, 10), openCharges.value),
 );
+const noHome = computed(() => noHomeOwed((units.value || []) as any[], occupancy.value, new Date().toISOString().slice(0, 10), openCharges.value));
 const summary = computed(() => {
-  const t = unitsSummary(tiles.value);
+  const t = unitsSummary(tiles.value, noHome.value);
   return [
     { label: "Units", value: t.units },
     { label: "Occupied", value: t.occupied },

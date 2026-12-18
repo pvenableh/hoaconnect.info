@@ -13,8 +13,8 @@ import {
   summarize,
   monthlySeries,
   byCategory,
-  agingByFund,
-  delinquencyAging,
+  mergeAging,
+  type DelinquencyReport,
   openingBalanceFromFunds,
   toCsv,
   type LedgerEntry,
@@ -24,6 +24,8 @@ import { buildFinancialReportDoc } from "#core/shared/reporting/report-pdf";
 import { toast } from "vue-sonner";
 
 const props = defineProps<{
+  /** For the aging read: the receivables aging route, every open charge (B.2 O6). */
+  orgId?: string | null;
   requests: PaymentRequest[];
   expenses: PaymentExpense[];
   members: HoaMember[];
@@ -108,34 +110,25 @@ const incomeCats = computed(() => byCategory(entries.value, "in"));
 const expenseCats = computed(() => byCategory(entries.value, "out"));
 
 // --- Delinquency --------------------------------------------------------
-const memberIndex = computed(() => {
-  const map = new Map<string, string>();
-  for (const m of props.members || []) {
-    map.set(m.id, [m.first_name, m.last_name].filter(Boolean).join(" ") || m.email || "—");
-  }
-  return map;
-});
+// Read from the receivables aging route: every open charge, not this page's first
+// two hundred, and the same figure the Money hub's Outstanding shows.
+const NO_AGING: DelinquencyReport = { rows: [], totals: { current: 0, d1_30: 0, d31_60: 0, d61_90: 0, d90_plus: 0, outstanding: 0 } };
+const agingTables = ref<Array<{ fundId: string; report: DelinquencyReport }>>([]);
+async function readAging() {
+  if (!props.orgId) return;
+  const res = await $fetch<{ funds: Array<{ fundId: string; report: DelinquencyReport }> }>("/api/org/receivables/aging", {
+    query: { orgId: props.orgId, by: "member" },
+  }).catch(() => null);
+  agingTables.value = res?.funds ?? [];
+}
+onMounted(readAging);
+watch(() => [props.orgId, props.requests?.length], readAging);
 
-const resolveMember = (member: unknown): { id: string; name: string } => {
-  if (member && typeof member === "object") {
-    const m = member as Partial<HoaMember>;
-    const id = String(m.id ?? "");
-    const name = [m.first_name, m.last_name].filter(Boolean).join(" ") || memberIndex.value.get(id) || "—";
-    return { id, name };
-  }
-  const id = String(member ?? "");
-  return { id, name: memberIndex.value.get(id) || "—" };
-};
-
-// Aging follows the fund filter: one fund's charges (a charge with no fund is
-// Operating's), or every charge when no fund is picked.
-const chargeFund = computed(() => new Map((props.fundData?.charges || []).map((c) => [String(c.id), c.fund ?? null])));
-const aging = computed(() => {
-  const reqs = props.requests || [];
-  if (!activeFund.value) return delinquencyAging(reqs, asOf.value, resolveMember);
-  const tagged = reqs.map((r) => ({ ...r, fund: chargeFund.value.get(String((r as any).id)) ?? null }));
-  const byFund = agingByFund(tagged, asOf.value, (r) => resolveMember(r.member), operatingId.value);
-  return byFund.find((g) => g.fundId === activeFund.value)?.report ?? delinquencyAging([], asOf.value, resolveMember);
+// Aging follows the fund filter: one fund's table (a charge with no fund is
+// Operating's), or every fund's added up when no fund is picked.
+const aging = computed<DelinquencyReport>(() => {
+  if (!activeFund.value) return mergeAging(agingTables.value.map((t) => t.report));
+  return agingTables.value.find((t) => t.fundId === activeFund.value)?.report ?? NO_AGING;
 });
 
 // --- Formatting ---------------------------------------------------------

@@ -70,6 +70,8 @@ export interface DeskInput {
   charges: readonly DeskCharge[];
   funds?: readonly SummaryFund[];
   mode?: "test" | "live" | null;
+  /** QuickBooks leads: the app's own charges stay out of the board totals. */
+  leads?: boolean;
   graceDays: number;
   /** Charge ids with a pending bank payment. */
   onItsWay?: ReadonlySet<string>;
@@ -139,6 +141,7 @@ export function collectionsDesk(input: DeskInput): Desk {
     charges: input.charges,
     funds: input.funds,
     mode: input.mode ?? null,
+    leads: input.leads,
   });
   const { lines, chargeRows } = figureRows(summary, input.allocations, input.charges, input.funds ?? []);
   const who = whoPaid({ chargeRows, billedIds: summary.billed.ids, outstandingIds: summary.outstanding.ids, today });

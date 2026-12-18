@@ -10,6 +10,7 @@
  * charge of the community.
  */
 import { agingByFund, agingUnitKey, toCsv } from "#core/shared/reporting/ledger";
+import { readBatchWithLead } from "#core/server/utils/quickbooks";
 
 export default defineEventHandler(async (event) => {
   const { orgId } = await receivablesOrgId(event);
@@ -20,7 +21,7 @@ export default defineEventHandler(async (event) => {
   const asOf = queryDay(q.asOf, "asOf") ?? todayDay();
   const csv = queryText(q.format) === "csv";
 
-  const read = await readItemsBatch<string>({
+  const { read, lead } = await readBatchWithLead(readItemsBatch<string>, {
     ...receivablesSpecs(orgId),
     charges: {
       collection: "payment_requests",
@@ -28,12 +29,12 @@ export default defineEventHandler(async (event) => {
       filter: { organization: { _eq: orgId }, status: { _in: [...OPEN_CHARGE_STATUSES] } },
       limit: -1,
     },
-  });
+  }, orgId);
   await receivablesViewer(event, orgId, read);
 
   const funds = fundContext(read.funds ?? []);
   const key = (r: any) => (by === "unit" ? agingUnitKey(r) : { id: idOf(r.member) ?? "none", name: memberName(r.member) });
-  const tables = agingByFund(read.charges as any[], asOf, key, funds.operatingId)
+  const tables = agingByFund(read.charges as any[], asOf, key, funds.operatingId, { leads: lead })
     .filter((t) => !fundId || t.fundId === fundId)
     .map((t) => ({ fundId: t.fundId, fundName: funds.nameOf(t.fundId), report: t.report }));
 

@@ -20,16 +20,6 @@
  * has bitten this codebase before.
  */
 import { calendarDayOf } from "#core/shared/calendar-day";
-interface ChargeRow {
-  id: string;
-  status?: string | null;
-  amount?: number | string | null;
-  amount_paid?: number | string | null;
-  amount_remaining?: number | string | null;
-  due_date?: string | null;
-  paid_at?: string | null;
-}
-
 interface ExpenseRow {
   id: string;
   amount?: number | string | null;
@@ -39,11 +29,14 @@ interface ExpenseRow {
 
 const props = withDefaults(
   defineProps<{
-    charges: ChargeRow[];
     expenses: ExpenseRow[];
     loading?: boolean;
     /** The Money hub's summary: collected this month and by month (B.2 C2). */
-    summary?: { collected?: { amount?: number } | null; months?: Array<{ key: string; amount: number }> } | null;
+    summary?: {
+      collected?: { amount?: number } | null;
+      months?: Array<{ key: string; amount: number }>;
+      aging?: Record<"current" | "d1_30" | "d31_60" | "d61_90" | "d90_plus" | "outstanding" | "pastDue" | "pastDueCount", number>;
+    } | null;
     /** A phone shows the figures strip; a page that already has one passes false. */
     phoneStats?: boolean;
   }>(),
@@ -55,7 +48,6 @@ const num = (v: number | string | null | undefined): number => {
   return Number.isFinite(n as number) ? (n as number) : 0;
 };
 
-const MS_DAY = 86_400_000;
 const now = new Date();
 
 const currency = (v: number) =>
@@ -107,63 +99,25 @@ const hasCashflow = computed(() =>
 );
 
 // ---- Chart 2: outstanding, by how overdue ----
+// The hub's own aging (`summary.aging`, from `delinquencyAging`): the same open
+// charges as Outstanding, every one of them, by the community's day.
 const AGEING_SERIES = [
   { key: "amount", label: "Outstanding", color: "var(--chart-1)" },
 ];
 
-const outstandingRows = computed(() =>
-  props.charges.filter(
-    (c) => !["paid", "canceled"].includes(String(c.status)) && owed(c) > 0,
-  ),
-);
-
-function owed(c: ChargeRow): number {
-  // amount_remaining is authoritative when set; a partially paid charge that
-  // fell back to `amount` would overstate the debt by whatever was already paid.
-  const remaining = num(c.amount_remaining);
-  if (remaining > 0) return remaining;
-  return Math.max(0, num(c.amount) - num(c.amount_paid));
-}
-
-const daysOverdue = (c: ChargeRow): number => {
-  if (!c.due_date) return 0;
-  const t = new Date(c.due_date).getTime();
-  if (!Number.isFinite(t)) return 0;
-  return (now.getTime() - t) / MS_DAY;
-};
-
 const AGE_BUCKETS = [
-  { label: "Not yet due", min: -Infinity, max: 0, color: CHART_STATUS_VARS.muted },
-  { label: "1–30 days", min: 0, max: 30, color: "var(--chart-3)" },
-  { label: "31–60 days", min: 30, max: 60, color: CHART_STATUS_VARS.warn },
-  { label: "61–90 days", min: 60, max: 90, color: CHART_STATUS_VARS.severe },
-  { label: "90 days +", min: 90, max: Infinity, color: CHART_STATUS_VARS.bad },
-];
+  { key: "current", label: "Not yet due", color: CHART_STATUS_VARS.muted },
+  { key: "d1_30", label: "1–30 days", color: "var(--chart-3)" },
+  { key: "d31_60", label: "31–60 days", color: CHART_STATUS_VARS.warn },
+  { key: "d61_90", label: "61–90 days", color: CHART_STATUS_VARS.severe },
+  { key: "d90_plus", label: "90 days +", color: CHART_STATUS_VARS.bad },
+] as const;
 
-const ageing = computed(() =>
-  AGE_BUCKETS.map((b) => ({
-    label: b.label,
-    color: b.color,
-    amount: outstandingRows.value
-      .filter((c) => {
-        const d = daysOverdue(c);
-        return d > b.min && d <= (b.max === Infinity ? Infinity : b.max);
-      })
-      .reduce((sum, c) => sum + owed(c), 0),
-  })),
-);
+const ageing = computed(() => AGE_BUCKETS.map((b) => ({ label: b.label, color: b.color, amount: num(props.summary?.aging?.[b.key]) })));
 
-const pastDueTotal = computed(() =>
-  outstandingRows.value
-    .filter((c) => daysOverdue(c) > 0)
-    .reduce((sum, c) => sum + owed(c), 0),
-);
-
-const pastDueCount = computed(
-  () => outstandingRows.value.filter((c) => daysOverdue(c) > 0).length,
-);
-
-const hasOutstanding = computed(() => outstandingRows.value.length > 0);
+const pastDueTotal = computed(() => num(props.summary?.aging?.pastDue));
+const pastDueCount = computed(() => num(props.summary?.aging?.pastDueCount));
+const hasOutstanding = computed(() => num(props.summary?.aging?.outstanding) > 0);
 
 const collectedThisMonth = computed(() => num(props.summary?.collected?.amount));
 </script>

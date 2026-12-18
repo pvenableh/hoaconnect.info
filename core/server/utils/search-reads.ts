@@ -171,9 +171,10 @@ export function searchSpecs(orgId: string, userId: string, q: string, now = new 
     // the intent allows (allowedIntents), never returned otherwise.
     pastDue: {
       collection: "payment_requests",
-      filter: scoped({ status: { _in: [...OPEN_CHARGE_STATUSES] } }, { due_date: { _lt: today } }, { amount_remaining: { _gt: 0 } }),
-      fields: ["id", "status", "due_date", "amount_remaining", "source", "unit.id", "unit.unit_number", "member.id", "member.first_name", "member.last_name"],
-      limit: 2000,
+      filter: scoped({ status: { _in: [...OPEN_CHARGE_STATUSES] } }, { due_date: { _lte: today } }, { amount_remaining: { _gt: 0 } }),
+      fields: ["id", "status", "due_date", "amount", "amount_paid", "amount_remaining", "source", "unit.id", "unit.unit_number", "member.id", "member.first_name", "member.last_name"],
+      // No cap: a past-due list that stops at 2000 charges is short (B.2). `_lte` is a superset of every zone's "before today"; pastDueOf cuts the community's day.
+      limit: -1,
     },
     openRequests: {
       collection: "hoa_requests",

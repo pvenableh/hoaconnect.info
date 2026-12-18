@@ -20,7 +20,8 @@ import { setupIssues } from "#core/shared/home/setup-health";
 import { featureIsOn } from "#core/shared/features/feature-state";
 import { meetingVisibleTo } from "#core/shared/meetings/audience";
 import { OPEN_CHARGE_STATUSES } from "#core/shared/money/member-balance";
-import { countsInBalance } from "#core/shared/quickbooks/owner-view";
+import { pastDueOf } from "#core/shared/reporting/ledger";
+import { localIsoDate, orgTimeZone } from "#core/shared/org-timezone";
 import type { AudienceResidency } from "#core/shared/audience/reach";
 import { ANNOUNCEMENT_TYPES, mayReadEmail } from "#core/shared/search";
 import { searchViewerFrom } from "#core/shared/search/viewer";
@@ -35,7 +36,7 @@ const DAY = 86_400_000;
 function communitySpecs(orgId: string, userId: string, now: Date): Record<string, ReadSpec> {
   const org = { organization: { _eq: orgId } };
   return {
-    pr_org: { collection: "hoa_organizations", filter: { id: { _eq: orgId } }, fields: ["modules", "feature_locks"], limit: 1 },
+    pr_org: { collection: "hoa_organizations", filter: { id: { _eq: orgId } }, fields: ["modules", "feature_locks", "timezone"], limit: 1 },
     pr_meetings: {
       collection: "hoa_meetings",
       filter: { _and: [org, { is_published: { _eq: true } }, { meeting_date: { _gte: new Date(now.getTime() - DAY).toISOString() } }] },
@@ -76,10 +77,11 @@ export function roleSpecs(
     specs.pr_past_due = {
       collection: "payment_requests",
       filter: {
-        _and: [org, { status: { _in: [...OPEN_CHARGE_STATUSES] } }, { due_date: { _lt: today } }, { amount_remaining: { _gt: 0 } }],
+        _and: [org, { status: { _in: [...OPEN_CHARGE_STATUSES] } }, { due_date: { _lte: today } }, { amount_remaining: { _gt: 0 } }],
       },
-      fields: ["id", "unit", "member", "source"],
-      limit: 2000,
+      fields: ["id", "unit", "member", "source", "status", "due_date", "amount", "amount_paid", "amount_remaining"],
+      // No cap; `_lte` covers every zone, pastDueOf cuts the community's day (B.2 O13).
+      limit: -1,
     };
     specs.pr_lead = { collection: "quickbooks_links", filter: leadFilter(orgId), fields: ["id"], limit: 1 };
   }
@@ -197,11 +199,12 @@ export async function promptsForEvent(
     rule: read.pr_rules?.[0] ?? null,
     announcement: (read.pr_emails ?? []).find((e) => mayReadEmail(e, viewer)) ?? null,
     document: extra.pr_chunks?.[0]?.source_title ? { title: extra.pr_chunks[0].source_title } : null,
-    pastDueUnits: new Set(
-      (extra.pr_past_due ?? [])
-        .filter((c) => countsInBalance(leads, c))
-        .map((c) => String(c.unit?.id ?? c.unit ?? c.member?.id ?? c.member)),
-    ).size,
+    pastDueUnits: pastDueOf(
+      (extra.pr_past_due ?? []) as any[],
+      localIsoDate(orgTimeZone(org), now),
+      (c: any) => ({ id: String(c.unit?.id ?? c.unit ?? c.member?.id ?? c.member), name: "" }),
+      { leads },
+    ).rows.length,
     unminuted: extra.pr_unminuted?.length ?? 0,
     openRequests: extra.pr_requests?.length ?? 0,
     pendingChanges: extra.pr_changes?.length ?? 0,

@@ -5,7 +5,7 @@
 // trivially unit-testable. The Finances admin page feeds real rows through the
 // adapters below and renders the results.
 
-import { isCountedMoney } from "../money/summary";
+import { isCountedMoney, openCharges, owedCents } from "../money/summary";
 import { isBankMove } from "../funds/bank-move";
 
 export type FlowDirection = "in" | "out";
@@ -425,9 +425,8 @@ export interface OutstandingRequestLike {
   amount_remaining?: Money;
   due_date?: string | null;
   status?: string | null;
+  source?: unknown;
 }
-
-const PAID_OR_CLOSED = new Set(["paid", "canceled", "draft"]);
 
 const emptyBuckets = () => ({
   current: 0,
@@ -446,18 +445,16 @@ const emptyBuckets = () => ({
 export function delinquencyAging(
   requests: OutstandingRequestLike[],
   asOf: string,
-  resolveMember: (member: unknown) => { id: string; name: string }
+  resolveMember: (member: unknown) => { id: string; name: string },
+  /** `leads`: QuickBooks leads, so the app's own charges are left out (`openCharges`). */
+  opts: { leads?: boolean } = {},
 ): DelinquencyReport {
   const rows = new Map<string, DelinquencyRow>();
   const totals = emptyBuckets();
 
-  for (const r of requests) {
-    if (PAID_OR_CLOSED.has((r.status as string) || "")) continue;
-    const remaining =
-      r.amount_remaining != null
-        ? toAmount(r.amount_remaining)
-        : toAmount(r.amount) - toAmount(r.amount_paid);
-    if (remaining <= 0) continue;
+  // The open test and the owed amount are the Money hub's (`openCharges`, `owedCents`).
+  for (const r of openCharges(requests, opts)) {
+    const remaining = owedCents(r) / 100;
 
     const { id, name } = resolveMember(r.member);
     const row =
@@ -492,6 +489,55 @@ export function delinquencyAging(
   };
 }
 
+/**
+ * One report from several (the per-fund tables of the receivables aging route):
+ * a household's rows add up, the oldest due date wins, biggest first. Totals are
+ * the tables' totals added, so the figure is the hub's outstanding to the cent.
+ */
+export function mergeAging(reports: readonly DelinquencyReport[]): DelinquencyReport {
+  const rows = new Map<string, DelinquencyRow>();
+  const totals = emptyBuckets();
+  const KEYS = ["current", "d1_30", "d31_60", "d61_90", "d90_plus", "outstanding"] as const;
+  for (const report of reports) {
+    for (const k of KEYS) totals[k] = round2(totals[k] + report.totals[k]);
+    for (const r of report.rows) {
+      const row = rows.get(r.memberId) ?? ({ ...r, ...emptyBuckets(), oldestDueDate: null } as DelinquencyRow);
+      for (const k of KEYS) row[k] = round2(row[k] + r[k]);
+      if (r.oldestDueDate && (!row.oldestDueDate || r.oldestDueDate < row.oldestDueDate)) row.oldestDueDate = r.oldestDueDate;
+      rows.set(r.memberId, row);
+    }
+  }
+  return { rows: [...rows.values()].sort((a, b) => b.outstanding - a.outstanding), totals };
+}
+
+/**
+ * What is past due as of `asOf` (a calendar day): the part of `delinquencyAging`
+ * that is not `current`, a charge counting past due the day after its due day.
+ * `count` is charges; `rows` groups the same past-due money by `resolve`
+ * (a home, a household), biggest first.
+ */
+export function pastDueOf<R extends OutstandingRequestLike>(
+  requests: readonly R[],
+  asOf: string,
+  resolve: (r: R) => { id: string; name: string } = () => ({ id: "all", name: "all" }),
+  opts: { leads?: boolean } = {},
+): { total: number; count: number; rows: Array<{ id: string; name: string; owed: number }> } {
+  const byCharge = delinquencyAging(
+    requests.map((r, i) => ({ ...r, member: i })),
+    asOf,
+    (i) => ({ id: String(i), name: "" }),
+    opts,
+  );
+  const lateIdx = new Set(byCharge.rows.filter((row) => row.outstanding > row.current).map((row) => Number(row.memberId)));
+  const late = requests.filter((_, i) => lateIdx.has(i));
+  const grouped = delinquencyAging(late.map((r) => ({ ...r, member: r })), asOf, (r) => resolve(r as R), opts);
+  return {
+    total: round2(byCharge.totals.outstanding - byCharge.totals.current),
+    count: late.length,
+    rows: grouped.rows.map((row) => ({ id: row.memberId, name: row.memberName, owed: round2(row.outstanding - row.current) })),
+  };
+}
+
 /** The home a charge is aged under: its unit, or "No home" (spec-payments-desk §17.4). */
 export function agingUnitKey(r: { unit?: unknown }): { id: string; name: string } {
   const u = r.unit;
@@ -502,11 +548,12 @@ export function agingUnitKey(r: { unit?: unknown }): { id: string; name: string 
 }
 
 /** `delinquencyAging` by home instead of household; the totals are the same money. */
-export function agingByUnit<R extends OutstandingRequestLike & { unit?: unknown }>(requests: R[], asOf: string): DelinquencyReport {
+export function agingByUnit<R extends OutstandingRequestLike & { unit?: unknown }>(requests: R[], asOf: string, opts: { leads?: boolean } = {}): DelinquencyReport {
   return delinquencyAging(
     requests.map((r) => ({ ...r, member: r })),
     asOf,
     (r) => agingUnitKey(r as R),
+    opts,
   );
 }
 
@@ -522,7 +569,8 @@ export function agingByFund<R extends OutstandingRequestLike & { fund?: unknown;
   requests: R[],
   asOf: string,
   resolveKey: (r: R) => { id: string; name: string },
-  operatingFundId: string
+  operatingFundId: string,
+  opts: { leads?: boolean } = {},
 ): Array<{ fundId: string; report: DelinquencyReport }> {
   const groups = new Map<string, R[]>([[operatingFundId, []]]);
   for (const r of requests) {
@@ -540,7 +588,8 @@ export function agingByFund<R extends OutstandingRequestLike & { fund?: unknown;
     const report = delinquencyAging(
       list.map((r) => ({ ...r, member: r })),
       asOf,
-      (r) => resolveKey(r as R)
+      (r) => resolveKey(r as R),
+      opts,
     );
     if (report.rows.length) out.push({ fundId, report });
   }

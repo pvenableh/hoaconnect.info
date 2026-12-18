@@ -10,6 +10,8 @@
 // concatenates and the surface silently reports $0.00. That has bitten this
 // codebase before.
 
+import { openCharges, owedCents } from "../money/summary";
+
 export interface ChargeRow {
   id?: string;
   status?: string | null;
@@ -17,6 +19,7 @@ export interface ChargeRow {
   amount_paid?: number | string | null;
   amount_remaining?: number | string | null;
   due_date?: string | null;
+  source?: unknown;
   paid_at?: string | null;
   /** From GET my-charges: false while QuickBooks leads and the app made this charge (spec-quickbooks Decided 12). Absent: counts. */
   counted?: boolean;
@@ -59,64 +62,16 @@ export const moneyShort = (v: number): string =>
 // ── What is still owed, and for how long ─────────────────────────────────────
 
 /**
- * `amount_remaining` is authoritative when set; a partially paid charge that
- * fell back to `amount` would overstate the debt by whatever was already paid.
+ * What one charge still owes, in dollars: the Money hub's `owedCents`
+ * (`amount_remaining` when set, else amount less paid), never negative.
  */
 export function owed(c: ChargeRow): number {
-  const remaining = num(c.amount_remaining);
-  if (remaining > 0) return remaining;
-  return Math.max(0, num(c.amount) - num(c.amount_paid));
+  return Math.max(0, owedCents(c) / 100);
 }
 
-const SETTLED = new Set(["paid", "canceled"]);
-
+/** The charges owed now: the one open filter (`openCharges`), drafts out, a row marked `counted: false` out. */
 export function outstandingCharges(charges: ChargeRow[]): ChargeRow[] {
-  return (charges || []).filter((c) => !SETTLED.has(String(c.status)) && c.counted !== false && owed(c) > 0);
-}
-
-export function daysOverdue(c: ChargeRow, now = Date.now()): number {
-  if (!c.due_date) return 0;
-  const t = new Date(c.due_date).getTime();
-  if (!Number.isFinite(t)) return 0;
-  return (now - t) / MS_DAY;
-}
-
-export interface AgeBucket {
-  label: string;
-  /** Short form for a narrow rail label. */
-  short: string;
-  value: number;
-  /** Status token, not a categorical hue: red here means overdue. */
-  color: string;
-  [key: string]: string | number;
-}
-
-const AGE_BANDS = [
-  { label: "Not yet due", short: "Current", min: -Infinity, max: 0, color: "var(--theme-text-muted)" },
-  { label: "1–30 days", short: "1–30d", min: 0, max: 30, color: "var(--chart-3)" },
-  { label: "31–60 days", short: "31–60d", min: 30, max: 60, color: "var(--warning)" },
-  { label: "61–90 days", short: "61–90d", min: 60, max: 90, color: "color-mix(in srgb, var(--destructive) 55%, var(--warning))" },
-  { label: "90 days +", short: "90d +", min: 90, max: Infinity, color: "var(--destructive)" },
-] as const;
-
-export function ageingBuckets(charges: ChargeRow[], now = Date.now()): AgeBucket[] {
-  const rows = outstandingCharges(charges);
-  return AGE_BANDS.map((b) => ({
-    label: b.label,
-    short: b.short,
-    color: b.color,
-    value: rows
-      .filter((c) => {
-        const d = daysOverdue(c, now);
-        return d > b.min && d <= b.max;
-      })
-      .reduce((sum, c) => sum + owed(c), 0),
-  }));
-}
-
-export function pastDue(charges: ChargeRow[], now = Date.now()): { total: number; count: number } {
-  const rows = outstandingCharges(charges).filter((c) => daysOverdue(c, now) > 0);
-  return { total: rows.reduce((s, c) => s + owed(c), 0), count: rows.length };
+  return openCharges(charges || []);
 }
 
 /**

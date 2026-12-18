@@ -33,8 +33,10 @@ import {
   type LedgerSummary,
   type MonthlyBucket,
 } from "#core/shared/reporting/ledger";
+import { localIsoDate, orgTimeZone } from "#core/shared/org-timezone";
 import { modeOfOrg } from "#core/shared/billing/stripe-mode";
 import { isStripeLiveMode } from "./stripe";
+import { accountingLead } from "./quickbooks";
 import { operatingFundOf } from "#core/shared/funds/balances";
 import { fundsMissingOpening, missingStatementMonths, statementGapLabel } from "#core/shared/finance/reports";
 
@@ -113,9 +115,10 @@ export async function buildMoneyIntel(
               "due_date",
               "paid_at",
               "member",
+              "source",
             ],
-            limit: 500,
-            sort: ["-date_created"],
+            // No cap: aging and the income categories read every charge (B.2 O7).
+            limit: -1,
           })
         )
         .catch(() => []),
@@ -135,7 +138,7 @@ export async function buildMoneyIntel(
           ri("hoa_members", {
             filter: { organization: { _eq: organizationId } },
             fields: ["id", "first_name", "last_name", "email"],
-            limit: 500,
+            limit: -1,
           })
         )
         .catch(() => []),
@@ -150,7 +153,7 @@ export async function buildMoneyIntel(
         )
         .catch(() => []),
       directus
-        .request(ri("hoa_organizations", { filter: { id: { _eq: organizationId } }, fields: ["id", "payments_test_mode"], limit: 1 }))
+        .request(ri("hoa_organizations", { filter: { id: { _eq: organizationId } }, fields: ["id", "payments_test_mode", "timezone"], limit: 1 }))
         .catch(() => []),
     ]);
 
@@ -177,10 +180,17 @@ export async function buildMoneyIntel(
     const byId = new Map<string, any>();
     for (const m of members as any[]) byId.set(String(m.id), m);
 
-    const aging = delinquencyAging(requests as any[], now.toISOString(), (member) => {
-      const id = member && typeof member === "object" ? String((member as any).id) : String(member ?? "");
-      return { id, name: memberName(byId.get(id) ?? member) };
-    });
+    // The open filter is the Money hub's (`openCharges` inside), by the community's day, QuickBooks rule applied.
+    const orgRow = ((orgRows as any[])[0] ?? null) as { timezone?: string | null } | null;
+    const aging = delinquencyAging(
+      requests as any[],
+      localIsoDate(orgTimeZone(orgRow), now),
+      (member) => {
+        const id = member && typeof member === "object" ? String((member as any).id) : String(member ?? "");
+        return { id, name: memberName(byId.get(id) ?? member) };
+      },
+      { leads: await accountingLead(organizationId).catch(() => false) },
+    );
 
     const topDebtors = aging.rows.slice(0, 5).map((r) => ({
       memberId: r.memberId,

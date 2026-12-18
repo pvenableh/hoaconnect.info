@@ -15,7 +15,7 @@
 import { activityOf, collectedWindowStart, figureRows, summariseMoney } from "#core/shared/money/summary";
 import { localIsoDate, orgTimeZone } from "#core/shared/org-timezone";
 import { modeOfOrg } from "#core/shared/billing/stripe-mode";
-import { entriesSinceFundOpenings, incomeEntriesFromAllocations } from "#core/shared/reporting/ledger";
+import { delinquencyAging, entriesSinceFundOpenings, incomeEntriesFromAllocations, pastDueOf } from "#core/shared/reporting/ledger";
 import { operatingFundOf } from "#core/shared/funds/balances";
 import { cents } from "#core/shared/money/charge-corrections";
 import { fiscalYearOf, fiscalYearRange } from "#core/shared/finance/reports";
@@ -77,7 +77,7 @@ export default defineEventHandler(async (event) => {
         organization: { _eq: orgId },
         _or: [{ due_date: window }, { status: { _nin: ["paid", "canceled"] } }],
       },
-      fields: ["id", "title", "status", "due_date", "amount", "amount_remaining", "fund", "member.id", "member.first_name", "member.last_name", "unit.unit_number"],
+      fields: ["id", "title", "status", "source", "due_date", "amount", "amount_remaining", "fund", "member.id", "member.first_name", "member.last_name", "unit.unit_number"],
       limit: -1,
     },
   }, orgId);
@@ -95,6 +95,7 @@ export default defineEventHandler(async (event) => {
     charges,
     funds: read.funds,
     mode,
+    leads: lead,
   });
 
   // What each figure's rows say, so the screen opens them without the Charges tab's page limit.
@@ -103,7 +104,11 @@ export default defineEventHandler(async (event) => {
   // While the line is not zero the hub shows it (§21.6); never while QuickBooks leads (D-79).
   const line = openingLineFrom(read as any, { lead });
   const opening = line ? { startDate: line.startDate, underReviewCents: line.underReviewCents, adjustedSince: line.adjustedSince } : null;
-  return { ...summary, lines, chargeRows, opening, activity: activityOf(numericMoney(read.transactions ?? [], ["amount"]), mode) };
+  // Aging and past due over the same open charges as `outstanding`, by the community's day (B.2 O4-O6).
+  const aged = delinquencyAging(charges as any[], today, () => ({ id: "all", name: "all" }), { leads: lead }).totals;
+  const late = pastDueOf(charges as any[], today, undefined, { leads: lead });
+  const aging = { ...aged, pastDue: late.total, pastDueCount: late.count };
+  return { ...summary, aging, lines, chargeRows, opening, activity: activityOf(numericMoney(read.transactions ?? [], ["amount"]), mode) };
 });
 
 /**

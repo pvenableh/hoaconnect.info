@@ -11,9 +11,8 @@
  * Pure: no Directus, no H3, no clock (callers pass `now`).
  */
 import { askDate } from "../ai/ask";
-import { creditByMember, OPEN_CHARGE_STATUSES } from "../money/member-balance";
-import { countsInBalance, creditRowsFor } from "../quickbooks/owner-view";
-import { dueSplit } from "../home/glances";
+import { memberStanding } from "../money/member-balance";
+import { pastDueOf } from "../reporting/ledger";
 import { meetingVisibleTo } from "../meetings/audience";
 import { featureIsOn } from "../features/feature-state";
 import type { SearchViewer } from "./viewer";
@@ -145,26 +144,19 @@ const visibleMeetingRows = ({ facts, viewer }: AnswerContext) =>
 
 const meetingsPath = (viewer: SearchViewer) => (viewer.admin ? "/admin/meetings" : viewer.meeting.works ? "/manage/meetings" : "/meetings");
 
-/** The caller's open charges that count, and what is owed after their unapplied credit. */
+/** The caller's open charges that count, and what is owed after their unapplied credit (`memberStanding`). */
 function standing({ facts, now }: AnswerContext) {
   const leads = orgOf(facts).quickbooks_lead === true;
-  const open = (facts.charges ?? [])
-    .filter((c) => (OPEN_CHARGE_STATUSES as readonly string[]).includes(String(c.status)) && countsInBalance(leads, c))
-    .sort((a, b) => String(a.due_date ?? "9999").localeCompare(String(b.due_date ?? "9999")));
-  // Due now and billed ahead, split as Home and Payments split them.
-  const { dueNow, upcoming } = dueSplit(open as any, now.getTime());
-  const credit =
-    creditByMember(creditRowsFor(leads, (facts.allocations ?? []) as any[]).map((a: Row) => ({ ...a, member: "me" })) as any).get("me") ?? 0;
-  const cents = (n: number) => Math.round(n * 100) / 100;
-  return { open, credit, owedNow: Math.max(0, cents(dueNow - credit)), later: cents(upcoming - Math.max(0, credit - dueNow)) };
+  return memberStanding((facts.charges ?? []) as any[], (facts.allocations ?? []) as any[], { leads, now: now.getTime() });
 }
 
-/** A charge's due date has gone by (dates are YYYY-MM-DD, compared as the day in UTC). */
-const pastDue = (c: Row, now: Date) => !!c.due_date && String(c.due_date).slice(0, 10) < now.toISOString().slice(0, 10);
+/** A charge is past due the day after its due day, by the community's calendar (the same rule `pastDueOf` ages by). */
+const pastDue = (c: Row, now: Date, tz?: string | null) =>
+  !!c.due_date && String(c.due_date).slice(0, 10) < localIsoDate(orgTimeZone({ timezone: tz }), now);
 
-const chargeLine = (c: Row, now: Date) =>
+const chargeLine = (c: Row, now: Date, tz?: string | null) =>
   `${c.title || "Charge"} ${money(Number(c.amount_remaining ?? 0))}${
-    c.due_date ? (pastDue(c, now) ? `, past due since ${askDate(c.due_date)}` : `, due ${askDate(c.due_date)}`) : ""
+    c.due_date ? (pastDue(c, now, tz) ? `, past due since ${askDate(c.due_date)}` : `, due ${askDate(c.due_date)}`) : ""
   }`;
 
 const OFFICES: Array<{ title: string; label: string; re: RegExp }> = [
@@ -233,7 +225,7 @@ export const INTENTS: QuickIntent[] = [
     reads: ["charges", "allocations"],
     answer: (ctx) => {
       const { open, credit, owedNow, later } = standing(ctx);
-      const next = open[0] ? ` ${pastDue(open[0], ctx.now) ? "Oldest" : "Next"}: ${chargeLine(open[0], ctx.now)}.` : "";
+      const next = open[0] ? ` ${pastDue(open[0], ctx.now, orgOf(ctx.facts).timezone) ? "Oldest" : "Next"}: ${chargeLine(open[0], ctx.now, orgOf(ctx.facts).timezone)}.` : "";
       const ahead = later > 0 ? ` ${money(later)} more is billed and due later.` : "";
       const text = owedNow > 0
         ? `You owe ${money(owedNow)} now.${ahead}${next}`
@@ -260,7 +252,7 @@ export const INTENTS: QuickIntent[] = [
       const { open } = standing(ctx);
       return {
         title: "Your next payment",
-        text: open[0] ? `${chargeLine(open[0], ctx.now)}.` : "There is no open charge on your account.",
+        text: open[0] ? `${chargeLine(open[0], ctx.now, orgOf(ctx.facts).timezone)}.` : "There is no open charge on your account.",
         to: "/payments",
         ...(open[0]?.due_date ? { date: open[0].due_date } : {}),
       };
@@ -447,24 +439,21 @@ export const INTENTS: QuickIntent[] = [
     requires: "money",
     reads: ["pastDue"],
     answer: ({ facts, now }) => {
-      const leads = orgOf(facts).quickbooks_lead === true;
-      const today = now.toISOString().slice(0, 10);
-      const late = (facts.pastDue ?? []).filter(
-        (c) =>
-          (OPEN_CHARGE_STATUSES as readonly string[]).includes(String(c.status)) &&
-          String(c.due_date ?? "9999") < today &&
-          Number(c.amount_remaining ?? 0) > 0 &&
-          countsInBalance(leads, c),
+      const org = orgOf(facts);
+      // The Money hub's open filter and aging, by the community's day: past due after the due day (O12).
+      const late = pastDueOf(
+        (facts.pastDue ?? []) as any[],
+        localIsoDate(orgTimeZone(org), now),
+        (c: Row) => {
+          const m = typeof c.member === "object" ? c.member : null;
+          return {
+            id: String(c.unit?.id ?? c.unit ?? m?.id ?? c.member),
+            name: c.unit?.unit_number ? `Unit ${c.unit.unit_number}` : fullName(m) || "A member",
+          };
+        },
+        { leads: org.quickbooks_lead === true },
       );
-      const who = new Map<string, { name: string; owed: number }>();
-      for (const c of late) {
-        const m = typeof c.member === "object" ? c.member : null;
-        const key = String(c.unit?.id ?? c.unit ?? m?.id ?? c.member);
-        const name = c.unit?.unit_number ? `Unit ${c.unit.unit_number}` : fullName(m) || "A member";
-        const row = who.get(key) ?? { name, owed: 0 };
-        row.owed += Number(c.amount_remaining ?? 0);
-        who.set(key, row);
-      }
+      const who = new Map(late.rows.map((r) => [r.id, { name: r.name, owed: r.owed }]));
       const rows = [...who.values()].sort((a, b) => b.owed - a.owed);
       const total = rows.reduce((n, r) => n + r.owed, 0);
       const text = rows.length

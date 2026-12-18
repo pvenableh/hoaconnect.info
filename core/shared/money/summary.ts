@@ -20,6 +20,7 @@ import { modeOfRow } from "../billing/stripe-mode";
 import { calendarDayOf } from "../calendar-day";
 import { cents, fromCents } from "./charge-corrections";
 import { isCreditMemo } from "../funds/balances";
+import { countsInBalance } from "../quickbooks/owner-view";
 
 export interface SummaryAllocation {
   id: string;
@@ -37,8 +38,11 @@ export interface SummaryCharge {
   due_date?: string | null;
   amount?: unknown;
   amount_remaining?: unknown;
+  amount_paid?: unknown;
   fund?: string | null;
   request_type?: string | null;
+  /** "quickbooks" = the mirror's charge; anything else was made in the app. */
+  source?: unknown;
 }
 
 export interface SummaryFund {
@@ -80,7 +84,37 @@ export interface MoneySummary {
 const MOVES_MONEY = new Set(["payment", "credit_applied", "refund"]);
 /** A transaction whose money has settled. Pending and failed ones book nothing. */
 const SETTLED = new Set(["succeeded", "refunded"]);
-const CLOSED = new Set(["paid", "canceled"]);
+/** A draft is not owed yet; paid and canceled are not owed any more. */
+const NOT_OWED = new Set(["paid", "canceled", "draft"]);
+
+/**
+ * What one charge still owes, in cents: `amount_remaining` when the row has
+ * one, else amount less amount paid. The one owed amount every outstanding
+ * caller reads (spec-one-set-of-books O1).
+ */
+export function owedCents(c: { amount?: unknown; amount_paid?: unknown; amount_remaining?: unknown }): number {
+  return c.amount_remaining != null ? cents(c.amount_remaining) : cents(c.amount) - cents(c.amount_paid);
+}
+
+/**
+ * The charges that are owed now: not paid, canceled or a draft, still owing
+ * something, and, while QuickBooks leads (`leads`), only the ones the mirror
+ * made (the app's own would count twice). A row the owner's read marked
+ * `counted: false` stays out too. The one open filter outstanding, aging,
+ * Home, the owner's balance and the member panels share.
+ */
+export function openCharges<C extends { status?: unknown; source?: unknown; amount?: unknown; amount_paid?: unknown; amount_remaining?: unknown }>(
+  charges: readonly C[],
+  opts: { leads?: boolean } = {},
+): C[] {
+  return (charges ?? []).filter(
+    (c) =>
+      !NOT_OWED.has(String(c.status ?? "")) &&
+      (c as { counted?: unknown }).counted !== false &&
+      countsInBalance(opts.leads === true, c) &&
+      owedCents(c) > 0,
+  );
+}
 
 /** "2026-12" → first and last calendar day. */
 export function monthBounds(today: string): { key: string; start: string; end: string } {
@@ -172,6 +206,8 @@ export function summariseMoney(input: {
   funds?: readonly SummaryFund[];
   /** The community's Stripe mode, or null when rows carry no mode (fields not applied yet). */
   mode?: "test" | "live" | null;
+  /** QuickBooks leads this community: the app's own charges are left out of outstanding. */
+  leads?: boolean;
 }): MoneySummary {
   const month = monthBounds(input.today);
   const mode = input.mode ?? null;
@@ -187,8 +223,7 @@ export function summariseMoney(input: {
   const billedCents = billedCharges.reduce((s, c) => s + cents(c.amount), 0);
   const towardCents = sum(towardBilled);
 
-  // A draft is not owed yet, as the aging report and the owner's screens read it.
-  const open = input.charges.filter((c) => !CLOSED.has(String(c.status)) && c.status !== "draft" && cents(c.amount_remaining) > 0);
+  const open = openCharges(input.charges, { leads: input.leads });
   const operating = input.funds?.find((f) => f.kind === "operating")?.id ?? null;
   const fundName = new Map((input.funds ?? []).map((f) => [String(f.id), f.name || "Fund"]));
   const byFund = new Map<string | null, SummaryCharge[]>();
@@ -210,14 +245,14 @@ export function summariseMoney(input: {
       chargeIds: [...billedIds],
     },
     outstanding: {
-      amount: fromCents(open.reduce((s, c) => s + cents(c.amount_remaining), 0)),
+      amount: fromCents(open.reduce((s, c) => s + owedCents(c), 0)),
       ids: open.map((c) => String(c.id)),
       rows: "charges",
       byFund: [...byFund.entries()]
         .map(([fundId, rows]) => ({
           fundId,
           name: (fundId && fundName.get(fundId)) || "Operating",
-          amount: fromCents(rows.reduce((s, c) => s + cents(c.amount_remaining), 0)),
+          amount: fromCents(rows.reduce((s, c) => s + owedCents(c), 0)),
           ids: rows.map((c) => String(c.id)),
         }))
         .sort((a, b) => b.amount - a.amount),

@@ -424,7 +424,6 @@ const TYPE_FILTERS = [
       -->
       <AdminMoneyGlance
         v-if="!phoneLayout || tab === 'reports'"
-        :charges="(requests as any[])"
         :expenses="(expenses as any[]) || []"
         :summary="summary"
         :loading="firstLoad"
@@ -588,6 +587,7 @@ const TYPE_FILTERS = [
         </p>
         <PaymentFinancialsReport
           class="mb-4"
+          :org-id="selectedOrgId"
           :requests="requests"
           :expenses="expenses || []"
           :members="members || []"

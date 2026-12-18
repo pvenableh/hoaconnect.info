@@ -3,6 +3,7 @@
 // test read the same thing. Pure.
 
 import { isCurrentBoardTerm } from "#core/shared/roles/role-context";
+import { memberStanding } from "../money/member-balance";
 
 export interface MemberRecordUnit {
   /** The link's id. */
@@ -41,13 +42,17 @@ export interface MemberRecord {
   requests: MemberRecordRequest[];
 }
 
-const money = (v: unknown) => {
-  const n = typeof v === "number" ? v : Number.parseFloat(String(v ?? 0));
-  return Number.isFinite(n) ? n : 0;
-};
-
 export function memberRecordFrom(
-  rows: { member: Record<string, any>; terms: readonly any[]; charges: readonly any[]; requests: readonly any[] },
+  rows: {
+    member: Record<string, any>;
+    terms: readonly any[];
+    charges: readonly any[];
+    requests: readonly any[];
+    /** The member's allocation rows on no charge: the credit they hold comes off the balance. */
+    allocations?: readonly any[];
+    /** QuickBooks leads this community: only the mirror's charges count. */
+    leads?: boolean;
+  },
   residency: string | null | undefined,
   today = new Date().toLocaleDateString("en-CA"),
 ): MemberRecord {
@@ -56,7 +61,8 @@ export function memberRecordFrom(
     .filter((l) => l?.unit_id?.id)
     .map((l) => ({ id: String(l.id), unitId: String(l.unit_id.id), number: String(l.unit_id.unit_number ?? ""), primary: !!l.is_primary_unit }))
     .sort((a, b) => Number(b.primary) - Number(a.primary) || a.number.localeCompare(b.number, "en", { numeric: true }));
-  const balance = Math.round(rows.charges.reduce((s, c) => s + money(c?.amount_remaining), 0) * 100) / 100;
+  // One owner's balance: the open charges less the credit they hold (B.2 O11, `memberStanding`).
+  const { balance } = memberStanding(rows.charges as any[], (rows.allocations ?? []) as any[], { leads: rows.leads });
   return {
     id: String(m.id),
     name: [m.first_name, m.last_name].filter(Boolean).join(" ") || m.email || "Member",

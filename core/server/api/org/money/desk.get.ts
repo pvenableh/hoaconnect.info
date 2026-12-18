@@ -70,7 +70,7 @@ export default defineEventHandler(async (event) => {
         collection: "payment_requests",
         filter: { ...org, _or: [{ due_date: window }, { status: { _nin: ["paid", "canceled"] } }] },
         fields: [
-          "id", "title", "status", "due_date", "amount", "amount_remaining", "fund", "metadata",
+          "id", "title", "status", "source", "due_date", "amount", "amount_remaining", "fund", "metadata",
           "member.id", "member.first_name", "member.last_name", "unit.id", "unit.unit_number",
         ],
         limit: -1,
@@ -119,6 +119,7 @@ export default defineEventHandler(async (event) => {
     charges,
     funds: read.funds as any,
     mode: modeOfOrg(community, isStripeLiveMode()),
+    leads: lead,
     graceDays: lateFeeSettingsOf((community ?? {}) as any).graceDays,
     onItsWay: chargesOnTheirWay((read.pending ?? []) as any[]),
     held: new Set(charges.filter((c: any) => isHeldCharge(c, heldKeys)).map((c: any) => String(c.id))),

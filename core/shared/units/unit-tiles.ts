@@ -4,6 +4,8 @@
 // per tile. What is owed comes from the charges themselves (`payment_requests.
 // amount_remaining`), not `hoa_members.outstanding_balance`, which nothing writes.
 
+import { openCharges, owedCents } from "../money/summary";
+
 export interface TileUnit {
   id: string;
   unit_number: string | number | null;
@@ -28,6 +30,10 @@ export interface TileLink {
 export interface TileCharge {
   member?: string | { id: string } | null;
   unit?: string | { id: string } | null;
+  status?: string | null;
+  source?: unknown;
+  amount?: number | string | null;
+  amount_paid?: number | string | null;
   amount_remaining?: number | string | null;
 }
 
@@ -74,7 +80,9 @@ function balanceOwner(links: TileLink[], today: string) {
 /**
  * Dollars owed per unit. A charge billed to a unit counts on that unit; one billed
  * to a member alone counts on the member's primary unit (once, however many units
- * they hold), and one whose member has no current unit counts nowhere.
+ * they hold), and one whose member has no current unit counts on no tile: its
+ * dollars come back as `noHome`, so the page's total is still the hub's
+ * outstanding. The rows are the hub's open charges (`openCharges`).
  */
 function owedByUnit(units: TileUnit[], links: TileLink[], charges: TileCharge[], today: string) {
   const unitIds = new Set(units.map((u) => u.id));
@@ -84,19 +92,25 @@ function owedByUnit(units: TileUnit[], links: TileLink[], charges: TileCharge[],
     if (uid) home.set(memberId, uid);
   }
   const owed = new Map<string, number>();
-  for (const c of charges) {
-    const amount = Number(c.amount_remaining ?? 0);
-    if (!(amount > 0)) continue;
+  let noHome = 0;
+  for (const c of openCharges(charges)) {
+    const amount = owedCents(c) / 100;
     const billed = refId(c.unit);
     const memberId = refId(c.member);
     const uid = billed && unitIds.has(billed) ? billed : memberId ? home.get(memberId) : undefined;
     if (uid) owed.set(uid, (owed.get(uid) ?? 0) + amount);
+    else noHome += amount;
   }
-  return owed;
+  return { owed, noHome: Math.round(noHome * 100) / 100 };
+}
+
+/** What is owed on charges no tile carries (an owner with no current home): Aging's "No home". */
+export function noHomeOwed(units: TileUnit[], links: TileLink[], today: string, charges: TileCharge[] = []): number {
+  return owedByUnit(units, links, charges, today).noHome;
 }
 
 export function unitTiles(units: TileUnit[], links: TileLink[], today: string, charges: TileCharge[] = []): UnitTile[] {
-  const owed = owedByUnit(units, links, charges, today);
+  const { owed } = owedByUnit(units, links, charges, today);
   const byUnit = new Map<string, TileLink[]>();
   for (const l of links) {
     const uid = linkUnitId(l);
@@ -137,14 +151,14 @@ export interface UnitsSummary {
   owed: number;
 }
 
-export function unitsSummary(tiles: UnitTile[]): UnitsSummary {
+export function unitsSummary(tiles: UnitTile[], noHome = 0): UnitsSummary {
   const active = tiles.filter((t) => t.status !== "neutral");
   return {
     units: tiles.length,
     occupied: active.filter((t) => t.occupant).length,
     vacant: active.filter((t) => !t.occupant).length,
     owing: tiles.filter((t) => t.balance > 0).length,
-    owed: tiles.reduce((s, t) => s + t.balance, 0),
+    owed: Math.round((tiles.reduce((s, t) => s + t.balance, 0) + noHome) * 100) / 100,
   };
 }
 

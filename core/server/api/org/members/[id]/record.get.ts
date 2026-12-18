@@ -16,6 +16,7 @@ import { readBeforeGate, requireOrgId } from "#core/server/utils/area-reads";
 import { RESIDENCY_LABEL_FIELDS, residencyLabel } from "#core/shared/members/residency";
 import { OPEN_CHARGE_STATUSES } from "#core/shared/money/member-balance";
 import { memberRecordFrom } from "#core/shared/members/record";
+import { accountingLead } from "#core/server/utils/quickbooks";
 
 export default defineEventHandler(async (event) => {
   const orgId = requireOrgId(getQuery(event).orgId);
@@ -43,7 +44,14 @@ export default defineEventHandler(async (event) => {
     charges: {
       collection: "payment_requests",
       filter: { organization: { _eq: orgId }, member: { _eq: id }, status: { _in: [...OPEN_CHARGE_STATUSES] } },
-      fields: ["member", "amount_remaining"],
+      fields: ["member", "status", "source", "amount", "amount_paid", "amount_remaining"],
+      limit: -1,
+    },
+    // The credit this member holds: allocation rows on no charge.
+    credit: {
+      collection: "payment_allocations",
+      filter: { organization: { _eq: orgId }, member: { _eq: id }, payment_request: { _null: true } },
+      fields: ["member", "payment_request", "kind", "amount", "refund_ref"],
       limit: -1,
     },
   });
@@ -69,5 +77,6 @@ export default defineEventHandler(async (event) => {
       ).requests ?? [])
     : [];
 
-  return memberRecordFrom({ member, terms: rows.terms ?? [], charges: rows.charges ?? [], requests }, residencyLabel(member));
+  const leads = await accountingLead(orgId).catch(() => false);
+  return memberRecordFrom({ member, terms: rows.terms ?? [], charges: rows.charges ?? [], allocations: rows.credit ?? [], requests, leads }, residencyLabel(member));
 });

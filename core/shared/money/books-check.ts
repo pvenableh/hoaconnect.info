@@ -21,9 +21,10 @@
  * to `checkBooks`, with a seeded-bad-row test.
  */
 import { cents } from "./charge-corrections";
+import { openCharges, owedCents, summariseMoney } from "./summary";
 import { splitRefundForFee } from "../billing/fee-booking";
 import { buildStatement, type AllocRow as StatementAlloc, type StatementCharge } from "../receivables/statement";
-import { agingByUnit, delinquencyAging, entriesForFund, entriesSinceFundOpenings, expenseEntriesFromExpenses, incomeEntriesFromAllocations, openingBalanceFromFunds, summarize, transferEntriesForFund } from "../reporting/ledger";
+import { agingByUnit, delinquencyAging, pastDueOf, entriesForFund, entriesSinceFundOpenings, expenseEntriesFromExpenses, incomeEntriesFromAllocations, openingBalanceFromFunds, summarize, transferEntriesForFund } from "../reporting/ledger";
 import { fundBalances, operatingFundOf, unappliedCredit, type FundRow } from "../funds/balances";
 import { TRANSFER_KINDS } from "../funds/bank-move";
 import { accountStatement, type PendingTx, type WaiverApproval } from "./my-account";
@@ -493,6 +494,26 @@ export function checkBooks(
         failures.push({
           message: `${who(m)}: statement ${usd(statement)}, aging ${usd(aging)}, open charges ${usd(open)} (credit held ${usd(credit)})`,
           rows: [member(m), ...charges.map((c) => charge(c.id))],
+        });
+      }
+    }
+    // Outstanding is one number (spec-one-set-of-books B.2): the hub's summary, the aging report by household and
+    // by home, and the sum of the open charges' owed amounts read the same rows to the same cents, and past due
+    // plus not-yet-due is the whole of it.
+    {
+      const owedAll = openCharges(rows.charges as never[]).reduce((n, c) => n + owedCents(c), 0);
+      const hub = cents(summariseMoney({ today: new Date().toISOString().slice(0, 10), allocations: [], charges: rows.charges as never }).outstanding.amount);
+      const everyone = () => ({ id: "all", name: "all" });
+      const aged = delinquencyAging(rows.charges as never, "9999-12-31", everyone).totals;
+      const today = new Date().toISOString().slice(0, 10);
+      const aging = cents(aged.outstanding);
+      const byHome = cents(agingByUnit(rows.charges as never, "9999-12-31").totals.outstanding);
+      const late = pastDueOf(rows.charges as never, today);
+      const split = cents(late.total) + cents(delinquencyAging(rows.charges as never, today, everyone).totals.current);
+      if (hub !== owedAll || aging !== owedAll || byHome !== owedAll || split !== cents(delinquencyAging(rows.charges as never, today, everyone).totals.outstanding)) {
+        failures.push({
+          message: `Outstanding: the hub says ${usd(hub)}, aging ${usd(aging)}, aging by home ${usd(byHome)}, the open charges make ${usd(owedAll)}; past due plus not yet due ${usd(split)}`,
+          rows: rows.charges.filter((c) => owedCents(c as never) > 0).map((c) => charge(c.id)),
         });
       }
     }

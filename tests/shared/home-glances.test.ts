@@ -5,9 +5,6 @@ import {
   moneyShort,
   owed,
   outstandingCharges,
-  daysOverdue,
-  ageingBuckets,
-  pastDue,
   requestBuckets,
   requestAgeDays,
   staleRequests,
@@ -71,59 +68,14 @@ describe("outstandingCharges", () => {
   });
 });
 
-describe("daysOverdue", () => {
-  it("is zero when no due date was ever set", () => {
-    expect(daysOverdue({ amount: "1" }, nowMs)).toBe(0);
-  });
-
-  it("is negative before the due date and positive after", () => {
-    expect(daysOverdue({ due_date: daysAgo(-10) }, nowMs)).toBeCloseTo(-10, 5);
-    expect(daysOverdue({ due_date: daysAgo(10) }, nowMs)).toBeCloseTo(10, 5);
-  });
-});
-
-describe("ageingBuckets", () => {
-  const rows = [
-    { id: "future", status: "open", amount: "100", due_date: daysAgo(-5) },
-    { id: "d10", status: "open", amount: "200", due_date: daysAgo(10) },
-    { id: "d45", status: "open", amount: "300", due_date: daysAgo(45) },
-    { id: "d75", status: "open", amount: "400", due_date: daysAgo(75) },
-    { id: "d200", status: "open", amount: "500", due_date: daysAgo(200) },
-    { id: "paid", status: "paid", amount: "900", due_date: daysAgo(300) },
-  ];
-
-  it("puts each debt in exactly one band", () => {
-    const b = ageingBuckets(rows, nowMs);
-    expect(b.map((x) => x.value)).toEqual([100, 200, 300, 400, 500]);
-  });
-
-  it("sums to what is outstanding, ignoring settled rows", () => {
-    const total = ageingBuckets(rows, nowMs).reduce((s, b) => s + b.value, 0);
-    expect(total).toBe(1500);
-  });
-
-  it("colours past-due bands off the status tokens, not the categorical ramp", () => {
-    const b = ageingBuckets(rows, nowMs);
-    expect(b[0]!.color).toContain("--theme-text-muted");
-    expect(b[4]!.color).toContain("--destructive");
-  });
-});
-
-describe("pastDue", () => {
-  it("counts only what is actually late — not-yet-due money is not a problem", () => {
-    const res = pastDue(
-      [
-        { status: "open", amount: "100", due_date: daysAgo(-5) },
-        { status: "open", amount: "200", due_date: daysAgo(3) },
-        { status: "open", amount: "300", due_date: daysAgo(90) },
-      ],
-      nowMs,
-    );
-    expect(res).toEqual({ total: 500, count: 2 });
-  });
-
-  it("is zero and empty for a community that owes nothing", () => {
-    expect(pastDue([], nowMs)).toEqual({ total: 0, count: 0 });
+describe("drafts and the QuickBooks mark", () => {
+  it("never count a draft as owed, and leave out a row the owner's read marked not counted", () => {
+    const rows = outstandingCharges([
+      { id: "draft", status: "draft", amount: "100" },
+      { id: "mirror-only", status: "open", amount: "100", counted: false },
+      { id: "owing", status: "open", amount: "100" },
+    ]);
+    expect(rows.map((r) => r.id)).toEqual(["owing"]);
   });
 });
 

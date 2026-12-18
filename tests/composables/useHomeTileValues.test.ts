@@ -18,15 +18,15 @@ beforeEach(() => {
 });
 
 const who = { orgId: "org-1", userId: "u1", memberId: "m1", roleContext: null };
-const past = new Date(Date.now() - 40 * 86_400_000).toISOString().slice(0, 10);
 
 describe("useHomeTileValues", () => {
   it("reads only the tiles shown, and a read two tiles share once", async () => {
-    listCharges.mockResolvedValue([{ id: "c1", amount: 100, amount_paid: 0, amount_remaining: 100, status: "pending", due_date: past }]);
+    // The hub's own summary carries the aging, and the months the collected tile shares with it.
+    fetchMock.mockResolvedValue({ months: [{ amount: 0 }], aging: { pastDue: 100, pastDueCount: 1, outstanding: 100 } });
     const { useHomeTileValues } = await import("#core/app/composables/useHomeTileValues");
     const { tiles } = useHomeTileValues(["past-due", "collected"], who);
     await flushPromises();
-    expect(listCharges).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(list).not.toHaveBeenCalled();
     const pastDue = tiles.value.find((t) => t.key === "past-due")!;
     expect(pastDue.loading).toBe(false);
