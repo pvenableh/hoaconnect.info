@@ -124,27 +124,30 @@ section.stagewrap{border:0;padding-top:8px}
 
 /* ======== PROPOSED: one material, three thicknesses ======== */
 @property --la{syntax:"<angle>";inherits:true;initial-value:-45deg}
+@property --lx{syntax:"<percentage>";inherits:true;initial-value:8%}
+@property --ly{syntax:"<percentage>";inherits:true;initial-value:8%}
 .win{--lg-tint:255 255 255;--lg-ink-shadow:0 0 0/0}
 .lg{position:relative;isolation:isolate;
   --f:var(--lg-fill-regular);--b:var(--lg-blur-regular);
   background:color-mix(in srgb,var(--lg-ground) var(--f),transparent);
   -webkit-backdrop-filter:blur(var(--b)) saturate(var(--lg-sat)) brightness(var(--lg-bright));backdrop-filter:blur(var(--b)) saturate(var(--lg-sat)) brightness(var(--lg-bright));
   box-shadow:var(--lg-body),var(--lg-lift);
-  transition:--la .6s ease-out,background-color .35s ease,color .35s ease}
-.lg::after{content:"";position:absolute;inset:0;border-radius:inherit;padding:1px;pointer-events:none;z-index:2;
-  background:conic-gradient(from var(--la),rgb(255 255 255/var(--lg-spec)) 0deg,rgb(255 255 255/calc(var(--lg-spec)*.18)) 70deg,rgb(255 255 255/0) 120deg,rgb(255 255 255/calc(var(--lg-spec)*.55)) 180deg,rgb(255 255 255/0) 240deg,rgb(255 255 255/calc(var(--lg-spec)*.18)) 290deg,rgb(255 255 255/var(--lg-spec)) 360deg);
+  transition:--la .3s ease-out,--lx .3s ease-out,--ly .3s ease-out,background-color .35s ease,color .35s ease}
+.lg::before{content:"";position:absolute;inset:0;border-radius:inherit;z-index:-1;pointer-events:none;background:radial-gradient(140px circle at var(--lx) var(--ly),rgb(255 255 255/var(--lg-glint)),rgb(255 255 255/0) 70%)}
+.lg::after{content:"";position:absolute;inset:0;border-radius:inherit;padding:1.5px;pointer-events:none;z-index:2;
+  background:conic-gradient(from var(--la),rgb(255 255 255/var(--lg-spec)) 0deg,rgb(255 255 255/0) 50deg,rgb(var(--lg-shade)) 105deg,rgb(255 255 255/calc(var(--lg-spec)*.5)) 180deg,rgb(var(--lg-shade)) 255deg,rgb(255 255 255/0) 310deg,rgb(255 255 255/var(--lg-spec)) 360deg);
   -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);mask-composite:exclude}
 .lg--clear{--f:var(--lg-fill-clear);--b:var(--lg-blur-clear)}
 .lg--thick{--f:var(--lg-fill-thick);--b:var(--lg-blur-thick)}
-.win{--lg-ground:var(--w-el);--lg-fill-clear:30%;--lg-fill-regular:62%;--lg-fill-thick:88%;--lg-blur-clear:3px;--lg-blur-regular:10px;--lg-blur-thick:24px;--lg-sat:180%;--lg-bright:1.04;--lg-spec:.95;
+.win{--lg-ground:var(--w-el);--lg-fill-clear:30%;--lg-fill-regular:62%;--lg-fill-thick:88%;--lg-blur-clear:3px;--lg-blur-regular:10px;--lg-blur-thick:24px;--lg-sat:180%;--lg-bright:1.04;--lg-spec:1;--lg-shade:15 21 29/.2;--lg-glint:.7;
   --lg-body:inset 0 0 0 .5px rgb(255 255 255/.35),inset 0 10px 14px -12px rgb(255 255 255/.85),inset 0 -10px 16px -12px rgb(255 255 255/.5),inset 0 0 0 1px rgb(15 21 29/.05);
   --lg-lift:0 1px 1px rgb(15 21 29/.04),0 8px 24px -10px rgb(15 21 29/.22)}
-.win.dk,.win .over-dark{--lg-ground:#151d25;--lg-fill-clear:38%;--lg-fill-regular:68%;--lg-fill-thick:88%;--lg-bright:.92;--lg-spec:.42;
+.win.dk,.win .over-dark{--lg-ground:#151d25;--lg-fill-clear:38%;--lg-fill-regular:68%;--lg-fill-thick:88%;--lg-bright:.92;--lg-spec:.55;--lg-shade:0 0 0/.5;--lg-glint:.16;
   --lg-body:inset 0 0 0 .5px rgb(255 255 255/.12),inset 0 10px 14px -12px rgb(255 255 255/.28),inset 0 -10px 16px -12px rgb(255 255 255/.12),inset 0 0 0 1px rgb(0 0 0/.25);
   --lg-lift:0 1px 1px rgb(0 0 0/.25),0 10px 28px -10px rgb(0 0 0/.6)}
 .win:not(.dk) .over-dark{color:#e9eff5}.win:not(.dk) .over-dark span{color:#a9b6c3}
 .win.dk .over-light span{color:#414b59}
-.win.dk .over-light{--lg-ground:#ffffff;--lg-fill-regular:62%;--lg-bright:1.04;--lg-spec:.95;color:#0f151d;
+.win.dk .over-light{--lg-ground:#ffffff;--lg-fill-regular:62%;--lg-bright:1.04;--lg-spec:1;--lg-shade:15 21 29/.2;--lg-glint:.7;color:#0f151d;
   --lg-body:inset 0 0 0 .5px rgb(255 255 255/.35),inset 0 10px 14px -12px rgb(255 255 255/.85),inset 0 -10px 16px -12px rgb(255 255 255/.5),inset 0 0 0 1px rgb(15 21 29/.05);
   --lg-lift:0 1px 1px rgb(15 21 29/.04),0 8px 24px -10px rgb(15 21 29/.22)}
 /* scroll edge, in place of a bar */
@@ -187,9 +190,9 @@ section.stagewrap{border:0;padding-top:8px}
 .rt .t-bar,.rt .t-rail,.rt .t-toast,.rt .t-dlg,.rt .lg,.rt .p-edge,.rt .t-scrim{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
 .rt .t-bar,.rt .t-rail,.rt .t-toast,.rt .t-dlg{background:var(--w-el)}
 .rt .t-rail::before{display:none}
-.rt .lg{background:var(--lg-ground)}
+.rt .lg{background:var(--lg-ground)}.rt .lg::before{display:none}
 /* Tinted panes: the person's colour across every pane, as .glass-surface drew it before Material V2 */
-.tint .t-bar,.tint .t-rail,.tint .t-toast,.tint .t-menu,.tint .t-dlg,.tint .lg{background-image:linear-gradient(135deg,hsl(var(--th) 100% 60%/.16),hsl(var(--th) 100% 50%/.06) 50%,hsl(calc(var(--th) + 35) 100% 55%/.12))}
+.tint .lg{background-image:linear-gradient(135deg,hsl(var(--th) 100% 60%/.16),hsl(var(--th) 100% 50%/.06) 50%,hsl(calc(var(--th) + 35) 100% 55%/.12))}
 .win{--th:195}
 .rt .p-edge{background:linear-gradient(var(--w-bg) 55%,transparent)}
 .rt .t-scrim,.rt .p-scrim{background:rgb(0 0 0/.6)}
@@ -231,10 +234,12 @@ ul.calls{padding-left:20px;margin:16px 0 0}ul.calls li{margin-bottom:12px;max-wi
     <div class="seg" role="group" aria-label="Mode"><button id="mLight" aria-pressed="true">Light</button><button id="mDark" aria-pressed="false">Dark</button></div>
     <div class="seg" role="group" aria-label="Behind the glass"><button data-bg="photos" aria-pressed="true">Photos</button><button data-bg="page" aria-pressed="false">Page</button><button data-bg="flat" aria-pressed="false">Flat</button></div>
     <label class="chk"><input type="checkbox" id="optScroll" checked> Scroll</label>
-    <label class="chk"><input type="checkbox" id="optLens" checked> Edge refraction</label>
-    <label class="chk"><input type="checkbox" id="optAdapt" checked> Adaptive over photos</label>
-    <label class="chk"><input type="checkbox" id="optTint"> Tinted panes</label>
-    <label class="chk"><input type="checkbox" id="optRT"> Reduce Transparency</label>
+  </div>
+  <div class="bar" role="group" aria-label="The person's settings">
+    <span class="note">Settings:</span>
+    <div class="seg" role="group" aria-label="Glass"><button data-glass="full" aria-pressed="true">Full</button><button data-glass="simple" aria-pressed="false">Simple</button><button data-glass="solid" aria-pressed="false">Solid</button></div>
+    <label class="chk"><input type="checkbox" id="optTint"> Tint</label>
+    <label class="chk"><input type="checkbox" id="optAdapt" checked> Adapt to photos</label>
   </div>
   <div class="stage" id="stage"></div>
   <p class="note" id="lensNote" style="margin-top:12px"></p>
@@ -281,7 +286,7 @@ ul.calls{padding-left:20px;margin:16px 0 0}ul.calls li{margin-bottom:12px;max-wi
   <div class="cols">
     <div>
       <h3>The rim</h3>
-      <p>A 1px ring painted with a conic gradient whose angle, <code>--la</code>, is the direction of the light. Brightest where the light strikes, a second, softer catch opposite it, dark between, as a thick lens edge looks. On a pointer it follows the pointer; on touch and under Reduce Motion it rests at the top left. Inside, two soft inset glows give the pane a thickness: light along the top, a caustic pooling at the bottom.</p>
+      <p>A 1.5px ring painted with a conic gradient turned to the light: brightest where the light strikes, a softer catch opposite, and a faint shade between, so the edge shows on white glass too. A soft glint inside the pane sits under the same light. With a mouse the light follows the pointer; on touch it travels round the rim as you scroll, which is the web's stand-in for the iPhone's tilt. Under Reduce Motion, and in Simple, it rests at the top left.</p>
     </div>
     <div>
       <h3>Refraction</h3>
@@ -296,6 +301,20 @@ ul.calls{padding-left:20px;margin:16px 0 0}ul.calls li{margin-bottom:12px;max-wi
       <p>A menu grows out of the capsule that opened it, on one spring, and shrinks back into it. The rail's lens slides between apps and stretches as it goes instead of jumping. A pressed glass control swells slightly and brightens, as iOS 26 does, instead of shrinking.</p>
     </div>
   </div>
+</div></section>
+
+<section><div class="wrap">
+  <h2>Settings for each person</h2>
+  <p>In Appearance, beside Light, Dark and Auto. The study's controls above are these settings, live.</p>
+  <div class="scroll"><table class="stack" style="margin-top:12px">
+    <thead><tr><th>Setting</th><th>Choices</th><th>Saved</th><th>Default</th><th>What it changes</th></tr></thead>
+    <tbody>
+      <tr><td>Glass</td><td>Full, Simple, Solid</td><td>This device</td><td>Full; Solid on a device the app finds weak (today's <code>html.lite</code>)</td><td>Full: blur, the moving light, refraction in Chromium. Simple: blur only, the light at rest, nothing bends: for an older laptop or phone. Solid: no glass at all, today's Solid surfaces switch, which it replaces.</td></tr>
+      <tr><td>Tint</td><td>On, Off, and a colour</td><td>The account</td><td>Off</td><td>On: the person's colour washes every pane, and the swatches appear. Off: neutral glass that takes its colour from what is behind it. The selection always carries the colour.</td></tr>
+      <tr><td>Adapt to photos</td><td>On, Off</td><td>The account</td><td>On</td><td>On: the rail and the top controls turn dark over a dark photo and light over a light one. Off: they keep the page's mode.</td></tr>
+    </tbody>
+  </table></div>
+  <p class="note" style="margin-top:12px">What each costs the browser: blur is the heavy part, paid on every scrolled frame under a pane; refraction adds a filter pass on the same frames; the light repaints a 1.5px ring and a glint on three or four panes and does no layout; adapting reads one rectangle per control per frame while scrolling. Simple keeps the blur and drops the rest; Solid drops the blur too.</p>
 </div></section>
 
 <section><div class="wrap">
@@ -379,17 +398,18 @@ const wins=[...stage.querySelectorAll('.win')];
 const pwin=wins[1];
 
 /* ---- options ---- */
-const opt={dark:false,bg:'photos',scroll:true,lens:true,adapt:true,rt:false,tint:false};
+const opt={dark:false,bg:'photos',scroll:true,glass:'full',adapt:true,tint:false};
 const setPressed=(sel,el)=>document.querySelectorAll(sel).forEach(b=>b.setAttribute('aria-pressed',b===el));
 function apply(){
- wins.forEach(w=>{w.classList.toggle('dk',opt.dark);w.classList.toggle('rt',opt.rt);w.classList.toggle('tint',opt.tint);w.classList.toggle('flat',opt.bg==='flat');w.classList.toggle('page',opt.bg==='page')});
+ wins.forEach(w=>{w.classList.toggle('dk',opt.dark);w.classList.toggle('rt',opt.glass==='solid');w.classList.toggle('tint',opt.tint&&w===pwin);w.classList.toggle('flat',opt.bg==='flat');w.classList.toggle('page',opt.bg==='page')});
  applyLens();tone();
 }
 document.getElementById('mLight').onclick=e=>{opt.dark=false;setPressed('#mLight,#mDark',e.currentTarget);apply()};
 document.getElementById('mDark').onclick=e=>{opt.dark=true;setPressed('#mLight,#mDark',e.currentTarget);apply()};
 document.querySelectorAll('[data-bg]').forEach(b=>b.onclick=()=>{opt.bg=b.dataset.bg;setPressed('[data-bg]',b);apply()});
 const ck=(id,k)=>{const el=document.getElementById(id);el.onchange=()=>{opt[k]=el.checked;apply()}};
-ck('optScroll','scroll');ck('optLens','lens');ck('optAdapt','adapt');ck('optRT','rt');ck('optTint','tint');
+ck('optScroll','scroll');ck('optAdapt','adapt');ck('optTint','tint');
+document.querySelectorAll('[data-glass]').forEach(b=>b.onclick=()=>{opt.glass=b.dataset.glass;setPressed('[data-glass]',b);apply()});
 
 /* ---- synced scrolling ---- */
 const feeds=wins.map(w=>w.querySelector('.feed'));
@@ -400,6 +420,7 @@ const reduce=matchMedia('(prefers-reduced-motion: reduce)');
 function tick(t){
  const dt=Math.min(50,t-(last||t));last=t;
  if(opt.scroll&&!reduce.matches&&t>hold){const max=feeds[0].scrollHeight-feeds[0].clientHeight;pos+=dir*dt*.035;if(pos>max){pos=max;dir=-1}if(pos<0){pos=0;dir=1}feeds.forEach(f=>f.scrollTop=pos)}
+ scrollLight();
  requestAnimationFrame(tick);
 }
 requestAnimationFrame(tick);
@@ -410,7 +431,7 @@ function tone(){
  const ph=[...pwin.querySelectorAll('.photo')];
  ctl.forEach(c=>{
   let t='';
-  if(opt.adapt&&opt.bg==='photos'&&!opt.rt){
+  if(opt.adapt&&opt.bg==='photos'&&opt.glass!=='solid'){
    const r=c.getBoundingClientRect(),cy=r.top+r.height/2,cx=r.left+r.width/2;
    const hit=ph.find(p=>{const q=p.getBoundingClientRect();return cy>q.top&&cy<q.bottom&&cx>q.left&&cx<q.right});
    if(hit)t=hit.dataset.tone;
@@ -420,13 +441,26 @@ function tone(){
  });
 }
 
-/* ---- the light follows the pointer (right window) ---- */
+/* ---- the light: the mouse when it is over the window, otherwise the scroll ----
+   (Full only; Simple and Solid leave it resting at the top left.) */
+let hovering=false;
+const setLight=(el,deg)=>{const r=deg*Math.PI/180;el.style.setProperty('--la',deg.toFixed(1)+'deg');
+ el.style.setProperty('--lx',(50+58*Math.sin(r)).toFixed(1)+'%');el.style.setProperty('--ly',(50-58*Math.cos(r)).toFixed(1)+'%')};
+const restLight=()=>pwin.querySelectorAll('.lg').forEach(el=>['--la','--lx','--ly'].forEach(k=>el.style.removeProperty(k)));
+const lightLive=()=>opt.glass==='full'&&!reduce.matches;
 pwin.addEventListener('pointermove',e=>{
- if(e.pointerType!=='mouse'||reduce.matches)return;
+ if(e.pointerType!=='mouse'||!lightLive())return;hovering=true;
  pwin.querySelectorAll('.lg').forEach(el=>{const r=el.getBoundingClientRect();if(!r.width)return;
-  const a=Math.atan2(e.clientY-(r.top+r.height/2),e.clientX-(r.left+r.width/2))*180/Math.PI+90;el.style.setProperty('--la',a.toFixed(1)+'deg')});
+  setLight(el,Math.atan2(e.clientY-(r.top+r.height/2),e.clientX-(r.left+r.width/2))*180/Math.PI+90)});
 });
-pwin.addEventListener('pointerleave',()=>pwin.querySelectorAll('.lg').forEach(el=>el.style.removeProperty('--la')));
+pwin.addEventListener('pointerleave',()=>{hovering=false});
+let lastLight=null;
+function scrollLight(){
+ if(!lightLive()){if(lastLight!==null){restLight();lastLight=null}return}
+ if(hovering)return;
+ const deg=-45+feeds[1].scrollTop*.35;if(lastLight!==null&&Math.abs(deg-lastLight)<.5)return;lastLight=deg;
+ pwin.querySelectorAll('.lg').forEach(el=>setLight(el,deg));
+}
 
 /* ---- rail: today jumps, proposed slides the lens ---- */
 wins.forEach(w=>{
@@ -486,8 +520,8 @@ let lensId=0;
 function applyLens(){
  const note=document.getElementById('lensNote');
  const els=[...pwin.querySelectorAll('.glassctl')];
- const on=isChromium&&opt.lens&&!opt.rt;
- note.textContent=isChromium?(on?'Edge refraction is on: the photos bend at the rim of the rail, the top capsules and the toast.':'Edge refraction is off.'):'Edge refraction needs a Chromium browser; this one shows the blur only, which is what Safari users of the app would see.';
+ const on=isChromium&&opt.glass==='full';
+ note.textContent=isChromium?(on?'Full: the light moves (with the mouse over the right window, otherwise with scrolling) and the photos bend at the rim of the rail and the top capsules.':opt.glass==='simple'?'Simple: blur only. The light rests at the top left and nothing bends.':'Solid: no glass. Opaque panes with a drawn edge.'):'Edge refraction needs a Chromium browser; this one shows the blur only, which is what Safari users of the app would see.';
  els.forEach(el=>{
   if(!on){el.style.removeProperty('backdrop-filter');el.style.removeProperty('-webkit-backdrop-filter');return}
   const w=Math.round(el.offsetWidth),h=Math.round(el.offsetHeight);if(!w||!h)return;
@@ -542,8 +576,8 @@ const calls=[
  '<b>Menus are see-through.</b> Thick glass at 88%; the opaque elevation step goes.',
  '<b>Refraction ships where it works.</b> Chromium bends the edge; Safari and Firefox keep the blur.',
  '<b>The light follows the pointer.</b> \u201cExpensive\u201d here means it looks the most premium, not that it costs much: one angle per pane, written at most once a frame, repaints a 1px ring on three or four elements with no layout, and stops when the pointer leaves.',
- '<b>Photos carry a tone.</b> A light or dark field on files, measured at upload, so floating controls adapt over them.',
- '<b>The tint stays on the selection.</b> Turn on Tinted panes above to see the other choice: the person\u2019s colour washes every pane, as the old recipe did, and the glass stops reading as the colour of what is behind it.'
+ '<b>Photos carry a tone.</b> A light or dark field on files, measured at upload, so floating controls adapt over them (when Adapt to photos is on).',
+ '<b>Each person controls the heavy parts.</b> Glass (Full, Simple, Solid) per device; Tint and Adapt to photos as switches on the account. Tint off is the default; on, it washes every pane in the person\u2019s colour.'
 ];
 document.getElementById('calls').innerHTML=calls.map(c=>`<li>${c}</li>`).join('');
 
