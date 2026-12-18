@@ -376,6 +376,13 @@ const { data: documents, refresh } = await useAsyncData(
 );
 
 // Delete document
+// Drafts publish from here (until 2026-12-17 only the upload form could).
+const { publish, publishing } = usePublishDocuments();
+const draftDocuments = computed(() => (status.value === "draft" ? (documents.value ?? []) : []) as any[]);
+const handlePublish = async (docs: any[]) => {
+  if (await publish(orgId.value, docs)) await refresh();
+};
+
 const handleDelete = async (id: string) => {
   if (!(await confirm({ title: "Delete this document?", confirmLabel: "Delete", destructive: true }))) return;
 
@@ -721,6 +728,7 @@ const handleBatchUploadComplete = async () => {
                   <DropdownMenuItem as-child><NuxtLink :to="docTo(doc)"><Icon name="lucide:eye" class="mr-2 h-4 w-4" />Open</NuxtLink></DropdownMenuItem>
                   <DropdownMenuItem data-testid="documents-phone-share" @select="shareDocument(doc)"><Icon name="lucide:link" class="mr-2 h-4 w-4" />Share link</DropdownMenuItem>
                   <DropdownMenuItem v-if="doc.file?.id" @select="downloadDocument(doc)"><Icon name="lucide:download" class="mr-2 h-4 w-4" />Download</DropdownMenuItem>
+                  <DropdownMenuItem v-if="doc.status === 'draft'" data-testid="documents-phone-publish" @select="handlePublish([doc])"><Icon name="lucide:send" class="mr-2 h-4 w-4" />Publish</DropdownMenuItem>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem class="text-destructive" @select="handleDelete(doc.id)"><Icon name="lucide:trash-2" class="mr-2 h-4 w-4" />Delete</DropdownMenuItem>
                 </StoragePhoneFileRow>
@@ -761,6 +769,7 @@ const handleBatchUploadComplete = async () => {
                 <DropdownMenuItem as-child><NuxtLink :to="docTo(doc)"><Icon name="lucide:eye" class="mr-2 h-4 w-4" />Open</NuxtLink></DropdownMenuItem>
                 <DropdownMenuItem data-testid="documents-phone-share" @select="shareDocument(doc)"><Icon name="lucide:link" class="mr-2 h-4 w-4" />Share link</DropdownMenuItem>
                 <DropdownMenuItem v-if="doc.file?.id" @select="downloadDocument(doc)"><Icon name="lucide:download" class="mr-2 h-4 w-4" />Download</DropdownMenuItem>
+                <DropdownMenuItem v-if="doc.status === 'draft'" data-testid="documents-phone-publish" @select="handlePublish([doc])"><Icon name="lucide:send" class="mr-2 h-4 w-4" />Publish</DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem class="text-destructive" @select="handleDelete(doc.id)"><Icon name="lucide:trash-2" class="mr-2 h-4 w-4" />Delete</DropdownMenuItem>
               </StoragePhoneFileRow>
@@ -995,6 +1004,22 @@ const handleBatchUploadComplete = async () => {
             </TooltipProvider>
           </div>
 
+          <!-- Drafts: members can't open these until they're published. -->
+          <div
+            v-if="draftDocuments.length"
+            class="ios-card t-bg-elevated mb-4 p-4 flex flex-wrap items-center justify-between gap-3"
+            data-testid="documents-drafts-bar"
+          >
+            <p class="text-sm t-text-secondary">
+              {{ draftDocuments.length === 1 ? "1 draft. Members can't open it" : `${draftDocuments.length} drafts. Members can't open them` }}
+              until {{ draftDocuments.length === 1 ? "it's" : "they're" }} published.
+            </p>
+            <AppButton :saving="publishing" saving-label="Publishing…" data-testid="documents-publish-all" @click="handlePublish(draftDocuments)">
+              <Icon name="lucide:send" />
+              {{ draftDocuments.length === 1 ? "Publish" : `Publish all ${draftDocuments.length}` }}
+            </AppButton>
+          </div>
+
           <!-- Document Tree -->
           <div class="ios-card t-bg-elevated overflow-hidden">
             <div class="p-6 border-b t-border-divider">
@@ -1035,6 +1060,7 @@ const handleBatchUploadComplete = async () => {
                   @cancel-edit="cancelEdit"
                   @toggle-select="toggleDocumentSelection"
                   @edit-document="openEditForDocument"
+                  @publish-document="(doc: any) => handlePublish([doc])"
                 />
               </div>
 

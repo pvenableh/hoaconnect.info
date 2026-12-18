@@ -56,6 +56,8 @@ vi.stubGlobal("onMounted", onMounted);
 vi.stubGlobal("usePhoneLayout", () => phone);
 vi.stubGlobal("useDeskLink", useDeskLink);
 vi.stubGlobal("useConfirm", () => ({ confirm: confirmMock }));
+const publishMock = vi.fn(async (..._a: unknown[]) => true);
+vi.stubGlobal("usePublishDocuments", () => ({ publish: publishMock, publishing: ref(false) }));
 vi.stubGlobal("useCreateIntent", () => {});
 vi.stubGlobal("useTabQuery", () => tab);
 vi.stubGlobal("useOrgNavigation", () => ({ buildOrgPath: (p: string) => `/demo${p}`, navigateToOrg: vi.fn() }));
@@ -187,6 +189,22 @@ describe("documents on a phone", () => {
     expect(confirmMock).toHaveBeenCalledTimes(1);
     expect(removeDoc).not.toHaveBeenCalled();
     w.unmount();
+  });
+
+  it("a draft's ⋯ has Publish, which hands that document to the publish helper; a published one has none", async () => {
+    let w = await mountPage();
+    expect(w.find("[data-testid=documents-phone-publish]").exists()).toBe(false);
+    w.unmount();
+    docs[0]!.status = "draft";
+    try {
+      w = await mountPage();
+      await w.get("[data-testid=documents-phone-publish]").trigger("click");
+      await flushPromises();
+      expect(publishMock).toHaveBeenCalledWith("org1", [expect.objectContaining({ id: "d1", title: "Bylaws" })]);
+      w.unmount();
+    } finally {
+      docs[0]!.status = "published";
+    }
   });
 
   it("Upload opens a sheet that uploads ONE file through a native input that takes photos", async () => {

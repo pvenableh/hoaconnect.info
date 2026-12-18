@@ -65,6 +65,7 @@ const g: Record<string, unknown> = {
   useCreateIntent: () => {},
   useTabQuery: () => ref("files"),
   useConfirm: () => ({ confirm: vi.fn(async () => true), prompt, alert }),
+  usePublishDocuments: () => ({ publish: vi.fn(async () => false), publishing: ref(false) }),
   useOrgNavigation: () => ({ buildOrgPath: (p: string) => p, navigateToOrg: vi.fn() }),
   useCommsBase: () => ({ managed: ref(false), base: ref("/c"), path: (s = "") => `/c${s}` }),
   useSelectedOrg: async () => ({ selectedOrgId: ref("org1"), currentOrg: ref({ organization: { id: "org1", name: "Elm Court", folder: "root" } }), isLoading: ref(false) }),

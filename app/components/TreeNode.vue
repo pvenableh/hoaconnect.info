@@ -51,6 +51,7 @@ const emit = defineEmits<{
   cancelEdit: [];
   toggleSelect: [id: string, doc: any];
   editDocument: [doc: any];
+  publishDocument: [doc: any];
 }>();
 
 const isExpanded = computed(() => props.node.expanded);
@@ -327,6 +328,18 @@ const displayDate = computed(() => {
         <!-- File Actions -->
         <template v-else>
           <AppButton
+            v-if="node.data?.status === 'draft'"
+            @click.stop="emit('publishDocument', node.data)"
+            variant="ghost"
+            size="icon-xs"
+            class="hover:t-bg-subtle"
+            title="Publish document"
+            aria-label="Publish document"
+            data-testid="tree-publish-document"
+          >
+            <Icon name="lucide:send" class="size-4 t-text-secondary" />
+          </AppButton>
+          <AppButton
             @click.stop="emit('editDocument', node.data)"
             variant="ghost"
             size="icon-xs"
@@ -391,6 +404,7 @@ const displayDate = computed(() => {
         @cancel-edit="emit('cancelEdit')"
         @toggle-select="(id, doc) => emit('toggleSelect', id, doc)"
         @edit-document="(doc) => emit('editDocument', doc)"
+        @publish-document="(doc) => emit('publishDocument', doc)"
       />
     </template>
   </div>

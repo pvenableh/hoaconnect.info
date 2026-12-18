@@ -228,7 +228,7 @@ const handleSubmit = async () => {
       emit("done", documentId);
     } catch (error) {
       console.error(error);
-      toast.error(unpublished.value ? "Uploaded, but publishing failed. It is saved as a draft. Upload again to publish it." : "Failed to upload document");
+      toast.error(unpublished.value ? "Uploaded, but publishing failed. It is saved as a draft: publish it from Drafts on the Documents page." : "Failed to upload document");
     }
   });
 };

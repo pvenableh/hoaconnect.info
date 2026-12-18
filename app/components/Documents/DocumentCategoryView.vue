@@ -162,6 +162,16 @@ const selectAllInCategory = (categoryId: string) => {
   selectedDocuments.value = newDocs;
 };
 
+// Drafts publish from here: one, the selection, or every draft listed.
+const { publish, publishing } = usePublishDocuments();
+const allDrafts = computed(() => (statusFilter.value === "draft" ? ((documents.value ?? []) as HoaDocument[]) : []));
+const selectedDrafts = computed(() => selectedDocumentsArray.value.filter((d: any) => d?.status === "draft"));
+const publishDocs = async (docs: HoaDocument[]) => {
+  if (!(await publish(orgId.value, docs as any))) return;
+  clearSelection();
+  await refreshDocuments();
+};
+
 const clearSelection = () => {
   selectedDocumentIds.value = new Set();
   selectedDocuments.value = new Map();
@@ -393,11 +403,35 @@ const getCategoryById = (id: string): HoaDocumentCategory | undefined => {
             <Icon name="heroicons:pencil-square" class="h-4 w-4 mr-1" />
             Edit
           </AppButton>
+          <AppButton
+            v-if="selectedDrafts.length"
+            variant="outline"
+            size="sm"
+            :saving="publishing"
+            saving-label="Publishing…"
+            data-testid="documents-publish-selected"
+            @click="publishDocs(selectedDrafts)"
+          >
+            <Icon name="lucide:send" class="h-4 w-4 mr-1" />
+            Publish
+          </AppButton>
           <AppButton variant="destructive" size="sm" @click="confirmBatchDelete">
             <Icon name="heroicons:trash" class="h-4 w-4 mr-1" />
             Delete
           </AppButton>
         </template>
+
+        <AppButton
+          v-else-if="allDrafts.length"
+          variant="outline"
+          :saving="publishing"
+          saving-label="Publishing…"
+          data-testid="documents-publish-all"
+          @click="publishDocs(allDrafts)"
+        >
+          <Icon name="lucide:send" class="h-4 w-4 mr-2" />
+          {{ allDrafts.length === 1 ? "Publish" : `Publish all ${allDrafts.length}` }}
+        </AppButton>
 
         <!-- Upload button -->
         <AppButton @click="showBatchUploadDialog = true">
@@ -495,6 +529,9 @@ const getCategoryById = (id: string): HoaDocumentCategory | undefined => {
               </div>
 
               <!-- Actions -->
+              <ActionButton v-if="doc.status === 'draft'" size="xs" title="Publish" data-testid="documents-publish-one" @click.stop="publishDocs([doc])">
+                <template #icon><Icon name="lucide:send" class="h-4 w-4" /></template>
+              </ActionButton>
               <ActionButton size="xs" title="Download" @click.stop="downloadDocument(doc)">
                 <template #icon><Icon name="heroicons:arrow-down-tray" class="h-4 w-4" /></template>
               </ActionButton>
@@ -603,6 +640,9 @@ const getCategoryById = (id: string): HoaDocumentCategory | undefined => {
               </div>
 
               <!-- Actions -->
+              <ActionButton v-if="doc.status === 'draft'" size="xs" title="Publish" data-testid="documents-publish-one" @click.stop="publishDocs([doc])">
+                <template #icon><Icon name="lucide:send" class="h-4 w-4" /></template>
+              </ActionButton>
               <ActionButton size="xs" title="Download" @click.stop="downloadDocument(doc)">
                 <template #icon><Icon name="heroicons:arrow-down-tray" class="h-4 w-4" /></template>
               </ActionButton>
