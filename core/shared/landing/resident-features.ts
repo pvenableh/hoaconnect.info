@@ -37,15 +37,21 @@ export const RESIDENT_FEATURES: readonly ResidentFeature[] = [
  * off or locked), like every tile.
  */
 export interface ResidentCallout extends ResidentFeature {
-  /** A question a resident might ask, shown in quotes. */
-  example: string;
+  /** Questions a resident might ask, shown in quotes one at a time (the first alone under reduced motion). */
+  examples: readonly string[];
 }
 export const RESIDENT_ASSISTANT: ResidentCallout = {
   key: "ai_ask",
   icon: "lucide:message-circle-question",
   name: "Ask the HOA",
   line: "Ask in your own words and get the answer from the community's own records, with where it came from.",
-  example: "Can I put a grill on my balcony?",
+  // Each needs the community's records read together, not one rule looked up.
+  examples: [
+    "I'm renovating my kitchen. Which hours can contractors work, and do I need to book the elevator?",
+    "Do I need board approval to replace my windows, and how long does it usually take?",
+    "Can I rent out my unit, and what do I have to file with the board first?",
+    "What happens if I'm late on dues, and when is my next payment due?",
+  ],
 };
 
 /** The Assistant callout for a community, or null when its Assistant is off or locked. */

@@ -21,6 +21,34 @@ const tiles = computed(() => residentFeatures(props.organization));
 const assistant = computed(() => residentAssistant(props.organization));
 const copy = computed(() => residentsCopy(props.organization));
 const action = computed(() => residentsAction(props.organization, props.slug, { signedIn: !!props.signedIn }));
+
+// The Assistant's example questions cross-fade one to the next. They share one
+// grid cell, so the tile is as tall as the longest and never jumps. The turn
+// waits while the tile is off screen, the tab is hidden, or a pointer or focus
+// is on it; under reduced motion the first question stays.
+const ASK_EVERY_MS = 4500;
+const asked = ref(0);
+const askEl = ref<HTMLElement | null>(null);
+let askTimer: ReturnType<typeof setInterval> | null = null;
+let askSeen = false;
+let askHeld = false;
+let askObserver: IntersectionObserver | null = null;
+const holdAsk = (on: boolean) => (askHeld = on);
+function askTick() {
+  const n = assistant.value?.examples.length ?? 0;
+  if (n > 1 && askSeen && !askHeld && !document.hidden) asked.value = (asked.value + 1) % n;
+}
+onMounted(() => {
+  if (!askEl.value || (assistant.value?.examples.length ?? 0) < 2) return;
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  askObserver = new IntersectionObserver(([e]) => (askSeen = !!e?.isIntersecting));
+  askObserver.observe(askEl.value);
+  askTimer = setInterval(askTick, ASK_EVERY_MS);
+});
+onBeforeUnmount(() => {
+  if (askTimer) clearInterval(askTimer);
+  askObserver?.disconnect();
+});
 </script>
 
 <template>
@@ -42,7 +70,12 @@ const action = computed(() => residentsAction(props.organization, props.slug, { 
     </ul>
     <div
       v-if="assistant"
+      ref="askEl"
       class="reveal landing-tile landing-residents__tile landing-residents__ask"
+      @pointerenter="holdAsk(true)"
+      @pointerleave="holdAsk(false)"
+      @focusin="holdAsk(true)"
+      @focusout="holdAsk(false)"
       :data-feature="assistant.key"
       data-testid="landing-residents-assistant"
     >
@@ -51,7 +84,15 @@ const action = computed(() => residentsAction(props.organization, props.slug, { 
         <p class="landing-residents__name landing-residents__ask-name">{{ assistant.name }}</p>
         <p class="landing-residents__line">{{ assistant.line }}</p>
       </div>
-      <p class="landing-residents__ask-example">“{{ assistant.example }}”</p>
+      <p class="landing-residents__ask-example">
+        <span
+          v-for="(q, i) in assistant.examples"
+          :key="i"
+          class="landing-residents__ask-q"
+          :class="{ 'is-on': i === asked }"
+          :aria-hidden="i === asked ? undefined : 'true'"
+        >“{{ q }}”</span>
+      </p>
     </div>
     <div class="reveal landing-residents__foot">
       <NuxtLink :to="action.to" class="landing-btn" data-testid="landing-residents-action">{{ action.label }}</NuxtLink>

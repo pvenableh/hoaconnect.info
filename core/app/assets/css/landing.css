@@ -1269,6 +1269,27 @@ html:is(.theme-modern-light, .theme-modern-dark) :is(.glass-widget__icon, .landi
 	line-height: 1.4;
 	color: var(--theme-text-primary);
 }
+/* The questions share one cell and cross-fade: the tile is as tall as the
+   longest, so nothing below it moves. */
+.landing-residents__ask-example {
+	display: grid;
+}
+.landing-residents__ask-q {
+	grid-area: 1 / 1;
+	opacity: 0;
+	visibility: hidden;
+	transition: opacity 600ms var(--ease-out, ease), visibility 0s linear 600ms;
+}
+.landing-residents__ask-q.is-on {
+	opacity: 1;
+	visibility: visible;
+	transition: opacity 600ms var(--ease-out, ease) 200ms, visibility 0s;
+}
+@media (prefers-reduced-motion: reduce) {
+	.landing-residents__ask-q {
+		transition: none;
+	}
+}
 @media (min-width: 768px) {
 	.landing-residents__ask {
 		display: grid;

@@ -82,8 +82,12 @@ as a paid option). The builder's preview draws it, so the admin sees the real pa
   `orgWithLockedKeys` and `featureIsOn`, so a locked feature never shows. At most eight; **fewer than three on
   and the section is not drawn.** (The plan's "announcements" has no feature key and is not listed.)
 - **Assistant callout**: "Ask the HOA" (`ai_ask`, off when `ai` is off or locked) is not a tile but one wide
-  tile under the grid: the icon, the name, its line and a question a resident might ask in quotes. Outside the
-  cap of eight, so it is never cut; shown only where the Assistant is on (2026-12-18).
+  tile under the grid: the icon, the name, its line and questions a resident might ask, in quotes. Four
+  questions that need the records read together (contractor hours and the elevator, window approval, renting,
+  late dues) cross-fade every 4.5 seconds in one cell, so the tile never changes height. The turn waits while
+  the tile is off screen, the tab is hidden, or a pointer or focus is on it; under reduced motion the first
+  stays, and screen readers hear only the one shown. Outside the cap of eight, so it is never cut; shown only
+  where the Assistant is on (2026-12-18).
 - **Words**: the label ("For every resident", or the community's own noun), title and line are the same on
   every site, with the name and noun filled in (`residentsCopy`).
 - **One button**: Resident login (signed out), Request access (signed in, not a member). A member never sees
