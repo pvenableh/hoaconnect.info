@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
-import { describe, expect, it } from "vitest";
-import { isChromiumUA, lensGeometry, lensOff } from "#core/app/composables/useGlassLens";
+import { describe, expect, it, vi } from "vitest";
+import { isChromiumUA, lensGeometry, lensOff, onGlassQueryChange } from "#core/app/composables/useGlassLens";
 
 const none = () => false;
 const full = () => {
@@ -32,5 +32,24 @@ describe("useGlassLens helpers", () => {
   it("sizes the capsule geometry", () => {
     expect(lensGeometry(40, 40)).toEqual({ key: "40x40", radius: 20, edge: 16, scale: 22 });
     expect(lensGeometry(300, 56).radius).toBe(28);
+  });
+});
+
+describe("onGlassQueryChange", () => {
+  it("re-runs when Reduce Transparency or Increase Contrast changes, until cleaned up", () => {
+    const lists = new Map<string, EventTarget>();
+    const spy = vi.spyOn(window, "matchMedia").mockImplementation((q: string) => {
+      if (!lists.has(q)) lists.set(q, new EventTarget());
+      return lists.get(q) as unknown as MediaQueryList;
+    });
+    const cb = vi.fn();
+    const off = onGlassQueryChange(cb);
+    lists.get("(prefers-reduced-transparency: reduce)")!.dispatchEvent(new Event("change"));
+    lists.get("(prefers-contrast: more)")!.dispatchEvent(new Event("change"));
+    expect(cb).toHaveBeenCalledTimes(2);
+    off();
+    lists.get("(prefers-contrast: more)")!.dispatchEvent(new Event("change"));
+    expect(cb).toHaveBeenCalledTimes(2);
+    spy.mockRestore();
   });
 });

@@ -10,6 +10,7 @@
  * (`data-adapt="off"`).
  */
 import { onBeforeUnmount, onMounted, type Ref } from "vue";
+import { onGlassQueryChange } from "./useGlassLens";
 
 export type PhotoTone = "light" | "dark";
 
@@ -62,6 +63,7 @@ export function useGlassTone(el: Ref<HTMLElement | null>) {
   };
 
   let observer: MutationObserver | null = null;
+  let unQuery: (() => void) | null = null;
   onMounted(() => {
     window.addEventListener("scroll", schedule, { passive: true, capture: true });
     window.addEventListener("resize", schedule, { passive: true });
@@ -71,12 +73,14 @@ export function useGlassTone(el: Ref<HTMLElement | null>) {
       attributes: true,
       attributeFilter: ["data-adapt", "data-glass", "data-a11y-solid", "class"],
     });
+    unQuery = onGlassQueryChange(schedule);
     schedule();
   });
   onBeforeUnmount(() => {
     window.removeEventListener("scroll", schedule, { capture: true });
     window.removeEventListener("resize", schedule);
     observer?.disconnect();
+    unQuery?.();
     if (frame) cancelAnimationFrame(frame);
     frame = 0;
   });

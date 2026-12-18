@@ -107,10 +107,27 @@ function filterFor(w: number, h: number): string {
   return id;
 }
 
+/**
+ * Call `cb` when Reduce Transparency or Increase Contrast is switched while the
+ * page is open. The CSS fallbacks follow at once, but an inline style a
+ * composable wrote does not. Returns the cleanup.
+ */
+export function onGlassQueryChange(cb: () => void): () => void {
+  if (typeof window.matchMedia !== "function") return () => {};
+  const lists = ["(prefers-reduced-transparency: reduce)", "(prefers-contrast: more)"].map((q) =>
+    window.matchMedia(q),
+  );
+  for (const l of lists) l.addEventListener?.("change", cb);
+  return () => {
+    for (const l of lists) l.removeEventListener?.("change", cb);
+  };
+}
+
 export function useGlassLens(el: Ref<HTMLElement | null>, options: { paused?: () => boolean } = {}) {
   let frame = 0;
   let resize: ResizeObserver | null = null;
   let mutate: MutationObserver | null = null;
+  let unQuery: (() => void) | null = null;
   const matches = (q: string) => typeof window.matchMedia === "function" && window.matchMedia(q).matches;
 
   function clear(pane: HTMLElement) {
@@ -154,12 +171,14 @@ export function useGlassLens(el: Ref<HTMLElement | null>, options: { paused?: ()
       attributes: true,
       attributeFilter: ["data-glass", "data-a11y-solid", "class"],
     });
+    unQuery = onGlassQueryChange(schedule);
     schedule();
   });
   if (options.paused) watch(options.paused, schedule);
   onBeforeUnmount(() => {
     resize?.disconnect();
     mutate?.disconnect();
+    unQuery?.();
     if (frame) cancelAnimationFrame(frame);
     frame = 0;
     if (el.value) clear(el.value);
