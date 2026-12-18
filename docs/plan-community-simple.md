@@ -1,6 +1,6 @@
 # Plan — Community, made simple
 
-> Drafted 2026-12-18 on `main` at `48efe017`. Status: **waiting for Peter's go-ahead and the §6 answers.**
+> Drafted 2026-12-18 on `main` at `48efe017`. Status: **ready to run; every §6 question is decided.** Phase 1 may run beside the Liquid Glass v2 plan; Phases 2 and 3 wait for it (§7).
 > Written to be run by a conductor session that hands each package to a nested session (§7).
 >
 > Companions: [spec-capability-nav.md](spec-capability-nav.md) (the registry every nav surface reads),
@@ -89,8 +89,9 @@ They are §6 question 1.
 - **Documents:** the published library, as today.
 - **Governing documents:** the recorded declaration, by-laws and amendments, word for word, with its search.
   Its review, audit and upload pages stay where they are, reached from this tab.
-- **House rules:** today's Rules, with the by-law and CC&R categories retired from the picker (existing rows
-  keep showing; see §6 question 2).
+- **House rules:** today's Rules, with the By-laws and CC&Rs categories removed (`GOVERNANCE_CATEGORIES` in
+  `useGovernance.ts`), leaving Rules, Policies and Guidelines. No community has an entry in either
+  (counted 2026-12-18), so nothing moves.
 - **Files:** today's Storage, for admins and whoever holds the Documents grant.
 - One search box over the first three tabs, results labelled by tab.
 - Posted financial reports and meeting minutes stay in Money and Meetings; Library links to them rather than
@@ -170,11 +171,10 @@ Each is one nested session, committed to local `main` when its checks pass.
 
 ---
 
-## 6. Questions for Peter
+## 6. Decided (Peter, 2026-12-18)
 
 1. **Names.** Meetings · Decisions · Email · Library · Board. **Decided 2026-12-18: yes, as listed** (Email's own name is question 4).
-2. **By-laws and CC&Rs in Rules.** Recommended: stop offering those two categories for new house rules and
-   leave existing rows showing. The alternative is to move them into Governing documents by hand per community.
+2. **By-laws and CC&Rs in Rules.** **Decided 2026-12-18: remove both categories.** No entry uses them.
 3. **Pages.** **Decided 2026-12-18: stays its own page**, shown only when the feature is on.
 4. **Email.** **Decided 2026-12-18: stays Email.**
 
@@ -182,17 +182,38 @@ Each is one nested session, committed to local `main` when its checks pass.
 
 ## 7. Running it
 
-The conductor runs packages in order, one nested session each, and does not ask between packages. It stops
-only for: a schema or Directus permission apply, and a design call the spec gives no recommendation for.
-Per package: route-specific checks only; the full suite and typecheck once, in 3.3. Commit to local `main`;
-never push. No seed, walk or script may email 1033 Lenox.
+### 7.1 Beside the Liquid Glass v2 plan
 
-**Kickoff prompt**
+`docs/plan-liquid-glass-v2.md` runs on local `main` in the main folder and owns, until it closes:
+`app/components/App/Rail.vue`, the top bar, `earnest-ui.css`, `rail.css`, `landing.css`, the menu, popover,
+dialog and sheet wrappers, `scripts/audit-contrast-pairs.ts` and `tests/components/calm-shell.test.ts`.
+
+| Phase | When | Where |
+|---|---|---|
+| 1 (the two faults) | Now, beside the glass plan. It touches the Board Room, the Roster page and one registry path, none of which the glass plan names | Its own worktree on branch `community-simple-p1`, cut from `main`; merged to local `main` when 1.3 passes |
+| 2 and 3 (tabs, merges, the shell) | After the glass plan's P10 is committed. The tab strip is built from the finished material, 2.x restyles pages P5 to P8 are sweeping, and 3.1 changes the rail | Local `main`, or a worktree if anything else is running |
+
+Two conductors must never share one folder: a commit runs `audit:all` over the whole tree and stages
+whatever is there, so one plan's half-done work fails or leaks into the other's commit.
+
+### 7.2 Rules
+
+The conductor runs its packages in order, one nested session each, and does not ask between packages. It
+stops only for: a schema or Directus permission apply, and a design call the spec gives no recommendation
+for. Per package: route-specific checks only; the full suite and typecheck once, in 3.3. Never push. No
+seed, walk or script may email 1033 Lenox. Models: 1.1 and 2.5 on Opus 5.5 or Fable 5.2; the rest may
+run on Sonnet 5.5.
+
+### 7.3 Start sentences
+
+**Phase 1 (now):**
 
 ```
-You are the conductor for docs/plan-community-simple.md. Read it and docs/spec-capability-nav.md,
-docs/spec-calm-shell.md and docs/ux-standards.md. Run the packages in §4 in order, each in its own nested
-session with a brief naming its files and its "Done when". Check each result yourself before the next.
-Stop only for what §7 reserves for Peter. Commit to local main; do not push. When done, report what
-shipped, what was left, and anything Peter must do by hand.
+You are the conductor for docs/plan-community-simple.md. Read it, then run Phase 1 (packages 1.1 to 1.3) in order, each in its own nested session, in a new worktree on branch community-simple-p1 cut from main; touch none of the files §7.1 says the glass plan owns; merge to local main when 1.3 passes, never pushing.
+```
+
+**Phases 2 and 3 (after the glass plan's P10):**
+
+```
+You are the conductor for docs/plan-community-simple.md. Confirm docs/plan-liquid-glass-v2.md shows P10 done, read docs/spec-community-simple.md, then run packages 2.1 to 3.3 in order, each in its own nested session, on local main, never pushing.
 ```
