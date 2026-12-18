@@ -40,6 +40,7 @@ import { uploadExternalId } from "#core/shared/bank/statement-import";
 import { createAs } from "#core/server/utils/create-as";
 import { guardBank } from "#core/server/utils/bank";
 import { payeeKey } from "#core/shared/bank/payee-key";
+import { classifyAfterImport } from "#core/server/utils/payee-classify";
 import {
   IMPORT_FIELDS, fileStatement, importClientKey, importOut, pastBooksGate, preparedOut, prepareStatement, readStatementUpload, refusePast, statementSpecs, storedRowsOf,
 } from "#core/server/utils/past-books";
@@ -166,5 +167,7 @@ export default defineEventHandler(async (event) => {
   // 4. Imported.
   const done = { ...fields, ...filed, state: "imported", row_count: already + drafts.length };
   await guardBank(() => d.request(updateItem("bank_statement_imports" as any, importId, done as any, { fields: ["id"] } as any)));
+  // The assistant looks at new payees when the community set it to automatic; never fails the import.
+  await classifyAfterImport(orgId, drafts.length);
   return { import: importOut({ ...row, ...done, id: importId, account: accountId }), written: drafts.length, already: false };
 });

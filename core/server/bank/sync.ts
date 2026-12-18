@@ -48,6 +48,7 @@ import { featureOn } from "#core/shared/finance/levels";
 import { CONNECTION_SECRET_FIELDS, withConnection, type SealedConnectionRow } from "#core/server/connections/call";
 import { isMutationDuringPagination } from "#core/server/connections/plaid";
 import { payeeKey } from "#core/shared/bank/payee-key";
+import { classifyAfterImport } from "#core/server/utils/payee-classify";
 import { demoBankExternalId } from "#core/shared/bank/demo-ids";
 import type { ConnectionKeys } from "#core/server/utils/connection-secrets";
 
@@ -437,6 +438,8 @@ export async function runSync(row: SyncRow, opts: SyncOptions & { manual?: boole
       { ...row, syncing_since: at, last_attempt_at: at },
       { ...opts, releaseLock: true, ...(opts.manual ? { refresh: ["transactions", "balance"] as const } : {}) }
     );
+    // The assistant looks at new payees when the community set it to automatic; never fails the sync.
+    await classifyAfterImport(orgIdOf(row), result.created);
     return { ran: true, result };
   } catch (e) {
     // Released here; a release that fails too leaves a lock the next run takes over once stale.
