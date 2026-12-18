@@ -188,6 +188,9 @@ section.stagewrap{border:0;padding-top:8px}
 .rt .t-bar,.rt .t-rail,.rt .t-toast,.rt .t-dlg{background:var(--w-el)}
 .rt .t-rail::before{display:none}
 .rt .lg{background:var(--lg-ground)}
+/* Tinted panes: the person's colour across every pane, as .glass-surface drew it before Material V2 */
+.tint .t-bar,.tint .t-rail,.tint .t-toast,.tint .t-menu,.tint .t-dlg,.tint .lg{background-image:linear-gradient(135deg,hsl(var(--th) 100% 60%/.16),hsl(var(--th) 100% 50%/.06) 50%,hsl(calc(var(--th) + 35) 100% 55%/.12))}
+.win{--th:195}
 .rt .p-edge{background:linear-gradient(var(--w-bg) 55%,transparent)}
 .rt .t-scrim,.rt .p-scrim{background:rgb(0 0 0/.6)}
 @media(prefers-reduced-motion:reduce){.lg,.p-rail .lens,.press{transition:none}.press:active{scale:1}}
@@ -230,6 +233,7 @@ ul.calls{padding-left:20px;margin:16px 0 0}ul.calls li{margin-bottom:12px;max-wi
     <label class="chk"><input type="checkbox" id="optScroll" checked> Scroll</label>
     <label class="chk"><input type="checkbox" id="optLens" checked> Edge refraction</label>
     <label class="chk"><input type="checkbox" id="optAdapt" checked> Adaptive over photos</label>
+    <label class="chk"><input type="checkbox" id="optTint"> Tinted panes</label>
     <label class="chk"><input type="checkbox" id="optRT"> Reduce Transparency</label>
   </div>
   <div class="stage" id="stage"></div>
@@ -263,8 +267,8 @@ ul.calls{padding-left:20px;margin:16px 0 0}ul.calls li{margin-bottom:12px;max-wi
         <thead><tr><th>Thickness</th><th>Fill light / dark</th><th>Blur</th><th>Wears it</th></tr></thead>
         <tbody>
           <tr><td>Clear</td><td>30% / 38%</td><td>3px + refraction</td><td>Glyph-only controls over photos, with the adaptive switch</td></tr>
-          <tr><td>Regular</td><td>62% / 68%</td><td>10px + refraction</td><td>Rail, floating top controls, toasts, segmented thumb</td></tr>
-          <tr><td>Thick</td><td>88% / 88%</td><td>24px</td><td>Menus, popovers, selects, dialogs, sheets, Spotlight</td></tr>
+          <tr><td>Regular</td><td>62% / 68%</td><td>10px + refraction</td><td>Rail, floating top controls, segmented thumb: glyphs and primary labels only</td></tr>
+          <tr><td>Thick</td><td>88% / 88%</td><td>24px</td><td>Menus, popovers, selects, toasts, dialogs, sheets, Spotlight; muted text shows as secondary</td></tr>
         </tbody>
       </table></div>
     </div>
@@ -301,7 +305,7 @@ ul.calls{padding-left:20px;margin:16px 0 0}ul.calls li{margin-bottom:12px;max-wi
 </div></section>
 
 <section><div class="wrap">
-  <h2>Calls for you</h2>
+  <h2>Decisions, 18 December</h2>
   <ul class="calls" id="calls"></ul>
 </div></section>
 
@@ -364,7 +368,7 @@ function win(kind){
    :`<div class="p-edge"></div>
      <div class="p-top"><button class="cap-g round lg press glassctl" aria-label="Search">${svg('search')}</button><div class="word">HOA<i>Connect</i></div><div class="sp"></div><button class="cap-g lg press glassctl" data-new>${svg('plus')}New</button><div class="av">AA</div></div>
      <div class="rail p-rail lg glassctl" data-rail><span class="lens"></span>${rail}</div>
-     <div class="toast p-toast lg glassctl">${toast}</div>
+     <div class="toast p-toast lg lg--thick glassctl">${toast}</div>
      <div class="menu p-menu lg lg--thick" hidden>${menuItems}</div>
      <div class="scrim p-scrim"><div class="dlg p-dlg lg lg--thick">${dlg}</div></div>`}
  </div></div>`;
@@ -375,17 +379,17 @@ const wins=[...stage.querySelectorAll('.win')];
 const pwin=wins[1];
 
 /* ---- options ---- */
-const opt={dark:false,bg:'photos',scroll:true,lens:true,adapt:true,rt:false};
+const opt={dark:false,bg:'photos',scroll:true,lens:true,adapt:true,rt:false,tint:false};
 const setPressed=(sel,el)=>document.querySelectorAll(sel).forEach(b=>b.setAttribute('aria-pressed',b===el));
 function apply(){
- wins.forEach(w=>{w.classList.toggle('dk',opt.dark);w.classList.toggle('rt',opt.rt);w.classList.toggle('flat',opt.bg==='flat');w.classList.toggle('page',opt.bg==='page')});
+ wins.forEach(w=>{w.classList.toggle('dk',opt.dark);w.classList.toggle('rt',opt.rt);w.classList.toggle('tint',opt.tint);w.classList.toggle('flat',opt.bg==='flat');w.classList.toggle('page',opt.bg==='page')});
  applyLens();tone();
 }
 document.getElementById('mLight').onclick=e=>{opt.dark=false;setPressed('#mLight,#mDark',e.currentTarget);apply()};
 document.getElementById('mDark').onclick=e=>{opt.dark=true;setPressed('#mLight,#mDark',e.currentTarget);apply()};
 document.querySelectorAll('[data-bg]').forEach(b=>b.onclick=()=>{opt.bg=b.dataset.bg;setPressed('[data-bg]',b);apply()});
 const ck=(id,k)=>{const el=document.getElementById(id);el.onchange=()=>{opt[k]=el.checked;apply()}};
-ck('optScroll','scroll');ck('optLens','lens');ck('optAdapt','adapt');ck('optRT','rt');
+ck('optScroll','scroll');ck('optLens','lens');ck('optAdapt','adapt');ck('optRT','rt');ck('optTint','tint');
 
 /* ---- synced scrolling ---- */
 const feeds=wins.map(w=>w.querySelector('.feed'));
@@ -492,7 +496,7 @@ function applyLens(){
    const r=Math.min(h/2,w/2),edge=Math.min(16,h/2);
    defs.insertAdjacentHTML('beforeend',`<filter id="${id}" x="0" y="0" width="${w}" height="${h}" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB"><feImage href="${lensMap(w,h,r,edge)}" x="0" y="0" width="${w}" height="${h}" result="m"/><feDisplacementMap in="SourceGraphic" in2="m" scale="${Math.round(h*.55)}" xChannelSelector="R" yChannelSelector="G"/></filter>`);}
   const clear=el.classList.contains('lg--clear');
-  const f=`url(#${id}) blur(${clear?3:10}px) saturate(180%) brightness(var(--lg-bright))`;
+  const f=`url(#${id}) blur(${clear?3:el.classList.contains('lg--thick')?24:10}px) saturate(180%) brightness(var(--lg-bright))`;
   el.style.backdropFilter=f;el.style.webkitBackdropFilter=f;
  });
 }
@@ -534,12 +538,12 @@ const steps=[
 document.getElementById('steps').innerHTML=steps.map((s,i)=>`<li><span>${i+1}</span><div><b>${s[0]}</b>${s[1]}</div></li>`).join('');
 
 const calls=[
- '<b>The top bar.</b> Float the controls as capsules over a scroll-edge fade (proposed), or keep a bar and only change its material. Floating is what iOS 26 does and what reads as new; a bar is the safer change for admins who scan a dense page.',
- '<b>See-through menus.</b> Thick glass at 88% (proposed) shows the page moving behind a menu. The opaque menus were a deliberate call (\u201cthe whole point of an elevation step is that you can see it\u201d); this reverses it.',
- '<b>Refraction in Chromium only.</b> Ship the bending edge where it works and let Safari keep the blur (proposed), or hold it back so every browser looks the same.',
- '<b>The light follows the pointer.</b> On (proposed) or a fixed top-left light everywhere. On a desktop the moving rim is the most \u201cexpensive\u201d detail and also the most noticeable.',
- '<b>Photo tone at upload.</b> Adaptive controls need each image to carry a light or dark tone. That is a field on files and a small step in the upload pipeline (a schema apply), so it waits for your go-ahead.',
- '<b>The tint.</b> Today Tint on puts the person\u2019s colour on the selected lens and in the solid fallback. The proposal keeps that and adds nothing else; the glass itself stays neutral, as on iOS. Say if you want the panes tinted too.'
+ '<b>The top bar floats.</b> Capsules for search, New and the avatar over a scroll-edge fade.',
+ '<b>Menus are see-through.</b> Thick glass at 88%; the opaque elevation step goes.',
+ '<b>Refraction ships where it works.</b> Chromium bends the edge; Safari and Firefox keep the blur.',
+ '<b>The light follows the pointer.</b> \u201cExpensive\u201d here means it looks the most premium, not that it costs much: one angle per pane, written at most once a frame, repaints a 1px ring on three or four elements with no layout, and stops when the pointer leaves.',
+ '<b>Photos carry a tone.</b> A light or dark field on files, measured at upload, so floating controls adapt over them.',
+ '<b>The tint stays on the selection.</b> Turn on Tinted panes above to see the other choice: the person\u2019s colour washes every pane, as the old recipe did, and the glass stops reading as the colour of what is behind it.'
 ];
 document.getElementById('calls').innerHTML=calls.map(c=>`<li>${c}</li>`).join('');
 
