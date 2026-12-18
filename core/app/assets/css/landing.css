@@ -918,7 +918,8 @@ html:is(.theme-modern-light, .theme-modern-dark) :is(.glass-widget__icon, .landi
 }
 
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
-	html:is(.theme-modern-light, .theme-modern-dark) :is(.landing-btn-outline, .page-btn, .landing-icon-disc),
+	html:is(.theme-modern-light, .theme-modern-dark) :is(.landing-btn-outline, .page-btn),
+	html:is(.theme-modern-light, .theme-modern-dark) .landing-icon-disc,
 	html:is(.theme-modern-light, .theme-modern-dark) [role="dialog"]:has(#landing-inquiry-form) :is(input:not([type="hidden"]), textarea) {
 		-webkit-backdrop-filter: none;
 		backdrop-filter: none;
