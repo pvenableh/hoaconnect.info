@@ -241,11 +241,12 @@ watchEffect(() => {
   // here (the clean-root dashboard / member preview, in the `auth` layout), that
   // layout owns the <html> theme — forcing it here would register a second,
   // competing class and reset the light/dark mode to its default.
-  if (isWorkspaceUser.value) return;
-  const style = organization.value?.settings?.theme;
-  if (style && VALID_LANDING_STYLES.includes(style)) {
-    forceThemeStyle(style, landingMode.value);
-  }
+  if (isWorkspaceUser.value || !organization.value) return;
+  // No look chosen yet is Classic, as on the apex landing and the public pages
+  // (useCommunitySiteTheme): left without a look class, the page missed every
+  // look's rules and drew the bare pill buttons.
+  const style = organization.value.settings?.theme;
+  forceThemeStyle(VALID_LANDING_STYLES.includes(style) ? style : "classic", landingMode.value);
 });
 
 // Check if account is expired (not free and subscription is expired/canceled)
