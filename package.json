@@ -221,6 +221,7 @@
     "digest:worker": "dotenv -- tsx --import ./scripts/lib/worker-loader.mjs scripts/notification-digest-worker.ts",
     "billing:worker": "dotenv -- tsx --import ./scripts/lib/worker-loader.mjs scripts/billing-worker.ts",
     "backfill:notifications": "dotenv -- tsx scripts/backfill-notifications.ts",
+    "backfill:payee-keys": "dotenv -- tsx scripts/backfill-payee-keys.ts",
     "backfill:allocations": "dotenv -- tsx scripts/backfill-payment-allocations.ts",
     "check:books": "dotenv -- tsx scripts/check-books.ts",
     "route:payouts": "dotenv -- tsx scripts/route-payouts.ts",
