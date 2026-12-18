@@ -172,11 +172,10 @@ Each is one nested session, committed to local `main` when its checks pass.
 
 ## 6. Questions for Peter
 
-1. **Names.** Meetings · Decisions · Email · Library · Board. Change any?
+1. **Names.** Meetings · Decisions · Email · Library · Board. **Decided 2026-12-18: yes, as listed** (Email's own name is question 4).
 2. **By-laws and CC&Rs in Rules.** Recommended: stop offering those two categories for new house rules and
    leave existing rows showing. The alternative is to move them into Governing documents by hand per community.
-3. **Pages.** Recommended: stays its own page, shown only when the feature is on. The alternative is a tab
-   of Library.
+3. **Pages.** **Decided 2026-12-18: stays its own page**, shown only when the feature is on.
 4. **Email.** Does it stay named Email, or become Announcements now that the announcements page is retired?
 
 ---
