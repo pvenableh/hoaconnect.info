@@ -12,6 +12,7 @@
  * same business the plan behind it is.
  */
 
+// allow-ai-access: a meeting room, no model call; the admin-or-seat gate covers it and the assistant is not needed.
 import { listLiveSessions } from "#core/server/utils/director-sessions";
 
 export default defineEventHandler(async (event) => {
@@ -29,7 +30,6 @@ export default defineEventHandler(async (event) => {
   if (!allowed) {
     throw createError({ statusCode: 403, message: "Admin or board access required" });
   }
-  await requireAiAccess(event, "director", orgId);
 
   return { sessions: await listLiveSessions(orgId) };
 });

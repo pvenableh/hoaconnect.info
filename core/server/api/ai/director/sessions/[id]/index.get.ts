@@ -18,9 +18,10 @@
  *
  * Query: orgId (required), since (optional revision the caller already has).
  *
- * Gated like the plan endpoint: org admins and seated board members.
+ * Admin or seated board member; the assistant is not needed.
  */
 
+// allow-ai-access: a meeting room, no model call; the admin-or-seat gate covers it and the assistant is not needed.
 import { loadSession, loadPlanSteps } from "#core/server/utils/director-sessions";
 
 export default defineEventHandler(async (event) => {
@@ -41,7 +42,6 @@ export default defineEventHandler(async (event) => {
   if (!allowed) {
     throw createError({ statusCode: 403, message: "Admin or board access required" });
   }
-  await requireAiAccess(event, "director", orgId);
 
   // `loadSession` re-checks the org itself — a session id is a bare uuid in a
   // URL, and being an admin somewhere is not being an admin here.

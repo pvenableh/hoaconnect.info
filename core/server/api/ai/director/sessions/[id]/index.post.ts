@@ -16,9 +16,10 @@
  *   activity  { stepId?, label? } — report a decision made on a step
  *   end       — close the meeting (host only)
  *
- * Gated like the plan endpoint: org admins and seated board members.
+ * Admin or seated board member; the assistant is not needed.
  */
 
+// allow-ai-access: a meeting room, no model call; the admin-or-seat gate covers it and the assistant is not needed.
 import { readUsers } from "@directus/sdk";
 import {
   endDirectorSession,
@@ -62,7 +63,6 @@ export default defineEventHandler(async (event) => {
   if (!allowed) {
     throw createError({ statusCode: 403, message: "Admin or board access required" });
   }
-  await requireAiAccess(event, "director", orgId);
 
   const session = await loadSession(sessionId, orgId);
   if (!session) throw createError({ statusCode: 404, message: "Session not found" });

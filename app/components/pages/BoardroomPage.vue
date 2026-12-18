@@ -47,9 +47,18 @@ const orgId = computed(() => selectedOrgId.value || "");
 const { buildOrgPath } = useOrgNavigation();
 const { user } = useDirectusAuth();
 const layer = useDirectorLayer();
-// A seat outside the `director` audience reaches this page from the Board nav:
-// say why it is empty rather than showing a heading and nothing else.
-const { ready: aiReady } = useAiAccess();
+// Convening needs only an admin or a seat; the assistant is for Draft alone.
+const { isAdminOfCurrentDomain, isBoardMemberOfCurrentDomain } = useCurrentDomainAccess();
+const canConvene = computed(() => !!(isAdminOfCurrentDomain.value || isBoardMemberOfCurrentDomain.value));
+const draftOff = computed(() =>
+  layer.enabled.value
+    ? undefined
+    : {
+        reason: "Drafting with the assistant is off for you.",
+        // Only an admin can open Setup.
+        href: isAdminOfCurrentDomain.value ? buildOrgPath("/admin/settings/organization?tab=modules") : null,
+      }
+);
 const room = useBoardroomSession(orgId);
 const minutes = useBoardroomMinutes(orgId);
 
@@ -212,12 +221,18 @@ watch(room.remoteSteps, (next) => {
   if (next && plan.value) plan.value = { ...plan.value, steps: next };
 });
 
+// Rooms do not need the assistant; the decision records do.
+watch(
+  orgId,
+  (id) => {
+    if (id) void room.listLive();
+  },
+  { immediate: true }
+);
 watch(
   [orgId, () => layer.enabled.value],
   ([id, enabled]) => {
-    if (!id || !enabled) return;
-    void room.listLive();
-    void minutes.refresh();
+    if (id && enabled) void minutes.refresh();
   },
   { immediate: true }
 );
@@ -232,7 +247,7 @@ watch(
       :last-activity="room.lastActivity.value"
       :busy="room.busy.value"
       :title="room.session.value ? room.session.value.title : null"
-      :can-convene="layer.enabled.value"
+      :can-convene="canConvene"
       @convene="convene"
       @leave="leaveMeeting"
       @end="endMeeting"
@@ -242,25 +257,17 @@ watch(
       {{ room.error.value }}
     </p>
 
-    <AppEmptyState
-      v-if="aiReady && !layer.enabled.value"
-      icon="lucide:gavel"
-      title="The Director isn't on for you"
-      description="Agendas, plans and minutes drafted by the assistant are limited to the people your community chose. An administrator can change who under Setup, Features."
-      data-boardroom-off
-    />
-
     <template v-for="part in parts" :key="part">
       <BoardroomLiveSessions v-if="part === 'live'" :sessions="otherLive" :busy="room.busy.value" @join="joinLive" />
 
       <template v-else-if="part === 'agenda'">
         <BoardroomAgenda
-          v-if="layer.enabled.value"
           v-model:subject="subject"
           v-model:topic="topic"
           :busy="drafting"
           :has-plan="!!plan"
           :cached="plan?.cached"
+          :draft-off="draftOff"
           @draft="draft(false)"
           @redraft="draft(true)"
         />

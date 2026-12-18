@@ -254,7 +254,7 @@ describe("a null policy", () => {
 });
 
 describe("a null policy and the Director", () => {
-  const rooms = async () => (await import("#core/server/api/ai/director/sessions/index.get")).default as any;
+  const rooms = async () => (await import("#core/server/api/ai/director/minutes/index.get")).default as any;
   const get = () => ({ context: {}, __query: { orgId: A } }) as any;
 
   it("a seated board member keeps it", async () => {
@@ -263,6 +263,21 @@ describe("a null policy and the Director", () => {
     const enrollment = await import("#core/server/utils/channel-enrollment");
     vi.stubGlobal("isCallerActiveBoardMember", enrollment.isCallerActiveBoardMember);
     await expect((await rooms())(get())).resolves.toBeDefined();
+  });
+
+  it("convening a room does not need the Director", async () => {
+    orgs[A]!.modules = { ai_director: false };
+    memberships = [boardMember(A)];
+    await loadGates();
+    const enrollment = await import("#core/server/utils/channel-enrollment");
+    vi.stubGlobal("isCallerActiveBoardMember", enrollment.isCallerActiveBoardMember);
+    vi.stubGlobal("requireAuthenticatedUser", async () => ({ userId: ME }));
+    const convene = (await import("#core/server/api/ai/director/sessions/index.post")).default as any;
+    // A seat gets past the gate; the sessions collections are not provisioned here, so no id comes back.
+    await expect(convene({ context: {}, __body: { orgId: A } })).resolves.toMatchObject({ provisioned: false });
+    // The Director's own routes still refuse.
+    const minutes = (await import("#core/server/api/ai/director/minutes/index.get")).default as any;
+    await expect(minutes({ context: {}, __query: { orgId: A } })).rejects.toMatchObject({ statusCode: 403 });
   });
 
   it("a manager and an owner still do not", async () => {

@@ -19,6 +19,8 @@ const props = defineProps<{
   /** A plan is already on the table for this subject. */
   hasPlan?: boolean;
   cached?: boolean;
+  /** Set when the assistant is off for this person: Draft is disabled and this says why. `href` is null for a seat who cannot open Setup. */
+  draftOff?: { reason: string; href: string | null };
 }>();
 
 const emit = defineEmits<{
@@ -77,11 +79,11 @@ const topicModel = computed({
         type="text"
         placeholder="Anything specific? e.g. the pool resurfacing bids"
         class="flex-1 rounded-md glass-field px-4 py-2 text-sm focus:outline-none t-focus-ring"
-        @keydown.enter="!busy && emit('draft')"
+        @keydown.enter="!busy && !draftOff && emit('draft')"
       />
       <!-- Opening a briefing already written is free (the route serves its six-hour copy). -->
       <AiSpendMark v-if="!hasPlan || cached !== true" />
-      <AppButton class="shrink-0" :disabled="busy" @click="emit('draft')">
+      <AppButton class="shrink-0" :disabled="busy || !!draftOff" @click="emit('draft')">
         <Icon
           :name="busy ? 'i-lucide-loader-2' : 'i-lucide-list-checks'"
           class="w-4 h-4"
@@ -91,6 +93,15 @@ const topicModel = computed({
       </AppButton>
     </div>
 
+    <p v-if="draftOff" class="mt-2 text-xs t-text-muted" data-boardroom-draft-off>
+      {{ draftOff.reason }}
+      <template v-if="draftOff.href">
+        An administrator can turn it on in
+        <NuxtLink :to="draftOff.href" class="t-text-accent underline underline-offset-2">Setup › Features</NuxtLink>.
+      </template>
+      <template v-else>Ask an administrator to turn it on in Setup › Features.</template>
+    </p>
+
     <p v-if="hasPlan" class="mt-2 text-[11px] t-text-muted flex items-center gap-2 flex-wrap">
       <span v-if="cached">
         This briefing was already written, so reopening it cost nothing.
@@ -99,7 +110,7 @@ const topicModel = computed({
       <button
         type="button"
         class="inline-flex items-center gap-1 underline underline-offset-2 hover:t-text disabled:opacity-50"
-        :disabled="busy"
+        :disabled="busy || !!draftOff"
         @click="emit('redraft')"
       >
         <Icon name="i-lucide-refresh-cw" class="w-3 h-3" />

@@ -10,7 +10,7 @@
 import type { BoardroomAttendee, BoardroomActivity } from "#core/app/composables/useBoardroomSession";
 
 const props = withDefaults(defineProps<{
-  /** False for someone the community keeps off the Director: no new meeting. */
+  /** False for someone who is neither an admin nor a seat: no new meeting. */
   canConvene?: boolean;
   live?: boolean;
   isHost?: boolean;

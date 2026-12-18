@@ -13,9 +13,10 @@
  * Body: { orgId, title?, scopeType?, entityType?, entityId?, subject?, topic?,
  *         planId?, viewOnly? }
  *
- * Gated like the plan endpoint: org admins and seated board members.
+ * Admin or seated board member; the assistant is not needed.
  */
 
+// allow-ai-access: a meeting room, no model call; the admin-or-seat gate covers it and the assistant is not needed.
 import { readUsers } from "@directus/sdk";
 import {
   createDirectorSession,
@@ -49,7 +50,6 @@ export default defineEventHandler(async (event) => {
   if (!allowed) {
     throw createError({ statusCode: 403, message: "Admin or board access required" });
   }
-  await requireAiAccess(event, "director", orgId);
 
   // The host's name rides on the attendee entry so the room can say who is at
   // the table without every follower resolving user ids of their own.
