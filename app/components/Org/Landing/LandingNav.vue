@@ -4,12 +4,14 @@
   Picks the nav surface off the active landing theme (the same themeState.style
   that writes html.theme-*):
     • modern          → floating macOS dock (responsive, all viewports)
-    • classic / luxury → a sticky editorial HEADER (imitates 1033lenox.com): an
-                         avatar on the left (→ resident portal when signed in,
-                         → login otherwise), the centered org logo, and a
-                         notifications + menu cluster on the right. It is a SOLID
-                         bar in the document flow — the hero begins beneath it,
-                         not behind it — and retracts on scroll-down.
+    • classic / luxury → a sticky editorial HEADER (imitates 1033lenox.com): the
+                         centered org logo and, on the right, the avatar
+                         (→ resident portal when signed in, → login otherwise).
+                         No menu and no notifications: the public site's only
+                         links are the login and the public pages, which the
+                         footer lists. It is a SOLID bar in the document flow —
+                         the hero begins beneath it, not behind it — and
+                         retracts on scroll-down.
 
   The centered logo is dynamic: an uploaded SVG is inlined so its paths animate a
   color-fill (like 1033's NewLogo); a raster (PNG, ideally transparent) renders
@@ -40,19 +42,8 @@
           isScrolled ? 'landing-header--scrolled' : '',
         ]"
       >
-        <!-- Left: avatar → portal when signed in, else a login entry point. -->
-        <div class="flex items-center shrink-0">
-          <OrgLandingAvatar v-if="user" :user="user" />
-          <a
-            v-else
-            href="/auth/login"
-            class="landing-glass-btn landing-round w-10 h-10"
-            aria-label="Log in"
-            title="Log in"
-          >
-            <Icon name="lucide:user" class="w-5 h-5" />
-          </a>
-        </div>
+        <!-- Left: an empty slot the avatar's width, so the logo stays centered. -->
+        <div class="w-10 shrink-0" aria-hidden="true" />
 
         <!-- Center: org logo / name → org home. -->
         <NuxtLink
@@ -80,24 +71,18 @@
           </span>
         </NuxtLink>
 
-        <!-- Right: notifications + menu. -->
-        <div class="flex items-center gap-2 shrink-0">
+        <!-- Right: avatar → portal when signed in, else a login entry point. -->
+        <div class="flex items-center justify-end w-10 shrink-0">
+          <OrgLandingAvatar v-if="user" :user="user" />
           <a
-            :href="user ? '/dashboard' : '/auth/login'"
-            class="landing-glass-btn w-10 h-10"
-            aria-label="Notifications"
-            title="Notifications"
+            v-else
+            href="/auth/login"
+            class="landing-glass-btn landing-round w-10 h-10"
+            aria-label="Log in"
+            title="Log in"
           >
-            <Icon name="lucide:bell" class="w-5 h-5" />
+            <Icon name="lucide:user" class="w-5 h-5" />
           </a>
-          <OrgLandingDrawer
-            :organization="organization"
-            :slug="slug"
-            :user="user"
-            :has-amenities="hasAmenities"
-            :has-listings="hasListings"
-            :has-faq="hasFaq"
-          />
         </div>
       </header>
     </template>
@@ -108,7 +93,6 @@
 import { assetImageUrl } from "#core/shared/asset-url";
 import { sanitizeSvgLogo } from "#core/shared/svg-logo";
 import OrgLandingAvatar from "./LandingAvatar.vue";
-import OrgLandingDrawer from "./LandingDrawer.vue";
 import OrgLandingDock from "./LandingDock.vue";
 
 const props = defineProps<{
@@ -208,9 +192,6 @@ const { data: logoSvg } = useAsyncData(
 }
 .landing-header :deep(.landing-glass-btn:hover) {
   background: color-mix(in srgb, var(--theme-text-primary, #1c1a16) 8%, transparent);
-}
-.landing-header :deep(.landing-menu-btn) {
-  color: var(--theme-text-primary, #1c1a16);
 }
 
 /* Inline SVG logo — height-bound, paths animate a color-fill wave between the

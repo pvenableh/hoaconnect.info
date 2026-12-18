@@ -981,7 +981,7 @@ html.landing-palette-gold:is(
    whole circle stays round (.landing-round, an icon's ring, a bullet, a pin).
 ============================================================================= */
 :is(.theme-classic-light, .theme-classic-dark, .theme-luxury-light, .theme-luxury-dark, .theme-modern-light, .theme-modern-dark)
-	:is(.landing-site, .page-body, .landing-drawer, [role="dialog"]:has(#landing-inquiry-form))
+	:is(.landing-site, .page-body, [role="dialog"]:has(#landing-inquiry-form))
 	:not(.landing-listing__ring, .glass-widget__icon, .landing-round),
 :is(.theme-classic-light, .theme-classic-dark, .theme-luxury-light, .theme-luxury-dark, .theme-modern-light, .theme-modern-dark) [role="dialog"]:has(#landing-inquiry-form) {
 	border-radius: 0;

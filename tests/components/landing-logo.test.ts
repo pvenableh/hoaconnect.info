@@ -3,7 +3,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { ref } from "vue";
 import { openScreen } from "../helpers/saving-page";
 
-for (const part of ["LandingAvatar", "LandingDrawer", "LandingDock"]) vi.doMock(`../../app/components/Org/Landing/${part}.vue`, () => ({ default: { template: "<i />" } }));
+for (const part of ["LandingAvatar", "LandingDock"]) vi.doMock(`../../app/components/Org/Landing/${part}.vue`, () => ({ default: { template: "<i />" } }));
 
 let file = "";
 vi.stubGlobal("useTheme", () => ({ themeStyle: ref("classic") }));

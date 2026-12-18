@@ -52,10 +52,10 @@ The public site links only to public things. `publicSiteLinks(org, slug, viewer)
 | Request access | Signed in but not a member, in Login's place, to `/{slug}/request-join` |
 
 The footer is 1033lenox.com's drawing in every look: centered columns of two small capital links, one contact
-line, the property-management line, Privacy and Terms, the copyright. It holds no link to a member page. The
-menu drawer (Classic, Luxury) holds the page's sections and public pages plus the sign-in, request-access and
-create-account actions; the dock (Modern) holds sections, public pages and one login action. Neither lists a
-locked member page (`portalLinks`, `lockHref` and the footer's `member` prop are gone). The footer's
+line, the property-management line, Privacy and Terms, the copyright. It holds no link to a member page. Classic
+and Luxury have no menu (2026-12-18): their header is the centered logo with the avatar on the right (the
+portal when signed in, the login otherwise), and no notifications bell. The dock (Modern) holds sections, public
+pages and one login action. No surface lists a locked member page (`portalLinks`, `lockHref` and the footer's `member` prop are gone). The footer's
 "powered by HOA Connect" credit shows only where the residents section below does not.
 
 ## For every resident

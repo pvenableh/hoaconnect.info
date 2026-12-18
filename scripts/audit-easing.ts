@@ -36,8 +36,7 @@ import { blankComments, finish, isVendoredUi, readRepoFile, trackedFiles, type F
  *   --hoverEasing, --returnEasing) and the unused --theme-transition-slower (3)
  *   were deleted, the four charts' settle (0.22, 1, 0.36, 1) folded into
  *   --ease-out-expo, and theme.css's `var(--spring, cubic-bezier(…))` lost its
- *   fallback. Left: the landing site's editorial ease (landing.css, LandingNav,
- *   LandingDrawer), theme.css's --theme-transition-* scale, and Payment/Methods.
+ *   fallback. Left: the landing site's editorial ease (landing.css, LandingNav), theme.css's --theme-transition-* scale, and Payment/Methods.
  */
 const BASELINE = 16;
 

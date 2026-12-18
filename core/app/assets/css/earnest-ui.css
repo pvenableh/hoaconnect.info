@@ -1341,23 +1341,6 @@ a[role='button']:not([data-no-press]):active,
 	mask-image: linear-gradient(to right, #000 88%, transparent 100%);
 }
 
-/* Glass side drawer (logged-out nav) + its toggle + scrim. */
-/* Token-driven, like the reference's own drawer (`background: var(--theme-drawer-bg)`).
-   It used to hard-code a dark glass panel, which was a slab of near-black
-   sliding onto a cream editorial page — the one piece of chrome that never
-   followed the community's theme. The token already carried the right value for
-   every theme; nothing read it. Text colours in LandingDrawer.vue moved to
-   `t-*` at the same time, since white-on-white would otherwise be invisible. */
-.landing-drawer {
-	background: var(--theme-drawer-bg, rgba(255, 255, 255, 0.92));
-	-webkit-backdrop-filter: blur(20px) saturate(150%);
-	backdrop-filter: blur(20px) saturate(150%);
-	border-left: 1px solid var(--theme-border-light, rgba(0, 0, 0, 0.08));
-}
-/* Only while open: closed, it waits just off the right edge and its shadow fell on the page. */
-.landing-drawer.is-open {
-	box-shadow: -16px 0 48px rgba(0, 0, 0, 0.18);
-}
 .landing-glass-btn {
 	display: inline-flex;
 	align-items: center;
@@ -1382,9 +1365,9 @@ a[role='button']:not([data-no-press]):active,
 }
 /* The public site's glass. Over a photo (the widget and the round buttons) the
    solid fill is --landing-solid-ground (landing.css), so the white label keeps
-   its contrast on any image; the drawer takes the theme's elevated ground. */
+   its contrast on any image. */
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
-	.glass-widget, .landing-drawer, .landing-glass-btn {
+	.glass-widget, .landing-glass-btn {
 		-webkit-backdrop-filter: none;
 		backdrop-filter: none;
 	}
@@ -1392,7 +1375,6 @@ a[role='button']:not([data-no-press]):active,
 	.landing-glass-btn, .landing-glass-btn:hover {
 		background: var(--landing-solid-ground);
 	}
-	.landing-drawer { background: var(--theme-bg-elevated); }
 }
 
 /* =============================================================================

@@ -2,8 +2,7 @@
   Floating macOS-style dock for the public landing (MODERN / iOS theme).
   Bottom-centered, frosted glass, rounded; app icons magnify on hover and lift.
   Cyan color story via --theme-accent-primary. Condensed on mobile (smaller
-  icons, horizontal scroll, no labels). Shares its nav model with the sidebar +
-  drawer via useLandingNav.
+  icons, horizontal scroll, no labels). Its nav model is useLandingNav.
 -->
 <template>
   <div class="landing-dock-wrap fixed inset-x-0 bottom-4 sm:bottom-6 z-40 flex justify-center px-3 pointer-events-none">

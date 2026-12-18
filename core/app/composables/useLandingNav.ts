@@ -1,9 +1,9 @@
 /**
  * Shared nav model for the public landing.
  *
- * One source of truth consumed by the theme-specific nav surfaces:
- *   • LandingDock   — modern iOS dock (all viewports)
- *   • LandingDrawer — classic/luxury dark-glass slide-in side menu (all viewports)
+ * Consumed by LandingDock, the modern look's dock (all viewports). Classic and
+ * Luxury have no menu: their header holds the logo and the avatar, and the
+ * footer lists the public pages.
  *
  * The model: public "explore" anchors, Resident/Member
  * wording from shared/utils/terminology, and the login/request-access/create-account
