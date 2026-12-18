@@ -76,6 +76,9 @@ export function planDemoPages(input: { orgId: string; adminUserId: string; now: 
     return d.toISOString();
   };
 
+  // The About page (redesigned 2026-12-18): the story with the building in
+  // numbers under it, what living here is like, the shared rooms with their
+  // hours, a past vote and the two floor plans. Every section carries a label.
   const about = [
     { id: "demo_about_banner", type: "banner", enabled: true, eyebrow: "Harbour district", tagline: "Home on the water" },
     {
@@ -86,19 +89,36 @@ export function planDemoPages(input: { orgId: string; adminUserId: string; now: 
       number_label: "01",
       category: "The building",
       title: "Built in 1928, restored in 2019",
-      body: "Harborview Lofts began as a sailmaker's warehouse on the harbour. Today it holds 48 lofts, a roof garden and a bike room, run by the residents' own board.",
+      body: "Harborview Lofts began as a sailmaker's warehouse on the harbour. The brick walls, timber beams and tall steel windows are the originals; the 2019 restoration added a lift, a roof garden and a bike room.\n\nToday it holds 48 lofts on six floors, run by the residents' own board.",
       images: photo ? [{ file: photo, caption_title: "The harbour front", fit: "cover" }] : [],
+      show_in_menu: false,
+    },
+    {
+      id: "demo_about_numbers",
+      type: "content",
+      enabled: true,
+      layout: "stats",
+      continues: true,
+      stats: [
+        { value: "1928", label: "Built as a sail loft" },
+        { value: "48", label: "Lofts" },
+        { value: "6", label: "Floors" },
+        { value: "2019", label: "Restored" },
+      ],
       show_in_menu: false,
     },
     {
       id: "demo_about_faq",
       type: "faq",
       enabled: true,
+      number_label: "02",
+      category: "Good to know",
       title: "About living here",
       items: [
-        { question: "Are pets allowed?", answer: "Yes: cats and dogs, two per home." },
-        { question: "Who runs the building?", answer: "An elected board of five residents, with a management company for day-to-day work." },
+        { question: "Are pets allowed?", answer: "Yes: cats and dogs, two per home. Dogs stay on a lead in the lobby and the lift." },
+        { question: "Who runs the building?", answer: "An elected board of five residents, with a management company for day-to-day work. Board meetings are open to every resident." },
         { question: "Is there parking?", answer: "Every loft can rent a bay in the garage on P1. Ask the front desk about the waiting list." },
+        { question: "Can I rent out my loft?", answer: "Yes, for a year at a time or longer. Short stays of under 30 days are not allowed." },
       ],
     },
   ];
@@ -108,12 +128,13 @@ export function planDemoPages(input: { orgId: string; adminUserId: string; now: 
       id: "demo_about_rooms",
       type: "info_cards",
       enabled: true,
-      number_label: "02",
+      number_label: "03",
       category: "Shared rooms",
-      title: "Downstairs",
-      columns: 2,
+      title: "Downstairs and up top",
+      columns: 3,
       items: [
-        { label: "Ground floor", title: "Bike room", text: "Open day and night with your building key." },
+        { label: "Ground floor", title: "Bike room", value: "24 hours", text: "Open day and night with your building key." },
+        { label: "Lobby", title: "Front desk", value: "7am–11pm", text: "Parcels, keys and visitors." },
         { label: "Roof", title: "Garden", value: "8am–10pm", text: "Bookable for small gatherings." },
       ],
     } as any,
@@ -121,12 +142,13 @@ export function planDemoPages(input: { orgId: string; adminUserId: string; now: 
       id: "demo_about_colours",
       type: "option_cards",
       enabled: true,
-      number_label: "03",
+      number_label: "04",
       category: "Past votes",
       title: "The front door colour",
+      body: "Owners chose the colour of the new front doors in spring 2024: 31 of 48 homes voted.",
       options: [
-        { eyebrow: "Option 1", title: "Harbour blue", chips: ["Matches the shutters"], selected: true },
-        { eyebrow: "Option 2", title: "Oxblood", chips: ["Original 1928 colour"] },
+        { eyebrow: "Option 1", title: "Harbour blue", chips: ["Matches the shutters", "23 votes"], selected: true },
+        { eyebrow: "Option 2", title: "Oxblood", chips: ["Original 1928 colour", "8 votes"] },
       ],
       vote: { email: "board@example.com", subject: "Front door", closed: true },
     } as any,
@@ -134,13 +156,15 @@ export function planDemoPages(input: { orgId: string; adminUserId: string; now: 
       id: "demo_about_homes",
       type: "compare",
       enabled: true,
-      number_label: "04",
+      number_label: "05",
       category: "The lofts",
       title: "Two floor plans",
       columns: ["Studio loft", "Corner loft"],
       rows: [
         { label: "Size", cells: [{ text: "640 sq ft" }, { text: "1,100 sq ft" }] },
-        { label: "Harbour view", cells: [{ text: "Some", tone: "warn" }, { text: "Yes", tone: "good" }] },
+        { label: "Bedrooms", cells: [{ text: "Open plan" }, { text: "Two" }] },
+        { label: "Ceilings", cells: [{ text: "12 ft" }, { text: "14 ft" }] },
+        { label: "Harbour view", cells: [{ text: "Partial", tone: "warn" }, { text: "Full", tone: "good" }] },
       ],
     } as any,
   );

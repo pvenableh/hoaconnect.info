@@ -135,7 +135,7 @@
           <!-- ===================== STAT BAND ===================== -->
           <template v-else-if="layout === 'stats'">
             <component :is="CopyBlock" />
-            <div class="page-stats grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-8 py-12 my-8 border-y t-border-divider">
+            <div class="page-stats grid grid-cols-2 gap-8 py-12 my-8 border-y t-border-divider" :class="statColumns">
               <div v-for="(s, i) in stats" :key="i" class="reveal text-center">
                 <span v-if="s.icon" class="landing-icon-disc mx-auto mb-2 t-text-accent-tertiary"><Icon :name="s.icon" class="w-6 h-6" /></span>
                 <span class="page-stat__value t-heading text-5xl font-light leading-none block t-text" :data-count="statNum(s.value)">{{ s.value }}</span>
@@ -208,6 +208,9 @@ const config = useRuntimeConfig();
 const layout = computed(() => props.block?.layout || "text-image");
 const images = computed(() => (Array.isArray(props.block?.images) ? props.block.images.filter((i) => i?.file) : []));
 const stats = computed(() => (Array.isArray(props.block?.stats) ? props.block.stats : []));
+// As many columns as stats, up to six, so a row of four fills its width.
+const STAT_COLUMNS = { 3: "sm:grid-cols-3", 4: "sm:grid-cols-4", 5: "sm:grid-cols-3 lg:grid-cols-5", 6: "sm:grid-cols-3 lg:grid-cols-6" };
+const statColumns = computed(() => STAT_COLUMNS[Math.min(stats.value.length, 6)] ?? "");
 /** The section's lists. A block saved before `lists` existed carries one in its `feature*` fields. */
 const lists = computed(() => {
   const b = props.block || {};

@@ -51,6 +51,9 @@ const banner = computed(() => props.blocks.find((b: any) => b.type === "banner" 
 // Block images (content, option cards) at most 1600px wide: originals can be
 // 4000px phone photos, and the asset routes resize on request.
 const imageOf = (id: string) => props.imageUrl(id, 1600);
+
+/** Under a banner, the strip below it draws only for these. */
+const headerExtras = computed(() => !!props.editHref || !!audienceMark.value || !!props.member);
 </script>
 
 <template>
@@ -70,11 +73,19 @@ const imageOf = (id: string) => props.imageUrl(id, 1600);
       :eyebrow="banner.eyebrow"
       :tagline="banner.tagline"
       :image="page.cover ? imageUrl(page.cover.id, 1600) : null"
+      :intro="page.intro"
+      :back="{ to: `/${slug}`, label: organization?.name || 'Home' }"
     />
-    <header class="landing-section px-6 lg:px-16 t-bg" :class="banner ? 'py-10 sm:py-14 text-center' : 'pt-16 sm:pt-24 pb-10 sm:pb-14'">
+    <!-- Under a banner, which carries the title, the intro and the way back,
+         this strip draws only for what an editor or a member needs. -->
+    <header
+      v-if="!banner || headerExtras"
+      class="landing-section px-6 lg:px-16 t-bg"
+      :class="banner ? 'py-6 sm:py-8' : 'pt-16 sm:pt-24 pb-10 sm:pb-14'"
+    >
       <div class="max-w-6xl mx-auto">
-        <div class="flex flex-wrap items-center justify-between gap-3 mb-6 text-left">
-          <NuxtLink :to="`/${slug}`" class="landing-eyebrow inline-flex items-center gap-2 hover:t-text-accent transition-colors">
+        <div class="flex flex-wrap items-center justify-between gap-3 text-left" :class="banner ? '' : 'mb-6'">
+          <NuxtLink v-if="!banner" :to="`/${slug}`" class="landing-eyebrow inline-flex items-center gap-2 hover:t-text-accent transition-colors">
             <Icon name="lucide:arrow-left" class="size-3.5" aria-hidden="true" />
             {{ organization?.name }}
           </NuxtLink>
@@ -98,7 +109,7 @@ const imageOf = (id: string) => props.imageUrl(id, 1600);
           Back to dashboard
         </NuxtLink>
         <div v-if="!banner" class="landing-rule mt-8" />
-        <p v-if="page.intro" class="landing-lede text-lg mt-8 max-w-2xl whitespace-pre-line" :class="banner ? 'mx-auto' : ''">{{ page.intro }}</p>
+        <p v-if="page.intro && !banner" class="landing-lede text-lg mt-8 max-w-2xl whitespace-pre-line">{{ page.intro }}</p>
         <img
           v-if="page.cover && !banner"
           :src="imageUrl(page.cover.id, 1600)"

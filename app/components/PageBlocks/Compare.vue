@@ -6,7 +6,9 @@
 import type { CompareTone, PageCompareBlock } from "#core/shared/pages/blocks";
 
 defineProps<{ block: PageCompareBlock }>();
-const TONES: Record<CompareTone, string> = { none: "", good: "page-chip--tone bg-success/15", warn: "page-chip--tone bg-warning/20", bad: "page-chip--tone bg-destructive/15" };
+// The app's success/warning colours are not defined on a public site: the
+// tints are the page's own (landing.css, `.page-chip--good`).
+const TONES: Record<CompareTone, string> = { none: "", good: "page-chip--tone page-chip--good", warn: "page-chip--tone page-chip--warn", bad: "page-chip--tone page-chip--bad" };
 </script>
 
 <template>

@@ -34,8 +34,13 @@ What a visitor sees at `/<slug>` or on the community's own domain. Why it looks 
 Three styles, each light and dark, with an optional gold palette. Classic and Luxury use serif titles, tinted
 bands and numbers in the side column. Modern is one white (or near-black) ground, hairlines instead of tints,
 tracked capitals, and no numbers. Every look has square corners on everything but a whole circle (an icon's
-ring, a bullet, the avatar), the inquiry dialog included. Every value is in `landing.css`, keyed on the nearest
-theme class, so a community page with its own theme gets the same drawing.
+ring, a bullet, the avatar), the inquiry dialog included. Modern's controls are the exception (2026-12-18):
+its buttons, the inquiry dialog's fields and buttons, and its feature icons are iOS Liquid Glass, as the
+app rail is. They are capsules and glass discs, the filled button is tinted glass with a lit rim, and the
+rest are clear glass over the page. Reduce Transparency, Increase Contrast and Solid surfaces draw them
+solid. Cards, photos and panels stay square. Every button on a public site, in every look, is set in small
+tracked capitals (0.2em). Every value is in `landing.css`, keyed on the nearest theme class, so a community
+page with its own theme gets the same drawing.
 
 ## Links and the footer
 

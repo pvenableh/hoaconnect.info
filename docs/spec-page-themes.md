@@ -111,10 +111,14 @@ Why: the welcome page opens on a full-bleed photo with an eyebrow, title and ita
 
 Fields: `eyebrow` (≤ 60), `tagline` (≤ 120). It has no title or image of its own: it draws the page's
 `title` over the page's `cover` (one image, still the share card). Only the **first** block counts; later
-ones are dropped. With a banner, `ThemedPage` omits its default title and cover header and shows `intro`
-below the banner, centred. With no cover, it is a tall type-only header on `t-bg-alt`.
-Height `min(60vh, 560px)`, dark scrim, white text. classic/luxury: tracked eyebrow, uppercase serif title,
-short accent rule, italic tagline. modern: left-aligned, sans, no rule.
+ones are dropped. With a banner, `ThemedPage` omits its default title and cover header; the banner
+carries the page's `intro` under the tagline and the way back to the community's site (its name, top
+left). The strip under it draws only for an editor's Edit page and draft mark, a page's audience, or a
+member's Back to dashboard (2026-12-18: it was a band holding one centred line). With no cover, it is a
+tall type-only header on `t-bg-alt`.
+Height `min(60vh, 560px)`, a dark scrim that deepens toward the words, white text. classic/luxury:
+tracked eyebrow, uppercase serif title, short accent rule, italic tagline, centred. modern: left-aligned
+and set low on the photo with the dark coming up from below, sans, no rule.
 
 ### 2.4 `info_cards`
 
@@ -153,7 +157,9 @@ replaces the legacy chart: the figures go in rows, with no chart block.
 Fields: section head; `columns` 2–4 headings (≤ 40); `rows` ≤ 20 of
 `{ label ≤ 80, cells: [{ text ≤ 60, tone: none|good|warn|bad }] }`, cells padded or cut to the column count;
 `footnote` ≤ 300. A real `<table>` with row headers, inside its own horizontal scroller with a sticky first
-column (the page never scrolls sideways at 375). Tone is a tinted chip **plus** the text, never colour alone.
+column (the page never scrolls sideways at 375). Tone is a tinted chip **plus** the text, never colour alone. The
+tints are the page's own (`--page-tone-good|warn|bad`, landing.css): the app's success and warning
+colours are not defined on a public site, which left them invisible until 2026-12-18.
 
 ### 2.7 Not built
 

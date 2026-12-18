@@ -637,6 +637,13 @@ html[class*="theme-luxury-"] {
 	padding: 0.125rem 0.5rem;
 	color: var(--theme-text-primary);
 }
+/* A comparison's tints, the page's own: the app's success and warning colours
+   are not defined on a public site. Words carry the meaning; the tint only
+   underlines it. */
+:is(.theme-classic-light, .theme-classic-dark, .theme-luxury-light, .theme-luxury-dark, .theme-modern-light, .theme-modern-dark) { --page-tone-good: hsl(152 55% 42%); --page-tone-warn: hsl(38 92% 50%); --page-tone-bad: hsl(0 72% 51%); }
+.page-chip--good { background: color-mix(in srgb, var(--page-tone-good) 16%, transparent); }
+.page-chip--warn { background: color-mix(in srgb, var(--page-tone-warn) 20%, transparent); }
+.page-chip--bad { background: color-mix(in srgb, var(--page-tone-bad) 15%, transparent); }
 .page-btn {
 	display: inline-flex;
 	align-items: center;
@@ -672,6 +679,14 @@ html[class*="theme-luxury-"] {
 .page-banner {
 	min-height: min(60vh, 560px);
 }
+/* The photo darkens toward the words: a light veil over the whole of it and
+   more where the title sits. */
+.page-banner__scrim {
+	background: linear-gradient(180deg, rgb(0 0 0 / 0.35), rgb(0 0 0 / 0.5));
+}
+.page-banner__back {
+	opacity: 0.85;
+}
 .page-banner__inner {
 	text-align: center;
 }
@@ -690,6 +705,14 @@ html[class*="theme-luxury-"] {
 }
 :is(.theme-modern-light, .theme-modern-dark) .page-banner__inner {
 	text-align: left;
+}
+/* Modern sets the words low on the photo, with the dark coming up from below. */
+:is(.theme-modern-light, .theme-modern-dark) .page-banner {
+	align-items: flex-end;
+	padding-bottom: clamp(3rem, 7vw, 5.5rem);
+}
+:is(.theme-modern-light, .theme-modern-dark) .page-banner__scrim {
+	background: linear-gradient(180deg, rgb(0 0 0 / 0.25) 0%, rgb(0 0 0 / 0.15) 40%, rgb(0 0 0 / 0.65) 100%);
 }
 :is(.theme-modern-light, .theme-modern-dark) .page-banner__tagline {
 	font-style: normal;
