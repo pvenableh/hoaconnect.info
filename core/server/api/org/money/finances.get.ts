@@ -17,7 +17,7 @@
  * allocations (with the charge's type nested), paid expenses (with the
  * directory vendor nested), counted online payments (their covered fees are
  * spending, docs/spec-payout-clarity.md §6), the year's budgets and lines, and open money-out
- * bank rows. Read-only; the page writes nothing.
+ * bank rows and the bank accounts' stored balances. Read-only; the page writes nothing.
  */
 import { buildFinances, startMonthFrom } from "#core/shared/reporting/finances";
 import { FEED_ONLY, booksStartFrom, booksStartSpecs, isBeforeStart } from "#core/shared/bank/past-rows";
@@ -30,6 +30,7 @@ import { RESIDENCY_UNIT_FIELDS } from "#core/shared/members/residency";
 import { operatingFundOf } from "#core/shared/funds/balances";
 import { modeOfOrg } from "#core/shared/billing/stripe-mode";
 import { pastYearFigures } from "#core/shared/bank/past-year-figures";
+import { capabilitiesFor } from "#core/shared/permissions";
 import { moneyPosition } from "#core/shared/reporting/position";
 
 const idOf = (v: unknown): string | null =>
@@ -98,6 +99,8 @@ export default defineEventHandler(async (event) => {
       fields: ["amount", "date", "pending", "removed_at", "match_kind"],
       limit: -1,
     },
+    // Stored balances of the bank accounts (what the Bank accounts screen reads); used only when the viewer may see them and the bank feed is on.
+    bankAccounts: { collection: "bank_accounts", filter: { organization: { _eq: orgId } }, fields: ["id", "status", "balance_current"], limit: -1 },
     // Every name a vendor goes by, its old ones included: an owner's copy of a title never holds one while vendors are hidden.
     vendors: { collection: "hoa_vendors", filter: { organization: { _eq: orgId } }, fields: ["company", "name"], limit: -1 },
     vendorNames: { collection: "payment_names", filter: { organization: { _eq: orgId }, vendor: { _nnull: true } }, fields: ["name"], limit: -1 },
@@ -182,6 +185,7 @@ export default defineEventHandler(async (event) => {
   const position =
     viewer === "board"
       ? moneyPosition({
+          bankCash: await bankCashOf(event, orgId, memberRows, read.bankAccounts, bankOn),
           today,
           funds,
           allocations: (read.allocations ?? []) as any[],
@@ -195,6 +199,19 @@ export default defineEventHandler(async (event) => {
       : null;
   return { ...answer, position, canTypeMonths: await mayTypeMonths(event, orgId, memberRows), booksStart: bookStart, beforeStart: !!bookStart && !answer.pastYears.includes(answer.year) && !answer.typedMonths && answer.period.end < bookStart };
 });
+
+/**
+ * Cash at the bank: the connected accounts' stored balances summed, only for who may read the bank feed
+ * (an admin or `money:read`, as the Bank accounts screen gates) and with the feed module on. Statements,
+ * hidden and disconnected accounts and accounts with no balance yet are left out. Null when nothing counts.
+ */
+async function bankCashOf(event: any, orgId: string, members: any[], accounts: any[] | undefined, bankOn: boolean): Promise<number | null> {
+  if (!bankOn) return null;
+  const hats = await orgHatsFrom(event, members, seatsOfMembers(members, orgId));
+  if (!hats.isAdmin && !capabilitiesFor(hats.offices).includes("money:read")) return null;
+  const counted = (accounts ?? []).filter((a) => (a.status ?? "active") === "active" && a.balance_current != null && a.balance_current !== "" && Number.isFinite(Number(a.balance_current)));
+  return counted.length ? counted.reduce((s, a) => s + Math.round(Number(a.balance_current) * 100), 0) / 100 : null;
+}
 
 /** The labelled bank rows of the shared years, as the worksheet reads them, and each year's entries. */
 async function sharedPastYears(orgId: string, years: number[], startMonth: number, operatingFundId: string | null, bookStart: string | null) {

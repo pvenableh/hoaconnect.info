@@ -13,6 +13,7 @@ let modules: Record<string, boolean>;
 let batches: any[];
 let sharedYears: Array<{ year: number }>;
 let months: any[];
+let bankAccounts: any[];
 
 beforeEach(async () => {
   session = { user: { id: "u-1" } };
@@ -22,6 +23,7 @@ beforeEach(async () => {
   batches = [];
   sharedYears = [];
   months = [];
+  bankAccounts = [];
   vi.useFakeTimers();
   vi.setSystemTime(new Date("2027-03-20T15:00:00Z"));
   vi.stubGlobal("defineEventHandler", (fn: any) => fn);
@@ -90,6 +92,7 @@ beforeEach(async () => {
         { id: "e-4", status: "submitted", amount: "50.00", fund: "f-res" },
       ],
       transfers: [],
+      bankAccounts,
       openCharges: [
         { id: "c-9", status: "pending", source: null, amount: "100.00", amount_remaining: "100.00", fund: null },
         { id: "c-10", status: "overdue", source: null, amount: "40.00", amount_remaining: null, fund: "f-res" },
@@ -124,10 +127,30 @@ describe("GET /api/org/money/finances", () => {
     me = { role: "role-admin" };
     const board = await call({ orgId: LENOX });
     // Cash: 325 - 160 in Operating + 900 in Reserve; dues: the open charges, not the draft; bills: approved + submitted.
-    expect(board.position).toEqual({ cash: 1065, duesOwed: 140, billsToPay: 250, leaves: 955 });
+    expect(board.position).toEqual({ cashSource: "books", cash: 1065, duesOwed: 140, billsToPay: 250, leaves: 955 });
     expect(batches[0].bills.filter.status).toEqual({ _in: ["submitted", "approved"] });
     me = { member_type: "owner", units: [] };
     expect((await call({ orgId: LENOX })).position).toBeNull();
+  });
+
+  it("cash is the bank accounts' stored balances when connected and visible, else book cash", async () => {
+    me = { role: "role-admin" };
+    bankAccounts = [
+      { id: "a-1", status: "active", balance_current: "1200.10" },
+      { id: "a-2", status: null, balance_current: 300.2 },
+      { id: "a-3", status: "disconnected", balance_current: "999" },
+      { id: "a-4", status: "statements", balance_current: "5" },
+      { id: "a-5", status: "active", balance_current: null },
+    ];
+    let p = (await call({ orgId: LENOX })).position;
+    expect(p).toEqual({ cashSource: "bank", cash: 1500.3, duesOwed: 140, billsToPay: 250, leaves: 1390.3 });
+    expect(batches[0].bankAccounts.filter.organization).toEqual({ _eq: LENOX });
+    bankAccounts = [];
+    p = (await call({ orgId: LENOX })).position;
+    expect(p).toMatchObject({ cashSource: "books", cash: 1065, leaves: 955 });
+    bankAccounts = [{ id: "a-1", status: "active", balance_current: "1200.10" }];
+    modules.bank_feed = false;
+    expect((await call({ orgId: LENOX })).position).toMatchObject({ cashSource: "books", cash: 1065 });
   });
 
   it("gives an owner the owner answer: visible funds, Fees one figure, no ids", async () => {

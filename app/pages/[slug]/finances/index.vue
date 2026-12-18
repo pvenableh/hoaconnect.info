@@ -19,7 +19,7 @@ import { money } from "~/components/Finances/money";
 
 definePageMeta({ middleware: ["nav-gate", "subscription"], layout: "auth" });
 
-type Answer = FinancesAnswer & { position: { cash: number; duesOwed: number; billsToPay: number; leaves: number } | null; booksStart: string | null; beforeStart: boolean; canTypeMonths: boolean };
+type Answer = FinancesAnswer & { position: { cash: number; cashSource: 'bank' | 'books'; duesOwed: number; billsToPay: number; leaves: number } | null; booksStart: string | null; beforeStart: boolean; canTypeMonths: boolean };
 
 const { selectedOrgId } = await useSelectedOrg();
 const { isAdminOfCurrentDomain } = useCurrentDomainAccess();
@@ -171,7 +171,7 @@ const selectClass = "px-3 py-2 border rounded-md bg-background text-sm";
 
         <section v-if="data.position" class="ios-card p-4 grid grid-cols-2 lg:grid-cols-4 gap-4" aria-label="Where things stand today" data-testid="finances-position">
           <div>
-            <p class="type-micro">Cash at the bank</p>
+            <p class="type-micro">{{ data.position.cashSource === "bank" ? "Cash at the bank" : "Cash on the books" }}</p>
             <p class="text-xl font-semibold tabular-nums" data-testid="finances-position-cash">{{ signed(data.position.cash) }}</p>
           </div>
           <div>

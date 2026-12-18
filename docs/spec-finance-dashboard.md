@@ -315,9 +315,12 @@ vendor's page; `check:books` reads the same before and after.
 
 ## 7. Where things stand (B.3, 2026-12-17)
 
-Board only, above Money in and out, whatever year, fund or month is picked: cash at the bank, dues owed, bills to
+Board only, above Money in and out, whatever year, fund or month is picked: cash (at the bank, or on the books), dues owed, bills to
 pay, and what that leaves (cash, plus dues owed, less bills to pay). Each is its owner's answer
 (`core/shared/reporting/position.ts`): `fundBalances` summed (the Funds page), `summariseMoney().outstanding`, gross
 (the Money hub and the aging report), `fundCommitted` summed (submitted and approved expenses). No projection.
-Owners get no line. Cash is the funds' books, not a bank balance: the bank accounts' own balances are a separate
-screen, reconciled by `fundVsBank`.
+Owners get no line. Cash is the bank balance (2026-12-17): the connected accounts' stored `balance_current` summed
+(active accounts with a balance; the sync's own field, never a live call), shown as "Cash at the bank" to who may read
+the bank feed (admin or `money:read`) when the bank feed module is on. With no such accounts, or for a viewer without
+that right (a bookkeeper manager), cash falls back to the funds' books (`fundBalances` summed) and reads "Cash on the
+books". What that leaves uses whichever cash is shown. The books and the bank are reconciled by `fundVsBank`.
