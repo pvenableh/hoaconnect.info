@@ -51,7 +51,7 @@ dark-page value, and each passes 4.5:1 as words on every look's page, band and c
 the small things (eyebrows, numbers, rules, link underlines). Their filled buttons are set in ink: the
 page's text colour, with the page's ground as the words. Two are heritage: Cyan (1033lenox.com's blue) and
 Warm gold (the reference gold with warm greys). They keep accent-filled buttons with dark ink (`#121417`),
-and in Classic and Luxury light their eyebrows and accent words are drawn no lighter than oklch L 0.5.
+and in Classic and Luxury light their eyebrows and accent words are drawn no lighter than oklch L 0.5. Luxury light's bronze-grey labels are `#7a6549` on public pages (4.7:1 or more on every ground).
 
 A site that has not picked one wears its look's: Classic Harbour, Modern Graphite, Luxury Brass. A stored
 `"default"` follows the look when the look changes. `core/shared/landing/palettes.ts` holds the swatches and
