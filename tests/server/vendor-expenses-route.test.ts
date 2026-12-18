@@ -74,6 +74,7 @@ beforeEach(async () => {
   });
   vi.stubGlobal("orgGateOf", async () => ({ modules }));
   vi.stubGlobal("moduleOn", (m: Record<string, boolean>, k: string) => m?.[k] !== false);
+  vi.stubGlobal("gateOn", (o: { modules?: Record<string, boolean> } | null, k: string) => !!o && o.modules?.[k] !== false);
   vi.stubGlobal("isAppAdminSession", () => false);
   vi.stubGlobal("isHoaAdminRole", (r: unknown) => r === "role-admin");
   vi.stubGlobal("isPropertyManagerRole", (r: unknown) => r === "role-pm");

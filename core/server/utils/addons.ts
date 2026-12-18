@@ -21,18 +21,21 @@
 import type { H3Event } from "h3";
 import type { BatchSpec } from "./directus-graphql";
 import { featureOn } from "#core/shared/finance/levels";
+import { featureIsOn } from "#core/shared/features/feature-state";
 import { ADDONS, hasAddon, type AddonKey } from "#core/shared/billing/addons";
 
 /** The batch key the org gate rides under. */
 export const ORG_GATE_KEY = "org_gate";
 
 /** What the checks read from hoa_organizations. */
-export const ORG_GATE_FIELDS = ["id", "active_addons", "modules", "is_demo"] as const;
+/** `feature_locks`: HOA Connect's locks, so a locked feature is off here as it is in the dock. */
+export const ORG_GATE_FIELDS = ["id", "active_addons", "modules", "feature_locks", "is_demo"] as const;
 
 export interface OrgGateRow {
   readonly id?: string | null;
   readonly active_addons?: unknown;
   readonly modules?: unknown;
+  readonly feature_locks?: unknown;
   readonly is_demo?: boolean | null;
 }
 
@@ -80,6 +83,16 @@ export function moduleOn(modules: unknown, key: string): boolean {
   return featureOn(modules, key);
 }
 
+/**
+ * Whether the module is on for the community, as the dock reads it: its switch,
+ * its finance level, its parent and HOA Connect's lock (feature-state.ts). Use
+ * this, not `moduleOn`, wherever the gate row is at hand.
+ */
+export function gateOn(org: OrgGateRow | null | undefined, key: string): boolean {
+  if (!org) return false;
+  return featureIsOn({ modules: org.modules, feature_locks: org.feature_locks }, key);
+}
+
 /** Whether the community has the add-on on. */
 export function addonOn(org: OrgGateRow | null | undefined, key: AddonKey): boolean {
   return hasAddon(org?.active_addons, key);
@@ -103,9 +116,9 @@ export async function requireModule(event: H3Event, orgId: string, key: string):
   await requireAnyModule(event, orgId, [key]);
 }
 
-/** 404 `module_off` when the community has every one of `keys` off. */
+/** 404 `module_off` when the community has every one of `keys` off or locked. */
 export async function requireAnyModule(event: H3Event, orgId: string, keys: readonly string[]): Promise<void> {
   const org = await orgGateOf(event, orgId);
-  if (org && keys.some((k) => moduleOn(org.modules, k))) return;
+  if (org && keys.some((k) => gateOn(org, k))) return;
   throw createError({ statusCode: 404, statusMessage: "Not found", data: { reason: "module_off", module: keys[0] } });
 }

@@ -80,7 +80,7 @@ import { AI_PASSAGE_LIMITS } from "#core/shared/search/passages";
 import { recordAiActivity, type AiActivityInput } from "#core/server/utils/ai-activity";
 import { runGuidedSearch } from "#core/server/utils/guided-search";
 import { featureOrgFor } from "#core/server/utils/features";
-import { anyFinanceOn } from "#core/shared/finance/levels";
+import { anyFinanceIsOn } from "#core/shared/features/feature-state";
 import {
   answerCacheHash,
   answerCitations,
@@ -259,7 +259,7 @@ export default defineEventHandler(async (event) => {
           })
         : Promise.resolve({ block: null as string | null, topScore: 0 }),
       // As /api/org/ledger: with every money surface off, residents get no ledger.
-      viewer.isAdmin || viewer.isBoard || anyFinanceOn((await featureOrgFor(event, orgId)).modules)
+      viewer.isAdmin || viewer.isBoard || anyFinanceIsOn(await featureOrgFor(event, orgId))
         ? retrieveLedgerContext({ orgId, question, viewer, userId })
         : Promise.resolve({ entries: [], relevant: 0, mode: "none" as const, topScore: 0 }),
     ]);

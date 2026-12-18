@@ -57,7 +57,7 @@ export default defineEventHandler(async (event): Promise<VendorPageAnswer> => {
     if (!years) throw missing();
     return { viewer: "owner", name, years };
   }
-  const bankOn = moduleOn((await orgGateOf(event, orgId))?.modules, "bank_feed");
+  const bankOn = gateOn(await orgGateOf(event, orgId), "bank_feed");
   const atBank = new Set(bankOn ? (read.bank ?? []).map((b) => idOf(b.expense)) : []);
   const years = boardVendorYears({ expenses: view.expenses, atBank, startMonth: view.startMonth });
   return { viewer: "board", name, years, typedYears: years.filter((y) => y.year !== null && view.typedYears.includes(y.year)).map((y) => y.label), beforeOpening: paidBeforeOpening(view.expenses, view.funds) };

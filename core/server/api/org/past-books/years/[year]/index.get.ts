@@ -14,7 +14,7 @@
  */
 import { bankOrgId, bankRefId, booksStartFrom, guardBank } from "#core/server/utils/bank";
 import { readItemsBatch } from "#core/server/utils/directus-graphql";
-import { ORG_GATE_KEY, moduleOn } from "#core/server/utils/addons";
+import { ORG_GATE_KEY, gateOn } from "#core/server/utils/addons";
 import { helpersReady, pastBooksGate, refusePast, suggestedByFields } from "#core/server/utils/past-books";
 import { memberNameByUser, rowNoteOut, ROW_NOTE_FIELDS } from "#core/server/utils/past-helpers";
 import { LINE_FIELDS, lineOut, rowYearOf, suggestionsFor, yearSpecs } from "#core/server/utils/past-lines";
@@ -74,7 +74,6 @@ export default defineEventHandler(async (event) => {
   const nameOf = memberNameByUser(read.members ?? []);
   const made = (read.years ?? []).find((y) => Number(y.year) === year);
   const closer = read.closed?.[0]?.closed_by;
-  const modules = read[ORG_GATE_KEY]?.[0]?.modules;
   const rates = (data.rates ?? []).map(pastRateOf);
   const facts = unitFactsOf(data.units ?? []);
   // Every past row, not only this year's: a transfer may straddle the year end.
@@ -94,7 +93,7 @@ export default defineEventHandler(async (event) => {
     closedAt: (made?.closed_at ?? null) as string | null,
     closedBy: closer && typeof closer === "object" ? [closer.first_name, closer.last_name].filter(Boolean).join(" ") || null : null,
     startDate: start,
-    fundsOn: moduleOn(modules, "funds"),
+    fundsOn: gateOn(read[ORG_GATE_KEY]?.[0], "funds"),
     canLabel: viewer.access.canLabel,
     canUpload: viewer.access.canUpload,
     canReopen: viewer.access.canReopen,

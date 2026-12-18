@@ -102,7 +102,7 @@ export function mayReadReport(viewer: ReportViewer, report: { status?: string | 
 }
 
 /** The org row's fields the report routes read, beside the gate's. */
-export const REPORT_ORG_FIELDS = ["id", "name", "modules", "active_addons", "is_demo", "fiscal_year_start_month"] as const;
+export const REPORT_ORG_FIELDS = ["id", "name", "modules", "feature_locks", "active_addons", "is_demo", "fiscal_year_start_month"] as const;
 
 export const startMonthOf = (org: { fiscal_year_start_month?: unknown } | null | undefined): number => {
   const n = Math.trunc(Number(org?.fiscal_year_start_month));

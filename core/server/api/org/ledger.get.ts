@@ -34,7 +34,7 @@ import { NO_ACCESS, visibilityFilter, visibleTiersFor } from "#core/shared/ledge
 import type { LedgerViewer } from "#core/shared/ledger/visibility";
 import type { BatchSpec } from "#core/server/utils/directus-graphql";
 import { entriesForViewer } from "#core/shared/ledger/owner-view";
-import { anyFinanceOn } from "#core/shared/finance/levels";
+import { anyFinanceIsOn } from "#core/shared/features/feature-state";
 
 const FIELDS = [
   "id",
@@ -104,7 +104,7 @@ export default defineEventHandler(async (event) => {
 
   const read = await readItemsBatch({
     members: { ...orgMembersSpec(""), filter: { organization: org }, fields: [...orgMembersSpec("").fields, "organization"] },
-    org: { collection: "hoa_organizations", filter: idArg ? { id: { _eq: idArg } } : { slug: { _eq: slug } }, fields: ["id", "modules"], limit: 1 },
+    org: { collection: "hoa_organizations", filter: idArg ? { id: { _eq: idArg } } : { slug: { _eq: slug } }, fields: ["id", "modules", "feature_locks"], limit: 1 },
     ...Object.fromEntries(TIER_SETS.map((t, i) => [`page${i}`, page(t)])),
     // The filter vocabulary is counted against everything this viewer may
     // see — NOT the current page and NOT the current category, so the chips
@@ -137,7 +137,7 @@ export default defineEventHandler(async (event) => {
   }
   // A community with every money surface off shows residents no ledger; admins
   // and board seats keep the permanent record.
-  if (!viewer.isAdmin && !viewer.isBoard && !anyFinanceOn(read.org?.[0]?.modules)) {
+  if (!viewer.isAdmin && !viewer.isBoard && !anyFinanceIsOn(read.org?.[0] ?? null)) {
     throw createError({ statusCode: 404, statusMessage: "Not found" });
   }
   const tiers = visibleTiersFor(viewer);

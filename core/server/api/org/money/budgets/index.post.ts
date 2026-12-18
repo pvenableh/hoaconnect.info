@@ -15,11 +15,10 @@ import { buildFinances } from "#core/shared/reporting/finances";
 import { modeOfOrg } from "#core/shared/billing/stripe-mode";
 import { coveredFeesOf, financeAllocations, financeRowSpecs } from "#core/server/utils/finance-rows";
 import { budgetFundId, budgetOut, fundsOnIn, linesOf, readBudgetContext, requireBudgetWriter, yearLabelOf } from "#core/server/utils/budgets";
-import { requireAnyModule } from "#core/server/utils/addons";
+import { gateOn, requireAnyModule } from "#core/server/utils/addons";
 import { ensureFunds, resolveFund } from "#core/server/utils/funds";
 import { feeEstimateFrom, feeEstimateSpecs } from "#core/server/utils/fee-estimate";
 import { currentPayerCents } from "#core/shared/billing/fee-estimate";
-import { moduleOn } from "#core/shared/home/setup-progress";
 import { localIsoDate } from "#core/shared/org-timezone";
 import { orgTimeZone } from "#core/shared/org-timezone";
 
@@ -56,7 +55,7 @@ export default defineEventHandler(async (event) => {
   }
   // The estimate is Operating's, where online payment fees are spent; a community not taking payments has none.
   let bankFeesCents: number | null = null;
-  if (from !== "budget" && fund.id === ctx.operatingId && moduleOn(ctx.org?.modules, "payments")) {
+  if (from !== "budget" && fund.id === ctx.operatingId && gateOn(ctx.org, "payments")) {
     const { estimate, fee } = feeEstimateFrom(ctx.read, ctx.today);
     bankFeesCents = currentPayerCents(estimate, fee);
   }

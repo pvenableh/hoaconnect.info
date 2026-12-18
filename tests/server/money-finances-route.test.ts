@@ -39,6 +39,7 @@ beforeEach(async () => {
   });
   vi.stubGlobal("orgGateOf", async () => ({ modules }));
   vi.stubGlobal("moduleOn", (m: Record<string, boolean>, k: string) => m?.[k] !== false);
+  vi.stubGlobal("gateOn", (o: { modules?: Record<string, boolean> } | null, k: string) => !!o && o.modules?.[k] !== false);
   const access = await import("#core/server/utils/money-access");
   vi.stubGlobal("orgHatsFrom", access.orgHatsFrom);
   const approvalsMod = await import("#core/server/utils/money-approvals");

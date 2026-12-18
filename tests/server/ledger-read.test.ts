@@ -28,6 +28,7 @@ const entry = (id: string, event_type: string, visibility: string, day: number, 
 /** Lenox: three owner-visible entries and two board-only; one owners entry elsewhere. */
 function seedLedger() {
   orgModules = null;
+  orgLocks = null;
   ledger = [
     entry("e1", "billing_run", "board", 1),
     entry("e2", "charge_corrected", "board", 2),
@@ -39,6 +40,7 @@ function seedLedger() {
 }
 
 let orgModules: Record<string, unknown> | null = null;
+let orgLocks: Record<string, unknown> | null = null;
 
 const membership = (over: Record<string, unknown>) => ({
   id: "m-me",
@@ -68,7 +70,7 @@ function runSpec(spec: any): any[] {
   if (spec.collection === "hoa_members") return members.filter((m) => matches(m, spec.filter));
   if (spec.collection === "hoa_organizations") {
     const id = spec.filter.id?._eq ?? SLUGS[spec.filter.slug._eq];
-    return id ? [{ id, modules: orgModules }] : [];
+    return id ? [{ id, modules: orgModules, feature_locks: orgLocks }] : [];
   }
   const rows = ledger.filter((r) => matches(r, spec.filter));
   if ("count" in spec) {
@@ -161,6 +163,15 @@ describe("who reads which tiers", () => {
     orgModules = { finance_level: "records", financial_reports: false };
     members = [membership({})];
     expect((await read({ orgId: ORG })).total).toBe(3);
+    members = [membership({ role: "role-admin" })];
+    expect((await read({ orgId: ORG })).total).toBe(5);
+  });
+
+  it("404s a resident once HOA Connect locks the last money surface; the board and admins keep the record", async () => {
+    orgModules = { finance_level: "records" };
+    orgLocks = { financial_reports: { reason: "", locked_at: "" } };
+    members = [membership({})];
+    await expect(read({ orgId: ORG })).rejects.toMatchObject({ statusCode: 404 });
     members = [membership({ role: "role-admin" })];
     expect((await read({ orgId: ORG })).total).toBe(5);
   });

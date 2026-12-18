@@ -8,6 +8,7 @@
 import type { H3Event } from "h3";
 import { createItem, readItem, readItems, readUsers } from "@directus/sdk";
 import { isAreaKey } from "#core/shared/transition/grants";
+import { featureIsOn } from "#core/shared/features/feature-state";
 import { todayUtc } from "#core/shared/roles/role-context";
 import { isDateOnly, targetOf, type Target } from "#core/shared/responsibilities/holders";
 import {
@@ -309,11 +310,11 @@ export interface OrgSwitches {
   name: string | null;
   published: boolean;
   showUnassigned: boolean;
-  /** The module toggle; a missing key reads as on. */
+  /** The module toggle and its lock; a missing key reads as on. */
   moduleOn: boolean;
 }
 
-const ORG_SWITCH_FIELDS = ["id", "name", "modules", "responsibilities_published", "responsibilities_show_unassigned"] as const;
+const ORG_SWITCH_FIELDS = ["id", "name", "modules", "feature_locks", "responsibilities_published", "responsibilities_show_unassigned"] as const;
 
 export async function loadOrgSwitches(orgId: string): Promise<OrgSwitches> {
   const org = (await getTypedDirectus()
@@ -325,12 +326,12 @@ export async function loadOrgSwitches(orgId: string): Promise<OrgSwitches> {
 /** The switches from a `hoa_organizations` row (ORG_SWITCH_FIELDS); 404 without one. */
 function orgSwitchesFrom(org: any): OrgSwitches {
   if (!org) throw createError({ statusCode: 404, message: "Community not found" });
-  const modules = org.modules && typeof org.modules === "object" ? org.modules : {};
   return {
     name: org.name ?? null,
     published: org.responsibilities_published === true,
     showUnassigned: org.responsibilities_show_unassigned === true,
-    moduleOn: modules.responsibilities !== false,
+    // As the dock reads it: the switch and HOA Connect's lock.
+    moduleOn: featureIsOn({ modules: org.modules, feature_locks: org.feature_locks }, "responsibilities"),
   };
 }
 

@@ -38,6 +38,7 @@
  * Nothing from Intuit's answers is logged or stored as text: `last_error` and
  * the run's `error` are our sentences.
  */
+import { featureIsOn } from "#core/shared/features/feature-state";
 import { randomBytes } from "node:crypto";
 import * as sdk from "@directus/sdk";
 import type { AccountingAdapter, AccountingEntity, ConnectionAdapter, QboClass, QboItem } from "#core/shared/connections/categories";
@@ -63,7 +64,6 @@ import {
 } from "#core/shared/quickbooks/mirror";
 import { qboBookingRef, fundsDedupeKeysOn, isRecordNotUnique } from "#core/shared/funds/dedupe";
 import { operatingFundOf } from "#core/shared/funds/balances";
-import { featureOn } from "#core/shared/finance/levels";
 import { cents, fromCents } from "#core/shared/money/charge-corrections";
 import { requestStatusAfter } from "#core/shared/billing/refund";
 import { buildQuickbooksBackfillDoneEntry } from "#core/shared/ledger/entries";
@@ -1143,13 +1143,13 @@ export interface SyncDueResult {
   readonly results: ReadonlyArray<{ linkId: string; trigger: SyncTrigger; state: SyncRunResult["state"]; outcome: SyncOutcome | null }>;
 }
 
-type CronLink = SyncLinkRow & { organization: { id?: string | null; modules?: unknown } | string | null };
+type CronLink = SyncLinkRow & { organization: { id?: string | null; modules?: unknown; feature_locks?: unknown } | string | null };
 
 /** The cron's order: dirty links, then live links an hour since their last run, then backfills (and reconciles). */
 export function cronQueue(rows: readonly CronLink[], now: Date): Array<{ link: CronLink; trigger: SyncTrigger }> {
   const on = rows.filter((r) => {
-    const org = r.organization as { modules?: unknown } | null;
-    return (r.status === "live" || r.status === "backfilling") && !!idOf(r.connection) && !!org && typeof org === "object" && featureOn(org.modules, "quickbooks");
+    const org = r.organization as { modules?: unknown; feature_locks?: unknown } | null;
+    return (r.status === "live" || r.status === "backfilling") && !!idOf(r.connection) && !!org && typeof org === "object" && featureIsOn({ modules: org.modules, feature_locks: org.feature_locks }, "quickbooks");
   });
   const at = (s: string | null | undefined) => (s ? Date.parse(s) : Number.NEGATIVE_INFINITY);
   const taken = new Set<string>();
@@ -1183,7 +1183,7 @@ export async function syncDue(opts: { dry?: boolean; now?: () => Date; clock?: (
     rows = ((await req(
       readItems("quickbooks_links", {
         filter: { status: { _in: ["live", "backfilling"] } },
-        fields: [...SYNC_LINK_FIELDS.filter((f) => f !== "organization"), "organization.id", "organization.modules"],
+        fields: [...SYNC_LINK_FIELDS.filter((f) => f !== "organization"), "organization.id", "organization.modules", "organization.feature_locks"],
         limit: -1,
       })
     )) ?? []) as CronLink[];

@@ -9,7 +9,7 @@ import type { H3Event } from "h3";
 import { deleteFiles, updateItem } from "@directus/sdk";
 import { localIsoDate, orgTimeZone } from "#core/shared/org-timezone";
 import { operatingFundOf } from "#core/shared/funds/balances";
-import { featureOn } from "#core/shared/finance/levels";
+import { gateOn } from "#core/server/utils/addons";
 import { fiscalYearLabel, recordedExpenseYears, startMonthFrom } from "#core/shared/reporting/finances";
 import { isMonth, monthYear, readMonthLines, type MonthTotalsAnswer, type YearFacts } from "#core/shared/finance/month-totals";
 import { buildMonthTotalsEntry, type MonthTotalsEvent } from "#core/shared/ledger/entries";
@@ -43,7 +43,7 @@ export async function readMonthContext(event: H3Event, orgId: string): Promise<M
   const org = { organization: { _eq: orgId } };
   const read = (await readItemsBatch({
     members: orgMembersSpec(orgId),
-    [ORG_GATE_KEY]: { collection: "hoa_organizations", filter: { id: { _eq: orgId } }, fields: ["id", "name", "modules", "active_addons", "is_demo", "timezone", "fiscal_year_start_month", "month_totals_on"], limit: 1 },
+    [ORG_GATE_KEY]: { collection: "hoa_organizations", filter: { id: { _eq: orgId } }, fields: ["id", "name", "modules", "feature_locks", "active_addons", "is_demo", "timezone", "fiscal_year_start_month", "month_totals_on"], limit: 1 },
     funds: { collection: "finance_funds", filter: org, fields: ["id", "name", "kind", "status", "owner_visible", "opening_balance_date", "date_created"], limit: -1 },
     expenses: financeRowSpecs(orgId).expenses,
     pastYears: { collection: "past_years", filter: { ...org, source: { _eq: "statements" }, state: { _eq: "closed" }, shared_at: { _nnull: true }, unshared_at: { _null: true } }, fields: ["year"], limit: -1 },
@@ -56,7 +56,7 @@ export async function readMonthContext(event: H3Event, orgId: string): Promise<M
   const startMonth = startMonthFrom(row?.fiscal_year_start_month);
   const funds = (read.funds ?? []) as any[];
   const operating = operatingFundOf(funds as never);
-  const others = featureOn(row?.modules, "funds") ? funds.filter((f) => f.id !== operating && f.status !== "closed") : [];
+  const others = gateOn(row, "funds") ? funds.filter((f) => f.id !== operating && f.status !== "closed") : [];
   const rows = (read.months ?? []) as any[];
   const yearsOf = (list: any[]) => new Set(list.map((m) => monthYear(m.month, startMonth)));
   const typed = yearsOf(rows.filter((m) => !m.set_aside_at));

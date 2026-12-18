@@ -41,10 +41,10 @@
  * Nothing from the bank's answer is logged; secrets never leave
  * withConnection.
  */
+import { featureIsOn } from "#core/shared/features/feature-state";
 import * as sdk from "@directus/sdk";
 import type { BankAccountInfo, BankFeedAdapter, BankRefreshFeature, BankSyncPage, ConnectionAdapter } from "#core/shared/connections/categories";
 import { applySyncPage, toAccountDraft, type StoredTransaction, type TransactionDraft } from "#core/shared/bank/plaid-map";
-import { featureOn } from "#core/shared/finance/levels";
 import { CONNECTION_SECRET_FIELDS, withConnection, type SealedConnectionRow } from "#core/server/connections/call";
 import { isMutationDuringPagination } from "#core/server/connections/plaid";
 import { payeeKey } from "#core/shared/bank/payee-key";
@@ -459,12 +459,12 @@ export interface SyncAllResult {
   readonly results: ReadonlyArray<SyncResult | { connectionId: string; error: string }>;
 }
 
-type CronRow = SyncRow & { organization: { id?: string | null; modules?: unknown } | string | null };
+type CronRow = SyncRow & { organization: { id?: string | null; modules?: unknown; feature_locks?: unknown } | string | null };
 
 /** Whether the cron should sync this connection now. */
 export function dueForSync(row: { last_synced_at?: string | null; organization?: unknown }, now: Date): boolean {
-  const org = row.organization as { modules?: unknown } | null;
-  if (!org || typeof org !== "object" || !featureOn(org.modules, "bank_feed")) return false;
+  const org = row.organization as { modules?: unknown; feature_locks?: unknown } | null;
+  if (!org || typeof org !== "object" || !featureIsOn({ modules: org.modules, feature_locks: org.feature_locks }, "bank_feed")) return false;
   const last = row.last_synced_at ? Date.parse(row.last_synced_at) : Number.NaN;
   return Number.isNaN(last) || now.getTime() - last >= SYNC_MIN_AGE_MS;
 }
@@ -486,7 +486,7 @@ export async function syncAll(opts: SyncOptions & { dry?: boolean } = {}): Promi
     rows = (await directus().request(
       sdk.readItems("hoa_connections" as any, {
         filter: { _and: [{ category: { _eq: "bank_feed" } }, { status: { _eq: "active" } }] },
-        fields: [...SYNC_ROW_FIELDS.filter((f) => f !== "organization"), "organization.id", "organization.modules"] as any,
+        fields: [...SYNC_ROW_FIELDS.filter((f) => f !== "organization"), "organization.id", "organization.modules", "organization.feature_locks"] as any,
         sort: ["last_synced_at"] as any,
         limit: -1,
       } as any)

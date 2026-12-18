@@ -3,7 +3,7 @@
  * caller's own methods, charges, clearing payments and schedules, and the org's
  * fee and Connect fields, with the QuickBooks lead link inside it.
  */
-import { featureOn } from "#core/shared/finance/levels";
+import { featureIsOn } from "#core/shared/features/feature-state";
 import { lateFeeFundFor, linePaused } from "#core/shared/billing/schedule-fund";
 import { readBatchWithLead } from "#core/server/utils/quickbooks";
 import { PENDING_TX_FIELDS } from "#core/shared/billing/pending-payments";
@@ -52,7 +52,7 @@ export async function readAutopay(orgId: string, memberId: string, opts: { who?:
       org: {
         collection: "hoa_organizations",
         filter: { id: { _eq: orgId } },
-        fields: ["id", "name", "is_demo", "state", "allocation_order", "stripe_connect_account_id", "connect_charges_enabled", "convenience_fee_payer", "convenience_fee_bank_cents", "convenience_fee_card_bps", "modules"],
+        fields: ["id", "name", "is_demo", "state", "allocation_order", "stripe_connect_account_id", "connect_charges_enabled", "convenience_fee_payer", "convenience_fee_bank_cents", "convenience_fee_card_bps", "modules", "feature_locks"],
         limit: 1,
       },
       methods: {
@@ -109,7 +109,7 @@ export async function readAutopay(orgId: string, memberId: string, opts: { who?:
     plans: ((read.plans ?? []) as any[]).map(planRowOf),
     schedules,
     // What will bill next, for the estimate: a line funds-off has paused is left out.
-    billingSchedules: schedules.filter((s) => !linePaused(operating, s.fund, featureOn(org.modules, "funds"))),
+    billingSchedules: schedules.filter((s) => !linePaused(operating, s.fund, featureIsOn({ modules: org.modules, feature_locks: (org as { feature_locks?: unknown }).feature_locks }, "funds"))),
     operatingFundId: lateFeeFundFor(operating),
   };
 }

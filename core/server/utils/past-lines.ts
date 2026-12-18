@@ -18,7 +18,7 @@ import type { H3Event } from "h3";
 import * as sdk from "@directus/sdk";
 import { cents } from "#core/shared/money/charge-corrections";
 import { fiscalYearOf, fiscalYearRange } from "#core/shared/finance/reports";
-import { moduleOn, ORG_GATE_KEY } from "#core/server/utils/addons";
+import { gateOn, ORG_GATE_KEY } from "#core/server/utils/addons";
 import { bankRefId, booksStartFrom, booksStartSpecs, guardBank } from "#core/server/utils/bank";
 import { createManyAs } from "#core/server/utils/create-as";
 import { startMonthOf } from "#core/server/utils/financial-reports";
@@ -491,7 +491,7 @@ function contextOf(read: Record<string, any[]>) {
   const org = read[ORG_GATE_KEY]?.[0];
   return {
     startDate: booksStartFrom(read),
-    fundsOn: !!org && moduleOn(org.modules, "funds"),
+    fundsOn: gateOn(org, "funds"),
     units: new Set((read.units ?? []).map((u) => String(u.id))),
     funds: new Set((read.funds ?? []).map((f) => String(f.id))),
     vendors: new Set((read.vendors ?? []).map((v) => String(v.id))),

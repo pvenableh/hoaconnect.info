@@ -13,10 +13,10 @@
  * offers no schedule editing and says why. The lock itself is on the write
  * routes (POST here, PATCH [id]).
  */
+import { featureIsOn } from "#core/shared/features/feature-state";
 import { nextDueDate } from "#core/shared/billing/engine";
 import { pausedNote } from "#core/shared/billing/dues-plan";
 import { linePaused } from "#core/shared/billing/schedule-fund";
-import { featureOn } from "#core/shared/finance/levels";
 import { readBatchWithLead } from "#core/server/utils/quickbooks";
 import { liveFieldsOf } from "#core/server/utils/directus-graphql";
 import { INSTALLMENT_SCHEDULE_FIELDS } from "#core/shared/billing/desk-fields";
@@ -47,7 +47,7 @@ export default defineEventHandler(async (event) => {
       members: orgMembersSpec(orgId),
       units: { collection: "hoa_units", fields: ["id", "unit_number"], filter: { organization: { _eq: orgId } }, limit: -1 },
       funds: { collection: "finance_funds", fields: ["id", "name", "kind", "status", "date_created"], filter: { organization: { _eq: orgId } }, limit: -1 },
-      org: { collection: "hoa_organizations", fields: ["id", "modules"], filter: { id: { _eq: orgId } }, limit: 1 },
+      org: { collection: "hoa_organizations", fields: ["id", "modules", "feature_locks"], filter: { id: { _eq: orgId } }, limit: 1 },
     },
     orgId
   );
@@ -56,8 +56,8 @@ export default defineEventHandler(async (event) => {
   // `next_due` from the engine: the worker records progress in
   // last_generated_period and never moves next_payment_date off the start date.
   const units = new Map(((read.units ?? []) as any[]).map((u) => [String(u.id), String(u.unit_number ?? "")]));
-  const modules = ((read.org ?? []) as any[])[0]?.modules;
-  const fundsOn = featureOn(modules, "funds");
+  const orgRow = ((read.org ?? []) as any[])[0] ?? null;
+  const fundsOn = !!orgRow && featureIsOn({ modules: orgRow.modules, feature_locks: orgRow.feature_locks }, "funds");
   const funds = (read.funds ?? []) as any[];
   const schedules = numericMoney(read.schedules, ["amount"]).map((s: any) => {
     // One home reads by its number ("Unit 4B"), not as a count.
@@ -67,7 +67,7 @@ export default defineEventHandler(async (event) => {
     return {
       ...s,
       next_due: paused ? null : nextDueDate(s),
-      ...(paused ? { paused_note: pausedNote(fundName, modules) } : {}),
+      ...(paused ? { paused_note: pausedNote(fundName, orgRow?.modules) } : {}),
       ...(only ? { home_label: `Unit ${only}` } : {}),
     };
   });

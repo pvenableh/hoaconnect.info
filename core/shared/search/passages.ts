@@ -16,8 +16,7 @@ import { visibleSnapshot } from "../governing/visibility";
 import { searchProvisions } from "../governing/search";
 import { formatCitation } from "../governing/citation";
 import type { GovDocument, GovProvision } from "../governing/types";
-import { featureIsOn } from "../features/feature-state";
-import { anyFinanceOn } from "../finance/levels";
+import { anyFinanceIsOn, featureIsOn } from "../features/feature-state";
 import { coverage, excerpt, plainText, recencyLift, searchTerms } from "./terms";
 import { readsGoverning, type SearchViewer } from "./viewer";
 import { mayReadEmail } from "./index";
@@ -176,7 +175,7 @@ export function scorePassages(
 
   // As /api/org/ledger: with every money surface off, residents see no ledger;
   // admins and board seats keep the permanent record.
-  const ledgerShown = viewer.ledger.isAdmin || viewer.ledger.isBoard || anyFinanceOn((org as any)?.modules);
+  const ledgerShown = viewer.ledger.isAdmin || viewer.ledger.isBoard || anyFinanceIsOn(org as any);
   if (ledgerShown && visibilityFilter(viewer.ledger)) {
     // Before scoring, so a search for an owner who was paid finds nothing to say.
     const entries = entriesForViewer(filterVisible((sources.ledger ?? []) as Array<AskableEntry & { visibility?: unknown }>, viewer.ledger), viewer.ledger, sources.memberNames);

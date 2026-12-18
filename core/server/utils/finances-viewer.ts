@@ -33,16 +33,16 @@ export async function requireFinancesViewer(event: H3Event, orgId: string, membe
  * typed. 404 otherwise. Answers whether the community records expenses.
  */
 export async function requireFinancesModule(event: H3Event, orgId: string, viewer: FinancesViewer, org: Record<string, any> | null): Promise<boolean> {
-  const modules = (await orgGateOf(event, orgId))?.modules;
-  if (moduleOn(modules, "expenses")) return true;
-  if (moduleOn(modules, "financial_reports") && (viewer === "board" || org?.month_totals_on === true)) return false;
+  const gate = await orgGateOf(event, orgId);
+  if (gateOn(gate, "expenses")) return true;
+  if (gateOn(gate, "financial_reports") && (viewer === "board" || org?.month_totals_on === true)) return false;
   await requireModule(event, orgId, "expenses");
   return false;
 }
 
 /** Who types months: an admin or the Treasurer, where Financial reports is on (the statement is filed there). From rows already read. */
 export async function mayTypeMonths(event: H3Event, orgId: string, members: readonly any[]): Promise<boolean> {
-  if (!moduleOn((await orgGateOf(event, orgId))?.modules, "financial_reports")) return false;
+  if (!gateOn(await orgGateOf(event, orgId), "financial_reports")) return false;
   const hats = await orgHatsFrom(event, members, seatsOfMembers(members as any[], orgId));
   return hats.isAdmin || capabilitiesFor(hats.offices).includes("money:bill");
 }

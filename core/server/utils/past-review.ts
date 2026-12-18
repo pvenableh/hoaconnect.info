@@ -20,7 +20,7 @@
 import type { H3Event } from "h3";
 import { MODEL_TIERS } from "#core/shared/ai/credits";
 import { cents } from "#core/shared/money/charge-corrections";
-import { moduleOn, ORG_GATE_KEY } from "#core/server/utils/addons";
+import { gateOn, ORG_GATE_KEY } from "#core/server/utils/addons";
 import { bankRefId, booksStartFrom } from "#core/server/utils/bank";
 import { refusePast } from "#core/server/utils/past-books";
 import { LINE_FIELDS, rowYearOf } from "#core/server/utils/past-lines";
@@ -150,7 +150,7 @@ export function prepareReview(read: Record<string, any[]>, year: number, rawIds:
     account: accountName.get(String(bankRefId(r.account))) ?? null,
     source: (r.source ?? null) as string | null,
   }));
-  const fundsOn = moduleOn(read[ORG_GATE_KEY]?.[0]?.modules, "funds");
+  const fundsOn = gateOn(read[ORG_GATE_KEY]?.[0], "funds");
   const { payload, keys } = reviewPayload({
     rows,
     homes,
@@ -223,7 +223,7 @@ function wireOf(l: LineDraft) {
 export function answerReview(read: Record<string, any[]>, prepared: PreparedReview, toolInput: unknown) {
   const { suggestions, lookAt } = reviewFrom(toolInput, prepared.keys);
   const start = booksStartFrom(read)!;
-  const fundsOn = moduleOn(read[ORG_GATE_KEY]?.[0]?.modules, "funds");
+  const fundsOn = gateOn(read[ORG_GATE_KEY]?.[0], "funds");
   const rowsById = new Map(prepared.rows.map((r) => [r.id, r]));
   const accountOf = new Map((read.rows ?? []).map((r) => [String(r.id), String(bankRefId(r.account) ?? "")]));
   const accountFund = new Map((read.accounts ?? []).map((a) => [String(a.id), bankRefId(a.fund)]));

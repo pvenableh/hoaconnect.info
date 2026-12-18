@@ -27,7 +27,7 @@
 import { dueToFunds, fundBalances, operatingFundOf, type FundRow } from "#core/shared/funds/balances";
 import { dueBetweenFunds, type HoldingAccount } from "#core/shared/bank/holdings";
 import { FEED_ONLY } from "#core/shared/bank/past-rows";
-import { featureOn } from "#core/shared/finance/levels";
+import { gateOn } from "#core/server/utils/addons";
 import { receivablesFieldsOn } from "#core/server/utils/allocations";
 import { openingLineFrom, openingLineSpecs } from "#core/server/utils/opening";
 import { ownerLineSentence } from "#core/shared/money/opening";
@@ -186,7 +186,7 @@ export default defineEventHandler(async (event) => {
         })
       : dueToFunds(phase1);
   };
-  const holdings = operating && funds.length > 1 && gate && featureOn(gate.modules, "bank_feed") ? await bankHoldings(orgId) : null;
+  const holdings = operating && funds.length > 1 && gateOn(gate, "bank_feed") ? await bankHoldings(orgId) : null;
   return {
     ...out,
     funds: funds.map((f) => ({ ...fundOut(f), ...balances.get(f.id)!, id: f.id, name: f.name, kind: f.kind, status: f.status ?? "active", target: balances.get(f.id)!.target })),

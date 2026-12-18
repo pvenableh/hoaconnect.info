@@ -9,7 +9,7 @@
  *
  * Pure: no Vue, no Directus, no clock.
  */
-import { featureOn } from "../finance/levels";
+import { FINANCE_FEATURES, featureOn } from "../finance/levels";
 
 export type FeatureKey =
   | "feed" | "meetings" | "polls" | "ideas" | "requests" | "projects" | "moderation"
@@ -85,6 +85,10 @@ export function featureState(
 
 export const featureIsOn = (org: Parameters<typeof featureState>[0], key: string): boolean =>
   featureState(org, key).state === "on";
+
+/** Any money surface on, locks included: whether residents may read the money record. */
+export const anyFinanceIsOn = (org: Parameters<typeof featureState>[0]): boolean =>
+  FINANCE_FEATURES.some((f) => featureIsOn(org, f));
 
 /**
  * Client view: the public org payload carries `locked_keys` (no reasons, Q5).

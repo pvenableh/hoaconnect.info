@@ -24,7 +24,7 @@ import {
   statementGapLabel,
   statementGapPeriod,
 } from "#core/shared/finance/reports";
-import { featureOn } from "#core/shared/finance/levels";
+import { gateOn } from "#core/server/utils/addons";
 
 export default defineEventHandler(async (event) => {
   await requireUserSession(event);
@@ -48,7 +48,7 @@ export default defineEventHandler(async (event) => {
   const visible = all.filter((r) => mayReadReport(viewer, r));
   const years = [...new Set(visible.map((r) => r.fiscal_year as number))].sort((a, b) => b - a);
   const shown = fyRaw === null ? visible : visible.filter((r) => r.fiscal_year === fyRaw);
-  const fundsOn = featureOn(org?.modules, "funds");
+  const fundsOn = gateOn(org, "funds");
   const today = new Date().toISOString().slice(0, 10);
 
   if (!viewer.readsBooks) {

@@ -20,7 +20,7 @@ import { capabilitiesFor } from "#core/shared/permissions";
 import { RESIDENCY_UNIT_FIELDS, standingFor } from "#core/shared/members/residency";
 import { localIsoDate, orgTimeZone } from "#core/shared/org-timezone";
 import { fiscalYearOf } from "#core/shared/finance/reports";
-import { featureOn } from "#core/shared/finance/levels";
+import { gateOn } from "#core/server/utils/addons";
 import { operatingFundOf, type FundRow } from "#core/shared/funds/balances";
 import { fiscalYearLabel, startMonthFrom } from "#core/shared/reporting/finances";
 import { normalizeBudgetLines, type BudgetLine } from "#core/shared/finance/budget";
@@ -32,7 +32,7 @@ import { orgMembersSpec, seatsOfMembers } from "./money-approvals";
 const idOf = (v: unknown): string | null =>
   v && typeof v === "object" ? (((v as { id?: unknown }).id as string | undefined) ?? null) : v ? String(v) : null;
 
-export const BUDGET_ORG_FIELDS = ["id", "name", "modules", "active_addons", "is_demo", "timezone", "payments_test_mode", "fiscal_year_start_month", "owners_see_finances"] as const;
+export const BUDGET_ORG_FIELDS = ["id", "name", "modules", "feature_locks", "active_addons", "is_demo", "timezone", "payments_test_mode", "fiscal_year_start_month", "owners_see_finances"] as const;
 
 export type BudgetViewer = "writer" | "board" | "owner";
 
@@ -125,7 +125,7 @@ export const fundNameOf = (ctx: BudgetContext, fundId: string | null): string =>
 export const ownersSeeFund = (ctx: BudgetContext, fundId: string | null): boolean =>
   ctx.org?.owners_see_finances !== false && !!ctx.funds.find((f) => f.id === fundId)?.owner_visible;
 
-export const fundsOnIn = (ctx: BudgetContext): boolean => featureOn(ctx.org?.modules, "funds");
+export const fundsOnIn = (ctx: BudgetContext): boolean => gateOn(ctx.org, "funds");
 
 export const yearLabelOf = (ctx: BudgetContext, year: number): string => fiscalYearLabel(year, ctx.startMonth);
 

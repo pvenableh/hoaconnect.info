@@ -18,6 +18,7 @@ vi.stubGlobal("readItemsBatch", async (specs: Record<string, any>) => {
 const {
   ORG_GATE_KEY,
   addonOn,
+  gateOn,
   moduleOn,
   orgGateSpecs,
   rememberOrgGate,
@@ -39,7 +40,7 @@ describe("orgGateSpecs", () => {
       [ORG_GATE_KEY]: {
         collection: "hoa_organizations",
         filter: { id: { _eq: "org-1" } },
-        fields: ["id", "active_addons", "modules", "is_demo"],
+        fields: ["id", "active_addons", "modules", "feature_locks", "is_demo"],
         limit: 1,
       },
     });
@@ -62,6 +63,45 @@ describe("moduleOn and addonOn", () => {
     expect(addonOn({ active_addons: { connection_cameras: true } }, "connection_access")).toBe(false);
     expect(addonOn({ active_addons: null }, "connection_access")).toBe(false);
     expect(addonOn(null, "connection_access")).toBe(false);
+  });
+});
+
+describe("HOA Connect's locks (off means off on the server too)", () => {
+  const LOCK = { reason: "Paused by HOA Connect", locked_at: "2026-12-18" };
+
+  it("gateOn reads the switch, the lock and the parent, as the dock does", () => {
+    expect(gateOn({ modules: {} }, "documents")).toBe(true);
+    expect(gateOn({ modules: { documents: false } }, "documents")).toBe(false);
+    expect(gateOn({ modules: {}, feature_locks: { documents: LOCK } }, "documents")).toBe(false);
+    expect(gateOn({ modules: { documents: true }, feature_locks: { documents: LOCK } }, "documents")).toBe(false);
+    expect(gateOn({ modules: { ai: false } }, "ai_ask")).toBe(false);
+    expect(gateOn(null, "documents")).toBe(false);
+  });
+
+  it("a locked module is a 404 even with its switch on, from the batched row", async () => {
+    const e = ev();
+    rememberOrgGate(e, "org-1", { [ORG_GATE_KEY]: [{ id: "org-1", modules: { documents: true }, feature_locks: { documents: LOCK } }] });
+    const err = await requireModule(e, "org-1", "documents").catch((x) => x);
+    expect(err).toMatchObject({ statusCode: 404, data: { reason: "module_off", module: "documents" } });
+    expect(reads).toEqual([]);
+  });
+
+  it("a lock on reports closes them even though no switch can (every level's floor)", async () => {
+    const e = ev();
+    rememberOrgGate(e, "org-1", { [ORG_GATE_KEY]: [{ id: "org-1", modules: { finance_level: "records", financial_reports: false } }] });
+    await expect(requireModule(e, "org-1", "financial_reports")).resolves.toBeUndefined();
+    const locked = ev();
+    rememberOrgGate(locked, "org-1", { [ORG_GATE_KEY]: [{ id: "org-1", modules: { finance_level: "records" }, feature_locks: { financial_reports: LOCK } }] });
+    await expect(requireModule(locked, "org-1", "financial_reports")).rejects.toMatchObject({ statusCode: 404 });
+  });
+
+  it("any-of passes while one key is open, and 404s when every key is locked", async () => {
+    const e = ev();
+    rememberOrgGate(e, "org-1", { [ORG_GATE_KEY]: [{ id: "org-1", modules: {}, feature_locks: { payments: LOCK } }] });
+    await expect(requireAnyModule(e, "org-1", ["payments", "expenses"])).resolves.toBeUndefined();
+    const all = ev();
+    rememberOrgGate(all, "org-1", { [ORG_GATE_KEY]: [{ id: "org-1", modules: {}, feature_locks: { payments: LOCK, expenses: LOCK } }] });
+    await expect(requireAnyModule(all, "org-1", ["payments", "expenses"])).rejects.toMatchObject({ statusCode: 404 });
   });
 });
 

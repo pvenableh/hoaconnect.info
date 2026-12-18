@@ -5,7 +5,7 @@
  * platform has links on at all (the secret is set), and how many links still
  * work (unrevoked, unexpired).
  */
-import { featureOn } from "#core/shared/finance/levels";
+import { featureIsOn } from "#core/shared/features/feature-state";
 import { payLinksEnabled } from "#core/server/utils/pay-links";
 import { schemaMissing } from "#core/server/utils/quickbooks";
 
@@ -14,7 +14,7 @@ export default defineEventHandler(async (event) => {
   if (!orgId) throw createError({ statusCode: 400, message: "orgId is required" });
   await requireAdminAccess(event, orgId);
   await requireModule(event, orgId, "payments");
-  const org = { collection: "hoa_organizations", filter: { id: { _eq: orgId } }, fields: ["id", "modules"], limit: 1 };
+  const org = { collection: "hoa_organizations", filter: { id: { _eq: orgId } }, fields: ["id", "modules", "feature_locks"], limit: 1 };
   const active = {
     collection: "pay_links",
     count: "*" as const,
@@ -27,6 +27,6 @@ export default defineEventHandler(async (event) => {
     if (!schemaMissing(e)) throw e;
     read = { ...(await readItemsBatch({ org })), active: [] };
   }
-  const modules = (read.org ?? [])[0]?.modules ?? null;
-  return { on: featureOn(modules, "pay_links"), available: payLinksEnabled(), active: Number((read.active ?? [])[0]?.count ?? 0) || 0 };
+  const orgRow = (read.org ?? [])[0] ?? null;
+  return { on: !!orgRow && featureIsOn({ modules: orgRow.modules, feature_locks: orgRow.feature_locks }, "pay_links"), available: payLinksEnabled(), active: Number((read.active ?? [])[0]?.count ?? 0) || 0 };
 });

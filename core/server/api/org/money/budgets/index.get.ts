@@ -7,7 +7,7 @@
 import { operatingFundOf, type FundRow } from "#core/shared/funds/balances";
 import { budgetOut, fundsOnIn, readBudgetContext, visibleBudgets, yearLabelOf } from "#core/server/utils/budgets";
 import { requireAnyModule } from "#core/server/utils/addons";
-import { featureOn } from "#core/shared/finance/levels";
+import { gateOn } from "#core/server/utils/addons";
 
 export default defineEventHandler(async (event) => {
   await requireUserSession(event);
@@ -36,7 +36,7 @@ export default defineEventHandler(async (event) => {
     /** Operating's budget carries the fee estimate under its bank fees line. */
     operatingFundId: operating,
     /** The PDF is filed under Financial reports, so adopting offers it only there. */
-    reportsOn: featureOn(ctx.org?.modules, "financial_reports"),
+    reportsOn: gateOn(ctx.org, "financial_reports"),
     funds: funds.length
       ? funds.map((f) => ({ id: String(f.id), name: String(f.name || "Operating"), closed: f.status === "closed" }))
       : [{ id: null as string | null, name: "Operating", closed: false }],

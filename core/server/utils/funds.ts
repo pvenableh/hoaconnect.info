@@ -13,7 +13,7 @@ import { orgGateOf } from "./addons";
 import { isStripeLiveMode } from "./stripe";
 import { modeOfOrg } from "#core/shared/billing/stripe-mode";
 import { isCountedMoney } from "#core/shared/money/summary";
-import { featureOn } from "#core/shared/finance/levels";
+import { gateOn } from "#core/server/utils/addons";
 import { operatingFundOf, type FundRow } from "#core/shared/funds/balances";
 import { coveredFeeTxSpec, coveredFeesFromRows, type CoveredFeeEntry } from "#core/shared/reporting/covered-fees";
 
@@ -203,7 +203,7 @@ export async function resolveFund(orgId: string, fundId: string | null | undefin
  */
 export async function fundsOnFor(event: H3Event, orgId: string): Promise<boolean> {
   const org = await orgGateOf(event, orgId);
-  return !!org && featureOn(org.modules, "funds");
+  return gateOn(org, "funds");
 }
 
 /** What the caller may see of a community's funds (spec §3). */

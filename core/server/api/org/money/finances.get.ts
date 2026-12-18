@@ -146,7 +146,7 @@ export default defineEventHandler(async (event) => {
 
   // The "no category yet" line needs the bank feed; without it the line is absent.
   const gate = await orgGateOf(event, orgId);
-  const bankOn = moduleOn(gate?.modules, "bank_feed");
+  const bankOn = gateOn(gate, "bank_feed");
 
   const bookStart = booksStartFrom(read);
   const sharedYears = ((read.pastYears ?? []) as any[]).map((y) => Number(y.year)).filter(Number.isInteger);

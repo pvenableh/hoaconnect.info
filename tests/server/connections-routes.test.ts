@@ -348,7 +348,7 @@ describe("GET /connections", () => {
     }
     expect(asked.connections.fields).not.toContain("secret");
     expect(asked.connections.fields).not.toContain("key_version");
-    expect(asked.org_gate.fields).toEqual(["id", "active_addons", "modules", "is_demo"]);
+    expect(asked.org_gate.fields).toEqual(["id", "active_addons", "modules", "feature_locks", "is_demo"]);
   });
 });
 

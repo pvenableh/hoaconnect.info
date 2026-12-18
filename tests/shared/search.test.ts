@@ -160,7 +160,12 @@ describe("Guided search — member-safe results", () => {
 
   it("with every money surface off, residents get no ledger passage and the board keeps the record", () => {
     const ledger = [{ id: "open", visibility: "owners", event_type: "payment_recorded", occurred_at: "2026-12-01T00:00:00Z", summary: "Delinquency plan agreed" }];
-    const off = { modules: Object.fromEntries(FINANCE_FEATURES.map((f) => [f, false])) };
+    // Reports are every level's floor and have no switch: only HOA Connect's lock closes them.
+    const lock = { reason: "", locked_at: "" };
+    const off = {
+      modules: Object.fromEntries(FINANCE_FEATURES.map((f) => [f, false])),
+      feature_locks: { financial_reports: lock },
+    };
     expect(buildPassages("delinquency plan", { ledger }, owner, off, now)).toEqual([]);
     expect(buildPassages("delinquency plan", { ledger }, viewer(["member", "board_member"]), off, now).map((p) => p.id)).toEqual(["open"]);
     expect(buildPassages("delinquency plan", { ledger }, owner, {}, now).map((p) => p.id)).toEqual(["open"]);
