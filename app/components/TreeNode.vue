@@ -350,6 +350,7 @@ const displayDate = computed(() => {
             <Icon name="heroicons:pencil-square" class="size-4 text-blue-600" />
           </AppButton>
           <AppButton
+            v-if="node.data?.file"
             @click.stop="emit('viewDocument', node.data)"
             variant="ghost"
             size="icon-xs"

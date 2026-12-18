@@ -140,6 +140,19 @@ const buildTree = (
     }));
 };
 
+/**
+ * The folder a document is shown in: its file's folder (the library's source
+ * of truth), else the document's own `folder`, else the community's top
+ * folder. A document with no file (a draft whose upload never happened) or
+ * one filed in a folder this tree doesn't hold used to be drawn nowhere.
+ */
+const knownFolderIds = computed(() => new Set([orgFolder.value, ...allFolders.value.map((f: any) => f.id)].filter(Boolean)));
+const refId = (v: any): string | null => (v && typeof v === "object" ? v.id : v) || null;
+const docFolder = (doc: any): string | null => {
+  const id = refId(doc.file?.folder) ?? refId(doc.folder);
+  return id && knownFolderIds.value.has(id) ? id : orgFolder.value;
+};
+
 // Build complete tree with folders and documents
 const documentTree = computed(() => {
   if (!orgFolder.value) return [];
@@ -161,12 +174,7 @@ const documentTree = computed(() => {
     const addDocumentsToTree = (nodes: TreeNode[]) => {
       nodes.forEach((node) => {
         if (node.type === "folder") {
-          // Use file.folder as the source of truth for document location
-          const folderDocs =
-            documents.value?.filter((doc: any) => {
-              const fileFolderId = doc.file?.folder?.id || doc.file?.folder;
-              return fileFolderId === node.id;
-            }) || [];
+          const folderDocs = documents.value?.filter((doc: any) => docFolder(doc) === node.id) || [];
 
           const docNodes: TreeNode[] = folderDocs.map((doc: any) => ({
             id: doc.id,
@@ -485,10 +493,12 @@ const onDrop = async (targetFolderId: string, event: DragEvent) => {
 
   try {
     if (draggedItemType.value === "file") {
-      // Update both directus_files.folder and hoa_documents.folder
+      // Update both directus_files.folder and hoa_documents.folder (a
+      // document with no file has only its own folder to move).
       const { update: updateDocument } = useDirectusItems("hoa_documents");
+      const fileId = draggedItem.value.file?.id;
       await Promise.all([
-        moveToFolder(draggedItem.value.file.id, targetFolderId),
+        fileId ? moveToFolder(fileId, targetFolderId) : null,
         updateDocument(draggedItem.value.id, { folder: targetFolderId }),
       ]);
       toast.success("File moved successfully");
@@ -561,7 +571,6 @@ const phoneFolder = computed(() => phoneFolderId.value ?? orgFolder.value);
 /** The open category on a phone (`uncategorized` for none); null is the list of categories. */
 const phoneCategoryId = ref<string | null>(null);
 
-const docFolder = (doc: any) => doc.file?.folder?.id || doc.file?.folder || null;
 const phoneSubfolders = computed(() =>
   allFolders.value
     .filter((f) => f.parent === phoneFolder.value)

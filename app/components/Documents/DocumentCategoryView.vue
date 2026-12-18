@@ -393,7 +393,7 @@ const getCategoryById = (id: string): HoaDocumentCategory | undefined => {
       <div class="flex items-center gap-2">
         <!-- Selection actions (shown when documents are selected) -->
         <template v-if="selectedDocuments.size > 0">
-          <span class="text-sm text-blue-600 font-medium">
+          <span class="text-sm t-text-accent font-medium">
             {{ selectedDocuments.size }} selected
           </span>
           <AppButton variant="outline" size="sm" @click="clearSelection">
@@ -466,7 +466,7 @@ const getCategoryById = (id: string): HoaDocumentCategory | undefined => {
             <button
               v-if="documentsByCategory.uncategorized?.length > 0"
               @click="selectAllInCategory('uncategorized')"
-              class="text-xs text-blue-600 hover:text-blue-700 font-medium"
+              class="text-xs t-text-accent hover:underline font-medium"
             >
               Select all
             </button>
@@ -478,9 +478,9 @@ const getCategoryById = (id: string): HoaDocumentCategory | undefined => {
           <div
             v-for="doc in documentsByCategory.uncategorized"
             :key="doc.id"
-            class="bg-white rounded-lg border shadow-sm p-3 cursor-move transition-all hover:shadow-md"
+            class="ios-card t-bg-elevated t-text rounded-lg p-3 cursor-move transition-all"
             :class="{
-              'ring-2 ring-blue-500 bg-blue-50': isSelected(doc.id),
+              'ring-2 ring-[var(--theme-accent-primary)] t-bg-accent/10': isSelected(doc.id),
               'opacity-50': draggedDocument?.id === doc.id,
             }"
             draggable="true"
@@ -505,14 +505,14 @@ const getCategoryById = (id: string): HoaDocumentCategory | undefined => {
                 <div
                   class="w-5 h-5 rounded border-2 flex items-center justify-center transition-colors"
                   :class="{
-                    'bg-blue-500 border-blue-500': isSelected(doc.id),
+                    't-bg-accent t-border-accent': isSelected(doc.id),
                     't-border': !isSelected(doc.id),
                   }"
                 >
                   <Icon
                     v-if="isSelected(doc.id)"
                     name="heroicons:check"
-                    class="h-3 w-3 text-white"
+                    class="h-3 w-3 t-text-inverse"
                   />
                 </div>
               </div>
@@ -577,7 +577,7 @@ const getCategoryById = (id: string): HoaDocumentCategory | undefined => {
             <button
               v-if="documentsByCategory[category.id]?.length > 0"
               @click="selectAllInCategory(category.id)"
-              class="text-xs text-blue-600 hover:text-blue-700 font-medium"
+              class="text-xs t-text-accent hover:underline font-medium"
             >
               Select all
             </button>
@@ -589,9 +589,9 @@ const getCategoryById = (id: string): HoaDocumentCategory | undefined => {
           <div
             v-for="doc in documentsByCategory[category.id]"
             :key="doc.id"
-            class="bg-white rounded-lg border shadow-sm p-3 cursor-move transition-all hover:shadow-md"
+            class="ios-card t-bg-elevated t-text rounded-lg p-3 cursor-move transition-all"
             :class="{
-              'ring-2 ring-blue-500 bg-blue-50': isSelected(doc.id),
+              'ring-2 ring-[var(--theme-accent-primary)] t-bg-accent/10': isSelected(doc.id),
               'opacity-50': draggedDocument?.id === doc.id,
             }"
             draggable="true"
@@ -616,14 +616,14 @@ const getCategoryById = (id: string): HoaDocumentCategory | undefined => {
                 <div
                   class="w-5 h-5 rounded border-2 flex items-center justify-center transition-colors"
                   :class="{
-                    'bg-blue-500 border-blue-500': isSelected(doc.id),
+                    't-bg-accent t-border-accent': isSelected(doc.id),
                     't-border': !isSelected(doc.id),
                   }"
                 >
                   <Icon
                     v-if="isSelected(doc.id)"
                     name="heroicons:check"
-                    class="h-3 w-3 text-white"
+                    class="h-3 w-3 t-text-inverse"
                   />
                 </div>
               </div>

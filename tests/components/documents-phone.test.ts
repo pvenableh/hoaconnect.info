@@ -168,6 +168,22 @@ describe("documents on a phone", () => {
     w.unmount();
   });
 
+  it("a document with no file shows in its own folder, or at the top when it has none", async () => {
+    docs.push(
+      { id: "d3", title: "Parking rules", status: "published", folder: "f1", document_category: null, file: null } as any,
+      { id: "d4", title: "Pet policy", status: "published", folder: null, document_category: null, file: null } as any,
+    );
+    try {
+      const w = await mountPage();
+      expect(titles(w, "[data-testid=phone-file-row]")).toEqual(["Bylaws", "Pet policy"]);
+      await w.get("[data-testid=documents-phone-folder]").trigger("click");
+      expect(titles(w, "[data-testid=phone-file-row]")).toEqual(["January minutes", "Parking rules"]);
+      w.unmount();
+    } finally {
+      docs.splice(2);
+    }
+  });
+
   it("the categories tab drills down by category", async () => {
     tab.value = "categories";
     const w = await mountPage();
