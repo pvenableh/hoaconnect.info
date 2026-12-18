@@ -6,15 +6,18 @@
 -->
 <script setup lang="ts">
 import { useGlassTone } from "#core/app/composables/useGlassTone";
+import { useGlassLight } from "#core/app/composables/useGlassLight";
 import { useGlassLens } from "#core/app/composables/useGlassLens";
 
 const el = ref<HTMLElement | null>(null);
 useGlassTone(el);
 useGlassLens(el);
+// The light on the rim follows the mouse, or travels with the scroll (Full glass only).
+const { onLightMove, onLightLeave } = useGlassLight(el);
 </script>
 
 <template>
-  <span ref="el" class="app-glass-capsule lg lg-press"><slot /></span>
+  <span ref="el" class="app-glass-capsule lg lg-press" @pointermove="onLightMove" @pointerleave="onLightLeave"><slot /></span>
 </template>
 
 <style scoped>
