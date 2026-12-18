@@ -11,7 +11,7 @@
   Each goes through its route under /api/org/board-terms/[id], which checks the
   community and writes the activity row. The route's refusal is shown as it
   comes (a term that has already ended, a date before the term began).
-  Add and Delete stay on the Members page.
+  Add and Delete live in Members/BoardTerms.vue, beside the list.
 -->
 <script setup lang="ts">
 import { toast } from "vue-sonner";

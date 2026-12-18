@@ -50,11 +50,13 @@ vi.stubGlobal("usePhoneLayout", () => ref(false));
 vi.stubGlobal("useMediaQuery", () => ref(false));
 vi.stubGlobal("useDeskLink", () => ({ copyDeskLink: vi.fn() }));
 vi.stubGlobal("useAiContext", () => ({ setContext: vi.fn(), clearContext: vi.fn() }));
+vi.stubGlobal("useBoardTerms", async () => ({ data: ref([]), refresh: vi.fn(async () => {}) }));
 vi.stubGlobal("useSeoMeta", () => {});
 vi.stubGlobal("useCreateIntent", () => {});
 vi.stubGlobal("navigateTo", vi.fn());
 
 const { default: MembersPage } = await import("../../app/components/pages/MembersPage.vue");
+const { default: BoardTerms } = await import("../../app/components/Members/BoardTerms.vue");
 const { default: UnitsPage } = await import("../../app/components/pages/UnitsPage.vue");
 const open = (page: any) => openScreen(page);
 const submitOf = (w: any, form: string) => w.get(`button[form=${form}]`);
@@ -102,7 +104,7 @@ describe("one press, one record", () => {
   });
 
   it("adds a board position once", async () => {
-    const { w, state } = await open(MembersPage);
+    const { w, state } = await open(BoardTerms, { orgId: "org1" });
     state.showBoardModal = true;
     await flushPromises();
     Object.assign(state.boardForm, { hoa_member: "m1", title: "president" });
