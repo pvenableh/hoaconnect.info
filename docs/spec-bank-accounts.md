@@ -287,7 +287,7 @@ Taken by the conductor on the recommendation, 2026-12-04, operator away; the ope
 7. Balance history is derived, with no table.
 8. One `receives_payments` account per org. Payout matching is deferred.
 9. Expenses are linked by hand from suggestions.
-10. Categories and coding rules are out of Phase 4.
+10. Categories and coding rules are out of Phase 4. Reversed by the bank learner (Q6, decided 2026-12-17); see `docs/spec-bank-learner.md`.
 11. A duplicate Item is refused. Re-link uses update mode.
 12. The Plaid client is plain `fetch`.
 

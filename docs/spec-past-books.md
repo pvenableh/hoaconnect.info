@@ -246,6 +246,8 @@ export function rowState(lines): "unlabelled" | "suggested" | "labelled" | "part
 export function suggestLines(row, facts): LineDraft[];  // same payee as last time, equal to a home's dues, pairing
 ```
 
+`suggestLines` is now wired. `GET past-books/years/:year` computes suggestions on read for rows with no lines, in the order in `docs/spec-bank-learner.md` §4. They are never stored.
+
 ---
 
 ## 5. Categories (the fixed list)
