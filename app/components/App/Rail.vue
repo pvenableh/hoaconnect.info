@@ -17,6 +17,7 @@ import type { RailItem } from "#core/shared/nav/shell";
 import type { NavAppId } from "#core/shared/nav/registry";
 import { onRowKeydown } from "#core/app/utils/list-keys";
 import { useRailMagnify } from "#core/app/composables/useRailMagnify";
+import { useGlassLight } from "#core/app/composables/useGlassLight";
 import { Tooltip, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 
 const props = defineProps<{
@@ -63,20 +64,30 @@ const { magnify, reset, onPointerMove, pillStyle, linkStyle, chipStyle } = useRa
   railEl,
   () => !!props.compact,
 );
+// ── The light on the glass's rim follows the mouse (useGlassLight) ──────────
+const { onLightMove, onLightLeave } = useGlassLight(railEl);
+function onRailMove(e: PointerEvent) {
+  onPointerMove(e);
+  onLightMove(e);
+}
+function onRailLeave() {
+  reset();
+  onLightLeave();
+}
 </script>
 
 <template>
   <TooltipProvider :delay-duration="120">
     <nav
       ref="railEl"
-      class="app-rail chrome-float material-rail liquid-glass"
+      class="app-rail chrome-float lg"
       :class="{ 'app-rail--magnify': magnify, 'app-rail--away': away, 'app-rail--compact': compact }"
       :style="pillStyle"
       aria-label="Apps"
       data-app-rail
       @keydown="onRowKeydown"
-      @pointermove="onPointerMove"
-      @pointerleave="reset"
+      @pointermove="onRailMove"
+      @pointerleave="onRailLeave"
     >
       <template v-for="(group, g) in groups" :key="g">
         <span v-if="g > 0" class="app-rail__divider" aria-hidden="true" />

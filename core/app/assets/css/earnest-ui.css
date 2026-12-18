@@ -1584,6 +1584,149 @@ html.theme-app [data-sonner-toast][data-styled='true']:not([data-rich-colors='tr
 	}
 }
 
+/* ---- Liquid Glass v2: one material, three thicknesses (PROTOTYPE) ----------
+   docs/liquid-glass-study.html. On the app rail only (App/Rail.vue) until a
+   direction is picked; the public dock keeps `.liquid-glass`.
+
+   `.lg` is the pane; a thickness sets fill and blur, everything else is shared:
+     .lg--clear   glyph-only controls over photos (needs the adaptive switch)
+     .lg          regular: the rail, floating controls, toasts
+     .lg--thick   menus, popovers, dialogs, sheets
+   The rim is a 1.5px ring painted with a conic gradient turned to the light,
+   `--lg-light`: brightest where it strikes, a softer catch opposite, a faint
+   shade between (so the edge shows on white glass). A glint inside the pane,
+   at `--lg-lx` / `--lg-ly`, sits under the same light. useGlassLight follows
+   a mouse, and on touch turns the light as the page scrolls; at rest it is
+   top left. Two soft inset glows give the pane a thickness.
+
+   Each colour sits in a one-line token, so audit:css-colors does not move.
+   The rim and body tokens are declared ON `.lg`, not on :root, so they resolve
+   against the element's own --lg-light (the declaration-site trap above). */
+@property --lg-light {
+	syntax: "<angle>";
+	inherits: true;
+	initial-value: -45deg;
+}
+@property --lg-lx {
+	syntax: "<percentage>";
+	inherits: true;
+	initial-value: 8%;
+}
+@property --lg-ly {
+	syntax: "<percentage>";
+	inherits: true;
+	initial-value: 8%;
+}
+:root {
+	--lg-fill-clear: 30%;
+	--lg-fill-regular: 62%;
+	--lg-fill-thick: 88%;
+	--lg-blur-clear: 3px;
+	--lg-blur-regular: 10px;
+	--lg-blur-thick: 24px;
+	--lg-saturate: 180%;
+	--lg-brightness: 1.04;
+	--lg-spec: 1;
+	--lg-spec-rgb: 255 255 255;
+	--lg-shade: 15 21 29 / 0.2;
+	--lg-glint: 0.7;
+	--lg-body-top: inset 0 10px 14px -12px rgb(255 255 255 / 0.85);
+	--lg-body-foot: inset 0 -10px 16px -12px rgb(255 255 255 / 0.5);
+	--lg-body-edge: inset 0 0 0 0.5px rgb(255 255 255 / 0.35), inset 0 0 0 1px rgb(15 21 29 / 0.05);
+	--lg-lift: 0 1px 1px rgb(15 21 29 / 0.04), 0 8px 24px -10px rgb(15 21 29 / 0.22);
+}
+.dark {
+	--lg-fill-clear: 38%;
+	--lg-fill-regular: 68%;
+	--lg-brightness: 0.92;
+	--lg-spec: 0.55;
+	--lg-shade: 0 0 0 / 0.5;
+	--lg-glint: 0.16;
+	--lg-body-top: inset 0 10px 14px -12px rgb(255 255 255 / 0.28);
+	--lg-body-foot: inset 0 -10px 16px -12px rgb(255 255 255 / 0.12);
+	--lg-body-edge: inset 0 0 0 0.5px rgb(255 255 255 / 0.12), inset 0 0 0 1px rgb(0 0 0 / 0.25);
+	--lg-lift: 0 1px 1px rgb(0 0 0 / 0.25), 0 10px 28px -10px rgb(0 0 0 / 0.6);
+}
+.lg {
+	--lg-fill: var(--lg-fill-regular);
+	--lg-blur: var(--lg-blur-regular);
+	--lg-rim: conic-gradient(from var(--lg-light), rgb(var(--lg-spec-rgb) / var(--lg-spec)) 0deg, transparent 50deg, rgb(var(--lg-shade)) 105deg, rgb(var(--lg-spec-rgb) / calc(var(--lg-spec) * 0.5)) 180deg, rgb(var(--lg-shade)) 255deg, transparent 310deg, rgb(var(--lg-spec-rgb) / var(--lg-spec)) 360deg);
+	--lg-glint-paint: radial-gradient(140px circle at var(--lg-lx) var(--lg-ly), rgb(var(--lg-spec-rgb) / var(--lg-glint)), transparent 70%);
+	isolation: isolate;
+	background-color: color-mix(in srgb, var(--chrome-float, var(--theme-bg-elevated)) var(--lg-fill), transparent);
+	-webkit-backdrop-filter: blur(var(--lg-blur)) saturate(var(--lg-saturate)) brightness(var(--lg-brightness));
+	backdrop-filter: blur(var(--lg-blur)) saturate(var(--lg-saturate)) brightness(var(--lg-brightness));
+	box-shadow: var(--lg-body-edge), var(--lg-body-top), var(--lg-body-foot), var(--lg-lift);
+}
+.lg--clear {
+	--lg-fill: var(--lg-fill-clear);
+	--lg-blur: var(--lg-blur-clear);
+}
+.lg--thick {
+	--lg-fill: var(--lg-fill-thick);
+	--lg-blur: var(--lg-blur-thick);
+}
+.lg::before {
+	content: "";
+	position: absolute;
+	inset: 0;
+	z-index: -1;
+	border-radius: inherit;
+	background: var(--lg-glint-paint);
+	pointer-events: none;
+}
+.lg::after {
+	content: "";
+	position: absolute;
+	inset: 0;
+	z-index: 2;
+	padding: 1.5px;
+	border-radius: inherit;
+	background: var(--lg-rim);
+	-webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+	-webkit-mask-composite: xor;
+	mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+	mask-composite: exclude;
+	pointer-events: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+	.lg {
+		transition:
+			--lg-light 300ms var(--ease-out-expo),
+			--lg-lx 300ms var(--ease-out-expo),
+			--lg-ly 300ms var(--ease-out-expo);
+	}
+}
+/* Reduce Transparency, Increase Contrast (and Solid surfaces, by way of the
+   postcss copy): a solid ground, no blur; the rim stays as the edge. */
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+	.lg {
+		-webkit-backdrop-filter: none;
+		backdrop-filter: none;
+		background-color: var(--chrome-float, var(--theme-bg-elevated));
+	}
+	.lg::before {
+		display: none;
+	}
+}
+@media (prefers-contrast: more) {
+	.lg {
+		outline: 1px solid var(--theme-text-muted);
+		outline-offset: -1px;
+	}
+	.lg::after {
+		display: none;
+	}
+}
+html.lite .lg {
+	-webkit-backdrop-filter: none;
+	backdrop-filter: none;
+	background-color: var(--chrome-float, var(--theme-bg-elevated));
+}
+html.lite .lg::before {
+	display: none;
+}
+
 /* ---- The way back out of Messages (roster "‹ Members", thread "‹ Messages") --
    An outline AppButton dressed as header chrome: the header circles' tint,
    rim and accent halo on hover and focus (theme.css .header-pill), primary

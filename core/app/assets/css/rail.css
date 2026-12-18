@@ -2,7 +2,9 @@
    THE RAIL — the floating Liquid Glass bar (App/Rail.vue), and the public
    site's dock (Org/Landing/LandingDock.vue), which wears the same classes so
    the two are one drawing. The pane is `.liquid-glass` (earnest-ui.css); the
-   magnification is useRailMagnify.
+   magnification is useRailMagnify. PROTOTYPE: the app rail alone wears
+   Liquid Glass v2 (`.lg`, docs/liquid-glass-study.html) until a direction is
+   picked; the dock keeps `.liquid-glass`.
 ============================================================================= */
 /* Fixed at the bottom, centred on the room the page has: a docked inspector
    (≥1280px, --inspector-pad) takes the right of the window, so the pill centres

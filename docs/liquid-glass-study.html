@@ -1,0 +1,588 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Liquid Glass study</title>
+<meta name="claude:search" content="A design study comparing HOA Connect's current in-app glass surfaces with a proposed iOS 26 style Liquid Glass material. Two live app windows sit side by side over scrolling content, in light and dark, with switches for what is behind the glass, Reduce Transparency and edge refraction. Below are the gaps, the proposed tokens with a contrast check, a rollout plan and the open design decisions.">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#f6f8fb,#0b1015);--bg2:light-dark(#edf1f6,#121a21);--el:light-dark(#ffffff,#151d25);--tert:light-dark(#e2e8f0,#1b242d);
+--ink:light-dark(#0f151d,#e9eff5);--ink2:light-dark(#414b59,#a9b6c3);--mut:light-dark(#626c7d,#8190a0);--inv:light-dark(#ffffff,#0b1015);
+--acc:light-dark(#007aa3,#45cbf7);--accb:hsl(195 100% 50%);--line:light-dark(#e3e9f0,#232e38);
+--ok:light-dark(#1f7a3a,#5fd08a);--bad:light-dark(#b42318,#ff8a80);
+--spring:linear(0,0.009,0.035 2.1%,0.141,0.281 6.7%,0.723 12.9%,0.938 16.7%,1.017,1.077,1.121,1.149 24.3%,1.159,1.163,1.161,1.154 29.9%,1.129 32.8%,1.051 39.6%,1.017 43.1%,0.991,0.977 51%,0.974 53.8%,0.975 57.1%,0.997 69.8%,1.003 76.9%,1.004 83.8%,1);
+--sans:"Proxima Nova","Helvetica Neue",Helvetica,Arial,sans-serif}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 var(--sans);overflow-x:clip}
+h1,h2,h3{font-weight:600;letter-spacing:-0.01em;margin:0}
+h1{font-size:clamp(32px,4.4vw,48px);line-height:1.05}
+h2{font-size:28px;line-height:1.15;margin-bottom:8px}
+h3{font-size:18px}
+p{margin:0 0 12px;max-width:70ch}
+.wrap{max-width:1240px;margin:0 auto;padding:0 20px}
+.scroll{overflow-x:auto}code{overflow-wrap:anywhere;font-size:.88em;background:var(--tert);padding:1px 5px;border-radius:6px}
+header.top{padding:40px 0 20px}
+.lead{font-size:19px;color:var(--ink2);max-width:62ch;margin-top:14px}
+.meta{font-size:13px;color:var(--mut);margin-top:10px}
+section{padding:40px 0;border-top:1px solid var(--line)}
+section.stagewrap{border:0;padding-top:8px}
+
+/* ---- controls ---- */
+.bar{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;margin:0 0 16px}
+.seg{display:inline-flex;background:var(--tert);border-radius:999px;padding:3px}
+.seg button{all:unset;cursor:pointer;padding:0 16px;min-height:38px;display:inline-flex;align-items:center;border-radius:999px;font-size:15px;color:var(--ink2)}
+.seg button[aria-pressed=true]{background:var(--el);color:var(--ink);box-shadow:0 1px 3px rgb(0 0 0/.12)}
+.seg button:focus-visible,.chk:focus-within,.btn:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.chk{display:inline-flex;align-items:center;gap:8px;font-size:15px;min-height:44px;cursor:pointer;color:var(--ink2)}
+.chk input{width:18px;height:18px;accent-color:var(--acc)}
+.btn{all:unset;cursor:pointer;font-size:15px;padding:0 16px;min-height:40px;display:inline-flex;align-items:center;border-radius:999px;background:var(--ink);color:var(--inv)}
+.note{font-size:13px;color:var(--mut)}
+
+/* ---- the stage ---- */
+.stage{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px}
+@media(max-width:900px){.stage{grid-template-columns:minmax(0,1fr)}}
+.col h3{display:flex;gap:10px;align-items:baseline;margin-bottom:10px}
+.col h3 span{font-size:14px;font-weight:400;color:var(--mut)}
+.win{position:relative;height:640px;border-radius:22px;overflow:hidden;isolation:isolate;
+  background:var(--w-bg);color:var(--w-ink);
+  box-shadow:0 0 0 1px var(--line),0 30px 60px -30px rgb(0 0 0/.35);
+  --w-bg:#f6f8fb;--w-el:#ffffff;--w-tert:#e2e8f0;--w-ink:#0f151d;--w-ink2:#414b59;--w-mut:#626c7d;--w-inv:#fff;--w-acc:#007aa3;
+  font-size:14px}
+.win.dk{--w-bg:#0b1015;--w-el:#151d25;--w-tert:#1b242d;--w-ink:#e9eff5;--w-ink2:#a9b6c3;--w-mut:#8190a0;--w-inv:#0b1015;--w-acc:#45cbf7;color-scheme:dark}
+.feed{position:absolute;inset:0;overflow-y:auto;scrollbar-width:none;padding:76px 18px 110px}
+.feed::-webkit-scrollbar{display:none}
+.hello{font-size:24px;font-weight:600;letter-spacing:-.01em}
+.roles{color:var(--w-mut);font-size:13px;margin-bottom:16px}
+.lbl{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--w-mut);margin:18px 2px 8px}
+.card{background:var(--w-el);border-radius:18px;padding:14px;box-shadow:inset 0 1px 0 rgb(255 255 255/.95),0 0 0 .5px rgb(66 73 87/.07),0 1px 2px -1px rgb(41 48 61/.08),0 14px 34px -22px rgb(41 48 61/.35)}
+.dk .card{box-shadow:inset 0 1px 0 rgb(255 255 255/.09),0 0 0 .5px rgb(255 255 255/.06),0 1px 2px -1px rgb(0 0 0/.3),0 14px 34px -22px rgb(0 0 0/.5)}
+.card+.card,.photo+.card,.card+.photo,.photo+.photo{margin-top:12px}
+.att{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:#9a5b12}
+.dk .att{color:#f0b35e}
+.card b{display:block;font-size:16px;font-weight:600;margin:2px 0}
+.card .sub{color:var(--w-ink2);font-size:13px}
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.tiles .card{margin:0}
+.fig{font-size:22px;font-weight:600}
+.photo{position:relative;height:200px;border-radius:18px;overflow:hidden;background:var(--p)}
+.photo .cap{position:absolute;left:14px;bottom:12px;right:14px;color:#fff;text-shadow:0 1px 8px rgb(0 0 0/.45)}
+.photo .cap b{display:block;font-size:17px}
+.photo .cap span{font-size:13px;opacity:.92}
+.photo[data-tone=light] .cap{color:#0f151d;text-shadow:0 1px 8px rgb(255 255 255/.6)}
+.flat .photo{background:var(--w-el)!important}.flat .photo .cap{color:var(--w-ink);text-shadow:none}
+.page .photo{background:linear-gradient(var(--w-el),var(--w-tert))!important}.page .photo .cap{color:var(--w-ink);text-shadow:none}
+
+/* ======== TODAY (values copied from earnest-ui.css / theme-app.css as rendered) ======== */
+.t-bar{position:absolute;top:0;left:0;right:0;height:56px;z-index:5;display:flex;align-items:center;justify-content:center;
+  background:rgb(255 255 255/.7);-webkit-backdrop-filter:blur(20px) saturate(180%);backdrop-filter:blur(20px) saturate(180%);
+  box-shadow:inset 0 0 0 1px rgb(0 0 0/.08),0 1px 2px rgb(0 0 0/.06),0 4px 12px -4px rgb(0 0 0/.1)}
+.dk .t-bar{background:rgb(21 29 37/.6);box-shadow:inset 0 1px 0 hsl(0 0% 100%/.14),inset 0 0 0 1px hsl(0 0% 100%/.06),0 1px 2px rgb(0 0 0/.3),0 4px 12px -4px rgb(0 0 0/.4)}
+.word{font-size:15px;letter-spacing:.18em;text-transform:uppercase}.word i{font-style:normal;font-weight:600}
+.av{position:absolute;right:14px;width:32px;height:32px;border-radius:50%;background:#2f7fa6;color:#fff;font-size:12px;display:grid;place-items:center}
+.t-new{position:absolute;right:56px;top:12px;height:32px;padding:0 14px;border-radius:999px;background:var(--w-ink);color:var(--w-inv);display:flex;align-items:center;gap:6px;font-size:13px;border:0;cursor:pointer;font-family:inherit}
+.t-rail{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);z-index:5;display:flex;gap:2px;padding:6px 8px;border-radius:999px;
+  background:color-mix(in srgb,var(--w-el) 62%,transparent);-webkit-backdrop-filter:blur(14px) saturate(190%);backdrop-filter:blur(14px) saturate(190%);
+  box-shadow:inset 0 1px .5px hsl(0 0% 100%/.8),inset 0 -.5px .5px hsl(0 0% 100%/.35),inset 0 0 0 .5px hsl(0 0% 100%/.55),inset 0 0 16px hsl(0 0% 100%/.28),0 0 0 .5px hsl(0 0% 0%/.06),0 2px 8px -2px hsl(0 0% 0%/.1),0 12px 32px -12px hsl(0 0% 0%/.28)}
+.t-rail::before{content:"";position:absolute;inset:0;border-radius:inherit;z-index:-1;background:linear-gradient(135deg,hsl(0 0% 100%/.45) 0%,hsl(0 0% 100%/0) 38%,hsl(0 0% 100%/0) 68%,hsl(0 0% 100%/.18) 100%)}
+.dk .t-rail{background:color-mix(in srgb,var(--w-el) 55%,transparent);box-shadow:inset 0 1px .5px hsl(0 0% 100%/.28),inset 0 -.5px .5px hsl(0 0% 100%/.08),inset 0 0 0 .5px hsl(0 0% 100%/.16),inset 0 0 16px hsl(0 0% 100%/.06),0 0 0 .5px hsl(0 0% 0%/.4),0 2px 8px -2px hsl(0 0% 0%/.4),0 12px 32px -12px hsl(0 0% 0%/.65)}
+.dk .t-rail::before{background:linear-gradient(135deg,hsl(0 0% 100%/.14) 0%,hsl(0 0% 100%/0) 38%,hsl(0 0% 100%/0) 68%,hsl(0 0% 100%/.06) 100%)}
+.rail button{all:unset;cursor:pointer;width:44px;height:34px;border-radius:999px;display:grid;place-items:center;color:var(--w-ink2);position:relative;z-index:1}
+.rail svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.t-rail button.on{color:color-mix(in oklab,hsl(195 100% 50%) 62%,var(--w-ink));background:linear-gradient(hsl(195 100% 50%/.16),hsl(195 100% 50%/.16)),linear-gradient(180deg,hsl(0 0% 0%/.09),hsl(0 0% 0%/.05));box-shadow:inset 0 1px .5px hsl(0 0% 100%/.7),inset 0 -.5px .5px hsl(0 0% 0%/.06),inset 0 0 0 .5px hsl(0 0% 0%/.05)}
+.dk .t-rail button.on{background:linear-gradient(hsl(195 88% 56%/.16),hsl(195 88% 56%/.16)),linear-gradient(180deg,hsl(0 0% 100%/.2),hsl(0 0% 100%/.08));box-shadow:inset 0 1px .5px hsl(0 0% 100%/.32),inset 0 0 0 .5px hsl(0 0% 100%/.1),0 3px 10px -3px hsl(0 0% 0%/.5)}
+.t-rail button:active{transform:scale(.94)}
+/* popover: glass-surface--strong + chrome-float = an opaque pane */
+.t-menu{position:absolute;z-index:7;right:56px;top:52px;width:230px;padding:6px;border-radius:12px;background:var(--w-el);
+  box-shadow:inset 0 1px 0 hsl(0 0% 100%/.65),inset 0 0 0 1px hsl(0 0% 100%/.24),inset 0 -1px 0 hsl(0 0% 100%/.04),inset 0 0 0 1px hsl(195 18% 42%/.12),0 1px 3px hsl(0 0% 0%/.08),0 12px 32px -12px hsl(0 0% 0%/.18);
+  transform-origin:top right}
+.dk .t-menu{box-shadow:inset 0 1px 0 hsl(0 0% 100%/.26),inset 0 0 0 1px hsl(0 0% 100%/.1),0 1px 3px hsl(0 0% 0%/.4),0 12px 32px -12px hsl(0 0% 0%/.55)}
+.menu a{display:flex;gap:10px;align-items:center;padding:0 10px;min-height:36px;border-radius:8px;color:var(--w-ink);text-decoration:none;cursor:pointer}
+.menu a:hover{background:color-mix(in srgb,var(--w-ink) 6%,transparent)}
+.menu svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;color:var(--w-ink2)}
+.menu hr{border:0;height:1px;background:color-mix(in srgb,var(--w-ink) 10%,transparent);margin:5px 8px}
+.t-menu.in{animation:tIn .15s ease-out}
+@keyframes tIn{from{opacity:0;transform:scale(.95)}}
+.t-toast{position:absolute;z-index:6;left:50%;transform:translateX(-50%);bottom:70px;width:max-content;max-width:86%;padding:10px 16px;border-radius:22px;
+  background:color-mix(in srgb,var(--w-el) 82%,transparent);-webkit-backdrop-filter:blur(20px) saturate(180%);backdrop-filter:blur(20px) saturate(180%);
+  box-shadow:inset 0 1px 0 hsl(0 0% 100%/.65),inset 0 0 0 1px hsl(0 0% 100%/.24),inset 0 0 0 1px hsl(195 18% 42%/.12),0 1px 3px hsl(0 0% 0%/.08),0 12px 32px -12px hsl(0 0% 0%/.18)}
+.dk .t-toast{box-shadow:inset 0 1px 0 hsl(0 0% 100%/.26),inset 0 0 0 1px hsl(0 0% 100%/.1),0 1px 3px hsl(0 0% 0%/.4),0 12px 32px -12px hsl(0 0% 0%/.55)}
+.toast b{font-weight:600;display:block;font-size:14px}.toast span{font-size:13px;color:var(--w-ink2)}
+.scrim{position:absolute;inset:0;z-index:8;display:none;place-items:center;padding:20px}
+.scrim.open{display:grid}
+.t-scrim{background:radial-gradient(ellipse 70% 60% at 50% 40%,hsl(195 50% 30%/.32) 0%,transparent 80%),hsl(0 0% 0%/.45);-webkit-backdrop-filter:blur(8px) saturate(140%);backdrop-filter:blur(8px) saturate(140%)}
+.t-dlg{width:100%;max-width:340px;padding:24px;border-radius:16px;background:color-mix(in srgb,var(--w-el) 92%,transparent);-webkit-backdrop-filter:blur(20px) saturate(160%);backdrop-filter:blur(20px) saturate(160%);
+  box-shadow:inset 0 0 0 1px hsl(0 0% 0%/.08),0 2px 6px hsl(0 0% 0%/.1),0 24px 48px -16px hsl(0 0% 0%/.28)}
+.t-dlg.in{animation:tIn .2s ease-out}
+.dlg h4{margin:0 0 6px;font-size:18px;font-weight:600}.dlg p{font-size:14px;color:var(--w-ink2)}
+.dlg .row{display:flex;gap:8px;justify-content:flex-end;margin-top:16px}
+.dlg .row button{all:unset;cursor:pointer;height:36px;padding:0 16px;border-radius:999px;font-size:14px}
+.dlg .row .p{background:var(--w-ink);color:var(--w-inv)}
+.t-dlg .row .s{background:color-mix(in srgb,var(--w-el) 62%,transparent);box-shadow:inset 0 1px 0 hsl(0 0% 100%/.65),inset 0 0 0 1px hsl(195 18% 42%/.12),0 1px 2px -1px hsl(195 24% 30%/.1)}
+.dlg .field{height:40px;border-radius:12px;background:var(--w-tert);margin-top:10px;display:flex;align-items:center;padding:0 12px;color:var(--w-mut);font-size:14px}
+
+/* ======== PROPOSED: one material, three thicknesses ======== */
+@property --la{syntax:"<angle>";inherits:true;initial-value:-45deg}
+@property --lx{syntax:"<percentage>";inherits:true;initial-value:8%}
+@property --ly{syntax:"<percentage>";inherits:true;initial-value:8%}
+.win{--lg-tint:255 255 255;--lg-ink-shadow:0 0 0/0}
+.lg{position:relative;isolation:isolate;
+  --f:var(--lg-fill-regular);--b:var(--lg-blur-regular);
+  background:color-mix(in srgb,var(--lg-ground) var(--f),transparent);
+  -webkit-backdrop-filter:blur(var(--b)) saturate(var(--lg-sat)) brightness(var(--lg-bright));backdrop-filter:blur(var(--b)) saturate(var(--lg-sat)) brightness(var(--lg-bright));
+  box-shadow:var(--lg-body),var(--lg-lift);
+  transition:--la .3s ease-out,--lx .3s ease-out,--ly .3s ease-out,background-color .35s ease,color .35s ease}
+.lg::before{content:"";position:absolute;inset:0;border-radius:inherit;z-index:-1;pointer-events:none;background:radial-gradient(140px circle at var(--lx) var(--ly),rgb(255 255 255/var(--lg-glint)),rgb(255 255 255/0) 70%)}
+.lg::after{content:"";position:absolute;inset:0;border-radius:inherit;padding:1.5px;pointer-events:none;z-index:2;
+  background:conic-gradient(from var(--la),rgb(255 255 255/var(--lg-spec)) 0deg,rgb(255 255 255/0) 50deg,rgb(var(--lg-shade)) 105deg,rgb(255 255 255/calc(var(--lg-spec)*.5)) 180deg,rgb(var(--lg-shade)) 255deg,rgb(255 255 255/0) 310deg,rgb(255 255 255/var(--lg-spec)) 360deg);
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);mask-composite:exclude}
+.lg--clear{--f:var(--lg-fill-clear);--b:var(--lg-blur-clear)}
+.lg--thick{--f:var(--lg-fill-thick);--b:var(--lg-blur-thick)}
+.win{--lg-ground:var(--w-el);--lg-fill-clear:30%;--lg-fill-regular:62%;--lg-fill-thick:88%;--lg-blur-clear:3px;--lg-blur-regular:10px;--lg-blur-thick:24px;--lg-sat:180%;--lg-bright:1.04;--lg-spec:1;--lg-shade:15 21 29/.2;--lg-glint:.7;
+  --lg-body:inset 0 0 0 .5px rgb(255 255 255/.35),inset 0 10px 14px -12px rgb(255 255 255/.85),inset 0 -10px 16px -12px rgb(255 255 255/.5),inset 0 0 0 1px rgb(15 21 29/.05);
+  --lg-lift:0 1px 1px rgb(15 21 29/.04),0 8px 24px -10px rgb(15 21 29/.22)}
+.win.dk,.win .over-dark{--lg-ground:#151d25;--lg-fill-clear:38%;--lg-fill-regular:68%;--lg-fill-thick:88%;--lg-bright:.92;--lg-spec:.55;--lg-shade:0 0 0/.5;--lg-glint:.16;
+  --lg-body:inset 0 0 0 .5px rgb(255 255 255/.12),inset 0 10px 14px -12px rgb(255 255 255/.28),inset 0 -10px 16px -12px rgb(255 255 255/.12),inset 0 0 0 1px rgb(0 0 0/.25);
+  --lg-lift:0 1px 1px rgb(0 0 0/.25),0 10px 28px -10px rgb(0 0 0/.6)}
+.win:not(.dk) .over-dark{color:#e9eff5}.win:not(.dk) .over-dark span{color:#a9b6c3}
+.win.dk .over-light span{color:#414b59}
+.win.dk .over-light{--lg-ground:#ffffff;--lg-fill-regular:62%;--lg-bright:1.04;--lg-spec:1;--lg-shade:15 21 29/.2;--lg-glint:.7;color:#0f151d;
+  --lg-body:inset 0 0 0 .5px rgb(255 255 255/.35),inset 0 10px 14px -12px rgb(255 255 255/.85),inset 0 -10px 16px -12px rgb(255 255 255/.5),inset 0 0 0 1px rgb(15 21 29/.05);
+  --lg-lift:0 1px 1px rgb(15 21 29/.04),0 8px 24px -10px rgb(15 21 29/.22)}
+/* scroll edge, in place of a bar */
+.p-edge{position:absolute;top:0;left:0;right:0;height:88px;z-index:4;pointer-events:none;
+  background:linear-gradient(var(--w-bg) 0%,color-mix(in srgb,var(--w-bg) 70%,transparent) 40%,transparent);
+  -webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);
+  -webkit-mask:linear-gradient(#000 45%,transparent);mask:linear-gradient(#000 45%,transparent)}
+.p-top{position:absolute;top:10px;left:12px;right:12px;height:40px;z-index:5;display:flex;align-items:center;gap:8px}
+.p-top .word{position:absolute;left:50%;transform:translateX(-50%)}
+.cap-g{height:40px;border-radius:999px;display:flex;align-items:center;gap:6px;padding:0 14px;color:var(--w-ink);font:inherit;font-size:13px;border:0;cursor:pointer}
+.cap-g svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.cap-g.round{width:40px;padding:0;justify-content:center}
+.p-top .sp{flex:1}
+.p-top .av{position:static;width:40px;height:40px}
+.p-rail{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);z-index:5;display:flex;gap:2px;padding:4px;border-radius:999px}
+.p-rail button{color:var(--w-ink2);height:44px;width:52px}
+.over-dark button,.over-dark .rail button{color:#c9d3dd}
+.p-rail .lens{position:absolute;z-index:0;top:4px;left:4px;width:52px;height:44px;border-radius:999px;
+  background:color-mix(in srgb,hsl(195 100% 50%) 16%,rgb(127 127 127/.12));
+  box-shadow:inset 0 1px .5px rgb(255 255 255/.7),inset 0 0 0 .5px rgb(255 255 255/.25),inset 0 -6px 10px -8px rgb(255 255 255/.6);
+  transition:transform .55s var(--spring),width .55s var(--spring),scale .25s ease}
+.p-rail button.on{color:color-mix(in oklab,hsl(195 100% 50%) 62%,var(--w-ink))}
+.over-dark .p-rail button.on, .p-rail.over-dark button.on{color:hsl(195 90% 66%)}
+.press{transition:scale .45s var(--spring),filter .3s ease}
+.press:active{scale:1.08;filter:brightness(1.12)}
+.p-menu{position:absolute;z-index:7;right:60px;top:56px;width:236px;padding:8px;border-radius:24px;transform-origin:top right}
+.p-menu a{border-radius:16px;min-height:40px}
+.p-menu a:hover{background:color-mix(in srgb,var(--w-ink) 8%,transparent)}
+.p-toast{position:absolute;z-index:6;left:50%;transform:translateX(-50%);bottom:72px;width:max-content;max-width:86%;padding:10px 18px;border-radius:999px}
+.p-scrim{background:rgb(0 0 0/.3)}
+.dk .p-scrim{background:rgb(0 0 0/.55)}
+.p-dlg{width:100%;max-width:340px;padding:20px;border-radius:32px}
+.p-dlg .field{border-radius:12px}
+.p-dlg .row button{height:44px;flex:1;justify-content:center;display:inline-flex;align-items:center}
+.p-dlg .row .s{background:color-mix(in srgb,var(--w-ink) 8%,transparent)}
+.menu,.dlg,.toast{display:block}
+[hidden]{display:none!important}
+
+/* Reduce Transparency (both sides): solid grounds, the rim stays as an edge */
+.rt .t-bar,.rt .t-rail,.rt .t-toast,.rt .t-dlg,.rt .lg,.rt .p-edge,.rt .t-scrim{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+.rt .t-bar,.rt .t-rail,.rt .t-toast,.rt .t-dlg{background:var(--w-el)}
+.rt .t-rail::before{display:none}
+.rt .lg{background:var(--lg-ground)}.rt .lg::before{display:none}
+/* Tinted panes: the person's colour across every pane, as .glass-surface drew it before Material V2 */
+.tint .lg{background-image:linear-gradient(135deg,hsl(var(--th) 100% 60%/.16),hsl(var(--th) 100% 50%/.06) 50%,hsl(calc(var(--th) + 35) 100% 55%/.12))}
+.win{--th:195}
+.rt .p-edge{background:linear-gradient(var(--w-bg) 55%,transparent)}
+.rt .t-scrim,.rt .p-scrim{background:rgb(0 0 0/.6)}
+@media(prefers-reduced-motion:reduce){.lg,.p-rail .lens,.press{transition:none}.press:active{scale:1}}
+
+/* ---- lower sections ---- */
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;vertical-align:top;padding:12px 12px 12px 0;border-bottom:1px solid var(--line)}
+th{font-size:13px;color:var(--mut);font-weight:600}
+td:first-child{font-weight:600;width:16%}
+.yes{color:var(--ok);font-weight:600}.no{color:var(--bad);font-weight:600}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:20px 40px;margin-top:20px}
+ol.steps{list-style:none;padding:0;margin:20px 0 0;display:grid;gap:12px}
+ol.steps li{display:grid;grid-template-columns:44px minmax(0,1fr);gap:14px;align-items:start;padding:14px;border-radius:18px;background:var(--el);box-shadow:0 0 0 1px var(--line)}
+ol.steps li>span{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:var(--ink);color:var(--inv);font-weight:600}
+ol.steps b{display:block;font-size:17px}
+ul.calls{padding-left:20px;margin:16px 0 0}ul.calls li{margin-bottom:12px;max-width:75ch}
+.big{font-size:44px;font-weight:600;line-height:1;letter-spacing:-.02em}
+.kpis{display:flex;flex-wrap:wrap;gap:16px 48px;margin-top:20px}
+.kpis div span{display:block;font-size:14px;color:var(--mut);margin-top:6px;max-width:22ch}
+.stack td{font-weight:400}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start;width:auto}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mut);font-weight:600}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs id="lensdefs"></defs></svg>
+
+<div class="wrap">
+<header class="top">
+  <h1>One glass, three thicknesses</h1>
+  <p class="lead">The workspace has five glass recipes that disagree on blur, fill, rim and radius, and its popovers are not glass at all. The proposal: a single Liquid Glass material in three thicknesses, a rim lit from one light, refraction at the edge of small controls, and motion that grows out of what you touched. Content cards stay solid.</p>
+  <p class="meta">Study for the HOA Connect workspace (<code>theme-app</code>), 18 December 2026. Left is today, drawn from the values the app renders; right is the proposal. Move the pointer over the right window to move the light; open New, then New announcement.</p>
+</header>
+</div>
+
+<section class="stagewrap"><div class="wrap">
+  <div class="bar" role="group" aria-label="Study controls">
+    <div class="seg" role="group" aria-label="Mode"><button id="mLight" aria-pressed="true">Light</button><button id="mDark" aria-pressed="false">Dark</button></div>
+    <div class="seg" role="group" aria-label="Behind the glass"><button data-bg="photos" aria-pressed="true">Photos</button><button data-bg="page" aria-pressed="false">Page</button><button data-bg="flat" aria-pressed="false">Flat</button></div>
+    <label class="chk"><input type="checkbox" id="optScroll" checked> Scroll</label>
+  </div>
+  <div class="bar" role="group" aria-label="The person's settings">
+    <span class="note">Settings:</span>
+    <div class="seg" role="group" aria-label="Glass"><button data-glass="full" aria-pressed="true">Full</button><button data-glass="simple" aria-pressed="false">Simple</button><button data-glass="solid" aria-pressed="false">Solid</button></div>
+    <label class="chk"><input type="checkbox" id="optTint"> Tint</label>
+    <label class="chk"><input type="checkbox" id="optAdapt" checked> Adapt to photos</label>
+  </div>
+  <div class="stage" id="stage"></div>
+  <p class="note" id="lensNote" style="margin-top:12px"></p>
+</div></section>
+
+<section><div class="wrap">
+  <h2>Where it falls short of iOS 26</h2>
+  <p>Measured in the running app at <code>localhost:3000</code> and read from <code>earnest-ui.css</code>, <code>theme-app.css</code> and <code>rail.css</code>.</p>
+  <div class="kpis">
+    <div><div class="big">5</div><span>glass recipes in use: glass, glass-surface, material V2, material-rail, liquid-glass</span></div>
+    <div><div class="big">6</div><span>blur radii: 14, 18, 20, 24 px on panes, 8 and 3 px on scrims</span></div>
+    <div><div class="big">4</div><span>radius scales: <code>--r-*</code>, <code>--theme-radius-*</code>, <code>--card-radius</code>, <code>--shape-*</code></span></div>
+    <div><div class="big">0</div><span>popovers and menus that are see-through: <code>.chrome-float</code> makes them opaque</span></div>
+  </div>
+  <div class="scroll" style="margin-top:24px">
+  <table class="stack">
+    <thead><tr><th>Area</th><th>Today</th><th>iOS 26</th><th>Proposed</th></tr></thead>
+    <tbody id="gaps"></tbody>
+  </table>
+  </div>
+</div></section>
+
+<section><div class="wrap">
+  <h2>The material</h2>
+  <p>One class, <code>.lg</code>, with a thickness modifier. The thickness sets fill and blur; everything else (rim, body light, lift, the light angle, the fallbacks) is shared, so surfaces cannot drift apart again.</p>
+  <div class="cols">
+    <div>
+      <h3>Thicknesses</h3>
+      <div class="scroll"><table class="stack" style="margin-top:8px">
+        <thead><tr><th>Thickness</th><th>Fill light / dark</th><th>Blur</th><th>Wears it</th></tr></thead>
+        <tbody>
+          <tr><td>Clear</td><td>30% / 38%</td><td>3px + refraction</td><td>Glyph-only controls over photos, with the adaptive switch</td></tr>
+          <tr><td>Regular</td><td>62% / 68%</td><td>10px + refraction</td><td>Rail, floating top controls, segmented thumb: glyphs and primary labels only</td></tr>
+          <tr><td>Thick</td><td>88% / 88%</td><td>24px</td><td>Menus, popovers, selects, toasts, dialogs, sheets, Spotlight; muted text shows as secondary</td></tr>
+        </tbody>
+      </table></div>
+    </div>
+    <div>
+      <h3>What text each thickness may carry</h3>
+      <p class="note">Worst case: pure black or pure white behind the glass, ignoring the blur's averaging. Text needs 4.5:1, glyphs 3:1.</p>
+      <div class="scroll"><table class="stack"><thead><tr><th>Thickness</th><th>Primary</th><th>Secondary</th><th>Muted</th></tr></thead><tbody id="contrast"></tbody></table></div>
+    </div>
+  </div>
+  <div class="cols">
+    <div>
+      <h3>The rim</h3>
+      <p>A 1.5px ring painted with a conic gradient turned to the light: brightest where the light strikes, a softer catch opposite, and a faint shade between, so the edge shows on white glass too. A soft glint inside the pane sits under the same light. With a mouse the light follows the pointer; on touch it travels round the rim as you scroll, which is the web's stand-in for the iPhone's tilt. Under Reduce Motion, and in Simple, it rests at the top left.</p>
+    </div>
+    <div>
+      <h3>Refraction</h3>
+      <p>Chromium can run an SVG displacement map as a <code>backdrop-filter</code>: the content behind the rim bends outward the way it does under iOS glass. Safari and Firefox ignore it and keep the blur, so it is a progressive extra. It is drawn only on small floating controls (rail, top capsules, toast), never on menus or sheets, where it would bend text you are reading.</p>
+    </div>
+    <div>
+      <h3>Adaptive over content</h3>
+      <p>A web page cannot read the pixels behind a pane, so the content says what it is: a photo carries <code>data-tone="dark"</code> (worked out once, when the image is uploaded), and the floating controls over it flip to the dark material until it passes. Over the app's own grounds nothing changes.</p>
+    </div>
+    <div>
+      <h3>Motion</h3>
+      <p>A menu grows out of the capsule that opened it, on one spring, and shrinks back into it. The rail's lens slides between apps and stretches as it goes instead of jumping. A pressed glass control swells slightly and brightens, as iOS 26 does, instead of shrinking.</p>
+    </div>
+  </div>
+</div></section>
+
+<section><div class="wrap">
+  <h2>Settings for each person</h2>
+  <p>In Appearance, beside Light, Dark and Auto. The study's controls above are these settings, live.</p>
+  <div class="scroll"><table class="stack" style="margin-top:12px">
+    <thead><tr><th>Setting</th><th>Choices</th><th>Saved</th><th>Default</th><th>What it changes</th></tr></thead>
+    <tbody>
+      <tr><td>Glass</td><td>Full, Simple, Solid</td><td>This device</td><td>Full; Solid on a device the app finds weak (today's <code>html.lite</code>)</td><td>Full: blur, the moving light, refraction in Chromium. Simple: blur only, the light at rest, nothing bends: for an older laptop or phone. Solid: no glass at all, today's Solid surfaces switch, which it replaces.</td></tr>
+      <tr><td>Tint</td><td>On, Off, and a colour</td><td>The account</td><td>Off</td><td>On: the person's colour washes every pane, and the swatches appear. Off: neutral glass that takes its colour from what is behind it. The selection always carries the colour.</td></tr>
+      <tr><td>Adapt to photos</td><td>On, Off</td><td>The account</td><td>On</td><td>On: the rail and the top controls turn dark over a dark photo and light over a light one. Off: they keep the page's mode.</td></tr>
+    </tbody>
+  </table></div>
+  <p class="note" style="margin-top:12px">What each costs the browser: blur is the heavy part, paid on every scrolled frame under a pane; refraction adds a filter pass on the same frames; the light repaints a 1.5px ring and a glint on three or four panes and does no layout; adapting reads one rectangle per control per frame while scrolling. Simple keeps the blur and drops the rest; Solid drops the blur too.</p>
+</div></section>
+
+<section><div class="wrap">
+  <h2>Rollout</h2>
+  <p>Each step lands on its own, keeps the commit-hook audits green, and leaves every fallback working. Nothing moves until you pick a direction.</p>
+  <ol class="steps" id="steps"></ol>
+</div></section>
+
+<section><div class="wrap">
+  <h2>Decisions, 18 December</h2>
+  <ul class="calls" id="calls"></ul>
+</div></section>
+
+<div class="wrap" style="padding:30px 20px 60px"><p class="note">Photos in the study are drawn with CSS gradients as stand-ins for community pictures.</p></div>
+
+<script>
+{
+const ic={
+ home:'<path d="M4 11l8-6 8 6v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/>',
+ pay:'<rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h3"/>',
+ chat:'<path d="M5 18l-1 3 4-2h9a3 3 0 0 0 3-3V8a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v7"/>',
+ cal:'<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/>',
+ doc:'<path d="M7 3h7l5 5v12a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"/><path d="M14 3v5h5"/>',
+ grid:'<rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/>',
+ plus:'<path d="M12 5v14M5 12h14"/>',
+ search:'<circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/>',
+ mega:'<path d="M4 10v4h3l6 4V6L7 10z"/><path d="M17 9a4 4 0 0 1 0 6"/>',
+ user:'<circle cx="12" cy="8" r="4"/><path d="M4 20a8 8 0 0 1 16 0"/>',
+ wrench:'<path d="M14 6a4 4 0 0 0 5 5l-8 8a2 2 0 0 1-3-3z"/>',
+ back:'<path d="M15 5l-7 7 7 7"/>'
+};
+const svg=k=>`<svg viewBox="0 0 24 24" aria-hidden="true">${ic[k]}</svg>`;
+const apps=['home','pay','chat','cal','doc','grid'];
+const appNames={home:'Home',pay:'Payments',chat:'Messages',cal:'Calendar',doc:'Documents',grid:'More'};
+const photos=[
+ ['Pool reopens Saturday','Lifeguard on duty 10 to 6','light','linear-gradient(170deg,#bfe9ff 0%,#7fd3f0 35%,#1fa4c9 62%,#0b7fa3 100%),radial-gradient(ellipse at 30% 70%,#fff 0,transparent 40%)'],
+ ['Night lights on Elm Walk','The new lamps are on a timer','dark','radial-gradient(circle at 22% 40%,#ffd27a 0 3%,transparent 9%),radial-gradient(circle at 58% 32%,#ffcc66 0 2.5%,transparent 8%),radial-gradient(circle at 84% 46%,#ffd890 0 3%,transparent 10%),linear-gradient(180deg,#0a1230 0%,#1a2350 55%,#2b2140 80%,#120d14 100%)'],
+ ['Spring planting on the green','Volunteers meet by the gate','light','radial-gradient(ellipse at 70% 20%,#fff7c2 0,transparent 35%),linear-gradient(180deg,#cfe9b0 0%,#8cc66a 45%,#4f9a3b 75%,#2f6b27 100%)'],
+ ['Annual meeting, 14 January','In the clubhouse at 7 pm','dark','linear-gradient(160deg,#5a1f17 0%,#7d2e1f 30%,#3b1610 70%,#1c0b08 100%),repeating-linear-gradient(0deg,rgb(0 0 0/.18) 0 2px,transparent 2px 18px)'],
+ ['Roof work on Building C','Scaffolding goes up Monday','light','linear-gradient(180deg,#e9eef4 0%,#c6d2de 45%,#8f9fb0 100%)'],
+ ['Fireworks over the lake','Thanks to everyone who came','dark','radial-gradient(circle at 30% 35%,#ff6b9a 0 2%,transparent 14%),radial-gradient(circle at 68% 28%,#7ad7ff 0 2%,transparent 16%),radial-gradient(circle at 50% 55%,#ffd36b 0 2%,transparent 12%),linear-gradient(180deg,#05060f 0%,#0d1430 70%,#1a2a44 100%)']
+];
+function feed(){
+ const ph=i=>{const p=photos[i];return `<div class="photo" data-tone="${p[2]}" style="--p:${p[3]}"><div class="cap"><b>${p[0]}</b><span>${p[1]}</span></div></div>`};
+ return `<div class="hello">Good afternoon, Avery</div><div class="roles">Admin · Board member · Owner</div>
+ <div class="card"><div class="att">● Needs attention</div><b>Three dues payments failed</b><div class="sub">Cards on file were declined for units 4B, 7A and 12C.</div></div>
+ ${ph(0)}
+ <div class="lbl">Your tiles</div>
+ <div class="tiles"><div class="card"><div class="lbl" style="margin:0 0 4px">Collected</div><div class="fig">$2,180</div><div class="sub">This month</div></div><div class="card"><div class="lbl" style="margin:0 0 4px">Open requests</div><div class="fig">4</div><div class="sub">2 need a vendor</div></div></div>
+ ${ph(1)}${ph(2)}
+ <div class="card"><b>Budget vote closes Friday</b><div class="sub">31 of 48 owners have voted.</div></div>
+ ${ph(3)}${ph(4)}${ph(5)}
+ <div class="card"><b>Pet registration</b><div class="sub">Two new dogs on Maple Court this week.</div></div>`;
+}
+const menuItems=`<a data-dlg>${svg('mega')}New announcement</a><a>${svg('wrench')}New request</a><a>${svg('cal')}New event</a><hr><a>${svg('user')}Invite a member</a>`;
+const dlg=`<h4>New announcement</h4><p>Goes to all 48 households by email and in the app.</p><div class="field">Title</div><div class="field" style="height:72px;align-items:flex-start;padding-top:10px">Write the announcement</div><div class="row"><button class="s" data-close>Cancel</button><button class="p" data-close>Post</button></div>`;
+const toast=`<b>Reminder sent</b><span>3 owners will get it by email.</span>`;
+function win(kind){
+ const today=kind==='t';
+ const rail=apps.map((a,i)=>`<button class="${i===0?'on':''} ${today?'':'press'}" data-app="${a}" aria-label="${appNames[a]}">${svg(a)}</button>`).join('');
+ return `<div class="col"><h3>${today?'Today':'Proposed'}<span>${today?'as the app renders it':'one material, three thicknesses'}</span></h3>
+ <div class="win" data-kind="${kind}">
+  <div class="feed">${feed()}</div>
+  ${today
+   ?`<div class="t-bar"><div class="word">HOA<i>Connect</i></div><button class="t-new" data-new>${svg('plus')}New</button><div class="av">AA</div></div>
+     <div class="rail t-rail" data-rail>${rail}</div>
+     <div class="toast t-toast">${toast}</div>
+     <div class="menu t-menu" hidden>${menuItems}</div>
+     <div class="scrim t-scrim"><div class="dlg t-dlg">${dlg}</div></div>`
+   :`<div class="p-edge"></div>
+     <div class="p-top"><button class="cap-g round lg press glassctl" aria-label="Search">${svg('search')}</button><div class="word">HOA<i>Connect</i></div><div class="sp"></div><button class="cap-g lg press glassctl" data-new>${svg('plus')}New</button><div class="av">AA</div></div>
+     <div class="rail p-rail lg glassctl" data-rail><span class="lens"></span>${rail}</div>
+     <div class="toast p-toast lg lg--thick glassctl">${toast}</div>
+     <div class="menu p-menu lg lg--thick" hidden>${menuItems}</div>
+     <div class="scrim p-scrim"><div class="dlg p-dlg lg lg--thick">${dlg}</div></div>`}
+ </div></div>`;
+}
+const stage=document.getElementById('stage');
+stage.innerHTML=win('t')+win('p');
+const wins=[...stage.querySelectorAll('.win')];
+const pwin=wins[1];
+
+/* ---- options ---- */
+const opt={dark:false,bg:'photos',scroll:true,glass:'full',adapt:true,tint:false};
+const setPressed=(sel,el)=>document.querySelectorAll(sel).forEach(b=>b.setAttribute('aria-pressed',b===el));
+function apply(){
+ wins.forEach(w=>{w.classList.toggle('dk',opt.dark);w.classList.toggle('rt',opt.glass==='solid');w.classList.toggle('tint',opt.tint&&w===pwin);w.classList.toggle('flat',opt.bg==='flat');w.classList.toggle('page',opt.bg==='page')});
+ applyLens();tone();
+}
+document.getElementById('mLight').onclick=e=>{opt.dark=false;setPressed('#mLight,#mDark',e.currentTarget);apply()};
+document.getElementById('mDark').onclick=e=>{opt.dark=true;setPressed('#mLight,#mDark',e.currentTarget);apply()};
+document.querySelectorAll('[data-bg]').forEach(b=>b.onclick=()=>{opt.bg=b.dataset.bg;setPressed('[data-bg]',b);apply()});
+const ck=(id,k)=>{const el=document.getElementById(id);el.onchange=()=>{opt[k]=el.checked;apply()}};
+ck('optScroll','scroll');ck('optAdapt','adapt');ck('optTint','tint');
+document.querySelectorAll('[data-glass]').forEach(b=>b.onclick=()=>{opt.glass=b.dataset.glass;setPressed('[data-glass]',b);apply()});
+
+/* ---- synced scrolling ---- */
+const feeds=wins.map(w=>w.querySelector('.feed'));
+let pos=0,dir=1,last=0,hold=0;
+feeds.forEach(f=>{f.addEventListener('wheel',()=>hold=performance.now()+2500,{passive:true});f.addEventListener('touchstart',()=>hold=performance.now()+2500,{passive:true});
+ f.addEventListener('scroll',()=>{if(performance.now()<hold){pos=f.scrollTop;feeds.forEach(g=>{if(g!==f)g.scrollTop=pos})}tone()},{passive:true})});
+const reduce=matchMedia('(prefers-reduced-motion: reduce)');
+function tick(t){
+ const dt=Math.min(50,t-(last||t));last=t;
+ if(opt.scroll&&!reduce.matches&&t>hold){const max=feeds[0].scrollHeight-feeds[0].clientHeight;pos+=dir*dt*.035;if(pos>max){pos=max;dir=-1}if(pos<0){pos=0;dir=1}feeds.forEach(f=>f.scrollTop=pos)}
+ scrollLight();
+ requestAnimationFrame(tick);
+}
+requestAnimationFrame(tick);
+
+/* ---- adaptive: what is under each floating control ---- */
+function tone(){
+ const ctl=pwin.querySelectorAll('.glassctl');
+ const ph=[...pwin.querySelectorAll('.photo')];
+ ctl.forEach(c=>{
+  let t='';
+  if(opt.adapt&&opt.bg==='photos'&&opt.glass!=='solid'){
+   const r=c.getBoundingClientRect(),cy=r.top+r.height/2,cx=r.left+r.width/2;
+   const hit=ph.find(p=>{const q=p.getBoundingClientRect();return cy>q.top&&cy<q.bottom&&cx>q.left&&cx<q.right});
+   if(hit)t=hit.dataset.tone;
+  }
+  c.classList.toggle('over-dark',t==='dark'&&!opt.dark);
+  c.classList.toggle('over-light',t==='light'&&opt.dark);
+ });
+}
+
+/* ---- the light: the mouse when it is over the window, otherwise the scroll ----
+   (Full only; Simple and Solid leave it resting at the top left.) */
+let hovering=false;
+const setLight=(el,deg)=>{const r=deg*Math.PI/180;el.style.setProperty('--la',deg.toFixed(1)+'deg');
+ el.style.setProperty('--lx',(50+58*Math.sin(r)).toFixed(1)+'%');el.style.setProperty('--ly',(50-58*Math.cos(r)).toFixed(1)+'%')};
+const restLight=()=>pwin.querySelectorAll('.lg').forEach(el=>['--la','--lx','--ly'].forEach(k=>el.style.removeProperty(k)));
+const lightLive=()=>opt.glass==='full'&&!reduce.matches;
+pwin.addEventListener('pointermove',e=>{
+ if(e.pointerType!=='mouse'||!lightLive())return;hovering=true;
+ pwin.querySelectorAll('.lg').forEach(el=>{const r=el.getBoundingClientRect();if(!r.width)return;
+  setLight(el,Math.atan2(e.clientY-(r.top+r.height/2),e.clientX-(r.left+r.width/2))*180/Math.PI+90)});
+});
+pwin.addEventListener('pointerleave',()=>{hovering=false});
+let lastLight=null;
+function scrollLight(){
+ if(!lightLive()){if(lastLight!==null){restLight();lastLight=null}return}
+ if(hovering)return;
+ const deg=-45+feeds[1].scrollTop*.35;if(lastLight!==null&&Math.abs(deg-lastLight)<.5)return;lastLight=deg;
+ pwin.querySelectorAll('.lg').forEach(el=>setLight(el,deg));
+}
+
+/* ---- rail: today jumps, proposed slides the lens ---- */
+wins.forEach(w=>{
+ const rail=w.querySelector('[data-rail]'),lens=rail.querySelector('.lens');
+ rail.querySelectorAll('button').forEach(b=>b.onclick=()=>{
+  rail.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));
+  if(lens){const from=parseFloat(lens.dataset.x||0),to=b.offsetLeft-4;lens.dataset.x=to;
+   lens.style.transform=`translateX(${to}px)`;
+   if(!reduce.matches)lens.animate([{scale:'1 1'},{scale:`${1+Math.min(.5,Math.abs(to-from)/220)} .9`},{scale:'1 1'}],{duration:520,easing:'ease-out'});}
+ });
+});
+
+/* ---- menu and dialog ---- */
+const spring='linear(0,0.009,0.035 2.1%,0.141,0.281 6.7%,0.723 12.9%,0.938 16.7%,1.017,1.077,1.121,1.149 24.3%,1.159,1.163,1.161,1.154 29.9%,1.129 32.8%,1.051 39.6%,1.017 43.1%,0.991,0.977 51%,0.974 53.8%,0.975 57.1%,0.997 69.8%,1.003 76.9%,1.004 83.8%,1)';
+wins.forEach(w=>{
+ const today=w.dataset.kind==='t',btn=w.querySelector('[data-new]'),menu=w.querySelector('.menu'),scrim=w.querySelector('.scrim'),d=scrim.querySelector('.dlg');
+ const morph=(open)=>{
+  const b=btn.getBoundingClientRect(),m=menu.getBoundingClientRect();
+  const sx=b.width/m.width,sy=b.height/m.height,dx=b.right-m.right,dy=b.top-m.top;
+  const closed={transform:`translate(${dx}px,${dy}px) scale(${sx},${sy})`,borderRadius:`${b.height/2/sy}px / ${b.height/2/sy*sy/sx}px`,opacity:.4};
+  const opened={transform:'none',borderRadius:'24px',opacity:1};
+  return menu.animate(open?[closed,opened]:[opened,closed],{duration:open?560:320,easing:open?spring:'cubic-bezier(.3,0,.2,1)'});
+ };
+ btn.onclick=e=>{e.stopPropagation();
+  if(menu.hidden){menu.hidden=false;
+   if(today||reduce.matches){menu.classList.remove('in');void menu.offsetWidth;menu.classList.add('in')}
+   else{btn.style.opacity=0;morph(true).finished.then(()=>btn.style.opacity='')}}
+  else close();
+ };
+ const close=()=>{if(menu.hidden)return;
+  if(today||reduce.matches){menu.hidden=true;return}
+  btn.style.opacity=0;morph(false).finished.then(()=>{menu.hidden=true;btn.style.opacity=''})};
+ w.addEventListener('click',e=>{if(!menu.hidden&&!menu.contains(e.target)&&e.target!==btn)close()});
+ menu.querySelector('[data-dlg]').onclick=()=>{menu.hidden=true;btn.style.opacity='';scrim.classList.add('open');
+  if(today){d.classList.remove('in');void d.offsetWidth;d.classList.add('in')}
+  else if(!reduce.matches){d.animate([{transform:'translateY(40px) scale(.9)',opacity:0},{transform:'none',opacity:1}],{duration:600,easing:spring})}};
+ scrim.addEventListener('click',e=>{if(e.target===scrim||e.target.closest('[data-close]'))scrim.classList.remove('open')});
+});
+
+/* ---- edge refraction (Chromium): an SVG displacement map per control ---- */
+const isChromium=/Chrome\/|Chromium\//.test(navigator.userAgent);
+const defs=document.getElementById('lensdefs');
+function lensMap(w,h,r,edge){
+ const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d'),im=x.createImageData(w,h),d=im.data;
+ for(let j=0;j<h;j++)for(let i=0;i<w;i++){
+  // signed distance to the rounded rect, and the outward normal
+  const px=i+.5-w/2,py=j+.5-h/2,qx=Math.abs(px)-(w/2-r),qy=Math.abs(py)-(h/2-r);
+  const ox=Math.max(qx,0),oy=Math.max(qy,0),outside=Math.hypot(ox,oy),inside=Math.min(Math.max(qx,qy),0);
+  const dist=r-(outside+inside); // distance in from the edge
+  let nx,ny;if(qx>0&&qy>0){const l=Math.hypot(qx,qy)||1;nx=qx/l*Math.sign(px);ny=qy/l*Math.sign(py)}else if(qx>qy){nx=Math.sign(px);ny=0}else{nx=0;ny=Math.sign(py)}
+  const t=Math.max(0,1-dist/edge),k=t*t;
+  const o=(j*w+i)*4;d[o]=128-nx*k*127;d[o+1]=128-ny*k*127;d[o+2]=128;d[o+3]=255;
+ }
+ x.putImageData(im,0,0);return c.toDataURL();
+}
+let lensId=0;
+function applyLens(){
+ const note=document.getElementById('lensNote');
+ const els=[...pwin.querySelectorAll('.glassctl')];
+ const on=isChromium&&opt.glass==='full';
+ note.textContent=isChromium?(on?'Full: the light moves (with the mouse over the right window, otherwise with scrolling) and the photos bend at the rim of the rail and the top capsules.':opt.glass==='simple'?'Simple: blur only. The light rests at the top left and nothing bends.':'Solid: no glass. Opaque panes with a drawn edge.'):'Edge refraction needs a Chromium browser; this one shows the blur only, which is what Safari users of the app would see.';
+ els.forEach(el=>{
+  if(!on){el.style.removeProperty('backdrop-filter');el.style.removeProperty('-webkit-backdrop-filter');return}
+  const w=Math.round(el.offsetWidth),h=Math.round(el.offsetHeight);if(!w||!h)return;
+  const key=w+'x'+h;let id=el.dataset.lens;
+  if(el.dataset.lensKey!==key){id='lens'+(++lensId);el.dataset.lens=id;el.dataset.lensKey=key;
+   const r=Math.min(h/2,w/2),edge=Math.min(16,h/2);
+   defs.insertAdjacentHTML('beforeend',`<filter id="${id}" x="0" y="0" width="${w}" height="${h}" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB"><feImage href="${lensMap(w,h,r,edge)}" x="0" y="0" width="${w}" height="${h}" result="m"/><feDisplacementMap in="SourceGraphic" in2="m" scale="${Math.round(h*.55)}" xChannelSelector="R" yChannelSelector="G"/></filter>`);}
+  const clear=el.classList.contains('lg--clear');
+  const f=`url(#${id}) blur(${clear?3:el.classList.contains('lg--thick')?24:10}px) saturate(180%) brightness(var(--lg-bright))`;
+  el.style.backdropFilter=f;el.style.webkitBackdropFilter=f;
+ });
+}
+new ResizeObserver(()=>applyLens()).observe(pwin);
+
+/* ---- lower sections ---- */
+const gaps=[
+ ['Material','Five recipes. The rail is .liquid-glass (62% fill, 14px blur), the top bar material-bar (70%, 20px), toasts material-menu (82%, 20px), dialogs material-sheet (92%, 20px), and .glass-surface still ships a tint gradient that Material V2 switches off.','One material, Liquid Glass, in two variants (regular, clear) that every control shares.','One .lg class in three thicknesses. The old names become aliases, then go.'],
+ ['Menus and popovers','Opaque. .chrome-float sets the strong pane to a solid ground, so the blur behind it is paid for and never seen.','Glass, thick enough to read, and you can see the page move behind it.','Thick glass at 88%: the page shows through as colour and movement; text keeps 4.5:1 for primary labels in the worst case.'],
+ ['Top bar','A full-width bar with a hairline, 70% white over the page: the iOS 15 to 18 navigation bar.','No bar. Controls float as glass capsules; a soft scroll-edge blur fades content where it meets the top.','Capsules for search, New and the avatar; the wordmark sits on a scroll-edge fade.'],
+ ['Rim and light','Three rim recipes (--glass-rim-shadow, --mat-hairline, --liquid-rim), each a fixed inset highlight along the top, plus a fixed 135° sheen on the rail.','A specular edge that answers the light and the device\u2019s tilt.','One conic rim with a light angle; it follows the pointer, rests top-left on touch.'],
+ ['Lensing','None: blur and saturation only.','Content bends at the edge of a control, as through a drop of water.','Displacement-map refraction on small controls in Chromium; Safari keeps the blur.'],
+ ['Adapting','The rail is white glass over a night photo, and its grey glyphs sink into it.','Small controls turn dark over dark content and light over light.','Photos carry a tone set at upload; controls over them switch material.'],
+ ['Radii','Dialog 16px with 24px padding, popover 12px, toast 22px, card 18px, rail capsule; four token scales.','Concentric: an inner corner is the outer corner minus the padding.','Sheet 32 with 20 padding, menu 24 with 8 padding (items 16), capsules for every control; one scale.'],
+ ['Motion','Menus fade and zoom from 95% (tw-animate). The rail\u2019s lens jumps between apps. A press shrinks to 94%, on the rail only.','Menus morph out of the button. The selection lens slides and stretches. A press swells and glows.','A spring morph from the trigger, a sliding lens, a press that grows 8% and brightens.']
+];
+document.getElementById('gaps').innerHTML=gaps.map(r=>`<tr>${r.map(c=>`<td>${c}</td>`).join('')}</tr>`).join('');
+
+// worst-case contrast, same maths as audit:contrast-pairs
+const hx=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));
+const lum=c=>{const v=c.map(x=>{x/=255;return x<=.04045?x/12.92:((x+.055)/1.055)**2.4});return .2126*v[0]+.7152*v[1]+.0722*v[2]};
+const cr=(a,b)=>{const x=lum(a),y=lum(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05)};
+const mix=(a,b,f)=>a.map((v,i)=>v*f+b[i]*(1-f));
+const modes={light:{g:'#ffffff',t:['#0f151d','#414b59','#626c7d']},dark:{g:'#151d25',t:['#e9eff5','#a9b6c3','#8190a0']}};
+const tiers=[['Clear',.30,.38,3],['Regular',.62,.68,4.5],['Thick',.88,.88,4.5]];
+document.getElementById('contrast').innerHTML=tiers.map(([n,fl,fd])=>`<tr><td>${n}</td>${[0,1,2].map(k=>{
+ const worst=Math.min(...['light','dark'].flatMap(m=>['#000000','#ffffff'].map(b=>cr(hx(modes[m].t[k]),mix(hx(modes[m].g),hx(b),m==='light'?fl:fd)))));
+ const ok=worst>=4.5,glyph=worst>=3;
+ return `<td><span class="${ok?'yes':'no'}">${worst.toFixed(1)}:1</span> ${ok?'text':glyph?'glyphs only':'adaptive only'}</td>`}).join('')}</tr>`).join('');
+
+const steps=[
+ ['Tokens and the .lg class','Add --lg-* (one line each, so css-colors stays flat) and .lg with its three thicknesses in earnest-ui.css, with the Reduce Transparency, Increase Contrast, Solid surfaces and html.lite answers written once. Put it on the rail first (prototyped on this branch).'],
+ ['Menus, popovers, selects, toasts','AppPopoverContent, AppDropdownMenuContent, AppSelectContent, AppCombobox, AppTooltipContent and the toast move to .lg--thick; .chrome-float stops making them opaque. Radius 24 with 8 padding, items 16.'],
+ ['Dialogs and sheets','AppDialogContent, AppSheetContent, AppBottomSheet, ConfirmDialog to .lg--thick at radius 32; the overlay loses its blur (the sheet already has one) and becomes a plain dim, as BottomSheet\u2019s receding scrim already is.'],
+ ['Motion','A useGlassMorph composable that grows a Reka popper from its trigger (Reka publishes the transform origin), the sliding lens for the rail and AppTabLine, and the swell-and-glow press on .lg controls. All off under Reduce Motion.'],
+ ['The top bar','Nav.vue becomes floating capsules over a scroll-edge fade. The biggest visual change, so it goes last and on its own.'],
+ ['Retire the old recipes','Delete .glass, .glass-ultra, the .glass-surface tint gradient, material V2\u2019s aliases and the third rim; tests/shared/glass-accent-tokens.test.ts follows the new consumer list.']
+];
+document.getElementById('steps').innerHTML=steps.map((s,i)=>`<li><span>${i+1}</span><div><b>${s[0]}</b>${s[1]}</div></li>`).join('');
+
+const calls=[
+ '<b>The top bar floats.</b> Capsules for search, New and the avatar over a scroll-edge fade.',
+ '<b>Menus are see-through.</b> Thick glass at 88%; the opaque elevation step goes.',
+ '<b>Refraction ships where it works.</b> Chromium bends the edge; Safari and Firefox keep the blur.',
+ '<b>The light follows the pointer.</b> \u201cExpensive\u201d here means it looks the most premium, not that it costs much: one angle per pane, written at most once a frame, repaints a 1px ring on three or four elements with no layout, and stops when the pointer leaves.',
+ '<b>Photos carry a tone.</b> A light or dark field on files, measured at upload, so floating controls adapt over them (when Adapt to photos is on).',
+ '<b>Each person controls the heavy parts.</b> Glass (Full, Simple, Solid) per device; Tint and Adapt to photos as switches on the account. Tint off is the default; on, it washes every pane in the person\u2019s colour.'
+];
+document.getElementById('calls').innerHTML=calls.map(c=>`<li>${c}</li>`).join('');
+
+apply();
+}
+</script>
+</body>
+</html>
