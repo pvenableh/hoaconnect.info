@@ -1147,6 +1147,7 @@ export const AI_MODEL_CALLS = [
   "retrieveLedgerContext",
   "readStatementPdf",
   "reviewPastRows",
+  "classifyPayees",
 ] as const;
 
 /**

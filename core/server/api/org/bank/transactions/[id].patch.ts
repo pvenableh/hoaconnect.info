@@ -17,7 +17,7 @@
  */
 import { updateItem } from "@directus/sdk";
 import { cents } from "#core/shared/money/charge-corrections";
-import { learnFromRows } from "#core/server/utils/bank-learner";
+import { learnFromRows, type LearnRow } from "#core/server/utils/bank-learner";
 import type { Answer } from "#core/shared/bank/payee-memory";
 import { TRANSACTION_FIELDS, bankGate, bankOrgId, guardBank, bankRefId, isUploadedRow, readBankRows, refuseBank, refuseBeforeStart, transactionOut } from "#core/server/utils/bank";
 
@@ -86,7 +86,7 @@ export default defineEventHandler(async (event) => {
       patch.match_kind === "ignored" ? { kind: "not_ours", category: null, vendor: null, fund: null }
       : patch.match_kind === "expense" ? { kind: "expense", category: linked?.category ?? null, vendor: bankRefId(linked?.vendor_ref), fund: null }
       : null;
-    await learnFromRows(orgId, [{ ...row, answer }]);
+    await learnFromRows(orgId, [{ ...row, answer } as LearnRow]);
   }
   return { transaction: transactionOut({ ...row, ...patch }) };
 });

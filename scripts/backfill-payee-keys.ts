@@ -38,8 +38,18 @@ if (orgAt !== -1 && (!ONLY || ONLY.startsWith("--"))) {
   process.exit(1);
 }
 
+/** Directus busy or restarting: worth another try. Row and memory updates set values, so a repeat is harmless; a repeated memory create is refused by the unique key, never counted twice. */
+const BUSY = new Set([429, 502, 503, 504]);
+const TRIES = 4;
+
 async function call(path: string, init: RequestInit = {}): Promise<any> {
-  const res = await fetch(`${URL_}${path}`, { ...init, headers: { Authorization: `Bearer ${TOKEN}`, "content-type": "application/json" } });
+  let res: Response | null;
+  for (let attempt = 1; ; attempt++) {
+    res = await fetch(`${URL_}${path}`, { ...init, headers: { Authorization: `Bearer ${TOKEN}`, "content-type": "application/json" } }).catch(() => null);
+    if ((res && !BUSY.has(res.status)) || attempt >= TRIES) break;
+    await new Promise((r) => setTimeout(r, 1000 * 2 ** (attempt - 1)));
+  }
+  if (!res) throw new Error(`${init.method ?? "GET"} ${path.split("?")[0]}: no answer`);
   if (!res.ok) throw new Error(`${init.method ?? "GET"} ${path.split("?")[0]}: ${res.status}`);
   const text = await res.text();
   return text ? (JSON.parse(text) as { data?: any }).data : null;

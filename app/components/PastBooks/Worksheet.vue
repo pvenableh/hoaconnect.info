@@ -566,16 +566,16 @@ async function saveBulk(lines: Wire[]) {
 
 // ── Payee groups (docs/spec-bank-learner.md §7) ──
 // Unlabelled money-out rows with one payee and one expense suggestion; never owner deposits (Q2) or a person's name.
-// Confirming is `lines/bulk` with the suggestion as the label. Nothing says where it came from, so a vendor-pack
-// suggestion stores no `suggested_from` yet (its choice is pending): it is confirmed as the person's own answer.
+// Confirming is `lines/bulk` with the suggestion as the label, its source and reason kept on the confirmed lines
+// (`suggested_from`: same_payee, pack or assistant). Memory counts each row as a person's answer either way (spec §3.2).
 const groupSet = computed(() => {
-  const by = new Map<string, QueueGroup & { fund: string | null }>();
+  const by = new Map<string, QueueGroup & { fund: string | null; from: string | null }>();
   for (const r of rows.value) {
     const s = r.suggestion;
     if (r.lines.length || !s || s.kind !== "expense" || !s.category || r.amount >= 0 || !r.payeeKey) continue;
     if (payeeOfRow({ name: r.name }).rail === "person") continue;
     const id = `${r.payeeKey}|${s.category}|${s.vendor ?? ""}|${s.fund ?? ""}`;
-    const g = by.get(id) ?? { id, key: r.payeeKey, label: payeeOfRow({ name: r.name }).label || r.name, category: s.category, vendor: s.vendor, fund: s.fund, count: 0, total: 0, reason: s.suggestedReason ?? null, strong: true, rowIds: [] };
+    const g = by.get(id) ?? { id, key: r.payeeKey, label: payeeOfRow({ name: r.name }).label || r.name, category: s.category, vendor: s.vendor, fund: s.fund, from: s.suggestedFrom ?? null, count: 0, total: 0, reason: s.suggestedReason ?? null, strong: true, rowIds: [] };
     if (s.strength !== "strong") g.strong = false;
     g.count += 1;
     g.total += r.amount;
@@ -587,11 +587,11 @@ const groupSet = computed(() => {
 /** The group's own write is `send("bulk")`; this says which button was pressed. */
 const pressed = ref("");
 const groupSaving = { is: (key?: string) => saving.is("bulk") && (!key || pressed.value === key) };
-async function confirmGroups(list: Array<QueueGroup & { fund?: string | null }>) {
+async function confirmGroups(list: Array<QueueGroup & { fund?: string | null; from?: string | null }>) {
   let done = 0;
   pressed.value = list.length === 1 ? list[0]!.id : "ticked";
   for (const g of list) {
-    const label = { kind: "expense", category: g.category, vendor: g.vendor ?? null, fund: g.fund ?? null };
+    const label = { kind: "expense", category: g.category, vendor: g.vendor ?? null, fund: g.fund ?? null, suggestedFrom: g.from ?? null, suggestedReason: g.reason ?? null };
     if (!(await send("bulk", "/api/org/past-books/lines/bulk", "POST", { orgId: selectedOrgId.value, rowIds: g.rowIds, label }))) break;
     done += g.rowIds.length;
   }

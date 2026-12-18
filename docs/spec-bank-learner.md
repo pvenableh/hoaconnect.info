@@ -244,7 +244,14 @@ count, the reason, one Confirm. A group is ticked when its suggestion is strong.
 the server re-reads them and writes only rows still waiting with that key (a row someone handled since is left alone
 and counted in the answer). On the feed the writer is record-expense's (`bank-row-expense.ts`); a row with a possible
 matching expense (the 409 `matching_expense` case) is held out of the group and named, never recorded twice. On the
-worksheet the writer is `lines/bulk.post.ts`. A repeat confirm writes nothing.
+worksheet the writer is `lines/bulk.post.ts`, and the confirmed lines keep the suggestion's `suggested_from` and
+reason (`same_payee`, `pack` or `assistant`): memory counts the row as a person's answer either way (§3.2). A repeat
+confirm writes nothing.
+
+**Groups cover the rows on screen.** The feed list groups the rows of the pages it returns (25 a page, up to 200 when
+re-read); Show More adds its page's groups, joined by key on the screen. A waiting row of the same payee on a page not
+yet loaded is not in the group until it is loaded. Left as is at 7.1: the queue is worked from the top, and a confirm
+re-reads its rows anyway.
 
 **Never grouped**: money in to a home (Q2: one row at a time), `own_lines` rows, and person-rail rows (a Zelle payment
 to a name could be an owner's refund; each is confirmed on its own).
@@ -259,7 +266,9 @@ Setting per community, off by default (Q8): `off` · `ask` (a button, "Ask about
 
 **Which keys.** Money-out keys only, non-empty, not a person rail, with no person answer, no pack hit, no `assistant`
 and no `ai_checked_at`; and not equal to any `payment_names.key` held by a unit (an owner's name never leaves, even
-when the row is an owner refund). At most 25 keys a call; one call per batch, never per row.
+when the row is an owner refund); and never a key also seen on money in (kept at 7.1: a payee who also paid the
+community may be an owner or a payer whose name is not yet a payment name, so it stays home). At most 25 keys a call;
+one call per batch, never per row.
 
 **Payload** (the whole of what is sent):
 

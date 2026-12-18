@@ -21,7 +21,7 @@ export default defineEventHandler(async (event) => {
   const orgId = await bankOrgId(event, raw?.orgId);
   const viewer = await bankGate(event, orgId, "canMatch", "Asking about payees");
   await requireAiAccess(event, "assistant", orgId, { spends: true });
-  // classifyPayees records one line of AI history per call (counts, never the payees).
+  // allow-ai-activity: classifyPayees records one line of AI history per call (counts, never the payees).
   const out = await classifyPayees({ orgId, mode: "ask", event, userId: viewer.userId });
   return { asked: out.asked, answered: out.answered, credits: out.credits, more: out.more };
 });

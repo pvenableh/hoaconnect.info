@@ -23,6 +23,7 @@ const ai = vi.hoisted(() => ({
   charged: [] as any[],
   activity: [] as any[],
   reply: null as null | ((payload: any) => any),
+  denyAccess: false,
 }));
 vi.mock("#core/server/utils/ai-wallet", () => ({
   getWalletSummary: async () => ({ balanceCredits: ai.balance }),
@@ -96,6 +97,8 @@ const state: { who: Who; db: Db; fail?: any } = { who: PERSONAS.admin, db: db() 
 let fake: ReturnType<typeof stubGlobals>;
 let ask: (e: any) => Promise<any>;
 let afterImport: (orgId: string, brought: number) => Promise<void>;
+let readSetting: (e: any) => Promise<any>;
+let writeSetting: (e: any) => Promise<any>;
 const code = (p: Promise<any>) => p.then(() => 200, (e) => e.statusCode ?? 500);
 const go = () => ask(ev({ body: { orgId: ORG } }));
 const mem = (key: string) => state.db.payee_memory!.find((m) => m.payee_key === key);
@@ -110,8 +113,12 @@ beforeAll(async () => {
     if (org && featureOn(org.modules, key)) return;
     throw Object.assign(new Error("Not found"), { statusCode: 404 });
   });
-  vi.stubGlobal("requireAiAccess", async () => {});
+  vi.stubGlobal("requireAiAccess", async () => {
+    if (ai.denyAccess) throw Object.assign(new Error("Forbidden"), { statusCode: 403, data: { ai: "assistant", why: "denied" } });
+  });
   ask = (await import("#core/server/api/org/bank/transactions/classify-payees.post")).default;
+  readSetting = (await import("#core/server/api/org/bank/learner-ai.get")).default;
+  writeSetting = (await import("#core/server/api/org/bank/learner-ai.patch")).default;
   afterImport = (await import("#core/server/utils/payee-classify")).classifyAfterImport;
 });
 
@@ -123,6 +130,7 @@ beforeEach(() => {
   ai.calls.length = 0;
   ai.charged.length = 0;
   ai.activity.length = 0;
+  ai.denyAccess = false;
   ai.reply = answerAll;
 });
 
@@ -234,5 +242,80 @@ describe("money and the setting", () => {
     state.who = PERSONAS.owner;
     expect(await code(go())).toBe(403);
     expect(ai.calls).toHaveLength(0);
+  });
+});
+
+describe("gates (as tests/server/bank-routes.test.ts)", () => {
+  const BILLING = { ...PERSONAS.manager, grants: { billing: true } } as Who;
+  const feedOff = () => {
+    state.db.hoa_organizations = state.db.hoa_organizations!.map((o) => (o.id === ORG ? { ...o, modules: { board: true, finance_level: "off" } } : o));
+  };
+  const orgRow = () => state.db.hoa_organizations!.find((o) => o.id === ORG)!;
+  const read = () => readSetting(ev({ query: { orgId: ORG } }));
+  const write = (body: Record<string, unknown> = { setting: "auto", cap: 50 }) => writeSetting(ev({ body: { orgId: ORG, ...body } }));
+
+  it("classify-payees: no session 401; an owner, a billing manager and a manager 403; the bank feed off 404; no AI access 403; none calls the model", async () => {
+    state.who = PERSONAS.nobody;
+    expect(await code(go())).toBe(401);
+    for (const who of [PERSONAS.owner, BILLING, PERSONAS.manager]) {
+      state.who = who;
+      expect(await code(go())).toBe(403);
+    }
+    state.who = PERSONAS.admin;
+    ai.denyAccess = true;
+    expect(await code(go())).toBe(403);
+    ai.denyAccess = false;
+    feedOff();
+    expect(await code(go())).toBe(404);
+    expect(ai.calls).toHaveLength(0);
+    expect(ai.charged).toHaveLength(0);
+  });
+
+  it("classify-payees: a board seat may ask", async () => {
+    state.who = PERSONAS.board;
+    ai.reply = answerAll;
+    expect(await code(go())).toBe(200);
+    expect(ai.calls.length).toBeGreaterThan(0);
+  });
+
+  it("GET learner-ai: an admin and a board seat read it; no session 401; an owner, a billing manager and a manager 403; the feed off 404", async () => {
+    for (const who of [PERSONAS.admin, PERSONAS.board]) {
+      state.who = who;
+      expect(await read()).toEqual({ setting: "ask", cap: 300 });
+    }
+    state.who = PERSONAS.nobody;
+    expect(await code(read())).toBe(401);
+    for (const who of [PERSONAS.owner, BILLING, PERSONAS.manager]) {
+      state.who = who;
+      expect(await code(read())).toBe(403);
+    }
+    state.who = PERSONAS.admin;
+    feedOff();
+    expect(await code(read())).toBe(404);
+  });
+
+  it("an unset setting reads as off with the default cap", async () => {
+    state.db = db({ bank_learner_ai: null, bank_learner_ai_cap: null });
+    expect(await read()).toEqual({ setting: "off", cap: 300 });
+  });
+
+  it("PATCH learner-ai: an admin saves; a board seat, a billing manager, a manager and an owner get 403 and change nothing; bad values 400", async () => {
+    for (const who of [PERSONAS.board, BILLING, PERSONAS.manager, PERSONAS.owner]) {
+      state.who = who;
+      expect(await code(write())).toBe(403);
+    }
+    state.who = PERSONAS.nobody;
+    expect(await code(write())).toBe(401);
+    expect(orgRow()).toMatchObject({ bank_learner_ai: "ask", bank_learner_ai_cap: 300 });
+    state.who = PERSONAS.admin;
+    expect(await code(write({ setting: "always" }))).toBe(400);
+    expect(await code(write({ cap: -1 }))).toBe(400);
+    expect(await code(write({ cap: 1.5 }))).toBe(400);
+    expect(await code(write({ setting: "off", extra: true }))).toBe(400);
+    expect(orgRow()).toMatchObject({ bank_learner_ai: "ask", bank_learner_ai_cap: 300 });
+    expect(await write()).toEqual({ setting: "auto", cap: 50 });
+    expect(orgRow()).toMatchObject({ bank_learner_ai: "auto", bank_learner_ai_cap: 50 });
+    feedOff();
+    expect(await code(write({ setting: "off" }))).toBe(404);
   });
 });

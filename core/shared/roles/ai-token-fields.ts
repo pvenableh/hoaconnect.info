@@ -1,6 +1,7 @@
 /**
  * AI settings fields only the app's token reads or writes
- * (docs/plan-ai-access.md §3.1, §2.20). `add-ai-access-fields.ts` and
+ * (docs/plan-ai-access.md §3.1, §2.20; the bank learner's assistant setting,
+ * docs/spec-bank-learner.md §9). `add-ai-access-fields.ts` and
  * `add-ai-activity.ts` took them out of every role when they were added;
  * scripts/setup-directus-permissions.ts reads this list so a full re-run does
  * not hand them back through a `["*"]` row.
@@ -11,7 +12,8 @@
  * Pure: no Directus.
  */
 export const AI_TOKEN_ONLY_FIELDS: Readonly<Record<string, readonly string[]>> = {
-  hoa_organizations: ["ai_access", "ai_improve_opt_in"],
+  // bank_learner_ai, bank_learner_ai_cap: the payee assistant's setting (docs/spec-bank-learner.md §9), by route only.
+  hoa_organizations: ["ai_access", "ai_improve_opt_in", "bank_learner_ai", "bank_learner_ai_cap"],
   hoa_members: ["ai_access"],
 };
 

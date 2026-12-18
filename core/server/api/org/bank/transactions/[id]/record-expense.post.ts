@@ -25,7 +25,7 @@ import { EXPENSE_CATEGORY_KEYS } from "#core/shared/finance/categories";
 import { bankGate, bankOrgId, bankRefId, guardBank, refuseBank, transactionOut } from "#core/server/utils/bank";
 import { refuseRow } from "#core/server/utils/bank-row-deposit";
 import { bookRowExpense, expenseIdsFor, linkedElsewhere, matchingExpenses, pickExpenseId, refuseUnexpensableRow, rowExpenseSpecs } from "#core/server/utils/bank-row-expense";
-import { learnFromRows } from "#core/server/utils/bank-learner";
+import { learnFromRows, type LearnRow } from "#core/server/utils/bank-learner";
 import { vendorLabel } from "#core/shared/finance/vendors";
 
 const body = z
@@ -77,7 +77,7 @@ export default defineEventHandler(async (event) => {
   const { patch, created, recorded } = await bookRowExpense({ orgId, session, viewer, row, account: account!, pick: pick!, category, title, chosen });
 
   // What a person just said about this payee (spec §6.2): never fails the save.
-  await learnFromRows(orgId, [{ ...row, answer: { kind: "expense", category, vendor: chosen?.id ?? null, fund: null } }]);
+  await learnFromRows(orgId, [{ ...row, answer: { kind: "expense", category, vendor: chosen?.id ?? null, fund: null } } as LearnRow]);
 
   return { expense: { id: pick!.id }, transaction: transactionOut({ ...row, ...patch }), created, recorded };
 });
