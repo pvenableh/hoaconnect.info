@@ -54,7 +54,7 @@ runs only on Peter's word.
 The spec (0.2) settles the details. This is the shape it starts from.
 
 **One suggestion, two places it lands.** The learner always answers with a `LineDraft` (`kind`, `category`, `vendorId`,
-`fundId`, `unitId`, `suggested_from`, `suggested_reason`). On a past or uploaded row it becomes an unconfirmed line. On
+`fundId`, `unitId`, `suggested_from`, `suggested_reason`). On a past or uploaded row it is shown beside the row, computed on read and never stored (spec §5). On
 a feed row it prefills the party and the Record expense sheet. Feed rows keep the storage they have (Q1).
 
 **Payee key.** `core/shared/bank/payee-key.ts`, pure, built on `payeeOf` and `nameKey`. It drops trailing account or
@@ -107,7 +107,8 @@ and cap on the organization's bank settings. No policy entry for any of it.
 Model: H = Haiku, S = Sonnet, O = Opus. "Stop" waits for Peter. No package runs on Fable. Cap is the package's token
 ceiling: a worker that passes it stops and reports what is left.
 
-**Status (2026-12-17):** 0.1 done (answers in §6). Next: 0.2.
+**Status (2026-12-17):** 0.1 done (answers in §6). 0.2 done: `docs/spec-bank-learner.md`; rows 1.1, 2.1, 2.2, 2.3
+and 6.1 below follow its §10. Next: 1.1.
 
 ### Phase 0 — decisions and spec
 
@@ -120,15 +121,15 @@ ceiling: a worker that passes it stops and reports what is left.
 
 | Id | Model | Cap | What | Read first | Done when |
 |---|---|---|---|---|---|
-| 1.1 | S | 150k | Call `suggestLines` from the past-books suggest path with row home, dues and pairing facts; show `suggested_reason` on the worksheet row | spec; `row-lines.ts:240-300`; `past-books/rows/[id]/suggest.post.ts`; `core/server/utils/past-lines.ts`; `core/shared/bank/pairing.ts`; `app/components/PastBooks/{Row,LineEditor}.vue`; `tests/shared/bank-row-lines.test.ts` | Route test: a dues-amount row and a paired transfer come back suggested with a reason; nothing is confirmed by the route |
+| 1.1 | S | 150k | Compute `suggestLines` on read in `GET past-books/years/:year` with row home, dues and pairing facts, for rows with no lines; never stored (spec §5). `rows/:id/suggest` is the helper's route and stays as it is. Show `suggested_reason` on the worksheet row | spec §4–§6; `row-lines.ts:240-300`; `past-books/years/[year]/index.get.ts`; `core/server/utils/past-lines.ts`; `core/shared/bank/pairing.ts`; `app/components/PastBooks/{Row,LineEditor}.vue`; `tests/shared/bank-row-lines.test.ts` | Route test: a dues-amount row and a paired transfer come back suggested with a reason; the read writes nothing; a row with a helper's open suggestion gets no learner suggestion |
 
 ### Phase 2 — payee key and memory
 
 | Id | Model | Cap | What | Read first | Done when |
 |---|---|---|---|---|---|
-| 2.1 | S | 120k | `scripts/add-bank-learner.ts` (`pnpm add:bank-learner`), idempotent, dry run first; hand-written types; export strips the new fields. **Stop for the apply**, then `pnpm generate:types` and `pnpm snapshot:layout` | `scripts/add-payment-names.ts`; spec §Records | Dry run shows only additions; a second run skips everything |
-| 2.2 | O | 200k | `payee-key.ts` and `payee-memory.ts` (pure: count, strength, correction), `pack` in `SUGGESTED_FROM` | spec; `payment-names.ts`; `core/shared/bank/past-review.ts:25-45` (`stripForReview`) | Table tests on made-up dirty payees: glued city, trailing digits, two endings of one merchant give one key, product prefixes stay apart, empty payee falls back; strength flips at each threshold |
-| 2.3 | S | 180k | Stamp the key where rows are written (sync and statement import). Learn after each person tag, in its own catch: lines confirm, bulk lines, record-expense, party. Fill `samePayee` from memory in both suggest paths | spec §Hooks; `core/server/bank/sync.ts` (the row write only); `past-books/rows/[id]/{confirm,lines.put}.ts`; `past-books/lines/bulk.post.ts`; `bank/transactions/[id]/{record-expense,party}.post.ts`; `bank/transactions/index.get.ts` | Tests: a thrown learner leaves the save intact; three confirms make the fourth row suggested as strong; a correction drops it; a deposit to a home never enters memory |
+| 2.1 | S | 120k | `scripts/add-bank-learner.ts` (`pnpm add:bank-learner`), idempotent, dry run first, every record in spec §9 (with `bank_transactions.learned` and the two organization fields); hand-written types; export strips the new fields. **Stop for the apply**, then `pnpm generate:types` and `pnpm snapshot:layout` | `scripts/add-payment-names.ts`; spec §Records | Dry run shows only additions; a second run skips everything |
+| 2.2 | O | 200k | `payee-key.ts` and `payee-memory.ts` (pure: `learn`, strength, correction, spec §2–§3), `pack` in `SUGGESTED_FROM`; `suggestLines` takes `memory`, `pack` and `assistant` facts in the spec §4 order (pack fact empty until 3.1) | spec; `payment-names.ts`; `core/shared/bank/past-review.ts:25-45` (`stripForReview`) | Table tests on made-up dirty payees: glued city, trailing digits, two endings of one merchant give one key, product prefixes stay apart, empty payee falls back; strength flips at each threshold; a replayed or changed row keeps `total` equal to rows (spec §3.2) |
+| 2.3 | S | 180k | Stamp the key where rows are written (sync and statement import). `learnFromRows` after each person write, in its own catch: once in `labelRows` (not when suggesting) and `clearRows`, record-expense, and `PATCH bank/transactions/:id`; not party (spec §6.2). Memory facts in both list routes (§6.3) | spec §3, §6; `core/server/bank/sync.ts` (the row writes only); `past-books/imports/index.post.ts` (the row create only); `core/server/utils/past-lines.ts` (`labelRows`, `clearRows`); `bank/transactions/[id]/record-expense.post.ts`; `bank/transactions/[id].patch.ts`; `bank/transactions/index.get.ts`; `past-books/years/[year]/index.get.ts` | Tests: a thrown learner leaves the save intact; three confirms make the fourth row suggested as strong; a correction drops it; a deposit to a home never enters memory |
 
 ### Phase 3 — vendor pack
 
@@ -153,7 +154,7 @@ ceiling: a worker that passes it stops and reports what is left.
 
 | Id | Model | Cap | What | Read first | Done when |
 |---|---|---|---|---|---|
-| 6.1 | O | 200k | Classifier util and route: new outflow keys only, batched, stored as `assistant` memory; setting off / ask / automatic with a monthly cap; wallet check then charge | spec §AI; `core/server/utils/past-review.ts`; `core/server/api/org/past-books/review.post.ts`; `core/server/utils/ai-wallet.ts:125-210`; `core/shared/ai/credits.ts` | Tests with a faked provider: a deposit key is never in the payload; no amount is in the payload; a known key makes no call; an empty wallet and a spent cap both refuse; the answer is never strong |
+| 6.1 | O | 200k | Classifier util and route (spec §8): new outflow keys only, no person rails, no key a unit's payment name holds, batched, stored as `assistant` memory; setting off / ask / automatic with a monthly cap; wallet check then charge | spec §AI; `core/server/utils/past-review.ts`; `core/server/api/org/past-books/review.post.ts`; `core/server/utils/ai-wallet.ts:125-210`; `core/shared/ai/credits.ts` | Tests with a faked provider: a deposit key, a Zelle key and a unit's payment-name key are never in the payload; no amount is in the payload; a known key makes no call; an empty wallet and a spent cap both refuse; the answer is never strong |
 | 6.2 | S | 100k | The setting under Setup › Bank accounts; "Ask about these payees" in the queue when set to ask first | `app/components/Bank/BankSettings.vue`; the 4.2 queue component | Walked on payments-test with credits and without |
 
 ### Phase 7 — close
