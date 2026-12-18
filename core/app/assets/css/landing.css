@@ -687,6 +687,13 @@ html[class*="theme-luxury-"] {
 .page-banner__back {
 	opacity: 0.85;
 }
+/* Centred under a centred title; Modern sets it left with the rest. */
+.page-banner__intro {
+	margin-inline: auto;
+}
+:is(.theme-modern-light, .theme-modern-dark) .page-banner__intro {
+	margin-inline: 0;
+}
 .page-banner__inner {
 	text-align: center;
 }
@@ -812,6 +819,19 @@ html.theme-modern-light.landing-palette-gold {
 }
 /* Classic and Luxury with the gold palette: white on gold is 2.2:1 too, so their filled
    button takes the same dark ink, about 8:1 on #c9a96e and more on dark's #d4ba8a. */
+/* A community's own accent can be light (the demo's is #00bfff): white words
+   on it, or the accent as words on a light page, then fall to about 2:1.
+   Classic and Luxury take the button's ink from the accent's lightness (white
+   on a dark accent, black on a light one) and, on a light page, set accent
+   words no lighter than oklch L 0.5, which keeps them at 4.5:1 or more on the
+   page and its tinted bands. A dark accent is unchanged. Gold keeps its own ink
+   below. */
+html:is(.theme-classic-light, .theme-classic-dark, .theme-luxury-light, .theme-luxury-dark) .landing-btn {
+	color: oklch(from var(--theme-accent-primary) round(1.1 - l) 0 0);
+}
+:is(.theme-classic-light, .theme-luxury-light) :is(.landing-site, .page-body) .t-text-accent {
+	color: oklch(from var(--theme-accent-primary) min(l, 0.5) c h);
+}
 html.landing-palette-gold:is(
 		.theme-classic-light,
 		.theme-classic-dark,
