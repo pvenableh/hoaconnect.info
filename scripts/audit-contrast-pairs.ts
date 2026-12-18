@@ -19,7 +19,17 @@
  *   pnpm audit:contrast-pairs           # report every pair
  *   pnpm audit:contrast-pairs --check   # gate
  */
-import { blockBodies, gradePair, parseDeclarations, type Mode, type PairSpec } from "./lib/contrast";
+import {
+  blockBodies,
+  contrastRatio,
+  gradePair,
+  parseColor,
+  parseDeclarations,
+  resolveValue,
+  type Mode,
+  type PairSpec,
+  type RGB,
+} from "./lib/contrast";
 import { finish, flags, readRepoFile, type Finding } from "./lib/audit-kit";
 import { TINT_SWATCH_IDS } from "../core/shared/branding/accent";
 
@@ -108,6 +118,88 @@ for (const mode of ["light", "dark"] as Mode[]) {
   }
 }
 
+// ── Liquid Glass (earnest-ui.css, `.lg`): the pane is the elevated ground at the
+// thickness's fill over whatever is behind, which can be pure black or pure
+// white (no credit for the blur). Graded with and without the strongest tint
+// (a swatch ink washed over the pane at GLASS_TINT_MAX). Roles it may carry:
+// clear glass, glyphs (3:1); regular, primary text; thick, primary and
+// secondary. The quieter roles resolve upward inside glass (earnest-ui.css),
+// so they are not graded as themselves.
+const UI_CSS = "core/app/assets/css/earnest-ui.css";
+// The ceiling P2 must keep: --glass-tint washes a pane at most this much (dark
+// glass over white fails text at 12% with teal).
+const GLASS_TINT_MAX = 0.08;
+const mix = (top: RGB, bottom: RGB, a: number): RGB =>
+  [0, 1, 2].map((i) => Math.round(top[i]! * a + bottom[i]! * (1 - a))) as RGB;
+const uiCss = readRepoFile(UI_CSS);
+const uiDecls = new Map<string, string>();
+for (const sel of [":root", ".dark"]) {
+  const body = blockBodies(uiCss, sel).find((b) => b.includes("--lg-fill-thick") || b.includes("--lg-fill-clear"));
+  if (!body) {
+    console.error(`✗ contrast-pairs audit: no \`${sel}\` block with the --lg-fill tokens in ${UI_CSS}.`);
+    process.exit(1);
+  }
+  for (const [k, v] of parseDeclarations(body)) uiDecls.set(`${sel}${k}`, v);
+}
+const GLASS: { name: string; fill: string; roles: { token: string; min: number }[] }[] = [
+  { name: "clear", fill: "--lg-fill-clear", roles: [{ token: "--theme-text-primary", min: 3 }] },
+  { name: "regular", fill: "--lg-fill-regular", roles: [{ token: "--theme-text-primary", min: 4.5 }] },
+  {
+    name: "thick",
+    fill: "--lg-fill-thick",
+    roles: [
+      { token: "--theme-text-primary", min: 4.5 },
+      { token: "--theme-text-secondary", min: 4.5 },
+    ],
+  },
+];
+const glassRows: string[] = [];
+let glassCount = 0;
+for (const mode of ["light", "dark"] as Mode[]) {
+  const sel = mode === "dark" ? ".dark" : ":root";
+  const fillOf = (token: string, m: Mode) => {
+    const raw = uiDecls.get(`${m === "dark" ? ".dark" : ":root"}${token}`) ?? uiDecls.get(`:root${token}`);
+    return raw ? parseFloat(raw) / 100 : NaN;
+  };
+  const resolve = (token: string, m: Mode = mode) => {
+    const v = decls.get(token);
+    const r = v == null ? null : resolveValue(v, decls, m);
+    return r ? parseColor(r) : null;
+  };
+  void sel;
+  for (const g of GLASS) {
+    for (const behind of [[0, 0, 0], [255, 255, 255]] as RGB[]) {
+      // Clear glass carries glyphs only and is only worn with the adaptive
+      // classes: over a dark photo `.lg--over-dark` (the dark material), over a
+      // light one `.lg--over-light`. So it is graded in the material the photo
+      // calls for, once, not in the page's mode.
+      if (g.name === "clear" && mode === "dark") continue;
+      const eff: Mode = g.name === "clear" ? (behind[0] ? "light" : "dark") : mode;
+      const ground = resolve("--theme-bg-elevated", eff);
+      const fill = fillOf(g.fill, eff);
+      for (const swatch of [null, ...TINT_SWATCHES]) {
+        const ink = swatch ? resolve(`--tint-${swatch}-ink`, eff) : null;
+        for (const role of g.roles) {
+          glassCount += 1;
+          const fg = resolve(role.token, eff);
+          const label = `${g.name === "clear" ? "either" : mode}: glass ${g.name} over ${behind[0] ? "white" : "black"}${swatch ? ` + ${swatch} tint` : ""}, ${role.token}`;
+          if (!ground || !fg || Number.isNaN(fill) || (swatch && !ink)) {
+            findings.push({ file: UI_CSS, line: 0, text: `${label} — unresolved` });
+            continue;
+          }
+          let pane = mix(ground, behind, fill);
+          if (ink) pane = mix(ink, pane, GLASS_TINT_MAX);
+          const ratio = contrastRatio(fg, pane);
+          const ok = ratio >= role.min;
+          glassRows.push(`${ok ? "ok  " : "FAIL"} ${label}  ${ratio.toFixed(2)}:1 (min ${role.min})`);
+          if (!ok) findings.push({ file: UI_CSS, line: 0, text: `${label} — ${ratio.toFixed(2)}:1 (needs ${role.min})` });
+        }
+      }
+    }
+  }
+}
+
+if (flags.list) for (const l of glassRows) console.log(`  ${l}`);
 if (flags.list) for (const l of all) console.log(`  ${l}`);
 
 finish({
@@ -115,7 +207,7 @@ finish({
   script: "audit-contrast-pairs.ts",
   baseline: BASELINE,
   findings,
-  note: `${PAIRS.length * 2} pair×mode combinations graded.`,
+  note: `${PAIRS.length * 2} pair×mode combinations graded, and ${glassCount} glass pairs.`,
   fix: [
     "A token pair dropped under WCAG AA. Move the token in theme-app.css (both the",
     "`light-dark()` pair and the `@supports` fallback block further down), not the pair list.",

@@ -18,6 +18,7 @@ import type { NavAppId } from "#core/shared/nav/registry";
 import { onRowKeydown } from "#core/app/utils/list-keys";
 import { useRailMagnify } from "#core/app/composables/useRailMagnify";
 import { useGlassLight } from "#core/app/composables/useGlassLight";
+import { useSlidingThumb } from "#core/app/composables/useSlidingThumb";
 import { Tooltip, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 
 const props = defineProps<{
@@ -59,6 +60,35 @@ function onTap(event: MouseEvent, id: NavAppId) {
   emit("open", id);
 }
 
+// ── The lens: one capsule that slides to the open app and stretches on the way
+// (useSlidingThumb). Every cell is indexed in reading order: the apps, with
+// More after the first group when it is there. While the pointer is on the pill
+// the chips magnify and the lens steps aside for the chip's own wash.
+const cells = computed(() => {
+  const out: string[] = [];
+  groups.value.forEach((group, g) => {
+    for (const item of group) out.push(item.id);
+    if (props.compact && props.hasMore && g === 0) out.push("more");
+  });
+  return out;
+});
+const lensIndex = computed(() => {
+  const byApp = props.activeId ? cells.value.indexOf(props.activeId) : -1;
+  if (byApp >= 0) return byApp;
+  return props.moreActive ? cells.value.indexOf("more") : -1;
+});
+const {
+  trackEl: lensTrack,
+  setItemRef: setCellRef,
+  thumbStyle: lensStyle,
+} = useSlidingThumb(lensIndex, { watchSource: () => [cells.value.join(), props.compact] });
+function setNav(el: unknown) {
+  const node = el instanceof HTMLElement ? el : null;
+  railEl.value = node;
+  lensTrack.value = node;
+}
+const cellIndex = (id: string) => cells.value.indexOf(id);
+
 // ── Magnification: shared with the public site's dock (useRailMagnify) ──────
 const { magnify, reset, onPointerMove, pillStyle, linkStyle, chipStyle } = useRailMagnify(
   railEl,
@@ -79,8 +109,8 @@ function onRailLeave() {
 <template>
   <TooltipProvider :delay-duration="120">
     <nav
-      ref="railEl"
-      class="app-rail chrome-float lg"
+      :ref="setNav"
+      class="app-rail app-rail--lens chrome-float lg"
       :class="{ 'app-rail--magnify': magnify, 'app-rail--away': away, 'app-rail--compact': compact }"
       :style="pillStyle"
       aria-label="Apps"
@@ -89,6 +119,7 @@ function onRailLeave() {
       @pointermove="onRailMove"
       @pointerleave="onRailLeave"
     >
+      <span class="app-rail__lens" :style="lensStyle" aria-hidden="true" />
       <template v-for="(group, g) in groups" :key="g">
         <span v-if="g > 0" class="app-rail__divider" aria-hidden="true" />
         <ul class="app-rail__list" :class="{ 'app-rail__list--foot': group[0]?.foot }">
@@ -100,6 +131,7 @@ function onRailLeave() {
                   class="app-rail__item"
                   :class="{ 'app-rail__item--on': item.id === activeId }"
                   :style="linkStyle(item.id)"
+                  :ref="setCellRef(cellIndex(item.id))"
                   :aria-current="item.id === activeId ? 'true' : undefined"
                   :aria-haspopup="opensList(item.id) ? 'dialog' : undefined"
                   :data-rail-app="item.id"
@@ -123,6 +155,7 @@ function onRailLeave() {
             <!-- allow-raw-button: a cell of the pill, the same as its link siblings -->
             <button
               type="button"
+              :ref="setCellRef(cellIndex('more'))"
               class="app-rail__item"
               :class="{ 'app-rail__item--on': moreActive }"
               :aria-current="moreActive ? 'true' : undefined"

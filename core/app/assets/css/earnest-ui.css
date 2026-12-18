@@ -1697,6 +1697,75 @@ html.theme-app [data-sonner-toast][data-styled='true']:not([data-rich-colors='tr
 			--lg-ly 300ms var(--ease-out-expo);
 	}
 }
+/* Text inside glass (docs/plan-liquid-glass-v2.md §P1). Worst case, with pure
+   black or white behind and no credit for the blur, only primary text holds on
+   regular and clear glass, and thick glass holds secondary but not muted. So
+   the quieter roles resolve to the next one up. --muted-foreground is set
+   here too: shadcn bridged it to the muted role at the root, where it was
+   already resolved. */
+.lg:not(.lg--thick),
+.lg--clear {
+	--theme-text-secondary: var(--theme-text-primary);
+	--theme-text-tertiary: var(--theme-text-primary);
+	--theme-text-muted: var(--theme-text-primary);
+	--muted-foreground: var(--theme-text-primary);
+}
+.lg--thick {
+	--theme-text-muted: var(--theme-text-secondary);
+	--muted-foreground: var(--theme-text-secondary);
+}
+/* The press: any `.lg` control (a button or link that is itself the glass)
+   grows 8% and brightens on the house spring. `scale` is its own property, so
+   it never fights a transform. Panes (nav, dialogs) do not press. */
+@media (prefers-reduced-motion: no-preference) {
+	button.lg,
+	a.lg,
+	.lg-press {
+		transition:
+			--lg-light 300ms var(--ease-out-expo),
+			--lg-lx 300ms var(--ease-out-expo),
+			--lg-ly 300ms var(--ease-out-expo),
+			scale 260ms var(--spring),
+			filter 260ms var(--spring);
+	}
+	button.lg:active,
+	a.lg:active,
+	.lg-press:active {
+		scale: 1.08;
+		filter: brightness(1.12);
+	}
+}
+/* Adaptive ink (P4 sets these from a photo's tone): the dark material in light
+   mode, and the reverse, so glyphs over a dark photo stay readable. Each swaps
+   the fill's ground, the text roles and the rim's light and shade. */
+.lg--over-dark {
+	--chrome-float: #151d25;
+	--theme-text-primary: #e9eff5;
+	--lg-fill-clear: 38%;
+	--lg-fill-regular: 68%;
+	--lg-brightness: 0.92;
+	--lg-spec: 0.55;
+	--lg-shade: 0 0 0 / 0.5;
+	--lg-glint: 0.16;
+	--lg-body-top: inset 0 10px 14px -12px rgb(255 255 255 / 0.28);
+	--lg-body-foot: inset 0 -10px 16px -12px rgb(255 255 255 / 0.12);
+	--lg-body-edge: inset 0 0 0 0.5px rgb(255 255 255 / 0.12), inset 0 0 0 1px rgb(0 0 0 / 0.25);
+	--lg-lift: 0 1px 1px rgb(0 0 0 / 0.25), 0 10px 28px -10px rgb(0 0 0 / 0.6);
+}
+.lg--over-light {
+	--chrome-float: #ffffff;
+	--theme-text-primary: #0f151d;
+	--lg-fill-clear: 30%;
+	--lg-fill-regular: 62%;
+	--lg-brightness: 1.04;
+	--lg-spec: 1;
+	--lg-shade: 15 21 29 / 0.2;
+	--lg-glint: 0.7;
+	--lg-body-top: inset 0 10px 14px -12px rgb(255 255 255 / 0.85);
+	--lg-body-foot: inset 0 -10px 16px -12px rgb(255 255 255 / 0.5);
+	--lg-body-edge: inset 0 0 0 0.5px rgb(255 255 255 / 0.35), inset 0 0 0 1px rgb(15 21 29 / 0.05);
+	--lg-lift: 0 1px 1px rgb(15 21 29 / 0.04), 0 8px 24px -10px rgb(15 21 29 / 0.22);
+}
 /* Reduce Transparency, Increase Contrast (and Solid surfaces, by way of the
    postcss copy): a solid ground, no blur; the rim stays as the edge. */
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {

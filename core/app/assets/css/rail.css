@@ -178,9 +178,82 @@
     var(--liquid-lens);
   box-shadow: var(--liquid-lens-rim);
 }
+/* The App rail (`.app-rail--lens`): the lens is one capsule that slides to the
+   open app (.app-rail__lens, useSlidingThumb), so the chip drops its own wash
+   until the pointer is on the pill: magnified chips move on their own, and the
+   lens steps aside for the chip's wash. */
+.app-rail__lens {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  pointer-events: none;
+  /* below the items, which are later in the DOM */
+  z-index: 0;
+  transition:
+    transform 520ms var(--spring),
+    width 520ms var(--spring),
+    opacity 200ms var(--ease-out-expo);
+}
+.app-rail__lens::before {
+  content: "";
+  position: absolute;
+  inset: 50% 2px auto;
+  height: 34px;
+  margin-top: -17px;
+  border-radius: var(--r-capsule);
+  background:
+    linear-gradient(
+      color-mix(in srgb, var(--_accent) calc(16% * var(--glass-tint, 1)), transparent),
+      color-mix(in srgb, var(--_accent) calc(16% * var(--glass-tint, 1)), transparent)
+    ),
+    var(--liquid-lens);
+  box-shadow: var(--liquid-lens-rim);
+}
+.app-rail--lens .app-rail__item--on .app-rail__chip,
+.app-rail--lens .app-rail__item--on:hover .app-rail__chip {
+  background: transparent;
+  box-shadow: none;
+}
+.app-rail--lens.app-rail--magnify:hover .app-rail__lens {
+  opacity: 0;
+}
+.app-rail--lens.app-rail--magnify:hover .app-rail__item--on .app-rail__chip {
+  background:
+    linear-gradient(
+      color-mix(in srgb, var(--_accent) calc(16% * var(--glass-tint, 1)), transparent),
+      color-mix(in srgb, var(--_accent) calc(16% * var(--glass-tint, 1)), transparent)
+    ),
+    var(--liquid-lens);
+  box-shadow: var(--liquid-lens-rim);
+}
+/* The press (every `.lg` control): up 8% and brighter, on the house spring.
+   `scale` is its own property, so it adds to the magnified chip's inline
+   transform instead of fighting it. */
 @media (prefers-reduced-motion: no-preference) {
+  .app-rail__chip {
+    transition:
+      background 200ms var(--ease-out-expo),
+      box-shadow 200ms var(--ease-out-expo),
+      transform 80ms ease-out,
+      scale 260ms var(--spring),
+      filter 260ms var(--spring);
+  }
+  .app-rail--magnify:hover .app-rail__chip {
+    transition:
+      background 200ms var(--ease-out-expo),
+      box-shadow 200ms var(--ease-out-expo),
+      scale 260ms var(--spring),
+      filter 260ms var(--spring);
+  }
   .app-rail__item:active .app-rail__chip {
-    transform: scale(0.94);
+    scale: 1.08;
+    filter: brightness(1.12);
+  }
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .app-rail__lens::before {
+    background: color-mix(in srgb, var(--_accent) 18%, var(--chrome-float));
   }
 }
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
