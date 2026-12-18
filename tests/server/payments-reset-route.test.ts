@@ -57,7 +57,13 @@ const event = {} as H3Event;
 const saved = process.env.PAYMENT_FEE_FIELDS;
 const realFetch = globalThis.fetch;
 
+// The reseed dates its charges from the community's today; the expected titles below
+// are built from the same day, so the clock is pinned (Date only, timers stay real).
+const TODAY = "2026-12-11";
+
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date(`${TODAY}T17:00:00Z`)); // noon in New York
   process.env.PAYMENT_FEE_FIELDS = "1";
   h.org = { id: "org-1", name: "Payments Test HOA", slug: TEST_COMMUNITY.slug, is_demo: false, payments_test_mode: true, timezone: "America/New_York" };
   h.tables = {
@@ -78,6 +84,7 @@ afterEach(() => {
   if (saved === undefined) delete process.env.PAYMENT_FEE_FIELDS;
   else process.env.PAYMENT_FEE_FIELDS = saved;
   vi.stubGlobal("fetch", realFetch);
+  vi.useRealTimers();
 });
 
 describe("Reset test data (route)", () => {
@@ -87,7 +94,7 @@ describe("Reset test data (route)", () => {
     expect(out.result.cleared).toMatchObject({ payment_allocations: 1, payment_transactions: 2, payment_deposits: 1, payment_methods: 1, payment_requests: 2, payment_plans: 0, stripe_payouts: 0 });
     expect(out.result.reseeded).toBe(true);
     const titles = h.posts.filter((p) => p.collection === "payment_requests").map((p) => p.body.title);
-    expect(titles.slice(0, seededCharges("2026-12-11").length)).toEqual(seededCharges("2026-12-11").map((c) => c.title));
+    expect(titles.slice(0, seededCharges(TODAY).length)).toEqual(seededCharges(TODAY).map((c) => c.title));
     expect(titles).toContain("Pool resurfacing assessment");
     // The late-fee settings a walk saved are put back too.
     expect(h.patches.find((p) => p.path.endsWith("/hoa_organizations/org-1"))?.body).toMatchObject({ ...SEEDED_SETTINGS, stripe_books_from: expect.any(String) });
