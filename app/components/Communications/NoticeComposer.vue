@@ -9,6 +9,10 @@
 
   The page that mounts it (EmailComposePage) passes the members it already
   read, so the composer makes no read of its own.
+
+  A draft opened from the list carries presence ("Dana is editing this too")
+  once its words change, and the save-time check on save, schedule and send
+  (docs/spec-presence.md); "Review theirs" emits `reload` for the page to reread.
 -->
 <script setup lang="ts">
 import { toast } from "vue-sonner";
@@ -44,6 +48,7 @@ const props = defineProps<{
   /** A preset from the Audience page's links. */
   audience?: NoticePreset;
 }>();
+const emit = defineEmits<{ reload: [] }>();
 
 const emailSystem = useEmailSystem();
 const orgStorage = useOrgStorage();
@@ -84,6 +89,18 @@ watch(
   },
   { immediate: true },
 );
+
+// ── Someone else on this draft ────────────────────────────────────────────
+const typed = () => JSON.stringify([subject.value, body.value, audience.value, chosen.value, attachments.value.map((a) => a.id)]);
+const loaded = ref<string | null>(null);
+watch(() => props.email, (e) => e && nextTick(() => (loaded.value = typed())), { immediate: true });
+const editingDraft = computed(() => !!props.emailId && loaded.value != null && typed() !== loaded.value);
+const { others: editors } = useEditingPresence("hoa_emails", () => props.emailId ?? null, editingDraft, () => props.orgId);
+const guard = useSaveGuard({ reload: () => emit("reload"), mine: () => `${subject.value}\n\n${body.value}` });
+watch(() => (props.email as any)?.date_updated, (d) => (guard.stamp.value = d ?? null), { immediate: true });
+/** A draft opened from the list goes through the check; one started here has nothing to miss. */
+const guarded = <R,>(run: (expect: { date_updated: string | null } | undefined) => Promise<R>): Promise<R | undefined> =>
+  props.emailId ? guard.save(run) : run(undefined);
 
 // ── Who gets it ────────────────────────────────────────────────────────────
 const loading = computed(() => props.members === null);
@@ -179,7 +196,8 @@ async function saveDraft() {
   if (!check("draft")) return;
   await saving.run("draft", async () => {
     try {
-      const res = await emailSystem.saveDraft({ ...saveFields(), emailId: savedId.value, status: "draft" });
+      const res = await guarded((expect) => emailSystem.saveDraft({ ...saveFields(), emailId: savedId.value, status: "draft", ...(expect ? { expect } : {}) }));
+      if (!res) return;
       savedId.value = res.email.id;
       toast.success("Draft saved");
       navigateToOrg(comms.path("?tab=drafts"));
@@ -199,12 +217,16 @@ async function send() {
         const saved = await emailSystem.saveDraft({ ...saveFields(), status: "draft" });
         savedId.value = saved.email.id;
       }
-      const result = await emailSystem.sendEmail({
-        ...saveFields(),
-        recipientIds: recipientIds.value,
-        visibility: "private",
-        emailId: savedId.value,
-      });
+      const result = await guarded((expect) =>
+        emailSystem.sendEmail({
+          ...saveFields(),
+          recipientIds: recipientIds.value,
+          visibility: "private",
+          emailId: savedId.value,
+          ...(expect ? { expect } : {}),
+        })
+      );
+      if (!result) return;
       if (result.queued && result.phase !== "done") {
         toast.success(`Sending to ${count} ${count === 1 ? "member" : "members"}`);
         navigateToOrg(comms.path(`/${result.emailId}`));
@@ -241,14 +263,18 @@ async function schedule() {
   if (!(await confirm(scheduleConfirm(recipientCount.value, when.at)))) return;
   await sheetSaving.run(async () => {
     try {
-      await emailSystem.saveDraft({
-        ...saveFields(),
-        emailId: savedId.value,
-        status: "scheduled",
-        scheduledAt: when.at.toISOString(),
-        recurrenceRule: "none",
-      });
+      const done = await guarded((expect) =>
+        emailSystem.saveDraft({
+          ...saveFields(),
+          emailId: savedId.value,
+          status: "scheduled",
+          scheduledAt: when.at.toISOString(),
+          recurrenceRule: "none",
+          ...(expect ? { expect } : {}),
+        })
+      );
       scheduleOpen.value = false;
+      if (!done) return;
       toast.success(`Scheduled for ${when.at.toLocaleString()}`);
       navigateToOrg(comms.path("?tab=scheduled"));
     } catch (error: any) {
@@ -318,6 +344,7 @@ defineExpose({ send, schedule, saveDraft });
           Save draft
         </AppButton>
       </div>
+      <AppEditingPresence :others="editors" />
       <AppButton variant="ghost" class="w-full" @click="cancel">Cancel</AppButton>
     </div>
 

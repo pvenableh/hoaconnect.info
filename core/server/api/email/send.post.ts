@@ -17,6 +17,7 @@
  * synchronously as it always did, through the same renderer.
  */
 import { readItem, readItems, readFiles, createItem, updateItem } from "@directus/sdk";
+import { assertUnchanged, type ExpectedStamp } from "#core/server/utils/assert-unchanged";
 import { sendOrganizationEmail } from "../../utils/sendgrid";
 import type { EmailType } from "../../utils/email-templates-mjml";
 import { resolveMergeFields } from "../../utils/email-merge";
@@ -67,13 +68,15 @@ interface SendEmailBody {
   recipientFilter?: string;
   /** public only when someone chose it, and only to all members; anything else is private. */
   visibility?: string;
+  /** The save-time check (docs/spec-presence.md §3): the draft's `date_updated` the composer loaded. */
+  expect?: ExpectedStamp | null;
 }
 
 export default defineEventHandler(async (event) => {
   await requireUserSession(event);
   const body = await readBody<SendEmailBody>(event);
 
-  const { organizationId, subject, subtitle, content, emailType, contentMode = "visual", recipientIds, greeting, salutation, includeBoardFooter = true, emailId, attachmentIds, urgent, headerText, footerImageId, cc, bcc, emailClass: requestedClass, recipientFilter: requestedFilter, visibility: requestedVisibility } = body;
+  const { organizationId, subject, subtitle, content, emailType, contentMode = "visual", recipientIds, greeting, salutation, includeBoardFooter = true, emailId, attachmentIds, urgent, headerText, footerImageId, cc, bcc, emailClass: requestedClass, recipientFilter: requestedFilter, visibility: requestedVisibility, expect } = body;
 
   // Validation
   if (!organizationId || !subject || !content || !emailType || !recipientIds?.length) {
@@ -144,6 +147,8 @@ export default defineEventHandler(async (event) => {
       if (existing.status === "sending") {
         throw createError({ statusCode: 409, message: "This email is already being sent.", data: { code: "send_in_progress" } });
       }
+      // Sending a draft someone else changed since it was opened would send words nobody read: ask first.
+      await assertUnchanged("hoa_emails", emailId, expect ?? null);
       previousStatus = existing.status || "draft";
       webSlug = existing.web_slug || null;
     }

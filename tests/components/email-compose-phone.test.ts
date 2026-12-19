@@ -41,6 +41,8 @@ vi.stubGlobal("useEmailSystem", () => ({
   getEmail: vi.fn(async () => ({ email: draft })), previewEmail: vi.fn(),
 }));
 vi.stubGlobal("useEmailTemplates", () => ({}));
+vi.stubGlobal("useEditingPresence", () => ({ others: ref([]) }));
+vi.stubGlobal("useSaveGuard", (await import("#core/app/composables/useSaveGuard")).useSaveGuard);
 vi.stubGlobal("useOrgStorage", () => ({}));
 vi.stubGlobal("useSendProgress", () => ({ done: ref(false), progress: ref(null), resumeError: ref(null), resuming: ref(false), resume: vi.fn(), watchSend: vi.fn(), stop: vi.fn() }));
 vi.stubGlobal("useSendingEmails", () => ({ refresh: vi.fn() }));
@@ -232,6 +234,26 @@ describe("EmailComposePage keeps one draft", () => {
     await w.find("[data-testid=desk-schedule]").trigger("click");
     await flushPromises();
     expect(stored()).toEqual([undefined, "e1", "e1"]);
+  });
+
+  it("a draft opened from the list sends its stamp on save and on send (docs/spec-presence.md §3)", async () => {
+    draft = { id: "d3", subject: "Pool", content: "<p>Shut</p>", content_mode: "visual", status: "draft", recipient_filter: "all", date_updated: "2026-12-19T10:00:00.000Z" };
+    phone.value = false;
+    confirmMock.mockResolvedValue(true);
+    saveDraft.mockClear();
+    sendEmail.mockReset().mockResolvedValue({ emailId: "d3", stats: { total: 2, delivered: 2, failed: 0 } });
+    vi.stubGlobal("useEmailSystem", () => ({
+      saveDraft, sendEmail, sendTestEmail, isSending: ref(false), isLoading: ref(false), defaultGreeting: "Hello", defaultSalutations: {},
+      getEmail: vi.fn(async () => ({ email: draft })), previewEmail: vi.fn(),
+    }));
+    const w = await mountPage({ emailId: "d3" });
+    await w.find("[data-testid=desk-send]").trigger("click");
+    await flushPromises();
+    expect(sendEmail.mock.calls[0]![0]).toMatchObject({ emailId: "d3", expect: { date_updated: "2026-12-19T10:00:00.000Z" } });
+    await w.find("[data-testid=desk-draft]").trigger("click");
+    await flushPromises();
+    expect((saveDraft.mock.calls as any[])[0][0]).toMatchObject({ emailId: "d3", expect: { date_updated: "2026-12-19T10:00:00.000Z" } });
+    draft = null;
   });
 
   it("a phone schedule pressed twice is written once, with the sheet's button saying so", async () => {

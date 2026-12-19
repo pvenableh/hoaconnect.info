@@ -302,6 +302,42 @@ describe("POST /api/email/save — a scheduled email is a send", () => {
   });
 });
 
+describe("a draft someone else saved since it was opened (docs/spec-presence.md §3)", () => {
+  const save = async () => (await import("#core/server/api/email/save.post")).default as any;
+  const send = async () => (await import("#core/server/api/email/send.post")).default as any;
+  const ORG_ROW = { id: ORG_A, name: "Oak Court", slug: "oak", street_address: "1 Elm St", city: "Austin", state: "TX", zip: "78701", settings: null };
+  const DRAFT = { id: "e-1", organization: ORG_A, status: "draft", web_slug: "hi", date_updated: "2026-12-19T10:00:00.000Z", user_updated: { first_name: "Dana", last_name: "Board" } };
+  const base = { organizationId: ORG_A, emailId: "e-1", subject: "Hi", content: "<p>x</p>", emailType: "announcement" };
+  const writes = () => ops.filter((o) => o.op === "updateItem" && o.collection === "hoa_emails");
+
+  beforeEach(() => {
+    reads.hoa_organizations = () => ORG_ROW;
+    reads.hoa_members = () => [{ id: "m-ok", first_name: "Ok", email: "ok@x.com", unsubscribe_token: TOKEN }];
+    reads.hoa_emails = (op: Op) => (op.op === "readItem" ? DRAFT : []);
+  });
+
+  it("save answers 409 changed with who saved, and writes nothing", async () => {
+    body = { ...base, expect: { date_updated: "2026-12-19T09:00:00.000Z" } };
+    await expect((await save())({})).rejects.toMatchObject({ statusCode: 409, data: { code: "changed", by: "Dana Board", at: DRAFT.date_updated } });
+    expect(writes()).toHaveLength(0);
+  });
+
+  it("save with the stamp it loaded writes; without one (Save mine anyway) writes too", async () => {
+    body = { ...base, expect: { date_updated: DRAFT.date_updated } };
+    await (await save())({});
+    body = { ...base };
+    await (await save())({});
+    expect(writes()).toHaveLength(2);
+  });
+
+  it("send answers 409 before any member is read or mailed", async () => {
+    body = { ...base, recipientIds: ["m-ok"], includeBoardFooter: false, expect: { date_updated: "2026-12-19T09:00:00.000Z" } };
+    await expect((await send())({})).rejects.toMatchObject({ statusCode: 409, data: { code: "changed" } });
+    expect(memberReads()).toHaveLength(0);
+    expect(sent).toHaveLength(0);
+  });
+});
+
 describe("POST /api/email/send — the class rules at the send", () => {
   const send = async () => (await import("#core/server/api/email/send.post")).default as any;
   const ORG_ROW = { id: ORG_A, name: "Oak Court", slug: "oak", street_address: "1 Elm St", city: "Austin", state: "TX", zip: "78701", settings: null };

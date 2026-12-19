@@ -21,6 +21,13 @@ vi.stubGlobal("useEmailSystem", () => ({ saveDraft, sendEmail }));
 vi.stubGlobal("useOrgStorage", () => ({ upload: vi.fn() }));
 vi.stubGlobal("useCommsBase", () => ({ path: (p = "") => `/admin/communications${p}` }));
 vi.stubGlobal("useOrgNavigation", () => ({ navigateToOrg }));
+const presenceActive: boolean[] = [];
+vi.stubGlobal("useEditingPresence", (_c: string, _id: unknown, active: { value: boolean }) => {
+  presenceActive.push(active.value);
+  return { others: { value: [] }, active };
+});
+const { useSaveGuard, useSaveConflict } = await import("#core/app/composables/useSaveGuard");
+vi.stubGlobal("useSaveGuard", useSaveGuard);
 
 const { default: NoticeComposer } = await import("../../app/components/Communications/NoticeComposer.vue");
 const { default: AppGroupedRow } = await import("../../app/components/App/GroupedRow.vue");
@@ -173,5 +180,33 @@ describe("NoticeComposer", () => {
     });
     expect((w.find("[data-testid=notice-subject]").element as HTMLInputElement).value).toBe("Pool closed");
     expect(w.find("[data-testid=notice-to]").text()).toContain("1 person");
+  });
+
+  it("a draft from the list sends the stamp it opened with; a 409 Review theirs saves nothing and asks for a reread", async () => {
+    saveDraft.mockImplementationOnce(async () => {
+      throw Object.assign(new Error("changed"), { statusCode: 409, data: { data: { code: "changed", by: "Dana Board", at: null } } });
+    });
+    const w = mountComposer({
+      emailId: "d1",
+      email: { id: "d1", subject: "Pool closed", content: "<p>Repairs.</p>", recipient_filter: "all", email_type: "basic", date_updated: "2026-12-19T10:00:00.000Z" },
+    });
+    await flushPromises();
+    await w.find("[data-testid=notice-subject]").setValue("Pool closed till Friday");
+    await w.find("[data-testid=notice-draft]").trigger("click");
+    await flushPromises();
+    expect(saveDraft.mock.calls[0]![0]).toMatchObject({ emailId: "d1", expect: { date_updated: "2026-12-19T10:00:00.000Z" } });
+    useSaveConflict().choose("theirs");
+    await flushPromises();
+    expect(saveDraft).toHaveBeenCalledTimes(1);
+    expect(w.emitted("reload")).toHaveLength(1);
+    expect(navigateToOrg).not.toHaveBeenCalled();
+  });
+
+  it("a new notice sends no stamp", async () => {
+    const w = mountComposer();
+    await write(w);
+    await w.find("[data-testid=notice-draft]").trigger("click");
+    await flushPromises();
+    expect("expect" in saveDraft.mock.calls[0]![0]).toBe(false);
   });
 });
