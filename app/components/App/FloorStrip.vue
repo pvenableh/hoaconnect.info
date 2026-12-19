@@ -287,7 +287,7 @@ watch(items, () => nextTick(measureRow));
   background-color: color-mix(in srgb, var(--theme-text-primary) 4%, transparent);
 }
 .app-strip__item[data-state="open"] {
-  background-color: color-mix(in srgb, var(--theme-text-primary) 6%, transparent);
+  background-color: color-mix(in srgb, var(--theme-text-primary) 5%, transparent);
 }
 /* The ring inside the cell: offset outward it lay on the capsule's rim. */
 .app-strip__item:focus-visible {
@@ -313,6 +313,7 @@ watch(items, () => nextTick(measureRow));
 /* The person's accent, washed over the elevated ground. Tint off leaves the ground. */
 .app-strip__thumb {
   --_accent: hsl(var(--app-accent-h) var(--app-accent-s) var(--app-accent-l));
+  --_ground: var(--theme-bg-tertiary);
   position: absolute;
   top: 4px;
   bottom: 4px;
@@ -320,10 +321,15 @@ watch(items, () => nextTick(measureRow));
   border-radius: 999px;
   background: linear-gradient(
     to bottom,
-    color-mix(in srgb, var(--_accent) calc(10% * var(--glass-tint, 1)), var(--theme-bg-tertiary)),
-    color-mix(in srgb, var(--_accent) calc(28% * var(--glass-tint, 1)), var(--theme-bg-tertiary))
+    color-mix(in srgb, var(--_accent) calc(10% * var(--glass-tint, 1)), var(--_ground)),
+    color-mix(in srgb, var(--_accent) calc(28% * var(--glass-tint, 1)), var(--_ground))
   );
   pointer-events: none;
+}
+/* Dark, with Tint off, the tertiary ground sat as bright as an open More's
+   wash: the two read as twins. A tenth of the ink lifts the lit tab clear. */
+:global(.dark .app-strip__thumb) {
+  --_ground: color-mix(in srgb, var(--theme-text-primary) 10%, var(--theme-bg-tertiary));
 }
 .app-strip__thumb--settled {
   transition:
