@@ -119,7 +119,7 @@ useHead({ bodyAttrs: { class: "" } });
         />
 
         <Select v-if="phone || view !== 'timeline'" v-model="statusFilter">
-          <AppSelectTrigger class="w-36 rounded-md" aria-label="Which projects">
+          <AppSelectTrigger class="w-36" aria-label="Which projects">
             <SelectValue />
           </AppSelectTrigger>
           <AppSelectContent>

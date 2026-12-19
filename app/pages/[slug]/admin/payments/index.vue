@@ -481,7 +481,7 @@ const TYPE_FILTERS = [
         </template>
         <template #filters>
           <Select v-model="charges.filters.type">
-            <AppSelectTrigger class="w-40 rounded-md" aria-label="Charge type">
+            <AppSelectTrigger class="w-40" aria-label="Charge type">
               <SelectValue />
             </AppSelectTrigger>
             <AppSelectContent>
@@ -601,7 +601,7 @@ const TYPE_FILTERS = [
             <div class="flex items-center gap-2">
               <span class="text-sm t-text-muted">fiscal year</span>
               <Select v-if="yearOptions.length" v-model="yearShown">
-                <AppSelectTrigger class="w-28 rounded-md" aria-label="Fiscal year">
+                <AppSelectTrigger class="w-28" aria-label="Fiscal year">
                   <SelectValue />
                 </AppSelectTrigger>
                 <AppSelectContent>

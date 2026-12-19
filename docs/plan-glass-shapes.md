@@ -44,7 +44,8 @@ Recommended answers are written in; the conductor proceeds on them unless Peter 
 | Split button | One capsule, hairline between the two parts, each end capped | `--shape-pill` |
 | Floating chrome (rail pill, selection bar, toasts) | Capsule when one row tall, else `--shape-float` | `--shape-float: 1.375rem` |
 | Search and filter fields | Capsule | `--shape-pill` |
-| Text inputs, selects, textareas | Unchanged | existing |
+| Single-line fields: text inputs, selects (`AppSelectTrigger` and native), date fields | Capsule, in forms and filters alike (2026-12-19; they already were, except where a call site forced `rounded-md`) | `--shape-pill` |
+| Textareas, list boxes | `0.875rem` | existing |
 | Cards, sheets, dialogs, menus | Unchanged | existing |
 | Tabs, floor strip, segmented control | Unchanged | existing |
 

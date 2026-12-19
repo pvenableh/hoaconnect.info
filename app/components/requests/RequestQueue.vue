@@ -225,7 +225,7 @@ defineExpose({ selectItem });
           <div class="space-y-1.5">
             <Label for="requests-status" class="type-label t-text-muted">Status</Label>
             <Select v-model="statusFilter">
-              <AppSelectTrigger id="requests-status" class="w-full rounded-md"><SelectValue /></AppSelectTrigger>
+              <AppSelectTrigger id="requests-status" class="w-full"><SelectValue /></AppSelectTrigger>
               <AppSelectContent>
                 <SelectItem value="open">Open</SelectItem>
                 <SelectItem value="resolved">Resolved</SelectItem>
@@ -236,7 +236,7 @@ defineExpose({ selectItem });
           <div class="space-y-1.5">
             <Label for="requests-type" class="type-label t-text-muted">Type</Label>
             <Select v-model="typeFilter">
-              <AppSelectTrigger id="requests-type" class="w-full rounded-md"><SelectValue /></AppSelectTrigger>
+              <AppSelectTrigger id="requests-type" class="w-full"><SelectValue /></AppSelectTrigger>
               <AppSelectContent>
                 <SelectItem value="all">All types</SelectItem>
                 <SelectItem v-for="t in requestTypeList" :key="t.type" :value="t.type">{{ t.label }}</SelectItem>
@@ -248,7 +248,7 @@ defineExpose({ selectItem });
       <!-- The desk: inline selects, and the board from 1024 px. -->
       <div class="hidden md:flex items-center gap-2">
         <Select v-model="statusFilter">
-          <AppSelectTrigger class="w-28 shrink-0 rounded-md" aria-label="Status">
+          <AppSelectTrigger class="w-28 shrink-0" aria-label="Status">
             <SelectValue />
           </AppSelectTrigger>
           <AppSelectContent>
@@ -258,7 +258,7 @@ defineExpose({ selectItem });
           </AppSelectContent>
         </Select>
         <Select v-model="typeFilter">
-          <AppSelectTrigger class="w-48 rounded-md" aria-label="Type">
+          <AppSelectTrigger class="w-48" aria-label="Type">
             <SelectValue />
           </AppSelectTrigger>
           <AppSelectContent>

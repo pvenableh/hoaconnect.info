@@ -28,6 +28,14 @@ const org = ref<any>(null);
 const loading = ref(true);
 
 const externalMode = ref(false);
+const landingModeItems = [
+  { value: "builtin", label: "Built-in" },
+  { value: "external", label: "External site" },
+];
+const landingMode = computed({
+  get: () => (externalMode.value ? "external" : "builtin"),
+  set: (v: string) => { externalMode.value = v === "external"; },
+});
 const externalUrlInput = ref("");
 
 /**
@@ -242,26 +250,13 @@ useSeoMeta({ title: "Public site" });
             </p>
           </div>
 
-          <div class="inline-flex rounded-lg border t-border p-0.5">
-            <!-- allow-raw-button: a segment of the built-in/external control -->
-            <!-- allow-shape: a segment of the built-in/external control -->
-            <button
-              type="button"
-              @click="externalMode = false"
-              :class="['px-3 py-1.5 rounded-md text-sm font-medium transition-colors', !externalMode ? 'bg-primary text-primary-foreground' : 't-text-muted hover:t-text']"
-            >
-              Built-in
-            </button>
-            <!-- allow-raw-button: a segment of the built-in/external control -->
-            <!-- allow-shape: a segment of the built-in/external control -->
-            <button
-              type="button"
-              @click="externalMode = true"
-              :class="['px-3 py-1.5 rounded-md text-sm font-medium transition-colors', externalMode ? 'bg-primary text-primary-foreground' : 't-text-muted hover:t-text']"
-            >
-              External site
-            </button>
-          </div>
+          <AppSegmentedControl
+            v-model="landingMode"
+            :items="landingModeItems"
+            size="sm"
+            label="Landing page"
+            data-testid="landing-mode"
+          />
 
           <div v-if="externalMode" class="space-y-3">
             <div class="space-y-1.5">

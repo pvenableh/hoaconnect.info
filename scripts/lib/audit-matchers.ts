@@ -1058,6 +1058,11 @@ export function findStaticEyebrows(src: string) {
  * radius utilities and literal radii on the tag, the line that builds a class
  * list from `appButtonVariants()` in script, and the SFC's own style rules that
  * name a button (or a class one of those tags carries).
+ *
+ * Single-line fields are capsules too: `<AppSelectTrigger>`, `<DateInput>` and
+ * `<DateTimeInput>` draw the pill, so a `rounded-md` on one squares a filter or
+ * a form field beside pill inputs. (`<AppInput>` and native `<select>` are held
+ * to the pill by unlayered CSS in theme-app.css, so a class there cannot win.)
  */
 export const BUTTON_SHAPE_MARKER = "allow-shape";
 /** `rounded`, `rounded-md`, `sm:rounded-t-lg`, `rounded-[10px]`; never `-full` / `-none`. */
@@ -1065,7 +1070,7 @@ const RADIUS_CLASS =
   /(?<![\w-])rounded(?:-(?:t|r|b|l|s|e|tl|tr|br|bl|ss|se|es|ee))?(?:-(?:xs|sm|md|lg|xl|2xl|3xl|\[\d{1,2}(?:\.\d+)?(?:px|rem|em)\]))?(?![\w-])/;
 const RADIUS_DECL =
   /(?:border(?:-(?:top|bottom|start|end)-(?:left|right|start|end))?-radius|borderRadius)\s*:\s*["'`]?([^;"'`}\]]+)/g;
-const BUTTON_TAG = /^(?:AppButton|ActionButton|button)$/;
+const BUTTON_TAG = /^(?:AppButton|ActionButton|button|AppSelectTrigger|DateInput|DateTimeInput)$/;
 const ANY_TAG = /<([A-Za-z][\w.:-]*)((?:"[^"]*"|'[^']*'|[^>"'])*?)\/?>/g;
 
 /** A length that squares a corner: not zero, not a token, not the 999px pill. */

@@ -1,6 +1,6 @@
 #!/usr/bin/env npx tsx
 /**
- * Button-shape audit — a button with a rectangle's corner.
+ * Button-shape audit — a button (or a single-line field) with a rectangle's corner.
  *
  * docs/plan-glass-shapes.md §3: a labelled button is a capsule and an icon-only
  * button a circle. `appButtonClasses` and `ActionButton` already draw them that
@@ -43,5 +43,6 @@ runFileAudit({
   fix: [
     "Drop the override: `<AppButton>` is already a capsule, `size=\"icon*\"` a circle (docs/plan-glass-shapes.md §3).",
     "A raw button takes `rounded-full`. Tag a deliberate rectangle `allow-shape: <why>` (a full-width row, a calendar cell).",
+    "`<AppSelectTrigger>`, `<DateInput>` and `<DateTimeInput>` are capsules too: drop the `rounded-*` (filters and form fields alike).",
   ],
 });

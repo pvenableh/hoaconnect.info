@@ -385,7 +385,7 @@ const emptyDescription = computed(() =>
 
         <template #filters>
           <Select v-model="register.filters.category">
-            <AppSelectTrigger class="w-44 rounded-md" aria-label="Section">
+            <AppSelectTrigger class="w-44" aria-label="Section">
               <SelectValue />
             </AppSelectTrigger>
             <AppSelectContent>
@@ -394,7 +394,7 @@ const emptyDescription = computed(() =>
             </AppSelectContent>
           </Select>
           <Select v-model="register.filters.holder">
-            <AppSelectTrigger class="w-44 rounded-md" aria-label="Holder">
+            <AppSelectTrigger class="w-44" aria-label="Holder">
               <SelectValue />
             </AppSelectTrigger>
             <AppSelectContent>
@@ -403,7 +403,7 @@ const emptyDescription = computed(() =>
             </AppSelectContent>
           </Select>
           <Select v-model="register.filters.basis">
-            <AppSelectTrigger class="w-40 rounded-md" aria-label="Basis">
+            <AppSelectTrigger class="w-40" aria-label="Basis">
               <SelectValue />
             </AppSelectTrigger>
             <AppSelectContent>
@@ -412,7 +412,7 @@ const emptyDescription = computed(() =>
             </AppSelectContent>
           </Select>
           <Select v-model="register.filters.review">
-            <AppSelectTrigger class="w-40 rounded-md" aria-label="Review">
+            <AppSelectTrigger class="w-40" aria-label="Review">
               <SelectValue />
             </AppSelectTrigger>
             <AppSelectContent>

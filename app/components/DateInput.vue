@@ -15,6 +15,9 @@
  * The typed segments are reka's DateField (keyboard-first: type 10 24 2026, or
  * arrow up/down per segment); the calendar is a glass Popover beside it. Both
  * edit the same value.
+ *
+ * A capsule, like AppInput and AppSelectTrigger (docs/plan-glass-shapes.md §3):
+ * at h-10 with pr-1 the round calendar button sits concentric in the end cap.
  */
 import type { DateValue } from "reka-ui";
 import type { HTMLAttributes } from "vue";
@@ -94,7 +97,7 @@ const literal = (value: string) => value.replace(/[\u00A0\u202F]/g, " ");
     :data-disabled="disabled ? '' : undefined"
     :class="
       cn(
-        'glass-field inline-flex h-10 w-full min-w-0 items-center gap-1 rounded-md pl-3.5 pr-1 text-base md:text-sm',
+        'glass-field inline-flex h-10 w-full min-w-0 items-center gap-1 rounded-full pl-3.5 pr-1 text-base md:text-sm',
         disabled && 'cursor-not-allowed opacity-50',
         props.class,
       )

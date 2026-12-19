@@ -196,7 +196,7 @@ const day = (d: string) => {
       >
         <template #filters>
           <Select v-model="resource.filters.holder">
-            <AppSelectTrigger class="w-48 rounded-md" aria-label="Who">
+            <AppSelectTrigger class="w-48" aria-label="Who">
               <SelectValue />
             </AppSelectTrigger>
             <AppSelectContent>

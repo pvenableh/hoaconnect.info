@@ -187,7 +187,7 @@ const isBoardOnly = (entry: StoredLedgerEntry) => entry.visibility === "board";
       <!-- Plan §2.3: a further filter is one Select, not a pill row. Shown only
            when the community has entries in more than one category. -->
       <Select v-if="availableCategories.length > 1" v-model="categoryFilter">
-        <AppSelectTrigger class="w-full sm:w-48 rounded-md" aria-label="Category">
+        <AppSelectTrigger class="w-full sm:w-48" aria-label="Category">
           <SelectValue />
         </AppSelectTrigger>
         <AppSelectContent>

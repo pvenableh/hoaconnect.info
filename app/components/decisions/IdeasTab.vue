@@ -192,7 +192,7 @@ useHead({ title: "Decisions" });
       />
       <div class="ideas-filters hidden md:flex md:flex-wrap md:items-center gap-2">
         <Select v-model="category">
-          <AppSelectTrigger class="w-44 rounded-md" aria-label="Category" data-testid="ideas-filter-category">
+          <AppSelectTrigger class="w-44" aria-label="Category" data-testid="ideas-filter-category">
             <SelectValue />
           </AppSelectTrigger>
           <AppSelectContent>
@@ -202,7 +202,7 @@ useHead({ title: "Decisions" });
           </AppSelectContent>
         </Select>
         <Select v-model="status">
-          <AppSelectTrigger class="w-44 rounded-md" aria-label="Status" data-testid="ideas-filter-status">
+          <AppSelectTrigger class="w-44" aria-label="Status" data-testid="ideas-filter-status">
             <SelectValue />
           </AppSelectTrigger>
           <AppSelectContent>
@@ -211,7 +211,7 @@ useHead({ title: "Decisions" });
           </AppSelectContent>
         </Select>
         <Select v-model="sort">
-          <AppSelectTrigger class="w-44 rounded-md ml-auto" aria-label="Sort" data-testid="ideas-sort">
+          <AppSelectTrigger class="w-44 ml-auto" aria-label="Sort" data-testid="ideas-sort">
             <SelectValue />
           </AppSelectTrigger>
           <AppSelectContent>

@@ -439,7 +439,7 @@ useSeoMeta({
                 <div class="flex flex-col gap-1.5">
                   <Label for="activity-filter-event" class="type-label t-text-muted">Event</Label>
                   <Select v-model="eventFilter">
-                    <AppSelectTrigger id="activity-filter-event" class="w-full rounded-md" data-testid="activity-filter-event">
+                    <AppSelectTrigger id="activity-filter-event" class="w-full" data-testid="activity-filter-event">
                       <SelectValue placeholder="Filter by event" />
                     </AppSelectTrigger>
                     <AppSelectContent>
@@ -452,7 +452,7 @@ useSeoMeta({
                 <div class="flex flex-col gap-1.5">
                   <Label for="activity-filter-email" class="type-label t-text-muted">Email</Label>
                   <Select v-model="emailFilter">
-                    <AppSelectTrigger id="activity-filter-email" class="w-full rounded-md" data-testid="activity-filter-email">
+                    <AppSelectTrigger id="activity-filter-email" class="w-full" data-testid="activity-filter-email">
                       <SelectValue placeholder="Filter by email" />
                     </AppSelectTrigger>
                     <AppSelectContent>

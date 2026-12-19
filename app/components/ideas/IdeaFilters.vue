@@ -67,7 +67,7 @@ function clear() {
         <div class="space-y-1.5">
           <Label for="ideas-sheet-category" class="type-label t-text-muted">Category</Label>
           <Select v-model="category">
-            <AppSelectTrigger id="ideas-sheet-category" class="w-full rounded-md" data-testid="ideas-sheet-category">
+            <AppSelectTrigger id="ideas-sheet-category" class="w-full" data-testid="ideas-sheet-category">
               <SelectValue />
             </AppSelectTrigger>
             <AppSelectContent>
@@ -80,7 +80,7 @@ function clear() {
         <div class="space-y-1.5">
           <Label for="ideas-sheet-status" class="type-label t-text-muted">Status</Label>
           <Select v-model="status">
-            <AppSelectTrigger id="ideas-sheet-status" class="w-full rounded-md" data-testid="ideas-sheet-status">
+            <AppSelectTrigger id="ideas-sheet-status" class="w-full" data-testid="ideas-sheet-status">
               <SelectValue />
             </AppSelectTrigger>
             <AppSelectContent>
@@ -92,7 +92,7 @@ function clear() {
         <div class="space-y-1.5">
           <Label for="ideas-sheet-sort" class="type-label t-text-muted">Sort</Label>
           <Select v-model="sort">
-            <AppSelectTrigger id="ideas-sheet-sort" class="w-full rounded-md" data-testid="ideas-sheet-sort">
+            <AppSelectTrigger id="ideas-sheet-sort" class="w-full" data-testid="ideas-sheet-sort">
               <SelectValue />
             </AppSelectTrigger>
             <AppSelectContent>

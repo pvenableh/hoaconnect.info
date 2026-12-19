@@ -370,7 +370,7 @@ const act = (verb: "submit" | "pay" | "edit" | "void" | "delete", row: ExpenseRo
       <!-- Category filter: a Select, as plan §2.3 asks of any filter but the one status filter -->
       <div>
         <Select v-model="categoryFilter">
-          <AppSelectTrigger class="w-44 rounded-md" aria-label="Category">
+          <AppSelectTrigger class="w-44" aria-label="Category">
             <SelectValue />
           </AppSelectTrigger>
           <AppSelectContent>

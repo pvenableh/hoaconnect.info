@@ -70,7 +70,7 @@ function clearAll() {
         <div v-if="sortItems.length" class="app-filter-sheet__field">
           <Label for="filter-sheet-sort" class="type-label t-text-muted">Sort</Label>
           <Select v-model="sortChoice">
-            <AppSelectTrigger id="filter-sheet-sort" class="w-full rounded-md" data-testid="filter-sheet-sort">
+            <AppSelectTrigger id="filter-sheet-sort" class="w-full" data-testid="filter-sheet-sort">
               <SelectValue />
             </AppSelectTrigger>
             <AppSelectContent>

@@ -236,7 +236,7 @@ const fmtDate = (v?: string | null) =>
             <Icon name="lucide:sliders-horizontal" class="w-4 h-4 mr-1.5" /> Filter
           </AppButton>
           <Select v-model="categoryFilter">
-            <AppSelectTrigger class="hidden md:flex w-40 rounded-md" aria-label="Category">
+            <AppSelectTrigger class="hidden md:flex w-40" aria-label="Category">
               <SelectValue />
             </AppSelectTrigger>
             <AppSelectContent>
