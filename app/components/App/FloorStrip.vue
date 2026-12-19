@@ -70,7 +70,7 @@ const ghost = ref<HTMLElement | null>(null);
 const available = ref(0);
 const widths = ref<number[]>([]);
 const moreWidth = ref(0);
-/** The track's own padding and border, both sides, and the gap before More. */
+/** The track's own padding, both sides (with a pixel to spare), and the gap before More. */
 const TRACK_EDGE = 10;
 const MORE_GAP = 4;
 
@@ -162,36 +162,37 @@ watch(items, () => nextTick(measureRow));
               <span class="sr-only">, {{ item.badge }} waiting</span>
             </template>
           </NuxtLink>
-        </div>
 
-        <DropdownMenu v-if="hidden.length">
-          <DropdownMenuTrigger as-child>
-            <!-- allow-raw-button: the row's last tab, the same cell as its link siblings -->
-            <button type="button" class="app-strip__item app-strip__more" data-strip-more>
-              <span>More</span>
-              <template v-if="hiddenBadge">
-                <span class="app-strip__count" aria-hidden="true">{{ hiddenBadge }}</span>
-                <span class="sr-only">, {{ hiddenBadge }} waiting</span>
+          <!-- More is the capsule's last cell, so the tabs read as one pill. -->
+          <DropdownMenu v-if="hidden.length">
+            <DropdownMenuTrigger as-child>
+              <!-- allow-raw-button: the row's last tab, the same cell as its link siblings -->
+              <button type="button" class="app-strip__item app-strip__more" data-strip-more>
+                <span>More</span>
+                <template v-if="hiddenBadge">
+                  <span class="app-strip__count" aria-hidden="true">{{ hiddenBadge }}</span>
+                  <span class="sr-only">, {{ hiddenBadge }} waiting</span>
+                </template>
+                <Icon name="lucide:chevron-down" class="app-strip__chevron" aria-hidden="true" />
+              </button>
+            </DropdownMenuTrigger>
+            <AppDropdownMenuContent align="end" class="min-w-56">
+              <template v-for="group in hidden" :key="group.id">
+                <!-- A heading, not a choice: small muted capitals, a rule and room above (but the first). -->
+                <DropdownMenuLabel v-if="group.label" class="app-strip__group type-micro">{{ group.label }}</DropdownMenuLabel>
+                <DropdownMenuItem v-for="item in group.items" :key="item.id" as-child class="cursor-pointer">
+                  <NuxtLink :to="item.to" :data-strip-more-item="item.id">
+                    {{ item.label }}
+                    <template v-if="item.badge">
+                      <span class="app-strip__count ml-auto" aria-hidden="true">{{ item.badge }}</span>
+                      <span class="sr-only">, {{ item.badge }} waiting</span>
+                    </template>
+                  </NuxtLink>
+                </DropdownMenuItem>
               </template>
-              <Icon name="lucide:chevron-down" class="app-strip__chevron" aria-hidden="true" />
-            </button>
-          </DropdownMenuTrigger>
-          <AppDropdownMenuContent align="end" class="min-w-56">
-            <template v-for="group in hidden" :key="group.id">
-              <!-- A heading, not a choice: small muted capitals, a rule and room above (but the first). -->
-              <DropdownMenuLabel v-if="group.label" class="app-strip__group type-micro">{{ group.label }}</DropdownMenuLabel>
-              <DropdownMenuItem v-for="item in group.items" :key="item.id" as-child class="cursor-pointer">
-                <NuxtLink :to="item.to" :data-strip-more-item="item.id">
-                  {{ item.label }}
-                  <template v-if="item.badge">
-                    <span class="app-strip__count ml-auto" aria-hidden="true">{{ item.badge }}</span>
-                    <span class="sr-only">, {{ item.badge }} waiting</span>
-                  </template>
-                </NuxtLink>
-              </DropdownMenuItem>
-            </template>
-          </AppDropdownMenuContent>
-        </DropdownMenu>
+            </AppDropdownMenuContent>
+          </DropdownMenu>
+        </div>
 
         <!-- Every tab and More, laid out but never seen: what the row is fitted from. -->
         <div class="app-strip__ghost-clip" aria-hidden="true">
