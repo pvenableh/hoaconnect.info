@@ -344,7 +344,7 @@ describe("where a comment's record opens (notificationTargetPath)", () => {
     ["hoa_polls", "/polls/r1"],
     ["hoa_ideas", "/ideas/r1"],
     ["hoa_announcements", "/feed"],
-    ["hoa_projects", "/admin/projects/r1"],
+    ["hoa_projects", "/projects/r1"],
     ["payment_requests", "/payments"],
     ["hoa_something_else", null],
   ];

@@ -32,6 +32,8 @@ export const commentCapabilities: Record<string, CommentCapability> = {
   hoa_ideas: { comment: "member", react: "member", internal: "board" },
   hoa_requests: { comment: "participants", react: "participants", internal: "board" },
   payment_requests: { comment: "participants", react: "none", internal: "board" },
+  // Projects: members comment on one shown to members, on the resident page; internal notes for staff.
+  hoa_projects: { comment: "member", react: "member", internal: "board" },
 };
 
 /** Fallback for any surface not explicitly configured. */

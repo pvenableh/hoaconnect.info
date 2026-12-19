@@ -17,8 +17,9 @@ same list.
 - A project page and a request show one thread, their comments. The linked channel and "start a discussion" are
   gone (`EntityChannel.vue`, `CreateChannelModal.vue`, the Communications Channels tab and its page were removed).
   `POST /api/hoa/channels/create` was removed in F.1: nothing called it.
-- Members still have no thread on a project. The resident project page (`app/pages/[slug]/projects/[id].vue`) never
-  had comments, and the plan added none (§6).
+- The resident project page (`app/pages/[slug]/projects/[id].vue`) shows the same project thread (added
+  2026-12-19): a member reads and posts on a project shown to members. A project's row and its bell link open
+  `/projects/:id`; whoever may open the staff page is sent on to `/admin/projects/:id` with the hash kept.
 - The thread header (`app/components/comments/CommentThread.vue`) shows **Following / Stop following** once I have
   a row in that thread, which is after my first comment or once someone involves me.
 - The thread marks itself read (`POST /api/org/threads/read`) when it mounts and when a live comment arrives while

@@ -3,19 +3,34 @@
 // shape. The title in the header with the way back, the description, the
 // fields as grouped rows (status, target completion, the idea it came from),
 // then the timeline as one grouped list: three steps around where the project
-// stands, and "Show all" for the rest. Read-only: residents have no verb here.
+// stands, and "Show all" for the rest, then the project's one comment thread
+// (docs/comment-rules.md): a member reads and posts on a project shown to
+// members. The fields are read-only.
+//
+// The bell and the inbox open a project's thread here for everyone
+// (notificationTargetPath). Whoever works projects is sent on to the staff page,
+// which has the same thread with internal notes.
 import { useProjects } from "#core/app/composables/useProjects";
 import { formatCalendarDay } from "#core/shared/calendar-day";
 import { isProjectOverdue } from "#core/shared/home/team-queue";
 import { useProjectEvents, EVENT_TYPE_META } from "#core/app/composables/useProjectEvents";
 import type { ProjectEventRow } from "#core/app/composables/useProjectEvents";
 import { projectStatusLabel, projectStatusText, projectTone, timelineWindow } from "#core/shared/projects/resident-view";
+import { routeAllowed } from "#core/shared/nav/registry";
 
 definePageMeta({ layout: "auth" });
 
 const route = useRoute();
 const { buildOrgPath } = useOrgNavigation();
-await useSelectedOrg();
+const { selectedOrgId } = await useSelectedOrg();
+
+// Staff work the project on its staff page.
+if (import.meta.client) {
+  const nav = useNavContext();
+  await nav.ready();
+  const staffPath = `/admin/projects/${route.params.id as string}`;
+  if (routeAllowed(staffPath, nav.ctx.value)) await navigateTo({ path: buildOrgPath(staffPath), hash: route.hash }, { replace: true });
+}
 const { getOne } = useProjects();
 const { list: listEvents } = useProjectEvents();
 
@@ -114,6 +129,17 @@ function eventMeta(ev: ProjectEventRow): string {
               {{ showAll ? "Show less" : `Show all ${events.length} steps` }}
             </AppButton>
           </div>
+        </section>
+
+        <section v-if="selectedOrgId" class="ios-card p-4 sm:p-6" data-testid="project-thread">
+          <CommentsCommentThread
+            target-collection="hoa_projects"
+            :target-id="String(project.id)"
+            :organization-id="selectedOrgId"
+            :is-member="true"
+            title="Discussion"
+            pin-composer
+          />
         </section>
       </template>
 

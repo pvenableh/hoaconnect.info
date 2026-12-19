@@ -189,4 +189,11 @@ describe("routes", () => {
     expect(out.rows[3].actor).toBe("You"); // my own reply was the last
     expect(out.unread).toBe(2); // Board (2 unread) and the Roof row; the muted row does not count
   });
+
+  it("a project's row opens the resident project page, which sends staff on to theirs", async () => {
+    const inbox = (await import("#core/server/api/org/inbox.get")).default as any;
+    follows.push({ id: "p", user: "me", organization: "o1", unread: true, muted: false, last_activity_at: "2026-12-01T00:00:00Z", last_actor: { first_name: "Dana", last_name: "Lee" }, thread: { target_collection: "hoa_projects", target_id: "pr1", title: "Repaving" } });
+    const out = await inbox(ev({ orgId: "o1" }));
+    expect(out.rows.find((r: Row) => r.id === "follow:p")?.path).toBe("/projects/pr1");
+  });
 });
