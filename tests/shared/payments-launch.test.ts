@@ -59,15 +59,15 @@ describe("paymentsLaunch — the whole list", () => {
       ["payouts", "/admin/settings/payments"],
       ["funds", "/admin/settings/funds"],
       ["law", "/admin/settings/organization"],
-      ["homes", "/admin/units"],
-      ["owned_since", "/admin/units"],
+      ["homes", "/admin/settings/building"],
+      ["owned_since", "/admin/settings/building"],
       ["books", "/admin/payments/opening"],
       ["balances", "/admin/payments/opening"],
-      ["dues", "/admin/payments?tab=recurring"],
+      ["dues", "/admin/settings/dues"],
       ["fees", "/admin/settings/payments"],
       ["kit", "/admin/payments/launch"],
       ["letter_sent", "/admin/payments/launch"],
-      ["owners_invited", "/admin/members"],
+      ["owners_invited", "/admin/settings/members"],
       ["first_payment", "/admin/payments?tab=collections"],
     ]);
   });
@@ -114,8 +114,8 @@ describe("each step's done rule", () => {
   });
 
   it("homes: the declared count, each with a current owner", () => {
-    expect(step("homes")).toMatchObject({ done: true, detail: "2 homes · every home has an owner", path: "/admin/units" });
-    expect(step("homes", { declared_units: 28 })).toMatchObject({ done: false, detail: "2 of 28 homes in · every home has an owner", path: "/admin/units?import=1" });
+    expect(step("homes")).toMatchObject({ done: true, detail: "2 homes · every home has an owner", path: "/admin/settings/building" });
+    expect(step("homes", { declared_units: 28 })).toMatchObject({ done: false, detail: "2 of 28 homes in · every home has an owner", path: "/admin/settings/building" });
     expect(step("homes", {}, { links: [link("m1", "u1")] })).toMatchObject({ done: false, detail: "2 homes · 1 without an owner" });
     expect(step("homes", {}, { links: [link("m1", "u1"), link("m2", "u2", { end_date: "2027-01-01" })] }).done).toBe(false);
     expect(step("homes", { declared_units: null }, { units: [], links: [] })).toMatchObject({ done: false, detail: "No homes yet" });

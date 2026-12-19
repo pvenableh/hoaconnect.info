@@ -108,9 +108,11 @@ watch(budget, (b, was) => {
 const { others: editors } = useEditingPresence("budgets", () => budget.value?.id ?? null, editing, () => selectedOrgId.value);
 let typed: BudgetLine[] = [];
 const guard = useSaveGuard({
+  // Reread first, then leave edit mode: the other way round, the table shows
+  // the figures this page loaded with until the reread lands.
   reload: async () => {
-    editing.value = false;
     await refresh();
+    editing.value = false;
   },
   mine: () => typed.map((l) => `${l.kind} ${l.category}: ${l.amount}`).join("\n"),
 });

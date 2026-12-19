@@ -272,7 +272,7 @@ export function paymentsLaunch(org: PaymentsLaunchOrg | null | undefined, rows: 
           declared && units < declared ? `${units} of ${declared} homes in` : plural(units, "home"),
           noOwner ? `${noOwner} without an owner` : "every home has an owner",
         ].join(" · "),
-    homesDone ? "/admin/units" : "/admin/units?import=1",
+    "/admin/settings/building",
   );
 
   // Owners' start dates: every current owner link on an active home.
@@ -289,7 +289,7 @@ export function paymentsLaunch(org: PaymentsLaunchOrg | null | undefined, rows: 
     "Owners' start dates",
     current.length > 0 && undated === 0,
     !current.length ? "No owners yet" : undated ? `${plural(undated, "owner")} without a date` : "Every owner has a date",
-    "/admin/units",
+    "/admin/settings/building",
   );
 
   // Books
@@ -336,7 +336,7 @@ export function paymentsLaunch(org: PaymentsLaunchOrg | null | undefined, rows: 
         : firstBills.length
           ? `No schedule starts on or after ${launchDay(start)}`
           : "No dues schedule yet",
-    "/admin/payments?tab=recurring",
+    "/admin/settings/dues",
   );
 
   // Late fees
@@ -371,7 +371,7 @@ export function paymentsLaunch(org: PaymentsLaunchOrg | null | undefined, rows: 
       : ctx.privateTo
         ? `HOA Connect is private: invitations would go only to ${ctx.privateTo.join(", ")}`
         : "You invite owners when you choose",
-    "/admin/members",
+    "/admin/settings/members",
     "owners_invited",
   );
 

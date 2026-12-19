@@ -21,14 +21,9 @@
           :description="phone ? undefined : activeDescription"
           :back-to="phone ? buildOrgPath('/admin/settings') : undefined"
           :back-label="phone ? 'Settings' : undefined"
-        >
-          <template v-if="!standalone" #actions>
-            <AppButton variant="outline" @click="navigateToOrg('/admin/settings/domains')">
-              <Icon name="lucide:globe" />
-              Edit public site
-            </AppButton>
-          </template>
-        </AppPageHeader>
+        />
+        <!-- No "Edit public site" button here: Setup's Public site pill, just
+             below, opens the site's step page (logo, design, address). -->
 
         <!-- Only the community's identity has tabs here. Features, Payment setup
              and Billing are Setup pages of their own (their pills link to

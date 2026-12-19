@@ -41,7 +41,12 @@ const { data: progress, refresh } = await useAsyncData(
 // Once the community runs there is no checklist: the page is a plain settings
 // page, with Settings to go back to and no step line or footer.
 const settingUp = computed(() => !!progress.value && !progress.value.launched);
-const steps = computed(() => progress.value?.steps ?? []);
+// In the checklist's order: the required steps, then the optional ones (SetupChecklist),
+// so "Step 3 of 7" and Next follow the list the admin just left.
+const steps = computed(() => {
+  const all = progress.value?.steps ?? [];
+  return [...all.filter((s) => s.required), ...all.filter((s) => !s.required)];
+});
 const index = computed(() => steps.value.findIndex((s) => s.key === props.step));
 const current = computed(() => steps.value[index.value] ?? null);
 const next = computed(() => (index.value >= 0 ? steps.value[index.value + 1] ?? null : null));

@@ -129,7 +129,7 @@ export function setupProgress(org: SetupProgressOrg | null | undefined, counts: 
   step({
     key: "features",
     label: "Features chosen",
-    detail: o.modules != null ? "Chosen" : "Pick what your community uses",
+    detail: o.modules != null ? "Picked · change them any time" : "Pick what your community uses",
     done: o.modules != null,
     path: "/admin/settings/features",
   });
@@ -141,7 +141,7 @@ export function setupProgress(org: SetupProgressOrg | null | undefined, counts: 
       label: "Payouts connected",
       detail:
         status === "active"
-          ? "Connected"
+          ? "Stripe pays into your bank"
           : status === "pending"
             ? "Stripe still needs details"
             : status === "restricted"
