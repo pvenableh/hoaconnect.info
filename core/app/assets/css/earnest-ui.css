@@ -1726,6 +1726,8 @@ html.theme-app [data-sonner-toast][data-styled='true']:not([data-rich-colors='tr
 	box-shadow: var(--lg-body-edge), var(--lg-body-top), var(--lg-lift);
 	border-radius: 24px;
 	--theme-text-muted: var(--theme-text-secondary);
+	/* Sonner sets a system font on its list; the toast speaks in the app's. */
+	font-family: var(--theme-body-font);
 }
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
 	html.theme-app [data-sonner-toast][data-styled='true']:not([data-rich-colors='true']) {
@@ -1746,7 +1748,10 @@ html.theme-app [data-sonner-toast][data-styled='true']:not([data-rich-colors='tr
 	background: var(--theme-text-primary);
 	color: var(--theme-text-inverse);
 }
-html.theme-app.dark [data-sonner-toast][data-styled='true']:not([data-rich-colors='true']) [data-button] {
+/* Not the cancel: sonner marks it [data-button][data-cancel], and this rule's
+   extra `.dark` outranked the cancel rule below, painting Undo the light ink
+   under light words (1.36:1, found on a real toast). */
+html.theme-app.dark [data-sonner-toast][data-styled='true']:not([data-rich-colors='true']) [data-button]:not([data-cancel]) {
 	background: color-mix(in srgb, var(--theme-text-primary) 85%, var(--theme-bg-elevated));
 }
 html.theme-app [data-sonner-toast][data-styled='true']:not([data-rich-colors='true']) [data-cancel] {
