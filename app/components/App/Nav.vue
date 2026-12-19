@@ -113,21 +113,16 @@ onMounted(() => membershipHats.load());
 const aiPendingCount = useAiPendingCount();
 const spotlight = useSpotlight();
 
-// ── The page line, under the community's name (D2, plan §3.3) ──────────────
-// The bar's centre is two lines: the community's name, and the page's title
-// under it in smaller text; from sm it reads hub › page. Both lines are always
-// there, so the bar never changes height. Scrolling still hands the title up:
-// past 28px of scroll (back within 12px, Earnest's thresholds, useTitleCollapse)
-// the page line takes the ink (colour only, nothing moves), becomes a back-to-top
-// button, and the bar earns its bottom hairline — a static rule under an
-// unscrolled page is chrome for its own sake. Outside the workspace (no
-// outlet) the bar keeps its permanent rule.
+// ── The page line: iOS's large-title hand-off, at every width ──────────────
+// At rest the bar's centre is the community's name alone: the large title
+// under the bar already names the page, and its eyebrow the hub, so the bar
+// said both twice ("Setup › Members"). Past 28px of scroll (back within 12px,
+// Earnest's thresholds, useTitleCollapse) the name rolls up and out and the
+// page's name rolls in, in the same cell, as a back-to-top button. Outside the
+// workspace (no outlet) there is no large title to hand off, so the line stays
+// away.
 const { pageTitle, collapsed: titleCollapsed, hasOutlet, visible: hasPageTitle } = usePageTitle();
 const pageLabel = computed(() => (hasPageTitle.value ? pageTitle.value.title : here.value.page) ?? null);
-const hubCrumb = computed(() => {
-  const hub = here.value.app;
-  return hub && pageLabel.value && hub !== pageLabel.value ? hub : null;
-});
 const showChromeTitle = computed(() => hasOutlet.value && titleCollapsed.value && !!pageLabel.value);
 
 // ── The leading capsule: the org switcher, or a page's way back ────────────
@@ -432,12 +427,11 @@ const userAvatarUrl = computed(() => {
         </div>
 
         <!-- The centre: the community's name (or logo), which hands over to the
-             page title once the large title is under the bar. From sm the page
-             line (hub › page) sits under the name; on a phone the two share one
-             line and roll. -->
+             page title once the large title is under the bar. The two share one
+             cell and roll, at every width. -->
         <div
           class="app-nav__centre col-start-2 row-start-1 justify-self-center"
-          :class="{ 'app-nav__centre--title': showChromeTitle, 'app-nav__centre--two': showOrgBranding && pageLabel }"
+          :class="{ 'app-nav__centre--title': showChromeTitle }"
           data-app-nav-centre
         >
         <NuxtLink
@@ -448,13 +442,13 @@ const userAvatarUrl = computed(() => {
           <!-- Show org logo when on org page or logged in with org logo -->
           <template v-if="showOrgBranding && orgLogoUrl">
             <!-- object-contain + a height bound: square logos render at the
-                 height, wide ones up to the width cap, without distortion.
-                 Smaller where the page line shares the bar. -->
+                 height, wide ones up to the width cap, without distortion. One
+                 size always: the page line takes the logo's cell, not room
+                 beside it, so nothing resizes on scroll. -->
             <img
               :src="orgLogoUrl"
               :alt="orgName || 'Organization logo'"
-              class="w-auto max-w-full object-contain"
-              :class="pageLabel ? 'h-8 sm:max-w-[220px]' : 'h-9 sm:h-12 max-w-[9rem] sm:max-w-[280px]'"
+              class="h-9 w-auto max-w-[9rem] object-contain sm:h-12 sm:max-w-[280px]"
             />
           </template>
           <!-- Show org name when on org page or logged in but no logo -->
@@ -471,20 +465,20 @@ const userAvatarUrl = computed(() => {
             >
           </template>
         </NuxtLink>
-        <!-- The page. Once the large title has scrolled under the bar it takes
-             the ink and a tap returns to the top, as a status-bar tap does on
-             iOS; before that it is a label, not a tab stop. -->
+        <!-- The page. Hidden (visibility, so the cell keeps its size) until the
+             large title has scrolled under the bar; then a tap returns to the
+             top, as a status-bar tap does on iOS. Until then, not a tab stop. -->
         <button
           v-if="showOrgBranding && pageLabel"
           type="button"
           class="app-nav__page text-xs"
-          :class="{ 'app-nav__page--waiting': hasOutlet && !titleCollapsed }"
           :tabindex="showChromeTitle ? undefined : -1"
+          :aria-hidden="showChromeTitle ? undefined : 'true'"
           :aria-label="showChromeTitle ? `${pageLabel}, back to top` : undefined"
           data-chrome-title
           @click="scrollToTop"
         >
-          <span v-if="hubCrumb" class="app-nav__crumb hidden sm:inline">{{ hubCrumb }} › </span>{{ pageLabel }}
+          {{ pageLabel }}
         </button>
         </div>
 
@@ -680,9 +674,6 @@ const userAvatarUrl = computed(() => {
 /* The centre: the name over the page line, one column that truncates inside
    its cap, so neither line can run under the controls. */
 .app-nav__centre {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
   min-width: 0;
   max-width: min(36rem, calc(100cqw - 2 * var(--nav-side) - 2 * var(--nav-gap)));
   line-height: 1.25;
@@ -695,98 +686,82 @@ const userAvatarUrl = computed(() => {
     letter-spacing: 0.2em;
   }
 }
+/* The centre is one cell: the name and the page line sit on top of each other
+   and hand over in turn (iOS's large title hand-over), never cross-fade: the
+   line leaving goes in --motion-fast, and the line arriving waits that long
+   before it starts. A cross-fade left both half-drawn on top of each other for
+   a moment (8.3). Each rule's transition is the one used on the way INTO that
+   state. */
+.app-nav__centre {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  align-items: center;
+}
+.app-nav__centre > * {
+  grid-area: 1 / 1;
+}
 .app-nav__page {
   display: block;
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-weight: 500;
+  font-size: 0.875rem;
+  font-weight: 600;
   line-height: 1.25rem;
-  color: var(--theme-text-secondary);
+  color: var(--theme-text-primary);
   background: transparent;
   border: 0;
   padding: 0 0.25rem;
   border-radius: var(--shape-pill);
-  cursor: default;
-  transition:
-    color var(--motion-base, 240ms) ease,
-    opacity var(--motion-base, 240ms) ease,
-    translate var(--motion-base, 240ms) ease,
-    visibility var(--motion-base, 240ms);
-}
-.app-nav__crumb {
-  color: var(--theme-text-tertiary);
-}
-/* Handed up: the large title is under the bar, so the line carries it. */
-.app-nav__centre--title .app-nav__page {
-  color: var(--theme-text-primary);
   cursor: pointer;
 }
-/* A phone has one line. The name holds it until the large title has scrolled
-   under the bar, then rolls up and out as the title rolls in (iOS's large title
-   hand-over). From sm the page line stays under the name, carrying the hub
-   crumb ("Today › …") for wayfinding.
-   The two share one cell, so they hand over in turn, never cross-fade: the
-   line leaving goes in --motion-fast, and the line arriving waits that long
-   before it starts. A cross-fade left both half-drawn on top of each other
-   for a moment (8.3). Each rule's transition is the one used on the way INTO
-   that state. */
+/* @handover — tests/components/nav-title-handover.test.ts reads from here. */
+/* The name arrives (scrolled back to the top): after the page line has left. */
+.app-nav__brand {
+  transition:
+    opacity var(--motion-base, 240ms) ease var(--motion-fast, 160ms),
+    translate var(--motion-base, 240ms) ease var(--motion-fast, 160ms),
+    visibility 0s linear var(--motion-fast, 160ms);
+}
+/* The page line leaves: at once, and fast. */
+.app-nav__page {
+  opacity: 0;
+  visibility: hidden;
+  translate: 0 0.5rem;
+  transition:
+    opacity var(--motion-fast, 160ms) ease,
+    translate var(--motion-fast, 160ms) ease,
+    visibility 0s linear var(--motion-fast, 160ms);
+}
+/* The page line arrives: after the name has left. */
+.app-nav__centre--title .app-nav__page {
+  opacity: 1;
+  visibility: visible;
+  translate: 0 0;
+  transition:
+    opacity var(--motion-base, 240ms) ease var(--motion-fast, 160ms),
+    translate var(--motion-base, 240ms) ease var(--motion-fast, 160ms),
+    visibility 0s linear var(--motion-fast, 160ms);
+}
+/* The name leaves: at once, and fast. */
+.app-nav__centre--title .app-nav__brand {
+  opacity: 0;
+  visibility: hidden;
+  translate: 0 -0.5rem;
+  transition:
+    opacity var(--motion-fast, 160ms) ease,
+    translate var(--motion-fast, 160ms) ease,
+    visibility 0s linear var(--motion-fast, 160ms);
+}
+/* @handover-end */
 @media (max-width: 639.98px) {
   /* A phone keeps the capsules a touch smaller, so the name between them keeps
      its room (--nav-side is three of them); the hit area stays --target-min. */
   .app-nav {
     --chrome-btn: 36px;
     --chrome-face: 30px;
-  }
-  .app-nav__centre {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    justify-items: center;
-    align-items: center;
-  }
-  .app-nav__centre > * {
-    grid-area: 1 / 1;
-  }
-  /* The name arrives (scrolled back to the top): after the page line has left. */
-  .app-nav__brand {
-    transition:
-      opacity var(--motion-base, 240ms) ease var(--motion-fast, 160ms),
-      translate var(--motion-base, 240ms) ease var(--motion-fast, 160ms),
-      visibility 0s linear var(--motion-fast, 160ms);
-  }
-  /* The page line leaves: at once, and fast. */
-  .app-nav__page {
-    font-weight: 600;
-    opacity: 0;
-    visibility: hidden;
-    translate: 0 0.5rem;
-    transition:
-      color var(--motion-base, 240ms) ease,
-      opacity var(--motion-fast, 160ms) ease,
-      translate var(--motion-fast, 160ms) ease,
-      visibility 0s linear var(--motion-fast, 160ms);
-  }
-  /* The page line arrives: after the name has left. */
-  .app-nav__centre--title .app-nav__page {
-    opacity: 1;
-    visibility: visible;
-    translate: 0 0;
-    transition:
-      color var(--motion-base, 240ms) ease,
-      opacity var(--motion-base, 240ms) ease var(--motion-fast, 160ms),
-      translate var(--motion-base, 240ms) ease var(--motion-fast, 160ms),
-      visibility 0s linear var(--motion-fast, 160ms);
-  }
-  /* The name leaves: at once, and fast. */
-  .app-nav__centre--title .app-nav__brand {
-    opacity: 0;
-    visibility: hidden;
-    translate: 0 -0.5rem;
-    transition:
-      opacity var(--motion-fast, 160ms) ease,
-      translate var(--motion-fast, 160ms) ease,
-      visibility 0s linear var(--motion-fast, 160ms);
   }
 }
 .app-nav__page:focus-visible {

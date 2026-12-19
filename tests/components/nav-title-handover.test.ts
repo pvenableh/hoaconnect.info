@@ -1,6 +1,7 @@
 /**
- * On a phone the bar's centre is one cell: the community's name, then the
- * page title once the large title has scrolled under the bar. They used to
+ * At every width the bar's centre is one cell: the community's name, then the
+ * page title once the large title has scrolled under the bar (it was phone-only
+ * until the hub crumb left the bar, 2026-12-19). They used to
  * cross-fade over the same 240ms, so for a moment both were half-drawn on top
  * of each other (7.3's walk, fixed in 8.3). Now they hand over in turn: the
  * line leaving goes in --motion-fast, and the line arriving waits that long.
@@ -10,9 +11,11 @@ import { readFileSync } from "node:fs";
 
 const nav = readFileSync("app/components/App/Nav.vue", "utf8");
 const phone = (() => {
-  const at = nav.indexOf("@media (max-width: 639.98px)");
+  const at = nav.indexOf("/* @handover ");
+  const end = nav.indexOf("/* @handover-end */");
   expect(at).toBeGreaterThan(-1);
-  return nav.slice(at, nav.indexOf("\n}\n", at));
+  expect(end).toBeGreaterThan(at);
+  return nav.slice(at, end);
 })();
 /** The `transition` of the rule whose selector is exactly `selector`. */
 const transitionOf = (selector: string): string => {
@@ -38,7 +41,7 @@ const part = (t: string, prop: string) => {
   return parts.find((s) => s.startsWith(`${prop} `)) ?? "";
 };
 
-describe("the phone bar's name and page title hand over, never overlap", () => {
+describe("the bar's name and page title hand over, never overlap", () => {
   const arriving = [".app-nav__brand", ".app-nav__centre--title .app-nav__page"];
   const leaving = [".app-nav__page", ".app-nav__centre--title .app-nav__brand"];
 
@@ -55,5 +58,11 @@ describe("the phone bar's name and page title hand over, never overlap", () => {
       expect(op, sel).toMatch(/^opacity var\(--motion-base, 240ms\) ease var\(--motion-fast, 160ms\)$/);
       expect(part(transitionOf(sel), "visibility"), sel).toBe("visibility 0s linear var(--motion-fast, 160ms)");
     }
+  });
+
+  it("names the page once: no hub crumb, and the line waits for the scroll", () => {
+    expect(nav).not.toContain("hubCrumb");
+    // Outside any width query, so it holds on desktop too.
+    expect(phone).toMatch(/\.app-nav__page \{[^}]*visibility: hidden;/);
   });
 });
