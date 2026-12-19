@@ -355,8 +355,23 @@ html.theme-app .field-underline[aria-invalid="true"] {
    rule no longer depends on backdrop-filter, so there is nothing to fall back
    from. */
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
-	html.theme-app .field-underline {
+	/* `.dark` named too: `html.theme-app.dark .field-underline` (45%) outranks
+	   the light-only selector, so in the dark the field stayed translucent. */
+	html.theme-app .field-underline,
+	html.theme-app.dark .field-underline {
 		background: var(--theme-bg-elevated);
+	}
+}
+/* Increase Contrast: a field's only edge is the rim, a 10% white ring in the
+   dark (about 1.3:1), so you could not see where a field or select ends. The
+   grey edge glass panes and soft buttons get (primary at 55%). Focus keeps its
+   own ring: the focus rules set `outline: none` at higher specificity. */
+@media (prefers-contrast: more) {
+	html.theme-app .field-underline,
+	html.theme-app select,
+	:where(html.theme-app) .glass-field {
+		outline: 1px solid color-mix(in srgb, var(--theme-text-primary) 55%, transparent);
+		outline-offset: -1px;
 	}
 }
 
@@ -417,7 +432,9 @@ html.theme-app select[aria-invalid="true"] {
 	box-shadow: var(--glass-rim-shadow), 0 0 0 3px hsl(0 72% 51% / 0.28);
 }
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
-	html.theme-app select {
+	/* `.dark` named too, as for the fields above. */
+	html.theme-app select,
+	html.theme-app.dark select {
 		background: var(--theme-bg-elevated);
 	}
 }
