@@ -10,7 +10,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
 import { defineComponent, h, ref, resolveComponent, Suspense, watch } from "vue";
 import { deliveredRate, emailPhoneMeta, unschedulePayload } from "#core/shared/email/list-phone";
-import { EmptyStandIn } from "../helpers/stand-ins";
+import { EmptyStandIn, TabLineStandIn } from "../helpers/stand-ins";
 
 const toastCalls: { msg: string; opts: any }[] = [];
 vi.mock("vue-sonner", () => ({
@@ -94,10 +94,7 @@ const AppPageHeader = defineComponent({
   setup: (p, { slots }) => () => h("header", { "data-more": (p.more ?? []).map((m: any) => m.label).join(",") }, [p.title, slots.actions?.()]),
 });
 const AppButton = defineComponent({ inheritAttrs: false, setup: (_, { slots, attrs }) => () => h("button", { type: "button", ...attrs }, slots.default?.()) });
-const AppTabLine = defineComponent({
-  props: ["items", "modelValue"],
-  setup: (p) => () => h("nav", { "data-testid": "tabs", "data-active": p.modelValue }, (p.items as any[]).map((i) => h("span", i.label))),
-});
+const AppTabLine = TabLineStandIn;
 
 async function mountPage() {
   const w = mount(defineComponent({ setup: () => () => h(Suspense, null, { default: () => h(EmailPage) }) }), {
@@ -131,9 +128,9 @@ afterEach(() => vi.useRealTimers());
 describe("on a phone", () => {
   it("leads with Sent · Scheduled · Drafts, Sent by default; rows carry when and the delivered rate, status as a dot", async () => {
     const w = await mountPage();
-    const tabs = w.get("[data-testid=tabs]");
-    expect(tabs.findAll("span").map((s) => s.text())).toEqual(["Sent", "Scheduled", "Drafts"]);
-    expect(tabs.attributes("data-active")).toBe("sent");
+    const tabs = w.get("[role=tablist]");
+    expect(tabs.findAll("[role=tab]").map((s) => s.text())).toEqual(["Sent", "Scheduled", "Drafts"]);
+    expect(tabs.attributes("data-value")).toBe("sent");
     expect(listEmails).toHaveBeenLastCalledWith("org1", expect.objectContaining({ status: "sent" }));
     const [sent] = phoneRows(w);
     expect(sent!.find(".type-card").text()).toBe("Pool opens");
@@ -149,7 +146,7 @@ describe("on a phone", () => {
   it("keeps a tab the query names", async () => {
     tab.value = "scheduled";
     const w = await mountPage();
-    expect(w.get("[data-testid=tabs]").attributes("data-active")).toBe("scheduled");
+    expect(w.get("[role=tablist]").attributes("data-value")).toBe("scheduled");
     expect(phoneRows(w).map((r) => r.find(".type-card").text())).toEqual(["Board meeting"]);
     expect(phoneRows(w)[0]!.find(".type-meta").text()).toMatch(/^Goes out Dec 20, /);
     w.unmount();
@@ -228,9 +225,9 @@ describe("at the desk", () => {
   it("keeps All and the stat band, and offers Compose ▾ Quick notice", async () => {
     phone.value = false;
     const w = await mountPage();
-    const tabs = w.get("[data-testid=tabs]");
-    expect(tabs.findAll("span").map((s) => s.text())).toEqual(["All", "Sent", "Scheduled", "Drafts"]);
-    expect(tabs.attributes("data-active")).toBe("all");
+    const tabs = w.get("[role=tablist]");
+    expect(tabs.findAll("[role=tab]").map((s) => s.text())).toEqual(["All", "Sent", "Scheduled", "Drafts"]);
+    expect(tabs.attributes("data-value")).toBe("all");
     expect(w.find("[data-testid=email-phone-list]").exists()).toBe(false);
     expect(w.text()).toContain("Templates");
     expect(w.get("[data-testid=email-compose]").text()).toContain("Compose");

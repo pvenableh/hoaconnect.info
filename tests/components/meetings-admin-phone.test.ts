@@ -12,7 +12,7 @@ import { flushPromises, mount } from "@vue/test-utils";
 import { defineComponent, h, ref, resolveComponent, Suspense } from "vue";
 import AppDeskOnly from "../../app/components/App/DeskOnly.vue";
 import { useDeskLink } from "../../core/app/composables/useDeskLink";
-import { TabLineStandIn, emptyStandIn, PageHeaderStandIn } from "../helpers/stand-ins";
+import { TabLineStandIn, emptyStandIn, PageHeaderStandIn, BottomSheetStandIn, SkeletonStandIn } from "../helpers/stand-ins";
 
 vi.mock("vue-sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn(), info: vi.fn() }) }));
 
@@ -81,12 +81,7 @@ const field = (tag: string) =>
     setup: (p, { attrs, emit }) => () =>
       h(tag, { ...attrs, value: p.modelValue, onInput: (e: Event) => emit("update:modelValue", (e.target as HTMLInputElement).value) }),
   });
-const AppBottomSheet = defineComponent({
-  props: ["open", "title", "description", "detents", "size"],
-  emits: ["update:open"],
-  setup: (p, { slots }) => () =>
-    p.open ? h("section", { class: "sheet", "data-title": p.title }, [slots.default?.(), slots.footer?.()]) : null,
-});
+const AppBottomSheet = BottomSheetStandIn;
 const AppGroupedList = defineComponent({ inheritAttrs: false, props: ["as"], setup: (p, { slots, attrs }) => () => h(p.as ?? "div", attrs, slots.default?.()) });
 const AppGroupedField = defineComponent({
   inheritAttrs: false,
@@ -104,7 +99,7 @@ async function mountPage() {
         PageContainer: pass(), AppPageHeader: PageHeaderStandIn, AppTabLine: TabLineStandIn, AppTabPanels: pass(), PresentationsList: pass(),
         AppPhoneFold: pass(), AdminMeetingsGlance: pass(), BoardroomMinutesStrip: pass(),
         MeetingsNextMeeting: NextMeeting, MeetingsReminderSheet: ReminderSheet, MeetingsRsvpCount: RsvpCount,
-        AppGroupedList, AppGroupedRow, AppGroupedField, AppStatusDot, AppButton, AppBottomSheet, AppEmptyState: emptyStandIn("aside"), WidgetRowSkeleton: pass("progress"),
+        AppGroupedList, AppGroupedRow, AppGroupedField, AppStatusDot, AppButton, AppBottomSheet, AppEmptyState: emptyStandIn("aside"), WidgetRowSkeleton: SkeletonStandIn,
         AppSortable: pass(), DateInput: field("input"), AppInput: field("input"), AppTextarea: field("textarea"), Label: pass("label"),
         Icon: pass("i"), NuxtLink: pass("a"),
       },
@@ -128,7 +123,7 @@ describe("before the meetings are read", () => {
   it("shows rows loading, never the empty state", async () => {
     answered.value = false;
     const waiting = await mountPage();
-    expect(waiting.find("progress").exists()).toBe(true);
+    expect(waiting.find("[role=progressbar]").exists()).toBe(true);
     expect(waiting.find("aside").exists()).toBe(false);
     waiting.unmount();
   });
@@ -136,7 +131,7 @@ describe("before the meetings are read", () => {
   it("the empty state is for a community with none", async () => {
     fetchMock.mockImplementationOnce(async () => ({ meetings: [], members: [], boardTerms: [] }) as any);
     const none = await mountPage();
-    expect(none.find("progress").exists()).toBe(false);
+    expect(none.find("[role=progressbar]").exists()).toBe(false);
     expect(none.find("aside").exists()).toBe(true);
     none.unmount();
   });

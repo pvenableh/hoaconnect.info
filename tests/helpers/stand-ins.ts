@@ -72,7 +72,7 @@ export const PageHeaderStandIn = defineComponent({
   inheritAttrs: false,
   props: ["title", "eyebrow", "description", "backTo", "backLabel", "primary", "more", "facts", "tabs"],
   setup: (p, { attrs, slots }) => () =>
-    h("header", attrs, [
+    h("header", { ...attrs, "data-back": p.backTo }, [
       p.title ? h("h1", p.title) : null,
       p.description ? h("p", p.description) : null,
       slots.actions?.(),
@@ -91,4 +91,30 @@ export const GroupedFieldStandIn = defineComponent({
       p.value == null ? "" : String(p.value),
       slots.default?.(),
     ]),
+});
+
+/**
+ * AppBottomSheet, open only: `data-sheet` marks it, the title is drawn as an
+ * h2, the body and the footer follow. The footer sits in a `data-testid` box,
+ * so a test finds the actions there rather than by the tag they once had.
+ */
+export const BottomSheetStandIn = defineComponent({
+  inheritAttrs: false,
+  props: ["open", "title", "description", "detents", "size", "confirmDiscard", "persistent", "closeButton"],
+  emits: ["update:open"],
+  setup: (p, { attrs, slots }) => () =>
+    p.open
+      ? h("section", { ...attrs, class: "sheet", "data-sheet": "", "data-title": p.title }, [
+          h("h2", p.title),
+          p.description ? h("p", p.description) : null,
+          slots.default?.(),
+          h("div", { "data-testid": "sheet-footer" }, slots.footer?.()),
+        ])
+      : null,
+});
+
+/** A loading row (WidgetRowSkeleton): a progressbar while it loads. */
+export const SkeletonStandIn = defineComponent({
+  inheritAttrs: false,
+  setup: (_, { attrs }) => () => h("div", { ...attrs, role: "progressbar", "aria-busy": "true" }),
 });

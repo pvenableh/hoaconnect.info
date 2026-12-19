@@ -31,7 +31,7 @@ describe("RequestList", () => {
       { id: "r1", title: "Leaky faucet", type: "maintenance", priority: "urgent", metadata: { workflow_state: "resolved" }, date_created: "2026-12-01T10:00:00Z", assigned_to: { first_name: "Sam" } },
       { id: "r2", title: "Fence colour", type: "arc", metadata: { workflow_state: "submitted" }, date_created: "2026-12-02T10:00:00Z" },
     ]);
-    const list = w.get("ul[data-testid=request-list]");
+    const list = w.get("[data-testid=request-list]");
     const rows = list.findAll("li > a");
     expect(rows.map((r) => r.attributes("href"))).toEqual(["/demo/requests/r1", "/demo/requests/r2"]);
     expect(rows[0]!.text()).toContain("Urgent · Maintenance / Service · Sam");

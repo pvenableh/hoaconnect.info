@@ -13,6 +13,7 @@ import { flushPromises, mount } from "@vue/test-utils";
 import { defineComponent, getCurrentInstance, h, onMounted, ref, resolveComponent, Suspense } from "vue";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { BottomSheetStandIn } from "../helpers/stand-ins";
 
 vi.mock("vue-sonner", () => ({ toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() } }));
 // The canvas work is fitPhoto's own (photo-upload.test.ts); here only what the page does with its answer.
@@ -95,12 +96,7 @@ const field = defineComponent({
   setup: (p, { attrs, emit }) => () =>
     h("input", { ...attrs, value: p.modelValue, onInput: (e: Event) => emit("update:modelValue", (e.target as HTMLInputElement).value) }),
 });
-const AppBottomSheet = defineComponent({
-  props: ["open", "title", "size", "confirmDiscard", "description"],
-  emits: ["update:open"],
-  setup: (p, { slots }) => () =>
-    p.open ? h("section", { class: "sheet", "data-title": p.title }, [slots.default?.(), h("footer", slots.footer?.())]) : null,
-});
+const AppBottomSheet = BottomSheetStandIn;
 const AppPageHeader = defineComponent({
   props: ["title", "primary"],
   setup: (p) => () => h("header", [h("h1", p.title), p.primary ? h("button", { "data-testid": "primary", onClick: p.primary.onSelect }, p.primary.label) : null]),
@@ -230,7 +226,7 @@ describe("expenses on a phone: the record", () => {
     expect(rec.get("[data-fact='Entered by']").text()).toContain("Pat Treasurer");
     expect(rec.get("[data-fact=Reference]").text()).toContain("Check 1042");
     expect(rec.get(".app-status-dot").attributes("data-tone")).toBe("good");
-    const footer = w.get("section.sheet footer");
+    const footer = w.get("[data-testid=sheet-footer]");
     expect(menuLabels(footer)).toEqual(["Ask to void"]);
     await footer.get("[data-verb=void]").trigger("click");
     await flushPromises();
@@ -244,7 +240,7 @@ describe("expenses on a phone: the record", () => {
     await rowEl(w, "e3").trigger("click");
     await flushPromises();
     expect(w.find("[data-testid=expense-record]").exists()).toBe(true);
-    expect(w.get("section.sheet footer").findAll("[data-verb]")).toHaveLength(0);
+    expect(w.get("[data-testid=sheet-footer]").findAll("[data-verb]")).toHaveLength(0);
     w.unmount();
   });
 });
@@ -254,7 +250,7 @@ describe("New expense", () => {
     const w = await mountPage();
     await w.get("[data-testid=primary]").trigger("click");
     await flushPromises();
-    const sheet = w.get("section.sheet");
+    const sheet = w.get("[data-sheet]");
     expect(sheet.attributes("data-title")).toBe("New expense");
     const cam = sheet.get("[data-testid=expense-receipt-camera]");
     expect(cam.attributes("accept")).toBe("image/*");
@@ -282,7 +278,7 @@ describe("New expense", () => {
     const w = await mountPage();
     await w.get("[data-testid=primary]").trigger("click");
     await flushPromises();
-    const sheet = w.get("section.sheet");
+    const sheet = w.get("[data-sheet]");
     return { w, sheet, cam: sheet.get("[data-testid=expense-receipt-camera]") };
   }
 
@@ -375,7 +371,7 @@ describe("saving an expense", () => {
     const w = await mountPage();
     await w.get('[data-id=e1] [aria-label="Edit expense"]').trigger("click");
     await flushPromises();
-    await choose(w.get("section.sheet"), new File(["x"], "r.pdf", { type: "application/pdf" }));
+    await choose(w.get("[data-sheet]"), new File(["x"], "r.pdf", { type: "application/pdf" }));
     let uploaded!: (id: string) => void;
     api.attachReceipt.mockReturnValueOnce(new Promise((r) => (uploaded = r)));
     await w.get("form#expense-form").trigger("submit");
@@ -396,7 +392,7 @@ describe("saving an expense", () => {
     await flushPromises();
     await w.get("#expense-title").setValue("Gate");
     await w.get("#expense-amount").setValue("80");
-    await choose(w.get("section.sheet"), new File(["x"], "r.pdf", { type: "application/pdf" }));
+    await choose(w.get("[data-sheet]"), new File(["x"], "r.pdf", { type: "application/pdf" }));
     api.create.mockRejectedValueOnce(new Error("No."));
     await w.get("form#expense-form").trigger("submit");
     await flushPromises();
@@ -430,7 +426,7 @@ describe("saving an expense", () => {
     api.create.mockReturnValueOnce(new Promise(() => {}));
     await w.get("form#expense-form").trigger("submit");
     await flushPromises();
-    expect(w.get("section.sheet footer").findAll("button").map((b) => b.text())).toEqual(["Cancel", "Saving…", "Submit for Approval"]);
+    expect(w.get("[data-testid=sheet-footer]").findAll("button").map((b) => b.text())).toEqual(["Cancel", "Saving…", "Submit for Approval"]);
     expect(w.get("[data-testid=expense-submit]").find("i").exists()).toBe(false);
     w.unmount();
   });

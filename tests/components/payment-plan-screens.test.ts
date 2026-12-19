@@ -9,7 +9,7 @@ import { flushPromises, mount } from "@vue/test-utils";
 import { defineComponent, h, onBeforeUnmount, onMounted, ref, resolveComponent, shallowRef } from "vue";
 import { planInstallments } from "#core/shared/billing/payment-plan";
 import type { PlanView } from "#core/shared/billing/payment-plan-run";
-import { EmptyStandIn } from "../helpers/stand-ins";
+import { EmptyStandIn, BottomSheetStandIn } from "../helpers/stand-ins";
 
 vi.mock("vue-sonner", () => ({ toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() } }));
 vi.mock("#core/app/composables/useShortcuts", () => ({ useShortcuts: () => {} }));
@@ -77,10 +77,7 @@ const AppButton = defineComponent({
   inheritAttrs: false,
   setup: (_, { slots, attrs }) => () => h("button", { type: "button", ...attrs }, slots.default?.()),
 });
-const AppBottomSheet = defineComponent({
-  props: ["open", "title", "description", "persistent", "detents", "closeButton", "confirmDiscard"],
-  setup: (p, { slots }) => () => (p.open ? h("section", { "data-title": p.title }, [slots.default?.(), slots.footer?.()]) : null),
-});
+const AppBottomSheet = BottomSheetStandIn;
 const AppSwitch = defineComponent({
   props: ["modelValue", "disabled"],
   emits: ["update:modelValue"],
@@ -228,7 +225,7 @@ describe("the ask sheet", () => {
 
   it("asked by staff: names the household, sends it for them and offers no autopay", async () => {
     const w = await open({ ownHome: false, staff: true, memberId: "m1" });
-    expect(w.find("section").attributes("data-title")).toBe("Payment plan for Bob Diaz");
+    expect(w.get("[data-sheet] h2").text()).toBe("Payment plan for Bob Diaz");
     expect(id(w, "plan-autopay").exists()).toBe(false);
     await id(w, "plan-send").trigger("click");
     await settle();

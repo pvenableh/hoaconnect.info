@@ -7,7 +7,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
 import { defineComponent, h, ref, resolveComponent, Suspense } from "vue";
-import { EmptyStandIn, StatusDotStandIn, GroupedFieldStandIn } from "../helpers/stand-ins";
+import { EmptyStandIn, StatusDotStandIn, GroupedFieldStandIn, PageHeaderStandIn, TabLineStandIn } from "../helpers/stand-ins";
 
 const now = Date.now();
 const daysAgo = (d: number) => new Date(now - d * 86_400_000).toISOString();
@@ -37,8 +37,8 @@ const { default: AppContactActions } = await import("../../app/components/App/Co
 const pass = (tag = "div") => defineComponent({ inheritAttrs: false, setup: (_, { slots, attrs }) => () => h(tag, attrs, slots.default?.()) });
 const AppGroupedList = defineComponent({ props: ["as"], setup: (p, { slots }) => () => h(p.as ?? "div", slots.default?.()) });
 const AppButton = defineComponent({ inheritAttrs: false, props: ["as"], setup: (p, { slots, attrs }) => () => h(p.as ?? "button", attrs, slots.default?.()) });
-const AppPageHeader = defineComponent({ props: ["title", "backTo"], setup: (p) => () => h("header", { "data-back": p.backTo }, p.title) });
-const AppTabLine = defineComponent({ props: ["items", "modelValue"], setup: (p) => () => h("nav", p.items.map((i: any) => h("span", `${i.label}${i.count ? ` ${i.count}` : ""}`))) });
+const AppPageHeader = PageHeaderStandIn;
+const AppTabLine = TabLineStandIn;
 const AppBottomSheet = defineComponent({
   props: ["open", "title", "description"],
   setup: (p, { slots }) => () => (p.open ? h("section", { class: "sheet", "data-title": p.title }, [slots.default?.(), h("footer", slots.footer?.())]) : null),
@@ -68,9 +68,9 @@ beforeEach(() => {
 describe("leads on a phone", () => {
   it("shows a row per new lead with its source, age and a status dot; no swipe", async () => {
     const w = await mountPage();
-    expect(w.get("header").text()).toBe("Leads");
-    expect(w.get("header").attributes("data-back")).toBe("/demo/admin/requests");
-    expect(w.get("nav").text()).toContain("New 1");
+    expect(w.get("h1").text()).toBe("Leads");
+    expect(w.get("[data-back]").attributes("data-back")).toBe("/demo/admin/requests");
+    expect(w.get("[role=tablist]").text()).toContain("New 1");
     const rows = w.findAll("[data-testid=leads-phone-list] [data-lead]");
     expect(rows).toHaveLength(1);
     expect(rows[0]!.text()).toContain("Dana Buyer");
