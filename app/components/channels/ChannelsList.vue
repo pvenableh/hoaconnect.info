@@ -372,7 +372,7 @@ const phoneMeta = (c: HoaChannel) => (c.is_default && !isDm(c) ? "Default channe
 
     <!-- Error State -->
     <div v-else-if="error" class="px-3 py-4 text-center">
-      <p class="text-sm text-red-500 mb-2">Failed to load channels</p>
+      <p class="text-sm text-destructive mb-2">Failed to load channels</p>
       <p class="text-xs t-text-muted mb-3">{{ error }}</p>
       <AppButton variant="outline" size="sm" @click="refresh">
         <Icon name="lucide:refresh-cw" class="w-4 h-4 mr-1" />

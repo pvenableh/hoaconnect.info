@@ -681,7 +681,7 @@ onBeforeUnmount(() => {
         </div>
 
         <div v-else>
-          <h1 class="font-semibold text-lg text-red-500">Channel not found</h1>
+          <h1 class="font-semibold text-lg text-destructive">Channel not found</h1>
         </div>
       </div>
 

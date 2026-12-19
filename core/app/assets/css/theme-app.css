@@ -682,3 +682,22 @@ html.theme-app .iconify.size-24 { font-size: 6rem; }
 		--info-foreground: #061016;
 	}
 }
+
+/* ---- Tinted badges ----------------------------------------------------------
+   A status word on a tint of its own colour (`bg-success/15 text-success`,
+   about 60 places) came out 3.75 to 4.5:1 in light: the plain colour clears
+   4.5:1 on white, not on its own tint. Inside such a pair the words take a
+   quarter of the primary text: 5.3 to 6:1 on the worst ground (a 15% tint on
+   the page), and lighter still in dark, where the primary text is light. */
+html.theme-app :is(.bg-success\/10, .bg-success\/15, .bg-success\/20).text-success {
+	color: color-mix(in srgb, var(--success) 75%, var(--theme-text-primary));
+}
+html.theme-app :is(.bg-warning\/10, .bg-warning\/15, .bg-warning\/20).text-warning {
+	color: color-mix(in srgb, var(--warning) 75%, var(--theme-text-primary));
+}
+html.theme-app :is(.bg-destructive\/10, .bg-destructive\/15, .bg-destructive\/20).text-destructive {
+	color: color-mix(in srgb, var(--destructive) 75%, var(--theme-text-primary));
+}
+html.theme-app :is(.bg-primary\/10, .bg-primary\/15, .bg-primary\/20).text-primary {
+	color: color-mix(in srgb, var(--primary) 75%, var(--theme-text-primary));
+}

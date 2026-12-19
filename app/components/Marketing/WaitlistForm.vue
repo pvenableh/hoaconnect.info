@@ -165,7 +165,7 @@
         <input v-model="honeypot" type="text" tabindex="-1" autocomplete="off" />
       </div>
 
-      <p v-if="errorMsg" class="mt-4 text-sm text-red-500">{{ errorMsg }}</p>
+      <p v-if="errorMsg" class="mt-4 text-sm text-destructive">{{ errorMsg }}</p>
 
       <button
         type="submit"
