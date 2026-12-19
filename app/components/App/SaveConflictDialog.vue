@@ -42,7 +42,7 @@ const when = computed(() => {
     <AlertDialogContent
       v-if="shown"
       data-save-conflict-dialog
-      class="lg lg--thick relative rounded-[32px] border-0 p-[20px] sm:max-w-md z-[80] pointer-events-auto"
+      class="lg lg--thick rounded-[32px] border-0 p-[20px] sm:max-w-md z-[80] pointer-events-auto"
     >
       <AlertDialogHeader>
         <AlertDialogTitle>{{ who }} saved changes while you were editing.</AlertDialogTitle>

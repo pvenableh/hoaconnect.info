@@ -32,7 +32,7 @@ function hold(e: Event) {
 
 <template>
   <DialogContent
-    :class="cn('lg lg--thick relative rounded-[32px] border-0 p-[20px]', props.class)"
+    :class="cn('lg lg--thick rounded-[32px] border-0 p-[20px]', props.class)"
     data-saving-scope
     @escape-key-down="hold"
     @interact-outside="hold"
