@@ -849,7 +849,9 @@ const backdropStyle = computed(() => ({
   gap: 0.5rem;
   justify-content: flex-end;
   padding: 0.875rem 1.25rem;
-  border-top: 1px solid var(--theme-border-light);
+  /* Not --theme-border-light: on the dark glass pane it was about 1.1:1, so the
+     footer had no visible rule. The thick pane's own separator step instead. */
+  border-top: 1px solid color-mix(in srgb, var(--theme-text-primary) 14%, transparent);
 }
 
 /* ---- Dialog presentation (regular and wide) ------------------------------ */
@@ -893,7 +895,9 @@ const backdropStyle = computed(() => ({
   height: 44px;
 }
 .sheet__close:hover {
-  background: color-mix(in srgb, var(--theme-bg-secondary) 80%, transparent);
+  /* The thick pane's highlight step (earnest-ui.css, `.lg--thick`): the
+     secondary ground was darker than the dark pane by a hair, so no hover. */
+  background: var(--accent);
   color: var(--theme-text-primary);
 }
 
