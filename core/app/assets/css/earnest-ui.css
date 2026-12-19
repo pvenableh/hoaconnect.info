@@ -1731,6 +1731,13 @@ html.theme-app [data-sonner-toast][data-styled='true']:not([data-rich-colors='tr
 	color: var(--theme-text-inverse);
 	box-shadow: var(--mat-hairline), var(--mat-shadow-1);
 }
+/* In the dark the full ink (#e9eff5 under a white top-light) read as pure
+   white and glared (Peter, 2026-12-18). The ink is dimmed 15% toward the
+   ground and the top-light goes; dark text on it is still about 12:1. */
+.dark .glass-btn-primary {
+	background-color: color-mix(in srgb, var(--theme-text-primary) 85%, var(--theme-bg-elevated));
+	background-image: none;
+}
 
 /* Reduce Transparency / Increase Contrast (and the Solid surfaces switch, by
    way of core/build/postcss-solid-surfaces.ts). The fills go to 100%, so each
