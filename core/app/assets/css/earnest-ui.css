@@ -559,7 +559,8 @@ html.theme-app [data-sonner-toast][data-styled='true']:not([data-rich-colors='tr
 .lg--thick {
 	--accent: color-mix(in srgb, var(--theme-text-primary) 6%, var(--chrome-float, var(--theme-bg-elevated)));
 }
-.dark .lg--thick {
+.dark .lg--thick,
+html:is(.theme-classic-dark, .theme-modern-dark, .theme-luxury-dark) .lg--thick {
 	--accent: color-mix(in srgb, var(--theme-text-primary) 9%, var(--chrome-float, var(--theme-bg-elevated)));
 }
 /* The opaque elevation step is gone (Liquid Glass v2 P5): menus and popovers
@@ -1411,6 +1412,12 @@ html.theme-app [data-sonner-toast][data-styled='true']:not([data-rich-colors='tr
 	--lg-body-edge: inset 0 0 0 0.5px rgb(255 255 255 / 0.35), inset 0 0 0 1px rgb(15 21 29 / 0.05);
 	--lg-lift: 0 1px 1px rgb(15 21 29 / 0.04), 0 8px 24px -10px rgb(15 21 29 / 0.22);
 }
+/* The public site's dark looks are `theme-*-dark` classes, not `.dark`, so its
+   dock and Modern's capsules wore the light material on a dark pane: a full
+   white rim, a strong white glint and white inner glows. They are dark too.
+   (`.dark` stays last, right before the brace: audit:contrast-pairs reads the
+   dark fills from a `.dark {` block.) */
+html:is(.theme-classic-dark, .theme-modern-dark, .theme-luxury-dark),
 .dark {
 	--lg-fill-clear: 38%;
 	--lg-fill-regular: 68%;
