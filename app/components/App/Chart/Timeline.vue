@@ -16,6 +16,7 @@
  * bar, with no fake duration invented to make the moment visible — which is
  * what `minDurationDays` was doing, and it lied about the dates.
  */
+import { useChartSettledWidth } from "#core/app/composables/useChartSettledWidth";
 import { VisXYContainer, VisTimeline, VisAxis, VisPlotline, VisTooltip } from "@unovis/vue";
 import { Timeline } from "@unovis/ts";
 
@@ -116,57 +117,69 @@ const barEvents = {
 
 const axisFormat = (ms: number) =>
   new Date(ms).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+
+// Draws at a fixed width while its column slides; redraws once it settles.
+const { box, held, drawnStyle } = useChartSettledWidth();
 </script>
 
 <template>
   <div class="timeline">
-  <VisXYContainer
-    :data="bars"
-    :height="height"
-    :margin="{ top: 4, right: 12, bottom: 24, left: 4 }"
-  >
-    <VisTimeline
-      :x="x"
-      :lineDuration="lineDuration"
-      :lineRow="lineRow"
-      :color="color"
-      :lineWidth="10"
-      :lineCap="true"
-      :showEmptySegments="true"
-      :rowHeight="rowHeight"
-      :showRowLabels="true"
-      :rowMaxLabelWidth="rowLabelWidth"
-      :alternatingRowColors="false"
-      lineCursor="pointer"
-      :events="barEvents"
-    />
-    <VisPlotline
-      v-if="todayInRange"
-      axis="x"
-      :value="now"
-      color="var(--theme-text-muted)"
-      :lineWidth="1"
-      lineStyle="dashed"
-      labelText="Today"
-      labelColor="var(--theme-text-muted)"
-    />
-    <VisAxis type="x" :tickFormat="axisFormat" :numTicks="5" :gridLine="true" />
-    <VisTooltip>
-      <template #default="{ data: d }">
-        <div v-if="d" class="chart-tooltip">
-          <div class="font-medium t-text">{{ d.label }}</div>
-          <div class="t-text-muted">
-            {{ d.startLabel }}<template v-if="d.endLabel"> → {{ d.endLabel }}</template>
-          </div>
-          <div v-if="d.detail" class="t-text-secondary mt-0.5">{{ d.detail }}</div>
-        </div>
-      </template>
-    </VisTooltip>
-  </VisXYContainer>
+    <div ref="box" :class="{ 'chart-box--held': held }">
+      <div :style="drawnStyle">
+        <VisXYContainer
+          :data="bars"
+          :height="height"
+          :margin="{ top: 4, right: 12, bottom: 24, left: 4 }"
+        >
+          <VisTimeline
+            :x="x"
+            :lineDuration="lineDuration"
+            :lineRow="lineRow"
+            :color="color"
+            :lineWidth="10"
+            :lineCap="true"
+            :showEmptySegments="true"
+            :rowHeight="rowHeight"
+            :showRowLabels="true"
+            :rowMaxLabelWidth="rowLabelWidth"
+            :alternatingRowColors="false"
+            lineCursor="pointer"
+            :events="barEvents"
+          />
+          <VisPlotline
+            v-if="todayInRange"
+            axis="x"
+            :value="now"
+            color="var(--theme-text-muted)"
+            :lineWidth="1"
+            lineStyle="dashed"
+            labelText="Today"
+            labelColor="var(--theme-text-muted)"
+          />
+          <VisAxis type="x" :tickFormat="axisFormat" :numTicks="5" :gridLine="true" />
+          <VisTooltip>
+            <template #default="{ data: d }">
+              <div v-if="d" class="chart-tooltip">
+                <div class="font-medium t-text">{{ d.label }}</div>
+                <div class="t-text-muted">
+                  {{ d.startLabel }}<template v-if="d.endLabel"> → {{ d.endLabel }}</template>
+                </div>
+                <div v-if="d.detail" class="t-text-secondary mt-0.5">{{ d.detail }}</div>
+              </div>
+            </template>
+          </VisTooltip>
+        </VisXYContainer>
+      </div>
+    </div>
   </div>
 </template>
 
 <style scoped>
+/* Clips the held chart while its column is still moving; only then, so the
+   tooltip can reach past the chart's edge the rest of the time. */
+.chart-box--held {
+  overflow: hidden;
+}
 /* unovis paints the rows white (light grey when alternating) and keys its own
    dark colours to a body class this app doesn't use, so a dark card got a white
    slab. The rows take the card; labels and the scrollbar take theme tokens. */
