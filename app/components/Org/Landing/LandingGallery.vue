@@ -104,9 +104,12 @@ const imgUrl = (id) =>
   border-radius: 2px;
   background: color-mix(in srgb, var(--theme-text-primary) 6%, transparent);
 }
+/* Full muted, not muted at half opacity: at 0.5 the resting dots were about
+   2:1 on the dark looks' ground, under the 3:1 a position marker needs. The
+   active dot is still told apart by the accent. */
 .landing-gallery :deep(.swiper-pagination-bullet) {
   background: var(--theme-text-muted);
-  opacity: 0.5;
+  opacity: 1;
 }
 .landing-gallery :deep(.swiper-pagination-bullet-active) {
   background: var(--theme-accent-primary);
