@@ -110,7 +110,7 @@ describe("a running community's admin: six hubs by job, then Setup", () => {
       community: "/admin/communications",
       channels: "/admin/channels",
       people: "/admin/members",
-      "board-hub": "/admin/boardroom",
+      "board-hub": "/board",
       settings: "/admin/settings",
     });
   });

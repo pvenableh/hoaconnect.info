@@ -71,7 +71,8 @@ describe("panel registry", () => {
       const index = pageFile(e.index!);
       expect(existsSync(page), `${type}: ${page}`).toBe(true);
       expect(existsSync(index), `${type}: ${index}`).toBe(true);
-      expect(middlewareOf(page), type).toEqual(middlewareOf(index));
+      // An index that redirects to a hub tab (`redirectTo…`) still carries the gates the record page does.
+      expect(middlewareOf(page), type).toEqual(middlewareOf(index).filter((m) => !m.startsWith("redirectTo")));
     }
   });
 

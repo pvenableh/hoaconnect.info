@@ -157,6 +157,8 @@ const isBoardOnly = (entry: StoredLedgerEntry) => entry.visibility === "board";
   <PageContainer class="space-y-6 [&>*]:max-w-4xl">
     <AppPageHeader :eyebrow="props.eyebrow" title="Ledger" :description="props.subtitle" />
 
+    <slot name="tabs" />
+
     <!-- The owner surface only. A board member has the whole feed and the admin
          tools; the person this is FOR is the owner who would otherwise have to
          ask someone. Gated on the prop rather than on a role check so the page

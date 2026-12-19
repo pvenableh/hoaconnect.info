@@ -90,7 +90,7 @@ vi.stubGlobal("registerToday", () => "2026-12-12");
 vi.stubGlobal("registerDay", resp.registerDay);
 vi.stubGlobal("RESPONSIBILITY_STATUS_CLASS", resp.RESPONSIBILITY_STATUS_CLASS);
 
-const { default: IndexPage } = await import("../../app/pages/[slug]/admin/responsibilities/index.vue");
+const { default: IndexPage } = await import("../../app/components/Board/HandlesWorking.vue");
 const { default: ResponsibilityPanel } = await import("../../app/components/panels/ResponsibilityPanel.vue");
 const { default: ResponsibilitiesRowMore, holderVerbs } = await import("../../app/components/Responsibilities/RowMore.vue");
 const { default: AppStatusDot } = await import("../../app/components/App/StatusDot.vue");

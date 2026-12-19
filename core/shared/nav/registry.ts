@@ -197,7 +197,7 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
 
   // Board: how the board governs, in the open. `routes` keeps the retired
   // Records root (/admin/reporting) under the same admin-only gate it had.
-  { id: "board-hub", app: "community", group: "board", kind: "operate", label: "Board", icon: "landmark", path: "/admin/boardroom", needs: [A], routes: ["/admin/reporting"], match: ["/admin/boardroom", "/board", "/admin/responsibilities", "/rules", "/governing", "/admin/activity", "/admin/ledger", "/admin/reporting"] },
+  { id: "board-hub", app: "community", group: "board", kind: "operate", label: "Board", icon: "landmark", path: "/board", needs: [A], routes: ["/admin/reporting"], match: ["/admin/boardroom", "/board", "/admin/responsibilities", "/rules", "/governing", "/admin/activity", "/admin/ledger", "/admin/reporting"] },
   // The Board Room plans the WHOLE association with the assistant. Every board
   // seat, not only admins: `money:read` is held by admins and every seat, the
   // same people `/api/ai/director/*` admits (admin or active board member). The
@@ -501,7 +501,7 @@ const SHADOWED_BY: Readonly<Record<string, readonly string[]>> = {
 };
 
 /** Hubs that keep a landing page of their own instead of opening on a pill. */
-const HUB_HOME_OVERRIDE: Readonly<Record<string, string>> = { dashboard: "/", settings: "/admin/settings" };
+const HUB_HOME_OVERRIDE: Readonly<Record<string, string>> = { dashboard: "/", settings: "/admin/settings", "board-hub": "/board" };
 
 /** What one person can do in the community being viewed. */
 export interface NavContext {
