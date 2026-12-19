@@ -15,9 +15,13 @@ describe("the header's marketing links", () => {
   });
 
   it("never cost a signed-in person the community mark, or the way home", () => {
-    const mark = nav.slice(nav.lastIndexOf("<div", nav.indexOf("<OrgSelector")), nav.indexOf("<OrgSelector"));
+    // The wrapper's own tag: the capsule inside it holds the switcher or a page's back.
+    const start = nav.lastIndexOf("<div", nav.indexOf("<OrgSelector"));
+    const mark = nav.slice(start, nav.indexOf(">", start));
     expect(mark).toContain('v-if="user"');
     expect(mark).not.toContain("hidden");
+    // The capsule itself shows whenever there is a community to switch.
+    expect(nav).toMatch(/<AppGlassCapsule\s+v-if="shownBack \|\| currentOrg"/);
     expect(nav).toContain("user ? '/dashboard' : '/'");
   });
 });

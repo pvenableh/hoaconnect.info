@@ -140,7 +140,9 @@ watchEffect(() => {
   </template>
 
   <header v-else class="page-header">
-    <NuxtLink v-if="backTo" :to="backTo" class="page-header__back type-meta">
+    <!-- In the workspace the back target is the top bar's capsule, from the
+         server render on, so the inline header never carries it. -->
+    <NuxtLink v-if="backTo && !hasOutlet" :to="backTo" class="page-header__back type-meta">
       <Icon name="lucide:chevron-left" class="size-3.5" />
       {{ backLabel }}
     </NuxtLink>

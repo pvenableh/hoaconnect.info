@@ -5,6 +5,7 @@ import { Tooltip, TooltipProvider, TooltipTrigger } from "@/components/ui/toolti
 import { appLabelForPath } from "#core/shared/nav/registry";
 import { activePage } from "#core/shared/nav/shell";
 import { managerChip } from "#core/shared/roles/hat-badge";
+import { DURATION, prefersReducedMotion } from "#core/shared/motion";
 
 const { user, logout } = useDirectusAuth();
 const router = useRouter();
@@ -128,6 +129,83 @@ const hubCrumb = computed(() => {
   return hub && pageLabel.value && hub !== pageLabel.value ? hub : null;
 });
 const showChromeTitle = computed(() => hasOutlet.value && titleCollapsed.value && !!pageLabel.value);
+
+// ── The leading capsule: the org switcher, or a page's way back ────────────
+// One glass capsule holds either, so its box never leaves the bar and nothing
+// in the page moves when a back target arrives (it used to be a line above the
+// large title, mounted after hydration, that pushed the page down ~28px). The
+// target is the title's `backTo`, else a `<BackLink>`'s (usePageTitle). The
+// face swaps by class, as the title does (HeaderOutlet): the old face leaves
+// short on the exit curve, the new one springs in from 0.9, and the capsule's
+// width follows the face it measures. The bar renders before the page on the
+// server, so a cold load shows the switcher and swaps once, instantly, at
+// hydration; after that every swap animates.
+const { pageBack } = usePageTitle();
+const backTarget = computed(() => {
+  if (!hasOutlet.value) return null;
+  if (pageTitle.value.backTo) return { to: pageTitle.value.backTo, label: pageTitle.value.backLabel || "Back" };
+  const b = pageBack.value;
+  return b && b.path === route.path ? { to: b.to, label: b.label } : null;
+});
+const shownBack = ref<{ to: string; label: string } | null>(null);
+const leadPhase = ref<"idle" | "out" | "in">("idle");
+let leadReady = false;
+let leadTimers: ReturnType<typeof setTimeout>[] = [];
+const clearLeadTimers = () => {
+  leadTimers.forEach(clearTimeout);
+  leadTimers = [];
+};
+onNuxtReady(() => {
+  leadReady = true;
+});
+watch(
+  backTarget,
+  (next) => {
+    const cur = shownBack.value;
+    if (next?.to === cur?.to && next?.label === cur?.label) return;
+    clearLeadTimers();
+    // Same kind of face (a back to another back): the label changes in place.
+    if (!import.meta.client || !leadReady || prefersReducedMotion() || !!next === !!cur) {
+      shownBack.value = next;
+      leadPhase.value = "idle";
+      return;
+    }
+    leadPhase.value = "out";
+    leadTimers.push(
+      setTimeout(() => {
+        shownBack.value = backTarget.value;
+        leadPhase.value = "in";
+        leadTimers.push(setTimeout(() => (leadPhase.value = "idle"), DURATION.panel));
+      }, DURATION.fast)
+    );
+  },
+  { immediate: true }
+);
+onBeforeUnmount(clearLeadTimers);
+
+// The capsule's width is its face's: 40px round for the switcher or a bare
+// chevron, wider for the labelled back (md up). Measured, so it can spring.
+const leadFace = ref<HTMLElement | null>(null);
+const leadWidth = ref<number | null>(null);
+let leadObserver: ResizeObserver | null = null;
+onMounted(() => {
+  leadObserver = new ResizeObserver(() => {
+    const w = leadFace.value?.offsetWidth ?? 0;
+    leadWidth.value = w || null;
+  });
+  watch(
+    leadFace,
+    (el, old) => {
+      if (old) leadObserver?.unobserve(old);
+      if (el) leadObserver?.observe(el);
+    },
+    { immediate: true }
+  );
+});
+onBeforeUnmount(() => leadObserver?.disconnect());
+const leadStyle = computed(() =>
+  shownBack.value && leadWidth.value ? { width: `max(var(--chrome-btn), ${leadWidth.value}px)` } : undefined
+);
 const scrollToTop = () => {
   const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   window.scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" });
@@ -304,9 +382,41 @@ const userAvatarUrl = computed(() => {
              signed-in page: it is the way to switch, and the way back. -->
         <div
           v-if="user"
-          class="col-start-1 row-start-1 justify-self-start flex items-center gap-2"
+          class="col-start-1 row-start-1 justify-self-start flex min-w-0 items-center gap-2"
         >
-          <OrgSelector />
+          <AppGlassCapsule
+            v-if="shownBack || currentOrg"
+            class="app-nav__lead"
+            :class="{ 'app-nav__lead--back': shownBack }"
+            :style="leadStyle"
+            data-nav-lead
+          >
+            <span
+              ref="leadFace"
+              class="app-nav__lead-face"
+              :class="`is-${leadPhase}`"
+            >
+              <TooltipProvider v-if="shownBack" :delay-duration="300">
+                <Tooltip>
+                  <TooltipTrigger as-child>
+                    <NuxtLink
+                      :to="shownBack.to"
+                      class="app-nav__back"
+                      :aria-label="`Back to ${shownBack.label}`"
+                      data-nav-back
+                    >
+                      <Icon name="lucide:chevron-left" class="app-nav__back-icon" aria-hidden="true" />
+                      <span class="app-nav__back-label">{{ shownBack.label }}</span>
+                    </NuxtLink>
+                  </TooltipTrigger>
+                  <AppTooltipContent side="bottom" :side-offset="6" class="app-nav__back-tip z-[70]">
+                    {{ shownBack.label }}
+                  </AppTooltipContent>
+                </Tooltip>
+              </TooltipProvider>
+              <OrgSelector v-else />
+            </span>
+          </AppGlassCapsule>
         </div>
 
         <!-- Marketing links, for a visitor only -->
@@ -525,6 +635,13 @@ const userAvatarUrl = computed(() => {
 .app-nav__grid:has([data-create-menu]) {
   --nav-side: calc(3 * var(--chrome-btn) + 1rem);
 }
+/* A labelled back capsule (md up) needs more of the left side than the
+   switcher it replaced; the sides stay equal, so the centre gives way. */
+@media (min-width: 768px) {
+  .app-nav__grid:has(.app-nav__lead--back) {
+    --nav-side: 12rem;
+  }
+}
 .app-nav__grid--off {
   --nav-side: var(--chrome-btn);
 }
@@ -684,6 +801,99 @@ const userAvatarUrl = computed(() => {
   }
   .app-nav__centre--title .app-nav__brand {
     translate: 0 0;
+  }
+}
+
+/* The leading capsule. The glass is the box; its width springs to the face's.
+   The face is the one thing that swaps (see the script). */
+.app-nav__lead.app-glass-capsule {
+  justify-content: start;
+  max-width: 100%;
+}
+/* Clipped only while it holds the back, so the label never pokes past the
+   glass mid-spring; the switcher's focus ring sits outside its face. */
+.app-nav__lead--back.app-glass-capsule {
+  overflow: hidden;
+}
+.app-nav__lead-face {
+  display: inline-flex;
+  align-items: center;
+  width: max-content;
+  min-width: var(--chrome-btn);
+  justify-content: center;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .app-nav__lead.app-glass-capsule {
+    transition: width var(--motion-panel, 460ms) var(--spring);
+  }
+}
+.app-nav__back {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.125rem;
+  height: var(--chrome-btn);
+  min-width: var(--chrome-btn);
+  justify-content: center;
+  border-radius: 999px;
+  color: var(--theme-text-primary);
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+.app-nav__back:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--theme-accent-primary);
+}
+.app-nav__back-icon {
+  flex: none;
+  width: 1.375rem;
+  height: 1.375rem;
+}
+/* Below md the label is the tooltip's; from md it sits in the capsule. */
+.app-nav__back-label {
+  display: none;
+}
+@media (min-width: 768px) {
+  .app-nav__back {
+    padding: 0 0.875rem 0 0.375rem;
+  }
+  .app-nav__back-label {
+    display: block;
+    max-width: 9rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .app-nav__back-tip {
+    display: none;
+  }
+}
+/* The swap: out short on the exit curve, in on the spring from 0.9. */
+.app-nav__lead-face.is-out {
+  opacity: 0;
+  transform: scale(0.9);
+  transition:
+    opacity var(--motion-fast, 160ms) var(--ease-exit),
+    transform var(--motion-fast, 160ms) var(--ease-exit);
+}
+.app-nav__lead-face.is-in {
+  animation: app-nav-lead-in var(--motion-panel, 460ms) var(--spring);
+}
+@keyframes app-nav-lead-in {
+  from {
+    opacity: 0;
+    transform: scale(0.9);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .app-nav__lead-face.is-out {
+    transition: none;
+  }
+  .app-nav__lead-face.is-in {
+    animation: none;
   }
 }
 

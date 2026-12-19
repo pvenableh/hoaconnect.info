@@ -120,15 +120,8 @@ const phaseClass = computed(() => `is-${phase.value}`);
     ]"
     data-page-title-outlet
   >
-    <NuxtLink
-      v-if="mounted && pageTitle.backTo"
-      :to="pageTitle.backTo"
-      class="page-title__back type-meta"
-    >
-      <Icon name="lucide:chevron-left" class="size-3.5" />
-      {{ pageTitle.backLabel || "Back" }}
-    </NuxtLink>
-
+    <!-- No back link here: a page's back target is the top bar's leading
+         capsule (App/Nav.vue), so it never pushes the title down on arrival. -->
     <div class="page-title__row">
       <div class="page-title__text">
         <p v-if="mounted && shownKicker" class="type-micro page-title__kicker" :class="phaseClass">
@@ -200,17 +193,6 @@ const phaseClass = computed(() => `is-${phase.value}`);
   pointer-events: none;
 }
 
-.page-title__back {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.25rem;
-  margin-bottom: 0.5rem;
-  color: var(--theme-text-muted);
-  transition: color var(--motion-fast, 160ms) ease;
-}
-.page-title__back:hover {
-  color: var(--theme-text-primary);
-}
 .page-title__row {
   display: flex;
   flex-wrap: wrap;

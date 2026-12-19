@@ -66,6 +66,22 @@ export function usePageTitle() {
   const visible = computed(() => !!state.value.title);
 
   /**
+   * A back target registered WITHOUT a title: `<BackLink>` on a detail page
+   * whose header is its own (requests) or not drawn yet (loading, not found).
+   * The Nav's back capsule reads the title's `backTo` first, then this. Keyed
+   * by path, and cleared with a stale title, so it never outlives its page.
+   */
+  const pageBack = useState<{ to: string; label: string; path: string } | null>("page-back", () => null);
+
+  function setPageBack(to: string, label: string) {
+    pageBack.value = { to, label, path: route.path };
+  }
+
+  function clearPageBack(to?: string) {
+    if (!to || pageBack.value?.to === to) pageBack.value = null;
+  }
+
+  /**
    * ⚠️ Writes the WHOLE record rather than merging into the previous one: the
    * caller runs this from a `watchEffect`, and a merge would read `state.value`
    * inside that effect, making it depend on the ref it writes — an infinite
@@ -88,10 +104,22 @@ export function usePageTitle() {
     const nuxtApp = useNuxtApp();
     return nuxtApp.hook("page:finish", () => {
       if (state.value.path && state.value.path !== route.path) clearPageTitle();
+      if (pageBack.value && pageBack.value.path !== route.path) pageBack.value = null;
     });
   }
 
-  return { pageTitle: state, collapsed, hasOutlet, visible, setPageTitle, clearPageTitle, watchForStaleTitle };
+  return {
+    pageTitle: state,
+    collapsed,
+    hasOutlet,
+    visible,
+    pageBack,
+    setPageTitle,
+    clearPageTitle,
+    setPageBack,
+    clearPageBack,
+    watchForStaleTitle,
+  };
 }
 
 /**
