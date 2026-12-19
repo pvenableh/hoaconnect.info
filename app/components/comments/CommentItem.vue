@@ -170,9 +170,9 @@ const onDelete = async () => {
         class="rounded-2xl px-3 py-2"
         :class="
           comment.is_hidden
-            ? 'bg-red-50/60 ring-1 ring-red-200'
+            ? 'bg-red-50/60 ring-1 ring-red-200 dark:bg-red-950/40 dark:ring-red-900'
             : comment.is_internal
-            ? 'bg-amber-50 ring-1 ring-amber-200'
+            ? 'bg-amber-50 ring-1 ring-amber-200 dark:bg-amber-950/40 dark:ring-amber-800'
             : 't-bg-subtle'
         "
       >
@@ -180,7 +180,7 @@ const onDelete = async () => {
           <span class="text-sm font-medium t-text">{{ authorName }}</span>
           <span
             v-if="comment.is_internal"
-            class="inline-flex items-center gap-0.5 text-[10px] font-medium text-amber-700"
+            class="inline-flex items-center gap-0.5 text-[10px] font-medium text-amber-700 dark:text-amber-300"
           >
             <Icon name="lucide:lock" class="w-2.5 h-2.5" /> Internal
           </span>
