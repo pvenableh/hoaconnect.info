@@ -12,20 +12,25 @@ import { failureReason } from "#core/shared/failure-reason";
 
 const props = defineProps<{ orgId: string | null; unitId: string }>();
 
-const data = ref<{ dues_rate: number | null; canEdit: boolean } | null>(null);
+type Rate = { dues_rate: number | null; canEdit: boolean; date_updated?: string | null };
+const data = ref<Rate | null>(null);
 const open = ref(false);
-// A home's rate has no `date_updated` of its own: presence only, no save check (plan §3.3).
 const { others: editors } = useEditingPresence("hoa_units", () => props.unitId, open, () => props.orgId);
+// The save check rides on the home's row stamp (docs/spec-presence.md §3); "Review theirs" rereads.
+const guard = useSaveGuard({ reload: () => load(), mine: () => String(value.value ?? "") });
 const value = ref<string | number>("");
 const saving = useSaving();
 
 async function load() {
   if (!props.orgId) return;
-  const next = await $fetch<{ dues_rate: number | null; canEdit: boolean }>("/api/org/money/unit-rates", {
+  const next = await $fetch<Rate>("/api/org/money/unit-rates", {
     query: { orgId: props.orgId, unitId: props.unitId },
   }).catch(() => null);
   // A reread that fails after a save keeps what is shown.
-  if (next) data.value = next;
+  if (next) {
+    data.value = next;
+    guard.stamp.value = next.date_updated ?? null;
+  }
 }
 onMounted(load);
 watch(() => [props.orgId, props.unitId], () => {
@@ -47,12 +52,15 @@ async function save() {
   const rate = cents == null ? null : cents / 100;
   await saving.run(async () => {
     try {
-      await $fetch("/api/org/money/unit-rates", {
-        method: "PATCH",
-        body: { orgId: props.orgId, rates: [{ unitId: props.unitId, dues_rate: rate }] },
-      });
-      if (data.value) data.value = { ...data.value, dues_rate: rate };
+      const done = await guard.save((expect) =>
+        $fetch<{ date_updated: string | null }>("/api/org/money/unit-rates", {
+          method: "PATCH",
+          body: { orgId: props.orgId, rates: [{ unitId: props.unitId, dues_rate: rate, ...(expect ? { expect } : {}) }] },
+        })
+      );
       open.value = false;
+      if (!done) return;
+      if (data.value) data.value = { ...data.value, dues_rate: rate };
       await load();
     } catch (e: any) {
       toast.error(failureReason(e, "Failed to save the dues"));

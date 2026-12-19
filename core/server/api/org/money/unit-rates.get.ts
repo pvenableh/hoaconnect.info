@@ -2,7 +2,7 @@
  * GET /api/org/money/unit-rates?orgId=&unitId= — one home's monthly dues for
  * its unit record (docs/spec-payments-desk.md §4.4): read by admins and every
  * board seat (money:read), and whether the caller may change it (money:bill,
- * not while QuickBooks leads).
+ * not while QuickBooks leads), with the row's `date_updated` for the save check.
  */
 import { capabilitiesFor } from "#core/shared/permissions";
 import { readBatchWithLead } from "#core/server/utils/quickbooks";
@@ -17,7 +17,7 @@ export default defineEventHandler(async (event) => {
     readItemsBatch,
     {
       members: orgMembersSpec(orgId),
-      units: { collection: "hoa_units", filter: { id: { _eq: unitId }, organization: { _eq: orgId } }, fields: ["id", "dues_rate"], limit: 1 },
+      units: { collection: "hoa_units", filter: { id: { _eq: unitId }, organization: { _eq: orgId } }, fields: ["id", "dues_rate", "date_updated"], limit: 1 },
     },
     orgId
   );
@@ -29,6 +29,8 @@ export default defineEventHandler(async (event) => {
   const hats = await orgHatsFrom(event, read.members, seats);
   return {
     dues_rate: unit.dues_rate == null || unit.dues_rate === "" ? null : Number(unit.dues_rate),
+    /** For the save-time check: the home's row stamp. */
+    date_updated: unit.date_updated ?? null,
     canEdit: !lead && (hats.isAdmin || capabilitiesFor(hats.offices).includes("money:bill")),
   };
 });

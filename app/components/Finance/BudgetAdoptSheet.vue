@@ -8,11 +8,19 @@
 import { toast } from "vue-sonner";
 import { failureReason } from "#core/shared/failure-reason";
 
-const props = defineProps<{ orgId: string; budgetId: string; today: string; reportsOn: boolean }>();
+const props = defineProps<{ orgId: string; budgetId: string; dateUpdated?: string | null; today: string; reportsOn: boolean }>();
 const open = defineModel<boolean>("open", { default: false });
 const emit = defineEmits<{ adopted: [] }>();
-// Presence only: adopting is once (a second adopt answers 409 already), so there is no stale save to catch.
 const { others: editors } = useEditingPresence("budgets", () => props.budgetId, open, () => props.orgId);
+// The save-time check: adopting figures someone changed since the sheet opened asks
+// first (docs/spec-presence.md §3). "Review theirs" closes the sheet and rereads.
+const guard = useSaveGuard({
+  reload: () => {
+    open.value = false;
+    emit("adopted");
+  },
+});
+watch(() => props.dateUpdated, (d) => (guard.stamp.value = d ?? null), { immediate: true });
 
 const MAX_BYTES = 4 * 1024 * 1024;
 const adoptedOn = ref(props.today);
@@ -44,13 +52,21 @@ function onPicked(e: Event) {
 async function adopt() {
   if (!adoptedOn.value) return;
   error.value = "";
-  const body = new FormData();
-  body.append("orgId", props.orgId);
-  body.append("adopted_on", adoptedOn.value);
-  if (file.value) body.append("file", file.value, file.value.name);
+  const bodyFor = (expect?: { date_updated: string | null }) => {
+    const body = new FormData();
+    body.append("orgId", props.orgId);
+    body.append("adopted_on", adoptedOn.value);
+    if (expect) body.append("expect_date_updated", expect.date_updated ?? "");
+    if (file.value) body.append("file", file.value, file.value.name);
+    return body;
+  };
   await saving.run(async () => {
     try {
-      await $fetch(`/api/org/money/budgets/${props.budgetId}/adopt`, { method: "POST", body });
+      const done = await guard.save(async (expect) => {
+        await $fetch(`/api/org/money/budgets/${props.budgetId}/adopt`, { method: "POST", body: bodyFor(expect) });
+        return {};
+      });
+      if (!done) return;
       toast.success("Budget adopted");
       open.value = false;
       emit("adopted");

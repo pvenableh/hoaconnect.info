@@ -52,13 +52,16 @@ presence.
 | Homes | `app/components/pages/UnitsPage.vue` | Yes, in the edit sheet | `POST /api/hoa/units/update` |
 | Member contact and status | `app/components/panels/MemberPanel.vue` | Yes, while editing | Proxy on `hoa_members` |
 | Dues setup | `app/components/Dues/Wizard.vue` | Yes | `PATCH /api/org/money/schedules/[id]` |
-| Unit rates | `app/components/Dues/UnitRate.vue` | Yes | None |
-| Budget adopt | `app/components/Finance/BudgetAdoptSheet.vue` | Yes | None |
+| Dues pause, resume, end on a date, cancel | `app/components/Dues/RecurringList.vue` | No (one-tap verbs) | `PATCH /api/org/money/schedules/[id]` with the group's first row's stamp |
+| Unit rates | `app/components/Dues/UnitRate.vue` | Yes | `PATCH /api/org/money/unit-rates`: a rate may carry `expect`, checked against the home's row (`hoa_units.date_updated`, shared with the homes editor) |
+| Budget lines | `app/components/pages/BudgetPage.vue` | Yes, while the table is in edit mode | `PATCH /api/org/money/budgets/[id]`. `budget_lines` has no `date_updated`, so the budget row stands for its lines: the check reads `budgets.date_updated`, and a write that changes lines restamps the budget (one more write). Sending the figures it already has is not checked |
+| Budget adopt | `app/components/Finance/BudgetAdoptSheet.vue` | Yes | `POST /api/org/money/budgets/[id]/adopt` with `expect_date_updated` (multipart), the budget's stamp |
 
 Not covered, by decision or because there is nothing to guard:
 
-- Announcements and library document details have no editor, so they carry neither.
-- The budget-line editor and the dues pause and cancel edits have no save check (PR.3b left them).
+- Announcements and library document details have no editor, so they carry neither. Announcements are drafted
+  as Communications emails (`hoa_emails`, `app/components/EmailBuilder/`), which has neither today; library
+  documents only rename and move inline, one field at a time.
 - Lists, settings switches, and anything that saves one field the moment it changes.
 
 ## 5. Walked in F.1 (2026-12-18, Payments Test)

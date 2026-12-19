@@ -21,7 +21,12 @@ vi.mock("@directus/sdk", async (orig) => ({
   createItems: (collection: string, rows: unknown) => ({ op: "create", collection, rows }),
   updateItemsBatch: (collection: string, rows: unknown) => ({ op: "update", collection, rows }),
   deleteItems: (collection: string, ids: unknown) => ({ op: "delete", collection, ids }),
+  updateItem: (collection: string, id: unknown, data: unknown) => ({ op: "touch", collection, id, data }),
+  readItem: (collection: string, id: unknown) => ({ op: "read", collection, id }),
 }));
+
+/** The budget row as the save check reads it, set per test. */
+let stored: { date_updated: string | null; user_updated?: { first_name: string; last_name: string } | null } | null;
 
 beforeEach(async () => {
   me = { member_type: "owner", units: [] };
@@ -46,7 +51,14 @@ beforeEach(async () => {
   vi.stubGlobal("readBody", async () => body);
   vi.stubGlobal("createError", (o: any) => Object.assign(new Error(o.message ?? o.statusMessage), o));
   vi.stubGlobal("requireUserSession", async () => ({ user: { id: "u-1" } }));
-  vi.stubGlobal("getTypedDirectus", () => ({ request: async (op: any) => writes.push(op) }));
+  stored = null;
+  vi.stubGlobal("getTypedDirectus", () => ({
+    request: async (op: any) => {
+      if (op.op === "read") return stored;
+      writes.push(op);
+      return op.op === "touch" ? { date_updated: "2026-12-12T15:00:00.000Z" } : null;
+    },
+  }));
   vi.stubGlobal("writeAuditEntry", async (e: any) => ledger.push(e));
   vi.stubGlobal("ledgerActorFor", async () => ({ userId: "u-1", name: "Tess Treasurer", email: null }));
   vi.stubGlobal("createAs", async (collection: string, row: any, userId: string) => {
@@ -95,8 +107,8 @@ const create = async (from: string, year = 2028) => {
   body = { orgId: LENOX, year, from };
   return ((await import("#core/server/api/org/money/budgets/index.post")).default as any)({});
 };
-const patch = async (id: string, amount: number, reason?: string) => {
-  body = { orgId: LENOX, lines: [{ kind: "expense", category: "insurance", amount }], ...(reason ? { reason } : {}) };
+const patch = async (id: string, amount: number, reason?: string, expect?: { date_updated: string | null }) => {
+  body = { orgId: LENOX, lines: [{ kind: "expense", category: "insurance", amount }], ...(reason ? { reason } : {}), ...(expect ? { expect } : {}) };
   return ((await import("#core/server/api/org/money/budgets/[id].patch")).default as any)({ __id: id });
 };
 const treasurer = () => (me = { member_type: "owner", units: [], board_member_terms: [{ title: "treasurer", status: "published", term_start: "2026-01-01", term_end: null }] });
@@ -162,7 +174,7 @@ describe("editing", () => {
   it("a draft changes without a reason and writes no ledger entry", async () => {
     treasurer();
     await expect(patch("b-draft", 500)).resolves.toMatchObject({ changed: 2 });
-    expect(writes.map((w) => w.op).sort()).toEqual(["create", "delete"]);
+    expect(writes.map((w) => w.op).sort()).toEqual(["create", "delete", "touch"]);
     expect(ledger).toEqual([]);
   });
 
@@ -171,7 +183,11 @@ describe("editing", () => {
     await expect(patch("b-adopted", 4500)).rejects.toMatchObject({ statusCode: 400, data: { reason: "reason_required" } });
     expect(writes).toEqual([]);
     await expect(patch("b-adopted", 4500, "The premium rose")).resolves.toMatchObject({ changed: 1, recorded: true });
-    expect(writes).toEqual([{ op: "update", collection: "budget_lines", rows: [{ id: "l-2", amount: 4500, months: null }] }]);
+    expect(writes).toEqual([
+      { op: "update", collection: "budget_lines", rows: [{ id: "l-2", amount: 4500, months: null }] },
+      // Lines have no stamp of their own: the budget row is restamped for the save check.
+      { op: "touch", collection: "budgets", id: "b-adopted", data: { state: "adopted" } },
+    ]);
     expect(ledger[0]).toMatchObject({ event_type: "budget_changed", visibility: "owners" });
     expect(ledger[0].summary).toContain("The premium rose. Insurance $4,000.00 → $4,500.00.");
     expect(ledger[0].payload.changes[0]).toMatchObject({ from: 4000, to: 4500 });
@@ -186,6 +202,44 @@ describe("editing", () => {
   it("another community's budget is not found", async () => {
     treasurer();
     await expect(patch("b-elsewhere", 1, "x")).rejects.toMatchObject({ statusCode: 404 });
+  });
+});
+
+describe("the save check (docs/spec-presence.md §3)", () => {
+  it("a stale budget answers 409 changed with who saved, and writes nothing", async () => {
+    treasurer();
+    stored = { date_updated: "2026-12-12T14:00:00.000Z", user_updated: { first_name: "Dana", last_name: "Board" } };
+    await expect(patch("b-draft", 500, undefined, { date_updated: "2026-12-12T13:00:00.000Z" })).rejects.toMatchObject({
+      statusCode: 409,
+      data: { code: "changed", by: "Dana Board", at: "2026-12-12T14:00:00.000Z" },
+    });
+    expect(writes).toEqual([]);
+  });
+
+  it("a current stamp saves and answers the new stamp", async () => {
+    treasurer();
+    stored = { date_updated: "2026-12-12T14:00:00.000Z" };
+    await expect(patch("b-draft", 500, undefined, { date_updated: "2026-12-12T14:00:00.000Z" })).resolves.toMatchObject({
+      date_updated: "2026-12-12T15:00:00.000Z",
+    });
+  });
+
+  it("adopting figures that changed since the sheet opened answers 409 and adopts nothing", async () => {
+    treasurer();
+    stored = { date_updated: "2026-12-12T14:00:00.000Z" };
+    const part = (name: string, data: string) => ({ name, data: Buffer.from(data) });
+    vi.stubGlobal("readMultipartFormData", async () => [part("orgId", LENOX), part("expect_date_updated", "2026-12-12T13:00:00.000Z")]);
+    const adopt = async () => ((await import("#core/server/api/org/money/budgets/[id]/adopt.post")).default as any)({ __id: "b-draft" });
+    await expect(adopt()).rejects.toMatchObject({ statusCode: 409, data: { code: "changed" } });
+    expect(writes).toEqual([]);
+    vi.stubGlobal("readMultipartFormData", async () => [part("orgId", LENOX), part("expect_date_updated", "2026-12-12T14:00:00.000Z")]);
+    await expect(adopt()).resolves.toMatchObject({ budget: { state: "adopted" } });
+  });
+
+  it("the same figures are not checked: nothing would be overwritten", async () => {
+    treasurer();
+    stored = { date_updated: "2026-12-12T14:00:00.000Z" };
+    await expect(patch("b-adopted", 4000, undefined, { date_updated: "2026-12-01T00:00:00.000Z" })).resolves.toMatchObject({ changed: 0 });
   });
 });
 

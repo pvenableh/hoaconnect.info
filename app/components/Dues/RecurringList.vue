@@ -6,7 +6,8 @@
   Resume, End on a Date, Cancel. No money verb is on a swipe.
 
   Status, title and end date apply to the whole group
-  (PATCH /api/org/money/schedules/[id]).
+  (PATCH /api/org/money/schedules/[id]), with the save-time check: a verb on a
+  group someone changed since the list loaded opens the conflict dialog.
 -->
 <script setup lang="ts">
 import { toast } from "vue-sonner";
@@ -85,12 +86,21 @@ function open(row: Record<string, any>) {
   recordOpen.value = true;
 }
 
+// The save-time check (docs/spec-presence.md §3): each verb sends the stamp of the
+// group's first row as listed; "Review theirs" rereads the list and saves nothing.
+const guard = useSaveGuard({ reload: () => emit("changed") });
+
 async function patch(group: DuesGroup, body: Record<string, unknown>) {
+  const first = group.rows[0]!;
+  guard.stamp.value = first.date_updated ?? null;
   try {
-    await $fetch(`/api/org/money/schedules/${group.rows[0]!.id}`, { method: "PATCH", body: { orgId: props.orgId, ...body } });
+    const done = await guard.save(async (expect) => {
+      await $fetch(`/api/org/money/schedules/${first.id}`, { method: "PATCH", body: { orgId: props.orgId, ...body, ...(expect ? { expect } : {}) } });
+      return {};
+    });
     recordOpen.value = false;
     endOpen.value = false;
-    emit("changed");
+    if (done) emit("changed");
   } catch (e: any) {
     toast.error(failureReason(e, "Failed to update the dues"));
   }

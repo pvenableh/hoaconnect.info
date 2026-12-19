@@ -21,6 +21,9 @@ interface Budget {
   adoptedOn: string | null;
   document: { title: string; fileId: string } | null;
   lines: BudgetLine[];
+  /** The budget row's stamp; a line edit restamps it. */
+  dateUpdated: string | null;
+  startedFrom?: string | null;
 }
 interface Answer {
   year: number;
@@ -99,6 +102,20 @@ watch(budget, (b, was) => {
   if (b?.id !== was?.id) editing.value = false;
 });
 
+// Presence while the table is in edit mode, and the save-time check on the
+// budget row (docs/spec-presence.md §3): "Review theirs" copies the typed
+// figures and rereads.
+const { others: editors } = useEditingPresence("budgets", () => budget.value?.id ?? null, editing, () => selectedOrgId.value);
+let typed: BudgetLine[] = [];
+const guard = useSaveGuard({
+  reload: async () => {
+    editing.value = false;
+    await refresh();
+  },
+  mine: () => typed.map((l) => `${l.kind} ${l.category}: ${l.amount}`).join("\n"),
+});
+watch(() => budget.value?.dateUpdated, (d) => (guard.stamp.value = d ?? null), { immediate: true });
+
 const start = (from: BudgetSource) =>
   saving.run(from, async () => {
     if (!data.value) return;
@@ -122,10 +139,15 @@ const start = (from: BudgetSource) =>
 
 /** The write and the reread; a refusal is thrown, so the caller shows it over what was typed. */
 async function write(id: string, lines: BudgetLine[], reason?: string) {
-  const res = await $fetch<{ changed: number; recorded: boolean | null }>(`/api/org/money/budgets/${id}`, {
-    method: "PATCH",
-    body: { orgId: selectedOrgId.value, lines, ...(reason ? { reason } : {}) },
-  });
+  typed = lines;
+  const res = await guard.save((expect) =>
+    $fetch<{ changed: number; recorded: boolean | null; date_updated: string | null }>(`/api/org/money/budgets/${id}`, {
+      method: "PATCH",
+      body: { orgId: selectedOrgId.value, lines, ...(reason ? { reason } : {}), ...(expect ? { expect } : {}) },
+    })
+  );
+  // "Review theirs" reread it; nothing was saved.
+  if (!res) return;
   await refresh();
   editing.value = false;
   if (res.recorded === false) toast.warning("Saved, but the Community Ledger didn't record the change.");
@@ -233,6 +255,7 @@ const selectClass = "px-3 py-2 border rounded-md bg-background text-sm";
               Budget PDF
             </a>
             <NuxtLink v-if="adopted" :to="buildOrgPath('/ledger')" class="text-sm underline t-text-muted">Changes in the Community Ledger</NuxtLink>
+            <AppEditingPresence v-if="editing" :others="editors" class="ml-auto" />
             <AppButton v-if="canWrite && !adopted && !editing" variant="outline" size="sm" class="ml-auto" data-testid="budget-edit" @click="editing = true">
               <Icon name="lucide:pencil" class="w-4 h-4 mr-1.5" /> Edit
             </AppButton>
@@ -245,6 +268,7 @@ const selectClass = "px-3 py-2 border rounded-md bg-background text-sm";
           v-model:open="adoptOpen"
           :org-id="selectedOrgId!"
           :budget-id="budget.id"
+          :date-updated="budget.dateUpdated"
           :today="data.today"
           :reports-on="data.reportsOn"
           @adopted="refresh()"

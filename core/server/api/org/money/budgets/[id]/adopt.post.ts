@@ -10,6 +10,9 @@
  * adopted one is not adopted again (409). The report's id comes from the
  * budget, so a double press or a retry after a failure files one report, with
  * the PDF last sent.
+ *
+ * `expect_date_updated` (the budget's stamp the sheet opened with) is the
+ * save-time check: a budget whose lines changed since answers 409 `changed`.
  */
 import { createHash } from "node:crypto";
 import { updateItem } from "@directus/sdk";
@@ -19,6 +22,7 @@ import { buildFinancialReportPublishedEntry } from "#core/shared/ledger/entries"
 import { isRecordNotUnique } from "#core/shared/funds/dedupe";
 import { requireAnyModule, requireModule } from "#core/server/utils/addons";
 import { REPORT_FIELDS, recordReportEntry, storeFinancialReportFile, subjectOf } from "#core/server/utils/financial-reports";
+import { assertUnchanged } from "#core/server/utils/assert-unchanged";
 import { budgetById, budgetFundId, budgetOut, fundNameOf, ownersSeeFund, readBudgetContext, requireBudgetWriter, yearLabelOf } from "#core/server/utils/budgets";
 
 const field = (parts: Array<{ name?: string; data: Buffer }>, name: string): string | undefined => {
@@ -46,6 +50,9 @@ export default defineEventHandler(async (event) => {
   const current = budgetOut(ctx, budget);
   if (current.state === "adopted") throw createError({ statusCode: 409, message: "This budget is already adopted." });
   if (!current.lines.length) throw createError({ statusCode: 400, message: "Add at least one line before adopting." });
+  if (parts.some((p) => p.name === "expect_date_updated")) {
+    await assertUnchanged("budgets", id, { date_updated: field(parts, "expect_date_updated") ?? null });
+  }
 
   const day = z.string().date().safeParse(field(parts, "adopted_on") ?? ctx.today);
   if (!day.success) throw createError({ statusCode: 400, message: "Use a date like 2026-11-18." });
