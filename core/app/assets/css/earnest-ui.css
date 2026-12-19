@@ -1717,6 +1717,30 @@ html.theme-app [data-sonner-toast][data-styled='true']:not([data-rich-colors='tr
 		background-color: var(--theme-bg-elevated);
 	}
 }
+/* The Toaster runs sonner's light theme whatever the appearance, so in the dark
+   its parts kept light colours on the dark pane: the description #3f3f3f
+   (about 1.6:1), the action button a white chip, the cancel and close buttons
+   faint or white. They take the theme's roles here, in both modes; the action
+   button is the primary ink, dimmed in the dark as the primary button is. */
+html.theme-app [data-sonner-toast][data-styled='true']:not([data-rich-colors='true']) [data-description] {
+	color: var(--theme-text-secondary);
+}
+html.theme-app [data-sonner-toast][data-styled='true']:not([data-rich-colors='true']) [data-button] {
+	background: var(--theme-text-primary);
+	color: var(--theme-text-inverse);
+}
+html.theme-app.dark [data-sonner-toast][data-styled='true']:not([data-rich-colors='true']) [data-button] {
+	background: color-mix(in srgb, var(--theme-text-primary) 85%, var(--theme-bg-elevated));
+}
+html.theme-app [data-sonner-toast][data-styled='true']:not([data-rich-colors='true']) [data-cancel] {
+	color: var(--theme-text-primary);
+	background: color-mix(in srgb, var(--theme-text-primary) 10%, transparent);
+}
+html.theme-app [data-sonner-toast]:not([data-rich-colors='true']) [data-close-button] {
+	color: var(--theme-text-primary);
+	background: var(--theme-bg-elevated);
+	border-color: color-mix(in srgb, var(--theme-text-primary) 14%, transparent);
+}
 
 /* ---- The way back out of Messages (roster "‹ Members", thread "‹ Messages") --
    An outline AppButton dressed as header chrome: the header circles' tint,
