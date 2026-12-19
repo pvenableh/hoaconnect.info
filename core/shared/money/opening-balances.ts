@@ -602,3 +602,45 @@ export function planSummary(t: BalancePlan["totals"], credits: number): string {
   if (credits) parts.push(`${credits} ${credits === 1 ? "credit" : "credits"} ${usd(t.creditCents)}`);
   return parts.join(" · ");
 }
+
+// ── The board's card ───────────────────────────────────────────────────────
+
+/** The list's own note, out of a line's reason ("Balance on Jan 1, 2026, from … HOA Connect: missed Q4" → "missed Q4"). */
+export function reasonNote(reason: string | null | undefined): string | null {
+  const m = /^(?:Balance|Credit) on [^,]+, \d{4}, from the association's records before HOA Connect(?:: ([\s\S]*))?$/.exec(String(reason ?? "").trim());
+  if (!m) return reason ? String(reason).trim() || null : null;
+  return m[1]?.trim() || null;
+}
+
+/** One line of an opening list, as the board reads it before deciding. */
+export interface OpeningBatchLine {
+  home: string;
+  owner: string | null;
+  fund: string | null;
+  /** What the home owes (or the credit), fees apart; always positive. */
+  cents: number;
+  feesCents: number;
+  credit: boolean;
+  note: string | null;
+}
+
+/** A list's stored lines (opening_adjustments of one approval) for its card, by home number. */
+export function openingBatchLines(rows: ReadonlyArray<Record<string, any>>): OpeningBatchLine[] {
+  const toCents = (v: unknown) => Math.round((Number(v) || 0) * 100);
+  return rows
+    .map((r) => {
+      const amount = toCents(r.amount);
+      const member = r.member && typeof r.member === "object" ? r.member : null;
+      const owner = member ? [member.first_name, member.last_name].filter(Boolean).join(" ").trim() || null : null;
+      return {
+        home: String((r.unit && typeof r.unit === "object" ? r.unit.unit_number : null) ?? "").trim(),
+        owner,
+        fund: amount < 0 ? null : (r.fund && typeof r.fund === "object" ? r.fund.name : null) ?? "Operating",
+        cents: Math.abs(amount),
+        feesCents: toCents(r.fees_amount),
+        credit: amount < 0,
+        note: reasonNote(r.reason),
+      };
+    })
+    .sort((a, b) => a.home.localeCompare(b.home, undefined, { numeric: true }));
+}

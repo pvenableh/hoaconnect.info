@@ -53,6 +53,7 @@ import { orgName } from "./org-name";
 import type { H3Event } from "h3";
 import { approvalClientKey, isRecordNotUnique } from "#core/shared/funds/dedupe";
 import { ANY_APPROVAL_MODULE, kindVisible, modulesForKind } from "#core/shared/money/approval-modules";
+import { withdrawItemNotifications } from "./notify";
 
 export type ApprovalKind = "spend" | "void" | "waive" | "move" | "transfer" | "opening" | "credit" | "refund" | "plan";
 export type StoredState = "pending" | "approved" | "rejected" | "cannot_approve" | "superseded";
@@ -628,6 +629,16 @@ export async function amendRound(orgId: string, approval: ApprovalRow, editor: s
 export async function supersede(approval: ApprovalRow | null, now: string): Promise<void> {
   if (!approval || !isOpen(approval.state)) return;
   await getTypedDirectus().request(updateItem("money_approvals" as any, approval.id, { state: "superseded", decided_at: now } as any));
+  await retireApprovalNotices(approval.id, approval.requested_by);
+}
+
+/**
+ * An approval closed without a decision (withdrawn, replaced, its subject gone): nobody is asked
+ * any more, so every unread notice about it is archived but the asker's. Call it as the approval
+ * closes, before any notice that answers the close is sent.
+ */
+export async function retireApprovalNotices(approvalId: string, requestedBy: string | null | undefined): Promise<void> {
+  await withdrawItemNotifications("money_approvals", approvalId, requestedBy ? [requestedBy] : []);
 }
 
 /** The open approvals of one kind on an expense. */

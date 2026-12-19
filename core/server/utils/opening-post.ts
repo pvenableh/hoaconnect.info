@@ -27,6 +27,7 @@ import { orgName } from "./org-name";
 import type { ApprovalRow, ApprovalView, DecisionRow, SettleResult } from "./money-approvals";
 import { closePaidAheadBatch, openingBatchOf, postOpeningBatch } from "./paid-ahead";
 import { batchHomes, batchTotal } from "#core/shared/money/paid-ahead";
+import { retireApprovalNotices } from "./money-approvals";
 
 const rows = async (collection: string, query: Record<string, unknown>): Promise<any[]> =>
   ((await getTypedDirectus().request((readItems as any)(collection, query))) ?? []) as any[];
@@ -164,6 +165,7 @@ export async function settleOpening(input: {
   const [row] = adjId ? await rows("opening_adjustments", { filter: { id: { _eq: adjId }, organization: { _eq: orgId } }, fields: ["id", "status", "requested_by"], limit: 1 }) : [];
   if (!row || row.status !== "proposed") {
     await d.request(updateItem("money_approvals" as any, approval.id, { state: "superseded", decided_at: now } as any));
+    await retireApprovalNotices(approval.id, approval.requested_by);
     return { state: "superseded", ledger: null };
   }
   const approved = view.state === "approved";

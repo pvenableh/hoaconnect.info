@@ -10,6 +10,7 @@ import { updateItem } from "@directus/sdk";
 import { z } from "zod";
 import { fromWorksheet, readOpening, refuseOpening, requireOpeningWrite } from "#core/server/utils/opening";
 import { openingBatchOf } from "#core/shared/money/paid-ahead";
+import { retireApprovalNotices } from "#core/server/utils/money-approvals";
 
 const body = z.object({ orgId: z.string().min(1, "orgId is required") }).strict();
 
@@ -38,6 +39,9 @@ export default defineEventHandler(async (event) => {
   const now = new Date().toISOString();
   const d = getTypedDirectus();
   await d.request(updateItem("opening_adjustments" as any, adj.id, { status: "withdrawn" } as any));
-  if (adj.approvalId) await d.request(updateItem("money_approvals" as any, adj.approvalId, { state: "superseded", decided_at: now } as any));
+  if (adj.approvalId) {
+    await d.request(updateItem("money_approvals" as any, adj.approvalId, { state: "superseded", decided_at: now } as any));
+    await retireApprovalNotices(adj.approvalId, adj.requestedBy);
+  }
   return { withdrawn: true };
 });

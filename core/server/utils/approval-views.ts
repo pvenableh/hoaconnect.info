@@ -15,6 +15,7 @@ import { openLateFeesTotal, type LateFeeFacts } from "#core/shared/money/charge-
 import { namesByUser } from "#core/shared/members/display-name";
 import { adjustmentOf, openingDocumentLabel, openingPhraseOf } from "#core/shared/money/opening";
 import { batchAmount, batchHomes, batchPhrase, openingBatchOf } from "#core/shared/money/paid-ahead";
+import { openingBatchLines } from "#core/shared/money/opening-balances";
 import { creditAskOf, creditPhrase, refundAskOf, refundPhrase } from "./approval-execute";
 
 const person = (id: string, names: Map<string, string>, seats: readonly Seat[]) => {
@@ -317,6 +318,24 @@ export async function describeApprovals(
   const { seats, decisions, expenseById, chargeById, transferById, openingById, askedById, feesByCharge, householdName, names } = g;
   // Payment plans are read only when the list holds one (7.1b).
   const plans = approvals.some((a) => a.kind === "plan") ? await (await import("./payment-plans")).planSubjectsFor(orgId, approvals) : null;
+  // An opening list's lines, home by home, so the board sees what it approves: read only when the list holds one.
+  const batchIds = approvals.filter((a) => a.kind === "opening" && openingBatchOf(a.lines)).map((a) => a.id);
+  const batchLines = new Map<string, any[]>();
+  if (batchIds.length) {
+    const rows = ((await getTypedDirectus()
+      .request(
+        readItems("opening_adjustments" as any, {
+          filter: { approval: { _in: batchIds }, organization: { _eq: orgId } } as any,
+          fields: ["approval", "amount", "fees_amount", "reason", "fund.name", "unit.unit_number", "member.first_name", "member.last_name"] as any,
+          limit: -1,
+        })
+      )
+      .catch(() => [])) ?? []) as any[];
+    for (const r of rows) {
+      const id = String(r.approval?.id ?? r.approval ?? "");
+      batchLines.set(id, [...(batchLines.get(id) ?? []), r]);
+    }
+  }
   // A one-seat board's credit waits on the HOA Admins (Decided 13); the list read has them already.
   const standIns = list ? hoaAdminIdsOf(list.members) : await loadStandIns(orgId, approvals, seats);
 
@@ -374,7 +393,7 @@ export async function describeApprovals(
               kind: adj.kind,
               phrase: batch ? batchPhrase(batch, null) : openingPhraseOf(adj, { fund: o.fund?.name ?? null, household }),
               amount: batch ? batchAmount(batch) / 100 : (adj.amountCents + adj.feesCents) / 100,
-              ...(batch ? { homes: batchHomes(batch) } : {}),
+              ...(batch ? { homes: batchHomes(batch), lines: openingBatchLines(batchLines.get(a.id) ?? []) } : {}),
               reason: adj.reason,
               documentId: adj.documentId,
               documentLabel: openingDocumentLabel(adj),

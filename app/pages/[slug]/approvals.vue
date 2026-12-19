@@ -23,6 +23,7 @@
  * approval with who has decided; j / k move, Enter decides, as in W5.5.
  */
 import type { TransferKind } from "#core/shared/funds/bank-move";
+import type { OpeningBatchLine } from "#core/shared/money/opening-balances";
 import { approvalHeadline, closedOnCharge } from "#core/shared/money/approval-headline";
 import { approvalAge, orderApprovals } from "#core/shared/money/approval-order";
 import { LIST_KEYS, stepRow } from "#core/shared/shortcuts";
@@ -57,7 +58,7 @@ interface ApprovalItem {
   subject:
     | (ApprovalPlanSubject & { phrase: string })
     | { type: "credit" | "refund"; id: string; phrase: string; amount: number | null; applyNow?: boolean; execution: { executedAt: string | null; error: string | null } }
-    | { type: "opening"; id: string; kind: string; phrase: string; amount: number | null; reason: string | null; documentId: string | null; documentLabel: string; status: string | null }
+    | { type: "opening"; id: string; kind: string; phrase: string; amount: number | null; reason: string | null; documentId: string | null; documentLabel: string; status: string | null; homes?: number; lines?: OpeningBatchLine[] }
     | { type: "transfer"; id: string; transferKind: TransferKind; from: string | null; to: string | null; amount: number | null; reason: string | null; status: string | null }
     | { type: "expense"; id: string; title: string; vendor: string | null; amount: number | null; status: string | null; paid_without_approval: boolean }
     | {
@@ -312,6 +313,7 @@ useShortcuts([
               </div>
             </div>
 
+            <FinanceApprovalOpeningLines v-if="open.subject?.type === 'opening' && open.subject.lines?.length" :lines="open.subject.lines" />
             <FinanceApprovalPlan v-if="open.subject?.type === 'plan'" :key="open.id" :subject="open.subject" :org-id="selectedOrgId" :can-change="canChangePlan(open)" @changed="refresh()" />
             <FinanceApprovalBody :approval="open" :viewer-id="user?.id" heading />
             <FinanceApprovalCarryOut :key="open.id" :approval="open" :org-id="selectedOrgId" @retried="refresh()" />

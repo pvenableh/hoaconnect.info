@@ -7,7 +7,7 @@
  */
 import { describe, expect, it } from "vitest";
 import {
-  alreadyBroughtForward, balancePlanKey, entriesFromImport, netBroughtForward, planBalances, readBalanceGrid, type BalanceEntry,
+  alreadyBroughtForward, balancePlanKey, entriesFromImport, netBroughtForward, planBalances, readBalanceGrid, type BalanceEntry, openingBatchLines, reasonNote,
 } from "#core/shared/money/opening-balances";
 import { paidAheadHomes } from "#core/shared/money/paid-ahead";
 import { broughtForwardProposals } from "#core/shared/bank/into-books";
@@ -294,3 +294,26 @@ describe("books rule 24", () => {
     expect(openingBalancesRule({ ...rows, invitations: [{ id: "i2", email: "ana@x.test", date_created: "2027-02-01T10:00:00Z" }] }).failures).toEqual([]);
   });
 });
+
+describe("the board's card", () => {
+  it("reads the list's note out of a line's reason", () => {
+    expect(reasonNote("Balance on Jan 1, 2026, from the association's records before HOA Connect: Missed Q4 dues")).toBe("Missed Q4 dues");
+    expect(reasonNote("Credit on Jan 1, 2026, from the association's records before HOA Connect")).toBeNull();
+    expect(reasonNote("Settled with the accountant")).toBe("Settled with the accountant");
+    expect(reasonNote(null)).toBeNull();
+  });
+
+  it("lists each home's line by home number, a credit with no fund", () => {
+    const lines = openingBatchLines([
+      { amount: "-40.00", fees_amount: "0", reason: "Credit on Jan 1, 2026, from the association's records before HOA Connect: Paid January early", fund: null, unit: { unit_number: "202" }, member: { first_name: "Cole", last_name: "Coowner" } },
+      { amount: "125.50", fees_amount: "15.00", reason: "Balance on Jan 1, 2026, from the association's records before HOA Connect: Missed Q4 dues", fund: null, unit: { unit_number: "10" }, member: { first_name: "Olive", last_name: "Owner" } },
+      { amount: "30", fees_amount: null, reason: "Balance on Jan 1, 2026, from the association's records before HOA Connect", fund: { name: "Reserve" }, unit: { unit_number: "9" }, member: null },
+    ]);
+    expect(lines).toEqual([
+      { home: "9", owner: null, fund: "Reserve", cents: 3000, feesCents: 0, credit: false, note: null },
+      { home: "10", owner: "Olive Owner", fund: "Operating", cents: 12550, feesCents: 1500, credit: false, note: "Missed Q4 dues" },
+      { home: "202", owner: "Cole Coowner", fund: null, cents: 4000, feesCents: 0, credit: true, note: "Paid January early" },
+    ]);
+  });
+});
+
