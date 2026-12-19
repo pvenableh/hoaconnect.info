@@ -1,6 +1,6 @@
 # Plan — Community, made simple
 
-> Drafted 2026-12-18 on `main` at `48efe017`. Status: **ready to run; every §6 question is decided.** Phase 1 may run beside the Liquid Glass v2 plan; Phases 2 and 3 wait for it (§7).
+> Drafted 2026-12-18 on `main` at `48efe017`. Status: **built** (2026-12-18; packages 1.1 to 3.3, see §8 As built). Phase 1 ran beside the Liquid Glass v2 plan; Phases 2 and 3 after its P10 (§7).
 > Written to be run by a conductor session that hands each package to a nested session (§7).
 >
 > Companions: [spec-capability-nav.md](spec-capability-nav.md) (the registry every nav surface reads),
@@ -217,3 +217,71 @@ You are the conductor for docs/plan-community-simple.md. Read it, then run Phase
 ```
 You are the conductor for docs/plan-community-simple.md. Confirm docs/plan-liquid-glass-v2.md shows P10 done, read docs/spec-community-simple.md, then run packages 2.1 to 3.3 in order, each in its own nested session, on local main, never pushing.
 ```
+
+---
+
+## 8. As built (2026-12-18)
+
+All eleven packages are on local `main` (Phase 1 merged through `03792e96`, Phase 2 and 3 packages merged one by one,
+the last at `8f2b38f2`). 3.3 ran the full suite and typecheck once and walked five roles on the dev server
+(commits on branch `claude/cs-3-3-review-473cbc`). Each earlier package ran only its own route checks (§7.2).
+
+### 8.1 Per package
+
+| # | Commit | Verified | Not verified |
+|---|---|---|---|
+| 1.1 | `a41be6f7` | Spec written from the code ([spec-community-simple.md](spec-community-simple.md)); open points §7 there, each taken on its recommendation | Nothing was run (by design) |
+| 1.2 | `ce5b4a13` | The four `director/sessions` routes no longer call `requireAiAccess`. 3.3: with payments-test's Director switched **off**, the treasurer (a seat, not an admin) lists rooms (`GET …/sessions` 200), sees Start meeting on the board meeting's row, and in Plan with the assistant gets Draft disabled with "Drafting with the assistant is off for you. Ask an administrator to turn it on in Setup › Features." (no link, since a seat cannot open Setup). Convene the board stays enabled. Switch put back on | Starting a room with the Director off (3.3 did not create a session row). The test `ai-features.test.ts` still expected the AI gate on the session routes: fixed in 3.3 |
+| 1.3 | `b173a5ac` | 3.3: Members › Board still edits as the demo admin (Add Board Position and Change office sheets open, nothing saved); Setup › Board & terms lands on `/board` | Add / change office / end term were not saved again in 3.3 (1.3 walked them) |
+| 2.1 | `f9245342` | Tab strip and `NAV_TABS`/`tabsOf`; nav tests in the full suite | |
+| 2.2 | `53b71f3d`, `cdc95a57` | 3.3: Decisions › Ideas · Open votes · Closed for every role; `/ideas` → `/polls?tab=ideas`; Ideas switch off hides the Ideas tab (and `?tab=ideas` falls back to Open votes); Decisions switch off leaves Ideas alone | "Put to a vote" pre-fill was not re-walked in 3.3 |
+| 2.3 | `3e3619b9` | 3.3: Library tabs per role (admin four, everyone else three, no Files); `/rules`, `/governing`, `/admin/files` redirect by role, cold load and client; Governing off or Rules off hides that tab. The typecheck failed on `LibraryBar.vue` (a route object passed to a string prop): fixed in 3.3 | Clicking a house-rule search hit after the fix (no house rules in payments-test to hit; covered by the typecheck) |
+| 2.4 | `6b8387c7` | 3.3: Board › Roster · Who handles what · Ledger for every role; `/responsibilities`, `/admin/responsibilities`, `/ledger`, `/admin/ledger` land on their tab for admin and seat | |
+| 2.5 | `15b5d51a` | 3.3: `/admin/boardroom` → admin `/admin/meetings?plan=1` (query kept, cold load), seat `/meetings?plan=1`; seat's member Meetings shows Start meeting and RSVP; owner and tenant see RSVP only and `?plan=1` opens nothing for them; Presentations tab only for the admin | The live room and decision record were not walked in 3.3: drafting spends credits and 2.5 already walked a room. 2.5's walk data stays in payments-test (a saved, unposted minutes draft and one ended session row) |
+| 3.1 | `dc2b1e3d` | 3.3: rail, phone sheet (375 px, the page title's menu) and Spotlight agree for all five roles; see §8.2 | |
+| 3.2 | `9586b46e` | 3.3: Today's Next meeting card for the demo admin (date, Agenda → the agenda editor), the payments-test seat (Agenda → `/meetings`), the demo manager (date and Agenda, no Join); none for owner and tenant (they have the RSVP card) | Join on the card while a room is live (no room was started). The payments-test manager gets no card: its only meeting is board-only and that manager works billing alone, so the audience rule leaves them out, as intended |
+| 3.3 | `48358250`, `e8b58c0a`, this doc | Suite: 4 failed / 15,492 passed before the fixes, all 4 in `ai-features.test.ts` (1.2); that file passes after. Typecheck: 1 error (`LibraryBar.vue`, 2.3) before, 0 after | The full suite was not re-run after the fixes (only the fixed file) |
+
+### 8.2 The walk, per role
+
+Sign-ins: admin = demo (Harborview Lofts) admin; seat = payments-test treasurer; owner = payments-test owner;
+manager = payments-test manager and demo-manager; tenant = demo-tenant (from `core/shared/demo/scenario.ts`; 1033 Lenox
+was not used).
+
+| Role | Community pages (rail = phone sheet) | Spotlight | Old URLs | Today card |
+|---|---|---|---|---|
+| Admin (demo) | Meetings, Decisions, Email, Library, Board, Pages | Finds each page and each tab by name ("Board › Ledger", "Library › Files") | All land on the right page and tab | Shown |
+| Seat (payments-test) | Meetings, Decisions, Library, Board | As admin, without Email and Files | All right; `/admin/files` → Library | Shown |
+| Manager (payments-test) | Meetings, Decisions, Library, Board (phone: under More, as there is no Community slot) | Right | As owner | None (see 3.2) |
+| Manager (demo) | Meetings, Decisions, Email, Library, Board | not checked | not checked | Shown, no Join |
+| Owner (payments-test) | Meetings, Decisions, Library, Board | Right | Right, except the two below | None |
+| Tenant (demo) | Meetings, Decisions, Library, Board, Pages | Right | Right, except the two below | None |
+
+Feature switches (demo, as admin): Ideas, Decisions, Governing Documents and Rules were each switched off, the tab
+checked, and switched back on. All four were back on at the end.
+
+### 8.3 Open for Peter
+
+1. **The decision record was not walked.** Drafting a plan spends assistant credits, so no plan was drafted and no
+   decision record recorded in 3.3.
+2. **Back leaves the page, not the tab.** `AppTabStrip` uses `router.replace` (like `useTabQuery`), so a tab is
+   shareable and survives refresh, but Back does not step between tabs. Plan §3 said "the back button works"; say if
+   tabs should push history instead.
+3. **Managers now see Meetings, Decisions, Library and Board** on the rail through their resident entries, even with
+   no grant for those areas (3.1 flagged it; confirmed on payments-test's billing-only manager). Their Board tab shows
+   the Ledger. Say if a manager without a grant should not see these.
+4. **Demo leftovers:** two archived test board terms for Tessa Tenant (Members › Board, Past), the "Quiet hours"
+   house rule, and the demo Director audience, which may have been reset when it was switched off and on in an
+   earlier package. 3.3 also switched payments-test's Director off and on: check its audience is still as you want it.
+5. **A resident on an old admin link lands on Library.** An owner or tenant opening `/admin/boardroom` or
+   `/admin/responsibilities` goes to `/documents` (the `admin-or-board` / `nav-gate` fallback, unchanged from before),
+   not Meetings or Board › Who handles what. Residents never had those pages, so it is left as is.
+6. **"Off for you" when the whole community has it off.** With the Director off community-wide, a seat reads
+   "Drafting with the assistant is off for you." Spec §5.1 asked to tell "the community has it off" from "you are not
+   in the audience"; 1.2 kept one sentence. A wording change only.
+7. **Library's description says "and files"** in Spotlight for people who have no Files tab (seat, owner, tenant).
+8. **The old names find nothing in Spotlight:** "board room" and "convene" return no destination. Worth a keyword on
+   Meetings if people still say Board Room.
+9. **Found in passing, not this plan:** Spotlight's meeting records show the UTC date (the 7 pm Dec 23 meeting reads
+   "2026-12-24"; `search-reads.ts`); the admin Meetings page's "The year in meetings" chart draws on a white panel in
+   dark mode.
