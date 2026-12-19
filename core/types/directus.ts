@@ -3400,6 +3400,8 @@ export interface HoaThreadFollow {
 	last_actor?: DirectusUser | string | null;
 	/** @description When this person last opened the thread. */
 	last_read_at?: string | null;
+	/** @description The newest comment this person may read mentioned them. Cleared on read and by the next comment that does not. */
+	mentioned?: boolean;
 }
 
 export interface HoaThread {

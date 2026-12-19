@@ -22,8 +22,9 @@ export function inboxIcon(row: Pick<InboxRow, "kind" | "collection">): string {
   return (row.collection && RECORD_ICONS[row.collection]) || "lucide:message-circle";
 }
 
-/** "Dana replied"; a room with no one named says what it is. */
-export function inboxLine(row: Pick<InboxRow, "kind" | "actor">): string {
+/** "Dana replied" or "Dana mentioned you"; a room with no one named says what it is. */
+export function inboxLine(row: Pick<InboxRow, "kind" | "actor" | "mentioned">): string {
+  if (row.kind === "record" && row.mentioned && row.actor !== "You") return row.actor ? `${row.actor} mentioned you` : "Mentioned you";
   if (row.kind === "record") return row.actor ? `${row.actor} replied` : "New reply";
   return row.kind === "dm" ? "Direct message" : "Board only";
 }
