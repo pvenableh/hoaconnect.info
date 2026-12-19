@@ -135,13 +135,7 @@ const showChromeTitle = computed(() => hasOutlet.value && titleCollapsed.value &
 // width follows the face it measures. The bar renders before the page on the
 // server, so a cold load shows the switcher and swaps once, instantly, at
 // hydration; after that every swap animates.
-const { pageBack } = usePageTitle();
-const backTarget = computed(() => {
-  if (!hasOutlet.value) return null;
-  if (pageTitle.value.backTo) return { to: pageTitle.value.backTo, label: pageTitle.value.backLabel || "Back" };
-  const b = pageBack.value;
-  return b && b.path === route.path ? { to: b.to, label: b.label } : null;
-});
+const backTarget = useBackTarget();
 const shownBack = ref<{ to: string; label: string } | null>(null);
 const leadPhase = ref<"idle" | "out" | "in">("idle");
 let leadReady = false;

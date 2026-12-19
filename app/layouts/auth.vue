@@ -17,9 +17,10 @@ const { currentOrg, isAdmin, isBoardMember, memberType, selectedOrgId } =
 // the pre-paint script that stops dark-mode users seeing a white flash).
 useWorkspaceAppearance();
 
-// Drag from the left edge to go back, matching the pop transition the route
-// middleware already plays. No-ops in an installed PWA (iOS provides its own
-// and they would double up) and under reduced motion.
+// Drag from the left edge to go back, on a phone: the title, the strip and the
+// page (`data-swipe-follows`) follow the finger while the bar and the pill stay.
+// Goes where the bar's back capsule points. Off on iPhone/iPad and in installed
+// web apps (the system's own edge swipe would double up) and under reduced motion.
 useEdgeSwipeBack();
 
 // Route captured ONCE at setup. Never call useRoute() inside a computed getter —
@@ -242,6 +243,7 @@ onMounted(() => {
          headers), so the outlet stays hidden there, as Earnest's page does. -->
     <AppHeaderOutlet
       class="app-inspector-pad"
+      data-swipe-follows
       :title-menu="shell.compact && !!shell.current"
       @title-menu="openPageSheet(shell.shownList?.app.id)"
     />
@@ -251,6 +253,7 @@ onMounted(() => {
         v-if="shell.active && hasStrip"
         :key="shell.activeApp!"
         class="app-inspector-pad"
+        data-swipe-follows
         :title="shell.shownList!.app.label"
         :groups="floorGroups"
         :active-id="shell.current?.entry"
@@ -260,6 +263,7 @@ onMounted(() => {
     <main
       id="app-main"
       ref="main"
+      data-swipe-follows
       tabindex="-1"
       class="app-main flex-1"
       :class="[(shell.compact || shell.active) && 'app-main--dock-pad', immersive && 'min-h-0']"

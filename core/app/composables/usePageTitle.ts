@@ -123,6 +123,22 @@ export function usePageTitle() {
 }
 
 /**
+ * The page's way back: the title's `backTo`, else a `<BackLink>`'s, and only
+ * in the workspace (an outlet listening). The top bar's back capsule shows it
+ * (App/Nav.vue) and the phone's edge swipe goes to it (useEdgeSwipeBack).
+ */
+export function useBackTarget() {
+  const { pageTitle, pageBack, hasOutlet } = usePageTitle();
+  const route = useRoute();
+  return computed<{ to: string; label: string } | null>(() => {
+    if (!hasOutlet.value) return null;
+    if (pageTitle.value.backTo) return { to: pageTitle.value.backTo, label: pageTitle.value.backLabel || "Back" };
+    const b = pageBack.value;
+    return b && b.path === route.path ? { to: b.to, label: b.label } : null;
+  });
+}
+
+/**
  * useTitleCollapse — flips `collapsed` as the page scrolls under the sticky
  * chrome. Mounted once, by the workspace layout.
  *

@@ -33,6 +33,7 @@ import {
   type NavOrder,
 } from "#core/shared/nav/page-transition";
 import { transitionOrder } from "#core/shared/nav/registry";
+import { EDGE_SWIPE_STATE } from "#core/shared/nav/edge-swipe";
 
 const NAV_ORDER: NavOrder = {
   admin: transitionOrder("admin"),
@@ -81,6 +82,16 @@ export default defineNuxtRouteMiddleware((to, from) => {
     // New (or re-pushed) path → push.
     direction = "forward";
     if (stack[stack.length - 1] !== toPath) stack.push(toPath);
+  }
+
+  // The phone's edge swipe has already slid the page away under the finger
+  // (useEdgeSwipeBack): its navigation cuts, and the swipe plays the arrival.
+  // The direction stack above is still kept.
+  const swiped = useState<boolean>(EDGE_SWIPE_STATE, () => false);
+  if (swiped.value) {
+    swiped.value = false;
+    name.value = PAGE_CUT;
+    return;
   }
 
   if (

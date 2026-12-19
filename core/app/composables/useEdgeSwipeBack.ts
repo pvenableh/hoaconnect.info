@@ -1,44 +1,51 @@
-// Drag from the left edge to go back.
+// Drag from the left edge to go back, on a phone — the page follows the finger.
 //
-// This completes the app's back story. The push/pop transition already makes
-// "forward" slide left and "back" slide right (page-transition.global.ts), so
-// the gesture is just the direct-manipulation way to do what the browser Back
-// button does — and because it routes through router.back(), it unwinds the same
-// visited-path stack and plays the same pop transition. One model, three ways in.
+// As on iOS: the top bar and the app pill stay where they are, and the page
+// under them (its large title, its strip and its content: whatever carries
+// `data-swipe-follows`, app/layouts/auth.vue) moves with the finger. Let go past
+// a third of the screen, or flick, and it slides the rest of the way out and the
+// page behind arrives from the left; short of that it springs back.
 //
-// TWO THINGS IT DELIBERATELY DOES NOT DO:
+// WHERE IT GOES (core/shared/nav/edge-swipe.ts `swipeTarget`): the page's own
+// way back, which the top bar's back capsule shows (useBackTarget: one level
+// up), through history when that is the entry behind this one; with no back
+// target, the browser's Back, as before. Either way the route middleware's
+// direction stack sees a pop.
 //
-// 1. It does not run in an installed PWA. iOS already provides a native
-//    edge-swipe there and it cannot be disabled, so ours would fire alongside it
-//    and pop two entries for one gesture.
-// 2. It does not run under reduced motion. The gesture IS the animation; a user
-//    who asked for less movement still has the Back button.
+// WHERE IT RUNS (`edgeSwipeAllowed`): a phone held by a finger. Not on iPhone or
+// iPad: Safari and installed iOS web apps both have their own edge swipe, which
+// a page cannot turn off, so ours would run alongside it and go back twice. Not
+// in another installed web app, for the same reason. Not under reduced motion:
+// the gesture is the animation, and Back is still there.
 //
-// It also stays out of the way of horizontal content: the gesture must start
-// within EDGE_PX of the left edge, and it aborts if the touch began inside
-// something that scrolls sideways (a table, a carousel, the sub-nav).
+// IT STAYS OUT OF THE WAY: it starts only within EDGE_PX of the left edge, not
+// inside something that scrolls sideways (a table, a carousel, a strip), not
+// while a sheet, dialog or slide-over is open, and it gives the touch back to
+// the page the moment the drag reads as up/down. Only once it has claimed a
+// sideways drag does it stop the page scrolling (a non-passive touchmove,
+// attached for that touch alone, so every other touch keeps the fast path).
 
-/** How close to the left edge a drag must start, in px. */
-const EDGE_PX = 24;
-/** How far it must travel before we treat it as a back gesture. */
-const COMMIT_PX = 70;
-/** …or how fast, in px/ms, for a flick. */
-const COMMIT_VELOCITY = 0.45;
+import { DURATION, prefersReducedMotion, transition as motionTransition } from "#core/shared/motion";
+import {
+  EDGE_PX,
+  EDGE_SWIPE_STATE,
+  dragAxis,
+  edgeSwipeAllowed,
+  shouldCommit,
+  swipeTarget,
+  type SwipeTarget,
+} from "#core/shared/nav/edge-swipe";
 
-function isStandalone(): boolean {
-  if (!import.meta.client) return false;
-  return (
-    window.matchMedia?.("(display-mode: standalone)").matches ||
-    // iOS Safari's non-standard flag, which is what actually reports installed
-    // state on the platform this matters for.
-    (navigator as unknown as { standalone?: boolean }).standalone === true
-  );
+function isIOS(): boolean {
+  const ua = navigator.userAgent;
+  // iPadOS reports a Mac; a Mac has no touch points.
+  return /iPad|iPhone|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
 }
 
-function prefersReduced(): boolean {
+function isStandalone(): boolean {
   return (
-    import.meta.client &&
-    !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
+    !!window.matchMedia?.("(display-mode: standalone)").matches ||
+    (navigator as unknown as { standalone?: boolean }).standalone === true
   );
 }
 
@@ -55,67 +62,201 @@ function startedInHorizontalScroller(target: EventTarget | null): boolean {
   return false;
 }
 
+/** A sheet, dialog or slide-over is up: the edge is not the page's. */
+function overlayOpen(): boolean {
+  for (const el of document.querySelectorAll<HTMLElement>('[aria-modal="true"], [data-ai-sheet], .app-slide-over-stack:not([data-depth="0"])')) {
+    if (typeof el.checkVisibility === "function" && !el.checkVisibility()) continue;
+    return true;
+  }
+  return false;
+}
+
+const followers = () => [...document.querySelectorAll<HTMLElement>("[data-swipe-follows]")];
+const FOLLOW_PROPS = ["transform", "transition", "opacity", "box-shadow", "will-change"] as const;
+
+function pose(els: HTMLElement[], styles: Partial<Record<(typeof FOLLOW_PROPS)[number], string>>) {
+  for (const el of els) for (const [k, v] of Object.entries(styles)) el.style.setProperty(k, v);
+}
+function unpose(els: HTMLElement[]) {
+  for (const el of els) for (const k of FOLLOW_PROPS) el.style.removeProperty(k);
+}
+const SHADOW = "-10px 0 24px -12px rgb(0 0 0 / 0.25)";
+
 export function useEdgeSwipeBack() {
   if (!import.meta.client) return;
 
   const router = useRouter();
+  const route = useRoute();
+  const nuxtApp = useNuxtApp();
+  const backTarget = useBackTarget();
+  const swiping = useState<boolean>(EDGE_SWIPE_STATE, () => false);
+  const { isCompact, pointer } = useWidthClass();
 
   let startX = 0;
   let startY = 0;
-  let startTime = 0;
-  let tracking = false;
-  let committed = false;
+  let lastX = 0;
+  let lastT = 0;
+  let velocity = 0;
+  let axis: "x" | "y" | null = null;
+  let target: SwipeTarget = null;
+  let els: HTMLElement[] = [];
+  let busy = false; // a commit or a spring-back is still playing
+  let timers: ReturnType<typeof setTimeout>[] = [];
+
+  const later = (fn: () => void, ms: number) => timers.push(setTimeout(fn, ms));
+  function clearTimers() {
+    timers.forEach(clearTimeout);
+    timers = [];
+  }
+
+  function allowed() {
+    return edgeSwipeAllowed({
+      ios: isIOS(),
+      standalone: isStandalone(),
+      reducedMotion: prefersReducedMotion(),
+      compact: isCompact.value,
+      coarse: pointer.value === "coarse",
+    });
+  }
 
   function onTouchStart(e: TouchEvent) {
-    if (e.touches.length !== 1) return;
-    const t = e.touches[0];
+    if (busy || e.touches.length !== 1) return;
+    const t = e.touches[0]!;
     if (t.clientX > EDGE_PX) return;
-    if (startedInHorizontalScroller(e.target)) return;
-
-    tracking = true;
-    committed = false;
-    startX = t.clientX;
+    if (!allowed() || startedInHorizontalScroller(e.target) || overlayOpen()) return;
+    target = swipeTarget(backTarget.value?.to, (window.history.state as { back?: string | null } | null)?.back);
+    if (!target) return;
+    els = followers();
+    if (!els.length) return;
+    startX = lastX = t.clientX;
     startY = t.clientY;
-    startTime = e.timeStamp;
+    lastT = e.timeStamp;
+    velocity = 0;
+    axis = null;
+    window.addEventListener("touchmove", onTouchMove, { passive: false });
+    window.addEventListener("touchend", onTouchEnd);
+    window.addEventListener("touchcancel", onTouchCancel);
   }
 
   function onTouchMove(e: TouchEvent) {
-    if (!tracking || committed) return;
     const t = e.touches[0];
+    if (!t) return;
     const dx = t.clientX - startX;
-    const dy = t.clientY - startY;
-
-    // Vertical intent wins — this should never steal a scroll.
-    if (Math.abs(dy) > Math.abs(dx)) {
-      tracking = false;
-      return;
+    if (axis === null) {
+      axis = dragAxis(dx, t.clientY - startY);
+      if (axis === "y") return detach(); // a scroll: the page's
+      if (axis === null) return;
+      pose(els, { transition: "none", "will-change": "transform", "box-shadow": SHADOW });
     }
-
-    const velocity = dx / Math.max(1, e.timeStamp - startTime);
-    if (dx > COMMIT_PX || velocity > COMMIT_VELOCITY) {
-      committed = true;
-      tracking = false;
-      router.back();
-    }
+    e.preventDefault(); // ours now: no scroll under it
+    const dt = e.timeStamp - lastT;
+    if (dt > 0) velocity = (t.clientX - lastX) / dt;
+    lastX = t.clientX;
+    lastT = e.timeStamp;
+    pose(els, { transform: `translate3d(${Math.max(0, dx)}px, 0, 0)` });
   }
 
   function onTouchEnd() {
-    tracking = false;
+    const claimed = axis === "x";
+    detach();
+    if (!claimed) return;
+    const dx = lastX - startX;
+    if (shouldCommit(dx, window.innerWidth, velocity)) commit();
+    else springBack();
+  }
+
+  function onTouchCancel() {
+    const claimed = axis === "x";
+    detach();
+    if (claimed) springBack();
+  }
+
+  function detach() {
+    window.removeEventListener("touchmove", onTouchMove);
+    window.removeEventListener("touchend", onTouchEnd);
+    window.removeEventListener("touchcancel", onTouchCancel);
+  }
+
+  /** Short of the line: back to where it was, on the spring. */
+  function springBack() {
+    busy = true;
+    const moving = els;
+    pose(moving, { transition: motionTransition("transform", DURATION.panel, "spring"), transform: "translate3d(0, 0, 0)" });
+    later(() => {
+      unpose(moving);
+      busy = false;
+    }, DURATION.panel);
+  }
+
+  /** Past the line: out the rest of the way, then go; the page behind arrives on page:finish. */
+  function commit() {
+    busy = true;
+    const moving = els;
+    const go = target;
+    const from = route.fullPath;
+    pose(moving, {
+      transition: motionTransition("transform", DURATION.base, "springOut"),
+      transform: `translate3d(${window.innerWidth}px, 0, 0)`,
+    });
+    later(() => {
+      swiping.value = true;
+      let arrived = false;
+      const stop = nuxtApp.hook("page:finish", () => {
+        if (arrived) return;
+        arrived = true;
+        stop();
+        arrive(moving);
+      });
+      if (go?.kind === "push") {
+        void router.push(go.to).then((failure) => {
+          if (failure && !arrived) {
+            arrived = true;
+            stop();
+            swiping.value = false;
+            springBack();
+          }
+        });
+      } else {
+        router.back();
+      }
+      // Nothing came (a guard said no, history had nowhere to go): bring the page back.
+      later(() => {
+        if (arrived) return;
+        arrived = true;
+        stop();
+        swiping.value = false;
+        if (route.fullPath === from) springBack();
+        else arrive(moving);
+      }, 2500);
+    }, DURATION.base);
+  }
+
+  /** The page behind comes forward from a little to the left, as iOS's parallax leaves it. */
+  function arrive(moving: HTMLElement[]) {
+    const now = followers();
+    unpose(moving);
+    pose(now, { transition: "none", transform: "translate3d(-30%, 0, 0)", opacity: "0.6" });
+    void now[0]?.offsetWidth; // commit the start pose
+    pose(now, {
+      transition: `${motionTransition("transform", DURATION.panel, "spring")}, ${motionTransition("opacity", DURATION.base, "spring")}`,
+      transform: "translate3d(0, 0, 0)",
+      opacity: "1",
+    });
+    later(() => {
+      unpose(now);
+      busy = false;
+    }, DURATION.panel);
   }
 
   onMounted(() => {
-    if (isStandalone() || prefersReduced()) return;
-    // Passive: we never preventDefault, so the browser keeps its fast path.
+    // Passive: starting a touch never blocks the browser; only a claimed drag does.
     window.addEventListener("touchstart", onTouchStart, { passive: true });
-    window.addEventListener("touchmove", onTouchMove, { passive: true });
-    window.addEventListener("touchend", onTouchEnd, { passive: true });
-    window.addEventListener("touchcancel", onTouchEnd, { passive: true });
   });
 
   onUnmounted(() => {
     window.removeEventListener("touchstart", onTouchStart);
-    window.removeEventListener("touchmove", onTouchMove);
-    window.removeEventListener("touchend", onTouchEnd);
-    window.removeEventListener("touchcancel", onTouchEnd);
+    detach();
+    clearTimers();
+    unpose(els);
   });
 }
