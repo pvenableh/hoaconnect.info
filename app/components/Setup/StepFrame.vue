@@ -54,7 +54,7 @@ const STEP_NAME: Record<SetupStepKey, string> = {
   features: "Features",
   payouts: "Payment setup",
   dues: "Dues",
-  site: "Public site and branding",
+  site: "Public site",
 };
 
 /** "Step 1 of 7 · Required · 2 of 40 entered" */
@@ -127,6 +127,5 @@ reread = async () => {
   justify-content: space-between;
   gap: 0.75rem;
   padding-top: 0.5rem;
-  border-top: 1px solid var(--theme-border-light);
 }
 </style>

@@ -249,7 +249,9 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
   // The checklist: `/{slug}` renders it for an admin while setting up.
   { id: "setup-home", app: "setup", kind: "setup", label: "Checklist", icon: "list-todo", path: "/", needs: [A], match: ["__root__"], description: "What is left before the community goes live." },
   { id: "organization", app: "setup", group: "community", kind: "setup", section: "settings", label: "Organization", icon: "building-2", path: "/admin/settings/organization", needs: [A], description: "Identity, branding, and SEO." },
-  { id: "domains", app: "setup", group: "community", kind: "setup", section: "settings", label: "Public site", icon: "globe", path: "/admin/settings/domains", needs: [A], description: "Landing page and custom domain." },
+  // A setup step page (SetupSitePage): logo and description, then the designer and the address,
+  // so it stays lit on those two pages.
+  { id: "domains", app: "setup", group: "community", kind: "setup", section: "settings", label: "Public site", icon: "globe", path: "/admin/settings/public-site", match: ["/admin/settings/public-site", "/admin/settings/domains", "/admin/settings/site"], needs: [A], description: "Logo, description, landing page and web address." },
   // Building, Members & invitations and Board & terms are setting-up steps: their pages live in
   // Homes and Community, so once the community runs they leave Setup's pills (`setupOnly`).
   // Each is a setup step page of its own (Setup/StepFrame.vue): only what the step asks for, and
@@ -265,6 +267,8 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
   // A setup step page (SetupPaymentsPage). `mod("payments")` hides the pill at Records and, the
   // path having no query now, gates the route too (moduleGatedPrefixes).
   { id: "payment-setup", app: "setup", group: "money", kind: "setup", section: "settings", label: "Payment setup", icon: "landmark", path: "/admin/settings/payments", needs: [A, mod("payments")], description: "Connect payouts so residents can pay online." },
+  // The first dues schedule, a setup step page (SetupDuesPage); once running, dues live in Payments' Recurring tab.
+  { id: "dues-setup", app: "setup", group: "money", kind: "setup", setupOnly: true, section: "settings", label: "Dues", icon: "repeat", path: "/admin/settings/dues", needs: [A, mod("payments")], description: "What each home pays, how often, and to which fund." },
   // Funds (docs/spec-funds.md §6, Q8): admins open and close funds and publish assessments.
   { id: "funds", app: "setup", group: "money", kind: "setup", section: "settings", label: "Funds", icon: "piggy-bank", path: "/admin/settings/funds", needs: [A, mod("funds")], description: "Operating, reserves and special assessments, and the money moved between them." },
   // Bank accounts (docs/spec-bank-accounts.md §6): admins connect a bank and map each account to a fund.
@@ -479,7 +483,7 @@ export const LAYOUT_PAGES = {
   // `inbox` is no hub: it is Messages' one page, listed as itself.
   admin: ["dashboard", "requests", "payments", "community", "inbox", "people", "board-hub", "settings"],
   /** While setting up: the checklist, then Setup's areas, in the order of its pills. */
-  setup: ["setup-home", "organization", "domains", "unit-structure", "member-import", "board-terms", "teams", "users", "payment-setup", "funds", "bank", "quickbooks", "billing", "features", "ai-spend", "connections", "phone", "data"],
+  setup: ["setup-home", "organization", "domains", "unit-structure", "member-import", "board-terms", "teams", "users", "payment-setup", "dues-setup", "funds", "bank", "quickbooks", "billing", "features", "ai-spend", "connections", "phone", "data"],
   // The five Community pages stand for the manage entries (communications, documents-mgr, meetings-mgr,
   // feedback, ideas-mgr, responsibilities-mgr): a tab shows when any of its entries meets (`tabsOf`).
   manager: ["queue", "inquiries", "approvals", "projects-mgr", "page-meetings", "page-decisions", "page-email", "page-library", "page-board", "financial-reports-mgr", "past-years-mgr", "bookkeeping", "receivables", "quickbooks-mgr", "pages-mgr", "directory", "spaces-mgr", "security-mgr", "activity-mgr", "tasks", "inbox"],

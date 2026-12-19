@@ -126,7 +126,8 @@ watch(items, () => nextTick(measureRow));
           </DropdownMenuTrigger>
           <AppDropdownMenuContent align="end" class="min-w-56">
             <template v-for="group in hidden" :key="group.id">
-              <DropdownMenuLabel v-if="group.label" class="type-micro">{{ group.label }}</DropdownMenuLabel>
+              <!-- A heading, not a choice: small muted capitals, a rule and room above (but the first). -->
+              <DropdownMenuLabel v-if="group.label" class="app-strip__group type-micro">{{ group.label }}</DropdownMenuLabel>
               <DropdownMenuItem v-for="item in group.items" :key="item.id" as-child class="cursor-pointer">
                 <NuxtLink :to="item.to" :data-strip-more-item="item.id">
                   {{ item.label }}
@@ -160,6 +161,23 @@ watch(items, () => nextTick(measureRow));
 </template>
 
 <style scoped>
+/* The More menu's group headings: read as a title over its links, never as one. */
+.app-strip__group {
+  margin: 0.375rem -0.25rem 0.125rem;
+  padding: 0.625rem 0.75rem 0.25rem;
+  border-top: 1px solid var(--theme-border-light);
+  color: var(--theme-text-muted);
+  font-size: 0.65rem;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  pointer-events: none;
+}
+.app-strip__group:first-child {
+  margin-top: 0;
+  padding-top: 0.375rem;
+  border-top: 0;
+}
 /* Full-bleed, so rows scrolling under it are covered edge to edge; the tabs sit
    on the page's column. Under the top bar (z 40), over the page. */
 .app-strip {

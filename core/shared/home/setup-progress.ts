@@ -155,7 +155,7 @@ export function setupProgress(org: SetupProgressOrg | null | undefined, counts: 
       label: "First dues schedule",
       detail: counts.duesSchedules > 0 ? plural(counts.duesSchedules, "schedule") : "No dues schedule yet",
       done: counts.duesSchedules > 0,
-      path: "/admin/payments",
+      path: "/admin/settings/dues",
     });
   }
 
@@ -166,7 +166,7 @@ export function setupProgress(org: SetupProgressOrg | null | undefined, counts: 
     label: "Public site and branding",
     detail: logo && site ? "Ready" : !logo && !site ? "Add a logo and a description" : !logo ? "Add a logo" : "Add a description",
     done: logo && site,
-    path: "/admin/settings/organization?tab=branding",
+    path: "/admin/settings/public-site",
   });
 
   const tally = (req: boolean): Tally => {

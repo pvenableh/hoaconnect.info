@@ -2735,6 +2735,18 @@
    "admits": [
     "admin"
    ]
+  },
+  "/admin/settings/dues": {
+   "module": "payments",
+   "admits": [
+    "admin"
+   ]
+  },
+  "/admin/settings/public-site": {
+   "module": null,
+   "admits": [
+    "admin"
+   ]
   }
  }
 }

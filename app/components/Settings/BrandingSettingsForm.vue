@@ -30,7 +30,7 @@
       <p class="type-meta px-4">The title and description on your landing page, and the Home Screen name.</p>
     </section>
 
-    <section class="space-y-2" aria-labelledby="branding-email">
+    <section v-if="email" class="space-y-2" aria-labelledby="branding-email">
       <h2 id="branding-email" class="type-meta px-4">Email branding</h2>
       <AppGroupedList as="ul">
         <li><AppGroupedRow button icon="lucide:panel-top" title="Header and layout" :meta="headerSummary" data-testid="branding-row-header" @click="open('header')" /></li>
@@ -563,10 +563,15 @@ import { toast } from "vue-sonner";
 import { PREPARING_PHOTO, fitForUpload } from "#core/app/utils/photo-upload";
 import { failureReason } from "#core/shared/failure-reason";
 
-const props = defineProps<{
-  organization: HoaOrganization;
-  settings: BlockSetting | null;
-}>();
+const props = withDefaults(
+  defineProps<{
+    organization: HoaOrganization;
+    settings: BlockSetting | null;
+    /** The Email branding rows; Setup's Public site step leaves them out. */
+    email?: boolean;
+  }>(),
+  { email: true },
+);
 
 const emit = defineEmits<{
   updated: [settings: BlockSetting];
