@@ -80,7 +80,8 @@ treasurer's session beating the presence route, or the admin signed in a second 
 - Found and fixed: on a community with no site row yet, each editor's first save made its own settings and hero
   rows; the organization pointed at the later one and the other editor kept saving into an orphan with no
   warning. Save now re-reads the organization's rows before making any, so the check sees the other save.
-  The walk left one orphan `block_settings` row and one `block_hero` row in Payments Test.
+  The walk left one orphan `block_settings` row and one `block_hero` row in Payments Test; both were deleted
+  on 2026-12-19.
 
 ## 6. Walked in L.1 (2026-12-19, Payments Test)
 
