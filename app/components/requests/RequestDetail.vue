@@ -24,13 +24,11 @@ const props = withDefaults(
     /**
      * "area": the manage pages (/manage/inquiries), read and written through
      * the inquiries routes (useInquiries) so a helper or committee holding the
-     * area works it with the app's token (docs/spec-delegation.md). The page
-     * passes the linked channel it read with the request.
+     * area works it with the app's token (docs/spec-delegation.md).
      */
     via?: "directus" | "area";
-    channel?: { id: string; name: string; slug: string } | null;
   }>(),
-  { isBoard: false, isSubmitter: false, isAssignee: false, via: "directus", channel: null }
+  { isBoard: false, isSubmitter: false, isAssignee: false, via: "directus" }
 );
 
 const emit = defineEmits<{ (e: "updated"): void }>();
@@ -38,23 +36,19 @@ const emit = defineEmits<{ (e: "updated"): void }>();
 const { applyTransition, updateRequest, currentState, createRequest } = useRequests();
 const inquiries = useInquiries();
 const { buildOrgPath } = useOrgNavigation();
-const { isEnabled } = useModules();
-const { list: listChannels } = useDirectusItems("hoa_channels");
 const access = useCurrentDomainAccess();
 
 const area = computed(() => props.via === "area");
-const channelsEnabled = computed(() => isEnabled("channels"));
-// On the manage pages a channel is started and read by admins and board
-// seats only (/api/hoa/channels/create); a helper or manager who is neither
-// keeps the ticket, its task and its thread. Promoting needs the Projects area.
-const channelsAllowed = computed(
+// On the manage pages the staff view of the thread is for admins and board seats
+// (and managers); a helper who is none of them keeps the ticket, its task and its thread.
+const staffOfArea = computed(
   () => !area.value || access.isAdminOfCurrentDomain.value || access.isBoardMemberOfCurrentDomain.value
 );
 const canPromote = computed(() => !area.value || access.canWorkArea("projects"));
 // The thread's staff view (moderation, and internal notes from Directus): a
 // helper reads it as the member they are; admins, board seats and managers as staff.
 const threadAsBoard = computed(
-  () => props.isBoard && (!area.value || channelsAllowed.value || access.isPropertyManagerOfCurrentDomain.value)
+  () => props.isBoard && (!area.value || staffOfArea.value || access.isPropertyManagerOfCurrentDomain.value)
 );
 // That helper still keeps the ticket's internal notes: read and posted through
 // /api/org/inquiries/:id/notes, behind the request's own gate.
@@ -240,74 +234,9 @@ const formatDate = (s: string | null | undefined) =>
     ? new Date(/^\d{4}-\d{2}-\d{2}$/.test(s) ? `${s}T00:00:00` : s).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" })
     : "—";
 
-// ── Ticket ↔ channel / task integration (Track D) ──────────────────────────────
+// ── Ticket ↔ task integration (Track D) ──────────────────────────────
 const idOf = (v: any): string | null =>
   v == null ? null : typeof v === "string" ? v : (v.id ?? null);
-
-const authorUserId = computed(() => idOf(props.request.submitted_by));
-const authorName = computed(() => personName(props.request.submitted_by));
-
-// Linked discussion channel (reverse lookup hoa_channels.request === this ticket).
-const linkedChannel = ref<{ id: string; name: string; slug: string } | null>(null);
-const loadLinkedChannel = async () => {
-  if (!channelsEnabled.value) return;
-  if (area.value) {
-    linkedChannel.value = props.channel ?? null;
-    return;
-  }
-  try {
-    const rows = (await listChannels({
-      fields: ["id", "name", "slug"],
-      filter: { request: { _eq: props.request.id } },
-      limit: 1,
-    })) as any[];
-    linkedChannel.value = rows?.[0] || null;
-  } catch {
-    // `request` field may not exist yet (pre-migration) — ignore.
-    linkedChannel.value = null;
-  }
-};
-onMounted(loadLinkedChannel);
-watch(() => [props.request.id, props.channel], loadLinkedChannel);
-
-const showSpawnDialog = ref(false);
-// The linked channel's thread, inline (Phase 7.5): the ticket and its
-// conversation on one surface. Mounted only while open, so a closed ticket
-// isn't holding a realtime subscription or a presence heartbeat.
-const showDiscussion = ref(false);
-const inviteAuthor = ref(true);
-
-const doSpawnChannel = async () => {
-  await making.run("channel", async () => {
-    try {
-      const slug = `ticket-${props.request.id.slice(0, 8)}`;
-      const invite_users =
-        inviteAuthor.value && authorUserId.value ? [authorUserId.value] : [];
-      const { channel } = await $fetch<{ channel: any }>(
-        "/api/hoa/channels/create",
-        {
-          method: "POST",
-          body: {
-            organization: props.organizationId,
-            name: props.request.title
-              ? `Ticket: ${props.request.title}`.slice(0, 80)
-              : slug,
-            slug,
-            description: `Internal discussion for ticket "${props.request.title || slug}".`,
-            is_private: false,
-            request: props.request.id,
-            invite_users,
-          },
-        }
-      );
-      toast.success("Discussion channel created");
-      showSpawnDialog.value = false;
-      await navigateTo(buildOrgPath(`/admin/channels/${channel.slug}`));
-    } catch (e: any) {
-      toast.error(failureReason(e, "Failed to create channel"));
-    }
-  });
-};
 
 const spawnTask = async () => {
   await making.run("task", async () => {
@@ -410,42 +339,11 @@ const doPromote = async () => {
         </AppButton>
       </div>
 
-      <!-- Spawn channel / task (board + admin; on the manage pages the task for anyone working the area) -->
+      <!-- Spawn task (board + admin; on the manage pages the task for anyone working the area) -->
       <div
-        v-if="isBoard && ((channelsEnabled && channelsAllowed) || area)"
+        v-if="isBoard"
         class="flex flex-wrap gap-2 mt-4 pt-4 border-t t-border"
       >
-        <template v-if="channelsEnabled && channelsAllowed">
-        <template v-if="linkedChannel">
-          <AppButton
-            size="sm"
-            variant="outline"
-            data-testid="toggle-discussion"
-            :aria-expanded="showDiscussion"
-            @click="showDiscussion = !showDiscussion"
-          >
-            <Icon name="lucide:messages-square" class="w-3.5 h-3.5 mr-1" />
-            {{ showDiscussion ? "Hide discussion" : "Discussion" }}
-          </AppButton>
-          <NuxtLink :to="buildOrgPath(`/admin/channels/${linkedChannel.slug}`)">
-            <AppButton size="icon-sm" variant="ghost" class="t-text-muted" title="Open in Channels">
-              <Icon name="lucide:external-link" class="w-3.5 h-3.5" />
-              <span class="sr-only">Open in Channels</span>
-            </AppButton>
-          </NuxtLink>
-        </template>
-        <AppButton
-          v-else
-          size="sm"
-          variant="outline"
-          :disabled="making.active.value"
-          data-testid="start-channel"
-          @click="showSpawnDialog = true"
-        >
-          <Icon name="lucide:message-square-plus" class="w-3.5 h-3.5 mr-1" />
-          Start a channel
-        </AppButton>
-        </template>
         <AppButton
           size="sm"
           variant="outline"
@@ -457,26 +355,6 @@ const doPromote = async () => {
           <Icon name="lucide:list-plus" class="w-3.5 h-3.5 mr-1" />
           Spawn task
         </AppButton>
-      </div>
-
-      <!-- The linked channel, inline -->
-      <div
-        v-if="isBoard && channelsEnabled && channelsAllowed && linkedChannel && showDiscussion && organizationId"
-        class="mt-4 h-[32rem] ios-card overflow-hidden flex flex-col"
-        data-testid="request-discussion"
-      >
-        <ClientOnly>
-          <ChannelsChannelThread
-            :organization-id="organizationId"
-            :channel-slug="linkedChannel.slug"
-            :is-admin="isBoard"
-            :can-manage="isBoard"
-            embedded
-            @back="showDiscussion = false"
-            @archived="showDiscussion = false"
-            @deleted="((showDiscussion = false), loadLinkedChannel())"
-          />
-        </ClientOnly>
       </div>
 
       <!-- Promote to / view linked project (board + admin, projects module on) -->
@@ -504,36 +382,6 @@ const doPromote = async () => {
         </AppButton>
       </div>
     </div>
-
-    <!-- Spawn channel dialog -->
-    <AppBottomSheet
-      v-model:open="showSpawnDialog"
-      title="Start a discussion channel"
-      description="Creates an internal channel linked to this ticket. Admins and active board members are added automatically."
-      size="sm"
-    >
-      <form id="spawn-channel-form" :ref="making.root" @submit.prevent="doSpawnChannel">
-        <label
-          v-if="authorUserId"
-          class="flex items-center gap-2 text-sm t-text"
-        >
-          <input v-model="inviteAuthor" type="checkbox" class="rounded" />
-          Invite the ticket author{{ authorName ? ` (${authorName})` : "" }}
-        </label>
-      </form>
-      <template #footer>
-          <AppButton
-            type="button"
-            variant="outline"
-            @click="showSpawnDialog = false"
-          >
-            Cancel
-          </AppButton>
-          <AppButton type="submit" form="spawn-channel-form" :saving="making.is('channel')" saving-label="Creating…">
-            Create channel
-          </AppButton>
-      </template>
-    </AppBottomSheet>
 
     <!-- Staff (W7.2): where it stands and who has it, each a sheet; the
          request's fields as grouped rows, edited together in a sheet. -->

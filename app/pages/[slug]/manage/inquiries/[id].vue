@@ -50,7 +50,6 @@ const isAssignee = computed(() => !!user.value?.id && assignedById.value === use
         :organization-id="selectedOrgId"
         :is-board="true"
         via="area"
-        :channel="data?.channel ?? null"
         :is-submitter="isSubmitter"
         :is-assignee="isAssignee"
         @updated="refresh"

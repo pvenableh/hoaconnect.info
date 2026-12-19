@@ -244,7 +244,7 @@ describe("comments", () => {
   });
 
   it("drops the link rather than guessing for an unmapped target", () => {
-    expect(plan("hoa_comments", { ...comment, target_collection: "hoa_projects" })!.path).toBeNull();
+    expect(plan("hoa_comments", { ...comment, target_collection: "hoa_unmapped" })!.path).toBeNull();
   });
 
   it("says nothing for a draft or a deleted comment", () => {
@@ -332,5 +332,24 @@ describe("excerpts stay inside a push payload", () => {
     })!;
     expect(p.message.length).toBeLessThanOrEqual(140);
     expect(p.message.endsWith("…")).toBe(true);
+  });
+});
+
+describe("where a comment's record opens (notificationTargetPath)", () => {
+  // Every record type that carries a comment thread (docs/comment-rules.md).
+  const cases: Array<[string, string | null]> = [
+    ["hoa_requests", "/requests/r1"],
+    ["hoa_documents", "/documents/r1"],
+    ["hoa_meetings", "/meetings"],
+    ["hoa_polls", "/polls/r1"],
+    ["hoa_ideas", "/ideas/r1"],
+    ["hoa_announcements", "/feed"],
+    ["hoa_projects", "/admin/projects/r1"],
+    ["payment_requests", "/payments"],
+    ["hoa_something_else", null],
+  ];
+  it.each(cases)("%s", async (collection, path) => {
+    const { notificationTargetPath } = await import("#core/shared/notifications/events");
+    expect(notificationTargetPath(collection, "r1")).toBe(path);
   });
 });

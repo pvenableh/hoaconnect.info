@@ -1,5 +1,5 @@
 <!--
-  CommunicationsTabs — the top-level Email · Channels · Audience strip that
+  CommunicationsTabs — the top-level Email · Audience strip that
   turns the communications area into one cohesive system. Channels used to be
   reachable only through the top-nav slide-over; this makes it a co-equal,
   first-class destination alongside Email and the Audience overview. The
@@ -34,15 +34,7 @@ const tabs = computed<Tab[]>(() => [
     // Email owns the inbox + its drill-downs (compose/activity/templates).
     isActive: (p) =>
       p.includes("/admin/communications") &&
-      !p.includes("/communications/channels") &&
       !p.includes("/communications/audience"),
-  },
-  {
-    key: "channels",
-    label: "Channels",
-    icon: "lucide:messages-square",
-    to: buildOrgPath("/admin/communications/channels"),
-    isActive: (p) => p.includes("/communications/channels"),
   },
   {
     key: "audience",

@@ -110,13 +110,20 @@ export async function recordCommentInThread(input: {
  * row (by key) and one write by filter on my follow key. Returns whether a row
  * was there; a person who is not in the thread changes nothing.
  */
-export async function setMyThreadRow(input: {
+export async function setMyThreadRow(input: MyThreadRowInput): Promise<boolean> {
+  return !!(await changeMyThreadRow(input));
+}
+
+interface MyThreadRowInput {
   orgId: string;
   userId: string;
   collection: string;
   targetId: string;
   patch: Record<string, unknown>;
-}): Promise<boolean> {
+}
+
+/** The same write, answering with my row's `muted` flag, or null when I am not in the thread. */
+export async function changeMyThreadRow(input: MyThreadRowInput): Promise<{ muted: boolean } | null> {
   const admin = getTypedDirectus();
   const found = (await admin.request(
     readItems("hoa_threads", {
@@ -126,14 +133,14 @@ export async function setMyThreadRow(input: {
     })
   )) as Array<{ id: string }>;
   const threadId = found[0]?.id;
-  if (!threadId) return false;
+  if (!threadId) return null;
   const updated = (await admin.request(
     updateItems(
       "hoa_thread_follows",
       { filter: { follow_key: { _eq: followKey(threadId, input.userId) } } },
       input.patch,
-      { fields: ["id"] }
+      { fields: ["id", "muted"] }
     )
-  )) as unknown[];
-  return Array.isArray(updated) && updated.length > 0;
+  )) as Array<{ id: string; muted?: boolean | null }>;
+  return Array.isArray(updated) && updated.length > 0 ? { muted: !!updated[0]?.muted } : null;
 }
