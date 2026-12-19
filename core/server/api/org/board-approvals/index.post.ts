@@ -9,7 +9,8 @@
  * answers the one there is (`created: false`).
  */
 import { createItem } from "@directus/sdk";
-import { approvalOut, approvalsSpec, decisionApprovalId, handoffOf, handoffSpecs, oneApprovalAtATime } from "#core/server/utils/board-approvals";
+import { approvalOut, approvalsSpec, decisionApprovalId, handoffOf, handoffSpecs, oneApprovalAtATime, rereadApproval } from "#core/server/utils/board-approvals";
+import { isDuplicateRow } from "#core/server/utils/idea-support";
 import { approvalOrgId, readApprovalsAs } from "#core/server/utils/board-approval-reads";
 import { linkedIdeasSpec } from "#core/server/utils/idea-reads";
 import { MAX_MOTION_LENGTH } from "#core/shared/track/records";
@@ -54,7 +55,13 @@ export default defineEventHandler(async (event) => {
       method: "sign_off",
       status: "pending",
     };
-    await getTypedDirectus().request(createItem("hoa_board_approvals" as any, row as any, { fields: ["id"] } as any));
+    try {
+      await getTypedDirectus().request(createItem("hoa_board_approvals" as any, row as any, { fields: ["id"] } as any));
+    } catch (e) {
+      // Sent from another server at the same moment: the id is the decision's, so answer that one.
+      if (!isDuplicateRow(e)) throw e;
+      return { approval: approvalOut(await rereadApproval(orgId, id)), created: false };
+    }
     const title = String(handoff.decision.title ?? "");
     return { approval: approvalOut({ ...row, decision: { id: pollId, title }, idea: rows.idea?.[0] ?? null }), created: true };
   });

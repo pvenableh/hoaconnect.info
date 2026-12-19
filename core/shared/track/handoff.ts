@@ -28,18 +28,33 @@ export function formatCost(cost: number): string {
 
 export interface MotionInput {
   readonly kind?: string | null;
+  /** A poll's `target_audience` (all, owners, tenants, board_members); a ballot's is always owners. */
+  readonly audience?: string | null;
   /** The option's place on the ballot, 1-based. */
   readonly position: number;
   readonly label: string;
   readonly cost?: unknown;
 }
 
+/** Who chose, by who the decision was put to: a ballot is always the owners'. */
+const CHOOSERS: Readonly<Record<string, string>> = {
+  owners: "the owners",
+  tenants: "the tenants",
+  board_members: "the board",
+  all: "the members",
+};
+
+/** The clause a pre-filled motion ends with; a motion for a hand-picked option drops it. */
+export const CHOSEN_BY = /, as chosen by the (owners|tenants|board|members)$/;
+
 /** "Approve Option 2, Hotel Chic Dark, at $18,400, as chosen by the owners". */
 export function approvalMotion(o: MotionInput): string {
   const cost = costOf(o.cost);
   const at = cost === null ? "" : `, at ${formatCost(cost)}`;
-  const by = o.kind === "ballot" ? "as chosen by the owners" : "as chosen in the vote";
-  return clip(`Approve Option ${o.position}, ${o.label.trim()}${at}, ${by}`, MAX_MOTION_LENGTH);
+  const who = o.kind === "ballot" ? CHOOSERS.owners : (CHOOSERS[String(o.audience ?? "all")] ?? CHOOSERS.all);
+  const tail = `, as chosen by ${who}`;
+  // Clipped before the clause, so a long label never cuts who chose it.
+  return `${clip(`Approve Option ${o.position}, ${o.label.trim()}${at}`, MAX_MOTION_LENGTH - tail.length)}${tail}`;
 }
 
 export interface ProjectDraft {

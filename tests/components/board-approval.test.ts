@@ -127,9 +127,10 @@ describe("the board approval panel", () => {
     expect((await panel({ approval: null, decision: decision({ closed: false }), can: can() })).find(testid("board-approval")).exists()).toBe(false);
   });
 
-  it("chosen, not sent: the outcome, the motion filled in and editable, and Send to the board", async () => {
+  it("chosen, not sent: the motion filled in and editable, and Send to the board", async () => {
     const w = await panel({ approval: null, decision: decision(), can: can() });
-    expect(w.get(testid("board-approval-outcome")).text()).toBe("Hotel Chic Dark was chosen, 14 to 9.");
+    // The Result card just above already says it.
+    expect(w.find(testid("board-approval-outcome")).exists()).toBe(false);
     const motion = w.get(testid("board-approval-motion"));
     expect((motion.element as HTMLTextAreaElement).value).toBe(options[0].motion);
     await motion.setValue("Approve the Hotel Chic Dark lobby at $18,400");
@@ -210,7 +211,7 @@ describe("the board approval panel", () => {
   it("approved, for someone without project access: says who can start it", async () => {
     const w = await panel({ approval: approval({ status: "passed" }), decision: decision(), can: can({ projectWrite: false }) });
     expect(w.find(testid("board-approval-start")).exists()).toBe(false);
-    expect(w.get(testid("board-approval-who-starts")).text()).toContain("an administrator, or whoever works Projects");
+    expect(w.get(testid("board-approval-who-starts")).text()).toContain("An administrator can start it here");
   });
 
   it("not approved: the words, not only a colour, and the note", async () => {

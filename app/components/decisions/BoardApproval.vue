@@ -2,8 +2,8 @@
   DecisionsBoardApproval — a closed decision taken to the board
   (docs/spec-decision-track.md, slice 1: the hand-off).
 
-  Not sent yet: with a chosen option, the outcome and the motion (editable) and
-  "Send to the board"; otherwise a quiet "Send to the board anyway" where the
+  Not sent yet: with a chosen option, the motion (editable) and "Send to the
+  board" (the outcome is the Result card's, just above); otherwise a quiet "Send to the board anyway" where the
   board names the option and words the motion. Waiting or tabled: the motion and
   Approve, Not approved or Table, with a note that the last two need. Approved:
   who and when, the note, then the project it started or "Start the project",
@@ -18,7 +18,7 @@ import { toast } from "vue-sonner";
 import type { ApprovalOptionChoice, BoardApprovalStatus, DecisionApprovalRead } from "#core/app/composables/useBoardApprovals";
 import { approvalRefusal } from "#core/app/composables/useBoardApprovals";
 import { MAX_APPROVAL_NOTE_LENGTH, MAX_MOTION_LENGTH } from "#core/shared/track/records";
-import { formatCost } from "#core/shared/track/handoff";
+import { CHOSEN_BY, formatCost } from "#core/shared/track/handoff";
 import { failureReason } from "#core/shared/failure-reason";
 
 const props = defineProps<{ pollId: string }>();
@@ -70,7 +70,7 @@ watch(
   { immediate: true }
 );
 /** A hand-picked option was not chosen by the voters: its motion drops "as chosen by…". */
-const ownWords = (o: ApprovalOptionChoice) => o.motion.replace(/, as chosen (by the owners|in the vote)$/, "");
+const ownWords = (o: ApprovalOptionChoice) => o.motion.replace(CHOSEN_BY, "");
 function onPick(key: unknown) {
   optionKey.value = String(key ?? "");
   const o = decision.value?.options.find((x) => x.key === optionKey.value);
@@ -174,8 +174,8 @@ const decidedLine = computed(() => {
     </div>
 
     <!-- Not sent yet, with an option the voters chose -->
+    <!-- The outcome sentence is the Result card's, just above: not repeated here. -->
     <template v-if="!approval && chosen">
-      <p class="text-sm t-text" data-testid="board-approval-outcome">{{ decision?.sentence }}</p>
       <form v-if="can.decide" :ref="saving.root" class="space-y-3" data-testid="board-approval-send" @submit.prevent="send">
         <div>
           <label for="board-approval-motion" class="block text-sm font-medium t-text-secondary mb-1">The motion the board votes on</label>
@@ -276,7 +276,7 @@ const decidedLine = computed(() => {
             </AppButton>
           </template>
           <p v-else-if="!can.projectWrite" class="type-meta" data-testid="board-approval-who-starts">
-            Starting the project needs project access: an administrator, or whoever works Projects. They can start it from this page.
+            Starting the project needs project access. An administrator can start it here.
           </p>
         </div>
       </template>

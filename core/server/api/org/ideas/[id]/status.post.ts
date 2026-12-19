@@ -22,7 +22,8 @@
  *   4. the notices: the author (unless they made the change) and, on voting,
  *      approved, declined and done, the supporters.
  *
- * An approval also leaves a passed `sign_off` board approval.
+ * An approval by a board seat or an admin also leaves a passed `sign_off`
+ * board approval, or completes the one waiting for the board.
  *
  * One read: the role context, the idea, its supporters, the community's name
  * and the caller's name in it (for the ledger's actor).
@@ -53,7 +54,7 @@ export default defineEventHandler(async (event) => {
   const orgId = await ideasOrgId({ orgId: raw?.orgId, slug: raw?.slug });
   const session = await requireUserSession(event);
   const userId = String((session.user as any)?.id ?? "");
-  const { viewer, idea, rows } = await loadIdeaAs(event, orgId, ideaId, {
+  const { viewer, context, idea, rows } = await loadIdeaAs(event, orgId, ideaId, {
     supporters: { collection: "hoa_idea_supports", filter: { idea: { _eq: ideaId }, organization: { _eq: orgId } }, fields: ["user"], limit: -1 },
     approvals: ideaApprovalsSpec(orgId, ideaId),
     org: { collection: "hoa_organizations", filter: { id: { _eq: orgId } }, fields: ["name"], limit: 1 },
@@ -81,7 +82,10 @@ export default defineEventHandler(async (event) => {
   });
   // "Approved" on the idea page is a sign-off, so the record is the same as the
   // board panel's (docs/spec-decision-track.md, "The idea follows").
-  if (to === "approved" && from !== "done") await recordIdeaSignOff(orgId, idea, rows.approvals ?? [], userId, note);
+  // A sign-off is a board seat's or an admin's; a `feedback` helper approves the idea only.
+  if (to === "approved" && from !== "done") {
+    await recordIdeaSignOff(orgId, idea, rows.approvals ?? [], userId, note, context.hats.admin || context.hats.board);
+  }
 
   return { idea: ideaOut(applied.row, viewer), from, to, ledger: applied.ledger, recorded: applied.recorded, recordError: applied.recordError, notified: applied.notified };
 });

@@ -14,7 +14,9 @@
  *               `projects` grant, a `projects` helper), on an approved idea
  *               (`canStartProject`). A `feedback`-only helper links instead.
  *
- * Then sets the idea's `project` (and its passed board approval's). The idea's status does not change: Done is
+ * Then sets the idea's `project`, and its passed board approval's when that
+ * has none (a claim: a project the decision page just started wins, and the
+ * one made here is taken back). The idea's status does not change: Done is
  * set by hand. Refused: a hidden idea (409 `hidden`), an idea whose linked
  * project still exists (409 `already_linked`; deleting the project clears the
  * link, SET NULL), an idea not yet approved (409 `not_approved`).
@@ -28,7 +30,7 @@ import { ideaProjectDraft } from "#core/shared/ideas/loop";
 import { refId } from "#core/shared/ideas/records";
 import { ideaParam, ideasOrgId, loadIdeaAs, requireRunsIdeas, textField } from "#core/server/utils/idea-reads";
 import { oneLinkAtATime } from "#core/server/utils/idea-loop";
-import { ideaApprovalsSpec } from "#core/server/utils/board-approvals";
+import { ideaApprovalsSpec, updateApprovalIf } from "#core/server/utils/board-approvals";
 import { createProject } from "#core/server/utils/project-create";
 
 export default defineEventHandler(async (event) => {
@@ -63,6 +65,14 @@ export default defineEventHandler(async (event) => {
     if (!canLinkProject(idea, viewer)) throw notApproved("linking");
     return oneLinkAtATime(ideaId, "project", async () => {
       await link(String(project.id));
+      // A passed board approval with no project takes the linked one, so the
+      // decision page does not offer to start a second.
+      const approval = rows.approvals?.find((a: any) => a.status === "passed" && !a.project?.id);
+      if (approval) {
+        await updateApprovalIf(orgId, String(approval.id), { project: { _null: true } }, { project: String(project.id) }).catch((e: any) =>
+          console.error("[ideas/project] approval not linked:", e?.message ?? e)
+        );
+      }
       return { ideaId, projectId: String(project.id), created: false };
     });
   }
@@ -87,9 +97,12 @@ export default defineEventHandler(async (event) => {
     try {
       await link(id);
       if (approval) {
-        const directus = getTypedDirectus();
-        await directus.request(updateItem("hoa_projects" as any, id, { decision: refId(idea.decision), board_approval: approval.id } as any, { fields: ["id"] } as any));
-        await directus.request(updateItem("hoa_board_approvals" as any, approval.id, { project: id } as any, { fields: ["id"] } as any));
+        // Claimed only while it has no project: the decision page's Start the
+        // project may have just made one, and then this one is taken back.
+        if (!(await updateApprovalIf(orgId, String(approval.id), { project: { _null: true } }, { project: id }))) {
+          throw createError({ statusCode: 409, statusMessage: "This idea's board approval already has a project. Refresh to see it.", data: { reason: "already_linked" } });
+        }
+        await getTypedDirectus().request(updateItem("hoa_projects" as any, id, { decision: refId(idea.decision), board_approval: approval.id } as any, { fields: ["id"] } as any));
       }
     } catch (e) {
       // An unlinked project is one nobody asked for: take it back.

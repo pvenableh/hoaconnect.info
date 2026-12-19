@@ -5,7 +5,7 @@
  * collection, so every read and write is the app's token with the community in
  * the filter.
  */
-import { createItem, readAssetArrayBuffer, updateItem } from "@directus/sdk";
+import { createItem, readAssetArrayBuffer, updateItems } from "@directus/sdk";
 import type { BatchSpec, ReadSpec } from "./directus-graphql";
 import { closeSpecs } from "./decision-close";
 import { decisionFileSpecs } from "./decision-files";
@@ -108,7 +108,7 @@ export function handoffOf(rows: Partial<Record<string, any[]>>) {
       key: String(o.key),
       label: String(o.label ?? ""),
       cost: costOf(o.cost),
-      motion: approvalMotion({ kind: decision.kind, position: i + 1, label: String(o.label ?? ""), cost: o.cost }),
+      motion: approvalMotion({ kind: decision.kind, audience: decision.target_audience, position: i + 1, label: String(o.label ?? ""), cost: o.cost }),
     })),
     draftFor(key: string | null | undefined): { draft: ProjectDraft; files: HandoffFile[] } {
       const option = options.find((o: any) => String(o.key) === key) ?? null;
@@ -124,19 +124,24 @@ export function handoffOf(rows: Partial<Record<string, any[]>>) {
 
 /**
  * The idea page's Approve button: a passed `sign_off` approval, made or
- * completed. A passed one is left as it is. The idea is approved whatever
- * happens here, so a failure is logged and not thrown.
+ * completed. A sign-off is a board seat's or an admin's (`decides`): whoever
+ * else runs ideas approves the idea and leaves no board record. A passed one is
+ * left as it is, and so is a failed one: that answer is final, and the ledger
+ * already carries it. The idea is approved whatever happens here, so a
+ * failure is logged and not thrown.
  */
-export async function recordIdeaSignOff(orgId: string, idea: any, existing: readonly any[], userId: string, note: string | null): Promise<void> {
-  if (existing.some((a) => a.status === "passed")) return;
+export async function recordIdeaSignOff(orgId: string, idea: any, existing: readonly any[], userId: string, note: string | null, decides: boolean): Promise<void> {
+  if (!decides) return;
+  if (existing.some((a) => a.status === "passed" || a.status === "failed")) return;
   const decided = { status: "passed", method: "sign_off", decided_at: new Date().toISOString(), decided_by: userId, note };
   try {
-    const directus = getTypedDirectus();
     const current = existing[0];
     if (current) {
-      await directus.request(updateItem("hoa_board_approvals" as any, current.id, decided as any));
+      // Only while it is still open as read: the board panel may be answering it.
+      await updateApprovalIf(orgId, String(current.id), { status: { _in: ["pending", "tabled"] } }, decided);
       return;
     }
+    const directus = getTypedDirectus();
     const pollId = refId(idea.decision);
     await directus.request(
       createItem(
@@ -184,6 +189,24 @@ export async function copyOptionFiles(orgId: string, userId: string, projectId: 
 }
 
 // ── One write at a time ─────────────────────────────────────────────────────
+
+/**
+ * A write that lands only while the approval is still as the caller read it:
+ * `oneApprovalAtATime` holds one process, this holds two (a board member on
+ * a phone and another on a laptop). True when the row was written.
+ */
+export async function updateApprovalIf(orgId: string, id: string, when: Record<string, unknown>, patch: Record<string, unknown>): Promise<boolean> {
+  const rows = await getTypedDirectus().request(
+    (updateItems as any)("hoa_board_approvals", { filter: { id: { _eq: id }, organization: { _eq: orgId }, ...when }, limit: 1 }, patch, { fields: ["id"] })
+  );
+  return Array.isArray(rows) && rows.length > 0;
+}
+
+/** The approval as it is now, for a check made again inside the lock. */
+export async function rereadApproval(orgId: string, id: string): Promise<any | null> {
+  const rows = await readItemsBatch({ approval: approvalsSpec(orgId, { id: { _eq: id } }) });
+  return rows.approval?.[0] ?? null;
+}
 
 const busy = new Set<string>();
 

@@ -78,7 +78,7 @@ export const RELATIONS: Record<string, Record<string, string>> = {
 /** What Directus does to the ideas when a decision or a project is deleted: SET NULL. */
 const SET_NULL: Record<string, Array<[string, string]>> = {
   hoa_polls: [["hoa_ideas", "decision"]],
-  hoa_projects: [["hoa_ideas", "project"]],
+  hoa_projects: [["hoa_ideas", "project"], ["hoa_board_approvals", "project"]],
 };
 
 /** The bytes `readAssetArrayBuffer` answers: a JPEG's first bytes. */
@@ -338,7 +338,10 @@ async function run(state: IdeaState, cmd: any): Promise<any> {
       return project(db, cmd.collection, row, cmd.query?.fields);
     }
     case "updateMany": {
-      const rows = table.filter((r) => cmd.ids.includes(r.id));
+      // By ids, or by a query (`{ filter, limit }`): a conditional write.
+      const f = Array.isArray(cmd.ids) ? null : cmd.ids.filter;
+      const hits = table.filter((r) => (f ? matches(db, cmd.collection, r, f) : cmd.ids.includes(r.id)));
+      const rows = !Array.isArray(cmd.ids) && cmd.ids.limit > 0 ? hits.slice(0, cmd.ids.limit) : hits;
       rows.forEach((r) => Object.assign(r, cmd.data));
       return rows.map((r) => project(db, cmd.collection, r, cmd.query?.fields));
     }

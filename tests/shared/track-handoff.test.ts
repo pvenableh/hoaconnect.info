@@ -1,6 +1,6 @@
 /** The motion, the project draft and the decide rule (docs/spec-decision-track.md, slice 1). */
 import { describe, expect, it } from "vitest";
-import { approvalMotion, decisionProjectDraft } from "#core/shared/track/handoff";
+import { approvalMotion, CHOSEN_BY, decisionProjectDraft } from "#core/shared/track/handoff";
 import { checkDecide } from "#core/shared/track/approval";
 
 describe("approvalMotion", () => {
@@ -8,8 +8,26 @@ describe("approvalMotion", () => {
     expect(approvalMotion({ kind: "ballot", position: 2, label: "Hotel Chic Dark", cost: "18400.00" })).toBe(
       "Approve Option 2, Hotel Chic Dark, at $18,400, as chosen by the owners"
     );
-    expect(approvalMotion({ kind: "poll", position: 1, label: "Bench" })).toBe("Approve Option 1, Bench, as chosen in the vote");
-    expect(approvalMotion({ position: 1, label: "x".repeat(400) }).length).toBe(300);
+    expect(approvalMotion({ kind: "poll", position: 1, label: "Bench" })).toBe("Approve Option 1, Bench, as chosen by the members");
+    const long = approvalMotion({ position: 1, label: "x".repeat(400) });
+    expect(long.length).toBe(300);
+    expect(long.endsWith("…, as chosen by the members")).toBe(true);
+  });
+
+  it("says who a poll was put to; a ballot is always the owners'", () => {
+    const by = (kind: string, audience: string | null) => approvalMotion({ kind, audience, position: 1, label: "Bench" }).replace(/^.*as chosen /, "");
+    expect(by("poll", "all")).toBe("by the members");
+    expect(by("poll", "owners")).toBe("by the owners");
+    expect(by("poll", "tenants")).toBe("by the tenants");
+    expect(by("poll", "board_members")).toBe("by the board");
+    expect(by("poll", null)).toBe("by the members");
+    expect(by("ballot", "all")).toBe("by the owners");
+  });
+
+  it("a hand-picked option drops who chose it", () => {
+    for (const audience of ["all", "owners", "tenants", "board_members"]) {
+      expect(approvalMotion({ kind: "poll", audience, position: 2, label: "Bench", cost: 100 }).replace(CHOSEN_BY, "")).toBe("Approve Option 2, Bench, at $100");
+    }
   });
 });
 

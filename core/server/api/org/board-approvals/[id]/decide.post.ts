@@ -5,15 +5,17 @@
  * or tabled approval only.
  *
  * Writes the approval, its ledger row, and moves the idea it came from:
- * passed → approved, failed → declined with the note. A failed ledger or idea
- * write does not undo the decision; it is reported.
+ * passed → approved, failed → declined with the note. The approval is written
+ * only if it is still as it was read (`updateApprovalIf`), so two answers at
+ * once leave one. A failed ledger write (the approval's or the idea's) or an
+ * idea that cannot follow does not undo the decision; it is reported.
  */
-import { updateItem } from "@directus/sdk";
 import { buildBoardApprovalEntry } from "#core/shared/ledger/entries";
 import { checkDecide, DECIDE_REFUSAL_TEXT } from "#core/shared/track/approval";
-import { decideStatusChange } from "#core/shared/ideas/status";
+import { decideStatusChange, IDEA_STATUS_TEXT } from "#core/shared/ideas/status";
+import type { IdeaStatus } from "#core/shared/ideas/records";
 import { fullName } from "#core/shared/members/display-name";
-import { approvalOut, oneApprovalAtATime } from "#core/server/utils/board-approvals";
+import { approvalOut, oneApprovalAtATime, updateApprovalIf } from "#core/server/utils/board-approvals";
 import { approvalOrgId, loadApproval } from "#core/server/utils/board-approval-reads";
 import { ideaSpec } from "#core/server/utils/idea-reads";
 import { applyIdeaStatus } from "#core/server/utils/idea-status-apply";
@@ -37,7 +39,15 @@ export default defineEventHandler(async (event) => {
   return oneApprovalAtATime(id, async () => {
     const now = new Date().toISOString();
     const patch = { status: to, note, decided_at: now, decided_by: userId };
-    await getTypedDirectus().request(updateItem("hoa_board_approvals" as any, id, patch as any, { fields: ["id"] } as any));
+    // Lands only on the approval as read: two board members answering at once
+    // get one answer and a 409, not two ledger rows.
+    const landed = await updateApprovalIf(
+      orgId,
+      id,
+      { status: { _eq: approval.status }, decided_at: approval.decided_at ? { _eq: approval.decided_at } : { _null: true } },
+      patch
+    );
+    if (!landed) throw createError({ statusCode: 409, statusMessage: DECIDE_REFUSAL_TEXT.already_decided, data: { reason: "already_decided" } });
     const out = approvalOut({ ...approval, ...patch, decided_by: { id: userId, ...rows.me?.[0] } })!;
     const organizationName = rows.org?.[0]?.name ?? null;
 
@@ -76,8 +86,12 @@ export default defineEventHandler(async (event) => {
         const idea = read.idea?.[0];
         const move = idea ? decideStatusChange({ from: idea.status, to: target, note, hasDecision: true, source: "run" }) : null;
         if (idea && move?.ok) {
-          await applyIdeaStatus({ orgId, ideaId, idea, from: move.from, to: move.to, note: move.note, userId, sessionUser, organizationName, me: rows.me?.[0], supporters: read.supporters ?? [] });
+          const applied = await applyIdeaStatus({ orgId, ideaId, idea, from: move.from, to: move.to, note: move.note, userId, sessionUser, organizationName, me: rows.me?.[0], supporters: read.supporters ?? [] });
           ideaMoved = target;
+          // The idea's own ledger row (idea_approved, idea_declined) counts too.
+          if (applied.recordError) recorded = false;
+        } else if (idea && move && move.ok === false && move.reason !== "unchanged") {
+          ideaError = `The decision was saved, but the idea it came from is marked “${IDEA_STATUS_TEXT[idea.status as IdeaStatus] ?? String(idea.status)}” and was left as it is. Change its status on the idea page if it should follow.`;
         }
       } catch (e: any) {
         console.error("[board-approvals/decide] idea not moved:", e?.message ?? e);

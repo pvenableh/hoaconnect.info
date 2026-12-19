@@ -326,13 +326,13 @@ export const EXPORT_MAP: readonly ExportEntry[] = [
   // Every cast, change and withdrawal, by member: the audit trail travels only
   // in the board's verbatim copy.
   direct("hoa_poll_vote_log", "Poll vote history", FULL_ONLY),
-  // Ideas (docs/spec-ideas.md, "Exports"): the shareable copy keeps the ideas
-  // and their outcomes and drops who wrote them; who supports an idea is the
-  // board's to see, so supporters and reports travel only in the full copy.
   // The board's motions and answers. A director's own vote is in the full copy
   // only: whether votes are named is still open (docs/spec-decision-track.md).
   direct("hoa_board_approvals", "Board approvals", BOTH, { redact: ["decided_by", "user_created", "user_updated"] }),
   direct("hoa_board_approval_votes", "Board approval votes", FULL_ONLY),
+  // Ideas (docs/spec-ideas.md, "Exports"): the shareable copy keeps the ideas
+  // and their outcomes and drops who wrote them; who supports an idea is the
+  // board's to see, so supporters and reports travel only in the full copy.
   direct("hoa_idea_categories", "Idea categories", BOTH),
   direct("hoa_ideas", "Ideas", BOTH, { redact: ["user_created", "user_updated"] }),
   via("hoa_ideas_images", "Idea images", "hoa_ideas", "hoa_ideas_id", BOTH),
