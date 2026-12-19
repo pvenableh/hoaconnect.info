@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { isHub, navEntry, visiblePills, type NavEntry } from "#core/shared/nav/registry";
+import { goToDestinations } from "#core/shared/nav/destinations";
 /**
  * Spotlight — ⌘K / Ctrl-K search across the workspace (the key is registered
  * in App/KeyboardShortcuts.vue, with ⌘N, which opens this on "new ").
@@ -101,23 +101,15 @@ const canAsk = computed(
 
 const allDestinations = computed<Destination[]>(() => {
   if (props.destinations) return props.destinations;
-  const out: Destination[] = [];
-  const seen = new Set<string>();
-  const add = (e: NavEntry, hub?: string) => {
-    if (seen.has(e.path)) return;
-    seen.add(e.path);
-    out.push({ key: `link:${e.path}`, label: e.label, hub, description: e.description, icon: `lucide:${e.icon}`, to: e.path, section: "Go to" });
-  };
-  // The rail leaves the setup checklist out (it is the root); Search keeps it.
-  const checklist = nav.layout.value === "setup" ? navEntry("setup-home") : undefined;
-  if (checklist && nav.appPages.value.length) add(checklist);
-  for (const list of nav.appPages.value) {
-    for (const e of [...list.ungrouped, ...list.groups.flatMap((g) => g.entries)]) {
-      // A board seat's Money is one page on the rail; Search offers each of its pills.
-      if (isHub(e.id)) for (const p of visiblePills(e.id, nav.ctx.value)) add(p, e.label);
-      else add(e, e.section ? navEntry(e.section)?.label : undefined);
-    }
-  }
+  const out: Destination[] = goToDestinations(nav.appPages.value, nav.ctx.value, { checklist: nav.layout.value === "setup" }).map((d) => ({
+    key: `link:${d.path}`,
+    label: d.label,
+    hub: d.hub,
+    description: d.description,
+    icon: `lucide:${d.icon}`,
+    to: d.path,
+    section: "Go to",
+  }));
   // Two destinations with one name read apart: a board seat has its own
   // Payments and the community's (Money › Payments). The hub's page says its hub.
   const count = new Map<string, number>();

@@ -22,6 +22,8 @@ import {
   moduleRoutePrefixes,
   moduleGatedPrefixes,
   navEntriesFor,
+  navEntry,
+  tabsOf,
   appPagesFor,
   pillsOf,
   previewContext,
@@ -146,7 +148,8 @@ describe("registry shape", () => {
 });
 
 describe("every entry's gate matches the middleware on its route", () => {
-  for (const e of NAV_ENTRIES) {
+  // A Community page (`tabHub`) gates nothing: the entries its tabs are made from do, and are checked here.
+  for (const e of NAV_ENTRIES.filter((x) => !x.tabHub)) {
     it(`${e.id} → ${e.path}`, () => {
       const file = pageFile(e.path);
       expect(file, `no page for ${e.path}`).not.toBeNull();
@@ -239,6 +242,8 @@ describe("no grant without a gate", () => {
   });
 });
 
+/** The Community pages a person with no Community role of their own still reads (member twins of each tab). */
+const COMMUNITY_READ = ["page-meetings", "page-decisions", "page-library", "page-board"];
 const ids = (es: NavEntry[]) => es.map((e) => e.id);
 const dock = (c: NavContext, managerHat = false, previewing = false) => {
   const view = previewing ? previewContext(c) : c;
@@ -253,7 +258,7 @@ describe("what each role's dock shows", () => {
   });
 
   it("owner and tenant: the member pages", () => {
-    const today = ["home", "my-requests", "projects", "pay", "finances", "financials", "ledger", "meetings", "documents", "polls", "ideas", "rules", "governing", "spaces", "vendors", "board", "responsibilities"];
+    const today = ["home", "my-requests", "projects", "pay", "finances", "financials", "page-meetings", "page-decisions", "page-library", "page-board", "spaces", "vendors"];
     expect(dock(PERSONAS.owner)).toEqual(today);
     // A tenant pays only once billed (a fine, a fee): Payments joins then.
     // Finances is for owners (a tenant's route answers 403).
@@ -276,10 +281,12 @@ describe("what each role's dock shows", () => {
     }
   });
 
-  it("a board seat: the register stands in for who-handles-what, Money's Approvals pill for the approvals slot", () => {
+  it("a board seat: Board is one page whose Who-handles-what tab is the register; Money's Approvals pill takes the approvals slot", () => {
     const d = dock(PERSONAS.treasurer);
-    expect(d).toContain("responsibilities-register");
+    expect(d).toContain("page-board");
+    expect(d).not.toContain("responsibilities-register");
     expect(d).not.toContain("responsibilities");
+    expect(tabsOf("board", PERSONAS.treasurer!).map((t) => t.key)).toContain("handles");
     expect(d).toContain("payments");
     expect(d).not.toContain("money-approvals");
     expect(visiblePills("payments", PERSONAS.treasurer).map((p) => p.id)).toContain("money-approvals-admin");
@@ -312,24 +319,25 @@ describe("what each role's dock shows", () => {
 
   it("the responsibilities register: admins and every board seat; a manager with the grant; no owner", () => {
     for (const who of ["director", "treasurer", "president"] as const) {
-      expect(dock(PERSONAS[who]), who).toContain("responsibilities-register");
+      expect(meets(navEntry("responsibilities-register")!, PERSONAS[who]!), who).toBe(true);
     }
     expect(visiblePills("board-hub", PERSONAS.admin).map((p) => p.id)).toContain("responsibilities-register");
-    expect(dock(PERSONAS["manager:responsibilities"])).toEqual(["queue", "responsibilities-mgr", "tasks"]);
+    expect(dock(PERSONAS["manager:responsibilities"])).toEqual(["queue", ...COMMUNITY_READ, "tasks"]);
     for (const who of ["owner", "tenant", "manager:inquiries", "manager:directory"] as const) {
-      expect(dock(PERSONAS[who]), who).not.toContain("responsibilities-register");
-      expect(dock(PERSONAS[who]), who).not.toContain("responsibilities-mgr");
+      expect(meets(navEntry("responsibilities-register")!, PERSONAS[who]!), who).toBe(false);
+      expect(meets(navEntry("responsibilities-mgr")!, PERSONAS[who]!), who).toBe(false);
     }
   });
 
   it("the Board Room: admins and every board seat, as /api/ai/director admits; no owner, tenant or manager", () => {
     for (const who of ["director", "treasurer", "president"] as const) {
-      expect(dock(PERSONAS[who]), who).toContain("boardroom");
+      expect(meets(navEntry("boardroom")!, PERSONAS[who]!), who).toBe(true);
+      expect(dock(PERSONAS[who]), who).not.toContain("boardroom");
       expect(routeAllowed("/admin/boardroom", PERSONAS[who]), who).toBe(true);
     }
     expect(visiblePills("board-hub", PERSONAS.admin).map((p) => p.id)).toContain("boardroom");
     for (const who of ["owner", "tenant", "manager:inquiries", "manager:directory", "manager:responsibilities"] as const) {
-      expect(dock(PERSONAS[who]), who).not.toContain("boardroom");
+      expect(meets(navEntry("boardroom")!, PERSONAS[who]!), who).toBe(false);
       expect(routeAllowed("/admin/boardroom", PERSONAS[who]), who).toBe(false);
     }
   });
@@ -350,18 +358,13 @@ describe("what each role's dock shows", () => {
     expect(dock(PERSONAS.owner)).toContain("spaces");
   });
 
-  it("who handles what: every resident reads the published page; a board seat's register takes its slot", () => {
-    for (const who of ["owner", "tenant"] as const) {
-      expect(dock(PERSONAS[who]), who).toContain("responsibilities");
+  it("who handles what: every resident reads the published tab; a board seat's register is the same tab", () => {
+    for (const who of ["owner", "tenant", "director", "treasurer", "president"] as const) {
+      expect(tabsOf("board", PERSONAS[who]!).map((t) => t.key), who).toContain("handles");
     }
-    for (const who of ["director", "treasurer", "president"] as const) {
-      const d = dock(PERSONAS[who]);
-      expect(d, who).toContain("responsibilities-register");
-      expect(d, who).not.toContain("responsibilities");
-    }
-    // The module switch turns both off.
+    // The module switch turns the tab off.
     const off = ctx({ isEnabled: (k) => k !== "responsibilities" });
-    expect(dock(off)).not.toContain("responsibilities");
+    expect(tabsOf("board", off).map((t) => t.key)).not.toContain("handles");
     expect(moduleForPath("/responsibilities")).toBe("responsibilities");
     expect(moduleForPath("/admin/responsibilities/abc")).toBe("responsibilities");
   });
@@ -379,11 +382,11 @@ describe("what each role's dock shows", () => {
   });
 
   it("manager: the queue and exactly the areas they can work", () => {
-    expect(dock(PERSONAS["manager:inquiries"])).toEqual(["queue", "inquiries", "tasks"]);
-    expect(dock(PERSONAS["manager:directory"])).toEqual(["queue", "approvals", "directory", "tasks"]);
+    expect(dock(PERSONAS["manager:inquiries"])).toEqual(["queue", "inquiries", ...COMMUNITY_READ, "tasks"]);
+    expect(dock(PERSONAS["manager:directory"])).toEqual(["queue", "approvals", ...COMMUNITY_READ, "directory", "tasks"]);
     // The persona holds every grant key; the Full service preset does not carry `billing`.
     expect(dock(PERSONAS.fullService)).toEqual([
-      "queue", "inquiries", "approvals", "projects-mgr", "communications", "documents-mgr", "financial-reports-mgr", "past-years-mgr", "bookkeeping", "receivables", "quickbooks-mgr", "meetings-mgr", "feedback", "ideas-mgr", "pages-mgr", "directory", "spaces-mgr", "security-mgr", "responsibilities-mgr", "activity-mgr", "tasks",
+      "queue", "inquiries", "approvals", "projects-mgr", "page-meetings", "page-decisions", "page-email", "page-library", "page-board", "financial-reports-mgr", "past-years-mgr", "bookkeeping", "receivables", "quickbooks-mgr", "pages-mgr", "directory", "spaces-mgr", "security-mgr", "activity-mgr", "tasks",
     ]);
   });
 
@@ -497,7 +500,7 @@ describe("finance levels in the nav (docs/spec-finance-levels.md §6)", () => {
   });
 
   it("Receivables: a Money pill for board and admin, a manager's slot only with the billing grant, Collect and up", () => {
-    expect(dock(PERSONAS["manager:billing"])).toEqual(["queue", "receivables", "quickbooks-mgr", "tasks"]);
+    expect(dock(PERSONAS["manager:billing"])).toEqual(["queue", ...COMMUNITY_READ, "receivables", "quickbooks-mgr", "tasks"]);
     expect(dock(PERSONAS["manager:documents"])).not.toContain("receivables");
     for (const who of ["admin", "treasurer", "director"] as const) {
       expect(routeAllowed("/admin/receivables", PERSONAS[who]!), who).toBe(true);
@@ -532,7 +535,7 @@ describe("helpers and committees (docs/spec-delegation.md)", () => {
     const helperOnly = anyArea && AREA_KEYS.every((k) => !c.canWork(k) || helps.includes(k));
     return ids(navEntriesFor(layoutFor({ admin: c.admin, anyArea, helperOnly, previewing: false }), c, {}));
   };
-  const owner = ["home", "my-requests", "projects", "pay", "finances", "financials", "ledger", "meetings", "documents", "polls", "ideas", "rules", "governing", "spaces", "vendors", "board", "responsibilities"];
+  const owner = ["home", "my-requests", "projects", "pay", "finances", "financials", "page-meetings", "page-decisions", "page-library", "page-board", "spaces", "vendors"];
   /** The owner's entries with `added` ones, as a set: appPagesFor places them. */
   const withAdded = (...added: string[]) => [...owner, ...added];
 
@@ -550,9 +553,10 @@ describe("helpers and committees (docs/spec-delegation.md)", () => {
   });
 
   it("the register: the editing entry is added; a board seat who helps gets one slot, not two", () => {
-    expect(helperDock(ctx({ areas: ["responsibilities"] }), ["responsibilities"]).sort()).toEqual(withAdded("tasks", "responsibilities-mgr").filter((id) => id !== "responsibilities").sort());
+    // Board is one page for everyone; the helper's run controls are on its tab, not another slot.
+    expect(helperDock(ctx({ areas: ["responsibilities"] }), ["responsibilities"]).sort()).toEqual(withAdded("tasks").sort());
     const seat = helperDock(ctx({ areas: ["responsibilities"], actors: ["member", "board_treasurer"] }), ["responsibilities"]);
-    expect(seat.filter((id) => id === "responsibilities-register" || id === "responsibilities-mgr")).toEqual(["responsibilities-register"]);
+    expect(seat.filter((id) => id === "page-board" || id === "responsibilities-register" || id === "responsibilities-mgr")).toEqual(["page-board"]);
   });
 
   it("inquiries or violations: the queue's page is added, once", () => {
@@ -563,11 +567,11 @@ describe("helpers and committees (docs/spec-delegation.md)", () => {
 
   it("meetings: the managing page takes the resident one's place, once", () => {
     const d = helperDock(ctx({ areas: ["meetings"] }), ["meetings"]);
-    expect(d.sort()).toEqual(withAdded("tasks").map((id) => (id === "meetings" ? "meetings-mgr" : id)).sort());
+    expect(d.sort()).toEqual(withAdded("tasks").sort());
   });
 
   it("communications: the email pages are added", () => {
-    expect(helperDock(ctx({ areas: ["communications"] }), ["communications"]).sort()).toEqual(withAdded("tasks", "communications").sort());
+    expect(helperDock(ctx({ areas: ["communications"] }), ["communications"]).sort()).toEqual(withAdded("tasks", "page-email").sort());
   });
 
   it("directory: the directory and its change approvals are added", () => {
@@ -591,7 +595,7 @@ describe("helpers and committees (docs/spec-delegation.md)", () => {
     // The module off hides it, area or not.
     expect(helperDock(ctx({ areas: ["security"], isEnabled: (m: string) => m !== "security" }), ["security"])).not.toContain("security");
     // A manager granted it alone: the queue, Tasks and the page in the manager's layout.
-    expect(dock(PERSONAS["manager:security"])).toEqual(["queue", "security-mgr", "tasks"]);
+    expect(dock(PERSONAS["manager:security"])).toEqual(["queue", ...COMMUNITY_READ, "security-mgr", "tasks"]);
   });
 
   it("documents and feedback add only Tasks: those pages are already in the dock", () => {
@@ -605,7 +609,7 @@ describe("helpers and committees (docs/spec-delegation.md)", () => {
   });
 
   it("a manager's dock is unchanged but for Tasks", () => {
-    expect(dock(PERSONAS["manager:projects"])).toEqual(["queue", "projects-mgr", "tasks"]);
+    expect(dock(PERSONAS["manager:projects"])).toEqual(["queue", "projects-mgr", ...COMMUNITY_READ, "tasks"]);
     expect(dock(PERSONAS.fullService)).not.toContain("projects");
   });
 });
@@ -646,7 +650,8 @@ describe("the community's pages in the member nav (docs/spec-pages.md, \"Nav\"; 
     expect(memberDock(ctx({ pagesListed: null }))).not.toContain("pages");
     expect(memberDock(ctx({ pagesListed: false }))).not.toContain("pages");
     const community = appPagesFor("member", ctx({ pagesListed: true })).find((a) => a.app.id === "community")!;
-    expect(community.groups.find((g) => g.group.id === "publish")!.entries.map((e) => e.id)).toContain("pages");
+    expect(community.groups).toEqual([]);
+    expect(community.ungrouped.map((e) => e.id)).toContain("pages");
   });
 
   it("pinned pages follow the registry's own entries, in sort order", () => {

@@ -19,6 +19,7 @@ import { join } from "node:path";
 import {
   APP_LAYOUTS,
   NAV_APPS,
+  tabsOf,
   NAV_ENTRIES,
   LAYOUT_PAGES,
   appPagesFor,
@@ -247,19 +248,17 @@ place("money/coming-in", "payments-admin pay receivables-admin receivables");
 place("money/going-out", "expenses money-approvals-admin money-approvals");
 place("money/books", "finances-admin budget-admin bank-admin past-years-admin past-years-mgr past-years-helper quickbooks-admin quickbooks-mgr financial-reports-admin financial-reports-mgr bookkeeping finances financials");
 place("community", "community");
-place("community/talk", "email communications");
 place("messages", "channels");
-place("community/decide", "meetings-admin meetings meetings-mgr polls-admin polls feedback ideas-admin ideas ideas-mgr");
-place("community/publish", "pages-admin pages pages-mgr documents-admin documents documents-mgr storage rules-admin rules governing-admin governing");
-place("community/board", "board-hub boardroom board-roster board responsibilities-register responsibilities responsibilities-mgr ledger-admin ledger");
+place("community", "email communications meetings-admin meetings meetings-mgr polls-admin polls feedback ideas-admin ideas ideas-mgr");
+place("community", "pages-admin pages pages-mgr documents-admin documents documents-mgr storage rules-admin rules governing-admin governing");
+place("community", "board-hub boardroom board-roster board responsibilities-register responsibilities responsibilities-mgr ledger-admin ledger");
+place("community", "page-meetings page-decisions page-email page-library page-board");
 place("homes", "people members units spaces-admin spaces spaces-mgr spaces-board security-admin security security-mgr vendors-admin vendors directory");
 place("setup", "settings setup-home");
 place("setup/people-and-building", "organization unit-structure member-import board-terms teams users");
 place("setup/features-and-assistant", "features ai-spend");
 place("setup/money", "payment-setup funds bank quickbooks billing");
 place("setup/site-and-data", "domains connections phone data");
-
-const FALLBACK_TO_PUBLISH = ["board", "responsibilities", "ledger", "responsibilities-mgr"];
 
 const person = (over: Partial<NavContext> = {}): NavContext => ({
   admin: false,
@@ -272,15 +271,15 @@ const person = (over: Partial<NavContext> = {}): NavContext => ({
 });
 
 describe("every entry has an app and a group (spec §2c)", () => {
-  it("covers the registry exactly: 106 entries, none unplaced, none extra", () => {
-    expect(NAV_ENTRIES).toHaveLength(106);
+  it("covers the registry exactly: 111 entries, none unplaced, none extra", () => {
+    expect(NAV_ENTRIES).toHaveLength(111);
     expect(Object.keys(PLACEMENT).sort()).toEqual(NAV_ENTRIES.map((e) => e.id).sort());
   });
 
   it.each(NAV_ENTRIES.map((e) => [e.id, e] as const))("%s", (id, e) => {
     expect(e.app, `${id} has an app`).toBeTruthy();
     expect(`${e.app}${e.group ? `/${e.group}` : ""}`).toBe(PLACEMENT[id]);
-    expect(e.fallbackGroup, id).toBe(FALLBACK_TO_PUBLISH.includes(id) ? "publish" : undefined);
+    expect("fallbackGroup" in e, id).toBe(false);
   });
 
   it("names only apps and groups that exist", () => {
@@ -288,13 +287,12 @@ describe("every entry has an app and a group (spec §2c)", () => {
       const app = NAV_APPS.find((a) => a.id === e.app);
       expect(app, e.id).toBeTruthy();
       if (e.group) expect(app!.groups.map((g) => g.id), e.id).toContain(e.group);
-      if (e.fallbackGroup) expect(app!.groups.map((g) => g.id), e.id).toContain(e.fallbackGroup);
     }
   });
 
-  it("matches §2c's counts per app (105 in all), Messages' one page moved out of Community", () => {
+  it("matches §2c's counts per app (110 in all), Messages' one page moved out of Community", () => {
     const count = (app: NavAppId) => NAV_ENTRIES.filter((e) => e.app === app).length;
-    expect(["today", "work", "money", "community", "messages", "homes", "setup"].map((a) => count(a as NavAppId))).toEqual([7, 13, 21, 32, 1, 13, 19]);
+    expect(["today", "work", "money", "community", "messages", "homes", "setup"].map((a) => count(a as NavAppId))).toEqual([7, 13, 21, 37, 1, 13, 19]);
   });
 
   it("puts Projects under Work in all three forms (Q9)", () => {
@@ -306,46 +304,43 @@ describe("every entry has an app and a group (spec §2c)", () => {
   });
 });
 
-describe("Board is a group inside Community, for seats and admins (spec §2b)", () => {
+describe("Community has no groups: five pages, in order (plan-community-simple §2)", () => {
   const seat = person({ capabilities: capabilitiesFor(["board_member"]) });
   const resident = person();
-  const manager = person({ canWork: (a) => a === "responsibilities" });
-  const groupOf = (e: (typeof NAV_ENTRIES)[number], ctx: NavContext) => placeEntry(e, ctx)?.group ?? null;
+  const names = (layout: "member" | "manager" | "admin", ctx: NavContext) => {
+    const c = appPagesFor(layout, ctx).find((a) => a.app.id === "community");
+    return c ? { groups: c.groups.length, pages: c.ungrouped.map((e) => e.label) } : null;
+  };
 
-  it("an admin and a seat holder reach the Board group; a resident never does", () => {
-    const board = NAV_ENTRIES.filter((e) => e.group === "board");
-    for (const e of board) {
-      expect(groupOf(e, admin()), e.id).toBe("board");
-      expect(groupOf(e, seat), e.id).toBe("board");
-    }
-    for (const layout of ["member", "manager", "admin"] as const) {
-      for (const a of appPagesFor(layout, resident)) {
-        expect(a.groups.map((g) => g.group.id), layout).not.toContain("board");
-      }
-    }
-    expect(appPagesFor("member", resident).flatMap((a) => a.groups).find((g) => g.group.id === "board")).toBeUndefined();
+  it("the app has no group", () => {
+    expect(NAV_APPS.find((a) => a.id === "community")!.groups).toEqual([]);
   });
 
-  it("a resident keeps Roster, Who handles what and Ledger under Publish; the seat-only pages are not offered", () => {
-    for (const id of ["board", "responsibilities", "ledger"]) {
-      expect(placeEntry(NAV_ENTRIES.find((e) => e.id === id)!, resident), id).toEqual({ app: "community", group: "publish" });
-    }
-    for (const id of ["boardroom", "board-roster", "responsibilities-register", "ledger-admin", "board-hub"]) {
-      expect(placeEntry(NAV_ENTRIES.find((e) => e.id === id)!, resident), id).toBeNull();
-    }
+  it("an admin and a seat see all five, a resident the same five (their tabs differ), never a heading", () => {
+    const five = ["Meetings", "Decisions", "Email", "Library", "Board"];
+    expect(names("admin", admin())?.groups).toBe(0);
+    expect(names("admin", admin())?.pages.slice(0, 5)).toEqual(five);
+    expect(names("member", seat)?.pages.slice(0, 4)).toEqual(["Meetings", "Decisions", "Library", "Board"]);
+    expect(names("member", resident)?.groups).toBe(0);
   });
 
-  it("a manager with area:responsibilities but no seat keeps responsibilities-mgr under Publish", () => {
-    const e = NAV_ENTRIES.find((x) => x.id === "responsibilities-mgr")!;
-    expect(placeEntry(e, manager)).toEqual({ app: "community", group: "publish" });
+  it("a resident has no Email page and no seat-only tab: Board opens on the published register", () => {
+    expect(names("member", resident)?.pages).not.toContain("Email");
+    expect(tabsOf("board", resident).map((t) => t.key)).toEqual(["roster", "handles", "ledger"]);
   });
 
-  it("the rail's lists: a resident's Community has no Board heading, a seat's has", () => {
-    const find = (ctx: NavContext, layout: "member" | "admin") =>
-      appPagesFor(layout, ctx).find((a) => a.app.id === "community")?.groups.map((g) => g.group.id) ?? [];
-    expect(find(resident, "member")).not.toContain("board");
-    expect(find(seat, "member")).toContain("board");
-    expect(find(admin(), "admin")).toContain("board");
+  it("a manager with area:responsibilities finds Board, and the Email page only with the communications grant", () => {
+    const manager = person({ canWork: (a) => a === "responsibilities" });
+    expect(names("manager", manager)?.pages).toContain("Board");
+    expect(names("manager", manager)?.pages).not.toContain("Email");
+    expect(names("manager", person({ canWork: (a) => a === "communications" }))?.pages).toContain("Email");
+  });
+
+  it("the old pills are not in any layout's list", () => {
+    for (const layout of ["admin", "manager", "member"] as const) {
+      const ids = appPagesFor(layout, admin()).flatMap((a) => a.ungrouped.map((e) => e.id));
+      for (const gone of ["boardroom", "storage", "rules", "governing", "ledger", "ideas", "polls-admin", "documents-admin", "meetings-admin"]) expect(ids, `${layout} ${gone}`).not.toContain(gone);
+    }
   });
 });
 
