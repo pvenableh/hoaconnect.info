@@ -396,6 +396,32 @@ export function paymentsLaunch(org: PaymentsLaunchOrg | null | undefined, rows: 
   };
 }
 
+/**
+ * The list as the setup checklist shows it, under its own steps: one row per
+ * fact. Payouts is the checklist's own "Payouts connected", so it goes. Dues
+ * goes too, unless it says what the checklist's "First dues schedule" cannot:
+ * the books are open and no schedule's first bill falls on or after that day.
+ * Then it stays, named for that. Counts and next are worked out again from
+ * what is left; `done` is the whole list's, so a hidden row still holds it.
+ */
+export function checklistLaunch(p: PaymentsLaunch): PaymentsLaunch {
+  const steps = p.steps
+    .filter((s) => {
+      if (s.key === "payouts") return false;
+      if (s.key !== "dues") return true;
+      return !s.done && s.detail.startsWith("No schedule starts on or after");
+    })
+    .map((s) => (s.key === "dues" ? { ...s, label: "Dues start on your first day" } : s));
+  const req = steps.filter((s) => s.required);
+  const next = req.find((s) => !s.done);
+  return {
+    ...p,
+    steps,
+    required: { done: req.filter((s) => s.done).length, of: req.length },
+    next: next ? { key: next.key, label: next.label, path: next.path } : null,
+  };
+}
+
 /** Is the section shown at all? Only with payments on. */
 export const showPaymentsLaunch = (modules: Record<string, unknown> | null | undefined): boolean => moduleOn(modules, "payments");
 

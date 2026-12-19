@@ -8,20 +8,26 @@
  * sends nothing. The server decides who may mark and undo.
  */
 import { toast } from "vue-sonner";
-import { launchFacts, launchDay, LAUNCH_NOTE_MAX, type LaunchStep, type PaymentsLaunch } from "#core/shared/home/payments-launch";
+import { checklistLaunch, launchFacts, launchDay, LAUNCH_NOTE_MAX, type LaunchStep, type PaymentsLaunch } from "#core/shared/home/payments-launch";
 import { failureReason } from "#core/shared/failure-reason";
 
-const props = defineProps<{ orgId: string; compact?: boolean }>();
+// `inChecklist`: under the setup checklist's own steps, which already show
+// Payouts and the first dues schedule (checklistLaunch).
+const props = defineProps<{ orgId: string; compact?: boolean; inChecklist?: boolean }>();
 
 const { buildOrgPath } = useOrgNavigation();
 const { confirm } = useConfirm();
 const phone = usePhoneLayout();
 
-const { data, error, refresh } = await useAsyncData(
+const { data: read, error, refresh } = await useAsyncData(
   () => `payments-launch-${props.orgId}`,
   async () => (props.orgId ? await $fetch<PaymentsLaunch>("/api/org/setup/payments-launch", { query: { orgId: props.orgId } }) : null),
   { watch: [() => props.orgId], server: false, lazy: true }
 );
+const data = computed({
+  get: () => (read.value && props.inChecklist ? checklistLaunch(read.value) : read.value),
+  set: (v) => (read.value = v),
+});
 // Coming back from a step's screen shows it ticked.
 onActivated(() => refresh());
 

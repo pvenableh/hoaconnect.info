@@ -106,7 +106,7 @@ const stepTestId = (s: SetupStep) => `setup-step-${s.key}`;
       </section>
 
       <!-- Getting payments ready is its own section, apart from Go live (spec-payments-onboarding §5.1). -->
-      <HomePaymentsLaunch v-if="paymentsOn" :org-id="orgId" />
+      <HomePaymentsLaunch v-if="paymentsOn" :org-id="orgId" in-checklist />
 
       <div class="grid justify-items-center gap-2">
         <AppButton
