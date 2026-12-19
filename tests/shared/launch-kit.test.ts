@@ -136,6 +136,13 @@ describe("figures", () => {
     const none = byMember(input({ schedules: [] }), "bo");
     expect(launchBill(none).nothingWords).toBe("Nothing is owed today.");
   });
+
+  it("says a credit goes toward the next bills when no amounts are listed", () => {
+    const bo = byMember(input({ schedules: [] }), "bo");
+    expect(launchBill({ ...bo, creditCents: 46500 }).notes).toContain("Your credit of $465.00 goes toward your next bills.");
+    const ana = byMember(input(), "ana");
+    expect(launchBill({ ...ana, creditCents: 2000 }).notes).toContain("Your credit of $20.00 is taken off these amounts.");
+  });
 });
 
 describe("codes and checks", () => {
@@ -179,5 +186,7 @@ describe("the words", () => {
     expect(out.html).not.toContain("<script>");
     expect(out.html).not.toContain("See Your Bill and Pay");
     expect(out.html).toContain("$2,673.33");
+    // The bills ahead under their own heading, after Owed today.
+    expect(out.html.indexOf("Bills coming due")).toBeGreaterThan(out.html.indexOf("Owed today"));
   });
 });

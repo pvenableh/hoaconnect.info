@@ -7,7 +7,7 @@
  */
 import type { jsPDF } from "jspdf";
 import { drawPayBlock, type PayBlock } from "#core/shared/reporting/pay-block";
-import { launchBill, type LaunchHousehold, type LaunchRow } from "#core/shared/money/launch-kit";
+import { BILLS_COMING_DUE, launchBill, type LaunchHousehold, type LaunchRow } from "#core/shared/money/launch-kit";
 import { renderMoneyPdf, type DrawnPdfDoc } from "./money-pdf";
 
 type Rgb = [number, number, number];
@@ -141,6 +141,12 @@ function drawLetter(pdf: jsPDF, ctx: LetterContext, page: LetterPage): void {
     y += 3;
   }
   if (bill.owedToday) amountRow({ text: "Owed today", amount: bill.owedToday }, 10.5, true);
+  // The bills ahead under their own heading, so they never read as part of what is owed today.
+  if (bill.firstBills.length || bill.later.length) {
+    ensure(28);
+    y += 4;
+    write(BILLS_COMING_DUE, 10.5, { color: accent, bold: true, after: 1 });
+  }
   for (const row of bill.firstBills) amountRow(row, 10);
   for (const row of bill.later) amountRow(row, 10);
   if (bill.toPayNow) {

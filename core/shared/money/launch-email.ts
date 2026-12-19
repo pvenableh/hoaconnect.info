@@ -4,7 +4,7 @@
  * it. 5.3b sends it; this only renders. Pure; everything from the community is
  * escaped.
  */
-import type { LaunchBill } from "./launch-kit";
+import { BILLS_COMING_DUE, type LaunchBill } from "./launch-kit";
 
 export interface LaunchEmailInput {
   community: string;
@@ -46,6 +46,7 @@ export function renderLaunchEmail(i: LaunchEmailInput): { subject: string; html:
       ...h.rows.map((r) => row(r.text, r.amount)),
     ]),
     ...(b.owedToday ? [row("Owed today", b.owedToday, true)] : []),
+    ...(b.firstBills.length || b.later.length ? [`<tr><td colspan="2" style="padding:12px 0 2px;font-weight:bold;">${BILLS_COMING_DUE}</td></tr>`] : []),
     ...b.firstBills.map((r) => row(r.text, r.amount)),
     ...b.later.map((r) => row(r.text, r.amount)),
     ...(b.toPayNow ? [row("To pay now", b.toPayNow, true)] : []),

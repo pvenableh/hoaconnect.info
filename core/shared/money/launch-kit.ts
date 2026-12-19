@@ -448,6 +448,9 @@ function duesLines(h: LaunchHousehold): string[] {
   return said.map((u) => `${u.label}: ${u.duesWords}`);
 }
 
+/** The heading over the bills after today, on the letter and in its email. */
+export const BILLS_COMING_DUE = "Bills coming due";
+
 export function launchBill(h: LaunchHousehold): LaunchBill {
   const many = h.units.length > 1;
   const nothing = h.owedTodayCents === 0 && h.onItsWayCents === 0 && !h.units.some((u) => u.later.length);
@@ -458,7 +461,8 @@ export function launchBill(h: LaunchHousehold): LaunchBill {
   );
   const notes: string[] = [];
   if (h.onItsWayCents > 0) notes.push(`${usd(h.onItsWayCents)} is already on its way and is not included.`);
-  if (h.creditCents > 0) notes.push(`Your credit of ${usd(h.creditCents)} is taken off these amounts.`);
+  // With nothing listed (the credit covers what comes due), "these amounts" points at nothing.
+  if (h.creditCents > 0) notes.push(nothing ? `Your credit of ${usd(h.creditCents)} goes toward your next bills.` : `Your credit of ${usd(h.creditCents)} is taken off these amounts.`);
   const soon = h.units.flatMap((u) => (u.firstBill?.postsOn && h.toPayNowCents > h.owedTodayCents ? [u.firstBill.postsOn] : [])).sort()[0];
   if (soon && !nothing) notes.push(`The new dues bill shows online from ${monthDay(soon)}.`);
 
