@@ -389,6 +389,25 @@ select,
 		),
 		color-mix(in srgb, var(--theme-bg-elevated) 62%, transparent);
 }
+/* `.dark .app-btn-soft` outranks the tinted rule above, so in the dark the
+   tinted button lost its wash and matched the plain one. Restated here. */
+.dark .app-btn-soft.app-btn-soft--tinted {
+	background: linear-gradient(
+			to bottom,
+			hsl(var(--app-accent-h, 220) var(--app-accent-s, 70%) 55% / 0.1),
+			hsl(var(--app-accent-h, 220) var(--app-accent-s, 70%) 50% / 0.04)
+		),
+		color-mix(in srgb, var(--theme-bg-elevated) 55%, transparent);
+}
+/* Increase Contrast: the pane's rim is a 10% white ring in the dark (about
+   1.3:1 on the page), so the button had no edge you could see. A grey edge,
+   primary at 55%, as glass panes get (`--lg-edge-contrast`). */
+@media (prefers-contrast: more) {
+	.app-btn-soft {
+		outline: 1px solid color-mix(in srgb, var(--theme-text-primary) 55%, transparent);
+		outline-offset: -1px;
+	}
+}
 .app-btn-soft:focus-visible {
 	box-shadow: revert-layer;
 }
