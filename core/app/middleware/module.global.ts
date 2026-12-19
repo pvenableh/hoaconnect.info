@@ -18,6 +18,7 @@
 // domain) routes are skipped. Missing keys default to enabled (see useModules).
 import { moduleForPath } from "#core/shared/nav/registry";
 import { libraryRouteOpen } from "#core/shared/library/hub";
+import { boardRouteOpen } from "#core/shared/board/hub";
 
 export default defineNuxtRouteMiddleware((to) => {
   const slug = to.params.slug as string | undefined;
@@ -36,6 +37,9 @@ export default defineNuxtRouteMiddleware((to) => {
   // Likewise the Library lives at the documents route and also holds Governing documents, House rules
   // and (admin) Files: it opens while any of their switches is on.
   if (module === "documents" && libraryRouteOpen(rel, isEnabled)) return;
+  // The Board lives at /board and also holds Who handles what and the Ledger: it opens while any of their
+  // switches is on (the page hides the tabs that are off).
+  if (module === "board" && boardRouteOpen(rel, isEnabled)) return;
   if (!isEnabled(module)) {
     return navigateTo(`/${slug}`);
   }
