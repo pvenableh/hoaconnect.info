@@ -170,7 +170,7 @@ const CHARGE_NESTED = [
 ] as const;
 /** An opening adjustment's fields, read on its own or nested under its approval (4.11). */
 const OPENING_SUBJECT = [
-  "id", "organization", "kind", "amount", "fees_amount", "year", "reason", "document", "status", "past_year", "fund.name", "member.first_name", "member.last_name", "member.email",
+  "id", "organization", "kind", "amount", "fees_amount", "year", "reason", "document", "status", "past_year", "client_key", "fund.name", "member.first_name", "member.last_name", "member.email",
 ] as const;
 const OPENING_NESTED = OPENING_SUBJECT.map((f) => `opening_adjustment.${f}`);
 /** A credit's household and a refund's payment (4.4a). */

@@ -182,10 +182,16 @@ export default defineEventHandler(async (event) => {
           totalCents: lines.reduce((s, l) => s + Math.abs(l.amountCents + l.feesCents), 0),
           status: lines.some((l) => l.status === "proposed") ? "proposed" : (lines[0]?.status ?? "proposed"),
           postedAt: lines.find((l) => l.postedAt)?.postedAt ?? null,
+          progress: (() => {
+            const approval = approvals.get(approvalId);
+            return approval ? progressLabel(readViewOf(approval, seats, decisions.get(approvalId) ?? [])) : null;
+          })(),
+          mine: lines.some((l) => l.requestedBy === access.userId),
         };
       }),
     },
-    adjustments: adjustments.filter((a) => !(a.approvalId && batchOf.has(a.approvalId))).map((a) => {
+    // A paid-ahead list's lines and the first-day list's are shown with their lists, not one by one.
+    adjustments: adjustments.filter((a) => !(a.approvalId && batchOf.has(a.approvalId)) && !a.clientKey?.startsWith(BALANCE_KEY_PREFIX)).map((a) => {
       const approval = a.approvalId ? approvals.get(a.approvalId) : null;
       const own = approval ? (decisions.get(approval.id) ?? []) : [];
       const view = approval ? readViewOf(approval, seats, own) : null;

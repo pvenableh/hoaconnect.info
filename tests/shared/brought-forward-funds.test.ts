@@ -125,6 +125,10 @@ describe("posted, collected", () => {
     expect(openingPhraseOf(ws, { household: "Owner 1" })).toBe("Bring forward $800.00 owed by Owner 1 (2026, from the past-books worksheet)");
     expect(openingDocumentLabel(ws)).toBe("The 2026 year summary");
     expect(openingDocumentLabel(a)).toBe("The accountant's document");
+    // From Balances on your first day (5.2): no accountant confirmed it, and its document is the list.
+    const listed = { ...a, year: 2025, clientKey: "bal:k1:bf:1" };
+    expect(openingPhraseOf({ ...listed, feesCents: 1_500 }, { household: "Olive Owner" })).toBe("Bring forward $815.00 owed by Olive Owner ($15.00 of it fees and interest) (from the first-day balances list)");
+    expect(openingDocumentLabel(listed)).toBe("The balances list");
     // A paid-ahead credit is dated the start's year; its statements are the year before's.
     const credit = { ...ws, amountCents: -38_000, year: 2027 };
     expect(openingPhraseOf(credit, { household: "Owner 1" })).toBe("Bring forward a $380.00 credit for Owner 1 (2026, from the past-books worksheet)");

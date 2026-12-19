@@ -76,7 +76,7 @@ export interface OpeningAnswer {
   /** Balances on your first day (5.2): the newest import with balance lines, and the lists sent. */
   balances?: {
     import: { id: string; fileName: string; lines: number; dateCreated: string | null } | null;
-    lists: Array<{ approvalId: string; credit: boolean; homes: number; totalCents: number; status: "proposed" | "posted" | "rejected" | "withdrawn"; postedAt: string | null }>;
+    lists: Array<{ approvalId: string; credit: boolean; homes: number; totalCents: number; status: "proposed" | "posted" | "rejected" | "withdrawn"; postedAt: string | null; progress: string | null; mine: boolean }>;
   };
   bankAccounts: Array<{ id: string; name: string; mask: string | null }>;
   households: Array<{ id: string; name: string | null; units: Array<{ id: string; label: string }> }>;

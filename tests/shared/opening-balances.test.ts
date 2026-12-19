@@ -115,6 +115,12 @@ describe("planBalances", () => {
     expect(p.listed[0]!.words).toBe("The list says $400.00; $533.33 is already on the account. A balance is never taken back here: answer it with a credit.");
   });
 
+  it("carries the list's own note on the line and the credit, as typed", () => {
+    const p = plan([entry({ owedCents: 12550, note: "Missed Q4 dues" }), entry({ line: 2, home: "307", owedCents: -4000, note: "Paid January early" })], []);
+    expect(p.broughtForward[0]).toMatchObject({ note: "Missed Q4 dues", words: null });
+    expect(p.credits[0]).toMatchObject({ note: "Paid January early" });
+  });
+
   it("fees are netted on their own", () => {
     const p = plan([entry({ owedCents: 53333, feesCents: 8500 })], [adj({ unitId: "u101", amountCents: 53333, feesCents: 2500 })]);
     expect(p.broughtForward).toEqual([expect.objectContaining({ cents: 0, feesCents: 6000, alreadyFees: 2500 })]);

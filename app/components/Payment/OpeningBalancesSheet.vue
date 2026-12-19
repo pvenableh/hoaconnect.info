@@ -98,8 +98,8 @@ const rows = computed<Row[]>(() => {
   const p = plan.value;
   if (!p) return [];
   const out: Row[] = [
-    ...p.broughtForward.map((l) => ({ key: `b${l.line}${l.fundId}`, line: l.line, home: l.unitNumber, owner: l.owner, fund: l.fundName, owed: l.cents, fees: l.feesCents || null, note: l.words, tone: "ask" as const })),
-    ...p.credits.map((l) => ({ key: `c${l.line}`, line: l.line, home: l.unitNumber, owner: l.owner, fund: "Credit", owed: -l.cents, fees: null, note: l.words ?? "They paid ahead", tone: "credit" as const })),
+    ...p.broughtForward.map((l) => ({ key: `b${l.line}${l.fundId}`, line: l.line, home: l.unitNumber, owner: l.owner, fund: l.fundName, owed: l.cents, fees: l.feesCents || null, note: [l.note, l.words].filter(Boolean).join(". ") || null, tone: "ask" as const })),
+    ...p.credits.map((l) => ({ key: `c${l.line}`, line: l.line, home: l.unitNumber, owner: l.owner, fund: "Credit", owed: -l.cents, fees: null, note: [l.note, l.words].filter(Boolean).join(". ") || "They paid ahead", tone: "credit" as const })),
     ...p.listed.map((l) => ({ key: `l${l.line}${l.words}`, line: l.line, home: l.home.replace(/^Unit /, ""), owner: "", fund: "", owed: null, fees: null, note: l.words, tone: "listed" as const })),
   ];
   return out.sort((a, b) => a.home.localeCompare(b.home, undefined, { numeric: true }) || a.line - b.line);
@@ -114,6 +114,8 @@ const warningOf = (line: number) => plan.value?.warnings.find((w) => w.line === 
 async function send() {
   const shown = preview.value;
   if (!canSend.value || !shown) return;
+  // Made on open; a sheet kept open across a reload has none yet.
+  if (!clientKey.value) clientKey.value = crypto.randomUUID();
   await saving.run(async () => {
     error.value = "";
     try {

@@ -551,19 +551,26 @@ function worksheetYearOf(a: Pick<AdjustmentRecord, "kind" | "amountCents" | "yea
   return a.kind === "owner" && a.amountCents < 0 ? a.year - 1 : a.year;
 }
 
-/** What an adjustment's document is called: the year summary from the worksheet, else the accountant's (W1). */
-export function openingDocumentLabel(a: Pick<AdjustmentRecord, "kind" | "amountCents" | "year" | "pastYearId">): string {
+/** Every line sent from Balances on your first day (5.2) has a `client_key` starting with this. */
+export const BALANCE_KEY_PREFIX = "bal:";
+const fromBalanceList = (a: { clientKey?: string | null }) => !!a.clientKey?.startsWith(BALANCE_KEY_PREFIX);
+
+/** What an adjustment's document is called: the year summary from the worksheet, the first-day list, else the accountant's (W1). */
+export function openingDocumentLabel(a: Pick<AdjustmentRecord, "kind" | "amountCents" | "year" | "pastYearId"> & { clientKey?: string | null }): string {
   const year = a.pastYearId ? worksheetYearOf(a) : null;
-  return year ? `The ${year} year summary` : "The accountant's document";
+  if (year) return `The ${year} year summary`;
+  return fromBalanceList(a) ? "The balances list" : "The accountant's document";
 }
 
 /**
  * "Move $8,000.00 from the opening under review to Reserve savings (2025, confirmed by the accountant)";
- * a worksheet adjustment reads "(2025, from the past-books worksheet)".
+ * a worksheet adjustment reads "(2025, from the past-books worksheet)"; a line from the
+ * first-day list "(from the first-day balances list)": no accountant confirmed it.
  */
-export function openingPhraseOf(a: Pick<AdjustmentRecord, "kind" | "amountCents" | "feesCents" | "year" | "pastYearId">, names: { fund?: string | null; household?: string | null; line?: string | null }): string {
-  const from = a.pastYearId ? "from the past-books worksheet" : "confirmed by the accountant";
-  const y = a.pastYearId ? worksheetYearOf(a) : a.year;
+export function openingPhraseOf(a: Pick<AdjustmentRecord, "kind" | "amountCents" | "feesCents" | "year" | "pastYearId"> & { clientKey?: string | null }, names: { fund?: string | null; household?: string | null; line?: string | null }): string {
+  const listed = !a.pastYearId && fromBalanceList(a);
+  const from = a.pastYearId ? "from the past-books worksheet" : listed ? "from the first-day balances list" : "confirmed by the accountant";
+  const y = a.pastYearId ? worksheetYearOf(a) : listed ? null : a.year;
   const year = y ? ` (${y}, ${from})` : ` (${from})`;
   if (a.kind === "fund") {
     const fund = names.fund ?? "a fund";

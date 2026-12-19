@@ -7,7 +7,8 @@
   import's Check Balances with `?balances=<importId>`.
 -->
 <script setup lang="ts">
-import { centsUsd, longDay, STATUS_LABEL, STATUS_TONE, type OpeningAnswer } from "~/components/Opening/opening";
+import { toast } from "vue-sonner";
+import { centsUsd, errorText, longDay, STATUS_LABEL, STATUS_TONE, type OpeningAnswer } from "~/components/Opening/opening";
 
 const props = defineProps<{ orgId: string; record: OpeningAnswer }>();
 const emit = defineEmits<{ changed: [] }>();
@@ -18,6 +19,22 @@ const canAdd = computed(() => props.record.canWrite && !props.record.quickbooksL
 const imp = computed(() => props.record.balances?.import ?? null);
 const lists = computed(() => (props.record.balances?.lists ?? []).filter((l) => l.status === "proposed" || l.status === "posted"));
 const start = computed(() => (props.record.startDate ? longDay(props.record.startDate) : "the start date"));
+
+type ListRow = NonNullable<OpeningAnswer["balances"]>["lists"][number];
+// Credits from a list are paid-ahead credits: they are asked, held and withdrawn under Paid ahead before the start.
+const canWithdraw = (l: ListRow) => !l.credit && l.status === "proposed" && (l.mine || props.record.canWrite);
+const saving = useSaving({ rows: true });
+async function withdraw(l: ListRow) {
+  await saving.run(l.approvalId, async () => {
+    try {
+      await $fetch(`/api/org/money/opening/paid-ahead/${l.approvalId}/withdraw`, { method: "POST", body: { orgId: props.orgId } });
+      toast.success("Withdrawn");
+      emit("changed");
+    } catch (e) {
+      toast.error(errorText(e));
+    }
+  }, { button: "withdraw" });
+}
 
 onMounted(() => {
   if (canAdd.value && route.query.balances) sheetOpen.value = true;
@@ -48,9 +65,12 @@ onMounted(() => {
     <ul v-else class="divide-y divide-black/[0.06] dark:divide-white/[0.08]">
       <li v-for="l in lists" :key="l.approvalId" class="py-2 flex flex-wrap items-center justify-between gap-3" :data-testid="`opening-balances-list-${l.status}`">
         <span class="t-text">{{ l.credit ? "Credits" : "Balances" }} for {{ l.homes }} {{ l.homes === 1 ? "home" : "homes" }}, <span class="tabular-nums">{{ centsUsd(l.totalCents) }}</span></span>
-        <span class="flex items-center gap-3 text-xs t-text-muted">
+        <span v-if="l.credit" class="text-xs t-text-muted">Under Paid ahead before the start</span>
+        <span v-else class="flex items-center gap-3 text-xs t-text-muted">
           <AppStatusDot :tone="STATUS_TONE[l.status] ?? 'neutral'" :label="STATUS_LABEL[l.status] ?? l.status" />
+          <span v-if="l.status === 'proposed' && l.progress">{{ l.progress }}</span>
           <span v-if="l.status === 'posted' && l.postedAt">{{ longDay(l.postedAt.slice(0, 10)) }}</span>
+          <AppButton v-if="canWithdraw(l)" size="sm" variant="outline" :saving="saving.is(l.approvalId, 'withdraw')" saving-label="Withdrawing…" @click="withdraw(l)">Withdraw</AppButton>
         </span>
       </li>
     </ul>

@@ -27,7 +27,7 @@
  */
 import { parseCsv, parseMoney } from "../bank/statement-import";
 import { homeKey, type PaidAheadHome } from "./paid-ahead";
-import { longDay, usd, type AdjustmentRecord } from "./opening";
+import { BALANCE_KEY_PREFIX, longDay, usd, type AdjustmentRecord } from "./opening";
 
 // ── Shapes ─────────────────────────────────────────────────────────────────
 
@@ -79,6 +79,8 @@ export interface PlannedBroughtForward {
   already: number;
   alreadyFees: number;
   reason: string;
+  /** The list's own note for the line, as typed (it is also on the reason). */
+  note: string | null;
   /** "$1,066.66 owed; $533.33 already brought forward; asking for $533.33", when part was already there. */
   words: string | null;
 }
@@ -93,6 +95,8 @@ export interface PlannedCredit {
   enteredCents: number;
   already: number;
   reason: string;
+  /** The list's own note for the line, as typed (it is also on the reason). */
+  note: string | null;
   words: string | null;
 }
 
@@ -367,6 +371,7 @@ export function planBalances(
       already: used.cents,
       alreadyFees: used.feesCents,
       reason: balanceReason(ctx.startDate, e.note),
+      note: e.note ?? null,
       words: words.length ? words.join(". ") : null,
     });
     const bill = ctx.openCharges.find((c) => c.unitId === h.unitId && (c.fundId === operating ? null : c.fundId) === it.fundId && c.cents > 0 && net.cents >= c.cents);
@@ -443,6 +448,7 @@ export function planBalances(
           enteredCents: want,
           already: had.cents,
           reason: creditReason(ctx.startDate, e.note),
+          note: e.note ?? null,
           words: had.cents ? `${usd(want)} credit; ${usd(had.cents)} already credited; asking for ${usd(net.cents)}` : null,
         });
       } else if (net.state === "already") {
@@ -556,8 +562,8 @@ export function planBalances(
 
 // ── Preview equals write ───────────────────────────────────────────────────
 
-/** Every 5.2 line's `client_key` starts with this; books rule 24 finds them by it. */
-export const BALANCE_KEY_PREFIX = "bal:";
+/** Every 5.2 line's `client_key` starts with this; books rule 24 finds them by it (kept in opening.ts, which words those lines). */
+export { BALANCE_KEY_PREFIX };
 
 /** What the board is asked: the write refuses (409 plan_changed) when this differs from the preview's. */
 export function balancePlanKey(plan: Pick<BalancePlan, "broughtForward" | "credits">): string {
