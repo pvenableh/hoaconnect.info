@@ -2705,6 +2705,24 @@
     "fullService",
     "manager:bookkeeper"
    ]
+  },
+  "/admin/settings/board": {
+   "module": "board",
+   "admits": [
+    "admin"
+   ]
+  },
+  "/admin/settings/building": {
+   "module": "directory",
+   "admits": [
+    "admin"
+   ]
+  },
+  "/admin/settings/members": {
+   "module": "directory",
+   "admits": [
+    "admin"
+   ]
   }
  }
 }

@@ -77,9 +77,9 @@ describe("setupProgress — the four communities", () => {
   });
 
   it.each([
-    ["open", none, "/admin/units?import=1", "/admin/members?import=1"],
-    ["done", full, "/admin/units", "/admin/members"],
-  ])("units and members open their bulk sheets until %s", (_, counts, units, members) => {
+    ["open", none, "/admin/settings/building", "/admin/settings/members"],
+    ["done", full, "/admin/settings/building", "/admin/settings/members"],
+  ])("units and members open their Setup step pages (%s)", (_, counts, units, members) => {
     const p = byKey(setupProgress(readyOrg, counts));
     expect([p.units!.path, p.members!.path]).toEqual([units, members]);
   });

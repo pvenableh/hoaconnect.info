@@ -252,12 +252,12 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
   { id: "domains", app: "setup", group: "community", kind: "setup", section: "settings", label: "Public site", icon: "globe", path: "/admin/settings/domains", needs: [A], description: "Landing page and custom domain." },
   // Building, Members & invitations and Board & terms are setting-up steps: their pages live in
   // Homes and Community, so once the community runs they leave Setup's pills (`setupOnly`).
-  // While setting up, the plain Units and Members pages count as them too (`match`), so those
-  // pages keep Setup's row of links instead of opening with none.
-  // The unit structure, defined once: the Units page with its "Add several" sheet open.
-  { id: "unit-structure", app: "setup", group: "people", kind: "setup", setupOnly: true, section: "settings", label: "Building", icon: "building", path: "/admin/units?bulk=1", needs: [A, mod("directory")], match: ["/admin/units"], description: "Floors and unit numbers, from a pattern or pasted rows." },
-  { id: "member-import", app: "setup", group: "people", kind: "setup", setupOnly: true, section: "settings", label: "Members & invitations", icon: "user-plus", path: "/admin/members?import=1", needs: [A, mod("directory")], match: ["/admin/members"], description: "Import residents from pasted rows or a CSV and invite them." },
-  { id: "board-terms", app: "setup", group: "people", kind: "setup", setupOnly: true, section: "settings", label: "Board & terms", icon: "award", path: "/board", needs: [A, mod("board")], description: "Who sits on the board, and until when." },
+  // Each is a setup step page of its own (Setup/StepFrame.vue): only what the step asks for, and
+  // the way on to the next, so setting up never lands on a management page.
+  // The unit structure, defined once: units from the homes import, a floor pattern or a pasted list.
+  { id: "unit-structure", app: "setup", group: "people", kind: "setup", setupOnly: true, section: "settings", label: "Building", icon: "building", path: "/admin/settings/building", needs: [A, mod("directory")], description: "Floors and unit numbers, from a pattern or pasted rows." },
+  { id: "member-import", app: "setup", group: "people", kind: "setup", setupOnly: true, section: "settings", label: "Members & invitations", icon: "user-plus", path: "/admin/settings/members", needs: [A, mod("directory")], description: "Import residents from pasted rows or a CSV and invite them." },
+  { id: "board-terms", app: "setup", group: "people", kind: "setup", setupOnly: true, section: "settings", label: "Board & terms", icon: "award", path: "/admin/settings/board", needs: [A, mod("board")], description: "Who sits on the board, and until when." },
   // Directory is "Members, units, and teams" (Settings → Modules), and the
   // route was always gated on it; the pill says so too.
   { id: "teams", app: "setup", group: "people", kind: "setup", section: "settings", label: "Teams", icon: "users", path: "/admin/teams", needs: [A, mod("directory")], description: "Committees and working groups." },

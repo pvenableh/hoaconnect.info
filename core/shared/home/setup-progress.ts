@@ -100,8 +100,8 @@ export function setupProgress(org: SetupProgressOrg | null | undefined, counts: 
           ? `${units} of ${declared} entered`
           : "No units yet",
     done: units >= target,
-    // Until done, the step opens Import Homes and Owners (spec-payments-onboarding §2.1); after, the page.
-    path: units >= target ? "/admin/units" : "/admin/units?import=1",
+    // Setup's own Building step page: the homes import, a pattern or a list, and the units entered.
+    path: "/admin/settings/building",
     count: units,
     target: declared || units || 1,
   });
@@ -114,8 +114,8 @@ export function setupProgress(org: SetupProgressOrg | null | undefined, counts: 
     label: "Members added",
     detail: invited ? `${plural(others, "member")}, ${counts.invitations} invited` : "Only you so far",
     done: invited,
-    // Until done, the step opens the import sheet (Session 4); after, the page.
-    path: invited ? "/admin/members" : "/admin/members?import=1",
+    // Setup's own Members step page.
+    path: "/admin/settings/members",
   });
 
   step({
@@ -123,7 +123,7 @@ export function setupProgress(org: SetupProgressOrg | null | undefined, counts: 
     label: "Board seated",
     detail: counts.boardSeats > 0 ? plural(counts.boardSeats, "seat") + " filled" : "No board seats filled",
     done: counts.boardSeats > 0,
-    path: "/board",
+    path: "/admin/settings/board",
   });
 
   step({
