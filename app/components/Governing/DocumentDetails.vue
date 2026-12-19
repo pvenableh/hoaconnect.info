@@ -67,6 +67,14 @@ const reason = ref("");
 const changed = computed(() => FIELDS.filter((f) => String(form[f] ?? "").trim() !== stored(f)));
 const saving = useSaving();
 
+// Someone else editing these details, and the save-time check (plan §3.1, §3.2).
+const { others: editors } = useEditingPresence("hoa_governing_documents", () => props.document.id, () => changed.value.length > 0, () => props.orgId);
+const guard = useSaveGuard({
+  reload: () => emit("saved"),
+  mine: () => changed.value.map((f) => `${f}: ${String(form[f] ?? "").trim()}`).join("\n"),
+});
+watch(() => props.document.date_updated, (d) => (guard.stamp.value = (d as string | null | undefined) ?? null), { immediate: true });
+
 const save = async () => {
   if (!changed.value.length) return;
   const edit: Record<string, unknown> = {};
@@ -79,7 +87,9 @@ const save = async () => {
   }
   await saving.run(async () => {
     try {
-      await editDocument(props.document.id, edit as DocumentEdit, reason.value.trim() || undefined);
+      const done = await guard.save((expect) => editDocument(props.document.id, edit as DocumentEdit, reason.value.trim() || undefined, expect));
+      // "Review theirs" reloaded the page's copy; nothing was saved.
+      if (!done) return;
       toast.success("Details saved");
       reason.value = "";
       settled = true;
@@ -160,6 +170,7 @@ const save = async () => {
         </div>
       </div>
       <div class="flex flex-wrap items-center justify-end gap-2">
+        <AppEditingPresence :others="editors" class="mr-auto" />
         <span v-if="published && changed.length && !reason.trim()" class="type-meta t-text-muted">Give a reason to save.</span>
         <AppButton type="submit" size="sm" :saving="saving.is()" :disabled="!changed.length || !String(form.title ?? '').trim() || (published && !reason.trim())">
           Save Details

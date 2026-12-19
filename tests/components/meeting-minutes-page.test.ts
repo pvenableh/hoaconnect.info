@@ -16,12 +16,16 @@ const maySign = ref(false);
 const hasUnposted = ref(false);
 const idle = { run: async (_k: string, fn: () => unknown) => fn(), is: () => false, root: () => {} };
 
+const editors = ref<{ id: string; name: string; avatar: string | null }[]>([]);
+const presenceCalls: unknown[][] = [];
+vi.stubGlobal("useEditingPresence", (...a: unknown[]) => (presenceCalls.push(a), { others: editors }));
 vi.stubGlobal("onMounted", onMounted);
 vi.stubGlobal("useConfirm", () => ({ confirm: async () => true }));
 vi.stubGlobal("useOrgNavigation", () => ({ buildOrgPath: (p: string) => p }));
 vi.stubGlobal("usePresentationsBase", () => ({ meetings: () => "/admin/meetings" }));
 vi.stubGlobal("useSelectedOrg", async () => ({ selectedOrgId: ref("org1") }));
-vi.stubGlobal("usePhoneLayout", () => ref(true));
+const phone = ref(true);
+vi.stubGlobal("usePhoneLayout", () => phone);
 vi.stubGlobal("$fetch", async () => ({ paper: null, seed: [] }));
 vi.stubGlobal("useMeetingPaper", () => ({
   saving: idle, posting: idle, approving: idle, signing: idle, sign: async () => true, reloadSigning: async () => {}, signature: ref(null), maySign, signPlanMessage: ref(null), loaded: ref(true), loadError: ref(""), meeting, members: ref([]), allMeetings: ref([]),
@@ -35,7 +39,7 @@ const pass = (tag = "div") => defineComponent({ inheritAttrs: false, setup: (_, 
 async function mountPage() {
   const w = mount(defineComponent({ setup: () => () => h(Suspense, null, { default: () => h(MeetingMinutesPage, { meetingId: "m1" }) }) }), {
     global: {
-      components: { PageContainer: pass(), AppPageHeader: pass("header"), AppEmptyState: pass(), AppStatusDot: pass("i"), AppButton: pass("button"), Icon: pass("i"), AppDeskOnly: pass(), MeetingPaperView, MeetingPaperItems },
+      components: { PageContainer: pass(), AppPageHeader: pass("header"), AppEmptyState: pass(), AppStatusDot: pass("i"), AppButton: pass("button"), Icon: pass("i"), AppDeskOnly: pass(), AppEditingPresence: defineComponent({ props: { others: { type: Array, default: () => [] } }, setup: (p: any) => () => h("p", { "data-testid": "presence" }, p.others.map((o: any) => o.name).join(", ")) }), MeetingPaperView, MeetingPaperItems },
       stubs: { MeetingPaperApproveSheet: true, MeetingPaperSignSheet: true, MeetingPaperPostSheet: true },
     },
   });
@@ -70,5 +74,18 @@ describe("signing from the minutes page", () => {
     w = await mountPage();
     expect(w.find("[data-testid=minutes-sign]").exists()).toBe(false);
     expect(w.get("[data-testid=minutes-sign-unposted]").text()).toContain("aren't posted");
+  });
+});
+
+describe("editing presence on the minutes page", () => {
+  it("is asked for this paper and shows the other editor", async () => {
+    phone.value = false;
+    editors.value = [{ id: "u2", name: "Dana Lee", avatar: null }];
+    presenceCalls.length = 0;
+    const w = await mountPage();
+    expect(presenceCalls[0]?.slice(0, 2)).toEqual(["hoa_meeting_papers", "m1:minutes"]);
+    expect(w.find("[data-testid=paper-editing-presence]").text()).toBe("Dana Lee");
+    editors.value = [];
+    phone.value = true;
   });
 });
