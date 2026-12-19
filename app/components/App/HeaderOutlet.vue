@@ -168,19 +168,20 @@ const phaseClass = computed(() => `is-${phase.value}`);
   padding-top: 1.5rem;
   transition:
     opacity var(--motion-base, 240ms) var(--spring),
-    transform var(--motion-panel, 460ms) var(--spring);
+    transform var(--motion-panel, 460ms) var(--spring),
+    width 400ms var(--spring),
+    translate 400ms var(--spring);
   transform-origin: left top;
 }
-/* The layout's `.app-inspector-pad` sets padding-right to the inspector's width
-   alone, which overwrote the gutter (px-4 / sm:px-6) and let the actions reach the
-   viewport's edge. Doubled for specificity: the gutter plus the inspector. */
+/* A docked inspector (--inspector-pad) takes the window's right edge, so the
+   title centres in the column that is left, the same column the page below
+   uses (the layout's .app-main pads by the same amount). The box is the column
+   less the inspector, capped at its max width; `translate` moves it left by half
+   the inspector, so its centre is the column's centre. `translate` is its own
+   property, so the title's transform animations are untouched. */
 .page-title.page-title {
-  padding-right: calc(1rem + var(--inspector-pad, 0px));
-}
-@media (min-width: 640px) {
-  .page-title.page-title {
-    padding-right: calc(1.5rem + var(--inspector-pad, 0px));
-  }
+  width: calc(100% - var(--inspector-pad, 0px));
+  translate: calc(var(--inspector-pad, 0px) / -2) 0;
 }
 .page-title--hidden {
   display: none;

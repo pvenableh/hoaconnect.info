@@ -242,7 +242,6 @@ onMounted(() => {
     <!-- Messages registers no title (its roster and thread carry their own
          headers), so the outlet stays hidden there, as Earnest's page does. -->
     <AppHeaderOutlet
-      class="app-inspector-pad"
       data-swipe-follows
       :title-menu="shell.compact && !!shell.current"
       @title-menu="openPageSheet(shell.shownList?.app.id)"
