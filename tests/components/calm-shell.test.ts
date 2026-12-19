@@ -331,12 +331,21 @@ describe("shell data", () => {
     return floorGroups(community, to);
   };
 
-  it("shows Board to an admin, and a resident the published pages under Publish", () => {
-    expect(board("admin", ctx({ admin: true })).map((g) => g.label)).toContain("Board");
+  it("lists Community's five pages with no group heading, and marks a page on any of its old routes", () => {
+    const five = ["page-meetings", "page-decisions", "page-email", "page-library", "page-board"];
+    const admin = board("admin", ctx({ admin: true }));
+    expect(admin.map((g) => g.label)).toEqual([null]);
+    expect(admin[0]!.items.map((i) => i.id).slice(0, 5)).toEqual(five);
     const resident = board("member", ctx({}));
-    expect(resident.map((g) => g.label)).not.toContain("Board");
-    const publish = resident.find((g) => g.id === "publish")!.items.map((i) => i.id);
-    expect(publish).toEqual(expect.arrayContaining(["board", "responsibilities", "ledger"]));
+    expect(resident.map((g) => g.label)).toEqual([null]);
+    expect(resident[0]!.items.map((i) => i.id)).toEqual(["page-meetings", "page-decisions", "page-library", "page-board"]);
+    const lists = appPagesFor("admin", ctx({ admin: true }));
+    const at = (path: string) => activePage(lists, { path, query: {} }, to)?.entry;
+    expect(at("/demo/ledger")).toBe("page-board");
+    expect(at("/demo/admin/responsibilities")).toBe("page-board");
+    expect(at("/demo/ideas")).toBe("page-decisions");
+    expect(at("/demo/rules")).toBe("page-library");
+    expect(at("/demo/admin/boardroom")).toBe("page-meetings");
   });
 
   it("finds the open page by the longest match, and the org root only at the root", () => {

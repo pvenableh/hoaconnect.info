@@ -8,8 +8,8 @@ describe("appLabelForPath with no viewer: the registry's own placing", () => {
     ["/admin/requests/123", "Work"],
     ["/admin/payments", "Money"],
     ["/payments", "Money"],
-    ["/ledger", "Board"],
-    ["/admin/ledger", "Board"],
+    ["/ledger", "Community"],
+    ["/admin/ledger", "Community"],
     ["/admin/members", "Homes"],
     ["/admin/documents", "Community"],
     ["/documents", "Community"],
@@ -55,11 +55,11 @@ describe("appLabelForPath: where the viewer's own app lists file a page", () => 
     expect(appLabelForPath(path, resident)).toBe(label);
   });
 
-  it("an admin sees the app, and Board for the Board group", () => {
+  it("an admin sees the app for every Community page: no Board heading", () => {
     const admin = person({ admin: true, capabilities: capabilitiesFor(["admin"]), canWork: () => true });
     const lists = appPagesFor("admin", admin);
     expect(appLabelForPath("/rules", lists)).toBe("Community");
-    expect(appLabelForPath("/board", lists)).toBe("Board");
+    expect(appLabelForPath("/board", lists)).toBe("Community");
     expect(appLabelForPath("/admin/requests", lists)).toBe("Work");
     expect(appLabelForPath("/payments", lists)).toBe("Money");
   });

@@ -41,8 +41,8 @@ export function pickGappy(sourceLen: number, count: number): number[] {
 const NOTIF_BADGE_KEYS: Record<string, string[]> = {
   announcement: ["community"],
   email: ["community"],
-  meeting: ["community", "meetings"],
-  document: ["community", "documents"],
+  meeting: ["community", "meetings", "page-meetings"],
+  document: ["community", "documents", "page-library"],
   // The admin's Payments hub only: a resident's Pay counts what is due now
   // (useMyChargesDue), not notices, which lit it for next month's dues.
   payment: ["payments"],
