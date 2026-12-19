@@ -14,7 +14,7 @@ import {
   projectTone,
   timelineWindow,
 } from "../../core/shared/projects/resident-view";
-import { EmptyStandIn } from "../helpers/stand-ins";
+import { EmptyStandIn, GroupedFieldStandIn } from "../helpers/stand-ins";
 
 const today = "2026-12-11";
 
@@ -98,7 +98,7 @@ const AppGroupedRow = defineComponent({
   props: ["title", "meta", "to", "status", "statusLabel"],
   setup: (p) => () => h("a", { href: p.to, "data-status": p.status, "aria-label": p.statusLabel }, [p.title, " | ", p.meta]),
 });
-const AppGroupedField = defineComponent({ props: ["label"], setup: (p, { slots }) => () => h("div", { "data-label": p.label }, slots.default?.()) });
+const AppGroupedField = GroupedFieldStandIn;
 const AppGroupedList = defineComponent({ props: ["as"], setup: (p, { slots }) => () => h(p.as ?? "div", slots.default?.()) });
 const AppButton = defineComponent({ inheritAttrs: false, setup: (_, { slots, attrs }) => () => h("button", attrs, slots.default?.()) });
 const CommentsCommentThread = defineComponent({

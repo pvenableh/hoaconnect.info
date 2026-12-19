@@ -10,6 +10,7 @@ import { flushPromises, mount } from "@vue/test-utils";
 import { defineComponent, h, onBeforeUnmount, onMounted, onUnmounted, useId } from "vue";
 import CardStack from "~/components/App/CardStack.vue";
 import ReviewMode from "~/components/App/ReviewMode.vue";
+import { EmptyStandIn } from "../helpers/stand-ins";
 
 vi.stubGlobal("onMounted", onMounted);
 vi.stubGlobal("onBeforeUnmount", onBeforeUnmount);
@@ -38,12 +39,7 @@ const AppButton = defineComponent({
     return () => h("button", { type: "button", ...attrs }, slots.default?.());
   },
 });
-const AppEmptyState = defineComponent({
-  props: { title: String, icon: String, description: String },
-  setup(props, { slots, attrs }) {
-    return () => h("div", { ...attrs }, [h("p", props.title), slots.actions?.()]);
-  },
-});
+const AppEmptyState = EmptyStandIn;
 const Icon = defineComponent({ setup: () => () => h("i") });
 const HomeNeedCard = defineComponent({
   props: { item: Object, row: Boolean },

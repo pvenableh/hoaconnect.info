@@ -7,7 +7,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
 import { defineComponent, h, ref, resolveComponent, Suspense } from "vue";
-import { EmptyStandIn, StatusDotStandIn } from "../helpers/stand-ins";
+import { EmptyStandIn, StatusDotStandIn, GroupedFieldStandIn } from "../helpers/stand-ins";
 
 const now = Date.now();
 const daysAgo = (d: number) => new Date(now - d * 86_400_000).toISOString();
@@ -43,7 +43,7 @@ const AppBottomSheet = defineComponent({
   props: ["open", "title", "description"],
   setup: (p, { slots }) => () => (p.open ? h("section", { class: "sheet", "data-title": p.title }, [slots.default?.(), h("footer", slots.footer?.())]) : null),
 });
-const AppGroupedField = defineComponent({ props: ["label", "value"], setup: (p) => () => h("div", { "data-field": p.label }, String(p.value ?? "")) });
+const AppGroupedField = GroupedFieldStandIn;
 
 async function mountPage() {
   const w = mount(defineComponent({ setup: () => () => h(Suspense, null, { default: () => h(LeadsPage) }) }), {

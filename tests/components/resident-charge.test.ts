@@ -9,13 +9,14 @@ import { defineComponent, h, resolveComponent } from "vue";
 import AppGroupedList from "../../app/components/App/GroupedList.vue";
 import AppGroupedField from "../../app/components/App/GroupedField.vue";
 import AppGroupedRow from "../../app/components/App/GroupedRow.vue";
+import { EmptyStandIn } from "../helpers/stand-ins";
 
 vi.stubGlobal("resolveComponent", resolveComponent);
 vi.mock("#core/shared/home/up-next", () => ({ isUpcoming: (r: { due_date?: string }, now: number) => Date.parse(r.due_date ?? "") - now > 7 * 864e5 }));
 
 const NuxtLink = defineComponent({ props: ["to"], setup: (p, { slots }) => () => h("a", { href: p.to }, slots.default?.()) });
 const Icon = defineComponent({ setup: () => () => h("i") });
-const AppEmptyState = defineComponent({ setup: () => () => h("p", "empty") });
+const AppEmptyState = EmptyStandIn;
 
 describe("AppGroupedField in AppGroupedList as dl", () => {
   it("renders label and value as dt and dd, the slot replacing the value", () => {

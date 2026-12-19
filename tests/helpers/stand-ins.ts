@@ -84,6 +84,11 @@ export const PageHeaderStandIn = defineComponent({
 export const GroupedFieldStandIn = defineComponent({
   inheritAttrs: false,
   props: ["label", "value", "mono", "strong"],
-  setup: (p, { attrs }) => () =>
-    h("div", { ...attrs, "data-field": p.label }, [p.label, ": ", p.value == null ? "" : String(p.value)]),
+  setup: (p, { attrs, slots }) => () =>
+    h("div", { ...attrs, "data-field": p.label, "data-label": p.label }, [
+      p.label,
+      ": ",
+      p.value == null ? "" : String(p.value),
+      slots.default?.(),
+    ]),
 });

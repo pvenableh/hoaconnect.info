@@ -11,6 +11,7 @@ import AppGroupedList from "../../app/components/App/GroupedList.vue";
 import AppGroupedRow from "../../app/components/App/GroupedRow.vue";
 import GoverningContentsSheet from "../../app/components/Governing/ContentsSheet.vue";
 import GoverningFilterChips from "../../app/components/Governing/FilterChips.vue";
+import { EmptyStandIn } from "../helpers/stand-ins";
 
 vi.stubGlobal("resolveComponent", resolveComponent);
 
@@ -20,7 +21,7 @@ const AppBottomSheet = defineComponent({
 });
 const AppButton = defineComponent({ inheritAttrs: false, setup: (_, { slots, attrs }) => () => h("button", attrs, slots.default?.()) });
 const Icon = defineComponent({ setup: () => () => h("i") });
-const AppEmptyState = defineComponent({ setup: () => () => h("p", "empty") });
+const AppEmptyState = EmptyStandIn;
 const global = { components: { AppBottomSheet, AppGroupedList, AppGroupedRow, AppButton, Icon, AppEmptyState } };
 
 const provisions = [
