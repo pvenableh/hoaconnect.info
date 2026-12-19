@@ -608,6 +608,52 @@ export function visiblePills(hubId: string, ctx: NavContext): NavEntry[] {
   return pillsOf(hubId).filter((p) => meets(p, ctx));
 }
 
+// ── Tabs of a hub page (docs/plan-community-simple.md §3, spec-community-simple §4) ─────────
+// A hub PAGE (Meetings, Decisions, …) is one route per layout; its tabs are today's pills. A tab
+// is not a new gate: it is made FROM existing entries and shows when any of them meets the
+// viewer, so `nav-gate`, `module.global`, Spotlight and the rail keep reading NAV_ENTRIES for
+// access. This table only says which entries are which tab, in what order, under what name.
+
+export type NavTabHub = "meetings" | "decisions" | "email" | "library" | "board";
+
+export interface NavTab {
+  hub: NavTabHub;
+  /** The `?tab=` value. Stable: it is in shared links. */
+  key: string;
+  /** The tab's plain name. */
+  label: string;
+  /** Position inside the hub; the first visible tab is the default. */
+  order: number;
+  /** Entries the tab is made from; it shows when any one meets the viewer (all three layouts' twins listed). */
+  entries: readonly string[];
+}
+
+export const NAV_TABS: readonly NavTab[] = [
+  { hub: "meetings", key: "upcoming", label: "Upcoming", order: 1, entries: ["meetings-admin", "meetings-mgr", "meetings"] },
+  { hub: "meetings", key: "past", label: "Past and minutes", order: 2, entries: ["meetings-admin", "meetings-mgr", "meetings"] },
+  // Spec §7.1: decks are for whoever runs meetings; a member has no entry here.
+  { hub: "meetings", key: "presentations", label: "Presentations", order: 3, entries: ["meetings-admin", "meetings-mgr"] },
+  { hub: "decisions", key: "ideas", label: "Ideas", order: 1, entries: ["ideas-admin", "ideas-mgr", "ideas"] },
+  { hub: "decisions", key: "open", label: "Open votes", order: 2, entries: ["polls-admin", "feedback", "polls"] },
+  { hub: "decisions", key: "closed", label: "Closed", order: 3, entries: ["polls-admin", "feedback", "polls"] },
+  { hub: "email", key: "email", label: "Email", order: 1, entries: ["email", "communications"] },
+  { hub: "library", key: "documents", label: "Documents", order: 1, entries: ["documents-admin", "documents-mgr", "documents"] },
+  { hub: "library", key: "governing", label: "Governing documents", order: 2, entries: ["governing-admin", "governing"] },
+  { hub: "library", key: "rules", label: "House rules", order: 3, entries: ["rules-admin", "rules"] },
+  // Spec §7.4: Files stays admin only.
+  { hub: "library", key: "files", label: "Files", order: 4, entries: ["storage"] },
+  { hub: "board", key: "roster", label: "Roster", order: 1, entries: ["board-roster", "board"] },
+  { hub: "board", key: "handles", label: "Who handles what", order: 2, entries: ["responsibilities-register", "responsibilities-mgr", "responsibilities"] },
+  { hub: "board", key: "ledger", label: "Ledger", order: 3, entries: ["ledger-admin", "ledger"] },
+];
+
+/** The tabs of a hub the viewer may open, in order. A tab shows when any of its entries meets. */
+export function tabsOf(hub: NavTabHub, ctx: NavContext): NavTab[] {
+  return NAV_TABS.filter((t) => t.hub === hub)
+    .filter((t) => t.entries.some((id) => { const e = BY_ID.get(id); return !!e && meets(e, ctx); }))
+    .sort((a, b) => a.order - b.order);
+}
+
 /** Where a hub opens: its override, else its first visible pill. Null when none shows. */
 export function hubHome(hubId: string, ctx: NavContext): string | null {
   const override = HUB_HOME_OVERRIDE[hubId];
