@@ -314,7 +314,10 @@ export function paymentsLaunch(org: PaymentsLaunchOrg | null | undefined, rows: 
       .join(" · ");
   } else if (marks.no_old_balances) balanceWords = `No old balances · ${markedWords("no_old_balances")}`;
   else balanceWords = "Add them, or say there are none";
-  step("balances", "Balances on your first day", balancesDone, balanceWords, "/admin/payments/opening", "no_old_balances");
+  // What each owner owed on the first day comes in with the homes import (its
+  // balance columns, on Setup's Building page), not on the opening page, which
+  // is the bank's and the funds' side.
+  step("balances", "Balances on your first day", balancesDone, balanceWords, "/admin/settings/building", "no_old_balances");
   const balances = steps.at(-1)!;
   if (waiting.length || posted.length) balances.canMark = false;
 
@@ -371,7 +374,8 @@ export function paymentsLaunch(org: PaymentsLaunchOrg | null | undefined, rows: 
       : ctx.privateTo
         ? `HOA Connect is private: invitations would go only to ${ctx.privateTo.join(", ")}`
         : "You invite owners when you choose",
-    "/admin/settings/members",
+    // Invitations are sent from Members (its Invite and Pending tabs); the setup step only adds people.
+    "/admin/members?tab=invite",
     "owners_invited",
   );
 
@@ -382,7 +386,9 @@ export function paymentsLaunch(org: PaymentsLaunchOrg | null | undefined, rows: 
         .filter((d) => d >= start)
         .sort()[0]
     : undefined;
-  step("first_payment", "First payment received", !!paid, paid ? launchDay(paid) : "None yet", "/admin/payments?tab=collections");
+  // Only a payment on or after the books' first day counts: with the books not open, say so, not
+  // "None yet" beside a Payments desk that shows money collected (a walk on Payments Test).
+  step("first_payment", "First payment received", !!paid, paid ? launchDay(paid) : start ? "None yet" : "Counts from your books' first day", "/admin/payments?tab=collections");
 
   const req = steps.filter((s) => s.required);
   const next = req.find((s) => !s.done);

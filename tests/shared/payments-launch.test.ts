@@ -62,12 +62,12 @@ describe("paymentsLaunch — the whole list", () => {
       ["homes", "/admin/settings/building"],
       ["owned_since", "/admin/settings/building"],
       ["books", "/admin/payments/opening"],
-      ["balances", "/admin/payments/opening"],
+      ["balances", "/admin/settings/building"],
       ["dues", "/admin/settings/dues"],
       ["fees", "/admin/settings/payments"],
       ["kit", "/admin/payments/launch"],
       ["letter_sent", "/admin/payments/launch"],
-      ["owners_invited", "/admin/settings/members"],
+      ["owners_invited", "/admin/members?tab=invite"],
       ["first_payment", "/admin/payments?tab=collections"],
     ]);
   });
@@ -167,7 +167,7 @@ describe("each step's done rule", () => {
   it("first payment: one on or after the start", () => {
     expect(step("first_payment")).toMatchObject({ done: true, detail: "Jan 3, 2027" });
     expect(step("first_payment", {}, { payments: [{ received_on: "2026-12-30", date_created: "2027-01-02T00:00:00Z" }] }).done).toBe(false);
-    expect(step("first_payment", { books_start_date: null }).done).toBe(false);
+    expect(step("first_payment", { books_start_date: null })).toMatchObject({ done: false, detail: "Counts from your books' first day" });
   });
 
   it("first payment and the approved day are the community's days, never UTC's (5.5)", () => {

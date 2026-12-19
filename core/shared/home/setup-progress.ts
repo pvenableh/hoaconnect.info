@@ -112,7 +112,8 @@ export function setupProgress(org: SetupProgressOrg | null | undefined, counts: 
     key: "members",
     // "Added", not "invited": an import adds members and invites nobody (D-158).
     label: "Members added",
-    detail: invited ? `${plural(others, "member")}, ${counts.invitations} invited` : "Only you so far",
+    // Everyone, you included: the Members lists beside it count you too ("5 members" beside six names read wrong).
+    detail: invited ? `${plural(counts.members, "member")}, ${counts.invitations} invited` : "Only you so far",
     done: invited,
     // Setup's own Members step page.
     path: "/admin/settings/members",

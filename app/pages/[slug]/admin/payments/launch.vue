@@ -30,7 +30,8 @@ interface LaunchAnswer {
 }
 
 const { selectedOrgId } = await useSelectedOrg();
-const { buildOrgPath } = useOrgNavigation();
+// From the checklist while setting up, Back goes there (useSetupBack).
+const back = useSetupBack("/admin/payments", "Payments");
 
 const { data, error, refresh } = await useAsyncData(
   `launch-kit-${selectedOrgId.value}`,
@@ -183,7 +184,7 @@ const sendWords = computed(() => {
 <template>
   <div class="min-h-screen t-bg t-text t-transition">
     <PageContainer class="space-y-6">
-      <AppPageHeader title="Launch letter" :back-to="buildOrgPath('/admin/payments')" back-label="Payments" />
+      <AppPageHeader title="Launch letter" :back-to="back.to" :back-label="back.label" />
       <PaymentTestModeBand :org-id="selectedOrgId" />
 
       <p v-if="error" role="alert" class="text-sm text-destructive">{{ errorWords }}</p>

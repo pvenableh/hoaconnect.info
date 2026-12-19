@@ -16,6 +16,8 @@ definePageMeta({
 
 const { selectedOrgId } = await useSelectedOrg();
 const { buildOrgPath } = useOrgNavigation();
+// From the checklist while setting up, Back goes there (useSetupBack).
+const back = useSetupBack("/admin/payments", "Payments");
 
 const { data, error, refresh } = await useAsyncData(
   `opening-${selectedOrgId.value}`,
@@ -33,8 +35,8 @@ useHead({ title: "Opening balances" });
     <PageContainer class="space-y-6">
       <AppPageHeader
         title="Opening balances"
-        :back-to="buildOrgPath('/admin/payments')"
-        back-label="Payments"
+        :back-to="back.to"
+        :back-label="back.label"
       />
       <PaymentTestModeBand :org-id="selectedOrgId" />
 

@@ -88,6 +88,23 @@ const memberMeta = (m: any) =>
         <p v-if="phone" class="type-meta px-4">Adding from a list is done on a computer.</p>
       </section>
 
+      <!-- Inviting is the go-live list's "Owners invited", after the launch letter: it
+           emails people, so it waits on the Members page until the admin chooses. -->
+      <section class="space-y-2" aria-labelledby="members-invite">
+        <h2 id="members-invite" class="type-meta px-4">When you're ready</h2>
+        <AppGroupedList as="ul">
+          <li>
+            <AppGroupedRow
+              icon="lucide:mail"
+              title="Invite people to sign in"
+              meta="On Members. Usually after the launch letter, so owners hear about it once."
+              :to="buildOrgPath('/admin/members?tab=invite')"
+              data-testid="members-invite"
+            />
+          </li>
+        </AppGroupedList>
+      </section>
+
       <section class="space-y-2" aria-labelledby="members-here">
         <h2 id="members-here" class="type-meta px-4">
           {{ members.length }} {{ members.length === 1 ? "member" : "members" }}<template v-if="pending.length"> · {{ pending.length }} invited</template>

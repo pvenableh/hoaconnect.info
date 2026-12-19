@@ -33,6 +33,7 @@ vi.stubGlobal("useHead", () => {});
 vi.stubGlobal("useConfirm", () => ({ confirm: vi.fn(async () => true), prompt: vi.fn() }));
 vi.stubGlobal("useDirectusItems", () => ({ list: vi.fn(async () => []) }));
 vi.stubGlobal("useOrgNavigation", () => ({ buildOrgPath: (p: string) => `/demo${p}` }));
+vi.stubGlobal("useSetupBack", () => ref({ to: "/demo/admin/payments", label: "Payments" }));
 vi.stubGlobal("useSelectedOrg", async () => ({ selectedOrgId: org, currentOrg: ref({ id: "m1" }) }));
 vi.stubGlobal("useModules", () => ({ isEnabled: () => false }));
 vi.stubGlobal("usePhoneLayout", () => ref(false));
