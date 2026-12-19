@@ -824,8 +824,10 @@ html:is(.theme-classic-dark, .theme-modern-dark, .theme-luxury-dark) .lg--thick 
 	/* The accent TINT plus accent text, never the solid accent plus accent text
 	   — see the warning in theme.css: both resolve to one variable and the label
 	   disappears into its own pill. */
+	/* The words take a fifth of the primary text so they clear 4.5:1 on their
+	   own tint: the plain accent was 3.98:1 in light. */
 	.filter-pill--active {
-		color: var(--theme-accent-primary);
+		color: color-mix(in srgb, var(--theme-accent-primary) 80%, var(--theme-text-primary));
 		background-color: color-mix(in srgb, var(--theme-accent-primary) 15%, transparent);
 		font-weight: 600;
 	}
