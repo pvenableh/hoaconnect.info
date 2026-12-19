@@ -39,38 +39,38 @@ export default defineEventHandler(async (event) => {
   const key = presenceKey(orgId, userId, collection, id);
   try {
     if (leaving) {
-      await directus.request(deleteItems("hoa_presence" as never, { filter: { presence_key: { _eq: key } } } as never));
+      await directus.request(deleteItems("hoa_presence", { filter: { presence_key: { _eq: key } } }));
       return { others: [] };
     }
 
     const now = new Date();
     const stamp = now.toISOString();
     const touched = (await directus.request(
-      updateItems("hoa_presence" as never, { filter: { presence_key: { _eq: key } } } as never, { beat_at: stamp } as never)
+      updateItems("hoa_presence", { filter: { presence_key: { _eq: key } } }, { beat_at: stamp })
     )) as unknown[];
     if (!touched?.length) {
       await directus.request(
-        createItem("hoa_presence" as never, {
+        createItem("hoa_presence", {
           presence_key: key,
           organization: orgId,
           user: userId,
           target_collection: collection,
           target_id: id,
           beat_at: stamp,
-        } as never)
+        })
       );
     }
 
     const rows = (await directus.request(
-      readItems("hoa_presence" as never, {
+      readItems("hoa_presence", {
         filter: {
           organization: { _eq: orgId },
           target_collection: { _eq: collection },
           target_id: { _eq: id },
           user: { _neq: userId },
           beat_at: { _gte: editingSince(now) },
-        } as never,
-        fields: ["user.id", "user.first_name", "user.last_name", "user.avatar"] as never,
+        } as any,
+        fields: ["user.id", "user.first_name", "user.last_name", "user.avatar"] as any,
         limit: 25,
       })
     )) as any[];
