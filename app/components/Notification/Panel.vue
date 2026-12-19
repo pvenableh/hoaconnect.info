@@ -25,6 +25,7 @@ const {
   getUnseenCountByType,
   openNotification,
   markAllAsSeen,
+  markManyAsSeen,
   getNotificationStyle,
   formatDate,
 } = bell;
@@ -131,15 +132,32 @@ const tabs = computed(() =>
   }))
 );
 
+// A filter whose last notice was just read has no chip left: back to All, so an
+// empty list never reads "You're all caught up" beside other unread kinds.
+watch(tabs, (list) => {
+  if (!list.some((t) => t.key === activeFilter.value)) activeFilter.value = "all";
+});
+
 // Handle notification click
 const handleNotificationClick = (notification: UnifiedNotification) => {
   openNotification(notification);
   emit("close");
 };
 
-// Mark all as read
+// Mark as read: everything under All, only the chosen kind under a filter. A chip
+// narrows what you see, so the button acts on what you see and says so ("Mark
+// Payments as read"); before, it cleared the whole inbox from behind a filter.
+const markLabel = computed(() => {
+  if (activeFilter.value === "all") return "Mark all as read";
+  const label = TAB_DEFS.find((t) => t.key === activeFilter.value)?.label ?? "these";
+  return `Mark ${label} as read`;
+});
+const unreadShown = computed(() =>
+  activeFilter.value === "all" ? getUnseenCount.value : getUnseenCountByType(activeFilter.value as NotificationType)
+);
 const handleMarkAllAsRead = async () => {
-  await markAllAsSeen();
+  if (activeFilter.value === "all") return markAllAsSeen();
+  await markManyAsSeen(filteredNotifications.value.map((n) => String(n.id)));
 };
 
 // The switches show which categories are on; load them with the panel.
@@ -185,11 +203,12 @@ const getTypeLabel = (type: string) => {
       <div class="flex items-center gap-3">
         <!-- allow-raw-button: a text link in the panel header -->
         <button
-          v-if="getUnseenCount > 0 && view === 'inbox'"
+          v-if="unreadShown > 0 && view === 'inbox'"
           @click="handleMarkAllAsRead"
           class="text-xs t-text-muted hover:t-text transition-colors"
+          data-testid="notifications-mark-read"
         >
-          Mark all as read
+          {{ markLabel }}
         </button>
         <AppButton
           variant="ghost"

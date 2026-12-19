@@ -281,6 +281,8 @@ export const useNotifications = () => {
     },
     markAsSeen,
     markAllAsSeen: () => store.markAllAsRead(),
+    // Some rows at once: the panel's "Mark … as read" while a filter is chosen.
+    markManyAsSeen: (ids: string[]) => store.markAsRead(ids),
     openNotification,
     closeNotification,
     /** No-op: read state lives on the row now, not in this browser. */
