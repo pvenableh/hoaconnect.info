@@ -56,7 +56,7 @@ describe("paymentsLaunch — the whole list", () => {
   it("lists the steps in the spec's order, each with its screen", () => {
     const p = paymentsLaunch(readyOrg, ready, ctx());
     expect(p.steps.map((s) => [s.key, s.path])).toEqual([
-      ["payouts", "/admin/settings/organization?tab=payments"],
+      ["payouts", "/admin/settings/payments"],
       ["funds", "/admin/settings/funds"],
       ["law", "/admin/settings/organization"],
       ["homes", "/admin/units"],
@@ -64,7 +64,7 @@ describe("paymentsLaunch — the whole list", () => {
       ["books", "/admin/payments/opening"],
       ["balances", "/admin/payments/opening"],
       ["dues", "/admin/payments?tab=recurring"],
-      ["fees", "/admin/settings/organization?tab=payments"],
+      ["fees", "/admin/settings/payments"],
       ["kit", "/admin/payments/launch"],
       ["letter_sent", "/admin/payments/launch"],
       ["owners_invited", "/admin/members"],

@@ -195,7 +195,7 @@ const modulesTile = computed<GlanceTile>(() => {
     value: `${on} of ${total} on`,
     detail: on === total ? "Everything turned on" : `${total - on} turned off`,
     tone: "idle",
-    to: buildOrgPath("/admin/settings/organization?tab=modules"),
+    to: buildOrgPath("/admin/settings/features"),
   };
 });
 
@@ -232,7 +232,7 @@ const siteTile = computed<GlanceTile>(() => {
 // ---- payouts ----
 const payoutsTile = computed<GlanceTile>(() => {
   const base = { key: "payouts", icon: "lucide:banknote", label: "Payouts" };
-  const to = buildOrgPath("/admin/settings/organization?tab=payments");
+  const to = buildOrgPath("/admin/settings/payments");
   const status = org.value?.connect_onboarding_status || "none";
 
   if (status === "active") {

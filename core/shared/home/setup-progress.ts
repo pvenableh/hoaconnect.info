@@ -131,7 +131,7 @@ export function setupProgress(org: SetupProgressOrg | null | undefined, counts: 
     label: "Features chosen",
     detail: o.modules != null ? "Chosen" : "Pick what your community uses",
     done: o.modules != null,
-    path: "/admin/settings/organization?tab=modules",
+    path: "/admin/settings/features",
   });
 
   if (paymentsOn) {
@@ -148,7 +148,7 @@ export function setupProgress(org: SetupProgressOrg | null | undefined, counts: 
               ? "Stripe needs more information"
               : "Not connected",
       done: status === "active",
-      path: "/admin/settings/organization?tab=payments",
+      path: "/admin/settings/payments",
     });
     step({
       key: "dues",

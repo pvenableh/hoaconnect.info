@@ -38,6 +38,9 @@ const { data: progress, refresh } = await useAsyncData(
   { watch: [selectedOrgId], server: false },
 );
 
+// Once the community runs there is no checklist: the page is a plain settings
+// page, with Settings to go back to and no step line or footer.
+const settingUp = computed(() => !!progress.value && !progress.value.launched);
 const steps = computed(() => progress.value?.steps ?? []);
 const index = computed(() => steps.value.findIndex((s) => s.key === props.step));
 const current = computed(() => steps.value[index.value] ?? null);
@@ -71,9 +74,14 @@ reread = async () => {
 <template>
   <div class="min-h-screen t-bg t-text">
     <PageContainer class="space-y-6" data-testid="setup-step" :data-step="step">
-      <AppPageHeader :title="title" :description="description" :back-to="buildOrgPath('/')" back-label="Checklist" />
+      <AppPageHeader
+        :title="title"
+        :description="description"
+        :back-to="buildOrgPath(settingUp ? '/' : '/admin/settings')"
+        :back-label="settingUp ? 'Checklist' : 'Settings'"
+      />
 
-      <div v-if="current" class="setup-step__status" data-testid="setup-step-status">
+      <div v-if="settingUp && current" class="setup-step__status" data-testid="setup-step-status">
         <span class="setup-step__dot" :class="current.done ? 'bg-success' : 't-bg-subtle'" aria-hidden="true">
           <Icon v-if="current.done" name="lucide:check" class="size-3.5 text-white" />
         </span>
@@ -84,7 +92,7 @@ reread = async () => {
 
       <slot :progress="progress" :refresh="refresh" />
 
-      <footer class="setup-step__foot">
+      <footer v-if="settingUp" class="setup-step__foot">
         <AppButton as-child variant="outline">
           <NuxtLink :to="buildOrgPath('/')"><Icon name="lucide:list-todo" /> Back to the checklist</NuxtLink>
         </AppButton>

@@ -79,26 +79,12 @@
             />
           </div>
 
-          <!-- Modules Tab -->
-          <div v-if="activeTab === 'modules'" class="space-y-6">
-            <SettingsModulesForm
-              :organization="organization"
-              @updated="handleOrganizationUpdate"
-            />
-          </div>
 
           <!-- Subscription Tab -->
           <div v-if="activeTab === 'subscription'" class="space-y-6">
             <SettingsSubscriptionSettingsCard :organization="organization" />
           </div>
 
-          <!-- Payment Settings Tab (surfaces Stripe Connect payouts + dues/late fees) -->
-          <div v-if="activeTab === 'payments'" class="space-y-6">
-            <SettingsPaymentSettingsForm
-              :organization="organization"
-              @updated="handleOrganizationUpdate"
-            />
-          </div>
         </AppTabPanels>
       </template>
 
@@ -123,7 +109,6 @@
 <script setup lang="ts">
 import type { HoaOrganization, BlockSetting } from "#core/types/directus";
 import { toast } from "vue-sonner";
-import { featureOn } from "#core/shared/finance/levels";
 const { navigateToOrg, buildOrgPath } = useOrgNavigation();
 const phone = usePhoneLayout();
 const { patchActiveHoa } = useActiveHoa();
@@ -148,33 +133,28 @@ const orgTabs = [
   { id: "reminders", label: "Reminders", icon: "lucide:bell-ring" },
   { id: "seo", label: "SEO", icon: "lucide:search" },
 ];
-// Sections that are Setup pages of their own (Features, Payment setup, Billing
-// in the registry). Still served here by ?tab=, but titled as themselves and
-// with no tab line, so Setup's pills and this page don't offer the same links twice.
+// Billing is a Setup page of its own (registry `billing`), still served here by
+// ?tab=subscription, titled as itself and with no tab line, so Setup's pills and
+// this page don't offer the same link twice.
 const standaloneTabs = [
-  { id: "modules", label: "Features", icon: "lucide:toggle-right", description: "Turn optional apps on or off for your community." },
-  { id: "payments", label: "Payment setup", icon: "lucide:credit-card", description: "Payouts, dues, late fees and who pays the processing fee." },
   { id: "subscription", label: "Billing", icon: "lucide:sparkles", description: "Your HOA Connect plan, add-ons and invoices." },
 ];
+// Features and Payment setup are setup step pages now; the route's middleware
+// sends an old ?tab=modules or ?tab=payments link there (pages/[slug]/admin/settings/organization.vue).
 const allTabs = [...orgTabs, ...standaloneTabs];
 const standalone = computed(() => standaloneTabs.some((t) => t.id === activeTab.value));
 const activeDescription = computed(
   () => standaloneTabs.find((t) => t.id === activeTab.value)?.description ?? "Identity, branding, reminders and search listing for your community."
 );
 
-// Filter out subscription tab for free accounts
-// A free account has no subscription to manage, so that tab is dropped rather
+// A free account has no subscription to manage, so Billing is dropped rather
 // than shown leading nowhere.
-// Payment settings is a Collect-and-up surface: at Records (or with Payments
-// off) the tab is dropped. The route gate ignores the query, so the tab does it.
-const paymentsOn = computed(() => featureOn((organization.value as any)?.modules, "payments"));
 // The tab line shows the organization's tabs; the panels still need every
 // section, so a standalone one renders as the only panel.
 const tabItems = computed(() => {
   const list = allTabs.filter(
     (tab) =>
-      !(tab.id === "subscription" && organization.value?.is_free_account) &&
-      !(tab.id === "payments" && organization.value && !paymentsOn.value)
+      !(tab.id === "subscription" && organization.value?.is_free_account)
   );
   return list.map((t) => ({ value: t.id, label: t.label, icon: t.icon }));
 });
@@ -194,10 +174,6 @@ const activeLabel = computed(() => allTabs.find((t) => t.id === activeTab.value)
 const organization = ref<HoaOrganization | null>(null);
 // The membership answers before the community's row does: still loading, not "none".
 const reading = ref(false);
-// A ?tab=payments link followed at Records lands on General, not on a hidden tab.
-watch([activeTab, organization], () => {
-  if (organization.value && activeTab.value === "payments" && !paymentsOn.value) activeTab.value = "general";
-});
 const settings = ref<BlockSetting | null>(null);
 
 // Fetch organization details with settings

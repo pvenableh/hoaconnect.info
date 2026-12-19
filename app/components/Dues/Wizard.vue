@@ -592,7 +592,7 @@ const choice = "flex min-h-11 cursor-pointer items-start gap-3 rounded-xl border
         </label>
         <p class="text-sm t-text-muted">
           {{ setup.lateFee ?? "No late fee is added." }}
-          <NuxtLink :to="buildOrgPath('/admin/settings/organization?tab=payments')" class="underline">Payment settings</NuxtLink>
+          <NuxtLink :to="buildOrgPath('/admin/settings/payments')" class="underline">Payment settings</NuxtLink>
         </p>
       </div>
 

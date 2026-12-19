@@ -39,7 +39,7 @@ const groups = computed<HubGroup[]>(() => [
     label: "Money",
     description: "How residents pay, where the money is kept, and your plan.",
     items: [
-      { label: "Payment setup", description: "Payouts, dues, late fees, and who pays the processing fee.", icon: "credit-card", to: buildOrgPath("/admin/settings/organization?tab=payments"), show: isEnabled("payments") },
+      { label: "Payment setup", description: "Payouts, dues, late fees, and who pays the processing fee.", icon: "credit-card", to: buildOrgPath("/admin/settings/payments"), show: isEnabled("payments") },
       { label: "Funds", description: "Operating, reserves and special assessments.", icon: "piggy-bank", to: buildOrgPath("/admin/settings/funds"), show: isEnabled("funds") },
       { label: "Bank accounts", description: "Connect your bank and say which fund each account holds.", icon: "landmark", to: buildOrgPath("/admin/settings/bank"), show: isEnabled("bank_feed") },
       { label: "QuickBooks", description: "Copy invoices and payments from QuickBooks.", icon: "book-open-check", to: buildOrgPath("/admin/settings/quickbooks"), show: isEnabled("quickbooks") },
@@ -50,7 +50,7 @@ const groups = computed<HubGroup[]>(() => [
     label: "Features and services",
     description: "Optional apps, the assistant, and the systems you connect.",
     items: [
-      { label: "Features", description: "Turn apps like Polls, Files and Channels on or off.", icon: "toggle-right", to: buildOrgPath("/admin/settings/organization?tab=modules") },
+      { label: "Features", description: "Turn apps like Polls, Files and Channels on or off.", icon: "toggle-right", to: buildOrgPath("/admin/settings/features") },
       { label: "AI spend", description: "How the assistant and AI features use the credit wallet.", icon: "sparkles", to: buildOrgPath("/admin/ai-spend"), show: isEnabled("ai") },
       { label: "Phone line", description: "Your community's number, its menu and voicemails.", icon: "phone", to: buildOrgPath("/admin/phone") },
       { label: "Connections", description: "Door-access and camera systems, and the log of who looked.", icon: "plug", to: buildOrgPath("/admin/settings/connections") },

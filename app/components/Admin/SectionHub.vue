@@ -55,7 +55,7 @@ const visibleGroups = computed(() =>
           description="The features for this section aren't enabled yet."
         >
           <AppButton variant="outline" size="sm" as-child>
-            <NuxtLink :to="buildOrgPath('/admin/settings/organization?tab=modules')">
+            <NuxtLink :to="buildOrgPath('/admin/settings/features')">
               Turn features on
             </NuxtLink>
           </AppButton>

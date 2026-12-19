@@ -107,7 +107,7 @@ export const TILE_CATALOG: Record<TileKey, TileDef> = {
     mark: "sparkline",
     route: "/admin/payments",
     needs: { module: "payments" },
-    unlock: { action: "Turn on payments", path: "/admin/settings/organization?tab=payments", reason: "Payments are off" },
+    unlock: { action: "Turn on payments", path: "/admin/settings/payments", reason: "Payments are off" },
   },
   unread: { key: "unread", label: "Unread messages", blurb: "Conversations waiting", mark: null, route: "/inbox" },
 

@@ -231,7 +231,7 @@ export function paymentsLaunch(org: PaymentsLaunchOrg | null | undefined, rows: 
         : o.connect_onboarding_status === "pending" || o.connect_onboarding_status === "restricted"
           ? "Stripe needs more information"
           : "Not connected",
-    "/admin/settings/organization?tab=payments",
+    "/admin/settings/payments",
   );
 
   // Funds
@@ -341,7 +341,7 @@ export function paymentsLaunch(org: PaymentsLaunchOrg | null | undefined, rows: 
 
   // Late fees
   const feesSet = lateFeeHistoryOf(o.late_fee_history).length > 0 || !!o.collection_rules_preset;
-  step("fees", "Late fees and interest", feesSet, feesSet ? "Set" : "Not set yet", "/admin/settings/organization?tab=payments");
+  step("fees", "Late fees and interest", feesSet, feesSet ? "Set" : "Not set yet", "/admin/settings/payments");
 
   // Launch letter
   const noCode = Array.isArray(rows.kit?.no_code) ? rows.kit.no_code.length : 0;

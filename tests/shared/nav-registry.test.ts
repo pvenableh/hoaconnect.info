@@ -106,6 +106,7 @@ function admits(gate: PageGate, rel: string, c: NavContext): boolean {
       case "auth":
       case "subscription":
       case "section-home":
+      case "settings-tab-moved": // redirects an old ?tab= link; refuses nobody
         return true;
       default:
         throw new Error(`unmodelled middleware "${m}"`);

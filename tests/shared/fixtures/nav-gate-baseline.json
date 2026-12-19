@@ -2723,6 +2723,18 @@
    "admits": [
     "admin"
    ]
+  },
+  "/admin/settings/features": {
+   "module": null,
+   "admits": [
+    "admin"
+   ]
+  },
+  "/admin/settings/payments": {
+   "module": "payments",
+   "admits": [
+    "admin"
+   ]
   }
  }
 }

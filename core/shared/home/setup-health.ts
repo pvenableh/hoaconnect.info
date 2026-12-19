@@ -39,7 +39,7 @@ export function setupIssues(org: any, opts: { paymentsOn: boolean; now?: Date })
     out.push({ key: "site", label: "Custom domain", detail: `${org.custom_domain} is not verified yet`, tone: "warn", path: "/admin/settings/domains" });
 
   if (opts.paymentsOn) {
-    const pay = "/admin/settings/organization?tab=payments";
+    const pay = "/admin/settings/payments";
     const status = org.connect_onboarding_status || "none";
     if (status === "active") {
       if (org.connect_payouts_enabled === false) out.push({ key: "payouts", label: "Payouts", detail: "Stripe has paused payouts", tone: "warn", path: pay });

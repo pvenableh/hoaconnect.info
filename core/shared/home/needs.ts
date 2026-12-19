@@ -258,7 +258,7 @@ export function planSuggestion(
   if (has.forms === false)
     return { key: "forms", line: "Collect signatures online with Forms to sign — on Plus.", action: "See plans", path: "/admin/settings/organization?tab=subscription" };
   if (has.payments === false)
-    return { key: "payments", line: "Let owners pay dues online.", action: "Turn on payments", path: "/admin/settings/organization?tab=payments" };
+    return { key: "payments", line: "Let owners pay dues online.", action: "Turn on payments", path: "/admin/settings/payments" };
   if (has.ai === false)
     return { key: "ai", line: "Get a weekly briefing from your assistant.", action: "See plans", path: "/admin/settings/organization?tab=subscription" };
   return null;

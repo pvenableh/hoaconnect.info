@@ -262,10 +262,9 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
   // route was always gated on it; the pill says so too.
   { id: "teams", app: "setup", group: "people", kind: "setup", section: "settings", label: "Teams", icon: "users", path: "/admin/teams", needs: [A, mod("directory")], description: "Committees and working groups." },
   { id: "users", app: "setup", group: "people", kind: "setup", section: "settings", label: "Users & roles", icon: "user-cog", path: "/admin/users", needs: [A], description: "Login accounts and who may do what." },
-  // Served by the Organization page (?tab=payments), shown there as its own page with no tab line:
-  // `mod("payments")` hides the pill at Records and gates no route (moduleGatedPrefixes); the page
-  // drops the section there too (SettingsOrganizationPage).
-  { id: "payment-setup", app: "setup", group: "money", kind: "setup", section: "settings", label: "Payment setup", icon: "landmark", path: "/admin/settings/organization?tab=payments", needs: [A, mod("payments")], description: "Connect payouts so residents can pay online." },
+  // A setup step page (SetupPaymentsPage). `mod("payments")` hides the pill at Records and, the
+  // path having no query now, gates the route too (moduleGatedPrefixes).
+  { id: "payment-setup", app: "setup", group: "money", kind: "setup", section: "settings", label: "Payment setup", icon: "landmark", path: "/admin/settings/payments", needs: [A, mod("payments")], description: "Connect payouts so residents can pay online." },
   // Funds (docs/spec-funds.md §6, Q8): admins open and close funds and publish assessments.
   { id: "funds", app: "setup", group: "money", kind: "setup", section: "settings", label: "Funds", icon: "piggy-bank", path: "/admin/settings/funds", needs: [A, mod("funds")], description: "Operating, reserves and special assessments, and the money moved between them." },
   // Bank accounts (docs/spec-bank-accounts.md §6): admins connect a bank and map each account to a fund.
@@ -273,7 +272,7 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
   // QuickBooks (docs/spec-quickbooks.md §6): admins connect, map funds and disconnect; the Track `quickbooks` module gates it.
   { id: "quickbooks", app: "setup", group: "money", kind: "setup", section: "settings", label: "QuickBooks", icon: "book-open-check", path: "/admin/settings/quickbooks", needs: [A, mod("quickbooks")], description: "Copy invoices and payments from QuickBooks, match customers and map funds." },
   { id: "billing", app: "setup", group: "money", kind: "setup", section: "settings", label: "Billing", icon: "credit-card", path: "/admin/settings/organization?tab=subscription", needs: [A], description: "Your plan and invoices." },
-  { id: "features", app: "setup", group: "features", kind: "setup", section: "settings", label: "Features", icon: "toggle-right", path: "/admin/settings/organization?tab=modules", needs: [A], description: "Turn optional apps on or off." },
+  { id: "features", app: "setup", group: "features", kind: "setup", section: "settings", label: "Features", icon: "toggle-right", path: "/admin/settings/features", needs: [A], description: "Turn optional apps on or off." },
   { id: "ai-spend", app: "setup", group: "features", kind: "setup", section: "settings", label: "AI spend", icon: "sparkles", path: "/admin/ai-spend", needs: [A, mod("ai")], description: "How the assistant and AI features use the credit wallet." },
   // Door-access and camera systems (docs/spec-connections.md, "Pages"): admins only.
   { id: "connections", app: "setup", group: "features", kind: "setup", section: "settings", label: "Connections", icon: "plug", path: "/admin/settings/connections", needs: [A], description: "Your door-access and camera systems, and who looked at what." },
@@ -931,7 +930,7 @@ export function coveredPrefixes(entry: NavEntry): string[] {
 
 /**
  * The prefixes an entry's module gates. A path with a query names a tab or a
- * mode of a page another entry owns (Payment setup is a tab of Organization),
+ * mode of a page another entry owns (Billing is a tab of Organization),
  * so its module hides the entry but never gates that page's route; its
  * `routes` still gate.
  */

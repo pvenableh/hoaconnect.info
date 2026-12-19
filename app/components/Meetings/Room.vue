@@ -57,7 +57,7 @@ const draftOff = computed(() =>
     : {
         reason: "Drafting with the assistant is off for you.",
         // Only an admin can open Setup.
-        href: isAdminOfCurrentDomain.value ? buildOrgPath("/admin/settings/organization?tab=modules") : null,
+        href: isAdminOfCurrentDomain.value ? buildOrgPath("/admin/settings/features") : null,
       }
 );
 const room = useBoardroomSession(orgId);
