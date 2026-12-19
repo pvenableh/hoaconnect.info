@@ -253,12 +253,12 @@ const dock = (c: NavContext, managerHat = false, previewing = false) => {
 
 describe("what each role's dock shows", () => {
   it("admin of a running community: the six hubs, Messages and Setup; the queue only with the manager hat", () => {
-    expect(dock(PERSONAS.admin)).toEqual(["dashboard", "requests", "payments", "community", "channels", "people", "board-hub", "settings"]);
+    expect(dock(PERSONAS.admin)).toEqual(["dashboard", "requests", "payments", "community", "inbox", "people", "board-hub", "settings"]);
     expect(dock(PERSONAS.admin, true)[0]).toBe("queue");
   });
 
   it("owner and tenant: the member pages", () => {
-    const today = ["home", "my-requests", "projects", "pay", "finances", "financials", "page-meetings", "page-decisions", "page-library", "page-board", "spaces", "vendors"];
+    const today = ["home", "my-requests", "projects", "pay", "finances", "financials", "page-meetings", "page-decisions", "page-library", "page-board", "spaces", "vendors", "inbox"];
     expect(dock(PERSONAS.owner)).toEqual(today);
     // A tenant pays only once billed (a fine, a fee): Payments joins then.
     // Finances is for owners (a tenant's route answers 403).
@@ -322,7 +322,7 @@ describe("what each role's dock shows", () => {
       expect(meets(navEntry("responsibilities-register")!, PERSONAS[who]!), who).toBe(true);
     }
     expect(visiblePills("board-hub", PERSONAS.admin).map((p) => p.id)).toContain("responsibilities-register");
-    expect(dock(PERSONAS["manager:responsibilities"])).toEqual(["queue", ...COMMUNITY_READ, "tasks"]);
+    expect(dock(PERSONAS["manager:responsibilities"])).toEqual(["queue", ...COMMUNITY_READ, "tasks", "inbox"]);
     for (const who of ["owner", "tenant", "manager:inquiries", "manager:directory"] as const) {
       expect(meets(navEntry("responsibilities-register")!, PERSONAS[who]!), who).toBe(false);
       expect(meets(navEntry("responsibilities-mgr")!, PERSONAS[who]!), who).toBe(false);
@@ -382,11 +382,11 @@ describe("what each role's dock shows", () => {
   });
 
   it("manager: the queue and exactly the areas they can work", () => {
-    expect(dock(PERSONAS["manager:inquiries"])).toEqual(["queue", "inquiries", ...COMMUNITY_READ, "tasks"]);
-    expect(dock(PERSONAS["manager:directory"])).toEqual(["queue", "approvals", ...COMMUNITY_READ, "directory", "tasks"]);
+    expect(dock(PERSONAS["manager:inquiries"])).toEqual(["queue", "inquiries", ...COMMUNITY_READ, "tasks", "inbox"]);
+    expect(dock(PERSONAS["manager:directory"])).toEqual(["queue", "approvals", ...COMMUNITY_READ, "directory", "tasks", "inbox"]);
     // The persona holds every grant key; the Full service preset does not carry `billing`.
     expect(dock(PERSONAS.fullService)).toEqual([
-      "queue", "inquiries", "approvals", "projects-mgr", "page-meetings", "page-decisions", "page-email", "page-library", "page-board", "financial-reports-mgr", "past-years-mgr", "bookkeeping", "receivables", "quickbooks-mgr", "pages-mgr", "directory", "spaces-mgr", "security-mgr", "activity-mgr", "tasks",
+      "queue", "inquiries", "approvals", "projects-mgr", "page-meetings", "page-decisions", "page-email", "page-library", "page-board", "financial-reports-mgr", "past-years-mgr", "bookkeeping", "receivables", "quickbooks-mgr", "pages-mgr", "directory", "spaces-mgr", "security-mgr", "activity-mgr", "tasks", "inbox",
     ]);
   });
 
@@ -500,7 +500,7 @@ describe("finance levels in the nav (docs/spec-finance-levels.md §6)", () => {
   });
 
   it("Receivables: a Money pill for board and admin, a manager's slot only with the billing grant, Collect and up", () => {
-    expect(dock(PERSONAS["manager:billing"])).toEqual(["queue", ...COMMUNITY_READ, "receivables", "quickbooks-mgr", "tasks"]);
+    expect(dock(PERSONAS["manager:billing"])).toEqual(["queue", ...COMMUNITY_READ, "receivables", "quickbooks-mgr", "tasks", "inbox"]);
     expect(dock(PERSONAS["manager:documents"])).not.toContain("receivables");
     for (const who of ["admin", "treasurer", "director"] as const) {
       expect(routeAllowed("/admin/receivables", PERSONAS[who]!), who).toBe(true);
@@ -535,7 +535,7 @@ describe("helpers and committees (docs/spec-delegation.md)", () => {
     const helperOnly = anyArea && AREA_KEYS.every((k) => !c.canWork(k) || helps.includes(k));
     return ids(navEntriesFor(layoutFor({ admin: c.admin, anyArea, helperOnly, previewing: false }), c, {}));
   };
-  const owner = ["home", "my-requests", "projects", "pay", "finances", "financials", "page-meetings", "page-decisions", "page-library", "page-board", "spaces", "vendors"];
+  const owner = ["home", "my-requests", "projects", "pay", "finances", "financials", "page-meetings", "page-decisions", "page-library", "page-board", "spaces", "vendors", "inbox"];
   /** The owner's entries with `added` ones, as a set: appPagesFor places them. */
   const withAdded = (...added: string[]) => [...owner, ...added];
 
@@ -595,7 +595,7 @@ describe("helpers and committees (docs/spec-delegation.md)", () => {
     // The module off hides it, area or not.
     expect(helperDock(ctx({ areas: ["security"], isEnabled: (m: string) => m !== "security" }), ["security"])).not.toContain("security");
     // A manager granted it alone: the queue, Tasks and the page in the manager's layout.
-    expect(dock(PERSONAS["manager:security"])).toEqual(["queue", ...COMMUNITY_READ, "security-mgr", "tasks"]);
+    expect(dock(PERSONAS["manager:security"])).toEqual(["queue", ...COMMUNITY_READ, "security-mgr", "tasks", "inbox"]);
   });
 
   it("documents and feedback add only Tasks: those pages are already in the dock", () => {
@@ -609,32 +609,36 @@ describe("helpers and committees (docs/spec-delegation.md)", () => {
   });
 
   it("a manager's dock is unchanged but for Tasks", () => {
-    expect(dock(PERSONAS["manager:projects"])).toEqual(["queue", "projects-mgr", ...COMMUNITY_READ, "tasks"]);
+    expect(dock(PERSONAS["manager:projects"])).toEqual(["queue", "projects-mgr", ...COMMUNITY_READ, "tasks", "inbox"]);
     expect(dock(PERSONAS.fullService)).not.toContain("projects");
   });
 });
 
-describe("Messages, its own app (plan-earnest-shell-parity P3)", () => {
+describe("Messages, its own app: the inbox for every role (plan-inbox-and-presence §2.3)", () => {
   const apps = (layout: "admin" | "member" | "manager", c: NavContext) => appPagesFor(layout, c).map((a) => a.app.id);
 
-  it("shows as the header's Messages button did: admins, board seats and channel members, with channels on", () => {
+  it("shows for everyone: threads on records are everyone's, channels on or off", () => {
     expect(apps("admin", PERSONAS.admin!)).toContain("messages");
-    expect(apps("member", PERSONAS.owner!)).not.toContain("messages");
-    expect(apps("member", { ...PERSONAS.owner!, chat: true })).toContain("messages");
-    expect(apps("member", { ...PERSONAS.owner!, chat: null })).not.toContain("messages");
-    expect(apps("admin", { ...PERSONAS.admin!, isEnabled: (m) => m !== "channels" })).not.toContain("messages");
+    expect(apps("member", PERSONAS.owner!)).toContain("messages");
+    expect(apps("member", { ...PERSONAS.owner!, chat: null })).toContain("messages");
+    expect(apps("manager", PERSONAS["manager:inquiries"]!)).toContain("messages");
+    expect(apps("admin", { ...PERSONAS.admin!, isEnabled: (m) => m !== "channels" })).toContain("messages");
   });
 
-  it("sits after Community, and only Messages holds the channels page", () => {
-    const list = apps("member", { ...PERSONAS.owner!, chat: true });
+  it("sits after Community, and Messages' one page is the inbox", () => {
+    const list = apps("member", PERSONAS.owner!);
     expect(list.indexOf("messages")).toBe(list.indexOf("community") + 1);
+    const messages = appPagesFor("member", PERSONAS.owner!).find((a) => a.app.id === "messages")!;
+    expect([...messages.ungrouped, ...messages.groups.flatMap((g) => g.entries)].map((e) => e.id)).toEqual(["inbox"]);
     const community = appPagesFor("admin", PERSONAS.admin!).find((a) => a.app.id === "community")!;
-    expect([...community.ungrouped, ...community.groups.flatMap((g) => g.entries)].map((e) => e.id)).not.toContain("channels");
+    expect([...community.ungrouped, ...community.groups.flatMap((g) => g.entries)].map((e) => e.id)).not.toContain("inbox");
   });
 
-  it("an admin previewing the member view keeps it, as the header button did", () => {
-    const view = previewContext({ ...PERSONAS.admin!, chat: true });
-    expect(apps("member", view)).toContain("messages");
+  it("the board room and direct messages keep their gate; the inbox has none", () => {
+    expect(routeAllowed("/inbox", PERSONAS.owner!)).toBe(true);
+    expect(routeAllowed("/admin/channels/board", PERSONAS.owner!)).toBe(false);
+    expect(routeAllowed("/admin/channels/board", { ...PERSONAS.owner!, chat: true })).toBe(true);
+    expect(moduleForPath("/inbox")).toBeNull();
   });
 });
 

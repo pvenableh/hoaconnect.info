@@ -175,8 +175,13 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
   { id: "page-email", app: "community", kind: "operate", tabHub: "email", label: "Email", icon: "mail", path: "/admin/communications", needs: [], match: ["/admin/communications", "/manage/communications", "/admin/email", "/admin/announcements"], description: "Compose and send to your community." },
   { id: "page-library", app: "community", kind: "operate", tabHub: "library", label: "Library", icon: "library-big", path: "/documents", needs: [], match: ["/documents", "/admin/documents", "/governing", "/rules", "/admin/files"], description: "Documents, governing documents, house rules and files." },
   { id: "page-board", app: "community", kind: "operate", tabHub: "board", label: "Board", icon: "landmark", path: "/board", needs: [], match: ["/board", "/responsibilities", "/admin/responsibilities", "/ledger", "/admin/ledger"], description: "The roster, who handles what, and the ledger." },
-  // Messages: its own app (plan-earnest-shell-parity P3), one page holding the
-  // channels and DMs. No hub: every layout lists it as a page of its own.
+  // Messages: its own app (plan-earnest-shell-parity P3). Its page is the inbox
+  // (plan-inbox-and-presence §2.3), for every role: the threads I follow, the
+  // board room and my direct messages. No hub: every layout lists it as a page
+  // of its own. It gates nothing; `match` lights Messages in a room too.
+  { id: "inbox", app: "messages", kind: "operate", label: "Messages", icon: "messages-square", path: "/inbox", needs: [], match: ["/inbox", "/admin/channels"], description: "Replies on what you're part of, the board room and direct messages." },
+  // The board room and direct messages (/admin/channels/[channel]): listed by no
+  // layout, kept for the gate the rooms have always had.
   { id: "channels", app: "messages", kind: "operate", label: "Messages", icon: "messages-square", path: "/admin/channels", needs: [{ chat: true }, mod("channels")], description: "Channels and direct messages for the board, committees and anyone invited." },
   // Polls has no /admin page: the member route carries the create form and
   // results for anyone the polls routes call a manager.
@@ -462,14 +467,14 @@ export const ROUTE_ONLY_PAGES: readonly { path: string; why: string }[] = [
  */
 export const LAYOUT_PAGES = {
   /** A running community's admin; the queue joins when the manager hat is on. */
-  // `channels` is no hub: it is Messages' one page, listed as itself.
-  admin: ["dashboard", "requests", "payments", "community", "channels", "people", "board-hub", "settings"],
+  // `inbox` is no hub: it is Messages' one page, listed as itself.
+  admin: ["dashboard", "requests", "payments", "community", "inbox", "people", "board-hub", "settings"],
   /** While setting up: the checklist, then Setup's areas, in the order of its pills. */
   setup: ["setup-home", "organization", "unit-structure", "member-import", "board-terms", "teams", "users", "features", "payment-setup", "funds", "bank", "quickbooks", "domains", "billing", "ai-spend", "connections", "phone", "data"],
   // The five Community pages stand for the manage entries (communications, documents-mgr, meetings-mgr,
   // feedback, ideas-mgr, responsibilities-mgr): a tab shows when any of its entries meets (`tabsOf`).
-  manager: ["queue", "inquiries", "approvals", "projects-mgr", "page-meetings", "page-decisions", "page-email", "page-library", "page-board", "financial-reports-mgr", "past-years-mgr", "bookkeeping", "receivables", "quickbooks-mgr", "pages-mgr", "directory", "spaces-mgr", "security-mgr", "activity-mgr", "tasks", "channels"],
-    member: ["home", "my-requests", "projects", "pay", "finances", "financials", "payments", "money-approvals", "page-meetings", "page-decisions", "page-email", "page-library", "page-board", "pages", "spaces", "spaces-board", "vendors", "channels"],
+  manager: ["queue", "inquiries", "approvals", "projects-mgr", "page-meetings", "page-decisions", "page-email", "page-library", "page-board", "financial-reports-mgr", "past-years-mgr", "bookkeeping", "receivables", "quickbooks-mgr", "pages-mgr", "directory", "spaces-mgr", "security-mgr", "activity-mgr", "tasks", "inbox"],
+    member: ["home", "my-requests", "projects", "pay", "finances", "financials", "payments", "money-approvals", "page-meetings", "page-decisions", "page-email", "page-library", "page-board", "pages", "spaces", "spaces-board", "vendors", "inbox"],
 } as const satisfies Record<NavLayoutId, readonly string[]>;
 
 /** The two layouts an admin gets, one per community state. */

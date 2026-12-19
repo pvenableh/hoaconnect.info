@@ -81,8 +81,8 @@ describe("layoutFor reads the community's state", () => {
 describe("a running community's admin: six hubs by job, then Setup", () => {
   // Messages (plan-earnest-shell-parity P3) is no hub: its one page is listed as itself.
   it("offers Today, Work, Money, Community, Messages, Homes, Board and Setup; the queue first with the manager hat", () => {
-    expect(dockFor("running")).toEqual(["dashboard", "requests", "payments", "community", "channels", "people", "board-hub", "settings"]);
-    expect(dockFor("running", true)).toEqual(["queue", "dashboard", "requests", "payments", "community", "channels", "people", "board-hub", "settings"]);
+    expect(dockFor("running")).toEqual(["dashboard", "requests", "payments", "community", "inbox", "people", "board-hub", "settings"]);
+    expect(dockFor("running", true)).toEqual(["queue", "dashboard", "requests", "payments", "community", "inbox", "people", "board-hub", "settings"]);
     const labels = navEntriesFor("admin", admin()).map((e) => e.label);
     expect(labels).toEqual(["Today", "Work", "Money", "Community", "Messages", "Homes", "Board", "Setup"]);
   });
@@ -109,7 +109,7 @@ describe("a running community's admin: six hubs by job, then Setup", () => {
       requests: "/admin/requests",
       payments: "/admin/payments",
       community: "/admin/communications",
-      channels: "/admin/channels",
+      inbox: "/inbox",
       people: "/admin/members",
       "board-hub": "/board",
       settings: "/admin/settings",
@@ -248,7 +248,7 @@ place("money/coming-in", "payments-admin pay receivables-admin receivables");
 place("money/going-out", "expenses money-approvals-admin money-approvals");
 place("money/books", "finances-admin budget-admin bank-admin past-years-admin past-years-mgr past-years-helper quickbooks-admin quickbooks-mgr financial-reports-admin financial-reports-mgr bookkeeping finances financials");
 place("community", "community");
-place("messages", "channels");
+place("messages", "inbox channels");
 place("community", "email communications meetings-admin meetings meetings-mgr polls-admin polls feedback ideas-admin ideas ideas-mgr");
 place("community", "pages-admin pages pages-mgr documents-admin documents documents-mgr storage rules-admin rules governing-admin governing");
 place("community", "board-hub boardroom board-roster board responsibilities-register responsibilities responsibilities-mgr ledger-admin ledger");
@@ -271,8 +271,8 @@ const person = (over: Partial<NavContext> = {}): NavContext => ({
 });
 
 describe("every entry has an app and a group (spec §2c)", () => {
-  it("covers the registry exactly: 111 entries, none unplaced, none extra", () => {
-    expect(NAV_ENTRIES).toHaveLength(111);
+  it("covers the registry exactly: 112 entries, none unplaced, none extra", () => {
+    expect(NAV_ENTRIES).toHaveLength(112);
     expect(Object.keys(PLACEMENT).sort()).toEqual(NAV_ENTRIES.map((e) => e.id).sort());
   });
 
@@ -290,9 +290,9 @@ describe("every entry has an app and a group (spec §2c)", () => {
     }
   });
 
-  it("matches §2c's counts per app (110 in all), Messages' one page moved out of Community", () => {
+  it("matches §2c's counts per app, Messages' pages moved out of Community: the inbox, and the rooms' gate", () => {
     const count = (app: NavAppId) => NAV_ENTRIES.filter((e) => e.app === app).length;
-    expect(["today", "work", "money", "community", "messages", "homes", "setup"].map((a) => count(a as NavAppId))).toEqual([7, 13, 21, 37, 1, 13, 19]);
+    expect(["today", "work", "money", "community", "messages", "homes", "setup"].map((a) => count(a as NavAppId))).toEqual([7, 13, 21, 37, 2, 13, 19]);
   });
 
   it("puts Projects under Work in all three forms (Q9)", () => {

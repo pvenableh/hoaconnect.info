@@ -117,7 +117,7 @@ onBeforeUnmount(() => {
 
 const openChannel = (channel: { slug: string }) =>
   router.push(buildOrgPath(`/admin/channels/${channel.slug}`));
-const backToList = () => router.push(buildOrgPath("/admin/channels"));
+const backToList = () => router.push(buildOrgPath("/inbox"));
 
 // Org-wide message search (Track E).
 const { searchOrg } = useChannelSearch();

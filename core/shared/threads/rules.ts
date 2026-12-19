@@ -76,6 +76,8 @@ export interface InboxRow {
   kind: InboxKind;
   /** The record's collection, for its icon. Null for a channel. */
   collection: string | null;
+  /** The record's id, for Mark read and Stop following. Null (or absent) for a channel. */
+  targetId?: string | null;
   title: string;
   /** Where opening it goes; null when the record has no page the bell knows. */
   path: string | null;

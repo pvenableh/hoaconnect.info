@@ -48,12 +48,12 @@ export interface ManifestInput {
 export const MANIFEST_ID = "/";
 export const MANIFEST_START_URL = "/?source=pwa";
 
-/** [name, org-relative path, description]. The channels app lives under /admin for every role. */
+/** [name, org-relative path, description]. Messages (the inbox) is open to every role. */
 export const MANIFEST_SHORTCUTS: ReadonlyArray<readonly [string, string, string]> = [
   ["Pay dues", "/payments", "See what you owe and pay"],
   ["Requests", "/requests", "Open or follow a request"],
   ["Documents", "/documents", "Governing documents and minutes"],
-  ["Channels", "/admin/channels", "Community conversations"],
+  ["Messages", "/inbox", "Replies, the board room and direct messages"],
 ];
 
 export function manifestShortcuts(slug: string | null | undefined): ManifestShortcut[] {

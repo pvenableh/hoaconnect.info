@@ -109,7 +109,7 @@ export const TILE_CATALOG: Record<TileKey, TileDef> = {
     needs: { module: "payments" },
     unlock: { action: "Turn on payments", path: "/admin/settings/organization?tab=payments", reason: "Payments are off" },
   },
-  unread: { key: "unread", label: "Unread messages", blurb: "Conversations waiting", mark: null, route: "/admin/channels" },
+  unread: { key: "unread", label: "Unread messages", blurb: "Conversations waiting", mark: null, route: "/inbox" },
 
   "open-communities": { key: "open-communities", label: "Open", blurb: "Open requests across your communities", mark: null, route: "/manage/inquiries" },
   "hours-to-finish": { key: "hours-to-finish", label: "Hours to finish", blurb: "Average hours to finish, 8 weeks", mark: "sparkline", route: "/manage/inquiries" },

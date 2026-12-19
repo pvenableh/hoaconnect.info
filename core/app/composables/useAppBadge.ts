@@ -77,15 +77,16 @@ export function useAppBadge() {
   function trackUnread() {
     if (!import.meta.client) return;
     const { unreadCount } = useDirectusNotifications();
-    // Channel messages count too. An unread @-mention already produces a bell
-    // row, but an ordinary message in a channel you follow does not — and a
-    // phone icon that stays clean while a conversation is waiting is the same
-    // lie in the other direction. Both are absolute counts, so the badge is
-    // their sum, written whenever either moves.
-    const channels = useChannelUnread();
-    channels.watchLive();
-    void channels.refresh();
-    watch([unreadCount, channels.total], ([bell, chan]) => setBadge(Number(bell || 0) + Number(chan || 0)), {
+    // Messages count too: the one number the rail shows (unread follow rows
+    // plus channel unread, useMessagesUnread). An unread @-mention already
+    // produces a bell row, but a reply on a record you follow or an ordinary
+    // message does not — and a phone icon that stays clean while a
+    // conversation is waiting is the same lie in the other direction. Both are
+    // absolute counts, so the badge is their sum, written whenever either moves.
+    const messages = useMessagesUnread();
+    messages.watchLive();
+    void messages.refresh();
+    watch([unreadCount, messages.total], ([bell, msgs]) => setBadge(Number(bell || 0) + Number(msgs || 0)), {
       immediate: true,
     });
   }

@@ -253,7 +253,7 @@ export function unreadChannelToStackItem(channel: {
     title: channel.name,
     sub: `${channel.count} unread ${channel.count === 1 ? "message" : "messages"}`,
     domain: "comms",
-    route: channel.slug ? `/admin/channels/${channel.slug}` : "/admin/channels",
+    route: channel.slug ? `/admin/channels/${channel.slug}` : "/inbox",
     routeLabel: "Open channel",
     score: channel.count,
     channel,
