@@ -163,7 +163,7 @@ const statusLabel = computed(() => (poll.value?.status === "closed" ? "Closed" :
             <span v-if="opt.summary" class="poll-slide__summary">{{ opt.summary }}</span>
             <span v-if="opt.tags?.length || opt.cost != null" class="poll-slide__meta text-sm">
               <span v-for="tag in opt.tags" :key="tag" class="poll-slide__tag">{{ tag }}</span>
-              <span v-if="opt.cost != null">{{ money(opt.cost) }}<template v-if="opt.cost_note"> {{ opt.cost_note }}</template></span>
+              <span v-if="opt.cost != null">{{ money(opt.cost) }}{{ opt.cost_note ? ` ${opt.cost_note}` : "" }}</span>
             </span>
           </span>
           <span v-if="showCounts" class="poll-slide__figure">
