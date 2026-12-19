@@ -277,9 +277,10 @@ describe("member balances", () => {
       },
     ];
     // The balance is what open charges say; `outstanding_balance` is never written.
-    rows.payment_requests = [{ id: "owes-m1", organization: ORG, status: "active", member: "m1", amount: "600.75", amount_remaining: "600.75", due_date: daysAhead(5) }];
+    rows.payment_requests = [{ id: "owes-m1", organization: ORG, status: "active", member: "m1", amount: "600.75", amount_remaining: "600.75", due_date: daysAhead(-40) }];
     const [n] = await generateMemberNotices(directus, "m1", ORG, NOW);
-    expect(n.title).toContain("$600.75");
+    expect(n.title).toBe("$600.75 past due — Ada Lovelace");
+    expect(n.description).toBe("$600.75 has been due for 40 days.");
     expect(Number.isFinite(n.score)).toBe(true);
     expect(n.score).toBeGreaterThan(40);
   });
@@ -299,16 +300,27 @@ describe("member balances", () => {
     expect(await generateMemberNotices(directus, "m1", ORG, NOW)).toEqual([]);
   });
 
-  it("does not invent an age for a member who has never paid", async () => {
-    // No last_payment_date means no anchor. Scoring it as ancient is exactly
-    // how a nine-year-old account pins itself to the top of the feed.
-    rows.hoa_members = [
-      { id: "m1", organization: ORG, status: "active", last_payment_date: null },
+  it("says nothing about bills not yet due: a plan's later installments are not late", async () => {
+    // Payments Test: an owner on a plan with autopay read "$940.50 outstanding …
+    // no payment has been recorded" while nothing was late and she had paid that week.
+    rows.hoa_members = [{ id: "m1", organization: ORG, status: "active", last_payment_date: null }];
+    rows.payment_requests = [
+      { id: "later-1", organization: ORG, status: "active", member: "m1", amount: "300.00", amount_remaining: "300.00", due_date: daysAhead(5) },
+      { id: "due-today", organization: ORG, status: "active", member: "m1", amount: "100.00", amount_remaining: "100.00", due_date: daysAhead(0) },
     ];
-    rows.payment_requests = [{ id: "owes-m1", organization: ORG, status: "active", member: "m1", amount: "300.00", amount_remaining: "300.00", due_date: daysAhead(5) }];
+    expect(await generateMemberNotices(directus, "m1", ORG, NOW)).toEqual([]);
+  });
+
+  it("counts only the late part, from the oldest late bill", async () => {
+    rows.hoa_members = [{ id: "m1", organization: ORG, status: "active", first_name: "Ada", last_name: "Lovelace" }];
+    rows.payment_requests = [
+      { id: "late-old", organization: ORG, status: "overdue", member: "m1", amount: "50.00", amount_remaining: "50.00", due_date: daysAhead(-12) },
+      { id: "late-new", organization: ORG, status: "active", member: "m1", amount: "25.00", amount_remaining: "25.00", due_date: daysAhead(-3) },
+      { id: "later", organization: ORG, status: "active", member: "m1", amount: "900.00", amount_remaining: "900.00", due_date: daysAhead(20) },
+    ];
     const [n] = await generateMemberNotices(directus, "m1", ORG, NOW);
-    expect(n.description).toContain("no payment has been recorded");
-    expect(n.priority).not.toBe("urgent");
+    expect(n.title).toBe("$75.00 past due — Ada Lovelace");
+    expect(n.description).toBe("$75.00 has been due for 12 days.");
   });
 });
 
@@ -512,6 +524,13 @@ describe("AI credits", () => {
     expect(await generateOrganizationNotices(directus, ORG, NOW)).toEqual([]);
   });
 
+  it("stays quiet with no allowance: there is nothing to run out of", async () => {
+    rows.ai_wallets = [
+      { id: "w1", organization: ORG, balance_credits: 0, allowance_credits: 0, auto_refill_enabled: false },
+    ];
+    expect(await generateOrganizationNotices(directus, ORG, NOW)).toEqual([]);
+  });
+
   it("stays quiet on a healthy balance", async () => {
     rows.ai_wallets = [
       { id: "w1", organization: ORG, balance_credits: 480, allowance_credits: 500, auto_refill_enabled: false },
@@ -656,13 +675,13 @@ describe("the Board Room agenda", () => {
         last_payment_date: daysAgo(40) },
     ];
     rows.payment_requests = [
-      { id: "owes-m1", organization: ORG, status: "active", member: "m1", amount: "600.00", amount_remaining: "600.00", due_date: daysAhead(5) },
+      { id: "owes-m1", organization: ORG, status: "active", member: "m1", amount: "600.00", amount_remaining: "600.00", due_date: daysAhead(-5) },
       { id: "i1", organization: ORG, status: "active", title: "Q3", amount: "1200.00",
         amount_remaining: "1200.00", due_date: daysAhead(-10) },
     ];
     const agenda = await collectDirectorAgenda(directus, ORG, NOW);
     const money = agenda.groups.find((g) => g.subject === "money");
-    expect(money?.notices.map((n) => n.entityType).sort()).toEqual(["member", "payment_request"]);
+    expect([...new Set(money?.notices.map((n) => n.entityType))].sort()).toEqual(["member", "payment_request"]);
   });
 
   it("always tables money, even when nobody owes anything", async () => {

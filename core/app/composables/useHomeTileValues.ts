@@ -25,7 +25,8 @@ import type { CaughtUpFacts } from "#core/shared/home/needs";
 export type TileMarkData =
   | { kind: "sparkline"; values: number[] }
   | { kind: "ring"; value: number; max: number }
-  | { kind: "meter"; value: number; limit: number }
+  // `money`: the meter's words are dollars ("$0 of $940.50"), not a bare "0 of 940.5".
+  | { kind: "meter"; value: number; limit: number; money?: boolean }
   | { kind: "bars"; values: { label: string; value: number }[] }
   | { kind: "strip"; values: { label: string; value: number }[] };
 
@@ -135,7 +136,7 @@ export function useHomeTileValues(keys: MaybeRefOrGetter<readonly TileKey[]>, wh
       const h = await hub();
       const pd = { total: h.aging?.pastDue ?? 0, count: h.aging?.pastDueCount ?? 0 };
       const owed = h.aging?.outstanding ?? 0;
-      return { value: money(pd.total), sub: pd.count ? `${plural(pd.count, "charge")} · of ${money(owed)} owed` : "Every account is current", tone: pd.total > 0 ? "bad" : "good", mark: owed > 0 ? { kind: "meter", value: pd.total, limit: owed } : null };
+      return { value: money(pd.total), sub: pd.count ? `${plural(pd.count, "charge")} · of ${money(owed)} owed` : "Every account is current", tone: pd.total > 0 ? "bad" : "good", mark: owed > 0 ? { kind: "meter", value: pd.total, limit: owed, money: true } : null };
     },
     collected: async () => {
       const months = await collectedMonths();

@@ -58,6 +58,11 @@ const EVENT_LABELS: Record<string, string> = {
   search: "Search",
 };
 
+// The figures count the rows read. At the cap there are more, so a figure reads "500+", never a false total.
+const ACTIVITY_LIMIT = 500;
+const capped = computed(() => rows.value.length >= ACTIVITY_LIMIT);
+const atLeast = (n: number) => `${n.toLocaleString()}${capped.value && n > 0 ? "+" : ""}`;
+
 const load = async () => {
   if (!orgId.value) return;
   loading.value = true;
@@ -66,7 +71,7 @@ const load = async () => {
     const from = new Date(Date.now() - rangeDays.value * 86400000).toISOString();
     const res = await $fetch<{ activity: ActivityRow[]; scope: "all" | "own" }>(
       "/api/org/activity",
-      { query: { orgId: orgId.value, from, limit: 500, ...(eventType.value ? { eventType: eventType.value } : {}) } }
+      { query: { orgId: orgId.value, from, limit: ACTIVITY_LIMIT, ...(eventType.value ? { eventType: eventType.value } : {}) } }
     );
     // This is the admin overview — members (scope "own") don't belong here.
     if (res.scope !== "all") {
@@ -92,10 +97,10 @@ const series = computed(() =>
 );
 
 const stats = computed(() => [
-  { label: "Total events", value: summary.value.total, icon: "lucide:activity" },
-  { label: "Page views", value: summary.value.pageViews, icon: "lucide:eye" },
-  { label: "Downloads", value: summary.value.downloads, icon: "lucide:download" },
-  { label: "Active residents", value: summary.value.activeMembers, icon: "lucide:users-round" },
+  { label: "Total events", value: atLeast(summary.value.total), icon: "lucide:activity" },
+  { label: "Page views", value: atLeast(summary.value.pageViews), icon: "lucide:eye" },
+  { label: "Downloads", value: atLeast(summary.value.downloads), icon: "lucide:download" },
+  { label: "Active residents", value: atLeast(summary.value.activeMembers), icon: "lucide:users-round" },
 ]);
 
 const chartConfig: ChartConfig = { count: { label: "Events", color: "var(--chart-1)" } };
@@ -187,7 +192,7 @@ function clearFilters() {
             v-for="s in stats"
             :key="s.label"
             :label="s.label"
-            :value="s.value.toLocaleString()"
+            :value="s.value"
             :icon="s.icon"
             :loading="loading"
           />

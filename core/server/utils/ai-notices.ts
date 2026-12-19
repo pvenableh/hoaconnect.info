@@ -213,6 +213,9 @@ function calendarDelta(at: unknown, now: Date): number | null {
  * now" can legitimately carry a future stamp. A negative age would flow
  * straight into the attention curve.
  */
+/** The UTC day of `now`, YYYY-MM-DD: due dates before it are past due. */
+const dayOf = (now: Date): string => now.toISOString().slice(0, 10);
+
 function ageInDays(at: unknown, now: Date): number | null {
   const delta = calendarDelta(at, now);
   if (delta === null) return null;
@@ -374,7 +377,7 @@ export async function generateMemberNotices(
   const member = await readOwn(directus, "hoa_members", memberId, organizationId, MEMBER_FIELDS);
   if (!member) return [];
   // What is owed comes from the open charges; `outstanding_balance` is never written.
-  const [withBalance] = await withOpenBalances(directus, organizationId, [member]);
+  const [withBalance] = await withOpenBalances(directus, organizationId, [member], { pastDueOn: dayOf(now) });
   return memberNoticesOf(withBalance, memberId, now);
 }
 
@@ -383,16 +386,17 @@ export function memberNoticesOf(member: any, memberId: string, now: Date): AINot
   const notices: AINotice[] = [];
   if (member.status !== "active") return notices;
 
-  const balance = num(member.outstanding_balance);
+  // Only what is past due needs anyone: a bill not yet due, a plan's later
+  // installments, is the account working as it should (Payments Test read
+  // "$940.50 outstanding" for an owner on a plan with autopay and nothing late).
+  const balance = num(member.past_due_balance);
   if (balance <= 0) return notices;
 
   const label = `${member.first_name ?? ""} ${member.last_name ?? ""}`.trim() || "A member";
-  // Nothing records when the balance FIRST went unpaid, so the last payment is
-  // the only honest anchor for how long this has been true. A member who has
-  // never paid has no anchor at all — score that as the plain balance rather
-  // than inventing an age, which is the mistake that puts a nine-year-old
-  // account permanently at the top.
-  const sinceLastPayment = ageInDays(member.last_payment_date, now);
+  // How long it has been late, from the oldest unpaid due date. `last_payment_date`
+  // is never kept up to date, and "no payment has been recorded" read beside
+  // an owner who had paid that week.
+  const lateDays = ageInDays(member.past_due_since, now);
   const delinquent = member.payment_status === "delinquent";
 
   notices.push(
@@ -401,10 +405,10 @@ export function memberNoticesOf(member: any, memberId: string, now: Date): AINot
         id: `member-balance-${memberId}`,
         type: "warning",
         icon: "lucide:wallet",
-        title: `${money(balance)} outstanding — ${label}`,
-        description: sinceLastPayment
-          ? `Last payment was ${sinceLastPayment} ${plural(sinceLastPayment, "day")} ago and ${money(balance)} remains on the account.`
-          : `${money(balance)} is outstanding and no payment has been recorded against this account.`,
+        title: `${money(balance)} past due — ${label}`,
+        description: lateDays
+          ? `${money(balance)} has been due for ${lateDays} ${plural(lateDays, "day")}.`
+          : `${money(balance)} is past due.`,
         actionLabel: "View member",
         actionRoute: `/admin/members`,
         entityType: "member",
@@ -412,7 +416,7 @@ export function memberNoticesOf(member: any, memberId: string, now: Date): AINot
       },
       {
         type: "action",
-        daysOverdue: sinceLastPayment ?? 0,
+        daysOverdue: lateDays ?? 0,
         amount: balance,
         // Delinquency is a status someone deliberately set; honour it as a
         // second day of overdueness rather than letting the curve alone decide.
@@ -786,8 +790,10 @@ export function organizationNoticesOf(wallet: any | null, organizationId: string
       NOTICE_THRESHOLDS.CREDITS_LOW,
       Math.round(allowance * NOTICE_THRESHOLDS.CREDITS_LOW_FRACTION)
     );
-    // Auto-refill means this resolves itself; saying so anyway is noise.
-    if (balance <= floor && wallet.auto_refill_enabled !== true) {
+    // Auto-refill means this resolves itself; saying so anyway is noise. With no
+    // allowance there is nothing to run out of ("a balance of 0, against an
+    // allowance of 0" on Payments Test): the community has no assistant plan.
+    if (allowance > 0 && balance <= floor && wallet.auto_refill_enabled !== true) {
       const resetsIn = daysUntil(wallet.period_resets_at, now);
       notices.push(
         notice(
@@ -909,7 +915,7 @@ export async function collectOrgNotices(
   const all: AINotice[] = [
     ...each(read.requests, requestNoticesOf),
     // The sweep already read the open charges (invoices); the balance is their sum.
-    ...each(withBalances(read.members, read.invoices), memberNoticesOf),
+    ...each(withBalances(read.members, read.invoices, [], { pastDueOn: dayOf(now) }), memberNoticesOf),
     ...each(read.projects, projectNoticesOf),
     ...channels.flatMap((c, i) =>
       safely(() => channelNoticesOf(c, (newest as Record<string, any[]>)[`m${i}`]?.[0] ?? null, String(c.id), now))

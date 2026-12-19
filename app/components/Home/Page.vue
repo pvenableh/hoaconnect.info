@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { money } from "#core/shared/home/glances";
 /**
  * HomePage — every role's home (docs/plan-home-hybrid.md, option D): a stack of
  * the things that need this person, their tiles, and What's new. One shape for
@@ -438,7 +439,7 @@ onBeforeUnmount(() => tiles.flush({ keepalive: true }));
             <template v-if="marks[tile.key]">
               <AppChartSparkline v-if="marks[tile.key]!.kind === 'sparkline'" :values="(marks[tile.key] as any).values" :width="72" :height="24" :label="tile.label" />
               <AppChartRing v-else-if="marks[tile.key]!.kind === 'ring'" :value="(marks[tile.key] as any).value" :max="(marks[tile.key] as any).max" :size="28" :label="tile.label" />
-              <AppChartMeter v-else-if="marks[tile.key]!.kind === 'meter'" :value="(marks[tile.key] as any).value" :limit="(marks[tile.key] as any).limit" :label="tile.label" />
+              <AppChartMeter v-else-if="marks[tile.key]!.kind === 'meter'" :value="(marks[tile.key] as any).value" :limit="(marks[tile.key] as any).limit" :label="tile.label" :format="(marks[tile.key] as any).money ? money : undefined" />
               <span v-else class="home-page__bars" aria-hidden="true">
                 <span
                   v-for="b in (marks[tile.key] as any).values"

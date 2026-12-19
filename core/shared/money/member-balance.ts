@@ -19,6 +19,7 @@ export interface OpenCharge {
   amount?: number | string | null;
   amount_paid?: number | string | null;
   amount_remaining?: number | string | null;
+  due_date?: string | null;
 }
 
 /** Dollars owed per member id, from open charges. Members owing nothing are absent. */
@@ -49,14 +50,38 @@ export function withBalances<T extends { id?: string }>(
   members: T[],
   charges: OpenCharge[],
   allocations: AllocRow[] = [],
-): Array<T & { outstanding_balance: number }> {
+  opts: { pastDueOn?: string } = {},
+): Array<T & { outstanding_balance: number; past_due_balance?: number; past_due_since?: string | null }> {
   const owed = balancesByMember(charges);
   const credit = creditByMember(allocations);
+  const late = opts.pastDueOn ? pastDueByMember(charges, opts.pastDueOn) : null;
   return members.map((m) => {
     const id = String(m.id);
     const cents = Math.round((owed.get(id) ?? 0) * 100) - Math.round((credit.get(id) ?? 0) * 100);
-    return { ...m, outstanding_balance: cents / 100 };
+    if (!late) return { ...m, outstanding_balance: cents / 100 };
+    // What is past due, less what credit the member holds: never more than the whole balance.
+    const l = late.get(id);
+    const pastCents = Math.max(0, Math.min(cents, Math.round((l?.dollars ?? 0) * 100)));
+    return { ...m, outstanding_balance: cents / 100, past_due_balance: pastCents / 100, past_due_since: pastCents > 0 ? (l?.since ?? null) : null };
   });
+}
+
+/**
+ * Dollars past due per member: open charges whose due date is before `today`
+ * (YYYY-MM-DD), with the oldest such due date. A charge with no due date, or one
+ * due today or later, is billed but not late. Members with none are absent.
+ */
+export function pastDueByMember(charges: OpenCharge[], today: string): Map<string, { dollars: number; since: string }> {
+  const out = new Map<string, { dollars: number; since: string }>();
+  for (const c of charges) {
+    const id = typeof c.member === "string" ? c.member : (c.member?.id ?? null);
+    const due = c.due_date ? String(c.due_date).slice(0, 10) : null;
+    const cents = owedCents(c);
+    if (!id || !due || due >= today || !(cents > 0)) continue;
+    const prev = out.get(id);
+    out.set(id, { dollars: Math.round(((prev?.dollars ?? 0) * 100 + cents)) / 100, since: prev && prev.since < due ? prev.since : due });
+  }
+  return out;
 }
 
 const round2 = (n: number) => Math.round(n * 100) / 100;

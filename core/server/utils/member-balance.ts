@@ -27,7 +27,7 @@ export async function readOpenCharges(directus: Reader, organizationId: string, 
           status: { _in: [...OPEN_CHARGE_STATUSES] },
           ...(memberIds ? { member: { _in: memberIds } } : { member: { _nnull: true } }),
         },
-        fields: ["member", "status", "source", "amount", "amount_paid", "amount_remaining"],
+        fields: ["member", "status", "source", "amount", "amount_paid", "amount_remaining", "due_date"],
         limit: -1,
       }),
     )
@@ -64,12 +64,13 @@ export async function withOpenBalances<T extends { id?: string }>(
   directus: Reader,
   organizationId: string,
   members: T[],
-): Promise<Array<T & { outstanding_balance: number }>> {
+  opts: { pastDueOn?: string } = {},
+): Promise<Array<T & { outstanding_balance: number; past_due_balance?: number; past_due_since?: string | null }>> {
   const ids = members.map((m) => String(m.id));
   const [charges, credit, leads] = await Promise.all([
     readOpenCharges(directus, organizationId, ids),
     readCreditRows(directus, organizationId, ids),
     leadOf(organizationId),
   ]);
-  return withBalances(members, openCharges(charges as any[], { leads }) as OpenCharge[], creditRowsFor(leads, credit));
+  return withBalances(members, openCharges(charges as any[], { leads }) as OpenCharge[], creditRowsFor(leads, credit), opts);
 }
