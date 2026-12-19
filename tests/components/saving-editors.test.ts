@@ -46,6 +46,8 @@ vi.stubGlobal("usePolls", () => polls);
 vi.stubGlobal("useDecisionsBase", () => ({ list: () => "/d", page: (i: string) => i, editor: (i: string) => i }));
 vi.stubGlobal("usePageBlockSources", () => ({ sources: ref({}), loading: ref(false), loaded: ref(true), load: vi.fn() }));
 vi.stubGlobal("useGoverningDocs", () => gov);
+vi.stubGlobal("useEditingPresence", () => ({ others: ref([]) }));
+vi.stubGlobal("useSaveGuard", (await import("#core/app/composables/useSaveGuard")).useSaveGuard);
 vi.stubGlobal("pageErrorOf", (_e: unknown, message: string) => ({ message }));
 vi.stubGlobal("spaceErrorOf", (_e: unknown, message: string) => ({ message, labels: [] }));
 vi.stubGlobal("useAsyncData", async (_k: unknown, fn: () => Promise<unknown>) => {

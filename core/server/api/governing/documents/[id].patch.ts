@@ -7,6 +7,7 @@
 // before and after.
 import { requireGoverningManage } from "#core/server/utils/governing-access";
 import { editGoverningDocument } from "#core/server/utils/governing-review";
+import { assertUnchanged } from "#core/server/utils/assert-unchanged";
 import { requireOrgId } from "#core/server/utils/org-context";
 import { DOCUMENT_DATE_FIELDS, DOCUMENT_NUMBER_FIELDS, DOCUMENT_TEXT_FIELDS, type DocumentEdit } from "#core/shared/governing/review";
 
@@ -23,6 +24,9 @@ export default defineEventHandler(async (event) => {
   if (edit.amends !== undefined && edit.amends !== null && typeof edit.amends !== "string") {
     throw createError({ statusCode: 400, message: "amends must be a document" });
   }
+  // The save-time check: the editor sends the date_updated it loaded.
+  const expect = body.expect && typeof body.expect === "object" ? (body.expect as { date_updated?: string | null }) : null;
+  await assertUnchanged("hoa_governing_documents", id, expect);
   const reason = typeof body.reason === "string" && body.reason.trim() ? body.reason.trim().slice(0, 2000) : null;
   return editGoverningDocument(event, orgId, id, edit as DocumentEdit, reason);
 });

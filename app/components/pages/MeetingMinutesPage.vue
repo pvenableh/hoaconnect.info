@@ -47,6 +47,9 @@ const {
   },
 });
 
+// Presence: announced only once the minutes have changes, never for reading them.
+const { others } = useEditingPresence("hoa_meeting_papers", `${props.meetingId}:minutes`, dirty, selectedOrgId);
+
 // ---- The agenda, to start from ----
 const agendaBlocks = ref<PaperBlock[]>([]);
 const agendaLoaded = ref(false);
@@ -226,6 +229,7 @@ const meetingsHref = computed(() => buildOrgPath(base.meetings()));
               class="app-hit t-accent-app underline text-sm"
               data-testid="paper-pdf-slot"
             >Preview PDF</a>
+            <AppEditingPresence :others="others" data-testid="paper-editing-presence" />
             <AppButton type="button" variant="outline" :saving="saving.is('save')" :disabled="(!dirty && !unsavedNew) || !!conflict" data-testid="paper-save" @click="save">Save</AppButton>
             <AppButton type="button" :disabled="!canPost" data-testid="paper-post" @click="startPost">{{ revising ? "Post changes" : "Post minutes" }}</AppButton>
           </div>

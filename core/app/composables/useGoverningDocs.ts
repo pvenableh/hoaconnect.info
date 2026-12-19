@@ -172,8 +172,8 @@ export function useGoverningDocs(orgId: Ref<string | null | undefined>) {
   const reorderProvisions = (documentId: string, ids: string[]) => post<{ changed: boolean }>(documentUrl(documentId, "/reorder"), { ids });
   const publishDocument = (documentId: string) => post<{ id: string; status: "published"; provisions: number }>(documentUrl(documentId, "/publish"));
   /** A document's own details, never its provisions. A reason is required when it is published. */
-  const editDocument = (documentId: string, edit: DocumentEdit, reason?: string) =>
-    $fetch<{ id: string; changed: boolean }>(documentUrl(documentId), { method: "PATCH", query: base(), body: { ...edit, reason } });
+  const editDocument = (documentId: string, edit: DocumentEdit, reason?: string, expect?: { date_updated: string | null }) =>
+    $fetch<{ id: string; changed: boolean }>(documentUrl(documentId), { method: "PATCH", query: base(), body: { ...edit, reason, ...(expect ? { expect } : {}) } });
   /** Back to draft: members stop seeing the document until it is published again. */
   const unpublishDocument = (documentId: string, reason: string) => post<{ id: string; status: "draft" }>(documentUrl(documentId, "/unpublish"), { reason });
   const deleteDraft = (documentId: string) =>

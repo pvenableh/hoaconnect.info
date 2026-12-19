@@ -46,7 +46,7 @@ const PROVISION_FIELDS = [
   "id", "document", "source_key", "sort", "citation", "original_label", "heading", "text",
   "review_state", "reviewed_by", "reviewed_at", "block_type", "uncertain",
 ];
-const DOCUMENT_FIELDS = ["id", "title", "kind", "status", "amends", ...DOCUMENT_TEXT_FIELDS.slice(1), ...DOCUMENT_DATE_FIELDS, ...DOCUMENT_NUMBER_FIELDS];
+const DOCUMENT_FIELDS = ["id", "title", "kind", "status", "amends", "date_updated", ...DOCUMENT_TEXT_FIELDS.slice(1), ...DOCUMENT_DATE_FIELDS, ...DOCUMENT_NUMBER_FIELDS];
 type DocumentRow = { id: string; title: string | null; kind: string | null; status: DocumentStatus } & Record<string, unknown>;
 export const BLOCK_TYPES = ["text", "execution", "exhibit", "drawing"] as const;
 

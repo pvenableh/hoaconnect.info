@@ -33,6 +33,9 @@ const {
   fresh: (m) => (m?.type === "board" ? { blocks: standardAgendaBlocks(), origin: "standard" } : { blocks: [], origin: "blank" }),
 });
 
+// Presence: announced only once the agenda has changes, never for reading it.
+const { others } = useEditingPresence("hoa_meeting_papers", `${props.meetingId}:agenda`, dirty, selectedOrgId);
+
 const lastOfType = computed(() => earlier.value.find((x) => x.type === meeting.value?.type) ?? null);
 const shortDate = (d: string) => new Date(d).toLocaleDateString("en-US", { month: "short", day: "numeric" });
 const pastMinutes = computed(() => {
@@ -123,6 +126,7 @@ const planned = computed(() => plannedMinutes(blocks.value));
             class="app-hit t-accent-app underline text-sm"
             data-testid="paper-pdf-slot"
           >Preview PDF</a>
+          <AppEditingPresence :others="others" data-testid="paper-editing-presence" />
           <AppButton type="button" variant="outline" :saving="saving.is('save')" :disabled="(!dirty && !unsavedNew) || !!conflict" data-testid="paper-save" @click="save">Save</AppButton>
           <AppButton type="button" :disabled="!canPost" data-testid="paper-post" @click="startPost">{{ revising ? "Post changes" : "Post agenda" }}</AppButton>
         </div>
