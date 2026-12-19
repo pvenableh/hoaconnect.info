@@ -68,7 +68,7 @@ const open = computed(() => showBox.value && term.value.trim().length >= MIN_QUE
 
 /** A rule opens in its sheet on its own tab, with the search already run; the rest have pages. */
 function hrefOf(h: LibraryHit) {
-  return h.path ? buildOrgPath(h.path) : { path: route.path, query: { tab: "rules", q: term.value.trim() } };
+  return h.path ? buildOrgPath(h.path) : `${route.path}?tab=rules&q=${encodeURIComponent(term.value.trim())}`;
 }
 </script>
 
