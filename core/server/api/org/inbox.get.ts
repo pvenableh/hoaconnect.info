@@ -20,22 +20,19 @@ export default defineEventHandler(async (event) => {
   const admin = getTypedDirectus();
 
   const follows = (await admin.request(
-    readItems("hoa_thread_follows" as never, {
+    readItems("hoa_thread_follows", {
       filter: { user: { _eq: userId }, organization: { _eq: orgId } },
       fields: [
         "id",
         "unread",
         "muted",
         "last_activity_at",
-        "last_actor.first_name",
-        "last_actor.last_name",
-        "thread.target_collection",
-        "thread.target_id",
-        "thread.title",
+        { last_actor: ["first_name", "last_name"] },
+        { thread: ["target_collection", "target_id", "title"] },
       ],
       sort: ["-last_activity_at"],
       limit: 100,
-    } as never)
+    })
   )) as any[];
 
   const rows: InboxRow[] = follows
@@ -55,7 +52,7 @@ export default defineEventHandler(async (event) => {
   // The board room (any channel with no record) and my direct messages, from the same unread numbers the roster uses.
   try {
     const mine = (await admin.request(
-      readItems("hoa_channel_members" as never, {
+      readItems("hoa_channel_members", {
         filter: {
           user: { _eq: userId },
           channel: {
@@ -68,9 +65,9 @@ export default defineEventHandler(async (event) => {
             vendor: { _null: true },
           },
         },
-        fields: ["notifications_enabled", "channel.id", "channel.name", "channel.slug", "channel.is_dm", "channel.date_updated"],
+        fields: ["notifications_enabled", { channel: ["id", "name", "slug", "is_dm", "date_updated"] }],
         limit: -1,
-      } as never)
+      })
     )) as any[];
     if (mine.length) {
       const unread = await computeChannelUnread({ userId });

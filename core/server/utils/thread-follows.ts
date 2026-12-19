@@ -36,23 +36,23 @@ export async function recordCommentInThread(input: {
   const key = threadKey(orgId, collection, targetId);
 
   const title = await admin
-    .request(readItem(collection as never, targetId, { fields: ["id", "title"] } as never))
+    .request(readItem(collection as never, targetId, { fields: ["id", "title"] }))
     .then((r: any) => threadTitle(r?.title))
     .catch(() => "Untitled");
 
   // 1. The thread.
   const found = (await admin.request(
-    readItems("hoa_threads" as never, { filter: { thread_key: { _eq: key } }, fields: ["id"], limit: 1 } as never)
+    readItems("hoa_threads", { filter: { thread_key: { _eq: key } }, fields: ["id"], limit: 1 })
   )) as Array<{ id: string }>;
   let threadId = found[0]?.id;
   if (threadId) {
-    await admin.request(updateItem("hoa_threads" as never, threadId, { title } as never));
+    await admin.request(updateItem("hoa_threads", threadId, { title }));
   } else {
     const made = (await admin.request(
       createItem(
-        "hoa_threads" as never,
-        { thread_key: key, organization: orgId, target_collection: collection, target_id: targetId, title } as never,
-        { fields: ["id"] } as never
+        "hoa_threads",
+        { thread_key: key, organization: orgId, target_collection: collection, target_id: targetId, title },
+        { fields: ["id"] }
       )
     )) as { id: string };
     threadId = made.id;
@@ -60,7 +60,7 @@ export async function recordCommentInThread(input: {
 
   // 2. Who has a row, and who may read this comment among them and the involved.
   const existing = ((await admin.request(
-    readItems("hoa_thread_follows" as never, { filter: { thread: { _eq: threadId } }, fields: ["user", "muted"], limit: -1 } as never)
+    readItems("hoa_thread_follows", { filter: { thread: { _eq: threadId } }, fields: ["user", "muted"], limit: -1 })
   )) as Array<{ user: unknown; muted?: boolean | null }>).map((r) => ({ user: idOf(r.user) as string, muted: r.muted }));
   const everyone = [...new Set([...existing.map((e) => e.user), ...input.involved, ...(authorId ? [authorId] : [])])];
   const readers = await commentReaders(orgId, comment, everyone);
@@ -69,7 +69,7 @@ export async function recordCommentInThread(input: {
   if (plan.create.length) {
     await admin.request(
       createItems(
-        "hoa_thread_follows" as never,
+        "hoa_thread_follows",
         plan.create.map((user) => ({
           follow_key: followKey(threadId!, user),
           thread: threadId,
@@ -77,7 +77,7 @@ export async function recordCommentInThread(input: {
           organization: orgId,
           unread: false,
           muted: false,
-        })) as never
+        }))
       )
     );
   }
@@ -86,9 +86,9 @@ export async function recordCommentInThread(input: {
   if (plan.unread.length) {
     await admin.request(
       updateItems(
-        "hoa_thread_follows" as never,
-        { filter: { thread: { _eq: threadId }, user: { _in: plan.unread } } } as never,
-        { unread: true, last_activity_at: at, last_actor: authorId } as never
+        "hoa_thread_follows",
+        { filter: { thread: { _eq: threadId }, user: { _in: plan.unread } } },
+        { unread: true, last_activity_at: at, last_actor: authorId }
       )
     );
   }
@@ -97,9 +97,9 @@ export async function recordCommentInThread(input: {
   if (plan.author) {
     await admin.request(
       updateItems(
-        "hoa_thread_follows" as never,
-        { filter: { thread: { _eq: threadId }, user: { _eq: plan.author } } } as never,
-        { unread: false, last_activity_at: at } as never
+        "hoa_thread_follows",
+        { filter: { thread: { _eq: threadId }, user: { _eq: plan.author } } },
+        { unread: false, last_activity_at: at }
       )
     );
   }
@@ -119,20 +119,20 @@ export async function setMyThreadRow(input: {
 }): Promise<boolean> {
   const admin = getTypedDirectus();
   const found = (await admin.request(
-    readItems("hoa_threads" as never, {
+    readItems("hoa_threads", {
       filter: { thread_key: { _eq: threadKey(input.orgId, input.collection, input.targetId) } },
       fields: ["id"],
       limit: 1,
-    } as never)
+    })
   )) as Array<{ id: string }>;
   const threadId = found[0]?.id;
   if (!threadId) return false;
   const updated = (await admin.request(
     updateItems(
-      "hoa_thread_follows" as never,
-      { filter: { follow_key: { _eq: followKey(threadId, input.userId) } } } as never,
-      input.patch as never,
-      { fields: ["id"] } as never
+      "hoa_thread_follows",
+      { filter: { follow_key: { _eq: followKey(threadId, input.userId) } } },
+      input.patch,
+      { fields: ["id"] }
     )
   )) as unknown[];
   return Array.isArray(updated) && updated.length > 0;
