@@ -307,6 +307,9 @@ useHead(() => ({ title: d.value?.title ? `${d.value.title} · Decisions` : "Deci
           </p>
         </section>
 
+        <!-- Taken to the board (docs/spec-decision-track.md, slice 1); the route decides who sees it -->
+        <DecisionsBoardApproval v-if="closed && canManage" :poll-id="d.id" />
+
         <!-- The rules and turnout -->
         <section class="ios-card p-4 sm:p-5" aria-labelledby="decision-rules">
           <h2 id="decision-rules" class="type-card t-text">How this is decided</h2>
