@@ -100,13 +100,17 @@ const AppGroupedRow = defineComponent({
 const AppGroupedField = defineComponent({ props: ["label"], setup: (p, { slots }) => () => h("div", { "data-label": p.label }, slots.default?.()) });
 const AppGroupedList = defineComponent({ props: ["as"], setup: (p, { slots }) => () => h(p.as ?? "div", slots.default?.()) });
 const AppButton = defineComponent({ inheritAttrs: false, setup: (_, { slots, attrs }) => () => h("button", attrs, slots.default?.()) });
+const CommentsCommentThread = defineComponent({
+  props: ["targetCollection", "targetId", "organizationId", "isMember", "isBoard", "title"],
+  setup: (p) => () => h("section", { "data-thread": `${p.targetCollection}:${p.targetId}`, "data-org": p.organizationId, "data-member": String(p.isMember), "data-board": String(!!p.isBoard) }),
+});
 
 async function mountPage(Page: any) {
   const w = mount(defineComponent({ setup: () => () => h(Suspense, null, { default: () => h(Page) }) }), {
     global: {
       components: {
         PageContainer: pass(), AppPageHeader, AppGroupedList, AppGroupedRow, AppGroupedField, AppButton,
-        AppEmptyState: pass(), NuxtLink: pass("a"), Icon: pass("i"),
+        AppEmptyState: pass(), NuxtLink: pass("a"), Icon: pass("i"), CommentsCommentThread,
       },
     },
   });
@@ -129,6 +133,15 @@ describe("projects/index", () => {
 });
 
 describe("projects/[id]", () => {
+  it("has the project's one thread, as a member: no internal notes, no moderation (docs/comment-rules.md)", async () => {
+    const w = await mountPage(ProjectRecord);
+    const thread = w.get("[data-testid=project-thread] [data-thread]");
+    expect(thread.attributes("data-thread")).toBe("hoa_projects:p1");
+    expect(thread.attributes("data-org")).toBe("org1");
+    expect(thread.attributes("data-member")).toBe("true");
+    expect(thread.attributes("data-board")).toBe("false");
+  });
+
   it("shows the fields as grouped rows and three timeline steps, Show all for the rest", async () => {
     const w = await mountPage(ProjectRecord);
     expect(w.get("header").attributes("data-title")).toBe("Roof");

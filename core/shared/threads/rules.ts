@@ -86,6 +86,8 @@ export interface InboxRow {
   at: string | null;
   unread: boolean;
   muted: boolean;
+  /** The newest comment I may read mentioned me; cleared when I read the thread. Record rows only. */
+  mentioned?: boolean;
 }
 
 const time = (v: string | null | undefined) => (v ? new Date(v).getTime() || 0 : 0);

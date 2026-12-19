@@ -76,6 +76,7 @@ beforeEach(() => {
     { id: "doc-draft", organization: ORG, status: "draft" },
   ];
   db.hoa_announcements = [{ id: "an-1", organization: ORG, status: "published", target_audience: "owners" }];
+  db.hoa_projects!.push({ id: "proj-open", organization: ORG, title: "Repaving", status: "active", member_visible: true });
 
   const answer = (spec: any) => {
     reads.push(spec.collection);
@@ -282,6 +283,12 @@ describe("who may be told, by target", () => {
     ["a published document", ["hoa_documents", "doc-1"], {}, ACTIVE],
     ["a draft document", ["hoa_documents", "doc-draft"], {}, []],
     ["an internal note on a document", ["hoa_documents", "doc-1"], { is_internal: true }, []],
+    // Projects (docs/comment-rules.md): members read a project shown to them, on its resident page.
+    ["a project shown to members", ["hoa_projects", "proj-open"], {}, ACTIVE],
+    // Staff alone; nobody here works projects but the admin writing it (a manager with the grant: "an internal note's staff").
+    ["a project not shown to members", ["hoa_projects", "proj-hidden"], {}, []],
+    ["an internal note on a project shown to members", ["hoa_projects", "proj-open"], { is_internal: true }, []],
+    ["a hidden comment on a project shown to members", ["hoa_projects", "proj-open"], { is_hidden: true }, []],
     ["a kind of target it does not know", ["hoa_vendors", "v-1"], {}, []],
     ["a target that is gone", ["hoa_ideas", "i-none"], {}, []],
   ];

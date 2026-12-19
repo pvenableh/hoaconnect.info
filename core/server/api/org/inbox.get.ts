@@ -26,6 +26,7 @@ export default defineEventHandler(async (event) => {
         "id",
         "unread",
         "muted",
+        "mentioned",
         "last_activity_at",
         { last_actor: ["id", "first_name", "last_name"] },
         { thread: ["target_collection", "target_id", "title"] },
@@ -48,6 +49,7 @@ export default defineEventHandler(async (event) => {
       at: f.last_activity_at ?? null,
       unread: f.unread === true,
       muted: f.muted === true,
+      mentioned: f.mentioned === true,
     }));
 
   // The board room (any channel with no record) and my direct messages, from the same unread numbers the roster uses.

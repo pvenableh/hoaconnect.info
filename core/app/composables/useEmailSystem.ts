@@ -87,6 +87,8 @@ export interface EmailSaveData {
   bcc?: string[];
   /** essential | community (Phase 3a). Omitted = the type's default; a newsletter can't be essential. */
   emailClass?: EmailClass;
+  /** The save-time check: the draft's `date_updated` as loaded (useSaveGuard). */
+  expect?: { date_updated: string | null };
 }
 
 export interface EmailSendData extends EmailFormData {
@@ -96,6 +98,8 @@ export interface EmailSendData extends EmailFormData {
   recipientFilter?: EmailAudience;
   /** Omitted = private. Public only to all members. */
   visibility?: EmailVisibility;
+  /** The save-time check on an existing draft (useSaveGuard). */
+  expect?: { date_updated: string | null };
 }
 
 export interface EmailPreviewData {
@@ -308,7 +312,9 @@ export const useEmailSystem = () => {
   /**
    * Save email as draft or scheduled
    */
-  const saveDraft = async (data: EmailSaveData): Promise<{ success: boolean; email: { id: string; status: string; subject: string } }> => {
+  const saveDraft = async (
+    data: EmailSaveData
+  ): Promise<{ success: boolean; email: { id: string; status: string; subject: string; date_updated?: string | null }; date_updated?: string | null }> => {
     if (!loggedIn.value) {
       throw new Error("Authentication required");
     }
@@ -323,7 +329,7 @@ export const useEmailSystem = () => {
         ...getFetchOptions(),
       });
 
-      return response as { success: boolean; email: { id: string; status: string; subject: string } };
+      return response as { success: boolean; email: { id: string; status: string; subject: string; date_updated?: string | null }; date_updated?: string | null };
     } catch (err: any) {
       error.value = failureReason(err, "Failed to save draft");
       throw err;

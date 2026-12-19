@@ -59,7 +59,7 @@ beforeEach(() => {
 
 describe("PATCH /api/org/money/unit-rates", () => {
   it("writes each home's amount in one batch, clearing with null", async () => {
-    await expect(save([{ unitId: U.a, dues_rate: null }, { unitId: U.b, dues_rate: 412.5 }])).resolves.toEqual({ updated: 2 });
+    await expect(save([{ unitId: U.a, dues_rate: null }, { unitId: U.b, dues_rate: 412.5 }])).resolves.toEqual({ updated: 2, date_updated: null });
     expect([rate(U.a), rate(U.b)]).toEqual([null, 412.5]);
     expect(writes().map((c) => c.op)).toEqual(["updateItemsBatch"]);
   });
@@ -89,13 +89,34 @@ describe("PATCH /api/org/money/unit-rates", () => {
   });
 });
 
+describe("the save check (docs/spec-presence.md §3)", () => {
+  it("a home changed since the sheet opened answers 409 changed and writes nothing", async () => {
+    state.db.hoa_units![0]!.date_updated = "2026-12-10T12:00:00.000Z";
+    await expect(save([{ unitId: U.a, dues_rate: 350, expect: { date_updated: "2026-12-01T00:00:00.000Z" } }])).rejects.toMatchObject({
+      statusCode: 409,
+      data: { code: "changed", at: "2026-12-10T12:00:00.000Z" },
+    });
+    expect(writes()).toHaveLength(0);
+    expect(rate(U.a)).toBe("300.00");
+  });
+
+  it("the stamp it loaded saves, and answers the home's stamp", async () => {
+    state.db.hoa_units![0]!.date_updated = "2026-12-10T12:00:00.000Z";
+    await expect(save([{ unitId: U.a, dues_rate: 350, expect: { date_updated: "2026-12-10T12:00:00.000Z" } }])).resolves.toEqual({
+      updated: 1,
+      date_updated: "2026-12-10T12:00:00.000Z",
+    });
+    expect(rate(U.a)).toBe(350);
+  });
+});
+
 describe("GET /api/org/money/unit-rates", () => {
   const read = () => get({ ...ev({ body: {} }), __query: { orgId: ORG, unitId: U.a } });
 
   it("lets a board seat read, and says only an admin or the Treasurer may edit", async () => {
-    await expect(read()).resolves.toEqual({ dues_rate: 300, canEdit: true });
+    await expect(read()).resolves.toEqual({ dues_rate: 300, canEdit: true, date_updated: null });
     state.db.hoa_board_members![0]!.title = "president";
-    await expect(read()).resolves.toEqual({ dues_rate: 300, canEdit: false });
+    await expect(read()).resolves.toEqual({ dues_rate: 300, canEdit: false, date_updated: null });
     state.who = PERSONAS.owner;
     await expect(read()).rejects.toMatchObject({ statusCode: 403 });
   });

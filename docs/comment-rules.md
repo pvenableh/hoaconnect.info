@@ -36,12 +36,17 @@ so an internal note reaches staff rows only (`core/server/utils/thread-follows.t
 | Idea | member | member | board |
 | Request | participants | participants | board |
 | Charge (`payment_requests`) | participants | none | board |
+| Project | member | member | board |
 | Anything else | board | member | board |
 
 "Participants" are the people on the record, plus the board.
 
-A project's thread (the "Anything else" row) is on the staff page only (`app/pages/[slug]/admin/projects/[id].vue`, the Discussion tab): the
-resident project page has no comments. Every thread shows **Following / Stop following** in its header once I have a
+A project has one thread, on both pages: the staff page (`app/pages/[slug]/admin/projects/[id].vue`, the Discussion
+tab) and, since 2026-12-19, the resident page (`app/pages/[slug]/projects/[id].vue`). A member reads and posts on a
+project shown to members (`member_visible`), the only projects the resident page opens for them; internal notes and
+other people's hidden comments stay with whoever works projects (`mayReadComment`). The bell and the inbox open a
+project at `/projects/:id`; that page sends whoever may open the staff page on to it, so staff land where they were.
+Directus needed no change: the member comment rules already cover any record in their communities. Every thread shows **Following / Stop following** in its header once I have a
 row in it, and marks itself read when it opens (`POST /api/org/threads/read`).
 
 ## Meetings, decisions and ideas: the routes decide

@@ -78,9 +78,9 @@ beforeEach(() => {
 });
 
 const comment = (over: Row = {}) => ({ target_collection: "hoa_requests", target_id: "r1", is_internal: false, user_created: { id: "author" }, ...over });
-const record = async (over: Row = {}, involved = ["author", "sub"]) => {
+const record = async (over: Row = {}, involved = ["author", "sub"], mentioned: string[] = []) => {
   const { recordCommentInThread } = await import("#core/server/utils/thread-follows");
-  await recordCommentInThread({ orgId: "o1", comment: comment(over), involved, now: new Date("2026-12-18T10:00:00Z") });
+  await recordCommentInThread({ orgId: "o1", comment: comment(over), involved, mentioned, now: new Date("2026-12-18T10:00:00Z") });
 };
 const row = (user: string) => follows.find((f) => f.user === user);
 
@@ -109,6 +109,31 @@ describe("recordCommentInThread", () => {
     await record();
     await record({}, ["author", "named"]);
     expect(row("named")).toMatchObject({ unread: true });
+  });
+
+  it("a mention marks the named person's row mentioned and leaves the others replied", async () => {
+    readers = ["author", "sub", "named"];
+    await record({}, ["author", "sub", "named"], ["named"]);
+    expect(row("named")).toMatchObject({ unread: true, mentioned: true, last_actor: "author" });
+    expect(row("sub")).toMatchObject({ unread: true, mentioned: false });
+    expect(row("author")).toMatchObject({ unread: false, mentioned: false });
+  });
+
+  it("the next comment that does not mention them turns it back to a reply", async () => {
+    readers = ["author", "sub", "named"];
+    await record({}, ["author", "sub", "named"], ["named"]);
+    await record({ user_created: { id: "sub" } }, ["sub"]);
+    expect(row("named")).toMatchObject({ unread: true, mentioned: false, last_actor: "sub" });
+  });
+
+  it("a muted row is not marked mentioned", async () => {
+    readers = ["author", "named"];
+    await record({}, ["author", "named"]);
+    row("named")!.muted = true;
+    row("named")!.unread = false;
+    await record({}, ["author", "named"], ["named"]);
+    expect(row("named")).toMatchObject({ unread: false });
+    expect(row("named")!.mentioned).not.toBe(true);
   });
 
   it("an internal note reaches staff rows only", async () => {
@@ -152,7 +177,7 @@ describe("routes", () => {
     const read = (await import("#core/server/api/org/threads/read.post")).default as any;
     const out = await read(ev({ orgId: "o1", target_collection: "hoa_requests", target_id: "r1" }));
     expect(out).toEqual({ ok: true, following: true, muted: false });
-    expect(row("me")).toMatchObject({ unread: false });
+    expect(row("me")).toMatchObject({ unread: false, mentioned: false });
     expect(row("me")!.last_read_at).toBeTruthy();
     expect(await read(ev({ orgId: "o1", target_collection: "hoa_requests", target_id: "other" }))).toEqual({ ok: true, following: false, muted: false });
   });
@@ -188,5 +213,19 @@ describe("routes", () => {
     expect(out.rows[1].kind).toBe("dm");
     expect(out.rows[3].actor).toBe("You"); // my own reply was the last
     expect(out.unread).toBe(2); // Board (2 unread) and the Roof row; the muted row does not count
+  });
+
+  it("a row whose newest comment mentioned me says so", async () => {
+    const inbox = (await import("#core/server/api/org/inbox.get")).default as any;
+    follows.push({ id: "m", user: "me", organization: "o1", unread: true, muted: false, mentioned: true, last_activity_at: "2026-12-01T00:00:00Z", last_actor: { first_name: "Dana", last_name: "Lee" }, thread: { target_collection: "hoa_requests", target_id: "r1", title: "Roof" } });
+    const out = await inbox(ev({ orgId: "o1" }));
+    expect(out.rows.find((r: Row) => r.id === "follow:m")).toMatchObject({ mentioned: true, actor: "Dana Lee" });
+  });
+
+  it("a project's row opens the resident project page, which sends staff on to theirs", async () => {
+    const inbox = (await import("#core/server/api/org/inbox.get")).default as any;
+    follows.push({ id: "p", user: "me", organization: "o1", unread: true, muted: false, last_activity_at: "2026-12-01T00:00:00Z", last_actor: { first_name: "Dana", last_name: "Lee" }, thread: { target_collection: "hoa_projects", target_id: "pr1", title: "Repaving" } });
+    const out = await inbox(ev({ orgId: "o1" }));
+    expect(out.rows.find((r: Row) => r.id === "follow:p")?.path).toBe("/projects/pr1");
   });
 });

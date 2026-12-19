@@ -26,6 +26,7 @@ const api = {
   updateRequest: vi.fn(), updateTask: vi.fn(), removeTask: vi.fn(), submitChange: vi.fn(),
 };
 const status = ref("success");
+const routeHash = { value: "" };
 const confirm = vi.fn(async () => true);
 const prompt = vi.fn();
 const $fetch = vi.fn(async (_u: string, _o?: any): Promise<any> => ({}));
@@ -55,7 +56,7 @@ for (const [name, value] of Object.entries({
   useSharedElement: () => ({}),
   refDebounced: (r: any) => r,
   useCreateIntent: () => {},
-  useRoute: () => ({ params: { id: "x1" }, query: {}, hash: "" }),
+  useRoute: () => ({ params: { id: "x1" }, query: {}, hash: routeHash.value }),
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
   useConfirm: () => ({ confirm, prompt }),
   useSelectedOrg: async () => ({ selectedOrgId: ref("org1"), currentOrg: ref(null), isAdmin: ref(true) }),
@@ -108,6 +109,7 @@ const open = async (path: string, props = {}, stubs = {}) => openScreen(await pa
 beforeEach(() => {
   document.body.innerHTML = "";
   status.value = "success";
+  routeHash.value = "";
   for (const f of Object.values(api)) f.mockReset().mockResolvedValue({});
   confirm.mockClear();
   prompt.mockReset();
@@ -167,6 +169,19 @@ describe("member edits with others present (plan §3.1, §3.2)", () => {
     await saved;
     expect(memberUpdate).toHaveBeenCalledTimes(2);
     expect(memberUpdate.mock.calls[1]![3]).toBeUndefined();
+  });
+});
+
+describe("a project link to its thread", () => {
+  it("opens on Discussion when the bell or the inbox links to #comments", async () => {
+    routeHash.value = "#comments";
+    const { state } = await open("pages/[slug]/admin/projects/[id]");
+    expect(state.tab).toBe("discussion");
+  });
+
+  it("opens on Overview otherwise", async () => {
+    const { state } = await open("pages/[slug]/admin/projects/[id]");
+    expect(state.tab).toBe("overview");
   });
 });
 

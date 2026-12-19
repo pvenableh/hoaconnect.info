@@ -27,6 +27,11 @@ describe("inbox rows", () => {
   it("says who replied, in plain words", () => {
     expect(inboxLine(row())).toBe("Dana Reyes replied");
     expect(inboxLine(row({ actor: null }))).toBe("New reply");
+    expect(inboxLine(row({ mentioned: true }))).toBe("Dana Reyes mentioned you");
+    expect(inboxLine(row({ mentioned: true, actor: null }))).toBe("Mentioned you");
+    // My own last comment never reads as a mention.
+    expect(inboxLine(row({ mentioned: true, actor: "You" }))).toBe("You replied");
+    expect(inboxLine(row({ mentioned: true, kind: "dm", actor: null }))).toBe("Direct message");
     expect(inboxLine(row({ kind: "board", actor: null }))).toBe("Board only");
     expect(inboxLine(row({ kind: "dm", actor: null }))).toBe("Direct message");
   });

@@ -204,7 +204,7 @@ export async function announceEvent(input: {
     // must never cost anyone their notification.
     if (input.action === "create" && involved.length) {
       try {
-        await recordCommentInThread({ orgId, comment: item, involved });
+        await recordCommentInThread({ orgId, comment: item, involved, mentioned });
       } catch (e) {
         console.warn("[notify-event] could not record the thread", (e as Error).message);
       }

@@ -207,7 +207,7 @@ const memberCounts = computed(() => {
 });
 
 // Load existing email if editing
-const { data: existingEmail } = await useAsyncData(
+const { data: existingEmail, refresh: refreshEmail } = await useAsyncData(
   `email-edit-${props.emailId}`,
   async () => {
     if (!props.emailId) return null;
@@ -597,7 +597,8 @@ const handleSaveDraft = async (key: "draft" | "unschedule" = "draft") => {
 
   return saving.run(key, async () => {
     try {
-      const result = await emailSystem.saveDraft({
+      const result = await guarded((expect) => emailSystem.saveDraft({
+        ...(expect ? { expect } : {}),
         emailId: currentEmailId.value,
         organizationId: org,
         subject: form.subject,
@@ -615,7 +616,9 @@ const handleSaveDraft = async (key: "draft" | "unschedule" = "draft") => {
         attachmentIds: form.attachmentIds.length > 0 ? form.attachmentIds : undefined,
         cc: form.cc.length > 0 ? form.cc : undefined,
         bcc: form.bcc.length > 0 ? form.bcc : undefined,
-      });
+      }));
+      // "Review theirs": their draft is on screen, nothing was saved.
+      if (!result) return;
       currentEmailId.value = result.email.id;
       toast.success("Draft saved");
       navigateToOrg(comms.path());
@@ -676,7 +679,8 @@ const handleSend = async () => {
         currentEmailId.value = emailId;
       }
 
-      const result = await emailSystem.sendEmail({
+      const send = (expect?: { date_updated: string | null }) => emailSystem.sendEmail({
+        ...(expect ? { expect } : {}),
         organizationId: org,
         subject: form.subject,
         content: form.content,
@@ -695,6 +699,9 @@ const handleSend = async () => {
         cc: form.cc.length > 0 ? form.cc : undefined,
         bcc: form.bcc.length > 0 ? form.bcc : undefined,
       });
+      // A saved draft is checked before it goes out; "Review theirs" sends nothing.
+      const result = await guarded(send);
+      if (!result) return;
 
       const held = result.stats.suppressed;
       const heldNote = held && (held.bounced || held.optedOut)
@@ -787,7 +794,8 @@ const handleSchedule = async () => {
 
   await saving.run("schedule", async () => {
     try {
-      await emailSystem.saveDraft({
+      const done = await guarded((expect) => emailSystem.saveDraft({
+        ...(expect ? { expect } : {}),
         emailId: currentEmailId.value,
         organizationId: org,
         subject: form.subject,
@@ -807,7 +815,8 @@ const handleSchedule = async () => {
         recipientFilter: rf,
         recipientIds: rids,
         attachmentIds: form.attachmentIds.length > 0 ? form.attachmentIds : undefined,
-      });
+      }));
+      if (!done) return;
       toast.success(repeatSentence.value ? `Scheduled. ${repeatSentence.value}` : `Scheduled for ${when.toLocaleString()}`);
       navigateToOrg(comms.path());
     } catch (error: any) {
@@ -996,6 +1005,33 @@ watch(
 // Track current email ID (from props or after auto-save)
 const currentEmailId = ref<string | undefined>(props.emailId);
 
+// ---- Someone else on this draft (docs/spec-presence.md) ----
+// Presence while a saved draft differs from what was loaded; the save-time
+// check on its save, schedule and send. "Review theirs" copies my subject and
+// words to the clipboard and reloads the draft as saved.
+const formSnapshot = () => JSON.stringify(form);
+const loadedSnapshot = ref<string | null>(null);
+watch(
+  existingEmail,
+  (email) => {
+    if (email) nextTick(() => (loadedSnapshot.value = formSnapshot()));
+  },
+  { immediate: true }
+);
+const editingDraft = computed(() => !!currentEmailId.value && loadedSnapshot.value != null && formSnapshot() !== loadedSnapshot.value);
+const { others: draftEditors } = useEditingPresence("hoa_emails", () => currentEmailId.value ?? null, editingDraft, () => orgId.value);
+const draftGuard = useSaveGuard({
+  reload: () => refreshEmail(),
+  mine: () => `${form.subject}\n\n${form.content}`,
+});
+watch(() => (existingEmail.value as any)?.date_updated, (d) => (draftGuard.stamp.value = d ?? null), { immediate: true });
+/**
+ * Run a write on a draft opened from the list through the check. An email
+ * started here has no one else's save to miss. Undefined after "Review theirs".
+ */
+const guarded = <R,>(run: (expect: { date_updated: string | null } | undefined) => Promise<R>): Promise<R | undefined> =>
+  props.emailId ? draftGuard.save(run) : run(undefined);
+
 // Send test email - auto-saves as draft first to get an email ID for "View in Browser" link
 // ---- Phones (W9.2) ----
 // Plain (visual) emails and the desk's Quick notice open the NoticeComposer;
@@ -1157,6 +1193,7 @@ useSeoMeta({
             :email="noticeSeed"
             :email-id="props.emailId"
             :audience="noticeAudience"
+            @reload="refreshEmail()"
           />
           <div v-else class="space-y-4" data-testid="designed-email-phone">
             <AppGroupedList>
@@ -1926,6 +1963,7 @@ useSeoMeta({
                   </AppButton>
                 </div>
 
+                <AppEditingPresence :others="draftEditors" />
                 <AppButton variant="ghost" class="w-full" @click="handleCancel">
                   Cancel
                 </AppButton>

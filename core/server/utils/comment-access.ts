@@ -17,8 +17,9 @@
  *   payment_requests   the member charged, an admin, a board seat
  *   hoa_announcements  published, and the audience reaches them
  *   hoa_documents      published
- *   hoa_projects       whoever works projects (the assistant's notes; no page
- *                      shows members a project's comments)
+ *   hoa_projects       whoever works projects; members too when the project is
+ *                      shown to members (`member_visible`), as on the resident
+ *                      project page
  *   anything else  no one
  *
  * An internal note or a hidden comment is for that thread's staff alone.
@@ -60,7 +61,7 @@ const TARGET_FIELDS: Record<string, readonly string[]> = {
   payment_requests: ["id", "member.user"],
   hoa_announcements: ["id", "status", "target_audience"],
   hoa_documents: ["id", "status"],
-  hoa_projects: ["id"],
+  hoa_projects: ["id", "member_visible"],
 };
 
 function targetSpec(orgId: string, collection: string, id: string): ReadSpec | null {
@@ -104,7 +105,7 @@ export function mayReadComment(comment: CommentAccessRow, target: any, who: { us
     case "hoa_documents":
       return open(target.status === "published", admin);
     case "hoa_projects":
-      return works("projects");
+      return open(target.member_visible === true, works("projects"));
     default:
       return false;
   }

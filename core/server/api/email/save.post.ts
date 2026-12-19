@@ -8,6 +8,7 @@ import { isRecurrenceRule, validTimeZone, type RecurrenceRule } from "#core/shar
 import { assertEmailFilesInOrg } from "#core/server/utils/org-files";
 import { createAs } from "#core/server/utils/create-as";
 import { PUBLIC_NEEDS_EVERYONE, emailVisibilityOf, mayBePublic } from "#core/shared/email/visibility";
+import { assertUnchanged, type ExpectedStamp } from "#core/server/utils/assert-unchanged";
 
 interface SaveEmailBody {
   emailId?: string;
@@ -35,6 +36,8 @@ interface SaveEmailBody {
   emailClass?: string;
   /** public only when someone chose it, and only to all members; anything else is private. */
   visibility?: string;
+  /** The save-time check (docs/spec-presence.md §3): the draft's `date_updated` the composer loaded. */
+  expect?: ExpectedStamp | null;
 }
 
 export default defineEventHandler(async (event) => {
@@ -64,6 +67,7 @@ export default defineEventHandler(async (event) => {
     bcc,
     emailClass: requestedClass,
     visibility: requestedVisibility,
+    expect,
   } = body;
 
   if (!isRecurrenceRule(requestedRule)) {
@@ -224,7 +228,10 @@ export default defineEventHandler(async (event) => {
         });
       }
 
-      email = await directus.request(updateItem("hoa_emails", emailId, emailData));
+      // Someone else saved this draft since it was opened: ask before writing over it.
+      await assertUnchanged("hoa_emails", emailId, expect ?? null);
+
+      email = await directus.request(updateItem("hoa_emails", emailId, emailData, { fields: ["id", "status", "subject", "date_updated"] }));
     } else {
       email = await createAs("hoa_emails", emailData as Record<string, unknown>, (session.user as { id?: string } | undefined)?.id ?? null);
     }
@@ -235,7 +242,10 @@ export default defineEventHandler(async (event) => {
         id: email.id,
         status: email.status,
         subject: email.subject,
+        date_updated: (email as { date_updated?: string | null }).date_updated ?? null,
       },
+      // useSaveGuard restamps from a top-level `date_updated`.
+      date_updated: (email as { date_updated?: string | null }).date_updated ?? null,
     };
   } catch (error: any) {
     console.error("Email save error:", error);

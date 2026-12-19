@@ -4,14 +4,19 @@
  * Treasurer. A draft changes freely. An adopted budget needs a `reason`, and
  * the change writes `budget_changed` to the Community Ledger with the reason
  * and the old figures. Sending the figures it already has changes nothing.
+ *
+ * Save check: lines have no `date_updated`, so the budget row stands for them.
+ * `expect: { date_updated }` answers 409 when the budget moved, and a write that
+ * changes lines restamps the budget (one more write) so the next editor sees it.
  */
-import { createItems, deleteItems, updateItemsBatch } from "@directus/sdk";
+import { createItems, deleteItems, updateItem, updateItemsBatch } from "@directus/sdk";
 import { z } from "zod";
 import { budgetChanges, normalizeBudgetLines } from "#core/shared/finance/budget";
 import { EXPENSE_CATEGORY_KEYS, expenseCategoryLabel, INCOME_GROUPS } from "#core/shared/finance/categories";
 import { buildBudgetChangedEntry } from "#core/shared/ledger/entries";
 import { budgetById, budgetFundId, budgetOut, fundNameOf, ownersSeeFund, readBudgetContext, requireBudgetWriter, yearLabelOf } from "#core/server/utils/budgets";
 import { requireAnyModule } from "#core/server/utils/addons";
+import { assertUnchanged } from "#core/server/utils/assert-unchanged";
 
 const amount = z.number({ message: "Use a number." }).finite().min(0, "Use zero or more.").max(100_000_000);
 const CATEGORIES = { expense: EXPENSE_CATEGORY_KEYS as readonly string[], income: INCOME_GROUPS.map((g) => g.key) as readonly string[] };
@@ -31,6 +36,8 @@ const body = z
     orgId: z.string().min(1, "orgId is required"),
     lines: z.array(line).max(CATEGORIES.expense.length + CATEGORIES.income.length),
     reason: z.string().trim().max(300).optional(),
+    /** The save-time check (docs/spec-presence.md §3): the budget's `date_updated` the editor loaded. */
+    expect: z.object({ date_updated: z.string().nullable() }).strict().optional(),
   })
   .strict();
 
@@ -42,7 +49,7 @@ export default defineEventHandler(async (event) => {
   const id = String(getRouterParam(event, "id") || "");
   const parsed = body.safeParse(await readBody(event).catch(() => null));
   if (!parsed.success) throw createError({ statusCode: 400, message: parsed.error.issues[0]?.message ?? "Check the form." });
-  const { orgId, reason } = parsed.data;
+  const { orgId, reason, expect } = parsed.data;
 
   const ctx = await readBudgetContext(event, orgId);
   requireBudgetWriter(ctx);
@@ -51,7 +58,8 @@ export default defineEventHandler(async (event) => {
   const current = budgetOut(ctx, budget);
   const next = normalizeBudgetLines(parsed.data.lines);
   const changes = budgetChanges(current.lines, next);
-  if (!changes.length) return { budget: current, changed: 0, recorded: null };
+  if (!changes.length) return { budget: current, changed: 0, recorded: null, date_updated: current.dateUpdated };
+  await assertUnchanged("budgets", id, expect ?? null);
   const adopted = current.state === "adopted";
   if (adopted && !reason) {
     throw createError({ statusCode: 400, message: "Say why the adopted budget is changing.", data: { reason: "reason_required" } });
@@ -77,6 +85,11 @@ export default defineEventHandler(async (event) => {
   if (creates.length) await directus.request(createItems("budget_lines" as never, creates as never));
   if (updates.length) await directus.request(updateItemsBatch("budget_lines" as never, updates as never));
   if (removes.length) await directus.request(deleteItems("budget_lines" as never, removes as never));
+  // Restamp the budget: its `date_updated` is the lines' stamp too.
+  const touched = (await directus
+    .request(updateItem("budgets" as never, id as never, { state: current.state } as never, { fields: ["date_updated"] } as never))
+    .catch(() => null)) as { date_updated?: string | null } | null;
+  const dateUpdated = touched?.date_updated ?? current.dateUpdated;
 
   let recorded: boolean | null = null;
   if (adopted) {
@@ -102,5 +115,5 @@ export default defineEventHandler(async (event) => {
       recorded = false;
     }
   }
-  return { budget: { ...current, lines: next }, changed: changes.length, recorded };
+  return { budget: { ...current, lines: next, dateUpdated }, changed: changes.length, recorded, date_updated: dateUpdated };
 });

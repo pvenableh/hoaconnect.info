@@ -54,6 +54,12 @@ watch(
   ([p, onPhone]) => {
     if (!p) return;
     if (tabPicked.value || onPhone) return;
+    // The bell and the inbox open a project's thread at #comments.
+    if (route.hash === "#comments") {
+      tab.value = "discussion";
+      tabPicked.value = true;
+      return;
+    }
     tab.value = projectOpensOnTimeline(p as any) ? "timeline" : "overview";
   },
   { immediate: true }

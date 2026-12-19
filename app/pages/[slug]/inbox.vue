@@ -76,7 +76,8 @@ function patch(id: string, change: Partial<InboxRow>) {
 /** Opening a row reads it here at once; the record's thread (or the room) writes it. */
 function opened(r: InboxRow) {
   if (!r.unread) return;
-  patch(r.id, { unread: false });
+  // Reading clears "mentioned you" too (POST /api/org/threads/read does the same).
+  patch(r.id, { unread: false, mentioned: false });
   const follow = followIdOf(r);
   if (follow) messagesUnread.clearFollow(follow);
 }
@@ -117,7 +118,7 @@ async function toggleFollow(r: InboxRow) {
         if (muted && follow) messagesUnread.clearFollow(follow);
       }
       // Muting a record's thread clears what is unread in it; a room keeps its own count.
-      patch(r.id, channel ? { muted } : { muted, unread: muted ? false : r.unread });
+      patch(r.id, channel ? { muted } : { muted, unread: muted ? false : r.unread, mentioned: muted ? false : r.mentioned });
       toast.success(muted ? "You'll stop getting these" : "Following again");
     } catch (e) {
       toast.error(failureReason(e, muted ? "Couldn't stop following" : "Couldn't follow again"));

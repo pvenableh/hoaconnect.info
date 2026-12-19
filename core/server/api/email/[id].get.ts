@@ -55,6 +55,8 @@ export default defineEventHandler(async (event) => {
             ],
           },
           "date_created",
+          // The save-time check's stamp (docs/spec-presence.md §3).
+          "date_updated",
           "sent_at",
           "scheduled_at",
           // The saved targeting, so the composer reopens a draft with the

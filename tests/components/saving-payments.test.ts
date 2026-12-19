@@ -11,7 +11,7 @@ import { config, flushPromises } from "@vue/test-utils";
 import { computed, defineComponent, getCurrentInstance, h, nextTick, onBeforeUnmount, onBeforeUpdate, onMounted, reactive, ref, resolveComponent, shallowRef, toRef, useSlots } from "vue";
 import { gate, openScreen } from "../helpers/saving-page";
 import { droppedRequest } from "../helpers/request-errors";
-import { useSaveGuard as realSaveGuard } from "#core/app/composables/useSaveGuard";
+import { useSaveGuard as realSaveGuard, useSaveConflict } from "#core/app/composables/useSaveGuard";
 vi.stubGlobal("useEditingPresence", () => ({ others: { value: [] } }));
 vi.stubGlobal("useSaveGuard", realSaveGuard);
 
@@ -48,6 +48,8 @@ beforeEach(() => {
   route.mockImplementation(async () => ({}));
   toast.error.mockClear();
   document.body.innerHTML = "";
+  // A conflict a failed test left open would answer the next one "theirs".
+  useSaveConflict().choose("theirs");
 });
 
 describe("charges for several homes", () => {
@@ -99,6 +101,89 @@ describe("a home's dues", () => {
     await flushPromises();
     expect(w.find("[data-testid=unit-dues]").exists()).toBe(true);
     expect(state.data.dues_rate).toBe(425);
+  });
+});
+
+describe("the save check on dues (docs/spec-presence.md §3)", () => {
+  const changed = () => Object.assign(new Error("changed"), { statusCode: 409, data: { data: { code: "changed", by: "Dana Board", at: "2026-12-19T10:00:00Z" } } });
+
+  it("a home's rate sends the stamp it loaded; a 409 asks, and Review theirs rereads without saving", async () => {
+    const { default: UnitRate } = await import("../../app/components/Dues/UnitRate.vue");
+    route.mockImplementation(async (_u, o) => {
+      if (o?.method === "PATCH") throw changed();
+      return { dues_rate: 400, canEdit: true, date_updated: "2026-12-18T09:00:00Z" };
+    });
+    const { state } = await openScreen(UnitRate, { orgId: "org1", unitId: "u1" });
+    state.edit();
+    state.value = "425";
+    const saving = state.save();
+    await flushPromises();
+    expect(sent("/api/org/money/unit-rates").filter(Boolean)[0].rates[0]).toEqual({ unitId: "u1", dues_rate: 425, expect: { date_updated: "2026-12-18T09:00:00Z" } });
+    const conflict = useSaveConflict();
+    expect(conflict.pending.value).toMatchObject({ by: "Dana Board" });
+    conflict.choose("theirs");
+    await saving;
+    await flushPromises();
+    expect(state.data.dues_rate).toBe(400);
+    expect(route.mock.calls.filter((c) => c[1]?.method === "PATCH")).toHaveLength(1);
+  });
+
+  it("Pause on a dues group sends its first row's stamp", async () => {
+    const { default: List } = await import("../../app/components/Dues/RecurringList.vue");
+    const AppDataTable = defineComponent({ setup: () => () => h("div") });
+    const schedules = [{ id: "s1", title: "Dues", status: "active", amount: 400, cadence: "monthly", date_updated: "2026-12-18T09:00:00Z" }];
+    const { state, inner } = await openScreen(List, { orgId: "org1", schedules, canBill: true }, { AppDataTable });
+    const group = state.groups[0];
+    await state.setStatus(group, "pause", "paused");
+    await flushPromises();
+    expect(sent("/api/org/money/schedules/s1")[0]).toEqual({ orgId: "org1", status: "paused", expect: { date_updated: "2026-12-18T09:00:00Z" } });
+    expect(inner.emitted("changed")).toHaveLength(1);
+  });
+
+  it("Cancel on a group someone changed asks first; Save mine anyway sends again without the stamp", async () => {
+    const { default: List } = await import("../../app/components/Dues/RecurringList.vue");
+    const AppDataTable = defineComponent({ setup: () => () => h("div") });
+    let first = true;
+    route.mockImplementation(async (_u, o) => {
+      if (o?.method === "PATCH" && first) {
+        first = false;
+        throw changed();
+      }
+      return {};
+    });
+    const schedules = [{ id: "s1", title: "Dues", status: "active", amount: 400, cadence: "monthly", date_updated: "2026-12-18T09:00:00Z" }];
+    const { state, inner } = await openScreen(List, { orgId: "org1", schedules, canBill: true }, { AppDataTable });
+    const pressing = state.setStatus(state.groups[0], "cancel", "canceled");
+    await flushPromises();
+    useSaveConflict().choose("mine");
+    await pressing;
+    await flushPromises();
+    const bodies = sent("/api/org/money/schedules/s1");
+    expect(bodies).toHaveLength(2);
+    expect(bodies[0].expect).toEqual({ date_updated: "2026-12-18T09:00:00Z" });
+    expect(bodies[1]).toEqual({ orgId: "org1", status: "canceled" });
+    expect(inner.emitted("changed")).toHaveLength(1);
+  });
+});
+
+describe("adopting a budget (docs/spec-presence.md §3)", () => {
+  it("sends the budget's stamp; a 409 Review theirs closes the sheet and rereads", async () => {
+    const { default: Sheet } = await import("../../app/components/Finance/BudgetAdoptSheet.vue");
+    route.mockImplementation(async () => {
+      throw Object.assign(new Error("changed"), { statusCode: 409, data: { data: { code: "changed", by: null, at: null } } });
+    });
+    const props = { orgId: "org1", budgetId: "b1", dateUpdated: "2026-12-18T09:00:00Z", today: "2026-12-19", reportsOn: false, open: true };
+    const { state, inner } = await openScreen(Sheet, props);
+    const adopting = state.adopt();
+    await flushPromises();
+    const body = route.mock.calls[0]![1].body as FormData;
+    expect(body.get("expect_date_updated")).toBe("2026-12-18T09:00:00Z");
+    useSaveConflict().choose("theirs");
+    await adopting;
+    await flushPromises();
+    expect(inner.emitted("adopted")).toHaveLength(1);
+    expect(inner.emitted("update:open")?.at(-1)).toEqual([false]);
+    expect(toast.success).not.toHaveBeenCalled();
   });
 });
 

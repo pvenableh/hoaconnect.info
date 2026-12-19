@@ -52,14 +52,22 @@ presence.
 | Homes | `app/components/pages/UnitsPage.vue` | Yes, in the edit sheet | `POST /api/hoa/units/update` |
 | Member contact and status | `app/components/panels/MemberPanel.vue` | Yes, while editing | Proxy on `hoa_members` |
 | Dues setup | `app/components/Dues/Wizard.vue` | Yes | `PATCH /api/org/money/schedules/[id]` |
-| Unit rates | `app/components/Dues/UnitRate.vue` | Yes | None |
-| Budget adopt | `app/components/Finance/BudgetAdoptSheet.vue` | Yes | None |
+| Communications draft (announcements, notices, newsletters) | `app/components/pages/EmailComposePage.vue` (desk and designed email on a phone), `app/components/Communications/NoticeComposer.vue` (plain notice) | Yes, on a draft opened from the list, once its words, audience or attachments differ from what was loaded | `POST /api/email/save` and `POST /api/email/send` take `expect`, checked on `hoa_emails.date_updated` for a draft opened from the list (save, schedule, unschedule, send). An email started in the composer is not checked |
+| Dues pause, resume, end on a date, cancel | `app/components/Dues/RecurringList.vue` | No (one-tap verbs) | `PATCH /api/org/money/schedules/[id]` with the group's first row's stamp |
+| Unit rates | `app/components/Dues/UnitRate.vue` | Yes | `PATCH /api/org/money/unit-rates`: a rate may carry `expect`, checked against the home's row (`hoa_units.date_updated`, shared with the homes editor) |
+| Budget lines | `app/components/pages/BudgetPage.vue` | Yes, while the table is in edit mode | `PATCH /api/org/money/budgets/[id]`. `budget_lines` has no `date_updated`, so the budget row stands for its lines: the check reads `budgets.date_updated`, and a write that changes lines restamps the budget (one more write). Sending the figures it already has is not checked |
+| Budget adopt | `app/components/Finance/BudgetAdoptSheet.vue` | Yes | `POST /api/org/money/budgets/[id]/adopt` with `expect_date_updated` (multipart), the budget's stamp |
 
 Not covered, by decision or because there is nothing to guard:
 
-- Announcements and library document details have no editor, so they carry neither.
-- The budget-line editor and the dues pause and cancel edits have no save check (PR.3b left them).
+- Announcements have no editor of their own: they are drafted, edited and sent as Communications emails (the
+  row above; Peter's call, 2026-12-19). Library documents have no details editor: they only rename and move
+  inline, one field at a time.
 - Lists, settings switches, and anything that saves one field the moment it changes.
+
+Known limit: the dialog names whoever Directus recorded in `user_updated`. A route that saves with the server
+token (budgets, unit rates, dues, Communications drafts) is recorded as the token's user, so the dialog names
+that person instead of the editor who saved. The proxy's saves name the right person.
 
 ## 5. Walked in F.1 (2026-12-18, Payments Test)
 
@@ -75,6 +83,15 @@ treasurer's session beating the presence route, or the admin signed in a second 
   rows; the organization pointed at the later one and the other editor kept saving into an orphan with no
   warning. Save now re-reads the organization's rows before making any, so the check sees the other save.
   The walk left one orphan `block_settings` row and one `block_hero` row in Payments Test.
+
+## 6. Walked in L.1 (2026-12-19, Payments Test)
+
+- Budget lines: a 2027 Reserve draft open in edit mode, a save from a second copy, then Save on the stale page
+  opened the dialog; Review theirs showed the other copy's figures. The walk left that draft (Insurance $500).
+- Communications draft: a draft opened from the list, saved from a second copy, then Save Draft on the stale page
+  opened the dialog; Review theirs loaded the other subject. The walk left the draft "L.1 walk: draft save
+  check (other editor)" with no recipients.
+- Both dialogs named the server token's user (see the known limit in §4).
 
 Not walked: governing document details (the test community has no governing documents; covered by
 `tests/server/governing-document-save-check.test.ts`), minutes, homes, member edits, dues and the request's status

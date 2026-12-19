@@ -17,8 +17,10 @@ same list.
 - A project page and a request show one thread, their comments. The linked channel and "start a discussion" are
   gone (`EntityChannel.vue`, `CreateChannelModal.vue`, the Communications Channels tab and its page were removed).
   `POST /api/hoa/channels/create` was removed in F.1: nothing called it.
-- Members still have no thread on a project. The resident project page (`app/pages/[slug]/projects/[id].vue`) never
-  had comments, and the plan added none (§6).
+- The resident project page (`app/pages/[slug]/projects/[id].vue`) shows the same project thread (added
+  2026-12-19): a member reads and posts on a project shown to members. A project's row and its bell link open
+  `/projects/:id`; whoever may open the staff page is sent on to `/admin/projects/:id` with the hash kept. The staff page opens on its Discussion tab
+  when the link ends in `#comments`.
 - The thread header (`app/components/comments/CommentThread.vue`) shows **Following / Stop following** once I have
   a row in that thread, which is after my first comment or once someone involves me.
 - The thread marks itself read (`POST /api/org/threads/read`) when it mounts and when a live comment arrives while
@@ -33,7 +35,7 @@ Two collections, written only by the server on the admin token.
 | Collection | Fields | Notes |
 |---|---|---|
 | `hoa_threads` | `thread_key` (unique), `organization`, `target_collection`, `target_id`, `title`, `date_updated` | One row per record that has had a comment. `title` is the record's name, restamped on each comment |
-| `hoa_thread_follows` | `follow_key` (unique), `thread`, `user`, `organization`, `unread`, `muted`, `last_activity_at`, `last_actor`, `last_read_at` | One row per person in a thread: the inbox row |
+| `hoa_thread_follows` | `follow_key` (unique), `thread`, `user`, `organization`, `unread`, `muted`, `mentioned`, `last_activity_at`, `last_actor`, `last_read_at` | One row per person in a thread: the inbox row. `mentioned` (added 2026-12-19, `scripts/add-thread-follow-mentioned.ts`): the newest comment this person may read mentioned them |
 
 Directus has no composite unique key, so each table has one string key the code builds on every write
 (`threadKey`, `followKey` in `core/shared/threads/rules.ts`).
@@ -51,10 +53,12 @@ involved (author, mentioned, earlier commenters, the record's submitter and assi
 1. Read the record's title, then find or create the `hoa_threads` row and restamp its title.
 2. Read the thread's follow rows; ask `commentReaders` which of them and of the involved may read this comment;
    create rows for involved readers who have none (`planFollows`).
-3. One update by filter: every reader's row but the author's, unless muted, goes `unread: true` with
-   `last_activity_at` and `last_actor`. An internal note therefore reaches staff rows only.
-4. The author's own row gets `unread: false`, `last_activity_at` and `last_actor` (F.1 added `last_actor`, so the
-   row reads "You replied").
+3. Every reader's row but the author's, unless muted, goes `unread: true` with `last_activity_at` and
+   `last_actor`: one update by filter for the readers the comment mentions (`mentioned: true`), one for the rest
+   (`mentioned: false`). An internal note therefore reaches staff rows only. The mentioned are the notification's
+   mention recipients, so a mention reaches only someone who may read it.
+4. The author's own row gets `unread: false`, `mentioned: false`, `last_activity_at` and `last_actor` (F.1 added
+   `last_actor`, so the row reads "You replied").
 
 Reads: the title, the thread, its follow rows, one reader check. A person who loses access keeps their row as a
 title (plan §7 call 4) and gets no new activity on it.
@@ -64,7 +68,7 @@ title (plan §7 call 4) and gets no new activity on it.
 | Route | Does |
 |---|---|
 | `GET /api/org/inbox?orgId=` | One read of my follow rows with the thread and last actor nested, newest first, limit 100, muted rows last; then the board room (any channel with no record link) and my direct messages from my channel roster rows. Answers `{ rows, unread }` |
-| `POST /api/org/threads/read` | `{ orgId, target_collection, target_id }`: my row to `unread: false`, `last_read_at` now. Answers `{ ok, following, muted }` |
+| `POST /api/org/threads/read` | `{ orgId, target_collection, target_id }`: my row to `unread: false`, `mentioned: false`, `last_read_at` now. Answers `{ ok, following, muted }` |
 | `POST /api/org/threads/follow` | `{ orgId, target_collection, target_id, muted }`: Stop following / Follow again; muting also clears unread. A muted row never turns unread |
 | `GET /api/hoa/channels/dm-people` | The people I may start a direct message with, for New message |
 
@@ -79,8 +83,10 @@ same place; the page adds `#comments`.
   direct message.
 - A row (`app/components/inbox/InboxRow.vue`): the record type's icon (a lock for the board room, a person for a
   direct message), the title, one line, the time, an unread dot. How it reads is `core/shared/threads/inbox-view.ts`.
-- The line is "Dana replied", or "You replied" when I wrote last. It never says "mentioned you": follow rows do not
-  record a mention (plan fix in IN.3). A muted row adds "· Not following".
+- The line is "Dana replied", "Dana mentioned you" when the newest comment mentioned me and I have not read it
+  since, or "You replied" when I wrote last. A later comment that does not mention me turns it back to "replied";
+  reading the thread, Mark read and Stop following clear it. A muted row adds "· Not following" and is never marked
+  mentioned (the bell still tells me of the mention).
 - Filters: All and Unread (Unread counts rows that are unread and not muted). Row menu: Mark read, Stop following /
   Follow again.
 - New message (`app/components/inbox/NewMessageSheet.vue`) starts a direct message for the people who may send one

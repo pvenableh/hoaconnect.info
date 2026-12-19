@@ -6,9 +6,12 @@
  *   1. upsert the record's `hoa_threads` row, titled with its current name
  *   2. give each involved reader without one a `hoa_thread_follows` row
  *   3. one update by filter: every reader's row but the author's, unless muted,
- *      goes unread with the activity stamps
- *   4. the author's own row gets the activity stamps and `unread: false`, so it
- *      reads "You replied"
+ *      goes unread with the activity stamps; `mentioned` is true on the rows of
+ *      the people this comment mentions and false on the rest (two updates when
+ *      it mentions someone), so a row reads "Dana mentioned you" until it is
+ *      read or a later comment does not mention them
+ *   4. the author's own row gets the activity stamps, `unread: false` and
+ *      `mentioned: false`, so it reads "You replied"
  *
  * Reads: the thread, its follow rows, the record's title, and one reader check
  * (`commentReaders`) over everyone involved and everyone already following.
@@ -25,6 +28,8 @@ export async function recordCommentInThread(input: {
   comment: CommentAccessRow & { user_created?: unknown };
   /** Author, mentioned, earlier commenters, the record's submitter and assignee. */
   involved: readonly string[];
+  /** Who this comment mentions and may read it (the notification's mention recipients). */
+  mentioned?: readonly string[];
   now?: Date;
 }): Promise<void> {
   const { orgId, comment } = input;
@@ -83,13 +88,19 @@ export async function recordCommentInThread(input: {
     );
   }
 
-  // 3. Everyone else who reads it.
-  if (plan.unread.length) {
+  // 3. Everyone else who reads it: those it mentions, then the rest.
+  const named = new Set(input.mentioned ?? []);
+  const groups = [
+    { users: plan.unread.filter((u) => named.has(u)), mentioned: true },
+    { users: plan.unread.filter((u) => !named.has(u)), mentioned: false },
+  ];
+  for (const g of groups) {
+    if (!g.users.length) continue;
     await admin.request(
       updateItems(
         "hoa_thread_follows",
-        { filter: { thread: { _eq: threadId }, user: { _in: plan.unread } } },
-        { unread: true, last_activity_at: at, last_actor: authorId }
+        { filter: { thread: { _eq: threadId }, user: { _in: g.users } } },
+        { unread: true, mentioned: g.mentioned, last_activity_at: at, last_actor: authorId }
       )
     );
   }
@@ -100,7 +111,7 @@ export async function recordCommentInThread(input: {
       updateItems(
         "hoa_thread_follows",
         { filter: { thread: { _eq: threadId }, user: { _eq: plan.author } } },
-        { unread: false, last_activity_at: at, last_actor: authorId }
+        { unread: false, mentioned: false, last_activity_at: at, last_actor: authorId }
       )
     );
   }

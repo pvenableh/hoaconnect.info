@@ -14,7 +14,7 @@ export default defineEventHandler(async (event) => {
   const targetId = String(body?.target_id ?? "").trim();
   if (!collection || !targetId) throw createError({ statusCode: 400, message: "target_collection and target_id are required" });
   if (typeof body?.muted !== "boolean") throw createError({ statusCode: 400, message: "muted must be true or false" });
-  const row = await setMyThreadRow({ orgId, userId, collection, targetId, patch: body.muted ? { muted: true, unread: false } : { muted: false } });
+  const row = await setMyThreadRow({ orgId, userId, collection, targetId, patch: body.muted ? { muted: true, unread: false, mentioned: false } : { muted: false } });
   if (!row) throw createError({ statusCode: 404, message: "You are not in this thread." });
   return { ok: true, muted: body.muted };
 });

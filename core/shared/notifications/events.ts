@@ -161,7 +161,8 @@ const COMMENT_TARGET_PATHS: Record<string, (id: string) => string> = {
   hoa_polls: (id) => `/polls/${id}`,
   hoa_ideas: (id) => `/ideas/${id}`,
   hoa_announcements: () => BUILDING_FEED_PATH,
-  hoa_projects: (id) => `/admin/projects/${id}`,
+  // The resident page, which sends whoever works projects on to the staff page.
+  hoa_projects: (id) => `/projects/${id}`,
   payment_requests: () => "/payments",
 };
 
