@@ -552,6 +552,16 @@ html.theme-app [data-sonner-toast][data-styled='true']:not([data-rich-colors='tr
 	--chrome-float-accent: color-mix(in srgb, var(--theme-text-primary, #fff) 9%, var(--chrome-float));
 	--border: color-mix(in srgb, var(--theme-text-primary, #fff) 14%, transparent);
 }
+/* Dialogs and sheets are thick glass but not `.chrome-float`, so a highlighted
+   item inside one (Spotlight's results, a list in a sheet) used the page's
+   --accent, about 1.1:1 on the dark pane: no visible highlight. Every thick
+   pane takes the menus' highlight step. */
+.lg--thick {
+	--accent: color-mix(in srgb, var(--theme-text-primary) 6%, var(--chrome-float, var(--theme-bg-elevated)));
+}
+.dark .lg--thick {
+	--accent: color-mix(in srgb, var(--theme-text-primary) 9%, var(--chrome-float, var(--theme-bg-elevated)));
+}
 /* The opaque elevation step is gone (Liquid Glass v2 P5): menus and popovers
    wear `.lg .lg--thick`, 88% and see-through. `.chrome-float` keeps only the
    hover-fill tokens above. */
