@@ -7,7 +7,8 @@
  *   2. give each involved reader without one a `hoa_thread_follows` row
  *   3. one update by filter: every reader's row but the author's, unless muted,
  *      goes unread with the activity stamps
- *   4. the author's own row gets the activity time and `unread: false`
+ *   4. the author's own row gets the activity stamps and `unread: false`, so it
+ *      reads "You replied"
  *
  * Reads: the thread, its follow rows, the record's title, and one reader check
  * (`commentReaders`) over everyone involved and everyone already following.
@@ -99,7 +100,7 @@ export async function recordCommentInThread(input: {
       updateItems(
         "hoa_thread_follows",
         { filter: { thread: { _eq: threadId }, user: { _eq: plan.author } } },
-        { unread: false, last_activity_at: at }
+        { unread: false, last_activity_at: at, last_actor: authorId }
       )
     );
   }

@@ -91,7 +91,7 @@ describe("recordCommentInThread", () => {
     expect(threads).toHaveLength(1);
     expect(threads[0]).toMatchObject({ thread_key: "o1|hoa_requests|r1", organization: "o1", target_collection: "hoa_requests", target_id: "r1", title: "Leaky roof" });
     expect(row("sub")).toMatchObject({ follow_key: `${threads[0].id}|sub`, unread: true, last_actor: "author", last_activity_at: "2026-12-18T10:00:00.000Z" });
-    expect(row("author")).toMatchObject({ unread: false, last_activity_at: "2026-12-18T10:00:00.000Z" });
+    expect(row("author")).toMatchObject({ unread: false, last_actor: "author", last_activity_at: "2026-12-18T10:00:00.000Z" });
   });
 
   it("a reply reuses the thread and turns the earlier author's row unread", async () => {
@@ -176,7 +176,7 @@ describe("routes", () => {
     // The in-memory store ignores `fields`, so hand back the shapes the real read nests.
     follows.push(
       { id: "a", user: "me", organization: "o1", unread: true, muted: false, last_activity_at: "2026-12-01T00:00:00Z", last_actor: { first_name: "Dana", last_name: "Lee" }, thread: { target_collection: "hoa_requests", target_id: "r1", title: "Roof" } },
-      { id: "b", user: "me", organization: "o1", unread: true, muted: true, last_activity_at: "2026-12-05T00:00:00Z", last_actor: null, thread: { target_collection: "hoa_polls", target_id: "p1", title: "Pool" } }
+      { id: "b", user: "me", organization: "o1", unread: true, muted: true, last_activity_at: "2026-12-05T00:00:00Z", last_actor: { id: "me", first_name: "Me", last_name: "Self" }, thread: { target_collection: "hoa_polls", target_id: "p1", title: "Pool" } }
     );
     channelRows.push(
       { notifications_enabled: true, channel: { id: "c1", name: "Board", slug: "board", is_dm: false, date_updated: "2026-12-10T00:00:00Z" } },
@@ -186,6 +186,7 @@ describe("routes", () => {
     expect(out.rows.map((r: Row) => r.id)).toEqual(["channel:c1", "channel:c2", "follow:a", "follow:b"]);
     expect(out.rows[2]).toMatchObject({ title: "Roof", path: "/requests/r1", actor: "Dana Lee", unread: true, kind: "record" });
     expect(out.rows[1].kind).toBe("dm");
+    expect(out.rows[3].actor).toBe("You"); // my own reply was the last
     expect(out.unread).toBe(2); // Board (2 unread) and the Roof row; the muted row does not count
   });
 });

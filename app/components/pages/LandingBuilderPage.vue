@@ -238,6 +238,24 @@ watch(orgId, load, { immediate: true });
 // ── Save ──────────────────────────────────────────────────────────────────
 const ensureSettingsId = async (): Promise<string> => {
   if (org.value?.settings?.id) return org.value.settings.id;
+  // A community with no site row yet: someone else may have saved the first one
+  // since this page loaded. Use their rows, so the save check (nothing loaded
+  // against their stamp) opens the dialog instead of writing a second site
+  // beside theirs that nobody sees (walked in F.1, 2026-12-18).
+  let now: any = null;
+  try {
+    now = await orgItems.get(orgId.value!, { fields: ["settings", "hero"] } as any);
+  } catch {
+    // Unread: make the rows as before.
+  }
+  const rowId = (v: any): string | null => (v == null ? null : typeof v === "object" ? (v.id ?? null) : String(v));
+  const theirs = rowId(now?.settings);
+  if (theirs) {
+    org.value.settings = { ...(org.value.settings || {}), id: theirs };
+    const hero = rowId(now?.hero);
+    if (hero && !org.value?.hero?.id) org.value.hero = { ...(org.value.hero || {}), id: hero };
+    return theirs;
+  }
   const created: any = await settingsItems.create({ organization: orgId.value, status: "published" } as any);
   await orgItems.update(orgId.value!, { settings: created.id } as any);
   org.value.settings = { ...(org.value.settings || {}), id: created.id };

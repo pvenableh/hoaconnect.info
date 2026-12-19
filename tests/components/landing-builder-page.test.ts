@@ -18,7 +18,7 @@ vi.stubGlobal("useSaveGuard", useSaveGuard);
 vi.mock("vue-sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }));
 const { toast } = await import("vue-sonner");
 
-type Items = Record<"create" | "update" | "remove" | "list", ReturnType<typeof vi.fn>>;
+type Items = Record<"create" | "update" | "remove" | "list" | "get", ReturnType<typeof vi.fn>>;
 const items: Record<string, Items> = {};
 let found: any;
 let agrees = true;
@@ -38,7 +38,7 @@ vi.stubGlobal("useLeaveWarning", () => {});
 vi.stubGlobal("useAiAccess", () => ({ can: () => false }));
 vi.stubGlobal("useDirectusFiles", () => ({ upload: vi.fn() }));
 vi.stubGlobal("useDirectusItems", (c: string) =>
-  (items[c] ??= { create: vi.fn(async () => ({ id: `new-${c}` })), update: vi.fn(async () => ({})), remove: vi.fn(async () => ({})), list: vi.fn(async () => []) }));
+  (items[c] ??= { create: vi.fn(async () => ({ id: `new-${c}` })), update: vi.fn(async () => ({})), remove: vi.fn(async () => ({})), list: vi.fn(async () => []), get: vi.fn(async () => ({ settings: null, hero: null })) }));
 vi.stubGlobal("$fetch", vi.fn(async (url: string) => (url === "/api/hoa/find" ? structuredClone(found) : { boardMembers: [] })));
 
 const { default: LandingBuilderPage } = await import("../../app/components/pages/LandingBuilderPage.vue");
@@ -127,6 +127,22 @@ describe("saving", () => {
     expect(items.hoa_organizations!.update).toHaveBeenCalledWith("org1", { hero: "new-block_hero" });
     expect(items.hoa_organizations!.update).toHaveBeenCalledWith("org1", { settings: "new-block_settings" });
     expect(items.block_hero!.update).toHaveBeenCalledWith("new-block_hero", expect.objectContaining({ title: "The Elm" }));
+  });
+
+  it("uses the site someone else made since it opened, so the save check can see their change", async () => {
+    found.hero = null;
+    found.settings = null;
+    const { state } = await open();
+    items.hoa_organizations!.get.mockResolvedValueOnce({ settings: "s-theirs", hero: "h-theirs" });
+    state.site.hero.title = "Elm";
+    await state.save();
+    expect(items.block_settings!.create).not.toHaveBeenCalled();
+    expect(items.block_hero!.create).not.toHaveBeenCalled();
+    const call = items.block_settings!.update.mock.calls[0]!;
+    expect(call[0]).toBe("s-theirs");
+    // Nothing was loaded: the proxy compares that with their stamp and answers 409.
+    expect(call[3]).toEqual({ date_updated: null });
+    expect(items.block_hero!.update).toHaveBeenCalledWith("h-theirs", expect.objectContaining({ title: "Elm" }));
   });
 
   it("skips an amenity with no name", async () => {

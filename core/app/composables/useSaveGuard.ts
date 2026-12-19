@@ -62,7 +62,7 @@ export function useSaveGuard(options: SaveGuardOptions = {}) {
 
   const expect = () => ({ date_updated: stamp.value });
 
-  async function save<R extends { date_updated?: string | null } | void | undefined>(
+  async function save<R>(
     run: (expect: { date_updated: string | null } | undefined) => Promise<R>
   ): Promise<R | undefined> {
     const done = (r: R) => {

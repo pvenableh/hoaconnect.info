@@ -1,5 +1,20 @@
 # Slack-like Channels System - Directus Collection Schema
 
+> **What channels are for now (2026-12-18).** Only two things: the community's **board room** (any channel with no
+> record link) and **direct messages**. Discussion about a record lives in that record's comment thread
+> ([comment-rules.md](comment-rules.md)), and Messages is an inbox of those threads with the board room and direct
+> messages as rows in the same list ([spec-inbox.md](spec-inbox.md)).
+>
+> - Nobody creates a general channel: `CreateChannelModal`, the Communications Channels tab and
+>   `POST /api/hoa/channels/create` are gone. A direct message starts from New message in the inbox.
+> - The `request`, `project` and `vendor` link columns below stay in the schema, unused.
+>   `scripts/archive-linked-channels.ts` archives any channel that has one (its dry run found none).
+> - `/[slug]/admin/channels` redirects to the inbox; `/[slug]/admin/channels/[channel]` still opens a room.
+> - Channel presence (who is reading a room, to skip notifications) is unchanged and separate from editing
+>   presence ([spec-presence.md](spec-presence.md)).
+>
+> The rest of this file is the original schema design and is kept for the fields' meaning.
+
 ## Overview
 This document outlines the Directus collections needed for a Slack-like channel communication system within the HOA management application.
 

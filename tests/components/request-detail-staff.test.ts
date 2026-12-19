@@ -287,7 +287,7 @@ describe("CommentComposer as staff Reply", () => {
 
 
 describe("RequestDetail, others working the request (plan §3.1, §3.2)", () => {
-  const live = (w: ReturnType<typeof mountIt>) => presence.calls.at(-1)![2] as () => boolean;
+  const live = (_w: ReturnType<typeof mountIt>) => presence.calls.at(-1)![2] as () => boolean;
   const dana = [{ id: "u2", name: "Dana Lee", avatar: null }];
 
   it("announces only while the reply box has text or a sheet is open, and never for a viewer", async () => {
