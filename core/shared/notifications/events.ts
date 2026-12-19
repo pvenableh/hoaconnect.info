@@ -162,6 +162,11 @@ const COMMENT_TARGET_PATHS: Record<string, (id: string) => string> = {
   payment_requests: () => "/payments",
 };
 
+/** Where a comment on this record opens, as the bell's click-through reads it; null when there is no page. */
+export function notificationTargetPath(collection: string, id: string): string | null {
+  return COMMENT_TARGET_PATHS[collection]?.(id) ?? null;
+}
+
 /**
  * Turn a row into a plan, or null when this change is not news.
  *
@@ -260,7 +265,7 @@ export function planNotifyEvent(input: NotifyEventInput): NotifyEventPlan | null
       if (edited && !mentioned.length) return null;
       const who = nameOf(item.user_created, "Someone");
       const body = excerpt(item.body);
-      const pathFor = COMMENT_TARGET_PATHS[target];
+      const path = notificationTargetPath(target, targetId);
       return {
         // Internal board notes are still comments to the people who can see
         // them; who those people are is the server resolver's problem, and it
@@ -274,7 +279,7 @@ export function planNotifyEvent(input: NotifyEventInput): NotifyEventPlan | null
         message: body || `${who} left a comment.`,
         collection: "hoa_comments",
         item: itemId,
-        path: pathFor ? pathFor(targetId) : null,
+        path,
         audience: edited ? { kind: "mentioned" } : { kind: "participants", collection: target, id: targetId },
         once: false,
         actorId,

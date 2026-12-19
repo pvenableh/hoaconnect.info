@@ -29,6 +29,7 @@ import {
   type NotifyEventPlan,
 } from "#core/shared/notifications/events";
 import { commentReaders } from "./comment-access";
+import { recordCommentInThread } from "./thread-follows";
 import { notifyUsers } from "./notify";
 import { readMemberTimeZones } from "./member-time-zones";
 
@@ -198,7 +199,16 @@ export async function announceEvent(input: {
   };
 
   if (input.collection === "hoa_comments") {
-    const { mentioned, others } = await commentRecipients(orgId, plan, item);
+    const { mentioned, others, involved } = await commentRecipients(orgId, plan, item);
+    // The thread's inbox rows (docs/plan-inbox-and-presence.md §2.2). Bookkeeping
+    // must never cost anyone their notification.
+    if (input.action === "create" && involved.length) {
+      try {
+        await recordCommentInThread({ orgId, comment: item, involved });
+      } catch (e) {
+        console.warn("[notify-event] could not record the thread", (e as Error).message);
+      }
+    }
     if (mentioned.length) add(await send({ ...plan, ...plan.mention }, mentioned));
     if (others.length) add(await send(plan, others));
     return { ok: true, ...counts };
@@ -268,8 +278,8 @@ async function commentRecipients(
   orgId: string,
   plan: NotifyEventPlan,
   item: Record<string, any>
-): Promise<{ mentioned: string[]; others: string[] }> {
-  const nobody = { mentioned: [], others: [] };
+): Promise<{ mentioned: string[]; others: string[]; involved: string[] }> {
+  const nobody = { mentioned: [], others: [], involved: [] };
   const edited = plan.audience.kind === "mentioned";
   const named = plan.mention?.userIds ?? [];
 
@@ -288,7 +298,10 @@ async function commentRecipients(
 
   const mentioned = await commentReaders(orgId, item, untold(fresh));
   const others = edited ? [] : await resolveAudience(orgId, plan.audience, item);
-  return { mentioned, others: untold(others).filter((id) => !named.includes(id)) };
+  // Everyone in the conversation, told or not: the thread's follow rows are
+  // theirs (the author included). Only a new comment has them.
+  const involved = edited ? [] : [...new Set([...(plan.actorId ? [plan.actorId] : []), ...named, ...others])];
+  return { mentioned, others: untold(others).filter((id) => !named.includes(id)), involved };
 }
 
 /** Who already has a bell row about this item, read or not. Null when unreadable. */
