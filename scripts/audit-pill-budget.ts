@@ -62,8 +62,10 @@ import { LOOP_WEIGHT, PAGE_BUDGET, createResolver } from "./lib/pill-budget";
  * sites stopped counting (their shape is `audit:button-shape`'s job). Navigation,
  * status, filter and raw-button pills still count.
  * 2026-12-12 (glass shapes P5c) — **71**.
+ * 2026-12-19 — **67**: the floor strip's More is the capsule's last cell, and
+ * single-line fields are capsules (filters included).
  */
-const BASELINE = 71;
+const BASELINE = 67;
 
 const argv = process.argv.slice(2);
 const pagesAt = argv.indexOf("--pages");
