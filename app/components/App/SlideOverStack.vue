@@ -713,4 +713,12 @@ onBeforeUnmount(() => {
   width: var(--inspector-w);
   max-width: var(--inspector-w);
 }
+
+/* Increase Contrast: the panel shares the page's ground, so its soft shadow is
+ * the only edge; draw one, as glass panes get (`--lg-edge-contrast`). */
+@media (prefers-contrast: more) {
+  .app-slide-over-stack__panel:not(.app-slide-over-stack__panel--sheet) {
+    border-left: 1px solid color-mix(in srgb, var(--theme-text-primary) 55%, transparent);
+  }
+}
 </style>
