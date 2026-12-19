@@ -722,28 +722,30 @@ html.theme-app.dark {
 }
 
 /* =============================================================================
-   Switches when off, light
+   Switches when off
    -----------------------------------------------------------------------------
    The stock switch (ui/switch, left untouched) paints its off track in
    `--input`, a border tone: on a light page that is 1.21:1, and the white knob
    on it 1.15:1, so an off switch nearly disappears. Every switch in the app is
-   an AppSwitch, so the off track is darkened here, light only: 3.82:1 on a
-   white card, 3.59:1 on the page, and the knob 3.59:1 on the track. Dark
-   keeps --input.
+   an AppSwitch, so the off track is darkened here: 3.82:1 on a white card,
+   3.59:1 on the page, and the knob 3.59:1 on the track. Dark had the same
+   fault (1.23:1 on a dark card, knob 1.38:1) and takes a lighter mix of the
+   same tone: 3.37:1 on a dark card, knob 3.78:1.
 ============================================================================= */
 html.theme-app .app-switch > [data-slot="switch"][data-state="unchecked"] {
 	background-color: color-mix(in srgb, var(--theme-text-muted) 80%, var(--theme-bg-primary));
 }
 html.theme-app.dark .app-switch > [data-slot="switch"][data-state="unchecked"] {
-	background-color: var(--input);
+	background-color: color-mix(in srgb, var(--theme-text-muted) 75%, var(--theme-bg-primary));
 }
 
-/* Checkboxes when off, light: the same story as the switches. The stock box
+/* Checkboxes when off: the same story as the switches. The stock box
    (ui/checkbox, left untouched) draws its edge in `--input`, 1.22:1 on a white
-   card; it takes the switch's off tone, 3.82:1. Dark keeps --input. */
+   card; it takes the switch's off tone, 3.82:1 in light and 3.37:1 on a
+   dark card. */
 html.theme-app [data-slot="checkbox"][data-state="unchecked"] {
 	border-color: color-mix(in srgb, var(--theme-text-muted) 80%, var(--theme-bg-primary));
 }
 html.theme-app.dark [data-slot="checkbox"][data-state="unchecked"] {
-	border-color: var(--input);
+	border-color: color-mix(in srgb, var(--theme-text-muted) 75%, var(--theme-bg-primary));
 }
