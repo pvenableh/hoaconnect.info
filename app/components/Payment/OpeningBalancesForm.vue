@@ -59,7 +59,18 @@ function anotherFund(i: number) {
 function remove(i: number) {
   rows.value.splice(i, 1);
 }
-const isExtra = (i: number) => i > 0 && rows.value[i - 1]?.home === rows.value[i]?.home;
+// The rows by home, in order: a home's extra fund lines sit right after its first.
+const groups = computed(() => {
+  const out: Array<{ home: string; lines: Array<{ row: Row; index: number }> }> = [];
+  rows.value.forEach((row, index) => {
+    const last = out[out.length - 1];
+    if (last && last.home === row.home) last.lines.push({ row, index });
+    else out.push({ home: row.home, lines: [{ row, index }] });
+  });
+  return out;
+});
+const ORDINALS = ["First", "Second", "Third", "Fourth", "Fifth"];
+const ordinal = (n: number) => ORDINALS[n - 1] ?? "Another";
 
 // A cell never carries a tab or a line break into the text.
 const cell = (v: string) => v.replace(/[\t\r\n]+/g, " ").trim();
@@ -98,63 +109,73 @@ const KIND_ITEMS = [
     <template v-else>
       <p class="text-xs t-text-muted">Fill in only the homes that owed something, or had paid ahead, before the start. Leave the rest empty.</p>
       <ul class="divide-y divide-black/[0.06] dark:divide-white/[0.08]">
-        <li
-          v-for="(r, i) in rows"
-          :key="r.key"
-          class="py-3 grid gap-x-3 gap-y-2 items-end"
-          :class="phone ? 'grid-cols-2' : 'grid-cols-[6.5rem_1fr_1fr_1fr]'"
-          :data-testid="`opening-balances-form-row-${r.home}`"
-        >
-          <!-- Left: the home, and its fund action. Right: fund and kind, then the figures and a note. -->
-          <div class="self-stretch flex flex-col justify-between gap-1" :class="phone ? 'col-span-2 flex-row items-center' : 'row-span-2'">
-            <p class="t-text font-medium pt-5">
-              <template v-if="!isExtra(i)">Unit {{ r.home }}</template>
-              <span v-else class="type-meta t-text-muted">Another fund</span>
-            </p>
-            <AppButton v-if="isExtra(i)" type="button" size="sm" variant="ghost" class="self-start" :aria-label="`Remove this fund line for Unit ${r.home}`" @click="remove(i)">
-              <Icon name="lucide:x" /> Remove
-            </AppButton>
-            <AppButton v-else-if="fundNames.length > 1" type="button" size="sm" variant="ghost" class="self-start" @click="anotherFund(i)">
-              <Icon name="lucide:plus" /> Another fund
-            </AppButton>
-          </div>
+        <!-- One home: its name, a line per fund, then "Another fund" under the lines. -->
+        <li v-for="g in groups" :key="g.home" class="py-4 space-y-3" :data-testid="`opening-balances-form-home-${g.home}`">
+          <p class="t-text font-medium">Unit {{ g.home }}</p>
 
-          <div class="space-y-1" :class="phone ? 'col-span-2' : 'col-span-2'">
-            <Label :for="`ob-fund-${r.key}`" class="type-micro t-text-muted">Fund</Label>
-            <!-- A credit sits on the home's account, in no fund (the plan's credits): the picker rests. -->
-            <Select v-model="r.fund" :disabled="r.kind === 'credit'">
-              <AppSelectTrigger :id="`ob-fund-${r.key}`" class="w-full" size="sm"><SelectValue /></AppSelectTrigger>
-              <AppSelectContent>
-                <SelectItem v-for="n in fundNames" :key="n" :value="n">{{ n }}</SelectItem>
-              </AppSelectContent>
-            </Select>
-          </div>
+          <div
+            v-for="({ row: r, index: i }, n) in g.lines"
+            :key="r.key"
+            class="grid gap-x-3 gap-y-2.5 items-end"
+            :class="[phone ? 'grid-cols-2' : 'grid-cols-4', n > 0 ? 'pt-3 border-t border-dashed border-black/[0.08] dark:border-white/[0.1]' : '']"
+            :data-testid="`opening-balances-form-row-${r.home}`"
+          >
+            <div v-if="n > 0" class="col-span-full flex items-center justify-between gap-2">
+              <span class="type-meta t-text-muted">{{ ordinal(n + 1) }} fund</span>
+              <AppButton type="button" size="sm" variant="ghost" :aria-label="`Remove this fund line for Unit ${r.home}`" @click="remove(i)">
+                <Icon name="lucide:x" /> Remove
+              </AppButton>
+            </div>
 
-          <div class="space-y-1" :class="phone ? 'col-span-2' : ''">
-            <span class="type-micro t-text-muted">Owed or credit</span>
-            <AppSegmentedControl v-model="r.kind" :items="KIND_ITEMS" fill size="sm" :label="`Owed or credit, Unit ${r.home}`" />
-          </div>
+            <div class="col-span-2 space-y-1">
+              <Label :for="`ob-fund-${r.key}`" class="type-micro t-text-muted">Fund</Label>
+              <!-- A credit sits on the home's account, in no fund (the plan's credits): the picker rests. -->
+              <Select v-model="r.fund" :disabled="r.kind === 'credit'">
+                <AppSelectTrigger :id="`ob-fund-${r.key}`" class="w-full" size="sm"><SelectValue /></AppSelectTrigger>
+                <AppSelectContent>
+                  <SelectItem v-for="f in fundNames" :key="f" :value="f">{{ f }}</SelectItem>
+                </AppSelectContent>
+              </Select>
+            </div>
 
-          <div class="space-y-1">
-            <Label :for="`ob-amt-${r.key}`" class="type-micro t-text-muted">{{ r.kind === "credit" ? "Credit" : "Owed" }}</Label>
-            <div class="flex items-center gap-1">
-              <span class="t-text-muted">$</span>
-              <AppInput :id="`ob-amt-${r.key}`" v-model="r.amount" inputmode="decimal" placeholder="0.00" class="flex-1 min-w-0" />
+            <div class="col-span-2 space-y-1">
+              <span class="type-micro t-text-muted">Owed or credit</span>
+              <AppSegmentedControl v-model="r.kind" :items="KIND_ITEMS" fill size="sm" :label="`Owed or credit, Unit ${r.home}`" />
+            </div>
+
+            <div class="space-y-1">
+              <Label :for="`ob-amt-${r.key}`" class="type-micro t-text-muted">{{ r.kind === "credit" ? "Credit" : "Owed" }}</Label>
+              <div class="flex items-center gap-1">
+                <span class="t-text-muted">$</span>
+                <AppInput :id="`ob-amt-${r.key}`" v-model="r.amount" inputmode="decimal" placeholder="0.00" class="flex-1 min-w-0" />
+              </div>
+            </div>
+
+            <div class="space-y-1">
+              <Label :for="`ob-fees-${r.key}`" class="type-micro t-text-muted">Fees</Label>
+              <div class="flex items-center gap-1">
+                <span class="t-text-muted">$</span>
+                <AppInput :id="`ob-fees-${r.key}`" v-model="r.fees" inputmode="decimal" placeholder="0.00" class="flex-1 min-w-0" :disabled="r.kind === 'credit'" />
+              </div>
+            </div>
+
+            <div class="col-span-2 space-y-1">
+              <Label :for="`ob-note-${r.key}`" class="type-micro t-text-muted">Note</Label>
+              <AppInput :id="`ob-note-${r.key}`" v-model="r.note" maxlength="200" placeholder="Optional" class="min-w-0" />
             </div>
           </div>
 
-          <div class="space-y-1">
-            <Label :for="`ob-fees-${r.key}`" class="type-micro t-text-muted">Fees</Label>
-            <div class="flex items-center gap-1">
-              <span class="t-text-muted">$</span>
-              <AppInput :id="`ob-fees-${r.key}`" v-model="r.fees" inputmode="decimal" placeholder="0.00" class="flex-1 min-w-0" :disabled="r.kind === 'credit'" />
-            </div>
-          </div>
-
-          <div class="space-y-1" :class="phone ? 'col-span-2' : ''">
-            <Label :for="`ob-note-${r.key}`" class="type-micro t-text-muted">Note</Label>
-            <AppInput :id="`ob-note-${r.key}`" v-model="r.note" maxlength="200" placeholder="Optional" class="min-w-0" />
-          </div>
+          <AppButton
+            v-if="fundNames.length > g.lines.length"
+            type="button"
+            size="sm"
+            variant="ghost"
+            class="-ml-2"
+            :aria-label="`Another fund for Unit ${g.home}`"
+            @click="anotherFund(g.lines[g.lines.length - 1]!.index)"
+          >
+            <Icon name="lucide:plus" /> Another fund
+          </AppButton>
         </li>
       </ul>
     </template>
