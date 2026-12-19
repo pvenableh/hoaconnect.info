@@ -8,6 +8,7 @@ import { describe, it, expect, vi } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
 import { defineComponent, h, ref, Suspense } from "vue";
 import { TabLineStandIn, EmptyStandIn } from "../helpers/stand-ins";
+import { FactsLineStandIn } from "../helpers/stand-ins";
 
 const vendors = [
   { id: "v1", company: "Acme Plumbing", name: "Joe", category: "plumbing", phone: "(555) 123-4567", email: "joe@acme.test", website: "https://acme.test", address: "1 Main St" },
@@ -34,14 +35,7 @@ const { default: BuildingAccessPage } = await import("../../app/components/pages
 const { default: AppContactActions } = await import("../../app/components/App/ContactActions.vue");
 
 const pass = (tag = "div") => defineComponent({ inheritAttrs: false, setup: (_, { slots, attrs }) => () => h(tag, attrs, slots.default?.()) });
-const AppPageHeader = defineComponent({
-  props: ["title", "facts", "more"],
-  setup: (p, { slots }) => () =>
-    h("header", { "data-more": (p.more ?? []).map((m: any) => `${m.label}>${m.to}`).join(",") }, [
-      (p.facts ?? []).map((f: any) => `${f.value} ${f.noun}`).join(" · "),
-      slots.actions?.(),
-    ]),
-});
+const AppPageHeader = FactsLineStandIn;
 const AppGroupedList = defineComponent({ props: ["as"], setup: (p, { slots }) => () => h(p.as ?? "div", slots.default?.()) });
 const AppButton = defineComponent({ inheritAttrs: false, props: ["as"], setup: (p, { slots, attrs }) => () => h(p.as ?? "button", attrs, slots.default?.()) });
 
@@ -63,7 +57,7 @@ describe("vendors", () => {
   it("groups by category with contact verbs as links", async () => {
     const w = await mountPage(VendorsPage);
     expect(w.findAll("[data-testid=vendors-category] h2").map((x) => x.text())).toEqual(["Attorney", "Plumbing"]);
-    expect(w.get("header").text()).toBe("2 vendors");
+    expect(w.get("[data-facts]").text()).toBe("2 vendors");
     const acme = w.findAll("[data-testid=vendor-row]")[1]!;
     expect(acme.text()).toContain("Joe");
     expect(acme.text()).toContain("1 Main St");
@@ -85,8 +79,10 @@ describe("vendors", () => {
 describe("Building access", () => {
   it("puts Connections in ⋯ for admins, nothing for others", async () => {
     admin.value = true;
-    expect((await mountPage(BuildingAccessPage)).get("header").attributes("data-more")).toBe("Connections>/demo/admin/settings/connections");
+    const more = (await mountPage(BuildingAccessPage)).findAll("[data-more-item]");
+    expect(more.map((a) => a.text())).toEqual(["Connections"]);
+    expect(more[0]!.attributes("href")).toBe("/demo/admin/settings/connections");
     admin.value = false;
-    expect((await mountPage(BuildingAccessPage)).get("header").attributes("data-more")).toBe("");
+    expect((await mountPage(BuildingAccessPage)).findAll("[data-more-item]")).toHaveLength(0);
   });
 });

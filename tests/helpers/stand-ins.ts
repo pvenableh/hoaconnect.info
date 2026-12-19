@@ -118,3 +118,21 @@ export const SkeletonStandIn = defineComponent({
   inheritAttrs: false,
   setup: (_, { attrs }) => () => h("div", { ...attrs, role: "progressbar", "aria-busy": "true" }),
 });
+
+/**
+ * A page's facts line (the count under a title, such as "2 vendors") and its
+ * More items: the facts draw as text in `data-facts`; each More item is a link
+ * with `data-more-item`, so a test reads the labels and where they go.
+ */
+export const FactsLineStandIn = defineComponent({
+  inheritAttrs: false,
+  props: ["facts", "more"],
+  setup: (p, { attrs, slots }) => () =>
+    h("div", attrs, [
+      h("p", { "data-facts": "" }, ((p.facts ?? []) as any[]).map((f) => `${f.value} ${f.noun}`).join(" · ")),
+      ((p.more ?? []) as any[]).length
+        ? h("ul", { "data-testid": "page-more" }, (p.more as any[]).map((m) => h("li", null, [h("a", { href: m.to, "data-more-item": "" }, m.label)])))
+        : null,
+      slots.actions?.(),
+    ]),
+});
