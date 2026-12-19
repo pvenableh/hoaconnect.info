@@ -2819,6 +2819,23 @@ export interface HoaPollVote {
 	date_updated?: string | null;
 }
 
+export interface HoaPresence {
+	/** @primaryKey */
+	id: string;
+	/** @description Unique: organization|user|target_collection|target_id. @required */
+	presence_key: string;
+	/** @description The community. @required */
+	organization: HoaOrganization | string;
+	/** @description The editor. @required */
+	user: DirectusUser | string;
+	/** @description The record's collection. @required */
+	target_collection: string;
+	/** @description The record's id. @required */
+	target_id: string;
+	/** @required */
+	beat_at: string;
+}
+
 export interface HoaPresentation {
 	/** @primaryKey */
 	id: string;
@@ -3360,6 +3377,46 @@ export interface HoaTemplateBlock {
 	block_id: HoaNewsletterBlock | string;
 	instance_variables?: Record<string, any> | null;
 	date_created?: string | null;
+}
+
+export interface HoaThreadFollow {
+	/** @primaryKey */
+	id: string;
+	/** @description Unique: thread|user. @required */
+	follow_key: string;
+	/** @description The thread. @required */
+	thread: HoaThread | string;
+	/** @description The follower. @required */
+	user: DirectusUser | string;
+	/** @description The community. @required */
+	organization: HoaOrganization | string;
+	/** @description New activity since last_read_at. A muted row never turns unread. */
+	unread?: boolean;
+	/** @description Stop-following state. */
+	muted?: boolean;
+	/** @description Latest activity this person may see. */
+	last_activity_at?: string | null;
+	/** @description Who did the latest thing. */
+	last_actor?: DirectusUser | string | null;
+	/** @description When this person last opened the thread. */
+	last_read_at?: string | null;
+}
+
+export interface HoaThread {
+	/** @primaryKey */
+	id: string;
+	/** @description Unique: organization|target_collection|target_id. @required */
+	thread_key: string;
+	/** @description The community. @required */
+	organization: HoaOrganization | string;
+	/** @description The record's collection. @required */
+	target_collection: string;
+	/** @description The record's id (string to tolerate uuid/int keys). @required */
+	target_id: string;
+	/** @description The record's name, restamped on each new comment. */
+	title?: string | null;
+	/** @description Stamped on every write. */
+	date_updated?: string | null;
 }
 
 export interface HoaUnit {
@@ -5444,6 +5501,7 @@ export interface Schema {
 	hoa_polls: HoaPoll[];
 	hoa_poll_vote_log: HoaPollVoteLog[];
 	hoa_poll_votes: HoaPollVote[];
+	hoa_presence: HoaPresence[];
 	hoa_presentations: HoaPresentation[];
 	hoa_presentation_slides: HoaPresentationSlide[];
 	hoa_project_events: HoaProjectEvent[];
@@ -5471,6 +5529,8 @@ export interface Schema {
 	hoa_team_members: HoaTeamMember[];
 	hoa_teams: HoaTeam[];
 	hoa_template_blocks: HoaTemplateBlock[];
+	hoa_thread_follows: HoaThreadFollow[];
+	hoa_threads: HoaThread[];
 	hoa_units: HoaUnit[];
 	hoa_vehicles: HoaVehicle[];
 	hoa_vendors: HoaVendor[];
@@ -5651,6 +5711,7 @@ export enum CollectionNames {
 	hoa_polls = 'hoa_polls',
 	hoa_poll_vote_log = 'hoa_poll_vote_log',
 	hoa_poll_votes = 'hoa_poll_votes',
+	hoa_presence = 'hoa_presence',
 	hoa_presentations = 'hoa_presentations',
 	hoa_presentation_slides = 'hoa_presentation_slides',
 	hoa_project_events = 'hoa_project_events',
@@ -5678,6 +5739,8 @@ export enum CollectionNames {
 	hoa_team_members = 'hoa_team_members',
 	hoa_teams = 'hoa_teams',
 	hoa_template_blocks = 'hoa_template_blocks',
+	hoa_thread_follows = 'hoa_thread_follows',
+	hoa_threads = 'hoa_threads',
 	hoa_units = 'hoa_units',
 	hoa_vehicles = 'hoa_vehicles',
 	hoa_vendors = 'hoa_vendors',
