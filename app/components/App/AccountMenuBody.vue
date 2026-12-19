@@ -7,7 +7,7 @@
   back out to a header button of its own (Session 18). Top to bottom: who you
   are; the latest unread notifications, with "See all" opening the whole inbox
   in place (NotificationPanel, with a way back); the Assistant, with its count;
-  your own pages; Appearance and Tint; sign out.
+  Setup, for an admin; your own pages; Appearance and Tint; sign out.
 
   The same body in both presentations App/AccountMenu.vue picks: a popover from
   the avatar at sm and up, a bottom sheet on a phone. It IS the surface, so it
@@ -25,6 +25,8 @@ const props = defineProps<{
   isCustomDomain: boolean;
   accountUrl: string;
   canOpenOps: boolean;
+  /** Setup's address for an admin of this community; null hides the row. */
+  setupPath?: string | null;
   showNotifications: boolean;
   showAssistant: boolean;
   assistantPending: number;
@@ -119,6 +121,16 @@ function openAssistant() {
           </span>
         </button>
       </div>
+
+      <!-- An admin's way into running the community: Setup, with every settings
+           and admin page. The apps in the bottom bar are the day-to-day admin. -->
+      <nav v-if="setupPath" class="account-menu__group" aria-label="Community admin">
+        <NuxtLink :to="setupPath" class="account-menu__row text-base" data-account-menu-setup @click="emit('close')">
+          <Icon name="i-lucide-settings" class="account-menu__icon" />
+          Setup
+          <span class="account-menu__meta text-sm">Settings and admin</span>
+        </NuxtLink>
+      </nav>
 
       <!-- Your own pages. -->
       <nav class="account-menu__group" aria-label="Your account">

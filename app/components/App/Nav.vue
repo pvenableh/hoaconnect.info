@@ -184,6 +184,12 @@ async function refreshAiPending() {
 onMounted(refreshAiPending);
 watch([showAssistant, selectedOrgIdForAi, () => canUseAi("notices")], refreshAiPending);
 
+// Setup (the community's settings and admin pages) for an admin of the
+// community being viewed: the avatar menu's way in (AccountMenuBody).
+const setupPath = computed(() =>
+  isOnOrgPage.value && isAdminOfCurrentDomain.value ? buildOrgPath("/admin/settings") : null
+);
+
 // Determine the appropriate user status badge for current context
 const contextAwareStatusBadge = computed(() => {
   // On org context, use current domain membership info
@@ -412,6 +418,7 @@ const userAvatarUrl = computed(() => {
               :is-custom-domain="isCustomDomain"
               :account-url="accountUrl"
               :can-open-ops="canOpenOps"
+              :setup-path="setupPath"
               :show-notifications="isOnOrgPage"
               :show-assistant="showAssistant"
               :assistant-pending="aiPendingCount"

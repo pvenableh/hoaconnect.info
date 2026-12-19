@@ -20,6 +20,8 @@ const props = defineProps<{
   isCustomDomain: boolean;
   accountUrl: string;
   canOpenOps: boolean;
+  /** Setup's address for an admin of this community; null hides the row. */
+  setupPath?: string | null;
   showNotifications: boolean;
   showAssistant: boolean;
   assistantPending: number;
