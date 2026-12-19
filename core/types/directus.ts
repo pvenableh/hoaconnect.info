@@ -1014,6 +1014,63 @@ export interface HoaAreaGrant {
 	user_created?: DirectusUser | string | null;
 }
 
+export interface HoaBoardApproval {
+	/** @primaryKey */
+	id: string;
+	/** @required */
+	organization: HoaOrganization | string;
+	/** @description The decision it follows. Empty when an idea went straight to the board. */
+	decision?: HoaPoll | string | null;
+	/** @description The idea, when there is one. */
+	idea?: HoaIdea | string | null;
+	/** @description The chosen option's key, frozen with its label and cost so the record reads the same if the decision is deleted. */
+	option_id?: string | null;
+	option_label?: string | null;
+	option_cost?: number | null;
+	/** @description The words voted on. @required */
+	motion: string;
+	/** @description How it is to be approved. */
+	method?: 'sign_off' | 'board_vote' | 'meeting_vote';
+	/** @description The meeting it is on, or was ratified at. */
+	meeting?: HoaMeeting | string | null;
+	status?: 'pending' | 'passed' | 'failed' | 'tabled';
+	/** @description Meeting votes; optional elsewhere. */
+	moved_by?: HoaMember | string | null;
+	/** @description Meeting votes; optional elsewhere. */
+	seconded_by?: HoaMember | string | null;
+	/** @description Kept by the vote route. */
+	yes?: number;
+	/** @description Kept by the vote route. */
+	no?: number;
+	/** @description Kept by the vote route. */
+	abstain?: number;
+	decided_at?: string | null;
+	/** @description Who closed the vote or signed off. */
+	decided_by?: DirectusUser | string | null;
+	/** @description Required on failed and tabled. At most 1000 characters. Checked by the route. */
+	note?: string | null;
+	/** @description The project it started. */
+	project?: HoaProject | string | null;
+	user_created?: DirectusUser | string | null;
+	date_created?: string | null;
+	user_updated?: DirectusUser | string | null;
+	date_updated?: string | null;
+}
+
+export interface HoaBoardApprovalVote {
+	/** @primaryKey */
+	id: string;
+	/** @required */
+	approval: HoaBoardApproval | string;
+	/** @required */
+	organization: HoaOrganization | string;
+	/** @description Who voted. Empty once the member is deleted; the vote stays counted. */
+	member?: HoaMember | string | null;
+	/** @required */
+	vote: 'yes' | 'no' | 'abstain';
+	date_updated?: string | null;
+}
+
 export interface HoaBoardMember {
 	/** @primaryKey */
 	id: string;
@@ -2958,6 +3015,10 @@ export interface HoaProject {
 	user_created?: DirectusUser | string | null;
 	/** @description Milestone this project was spawned from */
 	parent_event?: HoaProjectEvent | string | null;
+	/** @description The decision it came from. */
+	decision?: HoaPoll | string | null;
+	/** @description The board approval that started it. */
+	board_approval?: HoaBoardApproval | string | null;
 	children?: HoaProject[] | string[];
 	events?: HoaProjectEvent[] | string[];
 	tasks?: HoaTask[] | string[];
@@ -5437,6 +5498,8 @@ export interface Schema {
 	hoa_amenities: HoaAmenity[];
 	hoa_announcements: HoaAnnouncement[];
 	hoa_area_grants: HoaAreaGrant[];
+	hoa_board_approvals: HoaBoardApproval[];
+	hoa_board_approval_votes: HoaBoardApprovalVote[];
 	hoa_board_members: HoaBoardMember[];
 	hoa_channel_members: HoaChannelMember[];
 	hoa_channel_mentions: HoaChannelMention[];
@@ -5647,6 +5710,8 @@ export enum CollectionNames {
 	hoa_amenities = 'hoa_amenities',
 	hoa_announcements = 'hoa_announcements',
 	hoa_area_grants = 'hoa_area_grants',
+	hoa_board_approvals = 'hoa_board_approvals',
+	hoa_board_approval_votes = 'hoa_board_approval_votes',
 	hoa_board_members = 'hoa_board_members',
 	hoa_channel_members = 'hoa_channel_members',
 	hoa_channel_mentions = 'hoa_channel_mentions',
