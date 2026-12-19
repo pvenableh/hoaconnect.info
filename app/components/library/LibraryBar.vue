@@ -68,7 +68,10 @@ const open = computed(() => showBox.value && term.value.trim().length >= MIN_QUE
 
 /** A rule opens in its sheet on its own tab, with the search already run; the rest have pages. */
 function hrefOf(h: LibraryHit) {
-  return h.path ? buildOrgPath(h.path) : { path: route.path, query: { tab: "rules", q: term.value.trim() } };
+  // AppGroupedRow takes a string `to`, so the rules link is built as one.
+  if (h.path) return buildOrgPath(h.path);
+  const query = new URLSearchParams({ tab: "rules", q: term.value.trim() });
+  return `${route.path}?${query.toString()}`;
 }
 </script>
 
