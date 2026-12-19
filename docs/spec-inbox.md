@@ -19,7 +19,8 @@ same list.
   `POST /api/hoa/channels/create` was removed in F.1: nothing called it.
 - The resident project page (`app/pages/[slug]/projects/[id].vue`) shows the same project thread (added
   2026-12-19): a member reads and posts on a project shown to members. A project's row and its bell link open
-  `/projects/:id`; whoever may open the staff page is sent on to `/admin/projects/:id` with the hash kept.
+  `/projects/:id`; whoever may open the staff page is sent on to `/admin/projects/:id` with the hash kept. The staff page opens on its Discussion tab
+  when the link ends in `#comments`.
 - The thread header (`app/components/comments/CommentThread.vue`) shows **Following / Stop following** once I have
   a row in that thread, which is after my first comment or once someone involves me.
 - The thread marks itself read (`POST /api/org/threads/read`) when it mounts and when a live comment arrives while

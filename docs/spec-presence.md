@@ -65,6 +65,10 @@ Not covered, by decision or because there is nothing to guard:
   inline, one field at a time.
 - Lists, settings switches, and anything that saves one field the moment it changes.
 
+Known limit: the dialog names whoever Directus recorded in `user_updated`. A route that saves with the server
+token (budgets, unit rates, dues, Communications drafts) is recorded as the token's user, so the dialog names
+that person instead of the editor who saved. The proxy's saves name the right person.
+
 ## 5. Walked in F.1 (2026-12-18, Payments Test)
 
 The test community has one login that can open these editors (its admin), so the second editor was either the
@@ -79,6 +83,15 @@ treasurer's session beating the presence route, or the admin signed in a second 
   rows; the organization pointed at the later one and the other editor kept saving into an orphan with no
   warning. Save now re-reads the organization's rows before making any, so the check sees the other save.
   The walk left one orphan `block_settings` row and one `block_hero` row in Payments Test.
+
+## 6. Walked in L.1 (2026-12-19, Payments Test)
+
+- Budget lines: a 2027 Reserve draft open in edit mode, a save from a second copy, then Save on the stale page
+  opened the dialog; Review theirs showed the other copy's figures. The walk left that draft (Insurance $500).
+- Communications draft: a draft opened from the list, saved from a second copy, then Save Draft on the stale page
+  opened the dialog; Review theirs loaded the other subject. The walk left the draft "L.1 walk: draft save
+  check (other editor)" with no recipients.
+- Both dialogs named the server token's user (see the known limit in §4).
 
 Not walked: governing document details (the test community has no governing documents; covered by
 `tests/server/governing-document-save-check.test.ts`), minutes, homes, member edits, dues and the request's status
