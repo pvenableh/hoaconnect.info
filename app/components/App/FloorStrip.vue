@@ -270,12 +270,29 @@ watch(items, () => nextTick(measureRow));
   font-weight: 500;
   white-space: nowrap;
   color: var(--theme-text-tertiary);
-  transition: color var(--motion-fast, 160ms) ease;
+  transition:
+    color var(--motion-fast, 160ms) ease,
+    background-color var(--motion-fast, 160ms) ease;
 }
 .app-strip__item:hover,
 .app-strip__item[data-state="open"],
 .app-strip__item--on {
   color: var(--theme-text-primary);
+}
+/* Inside the glass every label is full ink (earnest-ui.css .lg), so colour no
+   longer marks hover or an open More: a soft wash of the ink does, under the
+   lit tab's own thumb, and always lighter than it, so a hovered tab never
+   passes for the page you are on. */
+.app-strip__item:hover:not(.app-strip__item--on) {
+  background-color: color-mix(in srgb, var(--theme-text-primary) 4%, transparent);
+}
+.app-strip__item[data-state="open"] {
+  background-color: color-mix(in srgb, var(--theme-text-primary) 6%, transparent);
+}
+/* The ring inside the cell: offset outward it lay on the capsule's rim. */
+.app-strip__item:focus-visible {
+  outline: 2px solid var(--theme-accent-primary);
+  outline-offset: -2px;
 }
 .app-strip__count {
   font-size: var(--text-xs);
@@ -288,6 +305,10 @@ watch(items, () => nextTick(measureRow));
 .app-strip__chevron {
   width: 0.875rem;
   height: 0.875rem;
+  transition: rotate var(--motion-fast, 160ms) ease;
+}
+.app-strip__more[data-state="open"] .app-strip__chevron {
+  rotate: 180deg;
 }
 /* The person's accent, washed over the elevated ground. Tint off leaves the ground. */
 .app-strip__thumb {
