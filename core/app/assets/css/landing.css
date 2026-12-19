@@ -783,6 +783,13 @@ html:is(.theme-classic-light, .theme-classic-dark, .theme-modern-light, .theme-m
 	--landing-btn-fill: var(--theme-text-primary);
 	--landing-btn-ink: var(--theme-bg-primary);
 }
+/* On a dark page the full ink read as pure white and glared (Peter,
+   2026-12-18, as the app's primary button). It is dimmed 15% toward the
+   ground; the ground as its words is still about 11:1. Cyan and Gold below
+   outrank this and keep their accent. */
+html:is(.theme-classic-dark, .theme-modern-dark, .theme-luxury-dark) {
+	--landing-btn-fill: color-mix(in srgb, var(--theme-text-primary) 85%, var(--theme-bg-primary));
+}
 html:is(.landing-palette-cyan, .landing-palette-gold):is(.theme-classic-light, .theme-classic-dark, .theme-modern-light, .theme-modern-dark, .theme-luxury-light, .theme-luxury-dark) {
 	--landing-btn-fill: var(--theme-accent-primary);
 	--landing-btn-ink: #121417;
