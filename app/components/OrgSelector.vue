@@ -234,7 +234,7 @@ const goToAgency = async (accountId: string) => {
       aria-label="Switch organization"
     >
       <span
-        class="org-switch__face relative grid place-items-center w-8 h-8 rounded-full overflow-hidden bg-cyan-500/15 text-[11px] font-semibold text-cyan-700 shrink-0"
+        class="org-switch__face relative grid place-items-center w-8 h-8 rounded-full overflow-hidden bg-cyan-500/15 text-[11px] font-semibold text-cyan-800 dark:text-cyan-300 shrink-0"
       >
         <img
           v-if="logoUrl(currentOrg?.organization)"
@@ -258,7 +258,7 @@ const goToAgency = async (accountId: string) => {
       <!-- Active org identity -->
       <DropdownMenuLabel class="flex items-center gap-2.5 py-2">
         <span
-          class="relative grid place-items-center w-9 h-9 rounded-full overflow-hidden bg-cyan-500/15 text-xs font-semibold text-cyan-700 shrink-0"
+          class="relative grid place-items-center w-9 h-9 rounded-full overflow-hidden bg-cyan-500/15 text-xs font-semibold text-cyan-800 dark:text-cyan-300 shrink-0"
         >
           <img
             v-if="logoUrl(currentOrg?.organization)"
@@ -296,7 +296,7 @@ const goToAgency = async (accountId: string) => {
           @click="handleSelect(m.organization.id)"
         >
           <span
-            class="relative grid place-items-center w-6 h-6 rounded-full overflow-hidden bg-cyan-500/15 text-[10px] font-semibold text-cyan-700 shrink-0"
+            class="relative grid place-items-center w-6 h-6 rounded-full overflow-hidden bg-cyan-500/15 text-[10px] font-semibold text-cyan-800 dark:text-cyan-300 shrink-0"
           >
             <img
               v-if="logoUrl(m.organization)"

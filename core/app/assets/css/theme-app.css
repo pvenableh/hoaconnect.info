@@ -65,7 +65,9 @@ html.theme-app {
 	--theme-text-primary: light-dark(#0f151d, #e9eff5);
 	--theme-text-secondary: light-dark(#414b59, #a9b6c3);
 	--theme-text-tertiary: light-dark(#525c6b, #96a3b1);
-	--theme-text-muted: light-dark(#626c7d, #8190a0);
+	/* Muted (light) is #5c6676, not #626c7d: on a grey row (bg-tertiary) the old
+	   value was 4.3:1. Now 4.7:1 there and 5.8:1 on white. */
+	--theme-text-muted: light-dark(#5c6676, #8190a0);
 	--theme-text-inverse: light-dark(#ffffff, #0b1015);
 
 	/* --- Accent (ink tier — see the note above) ----------------------------- */
