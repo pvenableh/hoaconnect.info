@@ -152,7 +152,7 @@ describe("one press, one record", () => {
     $f.mockRejectedValueOnce(conflict);
     const saved = state.handleSubmit();
     await flushPromises();
-    const [url, o] = $f.mock.calls.find((c) => c[0] === "/api/hoa/units/update")!;
+    const [, o] = $f.mock.calls.find((c) => c[0] === "/api/hoa/units/update")!;
     expect(o.body.expect).toEqual({ date_updated: "2026-12-18T10:00:00Z" });
     expect(useSaveConflict().pending.value).toMatchObject({ by: "Dana Lee" });
     useSaveConflict().choose("mine");

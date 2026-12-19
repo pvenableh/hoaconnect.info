@@ -179,6 +179,12 @@ export const PLATFORM_COLLECTIONS: Readonly<Record<string, string>> = {
     "HOA Connect's trail of changes to a community's assistant settings. Operator data, admin token only; the settings themselves travel with the organization.",
   hoa_email_send_leases:
     "The send queue's per-email mutex — a row exists only while a run is preparing or sending, and means nothing outside this install. The send itself travels as hoa_emails and its recipient rows.",
+  hoa_threads:
+    "The inbox's index of which records have a comment thread (docs/spec-inbox.md): derived bookkeeping, rebuilt from hoa_comments, which travel in full.",
+  hoa_thread_follows:
+    "Each person's inbox row on a thread: unread and muted flags and the last activity stamp. Per-person read state of this install; the discussion itself travels as hoa_comments.",
+  hoa_presence:
+    "Who has an editor open right now (docs/spec-presence.md): a heartbeat good for 40 seconds, meaningless outside this install.",
 };
 
 /**

@@ -10,8 +10,6 @@
  *    id existed there;
  *  - POST /api/hoa/channels/invite — the invitee (and `hoa_member`) must be an
  *    active member of the channel's community;
- *  - POST /api/hoa/channels/create — the linked `request` / `project` and every
- *    `invite_users` entry must be the community's own, before the channel row;
  *  - POST /api/hoa/requests/manager-create — the `unit` and `member` must be the
  *    organization's own.
  *
@@ -31,7 +29,6 @@ vi.stubGlobal("createError", (e: any) => Object.assign(new Error(e.message), e))
 
 const report = (await import("#core/server/api/hoa/channels/report.post")).default as (e: H3Event) => Promise<any>;
 const invite = (await import("#core/server/api/hoa/channels/invite.post")).default as (e: H3Event) => Promise<any>;
-const create = (await import("#core/server/api/hoa/channels/create.post")).default as (e: H3Event) => Promise<any>;
 const managerCreate = (await import("#core/server/api/hoa/requests/manager-create.post")).default as (
   e: H3Event
 ) => Promise<any>;
@@ -189,36 +186,6 @@ describe("POST /api/hoa/channels/invite", () => {
   it("refuses another community's hoa_member row attached to an own-community user", async () => {
     body = { channel: "ch-lenox", user: "u-ana", hoa_member: "m-bea" };
     await expect(invite({} as H3Event)).rejects.toMatchObject({ statusCode: 403 });
-    expect(writes()).toEqual([]);
-  });
-});
-
-describe("POST /api/hoa/channels/create", () => {
-  const base = { organization: LENOX, name: "Ticket", slug: "ticket-1", is_private: false };
-
-  it("creates a channel linked to the community's own request and project, inviting its own member", async () => {
-    body = { ...base, request: "req-lenox", project: "proj-lenox", invite_users: ["u-ana"] };
-    const res = await create({} as H3Event);
-    expect(res.channel).toMatchObject({ organization: LENOX, request: "req-lenox", project: "proj-lenox" });
-    const enrolled = writes().find((o) => o.op === "createItems")!.data.map((r: any) => r.user);
-    expect(enrolled.sort()).toEqual(["u-ana", ME].sort());
-  });
-
-  it("refuses another community's request before writing anything", async () => {
-    body = { ...base, request: "req-other" };
-    await expect(create({} as H3Event)).rejects.toMatchObject({ statusCode: 403 });
-    expect(writes()).toEqual([]);
-  });
-
-  it("refuses another community's project before writing anything", async () => {
-    body = { ...base, project: "proj-other" };
-    await expect(create({} as H3Event)).rejects.toMatchObject({ statusCode: 403 });
-    expect(writes()).toEqual([]);
-  });
-
-  it("refuses an invitee who is not an active member of the community before writing anything", async () => {
-    body = { ...base, invite_users: ["u-ana", "u-bea"] };
-    await expect(create({} as H3Event)).rejects.toMatchObject({ statusCode: 403 });
     expect(writes()).toEqual([]);
   });
 });

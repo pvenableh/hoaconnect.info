@@ -30,12 +30,12 @@ const Page = (await import("../../app/pages/[slug]/manage/inquiries/[id].vue")).
 
 const pass = (tag = "div") => defineComponent({ inheritAttrs: false, setup: (_, { slots, attrs }) => () => h(tag, attrs, slots.default?.()) });
 const RequestsRequestDetail = defineComponent({
-  props: ["request", "organizationId", "isBoard", "via", "channel", "isSubmitter", "isAssignee"],
+  props: ["request", "organizationId", "isBoard", "via", "isSubmitter", "isAssignee"],
   emits: ["updated"],
   setup: (p, { emit }) => () =>
     h("article", {
       class: "detail",
-      "data-props": JSON.stringify({ id: p.request.id, org: p.organizationId, isBoard: p.isBoard, via: p.via, channel: p.channel, isSubmitter: p.isSubmitter, isAssignee: p.isAssignee }),
+      "data-props": JSON.stringify({ id: p.request.id, org: p.organizationId, isBoard: p.isBoard, via: p.via, isSubmitter: p.isSubmitter, isAssignee: p.isAssignee }),
       onClick: () => emit("updated"),
     }),
 });
@@ -61,7 +61,7 @@ describe("manage/inquiries/[id]", () => {
   });
 
   it("reads the inquiry through the area route and shows the staff RequestDetail", async () => {
-    data.value = { request: { id: "req-1", title: "Leak", submitted_by: "owner-1", assigned_to: { id: "me" } }, channel: { slug: "ticket-leak" } };
+    data.value = { request: { id: "req-1", title: "Leak", submitted_by: "owner-1", assigned_to: { id: "me" } } };
     const w = await mountPage();
     expect(getOne).toHaveBeenCalledWith("req-1");
     expect(w.get("a").attributes("href")).toBe("/demo/manage/inquiries");
@@ -70,7 +70,6 @@ describe("manage/inquiries/[id]", () => {
       org: "org1",
       isBoard: true,
       via: "area",
-      channel: { slug: "ticket-leak" },
       isSubmitter: false,
       isAssignee: true,
     });
