@@ -3495,3 +3495,72 @@ export function buildPaymentsLaunchMarkEntry(input: {
     payload: { organization_name: input.organizationName, step: input.step, at: input.at, note: input.note },
   };
 }
+
+/* ─────────────────────────────────────────────────────────────────────────────
+ * board_approval_passed · board_approval_failed · board_approval_tabled
+ * ────────────────────────────────────────────────────────────────────────── */
+
+type LinkedRecord = { readonly id: string; readonly title: string } | null;
+
+/**
+ * The board's answer on a motion (docs/spec-decision-track.md, slice 1).
+ * Counts only: whether votes are named is still open, so no member is carried.
+ */
+export function buildBoardApprovalEntry(input: {
+  readonly organizationId: string;
+  readonly organizationName: string | null;
+  readonly approval: {
+    readonly approvalId: string;
+    readonly motion: string;
+    readonly method: string;
+    readonly yes: number;
+    readonly no: number;
+    readonly abstain: number;
+    readonly optionLabel: string | null;
+    readonly optionCost: number | null;
+    readonly decision: LinkedRecord;
+    readonly meeting: LinkedRecord;
+    readonly idea: LinkedRecord;
+  };
+  readonly status: "passed" | "failed" | "tabled";
+  readonly note: string | null;
+  readonly actor: LedgerActor;
+  readonly occurredAt: string;
+}): LedgerEntry {
+  const a = input.approval;
+  const eventType = `board_approval_${input.status}` as const;
+  const words = { passed: "The board approved", failed: "The board did not approve", tabled: "The board tabled" }[input.status];
+  const note = input.note?.trim() || null;
+  let summary = `${words}: ${a.motion.replace(/[.\s]+$/, "")}.`;
+  if (note) summary += ` ${note}${/[.!?…]$/.test(note) ? "" : "."}`;
+  return {
+    schema_version: LEDGER_SCHEMA_VERSION,
+    organization: input.organizationId,
+    event_type: eventType,
+    occurred_at: input.occurredAt,
+    actor_user: input.actor.userId,
+    actor_name: input.actor.name,
+    actor_email: input.actor.email,
+    visibility: defaultVisibilityFor(eventType),
+    summary,
+    payload: {
+      organization_name: input.organizationName,
+      approval_id: a.approvalId,
+      motion: a.motion,
+      method: a.method,
+      status: input.status,
+      yes: a.yes,
+      no: a.no,
+      abstain: a.abstain,
+      note,
+      option_label: a.optionLabel,
+      option_cost: a.optionCost,
+      decision_id: a.decision?.id ?? null,
+      decision_title: a.decision?.title ?? null,
+      meeting_id: a.meeting?.id ?? null,
+      meeting_title: a.meeting?.title ?? null,
+      idea_id: a.idea?.id ?? null,
+      idea_title: a.idea?.title ?? null,
+    },
+  };
+}

@@ -594,6 +594,24 @@ const COLLECTION_CONFIGS: CollectionConfig[] = [
     description: "Idea history (routes only)",
   },
 
+  // ========== The track (docs/spec-decision-track.md): routes only, no policy ==========
+  {
+    collection: "hoa_board_approvals",
+    adminLevel: "none",
+    memberLevel: "none",
+    pmLevel: "none",
+    filterType: "organization",
+    description: "Board approvals (routes only)",
+  },
+  {
+    collection: "hoa_board_approval_votes",
+    adminLevel: "none",
+    memberLevel: "none",
+    pmLevel: "none",
+    filterType: "organization",
+    description: "Board approval votes (routes only)",
+  },
+
   // ========== Spaces (docs/spec-spaces.md): routes only, no policy ==========
   {
     collection: "hoa_space_types",

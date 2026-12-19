@@ -14,7 +14,7 @@
  *               `projects` grant, a `projects` helper), on an approved idea
  *               (`canStartProject`). A `feedback`-only helper links instead.
  *
- * Then sets the idea's `project`. The idea's status does not change: Done is
+ * Then sets the idea's `project` (and its passed board approval's). The idea's status does not change: Done is
  * set by hand. Refused: a hidden idea (409 `hidden`), an idea whose linked
  * project still exists (409 `already_linked`; deleting the project clears the
  * link, SET NULL), an idea not yet approved (409 `not_approved`).
@@ -28,6 +28,7 @@ import { ideaProjectDraft } from "#core/shared/ideas/loop";
 import { refId } from "#core/shared/ideas/records";
 import { ideaParam, ideasOrgId, loadIdeaAs, requireRunsIdeas, textField } from "#core/server/utils/idea-reads";
 import { oneLinkAtATime } from "#core/server/utils/idea-loop";
+import { ideaApprovalsSpec } from "#core/server/utils/board-approvals";
 import { createProject } from "#core/server/utils/project-create";
 
 export default defineEventHandler(async (event) => {
@@ -35,7 +36,7 @@ export default defineEventHandler(async (event) => {
   const ideaId = ideaParam(event);
   const orgId = await ideasOrgId({ orgId: raw?.orgId, slug: raw?.slug });
   const projectId = textField(raw?.projectId) || null;
-  const extra: Record<string, BatchSpec> = {};
+  const extra: Record<string, BatchSpec> = { approvals: ideaApprovalsSpec(orgId, ideaId) };
   if (projectId) {
     extra.link_project = { collection: "hoa_projects", filter: { id: { _eq: projectId }, organization: { _eq: orgId } }, fields: ["id", "title", "status"], limit: 1 };
   }
@@ -77,12 +78,19 @@ export default defineEventHandler(async (event) => {
   }
   if (!canStartProject(idea, viewer, true)) throw notApproved("starting");
 
+  const approval = rows.approvals?.find((a: any) => a.status === "passed" && !a.project?.id);
+
   return oneLinkAtATime(ideaId, "project", async () => {
     const created: any = await createProject(orgId, ideaProjectDraft(idea), access.userId || userId);
     const id = String(created?.id ?? "");
     if (!id) throw createError({ statusCode: 502, statusMessage: "Couldn't create the project. Try again." });
     try {
       await link(id);
+      if (approval) {
+        const directus = getTypedDirectus();
+        await directus.request(updateItem("hoa_projects" as any, id, { decision: refId(idea.decision), board_approval: approval.id } as any, { fields: ["id"] } as any));
+        await directus.request(updateItem("hoa_board_approvals" as any, approval.id, { project: id } as any, { fields: ["id"] } as any));
+      }
     } catch (e) {
       // An unlinked project is one nobody asked for: take it back.
       console.error("[ideas/project] link failed; removing the project:", (e as Error)?.message);
