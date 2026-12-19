@@ -701,3 +701,49 @@ html.theme-app :is(.bg-destructive\/10, .bg-destructive\/15, .bg-destructive\/20
 html.theme-app :is(.bg-primary\/10, .bg-primary\/15, .bg-primary\/20).text-primary {
 	color: color-mix(in srgb, var(--primary) 75%, var(--theme-text-primary));
 }
+
+/* =============================================================================
+   Focus edge on fields, light
+   -----------------------------------------------------------------------------
+   A focused field draws a 1px edge in the community colour plus a soft 3px halo
+   (earnest-ui.css .glass-field:focus, .field-underline, select, SelectTrigger).
+   The edge was the hue at 50% lightness and half strength: on a light field
+   that is 2.40:1 for 1033 Lenox's red and 1.11:1 for a yellow, short of the
+   3:1 a focus indicator needs. In light it is now solid and at 30% lightness:
+   9.35:1 for red, 3.34:1 at the worst hue (yellow). Dark keeps its own values.
+============================================================================= */
+html.theme-app {
+	--glass-focus-l: 30%;
+	--glass-focus-edge: 1;
+}
+html.theme-app.dark {
+	--glass-focus-l: 50%;
+	--glass-focus-edge: 0.5;
+}
+
+/* =============================================================================
+   Switches when off, light
+   -----------------------------------------------------------------------------
+   The stock switch (ui/switch, left untouched) paints its off track in
+   `--input`, a border tone: on a light page that is 1.21:1, and the white knob
+   on it 1.15:1, so an off switch nearly disappears. Every switch in the app is
+   an AppSwitch, so the off track is darkened here, light only: 3.82:1 on a
+   white card, 3.59:1 on the page, and the knob 3.59:1 on the track. Dark
+   keeps --input.
+============================================================================= */
+html.theme-app .app-switch > [data-slot="switch"][data-state="unchecked"] {
+	background-color: color-mix(in srgb, var(--theme-text-muted) 80%, var(--theme-bg-primary));
+}
+html.theme-app.dark .app-switch > [data-slot="switch"][data-state="unchecked"] {
+	background-color: var(--input);
+}
+
+/* Checkboxes when off, light: the same story as the switches. The stock box
+   (ui/checkbox, left untouched) draws its edge in `--input`, 1.22:1 on a white
+   card; it takes the switch's off tone, 3.82:1. Dark keeps --input. */
+html.theme-app [data-slot="checkbox"][data-state="unchecked"] {
+	border-color: color-mix(in srgb, var(--theme-text-muted) 80%, var(--theme-bg-primary));
+}
+html.theme-app.dark [data-slot="checkbox"][data-state="unchecked"] {
+	border-color: var(--input);
+}
