@@ -314,10 +314,10 @@ export function paymentsLaunch(org: PaymentsLaunchOrg | null | undefined, rows: 
       .join(" · ");
   } else if (marks.no_old_balances) balanceWords = `No old balances · ${markedWords("no_old_balances")}`;
   else balanceWords = "Add them, or say there are none";
-  // What each owner owed on the first day comes in with the homes import (its
-  // balance columns, on Setup's Building page), not on the opening page, which
-  // is the bank's and the funds' side.
-  step("balances", "Balances on your first day", balancesDone, balanceWords, "/admin/settings/building", "no_old_balances");
+  // What each owner owed on the first day: before the books open it comes in with the homes import
+  // (its balance columns, on Setup's Building page); once they are open, the opening page has its
+  // own "Balances on your first day" (Add Balances, from an import or a list) for the board to approve.
+  step("balances", "Balances on your first day", balancesDone, balanceWords, start ? "/admin/payments/opening#first-day-balances" : "/admin/settings/building", "no_old_balances");
   const balances = steps.at(-1)!;
   if (waiting.length || posted.length) balances.canMark = false;
 

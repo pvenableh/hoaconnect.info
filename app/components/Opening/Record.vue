@@ -9,6 +9,7 @@
 -->
 <script setup lang="ts">
 import { toast } from "vue-sonner";
+import { dayBefore } from "#core/shared/money/opening";
 import { centsUsd, errorText, fileUrl, longDay, STATUS_LABEL, STATUS_TONE, type OpeningAdjustmentRow, type OpeningAnswer } from "./opening";
 
 const props = defineProps<{ orgId: string; record: OpeningAnswer; /** A row keeps saving until this lands. */ reread: () => Promise<unknown> }>();
@@ -70,7 +71,8 @@ const canWithdraw = (a: OpeningAdjustmentRow) => a.status === "proposed" && (a.m
 
     <div class="grid gap-6 lg:grid-cols-2">
       <section class="ios-card p-4 sm:p-6 space-y-3">
-        <h2 class="type-card t-text">Bank statements, {{ record.startDate ? longDay(record.startDate) : "" }}</h2>
+        <!-- The statements are the day before the start, as the setup named them (Setup.vue). -->
+        <h2 class="type-card t-text">Bank statements, {{ record.startDate ? longDay(dayBefore(record.startDate)) : "" }}</h2>
         <ul class="divide-y divide-black/[0.06] dark:divide-white/[0.08] text-sm">
           <li v-for="(l, i) in record.statementLines" :key="i" class="flex items-center justify-between gap-3 py-2">
             <span class="t-text truncate">{{ l.label || "Account" }}<span v-if="l.mask" class="t-text-muted"> ··{{ l.mask }}</span></span>

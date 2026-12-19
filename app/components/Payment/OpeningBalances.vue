@@ -22,10 +22,17 @@ const start = computed(() => (props.record.startDate ? longDay(props.record.star
 onMounted(() => {
   if (canAdd.value && route.query.balances) sheetOpen.value = true;
 });
+
+// The go-live list's "Balances on your first day" links here (#first-day-balances). The page
+// draws this after its read, too late for the router's own scroll, so the section scrolls itself.
+const root = ref<HTMLElement | null>(null);
+onMounted(() => {
+  if (window.location.hash === "#first-day-balances") nextTick(() => root.value?.scrollIntoView({ block: "start" }));
+});
 </script>
 
 <template>
-  <section class="ios-card p-4 sm:p-6 space-y-3" data-testid="opening-balances">
+  <section id="first-day-balances" ref="root" class="ios-card p-4 sm:p-6 space-y-3 scroll-mt-24" data-testid="opening-balances">
     <div class="flex flex-wrap items-start justify-between gap-3">
       <div class="space-y-1 min-w-0">
         <h2 class="type-card t-text">Balances on your first day</h2>

@@ -62,7 +62,7 @@ describe("paymentsLaunch — the whole list", () => {
       ["homes", "/admin/settings/building"],
       ["owned_since", "/admin/settings/building"],
       ["books", "/admin/payments/opening"],
-      ["balances", "/admin/settings/building"],
+      ["balances", "/admin/payments/opening#first-day-balances"],
       ["dues", "/admin/settings/dues"],
       ["fees", "/admin/settings/payments"],
       ["kit", "/admin/payments/launch"],
@@ -70,6 +70,11 @@ describe("paymentsLaunch — the whole list", () => {
       ["owners_invited", "/admin/members?tab=invite"],
       ["first_payment", "/admin/payments?tab=collections"],
     ]);
+  });
+
+  it("sends Balances to the homes import until the books are open, then to the opening page", () => {
+    expect(step("balances", { books_start_date: null }).path).toBe("/admin/settings/building");
+    expect(step("balances").path).toBe("/admin/payments/opening#first-day-balances");
   });
 
   it("is done with every required step, and says since when", () => {
