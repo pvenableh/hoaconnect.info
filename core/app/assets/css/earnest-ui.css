@@ -1680,6 +1680,13 @@ html[data-a11y-solid] .lg-edge::before {
 	background: var(--background);
 	border-bottom: 1px solid var(--theme-border-primary);
 }
+/* The stuck strip's ground still reaches up behind the bar, whose own steps
+   aside; without this the solid `inset: 0` above outranks it and the page shows
+   through under the bar. (The media query loses to the strip's rule already.) */
+html.lite .app-strip.lg-edge::before,
+html[data-a11y-solid] .app-strip.lg-edge::before {
+	top: calc(-1 * var(--app-nav-h, 4rem) - 2rem);
+}
 
 /* P5: menus, popovers, selects, tooltips. Concentric on one scale: the pane is
    24 with 8 padding, so its items are 16 (inner = outer - padding). Reached by
