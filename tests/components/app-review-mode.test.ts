@@ -6,6 +6,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
 import { defineComponent, h, nextTick, onBeforeUnmount, onMounted, onUnmounted, useId } from "vue";
 import CardStack from "~/components/App/CardStack.vue";
+import { EmptyStandIn as AppEmptyState } from "../helpers/stand-ins";
 
 vi.stubGlobal("onMounted", onMounted);
 vi.stubGlobal("onBeforeUnmount", onBeforeUnmount);
@@ -31,12 +32,6 @@ const AppButton = defineComponent({
   inheritAttrs: false,
   setup(_, { slots, attrs }) {
     return () => h("button", { type: "button", ...attrs }, slots.default?.());
-  },
-});
-const AppEmptyState = defineComponent({
-  props: { title: String, icon: String },
-  setup(props, { slots }) {
-    return () => h("div", { "data-default-empty": "" }, [h("p", props.title), slots.actions?.()]);
   },
 });
 const Icon = defineComponent({ setup: () => () => h("i") });
@@ -150,9 +145,9 @@ describe("AppReviewMode", () => {
     await w.setProps({ items: [] });
     await flushPromises();
     expect(dialog()).not.toBeNull();
-    expect($("[data-default-empty]")!.textContent).toContain("All done");
+    expect($("[data-empty]")!.textContent).toContain("All done");
     expect($("[data-testid=review-mode-progress]")!.textContent).toBe("All done");
-    ($("[data-default-empty] button") as HTMLElement).click();
+    ($("[data-empty] button") as HTMLElement).click();
     await flushPromises();
     expect(dialog()).toBeNull();
   });
