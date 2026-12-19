@@ -9,6 +9,7 @@ import { flushPromises, mount } from "@vue/test-utils";
 import { computed, defineComponent, h, onMounted, resolveComponent } from "vue";
 import { yearSummary, type PastBankRow } from "#core/shared/bank/past-summary";
 import { compareOldRecords } from "#core/shared/bank/old-records";
+import { EmptyStandIn } from "../helpers/stand-ins";
 
 vi.mock("vue-sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.stubGlobal("formatCalendarDay", (d: string | null) => d ?? "");
@@ -53,7 +54,7 @@ const AppInput = defineComponent({
   setup: (p, { attrs, emit }) => () => h("input", { ...attrs, value: p.modelValue ?? "", onInput: (e: Event) => emit("update:modelValue", (e.target as HTMLInputElement).value) }),
 });
 const AppStatusDot = defineComponent({ props: ["label"], setup: (p) => () => h("span", p.label) });
-const global = { components: { PastBooksAmount: Amount, AppButton, AppTextarea, AppBottomSheet, AppStatusDot, AppInput, AppEmptyState: pass(), Label: pass("label"), DateInput: AppInput } };
+const global = { components: { PastBooksAmount: Amount, AppButton, AppTextarea, AppBottomSheet, AppStatusDot, AppInput, AppEmptyState: EmptyStandIn, Label: pass("label"), DateInput: AppInput } };
 
 /** The worksheet's reread, which the editors wait for before they close. */
 const reread = vi.fn(async () => {});

@@ -10,7 +10,7 @@ import { flushPromises, mount } from "@vue/test-utils";
 import { defineComponent, h, ref, resolveComponent } from "vue";
 import { readFileSync, readdirSync } from "node:fs";
 import { resolve } from "node:path";
-import { SegmentedStandIn } from "../helpers/stand-ins";
+import { SegmentedStandIn, EmptyStandIn } from "../helpers/stand-ins";
 
 vi.mock("vue-sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.stubGlobal("resolveComponent", resolveComponent);
@@ -27,7 +27,7 @@ const { default: AppGroupedRow } = await import("../../app/components/App/Groupe
 const pass = (tag = "div") => defineComponent({ inheritAttrs: false, setup: (_, { slots, attrs }) => () => h(tag, attrs, slots.default?.()) });
 const AppButton = defineComponent({ inheritAttrs: false, setup: (_, { slots, attrs }) => () => h("button", { type: "button", ...attrs }, slots.default?.()) });
 const AppGroupedList = defineComponent({ inheritAttrs: false, props: ["as"], setup: (p, { slots, attrs }) => () => h(p.as || "div", attrs, slots.default?.()) });
-const components = { AppButton, AppGroupedList, AppGroupedRow, AppEmptyState: pass(), Icon: pass("i"), AppSegmentedControl: SegmentedStandIn };
+const components = { AppButton, AppGroupedList, AppGroupedRow, AppEmptyState: EmptyStandIn, Icon: pass("i"), AppSegmentedControl: SegmentedStandIn };
 
 const payment = (id: string, name: string, amount: number, receivedOn: string) => ({
   id, memberName: name, amount, receivedOn, method: "check", reference: `10${id}`, offline: true, status: "succeeded", allocations: [],

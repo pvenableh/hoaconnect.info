@@ -9,6 +9,7 @@ import AppGroupedList from "../../app/components/App/GroupedList.vue";
 import AppGroupedField from "../../app/components/App/GroupedField.vue";
 import AppGroupedRow from "../../app/components/App/GroupedRow.vue";
 import type { AccountLine, MyAccount } from "#core/shared/money/my-account";
+import { StatusDotStandIn } from "../helpers/stand-ins";
 
 vi.stubGlobal("resolveComponent", resolveComponent);
 vi.stubGlobal("navigateTo", vi.fn());
@@ -41,7 +42,7 @@ const mountIt = (props: Record<string, unknown>) =>
     global: {
       components: { AppGroupedList, AppGroupedRow, AppGroupedField },
       stubs: {
-        AppFilterSheet: FilterSheet, AppEmptyState: Empty, AppButton: Button, AppDataTable: stub, AppStatusDot: true, Icon: true,
+        AppFilterSheet: FilterSheet, AppEmptyState: Empty, AppButton: Button, AppDataTable: stub, AppStatusDot: StatusDotStandIn, Icon: true,
         NuxtLink: { props: ["to"], template: '<a :href="to"><slot /></a>' },
       },
     },

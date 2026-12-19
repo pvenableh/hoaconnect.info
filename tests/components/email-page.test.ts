@@ -10,6 +10,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
 import { defineComponent, h, ref, resolveComponent, Suspense, watch } from "vue";
 import { deliveredRate, emailPhoneMeta, unschedulePayload } from "#core/shared/email/list-phone";
+import { EmptyStandIn } from "../helpers/stand-ins";
 
 const toastCalls: { msg: string; opts: any }[] = [];
 vi.mock("vue-sonner", () => ({
@@ -105,7 +106,7 @@ async function mountPage() {
       components: {
         PageContainer: pass(), AppPageHeader, AppButton, AppTabLine, AppSwipeRow, AppSwipeList, AppGroupedRow, AppSplitButton,
         AppGroupedList: pass(), AppCard: pass(), CardTitle: pass(), CardDescription: pass(), AppStatBand: pass(), AppStatCard: pass(),
-        AppEmptyState: pass(), WidgetRowSkeleton: pass(), AppDropdownMenuContent: pass(), Icon: pass("i"), NuxtLink: pass("a"),
+        AppEmptyState: EmptyStandIn, WidgetRowSkeleton: pass(), AppDropdownMenuContent: pass(), Icon: pass("i"), NuxtLink: pass("a"),
         Dialog: pass(), AppDialogContent: pass(), Alert: pass(), AlertTitle: pass(), AlertDescription: pass(),
       },
     },

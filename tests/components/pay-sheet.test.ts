@@ -16,6 +16,7 @@ import { ORDER_RULES, type ApplyOrder } from "#core/shared/funds/allocate";
 import AppGroupedList from "../../app/components/App/GroupedList.vue";
 import AppGroupedField from "../../app/components/App/GroupedField.vue";
 import AppGroupedRow from "../../app/components/App/GroupedRow.vue";
+import { EmptyStandIn } from "../helpers/stand-ins";
 
 vi.stubGlobal("resolveComponent", resolveComponent);
 vi.stubGlobal("onMounted", onMounted);
@@ -143,7 +144,7 @@ async function open(props: Record<string, unknown> = {}) {
   const w = mount(PaySheet, {
     props: { open: true, ...props },
     global: {
-      components: { AppSwitch, AppBottomSheet, AppInput, AppGroupedList, AppGroupedField, AppGroupedRow, AppButton: pass("button"), AppEmptyState: pass(), PaymentMethods: Methods, PaymentStripeCard, PaymentTestModeBand: pass(), PaymentWalletButtons: pass() },
+      components: { AppSwitch, AppBottomSheet, AppInput, AppGroupedList, AppGroupedField, AppGroupedRow, AppButton: pass("button"), AppEmptyState: EmptyStandIn, PaymentMethods: Methods, PaymentStripeCard, PaymentTestModeBand: pass(), PaymentWalletButtons: pass() },
       stubs: { NuxtLink: pass("a"), Icon: pass("i") },
     },
   });
@@ -533,7 +534,7 @@ describe("a payment plan from the pay sheet (spec-payment-plans §8.1)", () => {
     const w = mount(PaySheet, {
       props: { open: true, ...props },
       global: {
-        components: { AppSwitch, AppBottomSheet, AppInput, AppGroupedList, AppGroupedField, AppGroupedRow, AppButton: pass("button"), AppEmptyState: pass(), PaymentMethods: Methods, PaymentStripeCard, PaymentTestModeBand: pass(), PaymentWalletButtons: pass(), PaymentPlanAskSheet: PlanAsk },
+        components: { AppSwitch, AppBottomSheet, AppInput, AppGroupedList, AppGroupedField, AppGroupedRow, AppButton: pass("button"), AppEmptyState: EmptyStandIn, PaymentMethods: Methods, PaymentStripeCard, PaymentTestModeBand: pass(), PaymentWalletButtons: pass(), PaymentPlanAskSheet: PlanAsk },
         stubs: { NuxtLink: pass("a"), Icon: pass("i") },
       },
     });

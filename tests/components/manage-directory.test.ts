@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { mount } from "@vue/test-utils";
 import { defineComponent, h, nextTick, resolveComponent } from "vue";
 import { directoryGroups, directoryRow } from "../../app/components/ManageDirectory/directory-rows";
+import { EmptyStandIn } from "../helpers/stand-ins";
 
 vi.stubGlobal("resolveComponent", resolveComponent);
 
@@ -43,7 +44,7 @@ const mountIt = (props: Record<string, any> = {}) =>
   mount(Lookup, {
     props: { members, ...props },
     global: {
-      components: { AppAzList, AppGroupedList, AppGroupedRow, AppGroupedField, AppContactActions, AppBottomSheet, AppButton, AppInput, Icon: pass("i"), AppEmptyState: pass() },
+      components: { AppAzList, AppGroupedList, AppGroupedRow, AppGroupedField, AppContactActions, AppBottomSheet, AppButton, AppInput, Icon: pass("i"), AppEmptyState: EmptyStandIn },
     },
   });
 

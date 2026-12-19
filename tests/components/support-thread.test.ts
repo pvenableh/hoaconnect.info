@@ -7,6 +7,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
 import { Suspense, defineComponent, h, ref } from "vue";
+import { EmptyStandIn } from "../helpers/stand-ins";
 
 vi.mock("vue-sonner", () => ({ toast: Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn() }) }));
 
@@ -55,7 +56,7 @@ const mountPage = async () => {
       components: {
         PageContainer: pass(),
         AppPageHeader,
-        AppEmptyState: pass(),
+        AppEmptyState: EmptyStandIn,
         AppTextarea,
         AppButton: pass("button"),
         Label: pass("label"),

@@ -13,6 +13,7 @@ import { defineComponent, h, ref } from "vue";
 import { inTab, initialsOf, initialsOfName, orderQueue, pastSla, queueAge, tabCounts } from "#core/shared/requests/queue";
 import { closeTargetOf, planClose } from "#core/shared/requests/managed";
 import { assigneesFrom } from "#core/server/utils/request-assignees";
+import { EmptyStandIn } from "../helpers/stand-ins";
 
 const toastCalls: { msg: string; opts: any }[] = [];
 const success = vi.fn();
@@ -182,7 +183,7 @@ describe("RequestList as the staff queue", () => {
         selecting: true,
         selected: new Set(["r1"]),
       },
-      global: { components: { NuxtLink, AppSwipeRow, AppSwipeList: pass("ul"), AppStatusDot, Icon: pass("i"), Checkbox: pass("input"), AppEmptyState: pass("div"), WidgetRowSkeleton: pass("div") } },
+      global: { components: { NuxtLink, AppSwipeRow, AppSwipeList: pass("ul"), AppStatusDot, Icon: pass("i"), Checkbox: pass("input"), AppEmptyState: EmptyStandIn, WidgetRowSkeleton: pass("div") } },
     });
     const rows = w.findAll("li");
     expect(rows.map((r) => [r.attributes("data-leading"), r.attributes("data-trailing")])).toEqual([

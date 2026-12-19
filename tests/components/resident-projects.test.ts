@@ -14,6 +14,7 @@ import {
   projectTone,
   timelineWindow,
 } from "../../core/shared/projects/resident-view";
+import { EmptyStandIn } from "../helpers/stand-ins";
 
 const today = "2026-12-11";
 
@@ -110,7 +111,7 @@ async function mountPage(Page: any) {
     global: {
       components: {
         PageContainer: pass(), AppPageHeader, AppGroupedList, AppGroupedRow, AppGroupedField, AppButton,
-        AppEmptyState: pass(), NuxtLink: pass("a"), Icon: pass("i"), CommentsCommentThread,
+        AppEmptyState: EmptyStandIn, NuxtLink: pass("a"), Icon: pass("i"), CommentsCommentThread,
       },
     },
   });

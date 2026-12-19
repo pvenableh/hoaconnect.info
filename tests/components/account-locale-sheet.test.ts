@@ -13,6 +13,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
 import { defineComponent, h, onMounted, ref } from "vue";
 import { useAccountAppPrefs } from "#core/app/composables/useHomeTiles";
+import { GroupedFieldStandIn, PageHeaderStandIn } from "../helpers/stand-ins";
 
 vi.mock("vue-sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 const pass = (tag = "div") => defineComponent({ inheritAttrs: false, setup: (_, { slots, attrs }) => () => h(tag, attrs, slots.default?.()) });
@@ -53,7 +54,7 @@ async function mountPage() {
   const w = mount(AccountPage, {
     global: {
       components: {
-        PageContainer: pass(), AppPageHeader: pass("header"), AppGroupedList: pass(), AppGroupedRow, AppGroupedField: pass(),
+        PageContainer: pass(), AppPageHeader: PageHeaderStandIn, AppGroupedList: pass(), AppGroupedRow, AppGroupedField: GroupedFieldStandIn,
         AppBottomSheet, AppButton, AppInput: pass("input"), AppSwitch: pass(), AppAppearanceSettings: pass(), Icon: pass("i"),
       },
     },

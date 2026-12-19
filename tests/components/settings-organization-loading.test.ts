@@ -5,7 +5,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
 import { defineComponent, h, onMounted, ref, Suspense } from "vue";
-import { TabLineStandIn } from "../helpers/stand-ins";
+import { TabLineStandIn, PageHeaderStandIn } from "../helpers/stand-ins";
 
 vi.mock("vue-sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
@@ -26,7 +26,7 @@ async function mountPage() {
   const w = mount(defineComponent({ setup: () => () => h(Suspense, null, { default: () => h(Page) }) }), {
     global: {
       components: { PageContainer: pass, AppButton: pass, AppTabPanels: pass },
-      stubs: { Icon: true, AppPageHeader: true, AppTabLine: TabLineStandIn, SettingsOrganizationInfoForm: true },
+      stubs: { Icon: true, AppPageHeader: PageHeaderStandIn, AppTabLine: TabLineStandIn, SettingsOrganizationInfoForm: true },
     },
   });
   await flushPromises();

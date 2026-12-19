@@ -8,6 +8,7 @@ import { computed, defineComponent, h, onMounted, ref, Suspense } from "vue";
 import MeetingMinutesPage from "../../app/components/pages/MeetingMinutesPage.vue";
 import MeetingPaperView from "../../app/components/MeetingPaperView.vue";
 import MeetingPaperItems from "../../app/components/MeetingPaperItems.vue";
+import { EmptyStandIn, PageHeaderStandIn, StatusDotStandIn } from "../helpers/stand-ins";
 
 const meeting = ref<Record<string, unknown>>({ id: "m1", title: "Board meeting", quorum: "met" });
 const blocks = [{ id: "p", type: "paragraph", text: "The meeting opened at 7." }];
@@ -39,7 +40,7 @@ const pass = (tag = "div") => defineComponent({ inheritAttrs: false, setup: (_, 
 async function mountPage() {
   const w = mount(defineComponent({ setup: () => () => h(Suspense, null, { default: () => h(MeetingMinutesPage, { meetingId: "m1" }) }) }), {
     global: {
-      components: { PageContainer: pass(), AppPageHeader: pass("header"), AppEmptyState: pass(), AppStatusDot: pass("i"), AppButton: pass("button"), Icon: pass("i"), AppDeskOnly: pass(), AppEditingPresence: defineComponent({ props: { others: { type: Array, default: () => [] } }, setup: (p: any) => () => h("p", { "data-testid": "presence" }, p.others.map((o: any) => o.name).join(", ")) }), MeetingPaperView, MeetingPaperItems },
+      components: { PageContainer: pass(), AppPageHeader: PageHeaderStandIn, AppEmptyState: EmptyStandIn, AppStatusDot: StatusDotStandIn, AppButton: pass("button"), Icon: pass("i"), AppDeskOnly: pass(), AppEditingPresence: defineComponent({ props: { others: { type: Array, default: () => [] } }, setup: (p: any) => () => h("p", { "data-testid": "presence" }, p.others.map((o: any) => o.name).join(", ")) }), MeetingPaperView, MeetingPaperItems },
       stubs: { MeetingPaperApproveSheet: true, MeetingPaperSignSheet: true, MeetingPaperPostSheet: true },
     },
   });

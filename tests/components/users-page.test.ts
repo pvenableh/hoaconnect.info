@@ -9,7 +9,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
 import { defineComponent, h, ref, resolveComponent, Suspense } from "vue";
-import { TabLineStandIn } from "../helpers/stand-ins";
+import { TabLineStandIn, StatusDotStandIn } from "../helpers/stand-ins";
 
 vi.mock("vue-sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
@@ -94,7 +94,7 @@ async function mountPage() {
       components: {
         PageContainer: pass(), AppPageHeader, AppGroupedList, AppButton, AppBottomSheet, AppAzList, AppGroupedRow, AppGroupedField,
         UsersLinkAccountSheet, AppInput: field("input"), AppTextarea: field("textarea"), AppCard: pass(), CardTitle: pass(), CardDescription: pass(),
-        AppTabLine: TabLineStandIn, AppTabPanels: pass(), AppStatusDot: pass("span"), Icon: pass("i"), Label: pass("label"), NuxtLink: pass("a"),
+        AppTabLine: TabLineStandIn, AppTabPanels: pass(), AppStatusDot: StatusDotStandIn, Icon: pass("i"), Label: pass("label"), NuxtLink: pass("a"),
         DropdownMenu: pass(), DropdownMenuTrigger: pass(), AppDropdownMenuContent: pass(), DropdownMenuItem: pass(), DropdownMenuSeparator: pass(),
         Alert: pass(), AlertTitle: pass(), AlertDescription: pass(),
       },

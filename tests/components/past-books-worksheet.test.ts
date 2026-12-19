@@ -9,6 +9,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import { defineComponent, h, ref, resolveComponent, shallowRef, Suspense, useId } from "vue";
+import { EmptyStandIn } from "../helpers/stand-ins";
 
 const toast = vi.hoisted(() => Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }));
 vi.mock("vue-sonner", () => ({ toast }));
@@ -152,7 +153,7 @@ async function open() {
       components: {
         PastBooksRow: Row, PastBooksLineEditor: LineEditor, PastBooksReview: Review, PastBooksSummary: stub("summary"), PastBooksHomes: stub("homes"), PastBooksFigureSheet: stub("figure"), PastBooksStatementAccounts: stub("statements"), PastBooksUploadSheet: stub("upload"), PastBooksRates: stub("rates"),
         PageContainer: pass(), AppPageHeader, AppButton, AppInput, AppCombobox, AppTabLine, AppFilterSheet, AppBottomSheet, AppStatusDot,
-        AppEmptyState: pass(), Label: pass("label"), Icon: pass("i"), NuxtLink: pass("a"),
+        AppEmptyState: EmptyStandIn, Label: pass("label"), Icon: pass("i"), NuxtLink: pass("a"),
       },
     },
   });

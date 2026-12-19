@@ -15,6 +15,7 @@ import {
   canAskToWaive, canEditCharge, canMoveCharge, canWithdrawCharge, chargeStatusClass, chargeStatusLabel, chargeStatusTone,
   chargeMemberName, chargeCurrency, isOpenCharge, pendingLabel, CHARGE_TYPE_LABEL,
 } from "#core/app/composables/useChargesResource";
+import { EmptyStandIn } from "../helpers/stand-ins";
 
 vi.stubGlobal("resolveComponent", resolveComponent);
 // The composable's pure helpers are auto-imported in the app; here they are globals.
@@ -66,7 +67,7 @@ async function mountPanel(id = "c1") {
     global: {
       config: { globalProperties: { chargeStatusClass, chargeStatusLabel, chargeStatusTone, pendingLabel, chargeMemberName, chargeCurrency } as any },
       components: {
-        AppSlideOverShell: Shell, AppGroupedList: pass("div"), AppGroupedRow, AppGroupedField, AppButton: pass("button"), AppEmptyState: pass(), Icon: pass("i"),
+        AppSlideOverShell: Shell, AppGroupedList: pass("div"), AppGroupedRow, AppGroupedField, AppButton: pass("button"), AppEmptyState: EmptyStandIn, Icon: pass("i"),
         ReceivablesRecordPaymentSheet: Sheet("record-sheet"), PaymentChargeCorrectionSheet: Sheet("correction-sheet"),
       },
       stubs: { NuxtLink: pass("a") },

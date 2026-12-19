@@ -13,6 +13,7 @@ import { unitGroupKey, unitGroups, unitMatches, latest } from "../../app/compone
 import AppDeskOnly from "../../app/components/App/DeskOnly.vue";
 import { useDeskLink } from "../../core/app/composables/useDeskLink";
 import { useSaveGuard } from "#core/app/composables/useSaveGuard";
+import { EmptyStandIn } from "../helpers/stand-ins";
 vi.stubGlobal("useEditingPresence", () => ({ others: ref([]) }));
 vi.stubGlobal("useSaveGuard", useSaveGuard);
 
@@ -116,7 +117,7 @@ async function mountPage(Page: any) {
         PageContainer: pass(), AppPageHeader, AppGroupedList, AppGroupedField, AppButton, AppInput, Icon: pass("i"),
         NuxtLink: defineComponent({ props: ["to"], setup: (p, { slots, attrs }) => () => h("a", { ...attrs, href: p.to }, slots.default?.()) }),
         AppAzList, AppGroupedRow, AppContactActions, UnitsUnitRecordList, UnitsBulkAddSheet, AppRecordTile,
-        AppSummaryStrip: pass(), AppEmptyState: pass(), AppBottomSheet: none, Label: pass("label"),
+        AppSummaryStrip: pass(), AppEmptyState: EmptyStandIn, AppBottomSheet: none, Label: pass("label"),
         BankPaymentNames: none, SpacesSpaceAssignSheet: none, UnitsEndOwnershipSheet: none, AppDropdownMenuContent: none,
         UnitsHomeMoney: defineComponent({ setup: () => () => h("section", { "aria-label": "Money on this home", "data-testid": "unit-money" }) }), UnitsPetForm: none, UnitsVehicleForm: none, UnitsLeaseForm: none,
       },

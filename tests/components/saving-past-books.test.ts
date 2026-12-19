@@ -9,6 +9,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import { defineComponent, h, onMounted, resolveComponent } from "vue";
 import AppButton from "~/components/App/Button.vue";
+import { EmptyStandIn, StatusDotStandIn } from "../helpers/stand-ins";
 
 vi.mock("vue-sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.stubGlobal("formatCalendarDay", (d: string | null) => d ?? "");
@@ -58,7 +59,9 @@ const Field = defineComponent({
 const AppBottomSheet = defineComponent({ props: ["open"], setup: (p, { slots }) => () => (p.open ? h("section", { "data-saving-scope": "" }, [slots.default?.(), slots.footer?.()]) : null) });
 const components = {
   AppButton, AppInput: Field, AppTextarea: Field, DateInput: Field, AppBottomSheet,
-  ...Object.fromEntries(["AppEmptyState", "AppStatusDot", "Label", "Icon", "NuxtLink", "PastBooksAmount", "PaymentEarlierYear"].map((n) => [n, pass()])),
+  AppEmptyState: EmptyStandIn,
+  AppStatusDot: StatusDotStandIn,
+  ...Object.fromEntries(["Label", "Icon", "NuxtLink", "PastBooksAmount", "PaymentEarlierYear"].map((n) => [n, pass()])),
 };
 async function show(load: () => Promise<{ default: unknown }>, props: Record<string, unknown>) {
   const w = mount((await load()).default as any, { props, attachTo: document.body, global: { components } }) as VueWrapper;

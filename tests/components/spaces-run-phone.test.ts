@@ -13,6 +13,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import AppDeskOnly from "../../app/components/App/DeskOnly.vue";
 import { useDeskLink } from "../../core/app/composables/useDeskLink";
+import { EmptyStandIn } from "../helpers/stand-ins";
 
 vi.mock("vue-sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
@@ -78,7 +79,7 @@ async function mountPage() {
     global: {
       components: { AppDeskOnly,
         PageContainer: pass(), AppPageHeader, AppTabLine, AppButton, AppInput: pass("input"), AppDataTable, AppFilterSheet,
-        AppEmptyState: pass(), Icon: pass("i"), Label: pass("label"), Select: pass(), AppSelectTrigger: pass(), SelectValue: pass(),
+        AppEmptyState: EmptyStandIn, Icon: pass("i"), Label: pass("label"), Select: pass(), AppSelectTrigger: pass(), SelectValue: pass(),
         AppSelectContent: pass(), SelectItem: pass(), SpacesSpaceStatusChip: defineComponent({ props: ["status"], setup: (p) => () => h("span", { class: "dot" }, p.status) }),
         SpacesSpaceSheet, SpacesSpaceAddSheet: pass(), SpacesSpaceAssignSheet: pass(), SpacesSpaceMapSettingsSheet: pass(),
         SpacesSpaceTypesEditor: pass(), NuxtLink: pass("a"),

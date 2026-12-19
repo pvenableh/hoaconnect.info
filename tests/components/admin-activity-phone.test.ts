@@ -9,6 +9,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
 import { defineComponent, h, ref, Suspense } from "vue";
+import { EmptyStandIn } from "../helpers/stand-ins";
 
 vi.mock("@unovis/vue", () => ({ VisXYContainer: {}, VisLine: {}, VisAxis: {}, VisArea: {} }));
 vi.mock("~/components/ui/chart", () => ({ ChartContainer: {} }));
@@ -83,7 +84,7 @@ async function mountPage() {
     global: {
       components: {
         AppPageHeader, AppSegmentedControl, AppFilterSheet, AppPhoneFold, AppDataTable,
-        AppEmptyState: pass(), AppStatBand: pass(), AppStatCard: defineComponent({ props: ["label", "value"], setup: (p) => () => h("div", { class: "stat" }, `${p.label} ${p.value}`) }),
+        AppEmptyState: EmptyStandIn, AppStatBand: pass(), AppStatCard: defineComponent({ props: ["label", "value"], setup: (p) => () => h("div", { class: "stat" }, `${p.label} ${p.value}`) }),
         AppCard: pass(), CardTitle: pass(), CardDescription: pass(), CardContent: pass(), ClientOnly: pass(),
         AppGroupedList: pass(), AppGroupedRow: defineComponent({ props: ["title", "trailing"], setup: (p) => () => h("div", { class: "top" }, p.title) }),
         Icon: pass("i"),

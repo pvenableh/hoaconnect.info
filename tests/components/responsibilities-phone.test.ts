@@ -13,7 +13,7 @@ import { flushPromises, mount } from "@vue/test-utils";
 import { defineComponent, h, reactive, ref, resolveComponent, Suspense } from "vue";
 import AppDeskOnly from "../../app/components/App/DeskOnly.vue";
 import { useDeskLink } from "../../core/app/composables/useDeskLink";
-import { TabLineStandIn } from "../helpers/stand-ins";
+import { TabLineStandIn, EmptyStandIn } from "../helpers/stand-ins";
 
 vi.mock("vue-sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }));
 
@@ -158,7 +158,7 @@ const AppSlideOverShell = defineComponent({
 
 const components = { AppDeskOnly,
   PageContainer: pass(), AppPageHeader, AppResourceIndex, AppButton, AppStatusDot, AppBottomSheet, AppGroupedList, AppGroupedField, AppGroupedRow,
-  AppTabLine: TabLineStandIn, AppEmptyState: pass(), AppStatBand: pass(), AppCountUp: pass("span"), AppDropTarget: pass("span"),
+  AppTabLine: TabLineStandIn, AppEmptyState: EmptyStandIn, AppStatBand: pass(), AppCountUp: pass("span"), AppDropTarget: pass("span"),
   ResponsibilitiesFocusBar: pass(), ResponsibilitiesVisibilityMenu: pass(), ResponsibilitiesMapSlider: pass(),
   ResponsibilitiesMap: pass("figure"), ResponsibilitiesJobForm: pass(), ResponsibilitiesHolderChips: pass("span"),
   ResponsibilitiesHolderForm, ResponsibilitiesHolderCorrectForm: pass(), ResponsibilitiesRowMore, AppSlideOverShell,

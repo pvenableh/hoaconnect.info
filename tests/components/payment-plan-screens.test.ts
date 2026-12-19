@@ -9,6 +9,7 @@ import { flushPromises, mount } from "@vue/test-utils";
 import { defineComponent, h, onBeforeUnmount, onMounted, ref, resolveComponent, shallowRef } from "vue";
 import { planInstallments } from "#core/shared/billing/payment-plan";
 import type { PlanView } from "#core/shared/billing/payment-plan-run";
+import { EmptyStandIn } from "../helpers/stand-ins";
 
 vi.mock("vue-sonner", () => ({ toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() } }));
 vi.mock("#core/app/composables/useShortcuts", () => ({ useShortcuts: () => {} }));
@@ -124,7 +125,7 @@ const { default: WhoPaid } = await import("../../app/components/Payment/WhoPaid.
 const components = {
   AppButton, AppBottomSheet, AppSwitch, AppGroupedRow, AppGroupedList: pass("ul"), AppStatusDot, Icon: pass("i"), DateInput: field("input"), AppInput: field("input"),
   AppTextarea: field("textarea"), PaymentPlanSchedule: PlanSchedule, PaymentPlanCard: PlanCard, PaymentPlanAskSheet: PlanAskSheet, PaymentAutopaySheet: Autopay,
-  AppSegmentedControl, AppTabLine, AppEmptyState: pass(), Checkbox: pass("input"), DropdownMenu: pass(), DropdownMenuTrigger: pass(), DropdownMenuItem: AppButton,
+  AppSegmentedControl, AppTabLine, AppEmptyState: EmptyStandIn, Checkbox: pass("input"), DropdownMenu: pass(), DropdownMenuTrigger: pass(), DropdownMenuItem: AppButton,
   AppDropdownMenuContent: pass(), Dialog: pass(), DialogContent: pass(), DialogHeader: pass(), DialogTitle: pass(), DialogDescription: pass(), Label: pass("label"),
   PaymentWhoPaid: WhoPaid, AppSelectionBar: pass(), PaymentWillPost: pass(), PaymentHouseholdPayLink: pass(), PaymentRemindSheet: pass(), PaymentCreditSheet: pass(),
   PaymentDeskStatementSheet: pass(), PaymentDeskAskSheet: pass(), ReceivablesRecordPaymentSheet: pass(),

@@ -41,3 +41,49 @@ export const SegmentedStandIn = choices("div", false);
 
 /** AppTabLine, labels and counts drawn. */
 export const TabLineStandIn = choices("nav", true);
+
+/**
+ * AppEmptyState, title and description drawn (and any actions slot). Same
+ * `data-empty` marker the older blank stubs carried, so a query still finds it.
+ */
+export const emptyStandIn = (tag = "div") => defineComponent({
+  inheritAttrs: false,
+  props: ["title", "description", "icon", "variant", "steps", "footnote", "size", "compact"],
+  setup: (p, { attrs, slots }) => () =>
+    h(tag, { ...attrs, "data-empty": "" }, [
+      h("p", { class: "empty-title" }, p.title),
+      p.description ? h("p", { class: "empty-description" }, p.description) : null,
+      slots.actions?.(),
+      slots.default?.(),
+    ]),
+});
+
+export const EmptyStandIn = emptyStandIn();
+
+/** AppStatusDot: the tone as `data-tone`, the label drawn. */
+export const StatusDotStandIn = defineComponent({
+  inheritAttrs: false,
+  props: ["tone", "label"],
+  setup: (p, { attrs }) => () => h("span", { ...attrs, "data-tone": p.tone }, p.label),
+});
+
+/** AppPageHeader: the title drawn, then any actions and default slot. */
+export const PageHeaderStandIn = defineComponent({
+  inheritAttrs: false,
+  props: ["title", "eyebrow", "description", "backTo", "backLabel", "primary", "more", "facts", "tabs"],
+  setup: (p, { attrs, slots }) => () =>
+    h("header", attrs, [
+      p.title ? h("h1", p.title) : null,
+      p.description ? h("p", p.description) : null,
+      slots.actions?.(),
+      slots.default?.(),
+    ]),
+});
+
+/** AppGroupedField: the label and value drawn, as "label: value". */
+export const GroupedFieldStandIn = defineComponent({
+  inheritAttrs: false,
+  props: ["label", "value", "mono", "strong"],
+  setup: (p, { attrs }) => () =>
+    h("div", { ...attrs, "data-field": p.label }, [p.label, ": ", p.value == null ? "" : String(p.value)]),
+});

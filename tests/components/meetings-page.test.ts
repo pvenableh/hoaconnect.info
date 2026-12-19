@@ -10,6 +10,7 @@ import MeetingsPage from "../../app/components/pages/MeetingsPage.vue";
 import MeetingPaperView from "../../app/components/MeetingPaperView.vue";
 import MeetingPaperItems from "../../app/components/MeetingPaperItems.vue";
 import MeetingPaperApproveSheet from "../../app/components/MeetingPaper/ApproveSheet.vue";
+import { EmptyStandIn, PageHeaderStandIn } from "../helpers/stand-ins";
 
 const year = new Date().getFullYear();
 const meetings = [
@@ -47,8 +48,8 @@ async function mountPage(tab = "upcoming") {
   const w = mount(defineComponent({ setup: () => () => h(Suspense, null, { default: () => h(MeetingsPage) }) }), {
     global: {
       components: {
-        PageContainer: pass(), AppPageHeader: pass("header"), AppGroupedList: defineComponent({ props: ["as"], setup: (p, { slots }) => () => h(p.as ?? "div", slots.default?.()) }),
-        AppBottomSheet, HomeRsvp, AppButton, Icon: pass("i"), AppEmptyState: pass(), NuxtLink: pass("a"), MeetingPaperView, MeetingPaperItems, MeetingPaperApproveSheet, DateInput: pass(),
+        PageContainer: pass(), AppPageHeader: PageHeaderStandIn, AppGroupedList: defineComponent({ props: ["as"], setup: (p, { slots }) => () => h(p.as ?? "div", slots.default?.()) }),
+        AppBottomSheet, HomeRsvp, AppButton, Icon: pass("i"), AppEmptyState: EmptyStandIn, NuxtLink: pass("a"), MeetingPaperView, MeetingPaperItems, MeetingPaperApproveSheet, DateInput: pass(),
       },
     },
   });

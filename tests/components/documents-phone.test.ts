@@ -13,7 +13,7 @@ import { flushPromises, mount } from "@vue/test-utils";
 import { defineComponent, h, onMounted, ref, resolveComponent, Suspense } from "vue";
 import AppDeskOnly from "../../app/components/App/DeskOnly.vue";
 import { useDeskLink } from "../../core/app/composables/useDeskLink";
-import { SegmentedStandIn, TabLineStandIn } from "../helpers/stand-ins";
+import { SegmentedStandIn, TabLineStandIn, EmptyStandIn } from "../helpers/stand-ins";
 
 vi.mock("vue-sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn(), loading: vi.fn() }) }));
 // The canvas work is fitPhoto's own (photo-upload.test.ts); here only what the form does with its answer.
@@ -120,7 +120,7 @@ async function mountPage() {
         DocumentsUploadOneForm, AppTabLine: TabLineStandIn, AppTabPanels: pass(), AppFilterSheet: pass(), AppSegmentedControl: SegmentedStandIn,
         DocumentsCategoryManager: pass(), DocumentsDocumentCategoryView: pass(), DocumentsBatchDocumentUpload: pass(),
         DocumentsDocumentBatchEdit: pass(), TreeNode: defineComponent({ setup: () => () => h("div", { "data-testid": "tree" }) }),
-        AppEmptyState: pass(), TooltipProvider: pass(), Tooltip: pass(), TooltipTrigger: pass(), AppTooltipContent: pass(),
+        AppEmptyState: EmptyStandIn, TooltipProvider: pass(), Tooltip: pass(), TooltipTrigger: pass(), AppTooltipContent: pass(),
         DropdownMenu: pass(), DropdownMenuTrigger: pass(), AppDropdownMenuContent: pass(), DropdownMenuItem, DropdownMenuSeparator: pass("hr"),
         Label: pass("label"), AppInput: field, AppCard: pass(), CardContent: pass(), Icon: pass("i"), NuxtLink: pass("a"),
       },

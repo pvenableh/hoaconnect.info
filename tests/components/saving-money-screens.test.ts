@@ -10,7 +10,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import { defineComponent, h, onBeforeUnmount, onMounted, ref, Suspense, watch, type Ref } from "vue";
 import AppButton from "~/components/App/Button.vue";
-import { SegmentedStandIn, TabLineStandIn } from "../helpers/stand-ins";
+import { SegmentedStandIn, TabLineStandIn, EmptyStandIn, GroupedFieldStandIn, PageHeaderStandIn, StatusDotStandIn } from "../helpers/stand-ins";
 
 const toast = vi.hoisted(() => Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn(), warning: vi.fn() }));
 vi.mock("vue-sonner", () => ({ toast }));
@@ -96,7 +96,11 @@ const AppSwitch = defineComponent({
 const AppBottomSheet = defineComponent({ props: ["open", "title"], setup: (p, { slots }) => () => (p.open ? h("section", { class: "sheet" }, [slots.default?.(), slots.footer?.()]) : null) });
 const components = {
   AppButton, AppSwitch, AppBottomSheet, DropdownMenuItem: Item,
-  ...Object.fromEntries(["PageContainer", "AppPageHeader", "AppGroupedList", "AppGroupedRow", "AppGroupedField", "DropdownMenu", "DropdownMenuTrigger", "AppDropdownMenuContent", "AppEmptyState", "AppStatusDot", "AppDeskOnly", "Label", "Icon", "NuxtLink"].map((n) => [n, pass()])),
+  AppEmptyState: EmptyStandIn,
+  AppStatusDot: StatusDotStandIn,
+  AppPageHeader: PageHeaderStandIn,
+  AppGroupedField: GroupedFieldStandIn,
+  ...Object.fromEntries(["PageContainer", "AppGroupedList", "AppGroupedRow", "DropdownMenu", "DropdownMenuTrigger", "AppDropdownMenuContent", "AppDeskOnly", "Label", "Icon", "NuxtLink"].map((n) => [n, pass()])),
   AppTabLine: TabLineStandIn,
   AppSegmentedControl: SegmentedStandIn,
 };

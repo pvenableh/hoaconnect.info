@@ -13,6 +13,7 @@ import { flushPromises, mount } from "@vue/test-utils";
 import { defineComponent, h, onBeforeUnmount, onMounted, resolveComponent } from "vue";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { EmptyStandIn } from "../helpers/stand-ins";
 
 vi.mock("vue-sonner", () => ({ toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() } }));
 
@@ -121,7 +122,7 @@ const AppTabLine = defineComponent({
 
 const components = {
   AppGroupedList, AppGroupedRow, AppButton, AppBottomSheet, AppSelectionBar, AppTabLine, AppInput: field, AppTextarea: field,
-  AppEmptyState: pass(), Label: pass("label"), Icon: pass("i"), Dialog: pass(), DialogContent: pass(), DialogHeader: pass(),
+  AppEmptyState: EmptyStandIn, Label: pass("label"), Icon: pass("i"), Dialog: pass(), DialogContent: pass(), DialogHeader: pass(),
   DialogTitle: pass(), DialogDescription: pass(),
   PaymentWhoPaid: WhoPaid, PaymentRemindSheet: RemindSheet, PaymentDeskStatementSheet: pass(), ReceivablesRecordPaymentSheet: RecordSheet,
 };

@@ -10,6 +10,7 @@ import { flushPromises, mount } from "@vue/test-utils";
 import { defineComponent, h, ref, resolveComponent, Suspense } from "vue";
 import AppDeskOnly from "../../app/components/App/DeskOnly.vue";
 import { useDeskLink } from "../../core/app/composables/useDeskLink";
+import { EmptyStandIn } from "../helpers/stand-ins";
 
 vi.mock("vue-sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }));
 
@@ -52,7 +53,7 @@ async function mountPage() {
     global: {
       components: { AppDeskOnly,
         PageContainer: pass(), CommunicationsTabs: pass(), AppPageHeader, AppGroupedList, AppGroupedRow, AppButton, AppBottomSheet,
-        AppEmptyState: pass(), Icon: pass("i"), NuxtLink: pass("a"), AppDialogContent: pass(),
+        AppEmptyState: EmptyStandIn, Icon: pass("i"), NuxtLink: pass("a"), AppDialogContent: pass(),
         Dialog: pass(), DialogHeader: pass(), DialogTitle: pass(), DialogDescription: pass(), DialogFooter: pass(),
       },
     },
