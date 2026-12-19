@@ -464,6 +464,13 @@ select,
 		outline: 1px solid var(--theme-text-muted) !important;
 		outline-offset: -1px !important;
 	}
+	/* Not the muted role on glass: inside `.lg` it resolves to primary (P1's
+	   text mapping), which drew a white ring round the rail and the top
+	   capsules in dark mode. Primary at 55% is a grey edge in either mode, and
+	   follows the adaptive ink (`.lg--over-*`). */
+	.lg {
+		outline-color: var(--lg-edge-contrast) !important;
+	}
 	.ios-card {
 		outline: 1px solid var(--theme-border-secondary);
 		outline-offset: -1px;
@@ -1390,6 +1397,9 @@ html.theme-app [data-sonner-toast][data-styled='true']:not([data-rich-colors='tr
 .lg {
 	--lg-fill: var(--lg-fill-regular);
 	--lg-blur: var(--lg-blur-regular);
+	/* The Increase Contrast / Solid edge. Declared on `.lg` so it resolves
+	   against the pane's own primary (which `.lg--over-*` swaps). */
+	--lg-edge-contrast: color-mix(in srgb, var(--theme-text-primary) 55%, transparent);
 	--lg-rim: conic-gradient(from var(--lg-light), rgb(var(--lg-spec-rgb) / var(--lg-spec)) 0deg, transparent 50deg, rgb(var(--lg-shade)) 105deg, rgb(var(--lg-spec-rgb) / calc(var(--lg-spec) * 0.5)) 180deg, rgb(var(--lg-shade)) 255deg, transparent 310deg, rgb(var(--lg-spec-rgb) / var(--lg-spec)) 360deg);
 	--lg-glint-paint: radial-gradient(140px circle at var(--lg-lx) var(--lg-ly), rgb(var(--lg-spec-rgb) / var(--lg-glint)), transparent 70%);
 	isolation: isolate;
@@ -1529,7 +1539,7 @@ html.theme-app [data-sonner-toast][data-styled='true']:not([data-rich-colors='tr
 }
 @media (prefers-contrast: more) {
 	.lg {
-		outline: 1px solid var(--theme-text-muted);
+		outline: 1px solid var(--lg-edge-contrast);
 		outline-offset: -1px;
 	}
 	.lg::after {
