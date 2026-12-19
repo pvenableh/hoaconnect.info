@@ -25,10 +25,20 @@ import type { FollowNext } from "#core/shared/ai/follow-through";
 import { failureReason } from "#core/shared/failure-reason";
 import { appendDictated, dictationMessage } from "#core/shared/ai/speech-text";
 import { replyBlocks } from "#core/shared/ai/reply-format";
+import { FocusScope } from "reka-ui";
+import { DURATION, afterFirstFrame, prefersReducedMotion, transition as motionTransition } from "#core/shared/motion";
+import { pinRoot, recedeRoot, recedeState, releaseRoot, releaseRootAfter } from "#core/app/utils/page-recede";
 
-// Slide-over AI assistant — an ambient surface over the current page (mirrors
-// the Channels panel). It answers org-aware questions and drafts
-// communications and proposes actions, which a person approves. Mounted once in auth.vue.
+// The Assistant — a sheet over the current page. It answers org-aware
+// questions, drafts communications and proposes actions, which a person
+// approves. Mounted once in auth.vue.
+//
+// From 640px it is a floating glass card (~760 wide, min(86vh, 880px) tall)
+// over a page that recedes (scale 0.97, a light blur, a dim), so you feel where
+// you were without reading it; it rises from the control that opened it and
+// sinks back toward it. Below 640 it is a full-height bottom sheet with a
+// grabber over the bottom sheet's recede; drag it down to close. Done, Esc and
+// a click outside close it too. See the "Presentation" block below.
 const { available, askOn, reviewOn, isOpen, activeConversationId, close, setConversation, consumePendingPrompt, requestedView, consumeRequestedView } = useAiAssistant();
 
 // Synchronous selected-org state (same source the dashboard/composer use).
@@ -427,6 +437,201 @@ watch(askOn, (on) => {
   if (!on && isOpen.value && view.value !== "actions") close();
 });
 
+// ── Presentation: a sheet that rises from where it was opened ─────────────
+// The scrim and the card stay in the DOM for the whole leave (`present`), and
+// their pose flips by class (`shown`) after one frame, as the motion module's
+// overlay policy asks: a Vue <Transition> parked half-open in a background
+// tab, and its outer `v-if` removed the card before the inner leave ran, so
+// closing was a cut. Timeouts, not transitionend, for the same reason.
+const { isCompact } = useWidthClass();
+const present = ref(false);
+const shown = ref(false);
+const card = ref<HTMLElement | null>(null);
+/** The card's transform-origin: the opener's centre, in the card's own box. */
+const origin = ref<string | null>(null);
+const OPEN_MS = DURATION.panel;
+const CLOSE_MS = DURATION.base;
+let opener: HTMLElement | null = null;
+let leaveTimer: ReturnType<typeof setTimeout> | null = null;
+let cancelFrame: (() => void) | null = null;
+
+const want = computed(() => isOpen.value && available.value);
+watch(want, (on) => (on ? enter() : leave()));
+onMounted(() => {
+  if (want.value) enter();
+});
+
+async function enter() {
+  if (leaveTimer) clearTimeout(leaveTimer);
+  leaveTimer = null;
+  // What opened it: the Ask mark, ⌘K's field, the account menu's row.
+  const active = document.activeElement;
+  if (!present.value) opener = active instanceof HTMLElement && active !== document.body ? active : null;
+  const rect = opener?.getBoundingClientRect();
+  present.value = true;
+  await nextTick();
+  const el = card.value;
+  origin.value =
+    el && rect && rect.width && !isCompact.value
+      ? `${Math.round(rect.left + rect.width / 2 - el.offsetLeft)}px ${Math.round(rect.top + rect.height / 2 - el.offsetTop)}px`
+      : null;
+  recedePage();
+  cancelFrame?.();
+  cancelFrame = afterFirstFrame(() => {
+    shown.value = true;
+  });
+}
+
+function leave() {
+  if (!present.value) return;
+  cancelFrame?.();
+  cancelFrame = null;
+  dragY.value = 0;
+  dragging.value = false;
+  shown.value = false;
+  restorePage();
+  if (leaveTimer) clearTimeout(leaveTimer);
+  leaveTimer = setTimeout(() => {
+    leaveTimer = null;
+    present.value = false;
+    // Focus goes back to what opened it, if it is still there.
+    if (opener?.isConnected) opener.focus({ preventScroll: true });
+    opener = null;
+  }, CLOSE_MS + 20);
+}
+onBeforeUnmount(() => {
+  cancelFrame?.();
+  if (leaveTimer) clearTimeout(leaveTimer);
+  if (recedeState.owner === recedeKey) releaseRoot();
+});
+
+/** On a mouse, the composer takes focus; on touch the card does, so no keyboard jumps up. */
+function onMountAutoFocus(e: Event) {
+  e.preventDefault();
+  const fine = window.matchMedia?.("(pointer: fine)").matches;
+  const field = fine ? card.value?.querySelector<HTMLElement>("textarea:not([disabled])") : null;
+  (field ?? card.value)?.focus({ preventScroll: true });
+}
+
+// ── The page behind it recedes (core/app/utils/page-recede.ts) ─────────────
+// Card: scale 0.97 from the centre and a 6px blur, drawn once on the root (a
+// filter, not a backdrop-filter on the scrim, so the blur is not recomputed
+// over a scaling layer every frame). Sheet: the bottom sheet's pose, 0.94 from
+// the top with rounded corners, following the drag. No recede under reduced
+// motion or `html.lite`; no blur under reduced transparency or Solid glass.
+// Over a slide-over or another dialog it leaves the page alone, as the bottom
+// sheet does.
+const recedeKey = Symbol("assistant");
+let recedeMode: "card" | "sheet" = "card";
+const RECEDE_CARD_SCALE = 0.97;
+const RECEDE_CARD_BLUR_PX = 6;
+const RECEDE_SHEET_SCALE = 0.94;
+const RECEDE_SHEET_RADIUS_PX = 12;
+const RECEDE_SHEET_DROP = "(var(--safe-top, 0px) + 10px)";
+
+function recedeAllowed(): boolean {
+  if (prefersReducedMotion()) return false;
+  const html = document.documentElement;
+  if (html.classList.contains("lite")) return false;
+  const root = recedeRoot();
+  for (const el of document.querySelectorAll<HTMLElement>('[role="dialog"], [role="alertdialog"], [aria-modal="true"]')) {
+    if (el === card.value || root?.contains(el)) continue;
+    if (typeof el.checkVisibility === "function" && !el.checkVisibility()) continue;
+    // Leaving as this opens (⌘K's search hands its question over): not over the page.
+    if (el.closest('[data-state="closed"]')) continue;
+    return false;
+  }
+  return true;
+}
+function blurAllowed(): boolean {
+  if (document.documentElement.hasAttribute("data-a11y-solid")) return false;
+  return !window.matchMedia?.("(prefers-reduced-transparency: reduce)").matches;
+}
+
+/** progress 0 = fully receded, 1 = back at rest. */
+function applyRecede(root: HTMLElement, progress: number, transition: string) {
+  const k = Math.round((1 - Math.min(1, Math.max(0, progress))) * 1000) / 1000;
+  root.style.transition = transition;
+  if (recedeMode === "sheet") {
+    const scale = Math.round((1 - (1 - RECEDE_SHEET_SCALE) * k) * 10000) / 10000;
+    root.style.transform = `translate3d(0, calc(${k} * ${RECEDE_SHEET_DROP}), 0) scale(${scale})`;
+    root.style.borderRadius = `${RECEDE_SHEET_RADIUS_PX * k}px ${RECEDE_SHEET_RADIUS_PX * k}px 0 0`;
+  } else {
+    const scale = Math.round((1 - (1 - RECEDE_CARD_SCALE) * k) * 10000) / 10000;
+    root.style.transform = `scale(${scale})`;
+    root.style.filter = blurAllowed() && k > 0 ? `blur(${RECEDE_CARD_BLUR_PX * k}px)` : "";
+  }
+}
+const recedeTransition = (ms: number, easing: "spring" | "exit") =>
+  ["transform", "filter", "border-radius"].map((p) => motionTransition(p, ms, easing)).join(", ");
+
+function recedePage() {
+  if (recedeState.owner === recedeKey && !recedeState.closing) return;
+  if (!recedeAllowed()) return;
+  recedeMode = isCompact.value ? "sheet" : "card";
+  const pinned = pinRoot(recedeKey, recedeMode === "sheet" ? "50% 0" : "50% 50%");
+  if (!pinned) return;
+  if (pinned.fresh) {
+    applyRecede(pinned.root, 1, "none");
+    void pinned.root.offsetHeight; // commit the rest pose so the recede transitions from it
+  }
+  applyRecede(pinned.root, 0, recedeTransition(OPEN_MS, "spring"));
+}
+function restorePage() {
+  if (recedeState.owner !== recedeKey) return;
+  const root = recedeRoot();
+  if (!root) return releaseRoot();
+  applyRecede(root, 1, recedeTransition(CLOSE_MS, "exit"));
+  releaseRootAfter(CLOSE_MS);
+}
+
+// ── Drag down to close (the phone's sheet) ─────────────────────────────────
+// From the grabber or the header's empty space, not its buttons. Past a third
+// of the sheet or a quick flick it closes; short of that it springs back. The
+// page comes forward with it.
+const dragY = ref(0);
+const dragging = ref(false);
+let dragStart = 0;
+let dragLast = { y: 0, t: 0 };
+let dragVelocity = 0;
+function onDragStart(e: PointerEvent) {
+  if (!isCompact.value || !shown.value || e.button !== 0) return;
+  if ((e.target as HTMLElement).closest("button, a, input, textarea, [role='button']")) return;
+  dragging.value = true;
+  dragStart = e.clientY;
+  dragLast = { y: e.clientY, t: e.timeStamp };
+  dragVelocity = 0;
+  (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
+}
+function onDragMove(e: PointerEvent) {
+  if (!dragging.value) return;
+  dragY.value = Math.max(0, e.clientY - dragStart);
+  const dt = e.timeStamp - dragLast.t;
+  if (dt > 0) dragVelocity = (e.clientY - dragLast.y) / dt;
+  dragLast = { y: e.clientY, t: e.timeStamp };
+  const root = recedeRoot();
+  if (root && recedeState.owner === recedeKey) {
+    applyRecede(root, dragY.value / (card.value?.offsetHeight || window.innerHeight), "none");
+  }
+}
+function onDragEnd() {
+  if (!dragging.value) return;
+  dragging.value = false;
+  const height = card.value?.offsetHeight || window.innerHeight;
+  if (dragY.value > height / 3 || dragVelocity > 0.6) return close();
+  dragY.value = 0;
+  const root = recedeRoot();
+  if (root && recedeState.owner === recedeKey) applyRecede(root, 0, recedeTransition(OPEN_MS, "spring"));
+}
+const cardStyle = computed(() => ({
+  transformOrigin: origin.value ?? undefined,
+  transform: dragY.value ? `translate3d(0, ${dragY.value}px, 0)` : undefined,
+  transition: dragging.value ? "none" : undefined,
+}));
+const scrimStyle = computed(() => ({
+  opacity: dragY.value ? Math.max(0, 1 - dragY.value / 400) : undefined,
+}));
+
 // Esc closes the panel.
 const onKey = (e: KeyboardEvent) => {
   if (e.key === "Escape" && isOpen.value) close();
@@ -437,32 +642,45 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
 
 <template>
   <Teleport to="body">
-    <Transition
-      enter-active-class="transition-opacity duration-200"
-      leave-active-class="transition-opacity duration-150"
-      enter-from-class="opacity-0"
-      leave-to-class="opacity-0"
-    >
-      <div v-if="isOpen && available" class="fixed inset-0 z-[60]" role="dialog" aria-label="AI assistant">
-        <!-- Glass focus backdrop (the workspace frosts behind the takeover) -->
-        <div class="absolute inset-0 dialog-overlay-glass" @click="close" />
+      <div
+        v-if="present"
+        class="ai-sheet-layer"
+        :class="{ 'ai-sheet-layer--shown': shown, 'ai-sheet-layer--compact': isCompact }"
+        data-ai-sheet
+      >
+        <!-- The dim over the receding page; a click on it closes. -->
+        <div class="ai-sheet__scrim dialog-overlay-glass dialog-overlay-glass--dim" :style="scrimStyle" @click="close" />
 
-        <!-- Full-screen Focus takeover — a calm, centered surface (Earnest-style),
-             not a right-side sidebar. Rises + fades in. -->
-        <Transition
-          enter-active-class="transition duration-300 ease-out"
-          leave-active-class="transition duration-200 ease-in"
-          enter-from-class="opacity-0 scale-[0.985] translate-y-3"
-          leave-to-class="opacity-0 scale-[0.99]"
-          appear
-        >
-          <!-- allow-glass-chrome: the assistant is a panel over the page -->
+        <FocusScope as-child trapped loop @mount-auto-focus="onMountAutoFocus">
+          <!-- allow-glass-chrome: the assistant is a sheet over the page -->
           <aside
-            v-if="isOpen"
-            class="absolute inset-0 flex flex-col lg lg--thick"
+            ref="card"
+            class="ai-sheet lg lg--thick"
+            :class="{ 'ai-sheet--dragging': dragging }"
+            :style="cardStyle"
+            role="dialog"
+            aria-modal="true"
+            aria-label="AI assistant"
+            tabindex="-1"
           >
-            <!-- Header -->
-            <div class="flex items-center justify-between px-4 h-14 border-b t-border shrink-0">
+            <!-- The phone's grabber: drag down to close. -->
+            <div
+              v-if="isCompact"
+              class="ai-sheet__grabber"
+              aria-hidden="true"
+              @pointerdown="onDragStart"
+              @pointermove="onDragMove"
+              @pointerup="onDragEnd"
+              @pointercancel="onDragEnd"
+            />
+            <!-- Header — inside the card's width, so Done sits by the conversation. -->
+            <div
+              class="ai-sheet__header flex items-center justify-between px-4 h-14 border-b t-border shrink-0"
+              @pointerdown="onDragStart"
+              @pointermove="onDragMove"
+              @pointerup="onDragEnd"
+              @pointercancel="onDragEnd"
+            >
               <div class="flex items-center gap-2 min-w-0">
                 <!-- allow-raw-button: the shared chrome header circle (.header-pill) -->
                 <button
@@ -513,10 +731,19 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
                 <button v-if="askOn" class="header-pill" title="History" @click="view = view === 'list' ? 'chat' : 'list'">
                   <Icon name="lucide:history" class="w-4 h-4" />
                 </button>
-                <!-- allow-raw-button: the shared chrome header circle (.header-pill) -->
-                <button class="header-pill" title="Close" @click="close">
-                  <Icon name="lucide:x" class="w-4 h-4" />
-                </button>
+                <!-- iOS's sheet convention: a labelled Done, not a bare ✕. -->
+                <AppButton
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  class="ml-1 px-4"
+                  title="Close (Esc)"
+                  aria-keyshortcuts="Escape"
+                  data-ai-done
+                  @click="close"
+                >
+                  Done
+                </AppButton>
               </div>
             </div>
 
@@ -643,11 +870,14 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
                   :class="m.role === 'user' ? 'justify-end' : 'justify-start'"
                 >
                   <div
-                    class="max-w-[85%] rounded-2xl px-3.5 py-2 text-sm whitespace-pre-wrap break-words"
+                    class="relative max-w-[85%] rounded-2xl px-3.5 py-2 text-sm whitespace-pre-wrap break-words"
                     :class="m.role === 'user'
                       ? 'bg-[var(--theme-accent-primary)] text-white'
                       : 't-bg-subtle t-text'"
                   >
+                    <!-- Got it, here it comes: the reply's first words have arrived
+                         (useAiChat holds them one beat after this lands). Decoration. -->
+                    <span v-if="m.role === 'user' && m.received" class="ai-received lg" aria-hidden="true" data-ai-received>👍</span>
                     <template v-if="m.content">
                       <!-- User text stays plain. Assistant text is read into paragraphs,
                            lists, bold and [Title §section] citation chips
@@ -876,13 +1106,150 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
               </AppDialogContent>
             </Dialog>
           </aside>
-        </Transition>
+        </FocusScope>
       </div>
-    </Transition>
   </Teleport>
 </template>
 
 <style scoped>
+/* ── The sheet ──────────────────────────────────────────────────────────────
+   Layer: fixed over everything, the card centred in it. Closed pose by
+   default; `--shown` is the open pose. Each rule carries the transition used
+   on the way INTO its state: open on the spring over --motion-panel, close on
+   the exit curve over --motion-base. */
+.ai-sheet-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+}
+.ai-sheet__scrim {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity var(--motion-base, 240ms) var(--ease-exit);
+}
+.ai-sheet-layer--shown .ai-sheet__scrim {
+  opacity: 1;
+  transition: opacity var(--motion-panel, 460ms) var(--spring);
+}
+.ai-sheet {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: min(760px, 100%);
+  height: min(86vh, 880px);
+  border-radius: 1.75rem;
+  overflow: hidden;
+  outline: none;
+  opacity: 0;
+  transform: scale(0.86);
+  transition:
+    opacity var(--motion-base, 240ms) var(--ease-exit),
+    transform var(--motion-base, 240ms) var(--ease-exit);
+}
+.ai-sheet-layer--shown .ai-sheet {
+  opacity: 1;
+  transform: none;
+  transition:
+    opacity var(--motion-base, 240ms) ease,
+    transform var(--motion-panel, 460ms) var(--spring);
+}
+/* iOS's continuous corner, as `.ios-card` draws it (that class is for cards
+   inside a surface; this is the surface). */
+@supports (corner-shape: superellipse(1.5)) {
+  .ai-sheet {
+    corner-shape: superellipse(1.5);
+  }
+}
+/* Phone: a full-height bottom sheet under a sliver of the receded page. */
+.ai-sheet-layer--compact {
+  place-items: end stretch;
+  padding: calc(var(--safe-top, 0px) + 0.75rem) 0 0;
+}
+.ai-sheet-layer--compact .ai-sheet {
+  width: 100%;
+  height: 100%;
+  border-radius: 1.25rem 1.25rem 0 0;
+  opacity: 1;
+  transform: translate3d(0, 100%, 0);
+  padding-bottom: var(--safe-bottom, 0px);
+}
+.ai-sheet-layer--compact.ai-sheet-layer--shown .ai-sheet {
+  transform: none;
+}
+.ai-sheet--dragging {
+  transition: none !important;
+}
+.ai-sheet__grabber {
+  flex: none;
+  height: 1.25rem;
+  display: grid;
+  place-items: center;
+  touch-action: none;
+  cursor: grab;
+}
+.ai-sheet__grabber::before {
+  content: "";
+  width: 2.25rem;
+  height: 0.3125rem;
+  border-radius: 999px;
+  background: var(--theme-text-tertiary);
+  opacity: 0.5;
+}
+.ai-sheet-layer--compact .ai-sheet__header {
+  touch-action: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ai-sheet,
+  .ai-sheet-layer--shown .ai-sheet,
+  .ai-sheet-layer--compact .ai-sheet {
+    transform: none;
+    transition: opacity var(--motion-fade, 150ms) ease;
+  }
+  .ai-sheet-layer--compact .ai-sheet {
+    opacity: 0;
+  }
+  .ai-sheet-layer--compact.ai-sheet-layer--shown .ai-sheet {
+    opacity: 1;
+  }
+}
+
+/* The 👍 tapback: a small glass circle over the bubble's bottom corner,
+   springing in. It stays on the message afterwards. */
+.ai-received {
+  position: absolute;
+  left: -0.625rem;
+  bottom: -0.625rem;
+  display: grid;
+  place-items: center;
+  width: 1.625rem;
+  height: 1.625rem;
+  border-radius: 999px;
+  font-size: 0.8125rem;
+  line-height: 1;
+  white-space: normal;
+  animation: ai-received-in var(--motion-panel, 460ms) var(--spring-bounce);
+  pointer-events: none;
+}
+@keyframes ai-received-in {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ai-received {
+    animation: none;
+  }
+}
+
 /* Cross-fade + gentle vertical drift between the panel's body states
    (chat ↔ history ↔ unconfigured). mode="out-in" so one settles before the
    next arrives. Honors reduced-motion. */

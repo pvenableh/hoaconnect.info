@@ -5,15 +5,10 @@
 const openSheets: symbol[] = [];
 
 // The page recede (plan-home-hybrid (b), owner decision vii). One app root,
-// so one owner at a time: the first sheet that recedes it. A nested sheet
-// opened over it leaves the root alone; a sheet that opens while the owner is
-// still leaving takes the root over mid-flight instead of waiting.
-const recedeState: {
-  owner: symbol | null;
-  scroll: number;
-  closing: ReturnType<typeof setTimeout> | null;
-  shifted: HTMLElement[];
-} = { owner: null, scroll: 0, closing: null, shifted: [] };
+// so one owner at a time (core/app/utils/page-recede.ts, shared with the
+// Assistant): the first surface that recedes it. A nested sheet opened over it
+// leaves the root alone; a sheet that opens while the owner is still leaving
+// takes the root over mid-flight instead of waiting.
 </script>
 
 <script setup lang="ts">
@@ -60,6 +55,7 @@ const recedeState: {
  * so once it ends the inline transform (the drag) governs.
  */
 import { FocusScope } from "reka-ui";
+import { pinRoot, recedeRoot, recedeState, releaseRoot, releaseRootAfter } from "#core/app/utils/page-recede";
 import {
   SHEET_LARGE_VH,
   SHEET_MEDIUM_SLACK,
@@ -519,18 +515,7 @@ const sheetStyle = computed(() => {
 // dragged down the page comes forward in proportion, so a dismissing pull
 // hands the screen back continuously.
 //
-// WHAT RECEDES: `#__nuxt`, the Nuxt root. The sheet is teleported to <body>, a
-// sibling of it, so the sheet never scales with the page (checked on open;
-// if a sheet ever renders inside the root, it does not recede).
-//
-// WHY THE ROOT IS PINNED: a transform makes the root the containing block of
-// every `position: fixed` descendant (the tab bar, the dock). With the window
-// scrolled, those would jump to the top/bottom of the whole document. So for
-// as long as it recedes, the root becomes a viewport-sized fixed box
-// (overflow hidden) and its children are shifted up by the scroll offset with
-// `top` (not a transform, which would capture the fixed bars again). The page
-// looks the same, its fixed bars stay put, the window cannot scroll behind the
-// sheet, and the scroll position is restored when the inline styles go.
+// What recedes, and why the root is pinned while it does: page-recede.ts.
 //
 // Off: dialog presentation, wide screens, `recede=false`, reduced motion and
 // `html.lite` (one large layer scaling is what a low-end phone feels).
@@ -538,23 +523,8 @@ const RECEDE_SCALE = 0.94;
 const RECEDE_RADIUS_PX = 12;
 const RECEDE_DROP = "(var(--safe-top, 0px) + 10px)";
 const RECEDE_CLOSE_MS = 200;
-const ROOT_PROPS = [
-  "position",
-  "inset",
-  "overflow",
-  "transform",
-  "transform-origin",
-  "border-radius",
-  "transition",
-  "will-change",
-] as const;
 
 const receding = ref(false);
-
-function recedeRoot(): HTMLElement | null {
-  if (typeof document === "undefined") return null;
-  return document.getElementById("__nuxt");
-}
 
 function recedeAllowed() {
   if (!props.recede || asDialog.value || !isCompact.value) return false;
@@ -599,49 +569,20 @@ function recedeTransition(ms: number, easing: "spring" | "springOut") {
 
 function startRecede() {
   if (!recedeAllowed()) return;
-  const root = recedeRoot();
-  if (!root) return;
-  if (recedeState.owner && !recedeState.closing) return; // a sheet under this one owns it
-  if (recedeState.closing) {
-    // The previous owner is still leaving: take the pinned root over as it is.
-    clearTimeout(recedeState.closing);
-    recedeState.closing = null;
-  } else {
-    // Pin first, at rest, with no transition; the page looks unchanged.
-    recedeState.scroll = window.scrollY || 0;
-    root.style.position = "fixed";
-    root.style.inset = "0";
-    root.style.overflow = "hidden";
-    root.style.transformOrigin = "50% 0";
-    root.style.willChange = "transform";
-    recedeState.shifted = [...root.children].filter((c): c is HTMLElement => c instanceof HTMLElement);
-    for (const child of recedeState.shifted) {
-      child.style.position = "relative";
-      child.style.top = `${-recedeState.scroll}px`;
-    }
+  const pinned = pinRoot(sheetKey); // null: a sheet under this one owns it
+  if (!pinned) return;
+  const { root, fresh } = pinned;
+  if (fresh) {
+    // Pinned at rest, with no transition; the page looks unchanged.
     applyRecede(root, 1, "none");
     void root.offsetHeight; // commit the rest pose so the recede transitions from it
   }
-  recedeState.owner = sheetKey;
   receding.value = true;
   applyRecede(root, 0, recedeTransition(SNAP_MS, "spring"));
 }
 
 /** Drop every inline style the recede wrote and give the window its scroll back. */
-function clearRecede() {
-  const root = recedeRoot();
-  if (recedeState.closing) clearTimeout(recedeState.closing);
-  recedeState.closing = null;
-  if (root) for (const prop of ROOT_PROPS) root.style.removeProperty(prop);
-  for (const child of recedeState.shifted) {
-    child.style.removeProperty("position");
-    child.style.removeProperty("top");
-  }
-  recedeState.shifted = [];
-  if (recedeState.scroll > 0) window.scrollTo(0, recedeState.scroll);
-  recedeState.scroll = 0;
-  recedeState.owner = null;
-}
+const clearRecede = releaseRoot;
 
 /** Bring the page forward, then clear once the transition has played. */
 function endRecede(immediately = false) {
@@ -651,8 +592,7 @@ function endRecede(immediately = false) {
   const root = recedeRoot();
   if (immediately || !root) return clearRecede();
   applyRecede(root, 1, recedeTransition(RECEDE_CLOSE_MS, "springOut"));
-  // A timeout, not transitionend: that never fires in a background tab.
-  recedeState.closing = setTimeout(clearRecede, RECEDE_CLOSE_MS + 20);
+  releaseRootAfter(RECEDE_CLOSE_MS);
 }
 
 // The sheet must not be inside what recedes. Teleport to <body> guarantees it;

@@ -44,6 +44,13 @@ export const DURATION = {
   panel: 460,
   /** What a slide becomes under reduced motion. The one duration that does not collapse. */
   fade: 150,
+  /**
+   * The Assistant's nod: from the 👍 landing on a sent message to the reply's
+   * first words showing (the first chunk is held, not dropped). A script timer,
+   * so reduced motion keeps the order with a shorter beat, `fade`, rather than
+   * the CSS twin's 1ms (useAiChat). Tune it here.
+   */
+  beat: 300,
 } as const;
 
 export type EasingName = keyof typeof EASING;
@@ -64,6 +71,7 @@ export const DURATION_VARS: Record<DurationName, string> = {
   page: "--motion-page",
   panel: "--motion-panel",
   fade: "--motion-fade",
+  beat: "--motion-beat",
 };
 
 /**

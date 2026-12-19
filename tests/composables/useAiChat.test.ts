@@ -77,3 +77,72 @@ describe("send, with a carried note", () => {
     expect(res.credits).toBe(3);
   });
 });
+
+describe("the nod before the answer (👍, then a beat)", () => {
+  /** A stream the test feeds frame by frame. */
+  function controlledStream() {
+    let push!: (f: object) => void;
+    let end!: () => void;
+    const body = new ReadableStream<Uint8Array>({
+      start(c) {
+        const enc = new TextEncoder();
+        push = (f) => c.enqueue(enc.encode(`data: ${JSON.stringify(f)}\n\n`));
+        end = () => c.close();
+      },
+    });
+    vi.stubGlobal("fetch", async () => ({ ok: true, body }));
+    return { push: (f: object) => push(f), end: () => end() };
+  }
+  const tick = (ms = 0) => new Promise((r) => setTimeout(r, ms));
+
+  it("thumbs the question on the first chunk, holds the words a beat, and loses none", async () => {
+    const { DURATION } = await import("#core/shared/motion");
+    const s = controlledStream();
+    const chat = (await load())(ref("org-1"));
+    const sent = chat.send("When are dues due?");
+    await tick();
+    const asked = chat.messages.value[0]!;
+    const reply = chat.messages.value[1]!;
+    // Sent, nothing back yet: no 👍.
+    expect(asked.received).toBeFalsy();
+
+    s.push({ type: "meta", conversationId: "c1" });
+    s.push({ type: "delta", text: "On the " });
+    await tick(10);
+    expect(asked.received).toBe(true);
+    s.push({ type: "delta", text: "first." });
+    await tick(10);
+    // Inside the beat: the reply has not started showing.
+    expect(reply.content).toBe("");
+
+    await tick(DURATION.beat);
+    expect(reply.content).toBe("On the first.");
+    s.push({ type: "done", credits: 1, balanceCredits: 9 });
+    s.end();
+    await sent;
+    expect(reply.content).toBe("On the first.");
+    expect(reply.pending).toBe(false);
+  });
+
+  it("gives no 👍 to a message whose reply failed before it began", async () => {
+    vi.stubGlobal("fetch", async () => ({ ok: false, status: 503, body: null, json: async () => ({ error: "off" }) }));
+    const chat = (await load())(ref("org-1"));
+    await expect(chat.send("Hi")).rejects.toThrow();
+    expect(chat.messages.value).toHaveLength(1);
+    expect(chat.messages.value[0]!.received).toBeFalsy();
+  });
+
+  it("keeps the 👍 on answered messages when a conversation is reopened", async () => {
+    vi.stubGlobal("$fetch", async () => ({
+      conversation: { id: "c1" },
+      messages: [
+        { id: "1", role: "user", content: "Hi" },
+        { id: "2", role: "assistant", content: "Hello" },
+        { id: "3", role: "user", content: "Unanswered" },
+      ],
+    }));
+    const chat = (await load())(ref("org-1"));
+    await chat.loadConversation("c1");
+    expect(chat.messages.value.map((m) => !!m.received)).toEqual([true, false, false]);
+  });
+});

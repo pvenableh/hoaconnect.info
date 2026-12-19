@@ -76,6 +76,7 @@
   --motion-page: 300ms;
   --motion-panel: 460ms;
   --motion-fade: 150ms;
+  --motion-beat: 300ms;
   /* The CSS twin of core/shared/motion — keep the two in step
      (tests/shared/motion-tokens.test.ts fails on drift).
      iOS view-controller push curve (Framework7's spring) + sheet settle, a
@@ -129,6 +130,7 @@
     --motion-base: 1ms;
     --motion-page: 1ms;
     --motion-panel: 1ms;
+    --motion-beat: 1ms;
   }
 }
 

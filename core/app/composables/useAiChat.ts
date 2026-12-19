@@ -1,3 +1,4 @@
+import { DURATION, prefersReducedMotion } from "#core/shared/motion";
 // useAiChat — client state for the contextual AI assistant: the active
 // conversation, its turns, the streaming consumer for POST /api/ai/chat, and
 // the resume list. All money/metering lives server-side; this reads the stream
@@ -32,6 +33,8 @@ export interface ChatMessage {
   offline?: boolean;
   /** What the assistant remembered or forgot in this reply, each with its own Undo. */
   memories?: MemoryReceiptData[];
+  /** A person's message the reply has started answering: the panel's 👍 tapback. */
+  received?: boolean;
 }
 
 export interface ConversationSummary {
@@ -111,11 +114,14 @@ export function useAiChat(orgId: Ref<string | null | undefined>) {
         messages: { id: string; role: "user" | "assistant"; content?: string | null; model?: string | null }[];
       }>("/api/ai/messages", { query: { orgId: orgId.value, conversationId: id } });
       conversationId.value = res.conversation.id;
-      messages.value = (res.messages || []).map((m) => ({
+      const rows = res.messages || [];
+      messages.value = rows.map((m, i) => ({
         id: m.id,
         role: m.role,
         content: String(m.content ?? ""),
         ...(m.role === "assistant" && isRecordsModel(m.model) ? { source: "records" as const } : {}),
+        // The 👍 stays on a message once a reply has answered it, reopened or not.
+        ...(m.role === "user" && rows[i + 1]?.role === "assistant" ? { received: true } : {}),
       }));
     } catch {
       // Unknown/foreign conversation — start fresh rather than error.
@@ -139,9 +145,36 @@ export function useAiChat(orgId: Ref<string | null | undefined>) {
     if (!trimmed) return { credits: 0, balanceCredits: 0, actions: [] };
 
     if (!opts.route) messages.value.push({ role: "user", content: trimmed });
+    // The message this reply answers ("Ask anyway" re-asks an earlier one).
+    const asked = [...messages.value].reverse().find((m) => m.role === "user");
     const assistant = reactive<ChatMessage>({ role: "assistant", content: "", pending: true });
     messages.value.push(assistant);
     isStreaming.value = true;
+
+    // The nod, then the answer: on the reply's first chunk the person's message
+    // gets its 👍, and the words wait one beat (DURATION.beat; DURATION.fade
+    // under reduced motion) before they show. Chunks that arrive meanwhile are
+    // held, not dropped, and join when the beat ends; then streaming is as it
+    // was. A reply that fails before its first chunk never gets the 👍.
+    let held = "";
+    let beat: Promise<void> | null = null;
+    let beatOver = false;
+    const flush = () => {
+      beatOver = true;
+      if (held) assistant.content += held;
+      held = "";
+    };
+    const take = (text: string) => {
+      if (beatOver) {
+        assistant.content += text;
+        return;
+      }
+      held += text;
+      if (beat) return;
+      if (asked) asked.received = true;
+      const ms = prefersReducedMotion() ? DURATION.fade : DURATION.beat;
+      beat = new Promise((resolve) => setTimeout(resolve, ms)).then(flush);
+    };
 
     try {
       const res = await fetch("/api/ai/chat", {
@@ -200,7 +233,7 @@ export function useAiChat(orgId: Ref<string | null | undefined>) {
           if (msg.type === "meta") {
             conversationId.value = msg.conversationId;
           } else if (msg.type === "delta") {
-            assistant.content += msg.text;
+            take(String(msg.text ?? ""));
           } else if (msg.type === "action") {
             // The assistant proposed a HITL action mid-turn (a pending row).
             if (msg.action) proposedActions.push(msg.action);
@@ -217,11 +250,15 @@ export function useAiChat(orgId: Ref<string | null | undefined>) {
         }
       }
 
+      await beat;
+      flush();
       assistant.pending = false;
       // Surface the (possibly new) conversation in the resume list.
       fetchConversations();
       return result;
     } catch (err) {
+      // What the beat was holding is part of the reply.
+      flush();
       // Drop the empty assistant placeholder on failure; keep the user turn.
       if (assistant.content === "") {
         const i = messages.value.indexOf(assistant);
