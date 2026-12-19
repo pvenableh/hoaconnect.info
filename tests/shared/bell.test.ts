@@ -56,6 +56,16 @@ describe("what kind of notification this is", () => {
     }
   });
 
+  it("a money approval's notice badges Money and opens its page, not Community's feed", () => {
+    const notice = (collection: string) => toBellNotification(row({ collection, subject: "An opening adjustment needs your approval", item: "a1" }));
+    expect(notice("money_approvals").type).toBe("payment");
+    expect(notificationTargetPath(notice("money_approvals"))).toBe("/approvals");
+    expect(notificationTargetPath(notice("payment_expenses"))).toBe("/admin/expenses");
+    expect(notificationTargetPath(notice("fund_transfers"))).toBe("/admin/payments");
+    expect(notificationTargetPath(notice("opening_adjustments"))).toBe("/admin/payments/opening");
+    expect(notificationTargetPath(notice("payment_requests"))).toBe("/payments");
+  });
+
   it("beats the subject heuristic when both would answer", () => {
     // A comment ON a meeting is a comment. The collection is the fact; the
     // subject is a sentence someone wrote.

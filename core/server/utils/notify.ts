@@ -419,15 +419,22 @@ async function orgPushContext(orgId: string): Promise<PushOrgContext | null> {
  * deleted. Best-effort: the caller's write has already landed.
  *
  * `keepUserIds`: people who can still open it (its audience was narrowed, not
- * removed); their notices stay.
+ * removed); their notices stay. `onlyUserIds`: only these people's notices
+ * (a money approval's, once they are no longer asked to decide it).
  */
-export async function withdrawItemNotifications(collection: string, item: string, keepUserIds: readonly string[] = []): Promise<number> {
+export async function withdrawItemNotifications(collection: string, item: string, keepUserIds: readonly string[] = [], onlyUserIds?: readonly string[]): Promise<number> {
   if (!collection || !item) return 0;
+  if (onlyUserIds && !onlyUserIds.length) return 0;
   const admin = getTypedDirectus();
   try {
     const rows = (await admin.request(
       readNotifications({
-        filter: { collection: { _eq: collection }, item: { _eq: item }, status: { _eq: "inbox" } },
+        filter: {
+          collection: { _eq: collection },
+          item: { _eq: item },
+          status: { _eq: "inbox" },
+          ...(onlyUserIds ? { recipient: { _in: [...onlyUserIds] } } : {}),
+        },
         fields: ["id", "recipient"],
         limit: -1,
       })

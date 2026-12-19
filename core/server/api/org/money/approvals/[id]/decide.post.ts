@@ -16,7 +16,8 @@
  */
 import { createItem } from "@directus/sdk";
 import { z } from "zod";
-import { HOA_ADMIN_OFFICE, OFFICE_LABELS } from "#core/shared/money/approval-rule";
+import { HOA_ADMIN_OFFICE, noLongerAsked, OFFICE_LABELS } from "#core/shared/money/approval-rule";
+import { withdrawItemNotifications } from "#core/server/utils/notify";
 import { buildMoneyDecisionEntry, expensePhrase, movePhrase, transferPhrase, waiverPhrase } from "#core/shared/ledger/entries";
 import { ledgerActorFor } from "#core/server/utils/member-names";
 import { refuseMirroredCharge, requireNoAccountingLead } from "#core/server/utils/quickbooks";
@@ -177,6 +178,9 @@ export default defineEventHandler(async (event) => {
   }
 
   const after = viewOf(approval, seats, decisions, standIns);
+  // "Needs your approval" is answered: archived for whoever decided and whoever it no longer
+  // waits on, before settleApproval tells the asker the outcome (the asker is never in this list).
+  await withdrawItemNotifications("money_approvals", approval.id, [], noLongerAsked(userId, view, after));
   const origin = await safeRequestOrigin(event).catch(() => null);
   const result = await settleApproval({ orgId, approval, view: after, decisions, seats, actor, now, origin });
 

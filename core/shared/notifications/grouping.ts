@@ -119,7 +119,7 @@ export function notificationTargetPath(n: NotificationLike, viewer: { readonly a
     case "document":
       return m.documentId ? `/documents/${m.documentId}` : "/documents";
     case "payment":
-      return "/payments";
+      return orgPath(m.path) ? m.path : "/payments";
     case "meeting":
       return "/meetings";
     case "membership":

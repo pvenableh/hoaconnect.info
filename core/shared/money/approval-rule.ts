@@ -191,3 +191,18 @@ export function canDecide(view: Pick<RuleView, "waitingOn"> & { readonly state: 
 export function progressLabel(view: Pick<RuleView, "approvals" | "needed">): string {
   return `${Math.min(view.approvals, view.needed)} of ${view.needed} approval${view.needed === 1 ? "" : "s"}`;
 }
+
+/**
+ * Whose "needs your approval" notice a decision retires: the one who decided,
+ * and anyone the approval no longer waits on (everyone it waited on, once it
+ * is no longer pending). Whoever asked is never waited on, so their notices
+ * (each decision, the outcome) are never in this list.
+ */
+export function noLongerAsked(
+  decidedBy: string,
+  before: Pick<RuleView, "waitingOn">,
+  after: Pick<RuleView, "waitingOn"> & { readonly state: string },
+): string[] {
+  const still = new Set(after.state === "pending" ? after.waitingOn : []);
+  return [...new Set([decidedBy, ...before.waitingOn.filter((u) => !still.has(u))])];
+}

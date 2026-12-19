@@ -70,6 +70,12 @@ const COLLECTION_TYPES: Record<string, string> = {
   hoa_channels: "mention",
   hoa_meetings: "meeting",
   payment_requests: "payment",
+  // Money approvals and what they decide: they badge Money, not Community, and open their page
+  // (MONEY_NOTICE_PATHS). Before these were listed they fell through to "announcement".
+  money_approvals: "payment",
+  payment_expenses: "payment",
+  fund_transfers: "payment",
+  opening_adjustments: "payment",
   hoa_documents: "document",
   hoa_members: "membership",
   hoa_join_requests: "membership",
@@ -92,6 +98,14 @@ const COLLECTION_TYPES: Record<string, string> = {
   // call; an account row is the 80% / 100% spend notice.
   phone_calls: "phone",
   phone_accounts: "phone",
+};
+
+/** The page a money notice opens, by its collection; any other payment notice opens Payments. */
+const MONEY_NOTICE_PATHS: Record<string, string> = {
+  money_approvals: "/approvals",
+  payment_expenses: "/admin/expenses",
+  fund_transfers: "/admin/payments",
+  opening_adjustments: "/admin/payments/opening",
 };
 
 /**
@@ -193,7 +207,7 @@ function metadataForRow(row: BellRow, type: string): Record<string, unknown> {
     case "document":
       return { documentId: item };
     case "payment":
-      return { paymentId: item };
+      return { paymentId: item, ...(row.collection && MONEY_NOTICE_PATHS[row.collection] ? { path: MONEY_NOTICE_PATHS[row.collection] } : {}) };
     case "meeting":
       return { meetingId: item };
     case "membership":
