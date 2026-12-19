@@ -28,6 +28,8 @@ import { replyBlocks } from "#core/shared/ai/reply-format";
 import { FocusScope } from "reka-ui";
 import { DURATION, afterFirstFrame, prefersReducedMotion, transition as motionTransition } from "#core/shared/motion";
 import { pinRoot, recedeRoot, recedeState, releaseRoot, releaseRootAfter } from "#core/app/utils/page-recede";
+import { INSPECTOR_WIDTH } from "#core/app/composables/useAppSlideOverStack";
+import { escapeClaimed } from "#core/shared/escape-passthrough";
 
 // The Assistant — a sheet over the current page. It answers org-aware
 // questions, drafts communications and proposes actions, which a person
@@ -39,7 +41,27 @@ import { pinRoot, recedeRoot, recedeState, releaseRoot, releaseRootAfter } from 
 // sinks back toward it. Below 640 it is a full-height bottom sheet with a
 // grabber over the bottom sheet's recede; drag it down to close. Done, Esc and
 // a click outside close it too. See the "Presentation" block below.
-const { available, askOn, reviewOn, isOpen, activeConversationId, close, setConversation, consumePendingPrompt, requestedView, consumeRequestedView } = useAiAssistant();
+//
+// From 1280px it can instead dock to the right-hand column (the header's dock
+// button, remembered per person): the inspector's column, width and page
+// padding, no scrim and no recede, so the page stays live beside it. See
+// "Docked" below.
+const {
+  available,
+  askOn,
+  reviewOn,
+  isOpen,
+  activeConversationId,
+  close,
+  setConversation,
+  consumePendingPrompt,
+  requestedView,
+  consumeRequestedView,
+  summoned,
+  docked,
+  loadDock,
+  setDocked,
+} = useAiAssistant();
 
 // Synchronous selected-org state (same source the dashboard/composer use).
 const selectedOrgId = useState<string | null>("selectedOrgId", () => null);
@@ -443,7 +465,7 @@ watch(askOn, (on) => {
 // overlay policy asks: a Vue <Transition> parked half-open in a background
 // tab, and its outer `v-if` removed the card before the inner leave ran, so
 // closing was a cut. Timeouts, not transitionend, for the same reason.
-const { isCompact } = useWidthClass();
+const { isCompact, inspector: dockWidth } = useWidthClass();
 const present = ref(false);
 const shown = ref(false);
 const card = ref<HTMLElement | null>(null);
@@ -464,6 +486,8 @@ onMounted(() => {
 async function enter() {
   if (leaveTimer) clearTimeout(leaveTimer);
   leaveTimer = null;
+  tucked.value = false;
+  presentedDocked.value = dockMode.value;
   // What opened it: the Ask mark, ⌘K's field, the account menu's row.
   const active = document.activeElement;
   if (!present.value) opener = active instanceof HTMLElement && active !== document.body ? active : null;
@@ -472,10 +496,10 @@ async function enter() {
   await nextTick();
   const el = card.value;
   origin.value =
-    el && rect && rect.width && !isCompact.value
+    el && rect && rect.width && !isCompact.value && !presentedDocked.value
       ? `${Math.round(rect.left + rect.width / 2 - el.offsetLeft)}px ${Math.round(rect.top + rect.height / 2 - el.offsetTop)}px`
       : null;
-  recedePage();
+  if (!presentedDocked.value) recedePage();
   cancelFrame?.();
   cancelFrame = afterFirstFrame(() => {
     shown.value = true;
@@ -512,6 +536,76 @@ function onMountAutoFocus(e: Event) {
   const field = fine ? card.value?.querySelector<HTMLElement>("textarea:not([disabled])") : null;
   (field ?? card.value)?.focus({ preventScroll: true });
 }
+
+// ── Docked: the right-hand column ──────────────────────────────────────────
+// One column on the right, shared with the record inspector (≥1280px): the
+// same width (INSPECTOR_WIDTH) and the same page padding, which the slide-over
+// stack writes for either (useAssistantColumn). Whichever came last is in
+// front. A record opened while the Assistant is docked sends it behind
+// (`tucked`, still open, its conversation kept); it comes back when the
+// record closes or when it is asked for again (the Ask mark, ⌘K, the menu).
+// Opened over a docked record, it covers that record until it closes.
+// Below 1280 the choice holds but the panel floats as the sheet.
+const dockMode = computed(() => docked.value && dockWidth.value);
+/** The presentation on screen now; it follows `dockMode` through a swap. */
+const presentedDocked = ref(false);
+const tucked = ref(false);
+
+const { user: dockUser } = useDirectusAuth();
+onMounted(() => {
+  watch(() => dockUser.value?.id, (id) => loadDock(id), { immediate: true });
+});
+
+const assistantColumn = useAssistantColumn();
+watchEffect(() => {
+  assistantColumn.value = presentedDocked.value && shown.value && !tucked.value;
+});
+onBeforeUnmount(() => {
+  assistantColumn.value = false;
+});
+
+const inspectorOpen = useSlideOverDocked();
+const { stack: slideStack } = useAppSlideOverStack();
+watch(
+  () => {
+    const top = slideStack.value[slideStack.value.length - 1];
+    return top ? `${top.type}:${top.id}` : null;
+  },
+  (top) => {
+    if (top && presentedDocked.value && shown.value) tucked.value = true;
+  }
+);
+watch(inspectorOpen, (open) => {
+  if (!open) tucked.value = false;
+});
+watch(summoned, () => {
+  tucked.value = false;
+});
+
+/** The header's dock button. The presentation follows through the swap below. */
+function toggleDock() {
+  setDocked(!docked.value);
+}
+// Sheet ↔ column while open (the button, or the window crossing 1280): the
+// old one leaves on its own exit, the new one arrives on its own enter.
+let swapping = 0;
+watch(dockMode, async (next) => {
+  if (!present.value || next === presentedDocked.value) return;
+  const run = ++swapping;
+  cancelFrame?.();
+  shown.value = false;
+  if (next) restorePage();
+  await new Promise((r) => setTimeout(r, CLOSE_MS));
+  if (run !== swapping || !want.value) return;
+  presentedDocked.value = next;
+  tucked.value = false;
+  origin.value = null;
+  await nextTick();
+  if (!next) recedePage();
+  cancelFrame = afterFirstFrame(() => {
+    shown.value = true;
+  });
+});
 
 // ── The page behind it recedes (core/app/utils/page-recede.ts) ─────────────
 // Card: scale 0.97 from the centre and a 6px blur, drawn once on the root (a
@@ -632,9 +726,15 @@ const scrimStyle = computed(() => ({
   opacity: dragY.value ? Math.max(0, 1 - dragY.value / 400) : undefined,
 }));
 
-// Esc closes the panel.
+// Esc closes the panel, when it is pressed in the panel (or with nothing
+// focused). Docked, the page is live beside it and its fields keep their own
+// Escape; a dialog opened from the panel (Buy credits) closes alone.
 const onKey = (e: KeyboardEvent) => {
-  if (e.key === "Escape" && isOpen.value) close();
+  if (e.key !== "Escape" || !isOpen.value || tucked.value || escapeClaimed(e)) return;
+  const target = e.target;
+  if (target instanceof Element && target !== document.body && !card.value?.contains(target)) return;
+  e.preventDefault();
+  close();
 };
 onMounted(() => window.addEventListener("keydown", onKey));
 onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
@@ -645,21 +745,34 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
       <div
         v-if="present"
         class="ai-sheet-layer"
-        :class="{ 'ai-sheet-layer--shown': shown, 'ai-sheet-layer--compact': isCompact }"
+        :class="{
+          'ai-sheet-layer--shown': shown,
+          'ai-sheet-layer--compact': isCompact && !presentedDocked,
+          'ai-sheet-layer--docked': presentedDocked,
+        }"
+        :style="{ '--assistant-w': INSPECTOR_WIDTH }"
         data-ai-sheet
+        :data-ai-docked="presentedDocked ? '' : undefined"
       >
-        <!-- The dim over the receding page; a click on it closes. -->
-        <div class="ai-sheet__scrim dialog-overlay-glass dialog-overlay-glass--dim" :style="scrimStyle" @click="close" />
+        <!-- The dim over the receding page; a click on it closes. Docked, the
+             page stays live: no dim. -->
+        <div
+          v-if="!presentedDocked"
+          class="ai-sheet__scrim dialog-overlay-glass dialog-overlay-glass--dim"
+          :style="scrimStyle"
+          @click="close"
+        />
 
-        <FocusScope as-child trapped loop @mount-auto-focus="onMountAutoFocus">
+        <FocusScope as-child :trapped="!presentedDocked" loop @mount-auto-focus="onMountAutoFocus">
           <!-- allow-glass-chrome: the assistant is a sheet over the page -->
           <aside
             ref="card"
             class="ai-sheet lg lg--thick"
-            :class="{ 'ai-sheet--dragging': dragging }"
+            :class="{ 'ai-sheet--dragging': dragging, 'ai-sheet--tucked': tucked }"
             :style="cardStyle"
+            :inert="tucked || undefined"
             role="dialog"
-            aria-modal="true"
+            :aria-modal="presentedDocked ? undefined : 'true'"
             aria-label="AI assistant"
             tabindex="-1"
           >
@@ -730,6 +843,21 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
                 <!-- allow-raw-button: the shared chrome header circle (.header-pill) -->
                 <button v-if="askOn" class="header-pill" title="History" @click="view = view === 'list' ? 'chat' : 'list'">
                   <Icon name="lucide:history" class="w-4 h-4" />
+                </button>
+                <!-- Dock to the right-hand column, or float again (from 1280px,
+                     where the column exists). Remembered per person. -->
+                <!-- allow-raw-button: the shared chrome header circle (.header-pill) -->
+                <button
+                  v-if="dockWidth"
+                  type="button"
+                  class="header-pill"
+                  :title="docked ? 'Float over the page' : 'Dock to the side'"
+                  :aria-label="docked ? 'Float over the page' : 'Dock to the side'"
+                  :aria-pressed="docked"
+                  data-ai-dock
+                  @click="toggleDock"
+                >
+                  <Icon :name="docked ? 'lucide:app-window' : 'lucide:panel-right'" class="w-4 h-4" />
                 </button>
                 <!-- iOS's sheet convention: a labelled Done, not a bare ✕. -->
                 <AppButton
@@ -1183,6 +1311,34 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
 .ai-sheet--dragging {
   transition: none !important;
 }
+/* Docked: the right-hand column, full height, over the inspector's column
+   (z 61 > the stack's 60). The layer lets the live page through. It slides in
+   from the right edge on the spring, as the inspector does, and out on the exit
+   curve; tucked behind a record, it is out. */
+.ai-sheet-layer--docked {
+  z-index: 61;
+  padding: 0;
+  place-items: stretch end;
+  pointer-events: none;
+}
+.ai-sheet-layer--docked .ai-sheet {
+  pointer-events: auto;
+  width: var(--assistant-w);
+  height: 100%;
+  border-radius: 0;
+  opacity: 1;
+  transform: translate3d(calc(100% + 24px), 0, 0);
+  padding-right: var(--safe-right, 0px);
+  transition: transform var(--motion-base, 240ms) var(--ease-exit);
+}
+.ai-sheet-layer--docked.ai-sheet-layer--shown .ai-sheet {
+  transform: none;
+  transition: transform 400ms var(--spring);
+}
+.ai-sheet-layer--docked.ai-sheet-layer--shown .ai-sheet--tucked {
+  transform: translate3d(calc(100% + 24px), 0, 0);
+  transition: transform var(--motion-base, 240ms) var(--ease-exit);
+}
 .ai-sheet__grabber {
   flex: none;
   height: 1.25rem;
@@ -1213,6 +1369,16 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
     opacity: 0;
   }
   .ai-sheet-layer--compact.ai-sheet-layer--shown .ai-sheet {
+    opacity: 1;
+  }
+  .ai-sheet-layer--docked .ai-sheet,
+  .ai-sheet-layer--docked.ai-sheet-layer--shown .ai-sheet,
+  .ai-sheet-layer--docked.ai-sheet-layer--shown .ai-sheet--tucked {
+    transform: none;
+    opacity: 0;
+    transition: opacity var(--motion-fade, 150ms) ease;
+  }
+  .ai-sheet-layer--docked.ai-sheet-layer--shown .ai-sheet:not(.ai-sheet--tucked) {
     opacity: 1;
   }
 }

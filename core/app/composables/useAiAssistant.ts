@@ -13,6 +13,41 @@ const pendingPrompt = ref<string | null>(null);
 // where the trust dial, what is waiting and what already ran live). Consumed
 // once by the panel.
 const requestedView = ref<"actions" | null>(null);
+// Each time something asks for the panel, even while it is already open: a
+// docked panel that stepped aside for a record comes back to the front.
+const summoned = ref(0);
+
+// Docked to the right-hand column instead of floating as a sheet (from
+// 1280px; the panel decides). Remembered per person on this device: keyed by
+// the signed-in user, so a shared computer keeps each person's choice.
+const docked = ref(false);
+let dockOwner: string | null = null;
+const dockKey = (userId: string) => `hoa:ai-dock:${userId}`;
+// Gated on storage itself, not `import.meta.client`: the server has none, and
+// vitest has no `import.meta.client`, so the choice stays under test.
+const hasStorage = () => typeof localStorage !== "undefined";
+function loadDock(userId: string | null | undefined) {
+  dockOwner = userId ?? null;
+  if (!hasStorage() || !userId) {
+    docked.value = false;
+    return;
+  }
+  try {
+    docked.value = localStorage.getItem(dockKey(userId)) === "1";
+  } catch {
+    docked.value = false;
+  }
+}
+function setDocked(on: boolean) {
+  docked.value = on;
+  if (!hasStorage() || !dockOwner) return;
+  try {
+    if (on) localStorage.setItem(dockKey(dockOwner), "1");
+    else localStorage.removeItem(dockKey(dockOwner));
+  } catch {
+    /* storage is off: the choice holds until a reload */
+  }
+}
 
 export const useAiAssistant = () => {
   // "Off means off": the panel opens for chat only for someone who may use the
@@ -25,18 +60,21 @@ export const useAiAssistant = () => {
   const open = (conversationId?: string | null) => {
     if (!askOn.value) return;
     if (conversationId !== undefined) activeConversationId.value = conversationId;
+    summoned.value++;
     isOpen.value = true;
   };
   /** Open the panel and auto-send `prompt` (lands in the focused item's thread). */
   const openWith = (prompt: string) => {
     if (!askOn.value) return;
     pendingPrompt.value = prompt;
+    summoned.value++;
     isOpen.value = true;
   };
   /** Open the panel on its review queue: the dial, what waits, what ran. */
   const openReview = () => {
     if (!reviewOn.value) return;
     requestedView.value = "actions";
+    summoned.value++;
     isOpen.value = true;
   };
   /** Read-and-clear the requested view (the panel watches for it). */
@@ -56,6 +94,7 @@ export const useAiAssistant = () => {
   };
   const toggle = () => {
     if (!available.value) return;
+    if (!isOpen.value) summoned.value++;
     isOpen.value = !isOpen.value;
   };
   const setConversation = (id: string | null) => {
@@ -77,5 +116,9 @@ export const useAiAssistant = () => {
     close,
     toggle,
     setConversation,
+    summoned: readonly(summoned),
+    docked: readonly(docked),
+    loadDock,
+    setDocked,
   };
 };

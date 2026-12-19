@@ -82,6 +82,16 @@ export function useSlideOverDocked() {
 }
 
 /**
+ * True while the Assistant is docked in the right-hand column and showing
+ * (ai/AiAssistantPanel.vue). It shares the inspector's column, width and
+ * `--inspector-pad`, so `AppSlideOverStack`, which writes that variable, pads
+ * the page for either. Written by the panel only.
+ */
+export function useAssistantColumn() {
+  return useState<boolean>("assistant-column", () => false);
+}
+
+/**
  * Fullscreen panels by shell instance. `AppSlideOverShell` registers itself
  * while `fullscreen` is set; the stack will not dock while any is present,
  * since a surface that owns its whole chrome cannot live in a 28rem column.

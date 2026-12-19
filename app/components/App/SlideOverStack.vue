@@ -89,6 +89,9 @@ const docked = computed(
   () => inspectorWidth.value && Object.keys(fullscreenPanels.value).length === 0
 );
 const dockedOpen = useSlideOverDocked();
+// The docked Assistant takes the same column (useAssistantColumn), so the page
+// makes the same room for it.
+const assistantColumn = useAssistantColumn();
 watchEffect(() => {
   dockedOpen.value = docked.value && depth.value > 0;
 });
@@ -96,7 +99,7 @@ watchEffect(() => {
   if (!import.meta.client) return;
   document.documentElement.style.setProperty(
     "--inspector-pad",
-    dockedOpen.value ? `calc(${INSPECTOR_WIDTH} + ${INSPECTOR_GAP})` : "0px"
+    dockedOpen.value || assistantColumn.value ? `calc(${INSPECTOR_WIDTH} + ${INSPECTOR_GAP})` : "0px"
   );
 });
 const stackRootEl = useTemplateRef<HTMLElement>("stackRootEl");
