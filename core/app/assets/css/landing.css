@@ -176,6 +176,11 @@
 }
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
 	.landing-cta, .landing-cta:hover { background: var(--landing-solid-ground); }
+	/* No blur under the solid ground (Classic and Luxury kept a 10px one). */
+	.landing-cta {
+		-webkit-backdrop-filter: none;
+		backdrop-filter: none;
+	}
 }
 
 /* ---- Buttons on light content sections ------------------------------------ */
