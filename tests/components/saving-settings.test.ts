@@ -88,7 +88,7 @@ const AppSwitch = defineComponent({
 const AppSegmentedControl = defineComponent({
   props: ["items", "modelValue", "label"],
   emits: ["update:modelValue"],
-  setup: (p, { emit }) => () => h("div", { "data-control": p.label, "data-value": p.modelValue }, (p.items as any[]).map((i) => h("button", { type: "button", "data-item": i.value, disabled: i.disabled || undefined, onClick: () => emit("update:modelValue", i.value) }))),
+  setup: (p, { emit }) => () => h("div", { "data-control": p.label, "data-value": p.modelValue }, (p.items as any[]).map((i) => h("button", { type: "button", "data-item": i.value, disabled: i.disabled || undefined, onClick: () => emit("update:modelValue", i.value) }, i.label))),
 });
 const ActionButton = defineComponent({ inheritAttrs: false, props: ["pressed"], setup: (p, { slots, attrs }) => () => h("button", { type: "button", "aria-pressed": String(!!p.pressed), ...attrs }, slots.default?.()) });
 const AppGroupedRow = defineComponent({ inheritAttrs: false, props: ["title", "meta"], setup: (p, { slots, attrs }) => () => h("button", { type: "button", ...attrs }, [p.title, " ", p.meta, slots.trailing?.()]) });
