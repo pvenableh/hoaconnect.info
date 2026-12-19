@@ -6,18 +6,15 @@ import { failureReason } from "#core/shared/failure-reason";
 
 const { confirm } = useConfirm();
 
-definePageMeta({
-  middleware: ["auth", "subscription"],
-  layout: "auth",
-});
-
 const { isAdmin } = await useSelectedOrg();
 const canManage = computed(() => isAdmin.value);
 
 const { listRules, search, getRule, createRule, updateRule, removeRule, GOVERNANCE_CATEGORIES } =
   useGovernance();
 
-const query = ref("");
+// A hit from the Library search arrives as ?q= and opens with the search already run.
+const route = useRoute();
+const query = ref(typeof route.query.q === "string" ? route.query.q : "");
 const debouncedQuery = refDebounced(query, 250);
 const activeCategory = ref<string | null>(null);
 // The Select can't hold null, so "all" stands for no category.
@@ -212,11 +209,12 @@ const fmtDate = (v?: string | null) =>
   <div class="min-h-screen t-bg t-text t-transition">
     <PageContainer class="space-y-5">
       <AppPageHeader
-        title="Rules"
-        description="Search by-laws, CC&Rs, rules and policies."
+        title="House rules"
+        description="Rules, policies and guidelines."
         :primary="canManage ? { label: 'New Rule', icon: 'lucide:plus', testid: 'rule-new', onSelect: openCreate } : undefined"
         :facts="!loading && results.length ? [{ value: results.length, noun: results.length === 1 ? 'entry' : 'entries' }] : undefined"
       />
+      <slot name="tabs" />
 
       <!-- Search and the category. Both wait until there is something to search:
            over "No rules published yet" they were a box and a Select that found

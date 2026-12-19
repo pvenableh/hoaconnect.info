@@ -1,5 +1,5 @@
 /**
- * useGovernance — by-laws, CC&Rs, rules & policies, entered per org and
+ * useGovernance — house rules, policies & guidelines (by-laws and CC&Rs are the Governing documents), entered per org and
  * searchable (Phase 6, Track 2). Backed by hoa_governance
  * (scripts/create-governance-collection.ts).
  *
@@ -8,8 +8,6 @@
  */
 
 export const GOVERNANCE_CATEGORIES = [
-  { value: "bylaw", label: "By-laws" },
-  { value: "ccr", label: "CC&Rs" },
   { value: "rule", label: "Rules" },
   { value: "policy", label: "Policies" },
   { value: "guideline", label: "Guidelines" },

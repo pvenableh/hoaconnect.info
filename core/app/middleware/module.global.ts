@@ -17,6 +17,7 @@
 // and thus the org's `modules` map — is already populated. Non-slug (main
 // domain) routes are skipped. Missing keys default to enabled (see useModules).
 import { moduleForPath } from "#core/shared/nav/registry";
+import { libraryRouteOpen } from "#core/shared/library/hub";
 
 export default defineNuxtRouteMiddleware((to) => {
   const slug = to.params.slug as string | undefined;
@@ -32,6 +33,9 @@ export default defineNuxtRouteMiddleware((to) => {
   // The Decisions page lives at /polls and also holds Ideas: it opens while either switch is on
   // (the tab for the one that is off is hidden). /polls/:id stays on the polls switch.
   if (module === "polls" && /^\/polls\/?$/.test(rel) && isEnabled("ideas")) return;
+  // Likewise the Library lives at the documents route and also holds Governing documents, House rules
+  // and (admin) Files: it opens while any of their switches is on.
+  if (module === "documents" && libraryRouteOpen(rel, isEnabled)) return;
   if (!isEnabled(module)) {
     return navigateTo(`/${slug}`);
   }

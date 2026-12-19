@@ -71,6 +71,8 @@ useCreateIntent("document", () => {
 });
 // Linkable, replace-not-push — the same tab contract as every other page.
 const activeTab = useTabQuery({
+  // `?tab=` belongs to the Library hub; this page's own two views ride on `?view=`.
+  key: "view",
   values: ["categories", "files"],
   fallback: "categories",
 });
@@ -688,6 +690,7 @@ const handleBatchUploadComplete = async () => {
           </AppButton>
         </template>
       </AppPageHeader>
+      <slot name="tabs" />
 
       <!-- Category Manager (collapsible) -->
       <DocumentsCategoryManager v-if="showCategoryManager && !phone" />

@@ -90,7 +90,7 @@ const screens: Record<string, () => Promise<any>> = {
   "pages/[slug]/profile/index": () => import("../../app/pages/[slug]/profile/index.vue"),
   "pages/[slug]/requests/index": () => import("../../app/pages/[slug]/requests/index.vue"),
   "pages/[slug]/manage/inquiries/index": () => import("../../app/pages/[slug]/manage/inquiries/index.vue"),
-  "pages/[slug]/rules/index": () => import("../../app/pages/[slug]/rules/index.vue"),
+  "pages/[slug]/rules/index": () => import("../../app/components/library/RulesTab.vue"),
   "pages/[slug]/ideas/[id]": () => import("../../app/pages/[slug]/ideas/[id].vue"),
   "components/App/ResourceIndex": () => import("../../app/components/App/ResourceIndex.vue"),
   "components/panels/MemberPanel": () => import("../../app/components/panels/MemberPanel.vue"),

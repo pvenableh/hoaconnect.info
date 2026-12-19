@@ -82,7 +82,7 @@ const SHOWN: [string, (html: string) => Promise<HTMLElement>][] = [
   ["a meeting in the bell", sheet("Notification/Sheet", "meeting")],
   ["a community rule", async (html) => {
     shown = html;
-    const { w, state } = await openScreen((await import("../../app/pages/[slug]/rules/index.vue")).default);
+    const { w, state } = await openScreen((await import("../../app/components/library/RulesTab.vue")).default);
     state.detailCache = { g1: { id: "g1", content: html } };
     state.results = [{ id: "g1", title: "Pets", status: "published" }];
     state.openRuleId = "g1";

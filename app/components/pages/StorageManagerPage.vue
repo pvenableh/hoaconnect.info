@@ -545,8 +545,8 @@ async function loadFolderSize(id: string) {
 <template>
   <div class="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6">
     <AppPageHeader
-      title="Storage"
-      description="Your organization's shared storage."
+      title="Files"
+      description="Your organization's shared files and folders."
     >
       <template #actions>
         <AppButton v-if="phone && canManage" data-testid="storage-phone-upload" @click="pickFiles">
@@ -583,6 +583,7 @@ async function loadFolderSize(id: string) {
         />
       </template>
     </AppPageHeader>
+    <slot name="tabs" />
 
     <!-- Breadcrumb -->
     <nav class="mb-3 flex items-center gap-1 text-sm text-muted-foreground">

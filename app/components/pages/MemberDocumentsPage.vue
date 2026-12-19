@@ -250,6 +250,7 @@ const documentsLoading = computed(
         title="Documents"
         description="Access important community documents and resources."
       />
+      <slot name="tabs" />
 
       <!-- Forms to sign and notices to acknowledge, each with its verb. -->
       <DocumentsWaitingOnYou :organization-id="orgId" />
