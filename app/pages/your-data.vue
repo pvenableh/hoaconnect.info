@@ -745,6 +745,9 @@ const excludedBuckets = [
       "stripe_webhook_events",
       "phone_accounts",
       "payee_memory",
+      "hoa_threads",
+      "hoa_thread_follows",
+      "hoa_presence",
     ],
     items: [
       "Pricing catalog",
@@ -761,6 +764,8 @@ const excludedBuckets = [
       "Stripe's delivery log of payment events (every payment it booked is in the archive)",
       "Our phone company account behind your phone line (your number, menu and call history are in the archive)",
       "Running counts of how bank payees were labelled (the labels themselves are in the archive)",
+      "Inbox read and follow marks (every comment they point at is in the archive)",
+      "Who has an editor open at this moment",
     ],
   },
   {

@@ -23,6 +23,9 @@ vi.stubGlobal("usePostingPause", () => ({ paused: ref(false), composerLine: ref(
 vi.stubGlobal("useNotifyEvent", () => ({ announce: vi.fn() }));
 vi.stubGlobal("useOrgNavigation", () => ({ buildOrgPath: (p: string) => p }));
 vi.stubGlobal("useModules", () => ({ isEnabled: () => false }));
+// RequestDetail's editing presence and save check (docs/spec-presence.md): silent here.
+vi.stubGlobal("useEditingPresence", () => ({ others: ref([]) }));
+vi.stubGlobal("useSaveGuard", () => ({ stamp: ref(null), expect: () => ({ date_updated: null }), save: async (run: any) => run(undefined) }));
 vi.stubGlobal("useCurrentDomainAccess", () => ({
   isAdminOfCurrentDomain: ref(false), isBoardMemberOfCurrentDomain: ref(false), isPropertyManagerOfCurrentDomain: ref(false), canWorkArea: () => false,
 }));

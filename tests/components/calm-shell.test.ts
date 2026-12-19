@@ -372,10 +372,10 @@ describe("shell data", () => {
     expect(byId.community).toBe(3);
   });
 
-  it("badges Messages with its own key, and opens it on /admin/channels", () => {
+  it("badges Messages with its own key, opens the inbox, and still owns a channel room", () => {
     const lists = appPagesFor("admin", ctx({ admin: true }));
     const messages = railItems(lists, to, { messages: 5, community: 1 }).find((i) => i.id === "messages")!;
-    expect(messages).toMatchObject({ icon: "messages-square", label: "Messages", badge: 5, to: "/demo/admin/channels" });
+    expect(messages).toMatchObject({ icon: "messages-square", label: "Messages", badge: 5, to: "/demo/inbox" });
     expect(activePage(lists, { path: "/demo/admin/channels/general", query: {} }, to)?.app).toBe("messages");
   });
 
