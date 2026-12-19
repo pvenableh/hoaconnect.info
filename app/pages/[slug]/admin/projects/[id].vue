@@ -163,18 +163,14 @@ function onEdited(_p: ProjectRow) {
   refresh();
 }
 
-// Discussion = the project's linked channel, inline (Phase 7.5); the tab only
-// exists where the Channels app is on.
-const { isEnabled } = useModules();
+// Discussion = the project's comment thread, the one place to talk on the page.
 type ProjectTab = "overview" | "tasks" | "timeline" | "files" | "discussion";
 const TABS = computed<Array<{ key: ProjectTab; label: string; icon: string }>>(() => [
   { key: "overview", label: "Overview", icon: "lucide:layout-panel-left" },
   { key: "tasks", label: "Tasks", icon: "lucide:check-circle" },
   { key: "timeline", label: "Timeline", icon: "lucide:milestone" },
   { key: "files", label: "Files", icon: "lucide:paperclip" },
-  ...(isEnabled("channels")
-    ? [{ key: "discussion" as const, label: "Discussion", icon: "lucide:messages-square" }]
-    : []),
+  { key: "discussion", label: "Discussion", icon: "lucide:messages-square" },
 ]);
 </script>
 
@@ -346,14 +342,15 @@ const TABS = computed<Array<{ key: ProjectTab; label: string; icon: string }>>((
           @changed="refresh"
         />
         <!-- Discussion -->
-        <ChannelsEntityChannel
-          v-else-if="tab === 'discussion' && selectedOrgId"
-          :organization-id="selectedOrgId"
-          link="project"
-          :entity-id="String(project.id)"
-          :entity-title="project.title || 'Project'"
-          can-manage
-        />
+        <div v-else-if="tab === 'discussion' && selectedOrgId" class="ios-card p-6">
+          <CommentsCommentThread
+            target-collection="hoa_projects"
+            :target-id="String(project.id)"
+            :organization-id="selectedOrgId"
+            is-board
+            title="Discussion"
+          />
+        </div>
         <DirectorLayer
           entity-type="project"
           :entity-id="String(project.id)"

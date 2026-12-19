@@ -151,10 +151,10 @@ describe("routes", () => {
     await record({}, ["author", "me"]);
     const read = (await import("#core/server/api/org/threads/read.post")).default as any;
     const out = await read(ev({ orgId: "o1", target_collection: "hoa_requests", target_id: "r1" }));
-    expect(out).toEqual({ ok: true, following: true });
+    expect(out).toEqual({ ok: true, following: true, muted: false });
     expect(row("me")).toMatchObject({ unread: false });
     expect(row("me")!.last_read_at).toBeTruthy();
-    expect(await read(ev({ orgId: "o1", target_collection: "hoa_requests", target_id: "other" }))).toEqual({ ok: true, following: false });
+    expect(await read(ev({ orgId: "o1", target_collection: "hoa_requests", target_id: "other" }))).toEqual({ ok: true, following: false, muted: false });
   });
 
   it("follow mutes and unmutes, and 404s for someone not in the thread", async () => {

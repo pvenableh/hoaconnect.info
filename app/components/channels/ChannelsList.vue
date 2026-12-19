@@ -17,7 +17,6 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   (e: "select", channel: HoaChannel): void;
-  (e: "create"): void;
 }>();
 
 // Main list shows published (non-archived) channels for the org.
@@ -350,15 +349,6 @@ const phoneMeta = (c: HoaChannel) => (c.is_default && !isDm(c) ? "Default channe
       <h2 class="text-sm font-semibold t-text-muted uppercase tracking-wide">
         Channels
       </h2>
-      <AppButton
-        v-if="props.isAdmin"
-        variant="ghost"
-        size="sm"
-        class="h-6 w-6 p-0"
-        @click="emit('create')"
-      >
-        <Icon name="lucide:plus" class="w-4 h-4" />
-      </AppButton>
     </div>
 
     <!-- Loading State -->
@@ -578,12 +568,6 @@ const phoneMeta = (c: HoaChannel) => (c.is_default && !isDm(c) ? "Default channe
       <!-- Empty State -->
       <div v-if="!hasAnyChannel && bare">
         <AppEmptyState icon="lucide:hash" title="No channels yet" size="sm">
-          <template v-if="props.isAdmin" #actions>
-            <AppButton size="sm" variant="outline" @click="emit('create')">
-              <Icon name="lucide:plus" />
-              New Channel
-            </AppButton>
-          </template>
         </AppEmptyState>
       </div>
       <div v-else-if="!hasAnyChannel">
@@ -597,12 +581,6 @@ const phoneMeta = (c: HoaChannel) => (c.is_default && !isDm(c) ? "Default channe
           ]"
           size="sm"
         >
-          <template v-if="props.isAdmin" #actions>
-            <AppButton @click="emit('create')">
-              <Icon name="lucide:plus" />
-              Create Channel
-            </AppButton>
-          </template>
         </AppEmptyState>
       </div>
 

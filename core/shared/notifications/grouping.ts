@@ -150,6 +150,7 @@ export function notificationTargetPath(n: NotificationLike, viewer: { readonly a
         hoa_polls: m.commentTargetId ? `/polls/${m.commentTargetId}` : "/polls",
         hoa_ideas: m.commentTargetId ? `/ideas/${m.commentTargetId}` : "/ideas",
         hoa_announcements: BUILDING_FEED_PATH,
+        hoa_projects: m.commentTargetId ? `/admin/projects/${m.commentTargetId}` : "/admin/projects",
         payment_requests: "/payments",
       };
       return routes[m.commentTargetCollection as string] || null;

@@ -67,6 +67,46 @@ const { comments, threaded, isLoading, commentCount } = useComments(
 );
 const { announce } = useNotifyEvent();
 
+// ── My place in the thread (the inbox row) ──
+// Opening the thread, and a comment arriving while it is open, mark it read.
+// The answer says whether I follow it and whether I muted it.
+const following = ref(false);
+const muted = ref(false);
+const savingFollow = useSaving();
+async function markRead() {
+  if (!props.organizationId || !props.targetId) return;
+  try {
+    const res = await $fetch<{ following: boolean; muted: boolean }>("/api/org/threads/read", {
+      method: "POST",
+      body: { orgId: props.organizationId, target_collection: props.targetCollection, target_id: props.targetId },
+    });
+    following.value = !!res?.following;
+    muted.value = !!res?.muted;
+  } catch {
+    // Reading is housekeeping: a failure leaves the badge as it was.
+  }
+}
+onMounted(markRead);
+watch(() => props.targetId, (n, o) => { if (n !== o) markRead(); });
+watch(commentCount, (n, o) => {
+  if (o !== undefined && n > o) markRead();
+});
+async function toggleFollow() {
+  if (!props.organizationId || savingFollow.active.value) return;
+  const next = !muted.value;
+  await savingFollow.run("follow", async () => {
+    try {
+      await $fetch("/api/org/threads/follow", {
+        method: "POST",
+        body: { orgId: props.organizationId, target_collection: props.targetCollection, target_id: props.targetId, muted: next },
+      });
+      muted.value = next;
+    } catch {
+      // Left as it was; the next open reads the truth.
+    }
+  });
+}
+
 const authorId = (c: { user_created?: unknown }) =>
   typeof c.user_created === "string"
     ? c.user_created
@@ -148,6 +188,20 @@ const visibleThread = computed(() => {
       <Icon name="lucide:message-circle" class="w-4 h-4 t-text-muted" />
       <h3 class="font-semibold t-text">{{ title }}</h3>
       <span v-if="commentCount" class="text-sm t-text-muted">{{ commentCount }}</span>
+      <span v-if="following && !muted" class="ml-auto text-xs t-text-muted" data-testid="thread-following">Following</span>
+      <AppButton
+        v-if="following"
+        type="button"
+        variant="ghost"
+        size="sm"
+        :class="muted ? 'ml-auto' : ''"
+        data-testid="thread-follow"
+        :saving="savingFollow.is('follow')"
+        :aria-pressed="!muted"
+        @click="toggleFollow"
+      >
+        {{ muted ? "Follow" : "Stop following" }}
+      </AppButton>
     </div>
 
     <!-- Composer: above the thread, or pinned under it (pinComposer) -->

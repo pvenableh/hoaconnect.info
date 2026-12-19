@@ -5,7 +5,7 @@
  * is open. Quiet when there is no row: someone who does not follow has nothing to clear.
  */
 import { requireOrgId } from "#core/server/utils/area-reads";
-import { setMyThreadRow } from "#core/server/utils/thread-follows";
+import { changeMyThreadRow } from "#core/server/utils/thread-follows";
 
 export default defineEventHandler(async (event) => {
   const { userId } = await requireAuthenticatedUser(event);
@@ -14,6 +14,6 @@ export default defineEventHandler(async (event) => {
   const collection = String(body?.target_collection ?? "").trim();
   const targetId = String(body?.target_id ?? "").trim();
   if (!collection || !targetId) throw createError({ statusCode: 400, message: "target_collection and target_id are required" });
-  const row = await setMyThreadRow({ orgId, userId, collection, targetId, patch: { unread: false, last_read_at: new Date().toISOString() } });
-  return { ok: true, following: !!row };
+  const row = await changeMyThreadRow({ orgId, userId, collection, targetId, patch: { unread: false, last_read_at: new Date().toISOString() } });
+  return { ok: true, following: !!row, muted: row?.muted ?? false };
 });

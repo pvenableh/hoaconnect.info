@@ -35,7 +35,6 @@ export type VerbId =
   | "meeting"
   | "document"
   | "email"
-  | "channel"
   | "project"
   | "poll"
   | "expense"
@@ -63,7 +62,6 @@ export const CREATE_VERBS: readonly CreateVerb[] = [
   { id: "meeting", label: "New Meeting", icon: "lucide:calendar-days", module: "meetings", to: "/admin/meetings?new=meeting", aliases: ["agenda", "schedule", "board meeting"] },
   { id: "document", label: "Upload Document", icon: "lucide:file-up", module: "documents", to: "/admin/documents?new=document", aliases: ["file", "pdf", "minutes", "bylaws"] },
   { id: "email", label: "New Email", icon: "lucide:mail", module: "email", to: "/admin/communications/compose", aliases: ["message", "newsletter", "announcement", "notice", "send"] },
-  { id: "channel", label: "New Channel", icon: "lucide:messages-square", module: "channels", to: "/admin/channels?new=channel", aliases: ["chat", "conversation", "group"] },
   { id: "project", label: "New Project", icon: "lucide:kanban-square", module: "projects", to: "/admin/projects?new=project", aliases: ["task", "repair", "renovation"] },
   { id: "poll", label: "New Decision", icon: "lucide:vote", module: "polls", to: "/polls?new=poll", aliases: ["poll", "vote", "survey", "ballot", "decision"] },
   { id: "expense", label: "Log Expense", icon: "lucide:receipt", module: "expenses", to: "/admin/expenses?new=expense", aliases: ["bill", "invoice", "spend", "cost"] },

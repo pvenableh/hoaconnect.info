@@ -12,9 +12,6 @@
  *     and the roster's ⋯ menu brings it back (useChannelsRail); below that it
  *     stays on the roster and slides off inside a thread. The back control at
  *     the head of the roster, and Esc, return to the page you came from.
- *   - `/admin/communications/channels` renders it `embedded` in the
- *     Communications hub at a fixed height; picking a channel there opens the
- *     full-height page.
  *
  * Before this, each host carried its own copy of the list, the search and the
  * create modal, and the full-height pages rode a separate `channels` layout that
@@ -39,7 +36,6 @@ const props = defineProps<{
 const router = useRouter();
 const { buildOrgPath } = useOrgNavigation();
 
-const showCreateModal = ref(false);
 
 // ── The Messages page's own way out ────────────────────────────────────────
 // "Back to {place}" returns to the page you came from: remembered on the way
@@ -150,12 +146,6 @@ const openResult = (r: { channel: { slug: string } | null; id: string }) => {
 
 const fmtTime = (iso: string | null) =>
   iso ? new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "";
-
-// The create verb (`?new=channel`, useCreateIntent) lands here as well as on
-// the button, so Spotlight and the Nav's "+ New" open the same modal.
-useCreateIntent("channel", () => {
-  if (props.isAdmin) showCreateModal.value = true;
-});
 </script>
 
 <template>
@@ -192,17 +182,6 @@ useCreateIntent("channel", () => {
           </AppButton>
           <h1 class="min-w-0 flex-1 text-base font-semibold truncate">Messages</h1>
           <div class="flex items-center gap-1 shrink-0">
-            <AppButton
-              v-if="isAdmin"
-              size="sm"
-              class="h-8 gap-1.5 md:size-8 md:px-0"
-              aria-label="New channel"
-              title="New channel"
-              @click="showCreateModal = true"
-            >
-              <Icon name="lucide:plus" class="w-3.5 h-3.5" />
-              <span class="md:sr-only">New</span>
-            </AppButton>
             <AppHeaderMore v-if="rosterMenu.length" :items="rosterMenu" all-widths class="size-8" />
           </div>
         </div>
@@ -252,7 +231,6 @@ useCreateIntent("channel", () => {
           :selected-channel-slug="channelSlug || undefined"
           :is-admin="isAdmin"
           @select="(c: HoaChannel) => openChannel(c)"
-          @create="showCreateModal = true"
         />
       </div>
     </aside>
@@ -282,12 +260,6 @@ useCreateIntent("channel", () => {
       <p class="text-sm font-medium t-text-muted">Select a channel</p>
       <p class="text-xs t-text-muted mt-1">Pick a conversation from the list to start chatting.</p>
     </section>
-
-    <ChannelsCreateChannelModal
-      v-model:open="showCreateModal"
-      :organization-id="organizationId"
-      @created="openChannel"
-    />
   </div>
 </template>
 
