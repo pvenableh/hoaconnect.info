@@ -18,6 +18,7 @@
 import { toast } from "vue-sonner";
 import { fromApprovals, type ApprovalRowLike } from "#core/shared/home/need-sources";
 import type { NeedItem } from "#core/shared/home/needs";
+import type { OpeningBatchLine } from "#core/shared/money/opening-balances";
 
 const props = defineProps<{
   approvals: readonly (ApprovalRowLike & { state?: string })[];
@@ -77,6 +78,13 @@ function decided(id: string, decision: "approve" | "reject") {
   undoOrder = null;
   live.value = item ? said(`${decision === "approve" ? "Approved" : "Declined"}: ${item.title}`) : "";
 }
+// An opening list's homes on its card (first-day balances, paid-ahead credits): the board sees what it decides.
+const LINES_ON_CARD = 5;
+const linesOf = (item: NeedItem): OpeningBatchLine[] => {
+  const subject = (item.ref as ApprovalRowLike | undefined)?.subject;
+  return subject?.type === "opening" && Array.isArray(subject.lines) ? subject.lines : [];
+};
+
 defineExpose({ decided });
 </script>
 
@@ -91,7 +99,9 @@ defineExpose({ decided });
     @undo="onUndo"
   >
     <template #card="{ item, doIt, later }">
-      <HomeNeedCard :item="item" @do="doIt" @later="later" />
+      <HomeNeedCard :item="item" @do="doIt" @later="later">
+        <FinanceApprovalOpeningLines v-if="linesOf(item).length" :lines="linesOf(item)" compact :max="LINES_ON_CARD" />
+      </HomeNeedCard>
     </template>
     <template #peek="{ item }">
       <HomeNeedCard :item="item" aria-hidden="true" />

@@ -259,6 +259,7 @@ useShortcuts([
               </div>
             </div>
 
+            <FinanceApprovalOpeningLines v-if="a.subject?.type === 'opening' && a.subject.lines?.length" :lines="a.subject.lines" />
             <FinanceApprovalPlan v-if="a.subject?.type === 'plan'" :subject="a.subject" :org-id="selectedOrgId" :can-change="canChangePlan(a)" @changed="refresh()" />
             <FinanceApprovalBody :approval="a" :viewer-id="user?.id" />
             <FinanceApprovalCarryOut :approval="a" :org-id="selectedOrgId" @retried="refresh()" />

@@ -37,6 +37,8 @@ const stamp = computed(() => (props.item.verb.kind === "instant" ? props.item.ve
     </div>
     <h3 class="mt-2 text-lg font-semibold leading-snug t-text">{{ item.title }}</h3>
     <p v-if="item.detail" class="mt-1 text-sm t-text-secondary">{{ item.detail }}</p>
+    <!-- What the card is about, when its source has more to show (an opening list's homes on Review one by one). -->
+    <div v-if="$slots.default" class="mt-3"><slot /></div>
     <div class="mt-3.5 flex flex-wrap items-center gap-2">
       <span class="relative inline-flex flex-1 sm:flex-none">
         <AppButton class="min-h-11 w-full" :disabled="busy" data-testid="need-card-do" @click="emit('do')">{{ item.verb.label }}</AppButton>

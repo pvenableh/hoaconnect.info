@@ -8,18 +8,23 @@
 import type { OpeningBatchLine } from "#core/shared/money/opening-balances";
 import { usd } from "#core/shared/money/opening";
 
-const props = defineProps<{ lines: readonly OpeningBatchLine[] }>();
-const phone = usePhoneLayout();
+const props = withDefaults(defineProps<{ lines: readonly OpeningBatchLine[]; compact?: boolean; max?: number }>(), { compact: false, max: 0 });
+const phoneLayout = usePhoneLayout();
+// Compact: always the list, as on a phone (a card on Review one by one is narrow).
+const phone = computed(() => props.compact || phoneLayout.value);
+// A card shows the first `max` homes and says how many more; the approval page shows them all.
+const shown = computed(() => (props.max > 0 ? props.lines.slice(0, props.max) : props.lines));
+const more = computed(() => props.lines.length - shown.value.length);
 const credits = computed(() => props.lines.length > 0 && props.lines.every((l) => l.credit));
 const anyFees = computed(() => props.lines.some((l) => l.feesCents > 0));
 </script>
 
 <template>
   <div v-if="lines.length" class="space-y-2" data-testid="approval-opening-lines">
-    <h3 class="type-label t-text-muted">{{ credits ? "Credits" : "Balances" }}, home by home</h3>
+    <h3 v-if="!compact" class="type-label t-text-muted">{{ credits ? "Credits" : "Balances" }}, home by home</h3>
 
     <ul v-if="phone" class="divide-y divide-black/[0.06] dark:divide-white/[0.08] text-sm">
-      <li v-for="(l, i) in lines" :key="i" class="py-2 space-y-0.5">
+      <li v-for="(l, i) in shown" :key="i" class="py-2 space-y-0.5">
         <div class="flex items-baseline justify-between gap-3">
           <span class="t-text font-medium">Unit {{ l.home }}<span v-if="l.owner" class="t-text-muted font-normal"> · {{ l.owner }}</span></span>
           <span class="tabular-nums t-text">{{ l.credit ? `−${usd(l.cents)}` : usd(l.cents) }}</span>
@@ -28,6 +33,7 @@ const anyFees = computed(() => props.lines.some((l) => l.feesCents > 0));
           {{ l.credit ? "Credit" : l.fund }}<template v-if="l.feesCents"> · {{ usd(l.feesCents) }} fees</template><template v-if="l.note"> · {{ l.note }}</template>
         </p>
       </li>
+      <li v-if="more" class="pt-2 text-xs t-text-muted" data-testid="approval-opening-lines-more">And {{ more }} more {{ more === 1 ? "home" : "homes" }}: open the approval for them all.</li>
     </ul>
 
     <div v-else class="overflow-x-auto">
