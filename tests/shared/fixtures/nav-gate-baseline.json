@@ -682,6 +682,36 @@
     "president"
    ]
   },
+  "/inbox": {
+   "module": null,
+   "admits": [
+    "admin",
+    "owner",
+    "tenant",
+    "nobody",
+    "owner:no-board-flag",
+    "director",
+    "treasurer",
+    "president",
+    "fullService",
+    "manager:inquiries",
+    "manager:violations",
+    "manager:directory",
+    "manager:documents",
+    "manager:communications",
+    "manager:feedback",
+    "manager:projects",
+    "manager:activity",
+    "manager:contact_platform",
+    "manager:responsibilities",
+    "manager:meetings",
+    "manager:spaces",
+    "manager:pages",
+    "manager:security",
+    "manager:billing",
+    "manager:bookkeeper"
+   ]
+  },
   "/admin/channels/x": {
    "module": "channels",
    "admits": [
@@ -707,12 +737,6 @@
    ]
   },
   "/admin/communications/audience": {
-   "module": "email",
-   "admits": [
-    "admin"
-   ]
-  },
-  "/admin/communications/channels": {
    "module": "email",
    "admits": [
     "admin"

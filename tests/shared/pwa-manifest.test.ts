@@ -22,14 +22,14 @@ describe("buildManifest", () => {
     expect(buildManifest(base)).not.toHaveProperty("orientation");
   });
 
-  it("shortcuts: Pay dues, Requests, Documents, Channels — under the community's slug", () => {
+  it("shortcuts: Pay dues, Requests, Documents, Messages — under the community's slug", () => {
     const m = buildManifest({ ...base, slug: "oak" });
-    expect(m.shortcuts!.map((s) => s.name)).toEqual(["Pay dues", "Requests", "Documents", "Channels"]);
+    expect(m.shortcuts!.map((s) => s.name)).toEqual(["Pay dues", "Requests", "Documents", "Messages"]);
     expect(m.shortcuts!.map((s) => s.url)).toEqual([
       "/oak/payments?source=shortcut",
       "/oak/requests?source=shortcut",
       "/oak/documents?source=shortcut",
-      "/oak/admin/channels?source=shortcut",
+      "/oak/inbox?source=shortcut",
     ]);
     expect(m.shortcuts!.every((s) => s.short_name === s.name)).toBe(true);
   });
@@ -54,6 +54,6 @@ describe("buildManifest", () => {
   });
 
   it("the list is the four the plan names", () => {
-    expect(MANIFEST_SHORTCUTS.map(([n]) => n)).toEqual(["Pay dues", "Requests", "Documents", "Channels"]);
+    expect(MANIFEST_SHORTCUTS.map(([n]) => n)).toEqual(["Pay dues", "Requests", "Documents", "Messages"]);
   });
 });

@@ -87,6 +87,16 @@ async function markRead() {
   }
 }
 onMounted(markRead);
+// The inbox opens a record at #comments: bring the thread into view once it has loaded.
+const threadEl = ref<HTMLElement | null>(null);
+watch(
+  isLoading,
+  (loading) => {
+    if (loading || typeof window === "undefined" || window.location.hash !== "#comments") return;
+    setTimeout(() => threadEl.value?.scrollIntoView({ block: "start", behavior: "smooth" }), 0);
+  },
+  { immediate: true }
+);
 watch(() => props.targetId, (n, o) => { if (n !== o) markRead(); });
 watch(commentCount, (n, o) => {
   if (o !== undefined && n > o) markRead();
@@ -183,7 +193,7 @@ const visibleThread = computed(() => {
 </script>
 
 <template>
-  <section class="space-y-4">
+  <section id="comments" ref="threadEl" class="space-y-4 scroll-mt-24">
     <div class="flex items-center gap-2">
       <Icon name="lucide:message-circle" class="w-4 h-4 t-text-muted" />
       <h3 class="font-semibold t-text">{{ title }}</h3>
