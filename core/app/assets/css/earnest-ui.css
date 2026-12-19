@@ -1633,15 +1633,26 @@ html.lite .lg::before {
 	-webkit-mask-image: linear-gradient(to bottom, #000 45%, transparent 100%);
 	mask-image: linear-gradient(to bottom, #000 45%, transparent 100%);
 }
-/* With the floor strip stuck under the bar, the strip's own gradient carries
-   the fade (App/FloorStrip.vue, solid at its top): the bar's ground runs solid
-   to its edge and meets it, so nothing shows through between the two. */
-body:has(.app-strip) .lg-edge::before,
-body:has(.app-strip) .lg-edge::after {
-	bottom: 0;
+/* With the floor strip stuck under the bar, the strip carries one fade for
+   both (App/FloorStrip.vue, `data-stuck`), so the bar's steps aside. */
+.lg-edge::before,
+.lg-edge::after {
+	transition: opacity var(--motion-fast, 160ms) ease;
 }
-body:has(.app-strip) .lg-edge::before {
-	background: var(--background);
+body:has(.app-strip[data-stuck]) .app-nav.lg-edge::before,
+body:has(.app-strip[data-stuck]) .app-nav.lg-edge::after {
+	opacity: 0;
+}
+/* The strip's fade: off until it sticks, then from above the window's top
+   (behind the bar) to a little below the tabs. */
+.app-strip.lg-edge::before,
+.app-strip.lg-edge::after {
+	top: calc(-1 * var(--app-nav-h, 4rem) - 2rem);
+	opacity: 0;
+}
+.app-strip.lg-edge[data-stuck]::before,
+.app-strip.lg-edge[data-stuck]::after {
+	opacity: 1;
 }
 /* The four fallbacks: no blur, a solid ground, and a hairline for the edge the
    fade no longer draws. */

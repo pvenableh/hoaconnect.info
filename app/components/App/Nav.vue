@@ -120,10 +120,14 @@ const spotlight = useSpotlight();
 // Earnest's thresholds, useTitleCollapse) the name rolls up and out and the
 // page's name rolls in, in the same cell, as a back-to-top button. Outside the
 // workspace (no outlet) there is no large title to hand off, so the line stays
-// away.
+// away. Nor while the open app's floor strip shows (1024px up): its lit tab
+// already names the page under the bar, so the bar keeps the community's name.
 const { pageTitle, collapsed: titleCollapsed, hasOutlet, visible: hasPageTitle } = usePageTitle();
 const pageLabel = computed(() => (hasPageTitle.value ? pageTitle.value.title : here.value.page) ?? null);
-const showChromeTitle = computed(() => hasOutlet.value && titleCollapsed.value && !!pageLabel.value);
+const { shown: floorStripShown } = useFloorStripShown();
+const showChromeTitle = computed(
+  () => hasOutlet.value && titleCollapsed.value && !!pageLabel.value && !floorStripShown.value
+);
 
 // ── The leading capsule: the org switcher, or a page's way back ────────────
 // One glass capsule holds either, so its box never leaves the bar and nothing

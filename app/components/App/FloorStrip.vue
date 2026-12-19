@@ -19,6 +19,43 @@ const props = defineProps<{
 const strip = ref<HTMLElement | null>(null);
 useChromeHeight(strip, "--app-strip-h");
 
+// The strip names the page, so the bar keeps the community's name (App/Nav.vue).
+const floorStrip = useFloorStripShown();
+let unregister: (() => void) | null = null;
+onMounted(() => (unregister = floorStrip.register()));
+onBeforeUnmount(() => unregister?.());
+
+// ── Floating (iOS 26) ───────────────────────────────────────────────────────
+// No band of its own: the tabs are a glass capsule over the page. Once the
+// strip is about to stick under the bar it takes over the bar's scroll-edge
+// fade (`data-stuck`, earnest-ui.css .lg-edge), one soft fade under both rows
+// of floating controls, so content slides under them rather than meeting an
+// edge. A little early (STICK_EARLY), so the bar's fade never lies across the
+// tabs as they arrive.
+const STICK_EARLY = 24;
+const stuck = ref(false);
+let frame = 0;
+function measureStuck() {
+  frame = 0;
+  const el = strip.value;
+  if (!el) return;
+  const top = parseFloat(getComputedStyle(el).top) || 0;
+  stuck.value = el.getBoundingClientRect().top <= top + STICK_EARLY;
+}
+const onScroll = () => {
+  if (!frame) frame = requestAnimationFrame(measureStuck);
+};
+onMounted(() => {
+  measureStuck();
+  window.addEventListener("scroll", onScroll, { passive: true });
+  window.addEventListener("resize", onScroll, { passive: true });
+});
+onBeforeUnmount(() => {
+  window.removeEventListener("scroll", onScroll);
+  window.removeEventListener("resize", onScroll);
+  if (frame) cancelAnimationFrame(frame);
+});
+
 // The page's own column, so the tabs line up with the title and the content.
 const { pageWide } = usePageWidth();
 
@@ -66,6 +103,9 @@ const { trackEl, setItemRef, thumbStyle, measured } = useSlidingThumb(activeInde
   liquid: false,
   watchSource: () => shown.value.map((i) => `${i.id}${i.label}${i.badge ?? ""}`).join("|"),
 });
+// The track is the glass: its light follows the pointer as the bar's capsules' does.
+const { onLightMove, onLightLeave } = useGlassLight(trackEl);
+
 // The first placement is not a move: the thumb appears where it belongs.
 const settled = ref(false);
 watch(measured, (on) => on && requestAnimationFrame(() => (settled.value = true)), { flush: "post" });
@@ -84,10 +124,22 @@ watch(items, () => nextTick(measureRow));
 </script>
 
 <template>
-  <nav ref="strip" class="app-strip mat-blur-chrome" :aria-label="`${title} pages`" data-app-strip @keydown="onRowKeydown">
+  <nav
+    ref="strip"
+    class="app-strip lg-edge"
+    :aria-label="`${title} pages`"
+    data-app-strip
+    :data-stuck="stuck || undefined"
+    @keydown="onRowKeydown"
+  >
     <div class="mx-auto w-full px-6" :class="pageWide ? 'max-w-7xl' : 'max-w-6xl'">
       <div ref="row" class="app-strip__row">
-        <div ref="trackEl" class="app-strip__track">
+        <div
+          ref="trackEl"
+          class="app-strip__track lg"
+          @pointermove="onLightMove"
+          @pointerleave="onLightLeave"
+        >
           <span
             class="app-strip__thumb glass-active-thumb"
             :class="{ 'app-strip__thumb--settled': settled }"
@@ -178,8 +230,9 @@ watch(items, () => nextTick(measureRow));
   padding-top: 0.375rem;
   border-top: 0;
 }
-/* Full-bleed, so rows scrolling under it are covered edge to edge; the tabs sit
-   on the page's column. Under the top bar (z 40), over the page. */
+/* Floating: no band, the tabs are glass over the page, on the page's column.
+   Under the top bar (z 40), over the page. Stuck, it carries the bar's
+   scroll-edge fade (.lg-edge, earnest-ui.css) for both rows. */
 .app-strip {
   position: sticky;
   top: var(--app-nav-h, 4rem);
@@ -187,11 +240,6 @@ watch(items, () => nextTick(measureRow));
   flex: none;
   margin-top: 0.75rem;
   padding-block: 0.25rem;
-  background: linear-gradient(
-    to bottom,
-    var(--background) 50%,
-    color-mix(in srgb, var(--background) 80%, transparent)
-  );
 }
 .app-strip__row {
   position: relative;
@@ -205,9 +253,7 @@ watch(items, () => nextTick(measureRow));
   align-items: center;
   min-width: 0;
   padding: 4px;
-  border: 1px solid var(--theme-border-subtle);
   border-radius: 999px;
-  background: var(--theme-bg-elevated);
 }
 .app-strip__item {
   position: relative;

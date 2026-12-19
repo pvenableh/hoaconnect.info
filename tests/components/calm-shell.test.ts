@@ -21,6 +21,8 @@ vi.stubGlobal("ref", ref);
 vi.stubGlobal("useChromeHeight", () => {});
 for (const [name, fn] of Object.entries({ nextTick, onBeforeUnmount, onMounted, onUnmounted, watch, useSlidingThumb })) vi.stubGlobal(name, fn);
 vi.stubGlobal("usePageWidth", () => ({ pageWide: ref(false) }));
+vi.stubGlobal("useFloorStripShown", () => ({ shown: computed(() => false), register: () => () => {} }));
+vi.stubGlobal("useGlassLight", () => ({ onLightMove: () => {}, onLightLeave: () => {} }));
 
 const NuxtLink = defineComponent({
   props: { to: { type: String, required: true } },
