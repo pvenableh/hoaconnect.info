@@ -267,13 +267,13 @@ Notes for PR.1 and PR.2:
 
 | # | Commit | Notes |
 |---|---|---|
-| S.1 | | |
-| PR.0 | | |
-| IN.1 | | |
-| IN.2 | | |
-| IN.3 | | |
-| PR.1 | | |
-| PR.2 | | |
-| PR.3a | | |
-| PR.3b | | |
+| S.1 | `be314546`, `27ad3144`, `383c1402` | Applied 2026-12-18. Three collections, seven foreign keys, three unique keys, two read rows; the script's re-check passed. Plan fix: Directus has no composite unique key, so each table has one unique string key (`thread_key`, `follow_key`, `presence_key`) the code builds on every write. The first apply ran its writes back to back and took the Directus server down; the script now waits 20 s after each write and pings before each (`--pace`). Types and layout regenerated |
+| PR.0 | `fc9abba3` | Survey table above. Announcements have no editor; the site builder saves in `pages/LandingBuilderPage.vue`; budget, dues and homes save through their own routes |
+| IN.1 | `83bf06e8`, `ef2cf543` | `core/server/utils/thread-follows.ts` called from the comment pipeline; `GET /api/org/inbox`, `POST /api/org/threads/read` and `/follow`; helpers in `core/shared/threads/`. Plan fixes: the record's title costs one extra read; the board room is any channel with no record link |
+| IN.2 | `fc050ee4` | One comment thread on projects and requests. `EntityChannel`, `CreateChannelModal`, the Communications Channels tab and its page are gone. The thread marks itself read and has Following. Bell paths now cover ideas, announcements and projects. `threads/read` also answers `muted`. `scripts/archive-linked-channels.ts` was dry-run only and found none to archive |
+| IN.3 | `7ee287a5` | `/[slug]/inbox` under Messages for every role; `/admin/channels` redirects to it; one badge number. Added `GET /api/hoa/channels/dm-people` for New message. Plan fix: rows say "replied" only, since follow rows do not record a mention |
+| PR.1 | `bc477610`, `5e42bc35` | `core/shared/presence/rules.ts`, `POST /api/org/presence`, `useEditingPresence`, `App/EditingPresence.vue`. The upsert is an update by `presence_key` with a create on the first beat; one extra read for names; a missing table answers no others |
+| PR.2 | `2842d720` | `expect` on the items proxy, `assertUnchanged`, `useSaveGuard`, `AppSaveConflictDialog` with its host in `app/app.vue` |
+| PR.3a | `7ab521a1` | Agenda and minutes: presence. Governing document details: presence and the save check in its PATCH route. Left out, no editor exists: announcements, library document details |
+| PR.3b | `240fcff0` | Site builder, request detail (status, assignee, "is replying too"), homes, member contact and status, dues wizard: presence and the save check. Unit rates and budget adopt: presence only. Not done: the budget-line editor, dues pause and cancel |
 | F.1 | | |
