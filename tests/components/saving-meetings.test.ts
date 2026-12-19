@@ -31,7 +31,14 @@ vi.stubGlobal("useCurrentDomainAccess", () => ({ isAdminOfCurrentDomain: ref(tru
 vi.stubGlobal("useModules", () => ({ modules: ref({}) }));
 vi.stubGlobal("useOrgNavigation", () => ({ buildOrgPath: (p: string) => p }));
 vi.stubGlobal("useBoardroomMinutes", () => ({ refresh: vi.fn(), list: ref([]), loading: ref(false) }));
-vi.stubGlobal("useTabQuery", () => ref("meetings"));
+// The Meetings hub (package 2.5): the tab and the live room are the page's composables; here, the tab is a ref.
+const meetingsTab = ref("upcoming");
+vi.stubGlobal("useMeetingsTabs", () => ({ tabs: ref([{ key: "upcoming", label: "Upcoming" }, { key: "past", label: "Past and minutes" }]), active: meetingsTab, go: vi.fn() }));
+vi.stubGlobal("useMeetingRooms", () => ({
+  canRun: ref(false), live: ref([]), otherRooms: ref([]), roomOf: () => null, openSessionId: ref(null), planOpen: ref(false), roomOpen: ref(false),
+  starting: ref(null), error: ref(null), refresh: vi.fn(), start: vi.fn(), join: vi.fn(), openPlan: vi.fn(), close: vi.fn(),
+}));
+
 vi.stubGlobal("usePresentationsBase", () => ({ editor: (id: string) => id, meetings: () => "/admin/meetings" }));
 vi.stubGlobal("useSelectedOrg", async () => ({ currentOrg: ref({ organization: { id: "org1", name: "Elm Court" } }), selectedOrgId: ref("org1") }));
 vi.stubGlobal("useAsyncData", async (_k: string, fn: () => Promise<unknown>) => ({ data: ref(await fn()), refresh: vi.fn(async () => {}) }));

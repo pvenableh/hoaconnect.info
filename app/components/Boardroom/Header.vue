@@ -18,6 +18,10 @@ const props = withDefaults(defineProps<{
   lastActivity?: BoardroomActivity | null;
   busy?: boolean;
   title?: string | null;
+  /** Replaces the assistant paragraph, e.g. for a meeting's room. */
+  description?: string | null;
+  /** The convene button's words ("Start meeting" in a meeting). */
+  conveneLabel?: string | null;
   /** The room's listeners, taken as props so each can be waited for. */
   onConvene?: () => unknown;
   onLeave?: () => unknown;
@@ -85,9 +89,12 @@ const activityLine = computed(() => {
           </span>
         </div>
         <p class="text-sm t-text-secondary mt-1 max-w-2xl">
-          The assistant reviews what your association is actually carrying, briefs the board on
-          it, and proposes numbered next steps. Every step is a proposal — nothing runs until
-          somebody approves it.
+          <template v-if="description">{{ description }}</template>
+          <template v-else>
+            The assistant reviews what your association is actually carrying, briefs the board on
+            it, and proposes numbered next steps. Every step is a proposal — nothing runs until
+            somebody approves it.
+          </template>
         </p>
 
         <div v-if="live" class="flex items-center gap-2 mt-3 flex-wrap">
@@ -111,7 +118,7 @@ const activityLine = computed(() => {
       <div :ref="saving.root" class="flex items-center gap-2 shrink-0">
         <AppButton v-if="!live && canConvene" :saving="saving.is('convene')" saving-label="Opening…" :disabled="busy" @click="saving.run('convene', () => onConvene?.())">
           <Icon name="i-lucide-users-round" class="w-4 h-4" />
-          Convene the board
+          {{ conveneLabel || "Convene the board" }}
         </AppButton>
         <template v-else-if="live">
           <AppButton v-if="!isHost" variant="outline" :saving="saving.is('leave')" saving-label="Leaving…" :disabled="busy" @click="saving.run('leave', () => onLeave?.())">

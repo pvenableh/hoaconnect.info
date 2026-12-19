@@ -23,6 +23,15 @@ vi.stubGlobal("usePresentationsBase", () => ({ viewer: (id: string) => `/present
 vi.stubGlobal("useSelectedOrg", async () => ({ currentOrg: ref({ organization: { name: "Demo" } }), selectedOrgId: ref("org1") }));
 vi.stubGlobal("useAsyncData", async () => ({ data: ref(meetings), status: ref("success") }));
 vi.stubGlobal("useMarkItemRead", () => {});
+vi.stubGlobal("useBoardroomMinutes", () => ({ refresh: vi.fn(), list: ref([]), loading: ref(false) }));
+// The Meetings hub (package 2.5): the tab and the live room are the page's composables; here, the tab is a ref.
+const meetingsTab = ref("upcoming");
+vi.stubGlobal("useMeetingsTabs", () => ({ tabs: ref([{ key: "upcoming", label: "Upcoming" }, { key: "past", label: "Past and minutes" }]), active: meetingsTab, go: vi.fn() }));
+vi.stubGlobal("useMeetingRooms", () => ({
+  canRun: ref(false), live: ref([]), otherRooms: ref([]), roomOf: () => null, openSessionId: ref(null), planOpen: ref(false), roomOpen: ref(false),
+  starting: ref(null), error: ref(null), refresh: vi.fn(), start: vi.fn(), join: vi.fn(), openPlan: vi.fn(), close: vi.fn(),
+}));
+
 vi.stubGlobal("useSaving", () => ({ run: async (_k: string, fn: () => unknown) => fn(), is: () => false, root: () => {} }));
 
 const pass = (tag = "div") => defineComponent({ inheritAttrs: false, setup: (_, { slots, attrs }) => () => h(tag, attrs, slots.default?.()) });
@@ -33,7 +42,8 @@ const AppBottomSheet = defineComponent({
 const HomeRsvp = defineComponent({ props: ["meetingId"], setup: (p) => () => h("div", { class: "rsvp", "data-meeting": p.meetingId }) });
 const AppButton = defineComponent({ inheritAttrs: false, setup: (_, { slots, attrs }) => () => h("button", attrs, slots.default?.()) });
 
-async function mountPage() {
+async function mountPage(tab = "upcoming") {
+  meetingsTab.value = tab;
   const w = mount(defineComponent({ setup: () => () => h(Suspense, null, { default: () => h(MeetingsPage) }) }), {
     global: {
       components: {
@@ -50,9 +60,14 @@ describe("MeetingsPage", () => {
   it("groups upcoming and past meetings by month", async () => {
     const w = await mountPage();
     const months = w.findAll("[data-testid=meetings-month]").map((m) => m.text());
-    expect(months).toEqual([`January ${year + 1}`, `February ${year + 1}`, `November ${year - 1}`]);
+    expect(months).toEqual([`January ${year + 1}`, `February ${year + 1}`]);
     expect(w.get("[data-testid=meetings-upcoming]").findAll("li")).toHaveLength(2);
-    expect(w.get("[data-testid=meetings-past]").text()).toContain("Minutes");
+    // Past and minutes is its own tab (package 2.5).
+    expect(w.find("[data-testid=meetings-past]").exists()).toBe(false);
+    const past = await mountPage("past");
+    expect(past.findAll("[data-testid=meetings-month]").map((m) => m.text())).toEqual([`November ${year - 1}`]);
+    expect(past.get("[data-testid=meetings-past]").text()).toContain("Minutes");
+    expect(past.find("[data-testid=meetings-upcoming]").exists()).toBe(false);
   });
 
   it("RSVP opens the home's sheet for that meeting, and a row opens the meeting", async () => {
@@ -85,9 +100,10 @@ describe("MeetingsPage papers", () => {
   async function open(index: number, answer: (url: string) => unknown) {
     const fetchMock = vi.fn(async (url: string) => answer(url));
     vi.stubGlobal("$fetch", fetchMock);
-    const w = await mountPage();
+    // Rows 0 and 1 are upcoming; 2 is on the Past and minutes tab.
+    const w = await mountPage(index >= 2 ? "past" : "upcoming");
     expect(fetchMock).not.toHaveBeenCalled(); // nothing is read for the list
-    await w.findAll(".meeting-row__open")[index]!.trigger("click");
+    await w.findAll(".meeting-row__open")[index >= 2 ? index - 2 : index]!.trigger("click");
     await flushPromises();
     return { w, fetchMock };
   }

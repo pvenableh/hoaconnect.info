@@ -38,6 +38,9 @@ export interface MinutesListRow {
   subject: string | null;
   topic: string | null;
   scopeType: "org" | "entity";
+  /** The record it was made in, e.g. `meeting` and its id. */
+  entityType?: string | null;
+  entityId?: string | null;
   summary: string | null;
   authorName: string | null;
   status: "recorded" | "shared";

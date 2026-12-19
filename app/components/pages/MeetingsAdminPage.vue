@@ -10,6 +10,7 @@ import { PREPARING_PHOTO, WEB_PHOTO_TYPES, fitForUpload } from "#core/app/utils/
 import { formatBytes } from "#core/shared/support/attachments";
 import { nextMeeting } from "#core/shared/meetings/reminder";
 import { failureReason } from "#core/shared/failure-reason";
+import { recordsForMeeting } from "#core/shared/meetings/room";
 
 const { confirm } = useConfirm();
 
@@ -38,15 +39,17 @@ const { buildOrgPath } = useOrgNavigation();
 const boardroomOrgId = useState<string | null>("selectedOrgId", () => null);
 const boardroomMinutes = useBoardroomMinutes(boardroomOrgId);
 const boardroomRecordsHref = computed(() => buildOrgPath("/admin/meetings/minutes"));
-watch(boardroomOrgId, (id) => id && isAdminOfCurrentDomain.value && boardroomMinutes.refresh(6), { immediate: true });
+watch(boardroomOrgId, (id) => id && isAdminOfCurrentDomain.value && boardroomMinutes.refresh(40), { immediate: true });
 
-// Meetings and their decks are two views of one area; the tab lives in the URL
-// (`?tab=presentations`), which is where the deck editor's Back returns to.
-const TABS = [
-  { value: "meetings", label: "Meetings", icon: "lucide:calendar-days" },
-  { value: "presentations", label: "Presentations", icon: "lucide:presentation" },
-];
-const activeTab = useTabQuery({ values: TABS.map((t) => t.value), fallback: "meetings" });
+// The Meetings hub (docs/plan-community-simple.md §2.1): Upcoming · Past and minutes · Presentations, from the
+// registry. The tab is `?tab=`; the deck editor's Back returns to `?tab=presentations`.
+const meetingsTabs = useMeetingsTabs();
+const activeTab = meetingsTabs.active;
+const tabPanels = computed(() => meetingsTabs.tabs.value.map((t) => ({ value: t.key })));
+// The live room inside a meeting: Start and Join for an admin or a seat (`?live=`), and Plan with the
+// assistant for the whole association (`?plan=1`, where the old Board Room path lands).
+const rooms = useMeetingRooms(boardroomOrgId);
+const recordsOf = (meetingId: string | number | null | undefined) => recordsForMeeting(boardroomMinutes.list.value, meetingId);
 const presentationsList = ref<{ openNew: () => void; openImport: () => void } | null>(null);
 const presentationsBase = usePresentationsBase();
 
@@ -363,7 +366,7 @@ const handleAdd = () => {
 };
 // "+ New → New Meeting" and Spotlight land here with ?new=meeting.
 useCreateIntent("meeting", () => {
-  activeTab.value = "meetings";
+  void meetingsTabs.go("upcoming");
   handleAdd();
 });
 
@@ -613,13 +616,15 @@ const minutesHref = computed(() => (editingId.value ? buildOrgPath(`${presentati
           :more="
             activeTab === 'presentations'
               ? [{ label: 'Import PDF', icon: 'lucide:file-up', testid: 'presentations-import-pdf', onSelect: () => presentationsList?.openImport() }]
-              : undefined
+              : rooms.canRun.value
+                ? [{ label: 'Plan with the assistant', icon: 'lucide:list-checks', testid: 'meetings-plan-with-assistant', onSelect: () => rooms.openPlan() }]
+                : undefined
           "
         />
 
-        <AppTabLine v-model="activeTab" :items="TABS" label="Meetings views" />
+        <AppTabStrip :items="meetingsTabs.tabs.value" label="Meetings views" />
 
-        <AppTabPanels :value="activeTab" :items="TABS">
+        <AppTabPanels :value="activeTab" :items="tabPanels">
         <PresentationsList v-if="activeTab === 'presentations'" ref="presentationsList" :org-id="orgId" />
         <div v-else class="space-y-6">
 
@@ -628,30 +633,34 @@ const minutesHref = computed(() => (editingId.value ? buildOrgPath(`${presentati
           community's year rather than the next item on a list. The gaps in the
           strip are the point.
         -->
-        <AppPhoneFold label="The year in meetings">
+        <AppPhoneFold v-if="activeTab === 'upcoming'" label="The year in meetings">
           <AdminMeetingsGlance :meetings="(meetings as any[]) || []" :loading="!page" />
         </AppPhoneFold>
 
         <BoardroomMinutesStrip
-          v-if="isAdminOfCurrentDomain"
-          :minutes="boardroomMinutes.list.value"
+          v-if="activeTab === 'past' && isAdminOfCurrentDomain"
+          :minutes="boardroomMinutes.list.value.slice(0, 6)"
           :loading="boardroomMinutes.loading.value"
           :href-base="boardroomRecordsHref"
           hide-when-empty
         />
 
+        <MeetingsLiveRooms v-if="activeTab === 'upcoming'" :rooms="rooms" />
+
         <MeetingsNextMeeting
-          v-if="next"
+          v-if="activeTab === 'upcoming' && next"
           :meeting="next"
           :remind="mayRemind"
           @edit="handleEdit(next)"
           @delete="handleDelete(next.id)"
           @remind="remindOpen = true"
-        />
+        >
+          <template #room><MeetingsRoomControl :rooms="rooms" :meeting="next" startable size="default" /></template>
+        </MeetingsNextMeeting>
 
         <!-- Phone: the rest as grouped rows; a row opens the edit sheet. -->
         <template v-if="phone">
-          <section v-if="upcoming.length" class="space-y-2" data-testid="meetings-upcoming-rows">
+          <section v-if="activeTab === 'upcoming' && upcoming.length" class="space-y-2" data-testid="meetings-upcoming-rows">
             <h2 class="type-micro t-text-secondary">Upcoming</h2>
             <AppGroupedList as="ul">
               <li v-for="m in upcoming" :key="m.id">
@@ -667,7 +676,7 @@ const minutesHref = computed(() => (editingId.value ? buildOrgPath(`${presentati
               </li>
             </AppGroupedList>
           </section>
-          <section v-if="past.length" class="space-y-2" data-testid="meetings-past-rows">
+          <section v-if="activeTab === 'past' && past.length" class="space-y-2" data-testid="meetings-past-rows">
             <h2 class="type-micro t-text-secondary">Past &amp; other</h2>
             <AppGroupedList as="ul">
               <li v-for="m in past" :key="m.id">
@@ -686,7 +695,7 @@ const minutesHref = computed(() => (editingId.value ? buildOrgPath(`${presentati
         </template>
 
         <!-- Upcoming -->
-        <section v-if="!phone && upcoming.length" class="space-y-3">
+        <section v-if="activeTab === 'upcoming' && !phone && upcoming.length" class="space-y-3">
           <h2 class="type-micro t-text-secondary">Upcoming</h2>
           <div class="grid grid-cols-1 gap-3">
             <div v-for="m in upcoming" :key="m.id" class="stagger-item ios-card p-4">
@@ -725,6 +734,7 @@ const minutesHref = computed(() => (editingId.value ? buildOrgPath(`${presentati
                   </ul>
                 </div>
                 <div class="flex items-center gap-1 shrink-0">
+                  <MeetingsRoomControl :rooms="rooms" :meeting="m" startable class="mr-1" />
                   <AppButton variant="ghost" size="icon" class="size-9" :aria-label="`Edit ${m.title}`" @click="handleEdit(m)">
                     <Icon name="i-lucide-pencil" class="size-4" aria-hidden="true" />
                   </AppButton>
@@ -738,7 +748,7 @@ const minutesHref = computed(() => (editingId.value ? buildOrgPath(`${presentati
         </section>
 
         <!-- Past / all others -->
-        <section v-if="!phone && past.length" class="space-y-3">
+        <section v-if="activeTab === 'past' && !phone && past.length" class="space-y-3">
           <h2 class="type-micro t-text-secondary">Past &amp; other</h2>
           <div class="grid grid-cols-1 gap-3">
             <div v-for="m in past" :key="m.id" class="stagger-item ios-card p-4">
@@ -796,6 +806,12 @@ const minutesHref = computed(() => (editingId.value ? buildOrgPath(`${presentati
              a board with only upcoming meetings saw that heading with nothing
              under it. Waits for the first answer: no data yet is not "none". -->
         <WidgetRowSkeleton v-if="!page" :rows="3" :avatar="false" />
+        <p v-else-if="activeTab === 'past' && !past.length && (next || upcoming.length)" class="type-meta" data-testid="meetings-past-empty">
+          No past meetings yet. Their minutes and recordings collect here.
+        </p>
+        <p v-else-if="activeTab === 'upcoming' && !next && !upcoming.length && past.length" class="type-meta" data-testid="meetings-upcoming-empty">
+          Nothing scheduled. Past meetings and their minutes are under Past and minutes.
+        </p>
         <div v-else-if="!next && !upcoming.length && !past.length" class="ios-card">
           <AppEmptyState
             icon="lucide:calendar-off"
@@ -820,6 +836,9 @@ const minutesHref = computed(() => (editingId.value ? buildOrgPath(`${presentati
         </div>
         </AppTabPanels>
       </PageContainer>
+
+    <!-- The live room, over the page (`?live=` / `?plan=1`). -->
+    <MeetingsRoomSheet :rooms="rooms" />
 
     <!-- Create / edit dialog -->
     <AppBottomSheet
@@ -905,6 +924,13 @@ const minutesHref = computed(() => (editingId.value ? buildOrgPath(`${presentati
             </AppButton>
           </template>
         </div>
+
+        <!-- Beside the minutes, never merged with them (spec-community-simple §7 point 7). -->
+        <MeetingsDecisionRecords
+          v-if="editingId && isAdminOfCurrentDomain"
+          :records="recordsOf(editingId)"
+          :href-base="boardroomRecordsHref"
+        />
 
         <div class="grid grid-cols-2 gap-4">
           <div>

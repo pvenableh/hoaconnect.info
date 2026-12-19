@@ -284,6 +284,27 @@ describe("POST /api/ai/director/sessions — convening a room", () => {
     expect(res.session.scopeType).toBe("entity");
     expect(res.session.entityId).toBe("r1");
   });
+
+  // Package 2.5: Start meeting on a meeting is this route with the meeting as the entity.
+  it("starts a meeting's room for a seat who is not an admin, tied to the meeting", async () => {
+    isAdminOf = [];
+    isBoardOf = [HOME];
+    const handler = await conveneSession();
+    const res = await handler({
+      __body: { orgId: HOME, title: "March board meeting", subject: "meetings", entityType: "meeting", entityId: "m1" },
+    });
+    expect(res.session).toMatchObject({ scopeType: "entity", entityType: "meeting", entityId: "m1", hostId: ME });
+  });
+
+  it("refuses Start meeting to someone who is neither an admin nor a seat", async () => {
+    isAdminOf = [];
+    isBoardOf = [];
+    const handler = await conveneSession();
+    await expect(
+      handler({ __body: { orgId: HOME, entityType: "meeting", entityId: "m1" } })
+    ).rejects.toMatchObject({ statusCode: 403 });
+    expect(ops).toEqual([]);
+  });
 });
 
 // ── The poll door ────────────────────────────────────────────────────────────

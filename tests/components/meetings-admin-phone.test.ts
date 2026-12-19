@@ -46,7 +46,14 @@ vi.stubGlobal("useModules", () => ({ modules: ref({}) }));
 vi.stubGlobal("useOrgNavigation", () => ({ buildOrgPath: (p: string) => `/demo${p}` }));
 vi.stubGlobal("useState", (_k: string, init: () => unknown) => ref(init()));
 vi.stubGlobal("useBoardroomMinutes", () => ({ refresh: vi.fn(), list: ref([]), loading: ref(false) }));
-vi.stubGlobal("useTabQuery", () => ref("meetings"));
+// The Meetings hub (package 2.5): the tab and the live room are the page's composables; here, the tab is a ref.
+const meetingsTab = ref("upcoming");
+vi.stubGlobal("useMeetingsTabs", () => ({ tabs: ref([{ key: "upcoming", label: "Upcoming" }, { key: "past", label: "Past and minutes" }]), active: meetingsTab, go: vi.fn() }));
+vi.stubGlobal("useMeetingRooms", () => ({
+  canRun: ref(false), live: ref([]), otherRooms: ref([]), roomOf: () => null, openSessionId: ref(null), planOpen: ref(false), roomOpen: ref(false),
+  starting: ref(null), error: ref(null), refresh: vi.fn(), start: vi.fn(), join: vi.fn(), openPlan: vi.fn(), close: vi.fn(),
+}));
+
 vi.stubGlobal("usePresentationsBase", () => ({ editor: (id: string) => `/admin/presentations/${id}`, meetings: () => "/admin/meetings" }));
 vi.stubGlobal("useSelectedOrg", async () => ({ currentOrg: ref({ organization: { id: "org1", name: "Harborview Lofts" } }), selectedOrgId: ref("org1") }));
 const answered = ref(true);
@@ -107,6 +114,7 @@ async function mountPage() {
 }
 
 beforeEach(() => {
+  meetingsTab.value = "upcoming";
   answered.value = true;
   phone.value = true;
   mayRemind.value = true;
@@ -150,14 +158,21 @@ describe("meetings on a phone", () => {
   it("lists the rest as grouped rows, not the next meeting again, and no desk cards", async () => {
     const w = await mountPage();
     const titles = w.findAll("[data-testid=meeting-row]").map((r) => r.find(".type-card").text());
-    expect(titles).toEqual(["Annual meeting", "November board meeting"]);
+    expect(titles).toEqual(["Annual meeting"]);
     expect(w.find(".stagger-item").exists()).toBe(false);
     w.unmount();
+    // Past and minutes is its own tab (package 2.5), without the next meeting.
+    meetingsTab.value = "past";
+    const past = await mountPage();
+    expect(past.findAll("[data-testid=meeting-row]").map((r) => r.find(".type-card").text())).toEqual(["November board meeting"]);
+    expect(past.find("[data-testid=next-meeting]").exists()).toBe(false);
+    past.unmount();
   });
 
   it("a row opens its edit sheet, where the minutes are read-only with a way to read them on their page and Delete is offered", async () => {
+    meetingsTab.value = "past";
     const w = await mountPage();
-    await w.findAll("[data-testid=meeting-row]")[1]!.trigger("click");
+    await w.findAll("[data-testid=meeting-row]")[0]!.trigger("click");
     const sheet = w.get(".sheet");
     expect(sheet.attributes("data-title")).toBe("Edit meeting");
     const minutes = sheet.get("[data-testid=meeting-minutes-link]");
@@ -213,10 +228,14 @@ describe("meetings on a phone", () => {
 describe("meetings at the desk", () => {
   it("keeps its cards with Edit and Delete and the minutes field; the next meeting leads there too", async () => {
     phone.value = false;
+    const up = await mountPage();
+    expect(up.find("[data-testid=next-meeting]").exists()).toBe(true);
+    expect(up.findAll("[data-testid=meeting-row]")).toHaveLength(0);
+    expect(up.findAll(".stagger-item")).toHaveLength(1);
+    up.unmount();
+    meetingsTab.value = "past";
     const w = await mountPage();
-    expect(w.find("[data-testid=next-meeting]").exists()).toBe(true);
-    expect(w.findAll("[data-testid=meeting-row]")).toHaveLength(0);
-    expect(w.findAll(".stagger-item")).toHaveLength(2);
+    expect(w.findAll(".stagger-item")).toHaveLength(1);
     await w.get('[aria-label="Edit November board meeting"]').trigger("click");
     const sheet = w.get(".sheet");
     expect(sheet.find("[data-testid=meeting-minutes-phone]").exists()).toBe(false);

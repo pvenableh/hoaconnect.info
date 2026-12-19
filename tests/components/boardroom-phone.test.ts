@@ -1,5 +1,5 @@
 /**
- * The Board Room on a phone (docs/plan-ux-rollout.md W11.3): away from a desk a
+ * The live room (once the Board Room page, now `Meetings/Room.vue` inside a meeting, package 2.5) on a phone (docs/plan-ux-rollout.md W11.3): away from a desk a
  * board member joins the meeting that is live, follows its slides and decides
  * its steps, and reads the minutes. So below 768 px the page leads with the
  * live meetings, then the plan on the table, then the decision records as a
@@ -8,7 +8,7 @@
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
-import { defineComponent, h, ref, resolveComponent } from "vue";
+import { computed, defineComponent, h, ref, resolveComponent } from "vue";
 
 const phone = ref(true);
 vi.mock("vue-sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
@@ -24,20 +24,33 @@ const planThis = vi.fn(async (): Promise<any> => ({ planId: "p1" }));
 vi.stubGlobal("resolveComponent", resolveComponent);
 vi.stubGlobal("usePhoneLayout", () => phone);
 vi.stubGlobal("useAiAccess", () => ({ can: () => true, ready: ref(true) }));
-vi.stubGlobal("useCurrentDomainAccess", () => ({ isAdminOfCurrentDomain: ref(true), isBoardMemberOfCurrentDomain: ref(false) }));
+vi.stubGlobal("useCurrentDomainAccess", () => ({ isAdminOfCurrentDomain: ref(true), isBoardMemberOfCurrentDomain: ref(false), canWorkArea: () => true }));
 vi.stubGlobal("useOrgNavigation", () => ({ buildOrgPath: (p: string) => `/demo${p}` }));
 vi.stubGlobal("useDirectusAuth", () => ({ user: ref({ id: "u1" }) }));
 vi.stubGlobal("useDirectorLayer", () => ({
   plan, enabled: ref(true), planError: ref(null), planThis,
   actions: { busyId: ref(null), approve, reject: vi.fn(), undo: vi.fn(), edit },
 }));
+const session = ref<any>(null);
+const join = vi.fn(async (id: string) => {
+  session.value = { id, title: "March board meeting", entityType: "meeting", entityId: "m1", planId: null, status: "live", hostId: "u2", attendees: [] };
+  return session.value;
+});
+const convene = vi.fn(async (p: any) => ({ id: "s1", ...p }));
 vi.stubGlobal("useBoardroomSession", () => ({
-  liveSessions: ref([{ id: "s9", title: "Budget night", attendees: [] }]), session: ref(null), isLive: ref(false),
-  attendees: ref([]), lastActivity: ref(null), busy: ref(false), error: ref(null), remoteSteps: ref(null), listLive,
+  liveSessions: ref([{ id: "s9", title: "Budget night", attendees: [] }]), session, isLive: computed(() => session.value?.status === "live"),
+  attendees: ref([]), lastActivity: ref(null), busy: ref(false), error: ref(null), remoteSteps: ref(null), listLive, join, convene,
+  attachPlan: vi.fn(), present: vi.fn(), reportDecision: vi.fn(),
 }));
+const fetchMock = vi.fn(async (_url: string, _o?: any): Promise<any> => ({
+  kind: "agenda",
+  paper: { status: "draft", blocks: [{ id: "a", type: "item", text: "Call to order", children: [] }, { id: "b", type: "item", text: "Pool bids", children: [] }], posted_blocks: null },
+  seed: [],
+}));
+vi.stubGlobal("$fetch", fetchMock);
 vi.stubGlobal("useBoardroomMinutes", () => ({ list: minutesList, loading: ref(false), saving: ref(false), error: ref(null), refresh, record: vi.fn() }));
 
-const { default: BoardroomPage } = await import("../../app/components/pages/BoardroomPage.vue");
+const { default: MeetingsRoom } = await import("../../app/components/Meetings/Room.vue");
 const { default: BoardroomMinutesList, minutesWhen } = await import("../../app/components/Boardroom/MinutesList.vue");
 const { default: AppGroupedRow } = await import("../../app/components/App/GroupedRow.vue");
 
@@ -46,13 +59,14 @@ const part = (name: string) => defineComponent({ inheritAttrs: false, setup: () 
 const AppGroupedList = defineComponent({ inheritAttrs: false, props: ["as", "empty", "emptyTitle"], setup: (p, { slots, attrs }) => () => h(p.as ?? "div", attrs, p.empty ? h("p", { class: "empty" }, p.emptyTitle) : slots.default?.()) });
 const NuxtLink = defineComponent({ props: ["to"], setup: (p, { slots }) => () => h("a", { href: p.to }, slots.default?.()) });
 
-function mountPage() {
-  return mount(BoardroomPage, {
+function mountPage(props: Record<string, unknown> = {}) {
+  return mount(MeetingsRoom, {
+    props,
     attachTo: document.body,
     global: {
       components: {
-        PageContainer: pass(), BoardroomHeader: part("header"), BoardroomLiveSessions: part("live"), BoardroomAgenda: part("agenda"),
-        BoardroomSlides: part("slides"), BoardroomBriefing: part("briefing"), BoardroomSteps: part("steps"),
+        BoardroomHeader: part("header"), BoardroomAgenda: part("agenda"),
+        BoardroomSlides: defineComponent({ inheritAttrs: false, props: ["points", "heading"], setup: (p) => () => h("div", { "data-part": "slides", "data-points": (p.points || []).join("|"), "data-heading": p.heading ?? "" }) }), BoardroomBriefing: part("briefing"), BoardroomSteps: part("steps"),
         BoardroomMinutesStrip: part("minutes-strip"), BoardroomMinutesList, AppGroupedList, AppGroupedRow, NuxtLink, Icon: pass("i"),
       },
     },
@@ -62,6 +76,7 @@ const order = (w: any) => w.findAll("[data-part], [data-testid=boardroom-minutes
 
 beforeEach(() => {
   phone.value = true;
+  session.value = null;
   plan.value = { planId: "p1", points: ["One"], intro: "Hi", money: null, cached: true, savedAt: null, steps: [{ id: "x" }] };
   minutesList.value = [
     { id: 7, title: null, topic: null, subject: "money", scopeType: "org", summary: null, authorName: "Pat", status: "shared", stats: { total: 3, done: 2 }, dateCreated: null },
@@ -72,7 +87,7 @@ describe("the Board Room on a phone", () => {
   it("leads with the live meetings and the plan, then the minutes, the agenda last", async () => {
     const w = mountPage();
     await flushPromises();
-    expect(order(w)).toEqual(["header", "live", "slides", "briefing", "steps", "minutes-list", "agenda"]);
+    expect(order(w)).toEqual(["header", "slides", "briefing", "steps", "minutes-list", "agenda"]);
     w.unmount();
   });
 
@@ -93,7 +108,7 @@ describe("the Board Room on a phone", () => {
     minutesList.value = [];
     const w = mountPage();
     await flushPromises();
-    expect(order(w)).toEqual(["header", "live", "minutes-list", "agenda"]);
+    expect(order(w)).toEqual(["header", "minutes-list", "agenda"]);
     expect(w.text()).toContain("Nothing recorded yet");
     expect(w.text()).not.toContain("Nothing on the table yet");
     w.unmount();
@@ -115,7 +130,7 @@ describe("the Board Room at the desk: unchanged", () => {
   it("keeps its order and the minutes strip", async () => {
     const w = mountPage();
     await flushPromises();
-    expect(order(w)).toEqual(["header", "live", "agenda", "slides", "briefing", "steps", "minutes-strip"]);
+    expect(order(w)).toEqual(["header", "agenda", "slides", "briefing", "steps", "minutes-strip"]);
     w.unmount();
   });
 
@@ -123,7 +138,7 @@ describe("the Board Room at the desk: unchanged", () => {
     plan.value = null;
     const w = mountPage();
     await flushPromises();
-    expect(order(w)).toEqual(["header", "live", "agenda", "minutes-strip"]);
+    expect(order(w)).toEqual(["header", "agenda", "minutes-strip"]);
     expect(w.text()).toContain("Nothing on the table yet");
     w.unmount();
   });
@@ -173,6 +188,46 @@ describe("the Board Room while it works", () => {
     expect(order(w)).toContain("steps");
     go();
     await done;
+    w.unmount();
+  });
+});
+
+/** A room opened from a meeting (package 2.5): the meeting's agenda is the slides until a plan is on the table. */
+describe("a meeting's room", () => {
+  beforeEach(() => {
+    (globalThis as any).useState("selectedOrgId", () => null).value = "org1";
+    phone.value = false;
+    plan.value = null;
+    planThis.mockClear();
+    join.mockClear();
+    fetchMock.mockClear();
+  });
+
+  it("joins the room in the URL and shows the meeting's agenda as its slides, without drafting", async () => {
+    const w = mountPage({ sessionId: "s1" });
+    await flushPromises();
+    expect(join).toHaveBeenCalledWith("s1");
+    expect(fetchMock).toHaveBeenCalledWith("/api/org/meetings/m1/papers/agenda", { query: { orgId: "org1" } });
+    const slides = w.get("[data-part=slides]");
+    expect(slides.attributes("data-points")).toBe("Call to order|Pool bids");
+    expect(slides.attributes("data-heading")).toBe("On the agenda");
+    // Joining a room with no plan on the table never asks the assistant (it would bill).
+    expect(planThis).not.toHaveBeenCalled();
+    w.unmount();
+  });
+
+  it("drafts with the assistant for THIS meeting, not a subject", async () => {
+    const w = mountPage({ sessionId: "s1" });
+    await flushPromises();
+    await (w.vm as any).$.setupState.draft(false);
+    expect(planThis).toHaveBeenCalledWith({ entityType: "meeting", entityId: "m1", topic: null, refresh: false });
+    w.unmount();
+  });
+
+  it("offers the meeting's papers to whoever works meetings, so the minutes are written from the room", async () => {
+    const w = mountPage({ sessionId: "s1" });
+    await flushPromises();
+    expect(w.get("[data-testid=meeting-room-write-minutes]").attributes("href")).toBe("/demo/admin/meetings/m1/minutes");
     w.unmount();
   });
 });

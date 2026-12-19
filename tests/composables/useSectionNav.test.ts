@@ -18,7 +18,8 @@ describe("sectionHomeFor", () => {
     expect(sectionHomeFor("payments", allOn)).toBe("/admin/payments"); // Money
     expect(sectionHomeFor("community", allOn)).toBe("/admin/communications");
     expect(sectionHomeFor("people", allOn)).toBe("/admin/members"); // Homes
-    expect(sectionHomeFor("board-hub", allOn)).toBe("/admin/boardroom");
+    // The Board hub opens on /board (package 2.4); the Board Room is part of Meetings now (2.5).
+    expect(sectionHomeFor("board-hub", allOn)).toBe("/board");
   });
 
   it("skips a child whose module is off", () => {
@@ -37,8 +38,8 @@ describe("sectionHomeFor", () => {
     expect(sectionHomeFor("people", off("directory", "spaces", "security", "vendors"))).toBeNull();
     // Tasks, Approvals and Leads have no module: Work survives every toggle.
     expect(sectionHomeFor("requests", off("requests", "projects"))).toBe("/tasks");
-    // So does Board: the Board Room is the community's, not a module's.
-    expect(sectionHomeFor("board-hub", off("board", "responsibilities", "rules", "governing"))).toBe("/admin/boardroom");
+    // So does Board: it opens on /board, its own landing page, whatever is switched off.
+    expect(sectionHomeFor("board-hub", off("board", "responsibilities", "rules", "governing"))).toBe("/board");
     // Community with every module in it off: nowhere to land.
     expect(
       sectionHomeFor("community", off("email", "channels", "polls", "ideas", "pages", "meetings", "documents", "files", "moderation"))
