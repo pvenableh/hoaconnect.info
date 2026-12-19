@@ -15,6 +15,8 @@ const props = defineProps<{
   current?: number;
   /** A live meeting the caller is presenting: slides become clickable. */
   interactive?: boolean;
+  /** The strip's heading; a meeting's agenda reads "On the agenda". */
+  heading?: string;
 }>();
 
 const emit = defineEmits<{ (e: "select", index: number): void }>();
@@ -24,7 +26,7 @@ const has = computed(() => (props.points || []).length > 0);
 
 <template>
   <section v-if="has" aria-label="Takeaways">
-    <h2 class="t-overline mb-2">The short version</h2>
+    <h2 class="t-overline mb-2">{{ heading || "The short version" }}</h2>
     <ol class="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
       <li v-for="(p, i) in points" :key="i">
         <component

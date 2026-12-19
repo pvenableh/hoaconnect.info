@@ -21,6 +21,8 @@ const props = defineProps<{
   cached?: boolean;
   /** Set when the assistant is off for this person: Draft is disabled and this says why. `href` is null for a seat who cannot open Setup. */
   draftOff?: { reason: string; href: string | null };
+  /** Inside a meeting's room: the plan is about this meeting, so the subject chips give way to its name. */
+  scopeLabel?: string;
 }>();
 
 const emit = defineEmits<{
@@ -49,9 +51,12 @@ const topicModel = computed({
 
 <template>
   <section class="ios-card p-4 sm:p-5" aria-label="Agenda">
-    <h2 class="t-overline mb-3">On the agenda</h2>
+    <h2 class="t-overline mb-3">{{ scopeLabel ? "Draft with the assistant" : "On the agenda" }}</h2>
 
-    <div class="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Session subject">
+    <p v-if="scopeLabel" class="text-sm t-text-secondary" data-testid="agenda-scope">
+      A plan for <span class="font-medium t-text">{{ scopeLabel }}</span>, drawn from your association's own records.
+    </p>
+    <div v-else class="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Session subject">
       <!-- allow-raw-button: a single-choice subject chip, not an action -->
       <!-- allow-pill: a choice chip is a button, not a status pill -->
       <button

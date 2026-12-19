@@ -282,6 +282,9 @@ export interface MinutesListRow {
   subject: string | null;
   topic: string | null;
   scopeType: "org" | "entity";
+  /** The record it was made in, e.g. `meeting` and its id. */
+  entityType?: string | null;
+  entityId?: string | null;
   summary: string | null;
   authorName: string | null;
   status: MinutesStatus;
@@ -304,6 +307,8 @@ export async function listMinutes(
           "subject",
           "topic",
           "scope_type",
+          "entity_type",
+          "entity_id",
           "summary",
           "status",
           "stats",
@@ -320,6 +325,9 @@ export async function listMinutes(
       subject: r.subject ?? null,
       topic: r.topic ?? null,
       scopeType: r.scope_type === "entity" ? "entity" : "org",
+      // A meeting lists its own records beside its minutes (spec-community-simple §7 point 7).
+      entityType: r.entity_type ?? null,
+      entityId: r.entity_id ?? null,
       summary: r.summary ?? null,
       authorName: personName(r.author),
       status: r.status === "shared" ? "shared" : "recorded",

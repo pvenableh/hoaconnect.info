@@ -69,6 +69,9 @@ const remindable = computed(() => props.remind && canRemind(props.meeting));
         Residents can't see this meeting until it is published.
       </p>
 
+      <!-- Start or Join the meeting's live room, for an admin or a seat (MeetingsRoomControl). -->
+      <div v-if="$slots.room" class="flex flex-wrap items-center gap-2 empty:hidden" data-testid="next-meeting-room"><slot name="room" /></div>
+
       <div v-if="remindable" class="flex flex-col gap-2 sm:flex-row">
         <AppButton variant="outline" class="w-full sm:w-auto" data-testid="next-meeting-remind" @click="emit('remind')">
           <Icon name="lucide:bell-ring" class="size-4 mr-1.5" aria-hidden="true" />

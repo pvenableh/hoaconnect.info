@@ -7,12 +7,22 @@ import { groupByMonth } from "#core/shared/month-groups";
 import type { MeetingPaperMemberResponse, MeetingPaperWorkResponse } from "#core/shared/meetings/paper/api";
 import { failureReason } from "#core/shared/failure-reason";
 import { postedPaperOf, type PostedPaper } from "#core/shared/meetings/paper/member-view";
+import { recordsForMeeting } from "#core/shared/meetings/room";
 
 type MeetingFile = Omit<MeetingAttachment, "linkId">;
 
 // Wired before the await below, which loses the Nuxt context for composables.
 const { buildOrgPath } = useOrgNavigation();
 const presentationsBase = usePresentationsBase();
+// The Meetings hub (docs/plan-community-simple.md §2.1): Upcoming · Past and minutes, `?tab=`.
+const meetingsTabs = useMeetingsTabs({ member: true });
+const activeTab = meetingsTabs.active;
+// A seated board member starts and joins a meeting's live room here, and plans with the assistant (spec §7
+// point 2): `/admin/meetings` stays an admin's. Nobody else sees the controls or asks for the rooms.
+const roomOrgId = useState<string | null>("selectedOrgId", () => null);
+const rooms = useMeetingRooms(roomOrgId);
+const decisionRecords = useBoardroomMinutes(roomOrgId);
+watch([roomOrgId, rooms.canRun], ([id, run]) => id && run && decisionRecords.refresh(40), { immediate: true });
 
 const { currentOrg, selectedOrgId } = await useSelectedOrg();
 const organization = computed(() => currentOrg.value?.organization || null);
@@ -236,6 +246,10 @@ async function signMinutes(signedName: string) {
 }
 
 const showDetail = ref(false);
+// The room opens over the page; a meeting's sheet gives way to it.
+watch(rooms.roomOpen, (open) => {
+  if (open) showDetail.value = false;
+});
 const openDetail = (m: any) => {
   selected.value = m;
   showDetail.value = true;
@@ -258,9 +272,14 @@ useMarkItemRead("hoa_meetings", () =>
         <AppPageHeader
           title="Meetings"
           description="Notices, agendas, minutes and recordings for your community."
+          :more="rooms.canRun.value ? [{ label: 'Plan with the assistant', icon: 'lucide:list-checks', testid: 'meetings-plan-with-assistant', onSelect: () => rooms.openPlan() }] : undefined"
         />
 
-        <section v-if="upcoming.length" class="space-y-3" data-testid="meetings-upcoming">
+        <AppTabStrip :items="meetingsTabs.tabs.value" label="Meetings views" />
+
+        <MeetingsLiveRooms v-if="activeTab === 'upcoming'" :rooms="rooms" />
+
+        <section v-if="activeTab === 'upcoming' && upcoming.length" class="space-y-3" data-testid="meetings-upcoming">
           <h2 class="type-section">Upcoming</h2>
           <div v-for="g in upcomingMonths" :key="`up-${g.key}`" class="space-y-1.5">
             <h3 class="type-meta px-4" data-testid="meetings-month">{{ g.label }}</h3>
@@ -274,6 +293,7 @@ useMarkItemRead("hoa_meetings", () =>
                     <span class="type-meta block truncate">{{ metaOf(m, false) }}</span>
                   </span>
                 </button>
+                <MeetingsRoomControl :rooms="rooms" :meeting="m" startable class="shrink-0" />
                 <AppButton size="sm" variant="outline" class="shrink-0" :aria-label="`RSVP to ${m.title}`" data-testid="meeting-rsvp" @click="rsvpId = String(m.id)">
                   RSVP
                 </AppButton>
@@ -282,7 +302,7 @@ useMarkItemRead("hoa_meetings", () =>
           </div>
         </section>
 
-        <section v-if="past.length" class="space-y-3" data-testid="meetings-past">
+        <section v-if="activeTab === 'past' && past.length" class="space-y-3" data-testid="meetings-past">
           <h2 class="type-section">Past</h2>
           <div v-for="g in pastMonths" :key="`past-${g.key}`" class="space-y-1.5">
             <h3 class="type-meta px-4" data-testid="meetings-month">{{ g.label }}</h3>
@@ -307,6 +327,12 @@ useMarkItemRead("hoa_meetings", () =>
              meetings and no past ones still rendered a bare "PAST" heading with
              nothing under it. -->
         <div v-if="pending" class="py-16 flex justify-center"><span class="spinner-ios" role="status" aria-label="Loading meetings" /></div>
+        <p v-else-if="activeTab === 'upcoming' && !upcoming.length && past.length" class="type-meta" data-testid="meetings-upcoming-empty">
+          Nothing scheduled. Past meetings and their minutes are under Past and minutes.
+        </p>
+        <p v-else-if="activeTab === 'past' && !past.length && upcoming.length" class="type-meta" data-testid="meetings-past-empty">
+          No past meetings yet. Their minutes and recordings collect here.
+        </p>
         <div v-else-if="!upcoming.length && !past.length" class="ios-card">
           <AppEmptyState
             icon="lucide:calendar-off"
@@ -325,6 +351,8 @@ useMarkItemRead("hoa_meetings", () =>
       :confirm-discard="false"
     >
         <div v-if="selected" class="space-y-5 py-2" data-testid="meeting-detail">
+          <MeetingsRoomControl :rooms="rooms" :meeting="selected" :startable="upcoming.some((m: any) => m.id === selected.id)" size="default" />
+
           <div v-if="upcoming.some((m: any) => m.id === selected.id)" data-testid="meeting-detail-rsvp">
             <h4 class="type-micro t-text-secondary">Are you coming?</h4>
             <HomeRsvp :meeting-id="String(selected.id)" />
@@ -388,6 +416,9 @@ useMarkItemRead("hoa_meetings", () =>
             </MeetingPaperView>
             <p v-else class="whitespace-pre-line text-sm t-text-secondary">{{ selectedMinutes }}</p>
           </div>
+
+          <!-- Beside the minutes, never merged with them (spec-community-simple §7 point 7). -->
+          <MeetingsDecisionRecords v-if="rooms.canRun.value" :records="recordsForMeeting(decisionRecords.list.value, selected.id)" />
 
           <div v-if="selected.recording_url">
             <h4 class="type-micro t-text-secondary mb-1">Recording</h4>
@@ -455,6 +486,9 @@ useMarkItemRead("hoa_meetings", () =>
           </div>
         </div>
     </AppBottomSheet>
+
+    <!-- The live room, over the page (`?live=` / `?plan=1`). -->
+    <MeetingsRoomSheet :rooms="rooms" />
 
     <MeetingPaperApproveSheet v-model:open="showApprove" :meetings="approveChoices" :saving="approving.is('approve')" :root="approving.root" @confirm="approveMinutes" />
     <MeetingPaperSignSheet v-model:open="showSign" :saving="signing.is('sign')" :root="signing.root" @confirm="signMinutes" />
