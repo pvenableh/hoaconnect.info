@@ -31,6 +31,8 @@ function expectedCall(rel: string): string {
 const CRONS = ["notices/check.ts", "actions/expire-stale.ts"];
 // The fallback for people without the assistant: no AI gate, its own seat check (§3.5).
 const OPEN = ["prompts.get.ts"];
+// A meeting's room needs only an admin or a seat, not the assistant (docs/spec-community-simple.md §5.1).
+const ROOMS = ["director/sessions/index.get.ts", "director/sessions/index.post.ts", "director/sessions/[id]/index.get.ts", "director/sessions/[id]/index.post.ts"];
 // The platform's own sweep of old history text (§2.19): no community's switch applies.
 const PLATFORM = ["activity/expire.ts"];
 // The role gate each non-cron route runs first (they read who is asking, then the feature).
@@ -39,7 +41,7 @@ const ROLE_GATES = ["requireOrgComposeAccess(", "if (!allowed)", "canViewLedger(
 describe("routes under /api/ai", () => {
   it("covers all 43 files", () => expect(FILES).toHaveLength(43));
 
-  for (const rel of FILES.filter((f) => !CRONS.includes(f) && !OPEN.includes(f) && !PLATFORM.includes(f))) {
+  for (const rel of FILES.filter((f) => !CRONS.includes(f) && !OPEN.includes(f) && !PLATFORM.includes(f) && !ROOMS.includes(f))) {
     it(`${rel} calls ${expectedCall(rel)} after its role gate`, () => {
       const src = readFileSync(join(API, rel), "utf8");
       const call = expectedCall(rel);
@@ -47,6 +49,14 @@ describe("routes under /api/ai", () => {
       const at = src.indexOf(call);
       const gate = Math.max(...ROLE_GATES.map((g) => src.lastIndexOf(g, at)));
       expect(gate, "a role gate comes before the AI check").toBeGreaterThan(-1);
+    });
+  }
+
+  for (const rel of ROOMS) {
+    it(`${rel} opens a room without the assistant`, () => {
+      const src = readFileSync(join(API, rel), "utf8");
+      expect(src).not.toContain("requireAiAccess(");
+      expect(src).not.toContain("requireFeature(");
     });
   }
 
